@@ -28,6 +28,7 @@ inspected license files, and the native/core boundary are recorded in the
 | miniz_oxide, Rust backend for flate2 | `0.9.1` | MIT OR Zlib OR Apache-2.0 |
 | ruzstd, portable ELF Zstandard decoder | `0.9.1` | MIT |
 | twox-hash, Zstandard content checksum | `2.1.5` | MIT |
+| regex-lite, portable core | `0.1.9` | MIT OR Apache-2.0 |
 | Serde, portable core and adapters | `1.0.230` | MIT OR Apache-2.0 |
 | Serde JSON, `xtask` and browser adapter | `1.0.157` | MIT OR Apache-2.0 |
 
@@ -223,6 +224,76 @@ Their exact source revisions, target predicates, and inspected notice filenames
 are recorded in the [dependency inventory](docs/dependencies.md#native-character-encodings-2026-12-07).
 Native and browser packages collect their original license and copyright files
 from the target-filtered locked graph, including build dependencies.
+
+## Rules of the file(1) magic database
+
+`hiewbie --identify` contains the rules of
+[`file` 5.48](https://github.com/file/file/tree/eb754ace19fed5481d8142426543100a2d6bae4e)
+at commit `eb754ace19fed5481d8142426543100a2d6bae4e`, without their comments. The
+[data directory](data/magic/README.md) records what the import changes. The
+interpreter follows the control flow of the same project. Both are used under
+this license:
+
+```text
+Copyright (c) Ian F. Darwin 1986, 1987, 1989, 1990, 1991, 1992, 1994, 1995.
+Software written by Ian F. Darwin and others;
+maintained 1994- Christos Zoulas.
+
+This software is not subject to any export provision of the United States
+Department of Commerce, and may be exported to any country or planet.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice immediately at the beginning of the file, without modification,
+   this list of conditions, and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+```
+
+The rules for OS-9 modules have a notice of their own:
+
+```text
+Copyright (c) 1996 Ignatios Souvatzis. All rights reserved.
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS;
+OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+The rules for rzip are "Copyright (C) 2003 by Andrew Tridgell. You may do
+whatever you want with this file." The rules for librsync are "Copyright (C) 2001
+by Martin Pool. You may do whatever you want with this file." The rules for
+biomedical signal formats are copyright (C) 2018 Alois Schloegl, and the rules
+for the data files of R are copyright (C) 2025 Gert Hulselmans.
 
 ## Statistical Text detection
 

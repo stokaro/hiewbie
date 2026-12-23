@@ -622,7 +622,7 @@ fn drawing(data: &[u8]) -> (Analysis, u64) {
     manifest.output = Some(OutputKind::Bytes);
     manifest.contributions.points = vec![Contribution {
         point: ContributionPoint::FormatView,
-        version: ContributionPoint::FormatView.version(),
+        version: ContributionPoint::FormatView.newest(),
     }];
     // Every call returns the text.
     let reply = i32_const(text.len() as i32);

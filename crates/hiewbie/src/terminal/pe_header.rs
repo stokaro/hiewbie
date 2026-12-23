@@ -8,7 +8,7 @@ use ratatui::widgets::Paragraph;
 use time::OffsetDateTime;
 
 use super::escaped_text;
-use super::header_cells::{Cell, INVALID, cell};
+use super::header_cells::{Cell, DECODER, INVALID, cell, decoder_value};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_with_dimmed_shadow};
 
 // HIEW 8.63 draws the summary as a 70-cell frame in a 74-cell panel with a dimmed shadow.
@@ -274,15 +274,27 @@ fn summary_rows(image: &Executable, utc: bool) -> Vec<[SummaryCell; 2]> {
     rows
 }
 
-pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executable, utc: bool) {
-    let overlay = overlay_row(image);
+pub(super) fn render_summary(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    utc: bool,
+    decoder: Option<&str>,
+) {
     let rows = summary_rows(image, utc);
     let row_count = rows.len() as u16;
+    // The rows across both columns.
+    let decoder = decoder.map(|decoder| {
+        let end = usize::from(SUMMARY_WIDTH) - 8;
+        let (value, column) = decoder_value(decoder, OVERLAY_LABEL_WIDTH, end);
+        (format!("{DECODER:<column$}{value}"), false)
+    });
+    let wide_rows: Vec<OverlayRow> = overlay_row(image).into_iter().chain(decoder).collect();
     let body = dialog_surface_with_dimmed_shadow(
         frame,
         area,
         SUMMARY_WIDTH,
-        SUMMARY_FRAME_ROWS + row_count + u16::from(overlay.is_some()),
+        SUMMARY_FRAME_ROWS + row_count + wide_rows.len() as u16,
         "",
         PANEL,
     );
@@ -319,18 +331,19 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
                 right_bad,
             );
         }
-        if let Some((overlay, invalid)) = overlay
-            && body.height > row_count
+        for ((row, invalid), y) in wide_rows
+            .iter()
+            .zip(body.y.saturating_add(row_count)..body.bottom())
         {
-            let (label, value) = overlay.split_at(OVERLAY_LABEL_WIDTH);
-            let value_style = if invalid { PANEL.fg(INVALID) } else { PANEL };
+            let (label, value) = row.split_at(OVERLAY_LABEL_WIDTH.min(row.len()));
+            let value_style = if *invalid { PANEL.fg(INVALID) } else { PANEL };
             frame.render_widget(
                 Paragraph::new(ratatui::text::Line::from(vec![
                     ratatui::text::Span::raw(label.to_owned()),
                     ratatui::text::Span::styled(value.to_owned(), value_style),
                 ]))
                 .style(PANEL),
-                Rect::new(body.x + 1, body.y + row_count, body.width - 1, 1),
+                Rect::new(body.x + 1, y, body.width - 1, 1),
             );
         }
     } else {
@@ -340,7 +353,11 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
             .filter(|(label, value, _)| !label.is_empty() || !value.is_empty());
         let lines: Vec<_> = rows
             .map(|(label, value, invalid)| (label.to_owned(), value, invalid))
-            .chain(overlay.map(|(row, invalid)| (String::new(), row, invalid)))
+            .chain(
+                wide_rows
+                    .into_iter()
+                    .map(|(row, invalid)| (String::new(), row, invalid)),
+            )
             .collect();
         for (index, (label, value, invalid)) in
             lines.iter().take(usize::from(body.height)).enumerate()
@@ -358,7 +375,8 @@ pub(super) fn render_summary(frame: &mut Frame<'_>, area: Rect, image: &Executab
     }
 }
 
-/// The Overlay row: its text, and whether a value it needs fails its check.
+/// The Overlay or Decoder row: its text, and whether a value it needs fails
+/// its check.
 type OverlayRow = (String, bool);
 
 fn overlay_text(end: u64, len: u64) -> String {

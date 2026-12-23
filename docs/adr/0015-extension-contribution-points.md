@@ -1,7 +1,8 @@
 # 0015. Extension contribution points for platforms and instruction sets
 
 **Status: Accepted by #874. The `decoder`, `address-map`, `format-view` and
-`pixels` points and their headless use are implemented.**
+`pixels` points and their headless use are implemented. #964 added
+`decoder@2`.**
 
 The owner approved the proposal on 2026-12-17. On 2026-12-18 the owner
 reviewed and accepted the changes made during implementation. On 2026-12-23
@@ -11,8 +12,8 @@ support for version 1. This record describes the points as built after #875.
 
 ## Context
 
-This section describes the state before #874. A plugin can read bytes, add commands and resident views, propose reviewed
-edits and keep names ([ADR 0008](0008-wasm-plugin-runtime.md),
+This section describes the state before #874. A plugin can read bytes, add
+commands and resident views, propose reviewed edits and keep names ([ADR 0008](0008-wasm-plugin-runtime.md),
 [ADR 0013](0013-integrated-plugin-workflows.md),
 [ADR 0014](0014-single-file-hxe.md)). It cannot decode instructions for the
 Code view, map CPU addresses to file offsets, own F8 for a file format or draw
@@ -56,17 +57,18 @@ contributes=decoder@1
 contributes=address-map@2
 ```
 
-Each point has its own version, starting at 1. The host implements one version
-of each point: `decoder@1`, `address-map@2`, `format-view@2` and `pixels@1`.
-At load it rejects a manifest that names an unknown
-point or version, an export that no declaration asks for, or a declaration
-whose export is missing, with a message that names the line. This is the rule
-that imports and resident views already follow. A later version of one point
-does not change the others. Version 1 of `address-map` and `format-view` was
-in the release `v0.1.0`; a package that declares one of them does not load, and
-the message names the version that does: `this version of hiewbie implements
-format-view@2`. Such a plugin has to be built again for version 2. Plugins without `contributes=` lines load and run
-exactly as before; their `.hxe` files do not change.
+Each point has its own version, starting at 1. The host implements
+`decoder@1`, `decoder@2`, `address-map@2`, `format-view@2` and `pixels@1`. At
+load it rejects a manifest that names an unknown point or version, an export
+that no declaration asks for, or a declaration whose export is missing, with a
+message that names the line. This is the rule that imports and resident views
+already follow. A later version of one point does not change the others.
+
+Version 1 of `address-map` and `format-view` was in the release `v0.1.0`. A
+package that declares one of them does not load, and the message names the
+version that does: `this version of hiewbie implements format-view@2`. Such a
+plugin has to be built again for version 2. Plugins without `contributes=`
+lines load and run exactly as before; their `.hxe` files do not change.
 
 The plugin ABI stays 2. Each point adds exports that exist only when the point
 is declared; ABI 1 modules cannot declare points.
@@ -143,6 +145,75 @@ caches up to 4,096 complete instructions by document revision, architecture,
 profile, offset and address, so scrolling does not call the plugin again.
 Targets resolve through the file's own mapping, or through the address map
 when one applies.
+
+### Decoder version 2
+
+`decoder@2` (#964) lets the header of an executable choose the decoder and its
+profile, takes longer instructions and knows delay slots. Version 1 stays:
+its manifests, `.hxe` files, call and reply do not change.
+
+```text
+contributes=decoder@2
+decoder=toy:Toy machine:18:2:64
+cpu=toy:base:Toy base
+cpu=toy:extended:Toy extended
+machine=toy:elf:60000
+machine=toy:pe:60000:extended
+machine=toy:macho:16777312
+```
+
+The longest instruction is 1 to 32 bytes and a decoder has up to 16 profiles.
+`machine=<decoder>:<format>:<value>[:<profile>]` claims a machine value of a
+file format, in decimal: `elf` for `e_machine`, `pe` for the `Machine` field
+of PE and TE images, `macho` for `cputype`. The lines follow `cpu=` and come
+before `address-space=`. A module has at most 32, and each format and value
+once.
+
+The host uses a claim only for a machine that hiewbie does not decode itself,
+so a plugin cannot replace the x86, ARM or AArch64 decoder. In
+automatic mode Code, stepping and the jump table then use the claiming
+decoder. The reference search does not call modules yet (#1205): it finds the
+relocations of such a file and says that the code is not searched. If several loaded plugins claim the value, the first
+loaded one decodes the file, and the F8 header window names it. An explicit
+architecture, profile or byte order wins and stays when the plugin is loaded
+again. Without the plugin the file behaves as before. COFF object files are
+not a format that hiewbie opens, so `pe` does not cover them.
+
+A module may also export
+`hiewbie_profile(decoder: i32, format: i32, machine: i32, subtype: i32, flags: i32, layout: i32) -> i32`
+to choose the profile from the header. The host calls it once for a file that
+a `machine=` line claims. `format` is 1 for ELF, 2 for PE and TE and 3 for
+Mach-O. `subtype` is the Mach-O `cpusubtype`, otherwise 0. `flags` is
+`e_flags`, the COFF characteristics or the Mach-O flags. Bit 0 of `layout` is
+set for a 64-bit format and bit 1 for a big-endian one. The result is the
+position of a `cpu=` line of the decoder, or -1 for the profile of the
+`machine=` line. Any other result stops the plugin for the document. The
+export needs a decoder with a `cpu=` and a `machine=` line.
+
+`hiewbie_decode` takes two more arguments:
+`hiewbie_decode(length: i32, address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32) -> i32`.
+The first `before` bytes of the window precede `address`, at most one longest
+instruction and only as far as they are contiguous in the file and in the
+address space. The module reads them to recognize a delay slot and does not
+decode them. With an alignment smaller than the longest instruction the bytes
+may also be the end of a longer one, so this is a hint. `order` is 0 for
+little-endian and 1 for big-endian data, from the file or from the Endian
+setting.
+
+The statuses `ok,slot` and `unknown,slot` mark an instruction in the delay
+slot of the branch in front of it. Code adds the comment `delay slot` to the
+row. The host refuses a slot with another status, and a slot as the first
+instruction of a window without preceding bytes.
+
+A step back in Code decodes from up to eight longest instructions earlier and
+takes the last row that ends at the current one. When no start reaches it, the
+step is the alignment, as in version 1.
+
+The cost is the same as in version 1: a fresh instance with 20 million fuel
+and 100 ms for each call of either export, and no host calls.
+
+`tests/fixtures/plugins/toy-machine` is the test module: an instruction set
+that no real file uses. #965 to #974 add the real architectures.
 
 ### Address map
 
@@ -587,7 +658,7 @@ traps and timeouts.
 ## Delivery
 
 1. This record, manifest parsing and `contributes=` validation. Done in #874
-   with version 1 of each point.
+   with version 1 of each point. #964 added `decoder@2`.
 2. The decoder point, the core trait and an example plugin that decodes CHIP-8.
    Done in #874 with [`chip8-decoder`](../../examples/plugins/chip8-decoder/README.md).
 3. The address map and an example with two switchable banks and a mirror.
@@ -620,5 +691,6 @@ of a report, which ends the command with that error. #873 adds Z80.
   and the revision cache keep the number of calls small; the decoder budget
   bounds a slow plugin.
 - Each point is versioned on its own, so a change to the pixel grid does not
-  break decoders. The host has one version of a point at a time, so a change of
-  a point does break the plugins that use it; they have to be built again.
+  break decoders. A new version may keep the old one, as `decoder@2` does, or
+  replace it, as version 2 of `address-map` and `format-view` does. Plugins of
+  a replaced version have to be built again.

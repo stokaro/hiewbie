@@ -194,6 +194,8 @@ impl ToyCpu {
             alignment: 1,
             address_bits: 16,
             profiles: Vec::new(),
+            version: 1,
+            machines: Vec::new(),
         }]))
     }
 }
@@ -238,6 +240,7 @@ impl Decoders for ToyCpu {
                 text: name.into(),
                 operands: Vec::new(),
                 targets,
+                delay_slot: false,
             });
             bytes = rest;
         }
@@ -467,16 +470,18 @@ fn a_mirror_keeps_its_own_addresses_in_history() {
 }
 
 #[test]
-fn a_reference_scan_names_what_it_does_not_support() {
+fn a_reference_scan_does_not_use_the_address_map_of_an_extension() {
     let toy = Toy::new(Behavior::Map);
     let mut editor = editor(&toy);
-    let mut refusal = |mode| {
-        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
-        message(editor.dispatch(Command::FindReferences).unwrap_err())
-    };
-    assert!(refusal(cpu()).ends_with("no support for the decoders of extensions"));
     // The ranges of the map are not those of a format that the scan knows.
-    assert!(refusal(DecodeMode::X86_32).ends_with("no support for the address maps of extensions"));
+    for mode in [cpu(), DecodeMode::X86_32] {
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let refusal = message(editor.dispatch(Command::FindReferences).unwrap_err());
+        assert!(
+            refusal.ends_with("no support for the address maps of extensions"),
+            "{refusal}"
+        );
+    }
 }
 
 #[test]

@@ -295,6 +295,35 @@ records immediate insertion in HIEW 8.63. Hiewbie reports a missing saved
 source value on pending inserted bytes and retains the insertion for undo
 or discard. F3 and Backspace can restore the newly saved value after F9.
 
+### File types on the command line
+
+`hiewbie --identify FILE...` says what each file is, one line per file:
+
+```console
+$ hiewbie --identify game.exe setup.exe notes.txt
+game.exe: MS-DOS executable, MZ for MS-DOS, LZEXE v0.91 compressed
+setup.exe: PE32 executable for MS Windows 4.00 (GUI), Intel i386, 5 sections
+notes.txt: ASCII text, with CRLF line terminators
+```
+
+The wording comes from the rules of the `file` program, version 5.48, which are
+part of hiewbie. [ADR 0018](adr/0018-file-type-rules.md) lists the differences.
+An ELF line stops after the machine and the version.
+
+`--identify` must be the first option. Only `--json` and `--` may follow it, and
+the rest are files. Files are opened for reading. A directory is reported as
+`directory`; devices, pipes and other special files are refused. A file that
+cannot be opened gets a line with the reason, the other files are still
+described, and the exit status is 1.
+
+The rules read at most 64 MiB of a file and stop at a work limit. The line then
+ends with `(partial: ...)` and the reason.
+
+With `--json` the output is one object with `schema_version` 1 and `files`, an
+array in the order of the arguments. Every entry has `path` and either `error` or
+`type`. `size` is the length in bytes and is absent for a directory. `partial`
+gives the reason when the answer is not complete.
+
 ### Command catalog and replay
 
 Use `hiewbie --commands --json` to inspect schema version 1. Entries give the
@@ -3324,8 +3353,9 @@ window ([HDR-04](ux-deviations.md#hdr-04)): the decoders as rows, a divider,
 and the current settings as label and value rows. Keys 0–6 or the arrows
 choose automatic architecture, x86-16, x86-32, x86-64, ARM, Thumb or AArch64;
 the Auto row shows the decoder it resolves to. Enter applies it and
-opens Code. Automatic uses image metadata and selects x86-32 for ordinary
-unrecognized raw input. F2 Endian cycles little, big and inferred byte order,
+opens Code. Automatic uses image metadata. For an unrecognized file it uses
+the [detected architecture](#raw-code-detection), or x86-32 when none is
+clear. F2 Endian cycles little, big and inferred byte order,
 F3 Raw toggles raw interpretation, F4 Base opens the raw base field, F5 ArmRev
 cycles the ARM revision and F6 CPU the CPU profile. The letters L/B/E, R, V, A
 and C still do the same. Help lists the engine and version behind each
@@ -3361,6 +3391,20 @@ plugin is unloaded or stops for the document, Code shows the bytes as data rows
 with the reason; Hex and the bytes are not affected. The
 [`chip8-decoder` example](../examples/plugins/chip8-decoder/README.md) shows
 the workflow.
+
+A plugin with `machine=` lines decodes ELF, PE, TE and Mach-O files with those
+machine values as soon as it is loaded, unless hiewbie has its own decoder for
+the machine. The header may also select the CPU profile, for example from the
+ELF flags. The Decoder window then shows the decoder at Auto and the profile as
+`auto, <name>`, and the last row of the F8 header names the decoder. If two
+loaded plugins claim the machine, the one loaded first decodes the file. An
+architecture, CPU profile or byte order that you choose wins, also after the
+plugin is loaded again. An instruction in the delay slot of a branch has the
+comment `; delay slot`. Instructions may have up to 32 bytes: when the opcode
+column shows all bytes it grows for them as far as the window has room, and
+editing shows the part of the row where the cursor is.
+Reference search does not read code through an extension: it lists relocations
+in an executable and is refused in a raw file.
 
 An extension can also give a file its CPU addresses with an address map
 ([ADR 0015](adr/0015-extension-contribution-points.md)). While a map applies,
@@ -3482,6 +3526,65 @@ In Code edit mode, digits enter byte values, Backspace cancels a pending digit
 or restores the preceding source byte and moves there, and vertical navigation
 follows the byte grid. The active context distinguishes restoration from the
 Code-view branch return command.
+
+### Raw code detection
+
+A file without a recognized executable format can still hold code, such as a
+firmware image. The standard profile examines its first 4096 bytes once, when
+the file opens, and starts Decode with the detected architecture. The title
+shows `A64` for AArch64, `THM` for Thumb and, as in HIEW, `a32` for A32. Auto
+in Ctrl+A returns to the detected decoder.
+
+An explicit choice always wins: any `--arch`, including `--arch auto`,
+Shift+F1, Ctrl+F1, a decoder chosen in Ctrl+A, and a choice that a saved visit
+restores. Detection does not change the mode after such a choice, and an edit
+of the examined bytes does not run it again. A forced raw interpretation
+(`--raw`) still needs an architecture. The setting `raw_code_detection`
+[turns detection off](settings.md#native-configuration-version-1). It is off
+in the `hiew-8.63` profile, which keeps HIEW's own rule for ARM
+([RAW-01](ux-deviations.md#raw-01)).
+
+Four detectors read the same bytes in little-endian order, after zero padding
+at the end is removed. Fewer than 64 bytes, and UTF-8 text without unusual
+control characters, have no candidates. A detector needs two things: a share
+of units that look like common instructions, and exact encodings that compilers
+emit around functions.
+
+| Detector | Common instructions | Encodings around functions |
+| --- | --- | --- |
+| A32 | At least 5 in 8 words have the condition AL | Two of these kinds, one for every 32 words: a return (`bx lr`, `mov pc,lr`, a pop of PC), a push of LR, `bl`, an immediate added to or subtracted from SP, `ldr pc,[pc,#n]` |
+| Thumb | At least 3 in 8 instructions begin with one of 35 frequent high bytes or are `bl` or `blx`; 3 in 10 when a push of LR follows a return within four halfwords | At least three pushes of LR and returns, with one of each, and two calls |
+| AArch64 | At least 3 in 4 words begin with one of 80 frequent top bytes | Two of these kinds, three in all and one for every 32 words: `ret` or a pointer authentication or landing pad hint, a pair with X29 and X30 on the stack, an immediate added to or subtracted from SP, `bl`, `adrp`. One of the first two kinds is required |
+| RISC-V | At least 19 in 20 units are valid 16-bit or 32-bit encodings of the base sets and the A, C, D and F extensions | Three of these kinds, four in all and one for every 40 units: `ret`, a call that writes RA, a stack adjustment, RA stored to or loaded from the stack. RV64 needs more doubleword forms than 32-bit saves of RA, otherwise the result is RV32 |
+
+The share of common instructions is the confidence of the candidate. A single
+candidate decides. Between two, the higher confidence decides only with a lead
+of 25 points; otherwise the profile's `raw_decoder` stays. x86 has no detector,
+because it is the usual default.
+
+hiewbie has no RISC-V decoder yet, so a RISC-V file also keeps the default
+([#967](https://github.com/stokaro/hiewbie/issues/967)). `--disassemble` names
+every result under its profile line:
+
+```text
+Profile: aarch64; little-endian; backend yaxpeax-arm 0.5.0; raw
+Raw code: AArch64, confidence 95%
+```
+
+```text
+Profile: x86-32; little-endian; backend iced-x86 1.22.0; raw
+Raw code: RISC-V RV32, confidence 100%; no decoder
+```
+
+The rules are heuristics. In Debian's static busybox, cut into 3,000 random
+windows of 4096 bytes for each architecture, they gave the right result for
+92% of the arm64 windows, 93% of armel (A32), 91% of armhf (Thumb) and 94% of
+riscv64. The others kept the default, and no window of i386, amd64, mipsel or
+mips64el had a candidate. Neither had any of 111,855 files from a macOS
+installation and its packages, executables and firmware excluded. The
+thresholds were chosen with the same data, so other files can give worse
+results. Shorter windows are recognized less often: about half of them at 256
+bytes, and a quarter for Thumb.
 
 ### ARM and Thumb Decode
 
@@ -4174,8 +4277,10 @@ block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
 size. All three use the current logical bytes, including staged changes. More
 lines are optional after `input`, in this order: `format=` lines make F8
 [open the module](#opening-a-format) for matching files, `contributes=decoder@1`
-with its `decoder=` and `cpu=` lines adds an
+or `contributes=decoder@2` with its `decoder=` and `cpu=` lines adds an
 [architecture to Code](adr/0015-extension-contribution-points.md#decoder),
+`machine=` lines let the header of a file
+[choose it](adr/0015-extension-contribution-points.md#decoder-version-2),
 `contributes=address-map@2` with its `address-space=`, `code=` and `label=` lines an
 [address map](adr/0015-extension-contribution-points.md#address-map),
 `contributes=format-view@2` the [F8 screens](adr/0015-extension-contribution-points.md#format-view)
@@ -4417,12 +4522,17 @@ applies, the virtual address of an executable, or the raw base of `--base`.
 `--address ADDR` alone goes to that address as Goto `.ADDR` does; with a
 position option it names the address of that position. `--arch` may repeat
 the decoder as `PLUGIN.DECODER`, and `--cpu PLUGIN.DECODER.PROFILE` selects one
-of its profiles; without `--cpu` the module uses its default. The decoder gets
+of its profiles; without `--cpu` the header of the file selects it when the
+module claims the machine of the file, and otherwise the module uses its
+default. Such a claim also selects the decoder when the module has several.
+`--endian little` or `--endian big` overrides the byte order of the file for a
+decoder of version 2. The decoder gets
 the windows that Code gives it: batches of up to 64 instructions, cut at the
 end of the file, of the address space and of a mapped range, and an
 instruction that may continue past a window is decoded again at the start of
 the next one. Each row has the file offset, the address, the bytes, the text
-or the status, and the static targets; JSON also has the operand spans. The
+or the status, `delay slot` for such an instruction, and the static targets;
+JSON also has the operand spans, `delay_slot` and `profile_from_header`. The
 last line says why decoding ended: the count, the end of the file, of the
 address space or of the map's range.
 

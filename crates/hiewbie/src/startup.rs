@@ -2,6 +2,7 @@
 
 use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{ArmRevision, CpuProfile, DecodeMode};
+use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::{ByteSource, Command, Editor, FileOffset, ViewMode};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -12,7 +13,7 @@ pub(crate) struct FileStartup {
     pub(crate) architecture: Option<DecodeMode>,
     pub(crate) architecture_requested: bool,
     pub(crate) raw_decode_default: Option<DecodeMode>,
-    pub(crate) raw_arm_detection: bool,
+    pub(crate) raw_detection: RawDetection,
     pub(crate) restore_from_state: bool,
     pub(crate) repeat_defaults: bool,
     pub(crate) cpu: Option<CpuProfile>,
@@ -70,7 +71,10 @@ impl FileStartup {
         }
         if !self.architecture_requested {
             self.raw_decode_default = profile.raw_decoder.mode();
-            self.raw_arm_detection = profile.arm_code_detection;
+            self.raw_detection = RawDetection {
+                hiew_arm: profile.arm_code_detection,
+                detectors: profile.raw_code_detection,
+            };
         }
     }
 
@@ -99,7 +103,7 @@ impl FileStartup {
     ) -> Result<(), String> {
         editor.set_raw_decode_default(self.raw_decode_default);
         editor
-            .set_raw_arm_detection(self.raw_arm_detection)
+            .set_raw_detection(self.raw_detection)
             .map_err(|error| error.to_string())?;
         for command in [
             self.raw.then_some(Command::SetRaw(true)),

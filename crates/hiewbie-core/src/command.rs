@@ -35,6 +35,7 @@ use crate::instructions::{
     AddressOperand, ArmRevision, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES,
 };
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
+use crate::raw_detection::RawDetection;
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
 use crate::references::{
     ReferenceDomain, ReferenceHit, ReferenceRelocation, ReferenceScan, ReferenceScope,
@@ -1219,6 +1220,29 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.architectures()
     }
 
+    /// The loaded architecture whose `machine=` line claims the open file.
+    /// The first loaded plugin wins. Call `refresh_analysis` first.
+    #[must_use]
+    pub fn machine_decoder(&self) -> Option<&crate::instructions::ContributedArchitecture> {
+        self.executable()?.machine_facts()?;
+        let name = self.analysis.contributed.bound()?;
+        self.analysis.contributed.architecture(name)
+    }
+
+    /// The CPU profile that the file's header selects for its decoder.
+    #[must_use]
+    pub fn machine_profile(&self) -> Option<&crate::instructions::ContributedProfile> {
+        let architecture = self.machine_decoder()?;
+        let mode = DecodeMode::Contributed(architecture.name);
+        match self.analysis.contributed.bound_profile(mode)? {
+            CpuProfile::Contributed(name) => architecture
+                .profiles
+                .iter()
+                .find(|profile| profile.name == name),
+            _ => None,
+        }
+    }
+
     /// Why Code cannot decode a contributed architecture now: its extension
     /// is not loaded, or it stopped for this document.
     #[must_use]
@@ -1459,19 +1483,30 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// Turn HIEW 8.63's `ArmCodeDetection` on or off for unrecognized bytes
-    /// (UX register RAW-01). As in HIEW, the file start is read once, when the
-    /// file opens. Image metadata and explicit decoder choices keep precedence.
-    pub fn set_raw_arm_detection(&mut self, enabled: bool) -> Result<(), Error> {
-        let detected = if enabled {
-            let mut prefix = [0; crate::raw_detection::HIEW_ARM_PREFIX];
-            let read = self.document.read_at(FileOffset::new(0), &mut prefix)?;
-            crate::raw_detection::hiew_arm_code(&prefix[..read], self.document.len())
+    /// Detect the instruction set of unrecognized bytes (UX register RAW-01).
+    /// As in HIEW, the file start is read once, when the file opens. Image
+    /// metadata and explicit decoder choices keep precedence.
+    pub fn set_raw_detection(&mut self, detection: RawDetection) -> Result<(), Error> {
+        let mut prefix = [0; crate::raw_detection::PREFIX];
+        let read = if detection == RawDetection::default() {
+            0
         } else {
-            false
+            self.document.read_at(FileOffset::new(0), &mut prefix)?
         };
-        if self.analysis.raw_arm_detected != detected {
-            self.analysis.raw_arm_detected = detected;
+        let prefix = &prefix[..read];
+        let hiew_arm =
+            detection.hiew_arm && crate::raw_detection::hiew_arm_code(prefix, self.document.len());
+        let candidate = (detection.detectors && !hiew_arm)
+            .then(|| crate::raw_detection::detect(prefix))
+            .flatten();
+        let detected = if hiew_arm {
+            Some(crate::instructions::DecodeMode::Arm)
+        } else {
+            candidate.and_then(|found| found.architecture.decode_mode())
+        };
+        self.analysis.raw_candidate = candidate;
+        if self.analysis.raw_detected != detected {
+            self.analysis.raw_detected = detected;
             self.analysis.reset_code_window();
             self.references.cancel();
             self.references.resume = None;
@@ -1479,6 +1514,15 @@ impl<S: ByteSource> Editor<S> {
             self.clear_navigation_history();
         }
         Ok(())
+    }
+
+    /// What hiewbie's detectors found in raw bytes, also when no decoder exists
+    /// for it. Absent for a recognized image. Call `refresh_analysis` first.
+    #[must_use]
+    pub fn raw_candidate(&self) -> Option<crate::raw_detection::Candidate> {
+        self.analysis
+            .raw_candidate
+            .filter(|_| self.analysis.automatic_raw())
     }
 
     /// Explicit instruction byte order. An absent value uses format metadata.
@@ -2385,6 +2429,44 @@ impl<S: ByteSource> Editor<S> {
         };
         let (offsets, _) = self.rows_before(start, end, 1)?;
         Ok(offsets.front().copied().unwrap_or(top))
+    }
+
+    /// The row of a contributed decoder that ends at `origin`. Instructions
+    /// of version 2 may have any length, so decoding starts a few of the
+    /// longest ones earlier and has to arrive exactly at `origin`. When no
+    /// start does, or the decoder has version 1, this steps by the declared
+    /// alignment.
+    fn previous_contributed_row(
+        &mut self,
+        origin: FileOffset,
+        name: crate::instructions::ContributedName,
+    ) -> Result<FileOffset, Error> {
+        const LOOKBEHIND_ROWS: u64 = 8;
+        let mode = DecodeMode::Contributed(name);
+        let alignment = self.analysis.step_alignment(mode) as u64;
+        let longest = self
+            .analysis
+            .contributed
+            .architecture(name)
+            .filter(|architecture| architecture.version >= 2)
+            .map_or(alignment, |architecture| u64::from(architecture.longest));
+        let previous = origin.get().saturating_sub(alignment);
+        if longest > alignment {
+            let room = origin.get().min(LOOKBEHIND_ROWS * longest);
+            let first = origin.get() - room / alignment * alignment;
+            let starts = (first..origin.get())
+                .step_by(alignment as usize)
+                .take(longest.div_ceil(alignment) as usize);
+            for start in starts {
+                let (offsets, end) = self.rows_before(start, RowEnd::at(origin), 1)?;
+                if end == origin.get()
+                    && let Some(row) = offsets.back()
+                {
+                    return Ok(*row);
+                }
+            }
+        }
+        Ok(FileOffset::new(previous))
     }
 
     /// Return the last `count` row offsets decoded from `start` toward
@@ -5232,6 +5314,15 @@ impl<S: ByteSource> Editor<S> {
         self.check_reference_view(resume, target)?;
         self.analysis.refresh(&mut self.document);
         let mut scan = self.prepare_reference_scan(resume, target)?;
+        // The scan does not call an extension's decoder. Without a header the
+        // file has no relocations either, so nothing could be found.
+        if self.executable().is_none()
+            && matches!(self.decode_context().mode, Some(DecodeMode::Contributed(_)))
+        {
+            return Err(Error::Unavailable(
+                "reference search does not decode with an extension",
+            ));
+        }
         if !resume {
             scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         }
@@ -5564,6 +5655,9 @@ impl<S: ByteSource> Editor<S> {
             {
                 self.cursor = self.previous_x86_row(top, height)?;
                 self.analysis.walk.clear();
+            } else if let Some(DecodeMode::Contributed(name)) = self.decode_context().mode {
+                self.analysis.walk.clear();
+                self.cursor = self.previous_contributed_row(origin, name)?;
             } else {
                 // Without a rendered HIEW x86 row or a known step, retain
                 // explicit byte/alignment movement.

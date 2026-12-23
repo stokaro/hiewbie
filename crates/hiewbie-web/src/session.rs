@@ -19,6 +19,7 @@ use hiewbie_core::formats::{
     LinearRangeOrigin, StructureKind,
 };
 use hiewbie_core::instructions::{AddressOperand, DecodeMode};
+use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::screen::{MAX_SCREEN_BYTES, encode_body};
 use hiewbie_core::strings::{
     HiewStringType, StringEncoding, StringPolicy, StringProgress, StringRequest, StringScope,
@@ -1267,6 +1268,9 @@ struct AnalysisFrame {
     cpu_profile: Option<String>,
     /// The decoders of the loaded extensions, for the architecture list.
     architectures: Vec<ArchitectureFrame>,
+    /// The loaded decoder that claims the file's machine, and the title of
+    /// the CPU profile that the header selects.
+    machine_decoder: Option<(String, Option<String>)>,
     arm_revision: Option<String>,
     instruction_order: Option<String>,
     raw: bool,
@@ -1611,8 +1615,12 @@ pub(crate) struct Session<S: ByteSource> {
 
 impl<S: ByteSource> Session<S> {
     pub(crate) fn new(source: S) -> Self {
+        let mut editor = Editor::new(Document::new(source), false).with_hiew_x86_decode();
+        // Without the file start the default decoder stays. A later read of
+        // the same bytes reports its error.
+        let _ = editor.set_raw_detection(RawDetection::STANDARD);
         Self {
-            editor: Editor::new(Document::new(source), false).with_hiew_x86_decode(),
+            editor,
             top: 0,
             columns: 80,
             rows: 22,
@@ -4971,6 +4979,13 @@ impl<S: ByteSource> Session<S> {
                     .collect(),
             })
             .collect();
+        let machine_decoder = self.editor.machine_decoder().map(|architecture| {
+            let profile = self.editor.machine_profile();
+            (
+                architecture.name.to_string(),
+                profile.map(|profile| profile.title.clone()),
+            )
+        });
         let Some(image) = self.editor.executable() else {
             self.analysis_record_page = 0;
             self.analysis_selected = 0;
@@ -4990,6 +5005,7 @@ impl<S: ByteSource> Session<S> {
                 profile_mode,
                 cpu_profile,
                 architectures,
+                machine_decoder,
                 arm_revision,
                 instruction_order,
                 raw: true,
@@ -5126,6 +5142,7 @@ impl<S: ByteSource> Session<S> {
             profile_mode,
             cpu_profile,
             architectures,
+            machine_decoder,
             arm_revision,
             instruction_order,
             raw: false,
@@ -6399,6 +6416,11 @@ mod linear_fixture;
 
 #[cfg(test)]
 #[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
+#[path = "../../../tests/fixtures/toy_machine_images.rs"]
+mod toy_machine_images;
+
+#[cfg(test)]
+#[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
 #[path = "../../../tests/fixtures/ne_images.rs"]
 mod ne_fixture;
 
@@ -6485,6 +6507,19 @@ mod tests {
     }
 
     #[test]
+    fn browser_starts_raw_code_in_its_detected_architecture() {
+        const CODE: &[u8] = include_bytes!("../../../tests/fixtures/raw_code/aarch64.bin");
+        let mut session = Session::new(MemorySource::new(CODE.to_vec()));
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        assert_eq!(session.frame().profile, "aarch64");
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-64"}}"#,
+        );
+        assert_eq!(session.frame().profile, "x86-64");
+    }
+
+    #[test]
     fn browser_lists_and_uses_an_extension_decoder_once_it_is_loaded() {
         const CHIP8: &[u8] =
             include_bytes!("../../../examples/plugins/chip8-decoder/chip8-decoder.hxe");
@@ -6559,6 +6594,51 @@ mod tests {
             session.frame().analysis.unwrap().profile_mode.as_deref(),
             Some("chip8-decoder.chip8")
         );
+    }
+
+    #[test]
+    fn browser_decodes_a_file_whose_machine_an_extension_claims() {
+        use super::toy_machine_images as images;
+        const TOY: &[u8] =
+            include_bytes!("../../../tests/fixtures/plugins/toy-machine/toy-machine.hxe");
+        let mut session = Session::new(MemorySource::new(images::elf(images::MACHINE, 2)));
+        session.request(Request::Inspect {
+            visible: true,
+            record_page: None,
+        });
+        assert_eq!(session.frame().analysis.unwrap().machine_decoder, None);
+        session.register_extension(TOY);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        let analysis = frame.analysis.unwrap();
+        assert_eq!(
+            analysis.machine_decoder,
+            Some(("toy-machine.toy".into(), Some("Toy extended".into())))
+        );
+        // The header chose them, so the lists show the automatic entries.
+        assert_eq!((analysis.profile_mode, analysis.cpu_profile), (None, None));
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "toy-machine.toy toy-machine.toy.extended");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "JSR 00400110",
+            "LDI R2, #0005 ; delay slot",
+            "MUL R3",
+            "LDW R5",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
     }
 
     #[test]

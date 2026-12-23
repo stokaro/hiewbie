@@ -4,7 +4,7 @@ use hiewbie_core::instructions::spelling::{
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{
-    AddressOperand, DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES,
+    AddressOperand, DELAY_SLOT, DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES,
 };
 use hiewbie_core::symbols::Symbol;
 use hiewbie_core::{ByteSource, CodeNames, CodeRow, Command, DisplayBase, FileOffset};
@@ -23,6 +23,9 @@ use crate::hiew_ini::CodeColors;
 const SELECTED_BYTE: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const MODIFIED_BYTE: Style = BYTE_BODY.fg(Color::LightYellow);
 const BRANCH: Style = BYTE_BODY.fg(Color::Yellow);
+/// Cells that stay for the text beside the bytes of an instruction longer
+/// than any x86 one.
+const LONG_ROW_TEXT: usize = 30;
 
 #[derive(Clone, Copy)]
 struct InstructionLayout {
@@ -53,6 +56,23 @@ impl<S: ByteSource> Ui<S> {
             (width, true) => width + 1,
             (width, false) => width - 1,
         };
+    }
+
+    /// The opcode column that shows all bytes: 15 as in HIEW, or more for an
+    /// extension's decoder with longer instructions, as far as `space` lets.
+    fn whole_opcode_bytes(&self, mode: Option<DecodeMode>, space: usize) -> usize {
+        let Some(DecodeMode::Contributed(name)) = mode else {
+            return MAX_INSTRUCTION_BYTES;
+        };
+        self.editor
+            .contributed_architectures()
+            .iter()
+            .find(|architecture| architecture.name == name)
+            .map_or(MAX_INSTRUCTION_BYTES, |architecture| {
+                usize::from(architecture.longest)
+                    .min(space.saturating_sub(LONG_ROW_TEXT) / 2)
+                    .max(MAX_INSTRUCTION_BYTES)
+            })
     }
 
     pub(super) fn place_code_context(&mut self, preceding: usize) {
@@ -139,11 +159,6 @@ impl<S: ByteSource> Ui<S> {
         }
         let context = self.editor.decode_context();
         let editing = self.editor.is_editing();
-        let requested_opcode_bytes = if editing {
-            MAX_INSTRUCTION_BYTES
-        } else {
-            self.code_opcode_bytes
-        };
         let base = self.editor.display_base();
         let based = base.delta() != 0;
         let file_offsets = !editing && self.editor.shows_file_offsets();
@@ -207,6 +222,12 @@ impl<S: ByteSource> Ui<S> {
         // One cell between the opcode and mnemonic holds the incoming label.
         let space = usize::from(body.width).saturating_sub(op_column + 1);
         let compact = body.width < 63;
+        let whole_opcodes = editing || self.code_opcode_bytes == MAX_INSTRUCTION_BYTES;
+        let requested_opcode_bytes = if whole_opcodes {
+            self.whole_opcode_bytes(context.mode, space)
+        } else {
+            self.code_opcode_bytes
+        };
         let mut opcode_bytes = if compact {
             requested_opcode_bytes.min((space.saturating_sub(12) / 2).max(1))
         } else {
@@ -398,10 +419,11 @@ impl<S: ByteSource> Ui<S> {
                 };
                 vec![Span::raw(format!(" {address}: "))]
             };
-            // If resizing shortened the column, keep the selected byte in the
-            // visible part of its instruction, including the edit caret.
+            // If resizing shortened the column, or the instruction is longer
+            // than the whole column, keep the selected byte in the visible
+            // part of its instruction, including the edit caret.
             let shown_start = if opcode_bytes != 0
-                && opcode_bytes < requested_opcode_bytes
+                && (whole_opcodes || opcode_bytes < requested_opcode_bytes)
                 && code_row_contains(row, cursor)
             {
                 ((cursor.get() - offset) as usize).saturating_sub(opcode_bytes - 1)
@@ -642,10 +664,12 @@ fn instruction_spans(
             DecodeStatus::Truncated => "truncated: ",
             DecodeStatus::Unsupported => "unsupported: ",
         };
-        return vec![Span::raw(format!(
+        let mut spans = vec![Span::raw(format!(
             "{state}{}",
             escaped_text(&instruction.text)
         ))];
+        append_delay_slot(&mut spans, instruction, colors);
+        return spans;
     }
     let virtual_label = |name| format!("[virtual] {}", escaped_text(name));
     if !mode.is_some_and(DecodeMode::is_x86) {
@@ -666,6 +690,7 @@ fn instruction_spans(
             let width = layout.max_labeled_width.filter(|_| !is_arm(mode));
             append_branch_indicator(&mut spans, row, width);
         }
+        append_delay_slot(&mut spans, instruction, colors);
         return spans;
     }
     let spelling = X86Spelling::new(instruction, mode);
@@ -970,6 +995,18 @@ fn arm_spans(
         ));
     }
     spans
+}
+
+/// Say that the instruction runs before the branch above it takes effect.
+fn append_delay_slot(
+    spans: &mut Vec<Span<'static>>,
+    instruction: &DecodedInstruction,
+    colors: CodeColors,
+) {
+    if instruction.delay_slot {
+        let style = colors.comment.map_or(BYTE_BODY.fg(Color::White), dos_style);
+        spans.extend([Span::raw(" ; "), Span::styled(DELAY_SLOT, style)]);
+    }
 }
 
 fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow, width: Option<usize>) {

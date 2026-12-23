@@ -1,5 +1,6 @@
 #!/bin/sh
-# Rebuild the example plugins and package their embedded metadata into HXE.
+# Rebuild the example plugins and the test plugins, and package their embedded
+# metadata into HXE.
 # Usage: examples/plugins/build.sh [--check]
 # With --check, compare complete artifacts and verify the example inventory.
 set -eu
@@ -17,7 +18,7 @@ pack_mode=--force
 if $check; then
     pack_mode=--check
 fi
-for manifest in "$root"/examples/plugins/*/Cargo.toml; do
+for manifest in "$root"/examples/plugins/*/Cargo.toml "$root"/tests/fixtures/plugins/*/Cargo.toml; do
     directory=$(dirname "$manifest")
     plugin=$(basename "$directory")
     (cd "$root" && cargo build --quiet --locked --release \

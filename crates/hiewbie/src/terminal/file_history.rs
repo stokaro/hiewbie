@@ -563,7 +563,7 @@ impl FileSession {
                 .set_raw_decode_default(self.startup.raw_decode_default);
             let detected = next
                 .editor
-                .set_raw_arm_detection(self.startup.raw_arm_detection)
+                .set_raw_detection(self.startup.raw_detection)
                 .map_err(|error| error.to_string());
             if let Some(mode) = ui.profile_startup {
                 next.dispatch(Command::SetMode(mode));

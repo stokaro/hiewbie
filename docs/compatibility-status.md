@@ -1399,6 +1399,16 @@ for [#998](https://github.com/stokaro/hiewbie/issues/998) and
 | FMT-017 | Implemented | [N], [PE checksum repair], [Universal signature review], [Universal signature replay], [Structures CLI]: raw saves preserve untouched certificate and code-signature bytes. The pending-patch review uses persisted PE and Mach-O metadata to classify edits against every affected universal member's checked CodeDirectory coverage, signature command, signature blob, unsigned state, unavailable coverage, and member mapping. The generated PTY replay saves and reopens an exact covered-byte edit without modifying unrelated signature bytes. Validity and signing remain outside repair. |
 | FMT-018 | Implemented | [F], [D], [A], [ACLI], [P]: executable/instruction fixtures are generated or independently written; no proprietary binary samples are required. |
 
+For FMT-012, `hiewbie --identify` describes any file with the
+[rules of `file` 5.48](adr/0018-file-type-rules.md), also when no executable
+reader accepts it. HIEW 8.63 has no such command. The
+[golden answers](../crates/hiewbie-core/tests/identify.rs) come from that program,
+and the [command tests](../crates/hiewbie/tests/identify_cli.rs) cover the text and
+JSON output. The details of an ELF line are open in
+[#1199](https://github.com/stokaro/hiewbie/issues/1199). The editor, the Files
+window and the browser do not show the type yet
+([#994](https://github.com/stokaro/hiewbie/issues/994)).
+
 For the browser subsets of FMT-003, FMT-015, and FMT-016, PE `RT_STRING` rows retain the ID, language, and validity status together with the exact raw length-word record and optional UTF-16 value span. Empty or malformed values do not expose a fabricated value target; both navigation routes validate the analysis token and document generation before opening bytes.
 
 For the browser subsets of FMT-004, FMT-007, FMT-012 through FMT-015, and

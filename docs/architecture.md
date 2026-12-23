@@ -1236,6 +1236,11 @@ and revision validation.
 The native terminal loads bounded versioned preferences before editing. The
 profile supplies an unrecognized-file decoder preference below detected
 metadata, and contextual additive aliases use existing command dispatch.
+Raw code detection ranks between the two. `hiewbie-core` reads a bounded
+prefix once when a file opens, runs one function for each instruction set over
+it without allocating, and keeps only a clear result. A new instruction set
+adds a function and an entry in the detector list. The terminal, the browser
+and noninteractive output use the same result.
 Palette translation occurs at the terminal backend without changing byte
 geometry or the core command model. The isolated session-state writer
 publishes visit coordinates only, using atomic local replacement.

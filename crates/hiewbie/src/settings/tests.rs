@@ -63,10 +63,12 @@ fn profile_round_trip_and_cli_overrides_preserve_other_fields() {
     assert_eq!(builtin.profile.raw_decoder.mode(), Some(DecodeMode::X86_16));
     assert!(builtin.profile.kbd_flush);
     assert!(builtin.profile.arm_code_detection);
+    assert!(!builtin.profile.raw_code_detection);
     assert_eq!(builtin.profile.autoload_names, AutoloadNames::Always);
     let classic = Profile::default();
     assert_eq!(classic.raw_decoder.mode(), None);
     assert!(!classic.arm_code_detection);
+    assert!(classic.raw_code_detection);
     assert!(!classic.kbd_flush);
     assert_eq!(classic.autoload_names, AutoloadNames::Ask);
     // HIEW 8.63 reads no linker map when it opens a file.

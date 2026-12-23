@@ -1,4 +1,9 @@
-use super::{HIEW_ARM_PREFIX, hiew_arm_code};
+use super::{
+    Candidate, DETECTORS, HIEW_ARM_PREFIX, RawArchitecture, RawDetection, clear_winner, detect,
+    hiew_arm_code,
+};
+use crate::instructions::DecodeMode;
+use crate::{Command, Document, Editor, MemorySource};
 
 const MOV: u32 = 0xE1A0_0000; // mov r0,r0
 const NOPS: u32 = 0x9090_9090; // four x86 NOPs; condition LS in A32
@@ -308,4 +313,215 @@ fn hiew_arm_detection_needs_sixteen_words() {
     assert!(hiew_arm_code(&bytes[..64], 256));
     assert!(!hiew_arm_code(&bytes[..63], 256));
     assert!(!hiew_arm_code(&[], 0));
+}
+
+/// The .text sections that `tests/fixtures/raw_code/build.sh` compiles.
+macro_rules! compiled {
+    ($name:literal) => {
+        include_bytes!(concat!(
+            "../../../../tests/fixtures/raw_code/",
+            $name,
+            ".bin"
+        ))
+    };
+}
+
+fn found(bytes: &[u8]) -> Option<RawArchitecture> {
+    detect(bytes).map(|candidate| candidate.architecture)
+}
+
+#[test]
+fn compiled_code_has_its_own_architecture() {
+    use RawArchitecture::{A32, Aarch64, RiscV32, RiscV64, Thumb};
+    let cases: [(&str, &[u8], Option<RawArchitecture>); 13] = [
+        ("a32-v5", compiled!("a32-v5"), Some(A32)),
+        ("a32-v7", compiled!("a32-v7"), Some(A32)),
+        ("thumb-v6m", compiled!("thumb-v6m"), Some(Thumb)),
+        ("thumb-v7m", compiled!("thumb-v7m"), Some(Thumb)),
+        ("aarch64", compiled!("aarch64"), Some(Aarch64)),
+        ("riscv32-c", compiled!("riscv32-c"), Some(RiscV32)),
+        ("riscv64-c", compiled!("riscv64-c"), Some(RiscV64)),
+        ("riscv64", compiled!("riscv64"), Some(RiscV64)),
+        ("x86-16", compiled!("x86-16"), None),
+        ("x86-32", compiled!("x86-32"), None),
+        ("x86-64", compiled!("x86-64"), None),
+        ("mips", compiled!("mips"), None),
+        ("powerpc", compiled!("powerpc"), None),
+    ];
+    for (name, bytes, expected) in cases {
+        assert_eq!(found(bytes), expected, "{name}");
+        // Exactly one rule accepts the code, without help from the comparison.
+        let accepted = DETECTORS.iter().filter(|rule| rule(bytes).is_some());
+        assert_eq!(accepted.count(), usize::from(expected.is_some()), "{name}");
+        // Zero padding after a program does not hide it.
+        let mut padded = bytes.to_vec();
+        padded.resize(0x10000, 0);
+        assert_eq!(found(&padded), expected, "padded {name}");
+        // Any cut is handled, also inside an instruction.
+        for end in 0..bytes.len() {
+            if let Some(cut) = found(&bytes[..end]) {
+                assert_eq!(Some(cut), expected, "{name} cut at {end}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_vector_table_before_the_code_does_not_hide_it() {
+    // A Cortex-M image starts with the stack pointer and handler addresses.
+    let mut image = 0x2000_1000_u32.to_le_bytes().to_vec();
+    for handler in 0..47_u32 {
+        image.extend((0x0800_0101 + handler * 4).to_le_bytes());
+    }
+    image.extend(compiled!("thumb-v7m"));
+    assert_eq!(found(&image), Some(RawArchitecture::Thumb));
+    // An A32 image starts with eight branches or loads of PC.
+    let mut image = 0xE59F_F018_u32.to_le_bytes().repeat(8);
+    image.extend((0..8_u32).flat_map(|index| (0x8000 + index * 0x40).to_le_bytes()));
+    image.extend(compiled!("a32-v7"));
+    assert_eq!(found(&image), Some(RawArchitecture::A32));
+}
+
+#[test]
+fn data_has_no_architecture() {
+    let ramp: Vec<u8> = (0..4096_u32).map(|value| value as u8).collect();
+    let mut state = 0x1234_5678_9ABC_DEF0_u64;
+    let mut noise = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let random: Vec<Vec<u8>> = (0..200)
+        .map(|_| (0..512).flat_map(|_| noise().to_le_bytes()).collect())
+        .collect();
+    // The second bytes of this alphabet look like Thumb pushes and pops.
+    let greek = "Το πρόγραμμα ανοίγει ένα αρχείο και δείχνει τα δεδομένα του. ".repeat(40);
+    let utf16: Vec<u8> = greek.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let floats: Vec<u8> = (0..1024)
+        .flat_map(|index| (-0.05_f32 + index as f32 * 1e-4).to_le_bytes())
+        .collect();
+    for (name, bytes) in [
+        ("empty", &[][..]),
+        ("one byte", &[0x1E][..]),
+        ("zeros", &[0; 4096][..]),
+        ("ones", &[0xFF; 4096][..]),
+        ("x86 nops", &[0x90; 4096][..]),
+        ("breakpoints", &[0xCC; 4096][..]),
+        ("ramp", &ramp),
+        ("UTF-8 text", greek.as_bytes()),
+        ("UTF-16 text", &utf16),
+        ("floats", &floats),
+        ("A32 nops alone", &repeated(MOV)),
+        ("A64 nops alone", &repeated(0xD503_201F)),
+        ("RISC-V nops alone", &repeated(0x0000_0013)),
+    ] {
+        assert_eq!(found(bytes), None, "{name}");
+    }
+    for bytes in &random {
+        assert_eq!(found(bytes), None);
+        assert_eq!(found(&bytes[..256]), None);
+    }
+}
+
+#[test]
+fn only_a_clear_candidate_wins() {
+    let candidate = |architecture, confidence| Candidate {
+        architecture,
+        confidence,
+    };
+    let arm = candidate(RawArchitecture::A32, 90);
+    let near = candidate(RawArchitecture::Thumb, 66);
+    let far = candidate(RawArchitecture::Thumb, 65);
+    assert_eq!(clear_winner([].into_iter()), None);
+    assert_eq!(clear_winner([arm].into_iter()), Some(arm));
+    assert_eq!(clear_winner([arm, near].into_iter()), None);
+    assert_eq!(clear_winner([near, arm].into_iter()), None);
+    assert_eq!(clear_winner([arm, far].into_iter()), Some(arm));
+    assert_eq!(clear_winner([far, arm].into_iter()), Some(arm));
+}
+
+fn opened(bytes: &[u8], detection: RawDetection) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false);
+    editor.set_raw_detection(detection).unwrap();
+    editor.refresh_analysis();
+    editor
+}
+
+#[test]
+fn explicit_choices_and_saved_visits_rank_above_detection() {
+    let code = compiled!("aarch64");
+    let mode = |editor: &Editor<MemorySource>| editor.decode_context().mode;
+    let mut editor = opened(code, RawDetection::STANDARD);
+    assert_eq!(mode(&editor), Some(DecodeMode::Aarch64));
+    assert_eq!(editor.decode_mode_override(), None);
+    // A default for unrecognized files gives way, an explicit decoder does not.
+    editor.set_raw_decode_default(Some(DecodeMode::X86_16));
+    editor.refresh_analysis();
+    assert_eq!(mode(&editor), Some(DecodeMode::Aarch64));
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+        .unwrap();
+    editor.refresh_analysis();
+    assert_eq!(mode(&editor), Some(DecodeMode::X86_64));
+
+    // The choice returns with a saved visit, although detection ran again.
+    let visit = editor.take_file_visit_state().unwrap();
+    let mut returned = opened(code, RawDetection::STANDARD);
+    returned.restore_file_visit_state(visit);
+    returned.refresh_analysis();
+    assert_eq!(mode(&returned), Some(DecodeMode::X86_64));
+    // Automatic is again the detected decoder.
+    returned.dispatch(Command::SetDecodeMode(None)).unwrap();
+    returned.refresh_analysis();
+    assert_eq!(mode(&returned), Some(DecodeMode::Aarch64));
+
+    // An edit of the examined bytes does not change the decoder.
+    returned.dispatch(Command::BeginEdit).unwrap();
+    for _ in 0..256 {
+        returned.dispatch(Command::WriteByte(0x90)).unwrap();
+    }
+    returned.refresh_analysis();
+    assert_eq!(mode(&returned), Some(DecodeMode::Aarch64));
+
+    // Forced raw interpretation still asks for an architecture.
+    let mut forced = opened(code, RawDetection::STANDARD);
+    forced.dispatch(Command::SetRaw(true)).unwrap();
+    forced.refresh_analysis();
+    assert_eq!(mode(&forced), None);
+    assert_eq!(forced.raw_candidate(), None);
+}
+
+#[test]
+fn each_part_of_the_detection_works_alone() {
+    let mode = |bytes: &[u8], hiew_arm, detectors| {
+        let editor = opened(
+            bytes,
+            RawDetection {
+                hiew_arm,
+                detectors,
+            },
+        );
+        (
+            editor.decode_context().mode,
+            editor.raw_candidate().map(|found| found.architecture),
+        )
+    };
+    let x86 = Some(DecodeMode::X86_32);
+    let thumb = compiled!("thumb-v7m");
+    assert_eq!(mode(thumb, false, false), (x86, None));
+    // HIEW has no rule for Thumb.
+    assert_eq!(mode(thumb, true, false), (x86, None));
+    let found = (Some(DecodeMode::Thumb), Some(RawArchitecture::Thumb));
+    assert_eq!(mode(thumb, false, true), found);
+    assert_eq!(mode(thumb, true, true), found);
+    // Only HIEW's rule accepts words without any function.
+    let words = repeated(MOV);
+    assert_eq!(mode(&words, false, true), (x86, None));
+    assert_eq!(mode(&words, true, true), (Some(DecodeMode::Arm), None));
+    // hiewbie has no RISC-V decoder, so the default stays.
+    assert_eq!(
+        mode(compiled!("riscv64-c"), false, true),
+        (x86, Some(RawArchitecture::RiscV64))
+    );
 }

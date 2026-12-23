@@ -8,6 +8,9 @@ use sha2::{Digest, Sha256};
 
 #[path = "support/http_server.rs"]
 mod http_server;
+#[path = "../../../tests/fixtures/toy_machine_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod toy_machine_images;
 
 const NOP_ID: &str = "int3-to-nop";
 
@@ -1609,6 +1612,133 @@ fn the_chip8_decoder_runs_headless_as_a_contribution() {
 }
 
 #[test]
+fn the_header_of_a_file_selects_the_decoder_and_its_profile() {
+    use toy_machine_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("base.elf"), images::elf(images::MACHINE, 1)).unwrap();
+    fs::write(root.join("toy.elf"), images::elf(images::MACHINE, 2)).unwrap();
+    fs::write(root.join("toy.exe"), images::pe(images::MACHINE)).unwrap();
+    fs::write(root.join("toy.macho"), images::macho(images::CPU_TYPE, 0)).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/plugins/toy-machine/toy-machine.hxe");
+    let plugin = plugin.to_str().unwrap();
+    let decode = |file: &str, options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin, "--contribution", "decoder"];
+        arguments.extend(options);
+        arguments.push(file);
+        invoke(root, &arguments)
+    };
+    let json = report(&decode("toy.elf", &["--entry", "--count", "10", "--json"]));
+    assert_eq!(json["contribution"]["version"], 2, "{json}");
+    assert_eq!(json["contribution"]["name"], "toy-machine.toy");
+    assert_eq!(json["profile"], "toy-machine.toy.extended");
+    assert_eq!(json["profile_from_header"], true);
+    let instructions = json["instructions"].as_array().unwrap();
+    assert_eq!(
+        instructions
+            .iter()
+            .map(|row| (
+                row["text"].as_str().unwrap(),
+                row["length"].as_u64().unwrap(),
+                row.get("delay_slot").is_some()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("LDI R1, #1234", 4, false),
+            ("JSR 00400110", 2, false),
+            ("LDI R2, #0005", 4, true),
+            ("BRA 00400100", 2, false),
+            ("NOP", 2, true),
+            ("MUL R3", 2, false),
+            ("LDV R4", 16, false),
+            ("LDW R5", 18, false),
+            ("RTS", 2, false),
+            ("NOP", 2, true),
+        ],
+        "{json}"
+    );
+
+    let text = |file: &str, options: &[&str]| {
+        let output = decode(file, options);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    // The byte column has room for the longest instruction.
+    let row = |offset: u32, bytes: &str, text: &str| {
+        format!(
+            "FO {offset:016X} {:016X}  {bytes:<36}  {text}\n",
+            offset + 0x0040_0000
+        )
+    };
+    assert_eq!(
+        text("toy.elf", &["--entry", "--count", "3"]),
+        [
+            "Extension: Toy machine 1.0.0 (toy-machine)\n\
+             Decoder: Toy machine (toy-machine.toy), 64-bit addresses\n\
+             Profile: Toy extended (toy-machine.toy.extended), from the file's header\n",
+            &row(0x100, "01011234", "LDI R1, #1234"),
+            &row(0x104, "0305", "JSR 00400110  -> call 0000000000400110"),
+            &row(0x106, "01020005", "LDI R2, #0005 ; delay slot"),
+            "End: the count of instructions\n",
+        ]
+        .concat()
+    );
+    // A start in the delay slot reads the branch in front of it.
+    for options in [
+        &["--offset", "106", "--count", "1"][..],
+        &["--address", "400106", "--count", "1"],
+    ] {
+        assert!(
+            text("toy.elf", options).contains("LDI R2, #0005 ; delay slot"),
+            "{options:?}"
+        );
+    }
+    // The flags of this file name the base profile, and --cpu wins.
+    let base = &["--offset", "10E", "--count", "1"];
+    assert!(text("base.elf", base).contains("Profile: Toy base (toy-machine.toy.base), from"));
+    assert!(text("base.elf", base).contains("  unknown\n"));
+    let chosen = text(
+        "base.elf",
+        &[base, &["--cpu", "toy-machine.toy.extended"][..]].concat(),
+    );
+    assert!(
+        chosen.contains("Profile: Toy extended (toy-machine.toy.extended)\n"),
+        "{chosen}"
+    );
+    assert!(chosen.contains("MUL R3"), "{chosen}");
+    // The files have different byte orders, and --endian overrides them.
+    assert!(text("toy.exe", &["--entry", "--count", "1"]).contains("LDI R1, #3412"));
+    assert!(text("toy.exe", &["--entry", "--count", "6"]).contains("MUL R3"));
+    let macho = text("toy.macho", &["--entry", "--count", "2"]);
+    assert!(
+        macho.contains("Profile: the decoder's default\n"),
+        "{macho}"
+    );
+    assert!(macho.contains("JSR 100000110"), "{macho}");
+    let big = text("toy.exe", &["--entry", "--count", "1", "--endian", "big"]);
+    assert!(big.contains("LDI R1, #1234"), "{big}");
+    let chip8 = example("chip8-decoder");
+    let error = refusal(&invoke(
+        root,
+        &[
+            "--run-extension",
+            chip8.to_str().unwrap(),
+            "--contribution",
+            "decoder",
+            "--endian",
+            "big",
+            "toy.exe",
+        ],
+    ));
+    assert!(
+        error.contains("--endian needs a decoder of decoder@2"),
+        "{error}"
+    );
+}
+
+#[test]
 fn the_banked_map_runs_headless_as_a_contribution() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
@@ -1965,9 +2095,8 @@ fn the_header_fields_screens_run_headless_and_edit_only_a_copy() {
     };
     assert!(point("format-view:1").contains("takes no page"));
     assert!(
-        point("decoder").contains(
-            "does not contribute decoder: its manifest has no contributes=decoder@1 line"
-        )
+        point("decoder")
+            .contains("does not contribute decoder: its manifest has no contributes=decoder line")
     );
     assert!(!root.join("x.hdf").exists());
     assert_eq!(fs::read(root.join("demo.hdf")).unwrap(), file);

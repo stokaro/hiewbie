@@ -15,7 +15,9 @@ use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
 use crate::instructions::{
     ContributedArchitecture, ContributedName, ContributedProfile, MAX_ADDRESS_BITS,
-    MAX_DECODER_PROFILES, MAX_DECODERS, MAX_LOCAL_ID_BYTES, MIN_ADDRESS_BITS, valid_local_id,
+    MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_DECODER_PROFILES, MAX_DECODER_PROFILES_2, MAX_DECODERS,
+    MAX_INSTRUCTION_BYTES, MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS, MIN_ADDRESS_BITS,
+    MachineBinding, MachineFormat, valid_local_id,
 };
 use crate::patch::hex;
 use crate::{
@@ -586,7 +588,7 @@ pub struct AnalysisManifest {
 /// A point at which a plugin extends the editor itself (ADR 0015).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ContributionPoint {
-    /// Instructions for the Code view: `contributes=decoder@1`.
+    /// Instructions for the Code view: `contributes=decoder@1` or `@2`.
     Decoder,
     /// Addresses, banks and vectors: `contributes=address-map@2`.
     AddressMap,
@@ -607,13 +609,20 @@ impl ContributionPoint {
         }
     }
 
-    /// The version of this point that the host implements.
+    /// The versions of this point that the host implements.
     #[must_use]
-    pub const fn version(self) -> u16 {
+    pub const fn versions(self) -> &'static [u16] {
         match self {
-            Self::Decoder | Self::Pixels => 1,
-            Self::AddressMap | Self::FormatView => 2,
+            Self::Decoder => &[1, 2],
+            Self::AddressMap | Self::FormatView => &[2],
+            Self::Pixels => &[1],
         }
+    }
+
+    /// The newest version of this point.
+    #[must_use]
+    pub fn newest(self) -> u16 {
+        self.versions().last().copied().unwrap_or(1)
     }
 }
 
@@ -636,13 +645,15 @@ pub struct DecoderProfile {
 pub struct DecoderDeclaration {
     pub id: String,
     pub name: String,
-    /// The most bytes of one instruction, 1 to 15.
+    /// The most bytes of one instruction, 1 to 15, or to 32 in version 2.
     pub longest: u8,
     /// Bytes of one data row when the decoder cannot run, 1 to `longest`.
     pub alignment: u8,
     /// Width of an address, 8 to 64.
     pub address_bits: u8,
     pub profiles: Vec<DecoderProfile>,
+    /// `machine=<decoder>:<elf, pe or macho>:<value>[:<profile>]`, version 2.
+    pub machines: Vec<MachineBinding>,
 }
 
 /// An address space: `address-space=<id>:<name>:<address bits>`.
@@ -673,7 +684,24 @@ pub struct Contributions {
 impl Contributions {
     #[must_use]
     pub fn declares(&self, point: ContributionPoint) -> bool {
-        self.points.iter().any(|declared| declared.point == point)
+        self.version(point).is_some()
+    }
+
+    /// The version of `point` that the manifest declares.
+    #[must_use]
+    pub fn version(&self, point: ContributionPoint) -> Option<u16> {
+        self.points
+            .iter()
+            .find(|declared| declared.point == point)
+            .map(|declared| declared.version)
+    }
+
+    /// Whether a decoder claims the machine value of a format.
+    #[must_use]
+    pub fn binds_machines(&self) -> bool {
+        self.decoders
+            .iter()
+            .any(|decoder| !decoder.machines.is_empty())
     }
 }
 
@@ -1249,6 +1277,10 @@ impl AnalysisManifest {
     /// The architectures of the `decoder=` lines, named `<plugin>.<decoder>`.
     #[must_use]
     pub fn architectures(&self) -> Vec<ContributedArchitecture> {
+        let version = self
+            .contributions
+            .version(ContributionPoint::Decoder)
+            .unwrap_or(1);
         self.contributions
             .decoders
             .iter()
@@ -1256,6 +1288,7 @@ impl AnalysisManifest {
             .filter_map(|(index, decoder)| {
                 let name = ContributedName::architecture(&self.id, &decoder.id)?;
                 Some(ContributedArchitecture {
+                    version,
                     name,
                     title: decoder.name.clone(),
                     index,
@@ -1272,6 +1305,7 @@ impl AnalysisManifest {
                             })
                         })
                         .collect(),
+                    machines: decoder.machines.clone(),
                 })
             })
             .collect()
@@ -1489,12 +1523,13 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 27] = [
+const OPTIONAL_LINES: [&str; 28] = [
     "provides",
     "format",
     "contributes",
     "decoder",
     "cpu",
+    "machine",
     "address-space",
     "code",
     "label",
@@ -2275,8 +2310,8 @@ fn small_number(text: &str) -> Option<u16> {
 }
 
 /// Read the `contributes=` lines and the lines of each declared point, in
-/// this order: `contributes=`, `decoder=`, `cpu=`, `address-space=`, `code=`,
-/// `label=`.
+/// this order: `contributes=`, `decoder=`, `cpu=`, `machine=`,
+/// `address-space=`, `code=`, `label=`.
 fn parse_contributions<'a>(
     line: &mut Option<&'a str>,
     lines: &mut std::str::Lines<'a>,
@@ -2302,15 +2337,19 @@ fn parse_contributions<'a>(
             "pixels" => ContributionPoint::Pixels,
             _ => {
                 return Err(manifest_error(&format!(
-                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, address-map@2, format-view@2 and pixels@1"
+                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, decoder@2, address-map@2, format-view@2 and pixels@1"
                 )));
             }
         };
-        if version != point.version() {
+        if !point.versions().contains(&version) {
+            let known: Vec<String> = point
+                .versions()
+                .iter()
+                .map(|version| format!("{}@{version}", point.name()))
+                .collect();
             return Err(manifest_error(&format!(
-                "{named}: this version of hiewbie implements {}@{}",
-                point.name(),
-                point.version()
+                "{named}: this version of hiewbie implements {}",
+                known.join(" and ")
             )));
         }
         if contributions.declares(point) {
@@ -2320,15 +2359,16 @@ fn parse_contributions<'a>(
         }
         contributions.points.push(Contribution { point, version });
     }
+    let decoder_version = contributions.version(ContributionPoint::Decoder);
     while let Some(text) = line.and_then(|line| line.strip_prefix("decoder=")) {
         let named = quoted(line.unwrap_or_default());
         *line = lines.next();
-        if !contributions.declares(ContributionPoint::Decoder) {
+        let Some(version) = decoder_version else {
             return Err(manifest_error(&format!(
-                "{named}: a decoder= line needs contributes=decoder@1 before it"
+                "{named}: a decoder= line needs contributes=decoder@1 or contributes=decoder@2 before it"
             )));
-        }
-        let decoder = parse_decoder(text)
+        };
+        let decoder = parse_decoder(text, version)
             .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
         if contributions
             .decoders
@@ -2347,11 +2387,18 @@ fn parse_contributions<'a>(
         }
         contributions.decoders.push(decoder);
     }
-    if contributions.declares(ContributionPoint::Decoder) && contributions.decoders.is_empty() {
-        return Err(manifest_error(
-            "contributes=decoder@1 needs at least one decoder= line after it",
-        ));
+    if let Some(version) = decoder_version
+        && contributions.decoders.is_empty()
+    {
+        return Err(manifest_error(&format!(
+            "contributes=decoder@{version} needs at least one decoder= line after it"
+        )));
     }
+    let most_profiles = if decoder_version == Some(1) {
+        MAX_DECODER_PROFILES
+    } else {
+        MAX_DECODER_PROFILES_2
+    };
     while let Some(text) = line.and_then(|line| line.strip_prefix("cpu=")) {
         let named = quoted(line.unwrap_or_default());
         *line = lines.next();
@@ -2386,15 +2433,26 @@ fn parse_contributions<'a>(
                 "{named}: the decoder has a profile {id} already"
             )));
         }
-        if decoder.profiles.len() == MAX_DECODER_PROFILES {
+        if decoder.profiles.len() == most_profiles {
             return Err(manifest_error(&format!(
-                "{named}: a decoder has at most {MAX_DECODER_PROFILES} profiles"
+                "{named}: a decoder has at most {most_profiles} profiles"
             )));
         }
         decoder.profiles.push(DecoderProfile {
             id: id.into(),
             name: name.into(),
         });
+    }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("machine=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        if decoder_version.is_none_or(|version| version < 2) {
+            return Err(manifest_error(&format!(
+                "{named}: a machine= line needs contributes=decoder@2 before it"
+            )));
+        }
+        parse_machine(text, &mut contributions.decoders)
+            .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
     }
     while let Some(text) = line.and_then(|line| line.strip_prefix("address-space=")) {
         let named = quoted(line.unwrap_or_default());
@@ -2485,9 +2543,60 @@ fn parse_address_space(text: &str) -> Result<AddressSpaceDeclaration, String> {
     })
 }
 
+/// Read `<decoder>:<format>:<value>[:<profile>]` and add it to its decoder.
+fn parse_machine(text: &str, decoders: &mut [DecoderDeclaration]) -> Result<(), String> {
+    const FORM: &str = "expected machine=<decoder>:<elf, pe or macho>:<value>[:<profile>]";
+    let fields: Vec<&str> = text.split(':').collect();
+    let (id, format, value, profile) = match fields[..] {
+        [id, format, value] => (id, format, value, None),
+        [id, format, value, profile] => (id, format, value, Some(profile)),
+        _ => return Err(FORM.into()),
+    };
+    let format: MachineFormat = format.parse().map_err(|()| FORM)?;
+    let highest = format.highest();
+    let machine = (!value.starts_with('0') && value.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| value.parse::<u32>().ok())
+        .flatten()
+        .filter(|machine| *machine <= highest)
+        .ok_or_else(|| {
+            format!(
+                "a machine value of {} is a decimal number from 1 to {highest}",
+                format.name()
+            )
+        })?;
+    let bindings = || decoders.iter().flat_map(|decoder| &decoder.machines);
+    if bindings().any(|other| other.format == format && other.machine == machine) {
+        return Err("two machine= lines have the same format and value".into());
+    }
+    if bindings().count() == MAX_MACHINE_BINDINGS {
+        return Err(format!(
+            "a module has at most {MAX_MACHINE_BINDINGS} machine= lines"
+        ));
+    }
+    let decoder = decoders
+        .iter_mut()
+        .find(|decoder| decoder.id == id)
+        .ok_or("a machine= line names the id of a decoder= line before it")?;
+    let profile = profile
+        .map(|id| {
+            decoder
+                .profiles
+                .iter()
+                .position(|profile| profile.id == id)
+                .ok_or("a machine= line names a profile of its decoder")
+        })
+        .transpose()?;
+    decoder.machines.push(MachineBinding {
+        format,
+        machine,
+        profile,
+    });
+    Ok(())
+}
+
 /// Read `<id>:<name>:<longest>:<alignment>:<address bits>`. The name may
 /// contain colons; the numbers are decimal.
-fn parse_decoder(text: &str) -> Result<DecoderDeclaration, String> {
+fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String> {
     const FORM: &str = "expected decoder=<id>:<name>:<longest>:<alignment>:<address bits>";
     let (id, rest) = text.split_once(':').ok_or(FORM)?;
     let mut tail = rest.rsplitn(4, ':');
@@ -2504,14 +2613,14 @@ fn parse_decoder(text: &str) -> Result<DecoderDeclaration, String> {
     if !valid_contribution_text(name, 40) {
         return Err("a decoder name has 1 to 40 printable ASCII characters".into());
     }
+    let most = if version == 1 {
+        MAX_INSTRUCTION_BYTES
+    } else {
+        MAX_CONTRIBUTED_INSTRUCTION_BYTES
+    };
     let longest = small_number(longest)
-        .filter(|longest| usize::from(*longest) <= crate::instructions::MAX_INSTRUCTION_BYTES)
-        .ok_or_else(|| {
-            format!(
-                "the longest instruction is 1 to {} bytes",
-                crate::instructions::MAX_INSTRUCTION_BYTES
-            )
-        })?;
+        .filter(|longest| usize::from(*longest) <= most)
+        .ok_or_else(|| format!("the longest instruction is 1 to {most} bytes"))?;
     let alignment = small_number(alignment)
         .filter(|alignment| *alignment <= longest)
         .ok_or("the alignment is 1 to the longest instruction")?;
@@ -2527,6 +2636,7 @@ fn parse_decoder(text: &str) -> Result<DecoderDeclaration, String> {
         alignment: byte(alignment),
         address_bits: byte(address_bits),
         profiles: Vec::new(),
+        machines: Vec::new(),
     })
 }
 
@@ -3876,8 +3986,8 @@ mod tests {
             ),
             ("contributes=decoder@01\n", "a number from 1"),
             (
-                "contributes=decoder@2\n",
-                "contributes=decoder@2: this version of hiewbie implements decoder@1",
+                "contributes=decoder@3\n",
+                "contributes=decoder@3: this version of hiewbie implements decoder@1 and decoder@2",
             ),
             (
                 "contributes=pixels@2\n",
@@ -3905,7 +4015,7 @@ mod tests {
             ),
             (
                 decoder,
-                "decoder=chip8:CHIP-8:2:2:12: a decoder= line needs contributes=decoder@1 before it",
+                "decoder=chip8:CHIP-8:2:2:12: a decoder= line needs contributes=decoder@1 or contributes=decoder@2 before it",
             ),
             (
                 "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2\n",
@@ -3982,7 +4092,7 @@ mod tests {
             // The order is fixed: contributes=, decoder=, cpu=, then reads=.
             (
                 "contributes=decoder@1\ndecoder=chip8:CHIP-8:2:2:12\nreads=image\ncpu=chip8:vip:VIP\n",
-                "cpu= is there twice, or after a line that it must precede, such as address-space=",
+                "cpu= is there twice, or after a line that it must precede, such as machine=",
             ),
             (
                 "reads=image\ncontributes=decoder@1\n",
@@ -4006,6 +4116,123 @@ mod tests {
         assert!(error.contains("decoder=x:NNN"), "{error}");
         assert!(error.contains("..."));
         assert!(!error.contains('\u{7}'));
+    }
+
+    #[test]
+    fn a_decoder_of_version_2_claims_machines_and_long_instructions() {
+        let sixteen = (0..16)
+            .map(|index| format!("cpu=toy:p{index}:Profile {index}\n"))
+            .collect::<String>();
+        let manifest = parsed(&format!(
+            "contributes=decoder@2\n\
+             decoder=toy:Toy:32:2:64\n\
+             decoder=tiny:Tiny:1:1:16\n\
+             {sixteen}\
+             machine=toy:elf:65535\n\
+             machine=toy:pe:60000:p15\n\
+             machine=tiny:macho:4294967295\n\
+             reads=image\n"
+        ))
+        .unwrap();
+        assert_eq!(
+            manifest.contributions.version(ContributionPoint::Decoder),
+            Some(2)
+        );
+        let architectures = manifest.architectures();
+        let [toy, tiny] = &architectures[..] else {
+            panic!("expected two decoders");
+        };
+        assert_eq!((toy.version, toy.longest, toy.profiles.len()), (2, 32, 16));
+        assert_eq!(toy.context_bytes(), 32);
+        assert_eq!(
+            toy.machines,
+            [
+                MachineBinding {
+                    format: MachineFormat::Elf,
+                    machine: 65535,
+                    profile: None,
+                },
+                MachineBinding {
+                    format: MachineFormat::Pe,
+                    machine: 60000,
+                    profile: Some(15),
+                },
+            ]
+        );
+        assert_eq!(tiny.machines[0].format, MachineFormat::MachO);
+        assert_eq!(tiny.machines[0].machine, u32::MAX);
+        // Version 1 receives no bytes before the address.
+        let old = parsed("contributes=decoder@1\ndecoder=toy:Toy:15:1:64\n").unwrap();
+        assert_eq!(old.architectures()[0].context_bytes(), 0);
+    }
+
+    #[test]
+    fn machine_lines_are_checked_and_errors_name_the_line() {
+        let toy = "contributes=decoder@2\ndecoder=toy:Toy:18:2:64\ncpu=toy:base:Base\n";
+        for (line, expected) in [
+            (
+                "machine=toy:elf\n",
+                "expected machine=<decoder>:<elf, pe or macho>:<value>",
+            ),
+            (
+                "machine=toy:coff:1\n",
+                "expected machine=<decoder>:<elf, pe or macho>:<value>",
+            ),
+            (
+                "machine=toy:elf:0\n",
+                "a machine value of elf is a decimal number from 1 to 65535",
+            ),
+            ("machine=toy:elf:0x10\n", "a decimal number from 1 to 65535"),
+            (
+                "machine=toy:pe:65536\n",
+                "a machine value of pe is a decimal number from 1 to 65535",
+            ),
+            ("machine=toy:macho:4294967296\n", "from 1 to 4294967295"),
+            (
+                "machine=none:elf:1\n",
+                "names the id of a decoder= line before it",
+            ),
+            ("machine=toy:elf:1:wide\n", "names a profile of its decoder"),
+            (
+                "machine=toy:elf:1\nmachine=toy:elf:1:base\n",
+                "machine=toy:elf:1:base: two machine= lines have the same format and value",
+            ),
+        ] {
+            let error = parsed(&format!("{toy}{line}")).unwrap_err();
+            assert!(error.contains(expected), "{line:?}: {error}");
+        }
+        let many = (1..=33)
+            .map(|value| format!("machine=toy:elf:{value}\n"))
+            .collect::<String>();
+        let error = parsed(&format!("{toy}{many}")).unwrap_err();
+        assert!(
+            error.contains("machine=toy:elf:33: a module has at most 32 machine= lines"),
+            "{error}"
+        );
+        let error = parsed("contributes=decoder@1\ndecoder=toy:Toy:2:2:64\nmachine=toy:elf:1\n")
+            .unwrap_err();
+        assert!(
+            error.contains(
+                "machine=toy:elf:1: a machine= line needs contributes=decoder@2 before it"
+            ),
+            "{error}"
+        );
+        let error = parsed("contributes=decoder@2\ndecoder=toy:Toy:33:1:64\n").unwrap_err();
+        assert!(
+            error.contains("the longest instruction is 1 to 32 bytes"),
+            "{error}"
+        );
+        let seventeen = (0..17)
+            .map(|index| format!("cpu=toy:p{index}:Profile {index}\n"))
+            .collect::<String>();
+        let error = parsed(&format!(
+            "contributes=decoder@2\ndecoder=toy:Toy:2:2:64\n{seventeen}"
+        ))
+        .unwrap_err();
+        assert!(
+            error.contains("a decoder has at most 16 profiles"),
+            "{error}"
+        );
     }
 
     #[test]

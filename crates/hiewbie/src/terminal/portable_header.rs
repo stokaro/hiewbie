@@ -19,7 +19,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::escaped_text;
-use super::header_cells::{Cell, INVALID, cell};
+use super::header_cells::{Cell, DECODER, INVALID, cell, decoder_value};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
     render_name_list,
@@ -405,7 +405,7 @@ fn inspected_section_row(image: &Executable, index: usize, wide: bool) -> Marked
 }
 
 /// Clip a name to its column, keeping the frame intact.
-fn clipped(name: &str, width: usize) -> String {
+pub(super) fn clipped(name: &str, width: usize) -> String {
     escaped_text(name).chars().take(width).collect()
 }
 
@@ -1238,23 +1238,33 @@ fn macho_header_rows(image: &Executable) -> Vec<(&'static str, String, bool)> {
 
 /// HIEW 8.63's Mach-O header window, in the same dimmed-shadow surface as the
 /// PE summary.
-pub(super) fn render_macho_header(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
-    let rows = macho_header_rows(image);
+pub(super) fn render_macho_header(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    decoder: Option<&str>,
+) {
+    let mut rows: Vec<_> = macho_header_rows(image)
+        .into_iter()
+        .map(|(label, value, invalid)| (label, value, MACHO_LABEL_WIDTH, invalid))
+        .collect();
+    if let Some(decoder) = decoder {
+        let end = usize::from(MACHO_HEADER_WIDTH) - 9;
+        let (value, column) = decoder_value(decoder, MACHO_LABEL_WIDTH, end);
+        rows.push(("Decoder:", value, column, false));
+    }
     let height = u16::try_from(rows.len())
         .unwrap_or(u16::MAX)
         .saturating_add(4);
     let body =
         dialog_surface_with_dimmed_shadow(frame, area, MACHO_HEADER_WIDTH, height, "", PANEL);
-    for (y, (label, value, invalid)) in (body.y..body.bottom()).zip(rows) {
+    for (y, (label, value, column, invalid)) in (body.y..body.bottom()).zip(rows) {
         let value = if invalid {
             Span::styled(value, PANEL.fg(INVALID))
         } else {
             Span::raw(value)
         };
-        let line = Line::from(vec![
-            Span::raw(format!(" {label:<MACHO_LABEL_WIDTH$} ")),
-            value,
-        ]);
+        let line = Line::from(vec![Span::raw(format!(" {label:<column$} ")), value]);
         frame.render_widget(
             Paragraph::new(line).style(PANEL),
             Rect::new(body.x, y, body.width, 1),
@@ -1376,8 +1386,18 @@ fn elf_header_rows(image: &Executable) -> Vec<ElfRow> {
 
 /// HIEW 8.63's ELF header window, in the same dimmed-shadow surface as the
 /// PE summary.
-pub(super) fn render_elf_header(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
-    let rows = elf_header_rows(image);
+pub(super) fn render_elf_header(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    decoder: Option<&str>,
+) {
+    let mut rows = elf_header_rows(image);
+    if let Some(decoder) = decoder {
+        let end = usize::from(ELF_HEADER_WIDTH) - 8;
+        let (value, column) = decoder_value(decoder, ELF_VALUE_COLUMN, end);
+        rows.push((DECODER, value, column, false));
+    }
     let height = u16::try_from(rows.len())
         .unwrap_or(u16::MAX)
         .saturating_add(4);

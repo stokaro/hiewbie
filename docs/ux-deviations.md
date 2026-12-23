@@ -1579,6 +1579,36 @@ covers the picker rows, the short Code title and the profile names in the CPU
 field. Since [HDR-04](#hdr-04) the row reads `<plugin>.<decoder>` with the
 extension's name on the right, and Help names the engine as an extension.
 
+## DEC-02
+
+**Pending** in [#964](https://github.com/stokaro/hiewbie/issues/964). Load an
+HXE plugin with `contributes=decoder@2` and `machine=` lines, open an ELF, PE,
+TE or Mach-O file with one of its machine values and press F8. HIEW 8.63 has no
+decoders from extensions. The proposal keeps HIEW's header windows and adds one row at the end, `Decoder`
+with `<plugin>.<decoder>`, in the label and value columns of that window. In
+the PE summary the row crosses both columns as the Overlay row does. The row
+exists only while a loaded plugin decodes the file, so other files show HIEW's
+window as before. In the Decoder window CPU reads `auto, <profile name>` while
+the header selects the profile.
+[`the_header_windows_name_the_decoder_of_a_plugin`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+and
+[`the_decoder_window_shows_the_profile_that_the_header_selected`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+check it.
+
+## DEC-03
+
+**Pending** in [#964](https://github.com/stokaro/hiewbie/issues/964). Open the
+same file in Code at a branch with a delay slot. HIEW 8.63 decodes no
+architecture with delay slots. The proposal adds ` ; delay slot` after the
+instruction, in the comment color, and changes neither the order of the rows
+nor their indentation. The right edge may cut the comment, as it cuts a long
+instruction. An instruction of more than 15 bytes widens the opcode column when
+the column shows all bytes, and at least 30 cells stay for the text.
+[`a_file_whose_machine_a_plugin_claims_opens_in_code_with_its_delay_slots`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+and
+[`the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+check it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
@@ -1634,8 +1664,8 @@ differ from the decisions above and from hiewbie 0.1.0:
 - The first F8, F11 or F1 list of a session loads the extension directory. Until
   then an installed plugin has no effect, and a cartridge shows file offsets in
   Hex and x86 rows in Code.
-- F6 says that the reference search does not support an extension's decoder or
-  address map.
+- F6 says that the reference search does not support the address map of an
+  extension.
 - In the code of an extension's decoder a followed branch puts its target on the
   first row, and the return key restores the previous rows, as HIEW does for x86.
 
@@ -3476,9 +3506,12 @@ it Off, the same file opened in x86-16 (`a16`), as hiewbie did. The owner chose:
 - In the `hiew-8.63` profile, reproduce HIEW's rule. The profile's
   `arm_code_detection` is on, and hiew8.ini's `ArmCodeDetection` is imported
   ([settings](settings.md)).
-- In hiewbie's standard profile, a separate, extensible detector set,
-  eventually covering ARM64, Thumb, RISC-V and others
-  ([#1027](https://github.com/stokaro/hiewbie/issues/1027), P2).
+- In hiewbie's standard profile, a separate, extensible detector set, on by
+  default and switched with `raw_code_detection`. It covers A32, Thumb,
+  AArch64 and RISC-V
+  ([#1027](https://github.com/stokaro/hiewbie/issues/1027);
+  [rules](commands.md#raw-code-detection)). It does not run in the
+  `hiew-8.63` profile.
 - An explicit choice always wins over detection: `--arch`, Shift+F1, or a
   decoder chosen in Ctrl+A. Recognized executables keep their metadata.
 

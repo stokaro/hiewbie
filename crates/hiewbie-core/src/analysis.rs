@@ -327,9 +327,11 @@ pub(crate) struct Analysis {
     pub hiew_x86: bool,
     pub jump_table: JumpTable,
     pub raw_decode_default: Option<DecodeMode>,
-    /// HIEW 8.63's ARM detection chose A32 for this raw file when it opened
-    /// (UX register RAW-01). It ranks below image metadata and explicit choices.
-    pub raw_arm_detected: bool,
+    /// The decoder that raw detection chose when the file opened (UX register
+    /// RAW-01). It ranks below image metadata and explicit choices.
+    pub raw_detected: Option<DecodeMode>,
+    /// The finding of hiewbie's detectors, also for a set without a decoder.
+    pub raw_candidate: Option<crate::raw_detection::Candidate>,
     /// A navigation hint from parsed symbols, below an explicit user override.
     pub symbol_mode: Option<DecodeMode>,
     pub executable: Option<Executable>,
@@ -475,7 +477,10 @@ impl Analysis {
     }
 
     fn cpu_for(&self, mode: DecodeMode) -> Option<CpuProfile> {
-        self.interpretation.cpu.filter(|cpu| cpu.applies_to(mode))
+        self.interpretation
+            .cpu
+            .filter(|cpu| cpu.applies_to(mode))
+            .or_else(|| self.contributed.bound_profile(mode))
     }
 
     fn arm_revision_for(&self, mode: DecodeMode) -> Option<ArmRevision> {
@@ -747,6 +752,7 @@ impl Analysis {
                     self.symbol_problem = symbol_problem;
                     self.symbols_loaded = symbols_loaded;
                 }
+                self.bind_machine();
                 self.revision = Some(revision);
                 Ok(())
             }
@@ -1278,7 +1284,7 @@ impl Analysis {
                 }),
                 Machine::Aarch64 => Some(DecodeMode::Aarch64),
                 Machine::Thumb => Some(DecodeMode::Thumb),
-                Machine::Other(_) => None,
+                Machine::Other(_) => self.contributed.bound().map(DecodeMode::Contributed),
             });
         // A map of an extension may name the decoder of its addresses.
         let mapped = self
@@ -1287,11 +1293,9 @@ impl Analysis {
             .map(DecodeMode::Contributed);
         self.symbol_mode.or(mapped).or(inferred).or_else(|| {
             self.automatic_raw().then(|| {
-                if self.raw_arm_detected {
-                    DecodeMode::Arm
-                } else {
-                    self.raw_decode_default.unwrap_or(DecodeMode::X86_32)
-                }
+                self.raw_detected
+                    .or(self.raw_decode_default)
+                    .unwrap_or(DecodeMode::X86_32)
             })
         })
     }
@@ -2343,6 +2347,7 @@ impl Analysis {
         self.interpretation.base = None;
         self.invalidate();
         self.executable = Some(image);
+        self.bind_machine();
         self.revision = document.revision().ok();
         Ok(offset)
     }

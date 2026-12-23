@@ -1,4 +1,5 @@
-//! Instruction sets that extensions contribute (ADR 0015, decoder point 1).
+//! Instruction sets that extensions contribute (ADR 0015, decoder points 1
+//! and 2).
 //!
 //! The core knows such an architecture only by its name and its declaration.
 //! A frontend implements [`Decoders`] over the plugin runtime, and the
@@ -8,7 +9,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use crate::formats::VirtualAddress;
+use crate::formats::{Endian, VirtualAddress};
 
 /// Characters of a contributed name: a plugin id of up to 32 characters and
 /// up to two local ids of up to 15 characters, joined by dots.
@@ -17,8 +18,14 @@ const NAME_BYTES: usize = 64;
 pub const MAX_LOCAL_ID_BYTES: usize = 15;
 /// The most decoders one plugin declares.
 pub const MAX_DECODERS: usize = 4;
-/// The most CPU profiles of one decoder.
+/// The most CPU profiles of one decoder of version 1.
 pub const MAX_DECODER_PROFILES: usize = 8;
+/// The most CPU profiles of one decoder of version 2.
+pub const MAX_DECODER_PROFILES_2: usize = 16;
+/// The longest instruction a decoder of version 2 may declare, in bytes.
+pub const MAX_CONTRIBUTED_INSTRUCTION_BYTES: usize = 32;
+/// The most `machine=` lines of one plugin.
+pub const MAX_MACHINE_BINDINGS: usize = 32;
 /// The most instructions one decoder call returns.
 pub const MAX_BATCH_INSTRUCTIONS: usize = 64;
 /// The most characters of the text of one instruction.
@@ -180,9 +187,89 @@ pub struct ContributedProfile {
     pub title: String,
 }
 
+/// The kind of header that holds a machine value.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MachineFormat {
+    /// `e_machine` of an ELF file.
+    Elf,
+    /// The COFF `Machine` of a PE or TE image.
+    Pe,
+    /// `cputype` of a Mach-O file or slice.
+    MachO,
+}
+
+impl MachineFormat {
+    pub const ALL: [Self; 3] = [Self::Elf, Self::Pe, Self::MachO];
+
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Elf => "elf",
+            Self::Pe => "pe",
+            Self::MachO => "macho",
+        }
+    }
+
+    /// The number that `hiewbie_profile` receives.
+    #[must_use]
+    pub const fn code(self) -> i32 {
+        match self {
+            Self::Elf => 1,
+            Self::Pe => 2,
+            Self::MachO => 3,
+        }
+    }
+
+    /// The highest machine value that the header can hold.
+    #[must_use]
+    pub const fn highest(self) -> u32 {
+        match self {
+            Self::Elf | Self::Pe => u16::MAX as u32,
+            Self::MachO => u32::MAX,
+        }
+    }
+}
+
+/// A `machine=` line: files with this machine value open with the decoder.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MachineBinding {
+    pub format: MachineFormat,
+    pub machine: u32,
+    /// Index of the CPU profile that the line names.
+    pub profile: Option<usize>,
+}
+
+/// What the header of an executable says about its machine. A decoder of
+/// version 2 chooses a CPU profile from these values.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MachineFacts {
+    pub format: MachineFormat,
+    pub machine: u32,
+    /// `cpusubtype` of Mach-O, otherwise 0.
+    pub subtype: u32,
+    /// `e_flags` of ELF, `Characteristics` of PE, `flags` of Mach-O, and 0
+    /// for TE, which has none.
+    pub flags: u32,
+    /// The 64-bit form of the format.
+    pub wide: bool,
+    /// Byte order of the file's data.
+    pub endian: Endian,
+}
+
+impl MachineFacts {
+    /// The last argument of `hiewbie_profile`: bit 0 for the 64-bit form,
+    /// bit 1 for big-endian data.
+    #[must_use]
+    pub const fn layout(self) -> i32 {
+        self.wide as i32 | (matches!(self.endian, Endian::Big) as i32) << 1
+    }
+}
+
 /// An architecture that a loaded plugin declares with a `decoder=` line.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ContributedArchitecture {
+    /// The declared version of the decoder point, 1 or 2.
+    pub version: u16,
     /// `<plugin>.<decoder>`.
     pub name: ContributedName,
     /// The name the user sees.
@@ -197,6 +284,8 @@ pub struct ContributedArchitecture {
     pub address_bits: u8,
     /// In the order of the `cpu=` lines; the plugin receives the index.
     pub profiles: Vec<ContributedProfile>,
+    /// The `machine=` lines of this decoder.
+    pub machines: Vec<MachineBinding>,
 }
 
 impl ContributedArchitecture {
@@ -219,6 +308,27 @@ impl ContributedArchitecture {
         self.profiles
             .iter()
             .position(|declared| declared.name == profile)
+    }
+
+    /// The `machine=` line that claims a file with these header values.
+    #[must_use]
+    pub fn binding(&self, facts: &MachineFacts) -> Option<MachineBinding> {
+        self.machines
+            .iter()
+            .find(|binding| binding.format == facts.format && binding.machine == facts.machine)
+            .copied()
+    }
+
+    /// Bytes before the first instruction that a decode call receives, at
+    /// most: version 2 sees one longest instruction, so that it recognizes a
+    /// delay slot at the top of a window.
+    #[must_use]
+    pub fn context_bytes(&self) -> usize {
+        if self.version >= 2 {
+            usize::from(self.longest)
+        } else {
+            0
+        }
     }
 
     /// The profile after `current` in the order of the `cpu=` lines; after
@@ -360,6 +470,7 @@ macro_rules! named {
 }
 
 named!(ContributedStatus);
+named!(MachineFormat);
 named!(OperandRole);
 named!(TargetKind);
 
@@ -376,6 +487,8 @@ pub struct ContributedInstruction {
     pub status: ContributedStatus,
     /// Empty only when the status is not `ok`; the host then shows the bytes.
     pub text: String,
+    /// The instruction runs before the branch in front of it takes effect.
+    pub delay_slot: bool,
     pub operands: Vec<OperandSpan>,
     pub targets: Vec<StaticTarget>,
 }
@@ -389,7 +502,13 @@ pub struct DecodeRequest<'a> {
     /// decoder's default.
     pub profile: Option<usize>,
     pub address: VirtualAddress,
+    /// The bytes right before `address`, at most
+    /// [`ContributedArchitecture::context_bytes`]. They are not decoded.
+    pub before: &'a [u8],
     pub bytes: &'a [u8],
+    /// Byte order of the file or the one the user chose. Version 1 does not
+    /// receive it.
+    pub endian: Endian,
     pub count: usize,
 }
 
@@ -403,6 +522,19 @@ pub trait Decoders: Send + Sync {
 
     /// Run one call. The caller checks the result with [`check_batch`].
     fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String>;
+
+    /// The profile that the plugin chooses for a file that one of the
+    /// architecture's `machine=` lines claims, or `None` to use the profile
+    /// of that line. The result is an index into
+    /// [`ContributedArchitecture::profiles`].
+    fn profile(
+        &self,
+        architecture: &ContributedArchitecture,
+        facts: &MachineFacts,
+    ) -> Result<Option<usize>, String> {
+        let _ = (architecture, facts);
+        Ok(None)
+    }
 }
 
 /// The Code row instruction of a checked contributed instruction at
@@ -426,9 +558,15 @@ pub(crate) fn decoded(
             ContributedStatus::Unknown => "unknown to the extension",
             ContributedStatus::Truncated => "truncated instruction",
         };
-        return super::fallback_with_reason(bytes, address, status, reason);
+        return super::DecodedInstruction {
+            delay_slot: contributed.delay_slot,
+            ..super::fallback_with_reason(bytes, address, status, reason)
+        };
     }
-    super::instruction(bytes, address, contributed.text.clone(), status, None)
+    super::DecodedInstruction {
+        delay_slot: contributed.delay_slot,
+        ..super::instruction(bytes, address, contributed.text.clone(), status, None)
+    }
 }
 
 /// Whether a character may appear in instruction text.
@@ -450,6 +588,9 @@ pub fn check_batch(
     }
     let longest = usize::from(request.architecture.longest);
     let mut consumed = 0usize;
+    if request.before.is_empty() && instructions[0].delay_slot {
+        return Err("a delay slot has no instruction before it");
+    }
     for instruction in instructions {
         if !(1..=longest).contains(&instruction.length) {
             return Err("an instruction length is 0 or more than the declared longest instruction");
@@ -476,6 +617,14 @@ fn check_instruction(
     }
     if instruction.status == ContributedStatus::Decoded && instruction.text.is_empty() {
         return Err("a decoded instruction needs text");
+    }
+    if instruction.delay_slot
+        && !matches!(
+            instruction.status,
+            ContributedStatus::Decoded | ContributedStatus::Unknown
+        )
+    {
+        return Err("only an ok or unknown instruction can be a delay slot");
     }
     if instruction.operands.len() > MAX_OPERAND_SPANS {
         return Err("an instruction has more than 16 operand spans");
@@ -509,11 +658,13 @@ mod tests {
         ContributedArchitecture {
             name: ContributedName::architecture("chip8-decoder", "chip8").unwrap(),
             title: "CHIP-8".into(),
+            version: 1,
             index: 0,
             longest: 2,
             alignment: 2,
             address_bits: 12,
             profiles: Vec::new(),
+            machines: Vec::new(),
         }
     }
 
@@ -522,6 +673,7 @@ mod tests {
             length,
             status: ContributedStatus::Decoded,
             text: text.into(),
+            delay_slot: false,
             operands: Vec::new(),
             targets: Vec::new(),
         }
@@ -609,7 +761,9 @@ mod tests {
             architecture: &architecture,
             profile: None,
             address: VirtualAddress::new(0x200),
+            before: &[],
             bytes: &bytes,
+            endian: Endian::Little,
             count: 2,
         };
         let good = [instruction(2, "JP 200"), instruction(2, "CLS")];

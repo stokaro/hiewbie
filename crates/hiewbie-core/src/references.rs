@@ -265,6 +265,15 @@ impl ReferenceQuery {
     }
 
     pub const fn classes(self) -> &'static str {
+        if matches!(self.mode, DecodeMode::Contributed(_)) {
+            return match (self.domain, self.raw_pointers) {
+                (ReferenceDomain::Raw, false) => "None: an extension's code is not searched",
+                (ReferenceDomain::Raw, true) => {
+                    "Raw pointer candidate; an extension's code is not searched"
+                }
+                _ => "Relocation; an extension's code is not searched",
+            };
+        }
         if matches!(
             self.boundaries,
             ReferenceBoundaries::ArmElf {
@@ -520,12 +529,7 @@ impl ReferenceScan {
         let mode = context.mode.ok_or(Error::Unavailable(
             "select an instruction profile to find references",
         ))?;
-        // The scan has decoders and address rules only for x86 and ARM.
-        if matches!(mode, DecodeMode::Contributed(_)) {
-            return Err(Error::Unavailable(
-                "Reference search has no support for the decoders of extensions",
-            ));
-        }
+        // The scan has the address rules of the built-in formats only.
         if analysis.active_map().is_some() {
             return Err(Error::Unavailable(
                 "Reference search has no support for the address maps of extensions",
@@ -567,7 +571,7 @@ impl ReferenceScan {
         }
         if context.endian == Endian::Big {
             match mode {
-                DecodeMode::Arm | DecodeMode::Thumb => {}
+                DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Contributed(_) => {}
                 DecodeMode::Aarch64 => {
                     return Err(Error::Unavailable(
                         "AArch64 reference search requires little-endian instruction bytes",

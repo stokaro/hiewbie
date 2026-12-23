@@ -4405,6 +4405,165 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
     assert!(after.contains("║ AArch64                    ║"), "{after}");
 }
 
+/// A file for the `toy-machine` test plugin, with that plugin loaded and
+/// Code open at `code`.
+fn toy_machine(image: &[u8], code: u64) -> Ui<MemorySource> {
+    let mut ui = ui(image);
+    load(
+        &mut ui,
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/plugins/toy-machine/toy-machine.hxe"),
+    );
+    key(&mut ui, KeyCode::Esc);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(code)))
+        .unwrap();
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    ui
+}
+
+/// The rows of `screen` that contain a character of `text`, without the
+/// position column.
+fn line_with<'a>(screen: &'a str, text: &str) -> &'a str {
+    screen
+        .lines()
+        .find(|line| line.contains(text))
+        .unwrap_or_else(|| panic!("{text}: {screen}"))
+        .trim_end()
+}
+
+#[test]
+fn a_file_whose_machine_a_plugin_claims_opens_in_code_with_its_delay_slots() {
+    use toy_machine_images as images;
+
+    let image = images::elf(images::MACHINE, 2);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = toy_machine(&image, images::CODE_OFFSET);
+        let code = screen(&mut ui, width, height);
+        assert!(!code.contains("stopped"), "{code}");
+        // The pair of a branch and its delay slot, twice.
+        for (branch, slot) in [
+            (
+                ".00400104: 0305                                 JSR 00400110 --↓1",
+                ".00400106: 01020005                             LDI R2, #0005 ; delay slot",
+            ),
+            (
+                ".0040010A: 02FA                                 BRA 00400100 --↑2",
+                ".0040010C: 0000                                 NOP ; delay slot",
+            ),
+        ] {
+            let rows: Vec<&str> = code.lines().map(str::trim_end).collect();
+            let at = rows.iter().position(|row| row.ends_with(branch));
+            let at = at.unwrap_or_else(|| panic!("{branch}: {code}"));
+            assert!(rows[at + 1].ends_with(slot), "{slot}: {code}");
+        }
+        // All 16 and 18 bytes have room beside a 32-bit address.
+        for row in [
+            ".00400110: 10040102030405060708090A0B0C0D0E    1LDV R4",
+            ".00400120: 12050102030405060708090A0B0C0D0E0F10 LDW R5",
+        ] {
+            assert!(code.contains(row), "{row}: {code}");
+        }
+        // The key of the branch follows its target.
+        key(&mut ui, KeyCode::Char('1'));
+        assert_eq!(ui.editor.cursor().get(), images::CODE_OFFSET + 0x10);
+    }
+}
+
+#[test]
+fn the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column() {
+    use toy_machine_images as images;
+
+    // A 64-bit address leaves room for 15 of the 18 bytes at 80 columns.
+    let row = images::CODE_OFFSET + 0x20;
+    let mut ui = toy_machine(&images::macho(images::CPU_TYPE, 0), row);
+    let code = screen(&mut ui, 80, 25);
+    assert!(
+        code.contains(" 12050102030405060708090A0B0C0D LDW R5"),
+        "{code}"
+    );
+    // The editor shows the end of the row where its cursor is.
+    key(&mut ui, KeyCode::F(3));
+    for _ in 0..34 {
+        key(&mut ui, KeyCode::Right);
+        let _ = screen(&mut ui, 64, 25);
+    }
+    assert_eq!(ui.editor.cursor().get(), row + 17);
+    let code = screen(&mut ui, 64, 25);
+    assert!(!line_with(&code, "LDW R5").contains(" 1205"), "{code}");
+    assert!(line_with(&code, "LDW R5").contains("0F10"), "{code}");
+    key(&mut ui, KeyCode::Char('A'));
+    let code = screen(&mut ui, 64, 25);
+    assert!(line_with(&code, "LDW R5").contains("0FA0"), "{code}");
+}
+
+#[test]
+fn the_header_windows_name_the_decoder_of_a_plugin() {
+    use toy_machine_images as images;
+
+    for (image, code, row) in [
+        (
+            images::elf(images::MACHINE, 0),
+            images::CODE_OFFSET,
+            "║ Decoder                            toy-machine.toy ║",
+        ),
+        (
+            images::pe(images::MACHINE),
+            images::PE_CODE_OFFSET,
+            "║ Decoder        toy-machine.toy                                     ║",
+        ),
+        (
+            images::macho(images::CPU_TYPE, 2),
+            images::CODE_OFFSET,
+            "║ Decoder:             toy-machine.toy   ║",
+        ),
+    ] {
+        let mut plain = ui(&image);
+        key(&mut plain, KeyCode::F(8));
+        let without = screen(&mut plain, 80, 25);
+        assert!(!without.contains("Decoder"), "{without}");
+
+        let mut ui = toy_machine(&image, code);
+        ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        key(&mut ui, KeyCode::F(8));
+        let header = screen(&mut ui, 80, 25);
+        assert!(header.contains(row), "{row}: {header}");
+        // One row more than without the plugin.
+        let rows = |screen: &str| screen.lines().filter(|line| line.contains('║')).count();
+        assert_eq!(rows(&header), rows(&without) + 1, "{header}");
+    }
+}
+
+#[test]
+fn the_decoder_window_shows_the_profile_that_the_header_selected() {
+    use toy_machine_images as images;
+
+    let mut ui = toy_machine(&images::elf(images::MACHINE, 2), images::CODE_OFFSET);
+    let caption = screen(&mut ui, 80, 25);
+    assert!(!caption.contains("CPU"), "{caption}");
+    control(&mut ui, KeyCode::Char('a'));
+    let chooser = screen(&mut ui, 100, 35);
+    for row in [
+        "║ Auto       toy-machine.toy ║",
+        "║ Endian           auto, big ║",
+        "║ CPU     auto, Toy extended ║",
+    ] {
+        assert!(chooser.contains(row), "{row}: {chooser}");
+    }
+    // C steps through the declared profiles, then back to the header's.
+    key(&mut ui, KeyCode::Char('c'));
+    let chooser = screen(&mut ui, 100, 35);
+    assert!(
+        line_with(&chooser, "║ CPU").contains("Toy base ║"),
+        "{chooser}"
+    );
+    key(&mut ui, KeyCode::Char('c'));
+    key(&mut ui, KeyCode::Char('c'));
+    assert!(screen(&mut ui, 100, 35).contains("║ CPU     auto, Toy extended ║"));
+}
+
 /// The BNK1 cartridge of the `banked-map` README: a fixed bank with
 /// `LDA #1; JSR 8000; JMP F005; RTI` at F000 and the vectors at FFFA, then
 /// bank 0 with `LDX #0; RTS` and bank 1 with `LDY #1; NOP; RTS`.

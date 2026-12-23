@@ -13,6 +13,7 @@ mod hem_run;
 mod hem_screen;
 mod hiew_ini;
 mod hiew_xlt;
+mod identify_output;
 mod logical_output;
 mod recovery_output;
 mod search_output;
@@ -35,6 +36,7 @@ use hiewbie::file::{DeviceOpenMode, FileSource};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::instructions::{AddressOperand, ArmRevision, CPU_CATALOG_VERSION, CpuProfile};
+use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::symbols::SymbolKind;
 use hiewbie_core::{
     ByteSource, Document, Editor, FileOffset, PlaybackStart, ViewMode, parse_goto,
@@ -109,8 +111,9 @@ Options:
       --capabilities  Report compiled features, backends, and limitations
       --commands      List semantic command IDs and argument schemas
       --encodings     List native encodings and individual operation capabilities
-      --json          Emit a schema v1 report (with --capabilities, --commands, --encodings,
-                      or an extension run; schema v3 with --contribution)
+      --identify FILE...  Print one line per file that says what it is; must come first
+      --json          Emit a schema v1 report (with --identify, --capabilities, --commands,
+                      --encodings, or an extension run; schema v3 with --contribution)
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --replay-offset OFFSET  Start --macro or --replay-commands at this file offset
@@ -159,6 +162,7 @@ Capability reporting accepts no files or inspection options.
 
 Examples:
   hiewbie program.bin
+  hiewbie --identify *.exe
   hiewbie --capabilities --json
   hiewbie --commands --json
   hiewbie --replay-commands scenario.json program.bin
@@ -267,6 +271,7 @@ enum Invocation {
     Help,
     Version,
     KeyReport,
+    Identify(identify_output::Request),
     Capabilities {
         json: bool,
     },
@@ -312,6 +317,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         } else {
             Err("--key-report must be used by itself".into())
         };
+    }
+    if args.peek().is_some_and(|argument| argument == "--identify") {
+        args.next();
+        return identify_output::Request::parse(args).map(Invocation::Identify);
     }
     if args
         .peek()
@@ -418,6 +427,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         );
                     }
                     continue;
+                }
+                Some("--identify") => {
+                    return Err("--identify must come first, followed by files".into());
                 }
                 Some("--replay-commands") => {
                     return Err(
@@ -1276,7 +1288,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         );
     } else if json {
         return Err(
-            "--json requires --capabilities, --commands, --encodings or --run-extension".into(),
+            "--json requires --identify, --capabilities, --commands, --encodings or --run-extension"
+                .into(),
         );
     }
     if let Some(Some(DecodeMode::Contributed(name))) = architecture {
@@ -1449,7 +1462,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             architecture: architecture.flatten(),
             architecture_requested: architecture.is_some(),
             raw_decode_default: None,
-            raw_arm_detection: false,
+            raw_detection: RawDetection::default(),
             restore_from_state: false,
             repeat_defaults: false,
             cpu,
@@ -1592,7 +1605,7 @@ fn set_once<T>(slot: &mut Option<T>, value: T, flag: &str) -> Result<(), String>
     Ok(())
 }
 
-fn run(options: Options) -> Result<(), String> {
+fn run(mut options: Options) -> Result<(), String> {
     if options.device_access == Some(DeviceOpenMode::Write)
         && (!io::stdin().is_terminal() || !io::stdout().is_terminal())
     {
@@ -1664,6 +1677,10 @@ fn run(options: Options) -> Result<(), String> {
         )
     };
     if options.output != OutputMode::Interactive {
+        // Noninteractive output reads no profile and follows the standard one.
+        if !options.startup.architecture_requested {
+            options.startup.raw_detection = RawDetection::STANDARD;
+        }
         if let OutputMode::Extension(request) = &options.output
             && let Some(contribution) = &request.contribution
         {
@@ -2175,6 +2192,19 @@ fn write_disassembly<S: ByteSource>(
             ""
         }
     )?;
+    if let Some(found) = editor.raw_candidate() {
+        writeln!(
+            output,
+            "Raw code: {}, confidence {}%{}",
+            found.architecture,
+            found.confidence,
+            if found.architecture.decode_mode().is_none() {
+                "; no decoder"
+            } else {
+                ""
+            }
+        )?;
+    }
     if let Some(cpu) = context.cpu {
         writeln!(output, "CPU: {cpu} (catalog v{CPU_CATALOG_VERSION})")?;
     }
@@ -2317,6 +2347,7 @@ fn main() -> ExitCode {
                 Err("--key-report requires terminal input and output".into())
             }
         }
+        Ok(Invocation::Identify(request)) => request.run(&mut io::stdout().lock()),
         Ok(Invocation::Capabilities { json }) => {
             match capability_output::write(json, &mut io::stdout().lock()) {
                 Ok(()) => Ok(()),

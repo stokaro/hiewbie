@@ -22,9 +22,10 @@ pub(crate) use contributed::decoded as contributed_decoded;
 pub use contributed::{
     ContributedArchitecture, ContributedInstruction, ContributedName, ContributedProfile,
     ContributedStatus, DecodeRequest, Decoders, MAX_ADDRESS_BITS, MAX_BATCH_INSTRUCTIONS,
-    MAX_CONTRIBUTED_TEXT_CHARS, MAX_DECODER_PROFILES, MAX_DECODERS, MAX_LOCAL_ID_BYTES,
-    MAX_OPERAND_SPANS, MAX_STATIC_TARGETS, MIN_ADDRESS_BITS, OperandRole, OperandSpan,
-    StaticTarget, TargetKind, check_batch, valid_local_id,
+    MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_CONTRIBUTED_TEXT_CHARS, MAX_DECODER_PROFILES,
+    MAX_DECODER_PROFILES_2, MAX_DECODERS, MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS,
+    MAX_OPERAND_SPANS, MAX_STATIC_TARGETS, MIN_ADDRESS_BITS, MachineBinding, MachineFacts,
+    MachineFormat, OperandRole, OperandSpan, StaticTarget, TargetKind, check_batch, valid_local_id,
 };
 pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
@@ -40,7 +41,11 @@ mod aarch64_tests;
 #[cfg(test)]
 mod tests;
 
+/// The longest instruction of the built-in decoders, an x86 one.
 pub const MAX_INSTRUCTION_BYTES: usize = 15;
+/// The most bytes of one Code row. A decoder of an extension may declare
+/// longer instructions than the built-in ones.
+pub const MAX_ROW_BYTES: usize = contributed::MAX_CONTRIBUTED_INSTRUCTION_BYTES;
 pub const MAX_INSTRUCTION_TEXT_BYTES: usize = 256;
 
 /// The instruction interpretation, independent of the host and parsed machine.
@@ -244,7 +249,7 @@ impl AddressOperand {
 pub struct DecodedInstruction {
     pub address: VirtualAddress,
     pub length: usize,
-    pub bytes: [u8; MAX_INSTRUCTION_BYTES],
+    pub bytes: [u8; MAX_ROW_BYTES],
     pub text: String,
     pub cpu_note: Option<CpuNote>,
     pub status: DecodeStatus,
@@ -268,7 +273,13 @@ pub struct DecodedInstruction {
     pub x86_address_displacement: Option<VirtualAddress>,
     /// The memory operand counts from the next instruction.
     pub x86_rip_relative: bool,
+    /// The instruction runs before the branch in front of it takes effect.
+    /// Only a decoder of an extension reports this.
+    pub delay_slot: bool,
 }
+
+/// The comment of an instruction in the delay slot of a branch.
+pub const DELAY_SLOT: &str = "delay slot";
 
 impl DecodedInstruction {
     /// Drop the operands whose values are no flat addresses in this mapping.
@@ -286,7 +297,7 @@ impl DecodedInstruction {
         };
         self.length = data
             .iter()
-            .take(self.bytes.len())
+            .take(MAX_INSTRUCTION_BYTES)
             .take_while(|&&byte| byte == pad)
             .count();
         self.bytes[..self.length].fill(pad);
@@ -297,12 +308,13 @@ impl DecodedInstruction {
     pub fn display_text(&self) -> std::borrow::Cow<'_, str> {
         match self.cpu_note {
             Some(note) => format!("{} ; {}", self.text, note.comment).into(),
+            None if self.delay_slot => format!("{} ; {DELAY_SLOT}", self.text).into(),
             None => self.text.as_str().into(),
         }
     }
 
     pub fn bytes(&self) -> &[u8] {
-        &self.bytes[..self.length.min(MAX_INSTRUCTION_BYTES)]
+        &self.bytes[..self.length.min(MAX_ROW_BYTES)]
     }
 }
 
@@ -373,8 +385,8 @@ fn instruction(
     status: DecodeStatus,
     direct_branch: Option<BranchTarget>,
 ) -> DecodedInstruction {
-    let length = bytes.len().min(MAX_INSTRUCTION_BYTES);
-    let mut backing = [0; MAX_INSTRUCTION_BYTES];
+    let length = bytes.len().min(MAX_ROW_BYTES);
+    let mut backing = [0; MAX_ROW_BYTES];
     backing[..length].copy_from_slice(&bytes[..length]);
     DecodedInstruction {
         address,
@@ -395,6 +407,7 @@ fn instruction(
         x86_address_immediate: None,
         x86_address_displacement: None,
         x86_rip_relative: false,
+        delay_slot: false,
     }
 }
 

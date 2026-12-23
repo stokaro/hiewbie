@@ -104,6 +104,18 @@ pub(crate) enum DynamicMetadata {
     Unavailable,
 }
 
+impl DynamicMetadata {
+    /// Whether the linker marked the file as a position-independent program.
+    pub(crate) fn is_program(&self) -> bool {
+        const DT_FLAGS_1: u64 = 0x6fff_fffb;
+        const DF_1_PIE: u64 = 0x0800_0000;
+        matches!(self, Self::Table(table) if table
+            .tags
+            .iter()
+            .any(|tag| tag.kind == DT_FLAGS_1 && tag.value & DF_1_PIE != 0))
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Segment {
     offset: u64,

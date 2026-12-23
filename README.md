@@ -293,8 +293,9 @@ PTY test, not a comparison recording of proprietary HIEW.
 ## Executable analysis
 
 The inspected architecture is independent of the host: the same ARM64 Mac build
-can decode an x86 PE and an ARM64 Mach-O. Automatic selection uses image metadata
-and starts ordinary unrecognized raw files in x86-32. In Decode, Shift+F1
+can decode an x86 PE and an ARM64 Mach-O. Automatic selection uses image metadata.
+An unrecognized raw file starts in x86-32, or in A32, Thumb or AArch64 when it
+[looks like such code](docs/commands.md#raw-code-detection). In Decode, Shift+F1
 switches between x86 and ARM and Ctrl+F1 cycles the width. Profiles are `x86-16`, `x86-32`, `x86-64`,
 `arm`, `thumb` and `aarch64`. The profile dialog offers automatic selection,
 little/big/automatic instruction byte order, raw addressing and an explicit base.
@@ -339,6 +340,10 @@ and fat member; edits and member changes invalidate them. Relocations are
 inspected, never applied. [Format-record scope and fixtures](docs/format-records.md)
 explain unsupported commands, loader-specific relocations, TE machine labels,
 and source provenance. TE symbol/import/export tables remain unavailable.
+
+`hiewbie --identify FILE...` says what any files are, in the words of the `file`
+program: packers, installers, archives, images, scripts and text encodings.
+See [file types](docs/commands.md#file-types-on-the-command-line).
 
 `--capabilities` reports the backends compiled into this executable without
 opening a file. Add `--json` for the versioned, machine-readable contract shared
