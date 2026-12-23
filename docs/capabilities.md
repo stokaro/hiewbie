@@ -187,8 +187,8 @@ NetWare stories remain unchanged. Closing this roadmap does not complete
 | Thumb textual assembly: compact firmware patching | Existing Thumb decoding stays unchanged | asm-rs ARM module or LLVM Thumb targets are candidates [A, L-ARM] | 16/32-bit selection, branch range, IT context and ARM/Thumb exchange require separate proof | No additional reference or linker support is implied by an assembler candidate | Thumb symbol mode bits remain distinct from aligned addresses; assembly symbol resolution is unqualified | A mode bit in a symbol must remain distinct from the aligned file address |
 
 These are source-level candidate evaluations. Upstream mode names do not prove
-hiewbie adapter semantics. Decoding of eBPF, LoongArch, MIPS, PowerPC, RISC-V,
-S/390 and SPARC is delivered as plugins of
+hiewbie adapter semantics. Decoding of DEC Alpha, eBPF, EFI Byte Code,
+IA-64, LoongArch, MIPS, PowerPC, RISC-V, S/390, SPARC and SuperH is delivered as plugins of
 [ADR 0015](adr/0015-extension-contribution-points.md), which need no backend in
 the executable. No other candidate from this table is accepted for delivery. Reconsideration
 requires an implementation issue with a bounded ISA family list, licensing and
@@ -222,10 +222,14 @@ browser execution evidence, not just a successful native probe.
 
 | Candidate and use case | Evaluation and explicit decision | Smallest future experiment |
 | --- | --- | --- |
+| DEC Alpha: Windows NT, Linux and BSD binaries | Decoded by the optional [`alpha` plugin](../plugins/alpha/README.md): the 21064 to the 21264A with BWX, MVI, FIX and CIX, original Rust (#972). The instructions of PALcode show their number | Relocations and text assembly are separate decisions |
+| EFI Byte Code: UEFI drivers in option ROMs, PE and TE images | Decoded by the optional [`ebc` plugin](../plugins/ebc/README.md): all instructions of the virtual machine 1.0, original Rust (#974). Nothing runs in a virtual machine | Relocations and text assembly are separate decisions |
 | eBPF: kernel and XDP programs in BPF object files | Decoded by the optional [`ebpf` plugin](../plugins/ebpf/README.md): versions 1 to 4 of the instruction set, original Rust (#971). Classic BPF is not decoded, and nothing runs in a kernel | Relocations and text assembly are separate decisions |
+| IA-64: Windows, Linux and HP-UX binaries for Itanium | Decoded by the optional [`ia64` plugin](../plugins/ia64/README.md): all instructions of the architecture with a row for each slot of a bundle, original Rust (#914) | Relocations and text assembly are separate decisions |
 | LoongArch: Linux binaries and UEFI firmware of Loongson machines | Decoded by the optional [`loongarch` plugin](../plugins/loongarch/README.md): LA64 and LA32 with the integer, floating-point and privileged instructions, original Rust (#968). LSX, LASX, LBT and LVZ are not | Relocations and text assembly are separate decisions |
 | S/390: Linux binaries of IBM mainframes | Decoded by the optional [`s390` plugin](../plugins/s390/README.md): ESA/390 and z/Architecture from the z900 to the z17, original Rust (#970) | Relocations and text assembly are separate decisions |
 | SPARC: Solaris and older Unix binaries, NeXTSTEP and LEON firmware | Decoded by the optional [`sparc` plugin](../plugins/sparc/README.md): V8, V8+ and V9, original Rust (#969). VIS and the later processor extensions are not | Relocations and text assembly are separate decisions |
+| SuperH: Windows CE devices, Dreamcast and Saturn software, firmware | Decoded by the optional [`superh` plugin](../plugins/superh/README.md): SH-1 to SH-4A, SH-2A and the SH-DSP and SH3-DSP, original Rust (#973). SH-5 files show raw bytes | The extensions of the SH4AL-DSP, relocations and text assembly are separate decisions |
 | WebAssembly module inspection for browser artifacts | Deferred. A bounded module/container reader would be separate from a WASM host build and from an opcode backend | Generated module with one function, bounded LEB128 sizes, unknown section and malformed/truncated section; preserve exact byte offsets |
 | ar archive-member inspection for static libraries | Deferred. Start with ordinary archive members; thin-archive external paths require a separate policy | Generated two-member archive, odd-byte padding, long-name table and malformed size; never follow external member paths implicitly |
 

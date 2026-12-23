@@ -1,5 +1,5 @@
 //! The instruction set plugins of `plugins/`: their packed modules decode the
-//! known-answer vectors of GNU objdump, and the header of a file selects the
+//! known-answer vectors of other tools, and the header of a file selects the
 //! decoder and its profile.
 
 use std::sync::Arc;
@@ -29,6 +29,10 @@ const RISCV: &[u8] = include_bytes!("../../../../plugins/riscv/riscv.hxe");
 const SPARC: &[u8] = include_bytes!("../../../../plugins/sparc/sparc.hxe");
 const S390: &[u8] = include_bytes!("../../../../plugins/s390/s390.hxe");
 const EBPF: &[u8] = include_bytes!("../../../../plugins/ebpf/ebpf.hxe");
+const EBC: &[u8] = include_bytes!("../../../../plugins/ebc/ebc.hxe");
+const IA64: &[u8] = include_bytes!("../../../../plugins/ia64/ia64.hxe");
+const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
+const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
     let Descriptor::Analysis(manifest) = Artifact::parse(bytes).unwrap().descriptor else {
@@ -1349,5 +1353,702 @@ fn an_ebpf_instruction_of_16_bytes_steps_as_one_and_can_be_truncated() {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
         assert_eq!(rows[0].instruction.length, length);
+    }
+}
+
+#[test]
+fn alpha_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/alpha-decode.tsv");
+    assert!(vectors(ALPHA, table) > 1_700);
+}
+
+#[test]
+fn an_alpha_header_opens_the_file_in_code() {
+    let listing = [
+        (0x00, "lda sp,-16(sp)"),
+        (0x04, "stq ra,0(sp)"),
+        (0x08, "bsr ra,@30"),
+        (0x0c, "beq v0,@0"),
+        (0x10, "addl v0,0x5,t0"),
+        (0x14, "sextb t0,t1"),
+        (0x18, "ctpop t1,t2"),
+        (0x1c, "sqrtt $f1,$f2"),
+        (0x20, "jsr ra,(t12),@0"),
+        (0x24, "br @0"),
+        (0x28, "callsys"),
+        (0x2c, "unop"),
+        (0x30, "ldah gp,4096(t12)"),
+        (0x34, "ldt $f10,8(a0)"),
+        (0x38, "addt/su $f10,$f11,$f0"),
+        (0x3c, "fbne $f0,@30"),
+        (0x40, "cmovne t0,t1,v0"),
+        (0x44, "mb"),
+        (0x48, "ret"),
+        (0x4c, "nop"),
+    ];
+    let elf = |machine| {
+        let header = Header {
+            machine,
+            wide: true,
+            big: false,
+            flags: 0,
+        };
+        images::elf(header, &images::ALPHA)
+    };
+    let pe = |machine, wide| images::pe(machine, wide, &images::ALPHA);
+    for (image, offset, code) in [
+        (elf(images::EM_ALPHA), ELF_OFFSET, ELF_CODE),
+        (elf(images::EM_ALPHA_ASSIGNED), ELF_OFFSET, ELF_CODE),
+        (pe(images::PE_ALPHA, false), PE_OFFSET, PE_CODE),
+        (pe(images::PE_ALPHA64, true), PE_OFFSET, PE_CODE),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(ALPHA)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some("ev67"));
+        assert_eq!(texts(&mut editor, listing.len()), rows(code, &listing));
+        // Follow the call and the first branch, and return.
+        for (from, target) in [(0x08, images::ALPHA_FUNCTION), (0x0c, 0)] {
+            let from = offset + from;
+            editor
+                .dispatch(Command::Goto(FileOffset::new(from)))
+                .unwrap();
+            let _ = editor.code_rows(1).unwrap();
+            editor.dispatch(Command::FollowBranch(1)).unwrap();
+            assert_eq!(editor.cursor().get(), offset + target);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor().get(), from);
+        }
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_reference_search_finds_alpha_calls_and_branches() {
+    let header = Header {
+        machine: images::EM_ALPHA,
+        wide: true,
+        big: false,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::ALPHA);
+    let hit = |at: u64| (ELF_OFFSET + at, "Branch".to_owned(), 4);
+    // The address in `jsr` is only a hint for the processor.
+    for (target, expected) in [
+        (0, vec![hit(0x0c), hit(0x24)]),
+        (images::ALPHA_FUNCTION, vec![hit(0x08), hit(0x3c)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(ALPHA)], ELF_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected);
+    }
+}
+
+#[test]
+fn an_alpha_processor_lacks_the_extensions_of_later_ones() {
+    let plugin = plugin(ALPHA);
+    // sextb, ctpop and sqrtt of the sample and `perr t0,t1,t2`.
+    let words = [0x73e1_0002u32, 0x73e2_0603, 0x53e1_1562, 0x7022_0623];
+    let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    for (cpu, known) in [
+        ("ev4", [false; 4]),
+        ("ev56", [true, false, false, false]),
+        ("pca56", [true, false, false, true]),
+        ("ev6", [true, false, true, true]),
+        ("ev67", [true; 4]),
+    ] {
+        let mut editor = raw(&plugin, bytes.clone(), 0, cpu);
+        let rows = editor.code_rows(4).unwrap();
+        let decoded: Vec<bool> = rows
+            .iter()
+            .map(|row| row.instruction.status == DecodeStatus::Decoded)
+            .collect();
+        assert_eq!(decoded, known, "{cpu}");
+    }
+}
+
+#[test]
+fn an_alpha_word_with_reserved_bits_or_a_missing_byte_shows_as_bytes() {
+    let plugin = plugin(ALPHA);
+    // `addq t0,t1,t2` with bit 13, which objdump ignores.
+    let mut editor = raw(&plugin, vec![0x03, 0x24, 0x22, 0x40], 0, "ev67");
+    let rows = editor.code_rows(1).unwrap();
+    assert_eq!(rows[0].instruction.status, DecodeStatus::Unknown);
+    for bytes in [&[0x03][..], &[0x03, 0x04, 0x22]] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "ev67");
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, bytes.len());
+    }
+}
+
+#[test]
+fn superh_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/superh-decode.tsv");
+    assert!(vectors(SUPERH, table) > 2_800);
+}
+
+fn superh_elf(flags: u32, big: bool, code: &[u8]) -> Vec<u8> {
+    let header = Header {
+        machine: images::EM_SH,
+        wide: false,
+        big,
+        flags,
+    };
+    images::elf(header, code)
+}
+
+/// The rows of [`images::SUPERH`] in front of the address of a function.
+const SUPERH_LISTING: [(u64, &str); 18] = [
+    (0x00, "sts.l pr,@-r15"),
+    (0x02, "mov.l ^24,r1"),
+    (0x04, "jsr @r1"),
+    (0x06, slot!("mov #5,r4")),
+    (0x08, "tst r0,r0"),
+    (0x0a, "bt.s ^1c"),
+    (0x0c, slot!("add #-4,r15")),
+    (0x0e, "bsr ^28"),
+    (0x10, slot!("mov r0,r4")),
+    (0x12, "fmov @r4+,fr2"),
+    (0x14, "fsca fpul,dr4"),
+    (0x16, "movua.l @r4+,r0"),
+    (0x18, "bra ^0"),
+    (0x1a, slot!("stc.l r3_bank,@-r2")),
+    (0x1c, "lds.l @r15+,pr"),
+    (0x1e, "rts"),
+    (0x20, slot!("add #4,r15")),
+    (0x22, "nop"),
+];
+
+/// The rows of a SuperH listing, where `^` and digits are an address.
+fn superh_rows(code: u64, listing: &[(u64, &str)]) -> Vec<(u64, String)> {
+    let listing = listing.iter().map(|(at, text)| {
+        let text = match text.split_once('^') {
+            Some((start, rest)) => {
+                let (digits, end) = rest.split_at(rest.find(',').unwrap_or(rest.len()));
+                let target = u64::from_str_radix(digits, 16).unwrap();
+                format!("{start}{:#x}{end}", code + target)
+            }
+            None => (*text).to_owned(),
+        };
+        (code + at, text)
+    });
+    listing.collect()
+}
+
+#[test]
+fn a_superh_header_opens_the_file_in_code() {
+    let little = &images::SUPERH[..];
+    let big: Vec<u8> = little
+        .chunks(2)
+        .flat_map(|unit| [unit[1], unit[0]])
+        .collect();
+    for (image, offset, code) in [
+        (
+            superh_elf(images::EF_SH4A, false, little),
+            ELF_OFFSET,
+            ELF_CODE,
+        ),
+        (
+            superh_elf(images::EF_SH4A, true, &big),
+            ELF_OFFSET,
+            ELF_CODE,
+        ),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(SUPERH)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some("sh4a"));
+        let listing = superh_rows(code, &SUPERH_LISTING);
+        assert_eq!(texts(&mut editor, listing.len()), listing);
+        // Follow the conditional branch and the call, and return.
+        for (from, target) in [(0x0a, 0x1c), (0x0e, images::SUPERH_FUNCTION)] {
+            let from = offset + from;
+            editor
+                .dispatch(Command::Goto(FileOffset::new(from)))
+                .unwrap();
+            let _ = editor.code_rows(1).unwrap();
+            editor.dispatch(Command::FollowBranch(1)).unwrap();
+            assert_eq!(editor.cursor().get(), offset + target);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor().get(), from);
+        }
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_superh_header_selects_the_processor() {
+    let code = &images::SUPERH;
+    for (flags, expected) in [
+        (0, "sh4a"),
+        (1, "sh1"),
+        (2, "sh2"),
+        (3, "sh3"),
+        (4, "shdsp"),
+        (images::EF_SH3_DSP, "sh3dsp"),
+        (6, "sh3dsp"),
+        (8, "sh3e"),
+        (images::EF_SH4, "sh4"),
+        (11, "sh2e"),
+        (images::EF_SH4A, "sh4a"),
+        (images::EF_SH2A, "sh2a"),
+        // Processors without some units, and code for two of them.
+        (16, "sh4"),
+        (17, "sh4a"),
+        (18, "sh4"),
+        (19, "sh2a"),
+        (20, "sh3"),
+        (21, "sh4"),
+        (22, "sh3"),
+        (23, "sh4"),
+        (24, "sh3e"),
+        // Position-independent code for FDPIC systems.
+        (0x8100 | images::EF_SH4, "sh4"),
+    ] {
+        let image = superh_elf(flags, false, code);
+        let editor = open(image, vec![plugin(SUPERH)], ELF_OFFSET);
+        assert_eq!(profile(&editor), Some(expected), "{flags:#x}");
+    }
+    // SHmedia code of the SH-5 stays raw.
+    let image = superh_elf(images::EF_SH5, false, code);
+    let mut editor = open(image, vec![plugin(SUPERH)], ELF_OFFSET);
+    assert_eq!(editor.decode_context().mode, None);
+    assert!(editor.code_rows(4).is_err());
+    for (machine, expected) in [
+        (0x1a2, Some("sh3")),
+        (0x1a3, Some("sh3dsp")),
+        (0x1a4, Some("sh3e")),
+        (images::PE_SH4, Some("sh4")),
+        (0x1a8, None),
+    ] {
+        let image = images::pe(machine, false, code);
+        let editor = open(image, vec![plugin(SUPERH)], PE_OFFSET);
+        assert_eq!(profile(&editor), expected, "{machine:#x}");
+    }
+}
+
+#[test]
+fn superh_instructions_of_4_bytes_step_as_one() {
+    let listing = [
+        (0x00, "movi20 #-74565,r1"),
+        (0x04, "mov.l r1,@(4092,r15)"),
+        (0x08, "bld.b #3,@(17,r2)"),
+        // This call has no delay slot.
+        (0x0c, "jsr/n @r1"),
+        (0x0e, "divu r0,r3"),
+        (0x10, "bra ^0"),
+        (0x12, slot!("bclr #7,r3")),
+        (0x14, "movml.l r14,@-r15"),
+        (0x16, "nop"),
+    ];
+    let image = superh_elf(images::EF_SH2A, true, &images::SUPERH_2A);
+    let mut editor = open(image, vec![plugin(SUPERH)], ELF_OFFSET);
+    assert_eq!(
+        texts(&mut editor, listing.len()),
+        superh_rows(ELF_CODE, &listing)
+    );
+    let listing = [
+        (0x00, "ldrs ^6"),
+        (0x02, "ldre ^a"),
+        (0x04, "setrc #16"),
+        (
+            0x06,
+            "padd x0,m0,a0 pmuls x1,y1,m0 movx.w @r4+,x0 movy.w @r6+r9,y1",
+        ),
+        (0x0a, "dct pshl a0,y0,a1"),
+        (0x0e, "movs.l a0,@r2+"),
+        (0x10, "rts"),
+        (0x12, slot!("nopx nopy")),
+    ];
+    let image = superh_elf(images::EF_SH3_DSP, false, &images::SUPERH_DSP);
+    let mut editor = open(image, vec![plugin(SUPERH)], ELF_OFFSET);
+    assert_eq!(
+        texts(&mut editor, listing.len()),
+        superh_rows(ELF_CODE, &listing)
+    );
+}
+
+#[test]
+fn a_superh_literal_in_a_delay_slot_has_no_address() {
+    // `bra` with `mov.l` and `mova` with `mov.w` behind it, on both sides of
+    // the slot. There the program counter is already that of the target.
+    let mut code = vec![0x0a, 0xa0, 0x03, 0xd1, 0x02, 0xc7, 0x01, 0x92];
+    code.resize(0x1c, 0);
+    let mut editor = raw(&plugin(SUPERH), code, 0x1000, "sh3");
+    let rows = editor.code_rows(4).unwrap();
+    let decoded: Vec<(&str, bool, bool)> = rows
+        .iter()
+        .map(|row| {
+            let instruction = &row.instruction;
+            (
+                instruction.text.as_str(),
+                instruction.delay_slot,
+                instruction.direct_branch.is_some() || instruction.address_operand.is_some(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        decoded,
+        [
+            ("bra 0x1018", false, true),
+            ("mov.l @(12,pc),r1", true, false),
+            ("mova 0x1010,r0", false, true),
+            ("mov.w 0x100c,r2", false, true),
+        ]
+    );
+}
+
+#[test]
+fn a_reference_search_finds_superh_calls_and_literals() {
+    let image = superh_elf(images::EF_SH4A, false, &images::SUPERH);
+    let hit = |at: u64, class: &str| (ELF_OFFSET + at, class.to_owned(), 2);
+    for (target, expected) in [
+        (0, vec![hit(0x18, "Branch")]),
+        (
+            images::SUPERH_FUNCTION,
+            vec![hit(0x0e, "Branch"), hit(0x2e, "Branch")],
+        ),
+        (images::SUPERH_LITERAL, vec![hit(0x02, "Memory")]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(SUPERH)], ELF_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected);
+    }
+}
+
+#[test]
+fn an_unknown_or_cut_superh_instruction_shows_as_bytes() {
+    let plugin = plugin(SUPERH);
+    for (cpu, bytes, status) in [
+        // `movua.l` came with the SH-4A, `movs.w` needs a register that exists.
+        ("sh4", &[0xe9, 0x44][..], DecodeStatus::Unknown),
+        ("sh3dsp", &[0x04, 0xf4], DecodeStatus::Unknown),
+        // A bit instruction of the SH-2A that does not exist.
+        ("sh2a", &[0x39, 0x32, 0x11, 0x70], DecodeStatus::Unknown),
+        ("sh4a", &[0x09], DecodeStatus::Truncated),
+        ("sh2a", &[0xe0, 0x01], DecodeStatus::Truncated),
+        ("sh2a", &[0xe0, 0x01, 0xbb], DecodeStatus::Truncated),
+        ("sh3dsp", &[0x4b, 0xf8], DecodeStatus::Truncated),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, cpu);
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1, "{cpu} {bytes:x?}");
+        assert_eq!(rows[0].instruction.status, status, "{cpu} {bytes:x?}");
+        assert_eq!(rows[0].instruction.length, bytes.len());
+    }
+}
+
+#[test]
+fn efi_byte_code_has_the_text_of_the_specification() {
+    let table = include_str!("../../../../tests/fixtures/ebc-decode.tsv");
+    assert!(vectors(EBC, table) > 1300);
+}
+
+#[test]
+fn an_efi_byte_code_header_opens_the_file_in_code() {
+    let listing = [
+        (0x00, "MOVqw R0,R0(-2,-128)"),
+        (0x04, "MOVRELw R1,@40"),
+        (0x08, "CALL32 @2c"),
+        (0x0e, "CMPI64weq R7,0x0"),
+        (0x12, "JMP8cs @28"),
+        (0x14, "MOVqq AT R1(+1,+8),AT R2(-1,-16)"),
+        (0x26, "RET"),
+        (0x28, "JMP8 @26"),
+        (0x2a, "BREAK 3"),
+        (0x2c, "ADD64 R7,R1(+16)"),
+        (0x30, "CALL32EXa AT R1(+3,+24)"),
+        (0x36, "JMP32a @0"),
+        (0x3c, "RET"),
+    ];
+    let pe = |wide| images::pe(images::PE_EBC, wide, &images::EBC);
+    for (image, offset, code) in [
+        (pe(true), PE_OFFSET, PE_CODE),
+        (pe(false), PE_OFFSET, PE_CODE),
+        (images::te(images::PE_EBC, &images::EBC), TE_OFFSET, TE_CODE),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(EBC)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some("vm1"));
+        let expected: Vec<(u64, String)> = rows(code, &listing)
+            .into_iter()
+            .map(|(address, text)| (address, text.replace("AT ", "@")))
+            .collect();
+        assert_eq!(texts(&mut editor, listing.len()), expected);
+        // Follow the call and a jump, and return.
+        for (from, target) in [(0x08, images::EBC_FUNCTION), (0x12, 0x28), (0x36, 0)] {
+            let from = offset + from;
+            editor
+                .dispatch(Command::Goto(FileOffset::new(from)))
+                .unwrap();
+            let _ = editor.code_rows(1).unwrap();
+            editor.dispatch(Command::FollowBranch(1)).unwrap();
+            assert_eq!(editor.cursor().get(), offset + target);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor().get(), from);
+        }
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_reference_search_finds_efi_byte_code_calls_jumps_and_data() {
+    let image = images::pe(images::PE_EBC, true, &images::EBC);
+    let hit = |at: u64, kind: &str, length| (PE_OFFSET + at, kind.to_owned(), length);
+    for (target, expected) in [
+        (0, vec![hit(0x36, "Branch", 6)]),
+        (0x26, vec![hit(0x28, "Branch", 2)]),
+        (images::EBC_FUNCTION, vec![hit(0x08, "Branch", 6)]),
+        (images::EBC_STRING, vec![hit(0x04, "Memory", 4)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(EBC)], PE_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected, "{target:x}");
+    }
+}
+
+#[test]
+fn an_efi_byte_code_instruction_of_18_bytes_steps_as_one() {
+    let plugin = plugin(EBC);
+    let mut editor = raw(&plugin, images::EBC.to_vec(), 0, "vm1");
+    let long = FileOffset::new(0x14);
+    editor.dispatch(Command::Goto(long)).unwrap();
+    assert_eq!(editor.code_rows(1).unwrap()[0].instruction.length, 18);
+    editor.dispatch(Command::MoveCode(1)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x26);
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor(), long);
+}
+
+#[test]
+fn an_unknown_or_cut_efi_byte_code_instruction_shows_as_bytes() {
+    let plugin = plugin(EBC);
+    let long = &images::EBC[0x14..0x26];
+    for (bytes, status) in [
+        // A reserved opcode, an index for a direct operand and an index with
+        // more bits for the natural units than it has.
+        (&[0x27, 0x00][..], DecodeStatus::Unknown),
+        (&[0x9d, 0x21, 0x00, 0x00], DecodeStatus::Unknown),
+        (&[0x8c, 0xa1, 0x00, 0x70], DecodeStatus::Unknown),
+        (&[0x04], DecodeStatus::Truncated),
+        (&[0x8c, 0xa1, 0x00], DecodeStatus::Truncated),
+        (&long[..17], DecodeStatus::Truncated),
+        (&long[..2], DecodeStatus::Truncated),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "vm1");
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.status, status, "{bytes:x?}");
+        let length = match status {
+            DecodeStatus::Unknown => 2,
+            _ => bytes.len(),
+        };
+        assert_eq!(rows[0].instruction.length, length, "{bytes:x?}");
+    }
+}
+
+#[test]
+fn ia64_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/ia64-decode.tsv");
+    assert!(vectors(IA64, table) > 4000);
+}
+
+/// The rows of [`images::IA64`].
+const IA64_ROWS: [(u64, &str); 24] = [
+    (0x00, "M alloc r32=ar.pfs,6,5,0"),
+    (0x06, "I mov r33=b0"),
+    (0x0c, "I adds r12=-16,r12 ;;"),
+    (0x10, "M ld8 r14=[r12],8"),
+    (0x16, "X movl r2=0x123456789abcdef0 ;;"),
+    (0x20, "M cmp.eq p6,p7=10,r14 ;;"),
+    (0x26, "M (p06) st8.rel [r15]=r14,-8"),
+    (0x2c, "I (p07) shladd r8=r14,3,r2"),
+    (0x30, "M getf.sig r9=f6"),
+    (0x36, "F fma.d.s0 f8=f9,f10,f11"),
+    (0x3c, "B (p06) br.cond.dptk.few @0"),
+    (0x40, "M chk.s.m r14,@50"),
+    (0x46, "I extr.u r10=r14,4,8"),
+    (0x4c, "B br.call.sptk.many b0=@60 ;;"),
+    (0x50, "B (p07) br.cond.spnt.many @0"),
+    (0x56, "B nop.b 0x0"),
+    (0x5c, "B br.ret.sptk.many b0 ;;"),
+    (0x60, "M lfetch.nt1 [r14]"),
+    (0x66, "M mov.m r11=ar.itc"),
+    (0x6c, "F xma.l f7=f8,f9,f10"),
+    (0x70, "M break.m 0x100000"),
+    (0x76, "B brp.ret.sptk b0,@50"),
+    (0x7c, "B br.few @0 ;;"),
+    (0x80, "?"),
+];
+
+/// [`rows`] of [`IA64_ROWS`] at `code`, whose stops stay behind the targets.
+fn ia64_rows(code: u64) -> Vec<(u64, String)> {
+    let listing = IA64_ROWS[..23].iter().map(|&(at, text)| {
+        let (text, stop) = match text.strip_suffix(" ;;") {
+            Some(text) => (text, " ;;"),
+            None => (text, ""),
+        };
+        let (address, text) = rows(code, &[(at, text)]).remove(0);
+        (address, text + stop)
+    });
+    listing.collect()
+}
+
+#[test]
+fn an_ia64_header_opens_the_file_in_code() {
+    let elf = |wide, big| {
+        let header = Header {
+            machine: images::EM_IA_64,
+            wide,
+            big,
+            flags: 0x10,
+        };
+        images::elf(header, &images::IA64)
+    };
+    let pe = images::pe(images::PE_IA64, true, &images::IA64);
+    let te = images::te(images::PE_IA64, &images::IA64);
+    for (image, offset, code) in [
+        (elf(true, false), ELF_OFFSET, ELF_CODE),
+        // Bundles are little-endian also in the files of HP-UX.
+        (elf(true, true), ELF_OFFSET, ELF_CODE),
+        (elf(false, true), ELF_OFFSET, ELF_CODE),
+        (pe, PE_OFFSET, PE_CODE),
+        (te, TE_OFFSET, TE_CODE),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(IA64)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some("itanium"));
+        assert_eq!(texts(&mut editor, 23), ia64_rows(code));
+        // Follow the branches, the call and the check, and return.
+        for (from, target) in [
+            (0x3c, 0),
+            (0x40, images::IA64_LAST),
+            (0x4c, images::IA64_FUNCTION),
+            (0x7c, 0),
+        ] {
+            let from = offset + from;
+            editor
+                .dispatch(Command::Goto(FileOffset::new(from)))
+                .unwrap();
+            let _ = editor.code_rows(1).unwrap();
+            editor.dispatch(Command::FollowBranch(1)).unwrap();
+            assert_eq!(editor.cursor().get(), offset + target);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor().get(), from);
+        }
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn the_entry_descriptor_of_an_ia64_image_opens_in_hex() {
+    const DATA: [u8; 4] = 0xc000_0040_u32.to_le_bytes();
+    let mut pe = images::pe(images::PE_IA64, true, &images::IA64);
+    pe[0x58 + 0xf0 + 36..][..4].copy_from_slice(&DATA);
+    let mut te = images::te(images::PE_IA64, &images::IA64);
+    te[76..80].copy_from_slice(&DATA);
+    let mut other = pe.clone();
+    other[0x44..0x46].copy_from_slice(&images::PE_EBC.to_le_bytes());
+    for (image, offset, mode) in [
+        (pe, PE_OFFSET, ViewMode::Hex),
+        (te, TE_OFFSET, ViewMode::Hex),
+        // Only images for IA-64 have descriptors.
+        (other, PE_OFFSET, ViewMode::Code),
+    ] {
+        let mut editor = open(image, vec![plugin(IA64)], 0);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        assert_eq!(editor.mode(), mode);
+    }
+}
+
+#[test]
+fn a_reference_search_finds_ia64_branches_calls_and_checks() {
+    let image = images::pe(images::PE_IA64, true, &images::IA64);
+    let hit = |at: u64| (PE_OFFSET + at, "Branch".to_owned(), 4);
+    let check = (PE_OFFSET + 0x40, "Branch".to_owned(), 6);
+    for (target, expected) in [
+        (
+            0,
+            vec![
+                hit(0x3c),
+                (PE_OFFSET + 0x50, "Branch".to_owned(), 6),
+                hit(0x7c),
+            ],
+        ),
+        (images::IA64_LAST, vec![check]),
+        (images::IA64_FUNCTION, vec![hit(0x4c)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(IA64)], PE_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected, "{target:x}");
+    }
+}
+
+#[test]
+fn ia64_code_steps_over_the_slots_of_a_bundle() {
+    let plugin = plugin(IA64);
+    let mut editor = raw(&plugin, images::IA64.to_vec(), 0, "itanium");
+    let places: Vec<u64> = IA64_ROWS.iter().map(|&(at, _)| at).collect();
+    for pair in places.windows(2) {
+        assert_eq!(editor.cursor().get(), pair[0]);
+        editor.dispatch(Command::MoveCode(1)).unwrap();
+    }
+    for &at in places.iter().rev() {
+        assert_eq!(editor.cursor().get(), at);
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+    }
+}
+
+#[test]
+fn an_unknown_or_cut_ia64_bundle_shows_as_bytes() {
+    let plugin = plugin(IA64);
+    let code = &images::IA64;
+    let status = |bytes: &[u8], base: u64, at: u64| {
+        let mut editor = raw(&plugin, bytes.to_vec(), base, "itanium");
+        editor.dispatch(Command::Goto(FileOffset::new(at))).unwrap();
+        let rows = editor.code_rows(1).unwrap();
+        (rows[0].instruction.status, rows[0].instruction.length)
+    };
+    let (ok, unknown, truncated) = (
+        DecodeStatus::Decoded,
+        DecodeStatus::Unknown,
+        DecodeStatus::Truncated,
+    );
+    for (bytes, base, at, expected) in [
+        // A template without slots is one row.
+        (&code[0x80..], 0, 0, (unknown, 16)),
+        // The end of the file cuts a slot, a long instruction or a bundle.
+        (&code[..5], 0, 0, (truncated, 5)),
+        (&code[..6], 0, 0, (ok, 6)),
+        (&code[..14], 0, 12, (truncated, 2)),
+        (&code[0x10..0x1c], 0, 6, (truncated, 6)),
+        (&code[0x80..0x8a], 0, 0, (truncated, 10)),
+        // Code between two rows, and the end of a long instruction.
+        (code, 0, 2, (unknown, 4)),
+        (code, 0, 0x0e, (unknown, 2)),
+        (code, 0, 0x1c, (unknown, 4)),
+        // The base decides where a bundle starts. In front of the file there
+        // is no template.
+        (&code[6..], 6, 0, (unknown, 6)),
+        (&code[6..], 6, 0x0a, (ok, 6)),
+    ] {
+        assert_eq!(status(bytes, base, at), expected, "{base:x} {at:x}");
     }
 }

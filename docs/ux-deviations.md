@@ -1712,6 +1712,51 @@ section and no relocation changes the instruction. The other branches keep
 [`ebpf_code_follows_jumps_and_calls_in_images_and_object_files`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+## DEC-12
+
+**Pending** in [#972](https://github.com/stokaro/hiewbie/issues/972). Load the
+[`alpha` plugin](../plugins/alpha/README.md) and open an ELF or PE file for DEC
+Alpha in Code. HIEW 8.63 has no Alpha decoder. The proposal shows Alpha
+instructions in the syntax of GNU objdump, with the profile of the newest
+processor. Without the plugin nothing changes.
+[`alpha_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
+## DEC-13
+
+**Pending** in [#973](https://github.com/stokaro/hiewbie/issues/973). Load the
+[`superh` plugin](../plugins/superh/README.md) and open an ELF or PE file for
+SuperH in Code. HIEW 8.63 has no SuperH decoder. The proposal shows SuperH
+instructions in the syntax of GNU objdump, with the processor of the header and
+a mark on each delay slot. Without the plugin nothing changes.
+[`superh_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
+## DEC-14
+
+**Pending** in [#974](https://github.com/stokaro/hiewbie/issues/974). Load the
+[`ebc` plugin](../plugins/ebc/README.md) and open a PE or TE image with EFI Byte
+Code in Code. HIEW 8.63 has no decoder for it. The proposal shows the
+instructions in the syntax of the UEFI Specification, with the letter `a` for an
+absolute jump as well as for an absolute call. Without the plugin nothing
+changes.
+[`efi_byte_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
+## DEC-15
+
+**Pending** in [#914](https://github.com/stokaro/hiewbie/issues/914). The owner
+approved IA-64 decoding itself in [H21-11](#h21-11); this entry is about the
+form of its rows. Load the [`ia64` plugin](../plugins/ia64/README.md) and open
+an ELF, PE or TE file for IA-64 in Code. HIEW 8.63 has no decoder for it. The
+proposal shows a row for each slot of a bundle, at the bundle's offsets 0, 6 and
+12, in the syntax of GNU objdump. The unit of the slot is in front, as in
+`M ld8 r14=[r12],8`, and `;;` at the end is a stop. In a PE or TE image, Entry
+opens the function descriptor in Hex, as it does for PowerPC
+([DEC-07](#dec-07)).
+[`ia64_code_shows_a_row_for_each_slot_and_follows_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
@@ -2439,10 +2484,11 @@ machine runs. Shift+F1 switches to x86 of the same width
 
 **Approved by the owner on 2026-12-18**, who asked for IA-64 decoding as
 well. [#914](https://github.com/stokaro/hiewbie/issues/914) tracks it. In
-`machine-200.exe` press Enter. HIEW decodes 64-bit x86 with `a64`. Until
-#914 lands, hiewbie shows the raw byte list with the "Code unavailable"
-note, F6 DatRef in Hex is gray instead of active, and Ctrl+A selects x86-64
-explicitly.
+`machine-200.exe` press Enter. HIEW decodes 64-bit x86 with `a64`. With the
+[`ia64` plugin](../plugins/ia64/README.md) hiewbie decodes the bundles
+([DEC-15](#dec-15)). Without it hiewbie shows the raw byte list with the "Code
+unavailable" note, F6 DatRef in Hex is gray instead of active, and Ctrl+A
+selects x86-64 explicitly.
 
 ### H21-16
 

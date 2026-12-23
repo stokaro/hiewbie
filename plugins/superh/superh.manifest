@@ -1,0 +1,25 @@
+hiewbie-extension 4
+kind=plugin
+id=superh
+name=SuperH
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=superh:SuperH:4:2:64
+cpu=superh:sh4a:SH-4A
+cpu=superh:sh4:SH-4
+cpu=superh:sh3e:SH-3E
+cpu=superh:sh3dsp:SH3-DSP
+cpu=superh:sh3:SH-3
+cpu=superh:sh2a:SH-2A and SH2A-FPU
+cpu=superh:sh2e:SH-2E
+cpu=superh:shdsp:SH-DSP
+cpu=superh:sh2:SH-2
+cpu=superh:sh1:SH-1
+machine=superh:elf:42
+machine=superh:pe:418:sh3
+machine=superh:pe:419:sh3dsp
+machine=superh:pe:420:sh3e
+machine=superh:pe:422:sh4
+help=Code decodes SuperH files: SH-1 to SH-4A, SH-2A and the DSPs.
+help=Ctrl+A and C in Code change the profile.

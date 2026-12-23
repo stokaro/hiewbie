@@ -6735,6 +6735,154 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_ia64_with_the_plugin() {
+        use super::isa_images as images;
+        const IA64: &[u8] = include_bytes!("../../../plugins/ia64/ia64.hxe");
+        let image = images::pe(images::PE_IA64, true, &images::IA64);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(IA64);
+        session.request(Request::Goto {
+            input: format!("{:x}", images::PE_OFFSET),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "ia64.ia64 ia64.ia64.itanium");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        let call = format!(
+            "B br.call.sptk.many b0={:#x} ;;",
+            images::PE_CODE + images::IA64_FUNCTION
+        );
+        for expected in [
+            "M alloc r32=ar.pfs,6,5,0",
+            "I adds r12=-16,r12 ;;",
+            "X movl r2=0x123456789abcdef0 ;;",
+            "M (p06) st8.rel [r15]=r14,-8",
+            "F fma.d.s0 f8=f9,f10,f11",
+            &call,
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_decodes_efi_byte_code_with_the_plugin() {
+        use super::isa_images as images;
+        const EBC: &[u8] = include_bytes!("../../../plugins/ebc/ebc.hxe");
+        let image = images::pe(images::PE_EBC, true, &images::EBC);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(EBC);
+        session.request(Request::Goto {
+            input: format!("{:x}", images::PE_OFFSET),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "ebc.ebc ebc.ebc.vm1");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        let call = format!("CALL32 {:#x}", images::PE_CODE + images::EBC_FUNCTION);
+        let string = format!("MOVRELw R1,{:#x}", images::PE_CODE + images::EBC_STRING);
+        for expected in [
+            "MOVqw R0,R0(-2,-128)",
+            &string,
+            &call,
+            "MOVqq @R1(+1,+8),@R2(-1,-16)",
+            "CALL32EXa @R1(+3,+24)",
+            "RET",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_decodes_superh_with_the_plugin() {
+        use super::isa_images as images;
+        const SUPERH: &[u8] = include_bytes!("../../../plugins/superh/superh.hxe");
+        let image = images::pe(images::PE_SH4, false, &images::SUPERH);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(SUPERH);
+        session.request(Request::Goto {
+            input: format!("{:x}", images::PE_OFFSET),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "superh.superh superh.superh.sh4");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        let call = format!("bsr {:#x}", images::PE_CODE + images::SUPERH_FUNCTION);
+        let literal = format!("mov.l {:#x},r1", images::PE_CODE + images::SUPERH_LITERAL);
+        for expected in [
+            "sts.l pr,@-r15",
+            &literal,
+            "jsr @r1",
+            &call,
+            "fsca fpul,dr4",
+            "rts",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+        // The SH-4 lacks this instruction of the SH-4A.
+        assert!(
+            !text.iter().any(|line| line.contains("movua.l")),
+            "{text:#?}"
+        );
+    }
+
+    #[test]
+    fn browser_decodes_alpha_with_the_plugin() {
+        use super::isa_images as images;
+        const ALPHA: &[u8] = include_bytes!("../../../plugins/alpha/alpha.hxe");
+        let image = images::pe(images::PE_ALPHA, false, &images::ALPHA);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(ALPHA);
+        session.request(Request::Goto {
+            input: format!("{:x}", images::PE_OFFSET),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "alpha.alpha alpha.alpha.ev67");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        let call = format!("bsr ra,{:#x}", images::PE_CODE + images::ALPHA_FUNCTION);
+        let branch = format!("beq v0,{:#x}", images::PE_CODE);
+        for expected in [
+            "lda sp,-16(sp)",
+            &call,
+            &branch,
+            "ctpop t1,t2",
+            "callsys",
+            "addt/su $f10,$f11,$f0",
+            "ret",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_ebpf_with_the_plugin() {
         use super::isa_images as images;
         const EBPF: &[u8] = include_bytes!("../../../plugins/ebpf/ebpf.hxe");

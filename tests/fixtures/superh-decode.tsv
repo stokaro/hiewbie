@@ -1,0 +1,2857 @@
+# GNU objdump (GNU Binutils for Debian) 2.44
+# scripts/generate_isa_vectors.py superh; the first address of a profile is 0x10000
+# profile	bytes	text, or ? for an encoding without an instruction
+sh4a	1a8c	?
+sh4a	4e8e	?
+sh4a	bb8e	?
+sh4a	288e	?
+sh4a	a2de	mov.l 0x10294,r14
+sh4a	769f	mov.w 0x100fa,r15
+sh4a	93c7	mova 0x1025c,r0
+sh4a	deea	mov #-34,r10
+sh4a	8e52	mov.l @(56,r8),r2
+sh4a	4c47	shad r4,r7
+sh4a	f542	?
+sh4a	bdf9	?
+sh4a	bc86	?
+sh4a	2d82	?
+sh4a	5b0c	?
+sh4a	cb08	?
+sh4a	9328	?
+sh4a	864d	?
+sh4a	4049	?
+sh4a	3ff6	?
+sh4a	9b02	?
+sh4a	5136	?
+sh4a	6934	?
+sh4a	c649	?
+sh4a	513c	?
+sh4a	720c	?
+sh4a	280d	?
+sh4a	4004	?
+sh4a	c939	?
+sh4a	810c	?
+sh4a	aff7	?
+sh4a	4303	?
+sh4a	9048	?
+sh4a	fe8a	?
+sh4a	a58a	?
+sh4a	9249	?
+sh4a	4e87	?
+sh4a	c80c	?
+sh4a	800a	?
+sh4a	0809	?
+sh4a	1305	?
+sh4a	9a0d	?
+sh4a	7641	?
+sh4a	6448	?
+sh4a	9ffc	?
+sh4a	e042	?
+sh4a	3773	add #55,r3
+sh4a	24bd	bsr 0xfaaa
+sh4a	9d41	shld r9,r1
+sh4a	a923	and r10,r3
+sh4a	b815	mov.l r11,@(32,r5)
+sh4a	96ce	xor.b #150,@(r0,gbr)
+sh4a	bc04	mov.b @(r0,r11),r4
+sh4a	15f2	fcmp/gt fr1,fr2
+sh4a	e63e	cmp/hi r14,r14
+sh4a	94ff	fcmp/eq fr9,fr15
+sh4a	fda4	bra 0x10a6e
+sh4a	f53d	dmulu.l r15,r13
+sh4a	6bcf	or.b #107,@(r0,gbr)
+sh4a	6e34	addc r6,r4
+sh4a	2dfc	float fpul,fr12
+sh4a	4d24	xtrct r4,r4
+sh4a	5761	not r5,r1
+sh4a	7b3c	subv r7,r12
+sh4a	e230	cmp/hs r14,r0
+sh4a	7f0b	mac.l @r7+,@r11+
+sh4a	3df4	ftrc fr4,fpul
+sh4a	6266	mov.l @r6,r6
+sh4a	1af6	fmov fr1,@r6
+sh4a	3c8b	bf 0x10106
+sh4a	b12b	mov.w r11,@r11
+sh4a	2cc1	mov.w r0,@(88,gbr)
+sh4a	5cf3	fmov fr5,fr3
+sh4a	6bcd	and.b #107,@(r0,gbr)
+sh4a	90f0	fadd fr9,fr0
+sh4a	ce4d	ldc r13,r4_bank
+sh4a	cbf3	fmov fr12,@-r3
+sh4a	8337	cmp/ge r8,r7
+sh4a	9a22	xor r9,r2
+sh4a	c201	stc r4_bank,r1
+sh4a	87f7	fmov fr8,@(r0,r7)
+sh4a	1889	bt 0x100d6
+sh4a	d78f	bf.s 0x10056
+sh4a	38f9	fmov @r3,fr9
+sh4a	ab20	or r10,r0
+sh4a	9201	stc r1_bank,r1
+sh4a	ad34	dmuls.l r10,r4
+sh4a	19fa	fmov @r1+,fr10
+sh4a	6420	mov.b r6,@-r0
+sh4a	902a	mov.b r9,@r10
+sh4a	3681	mov.w r0,@(12,r3)
+sh4a	ec62	extu.b r14,r2
+sh4a	e2f2	fmul fr14,fr2
+sh4a	a0c0	mov.b r0,@(160,gbr)
+sh4a	5a31	subc r5,r1
+sh4a	2540	rotcr r0
+sh4a	c034	cmp/eq r12,r4
+sh4a	222f	mov.l r2,@r15
+sh4a	8b6b	neg r8,r11
+sh4a	9520	mov.w r9,@-r0
+sh4a	3cc8	tst #60,r0
+sh4a	43fc	fdiv fr4,fr12
+sh4a	e561	mov.w @r14+,r1
+sh4a	42cc	tst.b #66,@(r0,gbr)
+sh4a	6c21	cmp/str r6,r1
+sh4a	062f	mov.l r0,@-r15
+sh4a	61c3	trapa #97
+sh4a	4c3e	add r4,r14
+sh4a	1980	mov.b r0,@(9,r1)
+sh4a	5731	cmp/gt r5,r1
+sh4a	f344	stc.l r7_bank,@-r4
+sh4a	2d67	extu.w r2,r7
+sh4a	5963	swap.w r5,r3
+sh4a	6a65	negc r6,r5
+sh4a	1ef7	fmac fr0,fr1,fr7
+sh4a	83c9	and #131,r0
+sh4a	dbc6	mov.l @(876,gbr),r0
+sh4a	dcc2	mov.l r0,@(880,gbr)
+sh4a	970c	mul.l r9,r12
+sh4a	1745	ldc.l @r5+,gbr
+sh4a	7f41	mac.w @r7+,@r1+
+sh4a	e068	mov.b @r14,r8
+sh4a	c408	mov.b r12,@(r0,r8)
+sh4a	ed07	mov.w @(r0,r14),r7
+sh4a	f46d	mov.b @r15+,r13
+sh4a	0a88	cmp/eq #10,r0
+sh4a	a867	swap.b r10,r7
+sh4a	bf25	muls.w r11,r5
+sh4a	d722	div0s r13,r2
+sh4a	2642	lds.l @r2+,pr
+sh4a	c303	movca.l r0,@r3
+sh4a	d4c5	mov.w @(424,gbr),r0
+sh4a	388d	bt.s 0x1017c
+sh4a	2302	braf r2
+sh4a	df6a	exts.w r13,r10
+sh4a	7831	sub r7,r1
+sh4a	5e6a	exts.b r5,r10
+sh4a	a20b	stc r2_bank,r11
+sh4a	0047	shll r7
+sh4a	d6f8	fmov @(r0,r13),fr8
+sh4a	f1fb	fsub fr15,fr11
+sh4a	9884	mov.b @(8,r9),r0
+sh4a	3e29	mulu.w r3,r9
+sh4a	c504	mov.w r12,@(r0,r4)
+sh4a	9740	ldc.l @r0+,r1_bank
+sh4a	7163	mov.w @r7,r3
+sh4a	243b	div1 r2,r11
+sh4a	cf3c	addv r12,r12
+sh4a	c0ca	xor #192,r0
+sh4a	4df1	fneg fr1
+sh4a	382b	tst r3,r11
+sh4a	3341	stc.l ssr,@-r1
+sh4a	5785	mov.w @(14,r5),r0
+sh4a	4ac4	mov.b @(74,gbr),r0
+sh4a	79cb	or #121,r0
+sh4a	c34b	stc.l r4_bank,@-r11
+sh4a	6300	movli.l @r0,r0
+sh4a	7361	mov r7,r1
+sh4a	b201	stc r3_bank,r1
+sh4a	d60d	mov.l r13,@(r0,r13)
+sh4a	7e02	mov.l @(r0,r7),r2
+sh4a	fa40	ldc r0,dbr
+sh4a	014b	shlr r11
+sh4a	3643	ldc.l @r3+,sgr
+sh4a	fdfc	fsca fpul,dr12
+sh4a	0a4a	lds r10,mach
+sh4a	5dfa	fabs fr10
+sh4a	6a4f	lds r15,fpscr
+sh4a	e944	movua.l @r4+,r0
+sh4a	ae42	ldc r2,r2_bank
+sh4a	7df2	fsrra fr2
+sh4a	fa00	stc dbr,r0
+sh4a	104e	dt r14
+sh4a	d343	stc.l r5_bank,@-r3
+sh4a	0b00	rts
+sh4a	4345	stc.l spc,@-r5
+sh4a	044f	rotl r15
+sh4a	b34f	stc.l r3_bank,@-r15
+sh4a	fdf9	ftrv xmtrx,fv8
+sh4a	e343	stc.l r6_bank,@-r3
+sh4a	0a0b	sts mach,r11
+sh4a	1b4b	tas.b @r11
+sh4a	3a4a	ldc r10,sgr
+sh4a	f74d	ldc.l @r13+,r7_bank
+sh4a	2902	movt r2
+sh4a	2a45	lds r5,pr
+sh4a	f667	mov.l @r15+,r7
+sh4a	214e	shar r14
+sh4a	fe4d	ldc r13,r7_bank
+sh4a	8dfa	fldi0 fr10
+sh4a	be4e	ldc r14,r3_bank
+sh4a	9346	stc.l r1_bank,@-r6
+sh4a	e74d	ldc.l @r13+,r6_bank
+sh4a	d205	stc r5_bank,r5
+sh4a	0845	shll2 r5
+sh4a	4e4a	ldc r10,spc
+sh4a	0b40	jsr @r0
+sh4a	a30c	ocbp @r12
+sh4a	5a0f	sts fpul,r15
+sh4a	2207	stc vbr,r7
+sh4a	0647	lds.l @r7+,mach
+sh4a	a343	stc.l r2_bank,@-r3
+sh4a	184f	shll8 r15
+sh4a	1e4b	ldc r11,gbr
+sh4a	0346	stc.l sr,@-r6
+sh4a	2b4f	jmp @r15
+sh4a	024c	sts.l mach,@-r12
+sh4a	edf1	fipr fv4,fv0
+sh4a	e20b	stc r6_bank,r11
+sh4a	b741	ldc.l @r1+,r3_bank
+sh4a	ee44	ldc r4,r6_bank
+sh4a	030c	bsrf r12
+sh4a	1941	shlr8 r1
+sh4a	234a	stc.l vbr,@-r10
+sh4a	114e	cmp/pz r14
+sh4a	930b	ocbi @r11
+sh4a	d308	prefi @r8
+sh4a	154e	cmp/pl r14
+sh4a	2a05	sts pr,r5
+sh4a	8e4e	ldc r14,r0_bank
+sh4a	0800	clrt
+sh4a	1a47	lds r7,macl
+sh4a	e30b	icbi @r11
+sh4a	8740	ldc.l @r0+,r0_bank
+sh4a	f24b	stc.l dbr,@-r11
+sh4a	1dfa	flds fr10,fpul
+sh4a	8349	stc.l r0_bank,@-r9
+sh4a	2800	clrmac
+sh4a	2443	rotcl r3
+sh4a	3209	stc ssr,r9
+sh4a	3249	stc.l sgr,@-r9
+sh4a	1345	stc.l gbr,@-r5
+sh4a	0944	shlr2 r4
+sh4a	020d	stc sr,r13
+sh4a	120e	stc gbr,r14
+sh4a	2842	shll16 r2
+sh4a	1a01	sts macl,r1
+sh4a	a749	ldc.l @r9+,r2_bank
+sh4a	5a4f	lds r15,fpul
+sh4a	9e47	ldc r7,r1_bank
+sh4a	830b	pref @r11
+sh4a	2046	shal r6
+sh4a	a949	movua.l @r9,r0
+sh4a	de49	ldc r9,r5_bank
+sh4a	5640	lds.l @r0+,fpul
+sh4a	474d	ldc.l @r13+,spc
+sh4a	9dfc	fldi1 fr12
+sh4a	294e	shlr16 r14
+sh4a	3a0f	stc sgr,r15
+sh4a	4201	stc spc,r1
+sh4a	3e48	ldc r8,ssr
+sh4a	3741	ldc.l @r1+,ssr
+sh4a	2246	sts.l pr,@-r6
+sh4a	d748	ldc.l @r8+,r5_bank
+sh4a	0549	rotr r9
+sh4a	1640	lds.l @r0+,macl
+sh4a	6df0	fsqrt fr0
+sh4a	b30a	ocbwb @r10
+sh4a	c747	ldc.l @r7+,r4_bank
+sh4a	0741	ldc.l @r1+,sr
+sh4a	2e4c	ldc r12,vbr
+sh4a	6a02	sts fpscr,r2
+sh4a	3800	ldtlb
+sh4a	0df3	fsts fpul,fr3
+sh4a	2745	ldc.l @r5+,vbr
+sh4a	8209	stc r0_bank,r9
+sh4a	f20f	stc r7_bank,r15
+sh4a	730a	movco.l r0,@r10
+sh4a	f647	ldc.l @r7+,dbr
+sh4a	624a	sts.l fpscr,@-r10
+sh4a	124b	sts.l macl,@-r11
+sh4a	664f	lds.l @r15+,fpscr
+sh4a	bdf6	fcnvds dr6,fpul
+sh4a	ab00	synco
+sh4a	524b	sts.l fpul,@-r11
+sh4a	0e49	ldc r9,sr
+sh4a	adf2	fcnvsd fpul,dr2
+sh4a	1b00	sleep
+sh4a	5800	sets
+sh4a	0900	nop
+sh4a	1800	sett
+sh4a	1900	div0u
+sh4a	fdf3	fschg
+sh4a	fdfb	frchg
+sh4a	2b00	rte
+sh4a	fdf7	fpchg
+sh4a	4800	clrs
+sh4	968e	?
+sh4	66d9	mov.l 0x1019c,r9
+sh4	23c7	mova 0x10094,r0
+sh4	5597	mov.w 0x100b4,r7
+sh4	5948	?
+sh4	d108	?
+sh4	9144	?
+sh4	7936	?
+sh4	9000	?
+sh4	0c83	?
+sh4	bb40	?
+sh4	7483	?
+sh4	f586	?
+sh4	484d	?
+sh4	144a	?
+sh4	6e43	?
+sh4	f307	?
+sh4	510a	?
+sh4	fd82	?
+sh4	5007	?
+sh4	dff1	?
+sh4	c283	?
+sh4	6b0c	?
+sh4	d32f	?
+sh4	354f	?
+sh4	d54e	?
+sh4	700a	?
+sh4	b90d	?
+sh4	494b	?
+sh4	1107	?
+sh4	238a	?
+sh4	684f	?
+sh4	7986	?
+sh4	d040	?
+sh4	f104	?
+sh4	404a	?
+sh4	8647	?
+sh4	6133	?
+sh4	fc83	?
+sh4	9543	?
+sh4	c54c	?
+sh4	7442	?
+sh4	3547	?
+sh4	57e3	mov #87,r3
+sh4	d216	mov.l r13,@(8,r6)
+sh4	3fa9	bra 0xf2dc
+sh4	e9f9	fmov @r14+,fr9
+sh4	98be	bsr 0xfd92
+sh4	7435	div1 r7,r5
+sh4	fe7f	add #-2,r15
+sh4	5a5b	mov.l @(40,r5),r11
+sh4	6121	mov.w r6,@r1
+sh4	db31	subv r13,r1
+sh4	0303	bsrf r3
+sh4	023c	cmp/hs r0,r12
+sh4	87f0	fmov fr8,@(r0,r0)
+sh4	b6c6	mov.l @(728,gbr),r0
+sh4	266a	mov.l @r2+,r10
+sh4	7336	cmp/ge r7,r6
+sh4	fe68	exts.b r15,r8
+sh4	9f2b	muls.w r9,r11
+sh4	56fc	fmov @(r0,r5),fr12
+sh4	5089	bt 0x10120
+sh4	3c3b	add r3,r11
+sh4	c869	swap.b r12,r9
+sh4	c3fd	fdiv fr12,fr13
+sh4	908f	bf.s 0xffa8
+sh4	77c8	tst #119,r0
+sh4	2d39	dmuls.l r2,r9
+sh4	416a	mov.w @r4,r10
+sh4	78c5	mov.w @(240,gbr),r0
+sh4	f02d	mov.b r15,@r13
+sh4	3960	swap.w r3,r0
+sh4	b3cc	tst.b #179,@(r0,gbr)
+sh4	6643	lds.l @r3+,fpscr
+sh4	f342	stc.l r7_bank,@-r2
+sh4	5c44	shad r5,r4
+sh4	d1ce	xor.b #209,@(r0,gbr)
+sh4	4036	cmp/eq r4,r6
+sh4	a080	mov.b r0,@(0,r10)
+sh4	5dc2	mov.l r0,@(372,gbr)
+sh4	8e01	mov.l @(r0,r8),r1
+sh4	5b62	neg r5,r2
+sh4	7428	mov.b r7,@-r8
+sh4	1206	stc gbr,r6
+sh4	563d	cmp/hi r5,r13
+sh4	4acf	or.b #74,@(r0,gbr)
+sh4	d50c	mov.w r13,@(r0,r12)
+sh4	22f2	fmul fr2,fr2
+sh4	2cf6	fmov fr2,fr6
+sh4	d207	stc r5_bank,r7
+sh4	48c9	and #72,r0
+sh4	ac2a	cmp/str r10,r10
+sh4	86cd	and.b #134,@(r0,gbr)
+sh4	9a8d	bt.s 0xfff4
+sh4	8d6d	extu.w r8,r13
+sh4	0343	stc.l sr,@-r3
+sh4	84c1	mov.w r0,@(264,gbr)
+sh4	bec3	trapa #190
+sh4	a305	ocbp @r5
+sh4	c06f	mov.b @r12,r15
+sh4	4729	div0s r4,r9
+sh4	d529	mov.w r13,@-r9
+sh4	1e33	addc r1,r3
+sh4	7aca	xor #122,r0
+sh4	4784	mov.b @(7,r4),r0
+sh4	fd00	mov.w @(r0,r15),r0
+sh4	0c08	mov.b @(r0,r0),r8
+sh4	760d	mov.l r7,@(r0,r13)
+sh4	fb88	cmp/eq #-5,r0
+sh4	0443	rotl r3
+sh4	8566	mov.w @r8+,r6
+sh4	0629	mov.l r0,@-r9
+sh4	236b	mov r2,r11
+sh4	f0f5	fadd fr15,fr5
+sh4	9c85	mov.w @(24,r9),r0
+sh4	3bf8	fmov fr3,@-r8
+sh4	5ef1	fmac fr0,fr5,fr1
+sh4	88fa	fmov @r8,fr10
+sh4	4536	dmulu.l r4,r6
+sh4	fafd	fmov fr15,@r13
+sh4	2748	ldc.l @r8+,vbr
+sh4	6081	mov.w r0,@(0,r6)
+sh4	0760	not r0,r0
+sh4	5223	mov.l r5,@r3
+sh4	2343	stc.l vbr,@-r3
+sh4	1f44	mac.w @r1+,@r4+
+sh4	5d29	xtrct r5,r9
+sh4	4ac0	mov.b r0,@(74,gbr)
+sh4	1d47	shld r1,r7
+sh4	670b	mul.l r6,r11
+sh4	8f68	exts.w r8,r8
+sh4	8733	cmp/gt r8,r3
+sh4	da65	negc r13,r5
+sh4	bdcb	or #189,r0
+sh4	dc61	extu.b r13,r1
+sh4	1a31	subc r1,r1
+sh4	c466	mov.b @r12+,r6
+sh4	3df9	ftrc fr9,fpul
+sh4	4df1	fneg fr1
+sh4	a341	stc.l r2_bank,@-r1
+sh4	f20a	stc r7_bank,r10
+sh4	920e	stc r1_bank,r14
+sh4	0800	clrt
+sh4	7b2c	or r7,r12
+sh4	d266	mov.l @r13,r6
+sh4	fcc4	mov.b @(252,gbr),r0
+sh4	ff3c	addv r15,r12
+sh4	ba29	xor r11,r9
+sh4	e4f1	fcmp/eq fr14,fr1
+sh4	d403	mov.b r13,@(r0,r3)
+sh4	374e	ldc.l @r14+,ssr
+sh4	e831	sub r14,r1
+sh4	290a	movt r10
+sh4	b92e	and r11,r14
+sh4	5df5	fabs fr5
+sh4	5e22	mulu.w r5,r2
+sh4	1843	shll8 r3
+sh4	7df9	fsrra fr9
+sh4	de4c	ldc r12,r5_bank
+sh4	d5f0	fcmp/gt fr13,fr0
+sh4	1548	cmp/pl r8
+sh4	f48b	bf 0x10130
+sh4	104c	dt r12
+sh4	1a43	lds r3,macl
+sh4	4e4a	ldc r10,spc
+sh4	e1f5	fsub fr14,fr5
+sh4	cf0b	mac.l @r12+,@r11+
+sh4	8341	stc.l r0_bank,@-r1
+sh4	0a03	sts mach,r3
+sh4	d740	ldc.l @r0+,r5_bank
+sh4	c30b	movca.l r0,@r11
+sh4	0547	rotr r7
+sh4	1343	stc.l gbr,@-r3
+sh4	5a4b	lds r11,fpul
+sh4	0a4e	lds r14,mach
+sh4	3a0c	stc sgr,r12
+sh4	0202	stc sr,r2
+sh4	3248	stc.l sgr,@-r8
+sh4	edf2	fipr fv8,fv0
+sh4	3823	tst r3,r3
+sh4	320f	stc ssr,r15
+sh4	9e49	ldc r9,r1_bank
+sh4	2b45	jmp @r5
+sh4	8e46	ldc r6,r0_bank
+sh4	fdfc	fsca fpul,dr12
+sh4	0048	shll r8
+sh4	6df1	fsqrt fr1
+sh4	a203	stc r2_bank,r3
+sh4	e746	ldc.l @r6+,r6_bank
+sh4	e348	stc.l r6_bank,@-r8
+sh4	b74a	ldc.l @r10+,r3_bank
+sh4	1b43	tas.b @r3
+sh4	fe44	ldc r4,r7_bank
+sh4	be48	ldc r8,r3_bank
+sh4	b34f	stc.l r3_bank,@-r15
+sh4	ce49	ldc r9,r4_bank
+sh4	334d	stc.l ssr,@-r13
+sh4	5640	lds.l @r0+,fpul
+sh4	9746	ldc.l @r6+,r1_bank
+sh4	ae48	ldc r8,r2_bank
+sh4	2a49	lds r9,pr
+sh4	2045	shal r5
+sh4	284a	shll16 r10
+sh4	2e45	ldc r5,vbr
+sh4	8303	pref @r3
+sh4	c740	ldc.l @r0+,r4_bank
+sh4	3e40	ldc r0,ssr
+sh4	2dfd	float fpul,fr13
+sh4	0df6	fsts fpul,fr6
+sh4	934f	stc.l r1_bank,@-r15
+sh4	2444	rotcl r4
+sh4	8df1	fldi0 fr1
+sh4	2204	stc vbr,r4
+sh4	adf2	fcnvsd fpul,dr2
+sh4	0148	shlr r8
+sh4	4341	stc.l spc,@-r1
+sh4	fa06	stc dbr,r6
+sh4	2a0d	sts pr,r13
+sh4	2304	braf r4
+sh4	0240	sts.l mach,@-r0
+sh4	9305	ocbi @r5
+sh4	0b43	jsr @r3
+sh4	c20b	stc r4_bank,r11
+sh4	1243	sts.l macl,@-r3
+sh4	fdf5	ftrv xmtrx,fv4
+sh4	a743	ldc.l @r3+,r2_bank
+sh4	d34c	stc.l r5_bank,@-r12
+sh4	1e4d	ldc r13,gbr
+sh4	0847	shll2 r7
+sh4	224b	sts.l pr,@-r11
+sh4	bdf6	fcnvds dr6,fpul
+sh4	474c	ldc.l @r12+,spc
+sh4	c343	stc.l r4_bank,@-r3
+sh4	fa4f	ldc r15,dbr
+sh4	b20b	stc r3_bank,r11
+sh4	4206	stc spc,r6
+sh4	f24b	stc.l dbr,@-r11
+sh4	1dfe	flds fr14,fpul
+sh4	0943	shlr2 r3
+sh4	ee43	ldc r3,r6_bank
+sh4	0748	ldc.l @r8+,sr
+sh4	1940	shlr8 r0
+sh4	0641	lds.l @r1+,mach
+sh4	164a	lds.l @r10+,macl
+sh4	b305	ocbwb @r5
+sh4	1a01	sts macl,r1
+sh4	874f	ldc.l @r15+,r0_bank
+sh4	6a4a	lds r10,fpscr
+sh4	820b	stc r0_bank,r11
+sh4	624d	sts.l fpscr,@-r13
+sh4	5a07	sts fpul,r7
+sh4	f743	ldc.l @r3+,r7_bank
+sh4	f641	ldc.l @r1+,dbr
+sh4	0e4c	ldc r12,sr
+sh4	e20b	stc r6_bank,r11
+sh4	1146	cmp/pz r6
+sh4	5246	sts.l fpul,@-r6
+sh4	2147	shar r7
+sh4	9dff	fldi1 fr15
+sh4	5800	sets
+sh4	264f	lds.l @r15+,pr
+sh4	2548	rotcr r8
+sh4	294b	shlr16 r11
+sh4	6a0a	sts fpscr,r10
+sh4	1b00	sleep
+sh4	1740	ldc.l @r0+,gbr
+sh4	2b00	rte
+sh4	fdf3	fschg
+sh4	4800	clrs
+sh4	1800	sett
+sh4	2800	clrmac
+sh4	fdfb	frchg
+sh4	1900	div0u
+sh4	0900	nop
+sh4	0b00	rts
+sh4	3800	ldtlb
+sh3e	87de	mov.l 0x10220,r14
+sh3e	1999	mov.w 0x10038,r9
+sh3e	bdc7	mova 0x102fc,r0
+sh3e	8d37	dmuls.l r8,r7
+sh3e	a40b	mov.b r10,@(r0,r11)
+sh3e	d03d	cmp/eq r13,r13
+sh3e	4260	mov.l @r4,r0
+sh3e	b02f	mov.b r11,@r15
+sh3e	b6b4	bsr 0x10980
+sh3e	091b	mov.l r0,@(36,r11)
+sh3e	88f1	fmov @r8,fr1
+sh3e	afec	mov #-81,r12
+sh3e	4f80	mov.b r0,@(15,r4)
+sh3e	c2f1	fmul fr12,fr1
+sh3e	decb	or #222,r0
+sh3e	3522	mov.w r3,@-r2
+sh3e	9304	?
+sh3e	a68a	?
+sh3e	1008	?
+sh3e	432e	?
+sh3e	7327	?
+sh3e	9323	?
+sh3e	7241	?
+sh3e	613c	?
+sh3e	b84d	?
+sh3e	d186	?
+sh3e	6045	?
+sh3e	4147	?
+sh3e	f440	?
+sh3e	adf5	?
+sh3e	5846	?
+sh3e	9806	?
+sh3e	4b4c	?
+sh3e	5930	?
+sh3e	1935	?
+sh3e	5ffd	?
+sh3e	0f83	?
+sh3e	8546	?
+sh3e	fb45	?
+sh3e	3908	?
+sh3e	f30c	?
+sh3e	b586	?
+sh3e	0683	?
+sh3e	858a	?
+sh3e	d28a	?
+sh3e	3243	?
+sh3e	2136	?
+sh3e	900b	?
+sh3e	0382	?
+sh3e	c13d	?
+sh3e	e287	?
+sh3e	6b40	?
+sh3e	6e86	?
+sh3e	8f83	?
+sh3e	3444	?
+sh3e	6000	?
+sh3e	d869	swap.b r13,r9
+sh3e	a2a9	bra 0xf3ba
+sh3e	dc79	add #-36,r9
+sh3e	1f3d	addv r1,r13
+sh3e	334a	stc.l ssr,@-r10
+sh3e	9084	mov.b @(0,r9),r0
+sh3e	0b55	mov.l @(44,r0),r5
+sh3e	ccfa	fmov fr12,fr10
+sh3e	db31	subv r13,r1
+sh3e	c561	mov.w @r12+,r1
+sh3e	7c4f	shad r7,r15
+sh3e	123f	cmp/hs r1,r15
+sh3e	3ccd	and.b #60,@(r0,gbr)
+sh3e	0542	rotr r2
+sh3e	696a	swap.w r6,r10
+sh3e	766d	mov.l @r7+,r13
+sh3e	9705	mul.l r9,r5
+sh3e	2eff	fmac fr0,fr2,fr15
+sh3e	2b60	neg r2,r0
+sh3e	8504	mov.w r8,@(r0,r4)
+sh3e	bfc4	mov.b @(191,gbr),r0
+sh3e	2c0c	mov.b @(r0,r2),r12
+sh3e	26f8	fmov @(r0,r2),fr8
+sh3e	c829	tst r12,r9
+sh3e	2f0c	mac.l @r2+,@r12+
+sh3e	59c6	mov.l @(356,gbr),r0
+sh3e	f788	cmp/eq #-9,r0
+sh3e	9a8b	bf 0xffde
+sh3e	64f1	fcmp/eq fr6,fr1
+sh3e	743e	div1 r7,r14
+sh3e	29c5	mov.w @(82,gbr),r0
+sh3e	6d22	xtrct r6,r2
+sh3e	2e6b	exts.b r2,r11
+sh3e	25ff	fcmp/gt fr2,fr15
+sh3e	e833	sub r14,r3
+sh3e	d1f7	fsub fr13,fr7
+sh3e	cd85	mov.w @(26,r12),r0
+sh3e	8361	mov r8,r1
+sh3e	8339	cmp/ge r8,r9
+sh3e	d624	mov.l r13,@-r4
+sh3e	6a6d	negc r6,r13
+sh3e	5637	cmp/hi r5,r7
+sh3e	6bfe	fmov fr6,@-r14
+sh3e	3e2f	mulu.w r3,r15
+sh3e	4dc9	and #77,r0
+sh3e	4163	mov.w @r4,r3
+sh3e	0c3d	add r0,r13
+sh3e	ec81	mov.w r0,@(24,r14)
+sh3e	8b2b	or r8,r11
+sh3e	e1c1	mov.w r0,@(450,gbr)
+sh3e	1d67	extu.w r1,r7
+sh3e	b422	mov.b r11,@-r2
+sh3e	546c	mov.b @r5+,r12
+sh3e	7f2a	muls.w r7,r10
+sh3e	8ec2	mov.l r0,@(568,gbr)
+sh3e	d760	not r13,r0
+sh3e	5ccc	tst.b #92,@(r0,gbr)
+sh3e	3129	mov.w r3,@r9
+sh3e	c1ce	xor.b #193,@(r0,gbr)
+sh3e	5a28	xor r5,r8
+sh3e	edc8	tst #237,r0
+sh3e	e921	and r14,r1
+sh3e	af49	mac.w @r10+,@r9+
+sh3e	4224	mov.l r4,@r4
+sh3e	1731	cmp/gt r1,r1
+sh3e	230c	braf r12
+sh3e	5d0e	mov.w @(r0,r5),r14
+sh3e	d7fa	fmov fr13,@(r0,r10)
+sh3e	83f9	fdiv fr8,fr9
+sh3e	ec61	extu.b r14,r1
+sh3e	0089	bt 0x10100
+sh3e	9602	mov.l r9,@(r0,r2)
+sh3e	698f	bf.s 0x101d6
+sh3e	972c	div0s r9,r12
+sh3e	8e35	addc r8,r5
+sh3e	da34	subc r13,r4
+sh3e	b34c	stc.l r3_bank,@-r12
+sh3e	a20c	stc r2_bank,r12
+sh3e	318d	bt.s 0x10172
+sh3e	2c2d	cmp/str r2,r13
+sh3e	9e03	mov.l @(r0,r9),r3
+sh3e	9af2	fmov fr9,@r2
+sh3e	453d	dmulu.l r4,r13
+sh3e	f9fc	fmov @r15+,fr12
+sh3e	dd44	shld r13,r4
+sh3e	0e40	ldc r0,sr
+sh3e	10f9	fadd fr1,fr9
+sh3e	18ca	xor #24,r0
+sh3e	f741	ldc.l @r1+,r7_bank
+sh3e	fe41	ldc r1,r7_bank
+sh3e	a069	mov.b @r10,r9
+sh3e	8305	pref @r5
+sh3e	a34f	stc.l r2_bank,@-r15
+sh3e	9346	stc.l r1_bank,@-r6
+sh3e	bfc3	trapa #191
+sh3e	e347	stc.l r6_bank,@-r7
+sh3e	23c0	mov.b r0,@(35,gbr)
+sh3e	7fcf	or.b #127,@(r0,gbr)
+sh3e	084e	shll2 r14
+sh3e	ff62	exts.w r15,r2
+sh3e	4344	stc.l spc,@-r4
+sh3e	134b	stc.l gbr,@-r11
+sh3e	0945	shlr2 r5
+sh3e	234b	stc.l vbr,@-r11
+sh3e	6dfc	fsqrt fr12
+sh3e	8340	stc.l r0_bank,@-r0
+sh3e	220f	stc vbr,r15
+sh3e	8dfd	fldi0 fr13
+sh3e	1747	ldc.l @r7+,gbr
+sh3e	d347	stc.l r5_bank,@-r7
+sh3e	194b	shlr8 r11
+sh3e	0a48	lds r8,mach
+sh3e	ce4e	ldc r14,r4_bank
+sh3e	1241	sts.l macl,@-r1
+sh3e	2b4d	jmp @r13
+sh3e	2a43	lds r3,pr
+sh3e	820a	stc r0_bank,r10
+sh3e	0b42	jsr @r2
+sh3e	be43	ldc r3,r3_bank
+sh3e	154d	cmp/pl r13
+sh3e	3df9	ftrc fr9,fpul
+sh3e	5a04	sts fpul,r4
+sh3e	c34f	stc.l r4_bank,@-r15
+sh3e	c742	ldc.l @r2+,r4_bank
+sh3e	1a01	sts macl,r1
+sh3e	290f	movt r15
+sh3e	0245	sts.l mach,@-r5
+sh3e	120c	stc gbr,r12
+sh3e	de44	ldc r4,r5_bank
+sh3e	4dff	fneg fr15
+sh3e	1047	dt r7
+sh3e	2044	shal r4
+sh3e	0306	bsrf r6
+sh3e	1140	cmp/pz r0
+sh3e	1648	lds.l @r8+,macl
+sh3e	9e4b	ldc r11,r1_bank
+sh3e	ee43	ldc r3,r6_bank
+sh3e	0142	shlr r2
+sh3e	524d	sts.l fpul,@-r13
+sh3e	2947	shlr16 r7
+sh3e	6a01	sts fpscr,r1
+sh3e	374f	ldc.l @r15+,ssr
+sh3e	8e4f	ldc r15,r0_bank
+sh3e	224c	sts.l pr,@-r12
+sh3e	5644	lds.l @r4+,fpul
+sh3e	b749	ldc.l @r9+,r3_bank
+sh3e	0a08	sts mach,r8
+sh3e	2800	clrmac
+sh3e	1845	shll8 r5
+sh3e	f349	stc.l r7_bank,@-r9
+sh3e	9df9	fldi1 fr9
+sh3e	004f	shll r15
+sh3e	624c	sts.l fpscr,@-r12
+sh3e	4748	ldc.l @r8+,spc
+sh3e	2848	shll16 r8
+sh3e	2443	rotcl r3
+sh3e	320e	stc ssr,r14
+sh3e	074e	ldc.l @r14+,sr
+sh3e	920f	stc r1_bank,r15
+sh3e	2543	rotcr r3
+sh3e	e745	ldc.l @r5+,r6_bank
+sh3e	8747	ldc.l @r7+,r0_bank
+sh3e	1e4f	ldc r15,gbr
+sh3e	d20c	stc r5_bank,r12
+sh3e	c20d	stc r4_bank,r13
+sh3e	1dfc	flds fr12,fpul
+sh3e	0800	clrt
+sh3e	d742	ldc.l @r2+,r5_bank
+sh3e	3800	ldtlb
+sh3e	2e4e	ldc r14,vbr
+sh3e	4206	stc spc,r6
+sh3e	e20c	stc r6_bank,r12
+sh3e	f201	stc r7_bank,r1
+sh3e	b205	stc r3_bank,r5
+sh3e	9747	ldc.l @r7+,r1_bank
+sh3e	a747	ldc.l @r7+,r2_bank
+sh3e	0dff	fsts fpul,fr15
+sh3e	ae43	ldc r3,r2_bank
+sh3e	1800	sett
+sh3e	6a4a	lds r10,fpscr
+sh3e	2743	ldc.l @r3+,vbr
+sh3e	1a4c	lds r12,macl
+sh3e	0640	lds.l @r0+,mach
+sh3e	034b	stc.l sr,@-r11
+sh3e	020f	stc sr,r15
+sh3e	2645	lds.l @r5+,pr
+sh3e	1b45	tas.b @r5
+sh3e	2146	shar r6
+sh3e	2a09	sts pr,r9
+sh3e	5df6	fabs fr6
+sh3e	3e49	ldc r9,ssr
+sh3e	5a45	lds r5,fpul
+sh3e	4e43	ldc r3,spc
+sh3e	1b00	sleep
+sh3e	2df9	float fpul,fr9
+sh3e	664c	lds.l @r12+,fpscr
+sh3e	044e	rotl r14
+sh3e	2b00	rte
+sh3e	1900	div0u
+sh3e	0900	nop
+sh3e	4800	clrs
+sh3e	0b00	rts
+sh3e	5800	sets
+sh3dsp	279c	mov.w 0x10052,r12
+sh3dsp	c7d5	mov.l 0x10320,r5
+sh3dsp	b98c	ldrs 0x1017a
+sh3dsp	cfc7	mova 0x10344,r0
+sh3dsp	528e	ldre 0x100b0
+sh3dsp	db4a	?
+sh3dsp	3cf6	?
+sh3dsp	6106	?
+sh3dsp	954b	?
+sh3dsp	bcf2	?
+sh3dsp	b00d	?
+sh3dsp	b306	?
+sh3dsp	49fae349	?
+sh3dsp	3cf977b8	?
+sh3dsp	1af80157	?
+sh3dsp	bffba1a8	?
+sh3dsp	21f9e740	?
+sh3dsp	f2f87121	?
+sh3dsp	bdf8f82d	?
+sh3dsp	daf91e58	?
+sh3dsp	a2f88738	?
+sh3dsp	4cfafd3f	?
+sh3dsp	92f81c94	?
+sh3dsp	ccfa7d02	?
+sh3dsp	84f97c79	?
+sh3dsp	7cfb2b99	?
+sh3dsp	a5f94024	?
+sh3dsp	18f808e4	?
+sh3dsp	8efb093a	?
+sh3dsp	90f866c2	?
+sh3dsp	99fbe6e6	?
+sh3dsp	57f82947	?
+sh3dsp	9af8ed5e	?
+sh3dsp	46fbe933	?
+sh3dsp	59f9644c	?
+sh3dsp	2ffbda87	?
+sh3dsp	16fbc656	?
+sh3dsp	3ff8f426	?
+sh3dsp	50fa2095	?
+sh3dsp	1efa1e4a	?
+sh3dsp	ddf83e45	?
+sh3dsp	39fa1c48	?
+sh3dsp	32fbdecd	?
+sh3dsp	b4f95be2	?
+sh3dsp	d2f890c3	?
+sh3dsp	ffcc	tst.b #255,@(r0,gbr)
+sh3dsp	a381	mov.w r0,@(6,r10)
+sh3dsp	0972	add #9,r2
+sh3dsp	e05e	mov.l @(0,r14),r14
+sh3dsp	211a	mov.l r2,@(4,r10)
+sh3dsp	9f43	mac.w @r9+,@r3+
+sh3dsp	4e2b	mulu.w r4,r11
+sh3dsp	5638	cmp/hi r5,r8
+sh3dsp	78c4	mov.b @(120,gbr),r0
+sh3dsp	5522	mov.w r5,@-r2
+sh3dsp	592c	and r5,r12
+sh3dsp	7c32	add r7,r2
+sh3dsp	49f1	movx.w @r4+,x0 movy.w @r7,y1
+sh3dsp	2cea	mov #44,r10
+sh3dsp	78a7	bra 0x10fac
+sh3dsp	12bd	bsr 0xfae2
+sh3dsp	8c80	mov.b r0,@(12,r8)
+sh3dsp	2d6c	extu.w r2,r12
+sh3dsp	d365	mov r13,r5
+sh3dsp	bb27	or r11,r7
+sh3dsp	64c3	trapa #100
+sh3dsp	efc0	mov.b r0,@(239,gbr)
+sh3dsp	8769	not r8,r9
+sh3dsp	9d08	mov.w @(r0,r9),r8
+sh3dsp	8d23	xtrct r8,r3
+sh3dsp	e562	mov.w @r14+,r2
+sh3dsp	8302	pref @r2
+sh3dsp	edf7	movs.w m1,@r3+r8
+sh3dsp	1a67	negc r1,r7
+sh3dsp	e4c2	mov.l r0,@(912,gbr)
+sh3dsp	f963	swap.w r15,r3
+sh3dsp	074a	ldc.l @r10+,sr
+sh3dsp	273b	cmp/gt r2,r11
+sh3dsp	3d4b	shld r3,r11
+sh3dsp	cd3b	dmuls.l r12,r11
+sh3dsp	862f	mov.l r8,@-r15
+sh3dsp	440f	mov.b r4,@(r0,r15)
+sh3dsp	e33f	cmp/ge r14,r15
+sh3dsp	b66c	mov.l @r11+,r12
+sh3dsp	a8c1	mov.w r0,@(336,gbr)
+sh3dsp	c16e	mov.w @r12,r14
+sh3dsp	63cd	and.b #99,@(r0,gbr)
+sh3dsp	fb33	subv r15,r3
+sh3dsp	883d	sub r8,r13
+sh3dsp	e230	cmp/hs r14,r0
+sh3dsp	8427	mov.b r8,@-r7
+sh3dsp	67cf	or.b #103,@(r0,gbr)
+sh3dsp	838b	bf 0x10004
+sh3dsp	6b6e	neg r6,r14
+sh3dsp	2243	sts.l pr,@-r3
+sh3dsp	4433	div1 r4,r3
+sh3dsp	5082	setrc #80
+sh3dsp	91c9	and #145,r0
+sh3dsp	686a	swap.b r6,r10
+sh3dsp	060d	mov.l r0,@(r0,r13)
+sh3dsp	d1f5	movs.w a1g,@-r5
+sh3dsp	f504	mov.w r15,@(r0,r4)
+sh3dsp	2941	shlr16 r1
+sh3dsp	6a0f	sts dsr,r15
+sh3dsp	478d	bt.s 0x101a4
+sh3dsp	0af0	movx.w @r4+,x0 movy.w @r6+,y0
+sh3dsp	ca33	subc r12,r3
+sh3dsp	0228	mov.l r0,@r8
+sh3dsp	0e06	mov.l @(r0,r0),r6
+sh3dsp	e2f4	movs.l @-r4,m1
+sh3dsp	adf1	movx.w a1,@r4+r8 movy.w @r7,y0
+sh3dsp	2cc5	mov.w @(88,gbr),r0
+sh3dsp	426f	mov.l @r4,r15
+sh3dsp	ec29	cmp/str r14,r9
+sh3dsp	a7f6	movs.l y0,@r2
+sh3dsp	cd84	mov.b @(13,r12),r0
+sh3dsp	d708	mul.l r13,r8
+sh3dsp	1c6e	extu.b r1,r14
+sh3dsp	8347	stc.l r0_bank,@-r7
+sh3dsp	a532	dmulu.l r10,r2
+sh3dsp	2f31	addv r2,r1
+sh3dsp	26ca	xor #38,r0
+sh3dsp	2489	bt 0x10182
+sh3dsp	012e	mov.w r0,@r14
+sh3dsp	ef21	muls.w r14,r1
+sh3dsp	10ce	xor.b #16,@(r0,gbr)
+sh3dsp	bf65	exts.w r11,r5
+sh3dsp	c743	ldc.l @r3+,r4_bank
+sh3dsp	30c6	mov.l @(192,gbr),r0
+sh3dsp	f1c8	tst #241,r0
+sh3dsp	144c	setrc r12
+sh3dsp	0a09	sts mach,r9
+sh3dsp	7488	cmp/eq #116,r0
+sh3dsp	e828	tst r14,r8
+sh3dsp	cf0c	mac.l @r12+,@r12+
+sh3dsp	ee39	addc r14,r9
+sh3dsp	0c42	shad r0,r2
+sh3dsp	2a4a	lds r10,pr
+sh3dsp	964a	lds.l @r10+,x1
+sh3dsp	6d8f	bf.s 0x10236
+sh3dsp	b34b	stc.l r3_bank,@-r11
+sh3dsp	2063	mov.b @r2,r3
+sh3dsp	9465	mov.b @r9+,r5
+sh3dsp	034c	stc.l sr,@-r12
+sh3dsp	bc0e	mov.b @(r0,r11),r14
+sh3dsp	a4f5	movs.w @r5,y0
+sh3dsp	2849	shll16 r9
+sh3dsp	6e48	ldc r8,rs
+sh3dsp	13f1	movy.w a0,@r7+r9
+sh3dsp	3e65	exts.b r3,r5
+sh3dsp	3a85	mov.w @(20,r3),r0
+sh3dsp	f3cb	or #243,r0
+sh3dsp	124d	sts.l macl,@-r13
+sh3dsp	caf4	movs.l @r4+,m0
+sh3dsp	9af1	movx.w @r4+,x1 movy.w a0,@r7+
+sh3dsp	3df2	movx.w a0,@r5+r8 movy.w a0,@r6
+sh3dsp	5a24	xor r5,r4
+sh3dsp	f7f4	movs.l a0g,@r4
+sh3dsp	0447	rotl r7
+sh3dsp	19f0	movx.w @r4+,x0 movy.w a0,@r6
+sh3dsp	ba4a	lds r10,y1
+sh3dsp	8e42	ldc r2,r0_bank
+sh3dsp	2ff1	movx.w a0,@r4+r8 movy.w @r7+r9,y0
+sh3dsp	5df4	movs.w a1,@r4+r8
+sh3dsp	0df3	movx.w @r5+r8,x0 movy.w @r7,y0
+sh3dsp	3e46	ldc r6,ssr
+sh3dsp	8a46	lds r6,x0
+sh3dsp	12f1	movy.w a0,@r7+
+sh3dsp	0727	div0s r0,r7
+sh3dsp	c9f6	movs.w m0,@r2+
+sh3dsp	a034	cmp/eq r10,r4
+sh3dsp	3345	stc.l ssr,@-r5
+sh3dsp	be41	ldc r1,r3_bank
+sh3dsp	b20c	stc r3_bank,r12
+sh3dsp	1207	stc gbr,r7
+sh3dsp	a4f0	movx.w a1,@r4
+sh3dsp	534e	stc.l mod,@-r14
+sh3dsp	720f	stc re,r15
+sh3dsp	25f1	movx.w a0,@r4 movy.w @r7,y0
+sh3dsp	6a4f	lds r15,dsr
+sh3dsp	1df0	movx.w @r4+r8,x0 movy.w a0,@r6
+sh3dsp	97f7	movs.l x1,@r3
+sh3dsp	254e	rotcr r14
+sh3dsp	acf0	movx.w a1,@r4+r8
+sh3dsp	e023	mov.b r14,@r3
+sh3dsp	634e	stc.l rs,@-r14
+sh3dsp	b5f0	movx.w a1,@r4 movy.w a0,@r6
+sh3dsp	1e48	ldc r8,gbr
+sh3dsp	d3f5	movs.l a1g,@-r5
+sh3dsp	1549	cmp/pl r9
+sh3dsp	a241	sts.l y0,@-r1
+sh3dsp	0045	shll r5
+sh3dsp	d20e	stc r5_bank,r14
+sh3dsp	b6f7	movs.l @r3,y1
+sh3dsp	520c	stc mod,r12
+sh3dsp	5ef6	movs.l @r2+r8,a1
+sh3dsp	0ef1	movx.w @r4+r8,x0 movy.w @r7+,y0
+sh3dsp	0243	sts.l mach,@-r3
+sh3dsp	fef1	movx.w a1,@r4+r8 movy.w a1,@r7+
+sh3dsp	d0f4	movs.w @-r4,a1g
+sh3dsp	92f5	movs.l @-r5,x1
+sh3dsp	69f1	movx.w a0,@r4+ movy.w @r7,y1
+sh3dsp	290f	movt r15
+sh3dsp	77f5	movs.l a0,@r5
+sh3dsp	244a	rotcl r10
+sh3dsp	71f7	movs.w a0,@-r3
+sh3dsp	e7f6	movs.l m1,@r2
+sh3dsp	9e40	ldc r0,r1_bank
+sh3dsp	80f4	movs.w @-r4,x0
+sh3dsp	3746	ldc.l @r6+,ssr
+sh3dsp	02f1	movy.w @r7+,y0
+sh3dsp	36f3	movx.w a0,@r5 movy.w a0,@r7+
+sh3dsp	0200	stc sr,r0
+sh3dsp	d8f5	movs.w @r5+,a1g
+sh3dsp	f208	stc r7_bank,r8
+sh3dsp	134a	stc.l gbr,@-r10
+sh3dsp	f9f2	movx.w a1,@r5+ movy.w a1,@r6
+sh3dsp	aa00	sts y0,r0
+sh3dsp	c204	stc r4_bank,r4
+sh3dsp	2b4f	jmp @r15
+sh3dsp	b74f	ldc.l @r15+,r3_bank
+sh3dsp	0a42	lds r2,mach
+sh3dsp	4344	stc.l spc,@-r4
+sh3dsp	1748	ldc.l @r8+,gbr
+sh3dsp	a644	lds.l @r4+,y0
+sh3dsp	2800	clrmac
+sh3dsp	c8f4	movs.w @r4+,m0
+sh3dsp	7bf4	movs.l a0,@r4+
+sh3dsp	94f7	movs.w @r3,x1
+sh3dsp	76f6	movs.l @r2,a0
+sh3dsp	4e42	ldc r2,spc
+sh3dsp	eff4	movs.l m1,@r4+r8
+sh3dsp	fbf1	movx.w a1,@r4+ movy.w a1,@r7+r9
+sh3dsp	1b49	tas.b @r9
+sh3dsp	2140	shar r0
+sh3dsp	ce4d	ldc r13,r4_bank
+sh3dsp	7a03	sts a0,r3
+sh3dsp	a5f7	movs.w y0,@r3
+sh3dsp	2201	stc vbr,r1
+sh3dsp	75f5	movs.w a0,@r5
+sh3dsp	5ff7	movs.l a1,@r3+r8
+sh3dsp	0ff2	movx.w @r5+r8,x0 movy.w @r6+r9,y0
+sh3dsp	2641	lds.l @r1+,pr
+sh3dsp	014b	shlr r11
+sh3dsp	064a	lds.l @r10+,mach
+sh3dsp	a8f6	movs.w @r2+,y0
+sh3dsp	724a	sts.l a0,@-r10
+sh3dsp	9241	sts.l x1,@-r1
+sh3dsp	16f3	movx.w @r5,x0 movy.w a0,@r7+
+sh3dsp	2345	stc.l vbr,@-r5
+sh3dsp	54f6	movs.w @r2,a1
+sh3dsp	a207	stc r2_bank,r7
+sh3dsp	a1f5	movs.w y0,@-r5
+sh3dsp	0b4a	jsr @r10
+sh3dsp	e340	stc.l r6_bank,@-r0
+sh3dsp	674b	ldc.l @r11+,rs
+sh3dsp	734d	stc.l re,@-r13
+sh3dsp	d34b	stc.l r5_bank,@-r11
+sh3dsp	a741	ldc.l @r1+,r2_bank
+sh3dsp	ebf3	movx.w a1,@r5+ movy.w @r7+r9,y1
+sh3dsp	1a4d	lds r13,macl
+sh3dsp	f34c	stc.l r7_bank,@-r12
+sh3dsp	6649	lds.l @r9+,dsr
+sh3dsp	2e4d	ldc r13,vbr
+sh3dsp	cbf3	movx.w @r5+,x1 movy.w @r7+r9,y1
+sh3dsp	50f5	movs.w @-r5,a1
+sh3dsp	a8f0	movx.w a1,@r4+
+sh3dsp	dff1	movx.w @r4+r8,x1 movy.w a1,@r7+r9
+sh3dsp	bff2	movx.w a1,@r5+r8 movy.w a0,@r6+r9
+sh3dsp	adf6	movs.w y0,@r2+r8
+sh3dsp	084a	shll2 r10
+sh3dsp	85f1	movx.w @r4,x1 movy.w @r7,y0
+sh3dsp	eef0	movx.w a1,@r4+r8 movy.w @r6+,y1
+sh3dsp	4202	stc spc,r2
+sh3dsp	c7f0	movx.w @r4,x1 movy.w @r6+r9,y1
+sh3dsp	95f7	movs.w x1,@r3
+sh3dsp	2747	ldc.l @r7+,vbr
+sh3dsp	b9f7	movs.w y1,@r3+
+sh3dsp	97f0	movx.w @r4,x1 movy.w a0,@r6+r9
+sh3dsp	7e43	ldc r3,re
+sh3dsp	0940	shlr2 r0
+sh3dsp	1646	lds.l @r6+,macl
+sh3dsp	8a08	sts x0,r8
+sh3dsp	9741	ldc.l @r1+,r1_bank
+sh3dsp	bff4	movs.l y1,@r4+r8
+sh3dsp	e7f3	movx.w a1,@r5 movy.w @r7+r9,y1
+sh3dsp	c1f5	movs.w m0,@-r5
+sh3dsp	de42	ldc r2,r5_bank
+sh3dsp	e74e	ldc.l @r14+,r6_bank
+sh3dsp	fff5	movs.l a0g,@r5+r8
+sh3dsp	e209	stc r6_bank,r9
+sh3dsp	1143	cmp/pz r3
+sh3dsp	86f7	movs.l @r3,x0
+sh3dsp	79f4	movs.w a0,@r4+
+sh3dsp	1844	shll8 r4
+sh3dsp	2a09	sts pr,r9
+sh3dsp	1a02	sts macl,r2
+sh3dsp	5e46	ldc r6,mod
+sh3dsp	8208	stc r0_bank,r8
+sh3dsp	9ff7	movs.l x1,@r3+r8
+sh3dsp	06f1	movx.w @r4,x0 movy.w @r7+,y0
+sh3dsp	2043	shal r3
+sh3dsp	83f5	movs.l x0,@-r5
+sh3dsp	d5f6	movs.w a1g,@r2
+sh3dsp	5af5	movs.l @r5+,a1
+sh3dsp	15f0	movx.w @r4,x0 movy.w a0,@r6
+sh3dsp	bef5	movs.l @r5+r8,y1
+sh3dsp	66f1	movx.w a0,@r4 movy.w @r7+,y1
+sh3dsp	bbf4	movs.l y1,@r4+
+sh3dsp	624e	sts.l dsr,@-r14
+sh3dsp	2304	braf r4
+sh3dsp	764d	lds.l @r13+,a0
+sh3dsp	1046	dt r6
+sh3dsp	b7f0	movx.w a1,@r4 movy.w a0,@r6+r9
+sh3dsp	ccf5	movs.w @r5+r8,m0
+sh3dsp	5ef1	movx.w @r4+r8,x0 movy.w a1,@r7+
+sh3dsp	9205	stc r1_bank,r5
+sh3dsp	81f5	movs.w x0,@-r5
+sh3dsp	ee4e	ldc r14,r6_bank
+sh3dsp	9df4	movs.w x1,@r4+r8
+sh3dsp	72f6	movs.l @-r2,a0
+sh3dsp	0541	rotr r1
+sh3dsp	0e4b	ldc r11,sr
+sh3dsp	0301	bsrf r1
+sh3dsp	320a	stc ssr,r10
+sh3dsp	d74b	ldc.l @r11+,r5_bank
+sh3dsp	9346	stc.l r1_bank,@-r6
+sh3dsp	6af0	movx.w a0,@r4+ movy.w @r6+,y1
+sh3dsp	c340	stc.l r4_bank,@-r0
+sh3dsp	faf1	movx.w a1,@r4+ movy.w a1,@r7+
+sh3dsp	e4f5	movs.w @r5,m1
+sh3dsp	84f0	movx.w @r4,x1
+sh3dsp	9bf4	movs.l x1,@r4+
+sh3dsp	a3f6	movs.l y0,@-r2
+sh3dsp	9cf7	movs.w @r3+r8,x1
+sh3dsp	7a48	lds r8,a0
+sh3dsp	c6f4	movs.l @r4,m0
+sh3dsp	d2f4	movs.l @-r4,a1g
+sh3dsp	574b	ldc.l @r11+,mod
+sh3dsp	9bf2	movx.w @r5+,x1 movy.w a0,@r6+r9
+sh3dsp	baf4	movs.l @r4+,y1
+sh3dsp	474f	ldc.l @r15+,spc
+sh3dsp	88f7	movs.w @r3+,x0
+sh3dsp	1946	shlr8 r6
+sh3dsp	51f1	movy.w a1,@r7
+sh3dsp	8746	ldc.l @r6+,r0_bank
+sh3dsp	620c	stc rs,r12
+sh3dsp	f745	ldc.l @r5+,r7_bank
+sh3dsp	ae44	ldc r4,r2_bank
+sh3dsp	774b	ldc.l @r11+,re
+sh3dsp	eef5	movs.l @r5+r8,m1
+sh3dsp	e5f7	movs.w m1,@r3
+sh3dsp	a342	stc.l r2_bank,@-r2
+sh3dsp	0900	nop
+sh3dsp	dcf7	movs.w @r3+r8,a1g
+sh3dsp	fdf6	movs.w a0g,@r2+r8
+sh3dsp	fbf6	movs.l a0g,@r2+
+sh3dsp	a2f5	movs.l @-r5,y0
+sh3dsp	73f4	movs.l a0,@-r4
+sh3dsp	43f1	movy.w @r7+r9,y1
+sh3dsp	fe4d	ldc r13,r7_bank
+sh3dsp	5800	sets
+sh3dsp	5cf4	movs.w @r4+r8,a1
+sh3dsp	fef5	movs.l @r5+r8,a0g
+sh3dsp	88f0	movx.w @r4+,x1
+sh3dsp	8af4	movs.l @r4+,x0
+sh3dsp	b0f4	movs.w @-r4,y1
+sh3dsp	faf5	movs.l @r5+,a0g
+sh3dsp	e0f4	movs.w @-r4,m1
+sh3dsp	78f5	movs.w @r5+,a0
+sh3dsp	8ef6	movs.l @r2+r8,x0
+sh3dsp	0cf2	movx.w @r5+r8,x0
+sh3dsp	1900	div0u
+sh3dsp	d4f4	movs.w @r4,a1g
+sh3dsp	bcf6	movs.w @r2+r8,y1
+sh3dsp	41f1	movy.w @r7,y1
+sh3dsp	ebf6	movs.l m1,@r2+
+sh3dsp	89f6	movs.w x0,@r2+
+sh3dsp	e3f4	movs.l m1,@-r4
+sh3dsp	f9f4	movs.w a0g,@r4+
+sh3dsp	d6f5	movs.l @r5,a1g
+sh3dsp	1800	sett
+sh3dsp	0800	clrt
+sh3dsp	4800	clrs
+sh3dsp	3800	ldtlb
+sh3dsp	00f0	nopx nopy
+sh3dsp	1b00	sleep
+sh3dsp	0b00	rts
+sh3dsp	2b00	rte
+sh3dsp	adf8bc02	pshl #43,m0 movx.w a1,@r4+r8 movy.w @r6,y0
+sh3dsp	5bfacdda	dct pcopy a1,a1g movx.w @r5+,x0 movy.w a1,@r6+r9
+sh3dsp	aaf88f7f	padd a0,y0,a1 pmuls a1,a1,a1 movx.w a1,@r4+ movy.w @r6+,y0
+sh3dsp	b5fa156e	psub x0,y1,y0 pmuls a1,x0,m1 movx.w a1,@r5 movy.w a0,@r6
+sh3dsp	f7fa2ea5	pxor x0,m0,m1 movx.w a1,@r5 movy.w a1,@r6+r9
+sh3dsp	0afacc99	pinc a1,m0 movx.w @r5+,x0 movy.w @r6+,y0
+sh3dsp	9ef9cb92	dct psha a1,y0,y1 movx.w @r4+r8,x1 movy.w a0,@r7+
+sh3dsp	aafb5d16	psha #-27,a1g movx.w a1,@r5+ movy.w @r7+,y0
+sh3dsp	79fa6eb2	dct padd x1,m0,m1 movx.w a0,@r5+ movy.w a1,@r6
+sh3dsp	57fb7db0	paddc x1,m1,a1g movx.w @r5,x0 movy.w a1,@r7+r9
+sh3dsp	b5fbabb6	dct por a0,m0,y1 movx.w a1,@r5 movy.w a0,@r7
+sh3dsp	5ef84583	dcf pshl x1,y0,a1 movx.w @r4+r8,x0 movy.w a1,@r6+
+sh3dsp	57f86e97	dcf pand x1,m0,m1 movx.w @r4,x0 movy.w a1,@r6+r9
+sh3dsp	fbf88cb3	dcf padd a0,y0,m0 movx.w a1,@r4+ movy.w a1,@r6+r9
+sh3dsp	3ffb87b5	por a0,y0,a0 movx.w a0,@r5+r8 movy.w a0,@r7+r9
+sh3dsp	f6f88d9d	pdmsb a0,a1g movx.w a1,@r4 movy.w a1,@r6+
+sh3dsp	aefa0ca8	pabs y0,m0 movx.w a1,@r5+r8 movy.w @r6+,y0
+sh3dsp	7df8c791	psha a1,y0,a0 movx.w a0,@r4+r8 movy.w a1,@r6
+sh3dsp	aaf8fba6	dct pxor a1,m1,y1 movx.w a1,@r4+ movy.w @r6+,y0
+sh3dsp	04f80a98	prnd x0,y0 movx.w @r4,x0
+sh3dsp	41f8657f	padd x1,m0,y0 pmuls a1,a1,m1 movy.w @r6,y1
+sh3dsp	51f9fc6c	psub a1,m1,x0 pmuls a1,y0,a1 movy.w a1,@r7
+sh3dsp	a8f807ea	dct pneg y0,a0 movx.w a1,@r4+
+sh3dsp	2cf8b991	psha a0,m1,x1 movx.w a0,@r4+r8
+sh3dsp	24fa9a82	dct pshl a0,y1,y0 movx.w a0,@r5
+sh3dsp	11f83a92	dct psha x0,m1,y0 movy.w a0,@r6
+sh3dsp	f7fb8f9e	dct pdmsb a0,a0g movx.w a1,@r5 movy.w a1,@r7+r9
+sh3dsp	eafb3dbf	dcf pdmsb m1,a1g movx.w a1,@r5+ movy.w @r7+,y1
+sh3dsp	bffa15b8	prnd y1,a1 movx.w a1,@r5+r8 movy.w a0,@r6+r9
+sh3dsp	5efafc81	pshl a1,m1,m0 movx.w @r5+r8,x0 movy.w a1,@r6+
+sh3dsp	8efabda7	dcf pxor a0,m1,a1g movx.w @r5+r8,x1 movy.w @r6+,y0
+sh3dsp	97f8dcb7	dcf por a1,y1,m0 movx.w @r4,x1 movy.w a0,@r6+r9
+sh3dsp	f7f827bb	dcf pinc m0,a0 movx.w a1,@r4 movy.w a1,@r6+r9
+sh3dsp	0bfb35b4	pwad x0,m1,a1 movx.w @r5+,x0 movy.w @r7+r9,y0
+sh3dsp	1bf855a2	dct psub x1,y1,a1 movx.w @r4+,x0 movy.w a0,@r6+r9
+sh3dsp	6dfacdd9	pcopy a1,a1g movx.w a0,@r5+r8 movy.w @r6,y1
+sh3dsp	defb3ca0	psubc x0,m1,m0 movx.w @r5+r8,x1 movy.w a1,@r7+
+sh3dsp	65fbacb1	padd a0,m0,m0 movx.w a0,@r5 movy.w @r7,y1
+sh3dsp	f6f80aa9	pdec y0,y0 movx.w a1,@r4 movy.w a1,@r6+
+sh3dsp	c7fa9a96	dct pand a0,y1,y0 movx.w @r5,x1 movy.w @r6+r9,y1
+sh3dsp	69f8c8db	dcf pcopy a1,x0 movx.w a0,@r4+ movy.w @r6,y1
+sh3dsp	8bf94f9a	dct pinc x1,a0g movx.w @r4+,x1 movy.w @r7+r9,y0
+sh3dsp	7df84cca	dct pneg x1,m0 movx.w a0,@r4+r8 movy.w a1,@r6
+sh3dsp	95fb5c93	dcf psha x1,y1,m0 movx.w @r5,x1 movy.w a0,@r7
+sh3dsp	ddfae795	pand a1,m0,a0 movx.w @r5+r8,x1 movy.w a1,@r6
+sh3dsp	a5fb3ea1	psub x0,m1,m1 movx.w a1,@r5 movy.w @r7,y0
+sh3dsp	12f8cf81	pshl a1,y0,a0g movy.w a0,@r6+
+sh3dsp	03f90da1	psub x0,y0,a1g movy.w @r7+r9,y0
+sh3dsp	13f90f12	psha #32,a0g movy.w a0,@r7+r9
+sh3dsp	12f81bf9	pcopy y1,y1 movy.w a0,@r6+
+sh3dsp	43f9cb05	pshl #-36,y1 movy.w @r7+r9,y1
+sh3dsp	8cfafca2	dct psub a1,m1,m0 movx.w @r5+r8,x1
+sh3dsp	84f8b7a6	dct pxor a0,m1,a0 movx.w @r4,x1
+sh3dsp	c5fa498a	dct pdec x1,x1 movx.w @r5,x1 movy.w @r6,y1
+sh3dsp	8af80dee	dct plds a1g,mach movx.w @r4+,x1 movy.w @r6+,y0
+sh3dsp	dff92ba4	pwsb x0,m0,y1 movx.w @r4+r8,x1 movy.w a1,@r7+r9
+sh3dsp	0cf87bb3	dcf padd x1,m1,y1 movx.w @r4+r8,x0
+sh3dsp	02f98eb4	pwad a0,y0,m1 movy.w @r7+,y0
+sh3dsp	8ffb1aeb	dcf pneg y1,y0 movx.w @r5+r8,x1 movy.w @r7+r9,y0
+sh3dsp	fbf80fc9	pneg x0,a0g movx.w a1,@r4+ movy.w a1,@r6+r9
+sh3dsp	16f81882	dct pshl x0,y1,x0 movx.w @r4,x0 movy.w a0,@r6+
+sh3dsp	a8fa0d8b	dcf pdec x0,a1g movx.w a1,@r5+
+sh3dsp	42f87db0	paddc x1,m1,a1g movy.w @r6+,y1
+sh3dsp	13f92fa0	psubc x0,m0,a0g movy.w a0,@r7+r9
+sh3dsp	43f8cd9f	dcf pdmsb a1,a1g movy.w @r6+r9,y1
+sh3dsp	abf805dd	psts macl,a1 movx.w a1,@r4+ movy.w @r6+r9,y0
+sh3dsp	b6f907fe	dct plds a0,macl movx.w a1,@r4 movy.w a0,@r7+
+sh3dsp	e6f80cde	dct psts macl,m0 movx.w a1,@r4 movy.w @r6+,y1
+sh3dsp	67f8aba3	dcf psub a0,m0,y1 movx.w a0,@r4 movy.w @r6+r9,y1
+sh3dsp	84fa0d9a	dct pinc x0,a1g movx.w @r5,x1
+sh3dsp	a4faa7a3	dcf psub a0,m0,a0 movx.w a1,@r5
+sh3dsp	88f81cb7	dcf por x0,y1,m0 movx.w @r4+,x1
+sh3dsp	dff90f8d	pclr a0g movx.w @r4+r8,x1 movy.w a1,@r7+r9
+sh3dsp	fdf8f084	pcmp a1,m1 movx.w a1,@r4+r8 movy.w a1,@r6
+sh3dsp	04f86bb2	dct padd x1,m0,y1 movx.w @r4,x0
+sh3dsp	03f8a593	dcf psha a0,m0,a1 movy.w @r6+r9,y0
+sh3dsp	1bf80dab	dcf pdec y0,a1g movx.w @r4+,x0 movy.w a0,@r6+r9
+sh3dsp	41f86d96	dct pand x1,m0,a1g movy.w @r6,y1
+sh3dsp	27f80fce	dct psts mach,a0g movx.w a0,@r4 movy.w @r6+r9,y0
+sh3dsp	a8fa2bb9	pinc m0,y1 movx.w a1,@r5+
+sh3dsp	e6fa08cd	psts mach,x0 movx.w a1,@r5 movy.w @r6+,y1
+sh3dsp	02f8c79b	dcf pinc a1,a0 movy.w @r6+,y0
+sh3dsp	42f8dba4	pwsb a1,y1,y1 movy.w @r6+,y1
+sh3dsp	9bf80bed	plds y1,mach movx.w @r4+,x1 movy.w a0,@r6+r9
+sh3dsp	b5fb0c4d	pmuls a1,y1,a1 movx.w a1,@r5 movy.w a0,@r7
+sh3dsp	bdfb0edf	dcf psts macl,m1 movx.w a1,@r5+r8 movy.w a0,@r7
+sh3dsp	5ff8098f	dcf pclr x1 movx.w @r4+r8,x0 movy.w a1,@r6+r9
+sh3dsp	acf8c788	pabs a1,a0 movx.w a1,@r4+r8
+sh3dsp	08fa0bb1	padd x0,y0,y1 movx.w @r5+,x0
+sh3dsp	84fa0989	pdec x0,x1 movx.w @r5,x1
+sh3dsp	e9fa09cf	dcf psts mach,x1 movx.w a1,@r5+ movy.w @r6,y1
+sh3dsp	d9fa0d8e	dct pclr a1g movx.w @r5+,x1 movy.w a1,@r6
+sh3dsp	00f80a7a	padd x0,y0,a0 pmuls y0,x0,a0
+sh3dsp	00f84e10	psha #4,m1
+sh3dsp	00f88069	psub a0,y0,x0 pmuls y0,y1,m0
+sh3dsp	00f83797	dcf pand x0,m1,a0
+sh3dsp	84f8aeb6	dct por a0,m0,m1 movx.w @r4,x1
+sh3dsp	53f97db5	por x1,m1,a1g movy.w a1,@r7+r9
+sh3dsp	84f82bbe	dct pdmsb m0,y1 movx.w @r4,x1
+sh3dsp	08fa0c8f	dcf pclr m0 movx.w @r5+,x0
+sh3dsp	52f9cd9d	pdmsb a1,a1g movy.w a1,@r7+
+sh3dsp	41f809ff	dcf plds x1,macl movy.w @r6,y1
+sh3dsp	a8f819fb	dcf pcopy y1,x1 movx.w a1,@r4+
+sh3dsp	8cf80e83	dcf pshl x0,y0,m1 movx.w @r4+r8,x1
+sh3dsp	11f90a8a	dct pdec x0,y0 movy.w a0,@r7
+sh3dsp	8cf8e995	pand a1,m0,x1 movx.w @r4+r8,x1
+sh3dsp	6ef80aff	dcf plds y0,macl movx.w a0,@r4+r8 movy.w @r6+,y1
+sh3dsp	ebfb0fef	dcf plds a0g,mach movx.w a1,@r5+ movy.w @r7+r9,y1
+sh3dsp	0cfab5a7	dcf pxor a0,m1,a1 movx.w @r5+r8,x0
+sh3dsp	28f8cfa5	pxor a1,y0,a0g movx.w a0,@r4+
+sh3dsp	52f909da	dct pcopy x0,x1 movy.w a1,@r7+
+sh3dsp	02f80eed	plds m1,mach movy.w @r6+,y0
+sh3dsp	11f9004e	pmuls a1,x0,m0 movy.w a0,@r7
+sh3dsp	02f95d97	dcf pand x1,y1,a1g movy.w @r7+,y0
+sh3dsp	96fb0bfd	plds y1,macl movx.w @r5,x1 movy.w a0,@r7+
+sh3	7a9a	mov.w 0x100f8,r10
+sh3	46d3	mov.l 0x1011c,r3
+sh3	e2c7	mova 0x10390,r0
+sh3	1829	tst r1,r9
+sh3	09ef	mov #9,r15
+sh3	0608	mov.l r0,@(r0,r8)
+sh3	f169	mov.w @r15,r9
+sh3	0234	cmp/hs r0,r4
+sh3	1ab3	bsr 0x10648
+sh3	68c5	mov.w @(208,gbr),r0
+sh3	38c9	and #56,r0
+sh3	58cf	or.b #88,@(r0,gbr)
+sh3	3aa8	bra 0xf090
+sh3	ca2e	xor r12,r14
+sh3	7d26	xtrct r7,r6
+sh3	da0b	?
+sh3	d902	?
+sh3	e182	?
+sh3	e043	?
+sh3	3b8a	?
+sh3	76fd	?
+sh3	880b	?
+sh3	02f3	?
+sh3	a483	?
+sh3	6ef0	?
+sh3	b442	?
+sh3	16fd	?
+sh3	1e8a	?
+sh3	3136	?
+sh3	3305	?
+sh3	58f4	?
+sh3	d10c	?
+sh3	4135	?
+sh3	c9fe	?
+sh3	9b01	?
+sh3	87fe	?
+sh3	14fe	?
+sh3	3301	?
+sh3	d149	?
+sh3	75f7	?
+sh3	b645	?
+sh3	620a	?
+sh3	62f3	?
+sh3	c6fc	?
+sh3	37f6	?
+sh3	e383	?
+sh3	604d	?
+sh3	1130	?
+sh3	55fa	?
+sh3	6cf8	?
+sh3	6c87	?
+sh3	d3fc	?
+sh3	39ff	?
+sh3	6283	?
+sh3	e7f9	?
+sh3	c224	mov.l r12,@r4
+sh3	ef4e	mac.w @r14+,@r14+
+sh3	bc8f	bf.s 0xffee
+sh3	e51f	mov.l r14,@(20,r15)
+sh3	6e62	exts.b r6,r2
+sh3	1c34	add r1,r4
+sh3	345f	mov.l @(16,r3),r15
+sh3	cb76	add #-53,r6
+sh3	0842	shll2 r2
+sh3	bbce	xor.b #187,@(r0,gbr)
+sh3	ff69	exts.w r15,r9
+sh3	7b6a	neg r7,r10
+sh3	d837	sub r13,r7
+sh3	ecc1	mov.w r0,@(472,gbr)
+sh3	d6c3	trapa #214
+sh3	3067	mov.b @r3,r7
+sh3	c923	and r12,r3
+sh3	9741	ldc.l @r1+,r1_bank
+sh3	0240	sts.l mach,@-r0
+sh3	d733	cmp/gt r13,r3
+sh3	0b2f	or r0,r15
+sh3	3f39	addv r3,r9
+sh3	4d4c	shld r4,r12
+sh3	2e0e	mov.l @(r0,r2),r14
+sh3	3505	mov.w r3,@(r0,r5)
+sh3	7fc4	mov.b @(127,gbr),r0
+sh3	f20c	stc r7_bank,r12
+sh3	134f	stc.l gbr,@-r15
+sh3	9d65	extu.w r9,r5
+sh3	4c0d	mov.b @(r0,r4),r13
+sh3	e867	swap.b r14,r7
+sh3	e28b	bf 0x10074
+sh3	7660	mov.l @r7+,r0
+sh3	a8cc	tst.b #168,@(r0,gbr)
+sh3	2b49	jmp @r9
+sh3	244f	rotcl r15
+sh3	88c6	mov.l @(544,gbr),r0
+sh3	1e22	mulu.w r1,r2
+sh3	4f2f	muls.w r4,r15
+sh3	1e33	addc r1,r3
+sh3	6880	mov.b r0,@(8,r6)
+sh3	4388	cmp/eq #67,r0
+sh3	4740	ldc.l @r0+,spc
+sh3	6a6e	negc r6,r14
+sh3	1144	cmp/pz r4
+sh3	a02f	mov.b r10,@r15
+sh3	6037	cmp/eq r6,r7
+sh3	3f85	mov.w @(30,r3),r0
+sh3	743a	div1 r7,r10
+sh3	5524	mov.w r5,@-r4
+sh3	272e	div0s r2,r14
+sh3	0784	mov.b @(7,r0),r0
+sh3	e538	dmulu.l r14,r8
+sh3	214e	shar r14
+sh3	3344	stc.l ssr,@-r4
+sh3	0b3a	subv r0,r10
+sh3	bc2e	cmp/str r11,r14
+sh3	2707	mul.l r2,r7
+sh3	c962	swap.w r12,r2
+sh3	4f09	mac.l @r4+,@r9+
+sh3	0d89	bt 0x10104
+sh3	4468	mov.b @r4+,r8
+sh3	b8c0	mov.b r0,@(184,gbr)
+sh3	0a4f	lds r15,mach
+sh3	3205	stc ssr,r5
+sh3	a127	mov.w r10,@r7
+sh3	9404	mov.b r9,@(r0,r4)
+sh3	e74d	ldc.l @r13+,r6_bank
+sh3	f626	mov.l r15,@-r6
+sh3	ec81	mov.w r0,@(24,r14)
+sh3	c745	ldc.l @r5+,r4_bank
+sh3	a9c2	mov.l r0,@(676,gbr)
+sh3	dc63	extu.b r13,r3
+sh3	c201	stc r4_bank,r1
+sh3	2ac8	tst #42,r0
+sh3	baca	xor #186,r0
+sh3	e332	cmp/ge r14,r2
+sh3	f634	cmp/hi r15,r4
+sh3	4c4d	shad r4,r13
+sh3	adcd	and.b #173,@(r0,gbr)
+sh3	9ecb	or #158,r0
+sh3	4a37	subc r4,r7
+sh3	1269	mov.l @r1,r9
+sh3	5d09	mov.w @(r0,r5),r9
+sh3	9768	not r9,r8
+sh3	9d37	dmuls.l r9,r7
+sh3	1a44	lds r4,macl
+sh3	a98d	bt.s 0x10072
+sh3	a34b	stc.l r2_bank,@-r11
+sh3	3369	mov r3,r9
+sh3	020a	stc sr,r10
+sh3	c42e	mov.b r12,@-r14
+sh3	174f	ldc.l @r15+,gbr
+sh3	756e	mov.w @r7+,r14
+sh3	1646	lds.l @r6+,macl
+sh3	d74a	ldc.l @r10+,r5_bank
+sh3	0149	shlr r9
+sh3	184e	shll8 r14
+sh3	274a	ldc.l @r10+,vbr
+sh3	3742	ldc.l @r2+,ssr
+sh3	2a0d	sts pr,r13
+sh3	0547	rotr r7
+sh3	ae4d	ldc r13,r2_bank
+sh3	1a01	sts macl,r1
+sh3	fe48	ldc r8,r7_bank
+sh3	b74c	ldc.l @r12+,r3_bank
+sh3	030a	bsrf r10
+sh3	f743	ldc.l @r3+,r7_bank
+sh3	ce4a	ldc r10,r4_bank
+sh3	1943	shlr8 r3
+sh3	1545	cmp/pl r5
+sh3	4e49	ldc r9,spc
+sh3	4348	stc.l spc,@-r8
+sh3	8304	pref @r4
+sh3	2048	shal r8
+sh3	2304	braf r4
+sh3	2a4d	lds r13,pr
+sh3	1e4d	ldc r13,gbr
+sh3	420e	stc spc,r14
+sh3	0648	lds.l @r8+,mach
+sh3	d202	stc r5_bank,r2
+sh3	f346	stc.l r7_bank,@-r6
+sh3	be4c	ldc r12,r3_bank
+sh3	e348	stc.l r6_bank,@-r8
+sh3	8e4c	ldc r12,r0_bank
+sh3	220d	stc vbr,r13
+sh3	2341	stc.l vbr,@-r1
+sh3	a207	stc r2_bank,r7
+sh3	9203	stc r1_bank,r3
+sh3	0941	shlr2 r1
+sh3	1b4b	tas.b @r11
+sh3	9346	stc.l r1_bank,@-r6
+sh3	e202	stc r6_bank,r2
+sh3	2909	movt r9
+sh3	874c	ldc.l @r12+,r0_bank
+sh3	c34f	stc.l r4_bank,@-r15
+sh3	de41	ldc r1,r5_bank
+sh3	284b	shll16 r11
+sh3	9e41	ldc r1,r1_bank
+sh3	1207	stc gbr,r7
+sh3	0a04	sts mach,r4
+sh3	ee40	ldc r0,r6_bank
+sh3	0740	ldc.l @r0+,sr
+sh3	b346	stc.l r3_bank,@-r6
+sh3	0e40	ldc r0,sr
+sh3	254c	rotcr r12
+sh3	004b	shll r11
+sh3	8344	stc.l r0_bank,@-r4
+sh3	3e4a	ldc r10,ssr
+sh3	b200	stc r3_bank,r0
+sh3	4800	clrs
+sh3	224e	sts.l pr,@-r14
+sh3	2647	lds.l @r7+,pr
+sh3	1043	dt r3
+sh3	0b48	jsr @r8
+sh3	044e	rotl r14
+sh3	2e49	ldc r9,vbr
+sh3	820b	stc r0_bank,r11
+sh3	a746	ldc.l @r6+,r2_bank
+sh3	2945	shlr16 r5
+sh3	124f	sts.l macl,@-r15
+sh3	d349	stc.l r5_bank,@-r9
+sh3	0900	nop
+sh3	0341	stc.l sr,@-r1
+sh3	2800	clrmac
+sh3	1800	sett
+sh3	1b00	sleep
+sh3	3800	ldtlb
+sh3	0800	clrt
+sh3	5800	sets
+sh3	1900	div0u
+sh3	0b00	rts
+sh3	2b00	rte
+sh2a	5c8c	?
+sh2a	228e	?
+sh2a	8f8c	?
+sh2a	2798	mov.w 0x10058,r8
+sh2a	ded5	mov.l 0x10384,r5
+sh2a	b3c7	mova 0x102d8,r0
+sh2a	1f3f	addv r1,r15
+sh2a	644a	?
+sh2a	fe46	?
+sh2a	2ffe	?
+sh2a	ce48	?
+sh2a	6307	?
+sh2a	da0e	?
+sh2a	5fff	?
+sh2a	4647	?
+sh2a	cdf7	?
+sh2a	4ff7	?
+sh2a	da4a	?
+sh2a	ed82	?
+sh2a	9ffd	?
+sh2a	d800	?
+sh2a	484a	?
+sh2a	b64a	?
+sh2a	5936db8d	?
+sh2a	193ab698	?
+sh2a	613b96be	?
+sh2a	093020e9	?
+sh2a	713870d1	?
+sh2a	59304395	?
+sh2a	f13124e0	?
+sh2a	493869ff	?
+sh2a	0939de7a	?
+sh2a	d13ae5ea	?
+sh2a	f133bde4	?
+sh2a	913547c7	?
+sh2a	e13c8cdd	?
+sh2a	a1384fc9	?
+sh2a	913161f2	?
+sh2a	c13d9cfa	?
+sh2a	e13401e7	?
+sh2a	493a16a2	?
+sh2a	913260cf	?
+sh2a	113090d1	?
+sh2a	01383dc2	?
+sh2a	e833	sub r14,r3
+sh2a	282b	tst r2,r11
+sh2a	6479	add #100,r9
+sh2a	d5b4	bsr 0x10a36
+sh2a	4d03	mov.w @(r0,r4),r3
+sh2a	42c6	mov.l @(264,gbr),r0
+sh2a	58ca	xor #88,r0
+sh2a	0cff	fmov fr0,fr15
+sh2a	66a6	bra 0x10d62
+sh2a	32f2	fmul fr3,fr2
+sh2a	473a	cmp/gt r4,r10
+sh2a	5a3b	subc r5,r11
+sh2a	625f	mov.l @(8,r6),r15
+sh2a	023e	cmp/hs r0,r14
+sh2a	6e23	mulu.w r6,r3
+sh2a	f720	div0s r15,r0
+sh2a	a26b	mov.l @r10,r11
+sh2a	b6fe	fmov @(r0,r11),fr14
+sh2a	edea	mov #-19,r10
+sh2a	251d	mov.l r2,@(20,r13)
+sh2a	d76a	not r13,r10
+sh2a	5e6b	exts.b r5,r11
+sh2a	8f25	muls.w r8,r5
+sh2a	b4f4	fcmp/eq fr11,fr4
+sh2a	90f5	fadd fr9,fr5
+sh2a	4636	cmp/hi r4,r6
+sh2a	7287	bst #2,r7
+sh2a	9e01	mov.l @(r0,r9),r1
+sh2a	d8c9	and #216,r0
+sh2a	b864	swap.b r11,r4
+sh2a	442b	mov.b r4,@-r11
+sh2a	2b6c	neg r2,r12
+sh2a	eb86	bset #3,r14
+sh2a	6022	mov.b r6,@r2
+sh2a	bd3f	dmuls.l r11,r15
+sh2a	2c6b	extu.b r2,r11
+sh2a	166f	mov.l @r1+,r15
+sh2a	daff	fmov fr13,@r15
+sh2a	4388	cmp/eq #67,r0
+sh2a	5c0c	mov.b @(r0,r5),r12
+sh2a	a4c5	mov.w @(328,gbr),r0
+sh2a	af46	mac.w @r10+,@r6+
+sh2a	358f	bf.s 0x10144
+sh2a	012d	mov.w r0,@r13
+sh2a	a13d4d46	mov.b @(1613,r10),r13
+sh2a	5960	swap.w r5,r0
+sh2a	6786	bclr #7,r6
+sh2a	e13a5100	mov.b r14,@(81,r10)
+sh2a	ec21	cmp/str r14,r1
+sh2a	336f	mov r3,r15
+sh2a	2333	cmp/ge r2,r3
+sh2a	9e30	addc r9,r0
+sh2a	8160	mov.w @r8,r0
+sh2a	35f9	fcmp/gt fr3,fr9
+sh2a	ad47	shld r10,r7
+sh2a	ec38	add r14,r8
+sh2a	4621	mov.l r4,@-r1
+sh2a	c789	bt 0x1008a
+sh2a	fbf1	fmov fr15,@-r1
+sh2a	7883	jsr/n @@(480,tbr)
+sh2a	1942	shlr8 r2
+sh2a	47c1	mov.w r0,@(142,gbr)
+sh2a	91f1	fsub fr9,fr1
+sh2a	88c2	mov.l r0,@(544,gbr)
+sh2a	854e	clipu.w r14
+sh2a	5a22	xor r5,r2
+sh2a	7fce	xor.b #127,@(r0,gbr)
+sh2a	550d	mov.w r5,@(r0,r13)
+sh2a	9ecf	or.b #158,@(r0,gbr)
+sh2a	b06b	mov.b @r11,r11
+sh2a	7c45	shad r7,r5
+sh2a	2ef1	fmac fr0,fr2,fr1
+sh2a	e14b	stbank r0,@r11
+sh2a	f9f9	fmov @r15+,fr9
+sh2a	16c8	tst #22,r0
+sh2a	b533	dmulu.l r11,r3
+sh2a	ef0b	mac.l @r14+,@r11+
+sh2a	c9c0	mov.b r0,@(201,gbr)
+sh2a	9b48	mov.w r0,@r8+
+sh2a	c3f3	fdiv fr12,fr3
+sh2a	2df3	float fpul,fr3
+sh2a	b987	bld #1,r11
+sh2a	ca63	negc r12,r3
+sh2a	d528	mov.w r13,@-r8
+sh2a	4433	div1 r4,r3
+sh2a	0560	mov.w @r0+,r0
+sh2a	9032	cmp/eq r9,r2
+sh2a	d22c	mov.l r13,@r12
+sh2a	113b5c1b	mov.w r1,@(5816,r11)
+sh2a	998d	bt.s 0x10070
+sh2a	d70c	mul.l r13,r12
+sh2a	3928	and r3,r8
+sh2a	1e49	ldc r9,gbr
+sh2a	9dfd	fldi1 fr13
+sh2a	7408	mov.b r7,@(r0,r8)
+sh2a	1f63	exts.w r1,r3
+sh2a	7b8b	bf 0x10242
+sh2a	a467	mov.b @r10+,r7
+sh2a	1144	cmp/pz r4
+sh2a	5b2d	or r5,r13
+sh2a	a4cb	or #164,r0
+sh2a	5648	lds.l @r8+,fpul
+sh2a	1349	stc.l gbr,@-r9
+sh2a	cdcd	and.b #205,@(r0,gbr)
+sh2a	2a0b	sts pr,r11
+sh2a	213d9b55	mov.w @(2870,r2),r13
+sh2a	054a	rotr r10
+sh2a	6b3b	subv r6,r11
+sh2a	2842	shll16 r2
+sh2a	5d2c	xtrct r5,r12
+sh2a	26cc	tst.b #38,@(r0,gbr)
+sh2a	4ec4	mov.b @(78,gbr),r0
+sh2a	7b0a	rtv/n r10
+sh2a	4d6d	extu.w r4,r13
+sh2a	58f8	fmov @r5,fr8
+sh2a	0643	lds.l @r3+,mach
+sh2a	2644	lds.l @r4+,pr
+sh2a	0205	stc sr,r5
+sh2a	0849	shll2 r9
+sh2a	47c3	trapa #71
+sh2a	6df1	fsqrt fr1
+sh2a	044e	rotl r14
+sh2a	0a4d	lds r13,mach
+sh2a	524b	sts.l fpul,@-r11
+sh2a	8603	mov.l r8,@(r0,r3)
+sh2a	0747	ldc.l @r7+,sr
+sh2a	4a4d	ldc r13,tbr
+sh2a	0344	stc.l sr,@-r4
+sh2a	cb4a	mov.b @-r10,r0
+sh2a	0df1	fsts fpul,fr1
+sh2a	164b	lds.l @r11+,macl
+sh2a	3df2	ftrc fr2,fpul
+sh2a	0244	sts.l mach,@-r4
+sh2a	db48	mov.w @-r8,r0
+sh2a	2b43	jmp @r3
+sh2a	47f0	fmov fr4,@(r0,r0)
+sh2a	8df5	fldi0 fr5
+sh2a	9144	clips.b r4
+sh2a	1dfa	flds fr10,fpul
+sh2a	0304	bsrf r4
+sh2a	2209	stc vbr,r9
+sh2a	954f	clips.w r15
+sh2a	2e44	ldc r4,vbr
+sh2a	eb4a	mov.l @-r10,r0
+sh2a	0145	shlr r5
+sh2a	f041	movmu.l r1,@-r15
+sh2a	0944	shlr2 r4
+sh2a	1742	ldc.l @r2+,gbr
+sh2a	1541	cmp/pl r1
+sh2a	8149	clipu.b r9
+sh2a	5a0f	sts fpul,r15
+sh2a	f547	movml.l @r15+,r7
+sh2a	124d	sts.l macl,@-r13
+sh2a	8442	divu r0,r2
+sh2a	1a06	sts macl,r6
+sh2a	1204	stc gbr,r4
+sh2a	234f	stc.l vbr,@-r15
+sh2a	9445	divs r0,r5
+sh2a	1841	shll8 r1
+sh2a	2143	shar r3
+sh2a	0a0e	sts mach,r14
+sh2a	8042	mulr r0,r2
+sh2a	1048	dt r8
+sh2a	1a45	lds r5,macl
+sh2a	5df9	fabs fr9
+sh2a	ab4d	mov.l r0,@r13+
+sh2a	6645	lds.l @r5+,fpscr
+sh2a	4df9	fneg fr9
+sh2a	6a03	sts fpscr,r3
+sh2a	290c	movt r12
+sh2a	0048	shll r8
+sh2a	230c	braf r12
+sh2a	0b40	jsr @r0
+sh2a	2a4c	lds r12,pr
+sh2a	e544	ldbank @r4,r0
+sh2a	2743	ldc.l @r3+,vbr
+sh2a	f14b	movml.l r11,@-r15
+sh2a	2543	rotcr r3
+sh2a	1b43	tas.b @r3
+sh2a	2800	clrmac
+sh2a	390a	movrt r10
+sh2a	244f	rotcl r15
+sh2a	f44e	movmu.l @r15+,r14
+sh2a	5a44	lds r4,fpul
+sh2a	4a08	stc tbr,r8
+sh2a	624d	sts.l fpscr,@-r13
+sh2a	0e44	ldc r4,sr
+sh2a	8309	pref @r9
+sh2a	204b	shal r11
+sh2a	6a4a	lds r10,fpscr
+sh2a	0900	nop
+sh2a	4b4c	jsr/n @r12
+sh2a	fdf3	fschg
+sh2a	6800	nott
+sh2a	2948	shlr16 r8
+sh2a	adfc	fcnvsd fpul,dr12
+sh2a	bdf2	fcnvds dr2,fpul
+sh2a	2244	sts.l pr,@-r4
+sh2a	1b00	sleep
+sh2a	8b45	mov.b r0,@r5+
+sh2a	0b00	rts
+sh2a	1900	div0u
+sh2a	1800	sett
+sh2a	0800	clrt
+sh2a	6b00	rts/n
+sh2a	2b00	rte
+sh2a	5b00	resbank
+sh2a	59354e4d	band.b #5,@(3406,r5)
+sh2a	5935a524	bst.b #5,@(1189,r5)
+sh2a	6936f2b2	bldnot.b #6,@(754,r6)
+sh2a	6936aecf	bandnot.b #6,@(4014,r6)
+sh2a	69396512	bset.b #6,@(613,r9)
+sh2a	6936a8d1	bornot.b #6,@(424,r6)
+sh2a	193fdb38	bld.b #1,@(2267,r15)
+sh2a	5935996f	bxor.b #5,@(3993,r5)
+sh2a	29354f0a	bclr.b #2,@(2639,r5)
+sh2a	a00692bb	movi20 #-345198,r6
+sh2a	f101178c	movi20s #-7596288,r1
+sh2a	513a7490	movu.w @(232,r5),r10
+sh2a	71393430	fmov.s fr7,@(208,r9)
+sh2a	5133ba8a	movu.b @(2746,r5),r3
+sh2a	913bc07e	fmov.s @(15104,r9),fr11
+sh2a	69364c53	bor.b #6,@(844,r6)
+sh2e	579e	mov.w 0x100b2,r14
+sh2e	448c	?
+sh2e	f88e	?
+sh2e	5a8e	?
+sh2e	188c	?
+sh2e	36d6	mov.l 0x100e4,r6
+sh2e	7dc7	mova 0x10204,r0
+sh2e	b6f7	fmov @(r0,r11),fr7
+sh2e	d70f	mul.l r13,r15
+sh2e	b55d	mov.l @(20,r11),r13
+sh2e	cfa8	bra 0xf1b6
+sh2e	8a61	negc r8,r1
+sh2e	e6b7	bsr 0x10fe8
+sh2e	1b37	subv r1,r7
+sh2e	80c5	mov.w @(256,gbr),r0
+sh2e	7617	mov.l r7,@(24,r7)
+sh2e	7042	?
+sh2e	c207	?
+sh2e	3541	?
+sh2e	188a	?
+sh2e	2804	?
+sh2e	c647	?
+sh2e	b248	?
+sh2e	130e	?
+sh2e	e24c	?
+sh2e	7b05	?
+sh2e	880f	?
+sh2e	620c	?
+sh2e	a947	?
+sh2e	2286	?
+sh2e	e905	?
+sh2e	9003	?
+sh2e	4983	?
+sh2e	fa05	?
+sh2e	b149	?
+sh2e	3446	?
+sh2e	4909	?
+sh2e	e931	?
+sh2e	824a	?
+sh2e	ad48	?
+sh2e	132b	?
+sh2e	1906	?
+sh2e	f141	?
+sh2e	9109	?
+sh2e	0f8a	?
+sh2e	6b40	?
+sh2e	0f86	?
+sh2e	4348	?
+sh2e	a13e	?
+sh2e	420a	?
+sh2e	500c	?
+sh2e	a20b	?
+sh2e	164e	lds.l @r14+,macl
+sh2e	89ce	xor.b #137,@(r0,gbr)
+sh2e	08f2	fmov @r0,fr2
+sh2e	b5f6	fcmp/gt fr11,fr6
+sh2e	1e6e	exts.b r1,r14
+sh2e	2cf1	fmov fr2,fr1
+sh2e	9524	mov.w r9,@-r4
+sh2e	4605	mov.l r4,@(r0,r5)
+sh2e	c1eb	mov #-63,r11
+sh2e	0c77	add #12,r7
+sh2e	cecb	or #206,r0
+sh2e	eecf	or.b #238,@(r0,gbr)
+sh2e	4384	mov.b @(3,r4),r0
+sh2e	c501	mov.w r12,@(r0,r1)
+sh2e	a7c9	and #167,r0
+sh2e	5163	mov.w @r5,r3
+sh2e	2f48	mac.w @r2+,@r8+
+sh2e	234a	stc.l vbr,@-r10
+sh2e	a829	tst r10,r9
+sh2e	d485	mov.w @(8,r13),r0
+sh2e	5267	mov.l @r5,r7
+sh2e	55c6	mov.l @(340,gbr),r0
+sh2e	8032	cmp/eq r8,r2
+sh2e	1422	mov.b r1,@-r2
+sh2e	f969	swap.w r15,r9
+sh2e	712c	mov.w r7,@r12
+sh2e	0923	and r0,r3
+sh2e	2569	mov.w @r2+,r9
+sh2e	758b	bf 0x1018e
+sh2e	80ca	xor #128,r0
+sh2e	e5c8	tst #229,r0
+sh2e	f23a	cmp/hs r15,r10
+sh2e	d434	div1 r13,r4
+sh2e	a281	mov.w r0,@(4,r10)
+sh2e	f5cc	tst.b #245,@(r0,gbr)
+sh2e	453f	dmulu.l r4,r15
+sh2e	d7c0	mov.b r0,@(215,gbr)
+sh2e	5b6b	neg r5,r11
+sh2e	2af4	fmov fr2,@r4
+sh2e	462d	mov.l r4,@-r13
+sh2e	2905	movt r5
+sh2e	3334	cmp/ge r3,r4
+sh2e	540d	mov.b r5,@(r0,r13)
+sh2e	52f1	fmul fr5,fr1
+sh2e	de31	addc r13,r1
+sh2e	6226	mov.l r6,@r6
+sh2e	13f3	fdiv fr1,fr3
+sh2e	54f9	fcmp/eq fr5,fr9
+sh2e	a0f9	fadd fr10,fr9
+sh2e	376b	not r3,r11
+sh2e	ce01	mov.l @(r0,r12),r1
+sh2e	1ef7	fmac fr0,fr1,fr7
+sh2e	3c34	add r3,r4
+sh2e	4dff	fneg fr15
+sh2e	163a	cmp/hi r1,r10
+sh2e	59fc	fmov @r5+,fr12
+sh2e	3b24	or r3,r4
+sh2e	6a03	sts fpscr,r3
+sh2e	4a2c	xor r4,r12
+sh2e	472c	div0s r4,r12
+sh2e	1d66	extu.w r1,r6
+sh2e	67fa	fmov fr6,@(r0,r10)
+sh2e	146d	mov.b @r1+,r13
+sh2e	0f2a	muls.w r0,r10
+sh2e	8e2f	mulu.w r8,r15
+sh2e	8c6d	extu.b r8,r13
+sh2e	cc2f	cmp/str r12,r15
+sh2e	4f02	mac.l @r4+,@r2+
+sh2e	673e	cmp/gt r6,r14
+sh2e	5863	swap.b r5,r3
+sh2e	ff66	exts.w r15,r6
+sh2e	048d	bt.s 0x10102
+sh2e	27c3	trapa #39
+sh2e	0363	mov r0,r3
+sh2e	8bf3	fmov fr8,@-r3
+sh2e	cd0f	mov.w @(r0,r12),r15
+sh2e	3f39	addv r3,r9
+sh2e	02cd	and.b #2,@(r0,gbr)
+sh2e	c062	mov.b @r12,r2
+sh2e	06c2	mov.l r0,@(24,gbr)
+sh2e	e480	mov.b r0,@(4,r14)
+sh2e	1b46	tas.b @r6
+sh2e	f1fe	fsub fr15,fr14
+sh2e	fec4	mov.b @(254,gbr),r0
+sh2e	2849	shll16 r9
+sh2e	fdc1	mov.w r0,@(506,gbr)
+sh2e	148f	bf.s 0x10140
+sh2e	5088	cmp/eq #80,r0
+sh2e	c028	mov.b r12,@r8
+sh2e	c66c	mov.l @r12+,r12
+sh2e	1343	stc.l gbr,@-r3
+sh2e	254f	rotcr r15
+sh2e	5d23	xtrct r5,r3
+sh2e	0741	ldc.l @r1+,sr
+sh2e	ad3d	dmuls.l r10,r13
+sh2e	1a46	lds r6,macl
+sh2e	da3e	subc r13,r14
+sh2e	2742	ldc.l @r2+,vbr
+sh2e	8df5	fldi0 fr5
+sh2e	1837	sub r1,r7
+sh2e	5df0	fabs fr0
+sh2e	eb89	bt 0x1010c
+sh2e	2c0f	mov.b @(r0,r2),r15
+sh2e	020d	stc sr,r13
+sh2e	5245	sts.l fpul,@-r5
+sh2e	0e4c	ldc r12,sr
+sh2e	2e4e	ldc r14,vbr
+sh2e	0545	rotr r5
+sh2e	1e48	ldc r8,gbr
+sh2e	0841	shll2 r1
+sh2e	014b	shlr r11
+sh2e	0dff	fsts fpul,fr15
+sh2e	094a	shlr2 r10
+sh2e	2308	braf r8
+sh2e	2242	sts.l pr,@-r2
+sh2e	624e	sts.l fpscr,@-r14
+sh2e	264c	lds.l @r12+,pr
+sh2e	214e	shar r14
+sh2e	664a	lds.l @r10+,fpscr
+sh2e	0341	stc.l sr,@-r1
+sh2e	2444	rotcl r4
+sh2e	2a44	lds r4,pr
+sh2e	1247	sts.l macl,@-r7
+sh2e	2df3	float fpul,fr3
+sh2e	1a02	sts macl,r2
+sh2e	6a44	lds r4,fpscr
+sh2e	2941	shlr16 r1
+sh2e	1742	ldc.l @r2+,gbr
+sh2e	5640	lds.l @r0+,fpul
+sh2e	5a4e	lds r14,fpul
+sh2e	5a00	sts fpul,r0
+sh2e	044c	rotl r12
+sh2e	004a	shll r10
+sh2e	1201	stc gbr,r1
+sh2e	1044	dt r4
+sh2e	0242	sts.l mach,@-r2
+sh2e	1142	cmp/pz r2
+sh2e	0a0c	sts mach,r12
+sh2e	2b4b	jmp @r11
+sh2e	1df4	flds fr4,fpul
+sh2e	1543	cmp/pl r3
+sh2e	0648	lds.l @r8+,mach
+sh2e	2200	stc vbr,r0
+sh2e	0307	bsrf r7
+sh2e	3df3	ftrc fr3,fpul
+sh2e	1846	shll8 r6
+sh2e	2a03	sts pr,r3
+sh2e	0a41	lds r1,mach
+sh2e	1944	shlr8 r4
+sh2e	0b4a	jsr @r10
+sh2e	1900	div0u
+sh2e	0b00	rts
+sh2e	0900	nop
+sh2e	9df7	fldi1 fr7
+sh2e	2041	shal r1
+sh2e	1b00	sleep
+sh2e	0800	clrt
+sh2e	1800	sett
+sh2e	2800	clrmac
+sh2e	2b00	rte
+shdsp	429f	mov.w 0x10088,r15
+shdsp	73d1	mov.l 0x101d0,r1
+shdsp	568e	ldre 0x100b4
+shdsp	668c	ldrs 0x100d6
+shdsp	63c7	mova 0x10198,r0
+shdsp	66e6	mov #102,r6
+shdsp	73f4	movs.l a0,@-r4
+shdsp	344b	?
+shdsp	e5fd	?
+shdsp	884d	?
+shdsp	5045	?
+shdsp	5983	?
+shdsp	5d48	?
+shdsp	0130	?
+shdsp	1106	?
+shdsp	16fbb1a7	?
+shdsp	aafb3ac0	?
+shdsp	2dfbf3e9	?
+shdsp	0afb5dee	?
+shdsp	0ff829d7	?
+shdsp	e4f8e367	?
+shdsp	15fbfccd	?
+shdsp	95fb915a	?
+shdsp	27fb9026	?
+shdsp	f3fa9cf7	?
+shdsp	07f95b84	?
+shdsp	bdf948bc	?
+shdsp	1cf83807	?
+shdsp	99fb4fbf	?
+shdsp	0ffb6594	?
+shdsp	faf9225a	?
+shdsp	9cf96396	?
+shdsp	44f96d05	?
+shdsp	89fb6003	?
+shdsp	5dfbfaca	?
+shdsp	11fac713	?
+shdsp	36f979ee	?
+shdsp	c6fa6f5e	?
+shdsp	a1fbff8c	?
+shdsp	c9fac1c7	?
+shdsp	99f9bd5e	?
+shdsp	97f9ef88	?
+shdsp	29f8765e	?
+shdsp	bafa5f30	?
+shdsp	fcfa749c	?
+shdsp	e6fb4092	?
+shdsp	61fb78aa	?
+shdsp	8827	tst r8,r7
+shdsp	0fa0	bra 0x100c2
+shdsp	0061	mov.b @r0,r1
+shdsp	3667	mov.l @r3+,r7
+shdsp	7f4d	mac.w @r7+,@r13+
+shdsp	a116	mov.l r10,@(4,r6)
+shdsp	870a	mul.l r8,r10
+shdsp	1860	swap.b r1,r0
+shdsp	95b9	bsr 0xf3dc
+shdsp	305e	mov.l @(0,r3),r14
+shdsp	6279	add #98,r9
+shdsp	c5f0	movx.w @r4,x1 movy.w @r6,y1
+shdsp	326d	mov.l @r3,r13
+shdsp	8cf5	movs.w @r5+r8,x0
+shdsp	6502	mov.w r6,@(r0,r2)
+shdsp	9f0d	mac.l @r9+,@r13+
+shdsp	6568	mov.w @r6+,r8
+shdsp	3d60	extu.w r3,r0
+shdsp	7df6	movs.w a0,@r2+r8
+shdsp	0ff2	movx.w @r5+r8,x0 movy.w @r6+r9,y0
+shdsp	233a	cmp/ge r2,r10
+shdsp	c1c2	mov.l r0,@(772,gbr)
+shdsp	ef24	muls.w r14,r4
+shdsp	a028	mov.b r10,@r8
+shdsp	f922	and r15,r2
+shdsp	b238	cmp/hs r11,r8
+shdsp	3e0b	mov.l @(r0,r3),r11
+shdsp	b969	swap.w r11,r9
+shdsp	7ff4	movs.l a0,@r4+r8
+shdsp	6e45	ldc r5,rs
+shdsp	0122	mov.w r0,@r2
+shdsp	57f4	movs.l a1,@r4
+shdsp	faf3	movx.w a1,@r5+ movy.w a1,@r7+
+shdsp	0d21	xtrct r0,r1
+shdsp	c220	mov.l r12,@r0
+shdsp	483b	sub r4,r11
+shdsp	fb25	or r15,r5
+shdsp	42c9	and #66,r0
+shdsp	e460	mov.b @r14+,r0
+shdsp	d4c8	tst #212,r0
+shdsp	0a23	xor r0,r3
+shdsp	6282	setrc #98
+shdsp	78cf	or.b #120,@(r0,gbr)
+shdsp	dc2c	cmp/str r13,r12
+shdsp	2909	movt r9
+shdsp	5b64	neg r5,r4
+shdsp	b8c0	mov.b r0,@(184,gbr)
+shdsp	44ca	xor #68,r0
+shdsp	203f	cmp/eq r2,r15
+shdsp	2fc5	mov.w @(94,gbr),r0
+shdsp	eb3d	subv r14,r13
+shdsp	fc80	mov.b r0,@(12,r15)
+shdsp	21cc	tst.b #33,@(r0,gbr)
+shdsp	f730	cmp/gt r15,r0
+shdsp	49f2	movx.w @r5+,x0 movy.w @r6,y1
+shdsp	2602	mov.l r2,@(r0,r2)
+shdsp	ac6b	extu.b r10,r11
+shdsp	1748	ldc.l @r8+,gbr
+shdsp	83c3	trapa #131
+shdsp	0e2f	mulu.w r0,r15
+shdsp	71c4	mov.b @(113,gbr),r0
+shdsp	0632	cmp/hi r0,r2
+shdsp	ed3d	dmuls.l r14,r13
+shdsp	da8b	bf 0x100d4
+shdsp	9c8f	bf.s 0x1005a
+shdsp	fc33	add r15,r3
+shdsp	fbf3	movx.w a1,@r5+ movy.w a1,@r7+r9
+shdsp	3e34	addc r3,r4
+shdsp	2346	stc.l vbr,@-r6
+shdsp	ba61	negc r11,r1
+shdsp	a281	mov.w r0,@(4,r10)
+shdsp	7689	bt 0x1021c
+shdsp	7784	mov.b @(7,r7),r0
+shdsp	a4ce	xor.b #164,@(r0,gbr)
+shdsp	ad08	mov.w @(r0,r10),r8
+shdsp	4e6c	exts.b r4,r12
+shdsp	8cf2	movx.w @r5+r8,x1
+shdsp	3c07	mov.b @(r0,r3),r7
+shdsp	e167	mov.w @r14,r7
+shdsp	90c6	mov.l @(576,gbr),r0
+shdsp	44cd	and.b #68,@(r0,gbr)
+shdsp	2d8d	bt.s 0x1019e
+shdsp	0420	mov.b r0,@-r0
+shdsp	8366	mov r8,r6
+shdsp	6df1	movx.w a0,@r4+r8 movy.w @r7,y1
+shdsp	6a0c	sts dsr,r12
+shdsp	2d88	cmp/eq #45,r0
+shdsp	0847	shll2 r7
+shdsp	11cb	or #17,r0
+shdsp	ba0e	sts y1,r14
+shdsp	aa49	lds r9,y0
+shdsp	ef60	exts.w r14,r0
+shdsp	faf6	movs.l @r2+,a0g
+shdsp	66f2	movx.w a0,@r5 movy.w @r6+,y1
+shdsp	3df1	movx.w a0,@r4+r8 movy.w a0,@r7
+shdsp	87f4	movs.l x0,@r4
+shdsp	1ef3	movx.w @r5+r8,x0 movy.w a0,@r7+
+shdsp	df30	addv r13,r0
+shdsp	7cf5	movs.w @r5+r8,a0
+shdsp	ef85	mov.w @(30,r14),r0
+shdsp	13c1	mov.w r0,@(38,gbr)
+shdsp	6a3e	subc r6,r14
+shdsp	9644	lds.l @r4+,x1
+shdsp	9af6	movs.l @r2+,x1
+shdsp	b43f	div1 r11,r15
+shdsp	eff3	movx.w a1,@r5+r8 movy.w @r7+r9,y1
+shdsp	0af3	movx.w @r5+,x0 movy.w @r7+,y0
+shdsp	7405	mov.b r7,@(r0,r5)
+shdsp	0340	stc.l sr,@-r0
+shdsp	1760	not r1,r0
+shdsp	f5f1	movx.w a1,@r4 movy.w a1,@r7
+shdsp	2846	shll16 r6
+shdsp	0747	ldc.l @r7+,sr
+shdsp	1641	lds.l @r1+,macl
+shdsp	853a	dmulu.l r8,r10
+shdsp	634d	stc.l rs,@-r13
+shdsp	bff2	movx.w a1,@r5+r8 movy.w a0,@r6+r9
+shdsp	e4f7	movs.w @r3,m1
+shdsp	224d	sts.l pr,@-r13
+shdsp	462d	mov.l r4,@-r13
+shdsp	bff6	movs.l y1,@r2+r8
+shdsp	15f1	movx.w @r4,x0 movy.w a0,@r7
+shdsp	a4f7	movs.w @r3,y0
+shdsp	b726	div0s r11,r6
+shdsp	8ff4	movs.l x0,@r4+r8
+shdsp	2740	ldc.l @r0+,vbr
+shdsp	2b48	jmp @r8
+shdsp	2647	lds.l @r7+,pr
+shdsp	1a4e	lds r14,macl
+shdsp	114b	cmp/pz r11
+shdsp	19f2	movx.w @r5+,x0 movy.w a0,@r6
+shdsp	4bf2	movx.w @r5+,x0 movy.w @r6+r9,y1
+shdsp	b522	mov.w r11,@-r2
+shdsp	5e46	ldc r6,mod
+shdsp	9247	sts.l x1,@-r7
+shdsp	69f3	movx.w a0,@r5+ movy.w @r7,y1
+shdsp	f7f7	movs.l a0g,@r3
+shdsp	0e49	ldc r9,sr
+shdsp	1446	setrc r6
+shdsp	bef5	movs.l @r5+r8,y1
+shdsp	1e49	ldc r9,gbr
+shdsp	eaf1	movx.w a1,@r4+ movy.w @r7+,y1
+shdsp	624c	sts.l dsr,@-r12
+shdsp	6640	lds.l @r0+,dsr
+shdsp	2a44	lds r4,pr
+shdsp	7200	stc re,r0
+shdsp	a6f5	movs.l @r5,y0
+shdsp	2946	shlr16 r6
+shdsp	36f0	movx.w a0,@r4 movy.w a0,@r6+
+shdsp	5204	stc mod,r4
+shdsp	d2f4	movs.l @-r4,a1g
+shdsp	f0f5	movs.w @-r5,a0g
+shdsp	0940	shlr2 r0
+shdsp	1b46	tas.b @r6
+shdsp	120d	stc gbr,r13
+shdsp	7a45	lds r5,a0
+shdsp	12f0	movy.w a0,@r6+
+shdsp	76f7	movs.l @r3,a0
+shdsp	9af2	movx.w @r5+,x1 movy.w a0,@r6+
+shdsp	0305	bsrf r5
+shdsp	06f0	movx.w @r4,x0 movy.w @r6+,y0
+shdsp	8a04	sts x0,r4
+shdsp	6749	ldc.l @r9+,rs
+shdsp	1900	div0u
+shdsp	0147	shlr r7
+shdsp	baf6	movs.l @r2+,y1
+shdsp	1248	sts.l macl,@-r8
+shdsp	2e46	ldc r6,vbr
+shdsp	7245	sts.l a0,@-r5
+shdsp	8a4e	lds r14,x0
+shdsp	b1f6	movs.w y1,@-r2
+shdsp	55f6	movs.w a1,@r2
+shdsp	7bf6	movs.l a0,@r2+
+shdsp	e1f4	movs.w m1,@-r4
+shdsp	57f3	movx.w @r5,x0 movy.w a1,@r7+r9
+shdsp	04f0	movx.w @r4,x0
+shdsp	6207	stc rs,r7
+shdsp	88f0	movx.w @r4+,x1
+shdsp	5df0	movx.w @r4+r8,x0 movy.w a1,@r6
+shdsp	a3f4	movs.l y0,@-r4
+shdsp	d6f5	movs.l @r5,a1g
+shdsp	a64f	lds.l @r15+,y0
+shdsp	1046	dt r6
+shdsp	1844	shll8 r4
+shdsp	cbf6	movs.l m0,@r2+
+shdsp	0b4c	jsr @r12
+shdsp	0208	stc sr,r8
+shdsp	7643	lds.l @r3+,a0
+shdsp	85f4	movs.w x0,@r4
+shdsp	f5f6	movs.w a0g,@r2
+shdsp	9bf0	movx.w @r4+,x1 movy.w a0,@r6+r9
+shdsp	1ff0	movx.w @r4+r8,x0 movy.w a0,@r6+r9
+shdsp	134e	stc.l gbr,@-r14
+shdsp	51f6	movs.w a1,@-r2
+shdsp	8ef6	movs.l @r2+r8,x0
+shdsp	a2f7	movs.l @-r3,y0
+shdsp	41f1	movy.w @r7,y1
+shdsp	aef3	movx.w a1,@r5+r8 movy.w @r7+,y0
+shdsp	81f6	movs.w x0,@-r2
+shdsp	98f6	movs.w @r2+,x1
+shdsp	dbf5	movs.l a1g,@r5+
+shdsp	6a47	lds r7,dsr
+shdsp	fef4	movs.l @r4+r8,a0g
+shdsp	4df0	movx.w @r4+r8,x0 movy.w @r6,y1
+shdsp	7e4d	ldc r13,re
+shdsp	0900	nop
+shdsp	84f5	movs.w @r5,x0
+shdsp	eaf6	movs.l @r2+,m1
+shdsp	a5f6	movs.w y0,@r2
+shdsp	d3f4	movs.l a1g,@-r4
+shdsp	0a0f	sts mach,r15
+shdsp	7a07	sts a0,r7
+shdsp	2a04	sts pr,r4
+shdsp	0800	clrt
+shdsp	0b00	rts
+shdsp	b7f2	movx.w a1,@r5 movy.w a0,@r6+r9
+shdsp	b24a	sts.l y1,@-r10
+shdsp	74f4	movs.w @r4,a0
+shdsp	87f0	movx.w @r4,x1 movy.w @r6+r9,y0
+shdsp	a8f6	movs.w @r2+,y0
+shdsp	adf7	movs.w y0,@r3+r8
+shdsp	2204	stc vbr,r4
+shdsp	2048	shal r8
+shdsp	5340	stc.l mod,@-r0
+shdsp	5749	ldc.l @r9+,mod
+shdsp	c3f6	movs.l m0,@-r2
+shdsp	9bf7	movs.l x1,@r3+
+shdsp	acf0	movx.w a1,@r4+r8
+shdsp	99f5	movs.w x1,@r5+
+shdsp	83f7	movs.l x0,@-r3
+shdsp	acf4	movs.w @r4+r8,y0
+shdsp	f9f6	movs.w a0g,@r2+
+shdsp	24f2	movx.w a0,@r5
+shdsp	774b	ldc.l @r11+,re
+shdsp	f8f4	movs.w @r4+,a0g
+shdsp	f9f0	movx.w a1,@r4+ movy.w a1,@r6
+shdsp	bef3	movx.w a1,@r5+r8 movy.w a0,@r7+
+shdsp	0447	rotl r7
+shdsp	edf6	movs.w m1,@r2+r8
+shdsp	0543	rotr r3
+shdsp	b0f4	movs.w @-r4,y1
+shdsp	02f1	movy.w @r7+,y0
+shdsp	0ef0	movx.w @r4+r8,x0 movy.w @r6+,y0
+shdsp	c9f5	movs.w m0,@r5+
+shdsp	92f7	movs.l @-r3,x1
+shdsp	244b	rotcl r11
+shdsp	e0f5	movs.w @-r5,m1
+shdsp	0048	shll r8
+shdsp	65f3	movx.w a0,@r5 movy.w @r7,y1
+shdsp	79f6	movs.w a0,@r2+
+shdsp	2140	shar r0
+shdsp	78f4	movs.w @r4+,a0
+shdsp	cff5	movs.l m0,@r5+r8
+shdsp	d4f7	movs.w @r3,a1g
+shdsp	e7f7	movs.l m1,@r3
+shdsp	2306	braf r6
+shdsp	e5f4	movs.w m1,@r4
+shdsp	dcf7	movs.w @r3+r8,a1g
+shdsp	cef5	movs.l @r5+r8,m0
+shdsp	e6f6	movs.l @r2,m1
+shdsp	2549	rotcr r9
+shdsp	2800	clrmac
+shdsp	27f3	movx.w a0,@r5 movy.w @r7+r9,y0
+shdsp	2bf3	movx.w a0,@r5+ movy.w @r7+r9,y0
+shdsp	7348	stc.l re,@-r8
+shdsp	70f5	movs.w @-r5,a0
+shdsp	7ef4	movs.l @r4+r8,a0
+shdsp	86f7	movs.l @r3,x0
+shdsp	e8f5	movs.w @r5+,m1
+shdsp	1800	sett
+shdsp	0644	lds.l @r4+,mach
+shdsp	194c	shlr8 r12
+shdsp	a9f6	movs.w y0,@r2+
+shdsp	0247	sts.l mach,@-r7
+shdsp	1a03	sts macl,r3
+shdsp	1549	cmp/pl r9
+shdsp	a7f5	movs.l y0,@r5
+shdsp	fff6	movs.l a0g,@r2+r8
+shdsp	ecf6	movs.w @r2+r8,m1
+shdsp	72f6	movs.l @-r2,a0
+shdsp	0a40	lds r0,mach
+shdsp	d1f5	movs.w a1g,@-r5
+shdsp	96f2	movx.w @r5,x1 movy.w a0,@r6+
+shdsp	13f0	movy.w a0,@r6+r9
+shdsp	7af7	movs.l @r3+,a0
+shdsp	9df6	movs.w x1,@r2+r8
+shdsp	bbf4	movs.l y1,@r4+
+shdsp	43f1	movy.w @r7+r9,y1
+shdsp	80f6	movs.w @-r2,x0
+shdsp	28f0	movx.w a0,@r4+
+shdsp	00f0	nopx nopy
+shdsp	1b00	sleep
+shdsp	fdf5	movs.w a0g,@r5+r8
+shdsp	e2f5	movs.l @-r5,m1
+shdsp	11f1	movy.w a0,@r7
+shdsp	2b00	rte
+shdsp	a6fa38a7	dcf pxor x0,m1,x0 movx.w a1,@r5 movy.w @r6+,y0
+shdsp	6dfa1477	padd x0,y1,x0 pmuls x1,a1,m1 movx.w a0,@r5+r8 movy.w @r6,y1
+shdsp	7bf90ecd	psts mach,m1 movx.w a0,@r4+ movy.w a1,@r7+r9
+shdsp	67faf707	pshl #-1,a0 movx.w a0,@r5 movy.w @r6+r9,y1
+shdsp	1ffa2fa5	pxor x0,m0,a0g movx.w @r5+r8,x0 movy.w a0,@r6+r9
+shdsp	3af98f12	psha #40,a0g movx.w a0,@r4+ movy.w a0,@r7+
+shdsp	6dfae16c	psub a1,m0,y0 pmuls a1,y0,m0 movx.w a0,@r5+r8 movy.w @r6,y1
+shdsp	adf99ea2	dct psub a0,y1,m1 movx.w a1,@r4+r8 movy.w @r7,y0
+shdsp	1ffa97a6	dct pxor a0,y1,a0 movx.w @r5+r8,x0 movy.w a0,@r6+r9
+shdsp	bdf9af96	dct pand a0,m0,a0g movx.w a1,@r4+r8 movy.w a0,@r7
+shdsp	aafacbcb	dcf pneg a1,y1 movx.w a1,@r5+ movy.w @r6+,y0
+shdsp	aff97f91	psha x1,m1,a0g movx.w a1,@r4+r8 movy.w @r7+r9,y0
+shdsp	09f82c97	dcf pand x0,m0,m0 movx.w @r4+,x0 movy.w @r6,y0
+shdsp	f7fa0ddd	psts macl,a1g movx.w a1,@r5 movy.w a1,@r6+r9
+shdsp	45f81b92	dct psha x0,y1,y1 movx.w @r4,x0 movy.w @r6,y1
+shdsp	59f8d7b6	dct por a1,y1,a0 movx.w @r4+,x0 movy.w a1,@r6
+shdsp	b6f9dba1	psub a1,y1,y1 movx.w a1,@r4 movy.w a0,@r7+
+shdsp	faf90cbb	dcf pinc y0,m0 movx.w a1,@r4+ movy.w a1,@r7+
+shdsp	55f9f7b3	dcf padd a1,m1,a0 movx.w @r4,x0 movy.w a1,@r7
+shdsp	01f86174	padd x1,m0,y0 pmuls x1,y0,m0 movy.w @r6,y0
+shdsp	08fa3517	psha #-13,a1 movx.w @r5+,x0
+shdsp	28fa0901	pshl #16,x1 movx.w a0,@r5+
+shdsp	8cfa7f66	psub x1,m1,a1 pmuls x1,x0,a1 movx.w @r5+r8,x1
+shdsp	8cfaebb1	padd a1,m0,y1 movx.w @r5+r8,x1
+shdsp	2bf945b5	por x1,y0,a1 movx.w a0,@r4+ movy.w @r7+r9,y0
+shdsp	1afac895	pand a1,y0,x0 movx.w @r5+,x0 movy.w a0,@r6+
+shdsp	cff99b83	dcf pshl a0,y1,y1 movx.w @r4+r8,x1 movy.w @r7+r9,y1
+shdsp	2bf93baa	dct pdec m1,y1 movx.w a0,@r4+ movy.w @r7+r9,y0
+shdsp	1afaa8a3	dcf psub a0,m0,x0 movx.w @r5+,x0 movy.w a0,@r6+
+shdsp	b9fa08ed	plds x0,mach movx.w a1,@r5+ movy.w a0,@r6
+shdsp	55fa4ed9	pcopy x1,m1 movx.w @r5,x0 movy.w a1,@r6
+shdsp	36fb3bbf	dcf pdmsb m1,y1 movx.w a0,@r5 movy.w a0,@r7+
+shdsp	37f8b8a4	pwsb a0,m1,x0 movx.w a0,@r4 movy.w a0,@r6+r9
+shdsp	0ffbc7c9	pneg a1,a0 movx.w @r5+r8,x0 movy.w @r7+r9,y0
+shdsp	d9fa4c99	pinc x1,m0 movx.w @r5+,x1 movy.w a1,@r6
+shdsp	8ffa4ba0	psubc x1,y0,y1 movx.w @r5+r8,x1 movy.w @r6+r9,y0
+shdsp	49fa5993	dcf psha x1,y1,x1 movx.w @r5+,x0 movy.w @r6,y1
+shdsp	5df809a8	pabs y0,x1 movx.w @r4+r8,x0 movy.w a1,@r6
+shdsp	0cfa3abb	dcf pinc m1,y0 movx.w @r5+r8,x0
+shdsp	28f80adb	dcf pcopy x0,y0 movx.w a0,@r4+
+shdsp	11f80fde	dct psts macl,a0g movy.w a0,@r6
+shdsp	eff90582	dct pshl x0,y0,a1 movx.w a1,@r4+r8 movy.w @r7+r9,y1
+shdsp	1ffab9b1	padd a0,m1,x1 movx.w @r5+r8,x0 movy.w a0,@r6+r9
+shdsp	a6f8f7b0	paddc a1,m1,a0 movx.w a1,@r4 movy.w @r6+,y0
+shdsp	27fb4c9a	dct pinc x1,m0 movx.w a0,@r5 movy.w @r7+r9,y0
+shdsp	9ffa1d81	pshl x0,y1,a1g movx.w @r5+r8,x1 movy.w a0,@r6+r9
+shdsp	3afa2abd	pdmsb m0,y0 movx.w a0,@r5+ movy.w a0,@r6+
+shdsp	3dfbfbb4	pwad a1,m1,y1 movx.w a0,@r5+r8 movy.w a0,@r7
+shdsp	5df878b2	dct padd x1,m1,x0 movx.w @r4+r8,x0 movy.w a1,@r6
+shdsp	17f90adf	dcf psts macl,y0 movx.w @r4,x0 movy.w a0,@r7+r9
+shdsp	d5fa9cb7	dcf por a0,y1,m0 movx.w @r5,x1 movy.w a1,@r6
+shdsp	4af815be	dct pdmsb y1,a1 movx.w @r4+,x0 movy.w @r6+,y1
+shdsp	e7f91fab	dcf pdec y1,a0g movx.w a1,@r4 movy.w @r7+r9,y1
+shdsp	01f92db9	pinc m0,a1g movy.w @r7,y0
+shdsp	79f90bde	dct psts macl,y1 movx.w a0,@r4+ movy.w a1,@r7
+shdsp	41f865a1	psub x1,m0,a1 movy.w @r6,y1
+shdsp	04fa7b81	pshl x1,m1,y1 movx.w @r5,x0
+shdsp	8cfaec95	pand a1,m0,m0 movx.w @r5+r8,x1
+shdsp	11f8fd96	dct pand a1,m1,a1g movy.w a0,@r6
+shdsp	8afa2bb8	prnd m0,y1 movx.w @r5+,x1 movy.w @r6+,y0
+shdsp	5dfb19fa	dct pcopy y1,x1 movx.w @r5+r8,x0 movy.w a1,@r7
+shdsp	a6fa2aa9	pdec m0,y0 movx.w a1,@r5 movy.w @r6+,y0
+shdsp	09f805ea	dct pneg y0,a1 movx.w @r4+,x0 movy.w @r6,y0
+shdsp	8dfb0bce	dct psts mach,y1 movx.w @r5+r8,x1 movy.w @r7,y0
+shdsp	a5f93ffb	dcf pcopy m1,a0g movx.w a1,@r4 movy.w @r7,y0
+shdsp	fff8b084	pcmp a0,m1 movx.w a1,@r4+r8 movy.w a1,@r6+r9
+shdsp	9dfb09ee	dct plds x1,mach movx.w @r5+r8,x1 movy.w a0,@r7
+shdsp	41f928a3	dcf psub x0,m0,x0 movy.w @r7,y1
+shdsp	a4facda5	pxor a1,y0,a1g movx.w a1,@r5
+shdsp	4af9088d	pclr x0 movx.w @r4+,x0 movy.w @r7+,y1
+shdsp	a4f838fa	dct pcopy m1,x0 movx.w a1,@r4
+shdsp	41f90c45	pmuls x1,y1,a1 movy.w @r7,y1
+shdsp	88fa05aa	dct pdec y0,a1 movx.w @r5+,x1
+shdsp	01f909bd	pdmsb y0,x1 movy.w @r7,y0
+shdsp	51f9beb5	por a0,m1,m1 movy.w a1,@r7
+shdsp	51f807ed	plds a0,mach movy.w a1,@r6
+shdsp	2cf899b4	pwad a0,y1,x1 movx.w a0,@r4+r8
+shdsp	67f805fe	dct plds a1,macl movx.w a0,@r4 movy.w @r6+r9,y1
+shdsp	07f80449	pmuls y0,y1,m1 movx.w @r4,x0 movy.w @r6+r9,y0
+shdsp	7bfb0c8f	dcf pclr m0 movx.w a0,@r5+ movy.w a1,@r7+r9
+shdsp	47f809cf	dcf psts mach,x1 movx.w @r4,x0 movy.w @r6+r9,y1
+shdsp	88fa6db0	paddc x1,m0,a1g movx.w @r5+,x1
+shdsp	41f91f83	dcf pshl x0,y1,a0g movy.w @r7,y1
+shdsp	a4f83aeb	dcf pneg m1,y0 movx.w a1,@r4
+shdsp	42f8a5b6	dct por a0,m0,a1 movy.w @r6+,y1
+shdsp	12f818be	dct pdmsb y1,x0 movy.w a0,@r6+
+shdsp	88fa8c9f	dcf pdmsb a0,m0 movx.w @r5+,x1
+shdsp	11f90ba9	pdec y0,y1 movy.w a0,@r7
+shdsp	42f98aca	dct pneg a0,y0 movy.w @r7+,y1
+shdsp	a4fa2592	dct psha x0,m0,a1 movx.w a1,@r5
+shdsp	0cfa25ba	dct pinc m0,a1 movx.w @r5+r8,x0
+shdsp	52f8e7a6	dct pxor a1,m0,a0 movy.w a1,@r6+
+shdsp	11f86b82	dct pshl x1,m0,y1 movy.w a0,@r6
+shdsp	53f82e91	psha x0,m0,m1 movy.w a1,@r6+r9
+shdsp	a8faacb7	dcf por a0,m0,m0 movx.w a1,@r5+
+shdsp	51f90df9	pcopy y0,a1g movy.w a1,@r7
+shdsp	01f8d993	dcf psha a1,y1,x1 movy.w @r6,y0
+shdsp	51f9f9a4	pwsb a1,m1,x1 movy.w a1,@r7
+shdsp	08fa4988	pabs x1,x1 movx.w @r5+,x0
+shdsp	42f948a2	dct psub x1,y0,x0 movy.w @r7+,y1
+shdsp	04fa458b	dcf pdec x1,a1 movx.w @r5,x0
+shdsp	2ffb0fef	dcf plds a0g,mach movx.w a0,@r5+r8 movy.w @r7+r9,y0
+shdsp	11f86da7	dcf pxor x1,m0,a1g movy.w a0,@r6
+shdsp	03f808e9	pneg y0,x0 movy.w @r6+r9,y0
+shdsp	24f805ee	dct plds a1,mach movx.w a0,@r4
+shdsp	24f82fa0	psubc x0,m0,a0g movx.w a0,@r4
+shdsp	8cfad5b2	dct padd a1,y1,a1 movx.w @r5+r8,x1
+shdsp	00f85373	padd x1,y1,a1 pmuls x0,a1,m0
+shdsp	00f83f81	pshl x0,m1,a0g
+shdsp	00f8d962	psub a1,y1,y0 pmuls x0,x0,a0
+shdsp	00f8e7a4	pwsb a1,m0,a0
+shdsp	00f8cdb1	padd a1,y0,a1g
+shdsp	00f84f92	dct psha x1,y0,a0g
+shdsp	00f82bb7	dcf por x0,m0,y1
+shdsp	3bfa0dff	dcf plds a1g,macl movx.w a0,@r5+ movy.w a0,@r6+r9
+shdsp	24f839b8	prnd m1,x1 movx.w a0,@r4
+shdsp	d5fb0cfd	plds m0,macl movx.w @r5,x1 movy.w a1,@r7
+shdsp	28fa09fe	dct plds x1,macl movx.w a0,@r5+
+shdsp	2cf8f797	dcf pand a1,m1,a0 movx.w a0,@r4+r8
+shdsp	04fa0bcd	psts mach,y1 movx.w @r5,x0
+shdsp	acf8fcb3	dcf padd a1,m1,m0 movx.w a1,@r4+r8
+shdsp	2cf809cf	dcf psts mach,x1 movx.w a0,@r4+r8
+sh2	c0d1	mov.l 0x10304,r1
+sh2	af8e	?
+sh2	5d8c	?
+sh2	ca8e	?
+sh2	aa95	mov.w 0x10160,r5
+sh2	b3c7	mova 0x102d8,r0
+sh2	8ffd	?
+sh2	09fd	?
+sh2	3ffe	?
+sh2	0cf5	?
+sh2	5f8a	?
+sh2	c4f1	?
+sh2	c00f	?
+sh2	95f0	?
+sh2	da49	?
+sh2	0906	?
+sh2	fbfa	?
+sh2	97fb	?
+sh2	b041	?
+sh2	574c	?
+sh2	34f0	?
+sh2	dd4c	?
+sh2	078a	?
+sh2	eb03	?
+sh2	8df8	?
+sh2	3e4a	?
+sh2	954a	?
+sh2	784b	?
+sh2	edfe	?
+sh2	dcf1	?
+sh2	6133	?
+sh2	4986	?
+sh2	b64d	?
+sh2	f8f3	?
+sh2	4643	?
+sh2	d543	?
+sh2	9f86	?
+sh2	524e	?
+sh2	6647	?
+sh2	a13d	?
+sh2	dcf0	?
+sh2	d00b	?
+sh2	7909	?
+sh2	e4cb	or #228,r0
+sh2	271b	mov.l r2,@(28,r11)
+sh2	f6a7	bra 0x1104a
+sh2	4d7c	add #77,r12
+sh2	ee68	exts.b r14,r8
+sh2	e5b4	bsr 0x10a2e
+sh2	d86e	swap.b r13,r14
+sh2	73e5	mov #115,r5
+sh2	0e0b	mov.l @(r0,r0),r11
+sh2	a2c1	mov.w r0,@(324,gbr)
+sh2	862d	mov.l r8,@-r13
+sh2	1a68	negc r1,r8
+sh2	4553	mov.l @(20,r4),r3
+sh2	f067	mov.b @r15,r7
+sh2	6c0b	mov.b @(r0,r6),r11
+sh2	8f45	mac.w @r8+,@r5+
+sh2	cd63	extu.w r12,r3
+sh2	50c2	mov.l r0,@(320,gbr)
+sh2	f48f	bf.s 0x10066
+sh2	b8c0	mov.b r0,@(184,gbr)
+sh2	d989	bt 0x10034
+sh2	114e	cmp/pz r14
+sh2	9c2a	cmp/str r9,r10
+sh2	cf3c	addv r12,r12
+sh2	5769	not r5,r9
+sh2	8f28	muls.w r8,r8
+sh2	4729	div0s r4,r9
+sh2	433c	cmp/ge r4,r12
+sh2	5584	mov.b @(5,r5),r0
+sh2	9bc4	mov.b @(155,gbr),r0
+sh2	0a3c	subc r0,r12
+sh2	3081	mov.w r0,@(0,r3)
+sh2	1dc9	and #29,r0
+sh2	d638	cmp/hi r13,r8
+sh2	17c5	mov.w @(46,gbr),r0
+sh2	b60d	mov.l r11,@(r0,r13)
+sh2	e739	cmp/gt r14,r9
+sh2	d402	mov.b r13,@(r0,r2)
+sh2	fc3c	add r15,r12
+sh2	412d	mov.w r4,@r13
+sh2	f463	mov.b @r15+,r3
+sh2	9237	cmp/hs r9,r7
+sh2	7a23	xor r7,r3
+sh2	4820	tst r4,r0
+sh2	5d32	dmuls.l r5,r2
+sh2	850b	mov.w r8,@(r0,r11)
+sh2	c963	swap.w r12,r3
+sh2	d18b	bf 0x1005a
+sh2	556d	mov.w @r5+,r13
+sh2	014f	shlr r15
+sh2	074b	ldc.l @r11+,sr
+sh2	7d25	xtrct r7,r5
+sh2	0525	mov.w r0,@-r5
+sh2	2660	mov.l @r2+,r0
+sh2	a5cd	and.b #165,@(r0,gbr)
+sh2	9703	mul.l r9,r3
+sh2	db67	neg r13,r7
+sh2	6b3b	subv r6,r11
+sh2	2048	shal r8
+sh2	922f	mov.l r9,@r15
+sh2	8e29	mulu.w r8,r9
+sh2	1428	mov.b r1,@-r8
+sh2	e98d	bt.s 0x100a8
+sh2	303a	cmp/eq r3,r10
+sh2	094e	shlr2 r14
+sh2	9e33	addc r9,r3
+sh2	1849	shll8 r9
+sh2	783b	sub r7,r11
+sh2	33cc	tst.b #51,@(r0,gbr)
+sh2	9f06	mac.l @r9+,@r6+
+sh2	8927	and r8,r7
+sh2	ad0d	mov.w @(r0,r10),r13
+sh2	7f69	exts.w r7,r9
+sh2	a02e	mov.b r10,@r14
+sh2	216e	mov.w @r2,r14
+sh2	2e41	ldc r1,vbr
+sh2	1b88	cmp/eq #27,r0
+sh2	f0cf	or.b #240,@(r0,gbr)
+sh2	c685	mov.w @(12,r12),r0
+sh2	2442	rotcl r2
+sh2	c2c8	tst #194,r0
+sh2	5532	dmulu.l r5,r2
+sh2	e4ca	xor #228,r0
+sh2	0a4a	lds r10,mach
+sh2	0301	bsrf r1
+sh2	2b4a	jmp @r10
+sh2	2641	lds.l @r1+,pr
+sh2	b5c3	trapa #181
+sh2	99ce	xor.b #153,@(r0,gbr)
+sh2	8a80	mov.b r0,@(10,r8)
+sh2	1267	mov.l @r1,r7
+sh2	2438	div1 r2,r8
+sh2	9363	mov r9,r3
+sh2	e3c6	mov.l @(908,gbr),r0
+sh2	0544	rotr r4
+sh2	1342	stc.l gbr,@-r2
+sh2	1b42	tas.b @r2
+sh2	214e	shar r14
+sh2	254a	rotcr r10
+sh2	4c61	extu.b r4,r1
+sh2	0041	shll r1
+sh2	0a09	sts mach,r9
+sh2	120a	stc gbr,r10
+sh2	274e	ldc.l @r14+,vbr
+sh2	044b	rotl r11
+sh2	2a4a	lds r10,pr
+sh2	284d	shll16 r13
+sh2	9b2e	or r9,r14
+sh2	1741	ldc.l @r1+,gbr
+sh2	1542	cmp/pl r2
+sh2	034f	stc.l sr,@-r15
+sh2	084a	shll2 r10
+sh2	0645	lds.l @r5+,mach
+sh2	124d	sts.l macl,@-r13
+sh2	2a0a	sts pr,r10
+sh2	2943	shlr16 r3
+sh2	0209	stc sr,r9
+sh2	1949	shlr8 r9
+sh2	1a08	sts macl,r8
+sh2	0240	sts.l mach,@-r0
+sh2	1a48	lds r8,macl
+sh2	2907	movt r7
+sh2	230e	braf r14
+sh2	2201	stc vbr,r1
+sh2	2246	sts.l pr,@-r6
+sh2	2347	stc.l vbr,@-r7
+sh2	1e41	ldc r1,gbr
+sh2	104e	dt r14
+sh2	0e43	ldc r3,sr
+sh2	0b47	jsr @r7
+sh2	2b00	rte
+sh2	1900	div0u
+sh2	1646	lds.l @r6+,macl
+sh2	0900	nop
+sh2	2800	clrmac
+sh2	1b00	sleep
+sh2	0b00	rts
+sh2	1800	sett
+sh2	0800	clrt
+sh1	2e8e	?
+sh1	5490	mov.w 0x100ae,r0
+sh1	69da	mov.l 0x101ac,r10
+sh1	34c7	mova 0x100d8,r0
+sh1	1612	mov.l r1,@(24,r2)
+sh1	6243	?
+sh1	f132	?
+sh1	2af1	?
+sh1	d582	?
+sh1	8139	?
+sh1	830a	?
+sh1	8cf4	?
+sh1	1586	?
+sh1	7bfc	?
+sh1	e2f7	?
+sh1	9df5	?
+sh1	3cf0	?
+sh1	d249	?
+sh1	930e	?
+sh1	088d	?
+sh1	a902	?
+sh1	4bf6	?
+sh1	374b	?
+sh1	4949	?
+sh1	eb0e	?
+sh1	b347	?
+sh1	ec4b	?
+sh1	f008	?
+sh1	01f5	?
+sh1	9df6	?
+sh1	8f05	?
+sh1	fb43	?
+sh1	4642	?
+sh1	a800	?
+sh1	0304	?
+sh1	8909	?
+sh1	518f	?
+sh1	fd32	?
+sh1	c841	?
+sh1	0af9	?
+sh1	cb46	?
+sh1	9e49	?
+sh1	868f	?
+sh1	4787	?
+sh1	616b	mov.w @r6,r11
+sh1	6825	tst r6,r5
+sh1	49ab	bra 0xf6f2
+sh1	1204	stc gbr,r4
+sh1	5b57	mov.l @(44,r5),r7
+sh1	44c8	tst #68,r0
+sh1	a633	cmp/hi r10,r3
+sh1	2333	cmp/ge r2,r3
+sh1	0861	swap.b r0,r1
+sh1	fc74	add #-4,r4
+sh1	e3c4	mov.b @(227,gbr),r0
+sh1	7439	div1 r7,r9
+sh1	5cb1	bsr 0x1032c
+sh1	a22e	mov.l r10,@r14
+sh1	91c0	mov.b r0,@(145,gbr)
+sh1	e4e3	mov #-28,r3
+sh1	5428	mov.b r5,@-r8
+sh1	3b67	neg r3,r7
+sh1	272b	div0s r2,r11
+sh1	0d06	mov.w @(r0,r0),r6
+sh1	5506	mov.w r5,@(r0,r6)
+sh1	2a09	sts pr,r9
+sh1	9237	cmp/hs r9,r7
+sh1	8028	mov.b r8,@r8
+sh1	7bc2	mov.l r0,@(492,gbr)
+sh1	ba69	negc r11,r9
+sh1	2c36	add r2,r6
+sh1	8926	and r8,r6
+sh1	0b88	cmp/eq #11,r0
+sh1	4763	not r4,r3
+sh1	ac02	mov.b @(r0,r10),r2
+sh1	9d67	extu.w r9,r7
+sh1	0833	sub r0,r3
+sh1	08cf	or.b #8,@(r0,gbr)
+sh1	6ac6	mov.l @(424,gbr),r0
+sh1	e2ca	xor #226,r0
+sh1	1a08	sts macl,r8
+sh1	db3f	subv r13,r15
+sh1	2d23	xtrct r2,r3
+sh1	be38	addc r11,r8
+sh1	75c1	mov.w r0,@(234,gbr)
+sh1	61c3	trapa #97
+sh1	5b25	or r5,r5
+sh1	fbce	xor.b #251,@(r0,gbr)
+sh1	7c65	extu.b r7,r5
+sh1	8f4d	mac.w @r8+,@r13+
+sh1	a607	mov.l r10,@(r0,r7)
+sh1	6dc5	mov.w @(218,gbr),r0
+sh1	6681	mov.w r0,@(12,r6)
+sh1	74c9	and #116,r0
+sh1	b40e	mov.b r11,@(r0,r14)
+sh1	ba26	xor r11,r6
+sh1	6367	mov r6,r7
+sh1	1665	mov.l @r1+,r5
+sh1	4124	mov.w r4,@r4
+sh1	2a31	subc r2,r1
+sh1	2901	movt r1
+sh1	bd89	bt 0x10048
+sh1	7684	mov.b @(6,r7),r0
+sh1	4e69	exts.b r4,r9
+sh1	9e26	mulu.w r9,r6
+sh1	dc8b	bf 0x1008e
+sh1	4031	cmp/eq r4,r1
+sh1	b625	mov.l r11,@-r5
+sh1	0f25	muls.w r0,r5
+sh1	b465	mov.b @r11+,r5
+sh1	0841	shll2 r1
+sh1	696b	swap.w r6,r11
+sh1	a522	mov.w r10,@-r2
+sh1	226e	mov.l @r2,r14
+sh1	ec25	cmp/str r14,r5
+sh1	6785	mov.w @(14,r6),r0
+sh1	164e	lds.l @r14+,macl
+sh1	5737	cmp/gt r5,r7
+sh1	220c	stc vbr,r12
+sh1	7fcd	and.b #127,@(r0,gbr)
+sh1	3e03	mov.l @(r0,r3),r3
+sh1	2f32	addv r2,r2
+sh1	c562	mov.w @r12+,r2
+sh1	1140	cmp/pz r0
+sh1	0a4d	lds r13,mach
+sh1	4dcc	tst.b #77,@(r0,gbr)
+sh1	70cb	or #112,r0
+sh1	606c	mov.b @r6,r12
+sh1	2245	sts.l pr,@-r5
+sh1	174d	ldc.l @r13+,gbr
+sh1	0943	shlr2 r3
+sh1	8580	mov.b r0,@(5,r8)
+sh1	2f6c	exts.w r2,r12
+sh1	2345	stc.l vbr,@-r5
+sh1	204e	shal r14
+sh1	0348	stc.l sr,@-r8
+sh1	194a	shlr8 r10
+sh1	244c	rotcl r12
+sh1	294a	shlr16 r10
+sh1	0647	lds.l @r7+,mach
+sh1	1800	sett
+sh1	2543	rotcr r3
+sh1	0b45	jsr @r5
+sh1	1a4f	lds r15,macl
+sh1	0e43	ldc r3,sr
+sh1	004e	shll r14
+sh1	2b00	rte
+sh1	264b	lds.l @r11+,pr
+sh1	0741	ldc.l @r1+,sr
+sh1	0447	rotl r7
+sh1	0545	rotr r5
+sh1	2749	ldc.l @r9+,vbr
+sh1	184c	shll8 r12
+sh1	1245	sts.l macl,@-r5
+sh1	2a46	lds r6,pr
+sh1	014e	shlr r14
+sh1	2b45	jmp @r5
+sh1	134d	stc.l gbr,@-r13
+sh1	1b47	tas.b @r7
+sh1	154b	cmp/pl r11
+sh1	284e	shll16 r14
+sh1	0b00	rts
+sh1	2144	shar r4
+sh1	0244	sts.l mach,@-r4
+sh1	0200	stc sr,r0
+sh1	0a0c	sts mach,r12
+sh1	1e4f	ldc r15,gbr
+sh1	2e45	ldc r5,vbr
+sh1	1b00	sleep
+sh1	0900	nop
+sh1	2800	clrmac
+sh1	1900	div0u
+sh1	0800	clrt

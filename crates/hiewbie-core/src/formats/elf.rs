@@ -119,14 +119,14 @@ impl Executable {
     }
 
     pub(crate) fn is_function_descriptor(&self, offset: FileOffset) -> bool {
-        if self.elf_sections.is_empty() {
-            // Without section headers only the segment tells data from code.
-            return self.is_powerpc64()
-                && self
-                    .regions
-                    .iter()
-                    .find(|region| region.file.contains(offset))
-                    .is_some_and(|region| !region.executable);
+        // Without section headers only the segment tells data from code.
+        let powerpc64 = self.is_powerpc64() && self.elf_sections.is_empty();
+        if powerpc64 || self.is_ia64_image() {
+            return self
+                .regions
+                .iter()
+                .find(|region| region.file.contains(offset))
+                .is_some_and(|region| !region.executable);
         }
         self.function_descriptors()
             .is_some_and(|range| range.contains(offset))

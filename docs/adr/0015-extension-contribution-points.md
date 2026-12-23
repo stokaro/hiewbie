@@ -175,14 +175,18 @@ and stays when the plugin is loaded again. Without the plugin the file behaves
 as before. COFF object files are not a format that hiewbie opens, so `pe` does
 not cover them.
 
-A module may also export `hiewbie_profile(decoder: i32, format: i32, machine:
-i32, subtype: i32, flags: i32, layout: i32) -> i32` to choose the profile from
-the header. The host calls it once for a file that a `machine=` line claims.
-`format` is 1 for ELF, 2 for PE and TE and 3 for Mach-O. `subtype` is the
-Mach-O `cpusubtype`, otherwise 0. `flags` is `e_flags`, the COFF
-characteristics or the Mach-O flags. Bit 0 of `layout` is set for a 64-bit
-format and bit 1 for a big-endian one. The result is the position of a `cpu=`
-line of the decoder, or -1 for the profile of the `machine=` line. Any other
+A module may also export
+`hiewbie_profile(decoder: i32, format: i32, machine: i32, subtype: i32, flags: i32, layout: i32) -> i32`
+to choose the profile from the header. The host calls it once for a file that
+a `machine=` line claims. `format` is 1 for ELF, 2 for PE and TE and 3 for
+Mach-O. `subtype` is the Mach-O `cpusubtype`, otherwise 0. `flags` is
+`e_flags`, the COFF characteristics or the Mach-O flags. Bit 0 of `layout` is
+set for a 64-bit format and bit 1 for a big-endian one. The result is the
+position of a `cpu=` line of the decoder, -1 for the profile of the
+`machine=` line, or -2 when the file has no code of the decoder. After -2 the
+next loaded plugin with a `machine=` line for the file gets it, and without one
+the file behaves as if no plugin claimed it. SuperH needs this: the flags of an
+SH-5 file say that its code is of another instruction set (#973). Any other
 result stops the plugin for the document. The export needs a decoder with a
 `cpu=` and a `machine=` line.
 
@@ -190,11 +194,11 @@ result stops the plugin for the document. The export needs a decoder with a
 address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32)
 -> i32`. The first `before` bytes of the window precede `address`, at most one
 longest instruction and only as far as they are contiguous in the file and in
-the address space. The module reads them to recognize a delay slot and does not
-decode them. With an alignment smaller than the longest instruction the bytes
-may also be the end of a longer one, so this is a hint. `order` is 0 for
-little-endian and 1 for big-endian data, from the file or from the Endian
-setting.
+the address space. The module reads them to recognize a delay slot, or to find
+the start of an IA-64 bundle, and does not decode them. With an alignment
+smaller than the longest instruction the bytes may also be the end of a longer
+one, so this is a hint. `order` is 0 for little-endian and 1 for big-endian
+data, from the file or from the Endian setting.
 
 The statuses `ok,slot` and `unknown,slot` mark an instruction in the delay
 slot of the branch in front of it. Code adds the comment `delay slot` to the
@@ -204,6 +208,15 @@ instruction of a window without preceding bytes.
 A step back in Code decodes from up to eight longest instructions earlier and
 takes the last row that ends at the current one. When no start reaches it, the
 step is the alignment, as in version 1.
+
+IA-64 needs no new version (#914). Its code is a sequence of bundles: 16 bytes
+with a template and three instruction slots of 41 bits. Each slot is a row, at
+the bundle's offsets 0, 6 and 12, and the longest instruction of the manifest is
+the bundle. For the second and the third slot the module reads the template and
+the first bits from the bytes before the address. The rows, steps, targets and
+references then work as for other instruction sets. One row for the whole bundle
+was the alternative. But a row has a key for one target, a bundle can have three
+branches, and the text of three instructions does not fit in 80 columns.
 
 The cost is the same as in version 1: a fresh instance with 20 million fuel
 and 100 ms for each call of either export, and no host calls.
@@ -241,11 +254,9 @@ restores it, with the code that does this for ARM and Thumb. For ELF files
 with machine 8 or 10 the symbol reader also turns the MIPS16 and microMIPS
 marks of `st_other` into the mode.
 
-The host calls `hiewbie_profile` for each of these decoders. For a decoder of
-odd addresses the result can be -2: the file has no code of that decoder. The
-first remaining one gets the odd addresses. So the flags of a MIPS file decide
-between MIPS16e and microMIPS. -2 for the decoder of the `machine=` line stops
-the plugin for the document.
+The host calls `hiewbie_profile` for each of these decoders. After -2 for a
+decoder of odd addresses the first remaining one gets them. So the flags of a
+MIPS file decide between MIPS16e and microMIPS.
 
 A plugin without `odd=` lines has no modes, and its odd addresses are
 addresses.

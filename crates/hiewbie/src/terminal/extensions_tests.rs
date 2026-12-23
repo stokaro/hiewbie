@@ -4826,6 +4826,178 @@ fn loongarch_code_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn efi_byte_code_shows_its_rows_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    for (image, start) in [
+        (
+            images::pe(images::PE_EBC, true, &images::EBC),
+            images::PE_OFFSET,
+        ),
+        (images::te(images::PE_EBC, &images::EBC), images::TE_OFFSET),
+    ] {
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = with_decoder(&image, "plugins/ebc/ebc.hxe", start);
+            let code = screen(&mut ui, width, height);
+            assert!(code.contains("00401000: 60000292 "), "{code}");
+            for row in [
+                "MOVqw       R0,R0(-2,-128)",
+                " MOVRELw     R1,0x401040 --↓1",
+                " CALL32     .00040102C --↓2",
+                " CMPI64weq   R7,0x0",
+                " JMP8cs     .000401028 --↓3",
+                " RET",
+                "2ADD64       R7,R1(+16)",
+                " CALL32EXa   @R1(+3,+24)",
+            ] {
+                let mut rows = code.lines().map(str::trim_end);
+                assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+            }
+            // Follow the call and the jump, and return.
+            for (label, target) in [('2', images::EBC_FUNCTION), ('3', 0x28)] {
+                key(&mut ui, KeyCode::Char(label));
+                assert_eq!(ui.editor.cursor().get(), start + target);
+                assert_eq!(ui.editor.mode(), ViewMode::Code);
+                key(&mut ui, KeyCode::Backspace);
+                assert_eq!(ui.editor.cursor().get(), start);
+            }
+        }
+    }
+}
+
+#[test]
+fn ia64_code_shows_a_row_for_each_slot_and_follows_branches() {
+    use isa_images as images;
+
+    let image = images::pe(images::PE_IA64, true, &images::IA64);
+    let start = images::PE_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/ia64/ia64.hxe", start);
+        let code = screen(&mut ui, width, height);
+        for row in [
+            ("00401000: 0100190A8005 ", "M alloc     r32=ar.pfs,6,5,0"),
+            ("00401006: 100200620080 ", " I mov       r33=b0"),
+            ("0040100C: 0167FC8C ", " I adds      r12=-16,r12 ;;"),
+            ("00401010: 057020181894 ", " M ld8       r14=[r12],8"),
+            (
+                "00401016: 9A78563412400097F766 ",
+                " X movl      r2=0x123456789abcdef0 ;;",
+            ),
+            ("00401026: 81773C72AF03 ", " M (p06) st8.rel [r15]=r14,-8"),
+            ("00401036: 805824144803 ", " F fma.d.s0  f8=f9,f10,f11"),
+            ("0040103C: D0FFFF4A ", "00401000 --↑1"),
+            ("00401040: 110838004004 ", "00401050 --↓2"),
+            ("0040104C: 28000050 ", "00401060 ;; --↓3"),
+            ("0040105C: 08008400 ", " B br.ret.sptk.many b0 ;;"),
+            ("00401076: E00700A21100 ", " B brp.ret.sptk b0,0x401050"),
+        ] {
+            let (bytes, text) = row;
+            let line = line_with(&code, bytes);
+            assert!(line.ends_with(text), "{row:?}: {code}");
+        }
+        // Follow the branch, the check and the call, and return.
+        for (label, target) in [
+            ('1', 0),
+            ('2', images::IA64_LAST),
+            ('3', images::IA64_FUNCTION),
+        ] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start);
+        }
+    }
+}
+
+#[test]
+fn superh_code_shows_its_rows_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_SH,
+        wide: false,
+        big: false,
+        flags: images::EF_SH4A,
+    };
+    let image = images::elf(header, &images::SUPERH);
+    let start = images::ELF_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/superh/superh.hxe", start);
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".00010100: 224F "), "{code}");
+        for row in [
+            "4sts.l       pr,@-r15",
+            " mov.l       0x10124,r1 --↓1",
+            " jsr         @r1",
+            " mov         #5,r4 ; delay slot",
+            " bt.s       .00001011C --↓2",
+            " bsr        .000010128 --↓3",
+            " fmov        @r4+,fr2",
+            " bra        .000010100 --↑4",
+            " stc.l       r3_bank,@-r2 ; delay slot",
+            " rts",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The keys follow the branch and the call, and Backspace returns.
+        for (label, target) in [('2', 0x1c), ('3', images::SUPERH_FUNCTION)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start);
+        }
+    }
+}
+
+#[test]
+fn alpha_code_shows_its_rows_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_ALPHA,
+        wide: true,
+        big: false,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::ALPHA);
+    let start = images::ELF_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/alpha/alpha.hxe", start);
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".00010100: F0FFDE23 "), "{code}");
+        for row in [
+            "2lda         sp,-16(sp)",
+            " bsr         ra,.000010130 --↓1",
+            " beq         v0,.000010100 --↑2",
+            " addl        v0,0x5,t0",
+            " jsr         ra,(t12),0x10100",
+            " br         .000010100 --↑2",
+            " callsys",
+            "1ldah        gp,4096(t12)",
+            " addt/su     $f10,$f11,$f0",
+            " fbne        $f0,.000010130 --↑1",
+            " ret",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The keys follow the call and the branch, and Backspace returns.
+        for (from, label, target) in [(0x08, '1', images::ALPHA_FUNCTION), (0x0c, '2', 0)] {
+            ui.dispatch(Command::Goto(FileOffset::new(start + from)));
+            let _ = screen(&mut ui, width, height);
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start + from);
+        }
+    }
+}
+
+#[test]
 fn ebpf_code_follows_jumps_and_calls_in_images_and_object_files() {
     use isa_images as images;
 

@@ -5,8 +5,14 @@ use hiewbie_decoder_guest::{Call, Code, Instruction, MAX_OUTPUT, MAX_TEXT, Statu
 
 use crate::word;
 
+#[path = "../../../plugins/alpha/src/decode.rs"]
+mod alpha;
+#[path = "../../../plugins/ebc/src/decode.rs"]
+mod ebc;
 #[path = "../../../plugins/ebpf/src/decode.rs"]
 mod ebpf;
+#[path = "../../../plugins/ia64/src/decode.rs"]
+mod ia64;
 #[path = "../../../plugins/loongarch/src/decode.rs"]
 mod loongarch;
 #[path = "../../../plugins/mips/src/decode.rs"]
@@ -19,6 +25,8 @@ mod riscv;
 mod s390;
 #[path = "../../../plugins/sparc/src/decode.rs"]
 mod sparc;
+#[path = "../../../plugins/superh/src/decode.rs"]
+mod superh;
 
 /// A decoder with its longest instruction and the number of its profiles.
 struct Decoder {
@@ -28,7 +36,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 9] = [
+const DECODERS: [Decoder; 13] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -82,6 +90,30 @@ const DECODERS: [Decoder; 9] = [
         profile: ebpf::profile,
         longest: 16,
         profiles: 4,
+    },
+    Decoder {
+        decode: alpha::decode,
+        profile: alpha::profile,
+        longest: 4,
+        profiles: 5,
+    },
+    Decoder {
+        decode: superh::decode,
+        profile: superh::profile,
+        longest: 4,
+        profiles: 10,
+    },
+    Decoder {
+        decode: ebc::decode,
+        profile: ebc::profile,
+        longest: 18,
+        profiles: 1,
+    },
+    Decoder {
+        decode: ia64::decode,
+        profile: ia64::profile,
+        longest: 16,
+        profiles: 1,
     },
 ];
 

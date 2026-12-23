@@ -253,13 +253,31 @@ No binutils code or table is included.
 
 | Plugin | Manual | Vectors |
 | --- | --- | --- |
+| [`alpha`](../plugins/alpha/README.md) | [Alpha Architecture Reference Manual](https://download.majix.org/dec/alpha_arch_ref.pdf), fourth edition; its instruction summary gave the operation codes, functions and extensions | [`alpha-decode.tsv`](../tests/fixtures/alpha-decode.tsv), GNU objdump and GNU as 2.44 |
+| [`ebc`](../plugins/ebc/README.md) | [UEFI Specification](https://uefi.org/specs/UEFI/2.11/22_EFI_Byte_Code_Virtual_Machine.html) 2.11, chapter 22, and its index and instruction tables | [`ebc-decode.tsv`](../tests/fixtures/ebc-decode.tsv), see below |
 | [`ebpf`](../plugins/ebpf/README.md) | [RFC 9669](https://www.rfc-editor.org/rfc/rfc9669.html), BPF Instruction Set Architecture; `callx`, `may_goto` and `addr_space_cast` follow the output of llvm-objdump | [`ebpf-decode.tsv`](../tests/fixtures/ebpf-decode.tsv), llvm-objdump 19.1.7 |
+| [`ia64`](../plugins/ia64/README.md) | Intel Itanium Architecture Software Developer's Manual, volume 3, revision 2.3 (document 323207), and its Specification Update (document 248699-014) with the additions of the Itanium 9500; their format tables gave the operation codes and fields | [`ia64-decode.tsv`](../tests/fixtures/ia64-decode.tsv), GNU objdump 2.40, by [`generate_ia64_vectors.py`](../scripts/generate_ia64_vectors.py) |
 | [`loongarch`](../plugins/loongarch/README.md) | [LoongArch Reference Manual](https://github.com/loongson/LoongArch-Documentation), Volume 1: Basic Architecture, v1.10; its table of instruction encodings gave the bit patterns | [`loongarch-decode.tsv`](../tests/fixtures/loongarch-decode.tsv), GNU objdump 2.44 |
 | [`mips`](../plugins/mips/README.md) | MIPS IV Instruction Set, Revision 3.2; MIPS Architecture for Programmers, volumes II-A (MIPS32 and MIPS64), II-B (microMIPS) and IV-a (MIPS16e) | [`mips-decode.tsv`](../tests/fixtures/mips-decode.tsv), GNU objdump 2.44 |
 | [`ppc`](../plugins/ppc/README.md) | [Power ISA](https://openpowerfoundation.org/specifications/isa/), Version 3.1; PowerPC Microprocessor Family: The Programming Environments for 32-Bit Microprocessors | [`ppc-decode.tsv`](../tests/fixtures/ppc-decode.tsv), GNU objdump 2.44 |
 | [`riscv`](../plugins/riscv/README.md) | [RISC-V Instruction Set Manual](https://github.com/riscv/riscv-isa-manual), volumes I and II | [`riscv-decode.tsv`](../tests/fixtures/riscv-decode.tsv), GNU objdump 2.44 |
 | [`s390`](../plugins/s390/README.md) | [z/Architecture Principles of Operation](https://www.vm.ibm.com/library/other/22783214.pdf), SA22-7832-14; its lists of instructions gave the operation codes, formats and facilities. The README names the few instructions that it leaves to other manuals | [`s390-decode.tsv`](../tests/fixtures/s390-decode.tsv), GNU objdump and GNU as 2.44 |
 | [`sparc`](../plugins/sparc/README.md) | [The SPARC Architecture Manual](https://sparc.org/technical-documents/), versions 8 and 9 | [`sparc-decode.tsv`](../tests/fixtures/sparc-decode.tsv), GNU objdump 2.44 |
+| [`superh`](../plugins/superh/README.md) | Renesas software manuals: [SH-4A](https://www.renesas.com/en/document/mas/sh-4a-software-manual), [SH-2A](https://www.renesas.com/en/document/mah/sh-2a-sh2a-fpu-software-manual), [SH-3, SH-3E and SH3-DSP](https://www.renesas.com/en/document/mah/sh-3sh-3esh3-dsp-software-manual); their instruction lists gave the operation codes | [`superh-decode.tsv`](../tests/fixtures/superh-decode.tsv), GNU objdump and GNU as 2.44 |
+
+No binutils or LLVM tool reads EFI Byte Code, so
+[`generate_ebc_vectors.py`](../scripts/generate_ebc_vectors.py) makes the `ebc`
+vectors from two other sources. 493 of them are known answers from
+`src/tests/mod.rs` of the disassembler
+[Spore](https://crates.io/crates/spore-disassembler/0.1.1) 0.1.1, Copyright (C)
+2021 Samuel Wilder, under the zlib License. The script changes their text to the
+syntax of the specification, and
+[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) has the license. No Spore
+code is included, and it was not run. The other vectors are instructions that
+the script assembles from the specification. The
+[EDK II interpreter](https://github.com/tianocore/edk2/tree/0b56aac07454bc79a4ae8363af2306b0b539cb2c/MdeModulePkg/Universal/EbcDxe),
+BSD-2-Clause-Patent, was read to decide where the specification and Spore
+differ. No code comes from it.
 
 ## Symbol-table format references and fixture provenance
 

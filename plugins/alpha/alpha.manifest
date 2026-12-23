@@ -1,0 +1,20 @@
+hiewbie-extension 4
+kind=plugin
+id=alpha
+name=Alpha
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=alpha:Alpha:4:4:64
+cpu=alpha:ev67:21264A, all extensions
+cpu=alpha:ev6:21264, BWX MVI FIX
+cpu=alpha:pca56:21164PC, BWX MVI
+cpu=alpha:ev56:21164A, BWX
+cpu=alpha:ev4:21064 to 21164, no extensions
+machine=alpha:elf:41:ev67
+machine=alpha:elf:36902:ev67
+machine=alpha:pe:388:ev67
+machine=alpha:pe:644:ev67
+help=Code decodes DEC Alpha files. The profiles are processors.
+help=The privileged operations of PALcode show their number.
+help=Ctrl+A and C in Code change the profile.

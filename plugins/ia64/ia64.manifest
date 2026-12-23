@@ -1,0 +1,15 @@
+hiewbie-extension 4
+kind=plugin
+id=ia64
+name=IA-64
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=ia64:IA-64:16:2:64
+cpu=ia64:itanium:Itanium, all processors
+machine=ia64:elf:50:itanium
+machine=ia64:pe:512:itanium
+help=Code decodes Itanium files. A bundle of 16 bytes has a row for
+help=each slot, at its offsets 0, 6 and 12. The letter in front is
+help=the unit: M, I, F, B, or X for a long instruction. The mark
+help=;; is a stop, where a group of parallel instructions ends.

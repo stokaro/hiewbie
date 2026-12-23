@@ -3473,16 +3473,21 @@ command line show the text of the plugin.
 | Plugin | Instruction set |
 | --- | --- |
 | [`loongarch`](../plugins/loongarch/README.md) | LoongArch LA64 and LA32 |
+| [`alpha`](../plugins/alpha/README.md) | DEC Alpha 21064 to 21264A |
+| [`ebc`](../plugins/ebc/README.md) | EFI Byte Code, virtual machine 1.0 |
 | [`ebpf`](../plugins/ebpf/README.md) | eBPF versions 1 to 4 |
+| [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
 | [`ppc`](../plugins/ppc/README.md) | PowerPC 601 to 750, G4 and 970, Power ISA 2.07 to 3.1 |
 | [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
 | [`s390`](../plugins/s390/README.md) | ESA/390 and z/Architecture up to the z17 |
 | [`sparc`](../plugins/sparc/README.md) | SPARC V8, V8+ and V9 |
+| [`superh`](../plugins/superh/README.md) | SuperH SH-1 to SH-4A, SH-2A and the DSP models |
 
 In a 64-bit PowerPC file the entry point and the function symbols can be
-addresses of function descriptors, which are data. Entry, a symbol or a branch
-that leads to one from Code opens it in Hex, with or without the plugin.
+addresses of function descriptors, which are data. So are the entry point and
+the exported functions of a PE or TE image for IA-64. Entry, a symbol or a
+branch that leads to one from Code opens it in Hex, with or without the plugin.
 
 An extension can also give a file its CPU addresses with an address map
 ([ADR 0015](adr/0015-extension-contribution-points.md)). While a map applies,
