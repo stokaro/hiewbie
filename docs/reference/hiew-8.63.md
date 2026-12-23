@@ -811,7 +811,9 @@ had 10007 bytes, at 100×35 and 80×25.
 | `+10%`, `-10%` | 138Bh | 1773h and FA3h |
 | `101%` | 0 | `Jump out of file` |
 
-Hex, Text and Decode place the target as for a Goto address. The field ignores
+Hex, Text and Decode place the target as for a Goto address. In Text a signed
+share counts from the top of the page, so three times `+10%` at 80×25 leads to
+the rows 330h, 660h and 990h. The field ignores
 `%` in an empty field and after a letter, so `A%` and `10t%` stay `A` and `10t`.
 With a Ctrl+F5 Base the share counts as a displayed address, so `50%` leads to
 another byte ([H01-04](../ux-deviations.md#h01-04)).

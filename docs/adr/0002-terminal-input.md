@@ -306,6 +306,13 @@ drops it, the guard turns on [win32-input-mode][win32-input], where every key re
 arrives as a sequence, and decodes the records from it. Other consoles keep VT input.
 Windows Terminal removes the escape character from pasted text itself.
 
+After Alt+Tab the release of Alt goes to the other window. Each encoded record has the
+modifiers held with its key, so the editor takes them from there and not from the last
+modifier it saw. With VT input it also asks for focus reports, because the console then
+gives no focus record. A lost focus clears the held modifiers and their layer of the
+function bar. An encoded Esc ends at once when the next key is not `[`: Alt with a key
+arrives as one record, so only the frame of a paste continues an Esc.
+
 The iTerm2 3.7.9 keyboard mapper treats regular Command as a terminal modifier.
 The default-profile macOS trial with Kitty flags `5`, matching Codex, did not
 deliver Cmd+Up and Cmd+Down. The optional iTerm2 profile described in the README

@@ -29,11 +29,21 @@ const MODES: &[Mode] = &[
     Mode::HiddenCursor(true),
     #[cfg(unix)]
     Mode::KeyboardEnhancement,
-    #[cfg(unix)]
     Mode::FocusEvents,
     Mode::Mouse,
     #[cfg(unix)]
     Mode::MouseCoordinates,
+];
+
+/// The modes without a mouse and without the keyboard protocol.
+const LEGACY_MODES: &[Mode] = &[
+    Mode::Raw,
+    Mode::Alternate,
+    Mode::BracketedPaste,
+    Mode::HiddenCursor(true),
+    // The keyboard protocol brings the focus reports elsewhere.
+    #[cfg(windows)]
+    Mode::FocusEvents,
 ];
 
 fn record(mode: Mode, enabled: bool) -> io::Result<()> {
@@ -216,7 +226,7 @@ fn an_error_restores_the_inherited_windows_console() {
 #[test]
 fn legacy_terminal_does_not_release_modes_it_never_requested() {
     drop(TerminalGuard::enter_with(false, record, || false).unwrap());
-    assert_actions(acquired_then_released(&MODES[..4]));
+    assert_actions(acquired_then_released(LEGACY_MODES));
 }
 
 #[cfg(unix)]
@@ -242,7 +252,7 @@ fn failed_caret_change_still_restores_the_shape_and_modes() {
     assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
     fail_at(Mode::CaretShape(SetCursorStyle::DefaultUserShape), false);
     drop(guard);
-    let modes = &MODES[..4];
+    let modes = LEGACY_MODES;
     assert_actions(
         modes
             .iter()

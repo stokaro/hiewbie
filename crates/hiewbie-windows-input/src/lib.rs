@@ -192,6 +192,11 @@ impl EncodedKey {
         transition(self.0)
     }
 
+    /// The modifiers held with this key.
+    pub fn held(&self) -> Modifiers {
+        held(self.control_flags())
+    }
+
     pub fn diagnostic(&self) -> Option<DiagnosticKey> {
         Some(diagnostic_key(self.0))
     }
@@ -458,21 +463,24 @@ fn transition(key: KEY_EVENT_RECORD) -> Option<Transition> {
         0x10..=0x12 | 0xa0..=0xa5 => {}
         _ => return None,
     }
-    let flags = key.dwControlKeyState;
+    Some(Transition {
+        held: held(key.dwControlKeyState),
+        pressed: key.bKeyDown != 0,
+    })
+}
+
+fn held(flags: u32) -> Modifiers {
     let left_alt = flags & LEFT_ALT_PRESSED != 0;
     let right_alt = flags & RIGHT_ALT_PRESSED != 0;
     let left_control = flags & LEFT_CTRL_PRESSED != 0;
     let right_control = flags & RIGHT_CTRL_PRESSED != 0;
     // AltGr can report right Alt plus an emulated left Ctrl.
     let alt_gr = is_alt_gr(flags);
-    Some(Transition {
-        held: Modifiers {
-            shift: flags & SHIFT_PRESSED != 0,
-            control: (left_control || right_control) && !alt_gr,
-            alt: (left_alt || right_alt) && !alt_gr,
-        },
-        pressed: key.bKeyDown != 0,
-    })
+    Modifiers {
+        shift: flags & SHIFT_PRESSED != 0,
+        control: (left_control || right_control) && !alt_gr,
+        alt: (left_alt || right_alt) && !alt_gr,
+    }
 }
 
 #[cfg(test)]

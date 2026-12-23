@@ -103,7 +103,7 @@ impl Input {
     /// editor decodes a record it reads.
     pub(super) fn decode_record(&mut self, key: EncodedKey) -> Option<InputEvent> {
         if let Some(transition) = key.modifier() {
-            let held = windows_vt::held_modifiers(transition);
+            let held = windows_vt::held_modifiers(transition.held);
             self.vt.set_held_modifiers(held);
             return Some(InputEvent::Modifier {
                 held,
@@ -178,7 +178,7 @@ impl Input {
                         return Ok(Some(input));
                     }
                 } else if let Some(transition) = head.modifier {
-                    let held = windows_vt::held_modifiers(transition);
+                    let held = windows_vt::held_modifiers(transition.held);
                     self.vt.set_held_modifiers(held);
                     if !self.vt.is_pasting() {
                         return Ok(Some(ReportedInput {
