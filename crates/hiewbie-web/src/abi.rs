@@ -391,6 +391,16 @@ pub extern "C" fn hx_set_extension_file(index: usize, argument: usize) -> u32 {
     })
 }
 
+/// Pass the reserved file to the prompt of an open format view.
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn hx_answer_extension_screen(ticket: u32) -> u32 {
+    with_session(|session| {
+        session.answer_screen_file(ticket, INPUT.take());
+        1
+    })
+}
+
 /// Run one fuel slice of the running analysis. Returns 1 while it is still
 /// running, 2 once it has finished, and 3 while it waits for a request, so the
 /// worker stops at the boundary.

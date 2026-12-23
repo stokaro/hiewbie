@@ -43,8 +43,8 @@ use blocks::{BlockImportFrame, BlockImportReview, FillProgress};
 use crypt::{CryptControl, CryptDraft, CryptFrame, CryptPanel};
 use extensions::{
     ExtensionCommandFrame, ExtensionDataFrame, ExtensionEntryFrame, ExtensionResults,
-    ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame, LoadedPlugin, ResidentExtension,
-    ResidentExtensionFrame,
+    ExtensionResultsFrame, ExtensionRun, ExtensionRunFrame, KeptScreen, LoadedPlugin,
+    ResidentExtension, ResidentExtensionFrame, ScreenEvent, ScreenFrame, ScreenPanel,
 };
 use hem::{HemFrame, HemRun};
 use hiewbie_core::annotations::sidecar::{NamesFile, TextProfile};
@@ -488,21 +488,11 @@ pub(crate) enum Request {
     ExtensionResultsClose,
     /// F8 on a file whose format an extension's view shows (ADR 0015).
     ExtensionFormatView,
-    /// Enter on a view row that opens a child page of a format view.
-    ExtensionPage {
+    /// What the user did on the open screen of a format view.
+    ExtensionScreen {
         ticket: u32,
-        index: usize,
-    },
-    /// Escape on a child page of a format view: the parent page again.
-    ExtensionPageBack {
-        ticket: u32,
-    },
-    /// A new value for the field of a view row; the module proposes the
-    /// bytes, which the user reviews as any proposed edit.
-    ExtensionField {
-        ticket: u32,
-        index: usize,
-        value: String,
+        #[serde(flatten)]
+        event: ScreenEvent,
     },
     ExtensionResidentClose,
     ExtensionResidentFocus {
@@ -1471,6 +1461,9 @@ pub(crate) struct Frame {
     /// F8 opens the format view of an extension, or says why it cannot.
     format_view: bool,
     extension_results: Option<ExtensionResultsFrame>,
+    extension_screen: Option<ScreenFrame>,
+    /// The page opens its executable inspection now.
+    own_header: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     extension_resident: Option<ResidentExtensionFrame>,
     /// The action of the page that an accepted row names, present once.
@@ -1562,6 +1555,11 @@ pub(crate) struct Session<S: ByteSource> {
     extension_run: Option<ExtensionRun>,
     extension_follower: Option<hiewbie_plugin::Follower>,
     extension_results: Option<ExtensionResults>,
+    /// The open screen of a format view, and the instance behind a closed one.
+    extension_screen: Option<Box<ScreenPanel>>,
+    extension_screen_kept: Option<KeptScreen>,
+    /// A format view asked for the editor's own header page instead.
+    own_header: bool,
     extension_resident: Option<ResidentExtension>,
     extension_action: Option<&'static str>,
     extension_link: Option<String>,
@@ -1645,6 +1643,9 @@ impl<S: ByteSource> Session<S> {
             extension_run: None,
             extension_follower: None,
             extension_results: None,
+            extension_screen: None,
+            extension_screen_kept: None,
+            own_header: false,
             extension_resident: None,
             extension_action: None,
             extension_link: None,
@@ -2384,15 +2385,9 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::ExtensionFormatView => return self.open_format_view(),
-            Request::ExtensionPage { ticket, index } => {
-                return self.open_extension_page(ticket, index);
+            Request::ExtensionScreen { ticket, event } => {
+                return self.screen_event(ticket, event);
             }
-            Request::ExtensionPageBack { ticket } => return self.extension_page_back(ticket),
-            Request::ExtensionField {
-                ticket,
-                index,
-                value,
-            } => return self.edit_extension_field(ticket, index, &value),
             Request::ExtensionResidentClose => {
                 self.close_resident_extension();
                 return Ok(());
@@ -5814,6 +5809,7 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn frame(&mut self) -> Frame {
+        self.fit_extension_screen();
         self.schedule_resident_extension();
         let mode = self.editor.mode();
         let cursor = self.editor.cursor().get();
@@ -5956,6 +5952,8 @@ impl<S: ByteSource> Session<S> {
             format_reader: self.format_reader(),
             format_view: self.format_view(),
             extension_results: self.extension_results_frame(),
+            extension_screen: self.screen_frame(),
+            own_header: std::mem::take(&mut self.own_header),
             extension_resident: self.resident_extension_frame(),
             extension_action: self.extension_action,
             extension_link: self.extension_link.clone(),
@@ -6650,204 +6648,6 @@ mod tests {
                 elapsed_ms: 0,
             });
         }
-    }
-
-    /// The HDF1 file of the header-fields README.
-    fn hdf1() -> Vec<u8> {
-        let mut bytes = b"HDF1\x01\x05\x80\x00DEMO".to_vec();
-        bytes.resize(24, 0);
-        bytes.extend([3, 0, 0, 0, 32, 0]);
-        let sum = bytes
-            .iter()
-            .fold(0u16, |sum, byte| sum.wrapping_add(u16::from(*byte)));
-        bytes.extend(sum.to_le_bytes());
-        bytes.extend(0..32);
-        bytes
-    }
-
-    fn view_row(frame: &Frame, text: &str) -> usize {
-        let results = frame.extension_results.as_ref().unwrap();
-        results
-            .view
-            .iter()
-            .position(|row| row.text.starts_with(text))
-            .unwrap_or_else(|| panic!("{text}: {:?}", results.view))
-    }
-
-    #[test]
-    fn browser_format_view_opens_pages_and_reviews_field_edits() {
-        const FIELDS: &[u8] =
-            include_bytes!("../../../examples/plugins/header-fields/header-fields.hxe");
-        let sample = hdf1();
-        let mut session = Session::new(MemorySource::new(sample.clone()));
-        session.register_extension(FIELDS);
-        let frame = session.frame();
-        assert!(!frame.request_failed, "{}", frame.status);
-        assert!(frame.format_view);
-        assert_eq!(frame.format_reader, None);
-
-        session.request(Request::ExtensionFormatView);
-        finish_browser_run(&mut session);
-        let frame = session.frame();
-        assert!(!frame.request_failed, "{}", frame.status);
-        let results = frame.extension_results.as_ref().unwrap();
-        let page = results.page.as_ref().unwrap();
-        assert_eq!(page.title, "");
-        assert!(!page.back);
-        let flags = view_row(&frame, "Flag bits");
-        assert!(page.links.contains(&flags));
-        let version = view_row(&frame, "Version");
-        let field = page
-            .fields
-            .iter()
-            .find(|field| field.row == version)
-            .unwrap();
-        assert_eq!(
-            (field.name.as_str(), field.kind, field.offset.as_str()),
-            ("Version", "uint-le", "00000004")
-        );
-        assert_eq!(field.value, "01");
-        let region = view_row(&frame, "Region");
-        let choice = page
-            .fields
-            .iter()
-            .find(|field| field.row == region)
-            .unwrap();
-        assert_eq!(choice.options, ["Any", "Japan", "Americas", "Europe"]);
-
-        // A child page, and Escape back to the header.
-        let ticket = results.ticket;
-        session.request(Request::ExtensionPage {
-            ticket,
-            index: flags,
-        });
-        finish_browser_run(&mut session);
-        let frame = session.frame();
-        assert!(!frame.request_failed, "{}", frame.status);
-        let page = frame
-            .extension_results
-            .as_ref()
-            .unwrap()
-            .page
-            .as_ref()
-            .unwrap();
-        assert_eq!(page.title, "Flag bits");
-        assert!(page.back);
-        assert!(page.fields.is_empty());
-        view_row(&frame, "Bit 0");
-        let ticket = frame.extension_results.as_ref().unwrap().ticket;
-        session.request(Request::ExtensionPageBack { ticket });
-        finish_browser_run(&mut session);
-        let frame = session.frame();
-        let results = frame.extension_results.as_ref().unwrap();
-        assert!(!results.page.as_ref().unwrap().back);
-
-        // A field value the module refuses changes nothing.
-        let ticket = results.ticket;
-        session.request(Request::ExtensionField {
-            ticket,
-            index: version,
-            value: "100".into(),
-        });
-        let refused = session.frame();
-        assert!(refused.request_failed);
-        assert!(
-            refused
-                .status
-                .contains("Version takes at most FF in 1 byte"),
-            "{}",
-            refused.status
-        );
-        session.request(Request::ExtensionField {
-            ticket,
-            index: version,
-            value: "0".into(),
-        });
-        finish_browser_run(&mut session);
-        let frame = session.frame();
-        assert!(
-            frame.status.contains("Version 0 is not valid"),
-            "{}",
-            frame.status
-        );
-        assert_eq!(current_bytes(&mut session), sample);
-
-        // A proposal waits for review; Discard keeps the bytes and the view.
-        let ticket = frame.extension_results.as_ref().unwrap().ticket;
-        session.request(Request::ExtensionField {
-            ticket,
-            index: version,
-            value: "2".into(),
-        });
-        finish_browser_run(&mut session);
-        let frame = session.frame();
-        let results = frame.extension_results.as_ref().unwrap();
-        assert!(results.proposal.is_some(), "{}", frame.status);
-        assert!(
-            results.summary.contains("the checksum follows it"),
-            "{}",
-            results.summary
-        );
-        assert_eq!(current_bytes(&mut session), sample);
-        session.request(Request::ExtensionDiscard {
-            ticket: results.ticket,
-            session: false,
-            save: false,
-        });
-        let frame = session.frame();
-        assert!(!frame.request_failed, "{}", frame.status);
-        assert!(frame.extension_results.as_ref().unwrap().page.is_some());
-        assert_eq!(current_bytes(&mut session), sample);
-
-        // Apply stages one undo step and shows the page again.
-        let ticket = frame.extension_results.as_ref().unwrap().ticket;
-        session.request(Request::ExtensionField {
-            ticket,
-            index: version,
-            value: "2".into(),
-        });
-        finish_browser_run(&mut session);
-        let ticket = session.frame().extension_results.unwrap().ticket;
-        session.request(Request::ExtensionApply {
-            ticket,
-            session: false,
-            save: false,
-        });
-        finish_browser_run(&mut session);
-        let frame = session.frame();
-        assert!(!frame.request_failed, "{}", frame.status);
-        assert!(frame.status.contains("F9 saves"), "{}", frame.status);
-        let results = frame.extension_results.as_ref().unwrap();
-        assert!(results.proposal.is_none());
-        let page = results.page.as_ref().unwrap();
-        let field = page
-            .fields
-            .iter()
-            .find(|field| field.row == version)
-            .unwrap();
-        assert_eq!(field.value, "02");
-        view_row(&frame, "Checksum        02D2 correct");
-        let mut expected = sample.clone();
-        expected[4] = 2;
-        expected[30..32].copy_from_slice(&0x02d2u16.to_le_bytes());
-        assert_eq!(current_bytes(&mut session), expected);
-        session.request(Request::Undo);
-        assert_eq!(current_bytes(&mut session), sample);
-
-        // Without the view F8 falls back to the editor's own page.
-        session.request(Request::ExtensionResultsClose);
-        request(
-            &mut session,
-            r#"{"action":"named","id":"analysis.set-format-view","arguments":{"view":"none"}}"#,
-        );
-        let frame = session.frame();
-        assert!(!frame.request_failed, "{}", frame.status);
-        assert!(!frame.format_view);
-        request(
-            &mut session,
-            r#"{"action":"named","id":"analysis.set-format-view","arguments":{"view":"auto"}}"#,
-        );
-        assert!(session.frame().format_view);
     }
 
     /// The PXT1 file of the tile-pixels README: three 1-bit and four 2-bit

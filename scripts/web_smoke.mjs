@@ -6651,8 +6651,30 @@ try {
     assert.deepEqual(await readFile(bankedFixture), bankedCartridge);
     console.log("PASS: Chromium went to a dotted address and switched a bank through the address map of a Wasm module.");
 
-    // The format view of a module opens on F8, goes to a child page and back,
-    // and proposes field edits that wait for review.
+    // The format view of a module opens on F8 with the windows of HIEW, goes to
+    // a child page and back, and proposes field edits that wait for review.
+    const screenText = (selector = "") => evaluate(`[...document.querySelectorAll(
+        "#popup:not([hidden]) .extension-screen ${selector}")].map((row) => row.textContent).join("\\n")`);
+    const screenShows = (label, wanted, selector) => poll(label, async () =>
+        (await screenText(selector)).includes(wanted)).catch(async (error) => {
+        throw new Error(`${error.message}: ${wanted} is not in\n${await screenText()}\n${await text("#status")}`);
+    });
+    const selectedRow = (label, wanted) => screenShows(label, wanted, ".screen-window:not([inert]) .screen-line.screen-selected");
+    const closedScreen = () => poll("the closed format view", () => evaluate('document.querySelector("#popup").hidden'));
+    const answerScreen = async (value) => {
+        await evaluate(`document.querySelector(".screen-overlay input").value = ${JSON.stringify(value)}`);
+        await clickFormButton("OK");
+    };
+    // The keyboard goes to the row of the module, so select it with real keys.
+    const moveTo = async (row) => {
+        await cdpKey("Home", "Home");
+        for (let step = 0; step < 32; step++) {
+            await evaluate("new Promise((resolve) => setTimeout(resolve, 20))");
+            if ((await screenText(".screen-line.screen-selected")).includes(row)) return;
+            await cdpKey("ArrowDown", "ArrowDown");
+        }
+        throw new Error(`No row ${row} in\n${await screenText()}`);
+    };
     const fieldsExample = fileURLToPath(new URL("../examples/plugins/header-fields/", import.meta.url));
     await writeFile(join(pluginDirectory, "header-fields.hxe"),
         await readFile(join(fieldsExample, "header-fields.hxe")));
@@ -6670,40 +6692,175 @@ try {
     await waitStatus("Extension registered");
     await mode("Hex");
     await clickLabel("F8 Header");
-    await poll("the format view", async () => (await text("#dialog-title")) === "Extensions · HDF1 header"
-        && (await text("#dialog-form")).includes("Load address    8000"));
-    const viewButton = (start) => `[...document.querySelectorAll("#dialog-form .extension-view button")]
-        .find((button) => button.textContent.slice(9).startsWith(${JSON.stringify(start)}))`;
-    await evaluate(`${viewButton("Flag bits")}.click()`);
-    await poll("the child page", async () => (await text("#dialog-title")) === "Extensions · HDF1 header · Flag bits"
-        && (await text("#dialog-form")).includes("Payload checksum"));
-    await key("Escape");
-    await poll("the header page again, on the row that opened the child page", async () =>
-        (await text("#dialog-title")) === "Extensions · HDF1 header"
-        && await evaluate('document.activeElement?.textContent.slice(9).startsWith("Flag bits")'));
-    await evaluate(`${viewButton("Version")}.focus()`);
-    await key("F3");
-    await poll("the field form", async () => (await text("#dialog-title")) === "HDF1 header: the new value of a field"
-        && (await text("#dialog-form")).includes("Version: 1 byte at 00000004, uint-le"));
-    await evaluate(`(() => {
-        const field = document.querySelector("#dialog-form input");
-        field.value = "2";
-        [...document.querySelectorAll("#dialog-form button")]
-            .find((button) => button.textContent === "Ask the extension").click();
-    })()`);
-    await poll("the field proposal", async () => (await text("#dialog-form")).includes("HDF1 header proposes changes"));
-    assert((await text("#dialog-form")).includes("Version changed; the checksum follows it"));
+    await screenShows("the format view", "00000006: Load address    8000");
+    assert.equal(await text("#dialog-title"), "Extensions · HDF1 header");
+    // The windows have the forms and roles of HIEW, and the bar the keys of the module.
+    assert.deepEqual(await evaluate(`(() => {
+        const [shown, ...others] = document.querySelectorAll(".screen-window");
+        const lines = shown.querySelector(".screen-lines");
+        return { others: others.length, fields: shown.classList.contains("screen-fields"),
+            focused: document.activeElement === lines, role: lines.getAttribute("role"),
+            selected: document.getElementById(lines.getAttribute("aria-activedescendant"))?.textContent.slice(0, 9),
+            keys: ["F3 Edit", "F8 Header"].map((label) => Boolean(document.querySelector(\`#keys [aria-label="\${label}"]\`))),
+            status: document.querySelector(".screen-status").textContent };
+    })()`), { others: 0, fields: true, focused: true, role: "listbox", selected: "00000000:", keys: [true, true],
+        status: "HDF1 header, version 1" });
+    await moveTo("Flag bits");
+    await cdpKey("Enter", "Enter");
+    await screenShows("the child page", "Payload checksum");
+    await cdpKey("Escape", "Escape");
+    await selectedRow("the header page again, on the row that opened the child page", "Flag bits");
+    // A click selects a row, and F1 shows the Help of the module over the screen.
+    await evaluate(`[...document.querySelectorAll(".screen-line")]
+        .find((row) => row.textContent.includes("Version")).click()`);
+    await selectedRow("the row under the pointer", "Version");
+    await cdpKey("F1", "F1");
+    await poll("the Help of the module", async () => (await text("#dialog-title")) === "Help · HDF1 header 2.0.0"
+        && (await text("#dialog-form")).includes("F3 Edit"));
+    await cdpKey("Escape", "Escape");
+    await selectedRow("the screen under Help", "Version");
+    // A refused value and a canceled prompt change nothing.
+    await cdpKey("F3", "F3");
+    await screenShows("the value prompt", "Value", ".screen-overlay");
+    await answerScreen("0");
+    await screenShows("the refusal", "Version 0 is not valid", ".screen-alert");
+    await cdpKey("Escape", "Escape");
+    await poll("the screen without a message", () => evaluate('!document.querySelector(".screen-overlay")'));
+    await cdpKey("F3", "F3");
+    await screenShows("the value prompt again", "Value", ".screen-overlay");
+    await answerScreen("2");
+    await screenShows("the reviewed bytes", "00000004: 01 -> 02   0000001E: D1 -> D2", ".screen-overlay");
+    assert((await screenText(".screen-overlay")).includes("Version changes, and the checksum follows it"));
     assert.deepEqual(await readFile(fieldsFixture), fieldsFile);
-    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
-        .find((button) => button.textContent === "Apply").click()`);
-    await poll("the staged field", async () => (await text("#dialog-form")).includes("Version         2")
-        && (await text("#dialog-form")).includes("02D2 correct"));
-    assert((await text("#status")).includes("F9 saves"), await text("#status"));
-    await key("Escape");
-    await poll("the closed format view", () => evaluate('document.querySelector("#popup").hidden'));
+    await clickFormButton("Apply");
+    await screenShows("the staged field", "Version         2");
+    await screenShows("the staged checksum", "02D2 correct");
+    assert((await text(".screen-status")).includes("F9 saves"), await text(".screen-status"));
+    await cdpKey("Escape", "Escape");
+    await closedScreen();
     await discardEdits();
     assert.deepEqual(await readFile(fieldsFixture), fieldsFile);
-    console.log("PASS: Chromium opened the F8 pages of a Wasm module and staged a reviewed field edit.");
+    // F8 on the screen asks for the page of the editor itself.
+    await clickLabel("F8 Header");
+    await screenShows("the format view of the original bytes", "Version         1");
+    await cdpKey("F8", "F8");
+    await poll("the executable inspection", async () => (await text("#dialog-title")) === "Executable inspection");
+    await cdpKey("Escape", "Escape");
+    await closedScreen();
+    console.log("PASS: Chromium drew the F8 screens of a Wasm module and staged a reviewed field edit.");
+
+    // The cartridge support is a module like any other: without it the file has
+    // no header and no CPU addresses, and with it F8, Code and the tiles work.
+    const cartridgeModule = fileURLToPath(new URL("../plugins/nes-cartridge/nes-cartridge.hxe", import.meta.url));
+    await writeFile(join(pluginDirectory, "nes-cartridge.hxe"), await readFile(cartridgeModule));
+    // The cartridge of tests/fixtures/nes_images.rs, whose layout the profile names.
+    // The page draws the map of the profile in colors when it names a palette.
+    const assetProfile = JSON.parse(await readFile(new URL("../tests/fixtures/nes-assets.json", import.meta.url), "utf8"));
+    assetProfile.preview_rgb = Array.from({ length: 64 }, (_, at) => [at * 4, 255 - at * 4, at]);
+    assetProfile.backgrounds = [{ nametable: "nametable", palette: "palette", chr_bank: 0, pattern_table: 0 }];
+    const cartridgeProfile = join(directory, "homebrew.json");
+    await writeFile(cartridgeProfile, JSON.stringify(assetProfile));
+    const cartridge = Buffer.alloc(0x10 + 0x8000 + 0x2000);
+    cartridge.write("NES\x1a\x02\x01\x01\x08\x00\x00\x07", 0, "latin1");
+    cartridge.fill(0xea, 0x10, 0x8010);
+    const place = (offset, bytes) => Buffer.from(bytes).copy(cartridge, 0x4010 + offset);
+    place(0x100, [0x78, 0xd8, 0x4c, 0x00, 0xc1]);
+    place(0x200, [0x40]);
+    place(0x300, [0x40]);
+    place(0x400, Buffer.from("HB263NES"));
+    place(0x500, Buffer.from("HELLO\0"));
+    place(0x600, [3, 0x41, 2, 0x42, 1, 0x43]);
+    place(0x800, Buffer.alloc(960, 1));
+    place(0x800 + 960, Buffer.alloc(64, 0xe4));
+    place(0xc00, Array.from({ length: 32 }, (_, at) => [0x0f, 0x01, 0x11, 0x21][at % 4]));
+    place(0xc20, [0x00, 0xc5, 0x00, 0xc8, 0x00, 0xcc]);
+    place(0x3ffa, [0x00, 0xc2, 0x00, 0xc1, 0x00, 0xc3]);
+    cartridge.fill(0xf0, 0x8010, 0x8018);
+    cartridge.fill(0x0f, 0x8018, 0x8020);
+    const cartridgeFixture = join(directory, "homebrew.nes");
+    await writeFile(cartridgeFixture, cartridge);
+    await selectFile("#file", cartridgeFixture);
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    await poll("the inspection of a file of no known format", async () =>
+        (await text("#dialog-title")) === "Executable inspection");
+    assert(!/cartridge|iNES|2A03/i.test(await text("#dialog-form")), await text("#dialog-form"));
+    await cdpKey("Escape", "Escape");
+    await openGoto();
+    await submit(".8000");
+    await poll("the refused CPU address", async () => (await text("#dialog-form")).includes("no virtual mapping"));
+    await dismissPanels();
+
+    await loadPlugin("nes-cartridge.hxe");
+    await waitStatus("Extension registered");
+    await clickLabel("F8 Header");
+    await screenShows("the cartridge header", "Reset ");
+    // F5 goes to RESET in the current mode, and Enter there shows the code.
+    await cdpKey("F5", "F5");
+    await closedScreen();
+    await waitPosition("0000000000004110");
+    await cdpKey("Enter", "Enter");
+    await poll("the code at RESET", async () => {
+        const rows = await text("#viewport");
+        return /0000C100: 78 +SEI/.test(rows) && /0000C102: 4C00C1 +1 +JMP \$C100/.test(rows);
+    });
+    await openGoto();
+    await submit(".8045");
+    await waitPosition("0000000000000055");
+    await poll("the CPU address in Code", async () => (await text("#viewport")).includes("00008045: EA"));
+
+    // F7 opens the pattern table, and a digit reviews one pixel of a tile.
+    await clickLabel("F8 Header");
+    await screenShows("the header again", "Reset ");
+    await cdpKey("F7", "F7");
+    await screenShows("the pattern table", "Tile", ".screen-window:not([inert])");
+    await cdpKey("3", "Digit3");
+    await screenShows("the reviewed pixel", "00008018: 0F -> 8F", ".screen-overlay");
+    await clickFormButton("Apply");
+    await closedScreen();
+    await waitPosition("0000000000008018");
+    assert((await text("#position")).includes("*"), await text("#position"));
+    assert.deepEqual(await readFile(cartridgeFixture), cartridge);
+    await discardEdits();
+
+    // F9 lists the assets of a profile, and F9 there stores one in a new file.
+    await clickLabel("F8 Header");
+    await screenShows("the header", "Reset ");
+    await cdpKey("F9", "F9");
+    await screenShows("the assets", "profile", ".screen-window:not([inert])");
+    await cdpKey("F10", "F10");
+    await poll("the profile prompt", () => evaluate('Boolean(document.querySelector(\'.screen-overlay input[type="file"]\'))'));
+    await setFileInput('.screen-overlay input[type="file"]', [cartridgeProfile]);
+    await clickFormButton("Load");
+    await screenShows("the assets of the profile", "message");
+    // The color preview of a map has the colors of two pixels in each cell.
+    await moveTo("nametable");
+    await cdpKey("Enter", "Enter");
+    await screenShows("the map", "nametable", ".screen-window:not([inert])");
+    await cdpKey(" ", "Space");
+    const twoPixels = `[...document.querySelectorAll(".screen-line > span")]
+        .some((cell) => cell.style.background.startsWith("linear-gradient(rgb"))`;
+    await poll("the color preview of the map", () => evaluate(twoPixels));
+    await cdpKey("Escape", "Escape");
+    await screenShows("the assets again", "message");
+    await moveTo("message");
+    await cdpKey("F9", "F9");
+    await poll("the store prompt", () => evaluate('Boolean(document.querySelector(".screen-overlay input"))'));
+    const storedName = await evaluate('document.querySelector(".screen-overlay input").value');
+    assert.equal(storedName, "NES_00004510.bin");
+    await clickFormButton("Save 6 bytes");
+    await poll("the stored asset", () => evaluate('Boolean(document.querySelector("a.extension-output"))'));
+    await evaluate('document.querySelector("a.extension-output").click()');
+    const storedAsset = await poll("the downloaded asset", () => readFile(join(downloads, storedName)).catch(() => null));
+    assert.equal(storedAsset.toString("latin1"), "HELLO\0");
+    await poll("the list after the download", () => evaluate('!document.querySelector(".screen-overlay")'));
+    for (let step = 0; step < 8 && !await evaluate('document.querySelector("#popup").hidden'); step++) {
+        await cdpKey("Escape", "Escape");
+        await delay(100);
+    }
+    await closedScreen();
+    assert.deepEqual(await readFile(cartridgeFixture), cartridge);
+    console.log("PASS: Chromium opened a cartridge with the NES module alone: F8, the vectors, Code, a reviewed pixel, a profile and a stored asset.");
 
     // The pixels view of a module draws its grid beside the editor, and a
     // digit proposes the bytes of one pixel, which wait for review.
