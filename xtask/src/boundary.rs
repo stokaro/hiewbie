@@ -57,8 +57,10 @@ fn scan(root: &Path, path: &Path, found: &mut Vec<String>) -> Result<()> {
             scan(root, &path, found)?;
             continue;
         }
+        // The same text on every host.
+        let shown = path.display().to_string().replace('\\', "/");
         if has_word(&name) {
-            found.push(path.display().to_string());
+            found.push(shown.clone());
         }
         if [".rs", ".mjs", ".css", ".html"]
             .iter()
@@ -66,9 +68,7 @@ fn scan(root: &Path, path: &Path, found: &mut Vec<String>) -> Result<()> {
         {
             let text = fs::read_to_string(root.join(&path))?;
             let lines = text.lines().enumerate().filter(|(_, line)| has_word(line));
-            found.extend(
-                lines.map(|(at, line)| format!("{}:{}: {}", path.display(), at + 1, line.trim())),
-            );
+            found.extend(lines.map(|(at, line)| format!("{shown}:{}: {}", at + 1, line.trim())));
         }
     }
     Ok(())
