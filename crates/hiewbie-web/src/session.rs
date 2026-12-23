@@ -6734,6 +6734,45 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_s390_with_the_plugin() {
+        use super::isa_images as images;
+        const S390: &[u8] = include_bytes!("../../../plugins/s390/s390.hxe");
+        let header = images::Header {
+            machine: images::EM_S390,
+            wide: true,
+            big: true,
+            flags: 0,
+        };
+        let image = images::elf(header, &images::S390);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(S390);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "s390.s390 s390.s390.z17");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "brasl %r14,0x10124",
+            "je 0x10124",
+            "la %r1,8(%r2,%r3)",
+            "lg %r4,160(%r15)",
+            "mvc 0(16,%r2),8(%r4)",
+            "br %r14",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_sparc_with_the_plugin() {
         use super::isa_images as images;
         const SPARC: &[u8] = include_bytes!("../../../plugins/sparc/sparc.hxe");

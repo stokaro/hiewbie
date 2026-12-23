@@ -13,6 +13,8 @@ mod mips;
 mod ppc;
 #[path = "../../../plugins/riscv/src/decode.rs"]
 mod riscv;
+#[path = "../../../plugins/s390/src/decode.rs"]
+mod s390;
 #[path = "../../../plugins/sparc/src/decode.rs"]
 mod sparc;
 
@@ -24,7 +26,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 7] = [
+const DECODERS: [Decoder; 8] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -66,6 +68,12 @@ const DECODERS: [Decoder; 7] = [
         profile: sparc::profile,
         longest: 4,
         profiles: 3,
+    },
+    Decoder {
+        decode: s390::decode,
+        profile: s390::profile,
+        longest: 6,
+        profiles: 12,
     },
 ];
 

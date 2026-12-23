@@ -1683,6 +1683,16 @@ nothing changes.
 [`sparc_code_marks_delay_slots_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+## DEC-10
+
+**Pending** in [#970](https://github.com/stokaro/hiewbie/issues/970). Load the
+[`s390` plugin](../plugins/s390/README.md) and open an ELF file for S/390 in
+Code. HIEW 8.63 has no S/390 decoder. The proposal shows ESA/390 and
+z/Architecture instructions in the syntax of GNU objdump, with the profile from
+the header. Without the plugin nothing changes.
+[`s390_code_shows_three_instruction_lengths_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

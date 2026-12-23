@@ -4822,6 +4822,56 @@ fn loongarch_code_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn s390_code_shows_three_instruction_lengths_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_S390,
+        wide: true,
+        big: true,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::S390);
+    let start = images::ELF_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/s390/s390.hxe", start);
+        let code = screen(&mut ui, width, height);
+        for row in [
+            ".00010100: A728000A ",
+            ".00010104: C0E500000010 ",
+            ".0001010A: 1222 ",
+        ] {
+            assert!(code.contains(row), "{row}: {code}");
+        }
+        for row in [
+            " brasl       %r14,.000010124 --↓1",
+            " je         .000010124 --↓1",
+            " jne        .000010100 --↑2",
+            " la          %r1,8(%r2,%r3)",
+            " j          .000010100 --↑2",
+            "1stm         %r6,%r15,24(%r15)",
+            " lg          %r4,160(%r15)",
+            " mvc         0(16,%r2),8(%r4)",
+            " brct        %r4,.000010134 --↑3",
+            " br          %r14",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The keys follow the call and the branch, and Backspace returns.
+        for (from, label, target) in [(0x04, '1', images::S390_FUNCTION), (0x10, '2', 0)] {
+            ui.dispatch(Command::Goto(FileOffset::new(start + from)));
+            let _ = screen(&mut ui, width, height);
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start + from);
+        }
+    }
+}
+
+#[test]
 fn sparc_code_marks_delay_slots_and_follows_calls_and_branches() {
     use isa_images as images;
 

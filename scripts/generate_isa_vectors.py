@@ -661,6 +661,144 @@ def sparc_text(profile, data, text):
     return text
 
 
+def s390_length(first):
+    return (2, 4, 4, 6)[first >> 6]
+
+
+def s390_code(data):
+    """The operation code: the first byte and, for some of them, a part of
+    another byte."""
+    first = data[0]
+    if first in (0x01, 0xB2, 0xB3, 0xB9, 0xE5):
+        return first << 8 | data[1]
+    if first in (0xA5, 0xA7, 0xC0, 0xC2, 0xC4, 0xC6, 0xC8, 0xCC):
+        return first << 8 | data[1] & 15
+    if first in (0xE3, 0xE6, 0xE7, 0xEB, 0xEC, 0xED):
+        return first << 8 | data[5]
+    return first << 8
+
+
+def s390_instructions(random_bits):
+    """Every operation code. Half of the other digits are zero, because most
+    instructions have reserved ones."""
+    data = []
+    for first in range(256):
+        length = s390_length(first)
+        for second in range(256):
+            code = bytes([first, second, 0, 0, 0, second][:length])
+            if s390_code(code) & 0xFF != second and second:
+                continue
+            for _ in range(300):
+                value = int.from_bytes(
+                    [first, *(random_bits(8) for _ in range(length - 1))], "big"
+                )
+                for digit in range(2, 2 * length):
+                    if random_bits(1):
+                        value &= ~(15 << 4 * (2 * length - 1 - digit))
+                word = bytearray(value.to_bytes(length, "big"))
+                s390_put(word, second)
+                data.append(bytes(word))
+    return list(dict.fromkeys(data))
+
+
+def s390_put(word, second):
+    first = word[0]
+    if first in (0x01, 0xB2, 0xB3, 0xB9, 0xE5):
+        word[1] = second
+    elif first in (0xA5, 0xA7, 0xC0, 0xC2, 0xC4, 0xC6, 0xC8, 0xCC):
+        word[1] = word[1] & 0xF0 | second & 15
+    elif first in (0xE3, 0xE6, 0xE7, 0xEB, 0xEC, 0xED):
+        word[5] = second
+
+
+def s390_masks(random_bits):
+    """The vector instructions with the masks that give them other names."""
+    data = []
+    for first in (0xE6, 0xE7):
+        for second in range(256):
+            for number in range(6 * 5 * 4 * 4):
+                size, other = number // 6 % 5, number % 6
+                flags, single = number // 30 % 4, number // 120 * 4
+                # Two registers and three masks, or more registers.
+                registers = [random_bits(8), random_bits(4) << 4 | other - 1 if other else 0]
+                masks = [flags << 4 | single, size << 4 | random_bits(4)]
+                data.append(bytes([first, *registers, *masks, second]))
+    return data
+
+
+S390_UNKNOWN = re.compile(r"\.(long|short)\b")
+
+
+def s390_differs(profile, data, text):
+    first = data[0]
+    if first == 0xE7 and data[5] in (0x12, 0x13, 0x1A, 0x1B):
+        # The index vector 0, which is not the absence of an index.
+        return data[1] & 15 == 0 and data[4] & 4 == 0
+    if profile != "esa" or S390_UNKNOWN.match(text):
+        return False
+    # Targets beyond 31 bits, and the fields of later processors.
+    target = re.search(r"0x([0-9a-f]+)$", text)
+    return (target and int(target[1], 16) >> 31) or s390_later_fields(data)
+
+
+def s390_later_fields(data):
+    """Distances of 20 bits, and masks that an instruction did not have."""
+    first = data[0]
+    return (
+        (first in (0xE3, 0xEB) and data[4])
+        or (first == 0xB9 and 0x90 <= data[1] <= 0x93 and data[2] >> 4)
+        or (data[:2] == b"\xb2\x21" and data[2] & 15)
+    )
+
+
+# The processors after ESA/390, with the names of GNU as.
+S390_PROCESSORS = {
+    "z900": "z900", "z990": "z990", "z9": "z9-ec", "z10": "z10", "z196": "z196",
+    "zec12": "zEC12", "z13": "z13", "z14": "z14", "z15": "z15", "z16": "z16", "z17": "arch15",
+}
+
+
+def s390_processors(arguments, newest, groups):
+    """What each processor adds. objdump decodes for the newest one only, but
+    the assembler knows the processor of each mnemonic. A profile gets the
+    instructions that are new in it, and as unknown ones those that are new in
+    the next profile."""
+    if newest != "z17":
+        return {}
+    if not arguments.assembler:
+        raise SystemExit("s390 needs --assembler")
+    texts = {
+        name: min(group, key=lambda row: bool(s390_later_fields(row[0])))
+        for name, group in groups.items()
+        if name != "?"
+    }
+    source = "".join(re.sub(r"0x[0-9a-f]+$", ".", text) + "\n" for _, text in texts.values())
+    known = {}
+    for profile, processor in S390_PROCESSORS.items():
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory, "words.s")
+            path.write_text(source)
+            command = [arguments.assembler, "-m64", "-mzarch", f"-march={processor}"]
+            command += ["-o", str(path.with_suffix(".o")), str(path)]
+            output = subprocess.run(command, capture_output=True, text=True).stderr
+        missing = {int(line) for line in re.findall(r":(\d+): Error: Unrecognized opcode", output)}
+        known[profile] = {name for at, name in enumerate(texts, 1) if at not in missing}
+    selected = {}
+    profiles = list(S390_PROCESSORS)
+    for profile, later in zip(profiles, profiles[1:]):
+        earlier = known[profiles[profiles.index(profile) - 1]] if profile != "z900" else set()
+        codes = {s390_code(texts[name][0]) for name in known[profile]}
+        rows = [(texts[name][0], False) for name in texts if name in known[profile] - earlier]
+        for name in texts:
+            data = texts[name][0]
+            # A mask of a later processor gives a vector instruction no name.
+            mask = data[0] in (0xE6, 0xE7) and s390_code(data) in codes
+            if name in known[later] - known[profile] and not mask:
+                rows.append((data, True))
+        selected[profile] = rows
+    return selected
+
+
 def mnemonic(text):
     return text.split(" ")[0]
 
@@ -707,6 +845,21 @@ SETS = {
         # Each named register has a vector of its own.
         "group": lambda text: text if mnemonic(text) == "csrr" and ",0x" not in text else mnemonic(text),
     },
+    "s390": {
+        "each": 2,
+        "profiles": {
+            "z17": ["-m", "s390:64-bit", "-M", "zarch"],
+            "esa": ["-m", "s390:31-bit", "-M", "esa"],
+        },
+        "generators": lambda _profile: [s390_instructions, s390_masks],
+        "unknown": S390_UNKNOWN,
+        "comment": re.compile(r"$^"),
+        "skip": s390_differs,
+        "text": lambda _profile, _data, text: text,
+        # objdump takes four bytes of an unknown instruction with six.
+        "slot": (16, b"\x07\x00"),
+        "processors": s390_processors,
+    },
     "sparc": {
         "each": 3,
         "profiles": {
@@ -736,8 +889,12 @@ def riscv_differs(profile, data, text):
     return (exact and word & 0x7000) or (profile == "rv32gc" and shift)
 
 
-def disassemble(arguments, options, instructions):
-    """The text of each instruction, with the first one at BASE."""
+def disassemble(arguments, options, instructions, slot=None):
+    """The text of each instruction, with the first one at BASE. `slot` puts
+    each one at a multiple of a size, with a filler behind it."""
+    if slot:
+        size, filler = slot
+        instructions = [data + filler * ((size - len(data)) // len(filler)) for data in instructions]
     with tempfile.TemporaryDirectory() as directory:
         path = pathlib.Path(directory, "words.bin")
         path.write_bytes(b"".join(instructions))
@@ -763,6 +920,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("set", choices=SETS)
     parser.add_argument("--objdump", required=True)
+    parser.add_argument("--assembler", help="GNU as, for the processors of s390")
     parser.add_argument("--output", required=True, type=pathlib.Path)
     parser.add_argument("--each", type=int, help="vectors for each mnemonic")
     arguments = parser.parse_args()
@@ -775,27 +933,45 @@ def main():
         f"# scripts/generate_isa_vectors.py {arguments.set}; the first address of a profile is {BASE:#x}",
         "# profile\tbytes\ttext, or ? for an encoding without an instruction",
     ]
+    slot = chosen.get("slot")
+    processors = []
     for profile, options in chosen["profiles"].items():
-        selected = []
+        selected, texts = [], {}
         for generate in chosen["generators"](profile):
             candidates = generate(generator.getrandbits)
             groups = {}
-            for data, text in zip(candidates, disassemble(arguments, options, candidates)):
+            for data, text in zip(candidates, disassemble(arguments, options, candidates, slot)):
                 # No text: objdump took the bytes as the end of another one.
                 if not text or chosen["skip"](profile, data, text):
                     continue
                 group = chosen.get("group", mnemonic)
                 name = "?" if chosen["unknown"].match(text) else group(text)
-                groups.setdefault(name, []).append(data)
+                groups.setdefault(name, []).append((data, " ".join(text.split())))
             for name, group in groups.items():
                 limit = min(len(group), 40 if name == "?" else each)
                 # Evenly spaced, so that the operands differ.
-                selected += [group[(2 * at + 1) * len(group) // (2 * limit)] for at in range(limit)]
+                selected += [group[(2 * at + 1) * len(group) // (2 * limit)][0] for at in range(limit)]
+                texts.setdefault(name, []).extend(group)
+        if "processors" in chosen:
+            processors.append((options, chosen["processors"](arguments, profile, texts)))
+        if slot:
+            # Unknown instructions last, where they hide no other one.
+            rows = zip(selected, disassemble(arguments, options, selected, slot))
+            unknown = {data for data, text in rows if chosen["unknown"].match(text)}
+            selected.sort(key=lambda data: data in unknown)
         for data, text in zip(selected, disassemble(arguments, options, selected)):
             text = "?" if chosen["unknown"].match(text) else chosen["comment"].sub("", text)
+            if slot and data in unknown:
+                text = "?"
             text = chosen["text"](profile, data, " ".join(text.split()))
             # A profile can have two sets of options, as `ppc32` and `ppc32@601`.
             lines.append(f"{profile.split('@')[0]}\t{data.hex()}\t{text}")
+    for options, added in processors:
+        for processor, rows in added.items():
+            known = [data for data, unknown in rows if not unknown]
+            for data, text in zip(known, disassemble(arguments, options, known)):
+                lines.append(f"{processor}\t{data.hex()}\t{' '.join(text.split())}")
+            lines += [f"{processor}\t{data.hex()}\t?" for data, unknown in rows if unknown]
     arguments.output.write_text("\n".join(lines) + "\n")
 
 

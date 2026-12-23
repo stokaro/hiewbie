@@ -232,6 +232,31 @@ pub const EM_SPARC32PLUS: u16 = 18;
 pub const EM_SPARCV9: u16 = 43;
 pub const CPU_TYPE_SPARC: u32 = 14;
 
+/// S/390 code with instructions of 2, 4 and 6 bytes, assembled with GNU as
+/// 2.44. ESA/390 has no `lgr` and no `lg`.
+#[rustfmt::skip]
+pub const S390: [u8; 60] = [
+    0xa7, 0x28, 0x00, 0x0a,             // 00 lhi %r2,10
+    0xc0, 0xe5, 0x00, 0x00, 0x00, 0x10, // 04 brasl %r14,24
+    0x12, 0x22,                         // 0a ltr %r2,%r2
+    0xa7, 0x84, 0x00, 0x0c,             // 0c je 24
+    0xa7, 0x74, 0xff, 0xf8,             // 10 jne 00
+    0xb9, 0x04, 0x00, 0x32,             // 14 lgr %r3,%r2
+    0x41, 0x12, 0x30, 0x08,             // 18 la %r1,8(%r2,%r3)
+    0x0d, 0xe1,                         // 1c basr %r14,%r1
+    0xa7, 0xf4, 0xff, 0xf1,             // 1e j 00
+    0x07, 0x07,                         // 22 nopr %r7
+    0x90, 0x6f, 0xf0, 0x18,             // 24 stm %r6,%r15,24(%r15)
+    0xe3, 0x40, 0xf0, 0xa0, 0x00, 0x04, // 28 lg %r4,160(%r15)
+    0xd2, 0x0f, 0x20, 0x00, 0x40, 0x08, // 2e mvc 0(16,%r2),8(%r4)
+    0x1a, 0x23,                         // 34 ar %r2,%r3
+    0xa7, 0x46, 0xff, 0xff,             // 36 brct %r4,34
+    0x07, 0xfe,                         // 3a br %r14
+];
+/// Where the function starts in [`S390`].
+pub const S390_FUNCTION: u64 = 0x24;
+pub const EM_S390: u16 = 22;
+
 /// Big-endian MIPS III code, assembled with GNU as 2.44 for [`ELF_CODE`]. The
 /// `ld` needs a 64-bit profile.
 #[rustfmt::skip]

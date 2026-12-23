@@ -25,6 +25,7 @@ const MIPS: &[u8] = include_bytes!("../../../../plugins/mips/mips.hxe");
 const PPC: &[u8] = include_bytes!("../../../../plugins/ppc/ppc.hxe");
 const RISCV: &[u8] = include_bytes!("../../../../plugins/riscv/riscv.hxe");
 const SPARC: &[u8] = include_bytes!("../../../../plugins/sparc/sparc.hxe");
+const S390: &[u8] = include_bytes!("../../../../plugins/s390/s390.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
     let Descriptor::Analysis(manifest) = Artifact::parse(bytes).unwrap().descriptor else {
@@ -1012,6 +1013,133 @@ fn a_sparc_instruction_at_the_end_of_the_file_is_truncated() {
     let plugin = plugin(SPARC);
     for bytes in [&[0x01][..], &[0x01, 0x00, 0x00]] {
         let mut editor = raw(&plugin, bytes.to_vec(), 0, "v9");
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+        assert_eq!(rows[0].instruction.length, bytes.len());
+    }
+}
+
+#[test]
+fn s390_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/s390-decode.tsv");
+    assert!(vectors(S390, table) > 10_000);
+}
+
+fn s390_rows(address: u64, cpu: &str) -> Vec<(u64, String)> {
+    let (lgr, lg) = (
+        unknown("0xb9, 0x04, 0x00, 0x32"),
+        unknown("0xe3, 0x40, 0xf0, 0xa0, 0x00, 0x04"),
+    );
+    let esa = cpu == "esa";
+    let listing = [
+        (0x00, "lhi %r2,10"),
+        (0x04, "brasl %r14,@24"),
+        (0x0a, "ltr %r2,%r2"),
+        (0x0c, "je @24"),
+        (0x10, "jne @0"),
+        (0x14, if esa { &lgr } else { "lgr %r3,%r2" }),
+        (0x18, "la %r1,8(%r2,%r3)"),
+        (0x1c, "basr %r14,%r1"),
+        (0x1e, "j @0"),
+        (0x22, "nopr %r7"),
+        (0x24, "stm %r6,%r15,24(%r15)"),
+        (0x28, if esa { &lg } else { "lg %r4,160(%r15)" }),
+        (0x2e, "mvc 0(16,%r2),8(%r4)"),
+        (0x34, "ar %r2,%r3"),
+        (0x36, "brct %r4,@34"),
+        (0x3a, "br %r14"),
+    ];
+    rows(address, &listing)
+}
+
+#[test]
+fn an_s390_header_selects_the_profile() {
+    // The class of the file, its flags and the profile. Flag 1 says that a
+    // 32-bit program uses the 64-bit registers of z/Architecture.
+    for (wide, flags, cpu) in [(false, 0, "esa"), (false, 1, "z17"), (true, 0, "z17")] {
+        let header = Header {
+            machine: images::EM_S390,
+            wide,
+            big: true,
+            flags,
+        };
+        let image = images::elf(header, &images::S390);
+        let mut editor = open(image.clone(), vec![plugin(S390)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some(cpu));
+        let expected = s390_rows(ELF_CODE, cpu);
+        assert_eq!(texts(&mut editor, expected.len()), expected, "{cpu}");
+        // Follow the call and return.
+        editor
+            .dispatch(Command::Goto(FileOffset::new(ELF_OFFSET + 4)))
+            .unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET + images::S390_FUNCTION);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET + 4);
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), ELF_OFFSET);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_reference_search_finds_s390_calls_and_branches() {
+    let header = Header {
+        machine: images::EM_S390,
+        wide: true,
+        big: true,
+        flags: 0,
+    };
+    let image = images::elf(header, &images::S390);
+    let hit = |at: u64, length| (ELF_OFFSET + at, "Branch".to_owned(), length);
+    for (target, expected) in [
+        (0, vec![hit(0x10, 4), hit(0x1e, 4)]),
+        (images::S390_FUNCTION, vec![hit(0x04, 6), hit(0x0c, 4)]),
+        (0x34, vec![hit(0x36, 4)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(S390)], ELF_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected);
+    }
+}
+
+#[test]
+fn an_s390_address_wraps_at_31_bits_in_esa_390() {
+    let plugin = plugin(S390);
+    // A branch by -2 halfwords, a load by -1 and a load with a distance that
+    // only later processors have.
+    let bytes = vec![
+        0xa7, 0xf4, 0xff, 0xfe, 0xc0, 0x10, 0xff, 0xff, 0xff, 0xfd, 0xe3, 0x10, 0x20, 0x00, 0x01,
+        0x1e,
+    ];
+    for (cpu, branch, address) in [
+        (
+            "z900",
+            "j 0xfffffffffffffffc",
+            "larl %r1,0xfffffffffffffffe",
+        ),
+        ("esa", "j 0x7ffffffc", "larl %r1,0x7ffffffe"),
+    ] {
+        let mut editor = raw(&plugin, bytes.clone(), 0, cpu);
+        let rows = editor.code_rows(3).unwrap();
+        assert_eq!(rows[0].instruction.text, branch);
+        assert_eq!(rows[1].instruction.text, address);
+        assert_eq!(rows[2].instruction.status, DecodeStatus::Unknown);
+    }
+    let mut editor = raw(&plugin, bytes, 0, "z990");
+    let rows = editor.code_rows(3).unwrap();
+    assert_eq!(rows[2].instruction.text, "lrv %r1,4096(%r2)");
+}
+
+#[test]
+fn an_s390_instruction_at_the_end_of_the_file_is_truncated() {
+    let plugin = plugin(S390);
+    for bytes in [&[0xc0][..], &[0xa7, 0x28], &[0xc0, 0xe5, 0x00, 0x00, 0x00]] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "z17");
         let rows = editor.code_rows(2).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);

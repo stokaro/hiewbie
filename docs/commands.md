@@ -3476,6 +3476,7 @@ command line show the text of the plugin.
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
 | [`ppc`](../plugins/ppc/README.md) | PowerPC 601 to 750, G4 and 970, Power ISA 2.07 to 3.1 |
 | [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
+| [`s390`](../plugins/s390/README.md) | ESA/390 and z/Architecture up to the z17 |
 | [`sparc`](../plugins/sparc/README.md) | SPARC V8, V8+ and V9 |
 
 In a 64-bit PowerPC file the entry point and the function symbols can be

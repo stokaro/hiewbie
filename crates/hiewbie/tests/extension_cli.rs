@@ -2397,6 +2397,50 @@ fn a_loongarch_file_decodes_headless_with_the_profile_of_its_header() {
 }
 
 #[test]
+fn s390_files_decode_headless_with_the_profile_of_their_header() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/s390/s390.hxe");
+    for (wide, profile, lg) in [
+        (false, "ESA/390 (s390.s390.esa)", "E340F0A00004"),
+        (
+            true,
+            "z/Architecture, z17 (s390.s390.z17)",
+            "  lg %r4,160(%r15)\n",
+        ),
+    ] {
+        let header = images::Header {
+            machine: images::EM_S390,
+            wide,
+            big: true,
+            flags: 0,
+        };
+        fs::write(root.join("sample"), images::elf(header, &images::S390)).unwrap();
+        let plugin = plugin.to_str().unwrap();
+        let mut arguments = vec!["--run-extension", plugin, "--contribution", "decoder"];
+        arguments.extend(["--entry", "--count", "16", "sample"]);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        let heading = format!("Profile: {profile}, from the file's header\n");
+        for row in [
+            &heading[..],
+            "0000000000010100  A728000A",
+            "  brasl %r14,0x10124  -> call 0000000000010124\n",
+            "  je 0x10124  -> branch 0000000000010124\n",
+            "  j 0x10100  -> jump 0000000000010100\n",
+            "  mvc 0(16,%r2),8(%r4)\n",
+            lg,
+        ] {
+            assert!(listing.contains(row), "{row}: {listing}");
+        }
+        assert_eq!(listing.contains("lg %r4"), wide);
+    }
+}
+
+#[test]
 fn sparc_files_decode_headless_with_the_profile_of_their_header() {
     use isa_images as images;
 
