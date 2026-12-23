@@ -27,7 +27,7 @@ pub const MAX_MAP_VECTORS: usize = 64;
 pub const MAX_MAP_NAME_CHARS: usize = 40;
 /// The most characters of the name of a vector, which has no spaces.
 pub const MAX_VECTOR_NAME_CHARS: usize = 16;
-/// The most named parts of the file outside a map of version 2.
+/// The most named parts of the file outside a map.
 pub const MAX_MAP_NOTES: usize = 64;
 
 /// The bank the user chose for each slot, by slot number. `None` leaves the
@@ -222,8 +222,8 @@ pub struct MapVector {
     pub entry: bool,
 }
 
-/// `N <file offset> <length> <name>` of version 2: what the bytes of a part
-/// of the file are when no address shows them, such as a file header.
+/// `N <file offset> <length> <name>`: what the bytes of a part of the file are
+/// when no address shows them, such as a file header.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MapNote {
     pub file: FileOffset,
@@ -653,7 +653,7 @@ pub fn check_map(request: &MapRequest<'_>, map: &AddressMap) -> Result<(), &'sta
             return Err("a named part has no bytes or extends past the end of the document");
         }
         if note.file.get() < after {
-            return Err("named parts must be sorted by file offset and must not overlap");
+            return Err("named parts must not overlap");
         }
         after = note.file.get() + note.length;
         if !valid_map_name(&note.name) {

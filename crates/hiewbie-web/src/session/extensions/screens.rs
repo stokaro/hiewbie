@@ -529,10 +529,10 @@ impl<S: ByteSource> Session<S> {
         }
         let unchanged =
             screen.windows == panel.screen.windows && report.edited.is_none() && alert.is_none();
+        // Escape leads out of a view whatever its module answers.
         if panel.call == Call::Escape
-            && screen.action.is_none()
-            && screen.prompt.is_none()
-            && (unchanged || panel.escapes >= MAX_ESCAPES)
+            && (panel.escapes >= MAX_ESCAPES
+                || unchanged && screen.action.is_none() && screen.prompt.is_none())
         {
             self.close_screen(*panel);
             return;
@@ -630,8 +630,13 @@ impl<S: ByteSource> Session<S> {
             self.show_panel(panel);
             return;
         };
-        match (self.screen_action(action), staged) {
-            (Ok(()), _) if matches!(action, ScreenAction::Bank { .. }) => {
+        let done = self
+            .editor
+            .check_screen_action(&panel.manifest.id, action)
+            .and_then(|()| self.screen_action(action));
+        match (done, staged) {
+            (Ok(()), staged) if matches!(action, ScreenAction::Bank { .. }) => {
+                panel.status = staged.or(notice);
                 self.redraw_screen(&mut panel);
                 self.show_panel(panel);
             }

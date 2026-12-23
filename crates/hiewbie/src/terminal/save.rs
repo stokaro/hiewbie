@@ -191,12 +191,7 @@ impl<S: ByteSource> Ui<S> {
         if needs_draw {
             self.cancel_macro();
             self.hem.clear_console_input();
-            let cancel = |key: KeyEvent| key.code == KeyCode::Esc || is_control_char(key, 'c');
-            deferred
-                .entries
-                .retain(|entry| matches!(entry, DeferredInput::Key(key) if cancel(*key)));
-            deferred.paste_bytes = 0;
-            scanned.retain(|event| !matches!(event, Event::Key(key) if !cancel(*key)));
+            deferred.discard_presses(scanned);
         }
         needs_draw
     }
@@ -815,6 +810,16 @@ pub(super) struct DeferredInputs {
 }
 
 impl DeferredInputs {
+    /// Forget the keys and pastes typed before a question was on the screen,
+    /// here and in `scanned`. Escape and Ctrl+C stay: they never confirm.
+    pub(super) fn discard_presses(&mut self, scanned: &mut VecDeque<Event>) {
+        let cancel = |key: KeyEvent| key.code == KeyCode::Esc || is_control_char(key, 'c');
+        self.entries
+            .retain(|entry| matches!(entry, DeferredInput::Key(key) if cancel(*key)));
+        self.paste_bytes = 0;
+        scanned.retain(|event| !matches!(event, Event::Key(key) if !cancel(*key)));
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }

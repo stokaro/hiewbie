@@ -96,6 +96,8 @@ pub(in crate::terminal) struct ScreenPanel {
     /// open.
     status: Option<String>,
     alert: Option<String>,
+    /// The review, or the reason why the module stopped, was on the screen.
+    seen: bool,
     pub(in crate::terminal) help: Option<Help>,
 }
 
@@ -116,6 +118,7 @@ impl ScreenPanel {
             message: None,
             status: None,
             alert: None,
+            seen: false,
             help: None,
         }
     }
@@ -310,7 +313,7 @@ fn window_surface(frame: &mut Frame<'_>, area: Rect, window: &ScreenWindow) -> D
     }
 }
 
-/// Draw a window. A click selects among its first run of numbered lines.
+/// Draw a window. A click names one of its lines.
 fn render_window(frame: &mut Frame<'_>, area: Rect, window: &ScreenWindow) -> ListFrame {
     let surface = window_surface(frame, area, window);
     let body = surface.content;
@@ -324,26 +327,7 @@ fn render_window(frame: &mut Frame<'_>, area: Rect, window: &ScreenWindow) -> Li
             frame.render_widget(Paragraph::new("\u{2192}").style(style), last);
         }
     }
-    let Some((top, first)) = window
-        .lines
-        .iter()
-        .take(usize::from(body.height))
-        .enumerate()
-        .find_map(|(y, line)| Some((y, line.item?)))
-    else {
-        return ListFrame::close(surface.close);
-    };
-    let count = window.lines[top..]
-        .iter()
-        .enumerate()
-        .take_while(|(index, line)| line.item == Some(first + index))
-        .count();
-    let rows = Rect {
-        y: body.y + top as u16,
-        height: body.height - top as u16,
-        ..body
-    };
-    ListFrame::list(surface.close, rows, first..first + count)
+    ListFrame::list(surface.close, body, 0..window.lines.len())
 }
 
 fn render_prompt(
@@ -585,7 +569,18 @@ impl<S: ByteSource> Ui<S> {
         }
         panel.prompt = None;
         panel.proposal = None;
+        panel.seen = false;
         self.dialog = Some(Dialog::Screen(panel));
+    }
+
+    /// Whether a review, or the reason why the module stopped, goes on the
+    /// screen now. Keys typed before it must not answer it, and must not reach
+    /// the file behind a view that is gone.
+    pub(in crate::terminal) fn screen_asks(&mut self) -> bool {
+        let Some(Dialog::Screen(panel)) = &mut self.dialog else {
+            return false;
+        };
+        (panel.proposal.is_some() || panel.stopped()) && !std::mem::replace(&mut panel.seen, true)
     }
 
     fn show_screen(
@@ -612,10 +607,10 @@ impl<S: ByteSource> Ui<S> {
         }
         let unchanged =
             screen.windows == panel.screen.windows && report.edited.is_none() && alert.is_none();
+        // Escape leads out of a view whatever its module answers.
         if panel.call == Call::Escape
-            && screen.action.is_none()
-            && screen.prompt.is_none()
-            && (unchanged || panel.escapes >= MAX_ESCAPES)
+            && (panel.escapes >= MAX_ESCAPES
+                || unchanged && screen.action.is_none() && screen.prompt.is_none())
         {
             self.close_screen(*panel);
             return;
@@ -673,7 +668,10 @@ impl<S: ByteSource> Ui<S> {
                 panel.alert = discarded("edits denied until unload");
                 self.redraw_screen(&mut panel);
             }
-            (Ok(Some(proposal)), None) => panel.proposal = Some(proposal),
+            (Ok(Some(proposal)), None) => {
+                panel.proposal = Some(proposal);
+                panel.seen = false;
+            }
             (Ok(None), _) => panel.message = Some("No byte changed".into()),
             (Err(alert), _) => {
                 panel.alert = alert;
@@ -713,9 +711,15 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Screen(panel));
             return;
         };
-        match (self.screen_action(action), staged) {
+        let done = self
+            .editor
+            .check_screen_action(&panel.manifest.id, action)
+            .map_err(|error| error.to_string())
+            .and_then(|()| self.screen_action(action));
+        match (done, staged) {
             (Ok(()), staged) => {
                 if let ScreenAction::Bank { .. } = action {
+                    panel.status = staged.or(notice);
                     self.redraw_screen(&mut panel);
                     self.dialog = Some(Dialog::Screen(panel));
                     return;
@@ -779,11 +783,25 @@ impl<S: ByteSource> Ui<S> {
         Ok(())
     }
 
+    /// The item that a line of the front window shows.
+    fn clicked_item(&self, line: usize) -> Option<usize> {
+        match &self.dialog {
+            Some(Dialog::Screen(panel)) => panel.screen.windows.last()?.lines.get(line)?.item,
+            _ => None,
+        }
+    }
+
     pub(in crate::terminal) fn screen_mouse(&mut self, gesture: ListGesture) -> Option<UiAction> {
         let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
         let press = match gesture {
-            ListGesture::Select(item) => ScreenKeyPress::Select(item),
-            ListGesture::Activate(item) => ScreenKeyPress::Open(item),
+            ListGesture::Select(line) => match self.clicked_item(line) {
+                Some(item) => ScreenKeyPress::Select(item),
+                None => return Some(UiAction::Continue),
+            },
+            ListGesture::Activate(line) => match self.clicked_item(line) {
+                Some(item) => ScreenKeyPress::Open(item),
+                None => return Some(UiAction::Continue),
+            },
             ListGesture::Scroll(down) => {
                 let code = if down { KeyCode::Down } else { KeyCode::Up };
                 return Some(self.key(key(code)));

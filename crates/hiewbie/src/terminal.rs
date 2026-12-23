@@ -731,6 +731,10 @@ fn run_session(
         if ui.prepare_recovery_review(&mut deferred_input, &mut scan_events) {
             guard.require_fresh_key();
         }
+        if ui.screen_asks() {
+            deferred_input.discard_presses(&mut scan_events);
+            guard.require_fresh_key();
+        }
         let completed = terminal.draw(|frame| ui.render(frame))?;
         if !input_caret {
             guard.set_input_caret(false)?;

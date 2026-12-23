@@ -4745,6 +4745,162 @@ fn selected_line(ui: &mut Ui<MemorySource>) -> String {
         .unwrap_or_default()
 }
 
+/// A file for the `unruly-screen` test plugin, with that plugin loaded.
+fn unruly() -> Ui<MemorySource> {
+    let mut bytes = b"UNR1".to_vec();
+    bytes.resize(64, 0);
+    let mut ui = ui(&bytes);
+    load(
+        &mut ui,
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/plugins/unruly-screen/unruly-screen.hxe"),
+    );
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    press(&mut ui, KeyCode::F(8));
+    assert!(screen(&mut ui, 80, 25).contains("Unruly"));
+    ui
+}
+
+#[test]
+fn escape_leaves_a_format_view_whatever_its_module_answers() {
+    for answer in ['p', 'b', 'x'] {
+        let mut ui = unruly();
+        press(&mut ui, KeyCode::Char(answer));
+        press(&mut ui, KeyCode::Esc);
+        assert!(ui.dialog.is_some(), "{answer}");
+        let presses = (0..100)
+            .take_while(|_| {
+                press(&mut ui, KeyCode::Esc);
+                ui.dialog.is_some()
+            })
+            .count();
+        // Every other Escape closes the prompt or the red window.
+        assert!(presses < 40, "{answer}: {presses}");
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn keys_typed_before_a_review_or_a_failure_was_drawn_do_not_answer_it() {
+    let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+    let queued = || {
+        let mut deferred = save::DeferredInputs::default();
+        for code in [KeyCode::Enter, KeyCode::F(5), KeyCode::Char('0')] {
+            let key = KeyEvent::new(code, KeyModifiers::NONE);
+            deferred.defer(super::input::InputEvent::Terminal(Event::Key(key)));
+        }
+        (deferred, VecDeque::from([Event::Key(enter)]))
+    };
+    for slot in [3, 7] {
+        let mut ui = unruly();
+        assert!(!ui.screen_asks(), "F{slot}: nothing to answer yet");
+        press(&mut ui, KeyCode::F(slot));
+        let (mut deferred, mut scanned) = queued();
+        assert!(ui.screen_asks(), "F{slot}");
+        deferred.discard_presses(&mut scanned);
+        assert!(deferred.is_empty() && scanned.is_empty(), "F{slot}");
+        // The next key is typed at a screen that shows the question.
+        assert!(!ui.screen_asks(), "F{slot}");
+        assert!(!ui.editor.document().is_dirty(), "F{slot}");
+        press(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.document().is_dirty(), slot == 3, "F{slot}");
+    }
+    // A second review is a new question.
+    let mut ui = unruly();
+    for _ in 0..2 {
+        press(&mut ui, KeyCode::F(3));
+        assert!(ui.screen_asks());
+        press(&mut ui, KeyCode::Esc);
+        assert!(!ui.screen_asks());
+    }
+}
+
+#[test]
+fn a_format_view_cannot_use_the_address_map_of_another_plugin() {
+    let mut ui = ui(&banked_cartridge());
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    load(
+        &mut ui,
+        &root.join("examples/plugins/banked-map/banked-map.hxe"),
+    );
+    key(&mut ui, KeyCode::Esc);
+    load(
+        &mut ui,
+        &root.join("tests/fixtures/plugins/unruly-screen/unruly-screen.hxe"),
+    );
+    key(&mut ui, KeyCode::Esc);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::SetFormatView("unruly-screen".parse().unwrap()));
+    ui.editor.refresh_analysis();
+    assert!(ui.editor.address_map().is_some());
+    press(&mut ui, KeyCode::F(8));
+    let (cursor, bank) = (ui.editor.cursor(), ui.editor.selected_bank(0));
+    for slot in [4, 5] {
+        press(&mut ui, KeyCode::F(slot));
+        let refused = screen(&mut ui, 80, 25);
+        assert!(
+            refused.contains("The address map of this extension does not apply"),
+            "F{slot}: {refused}"
+        );
+        press(&mut ui, KeyCode::Esc);
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert_eq!(ui.editor.selected_bank(0), bank);
+    }
+}
+
+#[test]
+fn a_review_shows_the_start_of_a_long_change_and_a_later_mark_says_what_it_needs() {
+    let mut ui = unruly();
+    press(&mut ui, KeyCode::F(3));
+    let review = screen(&mut ui, 80, 25);
+    assert!(review.contains("00000008: 00000000"), "{review}");
+    assert!(review.contains("... -> AAAAAAAA"), "{review}");
+    assert!(review.contains(" more"), "{review}");
+    press(&mut ui, KeyCode::Enter);
+    press(&mut ui, KeyCode::F(2));
+    let refused = screen(&mut ui, 80, 25);
+    assert!(
+        refused.contains("Save or undo the open edit first"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_click_selects_the_item_of_its_line() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind::*};
+
+    let mut ui = unruly();
+    let drawn = screen(&mut ui, 80, 25);
+    let row = |text: &str| {
+        let row = drawn.lines().position(|line| line.contains(text));
+        row.unwrap() as u16
+    };
+    for (text, status) in [
+        ("fifth", Some("Item 5")),
+        ("first", Some("Another item")),
+        ("heading", None),
+    ] {
+        let before = screen(&mut ui, 80, 25);
+        for kind in [Down(Left), Up(Left)] {
+            let event = MouseEvent {
+                kind,
+                column: 30,
+                row: row(text),
+                modifiers: KeyModifiers::NONE,
+            };
+            ui.mouse_at(event, std::time::Instant::now());
+            screen(&mut ui, 80, 25);
+        }
+        while ui.run_pending_extension() {}
+        let after = screen(&mut ui, 80, 25);
+        match status {
+            Some(status) => assert!(after.contains(status), "{text}: {after}"),
+            None => assert_eq!(after, before),
+        }
+    }
+}
+
 #[test]
 fn a_closed_format_view_leaves_no_summary_on_the_status_row() {
     let sample = hdf1();

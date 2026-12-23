@@ -551,6 +551,13 @@ pub(crate) fn parse_screen_reply(reply: &[u8], rights: ScreenRights) -> Result<R
     if parser.proposes && screen.prompt.is_some() {
         return refuse("a reply has either a prompt or proposed bytes");
     }
+    let marks = matches!(
+        screen.action,
+        Some(ScreenAction::Bank { .. } | ScreenAction::Mark(_))
+    );
+    if parser.proposes && marks {
+        return refuse("a reply with proposed bytes cannot mark a block or select a bank");
+    }
     // A reply that closes the screen needs none; every other one draws it.
     let closes = !parser.proposes
         && screen

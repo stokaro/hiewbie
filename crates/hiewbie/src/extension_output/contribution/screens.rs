@@ -251,6 +251,9 @@ impl View<'_, '_> {
         bank: usize,
     ) -> Result<(), String> {
         editor
+            .check_screen_action(&self.module.manifest.id, ScreenAction::Bank { slot, bank })
+            .map_err(|error| error.to_string())?;
+        editor
             .dispatch(Command::SelectBank { slot, bank })
             .map_err(|error| error.to_string())?;
         let mut report = self.call(editor, Some(ScreenKeyPress::Redraw), None)?;
@@ -430,7 +433,8 @@ pub(super) fn screens(
         }
         // As in the editor, Esc closes a view whose module only shows the
         // same windows again.
-        let quiet = open.shown.screen.action.is_none() && open.shown.screen.prompt.is_none();
+        let shown = &open.shown.screen;
+        let quiet = shown.action.is_none() && shown.prompt.is_none() && shown.alert.is_none();
         if let Some(before) = escaped.take()
             && quiet
             && before == open.shown.screen.windows

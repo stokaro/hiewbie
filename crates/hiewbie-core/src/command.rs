@@ -1306,6 +1306,35 @@ impl<S: ByteSource> Editor<S> {
             .unwrap_or_default()
     }
 
+    /// Whether the editor can do what a format view of `plugin` asks for. A
+    /// view uses the address map of its own plugin only.
+    ///
+    /// # Errors
+    ///
+    /// Says what is in the way.
+    pub fn check_screen_action(
+        &self,
+        plugin: &str,
+        action: crate::extension_screen::ScreenAction,
+    ) -> Result<(), Error> {
+        use crate::extension_screen::ScreenAction;
+        let mapped = matches!(
+            action,
+            ScreenAction::Bank { .. } | ScreenAction::Address(..)
+        );
+        let own = |(space, _): (&ContributedAddressSpace, _)| space.name.plugin() == plugin;
+        if mapped && !self.address_map().is_some_and(own) {
+            return Err(Error::Unavailable(
+                "The address map of this extension does not apply to the file",
+            ));
+        }
+        let marks = matches!(action, ScreenAction::Bank { .. } | ScreenAction::Mark(_));
+        if marks && self.is_editing() {
+            return Err(Error::Unavailable("Save or undo the open edit first"));
+        }
+        Ok(())
+    }
+
     /// Why the extension's map that would apply does not, such as a plugin
     /// that stopped for this document.
     #[must_use]

@@ -4513,6 +4513,12 @@ fn a_field_proposal_overwrites_its_ranges_in_one_undo_step() {
         "00000004: 11 -> 22   2 more"
     );
     assert_eq!(edit.changed_runs(26), edit.summary());
+    // A run too long for the line still shows its first bytes.
+    let long = propose(&mut editor, revision.clone(), vec![(7, &[0xAA; 20])]);
+    assert_eq!(
+        long.unwrap().unwrap().changed_runs(44),
+        "00000007: 111111... -> AAAAAA...   17 more"
+    );
     assert_eq!(edit.movement(), None);
     editor.apply_extension_edit(&edit).unwrap();
     let bytes = logical(editor.document_mut());

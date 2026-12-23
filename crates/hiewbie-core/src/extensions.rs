@@ -2913,10 +2913,38 @@ impl ProposedEdit {
             left = after;
         }
         match (line.is_empty(), left) {
-            (true, _) => self.summary(),
+            (true, _) => self.start_of_first_run(columns),
             (false, 0) => line,
             (false, left) => line + &more(left),
         }
+    }
+
+    /// The start of a run that is longer than `columns`, for example
+    /// `00000008: 001122... -> AABBCC...   37 more`.
+    fn start_of_first_run(&self, columns: usize) -> String {
+        let changed = self.pairs().filter(|(before, after)| before != after);
+        let changed = changed.count();
+        if changed == 0 {
+            return self.summary();
+        }
+        let skipped = self.pairs().take_while(|(before, after)| before == after);
+        let skipped = skipped.count();
+        let offset = self.range().offset.get() + skipped as u64;
+        let shown = |bytes: usize| {
+            let mut texts = (String::new(), String::new());
+            for (before, after) in self.pairs().skip(skipped).take(bytes) {
+                texts.0.push_str(&format!("{before:02X}"));
+                texts.1.push_str(&format!("{after:02X}"));
+            }
+            let (old, new) = texts;
+            let more = changed.saturating_sub(bytes);
+            format!("{offset:08X}: {old}... -> {new}...   {more} more")
+        };
+        (1..=columns / 4)
+            .rev()
+            .map(shown)
+            .find(|line| line.len() <= columns)
+            .unwrap_or_else(|| self.summary())
     }
 
     /// For example `12 bytes in 2 ranges, 00000010-0000003F`, or with another

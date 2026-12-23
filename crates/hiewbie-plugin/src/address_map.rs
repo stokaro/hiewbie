@@ -232,6 +232,7 @@ pub(crate) fn parse_map_reply(
             }
         }
     }
+    map.notes.sort_by_key(|note| note.file);
     check_map(request, &map).map_err(Rejection::Mapped)?;
     Ok(map)
 }

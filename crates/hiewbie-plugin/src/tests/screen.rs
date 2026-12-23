@@ -376,6 +376,14 @@ fn a_reply_that_breaks_a_rule_is_refused() {
         ("W dialog 0 8 A\n".into(), "expected W"),
         ("W dialog 257 8 A\n".into(), "expected W"),
         (repeat("W table 9 9 A\n", 8), "at most 8 windows"),
+        (
+            format!("{window}E 0 00\nA mark 0 1\n"),
+            "cannot mark a block or select a bank",
+        ),
+        (
+            format!("{window}E 0 00\nA bank 0 1\n"),
+            "cannot mark a block or select a bank",
+        ),
         (repeat("T plain a\n", 257), "at most 256 lines"),
         (format!("{window}T bold a\n"), "a role is"),
         (format!("{window}T plain a\tb\n"), "printable"),

@@ -405,3 +405,58 @@ fn a_store_prompt_offers_its_data_until_the_page_has_it() {
     assert!(shown(&stored).prompt.is_none());
     assert_eq!(session.extension_output(shown(&stored).ticket), None);
 }
+
+const UNRULY: &[u8] =
+    include_bytes!("../../../../../../tests/fixtures/plugins/unruly-screen/unruly-screen.hxe");
+
+/// A file for the `unruly-screen` test plugin, with its view open.
+fn unruly() -> Session<MemorySource> {
+    let mut bytes = b"UNR1".to_vec();
+    bytes.resize(64, 0);
+    let mut session = Session::new(MemorySource::new(bytes));
+    session.register_extension(UNRULY);
+    session
+}
+
+#[test]
+fn escape_leaves_a_screen_whatever_its_module_answers() {
+    for answer in ["p", "b", "x"] {
+        let mut session = unruly();
+        open(&mut session);
+        let mut frame = key(&mut session, answer);
+        let mut presses = 0;
+        while let Some(shown) = &frame.extension_screen {
+            presses += 1;
+            assert!(presses < 40, "{answer}");
+            frame = if shown.alert.is_some() || shown.prompt.is_some() {
+                act(
+                    &mut session,
+                    &frame,
+                    serde_json::json!({"event": "dismiss"}),
+                )
+            } else {
+                key(&mut session, "Esc")
+            };
+        }
+        assert!(presses > 2, "{answer}");
+    }
+}
+
+#[test]
+fn a_screen_without_an_address_map_cannot_go_to_an_address_or_select_a_bank() {
+    let mut session = unruly();
+    open(&mut session);
+    for slot in ["F4", "F5"] {
+        let frame = key(&mut session, slot);
+        assert_eq!(
+            shown(&frame).alert.as_deref(),
+            Some("The address map of this extension does not apply to the file"),
+            "{slot}"
+        );
+        act(
+            &mut session,
+            &frame,
+            serde_json::json!({"event": "dismiss"}),
+        );
+    }
+}

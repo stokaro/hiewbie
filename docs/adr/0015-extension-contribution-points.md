@@ -266,7 +266,8 @@ the document. A mirror lies outside every range and other mirror and refers
 to addresses inside one range. Each slot has a `B` record for each bank, each
 range of a slot lies inside one of its banks, all ranges of a slot show the
 same bank, and that bank is the one the user selected, if any. At most one
-vector is the entry. Named parts lie inside the document and do not overlap.
+vector is the entry. Named parts lie inside the document and do not overlap;
+their records may come in any order.
 Limits: 256 ranges and mirrors together, 16 slots, 1,024 banks, 64 vectors, 64
 named parts and a 256 KiB reply. A call runs in a fresh instance with
 50 million fuel and 500 ms (`MAX_MAP_FUEL` and `MAX_MAP_TIME`), and can call
@@ -421,15 +422,26 @@ proposals. The screen under the review is the one in the same reply. An
 applied proposal is one undo step. It may join an edit transaction that is
 already open, as a built-in header field does; it is refused in Text mode, on
 a read-only document and during a search, fill or block transfer. An action in
-the same reply runs after the bytes were applied, and only then.
+the same reply runs after the bytes were applied, and only then. `A mark` and
+`A bank` cannot come with `E` records: the applied bytes are an open edit, and
+both need it saved or undone first. The review always shows the first old and
+new bytes, with `...` and the number of the others when a run does not fit.
+Keys typed before the review was on the screen do not answer it.
 
 `A close` closes the screen, `A offset` and `A address` go to a byte or to an
 address of the plugin's map, `A mark` selects a block in Hex, `A bank` shows a
 bank of the plugin's map and stays, and `A header` opens the header page that
-the editor has for the file. The action moves the view only.
+the editor has for the file. The action moves the view only. `A address` and
+`A bank` are refused while the map of another plugin applies to the file.
 
-A trap, a timeout or an invalid reply stops the view for the document and
-changes no byte.
+Esc goes to the plugin, which may close one of its windows. The host closes the
+view when the reply to Esc has the windows of the screen before it and no
+prompt, action or red window, and after 16 presses in a row whatever the reply
+has. A plugin cannot keep the user in its view.
+
+A trap, a timeout or an invalid reply stops the view and changes no byte. A red
+window shows the reason, and the next key closes it and the view. F8 then
+starts the view again in a new instance.
 
 `--run-extension` alone runs the module's `hiewbie_analyze` command;
 `--contribution format-view` prints a screen and presses keys on it without a
