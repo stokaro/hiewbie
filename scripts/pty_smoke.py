@@ -12011,7 +12011,7 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
         session.send(b"1", "Follow NMI under bank 1")
         session.wait_for_screen("A9 42 60", "NMI did not land on the selected bank in Hex")
         session.send(b"\r", "Decode NMI in the selected window")
-        session.wait_for_screen("LDA #$42", "NMI used the wrong bank")
+        session.wait_for_screen("LDA         #$42", "NMI used the wrong bank")
         session.send(ESC, "Exit UxROM", expect_exit=True)
         session.finish()
         session.expect_file(bytes(ux))

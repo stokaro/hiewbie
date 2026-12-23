@@ -68,7 +68,7 @@ def switch_banks(directory, binary, environment):
                 yield from press(b"1", "1  ·  Follow NMI to the selected PRG bank",
                                  ("1", "Go to NMI in Hex"), 1600, visible="A9 42 60")
                 yield from press(b"\r", "Enter  ·  Decode the selected bank at $8000",
-                                 ("Enter", "Switch to Code"), 2200, visible="LDA #$42")
+                                 ("Enter", "Switch to Code"), 2200, visible="LDA         #$42")
             else:
                 yield from press(F8 + F7, "F8, F7  ·  Choose a CHR bank for the PPU",
                                  ("F8, F7", "Inspect CNROM"), 2000, visible="Select a CNROM CHR bank")
@@ -190,7 +190,7 @@ def homebrew(directory: Path, binary: Path, rom: Path, environment: dict[str, st
                                   ("Enter", "Switch to Code"), 2100, visible="LDX         #$40")
         at(opened, 0x8000, 0)
         aligned = yield from press(HOME, "Home  ·  Bring RESET to the first line",
-                                   ("Home", "Start at $8000"), 2700, visible="BMI $801F")
+                                   ("Home", "Start at $8000"), 2700, visible="BMI         $801F")
         at(aligned, 0x8000, 0x8000)
 
         frame, press = chapter("Follow a branch and return", "NES  /  Ricoh 2A03  /  Code")
@@ -203,10 +203,10 @@ def homebrew(directory: Path, binary: Path, rom: Path, environment: dict[str, st
             at(stepped, address, 0x8000)
             yield stepped
         jumped = yield from press(b"1", "1  ·  Follow BMI to the next BIT $2002 at $801F",
-                                  ("1", "Follow the branch"), 3000, visible="BMI $8027")
+                                  ("1", "Follow the branch"), 3000, visible="BMI         $8027")
         at(jumped, 0x801F, 0x801F)
         returned = yield from press(b"0", "0  ·  Restore the cursor and the original viewport",
-                                    ("0", "Return to $801A"), 2700, visible="BMI $801F")
+                                    ("0", "Return to $801A"), 2700, visible="BMI         $801F")
         at(returned, 0x801A, 0x8000)
 
         yield from press(F5 + b".8045", "F5, .8045  ·  Address the CPU window with a dot",
@@ -215,7 +215,7 @@ def homebrew(directory: Path, binary: Path, rom: Path, environment: dict[str, st
                                 ("Enter", "Go to $8045"), 2300, visible="JSR         $8B46")
         at(call, 0x8045, 0x8045)
         subroutine = yield from press(b"1", "1  ·  Read the subroutine at $8B46",
-                                      ("1", "Follow JSR"), 2800, visible="LDA #$F8")
+                                      ("1", "Follow JSR"), 2800, visible="LDA         #$F8")
         at(subroutine, 0x8B46, 0x8B46)
         returned = yield from press(b"0", "0  ·  Return to the call site",
                                     ("0", "Back to the caller"), 1900, visible="JSR         $8B46")
