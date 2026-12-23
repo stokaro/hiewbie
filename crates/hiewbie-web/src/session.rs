@@ -6693,6 +6693,43 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_powerpc_with_the_plugin() {
+        use super::isa_images as images;
+        const PPC: &[u8] = include_bytes!("../../../plugins/ppc/ppc.hxe");
+        for (machine, wide, profile, last) in [
+            (images::EM_PPC, false, "ppc.ppc.g4", "li r3,1"),
+            (images::EM_PPC64, true, "ppc.ppc.power10", "pli r3,1"),
+        ] {
+            let header = images::Header {
+                machine,
+                wide,
+                big: true,
+                flags: 0,
+            };
+            let image = images::elf(header, &images::PPC);
+            let mut session = Session::new(MemorySource::new(image));
+            session.register_extension(PPC);
+            session.request(Request::Goto {
+                input: "100".into(),
+            });
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            let frame = session.frame();
+            assert_eq!(frame.profile, format!("ppc.ppc {profile}"));
+            let text: Vec<String> = frame
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect();
+            for expected in ["bl 0x10114", "beq 0x10100", "stwu r1,-16(r1)", last] {
+                assert!(
+                    text.iter().any(|line| line.contains(expected)),
+                    "{expected}: {text:#?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn browser_decodes_a_file_whose_machine_an_extension_claims() {
         use super::toy_machine_images as images;
         const TOY: &[u8] =

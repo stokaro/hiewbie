@@ -6,6 +6,9 @@ use super::super::{
 };
 use crate::ByteSource;
 
+const CPU_TYPE_POWERPC: u32 = 18;
+const CPU_TYPE_POWERPC64: u32 = 0x0100_0012;
+
 pub(super) struct Entry {
     pub address: u64,
     pub mode: Option<EntryMode>,
@@ -115,6 +118,9 @@ fn parse<S: ByteSource>(
             (Machine::X86_64, 4) => Some((42, 128, 8, "x86_THREAD_STATE64")),
             (Machine::Arm, 1 | 9) => Some((17, 60, 4, "ARM_THREAD_STATE32")),
             (Machine::Aarch64, 6) => Some((68, 256, 8, "ARM_THREAD_STATE64")),
+            // SRR0 holds the program counter.
+            (Machine::Other(CPU_TYPE_POWERPC), 1) => Some((40, 0, 4, "PPC_THREAD_STATE")),
+            (Machine::Other(CPU_TYPE_POWERPC64), 5) => Some((76, 0, 8, "PPC_THREAD_STATE64")),
             _ => None,
         };
         if let Some((expected, pc_offset, width, layout_name)) = layout {

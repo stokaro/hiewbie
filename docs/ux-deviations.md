@@ -1647,6 +1647,21 @@ changes.
 [`mips_code_shows_delay_slots_and_follows_an_exchange_to_mips16`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+## DEC-07
+
+**Pending** in [#966](https://github.com/stokaro/hiewbie/issues/966). Load the
+[`ppc` plugin](../plugins/ppc/README.md) and open an ELF, PE or Mach-O file for
+PowerPC in Code. HIEW 8.63 has no PowerPC decoder and shows such code as x86.
+The proposal shows PowerPC instructions in the syntax of GNU objdump, with the
+profile and the byte order from the header. Without the plugin the
+instructions do not change. In a 64-bit file Entry (F8 F5 in HIEW) and a
+symbol that lead to a function descriptor switch from Code to Hex, because a
+descriptor is data; this needs no plugin.
+[`powerpc_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks the rows at 80×25 and 100×35, and
+[`powerpc64_function_descriptors_open_in_hex`](../crates/hiewbie-core/src/symbols/elf_tests.rs)
+the descriptors.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

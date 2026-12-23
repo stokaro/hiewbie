@@ -1,0 +1,23 @@
+hiewbie-extension 4
+kind=plugin
+id=ppc
+name=PowerPC
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=ppc:PowerPC:8:4:64
+cpu=ppc:ppc32:32-bit PowerPC (601 to 750)
+cpu=ppc:g4:32-bit PowerPC with AltiVec (G4)
+cpu=ppc:ppc64:64-bit PowerPC (970)
+cpu=ppc:power8:Power ISA 2.07 (POWER8)
+cpu=ppc:power9:Power ISA 3.0 (POWER9)
+cpu=ppc:power10:Power ISA 3.1 (POWER10)
+machine=ppc:elf:20
+machine=ppc:elf:21
+machine=ppc:pe:496
+machine=ppc:pe:497
+machine=ppc:macho:18
+machine=ppc:macho:16777234
+help=Code decodes PowerPC files: the 601 to 750, G4 and 970
+help=processors, and POWER8 to POWER10 with prefixed instructions.
+help=Ctrl+A and C in Code change the profile.

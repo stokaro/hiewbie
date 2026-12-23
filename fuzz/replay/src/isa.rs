@@ -7,6 +7,8 @@ use crate::word;
 
 #[path = "../../../plugins/mips/src/decode.rs"]
 mod mips;
+#[path = "../../../plugins/ppc/src/decode.rs"]
+mod ppc;
 #[path = "../../../plugins/riscv/src/decode.rs"]
 mod riscv;
 
@@ -18,7 +20,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 4] = [
+const DECODERS: [Decoder; 5] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -42,6 +44,12 @@ const DECODERS: [Decoder; 4] = [
         profile: mips::micromips_profile,
         longest: 4,
         profiles: 2,
+    },
+    Decoder {
+        decode: ppc::ppc,
+        profile: ppc::ppc_profile,
+        longest: 8,
+        profiles: 6,
     },
 ];
 

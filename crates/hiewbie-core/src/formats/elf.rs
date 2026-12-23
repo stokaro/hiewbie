@@ -3,7 +3,7 @@ use super::{
     MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, Machine, Reader, StructureKind, StructureRecord,
     StructureStatus, VirtualAddress, image, u32_at,
 };
-use crate::{ByteSource, MAX_READ_BYTES};
+use crate::{ByteSource, FileOffset, MAX_READ_BYTES};
 
 pub(crate) mod dynamic;
 pub(crate) mod identity;
@@ -19,6 +19,9 @@ pub(super) use inspect::inspect;
 pub(crate) use layout::{Layout, SHN_LORESERVE, SHN_XINDEX};
 
 const EF_ARM_BE8: u32 = 0x0080_0000;
+const EM_PPC64: u32 = 21;
+const SHT_PROGBITS: u32 = 1;
+const SHF_COMPRESSED: u64 = 0x800;
 
 /// Canonical program and section header entry sizes, in bytes.
 pub(super) const fn entry_sizes(wide: bool) -> (usize, usize) {
@@ -89,6 +92,44 @@ impl Executable {
     /// Section headers kept as structure records, in table order.
     pub fn elf_sections(&self) -> &[super::ElfSection] {
         &self.elf_sections
+    }
+
+    pub(crate) fn is_powerpc64(&self) -> bool {
+        self.machine == Machine::Other(EM_PPC64)
+    }
+
+    /// The table of function descriptors, section `.opd`. In the first ABI of
+    /// 64-bit PowerPC the entry point and the function symbols are addresses
+    /// of descriptors, which hold the address of the code.
+    pub(crate) fn function_descriptors(&self) -> Option<FileRange> {
+        let section = self
+            .elf_sections
+            .iter()
+            .filter(|_| self.is_powerpc64())
+            .find(|section| {
+                section.name == ".opd"
+                    && section.kind == SHT_PROGBITS
+                    && section.flags & SHF_COMPRESSED == 0
+            })?;
+        let start = self.slice.offset.get().checked_add(section.offset)?;
+        Some(FileRange {
+            offset: FileOffset::new(start),
+            len: section.size,
+        })
+    }
+
+    pub(crate) fn is_function_descriptor(&self, offset: FileOffset) -> bool {
+        if self.elf_sections.is_empty() {
+            // Without section headers only the segment tells data from code.
+            return self.is_powerpc64()
+                && self
+                    .regions
+                    .iter()
+                    .find(|region| region.file.contains(offset))
+                    .is_some_and(|region| !region.executable);
+        }
+        self.function_descriptors()
+            .is_some_and(|range| range.contains(offset))
     }
 }
 
