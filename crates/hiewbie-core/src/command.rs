@@ -1343,6 +1343,17 @@ impl<S: ByteSource> Editor<S> {
             .map(usize::from)
     }
 
+    /// The banks that the user selected in the map of `plugin`, for the
+    /// calls of its other contributions. None while another map applies.
+    #[must_use]
+    pub fn selected_banks(&self, plugin: &str) -> crate::address_map::BankSelection {
+        self.analysis
+            .active_map()
+            .filter(|active| active.space.name.plugin() == plugin)
+            .map(|_| self.analysis.map_view.banks)
+            .unwrap_or_default()
+    }
+
     /// Why the extension's map that would apply does not, such as a plugin
     /// that stopped for this document.
     #[must_use]

@@ -7,6 +7,7 @@ mod decoder;
 mod format_view;
 mod pixels;
 mod probe;
+mod screen;
 
 const INPUT: i32 = 32768;
 

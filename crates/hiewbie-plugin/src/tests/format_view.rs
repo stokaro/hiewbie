@@ -121,7 +121,7 @@ fn a_format_view_needs_its_export_and_its_manifest_line() {
     assert_eq!(
         without_page.load().err(),
         Some(Rejection::Manifest(
-            "contributes=format-view@1 needs a module that exports hiewbie_page"
+            "contributes=format-view needs a module that exports hiewbie_page"
         ))
     );
     let without_point = Guest {
@@ -131,7 +131,7 @@ fn a_format_view_needs_its_export_and_its_manifest_line() {
     assert_eq!(
         without_point.load().err(),
         Some(Rejection::Manifest(
-            "hiewbie_page needs contributes=format-view@1"
+            "hiewbie_page needs contributes=format-view"
         ))
     );
     // An edited field reaches the module through hiewbie_event.

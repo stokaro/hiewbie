@@ -47,6 +47,9 @@ pub struct ContributedFormatView {
     pub title: String,
     /// The plugin's `format=` signatures, for the automatic choice.
     pub signatures: Vec<Signature>,
+    /// Version 2 of the point: the plugin describes whole screens (see
+    /// [`crate::extension_screen`]) instead of pages of rows.
+    pub screens: bool,
 }
 
 /// Which extension's view F8 opens.

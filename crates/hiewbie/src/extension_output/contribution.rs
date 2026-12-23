@@ -943,7 +943,7 @@ fn map(
             |space| MapChoice::Selected(space.name),
             &contribution.banks,
         )?
-        .ok_or("the module declares contributes=address-map@1 without an address space")?;
+        .ok_or("the module declares contributes=address-map without an address space")?;
     if let Some(id) = id.filter(|id| *id != space.name.local()) {
         return Err(format!(
             "{} has no address space {id}; its space is {}",
@@ -1290,7 +1290,7 @@ fn pages(
     let view = module
         .plugin
         .format_view()
-        .ok_or("the module declares contributes=format-view@1 without a view")?
+        .ok_or("the module declares contributes=format-view without a view")?
         .clone();
     if field.is_some() && !module.plugin.edits_fields() {
         return Err(format!(

@@ -26,6 +26,7 @@ fn contributions() -> Contributions {
             id: "cpu".into(),
             name: "Toy CPU".into(),
             address_bits: 16,
+            code: None,
         }),
     }
 }
@@ -158,6 +159,7 @@ fn a_map_reply_becomes_a_checked_map() {
                     entry: true,
                 },
             ],
+            notes: Vec::new(),
         }
     );
     assert_eq!(
@@ -431,7 +433,7 @@ fn map_exports_and_declarations_match_both_ways() {
     assert_eq!(
         undeclared.load().err(),
         Some(Rejection::Manifest(
-            "hiewbie_map needs contributes=address-map@1 and an address-space= line"
+            "hiewbie_map needs contributes=address-map and an address-space= line"
         ))
     );
     let old = Guest {

@@ -58,13 +58,13 @@
 //! in a fresh instance with the smaller budget of [`MAX_DECODE_FUEL`] and
 //! [`MAX_DECODE_TIME`]; see [`Plugin::decode`] and [`PluginDecoders`].
 //!
-//! A module whose manifest says `contributes=address-map@1` exports
+//! A module whose manifest says `contributes=address-map` exports
 //! `hiewbie_map` and maps the addresses of one address space to the document.
 //! A call runs in a fresh instance with [`MAX_MAP_FUEL`] and [`MAX_MAP_TIME`]
 //! and can only read the document; see [`Plugin::map`] and
 //! [`PluginAddressMaps`].
 //!
-//! A module whose manifest says `contributes=format-view@1` exports
+//! A module whose manifest says `contributes=format-view` exports
 //! `hiewbie_page` and shows its own pages on F8. The instance stays while the
 //! pages are open, and each call has [`MAX_PAGE_FUEL`] and [`MAX_PAGE_TIME`].
 //! With `capability=edit` the host passes the bytes of an edited field to
@@ -106,6 +106,7 @@ mod host;
 mod network;
 mod pixels;
 mod probe;
+mod screen;
 
 use network::Asked;
 
@@ -118,6 +119,7 @@ pub use network::{Answer, Failure, Job, MAX_REQUESTS, Method, Request, Wanted};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 pub use network::{Exchanged, Network, NoNetwork};
 pub use probe::{AbiProbeError, MAX_ABI_PROBE_TABLE_ELEMENTS};
+pub use screen::ScreenKeyPress;
 
 /// The original analysis ABI version. Version 1 remains supported unchanged.
 pub const ABI: i32 = 1;
@@ -141,13 +143,31 @@ pub mod abi2 {
     pub const CONTEXT_VIEW_ROW: i32 = 9;
     pub const CONTEXT_VIEW_COLUMN: i32 = 10;
     pub const CONTEXT_ACTION: i32 = 11;
-    /// During `hiewbie_map`, kind `CONTEXT_BANK + slot` returns the bank
+    /// During `hiewbie_map` and the calls of a format view of version 2, kind
+    /// `CONTEXT_BANK + slot` returns the bank
     /// the user selected for slots 0 to 15, or -1 without a selection.
     pub const CONTEXT_BANK: i32 = 16;
 
     /// The key of `hiewbie_event` for an edited field of a format view. The
     /// row argument is then the number of the field in its `W` record.
     pub const KEY_FIELD: i32 = 4096;
+    /// The keys of a format view of version 2 that have no character code:
+    /// `hiewbie_event(value, key)`. The value is 0 except for the last four.
+    pub const KEY_UP: i32 = 4097;
+    pub const KEY_DOWN: i32 = 4098;
+    pub const KEY_LEFT: i32 = 4099;
+    pub const KEY_RIGHT: i32 = 4100;
+    pub const KEY_PAGE_UP: i32 = 4101;
+    pub const KEY_PAGE_DOWN: i32 = 4102;
+    pub const KEY_HOME: i32 = 4103;
+    pub const KEY_END: i32 = 4104;
+    /// A click or a double click on the line of item `value`.
+    pub const KEY_SELECT: i32 = 4105;
+    pub const KEY_OPEN: i32 = 4106;
+    /// The answer of prompt `value` is where `hiewbie_input` said.
+    pub const KEY_ANSWER: i32 = 4107;
+    /// The derived data of prompt `value` was written to its new file.
+    pub const KEY_STORED: i32 = 4108;
 
     pub const MODE_HEX: i64 = 0;
     pub const MODE_TEXT: i64 = 1;
@@ -687,6 +707,8 @@ pub struct Report {
     /// The grid of a pixels view, checked against the limits of
     /// [`hiewbie_core::pixels`]. `None` for any other report.
     pub pixels: Option<hiewbie_core::pixels::PixelGrid>,
+    /// The screen of a format view of version 2. `None` for any other report.
+    pub screen: Option<hiewbie_core::extension_screen::Screen>,
 }
 
 impl Report {
@@ -790,7 +812,7 @@ pub struct Plugin {
     decoders: Vec<ContributedArchitecture>,
     /// What the `address-space=` line declares.
     space: Option<ContributedAddressSpace>,
-    /// The F8 view of `contributes=format-view@1`.
+    /// The F8 view of a `contributes=format-view` line.
     view: Option<hiewbie_core::format_view::ContributedFormatView>,
 }
 
@@ -847,9 +869,9 @@ struct Exports {
     /// With `contributes=decoder@1`: `hiewbie_decode(length, address, count,
     /// decoder, profile)`.
     decode: Option<DecodeFunc>,
-    /// With `contributes=address-map@1`: `hiewbie_map(document length)`.
+    /// With `contributes=address-map`: `hiewbie_map(document length)`.
     map: Option<TypedFunc<i64, i32>>,
-    /// With `contributes=format-view@1`: `hiewbie_page(document length, page)`.
+    /// With `contributes=format-view`: `hiewbie_page(document length, page)`.
     page: Option<TypedFunc<(i64, i32), i32>>,
 }
 
@@ -935,7 +957,10 @@ pub struct Analysis {
     /// The calls are pages of a format view, whose replies may have `P`, `W`
     /// and `O` records.
     paged: bool,
-    /// The bytes of the field the current call edits.
+    /// The format view is of version 2: every reply is a screen.
+    screens: bool,
+    /// The bytes of the field the current call edits, or the answer of a
+    /// prompt.
     field: Option<Vec<u8>>,
     /// The module reads the document itself; `hiewbie_input` then only takes
     /// the bytes of an edited field.
@@ -1085,8 +1110,10 @@ enum Phase {
     Page(u16),
     /// `hiewbie_input(length)` for the bytes of an edited field.
     FieldInput(u16),
-    /// `hiewbie_event(field, KEY_FIELD)`.
+    /// `hiewbie_event(field, KEY_FIELD)`, or `KEY_ANSWER` for a prompt.
     Field(u16),
+    /// `hiewbie_event(value, key)` for a key on a screen.
+    ScreenKey(i32, i32),
     Output(usize),
     /// The last call returned a report.
     Finished,
@@ -1100,6 +1127,7 @@ fn check_exports(
     decodes: bool,
     maps: bool,
     view: Option<bool>,
+    screens: bool,
 ) -> Result<(), Rejection> {
     let fields = view == Some(true);
     let signature =
@@ -1121,7 +1149,7 @@ fn check_exports(
         "hiewbie_input",
         &[ValType::I32],
         &[ValType::I32],
-        input != Input::Document || decodes || fields,
+        input != Input::Document || decodes || fields || screens,
     )?;
     signature("hiewbie_analyze", &[ValType::I32], &[ValType::I32], true)?;
     signature("hiewbie_output", &[], &[ValType::I32], true)?;
@@ -1132,7 +1160,7 @@ fn check_exports(
         false,
     )?;
     signature("hiewbie_update", &[ValType::I32], &[ValType::I32], false)?;
-    format_view::check_exports(module, view)?;
+    format_view::check_exports(module, view, screens)?;
     match module
         .exports()
         .find(|export| export.name() == "hiewbie_decode")
@@ -1173,7 +1201,7 @@ fn check_exports(
     {
         Some(_) if !maps => {
             return Err(Rejection::Manifest(
-                "hiewbie_map needs contributes=address-map@1 and an address-space= line",
+                "hiewbie_map needs contributes=address-map and an address-space= line",
             ));
         }
         Some(export) => match export.ty() {
@@ -1515,6 +1543,7 @@ impl Plugin {
             !decoders.is_empty(),
             space.is_some(),
             view.is_some().then_some(fields),
+            view.as_ref().is_some_and(|view| view.screens),
         )?;
         Ok(Self {
             engine,
@@ -1651,7 +1680,11 @@ impl Plugin {
                 .get_typed_func(&store, "hiewbie_abi")
                 .map_err(missing)?,
             input: match self.input {
-                Input::Document if !decoding && !self.rights.fields => None,
+                Input::Document
+                    if !decoding && !self.rights.fields && !self.draws_screens() =>
+                {
+                    None
+                }
                 _ => Some(
                     instance
                         .get_typed_func(&store, "hiewbie_input")
@@ -1750,6 +1783,7 @@ impl Plugin {
             mapped: None,
             first_page: None,
             paged: false,
+            screens: self.draws_screens(),
             field: None,
             reads_document: self.input == Input::Document && !decoding,
             pixels: false,
@@ -2071,8 +2105,17 @@ impl Analysis {
                 },
                 Phase::Field(field) => match &exports.event {
                     Some(call) => {
-                        call.call_resumable(&mut self.store, (i32::from(field), abi2::KEY_FIELD))
+                        let key = if self.screens {
+                            abi2::KEY_ANSWER
+                        } else {
+                            abi2::KEY_FIELD
+                        };
+                        call.call_resumable(&mut self.store, (i32::from(field), key))
                     }
+                    None => return Err(Rejection::Trap),
+                },
+                Phase::ScreenKey(value, key) => match &exports.event {
+                    Some(call) => call.call_resumable(&mut self.store, (value, key)),
                     None => return Err(Rejection::Trap),
                 },
                 Phase::Output(_) => exports.output.call_resumable(&mut self.store, ()),
@@ -2115,6 +2158,7 @@ impl Analysis {
                         | Phase::Map
                         | Phase::Page(_)
                         | Phase::Field(_)
+                        | Phase::ScreenKey(..)
                 ) {
                     return Err(Rejection::Trap);
                 }
@@ -2726,7 +2770,8 @@ impl Analysis {
             | Phase::Decode(_)
             | Phase::Map
             | Phase::Page(_)
-            | Phase::Field(_) => Phase::Output(
+            | Phase::Field(_)
+            | Phase::ScreenKey(..) => Phase::Output(
                 usize::try_from(value)
                     .ok()
                     .filter(|len| *len <= MAX_OUTPUT_BYTES)
@@ -2764,6 +2809,34 @@ impl Analysis {
                     self.reply = report;
                     self.phase = Phase::Finished;
                     return Ok(Some(Report::default()));
+                }
+                if self.draws_screens() {
+                    self.field = None;
+                    let rights = screen::ScreenRights {
+                        edits: self.rights.fields,
+                        output: self.output,
+                        document_len: self.extent,
+                    };
+                    let mut report = screen::parse_screen_reply(&report, rights)?;
+                    let derived = std::mem::take(&mut self.derived);
+                    let stores = report.screen.as_ref().is_some_and(|screen| {
+                        screen.prompt.as_ref().is_some_and(|prompt| {
+                            prompt.kind == hiewbie_core::extension_screen::PromptKind::Store
+                        })
+                    });
+                    if stores == derived.is_empty() {
+                        return Err(Rejection::Output(
+                            "a store prompt and the data to store come in the same call",
+                        ));
+                    }
+                    report.derived = stores.then_some(derived);
+                    report.problem = self.network.problem.take();
+                    if self.state != self.saved_state {
+                        self.saved_state.clone_from(&self.state);
+                        report.stored = Some(self.state.clone());
+                    }
+                    self.phase = Phase::Finished;
+                    return Ok(Some(report));
                 }
                 if self.field.take().is_some() {
                     let report = format_view::parse_field_reply(&report, self.extent)?;

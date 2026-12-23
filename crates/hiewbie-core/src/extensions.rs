@@ -576,9 +576,11 @@ pub struct AnalysisManifest {
 pub enum ContributionPoint {
     /// Instructions for the Code view: `contributes=decoder@1`.
     Decoder,
-    /// Addresses, banks and vectors: `contributes=address-map@1`.
+    /// Addresses, banks and vectors: `contributes=address-map@1`. Version 2
+    /// also names the decoder of the space and says what unmapped bytes are.
     AddressMap,
-    /// F8 pages with editable fields: `contributes=format-view@1`.
+    /// F8 pages with editable fields: `contributes=format-view@1`. Version 2
+    /// describes whole screens of windows instead of one list.
     FormatView,
     /// Resident views that draw a grid of cells: `contributes=pixels@1`.
     Pixels,
@@ -599,7 +601,8 @@ impl ContributionPoint {
     #[must_use]
     pub const fn versions(self) -> &'static [u16] {
         match self {
-            Self::Decoder | Self::AddressMap | Self::FormatView | Self::Pixels => &[1],
+            Self::Decoder | Self::Pixels => &[1],
+            Self::AddressMap | Self::FormatView => &[1, 2],
         }
     }
 }
@@ -639,6 +642,9 @@ pub struct AddressSpaceDeclaration {
     pub name: String,
     /// Width of an address, 8 to 64.
     pub address_bits: u8,
+    /// The decoder of the `code=` line of version 2, which Code uses while
+    /// the map applies and the user chose no architecture.
+    pub code: Option<String>,
 }
 
 /// What a plugin contributes to the editor itself.
@@ -654,7 +660,16 @@ pub struct Contributions {
 impl Contributions {
     #[must_use]
     pub fn declares(&self, point: ContributionPoint) -> bool {
-        self.points.iter().any(|declared| declared.point == point)
+        self.version(point).is_some()
+    }
+
+    /// The declared version of a point.
+    #[must_use]
+    pub fn version(&self, point: ContributionPoint) -> Option<u16> {
+        self.points
+            .iter()
+            .find(|declared| declared.point == point)
+            .map(|declared| declared.version)
     }
 }
 
@@ -1258,20 +1273,25 @@ impl AnalysisManifest {
                     title: space.name.clone(),
                     address_bits: space.address_bits,
                     signatures: self.formats.clone(),
+                    code: space
+                        .code
+                        .as_ref()
+                        .and_then(|code| ContributedName::architecture(&self.id, code)),
+                    names_unmapped: self.contributions.version(ContributionPoint::AddressMap)
+                        >= Some(2),
                 })
             })
             .collect()
     }
 
-    /// The F8 view of `contributes=format-view@1`, named by the plugin id,
-    /// with the plugin's `format=` signatures.
+    /// The F8 view of a `contributes=format-view` line, named by the plugin
+    /// id, with the plugin's `format=` signatures.
     #[must_use]
     pub fn format_view(&self) -> Option<crate::format_view::ContributedFormatView> {
-        if !self.contributions.declares(ContributionPoint::FormatView) {
-            return None;
-        }
+        let version = self.contributions.version(ContributionPoint::FormatView)?;
         Some(crate::format_view::ContributedFormatView {
             plugin: ContributedName::plugin_id(&self.id)?,
+            screens: version >= 2,
             title: self.name.clone(),
             signatures: self.formats.clone(),
         })
@@ -1452,13 +1472,14 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 25] = [
+const OPTIONAL_LINES: [&str; 26] = [
     "provides",
     "format",
     "contributes",
     "decoder",
     "cpu",
     "address-space",
+    "code",
     "reads",
     "storage",
     "output",
@@ -1804,13 +1825,16 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     let contributions = parse_contributions(&mut line, &mut lines)?;
     if contributions.declares(ContributionPoint::AddressMap) && input != Input::Document {
         return Err(manifest_error(
-            "contributes=address-map@1 needs input=document: the map reads the document",
+            "contributes=address-map needs input=document: the map reads the document",
         ));
     }
     let format_view = contributions.declares(ContributionPoint::FormatView);
+    // A view of version 2 has its own exports for keys, values and edits, so
+    // the lines for arguments and output belong to the command of the module.
+    let screens = contributions.version(ContributionPoint::FormatView) >= Some(2);
     if format_view && input != Input::Document {
         return Err(manifest_error(
-            "contributes=format-view@1 needs input=document: the pages read the document",
+            "contributes=format-view needs input=document: the pages read the document",
         ));
     }
     let pixels = contributions.declares(ContributionPoint::Pixels);
@@ -2152,7 +2176,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
                 "a pixels view proposes same-length edits: use capability=edit",
             ));
         }
-        Some("capability=edit" | "capability=resize") if output.is_some() => {
+        Some("capability=edit" | "capability=resize") if output.is_some() && !screens => {
             return Err(manifest_error(
                 "a module either proposes an edit or derives output",
             ));
@@ -2180,7 +2204,8 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
     // A format view asks only when the user edits one of its fields, and a
     // pixels view when a key on a cell proposes bytes.
     let opening_edits = edits.is_some() && !format_view && !pixels;
-    if (!formats.is_empty() || format_view) && (opening_edits || !arguments.is_empty() || asks) {
+    let opening_values = !arguments.is_empty() && !screens;
+    if (!formats.is_empty() || format_view) && (opening_edits || opening_values || asks) {
         return Err(manifest_error(
             "a module that opens a format cannot ask for values or do what the user decides about",
         ));
@@ -2234,7 +2259,7 @@ fn small_number(text: &str) -> Option<u16> {
 }
 
 /// Read the `contributes=` lines and the lines of each declared point, in
-/// this order: `contributes=`, `decoder=`, `cpu=`.
+/// this order: `contributes=`, `decoder=`, `cpu=`, `address-space=`, `code=`.
 fn parse_contributions<'a>(
     line: &mut Option<&'a str>,
     lines: &mut std::str::Lines<'a>,
@@ -2260,14 +2285,19 @@ fn parse_contributions<'a>(
             "pixels" => ContributionPoint::Pixels,
             _ => {
                 return Err(manifest_error(&format!(
-                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, address-map@1, format-view@1 and pixels@1"
+                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, address-map@1, address-map@2, format-view@1, format-view@2 and pixels@1"
                 )));
             }
         };
         if !point.versions().contains(&version) {
+            let versions: Vec<String> = point
+                .versions()
+                .iter()
+                .map(|version| format!("{}@{version}", point.name()))
+                .collect();
             return Err(manifest_error(&format!(
-                "{named}: this version of hiewbie implements {}@1",
-                point.name()
+                "{named}: this version of hiewbie implements {}",
+                versions.join(" and ")
             )));
         }
         if contributions.declares(point) {
@@ -2358,7 +2388,7 @@ fn parse_contributions<'a>(
         *line = lines.next();
         if !contributions.declares(ContributionPoint::AddressMap) {
             return Err(manifest_error(&format!(
-                "{named}: an address-space= line needs contributes=address-map@1 before it"
+                "{named}: an address-space= line needs contributes=address-map before it"
             )));
         }
         if contributions.address_space.is_some() {
@@ -2374,8 +2404,29 @@ fn parse_contributions<'a>(
         && contributions.address_space.is_none()
     {
         return Err(manifest_error(
-            "contributes=address-map@1 needs an address-space= line after it",
+            "contributes=address-map needs an address-space= line after it",
         ));
+    }
+    if let Some(code) = line.and_then(|line| line.strip_prefix("code=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        if contributions.version(ContributionPoint::AddressMap) < Some(2) {
+            return Err(manifest_error(&format!(
+                "{named}: a code= line needs contributes=address-map@2 before it"
+            )));
+        }
+        if contributions
+            .decoders
+            .iter()
+            .all(|decoder| decoder.id != code)
+        {
+            return Err(manifest_error(&format!(
+                "{named}: a code= line names the id of a decoder= line"
+            )));
+        }
+        if let Some(space) = &mut contributions.address_space {
+            space.code = Some(code.into());
+        }
     }
     Ok(contributions)
 }
@@ -2401,6 +2452,7 @@ fn parse_address_space(text: &str) -> Result<AddressSpaceDeclaration, String> {
         id: id.into(),
         name: name.into(),
         address_bits,
+        code: None,
     })
 }
 
@@ -3489,11 +3541,11 @@ mod tests {
         for (lines, expected) in [
             (
                 map,
-                "contributes=address-map@1 needs an address-space= line after it",
+                "contributes=address-map needs an address-space= line after it",
             ),
             (
                 "address-space=cpu:CPU:16\n",
-                "address-space=cpu:CPU:16: an address-space= line needs contributes=address-map@1 before it",
+                "address-space=cpu:CPU:16: an address-space= line needs contributes=address-map before it",
             ),
             (
                 "contributes=address-map@1\naddress-space=cpu:CPU\n",
@@ -3525,7 +3577,7 @@ mod tests {
             ),
             (
                 "contributes=address-map@1\nreads=image\naddress-space=cpu:CPU:16\n",
-                "contributes=address-map@1 needs an address-space= line",
+                "contributes=address-map needs an address-space= line",
             ),
             (
                 "contributes=address-map@1\naddress-space=cpu:CPU:16\nreads=image\ncpu=x:y:z\n",
@@ -3538,7 +3590,7 @@ mod tests {
         // The map reads the document, so the plugin needs that input.
         let error = parsed("contributes=address-map@1\naddress-space=cpu:CPU:16\n").unwrap_err();
         assert!(
-            error.contains("contributes=address-map@1 needs input=document"),
+            error.contains("contributes=address-map needs input=document"),
             "{error}"
         );
         assert!(document_plugin("contributes=address-map@1\naddress-space=cpu:CPU:16\n").is_ok());
@@ -3590,9 +3642,97 @@ mod tests {
         }
         let error = parsed("contributes=format-view@1\n").unwrap_err();
         assert!(
-            error.contains("contributes=format-view@1 needs input=document"),
+            error.contains("contributes=format-view needs input=document"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn version_2_of_a_map_names_the_decoder_of_its_addresses() {
+        let map = |version: u16, code: &str| {
+            document_plugin(&format!(
+                "format=0:4E45531A\n\
+                 contributes=decoder@1\n\
+                 contributes=address-map@{version}\n\
+                 decoder=toy:Toy CPU:3:1:16\n\
+                 address-space=cpu:CPU:16\n\
+                 {code}"
+            ))
+        };
+        let manifest = map(2, "code=toy\n").unwrap();
+        let [space] = &manifest.address_spaces()[..] else {
+            panic!("expected one address space");
+        };
+        assert_eq!(space.code.unwrap().as_str(), "int3-runs.toy");
+        assert!(space.names_unmapped);
+        // The line is optional, and version 1 is as it was.
+        let [space] = &map(2, "").unwrap().address_spaces()[..] else {
+            panic!("expected one address space");
+        };
+        assert_eq!(space.code, None);
+        let [space] = &map(1, "").unwrap().address_spaces()[..] else {
+            panic!("expected one address space");
+        };
+        assert!(!space.names_unmapped);
+        for (version, code, expected) in [
+            (
+                1,
+                "code=toy\n",
+                "code=toy: a code= line needs contributes=address-map@2 before it",
+            ),
+            (
+                2,
+                "code=other\n",
+                "code=other: a code= line names the id of a decoder= line",
+            ),
+            (2, "code=toy\ncode=toy\n", "code= is there twice"),
+            (2, "reads=image\ncode=toy\n", "code= is there twice, or after"),
+        ] {
+            let error = map(version, code).unwrap_err();
+            assert!(error.contains(expected), "{code:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn version_2_of_a_format_view_leaves_values_and_output_to_the_command() {
+        let lines = |version: u16| {
+            format!(
+                "format=0:4E45531A\n\
+                 contributes=format-view@{version}\n\
+                 output=bytes\n\
+                 argument=query:text:Query:summary\n\
+                 capability=edit\n"
+            )
+        };
+        let manifest = document_plugin(&lines(2)).unwrap();
+        assert_eq!(manifest.edits, Some(EditCapability::Overwrite));
+        assert_eq!(manifest.output, Some(OutputKind::Bytes));
+        assert_eq!(manifest.arguments.len(), 1);
+        assert!(manifest.format_view().unwrap().screens);
+        assert!(
+            !document_plugin("contributes=format-view@1\n")
+                .unwrap()
+                .format_view()
+                .unwrap()
+                .screens
+        );
+        let error = document_plugin(&lines(1)).unwrap_err();
+        assert!(
+            error.contains("either proposes an edit or derives output"),
+            "{error}"
+        );
+        // The keys of a screen come from the module, and its edits keep the
+        // length of the file.
+        for (line, expected) in [
+            ("key=F5:Again:Ask again\n", "a format view takes no key= lines"),
+            (
+                "capability=resize\n",
+                "a format view proposes same-length edits",
+            ),
+        ] {
+            let error = document_plugin(&format!("contributes=format-view@2\n{line}")).unwrap_err();
+            assert!(error.contains(expected), "{line:?}: {error}");
+        }
     }
 
     /// A command and a pixels view of a document module, after `lines`.
@@ -3713,12 +3853,12 @@ mod tests {
                 "contributes=pixels@2: this version of hiewbie implements pixels@1",
             ),
             (
-                "contributes=format-view@2\n",
-                "contributes=format-view@2: this version of hiewbie implements format-view@1",
+                "contributes=format-view@3\n",
+                "contributes=format-view@3: this version of hiewbie implements format-view@1 and format-view@2",
             ),
             (
-                "contributes=address-map@2\n",
-                "contributes=address-map@2: this version of hiewbie implements address-map@1",
+                "contributes=address-map@3\n",
+                "contributes=address-map@3: this version of hiewbie implements address-map@1 and address-map@2",
             ),
             (
                 "contributes=sound@1\n",

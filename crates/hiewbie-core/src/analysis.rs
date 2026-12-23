@@ -1340,7 +1340,12 @@ impl Analysis {
                 Machine::Nes6502 => Some(DecodeMode::Nes2a03),
                 Machine::Other(_) => None,
             });
-        self.symbol_mode.or(inferred).or_else(|| {
+        // A map of an extension may name the decoder of its addresses.
+        let mapped = self
+            .active_map()
+            .and_then(|active| active.space.code)
+            .map(DecodeMode::Contributed);
+        self.symbol_mode.or(mapped).or(inferred).or_else(|| {
             self.automatic_raw().then(|| {
                 if self.raw_arm_detected {
                     DecodeMode::Arm

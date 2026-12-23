@@ -32,13 +32,18 @@ use crate::{
 
 /// The `hiewbie_page` export, and with `capability=edit` the exports that
 /// take an edited field. `view` is `None` without the point, else whether
-/// the module edits fields.
-pub(crate) fn check_exports(module: &Module, view: Option<bool>) -> Result<(), Rejection> {
+/// the module edits fields. `screens` is version 2, whose keys and prompts
+/// need the exports for events and input as well.
+pub(crate) fn check_exports(
+    module: &Module,
+    view: Option<bool>,
+    screens: bool,
+) -> Result<(), Rejection> {
     let export = |name: &str| module.exports().find(|export| export.name() == name);
     match (export("hiewbie_page"), view) {
         (Some(_), None) => {
             return Err(Rejection::Manifest(
-                "hiewbie_page needs contributes=format-view@1",
+                "hiewbie_page needs contributes=format-view",
             ));
         }
         (Some(export), Some(_)) => match export.ty() {
@@ -53,10 +58,15 @@ pub(crate) fn check_exports(module: &Module, view: Option<bool>) -> Result<(), R
         },
         (None, Some(_)) => {
             return Err(Rejection::Manifest(
-                "contributes=format-view@1 needs a module that exports hiewbie_page",
+                "contributes=format-view needs a module that exports hiewbie_page",
             ));
         }
         (None, None) => {}
+    }
+    if screens && (export("hiewbie_event").is_none() || export("hiewbie_input").is_none()) {
+        return Err(Rejection::Manifest(
+            "contributes=format-view@2 needs a module that exports hiewbie_event and hiewbie_input",
+        ));
     }
     if view == Some(true) && export("hiewbie_event").is_none() {
         return Err(Rejection::Manifest(
@@ -67,7 +77,7 @@ pub(crate) fn check_exports(module: &Module, view: Option<bool>) -> Result<(), R
 }
 
 impl Plugin {
-    /// The F8 view that `contributes=format-view@1` declares.
+    /// The F8 view that a `contributes=format-view` line declares.
     #[must_use]
     pub fn format_view(&self) -> Option<&hiewbie_core::format_view::ContributedFormatView> {
         self.view.as_ref()
@@ -110,6 +120,7 @@ impl Analysis {
             return false;
         }
         self.restart();
+        self.derived.clear();
         self.phase = Phase::Page(page);
         true
     }
@@ -121,6 +132,7 @@ impl Analysis {
     /// succeeded, or when the value is not one to 64 bytes.
     pub fn edit_field(&mut self, field: u16, value: Vec<u8>) -> bool {
         if !self.paged
+            || self.screens
             || !self.rights.fields
             || !matches!(self.phase, Phase::Finished)
             || value.is_empty()
@@ -134,7 +146,7 @@ impl Analysis {
         true
     }
 
-    fn restart(&mut self) {
+    pub(crate) fn restart(&mut self) {
         self.field = None;
         self.network.reset();
         self.used = 0;

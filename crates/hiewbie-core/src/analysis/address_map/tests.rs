@@ -75,6 +75,8 @@ impl Toy {
                         bytes: b"NES\x1a".to_vec(),
                     },
                 ],
+                code: None,
+                names_unmapped: false,
             }],
             behavior,
             calls: Mutex::new(Vec::new()),
@@ -167,6 +169,7 @@ impl AddressMaps for Toy {
                     entry: false,
                 },
             ],
+            notes: Vec::new(),
         })
     }
 }

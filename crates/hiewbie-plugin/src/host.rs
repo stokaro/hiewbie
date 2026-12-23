@@ -132,8 +132,13 @@ pub fn start<S: ByteSource>(
     plugin: &Plugin,
     manifest: &AnalysisManifest,
     editor: &mut Editor<S>,
-    given: Given,
+    mut given: Given,
 ) -> Result<Started, StartError> {
+    if given.page.is_some() {
+        // The arguments of the manifest belong to the commands. A screen asks
+        // for its own values.
+        given.arguments = vec![Vec::new(); manifest.arguments.len()];
+    }
     if given.arguments.len() != manifest.arguments.len() {
         return Err(StartError::Input(Error::Analysis(
             "Extension: enter its values first".into(),
@@ -202,6 +207,7 @@ pub fn start<S: ByteSource>(
             "the module has no format view",
         )));
     }
+    analysis.set_banks(&editor.selected_banks(&manifest.id));
     if draws_pixels && !analysis.with_pixels() {
         return Err(StartError::Plugin(Rejection::Manifest(
             "a pixels view needs contributes=pixels@1",

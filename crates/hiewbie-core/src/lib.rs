@@ -22,6 +22,7 @@ mod display_base;
 mod document;
 pub mod encoding;
 mod error;
+pub mod extension_screen;
 pub mod extensions;
 pub mod format_view;
 pub mod formats;
