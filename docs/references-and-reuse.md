@@ -253,6 +253,7 @@ No binutils code or table is included.
 
 | Plugin | Manual | Vectors |
 | --- | --- | --- |
+| [`ebpf`](../plugins/ebpf/README.md) | [RFC 9669](https://www.rfc-editor.org/rfc/rfc9669.html), BPF Instruction Set Architecture; `callx`, `may_goto` and `addr_space_cast` follow the output of llvm-objdump | [`ebpf-decode.tsv`](../tests/fixtures/ebpf-decode.tsv), llvm-objdump 19.1.7 |
 | [`loongarch`](../plugins/loongarch/README.md) | [LoongArch Reference Manual](https://github.com/loongson/LoongArch-Documentation), Volume 1: Basic Architecture, v1.10; its table of instruction encodings gave the bit patterns | [`loongarch-decode.tsv`](../tests/fixtures/loongarch-decode.tsv), GNU objdump 2.44 |
 | [`mips`](../plugins/mips/README.md) | MIPS IV Instruction Set, Revision 3.2; MIPS Architecture for Programmers, volumes II-A (MIPS32 and MIPS64), II-B (microMIPS) and IV-a (MIPS16e) | [`mips-decode.tsv`](../tests/fixtures/mips-decode.tsv), GNU objdump 2.44 |
 | [`ppc`](../plugins/ppc/README.md) | [Power ISA](https://openpowerfoundation.org/specifications/isa/), Version 3.1; PowerPC Microprocessor Family: The Programming Environments for 32-Bit Microprocessors | [`ppc-decode.tsv`](../tests/fixtures/ppc-decode.tsv), GNU objdump 2.44 |

@@ -187,9 +187,10 @@ NetWare stories remain unchanged. Closing this roadmap does not complete
 | Thumb textual assembly: compact firmware patching | Existing Thumb decoding stays unchanged | asm-rs ARM module or LLVM Thumb targets are candidates [A, L-ARM] | 16/32-bit selection, branch range, IT context and ARM/Thumb exchange require separate proof | No additional reference or linker support is implied by an assembler candidate | Thumb symbol mode bits remain distinct from aligned addresses; assembly symbol resolution is unqualified | A mode bit in a symbol must remain distinct from the aligned file address |
 
 These are source-level candidate evaluations. Upstream mode names do not prove
-hiewbie adapter semantics. LoongArch, MIPS, PowerPC, RISC-V, S/390 and SPARC decoding are delivered as
-plugins of [ADR 0015](adr/0015-extension-contribution-points.md), which need no
-backend in the executable. No other candidate from this table is accepted for delivery. Reconsideration
+hiewbie adapter semantics. Decoding of eBPF, LoongArch, MIPS, PowerPC, RISC-V,
+S/390 and SPARC is delivered as plugins of
+[ADR 0015](adr/0015-extension-contribution-points.md), which need no backend in
+the executable. No other candidate from this table is accepted for delivery. Reconsideration
 requires an implementation issue with a bounded ISA family list, licensing and
 target plan before the status can become Planned for delivery.
 
@@ -221,7 +222,7 @@ browser execution evidence, not just a successful native probe.
 
 | Candidate and use case | Evaluation and explicit decision | Smallest future experiment |
 | --- | --- | --- |
-| eBPF bytecode inspection for kernel-program analysis | Deferred. Capstone exposes BPF with separate classic/extended modes [C]; no eBPF engine or kernel execution is introduced | Generated 8-byte instruction, double-width immediate, branch and truncation; verify bounds and distinguish classic BPF. Textual assembly is a separate deferred operation |
+| eBPF: kernel and XDP programs in BPF object files | Decoded by the optional [`ebpf` plugin](../plugins/ebpf/README.md): versions 1 to 4 of the instruction set, original Rust (#971). Classic BPF is not decoded, and nothing runs in a kernel | Relocations and text assembly are separate decisions |
 | LoongArch: Linux binaries and UEFI firmware of Loongson machines | Decoded by the optional [`loongarch` plugin](../plugins/loongarch/README.md): LA64 and LA32 with the integer, floating-point and privileged instructions, original Rust (#968). LSX, LASX, LBT and LVZ are not | Relocations and text assembly are separate decisions |
 | S/390: Linux binaries of IBM mainframes | Decoded by the optional [`s390` plugin](../plugins/s390/README.md): ESA/390 and z/Architecture from the z900 to the z17, original Rust (#970) | Relocations and text assembly are separate decisions |
 | SPARC: Solaris and older Unix binaries, NeXTSTEP and LEON firmware | Decoded by the optional [`sparc` plugin](../plugins/sparc/README.md): V8, V8+ and V9, original Rust (#969). VIS and the later processor extensions are not | Relocations and text assembly are separate decisions |

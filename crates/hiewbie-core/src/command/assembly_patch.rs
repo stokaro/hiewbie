@@ -7,6 +7,7 @@ use crate::analysis::{DecodeContext, Interpretation, analysis_error};
 use crate::assembly::AssemblyError;
 use crate::document::MAX_EDIT_BYTES;
 use crate::formats::Endian;
+use crate::instructions::spelling::relative_branch;
 use crate::instructions::{
     DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, x86_assembly_source,
     x86_stored_vex_length_variant,
@@ -478,7 +479,7 @@ fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> St
         && let Some(target) = instruction.direct_branch
         && instruction.text.starts_with("jmp ")
     {
-        let short = instruction.bytes().iter().rev().nth(1) == Some(&0xeb);
+        let short = relative_branch(instruction.bytes(), Some(mode)) == Some(0xEB);
         let mnemonic = if short { "jmps" } else { "jmp" };
         return format!("{mnemonic} {:X}", target.address.get());
     }

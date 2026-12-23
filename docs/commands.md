@@ -3473,6 +3473,7 @@ command line show the text of the plugin.
 | Plugin | Instruction set |
 | --- | --- |
 | [`loongarch`](../plugins/loongarch/README.md) | LoongArch LA64 and LA32 |
+| [`ebpf`](../plugins/ebpf/README.md) | eBPF versions 1 to 4 |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
 | [`ppc`](../plugins/ppc/README.md) | PowerPC 601 to 750, G4 and 970, Power ISA 2.07 to 3.1 |
 | [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
@@ -3546,7 +3547,19 @@ In a raw file, a direct branch whose destination has no file offset shows
 `X` instead of a jump key and cannot be followed. Without a virtual base, its
 destination is computed as HIEW 8.63 does: a 16-bit short branch is not
 wrapped at 64 KiB, and an x86-64 destination keeps its low 32 bits. Near
-16-bit branches still wrap. Returns use `retn` and `retf`, F1 is `#ICE1`,
+16-bit branches still wrap.
+
+Rows without a virtual address, as in an object file or after the last section
+of a PE file, count from the file offset. HIEW 8.63 marks each direct branch
+there with `X`. A destination in a section shows its virtual address. An
+architecture of an extension follows a branch of an object file when the
+destination is in the same section and no relocation changes the instruction
+([DEC-11](ux-deviations.md#dec-11)).
+
+A size prefix does not hide the name of a branch: `66 E8` is `call` and `66 EB`
+is `jmps`. In 32-bit code prefix 66 cuts the destination to 16 bits. It has
+eight digits there and no key. A far address is `callf 05678:01234`, the segment
+first, with `X` in 16-bit code of a raw file. Returns use `retn` and `retf`, F1 is `#ICE1`,
 and far indirect branches are `callf` and `jmpf`. A stated memory size uses
 the short prefix, such as `w,` or `f,`, in any operand and bitness, and
 `bound` states none. Every `retn`, `retf`, and `iret` row ends with the

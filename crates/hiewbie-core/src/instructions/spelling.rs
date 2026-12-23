@@ -51,13 +51,19 @@ impl<'a> X86Spelling<'a> {
         let text = instruction.text.as_str();
         let mnemonic = text.strip_prefix("lock ").unwrap_or(text);
         let lock = if mnemonic == text { "" } else { "lock " };
-        // HIEW 8.63 shows a size-prefixed far return as plain `retf`.
-        let mnemonic = ["data16 ", "data32 ", "data64 "]
+        let relative = relative_branch(instruction.bytes(), mode);
+        let far = instruction.x86_far_branch;
+        // HIEW 8.63 shows a size-prefixed far return as plain `retf`, and a
+        // branch without the names of its size prefixes.
+        let mnemonic = ["data16 ", "data32 ", "data64 ", "addr16 ", "addr32 "]
             .into_iter()
             .find_map(|prefix| {
-                mnemonic
-                    .strip_prefix(prefix)
-                    .filter(|text| text.starts_with("push ") || text.starts_with("ret far"))
+                mnemonic.strip_prefix(prefix).filter(|text| {
+                    text.starts_with("push ")
+                        || text.starts_with("ret far")
+                        || relative.is_some()
+                        || far.is_some()
+                })
             })
             .unwrap_or(mnemonic);
         let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
@@ -197,7 +203,7 @@ impl<'a> X86Spelling<'a> {
             "jne" => ("jnz", operands),
             "cmove" => ("cmovz", operands),
             "aam" | "aad" if operands == "0xa" => (name, ""),
-            "jmp" if instruction.bytes().first() == Some(&0xEB) => ("jmps", operands),
+            "jmp" if relative == Some(0xEB) => ("jmps", operands),
             _ => (vex_mnemonic(name, bytes), operands),
         });
         let lane_operands = lane_operands(name, operands, mode, bytes);
@@ -232,7 +238,13 @@ impl<'a> X86Spelling<'a> {
         let bytes = instruction.bytes();
         let width = instruction.x86_immediate_bytes;
         let long_mode = mode == Some(DecodeMode::X86_64);
-        if let Some((label, before, after)) = names.slot.and_then(|label| {
+        if let Some(far) = instruction.x86_far_branch {
+            emit(OperandKind::Number, &far_number(u32::from(far.segment)));
+            emit(OperandKind::Punctuation, ":");
+            emit(OperandKind::Number, &far_number(far.offset));
+        } else if let Some(target) = instruction.x86_branch16 {
+            emit(OperandKind::Number, &format!("{target:08X}"));
+        } else if let Some((label, before, after)) = names.slot.and_then(|label| {
             let open = operands.find('[')?;
             let close = operands.find(']')? + 1;
             let start = operands[..open].rfind(',').map_or(0, |comma| comma + 1);
@@ -326,7 +338,7 @@ impl DecodedInstruction {
         text.push_str(spelling.name);
         if spelling.has_operands() {
             text.push(' ');
-            if let Some(target) = self.direct_branch.as_ref() {
+            if let Some(target) = self.direct_branch.filter(|_| self.x86_branch16.is_none()) {
                 let address = target.address.get();
                 if address > u64::from(u32::MAX) {
                     if mapped {
@@ -451,15 +463,41 @@ fn has_legacy_prefix(bytes: &[u8], prefix: u8) -> bool {
     legacy_prefixes(bytes).contains(&prefix)
 }
 
+/// The bytes of an instruction from its opcode on.
+fn opcode_bytes(bytes: &[u8], mode: Option<DecodeMode>) -> &[u8] {
+    match &bytes[legacy_prefixes(bytes).len()..] {
+        [0x40..=0x4F, rest @ ..] if mode == Some(DecodeMode::X86_64) => rest,
+        rest => rest,
+    }
+}
+
+/// The last opcode byte of a branch whose target counts from the instruction.
+pub(crate) fn relative_branch(bytes: &[u8], mode: Option<DecodeMode>) -> Option<u8> {
+    match *opcode_bytes(bytes, mode) {
+        [
+            opcode @ (0x70..=0x7F | 0xE0..=0xE3 | 0xE8 | 0xE9 | 0xEB),
+            ..,
+        ]
+        | [0x0F, opcode @ 0x80..=0x8F, ..] => Some(opcode),
+        _ => None,
+    }
+}
+
+/// The segment or the offset of a far address in HIEW's form: a zero, then
+/// four digits, or eight for a larger offset.
+fn far_number(value: u32) -> String {
+    if value > u32::from(u16::MAX) {
+        format!("0{value:08X}")
+    } else {
+        format!("0{value:04X}")
+    }
+}
+
 /// The opcode of a string instruction, including port input and output, or
 /// of `xlat`. The XMM forms of `movsd` and `cmpsd` are not among them.
 fn string_opcode(bytes: &[u8], mode: Option<DecodeMode>) -> Option<u8> {
-    let rest = &bytes[legacy_prefixes(bytes).len()..];
-    let rest = match rest {
-        [0x40..=0x4F, rest @ ..] if mode == Some(DecodeMode::X86_64) => rest,
-        _ => rest,
-    };
-    rest.first()
+    opcode_bytes(bytes, mode)
+        .first()
         .copied()
         .filter(|opcode| matches!(opcode, 0x6C..=0x6F | 0xA4..=0xA7 | 0xAA..=0xAF | 0xD7))
 }

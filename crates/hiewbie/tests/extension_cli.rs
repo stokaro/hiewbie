@@ -11,6 +11,8 @@ mod http_server;
 #[path = "../../../tests/fixtures/isa_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod isa_images;
+#[path = "../../../tests/fixtures/object_images.rs"]
+mod object_images;
 #[path = "../../../tests/fixtures/toy_machine_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod toy_machine_images;
@@ -2461,6 +2463,52 @@ fn a_loongarch_file_decodes_headless_with_the_profile_of_its_header() {
             assert!(listing.contains(row), "{row}: {listing}");
         }
         assert_eq!(listing.contains("add.d"), wide, "{listing}");
+    }
+}
+
+#[test]
+fn an_ebpf_object_decodes_headless_with_the_byte_order_of_its_header() {
+    use isa_images as images;
+    use object_images as objects;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/ebpf/ebpf.hxe");
+    for big in [false, true] {
+        let code = if big {
+            images::ebpf_big(&images::EBPF)
+        } else {
+            images::EBPF.to_vec()
+        };
+        let object = objects::Object {
+            machine: images::EM_BPF,
+            wide: true,
+            big,
+            flags: 0,
+        };
+        let section = objects::Section {
+            name: "xdp",
+            code: &code,
+            relocated: &[8],
+        };
+        fs::write(root.join("sample"), objects::elf_object(object, &[section])).unwrap();
+        let plugin = plugin.to_str().unwrap();
+        let mut arguments = vec!["--run-extension", plugin, "--contribution", "decoder"];
+        arguments.extend(["--offset", "0x40", "--count", "14", "sample"]);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        for row in [
+            "Profile: version 4 (RFC 9669) (ebpf.ebpf.v4), from the file's header\n",
+            "  r1 = map_by_fd(0x3)\n",
+            "  if r2 == 0x0 goto 0x88  -> branch 0000000000000088\n",
+            "  call 0x1\n",
+            "  call 0x98  -> call 0000000000000098\n",
+            "  goto 0x58  -> jump 0000000000000058\n",
+            "  r0 = 0x1122334455667788 ll\n",
+        ] {
+            assert!(listing.contains(row), "{row}: {listing}");
+        }
     }
 }
 

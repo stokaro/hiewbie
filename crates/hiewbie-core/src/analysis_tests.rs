@@ -1275,7 +1275,11 @@ fn unmapped_overlay_does_not_fabricate_followable_virtual_branches() {
     assert!(!row.mapped);
     assert_eq!(row.instruction.address.get(), 0x400);
     assert_eq!(row.branch_number, None);
-    assert_eq!(row.instruction.direct_branch, None);
+    // The row shows the file offset of the destination and the mark `X`.
+    let target = row.instruction.direct_branch.unwrap().address;
+    assert_eq!(target.get(), 0x400);
+    assert!(row.branch_outside_file);
+    assert_eq!(row.branch_virtual_address, None);
     assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
     assert_eq!(editor.cursor().get(), 0x400);
 }

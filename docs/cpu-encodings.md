@@ -401,7 +401,7 @@ cannot establish an implementation-specific delay.
 
 [#738](https://github.com/stokaro/hiewbie/issues/738) · ISA-008, ISA-010 ·
 [generated examples](../crates/hiewbie-core/tests/cpu_candidates/ebpf.rs) ·
-[decoder #971](https://github.com/stokaro/hiewbie/issues/971).
+[`ebpf` plugin](../plugins/ebpf/README.md).
 
 **`BPF-JA32` · `JA32: signed immediate in slots`.** Match opcode 06h
 with zero registers and offset in the RFC profile, LLVM CPU v4, long

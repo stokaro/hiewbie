@@ -25,6 +25,8 @@ mod address_presentation;
 mod annotation_views;
 #[path = "binary_table_tests.rs"]
 mod binary_tables;
+#[path = "branch_form_tests.rs"]
+mod branch_form;
 #[path = "code_names_tests.rs"]
 mod code_names;
 #[path = "decode_navigation_tests.rs"]
@@ -103,6 +105,8 @@ mod isa_images;
 #[path = "../../../../tests/fixtures/nes_images.rs"]
 #[allow(dead_code)]
 mod nes_images;
+#[path = "../../../../tests/fixtures/object_images.rs"]
+mod objects;
 #[path = "../../../../tests/fixtures/toy_machine_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod toy_machine_images;

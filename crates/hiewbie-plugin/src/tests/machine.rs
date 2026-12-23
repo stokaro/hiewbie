@@ -33,8 +33,10 @@ fn toy() -> Arc<Plugin> {
     Arc::new(Plugin::load(bytes, &manifest).unwrap())
 }
 
+/// Give the editor the decoders of `plugins`, with a clock that stands still:
+/// a busy computer must not stop a healthy module. The fuel still limits it.
 pub(super) fn load(editor: &mut Editor<MemorySource>, plugins: Vec<Arc<Plugin>>) {
-    let decoders = PluginDecoders::new(plugins, monotonic).unwrap();
+    let decoders = PluginDecoders::new(plugins, || Duration::ZERO).unwrap();
     editor.set_decoders(Some(Arc::new(decoders)));
     editor.refresh_analysis();
 }

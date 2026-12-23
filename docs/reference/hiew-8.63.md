@@ -2672,6 +2672,42 @@ are files that HIEW reads as raw data and hiewbie as universal
 ([MACHO-03](../ux-deviations.md#macho-03)); there hiewbie shows the Enter
 alert that HIEW's rule gives for the member.
 
+### Branches without a virtual address
+
+Licensed HIEW 8.63 ran on Windows at 80×25 on 2026-12-23 with generated
+relocatable ELF files for x86-32, x86-64 and ARM and with a PE32+ file that had
+code after its last section.
+
+- Every direct branch ended with ` --X` and had no key. `1` did nothing.
+- The target was a file offset with nine digits, `jmps         000000088 --X`.
+  In x86-64 a target above 4 GiB had sixteen, ``jz FFFFFFFF`FFFFFFA4 --X``. In
+  the PE file a target in a section showed its virtual address,
+  ``jmp         .00000001`800031E9 --X``.
+- Edit showed the same address without the mark.
+- F6 answered `Target not found`.
+
+Size prefixes and far addresses, in linked ELF files and in a raw file that
+HIEW opened as x86-16:
+
+| Mode | Bytes | Row |
+| --- | --- | --- |
+| x86-16 | `66EBF0` | `jmps  000000014 --↑1` |
+| x86-16 | `66E8F0FFFFFF` | `call  00000001A --↑2` |
+| x86-16 | `67E2F0` | `loop  000000030 --↑7` |
+| x86-16 | `9A34127856` | `callf  05678:01234 --X` |
+| x86-16 | `66EA78563412CDAB` | `jmpf  0ABCD:012345678 --X` |
+| x86-32 | `66EBF0` | `jmps  000011F4` |
+| x86-32 | `660F841000` | `jz  00001221` |
+| x86-32 | `67E2F0` | `loop  .00040120A --↑1` |
+| x86-32 | `9A800000002300` | `callf  00023:00080` |
+| x86-64 | `66EBF0` | `jmps  .0004011F4 --↑1` |
+| x86-64 | `66E8F0FF` | `call  .0004011F8 --↑2` |
+
+In x86-32 a target that prefix 66 cuts to 16 bits had eight digits, no mark and
+no key. In x86-64 HIEW read a 16-bit displacement after prefix 66. hiewbie
+follows the Intel manual, where the prefix is ignored and the displacement has
+32 bits.
+
 ### Scrolling up in x86 Decode
 
 For [#1147](https://github.com/stokaro/hiewbie/issues/1147), the Windows

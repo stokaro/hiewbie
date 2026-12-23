@@ -1695,6 +1695,23 @@ the header. Without the plugin nothing changes.
 [`s390_code_shows_three_instruction_lengths_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+## DEC-11
+
+**Pending** in [#971](https://github.com/stokaro/hiewbie/issues/971). Load the
+[`ebpf` plugin](../plugins/ebpf/README.md) and open an ELF file with eBPF
+programs in Code. HIEW 8.63 has no eBPF decoder. The proposal shows eBPF
+instructions in the syntax of llvm-objdump, with the byte order from the header.
+
+It also adds keys in object files. HIEW 8.63 marks every x86 and ARM branch of
+an object file with `--X` and does not follow it
+([observation](reference/hiew-8.63.md#branches-without-a-virtual-address)), and
+hiewbie does the same. eBPF programs come only as object files, so for the
+architectures of extensions a branch has a key when its target is in the same
+section and no relocation changes the instruction. The other branches keep
+`--X`. Without the plugin nothing changes.
+[`ebpf_code_follows_jumps_and_calls_in_images_and_object_files`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

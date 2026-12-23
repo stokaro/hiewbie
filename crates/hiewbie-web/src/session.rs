@@ -6418,6 +6418,9 @@ mod linear_fixture;
 #[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
 #[path = "../../../tests/fixtures/isa_images.rs"]
 mod isa_images;
+#[cfg(test)]
+#[path = "../../../tests/fixtures/object_images.rs"]
+mod object_images;
 
 #[cfg(test)]
 #[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
@@ -6728,6 +6731,92 @@ mod tests {
                 text.iter().any(|line| line.contains(expected)),
                 "{expected}: {text:#?}"
             );
+        }
+    }
+
+    #[test]
+    fn browser_decodes_ebpf_with_the_plugin() {
+        use super::isa_images as images;
+        const EBPF: &[u8] = include_bytes!("../../../plugins/ebpf/ebpf.hxe");
+        let header = images::Header {
+            machine: images::EM_BPF,
+            wide: true,
+            big: false,
+            flags: 0,
+        };
+        let image = images::elf(header, &images::EBPF);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(EBPF);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "ebpf.ebpf ebpf.ebpf.v4");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "r1 = map_by_fd(0x3)",
+            "w2 = *(u32 *)(r6 + 0x4)",
+            "if r2 == 0x0 goto 0x10148",
+            "call 0x10158",
+            "goto 0x10118",
+            "r0 = 0x1122334455667788 ll",
+            "exit",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_marks_branches_of_object_files_and_follows_those_of_a_plugin() {
+        use super::isa_images as images;
+        use super::object_images as objects;
+        const EBPF: &[u8] = include_bytes!("../../../plugins/ebpf/ebpf.hxe");
+        // An x86-64 object file has marks as in HIEW, one for eBPF has keys.
+        let x86 = [0xeb, 0x06, 0xe8, 0x01, 0, 0, 0, 0x90, 0xc3];
+        for (machine, code, rows, relocated, marks, keys) in [
+            (62, &x86[..], 4, &[][..], 2, 0),
+            (
+                images::EM_BPF,
+                &images::EBPF[..],
+                14,
+                &[0x08, 0x30][..],
+                1,
+                2,
+            ),
+        ] {
+            let object = objects::Object {
+                machine,
+                wide: true,
+                big: false,
+                flags: 0,
+            };
+            let section = objects::Section {
+                name: "code",
+                code,
+                relocated,
+            };
+            let image = objects::elf_object(object, &[section]);
+            let mut session = Session::new(MemorySource::new(image));
+            session.register_extension(EBPF);
+            session.request(Request::Goto { input: "40".into() });
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            let frame = session.frame();
+            let marked = frame
+                .lines
+                .iter()
+                .take(rows)
+                .flatten()
+                .filter(|cell| cell.text.contains(" X  "))
+                .count();
+            assert_eq!((marked, frame.branches.len()), (marks, keys), "{machine}");
         }
     }
 
