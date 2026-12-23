@@ -1,5 +1,5 @@
 //! The instruction set plugins of `plugins/`: their packed modules decode the
-//! known-answer vectors of GNU objdump, and the header of a file selects the
+//! known-answer vectors of other tools, and the header of a file selects the
 //! decoder and its profile.
 
 use std::sync::Arc;
@@ -29,6 +29,7 @@ const RISCV: &[u8] = include_bytes!("../../../../plugins/riscv/riscv.hxe");
 const SPARC: &[u8] = include_bytes!("../../../../plugins/sparc/sparc.hxe");
 const S390: &[u8] = include_bytes!("../../../../plugins/s390/s390.hxe");
 const EBPF: &[u8] = include_bytes!("../../../../plugins/ebpf/ebpf.hxe");
+const EBC: &[u8] = include_bytes!("../../../../plugins/ebc/ebc.hxe");
 const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
 
@@ -1741,5 +1742,117 @@ fn an_unknown_or_cut_superh_instruction_shows_as_bytes() {
         assert_eq!(rows.len(), 1, "{cpu} {bytes:x?}");
         assert_eq!(rows[0].instruction.status, status, "{cpu} {bytes:x?}");
         assert_eq!(rows[0].instruction.length, bytes.len());
+    }
+}
+
+#[test]
+fn efi_byte_code_has_the_text_of_the_specification() {
+    let table = include_str!("../../../../tests/fixtures/ebc-decode.tsv");
+    assert!(vectors(EBC, table) > 1300);
+}
+
+#[test]
+fn an_efi_byte_code_header_opens_the_file_in_code() {
+    let listing = [
+        (0x00, "MOVqw R0,R0(-2,-128)"),
+        (0x04, "MOVRELw R1,@40"),
+        (0x08, "CALL32 @2c"),
+        (0x0e, "CMPI64weq R7,0x0"),
+        (0x12, "JMP8cs @28"),
+        (0x14, "MOVqq AT R1(+1,+8),AT R2(-1,-16)"),
+        (0x26, "RET"),
+        (0x28, "JMP8 @26"),
+        (0x2a, "BREAK 3"),
+        (0x2c, "ADD64 R7,R1(+16)"),
+        (0x30, "CALL32EXa AT R1(+3,+24)"),
+        (0x36, "JMP32a @0"),
+        (0x3c, "RET"),
+    ];
+    let pe = |wide| images::pe(images::PE_EBC, wide, &images::EBC);
+    for (image, offset, code) in [
+        (pe(true), PE_OFFSET, PE_CODE),
+        (pe(false), PE_OFFSET, PE_CODE),
+        (images::te(images::PE_EBC, &images::EBC), TE_OFFSET, TE_CODE),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(EBC)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), offset);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(profile(&editor), Some("vm1"));
+        let expected: Vec<(u64, String)> = rows(code, &listing)
+            .into_iter()
+            .map(|(address, text)| (address, text.replace("AT ", "@")))
+            .collect();
+        assert_eq!(texts(&mut editor, listing.len()), expected);
+        // Follow the call and a jump, and return.
+        for (from, target) in [(0x08, images::EBC_FUNCTION), (0x12, 0x28), (0x36, 0)] {
+            let from = offset + from;
+            editor
+                .dispatch(Command::Goto(FileOffset::new(from)))
+                .unwrap();
+            let _ = editor.code_rows(1).unwrap();
+            editor.dispatch(Command::FollowBranch(1)).unwrap();
+            assert_eq!(editor.cursor().get(), offset + target);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor().get(), from);
+        }
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), offset);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_reference_search_finds_efi_byte_code_calls_jumps_and_data() {
+    let image = images::pe(images::PE_EBC, true, &images::EBC);
+    let hit = |at: u64, kind: &str, length| (PE_OFFSET + at, kind.to_owned(), length);
+    for (target, expected) in [
+        (0, vec![hit(0x36, "Branch", 6)]),
+        (0x26, vec![hit(0x28, "Branch", 2)]),
+        (images::EBC_FUNCTION, vec![hit(0x08, "Branch", 6)]),
+        (images::EBC_STRING, vec![hit(0x04, "Memory", 4)]),
+    ] {
+        let mut editor = open(image.clone(), vec![plugin(EBC)], PE_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected, "{target:x}");
+    }
+}
+
+#[test]
+fn an_efi_byte_code_instruction_of_18_bytes_steps_as_one() {
+    let plugin = plugin(EBC);
+    let mut editor = raw(&plugin, images::EBC.to_vec(), 0, "vm1");
+    let long = FileOffset::new(0x14);
+    editor.dispatch(Command::Goto(long)).unwrap();
+    assert_eq!(editor.code_rows(1).unwrap()[0].instruction.length, 18);
+    editor.dispatch(Command::MoveCode(1)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x26);
+    editor.dispatch(Command::MoveCode(-1)).unwrap();
+    assert_eq!(editor.cursor(), long);
+}
+
+#[test]
+fn an_unknown_or_cut_efi_byte_code_instruction_shows_as_bytes() {
+    let plugin = plugin(EBC);
+    let long = &images::EBC[0x14..0x26];
+    for (bytes, status) in [
+        // A reserved opcode, an index for a direct operand and an index with
+        // more bits for the natural units than it has.
+        (&[0x27, 0x00][..], DecodeStatus::Unknown),
+        (&[0x9d, 0x21, 0x00, 0x00], DecodeStatus::Unknown),
+        (&[0x8c, 0xa1, 0x00, 0x70], DecodeStatus::Unknown),
+        (&[0x04], DecodeStatus::Truncated),
+        (&[0x8c, 0xa1, 0x00], DecodeStatus::Truncated),
+        (&long[..17], DecodeStatus::Truncated),
+        (&long[..2], DecodeStatus::Truncated),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "vm1");
+        let rows = editor.code_rows(1).unwrap();
+        assert_eq!(rows[0].instruction.status, status, "{bytes:x?}");
+        let length = match status {
+            DecodeStatus::Unknown => 2,
+            _ => bytes.len(),
+        };
+        assert_eq!(rows[0].instruction.length, length, "{bytes:x?}");
     }
 }

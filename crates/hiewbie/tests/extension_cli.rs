@@ -2467,6 +2467,54 @@ fn a_loongarch_file_decodes_headless_with_the_profile_of_its_header() {
 }
 
 #[test]
+fn efi_byte_code_images_decode_headless() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/ebc/ebc.hxe");
+    let plugin = plugin.to_str().unwrap();
+    for (image, code) in [
+        (
+            images::pe(images::PE_EBC, true, &images::EBC),
+            images::PE_CODE,
+        ),
+        (images::te(images::PE_EBC, &images::EBC), images::TE_CODE),
+    ] {
+        fs::write(root.join("sample"), image).unwrap();
+        let output = invoke(
+            root,
+            &[
+                "--run-extension",
+                plugin,
+                "--contribution",
+                "decoder",
+                "--entry",
+                "--count",
+                "14",
+                "sample",
+            ],
+        );
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        let function = code + images::EBC_FUNCTION;
+        let string = code + images::EBC_STRING;
+        let jump = code + 0x28;
+        for row in [
+            "Profile: EBC virtual machine 1.0 (ebc.ebc.vm1), from the file's header\n",
+            "  MOVqw R0,R0(-2,-128)\n",
+            &format!("  MOVRELw R1,{string:#x}  -> read {string:016X}\n"),
+            &format!("  CALL32 {function:#x}  -> call {function:016X}\n"),
+            &format!("  JMP8cs {jump:#x}  -> branch {jump:016X}\n"),
+            "  MOVqq @R1(+1,+8),@R2(-1,-16)\n",
+            &format!("  JMP32a {code:#x}  -> jump {code:016X}\n"),
+        ] {
+            assert!(listing.contains(row), "{row}: {listing}");
+        }
+    }
+}
+
+#[test]
 fn superh_files_decode_headless_with_the_processor_of_the_header() {
     use isa_images as images;
 

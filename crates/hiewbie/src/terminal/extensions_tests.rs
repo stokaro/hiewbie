@@ -4826,6 +4826,46 @@ fn loongarch_code_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn efi_byte_code_shows_its_rows_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    for (image, start) in [
+        (
+            images::pe(images::PE_EBC, true, &images::EBC),
+            images::PE_OFFSET,
+        ),
+        (images::te(images::PE_EBC, &images::EBC), images::TE_OFFSET),
+    ] {
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = with_decoder(&image, "plugins/ebc/ebc.hxe", start);
+            let code = screen(&mut ui, width, height);
+            assert!(code.contains("00401000: 60000292 "), "{code}");
+            for row in [
+                "MOVqw       R0,R0(-2,-128)",
+                " MOVRELw     R1,0x401040 --↓1",
+                " CALL32     .00040102C --↓2",
+                " CMPI64weq   R7,0x0",
+                " JMP8cs     .000401028 --↓3",
+                " RET",
+                "2ADD64       R7,R1(+16)",
+                " CALL32EXa   @R1(+3,+24)",
+            ] {
+                let mut rows = code.lines().map(str::trim_end);
+                assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+            }
+            // Follow the call and the jump, and return.
+            for (label, target) in [('2', images::EBC_FUNCTION), ('3', 0x28)] {
+                key(&mut ui, KeyCode::Char(label));
+                assert_eq!(ui.editor.cursor().get(), start + target);
+                assert_eq!(ui.editor.mode(), ViewMode::Code);
+                key(&mut ui, KeyCode::Backspace);
+                assert_eq!(ui.editor.cursor().get(), start);
+            }
+        }
+    }
+}
+
+#[test]
 fn superh_code_shows_its_rows_and_follows_calls_and_branches() {
     use isa_images as images;
 

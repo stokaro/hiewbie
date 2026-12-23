@@ -1,0 +1,13 @@
+hiewbie-extension 4
+kind=plugin
+id=ebc
+name=EFI Byte Code
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=ebc:EFI Byte Code:18:2:64
+cpu=ebc:vm1:EBC virtual machine 1.0
+machine=ebc:pe:3772:vm1
+help=Code decodes EFI Byte Code in PE and TE images with machine
+help=0EBCh. The text follows the UEFI Specification. An index such
+help=as (+1,+8) is 1 natural unit, 4 or 8 bytes, and 8 bytes.

@@ -1732,6 +1732,17 @@ a mark on each delay slot. Without the plugin nothing changes.
 [`superh_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+## DEC-14
+
+**Pending** in [#974](https://github.com/stokaro/hiewbie/issues/974). Load the
+[`ebc` plugin](../plugins/ebc/README.md) and open a PE or TE image with EFI Byte
+Code in Code. HIEW 8.63 has no decoder for it. The proposal shows the
+instructions in the syntax of the UEFI Specification, with the letter `a` for an
+absolute jump as well as for an absolute call. Without the plugin nothing
+changes.
+[`efi_byte_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

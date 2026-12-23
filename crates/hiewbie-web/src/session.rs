@@ -6735,6 +6735,41 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_efi_byte_code_with_the_plugin() {
+        use super::isa_images as images;
+        const EBC: &[u8] = include_bytes!("../../../plugins/ebc/ebc.hxe");
+        let image = images::pe(images::PE_EBC, true, &images::EBC);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(EBC);
+        session.request(Request::Goto {
+            input: format!("{:x}", images::PE_OFFSET),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "ebc.ebc ebc.ebc.vm1");
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        let call = format!("CALL32 {:#x}", images::PE_CODE + images::EBC_FUNCTION);
+        let string = format!("MOVRELw R1,{:#x}", images::PE_CODE + images::EBC_STRING);
+        for expected in [
+            "MOVqw R0,R0(-2,-128)",
+            &string,
+            &call,
+            "MOVqq @R1(+1,+8),@R2(-1,-16)",
+            "CALL32EXa @R1(+3,+24)",
+            "RET",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_superh_with_the_plugin() {
         use super::isa_images as images;
         const SUPERH: &[u8] = include_bytes!("../../../plugins/superh/superh.hxe");
