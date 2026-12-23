@@ -12,6 +12,7 @@ decoder=2a03:2A03:3:1:16
 address-space=cpu:NES CPU:16
 code=2a03
 label=NES
+storage=private
 output=bytes
 argument=query:text:Query:
 argument=profile:file:Asset profile:optional

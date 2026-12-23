@@ -275,7 +275,10 @@ pub struct Panel {
     x: u8,
     y: u8,
     tile_colors: Option<TileColors>,
+    /// The profile that the user loaded, if it matches this cartridge.
     profile: Option<Profile>,
+    /// The file of the profile, when the last call accepted one.
+    accepted: Option<Vec<u8>>,
     asset: usize,
     cursor: ResourceCursor,
 }
@@ -305,9 +308,10 @@ const CELL_NEEDED: &str = "Select a nametable cell first";
 const NO_SOURCE: &str = "No physical source selected";
 
 impl Panel {
-    /// The profile that the user loaded, if it matches this cartridge.
-    pub fn profile(&self) -> Option<&Profile> {
-        self.profile.as_ref()
+    /// The file of the profile that this call accepted. The index command
+    /// runs in another instance and gets it from the module's private data.
+    pub fn take_accepted(&mut self) -> Option<Vec<u8>> {
+        self.accepted.take()
     }
 
     /// F8: show the header of the cartridge.
@@ -1146,6 +1150,7 @@ impl Panel {
             let profile = Profile::from_json(answer)?;
             call.assets = profile.resolve(&mut *call.source, &call.image.cartridge)?;
             self.profile = Some(profile);
+            self.accepted = Some(answer.to_vec());
             self.asset = 0;
             self.cursor = ResourceCursor::default();
             self.tile_colors = None;

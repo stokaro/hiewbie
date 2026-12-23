@@ -15,6 +15,8 @@ unsafe extern "C" {
     fn argument(index: i32, to: *mut u8, len: i32) -> i32;
     fn invocation(to: *mut u8, len: i32) -> i32;
     fn emit(from: *const u8, len: i32);
+    fn load(to: *mut u8, len: i32) -> i32;
+    fn store(from: *const u8, len: i32);
 }
 
 const ABI: i32 = 2;
@@ -111,6 +113,24 @@ fn derive(bytes: &[u8]) {
     }
 }
 
+/// The profile that F8 accepted last, in any document, if it describes this
+/// one.
+fn kept_profile() -> Option<Profile> {
+    // SAFETY: a zero length asks only for the size.
+    let len = unsafe { load(std::ptr::null_mut(), 0) };
+    let mut bytes = vec![0; usize::try_from(len).ok().filter(|len| *len > 0)?];
+    // SAFETY: the editor writes at most `len` bytes to the buffer.
+    unsafe { load(bytes.as_mut_ptr(), len) };
+    Profile::from_json(&bytes)
+        .ok()
+        .filter(|profile| report::fits(&mut Document, profile))
+}
+
+fn keep_profile(bytes: &[u8]) {
+    // SAFETY: the editor reads the buffer during the call.
+    unsafe { store(bytes.as_ptr(), bytes.len() as i32) };
+}
+
 impl Guest {
     fn answer(&mut self, text: String) -> i32 {
         self.output = text.into_bytes();
@@ -127,6 +147,9 @@ impl Guest {
     fn screen(&mut self, run: impl FnOnce(&mut Panel, View) -> crate::panel::Reply) -> i32 {
         let reply = run(&mut self.panel, view());
         derive(&reply.derived);
+        if let Some(profile) = self.panel.take_accepted() {
+            keep_profile(&profile);
+        }
         self.answer(reply.text)
     }
 }
@@ -152,7 +175,9 @@ pub extern "C" fn hiewbie_input(len: i32) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
     with(|guest| {
-        // The command of the editor has no arguments. A run by name has both.
+        // The command of the editor has no arguments and shows the resources
+        // of the profile from F8. A run by name has both arguments and
+        // depends on nothing else.
         // SAFETY: a zero length asks only for the size.
         let by_name = unsafe { invocation(std::ptr::null_mut(), 0) } == 0;
         let (query, file) = if by_name {
@@ -160,10 +185,12 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
         } else {
             Default::default()
         };
-        let loaded = if file.is_empty() {
+        let loaded = if !file.is_empty() {
+            Profile::from_json(&file).map(Some)
+        } else if by_name {
             Ok(None)
         } else {
-            Profile::from_json(&file).map(Some)
+            Ok(kept_profile())
         };
         let loaded = match loaded {
             Ok(loaded) => loaded,
@@ -174,7 +201,7 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
             selected_bank(),
             value(CONTEXT_REVISION).unwrap_or(0),
             &String::from_utf8_lossy(&query),
-            loaded.as_ref().or(guest.panel.profile()),
+            loaded.as_ref(),
         );
         derive(&reply.derived);
         guest.answer(reply.text)

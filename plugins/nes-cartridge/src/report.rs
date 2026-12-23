@@ -145,6 +145,11 @@ struct Cart<'a> {
     assets: Vec<Asset>,
 }
 
+/// Whether the profile describes this cartridge.
+pub fn fits(source: &mut dyn Source, profile: &Profile) -> bool {
+    Image::read(source).is_ok_and(|image| profile.resolve(source, &image.cartridge).is_ok())
+}
+
 pub fn reply(
     source: &mut dyn Source,
     selected: Option<u64>,

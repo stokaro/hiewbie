@@ -137,6 +137,7 @@ fn nes_keyboard_profile_asset_edit_and_bank_selection() {
     )
     .unwrap();
     let mut app = ui(&original);
+    app.extension_data_directory = Some(temp.path().join("state"));
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::Char('c'));
     key(&mut app, KeyCode::Char('r'));
@@ -288,6 +289,7 @@ fn nes_nametable_map_focus_traces_cell_to_exact_source_byte() {
         ]
     }).to_string()).unwrap();
     let mut app = ui(&nes_images::homebrew());
+    app.extension_data_directory = Some(temp.path().join("state"));
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::Char('c'));
     key(&mut app, KeyCode::Char('r'));
@@ -890,4 +892,43 @@ fn reviewed_header_pixel_and_asset_edits_verify_as_a_patch_and_save_exact_bytes(
 
     hiewbie::file::save_document(app.editor.document_mut()).unwrap();
     assert_eq!(std::fs::read(&source).unwrap(), expected);
+}
+
+#[test]
+fn nes_index_shows_the_resources_of_the_profile_that_f8_loaded() {
+    let state = tempfile::tempdir().unwrap();
+    let index = |app: &mut Ui<MemorySource>| {
+        index_command(app, "nes cartridge index");
+        settle(app);
+        assert!(matches!(app.dialog, Some(Dialog::Extensions(_))));
+        key(app, KeyCode::End);
+        let shown = screen(app, 80, 25);
+        key(app, KeyCode::Esc);
+        shown
+    };
+    let mut app = ui(&nes_images::homebrew());
+    app.extension_data_directory = Some(state.path().to_path_buf());
+    let before = index(&mut app);
+    assert!(!before.contains("Asset"), "{before}");
+
+    let profile =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/nes-assets.json");
+    for code in [KeyCode::F(8), KeyCode::F(9), KeyCode::F(10)] {
+        key(&mut app, code);
+    }
+    app.paste(profile.to_str().unwrap());
+    key(&mut app, KeyCode::Enter);
+    assert!(screen(&mut app, 80, 25).contains("Asset 1/5"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+    let after = index(&mut app);
+    assert!(after.contains("Asset runs"), "{after}");
+
+    // The profile describes one cartridge and stays out of another.
+    let mut other = ui(&nes_images::uxrom(3));
+    other.extension_data_directory = Some(state.path().to_path_buf());
+    let shown = index(&mut other);
+    assert!(shown.contains("PRG"), "{shown}");
+    assert!(!shown.contains("Asset"), "{shown}");
 }
