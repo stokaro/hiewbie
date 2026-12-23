@@ -253,6 +253,7 @@ No binutils code or table is included.
 
 | Plugin | Manual | Vectors |
 | --- | --- | --- |
+| [`alpha`](../plugins/alpha/README.md) | [Alpha Architecture Reference Manual](https://download.majix.org/dec/alpha_arch_ref.pdf), fourth edition; its instruction summary gave the operation codes, functions and extensions | [`alpha-decode.tsv`](../tests/fixtures/alpha-decode.tsv), GNU objdump and GNU as 2.44 |
 | [`ebpf`](../plugins/ebpf/README.md) | [RFC 9669](https://www.rfc-editor.org/rfc/rfc9669.html), BPF Instruction Set Architecture; `callx`, `may_goto` and `addr_space_cast` follow the output of llvm-objdump | [`ebpf-decode.tsv`](../tests/fixtures/ebpf-decode.tsv), llvm-objdump 19.1.7 |
 | [`loongarch`](../plugins/loongarch/README.md) | [LoongArch Reference Manual](https://github.com/loongson/LoongArch-Documentation), Volume 1: Basic Architecture, v1.10; its table of instruction encodings gave the bit patterns | [`loongarch-decode.tsv`](../tests/fixtures/loongarch-decode.tsv), GNU objdump 2.44 |
 | [`mips`](../plugins/mips/README.md) | MIPS IV Instruction Set, Revision 3.2; MIPS Architecture for Programmers, volumes II-A (MIPS32 and MIPS64), II-B (microMIPS) and IV-a (MIPS16e) | [`mips-decode.tsv`](../tests/fixtures/mips-decode.tsv), GNU objdump 2.44 |
@@ -260,6 +261,7 @@ No binutils code or table is included.
 | [`riscv`](../plugins/riscv/README.md) | [RISC-V Instruction Set Manual](https://github.com/riscv/riscv-isa-manual), volumes I and II | [`riscv-decode.tsv`](../tests/fixtures/riscv-decode.tsv), GNU objdump 2.44 |
 | [`s390`](../plugins/s390/README.md) | [z/Architecture Principles of Operation](https://www.vm.ibm.com/library/other/22783214.pdf), SA22-7832-14; its lists of instructions gave the operation codes, formats and facilities. The README names the few instructions that it leaves to other manuals | [`s390-decode.tsv`](../tests/fixtures/s390-decode.tsv), GNU objdump and GNU as 2.44 |
 | [`sparc`](../plugins/sparc/README.md) | [The SPARC Architecture Manual](https://sparc.org/technical-documents/), versions 8 and 9 | [`sparc-decode.tsv`](../tests/fixtures/sparc-decode.tsv), GNU objdump 2.44 |
+| [`superh`](../plugins/superh/README.md) | Renesas software manuals: [SH-4A](https://www.renesas.com/en/document/mas/sh-4a-software-manual), [SH-2A](https://www.renesas.com/en/document/mah/sh-2a-sh2a-fpu-software-manual), [SH-3, SH-3E and SH3-DSP](https://www.renesas.com/en/document/mah/sh-3sh-3esh3-dsp-software-manual); their instruction lists gave the operation codes | [`superh-decode.tsv`](../tests/fixtures/superh-decode.tsv), GNU objdump and GNU as 2.44 |
 
 ## Symbol-table format references and fixture provenance
 

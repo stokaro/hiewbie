@@ -1712,6 +1712,26 @@ section and no relocation changes the instruction. The other branches keep
 [`ebpf_code_follows_jumps_and_calls_in_images_and_object_files`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+## DEC-12
+
+**Pending** in [#972](https://github.com/stokaro/hiewbie/issues/972). Load the
+[`alpha` plugin](../plugins/alpha/README.md) and open an ELF or PE file for DEC
+Alpha in Code. HIEW 8.63 has no Alpha decoder. The proposal shows Alpha
+instructions in the syntax of GNU objdump, with the profile of the newest
+processor. Without the plugin nothing changes.
+[`alpha_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
+## DEC-13
+
+**Pending** in [#973](https://github.com/stokaro/hiewbie/issues/973). Load the
+[`superh` plugin](../plugins/superh/README.md) and open an ELF or PE file for
+SuperH in Code. HIEW 8.63 has no SuperH decoder. The proposal shows SuperH
+instructions in the syntax of GNU objdump, with the processor of the header and
+a mark on each delay slot. Without the plugin nothing changes.
+[`superh_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

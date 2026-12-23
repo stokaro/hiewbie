@@ -197,40 +197,50 @@ impl Contributed {
         {
             return;
         }
-        let claimed = self.architectures().iter().find_map(|architecture| {
-            Some((architecture.clone(), architecture.binding(&facts)?.profile))
-        });
-        let Some((architecture, declared)) = claimed else {
-            self.bound = Some(Bound {
-                facts,
-                decoders: Vec::new(),
-            });
-            return;
-        };
-        let odd: Vec<ContributedArchitecture> = architecture
-            .odd
+        let claims: Vec<(ContributedArchitecture, Option<usize>)> = self
+            .architectures()
             .iter()
-            .filter_map(|name| self.architecture(*name).cloned())
+            .filter_map(|architecture| {
+                Some((architecture.clone(), architecture.binding(&facts)?.profile))
+            })
             .collect();
-        let mut decoders = Vec::with_capacity(1 + odd.len());
-        for (architecture, declared) in std::iter::once((architecture, declared))
-            .chain(odd.into_iter().map(|architecture| (architecture, None)))
-        {
-            let index = match self.choose_profile(&architecture, &facts) {
-                Ok(ProfileChoice::Profile(index)) => Some(index),
-                Ok(ProfileChoice::Declared) => declared,
-                Ok(ProfileChoice::Absent) => continue,
-                Err(reason) => {
-                    self.stop(architecture.name.plugin(), reason);
-                    declared
-                }
+        let mut decoders = Vec::new();
+        for (architecture, declared) in claims {
+            let Some(first) = self.bind_decoder(&architecture, declared, &facts) else {
+                continue;
             };
-            let profile = index
-                .and_then(|index| architecture.profiles.get(index))
-                .map(|profile| profile.name);
-            decoders.push((architecture.name, profile));
+            decoders.push(first);
+            for name in &architecture.odd {
+                if let Some(odd) = self.architecture(*name).cloned() {
+                    decoders.extend(self.bind_decoder(&odd, None, &facts));
+                }
+            }
+            break;
         }
         self.bound = Some(Bound { facts, decoders });
+    }
+
+    /// The decoder with its profile for the file. `None` when the plugin
+    /// answers that the file has no code of the decoder.
+    fn bind_decoder(
+        &mut self,
+        architecture: &ContributedArchitecture,
+        declared: Option<usize>,
+        facts: &MachineFacts,
+    ) -> Option<(ContributedName, Option<ContributedName>)> {
+        let index = match self.choose_profile(architecture, facts) {
+            Ok(ProfileChoice::Profile(index)) => Some(index),
+            Ok(ProfileChoice::Declared) => declared,
+            Ok(ProfileChoice::Absent) => return None,
+            Err(reason) => {
+                self.stop(architecture.name.plugin(), reason);
+                declared
+            }
+        };
+        let profile = index
+            .and_then(|index| architecture.profiles.get(index))
+            .map(|profile| profile.name);
+        Some((architecture.name, profile))
     }
 
     /// Ask the plugin about the header and check its answer.
@@ -246,9 +256,6 @@ impl Contributed {
         match decoders.profile(architecture, facts)? {
             ProfileChoice::Profile(index) if index >= architecture.profiles.len() => Err(format!(
                 "invalid decoder reply: {name} has no profile {index}"
-            )),
-            ProfileChoice::Absent if architecture.even.is_none() => Err(format!(
-                "invalid decoder reply: {name} claims the machine of the file"
             )),
             choice => Ok(choice),
         }

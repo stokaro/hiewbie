@@ -515,8 +515,7 @@ pub enum ProfileChoice {
     Declared,
     /// An index into [`ContributedArchitecture::profiles`].
     Profile(usize),
-    /// The file has no code of this decoder. Only for a decoder that an
-    /// `odd=` line names.
+    /// The file has no code of this decoder.
     Absent,
 }
 

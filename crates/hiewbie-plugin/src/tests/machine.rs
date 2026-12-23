@@ -183,7 +183,7 @@ fn the_plugin_chooses_the_profile_from_the_header_flags() {
     assert_eq!(rows[0].instruction.status, DecodeStatus::Data);
     assert_eq!(
         editor.contributed_problem(name).unwrap(),
-        "toy-machine stopped for this document: invalid decoder reply: hiewbie_profile returned neither -1 nor the index of a cpu= line"
+        "toy-machine stopped for this document: invalid decoder reply: hiewbie_profile returned neither -2, -1 nor the index of a cpu= line"
     );
 }
 
@@ -697,10 +697,11 @@ fn a_profile_answer_is_checked() {
     assert_eq!(choose(Some(i32_const(-1))), Ok(ProfileChoice::Declared));
     assert_eq!(choose(Some(i32_const(0))), Ok(ProfileChoice::Profile(0)));
     let refused = Err(Rejection::Decoded(
-        "hiewbie_profile returned neither -1 nor the index of a cpu= line",
+        "hiewbie_profile returned neither -2, -1 nor the index of a cpu= line",
     ));
     assert_eq!(choose(Some(i32_const(1))), refused);
-    assert_eq!(choose(Some(i32_const(-2))), refused);
+    assert_eq!(choose(Some(i32_const(-3))), refused);
+    assert_eq!(choose(Some(i32_const(-2))), Ok(ProfileChoice::Absent));
     // unreachable
     assert_eq!(choose(Some(vec![0x00])), Err(Rejection::Trap));
     // flags, 64-bit big-endian layout: local 4 is 7 and local 5 is 3.
@@ -710,6 +711,26 @@ fn a_profile_answer_is_checked() {
     body.extend(i32_const(3));
     body.extend([0x47, 0x72]);
     assert_eq!(choose(Some(body)), Ok(ProfileChoice::Profile(0)));
+}
+
+#[test]
+fn a_plugin_declines_a_file_without_code_of_its_decoder() {
+    let guest = Guest {
+        profile: Some(i32_const(-2)),
+        ..replying("I 2 ok OTHER\n")
+    };
+    let other = Arc::new(guest.load().unwrap());
+    let image = images::elf(MACHINE, 1);
+    // The next plugin with a `machine=` line for the file gets it.
+    let mut editor = open(image.clone(), vec![Arc::clone(&other), toy()], CODE_OFFSET);
+    assert_eq!(profile(&editor), Some("base"));
+    assert_eq!(texts(&mut editor, 1)[0].1, "LDI R1, #1234");
+    // Without one the file is as before, and the plugin does not stop.
+    let mut editor = open(image, vec![other], CODE_OFFSET);
+    assert_eq!(editor.machine_decoder().map(|found| found.name), None);
+    assert!(editor.code_rows(1).is_err());
+    let name = editor.contributed_architectures()[0].name;
+    assert_eq!(editor.contributed_problem(name), None);
 }
 
 #[test]

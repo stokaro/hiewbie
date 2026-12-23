@@ -2467,6 +2467,111 @@ fn a_loongarch_file_decodes_headless_with_the_profile_of_its_header() {
 }
 
 #[test]
+fn superh_files_decode_headless_with_the_processor_of_the_header() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/superh/superh.hxe");
+    let plugin = plugin.to_str().unwrap();
+    let code = images::ELF_CODE;
+    let function = code + images::SUPERH_FUNCTION;
+    for (flags, heading) in [
+        (
+            images::EF_SH4A,
+            "Profile: SH-4A (superh.superh.sh4a), from the file's header\n",
+        ),
+        (
+            images::EF_SH4,
+            "Profile: SH-4 (superh.superh.sh4), from the file's header\n",
+        ),
+    ] {
+        let header = images::Header {
+            machine: images::EM_SH,
+            wide: false,
+            big: false,
+            flags,
+        };
+        let image = images::elf(header, &images::SUPERH);
+        fs::write(root.join("sample"), image).unwrap();
+        let output = invoke(
+            root,
+            &[
+                "--run-extension",
+                plugin,
+                "--contribution",
+                "decoder",
+                "--entry",
+                "--count",
+                "18",
+                "sample",
+            ],
+        );
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        for row in [
+            heading,
+            "  sts.l pr,@-r15\n",
+            &format!("  bsr {function:#x}  -> call {function:016X}\n"),
+            &format!("  bra {code:#x}  -> jump {code:016X}\n"),
+        ] {
+            assert!(listing.contains(row), "{row}: {listing}");
+        }
+        assert_eq!(
+            listing.contains("movua.l @r4+,r0"),
+            flags == images::EF_SH4A
+        );
+    }
+}
+
+#[test]
+fn alpha_files_decode_headless_with_the_newest_processor() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/alpha/alpha.hxe");
+    let plugin = plugin.to_str().unwrap();
+    let image = images::pe(images::PE_ALPHA64, true, &images::ALPHA);
+    fs::write(root.join("sample"), image).unwrap();
+    let code = images::PE_CODE;
+    let function = code + images::ALPHA_FUNCTION;
+    for (cpu, heading, count) in [
+        (
+            None,
+            "Profile: 21264A, all extensions (alpha.alpha.ev67), from the file's header\n",
+            "  ctpop t1,t2\n",
+        ),
+        (
+            Some("alpha.alpha.ev4"),
+            "Profile: 21064 to 21164, no extensions (alpha.alpha.ev4)\n",
+            "0306E273",
+        ),
+    ] {
+        let mut arguments = vec!["--run-extension", plugin, "--contribution", "decoder"];
+        if let Some(cpu) = cpu {
+            arguments.extend(["--cpu", cpu]);
+        }
+        arguments.extend(["--entry", "--count", "20", "sample"]);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        for row in [
+            heading,
+            "  lda sp,-16(sp)\n",
+            &format!("  bsr ra,{function:#x}  -> call {function:016X}\n"),
+            &format!("  beq v0,{code:#x}  -> branch {code:016X}\n"),
+            &format!("  jsr ra,(t12),{code:#x}\n"),
+            &format!("  br {code:#x}  -> jump {code:016X}\n"),
+            count,
+        ] {
+            assert!(listing.contains(row), "{row}: {listing}");
+        }
+        assert_eq!(listing.contains("ctpop"), cpu.is_none());
+    }
+}
+
+#[test]
 fn an_ebpf_object_decodes_headless_with_the_byte_order_of_its_header() {
     use isa_images as images;
     use object_images as objects;

@@ -19,8 +19,8 @@
 //!
 //! `hiewbie_profile(decoder, format, machine, subtype, flags, layout)`, which
 //! is optional, chooses the CPU profile of a file that a `machine=` line
-//! claims. It returns the index of a `cpu=` line, or -1 for the profile of
-//! the `machine=` line.
+//! claims. It returns the index of a `cpu=` line, -1 for the profile of the
+//! `machine=` line, or -2 when the file has no code of the decoder.
 //!
 //! Numbers are decimal. A call runs in a fresh instance with
 //! [`MAX_DECODE_FUEL`] and [`MAX_DECODE_TIME`], and cannot call the host.
@@ -126,9 +126,9 @@ impl Plugin {
         match usize::try_from(answer) {
             Ok(index) if index < declared.profiles.len() => Ok(ProfileChoice::Profile(index)),
             Err(_) if answer == -1 => Ok(ProfileChoice::Declared),
-            Err(_) if answer == -2 && declared.even.is_some() => Ok(ProfileChoice::Absent),
+            Err(_) if answer == -2 => Ok(ProfileChoice::Absent),
             _ => Err(Rejection::Decoded(
-                "hiewbie_profile returned neither -1 nor the index of a cpu= line",
+                "hiewbie_profile returned neither -2, -1 nor the index of a cpu= line",
             )),
         }
     }

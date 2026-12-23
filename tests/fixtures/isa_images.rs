@@ -388,3 +388,102 @@ pub fn ebpf_big(code: &[u8]) -> Vec<u8> {
     }
     big
 }
+
+/// DEC Alpha code with instructions of three extensions, assembled with GNU as
+/// 2.44.
+#[rustfmt::skip]
+pub const ALPHA: [u8; 80] = [
+    0xf0, 0xff, 0xde, 0x23, // 00 lda sp,-16(sp)
+    0x00, 0x00, 0x5e, 0xb7, // 04 stq ra,0(sp)
+    0x09, 0x00, 0x40, 0xd3, // 08 bsr ra,30
+    0xfc, 0xff, 0x1f, 0xe4, // 0c beq v0,00
+    0x01, 0xb0, 0x00, 0x40, // 10 addl v0,0x5,t0
+    0x02, 0x00, 0xe1, 0x73, // 14 sextb t0,t1
+    0x03, 0x06, 0xe2, 0x73, // 18 ctpop t1,t2
+    0x62, 0x15, 0xe1, 0x53, // 1c sqrtt $f1,$f2
+    0xf7, 0x7f, 0x5b, 0x6b, // 20 jsr ra,(t12),00
+    0xf6, 0xff, 0xff, 0xc3, // 24 br 00
+    0x83, 0x00, 0x00, 0x00, // 28 callsys
+    0x00, 0x00, 0xfe, 0x2f, // 2c unop
+    0x00, 0x10, 0xbb, 0x27, // 30 ldah gp,4096(t12)
+    0x08, 0x00, 0x50, 0x8d, // 34 ldt $f10,8(a0)
+    0x00, 0xb4, 0x4b, 0x59, // 38 addt/su $f10,$f11,$f0
+    0xfc, 0xff, 0x1f, 0xd4, // 3c fbne $f0,30
+    0xc0, 0x04, 0x22, 0x44, // 40 cmovne t0,t1,v0
+    0x00, 0x40, 0x00, 0x60, // 44 mb
+    0x01, 0x80, 0xfa, 0x6b, // 48 ret
+    0x1f, 0x04, 0xff, 0x47, // 4c nop
+];
+/// Where the function starts in [`ALPHA`].
+pub const ALPHA_FUNCTION: u64 = 0x30;
+/// The machine value that the Linux and BSD tools write, and the assigned one.
+pub const EM_ALPHA: u16 = 0x9026;
+pub const EM_ALPHA_ASSIGNED: u16 = 41;
+pub const PE_ALPHA: u16 = 0x184;
+pub const PE_ALPHA64: u16 = 0x284;
+
+/// SH-4A code in little-endian order, assembled with GNU as 2.44.
+#[rustfmt::skip]
+pub const SUPERH: [u8; 52] = [
+    0x22, 0x4f, // 00 sts.l pr,@-r15
+    0x08, 0xd1, // 02 mov.l 24,r1
+    0x0b, 0x41, // 04 jsr @r1
+    0x05, 0xe4, // 06 mov #5,r4
+    0x08, 0x20, // 08 tst r0,r0
+    0x07, 0x8d, // 0a bt.s 1c
+    0xfc, 0x7f, // 0c add #-4,r15
+    0x0b, 0xb0, // 0e bsr 28
+    0x03, 0x64, // 10 mov r0,r4
+    0x49, 0xf2, // 12 fmov @r4+,fr2
+    0xfd, 0xf4, // 14 fsca fpul,dr4
+    0xe9, 0x44, // 16 movua.l @r4+,r0
+    0xf2, 0xaf, // 18 bra 00
+    0xb3, 0x42, // 1a stc.l r3_bank,@-r2
+    0x26, 0x4f, // 1c lds.l @r15+,pr
+    0x0b, 0x00, // 1e rts
+    0x04, 0x7f, // 20 add #4,r15
+    0x09, 0x00, // 22 nop
+    0x00, 0x00, 0x00, 0x00, // 24 the address of a function
+    0x43, 0x50, // 28 mov.l @(12,r4),r0
+    0x5c, 0x40, // 2a shad r5,r0
+    0x56, 0x30, // 2c cmp/hi r5,r0
+    0xfb, 0x8b, // 2e bf 28
+    0x0b, 0x00, // 30 rts
+    0x04, 0xc5, // 32 mov.w @(8,gbr),r0
+];
+/// Where the function and its address are in [`SUPERH`].
+pub const SUPERH_FUNCTION: u64 = 0x28;
+pub const SUPERH_LITERAL: u64 = 0x24;
+/// SH-2A code with instructions of 4 bytes, in big-endian order.
+#[rustfmt::skip]
+pub const SUPERH_2A: [u8; 24] = [
+    0x01, 0xe0, 0xdc, 0xbb, // 00 movi20 #-74565,r1
+    0x3f, 0x11, 0x23, 0xff, // 04 mov.l r1,@(4092,r15)
+    0x32, 0x39, 0x30, 0x11, // 08 bld.b #3,@(17,r2)
+    0x41, 0x4b, // 0c jsr/n @r1
+    0x43, 0x84, // 0e divu r0,r3
+    0xaf, 0xf6, // 10 bra 00
+    0x86, 0x37, // 12 bclr #7,r3
+    0x4e, 0xf1, // 14 movml.l r14,@-r15
+    0x00, 0x09, // 16 nop
+];
+/// SH3-DSP code with a loop, in little-endian order.
+#[rustfmt::skip]
+pub const SUPERH_DSP: [u8; 20] = [
+    0x01, 0x8c, // 00 ldrs 06
+    0x02, 0x8e, // 02 ldre 0a
+    0x10, 0x82, // 04 setrc #16
+    0x4b, 0xf8, 0x22, 0x75, // 06 padd pmuls movx.w movy.w
+    0x00, 0xf8, 0x85, 0x82, // 0a dct pshl a0,y0,a1
+    0x7b, 0xf6, // 0e movs.l a0,@r2+
+    0x0b, 0x00, // 10 rts
+    0x00, 0xf0, // 12 nopx nopy
+];
+pub const EM_SH: u16 = 42;
+/// The processors in the ELF flags.
+pub const EF_SH3_DSP: u32 = 5;
+pub const EF_SH4: u32 = 9;
+pub const EF_SH5: u32 = 10;
+pub const EF_SH4A: u32 = 12;
+pub const EF_SH2A: u32 = 13;
+pub const PE_SH4: u16 = 0x1a6;

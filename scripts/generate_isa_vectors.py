@@ -799,6 +799,87 @@ def s390_processors(arguments, newest, groups):
     return selected
 
 
+# The names of the processors in GNU binutils.
+SUPERH = {
+    "sh4a": "sh4a", "sh4": "sh4", "sh3e": "sh3e", "sh3dsp": "sh3-dsp", "sh3": "sh3",
+    "sh2a": "sh2a", "sh2e": "sh2e", "shdsp": "sh-dsp", "sh2": "sh2", "sh1": "sh",
+}
+
+
+def superh_is_long(profile, unit):
+    """Whether a 16-bit unit starts an instruction with two of them."""
+    if "dsp" in profile:
+        return unit >> 10 == 0x3E
+    pairs = unit & 0xF00E == 0 or unit & 0xF00F == 0x3001 or unit & 0xF08F == 0x3009
+    return profile == "sh2a" and pairs
+
+
+def superh_units(profile):
+    """Every first unit in a random order, and random second units."""
+    def generate(random_bits):
+        units = sorted(range(0x10000), key=lambda _: random_bits(32))
+        rows = [struct.pack("<H", unit) for unit in units if not superh_is_long(profile, unit)]
+        for unit in units:
+            if superh_is_long(profile, unit):
+                rows += [struct.pack("<2H", unit, random_bits(16)) for _ in range(40)]
+        return rows
+    return generate
+
+
+def superh_disassemble(arguments, options, instructions, _slot=None):
+    """objdump ignores the reserved bits of a DSP instruction. The assembler
+    writes other bytes for its text then, or refuses it."""
+    texts = disassemble(arguments, options, instructions)
+    if not options[-1].endswith("-dsp"):
+        return texts
+    if not arguments.assembler:
+        raise SystemExit("superh needs --assembler")
+    rows = [at for at, data in enumerate(instructions) if texts[at] and data[-1 if len(data) == 2 else 1] >> 4 == 15]
+    lines = {8 * place: superh_count(" ".join(texts[at].split())) for place, at in enumerate(rows)}
+    with tempfile.TemporaryDirectory() as directory:
+        source, output = pathlib.Path(directory, "rows.s"), pathlib.Path(directory, "rows.o")
+        command = [arguments.assembler, "--little", "--dsp", f"--isa={options[-1]}", "-o", str(output), str(source)]
+        numbers = list(lines)
+        while True:
+            source.write_text("".join(f".org {at}; {lines[at]}\n" for at in numbers))
+            errors = re.findall(r"rows\.s:(\d+): Error", subprocess.run(command, capture_output=True, text=True).stderr)
+            if not errors:
+                break
+            refused = {int(line) - 1 for line in errors}
+            numbers = [at for line, at in enumerate(numbers) if line not in refused]
+        binary = output.with_suffix(".bin")
+        copy = arguments.assembler.removesuffix("as") + "objcopy"
+        subprocess.run([copy, "-O", "binary", "-j", ".text", str(output), str(binary)], check=True)
+        written = binary.read_bytes()
+    numbers = set(numbers)
+    for place, at in enumerate(rows):
+        data = instructions[at]
+        if 8 * place not in numbers or written[8 * place:8 * place + len(data)] != data:
+            texts[at] = ".word"
+    return texts
+
+
+def superh_count(text):
+    """objdump shows the count of a shift to the right without its sign."""
+    return re.sub(r"(?<=^psh[al] #)\d+", lambda match: str((int(match[0]) + 64) % 128 - 64), text)
+
+
+def superh_differs(profile, _data, text):
+    """The size of `fmov` depends on a mode, only the SH-4A loads SGR, and
+    these DSP instructions came with the SH4AL-DSP."""
+    later = re.match(r"(dct |dcf )?pswap\b|dc[tf] (pabs|prnd)\b|(dct |dcf )?psub\s+[ym]", text)
+    return "fmov.d" in text or later or (profile == "sh4" and re.match(r"ldc.*,sgr", text))
+
+
+def superh_group(text):
+    """The form of the operands. The number of transfers stands for them."""
+    transfers = len(re.findall(r"mov[xy]\.w", text))
+    if re.match(r"(dc[tf] )?p(?!ref)", text):
+        text = re.sub(r"\s+mov[xy]\.w.*", f" +{transfers}", re.sub(r"\b[xyma][01]g?\b", "r", text))
+    text = re.sub(r"\b(fr|dr|fv|r|x|y|m|a)\d+(?=g?\b)", r"\1", text.split("!")[0])
+    return re.sub(r"0x[0-9a-f]+|(?<=#)-?\d+|(?<=\()\d+", "n", " ".join(text.split()))
+
+
 def ebpf_instructions(random_bits):
     """Every operation code with the values of the other fields that select an
     instruction. A field that an instruction does not use is mostly zero."""
@@ -937,10 +1018,122 @@ def mnemonic(text):
     return text.split(" ")[0]
 
 
+def alpha_words(random_bits):
+    """Every opcode with random fields, every function, and the operands that
+    have a short form."""
+    words = []
+
+    def add(opcode, ra, rb, function, rc):
+        words.append(opcode << 26 | ra << 21 | rb << 16 | function << 5 | rc)
+
+    for opcode in (0x10, 0x11, 0x12, 0x13, 0x1C):
+        for function in range(128):
+            for _ in range(6):
+                ra, rb, rc, literal = fields(random_bits, 5, 5, 5, 8)
+                add(opcode, ra, rb, function, rc)
+                add(opcode, 31, rb, function, rc)
+                for register in (ra, 31):
+                    add(opcode, register, literal >> 3, (literal & 7) << 8 | 0x80 | function, rc)
+            for ra, rb, rc in ((9, 9, 10), (31, 31, 10), (31, 31, 31), (9, 31, 10)):
+                add(opcode, ra, rb, function, rc)
+            add(opcode, 31, 0, 0x180 | function, 10)
+    for opcode in (0x14, 0x15, 0x16, 0x17):
+        for function in range(2048):
+            for _ in range(4):
+                ra, rb, rc = fields(random_bits, 5, 5, 5)
+                for first in (ra, 31):
+                    add(opcode, first, rb, function, rc)
+                add(opcode, ra, 31, function, rc)
+            for ra, rb, rc in ((9, 9, 10), (31, 31, 10), (31, 31, 31), (9, 9, 9)):
+                add(opcode, ra, rb, function, rc)
+    for function in range(0, 0x10000, 0x80):
+        for _ in range(4):
+            ra, rb = fields(random_bits, 5, 5)
+            words += [0x18 << 26 | first << 21 | rb << 16 | function for first in (ra, 31)]
+        words += [0x18 << 26 | 9 << 21 | 31 << 16 | function, 0x18 << 26 | function | 1]
+    for kind in range(4):
+        for hint in (0, 1, 0x3FFF, random_bits(14)):
+            for ra in (26, 31, random_bits(5)):
+                for rb in (26, 27, random_bits(5)):
+                    words.append(0x1A << 26 | ra << 21 | rb << 16 | kind << 14 | hint)
+    words += list(range(0x100))
+    for opcode in range(64):
+        for _ in range(12):
+            words.append(opcode << 26 | random_bits(26))
+        words += [opcode << 26 | 31 << 21 | random_bits(16), opcode << 26 | 31 << 16 | random_bits(16)]
+    return [struct.pack("<I", word) for word in words]
+
+
+def alpha_differs(_profile, data, _text):
+    """objdump ignores the reserved bits next to a register operand."""
+    word = int.from_bytes(data, "little")
+    register = word >> 26 in (0x10, 0x11, 0x12, 0x13, 0x1C) and not word >> 12 & 1
+    return register and word >> 13 & 7
+
+
+ALPHA_REGISTERS = """v0 t0 t1 t2 t3 t4 t5 t6 t7 s0 s1 s2 s3 s4 s5 fp a0 a1 a2 a3 a4 a5
+t8 t9 t10 t11 ra t12 at gp sp zero""".split()
+# GNU as takes these for the 21264, but the manual has them as an extension
+# that came with the 21264A.
+ALPHA_COUNTS = {"ctlz", "ctpop", "cttz"}
+
+
+def alpha_processors(arguments, _newest, groups):
+    """What each processor adds. objdump knows no processor, but the assembler
+    refuses an instruction that a processor lacks, or writes several for it."""
+    if not arguments.assembler:
+        raise SystemExit("alpha needs --assembler")
+    names = re.compile(r"(?<![\w$])(" + "|".join(ALPHA_REGISTERS) + r")\b")
+    known, rows = {}, {}
+    for processor in ("ev4", "ev56", "pca56", "ev6", "ev67"):
+        known[processor] = set()
+        for name, group in groups.items():
+            data, text = group[0]
+            opcode = data[3] >> 2
+            if name == "?" or opcode in (0x19, 0x1B, 0x1D, 0x1E, 0x1F):
+                continue
+            rows[name] = data
+            operands = text[len(name):]
+            operands = names.sub(lambda match: f"${ALPHA_REGISTERS.index(match[1])}", operands)
+            # The source has one line, so another address takes the place of a
+            # target, and the bits of the distance do not count.
+            distance = 21 if opcode >= 0x30 else 14 if opcode == 0x1A else 0
+            if distance:
+                operands = re.sub(r"0x[0-9a-f]+$", ".", operands)
+            with tempfile.TemporaryDirectory() as directory:
+                source = pathlib.Path(directory, "word.s")
+                source.write_text(f"{name}{operands}\n")
+                command = [arguments.assembler, f"-m{processor}", "-aln"]
+                command += ["-o", str(source.with_suffix(".o")), str(source)]
+                result = subprocess.run(command, capture_output=True, text=True)
+            words = re.findall(r"^ +\d+(?: [0-9a-f]{4}| {5}) ([0-9A-F]{8})\b", result.stdout, re.M)
+            if result.returncode or len(words) != 1 or (processor == "ev6" and name in ALPHA_COUNTS):
+                continue
+            written, expected = (int.from_bytes(row, "little") for row in (bytes.fromhex(words[0]), data))
+            if written >> distance == expected >> distance:
+                known[processor].add(name)
+    selected, profiles = {}, list(known)
+    for profile, later in zip(profiles, profiles[1:]):
+        earlier = known[profiles[profiles.index(profile) - 1]] if profile != "ev4" else set()
+        selected[profile] = [(rows[name], False) for name in rows if name in known[profile] - earlier]
+        selected[profile] += [(rows[name], True) for name in rows if name in known[later] - known[profile]]
+    return selected
+
+
 # For each set: the profiles with their objdump options, the generators of
 # instructions, and the encodings that are left out because objdump and the
 # architecture manual differ. The README of the plugin gives the reasons.
 SETS = {
+    "alpha": {
+        "each": 2,
+        "profiles": {"ev67": ["-m", "alpha"]},
+        "generators": lambda _profile: [alpha_words],
+        "unknown": re.compile(r"\.long\b"),
+        "comment": re.compile(r"$^"),
+        "skip": alpha_differs,
+        "text": lambda _profile, _data, text: text,
+        "processors": alpha_processors,
+    },
     "ebpf": {
         "each": 3,
         "profiles": {f"v{version}": [f"--mcpu=v{version}"] for version in (4, 3, 2, 1)},
@@ -1019,6 +1212,20 @@ SETS = {
         "text": sparc_text,
         "group": sparc_group,
     },
+    "superh": {
+        "each": 1,
+        "profiles": {profile: ["-EL", "-m", name] for profile, name in SUPERH.items()},
+        "generators": lambda profile: [superh_units(profile)],
+        "unknown": re.compile(r"\.word\b"),
+        "comment": re.compile(r"\s*!.*$"),
+        "skip": superh_differs,
+        "text": lambda _profile, _data, text: superh_count(text),
+        "group": superh_group,
+        "disassemble": superh_disassemble,
+        # Loads relative to the program counter first. In a delay slot, behind
+        # a branch, their address would be another one.
+        "order": lambda data: data[1] >> 4 not in (9, 13) and data[1] not in (0x8C, 0x8E, 0xC7),
+    },
 }
 
 
@@ -1065,7 +1272,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     parser.add_argument("set", choices=SETS)
     parser.add_argument("--objdump", required=True)
-    parser.add_argument("--assembler", help="GNU as, for the processors of s390")
+    parser.add_argument("--assembler", help="GNU as, for alpha, s390 and superh")
     parser.add_argument("--output", required=True, type=pathlib.Path)
     parser.add_argument("--each", type=int, help="vectors for each mnemonic")
     arguments = parser.parse_args()
@@ -1104,6 +1311,8 @@ def main():
             rows = zip(selected, dump(arguments, options, selected, slot))
             unknown = {data for data, text in rows if chosen["unknown"].match(text)}
             selected.sort(key=lambda data: data in unknown)
+        if "order" in chosen:
+            selected.sort(key=chosen["order"])
         for data, text in zip(selected, dump(arguments, options, selected)):
             text = "?" if chosen["unknown"].match(text) else chosen["comment"].sub("", text)
             if slot and data in unknown:
