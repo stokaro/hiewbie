@@ -486,7 +486,10 @@ impl Analysis {
     }
 
     fn cpu_for(&self, mode: DecodeMode) -> Option<CpuProfile> {
-        self.interpretation.cpu.filter(|cpu| cpu.applies_to(mode))
+        self.interpretation
+            .cpu
+            .filter(|cpu| cpu.applies_to(mode))
+            .or_else(|| self.contributed.bound_profile(mode))
     }
 
     fn arm_revision_for(&self, mode: DecodeMode) -> Option<ArmRevision> {
@@ -808,6 +811,7 @@ impl Analysis {
                     self.symbols_loaded = symbols_loaded;
                 }
                 self.set_nes_context(self.nes_context);
+                self.bind_machine();
                 self.revision = Some(revision);
                 Ok(())
             }
@@ -1340,7 +1344,7 @@ impl Analysis {
                 Machine::Aarch64 => Some(DecodeMode::Aarch64),
                 Machine::Thumb => Some(DecodeMode::Thumb),
                 Machine::Nes6502 => Some(DecodeMode::Nes2a03),
-                Machine::Other(_) => None,
+                Machine::Other(_) => self.contributed.bound().map(DecodeMode::Contributed),
             });
         self.symbol_mode.or(inferred).or_else(|| {
             self.automatic_raw().then(|| {
@@ -2422,6 +2426,7 @@ impl Analysis {
         self.interpretation.base = None;
         self.invalidate();
         self.executable = Some(image);
+        self.bind_machine();
         self.revision = document.revision().ok();
         Ok(offset)
     }

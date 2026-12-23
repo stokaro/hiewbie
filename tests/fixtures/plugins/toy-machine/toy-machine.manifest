@@ -1,0 +1,16 @@
+hiewbie-extension 4
+kind=plugin
+id=toy-machine
+name=Toy machine
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=toy:Toy machine:18:2:64
+cpu=toy:base:Toy base
+cpu=toy:extended:Toy extended
+machine=toy:elf:60000
+machine=toy:pe:60000:extended
+machine=toy:macho:16777312
+help=A test module of the hiewbie repository. It decodes an
+help=instruction set that no real machine has, for files with the
+help=machine values 60000 (ELF, PE) and 16777312 (Mach-O).

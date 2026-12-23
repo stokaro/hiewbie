@@ -13,7 +13,7 @@ use ratatui::style::Color;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::header_cells::{Cell, INVALID, cell};
+use super::header_cells::{Cell, DECODER, INVALID, cell, decoder_value};
 use super::pe_header;
 use super::render::{FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow};
 
@@ -227,8 +227,19 @@ fn header_rows(image: &Executable) -> Vec<HeaderRow> {
 
 /// HIEW 8.63's TE header window, in the same dimmed-shadow surface as the PE
 /// summary.
-pub(super) fn render_header(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
-    let rows = header_rows(image);
+pub(super) fn render_header(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    decoder: Option<&str>,
+) {
+    let mut rows = header_rows(image);
+    // Values end in one column here, so only a long name starts earlier.
+    let end = LABEL_WIDTH + VALUE_WIDTH;
+    let decoder = decoder.map(|decoder| decoder_value(decoder, LABEL_WIDTH, end));
+    if let Some((value, _)) = &decoder {
+        rows.push((DECODER, value.clone(), false));
+    }
     let height = u16::try_from(rows.len())
         .unwrap_or(u16::MAX)
         .saturating_add(4);
@@ -236,6 +247,8 @@ pub(super) fn render_header(frame: &mut Frame<'_>, area: Rect, image: &Executabl
     for ((label, value, invalid), y) in rows.into_iter().zip(body.y..body.bottom()) {
         let width = if label.ends_with("directory") {
             DIRECTORY_LABEL_WIDTH
+        } else if let Some((_, column)) = decoder.as_ref().filter(|_| label == DECODER) {
+            *column
         } else {
             LABEL_WIDTH
         };

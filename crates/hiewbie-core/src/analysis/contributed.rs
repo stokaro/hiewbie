@@ -11,11 +11,11 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::{Analysis, CodeRow, RAW_ADDRESS_OVERFLOW};
-use crate::formats::{self, Executable, VirtualAddress};
+use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
     AddressOperand, BranchTarget, ContributedArchitecture, ContributedInstruction, ContributedName,
-    CpuProfile, DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, MAX_INSTRUCTION_BYTES,
-    check_batch, contributed_decoded, mapped_data,
+    CpuProfile, DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, MAX_ROW_BYTES,
+    MachineFacts, check_batch, contributed_decoded, mapped_data,
 };
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
@@ -27,6 +27,18 @@ const MAX_CACHED_INSTRUCTIONS: usize = 4096;
 
 type MapAddress = fn(&Executable, FileOffset) -> Result<VirtualAddress, formats::AddressError>;
 
+/// What the decoded instructions depend on besides their bytes: the document
+/// revision, the architecture, its profile and the byte order.
+type Key = (DocumentRevision, ContributedName, Option<usize>, Endian);
+
+/// The decoder that a `machine=` line chose for the open file.
+#[derive(Clone, Copy, Debug)]
+struct Bound {
+    facts: MachineFacts,
+    /// `None` when no loaded plugin claims the machine.
+    decoder: Option<(ContributedName, Option<ContributedName>)>,
+}
+
 /// The decoders of the loaded extensions and what they decoded.
 #[derive(Default)]
 pub(crate) struct Contributed {
@@ -34,9 +46,12 @@ pub(crate) struct Contributed {
     /// Plugins that failed for this document, with the reason.
     stopped: Vec<(String, String)>,
     /// What the cached instructions were decoded for.
-    key: Option<(DocumentRevision, ContributedName, Option<usize>)>,
+    key: Option<Key>,
     /// Instructions by file offset and address.
     cache: HashMap<(u64, u64), ContributedInstruction>,
+    /// The choice for the header of the open file, kept until the header or
+    /// the loaded plugins change.
+    bound: Option<Bound>,
 }
 
 impl fmt::Debug for Contributed {
@@ -87,6 +102,66 @@ impl Contributed {
             .map(|reason| format!("{} stopped for this document: {reason}", name.plugin()))
     }
 
+    /// The architecture whose `machine=` line claims the open file.
+    pub(crate) fn bound(&self) -> Option<ContributedName> {
+        self.bound?.decoder.map(|(architecture, _)| architecture)
+    }
+
+    /// The profile that the header of the open file selects in `mode`.
+    pub(crate) fn bound_profile(&self, mode: DecodeMode) -> Option<CpuProfile> {
+        let (architecture, profile) = self.bound?.decoder?;
+        (mode == DecodeMode::Contributed(architecture))
+            .then_some(profile)
+            .flatten()
+            .map(CpuProfile::Contributed)
+    }
+
+    /// Choose the decoder for a file with these header values. The first
+    /// loaded plugin that claims the machine wins, and it may choose the
+    /// profile itself.
+    fn bind(&mut self, facts: Option<MachineFacts>) {
+        let Some(facts) = facts else {
+            self.bound = None;
+            return;
+        };
+        if self.bound.is_some_and(|bound| bound.facts == facts) {
+            return;
+        }
+        let claimed = self.architectures().iter().find_map(|architecture| {
+            Some((architecture.clone(), architecture.binding(&facts)?.profile))
+        });
+        let Some((architecture, declared)) = claimed else {
+            self.bound = Some(Bound {
+                facts,
+                decoder: None,
+            });
+            return;
+        };
+        let answer = self
+            .decoders
+            .as_deref()
+            .map_or(Ok(None), |decoders| decoders.profile(&architecture, &facts));
+        let answer = match answer {
+            Ok(Some(index)) if index >= architecture.profiles.len() => Err(format!(
+                "invalid decoder reply: {} has no profile {index}",
+                architecture.name
+            )),
+            answer => answer,
+        };
+        let index = answer.unwrap_or_else(|reason| {
+            self.stop(architecture.name.plugin(), reason);
+            None
+        });
+        let profile = index
+            .or(declared)
+            .and_then(|index| architecture.profiles.get(index))
+            .map(|profile| profile.name);
+        self.bound = Some(Bound {
+            facts,
+            decoder: Some((architecture.name, profile)),
+        });
+    }
+
     fn stop(&mut self, plugin: &str, reason: String) {
         if self.stopped(plugin).is_none() {
             self.stopped.push((plugin.to_owned(), reason));
@@ -112,6 +187,14 @@ impl Analysis {
         state.decoders = decoders;
         state.key = None;
         state.cache.clear();
+        state.bound = None;
+        self.bind_machine();
+    }
+
+    /// Choose the decoder for the machine that the open file declares.
+    pub(super) fn bind_machine(&mut self) {
+        let facts = self.executable.as_ref().and_then(Executable::machine_facts);
+        self.contributed.bind(facts);
     }
 
     /// Bytes of one backward step in Code without a known boundary.
@@ -148,7 +231,8 @@ impl Analysis {
         let profile = architecture
             .as_ref()
             .and_then(|architecture| self.contributed_profile(architecture));
-        let key = (document.revision()?, name, profile);
+        let endian = self.context().endian;
+        let key = (document.revision()?, name, profile, endian);
         if self.contributed.key.as_ref() != Some(&key) {
             self.contributed.cache.clear();
             self.contributed.key = Some(key);
@@ -202,7 +286,7 @@ impl Analysis {
                 (Some(architecture), None) => self.contributed_instruction(
                     document,
                     architecture,
-                    profile,
+                    (profile, endian),
                     (offset, address, mapped),
                     map_address,
                 )?,
@@ -211,7 +295,7 @@ impl Analysis {
             };
             let row = match decoded {
                 Ok(contributed) => {
-                    let mut bytes = [0; MAX_INSTRUCTION_BYTES];
+                    let mut bytes = [0; MAX_ROW_BYTES];
                     let length = contributed.length.min(bytes.len());
                     let count = document.read_at(offset, &mut bytes[..length])?;
                     if count != length {
@@ -274,7 +358,7 @@ impl Analysis {
                     }
                 }
                 Err(reason) => {
-                    let mut bytes = [0; MAX_INSTRUCTION_BYTES];
+                    let mut bytes = [0; MAX_ROW_BYTES];
                     let wanted = data_room.map_or(alignment, |room| {
                         alignment.min(usize::try_from(room).unwrap_or(usize::MAX))
                     });
@@ -321,7 +405,7 @@ impl Analysis {
         &mut self,
         document: &mut Document<S>,
         architecture: &ContributedArchitecture,
-        profile: Option<usize>,
+        (profile, endian): (Option<usize>, Endian),
         (offset, address, mapped): (FileOffset, VirtualAddress, bool),
         map_address: MapAddress,
     ) -> Result<Result<ContributedInstruction, String>, Error> {
@@ -345,11 +429,20 @@ impl Analysis {
         let count = document.read_at(offset, &mut bytes)?;
         bytes.truncate(count);
         let boundary = boundary || count < len;
+        let room = self.context_room(architecture, (offset, address, mapped), map_address);
+        let mut before = vec![0; room];
+        if room > 0
+            && document.read_at(FileOffset::new(offset.get() - room as u64), &mut before)? != room
+        {
+            before.clear();
+        }
         let request = DecodeRequest {
             architecture,
             profile,
             address,
+            before: &before,
             bytes: &bytes,
+            endian,
             count: MAX_BATCH_INSTRUCTIONS,
         };
         let batch = decoders.decode(&request).and_then(|batch| {
@@ -443,5 +536,39 @@ impl Analysis {
             }
         }
         (len, boundary)
+    }
+
+    /// How many bytes right before `offset` precede `address` too, up to one
+    /// longest instruction. A decoder of version 2 sees them as context.
+    fn context_room(
+        &self,
+        architecture: &ContributedArchitecture,
+        (offset, address, mapped): (FileOffset, VirtualAddress, bool),
+        map_address: MapAddress,
+    ) -> usize {
+        let precedes = |back: u64| {
+            let (Some(file), Some(expected)) = (
+                offset.get().checked_sub(back).map(FileOffset::new),
+                address.get().checked_sub(back).map(VirtualAddress::new),
+            ) else {
+                return false;
+            };
+            if let Some(active) = self.active_map() {
+                // One range or mirror of the map shows its bytes in order.
+                return mapped
+                    && active
+                        .map
+                        .window_start(address.get())
+                        .is_some_and(|start| expected.get() >= start);
+            }
+            match &self.executable {
+                None => true,
+                Some(image) if mapped => map_address(image, file) == Ok(expected),
+                Some(image) => map_address(image, file).is_err(),
+            }
+        };
+        (1..=architecture.context_bytes())
+            .take_while(|back| precedes(*back as u64))
+            .count()
     }
 }

@@ -7,7 +7,7 @@ use crate::decoder::monotonic;
 use hiewbie_core::extensions::{
     Contribution, ContributionPoint, Contributions, DecoderDeclaration, DecoderProfile,
 };
-use hiewbie_core::formats::VirtualAddress;
+use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{
     ContributedStatus, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, OperandRole, OperandSpan,
     StaticTarget, TargetKind,
@@ -32,6 +32,7 @@ fn contributions() -> Contributions {
                 id: "vip".into(),
                 name: "COSMAC VIP".into(),
             }],
+            machines: Vec::new(),
         }],
         address_space: None,
     }
@@ -74,7 +75,9 @@ fn decode_with(
             architecture: &architecture,
             profile,
             address: VirtualAddress::new(0x200),
+            before: &[],
             bytes,
+            endian: Endian::Little,
             count,
         },
         clock,
@@ -104,6 +107,7 @@ fn a_decoder_reply_becomes_checked_instructions() {
                 length: 2,
                 status: ContributedStatus::Decoded,
                 text: "JP 228".into(),
+                delay_slot: false,
                 operands: vec![
                     OperandSpan {
                         start: 0,
@@ -125,6 +129,7 @@ fn a_decoder_reply_becomes_checked_instructions() {
                 length: 2,
                 status: ContributedStatus::Unknown,
                 text: String::new(),
+                delay_slot: false,
                 operands: Vec::new(),
                 targets: Vec::new(),
             },
@@ -320,7 +325,9 @@ fn the_host_checks_a_batch_before_it_starts_the_guest() {
         architecture: &other,
         profile: None,
         address: VirtualAddress::new(0),
+        before: &[],
         bytes: &WINDOW,
+        endian: Endian::Little,
         count: 1,
     };
     assert_eq!(
@@ -353,7 +360,7 @@ fn decoder_exports_and_declarations_match_both_ways() {
     assert_eq!(
         undeclared.load().err(),
         Some(Rejection::Manifest(
-            "hiewbie_decode needs contributes=decoder@1 and a decoder= line"
+            "hiewbie_decode needs contributes=decoder@1 or decoder@2 and a decoder= line"
         ))
     );
     // A contribution needs ABI 2.
@@ -416,7 +423,9 @@ fn plugin_decoders_serve_the_core_and_report_failures_as_text() {
         architecture: &architecture,
         profile: None,
         address: VirtualAddress::new(0x200),
+        before: &[],
         bytes: &WINDOW[2..],
+        endian: Endian::Little,
         count: 1,
     };
     assert_eq!(decoders.decode(&request).unwrap()[0].text, "CLS");
@@ -454,7 +463,9 @@ fn the_shipped_chip8_decoder_decodes_through_the_runtime() {
         architecture: &architecture,
         profile,
         address: VirtualAddress::new(address),
+        before: &[],
         bytes: &program,
+        endian: Endian::Little,
         count: MAX_BATCH_INSTRUCTIONS,
     };
     let decoded = decoders.decode(&request(None, 0x200)).unwrap();

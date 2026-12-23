@@ -1292,6 +1292,29 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.architectures()
     }
 
+    /// The loaded architecture whose `machine=` line claims the open file.
+    /// The first loaded plugin wins. Call `refresh_analysis` first.
+    #[must_use]
+    pub fn machine_decoder(&self) -> Option<&crate::instructions::ContributedArchitecture> {
+        self.executable()?.machine_facts()?;
+        let name = self.analysis.contributed.bound()?;
+        self.analysis.contributed.architecture(name)
+    }
+
+    /// The CPU profile that the file's header selects for its decoder.
+    #[must_use]
+    pub fn machine_profile(&self) -> Option<&crate::instructions::ContributedProfile> {
+        let architecture = self.machine_decoder()?;
+        let mode = DecodeMode::Contributed(architecture.name);
+        match self.analysis.contributed.bound_profile(mode)? {
+            CpuProfile::Contributed(name) => architecture
+                .profiles
+                .iter()
+                .find(|profile| profile.name == name),
+            _ => None,
+        }
+    }
+
     /// Why Code cannot decode a contributed architecture now: its extension
     /// is not loaded, or it stopped for this document.
     #[must_use]
@@ -2515,6 +2538,44 @@ impl<S: ByteSource> Editor<S> {
         };
         let (offsets, _) = self.rows_before(start, end, 1)?;
         Ok(offsets.front().copied().unwrap_or(top))
+    }
+
+    /// The row of a contributed decoder that ends at `origin`. Instructions
+    /// of version 2 may have any length, so decoding starts a few of the
+    /// longest ones earlier and has to arrive exactly at `origin`. When no
+    /// start does, or the decoder has version 1, this steps by the declared
+    /// alignment.
+    fn previous_contributed_row(
+        &mut self,
+        origin: FileOffset,
+        name: crate::instructions::ContributedName,
+    ) -> Result<FileOffset, Error> {
+        const LOOKBEHIND_ROWS: u64 = 8;
+        let mode = DecodeMode::Contributed(name);
+        let alignment = self.analysis.step_alignment(mode) as u64;
+        let longest = self
+            .analysis
+            .contributed
+            .architecture(name)
+            .filter(|architecture| architecture.version >= 2)
+            .map_or(alignment, |architecture| u64::from(architecture.longest));
+        let previous = origin.get().saturating_sub(alignment);
+        if longest > alignment {
+            let room = origin.get().min(LOOKBEHIND_ROWS * longest);
+            let first = origin.get() - room / alignment * alignment;
+            let starts = (first..origin.get())
+                .step_by(alignment as usize)
+                .take(longest.div_ceil(alignment) as usize);
+            for start in starts {
+                let (offsets, end) = self.rows_before(start, RowEnd::at(origin), 1)?;
+                if end == origin.get()
+                    && let Some(row) = offsets.back()
+                {
+                    return Ok(*row);
+                }
+            }
+        }
+        Ok(FileOffset::new(previous))
     }
 
     /// Return the last `count` row offsets decoded from `start` toward
@@ -5385,6 +5446,15 @@ impl<S: ByteSource> Editor<S> {
         self.check_reference_view(resume, target)?;
         self.analysis.refresh(&mut self.document);
         let mut scan = self.prepare_reference_scan(resume, target)?;
+        // The scan does not call an extension's decoder. Without a header the
+        // file has no relocations either, so nothing could be found.
+        if self.executable().is_none()
+            && matches!(self.decode_context().mode, Some(DecodeMode::Contributed(_)))
+        {
+            return Err(Error::Unavailable(
+                "reference search does not decode with an extension",
+            ));
+        }
         if !resume {
             scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         }
@@ -5754,6 +5824,9 @@ impl<S: ByteSource> Editor<S> {
             {
                 self.cursor = self.previous_x86_row(top, height)?;
                 self.analysis.walk.clear();
+            } else if let Some(DecodeMode::Contributed(name)) = self.decode_context().mode {
+                self.analysis.walk.clear();
+                self.cursor = self.previous_contributed_row(origin, name)?;
             } else {
                 // Without a rendered HIEW x86 row or a known step, retain
                 // explicit byte/alignment movement.
