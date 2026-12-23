@@ -1046,6 +1046,85 @@ fn padded_entries_use_declared_stride_without_reading_padding_as_symbols() {
     }
 }
 
+/// The section headers with another distance between them, and empty headers
+/// after the last one.
+fn with_section_table(fixture: &mut Fixture, stride: usize, count: usize) {
+    let wide = fixture.bits == 64;
+    let (size, fields) = if wide { (64, 58) } else { (40, 46) };
+    let old = u16_at(&fixture.bytes, fields + 2, fixture.endian);
+    let at = fixture.bytes.len().next_multiple_of(8);
+    fixture.bytes.resize(at + stride * count, 0);
+    for index in 0..usize::from(old) {
+        let header = fixture.section(index);
+        fixture
+            .bytes
+            .copy_within(header..header + size, at + index * stride);
+        fixture.bytes[at + index * stride + size..at + (index + 1) * stride].fill(0xff);
+    }
+    if wide {
+        put64(&mut fixture.bytes, 40, at as u64, fixture.endian);
+    } else {
+        put32(&mut fixture.bytes, 32, at as u32, fixture.endian);
+    }
+    for (field, value) in [(fields, stride), (fields + 2, count)] {
+        put16(&mut fixture.bytes, field, value as u16, fixture.endian);
+    }
+}
+
+#[test]
+fn symbols_do_not_depend_on_the_layout_of_the_section_table() {
+    for bits in [32, 64] {
+        for endian in [Endian::Little, Endian::Big] {
+            let build = || build_fixture(bits, endian, false, &base_specs());
+            let (_, expected) = build().inspect().unwrap();
+            assert!(!expected.entries.is_empty());
+            // The last two are larger than one block, with and without padding.
+            for (padding, count) in [(24, 12), (0, 5000), (24, 5000)] {
+                let mut fixture = build();
+                let stride = padding + if bits == 64 { 64 } else { 40 };
+                with_section_table(&mut fixture, stride, count);
+                let (_, table) = fixture.inspect().unwrap();
+                assert_eq!(table.entries, expected.entries, "{bits} {stride} {count}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_section_table_beyond_the_read_limit_is_not_read() {
+    struct Sparse {
+        bytes: Vec<u8>,
+        read: std::rc::Rc<std::cell::Cell<usize>>,
+    }
+    impl ByteSource for Sparse {
+        fn len(&self) -> u64 {
+            1 << 40
+        }
+        fn read_at(&mut self, at: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+            self.read.set(self.read.get() + out.len());
+            for (at, byte) in (at.get()..).zip(out.iter_mut()) {
+                *byte = self.bytes.get(at as usize).copied().unwrap_or(0);
+            }
+            Ok(out.len())
+        }
+    }
+    let mut fixture = build_fixture(64, Endian::Little, false, &base_specs());
+    // 65,279 entries of 4 KiB are 255 MiB.
+    put16(&mut fixture.bytes, 58, 4096, Endian::Little);
+    put16(&mut fixture.bytes, 60, 0xfeff, Endian::Little);
+    let read = std::rc::Rc::default();
+    let mut document = Document::new(Sparse {
+        bytes: fixture.bytes,
+        read: std::rc::Rc::clone(&read),
+    });
+    let image = formats::inspect(&mut document, None).unwrap().unwrap();
+    read.set(0);
+    let table = symbols::inspect(&mut document, &image);
+    let text = format!("{table:?}");
+    assert!(text.contains("symbol read bytes"), "{text}");
+    assert!(read.get() < 1 << 20, "{} bytes", read.get());
+}
+
 fn arm_navigation_fixture(thumb_entry: bool) -> Fixture {
     let specs = [
         Spec {

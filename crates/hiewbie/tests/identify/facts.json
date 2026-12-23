@@ -1,0 +1,368 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "path": "dos.exe",
+      "size": 336,
+      "type": "MS-DOS executable, MZ for MS-DOS",
+      "executable": {
+        "format": "MZ",
+        "machine": "x86",
+        "bits": 16,
+        "byte_order": "little-endian",
+        "entry": "0003:0004",
+        "stack": "0040:1234",
+        "load_module": {
+          "offset": 64,
+          "size": 256
+        },
+        "header_size": 64,
+        "relocations": 2,
+        "overlay": {
+          "offset": 320,
+          "size": 16
+        }
+      }
+    },
+    {
+      "path": "dos-overlay.exe",
+      "size": 606,
+      "type": "MS-DOS executable, MZ for MS-DOS",
+      "executable": {
+        "format": "MZ",
+        "machine": "x86",
+        "bits": 16,
+        "byte_order": "little-endian",
+        "entry": "0000:0000",
+        "stack": "0000:1234",
+        "load_module": {
+          "offset": 64,
+          "size": 256
+        },
+        "header_size": 64,
+        "relocations": 1,
+        "overlay": {
+          "offset": 320,
+          "size": 286
+        }
+      }
+    },
+    {
+      "path": "windows16.exe",
+      "size": 1024,
+      "type": "MS-DOS executable, MZ for MS-DOS",
+      "executable": {
+        "format": "NE",
+        "kind": "program",
+        "machine": "x86",
+        "bits": 16,
+        "byte_order": "little-endian",
+        "system": "Windows",
+        "entry": "0001:0004",
+        "stack": "0003:0028",
+        "segments": 4,
+        "new_header": "0x80",
+        "libraries": [
+          "GDI",
+          "IO"
+        ]
+      }
+    },
+    {
+      "path": "vxd.le",
+      "size": 5225,
+      "type": "MS-DOS executable, MZ for MS-DOS",
+      "executable": {
+        "format": "LE",
+        "kind": "program",
+        "machine": "x86",
+        "bits": 32,
+        "byte_order": "little-endian",
+        "system": "Windows 386",
+        "entry": "0x10010",
+        "objects": 2,
+        "new_header": "0x140",
+        "libraries": [
+          "DOS1"
+        ]
+      }
+    },
+    {
+      "path": "os2.lx",
+      "size": 5225,
+      "type": "MS-DOS executable, LX for OS/2 (EXE), Intel i386",
+      "executable": {
+        "format": "LX",
+        "kind": "program",
+        "machine": "x86",
+        "bits": 32,
+        "byte_order": "little-endian",
+        "system": "OS/2",
+        "entry": "0x10010",
+        "objects": 2,
+        "new_header": "0x140",
+        "libraries": [
+          "DOS1"
+        ]
+      }
+    },
+    {
+      "path": "netware.nlm",
+      "size": 528,
+      "type": "NetWare Loadable Module",
+      "executable": {
+        "format": "NLM",
+        "machine": "x86",
+        "bits": 32,
+        "byte_order": "little-endian",
+        "system": "NetWare",
+        "entry": "0x4",
+        "name": "FIXTURE.NLM",
+        "description": "Generated example",
+        "product_version": "1.2.3, 1998-04-05",
+        "libraries": [
+          "TESTLIB",
+          "DEMO"
+        ],
+        "overlay": {
+          "offset": 499,
+          "size": 29
+        }
+      }
+    },
+    {
+      "path": "dotnet.exe",
+      "size": 3584,
+      "type": "PE32 executable for MS Windows 6.01 (console), Intel i386 Mono/.Net assembly, 2 sections",
+      "executable": {
+        "format": "PE32",
+        "kind": "program",
+        "machine": "x86",
+        "bits": 32,
+        "byte_order": "little-endian",
+        "system": "Windows console 6.1",
+        "entry": "0x401000",
+        "image_base": "0x400000",
+        "sections": 2,
+        "new_header": "0x80",
+        "timestamp": "2023-11-14 22:13:20 UTC",
+        "debug": [
+          "PDB C:\\build\\sample.pdb"
+        ],
+        "build_id": "04030201-0605-0807-090A-0B0C0D0E0F10, age 3",
+        "imports": 2,
+        "libraries": [
+          "KERNEL32.dll"
+        ],
+        "dotnet": "runtime v4.0.30319, IL only, strong name",
+        "company": "Beispiel & Söhne",
+        "product": "Sample",
+        "description": "Sample program",
+        "file_version": "1.2.3.4 (release)",
+        "product_version": "5.6.7.8",
+        "original_name": "sample.exe"
+      }
+    },
+    {
+      "path": "windows-cut.exe",
+      "size": 304,
+      "type": "PE32+ executable for MS Windows 6.01 (console), x86-64, 2 sections",
+      "executable": {
+        "format": "PE32+",
+        "kind": "program",
+        "machine": "x86-64",
+        "bits": 64,
+        "byte_order": "little-endian",
+        "system": "Windows console 6.1",
+        "entry": "0x140001000",
+        "image_base": "0x140000000",
+        "sections": 2,
+        "new_header": "0x80",
+        "timestamp": "2023-11-14 22:13:20 UTC"
+      },
+      "notes": [
+        "truncated or out-of-range structure at file offset 0x98"
+      ]
+    },
+    {
+      "path": "windows.exe",
+      "size": 3624,
+      "type": "PE32+ executable for MS Windows 6.01 (console), x86-64, 2 sections",
+      "executable": {
+        "format": "PE32+",
+        "kind": "program",
+        "machine": "x86-64",
+        "bits": 64,
+        "byte_order": "little-endian",
+        "system": "Windows console 6.1",
+        "entry": "0x140001000",
+        "image_base": "0x140000000",
+        "sections": 2,
+        "new_header": "0x80",
+        "timestamp": "2023-11-14 22:13:20 UTC",
+        "debug": [
+          "PDB C:\\build\\sample.pdb"
+        ],
+        "build_id": "04030201-0605-0807-090A-0B0C0D0E0F10, age 3",
+        "signature": "certificate table of 24 bytes, not verified",
+        "imports": 2,
+        "libraries": [
+          "KERNEL32.dll"
+        ],
+        "company": "Beispiel & Söhne",
+        "product": "Sample",
+        "description": "Sample program",
+        "file_version": "1.2.3.4 (release)",
+        "product_version": "5.6.7.8",
+        "original_name": "sample.exe",
+        "overlay": {
+          "offset": 3584,
+          "size": 16
+        }
+      }
+    },
+    {
+      "path": "linux",
+      "size": 1256,
+      "type": "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5, with debug_info, not stripped",
+      "executable": {
+        "format": "ELF64",
+        "kind": "position-independent program",
+        "machine": "x86-64",
+        "bits": 64,
+        "byte_order": "little-endian",
+        "system": "GNU/Linux 3.2.0",
+        "entry": "0x40",
+        "sections": 9,
+        "segments": 5,
+        "linking": "dynamic",
+        "interpreter": "/lib64/ld-linux-x86-64.so.2",
+        "debug": "DWARF",
+        "symbol_table": "present",
+        "build_id": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+        "libraries": [
+          "libm.so.6",
+          "libc.so.6"
+        ]
+      }
+    },
+    {
+      "path": "linux-overlay",
+      "size": 1288,
+      "type": "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5, with debug_info, not stripped",
+      "executable": {
+        "format": "ELF64",
+        "kind": "position-independent program",
+        "machine": "x86-64",
+        "bits": 64,
+        "byte_order": "little-endian",
+        "system": "GNU/Linux 3.2.0",
+        "entry": "0x40",
+        "sections": 9,
+        "segments": 5,
+        "linking": "dynamic",
+        "interpreter": "/lib64/ld-linux-x86-64.so.2",
+        "debug": "DWARF",
+        "symbol_table": "present",
+        "build_id": "a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+        "libraries": [
+          "libm.so.6",
+          "libc.so.6"
+        ],
+        "overlay": {
+          "offset": 1256,
+          "size": 32
+        }
+      }
+    },
+    {
+      "path": "linux-cut",
+      "size": 256,
+      "type": "ELF 64-bit LSB shared object, x86-64, version 1 (SYSV)",
+      "executable": {
+        "format": "ELF64",
+        "kind": "shared object",
+        "machine": "x86-64",
+        "bits": 64,
+        "byte_order": "little-endian",
+        "entry": "0x40",
+        "sections": 9
+      },
+      "notes": [
+        "invalid ELF header table extent or stride at file offset 0x40"
+      ]
+    },
+    {
+      "path": "mac",
+      "size": 800,
+      "type": "Mach-O 64-bit x86_64 subarchitecture=0 executable",
+      "executable": {
+        "format": "Mach-O64",
+        "kind": "program",
+        "machine": "x86-64",
+        "bits": 64,
+        "byte_order": "little-endian",
+        "system": "macOS 13.0.1, SDK 14.5",
+        "sections": 0,
+        "segments": 1,
+        "interpreter": "dy",
+        "build_id": "01234567-89AB-CDEF-FEDC-BA9876543210",
+        "libraries": [
+          "@rpath/libD"
+        ],
+        "overlay": {
+          "offset": 288,
+          "size": 512
+        }
+      }
+    },
+    {
+      "path": "mac-universal",
+      "size": 8992,
+      "type": "Mach-O universal binary with 2 architectures: [x86_64 subarchitecture=0: Mach-O 64-bit x86_64 subarchitecture=0 executable] [arm64: Mach-O 64-bit arm64 executable]",
+      "executable": {
+        "slices": [
+          "x86-64 (0x1000, 800 bytes)",
+          "AArch64 (0x2000, 800 bytes)"
+        ],
+        "slice": 0,
+        "format": "Mach-O64",
+        "kind": "program",
+        "machine": "x86-64",
+        "bits": 64,
+        "byte_order": "little-endian",
+        "system": "macOS 13.0.1, SDK 14.5",
+        "sections": 0,
+        "segments": 1,
+        "interpreter": "dy",
+        "build_id": "01234567-89AB-CDEF-FEDC-BA9876543210",
+        "libraries": [
+          "@rpath/libD"
+        ],
+        "overlay": {
+          "offset": 4384,
+          "size": 512
+        }
+      }
+    },
+    {
+      "path": "firmware.te",
+      "size": 8456,
+      "type": "TE (Terse Executable) file x86-64, sections 2 efi_application, stripped-size 288, entry 0x1010, base_of_code 0x1000, image_base 0x140000000",
+      "executable": {
+        "format": "TE64",
+        "machine": "x86-64",
+        "bits": 64,
+        "byte_order": "little-endian",
+        "system": "EFI application",
+        "entry": "0x140001010",
+        "image_base": "0x140000000",
+        "sections": 2,
+        "debug": [
+          "PDB original.pdb"
+        ],
+        "build_id": "03020100-0504-0706-0809-0A0B0C0D0E0F, age 1"
+      }
+    }
+  ]
+}

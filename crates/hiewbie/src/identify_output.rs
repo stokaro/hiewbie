@@ -1,4 +1,5 @@
-//! `--identify`: one line for every file, without a terminal.
+//! `--identify`: what every file is, and the facts about an executable,
+//! without a terminal.
 
 use std::ffi::OsString;
 use std::io::{self, Write};
@@ -6,16 +7,21 @@ use std::path::{Path, PathBuf};
 
 use hiewbie::file::FileSource;
 use hiewbie_core::magic::{self, FileType};
+use hiewbie_core::summary::{self, Summary, Value};
 use hiewbie_core::{ByteSource as _, Document};
-use serde::Serialize;
+use serde::ser::{SerializeMap as _, SerializeStruct as _};
+use serde::{Serialize, Serializer};
 
 use crate::terminal::escaped_text;
 
 const SCHEMA_VERSION: u32 = 1;
+const NOTE: &str = "Note";
 
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Request {
     json: bool,
+    /// Leave out the facts about executables.
+    brief: bool,
     paths: Vec<PathBuf>,
 }
 
@@ -44,10 +50,48 @@ enum Outcome {
         /// Why the description is not complete.
         #[serde(skip_serializing_if = "Option::is_none")]
         partial: Option<String>,
+        /// Absent for a file that is no executable.
+        #[serde(flatten)]
+        executable: Option<Facts>,
     },
     Failed {
         error: String,
     },
+}
+
+#[derive(Serialize)]
+struct Facts {
+    #[serde(rename = "executable", serialize_with = "facts_by_key")]
+    summary: Summary,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    notes: Vec<String>,
+}
+
+/// An object with the facts in their order.
+fn facts_by_key<S: Serializer>(summary: &Summary, serializer: S) -> Result<S::Ok, S::Error> {
+    let mut map = serializer.serialize_map(Some(summary.facts.len()))?;
+    for fact in &summary.facts {
+        map.serialize_entry(fact.key, &JsonValue(&fact.value))?;
+    }
+    map.end()
+}
+
+struct JsonValue<'a>(&'a Value);
+
+impl Serialize for JsonValue<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.0 {
+            Value::Text(text) => serializer.serialize_str(text),
+            Value::Number(number) => serializer.serialize_u64(*number),
+            Value::Range(range) => {
+                let mut object = serializer.serialize_struct("Range", 2)?;
+                object.serialize_field("offset", &range.offset.get())?;
+                object.serialize_field("size", &range.len)?;
+                object.end()
+            }
+            Value::List(names) => names.serialize(serializer),
+        }
+    }
 }
 
 impl Request {
@@ -55,6 +99,7 @@ impl Request {
     pub(super) fn parse(args: impl Iterator<Item = OsString>) -> Result<Self, String> {
         let mut request = Self {
             json: false,
+            brief: false,
             paths: Vec::new(),
         };
         let mut options = true;
@@ -63,9 +108,11 @@ impl Request {
                 options = false;
             } else if options && argument == "--json" {
                 request.json = true;
+            } else if options && argument == "--brief" {
+                request.brief = true;
             } else if options && argument.to_string_lossy().starts_with('-') {
                 return Err(format!(
-                    "--identify accepts only --json and files, not {}",
+                    "--identify accepts only --json, --brief and files, not {}",
                     argument.to_string_lossy()
                 ));
             } else if argument.is_empty() {
@@ -86,7 +133,7 @@ impl Request {
         let mut failed = 0;
         let mut files = Vec::new();
         for path in &self.paths {
-            let result = describe(path);
+            let result = describe(path, self.brief);
             failed += usize::from(matches!(result, Outcome::Failed { .. }));
             let path = path.to_string_lossy();
             if self.json {
@@ -96,7 +143,7 @@ impl Request {
                 });
                 continue;
             }
-            match ended(write_line(output, &path, &result))? {
+            match ended(write_text(output, &path, &result))? {
                 Ended::No => {}
                 Ended::Yes => return Ok(()),
             }
@@ -136,19 +183,23 @@ fn ended(written: io::Result<()>) -> Result<Ended, String> {
     }
 }
 
-fn write_line(output: &mut impl Write, path: &str, result: &Outcome) -> io::Result<()> {
+fn write_text(output: &mut impl Write, path: &str, result: &Outcome) -> io::Result<()> {
     let path = escaped_text(path);
     match result {
         Outcome::Known {
             description,
             partial,
+            executable,
             ..
         } => {
             write!(output, "{path}: {description}")?;
             if let Some(reason) = partial {
                 write!(output, " (partial: {})", escaped_text(reason))?;
             }
-            writeln!(output)
+            writeln!(output)?;
+            executable
+                .as_ref()
+                .map_or(Ok(()), |facts| write_facts(output, facts))
         }
         Outcome::Failed { error } => {
             writeln!(output, "{path}: cannot open ({})", escaped_text(error))
@@ -156,12 +207,26 @@ fn write_line(output: &mut impl Write, path: &str, result: &Outcome) -> io::Resu
     }
 }
 
-fn describe(path: &Path) -> Outcome {
+fn write_facts(output: &mut impl Write, facts: &Facts) -> io::Result<()> {
+    let facts_width = facts.summary.facts.iter().map(|fact| fact.label.len());
+    let width = facts_width.chain([NOTE.len()]).max().unwrap_or(0);
+    for fact in &facts.summary.facts {
+        let value = fact.value.to_string();
+        writeln!(output, "  {:width$}  {}", fact.label, escaped_text(&value))?;
+    }
+    for note in &facts.notes {
+        writeln!(output, "  {NOTE:width$}  {}", escaped_text(note))?;
+    }
+    Ok(())
+}
+
+fn describe(path: &Path, brief: bool) -> Outcome {
     if path.is_dir() {
         return Outcome::Known {
             size: None,
             description: "directory".into(),
             partial: None,
+            executable: None,
         };
     }
     let source = match FileSource::open(path) {
@@ -173,10 +238,20 @@ fn describe(path: &Path) -> Outcome {
         }
     };
     let size = source.len();
-    let FileType { description, limit } = magic::identify(&mut Document::new(source));
+    let mut document = Document::new(source);
+    let FileType { description, limit } = magic::identify(&mut document);
+    let summary = if brief {
+        None
+    } else {
+        summary::summarize(&mut document)
+    };
     Outcome::Known {
         size: Some(size),
         description,
         partial: limit.map(|limit| limit.to_string()),
+        executable: summary.map(|mut summary| Facts {
+            notes: std::mem::take(&mut summary.notes),
+            summary,
+        }),
     }
 }
