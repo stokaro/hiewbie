@@ -38,8 +38,8 @@ use hiewbie_core::instructions::{
 use hiewbie_core::formats::{Endian, VirtualAddress};
 
 use crate::{
-    Access, DecodeCall, DecoderCall, DocumentInfo, MAX_DECODE_FUEL, MAX_DECODE_TIME, Plugin,
-    ProfileCall, Rejection, no_document,
+    Access, DEADLINE_ATTEMPTS, DecodeCall, DecoderCall, DocumentInfo, MAX_DECODE_FUEL,
+    MAX_DECODE_TIME, Plugin, ProfileCall, Rejection, no_document,
 };
 
 /// The most bytes that one batch decodes: the most instructions of the
@@ -342,6 +342,19 @@ pub(crate) fn parse_reply(
     Ok(instructions)
 }
 
+/// Run a decoder call again when it ran out of time. A busy computer can stop
+/// the thread for longer than the deadline, and a search makes thousands of
+/// calls. The fuel of each call still limits the work of a slow plugin.
+fn within_deadline<T>(call: impl Fn() -> Result<T, Rejection>) -> Result<T, String> {
+    let mut attempt = 1;
+    loop {
+        match call() {
+            Err(Rejection::Deadline(_)) if attempt < DEADLINE_ATTEMPTS => attempt += 1,
+            result => return result.map_err(|rejection| rejection.to_string()),
+        }
+    }
+}
+
 /// The decoders of the loaded plugins, for [`hiewbie_core::Editor::set_decoders`].
 pub struct PluginDecoders {
     plugins: Vec<Arc<Plugin>>,
@@ -391,9 +404,8 @@ impl Decoders for PluginDecoders {
     }
 
     fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String> {
-        self.plugin(request.architecture)?
-            .decode(request, self.clock)
-            .map_err(|rejection| rejection.to_string())
+        let plugin = self.plugin(request.architecture)?;
+        within_deadline(|| plugin.decode(request, self.clock))
     }
 
     fn profile(
@@ -401,9 +413,8 @@ impl Decoders for PluginDecoders {
         architecture: &ContributedArchitecture,
         facts: &MachineFacts,
     ) -> Result<Option<usize>, String> {
-        self.plugin(architecture)?
-            .choose_profile(architecture, facts, self.clock)
-            .map_err(|rejection| rejection.to_string())
+        let plugin = self.plugin(architecture)?;
+        within_deadline(|| plugin.choose_profile(architecture, facts, self.clock))
     }
 }
 

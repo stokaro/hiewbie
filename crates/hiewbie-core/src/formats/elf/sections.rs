@@ -15,6 +15,7 @@ use crate::{ByteSource, MAX_READ_BYTES};
 pub(super) const SHT_SYMTAB: u32 = 2;
 pub(super) const SHT_STRTAB: u32 = 3;
 pub(super) const SHT_RELA: u32 = 4;
+const SHT_NOTE: u32 = 7;
 pub(super) const SHT_NOBITS: u32 = 8;
 pub(super) const SHT_REL: u32 = 9;
 pub(super) const SHT_DYNSYM: u32 = 11;
@@ -48,6 +49,67 @@ pub(crate) struct ArmSections {
     pub(crate) headers: Arc<[Section]>,
     // None means section-name inspection did not establish its encoding.
     pub(crate) compressed: Vec<Option<bool>>,
+}
+
+/// What all section headers say together. The rows that the record limit
+/// leaves out count here.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct SectionFacts {
+    pub symbol_table: bool,
+    pub debug_info: bool,
+    /// File offset and size of the note sections.
+    pub notes: Vec<(u64, u64)>,
+}
+
+impl SectionFacts {
+    const MAX_NOTES: usize = 64;
+
+    fn new(sections: &[Section]) -> Self {
+        Self {
+            symbol_table: sections.iter().any(|section| section.kind == SHT_SYMTAB),
+            debug_info: false,
+            notes: sections
+                .iter()
+                .filter(|section| section.kind == SHT_NOTE && section.flags & SHF_COMPRESSED == 0)
+                .map(|section| (section.offset, section.size))
+                .take(Self::MAX_NOTES)
+                .collect(),
+        }
+    }
+
+    /// Looks for debug information. Sections without a row have no name yet.
+    fn find_debug_info<S: ByteSource>(
+        &mut self,
+        reader: &mut Reader<'_, S>,
+        rows: &[crate::formats::ElfSection],
+        sections: &[Section],
+        names: Option<&Section>,
+        limit: usize,
+    ) -> Result<(), FormatError> {
+        const NAME: &[u8; 12] = b".debug_info\0";
+        self.debug_info = rows.iter().any(|row| row.name == ".debug_info");
+        let described = rows.last().map_or(0, |row| row.index + 1);
+        let Some(names) = names
+            .filter(|section| section.kind == SHT_STRTAB && section.flags & SHF_COMPRESSED == 0)
+        else {
+            return Ok(());
+        };
+        for section in sections.iter().skip(described) {
+            if self.debug_info {
+                break;
+            }
+            let at = u64::from(section.name);
+            if section.kind == 0 || at.saturating_add(NAME.len() as u64) > names.size {
+                continue;
+            }
+            match read::<{ NAME.len() }, S>(reader, names.offset.saturating_add(at), limit) {
+                Ok(name) => self.debug_info = name == *NAME,
+                Err(error @ FormatError::Document(_)) => return Err(error),
+                Err(_) => break,
+            }
+        }
+        Ok(())
+    }
 }
 
 pub(super) fn read<const N: usize, S: ByteSource>(
@@ -230,6 +292,9 @@ pub(super) fn inspect<S: ByteSource>(
         metadata,
         decoded_names,
     )?;
+    let mut facts = SectionFacts::new(&sections);
+    facts.find_debug_info(reader, &image.elf_sections, &sections, names, limit)?;
+    image.elf_section_facts = Some(facts);
     if let Some(compressed) = arm_storage {
         image.elf_arm_sections = Some(ArmSections {
             file_type: layout.file_type,

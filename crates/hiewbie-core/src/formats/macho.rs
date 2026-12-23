@@ -99,7 +99,7 @@ mod dysymtab;
 mod file_payload;
 mod inline_metadata;
 mod inspect;
-mod relocations;
+pub(crate) mod relocations;
 mod threads;
 
 pub(super) use commands::parse;

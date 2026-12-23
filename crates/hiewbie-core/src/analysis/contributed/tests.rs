@@ -11,7 +11,10 @@ use crate::instructions::{
     ContributedStatus, CpuProfile, DecodeMode, DecodeRequest, DecodeStatus, Decoders, StaticTarget,
     TargetKind,
 };
-use crate::{Command, Document, Editor, Effect, FileOffset, MemorySource, ViewMode};
+use crate::{
+    Command, Document, Editor, Effect, FileOffset, MemorySource, ReferenceListProgress, SearchProgress,
+    ViewMode,
+};
 
 /// How the toy decoder answers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -20,6 +23,8 @@ enum Behavior {
     Fail,
     /// A length that the declaration does not allow.
     TooLong,
+    /// Fail after this many calls.
+    FailAfter(usize),
 }
 
 /// A toy instruction set with two-byte big-endian words and 12-bit
@@ -80,7 +85,10 @@ impl Decoders for Toy {
                     targets: Vec::new(),
                 }]);
             }
-            Behavior::Decode => {}
+            Behavior::FailAfter(calls) if self.calls() > calls => {
+                return Err("module trapped".into());
+            }
+            Behavior::Decode | Behavior::FailAfter(_) => {}
         }
         let mut instructions = Vec::new();
         let mut words = request.bytes.chunks(2).take(request.count);
@@ -408,4 +416,153 @@ fn code_steps_by_instruction_forward_and_by_the_declared_alignment_back() {
     editor.dispatch(Command::Goto(FileOffset::new(9))).unwrap();
     editor.dispatch(Command::MoveCode(-1)).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(7));
+}
+
+/// 2 KiB of code from address 0 with `JP 100` at 0 and at 700h.
+fn scanned(toy: &Arc<Toy>) -> Editor<MemorySource> {
+    let mut code = [0x00, 0xe0].repeat(0x400);
+    for at in [0, 0x700] {
+        code[at..at + 2].copy_from_slice(&[0x11, 0x00]);
+    }
+    let mut editor = Editor::new(Document::new(MemorySource::new(code)), false);
+    editor.set_decoders(Some(toy.clone()));
+    editor
+        .dispatch(Command::SetDecodeMode(Some(
+            DecodeMode::Contributed(name()),
+        )))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x100)))
+        .unwrap();
+    editor
+}
+
+fn open_list(editor: &mut Editor<MemorySource>) {
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+}
+
+fn hits(editor: &Editor<MemorySource>) -> Vec<u64> {
+    let list = editor.reference_list().unwrap();
+    list.hits()
+        .iter()
+        .map(|hit| hit.source.offset.get())
+        .collect()
+}
+
+#[test]
+fn one_step_of_a_reference_scan_makes_a_few_decoder_calls() {
+    let toy = Toy::new(Behavior::Decode);
+    let mut editor = scanned(&toy);
+    open_list(&mut editor);
+    // The first step ends at the hit in its first batch.
+    assert_eq!(
+        editor.step_reference_list(1 << 20).unwrap(),
+        ReferenceListProgress::Scanning
+    );
+    assert_eq!(hits(&editor), [0]);
+    assert_eq!(toy.calls(), 1);
+    // 128 bytes for each call, whatever the budget is.
+    assert_eq!(
+        editor.step_reference_list(1 << 20).unwrap(),
+        ReferenceListProgress::Scanning
+    );
+    assert_eq!(toy.calls(), 5);
+    assert_eq!(editor.reference_list().unwrap().position().get(), 0x202);
+    while editor.step_reference_list(1 << 20).unwrap() == ReferenceListProgress::Scanning {}
+    assert_eq!(hits(&editor), [0, 0x700]);
+    assert_eq!(
+        editor.reference_list().unwrap().progress(),
+        ReferenceListProgress::Complete
+    );
+}
+
+#[test]
+fn a_decoder_that_fails_ends_the_scan_and_keeps_its_hits() {
+    let reason = "toy stopped for this document: module trapped";
+    let toy = Toy::new(Behavior::FailAfter(6));
+    let mut editor = scanned(&toy);
+    open_list(&mut editor);
+    while editor.step_reference_list(4096).unwrap() == ReferenceListProgress::Scanning {}
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.progress(), ReferenceListProgress::Incomplete);
+    assert_eq!(list.incomplete_reason(), Some(reason));
+    assert_eq!(hits(&editor), [0]);
+    // The hit still opens, and Code says why it shows data.
+    assert_eq!(
+        editor.contributed_problem(name()).as_deref(),
+        Some(reason),
+        "the plugin stops as after a failure in Code"
+    );
+    editor.dispatch(Command::FollowReferenceHit(0)).unwrap();
+    assert_eq!(editor.cursor().get(), 0);
+    let calls = toy.calls();
+    for command in [
+        Command::FindReferences,
+        Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        },
+    ] {
+        assert_eq!(editor.dispatch(command).unwrap_err().to_string(), reason);
+    }
+    assert_eq!(toy.calls(), calls);
+
+    // F6 stays on the last hit.
+    let toy = Toy::new(Behavior::FailAfter(6));
+    let mut editor = scanned(&toy);
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert_eq!(
+        editor.step_search(4096).unwrap(),
+        Some(SearchProgress::Found(FileOffset::new(0)))
+    );
+    editor.dispatch(Command::NextReference).unwrap();
+    let error = loop {
+        match editor.step_search(4096) {
+            Ok(progress) => assert!(
+                matches!(progress, Some(SearchProgress::Pending { .. })),
+                "{progress:?}"
+            ),
+            Err(error) => break error,
+        }
+    };
+    assert_eq!(error.to_string(), reason);
+    assert_eq!(editor.cursor().get(), 0);
+    assert!(!editor.is_searching());
+}
+
+#[test]
+fn a_reference_scan_ends_when_it_is_canceled_or_the_decoders_change() {
+    let toy = Toy::new(Behavior::Decode);
+    let mut editor = scanned(&toy);
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x200)))
+        .unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    assert!(matches!(
+        editor.step_search(4096).unwrap(),
+        Some(SearchProgress::Pending { .. })
+    ));
+    editor.interrupt_search();
+    let calls = toy.calls();
+    assert!(!editor.is_searching());
+    assert_eq!(editor.step_search(4096).unwrap(), None);
+    assert_eq!(editor.cursor().get(), 0x200);
+    assert_eq!(toy.calls(), calls);
+
+    // Another set of decoders may decode the same bytes differently.
+    editor.dispatch(Command::FindReferences).unwrap();
+    editor.set_decoders(Some(Toy::new(Behavior::Decode)));
+    assert_eq!(
+        editor.step_search(4096).unwrap_err().to_string(),
+        "document or decode profile changed during reference search"
+    );
+    open_list(&mut editor);
+    editor.set_decoders(Some(toy));
+    assert!(editor.reference_list().is_none());
 }

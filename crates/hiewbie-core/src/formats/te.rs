@@ -7,9 +7,9 @@
 use super::base_relocation::{pointer_relocation, relocation_type};
 use super::inspection::SECTION_FIELDS;
 use super::{
-    BinaryFormat, Endian, Executable, FileRange, FormatError, HeaderInspection, InspectedField,
-    Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus, VirtualAddress,
-    image, name, u16_at, u32_at, u64_at,
+    BinaryFormat, DebugEntry, Endian, Executable, FileRange, FormatError, HeaderInspection,
+    InspectedField, Machine, Reader, Region, StructureKind, StructureRecord, StructureStatus,
+    VirtualAddress, image, name, u16_at, u32_at, u64_at,
 };
 use crate::{ByteSource, FileOffset};
 
@@ -592,6 +592,10 @@ fn debug_directory<S: ByteSource>(
                 detail: format!("type {kind}; RVA 0x{rva:X}; original raw pointer 0x{pointer:X}; size 0x{size:X}"),
             },
         )?;
+        image.debug_entries.push(DebugEntry {
+            kind: kind.into(),
+            payload: target,
+        });
         if let Some(payload) = target {
             image.file_inventory.claim(Ok(payload));
             debug_data(reader, image, index, kind, payload)?;

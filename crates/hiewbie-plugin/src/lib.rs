@@ -237,6 +237,8 @@ pub const FUEL_SLICE: u64 = 1_000_000;
 pub const MAX_DECODE_FUEL: u64 = 20_000_000;
 /// The deadline of one decoder batch, checked between fuel slices.
 pub const MAX_DECODE_TIME: Duration = Duration::from_millis(100);
+/// How often one decoder call may run out of time before its plugin stops.
+pub const DEADLINE_ATTEMPTS: usize = 3;
 /// Fuel for one address map call, including instantiation. The editor waits
 /// for the map when a document opens and after a bank switch.
 pub const MAX_MAP_FUEL: u64 = 50_000_000;

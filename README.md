@@ -342,7 +342,9 @@ explain unsupported commands, loader-specific relocations, TE machine labels,
 and source provenance. TE symbol/import/export tables remain unavailable.
 
 `hiewbie --identify FILE...` says what any files are, in the words of the `file`
-program: packers, installers, archives, images, scripts and text encodings.
+program: packers, installers, archives, images, scripts and text encodings. For an
+executable it also lists the entry point, libraries, build ID, version strings and
+other facts, as text or JSON.
 See [file types](docs/commands.md#file-types-on-the-command-line).
 
 `--capabilities` reports the backends compiled into this executable without

@@ -52,7 +52,7 @@ struct ReferenceReport<'a> {
     page: u64,
     state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    incomplete_reason: Option<&'static str>,
+    incomplete_reason: Option<&'a str>,
     scope: &'static str,
     start: String,
     length: String,

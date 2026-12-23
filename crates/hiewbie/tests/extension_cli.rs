@@ -1685,6 +1685,47 @@ fn the_header_of_a_file_selects_the_decoder_and_its_profile() {
         ]
         .concat()
     );
+    // --references searches the file as the list in the editor does.
+    let json = report(&decode(
+        "toy.elf",
+        &["--address", "400110", "--references", "--json"],
+    ));
+    assert_eq!(json["profile_from_header"], true);
+    assert_eq!(json["end"], "file");
+    assert!(json.get("instructions").is_none(), "{json}");
+    assert_eq!(
+        json["references"],
+        serde_json::json!({
+            "target": 0x0040_0110.to_string(),
+            "rows": [{
+                "offset": 0x104.to_string(),
+                "address": 0x0040_0104.to_string(),
+                "kind": "Branch",
+                "bytes": "0305",
+            }],
+        })
+    );
+    assert!(
+        text("toy.elf", &["--offset", "110", "--references"]).ends_with(
+            "References to 0000000000400110:\n\
+             FO 0000000000000104 0000000000400104  0305  Branch\n\
+             End: the end of the file\n"
+        )
+    );
+    let none = text("toy.exe", &["--address", "401020", "--references"]);
+    assert!(none.ends_with("References to 0000000000401020:\nEnd: the end of the file\n"));
+    for (options, expected) in [
+        (
+            &["--offset", "110", "--address", "200", "--references"][..],
+            "--references needs an address that the file or its map has",
+        ),
+        (&["--address", "900000", "--references"], "--address 900000"),
+    ] {
+        let output = decode("toy.elf", options);
+        assert!(!output.status.success() && output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(error.contains(expected), "{error}");
+    }
     // A start in the delay slot reads the branch in front of it.
     for options in [
         &["--offset", "106", "--count", "1"][..],

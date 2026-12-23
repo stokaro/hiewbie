@@ -54,9 +54,13 @@ the reason. Every offset is checked arithmetic. Nothing is written.
 
 ### Differences from file
 
-- An ELF line ends after the type, the machine and the version. `file` goes on
-  with the interpreter, the build ID and "stripped"; hiewbie will take these from
-  its own ELF reader ([#1199](https://github.com/stokaro/hiewbie/issues/1199)).
+- The end of an ELF line, from "dynamically linked" to "stripped", is not in the
+  rules. It comes from hiewbie's own ELF reader, in the words of `file`. Left out
+  are the program that wrote a core file, the PaX and memory tagging notes, the
+  additional NetBSD notes and the Solaris hardware capabilities. An ELF file with
+  damaged tables gets no such end, while `file` prints what is wrong.
+- "setuid", "setgid" and "sticky" are properties of the directory entry and not of
+  the content. They are left out.
 - OLE2 documents and SIMH tapes get the answer of the rules. `file` has built-in
   readers for both.
 - A description is always one line. `file` starts the parts of a universal
@@ -71,7 +75,7 @@ the reason. Every offset is checked arithmetic. Nothing is written.
 ## Checking the answers
 
 `file` 5.48, built from the same commit, is the reference. The
-[core tests](../../crates/hiewbie-core/tests/identify.rs) hold its answers for 41
+[core tests](../../crates/hiewbie-core/tests/identify.rs) hold its answers for 66
 generated files. `HIEWBIE_WRITE_IDENTIFY_SAMPLES=DIR` writes these files out, so a
 new release can describe them again.
 
@@ -82,9 +86,12 @@ of each kind below 4 MiB, 2,943 files:
 
 | Files | Result |
 | --- | --- |
-| 2,745 | The same text |
-| 197 | ELF, the same text up to the details listed above |
+| 2,932 | The same text |
+| 10 | ELF, the same text without "setuid" or "setgid" |
 | 1 | The same text except for a line break that `file` prints as `\012` |
+
+Both programs also read 813 generated system versions in FreeBSD, NetBSD and
+DragonFly notes the same way.
 
 Of the 88 test files of the `file` project, 84 give the expected answer. One of
 the others is an OLE2 document, and three expect extra rules that ship next to

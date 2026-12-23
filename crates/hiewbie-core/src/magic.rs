@@ -7,7 +7,7 @@
 //! binary files, then the rules for text and the text encoding.
 
 mod der;
-mod format;
+pub(crate) mod format;
 mod matcher;
 mod pattern;
 mod rules;
@@ -21,7 +21,7 @@ use std::sync::OnceLock;
 use serde::de::IgnoredAny;
 
 use crate::document::{ByteSource, Document, MAX_READ_BYTES};
-use crate::formats;
+use crate::formats::{self, Executable};
 use crate::offset::FileOffset;
 use matcher::{Input, Matcher, Mode};
 use rules::Database;
@@ -68,12 +68,19 @@ pub fn identify<S: ByteSource>(document: &mut Document<S>) -> FileType {
         Ok(None) => {}
         Err(limit) => return FileType::new("data".into(), Some(limit)),
     }
+    let elf = input.elf();
     let mode = Mode {
         text_rules: false,
         looks_like_text: text.is_some(),
-        executable: input.is_program(),
+        executable: elf.as_ref().is_some_and(Executable::is_elf_program),
     };
-    let (description, limit) = Matcher::new(database, &mut input, mode).run();
+    let (mut description, limit) = Matcher::new(database, &mut input, mode).run();
+    if let Some(elf) = elf
+        && description.starts_with("ELF ")
+        && let Ok(Some(identity)) = elf.elf_identity(input.document)
+    {
+        description.push_str(&matcher::printable(identity.describe().as_bytes()));
+    }
     if !description.is_empty() || limit.is_some() {
         let description = if description.is_empty() {
             "data".into()
@@ -182,12 +189,13 @@ impl<'a, S: ByteSource> DocumentInput<'a, S> {
             .or_else(|| Text::detect(&sample[..end]))
     }
 
-    /// Whether a shared ELF object is a program. Only its dynamic table tells
-    /// them apart, and the rules leave the choice to their caller.
-    fn is_program(&mut self) -> bool {
-        self.head.starts_with(b"\x7fELF")
-            && formats::inspect(self.document, None)
-                .is_ok_and(|image| image.is_some_and(|image| image.is_elf_program()))
+    /// The ELF file, if this is one. The rules read its header; whether a
+    /// shared object is a program, and how it was linked, is in its tables.
+    fn elf(&mut self) -> Option<Executable> {
+        self.head
+            .starts_with(b"\x7fELF")
+            .then(|| formats::inspect(self.document, None).ok().flatten())
+            .flatten()
     }
 }
 

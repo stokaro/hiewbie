@@ -39,6 +39,7 @@ mod references;
 pub mod screen;
 mod search;
 pub mod strings;
+pub mod summary;
 pub mod symbols;
 pub mod transform;
 pub mod translation;

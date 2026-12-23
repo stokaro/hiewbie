@@ -12,6 +12,7 @@ to no real machine. The native, headless and browser tests load the packed
 | `02 dd` | `BRA address` | `dd` counts pairs of bytes from the next instruction; the next instruction is a delay slot |
 | `03 dd` | `JSR address` | As `BRA` |
 | `04 00` | `RTS` | The next instruction is a delay slot |
+| `05 dd` | `LDA address` | Reads the address, which is formed as for `BRA`; no delay slot |
 | `10 rr` and 14 bytes | `LDV Rr` | 16 bytes |
 | `12 rr` and 16 bytes | `LDW Rr` | 18 bytes, the declared maximum |
 | `20 rr` | `MUL Rr` | Only with the profile `extended` |

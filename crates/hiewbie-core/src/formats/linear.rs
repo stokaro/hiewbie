@@ -19,6 +19,9 @@ mod tables;
 
 pub(super) use inspect::inspect;
 
+/// A note that every image carries. It reports no problem.
+pub(crate) const SCOPE_NOTE: &str = "Direct page mappings use preferred linear addresses. Fixup records are read-only metadata. Packed LE and LX pages use a separate logical byte view.";
+
 const HEADER_SIZE: usize = 0xb0;
 const OBJECT_SIZE: u64 = 24;
 
@@ -360,10 +363,7 @@ pub(super) fn parse<S: ByteSource>(
             "The declared entry has no unambiguous executable file byte.",
         )?;
     }
-    reader.note(
-        &mut result,
-        "Direct page mappings use preferred linear addresses. Fixup records are read-only metadata. Packed LE and LX pages use a separate logical byte view.",
-    )?;
+    reader.note(&mut result, SCOPE_NOTE)?;
     result.linear_objects = objects;
     Ok(result)
 }

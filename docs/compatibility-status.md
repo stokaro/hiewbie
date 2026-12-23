@@ -1404,9 +1404,10 @@ For FMT-012, `hiewbie --identify` describes any file with the
 reader accepts it. HIEW 8.63 has no such command. The
 [golden answers](../crates/hiewbie-core/tests/identify.rs) come from that program,
 and the [command tests](../crates/hiewbie/tests/identify_cli.rs) cover the text and
-JSON output. The details of an ELF line are open in
-[#1199](https://github.com/stokaro/hiewbie/issues/1199). The editor, the Files
-window and the browser do not show the type yet
+JSON output. An executable also gets the facts that the format readers know; the
+[stored answers](../crates/hiewbie/tests/identify/facts.txt) cover DOS, NE, LE, LX,
+NetWare, PE32, PE32+, TE, ELF and Mach-O files, two of them cut off. The editor,
+the Files window and the browser do not show the type yet
 ([#994](https://github.com/stokaro/hiewbie/issues/994)).
 
 For the browser subsets of FMT-003, FMT-015, and FMT-016, PE `RT_STRING` rows retain the ID, language, and validity status together with the exact raw length-word record and optional UTF-16 value span. Empty or malformed values do not expose a fabricated value target; both navigation routes validate the analysis token and document generation before opening bytes.

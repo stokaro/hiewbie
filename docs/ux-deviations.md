@@ -1664,8 +1664,6 @@ differ from the decisions above and from hiewbie 0.1.0:
 - The first F8, F11 or F1 list of a session loads the extension directory. Until
   then an installed plugin has no effect, and a cartridge shows file offsets in
   Hex and x86 rows in Code.
-- F6 says that the reference search does not support the address map of an
-  extension.
 - In the code of an extension's decoder a followed branch puts its target on the
   first row, and the return key restores the previous rows, as HIEW does for x86.
 

@@ -11926,7 +11926,10 @@ def nes_cartridge(binary: Path, directory: Path) -> None:
         session.wait_for_screen("Review pixel", "NES pixel review did not appear")
         session.send(ESC, "Cancel pixel edit")
         session.expect_file(bytes(original))
-        session.send(b"3\r", "Stage reviewed pixel edit")
+        # An Enter typed before the review was on the screen does not answer it.
+        session.send(b"3\r", "Preview the pixel edit with an early Enter")
+        session.wait_for_screen("Review pixel", "NES pixel review did not stay open")
+        session.send(b"\r", "Stage reviewed pixel edit")
         session.wait_for_screen("NES edit staged", "NES pixel edit did not stage")
         session.expect_file(bytes(original))
         expected = bytearray(original)

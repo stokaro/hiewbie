@@ -25,7 +25,7 @@ complete format or command compatibility.
 | `edit_commands` | A bounded full-byte snapshot model checks the core's sparse overlay, cursor, edit/read-only state, mode, generation and undo/redo effects across command sequences; out-of-range/oversized edits and rejected commands preserve bytes and history; save completion, discard, undo and redo have explicit expected transitions. A second model, a plain byte vector, covers the commands that change the length or work on a block: insert, delete, truncate, block delete, copy, move and fill, XOR patterns, integer writes and the range edits of an extension. Offsets and lengths go past 32 and 64 bits |
 | `crypt` | Arbitrary and generated programs, settings round trips, budgeted execution, output length and completion, and an independent XOR round trip across all four widths and both traversals. |
 | `extensions` | Everything an extension can send to the host. Manifests: an accepted one reads the same when it is written again, only a file argument opens a file, and a key map changes only ASCII keys into characters that the screen can show. Reports: ranges inside the document, text and style limits, and the same result when the report is written again or shown early. Host calls: sequences with valid, borderline and extreme arguments against a byte model of guest memory, private data, arguments, names, derived output, replaced ranges and service replies; what the calls return, the report and the kind of failure must agree. A module whose manifest lacks one of its capabilities never loads. Screens: generated and arbitrary replies of a format view, where an accepted one keeps every window, line, part, key, target and proposed range within the limits of [ADR 0015](adr/0015-extension-contribution-points.md#format-view). Arbitrary modules: loading, a few fuel slices, one view key and the deadline, without a panic |
-| `identify` | The [file type rules](adr/0018-file-type-rules.md) on any bytes: the answer is one bounded, printable line and is the same when the source returns seven bytes at a time; a document of 2^64 - 1 bytes keeps the read budget; bytes, generation and edits do not change |
+| `identify` | The [file type rules](adr/0018-file-type-rules.md) on any bytes: the answer is one bounded, printable line and is the same when the source returns seven bytes at a time; a document of 2^64 - 1 bytes keeps the read budget; bytes, generation and edits do not change. The [facts about an executable](commands.md#file-types-on-the-command-line) do not depend on the read size either, and the number of notes is limited |
 
 Each input is at most **4,096 bytes**. The edit model uses at most 64 document
 bytes and 128 commands, and the model for lengths and blocks starts with at most
@@ -77,7 +77,8 @@ seeds add baseline thread states in both byte orders, high-VM backing, object
 relocations and modern entry metadata. ELF seeds cover both classes and byte
 orders, ET_REL/EXEC/DYN, REL/RELA, RELR direct words and bitmaps, backward and
 even-but-unaligned direct addresses, empty and malformed bitmaps, cyclic links,
-unknown machine layouts, gABI compression and GNU legacy compression. A
+unknown machine layouts, gABI compression and GNU legacy compression, and a
+section table larger than the limit for one allocation. A
 known-answer test distinguishes the affected bytes at 0x208 from the relocation
 at 0x300 and the raw symbol at 0x390/0x398; RELR bitmap provenance is checked
 separately. Genuine large extended-numbering fixtures remain in core/native

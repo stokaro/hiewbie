@@ -94,6 +94,7 @@ Options:
       --address ADDR  Address of the first instruction, or an address to look up in
                       the map (hex, or decimal with suffix t)
       --count N       Decode up to N instructions (1–1024, decimal, default 16)
+      --references    List up to N places that refer to the address instead
       --bank SLOT:BANK  Select a bank of the extension's map first (decimal, repeatable)
       --extension-key KEY  Press a key on the screens of the format view (repeatable,
                       in order): F2-F12, Enter, Tab, Esc, Up, Down, Left, Right, PgUp,
@@ -111,7 +112,8 @@ Options:
       --capabilities  Report compiled features, backends, and limitations
       --commands      List semantic command IDs and argument schemas
       --encodings     List native encodings and individual operation capabilities
-      --identify FILE...  Print one line per file that says what it is; must come first
+      --identify FILE...  Say what each file is and list facts about executables; must
+                      come first. With --brief, print only one line per file
       --json          Emit a schema v1 report (with --identify, --capabilities, --commands,
                       --encodings, or an extension run; schema v3 with --contribution)
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
@@ -396,6 +398,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut contribution = None;
     let mut contribution_address = None;
     let mut contribution_count = None;
+    let mut contribution_references = false;
     let mut contribution_banks = Vec::<(usize, usize)>::new();
     let mut extension_keys = Vec::new();
     let mut preferences = settings::Options::default();
@@ -684,6 +687,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                             contribution::MAX_COUNT
                         ))?;
                     set_once(&mut contribution_count, count, "--count")?;
+                    continue;
+                }
+                Some("--references") => {
+                    contribution_references = true;
                     continue;
                 }
                 Some("--bank") => {
@@ -1067,6 +1074,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if contribution.is_none()
         && (contribution_address.is_some()
             || contribution_count.is_some()
+            || contribution_references
             || !extension_keys.is_empty())
     {
         return Err("--address, --count and --extension-key require --contribution".into());
@@ -1207,6 +1215,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 ("--end", end),
                 ("--address", contribution_address.is_some()),
                 ("--count", contribution_count.is_some()),
+                ("--references", contribution_references),
                 ("--bank", !contribution_banks.is_empty()),
                 ("--arch", architecture.is_some()),
                 ("--cpu", cpu.is_some()),
@@ -1240,6 +1249,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             selected.address = contribution_address.take();
             selected.positioned = position_requested;
             selected.count = contribution_count.take();
+            selected.references = contribution_references;
             selected.banks = std::mem::take(&mut contribution_banks);
             selected.keys = std::mem::take(&mut extension_keys);
             selected.architecture = match architecture.take() {

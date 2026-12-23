@@ -1,9 +1,11 @@
 use std::{cell::Cell, rc::Rc};
 
-use hiewbie_core::{Document, FileOffset, magic};
+use hiewbie_core::{Document, FileOffset, magic, summary};
 
 use crate::source::Source;
 
+/// Above what the readers of one image may read together.
+const SUMMARY_READ_LIMIT: usize = 256 << 20;
 /// Above what one evaluation may read: the start of the file and the reads at
 /// other places.
 const READ_LIMIT: usize = 80 << 20;
@@ -12,13 +14,37 @@ const READ_LIMIT: usize = 80 << 20;
 const DESCRIPTION_LIMIT: usize = 20 << 10;
 
 /// The type of any input is one printable line, does not depend on how the
-/// source cuts its reads, and leaves the document alone.
+/// source cuts its reads, and leaves the document alone. So do the facts
+/// about an executable, whose lists are short.
 pub(crate) fn check(data: &[u8]) {
     let plain = describe(data, data.len() as u64, usize::MAX);
     assert_eq!(plain, describe(data, data.len() as u64, 7));
 
     // The rules follow offsets from the file and count from its end.
     describe(data, u64::MAX, usize::MAX);
+
+    let facts = summarize(data, usize::MAX);
+    assert_eq!(facts, summarize(data, 7));
+    if let Some(summary) = facts {
+        assert!(!summary.facts.is_empty() || !summary.notes.is_empty());
+        assert!(summary.notes.len() <= 33);
+        for fact in &summary.facts {
+            assert!(!fact.value.to_string().is_empty(), "{fact:?}");
+        }
+    }
+}
+
+fn summarize(bytes: &[u8], short: usize) -> Option<summary::Summary> {
+    let mut document = Document::new(Source {
+        bytes,
+        len: bytes.len() as u64,
+        short,
+        read: Rc::new(Cell::new(0)),
+        limit: Rc::new(Cell::new(SUMMARY_READ_LIMIT)),
+    });
+    let found = summary::summarize(&mut document);
+    assert!(!document.is_dirty());
+    found
 }
 
 fn describe(bytes: &[u8], len: u64, short: usize) -> magic::FileType {

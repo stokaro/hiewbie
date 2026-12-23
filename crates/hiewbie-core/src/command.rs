@@ -3114,9 +3114,9 @@ impl<S: ByteSource> Editor<S> {
                 self.references.pending = Some(scan);
                 return Ok(Some(progress));
             };
-            let progress = scan
-                .step(&self.analysis, &mut self.document, budget)
-                .inspect_err(|_| self.references.cancel())?;
+            let progress = scan.step(&self.analysis, &mut self.document, budget);
+            self.note_stopped_decoder(progress.as_ref().err());
+            let progress = progress.inspect_err(|_| self.references.cancel())?;
             match progress {
                 SearchProgress::Pending { .. } => self.references.pending = Some(scan),
                 SearchProgress::Found(_)
@@ -3240,6 +3240,7 @@ impl<S: ByteSource> Editor<S> {
     ) -> Result<(), Error> {
         self.check_reference_view(false, None)?;
         self.analysis.refresh(&mut self.document);
+        self.check_reference_decoder()?;
         let mut scan = self.prepare_reference_scan(false, None)?;
         scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         match scope {
@@ -3322,7 +3323,11 @@ impl<S: ByteSource> Editor<S> {
         }) else {
             return Ok(ReferenceListProgress::Scanning);
         };
-        list.step(&self.analysis, &mut self.document, budget)
+        let progress = list.step(&self.analysis, &mut self.document, budget)?;
+        if let Some(Error::DecoderStopped { plugin, reason }) = list.decoder_failure() {
+            self.analysis.contributed.stop(plugin, reason.clone());
+        }
+        Ok(progress)
     }
 
     fn follow_reference_hit(&mut self, index: usize) -> Result<Effect, Error> {
@@ -5316,6 +5321,25 @@ impl<S: ByteSource> Editor<S> {
         Ok(())
     }
 
+    /// Refuse a scan with an extension's decoder that cannot run now.
+    fn check_reference_decoder(&self) -> Result<(), Error> {
+        match self.decode_context().mode {
+            Some(DecodeMode::Contributed(name)) => match self.analysis.contributed.problem(name) {
+                Some(problem) => Err(analysis_error(problem)),
+                None => Ok(()),
+            },
+            _ => Ok(()),
+        }
+    }
+
+    /// Stop the plugin whose decoder failed during a reference scan, as Code
+    /// does when a row cannot be decoded.
+    fn note_stopped_decoder(&mut self, error: Option<&Error>) {
+        if let Some(Error::DecoderStopped { plugin, reason }) = error {
+            self.analysis.contributed.stop(plugin, reason.clone());
+        }
+    }
+
     fn prepare_reference_scan(
         &self,
         resume: bool,
@@ -5342,16 +5366,8 @@ impl<S: ByteSource> Editor<S> {
     fn start_references(&mut self, resume: bool, target: Option<FileOffset>) -> Result<(), Error> {
         self.check_reference_view(resume, target)?;
         self.analysis.refresh(&mut self.document);
+        self.check_reference_decoder()?;
         let mut scan = self.prepare_reference_scan(resume, target)?;
-        // The scan does not call an extension's decoder. Without a header the
-        // file has no relocations either, so nothing could be found.
-        if self.executable().is_none()
-            && matches!(self.decode_context().mode, Some(DecodeMode::Contributed(_)))
-        {
-            return Err(Error::Unavailable(
-                "reference search does not decode with an extension",
-            ));
-        }
         if !resume {
             scan.qualify_thumb_target(&self.analysis, &mut self.document)?;
         }

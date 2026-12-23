@@ -170,6 +170,21 @@ fn recover<S: ByteSource, T>(
     }
 }
 
+pub(super) fn libraries<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+    table: &DynamicTable,
+    compressed: &[(u64, u64)],
+) -> Result<Vec<String>, FormatError> {
+    if !table.tags.iter().any(|tag| tag.kind == DT_NEEDED) {
+        return Ok(Vec::new());
+    }
+    let loader = mapped_loader(reader, image, table, compressed)?;
+    let strings = read_strings(&loader, reader)?;
+    let found = read_dependencies(&loader, reader, strings)?;
+    Ok(found.into_iter().map(|library| library.name).collect())
+}
+
 pub(super) fn branch_pointers<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     image: &Executable,

@@ -24,7 +24,7 @@ mod dos;
 pub(crate) mod elf;
 mod image_layout;
 mod inspection;
-mod linear;
+pub(crate) mod linear;
 mod machine;
 pub(crate) mod macho;
 mod mapping_conflicts;
@@ -538,6 +538,7 @@ pub struct Executable {
     pe_resources: Vec<PeResource>,
     pe_exceptions: Vec<PeException>,
     pe_file_metadata: Vec<FileRange>,
+    pub(crate) debug_entries: Vec<DebugEntry>,
     file_inventory: image_layout::FileInventory,
     pub(crate) pe_imports: pe::ImportDirectories,
     pub(crate) pe_exports: pe::Directory,
@@ -547,6 +548,7 @@ pub struct Executable {
     pub(crate) elf_programs: Vec<ElfProgram>,
     pub(crate) elf_sections: Vec<ElfSection>,
     pub(crate) elf_sectionless: bool,
+    pub(crate) elf_section_facts: Option<elf::sections::SectionFacts>,
     pub(crate) elf_arm_sections: Option<elf::sections::ArmSections>,
     pub(crate) mach_o_dyld: macho::dyld::Metadata,
     pub(crate) macho_segments: Vec<MachOSegment>,
@@ -563,6 +565,20 @@ pub struct Executable {
     /// names, when this DOS program stands in for it. F8 opens that header's
     /// window over its tolerant reading (UX register HDR-05).
     pub rejected_header: Option<String>,
+}
+
+/// One entry of a PE or TE debug directory.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct DebugEntry {
+    pub kind: u64,
+    /// The bytes that the entry refers to, when the file stores them.
+    pub payload: Option<FileRange>,
+}
+
+impl DebugEntry {
+    pub(crate) const CODE_VIEW: u64 = 2;
+    /// The build is reproducible: a hash stands in place of every time stamp.
+    pub(crate) const REPRODUCIBLE: u64 = 16;
 }
 
 /// One kept ELF program header, in table order, for the HIEW PrgTbl view.
@@ -668,6 +684,36 @@ impl Executable {
             .is_some_and(elf::DynamicMetadata::is_program)
     }
 
+    /// The value of a header field, read strictly or by a tolerant reading
+    /// that found it valid.
+    pub(crate) fn header_value(&self, name: &str) -> Option<u64> {
+        match self.inspection.as_deref() {
+            Some(inspection) => inspection.valid(name),
+            None => self
+                .fields
+                .iter()
+                .find(|field| field.name == name)
+                .map(|field| field.value),
+        }
+    }
+
+    /// A reader of this image with a budget of its own, for details that the
+    /// inspection does not keep.
+    fn detail_reader<'a, S: ByteSource>(
+        &self,
+        document: &'a mut Document<S>,
+    ) -> Result<Reader<'a, S>, FormatError> {
+        if self.generation != document.generation() {
+            return Err(FormatError::Unsupported("stale executable metadata"));
+        }
+        Ok(Reader {
+            document,
+            slice: self.slice,
+            read_bytes: 0,
+            canceled: None,
+        })
+    }
+
     /// Checked universal directory in complete-file coordinates.
     ///
     /// Patch review uses the persisted directory rather than the current
@@ -767,6 +813,7 @@ impl Executable {
             pe_resources: Vec::new(),
             pe_exceptions: Vec::new(),
             pe_file_metadata: Vec::new(),
+            debug_entries: Vec::new(),
             file_inventory: image_layout::FileInventory::default(),
             pe_imports: pe::ImportDirectories::default(),
             pe_exports: pe::Directory::default(),
@@ -775,6 +822,7 @@ impl Executable {
             elf_programs: Vec::new(),
             elf_sections: Vec::new(),
             elf_sectionless: false,
+            elf_section_facts: None,
             elf_arm_sections: None,
             mach_o_dyld: macho::dyld::Metadata::default(),
             macho_segments: Vec::new(),

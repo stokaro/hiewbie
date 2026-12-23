@@ -324,6 +324,27 @@ impl Analysis {
         active.map.address_of(offset, self.map_view.alias)
     }
 
+    /// The address of `offset` in the active map, or `None` for a byte that
+    /// it does not have, and the offset before `end` where that stops.
+    pub(crate) fn map_run(&self, offset: FileOffset, end: u64) -> (Option<VirtualAddress>, u64) {
+        let Some(active) = self.active_map() else {
+            return (None, end);
+        };
+        let (address, stop) = active.map.run(offset, self.map_view.alias);
+        (
+            address.map(VirtualAddress::new),
+            stop.map_or(end, |stop| stop.min(end)),
+        )
+    }
+
+    /// Whether the active map shows the byte at `offset` at `address`.
+    pub(crate) fn map_shows(&self, address: VirtualAddress, offset: FileOffset) -> bool {
+        self.active_map().is_some_and(|active| {
+            active.space.contains(address.get())
+                && matches!(active.map.resolve(address.get()), Resolved::File(file) if file == offset)
+        })
+    }
+
     /// Why Code shows a byte that the map does not have as data.
     pub(crate) fn unmapped_reason(active: &ActiveMap, offset: FileOffset) -> String {
         active.map.unmapped_reason(&active.space, offset)

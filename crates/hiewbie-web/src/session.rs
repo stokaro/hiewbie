@@ -751,7 +751,7 @@ struct ReferencePage {
     page: String,
     state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    incomplete_reason: Option<&'static str>,
+    incomplete_reason: Option<String>,
     position: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     metadata_bytes_read: Option<usize>,
@@ -825,7 +825,7 @@ impl ReferencePage {
                 ReferenceListProgress::Complete => "complete",
                 ReferenceListProgress::Incomplete => "incomplete",
             },
-            incomplete_reason: list.incomplete_reason(),
+            incomplete_reason: list.incomplete_reason().map(str::to_owned),
             position: format!("{:X}", list.position().get()),
             metadata_bytes_read: metadata_bytes_read
                 .filter(|_| list.progress() == ReferenceListProgress::Scanning),
@@ -6639,6 +6639,24 @@ mod tests {
                 "{expected}: {text:#?}"
             );
         }
+
+        session.request(Request::Goto {
+            input: "110".into(),
+        });
+        session.request(Request::ReferenceOpen {
+            scope: "image".into(),
+            bytewise: false,
+            raw_pointers: false,
+        });
+        for _ in 0..8 {
+            session.request(Request::ReferenceStep);
+        }
+        let page = session.frame().reference_page.unwrap();
+        assert_eq!((page.state, page.rows.len()), ("complete", 1));
+        assert_eq!(page.classes, "Branch, memory, relocation");
+        assert_eq!(page.rows[0].offset, "0000000000000104");
+        assert_eq!(page.rows[0].kind, "Branch");
+        assert_eq!(page.rows[0].bytes, "0305");
     }
 
     #[test]

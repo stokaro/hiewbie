@@ -1,0 +1,209 @@
+dos.exe: MS-DOS executable, MZ for MS-DOS
+  Format       MZ
+  Machine      x86
+  Bits         16
+  Byte order   little-endian
+  Entry        0003:0004
+  Stack        0040:1234
+  Load module  0x40, 256 bytes
+  Header size  64
+  Relocations  2
+  Overlay      0x140, 16 bytes
+dos-overlay.exe: MS-DOS executable, MZ for MS-DOS
+  Format       MZ
+  Machine      x86
+  Bits         16
+  Byte order   little-endian
+  Entry        0000:0000
+  Stack        0000:1234
+  Load module  0x40, 256 bytes
+  Header size  64
+  Relocations  1
+  Overlay      0x140, 286 bytes
+windows16.exe: MS-DOS executable, MZ for MS-DOS
+  Format      NE
+  Kind        program
+  Machine     x86
+  Bits        16
+  Byte order  little-endian
+  System      Windows
+  Entry       0001:0004
+  Stack       0003:0028
+  Segments    4
+  New header  0x80
+  Libraries   GDI, IO
+vxd.le: MS-DOS executable, MZ for MS-DOS
+  Format      LE
+  Kind        program
+  Machine     x86
+  Bits        32
+  Byte order  little-endian
+  System      Windows 386
+  Entry       0x10010
+  Objects     2
+  New header  0x140
+  Libraries   DOS1
+os2.lx: MS-DOS executable, LX for OS/2 (EXE), Intel i386
+  Format      LX
+  Kind        program
+  Machine     x86
+  Bits        32
+  Byte order  little-endian
+  System      OS/2
+  Entry       0x10010
+  Objects     2
+  New header  0x140
+  Libraries   DOS1
+netware.nlm: NetWare Loadable Module
+  Format           NLM
+  Machine          x86
+  Bits             32
+  Byte order       little-endian
+  System           NetWare
+  Entry            0x4
+  Name             FIXTURE.NLM
+  Description      Generated example
+  Product version  1.2.3, 1998-04-05
+  Libraries        TESTLIB, DEMO
+  Overlay          0x1F3, 29 bytes
+dotnet.exe: PE32 executable for MS Windows 6.01 (console), Intel i386 Mono/.Net assembly, 2 sections
+  Format           PE32
+  Kind             program
+  Machine          x86
+  Bits             32
+  Byte order       little-endian
+  System           Windows console 6.1
+  Entry            0x401000
+  Image base       0x400000
+  Sections         2
+  New header       0x80
+  Time stamp       2023-11-14 22:13:20 UTC
+  Debug            PDB C:\build\sample.pdb
+  Build ID         04030201-0605-0807-090A-0B0C0D0E0F10, age 3
+  Imports          2
+  Libraries        KERNEL32.dll
+  .NET             runtime v4.0.30319, IL only, strong name
+  Company          Beispiel & Söhne
+  Product          Sample
+  Description      Sample program
+  File version     1.2.3.4 (release)
+  Product version  5.6.7.8
+  Original name    sample.exe
+windows-cut.exe: PE32+ executable for MS Windows 6.01 (console), x86-64, 2 sections
+  Format      PE32+
+  Kind        program
+  Machine     x86-64
+  Bits        64
+  Byte order  little-endian
+  System      Windows console 6.1
+  Entry       0x140001000
+  Image base  0x140000000
+  Sections    2
+  New header  0x80
+  Time stamp  2023-11-14 22:13:20 UTC
+  Note        truncated or out-of-range structure at file offset 0x98
+windows.exe: PE32+ executable for MS Windows 6.01 (console), x86-64, 2 sections
+  Format           PE32+
+  Kind             program
+  Machine          x86-64
+  Bits             64
+  Byte order       little-endian
+  System           Windows console 6.1
+  Entry            0x140001000
+  Image base       0x140000000
+  Sections         2
+  New header       0x80
+  Time stamp       2023-11-14 22:13:20 UTC
+  Debug            PDB C:\build\sample.pdb
+  Build ID         04030201-0605-0807-090A-0B0C0D0E0F10, age 3
+  Signature        certificate table of 24 bytes, not verified
+  Imports          2
+  Libraries        KERNEL32.dll
+  Company          Beispiel & Söhne
+  Product          Sample
+  Description      Sample program
+  File version     1.2.3.4 (release)
+  Product version  5.6.7.8
+  Original name    sample.exe
+  Overlay          0xE00, 16 bytes
+linux: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5, with debug_info, not stripped
+  Format        ELF64
+  Kind          position-independent program
+  Machine       x86-64
+  Bits          64
+  Byte order    little-endian
+  System        GNU/Linux 3.2.0
+  Entry         0x40
+  Sections      9
+  Segments      5
+  Linking       dynamic
+  Interpreter   /lib64/ld-linux-x86-64.so.2
+  Debug         DWARF
+  Symbol table  present
+  Build ID      a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  Libraries     libm.so.6, libc.so.6
+linux-overlay: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5, with debug_info, not stripped
+  Format        ELF64
+  Kind          position-independent program
+  Machine       x86-64
+  Bits          64
+  Byte order    little-endian
+  System        GNU/Linux 3.2.0
+  Entry         0x40
+  Sections      9
+  Segments      5
+  Linking       dynamic
+  Interpreter   /lib64/ld-linux-x86-64.so.2
+  Debug         DWARF
+  Symbol table  present
+  Build ID      a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5
+  Libraries     libm.so.6, libc.so.6
+  Overlay       0x4E8, 32 bytes
+linux-cut: ELF 64-bit LSB shared object, x86-64, version 1 (SYSV)
+  Format      ELF64
+  Kind        shared object
+  Machine     x86-64
+  Bits        64
+  Byte order  little-endian
+  Entry       0x40
+  Sections    9
+  Note        invalid ELF header table extent or stride at file offset 0x40
+mac: Mach-O 64-bit x86_64 subarchitecture=0 executable
+  Format       Mach-O64
+  Kind         program
+  Machine      x86-64
+  Bits         64
+  Byte order   little-endian
+  System       macOS 13.0.1, SDK 14.5
+  Sections     0
+  Segments     1
+  Interpreter  dy
+  Build ID     01234567-89AB-CDEF-FEDC-BA9876543210
+  Libraries    @rpath/libD
+  Overlay      0x120, 512 bytes
+mac-universal: Mach-O universal binary with 2 architectures: [x86_64 subarchitecture=0: Mach-O 64-bit x86_64 subarchitecture=0 executable] [arm64: Mach-O 64-bit arm64 executable]
+  Slices       x86-64 (0x1000, 800 bytes), AArch64 (0x2000, 800 bytes)
+  Slice shown  0
+  Format       Mach-O64
+  Kind         program
+  Machine      x86-64
+  Bits         64
+  Byte order   little-endian
+  System       macOS 13.0.1, SDK 14.5
+  Sections     0
+  Segments     1
+  Interpreter  dy
+  Build ID     01234567-89AB-CDEF-FEDC-BA9876543210
+  Libraries    @rpath/libD
+  Overlay      0x1120, 512 bytes
+firmware.te: TE (Terse Executable) file x86-64, sections 2 efi_application, stripped-size 288, entry 0x1010, base_of_code 0x1000, image_base 0x140000000
+  Format      TE64
+  Machine     x86-64
+  Bits        64
+  Byte order  little-endian
+  System      EFI application
+  Entry       0x140001010
+  Image base  0x140000000
+  Sections    2
+  Debug       PDB original.pdb
+  Build ID    03020100-0504-0706-0809-0A0B0C0D0E0F, age 1
