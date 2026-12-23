@@ -39,6 +39,7 @@ use super::super::render::{
 use super::super::{Dialog, Ui, UiAction, escaped_text, is_control_char};
 use super::{ExtensionAction, HELP_KEYS, REVIEW_KEYS};
 use crate::extension_run::{Outside, PendingRun, RunError, read_argument_file};
+use crate::settings::cursor::CaretMode;
 
 /// The colors of HIEW's header editor and of its cyan lists.
 const LIST_ROW: Style = HEADER.fg(Color::Blue);
@@ -126,6 +127,12 @@ impl ScreenPanel {
     /// The module stopped, so no key can reach it.
     fn stopped(&self) -> bool {
         self.guest.is_none() && self.pending.is_none()
+    }
+
+    pub(in crate::terminal) fn caret_mode(&self) -> CaretMode {
+        self.prompt
+            .as_ref()
+            .map_or(CaretMode::Overwrite, |(_, field)| field.caret_mode())
     }
 
     pub(in crate::terminal) fn paste_limit(&self) -> Option<usize> {

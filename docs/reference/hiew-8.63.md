@@ -712,6 +712,18 @@ Hex, and Decode. The Windows console reported a 12% native cursor in Hex
 and ASCII editing, search, and Goto. The prior size and visibility returned
 on exit. [Sanitized observation and cell bounds](../evidence/hiew-8.63-windows-dialogs.json)
 
+In an edit field the cursor shows the mode: 12% in overwrite and 90% in insert
+mode. Insert switches it. Goto, Calculator, both Search fields, the assembler
+line, the Crypt instruction, the name and comment prompts, the file mask, the
+file prompts for a block and for the state file, and the fill pattern all
+opened at 12%. A field that was left in insert mode opened at 12% the next
+time. Insert does nothing in Hex and ASCII byte editing, which stays at 12%.
+
+Two settings of `hiew8.ini` change this. With `LineEditMode = Insert`, Goto,
+Calculator, Search and the assembler line opened at 90%. With
+`CursorShapeInvert = On`, fields had 90% in overwrite and 12% in insert mode,
+and byte editing kept 12%.
+
 ### Hex viewport
 
 The 80×25 console fits 23 data rows of 16 bytes. The first byte starts at
@@ -1353,6 +1365,33 @@ A zero divisor replaced the output rows with a caret marker and an error.
 The lower- and uppercase typed tags differed in sign extension on bytes
 above `7F`. In the generated PE32+ image, `@o` produced `140001000h` at file
 offset `200h`, and `@O` produced `200h`.
+
+#### Last result
+
+`$` in an expression is the last successful result. Licensed HIEW 8.63 at
+80×25, on a generated 1,024-byte file, gave 0 for `$` before any calculation.
+After `5*4` it gave `24h` for `$+10` and `190h` for `$*$`. `1/0` showed an error
+and kept the previous result for the next `$`. `2$` and `$$` showed
+`Error: Syntax error` with the mark below the second character.
+
+Goto and Base also take the key. The result was `14h`.
+
+| Field | Typed | Entry after `$` |
+| --- | --- | --- |
+| Goto | `$`, `10$`, `5%$` or `$$` | `0000000000000014h` |
+| Goto | `+$` or `+5$` | `+0000000000000014h` |
+| Goto | `-5$` | `-0000000000000014h` |
+| Goto | `.$` | `.0000000000000014h` |
+| Goto | `$` as the first key over the previous entry `+5` | `0000000000000014h` |
+| Goto | Home, then `$`, over the previous entry `-5` | `-0000000000000014h` |
+| Goto | `$` after the result −1 | `FFFFFFFFFFFFFFFFh` |
+| Base | `$` | `00000014h` |
+| Base | `+$` | `+00000014h` |
+
+The caret stands after the entry, and Enter goes there: from `20h`, `-5$` led
+to `Ch`. Hex, Code and Text, a marked block, and overwrite and insert mode made
+no difference. The Hex field of Search ignores the key. The ASCII field and the
+assembler line type it.
 
 [Paired Windows observations](../evidence/hiew-8.63-windows-calculator.json)
 

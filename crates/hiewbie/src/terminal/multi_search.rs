@@ -25,6 +25,7 @@ use super::render::{FOCUSED_ROW, PANEL, dialog_surface, row};
 use super::{
     Field, Help, HelpTopic, UiAction, escaped_text, is_control_char, unsafe_terminal_character,
 };
+use crate::settings::cursor::CaretMode;
 
 const INPUT_LIMIT: usize = 4096;
 const LIST_PAGE: usize = 9;
@@ -155,9 +156,9 @@ impl Panel {
             scope: Scope::default(),
             current: None,
             encoding: Encoding::default(),
-            pattern: Field::inserting(Vec::new()),
-            directory: Field::inserting(vec!['.']),
-            mask: Field::inserting(vec!['*']),
+            pattern: Field::default(),
+            directory: Field::new(vec!['.']),
+            mask: Field::new(vec!['*']),
             case: SearchCase::Exact,
             direction: SearchDirection::Forward,
             instruction_mode: None,
@@ -209,6 +210,15 @@ impl Panel {
             recursive: self.recursive,
             include_hidden: self.hidden,
         })
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        match self.focus {
+            0 => &self.pattern,
+            1 => &self.directory,
+            _ => &self.mask,
+        }
+        .caret_mode()
     }
 
     pub(super) fn has_input(&self) -> bool {
@@ -727,7 +737,7 @@ pub(super) fn advance(
     use ratatui::crossterm::event::{Event, KeyEventKind};
     let canceled = AtomicBool::new(false);
     let resumed = std::cell::Cell::new(false);
-    guard.set_input_caret(false)?;
+    guard.set_input_caret(None)?;
     terminal.draw(|frame| ui.render(frame))?;
     let Some(super::Dialog::MultiSearch(panel)) = &mut ui.dialog else {
         return Ok(());
@@ -822,7 +832,7 @@ mod tests {
         }
 
         ordinary.encoding = Encoding::Instructions;
-        ordinary.pattern = Field::inserting("nop".chars().collect());
+        ordinary.pattern = Field::new("nop".chars().collect());
         ordinary.key(KeyEvent::new(KeyCode::F(9), KeyModifiers::NONE));
         ordinary.key(KeyEvent::new(KeyCode::F(10), KeyModifiers::NONE));
         assert_eq!(ordinary.instruction_mode, Some(DecodeMode::X86_16));

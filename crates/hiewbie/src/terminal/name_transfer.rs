@@ -27,6 +27,7 @@ use super::{
     modal_keys::{self, Bar, Binding},
     render::{ACTIVE_SEARCH_FIELD, PANEL, bottom_title_surface, dialog_surface, render_edit_field},
 };
+use crate::settings::cursor::CaretMode;
 
 /// The four Names file keys.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -157,6 +158,10 @@ impl Prompt {
         if self.field.paste(data).is_ok() && typed {
             self.touched = true;
         }
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.field.caret_mode()
     }
 
     pub(super) fn paste_limit(&self) -> usize {

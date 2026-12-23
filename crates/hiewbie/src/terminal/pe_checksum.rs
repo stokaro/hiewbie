@@ -142,7 +142,7 @@ pub(super) fn scan(
     terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
 ) -> io::Result<()> {
-    guard.set_input_caret(false)?;
+    guard.set_input_caret(None)?;
     let background = terminal.draw(|frame| ui.render(frame))?.buffer.clone();
     let Some(Dialog::PeChecksum(dialog)) = &mut ui.dialog else {
         return Ok(());

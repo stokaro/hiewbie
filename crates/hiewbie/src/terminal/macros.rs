@@ -27,6 +27,7 @@ use super::render::{
 use super::{
     Dialog, EntryColumn, FileAccess, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char,
 };
+use crate::settings::cursor::CaretMode;
 
 const STEP_COMMANDS: [HelpBinding; 3] = [
     shortcut('u', "Up", "Move the selected step up"),
@@ -235,6 +236,13 @@ impl MacroPanel {
             self.stage = Stage::List;
             self
         })
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        match &self.stage {
+            Stage::Prompt(input) => input.field.caret_mode(),
+            _ => CaretMode::Overwrite,
+        }
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {

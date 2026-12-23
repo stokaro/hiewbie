@@ -22,6 +22,7 @@ use ratatui::crossterm::{
 use super::input::{InputEvent, ReportedInput};
 #[cfg(windows)]
 use super::{input::Input, windows_cursor};
+use crate::settings::cursor::{CaretMode, Cursor, CursorShape};
 
 #[cfg(unix)]
 mod signals;
@@ -99,8 +100,7 @@ impl Mode {
             #[cfg(unix)]
             (Self::FocusEvents, false) => execute!(io::stdout(), DisableFocusChange),
             (Self::Colors, _) => execute!(io::stdout(), ResetColor),
-            (Self::CaretShape(_), true) => execute!(io::stdout(), SetCursorStyle::SteadyUnderScore),
-            (Self::CaretShape(style), false) => execute!(io::stdout(), style),
+            (Self::CaretShape(style), _) => execute!(io::stdout(), style),
         }
     }
 }
@@ -117,19 +117,19 @@ fn xterm_mode(mode: u16, enable: bool) -> io::Result<()> {
     output.flush()
 }
 
-pub(super) enum ActiveCaret {
-    Ansi,
-    #[cfg(windows)]
-    Native(windows_cursor::ConsoleCursor),
-}
-
 pub(super) struct TerminalGuard {
     acquired: Vec<Mode>,
     apply: fn(Mode, bool) -> io::Result<()>,
     pub(super) mouse_enabled: bool,
     keyboard_flush: bool,
     discard_typeahead: bool,
-    pub(super) caret: Option<ActiveCaret>,
+    cursor: Cursor,
+    /// Windows Terminal names its session in the environment.
+    windows_terminal: bool,
+    /// The shape of a visible caret that the editor set.
+    caret: Option<CursorShape>,
+    #[cfg(windows)]
+    console_cursor: Option<windows_cursor::ConsoleCursor>,
     inherited_cursor_style: SetCursorStyle,
     inherited_cursor_visible: bool,
     #[cfg(unix)]
@@ -227,7 +227,11 @@ impl TerminalGuard {
             mouse_enabled: false,
             keyboard_flush: false,
             discard_typeahead: false,
+            cursor: Cursor::default(),
+            windows_terminal: std::env::var_os("WT_SESSION").is_some(),
             caret: None,
+            #[cfg(windows)]
+            console_cursor: None,
             inherited_cursor_style: SetCursorStyle::DefaultUserShape,
             inherited_cursor_visible: true,
             #[cfg(unix)]
@@ -518,13 +522,15 @@ impl TerminalGuard {
         }
         let mouse = self.acquired.contains(&Mode::Mouse);
         let keyboard = self.acquired.contains(&Mode::KeyboardEnhancement);
-        let caret = self.caret.is_some();
+        let caret = self.caret;
         self.restore()?;
         self.requests.check_termination()?;
         signals::suspend()?;
         self.requests.check_termination()?;
         self.activate(mouse, true, |_| keyboard)?;
-        self.set_input_caret(caret)?;
+        if let Some(shape) = caret {
+            self.shape_caret(shape)?;
+        }
         Ok(true)
     }
 
@@ -579,37 +585,50 @@ impl TerminalGuard {
         result
     }
 
-    pub(super) fn set_input_caret(&mut self, visible: bool) -> io::Result<()> {
-        if self.caret.is_some() == visible {
-            return Ok(());
-        }
-        if !visible {
-            return self.restore_caret();
-        }
-        #[cfg(windows)]
-        if let Some(cursor) = windows_cursor::ConsoleCursor::underline() {
-            self.caret = Some(ActiveCaret::Native(cursor));
-            return Ok(());
-        }
-        self.set_ansi_caret()
+    pub(super) fn set_cursor(&mut self, cursor: Cursor) {
+        self.cursor = cursor;
     }
 
-    fn set_ansi_caret(&mut self) -> io::Result<()> {
-        self.caret = Some(ActiveCaret::Ansi);
-        (self.apply)(Mode::CaretShape(self.inherited_cursor_style), true)
+    /// Give a visible caret the shape of its mode. `None` gives a hidden one
+    /// the shape back that the terminal had.
+    pub(super) fn set_input_caret(&mut self, mode: Option<CaretMode>) -> io::Result<()> {
+        match mode.and_then(|mode| self.cursor.shape(mode, self.windows_terminal)) {
+            shape if shape == self.caret => Ok(()),
+            Some(shape) => self.shape_caret(shape),
+            None => self.restore_caret(),
+        }
+    }
+
+    fn shape_caret(&mut self, shape: CursorShape) -> io::Result<()> {
+        // A command can take effect before stdout reports a flush failure.
+        self.caret = Some(shape);
+        // The console draws the kind of cursor that was set last: a height
+        // replaces the style, and a style the height. A pseudoconsole keeps
+        // the height to itself, so its terminal needs the style too.
+        #[cfg(windows)]
+        if shape.console_height().is_none() {
+            self.console_cursor = None;
+        }
+        (self.apply)(Mode::CaretShape(shape.style()), true)?;
+        #[cfg(windows)]
+        if let Some(height) = shape.console_height() {
+            self.console_cursor
+                .get_or_insert_with(windows_cursor::ConsoleCursor::capture)
+                .resize(height);
+        }
+        Ok(())
     }
 
     fn restore_caret(&mut self) -> io::Result<()> {
-        match self.caret.take() {
-            Some(ActiveCaret::Ansi) => {
-                self.caret = Some(ActiveCaret::Ansi);
-                (self.apply)(Mode::CaretShape(self.inherited_cursor_style), false)?;
-                self.caret = None;
-            }
-            #[cfg(windows)]
-            Some(ActiveCaret::Native(cursor)) => drop(cursor),
-            None => {}
+        if self.caret.is_none() {
+            return Ok(());
         }
+        #[cfg(windows)]
+        {
+            self.console_cursor = None;
+        }
+        (self.apply)(Mode::CaretShape(self.inherited_cursor_style), false)?;
+        self.caret = None;
         Ok(())
     }
 

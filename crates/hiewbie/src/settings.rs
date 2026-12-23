@@ -1,5 +1,6 @@
 //! Versioned local preferences. Document positions belong to the separate state file.
 
+pub(crate) mod cursor;
 pub(crate) mod extension_data;
 pub(crate) mod extension_grants;
 pub(crate) mod hem_grants;
@@ -16,6 +17,7 @@ use hiewbie_core::{
 use hiewbie_hem::portable::{self, ModuleOverride, ResourcePolicy};
 use serde::{Deserialize, Serialize};
 
+use self::cursor::{Cursor, LineEditMode};
 use crate::hiew_ini::{self, CodeColors};
 
 pub(crate) use storage::same_location;
@@ -481,6 +483,9 @@ pub(crate) struct Profile {
     pub(crate) kbd_flush: bool,
     pub(crate) remember_position: bool,
     pub(crate) mouse: bool,
+    pub(crate) cursor: Cursor,
+    /// The mode in which every edit field opens. Insert switches one field.
+    pub(crate) line_edit_mode: LineEditMode,
     pub(crate) autoload_ordinals: bool,
     /// What opening a file without a sidecar does with `<file>.names` (H22-17).
     pub(crate) autoload_names: AutoloadNames,
@@ -512,6 +517,8 @@ impl Default for Profile {
             kbd_flush: false,
             remember_position: false,
             mouse: true,
+            cursor: Cursor::default(),
+            line_edit_mode: LineEditMode::default(),
             autoload_ordinals: false,
             autoload_names: AutoloadNames::Ask,
             autoload_map: AutoloadNames::Ask,
@@ -575,6 +582,8 @@ impl Profile {
             mouse: value.mouse,
             autoload_ordinals: value.autoload_ordinals,
             restore_mtime: value.restore_mtime_on_exit,
+            cursor: value.cursor,
+            line_edit_mode: value.line_edit_mode,
             code_colors: value.code_colors,
             hem_directory: value.hem_directory,
             jump_table,

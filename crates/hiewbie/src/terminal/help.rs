@@ -1624,6 +1624,7 @@ const BLOCK_READ: &[Entry] = &[
 const DISPLAY_BASE: &[Entry] = &[
     key("Enter", "Apply the selected preset or the edited value"),
     key("Ctrl-X", "Display the current byte at address zero"),
+    key("$", "Enter the last Calculator result"),
     key("Escape", "Discard the draft or close the preset list"),
 ];
 
@@ -1917,7 +1918,7 @@ const FIELD_HISTORY: &[Entry] = &[key("PgDn", "Recall a previous input")];
 
 const GOTO_INPUT: &[Entry] = &[
     key("Enter", "Resolve the address and move the cursor"),
-    key("$", "Use the last valid Calculator result as the address"),
+    key("$", "Enter the last Calculator result"),
     key(
         "50%",
         "Go to this share of the file. + and - count from the cursor",
@@ -2385,6 +2386,7 @@ const CALCULATOR_HELP: &[Entry] = &[
     Entry::Text("@B @W @D @Q             Unsigned reads in the same widths"),
     Entry::Text("#b #w #d #q             Big-endian signed reads (later HIEW)"),
     Entry::Text("@o / @O                 Local address / file offset"),
+    Entry::Text("$                       Last result, 0 before the first one"),
     Entry::Text(""),
     Entry::Text("Bare value tags read little-endian bytes at the cursor."),
     Entry::Text("@W:le / @W:be           Explicit little / big endian (hiewbie)"),

@@ -1400,6 +1400,8 @@ fn goto_supports_hex_decimal_relative_and_empty_file_zero() {
         ("-10t", 32, 22),
         (" 0X20 ", 0, 32),
         ("15T", 0, 15),
+        ("10h", 0, 16),
+        ("+10H", 32, 48),
     ] {
         assert_eq!(
             parse_goto(input, offset(current), 1024).unwrap(),
@@ -1484,6 +1486,9 @@ fn goto_rejects_ambiguity_overflow_underflow_eof_and_unmapped_virtual_addresses(
         "++1",
         "-+1",
         "0x10t",
+        "0x10h",
+        "h",
+        "10th",
         "-1",
         "10000000000000000",
         "18446744073709551616t",

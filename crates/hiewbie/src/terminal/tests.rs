@@ -3638,6 +3638,7 @@ fn file_set_and_replacement_help_keep_clipboard_input_in_the_active_field() {
             key(&mut direct, KeyCode::F(3))
         );
         for ui in [&mut direct, &mut fallback] {
+            key(ui, KeyCode::Insert);
             type_text(ui, "X");
         }
         let frame = screen(&mut fallback, 80, 25);
@@ -4829,6 +4830,7 @@ fn crypt_goerr_targets_physical_lines_for_syntax_and_runtime_errors() {
         assert!(screen(&mut via_help, 80, 25).contains(diagnostic));
         key(&mut via_help, KeyCode::Enter);
         key(&mut via_help, KeyCode::Home);
+        key(&mut via_help, KeyCode::Insert);
         key(&mut via_help, KeyCode::Char(';'));
         key(&mut via_help, KeyCode::Enter);
         key(&mut via_help, KeyCode::Esc);
@@ -14018,41 +14020,144 @@ fn calculator_modal_evaluates_on_enter_and_restores_the_edit_context() {
 }
 
 #[test]
-fn goto_uses_only_a_valid_calculator_result_and_keeps_navigation_return() {
+fn byte_editing_keeps_its_caret_until_bytes_are_inserted() {
+    let mut ui = ui(&[0; 16]);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(ui.input_caret(), Some(CaretMode::Edit));
+    key(&mut ui, KeyCode::Tab);
+    assert_eq!(ui.input_caret(), Some(CaretMode::Edit));
+    for (inserting, caret) in [(true, CaretMode::Insert), (false, CaretMode::Edit)] {
+        key(&mut ui, KeyCode::Insert);
+        assert_eq!(ui.editor.is_inserting(), inserting);
+        assert_eq!(ui.input_caret(), Some(caret));
+    }
+}
+
+/// Evaluate `expression` in the Calculator and close it.
+fn calculate(ui: &mut Ui<MemorySource>, expression: &str) {
+    control(ui, KeyCode::Char('l'));
+    key(ui, KeyCode::PageUp);
+    type_text(ui, expression);
+    key(ui, KeyCode::Enter);
+    key(ui, KeyCode::Esc);
+}
+
+#[test]
+fn a_dollar_sign_in_goto_enters_the_last_calculator_result() {
     let original = pe_navigation::pe32();
     let mut ui = ui(&original);
     ui.dispatch(Command::SetMode(ViewMode::Hex));
+    let entry = |ui: &Ui<MemorySource>| {
+        let Some(Dialog::Input(prompt)) = &ui.dialog else {
+            panic!("Goto prompt expected")
+        };
+        assert_eq!(prompt.input.caret(), prompt.input.values().len());
+        prompt.input.text()
+    };
+    // HIEW 8.63 enters zero before the first result.
     key(&mut ui, KeyCode::F(5));
     type_text(&mut ui, "$");
-    key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 80, 25).contains("no valid calculator result"));
-    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(entry(&ui), "0000000000000000h");
     key(&mut ui, KeyCode::Esc);
 
-    control(&mut ui, KeyCode::Char('l'));
-    type_text(&mut ui, "200");
-    key(&mut ui, KeyCode::Enter);
-    key(&mut ui, KeyCode::Esc);
+    calculate(&mut ui, "5*4");
+    // An error does not erase the result.
+    calculate(&mut ui, "1/0");
+    for (typed, expected) in [
+        ("$", "0000000000000014h"),
+        ("$$", "0000000000000014h"),
+        ("10$", "0000000000000014h"),
+        ("5%$", "0000000000000014h"),
+        ("+$", "+0000000000000014h"),
+        ("+5$", "+0000000000000014h"),
+        ("-5$", "-0000000000000014h"),
+        (".$", ".0000000000000014h"),
+    ] {
+        for insert in [false, true] {
+            key(&mut ui, KeyCode::F(5));
+            if insert {
+                key(&mut ui, KeyCode::Insert);
+            }
+            type_text(&mut ui, typed);
+            assert_eq!(entry(&ui), expected, "{typed}, insert {insert}");
+            key(&mut ui, KeyCode::Esc);
+            key(&mut ui, KeyCode::F(5));
+            ui.paste(typed);
+            assert_eq!(entry(&ui), expected, "pasted {typed}");
+            key(&mut ui, KeyCode::Esc);
+        }
+    }
+    // The first character stays also when the caret is before it.
     key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "+5");
+    key(&mut ui, KeyCode::Home);
     type_text(&mut ui, "$");
-    key(&mut ui, KeyCode::Enter);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(0x200));
+    assert_eq!(entry(&ui), "+0000000000000014h");
+    key(&mut ui, KeyCode::Esc);
+
+    for (typed, expected) in [("$", 0x14), ("+$", 0x28), ("-$", 0x14)] {
+        key(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, typed);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(expected), "{typed}");
+    }
     key(&mut ui, KeyCode::Backspace);
-    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x28));
 
-    control(&mut ui, KeyCode::Char('l'));
-    key(&mut ui, KeyCode::PageUp);
-    type_text(&mut ui, "1/0");
-    key(&mut ui, KeyCode::Enter);
+    // The entry of the previous Goto gives its sign only after a caret key.
+    key(&mut ui, KeyCode::F(5));
+    assert_eq!(entry(&ui), "-0000000000000014h");
+    key(&mut ui, KeyCode::Home);
+    type_text(&mut ui, "$");
+    assert_eq!(entry(&ui), "-0000000000000014h");
     key(&mut ui, KeyCode::Esc);
+    calculate(&mut ui, "-1");
     key(&mut ui, KeyCode::F(5));
     type_text(&mut ui, "$");
+    assert_eq!(entry(&ui), "FFFFFFFFFFFFFFFFh");
     key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 80, 25).contains("no valid calculator result"));
-    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    assert!(matches!(ui.dialog, Some(Dialog::Input(_))));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x28));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn a_dollar_sign_in_the_calculator_and_base_is_the_last_result() {
+    let mut ui = ui(&[0; 0x40]);
+    calculate(&mut ui, "5*4");
+    for (expression, expected) in [
+        ("$+10", 0x24),
+        ("$*$", 0x510),
+        ("1/0", 0x510),
+        ("$-500", 0x10),
+    ] {
+        calculate(&mut ui, expression);
+        assert_eq!(ui.calculator.last_result(), expected, "{expression}");
+    }
+    control(&mut ui, KeyCode::Char('l'));
+    key(&mut ui, KeyCode::PageUp);
+    type_text(&mut ui, "$$");
+    key(&mut ui, KeyCode::Enter);
+    let shown = screen(&mut ui, 80, 25);
+    assert!(shown.contains("Syntax error"), "{shown}");
+    key(&mut ui, KeyCode::Esc);
+
+    // The Base field takes eight digits.
+    for (typed, expected, base) in [("$", "00000010h", 0x10), ("+5$", "+00000010h", 0x10)] {
+        control(&mut ui, KeyCode::F(5));
+        type_text(&mut ui, typed);
+        let shown = screen(&mut ui, 80, 25);
+        assert!(shown.contains(expected), "{shown}");
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.display_base().delta(), base);
+    }
+    control(&mut ui, KeyCode::F(5));
+    ui.paste("-$");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.display_base().delta(), -0x10);
 }
 
 #[test]

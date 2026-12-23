@@ -19,6 +19,7 @@ use super::{
     Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, escaped_text,
     is_control_char,
 };
+use crate::settings::cursor::CaretMode;
 
 pub(super) const STEP_BYTES: usize = 32 * 1024;
 const OPTIONS: [StringScope; 3] = [
@@ -289,13 +290,7 @@ impl<S: ByteSource> Ui<S> {
                 let cursor = self.editor.cursor();
                 let top = self.top;
                 let column = self.text.horizontal().unwrap_or(0) as u16;
-                let result = if expression.contains('$') {
-                    self.editor
-                        .goto_display_calculator_result(&expression, self.calculator.result())
-                } else {
-                    self.editor.goto_display_expression(&expression)
-                };
-                match result {
+                match self.editor.goto_display_expression(&expression) {
                     Ok(effect) => {
                         if let Effect::PositionViewport(offset) = effect {
                             self.top = offset.get();
@@ -320,7 +315,8 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
             } else {
-                browser.error = input.edit(key).err().map(str::to_owned);
+                let last = self.calculator.last_result();
+                browser.error = input.edit_address(key, last).err().map(str::to_owned);
             }
             self.dialog = Some(Dialog::Strings(browser));
             return UiAction::Continue;
@@ -569,6 +565,13 @@ impl StringBrowser {
         self.pointer_page = None;
     }
 
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        match &self.pane {
+            Pane::Filter(input) | Pane::Goto(input) | Pane::Store(input, _) => input.caret_mode(),
+            _ => CaretMode::Overwrite,
+        }
+    }
+
     pub(super) fn has_caret(&self) -> bool {
         matches!(&self.pane, Pane::Filter(input) | Pane::Goto(input) | Pane::Store(input, None) if !input.browsing_history())
             && self.help.is_none()
@@ -585,14 +588,18 @@ impl StringBrowser {
         }
     }
 
-    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
+    /// `last` is the last Calculator result, the value of `$` in Goto.
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>, last: u64) {
         self.clear_pointer();
-        if self.has_caret()
-            && let Pane::Filter(input) | Pane::Goto(input) | Pane::Store(input, None) =
-                &mut self.pane
-        {
-            self.error = input.paste(data).err().map(str::to_owned);
+        if !self.has_caret() {
+            return;
         }
+        let result = match &mut self.pane {
+            Pane::Goto(input) => input.paste_address(data, last),
+            Pane::Filter(input) | Pane::Store(input, None) => input.paste(data),
+            _ => return,
+        };
+        self.error = result.err().map(str::to_owned);
     }
 
     fn draft_key(&mut self, key: KeyEvent) -> Option<StringRequest> {

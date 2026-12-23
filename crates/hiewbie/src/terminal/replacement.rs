@@ -20,6 +20,7 @@ use super::{
     multi_search,
     render::{PANEL, dialog_surface, render_edit_field, row},
 };
+use crate::settings::cursor::CaretMode;
 
 const INPUT_LIMIT: usize = 3 * MAX_REPLACEMENT_BYTES;
 
@@ -55,7 +56,7 @@ impl Panel {
     pub(super) fn new(origin: Box<multi_search::Panel>) -> Self {
         Self {
             origin,
-            input: Field::inserting(Vec::new()),
+            input: Field::default(),
             text: false,
             batch: None,
             file: 0,
@@ -66,6 +67,10 @@ impl Panel {
             help: None,
             message: String::new(),
         }
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.input.caret_mode()
     }
 
     pub(super) fn has_caret(&self) -> bool {
@@ -428,7 +433,7 @@ impl<S: ByteSource> Ui<S> {
                         .map(|byte| format!("{byte:02X}"))
                         .collect::<Vec<_>>()
                         .join(" ");
-                    panel.input = Field::inserting(hex.chars().collect());
+                    panel.input = Field::new(hex.chars().collect());
                     self.dialog = Some(Dialog::Replacement(Box::new(panel)));
                 }
                 true
@@ -491,7 +496,7 @@ pub(super) fn advance(
     guard: &mut super::TerminalGuard,
 ) -> io::Result<()> {
     let source_stamp = SourceStamp::capture(ui.editor.document().source()).ok();
-    guard.set_input_caret(false)?;
+    guard.set_input_caret(None)?;
     terminal.draw(|frame| ui.render(frame))?;
     let Some(Dialog::Replacement(panel)) = &mut ui.dialog else {
         return Ok(());

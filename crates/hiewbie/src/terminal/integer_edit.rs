@@ -11,6 +11,7 @@ use super::help::{Help, HelpTopic};
 use super::modal_keys::{self, Binding};
 use super::render::{ACTIVE_SEARCH_FIELD, FOCUSED_ROW, PANEL, dialog_surface, row};
 use super::{Dialog, Ui, UiAction, is_control_char};
+use crate::settings::cursor::CaretMode;
 
 pub(super) const CHOICES: [(IntegerEditor, &str); 5] = [
     (IntegerEditor::ByteBits, "Byte bits"),
@@ -141,6 +142,13 @@ impl IntegerPanel {
             _ => return,
         }
         self.error = None;
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        match &self.draft {
+            Draft::Value(field) => field.caret_mode(),
+            _ => CaretMode::Edit,
+        }
     }
 
     pub(super) fn has_caret(&self) -> bool {

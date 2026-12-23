@@ -27,6 +27,7 @@ use super::{
     },
     unsafe_terminal_character,
 };
+use crate::settings::cursor::CaretMode;
 
 const PATH_LIMIT: usize = 4096;
 const PREVIEW_BYTES: usize = 24;
@@ -283,6 +284,13 @@ impl Panel {
         modal_keys::render_layer(frame, area, self.bindings(), Bar::TwelveSlots, modifiers);
     }
 
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        match &self.page {
+            Page::Instruction { field, .. } | Page::File { path: field, .. } => field.caret_mode(),
+            _ => CaretMode::Overwrite,
+        }
+    }
+
     /// Only the instruction field shows the terminal caret.
     pub(super) fn has_caret(&self) -> bool {
         self.help.is_none() && self.alert.is_none() && matches!(self.page, Page::Instruction { .. })
@@ -365,7 +373,7 @@ impl Panel {
 
     fn open_field(&mut self, text: &str, insert: bool) {
         self.page = Page::Instruction {
-            field: Field::inserting(text.chars().collect()),
+            field: Field::new(text.chars().collect()),
             insert,
         };
     }

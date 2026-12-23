@@ -8,7 +8,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::assembly::AssemblyField;
-use super::field::{History, HistoryMenu, check_paste, toggles_insert};
+use super::field::{History, HistoryMenu, check_paste, opens_inserting, toggles_insert};
 use super::modal_keys::{self, Bar, Binding};
 use super::render::{
     ACTIVE_SEARCH_FIELD, PANEL, dialog_surface, dialog_surface_with_bottom_title, row,
@@ -17,6 +17,7 @@ use super::{
     Command, Dialog, EntryColumn, FileAccess, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui,
     UiAction, is_control_char,
 };
+use crate::settings::cursor::CaretMode;
 
 const PATTERN_PASTE_LIMIT: usize = MAX_BLOCK_PATTERN_BYTES * 3;
 
@@ -74,7 +75,7 @@ impl BytePatternInput {
             bytes: Vec::with_capacity(MAX_BLOCK_PATTERN_BYTES),
             position: 0,
             field: EntryColumn::Hex,
-            insert: false,
+            insert: opens_inserting(),
             replace_on_input: false,
             interacted: false,
             assembly: None,
@@ -134,6 +135,13 @@ impl BytePatternInput {
             Bar::Compact
         };
         modal_keys::render(frame, area, bindings, bar);
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        match &self.assembly {
+            Some(assembly) => assembly.source.caret_mode(),
+            None => CaretMode::field(self.insert),
+        }
     }
 
     pub(super) fn has_caret(&self) -> bool {

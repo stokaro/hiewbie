@@ -15,6 +15,7 @@ use super::modal_keys::{self, Bar, Binding};
 use super::render::{PANEL, SELECTED, dialog_surface, render_edit_field, row};
 use crate::clipboard::{self, Copied};
 use crate::settings::PositionBar;
+use crate::settings::cursor::CaretMode;
 
 use super::{
     Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, escaped_text, unsafe_terminal_character,
@@ -230,6 +231,10 @@ impl ScreenPrompt {
             _ => {}
         }
         ScreenKey::Continue
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.path.caret_mode()
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {

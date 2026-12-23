@@ -27,7 +27,8 @@ impl FileOffset {
 /// Parse a checked raw-file goto expression.
 ///
 /// Numbers are hexadecimal unless suffixed with `t` (decimal). A leading `+`
-/// or `-` is relative to `current`; optional `0x` is accepted for hexadecimal.
+/// or `-` is relative to `current`; optional `0x` or an `h` suffix is accepted
+/// for hexadecimal.
 /// Dotted virtual addresses are explicitly unavailable until a mapping backend
 /// exists. Empty files have the sole valid position zero; other positions must
 /// identify an existing byte rather than the position after EOF.
@@ -139,6 +140,7 @@ pub(crate) fn parse_number(value: &str) -> Result<u64, Error> {
             value
                 .strip_prefix("0x")
                 .or_else(|| value.strip_prefix("0X"))
+                .or_else(|| value.strip_suffix(['h', 'H']))
                 .unwrap_or(value),
         )
     };

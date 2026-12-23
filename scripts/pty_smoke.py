@@ -3002,7 +3002,7 @@ def multi_file_search(binary: Path, directory: Path) -> None:
                      require_output=False)
         session.send(DOWN + b" ", "Choose UTF-8 from the F3 Help row")
         expect_frame(session, "Pattern: UTF-8")
-        session.send(b"i\r", "Finish the query at the restored caret and review", expect_output=b"Review 2 files")
+        session.send(b"\x1b[2~i\r", "Insert at the restored caret and review", expect_output=b"Review 2 files")
         expect_frame(session, "magic")
         session.send(F1, "Open review Help", expect_output=b"File-set review")
         session.send(b" ", "Toggle diagnostics with the F8 Help row")
@@ -5276,7 +5276,7 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(F1, "Open Fill Help", expect_output=b"[Fill block]")
         session.send(b" ", "Run the assembler from Help", expect_output=b"CodeSize: 16")
         session.send(b"\x1b[200~NP\x1b[201~", "Paste the nested assembly draft")
-        session.send(LEFT + b"O\r", "Insert the missing letter and append one NOP")
+        session.send(LEFT + b"\x1b[2~O\r", "Insert the missing letter and append one NOP")
         session.send(b"stcZZ" + LEFT * 2, "Place the caret inside a new assembly draft")
         caret = draft_caret("stcZZ")
         session.send(b"\x1bx", "Trim the assembly draft with Alt+X")
@@ -7755,6 +7755,67 @@ def native_cursor(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         return sanitized_events(session.events, str(path.parent.resolve()))
+
+
+def cursor_modes(binary: Path, directory: Path) -> None:
+    """The caret shows insert mode in fields, and a profile can change or keep it."""
+    path, mtime = fixture(directory)
+    insert, underline, bar, block, reset = (
+        b"\x1b[2~", b"\x1b[4 q", b"\x1b[6 q", b"\x1b[2 q", b"\x1b[0 q")
+    with PtySession(binary, path, "insert mode of a field and the last result") as session:
+        session.send(F5, "Open Goto in overwrite mode", expect_output=underline)
+        session.send(insert, "Insert mode has a block", expect_output=block)
+        session.send(insert, "Overwrite mode has the underline", expect_output=underline)
+        session.send(insert, "Leave Goto in insert mode", expect_output=block)
+        session.send(ESC, "Close Goto and restore the cursor", expect_output=reset)
+        session.send(F5, "The next Goto opens in overwrite mode", expect_output=underline)
+        session.send(ESC, "Close Goto", expect_output=reset)
+        session.send(b"\x1b=", "Open Calculator", expect_output=b" Calculator ")
+        session.send(b"5*4\r", "Calculate 14h", expect_output=b"\x1b[13;11H20")
+        session.send(b"\x1b[5~$+10\r", "Use the last result", expect_output=b"\x1b[13;11H36")
+        session.send(ESC, "Close Calculator", expect_output=reset)
+        session.send(F5 + b"$", "Enter the result in Goto", expect_output=b"0000000000000024h")
+        session.send(b"\r", "Go to the result", expect_output=reset)
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
+
+    def options(name: str, profile: dict) -> tuple[str, ...]:
+        config = directory / f"{name}.json"
+        config.write_text(json.dumps({"version": 1, "active": "own", "profiles": {"own": profile}}))
+        return ("--config", str(config), "--mode", "hex")
+
+    shapes = options("shapes", {
+        "cursor": {"overwrite": "bar", "insert": "underline", "edit": "block"},
+        "line_edit_mode": "insert",
+    })
+    with PtySession(binary, path, "cursor shapes of a profile", editor_options=shapes) as session:
+        session.send(F5, "Open Goto in insert mode", expect_output=underline)
+        session.send(insert, "Switch this field to overwrite mode", expect_output=bar)
+        session.send(ESC, "Close Goto", expect_output=reset)
+        session.send(F3, "Edit bytes with their own shape", expect_output=block)
+        session.send(ESC, "Leave the edit", expect_output=reset)
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+        session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
+
+    for name, keep, environment, shaped in (
+        ("always", "always", None, False),
+        ("terminal", "windows-terminal", {"WT_SESSION": "test"}, False),
+        ("elsewhere", "windows-terminal", None, True),
+    ):
+        with PtySession(binary, path, f"keep the cursor: {name}",
+                        editor_options=options(name, {"cursor": {"keep": keep}}),
+                        editor_environment=environment) as session:
+            session.send(F5, "Open Goto", expect_output=b"\x1b[?25h")
+            session.send(insert + b"7", "Type in insert mode")
+            session.send(ESC, "Close Goto", expect_output=b"\x1b[?25l")
+            session.send(ESC, "Exit", expect_exit=True)
+            changed = any(shape in session.output for shape in (underline, bar, block, reset))
+            if changed != shaped:
+                session.fail("the profile did not decide who shapes the cursor")
+            session.finish(check_shell=True)
+            session.expect_file(FIXTURE_BYTES, mtime_ns=mtime)
 
 
 def hex_exit_caret(binary: Path, directory: Path) -> None:
@@ -12649,6 +12710,7 @@ def requirement_probes() -> Iterator[tuple[Callable[..., object], dict[str, bool
     for scenario in (
         arm_thumb_mode_exchange,
         crypt_transform,
+        cursor_modes,
         discard_resize,
         inherited_cursor,
         inherited_private_modes,
@@ -13152,7 +13214,8 @@ def main() -> int:
             print("PASS: PercentBar jump, exact return, resized geometry, and empty Hex/Text frames")
             cursor_events = native_cursor(binary, root / "cursor", record=options.record_cursor is not None)
             inherited_cursor(binary, root / "inherited-cursor")
-            print("PASS: native edit/search carets and inherited or default cursor restoration")
+            cursor_modes(binary, root / "cursor-modes")
+            print("PASS: native edit/search carets, their shapes and inherited or default cursor restoration")
             inherited_private_modes(binary, root / "inherited-private-modes")
             print("PASS: Unix suspend, resume and exit preserve inherited VT modes")
             hex_eof_cursor(binary, root / "hex-eof")

@@ -1333,6 +1333,25 @@ Both layouts have ten eight-cell slots at 80 columns. Approval covers the
 shared wide bar and matching click boundaries, including PE and NES.
 Color, availability and command labels remain separate decisions.
 
+## CUR-01
+
+**Pending** in [#1224](https://github.com/stokaro/hiewbie/issues/1224). Press
+F5 and then Insert in the Windows console, in Windows Terminal and in another
+terminal. HIEW 8.63 draws a cursor of 12% of the cell in overwrite mode and of
+90% in insert mode, and has no setting for the two heights. Hiewbie draws the
+same heights in the Windows console.
+
+- A terminal without a cursor height, Windows Terminal included, gets a steady
+  underline for overwrite and a steady block for insert mode.
+- Insert mode of a Hex edit, which HIEW does not have, uses the insert cursor.
+- The profile object [`cursor`](settings.md#cursor) changes the shapes or
+  leaves the cursor of the terminal alone. Its defaults are HIEW's heights.
+
+`cursor_modes` in the [PTY smoke script](../scripts/pty_smoke.py) checks the
+shapes and both `keep` values. `check_caret_shape` in the
+[dialog walk](../crates/hiewbie/src/terminal/dialog_inventory_tests.rs) presses
+Insert in every field.
+
 ## WIDE-01
 
 **Approved by the owner on 2026-12-21.** For [#896](https://github.com/stokaro/hiewbie/issues/896),

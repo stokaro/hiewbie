@@ -122,6 +122,7 @@ use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModif
 use ratatui::layout::Rect;
 
 use crate::clipboard::Copied;
+use crate::settings::cursor::CaretMode;
 use crate::startup::FileStartup;
 
 use analysis::{AnalysisDialog, AnalysisPage};
@@ -129,7 +130,7 @@ use backend::EditorBackend;
 use block::{BlockExportRequest, BlockWrite};
 use block_read::{BlockRead, ImportRequest, ImportSource};
 use calculator::Calculator;
-use field::{Field, History, HistoryMenu, check_paste, normalize_numeric_paste};
+use field::{ADDRESS_DIGITS, Field, History, HistoryMenu, check_paste, normalize_numeric_paste};
 use file_history::{FileSession, ListKind, Selection};
 use file_picker::{BrowseOutcome, FilePicker};
 use help::{Help, HelpTopic};
@@ -316,6 +317,8 @@ fn run_session(
     }
     let mut guard = TerminalGuard::enter(settings.profile.mouse)?;
     guard.set_keyboard_flush(settings.profile.kbd_flush);
+    guard.set_cursor(settings.profile.cursor);
+    field::set_line_edit_mode(settings.profile.line_edit_mode);
     let mut terminal = Terminal::new(EditorBackend::new(writer))?;
     terminal.backend_mut().set_theme(settings.profile.theme);
     // Both buffers are empty. Clear the alternate screen without querying
@@ -494,7 +497,7 @@ fn run_session(
         if matches!(ui.save_display, Some(SaveDisplay::SyncingCheckpoint)) {
             if save_feedback.is_none() {
                 terminal.draw(|frame| render::render_syncing_checkpoint(frame, None, false))?;
-                guard.set_input_caret(false)?;
+                guard.set_input_caret(None)?;
             }
             let document = ui.editor.document();
             let resumed = Cell::new(false);
@@ -529,7 +532,7 @@ fn run_session(
                         hiewbie::file::PublicationPhase::Preparing,
                     )
                 })?;
-                guard.set_input_caret(false)?;
+                guard.set_input_caret(None)?;
             }
             let redraw_after_resume = Cell::new(false);
             let result = save::commit_with_events(
@@ -616,7 +619,7 @@ fn run_session(
             let initial = job.progress();
             if save_feedback.is_none() {
                 terminal.draw(|frame| render::render_staging(frame, None, initial, false))?;
-                guard.set_input_caret(false)?;
+                guard.set_input_caret(None)?;
             }
             let resumed = Cell::new(false);
             let result = staging::with_events(
@@ -714,11 +717,11 @@ fn run_session(
             continue 'draw;
         }
         let input_caret = ui.has_input_caret();
-        // Set the underline before showing the cursor. Keep it on the old
+        // Set the shape before showing the cursor. Keep it on the old
         // frame until the replacement frame has hidden the cursor, even when
         // a save or a metadata refresh runs between the two frames.
         if input_caret {
-            guard.set_input_caret(true)?;
+            guard.set_input_caret(Some(ui.caret_mode()))?;
         }
         if !input_caret && (ui.screen_export.is_some() || ui.license_hides_caret()) {
             // The capture and the Ctrl+Alt panel can overlay a dialog that
@@ -737,7 +740,7 @@ fn run_session(
         }
         let completed = terminal.draw(|frame| ui.render(frame))?;
         if !input_caret {
-            guard.set_input_caret(false)?;
+            guard.set_input_caret(None)?;
         }
         if ui.passes_screens() {
             // HIEW writes each screen through its WriteConsoleOutputW import,
@@ -1569,7 +1572,7 @@ fn prepare_file<T: Send>(
 ) -> io::Result<Result<T, SaveError>> {
     if feedback.is_none() {
         terminal.draw(|frame| render::render_file_preparation(frame, None, preparation, false))?;
-        guard.set_input_caret(false)?;
+        guard.set_input_caret(None)?;
     }
     let resumed = Cell::new(false);
     let result = save::prepare_with_events(
@@ -1610,7 +1613,7 @@ fn prepare_native_analysis(
     };
     if show_progress {
         terminal.draw(|frame| render::render_file_preparation(frame, None, display, false))?;
-        guard.set_input_caret(false)?;
+        guard.set_input_caret(None)?;
     }
     let resumed = Cell::new(false);
     let completion =
@@ -2048,11 +2051,17 @@ impl InputDialog {
         }
     }
 
-    fn put(&mut self, text: &str) -> Result<(), &'static str> {
+    /// `last` is the last Calculator result, the value of `$` in Goto.
+    fn put(&mut self, text: &str, last: u64) -> Result<(), &'static str> {
         if text.is_empty() {
             return Ok(());
         }
-        self.input.put_text(text, PROMPT_LIMIT)?;
+        if self.kind == PromptKind::Goto {
+            self.input
+                .put_address(text, PROMPT_LIMIT, last, ADDRESS_DIGITS)?;
+        } else {
+            self.input.put_text(text, PROMPT_LIMIT)?;
+        }
         if let Some(header) = &mut self.header_field {
             header.preview = None;
         }
@@ -3059,6 +3068,7 @@ impl<S: ByteSource> Ui<S> {
             prompt.paste(data);
             return;
         }
+        let last = self.calculator.last_result();
         match &mut self.dialog {
             Some(Dialog::Input(prompt)) if prompt.help.is_none() && prompt.history.is_none() => {
                 prompt.error = data
@@ -3069,14 +3079,14 @@ impl<S: ByteSource> Ui<S> {
                         }
                         let normalized = normalize_numeric_paste(text);
                         check_paste(&normalized, PROMPT_LIMIT)?;
-                        prompt.put(&normalized)
+                        prompt.put(&normalized, last)
                     })
                     .err()
                     .map(str::to_owned);
             }
             Some(Dialog::NameTransfer(_)) => {}
             Some(Dialog::Annotations(panel)) => panel.paste(data),
-            Some(Dialog::Base(base)) => base.paste(data),
+            Some(Dialog::Base(base)) => base.paste(data, last),
             Some(Dialog::CommandIndex(index)) => index.paste(data),
             Some(Dialog::Macro(panel)) => panel.paste(data),
             Some(Dialog::Assembly(input)) => input.paste(data),
@@ -3090,7 +3100,7 @@ impl<S: ByteSource> Ui<S> {
                     self.notice(error);
                 }
             }
-            Some(Dialog::Strings(browser)) => browser.paste(data),
+            Some(Dialog::Strings(browser)) => browser.paste(data, last),
             Some(Dialog::Crypt(panel)) => panel.paste(data),
             Some(Dialog::Extensions(picker)) => picker.paste(data),
             Some(Dialog::Screen(panel)) => panel.paste(data),
@@ -3648,15 +3658,55 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Screen(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::BlockWrite(dialog)) => dialog.has_caret(),
             Some(Dialog::BlockRead(form)) => form.has_caret(),
-            Some(Dialog::Analysis(dialog)) => {
-                dialog.paste_limit().is_some() || dialog.pe_edit_caret()
-            }
+            Some(Dialog::Analysis(dialog)) => dialog.caret().is_some(),
             None => {
                 self.editor.is_editing()
                     && (!self.editor.document().is_empty() || self.editor.is_inserting())
             }
             _ => false,
         }
+    }
+
+    /// The mode of the caret that `has_input_caret` reports.
+    fn caret_mode(&self) -> CaretMode {
+        if let Some(SaveDisplay::CopyPath(prompt)) = &self.save_display {
+            return prompt.path.caret_mode();
+        }
+        if let Some(prompt) = &self.screen_export {
+            return prompt.caret_mode();
+        }
+        match self.dialog.as_ref() {
+            Some(Dialog::Annotations(panel)) => panel.caret_mode(),
+            Some(Dialog::BytePattern(input)) => input.caret_mode(),
+            Some(Dialog::Crypt(panel)) => panel.caret_mode(),
+            Some(Dialog::StateFile(prompt)) => prompt.caret_mode(),
+            Some(Dialog::Input(prompt)) => prompt.input.caret_mode(),
+            Some(Dialog::TextPatch(panel)) => panel.caret_mode(),
+            Some(Dialog::Base(base)) => base.caret_mode(),
+            Some(Dialog::Search(search)) => search.caret_mode(),
+            Some(Dialog::MultiSearch(panel)) => panel.caret_mode(),
+            Some(Dialog::Replacement(panel)) => panel.caret_mode(),
+            Some(Dialog::TextEncoding(picker)) => picker.caret_mode(),
+            Some(Dialog::Strings(strings)) => strings.caret_mode(),
+            Some(Dialog::Patches(patches)) => patches.caret_mode(),
+            Some(Dialog::CommandIndex(index)) => index.caret_mode(),
+            Some(Dialog::Macro(panel)) => panel.caret_mode(),
+            Some(Dialog::Calculator) => self.calculator.caret_mode(),
+            Some(Dialog::Assembly(input)) => input.caret_mode(),
+            Some(Dialog::Integer(input)) => input.caret_mode(),
+            Some(Dialog::Extensions(picker)) => picker.caret_mode(),
+            Some(Dialog::Screen(panel)) => panel.caret_mode(),
+            Some(Dialog::BlockWrite(dialog)) => dialog.caret_mode(),
+            Some(Dialog::BlockRead(form)) => form.caret_mode(),
+            Some(Dialog::Analysis(dialog)) => dialog.caret().unwrap_or(CaretMode::Edit),
+            None if self.editor.is_inserting() => CaretMode::Insert,
+            _ => CaretMode::Edit,
+        }
+    }
+
+    #[cfg(test)]
+    fn input_caret(&self) -> Option<CaretMode> {
+        self.has_input_caret().then(|| self.caret_mode())
     }
 
     fn clear_hex_entry(&mut self) {
@@ -4597,7 +4647,10 @@ impl<S: ByteSource> Ui<S> {
                 {
                     let mut utf8 = [0; 4];
                     input.error = input
-                        .put(character.encode_utf8(&mut utf8))
+                        .put(
+                            character.encode_utf8(&mut utf8),
+                            self.calculator.last_result(),
+                        )
                         .err()
                         .map(str::to_owned);
                 }
@@ -4639,15 +4692,9 @@ impl<S: ByteSource> Ui<S> {
                 self.apply_structural_edit(Command::InsertFill { length, byte })
             }
             PromptKind::Goto => {
-                if value.contains('$') {
-                    self.editor
-                        .goto_display_calculator_result(value, self.calculator.result())
-                        .map_err(|error| error.to_string())?;
-                } else {
-                    self.editor
-                        .goto_display_expression(value)
-                        .map_err(|error| error.to_string())?;
-                }
+                self.editor
+                    .goto_display_expression(value)
+                    .map_err(|error| error.to_string())?;
                 let target = self.editor.cursor();
                 if self.text_navigation() {
                     self.place_text_goto(target);

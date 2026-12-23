@@ -492,8 +492,8 @@ Run the cursor-height check from an attached Windows console:
 cargo test --locked --package hiewbie --bin hiewbie -- --ignored --exact terminal::windows_cursor::tests::restores_the_previous_console_cursor_height
 ```
 
-This verifies the 12% underline and restoration on the primary console
-buffer, then exercises the native or ANSI path in the alternate buffer.
+This verifies the heights of the overwrite, insert and byte editing cursor, a
+named shape without a height, and the restoration of both console buffers.
 Pair it with cell comparisons to verify the focus location and emulator
 rendering.
 

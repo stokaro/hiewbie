@@ -1,4 +1,5 @@
 use super::modal_keys::{self, Binding};
+use crate::settings::cursor::CaretMode;
 use std::fmt::Write;
 use std::sync::Arc;
 
@@ -712,6 +713,14 @@ impl SearchDialog {
                 let digit = self.input.caret();
                 digit + digit / 2
             }
+        }
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        let active = self.active_fields();
+        match &active.assembly {
+            Some(assembly) => assembly.source.caret_mode(),
+            None => active.input.caret_mode(),
         }
     }
 

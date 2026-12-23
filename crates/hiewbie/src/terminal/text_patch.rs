@@ -13,6 +13,7 @@ use super::{
     Dialog, EntryColumn, RECOVERY_EDIT_NOTICE, Ui, UiAction, escaped_text,
     unsafe_terminal_character,
 };
+use crate::settings::cursor::CaretMode;
 
 const LABELS: [&str; 3] = [
     "Source offset (hex)",
@@ -41,6 +42,10 @@ pub(super) struct Panel {
 }
 
 impl Panel {
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.fields[self.focused].caret_mode()
+    }
+
     pub(super) fn paste_limit(&self) -> Option<usize> {
         matches!(self.phase, Phase::Entry).then(|| self.field_limit())
     }
@@ -228,14 +233,14 @@ impl<S: ByteSource> Ui<S> {
             |block| (block.range.offset.get(), block.range.len),
         );
         let field = |value| {
-            let mut field = Field::inserting(format!("{value:X}").chars().collect());
+            let mut field = Field::new(format!("{value:X}").chars().collect());
             field.replace_on_next_input();
             field
         };
         self.dialog = Some(Dialog::TextPatch(Box::new(Panel {
             encoding,
             phase: Phase::Entry,
-            fields: [field(offset), field(length), Field::inserting(Vec::new())],
+            fields: [field(offset), field(length), Field::default()],
             focused: 0,
             error: None,
             first_line: 0,

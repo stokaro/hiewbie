@@ -13,6 +13,7 @@ use super::{
     Dialog, EntryColumn, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
     escaped_text, is_control_char,
 };
+use crate::settings::cursor::CaretMode;
 
 const PREVIEW_BYTES: usize = 16;
 
@@ -388,6 +389,12 @@ impl PatchBrowser {
     pub(super) fn render_functions(&self, frame: &mut Frame<'_>, area: Rect, exporting: bool) {
         let bindings = if exporting { &[] } else { self.bindings() };
         modal_keys::render(frame, area, bindings, Bar::Wide);
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        self.export
+            .as_ref()
+            .map_or(CaretMode::Overwrite, |prompt| prompt.path.caret_mode())
     }
 
     pub(super) fn has_caret(&self) -> bool {

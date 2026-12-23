@@ -103,7 +103,7 @@ impl Scan {
         events: &mut VecDeque<Event>,
         background: &mut Option<Buffer>,
     ) -> io::Result<()> {
-        guard.set_input_caret(false)?;
+        guard.set_input_caret(None)?;
         let background = match background {
             Some(background) => {
                 terminal.draw(|frame| ui.render_scan_frame(frame, background))?;

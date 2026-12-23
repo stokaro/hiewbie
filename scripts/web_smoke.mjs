@@ -3040,6 +3040,36 @@ try {
     await discardEdits();
     await poll("the independent low-nibble edit was discarded", async () =>
         !(await text("#position")).includes("EDITMODE"));
+    const calculate = async (expression, expected) => {
+        await key("k", true);
+        await poll("Calculator for the last result", async () => (await text("#dialog-title")) === "Calculator");
+        await evaluate(`(() => {
+            document.querySelector('#dialog-form input[type="text"]').value = ${JSON.stringify(expression)};
+            document.querySelector("#dialog-form").requestSubmit();
+        })()`);
+        await poll(`the result of ${expression}`, async () => (await text("#dialog-form")).includes(expected));
+        await key("Escape");
+    };
+    const dialogEntry = () => evaluate('document.querySelector("#dialog-form input").value');
+    const typeEntry = async (entry) => {
+        await selectDialogText(0, 0, (await dialogEntry()).length);
+        for (const character of entry) await cdp("Input.insertText", { text: character });
+        return dialogEntry();
+    };
+    await calculate("1+1", "0000000000000002");
+    await calculate("$*$-3", "0000000000000001");
+    await calculate("1/0", "zero");
+    await key("F5");
+    await poll("Goto for the last result", async () => (await text("#dialog-title")) === "Goto");
+    for (const [entry, expected] of [
+        ["$", "0000000000000001h"], ["12$", "0000000000000001h"], ["+5$", "+0000000000000001h"],
+        ["-$", "-0000000000000001h"], [".$", ".0000000000000001h"],
+    ]) assert.equal(await typeEntry(entry), expected, entry);
+    await selectDialogText(0, 0, 19);
+    assert.equal((await pasteActiveDialogText("$"))[0], "0000000000000001h");
+    await clickFormButton("Enter");
+    await waitPosition("0000000000000001");
+    console.log("PASS: Chromium entered the last Calculator result with $ in Goto and kept it after an error.");
     console.log("PASS: Chromium committed and downloaded an independent low-nibble overwrite, and Calculator preserved nested state, pending bytes, checked errors, and data-only paste.");
 
     const viewportInput = Buffer.alloc(1024, 0x91);

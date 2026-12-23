@@ -475,6 +475,7 @@ fn assembler_keeps_pasted_source_caret_and_history_inside_the_prompt() {
         Ok("in3".into())
     }));
     key(&mut ui, KeyCode::Left);
+    key(&mut ui, KeyCode::Insert);
     key(&mut ui, KeyCode::Char('t'));
     key(&mut ui, KeyCode::End);
     type_text(&mut ui, "bad");
@@ -583,4 +584,60 @@ fn explicit_padding_reviews_the_same_patch_with_or_without_a_mark() {
             assert!(!app.editor.document_mut().redo().unwrap());
         }
     }
+}
+
+#[test]
+fn every_field_opens_in_the_line_edit_mode_and_insert_changes_only_that_field() {
+    use super::field::set_line_edit_mode;
+    use crate::settings::cursor::LineEditMode;
+    type Open = fn(&mut Ui<MemorySource>);
+
+    let open: &[(&str, Open)] = &[
+        ("Goto", |ui| {
+            key(ui, KeyCode::F(5));
+        }),
+        ("Search", |ui| {
+            key(ui, KeyCode::F(7));
+        }),
+        ("Calculator", |ui| {
+            control(ui, KeyCode::Char('l'));
+        }),
+        ("Assembler", |ui| {
+            key(ui, KeyCode::F(3));
+            key(ui, KeyCode::F(2));
+        }),
+        ("Comment", |ui| {
+            key(ui, KeyCode::Char(';'));
+        }),
+    ];
+    for (mode, first, second) in [
+        (
+            LineEditMode::Overwrite,
+            CaretMode::Overwrite,
+            CaretMode::Insert,
+        ),
+        (
+            LineEditMode::Insert,
+            CaretMode::Insert,
+            CaretMode::Overwrite,
+        ),
+    ] {
+        set_line_edit_mode(mode);
+        for (name, open) in open {
+            let mut ui = code_editor(&[0x90; 16], DecodeMode::X86_32);
+            assert_eq!(ui.input_caret(), None);
+            for _ in 0..2 {
+                open(&mut ui);
+                assert_eq!(ui.input_caret(), Some(first), "{name}, {mode:?}");
+                key(&mut ui, KeyCode::Insert);
+                assert_eq!(ui.input_caret(), Some(second), "{name}, {mode:?}");
+                key(&mut ui, KeyCode::Esc);
+                if ui.editor.is_editing() {
+                    key(&mut ui, KeyCode::Esc);
+                }
+                assert_eq!(ui.input_caret(), None, "{name}");
+            }
+        }
+    }
+    set_line_edit_mode(LineEditMode::Overwrite);
 }

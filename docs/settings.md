@@ -111,6 +111,8 @@ up to 32 ASCII letters, digits, hyphens, underscores, or periods.
       "text": {"encoding": "utf-8", "newline": "lf", "wrap": true, "tabs": false},
       "kbd_flush": false,
       "remember_position": true,
+      "cursor": {"overwrite": 25, "insert": "block", "edit": 12, "keep": "never"},
+      "line_edit_mode": "overwrite",
       "hem_directory": "C:/Tools/Hiew/Hem",
       "jump_table": "ZQS",
       "aliases": [
@@ -292,6 +294,8 @@ retains the warning, and headless HEM output includes it in `notes`.
 - `jump_table` holds 1 to 36 distinct ASCII alphanumeric keys. The first
   returns from a Decode branch. Subsequent keys label the visible targets.
 - `kbd_flush` and `remember_position` default to false.
+- `cursor` and `line_edit_mode` set the [cursor](#cursor) and the mode in which
+  edit fields open.
 - `naked_operands` is a boolean and defaults to false. True starts Decode in
   the Alt+F11 Naked state: ARM and Thumb PC-relative operands keep their
   encoded offsets, and names and comments are hidden. `--naked-operands on` or
@@ -346,6 +350,33 @@ number.
 `--bar left`, `--bar right` or `--bar percent` overrides the profile for one
 launch. The screen export leaves out the column of the bar.
 
+### Cursor
+
+The profile object `cursor` sets the shape of the text cursor.
+
+| Field | Default | Where |
+| --- | --- | --- |
+| `overwrite` | `12` | An edit field in overwrite mode |
+| `insert` | `90` | An edit field in insert mode, and insert mode of a Hex edit |
+| `edit` | `12` | Byte editing in Hex, ASCII and Decode |
+
+A number from 1 to 100 is the height in percent of the cell, which the Windows
+console draws. Other terminals have no such height: they get an underline for
+up to 50 and a block for more ([CUR-01](ux-deviations.md#cur-01)). Windows
+Terminal is one of them. The names
+`underline`, `bar` and `block` choose that shape in every terminal. The
+defaults are the heights of HIEW 8.63.
+
+`keep` leaves the cursor as the terminal has it. `never` is the default.
+`windows-terminal` does so when the environment has `WT_SESSION`, which Windows
+Terminal sets for the programs that it starts. A console window that Windows
+hands over to Windows Terminal has no such variable. `always` never changes the
+cursor. The position and the visibility of the cursor do not depend on `keep`.
+
+`line_edit_mode` is `overwrite` or `insert`: the mode in which every edit field
+opens. HIEW 8.63 has the same setting with the same default, `Overwrite`.
+Insert switches one field until it closes.
+
 ## INI import and typeahead
 
 hiewbie imports the following fields under the `[HiewIni 5.03]` header.
@@ -356,6 +387,9 @@ hiewbie imports the following fields under the `[HiewIni 5.03]` header.
   `ColorCodeNumber`, `ColorCodeMemory`, `ColorCodeName`.
 - `HemPath`, which becomes the profile's `hem_directory` and controls the
   original HEM module folder in F11.
+- `LineEditMode`, which becomes `line_edit_mode`, and `CursorShapeInvert`.
+  `On` exchanges the `overwrite` and `insert` heights of the
+  [`cursor`](#cursor).
 
 To convert an INI file into a version 1 profile, run this command.
 

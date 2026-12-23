@@ -38,6 +38,7 @@ use crate::extension_run::{
     Choice, Outside, PendingRun, Question, ResidentRunTarget, RunError, load_module,
     read_argument_file, read_artifact,
 };
+use crate::settings::cursor::CaretMode;
 use crate::settings::extension_data;
 
 mod catalog;
@@ -970,6 +971,14 @@ impl ExtensionPicker {
         source
             .map(|source| &source.manifest)
             .or_else(|| self.described(catalog))
+    }
+
+    pub(super) fn caret_mode(&self) -> CaretMode {
+        let form = self.form.as_deref();
+        self.path
+            .as_ref()
+            .or(form.and_then(ArgumentForm::text_field))
+            .map_or(CaretMode::Overwrite, TextField::caret_mode)
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -3750,7 +3759,7 @@ pub(super) fn run(
     let guard = RefCell::new(guard);
     let show = |canceled| {
         if !shown.replace(true) {
-            guard.borrow_mut().set_input_caret(false)?;
+            guard.borrow_mut().set_input_caret(None)?;
         }
         stopping.set(canceled);
         let latest = latest.lock().unwrap_or_else(PoisonError::into_inner);
