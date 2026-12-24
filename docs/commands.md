@@ -3515,8 +3515,13 @@ command line show the text of the plugin.
 
 In a 64-bit PowerPC file the entry point and the function symbols can be
 addresses of function descriptors, which are data. So are the entry point and
-the exported functions of a PE or TE image for IA-64. Entry, a symbol or a
-branch that leads to one from Code opens it in Hex, with or without the plugin.
+the exported functions of a PE or TE image for IA-64. With or without the
+plugin, Entry in Code follows the descriptor to the code, and Entry in Hex or
+Text opens the descriptor. A descriptor that leads to no code of the file opens
+in Hex, with the reason on the bottom row. F8 shows both addresses, as
+`Entry point` and `Code entry point`. `--entry` follows the descriptor with
+`--mode code`, `--disassemble` and `--assemble`. A symbol or a branch in Code
+opens a descriptor in Hex.
 
 An extension can also give a file its CPU addresses with an address map
 ([ADR 0015](adr/0015-extension-contribution-points.md)). While a map applies,

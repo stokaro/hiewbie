@@ -36,6 +36,7 @@ pub(super) fn describe<S: ByteSource>(
     }
     let entry = image.header_value("ELF.Entry");
     summary.address("entry", "Entry", entry.filter(|&entry| entry != 0));
+    summary.code_entry(image);
     for (key, label, field) in [
         ("sections", "Sections", "ELF.SectionHeaderCount"),
         ("segments", "Segments", "ELF.ProgramHeaderCount"),

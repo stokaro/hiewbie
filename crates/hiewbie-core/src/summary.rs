@@ -112,6 +112,13 @@ impl Summary {
         }
     }
 
+    /// The code behind a function descriptor, below the entry point.
+    fn code_entry(&mut self, image: &Executable) {
+        if let Some(Ok(code)) = image.entry_descriptor() {
+            self.address("code_entry", "Code entry", Some(code.get()));
+        }
+    }
+
     fn list(&mut self, key: &'static str, label: &'static str, mut names: Vec<String>) {
         names.retain(|name| !name.is_empty());
         if names.len() > MAX_NAMES {

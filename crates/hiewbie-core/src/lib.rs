@@ -96,6 +96,9 @@ mod aarch64_images;
 #[cfg(test)]
 mod analysis_tests;
 #[cfg(test)]
+#[path = "../../../tests/fixtures/descriptor_images.rs"]
+mod descriptor_images;
+#[cfg(test)]
 #[path = "../../../tests/fixtures/elf_structures.rs"]
 mod elf_structure_fixtures;
 #[cfg(test)]

@@ -3,6 +3,10 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
+#[path = "../../../tests/fixtures/descriptor_images.rs"]
+#[allow(dead_code)]
+mod descriptor_images;
+
 fn invoke(arguments: &[&std::ffi::OsStr]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_hiewbie"))
         .args(arguments)
@@ -114,6 +118,47 @@ fn startup_end_and_invalid_entry_have_deterministic_output() {
     let result = invoke(&["--dump".as_ref(), "--end".as_ref(), path.as_os_str()]);
     assert!(result.status.success());
     assert_eq!(result.stdout, b"<empty file>\n");
+}
+
+#[test]
+fn listings_start_at_the_code_behind_a_function_descriptor() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("descriptor.exe");
+    let run = |code, output: &str| {
+        let data = descriptor_images::descriptor(code, false);
+        fs::write(&path, descriptor_images::pe(descriptor_images::DATA, &data)).unwrap();
+        let result = invoke(&[
+            output.as_ref(),
+            "--arch".as_ref(),
+            "x86-64".as_ref(),
+            "--entry".as_ref(),
+            path.as_os_str(),
+        ]);
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (
+            result.status.success(),
+            text(result.stdout),
+            text(result.stderr),
+        )
+    };
+    let code = descriptor_images::CODE + 0x10;
+    let (listed, rows, _) = run(code, "--disassemble");
+    assert!(listed && rows.contains("401010"), "{rows}");
+    assert!(!rows.contains("402000"), "{rows}");
+    let (listed, headers, _) = run(code, "--headers");
+    let lines = "Entry: VA 0000000000402000\nCode entry: VA 0000000000401010\n";
+    assert!(listed && headers.contains(lines), "{headers}");
+
+    let reason = "the function descriptor of the entry point names no byte of the file";
+    let (listed, rows, error) = run(0, "--disassemble");
+    assert!(!listed && rows.is_empty(), "{rows}");
+    assert!(
+        error.contains(&format!("invalid --entry: {reason}")),
+        "{error}"
+    );
+    let (listed, headers, _) = run(0, "--headers");
+    let line = format!("Code entry: unavailable; {reason}\n");
+    assert!(listed && headers.contains(&line), "{headers}");
 }
 
 #[cfg(unix)]

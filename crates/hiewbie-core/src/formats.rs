@@ -20,6 +20,7 @@ pub use pe::{PeException, PeExceptionKind, PeResource, PeResourceId, PeSection, 
 
 mod base_relocation;
 pub mod compressed;
+mod descriptor;
 mod dos;
 pub(crate) mod elf;
 mod image_layout;
@@ -45,6 +46,8 @@ pub use linear::range::{
     LinearRangeRef,
 };
 
+#[cfg(test)]
+mod descriptor_tests;
 #[cfg(test)]
 mod dos_tests;
 #[cfg(test)]
@@ -503,6 +506,7 @@ pub struct Executable {
     pub image_base: Option<VirtualAddress>,
     pub entry: Option<VirtualAddress>,
     pub entry_mode: Option<EntryMode>,
+    entry_descriptor: Option<Result<VirtualAddress, &'static str>>,
     pub dos: Option<DosHeader>,
     pub dos_stub: Option<DosStub>,
     dos_overlays: Vec<DosOverlay>,
@@ -778,6 +782,7 @@ impl Executable {
             image_base: None,
             entry: None,
             entry_mode: None,
+            entry_descriptor: None,
             dos: None,
             dos_stub: None,
             dos_overlays: Vec::new(),
@@ -1393,6 +1398,7 @@ fn inspect_with_cancel<S: ByteSource>(
         base_relocation::finish_relocations(image);
         image.pointer_relocations_incomplete |=
             finalize_pointer_relocations(&mut image.pointer_relocations);
+        descriptor::read_entry_descriptor(&mut reader, image)?;
     }
     Ok(image)
 }

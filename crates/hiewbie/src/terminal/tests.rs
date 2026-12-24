@@ -33,10 +33,15 @@ mod branch_form;
 mod code_names;
 #[path = "decode_navigation_tests.rs"]
 mod decode_navigation;
+#[path = "../../../../tests/fixtures/descriptor_images.rs"]
+#[allow(dead_code)]
+mod descriptor_images;
 #[path = "elf_header_tests.rs"]
 mod elf_header;
 #[path = "elf_inspection_tests.rs"]
 mod elf_inspection;
+#[path = "entry_descriptor_tests.rs"]
+mod entry_descriptor;
 #[path = "function_key_availability_tests.rs"]
 mod function_key_availability;
 #[path = "header_reference_tests.rs"]

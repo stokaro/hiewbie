@@ -37,8 +37,8 @@ These rules of 64-bit ELF files also work without the plugin:
 
 - In the first version of the ABI, the entry point and the function symbols
   are addresses of descriptors in section `.opd`. A descriptor is data, whose
-  first eight bytes are the address of the code. Entry and a symbol in Code
-  open it in Hex.
+  first eight bytes are the address of the code. Entry in Code follows it to
+  the code. Entry in Hex and a symbol open the descriptor in Hex.
 - In the second version a function can have a local entry point after its
   first instructions. The details of the symbol give its address. Calls inside
   a module go there.

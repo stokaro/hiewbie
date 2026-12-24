@@ -135,9 +135,16 @@ impl FileStartup {
         match &self.position {
             InitialPosition::Default | InitialPosition::TextEnd => {}
             InitialPosition::Entry => {
+                // Entry in Code leads to the code behind a function descriptor.
+                if let Some(mode) = self.mode {
+                    editor
+                        .dispatch(Command::SetMode(mode))
+                        .map_err(|error| error.to_string())?;
+                }
                 editor
                     .dispatch(Command::GotoEntry)
                     .map_err(|error| format!("invalid --entry: {error}"))?;
+                return Ok(());
             }
             InitialPosition::Offset(expression) | InitialPosition::TextOffset(expression) => {
                 editor

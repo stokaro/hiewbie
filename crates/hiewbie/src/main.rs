@@ -1710,7 +1710,20 @@ fn run(mut options: Options) -> Result<(), String> {
                 &mut io::stdout().lock(),
             );
         }
+        if matches!(
+            options.output,
+            OutputMode::Disassemble | OutputMode::Assemble(_)
+        ) {
+            options.startup.mode = Some(ViewMode::Code);
+        }
         options.startup.apply(&mut editor)?;
+        if matches!(
+            options.output,
+            OutputMode::Disassemble | OutputMode::Assemble(_)
+        ) && let Some(problem) = editor.entry_problem()
+        {
+            return Err(format!("invalid --entry: {problem}"));
+        }
         if let OutputMode::Hem(request) = &options.output {
             let settings = settings::Settings::resolve(&options.preferences);
             return hem_output::run(
@@ -1922,6 +1935,11 @@ fn write_headers<S: ByteSource>(
         writeln!(output, "Uninitialized data: {:X} bytes", netware.bss_size)?;
     } else if let Some(entry) = image.entry {
         writeln!(output, "Entry: VA {:016X}", entry.get())?;
+        match image.entry_descriptor() {
+            Some(Ok(code)) => writeln!(output, "Code entry: VA {:016X}", code.get())?,
+            Some(Err(problem)) => writeln!(output, "Code entry: unavailable; {problem}")?,
+            None => {}
+        }
     } else {
         writeln!(output, "Entry: unavailable")?;
     }
