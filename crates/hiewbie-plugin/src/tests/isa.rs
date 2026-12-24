@@ -33,6 +33,7 @@ const S390: &[u8] = include_bytes!("../../../../plugins/s390/s390.hxe");
 const EBPF: &[u8] = include_bytes!("../../../../plugins/ebpf/ebpf.hxe");
 const EBC: &[u8] = include_bytes!("../../../../plugins/ebc/ebc.hxe");
 const MOS6502: &[u8] = include_bytes!("../../../../plugins/mos6502/mos6502.hxe");
+const GAMEBOY: &[u8] = include_bytes!("../../../../plugins/gameboy/gameboy.hxe");
 const IA64: &[u8] = include_bytes!("../../../../plugins/ia64/ia64.hxe");
 const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
@@ -45,7 +46,7 @@ fn plugin(bytes: &[u8]) -> Arc<Plugin> {
 }
 
 /// An editor in Code on raw `bytes` at `base`, with a profile of the plugin's
-/// first decoder, or with `decoder.profile`.
+/// first decoder, or with `decoder.profile`. `-` is a decoder without profiles.
 fn raw(plugin: &Arc<Plugin>, bytes: Vec<u8>, base: u64, cpu: &str) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
     load(&mut editor, vec![plugin.clone()]);
@@ -65,10 +66,10 @@ fn raw(plugin: &Arc<Plugin>, bytes: Vec<u8>, base: u64, cpu: &str) -> Editor<Mem
         .profiles
         .iter()
         .find(|declared| declared.name.local() == cpu)
-        .map(|declared| CpuProfile::Contributed(declared.name))
-        .unwrap();
+        .map(|declared| CpuProfile::Contributed(declared.name));
+    assert_eq!(cpu.is_none(), architecture.profiles.is_empty());
     editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
-    editor.dispatch(Command::SetCpuProfile(Some(cpu))).unwrap();
+    editor.dispatch(Command::SetCpuProfile(cpu)).unwrap();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     editor
 }
@@ -216,6 +217,7 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (IA64, "ia64.itanium", &template, "#UD", 16),
         (EBPF, "v4", &lddw, "#UD", 8),
         (MIPS, "mips64r6", &[0, 0, 0, 0x74], "#UD", 4),
+        (GAMEBOY, "-", &[0xd3, 2], "#UD", 1),
         (MOS6502, "6502", &[0x80, 2], "#UD", 1),
         (MOS6502, "65c02", &[0x44, 2], "#UD", 2),
         // What only the decoder does not know.
@@ -240,6 +242,8 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (ALPHA, "ev6", &[0, 0], "#TRUNC", 2),
         (EBPF, "v4", &[0x95, 0], "#TRUNC", 2),
         (EBC, "vm1", &[4], "#TRUNC", 1),
+        (GAMEBOY, "-", &[0xc3, 0], "#TRUNC", 2),
+        (GAMEBOY, "-", &[0xcb], "#TRUNC", 1),
         (MOS6502, "6502", &[0x4c, 0], "#TRUNC", 2),
         (IA64, "ia64.itanium", &[0, 0, 0], "#TRUNC", 3),
     ] {
@@ -2317,6 +2321,41 @@ fn a_reference_search_finds_6502_calls_branches_and_data() {
     editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
     let hit = |at: u64| (at, "Memory".to_owned(), 3);
     assert_eq!(references(&mut editor, 4096), vec![hit(0), hit(3)]);
+}
+
+#[test]
+fn sm83_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/sm83-decode.tsv");
+    assert_eq!(vectors_at(0x150, GAMEBOY, table), 596);
+}
+
+#[test]
+fn a_raw_game_boy_image_has_the_addresses_of_its_base() {
+    // A bank without a cartridge header: CALL, JR back, RST and JP (HL).
+    let code = [0xcd, 5, 0x40, 0x18, 0xfe, 0xc9, 0xff, 0xe9, 0xc3, 0, 0xc0];
+    let mut editor = raw(&plugin(GAMEBOY), code.to_vec(), 0x4000, "-");
+    let expected = [
+        (0x4000, "CALL $4005"),
+        (0x4003, "JR $4003"),
+        (0x4005, "RET"),
+        (0x4006, "RST $38"),
+        (0x4007, "JP (HL)"),
+        (0x4008, "JP $C000"),
+    ];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 6), expected);
+    let _ = editor.code_rows(1).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor().get(), 5);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor().get(), 0);
+    // The image has no byte at 0038h, at HL or at C000h.
+    for at in [6, 7, 8] {
+        editor.dispatch(Command::Goto(FileOffset::new(at))).unwrap();
+        let _ = editor.code_rows(1).unwrap();
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        assert_eq!(editor.cursor().get(), at);
+    }
 }
 
 #[test]

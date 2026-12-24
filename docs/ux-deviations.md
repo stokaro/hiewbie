@@ -2043,6 +2043,26 @@ file. Without a plugin nothing changes.
 [`a_decoder_asks_for_its_file_in_the_file_name_window`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25.
 
+## DEC-20
+
+**Pending** for [#981](https://github.com/stokaro/hiewbie/issues/981). Load the
+[`gameboy` plugin](../plugins/gameboy/README.md) and open a Game Boy cartridge in Hex
+at 80×25. HIEW 8.63 has no SM83 decoder and shows such a file as bytes with file
+offsets. Hiewbie shows `GB` in the title and the CPU addresses, as
+[MAP-02](#map-02) decided for a file with an address map.
+
+- Code has the syntax of Pan Docs, as in `LDH ($FF44),A` and `LD (HL+),A`. The rows,
+  colors and keys are those of the other plugins ([DEC-17](#dec-17)).
+- A call into 4000h to 7FFFh has a key only while a bank is selected there.
+- F8 opens a gray window with the cartridge header, and F6 a cyan table of the banks,
+  in the forms of [EXT-01](#ext-01) and [NES-02](#nes-02). F4 goes to the header,
+  F5 to the entry in the current mode, and Enter in the table selects a bank. A `!`
+  marks a wrong checksum.
+
+Without the plugin nothing changes. The
+[terminal tests](../crates/hiewbie/src/terminal/gameboy_tests.rs) check Code and both
+windows at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

@@ -1,0 +1,22 @@
+[package]
+name = "hiewbie-gameboy"
+description = "Game Boy cartridges for hiewbie: SM83 decoder, CPU address map and F8 header screens"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

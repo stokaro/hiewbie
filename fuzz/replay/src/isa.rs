@@ -11,6 +11,8 @@ mod alpha;
 mod ebc;
 #[path = "../../../plugins/ebpf/src/decode.rs"]
 mod ebpf;
+#[path = "../../../plugins/gameboy/src/decode.rs"]
+mod gameboy;
 #[path = "../../../plugins/ia64/src/decode.rs"]
 mod ia64;
 #[path = "../../../plugins/loongarch/src/decode.rs"]
@@ -38,7 +40,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 14] = [
+const DECODERS: [Decoder; 15] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -123,6 +125,13 @@ const DECODERS: [Decoder; 14] = [
         profile: |_, _, _, _| -1,
         longest: hiewbie_mos6502_decoder::LONGEST,
         profiles: 5,
+    },
+    Decoder {
+        decode: gameboy::decode,
+        // The Game Boy and the Game Boy Color have the same instructions.
+        profile: |_, _, _, _| -1,
+        longest: 3,
+        profiles: 0,
     },
 ];
 

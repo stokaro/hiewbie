@@ -6,6 +6,8 @@ use hiewbie_core::extensions::{Artifact, MAX_ARTIFACT_BYTES, MAX_MODULE_BYTES, p
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "../../../tests/fixtures/gameboy_images.rs"]
+mod gameboy_images;
 #[path = "support/http_server.rs"]
 mod http_server;
 #[path = "../../../tests/fixtures/isa_images.rs"]
@@ -2810,6 +2812,59 @@ fn a_raw_6502_image_decodes_headless_with_the_chosen_processor() {
         let text = String::from_utf8(output.stdout).unwrap();
         assert!(text.contains(expected), "{expected}\n{text}");
     }
+}
+
+#[test]
+fn a_game_boy_cartridge_has_its_code_banks_and_header_headless() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let mut image = gameboy_images::cartridge(1, 4);
+    fs::write(root.join("demo.gb"), &image).unwrap();
+    image[0x14d] ^= 1;
+    fs::write(root.join("wrong.gb"), &image).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/gameboy/gameboy.hxe");
+    let run = |options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.push("--contribution");
+        arguments.extend(options);
+        invoke(root, &arguments)
+    };
+    for (options, expected) in [
+        (
+            &["decoder", "--entry", "--count", "2", "demo.gb"][..],
+            "FO 0000000000000100 0100  00      NOP\n\
+             FO 0000000000000101 0101  C35001  JP $0150  -> jump 0150\n",
+        ),
+        (
+            &["decoder", "--address", "150", "--count", "5", "wrong.gb"],
+            "FO 0000000000000150 0150  CD0040  CALL $4000  -> call 4000\n\
+             FO 0000000000000153 0153  CD6001  CALL $0160  -> call 0160\n\
+             FO 0000000000000156 0156  E044    LDH ($FF44),A  -> write FF44\n\
+             FO 0000000000000158 0158  22      LD (HL+),A\n\
+             FO 0000000000000159 0159  CB37    SWAP A\n",
+        ),
+        (
+            &["decoder", "--bank", "0:3", "--address", "4000", "demo.gb"],
+            "FO 000000000000C000 4000  3E03    LD A,$03\n",
+        ),
+        (
+            &["address-map", "--bank", "0:2", "demo.gb"],
+            "4000-7FFF  FO 0000000000008000  slot 0  rx\n",
+        ),
+        (&["format-view", "wrong.gb"], "WRONG, the bytes give "),
+    ] {
+        let output = run(options);
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+    let output = run(&["decoder", "--address", "4000", "demo.gb"]);
+    assert!(!output.status.success());
+    let reason = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        reason.contains("address 4000 has no file bytes in the address map of Game Boy CPU"),
+        "{reason}"
+    );
 }
 
 #[test]
