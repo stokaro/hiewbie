@@ -286,6 +286,10 @@ retains the warning, and headless HEM output includes it in `notes`.
   [rules for a map beside a file](annotations.md#linker-map-beside-a-pe-file).
   The default is `ask`. The `hiew-8.63` profile uses `never`, because HIEW
   8.63 reads no map on its own ([H22-20](ux-deviations.md#h22-20)).
+- `confirm_longer_instruction` is a boolean, on by default and off in
+  `hiew-8.63`. When it is on, the [Decode assembler](commands.md#decode-assembler)
+  asks before an instruction that is longer than the old one overwrites the
+  bytes after it ([H20-03](ux-deviations.md#h20-03)).
 - `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional
   `code_colors` sets the DOS-byte values `number`, `memory`, and `name`.
 - `hem_directory` names the folder that F11 scans for original `.hem` modules.

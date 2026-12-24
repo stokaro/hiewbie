@@ -32,12 +32,18 @@ fn intel_formatter() -> IntelFormatter {
     formatter
 }
 
+/// Assembler text that comes from the encoded operands.
+pub(crate) enum X86Source {
+    Vex(String),
+    Legacy(String),
+}
+
 /// Prefill VEX instructions and SSE comparisons from their encoded operands.
 /// Use encoded displacements for RIP- and EIP-relative memory operands.
 pub(crate) fn x86_assembly_source(
     mode: DecodeMode,
     instruction: &DecodedInstruction,
-) -> Option<String> {
+) -> Option<X86Source> {
     let bytes = instruction.bytes();
     let decoded = Decoder::with_ip(
         mode.bitness(),
@@ -82,48 +88,12 @@ pub(crate) fn x86_assembly_source(
     } else {
         formatter.format(&decoded, &mut text);
     }
-    Some(text.finish())
-}
-
-/// Retain a stored LIG variant when the assembled instruction differs only in VEX.L.
-pub(crate) fn x86_stored_vex_length_variant(
-    mode: DecodeMode,
-    instruction: &DecodedInstruction,
-    candidates: &[Vec<u8>],
-) -> Option<Vec<u8>> {
-    let bytes = instruction.bytes();
-    let length_byte = match bytes.first()? {
-        0xc5 => 1,
-        0xc4 => 2,
-        _ => return None,
-    };
-    const VEX_L: u8 = 0x04;
-    if bytes.get(length_byte)? & VEX_L == 0 {
-        return None;
-    }
-
-    let decoded = Decoder::with_ip(
-        mode.bitness(),
-        bytes,
-        instruction.address.get(),
-        DecoderOptions::NONE,
-    )
-    .decode();
-    if decoded.len() != bytes.len()
-        || decoded.encoding() != EncodingKind::VEX
-        || !decoded.code().op_code().is_lig()
-    {
-        return None;
-    }
-
-    let mut canonical = bytes.to_vec();
-    canonical[length_byte] &= !VEX_L;
-    if candidates.contains(&canonical) && !candidates.iter().any(|candidate| candidate == bytes) {
-        canonical[length_byte] |= VEX_L;
-        Some(canonical)
+    let text = text.finish();
+    Some(if encoding == EncodingKind::VEX {
+        X86Source::Vex(text)
     } else {
-        None
-    }
+        X86Source::Legacy(text)
+    })
 }
 
 fn format_register_destination(

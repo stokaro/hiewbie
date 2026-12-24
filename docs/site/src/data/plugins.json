@@ -900,6 +900,19 @@
    ]
   },
   {
+   "id": "w65816",
+   "name": "WDC 65C816 and Sony SPC700",
+   "summary": [
+    {
+     "text": "w65816.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/w65816/w65816.hxe"
+    },
+    {
+     "text": " decodes code of the WDC 65C816 and of the Sony SPC700 in hiewbie: the main processor and the sound processor of the Super Nintendo, and the processor of the Apple IIGS."
+    }
+   ]
+  },
+  {
    "id": "z80",
    "name": "Zilog Z80 and Intel 8080",
    "summary": [
@@ -1748,6 +1761,26 @@
     {
      "id": "ia64",
      "path": "plugins/ia64"
+    }
+   ]
+  },
+  {
+   "key": "context",
+   "value": [
+    {
+     "text": "instruction set and a number of bytes"
+    }
+   ],
+   "does": [
+    {
+     "text": "The decoder sees this many bytes in front of the instructions, up to 1,024."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#bytes-in-front-of-the-window",
+   "usedBy": [
+    {
+     "id": "w65816",
+     "path": "plugins/w65816"
     }
    ]
   },

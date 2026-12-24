@@ -312,7 +312,7 @@ fn hiew_decode_seeds_comparison_predicates_and_mask_destination_width() {
 
     let cases: &[(DecodeMode, &[u8], &str)] = &[
         (X86_16, &[0x0f, 0xc2, 0xca, 0x05], "cmpnltps xmm1,xmm2"),
-        (X86_16, &[0x0f, 0xc2, 0xca, 0xfd], "cmpps xmm1,xmm2,0xfd"),
+        (X86_16, &[0x0f, 0xc2, 0xca, 0xfd], "cmpps xmm1,xmm2,0FD"),
         (
             X86_32,
             &[0xc5, 0xe8, 0xc2, 0xcb, 0x3d],
@@ -360,7 +360,9 @@ fn hiew_decode_seeds_comparison_predicates_and_mask_destination_width() {
         let mut editor = raw(&original, mode, false).with_hiew_x86_decode();
         editor.dispatch(Command::BeginEdit).unwrap();
         let (_, seeded) = editor.assembly_site().unwrap();
-        assert_eq!(seeded.text, source);
+        // The row of a legacy instruction pads its mnemonic.
+        let words: Vec<_> = seeded.text.split_whitespace().collect();
+        assert_eq!(words.join(" "), source);
         let candidates = editor.assemble_at_cursor(&seeded.text).unwrap();
         let choice = candidates
             .iter()
@@ -389,7 +391,6 @@ fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
     let mut editor = raw(&original, DecodeMode::X86_32, false);
     editor.dispatch(Command::BeginEdit).unwrap();
     for (span, candidate) in [
-        (AssemblySpan::CurrentInstruction, 0),
         (AssemblySpan::Explicit(0), 0),
         (AssemblySpan::Explicit(4), 0),
         (AssemblySpan::Explicit(8), 0),
@@ -1069,4 +1070,149 @@ fn relative_patch_boundaries_use_the_reviewed_pc() {
         );
     }
     assert_eq!(editor.document().generation(), 0);
+}
+
+/// The first instructions of each opcode with several ModR/M bytes and prefixes.
+fn instruction_samples() -> Vec<u8> {
+    let mut data = Vec::new();
+    for prefix in [
+        &[][..],
+        &[0x66],
+        &[0x67],
+        &[0xf2],
+        &[0xf3],
+        &[0xf0],
+        &[0x3e],
+        &[0x48],
+    ] {
+        for escape in [&[][..], &[0x0f]] {
+            for opcode in 0..=255 {
+                for modrm in [0x05, 0x4d, 0xc1, 0xe8] {
+                    let mut bytes = [prefix, escape, &[opcode, modrm]].concat();
+                    bytes.extend([0x24, 0x10, 0x20, 0x00, 0x01, 0x02, 0x03, 0x04]);
+                    bytes.resize(SAMPLE, 0x90);
+                    data.extend(bytes);
+                }
+            }
+        }
+    }
+    data
+}
+
+const SAMPLE: usize = 24;
+
+#[test]
+fn the_text_of_every_instruction_gives_its_stored_bytes() {
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let data = instruction_samples();
+        let mut editor = raw(&data, mode, false).with_hiew_x86_decode();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let mut decoded = 0;
+        for at in (0..data.len()).step_by(SAMPLE) {
+            editor
+                .dispatch(Command::Goto(FileOffset::new(at as u64)))
+                .unwrap();
+            let (_, site) = editor.assembly_site().unwrap();
+            if site.text.is_empty() {
+                continue;
+            }
+            decoded += 1;
+            assert!(!site.text.contains(" short "), "{mode} {}", site.text);
+            let choices = editor.assemble_patch_candidates(&site.text);
+            assert!(
+                choices.is_ok_and(|choices| choices.iter().any(|bytes| bytes == site.bytes())),
+                "{mode} {:02X?} {}",
+                site.bytes(),
+                site.text
+            );
+        }
+        assert!(decoded > 5000, "{mode} {decoded}");
+    }
+}
+
+#[test]
+fn a_changed_branch_target_assembles_in_the_text_of_the_row() {
+    // The file starts at address 1000.
+    for (stored, text, changed, expected) in [
+        (
+            &[0x74, 0x10][..],
+            "jz           000001012",
+            "jz 000001020",
+            &[0x74, 0x1e][..],
+        ),
+        (
+            &[0xeb, 0x12],
+            "jmps         000001014",
+            "jmps 000001020",
+            &[0xeb, 0x1e],
+        ),
+        (
+            &[0xe9, 0x2f, 0x12, 0, 0],
+            "jmp          000002234",
+            "jmp 000002235",
+            &[0xe9, 0x30, 0x12, 0, 0],
+        ),
+        (
+            &[0xe8, 0x2f, 0x12, 0, 0],
+            "call         000002234",
+            "call 000002235",
+            &[0xe8, 0x30, 0x12, 0, 0],
+        ),
+    ] {
+        let mut data = stored.to_vec();
+        data.resize(0x2000, 0xcc);
+        let mut editor = raw(&data, DecodeMode::X86_32, false).with_hiew_x86_decode();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        assert_eq!(editor.assembly_site().unwrap().1.text, text);
+        assert_eq!(
+            editor.assemble_patch_candidates(changed).unwrap()[0],
+            expected
+        );
+    }
+
+    // A target below 10 has all nine digits too, unlike a memory operand.
+    let mut editor = raw(
+        &[0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3],
+        DecodeMode::X86_32,
+        false,
+    );
+    editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0)))
+        .unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    assert_eq!(
+        editor.assembly_site().unwrap().1.text,
+        "jmps         000000005"
+    );
+}
+
+#[test]
+fn a_longer_instruction_overwrites_the_bytes_that_follow() {
+    let original = [0x90, 0x40, 0x41, 0x42, 0x43, 0x44];
+    let mut editor = raw(&original, DecodeMode::X86_32, false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let preview = |editor: &mut Editor<_>, source: &str| {
+        editor.preview_assembly_patch(
+            source,
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+    };
+    assert_eq!(preview(&mut editor, "nop").unwrap().following(), 0);
+    let patch = preview(&mut editor, "jmp 1010").unwrap();
+    assert_eq!(patch.following(), 4);
+    assert_eq!(patch.original(), &original[..5]);
+    editor.apply_assembly_patch(&patch).unwrap();
+    // The file keeps its size, and one Undo restores every byte.
+    assert_eq!(logical(&mut editor), [0xe9, 0x0b, 0, 0, 0, 0x44]);
+    assert_eq!(editor.cursor(), FileOffset::new(5));
+    let error = preview(&mut editor, "jmp 1010").unwrap_err().to_string();
+    assert!(
+        error.contains("The instruction needs 5 bytes. The file ends after 1."),
+        "{error}"
+    );
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), original);
+    assert!(!editor.document().is_dirty());
 }

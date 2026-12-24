@@ -318,11 +318,14 @@ In Hex or Decode use F3 to enter editing. Hex edits either the high or low
 nibble immediately; Arrow Left/Right selects a nibble and Tab switches to the
 ASCII column. Backspace restores an incomplete current byte or the previous
 completed byte. The viewport rows remain mounted while changed cells update.
-In Decode, Enter, F2, or Tab
-opens the assembler. Review the selected encoding and its before-and-after
-bytes, then choose **Apply** to stage one undoable overwrite. To apply a
-longer encoding, increase **Span (bytes)** explicitly. A shorter encoding
-preserves the remainder unless you select **Pad with NOPs**.
+In Decode, the digits edit the bytes of a row in the same way. Arrow Up/Down
+goes to the next instruction, and the rows stay in place, so the result remains
+visible. Enter, F2, or Tab opens the assembler. Enter in its field stages one
+undoable overwrite and opens the field for the next instruction. A longer
+instruction first asks **Overwrite the next 4 bytes?**. Y and N answer.
+**Preview** shows the before-and-after bytes with a choice of the encoding and
+the **Span (bytes)**. A shorter encoding preserves the remainder unless you
+select **Pad with NOPs** there.
 Insert switches Hex editing between overwrite and insertion. F2 **PutBlk**
 opens structural controls for repeated-byte insertion, checked deletion,
 confirmed truncation, and fixed-block deletion. Shift+F5/Shift+F6 copy or move

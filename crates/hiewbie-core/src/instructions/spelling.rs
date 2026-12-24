@@ -354,6 +354,32 @@ impl<'a> X86Spelling<'a> {
 }
 
 impl DecodedInstruction {
+    /// The row as HIEW 8.63 puts it into the assembler field: without the
+    /// character comment, and with the number of a direct destination.
+    pub(crate) fn assembly_text(&self, mode: DecodeMode) -> String {
+        let spelling = X86Spelling::new(self, Some(mode));
+        if let Some(repeated) = spelling.repeated {
+            return repeated;
+        }
+        let mut text = format!("{}{}", spelling.lock, spelling.name);
+        if !spelling.has_operands() {
+            return text;
+        }
+        text = format!("{text:<12} ");
+        if let Some(target) = self.direct_branch.filter(|_| self.x86_far_branch.is_none()) {
+            text.push_str(&address_digits(target.address.get()));
+            return text;
+        }
+        let mut comment = false;
+        spelling.write_operands(OperandNames::default(), |kind, part| {
+            comment |= kind == OperandKind::Punctuation && part == " ;";
+            if !comment {
+                text.push_str(part);
+            }
+        });
+        text
+    }
+
     /// Use one space between the operation and its operands. The caller
     /// appends the current target key when the branch has a destination.
     pub(crate) fn mask_text(&self, mode: DecodeMode, mapped: bool) -> Cow<'_, str> {
@@ -562,10 +588,17 @@ fn hex_literal(digits: &str) -> String {
 fn absolute_operand(address: u64, short: bool) -> String {
     if address < 10 {
         address.to_string()
-    } else if address > u64::from(u32::MAX) {
-        format!("{:08X}`{:08X}", address >> 32, address as u32)
     } else if short && address <= u64::from(u16::MAX) {
         format!("{address:05X}")
+    } else {
+        address_digits(address)
+    }
+}
+
+/// Nine digits, or two groups of eight above 4 GiB.
+fn address_digits(address: u64) -> String {
+    if address > u64::from(u32::MAX) {
+        format!("{:08X}`{:08X}", address >> 32, address as u32)
     } else {
         format!("{address:09X}")
     }

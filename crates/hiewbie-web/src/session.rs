@@ -26,7 +26,7 @@ use hiewbie_core::strings::{
 };
 use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BlockPlacement, BlockTransfer,
-    BookmarkCommand, BookmarkMark, BookmarkViewport, ByteSource, Command, CommandScript,
+    BookmarkCommand, BookmarkMark, BookmarkViewport, ByteSource, CodeRow, Command, CommandScript,
     CursorOffsetTarget, Document, DocumentRevision, Editor, Effect, EncodedCharacter, FileOffset,
     HexSearchPattern, InstructionSearchStep, IntegerTarget, IntegerWidth, LiteralReplacement,
     MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage, PeChecksumProgress,
@@ -588,6 +588,8 @@ pub(crate) struct FileSetReplacementInput {
     original: Vec<u8>,
 }
 
+/// Bytes of an instruction that a Decode row shows.
+const CODE_BYTES: usize = 8;
 const MAX_FILE_SET_HITS: usize = 4_096;
 const MAX_FILE_SET_REPLACEMENTS: usize = 4_096;
 const MAX_FILE_SET_REPLACEMENT_BYTES: usize = 1024 * 1024;
@@ -872,8 +874,12 @@ struct AssemblyReviewFrame {
     length: usize,
     candidates: Vec<String>,
     comparison: Option<String>,
+    /// How many bytes behind the current instruction it overwrites.
+    following: usize,
     error: Option<String>,
     applied: bool,
+    /// The written instruction has bytes behind it.
+    more: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1549,6 +1555,8 @@ pub(crate) struct Session<S: ByteSource> {
     columns: usize,
     rows: usize,
     low_nibble: bool,
+    /// Where the rows of the last Decode page start.
+    code_page: Vec<u64>,
     ascii_input: bool,
     text_options: TextOptions,
     text_detection: Option<TextDetectionFrame>,
@@ -1647,6 +1655,7 @@ impl<S: ByteSource> Session<S> {
             columns: 80,
             rows: 22,
             low_nibble: false,
+            code_page: Vec::new(),
             ascii_input: false,
             text_options: TextOptions::default(),
             text_detection: None,
@@ -2567,6 +2576,16 @@ impl<S: ByteSource> Session<S> {
                     let count = if page { self.rows } else { 1 };
                     return self.dispatch(Command::MoveTextRows(direction * count as i64));
                 } else if self.editor.mode() == ViewMode::Code {
+                    if self.editor.is_editing() && !page {
+                        if !row {
+                            return self.dispatch(Command::Move(direction));
+                        }
+                        self.low_nibble = false;
+                        if let Some(target) = self.neighbor_code_row(direction) {
+                            let cursor = self.editor.cursor().get();
+                            return self.dispatch(Command::Move(target as i64 - cursor as i64));
+                        }
+                    }
                     let count = if page { self.rows as i32 } else { 1 };
                     Command::MoveCode(direction as i32 * count)
                 } else {
@@ -2587,7 +2606,7 @@ impl<S: ByteSource> Session<S> {
             Request::Redo => Command::Redo,
             Request::Restore => Command::RestoreByte,
             Request::RestorePrevious
-                if self.editor.mode() == ViewMode::Hex && !self.ascii_input && self.low_nibble =>
+                if self.editor.mode() != ViewMode::Text && !self.ascii_input && self.low_nibble =>
             {
                 self.capture_viewport();
                 self.editor.dispatch(Command::RestoreByte)?;
@@ -2602,7 +2621,7 @@ impl<S: ByteSource> Session<S> {
             }
             Request::InputNibble { low } => {
                 if self.editor.is_editing()
-                    && self.editor.mode() == ViewMode::Hex
+                    && self.editor.mode() != ViewMode::Text
                     && !self.ascii_input
                 {
                     self.low_nibble = low;
@@ -2663,10 +2682,8 @@ impl<S: ByteSource> Session<S> {
             {
                 return self.write_text_character(self.extensions.typed(input));
             }
-            Request::Key { input }
-                if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex =>
-            {
-                if self.ascii_input {
+            Request::Key { input } if self.editor.is_editing() => {
+                if self.ascii_input && self.editor.mode() == ViewMode::Hex {
                     if !matches!(input, ' '..='~') {
                         return Ok(());
                     }
@@ -2772,7 +2789,16 @@ impl<S: ByteSource> Session<S> {
                 ))?;
                 review.view.comparison = None;
                 match self.editor.apply_assembly_patch(&patch) {
-                    Ok(()) => review.view.applied = true,
+                    Ok(()) => {
+                        review.view.applied = true;
+                        // Written between two row starts, it opens the page.
+                        let start = patch.range().offset.get();
+                        let end = start + patch.replacement().len() as u64;
+                        review.view.more = end < self.editor.document().len();
+                        if !self.code_page.contains(&start) {
+                            self.code_page = vec![start];
+                        }
+                    }
                     Err(error) => review.view.error = Some(error.to_string()),
                 }
                 return Ok(());
@@ -5435,6 +5461,7 @@ impl<S: ByteSource> Session<S> {
             hex_bytes(before),
             hex_bytes(&after)
         ));
+        view.following = patch.following();
         Ok(patch)
     }
 
@@ -5468,6 +5495,8 @@ impl<S: ByteSource> Session<S> {
         if self.editor.is_editing() && self.editor.mode() == ViewMode::Hex {
             let ascii = hit.column == PointerColumn::Ascii;
             self.ascii_input = ascii;
+            self.low_nibble = hit.column == PointerColumn::Low;
+        } else if self.editor.is_editing() && self.editor.mode() == ViewMode::Code {
             self.low_nibble = hit.column == PointerColumn::Low;
         }
         Ok(())
@@ -6322,11 +6351,85 @@ impl<S: ByteSource> Session<S> {
             .is_some_and(|range| overlaps_bytes(range, offset, len))
     }
 
+    /// The rows of Decode. The row of the cursor is the first one. During an
+    /// edit the page stays in place while the cursor is on it, so the result of
+    /// an edit remains visible.
+    fn code_rows(&mut self) -> Result<Vec<CodeRow>, hiewbie_core::Error> {
+        let cursor = self.editor.cursor();
+        let contains = |row: &CodeRow| {
+            (row.offset.get()..row.offset.get() + row.instruction.length as u64)
+                .contains(&cursor.get())
+        };
+        let mut rows = Vec::new();
+        if self.editor.is_editing()
+            && let Some(top) = self.code_page.first().copied()
+            && top <= cursor.get()
+        {
+            rows = self.editor.code_viewport(FileOffset::new(top), self.rows)?;
+            // The next row after the page scrolls it by one row.
+            if let [_, second, .., last] = rows.as_slice()
+                && last.offset.get() + last.instruction.length as u64 == cursor.get()
+            {
+                rows = self.editor.code_viewport(second.offset, self.rows)?;
+            }
+        }
+        if !rows.iter().any(contains) {
+            rows = self.editor.code_viewport(cursor, self.rows)?;
+        }
+        self.code_page = rows.iter().map(|row| row.offset.get()).collect();
+        Ok(rows)
+    }
+
+    /// The row before or after the one that holds the cursor on the last page.
+    fn neighbor_code_row(&self, direction: i64) -> Option<u64> {
+        let cursor = self.editor.cursor().get();
+        let after = self.code_page.partition_point(|&start| start <= cursor);
+        if direction > 0 {
+            self.code_page.get(after).copied()
+        } else {
+            self.code_page.get(after.checked_sub(2)?).copied()
+        }
+    }
+
+    /// The bytes of a Decode row during an edit, with the caret on one digit.
+    fn code_byte_cells(&self, row: &CodeRow) -> Vec<Cell> {
+        let start = row.offset.get();
+        let bytes = row.instruction.bytes();
+        let cursor = self.editor.cursor().get();
+        let selected = cursor
+            .checked_sub(start)
+            .map(|index| index as usize)
+            .filter(|&index| index < bytes.len());
+        let first = selected.map_or(0, |index| (index + 1).saturating_sub(CODE_BYTES));
+        let mut cells = Vec::with_capacity(CODE_BYTES + 2);
+        let mut shown = 0;
+        for (index, &byte) in bytes.iter().enumerate().skip(first).take(CODE_BYTES) {
+            let offset = start + index as u64;
+            let high = format!("{:X}", byte >> 4);
+            let low = format!("{:X}", byte & 15);
+            shown += 1;
+            if selected == Some(index) {
+                let (left, right) = if self.low_nibble {
+                    (Style::Changed, Style::Caret)
+                } else {
+                    (Style::Caret, Style::Plain)
+                };
+                cells.push(cell(high, left).at(offset, PointerColumn::High));
+                cells.push(cell(low, right).at(offset, PointerColumn::Low));
+            } else {
+                let style = self.byte_style(offset, false);
+                cells.push(cell(format!("{high}{low}"), style).at(offset, PointerColumn::High));
+            }
+        }
+        cells.push(cell(" ".repeat(2 * (CODE_BYTES - shown)), Style::Plain));
+        cells
+    }
+
     fn code_lines(
         &mut self,
     ) -> Result<(Vec<Vec<Cell>>, Vec<BranchActionFrame>), hiewbie_core::Error> {
         let current = self.editor.cursor();
-        let rows = self.editor.code_viewport(current, self.rows)?;
+        let rows = self.code_rows()?;
         let branches = rows
             .iter()
             .flat_map(|row| {
@@ -6409,13 +6512,7 @@ impl<S: ByteSource> Session<S> {
                 // The name of an external destination takes the place of the mark.
                 let outside = row.branch_outside_file && row.external_branch.is_none();
                 let label = label.unwrap_or(if outside { 'X' } else { ' ' });
-                let bytes = instruction
-                    .bytes()
-                    .iter()
-                    .take(8)
-                    .map(|byte| format!("{byte:02X}"))
-                    .collect::<String>();
-                let style = if row.offset == current {
+                let style = if row.offset == current && !self.editor.is_editing() {
                     Style::Selected
                 } else if self.block_overlaps(row.offset.get(), 1) {
                     Style::Marked
@@ -6423,10 +6520,22 @@ impl<S: ByteSource> Session<S> {
                     self.annotation_style(row.offset).unwrap_or(Style::Plain)
                 };
                 let context = if row.thumb_it_unknown { "IT? " } else { "" };
-                let line = format!(
-                    " {address}:{joint}{bytes:<16} {label}  {context}{}",
-                    self.editor.code_text(&row)
-                );
+                let text = self.editor.code_text(&row);
+                if self.editor.is_editing() {
+                    let start = row.offset.get();
+                    let at = |text: String| cell(text, style).at(start, PointerColumn::Byte);
+                    let mut cells = vec![at(format!(" {address}:{joint}"))];
+                    cells.extend(self.code_byte_cells(&row));
+                    cells.push(at(format!(" {label}  {context}{text}")));
+                    return cells;
+                }
+                let bytes = instruction
+                    .bytes()
+                    .iter()
+                    .take(CODE_BYTES)
+                    .map(|byte| format!("{byte:02X}"))
+                    .collect::<String>();
+                let line = format!(" {address}:{joint}{bytes:<16} {label}  {context}{text}");
                 vec![cell(line, style).at(row.offset.get(), PointerColumn::Byte)]
             })
             .collect();
@@ -7106,6 +7215,59 @@ mod tests {
                 text.iter().any(|line| line.contains(expected)),
                 "{expected}: {text:#?}"
             );
+        }
+    }
+
+    #[test]
+    fn browser_decodes_raw_65816_and_spc700_images_with_the_plugin() {
+        const W65816: &[u8] = include_bytes!("../../../plugins/w65816/w65816.hxe");
+        let image = vec![0xc2, 0x20, 0xa9, 0x34, 0x12, 0x3f, 0, 0x12, 0x2f, 0xf6];
+        let mut session = Session::new(MemorySource::new(image));
+        let set = |id: &str, name: &str, value: &str| {
+            format!(r#"{{"action":"named","id":"{id}","arguments":{{"{name}":"{value}"}}}}"#)
+        };
+        let architecture = |name| set("analysis.set-architecture", "mode", name);
+        request(&mut session, &architecture("w65816.w65816"));
+        assert!(session.frame().request_failed);
+        session.register_extension(W65816);
+        for (name, cpu, expected) in [
+            (
+                "w65816.w65816",
+                Some("w65816.w65816.m8x16"),
+                ["REP #$20", "LDA #$1234 ; M16 by REP", "AND $2F1200,X"],
+            ),
+            (
+                "w65816.spc700",
+                None,
+                ["SBC $12,$34", "CALL !$1200", "BRA $8000"],
+            ),
+        ] {
+            let cpu = cpu.map(|cpu| set("analysis.set-cpu-profile", "profile", cpu));
+            for command in [
+                Some(set("analysis.set-raw-base", "address", "0x8000")),
+                Some(architecture(name)),
+                cpu,
+                Some(r#"{"action":"mode","mode":"decode"}"#.to_owned()),
+            ]
+            .iter()
+            .flatten()
+            {
+                request(&mut session, command);
+                let frame = session.frame();
+                assert!(!frame.request_failed, "{command}: {}", frame.status);
+            }
+            let text: Vec<String> = session
+                .frame()
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect();
+            for expected in expected {
+                assert!(
+                    text.iter().any(|line| line.contains(expected)),
+                    "{expected}: {text:#?}"
+                );
+            }
         }
     }
 
@@ -12006,7 +12168,7 @@ mod tests {
             .assembly_seed
             .unwrap_or_else(|| panic!("{}", frame.status));
         assert_eq!(seed.ticket, 7);
-        assert_eq!(seed.source, "mov eax,[rip-0x4]");
+        assert_eq!(seed.source, "mov          eax,[rip][-4]");
         assert!(session.frame().assembly_seed.is_none());
         assert_eq!(session.editor.cursor(), FileOffset::new(0));
         assert_eq!(session.editor.document().generation(), generation);
@@ -12854,8 +13016,11 @@ mod tests {
         let frame = session.frame();
         assert!(!frame.dirty);
         let review = frame.assembly_review.unwrap();
-        assert!(review.comparison.is_none());
-        assert!(review.error.unwrap().contains("Encoding needs 3 bytes"));
+        assert_eq!(
+            review.comparison.as_deref(),
+            Some("Before\nEB 03 CC\nAfter\n0F 1F 00")
+        );
+        assert_eq!(review.following, 1);
         request(
             &mut session,
             r#"{"action":"assembly_review","ticket":3,"input":"nop","candidate":2,"span":4,"pad":true}"#,
@@ -12870,7 +13035,8 @@ mod tests {
         assert!(!session.frame().dirty);
         request(&mut session, r#"{"action":"assembly_apply","ticket":3}"#);
         let frame = session.frame();
-        assert!(frame.assembly_review.unwrap().applied);
+        let review = frame.assembly_review.unwrap();
+        assert!(review.applied && review.more);
         assert_eq!(frame.cursor, "0000000000000004");
 
         let read = |session: &mut Session<MemorySource>| {
@@ -12888,6 +13054,144 @@ mod tests {
         assert!(!session.frame().dirty);
         request(&mut session, r#"{"action":"redo"}"#);
         assert_eq!(read(&mut session), [0x0f, 0x1f, 0, 0x90, 0x90, 0xc3]);
+    }
+
+    #[test]
+    fn digits_overwrite_bytes_in_a_decode_edit() {
+        let original = [0xb8, 1, 2, 3, 4, 0xc3, 0x90, 0x90];
+        let mut session = Session::new(MemorySource::new(original.to_vec()));
+        request(
+            &mut session,
+            r#"{"action":"resize","columns":120,"rows":4}"#,
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-32"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"key","input":"9"}"#);
+        assert!(!session.frame().dirty);
+        request(&mut session, r#"{"action":"begin"}"#);
+
+        let row = |session: &mut Session<MemorySource>, index: usize| {
+            let frame = session.frame();
+            let cells = &frame.lines[index];
+            let text: String = cells.iter().map(|cell| cell.text.as_str()).collect();
+            let caret: String = cells
+                .iter()
+                .filter(|cell| matches!(cell.style, Style::Caret))
+                .map(|cell| cell.text.as_str())
+                .collect();
+            (text, caret)
+        };
+        let (text, caret) = row(&mut session, 0);
+        assert!(text.contains(" 00000000: B801020304 "), "{text}");
+        assert_eq!(caret, "B");
+
+        // One digit changes half of the byte and keeps the cursor there.
+        request(&mut session, r#"{"action":"key","input":"9"}"#);
+        let frame = session.frame();
+        assert!(frame.dirty && frame.low_nibble);
+        assert_eq!(frame.cursor, "0000000000000000");
+        let (text, caret) = row(&mut session, 0);
+        assert!(text.contains(" 00000000: 98 "), "{text}");
+        assert_eq!(caret, "8");
+        request(&mut session, r#"{"action":"key","input":"x"}"#);
+        request(&mut session, r#"{"action":"key","input":"0"}"#);
+
+        // The page stays, so the result is visible above the cursor.
+        assert_eq!(session.frame().cursor, "0000000000000001");
+        assert!(row(&mut session, 0).0.contains(" 00000000: 90 "));
+        let (text, caret) = row(&mut session, 1);
+        assert!(text.contains(" 00000001: 0102 "), "{text}");
+        assert_eq!(caret, "0");
+
+        // Left and Right go by bytes, Up and Down go by instructions.
+        request(
+            &mut session,
+            r#"{"action":"move","direction":1,"row":false,"page":false}"#,
+        );
+        assert_eq!(session.frame().cursor, "0000000000000002");
+        assert_eq!(row(&mut session, 1).1, "0");
+        request(
+            &mut session,
+            r#"{"action":"move","direction":1,"row":true,"page":false}"#,
+        );
+        assert_eq!(session.frame().cursor, "0000000000000003");
+        for expected in ["0000000000000001", "0000000000000000"] {
+            request(
+                &mut session,
+                r#"{"action":"move","direction":-1,"row":true,"page":false}"#,
+            );
+            assert_eq!(session.frame().cursor, expected);
+        }
+        // An instruction written inside a row becomes the first row.
+        request(&mut session, r#"{"action":"goto","input":"2"}"#);
+        assert!(row(&mut session, 1).0.contains(" 00000001: 0102 "));
+        request(
+            &mut session,
+            r#"{"action":"assembly_review","ticket":1,"input":"nop","candidate":0,"pad":false}"#,
+        );
+        request(&mut session, r#"{"action":"assembly_apply","ticket":1}"#);
+        request(&mut session, r#"{"action":"assembly_cancel"}"#);
+        assert!(row(&mut session, 0).0.contains(" 00000002: 90 "));
+        assert_eq!(session.frame().cursor, "0000000000000003");
+
+        // No instruction follows one that ends with the file.
+        request(&mut session, r#"{"action":"goto","input":"7"}"#);
+        request(
+            &mut session,
+            r#"{"action":"assembly_review","ticket":2,"input":"int3","candidate":0,"pad":false}"#,
+        );
+        request(&mut session, r#"{"action":"assembly_apply","ticket":2}"#);
+        let review = session.frame().assembly_review.unwrap();
+        assert!(review.applied && !review.more);
+        request(&mut session, r#"{"action":"assembly_cancel"}"#);
+
+        for _ in 0..4 {
+            request(&mut session, r#"{"action":"undo"}"#);
+        }
+        assert!(!session.frame().dirty);
+        request(&mut session, r#"{"action":"goto","input":"0"}"#);
+        assert!(row(&mut session, 0).0.contains(" 00000000: B801020304 "));
+    }
+
+    #[test]
+    fn a_decode_edit_scrolls_by_one_row_and_follows_a_distant_cursor() {
+        let mut session = Session::new(MemorySource::new([0x40, 0x41].repeat(32)));
+        request(
+            &mut session,
+            r#"{"action":"resize","columns":120,"rows":4}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"begin"}"#);
+        let rows = session.frame().lines.len() as u64;
+        let first = |session: &mut Session<MemorySource>| {
+            let text: String = session.frame().lines[0]
+                .iter()
+                .map(|cell| cell.text.as_str())
+                .collect();
+            let address = text.split(':').next().unwrap();
+            u64::from_str_radix(&address[address.len() - 8..], 16).unwrap()
+        };
+        for step in 1..rows + 3 {
+            request(
+                &mut session,
+                r#"{"action":"move","direction":1,"row":true,"page":false}"#,
+            );
+            assert_eq!(
+                first(&mut session),
+                (step + 1).saturating_sub(rows),
+                "{step}"
+            );
+        }
+        request(&mut session, r#"{"action":"goto","input":"30"}"#);
+        assert_eq!(first(&mut session), 0x30);
+        request(
+            &mut session,
+            r#"{"action":"move","direction":-1,"row":true,"page":false}"#,
+        );
+        assert_eq!(first(&mut session), 0x2f);
     }
 
     #[test]

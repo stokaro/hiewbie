@@ -5417,6 +5417,122 @@ fn code_of_a_z80_shows_its_rows_and_follows_calls_and_branches() {
     }
 }
 
+/// Select a decoder of the `w65816` plugin and the address of the first byte.
+fn w65816(image: &[u8], picks: &str, base: &str, (width, height): (u16, u16)) -> Ui<MemorySource> {
+    let mut ui = with_decoder(image, "plugins/w65816/w65816.hxe", 0);
+    control(&mut ui, KeyCode::Char('a'));
+    let picker = screen(&mut ui, width, height);
+    assert!(picker.contains("w65816.w65816"), "{picker}");
+    assert!(picker.contains("w65816.spc700"), "{picker}");
+    for pick in picks.chars() {
+        key(&mut ui, KeyCode::Char(pick));
+    }
+    key(&mut ui, KeyCode::F(4));
+    for digit in base.chars() {
+        key(&mut ui, KeyCode::Char(digit));
+    }
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    ui
+}
+
+#[test]
+fn code_of_a_65816_shows_the_widths_and_follows_calls_and_branches() {
+    // 018000h: 16-bit registers, a loop, a call of the same bank, a call and a
+    // load in another one, which the image does not have, and a routine with
+    // the widths of the profile.
+    let image = [
+        0xc2, 0x30, 0xa9, 0x34, 0x12, 0xa2, 0xff, 0x01, 0xca, 0xd0, 0xfd, 0x20, 0x18, 0x80, 0x22,
+        0x56, 0x34, 0x12, 0xaf, 0x1b, 0x80, 0x01, 0x80, 0xe8, 0xa9, 0x05, 0x60, 0x44, 0x22, 0x00,
+    ];
+    for size in [(80, 25), (100, 35)] {
+        let mut ui = w65816(&image, "7", "18000", size);
+        let code = screen(&mut ui, size.0, size.1);
+        for row in [
+            "4REP         #$30",
+            " LDA         #$1234 ; M16 by REP",
+            " LDX         #$01FF ; X16 by REP",
+            "1DEX",
+            " BNE         $8008 --↑1",
+            " JSR         $8018 --↓2",
+            " JSL         $123456",
+            " LDA         $01801B --↓3",
+            " BRA         $8000 --↑4",
+            "2LDA         #$05 ; M8",
+            " RTS",
+            "3MVP         #$00,#$22",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        for (label, target) in [('1', 8), ('2', 0x18)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), target, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+        // The key of a long address opens the byte in Hex.
+        key(&mut ui, KeyCode::Char('3'));
+        assert_eq!(ui.editor.cursor().get(), 0x1b);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        // Another profile changes the rows that no REP is in front of.
+        control(&mut ui, KeyCode::Char('a'));
+        for _ in 0..3 {
+            key(&mut ui, KeyCode::Char('c'));
+        }
+        let picker = screen(&mut ui, size.0, size.1);
+        assert!(picker.contains("M16 X8"), "{picker}");
+        key(&mut ui, KeyCode::Esc);
+        let code = screen(&mut ui, size.0, size.1);
+        assert!(code.contains("LDA         #$6005 ; M16"), "{code}");
+    }
+}
+
+#[test]
+fn code_of_an_spc700_follows_calls_and_shows_the_table_of_tcall() {
+    // FFB0h, the last bytes of the memory: a call, a routine of the upper page,
+    // an entry of the table and a call of an address outside the image.
+    let mut image = vec![0; 0x50];
+    let code = [
+        0x3f, 0xc0, 0xff, 0x4f, 0xc2, 0x01, 0x8f, 0x6c, 0xf2, 0x3f, 0x00, 0x12, 0x2f, 0xf2,
+    ];
+    image[..code.len()].copy_from_slice(&code);
+    image[0x10] = 0x6f;
+    image[0x2e..0x30].copy_from_slice(&[0xc0, 0xff]);
+    for size in [(80, 25), (100, 35)] {
+        let mut ui = w65816(&image, "8", "FFB0", size);
+        let code = screen(&mut ui, size.0, size.1);
+        for row in [
+            "4CALL        !$FFC0 --↓1",
+            " PCALL       $C2 --↓2",
+            " TCALL       0 --↓3*",
+            " MOV         $F2,#$6C",
+            " CALL        !$1200",
+            " BRA         $FFB0 --↑4",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        for (label, target) in [('1', 0x10), ('2', 0x12)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), target, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+        // The word of the table, with the address of the routine.
+        key(&mut ui, KeyCode::Char('3'));
+        assert_eq!(ui.editor.cursor().get(), 0x2e);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor().get(), 0);
+    }
+}
+
 #[test]
 fn code_of_an_8051_shows_its_rows_and_follows_calls_and_branches() {
     // The reset vector, a call of a place outside the file, a jump to itself,

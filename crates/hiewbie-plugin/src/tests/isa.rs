@@ -7,7 +7,8 @@ use std::sync::Arc;
 use hiewbie_core::extensions::Artifact;
 use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{
-    ArmRevision, ContributedName, CpuProfile, DecodeMode, DecodeStatus, DelaySlot,
+    AddressOperand, ArmRevision, ContributedName, CpuProfile, DecodeMode, DecodeRequest,
+    DecodeStatus, DelaySlot,
 };
 use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
@@ -37,6 +38,7 @@ const GAMEBOY: &[u8] = include_bytes!("../../../../plugins/gameboy/gameboy.hxe")
 const GBA: &[u8] = include_bytes!("../../../../plugins/gba/gba.hxe");
 const IA64: &[u8] = include_bytes!("../../../../plugins/ia64/ia64.hxe");
 const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
+const W65816: &[u8] = include_bytes!("../../../../plugins/w65816/w65816.hxe");
 const Z80: &[u8] = include_bytes!("../../../../plugins/z80/z80.hxe");
 const MCS51: &[u8] = include_bytes!("../../../../plugins/mcs51/mcs51.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
@@ -2831,6 +2833,409 @@ fn a_reference_search_finds_arm_and_thumb_branches_and_data() {
     let mut editor = raw(&plugin(GBA), code, 0x300_0000, "thumb.-");
     editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
     let found = vec![hit(0, "Branch", 4), hit(6, "Memory", 2)];
+    assert_eq!(references(&mut editor, 4096), found);
+}
+
+#[test]
+fn w65816_and_spc700_instructions_have_the_text_of_other_tools() {
+    let table = include_str!("../../../../tests/fixtures/w65816-decode.tsv");
+    assert_eq!(vectors_at(0x8000, W65816, table), 3290);
+}
+
+/// The rows from the first byte on, as Code shows them.
+fn shown(editor: &mut Editor<MemorySource>, count: usize) -> Vec<String> {
+    let rows = editor.code_rows(count).unwrap();
+    rows.iter()
+        .map(|row| row.instruction.display_text().into_owned())
+        .collect()
+}
+
+#[test]
+fn the_width_of_a_65816_immediate_comes_from_the_profile() {
+    let plugin = plugin(W65816);
+    let lda = [0xa9, 0x34, 0x12, 0x18];
+    let ldx = [0xa2, 0x34, 0x12, 0x18];
+    for (cpu, bytes, expected) in [
+        ("m8x8", lda, ["LDA #$34 ; M8", "ORA ($18)"]),
+        ("m8x16", lda, ["LDA #$34 ; M8", "ORA ($18)"]),
+        ("m16x8", lda, ["LDA #$1234 ; M16", "CLC"]),
+        ("m16x16", lda, ["LDA #$1234 ; M16", "CLC"]),
+        ("m8x8", ldx, ["LDX #$34 ; X8", "ORA ($18)"]),
+        ("m16x8", ldx, ["LDX #$34 ; X8", "ORA ($18)"]),
+        ("m8x16", ldx, ["LDX #$1234 ; X16", "CLC"]),
+        ("m16x16", ldx, ["LDX #$1234 ; X16", "CLC"]),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0x8000, cpu);
+        assert_eq!(shown(&mut editor, 2), expected, "{cpu}");
+    }
+}
+
+#[test]
+fn rep_and_sep_change_the_widths_of_a_straight_run() {
+    let plugin = plugin(W65816);
+    for (bytes, expected) in [
+        (
+            &[0xc2, 0x20, 0xa9, 0x34, 0x12, 0xa2, 0x05, 0x60][..],
+            &[
+                "REP #$20",
+                "LDA #$1234 ; M16 by REP",
+                "LDX #$05 ; X8",
+                "RTS",
+            ][..],
+        ),
+        (
+            &[0xc2, 0x30, 0xa0, 0, 1, 0xe2, 0x20, 0xc9, 7, 0xe0, 0, 2],
+            &[
+                "REP #$30",
+                "LDY #$0100 ; X16 by REP",
+                "SEP #$20",
+                "CMP #$07 ; M8 by SEP",
+                "CPX #$0200 ; X16 by REP",
+            ],
+        ),
+        // A branch and a call come back to the next instruction.
+        (
+            &[
+                0xc2, 0x20, 0xd0, 3, 0x20, 0, 0x90, 0x22, 0, 0x80, 1, 0x69, 1, 0,
+            ],
+            &[
+                "REP #$20",
+                "BNE $8007",
+                "JSR $9000",
+                "JSL $018000",
+                "ADC #$0001 ; M16 by REP",
+            ],
+        ),
+        // The code behind a jump or a return is reached from elsewhere.
+        (
+            &[0xc2, 0x20, 0x80, 2, 0xa9, 1, 0x60, 0x29, 1],
+            &[
+                "REP #$20",
+                "BRA $8006",
+                "LDA #$01 ; M8",
+                "RTS",
+                "AND #$01 ; M8",
+            ],
+        ),
+        // PLP takes the flags from the stack.
+        (
+            &[0xc2, 0x20, 0x28, 0xa9, 1],
+            &["REP #$20", "PLP", "LDA #$01 ; M8"],
+        ),
+        // These operands do not have the bits of M and X.
+        (
+            &[0xc2, 0xcf, 0xa9, 1, 0xe2, 0x01, 0xa2, 2],
+            &["REP #$CF", "LDA #$01 ; M8", "SEP #$01", "LDX #$02 ; X8"],
+        ),
+        // The bytes of REP and SEP in the operands of ordinary code.
+        (
+            &[
+                0x18, 0xa5, 0x10, 0x69, 1, 0x85, 0x10, 0xa5, 0x11, 0x69, 0, 0x85, 0x11, 0xad, 0xc2,
+                0x20, 0x8d, 0xe2, 0x30, 0xa9, 5,
+            ],
+            &[
+                "CLC",
+                "LDA $10",
+                "ADC #$01 ; M8",
+                "STA $10",
+                "LDA $11",
+                "ADC #$00 ; M8",
+                "STA $11",
+                "LDA $20C2",
+                "STA $30E2",
+                "LDA #$05 ; M8",
+            ],
+        ),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0x8000, "m8x8");
+        assert_eq!(shown(&mut editor, expected.len()), expected, "{bytes:x?}");
+    }
+    let mut editor = raw(&plugin, vec![0xe2, 0x30, 0xa9, 1, 0xa0, 2], 0, "m16x16");
+    let expected = ["SEP #$30", "LDA #$01 ; M8 by SEP", "LDY #$02 ; X8 by SEP"];
+    assert_eq!(shown(&mut editor, 3), expected);
+}
+
+/// A routine behind a table, whose last byte would take the first byte of the
+/// routine as an operand. It has more rows than one call decodes.
+fn w65816_routine() -> (Vec<u8>, usize) {
+    let mut image = vec![0x9c, 0x15, 0x21, 0x60, 0, 1, 0x7f, 0xff, 0x3f, 0x12, 0x8d];
+    let start = image.len();
+    image.extend([0xc2, 0x30]);
+    for index in 0..40 {
+        // LDA #$xx12, STA $0800, INC A, CMP #$0100, BNE.
+        image.extend([0xa9, 0x12, index, 0x8d, 0, 8, 0x1a, 0xc9, 0, 1, 0xd0, 0xfa]);
+    }
+    image.push(0x60);
+    (image, start)
+}
+
+#[test]
+fn a_65816_row_does_not_depend_on_the_first_row() {
+    let plugin = plugin(W65816);
+    let (image, start) = w65816_routine();
+    let mut editor = raw(&plugin, image.clone(), 0x8000, "m8x8");
+    editor
+        .dispatch(Command::Goto(FileOffset::new(start as u64)))
+        .unwrap();
+    let rows = editor.code_rows(202).unwrap();
+    let texts: Vec<String> = rows
+        .iter()
+        .map(|row| row.instruction.text.clone())
+        .collect();
+    assert_eq!(texts[0], "REP #$30");
+    assert_eq!(texts[1], "LDA #$0012 ; M16 by REP");
+    assert_eq!(texts[196], "LDA #$2712 ; M16 by REP");
+    assert_eq!(texts[199], "CMP #$0100 ; M16 by REP");
+    assert_eq!(texts[201], "RTS");
+    // Each row alone, in a document that has not seen the others.
+    for (index, row) in rows.iter().enumerate().step_by(7) {
+        let mut editor = raw(&plugin, image.clone(), 0x8000, "m8x8");
+        editor.dispatch(Command::Goto(row.offset)).unwrap();
+        assert_eq!(shown(&mut editor, 1), [texts[index].clone()], "{index}");
+        // The row above it is the same as from the start.
+        if index > 0 {
+            editor.dispatch(Command::MoveCode(-1)).unwrap();
+            assert_eq!(editor.cursor(), rows[index - 1].offset, "{index}");
+        }
+    }
+}
+
+#[test]
+fn a_65816_run_is_followed_for_512_bytes() {
+    let plugin = plugin(W65816);
+    let mut image = vec![0xc2, 0x20];
+    image.resize(510, 0xea);
+    image.extend([0xa9, 1, 0, 0xea, 0xa9, 1, 0, 0xea]);
+    let mut editor = raw(&plugin, image, 0, "m8x8");
+    let mut at = |offset| {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(offset)))
+            .unwrap();
+        shown(&mut editor, 1).remove(0)
+    };
+    assert_eq!(at(510), "LDA #$0001 ; M16 by REP");
+    assert_eq!(at(514), "LDA #$01 ; M8");
+}
+
+#[test]
+fn a_65816_window_of_immediates_stays_inside_the_fuel_of_a_call() {
+    // Each row looks at the 512 bytes in front of it.
+    let image = [0xa9, 0xc2].repeat(2048);
+    let mut editor = raw(&plugin(W65816), image, 0, "m8x8");
+    editor
+        .dispatch(Command::Goto(FileOffset::new(2048)))
+        .unwrap();
+    let rows = editor.code_rows(250).unwrap();
+    assert!(
+        rows.iter()
+            .all(|row| row.instruction.text == "LDA #$C2 ; M8")
+    );
+}
+
+#[test]
+fn a_65816_image_has_addresses_of_24_bits() {
+    let targets = |code: &[u8], base: u64| {
+        let architecture = plugin(W65816).architectures()[0].clone();
+        let request = DecodeRequest {
+            architecture: &architecture,
+            profile: None,
+            address: VirtualAddress::new(base),
+            before: &[],
+            bytes: code,
+            endian: Endian::Little,
+            count: 1,
+            records: None,
+        };
+        let row = plugin(W65816)
+            .decode(&request, || std::time::Duration::ZERO)
+            .unwrap()
+            .remove(0);
+        let targets = row.targets.iter();
+        let targets = targets.map(|target| (target.kind.name(), target.address.get()));
+        (row.text.clone(), targets.collect::<Vec<_>>())
+    };
+    for (code, base, text, expected) in [
+        // The example of the issue.
+        (
+            &[0x22, 0x56, 0x34, 0x12][..],
+            0x8000,
+            "JSL $123456",
+            Some(("call", 0x12_3456)),
+        ),
+        (
+            &[0x5c, 0, 0x80, 0xc0],
+            0x8000,
+            "JML $C08000",
+            Some(("jump", 0xc0_8000)),
+        ),
+        // The program bank is the one of the instruction.
+        (
+            &[0x20, 0, 0x90],
+            0xc0_8000,
+            "JSR $9000",
+            Some(("call", 0xc0_9000)),
+        ),
+        (
+            &[0x4c, 0, 0x90],
+            0xc0_8000,
+            "JMP $9000",
+            Some(("jump", 0xc0_9000)),
+        ),
+        (
+            &[0xd0, 0xfe],
+            0x01_8000,
+            "BNE $8000",
+            Some(("branch", 0x01_8000)),
+        ),
+        (
+            &[0x80, 2],
+            0x01_8000,
+            "BRA $8004",
+            Some(("jump", 0x01_8004)),
+        ),
+        (
+            &[0x82, 0, 0x10],
+            0x01_8000,
+            "BRL $9003",
+            Some(("jump", 0x01_9003)),
+        ),
+        // The program counter does not leave its bank.
+        (
+            &[0x80, 4],
+            0x01_fffe,
+            "BRA $0004",
+            Some(("jump", 0x01_0004)),
+        ),
+        (
+            &[0x82, 0xfd, 0xff],
+            0x7e_0000,
+            "BRL $0000",
+            Some(("jump", 0x7e_0000)),
+        ),
+        (
+            &[0x82, 0xf0, 0xff],
+            0x7e_0000,
+            "BRL $FFF3",
+            Some(("jump", 0x7e_fff3)),
+        ),
+        // Only a long address of data has its bank.
+        (
+            &[0xaf, 0, 0x20, 0x7e],
+            0x8000,
+            "LDA $7E2000",
+            Some(("read", 0x7e_2000)),
+        ),
+        (
+            &[0x8f, 0, 0x20, 0x7e],
+            0x8000,
+            "STA $7E2000",
+            Some(("write", 0x7e_2000)),
+        ),
+        (&[0xbf, 0, 0x20, 0x7e], 0x8000, "LDA $7E2000,X", None),
+        (&[0xad, 0, 0x20], 0x8000, "LDA $2000", None),
+        (&[0xf4, 0, 0x20], 0x8000, "PEA $2000", None),
+        (&[0x62, 0, 0x20], 0x8000, "PER $A003", None),
+        (&[0x6c, 0, 0x20], 0x8000, "JMP ($2000)", None),
+        (&[0x7c, 0, 0x20], 0x8000, "JMP ($2000,X)", None),
+        (&[0xdc, 0, 0x20], 0x8000, "JML [$2000]", None),
+        (&[0xfc, 0, 0x20], 0x8000, "JSR ($2000,X)", None),
+    ] {
+        let expected: Vec<_> = expected.into_iter().collect();
+        assert_eq!(targets(code, base), (text.to_owned(), expected));
+    }
+}
+
+#[test]
+fn spc700_calls_have_their_target_and_tcall_its_table() {
+    // 0FFFh: a call to 1200h, which the image has, and one of the upper page.
+    let mut image = vec![0; 0x204];
+    image[..12].copy_from_slice(&[
+        0x3f, 0, 0x12, 0x4f, 0xc0, 0x01, 0xf1, 0x1f, 0, 0x12, 0x2f, 0xf4,
+    ]);
+    image[0x200] = 0x6f;
+    let mut editor = raw(&plugin(W65816), image, 0x1000, "spc700.");
+    let expected = [
+        (0x1000, "CALL !$1200"),
+        (0x1003, "PCALL $C0"),
+        (0x1005, "TCALL 0"),
+        (0x1006, "TCALL 15"),
+        (0x1007, "JMP [!$1200+X]"),
+        (0x100a, "BRA $1000"),
+    ];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 6), expected);
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor().get(), 0x200);
+    editor.dispatch(Command::ReturnBranch).unwrap();
+    assert_eq!(editor.cursor().get(), 0);
+    // The program counter of the last 64 KiB, with the upper page.
+    let mut image = vec![0; 0x100];
+    image[..3].copy_from_slice(&[0x4f, 0xc0, 0x11]);
+    let mut editor = raw(&plugin(W65816), image, 0xff00, "spc700.");
+    let rows = editor.code_rows(2).unwrap();
+    let branch = rows[0].instruction.direct_branch.unwrap();
+    assert_eq!(branch.address.get(), 0xffc0);
+    assert_eq!(rows[1].instruction.text, "TCALL 1");
+    assert_eq!(
+        rows[1].operand,
+        Some(AddressOperand::Memory(VirtualAddress::new(0xffdc)))
+    );
+}
+
+#[test]
+fn a_cut_65816_or_spc700_instruction_shows_as_bytes() {
+    let plugin = plugin(W65816);
+    for (cpu, bytes) in [
+        ("m8x8", &[0x22, 0x56, 0x34][..]),
+        ("m8x8", &[0x22]),
+        ("m8x8", &[0xa9]),
+        ("m16x8", &[0xa9, 1]),
+        ("m8x16", &[0xa2, 1]),
+        ("m8x8", &[0x54, 1]),
+        ("m8x8", &[0x00]),
+        ("spc700.", &[0x3f, 0]),
+        ("spc700.", &[0x13]),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0x8000, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        assert_eq!(row.status, DecodeStatus::Truncated, "{cpu} {bytes:x?}");
+        assert_eq!(row.length, bytes.len(), "{cpu} {bytes:x?}");
+        assert_eq!(row.display_text(), "#TRUNC");
+    }
+    // The last instruction of the address space.
+    let mut editor = raw(&plugin, vec![0xea, 0x22, 0, 0x80], 0xff_fffc, "m8x8");
+    let expected = [(0xff_fffc, "NOP"), (0xff_fffd, "#TRUNC")];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 9), expected);
+}
+
+#[test]
+fn a_reference_search_finds_65816_and_spc700_calls_branches_and_data() {
+    let hit = |at: u64, kind: &str, length| (at, kind.to_owned(), length);
+    let code = vec![
+        0x20, 6, 0x80, 0xd0, 1, 0xea, 0x60, 0x22, 6, 0x80, 1, 0xaf, 6, 0x80, 1, 0x82, 0xf4, 0xff,
+        // The bank of this one is not known.
+        0xad, 6, 0x80,
+    ];
+    let mut editor = raw(&plugin(W65816), code, 0x01_8000, "m8x8");
+    editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+    let found = vec![
+        hit(0, "Branch", 3),
+        hit(3, "Branch", 2),
+        hit(7, "Branch", 4),
+        hit(11, "Memory", 4),
+        hit(15, "Branch", 3),
+    ];
+    assert_eq!(references(&mut editor, 4096), found);
+    let code = vec![0x3f, 6, 2, 0xf0, 1, 0, 0x6f, 0xe5, 6, 2, 0xca, 6, 0xa2];
+    let mut editor = raw(&plugin(W65816), code, 0x200, "spc700.");
+    editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+    let found = vec![
+        hit(0, "Branch", 3),
+        hit(3, "Branch", 2),
+        hit(7, "Memory", 3),
+        hit(10, "Memory", 3),
+    ];
     assert_eq!(references(&mut editor, 4096), found);
 }
 
