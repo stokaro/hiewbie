@@ -349,7 +349,8 @@ the file that it had. It does not stop the plugin.
 `hiewbie_decode` then has two more arguments, `hiewbie_decode(length: i32,
 address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32,
 state: i32, first: i64) -> i32`. The window starts with the `state` bytes of the
-state, `before` is 0 and `first` is the number of the first record. Every
+state, `before` is 0 and `first` is the number of the first record. A module that
+also has a decoder without a `config=` line gets 0 in both arguments for it. Every
 instruction of the reply has the size of a record. Only the rest at the end of
 the bytes may be shorter, with the status `truncated`.
 
