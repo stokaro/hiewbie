@@ -81,6 +81,7 @@ const pages = [
   '/plugins/',
   '/plugins/use/',
   '/plugins/first/',
+  '/plugins/languages/',
   '/plugins/gallery/',
   '/plugins/reference/',
   '/hiew/',

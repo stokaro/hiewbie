@@ -136,6 +136,16 @@ test('a page shows its commands in the order of the run', async () => {
   for (const session of sessions) assert.doesNotMatch(session.output ?? '', /\/(private|var|tmp|home|Users)\//, session.id);
 });
 
+test('each language has its source and the command that builds it', async () => {
+  const root = new URL('../../../examples/first-plugin/languages/', import.meta.url);
+  const languages = await data('languages');
+  assert.deepEqual((await readdir(root)).toSorted(), languages.map(({ id }) => id).toSorted());
+  for (const { id, file, build } of languages) {
+    assert.deepEqual(await readdir(new URL(`${id}/`, root)), [file]);
+    assert.ok(build.includes(file) && build.includes('selected-bytes.wasm'), id);
+  }
+});
+
 test('the first plugin is a project of three files', async () => {
   const root = new URL('../../../examples/first-plugin/selected-bytes/', import.meta.url);
   const names = (await readdir(root)).filter((name) => name !== 'target').toSorted();

@@ -1,0 +1,71 @@
+[
+ {
+  "id": "c",
+  "name": "C",
+  "file": "selected-bytes.c",
+  "syntax": "c",
+  "needs": "<a href=\"https://clang.llvm.org/\">Clang</a> and its linker <code>wasm-ld</code>. On macOS, install <code>llvm</code> and <code>lld</code> from Homebrew: the compiler of Xcode cannot build WebAssembly.",
+  "build": "clang --target=wasm32 -Os -nostdlib -Wl,--no-entry -o selected-bytes.wasm selected-bytes.c"
+ },
+ {
+  "id": "cpp",
+  "name": "C++",
+  "file": "selected-bytes.cpp",
+  "syntax": "cpp",
+  "needs": "<a href=\"https://clang.llvm.org/\">Clang</a> and its linker <code>wasm-ld</code>, as for C. There is no standard library in such a module, so the code brings its own parts.",
+  "build": "clang++ --target=wasm32 -Os -nostdlib -Wl,--no-entry -o selected-bytes.wasm selected-bytes.cpp"
+ },
+ {
+  "id": "go",
+  "name": "Go",
+  "file": "selected_bytes.go",
+  "syntax": "go",
+  "needs": "<a href=\"https://tinygo.org/\">TinyGo</a>. The usual Go compiler makes a module that is larger than 1 MiB and needs WASI, so hiewbie refuses it.",
+  "build": "tinygo build -target wasm-unknown -opt z -no-debug -o selected-bytes.wasm selected_bytes.go",
+  "image": "tinygo/tinygo:0.45.0"
+ },
+ {
+  "id": "zig",
+  "name": "Zig",
+  "file": "selected_bytes.zig",
+  "syntax": "zig",
+  "needs": "<a href=\"https://ziglang.org/\">Zig</a>. Nothing else: the linker is part of it.",
+  "build": "zig build-exe selected_bytes.zig -target wasm32-freestanding -O ReleaseSmall -fno-entry -rdynamic -femit-bin=selected-bytes.wasm"
+ },
+ {
+  "id": "swift",
+  "name": "Swift",
+  "file": "selected_bytes.swift",
+  "syntax": "swift",
+  "needs": "<a href=\"https://www.swift.org/install/\">Swift</a> 6.2 or later from swift.org. The code uses Embedded Swift, which has no runtime.",
+  "build": "swiftc -target wasm32-unknown-none-wasm -enable-experimental-feature Embedded -wmo -Osize -parse-as-library -Xclang-linker -nostdlib -Xlinker --no-entry -Xlinker --export=hiewbie_abi -Xlinker --export=hiewbie_input -Xlinker --export=hiewbie_analyze -Xlinker --export=hiewbie_output -o selected-bytes.wasm selected_bytes.swift",
+  "image": "swift:6.4.4"
+ },
+ {
+  "id": "assemblyscript",
+  "name": "AssemblyScript",
+  "file": "selected-bytes.ts",
+  "syntax": "ts",
+  "needs": "<a href=\"https://www.assemblyscript.org/\">AssemblyScript</a>, a language like TypeScript, with <code>npm install assemblyscript</code>. Values that are calculated when the module starts are not possible, because hiewbie takes no start function.",
+  "build": "npx asc selected-bytes.ts -O --runtime stub -o selected-bytes.wasm",
+  "package": "assemblyscript"
+ },
+ {
+  "id": "d",
+  "name": "D",
+  "file": "selected_bytes.d",
+  "syntax": "d",
+  "needs": "<a href=\"https://github.com/ldc-developers/ldc\">LDC</a> and the linker <code>wasm-ld</code>. <code>-betterC</code> leaves out the runtime of D.",
+  "build": "ldc2 -betterC -release -Oz -mtriple=wasm32-unknown-unknown -L--no-entry -L--export-dynamic -fvisibility=hidden -of=selected-bytes.wasm selected_bytes.d",
+  "image": "dlang2/ldc-ubuntu:1.26.0"
+ },
+ {
+  "id": "wat",
+  "name": "WAT",
+  "file": "selected-bytes.wat",
+  "syntax": "wasm",
+  "needs": "The program <code>wat2wasm</code> of <a href=\"https://github.com/WebAssembly/wabt\">WABT</a>. WAT is the text form of WebAssembly itself: each line is an instruction of the module.",
+  "build": "wat2wasm selected-bytes.wat -o selected-bytes.wasm",
+  "package": "wabt"
+ }
+]

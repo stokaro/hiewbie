@@ -132,6 +132,19 @@ python3 docs/site/scripts/sessions.py target/debug
 python3 docs/site/scripts/sessions.py --check target/debug
 ```
 
+The same plugin in other languages is in `examples/first-plugin/languages`, and
+`src/data/languages.json` has the command that builds each one. This builds them, runs each
+plugin and compares its report:
+
+```sh
+python3 docs/site/scripts/languages.py target/debug c cpp zig assemblyscript wat
+python3 docs/site/scripts/languages.py --containers target/debug go swift d
+```
+
+The job `Native · x86_64-unknown-linux-gnu` does this for C, C++, AssemblyScript and WAT. The images
+of the other compilers have gigabytes, so run those by hand after a change of the page or of the
+plugin interface.
+
 A session with `"build": true` prints the size or the digest of the built file.
 They differ between systems, so the check leaves them out.
 

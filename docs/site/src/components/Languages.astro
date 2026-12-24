@@ -1,0 +1,27 @@
+---
+// The first plugin in each language of src/data/languages.json. scripts/languages.py builds and runs them.
+import { Code, TabItem, Tabs } from '@astrojs/starlight/components';
+import languages from '../data/languages.json';
+
+const sources = import.meta.glob<string>('../../../../examples/first-plugin/languages/*/*', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+const source = ({ id, file }: { id: string; file: string }) => {
+  const text = sources[`../../../../examples/first-plugin/languages/${id}/${file}`];
+  if (!text) throw new Error(`examples/first-plugin/languages has no ${id}/${file}`);
+  return text;
+};
+---
+
+<Tabs syncKey="plugin-language">
+  {languages.map((language) => (
+    <TabItem label={language.name}>
+      <p>You need <Fragment set:html={language.needs} /></p>
+      <Code code={source(language)} lang={language.syntax} title={language.file} />
+      <p>Build it:</p>
+      <Code code={language.build} lang="sh" wrap />
+    </TabItem>
+  ))}
+</Tabs>
