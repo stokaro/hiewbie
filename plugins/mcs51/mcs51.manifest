@@ -1,0 +1,13 @@
+hiewbie-extension 4
+kind=plugin
+id=mcs51
+name=Intel 8051
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=8051:Intel 8051:3:1:16
+cpu=8051:8051:8051
+cpu=8051:8052:8052, which adds Timer 2
+help=Code decodes the 8051 and the 8052. Choose mcs51.8051
+help=with Ctrl+A, C for the processor and F4 for the address of
+help=the first byte, usually 0. Addresses have 16 bits.

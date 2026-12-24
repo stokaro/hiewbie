@@ -40,6 +40,7 @@ const IA64: &[u8] = include_bytes!("../../../../plugins/ia64/ia64.hxe");
 const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
 const W65816: &[u8] = include_bytes!("../../../../plugins/w65816/w65816.hxe");
 const Z80: &[u8] = include_bytes!("../../../../plugins/z80/z80.hxe");
+const MCS51: &[u8] = include_bytes!("../../../../plugins/mcs51/mcs51.hxe");
 const HUC6280: &[u8] = include_bytes!("../../../../plugins/huc6280/huc6280.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
 
@@ -2343,128 +2344,6 @@ fn a_reference_search_finds_6502_calls_branches_and_data() {
 }
 
 #[test]
-fn huc6280_instructions_have_the_text_of_da65_and_mame() {
-    let table = include_str!("../../../../tests/fixtures/huc6280-decode.tsv");
-    assert_eq!(vectors_at(0xe000, HUC6280, table), 636);
-}
-
-#[test]
-fn the_65c02_profile_of_the_huc6280_plugin_reads_like_the_mos6502_plugin() {
-    let table: String = include_str!("../../../../tests/fixtures/mos6502-decode.tsv")
-        .lines()
-        .filter(|line| line.starts_with("65c02\t"))
-        .map(|line| format!("{line}\n"))
-        .collect();
-    assert_eq!(vectors_at(0x800, HUC6280, &table), 570);
-}
-
-#[test]
-fn the_instructions_of_the_huc6280_depend_on_the_profile() {
-    let plugin = plugin(HUC6280);
-    let shown = |cpu, code: &[u8]| {
-        let mut editor = raw(&plugin, code.to_vec(), 0xe000, cpu);
-        let row = editor.code_rows(1).unwrap().remove(0).instruction;
-        (row.display_text().to_string(), row.length)
-    };
-    // One TII from 2000h to 3000h with the length 10h.
-    let tii = [0x73, 0, 0x20, 0, 0x30, 0x10, 0];
-    assert_eq!(shown("huc6280", &tii), ("TII $2000,$3000,$0010".into(), 7));
-    let tam = [0x53, 1, 0, 0xea];
-    assert_eq!(shown("huc6280", &tam), ("TAM #$01".into(), 2));
-    // A 65C02 has nothing at 53h, and reads the next byte as an opcode.
-    assert_eq!(shown("65c02", &tam), ("#UD ; reserved NOP".into(), 1));
-    let mut editor = raw(&plugin, tam.to_vec(), 0xe000, "65c02");
-    let rows = texts(&mut editor, 2);
-    assert_eq!(rows[1], (0xe001, "ORA ($00,X)".into()));
-}
-
-#[test]
-fn keys_of_huc6280_rows_follow_code_and_open_data() {
-    // BSR and two block transfers, the second one with both ends in the
-    // image, then a JSR out of the image.
-    let code = [
-        0x44, 0x0e, // BSR $E010
-        0x73, 0x10, 0xe0, 0x00, 0x30, 0x10, 0x00, // TII $E010,$3000,$0010
-        0x73, 0x10, 0xe0, 0x12, 0xe0, 0x04, 0x00, // TII $E010,$E012,$0004
-        0x60, // RTS
-        0x20, 0x00, 0xc0, // JSR $C000
-    ];
-    let mut editor = raw(&plugin(HUC6280), code.to_vec(), 0xe000, "huc6280");
-    let rows = editor.code_rows(5).unwrap();
-    // The number of the key of each row and of its second address.
-    let keys: Vec<_> = rows
-        .iter()
-        .map(|row| (row.branch_number, row.pointer.map(|pointer| pointer.number)))
-        .collect();
-    assert_eq!(
-        keys,
-        [
-            (Some(1), None),
-            (Some(2), None),
-            (Some(3), Some(4)),
-            (None, None),
-            // The image has no byte at C000h.
-            (None, None),
-        ]
-    );
-    // The row of BSR, of the two block transfers, and the second key of the
-    // last one. The keys are numbered from the top row of the screen.
-    for (from, key, target, mode) in [
-        (0, 1, 0x10, ViewMode::Code),
-        (2, 1, 0x10, ViewMode::Hex),
-        (9, 1, 0x10, ViewMode::Hex),
-        (9, 2, 0x12, ViewMode::Hex),
-    ] {
-        editor
-            .dispatch(Command::Goto(FileOffset::new(from)))
-            .unwrap();
-        let _ = editor.code_rows(1).unwrap();
-        editor.dispatch(Command::FollowBranch(key)).unwrap();
-        assert_eq!((editor.cursor().get(), editor.mode()), (target, mode));
-        editor.dispatch(Command::ReturnBranch).unwrap();
-        assert_eq!(
-            (editor.cursor().get(), editor.mode()),
-            (from, ViewMode::Code)
-        );
-    }
-    editor.dispatch(Command::Goto(FileOffset::new(17))).unwrap();
-    let _ = editor.code_rows(1).unwrap();
-    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
-    assert_eq!(editor.cursor().get(), 17);
-}
-
-#[test]
-fn a_reference_search_finds_huc6280_calls_and_both_ends_of_a_block_transfer() {
-    // BSR, JSR and BRA to the last RTS.
-    let code = vec![0x44, 6, 0x20, 8, 0xe0, 0x80, 1, 0x60, 0x60];
-    let plugin = plugin(HUC6280);
-    let mut editor = raw(&plugin, code, 0xe000, "huc6280");
-    editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
-    let hit = |at: u64, length| (at, "Branch".to_owned(), length);
-    assert_eq!(
-        references(&mut editor, 4096),
-        vec![hit(0, 2), hit(2, 3), hit(5, 2)]
-    );
-    // The source, the destination and the length of a block transfer, TST and
-    // LDA all have E020h; a length is not an address.
-    let mut code = vec![
-        0x73, 0x20, 0xe0, 0x00, 0x20, 1, 0, 0x73, 0x00, 0x20, 0x20, 0xe0, 1, 0, 0x73, 0x00, 0x20,
-        0x00, 0x30, 0x20, 0xe0, 0x93, 1, 0x20, 0xe0, 0xad, 0x20, 0xe0, 0x60,
-    ];
-    code.resize(0x20, 0xea);
-    code.push(0);
-    let mut editor = raw(&plugin, code, 0xe000, "huc6280");
-    editor
-        .dispatch(Command::Goto(FileOffset::new(0x20)))
-        .unwrap();
-    let hit = |at: u64, length| (at, "Memory".to_owned(), length);
-    assert_eq!(
-        references(&mut editor, 4096),
-        vec![hit(0, 7), hit(7, 7), hit(21, 4), hit(25, 3)]
-    );
-}
-
-#[test]
 fn sm83_instructions_have_the_text_of_objdump() {
     let table = include_str!("../../../../tests/fixtures/sm83-decode.tsv");
     assert_eq!(vectors_at(0x150, GAMEBOY, table), 596);
@@ -2659,6 +2538,128 @@ fn a_cut_z80_or_8080_instruction_shows_as_bytes() {
 }
 
 #[test]
+fn huc6280_instructions_have_the_text_of_da65_and_mame() {
+    let table = include_str!("../../../../tests/fixtures/huc6280-decode.tsv");
+    assert_eq!(vectors_at(0xe000, HUC6280, table), 636);
+}
+
+#[test]
+fn the_65c02_profile_of_the_huc6280_plugin_reads_like_the_mos6502_plugin() {
+    let table: String = include_str!("../../../../tests/fixtures/mos6502-decode.tsv")
+        .lines()
+        .filter(|line| line.starts_with("65c02\t"))
+        .map(|line| format!("{line}\n"))
+        .collect();
+    assert_eq!(vectors_at(0x800, HUC6280, &table), 570);
+}
+
+#[test]
+fn the_instructions_of_the_huc6280_depend_on_the_profile() {
+    let plugin = plugin(HUC6280);
+    let shown = |cpu, code: &[u8]| {
+        let mut editor = raw(&plugin, code.to_vec(), 0xe000, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        (row.display_text().to_string(), row.length)
+    };
+    // One TII from 2000h to 3000h with the length 10h.
+    let tii = [0x73, 0, 0x20, 0, 0x30, 0x10, 0];
+    assert_eq!(shown("huc6280", &tii), ("TII $2000,$3000,$0010".into(), 7));
+    let tam = [0x53, 1, 0, 0xea];
+    assert_eq!(shown("huc6280", &tam), ("TAM #$01".into(), 2));
+    // A 65C02 has nothing at 53h, and reads the next byte as an opcode.
+    assert_eq!(shown("65c02", &tam), ("#UD ; reserved NOP".into(), 1));
+    let mut editor = raw(&plugin, tam.to_vec(), 0xe000, "65c02");
+    let rows = texts(&mut editor, 2);
+    assert_eq!(rows[1], (0xe001, "ORA ($00,X)".into()));
+}
+
+#[test]
+fn keys_of_huc6280_rows_follow_code_and_open_data() {
+    // BSR and two block transfers, the second one with both ends in the
+    // image, then a JSR out of the image.
+    let code = [
+        0x44, 0x0e, // BSR $E010
+        0x73, 0x10, 0xe0, 0x00, 0x30, 0x10, 0x00, // TII $E010,$3000,$0010
+        0x73, 0x10, 0xe0, 0x12, 0xe0, 0x04, 0x00, // TII $E010,$E012,$0004
+        0x60, // RTS
+        0x20, 0x00, 0xc0, // JSR $C000
+    ];
+    let mut editor = raw(&plugin(HUC6280), code.to_vec(), 0xe000, "huc6280");
+    let rows = editor.code_rows(5).unwrap();
+    // The number of the key of each row and of its second address.
+    let keys: Vec<_> = rows
+        .iter()
+        .map(|row| (row.branch_number, row.pointer.map(|pointer| pointer.number)))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            (Some(1), None),
+            (Some(2), None),
+            (Some(3), Some(4)),
+            (None, None),
+            // The image has no byte at C000h.
+            (None, None),
+        ]
+    );
+    // The row of BSR, of the two block transfers, and the second key of the
+    // last one. The keys are numbered from the top row of the screen.
+    for (from, key, target, mode) in [
+        (0, 1, 0x10, ViewMode::Code),
+        (2, 1, 0x10, ViewMode::Hex),
+        (9, 1, 0x10, ViewMode::Hex),
+        (9, 2, 0x12, ViewMode::Hex),
+    ] {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(from)))
+            .unwrap();
+        let _ = editor.code_rows(1).unwrap();
+        editor.dispatch(Command::FollowBranch(key)).unwrap();
+        assert_eq!((editor.cursor().get(), editor.mode()), (target, mode));
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(
+            (editor.cursor().get(), editor.mode()),
+            (from, ViewMode::Code)
+        );
+    }
+    editor.dispatch(Command::Goto(FileOffset::new(17))).unwrap();
+    let _ = editor.code_rows(1).unwrap();
+    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    assert_eq!(editor.cursor().get(), 17);
+}
+
+#[test]
+fn a_reference_search_finds_huc6280_calls_and_both_ends_of_a_block_transfer() {
+    // BSR, JSR and BRA to the last RTS.
+    let code = vec![0x44, 6, 0x20, 8, 0xe0, 0x80, 1, 0x60, 0x60];
+    let plugin = plugin(HUC6280);
+    let mut editor = raw(&plugin, code, 0xe000, "huc6280");
+    editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+    let hit = |at: u64, length| (at, "Branch".to_owned(), length);
+    assert_eq!(
+        references(&mut editor, 4096),
+        vec![hit(0, 2), hit(2, 3), hit(5, 2)]
+    );
+    // The source, the destination and the length of a block transfer, TST and
+    // LDA all have E020h; a length is not an address.
+    let mut code = vec![
+        0x73, 0x20, 0xe0, 0x00, 0x20, 1, 0, 0x73, 0x00, 0x20, 0x20, 0xe0, 1, 0, 0x73, 0x00, 0x20,
+        0x00, 0x30, 0x20, 0xe0, 0x93, 1, 0x20, 0xe0, 0xad, 0x20, 0xe0, 0x60,
+    ];
+    code.resize(0x20, 0xea);
+    code.push(0);
+    let mut editor = raw(&plugin, code, 0xe000, "huc6280");
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x20)))
+        .unwrap();
+    let hit = |at: u64, length| (at, "Memory".to_owned(), length);
+    assert_eq!(
+        references(&mut editor, 4096),
+        vec![hit(0, 7), hit(7, 7), hit(21, 4), hit(25, 3)]
+    );
+}
+
+#[test]
 fn a_reference_search_finds_z80_calls_branches_and_data() {
     let hit = |at: u64, kind: &str, length| (at, kind.to_owned(), length);
     let code = vec![
@@ -2672,6 +2673,197 @@ fn a_reference_search_finds_z80_calls_branches_and_data() {
         hit(7, "Branch", 3),
         hit(10, "Memory", 4),
         hit(14, "Branch", 2),
+    ];
+    assert_eq!(references(&mut editor, 4096), found);
+}
+
+#[test]
+fn mcs51_instructions_have_the_text_of_other_disassemblers() {
+    let table = include_str!("../../../../tests/fixtures/mcs51-decode.tsv");
+    assert_eq!(vectors_at(0x700, MCS51, table), 1996);
+}
+
+#[test]
+fn a_raw_8051_image_has_the_addresses_of_its_base() {
+    let follow = |editor: &mut Editor<MemorySource>, from: u64| {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(from)))
+            .unwrap();
+        let _ = editor.code_rows(1).unwrap();
+        let followed = editor.dispatch(Command::FollowBranch(1)).is_ok();
+        let target = editor.cursor().get();
+        if followed {
+            editor.dispatch(Command::ReturnBranch).unwrap();
+        }
+        assert_eq!(editor.cursor().get(), from);
+        followed.then_some(target)
+    };
+    // The base 0 of a ROM: the reset vector, a call of a place outside the
+    // image, a jump to itself and a jump that has no static target.
+    let rom = vec![
+        2, 0, 8, 0x12, 0x30, 0, 0x80, 0xfe, 0xd2, 0x90, 0x73, 0x93, 0x22,
+    ];
+    let mut editor = raw(&plugin(MCS51), rom, 0, "8051");
+    let expected = [
+        (0, "LJMP 0008h"),
+        (3, "LCALL 3000h"),
+        (6, "SJMP 0006h"),
+        (8, "SETB P1.0"),
+        (10, "JMP @A+DPTR"),
+        (11, "MOVC A,@A+DPTR"),
+        (12, "RET"),
+    ];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 7), expected);
+    for (from, target) in [
+        (0, Some(8)),
+        (3, None),
+        (6, Some(6)),
+        (10, None),
+        (11, None),
+        (12, None),
+    ] {
+        assert_eq!(follow(&mut editor, from), target, "{from}");
+    }
+    // At 0100h. The upper three bits of the target of ACALL come from its
+    // opcode, the next five from the address of the following instruction.
+    let code = vec![2, 0x12, 0x34, 0x12, 0, 0x30, 0x11, 0x23, 0x31, 0x23];
+    let mut editor = raw(&plugin(MCS51), code, 0x100, "8051");
+    let expected = [
+        (0x100, "LJMP 1234h"),
+        (0x103, "LCALL 0030h"),
+        (0x106, "ACALL 0023h"),
+        (0x108, "ACALL 0123h"),
+    ];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 4), expected);
+    // Every target is outside the image.
+    for from in [0, 3, 6, 8] {
+        assert_eq!(follow(&mut editor, from), None, "{from}");
+    }
+}
+
+#[test]
+fn an_8051_target_uses_the_address_of_the_next_instruction() {
+    // The last two bytes of a 2 KiB block are followed by the next block, so
+    // AJMP there jumps into that one. A distance wraps at 64 KiB.
+    for (base, bytes, text) in [
+        (0x07fd, &[0x01, 0x23][..], "AJMP 0023h"),
+        (0x07fe, &[0x01, 0x23], "AJMP 0823h"),
+        (0x07fe, &[0xf1, 0x23], "ACALL 0F23h"),
+        (0x0ffe, &[0x21, 0], "AJMP 1100h"),
+        (0xfffe, &[0x01, 5], "AJMP 0005h"),
+        (0xfffd, &[0x80, 0x10], "SJMP 000Fh"),
+        (0x0000, &[0x80, 0x80], "SJMP 0FF82h"),
+        (0x2000, &[0x30, 0xe0, 0xfd], "JNB ACC.0,2000h"),
+    ] {
+        let mut editor = raw(&plugin(MCS51), bytes.to_vec(), base, "8051");
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        assert_eq!(row.display_text(), text, "{base:x} {bytes:x?}");
+    }
+}
+
+#[test]
+fn every_static_target_of_the_8051_has_its_key() {
+    let plugin = plugin(MCS51);
+    for opcode in 0..=255_u8 {
+        // The instruction is at offset 10h of an image at 4000h. A distance
+        // leads back to the first byte of the image.
+        let back = |length: u8| 0_u8.wrapping_sub(0x10 + length);
+        let (bytes, target) = match opcode {
+            // LJMP and LCALL.
+            0x02 | 0x12 => ([opcode, 0x45, 0x23], Some(0x523)),
+            // AJMP and ACALL, whose opcode has the upper bits of the target.
+            _ if opcode & 0x0f == 1 => {
+                ([opcode, 0x23, 0], Some(u64::from(opcode >> 5) << 8 | 0x23))
+            }
+            // JC, JNC, JZ, JNZ, SJMP and DJNZ with a register.
+            0x40 | 0x50 | 0x60 | 0x70 | 0x80 | 0xd8..=0xdf => ([opcode, back(2), 0], Some(0)),
+            // JBC, JB, JNB, CJNE and DJNZ with a direct address.
+            0x10 | 0x20 | 0x30 | 0xb4..=0xbf | 0xd5 => ([opcode, 0, back(3)], Some(0)),
+            _ => ([opcode, 0x45, 0x23], None),
+        };
+        let mut image = vec![0; 0x800];
+        image[0x10..0x13].copy_from_slice(&bytes);
+        let mut editor = raw(&plugin, image, 0x4000, "8051");
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x10)))
+            .unwrap();
+        let _ = editor.code_rows(1).unwrap();
+        let followed = editor.dispatch(Command::FollowBranch(1)).is_ok();
+        let reached = followed.then(|| editor.cursor().get());
+        assert_eq!(reached, target, "{opcode:02x}");
+        if followed {
+            editor.dispatch(Command::ReturnBranch).unwrap();
+        }
+        assert_eq!(editor.cursor().get(), 0x10, "{opcode:02x}");
+    }
+}
+
+#[test]
+fn a_register_of_the_8052_has_its_name_only_there() {
+    let plugin = plugin(MCS51);
+    for (cpu, bytes, text) in [
+        ("8051", &[0xe5, 0xc8][..], "MOV A,0C8h"),
+        ("8052", &[0xe5, 0xc8], "MOV A,T2CON"),
+        ("8051", &[0xd2, 0xca], "SETB 0C8h.2"),
+        ("8052", &[0xd2, 0xca], "SETB TR2"),
+        ("8051", &[0xd2, 0xad], "SETB IE.5"),
+        ("8052", &[0xd2, 0xad], "SETB ET2"),
+        ("8051", &[0xd2, 0x90], "SETB P1.0"),
+        ("8052", &[0xd2, 0x90], "SETB P1.0"),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        assert_eq!(row.display_text(), text, "{cpu} {bytes:x?}");
+    }
+}
+
+#[test]
+fn a_cut_8051_instruction_shows_as_bytes() {
+    let plugin = plugin(MCS51);
+    for bytes in [
+        &[0x02][..],
+        &[0x02, 0x12],
+        &[0x12, 0],
+        &[0x90, 0x12],
+        &[0x01],
+        &[0x11],
+        &[0x80],
+        &[0x10, 0x20],
+        &[0x75, 0x30],
+        &[0x85, 0x30],
+        &[0xb4, 5],
+        &[0xd5, 0x30],
+        &[0xe5],
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, "8051");
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        assert_eq!(row.status, DecodeStatus::Truncated, "{bytes:x?}");
+        assert_eq!(row.length, bytes.len(), "{bytes:x?}");
+    }
+    // A5h is reserved and has one byte.
+    let mut editor = raw(&plugin, vec![0xa5, 0x22], 0, "8051");
+    let rows = editor.code_rows(2).unwrap();
+    assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+    assert_eq!(rows[0].instruction.display_text(), "#UD ; reserved");
+    assert_eq!(rows[1].instruction.display_text(), "RET");
+}
+
+#[test]
+fn a_reference_search_finds_8051_jumps_and_calls() {
+    let hit = |at: u64, kind: &str, length| (at, kind.to_owned(), length);
+    // MOV A,0Bh reads the internal RAM and MOV DPTR,#000Bh loads a number, so
+    // neither refers to the code at 000Bh.
+    let code = vec![
+        0x12, 0, 0x0b, 0xe5, 0x0b, 0x90, 0, 0x0b, 0x80, 0xf6, 0x22, 0x11, 0x0b, 0xd8, 0xfc,
+    ];
+    let mut editor = raw(&plugin(MCS51), code, 0, "8051");
+    editor.dispatch(Command::Goto(FileOffset::new(11))).unwrap();
+    let found = vec![
+        hit(0, "Branch", 3),
+        hit(11, "Branch", 2),
+        hit(13, "Branch", 2),
     ];
     assert_eq!(references(&mut editor, 4096), found);
 }
