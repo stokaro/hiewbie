@@ -64,6 +64,9 @@ struct Record {
 /// The fixed notice files every package carries besides per-package records.
 const ENCODING_NOTICES: [&str; 3] = ["ICU-LICENSE.txt", "source-notices.txt", "manifest.json"];
 const RUST_NOTICE: &str = "notices/rust/COPYRIGHT-library.html";
+/// One page with the licenses of everything in the standard library. It has 2.5 MiB in
+/// Rust 1.101 and grows with the library.
+const MAX_RUST_NOTICE_BYTES: u64 = 8 * 1024 * 1024;
 const INVENTORY: &str = "notices/inventory.json";
 
 #[derive(Deserialize)]
@@ -146,7 +149,10 @@ fn collect_graphs(
     let rust_docs = Path::new(std::str::from_utf8(&sysroot.stdout)?.trim()).join("share/doc/rust");
     files.insert(
         RUST_NOTICE.into(),
-        read_file(&rust_docs.join("COPYRIGHT-library.html"), MAX_NOTICE_BYTES)?,
+        read_file(
+            &rust_docs.join("COPYRIGHT-library.html"),
+            MAX_RUST_NOTICE_BYTES,
+        )?,
     );
     Ok(files)
 }
