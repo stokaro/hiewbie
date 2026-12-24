@@ -636,8 +636,8 @@ fn read_elf_section<S: ByteSource>(
             });
             let site = word(entry, 0, width, endian);
             let site = if machine == IA_64 {
-                // The low bits hold the slot, whose row is at 0, 6 or 12.
-                (site & !15) + 6 * (site & 3)
+                // The low bits hold the slot, whose row is at 0, 5 or 10.
+                (site & !15) + 5 * (site & 3)
             } else {
                 site
             };

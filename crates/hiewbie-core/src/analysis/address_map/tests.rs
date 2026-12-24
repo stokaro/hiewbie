@@ -199,6 +199,7 @@ impl ToyCpu {
             version: 1,
             machines: Vec::new(),
             odd: Vec::new(),
+            bundle: None,
             even: None,
         }]))
     }

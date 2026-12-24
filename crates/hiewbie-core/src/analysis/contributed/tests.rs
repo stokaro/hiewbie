@@ -57,6 +57,7 @@ impl Toy {
                 }],
                 machines: Vec::new(),
                 odd: Vec::new(),
+                bundle: None,
                 even: None,
             }],
             behavior,

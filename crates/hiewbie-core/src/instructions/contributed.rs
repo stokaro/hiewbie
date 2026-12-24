@@ -25,6 +25,8 @@ pub const MAX_DECODER_PROFILES: usize = 8;
 pub const MAX_DECODER_PROFILES_2: usize = 16;
 /// The longest instruction a decoder of version 2 may declare, in bytes.
 pub const MAX_CONTRIBUTED_INSTRUCTION_BYTES: usize = 32;
+/// The most instruction slots of one bundle.
+pub const MAX_BUNDLE_SLOTS: usize = 8;
 /// The most `machine=` lines of one plugin.
 pub const MAX_MACHINE_BINDINGS: usize = 32;
 /// The most instructions one decoder call returns.
@@ -300,6 +302,132 @@ pub struct ContributedArchitecture {
     pub odd: Vec<ContributedName>,
     /// When this decoder is one of those: the decoder of even addresses.
     pub even: Option<ContributedName>,
+    /// The `bundle=` line, for code whose instructions share an address.
+    pub bundle: Option<BundleLayout>,
+}
+
+/// The bits of one instruction slot in a bundle, counted from bit 0 of its
+/// first byte.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SlotBits {
+    pub first: u16,
+    pub count: u16,
+}
+
+impl SlotBits {
+    /// The byte of the bundle that has the first bit.
+    #[must_use]
+    pub const fn byte(self) -> usize {
+        self.first as usize / 8
+    }
+
+    /// One past the last bit.
+    #[must_use]
+    pub const fn end(self) -> u16 {
+        self.first + self.count
+    }
+}
+
+/// How an instruction set packs its instructions: a bundle has one address
+/// and several instruction slots, which need not end at whole bytes. A row of
+/// Code starts at the byte with the first bit of its slot.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BundleLayout {
+    /// Bytes of a bundle, a power of two. A bundle starts at a multiple of it.
+    pub bytes: u8,
+    /// In order. Each one starts in another byte, the first one in byte 0.
+    pub slots: Vec<SlotBits>,
+}
+
+/// The place of a Code row in its bundle.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BundleRow {
+    pub address: VirtualAddress,
+    /// The first slot of the instruction, from 0.
+    pub slot: usize,
+    /// The bits from its first slot to the end of its last one.
+    pub bits: SlotBits,
+    /// The instruction has the last slot of the bundle.
+    pub last: bool,
+}
+
+impl BundleRow {
+    /// The address of the bundle plus the number of the slot.
+    #[must_use]
+    pub const fn slot_address(self) -> u64 {
+        self.address.get() + self.slot as u64
+    }
+}
+
+impl BundleLayout {
+    fn offset(&self, address: u64) -> u64 {
+        address % u64::from(self.bytes.max(1))
+    }
+
+    /// The slot whose row has the byte at `address`.
+    #[must_use]
+    pub fn slot_at(&self, address: u64) -> usize {
+        let at = self.offset(address);
+        self.slots
+            .iter()
+            .rposition(|slot| slot.byte() as u64 <= at)
+            .unwrap_or(0)
+    }
+
+    /// The first byte at or after `address` where a row can start.
+    pub(crate) fn next_row(&self, address: u64) -> u64 {
+        let at = self.offset(address);
+        let starts = self.slots.iter().map(|slot| slot.byte() as u64);
+        let next = starts.into_iter().find(|start| *start >= at);
+        address.saturating_add(next.unwrap_or(u64::from(self.bytes)) - at)
+    }
+
+    /// The address that Code shows for the byte at `address`: the one of the
+    /// bundle plus the number of the slot, as debuggers and ELF relocations
+    /// write it.
+    #[must_use]
+    pub fn slot_address(&self, address: u64) -> u64 {
+        address - self.offset(address) + self.slot_at(address) as u64
+    }
+
+    /// The first byte of the slot that a user names with `address`. Next to
+    /// the form of [`Self::slot_address`] this takes any byte of a row.
+    #[must_use]
+    pub fn row_address(&self, address: u64) -> u64 {
+        let at = self.offset(address);
+        let named = usize::try_from(at).unwrap_or(usize::MAX);
+        let slot = if named < self.slots.len() {
+            named
+        } else {
+            self.slot_at(address)
+        };
+        let start = self.slots.get(slot).map_or(0, |slot| slot.byte() as u64);
+        address - at + start
+    }
+
+    /// The place of the row with `length` bytes at `address`. `None` when no
+    /// slot starts there, or when the row has the whole bundle.
+    #[must_use]
+    pub fn row(&self, address: VirtualAddress, length: usize) -> Option<BundleRow> {
+        let at = self.offset(address.get()) as usize;
+        let end = at + length;
+        let slot = self.slots.iter().position(|slot| slot.byte() == at)?;
+        let last = end >= usize::from(self.bytes);
+        if length == 0 || (at == 0 && last) {
+            return None;
+        }
+        let first = self.slots[slot].first;
+        let through = self.slots.iter().rfind(|slot| slot.byte() < end)?.end();
+        Some(BundleRow {
+            address: VirtualAddress::new(address.get() - at as u64),
+            slot,
+            bits: SlotBits {
+                first,
+                count: through - first,
+            },
+            last,
+        })
+    }
 }
 
 impl ContributedArchitecture {
@@ -656,10 +784,17 @@ pub fn check_batch(
         if !(1..=longest).contains(&instruction.length) {
             return Err("an instruction length is 0 or more than the declared longest instruction");
         }
+        let start = consumed;
         consumed = consumed
             .checked_add(instruction.length)
             .filter(|end| *end <= request.bytes.len())
             .ok_or("an instruction extends past the bytes the host gave")?;
+        if let Some(bundle) = &request.architecture.bundle {
+            let at = bundle.offset(request.address.get().wrapping_add(start as u64)) as usize;
+            if at + instruction.length > usize::from(bundle.bytes) {
+                return Err("an instruction extends past the end of its bundle");
+            }
+        }
         check_instruction(request.architecture, instruction)?;
     }
     Ok(())
@@ -728,6 +863,7 @@ mod tests {
             machines: Vec::new(),
             odd: Vec::new(),
             even: None,
+            bundle: None,
         }
     }
 
@@ -740,6 +876,90 @@ mod tests {
             operands: Vec::new(),
             targets: Vec::new(),
         }
+    }
+
+    fn bundles() -> BundleLayout {
+        let slot = |first| SlotBits { first, count: 41 };
+        BundleLayout {
+            bytes: 16,
+            slots: vec![slot(5), slot(46), slot(87)],
+        }
+    }
+
+    #[test]
+    fn an_address_of_a_bundle_names_a_slot() {
+        let layout = bundles();
+        // The bytes of each row, and the address that Code shows for them.
+        for (at, shown) in [(0, 0), (4, 0), (5, 1), (9, 1), (10, 2), (15, 2)] {
+            assert_eq!(layout.slot_address(0x1230 + at), 0x1230 + shown, "{at}");
+        }
+        // A slot number, or a byte of the row.
+        for (typed, start) in [
+            (0, 0),
+            (1, 5),
+            (2, 10),
+            (3, 0),
+            (5, 5),
+            (9, 5),
+            (10, 10),
+            (15, 10),
+        ] {
+            assert_eq!(layout.row_address(0x1230 + typed), 0x1230 + start);
+        }
+        for (at, next) in [(0, 0), (1, 5), (5, 5), (6, 10), (11, 16)] {
+            assert_eq!(layout.next_row(0x1230 + at), 0x1230 + next, "{at}");
+        }
+        assert_eq!(layout.next_row(u64::MAX), u64::MAX);
+        assert_eq!(layout.slot_address(u64::MAX), u64::MAX - 13);
+    }
+
+    #[test]
+    fn a_row_of_a_bundle_has_the_bits_of_its_slots() {
+        let layout = bundles();
+        let place = |at: u64, length| {
+            let row = layout.row(VirtualAddress::new(0x1230 + at), length)?;
+            assert_eq!(row.address.get(), 0x1230);
+            assert_eq!(row.slot_address(), 0x1230 + row.slot as u64);
+            Some((row.slot, row.bits.first, row.bits.count, row.last))
+        };
+        assert_eq!(place(0, 5), Some((0, 5, 41, false)));
+        assert_eq!(place(5, 5), Some((1, 46, 41, false)));
+        assert_eq!(place(10, 6), Some((2, 87, 41, true)));
+        // An instruction in two slots, and a slot that the file cuts.
+        assert_eq!(place(5, 11), Some((1, 46, 82, true)));
+        assert_eq!(place(10, 2), Some((2, 87, 41, false)));
+        // A whole bundle, no bytes, and a byte inside a row.
+        assert_eq!(place(0, 16), None);
+        assert_eq!(place(5, 0), None);
+        assert_eq!(place(3, 2), None);
+    }
+
+    #[test]
+    fn an_instruction_ends_with_its_bundle() {
+        let mut architecture = architecture();
+        architecture.version = 2;
+        architecture.address_bits = 64;
+        architecture.longest = 16;
+        architecture.bundle = Some(bundles());
+        let bytes = [0; 32];
+        let check = |address, lengths: &[usize]| {
+            let request = DecodeRequest {
+                architecture: &architecture,
+                profile: None,
+                address: VirtualAddress::new(address),
+                before: &[],
+                bytes: &bytes,
+                endian: Endian::Little,
+                count: 8,
+            };
+            let batch: Vec<_> = lengths.iter().map(|&n| instruction(n, "nop")).collect();
+            check_batch(&request, &batch)
+        };
+        assert_eq!(check(0x1230, &[5, 5, 6, 5, 11]), Ok(()));
+        assert_eq!(check(0x1235, &[5, 6]), Ok(()));
+        let crossed = Err("an instruction extends past the end of its bundle");
+        assert_eq!(check(0x1230, &[5, 5, 7]), crossed);
+        assert_eq!(check(0x123a, &[6, 5, 12]), crossed);
     }
 
     #[test]

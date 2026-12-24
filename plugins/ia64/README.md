@@ -12,17 +12,22 @@ decoder. For raw bytes choose `ia64.ia64` with **Ctrl+A**. There is one profile,
 ## Rows
 
 IA-64 code is a sequence of bundles of 16 bytes. A bundle has a template of 5
-bits and three slots of 41 bits. Each slot has a row, at the offsets 0, 6 and 12
-of the bundle, where GNU objdump also puts it:
+bits and three slots of 41 bits. Each slot has a row, and a bracket joins the
+rows of a bundle:
 
 ```text
-.00401020: 0A30281C07B9     M cmp.eq    p6,p7=10,r14 ;;
-.00401026: 81773C72AF03     M (p06) st8.rel [r15]=r14,-8
-.0040102C: E1104880         I (p07) shladd r8=r14,3,r2
+.00401020:┌0A30281C07       M cmp.eq    p6,p7=10,r14 ;;
+         :│B981773C72       M (p06) st8.rel [r15]=r14,-8
+         :└AF03E1104880     I (p07) shladd r8=r14,3,r2
 ```
 
-- The rows have 6, 6 and 4 bytes. The slots do not end at whole bytes, so a
-  byte at the border of two rows belongs to both slots.
+- Only the bundle has an address. The title and Goto name an instruction by the
+  address of the bundle plus the slot, from 0: `.00401021` is the second
+  instruction, as in GDB. Goto also takes the address of any other byte.
+- A row starts at the byte with the first bit of its slot, so the rows have 5, 5
+  and 6 bytes. The slots do not end at whole bytes: the first byte of the second
+  and of the third row also holds the last bits of the slot before it. In Edit a
+  change of such a byte changes both instructions.
 - The letter in front is the unit that the template gives to the slot: `M`
   memory, `I` integer, `F` floating point, `B` branch. The three letters are the
   name of the template, here `MMI`.
@@ -30,7 +35,7 @@ of the bundle, where GNU objdump also puts it:
   between two stops at the same time.
 - `(p06)` is the predicate. Without one the instruction always runs.
 - An L+X instruction, such as `movl` or `brl.call`, uses two slots. It has one
-  row of 10 bytes and the letter `X`.
+  row of 11 bytes and the letter `X`.
 - A bundle with a reserved template has no slots and is one row of 16 bytes.
 
 The address decides where a bundle starts. For raw bytes set a base address that

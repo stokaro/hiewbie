@@ -3,8 +3,9 @@
 //! and its Specification Update 248699-014.
 //!
 //! A bundle of 16 bytes holds a template and three slots of 41 bits. Each slot
-//! is a row: slot 0 has the first 6 bytes, slot 1 the next 6 and slot 2 the
-//! last 4. An L+X instruction takes the last two rows as one of 10 bytes.
+//! is a row that starts at the byte with its first bit: slot 0 has the first 5
+//! bytes, slot 1 the next 5 and slot 2 the last 6. An L+X instruction takes
+//! the last two rows as one of 11 bytes.
 
 use hiewbie_decoder_guest::{Code, Instruction, Kind, Role};
 
@@ -70,7 +71,7 @@ const fn template(number: u8) -> Option<([Unit; 3], u8)> {
 
 const BUNDLE: usize = 16;
 /// Where the row of each slot starts in the bundle.
-const ROWS: [usize; 4] = [0, 6, 12, BUNDLE];
+const ROWS: [usize; 4] = [0, 5, 10, BUNDLE];
 
 /// The 41 bits of an instruction.
 #[derive(Clone, Copy)]
@@ -311,7 +312,8 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
     // The row of an L+X instruction ends with slot 2.
     let last = if unit == Unit::X { 2 } else { slot };
     let length = ROWS.get(last + 1).copied().unwrap_or(BUNDLE) - at;
-    if length > rest {
+    // The last bits of a slot can be in the first byte of the next row.
+    if (5 + 41 * (last + 1)).div_ceil(8) - at > rest {
         return out.truncated(rest);
     }
     if unit == Unit::X && slot == 2 {

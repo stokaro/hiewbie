@@ -549,6 +549,7 @@ fn contributions() -> Contributions {
                 profile: None,
             }],
             odd: Vec::new(),
+            bundle: None,
         }],
         address_space: None,
     }

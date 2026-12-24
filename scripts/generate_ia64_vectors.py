@@ -21,7 +21,10 @@ import tempfile
 
 BASE = 0x10000
 SEED = 914
-ROWS = ((0, 6), (6, 12), (12, 16))
+# objdump writes the slots of a bundle at these offsets.
+SHOWN = (0, 6, 12)
+# A row of hiewbie starts at the byte with the first bit of its slot.
+ROWS = ((0, 5), (5, 10), (10, 16))
 
 # The units of the templates; the lowest bit is a stop at the end.
 TEMPLATES = {
@@ -126,7 +129,7 @@ def keep(objdump, source):
         rows = disassemble(objdump, bytes(data))
         counts, chosen = {}, []
         for number, word in enumerate(candidates):
-            offset = 16 * number + (6 if unit == "X" else ROWS[slot][0])
+            offset = 16 * number + (SHOWN[1] if unit == "X" else SHOWN[slot])
             text = rows[offset]
             if differs(unit, word, text):
                 continue
@@ -188,7 +191,7 @@ def vectors(objdump, data):
             elif units[slot] == "X":
                 continue
             unit = "X" if units[slot] == "L" else units[slot]
-            text = rows[offset + start]
+            text = rows[offset + SHOWN[slot]]
             if text is not None:
                 # hiewbie has a space in front of a stop, and a hexadecimal
                 # number in `hint.m` as in the other hints.

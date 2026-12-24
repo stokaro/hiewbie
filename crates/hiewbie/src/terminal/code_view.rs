@@ -151,6 +151,8 @@ impl<S: ByteSource> Ui<S> {
             .code_context_origin(preceding, self.visible_rows)
         {
             self.top = origin.get();
+        } else if self.editor.bundle_layout().is_some() {
+            self.top = self.editor.bundle_start(self.editor.cursor()).get();
         }
     }
 
@@ -456,6 +458,14 @@ impl<S: ByteSource> Ui<S> {
                     && opcode_bytes != 0
                     && !code_row_contains(row, cursor)
             });
+            // The rows of a bundle share its address and the bytes at their
+            // borders, so a bracket joins them.
+            let bundle = self.editor.bundle_row(row);
+            let joint = bundle.map_or(" ", |bundle| match (bundle.slot, bundle.last) {
+                (0, _) => "┌",
+                (_, false) => "│",
+                (_, true) => "└",
+            });
             let mut spans = if let Some(name) = name {
                 let cells = if covers_bytes {
                     mnemonic_column - 2
@@ -470,10 +480,14 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     op_column
                 };
+                // A name over the bytes ends where the incoming label starts.
+                let joint = if covers_bytes { "" } else { joint };
+                let gap = column.saturating_sub(used + joint.chars().count());
+                let gap = " ".repeat(gap);
                 vec![
                     Span::raw(" "),
                     Span::styled(shown, dos_style(self.code_colors.name)),
-                    Span::raw(format!("{end}{}", " ".repeat(column.saturating_sub(used)))),
+                    Span::raw(format!("{end}{gap}{joint}")),
                 ]
             } else {
                 let value = base.apply(position(row));
@@ -486,7 +500,11 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     display_address(value, marker, wide_row)
                 };
-                vec![Span::raw(format!(" {address}: "))]
+                let address = match bundle {
+                    Some(bundle) if bundle.slot > 0 => " ".repeat(Span::raw(address).width()),
+                    _ => address,
+                };
+                vec![Span::raw(format!(" {address}:{joint}"))]
             };
             let window = if covers_bytes {
                 ByteWindow::default()
@@ -625,6 +643,9 @@ impl<S: ByteSource> Ui<S> {
         cursor: FileOffset,
     ) -> Result<(Vec<CodeRow>, u64), hiewbie_core::Error> {
         self.editor.set_immediate_keys(self.symbolic_operands);
+        // Code can open at any byte of Hex, and only a bundle can be decoded.
+        let top = FileOffset::new(self.top);
+        self.top = self.editor.bundle_row_start(top).get();
         let mut rows = self
             .editor
             .code_viewport(FileOffset::new(self.top), self.visible_rows)?;
@@ -636,8 +657,10 @@ impl<S: ByteSource> Ui<S> {
                 self.top = rows.first().map_or(end, |row| row.offset.get());
             }
         } else if self.top != cursor.get() && cursor.get() >= end {
-            self.top = cursor.get();
-            rows = self.editor.code_viewport(cursor, self.visible_rows)?;
+            // The whole bundle of the instruction is on the screen.
+            let top = self.editor.bundle_start(cursor);
+            self.top = top.get();
+            rows = self.editor.code_viewport(top, self.visible_rows)?;
             end = code_window_end(&rows);
         }
         Ok((rows, end))

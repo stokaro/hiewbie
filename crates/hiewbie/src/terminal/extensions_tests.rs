@@ -4904,21 +4904,21 @@ fn ia64_code_shows_a_row_for_each_slot_and_follows_branches() {
         let mut ui = with_decoder(&image, "plugins/ia64/ia64.hxe", start);
         let code = screen(&mut ui, width, height);
         for row in [
-            ("00401000: 0100190A8005 ", "M alloc     r32=ar.pfs,6,5,0"),
-            ("00401006: 100200620080 ", " I mov       r33=b0"),
-            ("0040100C: 0167FC8C ", " I adds      r12=-16,r12 ;;"),
-            ("00401010: 057020181894 ", " M ld8       r14=[r12],8"),
+            ("00401000:┌0100190A80 ", "M alloc     r32=ar.pfs,6,5,0"),
+            ("         :│0510020062 ", " I mov       r33=b0"),
+            ("         :└00800167FC8C ", " I adds      r12=-16,r12 ;;"),
+            ("00401010:┌0570201818 ", " M ld8       r14=[r12],8"),
             (
-                "00401016: 9A78563412400097F766 ",
+                "         :└949A785634124000",
                 " X movl      r2=0x123456789abcdef0 ;;",
             ),
-            ("00401026: 81773C72AF03 ", " M (p06) st8.rel [r15]=r14,-8"),
-            ("00401036: 805824144803 ", " F fma.d.s0  f8=f9,f10,f11"),
-            ("0040103C: D0FFFF4A ", "00401000 --↑1"),
-            ("00401040: 110838004004 ", "00401050 --↓2"),
-            ("0040104C: 28000050 ", "00401060 ;; --↓3"),
-            ("0040105C: 08008400 ", " B br.ret.sptk.many b0 ;;"),
-            ("00401076: E00700A21100 ", " B brp.ret.sptk b0,0x401050"),
+            ("         :│B981773C72 ", " M (p06) st8.rel [r15]=r14,-8"),
+            ("         :│1080582414 ", " F fma.d.s0  f8=f9,f10,f11"),
+            ("         :└4803D0FFFF4A ", "00401000 --↑1"),
+            ("00401040:┌1108380040 ", "00401050 --↓2"),
+            ("         :└290028000050 ", "00401060 ;; --↓3"),
+            ("         :└108008008400 ", " B br.ret.sptk.many b0 ;;"),
+            ("         :│02E00700A2 ", " B brp.ret.sptk b0,0x401050"),
         ] {
             let (bytes, text) = row;
             let line = line_with(&code, bytes);
@@ -4937,6 +4937,128 @@ fn ia64_code_shows_a_row_for_each_slot_and_follows_branches() {
             assert_eq!(ui.editor.cursor().get(), start);
         }
     }
+}
+
+#[test]
+fn ia64_code_names_an_instruction_by_its_bundle_and_slot() {
+    use isa_images as images;
+
+    let image = images::pe(images::PE_IA64, true, &images::IA64);
+    let start = images::PE_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/ia64/ia64.hxe", start);
+        // The offsets of the rows in the image, and the slots of their
+        // bundles. The long instruction in the second bundle has two.
+        for (at, address, row) in [
+            (0x00, "00401000", "00401000:┌0100190A80"),
+            (0x05, "00401001", " :│0510020062"),
+            (0x0a, "00401002", " :└00800167FC8C"),
+            (0x10, "00401010", "00401010:┌0570201818"),
+            (0x15, "00401011", " :└949A7856"),
+            (0x20, "00401020", "00401020:┌0A30281C07"),
+            (0x25, "00401021", " :│B981773C72"),
+        ] {
+            assert_eq!(ui.editor.cursor().get(), start + at);
+            let view = screen(&mut ui, width, height);
+            let title = view.lines().next().unwrap();
+            assert!(title.contains(&format!(".00000000`{address}")), "{title}");
+            line_with(&view, row);
+            key(&mut ui, KeyCode::Down);
+        }
+        for at in [0x25, 0x20, 0x15, 0x10, 0x0a, 0x05, 0] {
+            key(&mut ui, KeyCode::Up);
+            assert_eq!(ui.editor.cursor().get(), start + at);
+        }
+
+        // Goto takes the slot, and any byte of its row. The whole bundle is
+        // on the screen, also when the slot is the end of a long instruction.
+        for (typed, at) in [
+            (".401072", 0x7a),
+            (".401061", 0x65),
+            (".401056", 0x55),
+            (".401040", 0x40),
+        ] {
+            key(&mut ui, KeyCode::F(5));
+            for digit in typed.chars() {
+                key(&mut ui, KeyCode::Char(digit));
+            }
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.cursor().get(), start + at, "{typed}");
+            let view = screen(&mut ui, width, height);
+            let bundle = format!("00401{:03X}:┌", at & 0xf0);
+            line_with(&view, &bundle);
+        }
+    }
+}
+
+#[test]
+fn a_bundle_at_the_edge_of_the_screen_keeps_its_rows() {
+    use isa_images as images;
+
+    let image = images::pe(images::PE_IA64, true, &images::IA64);
+    let start = images::PE_OFFSET;
+    let mut ui = with_decoder(&image, "plugins/ia64/ia64.hxe", start + 0x20);
+    let _ = screen(&mut ui, 80, 10);
+    // Up at the top shows one more row, the last one of the bundle before.
+    key(&mut ui, KeyCode::Up);
+    let view = screen(&mut ui, 80, 10);
+    let rows: Vec<&str> = view.lines().collect();
+    assert!(rows[1].contains("         :└949A785634"), "{view}");
+    assert!(rows[2].contains(".00401020:┌0A30281C07"), "{view}");
+    // The bottom cuts the bundle at 401040 behind its first row.
+    assert!(rows[8].contains(".00401040:┌1108380040"), "{view}");
+    assert!(rows[9].contains("1Help"), "{view}");
+
+    // Hex can hand over any byte. Code decodes the bundle around it.
+    let mut ui = with_decoder(&image, "plugins/ia64/ia64.hxe", start + 0x1b);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let hex = screen(&mut ui, 80, 10);
+    assert!(hex.lines().next().unwrap().contains("`0040101B"), "{hex}");
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    let view = screen(&mut ui, 80, 10);
+    let rows: Vec<&str> = view.lines().collect();
+    assert!(rows[1].contains(".00401010:┌0570201818"), "{view}");
+    assert!(rows[2].contains("X movl"), "{view}");
+}
+
+#[test]
+fn a_bundle_keeps_its_bytes_in_edit_and_its_names() {
+    use isa_images as images;
+
+    let image = images::pe(images::PE_IA64, true, &images::IA64);
+    let start = images::PE_OFFSET;
+    let mut ui = with_decoder(&image, "plugins/ia64/ia64.hxe", start + 0x05);
+    let _ = screen(&mut ui, 80, 25);
+    // A name takes the place of the address and keeps the bracket.
+    ui.key(KeyEvent::new(KeyCode::F(12), KeyModifiers::SHIFT));
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(prompt.contains("`00401001"), "{prompt}");
+    for letter in "second".chars() {
+        key(&mut ui, KeyCode::Char(letter));
+    }
+    key(&mut ui, KeyCode::Enter);
+    let view = screen(&mut ui, 80, 25);
+    let named = line_with(&view, "second:");
+    assert!(named.contains("│0510020062"), "{view}");
+
+    // The byte at the border of two slots belongs to both rows. Edit changes
+    // it and no other byte, and both instructions show the change.
+    key(&mut ui, KeyCode::F(3));
+    for digit in "45".chars() {
+        key(&mut ui, KeyCode::Char(digit));
+    }
+    let view = screen(&mut ui, 80, 25);
+    line_with(&view, "│4510020062");
+    let mut bytes = [0; 16];
+    ui.editor
+        .document_mut()
+        .read_at(FileOffset::new(start), &mut bytes)
+        .unwrap();
+    let mut expected = images::IA64[..16].to_vec();
+    expected[5] = 0x45;
+    assert_eq!(bytes[..], expected[..]);
 }
 
 #[test]

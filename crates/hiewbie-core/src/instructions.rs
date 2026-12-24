@@ -21,13 +21,13 @@ pub(crate) use arm::{
 };
 pub(crate) use contributed::decoded as contributed_decoded;
 pub use contributed::{
-    ContributedArchitecture, ContributedInstruction, ContributedName, ContributedProfile,
-    ContributedStatus, DecodeRequest, Decoders, MAX_ADDRESS_BITS, MAX_BATCH_INSTRUCTIONS,
-    MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_CONTRIBUTED_TEXT_CHARS, MAX_DECODER_PROFILES,
-    MAX_DECODER_PROFILES_2, MAX_DECODERS, MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS,
-    MAX_OPERAND_SPANS, MAX_STATIC_TARGETS, MIN_ADDRESS_BITS, MachineBinding, MachineFacts,
-    MachineFormat, OperandRole, OperandSpan, ProfileChoice, StaticTarget, TargetKind, check_batch,
-    valid_local_id,
+    BundleLayout, BundleRow, ContributedArchitecture, ContributedInstruction, ContributedName,
+    ContributedProfile, ContributedStatus, DecodeRequest, Decoders, MAX_ADDRESS_BITS,
+    MAX_BATCH_INSTRUCTIONS, MAX_BUNDLE_SLOTS, MAX_CONTRIBUTED_INSTRUCTION_BYTES,
+    MAX_CONTRIBUTED_TEXT_CHARS, MAX_DECODER_PROFILES, MAX_DECODER_PROFILES_2, MAX_DECODERS,
+    MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS, MAX_OPERAND_SPANS, MAX_STATIC_TARGETS,
+    MIN_ADDRESS_BITS, MachineBinding, MachineFacts, MachineFormat, OperandRole, OperandSpan,
+    ProfileChoice, SlotBits, StaticTarget, TargetKind, check_batch, valid_local_id,
 };
 pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
