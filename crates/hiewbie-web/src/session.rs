@@ -6461,6 +6461,11 @@ mod linear_fixture;
 mod gameboy_images;
 
 #[cfg(test)]
+#[path = "../../../tests/fixtures/gba_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod gba_images;
+
+#[cfg(test)]
 #[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
 #[path = "../../../tests/fixtures/isa_images.rs"]
 mod isa_images;
@@ -6762,6 +6767,64 @@ mod tests {
                 "{expected}: {text:#?}"
             );
         }
+    }
+
+    #[test]
+    fn browser_follows_the_entry_and_bx_of_a_gba_cartridge() {
+        const GBA: &[u8] = include_bytes!("../../../plugins/gba/gba.hxe");
+        let mut session = Session::new(MemorySource::new(super::gba_images::image()));
+        let named = |session: &mut Session<MemorySource>, id: &str, arguments: &str| {
+            let json = format!(r#"{{"action":"named","id":"{id}","arguments":{{{arguments}}}}}"#);
+            request(session, &json);
+            session.frame()
+        };
+        let text = |session: &mut Session<MemorySource>| -> Vec<String> {
+            let lines = session.frame().lines;
+            let row = |line: &Vec<_>| -> String {
+                line.iter()
+                    .map(|cell: &super::Cell| cell.text.as_str())
+                    .collect()
+            };
+            lines.iter().map(row).collect()
+        };
+        let goto = |session: &mut Session<MemorySource>, input: &str| {
+            session.request(Request::Goto {
+                input: input.into(),
+            });
+            session.frame()
+        };
+        let choose = ("analysis.set-architecture", r#""mode":"gba.thumb""#);
+        assert!(named(&mut session, choose.0, choose.1).request_failed);
+        session.register_extension(GBA);
+
+        // The map gives the address and the decoder of the entry branch.
+        let frame = goto(&mut session, ".8000000");
+        assert!(!frame.request_failed, "{}", frame.status);
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let rows = text(&mut session);
+        assert!(rows[0].contains("b 0080000C0"), "{rows:#?}");
+        let follow = r#""index":1"#;
+        let frame = named(&mut session, "navigate.follow-branch", follow);
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.cursor, "00000000000000C0");
+
+        goto(&mut session, ".8000108");
+        let frame = named(&mut session, choose.0, choose.1);
+        assert!(!frame.request_failed, "{}", frame.status);
+        let rows = text(&mut session);
+        assert!(rows[0].contains("bx pc"), "{rows:#?}");
+        let frame = named(&mut session, "navigate.follow-branch", follow);
+        assert_eq!(frame.cursor, "000000000000010C", "{}", frame.status);
+        let rows = text(&mut session);
+        assert!(rows[0].contains("bx lr"), "{rows:#?}");
+
+        // The same bytes as a multiboot image.
+        let frame = named(&mut session, "analysis.select-bank", r#""slot":0,"bank":1"#);
+        assert!(!frame.request_failed, "{}", frame.status);
+        let frame = goto(&mut session, ".20000c0");
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.cursor, "00000000000000C0");
+        assert!(goto(&mut session, ".8000000").request_failed);
     }
 
     #[test]

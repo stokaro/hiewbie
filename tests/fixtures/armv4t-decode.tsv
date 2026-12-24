@@ -1,0 +1,1555 @@
+# GNU objdump (2.42-1ubuntu1+23) 2.42, machine armv4t
+# scripts/generate_armv4t_vectors.py; the first address of a decoder is 0x8000000
+# decoder, - for no profile	bytes	text, or ? for an instruction of a later version
+arm.-	003005e2	and r3,r5,#0
+arm.-	093005e2	and r3,r5,#9
+arm.-	0a3005e2	and r3,r5,#00000000A
+arm.-	ff3005e2	and r3,r5,#0000000FF
+arm.-	013305e2	and r3,r5,#004000000
+arm.-	ff3f05e2	and r3,r5,#0000003FC
+arm.-	043005e0	and r3,r5,r4
+arm.-	843005e0	and r3,r5,r4,lsl #1
+arm.-	843f05e0	and r3,r5,r4,lsl #31
+arm.-	243005e0	and r3,r5,r4,lsr #32
+arm.-	a43005e0	and r3,r5,r4,lsr #1
+arm.-	a43f05e0	and r3,r5,r4,lsr #31
+arm.-	443005e0	and r3,r5,r4,asr #32
+arm.-	c43005e0	and r3,r5,r4,asr #1
+arm.-	c43f05e0	and r3,r5,r4,asr #31
+arm.-	643005e0	and r3,r5,r4,rrx
+arm.-	e43005e0	and r3,r5,r4,ror #1
+arm.-	e43f05e0	and r3,r5,r4,ror #31
+arm.-	143705e0	and r3,r5,r4,lsl r7
+arm.-	343705e0	and r3,r5,r4,lsr r7
+arm.-	543705e0	and r3,r5,r4,asr r7
+arm.-	743705e0	and r3,r5,r4,ror r7
+arm.-	003015e2	ands r3,r5,#0
+arm.-	093015e2	ands r3,r5,#9
+arm.-	0a3015e2	ands r3,r5,#00000000A
+arm.-	ff3015e2	ands r3,r5,#0000000FF
+arm.-	013315e2	ands r3,r5,#004000000
+arm.-	ff3f15e2	ands r3,r5,#0000003FC
+arm.-	043015e0	ands r3,r5,r4
+arm.-	843015e0	ands r3,r5,r4,lsl #1
+arm.-	843f15e0	ands r3,r5,r4,lsl #31
+arm.-	243015e0	ands r3,r5,r4,lsr #32
+arm.-	a43015e0	ands r3,r5,r4,lsr #1
+arm.-	a43f15e0	ands r3,r5,r4,lsr #31
+arm.-	443015e0	ands r3,r5,r4,asr #32
+arm.-	c43015e0	ands r3,r5,r4,asr #1
+arm.-	c43f15e0	ands r3,r5,r4,asr #31
+arm.-	643015e0	ands r3,r5,r4,rrx
+arm.-	e43015e0	ands r3,r5,r4,ror #1
+arm.-	e43f15e0	ands r3,r5,r4,ror #31
+arm.-	143715e0	ands r3,r5,r4,lsl r7
+arm.-	343715e0	ands r3,r5,r4,lsr r7
+arm.-	543715e0	ands r3,r5,r4,asr r7
+arm.-	743715e0	ands r3,r5,r4,ror r7
+arm.-	003025e2	eor r3,r5,#0
+arm.-	093025e2	eor r3,r5,#9
+arm.-	0a3025e2	eor r3,r5,#00000000A
+arm.-	ff3025e2	eor r3,r5,#0000000FF
+arm.-	013325e2	eor r3,r5,#004000000
+arm.-	ff3f25e2	eor r3,r5,#0000003FC
+arm.-	043025e0	eor r3,r5,r4
+arm.-	843025e0	eor r3,r5,r4,lsl #1
+arm.-	843f25e0	eor r3,r5,r4,lsl #31
+arm.-	243025e0	eor r3,r5,r4,lsr #32
+arm.-	a43025e0	eor r3,r5,r4,lsr #1
+arm.-	a43f25e0	eor r3,r5,r4,lsr #31
+arm.-	443025e0	eor r3,r5,r4,asr #32
+arm.-	c43025e0	eor r3,r5,r4,asr #1
+arm.-	c43f25e0	eor r3,r5,r4,asr #31
+arm.-	643025e0	eor r3,r5,r4,rrx
+arm.-	e43025e0	eor r3,r5,r4,ror #1
+arm.-	e43f25e0	eor r3,r5,r4,ror #31
+arm.-	143725e0	eor r3,r5,r4,lsl r7
+arm.-	343725e0	eor r3,r5,r4,lsr r7
+arm.-	543725e0	eor r3,r5,r4,asr r7
+arm.-	743725e0	eor r3,r5,r4,ror r7
+arm.-	003035e2	eors r3,r5,#0
+arm.-	093035e2	eors r3,r5,#9
+arm.-	0a3035e2	eors r3,r5,#00000000A
+arm.-	ff3035e2	eors r3,r5,#0000000FF
+arm.-	013335e2	eors r3,r5,#004000000
+arm.-	ff3f35e2	eors r3,r5,#0000003FC
+arm.-	043035e0	eors r3,r5,r4
+arm.-	843035e0	eors r3,r5,r4,lsl #1
+arm.-	843f35e0	eors r3,r5,r4,lsl #31
+arm.-	243035e0	eors r3,r5,r4,lsr #32
+arm.-	a43035e0	eors r3,r5,r4,lsr #1
+arm.-	a43f35e0	eors r3,r5,r4,lsr #31
+arm.-	443035e0	eors r3,r5,r4,asr #32
+arm.-	c43035e0	eors r3,r5,r4,asr #1
+arm.-	c43f35e0	eors r3,r5,r4,asr #31
+arm.-	643035e0	eors r3,r5,r4,rrx
+arm.-	e43035e0	eors r3,r5,r4,ror #1
+arm.-	e43f35e0	eors r3,r5,r4,ror #31
+arm.-	143735e0	eors r3,r5,r4,lsl r7
+arm.-	343735e0	eors r3,r5,r4,lsr r7
+arm.-	543735e0	eors r3,r5,r4,asr r7
+arm.-	743735e0	eors r3,r5,r4,ror r7
+arm.-	003045e2	sub r3,r5,#0
+arm.-	093045e2	sub r3,r5,#9
+arm.-	0a3045e2	sub r3,r5,#00000000A
+arm.-	ff3045e2	sub r3,r5,#0000000FF
+arm.-	013345e2	sub r3,r5,#004000000
+arm.-	ff3f45e2	sub r3,r5,#0000003FC
+arm.-	043045e0	sub r3,r5,r4
+arm.-	843045e0	sub r3,r5,r4,lsl #1
+arm.-	843f45e0	sub r3,r5,r4,lsl #31
+arm.-	243045e0	sub r3,r5,r4,lsr #32
+arm.-	a43045e0	sub r3,r5,r4,lsr #1
+arm.-	a43f45e0	sub r3,r5,r4,lsr #31
+arm.-	443045e0	sub r3,r5,r4,asr #32
+arm.-	c43045e0	sub r3,r5,r4,asr #1
+arm.-	c43f45e0	sub r3,r5,r4,asr #31
+arm.-	643045e0	sub r3,r5,r4,rrx
+arm.-	e43045e0	sub r3,r5,r4,ror #1
+arm.-	e43f45e0	sub r3,r5,r4,ror #31
+arm.-	143745e0	sub r3,r5,r4,lsl r7
+arm.-	343745e0	sub r3,r5,r4,lsr r7
+arm.-	543745e0	sub r3,r5,r4,asr r7
+arm.-	743745e0	sub r3,r5,r4,ror r7
+arm.-	003055e2	subs r3,r5,#0
+arm.-	093055e2	subs r3,r5,#9
+arm.-	0a3055e2	subs r3,r5,#00000000A
+arm.-	ff3055e2	subs r3,r5,#0000000FF
+arm.-	013355e2	subs r3,r5,#004000000
+arm.-	ff3f55e2	subs r3,r5,#0000003FC
+arm.-	043055e0	subs r3,r5,r4
+arm.-	843055e0	subs r3,r5,r4,lsl #1
+arm.-	843f55e0	subs r3,r5,r4,lsl #31
+arm.-	243055e0	subs r3,r5,r4,lsr #32
+arm.-	a43055e0	subs r3,r5,r4,lsr #1
+arm.-	a43f55e0	subs r3,r5,r4,lsr #31
+arm.-	443055e0	subs r3,r5,r4,asr #32
+arm.-	c43055e0	subs r3,r5,r4,asr #1
+arm.-	c43f55e0	subs r3,r5,r4,asr #31
+arm.-	643055e0	subs r3,r5,r4,rrx
+arm.-	e43055e0	subs r3,r5,r4,ror #1
+arm.-	e43f55e0	subs r3,r5,r4,ror #31
+arm.-	143755e0	subs r3,r5,r4,lsl r7
+arm.-	343755e0	subs r3,r5,r4,lsr r7
+arm.-	543755e0	subs r3,r5,r4,asr r7
+arm.-	743755e0	subs r3,r5,r4,ror r7
+arm.-	003065e2	rsb r3,r5,#0
+arm.-	093065e2	rsb r3,r5,#9
+arm.-	0a3065e2	rsb r3,r5,#00000000A
+arm.-	ff3065e2	rsb r3,r5,#0000000FF
+arm.-	013365e2	rsb r3,r5,#004000000
+arm.-	ff3f65e2	rsb r3,r5,#0000003FC
+arm.-	043065e0	rsb r3,r5,r4
+arm.-	843065e0	rsb r3,r5,r4,lsl #1
+arm.-	843f65e0	rsb r3,r5,r4,lsl #31
+arm.-	243065e0	rsb r3,r5,r4,lsr #32
+arm.-	a43065e0	rsb r3,r5,r4,lsr #1
+arm.-	a43f65e0	rsb r3,r5,r4,lsr #31
+arm.-	443065e0	rsb r3,r5,r4,asr #32
+arm.-	c43065e0	rsb r3,r5,r4,asr #1
+arm.-	c43f65e0	rsb r3,r5,r4,asr #31
+arm.-	643065e0	rsb r3,r5,r4,rrx
+arm.-	e43065e0	rsb r3,r5,r4,ror #1
+arm.-	e43f65e0	rsb r3,r5,r4,ror #31
+arm.-	143765e0	rsb r3,r5,r4,lsl r7
+arm.-	343765e0	rsb r3,r5,r4,lsr r7
+arm.-	543765e0	rsb r3,r5,r4,asr r7
+arm.-	743765e0	rsb r3,r5,r4,ror r7
+arm.-	003075e2	rsbs r3,r5,#0
+arm.-	093075e2	rsbs r3,r5,#9
+arm.-	0a3075e2	rsbs r3,r5,#00000000A
+arm.-	ff3075e2	rsbs r3,r5,#0000000FF
+arm.-	013375e2	rsbs r3,r5,#004000000
+arm.-	ff3f75e2	rsbs r3,r5,#0000003FC
+arm.-	043075e0	rsbs r3,r5,r4
+arm.-	843075e0	rsbs r3,r5,r4,lsl #1
+arm.-	843f75e0	rsbs r3,r5,r4,lsl #31
+arm.-	243075e0	rsbs r3,r5,r4,lsr #32
+arm.-	a43075e0	rsbs r3,r5,r4,lsr #1
+arm.-	a43f75e0	rsbs r3,r5,r4,lsr #31
+arm.-	443075e0	rsbs r3,r5,r4,asr #32
+arm.-	c43075e0	rsbs r3,r5,r4,asr #1
+arm.-	c43f75e0	rsbs r3,r5,r4,asr #31
+arm.-	643075e0	rsbs r3,r5,r4,rrx
+arm.-	e43075e0	rsbs r3,r5,r4,ror #1
+arm.-	e43f75e0	rsbs r3,r5,r4,ror #31
+arm.-	143775e0	rsbs r3,r5,r4,lsl r7
+arm.-	343775e0	rsbs r3,r5,r4,lsr r7
+arm.-	543775e0	rsbs r3,r5,r4,asr r7
+arm.-	743775e0	rsbs r3,r5,r4,ror r7
+arm.-	003085e2	add r3,r5,#0
+arm.-	093085e2	add r3,r5,#9
+arm.-	0a3085e2	add r3,r5,#00000000A
+arm.-	ff3085e2	add r3,r5,#0000000FF
+arm.-	013385e2	add r3,r5,#004000000
+arm.-	ff3f85e2	add r3,r5,#0000003FC
+arm.-	043085e0	add r3,r5,r4
+arm.-	843085e0	add r3,r5,r4,lsl #1
+arm.-	843f85e0	add r3,r5,r4,lsl #31
+arm.-	243085e0	add r3,r5,r4,lsr #32
+arm.-	a43085e0	add r3,r5,r4,lsr #1
+arm.-	a43f85e0	add r3,r5,r4,lsr #31
+arm.-	443085e0	add r3,r5,r4,asr #32
+arm.-	c43085e0	add r3,r5,r4,asr #1
+arm.-	c43f85e0	add r3,r5,r4,asr #31
+arm.-	643085e0	add r3,r5,r4,rrx
+arm.-	e43085e0	add r3,r5,r4,ror #1
+arm.-	e43f85e0	add r3,r5,r4,ror #31
+arm.-	143785e0	add r3,r5,r4,lsl r7
+arm.-	343785e0	add r3,r5,r4,lsr r7
+arm.-	543785e0	add r3,r5,r4,asr r7
+arm.-	743785e0	add r3,r5,r4,ror r7
+arm.-	003095e2	adds r3,r5,#0
+arm.-	093095e2	adds r3,r5,#9
+arm.-	0a3095e2	adds r3,r5,#00000000A
+arm.-	ff3095e2	adds r3,r5,#0000000FF
+arm.-	013395e2	adds r3,r5,#004000000
+arm.-	ff3f95e2	adds r3,r5,#0000003FC
+arm.-	043095e0	adds r3,r5,r4
+arm.-	843095e0	adds r3,r5,r4,lsl #1
+arm.-	843f95e0	adds r3,r5,r4,lsl #31
+arm.-	243095e0	adds r3,r5,r4,lsr #32
+arm.-	a43095e0	adds r3,r5,r4,lsr #1
+arm.-	a43f95e0	adds r3,r5,r4,lsr #31
+arm.-	443095e0	adds r3,r5,r4,asr #32
+arm.-	c43095e0	adds r3,r5,r4,asr #1
+arm.-	c43f95e0	adds r3,r5,r4,asr #31
+arm.-	643095e0	adds r3,r5,r4,rrx
+arm.-	e43095e0	adds r3,r5,r4,ror #1
+arm.-	e43f95e0	adds r3,r5,r4,ror #31
+arm.-	143795e0	adds r3,r5,r4,lsl r7
+arm.-	343795e0	adds r3,r5,r4,lsr r7
+arm.-	543795e0	adds r3,r5,r4,asr r7
+arm.-	743795e0	adds r3,r5,r4,ror r7
+arm.-	0030a5e2	adc r3,r5,#0
+arm.-	0930a5e2	adc r3,r5,#9
+arm.-	0a30a5e2	adc r3,r5,#00000000A
+arm.-	ff30a5e2	adc r3,r5,#0000000FF
+arm.-	0133a5e2	adc r3,r5,#004000000
+arm.-	ff3fa5e2	adc r3,r5,#0000003FC
+arm.-	0430a5e0	adc r3,r5,r4
+arm.-	8430a5e0	adc r3,r5,r4,lsl #1
+arm.-	843fa5e0	adc r3,r5,r4,lsl #31
+arm.-	2430a5e0	adc r3,r5,r4,lsr #32
+arm.-	a430a5e0	adc r3,r5,r4,lsr #1
+arm.-	a43fa5e0	adc r3,r5,r4,lsr #31
+arm.-	4430a5e0	adc r3,r5,r4,asr #32
+arm.-	c430a5e0	adc r3,r5,r4,asr #1
+arm.-	c43fa5e0	adc r3,r5,r4,asr #31
+arm.-	6430a5e0	adc r3,r5,r4,rrx
+arm.-	e430a5e0	adc r3,r5,r4,ror #1
+arm.-	e43fa5e0	adc r3,r5,r4,ror #31
+arm.-	1437a5e0	adc r3,r5,r4,lsl r7
+arm.-	3437a5e0	adc r3,r5,r4,lsr r7
+arm.-	5437a5e0	adc r3,r5,r4,asr r7
+arm.-	7437a5e0	adc r3,r5,r4,ror r7
+arm.-	0030b5e2	adcs r3,r5,#0
+arm.-	0930b5e2	adcs r3,r5,#9
+arm.-	0a30b5e2	adcs r3,r5,#00000000A
+arm.-	ff30b5e2	adcs r3,r5,#0000000FF
+arm.-	0133b5e2	adcs r3,r5,#004000000
+arm.-	ff3fb5e2	adcs r3,r5,#0000003FC
+arm.-	0430b5e0	adcs r3,r5,r4
+arm.-	8430b5e0	adcs r3,r5,r4,lsl #1
+arm.-	843fb5e0	adcs r3,r5,r4,lsl #31
+arm.-	2430b5e0	adcs r3,r5,r4,lsr #32
+arm.-	a430b5e0	adcs r3,r5,r4,lsr #1
+arm.-	a43fb5e0	adcs r3,r5,r4,lsr #31
+arm.-	4430b5e0	adcs r3,r5,r4,asr #32
+arm.-	c430b5e0	adcs r3,r5,r4,asr #1
+arm.-	c43fb5e0	adcs r3,r5,r4,asr #31
+arm.-	6430b5e0	adcs r3,r5,r4,rrx
+arm.-	e430b5e0	adcs r3,r5,r4,ror #1
+arm.-	e43fb5e0	adcs r3,r5,r4,ror #31
+arm.-	1437b5e0	adcs r3,r5,r4,lsl r7
+arm.-	3437b5e0	adcs r3,r5,r4,lsr r7
+arm.-	5437b5e0	adcs r3,r5,r4,asr r7
+arm.-	7437b5e0	adcs r3,r5,r4,ror r7
+arm.-	0030c5e2	sbc r3,r5,#0
+arm.-	0930c5e2	sbc r3,r5,#9
+arm.-	0a30c5e2	sbc r3,r5,#00000000A
+arm.-	ff30c5e2	sbc r3,r5,#0000000FF
+arm.-	0133c5e2	sbc r3,r5,#004000000
+arm.-	ff3fc5e2	sbc r3,r5,#0000003FC
+arm.-	0430c5e0	sbc r3,r5,r4
+arm.-	8430c5e0	sbc r3,r5,r4,lsl #1
+arm.-	843fc5e0	sbc r3,r5,r4,lsl #31
+arm.-	2430c5e0	sbc r3,r5,r4,lsr #32
+arm.-	a430c5e0	sbc r3,r5,r4,lsr #1
+arm.-	a43fc5e0	sbc r3,r5,r4,lsr #31
+arm.-	4430c5e0	sbc r3,r5,r4,asr #32
+arm.-	c430c5e0	sbc r3,r5,r4,asr #1
+arm.-	c43fc5e0	sbc r3,r5,r4,asr #31
+arm.-	6430c5e0	sbc r3,r5,r4,rrx
+arm.-	e430c5e0	sbc r3,r5,r4,ror #1
+arm.-	e43fc5e0	sbc r3,r5,r4,ror #31
+arm.-	1437c5e0	sbc r3,r5,r4,lsl r7
+arm.-	3437c5e0	sbc r3,r5,r4,lsr r7
+arm.-	5437c5e0	sbc r3,r5,r4,asr r7
+arm.-	7437c5e0	sbc r3,r5,r4,ror r7
+arm.-	0030d5e2	sbcs r3,r5,#0
+arm.-	0930d5e2	sbcs r3,r5,#9
+arm.-	0a30d5e2	sbcs r3,r5,#00000000A
+arm.-	ff30d5e2	sbcs r3,r5,#0000000FF
+arm.-	0133d5e2	sbcs r3,r5,#004000000
+arm.-	ff3fd5e2	sbcs r3,r5,#0000003FC
+arm.-	0430d5e0	sbcs r3,r5,r4
+arm.-	8430d5e0	sbcs r3,r5,r4,lsl #1
+arm.-	843fd5e0	sbcs r3,r5,r4,lsl #31
+arm.-	2430d5e0	sbcs r3,r5,r4,lsr #32
+arm.-	a430d5e0	sbcs r3,r5,r4,lsr #1
+arm.-	a43fd5e0	sbcs r3,r5,r4,lsr #31
+arm.-	4430d5e0	sbcs r3,r5,r4,asr #32
+arm.-	c430d5e0	sbcs r3,r5,r4,asr #1
+arm.-	c43fd5e0	sbcs r3,r5,r4,asr #31
+arm.-	6430d5e0	sbcs r3,r5,r4,rrx
+arm.-	e430d5e0	sbcs r3,r5,r4,ror #1
+arm.-	e43fd5e0	sbcs r3,r5,r4,ror #31
+arm.-	1437d5e0	sbcs r3,r5,r4,lsl r7
+arm.-	3437d5e0	sbcs r3,r5,r4,lsr r7
+arm.-	5437d5e0	sbcs r3,r5,r4,asr r7
+arm.-	7437d5e0	sbcs r3,r5,r4,ror r7
+arm.-	0030e5e2	rsc r3,r5,#0
+arm.-	0930e5e2	rsc r3,r5,#9
+arm.-	0a30e5e2	rsc r3,r5,#00000000A
+arm.-	ff30e5e2	rsc r3,r5,#0000000FF
+arm.-	0133e5e2	rsc r3,r5,#004000000
+arm.-	ff3fe5e2	rsc r3,r5,#0000003FC
+arm.-	0430e5e0	rsc r3,r5,r4
+arm.-	8430e5e0	rsc r3,r5,r4,lsl #1
+arm.-	843fe5e0	rsc r3,r5,r4,lsl #31
+arm.-	2430e5e0	rsc r3,r5,r4,lsr #32
+arm.-	a430e5e0	rsc r3,r5,r4,lsr #1
+arm.-	a43fe5e0	rsc r3,r5,r4,lsr #31
+arm.-	4430e5e0	rsc r3,r5,r4,asr #32
+arm.-	c430e5e0	rsc r3,r5,r4,asr #1
+arm.-	c43fe5e0	rsc r3,r5,r4,asr #31
+arm.-	6430e5e0	rsc r3,r5,r4,rrx
+arm.-	e430e5e0	rsc r3,r5,r4,ror #1
+arm.-	e43fe5e0	rsc r3,r5,r4,ror #31
+arm.-	1437e5e0	rsc r3,r5,r4,lsl r7
+arm.-	3437e5e0	rsc r3,r5,r4,lsr r7
+arm.-	5437e5e0	rsc r3,r5,r4,asr r7
+arm.-	7437e5e0	rsc r3,r5,r4,ror r7
+arm.-	0030f5e2	rscs r3,r5,#0
+arm.-	0930f5e2	rscs r3,r5,#9
+arm.-	0a30f5e2	rscs r3,r5,#00000000A
+arm.-	ff30f5e2	rscs r3,r5,#0000000FF
+arm.-	0133f5e2	rscs r3,r5,#004000000
+arm.-	ff3ff5e2	rscs r3,r5,#0000003FC
+arm.-	0430f5e0	rscs r3,r5,r4
+arm.-	8430f5e0	rscs r3,r5,r4,lsl #1
+arm.-	843ff5e0	rscs r3,r5,r4,lsl #31
+arm.-	2430f5e0	rscs r3,r5,r4,lsr #32
+arm.-	a430f5e0	rscs r3,r5,r4,lsr #1
+arm.-	a43ff5e0	rscs r3,r5,r4,lsr #31
+arm.-	4430f5e0	rscs r3,r5,r4,asr #32
+arm.-	c430f5e0	rscs r3,r5,r4,asr #1
+arm.-	c43ff5e0	rscs r3,r5,r4,asr #31
+arm.-	6430f5e0	rscs r3,r5,r4,rrx
+arm.-	e430f5e0	rscs r3,r5,r4,ror #1
+arm.-	e43ff5e0	rscs r3,r5,r4,ror #31
+arm.-	1437f5e0	rscs r3,r5,r4,lsl r7
+arm.-	3437f5e0	rscs r3,r5,r4,lsr r7
+arm.-	5437f5e0	rscs r3,r5,r4,asr r7
+arm.-	7437f5e0	rscs r3,r5,r4,ror r7
+arm.-	000015e3	tst r5,#0
+arm.-	090015e3	tst r5,#9
+arm.-	0a0015e3	tst r5,#00000000A
+arm.-	ff0015e3	tst r5,#0000000FF
+arm.-	010315e3	tst r5,#004000000
+arm.-	ff0f15e3	tst r5,#0000003FC
+arm.-	040015e1	tst r5,r4
+arm.-	840015e1	tst r5,r4,lsl #1
+arm.-	840f15e1	tst r5,r4,lsl #31
+arm.-	240015e1	tst r5,r4,lsr #32
+arm.-	a40015e1	tst r5,r4,lsr #1
+arm.-	a40f15e1	tst r5,r4,lsr #31
+arm.-	440015e1	tst r5,r4,asr #32
+arm.-	c40015e1	tst r5,r4,asr #1
+arm.-	c40f15e1	tst r5,r4,asr #31
+arm.-	640015e1	tst r5,r4,rrx
+arm.-	e40015e1	tst r5,r4,ror #1
+arm.-	e40f15e1	tst r5,r4,ror #31
+arm.-	140715e1	tst r5,r4,lsl r7
+arm.-	340715e1	tst r5,r4,lsr r7
+arm.-	540715e1	tst r5,r4,asr r7
+arm.-	740715e1	tst r5,r4,ror r7
+arm.-	000035e3	teq r5,#0
+arm.-	090035e3	teq r5,#9
+arm.-	0a0035e3	teq r5,#00000000A
+arm.-	ff0035e3	teq r5,#0000000FF
+arm.-	010335e3	teq r5,#004000000
+arm.-	ff0f35e3	teq r5,#0000003FC
+arm.-	040035e1	teq r5,r4
+arm.-	840035e1	teq r5,r4,lsl #1
+arm.-	840f35e1	teq r5,r4,lsl #31
+arm.-	240035e1	teq r5,r4,lsr #32
+arm.-	a40035e1	teq r5,r4,lsr #1
+arm.-	a40f35e1	teq r5,r4,lsr #31
+arm.-	440035e1	teq r5,r4,asr #32
+arm.-	c40035e1	teq r5,r4,asr #1
+arm.-	c40f35e1	teq r5,r4,asr #31
+arm.-	640035e1	teq r5,r4,rrx
+arm.-	e40035e1	teq r5,r4,ror #1
+arm.-	e40f35e1	teq r5,r4,ror #31
+arm.-	140735e1	teq r5,r4,lsl r7
+arm.-	340735e1	teq r5,r4,lsr r7
+arm.-	540735e1	teq r5,r4,asr r7
+arm.-	740735e1	teq r5,r4,ror r7
+arm.-	000055e3	cmp r5,#0
+arm.-	090055e3	cmp r5,#9
+arm.-	0a0055e3	cmp r5,#00000000A
+arm.-	ff0055e3	cmp r5,#0000000FF
+arm.-	010355e3	cmp r5,#004000000
+arm.-	ff0f55e3	cmp r5,#0000003FC
+arm.-	040055e1	cmp r5,r4
+arm.-	840055e1	cmp r5,r4,lsl #1
+arm.-	840f55e1	cmp r5,r4,lsl #31
+arm.-	240055e1	cmp r5,r4,lsr #32
+arm.-	a40055e1	cmp r5,r4,lsr #1
+arm.-	a40f55e1	cmp r5,r4,lsr #31
+arm.-	440055e1	cmp r5,r4,asr #32
+arm.-	c40055e1	cmp r5,r4,asr #1
+arm.-	c40f55e1	cmp r5,r4,asr #31
+arm.-	640055e1	cmp r5,r4,rrx
+arm.-	e40055e1	cmp r5,r4,ror #1
+arm.-	e40f55e1	cmp r5,r4,ror #31
+arm.-	140755e1	cmp r5,r4,lsl r7
+arm.-	340755e1	cmp r5,r4,lsr r7
+arm.-	540755e1	cmp r5,r4,asr r7
+arm.-	740755e1	cmp r5,r4,ror r7
+arm.-	000075e3	cmn r5,#0
+arm.-	090075e3	cmn r5,#9
+arm.-	0a0075e3	cmn r5,#00000000A
+arm.-	ff0075e3	cmn r5,#0000000FF
+arm.-	010375e3	cmn r5,#004000000
+arm.-	ff0f75e3	cmn r5,#0000003FC
+arm.-	040075e1	cmn r5,r4
+arm.-	840075e1	cmn r5,r4,lsl #1
+arm.-	840f75e1	cmn r5,r4,lsl #31
+arm.-	240075e1	cmn r5,r4,lsr #32
+arm.-	a40075e1	cmn r5,r4,lsr #1
+arm.-	a40f75e1	cmn r5,r4,lsr #31
+arm.-	440075e1	cmn r5,r4,asr #32
+arm.-	c40075e1	cmn r5,r4,asr #1
+arm.-	c40f75e1	cmn r5,r4,asr #31
+arm.-	640075e1	cmn r5,r4,rrx
+arm.-	e40075e1	cmn r5,r4,ror #1
+arm.-	e40f75e1	cmn r5,r4,ror #31
+arm.-	140775e1	cmn r5,r4,lsl r7
+arm.-	340775e1	cmn r5,r4,lsr r7
+arm.-	540775e1	cmn r5,r4,asr r7
+arm.-	740775e1	cmn r5,r4,ror r7
+arm.-	003085e3	orr r3,r5,#0
+arm.-	093085e3	orr r3,r5,#9
+arm.-	0a3085e3	orr r3,r5,#00000000A
+arm.-	ff3085e3	orr r3,r5,#0000000FF
+arm.-	013385e3	orr r3,r5,#004000000
+arm.-	ff3f85e3	orr r3,r5,#0000003FC
+arm.-	043085e1	orr r3,r5,r4
+arm.-	843085e1	orr r3,r5,r4,lsl #1
+arm.-	843f85e1	orr r3,r5,r4,lsl #31
+arm.-	243085e1	orr r3,r5,r4,lsr #32
+arm.-	a43085e1	orr r3,r5,r4,lsr #1
+arm.-	a43f85e1	orr r3,r5,r4,lsr #31
+arm.-	443085e1	orr r3,r5,r4,asr #32
+arm.-	c43085e1	orr r3,r5,r4,asr #1
+arm.-	c43f85e1	orr r3,r5,r4,asr #31
+arm.-	643085e1	orr r3,r5,r4,rrx
+arm.-	e43085e1	orr r3,r5,r4,ror #1
+arm.-	e43f85e1	orr r3,r5,r4,ror #31
+arm.-	143785e1	orr r3,r5,r4,lsl r7
+arm.-	343785e1	orr r3,r5,r4,lsr r7
+arm.-	543785e1	orr r3,r5,r4,asr r7
+arm.-	743785e1	orr r3,r5,r4,ror r7
+arm.-	003095e3	orrs r3,r5,#0
+arm.-	093095e3	orrs r3,r5,#9
+arm.-	0a3095e3	orrs r3,r5,#00000000A
+arm.-	ff3095e3	orrs r3,r5,#0000000FF
+arm.-	013395e3	orrs r3,r5,#004000000
+arm.-	ff3f95e3	orrs r3,r5,#0000003FC
+arm.-	043095e1	orrs r3,r5,r4
+arm.-	843095e1	orrs r3,r5,r4,lsl #1
+arm.-	843f95e1	orrs r3,r5,r4,lsl #31
+arm.-	243095e1	orrs r3,r5,r4,lsr #32
+arm.-	a43095e1	orrs r3,r5,r4,lsr #1
+arm.-	a43f95e1	orrs r3,r5,r4,lsr #31
+arm.-	443095e1	orrs r3,r5,r4,asr #32
+arm.-	c43095e1	orrs r3,r5,r4,asr #1
+arm.-	c43f95e1	orrs r3,r5,r4,asr #31
+arm.-	643095e1	orrs r3,r5,r4,rrx
+arm.-	e43095e1	orrs r3,r5,r4,ror #1
+arm.-	e43f95e1	orrs r3,r5,r4,ror #31
+arm.-	143795e1	orrs r3,r5,r4,lsl r7
+arm.-	343795e1	orrs r3,r5,r4,lsr r7
+arm.-	543795e1	orrs r3,r5,r4,asr r7
+arm.-	743795e1	orrs r3,r5,r4,ror r7
+arm.-	0030a0e3	mov r3,#0
+arm.-	0930a0e3	mov r3,#9
+arm.-	0a30a0e3	mov r3,#00000000A
+arm.-	ff30a0e3	mov r3,#0000000FF
+arm.-	0133a0e3	mov r3,#004000000
+arm.-	ff3fa0e3	mov r3,#0000003FC
+arm.-	0430a0e1	mov r3,r4
+arm.-	8430a0e1	mov r3,r4,lsl #1
+arm.-	843fa0e1	mov r3,r4,lsl #31
+arm.-	2430a0e1	mov r3,r4,lsr #32
+arm.-	a430a0e1	mov r3,r4,lsr #1
+arm.-	a43fa0e1	mov r3,r4,lsr #31
+arm.-	4430a0e1	mov r3,r4,asr #32
+arm.-	c430a0e1	mov r3,r4,asr #1
+arm.-	c43fa0e1	mov r3,r4,asr #31
+arm.-	6430a0e1	mov r3,r4,rrx
+arm.-	e430a0e1	mov r3,r4,ror #1
+arm.-	e43fa0e1	mov r3,r4,ror #31
+arm.-	1437a0e1	mov r3,r4,lsl r7
+arm.-	3437a0e1	mov r3,r4,lsr r7
+arm.-	5437a0e1	mov r3,r4,asr r7
+arm.-	7437a0e1	mov r3,r4,ror r7
+arm.-	0030b0e3	movs r3,#0
+arm.-	0930b0e3	movs r3,#9
+arm.-	0a30b0e3	movs r3,#00000000A
+arm.-	ff30b0e3	movs r3,#0000000FF
+arm.-	0133b0e3	movs r3,#004000000
+arm.-	ff3fb0e3	movs r3,#0000003FC
+arm.-	0430b0e1	movs r3,r4
+arm.-	8430b0e1	movs r3,r4,lsl #1
+arm.-	843fb0e1	movs r3,r4,lsl #31
+arm.-	2430b0e1	movs r3,r4,lsr #32
+arm.-	a430b0e1	movs r3,r4,lsr #1
+arm.-	a43fb0e1	movs r3,r4,lsr #31
+arm.-	4430b0e1	movs r3,r4,asr #32
+arm.-	c430b0e1	movs r3,r4,asr #1
+arm.-	c43fb0e1	movs r3,r4,asr #31
+arm.-	6430b0e1	movs r3,r4,rrx
+arm.-	e430b0e1	movs r3,r4,ror #1
+arm.-	e43fb0e1	movs r3,r4,ror #31
+arm.-	1437b0e1	movs r3,r4,lsl r7
+arm.-	3437b0e1	movs r3,r4,lsr r7
+arm.-	5437b0e1	movs r3,r4,asr r7
+arm.-	7437b0e1	movs r3,r4,ror r7
+arm.-	0030c5e3	bic r3,r5,#0
+arm.-	0930c5e3	bic r3,r5,#9
+arm.-	0a30c5e3	bic r3,r5,#00000000A
+arm.-	ff30c5e3	bic r3,r5,#0000000FF
+arm.-	0133c5e3	bic r3,r5,#004000000
+arm.-	ff3fc5e3	bic r3,r5,#0000003FC
+arm.-	0430c5e1	bic r3,r5,r4
+arm.-	8430c5e1	bic r3,r5,r4,lsl #1
+arm.-	843fc5e1	bic r3,r5,r4,lsl #31
+arm.-	2430c5e1	bic r3,r5,r4,lsr #32
+arm.-	a430c5e1	bic r3,r5,r4,lsr #1
+arm.-	a43fc5e1	bic r3,r5,r4,lsr #31
+arm.-	4430c5e1	bic r3,r5,r4,asr #32
+arm.-	c430c5e1	bic r3,r5,r4,asr #1
+arm.-	c43fc5e1	bic r3,r5,r4,asr #31
+arm.-	6430c5e1	bic r3,r5,r4,rrx
+arm.-	e430c5e1	bic r3,r5,r4,ror #1
+arm.-	e43fc5e1	bic r3,r5,r4,ror #31
+arm.-	1437c5e1	bic r3,r5,r4,lsl r7
+arm.-	3437c5e1	bic r3,r5,r4,lsr r7
+arm.-	5437c5e1	bic r3,r5,r4,asr r7
+arm.-	7437c5e1	bic r3,r5,r4,ror r7
+arm.-	0030d5e3	bics r3,r5,#0
+arm.-	0930d5e3	bics r3,r5,#9
+arm.-	0a30d5e3	bics r3,r5,#00000000A
+arm.-	ff30d5e3	bics r3,r5,#0000000FF
+arm.-	0133d5e3	bics r3,r5,#004000000
+arm.-	ff3fd5e3	bics r3,r5,#0000003FC
+arm.-	0430d5e1	bics r3,r5,r4
+arm.-	8430d5e1	bics r3,r5,r4,lsl #1
+arm.-	843fd5e1	bics r3,r5,r4,lsl #31
+arm.-	2430d5e1	bics r3,r5,r4,lsr #32
+arm.-	a430d5e1	bics r3,r5,r4,lsr #1
+arm.-	a43fd5e1	bics r3,r5,r4,lsr #31
+arm.-	4430d5e1	bics r3,r5,r4,asr #32
+arm.-	c430d5e1	bics r3,r5,r4,asr #1
+arm.-	c43fd5e1	bics r3,r5,r4,asr #31
+arm.-	6430d5e1	bics r3,r5,r4,rrx
+arm.-	e430d5e1	bics r3,r5,r4,ror #1
+arm.-	e43fd5e1	bics r3,r5,r4,ror #31
+arm.-	1437d5e1	bics r3,r5,r4,lsl r7
+arm.-	3437d5e1	bics r3,r5,r4,lsr r7
+arm.-	5437d5e1	bics r3,r5,r4,asr r7
+arm.-	7437d5e1	bics r3,r5,r4,ror r7
+arm.-	0030e0e3	mvn r3,#0
+arm.-	0930e0e3	mvn r3,#9
+arm.-	0a30e0e3	mvn r3,#00000000A
+arm.-	ff30e0e3	mvn r3,#0000000FF
+arm.-	0133e0e3	mvn r3,#004000000
+arm.-	ff3fe0e3	mvn r3,#0000003FC
+arm.-	0430e0e1	mvn r3,r4
+arm.-	8430e0e1	mvn r3,r4,lsl #1
+arm.-	843fe0e1	mvn r3,r4,lsl #31
+arm.-	2430e0e1	mvn r3,r4,lsr #32
+arm.-	a430e0e1	mvn r3,r4,lsr #1
+arm.-	a43fe0e1	mvn r3,r4,lsr #31
+arm.-	4430e0e1	mvn r3,r4,asr #32
+arm.-	c430e0e1	mvn r3,r4,asr #1
+arm.-	c43fe0e1	mvn r3,r4,asr #31
+arm.-	6430e0e1	mvn r3,r4,rrx
+arm.-	e430e0e1	mvn r3,r4,ror #1
+arm.-	e43fe0e1	mvn r3,r4,ror #31
+arm.-	1437e0e1	mvn r3,r4,lsl r7
+arm.-	3437e0e1	mvn r3,r4,lsr r7
+arm.-	5437e0e1	mvn r3,r4,asr r7
+arm.-	7437e0e1	mvn r3,r4,ror r7
+arm.-	0030f0e3	mvns r3,#0
+arm.-	0930f0e3	mvns r3,#9
+arm.-	0a30f0e3	mvns r3,#00000000A
+arm.-	ff30f0e3	mvns r3,#0000000FF
+arm.-	0133f0e3	mvns r3,#004000000
+arm.-	ff3ff0e3	mvns r3,#0000003FC
+arm.-	0430f0e1	mvns r3,r4
+arm.-	8430f0e1	mvns r3,r4,lsl #1
+arm.-	843ff0e1	mvns r3,r4,lsl #31
+arm.-	2430f0e1	mvns r3,r4,lsr #32
+arm.-	a430f0e1	mvns r3,r4,lsr #1
+arm.-	a43ff0e1	mvns r3,r4,lsr #31
+arm.-	4430f0e1	mvns r3,r4,asr #32
+arm.-	c430f0e1	mvns r3,r4,asr #1
+arm.-	c43ff0e1	mvns r3,r4,asr #31
+arm.-	6430f0e1	mvns r3,r4,rrx
+arm.-	e430f0e1	mvns r3,r4,ror #1
+arm.-	e43ff0e1	mvns r3,r4,ror #31
+arm.-	1437f0e1	mvns r3,r4,lsl r7
+arm.-	3437f0e1	mvns r3,r4,lsr r7
+arm.-	5437f0e1	mvns r3,r4,asr r7
+arm.-	7437f0e1	mvns r3,r4,ror r7
+arm.-	00108fe2	adr r1,0080009A8
+arm.-	00204fe2	adr r2,0080009AC
+arm.-	18108fe2	adr r1,0080009C8
+arm.-	18204fe2	adr r2,00800099C
+arm.-	051c8fe2	adr r1,008000EB8
+arm.-	052c4fe2	adr r2,0080004BC
+arm.-	0ef0a0e1	mov pc,lr
+arm.-	0ef0b0e1	movs pc,lr
+arm.-	04f05ee2	subs pc,lr,#4
+arm.-	0210a003	moveq r1,#2
+arm.-	2e00000a	beq 008000A88
+arm.-	feffff0b	bleq 0080009CC
+arm.-	11ff2f01	bxeq r1
+arm.-	0320d105	ldrbeq r2,[r1,#3]
+arm.-	b420d101	ldrheq r2,[r1,#4]
+arm.-	93200101	swpeq r2,r3,[r1]
+arm.-	1080bd08	popeq {r4,pc}
+arm.-	0500000f	svceq 5
+arm.-	0210a013	movne r1,#2
+arm.-	2e00001a	bne 008000AAC
+arm.-	feffff1b	blne 0080009F0
+arm.-	11ff2f11	bxne r1
+arm.-	0320d115	ldrbne r2,[r1,#3]
+arm.-	b420d111	ldrhne r2,[r1,#4]
+arm.-	93200111	swpne r2,r3,[r1]
+arm.-	1080bd18	popne {r4,pc}
+arm.-	0500001f	svcne 5
+arm.-	0210a023	movhs r1,#2
+arm.-	2e00002a	bhs 008000AD0
+arm.-	feffff2b	blhs 008000A14
+arm.-	11ff2f21	bxhs r1
+arm.-	0320d125	ldrbhs r2,[r1,#3]
+arm.-	b420d121	ldrhhs r2,[r1,#4]
+arm.-	93200121	swphs r2,r3,[r1]
+arm.-	1080bd28	pophs {r4,pc}
+arm.-	0500002f	svchs 5
+arm.-	0210a033	movlo r1,#2
+arm.-	2e00003a	blo 008000AF4
+arm.-	feffff3b	bllo 008000A38
+arm.-	11ff2f31	bxlo r1
+arm.-	0320d135	ldrblo r2,[r1,#3]
+arm.-	b420d131	ldrhlo r2,[r1,#4]
+arm.-	93200131	swplo r2,r3,[r1]
+arm.-	1080bd38	poplo {r4,pc}
+arm.-	0500003f	svclo 5
+arm.-	0210a043	movmi r1,#2
+arm.-	2e00004a	bmi 008000B18
+arm.-	feffff4b	blmi 008000A5C
+arm.-	11ff2f41	bxmi r1
+arm.-	0320d145	ldrbmi r2,[r1,#3]
+arm.-	b420d141	ldrhmi r2,[r1,#4]
+arm.-	93200141	swpmi r2,r3,[r1]
+arm.-	1080bd48	popmi {r4,pc}
+arm.-	0500004f	svcmi 5
+arm.-	0210a053	movpl r1,#2
+arm.-	2e00005a	bpl 008000B3C
+arm.-	feffff5b	blpl 008000A80
+arm.-	11ff2f51	bxpl r1
+arm.-	0320d155	ldrbpl r2,[r1,#3]
+arm.-	b420d151	ldrhpl r2,[r1,#4]
+arm.-	93200151	swppl r2,r3,[r1]
+arm.-	1080bd58	poppl {r4,pc}
+arm.-	0500005f	svcpl 5
+arm.-	0210a063	movvs r1,#2
+arm.-	2e00006a	bvs 008000B60
+arm.-	feffff6b	blvs 008000AA4
+arm.-	11ff2f61	bxvs r1
+arm.-	0320d165	ldrbvs r2,[r1,#3]
+arm.-	b420d161	ldrhvs r2,[r1,#4]
+arm.-	93200161	swpvs r2,r3,[r1]
+arm.-	1080bd68	popvs {r4,pc}
+arm.-	0500006f	svcvs 5
+arm.-	0210a073	movvc r1,#2
+arm.-	2e00007a	bvc 008000B84
+arm.-	feffff7b	blvc 008000AC8
+arm.-	11ff2f71	bxvc r1
+arm.-	0320d175	ldrbvc r2,[r1,#3]
+arm.-	b420d171	ldrhvc r2,[r1,#4]
+arm.-	93200171	swpvc r2,r3,[r1]
+arm.-	1080bd78	popvc {r4,pc}
+arm.-	0500007f	svcvc 5
+arm.-	0210a083	movhi r1,#2
+arm.-	2e00008a	bhi 008000BA8
+arm.-	feffff8b	blhi 008000AEC
+arm.-	11ff2f81	bxhi r1
+arm.-	0320d185	ldrbhi r2,[r1,#3]
+arm.-	b420d181	ldrhhi r2,[r1,#4]
+arm.-	93200181	swphi r2,r3,[r1]
+arm.-	1080bd88	pophi {r4,pc}
+arm.-	0500008f	svchi 5
+arm.-	0210a093	movls r1,#2
+arm.-	2e00009a	bls 008000BCC
+arm.-	feffff9b	blls 008000B10
+arm.-	11ff2f91	bxls r1
+arm.-	0320d195	ldrbls r2,[r1,#3]
+arm.-	b420d191	ldrhls r2,[r1,#4]
+arm.-	93200191	swpls r2,r3,[r1]
+arm.-	1080bd98	popls {r4,pc}
+arm.-	0500009f	svcls 5
+arm.-	0210a0a3	movge r1,#2
+arm.-	2e0000aa	bge 008000BF0
+arm.-	feffffab	blge 008000B34
+arm.-	11ff2fa1	bxge r1
+arm.-	0320d1a5	ldrbge r2,[r1,#3]
+arm.-	b420d1a1	ldrhge r2,[r1,#4]
+arm.-	932001a1	swpge r2,r3,[r1]
+arm.-	1080bda8	popge {r4,pc}
+arm.-	050000af	svcge 5
+arm.-	0210a0b3	movlt r1,#2
+arm.-	2e0000ba	blt 008000C14
+arm.-	feffffbb	bllt 008000B58
+arm.-	11ff2fb1	bxlt r1
+arm.-	0320d1b5	ldrblt r2,[r1,#3]
+arm.-	b420d1b1	ldrhlt r2,[r1,#4]
+arm.-	932001b1	swplt r2,r3,[r1]
+arm.-	1080bdb8	poplt {r4,pc}
+arm.-	050000bf	svclt 5
+arm.-	0210a0c3	movgt r1,#2
+arm.-	2e0000ca	bgt 008000C38
+arm.-	feffffcb	blgt 008000B7C
+arm.-	11ff2fc1	bxgt r1
+arm.-	0320d1c5	ldrbgt r2,[r1,#3]
+arm.-	b420d1c1	ldrhgt r2,[r1,#4]
+arm.-	932001c1	swpgt r2,r3,[r1]
+arm.-	1080bdc8	popgt {r4,pc}
+arm.-	050000cf	svcgt 5
+arm.-	0210a0d3	movle r1,#2
+arm.-	2e0000da	ble 008000C5C
+arm.-	feffffdb	blle 008000BA0
+arm.-	11ff2fd1	bxle r1
+arm.-	0320d1d5	ldrble r2,[r1,#3]
+arm.-	b420d1d1	ldrhle r2,[r1,#4]
+arm.-	932001d1	swple r2,r3,[r1]
+arm.-	1080bdd8	pople {r4,pc}
+arm.-	050000df	svcle 5
+arm.-	0210a0e3	mov r1,#2
+arm.-	2e0000ea	b 008000C80
+arm.-	feffffeb	bl 008000BC4
+arm.-	11ff2fe1	bx r1
+arm.-	0320d1e5	ldrb r2,[r1,#3]
+arm.-	b420d1e1	ldrh r2,[r1,#4]
+arm.-	932001e1	swp r2,r3,[r1]
+arm.-	1080bde8	pop {r4,pc}
+arm.-	050000ef	svc 5
+arm.-	920301e0	mul r1,r2,r3
+arm.-	920311e0	muls r1,r2,r3
+arm.-	924321e0	mla r1,r2,r3,r4
+arm.-	924331e0	mlas r1,r2,r3,r4
+arm.-	920381e0	umull r0,r1,r2,r3
+arm.-	920391e0	umulls r0,r1,r2,r3
+arm.-	9203a1e0	umlal r0,r1,r2,r3
+arm.-	9203b1e0	umlals r0,r1,r2,r3
+arm.-	9203c1e0	smull r0,r1,r2,r3
+arm.-	9203d1e0	smulls r0,r1,r2,r3
+arm.-	9203e1e0	smlal r0,r1,r2,r3
+arm.-	9203f1e0	smlals r0,r1,r2,r3
+arm.-	932041e1	swpb r2,r3,[r1]
+arm.-	002006e4	str r2,[r6],#-0
+arm.-	042006e4	str r2,[r6],#-4
+arm.-	ff2f06e4	str r2,[r6],#-0FFF
+arm.-	042006e6	str r2,[r6],-r4
+arm.-	042106e6	str r2,[r6],-r4,lsl #2
+arm.-	242006e6	str r2,[r6],-r4,lsr #32
+arm.-	242106e6	str r2,[r6],-r4,lsr #2
+arm.-	442006e6	str r2,[r6],-r4,asr #32
+arm.-	442106e6	str r2,[r6],-r4,asr #2
+arm.-	642006e6	str r2,[r6],-r4,rrx
+arm.-	642106e6	str r2,[r6],-r4,ror #2
+arm.-	002026e4	strt r2,[r6],#-0
+arm.-	042026e4	strt r2,[r6],#-4
+arm.-	ff2f26e4	strt r2,[r6],#-0FFF
+arm.-	042026e6	strt r2,[r6],-r4
+arm.-	042126e6	strt r2,[r6],-r4,lsl #2
+arm.-	242026e6	strt r2,[r6],-r4,lsr #32
+arm.-	242126e6	strt r2,[r6],-r4,lsr #2
+arm.-	442026e6	strt r2,[r6],-r4,asr #32
+arm.-	442126e6	strt r2,[r6],-r4,asr #2
+arm.-	642026e6	strt r2,[r6],-r4,rrx
+arm.-	642126e6	strt r2,[r6],-r4,ror #2
+arm.-	002086e4	str r2,[r6],#0
+arm.-	042086e4	str r2,[r6],#4
+arm.-	ff2f86e4	str r2,[r6],#0FFF
+arm.-	042086e6	str r2,[r6],r4
+arm.-	042186e6	str r2,[r6],r4,lsl #2
+arm.-	242086e6	str r2,[r6],r4,lsr #32
+arm.-	242186e6	str r2,[r6],r4,lsr #2
+arm.-	442086e6	str r2,[r6],r4,asr #32
+arm.-	442186e6	str r2,[r6],r4,asr #2
+arm.-	642086e6	str r2,[r6],r4,rrx
+arm.-	642186e6	str r2,[r6],r4,ror #2
+arm.-	0020a6e4	strt r2,[r6],#0
+arm.-	0420a6e4	strt r2,[r6],#4
+arm.-	ff2fa6e4	strt r2,[r6],#0FFF
+arm.-	0420a6e6	strt r2,[r6],r4
+arm.-	0421a6e6	strt r2,[r6],r4,lsl #2
+arm.-	2420a6e6	strt r2,[r6],r4,lsr #32
+arm.-	2421a6e6	strt r2,[r6],r4,lsr #2
+arm.-	4420a6e6	strt r2,[r6],r4,asr #32
+arm.-	4421a6e6	strt r2,[r6],r4,asr #2
+arm.-	6420a6e6	strt r2,[r6],r4,rrx
+arm.-	6421a6e6	strt r2,[r6],r4,ror #2
+arm.-	002006e5	str r2,[r6,#-0]
+arm.-	042006e5	str r2,[r6,#-4]
+arm.-	ff2f06e5	str r2,[r6,#-0FFF]
+arm.-	042006e7	str r2,[r6,-r4]
+arm.-	042106e7	str r2,[r6,-r4,lsl #2]
+arm.-	242006e7	str r2,[r6,-r4,lsr #32]
+arm.-	242106e7	str r2,[r6,-r4,lsr #2]
+arm.-	442006e7	str r2,[r6,-r4,asr #32]
+arm.-	442106e7	str r2,[r6,-r4,asr #2]
+arm.-	642006e7	str r2,[r6,-r4,rrx]
+arm.-	642106e7	str r2,[r6,-r4,ror #2]
+arm.-	002026e5	str r2,[r6,#-0]!
+arm.-	042026e5	str r2,[r6,#-4]!
+arm.-	ff2f26e5	str r2,[r6,#-0FFF]!
+arm.-	042026e7	str r2,[r6,-r4]!
+arm.-	042126e7	str r2,[r6,-r4,lsl #2]!
+arm.-	242026e7	str r2,[r6,-r4,lsr #32]!
+arm.-	242126e7	str r2,[r6,-r4,lsr #2]!
+arm.-	442026e7	str r2,[r6,-r4,asr #32]!
+arm.-	442126e7	str r2,[r6,-r4,asr #2]!
+arm.-	642026e7	str r2,[r6,-r4,rrx]!
+arm.-	642126e7	str r2,[r6,-r4,ror #2]!
+arm.-	002086e5	str r2,[r6]
+arm.-	042086e5	str r2,[r6,#4]
+arm.-	ff2f86e5	str r2,[r6,#0FFF]
+arm.-	042086e7	str r2,[r6,r4]
+arm.-	042186e7	str r2,[r6,r4,lsl #2]
+arm.-	242086e7	str r2,[r6,r4,lsr #32]
+arm.-	242186e7	str r2,[r6,r4,lsr #2]
+arm.-	442086e7	str r2,[r6,r4,asr #32]
+arm.-	442186e7	str r2,[r6,r4,asr #2]
+arm.-	642086e7	str r2,[r6,r4,rrx]
+arm.-	642186e7	str r2,[r6,r4,ror #2]
+arm.-	0020a6e5	str r2,[r6]!
+arm.-	0420a6e5	str r2,[r6,#4]!
+arm.-	ff2fa6e5	str r2,[r6,#0FFF]!
+arm.-	0420a6e7	str r2,[r6,r4]!
+arm.-	0421a6e7	str r2,[r6,r4,lsl #2]!
+arm.-	2420a6e7	str r2,[r6,r4,lsr #32]!
+arm.-	2421a6e7	str r2,[r6,r4,lsr #2]!
+arm.-	4420a6e7	str r2,[r6,r4,asr #32]!
+arm.-	4421a6e7	str r2,[r6,r4,asr #2]!
+arm.-	6420a6e7	str r2,[r6,r4,rrx]!
+arm.-	6421a6e7	str r2,[r6,r4,ror #2]!
+arm.-	002016e4	ldr r2,[r6],#-0
+arm.-	042016e4	ldr r2,[r6],#-4
+arm.-	ff2f16e4	ldr r2,[r6],#-0FFF
+arm.-	042016e6	ldr r2,[r6],-r4
+arm.-	042116e6	ldr r2,[r6],-r4,lsl #2
+arm.-	242016e6	ldr r2,[r6],-r4,lsr #32
+arm.-	242116e6	ldr r2,[r6],-r4,lsr #2
+arm.-	442016e6	ldr r2,[r6],-r4,asr #32
+arm.-	442116e6	ldr r2,[r6],-r4,asr #2
+arm.-	642016e6	ldr r2,[r6],-r4,rrx
+arm.-	642116e6	ldr r2,[r6],-r4,ror #2
+arm.-	002036e4	ldrt r2,[r6],#-0
+arm.-	042036e4	ldrt r2,[r6],#-4
+arm.-	ff2f36e4	ldrt r2,[r6],#-0FFF
+arm.-	042036e6	ldrt r2,[r6],-r4
+arm.-	042136e6	ldrt r2,[r6],-r4,lsl #2
+arm.-	242036e6	ldrt r2,[r6],-r4,lsr #32
+arm.-	242136e6	ldrt r2,[r6],-r4,lsr #2
+arm.-	442036e6	ldrt r2,[r6],-r4,asr #32
+arm.-	442136e6	ldrt r2,[r6],-r4,asr #2
+arm.-	642036e6	ldrt r2,[r6],-r4,rrx
+arm.-	642136e6	ldrt r2,[r6],-r4,ror #2
+arm.-	002096e4	ldr r2,[r6],#0
+arm.-	042096e4	ldr r2,[r6],#4
+arm.-	ff2f96e4	ldr r2,[r6],#0FFF
+arm.-	042096e6	ldr r2,[r6],r4
+arm.-	042196e6	ldr r2,[r6],r4,lsl #2
+arm.-	242096e6	ldr r2,[r6],r4,lsr #32
+arm.-	242196e6	ldr r2,[r6],r4,lsr #2
+arm.-	442096e6	ldr r2,[r6],r4,asr #32
+arm.-	442196e6	ldr r2,[r6],r4,asr #2
+arm.-	642096e6	ldr r2,[r6],r4,rrx
+arm.-	642196e6	ldr r2,[r6],r4,ror #2
+arm.-	0020b6e4	ldrt r2,[r6],#0
+arm.-	0420b6e4	ldrt r2,[r6],#4
+arm.-	ff2fb6e4	ldrt r2,[r6],#0FFF
+arm.-	0420b6e6	ldrt r2,[r6],r4
+arm.-	0421b6e6	ldrt r2,[r6],r4,lsl #2
+arm.-	2420b6e6	ldrt r2,[r6],r4,lsr #32
+arm.-	2421b6e6	ldrt r2,[r6],r4,lsr #2
+arm.-	4420b6e6	ldrt r2,[r6],r4,asr #32
+arm.-	4421b6e6	ldrt r2,[r6],r4,asr #2
+arm.-	6420b6e6	ldrt r2,[r6],r4,rrx
+arm.-	6421b6e6	ldrt r2,[r6],r4,ror #2
+arm.-	002016e5	ldr r2,[r6,#-0]
+arm.-	042016e5	ldr r2,[r6,#-4]
+arm.-	ff2f16e5	ldr r2,[r6,#-0FFF]
+arm.-	042016e7	ldr r2,[r6,-r4]
+arm.-	042116e7	ldr r2,[r6,-r4,lsl #2]
+arm.-	242016e7	ldr r2,[r6,-r4,lsr #32]
+arm.-	242116e7	ldr r2,[r6,-r4,lsr #2]
+arm.-	442016e7	ldr r2,[r6,-r4,asr #32]
+arm.-	442116e7	ldr r2,[r6,-r4,asr #2]
+arm.-	642016e7	ldr r2,[r6,-r4,rrx]
+arm.-	642116e7	ldr r2,[r6,-r4,ror #2]
+arm.-	002036e5	ldr r2,[r6,#-0]!
+arm.-	042036e5	ldr r2,[r6,#-4]!
+arm.-	ff2f36e5	ldr r2,[r6,#-0FFF]!
+arm.-	042036e7	ldr r2,[r6,-r4]!
+arm.-	042136e7	ldr r2,[r6,-r4,lsl #2]!
+arm.-	242036e7	ldr r2,[r6,-r4,lsr #32]!
+arm.-	242136e7	ldr r2,[r6,-r4,lsr #2]!
+arm.-	442036e7	ldr r2,[r6,-r4,asr #32]!
+arm.-	442136e7	ldr r2,[r6,-r4,asr #2]!
+arm.-	642036e7	ldr r2,[r6,-r4,rrx]!
+arm.-	642136e7	ldr r2,[r6,-r4,ror #2]!
+arm.-	002096e5	ldr r2,[r6]
+arm.-	042096e5	ldr r2,[r6,#4]
+arm.-	ff2f96e5	ldr r2,[r6,#0FFF]
+arm.-	042096e7	ldr r2,[r6,r4]
+arm.-	042196e7	ldr r2,[r6,r4,lsl #2]
+arm.-	242096e7	ldr r2,[r6,r4,lsr #32]
+arm.-	242196e7	ldr r2,[r6,r4,lsr #2]
+arm.-	442096e7	ldr r2,[r6,r4,asr #32]
+arm.-	442196e7	ldr r2,[r6,r4,asr #2]
+arm.-	642096e7	ldr r2,[r6,r4,rrx]
+arm.-	642196e7	ldr r2,[r6,r4,ror #2]
+arm.-	0020b6e5	ldr r2,[r6]!
+arm.-	0420b6e5	ldr r2,[r6,#4]!
+arm.-	ff2fb6e5	ldr r2,[r6,#0FFF]!
+arm.-	0420b6e7	ldr r2,[r6,r4]!
+arm.-	0421b6e7	ldr r2,[r6,r4,lsl #2]!
+arm.-	2420b6e7	ldr r2,[r6,r4,lsr #32]!
+arm.-	2421b6e7	ldr r2,[r6,r4,lsr #2]!
+arm.-	4420b6e7	ldr r2,[r6,r4,asr #32]!
+arm.-	4421b6e7	ldr r2,[r6,r4,asr #2]!
+arm.-	6420b6e7	ldr r2,[r6,r4,rrx]!
+arm.-	6421b6e7	ldr r2,[r6,r4,ror #2]!
+arm.-	002046e4	strb r2,[r6],#-0
+arm.-	042046e4	strb r2,[r6],#-4
+arm.-	ff2f46e4	strb r2,[r6],#-0FFF
+arm.-	042046e6	strb r2,[r6],-r4
+arm.-	042146e6	strb r2,[r6],-r4,lsl #2
+arm.-	242046e6	strb r2,[r6],-r4,lsr #32
+arm.-	242146e6	strb r2,[r6],-r4,lsr #2
+arm.-	442046e6	strb r2,[r6],-r4,asr #32
+arm.-	442146e6	strb r2,[r6],-r4,asr #2
+arm.-	642046e6	strb r2,[r6],-r4,rrx
+arm.-	642146e6	strb r2,[r6],-r4,ror #2
+arm.-	002066e4	strbt r2,[r6],#-0
+arm.-	042066e4	strbt r2,[r6],#-4
+arm.-	ff2f66e4	strbt r2,[r6],#-0FFF
+arm.-	042066e6	strbt r2,[r6],-r4
+arm.-	042166e6	strbt r2,[r6],-r4,lsl #2
+arm.-	242066e6	strbt r2,[r6],-r4,lsr #32
+arm.-	242166e6	strbt r2,[r6],-r4,lsr #2
+arm.-	442066e6	strbt r2,[r6],-r4,asr #32
+arm.-	442166e6	strbt r2,[r6],-r4,asr #2
+arm.-	642066e6	strbt r2,[r6],-r4,rrx
+arm.-	642166e6	strbt r2,[r6],-r4,ror #2
+arm.-	0020c6e4	strb r2,[r6],#0
+arm.-	0420c6e4	strb r2,[r6],#4
+arm.-	ff2fc6e4	strb r2,[r6],#0FFF
+arm.-	0420c6e6	strb r2,[r6],r4
+arm.-	0421c6e6	strb r2,[r6],r4,lsl #2
+arm.-	2420c6e6	strb r2,[r6],r4,lsr #32
+arm.-	2421c6e6	strb r2,[r6],r4,lsr #2
+arm.-	4420c6e6	strb r2,[r6],r4,asr #32
+arm.-	4421c6e6	strb r2,[r6],r4,asr #2
+arm.-	6420c6e6	strb r2,[r6],r4,rrx
+arm.-	6421c6e6	strb r2,[r6],r4,ror #2
+arm.-	0020e6e4	strbt r2,[r6],#0
+arm.-	0420e6e4	strbt r2,[r6],#4
+arm.-	ff2fe6e4	strbt r2,[r6],#0FFF
+arm.-	0420e6e6	strbt r2,[r6],r4
+arm.-	0421e6e6	strbt r2,[r6],r4,lsl #2
+arm.-	2420e6e6	strbt r2,[r6],r4,lsr #32
+arm.-	2421e6e6	strbt r2,[r6],r4,lsr #2
+arm.-	4420e6e6	strbt r2,[r6],r4,asr #32
+arm.-	4421e6e6	strbt r2,[r6],r4,asr #2
+arm.-	6420e6e6	strbt r2,[r6],r4,rrx
+arm.-	6421e6e6	strbt r2,[r6],r4,ror #2
+arm.-	002046e5	strb r2,[r6,#-0]
+arm.-	042046e5	strb r2,[r6,#-4]
+arm.-	ff2f46e5	strb r2,[r6,#-0FFF]
+arm.-	042046e7	strb r2,[r6,-r4]
+arm.-	042146e7	strb r2,[r6,-r4,lsl #2]
+arm.-	242046e7	strb r2,[r6,-r4,lsr #32]
+arm.-	242146e7	strb r2,[r6,-r4,lsr #2]
+arm.-	442046e7	strb r2,[r6,-r4,asr #32]
+arm.-	442146e7	strb r2,[r6,-r4,asr #2]
+arm.-	642046e7	strb r2,[r6,-r4,rrx]
+arm.-	642146e7	strb r2,[r6,-r4,ror #2]
+arm.-	002066e5	strb r2,[r6,#-0]!
+arm.-	042066e5	strb r2,[r6,#-4]!
+arm.-	ff2f66e5	strb r2,[r6,#-0FFF]!
+arm.-	042066e7	strb r2,[r6,-r4]!
+arm.-	042166e7	strb r2,[r6,-r4,lsl #2]!
+arm.-	242066e7	strb r2,[r6,-r4,lsr #32]!
+arm.-	242166e7	strb r2,[r6,-r4,lsr #2]!
+arm.-	442066e7	strb r2,[r6,-r4,asr #32]!
+arm.-	442166e7	strb r2,[r6,-r4,asr #2]!
+arm.-	642066e7	strb r2,[r6,-r4,rrx]!
+arm.-	642166e7	strb r2,[r6,-r4,ror #2]!
+arm.-	0020c6e5	strb r2,[r6]
+arm.-	0420c6e5	strb r2,[r6,#4]
+arm.-	ff2fc6e5	strb r2,[r6,#0FFF]
+arm.-	0420c6e7	strb r2,[r6,r4]
+arm.-	0421c6e7	strb r2,[r6,r4,lsl #2]
+arm.-	2420c6e7	strb r2,[r6,r4,lsr #32]
+arm.-	2421c6e7	strb r2,[r6,r4,lsr #2]
+arm.-	4420c6e7	strb r2,[r6,r4,asr #32]
+arm.-	4421c6e7	strb r2,[r6,r4,asr #2]
+arm.-	6420c6e7	strb r2,[r6,r4,rrx]
+arm.-	6421c6e7	strb r2,[r6,r4,ror #2]
+arm.-	0020e6e5	strb r2,[r6]!
+arm.-	0420e6e5	strb r2,[r6,#4]!
+arm.-	ff2fe6e5	strb r2,[r6,#0FFF]!
+arm.-	0420e6e7	strb r2,[r6,r4]!
+arm.-	0421e6e7	strb r2,[r6,r4,lsl #2]!
+arm.-	2420e6e7	strb r2,[r6,r4,lsr #32]!
+arm.-	2421e6e7	strb r2,[r6,r4,lsr #2]!
+arm.-	4420e6e7	strb r2,[r6,r4,asr #32]!
+arm.-	4421e6e7	strb r2,[r6,r4,asr #2]!
+arm.-	6420e6e7	strb r2,[r6,r4,rrx]!
+arm.-	6421e6e7	strb r2,[r6,r4,ror #2]!
+arm.-	002056e4	ldrb r2,[r6],#-0
+arm.-	042056e4	ldrb r2,[r6],#-4
+arm.-	ff2f56e4	ldrb r2,[r6],#-0FFF
+arm.-	042056e6	ldrb r2,[r6],-r4
+arm.-	042156e6	ldrb r2,[r6],-r4,lsl #2
+arm.-	242056e6	ldrb r2,[r6],-r4,lsr #32
+arm.-	242156e6	ldrb r2,[r6],-r4,lsr #2
+arm.-	442056e6	ldrb r2,[r6],-r4,asr #32
+arm.-	442156e6	ldrb r2,[r6],-r4,asr #2
+arm.-	642056e6	ldrb r2,[r6],-r4,rrx
+arm.-	642156e6	ldrb r2,[r6],-r4,ror #2
+arm.-	002076e4	ldrbt r2,[r6],#-0
+arm.-	042076e4	ldrbt r2,[r6],#-4
+arm.-	ff2f76e4	ldrbt r2,[r6],#-0FFF
+arm.-	042076e6	ldrbt r2,[r6],-r4
+arm.-	042176e6	ldrbt r2,[r6],-r4,lsl #2
+arm.-	242076e6	ldrbt r2,[r6],-r4,lsr #32
+arm.-	242176e6	ldrbt r2,[r6],-r4,lsr #2
+arm.-	442076e6	ldrbt r2,[r6],-r4,asr #32
+arm.-	442176e6	ldrbt r2,[r6],-r4,asr #2
+arm.-	642076e6	ldrbt r2,[r6],-r4,rrx
+arm.-	642176e6	ldrbt r2,[r6],-r4,ror #2
+arm.-	0020d6e4	ldrb r2,[r6],#0
+arm.-	0420d6e4	ldrb r2,[r6],#4
+arm.-	ff2fd6e4	ldrb r2,[r6],#0FFF
+arm.-	0420d6e6	ldrb r2,[r6],r4
+arm.-	0421d6e6	ldrb r2,[r6],r4,lsl #2
+arm.-	2420d6e6	ldrb r2,[r6],r4,lsr #32
+arm.-	2421d6e6	ldrb r2,[r6],r4,lsr #2
+arm.-	4420d6e6	ldrb r2,[r6],r4,asr #32
+arm.-	4421d6e6	ldrb r2,[r6],r4,asr #2
+arm.-	6420d6e6	ldrb r2,[r6],r4,rrx
+arm.-	6421d6e6	ldrb r2,[r6],r4,ror #2
+arm.-	0020f6e4	ldrbt r2,[r6],#0
+arm.-	0420f6e4	ldrbt r2,[r6],#4
+arm.-	ff2ff6e4	ldrbt r2,[r6],#0FFF
+arm.-	0420f6e6	ldrbt r2,[r6],r4
+arm.-	0421f6e6	ldrbt r2,[r6],r4,lsl #2
+arm.-	2420f6e6	ldrbt r2,[r6],r4,lsr #32
+arm.-	2421f6e6	ldrbt r2,[r6],r4,lsr #2
+arm.-	4420f6e6	ldrbt r2,[r6],r4,asr #32
+arm.-	4421f6e6	ldrbt r2,[r6],r4,asr #2
+arm.-	6420f6e6	ldrbt r2,[r6],r4,rrx
+arm.-	6421f6e6	ldrbt r2,[r6],r4,ror #2
+arm.-	002056e5	ldrb r2,[r6,#-0]
+arm.-	042056e5	ldrb r2,[r6,#-4]
+arm.-	ff2f56e5	ldrb r2,[r6,#-0FFF]
+arm.-	042056e7	ldrb r2,[r6,-r4]
+arm.-	042156e7	ldrb r2,[r6,-r4,lsl #2]
+arm.-	242056e7	ldrb r2,[r6,-r4,lsr #32]
+arm.-	242156e7	ldrb r2,[r6,-r4,lsr #2]
+arm.-	442056e7	ldrb r2,[r6,-r4,asr #32]
+arm.-	442156e7	ldrb r2,[r6,-r4,asr #2]
+arm.-	642056e7	ldrb r2,[r6,-r4,rrx]
+arm.-	642156e7	ldrb r2,[r6,-r4,ror #2]
+arm.-	002076e5	ldrb r2,[r6,#-0]!
+arm.-	042076e5	ldrb r2,[r6,#-4]!
+arm.-	ff2f76e5	ldrb r2,[r6,#-0FFF]!
+arm.-	042076e7	ldrb r2,[r6,-r4]!
+arm.-	042176e7	ldrb r2,[r6,-r4,lsl #2]!
+arm.-	242076e7	ldrb r2,[r6,-r4,lsr #32]!
+arm.-	242176e7	ldrb r2,[r6,-r4,lsr #2]!
+arm.-	442076e7	ldrb r2,[r6,-r4,asr #32]!
+arm.-	442176e7	ldrb r2,[r6,-r4,asr #2]!
+arm.-	642076e7	ldrb r2,[r6,-r4,rrx]!
+arm.-	642176e7	ldrb r2,[r6,-r4,ror #2]!
+arm.-	0020d6e5	ldrb r2,[r6]
+arm.-	0420d6e5	ldrb r2,[r6,#4]
+arm.-	ff2fd6e5	ldrb r2,[r6,#0FFF]
+arm.-	0420d6e7	ldrb r2,[r6,r4]
+arm.-	0421d6e7	ldrb r2,[r6,r4,lsl #2]
+arm.-	2420d6e7	ldrb r2,[r6,r4,lsr #32]
+arm.-	2421d6e7	ldrb r2,[r6,r4,lsr #2]
+arm.-	4420d6e7	ldrb r2,[r6,r4,asr #32]
+arm.-	4421d6e7	ldrb r2,[r6,r4,asr #2]
+arm.-	6420d6e7	ldrb r2,[r6,r4,rrx]
+arm.-	6421d6e7	ldrb r2,[r6,r4,ror #2]
+arm.-	0020f6e5	ldrb r2,[r6]!
+arm.-	0420f6e5	ldrb r2,[r6,#4]!
+arm.-	ff2ff6e5	ldrb r2,[r6,#0FFF]!
+arm.-	0420f6e7	ldrb r2,[r6,r4]!
+arm.-	0421f6e7	ldrb r2,[r6,r4,lsl #2]!
+arm.-	2420f6e7	ldrb r2,[r6,r4,lsr #32]!
+arm.-	2421f6e7	ldrb r2,[r6,r4,lsr #2]!
+arm.-	4420f6e7	ldrb r2,[r6,r4,asr #32]!
+arm.-	4421f6e7	ldrb r2,[r6,r4,asr #2]!
+arm.-	6420f6e7	ldrb r2,[r6,r4,rrx]!
+arm.-	6421f6e7	ldrb r2,[r6,r4,ror #2]!
+arm.-	10109fe5	ldr r1,[0080011AC]
+arm.-	10101fe5	ldr r1,[008001190]
+arm.-	0110dfe5	ldrb r1,[0080011A5]
+arm.-	10108fe5	str r1,[0080011B8]
+arm.-	00f09fe5	ldr pc,[0080011AC]
+arm.-	04f01fe5	ldr pc,[0080011AC]
+arm.-	00f091e5	ldr pc,[r1]
+arm.-	04e02de5	push {lr}
+arm.-	04f09de4	pop {pc}
+arm.-	bc2a46e0	strh r2,[r6],#-0AC
+arm.-	b02046e0	strh r2,[r6],#-0
+arm.-	b42006e0	strh r2,[r6],-r4
+arm.-	bc2ac6e0	strh r2,[r6],#0AC
+arm.-	b020c6e0	strh r2,[r6],#0
+arm.-	b42086e0	strh r2,[r6],r4
+arm.-	bc2a46e1	strh r2,[r6,#-0AC]
+arm.-	b02046e1	strh r2,[r6,#-0]
+arm.-	b42006e1	strh r2,[r6,-r4]
+arm.-	bc2ac6e1	strh r2,[r6,#0AC]
+arm.-	b020c6e1	strh r2,[r6]
+arm.-	b42086e1	strh r2,[r6,r4]
+arm.-	bc2a66e1	strh r2,[r6,#-0AC]!
+arm.-	b02066e1	strh r2,[r6,#-0]!
+arm.-	b42026e1	strh r2,[r6,-r4]!
+arm.-	bc2ae6e1	strh r2,[r6,#0AC]!
+arm.-	b020e6e1	strh r2,[r6]!
+arm.-	b420a6e1	strh r2,[r6,r4]!
+arm.-	bc2a56e0	ldrh r2,[r6],#-0AC
+arm.-	b02056e0	ldrh r2,[r6],#-0
+arm.-	b42016e0	ldrh r2,[r6],-r4
+arm.-	bc2ad6e0	ldrh r2,[r6],#0AC
+arm.-	b020d6e0	ldrh r2,[r6],#0
+arm.-	b42096e0	ldrh r2,[r6],r4
+arm.-	bc2a56e1	ldrh r2,[r6,#-0AC]
+arm.-	b02056e1	ldrh r2,[r6,#-0]
+arm.-	b42016e1	ldrh r2,[r6,-r4]
+arm.-	bc2ad6e1	ldrh r2,[r6,#0AC]
+arm.-	b020d6e1	ldrh r2,[r6]
+arm.-	b42096e1	ldrh r2,[r6,r4]
+arm.-	bc2a76e1	ldrh r2,[r6,#-0AC]!
+arm.-	b02076e1	ldrh r2,[r6,#-0]!
+arm.-	b42036e1	ldrh r2,[r6,-r4]!
+arm.-	bc2af6e1	ldrh r2,[r6,#0AC]!
+arm.-	b020f6e1	ldrh r2,[r6]!
+arm.-	b420b6e1	ldrh r2,[r6,r4]!
+arm.-	dc2a56e0	ldrsb r2,[r6],#-0AC
+arm.-	d02056e0	ldrsb r2,[r6],#-0
+arm.-	d42016e0	ldrsb r2,[r6],-r4
+arm.-	dc2ad6e0	ldrsb r2,[r6],#0AC
+arm.-	d020d6e0	ldrsb r2,[r6],#0
+arm.-	d42096e0	ldrsb r2,[r6],r4
+arm.-	dc2a56e1	ldrsb r2,[r6,#-0AC]
+arm.-	d02056e1	ldrsb r2,[r6,#-0]
+arm.-	d42016e1	ldrsb r2,[r6,-r4]
+arm.-	dc2ad6e1	ldrsb r2,[r6,#0AC]
+arm.-	d020d6e1	ldrsb r2,[r6]
+arm.-	d42096e1	ldrsb r2,[r6,r4]
+arm.-	dc2a76e1	ldrsb r2,[r6,#-0AC]!
+arm.-	d02076e1	ldrsb r2,[r6,#-0]!
+arm.-	d42036e1	ldrsb r2,[r6,-r4]!
+arm.-	dc2af6e1	ldrsb r2,[r6,#0AC]!
+arm.-	d020f6e1	ldrsb r2,[r6]!
+arm.-	d420b6e1	ldrsb r2,[r6,r4]!
+arm.-	fc2a56e0	ldrsh r2,[r6],#-0AC
+arm.-	f02056e0	ldrsh r2,[r6],#-0
+arm.-	f42016e0	ldrsh r2,[r6],-r4
+arm.-	fc2ad6e0	ldrsh r2,[r6],#0AC
+arm.-	f020d6e0	ldrsh r2,[r6],#0
+arm.-	f42096e0	ldrsh r2,[r6],r4
+arm.-	fc2a56e1	ldrsh r2,[r6,#-0AC]
+arm.-	f02056e1	ldrsh r2,[r6,#-0]
+arm.-	f42016e1	ldrsh r2,[r6,-r4]
+arm.-	fc2ad6e1	ldrsh r2,[r6,#0AC]
+arm.-	f020d6e1	ldrsh r2,[r6]
+arm.-	f42096e1	ldrsh r2,[r6,r4]
+arm.-	fc2a76e1	ldrsh r2,[r6,#-0AC]!
+arm.-	f02076e1	ldrsh r2,[r6,#-0]!
+arm.-	f42036e1	ldrsh r2,[r6,-r4]!
+arm.-	fc2af6e1	ldrsh r2,[r6,#0AC]!
+arm.-	f020f6e1	ldrsh r2,[r6]!
+arm.-	f420b6e1	ldrsh r2,[r6,r4]!
+arm.-	b410dfe1	ldrh r1,[0080012E4]
+arm.-	0e0007e8	stmda r7,{r1-r3}
+arm.-	0e0027e8	stmda r7!,{r1-r3}
+arm.-	0e0047e8	stmda r7,{r1-r3}^
+arm.-	0e0087e8	stm r7,{r1-r3}
+arm.-	0e00a7e8	stm r7!,{r1-r3}
+arm.-	0e00c7e8	stm r7,{r1-r3}^
+arm.-	0e0007e9	stmdb r7,{r1-r3}
+arm.-	0e0027e9	stmdb r7!,{r1-r3}
+arm.-	0e0047e9	stmdb r7,{r1-r3}^
+arm.-	0e0087e9	stmib r7,{r1-r3}
+arm.-	0e00a7e9	stmib r7!,{r1-r3}
+arm.-	0e00c7e9	stmib r7,{r1-r3}^
+arm.-	0e0017e8	ldmda r7,{r1-r3}
+arm.-	0e0037e8	ldmda r7!,{r1-r3}
+arm.-	0e0057e8	ldmda r7,{r1-r3}^
+arm.-	0e8077e8	ldmda r7!,{r1-r3,pc}^
+arm.-	0e0097e8	ldm r7,{r1-r3}
+arm.-	0e00b7e8	ldm r7!,{r1-r3}
+arm.-	0e00d7e8	ldm r7,{r1-r3}^
+arm.-	0e80f7e8	ldm r7!,{r1-r3,pc}^
+arm.-	0e0017e9	ldmdb r7,{r1-r3}
+arm.-	0e0037e9	ldmdb r7!,{r1-r3}
+arm.-	0e0057e9	ldmdb r7,{r1-r3}^
+arm.-	0e8077e9	ldmdb r7!,{r1-r3,pc}^
+arm.-	0e0097e9	ldmib r7,{r1-r3}
+arm.-	0e00b7e9	ldmib r7!,{r1-r3}
+arm.-	0e00d7e9	ldmib r7,{r1-r3}^
+arm.-	0e80f7e9	ldmib r7!,{r1-r3,pc}^
+arm.-	01002de9	push {r0}
+arm.-	0100bde8	pop {r0}
+arm.-	00802de9	push {pc}
+arm.-	0080bde8	pop {pc}
+arm.-	ff5f2de9	push {r0-r12,lr}
+arm.-	ff5fbde8	pop {r0-r12,lr}
+arm.-	aaaa2de9	push {r1,r3,r5,r7,r9,r11,sp,pc}
+arm.-	aaaabde8	pop {r1,r3,r5,r7,r9,r11,sp,pc}
+arm.-	10402de9	push {r4,lr}
+arm.-	1040bde8	pop {r4,lr}
+arm.-	db032de9	push {r0,r1,r3,r4,r6-r9}
+arm.-	db03bde8	pop {r0,r1,r3,r4,r6-r9}
+arm.-	1080fde8	ldm sp!,{r4,pc}^
+arm.-	000000ea	b 008001388
+arm.-	000000eb	bl 00800138C
+arm.-	ffff7fea	b 00A00138C
+arm.-	ffff7feb	bl 00A001390
+arm.-	000080ea	b 006001398
+arm.-	000080eb	bl 00600139C
+arm.-	feffffea	b 008001398
+arm.-	1eff2fe1	bx lr
+arm.-	1fff2fe1	bx pc
+arm.-	00000fe1	mrs r0,CPSR
+arm.-	00304fe1	mrs r3,SPSR
+arm.-	01f021e1	msr CPSR_c,r1
+arm.-	d3f061e3	msr SPSR_c,#0000000D3
+arm.-	01f022e1	msr CPSR_x,r1
+arm.-	d3f062e3	msr SPSR_x,#0000000D3
+arm.-	01f023e1	msr CPSR_cx,r1
+arm.-	d3f063e3	msr SPSR_cx,#0000000D3
+arm.-	01f024e1	msr CPSR_s,r1
+arm.-	d3f064e3	msr SPSR_s,#0000000D3
+arm.-	01f025e1	msr CPSR_cs,r1
+arm.-	d3f065e3	msr SPSR_cs,#0000000D3
+arm.-	01f026e1	msr CPSR_xs,r1
+arm.-	d3f066e3	msr SPSR_xs,#0000000D3
+arm.-	01f027e1	msr CPSR_cxs,r1
+arm.-	d3f067e3	msr SPSR_cxs,#0000000D3
+arm.-	01f028e1	msr CPSR_f,r1
+arm.-	d3f068e3	msr SPSR_f,#0000000D3
+arm.-	01f029e1	msr CPSR_cf,r1
+arm.-	d3f069e3	msr SPSR_cf,#0000000D3
+arm.-	01f02ae1	msr CPSR_xf,r1
+arm.-	d3f06ae3	msr SPSR_xf,#0000000D3
+arm.-	01f02be1	msr CPSR_cxf,r1
+arm.-	d3f06be3	msr SPSR_cxf,#0000000D3
+arm.-	01f02ce1	msr CPSR_sf,r1
+arm.-	d3f06ce3	msr SPSR_sf,#0000000D3
+arm.-	01f02de1	msr CPSR_csf,r1
+arm.-	d3f06de3	msr SPSR_csf,#0000000D3
+arm.-	01f02ee1	msr CPSR_xsf,r1
+arm.-	d3f06ee3	msr SPSR_xsf,#0000000D3
+arm.-	01f02fe1	msr CPSR_cxsf,r1
+arm.-	d3f06fe3	msr SPSR_cxsf,#0000000D3
+arm.-	000000ef	svc 0
+arm.-	090000ef	svc 9
+arm.-	0a0000ef	svc 0A
+arm.-	000005ef	svc 050000
+arm.-	ffffffef	svc 0FFFFFF
+arm.-	452713ee	cdp p7,1,c2,c3,c5,2
+arm.-	103f01ee	mcr p15,0,r3,c1,c0
+arm.-	103f11ee	mrc p15,0,r3,c1,c0
+arm.-	b03f01ee	mcr p15,0,r3,c1,c0,5
+arm.-	b03f11ee	mrc p15,0,r3,c1,c0,5
+arm.-	103fe1ee	mcr p15,7,r3,c1,c0
+arm.-	103ff1ee	mrc p15,7,r3,c1,c0
+arm.-	b03fe1ee	mcr p15,7,r3,c1,c0,5
+arm.-	b03ff1ee	mrc p15,7,r3,c1,c0,5
+arm.-	042786ec	stc p7,c2,[r6],{4}
+arm.-	042726ec	stc p7,c2,[r6],#-010
+arm.-	0427a6ec	stc p7,c2,[r6],#010
+arm.-	042706ed	stc p7,c2,[r6,#-010]
+arm.-	042726ed	stc p7,c2,[r6,#-010]!
+arm.-	042786ed	stc p7,c2,[r6,#010]
+arm.-	0427a6ed	stc p7,c2,[r6,#010]!
+arm.-	0427c6ec	stcl p7,c2,[r6],{4}
+arm.-	042766ec	stcl p7,c2,[r6],#-010
+arm.-	0427e6ec	stcl p7,c2,[r6],#010
+arm.-	042746ed	stcl p7,c2,[r6,#-010]
+arm.-	042766ed	stcl p7,c2,[r6,#-010]!
+arm.-	0427c6ed	stcl p7,c2,[r6,#010]
+arm.-	0427e6ed	stcl p7,c2,[r6,#010]!
+arm.-	042796ec	ldc p7,c2,[r6],{4}
+arm.-	042736ec	ldc p7,c2,[r6],#-010
+arm.-	0427b6ec	ldc p7,c2,[r6],#010
+arm.-	042716ed	ldc p7,c2,[r6,#-010]
+arm.-	042736ed	ldc p7,c2,[r6,#-010]!
+arm.-	042796ed	ldc p7,c2,[r6,#010]
+arm.-	0427b6ed	ldc p7,c2,[r6,#010]!
+arm.-	0427d6ec	ldcl p7,c2,[r6],{4}
+arm.-	042776ec	ldcl p7,c2,[r6],#-010
+arm.-	0427f6ec	ldcl p7,c2,[r6],#010
+arm.-	042756ed	ldcl p7,c2,[r6,#-010]
+arm.-	042776ed	ldcl p7,c2,[r6,#-010]!
+arm.-	0427d6ed	ldcl p7,c2,[r6,#010]
+arm.-	0427f6ed	ldcl p7,c2,[r6,#010]!
+arm.-	f000f0e7	udf 0
+arm.-	f423f1e7	udf 01234
+arm.-	33ff2fe1	?
+arm.-	000000fa	?
+arm.-	110f6fe1	?
+arm.-	731220e1	?
+arm.-	a42713fe	?
+arm.-	b42723fe	?
+arm.-	001792fd	?
+arm.-	510002e1	?
+arm.-	510062e1	?
+arm.-	813200e1	?
+arm.-	c13220e1	?
+arm.-	a20341e1	?
+arm.-	a10220e1	?
+arm.-	d820c1e1	?
+arm.-	f820c1e1	?
+arm.-	04f0d1f5	?
+arm.-	142743ec	?
+arm.-	142753ec	?
+arm.-	21ff2fe1	?
+arm.-	9f0f91e1	?
+arm.-	910f82e1	?
+arm.-	920341e0	?
+arm.-	310fbfe6	?
+arm.-	7100afe6	?
+arm.-	920f51e6	?
+arm.-	113200e7	?
+arm.-	80000cf1	?
+arm.-	000201f1	?
+arm.-	9f0fd1e1	?
+arm.-	913260e0	?
+arm.-	340201e3	?
+arm.-	340241e3	?
+arm.-	b200f1e0	?
+arm.-	5101e2e7	?
+arm.-	5ff07ff5	?
+thumb.-	1100	movs r1,r2
+thumb.-	5100	lsls r1,r2,#1
+thumb.-	d107	lsls r1,r2,#01F
+thumb.-	1108	lsrs r1,r2,#020
+thumb.-	5108	lsrs r1,r2,#1
+thumb.-	d10f	lsrs r1,r2,#01F
+thumb.-	1110	asrs r1,r2,#020
+thumb.-	5110	asrs r1,r2,#1
+thumb.-	d117	asrs r1,r2,#01F
+thumb.-	0000	movs r0,r0
+thumb.-	1118	adds r1,r2,r0
+thumb.-	d119	adds r1,r2,r7
+thumb.-	111a	subs r1,r2,r0
+thumb.-	d11b	subs r1,r2,r7
+thumb.-	111c	adds r1,r2,#0
+thumb.-	d11d	adds r1,r2,#7
+thumb.-	111e	subs r1,r2,#0
+thumb.-	d11f	subs r1,r2,#7
+thumb.-	0023	movs r3,#0
+thumb.-	0923	movs r3,#9
+thumb.-	0a23	movs r3,#0A
+thumb.-	ff23	movs r3,#0FF
+thumb.-	002b	cmp r3,#0
+thumb.-	092b	cmp r3,#9
+thumb.-	0a2b	cmp r3,#0A
+thumb.-	ff2b	cmp r3,#0FF
+thumb.-	0033	adds r3,#0
+thumb.-	0933	adds r3,#9
+thumb.-	0a33	adds r3,#0A
+thumb.-	ff33	adds r3,#0FF
+thumb.-	003b	subs r3,#0
+thumb.-	093b	subs r3,#9
+thumb.-	0a3b	subs r3,#0A
+thumb.-	ff3b	subs r3,#0FF
+thumb.-	1140	ands r1,r2
+thumb.-	5140	eors r1,r2
+thumb.-	9140	lsls r1,r2
+thumb.-	d140	lsrs r1,r2
+thumb.-	1141	asrs r1,r2
+thumb.-	5141	adcs r1,r2
+thumb.-	9141	sbcs r1,r2
+thumb.-	d141	rors r1,r2
+thumb.-	1142	tst r1,r2
+thumb.-	5142	rsbs r1,r2,#0
+thumb.-	9142	cmp r1,r2
+thumb.-	d142	cmn r1,r2
+thumb.-	1143	orrs r1,r2
+thumb.-	5143	muls r1,r2,r1
+thumb.-	9143	bics r1,r2
+thumb.-	d143	mvns r1,r2
+thumb.-	4144	add r1,r8
+thumb.-	8844	add r8,r1
+thumb.-	c844	add r8,r9
+thumb.-	6844	add r0,sp
+thumb.-	f044	add r8,lr
+thumb.-	7844	add r0,pc
+thumb.-	4145	cmp r1,r8
+thumb.-	8845	cmp r8,r1
+thumb.-	c845	cmp r8,r9
+thumb.-	6845	cmp r0,sp
+thumb.-	f045	cmp r8,lr
+thumb.-	7845	cmp r0,pc
+thumb.-	4146	mov r1,r8
+thumb.-	8846	mov r8,r1
+thumb.-	c846	mov r8,r9
+thumb.-	6846	mov r0,sp
+thumb.-	f046	mov r8,lr
+thumb.-	7846	mov r0,pc
+thumb.-	0047	bx r0
+thumb.-	1847	bx r3
+thumb.-	4047	bx r8
+thumb.-	7047	bx lr
+thumb.-	7847	bx pc
+thumb.-	0048	ldr r0,[008000094]
+thumb.-	014b	ldr r3,[00800009C]
+thumb.-	ff4f	ldr r7,[008000494]
+thumb.-	5150	str r1,[r2,r1]
+thumb.-	5152	strh r1,[r2,r1]
+thumb.-	5154	strb r1,[r2,r1]
+thumb.-	5156	ldrsb r1,[r2,r1]
+thumb.-	5158	ldr r1,[r2,r1]
+thumb.-	515a	ldrh r1,[r2,r1]
+thumb.-	515c	ldrb r1,[r2,r1]
+thumb.-	515e	ldrsh r1,[r2,r1]
+thumb.-	1160	str r1,[r2]
+thumb.-	5160	str r1,[r2,#4]
+thumb.-	d167	str r1,[r2,#07C]
+thumb.-	1168	ldr r1,[r2]
+thumb.-	5168	ldr r1,[r2,#4]
+thumb.-	d16f	ldr r1,[r2,#07C]
+thumb.-	1170	strb r1,[r2]
+thumb.-	5170	strb r1,[r2,#1]
+thumb.-	d177	strb r1,[r2,#01F]
+thumb.-	1178	ldrb r1,[r2]
+thumb.-	5178	ldrb r1,[r2,#1]
+thumb.-	d17f	ldrb r1,[r2,#01F]
+thumb.-	0092	str r2,[sp]
+thumb.-	0292	str r2,[sp,#8]
+thumb.-	ff92	str r2,[sp,#03FC]
+thumb.-	009a	ldr r2,[sp]
+thumb.-	029a	ldr r2,[sp,#8]
+thumb.-	ff9a	ldr r2,[sp,#03FC]
+thumb.-	00a2	adr r2,0080000D0
+thumb.-	02a2	adr r2,0080000D8
+thumb.-	ffa2	adr r2,0080004D0
+thumb.-	00aa	add r2,sp,#0
+thumb.-	02aa	add r2,sp,#8
+thumb.-	ffaa	add r2,sp,#03FC
+thumb.-	00b0	add sp,sp,#0
+thumb.-	04b0	add sp,sp,#010
+thumb.-	7fb0	add sp,sp,#01FC
+thumb.-	80b0	sub sp,sp,#0
+thumb.-	84b0	sub sp,sp,#010
+thumb.-	ffb0	sub sp,sp,#01FC
+thumb.-	01b4	push {r0}
+thumb.-	10b4	push {r4}
+thumb.-	ffb4	push {r0-r7}
+thumb.-	f5b4	push {r0,r2,r4-r7}
+thumb.-	00b5	push {lr}
+thumb.-	f0b5	push {r4-r7,lr}
+thumb.-	01bc	pop {r0}
+thumb.-	10bc	pop {r4}
+thumb.-	ffbc	pop {r0-r7}
+thumb.-	f5bc	pop {r0,r2,r4-r7}
+thumb.-	00bd	pop {pc}
+thumb.-	f0bd	pop {r4-r7,pc}
+thumb.-	01c3	stmia r3!,{r0}
+thumb.-	f3c3	stmia r3!,{r0,r1,r4-r7}
+thumb.-	0fc0	stmia r0!,{r0-r3}
+thumb.-	01cb	ldm r3!,{r0}
+thumb.-	f3cb	ldm r3!,{r0,r1,r4-r7}
+thumb.-	0fc8	ldm r0,{r0-r3}
+thumb.-	7fd0	beq 00800020A
+thumb.-	fed0	beq 00800010A
+thumb.-	7fd1	bne 00800020E
+thumb.-	fed1	bne 00800010E
+thumb.-	7fd2	bhs 008000212
+thumb.-	fed2	bhs 008000112
+thumb.-	7fd3	blo 008000216
+thumb.-	fed3	blo 008000116
+thumb.-	7fd4	bmi 00800021A
+thumb.-	fed4	bmi 00800011A
+thumb.-	7fd5	bpl 00800021E
+thumb.-	fed5	bpl 00800011E
+thumb.-	7fd6	bvs 008000222
+thumb.-	fed6	bvs 008000122
+thumb.-	7fd7	bvc 008000226
+thumb.-	fed7	bvc 008000126
+thumb.-	7fd8	bhi 00800022A
+thumb.-	fed8	bhi 00800012A
+thumb.-	7fd9	bls 00800022E
+thumb.-	fed9	bls 00800012E
+thumb.-	7fda	bge 008000232
+thumb.-	feda	bge 008000132
+thumb.-	7fdb	blt 008000236
+thumb.-	fedb	blt 008000136
+thumb.-	7fdc	bgt 00800023A
+thumb.-	fedc	bgt 00800013A
+thumb.-	7fdd	ble 00800023E
+thumb.-	fedd	ble 00800013E
+thumb.-	00de	udf 0
+thumb.-	ffde	udf 0FF
+thumb.-	00df	svc 0
+thumb.-	05df	svc 5
+thumb.-	ffdf	svc 0FF
+thumb.-	00e0	b 00800014E
+thumb.-	ffe3	b 00800094E
+thumb.-	00e4	b 007FFF952
+thumb.-	fee7	b 008000150
+thumb.-	00f000f8	bl 008000156
+thumb.-	00f003f8	bl 008000160
+thumb.-	fff7feff	bl 00800015A
+thumb.-	fff3ffff	bl 008400160
+thumb.-	00f400f8	bl 007C00166
+thumb.-	c046	mov r8,r8
+thumb.-	9847	?
+thumb.-	05be	?
+thumb.-	0846	?
+thumb.-	08ba	?
+thumb.-	88b2	?
+thumb.-	62b6	?
+thumb.-	58b6	?
+thumb.-	10b1	?
+thumb.-	08bf	?

@@ -2085,6 +2085,38 @@ check it at 80×25 and 100×35. `z80_program` in
 [`pty_smoke.py`](../scripts/pty_smoke.py) replays it in a terminal and
 [`web_smoke.mjs`](../scripts/web_smoke.mjs) in Chromium.
 
+## DEC-22
+
+**Approved by the owner on 2026-12-24** for [#992](https://github.com/stokaro/hiewbie/issues/992),
+as far as it matches the rest of hiewbie and its documents. The owner saw the header
+window, the list of the load addresses and Code. Load the
+[`gba` plugin](../plugins/gba/README.md) and open a Game Boy Advance cartridge in Hex at
+80×25. HIEW 8.63 does not know the format. It shows such a file as bytes with file
+offsets, and decodes it as ARMv5 after Shift+F1 ([ARM-06](#arm-06)). Hiewbie shows `GBA`
+in the title and the addresses of the cartridge from 08000000h, as [MAP-02](#map-02)
+decided for a file with an address map.
+
+- Code has the rows of the built-in ARM and Thumb decoder with ARMv4T
+  ([ARM-01](#arm-01) to [ARM-06](#arm-06)), with the mark `#UD` in front of
+  `requires ARMv5T` as in every plugin ([DEC-17](#dec-17)).
+  [`the_rows_read_like_those_of_the_built_in_armv4t_decoder`](../crates/hiewbie/src/terminal/gba_tests.rs)
+  compares about 1,500 rows.
+- The key of `bx pc` changes between Thumb and ARM code, and Backspace changes back. The
+  title shows `ARM` or `THUM`.
+- F8 opens a gray window with the cartridge header, and F6 a cyan list of the two load
+  addresses, in the forms of [EXT-01](#ext-01) and [NES-02](#nes-02). F4 goes to the
+  header, F5 to the entry in the current mode, and Enter in the list gives the file the
+  addresses of a cartridge or of a multiboot image. A `!` marks a wrong checksum. The
+  window does not show the logo.
+
+One difference from [ARM-03](#arm-03) stays open and is not part of the approval: a
+literal load has the key of its address, but not the loaded value and the key behind it.
+The decoder interface gives a plugin no bytes outside the window that it decodes.
+
+Without the plugin nothing changes. The
+[terminal tests](../crates/hiewbie/src/terminal/gba_tests.rs) check Code and both windows
+at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

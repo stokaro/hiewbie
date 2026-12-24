@@ -211,6 +211,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | View | F8 / Ctrl+O | Executable header window with the format's keys in the footer; S slices, T structures, G file ranges |
 | [NES cartridge](docs/nes-cartridges.md), with the [NES plugin](plugins/nes-cartridge/README.md) | F8, then F5 / F6 / F7 / F9 | Go to RESET (Enter in Hex opens Code) / inspect banks / browse CHR tiles / open declared resources |
 | Game Boy cartridge, with the [Game Boy plugin](plugins/gameboy/README.md) | F8, then F5 / F6 | Go to the entry (Enter in Hex opens Code) / select the bank at 4000h |
+| Game Boy Advance cartridge, with the [Game Boy Advance plugin](plugins/gba/README.md) | F8, then F5 / F6 | Go to the entry (Enter in Hex opens Code) / select the load address of a multiboot image |
 | Headers | F7 / F9 / N | Parsed imports / exports / all symbols; tables load on request |
 | Symbols | Enter / R | Follow target bytes / the exact metadata record |
 | View / Edit | Alt+= / Ctrl+L | Open the 64-bit Calculator |
