@@ -589,6 +589,7 @@ let offsetPanel = null;
 let assemblyTicket = 0;
 let calculatorTicket = 0;
 let pendingAssemblySeed = null;
+let overwriteQuestion = null;
 let integerPanel = null;
 let integerTicket = 0;
 let checksumPanel = null;
@@ -1887,7 +1888,7 @@ function bindCalculatorResult(field, digits) {
 }
 
 function inputPanel(title, label, initial, action, {
-    options = [], validatePaste, normalizePaste, waitForResult = true, maxLength, pasteByteLimit,
+    options = [], buttons = [], validatePaste, normalizePaste, waitForResult = true, maxLength, pasteByteLimit,
     cancel = closePanel,
 } = {}) {
     const entry = input(label, initial);
@@ -1899,7 +1900,7 @@ function inputPanel(title, label, initial, action, {
         validate: validatePaste, byteLimit: pasteByteLimit, normalize: normalizePaste,
     });
     openPanel(title, [entry.wrapper, ...options.map((entry) => entry.wrapper), error,
-        button("Enter", null, "submit"), button("Esc", cancel)]);
+        button("Enter", null, "submit"), ...buttons, button("Esc", cancel)]);
     entry.field.select();
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
@@ -1912,9 +1913,8 @@ function inputPanel(title, label, initial, action, {
         const submit = dialogForm.querySelector('[type="submit"]');
         submit.disabled = true;
         const next = await action(value);
-        if (!dialogForm.contains(entry.field)) return;
         submit.disabled = false;
-        if (!next) return;
+        if (!next || !dialogForm.contains(entry.field)) return;
         if (next.request_failed) {
             error.textContent = next.status;
             error.hidden = false;
@@ -2673,11 +2673,55 @@ function assemble() {
 }
 
 function assemblySource(source) {
-    return inputPanel("Assembler", "Instruction", source, openAssemblyReview, {
+    const field = inputPanel("Assembler", "Instruction", source, writeInstruction, {
         maxLength: 256, // hiewbie_core::assembly::MAX_SOURCE_BYTES
         validatePaste: isPrintableAscii,
-        waitForResult: false,
+        buttons: [button("Preview", () => {
+            const value = field.value;
+            closePanel();
+            openAssemblyReview(value);
+        })],
     });
+    return field;
+}
+
+// Write the shortest encoding and open the field for the next instruction.
+async function writeInstruction(source, overwrite = false) {
+    const ticket = ++assemblyTicket;
+    const review = (await send("assembly_review", {
+        ticket, input: source, candidate: 0, span: null, pad: false,
+    }))?.assembly_review;
+    if (review?.ticket !== ticket) return null;
+    const asks = !review.error && review.following > 0 && overwrite !== true;
+    const applied = review.error || asks ? null : (await send("assembly_apply", { ticket }))?.assembly_review;
+    send("assembly_cancel");
+    if (asks) {
+        askOverwrite(source, review.following);
+        return null;
+    }
+    if (!applied?.applied) {
+        return { request_failed: true, status: review.error ?? applied?.error ?? "Preview the instruction again" };
+    }
+    closePanelStack();
+    if (applied.more) assemble();
+    return null;
+}
+
+function askOverwrite(source, count) {
+    const question = document.createElement("p");
+    question.textContent = `Overwrite the next ${count === 1 ? "byte" : `${count} bytes`}?`;
+    const yes = button("Yes", async () => {
+        closePanel();
+        const error = dialogForm.querySelector('[role="alert"]');
+        const result = await writeInstruction(source, true);
+        if (!result?.request_failed) return;
+        error.textContent = result.status;
+        error.hidden = false;
+    });
+    const no = button("No", closePanel);
+    openPanel("Assembler", [question, yes, no]);
+    overwriteQuestion = { y: yes, n: no };
+    no.focus();
 }
 
 function renderAssemblySeed(seed) {
@@ -6550,7 +6594,7 @@ function startExport() {
 }
 
 function saveBrowserSession() {
-    const queuedHexEdit = frame?.mode === "Hex" && (frame.editing || activeSession?.hexEditStart)
+    const queuedHexEdit = frame && frame.mode !== "Text" && (frame.editing || activeSession?.hexEditStart)
         && activeSession?.callbacks.size;
     if (!activeSession?.ready || activeSession.error || !frame || (!(frame.editing && frame.dirty) && !queuedHexEdit)
         || frame.replaying || exporting) return;
@@ -6787,7 +6831,8 @@ function contextTarget(event, keyboard) {
         const offset = Number.parseInt(frame.cursor, 16);
         if (!Number.isSafeInteger(offset)) return null;
         const column = frame.editing && frame.mode === "Hex"
-            ? frame.ascii_input ? "ascii" : frame.low_nibble ? "low" : "high" : "byte";
+            ? frame.ascii_input ? "ascii" : frame.low_nibble ? "low" : "high"
+            : frame.editing && frame.mode === "Decode" ? frame.low_nibble ? "low" : "high" : "byte";
         const cells = [...viewport.querySelectorAll(".row > span")];
         const matches = cells.filter((cell) => pointerHits.get(cell)?.offset === offset);
         const anchor = matches.find((cell) => pointerHits.get(cell)?.column === column)
@@ -7406,7 +7451,9 @@ document.addEventListener("keydown", (event) => {
                 else (logicalPanel.parts.hidden ? logicalPanel.payload : logicalPanel.partRaw).click();
             };
         } else if (logicalPanel && key === "Escape") action = closeLogical;
-        else if (analysisPanel && !logicalPanel && !event.ctrlKey && lower === "d" && !field) {
+        else if (dialogForm.contains(overwriteQuestion?.y ?? null) && !event.ctrlKey && ["y", "n"].includes(lower)) {
+            action = () => overwriteQuestion[lower].click();
+        } else if (analysisPanel && !logicalPanel && !event.ctrlKey && lower === "d" && !field) {
             action = () => showLogical(event.shiftKey ? "source" : "default");
         } else if (stringsPanel && key === "F5" && layer === "normal" && !panelStack.length) action = showStringsGoto;
         else if (stringsPanel && key === "Escape" && !panelStack.length) action = closeStrings;
@@ -7449,7 +7496,7 @@ document.addEventListener("keydown", (event) => {
     } else if (frame && !field) {
         if (key === "Escape" && layer === "normal" && (frame.editing || activeSession?.callbacks.size)) action = leaveEditMode;
         else if (key === "Enter" && !event.ctrlKey) action = frame.editing ? assemble : () => send("cycle");
-        else if (!event.ctrlKey && !event.shiftKey && frame.editing && frame.mode === "Hex"
+        else if (!event.ctrlKey && !event.shiftKey && frame.editing && frame.mode !== "Text"
             && !frame.ascii_input && ["ArrowLeft", "ArrowRight"].includes(key)) {
             action = () => {
                 if (key === "ArrowRight" && !frame.low_nibble) send("input_nibble", { low: true });
@@ -7471,7 +7518,10 @@ document.addEventListener("keydown", (event) => {
                 if ([...key].length === 1) action = () => send("key", { input: key });
             } else if (key === "Delete") action = () => send("named", { id: "edit.delete-bytes", arguments: { length: "1" } });
             else if (key === "Backspace") action = () => send("restore_previous");
-            else if (frame.mode === "Decode" && key === "Tab" && !event.shiftKey) action = assemble;
+            else if (frame.mode === "Decode") {
+                if (key === "Tab" && !event.shiftKey) action = assemble;
+                else if (/^[0-9a-f]$/i.test(key)) action = () => send("key", { input: key });
+            }
             else if (frame.mode === "Hex") {
                 if (key === "Tab" && !event.shiftKey) action = () => send("input_column");
                 else if (/^[ -~]$/.test(key)) action = () => send("key", { input: key });

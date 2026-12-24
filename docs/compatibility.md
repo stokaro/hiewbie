@@ -413,7 +413,7 @@ confirmed these acceptance boundaries on 2026-12-16.
 - **ASM-001**: Accept textual instructions; a programmatic encoder API alone is insufficient.
 - **ASM-002**: Assemble using the selected ISA, mode, endian setting, and actual target address.
 - **ASM-003**: Preview resulting bytes and affected span before committing a patch transaction.
-- **ASM-004**: Reject an oversized patch unless the user explicitly enlarges its destination span.
+- **ASM-004**: Let a longer instruction overwrite the bytes after the current one, and ask first unless the profile turns the question off. Keep the length of the file. Reject a patch that ends after the file or its mapped span.
 - **ASM-005**: NOP padding must be explicit and architecture-appropriate.
 - **ASM-006**: Syntax errors, unresolved symbols, and range failures leave all bytes unchanged.
 - **ASM-007**: Define supported syntax, number notation, labels, and instruction-set coverage.

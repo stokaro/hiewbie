@@ -39,9 +39,9 @@ pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
 
 pub(crate) use x86::{
-    X86Branch, X86ReferenceOperands, scan_dos_references, scan_linear_references,
+    X86Branch, X86ReferenceOperands, X86Source, scan_dos_references, scan_linear_references,
     scan_ne_references, scan_netware_references, scan_pe_import_slot_references, scan_references,
-    x86_assembly_source, x86_flat_span_fits, x86_stored_vex_length_variant,
+    x86_assembly_source, x86_flat_span_fits,
 };
 
 #[cfg(test)]

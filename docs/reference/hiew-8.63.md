@@ -975,6 +975,17 @@ assembler with the selected instruction in the input and `CommandSelect: Off`
 in the lower border. Hiewbie opens the same seeded assembler through Tab,
 Enter, and F2.
 
+Registered Windows runs on 2026-12-24 used generated PE files and a 16-byte raw
+file. The assembler field had the text of the row without its comment, for
+example `jz           000000212`, `jmps`, or `add          edi,[rcx][-000000010]`.
+Enter on that text kept the bytes. With CommandSelect on, the list for a `7410`
+offered `7410` and `0F840C000000`. The six-byte choice overwrote the next four
+bytes without a question, and the cursor moved six bytes. At the end of the
+raw file, a four-byte choice over the last two bytes and F9 changed the length
+from 16 to 18 bytes. The window was 72 columns wide and centered at 80, 100,
+160 and 200 columns. A number without a dot was a file offset, and a number
+after a dot was a virtual address.
+
 Registered Windows observations at 80×25 showed that ordinary Home, End,
 Page Up, and Page Down kept the current edit cell. From the middle byte of a
 three-byte instruction, Down selected the beginning of the next row and Up
