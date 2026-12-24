@@ -414,8 +414,8 @@ impl<S: ByteSource> Ui<S> {
         );
         input.stage = Stage::Review(Box::new(Review {
             candidate,
+            span: input.length.max(bytes.len()),
             bytes,
-            span: input.length,
             padding: AssemblyPadding::Preserve,
             patch,
             first_byte: 0,

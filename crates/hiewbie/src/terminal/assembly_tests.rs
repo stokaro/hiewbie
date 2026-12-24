@@ -374,8 +374,12 @@ fn assembler_preview_widens_the_span_and_applies_the_displayed_patch_once() {
     key(&mut ui, KeyCode::F(2));
     source(&mut ui, "jmp 10");
     control(&mut ui, KeyCode::Char('p'));
-    assert!(screen(&mut ui, 100, 30).contains("Patch preview"));
+    let preview = screen(&mut ui, 100, 30);
+    assert!(preview.contains("x86-32  0  5 byte(s)  preserve"));
+    assert!(preview.contains("After   E9 0B 00 00 00"));
     assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::Char('-'));
+    assert!(screen(&mut ui, 100, 30).contains("The selected span allows 4."));
     key(&mut ui, KeyCode::Char('w'));
     key(&mut ui, KeyCode::Char('+'));
     key(&mut ui, KeyCode::Char('p'));
