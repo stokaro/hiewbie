@@ -258,12 +258,12 @@ impl Manifest {
         if self.schema_version != 2 || self.targets.len() > 32 {
             return Err("target manifest must use schema version 2 and at most 32 targets".into());
         }
-        if self.compiler != "1.100.1"
-            || self.msrv != "1.100"
+        if self.compiler != "1.101.0"
+            || self.msrv != "1.101"
             || self.toolchain_source != "rust-toolchain.toml"
         {
             return Err(
-                "compiler/MSRV must match the reviewed Rust 1.100.1 / 1.100 contract".into(),
+                "compiler/MSRV must match the reviewed Rust 1.101.0 / 1.101 contract".into(),
             );
         }
         if self.evidence_policy.trim().is_empty() || self.capability_profiles.is_empty() {

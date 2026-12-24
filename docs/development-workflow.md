@@ -10,8 +10,8 @@ Identify changed behavior and requirement IDs. Read existing code and nearby
 tests first. Use `rg` and bounded reads; follow dependencies when relevant. Avoid
 unrelated refactors, speculative abstractions, and repeated context dumps.
 
-The workspace pins Rust 1.100.1 for development and release builds and declares
-a minimum supported Rust version of 1.100. `cargo xtask check` validates the
+The workspace pins Rust 1.101.0 for development and release builds and declares
+a minimum supported Rust version of 1.101. `cargo xtask check` validates the
 target manifest, rejects tracked files named like HIEW distribution files, and
 runs `cargo fmt --all -- --check`, Clippy with warnings denied,
 and locked workspace tests, including the portable fuzz corpus replay.
@@ -321,8 +321,9 @@ as `-SharedP0Directory DIR`. The Unix drivers generate private temporary
 inputs before opening the window. Run
 `python3 -m unittest discover -s scripts -p 'test_terminal_p0.py'`
 to check the driver without a desktop. The Linux transport jobs use a
-disposable Debian 12 container on each architecture. Its Rust 1.100.1
-Bookworm image is pinned to one multi-architecture digest. The test server
+disposable Debian 12 container on each architecture. Its Rust Bookworm image
+is pinned to one multi-architecture digest. The official image follows a Rust
+release later, so the job installs the pinned toolchain itself. The test server
 accepts only local connections with temporary keys. Neither the image
 nor the server is part of an editor package.
 

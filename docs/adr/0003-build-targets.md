@@ -12,9 +12,9 @@ standard library, linker, runner, or adapter is missing.
 
 ## Decision
 
-Use Rust edition **2024**, with Rust **1.100.1** pinned for development and
+Use Rust edition **2024**, with Rust **1.101.0** pinned for development and
 release builds in `rust-toolchain.toml` and application dependencies locked in
-`Cargo.lock`. The workspace declares Rust **1.100** as its minimum supported
+`Cargo.lock`. The workspace declares Rust **1.101** as its minimum supported
 compiler version.
 
 `build/targets.json` is the machine-readable source of truth for required Rust
@@ -62,9 +62,9 @@ native-engine portability or licensing.
 
 The following summarizes the strategies in the manifest. These are configured
 checks and implementation plans, not assertions that every job has executed.
-Rust tier information is from the **1.100.1** source tag.
+Rust tier information is from the **1.101.0** source tag.
 
-| Required target | Rust 1.100.1 distribution | Bootstrap strategy | Remaining evidence |
+| Required target | Rust 1.101.0 distribution | Bootstrap strategy | Remaining evidence |
 | --- | --- | --- | --- |
 | `aarch64-apple-darwin` | Tier 1 host tools and std | Native `macos-15`; workspace gates, help/version, Unix PTY smoke | Release packaging, supported minimum OS, complete terminal scenarios |
 | `x86_64-apple-darwin` | Tier 2 host tools and std | Native `macos-15-intel`; same gates | Intel minimum OS, packaging, universal combination |
@@ -111,7 +111,7 @@ The exact archives were identified by these SHA-256 checksums.
 | Rust 1.98.0 `rust-std` for `aarch64-unknown-freebsd` | `8a382e4ccac880d2ba3e68ee6d336e2db3142e3019c6c24f3021c99804ef9772` |
 | FreeBSD 14.5-RELEASE ARM64 `base.txz` | `4b7a61ed4ddbd598b5048d5800898ba0d43dcba4cdb12ba58302e0202eaa26aa` |
 
-Rust 1.100.1 supplies the compiler and matching rustup std for all ten
+Rust 1.101.0 supplies the compiler and matching rustup std for all ten
 required targets. The FreeBSD workflow derives the pin from the target
 manifest. It cross-links with the FreeBSD 14.5 sysroot and checks the
 AArch64 ELF machine, FreeBSD OSABI, and `/libexec/ld-elf.so.1` before
@@ -142,10 +142,10 @@ mandatory for a release claiming complete distribution support.
 
 ## Sources
 
-- [Rust 1.100.1 platform support](https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md).
-- [Rust 1.100.1 FreeBSD support](https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/freebsd.md).
-- [Rust 1.100.1 RISC-V support](https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/riscv64gc-unknown-linux-gnu.md).
-- [Rust 1.100.1 WebAssembly support](https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md).
+- [Rust 1.101.0 platform support](https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md).
+- [Rust 1.101.0 FreeBSD support](https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/freebsd.md).
+- [Rust 1.101.0 RISC-V support](https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/riscv64gc-unknown-linux-gnu.md).
+- [Rust 1.101.0 WebAssembly support](https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md).
 - [GitHub-hosted runner names and architectures](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), inspected 2026-11-27.
 
 The implementation and workflow are independently written. No ArtCraft build

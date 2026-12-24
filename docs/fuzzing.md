@@ -90,17 +90,17 @@ fuzzing.
 Run from the repository root with the pinned stable toolchain:
 
 ```sh
-cargo +1.100.1 test --locked --package hiewbie-fuzz-replay
-cargo +1.100.1 run --locked --package hiewbie-fuzz-replay --bin replay
-cargo +1.100.1 run --locked --package hiewbie-fuzz-replay --bin replay -- --list
-cargo +1.100.1 run --locked --package hiewbie-fuzz-replay --bin replay -- --write-corpus target/fuzz-corpus
+cargo +1.101.0 test --locked --package hiewbie-fuzz-replay
+cargo +1.101.0 run --locked --package hiewbie-fuzz-replay --bin replay
+cargo +1.101.0 run --locked --package hiewbie-fuzz-replay --bin replay -- --list
+cargo +1.101.0 run --locked --package hiewbie-fuzz-replay --bin replay -- --write-corpus target/fuzz-corpus
 ```
 
 `cargo xtask check` includes the replay crate's tests. The stable command accepts
 a single saved input without libFuzzer or sanitizers:
 
 ```sh
-cargo +1.100.1 run --locked --package hiewbie-fuzz-replay --bin replay -- \
+cargo +1.101.0 run --locked --package hiewbie-fuzz-replay --bin replay -- \
   --replay formats_symbols path/to/crash-artifact
 ```
 
@@ -119,7 +119,7 @@ and uses the stable replay, core and plugin crates without the fuzz engine.
 
 | Component | Exact version/source | License and target constraints |
 | --- | --- | --- |
-| Stable replay and WASM adapter | Rust 1.100.1, workspace MSRV 1.100 | Original hiewbie harnesses are MIT; core dependency notices continue to apply. Native replay uses the ordinary host toolchain; WASM replay targets `wasm32-unknown-unknown`. The extension target uses the production runtime, [Wasmi](dependencies.md), and adds it to both fuzz lockfiles. |
+| Stable replay and WASM adapter | Rust 1.101.0, workspace MSRV 1.101 | Original hiewbie harnesses are MIT; core dependency notices continue to apply. Native replay uses the ordinary host toolchain; WASM replay targets `wasm32-unknown-unknown`. The extension target uses the production runtime, [Wasmi](dependencies.md), and adds it to both fuzz lockfiles. |
 | Instrumented compiler | `nightly-2026-12-24` | Development-only compiler pin for sanitizer and coverage flags. The runner records the actual Cargo version; it does not change the production toolchain. |
 | `cargo-fuzz` | 0.12.0, [`351f11df33b9416c778265843d98c8ebe61060f9`](https://github.com/rust-fuzz/cargo-fuzz/tree/351f11df33b9416c778265843d98c8ebe61060f9) | Declares `MIT OR Apache-2.0`; exact source and notices are in the published package. The campaign uses a native C/C++ build toolchain and POSIX process groups; CI qualifies Ubuntu Linux, not all release hosts. |
 | `libfuzzer-sys` | 0.4.13, [`719e4efb9b8857ebaa782ae59376c8cbb78fed0f`](https://github.com/rust-fuzz/libfuzzer/tree/719e4efb9b8857ebaa782ae59376c8cbb78fed0f) | Package metadata declares `(MIT OR Apache-2.0) AND NCSA`; the Rust wrapper's license must not be substituted for the bundled native engine's notices. |
@@ -143,10 +143,10 @@ C/C++ build toolchain. The CI campaign uses Ubuntu 24.04. Fetch tools and the
 locked dependency graphs while network access is available:
 
 ```sh
-rustup toolchain install 1.100.1 --profile minimal
+rustup toolchain install 1.101.0 --profile minimal
 rustup toolchain install nightly-2026-12-24 --profile minimal
-cargo +1.100.1 install cargo-fuzz --version 0.12.0 --locked
-cargo +1.100.1 fetch --locked
+cargo +1.101.0 install cargo-fuzz --version 0.12.0 --locked
+cargo +1.101.0 fetch --locked
 cargo +nightly-2026-12-24 fetch --locked --manifest-path fuzz/libfuzzer/Cargo.toml
 ```
 
@@ -270,11 +270,11 @@ mutations in Node's WebAssembly engine. This is executed WASM evidence, not
 browser UI, browser storage or full release-matrix qualification.
 
 ```sh
-rustup target add --toolchain 1.100.1 wasm32-unknown-unknown
-cargo +1.100.1 fetch --locked --manifest-path fuzz/wasm/Cargo.toml
-CARGO_TARGET_DIR=target/fuzz-wasm cargo +1.100.1 build --locked --offline --release \
+rustup target add --toolchain 1.101.0 wasm32-unknown-unknown
+cargo +1.101.0 fetch --locked --manifest-path fuzz/wasm/Cargo.toml
+CARGO_TARGET_DIR=target/fuzz-wasm cargo +1.101.0 build --locked --offline --release \
   --manifest-path fuzz/wasm/Cargo.toml --target wasm32-unknown-unknown
-cargo +1.100.1 run --locked --offline --package hiewbie-fuzz-replay --bin replay -- \
+cargo +1.101.0 run --locked --offline --package hiewbie-fuzz-replay --bin replay -- \
   --write-corpus target/fuzz-wasm/corpus
 node fuzz/check-wasm.mjs \
   target/fuzz-wasm/wasm32-unknown-unknown/release/hiewbie_fuzz_wasm.wasm \

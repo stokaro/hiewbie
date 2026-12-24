@@ -31,7 +31,7 @@ class OnlineArchiveTests(unittest.TestCase):
         self.identity = {
             "channel": "development", "production_branch": "main", "branch": "main",
             "commit": "a" * 40, "source_url": "https://github.com/stokaro/hiewbie/commit/" + "a" * 40,
-            "rust_toolchain": "1.100.1",
+            "rust_toolchain": "1.101.0",
         }
 
     def stage(self, identity=None):
@@ -163,7 +163,7 @@ class SourceIdentityTests(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = pathlib.Path(temporary.name)
-        (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.100.1"\n')
+        (self.root / "rust-toolchain.toml").write_text('[toolchain]\nchannel = "1.101.0"\n')
         self.git("init", "--quiet", "--initial-branch=main")
         self.git("add", "rust-toolchain.toml")
         for message in ("previous fixture", "current fixture"):

@@ -98,7 +98,7 @@ and propose edits for review.
 ## Build and run
 
 Install Rust through [rustup](https://rustup.rs/). The repository selects Rust
-1.100.1 and commits its dependency lockfile. A native system linker is required;
+1.101.0 and commits its dependency lockfile. A native system linker is required;
 macOS uses Xcode command-line tools and Windows uses the MSVC build tools.
 
 ```sh
