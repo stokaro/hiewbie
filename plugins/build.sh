@@ -30,6 +30,7 @@ cd "$root"
 # that every computer builds the same bytes.
 sources=$(rustc --print sysroot)/lib/rustlib/src/rust
 commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
+RUSTC_WRAPPER=$root/plugins/stable-rustc.sh \
 RUSTFLAGS="--remap-path-prefix=$sources=/rustc/$commit --remap-path-prefix=$root/=" cargo build --quiet --locked --release \
     --manifest-path "$guest/Cargo.toml" --target "$target" --target-dir "$target_dir"
 cargo xtask extension pack --manifest "$guest/$name.manifest" \
