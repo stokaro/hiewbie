@@ -17,7 +17,7 @@ use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
 use crate::instructions::{
     BundleLayout, ContributedArchitecture, ContributedName, ContributedProfile, MAX_ADDRESS_BITS,
-    MAX_BUNDLE_SLOTS, MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_DECODER_PROFILES,
+    MAX_BUNDLE_SLOTS, MAX_CONTEXT_BYTES, MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_DECODER_PROFILES,
     MAX_DECODER_PROFILES_2, MAX_DECODERS, MAX_INSTRUCTION_BYTES, MAX_LOCAL_ID_BYTES,
     MAX_MACHINE_BINDINGS, MIN_ADDRESS_BITS, MachineBinding, MachineFacts, MachineFormat, SlotBits,
     valid_local_id,
@@ -662,6 +662,8 @@ pub struct DecoderDeclaration {
     pub odd: Vec<String>,
     /// `bundle=<decoder>:<bytes>:<first bit>+<bits>,...`, version 2.
     pub bundle: Option<BundleLayout>,
+    /// `context=<decoder>:<bytes>`, version 2.
+    pub context: Option<u16>,
     /// `config=<decoder>:<argument>`, version 2: the position of the
     /// `argument=` line with the file that the decoder needs.
     pub config: Option<usize>,
@@ -1341,6 +1343,7 @@ impl AnalysisManifest {
                         .find(|other| other.odd.contains(&decoder.id))
                         .and_then(|other| ContributedName::architecture(&self.id, &other.id)),
                     bundle: decoder.bundle.clone(),
+                    context: decoder.context,
                     config: decoder
                         .config
                         .and_then(|index| self.arguments.get(index))
@@ -1563,7 +1566,7 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 32] = [
+const OPTIONAL_LINES: [&str; 33] = [
     "provides",
     "format",
     "contributes",
@@ -1572,6 +1575,7 @@ const OPTIONAL_LINES: [&str; 32] = [
     "machine",
     "odd",
     "bundle",
+    "context",
     "unit",
     "address-space",
     "code",
@@ -2369,7 +2373,7 @@ fn small_number(text: &str) -> Option<u16> {
 
 /// Read the `contributes=` lines and the lines of each declared point, in
 /// this order: `contributes=`, `decoder=`, `cpu=`, `machine=`, `odd=`,
-/// `bundle=`, `unit=`, `address-space=`, `code=`, `label=`.
+/// `bundle=`, `context=`, `unit=`, `address-space=`, `code=`, `label=`.
 fn parse_contributions<'a>(
     line: &mut Option<&'a str>,
     lines: &mut std::str::Lines<'a>,
@@ -2532,6 +2536,17 @@ fn parse_contributions<'a>(
             )));
         }
         parse_bundle(text, &mut contributions.decoders)
+            .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
+    }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("context=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        if decoder_version.is_none_or(|version| version < 2) {
+            return Err(manifest_error(&format!(
+                "{named}: a context= line needs contributes=decoder@2 before it"
+            )));
+        }
+        parse_context(text, &mut contributions.decoders)
             .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
     }
     while let Some(text) = line.and_then(|line| line.strip_prefix("unit=")) {
@@ -2764,9 +2779,32 @@ fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String>
         machines: Vec::new(),
         odd: Vec::new(),
         bundle: None,
+        context: None,
         config: None,
         unit: 1,
     })
+}
+
+/// Read `<decoder>:<bytes>` and give the decoder that many bytes in front of
+/// its window.
+fn parse_context(text: &str, decoders: &mut [DecoderDeclaration]) -> Result<(), String> {
+    let (id, bytes) = text
+        .split_once(':')
+        .ok_or("expected context=<decoder>:<bytes>")?;
+    let decoder = decoders
+        .iter_mut()
+        .find(|decoder| decoder.id == id)
+        .ok_or("a context= line names the id of a decoder= line before it")?;
+    if decoder.context.is_some() {
+        return Err("a decoder has one context= line".into());
+    }
+    let bytes = small_number(bytes)
+        .filter(|bytes| (u16::from(decoder.longest)..=MAX_CONTEXT_BYTES).contains(bytes))
+        .ok_or_else(|| {
+            format!("the context is from the longest instruction to {MAX_CONTEXT_BYTES} bytes")
+        })?;
+    decoder.context = Some(bytes);
+    Ok(())
 }
 
 /// Read `<decoder>:<argument>` and give the decoder the file of the argument.
@@ -2806,8 +2844,11 @@ fn parse_config(
         || !decoder.machines.is_empty()
         || !decoder.odd.is_empty()
         || decoder.bundle.is_some()
+        || decoder.context.is_some()
     {
-        return Err("a decoder with a config= line has no cpu=, machine=, odd= or bundle= line");
+        return Err(
+            "a decoder with a config= line has no cpu=, machine=, odd=, bundle= or context= line",
+        );
     }
     decoder.config = Some(argument);
     Ok(())
@@ -4406,7 +4447,7 @@ mod tests {
             ),
             (
                 "reads=image\nbundle=ia64:16:5+41,46+41,87+41\n",
-                "bundle= is there twice, or after a line that it must precede, such as unit=",
+                "bundle= is there twice, or after a line that it must precede, such as context=",
             ),
         ] {
             let error = parsed(lines).unwrap_err();
@@ -4593,7 +4634,11 @@ mod tests {
             assert!(error.contains(expected), "{line}: {error}");
         }
         // The file says what these lines would say.
-        for line in ["cpu=toy:a:Model A", "bundle=toy:8:0+30,30+34"] {
+        for line in [
+            "cpu=toy:a:Model A",
+            "bundle=toy:8:0+30,30+34",
+            "context=toy:64",
+        ] {
             let lines = format!(
                 "contributes=decoder@2\ndecoder=toy:Toy:8:1:64\n{line}\n\
                  argument=table:file:Word table:\nconfig=toy:table\n"
@@ -4703,6 +4748,45 @@ mod tests {
                 .unwrap_err();
         assert!(
             error.contains("a bundle= line needs contributes=decoder@2 before it"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_context_line_gives_a_decoder_more_bytes_in_front() {
+        let toy = "contributes=decoder@2\ndecoder=toy:Toy:4:1:24\ndecoder=other:Other:3:1:16\n";
+        let manifest = parsed(&format!("{toy}context=toy:1024\nreads=image\n")).unwrap();
+        let context: Vec<usize> = manifest
+            .architectures()
+            .iter()
+            .map(|architecture| architecture.context_bytes())
+            .collect();
+        // Without the line it is one longest instruction.
+        assert_eq!(context, [1024, 3]);
+
+        let size = "the context is from the longest instruction to 1024 bytes";
+        for (line, expected) in [
+            ("context=toy", "expected context=<decoder>:<bytes>"),
+            ("context=none:64", "names the id of a decoder= line before"),
+            ("context=toy:3", size),
+            ("context=toy:1025", size),
+            ("context=toy:064", size),
+            (
+                "context=toy:64\ncontext=toy:64",
+                "a decoder has one context= line",
+            ),
+            (
+                "reads=image\ncontext=toy:64",
+                "context= is there twice, or after a line that it must precede, such as unit=",
+            ),
+        ] {
+            let error = parsed(&format!("{toy}{line}\n")).unwrap_err();
+            assert!(error.contains(expected), "{line}: {error}");
+        }
+        let error =
+            parsed("contributes=decoder@1\ndecoder=toy:Toy:4:1:24\ncontext=toy:64\n").unwrap_err();
+        assert!(
+            error.contains("context=toy:64: a context= line needs contributes=decoder@2 before it"),
             "{error}"
         );
     }

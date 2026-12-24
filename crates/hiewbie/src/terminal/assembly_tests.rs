@@ -169,7 +169,7 @@ fn decode_tab_edits_the_selected_instruction_and_escape_leaves_raw_entry_active(
     assert!(frame.contains("CommandSelect: Off"));
     assert_eq!(segment(&frame, 15, 18, 3), "nop");
     let wide = screen(&mut ui, 162, 52);
-    assert_eq!(segment(&wide, 26, 88, 3), "nop");
+    assert_eq!(segment(&wide, 26, 49, 3), "nop");
     assert!(ui.has_input_caret());
     source(&mut ui, "int3");
     key(&mut ui, KeyCode::Enter);
@@ -207,10 +207,10 @@ fn avx_packed_spelling_does_not_change_assembly_input() {
 #[test]
 fn assembly_prefill_preserves_ip_relative_addressing() {
     for (original, operand) in [
-        (&[0x8b, 5, 0xfc, 0xff, 0xff, 0xff, 0x90][..], "[rip-0x4]"),
+        (&[0x8b, 5, 0xfc, 0xff, 0xff, 0xff, 0x90][..], "[rip][-4]"),
         (
             &[0x67, 0x8b, 5, 0xf8, 0xff, 0xff, 0xff, 0x90][..],
-            "[eip-0x8]",
+            "[eip][-8]",
         ),
     ] {
         let mut ui = code_editor(original, DecodeMode::X86_64);
@@ -219,13 +219,8 @@ fn assembly_prefill_preserves_ip_relative_addressing() {
             .unwrap();
         key(&mut ui, KeyCode::F(3));
         key(&mut ui, KeyCode::Tab);
-        assert!(
-            screen(&mut ui, 100, 30)
-                .lines()
-                .nth(15)
-                .unwrap()
-                .contains(operand)
-        );
+        let frame = screen(&mut ui, 100, 30);
+        assert!(frame.lines().nth(15).unwrap().contains(operand), "{frame}");
         key(&mut ui, KeyCode::Enter);
         assert!(ui.has_input_caret());
         assert_eq!(segment(&screen(&mut ui, 100, 30), 15, 18, 3), "nop");
@@ -244,7 +239,10 @@ fn assembler_accepts_a_prefilled_memory_nop_without_a_size() {
     let mut ui = code_editor(&original, DecodeMode::X86_32);
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::Tab);
-    assert_eq!(segment(&screen(&mut ui, 100, 30), 15, 18, 9), "nop [eax]");
+    assert_eq!(
+        segment(&screen(&mut ui, 100, 30), 15, 18, 20),
+        "nop          [eax]░░"
+    );
     key(&mut ui, KeyCode::Enter);
     assert_eq!(segment(&screen(&mut ui, 100, 30), 15, 18, 3), "nop");
     assert_eq!(ui.editor.cursor(), FileOffset::new(3));
@@ -369,20 +367,19 @@ fn code_assembly_keeps_edit_state_across_help_invalid_input_and_nested_escape() 
 }
 
 #[test]
-fn assembler_requires_explicit_widening_and_applies_the_displayed_patch_once() {
+fn assembler_preview_widens_the_span_and_applies_the_displayed_patch_once() {
     let original = [0xcc; 8];
     let mut ui = code_editor(&original, DecodeMode::X86_32);
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::F(2));
     source(&mut ui, "jmp 10");
-    key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 100, 30).contains("Encoding needs 5 bytes"));
-    assert_eq!(bytes(&mut ui), original);
-    key(&mut ui, KeyCode::Esc);
     control(&mut ui, KeyCode::Char('p'));
-    key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 100, 30).contains("Patch preview"));
+    let preview = screen(&mut ui, 100, 30);
+    assert!(preview.contains("x86-32  0  5 byte(s)  preserve"));
+    assert!(preview.contains("After   E9 0B 00 00 00"));
     assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::Char('-'));
+    assert!(screen(&mut ui, 100, 30).contains("The selected span allows 4."));
     key(&mut ui, KeyCode::Char('w'));
     key(&mut ui, KeyCode::Char('+'));
     key(&mut ui, KeyCode::Char('p'));
@@ -685,6 +682,104 @@ fn assembler_follows_the_thumb_it_block_and_widens_by_halfwords() {
 }
 
 #[test]
+fn assembler_asks_before_a_longer_instruction_overwrites_the_next_bytes() {
+    let original = [0x90, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46];
+    let mut ui = code_editor(&original, DecodeMode::X86_32);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(2));
+    source(&mut ui, "jmp 10");
+    key(&mut ui, KeyCode::Enter);
+    let question = screen(&mut ui, 80, 25);
+    assert!(
+        question.contains("Overwrite the next 4 bytes ?"),
+        "{question}"
+    );
+    assert!(question.contains("(Y)es or (N)o ?"), "{question}");
+    // Only the answers close the question.
+    for code in [
+        KeyCode::Enter,
+        KeyCode::Char('x'),
+        KeyCode::F(9),
+        KeyCode::Down,
+    ] {
+        key(&mut ui, code);
+        assert!(screen(&mut ui, 80, 25).contains("Overwrite the next 4 bytes ?"));
+    }
+    for code in [KeyCode::Char('n'), KeyCode::Char('N'), KeyCode::Esc] {
+        key(&mut ui, code);
+        assert!(ui.has_input_caret());
+        assert!(screen(&mut ui, 80, 25).contains("jmp 10"));
+        assert_eq!(bytes(&mut ui), original);
+        key(&mut ui, KeyCode::Enter);
+    }
+    key(&mut ui, KeyCode::Char('y'));
+    let changed = [0xe9, 0x0b, 0, 0, 0, 0x44, 0x45, 0x46];
+    assert_eq!(bytes(&mut ui), changed);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+    assert!(ui.has_input_caret());
+
+    // The last instruction cannot be longer than the file.
+    source(&mut ui, "jmp 10");
+    key(&mut ui, KeyCode::Enter);
+    let error = screen(&mut ui, 80, 25);
+    assert!(
+        error.contains("The instruction needs 5 bytes. The file ends after 3."),
+        "{error}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), original);
+
+    // One byte, and a choice from the list of encodings.
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0)))
+        .unwrap();
+    key(&mut ui, KeyCode::F(2));
+    source(&mut ui, "add al,1");
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Overwrite the next byte ?"));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(4));
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::End);
+    key(&mut ui, KeyCode::Enter);
+    assert!(screen(&mut ui, 80, 25).contains("Overwrite the next 2 bytes ?"));
+    assert_eq!(bytes(&mut ui), original);
+    key(&mut ui, KeyCode::Char('Y'));
+    assert_eq!(bytes(&mut ui)[..4], [0x82, 0xc0, 0x01, 0x42]);
+}
+
+#[test]
+fn assembler_overwrites_silently_when_the_profile_says_so() {
+    let mut ui = code_editor(&[0x90, 0x40, 0x41, 0x42, 0x43, 0x44], DecodeMode::X86_32);
+    ui.confirm_longer_instruction = false;
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(2));
+    source(&mut ui, "jmp 10");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [0xe9, 0x0b, 0, 0, 0, 0x44]);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(5));
+}
+
+#[test]
+fn assembler_window_is_centered_on_every_width() {
+    let mut ui = code_editor(&[0x90; 8], DecodeMode::X86_32);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::F(2));
+    // The columns of the window measured in HIEW 8.63.
+    for (width, left) in [(100, 14), (160, 44), (200, 64), (320, 124)] {
+        let frame = screen(&mut ui, width, 35);
+        let line = frame
+            .lines()
+            .find(|line| line.contains("CommandSelect: Off"))
+            .unwrap();
+        let border = line.chars().position(|cell| cell == '╚').unwrap();
+        assert_eq!(border, left + 2, "{width}: {line}");
+    }
+}
+
+#[test]
 fn assembler_widens_its_error_window_for_a_long_message() {
     let mut ui = code_editor(&[0xcc; 8], DecodeMode::X86_32);
     key(&mut ui, KeyCode::F(3));
@@ -692,8 +787,8 @@ fn assembler_widens_its_error_window_for_a_long_message() {
     for (text, message) in [
         ("frob", "           Illegal instruction            "),
         (
-            "jmp 10",
-            "Encoding needs 5 bytes. The selected span allows 1.",
+            "mov d,[eax][ecx]*8[10203040],1",
+            "The instruction needs 11 bytes. The file ends after 8.",
         ),
     ] {
         source(&mut ui, text);

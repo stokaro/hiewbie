@@ -200,6 +200,7 @@ impl ToyCpu {
             machines: Vec::new(),
             odd: Vec::new(),
             bundle: None,
+            context: None,
             config: None,
             unit: 1,
             even: None,

@@ -38,6 +38,7 @@ impl Words {
                 machines: Vec::new(),
                 odd: Vec::new(),
                 bundle: None,
+                context: None,
                 config: Some("Word size".into()),
                 unit: 1,
                 even: None,

@@ -117,11 +117,17 @@ The prefill also exposes the register width needed to reproduce the VEX.W bit
 of VMOVMSKPS and VMOVMSKPD in x86-64.
 The Decode listing retains its HIEW-compatible display.
 
-The Code encoding chooser can also preserve a stored `VEX.L=1` bit on a
-decoded length-ignored form. Keep the prefilled source, enable
-CommandSelect with F4 in the native assembler, and select the last entry.
-The stored bytes appear only when an ordinary candidate matches every
-other bit. The browser offers the same option and previews the original bytes.
+## Text of the row
+
+The assembler field starts with the text of the row in HIEW's spelling, such as
+`jmps         000000005` or `mov          eax,[rip][-4]`. It accepts that text
+for every decoded instruction. When the text is unchanged and the encoder
+builds other bytes, the stored bytes are the last entry of the encoding
+chooser (F4 in the terminal, **Preview** in the browser). This also covers
+forms that the encoder does not know. `xlat`, `fwait` and the register names
+`r8b` to `r15b` are read as `xlatb`, `wait` and `r8l` to `r15l`.
+
+A stored `VEX.L=1` bit on a decoded length-ignored form is one example.
 The default choice, newly entered assembly, and instruction-search candidates
 continue to use the ordinary encoder. Intel advises using `VEX.L=0` for newly
 assembled VADDSS because `VEX.L=1` can behave differently across processors.

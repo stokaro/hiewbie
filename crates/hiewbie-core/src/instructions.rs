@@ -29,7 +29,7 @@ pub(crate) use contributed::decoded as contributed_decoded;
 pub use contributed::{
     BundleLayout, BundleRow, ContributedArchitecture, ContributedInstruction, ContributedName,
     ContributedProfile, ContributedStatus, DecodeRequest, Decoders, MAX_ADDRESS_BITS,
-    MAX_BATCH_INSTRUCTIONS, MAX_BUNDLE_SLOTS, MAX_CONTRIBUTED_INSTRUCTION_BYTES,
+    MAX_BATCH_INSTRUCTIONS, MAX_BUNDLE_SLOTS, MAX_CONTEXT_BYTES, MAX_CONTRIBUTED_INSTRUCTION_BYTES,
     MAX_CONTRIBUTED_TEXT_CHARS, MAX_DECODER_PROFILES, MAX_DECODER_PROFILES_2, MAX_DECODERS,
     MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS, MAX_OPERAND_SPANS, MAX_STATIC_TARGETS,
     MIN_ADDRESS_BITS, MachineBinding, MachineFacts, MachineFormat, OperandRole, OperandSpan,
@@ -39,9 +39,9 @@ pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
 
 pub(crate) use x86::{
-    X86Branch, X86ReferenceOperands, scan_dos_references, scan_linear_references,
+    X86Branch, X86ReferenceOperands, X86Source, scan_dos_references, scan_linear_references,
     scan_ne_references, scan_netware_references, scan_pe_import_slot_references, scan_references,
-    x86_assembly_source, x86_flat_span_fits, x86_stored_vex_length_variant,
+    x86_assembly_source, x86_flat_span_fits,
 };
 
 #[cfg(test)]

@@ -491,6 +491,9 @@ pub(crate) struct Profile {
     pub(crate) autoload_names: AutoloadNames,
     /// The same for the linker map `<file>.map` beside a PE file (H22-20).
     pub(crate) autoload_map: AutoloadNames,
+    /// Ask before an instruction that is longer than the old one overwrites
+    /// the bytes after it (H20-03).
+    pub(crate) confirm_longer_instruction: bool,
     pub(crate) restore_mtime: bool,
     /// The initial Alt+F11 Naked state: Decode shows encoded ARM PC-relative
     /// operands and no PE import names.
@@ -522,6 +525,7 @@ impl Default for Profile {
             autoload_ordinals: false,
             autoload_names: AutoloadNames::Ask,
             autoload_map: AutoloadNames::Ask,
+            confirm_longer_instruction: true,
             restore_mtime: true,
             naked_operands: false,
             code_colors: CodeColors::default(),
@@ -548,6 +552,7 @@ impl Profile {
                 profile.autoload_names = AutoloadNames::Always;
                 // HIEW 8.63 reads no map when it opens a file.
                 profile.autoload_map = AutoloadNames::Never;
+                profile.confirm_longer_instruction = false;
                 profile.kbd_flush = true;
                 profile.code_colors.number = 0x1d;
                 profile.code_colors.memory = 0x1a;

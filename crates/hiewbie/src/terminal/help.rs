@@ -1547,7 +1547,7 @@ const PATCH_REPLACE: &[Entry] = &[
 const ASSEMBLY: &[Entry] = &[
     key(
         "Enter",
-        "Apply an encoding that fits the current instruction",
+        "Write the instruction. Ask before it overwrites the next bytes",
     ),
     key("Escape", "Return without applying the current source"),
     key(

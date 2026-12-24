@@ -35,6 +35,8 @@ mod s390;
 mod sparc;
 #[path = "../../../plugins/superh/src/decode.rs"]
 mod superh;
+#[path = "../../../plugins/w65816/src/decode.rs"]
+mod w65816;
 #[path = "../../../plugins/z80/src/decode.rs"]
 mod z80;
 
@@ -46,7 +48,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 21] = [
+const DECODERS: [Decoder; 23] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -175,6 +177,18 @@ const DECODERS: [Decoder; 21] = [
         profile: |_, _, _, _| -1,
         longest: 6,
         profiles: 2,
+    },
+    Decoder {
+        decode: w65816::w65816,
+        profile: |_, _, _, _| -1,
+        longest: 4,
+        profiles: 4,
+    },
+    Decoder {
+        decode: w65816::spc700,
+        profile: |_, _, _, _| -1,
+        longest: 3,
+        profiles: 0,
     },
 ];
 

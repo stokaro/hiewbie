@@ -34,6 +34,7 @@ fn contributions() -> Contributions {
             machines: Vec::new(),
             odd: Vec::new(),
             bundle: None,
+            context: None,
             config: Some(0),
             unit: 1,
         }],

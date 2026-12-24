@@ -339,6 +339,32 @@ that no real file uses. The real ones are in `plugins/`:
 `crates/hiewbie-decoder-guest`, which walks the window, writes the records and
 keeps the limits, so a plugin has only its decode function.
 
+#### Bytes in front of the window
+
+Version 2 gives a decoder one longest instruction in front of the window, which is
+enough for a delay slot. The width of an immediate operand of the 65C816 depends on
+the last `REP` or `SEP`, which can be hundreds of bytes away (#978). A line after the
+`bundle=` lines asks for more bytes:
+
+```text
+decoder=w65816:WDC 65C816:4:1:24
+context=w65816:512
+```
+
+`context=<decoder>:<bytes>` gives the most bytes of `before`, from the longest
+instruction to 1,024 (`MAX_CONTEXT_BYTES`). A decoder has one such line. The host gives
+fewer bytes at the start of the file, of the address space and of a contiguous range,
+as without the line. A decoder with a `config=` line has none, because its records do
+not depend on each other. The window and the bytes in front of it share the input:
+`hiewbie-decoder-guest` has room for 2,080 bytes, so 64 longest instructions and the
+context have to fit there.
+
+The bytes are the only thing that a row can depend on. The host could keep a state
+of the decoder for each row and give it to the next call instead. Then a row that the
+user reaches with Goto could differ from the same row after scrolling. A decoder should
+also use the same number of bytes for each row of a call, because the later rows have
+the earlier ones in front of them.
+
 #### Configured decoders
 
 Some decoders cannot know their instruction set in advance. The meaning of a
@@ -354,7 +380,7 @@ config=table:table
 
 `config=<decoder>:<argument>` follows the `argument=` lines. The argument has
 the kind `file` and is not optional. A decoder has one such line, and then no
-`cpu=`, `machine=`, `odd=` or `bundle=` line: the file selects what the first
+`cpu=`, `machine=`, `odd=`, `bundle=` or `context=` line: the file selects what the first
 two select, and all instructions of a file have one size, so there are no
 bundles and no second encoding. An argument that only `config=` lines name
 does not need the import `hiewbie.argument`.
