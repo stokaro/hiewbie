@@ -3595,6 +3595,11 @@ function showAnalysis(request = true) {
     const endianLabel = document.createElement("label");
     endianLabel.append("Instruction order", endian);
     slices.dataset.dialogImmediate = "";
+    const chooseFile = button("", () => {
+        const needed = decoderFile(panel.data, profile.value);
+        if (needed) showDecoderFile(profile.value, needed);
+    });
+    chooseFile.hidden = true;
     const goRecord = button("Go to record", async () => {
         if (records.selectedIndex >= 0) {
             const next = await send("inspect_navigate", {
@@ -3618,11 +3623,18 @@ function showAnalysis(request = true) {
     const logicalTarget = button("Open logical destination", () => showLogical("target", true, panel));
     panel = {
         summary, problem, fields, records, recordDetail, recordPage, previousRecords, nextRecords,
-        slices, profile, cpu, revision, endian, goRecord, goTarget,
+        slices, profile, decoderFile: chooseFile, cpu, revision, endian, goRecord, goTarget,
         logical, logicalSource, logicalTarget,
     };
     analysisPanel = panel;
     profile.addEventListener("change", () => {
+        // A decoder that needs a file asks for it once.
+        const needed = decoderFile(panel.data, profile.value);
+        if (needed && !needed.title) {
+            showDecoderFile(profile.value, needed);
+            profile.value = panel.data.profile_mode ?? "";
+            return;
+        }
         send("named", { id: "analysis.set-architecture", arguments: { mode: profile.value || null } });
         send("inspect", { visible: true });
     });
@@ -3679,7 +3691,7 @@ function showAnalysis(request = true) {
     });
     const resources = button("PE resource strings", () => showResourceStrings());
     resources.disabled = true;
-    openPanel("Executable inspection", [summary, problem, profileLabel, cpuLabel, revisionLabel, endianLabel,
+    openPanel("Executable inspection", [summary, problem, profileLabel, chooseFile, cpuLabel, revisionLabel, endianLabel,
         slices, fields, records, recordDetail,
         previousRecords, recordPage, nextRecords,
         goRecord, goTarget, logical, logicalSource, logicalTarget,
@@ -3734,7 +3746,8 @@ function renderAnalysis(analysis) {
         group.dataset.extensions = "";
     }
     for (const architecture of analysis.architectures ?? []) {
-        modes.append(new Option(`${architecture.title} (${architecture.mode})`, architecture.mode));
+        const described = architecture.file?.title ? `: ${architecture.file.title}` : "";
+        modes.append(new Option(`${architecture.title}${described} (${architecture.mode})`, architecture.mode));
         for (const [value, title] of architecture.profiles) {
             cpus.append(new Option(`${architecture.title}: ${title}`, value));
         }
@@ -3750,6 +3763,9 @@ function renderAnalysis(analysis) {
         if (group.children.length) select.append(group);
     }
     panel.profile.value = mode;
+    const needed = decoderFile(analysis, mode);
+    panel.decoderFile.hidden = !needed;
+    if (needed) panel.decoderFile.textContent = `${needed.label}...`;
     // A recording or the command palette can name any valid AMD signature
     // or Arm core revision.
     if (![...panel.cpu.options].some((option) => option.value === cpuProfile)) {
@@ -4606,6 +4622,47 @@ function askExtensionValue(data, { key, label, description, asks }, index) {
         note.textContent = next?.status ?? "The extension did not get the value.";
         note.hidden = false;
         pass.disabled = false;
+    };
+}
+
+// The file that a decoder of an extension needs, if it does.
+function decoderFile(analysis, mode) {
+    return analysis?.architectures?.find((architecture) => architecture.mode === mode)?.file ?? null;
+}
+
+// Opens over the inspector. Record 0 is at the cursor. A file that the decoder
+// does not take changes nothing.
+function showDecoderFile(decoder, needed) {
+    const note = extensionNote();
+    const { wrapper, field, paste } = extensionField(
+        { label: needed.label, choices: [], text: "", file_limit: needed.limit }, note);
+    const apply = button("Decode", null, "submit");
+    openPanel(needed.label, [wrapper, paste, note, apply, button("Cancel", closePanel)]);
+    dialogForm.onsubmit = async (event) => {
+        event.preventDefault();
+        if (apply.disabled) return;
+        const [chosen] = field.files;
+        const problem = !chosen ? "Choose a file."
+            : chosen.size > needed.limit ? `${chosen.name} has more than ${needed.limit / 2 ** 10} KiB.` : "";
+        if (problem) {
+            note.textContent = problem;
+            note.hidden = false;
+            return;
+        }
+        apply.disabled = true;
+        activeSession.worker.postMessage({
+            kind: "extension_file", file: chosen, index: needed.extension, argument: needed.argument,
+        });
+        const next = await send("configure_decoder", { decoder });
+        if (!dialogForm.contains(apply)) return;
+        if (next && !next.request_failed) {
+            closePanel();
+            send("inspect", { visible: true });
+            return;
+        }
+        note.textContent = next?.status ?? "The decoder did not take the file.";
+        note.hidden = false;
+        apply.disabled = false;
     };
 }
 

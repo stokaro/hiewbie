@@ -6168,6 +6168,31 @@ try {
     }
     console.log("PASS: Chromium listed microcode with two profiles the user chose.");
 
+    // The same plugin decodes in Decode. Its architecture asks for the profile, and a wrong file changes nothing.
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    const architecture = 'document.querySelector(\'select[aria-label="Decode architecture"]\')';
+    await poll("the microcode architecture", () => evaluate(
+        `[...${architecture}?.options ?? []].some((option) => option.value === "microcode.microcode")`));
+    await evaluate(`${architecture}.value = "microcode.microcode";
+        ${architecture}.dispatchEvent(new Event("change", { bubbles: true }))`);
+    const chooseProfile = async (path) => {
+        await poll("the file of the decoder", async () => (await text("#dialog-title")) === "Microcode profile");
+        await setFileInput("#dialog-form label input", [path]);
+        await submitForm();
+    };
+    await chooseProfile(romFixture);
+    await poll("the reason of the plugin", async () => (await text('#dialog-form [role="alert"]')).includes("Invalid JSON"));
+    await chooseProfile(join(microcode, "profiles", "intel-8086.ucode.json"));
+    await poll("the name of the profile", async () => (await text("#dialog-title")) === "Executable inspection"
+        && await evaluate(`${architecture}.selectedOptions[0].textContent === "Microcode: Intel 8086 (microcode.microcode)"`));
+    await key("Escape");
+    await poll("the microcode in Decode", async () => {
+        const rows = await text("#viewport");
+        return rows.includes("SIGMA -> tmpB | CY 8") && rows.includes("M -> tmpC | UNC 15");
+    });
+    console.log("PASS: Chromium decoded microcode in Decode with the profile the user chose.");
+
     // A larger file is read in parts. This one has the highest size there is.
     const diffExample = fileURLToPath(new URL("../examples/plugins/file-diff/", import.meta.url));
     for (const name of ["file-diff.hxe"]) {
