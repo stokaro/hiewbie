@@ -283,6 +283,73 @@
    }
   }
  },
+ "macro": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "steps": [
+   {
+    "id": "start",
+    "keys": [
+     "F5",
+     "\"1C0",
+     "Enter"
+    ]
+   },
+   {
+    "id": "recording",
+    "keys": [
+     "F1",
+     "."
+    ]
+   },
+   {
+    "id": "change",
+    "keys": [
+     "F3",
+     "\"FF",
+     "Down",
+     "Home"
+    ]
+   },
+   {
+    "id": "recorded",
+    "keys": [
+     "F1",
+     "."
+    ]
+   },
+   {
+    "id": "list",
+    "keys": [
+     "F1",
+     "-",
+     "F4",
+     "\"0",
+     "Enter"
+    ]
+   },
+   {
+    "id": "played",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "saved",
+    "keys": [
+     "F9"
+    ]
+   }
+  ],
+  "files": {
+   "hello-x86_64.elf": {
+    "at": "1C0",
+    "bytes": "FF000000000000000000000000000000FF00000000000000000000000000000000"
+   }
+  }
+ },
  "encodings": {
   "options": [],
   "steps": [

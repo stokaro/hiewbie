@@ -5194,6 +5194,16 @@ the next key closed without acting on it
 showed the same text ([MAC-07](../ux-deviations.md#mac-07)). F2 From 0
 copied the keys, flags and the 400 ms delay. Esc in the view with a changed
 slot asked `Save macro #0 "" changes` ([MAC-08](../ux-deviations.md#mac-08)).
+Macros in an edit were measured on 2026-12-24 in the same setup, in Hex at
+100h of a 1,024-byte fixture. A recording of Down played at 111h moved to 121h
+and then 131h; End played to the end of the row at the cursor, and Page Down
+from 181h to 2E1h. Ctrl+Period also starts and stops a recording in an edit, and
+Ctrl+0 plays there with the cursor on the same digit of the byte. F3, `4`, `1`,
+Down and Left, recorded from the view and played twice, wrote 41h at 100h, 111h
+and 122h. The played F3 was Undo, as F3 is in an edit: it restored the byte and
+moved by one. Hiewbie records the command that starts an edit, which does
+nothing in one. Ctrl+Minus did not open the list in an edit; hiewbie opens it.
+
 The raw ConPTY host has no win32-input-mode, so it delivers Ctrl+digits to
 hiewbie as control characters, and Ctrl+3 arrives as Esc there; the hiewbie
 side of these keys rests on its regressions.

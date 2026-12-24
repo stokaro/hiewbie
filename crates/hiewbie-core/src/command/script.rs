@@ -22,6 +22,7 @@ pub struct CommandScript {
     name: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub read_only: bool,
+    /// None for a recording that started in an edit or with a marked block.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial: Option<InitialState>,
     pub commands: Vec<CommandRequest>,
@@ -63,7 +64,8 @@ pub enum PlaybackStart {
         mode: Option<ViewMode>,
         offset: Option<FileOffset>,
     },
-    /// The current context, mode and cursor, as HIEW 8.63 plays a macro slot.
+    /// The current context, mode and cursor, also in an edit, as HIEW 8.63
+    /// plays a macro slot.
     Current,
 }
 
@@ -276,9 +278,6 @@ impl CommandScript {
         start: PlaybackStart,
     ) -> Result<Vec<Command>, String> {
         let PlaybackStart::Recorded { mode, offset } = start else {
-            if self.initial.is_some() {
-                check_idle(editor)?;
-            }
             return Ok(Vec::new());
         };
         if let Some(offset) = offset
@@ -526,22 +525,24 @@ impl<S: ByteSource> Editor<S> {
         if self.is_recording() {
             return Err("A recording is already active".into());
         }
-        if self.is_editing()
-            || self.document().is_dirty()
-            || self.block_selection().is_some()
-            || self.is_inserting()
-            || self.is_searching()
+        if self.is_searching()
             || self.block_fill_position().is_some()
             || self.block_transfer_position().is_some()
         {
-            return Err("Start recording in a clean view without a marked block".into());
+            return Err("Finish the search or the block operation before recording".into());
         }
+        // Only a view with nothing pending can be set up again from a file.
+        let initial = if check_idle(self).is_ok() {
+            Some(InitialState::capture(self)?)
+        } else {
+            None
+        };
         self.recording = Some(Recording {
             script: CommandScript {
                 schema_version: COMMAND_SCHEMA_VERSION,
                 name: None,
                 read_only: self.is_read_only(),
-                initial: Some(InitialState::capture(self)?),
+                initial,
                 commands: Vec::new(),
                 inspect: None,
                 playback: None,
@@ -773,14 +774,21 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
-        // Pending edits block every start of a recording.
-        other.dispatch(Command::BeginEdit).unwrap();
-        other.dispatch(Command::WriteByte(0x20)).unwrap();
+        // A slot plays in an edit too. The recorded start needs a clean view.
+        target.dispatch(Command::BeginEdit).unwrap();
+        target.dispatch(Command::WriteByte(0x20)).unwrap();
         assert!(
             script
-                .start_commands(&mut other, PlaybackStart::Current)
+                .start_commands(&mut target, PlaybackStart::Current)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            script
+                .start_commands(&mut target, PlaybackStart::default())
                 .is_err()
         );
+        target.dispatch(Command::DiscardEdit).unwrap();
         // The recording is the same whatever the start.
         assert_eq!(serde_json::to_vec(&script).unwrap(), encoded);
 

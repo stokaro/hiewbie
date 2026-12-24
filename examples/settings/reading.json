@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "active": "reading",
+  "profiles": {
+    "reading": {
+      "theme": "high-contrast",
+      "startup": "hex",
+      "layout": { "hex_line_width": 16 },
+      "text": { "encoding": "cp866", "tab_size": 4 },
+      "remember_position": true,
+      "later_keys": true,
+      "aliases": [
+        { "context": "hex-view", "key": "Alt+Shift+F2", "command": "search.open" }
+      ]
+    }
+  }
+}

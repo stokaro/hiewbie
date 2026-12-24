@@ -4245,6 +4245,13 @@ offset and mode for reusable automation
 ([`a_startup_macro_starts_where_it_was_recorded_unless_told_otherwise`](../crates/hiewbie/src/terminal/macros_tests.rs),
 [`a_playback_starts_where_its_policy_says_and_keeps_the_recording`](../crates/hiewbie-core/src/command/script.rs)).
 The recording format does not depend on where a playback starts.
+[#1294](https://github.com/stokaro/hiewbie/issues/1294) completed the rule for
+every movement key and for an edit. In HIEW 8.63 a macro of F3, `41`, Down and
+Left plays again in Hex edit and changes the next row, and a recording can also
+start there. Hiewbie kept Down, End and the page keys with their offset and
+refused to record or play in an edit
+([`a_recorded_movement_is_the_same_from_another_place`](../crates/hiewbie/src/terminal/macros_tests.rs),
+[`a_macro_works_in_an_edit_like_hiew`](../crates/hiewbie/src/terminal/macros_tests.rs)).
 
 ### MAC-06
 
@@ -4272,3 +4279,12 @@ a 44×3 window with `(Y)es or (N)o ?` on the lower frame; HIEW 8.63 asks
 `Save macro #0 "" changes`, with the slot name in quotes, and hiewbie asked
 `Store the changes to macro 0?`. The Unload question in the list keeps
 hiewbie's text; HIEW's was not measured.
+
+### MAC-09
+
+**Pending** for [#1294](https://github.com/stokaro/hiewbie/issues/1294). Press
+F3 in Hex, then Ctrl+Minus. HIEW 8.63 does nothing in an edit. Hiewbie opens
+the list of macros there, because a slot also plays in an edit: the list shows
+what each slot holds and plays any of them with Enter. The edit stays pending.
+The regression is
+[`macro_management_preserves_pending_bytes_and_input`](../crates/hiewbie/src/terminal/tests.rs).

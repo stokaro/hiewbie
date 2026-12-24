@@ -145,6 +145,7 @@ pub(crate) use restore_offer::RestoreOffer;
 use save::{CompletedWrite, DeferredInputs, FileWrite, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
+pub(crate) use text_view::move_text_rows;
 
 pub(crate) fn printable(byte: u8) -> char {
     if (b' '..=b'~').contains(&byte) {
@@ -2589,6 +2590,9 @@ impl<S: ByteSource> Ui<S> {
                 | Command::SaveCopy
                 | Command::Move(_)
                 | Command::Goto(_)
+                | Command::MoveRows { .. }
+                | Command::GotoRowStart { .. }
+                | Command::GotoRowEnd { .. }
                 | Command::GotoHexEof
                 | Command::Undo
                 | Command::Redo
@@ -2676,6 +2680,7 @@ impl<S: ByteSource> Ui<S> {
                     command,
                     Command::Goto(_)
                         | Command::GotoTextEof
+                        | Command::MoveTextRows(_)
                         | Command::GotoFileTarget(_)
                         | Command::Move(_)
                 ));
@@ -2775,6 +2780,10 @@ impl<S: ByteSource> Ui<S> {
             Effect::PositionViewport(offset) => {
                 self.hex_unaligned = false;
                 self.top = offset.get().min(self.editor.cursor().get());
+                UiAction::Continue
+            }
+            Effect::MoveTextRows(rows) => {
+                self.move_text_rows(rows);
                 UiAction::Continue
             }
             Effect::BrowseFiles => UiAction::BrowseFiles,
@@ -3614,11 +3623,16 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::PageDown if self.code_navigation() => self.page_code(true),
             // The keys do nothing in HIEW 8.63 (DEC-16).
             KeyCode::Home | KeyCode::End if self.code_navigation() => {
+                let selected = self.code_viewport.selected_line as i32;
+                let inside = self.code_viewport.inside;
                 match self.code_viewport.ends {
                     Some((first, _)) if key.code == KeyCode::Home => {
-                        self.dispatch(Command::Goto(first))
+                        self.go_to_code_row(first, inside, -selected)
                     }
-                    Some((_, last)) => self.dispatch(Command::Goto(last)),
+                    Some((_, last)) => {
+                        let last_line = self.code_viewport.rows.saturating_sub(1) as i32;
+                        self.go_to_code_row(last, inside, last_line - selected)
+                    }
                     None => UiAction::Continue,
                 }
             }
@@ -3645,19 +3659,15 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::PageDown if self.editor.mode() == ViewMode::Hex => self.page_hex(true),
             KeyCode::PageUp => self.dispatch(Command::Move(-self.page_step())),
             KeyCode::PageDown => self.dispatch(Command::Move(self.page_step())),
-            KeyCode::Home => {
-                let cursor = self.editor.cursor().get();
-                let column = cursor.saturating_sub(self.top) % self.bytes_per_row as u64;
-                self.dispatch(Command::Goto(FileOffset::new(cursor - column)))
-            }
-            KeyCode::End => {
-                let offset = self.editor.cursor().get();
-                let column = offset.saturating_sub(self.top) % self.bytes_per_row as u64;
-                let remaining = self.bytes_per_row as u64 - 1 - column;
-                self.dispatch(Command::Goto(FileOffset::new(
-                    offset.saturating_add(remaining),
-                )))
-            }
+            KeyCode::Home => self.dispatch(Command::GotoRowStart {
+                width: self.row_width(),
+                phase: self.row_phase(),
+            }),
+            KeyCode::End => self.dispatch(Command::GotoRowEnd {
+                width: self.row_width(),
+                phase: self.row_phase(),
+                eof: false,
+            }),
             _ if self.editor.is_editing() => self.edit_key(key.code),
             _ => self.view_key(key.code),
         }
@@ -3795,19 +3805,25 @@ impl<S: ByteSource> Ui<S> {
         if selected > 0 {
             self.dispatch(Command::MoveCode(-selected));
         }
-        let origin = self.editor.cursor().get();
-        if origin == 0 {
+        let origin = self.editor.cursor();
+        if origin.get() == 0 {
             self.top = 0;
             return UiAction::Continue;
         }
+        let recording = self.editor.pause_recording();
         self.dispatch(Command::MoveCode(-page));
-        self.top = self.editor.cursor().get();
+        let top = self.editor.cursor();
+        self.top = top.get();
         // Page Up lands at the end of the preceding page. Retain the
         // preceding page's origin while walking back to its last full row.
         self.dispatch(Command::MoveCode(page - 1));
-        if self.editor.cursor().get() >= origin {
-            self.dispatch(Command::Goto(FileOffset::new(self.top)));
+        let steps = [Command::MoveCode(-page), Command::MoveCode(page - 1)];
+        let mut steps = steps.as_slice();
+        if self.editor.cursor() >= origin {
+            self.dispatch(Command::Goto(top));
+            steps = &steps[..1];
         }
+        self.editor.resume_recording(recording, steps);
         UiAction::Continue
     }
 
@@ -4064,7 +4080,8 @@ impl<S: ByteSource> Ui<S> {
         self.editor
             .dispatch(Command::WriteByte((high << 4) | (byte[0] & 15)))?;
         self.pending_nibble = None;
-        self.editor.dispatch(Command::Goto(offset))?;
+        let ahead = self.editor.cursor().get() - offset.get();
+        self.editor.dispatch(Command::Move(-(ahead as i64)))?;
         Ok(())
     }
 

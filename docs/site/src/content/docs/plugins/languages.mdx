@@ -1,0 +1,49 @@
+---
+title: Use another language
+description: The first plugin in C, C++, Go, Zig, Swift, AssemblyScript, D and WAT, and what hiewbie expects from a module.
+---
+
+import Languages from '../../../components/Languages.astro';
+
+A plugin is a [WebAssembly](https://webassembly.org/) module, and hiewbie does not see which compiler wrote it. You can use any
+language that compiles to a small module without a runtime around it.
+
+This page has the plugin of [Write your first plugin](/plugins/first/) in eight more languages. Each one was built with the command
+that you see, and each one reports the right number of bytes.
+
+## Choose your language
+
+<Languages />
+
+## Pack and run it
+
+This is the same for every language. Each command above writes `selected-bytes.wasm`. Put
+[selected-bytes.manifest](https://github.com/stokaro/hiewbie/blob/main/examples/first-plugin/selected-bytes/selected-bytes.manifest) and the
+[sample](/start/first-session/#get-the-sample) into the same folder:
+
+```sh
+hxe pack --manifest selected-bytes.manifest --module selected-bytes.wasm --output selected-bytes.hxe
+hxe validate selected-bytes.hxe --probe-abi
+hiewbie --run-extension selected-bytes.hxe --extension-block 140:149 hello-x86_64.elf
+```
+
+The report has the line `Message: Selected bytes: 9`. [Your first plugin](/plugins/first/#run-it) says how to run it in the editor.
+
+## What the module must be
+
+| Rule | What to do |
+| --- | --- |
+| It exports `memory` and the [functions of a plugin](/plugins/reference/#functions-of-the-plugin) | Mark them for export. Most linkers leave out a function that nothing calls |
+| It imports only [functions of hiewbie](/plugins/reference/#functions-of-hiewbie) | Build without an operating system, for a target such as `wasm32-unknown-unknown` or `freestanding`. A module for WASI, Emscripten or a browser needs functions that hiewbie does not have |
+| It has no start function | Do not calculate global values when the module starts |
+| It has up to 1 MiB, and its memory up to 16 MiB | Build for size, and leave out the debug information |
+| It uses the features of WebAssembly 2.0 without SIMD | Do not turn on threads, SIMD, exceptions, tail calls or garbage collection |
+
+`hxe pack` checks these rules and says which one is broken.
+
+## Languages that do not fit
+
+Python, Java, Kotlin, C# and the usual compiler of Go put a runtime into the module or expect one around it: a garbage collector, WASI or
+JavaScript. Such a module is too large, or it imports functions that hiewbie does not have.
+
+If your language works and is not here, [tell us](https://github.com/stokaro/hiewbie/issues) with the source and the command.

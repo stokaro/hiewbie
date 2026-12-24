@@ -1,0 +1,77 @@
+---
+title: Repeat keys with a macro
+description: Record keys once, play them again at another place, and repeat them in a loop.
+---
+
+import Step from '../../../components/Step.astro';
+
+A macro repeats what you did, from the place where the cursor is now. This example writes `FF` at the start of a row
+of 16 bytes and then does the same in the next row. The pictures show
+[hello-x86_64.elf](/start/first-session/#get-the-sample) in Hex.
+
+## Record it
+
+Go to the first place before you record. An address of <kbd>F5</kbd> is part of a macro, so with it each playback
+would go to the same place.
+
+<Step tour="macro" at="start" />
+
+<Step tour="macro" at="recording" label="The view with an R in the title">
+  An `R` in the title shows that the program records. In many terminals <kbd>Ctrl+.</kbd> does this too.
+</Step>
+
+<Step tour="macro" at="change" label="FF at the start of a row, and the cursor at the start of the next row">
+  <kbd>Down</kbd> and <kbd>Home</kbd> go to the place for the next change. End a macro there, so that you can play it
+  many times.
+</Step>
+
+<Step tour="macro" at="recorded">
+  The same keys stop the recording. It is now in slot 0.
+</Step>
+
+## Play it
+
+<Step tour="macro" at="list" label="The list of macros with four commands in slot 0">
+  Slot 0 waits 400 milliseconds after each command, as in HIEW. <kbd>F4</kbd> sets this delay, here to 0.
+</Step>
+
+<Step tour="macro" at="played" label="FF at the start of two rows">
+  The macro changed the next row, and the cursor is ready for one more.
+</Step>
+
+<kbd>Ctrl+0</kbd> plays slot 0 without the list, and <kbd>Ctrl+1</kbd> to <kbd>Ctrl+8</kbd> play the other slots. Some
+terminals do not send all of these keys. The list works in each of them.
+
+<Step tour="macro" at="saved">
+  This writes the changes to the file. A macro cannot do it: the program does not save while it records.
+</Step>
+
+## Repeat it many times
+
+In the list, <kbd>Alt+F1</kbd> switches Loop on, and the slot gets an `L`. Now <kbd>Enter</kbd> plays the macro again
+and again until you press <kbd>Esc</kbd>. The changes stay in the edit, so look at them before <kbd>F9</kbd>.
+
+## Keep it
+
+| Key in the list | Effect |
+| --- | --- |
+| <kbd>F2</kbd> | Copies slot 0 into the selected slot. A new recording replaces only slot 0 |
+| <kbd>F5</kbd> | Gives the slot a name |
+| <kbd>F9</kbd> | Writes the slot to a file |
+| <kbd>F10</kbd> | Reads a slot from a file |
+| <kbd>I</kbd> | Shows the commands of the slot. <kbd>U</kbd> and <kbd>D</kbd> move one, <kbd>X</kbd> removes it |
+
+`hiewbie --macro FILE INPUT` plays such a file when it opens the input, and `hiewbie --replay-commands FILE INPUT`
+does it without a screen and prints the result. Both start where the recording started and only play in a file with the
+same length and the same bytes there. The program cannot read macro files of HIEW.
+
+## What a macro repeats
+
+- Movement keys, from the cursor: rows, pages, the start and the end of a row, instructions.
+- Changes of bytes, fills and copies of a block.
+- <kbd>F5</kbd>, <kbd>Ctrl+Home</kbd> and <kbd>Ctrl+End</kbd>, with their address.
+
+A macro cannot hold a search in the bytes. If you make one, the program says so when you stop the recording, and there
+is no macro.
+
+If you know HIEW: the list and its keys are the same. <kbd>I</kbd> is [new here](/hiew/beyond/).

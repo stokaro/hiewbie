@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { anchors, problems } from './check-links.mjs';
 import { binding, documentKeys, inline, noteName, windowKeys } from './inventory.mjs';
@@ -96,6 +96,22 @@ test('a broken link, a missing fragment and a repeated id are problems', async (
     '/: /gone/ does not exist',
     '/keys/: the id "f2" is there twice',
   ]);
+});
+
+test('the program has each message of the page', async () => {
+  const page = await readFile(new URL('../src/content/docs/reference/messages.mdx', import.meta.url), 'utf8');
+  const messages = [...page.matchAll(/^\| `([^`]+)` \|/gm)].map((match) => match[1]);
+  assert.ok(messages.length > 20);
+  const crates = new URL('../../../crates/', import.meta.url);
+  const files = (await readdir(crates, { recursive: true })).filter(
+    (name) => /^hiewbie(-core)?\/src\/.*\.rs$/.test(name) && !/tests?(\.rs|\/)/.test(name),
+  );
+  const source = (await Promise.all(files.map((name) => readFile(new URL(name, crates), 'utf8')))).join('\n');
+  for (const message of messages) {
+    for (const part of message.split('…').map((part) => part.trim()).filter((part) => part.length > 1)) {
+      assert.ok(source.includes(part), `the program does not say "${part}"`);
+    }
+  }
 });
 
 test('each topic has a page, and the web editor links only known topics', async () => {

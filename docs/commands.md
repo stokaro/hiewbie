@@ -49,6 +49,10 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.fill` | 1–20 pattern bytes | Start a bounded check of the completed block, then stage one repeating-pattern edit |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
+| `navigate.rows` | Signed `i64` rows, row width in bytes | Move by rows and keep the column. The movement stops at the last row that has the column |
+| `navigate.row-start` | Row width, phase | Select the first byte of the row. A row starts at the phase plus a multiple of the width |
+| `navigate.row-end` | Row width, phase, end of file | Select the last byte of the row. In an edit of a short last row, `eof` selects the position after the file |
+| `navigate.text-rows` | Signed `i64` rows | Move by rows of the Text view, with the width and the encoding of the frontend |
 | `navigate.copy-address` | None | Ask the frontend to copy the current displayed address |
 | `navigate.hex-eof` | None | Select the empty position immediately after the last byte in Hex |
 | `navigate.text-eof` | None | Select the empty row after the last byte in Text view |
@@ -461,9 +465,19 @@ Start or stop recording with Ctrl+Period. In terminals that intercept the chord,
 use F1 then `.`. As in HIEW 8.63, the title shows `R` on red before the
 search direction arrow while recording, and the slot digit on green while a
 slot plays. Titles narrower than
-63 columns show `RECORD` in the state field while recording. Start with a
-clean document in view mode. A byte edit records the completed byte, and the
-address prompt records the resolved navigation command. Canceling a draft or typing only one Hex digit adds no command.
+63 columns show `RECORD` in the state field while recording. As in HIEW, a
+recording can start and stop in a view and in an edit. A byte edit records the
+completed byte, and the address prompt records the resolved navigation command.
+Canceling a draft adds no command. A half-typed byte is written, with its old
+low digit, before a recording starts or stops.
+
+A movement key is recorded as a movement: rows, pages, the start or the end of
+a row, or instructions. Playback repeats it from its own cursor. Goto, the ends
+of the file and a click with the mouse are recorded with their offset. A page
+of Hex or Text has the number of rows that the window had during the recording.
+In Text, a row is a row of the window that plays the recording; headless replay
+takes a window of 80 columns with the default settings.
+
 Completed block fills and transfers record their accepted arguments. Finish the
 recording before saving the binary or switching files.
 
@@ -487,7 +501,8 @@ Up and Down select a slot; Home and Page Up select slot 0, End and Page Down
 slot 8. Enter plays the selected slot and closes the list; an empty slot shows
 `Macro N: not loaded`. In the editor, Ctrl+0 to Ctrl+8 play a slot; for an
 empty one they show the same message, which the next key closes. As in HIEW
-8.63, a slot plays at the cursor in the current mode and context: the
+8.63, a slot plays at the cursor in the current mode and context, also in an
+edit: the
 recorded starting mode, offset and file sample are not applied or checked
 ([MAC-05](ux-deviations.md#mac-05)). Ctrl+7 plays slot 7 in the Windows console and with the kitty
 keyboard protocol. Legacy terminals send Ctrl+7 and Ctrl+/ as the same control
@@ -540,7 +555,9 @@ raw or DOS COM interpretation, raw base, architecture, CPU profile and ARM revis
 overrides, instruction endian, display base, and file-offset presentation.
 Playback resolves the complete sequence and checks the target before applying
 any setup command. A recording cannot start from a transient symbol-selected
-decoder or DOS branch segment; return from that context first. Changes outside
+decoder or DOS branch segment; return from that context first. A recording that
+starts in an edit or with a marked block has no starting state, so play it from
+a slot: outside of an edit its first change fails. Changes outside
 the sampled ranges may still match. Prior bookmarks, navigation/search history,
 and open panels remain session state. A portable workflow must create any such
 state before consuming it.

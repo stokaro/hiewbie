@@ -2156,6 +2156,27 @@ impl<S: ByteSource> Session<S> {
         Ok(ScriptPlayback::new(commands))
     }
 
+    fn move_text_rows(&mut self, rows: i64) -> Result<(), hiewbie_core::Error> {
+        let origin = if self.text_placement.is_some() {
+            self.top
+        } else {
+            self.editor.cursor().get()
+        };
+        let options = self.active_text_options();
+        let next = crate::text::move_rows(
+            self.editor.document_mut(),
+            origin,
+            rows.signum() as i8,
+            usize::try_from(rows.unsigned_abs()).unwrap_or(usize::MAX),
+            self.columns.saturating_sub(1),
+            options,
+        )?;
+        let last = self.editor.document().len().saturating_sub(1);
+        self.editor.place_text_row(FileOffset::new(next.min(last)));
+        self.top = next;
+        Ok(())
+    }
+
     fn step_macro(&mut self) {
         let Some(mut replay) = self.replay.take() else {
             return;
@@ -2524,23 +2545,7 @@ impl<S: ByteSource> Session<S> {
                 }
                 if self.editor.mode() == ViewMode::Text {
                     let count = if page { self.rows } else { 1 };
-                    let origin = if (row || page) && self.text_placement.is_some() {
-                        self.top
-                    } else {
-                        self.editor.cursor().get()
-                    };
-                    let options = self.active_text_options();
-                    let next = crate::text::move_rows(
-                        self.editor.document_mut(),
-                        origin,
-                        direction as i8,
-                        count,
-                        self.columns.saturating_sub(1),
-                        options,
-                    )?;
-                    self.editor.dispatch(Command::Goto(FileOffset::new(next)))?;
-                    self.top = next;
-                    return Ok(());
+                    return self.dispatch(Command::MoveTextRows(direction * count as i64));
                 } else if self.editor.mode() == ViewMode::Code {
                     let count = if page { self.rows as i32 } else { 1 };
                     Command::MoveCode(direction as i32 * count)
@@ -5696,6 +5701,7 @@ impl<S: ByteSource> Session<S> {
                 self.text_horizontal = usize::from(viewport.column);
             }
             Effect::PositionViewport(offset) => self.top = offset.get(),
+            Effect::MoveTextRows(rows) => self.move_text_rows(rows)?,
             _ => {
                 return Err(hiewbie_core::Error::Analysis(
                     "This command returned an unsupported browser effect".into(),
@@ -11681,6 +11687,38 @@ mod tests {
         assert_eq!(session.editor.cursor(), FileOffset::new(0));
         assert_eq!(session.editor.document().generation(), generation);
         assert!(!session.dirty());
+    }
+
+    #[test]
+    fn plays_movements_by_rows_like_the_native_editor() {
+        let source = b"one\ntwo\nthree\nfour\nfive\n";
+        let width = std::num::NonZeroU8::new(4).unwrap();
+        let mut native = Editor::new(Document::new(MemorySource::new(source.to_vec())), false);
+        native.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+        native.begin_recording().unwrap();
+        for (command, text_row) in [
+            (Command::MoveTextRows(3), Some(14)),
+            (Command::MoveTextRows(-1), Some(8)),
+            (Command::SetMode(ViewMode::Hex), None),
+            (Command::MoveRows { rows: 2, width }, None),
+            (Command::Move(1), None),
+            (Command::GotoRowStart { width, phase: 0 }, None),
+        ] {
+            native.dispatch(command).unwrap();
+            if let Some(offset) = text_row {
+                native.place_text_row(FileOffset::new(offset));
+            }
+        }
+        assert_eq!(native.cursor(), FileOffset::new(16));
+        let macro_file = serde_json::to_vec(&native.finish_recording().unwrap()).unwrap();
+        let mut browser = Session::new(MemorySource::new(source.to_vec()));
+        browser.start_macro(&macro_file);
+        for _ in 0..16 {
+            browser.request(Request::MacroStep);
+        }
+        assert!(!browser.frame().replaying, "{}", browser.frame().status);
+        assert_eq!(browser.editor.mode(), ViewMode::Hex);
+        assert_eq!(browser.editor.cursor(), FileOffset::new(16));
     }
 
     #[test]

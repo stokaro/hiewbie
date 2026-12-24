@@ -30,6 +30,7 @@ PROJECT = ROOT / "examples/first-plugin/selected-bytes"
 COPIES = {
     "block-sum.hxe": ROOT / "examples/plugins/block-sum/block-sum.hxe",
     "hiew8.ini": ROOT / "examples/settings/example.ini",
+    "reading.json": ROOT / "examples/settings/reading.json",
 }
 COMMAND_SECONDS = 600
 # The bytes of a build depend on the system that makes it.

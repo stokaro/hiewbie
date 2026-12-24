@@ -235,6 +235,11 @@ pub(super) fn replay_editor(
             _ => editor.dispatch(command),
         }
         .map_err(|error| playback.error(error))?;
+        if let Effect::MoveTextRows(rows) = effect {
+            crate::terminal::move_text_rows(&mut editor, rows)
+                .map_err(|error| playback.error(error))?;
+            continue;
+        }
         if !matches!(
             effect,
             Effect::None

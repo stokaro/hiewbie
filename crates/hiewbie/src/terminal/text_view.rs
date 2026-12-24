@@ -6,7 +6,8 @@ use hiewbie_core::codepage::LegacyCodePage;
 use hiewbie_core::encoding::{self, DecodeStatus};
 use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::{
-    ByteSource, Command, Document, DocumentRevision, Error, FileOffset, MAX_READ_BYTES, ViewMode,
+    ByteSource, Command, Document, DocumentRevision, Editor, Error, FileOffset, MAX_READ_BYTES,
+    ViewMode,
 };
 use ratatui::Frame;
 use ratatui::buffer::CellWidth;
@@ -94,7 +95,33 @@ struct TextOptions {
     detected: DetectedEncoding,
 }
 
+/// Complete [`Command::MoveTextRows`] without a window: the rows of a window
+/// of 80 columns with the default settings.
+pub(crate) fn move_text_rows<S: ByteSource>(
+    editor: &mut Editor<S>,
+    rows: i64,
+) -> Result<(), Error> {
+    let text = TextView::default();
+    let origin = editor.cursor().get();
+    let document = editor.document_mut();
+    let automatic = text.encoding.uses_automatic_detection();
+    let options = TextOptions::sample(document, automatic)?;
+    let next = text.layout(options).move_rows(document, origin, rows)?;
+    editor.place_text_row(FileOffset::new(next));
+    Ok(())
+}
+
 impl TextOptions {
+    fn sample<S: ByteSource>(document: &mut Document<S>, automatic: bool) -> Result<Self, Error> {
+        let mut sample = [0; TEXT_SAMPLE_BYTES + ROW_LOOKAHEAD];
+        let count = document.read_at(FileOffset::new(0), &mut sample)?;
+        Ok(Self::detect(
+            &sample[..count],
+            (count as u64) < document.len(),
+            automatic,
+        ))
+    }
+
     fn detect(bytes: &[u8], sample_cut: bool, automatic: bool) -> Self {
         let sample = &bytes[..bytes.len().min(TEXT_SAMPLE_BYTES)];
         let sample_cut = sample_cut || sample.len() < bytes.len();
@@ -889,6 +916,20 @@ impl TextLayout<'_> {
         )
     }
 
+    fn move_rows<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        origin: u64,
+        rows: i64,
+    ) -> Result<u64, Error> {
+        let count = usize::try_from(rows.unsigned_abs()).unwrap_or(usize::MAX);
+        if rows < 0 {
+            self.move_backward(document, origin, count)
+        } else {
+            self.move_forward(document, origin, count)
+        }
+    }
+
     fn move_forward<S: ByteSource>(
         &self,
         document: &mut Document<S>,
@@ -1307,16 +1348,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn sample_text_options(&mut self, automatic: bool) -> Option<TextOptions> {
-        let mut sample = [0; TEXT_SAMPLE_BYTES + ROW_LOOKAHEAD];
         let document = self.editor.document_mut();
         let revision = document.revision().ok()?;
-        let count = document.read_at(FileOffset::new(0), &mut sample).ok()?;
+        let options = TextOptions::sample(document, automatic).ok()?;
         self.text.detection_revision = Some((revision, automatic));
-        Some(TextOptions::detect(
-            &sample[..count],
-            (count as u64) < document.len(),
-            automatic,
-        ))
+        Some(options)
     }
 
     pub(super) fn text_wrap_label(&self) -> &'static str {
@@ -1351,7 +1387,8 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn shift_text_view(&mut self, code: KeyCode) -> UiAction {
         let options = self.text_options();
         match code {
-            KeyCode::PageUp | KeyCode::PageDown => return self.move_text(code, 1, options),
+            KeyCode::PageUp => return self.dispatch(Command::MoveTextRows(-1)),
+            KeyCode::PageDown => return self.dispatch(Command::MoveTextRows(1)),
             KeyCode::Left if options.wrap => return self.dispatch(Command::Move(1)),
             KeyCode::Right if options.wrap => return self.dispatch(Command::Move(-1)),
             KeyCode::Left => {
@@ -1401,12 +1438,17 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Home if !options.wrap => *column = 0,
             KeyCode::End if !options.wrap => *column = last_column,
             KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End => {}
-            KeyCode::Up | KeyCode::Down | KeyCode::PageUp | KeyCode::PageDown => {
-                let count = match code {
-                    KeyCode::PageUp | KeyCode::PageDown => self.visible_rows,
-                    _ => 1,
-                };
-                return Some(self.move_text(code, count, options));
+            KeyCode::Up => return Some(self.dispatch(Command::MoveTextRows(-1))),
+            KeyCode::Down => return Some(self.dispatch(Command::MoveTextRows(1))),
+            KeyCode::PageUp | KeyCode::PageDown => {
+                let rows = self.visible_rows as i64;
+                return Some(
+                    self.dispatch(Command::MoveTextRows(if code == KeyCode::PageUp {
+                        -rows
+                    } else {
+                        rows
+                    })),
+                );
             }
             _ => return None,
         }
@@ -1459,19 +1501,18 @@ impl<S: ByteSource> Ui<S> {
         action
     }
 
-    fn move_text(&mut self, code: KeyCode, count: usize, options: TextOptions) -> UiAction {
+    /// Complete [`Command::MoveTextRows`] with the rows of this window.
+    pub(super) fn move_text_rows(&mut self, rows: i64) {
+        let options = self.text_options();
         let layout = self.text.layout(options);
         let origin = self.text.top(self.editor.cursor().get());
-        let document = self.editor.document_mut();
-        let next = if matches!(code, KeyCode::Up | KeyCode::PageUp) {
-            layout.move_backward(document, origin, count)
-        } else {
-            layout.move_forward(document, origin, count)
-        };
-        if next.is_ok() {
-            self.text.placed = None;
+        match layout.move_rows(self.editor.document_mut(), origin, rows) {
+            Ok(next) => {
+                self.text.placed = None;
+                self.editor.place_text_row(FileOffset::new(next));
+            }
+            Err(error) => self.notice(format!("Read failed: {error}")),
         }
-        self.apply_text_position(next)
     }
 
     fn apply_text_position(&mut self, offset: Result<u64, Error>) -> UiAction {

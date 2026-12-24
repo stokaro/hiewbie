@@ -156,6 +156,61 @@ fn replay_reports_checked_dos_references_in_the_load_relative_domain() {
 }
 
 #[test]
+fn replay_moves_by_rows_without_a_window() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("rows.txt");
+    let script = directory.path().join("rows.json");
+    let text = format!("one\ntwo\n{}\nfour\n", "x".repeat(100));
+    fs::write(&source, &text).unwrap();
+    for (mode, commands, expected) in [
+        ("text", json!([["navigate.text-rows", {"rows": "2"}]]), 8),
+        ("text", json!([["navigate.text-rows", {"rows": "3"}]]), 109),
+        (
+            "text",
+            json!([["navigate.text-rows", {"rows": "3"}], ["navigate.text-rows", {"rows": "-2"}]]),
+            4,
+        ),
+        (
+            "hex",
+            json!([
+                ["navigate.rows", {"rows": "2", "width": "16"}],
+                ["navigate.row-end", {"width": "16", "phase": "0", "eof": false}]
+            ]),
+            47,
+        ),
+        (
+            "hex",
+            json!([
+                ["navigate.rows", {"rows": "9", "width": "16"}],
+                ["navigate.move", {"delta": "1"}],
+                ["navigate.row-start", {"width": "16", "phase": "0"}]
+            ]),
+            112,
+        ),
+    ] {
+        let mut steps = vec![json!({"id": "view.set-mode", "arguments": {"mode": mode}})];
+        for step in commands.as_array().unwrap() {
+            steps.push(json!({"id": step[0], "arguments": step[1]}));
+        }
+        let commands = json!({"schema_version": 1, "commands": steps});
+        fs::write(&script, commands.to_string()).unwrap();
+        let output = hiewbie()
+            .arg("--replay-commands")
+            .arg(&script)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["cursor"], expected.to_string(), "{commands}");
+    }
+}
+
+#[test]
 fn replay_reports_checked_linear_branch_and_pointer_provenance() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("linear.exe");

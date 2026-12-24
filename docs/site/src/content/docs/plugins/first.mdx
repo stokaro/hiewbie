@@ -1,6 +1,6 @@
 ---
 title: Write your first plugin
-description: A complete plugin in Rust that counts the selected bytes, from the source to the result in hiewbie.
+description: A complete plugin that counts the selected bytes, from the source to the result in hiewbie.
 ---
 
 import { Code, FileTree } from '@astrojs/starlight/components';
@@ -13,9 +13,15 @@ The plugin of this page gets the marked block and says how many bytes it has. Th
 [examples/first-plugin/selected-bytes](https://github.com/stokaro/hiewbie/tree/main/examples/first-plugin/selected-bytes).
 The tests of hiewbie build them and run every command below.
 
+:::note[You do not need Rust]
+The example is in Rust, but a plugin can be in almost any language that compiles to WebAssembly.
+[Use another language](/plugins/languages/) has the same plugin in C, C++, Go, Zig, Swift, AssemblyScript, D and WAT. The manifest, the tool
+`hxe` and the way to run it stay the same.
+:::
+
 ## What you need
 
-- [Rust](https://rustup.rs/) 1.85 or later, with the target for WebAssembly:
+- For this example, [Rust](https://rustup.rs/) 1.85 or later with the target for WebAssembly:
 
   <Session id="target" />
 
@@ -129,6 +135,7 @@ Try `0:8` to see that the byte at the end offset does not count, and `sum=Adler-
 
 ## Next
 
+- [Use another language](/plugins/languages/): the same plugin in C, Go and others
 - [Example plugins](/plugins/gallery/) by what they do
 - [Plugin reference](/plugins/reference/): all lines, functions and records
 - [hxe](https://github.com/stokaro/hiewbie/blob/main/docs/hxe.md): all options of the tool

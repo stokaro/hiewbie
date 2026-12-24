@@ -27,9 +27,18 @@ export default defineConfig({
         {
           label: 'Start here',
           items: [
+            { label: 'Compared with HIEW', slug: 'hiew/beyond' },
             { label: 'Install or build', slug: 'start/install' },
             { label: 'Read the screen', slug: 'start/screen' },
             { label: 'Your first session', slug: 'start/first-session' },
+          ],
+        },
+        {
+          label: 'Coming from HIEW',
+          items: [
+            { label: 'Settings of HIEW', slug: 'hiew' },
+            { label: 'Common tasks', slug: 'hiew/tasks' },
+            { label: 'HEM modules', slug: 'hiew/modules' },
           ],
         },
         {
@@ -41,6 +50,7 @@ export default defineConfig({
             { label: 'Name and comment code', slug: 'guides/names' },
             { label: 'Calculate an address', slug: 'guides/calculator' },
             { label: 'Save, undo and recover', slug: 'guides/saving' },
+            { label: 'Repeat keys with a macro', slug: 'guides/macros' },
           ],
         },
         {
@@ -52,29 +62,30 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Reference',
+          items: [
+            { label: 'Command line', slug: 'reference/command-line' },
+            { label: 'Settings', slug: 'reference/settings' },
+            { label: 'Messages and what to do', slug: 'reference/messages' },
+            { label: 'Systems and limits', slug: 'reference/systems' },
+            { label: 'Glossary', slug: 'reference/glossary' },
+          ],
+        },
+        {
           label: 'Plugins',
           items: [
             { label: 'What a plugin can do', slug: 'plugins' },
             { label: 'Install and run a plugin', slug: 'plugins/use' },
             { label: 'Write your first plugin', slug: 'plugins/first' },
+            { label: 'Use another language', slug: 'plugins/languages' },
             { label: 'Example plugins', slug: 'plugins/gallery' },
             { label: 'Plugin reference', slug: 'plugins/reference' },
-          ],
-        },
-        {
-          label: 'Coming from HIEW',
-          items: [
-            { label: 'Settings of HIEW', slug: 'hiew' },
-            { label: 'Common tasks', slug: 'hiew/tasks' },
-            { label: 'HEM modules', slug: 'hiew/modules' },
-            { label: 'Beyond HIEW', slug: 'hiew/beyond' },
           ],
         },
         {
           label: 'In the repository',
           items: [
             { label: 'Command guide', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/commands.md' },
-            { label: 'Settings', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/settings.md' },
             { label: 'Differences from HIEW', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/ux-deviations.md' },
           ],
         },

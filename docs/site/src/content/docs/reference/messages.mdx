@@ -1,0 +1,60 @@
+---
+title: Messages and what to do
+description: Common messages of hiewbie, what they mean and how to go on.
+---
+
+A message in the row above the key bar goes away with the next key. An alert stays until you press a key. `…` stands for a
+name, a number or a reason.
+
+## Finding a place
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `Jump out of file` | The address of <kbd>F5</kbd> is after the end of the file | Numbers are hexadecimal. Write `512t` for a decimal number, and a point before a virtual address: `.401000` |
+| `Offset is out of file` | The virtual address exists when the program runs, but the file has no byte for it | The second line says why. A `.bss` section is an example |
+| `This is not an address` | hiewbie cannot read the text in <kbd>F5</kbd> | [Calculate an address](/guides/calculator/#goto) lists what you can type |
+| `No match; search does not wrap` | There is no match between the cursor and the end of the file | <kbd>Ctrl+Home</kbd> goes to the start, and <kbd>Shift+F7</kbd> searches again. <kbd>F2</kbd> in the Search window changes the direction |
+| `No further match; search does not wrap` | You saw the last match | The same |
+
+## Reading code and text
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `#UD` | The processor has no such instruction. It is often data between functions | <kbd>/</kbd> starts to decode at the cursor |
+| `#UNK` | The decoder does not know the instruction | [Example plugins](/plugins/gallery/#processors-and-consoles) has decoders for more processors |
+| `#TRUNC` | The file or the section ends in the middle of the instruction | |
+| `Code unavailable; raw bytes: …` | hiewbie cannot decode this file | The reason is after the colon. The bytes are in Hex |
+| `Shift+F1 switches between x86 and ARM; Ctrl+A selects other decoders` | The file uses another processor | <kbd>Ctrl+A</kbd> has the list |
+
+## Changing the file
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `The document is open read-only` | hiewbie started with `--read-only` | Start it without the option |
+| `Complete the hex byte or press Backspace to cancel it.` | You typed one digit of a byte | Type the second digit |
+| `Save failed; pending edits retained: …` | The file did not change, and your edit is still there | <kbd>Alt+S</kbd> writes it to a new file |
+| `Draft recovered` | The last edit of this file ended without a save, and it is back | <kbd>F9</kbd> saves it, <kbd>Esc</kbd> drops it |
+| `Save recovery record found. Run hiewbie --recovery FILE.` | The computer stopped while a save was running | The command says what reached the file. See [After a crash](/guides/saving/#after-a-crash) |
+| `Character is unavailable in the selected Text encoding` | The encoding has no such character | <kbd>F8</kbd> in Text changes the encoding. <kbd>Tab</kbd> lets you type the bytes |
+| `Finish marking a block before …` | The block has a start and no end | Move to the last byte and press <kbd>*</kbd> |
+
+## Plugins and modules
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `… stopped for this document: …` | A decoder or a map of a plugin failed, so hiewbie does not ask it again for this file | Open the file again. If it happens again, tell the author of the plugin |
+| `Extension shortcut conflict; use the F1 command index` | Two plugins want the same key | <kbd>F1</kbd> lists both commands |
+| `The selected entry is not loaded` | The file is in the list, but it does not run yet | [Install and run a plugin](/plugins/use/) |
+
+## Starting the program
+
+| Message | What it means | What to do |
+| --- | --- | --- |
+| `cannot open …: …` | The system refused the file | The reason is after the name |
+| `Invalid configuration …` | A mistake in `settings.json` | The message has the line and the column. hiewbie runs with its own settings until you correct it |
+| `a file is required for inspection and startup position options` | An option such as `--dump` needs a file | Write the name of the file at the end |
+
+## A key does nothing
+
+Press <kbd>F1</kbd>. It lists the keys that work now, and says why another one does not. If a function key never arrives, the
+system or the terminal takes it, see [Systems and limits](/reference/systems/#keys-that-do-not-arrive).

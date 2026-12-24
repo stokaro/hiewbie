@@ -2,6 +2,7 @@ use std::{
     borrow::Cow,
     collections::VecDeque,
     fmt,
+    num::NonZeroU8,
     sync::{Arc, atomic::AtomicBool},
 };
 
@@ -168,6 +169,7 @@ mod integer_edit;
 mod pe_checksum;
 mod pe_edit;
 mod pointer_names;
+mod rows;
 mod script;
 mod xor;
 
@@ -218,6 +220,7 @@ pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 pub use pointer_names::{PointerName, PointerNameSource};
+pub use rows::PausedRecording;
 pub use script::{
     CommandScript, MAX_SCRIPT_BYTES, PlaybackOptions, PlaybackStart, ScriptPlayback, ScriptStep,
 };
@@ -344,6 +347,24 @@ pub enum Command {
     NextColorMark,
     Move(i64),
     Goto(FileOffset),
+    /// Move by rows of a width in bytes and keep the column.
+    MoveRows {
+        rows: i64,
+        width: NonZeroU8,
+    },
+    /// The first byte of a row that starts at `phase` plus a multiple of `width`.
+    GotoRowStart {
+        width: NonZeroU8,
+        phase: u8,
+    },
+    /// The last byte of such a row, or with `eof` the empty cell after the file.
+    GotoRowEnd {
+        width: NonZeroU8,
+        phase: u8,
+        eof: bool,
+    },
+    /// Move by rows of the Text view. They depend on its window and encoding.
+    MoveTextRows(i64),
     GotoHexEof,
     GotoTextEof,
     GotoVirtual(VirtualAddress),
@@ -503,6 +524,7 @@ pub enum Effect {
     RestoreBookmark(BookmarkViewport),
     RestoreNavigation(BookmarkViewport),
     PositionViewport(FileOffset),
+    MoveTextRows(i64),
     BrowseFiles,
     FileNavigation(FileNavigation),
     Save,
@@ -4156,6 +4178,12 @@ impl<S: ByteSource> Editor<S> {
                 self.analysis.walk.clear();
                 self.cursor = self.clamp(offset.get());
             }
+            Command::MoveRows { rows, width } => self.move_rows(rows, width),
+            Command::GotoRowStart { width, phase } => {
+                self.go_to_cell(self.row_start(width, phase));
+            }
+            Command::GotoRowEnd { width, phase, eof } => self.go_to_row_end(width, phase, eof),
+            Command::MoveTextRows(rows) => return self.request_text_rows(rows),
             Command::GotoHexEof => {
                 if self.mode != ViewMode::Hex && !(self.mode == ViewMode::Code && self.is_editing())
                 {

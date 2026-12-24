@@ -59,6 +59,9 @@ pub(super) struct OperandLayout {
 pub(super) struct CodeViewport {
     /// The first and the last row on the screen, for Home and End.
     pub ends: Option<(FileOffset, FileOffset)>,
+    pub rows: usize,
+    /// How far the cursor is inside its instruction.
+    pub inside: u64,
     pub next_top: Option<FileOffset>,
     pub end: u64,
     pub selected_line: usize,
@@ -137,10 +140,35 @@ impl<S: ByteSource> Ui<S> {
             index.checked_sub(1).map(|previous| rows[previous].offset)
         };
         if let Some(target) = target {
-            self.dispatch(Command::Goto(target));
+            // The edit can have moved the cursor inside its instruction.
+            let inside = cursor.get() - rows[index].offset.get();
+            self.go_to_code_row(target, inside, if forward { 1 } else { -1 });
             self.pointed_low_nibble = low;
         }
         UiAction::Continue
+    }
+
+    /// Select an instruction on the screen, and record the way to it: back by
+    /// `inside` bytes to the start of the current one, then by `rows`.
+    pub(super) fn go_to_code_row(
+        &mut self,
+        target: FileOffset,
+        inside: u64,
+        rows: i32,
+    ) -> UiAction {
+        // A half-typed byte belongs to the recording.
+        if let Err(error) = self.commit_pending_overwrite() {
+            self.notice(error.to_string());
+            return UiAction::Continue;
+        }
+        let recording = self.editor.pause_recording();
+        let action = self.dispatch(Command::Goto(target));
+        let steps = [Command::Move(-(inside as i64)), Command::MoveCode(rows)];
+        let first = usize::from(inside == 0);
+        let last = steps.len() - usize::from(rows == 0);
+        self.editor
+            .resume_recording(recording, steps.get(first..last).unwrap_or_default());
+        action
     }
 
     pub(super) fn render_code(&mut self, frame: &mut Frame<'_>, body: Rect) {
@@ -413,6 +441,11 @@ impl<S: ByteSource> Ui<S> {
                 .first()
                 .zip(rows.last())
                 .map(|(first, last)| (first.offset, last.offset)),
+            rows: rows.len(),
+            inside: rows
+                .iter()
+                .find(|row| code_row_contains(row, cursor))
+                .map_or(0, |row| cursor.get() - row.offset.get()),
             next_top: rows.get(1).map(|row| row.offset),
             end,
             opcode_column: column,

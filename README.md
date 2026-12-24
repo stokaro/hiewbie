@@ -30,8 +30,9 @@ manually deployed `main` commit.
 
 **[Read the documentation](https://docs.hiewbie.com/).** It has a first session
 with pictures, [what each key does](https://docs.hiewbie.com/reference/keys/),
-[a guide for HIEW users](https://docs.hiewbie.com/hiew/) and
-[how to write a plugin](https://docs.hiewbie.com/plugins/first/).
+[a guide for HIEW users](https://docs.hiewbie.com/hiew/),
+[what is better than in HIEW 8.63 or different on purpose](https://docs.hiewbie.com/hiew/beyond/)
+and [how to write a plugin](https://docs.hiewbie.com/plugins/first/).
 
 [Project website](https://hiewbie.com/) · [Browser capabilities](web/README.md)
 

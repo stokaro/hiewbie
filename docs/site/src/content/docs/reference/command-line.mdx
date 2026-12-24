@@ -1,0 +1,67 @@
+---
+title: Command line
+description: Start hiewbie at an address, print bytes or code without the editor, and all options.
+---
+
+import Session from '../../../components/Session.astro';
+
+`hiewbie FILE` opens a file, and `hiewbie` alone opens the list of files. Options choose where and how the file opens. Some
+of them print a result and do not open the editor, so they also work in a script.
+
+The examples use the [sample file](/start/first-session/#get-the-sample) `hello-x86_64.elf`.
+
+## Open a file at a place
+
+| Command | What it does |
+| --- | --- |
+| `hiewbie --read-only program.exe` | Opens the file without a way to change it |
+| `hiewbie --entry program.exe` | Starts at the entry point |
+| `hiewbie --offset 200 program.exe` | Starts at the file offset `200`, a hexadecimal number |
+| `hiewbie --offset 512t program.exe` | The same place in decimal |
+| `hiewbie --offset .401000 program.exe` | Starts at a virtual address |
+| `hiewbie --mode decode program.exe` | Starts in Code. The other names are `text` and `hex` |
+| `hiewbie /Oc=OEP program.exe` | HIEW writes it this way: Code at the entry point |
+| `hiewbie --raw --arch arm --base 8000 code.bin` | A file without a header: ARM code that is loaded at the address `8000` |
+| `hiewbie *.dll` | Opens the first file. <kbd>Ctrl+F12</kbd> goes to the next one |
+
+An option after `--` is a file name, so `hiewbie -- --odd-name` opens a file that begins with a hyphen.
+
+## Say what a file is
+
+<Session id="identify" />
+
+With `--brief` each file has only its first line. `--headers` prints every field of the header, and `--imports`,
+`--exports` and `--symbols` print the names in it.
+
+## Print bytes
+
+<Session id="dump" />
+
+A number is hexadecimal here too. With `t` at its end it is decimal:
+
+<Session id="dump-short" />
+
+## Print code
+
+<Session id="disassemble" />
+
+`FO` is the file offset and `VA` the virtual address. For bytes without a header, say what they are:
+
+<Session id="disassemble-raw" />
+
+## In a script
+
+A command that printed its result ends with the status 0. After an error it writes one line to the error output and ends
+with the status 1:
+
+<Session id="dump-outside" />
+
+`--json` gives a report for a program instead of a person. It works with `--identify`, `--capabilities`, `--commands`,
+`--encodings` and with plugins. [Install and run a plugin](/plugins/use/) shows how a plugin runs from here.
+
+## All options
+
+This is what `hiewbie --help` prints. The [command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md) has
+the details of each option.
+
+<Session id="help" />

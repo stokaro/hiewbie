@@ -1,22 +1,66 @@
 ---
-title: "Beyond HIEW: Improvements and Intentional Differences"
-description: What hiewbie does in another way than HIEW 8.63 on purpose, why, and what stays the same.
+title: "Beyond HIEW: what is better, and what is not"
+description: What hiewbie does better than HIEW 8.63, where HIEW is the better choice, and what is different on purpose.
 ---
 
 import Decided from '../../../components/Decided.astro';
 
-hiewbie follows HIEW 8.63: its views, keys, windows and colors. Sometimes it leaves that path on purpose.
-Each of these differences was compared with HIEW 8.63 side by side and approved by the owner of the project. The number leads to the
-comparison.
+hiewbie has the views, keys, windows and colors of HIEW 8.63. This page says what you gain when you change to it, what you
+lose, and what works in another way on purpose.
 
-This page has the differences that you meet in daily work. The
-[register](https://github.com/stokaro/hiewbie/blob/main/docs/ux-deviations.md) has all of them, and also the proposals
-that were declined because HIEW does it better. hiewbie is not a complete copy either: the
-[status page](https://github.com/stokaro/hiewbie/blob/main/docs/compatibility-status.md) says what is missing.
+## At a glance
+
+| | HIEW | hiewbie |
+| --- | --- | --- |
+| macOS, Linux, FreeBSD | No, a Windows program | Yes, a native program for each |
+| In the browser | No | [Yes](https://online.hiewbie.com/), and the file stays on your device |
+| Old Windows | **Yes** | **No.** It needs Windows 10 version 1809, Windows Server 2019 or later |
+| 32-bit Windows | **Yes** | **No** |
+| ELF and Mach-O files with big-endian numbers | No | Yes |
+| Processors in Code | x86 and ARM up to version 6 | x86, ARM up to version 8 and ARM64. RISC-V, MIPS, PowerPC and others with a plugin |
+| Unsaved changes after a crash | Lost | Offered when you open the file again |
+| HEM modules | **All of them** | Many of them, see [the list](/hiew/modules/#which-modules) |
+| Your own extensions | A DLL for 32-bit Windows | One file for every system and the browser, without access to your other files |
+| Size of the download | **About 160 KB** for the demo | About 11 MB |
+| Price and source | Paid, with a free demo. The source is closed | Free. The source is open under the MIT license |
+
+The facts about HIEW are from tests with version 8.63 and from [its site](https://www.hiew.ru/), read in December 2026.
+
+## Where HIEW is the better choice
+
+**You have an old Windows.** hiewbie needs a 64-bit Windows 10 version 1809, Windows Server 2019 or later. There is no version for
+Windows XP, 7, 8 or 8.1, and none for a 32-bit Windows. There is no plan to change this: hiewbie supports only systems that still
+get updates from their vendor. HIEW is a 32-bit program, and its history says that version 8.90C works even on Windows 98 with KernelEx.
+HIEW 6.50 for DOS is free.
+
+**You depend on a HEM module.** HIEW runs each of them. hiewbie runs the original files too, but not every module was tested, and
+outside Windows a module cannot open windows of its own or start programs. The browser runs none. Look for yours in
+[the list](/hiew/modules/#which-modules) before you change.
+
+**You want one small file.** HIEW fits on any disk and has no parts around it. The archive of hiewbie has two programs and the texts of the
+licenses.
+
+**You have macros and a saved place from HIEW.** hiewbie does not read `hiew.sav`, so you record the macros again. It takes over most
+of `hiew8.ini`, but [not all of it](/hiew/#what-works-in-another-way).
+
+**You want a program with a long history.** People have used HIEW since 1991. The first release of hiewbie is from December 2026.
+Work on a copy when a file matters, and [tell us](https://github.com/stokaro/hiewbie/issues) what goes wrong.
+
+**You use the newest HIEW.** hiewbie follows version 8.63. Many later features are in it, but
+[not all](https://github.com/stokaro/hiewbie/issues/183). It is not a complete copy of version 8.63 either: the
+[status page](https://github.com/stokaro/hiewbie/blob/main/docs/compatibility-status.md) has the remaining differences.
+
+## How the rest of this page was made
+
+Each difference below was compared with HIEW 8.63 side by side and approved by the owner of the project. The number leads to the
+comparison. The [register](https://github.com/stokaro/hiewbie/blob/main/docs/ux-deviations.md) has all of them, and also the proposals
+that were declined because HIEW does it better.
 
 ## More systems, files and processors
 
-**It runs outside Windows.** hiewbie is a native program for macOS, Linux, FreeBSD and Windows, and it also runs in the browser.
+**It runs where you work.** hiewbie is a native program for macOS, Linux, FreeBSD and Windows, on Intel and ARM processors. The keys and
+windows are the same everywhere. [Systems and limits](/reference/systems/) has the differences. Without installing anything, you
+can open a file [in the browser](https://online.hiewbie.com/).
 
 **It reads headers that HIEW refuses or takes for something else.** ELF files for any processor and in both byte orders, Mach-O for ARM64 and
 others, TE images, COM files and NES cartridges have their own window on <kbd>F8</kbd>. HIEW 8.63 shows an alert or the
@@ -37,8 +81,16 @@ such a jump have no target yet, so hiewbie asks the relocation table and gives t
 **Exported data has its name.** `mov eax,[00402000]` reads `mov eax,[gCounter]` when a PE file exports that address.
 <kbd>Alt+F11</kbd> brings the number back. <Decided ids="HDR-32" />
 
-**ARM code follows the manual of ARM.** HIEW 8.63 has an older notation and reads instructions of ARMv6 and later as something else or not
-at all: `movw` becomes `tst`, and `it eq` is `#UD`. hiewbie writes `push {r4,r5,lr}` for `stmfd sp!,{r4,r5,lr}`. <Decided ids="ARM-01 ARM-02 ARM-06 ARM-10" />
+**ARM code follows the manual of ARM.** HIEW 8.63 has an older notation, and it reads newer instructions as something else or not at
+all. hiewbie writes instructions as the ARM manual does. <Decided ids="ARM-01 ARM-02 ARM-06 ARM-10" />
+
+| Bytes | HIEW 8.63 | hiewbie |
+| --- | --- | --- |
+| `FF 20 01 E3` | `tst r1,#0000000FF` | `movw r2`, which loads `10FF` into the register |
+| `08 BF`, then `01 30` | `#UD`, then `add r0,#1` | `it eq`, then `addeq r0,#1`, which runs only when the values are equal |
+| `30 40 2D E9` | `stmfd sp!,{r4,r5,lr}` | `push {r4,r5,lr}` |
+
+For an old processor, `--arm-revision armv5te` leaves out the newer instructions.
 
 **Addresses in the code match the file.** When the view shows file offsets, HIEW 8.63 adds the distance of an ARM load to the
 offset, which can lead past the end of the file. hiewbie translates the address through the table of sections. <Decided ids="ARM-08" />
@@ -47,8 +99,9 @@ offset, which can lead past the end of the file. hiewbie translates the address 
 
 ## Safer changes
 
-**Unsaved bytes survive a crash.** hiewbie keeps a private draft of an edit and offers it when you open the file again. HIEW 8.63
-forgets the edit. You can turn the draft off. <Decided ids="SPILL-02" />
+**Unsaved bytes survive a crash.** The terminal closes, or the computer stops, before you press <kbd>F9</kbd>. HIEW 8.63 forgets the
+edit. hiewbie keeps a private draft and asks when you open the file again: <kbd>Y</kbd> brings the edit back, <kbd>N</kbd> deletes the
+draft. The file itself does not change before you save. You can [turn the draft off](/reference/settings/#unsaved-changes). <Decided ids="SPILL-02" />
 
 **A change of a header is an edit like any other.** <kbd>F9</kbd> in the list of PE fields or sections puts the values into the edit, where
 you can look at the bytes, undo, and save with <kbd>F9</kbd>. HIEW 8.63 writes the file at once. <Decided ids="H21-12 H21-13 H21-14" />
@@ -75,13 +128,21 @@ first without a question and ignores the second. <Decided ids="H22-17 H22-20" />
 ## Small things
 
 - A search has four more keys: upper and lower case, several files, the place where <kbd>Esc</kbd> stopped, and the bytes at the cursor. <Decided ids="H01-01 H01-02 FK-59" />
-- `50%` in <kbd>F5</kbd> is always the middle of the file. After a change of the base, HIEW 8.63 goes somewhere else. <Decided ids="H01-04" />
+- `50%` in <kbd>F5</kbd> is always the middle of the file. After a change of the base with <kbd>Ctrl+F5</kbd>, HIEW 8.63 goes to another
+  place or says `Jump out of file`. <Decided ids="H01-04" />
 - A key that does nothing says why in the row above the key bar. <Decided ids="FK-01" />
+- After you follow a string from the list of strings, <kbd>Backspace</kbd> brings you back to its row in the filtered list. <Decided ids="H22-06" />
 - Hex uses the whole width: up to 32 bytes in a row. `--hiew-layout` keeps 16. <Decided ids="WIDE-01" />
 - A Crypt program can have comments and empty lines. <Decided ids="CRY-01" />
 - The list of macros shows the steps of a macro, and you can move or remove one. <Decided ids="MAC-01" />
 - Lists of exports show C++ names as declarations after <kbd>F5</kbd>, and all names that share a number. <Decided ids="HDR-29 HDR-30" />
 - When you write an instruction, the shortest form is the first row. HIEW 8.63 starts with longer ones. <Decided ids="H20-01" />
+
+## Work without the screen
+
+hiewbie can do a part of its work from a script and print the result: `--disassemble` for code, `--identify` for the type of a file, `--run-hem` and
+`--run-extension` for modules and plugins, `--replay-commands` for a [macro](/guides/macros/). [Command line](/reference/command-line/)
+shows each with its output.
 
 ## Views from plugins
 

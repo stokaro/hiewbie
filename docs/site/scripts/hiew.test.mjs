@@ -50,9 +50,19 @@ test('the article names a decision for each difference and does not promise full
   assert.ok(list.length > 30);
   assert.equal(new Set(list).size, list.length, 'a decision is on the page twice');
   assert.match(text, /not a complete copy/);
-  const body = text.slice(text.indexOf('## '), text.indexOf('## If you want'));
+  const start = text.indexOf('## More systems');
+  assert.ok(start > text.indexOf('## Where HIEW is the better choice'), 'the losses come first');
+  const body = text.slice(start, text.indexOf('## If you want'));
   const claims = body.split(/\n\n|\n- /).filter((part) => /^(\*\*|- )/.test(part) && part.includes('HIEW'));
   for (const claim of claims) assert.match(claim, /<Decided ids=/, claim.slice(0, 60));
+});
+
+test('the pages name the oldest Windows of the release targets', async () => {
+  const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
+  const [, version] = (await read('../build-and-release.md')).match(/\| Windows x64 MSVC \| Windows \*\*10 (\d+) \/ build/);
+  for (const page of ['hiew/beyond', 'start/install', 'reference/systems']) {
+    assert.match(await read(`src/content/docs/${page}.mdx`), new RegExp(`Windows 10 version ${version}`), page);
+  }
 });
 
 test('each setting has one note', () => {

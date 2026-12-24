@@ -1,0 +1,107 @@
+---
+title: Settings
+description: Where hiewbie keeps its settings, how to change them, and what each field does.
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Session from '../../../components/Session.astro';
+import Settings from '../../../components/Settings.astro';
+import example from '../../../../../../examples/settings/reading.json?raw';
+
+hiewbie works without a settings file. When you want something else, write a file, change it and start hiewbie again.
+
+## Where the file is
+
+| System | File |
+| --- | --- |
+| macOS, Linux, FreeBSD | `~/.config/hiewbie/settings.json`, or `hiewbie/settings.json` in the folder `$XDG_CONFIG_HOME` |
+| Windows | `%APPDATA%\hiewbie\settings.json` |
+
+`hiewbie --config FILE` uses another file. A `hiew8.ini` works too, see [Coming from HIEW](/hiew/#import-your-hiew8ini).
+
+## Get a file with everything
+
+<Session id="settings-write" />
+
+The file has every setting with its first value:
+
+<Session id="settings-written" />
+
+## Write only what you change
+
+A file does not need all fields. A field that is not there keeps its first value. This file has one profile with the name
+`reading`:
+
+<Code code={example} lang="json" title="reading.json" />
+
+<Session id="settings-own" />
+
+The names of fields and values must be right. After a mistake hiewbie says where it is, and starts with its own settings.
+It does not change your file:
+
+<Session id="settings-wrong" />
+
+## Profiles
+
+A profile is a set of settings with a name, and `active` names the one that hiewbie uses. `hiewbie --profile NAME` uses
+another one for one run. Four profiles are always there:
+
+| Profile | For |
+| --- | --- |
+| `classic` | The first settings |
+| `high-contrast` | Strong colors, with bold and underlined marks |
+| `monochrome` | Black and white |
+| `hiew-8.63` | The first settings of HIEW 8.63, for example 16-bit code in a file without a header |
+
+An option of the command line wins over the profile. For example, `--mode hex` wins over `startup`.
+
+## Your own keys
+
+The keys <kbd>Alt+Shift+F1</kbd> to <kbd>Alt+Shift+F12</kbd> are free for you. An entry of `aliases` names the view, the key
+and the command:
+
+```json
+{ "context": "hex-view", "key": "Alt+Shift+F2", "command": "search.open" }
+```
+
+| Field | Values |
+| --- | --- |
+| `context` | `text-view`, `hex-view`, `code-view`, `text-edit`, `hex-edit`, `code-edit` |
+| `command` in every view | `view.help`, `tools.calculator`, `patch.review` |
+| `command` while you read | `file.browse`, `navigate.open-goto`, `search.open`, `search.open-16-bytes`, `search.open-48-bytes`, `search.repeat`, `tools.strings` |
+| `command` while you edit | `edit.undo`, `edit.redo`, and `edit.open-assembly` in Code |
+
+<kbd>F1</kbd> lists your keys together with the others.
+
+## Opening a file
+
+<Settings group="start" />
+
+## How it looks
+
+A shape in this list is `underline`, `bar`, `block`, or a height in percent. A color of the code is a DOS attribute: `26` is
+`1A` in hexadecimal, light green on blue.
+
+<Settings group="look" />
+
+## Text
+
+<Settings group="text" />
+
+## Keys and fields
+
+<Settings group="keys" />
+
+## HEM modules
+
+These fields stand outside the profiles, except the first one. [HEM modules](/hiew/modules/) says where a module runs.
+
+<Settings group="modules" />
+
+## Unsaved changes
+
+These fields stand outside the profiles too. [Save, undo and recover](/guides/saving/) shows what a draft is for.
+
+<Settings group="safety" />
+
+The [settings guide](https://github.com/stokaro/hiewbie/blob/main/docs/settings.md) has the exact rules for each field.
