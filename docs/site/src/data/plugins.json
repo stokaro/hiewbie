@@ -83,7 +83,7 @@
     "extension.banked-map.layout"
    ],
    "needs": [],
-   "recordingKilobytes": 507
+   "recordingKilobytes": 511
   },
   {
    "id": "base64-decoder",
@@ -156,7 +156,7 @@
     "extension.byte-map.open"
    ],
    "needs": [],
-   "recordingKilobytes": 601
+   "recordingKilobytes": 545
   },
   {
    "id": "chip8-decoder",
@@ -263,7 +263,7 @@
     "extension.entropy-map.open"
    ],
    "needs": [],
-   "recordingKilobytes": 493
+   "recordingKilobytes": 501
   },
   {
    "id": "file-diff",
@@ -282,7 +282,7 @@
     "extension.file-diff.compare"
    ],
    "needs": [],
-   "recordingKilobytes": 242
+   "recordingKilobytes": 271
   },
   {
    "id": "file-type",
@@ -329,7 +329,7 @@
     "extension.header-fields.fields"
    ],
    "needs": [],
-   "recordingKilobytes": 337
+   "recordingKilobytes": 336
   },
   {
    "id": "hex-to-bytes",
@@ -442,7 +442,7 @@
     "extension.library-symbols.inspect"
    ],
    "needs": [],
-   "recordingKilobytes": 234
+   "recordingKilobytes": 255
   },
   {
    "id": "mz-header",
@@ -581,7 +581,7 @@
     "extension.png-chunks.inspect"
    ],
    "needs": [],
-   "recordingKilobytes": 188
+   "recordingKilobytes": 212
   },
   {
    "id": "same-bytes",
@@ -619,7 +619,7 @@
     "extension.section-entropy.analyze"
    ],
    "needs": [],
-   "recordingKilobytes": 347
+   "recordingKilobytes": 353
   },
   {
    "id": "tile-pixels",
@@ -638,7 +638,7 @@
     "extension.tile-pixels.tiles"
    ],
    "needs": [],
-   "recordingKilobytes": 394
+   "recordingKilobytes": 418
   },
   {
    "id": "zip-entries",
