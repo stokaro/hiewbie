@@ -77,6 +77,7 @@ const pages = [
   '/guides/names/',
   '/guides/calculator/',
   '/guides/saving/',
+  '/guides/macros/',
   '/plugins/',
   '/plugins/use/',
   '/plugins/first/',

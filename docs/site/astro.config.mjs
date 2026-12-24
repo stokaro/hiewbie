@@ -41,6 +41,7 @@ export default defineConfig({
             { label: 'Name and comment code', slug: 'guides/names' },
             { label: 'Calculate an address', slug: 'guides/calculator' },
             { label: 'Save, undo and recover', slug: 'guides/saving' },
+            { label: 'Repeat keys with a macro', slug: 'guides/macros' },
           ],
         },
         {
