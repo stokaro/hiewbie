@@ -1288,6 +1288,7 @@ try {
     }
 
     # F2 belongs to block export in view and to the assembler in Code edit.
+    $fieldEdge = [string][char]0x2551
     $assemblyBytes = [byte[]](0xb8,1,2,3,4,0xcc,0xc3,0x5a)
     Exercise 'asm-x86.bin' $assemblyBytes {
         Send-Key Enter 13
@@ -1331,7 +1332,7 @@ try {
         Expect-Screen '0F1F00'
         Send-Key F3; Send-Key F2
         Expect-Screen 'CommandSelect: Off'
-        Expect-Screen 'nop [eax]'
+        Expect-Screen "$fieldEdge nop          [eax]"
         Send-Key Escape 27; Send-Key Escape 27
         Expect-Screen '0F1F00' 'EDITMODE'
     } ([byte[]](0x0f,0x1f,0,3,4,0xcc,0xc3,0x5a)) -HexOptions '--arch x86-32 --raw'
@@ -1529,10 +1530,10 @@ try {
 
     Exercise 'asm-mem.bin' ([byte[]](0x0f,0x1f,0,0xcc,0xc3)) {
         Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
-        Expect-Screen 'nop [eax]'
+        Expect-Screen "$fieldEdge nop          [eax]"
         Send-Key Enter 13
-        Expect-Screen 'int3' 'Illegal instruction'
-        Expect-Screen 'CommandSelect: Off' 'nop [eax]'
+        Expect-Screen "$fieldEdge int          3" 'Illegal instruction'
+        Expect-Screen 'CommandSelect: Off' "$fieldEdge nop"
         Send-Key Escape 27
         Expect-Screen 'EDITMODE' 'CommandSelect:'
         Send-Key Escape 27
@@ -1541,7 +1542,7 @@ try {
 
     Exercise 'asm-rip.bin' ([byte[]](0x8b,5,0xfc,0xff,0xff,0xff,0x90,0xcc)) {
         Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
-        Expect-Screen 'mov eax,[rip-0x4]'
+        Expect-Screen "$fieldEdge mov          eax,[rip][-4]"
         Send-Key U 21 $control
         [PromptConsole]::Clipboard('mov eax,[rip][+4]')
         Send-Key V 22 $control
@@ -1562,13 +1563,14 @@ try {
         Send-Key U 21 $control
         [PromptConsole]::Clipboard('jmp 9')
         Send-Key V 22 $control
-        Send-Key P 16 $control
-        Expect-Screen 'Encoding needs 5 bytes. The selected span allows 1.'
         Send-Key Enter 13
-        Expect-Screen 'Encoding needs 5 bytes. The selected span allows 1.'
+        Expect-Screen 'Overwrite the next 4 bytes ?'
         Assert-Unchanged
-        Send-Key W 119
+        Send-Key N 110
+        Expect-Screen "$fieldEdge jmp 9" 'Overwrite the next'
+        Send-Key P 16 $control
         Expect-Screen 'After   E9 04 00 00 00'
+        Assert-Unchanged
         Send-Key OemPlus 43 $shift
         Expect-Screen 'After   E9 04 00 00 00 CC'
         Send-Key P 112

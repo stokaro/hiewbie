@@ -1028,13 +1028,16 @@ impl<S: ByteSource> Ui<S> {
                 let close = render_question(frame, area, &confirmation.message);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
-            Some(Dialog::Assembly(input)) => super::assembly::render_assembly(
-                frame,
-                area,
-                input,
-                self.assembly_select,
-                &self.assembly_history,
-            ),
+            Some(Dialog::Assembly(input)) => {
+                let close = super::assembly::render_assembly(
+                    frame,
+                    area,
+                    input,
+                    self.assembly_select,
+                    &self.assembly_history,
+                );
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            }
             Some(Dialog::MultiSearch(panel)) => panel.render(frame, area),
             Some(Dialog::Replacement(panel)) => panel.render(frame, area),
             Some(Dialog::Search(search)) => {

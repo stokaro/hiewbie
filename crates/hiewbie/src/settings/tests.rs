@@ -74,6 +74,9 @@ fn profile_round_trip_and_cli_overrides_preserve_other_fields() {
     // HIEW 8.63 reads no linker map when it opens a file.
     assert_eq!(builtin.profile.autoload_map, AutoloadNames::Never);
     assert_eq!(classic.autoload_map, AutoloadNames::Ask);
+    // HIEW 8.63 overwrites the bytes after a shorter instruction silently.
+    assert!(!builtin.profile.confirm_longer_instruction);
+    assert!(classic.confirm_longer_instruction);
 }
 
 #[test]
