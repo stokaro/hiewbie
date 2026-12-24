@@ -1,0 +1,51 @@
+---
+title: Plugin reference
+description: The lines of a manifest, the functions that a plugin exports and imports, the records of a report, and the limits.
+---
+
+import PluginReference from '../../../components/PluginReference.astro';
+
+The tables come from the source of hiewbie and from the example plugins. **Details** opens the full contract in the
+repository. [Write your first plugin](/plugins/first/) shows the parts in use.
+
+## The manifest
+
+The first two lines are `hiewbie-extension 4` and `kind=plugin`. The others follow in the order of this table. The lines
+`id`, `name`, `version` and `input` are always there. A manifest has up to 4,096 bytes.
+
+<PluginReference part="manifest" />
+
+Two other kinds of extensions have no code: `kind=operation` and `kind=key-map`. The
+[command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#portable-extensions) describes them.
+
+## Functions of the plugin
+
+hiewbie calls these functions. A plugin also exports its `memory`.
+
+<PluginReference part="exports" />
+
+## Functions of hiewbie
+
+A plugin imports these functions from the module `hiewbie`. It can use only those that a line of its manifest allows.
+Otherwise it does not load. `to` and `from` are addresses in the memory of the plugin.
+
+<PluginReference part="imports" />
+
+## The report
+
+A report is UTF-8 text with one record in a line. Numbers are decimal. Offsets count from the start of the input.
+
+<PluginReference part="records" />
+
+A report has up to 256 KiB, 4,096 findings and 4,096 rows. A label has up to 64 characters, and a message or a row up
+to 120. When one line is wrong, hiewbie refuses the whole report.
+
+## Limits of a run
+
+| | Usual run | With `run=long` |
+| --- | --- | --- |
+| Time | 10 seconds | 10 minutes |
+| Work, in the fuel units of the WebAssembly runtime | 200 million | 200 billion |
+| Memory | 16 MiB | 16 MiB |
+
+A module has up to 1 MiB of code. <kbd>Esc</kbd> stops a run, and the file stays as it was.

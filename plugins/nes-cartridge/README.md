@@ -1,8 +1,9 @@
 # NES cartridge plugin
 
-[nes-cartridge.hxe](nes-cartridge.hxe) is all the NES support that hiewbie
-has. The editor itself contains no NES code: without this file a `.nes` file
-opens as ordinary bytes. The [user guide](../../docs/nes-cartridges.md)
+[nes-cartridge.hxe](nes-cartridge.hxe) opens NES cartridges with their banks,
+CPU addresses, 2A03 code, header screens and tiles. The editor itself contains
+no NES code: without this file a `.nes` file opens as ordinary bytes. The
+[user guide](../../docs/nes-cartridges.md)
 describes the workflow, the qualified mappers and the asset profiles.
 
 The plugin supplies three contribution points of

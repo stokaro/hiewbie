@@ -44,6 +44,16 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Plugins',
+          items: [
+            { label: 'What a plugin can do', slug: 'plugins' },
+            { label: 'Install and run a plugin', slug: 'plugins/use' },
+            { label: 'Write your first plugin', slug: 'plugins/first' },
+            { label: 'Example plugins', slug: 'plugins/gallery' },
+            { label: 'Plugin reference', slug: 'plugins/reference' },
+          ],
+        },
+        {
           label: 'In the repository',
           items: [
             { label: 'Command guide', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/commands.md' },

@@ -1,0 +1,16 @@
+---
+// The plugins for processors and consoles, from src/data/plugins.json.
+import data from '../data/plugins.json';
+import Inline from './Inline.astro';
+
+const source = 'https://github.com/stokaro/hiewbie/blob/main/plugins';
+---
+
+<table>
+  <thead><tr><th scope="col">Plugin</th><th scope="col">What it adds</th></tr></thead>
+  <tbody>
+    {data.ready.map(({ id, name, summary }) => (
+      <tr><td><a href={`${source}/${id}/README.md`}>{name}</a></td><td><Inline parts={summary} /></td></tr>
+    ))}
+  </tbody>
+</table>

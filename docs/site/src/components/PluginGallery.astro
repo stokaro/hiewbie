@@ -1,0 +1,100 @@
+---
+// One group of the example plugins in src/data/plugins.json (scripts/build-plugins.mjs).
+import data from '../data/plugins.json';
+import Inline from './Inline.astro';
+
+interface Props {
+  group: string;
+}
+const group = data.groups.find(({ id }) => id === Astro.props.group);
+if (!group) throw new Error(`There is no group "${Astro.props.group}"`);
+
+const source = 'https://github.com/stokaro/hiewbie/blob/main/examples/plugins';
+const recordings = import.meta.glob<string>('../../../../examples/plugins/*/native-demo.gif', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const recording = (id: string) => {
+  const url = recordings[`../../../../examples/plugins/${id}/native-demo.gif`];
+  if (!url) throw new Error(`The plugin ${id} has no recording`);
+  return url;
+};
+const find = (id: string) => data.plugins.find((plugin) => plugin.id === id)!;
+---
+
+{group.plugins.map(find).map((plugin) => (
+  <article id={plugin.id}>
+    <h3>{plugin.name}</h3>
+    <p><Inline parts={plugin.summary} /></p>
+    <dl>
+      <div><dt>Input</dt><dd>{plugin.input}</dd></div>
+      <div><dt>Runs in</dt><dd>{plugin.surface}</dd></div>
+      {plugin.commands.length > 0 && (
+        <div><dt>Command</dt><dd>{plugin.commands.map((command) => <code>{command}</code>)}</dd></div>
+      )}
+      {plugin.needs.length > 0 && (
+        <div><dt>Needs</dt><dd>{plugin.needs.map((id) => <a href={`#${id}`}>{find(id).name}</a>)}</dd></div>
+      )}
+    </dl>
+    <p class="links">
+      <a href={`${source}/${plugin.id}/${plugin.id}.hxe`}>{plugin.id}.hxe</a>
+      <a href={`${source}/${plugin.id}/README.md`}>Guide<span class="sr-only"> of {plugin.name}</span></a>
+      <a href={`${source}/${plugin.id}/src/lib.rs`}>Source<span class="sr-only"> of {plugin.name}</span></a>
+    </p>
+    <details>
+      <summary>Recording of {plugin.name} ({plugin.recordingKilobytes} KB)</summary>
+      <img src={recording(plugin.id)} alt={`${plugin.name} in the terminal`} loading="lazy" decoding="async" />
+    </details>
+  </article>
+))}
+
+<style>
+  article {
+    margin-block: 1.25rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.4rem;
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  h3 {
+    margin: 0;
+  }
+  dl {
+    display: grid;
+    gap: 0.2rem;
+    margin: 0.75rem 0;
+    font-size: var(--sl-text-sm);
+  }
+  dl div {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    margin: 0;
+  }
+  dt {
+    color: var(--sl-color-gray-3);
+    font-weight: normal;
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    font-size: var(--sl-text-sm);
+  }
+  .links a {
+    margin: 0;
+  }
+  summary {
+    font-size: var(--sl-text-sm);
+    cursor: pointer;
+  }
+  img {
+    margin-top: 0.75rem;
+    width: 100%;
+    height: auto;
+  }
+</style>

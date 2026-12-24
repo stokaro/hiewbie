@@ -6,6 +6,11 @@ on:
       - 'docs/site/**'
       - 'docs/reference/native-document-functions.md'
       - 'docs/reference/native-dialog-functions.md'
+      - 'crates/hiewbie-core/src/extensions.rs'
+      - 'crates/hiewbie-plugin/src/**'
+      - 'examples/first-plugin/**'
+      - 'examples/plugins/**'
+      - 'plugins/**'
       - 'README.md'
       - 'web/assets/**'
       - '.github/workflows/docs-site.yml'
@@ -15,6 +20,11 @@ on:
       - 'docs/site/**'
       - 'docs/reference/native-document-functions.md'
       - 'docs/reference/native-dialog-functions.md'
+      - 'crates/hiewbie-core/src/extensions.rs'
+      - 'crates/hiewbie-plugin/src/**'
+      - 'examples/first-plugin/**'
+      - 'examples/plugins/**'
+      - 'plugins/**'
       - 'README.md'
       - 'web/assets/**'
       - '.github/workflows/docs-site.yml'
@@ -49,6 +59,8 @@ jobs:
         run: npm test
       - name: Compare the key lookup with the inventories
         run: npm run check:keys
+      - name: Compare the plugin gallery and reference with the sources
+        run: npm run check:plugins
       - name: Build the site
         run: npm run build
         env:

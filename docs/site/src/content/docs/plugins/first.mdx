@@ -1,0 +1,134 @@
+---
+title: Write your first plugin
+description: A complete plugin in Rust that counts the selected bytes, from the source to the result in hiewbie.
+---
+
+import { Code, FileTree } from '@astrojs/starlight/components';
+import cargo from '../../../../../../examples/first-plugin/selected-bytes/Cargo.toml?raw';
+import manifest from '../../../../../../examples/first-plugin/selected-bytes/selected-bytes.manifest?raw';
+import source from '../../../../../../examples/first-plugin/selected-bytes/src/lib.rs?raw';
+import Session from '../../../components/Session.astro';
+
+The plugin of this page gets the marked block and says how many bytes it has. The files are also in the repository, in
+[examples/first-plugin/selected-bytes](https://github.com/stokaro/hiewbie/tree/main/examples/first-plugin/selected-bytes).
+The tests of hiewbie build them and run every command below.
+
+## What you need
+
+- [Rust](https://rustup.rs/) 1.85 or later, with the target for WebAssembly:
+
+  <Session id="target" />
+
+- hiewbie and the tool `hxe`, both [built from the repository](/start/install/#build-from-source). In the folder of the
+  repository, this installs the tool:
+
+  ```sh
+  cargo install --locked --path crates/hiewbie-hxe
+  ```
+
+- The [sample](/start/first-session/#get-the-sample) `hello-x86_64.elf`.
+
+## Create the project
+
+Make a folder with three files, and put the sample into it.
+
+<FileTree>
+
+- selected-bytes/
+  - Cargo.toml
+  - selected-bytes.manifest
+  - src/
+    - lib.rs
+
+</FileTree>
+
+`Cargo.toml` asks for a small library. A WebAssembly module has the type `cdylib`.
+
+<Code code={cargo} lang="toml" title="Cargo.toml" />
+
+The manifest tells hiewbie what the plugin is, before any code runs. The lines must have this order.
+
+<Code code={manifest} lang="ini" title="selected-bytes.manifest" />
+
+`input=block` means that the plugin gets the bytes of the marked block. The three lines from `command=` on add the command
+`extension.selected-bytes.count`, which is available when a file is open and a block is marked.
+
+The code has four functions, and hiewbie calls them in this order:
+
+| Call | Answer |
+| --- | --- |
+| `hiewbie_abi()` | The version of the interface |
+| `hiewbie_input(9)` | The address for nine bytes. hiewbie then copies the block there |
+| `hiewbie_analyze(9)` | The length of the report |
+| `hiewbie_output()` | The address of the report |
+
+<Code code={source} lang="rust" title="src/lib.rs" />
+
+A report is text with one record in a line. `M` is a message. The [reference](/plugins/reference/#the-report) has the others.
+
+## Build and pack it
+
+<Session id="build" />
+
+Rust writes `selected_bytes.wasm` with an underscore. `hxe pack` adds the manifest to this module:
+
+<Session id="pack" />
+
+The file `selected-bytes.hxe` is the whole plugin. `hxe info` shows what is in it. The size and the digest of your file
+differ from these:
+
+<Session id="info" />
+
+`hxe validate` checks the file as hiewbie does when it loads one. With `--probe-abi` it also calls `hiewbie_abi`:
+
+<Session id="validate" />
+
+## Run it
+
+Offsets are hexadecimal, and the end is the first byte after the block. So `140:149` has nine bytes, the text
+`Hello, bi` of the sample:
+
+<Session id="run" />
+
+Now the same in the editor:
+
+1. Open the sample with `hiewbie --mode hex hello-x86_64.elf`.
+2. Press <kbd>F11</kbd>, then <kbd>F2</kbd>, type `selected-bytes.hxe` and press <kbd>Enter</kbd>. The plugin is in the
+   list. <kbd>Esc</kbd> closes it.
+3. Mark a block: <kbd>\*</kbd> on the first and on the last byte.
+4. Press <kbd>F1</kbd>, then <kbd>/</kbd>, type `selected-bytes` and press <kbd>Enter</kbd>.
+
+The window shows the same message.
+
+## When the manifest is wrong
+
+Change the line `input=block` to `input=document` and pack again:
+
+<Session id="wrong-input" />
+
+With `input=document` a plugin reads the file itself, with the function `read` of hiewbie. This code does not import that function, so
+the two parts do not fit. `hxe pack` writes no file then, and the one from before stays. Change the line back to `input=block`:
+
+<Session id="right-input" />
+
+## Check a checksum
+
+The next plugin to read is `block-sum`. It asks for a value with an `argument=` line and calculates a checksum. Download
+[block-sum.hxe](https://github.com/stokaro/hiewbie/raw/main/examples/plugins/block-sum/block-sum.hxe) and make a file with nine bytes:
+
+<Session id="checksum-file" />
+
+In PowerShell, use `Set-Content -NoNewline checksum.txt 123456789`. The usual check value of CRC-32 for these nine digits is
+`CBF43926`:
+
+<Session id="checksum" />
+
+Try `0:8` to see that the byte at the end offset does not count, and `sum=Adler-32` for another checksum. Then read
+[its source](https://github.com/stokaro/hiewbie/blob/main/examples/plugins/block-sum/src/lib.rs) and look for the function
+`argument`.
+
+## Next
+
+- [Example plugins](/plugins/gallery/) by what they do
+- [Plugin reference](/plugins/reference/): all lines, functions and records
+- [hxe](https://github.com/stokaro/hiewbie/blob/main/docs/hxe.md): all options of the tool

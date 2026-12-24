@@ -1,0 +1,82 @@
+---
+// One table of the plugin reference, from src/data/plugins.json.
+import data from '../data/plugins.json';
+import Inline from './Inline.astro';
+
+interface Props {
+  part: 'manifest' | 'exports' | 'imports' | 'records';
+}
+const { part } = Astro.props;
+const repository = 'https://github.com/stokaro/hiewbie/blob/main/';
+type Parts = { text?: string; code?: string; href?: string }[];
+type Row = { term: string; id?: string; second?: Parts; does: Parts; more?: string; usedBy?: { id: string; path: string }[] };
+const id = (name: string) => `${part}-${name.replaceAll('_', '-')}`;
+const tables: Record<Props['part'], { head: string[]; rows: Row[] }> = {
+  manifest: {
+    head: ['Line and value', 'What it does'],
+    rows: data.manifest.map(({ key, value, ...rest }) => ({ term: `${key}=`, id: id(key), second: value, ...rest })),
+  },
+  exports: {
+    head: ['Function and when it is needed', 'What it does'],
+    rows: data.exports.map(({ name, signature, required, ...rest }) => ({ term: signature, id: id(name), second: required, ...rest })),
+  },
+  imports: {
+    head: ['Function and what allows it', 'What it does'],
+    rows: data.imports.map(({ name, signature, needs, ...rest }) => ({ term: signature, id: id(name), second: needs, ...rest })),
+  },
+  records: { head: ['Line', 'Meaning'], rows: data.records.map(({ form, ...rest }) => ({ term: form, ...rest })) },
+};
+// Every plugin has the first lines of a manifest and three of the functions.
+const common = data.plugins.length;
+const { head, rows } = tables[part];
+const shown = 3;
+---
+
+<table>
+  <thead><tr>{head.map((name) => <th scope="col">{name}</th>)}</tr></thead>
+  <tbody>
+    {rows.map(({ term, id, second, does, more, usedBy = [] }) => (
+      <tr id={id}>
+        <td>
+          <code>{term}</code>
+          {second && <span class="second"><Inline parts={second} /></span>}
+        </td>
+        <td>
+          <Inline parts={does} />
+          {more && <>{' '}<a href={`${repository}docs/${more}`}>Details<span class="sr-only"> of {term}</span></a></>}
+          {usedBy.length > 0 && usedBy.length < common && (
+            <span class="second">
+              In {usedBy.slice(0, shown).map(({ id, path }, index) => (
+                <>{index > 0 && ', '}<a href={`${repository}${path}`}>{id}</a></>
+              ))}{usedBy.length > shown && ` and ${usedBy.length - shown} more`}
+            </span>
+          )}
+        </td>
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+<style>
+  table {
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+    font-size: var(--sl-text-sm);
+  }
+  th:first-child {
+    width: 40%;
+  }
+  td {
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+  tr {
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  .second {
+    display: block;
+    margin-top: 0.35rem;
+    color: var(--sl-color-gray-3);
+  }
+</style>

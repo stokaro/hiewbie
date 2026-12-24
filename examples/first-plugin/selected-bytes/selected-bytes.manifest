@@ -1,0 +1,10 @@
+hiewbie-extension 4
+kind=plugin
+id=selected-bytes
+name=Count the selected bytes
+version=1.0.0
+input=block
+command=count:-:Count bytes:Count the bytes of the marked block
+placement=count:index,main,context
+applies=count:document,block
+help=Shows how many bytes the marked block has.

@@ -421,5 +421,126 @@
     "bytes": "48656C6C6F"
    }
   }
+ },
+ "plugin-run": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "copies": [
+   "examples/plugins/block-sum/block-sum.hxe"
+  ],
+  "steps": [
+   {
+    "id": "path",
+    "keys": [
+     "F11",
+     "F2",
+     "\"block-sum.hxe"
+    ]
+   },
+   {
+    "id": "loaded",
+    "keys": [
+     "Enter",
+     "Down",
+     "Down"
+    ]
+   },
+   {
+    "id": "mark",
+    "keys": [
+     "Esc",
+     "F5",
+     "\"140",
+     "Enter",
+     "*",
+     "F5",
+     "\"148",
+     "Enter",
+     "*"
+    ]
+   },
+   {
+    "id": "index",
+    "keys": [
+     "F1",
+     "/",
+     "\"checksum"
+    ]
+   },
+   {
+    "id": "form",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "result",
+    "keys": [
+     "Enter"
+    ]
+   }
+  ]
+ },
+ "plugin-review": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "copies": [
+   "examples/plugins/int3-to-nop/int3-to-nop.hxe"
+  ],
+  "steps": [
+   {
+    "id": "mark",
+    "keys": [
+     "F5",
+     "\"111",
+     "Enter",
+     "*",
+     "F5",
+     "\"118",
+     "Enter",
+     "*"
+    ]
+   },
+   {
+    "id": "int3",
+    "keys": [
+     "Alt+F2",
+     "\"cc",
+     "Enter",
+     "F9"
+    ]
+   },
+   {
+    "id": "loaded",
+    "keys": [
+     "F11",
+     "F2",
+     "\"int3-to-nop.hxe",
+     "Enter"
+    ]
+   },
+   {
+    "id": "review",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "applied",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "saved",
+    "keys": [
+     "F9"
+    ]
+   }
+  ]
  }
 }

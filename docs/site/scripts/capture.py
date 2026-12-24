@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -120,17 +121,27 @@ def runs(cells: list[tuple[str, int, int]]) -> list[list]:
     return joined
 
 
-def without_version(cells: list[tuple[str, int, int]]) -> list[tuple[str, int, int]]:
-    """Blank the version in the title, so a release does not change the figures."""
-    version = re.search(r"hiewbie( \d+\.\d+\.\d+)", "".join(cell[0] for cell in cells))
-    if version:
-        for column in range(*version.span(1)):
-            cells[column] = (" ", *cells[column][1:])
+# What a release or another computer changes: the version in the title, and the
+# two folders of the list of extensions. The second one is in the lower border.
+CHANGING = (
+    (re.compile(r"hiewbie( \d+\.\d+\.\d+)"), " "),
+    (re.compile(r"║ No HEM modules( in .*?)║"), " "),
+    (re.compile(r"╚═*([^═╝]+extensions)═*╝"), "═"),
+)
+
+
+def without_host(cells: list[tuple[str, int, int]]) -> list[tuple[str, int, int]]:
+    """Fill the text that differs between computers, so the figures stay the same."""
+    text = "".join(cell[0] for cell in cells)
+    for pattern, filler in CHANGING:
+        if match := pattern.search(text):
+            for column in range(*match.span(1)):
+                cells[column] = (filler, *cells[column][1:])
     return cells
 
 
 def frame_text(session: pty_smoke.PtySession) -> str:
-    rows = [runs(without_version(row)) for row in screen(bytes(session.output))]
+    rows = [runs(without_host(row)) for row in screen(bytes(session.output))]
     return json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")).replace("]],[[", "]],\n[[") + "\n"
 
 
@@ -170,8 +181,16 @@ def walk(binary: Path, name: str, tour: dict, check: bool) -> list[str]:
         sample = Path(made.stdout.strip())
         if "file" in tour:
             sample = sample.rename(directory / tour["file"])
+        for source in tour.get("copies", []):
+            shutil.copy(ROOT / source, directory)
         pty_smoke.WIDTH, pty_smoke.HEIGHT = WIDTH, HEIGHT
-        settings = {"XDG_CONFIG_HOME": f"{directory}/config", "XDG_STATE_HOME": f"{directory}/state"}
+        settings = {
+            "XDG_CONFIG_HOME": f"{directory}/config",
+            "XDG_STATE_HOME": f"{directory}/state",
+            # The list of extensions says when the helper for HEM modules is
+            # missing. No tour runs it, so any file will do.
+            "HIEWBIE_HEM_HOST": str(binary),
+        }
         with pty_smoke.PtySession(
             binary,
             sample,
