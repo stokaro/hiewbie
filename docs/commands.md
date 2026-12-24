@@ -3565,6 +3565,13 @@ command line show the text of the plugin.
 | [`sparc`](../plugins/sparc/README.md) | SPARC V8, V8+ and V9 |
 | [`superh`](../plugins/superh/README.md) | SuperH SH-1 to SH-4A, SH-2A and the DSP models |
 
+IA-64 packs three instructions into a bundle of 16 bytes with one address. Code
+shows the address in the first row of the bundle and joins its rows with a
+bracket. The title and the name prompt show the address of the bundle plus the
+number of the instruction, from 0: `.00401002` is the third one. Goto in Code
+takes the same form, and also the address of any other byte of a row. In Edit
+and with file offsets the title shows the offset of the byte.
+
 In a 64-bit PowerPC file the entry point and the function symbols can be
 addresses of function descriptors, which are data. So are the entry point and
 the exported functions of a PE or TE image for IA-64. With or without the
@@ -4785,7 +4792,10 @@ instruction that may continue past a window is decoded again at the start of
 the next one. Each row has the file offset, the address, the bytes, the text
 or the mark of Code, `delay slot` for such an instruction, and the static
 targets; JSON has the status by name, the operand spans, `delay_slot`
-(`always` or `conditional`) and `profile_from_header`. The
+(`always` or `conditional`) and `profile_from_header`. For IA-64 only the first
+row of a bundle has an address, `--address` can name a slot as in Code, and
+JSON has `bundle` with the `address` of the bundle, the `slot`, its `first_bit`
+and its number of `bits`. The
 last line says why decoding ended: the count, the end of the file, of the
 address space or of the map's range.
 

@@ -1862,18 +1862,30 @@ checks it at 80×25 and 100×35.
 approved IA-64 decoding itself in [H21-11](#h21-11); this entry is about the
 form of its rows. Load the [`ia64` plugin](../plugins/ia64/README.md) and open
 an ELF, PE or TE file for IA-64 in Code. HIEW 8.63 has no decoder for it. Hiewbie
-shows a row for each slot of a bundle, at the bundle's offsets 0, 6 and
-12, in the syntax of GNU objdump. The unit of the slot is in front, as in
-`M ld8 r14=[r12],8`, and `;;` at the end is a stop. In a PE or TE image, Entry
+shows a row for each slot of a bundle in the syntax of GNU objdump. The unit of
+the slot is in front, as in `M ld8 r14=[r12],8`, and `;;` at the end is a stop. In a PE or TE image, Entry
 in Code follows the function descriptor, as it does for PowerPC
 ([DEC-07](#dec-07)).
 [`ia64_code_shows_a_row_for_each_slot_and_follows_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
-The owner approved a row for each instruction and asked for a visible bundle:
-only its first row has an address, the bundles are apart, and the bytes do not
-look as if they belonged to one instruction. The offsets 6 and 12 are not
-addresses of instructions. Hiewbie still shows them ([#1250](https://github.com/stokaro/hiewbie/issues/1250)).
+The owner approved a row for each instruction and asked for a visible bundle
+([#1250](https://github.com/stokaro/hiewbie/issues/1250)): only its first row
+has an address, the bundles are apart, and the bytes do not look as if they
+belonged to one instruction.
+
+**Pending** is the way to draw it. A bracket in the cell in front of the bytes
+joins the rows of a bundle, so all rows of the screen show instructions. The
+owner's sketch had an empty row between two bundles. Each row starts at the
+byte with the first bit of its slot, 0, 5 and 10 bytes from the start of the
+bundle. The title, Goto and the name prompt use the address of the bundle plus
+the slot, such as `.00401002`, as GDB and ELF relocations do.
+[`ia64_code_names_an_instruction_by_its_bundle_and_slot`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks the addresses,
+[`a_bundle_at_the_edge_of_the_screen_keeps_its_rows`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+the edges of the screen, and
+[`a_bundle_keeps_its_bytes_in_edit_and_its_names`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+Edit and names.
 
 ## DEC-16
 

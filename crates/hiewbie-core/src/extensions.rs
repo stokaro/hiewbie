@@ -16,10 +16,11 @@ use crate::address_map::MAX_FORMAT_LABEL;
 use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
 use crate::instructions::{
-    ContributedArchitecture, ContributedName, ContributedProfile, MAX_ADDRESS_BITS,
-    MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_DECODER_PROFILES, MAX_DECODER_PROFILES_2, MAX_DECODERS,
-    MAX_INSTRUCTION_BYTES, MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS, MIN_ADDRESS_BITS,
-    MachineBinding, MachineFacts, MachineFormat, valid_local_id,
+    BundleLayout, ContributedArchitecture, ContributedName, ContributedProfile, MAX_ADDRESS_BITS,
+    MAX_BUNDLE_SLOTS, MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_DECODER_PROFILES,
+    MAX_DECODER_PROFILES_2, MAX_DECODERS, MAX_INSTRUCTION_BYTES, MAX_LOCAL_ID_BYTES,
+    MAX_MACHINE_BINDINGS, MIN_ADDRESS_BITS, MachineBinding, MachineFacts, MachineFormat, SlotBits,
+    valid_local_id,
 };
 use crate::patch::hex;
 use crate::{
@@ -659,6 +660,8 @@ pub struct DecoderDeclaration {
     /// `odd=<decoder>:<decoder>`, version 2: the ids of the decoders whose
     /// code has odd addresses.
     pub odd: Vec<String>,
+    /// `bundle=<decoder>:<bytes>:<first bit>+<bits>,...`, version 2.
+    pub bundle: Option<BundleLayout>,
 }
 
 /// An address space: `address-space=<id>:<name>:<address bits>`.
@@ -1331,6 +1334,7 @@ impl AnalysisManifest {
                         .iter()
                         .find(|other| other.odd.contains(&decoder.id))
                         .and_then(|other| ContributedName::architecture(&self.id, &other.id)),
+                    bundle: decoder.bundle.clone(),
                 })
             })
             .collect()
@@ -2336,7 +2340,7 @@ fn small_number(text: &str) -> Option<u16> {
 
 /// Read the `contributes=` lines and the lines of each declared point, in
 /// this order: `contributes=`, `decoder=`, `cpu=`, `machine=`, `odd=`,
-/// `address-space=`, `code=`, `label=`.
+/// `bundle=`, `address-space=`, `code=`, `label=`.
 fn parse_contributions<'a>(
     line: &mut Option<&'a str>,
     lines: &mut std::str::Lines<'a>,
@@ -2488,6 +2492,17 @@ fn parse_contributions<'a>(
             )));
         }
         parse_odd(text, &mut contributions.decoders)
+            .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
+    }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("bundle=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        if decoder_version.is_none_or(|version| version < 2) {
+            return Err(manifest_error(&format!(
+                "{named}: a bundle= line needs contributes=decoder@2 before it"
+            )));
+        }
+        parse_bundle(text, &mut contributions.decoders)
             .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
     }
     while let Some(text) = line.and_then(|line| line.strip_prefix("address-space=")) {
@@ -2702,7 +2717,68 @@ fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String>
         profiles: Vec::new(),
         machines: Vec::new(),
         odd: Vec::new(),
+        bundle: None,
     })
+}
+
+/// Read `<decoder>:<bytes>:<first bit>+<bits>,...` and add the layout to the
+/// decoder.
+fn parse_bundle(text: &str, decoders: &mut [DecoderDeclaration]) -> Result<(), String> {
+    const FORM: &str = "expected bundle=<decoder>:<bytes>:<first bit>+<bits>,...";
+    let mut fields = text.split(':');
+    let (Some(id), Some(bytes), Some(slots), None) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        return Err(FORM.into());
+    };
+    let decoder = decoders
+        .iter_mut()
+        .find(|decoder| decoder.id == id)
+        .ok_or("a bundle= line names the id of a decoder= line before it")?;
+    if decoder.bundle.is_some() {
+        return Err("a decoder has one bundle= line".into());
+    }
+    let bytes = small_number(bytes)
+        .and_then(|bytes| u8::try_from(bytes).ok())
+        .filter(|bytes| bytes.is_power_of_two() && *bytes == decoder.longest)
+        .ok_or("a bundle has 2, 4, 8, 16 or 32 bytes, as many as the longest instruction")?;
+    let mut layout = BundleLayout {
+        bytes,
+        slots: Vec::new(),
+    };
+    for slot in slots.split(',') {
+        let (first, count) = slot.split_once('+').ok_or(FORM)?;
+        let first = if first == "0" {
+            Some(0)
+        } else {
+            small_number(first)
+        };
+        let (Some(first), Some(count)) = (first, small_number(count)) else {
+            return Err(FORM.into());
+        };
+        let slot = SlotBits { first, count };
+        let fits = match layout.slots.last() {
+            None => slot.byte() == 0,
+            Some(before) => first >= before.end() && slot.byte() > before.byte(),
+        };
+        if !fits
+            || first
+                .checked_add(count)
+                .is_none_or(|end| end > 8 * u16::from(bytes))
+        {
+            return Err(
+                "the slots of a bundle are in order, do not overlap, and each starts in \
+                 another byte, the first one in byte 0"
+                    .into(),
+            );
+        }
+        layout.slots.push(slot);
+    }
+    if !(2..=MAX_BUNDLE_SLOTS).contains(&layout.slots.len()) {
+        return Err(format!("a bundle has 2 to {MAX_BUNDLE_SLOTS} slots"));
+    }
+    decoder.bundle = Some(layout);
+    Ok(())
 }
 
 /// What a module wants to change, before the host checks it.
@@ -4348,6 +4424,68 @@ mod tests {
                 .unwrap_err();
         assert!(
             error.contains("odd=a:b: an odd= line needs contributes=decoder@2 before it"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_bundle_line_gives_a_decoder_its_slots() {
+        let toy = "contributes=decoder@2\ndecoder=toy:Toy:8:4:64\n\
+                   decoder=other:Other:4:4:64\n";
+        let manifest = parsed(&format!("{toy}bundle=toy:8:0+30,30+34\n")).unwrap();
+        let architectures = manifest.architectures();
+        let layout = architectures[0].bundle.as_ref().unwrap();
+        assert_eq!(layout.bytes, 8);
+        assert_eq!(
+            layout.slots,
+            [
+                SlotBits {
+                    first: 0,
+                    count: 30
+                },
+                SlotBits {
+                    first: 30,
+                    count: 34
+                },
+            ]
+        );
+        assert_eq!(architectures[1].bundle, None);
+
+        let order = "the slots of a bundle are in order, do not overlap";
+        let form = "expected bundle=<decoder>:<bytes>:<first bit>+<bits>,...";
+        let size = "a bundle has 2, 4, 8, 16 or 32 bytes, as many as the longest";
+        for (line, expected) in [
+            ("bundle=toy:8", form),
+            ("bundle=toy:8:0+30,30+34:", form),
+            ("bundle=toy:8:0-30", form),
+            ("bundle=toy:8:0+30,30+0", form),
+            ("bundle=toy:8:00+30,30+34", form),
+            (
+                "bundle=none:8:0+30,30+34",
+                "names the id of a decoder= line",
+            ),
+            ("bundle=toy:4:0+16,16+16", size),
+            ("bundle=toy:6:0+16,16+16", size),
+            ("bundle=other:8:0+30,30+34", size),
+            ("bundle=toy:8:8+30,38+20", order),
+            ("bundle=toy:8:0+30,29+34", order),
+            ("bundle=toy:8:0+2,2+30", order),
+            ("bundle=toy:8:0+30,30+35", order),
+            ("bundle=toy:8:0+30,30+65535", order),
+            ("bundle=toy:8:0+64", "a bundle has 2 to 8 slots"),
+            (
+                "bundle=toy:8:0+30,30+34\nbundle=toy:8:0+30,30+34",
+                "a decoder has one bundle= line",
+            ),
+        ] {
+            let error = parsed(&format!("{toy}{line}\n")).unwrap_err();
+            assert!(error.contains(expected), "{line}: {error}");
+        }
+        let error =
+            parsed("contributes=decoder@1\ndecoder=toy:Toy:8:4:64\nbundle=toy:8:0+30,30+34\n")
+                .unwrap_err();
+        assert!(
+            error.contains("a bundle= line needs contributes=decoder@2 before it"),
             "{error}"
         );
     }

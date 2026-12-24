@@ -39,8 +39,8 @@ use hiewbie_core::instructions::{
 use hiewbie_core::formats::Endian;
 
 use crate::{
-    Access, DEADLINE_ATTEMPTS, DecodeCall, DecoderCall, DocumentInfo, MAX_DECODE_FUEL,
-    MAX_DECODE_TIME, Plugin, ProfileCall, Rejection, no_document,
+    Access, DecodeCall, DecoderCall, DocumentInfo, MAX_DECODE_FUEL, MAX_DECODE_TIME, Plugin,
+    ProfileCall, Rejection, no_document, within_deadline,
 };
 
 /// The most bytes that one batch decodes: the most instructions of the
@@ -55,8 +55,17 @@ impl Plugin {
     }
 
     /// Decode one batch on this thread. `clock` gives a monotonic time; the
-    /// batch fails when it passes [`MAX_DECODE_TIME`] between fuel slices.
+    /// batch fails when each of [`DEADLINE_ATTEMPTS`](crate::DEADLINE_ATTEMPTS)
+    /// runs passes [`MAX_DECODE_TIME`] between fuel slices.
     pub fn decode(
+        &self,
+        request: &DecodeRequest<'_>,
+        clock: fn() -> Duration,
+    ) -> Result<Vec<ContributedInstruction>, Rejection> {
+        within_deadline(|| self.decode_once(request, clock))
+    }
+
+    fn decode_once(
         &self,
         request: &DecodeRequest<'_>,
         clock: fn() -> Duration,
@@ -101,6 +110,15 @@ impl Plugin {
     /// Ask the plugin for the CPU profile of a file that a `machine=` line
     /// claims, for its decoder or for one that an `odd=` line names.
     pub fn choose_profile(
+        &self,
+        architecture: &ContributedArchitecture,
+        facts: &MachineFacts,
+        clock: fn() -> Duration,
+    ) -> Result<ProfileChoice, Rejection> {
+        within_deadline(|| self.choose_profile_once(architecture, facts, clock))
+    }
+
+    fn choose_profile_once(
         &self,
         architecture: &ContributedArchitecture,
         facts: &MachineFacts,
@@ -348,19 +366,6 @@ pub(crate) fn parse_reply(
     Ok(instructions)
 }
 
-/// Run a decoder call again when it ran out of time. A busy computer can stop
-/// the thread for longer than the deadline, and a search makes thousands of
-/// calls. The fuel of each call still limits the work of a slow plugin.
-fn within_deadline<T>(call: impl Fn() -> Result<T, Rejection>) -> Result<T, String> {
-    let mut attempt = 1;
-    loop {
-        match call() {
-            Err(Rejection::Deadline(_)) if attempt < DEADLINE_ATTEMPTS => attempt += 1,
-            result => return result.map_err(|rejection| rejection.to_string()),
-        }
-    }
-}
-
 /// The decoders of the loaded plugins, for [`hiewbie_core::Editor::set_decoders`].
 pub struct PluginDecoders {
     plugins: Vec<Arc<Plugin>>,
@@ -411,7 +416,9 @@ impl Decoders for PluginDecoders {
 
     fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String> {
         let plugin = self.plugin(request.architecture)?;
-        within_deadline(|| plugin.decode(request, self.clock))
+        plugin
+            .decode(request, self.clock)
+            .map_err(|rejection| rejection.to_string())
     }
 
     fn profile(
@@ -420,7 +427,9 @@ impl Decoders for PluginDecoders {
         facts: &MachineFacts,
     ) -> Result<ProfileChoice, String> {
         let plugin = self.plugin(architecture)?;
-        within_deadline(|| plugin.choose_profile(architecture, facts, self.clock))
+        plugin
+            .choose_profile(architecture, facts, self.clock)
+            .map_err(|rejection| rejection.to_string())
     }
 }
 

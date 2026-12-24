@@ -29,7 +29,10 @@ use hiewbie_core::address_map::{
     MapRequest, MapSlot, MapVector, RangeAccess, check_map,
 };
 
-use crate::{Access, DocumentInfo, MAX_MAP_FUEL, MAX_MAP_TIME, MapCall, Plugin, Reader, Rejection};
+use crate::{
+    Access, DocumentInfo, MAX_MAP_FUEL, MAX_MAP_TIME, MapCall, Plugin, Reader, Rejection,
+    within_deadline,
+};
 
 impl Plugin {
     /// The address space that the `address-space=` line declares.
@@ -40,8 +43,18 @@ impl Plugin {
 
     /// Ask the plugin for its map of the document on this thread. `document`
     /// serves its reads; `clock` gives a monotonic time, and the call fails
-    /// when it passes [`MAX_MAP_TIME`] between fuel slices.
+    /// when each of [`DEADLINE_ATTEMPTS`](crate::DEADLINE_ATTEMPTS) runs
+    /// passes [`MAX_MAP_TIME`] between fuel slices.
     pub fn map(
+        &self,
+        request: &MapRequest<'_>,
+        document: &mut Reader<'_>,
+        clock: fn() -> Duration,
+    ) -> Result<AddressMap, Rejection> {
+        within_deadline(|| self.map_once(request, document, clock))
+    }
+
+    fn map_once(
         &self,
         request: &MapRequest<'_>,
         document: &mut Reader<'_>,

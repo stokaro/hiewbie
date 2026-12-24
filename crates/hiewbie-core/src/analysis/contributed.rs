@@ -14,10 +14,10 @@ use std::sync::Arc;
 use super::{Analysis, CodeRow, ObjectLink, RAW_ADDRESS_OVERFLOW, retarget};
 use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
-    AddressOperand, BranchTarget, ContributedArchitecture, ContributedInstruction, ContributedName,
-    CpuProfile, DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, MAX_ROW_BYTES,
-    MachineFacts, ProfileChoice, StaticTarget, TargetKind, check_batch, contributed_decoded,
-    mapped_data,
+    AddressOperand, BranchTarget, BundleLayout, ContributedArchitecture, ContributedInstruction,
+    ContributedName, CpuProfile, DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS,
+    MAX_ROW_BYTES, MachineFacts, ProfileChoice, StaticTarget, TargetKind, check_batch,
+    contributed_decoded, mapped_data,
 };
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
@@ -351,6 +351,14 @@ impl Analysis {
                 .map_or(1, |architecture| usize::from(architecture.alignment)),
             _ => mode.alignment(),
         }
+    }
+
+    /// The bundles of the code that `mode` decodes, if it has any.
+    pub(crate) fn bundle_layout(&self, mode: Option<DecodeMode>) -> Option<&BundleLayout> {
+        let Some(DecodeMode::Contributed(name)) = mode else {
+            return None;
+        };
+        self.contributed.architecture(name)?.bundle.as_ref()
     }
 
     /// The index of the selected profile in the architecture's declaration.
@@ -736,9 +744,12 @@ impl Analysis {
             let Some(address) = address.filter(|address| architecture.contains(*address)) else {
                 return Ok((starts.end, None));
             };
-            let misalignment = address % step;
-            if misalignment != 0 {
-                at += (step - misalignment) as usize;
+            let start = match &architecture.bundle {
+                Some(bundle) if !bytewise => bundle.next_row(address),
+                _ => address.next_multiple_of(step),
+            };
+            if start != address {
+                at += (start - address) as usize;
                 continue;
             }
             if !decoded.contains_key(&at) {

@@ -216,14 +216,42 @@ A step back in Code decodes from up to eight longest instructions earlier and
 takes the last row that ends at the current one. When no start reaches it, the
 step is the alignment, as in version 1.
 
-IA-64 needs no new version (#914). Its code is a sequence of bundles: 16 bytes
-with a template and three instruction slots of 41 bits. Each slot is a row, at
-the bundle's offsets 0, 6 and 12, and the longest instruction of the manifest is
-the bundle. For the second and the third slot the module reads the template and
-the first bits from the bytes before the address. The rows, steps, targets and
-references then work as for other instruction sets. One row for the whole bundle
-was the alternative. But a row has a key for one target, a bundle can have three
-branches, and the text of three instructions does not fit in 80 columns.
+#### Bundles
+
+IA-64 code is a sequence of bundles (#914): 16 bytes with a template and three
+instruction slots of 41 bits. Only the bundle has an address. A plugin declares
+such code with a line after the `odd=` lines (#1250):
+
+```text
+decoder=ia64:IA-64:16:2:64
+bundle=ia64:16:5+41,46+41,87+41
+```
+
+`bundle=<decoder>:<bytes>:<first bit>+<bits>,...` gives the size of a bundle,
+which is a power of two and the longest instruction of the decoder, and its 2 to
+8 slots. The bits count from bit 0 of the first byte. The slots are in order and
+do not overlap, and each one starts in another byte, the first one in byte 0. A
+bundle starts at an address that is a multiple of its size.
+
+Each slot is a row that starts at the byte with its first bit, here at the
+bundle's offsets 0, 5 and 10. An instruction can take several slots, but it
+cannot end behind its bundle. The bytes at a border hold bits of two slots, so
+the module reads one byte behind a row, and for a later slot it reads the
+template and the first bits from the bytes before the address.
+
+The host needs no other rule for these instruction sets. Code shows the address
+in the first row of a bundle only and joins its rows with a bracket. The title,
+Goto, the name prompt and the headless listing use the address of the bundle
+plus the number of the slot, from 0, as GDB and the relocations of ELF do. Goto
+also takes the address of any other byte and goes to its row. Code opened at a
+byte inside a row starts at the bundle. JSON has the slot and its bits in
+`bundle`.
+
+The layout is in the manifest and not in the reply, because Goto, the title and
+a step back need it for bytes that are not decoded yet. One row for the whole
+bundle was the alternative. But a row has a key for one target, a bundle can
+have three branches, and the text of three instructions does not fit in 80
+columns.
 
 The cost is the same as in version 1: a fresh instance with 20 million fuel
 and 100 ms for each call of either export, and no host calls.
@@ -710,13 +738,14 @@ Each call runs under the existing fuel, time and memory limits of ADR 0008.
 Decoder calls get a smaller budget, 20 million fuel and 100 ms per batch
 (`MAX_DECODE_FUEL` and `MAX_DECODE_TIME`), because Code calls them while the
 user scrolls. Each batch runs in a fresh instance and cannot call the host.
-A busy computer can stop the thread for longer than 100 ms, so a call that ran
-out of time runs again, up to three times (`DEADLINE_ATTEMPTS`), before the
-plugin stops. The fuel limits its work in any case.
 A map call gets 50 million fuel and 500 ms (`MAX_MAP_FUEL` and
-`MAX_MAP_TIME`) and may only read the document and the context. Each call of a
-format view and of a pixels view gets 50 million fuel and 1 second
-(`MAX_SCREEN_FUEL` and `MAX_SCREEN_TIME`).
+`MAX_MAP_TIME`) and may only read the document and the context.
+A busy computer can stop the thread for longer than these times, so a decoder
+or map call that ran out of time runs again, up to three times
+(`DEADLINE_ATTEMPTS`), before the plugin stops. This is the same in the editor,
+in the command line and in the browser. The fuel limits the work in any case.
+Each call of a format view and of a pixels view gets 50 million fuel and
+1 second (`MAX_SCREEN_FUEL` and `MAX_SCREEN_TIME`).
 Replies are limited to 256 KiB.
 Results carry the document revision they were computed for, and the host
 discards results for an older revision.

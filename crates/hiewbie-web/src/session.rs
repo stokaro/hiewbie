@@ -6359,7 +6359,18 @@ impl<S: ByteSource> Session<S> {
             .map(|row| {
                 let instruction = &row.instruction;
                 let (visible_address, _) = self.editor.presentation_address(row.offset);
+                let bundle = self.editor.bundle_row(&row);
                 let address = format_address(visible_address, 8);
+                let address = match bundle {
+                    // Only the first row of a bundle has an address.
+                    Some(bundle) if bundle.slot > 0 => " ".repeat(address.len()),
+                    _ => address,
+                };
+                let joint = bundle.map_or(' ', |bundle| match (bundle.slot, bundle.last) {
+                    (0, _) => '┌',
+                    (_, false) => '│',
+                    (_, true) => '└',
+                });
                 let label = row
                     .branch_number
                     .and_then(|index| index.checked_sub(1).and_then(|i| BRANCH_LABELS.get(i)))
@@ -6382,7 +6393,7 @@ impl<S: ByteSource> Session<S> {
                 };
                 let context = if row.thumb_it_unknown { "IT? " } else { "" };
                 let line = format!(
-                    " {address}: {bytes:<16} {label}  {context}{}",
+                    " {address}:{joint}{bytes:<16} {label}  {context}{}",
                     self.editor.code_text(&row)
                 );
                 vec![cell(line, style).at(row.offset.get(), PointerColumn::Byte)]
@@ -6786,9 +6797,13 @@ mod tests {
             "B br.call.sptk.many b0={:#x} ;;",
             images::PE_CODE + images::IA64_FUNCTION
         );
+        assert_eq!(frame.address_copy.as_deref(), Some(".00000000`00401000"));
         for expected in [
+            "00401000:┌0100190A80 ",
             "M alloc r32=ar.pfs,6,5,0",
+            "         :│0510020062 ",
             "I adds r12=-16,r12 ;;",
+            "         :└949A785634124000 ",
             "X movl r2=0x123456789abcdef0 ;;",
             "M (p06) st8.rel [r15]=r14,-8",
             "F fma.d.s0 f8=f9,f10,f11",

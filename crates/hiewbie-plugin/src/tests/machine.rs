@@ -2,7 +2,6 @@
 //! and its profile. The `toy-machine` test plugin decodes an instruction set
 //! that no real file uses.
 
-use std::cell::Cell;
 use std::sync::Arc;
 
 use hiewbie_core::extensions::{
@@ -454,22 +453,9 @@ fn a_bytewise_reference_search_decodes_at_every_byte() {
 
 #[test]
 fn a_reference_search_repeats_a_late_call_and_stops_at_the_time_limit() {
-    thread_local! {
-        /// The time in milliseconds, and how many calls are late.
-        static CLOCK: Cell<(u64, usize)> = const { Cell::new((0, 0)) };
-    }
-    /// A late decoder call reads the clock twice, 200 ms apart.
-    fn clock() -> Duration {
-        let (mut now, late) = CLOCK.get();
-        if late > 0 {
-            now += 200;
-        }
-        CLOCK.set((now, late.saturating_sub(1)));
-        Duration::from_millis(now)
-    }
     let open = || {
         let mut editor = open(referring().to_vec(), Vec::new(), 0);
-        let decoders = PluginDecoders::new([toy()], clock).unwrap();
+        let decoders = PluginDecoders::new([toy()], late_clock).unwrap();
         let name = decoders.architectures()[0].name;
         editor.set_decoders(Some(Arc::new(decoders)));
         editor
@@ -486,13 +472,13 @@ fn a_reference_search_repeats_a_late_call_and_stops_at_the_time_limit() {
 
     // The last attempt is in time.
     let mut editor = open();
-    CLOCK.set((0, 2 * (DEADLINE_ATTEMPTS - 1)));
+    set_late_runs(DEADLINE_ATTEMPTS - 1);
     assert_eq!(references(&mut editor, 4096), expected);
-    assert_eq!(CLOCK.get().1, 0);
+    assert_eq!(late_reads(), 0);
 
     // No attempt is in time: the list says why it is not complete.
     let mut editor = open();
-    CLOCK.set((0, 2 * DEADLINE_ATTEMPTS));
+    set_late_runs(DEADLINE_ATTEMPTS);
     editor
         .dispatch(Command::OpenReferenceList {
             scope: None,
@@ -503,7 +489,7 @@ fn a_reference_search_repeats_a_late_call_and_stops_at_the_time_limit() {
         editor.step_reference_list(4096).unwrap(),
         ReferenceListProgress::Incomplete
     );
-    assert_eq!(CLOCK.get().1, 0);
+    assert_eq!(late_reads(), 0);
     let list = editor.reference_list().unwrap();
     assert!(list.hits().is_empty());
     assert_eq!(
@@ -549,6 +535,7 @@ fn contributions() -> Contributions {
                 profile: None,
             }],
             odd: Vec::new(),
+            bundle: None,
         }],
         address_space: None,
     }

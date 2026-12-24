@@ -32,7 +32,8 @@ use crate::formats::{
     NeAddress, PeSymbolRows, StructureRef, VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES, ThumbItState,
+    AddressOperand, ArmRevision, BundleLayout, BundleRow, CpuProfile, DecodeMode,
+    MAX_INSTRUCTION_BYTES, ThumbItState,
 };
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
 use crate::raw_detection::RawDetection;
@@ -1940,8 +1941,61 @@ impl<S: ByteSource> Editor<S> {
             (base.apply(offset.get()), false)
         } else {
             let (address, mapped) = self.view_address(offset);
+            let bundle = self.bundle_layout().filter(|_| mapped);
+            let address = bundle.map_or(address, |bundle| bundle.slot_address(address));
             (i128::from(address), mapped)
         }
+    }
+
+    /// The bundles of the code in Code, if the instruction set has any.
+    #[must_use]
+    pub fn bundle_layout(&self) -> Option<&BundleLayout> {
+        if self.mode != ViewMode::Code {
+            return None;
+        }
+        self.analysis.bundle_layout(self.decode_context().mode)
+    }
+
+    /// The place of a row in its bundle, if its instruction set has bundles.
+    #[must_use]
+    pub fn bundle_row(&self, row: &CodeRow) -> Option<BundleRow> {
+        // A row of data has no slot.
+        self.analysis
+            .bundle_layout(row.mode)?
+            .row(row.instruction.address, row.instruction.length)
+    }
+
+    /// The start of the slot when one starts at `offset`, otherwise the start
+    /// of the bundle.
+    #[must_use]
+    pub fn bundle_row_start(&self, offset: FileOffset) -> FileOffset {
+        let start = self.bundle_start(offset);
+        let at = (offset.get() - start.get()) as usize;
+        let starts = self
+            .bundle_layout()
+            .is_none_or(|bundle| bundle.slots.iter().any(|slot| slot.byte() == at));
+        if starts { offset } else { start }
+    }
+
+    /// Where the bundle with the instruction at `offset` starts, for a screen
+    /// that begins there. `offset` without bundles.
+    #[must_use]
+    pub fn bundle_start(&self, offset: FileOffset) -> FileOffset {
+        let Some(bundle) = self.bundle_layout() else {
+            return offset;
+        };
+        let Ok((address, _)) = self.analysis.address_at(offset) else {
+            return offset;
+        };
+        let at = address.get() % u64::from(bundle.bytes);
+        let start = offset.get().checked_sub(at).map(FileOffset::new);
+        start
+            .filter(|start| {
+                self.analysis
+                    .address_at(*start)
+                    .is_ok_and(|(first, _)| first.get() == address.get() - at)
+            })
+            .unwrap_or(offset)
     }
 
     /// Copy the current displayed coordinate without title padding.
@@ -2621,6 +2675,18 @@ impl<S: ByteSource> Editor<S> {
         name: crate::instructions::ContributedName,
     ) -> Result<FileOffset, Error> {
         const LOOKBEHIND_ROWS: u64 = 8;
+        // The bundle of the byte before has a known start.
+        if let Some(before) = origin.get().checked_sub(1) {
+            let start = self.bundle_start(FileOffset::new(before)).get();
+            if start < before {
+                let (offsets, end) = self.rows_before(start, RowEnd::at(origin), 1)?;
+                if end == origin.get()
+                    && let Some(row) = offsets.back()
+                {
+                    return Ok(*row);
+                }
+            }
+        }
         let mode = DecodeMode::Contributed(name);
         let alignment = self.analysis.step_alignment(mode) as u64;
         let longest = self
@@ -4121,6 +4187,8 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoDotted(value) => {
                 self.refresh_analysis();
+                let bundle = self.bundle_layout();
+                let value = bundle.map_or(value, |bundle| bundle.row_address(value));
                 let offset = self.analysis.dotted_offset(value, self.document.len())?;
                 let effect = self.dispatch(Command::Goto(offset))?;
                 self.analysis.set_map_alias(value);

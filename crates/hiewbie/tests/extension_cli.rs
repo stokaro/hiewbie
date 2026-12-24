@@ -2517,6 +2517,46 @@ fn ia64_files_decode_headless() {
         ] {
             assert!(listing.contains(row), "{row}: {listing}");
         }
+        // Only the first row of a bundle has an address.
+        let rows: Vec<&str> = listing
+            .lines()
+            .filter(|line| line.starts_with("FO "))
+            .collect();
+        assert_eq!(rows.len(), 23);
+        assert_eq!(&rows[0][20..46], format!("{code:016X}  0100190A"));
+        assert_eq!(&rows[1][20..46], "                  05100200");
+        assert_eq!(&rows[2][20..46], "                  00800167");
+
+        // An address can name a slot. JSON has its place in the bundle.
+        let output = invoke(
+            root,
+            &[
+                "--run-extension",
+                plugin,
+                "--contribution",
+                "decoder",
+                "--address",
+                &format!("{:x}", code + 0x11),
+                "--count",
+                "2",
+                "--json",
+                "sample",
+            ],
+        );
+        let json = report(&output);
+        let rows = &json["instructions"];
+        assert_eq!(rows[0]["address"], (code + 0x11).to_string());
+        assert_eq!(rows[0]["length"], 11);
+        assert_eq!(
+            rows[0]["bundle"],
+            serde_json::json!({
+                "address": (code + 0x10).to_string(),
+                "slot": 1,
+                "first_bit": 46,
+                "bits": 82,
+            })
+        );
+        assert_eq!(rows[1]["bundle"]["slot"], 0);
     }
 }
 

@@ -20,9 +20,9 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::VirtualAddress;
 use hiewbie_core::instructions::{
-    ContributedArchitecture, ContributedInstruction, ContributedName, CpuProfile, DecodeMode,
-    DecodeRequest, DecodeStatus, Decoders, DelaySlot, MAX_BATCH_INSTRUCTIONS, StaticTarget,
-    valid_local_id,
+    BundleLayout, ContributedArchitecture, ContributedInstruction, ContributedName, CpuProfile,
+    DecodeMode, DecodeRequest, DecodeStatus, Decoders, DelaySlot, MAX_BATCH_INSTRUCTIONS,
+    StaticTarget, valid_local_id,
 };
 use hiewbie_core::pixels::PixelGrid;
 use hiewbie_core::{Command, Editor, FileOffset, MAX_READ_BYTES, ReferenceListProgress, ViewMode};
@@ -512,10 +512,21 @@ struct InstructionRow {
     /// `always` or `conditional` in the delay slot of a branch.
     #[serde(serialize_with = "slot_name", skip_serializing_if = "Option::is_none")]
     delay_slot: Option<DelaySlot>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bundle: Option<BundleSlot>,
     operands: Vec<OperandRow>,
     targets: Vec<TargetRow>,
     #[serde(skip)]
     values: (u64, u64),
+}
+
+/// The place of an instruction in its bundle.
+#[derive(Serialize)]
+struct BundleSlot {
+    address: String,
+    slot: usize,
+    first_bit: u16,
+    bits: u16,
 }
 
 fn slot_name<S: serde::Serializer>(
@@ -686,15 +697,24 @@ fn decode(
             architecture.name
         ));
     }
-    if let Some(address) = contribution.address.filter(|_| !contribution.positioned) {
+    let given = contribution.address.filter(|_| !contribution.positioned);
+    // An address of a bundle can name a slot, as in Code.
+    let named = given.map(|address| match &architecture.bundle {
+        Some(bundle) => VirtualAddress::new(bundle.row_address(address.get())),
+        None => address,
+    });
+    if let (Some(given), Some(named)) = (given, named) {
+        // Goto reads the slot itself when Code uses this decoder.
+        let slots = editor.bundle_layout().is_some();
+        let address = if slots { given } else { named };
         editor
             .goto_expression(&format!(".{:X}", address.get()))
-            .map_err(|error| format!("--address {:X}: {error}", address.get()))?;
+            .map_err(|error| format!("--address {:X}: {error}", given.get()))?;
     }
     editor.refresh_analysis();
     let start = editor.cursor();
     let map = editor.address_map();
-    let (address, mapped) = match contribution.address {
+    let (address, mapped) = match named.or(contribution.address) {
         Some(address) => (address.get(), !contribution.positioned),
         None => {
             let (address, mapped) = editor.view_address(start);
@@ -827,6 +847,8 @@ fn references(
         for hit in list.hits() {
             let offset = hit.source.offset;
             let address = editor.view_address(offset).0;
+            let layout = editor.bundle_layout();
+            let address = layout.map_or(address, |layout| layout.slot_address(address));
             found.rows.push(ReferenceRow {
                 offset: decimal(offset.get()),
                 address: decimal(address),
@@ -946,6 +968,7 @@ fn decode_run(
                 (offset + at as u64, address + at as u64),
                 &bytes[at..next],
                 instruction,
+                architecture.bundle.as_ref(),
                 exchange,
             ));
             at = next;
@@ -966,8 +989,13 @@ impl InstructionRow {
         (offset, address): (u64, u64),
         bytes: &[u8],
         instruction: ContributedInstruction,
+        layout: Option<&BundleLayout>,
         exchange: impl Fn(&StaticTarget) -> Option<String>,
     ) -> Self {
+        let place = VirtualAddress::new(address);
+        let bundle = layout.and_then(|layout| layout.row(place, instruction.length));
+        // Code names an instruction by its bundle and the slot.
+        let address = bundle.map_or(address, |bundle| bundle.slot_address());
         Self {
             offset: decimal(offset),
             address: decimal(address),
@@ -977,6 +1005,12 @@ impl InstructionRow {
             mark: DecodeStatus::from(instruction.status).mark(),
             text: instruction.text,
             delay_slot: instruction.delay_slot,
+            bundle: bundle.map(|bundle| BundleSlot {
+                address: decimal(bundle.address.get()),
+                slot: bundle.slot,
+                first_bit: bundle.bits.first,
+                bits: bundle.bits.count,
+            }),
             operands: instruction
                 .operands
                 .iter()
@@ -1038,11 +1072,15 @@ impl DecoderRecords {
             }
         }
         for row in self.instructions.iter().flatten() {
+            // The other rows of a bundle have no address of their own.
+            let address = match &row.bundle {
+                Some(bundle) if bundle.slot > 0 => " ".repeat(digits),
+                _ => format!("{:0digits$X}", row.values.1),
+            };
             write!(
                 output,
-                "FO {:016X} {:0digits$X}  {:<width$}  ",
+                "FO {:016X} {address}  {:<width$}  ",
                 row.values.0,
-                row.values.1,
                 row.bytes,
                 width = usize::from(self.longest) * 2
             )?;

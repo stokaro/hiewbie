@@ -2222,28 +2222,28 @@ fn ia64_instructions_have_the_text_of_objdump() {
 /// The rows of [`images::IA64`].
 const IA64_ROWS: [(u64, &str); 24] = [
     (0x00, "M alloc r32=ar.pfs,6,5,0"),
-    (0x06, "I mov r33=b0"),
-    (0x0c, "I adds r12=-16,r12 ;;"),
+    (0x05, "I mov r33=b0"),
+    (0x0a, "I adds r12=-16,r12 ;;"),
     (0x10, "M ld8 r14=[r12],8"),
-    (0x16, "X movl r2=0x123456789abcdef0 ;;"),
+    (0x15, "X movl r2=0x123456789abcdef0 ;;"),
     (0x20, "M cmp.eq p6,p7=10,r14 ;;"),
-    (0x26, "M (p06) st8.rel [r15]=r14,-8"),
-    (0x2c, "I (p07) shladd r8=r14,3,r2"),
+    (0x25, "M (p06) st8.rel [r15]=r14,-8"),
+    (0x2a, "I (p07) shladd r8=r14,3,r2"),
     (0x30, "M getf.sig r9=f6"),
-    (0x36, "F fma.d.s0 f8=f9,f10,f11"),
-    (0x3c, "B (p06) br.cond.dptk.few @0"),
+    (0x35, "F fma.d.s0 f8=f9,f10,f11"),
+    (0x3a, "B (p06) br.cond.dptk.few @0"),
     (0x40, "M chk.s.m r14,@50"),
-    (0x46, "I extr.u r10=r14,4,8"),
-    (0x4c, "B br.call.sptk.many b0=@60 ;;"),
+    (0x45, "I extr.u r10=r14,4,8"),
+    (0x4a, "B br.call.sptk.many b0=@60 ;;"),
     (0x50, "B (p07) br.cond.spnt.many @0"),
-    (0x56, "B nop.b 0x0"),
-    (0x5c, "B br.ret.sptk.many b0 ;;"),
+    (0x55, "B nop.b 0x0"),
+    (0x5a, "B br.ret.sptk.many b0 ;;"),
     (0x60, "M lfetch.nt1 [r14]"),
-    (0x66, "M mov.m r11=ar.itc"),
-    (0x6c, "F xma.l f7=f8,f9,f10"),
+    (0x65, "M mov.m r11=ar.itc"),
+    (0x6a, "F xma.l f7=f8,f9,f10"),
     (0x70, "M break.m 0x100000"),
-    (0x76, "B brp.ret.sptk b0,@50"),
-    (0x7c, "B br.few @0 ;;"),
+    (0x75, "B brp.ret.sptk b0,@50"),
+    (0x7a, "B br.few @0 ;;"),
     (0x80, "?"),
 ];
 
@@ -2289,10 +2289,10 @@ fn an_ia64_header_opens_the_file_in_code() {
         assert_eq!(texts(&mut editor, 23), ia64_rows(code));
         // Follow the branches, the call and the check, and return.
         for (from, target) in [
-            (0x3c, 0),
+            (0x3a, 0),
             (0x40, images::IA64_LAST),
-            (0x4c, images::IA64_FUNCTION),
-            (0x7c, 0),
+            (0x4a, images::IA64_FUNCTION),
+            (0x7a, 0),
         ] {
             let from = offset + from;
             editor
@@ -2337,19 +2337,11 @@ fn the_entry_descriptor_of_an_ia64_image_opens_in_hex() {
 #[test]
 fn a_reference_search_finds_ia64_branches_calls_and_checks() {
     let image = images::pe(images::PE_IA64, true, &images::IA64);
-    let hit = |at: u64| (PE_OFFSET + at, "Branch".to_owned(), 4);
-    let check = (PE_OFFSET + 0x40, "Branch".to_owned(), 6);
+    let hit = |at: u64, length| (PE_OFFSET + at, "Branch".to_owned(), length);
     for (target, expected) in [
-        (
-            0,
-            vec![
-                hit(0x3c),
-                (PE_OFFSET + 0x50, "Branch".to_owned(), 6),
-                hit(0x7c),
-            ],
-        ),
-        (images::IA64_LAST, vec![check]),
-        (images::IA64_FUNCTION, vec![hit(0x4c)]),
+        (0, vec![hit(0x3a, 6), hit(0x50, 5), hit(0x7a, 6)]),
+        (images::IA64_LAST, vec![hit(0x40, 5)]),
+        (images::IA64_FUNCTION, vec![hit(0x4a, 6)]),
     ] {
         let mut editor = open(image.clone(), vec![plugin(IA64)], PE_OFFSET + target);
         assert_eq!(references(&mut editor, 4096), expected, "{target:x}");
@@ -2390,19 +2382,20 @@ fn an_unknown_or_cut_ia64_bundle_shows_as_bytes() {
         // A template without slots is one row.
         (&code[0x80..], 0, 0, (DecodeStatus::InvalidEncoding, 16)),
         // The end of the file cuts a slot, a long instruction or a bundle.
+        // The last bits of the first slot are in the sixth byte.
         (&code[..5], 0, 0, (truncated, 5)),
-        (&code[..6], 0, 0, (ok, 6)),
-        (&code[..14], 0, 12, (truncated, 2)),
-        (&code[0x10..0x1c], 0, 6, (truncated, 6)),
+        (&code[..6], 0, 0, (ok, 5)),
+        (&code[..14], 0, 10, (truncated, 4)),
+        (&code[0x10..0x1c], 0, 5, (truncated, 7)),
         (&code[0x80..0x8a], 0, 0, (truncated, 10)),
         // Code between two rows, and the end of a long instruction.
-        (code, 0, 2, (unknown, 4)),
+        (code, 0, 2, (unknown, 3)),
         (code, 0, 0x0e, (unknown, 2)),
-        (code, 0, 0x1c, (unknown, 4)),
+        (code, 0, 0x1a, (unknown, 6)),
         // The base decides where a bundle starts. In front of the file there
         // is no template.
-        (&code[6..], 6, 0, (unknown, 6)),
-        (&code[6..], 6, 0x0a, (ok, 6)),
+        (&code[5..], 5, 0, (unknown, 5)),
+        (&code[5..], 5, 0x0b, (ok, 5)),
     ] {
         assert_eq!(status(bytes, base, at), expected, "{base:x} {at:x}");
     }
