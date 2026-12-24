@@ -36,6 +36,7 @@ const MOS6502: &[u8] = include_bytes!("../../../../plugins/mos6502/mos6502.hxe")
 const GAMEBOY: &[u8] = include_bytes!("../../../../plugins/gameboy/gameboy.hxe");
 const IA64: &[u8] = include_bytes!("../../../../plugins/ia64/ia64.hxe");
 const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
+const Z80: &[u8] = include_bytes!("../../../../plugins/z80/z80.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
@@ -2356,6 +2357,155 @@ fn a_raw_game_boy_image_has_the_addresses_of_its_base() {
         assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
         assert_eq!(editor.cursor().get(), at);
     }
+}
+
+#[test]
+fn z80_and_8080_instructions_have_the_text_of_other_disassemblers() {
+    let table = include_str!("../../../../tests/fixtures/z80-decode.tsv");
+    assert_eq!(vectors_at(0x800, Z80, table), 8892);
+}
+
+#[test]
+fn a_raw_z80_image_has_the_addresses_of_its_base() {
+    let follow = |editor: &mut Editor<MemorySource>, from: u64| {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(from)))
+            .unwrap();
+        let _ = editor.code_rows(1).unwrap();
+        let followed = editor.dispatch(Command::FollowBranch(1)).is_ok();
+        let target = editor.cursor().get();
+        if followed {
+            editor.dispatch(Command::ReturnBranch).unwrap();
+        }
+        assert_eq!(editor.cursor().get(), from);
+        followed.then_some(target)
+    };
+    // The base 0 of a ROM: a relative jump over two bytes to a loop, and a
+    // restart, whose target is in the image too.
+    let rom = vec![0x18, 2, 0, 0, 0x10, 0xfe, 0xc7, 0xe9];
+    let mut editor = raw(&plugin(Z80), rom, 0, "z80");
+    let expected = [
+        (0, "JR 0004h"),
+        (2, "NOP"),
+        (3, "NOP"),
+        (4, "DJNZ 0004h"),
+        (6, "RST 00h"),
+        (7, "JP (HL)"),
+    ];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 6), expected);
+    for (from, target) in [(0, Some(4)), (4, Some(4)), (6, Some(0)), (7, None)] {
+        assert_eq!(follow(&mut editor, from), target, "{from}");
+    }
+    // The base 0100h of a CP/M program. 1234h is outside the image.
+    let program = vec![0xc3, 5, 1, 0, 0, 0xcd, 0x34, 0x12, 0x3a, 4, 1];
+    let mut editor = raw(&plugin(Z80), program, 0x100, "z80");
+    let expected = [
+        (0x100, "JP 0105h"),
+        (0x103, "NOP"),
+        (0x104, "NOP"),
+        (0x105, "CALL 1234h"),
+        (0x108, "LD A,(0104h)"),
+    ];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 5), expected);
+    for (from, target) in [(0, Some(5)), (5, None)] {
+        assert_eq!(follow(&mut editor, from), target, "{from}");
+    }
+}
+
+#[test]
+fn an_opcode_of_the_z80_and_8080_depends_on_the_profile() {
+    let plugin = plugin(Z80);
+    for (cpu, bytes, text, length) in [
+        ("z80", &[0x3a, 0, 0x20][..], "LD A,(2000h)", 3),
+        ("8080.8080", &[0x3a, 0, 0x20], "LDA 2000h", 3),
+        ("z80", &[0x20, 0], "JR NZ,0802h", 2),
+        ("8080.8080", &[0x20, 0], "#UD ; undocumented", 1),
+        ("8080.8080x", &[0x20, 0], "NOP ; undocumented", 1),
+        ("8080.8085", &[0x20, 0], "RIM", 1),
+        ("8080.8085", &[0x30, 0], "SIM", 1),
+        ("8080.8080", &[0xdd, 5, 8, 0], "#UD ; undocumented", 3),
+        (
+            "8080.8080x",
+            &[0xdd, 5, 8, 0],
+            "CALL 0805h ; undocumented",
+            3,
+        ),
+        ("8080.8085", &[0xdd, 5, 8, 0], "#UD ; undocumented", 3),
+        (
+            "8080.8085x",
+            &[0xdd, 5, 8, 0],
+            "JNK 0805h ; undocumented",
+            3,
+        ),
+        ("z80", &[0xdd, 0x7c], "#UD ; undocumented", 2),
+        ("z80x", &[0xdd, 0x7c], "LD A,IXH ; undocumented", 2),
+        // The rest of the instruction decodes without the prefix.
+        (
+            "z80x",
+            &[0xdd, 0xdd, 0x7c],
+            "#UD ; prefix without effect",
+            1,
+        ),
+        ("z80", &[0xfd, 0x41], "#UD ; prefix without effect", 1),
+        ("z80x", &[0xed, 0x77, 0], "#UD ; acts as two NOPs", 2),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0x800, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        assert_eq!(row.display_text(), text, "{cpu} {bytes:x?}");
+        assert_eq!(row.length, length, "{cpu} {bytes:x?}");
+    }
+}
+
+#[test]
+fn a_cut_z80_or_8080_instruction_shows_as_bytes() {
+    let plugin = plugin(Z80);
+    for (cpu, bytes) in [
+        ("z80", &[0xdd, 0xcb, 5][..]),
+        ("z80", &[0xdd, 0xcb]),
+        ("z80", &[0xdd]),
+        ("z80", &[0xed]),
+        ("z80", &[0xcb]),
+        ("z80", &[0xdd, 0x36, 5]),
+        ("z80", &[0xfd, 0x22, 5]),
+        ("z80", &[0xed, 0x43, 5]),
+        ("z80", &[0x18]),
+        ("8080.8080", &[0x3a, 0]),
+        ("8080.8080", &[0xcb, 0]),
+        ("8080.8085", &[0x38]),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0x800, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        assert_eq!(row.status, DecodeStatus::Truncated, "{cpu} {bytes:x?}");
+        assert_eq!(row.length, bytes.len(), "{cpu} {bytes:x?}");
+    }
+    // A prefix has no effect on the opcode behind it, also when that is cut.
+    let mut editor = raw(&plugin, vec![0xdd, 0x3e], 0x800, "z80");
+    let rows = editor.code_rows(2).unwrap();
+    let statuses: Vec<_> = rows.iter().map(|row| row.instruction.status).collect();
+    assert_eq!(
+        statuses,
+        [DecodeStatus::InvalidEncoding, DecodeStatus::Truncated]
+    );
+}
+
+#[test]
+fn a_reference_search_finds_z80_calls_branches_and_data() {
+    let hit = |at: u64, kind: &str, length| (at, kind.to_owned(), length);
+    let code = vec![
+        0xcd, 6, 1, 0x28, 1, 0, 0xc9, 0xc3, 6, 1, 0xdd, 0x22, 6, 1, 0x10, 0xf6,
+    ];
+    let mut editor = raw(&plugin(Z80), code, 0x100, "z80");
+    editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+    let found = vec![
+        hit(0, "Branch", 3),
+        hit(3, "Branch", 2),
+        hit(7, "Branch", 3),
+        hit(10, "Memory", 4),
+        hit(14, "Branch", 2),
+    ];
+    assert_eq!(references(&mut editor, 4096), found);
 }
 
 #[test]
