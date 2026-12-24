@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 use hiewbie_core::extensions::Artifact;
 use hiewbie_core::formats::{Endian, VirtualAddress};
-use hiewbie_core::instructions::{ContributedName, CpuProfile, DecodeMode, DecodeStatus};
+use hiewbie_core::instructions::{
+    ContributedName, CpuProfile, DecodeMode, DecodeStatus, DelaySlot,
+};
 use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
 
@@ -109,7 +111,8 @@ fn vectors(module: &[u8], table: &str) -> usize {
                 assert_eq!(row.instruction.address.get(), address, "{place}");
                 assert_eq!(row.instruction.length * 2, hex.len(), "{place}");
                 if *text == "?" {
-                    assert_eq!(row.instruction.status, DecodeStatus::Unknown, "{place}");
+                    let mark = row.instruction.status.mark();
+                    assert!(matches!(mark, Some("#UNK" | "#UD")), "{place}: {mark:?}");
                 } else {
                     assert_eq!(row.instruction.text, *text, "{place}");
                 }
@@ -143,9 +146,100 @@ macro_rules! slot {
     };
 }
 
-fn unknown(bytes: &str) -> String {
-    format!("db {bytes} ; unknown to the extension")
+#[test]
+fn a_slot_that_needs_a_taken_branch_is_conditional() {
+    use DelaySlot::{Always, Conditional};
+    let mips = |cpu, word: u32| (MIPS, cpu, word.to_le_bytes().to_vec(), vec![0; 4]);
+    let sparc = |cpu, word: u32| (SPARC, cpu, word.to_be_bytes().to_vec(), vec![1, 0, 0, 0]);
+    let superh = |cpu, word: u16| (SUPERH, cpu, word.to_le_bytes().to_vec(), vec![9, 0]);
+    for ((module, cpu, branch, nop), name, slot) in [
+        (mips("mips32r2", 0x1109_0001), "beq ", Some(Always)),
+        (mips("mips32r2", 0x5109_0001), "beql ", Some(Conditional)),
+        (mips("mips2", 0x5509_0001), "bnel ", Some(Conditional)),
+        (mips("mips32r2", 0x0512_0001), "bltzall ", Some(Conditional)),
+        (mips("mips4", 0x4502_0001), "bc1fl ", Some(Conditional)),
+        // Release 6 removed them, and its compact branches have no slot.
+        (mips("mips32r6", 0x5109_0001), "#UNK", None),
+        (mips("mips32r6", 0xc800_0001), "bc ", None),
+        (mips("mips32r6", 0x1109_0001), "beq ", Some(Always)),
+        (sparc("v8", 0x1280_0002), "bne ", Some(Always)),
+        (sparc("v8", 0x3280_0002), "bne,a ", Some(Conditional)),
+        (sparc("v9", 0x3280_0002), "bne,a ", Some(Conditional)),
+        (sparc("v9", 0x22ca_0002), "brz,a", Some(Conditional)),
+        // A branch that is always taken never runs an annulled slot.
+        (sparc("v8", 0x3080_0002), "b,a ", None),
+        (sparc("v8", 0x1080_0002), "b ", Some(Always)),
+        (superh("sh4", 0x8d01), "bt.s ", Some(Always)),
+        (superh("sh4", 0x8901), "bt ", None),
+    ] {
+        let start = branch.len() as u64;
+        let bytes = [branch, nop.clone(), nop].concat();
+        let mut editor = raw(&plugin(module), bytes, 0x1000, cpu);
+        let shown = editor.code_rows(3).unwrap();
+        let slots: Vec<_> = shown.iter().map(|row| row.instruction.delay_slot).collect();
+        let text = &shown[0].instruction.text;
+        assert!(text.starts_with(name), "{cpu} {name}: {text}");
+        assert_eq!(slots, [None, slot, None], "{cpu} {name}");
+        let comment = slot.map_or(String::new(), |slot| format!(" ; {}", slot.comment()));
+        let text = shown[1].instruction.display_text();
+        assert_eq!(text, format!("nop{comment}"), "{cpu} {name}");
+        // The branch is above the first row.
+        editor
+            .dispatch(Command::Goto(FileOffset::new(start)))
+            .unwrap();
+        let shown = editor.code_rows(1).unwrap();
+        assert_eq!(shown[0].instruction.delay_slot, slot, "{cpu} {name}");
+    }
 }
+
+#[test]
+fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
+    let lddw = [0x18, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0];
+    let template = [6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (module, cpu, bytes, mark, length) in [
+        // What the architecture itself leaves undefined.
+        (PPC, "ppc32", &[0, 0, 0, 0][..], "#UD", 4),
+        (S390, "z15", &[0, 0], "#UD", 2),
+        (SUPERH, "sh4", &[0xfd, 0xff], "#UD", 2),
+        (IA64, "ia64.itanium", &template, "#UD", 16),
+        (EBPF, "v4", &lddw, "#UD", 8),
+        (MIPS, "mips64r6", &[0, 0, 0, 0x74], "#UD", 4),
+        // What only the decoder does not know.
+        (PPC, "ppc32", &[4, 0, 0, 0], "#UNK", 4),
+        (S390, "z15", &[0xff, 0, 0, 0, 0, 0], "#UNK", 6),
+        (SUPERH, "sh4", &[0, 0], "#UNK", 2),
+        (MIPS, "mips32r2", &[0, 0, 0, 0xfc], "#UNK", 4),
+        (SPARC, "v8", &[0, 0x40, 0, 0], "#UNK", 4),
+        (RISCV, "rv64gc", &[0x0b, 0, 0, 0], "#UNK", 4),
+        (LOONGARCH, "la64", &[0, 0, 0, 0], "#UNK", 4),
+        (ALPHA, "ev6", &[0, 0, 0, 4], "#UNK", 4),
+        (EBPF, "v4", &[0xff, 0, 0, 0, 0, 0, 0, 0], "#UNK", 8),
+        (EBC, "vm1", &[0x27, 0], "#UNK", 2),
+        // An instruction without all of its bytes.
+        (PPC, "ppc32", &[0x38, 0x60, 0], "#TRUNC", 3),
+        (S390, "z15", &[0xe3], "#TRUNC", 1),
+        (SUPERH, "sh4", &[9], "#TRUNC", 1),
+        (MIPS, "mips32r2", &[0, 0], "#TRUNC", 2),
+        (SPARC, "v8", &[1, 0], "#TRUNC", 2),
+        (RISCV, "rv64gc", &[0x13, 0], "#TRUNC", 2),
+        (LOONGARCH, "la64", &[0, 0], "#TRUNC", 2),
+        (ALPHA, "ev6", &[0, 0], "#TRUNC", 2),
+        (EBPF, "v4", &[0x95, 0], "#TRUNC", 2),
+        (EBC, "vm1", &[4], "#TRUNC", 1),
+        (IA64, "ia64.itanium", &[0, 0, 0], "#TRUNC", 3),
+    ] {
+        let mut editor = raw(&plugin(module), bytes.to_vec(), 0, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        let place = format!("{cpu} {bytes:02x?}");
+        assert_eq!((row.text.as_str(), row.length), (mark, length), "{place}");
+        assert_eq!(row.status.mark(), Some(mark), "{place}");
+        // The mark has room next to the longest opcode at 80 columns.
+        assert!(2 * row.length + mark.len() <= 40, "{place}");
+    }
+}
+
+/// The row of bytes that the decoder does not know.
+const UNKNOWN: &str = "#UNK";
 
 #[test]
 fn riscv_instructions_have_the_text_of_objdump() {
@@ -165,10 +259,10 @@ fn a_riscv_header_selects_the_profile() {
         (0x14, "ecall"),
         (0x18, "j @0"),
     ];
-    let ld = unknown("0x83, 0x37, 0x81, 0x00");
+    let ld = UNKNOWN.to_owned();
     let mut narrow = wide;
     narrow[5].1 = &ld;
-    let (li, ret) = (unknown("0x15, 0x45"), unknown("0x82, 0x80"));
+    let (li, ret) = (UNKNOWN.to_owned(), UNKNOWN.to_owned());
     let mut plain = wide;
     (plain[2].1, plain[3].1) = (&li, &ret);
     let elf = |wide, flags| {
@@ -380,11 +474,7 @@ fn a_mips_header_selects_the_profile_and_the_byte_order() {
             let image = images::elf(header, code);
             let mut editor = open(image.clone(), vec![plugin(MIPS)], ELF_OFFSET);
             assert_eq!(profile(&editor), Some(cpu), "{flags:x}");
-            let ld = unknown(if big {
-                "0xdf, 0xa6, 0x00, 0x10"
-            } else {
-                "0x10, 0x00, 0xa6, 0xdf"
-            });
+            let ld = UNKNOWN.to_owned();
             let mut listing = wide;
             if cpu == "mips2" {
                 // The opcode was one of coprocessor 3 before MIPS III.
@@ -393,11 +483,7 @@ fn a_mips_header_selects_the_profile_and_the_byte_order() {
                 listing[4].1 = &ld;
             }
             // Release 6 has JALR with the zero register in place of JR.
-            let jr = unknown(if big {
-                "0x03, 0xe0, 0x00, 0x08"
-            } else {
-                "0x08, 0x00, 0xe0, 0x03"
-            });
+            let jr = UNKNOWN.to_owned();
             if cpu.ends_with("r6") {
                 (listing[5].1, listing[6].1) = (&jr, "nop");
             }
@@ -458,9 +544,12 @@ fn release_6_gives_old_mips_encodings_another_meaning() {
         .flat_map(|word: &u32| word.to_le_bytes())
         .collect();
     for (cpu, expected) in [
-        ("mips32r2", ["addi v1,v0,2", "db", "jalx 0x10c0040"]),
-        ("mips32r6", ["beqc v0,v1,0x1000c", "db", "db"]),
-        ("mips64r6", ["beqc v0,v1,0x1000c", "db", "daui v1,v0,0x10"]),
+        ("mips32r2", ["addi v1,v0,2", UNKNOWN, "jalx 0x10c0040"]),
+        ("mips32r6", ["beqc v0,v1,0x1000c", UNKNOWN, UNKNOWN]),
+        (
+            "mips64r6",
+            ["beqc v0,v1,0x1000c", UNKNOWN, "daui v1,v0,0x10"],
+        ),
     ] {
         let mut editor = raw(&plugin(MIPS), code.clone(), 0x10000, cpu);
         for ((_, text), expected) in texts(&mut editor, 3).iter().zip(expected) {
@@ -468,7 +557,7 @@ fn release_6_gives_old_mips_encodings_another_meaning() {
         }
         // The compact branch has no delay slot.
         let rows = editor.code_rows(2).unwrap();
-        assert!(!rows[1].instruction.delay_slot, "{cpu}");
+        assert_eq!(rows[1].instruction.delay_slot, None, "{cpu}");
     }
 }
 
@@ -616,21 +705,7 @@ fn powerpc_instructions_have_the_text_of_objdump() {
 }
 
 /// The listing of [`images::PPC`] with a profile.
-fn ppc_rows(code: u64, big: bool, cpu: &str) -> Vec<(u64, String)> {
-    let data = |word: [u8; 4]| {
-        let bytes = if big {
-            word
-        } else {
-            (u32::from_be_bytes(word)).to_le_bytes()
-        };
-        let [a, b, c, d] = bytes;
-        unknown(&format!("0x{a:02x}, 0x{b:02x}, 0x{c:02x}, 0x{d:02x}"))
-    };
-    let (ld, vxor) = (
-        data([0xe8, 0x81, 0x00, 0x08]),
-        data([0x10, 0x42, 0x14, 0xc4]),
-    );
-    let prefix = data([0x06, 0x00, 0x00, 0x00]);
+fn ppc_rows(code: u64, cpu: &str) -> Vec<(u64, String)> {
     let mut listing = vec![
         (0x00, "bl @14"),
         (0x04, "cmpwi r3,0"),
@@ -643,15 +718,15 @@ fn ppc_rows(code: u64, big: bool, cpu: &str) -> Vec<(u64, String)> {
         (0x20, "b @0"),
     ];
     if matches!(cpu, "ppc32" | "g4") {
-        listing[3].1 = &ld;
+        listing[3].1 = UNKNOWN;
     }
     if cpu == "ppc32" {
-        listing[7].1 = &vxor;
+        listing[7].1 = UNKNOWN;
     }
     if cpu == "power10" {
         listing.push((0x24, "pli r3,1"));
     } else {
-        listing.extend([(0x24, prefix.as_str()), (0x28, "li r3,1")]);
+        listing.extend([(0x24, UNKNOWN), (0x28, "li r3,1")]);
     }
     rows(code, &listing)
 }
@@ -675,11 +750,11 @@ fn a_powerpc_header_selects_the_profile_and_the_byte_order() {
             flags,
         };
         let image = images::elf(header, code(big));
-        files.push((image, ELF_OFFSET, ELF_CODE, big, cpu));
+        files.push((image, ELF_OFFSET, ELF_CODE, cpu));
     }
     for machine in images::PE_PPC {
         let image = images::pe(machine, false, &little);
-        files.push((image, PE_OFFSET, PE_CODE, false, "ppc32"));
+        files.push((image, PE_OFFSET, PE_CODE, "ppc32"));
     }
     for (kind, subtype, cpu) in [
         // All, the 601, the 750, the 7400, the 7450 and the 970.
@@ -697,9 +772,9 @@ fn a_powerpc_header_selects_the_profile_and_the_byte_order() {
         let mut image = macho::unix_thread(kind, true, false);
         image[8..12].copy_from_slice(&u32::to_be_bytes(subtype));
         image[macho::ENTRY..macho::ENTRY + images::PPC.len()].copy_from_slice(&images::PPC);
-        files.push((image, macho::ENTRY as u64, 0x1500, true, cpu));
+        files.push((image, macho::ENTRY as u64, 0x1500, cpu));
     }
-    for (image, offset, address, big, cpu) in files {
+    for (image, offset, address, cpu) in files {
         // The entry point, which `LC_UNIXTHREAD` gives in a Mach-O file.
         let mut editor = open(image.clone(), vec![plugin(PPC)], 0);
         editor.dispatch(Command::GotoEntry).unwrap();
@@ -707,7 +782,7 @@ fn a_powerpc_header_selects_the_profile_and_the_byte_order() {
         assert_eq!(editor.mode(), ViewMode::Code);
         assert_eq!(decoder(&editor), "ppc");
         assert_eq!(profile(&editor), Some(cpu));
-        let expected = ppc_rows(address, big, cpu);
+        let expected = ppc_rows(address, cpu);
         assert_eq!(texts(&mut editor, expected.len()), expected, "{cpu}");
         // Follow the call and return.
         editor.dispatch(Command::FollowBranch(1)).unwrap();
@@ -778,7 +853,7 @@ fn a_prefixed_powerpc_instruction_does_not_cross_64_bytes() {
         .dispatch(Command::Goto(FileOffset::new(0x3c)))
         .unwrap();
     let shown = texts(&mut editor, 2);
-    assert_eq!(shown[0], (0x3c, unknown("0x00, 0x00, 0x00, 0x06")));
+    assert_eq!(shown[0], (0x3c, "#UD".to_owned()));
     assert_eq!(shown[1], (0x40, "li r3,1".to_owned()));
 }
 
@@ -804,7 +879,7 @@ fn a_loongarch_header_selects_the_profile() {
         (0x28, "jirl $ra,$t0,1656"),
         (0x2c, "b @0"),
     ];
-    let add = unknown("0x84, 0x94, 0x10, 0x00");
+    let add = UNKNOWN.to_owned();
     let mut narrow = wide;
     narrow[4].1 = &add;
     let elf = |wide| {
@@ -889,13 +964,12 @@ fn sparc_instructions_have_the_text_of_objdump() {
 }
 
 fn sparc_rows(address: u64, cpu: &str) -> Vec<(u64, String)> {
-    let mulx = unknown("0xb0, 0x4e, 0x00, 0x19");
     let listing = [
         (0x00, "call @28"),
         (0x04, slot!("mov 5,%o0")),
         (0x08, "cmp %o0,%l0"),
         (0x0c, "bne,a @0"),
-        (0x10, slot!("inc %o0")),
+        (0x10, "inc %o0 ; delay slot (conditional)"),
         (0x14, "be @28"),
         (0x18, slot!("nop")),
         // The annul bit of a branch that is always taken removes the slot.
@@ -908,7 +982,7 @@ fn sparc_rows(address: u64, cpu: &str) -> Vec<(u64, String)> {
         (
             0x34,
             if cpu == "v8" {
-                &mulx
+                UNKNOWN
             } else {
                 "mulx %i0,%i1,%i0"
             },
@@ -983,28 +1057,28 @@ fn a_reference_search_finds_sparc_calls_and_branches() {
 fn a_sparc_delay_slot_depends_on_the_annul_bit() {
     let plugin = plugin(SPARC);
     let nop = 0x0100_0000u32;
-    // The branch, and whether the next instruction is in its delay slot for V8
-    // and for V9.
+    let (always, taken) = (Some(DelaySlot::Always), Some(DelaySlot::Conditional));
+    // The branch, and the delay slot of the next instruction for V8 and V9.
     for (word, v8, v9) in [
-        (0x4000_0002, true, true),   // call
-        (0x81c3_e008, true, true),   // retl
-        (0x81cf_e008, true, true),   // rett, return
-        (0x1080_0002, true, true),   // b
-        (0x3080_0002, false, false), // b,a
-        (0x0080_0002, true, true),   // bn
-        (0x2080_0002, false, false), // bn,a
-        (0x0280_0002, true, true),   // be
-        (0x2280_0002, true, true),   // be,a
-        (0x1180_0002, true, true),   // fb
-        (0x3180_0002, false, false), // fb,a
-        (0x3380_0002, true, true),   // fbe,a
-        (0x3068_0002, false, false), // b,a %xcc
-        (0x2268_0002, false, true),  // be,a %xcc
-        (0x02c8_4002, false, true),  // brz
-        (0x3148_0002, false, false), // fb,a %fcc0
-        (0x11c0_0002, true, false),  // cb
-        (0x31c0_0002, false, false), // cb,a
-        (0x91d0_2008, false, false), // ta
+        (0x4000_0002, always, always), // call
+        (0x81c3_e008, always, always), // retl
+        (0x81cf_e008, always, always), // rett, return
+        (0x1080_0002, always, always), // b
+        (0x3080_0002, None, None),     // b,a
+        (0x0080_0002, always, always), // bn
+        (0x2080_0002, None, None),     // bn,a
+        (0x0280_0002, always, always), // be
+        (0x2280_0002, taken, taken),   // be,a
+        (0x1180_0002, always, always), // fb
+        (0x3180_0002, None, None),     // fb,a
+        (0x3380_0002, taken, taken),   // fbe,a
+        (0x3068_0002, None, None),     // b,a %xcc
+        (0x2268_0002, None, taken),    // be,a %xcc
+        (0x02c8_4002, None, always),   // brz
+        (0x3148_0002, None, None),     // fb,a %fcc0
+        (0x11c0_0002, always, None),   // cb
+        (0x31c0_0002, None, None),     // cb,a
+        (0x91d0_2008, None, None),     // ta
     ] {
         for (cpu, expected) in [("v8", v8), ("v9", v9)] {
             let bytes = [word, nop].map(u32::to_be_bytes).concat();
@@ -1034,10 +1108,7 @@ fn s390_instructions_have_the_text_of_objdump() {
 }
 
 fn s390_rows(address: u64, cpu: &str) -> Vec<(u64, String)> {
-    let (lgr, lg) = (
-        unknown("0xb9, 0x04, 0x00, 0x32"),
-        unknown("0xe3, 0x40, 0xf0, 0xa0, 0x00, 0x04"),
-    );
+    let (lgr, lg) = (UNKNOWN.to_owned(), UNKNOWN.to_owned());
     let esa = cpu == "esa";
     let listing = [
         (0x00, "lhi %r2,10"),
@@ -1340,11 +1411,14 @@ fn an_ebpf_instruction_of_16_bytes_steps_as_one_and_can_be_truncated() {
     assert_eq!(rows[1].instruction.text, "exit");
     // An unknown kind of data has 16 bytes too. Without the zeros of the
     // second half it is not such an instruction.
-    for (kind, zero, length) in [(0x71, 0, 16), (0x01, 1, 8)] {
+    for (kind, zero, status, length) in [
+        (0x71, 0, DecodeStatus::Unknown, 16),
+        (0x01, 1, DecodeStatus::InvalidEncoding, 8),
+    ] {
         let mut bytes = long.to_vec();
         (bytes[1], bytes[8]) = (kind, zero);
         let rows = raw(&plugin, bytes, 0, "v4").code_rows(1).unwrap();
-        assert_eq!(rows[0].instruction.status, DecodeStatus::Unknown);
+        assert_eq!(rows[0].instruction.status, status);
         assert_eq!(rows[0].instruction.length, length);
     }
     for length in [1, 7, 8, 15] {
@@ -1685,7 +1759,7 @@ fn a_superh_literal_in_a_delay_slot_has_no_address() {
     code.resize(0x1c, 0);
     let mut editor = raw(&plugin(SUPERH), code, 0x1000, "sh3");
     let rows = editor.code_rows(4).unwrap();
-    let decoded: Vec<(&str, bool, bool)> = rows
+    let decoded: Vec<(&str, Option<DelaySlot>, bool)> = rows
         .iter()
         .map(|row| {
             let instruction = &row.instruction;
@@ -1699,10 +1773,10 @@ fn a_superh_literal_in_a_delay_slot_has_no_address() {
     assert_eq!(
         decoded,
         [
-            ("bra 0x1018", false, true),
-            ("mov.l @(12,pc),r1", true, false),
-            ("mova 0x1010,r0", false, true),
-            ("mov.w 0x100c,r2", false, true),
+            ("bra 0x1018", None, true),
+            ("mov.l @(12,pc),r1", Some(DelaySlot::Always), false),
+            ("mova 0x1010,r0", None, true),
+            ("mov.w 0x100c,r2", None, true),
         ]
     );
 }
@@ -2033,7 +2107,7 @@ fn an_unknown_or_cut_ia64_bundle_shows_as_bytes() {
     );
     for (bytes, base, at, expected) in [
         // A template without slots is one row.
-        (&code[0x80..], 0, 0, (unknown, 16)),
+        (&code[0x80..], 0, 0, (DecodeStatus::InvalidEncoding, 16)),
         // The end of the file cuts a slot, a long instruction or a bundle.
         (&code[..5], 0, 0, (truncated, 5)),
         (&code[..6], 0, 0, (ok, 6)),

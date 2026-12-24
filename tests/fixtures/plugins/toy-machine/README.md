@@ -16,10 +16,12 @@ to no real machine. The native, headless and browser tests load the packed
 | `10 rr` and 14 bytes | `LDV Rr` | 16 bytes |
 | `12 rr` and 16 bytes | `LDW Rr` | 18 bytes, the declared maximum |
 | `20 rr` | `MUL Rr` | Only with the profile `extended` |
+| `3F xx` | `#UD` | The machine defines it as invalid |
 | `EE xx` | | The reply claims 19 bytes, which stops the plugin |
 
 `hiewbie_profile` reads the low four bits of `e_flags`: 0 keeps the profile of
 the `machine=` line, 1 is `base`, 2 is `extended`, and 15 returns a number that
-no profile has. For Mach-O the subtype 2 is `extended`.
+no profile has. All other bytes are unknown, `#UNK`, and an instruction without
+all of its bytes is `#TRUNC`. For Mach-O the subtype 2 is `extended`.
 
 Rebuild it with `examples/plugins/build.sh`, which also packs this module.

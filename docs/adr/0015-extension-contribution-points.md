@@ -105,15 +105,18 @@ as for an analysis. The reply has one `I` record per instruction, in order,
 each followed by its `O` and `T` records:
 
 ```text
-I <length> <status>[ <text>]     status: ok, unknown, truncated, data
+I <length> <status>[ <text>]     status: ok, undefined, unknown, truncated, data
 O <start> <end> <role>           operand span in <text>: mnemonic, register, immediate, address
 T <kind> <address>               static target: jump, branch, call, read, write, vector
 ```
 
 Numbers are decimal, without a sign or leading zeros. An `ok` instruction
-needs text; for the other statuses the text is optional and the host shows the
-bytes with the status. An unknown or truncated instruction is a result: it
-consumes at least one byte. The host checks every record: the length is
+needs text. The host draws the other statuses itself, so all decoders look the
+same: `undefined` as `#UD`, `unknown` as `#UNK` and `truncated` as `#TRUNC`,
+with the optional text as a comment behind the mark, and `data` as the bytes.
+`undefined` says that the architecture makes the encoding invalid or leaves it
+undefined. A module that cannot tell reports `unknown`. Each of them is a
+result: it consumes at least one byte. The host checks every record: the length is
 between 1 and the declared maximum and within the window, the text is at most
 80 printable characters, without control or bidirectional formatting
 characters and without a leading or trailing space, an
@@ -200,10 +203,13 @@ smaller than the longest instruction the bytes may also be the end of a longer
 one, so this is a hint. `order` is 0 for little-endian and 1 for big-endian
 data, from the file or from the Endian setting.
 
-The statuses `ok,slot` and `unknown,slot` mark an instruction in the delay
-slot of the branch in front of it. Code adds the comment `delay slot` to the
-row. The host refuses a slot with another status, and a slot as the first
-instruction of a window without preceding bytes.
+`,slot` behind the status `ok`, `undefined` or `unknown` marks an instruction in
+the delay slot of the branch in front of it, and `,conditional-slot` one that
+runs only when that branch is taken, as after a MIPS branch-likely instruction
+or a SPARC conditional branch with the annul bit. Code adds the comment
+`delay slot` or `delay slot (conditional)` to the row. The host refuses a slot
+with another status, and a slot as the first instruction of a window without
+preceding bytes.
 
 A step back in Code decodes from up to eight longest instructions earlier and
 takes the last row that ends at the current one. When no start reaches it, the

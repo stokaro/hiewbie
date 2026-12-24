@@ -496,7 +496,7 @@ impl Decoders for States {
                 length,
                 status: ContributedStatus::Decoded,
                 text: "nop".into(),
-                delay_slot: false,
+                delay_slot: None,
                 operands: Vec::new(),
                 targets: Vec::new(),
             })

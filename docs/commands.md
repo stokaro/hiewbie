@@ -3481,7 +3481,8 @@ ELF flags. The Decoder window then shows the decoder at Auto and the profile as
 loaded plugins claim the machine, the one loaded first decodes the file. An
 architecture, CPU profile or byte order that you choose wins, also after the
 plugin is loaded again. An instruction in the delay slot of a branch has the
-comment `; delay slot`. Instructions may have up to 32 bytes: when the opcode
+comment `; delay slot`, or `; delay slot (conditional)` when it runs only if
+the branch is taken. Instructions may have up to 32 bytes: when the opcode
 column shows all bytes it grows for them as far as the window has room, and
 editing shows the part of the row where the cursor is.
 [Reference search](#reference-search) also finds the targets that the plugin
@@ -4698,8 +4699,9 @@ the windows that Code gives it: batches of up to 64 instructions, cut at the
 end of the file, of the address space and of a mapped range, and an
 instruction that may continue past a window is decoded again at the start of
 the next one. Each row has the file offset, the address, the bytes, the text
-or the status, `delay slot` for such an instruction, and the static targets;
-JSON also has the operand spans, `delay_slot` and `profile_from_header`. The
+or the mark of Code, `delay slot` for such an instruction, and the static
+targets; JSON has the status by name, the operand spans, `delay_slot`
+(`always` or `conditional`) and `profile_from_header`. The
 last line says why decoding ended: the count, the end of the file, of the
 address space or of the map's range.
 

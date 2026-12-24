@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::cpu::{CpuInstructionStatus, Flow, Opcodes, decode_2a03};
+use crate::cpu::{CpuInstructionStatus, Flow, Opcodes, decode_2a03, unknown_opcode};
 
 /// Decode up to `count` instructions of `window`, whose first byte has the
 /// CPU address `address`. The editor maps the window, so its bytes follow each
@@ -18,12 +18,15 @@ pub fn reply(window: &[u8], address: u16, count: usize, opcodes: Opcodes) -> Str
         let Some(instruction) = decode_2a03(&window[at..], address, opcodes) else {
             break;
         };
-        let status = match instruction.status {
-            CpuInstructionStatus::Decoded => "ok",
-            CpuInstructionStatus::Unknown => "unknown",
-            CpuInstructionStatus::Truncated => "truncated",
+        let _ = write!(out, "I {} ", instruction.len);
+        // The editor shows its own mark for the other two, with the reason.
+        let _ = match instruction.status {
+            CpuInstructionStatus::Decoded => writeln!(out, "ok {}", instruction.text),
+            CpuInstructionStatus::Unknown => {
+                writeln!(out, "undefined {}", unknown_opcode(opcodes))
+            }
+            CpuInstructionStatus::Truncated => writeln!(out, "truncated"),
         };
-        let _ = writeln!(out, "I {} {status} {}", instruction.len, instruction.text);
         if instruction.status == CpuInstructionStatus::Decoded {
             spans(&mut out, &instruction.text);
         }
@@ -88,8 +91,8 @@ mod tests {
             "I 1 ok SEI\nO 0 3 mnemonic\n\
              I 3 ok JSR $C110\nO 0 3 mnemonic\nO 4 9 address\nT call 49424\n\
              I 2 ok LDA ($12),Y\nO 0 3 mnemonic\nO 5 8 address\nO 10 11 register\n\
-             I 1 unknown .byte $02 ; undocumented\n\
-             I 1 truncated .byte $A9 ; truncated instruction\n"
+             I 1 undefined undocumented\n\
+             I 1 truncated\n"
         );
         assert_eq!(reply(&code, 0xc100, 1), "I 1 ok SEI\nO 0 3 mnemonic\n");
         assert_eq!(
@@ -112,9 +115,9 @@ mod tests {
              I 2 ok AXS #$FC ; X=(A&X)-imm\nO 0 3 mnemonic\nO 4 8 immediate\n\
              I 1 ok SED ; ADC/SBC stay binary\nO 0 3 mnemonic\n\
              I 1 ok NOP ; undocumented\nO 0 3 mnemonic\n\
-             I 1 unknown .byte $8B ; unstable opcode\n\
-             I 1 truncated .byte $0F ; truncated instruction\n\
-             I 1 truncated .byte $34 ; truncated instruction\n"
+             I 1 undefined unstable opcode\n\
+             I 1 truncated\n\
+             I 1 truncated\n"
         );
     }
 

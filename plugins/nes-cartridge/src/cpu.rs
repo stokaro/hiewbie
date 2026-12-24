@@ -277,6 +277,15 @@ fn undocumented(byte: u8) -> Option<(Op, &'static str)> {
     Some((Op { name, mode }, comment))
 }
 
+/// Why an opcode without a meaning in the profile is not decoded.
+pub fn unknown_opcode(opcodes: Opcodes) -> &'static str {
+    match opcodes {
+        // All the others have a meaning in this profile.
+        Opcodes::Undocumented => "unstable opcode",
+        Opcodes::Official => "undocumented",
+    }
+}
+
 /// Decode one instruction at a CPU address. Empty input has no instruction.
 /// Unknown and truncated input consumes one byte, preserving raw navigation.
 pub fn decode_2a03(input: &[u8], address: u16, opcodes: Opcodes) -> Option<CpuInstruction> {
@@ -310,11 +319,9 @@ pub fn decode_2a03(input: &[u8], address: u16, opcodes: Opcodes) -> Option<CpuIn
             len: 1,
             text: format!(
                 ".byte ${first:02X} ; {}",
-                match (status, opcodes) {
-                    (CpuInstructionStatus::Truncated, _) => "truncated instruction",
-                    // All the others have a meaning in this profile.
-                    (_, Opcodes::Undocumented) => "unstable opcode",
-                    (_, Opcodes::Official) => "undocumented",
+                match status {
+                    CpuInstructionStatus::Truncated => "truncated instruction",
+                    _ => unknown_opcode(opcodes),
                 }
             ),
             status,

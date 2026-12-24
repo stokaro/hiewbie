@@ -358,16 +358,16 @@ FO 0000000000000004 204  600C  LD V0, #0C
 FO 0000000000000006 206  6108  LD V1, #08
 FO 0000000000000008 208  D015  DRW V0, V1, #5
 FO 000000000000000A 20A  120A  JP #20A  -> jump 20A
-FO 000000000000000C 20C  F090  unknown
+FO 000000000000000C 20C  F090  #UNK
 FO 000000000000000E 20E  9090  SNE V0, V9  -> branch 212
-FO 0000000000000010 210  F0    truncated
+FO 0000000000000010 210  F0    #TRUNC
 End: the end of the file
 
 Extension: CHIP-8 decoder 1.0.0 (chip8-decoder)
 Decoder: CHIP-8 (chip8-decoder.chip8), 12-bit addresses
 Profile: SUPER-CHIP 1.1 (chip8-decoder.chip8.schip)
 FO 000000000000000A 20A  120A  JP #20A  -> jump 20A
-FO 000000000000000C 20C  F090  unknown
+FO 000000000000000C 20C  F090  #UNK
 End: the count of instructions
 
 Extension: Banked cartridge map 1.0.0 (banked-map)

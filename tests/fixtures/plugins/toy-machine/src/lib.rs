@@ -205,7 +205,11 @@ impl Reply<'_> {
                 self.start(19, false, b"BAD");
             }
             _ => {
-                self.put(b"I 2 unknown");
+                self.put(if opcode == 0x3f {
+                    b"I 2 undefined"
+                } else {
+                    b"I 2 unknown"
+                });
                 if slot {
                     self.put(b",slot");
                 }

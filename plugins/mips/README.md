@@ -43,7 +43,9 @@ A jump register instruction has no target, so its mode is unknown.
 
 ## Delay slots
 
-The instruction after a jump or branch has the comment `; delay slot`. The
+The instruction after a jump or branch has the comment `; delay slot`. After a
+branch-likely instruction, such as `beql`, it is `; delay slot (conditional)`:
+the slot runs only when the branch is taken. Release 6 removed these. The
 branches of MIPS16e and the compact branches of microMIPS and Release 6 have
 none. MIPS16e and microMIPS mix 16-bit and 32-bit instructions, so at the top
 of the screen the plugin has to guess the length of the instruction in front.

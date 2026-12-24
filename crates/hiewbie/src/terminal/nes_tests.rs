@@ -833,7 +833,7 @@ fn nes_undocumented_opcodes_need_their_cpu_profile() {
     key(&mut app, KeyCode::F(8));
     key(&mut app, KeyCode::Char('d'));
     let code = screen(&mut app, 80, 25);
-    assert!(code.contains(".byte $A7 ; undocumented"), "{code}");
+    assert!(code.contains("#UD ; undocumented"), "{code}");
     assert!(!code.contains("LAX"), "{code}");
 
     control(&mut app, KeyCode::Char('a'));
@@ -845,7 +845,7 @@ fn nes_undocumented_opcodes_need_their_cpu_profile() {
     for row in [
         "LAX         $12 ; LDA+TAX",
         "AXS         #$FC ; X=(A&X)-imm",
-        ".byte $8B ; unstable opcode",
+        "#UD ; unstable opcode",
         "NOP",
         "SED         ; ADC/SBC stay binary",
         "JMP         $C100",

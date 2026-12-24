@@ -10,8 +10,8 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::{
-    CpuProfile, DecodeMode, DecodeStatus, Decoders, MachineBinding, MachineFacts, MachineFormat,
-    ProfileChoice,
+    ContributedName, CpuProfile, DecodeMode, DecodeStatus, Decoders, DelaySlot, MachineBinding,
+    MachineFacts, MachineFormat, ProfileChoice,
 };
 use hiewbie_core::{
     Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, SearchProgress,
@@ -91,7 +91,7 @@ fn program(code: u64, big: bool, extended: bool) -> Vec<(u64, String)> {
             if extended {
                 "MUL R3".into()
             } else {
-                "db 0x20, 0x03 ; unknown to the extension".into()
+                "#UNK".into()
             },
         ),
         (0x10, "LDV R4".into()),
@@ -244,11 +244,44 @@ fn a_delay_slot_is_known_without_the_branch_on_the_screen() {
     for slot in [0x06, 0x0c, 0x34] {
         let mut editor = open(images::elf(MACHINE, 0), vec![toy()], CODE_OFFSET + slot);
         let rows = editor.code_rows(1).unwrap();
-        assert!(rows[0].instruction.delay_slot, "{slot:X}");
+        assert_eq!(
+            rows[0].instruction.delay_slot,
+            Some(DelaySlot::Always),
+            "{slot:X}"
+        );
     }
     // The first instruction of the code has header bytes in front of it.
     let mut editor = open(images::elf(MACHINE, 0), vec![toy()], CODE_OFFSET);
-    assert!(!editor.code_rows(1).unwrap()[0].instruction.delay_slot);
+    assert_eq!(editor.code_rows(1).unwrap()[0].instruction.delay_slot, None);
+}
+
+#[test]
+fn bytes_that_are_not_an_instruction_have_a_mark() {
+    // BRA, an invalid opcode in its slot, an unknown one and a part of LDI.
+    let code = [2, 0, 0x3f, 0, 0x30, 0, 1, 2, 3];
+    let mut image = images::elf(MACHINE, 0);
+    image.truncate(CODE_OFFSET as usize);
+    image.extend(code);
+    let mut editor = open(image, vec![toy()], CODE_OFFSET);
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(
+            ContributedName::parse_architecture("toy-machine.toy").unwrap(),
+        ))))
+        .unwrap();
+    let rows = editor.code_rows(8).unwrap();
+    let shown: Vec<_> = rows
+        .iter()
+        .skip(1)
+        .map(|row| {
+            let text = row.instruction.display_text();
+            (row.instruction.length, text.into_owned())
+        })
+        .collect();
+    let expected = [(2, "#UD ; delay slot"), (2, "#UNK"), (3, "#TRUNC")];
+    assert_eq!(
+        shown,
+        expected.map(|(length, text)| (length, text.to_owned()))
+    );
 }
 
 #[test]
@@ -572,16 +605,26 @@ fn delay_slots_are_checked() {
         let architecture = plugin.architectures()[0].clone();
         plugin.decode(&request(&architecture, before), || Duration::ZERO)
     };
-    let decoded = decode(&replying("I 2 ok,slot A\nI 2 unknown,slot\n"), &[1, 2]).unwrap();
-    assert!(decoded.iter().all(|instruction| instruction.delay_slot));
-    let decoded = decode(&replying("I 2 ok A\nI 2 ok,slot B\n"), &[]).unwrap();
-    assert_eq!(
-        decoded
+    let slots = |reply: &str, before: &[u8]| {
+        decode(&replying(reply), before)
+            .unwrap()
             .iter()
             .map(|instruction| instruction.delay_slot)
-            .collect::<Vec<_>>(),
-        [false, true]
+            .collect::<Vec<_>>()
+    };
+    let (always, conditional) = (Some(DelaySlot::Always), Some(DelaySlot::Conditional));
+    assert_eq!(
+        slots("I 2 ok,slot A\nI 2 unknown,slot\n", &[1, 2]),
+        [always, always]
     );
+    assert_eq!(
+        slots(
+            "I 2 ok,conditional-slot A\nI 2 undefined,conditional-slot\n",
+            &[1, 2]
+        ),
+        [conditional, conditional]
+    );
+    assert_eq!(slots("I 2 ok A\nI 2 ok,slot B\n", &[]), [None, always]);
     for (reply, before, problem) in [
         (
             "I 2 ok,slot A\n",
@@ -591,17 +634,17 @@ fn delay_slots_are_checked() {
         (
             "I 2 data,slot\n",
             &[1, 2][..],
-            "only an ok or unknown instruction can be a delay slot",
+            "only an ok, undefined or unknown instruction can be a delay slot",
         ),
         (
-            "I 2 truncated,slot\n",
+            "I 2 truncated,conditional-slot\n",
             &[1, 2][..],
-            "only an ok or unknown instruction can be a delay slot",
+            "only an ok, undefined or unknown instruction can be a delay slot",
         ),
         (
             "I 2 ok,delay A\n",
             &[1, 2][..],
-            "an instruction status is not ok, unknown, truncated or data",
+            "an instruction status is not ok, undefined, unknown, truncated or data",
         ),
     ] {
         assert_eq!(
@@ -623,7 +666,7 @@ fn delay_slots_are_checked() {
     assert_eq!(
         decode(&old, &[]),
         Err(Rejection::Decoded(
-            "an instruction status is not ok, unknown, truncated or data"
+            "an instruction status is not ok, undefined, unknown, truncated or data"
         ))
     );
 }

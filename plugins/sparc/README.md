@@ -33,7 +33,7 @@ Code marks the delay slot of a call, a jump and a branch. A branch with the
 annul bit (`,a`) that is always or never taken, such as `ba,a`, does not
 execute the next instruction, so that instruction has no mark. The slot of a
 conditional branch with the annul bit runs only when the branch is taken, and
-Code marks it.
+Code shows it as `; delay slot (conditional)`.
 
 The text differs from objdump in these places:
 

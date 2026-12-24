@@ -54,9 +54,9 @@ pub fn ppc(code: &Code<'_>, out: &mut Instruction) {
         return out.truncated(code.bytes.len());
     };
     if word >> 26 == 1 && isa & P10 != 0 {
-        // No prefixed instruction crosses a 64-byte boundary.
+        // No prefixed instruction may cross a 64-byte boundary.
         if code.address % 64 == 60 {
-            return out.unknown(4);
+            return out.undefined(4);
         }
         let Some(suffix) = code.word(4) else {
             return out.truncated(code.bytes.len());
@@ -81,7 +81,12 @@ pub fn ppc(code: &Code<'_>, out: &mut Instruction) {
         out,
     };
     if row.classic().is_none() {
-        out.unknown(4);
+        // An instruction of zeros is always illegal.
+        if word == 0 {
+            out.undefined(4);
+        } else {
+            out.unknown(4);
+        }
     }
 }
 

@@ -20,8 +20,9 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::VirtualAddress;
 use hiewbie_core::instructions::{
-    ContributedArchitecture, ContributedInstruction, ContributedName, CpuProfile, DELAY_SLOT,
-    DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, StaticTarget, valid_local_id,
+    ContributedArchitecture, ContributedInstruction, ContributedName, CpuProfile, DecodeMode,
+    DecodeRequest, DecodeStatus, Decoders, DelaySlot, MAX_BATCH_INSTRUCTIONS, StaticTarget,
+    valid_local_id,
 };
 use hiewbie_core::pixels::PixelGrid;
 use hiewbie_core::{Command, Editor, FileOffset, MAX_READ_BYTES, ReferenceListProgress, ViewMode};
@@ -505,13 +506,23 @@ struct InstructionRow {
     bytes: String,
     status: &'static str,
     text: String,
-    /// The instruction runs before the branch in front of it takes effect.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    delay_slot: bool,
+    /// The mark of a row that is not an instruction, as in Code.
+    #[serde(skip)]
+    mark: Option<&'static str>,
+    /// `always` or `conditional` in the delay slot of a branch.
+    #[serde(serialize_with = "slot_name", skip_serializing_if = "Option::is_none")]
+    delay_slot: Option<DelaySlot>,
     operands: Vec<OperandRow>,
     targets: Vec<TargetRow>,
     #[serde(skip)]
     values: (u64, u64),
+}
+
+fn slot_name<S: serde::Serializer>(
+    slot: &Option<DelaySlot>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    slot.map(DelaySlot::name).serialize(serializer)
 }
 
 #[derive(Serialize)]
@@ -963,6 +974,7 @@ impl InstructionRow {
             length: instruction.length,
             bytes: bytes.iter().map(|byte| format!("{byte:02X}")).collect(),
             status: instruction.status.name(),
+            mark: DecodeStatus::from(instruction.status).mark(),
             text: instruction.text,
             delay_slot: instruction.delay_slot,
             operands: instruction
@@ -1034,15 +1046,15 @@ impl DecoderRecords {
                 row.bytes,
                 width = usize::from(self.longest) * 2
             )?;
-            if row.text.is_empty() {
-                write!(output, "{}", row.status)?;
-            } else if row.status == "ok" {
-                write!(output, "{}", escaped_text(&row.text))?;
-            } else {
-                write!(output, "{} ; {}", escaped_text(&row.text), row.status)?;
+            match row.mark {
+                Some(mark) if row.text.is_empty() => write!(output, "{mark}")?,
+                Some(mark) => write!(output, "{mark} ; {}", escaped_text(&row.text))?,
+                None if row.status == "ok" => write!(output, "{}", escaped_text(&row.text))?,
+                None if row.text.is_empty() => write!(output, "{}", row.status)?,
+                None => write!(output, "{} ; {}", escaped_text(&row.text), row.status)?,
             }
-            if row.delay_slot {
-                write!(output, " ; {DELAY_SLOT}")?;
+            if let Some(slot) = row.delay_slot {
+                write!(output, " ; {}", slot.comment())?;
             }
             for (index, target) in row.targets.iter().enumerate() {
                 let lead = if index == 0 { "  ->" } else { "," };

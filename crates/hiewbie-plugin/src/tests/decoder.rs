@@ -108,7 +108,7 @@ fn a_decoder_reply_becomes_checked_instructions() {
                 length: 2,
                 status: ContributedStatus::Decoded,
                 text: "JP 228".into(),
-                delay_slot: false,
+                delay_slot: None,
                 operands: vec![
                     OperandSpan {
                         start: 0,
@@ -131,7 +131,7 @@ fn a_decoder_reply_becomes_checked_instructions() {
                 length: 2,
                 status: ContributedStatus::Unknown,
                 text: String::new(),
-                delay_slot: false,
+                delay_slot: None,
                 operands: Vec::new(),
                 targets: Vec::new(),
             },
@@ -182,7 +182,10 @@ fn every_rule_of_a_decoder_reply_has_its_own_rejection() {
         ("", "not I, O or T"),
         ("I 02 ok X\n", "not decimal"),
         ("I -2 ok X\n", "not decimal"),
-        ("I 2 fine X\n", "not ok, unknown, truncated or data"),
+        (
+            "I 2 fine X\n",
+            "not ok, undefined, unknown, truncated or data",
+        ),
         ("I 2 ok\n", "a decoded instruction needs text"),
         ("I 2 ok  X\n", "must not start or end with a space"),
         (

@@ -38,7 +38,7 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
     let known = match (code.word(8), code.word(12)) {
         (Some(0), Some(high)) if wide => instruction.wide(high, out),
         // The second half has a reserved field that is always zero.
-        _ if wide => return out.unknown(SLOT),
+        _ if wide => return out.undefined(SLOT),
         _ => instruction.basic(out),
     };
     if known.is_none() {

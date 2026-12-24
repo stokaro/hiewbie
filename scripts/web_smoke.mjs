@@ -6870,7 +6870,7 @@ try {
     await poll("the code at RESET", async () => {
         const rows = await text("#viewport");
         return /0000C100: 78 +SEI/.test(rows) && /0000C102: 4C00C1 +1 +JMP \$C100/.test(rows)
-            && /0000C105: A7 +.*undocumented/.test(rows);
+            && /0000C105: A7 +#UD ; undocumented/.test(rows);
     });
     await runNamed("analysis.set-cpu-profile", '{"profile":"nes-cartridge.2a03.undocumented"}');
     await poll("the undocumented opcode", async () => {
@@ -8272,8 +8272,8 @@ try {
             "usmmla z12.s, z13.b, z14.b", "bfmmla z15.s, z16.h, z17.h",
             "smmla v18.4s, v19.16b, v20.16b", "ummla v21.4s, v22.16b, v23.16b",
             "usmmla v24.4s, v25.16b, v26.16b", "bfmmla v27.4s, v28.8h, v29.8h",
-            "db 0x00, 0xe4, 0xc0, 0x64",
-        ].every((instruction) => viewport.includes(instruction));
+        ].every((instruction) => viewport.includes(instruction))
+            && /00E4C064 +#UNK/.test(viewport);
     });
     await runNamed("navigate.goto", '{"offset":52}');
     await runNamed("analysis.find-references");
@@ -8308,8 +8308,8 @@ try {
             "sqrdcmlah z11.d, z25.d, z4.d, #180",
             "bfmlalb z11.s, z25.h, z4.h",
             "bfmlslt z11.s, z25.h, z4.h",
-            "db 0x00, 0x80, 0x00, 0x64",
-        ].every((instruction) => viewport.includes(instruction));
+        ].every((instruction) => viewport.includes(instruction))
+            && /00800064 +#UNK/.test(viewport);
     });
     await runNamed("navigate.goto", '{"offset":60}');
     await runNamed("analysis.find-references");
@@ -8613,12 +8613,12 @@ try {
         const viewport = await text("#viewport");
         return [
             "sha512h q31, q30, v29.2d",
-            "db 0x20, 0x80, 0xc1, 0xce ; unknown to backend",
             "aese z31.b, z31.b, z30.b",
             "aesdimc { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]",
             "pmlal { z30.q, z31.q }, z31.d, z31.d",
             "rax1 z31.d, z30.d, z29.d",
-        ].every((instruction) => viewport.includes(instruction));
+        ].every((instruction) => viewport.includes(instruction))
+            && /2080C1CE +#UNK/.test(viewport);
     });
     assert.deepEqual(await readFile(cryptoFixture), cryptoBytes);
     console.log("PASS: Chromium decoded Advanced SIMD and SVE crypto and rejected a fixed-bit neighbor.");

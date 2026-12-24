@@ -2,7 +2,7 @@
 //! profile limits and the corrected FXCH selector in Intel SDM 253669-087.
 
 use super::super::{
-    CpuNote, CpuProfile, DecodeMode, DecodeStatus, DecodedInstruction, fallback_with_reason,
+    CpuNote, CpuProfile, DecodeMode, DecodeStatus, DecodedInstruction, TextBuffer, instruction,
 };
 use super::opcode_start;
 
@@ -76,7 +76,17 @@ pub(super) fn qualify(row: &mut DecodedInstruction, mode: DecodeMode, cpu: CpuPr
         row.text = format!("{mnemonic} st({})", modrm & 7);
         comment
     } else {
-        *row = fallback_with_reason(bytes, row.address, DecodeStatus::Unknown, "");
+        // The bytes are not unknown. The selected processor leaves their
+        // meaning open, so the row keeps them.
+        let mut text = TextBuffer::new();
+        text.append_bytes(bytes);
+        *row = instruction(
+            bytes,
+            row.address,
+            text.finish(),
+            DecodeStatus::Unknown,
+            None,
+        );
         if start != 0 {
             "unverified prefix"
         } else if entry == "AMD-X87" {

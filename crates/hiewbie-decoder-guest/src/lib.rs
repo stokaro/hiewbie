@@ -73,10 +73,21 @@ impl Code<'_> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Status {
     Ok,
-    /// No instruction of the profile has this encoding.
+    /// The architecture leaves the encoding undefined or makes it invalid.
+    Undefined,
+    /// The decoder has no instruction with this encoding.
     Unknown,
     /// The window ends inside the instruction.
     Truncated,
+}
+
+/// When an instruction in the delay slot of a branch runs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Slot {
+    /// Always, before the branch takes effect.
+    Always,
+    /// Only when the branch is taken.
+    Conditional,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -125,7 +136,7 @@ impl Kind {
 pub struct Instruction {
     length: usize,
     status: Status,
-    slot: bool,
+    slot: Option<Slot>,
     operands: bool,
     text: [u8; MAX_TEXT],
     text_len: usize,
@@ -146,7 +157,7 @@ impl Instruction {
         Self {
             length: 0,
             status: Status::Unknown,
-            slot: false,
+            slot: None,
             operands: false,
             text: [0; MAX_TEXT],
             text_len: 0,
@@ -165,8 +176,8 @@ impl Instruction {
         self.status
     }
 
-    /// Whether the instruction is in the delay slot of the branch before it.
-    pub const fn slot(&self) -> bool {
+    /// The delay slot that the instruction is in.
+    pub const fn slot(&self) -> Option<Slot> {
         self.slot
     }
 
@@ -184,7 +195,7 @@ impl Instruction {
     fn clear(&mut self) {
         self.length = 0;
         self.status = Status::Unknown;
-        self.slot = false;
+        self.slot = None;
         self.restart();
     }
 
@@ -195,7 +206,15 @@ impl Instruction {
         self.target_count = 0;
     }
 
-    /// An encoding of `length` bytes that the profile does not have.
+    /// An encoding of `length` bytes that the architecture leaves undefined or
+    /// makes invalid. Use [`Self::unknown`] when that is not certain.
+    pub fn undefined(&mut self, length: usize) {
+        self.restart();
+        self.length = length;
+        self.status = Status::Undefined;
+    }
+
+    /// An encoding of `length` bytes that the decoder does not know.
     pub fn unknown(&mut self, length: usize) {
         self.restart();
         self.length = length;
@@ -210,8 +229,8 @@ impl Instruction {
     }
 
     /// Mark the instruction as one in a delay slot.
-    pub fn in_slot(&mut self) {
-        self.slot = true;
+    pub fn in_slot(&mut self, slot: Slot) {
+        self.slot = Some(slot);
     }
 
     /// Start the text of an instruction of `length` bytes.
@@ -428,16 +447,24 @@ impl Writer<'_> {
 
     /// The records of one instruction, or false when they do not fit.
     fn instruction(&mut self, instruction: &Instruction) -> bool {
-        // The host accepts a slot only for these two statuses.
-        let status: &[u8] = match (instruction.status, instruction.slot) {
-            (Status::Ok, false) => b" ok",
-            (Status::Ok, true) => b" ok,slot",
-            (Status::Unknown, false) => b" unknown",
-            (Status::Unknown, true) => b" unknown,slot",
-            (Status::Truncated, _) => b" truncated",
+        let status: &[u8] = match instruction.status {
+            Status::Ok => b" ok",
+            Status::Undefined => b" undefined",
+            Status::Unknown => b" unknown",
+            Status::Truncated => b" truncated",
         };
-        let mut done =
-            self.put(b"I ") && self.number(instruction.length as u64) && self.put(status);
+        // The host accepts no slot for a truncated instruction.
+        let slot: &[u8] = match instruction.slot {
+            Some(Slot::Always) if instruction.status != Status::Truncated => b",slot",
+            Some(Slot::Conditional) if instruction.status != Status::Truncated => {
+                b",conditional-slot"
+            }
+            _ => b"",
+        };
+        let mut done = self.put(b"I ")
+            && self.number(instruction.length as u64)
+            && self.put(status)
+            && self.put(slot);
         if !instruction.text().is_empty() {
             done = done && self.put(b" ") && self.put(instruction.text().as_bytes());
         }
@@ -596,15 +623,19 @@ mod tests {
             let Some(word) = code.half(0) else {
                 return out.truncated(code.bytes.len());
             };
-            if word == 0xffff {
-                return out.unknown(2);
+            match word {
+                0xffff => return out.unknown(2),
+                0xfffe => return out.undefined(2),
+                _ => {}
             }
             out.start_with(2, &["b", ".n"]);
             out.register("r1");
             out.memory(-8, "sp");
             out.branch(Kind::Branch, code.address + u64::from(word));
-            if code.before.last() == Some(&1) {
-                out.in_slot();
+            match code.before.last() {
+                Some(1) => out.in_slot(Slot::Always),
+                Some(2) => out.in_slot(Slot::Conditional),
+                _ => {}
             }
         });
         String::from_utf8(output[..usize::try_from(length).unwrap()].to_vec()).unwrap()
@@ -632,6 +663,14 @@ mod tests {
             ..CALL
         };
         assert!(run(&input, big, 1024).contains("T branch 4097\n"));
+        let call = Call {
+            length: 6,
+            before: 2,
+            ..CALL
+        };
+        let reply = run(&[0, 2, 0x10, 0, 0xfe, 0xff], call, 1024);
+        assert!(reply.starts_with("I 2 ok,conditional-slot b.n "), "{reply}");
+        assert!(reply.ends_with("\nI 2 undefined\n"), "{reply}");
     }
 
     #[test]

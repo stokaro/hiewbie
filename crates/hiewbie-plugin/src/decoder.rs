@@ -14,8 +14,9 @@
 //! With `decoder@2` the call has two more arguments, `before` and `order`.
 //! The first `before` bytes of the window precede `address`: the guest reads
 //! them to recognize a delay slot and does not decode them. `order` is 0 for
-//! little-endian and 1 for big-endian data. The status `ok,slot` or
-//! `unknown,slot` marks an instruction in the delay slot of a branch.
+//! little-endian and 1 for big-endian data. `,slot` after the status `ok`,
+//! `undefined` or `unknown` marks an instruction in the delay slot of a branch,
+//! and `,conditional-slot` one that runs only when the branch is taken.
 //!
 //! `hiewbie_profile(decoder, format, machine, subtype, flags, layout)`, which
 //! is optional, chooses the CPU profile of a file that a `machine=` line
@@ -30,7 +31,7 @@ use std::time::Duration;
 
 use hiewbie_core::instructions::{
     ContributedArchitecture, ContributedInstruction, ContributedStatus, DecodeRequest, Decoders,
-    MAX_BATCH_INSTRUCTIONS, MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_OPERAND_SPANS,
+    DelaySlot, MAX_BATCH_INSTRUCTIONS, MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_OPERAND_SPANS,
     MAX_STATIC_TARGETS, MachineFacts, OperandRole, OperandSpan, ProfileChoice, StaticTarget,
     TargetKind, check_batch,
 };
@@ -268,13 +269,18 @@ pub(crate) fn parse_reply(
                 let mut fields = rest.splitn(3, ' ');
                 let length = index(fields.next().unwrap_or_default())?;
                 let status = fields.next().unwrap_or_default();
-                let (status, delay_slot) = match status.strip_suffix(",slot") {
-                    Some(status) if request.architecture.version >= 2 => (status, true),
-                    _ => (status, false),
+                let (status, delay_slot) = match status.split_once(',') {
+                    Some((status, "slot")) if request.architecture.version >= 2 => {
+                        (status, Some(DelaySlot::Always))
+                    }
+                    Some((status, "conditional-slot")) if request.architecture.version >= 2 => {
+                        (status, Some(DelaySlot::Conditional))
+                    }
+                    _ => (status, None),
                 };
                 let status = status.parse::<ContributedStatus>().map_err(|()| {
                     Rejection::Decoded(
-                        "an instruction status is not ok, unknown, truncated or data",
+                        "an instruction status is not ok, undefined, unknown, truncated or data",
                     )
                 })?;
                 instructions.push(ContributedInstruction {

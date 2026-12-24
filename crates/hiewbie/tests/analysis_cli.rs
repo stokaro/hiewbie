@@ -443,7 +443,7 @@ fn ordinary_raw_disassembles_and_explicit_architecture_obeys_base_and_byte_order
     assert!(output.contains("raw; explicit override"));
     assert!(output.contains("Raw base: VA 0000000000001000"));
     assert!(output.contains("-> VA 0000000000001000 (x86-64)"));
-    assert!(output.contains("truncated instruction"));
+    assert!(output.contains("#TRUNC"));
     let unsupported = text(&invoke(
         &path,
         &["--disassemble", "--raw", "--arch=aarch64", "--endian=big"],
@@ -504,7 +504,7 @@ fn cpu_catalog_reports_explicit_stack_operands_boundaries_and_conditions() {
         assert!(report.contains("CPU: intel-x87 (catalog v4)"), "{report}");
         assert!(report.contains("DCD1  fcom st(1) ; Intel reserved alias"));
         assert!(report.contains("DFC7  ffreep st(7) ; Intel free + pop"));
-        assert!(report.contains("0000000000000006  DF  db 0xdf ; truncated instruction"));
+        assert!(report.contains("0000000000000006  DF  #TRUNC"));
         let strict = text(&invoke(
             &path,
             &["--disassemble", "--arch", mode, "--cpu", "x86-strict"],

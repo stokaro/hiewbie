@@ -4,8 +4,8 @@ use hiewbie_core::instructions::spelling::{
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
 use hiewbie_core::instructions::{
-    AddressOperand, DELAY_SLOT, DecodeMode, DecodeStatus, DecodedInstruction,
-    MAX_INSTRUCTION_BYTES, OperandRole,
+    AddressOperand, DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES,
+    OperandRole,
 };
 use hiewbie_core::symbols::Symbol;
 use hiewbie_core::{ByteSource, CodeNames, CodeRow, Command, DisplayBase, FileOffset};
@@ -673,18 +673,10 @@ fn instruction_spans(
         && !invalid_with_operands
         && !special_register_move
     {
-        if instruction.status == DecodeStatus::InvalidForMode && mode == Some(DecodeMode::X86_64) {
-            return vec![Span::raw("#UD(64)")];
-        }
+        // The text of a rejected row starts with its mark, such as `#UD`.
         let state = match instruction.status {
-            DecodeStatus::Unknown if instruction.cpu_note.is_some() => "",
-            DecodeStatus::Decoded => unreachable!(),
-            DecodeStatus::Data => "",
-            DecodeStatus::Unknown => "unknown: ",
-            DecodeStatus::InvalidForMode => "invalid mode: ",
-            DecodeStatus::InvalidEncoding => "",
-            DecodeStatus::Truncated => "truncated: ",
             DecodeStatus::Unsupported => "unsupported: ",
+            _ => "",
         };
         let mut spans = vec![Span::raw(format!(
             "{state}{}",
@@ -1171,15 +1163,15 @@ fn arm_spans(
     spans
 }
 
-/// Say that the instruction runs before the branch above it takes effect.
+/// Say when the instruction runs that stands behind a branch with a delay slot.
 fn append_delay_slot(
     spans: &mut Vec<Span<'static>>,
     instruction: &DecodedInstruction,
     colors: CodeColors,
 ) {
-    if instruction.delay_slot {
+    if let Some(slot) = instruction.delay_slot {
         let style = colors.comment.map_or(BYTE_BODY.fg(Color::White), dos_style);
-        spans.extend([Span::raw(" ; "), Span::styled(DELAY_SLOT, style)]);
+        spans.extend([Span::raw(" ; "), Span::styled(slot.comment(), style)]);
     }
 }
 

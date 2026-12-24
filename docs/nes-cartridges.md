@@ -118,11 +118,11 @@ execution. Broader ISA support follows
 
 ### Undocumented opcodes
 
-A few games use opcodes that MOS Technology did not document. They are unknown
-bytes at first:
+A few games use opcodes that MOS Technology did not document. Code shows
+them as undefined at first:
 
 ```text
-unknown: .byte $A7 ; undocumented
+#UD         ; undocumented
 ```
 
 In Code press **Ctrl+A**, then **C** until the CPU row shows `Undocumented
@@ -131,12 +131,12 @@ opcodes`, and **Enter**. The rows then read
 ```text
 LAX         $12 ; LDA+TAX
 AXS         #$FC ; X=(A&X)-imm
-unknown: .byte $8B ; unstable opcode
+#UD         ; unstable opcode
 SED         ; ADC/SBC stay binary
 ```
 
 The comment names the operation. Seven opcodes have a result that depends on the
-chip or on DMA, so they stay unknown bytes. The choice does not change the other
+chip or on DMA, so they stay undefined. The choice does not change the other
 instructions, their keys or the CPU map. A file does not say whether it uses
 these opcodes: data that is read as code also contains them. The
 [catalog](cpu-encodings.md#ricoh-2a03-and-2a07-undocumented-opcodes) has the

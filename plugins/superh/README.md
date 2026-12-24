@@ -31,7 +31,8 @@ has are unknown.
 
 Instructions have 2 bytes. The SH-2A and the DSP models also have some of 4
 bytes. The text follows GNU objdump. An instruction behind a delayed branch has
-the mark `delay slot`. `bra`, `bsr`, `bt` and `bf` have a target. A load relative
+the mark `delay slot`; the slot of `bt.s` and `bf.s` runs also when they are not
+taken. `bra`, `bsr`, `bt` and `bf` have a target. A load relative
 to the program counter shows the address of its data, and so do `mova`, `ldrs` and
 `ldre`.
 

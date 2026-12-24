@@ -266,6 +266,56 @@ pub enum DecodeStatus {
     Unsupported,
 }
 
+impl DecodeStatus {
+    /// The short form of HIEW for bytes that are not an instruction. Both the
+    /// built-in decoders and the decoders of extensions use it.
+    ///
+    /// `#UD` is an encoding that the architecture leaves undefined or that the
+    /// selected decoder rejects. `#UNK` only says that the decoder does not
+    /// know the bytes. `#TRUNC` is an instruction without all of its bytes.
+    #[must_use]
+    pub const fn mark(self) -> Option<&'static str> {
+        match self {
+            Self::Unknown => Some("#UNK"),
+            // Only 64-bit x86 code has instructions of another mode.
+            Self::InvalidForMode => Some("#UD(64)"),
+            Self::InvalidEncoding => Some("#UD"),
+            Self::Truncated => Some("#TRUNC"),
+            Self::Decoded | Self::Data | Self::Unsupported => None,
+        }
+    }
+}
+
+/// When an instruction in the delay slot of a branch runs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DelaySlot {
+    /// Always, before the branch takes effect.
+    Always,
+    /// Only when the branch is taken, as after MIPS branch-likely
+    /// instructions and SPARC branches with the annul bit.
+    Conditional,
+}
+
+impl DelaySlot {
+    /// The value in reports.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Always => "always",
+            Self::Conditional => "conditional",
+        }
+    }
+
+    /// The comment of the row.
+    #[must_use]
+    pub const fn comment(self) -> &'static str {
+        match self {
+            Self::Always => "delay slot",
+            Self::Conditional => "delay slot (conditional)",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct InstructionProfile {
     pub mode: DecodeMode,
@@ -349,16 +399,13 @@ pub struct DecodedInstruction {
     pub x86_address_displacement: Option<VirtualAddress>,
     /// The memory operand counts from the next instruction.
     pub x86_rip_relative: bool,
-    /// The instruction runs before the branch in front of it takes effect.
+    /// The instruction is in the delay slot of the branch in front of it.
     /// Only a decoder of an extension reports this.
-    pub delay_slot: bool,
+    pub delay_slot: Option<DelaySlot>,
     /// The parts of the text in order. Only a decoder of an extension
     /// reports them.
     pub operand_spans: Vec<OperandSpan>,
 }
-
-/// The comment of an instruction in the delay slot of a branch.
-pub const DELAY_SLOT: &str = "delay slot";
 
 impl DecodedInstruction {
     /// Drop the operands whose values are no flat addresses in this mapping.
@@ -385,11 +432,12 @@ impl DecodedInstruction {
     /// Plain text for reports and unstyled rows. Assembly uses `text` alone.
     #[must_use]
     pub fn display_text(&self) -> std::borrow::Cow<'_, str> {
-        match self.cpu_note {
-            Some(note) => format!("{} ; {}", self.text, note.comment).into(),
-            None if self.delay_slot => format!("{} ; {DELAY_SLOT}", self.text).into(),
-            None => self.text.as_str().into(),
-        }
+        let comment = match (self.cpu_note, self.delay_slot) {
+            (Some(note), _) => note.comment,
+            (None, Some(slot)) => slot.comment(),
+            (None, None) => return self.text.as_str().into(),
+        };
+        format!("{} ; {comment}", self.text).into()
     }
 
     pub fn bytes(&self) -> &[u8] {
@@ -487,7 +535,7 @@ fn instruction(
         x86_address_immediate: None,
         x86_address_displacement: None,
         x86_rip_relative: false,
-        delay_slot: false,
+        delay_slot: None,
         operand_spans: Vec::new(),
     }
 }
@@ -515,17 +563,15 @@ fn fallback_span(
     status: DecodeStatus,
 ) -> DecodedInstruction {
     let reason = match status {
-        DecodeStatus::Decoded => "",
         DecodeStatus::Data => "ELF $d mapping",
-        DecodeStatus::Unknown => "unknown to backend",
-        DecodeStatus::InvalidForMode => "invalid in this instruction mode",
-        DecodeStatus::InvalidEncoding => "invalid encoding",
-        DecodeStatus::Truncated => "truncated instruction",
         DecodeStatus::Unsupported => "unsupported instruction endianness",
+        _ => "",
     };
     fallback_with_reason(bytes, address, status, reason)
 }
 
+/// A row that is not an instruction: its mark, or its bytes when the status has
+/// none, and the reason as a comment.
 fn fallback_with_reason(
     bytes: &[u8],
     address: VirtualAddress,
@@ -533,12 +579,9 @@ fn fallback_with_reason(
     reason: &str,
 ) -> DecodedInstruction {
     let mut text = TextBuffer::new();
-    text.append("db ");
-    for (index, byte) in bytes.iter().enumerate() {
-        if index != 0 {
-            text.append(", ");
-        }
-        let _ = write!(text, "0x{byte:02x}");
+    match status.mark() {
+        Some(mark) => text.append(mark),
+        None => text.append_bytes(bytes),
     }
     if !reason.is_empty() {
         text.append(" ; ");
@@ -554,6 +597,17 @@ struct TextBuffer {
 }
 
 impl TextBuffer {
+    /// The bytes as a `db` directive.
+    fn append_bytes(&mut self, bytes: &[u8]) {
+        self.append("db ");
+        for (index, byte) in bytes.iter().enumerate() {
+            if index != 0 {
+                self.append(", ");
+            }
+            let _ = write!(self, "0x{byte:02x}");
+        }
+    }
+
     fn new() -> Self {
         Self {
             text: String::with_capacity(MAX_INSTRUCTION_TEXT_BYTES),

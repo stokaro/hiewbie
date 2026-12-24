@@ -299,12 +299,12 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
     }
     let number = bytes.first().copied().unwrap_or(0) & 0x1f;
     let Some((units, stops)) = template(number) else {
-        // No template: the bundle has no slots.
+        // A reserved template: the bundle has no slots.
         let length = BUNDLE - at;
         return if length > rest {
             out.truncated(rest);
         } else {
-            out.unknown(length);
+            out.undefined(length);
         };
     };
     let unit = units.get(slot).copied().unwrap_or(Unit::X);

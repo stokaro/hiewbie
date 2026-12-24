@@ -7020,7 +7020,7 @@ mod tests {
             "call 0x10128",
             "mov 5,%o0 ; delay slot",
             "bne,a 0x10100",
-            "inc %o0 ; delay slot",
+            "inc %o0 ; delay slot (conditional)",
             "mulx %i0,%i1,%i0",
             "restore ; delay slot",
         ] {

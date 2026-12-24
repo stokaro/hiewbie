@@ -3,7 +3,8 @@
 //!
 //! A row is a mask, the bits under it, the mnemonic, the operands and the
 //! architectures that have the encoding. `!` in front of a mnemonic marks an
-//! instruction with a delay slot. `{sd}` stands for the floating-point format
+//! instruction with a delay slot, and `?` a branch-likely instruction, whose
+//! slot runs only when the branch is taken. `{sd}` stands for the floating-point format
 //! in bits 21 to 25 and lists the ones that the instruction has. An empty
 //! mnemonic marks a reserved encoding. `operand` in decode.rs explains the
 //! letters of the operands. The first match counts.
@@ -157,8 +158,8 @@ const REGIMM: &[Row] = &[
     (0xffff_0000, 0x0401_0000, "!b", "B", ALL),
     (0xfc1f_0000, 0x0400_0000, "!bltz", "s,b", ALL),
     (0xfc1f_0000, 0x0401_0000, "!bgez", "s,b", ALL),
-    (0xfc1f_0000, 0x0402_0000, "!bltzl", "s,b", SINCE_2_OLD),
-    (0xfc1f_0000, 0x0403_0000, "!bgezl", "s,b", SINCE_2_OLD),
+    (0xfc1f_0000, 0x0402_0000, "?bltzl", "s,b", SINCE_2_OLD),
+    (0xfc1f_0000, 0x0403_0000, "?bgezl", "s,b", SINCE_2_OLD),
     (0xfc1f_0000, 0x0406_0000, "dahi", "s,s,i", D6),
     (0xfc1f_0000, 0x041e_0000, "dati", "s,s,i", D6),
     (0xfc1f_0000, 0x0408_0000, "tgei", "s,j", SINCE_2_OLD),
@@ -169,8 +170,8 @@ const REGIMM: &[Row] = &[
     (0xfc1f_0000, 0x040e_0000, "tnei", "s,j", SINCE_2_OLD),
     (0xfc1f_0000, 0x0410_0000, "!bltzal", "s,C", OLD),
     (0xfc1f_0000, 0x0411_0000, "!bgezal", "s,C", OLD),
-    (0xfc1f_0000, 0x0412_0000, "!bltzall", "s,C", SINCE_2_OLD),
-    (0xfc1f_0000, 0x0413_0000, "!bgezall", "s,C", SINCE_2_OLD),
+    (0xfc1f_0000, 0x0412_0000, "?bltzall", "s,C", SINCE_2_OLD),
+    (0xfc1f_0000, 0x0413_0000, "?bgezall", "s,C", SINCE_2_OLD),
     (0xffff_0000, 0x0417_0000, "sigrie", "i", R6),
     (0xfc1f_0000, 0x041f_0000, "synci", "o", R2_ON),
 ];
@@ -201,12 +202,12 @@ const LOW: &[Row] = &[
 
 /// Opcodes 14h to 1Dh without SPECIAL2.
 const MIDDLE: &[Row] = &[
-    (0xfc1f_0000, 0x5000_0000, "!beqzl", "s,b", SINCE_2_OLD),
-    (0xfc00_0000, 0x5000_0000, "!beql", "s,t,b", SINCE_2_OLD),
-    (0xfc1f_0000, 0x5400_0000, "!bnezl", "s,b", SINCE_2_OLD),
-    (0xfc00_0000, 0x5400_0000, "!bnel", "s,t,b", SINCE_2_OLD),
-    (0xfc1f_0000, 0x5800_0000, "!blezl", "s,b", SINCE_2_OLD),
-    (0xfc1f_0000, 0x5c00_0000, "!bgtzl", "s,b", SINCE_2_OLD),
+    (0xfc1f_0000, 0x5000_0000, "?beqzl", "s,b", SINCE_2_OLD),
+    (0xfc00_0000, 0x5000_0000, "?beql", "s,t,b", SINCE_2_OLD),
+    (0xfc1f_0000, 0x5400_0000, "?bnezl", "s,b", SINCE_2_OLD),
+    (0xfc00_0000, 0x5400_0000, "?bnel", "s,t,b", SINCE_2_OLD),
+    (0xfc1f_0000, 0x5800_0000, "?blezl", "s,b", SINCE_2_OLD),
+    (0xfc1f_0000, 0x5c00_0000, "?bgtzl", "s,b", SINCE_2_OLD),
     (0xfc00_0000, 0x6000_0000, "daddi", "t,s,j", WIDE_OLD),
     (0xfc00_0000, 0x6400_0000, "daddiu", "t,s,j", WIDE),
     (0xfc00_0000, 0x6800_0000, "ldl", "t,o", WIDE_OLD),
@@ -272,8 +273,8 @@ const COP0: &[Row] = &[
     (0xffe0_07f8, 0x40a0_0000, "dmtc0", "t,z", SINCE_64),
     (0xffff_0000, 0x4100_0000, "!bc0f", "b", EARLY),
     (0xffff_0000, 0x4101_0000, "!bc0t", "b", EARLY),
-    (0xffff_0000, 0x4102_0000, "!bc0fl", "b", I2 | I3),
-    (0xffff_0000, 0x4103_0000, "!bc0tl", "b", I2 | I3),
+    (0xffff_0000, 0x4102_0000, "?bc0fl", "b", I2 | I3),
+    (0xffff_0000, 0x4103_0000, "?bc0tl", "b", I2 | I3),
     (0xffe0_07ff, 0x4140_0000, "rdpgpr", "d,t", R2_ON),
     (0xffe0_07ff, 0x41c0_0000, "wrpgpr", "d,t", R2_ON),
     (0xffff_ffff, 0x4160_6000, "di", "", R2_ON),
@@ -309,12 +310,12 @@ const COP1: &[Row] = &[
     (0xffe0_07ff, 0x44e0_0000, "mthc1", "t,S", R2_ON),
     (0xffff_0000, 0x4500_0000, "!bc1f", "b", OLD),
     (0xffff_0000, 0x4501_0000, "!bc1t", "b", OLD),
-    (0xffff_0000, 0x4502_0000, "!bc1fl", "b", SINCE_2_OLD),
-    (0xffff_0000, 0x4503_0000, "!bc1tl", "b", SINCE_2_OLD),
+    (0xffff_0000, 0x4502_0000, "?bc1fl", "b", SINCE_2_OLD),
+    (0xffff_0000, 0x4503_0000, "?bc1tl", "b", SINCE_2_OLD),
     (0xffe3_0000, 0x4500_0000, "!bc1f", "n,b", SINCE_4_OLD),
     (0xffe3_0000, 0x4501_0000, "!bc1t", "n,b", SINCE_4_OLD),
-    (0xffe3_0000, 0x4502_0000, "!bc1fl", "n,b", SINCE_4_OLD),
-    (0xffe3_0000, 0x4503_0000, "!bc1tl", "n,b", SINCE_4_OLD),
+    (0xffe3_0000, 0x4502_0000, "?bc1fl", "n,b", SINCE_4_OLD),
+    (0xffe3_0000, 0x4503_0000, "?bc1tl", "n,b", SINCE_4_OLD),
     (0xffe0_0000, 0x4520_0000, "!bc1eqz", "T,b", R6),
     (0xffe0_0000, 0x45a0_0000, "!bc1nez", "T,b", R6),
     (0xfc00_003f, 0x4400_0000, "add.{sdp}", "D,S,T", ALL),
@@ -384,12 +385,12 @@ const COP2: &[Row] = &[
     (0xffe0_0000, 0x48e0_0000, "mthc2", "t,i", R2_ON),
     (0xffff_0000, 0x4900_0000, "!bc2f", "b", OLD),
     (0xffff_0000, 0x4901_0000, "!bc2t", "b", OLD),
-    (0xffff_0000, 0x4902_0000, "!bc2fl", "b", SINCE_2_OLD),
-    (0xffff_0000, 0x4903_0000, "!bc2tl", "b", SINCE_2_OLD),
+    (0xffff_0000, 0x4902_0000, "?bc2fl", "b", SINCE_2_OLD),
+    (0xffff_0000, 0x4903_0000, "?bc2tl", "b", SINCE_2_OLD),
     (0xffe3_0000, 0x4900_0000, "!bc2f", "N,b", SINCE_32_OLD),
     (0xffe3_0000, 0x4901_0000, "!bc2t", "N,b", SINCE_32_OLD),
-    (0xffe3_0000, 0x4902_0000, "!bc2fl", "N,b", SINCE_32_OLD),
-    (0xffe3_0000, 0x4903_0000, "!bc2tl", "N,b", SINCE_32_OLD),
+    (0xffe3_0000, 0x4902_0000, "?bc2fl", "N,b", SINCE_32_OLD),
+    (0xffe3_0000, 0x4903_0000, "?bc2tl", "N,b", SINCE_32_OLD),
     (0xffe0_0000, 0x4920_0000, "!bc2eqz", "8,b", R6),
     (0xffe0_0000, 0x49a0_0000, "!bc2nez", "8,b", R6),
     (0xffe0_0000, 0x4940_0000, "lwc2", "8,q", R6),
@@ -428,8 +429,8 @@ const COP1X: &[Row] = &[
     (0xffe0_07ff, 0x4cc0_0000, "ctc3", "t,x", COP3),
     (0xffff_0000, 0x4d00_0000, "!bc3f", "b", COP3),
     (0xffff_0000, 0x4d01_0000, "!bc3t", "b", COP3),
-    (0xffff_0000, 0x4d02_0000, "!bc3fl", "b", COP3 & !I1),
-    (0xffff_0000, 0x4d03_0000, "!bc3tl", "b", COP3 & !I1),
+    (0xffff_0000, 0x4d02_0000, "?bc3fl", "b", COP3 & !I1),
+    (0xffff_0000, 0x4d03_0000, "?bc3tl", "b", COP3 & !I1),
     (0xfe00_0000, 0x4e00_0000, "c3", "a", COP3),
 ];
 
