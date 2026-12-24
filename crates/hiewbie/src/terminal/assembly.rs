@@ -14,7 +14,7 @@ use super::field::{Field, History, HistoryMenu, check_paste};
 use super::modal_keys::{self, Binding};
 use super::render::{
     ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, dialog_surface,
-    dialog_surface_with_bottom_title, row,
+    dialog_surface_with_bottom_title, render_answers, row,
 };
 use super::symbol_info::wrap;
 use super::{
@@ -36,6 +36,8 @@ enum Stage {
     Input,
     Choice(Choices),
     Review(Box<Review>),
+    /// The instruction is longer than the old one.
+    Overwrite(Box<AssemblyPatch>),
 }
 
 pub(super) struct Choices {
@@ -246,6 +248,8 @@ impl<S: ByteSource> Ui<S> {
         let inspect = is_control_char(key, 'p');
         let function = modal_keys::action(input.functions(), key).and_then(Result::ok);
         let mut commit = None;
+        // The preview and the question already named the bytes.
+        let mut confirmed = false;
         if input.error.is_some() {
             if cancel || enter {
                 input.error = None;
@@ -322,6 +326,18 @@ impl<S: ByteSource> Ui<S> {
                         unreachable!();
                     };
                     commit = Some(review.patch);
+                    confirmed = true;
+                }
+                Stage::Overwrite(_) if cancel || is_plain_letter(key, 'n') => {
+                    input.stage = Stage::Input;
+                }
+                Stage::Overwrite(_) if is_plain_letter(key, 'y') => {
+                    let Stage::Overwrite(patch) = std::mem::replace(&mut input.stage, Stage::Input)
+                    else {
+                        unreachable!();
+                    };
+                    commit = Some(Ok(*patch));
+                    confirmed = true;
                 }
                 Stage::Review(review)
                     if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) =>
@@ -358,8 +374,15 @@ impl<S: ByteSource> Ui<S> {
                         );
                     }
                 }
-                Stage::Choice(_) | Stage::Review(_) => {}
+                Stage::Choice(_) | Stage::Review(_) | Stage::Overwrite(_) => {}
             }
+        }
+        if self.confirm_longer_instruction
+            && !confirmed
+            && let Some(Ok(patch)) =
+                commit.take_if(|patch| patch.as_ref().is_ok_and(|patch| patch.following() > 0))
+        {
+            input.stage = Stage::Overwrite(Box::new(patch));
         }
         if let Some(patch) = commit {
             match patch.and_then(|patch| {
@@ -400,6 +423,11 @@ impl<S: ByteSource> Ui<S> {
     }
 }
 
+fn is_plain_letter(key: KeyEvent, letter: char) -> bool {
+    matches!(key.code, KeyCode::Char(character) if character.eq_ignore_ascii_case(&letter))
+        && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+}
+
 // Both F2 and F7 center the encoding list below the document title.
 pub(super) fn assembly_area(area: Rect) -> Rect {
     Rect::new(
@@ -416,7 +444,7 @@ pub(super) fn render_assembly(
     input: &AssemblyInput,
     select: bool,
     history: &History<String>,
-) {
+) -> Rect {
     let area = assembly_area(area);
     if let Some(error) = &input.error {
         // HIEW's window has 42 columns for its short messages.
@@ -438,13 +466,21 @@ pub(super) fn render_assembly(
                 row(content, index),
             );
         }
-        return;
+        return Rect::default();
     }
     match &input.stage {
         Stage::Input => render_input(frame, area, input, select, history),
         Stage::Choice(choices) => render_choices(frame, area, choices),
         Stage::Review(review) => render_review(frame, area, input, review),
+        Stage::Overwrite(patch) => {
+            let question = match patch.following() {
+                1 => "Overwrite the next byte ?".to_owned(),
+                count => format!("Overwrite the next {count} bytes ?"),
+            };
+            return render_answers(frame, area, &[&question], "(Y)es or (N)o ?");
+        }
     }
+    Rect::default()
 }
 
 fn render_input(
@@ -454,27 +490,13 @@ fn render_input(
     select: bool,
     history: &History<String>,
 ) {
-    const WIDTH: u16 = 72;
-    const RIGHT_MARGIN: u16 = 6;
-    let panel_width = WIDTH + RIGHT_MARGIN * 2;
-    let area = if area.width >= WIDTH * 2 {
-        Rect::new(area.right() - panel_width, area.y, panel_width, area.height)
-    } else {
-        area
-    };
     let label = if select {
         " CommandSelect: On  "
     } else {
         " CommandSelect: Off "
     };
-    let content = dialog_surface_with_bottom_title(
-        frame,
-        area,
-        WIDTH,
-        5,
-        Line::from(label).centered(),
-        PANEL,
-    );
+    let content =
+        dialog_surface_with_bottom_title(frame, area, 72, 5, Line::from(label).centered(), PANEL);
     input
         .source
         .render(frame, content.inner(Margin::new(1, 0)), area, history);

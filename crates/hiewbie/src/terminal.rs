@@ -405,6 +405,7 @@ fn run_session(
     ui.extension_data_directory = crate::settings::extension_data_directory();
     ui.autoload_names = settings.profile.autoload_names;
     ui.autoload_map = settings.profile.autoload_map;
+    ui.confirm_longer_instruction = settings.profile.confirm_longer_instruction;
     ui.hem.directory = settings
         .profile
         .hem_directory
@@ -2363,6 +2364,9 @@ struct Ui<S: ByteSource> {
     autoload_names: crate::settings::AutoloadNames,
     /// The same for `<file>.map` beside a PE file.
     autoload_map: crate::settings::AutoloadNames,
+    /// Ask before an assembled instruction overwrites the bytes after the old
+    /// one.
+    confirm_longer_instruction: bool,
     extension_discovery: extensions::Discovery,
     /// For which machine the installed plugins were compared with this file.
     extension_claims: Option<extensions::Checked>,
@@ -2523,6 +2527,7 @@ impl<S: ByteSource> Ui<S> {
             extension_data_directory: None,
             autoload_names: crate::settings::AutoloadNames::Ask,
             autoload_map: crate::settings::AutoloadNames::Ask,
+            confirm_longer_instruction: true,
             extension_discovery: extensions::Discovery::default(),
             extension_claims: None,
             hem: hem::HemModules::default(),

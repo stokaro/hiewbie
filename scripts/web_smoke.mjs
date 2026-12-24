@@ -736,6 +736,13 @@ try {
         document.querySelector("#dialog-form input").value = ${JSON.stringify(value)};
         document.querySelector("#dialog-form").requestSubmit();
     `);
+    // The window with the encodings of an instruction.
+    const previewInstruction = async (source) => {
+        if (source !== undefined) {
+            await evaluate(`document.querySelector("#dialog-form input").value = ${JSON.stringify(source)}`);
+        }
+        await clickFormButton("Preview");
+    };
     const selectDialogText = (index, start, end) => evaluate(`(() => {
         const field = document.querySelectorAll('#dialog-form input[type="text"]')[${index}];
         field.focus();
@@ -4932,7 +4939,7 @@ try {
     await key("F3");
     await poll("Code edit transaction", async () => (await text("#position")).includes("EDITMODE"));
     await clickLabel("F2 Asm");
-    await submit("nop");
+    await previewInstruction("nop");
     await poll("default instruction preview preserves the original tail", async () =>
         (await text(".assembly-comparison")) === "Before\nEB 03\nAfter\n90 03");
     assert(!(await text("#position")).includes("EDITMODE *"));
@@ -7155,7 +7162,7 @@ try {
     const assemblyDialogBaseline = [await text("#position"), await text("#viewport .row")];
     await clickLabel("F2 Asm");
     await poll("the untouched asynchronous instruction seed", () => evaluate(
-        'document.querySelector("#dialog-form input")?.value === "jmps 5"'));
+        'document.querySelector("#dialog-form input")?.value === "jmps         000000005"'));
     await modalBackdropClick();
     await poll("the untouched seeded Assembler closes directly", () => evaluate('document.querySelector("#popup").hidden'));
     assert(!await confirmationVisible());
@@ -7163,13 +7170,13 @@ try {
 
     await clickLabel("F2 Asm");
     await poll("the instruction seed before a deliberate source edit", () => evaluate(
-        'document.querySelector("#dialog-form input")?.value === "jmps 5"'));
+        'document.querySelector("#dialog-form input")?.value === "jmps         000000005"'));
     for (const [invalid, error] of [
         ["nop\r\x1b[21~", "Paste contains control characters"],
         ["n".repeat(257), "Paste exceeds the field limit"],
         ["ñop", "Paste is outside the active field syntax"],
     ]) {
-        assert.deepEqual(await pasteActiveDialogText(invalid), ["jmps 5", 0, 6, true, true, error]);
+        assert.deepEqual(await pasteActiveDialogText(invalid), ["jmps         000000005", 0, 22, true, true, error]);
     }
     assert.deepEqual(await pasteActiveDialogText("nop"), ["nop", 3, 3, true, true, ""]);
     assert.deepEqual([await text("#position"), await text("#viewport .row")], assemblyDialogBaseline);
@@ -7178,7 +7185,7 @@ try {
     await evaluate('[...document.querySelectorAll(".dialog-dismiss-confirmation button")].find((button) => button.textContent === "Keep editing").click()');
     await poll("the retained assembly source", async () => !(await confirmationVisible()));
     assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "nop");
-    await submit("nop");
+    await previewInstruction("nop");
     await poll("the untouched hydrated instruction review", async () =>
         (await text(".assembly-comparison")) === "Before\nEB 03\nAfter\n90 03" &&
         await evaluate('document.querySelector("#dialog-form select")?.options.length > 2'));
@@ -7196,18 +7203,23 @@ try {
     })()`);
     const preparePaddedPatch = async ({ testPaste = false } = {}) => {
         await clickLabel("F2 Asm");
-        await submit("nop");
+        await previewInstruction("nop");
         await poll("the alternate encoding list", () => evaluate('document.querySelector("#dialog-form select")?.options.length > 2'));
         await evaluate(`(() => {
             const select = document.querySelector("#dialog-form select");
             select.value = [...select.options].find((item) => item.text === "0F 1F 00").value;
             select.dispatchEvent(new Event("change"));
         })()`);
-        await poll("rejection before widening", async () =>
+        const applyDisabled = () => evaluate(`[...document.querySelectorAll("#dialog-form button")]
+            .find((button) => button.textContent === "Apply").disabled`);
+        await poll("the longer encoding with the overwritten byte", async () =>
+            (await text(".assembly-comparison")) === "Before\nEB 03 CC\nAfter\n0F 1F 00" && !(await applyDisabled()));
+        await setAssemblySpan(2);
+        await poll("rejection of a span that is too small", async () =>
             (await text('#dialog-form [role="alert"]')).includes("Encoding needs 3 bytes"));
-        assert(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
-            .find((button) => button.textContent === "Apply").disabled`));
+        assert(await applyDisabled());
         if (testPaste) {
+            await evaluate(`document.querySelector(${JSON.stringify(assemblySpanField)}).value = ""`);
             assert.equal(await evaluate(`(() => {
                 const span = document.querySelector(${JSON.stringify(assemblySpanField)});
                 span.focus();
@@ -7283,6 +7295,59 @@ try {
     await poll("discarded reviewed patch", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium reviewed alternate encodings, protected widening and padding, exact undo/redo, and the patched download.");
 
+    // Digits and Enter in the field edit the code as in the terminal.
+    const enterFixture = join(directory, "asm-enter.bin");
+    await writeFile(enterFixture, assemblyOriginal);
+    await selectFile("#file", enterFixture);
+    await poll("the direct edit fixture", async () => (await text("#filename")) === "asm-enter.bin");
+    await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
+    await mode("Decode");
+    await key("F3");
+    await poll("the digit edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    const codeRows = () => evaluate('[...document.querySelectorAll("#viewport .row")].map((row) => row.textContent)');
+    await key("9");
+    await poll("the changed high digit", async () => (await codeRows())[0].includes(" 00000000: 9B "));
+    assert.equal(await text("#viewport .caret"), "B");
+    await key("0");
+    await waitPosition("0000000000000001");
+    await poll("the changed byte above the cursor", async () => (await codeRows())[0].includes(" 00000000: 90 "));
+    await key("ArrowUp");
+    await waitPosition("0000000000000000");
+    await key("Enter");
+    const fieldValue = () => evaluate('document.querySelector("#dialog-form input")?.value');
+    await poll("the instruction of the changed byte", async () => (await fieldValue()) === "nop");
+    await submit("int3");
+    await waitPosition("0000000000000001");
+    await poll("the field of the next instruction", async () => (await fieldValue())?.startsWith("add "));
+    await submit("nope");
+    await poll("the refused instruction", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("nope"));
+    assert.equal(await fieldValue(), "nope");
+    for (const answer of ["n", "Escape"]) {
+        await submit("mov eax,1");
+        await poll("the question about the next bytes", async () =>
+            (await text("#dialog-form")).includes("Overwrite the next 3 bytes?"));
+        await key(answer);
+        await poll("the kept instruction", async () => (await fieldValue()) === "mov eax,1");
+        assert((await codeRows())[0].includes(" 00000000: CC "));
+        await waitPosition("0000000000000001");
+    }
+    await submit("mov eax,1");
+    await poll("the repeated question", async () =>
+        (await text("#dialog-form")).includes("Overwrite the next 3 bytes?"));
+    await key("y");
+    await poll("the end of the file closes the field", () => evaluate('document.querySelector("#popup").hidden'));
+    await poll("the longer instruction", async () => (await codeRows())[1].includes(" 00000001: B801000000 "));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("asm-enter.bin.patched", assemblyOriginal.length),
+        Buffer.from([0xcc, 0xb8, 0x01, 0x00, 0x00, 0x00]));
+    await discardEdits();
+    await poll("discarded digits", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(enterFixture), assemblyOriginal);
+    console.log("PASS: Chromium changed code by digits, wrote instructions with Enter, and asked before a longer one.");
+
     const literalFixture = join(directory, "asm-x86-literal.bin");
     const literalOriginal = Buffer.from("B800000000CC", "hex");
     await writeFile(literalFixture, literalOriginal);
@@ -7299,14 +7364,14 @@ try {
         ["mov [eax],1", "Specify the memory operand size"],
         ["mov eax,@TEST", "Unresolved or ambiguous symbol: TEST"],
     ]) {
-        await submit(source);
+        await previewInstruction(source);
         await poll("the diagnostic for " + source, async () =>
             (await text('#dialog-form [role="alert"]')).includes(reason));
         assert(!(await text("#position")).includes("EDITMODE *"));
         await clickFormButton("Edit instruction");
         await poll("the rejected x86 source", () => evaluate('document.querySelector("#dialog-form input")?.value === ' + JSON.stringify(source)));
     }
-    await submit('mov eax,"sign"');
+    await previewInstruction('mov eax,"sign"');
     await poll("the reversed ASCII bytes in the little-endian operand", async () =>
         (await text(".assembly-comparison")) === "Before\nB8 00 00 00 00\nAfter\nB8 6E 67 69 73");
     await clickFormButton("Apply");
@@ -7344,7 +7409,7 @@ try {
         await key("F3");
         await poll("start " + source, async () => (await text("#position")).includes("EDITMODE"));
         await clickLabel("F2 Asm");
-        await submit(source);
+        await previewInstruction(source);
         await poll("the preview for " + source, async () =>
             (await text(".assembly-comparison")) === "Before\n" + before + "\nAfter\n" + after);
         await clickFormButton("Apply");
@@ -7368,8 +7433,8 @@ try {
     await key("F3");
     await poll("the relative assembly edit", async () => (await text("#position")).includes("EDITMODE"));
     await key("Tab");
-    await poll("the current relative input", () => evaluate('document.querySelector("#dialog-form input")?.value === "mov eax,[rip-0x4]"'));
-    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await poll("the current relative input", () => evaluate('document.querySelector("#dialog-form input")?.value === "mov          eax,[rip][-4]"'));
+    await previewInstruction();
     await poll("the unchanged relative encoding", async () =>
         (await text(".assembly-comparison")) === "Before\n8B 05 FC FF FF FF\nAfter\n8B 05 FC FF FF FF");
     await clickFormButton("Apply");
@@ -7379,7 +7444,7 @@ try {
     await key("Tab");
     await poll("the relative VEX source", () => evaluate(
         'document.querySelector("#dialog-form input")?.value === "vaddps xmm1,xmm2,[rip-0x8]"'));
-    await submit("vaddps xmm1,xmm2,[rip-8] ; 'ü'");
+    await previewInstruction("vaddps xmm1,xmm2,[rip-8] ; 'ü'");
     const originalVex = "C4 E1 E8 58 0D F8 FF FF FF";
     await poll("both VEX prefix lengths in the encoding chooser", () => evaluate(`
         (() => {
@@ -7400,7 +7465,7 @@ try {
     console.log("PASS: Chromium opened the assembler with Tab and preserved a RIP-relative VEX encoding after accepting a Unicode comment.");
 
     await key("Tab");
-    await submit("mov eax,[rbx-4]");
+    await previewInstruction("mov eax,[rbx-4]");
     const fullDisplacement = "8B 83 FC FF FF FF";
     await poll("both memory displacement widths", () => evaluate(`
         (() => {
@@ -7451,7 +7516,7 @@ try {
         await key("Tab");
         await poll(`architectural source for ${source}`, () => evaluate(
             `document.querySelector("#dialog-form input")?.value === ${JSON.stringify(source)}`));
-        await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+        await previewInstruction();
         await poll(`the stored VEX encoding ${original}`, () => evaluate(`
             [...(document.querySelector("#dialog-form select")?.options ?? [])]
                 .some((option) => option.text === "${original}")`));
@@ -7536,126 +7601,126 @@ try {
     await clickLabel("F2 Asm");
     await poll("the decimal CSSC immediate in the assembly seed", () =>
         evaluate('document.querySelector("#dialog-form input")?.value === "smax w3, w4, #127t"'));
-    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await previewInstruction();
     await poll("the original CSSC instruction bytes in the preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n83 FC C1 11");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("cset x4, vs");
+    await previewInstruction("cset x4, vs");
     await poll("the AArch64 conditional select alias", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nE4 77 9F 9A");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("fmadd h19, h0, h31, h11");
+    await previewInstruction("fmadd h19, h0, h31, h11");
     await poll("the half-precision fused multiply-add preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n13 2C DF 1F");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("fcvtzu x11, h19, #65t");
+    await previewInstruction("fcvtzu x11, h19, #65t");
     await poll("rejection of the out-of-range fixed-point scale", async () =>
         (await text('#dialog-form [role="alert"]')).includes("scale must be 1 through"));
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickFormButton("Edit instruction");
     await poll("the rejected conversion source in the assembler", () =>
         evaluate('document.querySelector("#dialog-form input")?.value === "fcvtzu x11, h19, #65t"'));
-    await submit("fcvtzu x11, h19, #64t");
+    await previewInstruction("fcvtzu x11, h19, #64t");
     await poll("the fixed-point conversion preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n6B 02 D9 9E");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("tlbip vae1is, x30, xzr");
+    await previewInstruction("tlbip vae1is, x30, xzr");
     await poll("the paired system-instruction preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n3E 83 48 D5");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("ldclrpal x30, x19, [sp]");
+    await previewInstruction("ldclrpal x30, x19, [sp]");
     await poll("the quadword atomic clear preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nFE 13 F3 19");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("tbl v0.16b, {v30.16b-v1.16b}, v1.16b");
+    await previewInstruction("tbl v0.16b, {v30.16b-v1.16b}, v1.16b");
     await poll("the SIMD table preview with registers wrapping past V31", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nC0 63 01 4E");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("saddlp v0.1d, v17.2s");
+    await previewInstruction("saddlp v0.1d, v17.2s");
     await poll("the widening SIMD pairwise-add preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n20 2A A0 0E");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("sshr d0, d17, #64t");
+    await previewInstruction("sshr d0, d17, #64t");
     await poll("the full-width scalar SIMD right-shift preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n20 06 40 5F");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("ld4r {v31.1d-v2.1d}, [x24], #32t");
+    await previewInstruction("ld4r {v31.1d-v2.1d}, [x24], #32t");
     await poll("the SIMD structure replicate-load preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n1F EF FF 0D");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("fmov v31.4h, #0.125");
+    await previewInstruction("fmov v31.4h, #0.125");
     await poll("the FP16 SIMD immediate preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n1F FC 02 0F");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("fcvtn v0.16b, v17.8h, v31.8h");
+    await previewInstruction("fcvtn v0.16b, v17.8h, v31.8h");
     await poll("the FP8 SIMD conversion preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n20 F6 5F 4E");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("movi v0.2s, #0x80, msl #16");
+    await previewInstruction("movi v0.2s, #0x80, msl #16");
     await poll("the SIMD constant preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n00 D4 04 0F");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("fmlalltt v3.4s, v29.16b, v1.b[15]");
+    await previewInstruction("fmlalltt v3.4s, v29.16b, v1.b[15]");
     await poll("the indexed FP8 widening multiply-accumulate preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\nA3 8B 79 6F");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("smmla v31.4s, v0.16b, v16.16b");
+    await previewInstruction("smmla v31.4s, v0.16b, v16.16b");
     await poll("the Advanced SIMD matrix multiply preview", async () =>
         (await text(".assembly-comparison")) === "Before\n83 FC C1 11\nAfter\n1F A4 90 4E");
     await key("Escape");
     await waitPosition("0000000000000000");
     assert(!(await text("#position")).includes("EDITMODE *"));
     await clickLabel("F2 Asm");
-    await submit("stlxr w1, x1, [sp]");
+    await previewInstruction("stlxr w1, x1, [sp]");
     await poll("rejection of the overlapping exclusive store status", async () =>
         (await text('#dialog-form [role="alert"]')).includes("status overlaps a source or base register"));
     assert(!(await text("#position")).includes("EDITMODE *"));
     await key("Escape");
     await waitPosition("0000000000000000");
     await clickLabel("F2 Asm");
-    await submit("b 8");
+    await previewInstruction("b 8");
     await poll("AArch64 branch preview", async () => (await text(".assembly-comparison")).includes("02 00 00 14"));
     await setAssemblySpan(7);
     await click('#dialog-form input[type="checkbox"]');
@@ -7668,7 +7733,7 @@ try {
     await clickFormButton("Apply");
     await waitPosition("0000000000000008");
     await clickLabel("F2 Asm");
-    await submit("stlxp wzr, x0, x1, [sp]");
+    await previewInstruction("stlxp wzr, x0, x1, [sp]");
     await poll("the exclusive-pair store preview", async () =>
         (await text(".assembly-comparison")) === "Before\nE0 03 1F AA\nAfter\nE0 87 3F C8")
         .catch(async (error) => {
@@ -7682,7 +7747,7 @@ try {
     await clickFormButton("Apply");
     await waitPosition("000000000000000C");
     await clickLabel("F2 Asm");
-    await submit("ldpsw x3, x5, [sp], #-4");
+    await previewInstruction("ldpsw x3, x5, [sp], #-4");
     await poll("the sign-extending pair load preview", async () =>
         (await text(".assembly-comparison")) === "Before\n1F 20 03 D5\nAfter\nE3 97 FF 68");
     await clickFormButton("Apply");
@@ -7690,13 +7755,13 @@ try {
     await clickLabel("F2 Asm");
     await poll("the explicit zero shift in the SIMD byte load seed", () =>
         evaluate('document.querySelector("#dialog-form input")?.value === "ldr b8, [x8, x9, lsl #0]"'));
-    await evaluate('document.querySelector("#dialog-form").requestSubmit()');
+    await previewInstruction();
     await poll("the original SIMD byte load word in the preview", async () =>
         (await text(".assembly-comparison")) === "Before\n08 79 69 3C\nAfter\n08 79 69 3C");
     await key("Escape");
     await waitPosition("0000000000000010");
     await clickLabel("F2 Asm");
-    await submit("str h31, [sp], #-2");
+    await previewInstruction("str h31, [sp], #-2");
     await poll("the post-indexed SIMD halfword store in the preview", async () =>
         (await text(".assembly-comparison")) === "Before\n08 79 69 3C\nAfter\nFF E7 1F 7C");
     await clickFormButton("Apply");

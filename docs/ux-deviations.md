@@ -50,6 +50,27 @@ The 16-bit listing still interprets C5 as a legacy opcode.
 The [native](../crates/hiewbie/src/terminal/assembly_tests.rs) and
 [browser](../scripts/web_smoke.mjs) tests use the same five-byte span.
 
+### H20-03
+
+**Approved by the owner on 2026-12-24** for
+[#1307](https://github.com/stokaro/hiewbie/issues/1307). In Decode edit, open
+F2 on a one-byte instruction and enter `jmp 10` in 32-bit code. HIEW 8.63
+writes the five bytes at once, so the four bytes after the old instruction are
+lost without a word. Hiewbie writes the same bytes, and first asks
+`Overwrite the next 4 bytes ?` in HIEW's red question window. Y writes, N and
+Esc return to the input. `confirm_longer_instruction` in a profile turns the
+question off. It is off in the `hiew-8.63` profile. The regression is
+[`assembler_asks_before_a_longer_instruction_overwrites_the_next_bytes`](../crates/hiewbie/src/terminal/assembly_tests.rs).
+
+### H20-04
+
+**Pending** for [#1307](https://github.com/stokaro/hiewbie/issues/1307). A
+16-byte raw file ends with the two-byte `7405`. In Decode edit, choose the
+four-byte encoding of the same `jz` and press F9. HIEW 8.63 writes all four
+bytes, and the file has 18 bytes after that. Hiewbie refuses the instruction
+with `The instruction needs 4 bytes. The file ends after 2.` and keeps the
+length of the file. Everywhere else both editors only overwrite.
+
 ## H22 annotation controls
 
 The owner decided H22-01 to H22-05 on 2026-12-18 in

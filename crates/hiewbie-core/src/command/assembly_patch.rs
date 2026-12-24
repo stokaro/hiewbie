@@ -6,15 +6,16 @@ use super::{ByteSource, Command, Editor, Error, FileOffset, FileRange, ViewMode,
 use crate::analysis::{DecodeContext, Interpretation, analysis_error};
 use crate::assembly::{self, AssemblyError};
 use crate::document::MAX_EDIT_BYTES;
-use crate::instructions::spelling::relative_branch;
 use crate::instructions::{
-    DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, x86_assembly_source,
-    x86_stored_vex_length_variant,
+    DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, X86Source,
+    x86_assembly_source,
 };
 
 /// The maximum replacement span selected by the caller.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AssemblySpan {
+    /// The decoded instruction, or the encoding when that is longer. The
+    /// longer encoding overwrites the bytes that follow.
     CurrentInstruction,
     Explicit(usize),
 }
@@ -111,6 +112,7 @@ pub struct AssemblyPatch {
     original: Vec<u8>,
     replacement: Vec<u8>,
     encoding_len: u8,
+    following: usize,
     padding: AssemblyPadding,
 }
 
@@ -129,6 +131,12 @@ impl AssemblyPatch {
     #[must_use]
     pub fn original(&self) -> &[u8] {
         &self.original
+    }
+
+    /// How many bytes behind the current instruction the encoding overwrites.
+    #[must_use]
+    pub const fn following(&self) -> usize {
+        self.following
     }
 
     /// Bytes to write starting at the beginning of the reviewed span.
@@ -212,24 +220,19 @@ impl<S: ByteSource> Editor<S> {
         instruction: &DecodedInstruction,
     ) -> Result<Vec<Vec<u8>>, Error> {
         let candidates = self.assemble_at_cursor(source);
-        // Several ARM words can have the same text. The unchanged text keeps
-        // the stored one.
-        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb)
-            && instruction.status == DecodeStatus::Decoded
-            && source == instruction.text
-        {
-            let stored = instruction.bytes().to_vec();
-            let mut others = candidates.unwrap_or_default();
-            others.retain(|encoding| *encoding != stored);
-            others.insert(0, stored);
-            return Ok(others);
+        // The unchanged text also stands for the stored bytes. Several ARM
+        // words can have the same text, and the stored one comes first. An x86
+        // row does not show a prefix without effect or name every operand of an
+        // instruction, and the stored bytes follow the ordinary encodings.
+        if instruction.status != DecodeStatus::Decoded || source != instruction.text {
+            return candidates;
         }
-        let mut candidates = candidates?;
-        if mode.is_x86()
-            && instruction.status == DecodeStatus::Decoded
-            && source == instruction.text
-            && let Some(stored) = x86_stored_vex_length_variant(mode, instruction, &candidates)
-        {
+        let stored = instruction.bytes().to_vec();
+        let mut candidates = candidates.unwrap_or_default();
+        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+            candidates.retain(|encoding| *encoding != stored);
+            candidates.insert(0, stored);
+        } else if !candidates.contains(&stored) {
             candidates.push(stored);
         }
         Ok(candidates)
@@ -252,7 +255,7 @@ impl<S: ByteSource> Editor<S> {
             .ok_or_else(|| analysis_error("No such assembly candidate"))?;
         let current_len = instruction.length;
         let span = match span {
-            AssemblySpan::CurrentInstruction => current_len,
+            AssemblySpan::CurrentInstruction => current_len.max(bytes.len()),
             AssemblySpan::Explicit(span) if span >= current_len => span,
             AssemblySpan::Explicit(_) => {
                 return Err(analysis_error(
@@ -279,7 +282,14 @@ impl<S: ByteSource> Editor<S> {
             len: span as u64,
         };
         let address = instruction.address;
+        let available = self.document.len() - self.cursor.get();
+        if range.len > available {
+            return Err(analysis_error(format!(
+                "The instruction needs {span} bytes. The file ends after {available}.",
+            )));
+        }
         let original = self.read_assembly_span(range, address)?;
+        let following = bytes.len().saturating_sub(current_len);
         let encoding_len = u8::try_from(bytes.len())
             .map_err(|_| analysis_error("Assembly candidate exceeds the instruction byte limit"))?;
         let replacement = self.assembly_replacement(bytes, mode, span, padding)?;
@@ -294,6 +304,7 @@ impl<S: ByteSource> Editor<S> {
             original,
             replacement,
             encoding_len,
+            following,
             padding,
         })
     }
@@ -520,32 +531,14 @@ fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> St
             return format!("{registers}, #{immediate}t");
         }
     }
-    if mode.is_x86()
-        && let Some(source) = x86_assembly_source(mode, instruction)
-    {
-        instruction.text = source;
-    }
-    if mode.is_x86()
-        && let Some((mnemonic @ ("jmp" | "call"), operand)) = instruction.text.split_once(" far ")
-    {
-        for (intel, hiew) in [
-            ("dword ptr ", "d"),
-            ("fword ptr ", "f"),
-            ("tbyte ptr ", "t"),
-        ] {
-            if let Some(address) = operand.strip_prefix(intel) {
-                let mnemonic = if mnemonic == "jmp" { "jmpf" } else { "callf" };
-                return format!("{mnemonic:<13}{hiew},{address}");
-            }
+    if mode.is_x86() {
+        match x86_assembly_source(mode, instruction) {
+            // The row names some VEX instructions after another one.
+            Some(X86Source::Vex(source)) => return source,
+            Some(X86Source::Legacy(source)) => instruction.text = source,
+            None => {}
         }
-    }
-    if mode.is_x86()
-        && let Some(target) = instruction.direct_branch
-        && instruction.text.starts_with("jmp ")
-    {
-        let short = relative_branch(instruction.bytes(), Some(mode)) == Some(0xEB);
-        let mnemonic = if short { "jmps" } else { "jmp" };
-        return format!("{mnemonic} {:X}", target.address.get());
+        return instruction.assembly_text(mode);
     }
     std::mem::take(&mut instruction.text)
 }

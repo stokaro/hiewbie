@@ -78,6 +78,8 @@ pub(super) fn parse(
         "loopnz" => ("loopne", BranchForm::Any),
         "retn" => ("ret", BranchForm::Any),
         "setalc" => ("salc", BranchForm::Any),
+        "xlat" => ("xlatb", BranchForm::Any),
+        "fwait" => ("wait", BranchForm::Any),
         _ => (condition.as_deref().unwrap_or(name), BranchForm::Any),
     };
     if name.is_empty() {
@@ -137,6 +139,11 @@ pub(super) fn parse(
         }
         operands.push(Operand::Number(i128::from(alias.predicate)));
     }
+    let branch_form = match &operands[..] {
+        // `callf 10:2000` names the same instruction as `call 10:2000`.
+        [Operand::Far { .. }] => BranchForm::Any,
+        _ => branch_form,
+    };
     if branch_form == BranchForm::FarMemory
         && matches!(&operands[..], [Operand::Memory(Memory { size: None, .. })])
     {
@@ -513,7 +520,15 @@ fn atom(
 }
 
 fn register(text: &str) -> Option<Register> {
-    let lower = text.to_ascii_lowercase();
+    let mut lower = text.to_ascii_lowercase();
+    // The manuals and Decode write `r8b`, and iced-x86 names it `r8l`.
+    if lower
+        .strip_prefix('r')
+        .and_then(|name| name.strip_suffix('b'))
+        .is_some_and(|number| number.parse::<u8>().is_ok())
+    {
+        lower.replace_range(lower.len() - 1.., "l");
+    }
     let st = lower
         .strip_prefix("st(")
         .and_then(|number| number.strip_suffix(')'));
@@ -521,7 +536,7 @@ fn register(text: &str) -> Option<Register> {
         if let Some(number) = st {
             reg.is_st() && number.parse::<usize>() == Ok(reg.number())
         } else {
-            format!("{reg:?}").eq_ignore_ascii_case(text)
+            format!("{reg:?}").eq_ignore_ascii_case(&lower)
         }
     })
 }
