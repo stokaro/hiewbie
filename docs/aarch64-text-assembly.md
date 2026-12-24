@@ -27,7 +27,7 @@ uses the same core for review and application.
   immediate operands.
 - Use an absolute address for a direct branch, ADR or ADRP, or a literal load.
   For example, `b 140002028` at `140001ff8` emits `0C 00 00 14`. An optional
-  `#` on an absolute target leaves its meaning unchanged. PC-relative
+  `#` or `VA` before an absolute target leaves its meaning unchanged. PC-relative
   displacements use the current instruction address. ADRP uses the difference
   between the target and instruction 4 KiB pages.
 - Use the symbol name directly or prefix it with `@` to force name lookup,

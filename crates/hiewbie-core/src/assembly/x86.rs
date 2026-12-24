@@ -256,10 +256,12 @@ fn encode_candidate(
     mut encoder: Encoder,
 ) -> Result<(Vec<u8>, u64), BindError> {
     let eip_relative = instruction.memory_base() == Register::EIP;
-    let ip_displacement = instruction
+    // `bind` leaves a displacement here, or an address that has no signed
+    // 32-bit form.
+    let ip_operand = instruction
         .is_ip_rel_memory_operand()
-        .then(|| instruction.memory_displacement64() as i32);
-    if ip_displacement.is_some() {
+        .then(|| instruction.memory_displacement64());
+    if ip_operand.is_some() {
         instruction.set_memory_displacement64(if eip_relative {
             u64::from(ip as u32)
         } else {
@@ -273,7 +275,18 @@ fn encode_candidate(
         "Instruction end exceeds the virtual address space",
     ))?;
     let mut bytes = encoder.take_buffer();
-    if let Some(displacement) = ip_displacement {
+    if let Some(operand) = ip_operand {
+        let Ok(displacement) = i32::try_from(operand as i64) else {
+            instruction.set_memory_displacement64(operand);
+            encoder
+                .encode(&instruction, ip)
+                .ok()
+                .filter(|&size| size == length)
+                .ok_or(BindError::Range(
+                    "Memory address is too far for a signed 32-bit displacement",
+                ))?;
+            return Ok((encoder.take_buffer(), end));
+        };
         let target = if eip_relative {
             Some(u64::from((end as u32).wrapping_add_signed(displacement)))
         } else {
@@ -633,7 +646,22 @@ fn set_memory(
     }
     let displacement = memory.displacement;
     if address_bits == 64 && kind != mem_offs {
-        if !fits_bits(displacement, 64) || !same_sign_extended_bits(displacement, 32, 64) {
+        let fits = same_sign_extended_bits(displacement, 32, 64);
+        // Code shows the address of a RIP operand. A higher address without
+        // registers has no other form.
+        if !fits
+            && fits_bits(displacement, 64)
+            && memory.base == Register::None
+            && memory.index == Register::None
+            && memory.segment == Register::None
+        {
+            instruction.set_op_kind(index, OpKind::Memory);
+            instruction.set_memory_base(Register::RIP);
+            instruction.set_memory_displ_size(8);
+            instruction.set_memory_displacement64(displacement as u64);
+            return Ok(());
+        }
+        if !fits_bits(displacement, 64) || !fits {
             return Err(BindError::Range(
                 "Memory displacement does not fit a signed 32-bit field",
             ));

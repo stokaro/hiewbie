@@ -27,6 +27,9 @@ pub struct OperandNames<'a> {
     pub slot: Option<&'a str>,
     /// Replaces the address between the last brackets of a memory operand.
     pub memory: Option<&'a str>,
+    /// Stands between those brackets in a view with file offsets. A name in
+    /// `memory` goes first.
+    pub address: Option<&'a str>,
     /// Replaces the last immediate.
     pub immediate: Option<&'a str>,
     /// The checked address in the last immediate. It has a label key, so the
@@ -881,6 +884,11 @@ fn write_operand_text(
                 );
                 emit(OperandKind::Name, name);
                 emit(OperandKind::Memory, "]");
+            } else if let Some(shown) = names.address
+                && let Some(open) = address.rfind('[')
+            {
+                let before = &address[..=open];
+                emit(OperandKind::Memory, &format!("{segment}{before}{shown}]"));
             } else {
                 emit(OperandKind::Memory, &format!("{segment}{address}"));
             }

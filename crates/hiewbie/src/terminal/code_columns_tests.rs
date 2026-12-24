@@ -3,7 +3,7 @@
 use super::{isa_images as images, pe_header_edits as pe, pe_loader_fixture as loader, *};
 
 /// Decode of `image` with the row at `offset` first.
-fn decode(image: &[u8], offset: usize) -> Ui<MemorySource> {
+pub(super) fn decode(image: &[u8], offset: usize) -> Ui<MemorySource> {
     let mut app = ui(image);
     app.dispatch(Command::SetMode(ViewMode::Code));
     app.dispatch(Command::Goto(FileOffset::new(offset as u64)));
@@ -11,7 +11,11 @@ fn decode(image: &[u8], offset: usize) -> Ui<MemorySource> {
 }
 
 /// The first `count` rows without the bar at the left edge.
-fn rows(app: &mut Ui<MemorySource>, (width, height): (u16, u16), count: usize) -> Vec<String> {
+pub(super) fn rows(
+    app: &mut Ui<MemorySource>,
+    (width, height): (u16, u16),
+    count: usize,
+) -> Vec<String> {
     screen(app, width, height)
         .lines()
         .skip(1)
@@ -211,9 +215,9 @@ fn literal_loads_have_a_key_for_the_cell_and_one_for_an_address_in_it() {
                     ".4000100C: 00003FD6           blr x0",
                 ],
                 [
-                    " 00000400: C0000058           ldr x0, 0x140001018 --↓1 ;=0000000140002000 --↓2",
-                    " 00000404: E1000018           ldr w1, 0x140001020 --↓3 ;=12345678",
-                    " 00000408: 02000094           bl 0x140001010 --↓4",
+                    " 00000400: C0000058           ldr x0, 0x418 --↓1 ;=0000000140002000 --↓2",
+                    " 00000404: E1000018           ldr w1, 0x420 --↓3 ;=12345678",
+                    " 00000408: 02000094           bl 0x410 --↓4",
                     " 0000040C: 00003FD6           blr x0",
                 ],
             ],

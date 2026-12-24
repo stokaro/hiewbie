@@ -46,7 +46,8 @@ pub mod translation;
 pub mod wildcard;
 
 pub use analysis::{
-    CodeRow, DecodeContext, LoadedValue, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY, PointerKey,
+    CodeRow, DataPlace, DecodeContext, LoadedValue, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY,
+    OffsetView, PointerKey, written_address,
 };
 pub use block::{
     BlockBoundary, BlockFillProgress, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,

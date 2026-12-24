@@ -1850,7 +1850,7 @@ for every architecture. HIEW 8.63 differs in each of them.
 | Columns at 80 cells | Fixed, without room for some keys | Fixed for a terminal width, with room for a key; cut bytes end with `…` | Done in [#1247](https://github.com/stokaro/hiewbie/issues/1247); see below |
 | Call through memory, call of an import | A key only when the cell holds the address of code in the file | Also a key to the cell with the address, with its own mark | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252); see below. The mark `*` is **Pending** |
 | Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file; each key stands next to its address | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
-| x64 operand with file offsets | Offset of the instruction plus the displacement | File offset of the data, or the virtual address with `VA` | [#1253](https://github.com/stokaro/hiewbie/issues/1253) |
+| x64 operand with file offsets | Offset of the instruction plus the displacement | File offset of the data, or the virtual address with `VA` | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
 | Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | The name is accepted; the rest is [#1254](https://github.com/stokaro/hiewbie/issues/1254) |
 | Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | [#1255](https://github.com/stokaro/hiewbie/issues/1255) |
 | Several export names for one address | The last name in the table, or the name of another function | The first name in lexical order | Done |
@@ -1891,6 +1891,24 @@ Alt+F1 change the text of these rows and leave their keys, as in
 [`a_long_import_name_leaves_its_key_on_the_screen`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
 and
 [`literal_loads_have_a_key_for_the_cell_and_one_for_an_address_in_it`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
+check it.
+
+Beside file offsets, which are the view after Alt+F1, a Base and Edit, an
+operand shows the file offset of its data for every architecture. HIEW 8.63
+adds the displacement of a RIP operand to the file offset of the instruction,
+and shows `call q,[0000013D0]` for a cell at file offset 5D0h. It keeps the
+virtual address of an absolute x86-32 operand. Hiewbie maps both through the sections. When the file does not
+store the data, the operand has the virtual address with a mark:
+`mov rax,[VA 1`40002300]`. The rule is for addresses that the decoder reports,
+so an immediate keeps its value, and an operand that counts from a 16-bit
+segment does too. A plugin whose architecture has addresses of less than 32 bits
+keeps its own notation. The browser and printed blocks follow the same rule.
+`--disassemble` prints the file offset and the virtual address of each row, and
+its operands are virtual addresses.
+[ARM-08](#arm-08) has the ARM row.
+[`operands_show_the_file_offset_of_their_data_beside_file_offsets`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
+and
+[`a_plugin_operand_shows_the_file_offset_of_its_data`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
 check it.
 
 ## EXT-01
@@ -3711,7 +3729,7 @@ at `.00402034`. HIEW adds the PC offset to the file offset and shows
 `ldr r2,[000001434]`, past the end of the file, with no value. Hiewbie maps
 the address to its file offset and shows `ldr r2,[000000634] ;=90909090`,
 the bytes the instruction reads. A target in the same section is the same
-in both.
+in both. [DEC-17](#dec-17) has the rule for all architectures.
 
 ### ARM-09
 

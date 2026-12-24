@@ -19,8 +19,11 @@ use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable
 
 mod address_map;
 mod contributed;
+mod data_place;
 mod object_links;
 mod thumb_it;
+
+pub use data_place::{DataPlace, OffsetView, written_address};
 
 pub(crate) use address_map::MapView;
 pub(crate) use contributed::ScanWindow;

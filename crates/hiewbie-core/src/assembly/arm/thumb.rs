@@ -25,7 +25,7 @@ pub(super) const NARROW: &[Form] = &[
     form("cmp", "Rn, Rm", "01000101nmmmmnnn"),
     form("mov", "Rd, Rm", "01000110dmmmmddd"),
     form("bx blx", "Rm", "01000111ommmm000"),
-    form("ldr", "Rd, @i*4:adr", "01001dddiiiiiiii"),
+    form("ldr", "Rd, @i*4:lit+", "01001dddiiiiiiii"),
     form("ldr", "Rd, [=pc, #?i*4]", "01001dddiiiiiiii"),
     form("str strh strb ldrsb ldr ldrh ldrb ldrsh", "Rd, [Rn, Rm]", "0101ooommmnnnddd"),
     form("str ldr", "Rd, [Rn, #?i*4]", "0110oiiiiinnnddd"),

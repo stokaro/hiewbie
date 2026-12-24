@@ -560,3 +560,21 @@ fn decimal_numbers_of_decode_are_marked() {
         assert_eq!(source_text(text), source);
     }
 }
+
+/// Decode shows the address of a literal in brackets.
+#[test]
+fn a_literal_address_has_optional_brackets() {
+    for thumb in [false, true] {
+        let site = site(thumb, None);
+        let at = |source: &str| assembled(source, site);
+        for name in ["ldr r0,", "ldrsb r1,", "ldrd r2,r3,"] {
+            let expected = at(&format!("{name} 10000020")).unwrap();
+            for address in ["[010000020]", "[VA 010000020]", "[ 0x10000020 ]"] {
+                let source = format!("{name}{address}");
+                assert_eq!(at(&source).unwrap(), expected, "{source}");
+            }
+        }
+        assert!(at("b [10000020]").is_err());
+        assert!(at("ldr r0,[]").is_err());
+    }
+}

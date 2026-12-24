@@ -687,7 +687,7 @@ class PtySession:
     def wait_until(
         self, shown: Callable[[tuple[str, ...], tuple[int, int]], bool], failure: str,
         *, wait_for_quiet: bool = True, action_seconds: float = ACTION_SECONDS,
-        observe_transitions: bool = False,
+        observe_transitions: bool = False, width: int = WIDTH,
     ) -> tuple[tuple[str, ...], tuple[int, int]]:
         """Wait within one action deadline for the rows and the caret that `shown` accepts.
 
@@ -698,7 +698,7 @@ class PtySession:
         """
         from terminal_screen import TerminalScreen
 
-        screen = TerminalScreen(WIDTH, HEIGHT)
+        screen = TerminalScreen(width, HEIGHT)
         fed = 0
         if observe_transitions:
             # The prior actions establish the current screen, but their frames
@@ -7022,21 +7022,24 @@ def xor_edit_patterns(binary: Path, directory: Path) -> None:
 
 def utf8_edit_across_hex_rows(binary: Path, directory: Path) -> None:
     """H25-02. Edit the continuation at 20h through a change in row width."""
-    from terminal_screen import TerminalScreen
 
     def check(width: int, glyph: str, digits: str, column: int | None = None) -> None:
-        screen = TerminalScreen(width, HEIGHT)
-        screen.feed(session.output)
         stride = 32 if width == 160 else 16
         row = 32 // stride + 1
         start = 14 + 3 * stride
-        lines = screen.lines()
-        if (lines[row - 1][start:start + stride] != "A" * (stride - 1) + glyph
-                or lines[row][start:start + 2] != ".Z"
-                or "00000020:" not in lines[row] or lines[row][13:18] != digits + " 5A"):
-            session.fail(f"wrong UTF-8 lead, continuation or next byte at {width} columns")
-        if column is not None and screen.cursor() != (row, column):
-            session.fail("the caret left the edited byte or moved to the wrong digit")
+
+        # Each key of one action can have a frame of its own.
+        def shown(lines: tuple[str, ...], caret: tuple[int, int]) -> bool:
+            return (lines[row - 1][start:start + stride] == "A" * (stride - 1) + glyph
+                    and lines[row][start:start + 2] == ".Z"
+                    and "00000020:" in lines[row] and lines[row][13:18] == digits + " 5A"
+                    and column in (None, caret[1]) and (column is None or caret[0] == row))
+
+        session.wait_until(
+            shown,
+            f"expected {glyph} with the bytes {digits} 5A and the caret at column {column}",
+            width=width,
+        )
 
     directory.mkdir()
     path = directory / "split.bin"

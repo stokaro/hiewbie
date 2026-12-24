@@ -7,8 +7,8 @@ use std::{
 
 use crate::address_map::{AddressMap, ContributedAddressSpace, MapChoice};
 use crate::analysis::{
-    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapView, PreparedAnalysis,
-    RowEnd, analysis_error,
+    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapView, OffsetView,
+    PreparedAnalysis, RowEnd, analysis_error,
 };
 
 use crate::annotations::{
@@ -1826,7 +1826,49 @@ impl<S: ByteSource> Editor<S> {
         self.show_file_offsets && self.has_address_mapping()
     }
 
-    /// A built-in format or an extension's map gives the file addresses.
+    /// The plain text of a Code row. Its addresses follow the address column:
+    /// they are file offsets in Edit, with a Base and in the view with file
+    /// offsets.
+    #[must_use]
+    pub fn code_text<'a>(&self, row: &'a CodeRow) -> Cow<'a, str> {
+        let base = self.display_base();
+        if self.is_editing() || self.shows_file_offsets() || base.delta() != 0 {
+            self.file_offset_text(row, base)
+        } else {
+            row.instruction.display_text()
+        }
+    }
+
+    /// The plain text of a Code row beside file offsets. An architecture with
+    /// a small address space keeps its own addresses.
+    #[must_use]
+    pub fn file_offset_text<'a>(&self, row: &'a CodeRow, base: DisplayBase) -> Cow<'a, str> {
+        let small = matches!(row.mode, Some(DecodeMode::Contributed(_)))
+            && !self.wide_contributed_addresses(row.mode);
+        let context = self.decode_context();
+        let view = if context.raw {
+            OffsetView::Raw(context.base)
+        } else if let Some(image) = self.executable() {
+            OffsetView::Image(image)
+        } else {
+            return row.instruction.display_text();
+        };
+        if small {
+            return row.instruction.display_text();
+        }
+        row.file_offset_text(view, base)
+    }
+
+    /// Whether `mode` belongs to a loaded architecture with addresses of 32
+    /// bits or more. A smaller one counts in banks or pages of its own.
+    #[must_use]
+    pub fn wide_contributed_addresses(&self, mode: Option<DecodeMode>) -> bool {
+        matches!(mode, Some(DecodeMode::Contributed(name)) if self
+            .contributed_architectures()
+            .iter()
+            .any(|loaded| loaded.name == name && loaded.address_bits >= 32))
+    }
+
     /// Whether current analysis found no virtual addresses, so Global has
     /// nothing to switch.
     #[must_use]
@@ -1834,6 +1876,7 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.is_current(&self.document) && !self.has_address_mapping()
     }
 
+    /// A built-in format or an extension's map gives the file addresses.
     fn has_address_mapping(&self) -> bool {
         self.executable().is_some() || self.analysis.active_map().is_some()
     }

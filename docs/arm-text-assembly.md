@@ -19,7 +19,9 @@ are original Rust code, and no assembler or library is called.
   and the input that it fills in has the `t`: `lsl r0, r1, 16t`. A `#` before
   a number is optional. Floating-point constants such as `#1.5` are decimal.
 - Branches, ADR, literal loads and `cbz` take an absolute address:
-  `b 1010`, `ldr r0, 2000`. A symbol name works in the same place, and `@name`
+  `b 1010`, `ldr r0, 2000`. A literal load also takes the brackets that Decode
+  shows, `ldr r0, [2000]`, and an address can have the mark `VA`.
+  A symbol name works in the same place, and `@name`
   forces the lookup of a name that looks like a number. `$` is the address of
   the instruction. `ldr r0, [pc, 10]` gives the offset itself.
 - `r0` to `r15` and `sb`, `sl`, `fp`, `ip`, `sp`, `lr`, `pc` name the
