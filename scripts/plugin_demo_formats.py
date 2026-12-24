@@ -554,8 +554,9 @@ FFFF FFFF halt
                visible="needs a file")
     demo.press(ENTER, "Enter: the editor asks for the opcode table", visible="Opcode table")
     _file_argument(demo, table, "a text file with one line for each instruction",
-                   "add         r0,r1")
-    demo.press(b"1", "1: the jump of JNZ goes to record 2", visible="00000008")
+                   "add         r0, r1")
+    demo.press(b"1", "1: the jump of JNZ goes to record 2", visible="00000008│")
+    demo.press(BACKSPACE, "Backspace: return to record 0", visible="00000004│")
     demo.command("extension.opcode-table.usage",
                  "Command index: which lines of the table describe records?",
                  visible="Opcode table:")
