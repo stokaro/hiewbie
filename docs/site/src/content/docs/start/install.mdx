@@ -1,0 +1,80 @@
+---
+title: Install or build
+description: Download hiewbie 0.1.0 or build it from source, and open the first file.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+These pages describe the `main` branch. Release 0.1.0 is older and lacks some of the later changes. Build from
+source to get everything that is described here.
+
+## Download the release
+
+1. Open [release 0.1.0](https://github.com/stokaro/hiewbie/releases/tag/v0.1.0) and take the archive for your
+   system.
+2. Compare the SHA-256 digest of the archive with its line in
+   [`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/v0.1.0/SHA256SUMS).
+3. Extract the archive and keep its files in one folder. The second program in it is a helper that runs original
+   HIEW modules.
+
+| System | Processors | Tested from |
+| --- | --- | --- |
+| macOS | Apple Silicon, Intel | macOS 15 |
+| Windows | x64, ARM64 | Windows Server 2019 for x64, Windows 11 25H2 for ARM64 |
+| GNU/Linux | x64, ARM64, RISC-V 64 | Ubuntu 22.04, and Ubuntu 24.04 for RISC-V |
+| FreeBSD | x64, ARM64 | FreeBSD 14.5 |
+
+The digest of a file, to compare it with the list:
+
+<Tabs syncKey="system">
+  <TabItem label="macOS">
+    ```sh
+    shasum -a 256 hiewbie-0.1.0-aarch64-apple-darwin.tar.gz
+    ```
+  </TabItem>
+  <TabItem label="Linux">
+    ```sh
+    sha256sum hiewbie-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+    ```
+  </TabItem>
+  <TabItem label="FreeBSD">
+    ```sh
+    sha256 hiewbie-0.1.0-x86_64-unknown-freebsd.tar.gz
+    ```
+  </TabItem>
+  <TabItem label="Windows">
+    ```powershell
+    Get-FileHash hiewbie-0.1.0-x86_64-pc-windows-msvc.zip
+    ```
+  </TabItem>
+</Tabs>
+
+## Build from source
+
+You need [rustup](https://rustup.rs/) and a linker: the Xcode command-line tools on macOS, the MSVC build tools
+on Windows. The repository selects the Rust version itself.
+
+```sh
+git clone https://github.com/stokaro/hiewbie.git
+cd hiewbie
+cargo build --release --locked --package hiewbie
+```
+
+The program is `target/release/hiewbie`, or `hiewbie.exe` on Windows.
+
+## Open a file
+
+```sh
+hiewbie --mode hex file.bin
+```
+
+Without `--mode` the file opens in Text. Add `--read-only` to make sure that nothing can change it. Without a
+file name the program starts with the list of files in the current folder.
+
+Three keys are enough for the first minute:
+
+- <kbd>Enter</kbd> goes from Text to Hex to Code and back to Text.
+- <kbd>F1</kbd> opens Help for the place where you are.
+- <kbd>Esc</kbd> closes a window. In a view without an open window it closes the program.
+
+Next: [read the screen](/start/screen/).

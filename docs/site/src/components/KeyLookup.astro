@@ -1,0 +1,432 @@
+---
+// The lookup by key, label, task or command, over src/data/keys.json.
+import data from '../data/keys.json';
+import { notes } from '../data/key-notes.mjs';
+import Query from './Query.astro';
+
+type Note = { effect: string; example?: string; words: string[]; see?: string[] };
+const note = (name: string) => (notes as Record<string, Note>)[name];
+const viewName = Object.fromEntries(data.views.map((view) => [view.id, view.name]));
+const guide = 'https://github.com/stokaro/hiewbie/blob/main/docs/commands.md';
+
+const headings: Record<string, string> = {
+  Plain: 'F1 to F12',
+  Shift: 'With Shift',
+  Ctrl: 'With Ctrl',
+  Alt: 'With Alt',
+};
+
+// Where each note is, for the links to related keys.
+const homes = new Map<string, { key: string; label: string; anchor: string }>();
+for (const key of data.keys) {
+  for (const action of key.actions) {
+    const place = action.places.find((entry) => entry.state !== 'blank');
+    if (place && !homes.has(action.note)) {
+      homes.set(action.note, { key: key.key, label: action.label, anchor: place.anchor });
+    }
+  }
+}
+
+const slot = (layer: string, view: string, number: number) => {
+  const key = data.keys.find((entry) => entry.layer === layer && entry.slot === number);
+  for (const action of key?.actions ?? []) {
+    const place = action.places.find((entry) => entry.view === view);
+    if (place) return { label: place.state === 'blank' ? '' : action.label, place };
+  }
+  return { label: '', place: undefined };
+};
+const slots = Array.from({ length: 12 }, (_, index) => index + 1);
+---
+
+<div class="lookup not-content" id="lookup">
+  <form role="search" aria-label="Find a key">
+    <Query id="key-query" label="Key, label or task" placeholder="F2, PutBlk or export block" />
+    <p class="count" id="key-count" role="status"></p>
+  </form>
+
+  <div class="board" data-pagefind-ignore>
+    <div class="layers" role="group" aria-label="Held key">
+      {data.layers.map((layer) => (
+        <button type="button" data-layer={layer} aria-pressed={layer === 'Plain' ? 'true' : 'false'}>
+          {layer === 'Plain' ? 'No modifier' : layer}
+        </button>
+      ))}
+    </div>
+    <div class="bars" tabindex="0" role="group" aria-label="The key bar in each view">
+      {data.layers.map((layer) => (
+        <div class="layer" data-layer={layer} hidden={layer !== 'Plain'}>
+          {data.views.map((view) => (
+            <div class="bar">
+              <button type="button" class="view" data-view={view.id} aria-pressed="false">{view.name}</button>
+              {slots.map((number) => {
+                const { label, place } = slot(layer, view.id, number);
+                return label && place ? (
+                  <a href={`#${place.anchor}`} class:list={['slot', { off: place.state !== 'available' }]}>
+                    <b>{number}</b><span>{label}</span>
+                  </a>
+                ) : (
+                  <span class="slot"><b>{number}</b><span class="none"></span></span>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+    <p class="hint">
+      Each row is the last row of the program in that view. A gray label needs something first, such as a marked
+      block. Select the name of a view to see only its keys.
+    </p>
+  </div>
+
+  {data.layers.map((layer) => (
+    <section class="group" data-group={layer}>
+      <h2 id={`layer-${layer.toLowerCase()}`}>{headings[layer]}</h2>
+      {data.keys.filter((key) => key.layer === layer).map((key) => (
+        <div class="key" id={key.id} data-key={key.key.toLowerCase()} data-slot={`f${key.slot}`}>
+          {key.actions.map((action) => {
+            const text = note(action.note);
+            const home = action.places.find((place) => place.state !== 'blank') ?? action.places[0];
+            const live = action.places.filter((place) => place.state !== 'blank');
+            const blank = action.places.filter((place) => place.state === 'blank');
+            return (
+              <article
+                class="action"
+                data-views={live.map((place) => place.view).join(' ')}
+                data-text={[action.label, action.command, text.effect, text.example ?? '', ...text.words].join(' ').toLowerCase()}
+              >
+                <h3 id={home.anchor} data-words={text.words.join(', ')} data-pagefind-index-attrs="data-words">
+                  <kbd class="keycap">{key.key}</kbd> <span class="label">{action.label}</span>
+                  <a class="anchor" href={`#${home.anchor}`} aria-label={`Link to ${key.key} ${action.label}`}>#</a>
+                </h3>
+                <p>{text.effect}</p>
+                {text.example && <p class="example">{text.example}</p>}
+                <ul class="places">
+                  {live.map((place) => (
+                    <li id={place === home ? undefined : place.anchor} class:list={{ needs: place.reason }}>
+                      <a href={`#${place.anchor}`}>{viewName[place.view]}</a>
+                      {place.reason && <span>Not available at first: {place.reason}.</span>}
+                    </li>
+                  ))}
+                  {blank.map((place) => (
+                    <li id={place === home ? undefined : place.anchor} class="blank">
+                      <a href={`#${place.anchor}`}>{viewName[place.view]}</a>
+                      <span>No function. {place.reason}.</span>
+                    </li>
+                  ))}
+                </ul>
+                <p class="more">
+                  {action.command && <a href={guide}><code>{action.command}</code></a>}
+                  {text.see && <span>See also</span>}
+                  {(text.see ?? []).map((name) => homes.get(name)).filter((other) => !!other).map((other) => (
+                    <a href={`#${other.anchor}`}>{other.label} <small>{other.key}</small></a>
+                  ))}
+                </p>
+              </article>
+            );
+          })}
+          {key.actions.length === 0 && (
+            <article class="action" data-views="" data-text="">
+              <h3 id={`${key.id}-none`}><kbd class="keycap">{key.key}</kbd></h3>
+              <p>This key has no function in the six views of an ordinary file.</p>
+            </article>
+          )}
+        </div>
+      ))}
+    </section>
+  ))}
+
+  <p class="empty" id="key-empty" hidden>
+    No key of the views matches. Try <a href="/reference/window-keys/" data-carry>the keys in windows</a> or
+    <a href="/reference/more-keys/">the keys by task</a>.
+  </p>
+  <p class="windows">
+    A window, such as Search or a header, has keys of its own:
+    <a href="/reference/window-keys/" data-carry>function keys in windows</a>.
+  </p>
+</div>
+
+<script>
+  const root = document.querySelector<HTMLElement>('#lookup')!;
+  const input = root.querySelector<HTMLInputElement>('#key-query')!;
+  const count = root.querySelector<HTMLElement>('#key-count')!;
+  const empty = root.querySelector<HTMLElement>('#key-empty')!;
+  const actions = [...root.querySelectorAll<HTMLElement>('.action')];
+  const viewButtons = [...root.querySelectorAll<HTMLButtonElement>('button.view')];
+  const layerButtons = [...root.querySelectorAll<HTMLButtonElement>('button[data-layer]')];
+  const chord = /^(?:(shift|ctrl|alt)\s*[+-]\s*)?(f\d{1,2})$/;
+  let view = '';
+
+  const matches = (action: HTMLElement, query: string) => {
+    if (view && !action.dataset.views!.split(' ').includes(view)) return false;
+    if (!query) return true;
+    const key = action.parentElement!;
+    const asked = chord.exec(query);
+    if (asked) return asked[1] ? key.dataset.key === `${asked[1]}+${asked[2]}` : key.dataset.slot === asked[2];
+    return query.split(/\s+/).every((word) => action.dataset.text!.includes(word));
+  };
+
+  const update = () => {
+    const query = input.value.trim().toLowerCase();
+    let shown = 0;
+    for (const action of actions) {
+      action.hidden = !matches(action, query);
+      if (!action.hidden) shown += 1;
+    }
+    for (const box of root.querySelectorAll<HTMLElement>('.key, .group')) {
+      box.hidden = !box.querySelector('.action:not([hidden])');
+    }
+    for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === view));
+    empty.hidden = shown > 0;
+    count.textContent = query || view ? `${shown} ${shown === 1 ? 'result' : 'results'}` : '';
+    for (const link of root.querySelectorAll<HTMLAnchorElement>('a[data-carry]')) {
+      link.search = query ? `?q=${encodeURIComponent(query)}` : '';
+    }
+    const address = new URL(location.href);
+    if (query) address.searchParams.set('q', query);
+    else address.searchParams.delete('q');
+    if (view) address.searchParams.set('view', view);
+    else address.searchParams.delete('view');
+    history.replaceState(history.state, '', address);
+  };
+
+  const showLayer = (layer: string) => {
+    for (const button of layerButtons) button.setAttribute('aria-pressed', String(button.dataset.layer === layer));
+    for (const box of root.querySelectorAll<HTMLElement>('.layer')) box.hidden = box.dataset.layer !== layer;
+  };
+
+  // A link to an entry must work while a filter hides that entry.
+  const reveal = () => {
+    const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (!target || !root.contains(target)) return;
+    if (target.closest('[hidden]')) {
+      input.value = '';
+      view = '';
+      update();
+    }
+    target.scrollIntoView();
+  };
+
+  root.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest('button');
+    if (button?.dataset.layer) showLayer(button.dataset.layer);
+    if (button?.dataset.view) {
+      view = view === button.dataset.view ? '' : button.dataset.view;
+      update();
+    }
+    const slot = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+    if (slot && slot.hash === location.hash) reveal();
+  });
+  root.querySelector('form')!.addEventListener('submit', (event) => event.preventDefault());
+  input.addEventListener('input', update);
+  window.addEventListener('hashchange', reveal);
+
+  const asked = new URL(location.href).searchParams;
+  input.value = asked.get('q') ?? '';
+  view = viewButtons.some((button) => button.dataset.view === asked.get('view')) ? asked.get('view')! : '';
+  update();
+  reveal();
+</script>
+
+<style>
+  .lookup {
+    font-size: var(--sl-text-base);
+  }
+  .count {
+    min-height: 1.5em;
+    margin: 0.35rem 0 0;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+
+  .board {
+    margin: 0.5rem 0 2.5rem;
+  }
+  .layers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.6rem;
+  }
+  button {
+    cursor: pointer;
+    font: inherit;
+  }
+  .layers button {
+    padding: 0.3rem 0.75rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.4rem;
+    background: transparent;
+    color: var(--sl-color-gray-2);
+    font-size: var(--sl-text-sm);
+  }
+  .layers button[aria-pressed='true'] {
+    border-color: var(--sl-color-text-accent);
+    color: var(--sl-color-white);
+  }
+  .bars {
+    overflow-x: auto;
+    padding-bottom: 0.35rem;
+  }
+  .bar {
+    display: grid;
+    grid-template-columns: 5.6rem repeat(12, minmax(3.9rem, 1fr));
+    min-width: 53rem;
+    margin-bottom: 0.3rem;
+    font: 400 0.8rem/1.6 var(--sl-font-mono);
+  }
+  .bar .view {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    padding: 0 0.4rem 0 0;
+    border: 0;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-text-accent);
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .bar .view[aria-pressed='true'] {
+    background: var(--sl-color-text-accent);
+    color: var(--sl-color-text-invert);
+    padding-left: 0.4rem;
+    text-decoration: none;
+  }
+  .slot {
+    display: flex;
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+  }
+  .slot b {
+    padding: 0 0.12rem 0 0.25rem;
+    font-weight: 400;
+    color: var(--sl-color-gray-2);
+  }
+  .slot span {
+    flex: 1;
+    overflow: hidden;
+    background: var(--bar-label);
+    color: var(--bar-text);
+  }
+  .slot .none,
+  .slot.off span {
+    background: var(--bar-off);
+    color: var(--bar-off-text);
+  }
+  a.slot:hover span {
+    text-decoration: underline;
+  }
+  .hint {
+    margin: 0.4rem 0 0;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+
+  h2 {
+    margin: 2.5rem 0 0.25rem;
+    font-size: var(--sl-text-h3);
+    color: var(--sl-color-white);
+  }
+  .action {
+    padding: 1.1rem 0 1rem;
+    border-top: 1px solid var(--sl-color-gray-5);
+  }
+  .action:has(:target) {
+    margin-inline: -0.9rem;
+    padding-inline: 0.9rem;
+    background: var(--sl-color-gray-6);
+  }
+  h3,
+  .places li {
+    scroll-margin-top: calc(var(--sl-nav-height) + 2rem);
+  }
+  h3 {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    margin: 0 0 0.35rem;
+    font-size: var(--sl-text-lg);
+    color: var(--sl-color-white);
+  }
+  .label {
+    font-family: var(--sl-font-mono);
+    font-weight: 400;
+  }
+  .anchor {
+    color: var(--sl-color-gray-3);
+    font-weight: 400;
+    text-decoration: none;
+    opacity: 0;
+  }
+  .action:hover .anchor,
+  .anchor:focus-visible {
+    opacity: 1;
+  }
+  .action p {
+    max-width: 44rem;
+    margin: 0 0 0.4rem;
+  }
+  .action .example {
+    color: var(--sl-color-gray-3);
+  }
+  .places {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.1rem;
+    margin: 0.5rem 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+  .places li {
+    display: flex;
+    gap: 0.75rem;
+  }
+  .places .needs,
+  .places .blank {
+    flex: 1 0 100%;
+  }
+  .needs a,
+  .blank a {
+    flex: 0 0 4.6rem;
+  }
+  .places a {
+    color: var(--sl-color-white);
+    text-decoration: none;
+  }
+  .places a:hover {
+    text-decoration: underline;
+  }
+  .places .blank a {
+    color: var(--sl-color-gray-3);
+  }
+  .action .more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.1rem;
+    margin: 0;
+    font-size: var(--sl-text-sm);
+  }
+  .more a,
+  .windows a,
+  .empty a {
+    color: var(--sl-color-text-accent);
+  }
+  .more small {
+    color: var(--sl-color-gray-3);
+    font-size: inherit;
+  }
+  .more code {
+    font-family: var(--sl-font-mono);
+  }
+  .windows,
+  .empty {
+    margin: 2rem 0 0;
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>

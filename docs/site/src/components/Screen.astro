@@ -1,0 +1,104 @@
+---
+// One captured screen of the program, drawn as text (scripts/capture.py).
+interface Props {
+  name: string;
+  label: string;
+}
+const { name, label } = Astro.props;
+type Run = [text: string, front: number, back: number];
+const screens = import.meta.glob<{ default: { rows: Run[][] } }>('../data/screens/*.json', { eager: true });
+const screen = screens[`../data/screens/${name}.json`]?.default;
+if (!screen) throw new Error(`There is no screen "${name}"`);
+// The web font has no box characters or DOS symbols, and a fallback font has its
+// own width. Each of those characters gets a cell of one column.
+const pieces = (text: string) => text.match(/[ -~]+|./gu) ?? [];
+const paint = ([, front, back]: Run) => `f${front % 16} b${back % 16}`;
+---
+
+<figure class="screen not-content">
+  <div class="frame" tabindex="0" role="group" aria-label={label}>
+    <pre>{screen.rows.map((row) => (<span class="row">{row.map((run) => (<span class={paint(run)}>{pieces(run[0]).map((piece) => (/^[ -~]/.test(piece) ? piece : <i>{piece}</i>))}</span>))}</span>))}</pre>
+  </div>
+  <figcaption><slot /></figcaption>
+</figure>
+
+<style>
+  .screen {
+    container-type: inline-size;
+    margin: 1.5rem 0;
+  }
+  .frame {
+    overflow-x: auto;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: #0c0c0c;
+  }
+  .frame:focus-visible {
+    outline: 2px solid var(--sl-color-text-accent);
+    outline-offset: 3px;
+  }
+  /* Whole pixels keep the rows of the background together. */
+  pre {
+    --row: 15px;
+    width: max-content;
+    margin: 0 auto;
+    padding: 0.75rem;
+    font: 400 12px / var(--row) var(--sl-font-mono);
+    color: #ccc;
+    white-space: pre;
+  }
+  @container (min-width: 44rem) {
+    pre {
+      --row: 18px;
+      font-size: 14px;
+    }
+  }
+  @container (min-width: 50rem) {
+    pre {
+      --row: 20px;
+      font-size: 16px;
+    }
+  }
+  @container (min-width: 62rem) {
+    pre {
+      --row: 25px;
+      font-size: 20px;
+    }
+  }
+  .row {
+    display: block;
+    height: var(--row);
+  }
+  .row > span {
+    display: inline-block;
+    height: var(--row);
+    vertical-align: top;
+  }
+  i {
+    display: inline-block;
+    width: 1ch;
+    height: var(--row);
+    overflow: hidden;
+    font-style: normal;
+    text-align: center;
+    vertical-align: top;
+  }
+  figcaption {
+    margin-top: 0.6rem;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+  /* The sixteen console colors, a little further apart than in a terminal so
+   * that small text can be read. */
+  .f0 { color: #0c0c0c } .f1 { color: #e0525c } .f2 { color: #35b32f } .f3 { color: #dcb41a }
+  .f4 { color: #5b86f5 } .f5 { color: #b35cc2 } .f6 { color: #62b8f5 } .f7 { color: #ccc }
+  .f8 { color: #8c8c8c } .f9 { color: #f0717c } .f10 { color: #5ce650 } .f11 { color: #f9f1a5 }
+  .f12 { color: #7aa2ff } .f13 { color: #f29ae6 } .f14 { color: #61d6d6 } .f15 { color: #f2f2f2 }
+  .b1 { background: #a80f1b } .b2 { background: #13a10e } .b3 { background: #c19c00 }
+  .b4 { background: #0a2ba8 } .b5 { background: #881798 } .b6 { background: #3a96dd }
+  .b7 { background: #ccc } .b8 { background: #767676 } .b9 { background: #e74856 }
+  .b10 { background: #16c60c } .b11 { background: #f9f1a5 } .b12 { background: #3b78ff }
+  .b13 { background: #b4009e } .b14 { background: #61d6d6 } .b15 { background: #f2f2f2 }
+  .f4.b7 { color: #0a2ba8 }
+  .f7.b6 { background: #23618f; color: #e2e8ec }
+</style>

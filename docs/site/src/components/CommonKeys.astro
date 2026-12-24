@@ -1,0 +1,12 @@
+---
+import data from '../data/keys.json';
+---
+
+<table tabindex="0" aria-label="Enter, Esc and Backspace in each state">
+  <thead><tr><th>State</th><th>Enter</th><th>Esc</th><th>Backspace</th></tr></thead>
+  <tbody>
+    {data.common.map((row) => (
+      <tr><td>{row.state}</td><td>{row.enter}</td><td>{row.escape}</td><td>{row.backspace}</td></tr>
+    ))}
+  </tbody>
+</table>

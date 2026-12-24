@@ -1,0 +1,37 @@
+---
+// The way into the key lookup from the start page. It works without a script.
+import Query from './Query.astro';
+---
+
+<form class="not-content" action="/reference/keys/" role="search" aria-label="Find a key">
+  <div>
+    <Query id="ask" label="What does this key do?" placeholder="F2, PutBlk or export block" />
+  </div>
+  <button type="submit">Find the key</button>
+</form>
+
+<style>
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: flex-end;
+    margin: 1.75rem 0;
+  }
+  div {
+    flex: 1 1 18rem;
+  }
+  button {
+    padding: 0.65rem 1.2rem;
+    border: 1px solid var(--sl-color-text-accent);
+    border-radius: 0.4rem;
+    background: var(--sl-color-text-accent);
+    color: var(--sl-color-text-invert);
+    font: 600 1.05rem/1.4 var(--sl-font);
+    cursor: pointer;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--sl-color-white);
+    outline-offset: 2px;
+  }
+</style>

@@ -1,0 +1,29 @@
+{
+  "name": "hiewbie-docs",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The hiewbie documentation site (Astro and Starlight).",
+  "license": "MIT",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "keys": "node scripts/build-keys.mjs",
+    "check:keys": "node scripts/build-keys.mjs --check",
+    "check:links": "node scripts/check-links.mjs",
+    "check:browser": "node scripts/check-browser.mjs",
+    "test": "node --test scripts/*.test.mjs"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.4",
+    "astro": "7.5.3"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "playwright-core": "1.66.1"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

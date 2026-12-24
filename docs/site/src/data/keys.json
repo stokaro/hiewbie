@@ -1,0 +1,10416 @@
+{
+ "views": [
+  {
+   "id": "text",
+   "name": "Text",
+   "editing": false
+  },
+  {
+   "id": "hex",
+   "name": "Hex",
+   "editing": false
+  },
+  {
+   "id": "code",
+   "name": "Code",
+   "editing": false
+  },
+  {
+   "id": "text-edit",
+   "name": "Text edit",
+   "editing": true
+  },
+  {
+   "id": "hex-edit",
+   "name": "Hex edit",
+   "editing": true
+  },
+  {
+   "id": "code-edit",
+   "name": "Code edit",
+   "editing": true
+  }
+ ],
+ "layers": [
+  "Plain",
+  "Shift",
+  "Ctrl",
+  "Alt"
+ ],
+ "keys": [
+  {
+   "id": "f1",
+   "key": "F1",
+   "layer": "Plain",
+   "slot": 1,
+   "actions": [
+    {
+     "note": "Help",
+     "label": "Help",
+     "command": "view.help",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f1-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "f1-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f1-code",
+       "state": "available"
+      },
+      {
+       "view": "text-edit",
+       "anchor": "f1-text-edit",
+       "state": "available"
+      },
+      {
+       "view": "hex-edit",
+       "anchor": "f1-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "f1-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f2",
+   "key": "F2",
+   "layer": "Plain",
+   "slot": 2,
+   "actions": [
+    {
+     "note": "Unwrap",
+     "label": "Unwrap",
+     "command": "text.toggle-wrap",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f2-text",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "PutBlk",
+     "label": "PutBlk",
+     "command": "block.export",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "f2-hex",
+       "state": "unavailable",
+       "reason": "Finish marking a block with * before exporting"
+      },
+      {
+       "view": "code",
+       "anchor": "f2-code",
+       "state": "unavailable",
+       "reason": "Finish marking a block with * before exporting"
+      }
+     ]
+    },
+    {
+     "note": "Asm",
+     "label": "Asm",
+     "command": "edit.open-assembly",
+     "places": [
+      {
+       "view": "code-edit",
+       "anchor": "f2-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f3",
+   "key": "F3",
+   "layer": "Plain",
+   "slot": 3,
+   "actions": [
+    {
+     "note": "Edit",
+     "label": "Edit",
+     "command": "edit.begin",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "f3-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f3-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Rest",
+     "label": "Rest",
+     "command": "edit.restore-byte",
+     "places": [
+      {
+       "view": "text-edit",
+       "anchor": "f3-text-edit",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Undo",
+     "label": "Undo",
+     "command": "edit.restore-byte",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "f3-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "f3-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f4",
+   "key": "F4",
+   "layer": "Plain",
+   "slot": 4,
+   "actions": [
+    {
+     "note": "Mode",
+     "label": "Mode",
+     "command": "view.choose-mode",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f4-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "f4-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f4-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Byte",
+     "label": "Byte",
+     "command": "edit.open-integer",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "f4-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "f4-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f5",
+   "key": "F5",
+   "layer": "Plain",
+   "slot": 5,
+   "actions": [
+    {
+     "note": "Goto",
+     "label": "Goto",
+     "command": "navigate.open-goto",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f5-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "f5-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f5-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Word",
+     "label": "Word",
+     "command": "edit.open-integer",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "f5-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "f5-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f6",
+   "key": "F6",
+   "layer": "Plain",
+   "slot": 6,
+   "actions": [
+    {
+     "note": "LnFeed",
+     "label": "LnFeed",
+     "command": "text.choose-line-feed",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f6-text",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "DatRef",
+     "label": "DatRef",
+     "command": "analysis.find-references",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "f6-hex",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Refer",
+     "label": "Refer",
+     "command": "analysis.find-references",
+     "places": [
+      {
+       "view": "code",
+       "anchor": "f6-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Dword:bits",
+     "label": "Dword",
+     "command": "edit.open-integer",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "f6-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "f6-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f7",
+   "key": "F7",
+   "layer": "Plain",
+   "slot": 7,
+   "actions": [
+    {
+     "note": "Search",
+     "label": "Search",
+     "command": "search.open",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f7-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "f7-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f7-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Crypt",
+     "label": "Crypt",
+     "command": "crypt.value",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "f7-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "f7-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f8",
+   "key": "F8",
+   "layer": "Plain",
+   "slot": 8,
+   "actions": [
+    {
+     "note": "Table",
+     "label": "Table",
+     "command": "text.choose-table",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f8-text",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Header",
+     "label": "Header",
+     "command": "analysis.open-header",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "f8-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f8-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Xor",
+     "label": "Xor",
+     "command": "",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "f8-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "f8-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f9",
+   "key": "F9",
+   "layer": "Plain",
+   "slot": 9,
+   "actions": [
+    {
+     "note": "Files",
+     "label": "Files",
+     "command": "file.browse",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f9-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "f9-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f9-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Save",
+     "label": "Save",
+     "command": "file.save",
+     "places": [
+      {
+       "view": "text-edit",
+       "anchor": "f9-text-edit",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Update",
+     "label": "Update",
+     "command": "file.save",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "f9-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "f9-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f10",
+   "key": "F10",
+   "layer": "Plain",
+   "slot": 10,
+   "actions": [
+    {
+     "note": "Quit",
+     "label": "Quit",
+     "command": "view.quit",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f10-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "f10-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f10-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "Trunc",
+     "label": "Trunc",
+     "command": "edit.truncate",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "f10-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "f10-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f11",
+   "key": "F11",
+   "layer": "Plain",
+   "slot": 11,
+   "actions": [
+    {
+     "note": "Hem",
+     "label": "Hem",
+     "command": "extensions.open",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "f11-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "f11-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f11-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "f12",
+   "key": "F12",
+   "layer": "Plain",
+   "slot": 12,
+   "actions": [
+    {
+     "note": "Names",
+     "label": "Names",
+     "command": "annotations.open",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "f12-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "f12-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f1",
+   "key": "Shift+F1",
+   "layer": "Shift",
+   "slot": 1,
+   "actions": [
+    {
+     "note": "DisAsm",
+     "label": "DisAsm",
+     "command": "analysis.toggle-x86-arm",
+     "places": [
+      {
+       "view": "code",
+       "anchor": "shift-f1-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f2",
+   "key": "Shift+F2",
+   "layer": "Shift",
+   "slot": 2,
+   "actions": [
+    {
+     "note": "DelBlk",
+     "label": "DelBlk",
+     "command": "block.delete",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f2-hex",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f2-code",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f3",
+   "key": "Shift+F3",
+   "layer": "Shift",
+   "slot": 3,
+   "actions": [
+    {
+     "note": "Insert",
+     "label": "Insert",
+     "command": "edit.open-insert",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f3-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f3-code",
+       "state": "available"
+      },
+      {
+       "view": "hex-edit",
+       "anchor": "shift-f3-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "shift-f3-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f4",
+   "key": "Shift+F4",
+   "layer": "Shift",
+   "slot": 4,
+   "actions": [
+    {
+     "note": "PrtBlk",
+     "label": "PrtBlk",
+     "command": "block.print",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f4-hex",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f4-code",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f5",
+   "key": "Shift+F5",
+   "layer": "Shift",
+   "slot": 5,
+   "actions": [
+    {
+     "note": "CpyBlk",
+     "label": "CpyBlk",
+     "command": "",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f5-hex",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f5-code",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f6",
+   "key": "Shift+F6",
+   "layer": "Shift",
+   "slot": 6,
+   "actions": [
+    {
+     "note": "MovBlk",
+     "label": "MovBlk",
+     "command": "",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f6-hex",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f6-code",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f7",
+   "key": "Shift+F7",
+   "layer": "Shift",
+   "slot": 7,
+   "actions": [
+    {
+     "note": "NextSr",
+     "label": "NextSr",
+     "command": "search.repeat",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "shift-f7-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "shift-f7-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f7-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f8",
+   "key": "Shift+F8",
+   "layer": "Shift",
+   "slot": 8,
+   "actions": []
+  },
+  {
+   "id": "shift-f9",
+   "key": "Shift+F9",
+   "layer": "Shift",
+   "slot": 9,
+   "actions": [
+    {
+     "note": "OffTbl",
+     "label": "OffTbl",
+     "command": "navigate.offset-table",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f9-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f9-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f10",
+   "key": "Shift+F10",
+   "layer": "Shift",
+   "slot": 10,
+   "actions": [
+    {
+     "note": "GoCurs",
+     "label": "GoCurs",
+     "command": "navigate.offset-absolute",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f10-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f10-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f11",
+   "key": "Shift+F11",
+   "layer": "Shift",
+   "slot": 11,
+   "actions": [
+    {
+     "note": "Jump",
+     "label": "Jump",
+     "command": "navigate.offset-relative",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f11-hex",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shift-f12",
+   "key": "Shift+F12",
+   "layer": "Shift",
+   "slot": 12,
+   "actions": [
+    {
+     "note": "AddNam",
+     "label": "AddNam",
+     "command": "annotations.open-text",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f12-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f12-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f1",
+   "key": "Ctrl+F1",
+   "layer": "Ctrl",
+   "slot": 1,
+   "actions": [
+    {
+     "note": "OpSize",
+     "label": "OpSize",
+     "command": "analysis.cycle-x86-width",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f1-text",
+       "state": "blank",
+       "reason": "Available in Code view"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f1-hex",
+       "state": "blank",
+       "reason": "Available in Code view"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f1-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f2",
+   "key": "Ctrl+F2",
+   "layer": "Ctrl",
+   "slot": 2,
+   "actions": [
+    {
+     "note": "GetBlk",
+     "label": "GetBlk",
+     "command": "block.import",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f2-text",
+       "state": "blank",
+       "reason": "Available in Hex or Code"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f2-hex",
+       "state": "unavailable",
+       "reason": "Mark a block first"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f2-code",
+       "state": "unavailable",
+       "reason": "Mark a block first"
+      },
+      {
+       "view": "text-edit",
+       "anchor": "ctrl-f2-text-edit",
+       "state": "blank",
+       "reason": "Available in Hex or Code"
+      },
+      {
+       "view": "hex-edit",
+       "anchor": "ctrl-f2-hex-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before reading a block"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "ctrl-f2-code-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before reading a block"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f3",
+   "key": "Ctrl+F3",
+   "layer": "Ctrl",
+   "slot": 3,
+   "actions": [
+    {
+     "note": "Replac",
+     "label": "Replac",
+     "command": "search.replace",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f3-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f3-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f3-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f4",
+   "key": "Ctrl+F4",
+   "layer": "Ctrl",
+   "slot": 4,
+   "actions": [
+    {
+     "note": "ReRead",
+     "label": "ReRead",
+     "command": "file.reread",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f4-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f4-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f4-code",
+       "state": "available"
+      },
+      {
+       "view": "text-edit",
+       "anchor": "ctrl-f4-text-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before changing files"
+      },
+      {
+       "view": "hex-edit",
+       "anchor": "ctrl-f4-hex-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before changing files"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "ctrl-f4-code-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before changing files"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f5",
+   "key": "Ctrl+F5",
+   "layer": "Ctrl",
+   "slot": 5,
+   "actions": [
+    {
+     "note": "Base",
+     "label": "Base",
+     "command": "view.open-display-base",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f5-text",
+       "state": "blank",
+       "reason": "Available in Hex or Code view"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f5-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f5-code",
+       "state": "available"
+      },
+      {
+       "view": "text-edit",
+       "anchor": "ctrl-f5-text-edit",
+       "state": "blank",
+       "reason": "Available in Hex or Code view"
+      },
+      {
+       "view": "hex-edit",
+       "anchor": "ctrl-f5-hex-edit",
+       "state": "blank",
+       "reason": "Available in Hex or Code view"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "ctrl-f5-code-edit",
+       "state": "blank",
+       "reason": "Available in Hex or Code view"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f6",
+   "key": "Ctrl+F6",
+   "layer": "Ctrl",
+   "slot": 6,
+   "actions": [
+    {
+     "note": "TabOff",
+     "label": "TabOff",
+     "command": "text.toggle-tabs",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f6-text",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "NextRf",
+     "label": "NextRf",
+     "command": "analysis.next-reference",
+     "places": [
+      {
+       "view": "code",
+       "anchor": "ctrl-f6-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f7",
+   "key": "Ctrl+F7",
+   "layer": "Ctrl",
+   "slot": 7,
+   "actions": [
+    {
+     "note": "Other",
+     "label": "Other",
+     "command": "search.different-byte",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f7-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f7-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f7-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "CrySet",
+     "label": "CrySet",
+     "command": "crypt.settings",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "ctrl-f7-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "ctrl-f7-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f8",
+   "key": "Ctrl+F8",
+   "layer": "Ctrl",
+   "slot": 8,
+   "actions": [
+    {
+     "note": "Encode",
+     "label": "Encode",
+     "command": "text.choose-encoding",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f8-text",
+       "state": "available"
+      }
+     ]
+    },
+    {
+     "note": "XorSet",
+     "label": "XorSet",
+     "command": "",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "ctrl-f8-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "ctrl-f8-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f9",
+   "key": "Ctrl+F9",
+   "layer": "Ctrl",
+   "slot": 9,
+   "actions": [
+    {
+     "note": "FilArg",
+     "label": "FilArg",
+     "command": "file.arguments",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f9-text",
+       "state": "unavailable",
+       "reason": "The command line names no other file"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f9-hex",
+       "state": "unavailable",
+       "reason": "The command line names no other file"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f9-code",
+       "state": "unavailable",
+       "reason": "The command line names no other file"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f10",
+   "key": "Ctrl+F10",
+   "layer": "Ctrl",
+   "slot": 10,
+   "actions": [
+    {
+     "note": "SavSta",
+     "label": "SavSta",
+     "command": "file.save-state",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f10-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f10-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f10-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f11",
+   "key": "Ctrl+F11",
+   "layer": "Ctrl",
+   "slot": 11,
+   "actions": [
+    {
+     "note": "PrvFil",
+     "label": "PrvFil",
+     "command": "file.previous-argument",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f11-text",
+       "state": "unavailable",
+       "reason": "The command line names no other file"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f11-hex",
+       "state": "unavailable",
+       "reason": "The command line names no other file"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f11-code",
+       "state": "unavailable",
+       "reason": "The command line names no other file"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ctrl-f12",
+   "key": "Ctrl+F12",
+   "layer": "Ctrl",
+   "slot": 12,
+   "actions": [
+    {
+     "note": "NxtFil",
+     "label": "NxtFil",
+     "command": "file.next-argument",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "ctrl-f12-text",
+       "state": "unavailable",
+       "reason": "The command line names no other file"
+      },
+      {
+       "view": "hex",
+       "anchor": "ctrl-f12-hex",
+       "state": "unavailable",
+       "reason": "The command line names no other file"
+      },
+      {
+       "view": "code",
+       "anchor": "ctrl-f12-code",
+       "state": "unavailable",
+       "reason": "The command line names no other file"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f1",
+   "key": "Alt+F1",
+   "layer": "Alt",
+   "slot": 1,
+   "actions": [
+    {
+     "note": "Global",
+     "label": "Global",
+     "command": "view.toggle-file-offsets",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "alt-f1-hex",
+       "state": "unavailable",
+       "reason": "Available for images with virtual addresses"
+      },
+      {
+       "view": "code",
+       "anchor": "alt-f1-code",
+       "state": "unavailable",
+       "reason": "Available for images with virtual addresses"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f2",
+   "key": "Alt+F2",
+   "layer": "Alt",
+   "slot": 2,
+   "actions": [
+    {
+     "note": "FilBlk",
+     "label": "FilBlk",
+     "command": "",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "alt-f2-hex",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      },
+      {
+       "view": "code",
+       "anchor": "alt-f2-code",
+       "state": "unavailable",
+       "reason": "Finish marking a block first"
+      }
+     ]
+    },
+    {
+     "note": "NOPs",
+     "label": "NOPs",
+     "command": "edit.nop-instruction",
+     "places": [
+      {
+       "view": "code-edit",
+       "anchor": "alt-f2-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f3",
+   "key": "Alt+F3",
+   "layer": "Alt",
+   "slot": 3,
+   "actions": [
+    {
+     "note": "CryBlk",
+     "label": "CryBlk",
+     "command": "crypt.block",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "alt-f3-hex",
+       "state": "unavailable",
+       "reason": "Finish marking a block before opening CryBlk"
+      },
+      {
+       "view": "code",
+       "anchor": "alt-f3-code",
+       "state": "unavailable",
+       "reason": "Finish marking a block before opening CryBlk"
+      }
+     ]
+    },
+    {
+     "note": "Dword:value",
+     "label": "Dword",
+     "command": "edit.open-integer",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "alt-f3-hex-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f4",
+   "key": "Alt+F4",
+   "layer": "Alt",
+   "slot": 4,
+   "actions": [
+    {
+     "note": "ReLoad",
+     "label": "ReLoad",
+     "command": "file.reload",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "alt-f4-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "alt-f4-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "alt-f4-code",
+       "state": "available"
+      },
+      {
+       "view": "text-edit",
+       "anchor": "alt-f4-text-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before changing files"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "alt-f4-code-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before changing files"
+      }
+     ]
+    },
+    {
+     "note": "Qword",
+     "label": "Qword",
+     "command": "edit.open-integer",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "alt-f4-hex-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f5",
+   "key": "Alt+F5",
+   "layer": "Alt",
+   "slot": 5,
+   "actions": [
+    {
+     "note": "OrdLdr",
+     "label": "OrdLdr",
+     "command": "analysis.toggle-ne-ordinals",
+     "places": [
+      {
+       "view": "code",
+       "anchor": "alt-f5-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f6",
+   "key": "Alt+F6",
+   "layer": "Alt",
+   "slot": 6,
+   "actions": [
+    {
+     "note": "String",
+     "label": "String",
+     "command": "tools.strings",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "alt-f6-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "alt-f6-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "alt-f6-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f7",
+   "key": "Alt+F7",
+   "layer": "Alt",
+   "slot": 7,
+   "actions": [
+    {
+     "note": "Direct",
+     "label": "Direct",
+     "command": "search.reverse-direction",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "alt-f7-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "alt-f7-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "alt-f7-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f8",
+   "key": "Alt+F8",
+   "layer": "Alt",
+   "slot": 8,
+   "actions": [
+    {
+     "note": "Table",
+     "label": "Table",
+     "command": "text.choose-table",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "alt-f8-text",
+       "state": "available"
+      },
+      {
+       "view": "hex",
+       "anchor": "alt-f8-hex",
+       "state": "available"
+      },
+      {
+       "view": "code",
+       "anchor": "alt-f8-code",
+       "state": "available"
+      },
+      {
+       "view": "hex-edit",
+       "anchor": "alt-f8-hex-edit",
+       "state": "available"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "alt-f8-code-edit",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f9",
+   "key": "Alt+F9",
+   "layer": "Alt",
+   "slot": 9,
+   "actions": [
+    {
+     "note": "1byte",
+     "label": "1byte",
+     "command": "analysis.toggle-reference-alignment",
+     "places": [
+      {
+       "view": "code",
+       "anchor": "alt-f9-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f10",
+   "key": "Alt+F10",
+   "layer": "Alt",
+   "slot": 10,
+   "actions": [
+    {
+     "note": "Leave",
+     "label": "Leave",
+     "command": "file.close",
+     "places": [
+      {
+       "view": "text",
+       "anchor": "alt-f10-text",
+       "state": "unavailable",
+       "reason": "No other file is open"
+      },
+      {
+       "view": "hex",
+       "anchor": "alt-f10-hex",
+       "state": "unavailable",
+       "reason": "No other file is open"
+      },
+      {
+       "view": "code",
+       "anchor": "alt-f10-code",
+       "state": "unavailable",
+       "reason": "No other file is open"
+      },
+      {
+       "view": "text-edit",
+       "anchor": "alt-f10-text-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before changing files"
+      },
+      {
+       "view": "hex-edit",
+       "anchor": "alt-f10-hex-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before changing files"
+      },
+      {
+       "view": "code-edit",
+       "anchor": "alt-f10-code-edit",
+       "state": "blank",
+       "reason": "Save with F9 or discard with Esc before changing files"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f11",
+   "key": "Alt+F11",
+   "layer": "Alt",
+   "slot": 11,
+   "actions": [
+    {
+     "note": "Naked",
+     "label": "Naked",
+     "command": "analysis.toggle-import-names",
+     "places": [
+      {
+       "view": "code",
+       "anchor": "alt-f11-code",
+       "state": "available"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alt-f12",
+   "key": "Alt+F12",
+   "layer": "Alt",
+   "slot": 12,
+   "actions": [
+    {
+     "note": "AddNam",
+     "label": "AddNam",
+     "command": "annotations.open-text",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "alt-f12-hex",
+       "state": "unavailable",
+       "reason": "Shift+F12 adds a name"
+      },
+      {
+       "view": "code",
+       "anchor": "alt-f12-code",
+       "state": "unavailable",
+       "reason": "Shift+F12 adds a name"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "windows": [
+  {
+   "id": "mode-chooser",
+   "name": "Mode chooser",
+   "keys": [
+    {
+     "keys": [
+      "F1"
+     ],
+     "label": "Text"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Hex"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Decode"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Next"
+    }
+   ]
+  },
+  {
+   "id": "goto-address",
+   "name": "Goto address",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "display-base-list",
+   "name": "Display Base list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "This"
+    }
+   ]
+  },
+  {
+   "id": "display-base-list-with-ctrl-held",
+   "name": "Display Base list with Ctrl held",
+   "keys": [
+    {
+     "keys": [
+      "Ctrl+F5"
+     ],
+     "label": "This"
+    }
+   ]
+  },
+  {
+   "id": "display-base-value",
+   "name": "Display Base value",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "display-base-value-with-ctrl-held",
+   "name": "Display Base value with Ctrl held",
+   "keys": [
+    {
+     "keys": [
+      "Ctrl+F5"
+     ],
+     "label": "This"
+    }
+   ]
+  },
+  {
+   "id": "offset-table",
+   "name": "Offset table",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "absolute-offsets",
+   "name": "Absolute offsets",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "relative-displacements",
+   "name": "Relative displacements",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "hex-search-before-the-first-hit",
+   "name": "Hex Search before the first hit",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Direct"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Area"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "GoLast",
+     "reason": "No match recorded for the current document bytes"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Even",
+     "reason": "Select a UTF-16 Text encoding to change alignment"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Asm"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "GoStop",
+     "reason": "No search of the current bytes was stopped with Esc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Bytes"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Files"
+    }
+   ]
+  },
+  {
+   "id": "search-assembler",
+   "name": "Search assembler",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "OpSize"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Select"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ByCmd"
+    }
+   ]
+  },
+  {
+   "id": "hex-search-with-hit-and-marked-block",
+   "name": "Hex Search with hit and marked block",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Direct"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Area"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "GoLast"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Even",
+     "reason": "Select a UTF-16 Text encoding to change alignment"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Asm"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "GoStop",
+     "reason": "No search of the current bytes was stopped with Esc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Bytes"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Files"
+    }
+   ]
+  },
+  {
+   "id": "replace-search-part",
+   "name": "Replace search part",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Direct"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Area"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "GoLast",
+     "reason": "No match recorded for the current document bytes"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Even",
+     "reason": "Select a UTF-16 Text encoding to change alignment"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Asm"
+    }
+   ]
+  },
+  {
+   "id": "replace-replacement-part",
+   "name": "Replace replacement part",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Direct"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Area"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "GoLast",
+     "reason": "No match recorded for the current document bytes"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Even",
+     "reason": "Select a UTF-16 Text encoding to change alignment"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Asm"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Review"
+    }
+   ]
+  },
+  {
+   "id": "replace-assembler",
+   "name": "Replace assembler",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "OpSize"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Select"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ByCmd"
+    }
+   ]
+  },
+  {
+   "id": "text-search",
+   "name": "Text Search",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Direct"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Case"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Area"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "GoLast",
+     "reason": "No match recorded for the current document bytes"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Even",
+     "reason": "Select a UTF-16 Text encoding to change alignment"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Asm"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "GoStop",
+     "reason": "No search of the current bytes was stopped with Esc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Bytes"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Files"
+    }
+   ]
+  },
+  {
+   "id": "search-files",
+   "name": "Search Files",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Source"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Encode"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Hidden"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Recur"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Direct"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Case"
+    }
+   ]
+  },
+  {
+   "id": "replace-files-input",
+   "name": "Replace Files input",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Encode"
+    }
+   ]
+  },
+  {
+   "id": "read-block",
+   "name": "Read block",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "write-block",
+   "name": "Write block",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Files"
+    }
+   ]
+  },
+  {
+   "id": "print-block",
+   "name": "Print block",
+   "keys": [
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Files"
+    }
+   ]
+  },
+  {
+   "id": "fill-block-with-a-pattern",
+   "name": "Fill block with a pattern",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Asm"
+    }
+   ]
+  },
+  {
+   "id": "integer-edit-chooser",
+   "name": "Integer edit chooser",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "integer-bits",
+   "name": "Integer bits",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Not"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "save-copy-as",
+   "name": "Save Copy As",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "edit-instruction",
+   "name": "Edit instruction",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Select"
+    }
+   ]
+  },
+  {
+   "id": "copy-block-overwrite-confirmation",
+   "name": "Copy block overwrite confirmation",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "copy-block-insertion-confirmation",
+   "name": "Copy block insertion confirmation",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "move-block-overwrite-confirmation",
+   "name": "Move block overwrite confirmation",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "move-block-insertion-confirmation",
+   "name": "Move block insertion confirmation",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "pe-checksum-review",
+   "name": "PE checksum review",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "executable-logical-section-ready",
+   "name": "Executable logical section ready",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "linefeed-chooser",
+   "name": "LineFeed chooser",
+   "keys": [
+    {
+     "keys": [
+      "F1"
+     ],
+     "label": "CR/LF"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "CR"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "LF"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "NULL"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Next"
+    }
+   ]
+  },
+  {
+   "id": "text-encoding-chooser",
+   "name": "Text encoding chooser",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Native"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "CodePg",
+     "reason": "Code page is available for Unicode OEM"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Odd",
+     "reason": "Alignment is available for UTF-16"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Detect"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Next"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Table"
+    }
+   ]
+  },
+  {
+   "id": "byte-chart",
+   "name": "Byte chart",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "codepg-value",
+   "name": "CodePg value",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "extended-text-encodings",
+   "name": "Extended Text encodings",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Native"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Detect"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Next"
+    }
+   ]
+  },
+  {
+   "id": "native-encoding-catalog",
+   "name": "Native encoding catalog",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Star",
+     "reason": "Select a native encoding to star"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Stars"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Recent"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Detect"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Next"
+    }
+   ]
+  },
+  {
+   "id": "filtered-native-encodings",
+   "name": "Filtered native encodings",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Star"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Stars"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Recent"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Detect"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Next"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Table"
+    }
+   ]
+  },
+  {
+   "id": "empty-native-encoding-filter",
+   "name": "Empty native encoding filter",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Star",
+     "reason": "Select a native encoding to star"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Stars"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Recent"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Detect"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Next",
+     "reason": "No matching encoding"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Table",
+     "reason": "The byte chart requires a single-byte table"
+    }
+   ]
+  },
+  {
+   "id": "calculator-expression",
+   "name": "Calculator expression",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "strings-list",
+   "name": "Strings list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Offset"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "ReRead"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Goto"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Type"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Store"
+    }
+   ]
+  },
+  {
+   "id": "strings-goto",
+   "name": "Strings Goto",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "strings-filter",
+   "name": "Strings filter",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "strings-store-path",
+   "name": "Strings store path",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "strings-store-prefilled-path",
+   "name": "Strings store prefilled path",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "save-screen",
+   "name": "Save screen",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Format"
+    }
+   ]
+  },
+  {
+   "id": "crypt-program",
+   "name": "Crypt program",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Size"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Direct"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Clear"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "ClrReg"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "GoErr",
+     "reason": "No instruction error for the current draft"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Exit"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Load"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Trace"
+    }
+   ]
+  },
+  {
+   "id": "crypt-instruction",
+   "name": "Crypt instruction",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "crypt-preview",
+   "name": "Crypt preview",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "crypt-export-path",
+   "name": "Crypt export path",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "files-at-startup",
+   "name": "Files at startup",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Hidden"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byName"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "byExt"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "byTime"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Size"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Unsort"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Revers"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "FilHis",
+     "reason": "Open a file before using History"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Filter"
+    }
+   ]
+  },
+  {
+   "id": "files-help-shortcuts-with-empty-path-slots",
+   "name": "Files Help shortcuts with empty path slots",
+   "keys": [
+    {
+     "keys": [
+      "Alt+F1"
+     ],
+     "label": "Drive"
+    },
+    {
+     "keys": [
+      "Alt+F2"
+     ],
+     "label": "Drive"
+    },
+    {
+     "keys": [
+      "Alt+F3"
+     ],
+     "label": "Device"
+    },
+    {
+     "keys": [
+      "Alt+F4"
+     ],
+     "label": "ReRead"
+    },
+    {
+     "keys": [
+      "Alt+F6"
+     ],
+     "label": "SizeKb"
+    },
+    {
+     "keys": [
+      "Ctrl+F1"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "Ctrl+F2"
+     ],
+     "label": "recal0",
+     "reason": "This path slot is empty"
+    },
+    {
+     "keys": [
+      "Ctrl+F3"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "Ctrl+F4"
+     ],
+     "label": "recal1",
+     "reason": "This path slot is empty"
+    },
+    {
+     "keys": [
+      "Ctrl+F5"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "Ctrl+F6"
+     ],
+     "label": "recal2",
+     "reason": "This path slot is empty"
+    },
+    {
+     "keys": [
+      "Ctrl+F7"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "Ctrl+F8"
+     ],
+     "label": "recal3",
+     "reason": "This path slot is empty"
+    },
+    {
+     "keys": [
+      "Ctrl+F9"
+     ],
+     "label": "StaOn"
+    },
+    {
+     "keys": [
+      "Ctrl+F10"
+     ],
+     "label": "Home"
+    }
+   ]
+  },
+  {
+   "id": "files-help-shortcuts-with-a-stored-path",
+   "name": "Files Help shortcuts with a stored path",
+   "keys": [
+    {
+     "keys": [
+      "Alt+F1"
+     ],
+     "label": "Drive"
+    },
+    {
+     "keys": [
+      "Alt+F2"
+     ],
+     "label": "Drive"
+    },
+    {
+     "keys": [
+      "Alt+F3"
+     ],
+     "label": "Device"
+    },
+    {
+     "keys": [
+      "Alt+F4"
+     ],
+     "label": "ReRead"
+    },
+    {
+     "keys": [
+      "Alt+F6"
+     ],
+     "label": "SizeKb"
+    },
+    {
+     "keys": [
+      "Ctrl+F1"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "Ctrl+F2"
+     ],
+     "label": "recal0",
+     "reason": "This path slot is empty"
+    },
+    {
+     "keys": [
+      "Ctrl+F3"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "Ctrl+F4"
+     ],
+     "label": "recal1"
+    },
+    {
+     "keys": [
+      "Ctrl+F5"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "Ctrl+F6"
+     ],
+     "label": "recal2",
+     "reason": "This path slot is empty"
+    },
+    {
+     "keys": [
+      "Ctrl+F7"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "Ctrl+F8"
+     ],
+     "label": "recal3",
+     "reason": "This path slot is empty"
+    },
+    {
+     "keys": [
+      "Ctrl+F9"
+     ],
+     "label": "StaOn"
+    },
+    {
+     "keys": [
+      "Ctrl+F10"
+     ],
+     "label": "Home"
+    }
+   ]
+  },
+  {
+   "id": "files-from-an-open-document",
+   "name": "Files from an open document",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Hidden"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byName"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "byExt"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "byTime"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Size"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Unsort"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Revers"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "FilHis"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Filter"
+    }
+   ]
+  },
+  {
+   "id": "devices",
+   "name": "Devices",
+   "keys": [
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Path"
+    }
+   ]
+  },
+  {
+   "id": "device-path-entry",
+   "name": "Device path entry",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Write"
+    }
+   ]
+  },
+  {
+   "id": "read-only-device-path-entry",
+   "name": "Read-only device path entry",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Write",
+     "reason": "This session is read-only"
+    }
+   ]
+  },
+  {
+   "id": "filename-mask",
+   "name": "Filename mask",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "file-history-help-shortcuts-with-one-visit",
+   "name": "File History Help shortcuts with one visit",
+   "keys": [
+    {
+     "keys": [
+      "Ctrl+F5"
+     ],
+     "label": "MrkAll"
+    },
+    {
+     "keys": [
+      "Alt+F5"
+     ],
+     "label": "UnMark"
+    },
+    {
+     "keys": [
+      "Ctrl+F8"
+     ],
+     "label": "DelAll",
+     "reason": "History has no other files"
+    }
+   ]
+  },
+  {
+   "id": "file-history-on-the-current-file",
+   "name": "File History on the current file",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Path"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "AltPth"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Mark"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Delete",
+     "reason": "The current file stays in History"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Files"
+    }
+   ]
+  },
+  {
+   "id": "file-history-help-shortcuts-with-two-visits",
+   "name": "File History Help shortcuts with two visits",
+   "keys": [
+    {
+     "keys": [
+      "Ctrl+F5"
+     ],
+     "label": "MrkAll"
+    },
+    {
+     "keys": [
+      "Alt+F5"
+     ],
+     "label": "UnMark"
+    },
+    {
+     "keys": [
+      "Ctrl+F8"
+     ],
+     "label": "DelAll"
+    }
+   ]
+  },
+  {
+   "id": "file-history-on-another-file",
+   "name": "File History on another file",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Path"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "AltPth"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Mark"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Delete"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Files"
+    }
+   ]
+  },
+  {
+   "id": "open-alternate-path",
+   "name": "Open alternate path",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "pe-header-without-tls-callback",
+   "name": "PE header without TLS callback",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ObjTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "OldHdr"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Dir"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Tls",
+     "reason": "No stored TLS callback is available"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Resour"
+    }
+   ]
+  },
+  {
+   "id": "pe-header-help-shortcuts",
+   "name": "PE header Help shortcuts",
+   "keys": [
+    {
+     "keys": [
+      "Alt+F6"
+     ],
+     "label": "StrRes"
+    },
+    {
+     "keys": [
+      "Alt+F9"
+     ],
+     "label": "UTC"
+    },
+    {
+     "keys": [
+      "Alt+F5"
+     ],
+     "label": "ImBase"
+    },
+    {
+     "keys": [
+      "Alt+F4"
+     ],
+     "label": "Except",
+     "reason": "No readable exception entries; F10 Dir has the raw table"
+    }
+   ]
+  },
+  {
+   "id": "pe-header-field-list",
+   "name": "PE header field list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "pe-header-bits-editor",
+   "name": "PE header bits editor",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Not"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "pe-section-header-fields",
+   "name": "PE section header fields",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "pe-dos-stub-header",
+   "name": "PE DOS stub header",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "GoOvr"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Image"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "NewExe"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "NewHdr"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Prev",
+     "reason": "Previous overlay header is unavailable"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Next",
+     "reason": "Next overlay header is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "pe-dos-header-field-list",
+   "name": "PE DOS header field list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "pe-section-list",
+   "name": "PE section list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Add"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "RVA"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Offset"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Clear"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Delete"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update",
+     "reason": "The section table has not changed"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Up",
+     "reason": "The header is already first"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Down",
+     "reason": "The header is already last"
+    }
+   ]
+  },
+  {
+   "id": "pe-data-directory-list",
+   "name": "PE data directory list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "RVA"
+    }
+   ]
+  },
+  {
+   "id": "pe-import-list",
+   "name": "PE import list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byOrd"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "byName"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "byDll"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Raw"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "DLLs"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Delay"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "FlName"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "FlDll"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Refer"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "RefAny",
+     "reason": "Apply a name mask matching multiple x86 imports"
+    }
+   ]
+  },
+  {
+   "id": "pe-raw-import-tables",
+   "name": "PE raw import tables",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Name"
+    }
+   ]
+  },
+  {
+   "id": "pe-import-dll-chooser",
+   "name": "PE import DLL chooser",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    }
+   ]
+  },
+  {
+   "id": "pe-delay-import-list",
+   "name": "PE delay import list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byOrd"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "byName"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "byDll"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Raw"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "DLLs"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Delay"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "FlName"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "FlDll"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Refer"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "RefAny",
+     "reason": "Apply a name mask matching multiple x86 imports"
+    }
+   ]
+  },
+  {
+   "id": "pe-delay-dll-chooser",
+   "name": "PE delay DLL chooser",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    }
+   ]
+  },
+  {
+   "id": "pe-imports-filtered-by-dll-descriptor",
+   "name": "PE imports filtered by DLL descriptor",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byOrd"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "byName"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "byDll"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Raw"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "DLLs"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Delay"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "FlName"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "FlDll"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Refer"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "RefAny",
+     "reason": "Apply a name mask matching multiple x86 imports"
+    }
+   ]
+  },
+  {
+   "id": "pe-import-name-mask",
+   "name": "PE import name mask",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "pe-import-dll-mask",
+   "name": "PE import DLL mask",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "pe-export-list",
+   "name": "PE export list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "byOrd"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byOffs"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "byName"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Undec"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    }
+   ]
+  },
+  {
+   "id": "pe-export-name-mask",
+   "name": "PE export name mask",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "pe-exception-table",
+   "name": "PE exception table",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Handlr"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Unwind"
+    }
+   ]
+  },
+  {
+   "id": "pe-numeric-header-fields",
+   "name": "PE numeric header fields",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    }
+   ]
+  },
+  {
+   "id": "pe-file-ranges",
+   "name": "PE file ranges",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Block"
+    }
+   ]
+  },
+  {
+   "id": "pe-structure-records",
+   "name": "PE structure records",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Fields"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Region"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Header"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "pe-symbol-list",
+   "name": "PE symbol list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Fields"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Region"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Header"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "pe-coff-auxiliary-records",
+   "name": "PE COFF auxiliary records",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    }
+   ]
+  },
+  {
+   "id": "pe-header-with-tls-callback",
+   "name": "PE header with TLS callback",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ObjTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import",
+     "reason": "No stored import entries are available"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "OldHdr"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export",
+     "reason": "No stored export entries are available"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Dir"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Tls"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Resour"
+    }
+   ]
+  },
+  {
+   "id": "pe-resource-records",
+   "name": "PE resource records",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "byType"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byOffs"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "bySize"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Store"
+    }
+   ]
+  },
+  {
+   "id": "pe-resource-strings-on-entry",
+   "name": "PE resource strings on entry",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "pe-resource-string-mask",
+   "name": "PE resource string mask",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "pe-resource-strings-with-a-mask",
+   "name": "PE resource strings with a mask",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    }
+   ]
+  },
+  {
+   "id": "dos-header-before-overlays",
+   "name": "DOS header before overlays",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "GoOvr"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Image"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "NewExe",
+     "reason": "No file-backed newer executable header"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "NewHdr",
+     "reason": "Nested DOS header browsing is unavailable"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Prev",
+     "reason": "Previous overlay header is unavailable"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Next"
+    }
+   ]
+  },
+  {
+   "id": "dos-header-on-the-first-overlay",
+   "name": "DOS header on the first overlay",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "GoOvr"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Image"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "NewExe",
+     "reason": "No file-backed newer executable header"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "NewHdr",
+     "reason": "Nested DOS header browsing is unavailable"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Prev"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Next"
+    }
+   ]
+  },
+  {
+   "id": "dos-header-on-the-final-overlay",
+   "name": "DOS header on the final overlay",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "GoOvr"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Image"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "NewExe",
+     "reason": "No file-backed newer executable header"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "NewHdr",
+     "reason": "Nested DOS header browsing is unavailable"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Prev"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Next",
+     "reason": "Next overlay header is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "dos-header-list",
+   "name": "DOS header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "dos-header-list-of-the-first-overlay",
+   "name": "DOS header list of the first overlay",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "dos-header-field-list",
+   "name": "DOS header field list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    }
+   ]
+  },
+  {
+   "id": "dos-header-field-input",
+   "name": "DOS header field input",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "dos-com-program",
+   "name": "DOS COM program",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    }
+   ]
+  },
+  {
+   "id": "ne-header-without-a-self-loader",
+   "name": "NE header without a self-loader",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SegTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "ModRef"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "OldHdr"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "SelfLd"
+    }
+   ]
+  },
+  {
+   "id": "ne-header-flags",
+   "name": "NE header flags",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "ne-segment-list",
+   "name": "NE segment list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "Structured segment editing is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "ne-module-references",
+   "name": "NE module references",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "ne-header-list",
+   "name": "NE header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "ne-dos-stub-header",
+   "name": "NE DOS stub header",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "GoOvr"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Image"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "NewExe"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "NewHdr"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Prev",
+     "reason": "Previous overlay header is unavailable"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Next",
+     "reason": "Next overlay header is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "ne-dos-stub-header-list",
+   "name": "NE DOS stub header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "ne-header-help-shortcuts",
+   "name": "NE header Help shortcuts",
+   "keys": [
+    {
+     "keys": [
+      "Ctrl+F2"
+     ],
+     "label": "SegRaw"
+    }
+   ]
+  },
+  {
+   "id": "ne-exports",
+   "name": "NE exports",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "byOrd"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byOffs"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "byName"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    }
+   ]
+  },
+  {
+   "id": "ne-self-loader-with-a-checked-startup-target",
+   "name": "NE self-loader with a checked startup target",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "ReLoad",
+     "reason": "No checked reload procedure"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Alloc",
+     "reason": "No checked memory allocation procedure"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Entry",
+     "reason": "No checked entry-number procedure"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Start"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Exit",
+     "reason": "No checked exit procedure"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Owner",
+     "reason": "No checked set-owner procedure"
+    }
+   ]
+  },
+  {
+   "id": "ne-self-loader-with-three-checked-targets",
+   "name": "NE self-loader with three checked targets",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "ReLoad"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Alloc",
+     "reason": "No checked memory allocation procedure"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Entry",
+     "reason": "No checked entry-number procedure"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Start"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Exit"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Owner",
+     "reason": "No checked set-owner procedure"
+    }
+   ]
+  },
+  {
+   "id": "le-header",
+   "name": "LE header",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ObjTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "OldHdr"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "EntDDB"
+    }
+   ]
+  },
+  {
+   "id": "le-header-flags",
+   "name": "LE header flags",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "le-object-list",
+   "name": "LE object list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "Structured object editing is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "le-imported-modules",
+   "name": "LE imported modules",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "le-exports",
+   "name": "LE exports",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "byOrd"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byOffs"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "byName"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    }
+   ]
+  },
+  {
+   "id": "le-header-list",
+   "name": "LE header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "le-dos-stub-header",
+   "name": "LE DOS stub header",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "GoOvr"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Image"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "NewExe"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "NewHdr"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Prev",
+     "reason": "Previous overlay header is unavailable"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Next",
+     "reason": "Next overlay header is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "le-dos-stub-header-list",
+   "name": "LE DOS stub header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "lx-header",
+   "name": "LX header",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ObjTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "OldHdr"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "EntDDB"
+    }
+   ]
+  },
+  {
+   "id": "lx-header-flags",
+   "name": "LX header flags",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "lx-object-list",
+   "name": "LX object list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "Structured object editing is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "lx-imported-modules",
+   "name": "LX imported modules",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "lx-exports",
+   "name": "LX exports",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "byOrd"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "byOffs"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "byName"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    }
+   ]
+  },
+  {
+   "id": "lx-header-list",
+   "name": "LX header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "lx-dos-stub-header",
+   "name": "LX DOS stub header",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "GoOvr"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Image"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "NewExe"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "NewHdr"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Prev",
+     "reason": "Previous overlay header is unavailable"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Next",
+     "reason": "Next overlay header is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "lx-dos-stub-header-list",
+   "name": "LX DOS stub header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "netware-module-header",
+   "name": "NetWare module header",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Unload"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Exit"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Librar"
+    }
+   ]
+  },
+  {
+   "id": "netware-module-flags",
+   "name": "NetWare module flags",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "netware-autoload-libraries",
+   "name": "NetWare autoload libraries",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "netware-header-list",
+   "name": "NetWare header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "netware-header-field-list",
+   "name": "NetWare header field list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    }
+   ]
+  },
+  {
+   "id": "netware-header-help-shortcuts",
+   "name": "NetWare header Help shortcuts",
+   "keys": [
+    {
+     "keys": [
+      "Ctrl+F2"
+     ],
+     "label": "Custom"
+    },
+    {
+     "keys": [
+      "Ctrl+F9"
+     ],
+     "label": "Code"
+    },
+    {
+     "keys": [
+      "Ctrl+F10"
+     ],
+     "label": "Data"
+    }
+   ]
+  },
+  {
+   "id": "elf-executable-overview",
+   "name": "ELF executable overview",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "PrgTbl"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Librar"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "SymTbl"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "elf-header-help-shortcuts",
+   "name": "ELF header Help shortcuts",
+   "keys": [
+    {
+     "keys": [
+      "Alt+F4"
+     ],
+     "label": "Fields"
+    },
+    {
+     "keys": [
+      "Alt+F6"
+     ],
+     "label": "Region"
+    },
+    {
+     "keys": [
+      "Alt+F7"
+     ],
+     "label": "Import"
+    }
+   ]
+  },
+  {
+   "id": "elf-header-list",
+   "name": "ELF header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "elf-program-headers",
+   "name": "ELF program headers",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    }
+   ]
+  },
+  {
+   "id": "elf-section-headers",
+   "name": "ELF section headers",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "GoLink"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "GoInfo"
+    }
+   ]
+  },
+  {
+   "id": "elf-need-library",
+   "name": "ELF Need library",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "elf-symbol-table",
+   "name": "ELF symbol table",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    }
+   ]
+  },
+  {
+   "id": "elf-exports",
+   "name": "ELF exports",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "PrgTbl"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Librar"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "SymTbl"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "elf-header-fields",
+   "name": "ELF header fields",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    }
+   ]
+  },
+  {
+   "id": "elf-regions",
+   "name": "ELF regions",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "elf-imports",
+   "name": "ELF imports",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "PrgTbl"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Librar"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "SymTbl"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "elf-all-symbols",
+   "name": "ELF all symbols",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "PrgTbl"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Librar"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "SymTbl"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "elf-file-ranges",
+   "name": "ELF file ranges",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Block"
+    }
+   ]
+  },
+  {
+   "id": "elf-structure-records",
+   "name": "ELF structure records",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "PrgTbl"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Librar"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "SymTbl"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-object-overview",
+   "name": "Mach-O object overview",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags",
+     "reason": "The Mach-O header sets no flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry",
+     "reason": "This image declares no supported entry point"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "SymTbl"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Header"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "LdCmd"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "SegTbl"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-header-help-shortcuts",
+   "name": "Mach-O header Help shortcuts",
+   "keys": [
+    {
+     "keys": [
+      "Alt+F4"
+     ],
+     "label": "Fields"
+    },
+    {
+     "keys": [
+      "Alt+F6"
+     ],
+     "label": "Region"
+    },
+    {
+     "keys": [
+      "Alt+F7"
+     ],
+     "label": "Import"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-header-list",
+   "name": "Mach-O header list",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Undo"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Gl/Loc"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Update"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-sections",
+   "name": "Mach-O sections",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "SegTbl"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-section-flags",
+   "name": "Mach-O section flags",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-segments",
+   "name": "Mach-O segments",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags",
+     "reason": "The selected segment sets no flags"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-symbol-table",
+   "name": "Mach-O symbol table",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-load-commands",
+   "name": "Mach-O load commands",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "universal-mach-o-members",
+   "name": "Universal Mach-O members",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "te64-executable-overview",
+   "name": "TE64 executable overview",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ObjTbl"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "te64-structure-records",
+   "name": "TE64 structure records",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Fields"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Region"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Header"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "te-header-that-fails-its-checks",
+   "name": "TE header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry",
+     "reason": "The entry point is past the end of the file"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ObjTbl",
+     "reason": "The section table is not stored"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export",
+     "reason": "The header failed its checks; the status row says why"
+    }
+   ]
+  },
+  {
+   "id": "te-objtbl-of-a-header-that-fails-its-checks",
+   "name": "TE ObjTbl of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    }
+   ]
+  },
+  {
+   "id": "mz-header-that-fails-its-checks",
+   "name": "MZ header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "GoOvr",
+     "reason": "The words that locate the overlay are not stored or not valid"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Image"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "NewExe",
+     "reason": "No newer executable header is recognized"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "NewHdr",
+     "reason": "No newer executable header is recognized"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Prev",
+     "reason": "Previous overlay header is unavailable"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Next",
+     "reason": "Next overlay header is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "pe-header-that-fails-its-checks",
+   "name": "PE header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags",
+     "reason": "The header flags are not stored or not valid"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry",
+     "reason": "The entry point is in no section that the file stores"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ObjTbl",
+     "reason": "The section table is not stored"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "OldHdr"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Dir",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Tls",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Resour",
+     "reason": "The header failed its checks; the status row says why"
+    }
+   ]
+  },
+  {
+   "id": "pe-objtbl-of-a-header-that-fails-its-checks",
+   "name": "PE ObjTbl of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    }
+   ]
+  },
+  {
+   "id": "pe-header-behind-a-valid-dos-stub-that-fails-its-checks",
+   "name": "PE header behind a valid DOS stub that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags",
+     "reason": "The header flags are not stored or not valid"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry",
+     "reason": "The entry point is in no section that the file stores"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ObjTbl",
+     "reason": "The section table is not stored"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "OldHdr"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Dir",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Tls",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Resour",
+     "reason": "The header failed its checks; the status row says why"
+    }
+   ]
+  },
+  {
+   "id": "dos-stub-behind-a-pe-header-that-fails-its-checks",
+   "name": "DOS stub behind a PE header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "GoOvr"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Image"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "NewExe"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "NewHdr"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Prev",
+     "reason": "Previous overlay header is unavailable"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Next",
+     "reason": "Next overlay header is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "ne-header-that-fails-its-checks",
+   "name": "NE header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SegTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "ModRef",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "OldHdr"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "SelfLd",
+     "reason": "The header failed its checks; the status row says why"
+    }
+   ]
+  },
+  {
+   "id": "ne-segtbl-of-a-header-that-fails-its-checks",
+   "name": "NE SegTbl of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "Structured segment editing is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "ne-flags-of-a-header-that-fails-its-checks",
+   "name": "NE flags of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "le-header-that-fails-its-checks",
+   "name": "LE header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "ObjTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Import",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "OldHdr"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "EntDDB"
+    }
+   ]
+  },
+  {
+   "id": "le-objtbl-of-a-header-that-fails-its-checks",
+   "name": "LE ObjTbl of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "Structured object editing is unavailable"
+    }
+   ]
+  },
+  {
+   "id": "le-flags-of-a-header-that-fails-its-checks",
+   "name": "LE flags of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "netware-header-that-fails-its-checks",
+   "name": "NetWare header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Unload"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Exit"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Librar",
+     "reason": "The header failed its checks; the status row says why"
+    }
+   ]
+  },
+  {
+   "id": "netware-flags-of-a-header-that-fails-its-checks",
+   "name": "NetWare flags of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "elf-header-that-fails-its-checks",
+   "name": "ELF header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "PrgTbl"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Librar",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "SymTbl",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export",
+     "reason": "The header failed its checks; the status row says why"
+    }
+   ]
+  },
+  {
+   "id": "elf-prgtbl-of-a-header-that-fails-its-checks",
+   "name": "ELF PrgTbl of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "The header failed its checks; the status row says why"
+    }
+   ]
+  },
+  {
+   "id": "elf-sectbl-of-a-header-that-fails-its-checks",
+   "name": "ELF SecTbl of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "GoLink",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "GoInfo",
+     "reason": "The header failed its checks; the status row says why"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-header-that-fails-its-checks",
+   "name": "Mach-O header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags",
+     "reason": "The Mach-O header sets no flags"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "GoHdr"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Entry",
+     "reason": "The image declares no LC_MAIN entry"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "SymTbl",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Header"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Export",
+     "reason": "The header failed its checks; the status row says why"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "LdCmd"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "SegTbl"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-ldcmd-of-a-header-that-fails-its-checks",
+   "name": "Mach-O LdCmd of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-sectbl-of-a-header-that-fails-its-checks",
+   "name": "Mach-O SecTbl of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "SegTbl"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-segtbl-of-a-header-that-fails-its-checks",
+   "name": "Mach-O SegTbl of a header that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Flags",
+     "reason": "The selected segment sets no flags"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "SecTbl"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-members-of-a-universal-file-that-fails-its-checks",
+   "name": "Mach-O members of a universal file that fails its checks",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "mach-o-members-of-a-universal-file-with-no-member-to-read",
+   "name": "Mach-O members of a universal file with no member to read",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "decoder-profile-chooser",
+   "name": "Decoder profile chooser",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Endian"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Raw"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Base"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "ArmRev"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "CPU"
+    }
+   ]
+  },
+  {
+   "id": "raw-base-entry",
+   "name": "Raw base entry",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "extensions-catalog",
+   "name": "Extensions catalog",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Path"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Follow"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Rescan"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Hidden"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Unload",
+     "reason": "Bundled extensions cannot be unloaded"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Load",
+     "reason": "The selected entry is loaded"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Hem"
+    }
+   ]
+  },
+  {
+   "id": "extension-info",
+   "name": "Extension Info",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "extension-file-entry",
+   "name": "Extension file entry",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "extension-edit-review",
+   "name": "Extension edit review",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Allow"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Deny"
+    }
+   ]
+  },
+  {
+   "id": "extension-findings",
+   "name": "Extension findings",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Mark"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Keep"
+    }
+   ]
+  },
+  {
+   "id": "extension-view",
+   "name": "Extension view",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Mark"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Keep"
+    }
+   ]
+  },
+  {
+   "id": "extension-output",
+   "name": "Extension output",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Save"
+    }
+   ]
+  },
+  {
+   "id": "extension-output-path",
+   "name": "Extension output path",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Append"
+    }
+   ]
+  },
+  {
+   "id": "extension-format-view",
+   "name": "Extension format view",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Header"
+    }
+   ]
+  },
+  {
+   "id": "extension-values",
+   "name": "Extension values",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "empty-extension-rerun",
+   "name": "Empty extension rerun",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Clear"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Remove"
+    }
+   ]
+  },
+  {
+   "id": "empty-rerun-with-kept-entries",
+   "name": "Empty rerun with kept entries",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Remove"
+    }
+   ]
+  },
+  {
+   "id": "extension-summary-only",
+   "name": "Extension summary only",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "device-write-recovery",
+   "name": "Device write recovery",
+   "keys": [
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Retry"
+    }
+   ]
+  },
+  {
+   "id": "names-with-no-entries",
+   "name": "Names with no entries",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Coment"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Local",
+     "reason": "Names is empty"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Global",
+     "reason": "Names is empty"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Names",
+     "reason": "Names is empty"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Shift",
+     "reason": "No names or comments"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Clear",
+     "reason": "No names or comments"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Load"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Store",
+     "reason": "No names or comments"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Import"
+    }
+   ]
+  },
+  {
+   "id": "names-with-a-selected-name",
+   "name": "Names with a selected name",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Coment"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Local",
+     "reason": "Names shows file offsets"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Global"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Names"
+    },
+    {
+     "keys": [
+      "F6"
+     ],
+     "label": "Shift"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Clear"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Filter"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Load"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Import"
+    }
+   ]
+  },
+  {
+   "id": "names-with-shift-held",
+   "name": "Names with Shift held",
+   "keys": [
+    {
+     "keys": [
+      "Shift+F12"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "names-with-ctrl-held",
+   "name": "Names with Ctrl held",
+   "keys": [
+    {
+     "keys": [
+      "Ctrl+F2"
+     ],
+     "label": "Colors"
+    },
+    {
+     "keys": [
+      "Ctrl+F3"
+     ],
+     "label": "Bkmark"
+    },
+    {
+     "keys": [
+      "Ctrl+F4"
+     ],
+     "label": "Recon",
+     "reason": "The sidecar is current"
+    },
+    {
+     "keys": [
+      "Ctrl+F5"
+     ],
+     "label": "Attach"
+    },
+    {
+     "keys": [
+      "Ctrl+F6"
+     ],
+     "label": "Info"
+    }
+   ]
+  },
+  {
+   "id": "names-filter",
+   "name": "Names filter",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "names-import-path",
+   "name": "Names import path",
+   "keys": [
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Files"
+    }
+   ]
+  },
+  {
+   "id": "linker-map-import-review",
+   "name": "Linker map import review",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Merge"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Replac"
+    }
+   ]
+  },
+  {
+   "id": "macro-list-with-empty-slots",
+   "name": "Macro list with empty slots",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "From 0",
+     "reason": "Slot 0 is the source"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Delay"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Rename"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Unload",
+     "reason": "The slot is empty"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Store",
+     "reason": "The slot is empty"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Load"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Up",
+     "reason": "Slot 0 does not move"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Down",
+     "reason": "Slot 0 and slot 8 do not move down"
+    }
+   ]
+  },
+  {
+   "id": "macro-list-help-with-empty-slots",
+   "name": "Macro list Help with empty slots",
+   "keys": [
+    {
+     "keys": [
+      "F1"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "From 0",
+     "reason": "Slot 0 is the source"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Delay"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Rename"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Unload",
+     "reason": "The slot is empty"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Store",
+     "reason": "The slot is empty"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Load"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Up",
+     "reason": "Slot 0 does not move"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Down",
+     "reason": "Slot 0 and slot 8 do not move down"
+    },
+    {
+     "keys": [
+      "Alt+F1"
+     ],
+     "label": "Loop"
+    },
+    {
+     "keys": [
+      "Alt+F2"
+     ],
+     "label": "FailSr"
+    }
+   ]
+  },
+  {
+   "id": "macro-list-with-a-recording",
+   "name": "Macro list with a recording",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "From 0",
+     "reason": "Slot 0 is the source"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Delay"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Rename"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Unload"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Load"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Up",
+     "reason": "Slot 0 does not move"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Down",
+     "reason": "Slot 0 and slot 8 do not move down"
+    }
+   ]
+  },
+  {
+   "id": "macro-list-help-with-a-recording",
+   "name": "Macro list Help with a recording",
+   "keys": [
+    {
+     "keys": [
+      "F1"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "From 0",
+     "reason": "Slot 0 is the source"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Delay"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Rename"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Unload"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Store"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Load"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Up",
+     "reason": "Slot 0 does not move"
+    },
+    {
+     "keys": [
+      "F12"
+     ],
+     "label": "Down",
+     "reason": "Slot 0 and slot 8 do not move down"
+    },
+    {
+     "keys": [
+      "Alt+F1"
+     ],
+     "label": "Loop"
+    },
+    {
+     "keys": [
+      "Alt+F2"
+     ],
+     "label": "FailSr"
+    }
+   ]
+  },
+  {
+   "id": "macro-step-help-at-the-first-step",
+   "name": "Macro step Help at the first step",
+   "keys": [
+    {
+     "keys": [
+      "U"
+     ],
+     "label": "Up",
+     "reason": "This is the first step"
+    },
+    {
+     "keys": [
+      "D"
+     ],
+     "label": "Down"
+    },
+    {
+     "keys": [
+      "X"
+     ],
+     "label": "Delete step"
+    }
+   ]
+  },
+  {
+   "id": "macro-step-help-with-one-step-left",
+   "name": "Macro step Help with one step left",
+   "keys": [
+    {
+     "keys": [
+      "U"
+     ],
+     "label": "Up",
+     "reason": "This is the first step"
+    },
+    {
+     "keys": [
+      "D"
+     ],
+     "label": "Down",
+     "reason": "This is the last step"
+    },
+    {
+     "keys": [
+      "X"
+     ],
+     "label": "Delete step",
+     "reason": "Keep at least one step"
+    }
+   ]
+  },
+  {
+   "id": "screen-export-in-hiew-format",
+   "name": "Screen export in HIEW format",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Format"
+    }
+   ]
+  },
+  {
+   "id": "screen-export-in-utf-8",
+   "name": "Screen export in UTF-8",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Format"
+    }
+   ]
+  },
+  {
+   "id": "screen-export-replace-confirmation",
+   "name": "Screen export replace confirmation",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "pending-patch-review",
+   "name": "Pending patch review",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "pending-patch-review-with-shift-held",
+   "name": "Pending patch review with Shift held",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Export"
+    }
+   ]
+  },
+  {
+   "id": "patch-export-path",
+   "name": "Patch export path",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "patch-export-replace-confirmation",
+   "name": "Patch export replace confirmation",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "reference-list-while-scanning",
+   "name": "Reference list while scanning",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
+   "id": "reference-list-with-a-match",
+   "name": "Reference list with a match",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  }
+ ],
+ "common": [
+  {
+   "state": "Text view",
+   "enter": "Hex view",
+   "escape": "exit, opening time",
+   "backspace": "offset 25 → 0"
+  },
+  {
+   "state": "Hex view",
+   "enter": "Code view",
+   "escape": "exit, opening time",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Code view",
+   "enter": "Text view",
+   "escape": "exit, opening time",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Hex view, mark in progress",
+   "enter": "Code view",
+   "escape": "block cleared",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Code view, mark in progress",
+   "enter": "Text view, block completed",
+   "escape": "block cleared",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Hex view, completed block",
+   "enter": "Code view",
+   "escape": "exit, opening time",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Code view, completed block",
+   "enter": "Text view",
+   "escape": "exit, opening time",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Text edit",
+   "enter": "no effect",
+   "escape": "Text view, change undone",
+   "backspace": "offset 1 → 0, change undone"
+  },
+  {
+   "state": "Hex edit",
+   "enter": "no effect",
+   "escape": "Hex view, offset 1 → 0, change undone",
+   "backspace": "offset 1 → 0, change undone"
+  },
+  {
+   "state": "Code edit",
+   "enter": "assembler",
+   "escape": "Code view, offset 1 → 0, change undone",
+   "backspace": "offset 1 → 0, change undone"
+  },
+  {
+   "state": "Hex edit, mark in progress",
+   "enter": "no effect",
+   "escape": "Hex view, offset 1 → 0, change undone",
+   "backspace": "offset 1 → 0, change undone"
+  },
+  {
+   "state": "Code edit, mark in progress",
+   "enter": "assembler",
+   "escape": "Code view, offset 1 → 0, change undone",
+   "backspace": "offset 1 → 0, change undone"
+  },
+  {
+   "state": "Hex edit, completed block",
+   "enter": "no effect",
+   "escape": "Hex view, offset 1 → 0, change undone",
+   "backspace": "offset 1 → 0, change undone"
+  },
+  {
+   "state": "Code edit, completed block",
+   "enter": "assembler",
+   "escape": "Code view, offset 1 → 0, change undone",
+   "backspace": "offset 1 → 0, change undone"
+  },
+  {
+   "state": "Text read-only view",
+   "enter": "Hex view",
+   "escape": "exit, opening time",
+   "backspace": "offset 25 → 0"
+  },
+  {
+   "state": "Hex read-only view",
+   "enter": "Code view",
+   "escape": "exit, opening time",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Code read-only view",
+   "enter": "Text view",
+   "escape": "exit, opening time",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Hex read-only view, mark in progress",
+   "enter": "Code view",
+   "escape": "block cleared",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Code read-only view, mark in progress",
+   "enter": "Text view, block completed",
+   "escape": "block cleared",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Hex read-only view, completed block",
+   "enter": "Code view",
+   "escape": "exit, opening time",
+   "backspace": "offset 105 → 0"
+  },
+  {
+   "state": "Code read-only view, completed block",
+   "enter": "Text view",
+   "escape": "exit, opening time",
+   "backspace": "offset 105 → 0"
+  }
+ ],
+ "other": [
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Enter"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Cycle Text / Hex / Code, keeping the file offset"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F4"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Choose Text, Hex or Code; arrows select, Enter applies, Esc cancels"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F3 / Ctrl+E"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Begin a pending overwrite transaction"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Editor"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+P / Ctrl+P"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Export the visible body in HIEW format. F2 in the prompt selects the full UTF-8 frame"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F5 / Ctrl+G"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Goto a hex, decimal "
+    },
+    {
+     "code": "t"
+    },
+    {
+     "text": ", or relative file offset. Use a dot for a mapped VA or PE RVA, and two dots for a current-section offset"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex / Decode view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+F1"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Toggle virtual addresses and file offsets"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Backspace"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Return after Goto, Search, or an executable target jump"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex / Code view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+F5 / Ctrl+X"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Set a signed display base or anchor the cursor to "
+    },
+    {
+     "code": "*address"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F7 / Ctrl+F"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Search exact hex bytes or UTF-8 text with ASCII case folding"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+F6 / Ctrl+W"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Collect strings with an encoding and file, block, or image scope"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Strings"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F6 / F9 / G"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Choose encoding or scope / filter / go to the selected string bytes"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Search"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Tab / F2 / F4 / F5"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Switch field / reverse direction / file or completed block / last hit"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Shift+F7 / Ctrl+Enter / Ctrl+R"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Repeat in the same direction from the last hit, without wrapping"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex / Code view"
+    }
+   ],
+   "keys": [
+    {
+     "code": "*"
+    },
+    {
+     "text": " / "
+    },
+    {
+     "code": "["
+    },
+    {
+     "text": " / "
+    },
+    {
+     "code": "]"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Start, finish, or clear a block / first byte / last byte"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex / Code view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+"
+    },
+    {
+     "code": "*"
+    },
+    {
+     "text": " / Ctrl+"
+    },
+    {
+     "code": "*"
+    },
+    {
+     "text": " or Ctrl+K"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Move the marked endpoint / select the whole file"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F4 / F5 / F6"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Edit bits in one byte, word, or dword"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+F3 / Alt+F4 / Ctrl+T"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Enter a dword or qword / choose any integer editor"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Integer editor"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F9 / Esc"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Stage the complete field / cancel this field"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View / edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+U / Alt+J"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Review pending patches, with original/current ranges and byte previews"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Pending patches"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Enter / Ctrl+U / F2"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Visit the selected range / return to review / export a reproducible patch without saving the source"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Completed block"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+F2"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Repeat a Hex or ASCII pattern across the mark. F7 assembles pattern bytes. F9 saves the staged fill"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Completed block"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F2"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Write raw bytes to a file. Confirm its path, offset, and format. Use "
+    },
+    {
+     "code": "*"
+    },
+    {
+     "text": " as the offset to append"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Completed block"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Shift+F5 / Shift+F6"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Copy or move to the cursor. In the confirmation Insert or Ctrl+B switches placement and Y stages the transfer"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Decode edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F2 / Enter"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Open the assembler at the current instruction"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Assembler"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F4 / Ctrl+P"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Toggle CommandSelect / preview the bytes and patch span"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Decode edit, no block"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+F2"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Replace the current instruction with architecture-appropriate NOPs"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F9"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Browse and open a file"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Esc / F10"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Quit and restore the opening modification time / quit with the current time"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+Backspace / Tab"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Open session history / cycle its files"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+F9 / Ctrl+F11 / Ctrl+F12"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Select / previous / next command-line file"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Editor viewport"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Left click / wheel"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Select a displayed byte or instruction / scroll rows or pages"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Files / History"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F9"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Switch between the directory and history lists"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "History"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F2 / F5 / F8"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Toggle full paths / mark for Tab / remove a history entry"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Files"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Arrows / Enter / Esc"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Select / open a directory or file / cancel"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Files"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F2 / F3–F8 / F10"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Toggle hidden entries / sort and reverse / set a filename mask"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F8 / Ctrl+O"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Executable header window with the format's keys in the footer; S slices, T structures, G file ranges"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "NES cartridge",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/docs/nes-cartridges.md"
+    },
+    {
+     "text": ", with the "
+    },
+    {
+     "text": "NES plugin",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/nes-cartridge/README.md"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F8, then F5 / F6 / F7 / F9"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Go to RESET (Enter in Hex opens Code) / inspect banks / browse CHR tiles / open declared resources"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Headers"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F7 / F9 / N"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Parsed imports / exports / all symbols; tables load on request"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Symbols"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Enter / R"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Follow target bytes / the exact metadata record"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View / Edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+= / Ctrl+L"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Open the 64-bit Calculator"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Calculator"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Enter / Insert / Page Up"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Evaluate / toggle insertion / clear the expression"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Calculator"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+E"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Evaluate with checked signed 64-bit arithmetic"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+A"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Decoder profile, byte order and explicit raw base"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Code"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Shift+F1"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Switch between x86 and ARM at the same width"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Code"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+F1 / Ctrl+B"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Cycle the width (x86 16/32/64, ARM 16/32), then automatic"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex / Decode view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F6 / Ctrl+D"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Find the first x86 reference to the current address"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Decode, viewing"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+F6 / Ctrl+T"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Find the next x86 reference"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Decode, viewing"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+F9"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Toggle instruction-aligned and byte-by-byte reference scanning"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Decode, viewing"
+    }
+   ],
+   "keys": [
+    {
+     "text": "1–9 / A–Z / 0"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Follow a displayed destination, return, or cycle through reference hits. "
+    },
+    {
+     "code": "JumpTable"
+    },
+    {
+     "text": " configures the labeled keys"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Code, viewing"
+    }
+   ],
+   "keys": [
+    {
+     "text": "/"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Restart decoding at the current byte"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Left / Right / Tab"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Select either hex digit / switch to printable ASCII entry"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Decode edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Tab / Enter / F2"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Edit the selected instruction as assembly"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Insert / Ctrl+B"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Toggle between overwrite and insertion; Ctrl+B on a Mac, which has no Insert key"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Input fields"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Insert / Ctrl+T"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Toggle between overwrite and insertion"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Code, viewing"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Home / End"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Go to the first / last instruction on the screen"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex insert"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Delete / Ctrl+End"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Delete the current byte / reach the append position"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex / Code"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Shift+F3 / Shift+F2"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Insert repeated bytes / confirm deletion of a completed block"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex / Code edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F10"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Confirm pending truncation at the cursor"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F3 / Backspace"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Restore the original current / previous byte"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+Z / Ctrl+Y"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Undo / redo pending byte changes"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F9 / Ctrl+S"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Save and complete the transaction"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Esc"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Discard the transaction without writing"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Hex/Text"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Arrows, PgUp/PgDn, Home/End"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Move by byte, row, page, or row edge"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Code, viewing"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Up/Down, PgUp/PgDn"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Traverse instruction rows; reverse movement uses known boundaries or the documented byte/alignment fallback"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Code"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Left/Right"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Move by byte for explicit resynchronization"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Any view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+Home / Ctrl+End"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Move to the first / last byte"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
+     "text": "Context"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F1 / Esc"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Help / cancel the active operation before exiting"
+    }
+   ]
+  }
+ ]
+}

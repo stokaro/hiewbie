@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { anchors, problems } from './check-links.mjs';
+import { binding, documentKeys, inline, noteName, windowKeys } from './inventory.mjs';
+
+const header = `## Writable document without a block
+
+| Key | Text view | Hex view | Code view | Text edit | Hex edit | Code edit |
+| --- | --- | --- | --- | --- | --- | --- |
+`;
+const f2 =
+  '| F2 | `Unwrap` `text.toggle-wrap` | `PutBlk` `block.export` (unavailable: Mark a block (with *)) | `PutBlk` `block.export` | — | — | `Asm` `edit.open-assembly` |\n';
+const note = (more = {}) => ({ effect: 'Does it.', words: [], ...more });
+const notes = { Unwrap: note(), PutBlk: note(), Asm: note() };
+
+test('a binding has a label, a command, an argument and a reason', () => {
+  assert.equal(binding('—'), null);
+  assert.deepEqual(binding('`Dword` `edit.open-integer` `{"editor":"dword-bits"}`'), {
+    label: 'Dword',
+    command: 'edit.open-integer',
+    argument: '{"editor":"dword-bits"}',
+    native: '',
+    state: 'available',
+    reason: '',
+  });
+  const base = binding('`Base` `view.open-display-base` (blank: Available in Hex or Code view)');
+  assert.equal(base.state, 'blank');
+  assert.equal(base.reason, 'Available in Hex or Code view');
+  assert.equal(binding('`Xor` Apply the pattern').native, 'Apply the pattern');
+  assert.throws(() => binding('PutBlk'), /Cannot read/);
+});
+
+test('two actions with one label have separate notes', () => {
+  const both = { 'Dword:bits': note(), 'Dword:value': note() };
+  assert.equal(noteName(both, binding('`Dword` `x` `{"editor":"dword-value"}`')), 'Dword:value');
+  assert.equal(noteName(both, binding('`Dword` `x`')), null);
+});
+
+test('a key has one entry per action and one anchor per view', () => {
+  const [key] = documentKeys(header + f2, notes);
+  assert.deepEqual(key.actions.map((action) => action.label), ['Unwrap', 'PutBlk', 'Asm']);
+  assert.deepEqual(key.actions[1].places, [
+    { view: 'hex', anchor: 'f2-hex', state: 'unavailable', reason: 'Mark a block (with *)' },
+    { view: 'code', anchor: 'f2-code', state: 'available' },
+  ]);
+});
+
+test('the notes and the inventory must match', () => {
+  const { Asm, ...without } = notes;
+  assert.throws(() => documentKeys(header + f2, without), /F2 Asm has no note/);
+  assert.throws(() => documentKeys(header + f2, { ...notes, Gone: note() }), /"Gone" belongs to no key/);
+  assert.throws(() => documentKeys(header + f2, { ...notes, Asm: { ...Asm, see: ['Gone'] } }), /unknown note "Gone"/);
+  assert.throws(() => documentKeys(header.replace('Code edit', 'Other') + f2, notes), /The columns are/);
+});
+
+test('a window without function keys is left out', () => {
+  const text = `| Context | Reference | Bindings |
+| --- | --- | --- |
+| Goto address | H16 | \`F1\` / \`Ctrl+G\` Help<br>\`F5\` GoLast **Unavailable** (No match) |
+| Search history | H10 | No shared binding table |
+`;
+  assert.deepEqual(windowKeys(text), [
+    {
+      id: 'goto-address',
+      name: 'Goto address',
+      keys: [
+        { keys: ['F1', 'Ctrl+G'], label: 'Help' },
+        { keys: ['F5'], label: 'GoLast', reason: 'No match' },
+      ],
+    },
+  ]);
+});
+
+test('a link of the README leads to the repository', () => {
+  assert.deepEqual(inline('Press `*` ([more](docs/commands.md#blocks))'), [
+    { text: 'Press ' },
+    { code: '*' },
+    { text: ' (' },
+    { text: 'more', href: 'https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#blocks' },
+    { text: ')' },
+  ]);
+});
+
+test('an attribute is decoded once', () => {
+  assert.deepEqual(anchors('<a href="/?a=1&amp;b=&#39;2&#39;&amp;amp;c">x</a>').links, ["/?a=1&b='2'&amp;c"]);
+});
+
+test('a broken link, a missing fragment and a repeated id are problems', async () => {
+  const pages = new Map([
+    ['/', anchors('<a href="/keys/#f2">a</a><a href="/keys/#f3">b</a><a href="/gone/">c</a><img src="/a.svg">')],
+    ['/keys/', anchors('<p id="f2"></p><p id="f2"></p><a href="https://example.org/x">d</a><script>x = \'<p id="f3">\'</script>')],
+  ]);
+  assert.deepEqual(await problems(pages, async (path) => path === '/a.svg'), [
+    '/: /keys/#f3 has no such place on the page',
+    '/: /gone/ does not exist',
+    '/keys/: the id "f2" is there twice',
+  ]);
+});

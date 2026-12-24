@@ -1,0 +1,10 @@
+---
+// The parts of a table cell from scripts/inventory.mjs.
+interface Props {
+  parts: { text?: string; code?: string; href?: string }[];
+}
+---
+
+{Astro.props.parts.map((part) =>
+  part.code ? <code>{part.code}</code> : part.href ? <a href={part.href}>{part.text}</a> : part.text,
+)}

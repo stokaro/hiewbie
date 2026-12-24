@@ -1,0 +1,59 @@
+name: Documentation site
+
+on:
+  pull_request:
+    paths:
+      - 'docs/site/**'
+      - 'docs/reference/native-document-functions.md'
+      - 'docs/reference/native-dialog-functions.md'
+      - 'README.md'
+      - 'web/assets/**'
+      - '.github/workflows/docs-site.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/site/**'
+      - 'docs/reference/native-document-functions.md'
+      - 'docs/reference/native-dialog-functions.md'
+      - 'README.md'
+      - 'web/assets/**'
+      - '.github/workflows/docs-site.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-site-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: Build and check the site
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: docs/site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: docs/site/package-lock.json
+      - name: Install the locked packages
+        run: npm ci --ignore-scripts
+      - name: Test the scripts
+        run: npm test
+      - name: Compare the key lookup with the inventories
+        run: npm run check:keys
+      - name: Build the site
+        run: npm run build
+        env:
+          ASTRO_TELEMETRY_DISABLED: '1'
+      - name: Check the internal links
+        run: npm run check:links
+      - name: Check the site in Chrome
+        run: npm run check:browser
