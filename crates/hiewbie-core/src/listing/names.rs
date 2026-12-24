@@ -1,25 +1,24 @@
 //! Where Decode shows names in place of addresses, after HIEW 8.63.
 
-use hiewbie_core::formats::VirtualAddress;
-use hiewbie_core::instructions::{AddressOperand, DecodeMode};
-use hiewbie_core::{CodeName, CodeNameSource, CodeNames, CodeRow};
-use ratatui::style::Style;
-use ratatui::text::Span;
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
-use super::escaped_text;
+use super::printable;
+use super::text::{TextKind, TextPart};
+use crate::formats::VirtualAddress;
+use crate::instructions::{AddressOperand, DecodeMode};
+use crate::{CodeName, CodeNameSource, CodeNames, CodeRow};
 
 /// The cells of a name in an operand. A longer one ends with `→`.
 const OPERAND_CELLS: usize = 24;
 
 /// The longest start of `text` that fits in `cells` cells.
 fn leading(text: &str, cells: usize) -> &str {
-    use unicode_segmentation::UnicodeSegmentation;
-
     let mut used = 0;
     let end = text
         .graphemes(true)
         .take_while(|grapheme| {
-            used += Span::raw(*grapheme).width();
+            used += UnicodeWidthStr::width(*grapheme);
             used <= cells
         })
         .map(str::len)
@@ -29,29 +28,29 @@ fn leading(text: &str, cells: usize) -> &str {
 
 /// `text` in at most `cells` cells, with `→` in the last one when it is cut.
 fn cut_name(text: &str, cells: usize) -> String {
-    if Span::raw(text).width() <= cells {
+    if UnicodeWidthStr::width(text) <= cells {
         text.to_owned()
     } else {
         format!("{}→", leading(text, cells.saturating_sub(1)))
     }
 }
 
-/// A name in an operand. The arrow of a cut name has the color `rest` of the
+/// A name in an operand. The arrow of a cut name is of the kind `rest`, like the
 /// text around it.
-pub(super) fn operand_name(text: &str, name: Style, rest: Style) -> Vec<Span<'static>> {
+pub(super) fn operand_name(text: &str, rest: TextKind) -> Vec<TextPart> {
     match text.strip_suffix('→') {
         Some(start) => vec![
-            Span::styled(start.to_owned(), name),
-            Span::styled("→", rest),
+            TextPart::new(start.to_owned(), TextKind::Name),
+            TextPart::new("→", rest),
         ],
-        None => vec![Span::styled(text.to_owned(), name)],
+        None => vec![TextPart::new(text.to_owned(), TextKind::Name)],
     }
 }
 
 /// The name at the start of a row in at most `cells` cells, and the mark in
 /// its last cell: a colon, or `→` in place of the rest of the name.
-pub(super) fn row_label(name: &str, cells: usize) -> (&str, char) {
-    if Span::raw(name).width() < cells {
+pub fn row_label(name: &str, cells: usize) -> (&str, char) {
+    if UnicodeWidthStr::width(name) < cells {
         (name, ':')
     } else {
         (leading(name, cells.saturating_sub(1)), '→')
@@ -84,7 +83,7 @@ impl RowNames {
         let long_mode = row.mode == Some(DecodeMode::X86_64);
         let shows_offsets = view.editing || view.file_offsets;
         let short_names = view.editing || (view.file_offsets && !view.based);
-        let cut = |name: &CodeName| cut_name(&escaped_text(&name.text), OPERAND_CELLS);
+        let cut = |name: &CodeName| cut_name(&printable(&name.text), OPERAND_CELLS);
         // HIEW 8.63 names data operands only for the user. Since 8.66 exported
         // data has a name here too. The address of a function keeps its number.
         let data = |address: VirtualAddress| {
@@ -105,7 +104,7 @@ impl RowNames {
             // A near branch shows the whole name of an export, and the screen
             // edge cuts it.
             if export && !view.editing && x86 && instruction.x86_immediate_bytes == 4 {
-                return Some(escaped_text(&name.text));
+                return Some(printable(&name.text));
             }
             // The default view keeps the number of a short or ARM branch.
             (!export || short_names).then(|| cut(name))
