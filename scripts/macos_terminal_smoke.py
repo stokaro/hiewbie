@@ -25,6 +25,9 @@ import terminal_p0
 # The delay lets the application deliver one key before the next one.
 KEY_DELAY = 0.05
 WINDOW_ATTEMPTS = 3
+# An application answers so while it cannot handle an event.
+BUSY = "(-10000)"
+READ_ATTEMPTS = 5
 KEY_CODES = {
     "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100,
     "f9": 101, "f10": 109, "f11": 103, "f12": 111, "left": 123, "right": 124, "down": 125,
@@ -94,6 +97,17 @@ class ScriptedWindow:
 
     def tell(self, *lines: str) -> str:
         return osascript(f'tell application id "{self.application}"', *lines, "end tell")
+
+    def ask(self, value: str) -> str:
+        """Read a value. This changes nothing, so a busy application gets the question again."""
+        for _ in range(READ_ATTEMPTS - 1):
+            try:
+                return self.tell(value)
+            except RuntimeError as error:
+                if BUSY not in str(error):
+                    raise
+            time.sleep(0.5)
+        return self.tell(value)
 
     def open(self, starter: Path) -> str:
         raise NotImplementedError
@@ -201,13 +215,13 @@ class TerminalApp(ScriptedWindow):
         return f"window id {window}"
 
     def screen(self) -> str:
-        return self.tell(f"contents of selected tab of {self.window}")
+        return self.ask(f"contents of selected tab of {self.window}")
 
     def history(self) -> str:
-        return self.tell(f"history of selected tab of {self.window}")
+        return self.ask(f"history of selected tab of {self.window}")
 
     def dimensions(self) -> list[int]:
-        size = self.tell(f"{{number of columns, number of rows}} of selected tab of {self.window}")
+        size = self.ask(f"{{number of columns, number of rows}} of selected tab of {self.window}")
         return [int(part) for part in size.split(", ")]
 
     def resize(self, width: int, height: int) -> None:
@@ -215,7 +229,7 @@ class TerminalApp(ScriptedWindow):
                   f"set number of rows of selected tab of {self.window} to {height}")
 
     def runs(self) -> bool:
-        return self.tell(f"busy of selected tab of {self.window}") == "true"
+        return self.ask(f"busy of selected tab of {self.window}") == "true"
 
     def close_window(self) -> None:
         self.tell(f"close {self.window} saving no")
@@ -251,7 +265,7 @@ class ITerm2(ScriptedWindow):
         return f"current session of {self.window}"
 
     def history(self) -> str:
-        return self.tell(f"contents of {self.session()}")
+        return self.ask(f"contents of {self.session()}")
 
     def screen(self) -> str:
         # The text also has the lines that a smaller window pushed out of view,
@@ -259,7 +273,7 @@ class ITerm2(ScriptedWindow):
         return "\n".join(self.history().removesuffix("\n").split("\n")[-self.rows:])
 
     def dimensions(self) -> list[int]:
-        size = self.tell(f"{{columns, rows}} of {self.session()}")
+        size = self.ask(f"{{columns, rows}} of {self.session()}")
         return [int(part) for part in size.split(", ")]
 
     def resize(self, width: int, height: int) -> None:
@@ -268,7 +282,7 @@ class ITerm2(ScriptedWindow):
 
     def runs(self) -> bool:
         # The window closes with the session that ended.
-        return self.tell(f"exists {self.window}") == "true"
+        return self.ask(f"exists {self.window}") == "true"
 
     def close_window(self) -> None:
         if self.runs():
