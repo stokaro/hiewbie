@@ -709,6 +709,14 @@ transaction open. Escape cancels the prompt or the save before publication
 starts. Open the resulting file
 to work from its saved bytes. This is an additive hiewbie command.
 
+F9 writes a new file beside the original and exchanges the two. In a file of
+32 MiB or more it writes only the changed bytes into the file, as long as the
+edit keeps the length and changes at most 4 MiB
+([#1308](https://github.com/stokaro/hiewbie/issues/1308)). So the time of a save
+does not depend on the size of the file. A program that is running, a file with
+a set-user-ID bit or file capabilities and an edit that inserts or deletes bytes
+still get a new file.
+
 On FreeBSD an ordinary account may be unable to see system extended
 attributes. On Windows an account without audit access cannot check per-file
 audit entries or their protection flag. When these checks are unavailable,
@@ -748,6 +756,13 @@ staging is recorded, the copy is independent of the original source. Use
 Use `hiewbie --clear-recovery FILE` to explicitly discard the verified record
 and any still-staged data. The record stays usable when a restart gives the
 disk another device number. See [interrupted replacement](adr/0001-document-storage.md#interrupted-replacement).
+
+If the save stopped while it wrote changed bytes into a large file,
+`--recovery` reports it and asks `Put the original bytes back into FILE? (Y/N)`.
+Without a terminal, use `hiewbie --restore-original FILE`. The record has the old
+and the new bytes, so `--recover-copy` can also write the finished version to a
+new file. `--clear-recovery` refuses until the file has the original or all of
+the new bytes.
 
 If the save stopped after setting the original aside and before linking the
 edit, `--recovery` reports that the path is empty and where the original is.

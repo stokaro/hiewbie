@@ -3780,10 +3780,12 @@ pub(super) fn run(
     // Keys typed ahead on the screens of a format view reach them in order.
     // Escape stops a call only when the user can see that it runs.
     let screens = run.analysis.draws_screens();
-    let completion = if screens {
-        save::Completion::Drain
-    } else {
-        save::Completion::AwaitCancel
+    let completion = || {
+        if screens || !shown.get() {
+            save::Completion::Drain
+        } else {
+            save::Completion::AwaitCancel
+        }
     };
     let (result, canceled_by) = save::prepare_cancellable_when(
         completion,

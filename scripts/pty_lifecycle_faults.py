@@ -272,7 +272,7 @@ def reserved_original_offer(binary: Path, directory: Path, environment: dict[str
         expect_restored("Y in Files")
         clear_recovery()
 
-        lists.send(b"\t", "Return to other.bin", expect_output=b"other.bin")
+        lists.open_file(b"\t", "Return to other.bin", "other.bin")
         stop_before_link()
         lists.send(b"\x08", "Open History", expect_output=b"Mode  Offset")
         lists.send(HOME, "Select lifecycle.bin")

@@ -714,7 +714,7 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
     deferred: &mut DeferredInputs,
 ) -> io::Result<CancellablePreparation<T, E>> {
     prepare_cancellable_when(
-        completion,
+        || completion,
         prepare,
         next_event,
         cancels_worker,
@@ -724,9 +724,12 @@ pub(super) fn prepare_cancellable_with_cancel_event<T: Send, E: From<io::Error> 
 }
 
 /// Like [`prepare_cancellable_with_cancel_event`], where `cancels` tells the
-/// keys that end the worker from those that wait for its result.
+/// keys that end the worker from those that wait for its result. A waiting key
+/// ends the worker too, once `cancels` accepts it: the window that names Esc
+/// can appear after Esc was pressed. `completion` is read once the worker is
+/// done.
 pub(super) fn prepare_cancellable_when<T: Send, E: From<io::Error> + Send>(
-    completion: Completion,
+    completion: impl Fn() -> Completion,
     prepare: impl FnOnce(&AtomicBool) -> Result<T, E> + Send,
     next_event: impl FnMut(Duration) -> io::Result<Option<InputEvent>>,
     cancels: impl Fn(KeyEvent) -> bool,
@@ -735,16 +738,20 @@ pub(super) fn prepare_cancellable_when<T: Send, E: From<io::Error> + Send>(
 ) -> io::Result<CancellablePreparation<T, E>> {
     let canceled = AtomicBool::new(false);
     let mut canceled_by = None;
+    let waiting = deferred.entries.len();
     let result = file_write_with_events_inner(
         || prepare(&canceled),
         next_event,
-        |event, _| {
+        |event, running| {
             let resized = matches!(event, Some(InputEvent::Terminal(Event::Resize(_, _))));
             let cancel = match event {
                 Some(InputEvent::Terminal(Event::Key(key))) if cancels(key) => Some(key),
                 Some(event) => {
                     deferred.defer(event);
                     None
+                }
+                None if running && deferred.entries.len() > waiting => {
+                    deferred.take_last_key(&cancels)
                 }
                 None => None,
             };
@@ -829,6 +836,17 @@ impl DeferredInputs {
         self.paste_bytes = 0;
     }
 
+    /// Take the last key back if `wanted` accepts it.
+    fn take_last_key(&mut self, wanted: impl Fn(KeyEvent) -> bool) -> Option<KeyEvent> {
+        let Some(&DeferredInput::Key(key)) = self.entries.back() else {
+            return None;
+        };
+        wanted(key).then(|| {
+            self.entries.pop_back();
+            key
+        })
+    }
+
     pub(super) fn pop_front(&mut self) -> Option<DeferredInput> {
         let input = self.entries.pop_front()?;
         if let DeferredInput::Paste(text) = &input {
@@ -873,14 +891,14 @@ pub(super) fn file_write_with_events<T: Send, E: From<io::Error> + Send, V>(
     next_event: impl FnMut(Duration) -> io::Result<Option<V>>,
     update: impl FnMut(Option<V>, bool) -> io::Result<()>,
 ) -> io::Result<Result<T, E>> {
-    file_write_with_events_inner(write, next_event, update, Completion::Drain)
+    file_write_with_events_inner(write, next_event, update, || Completion::Drain)
 }
 
 fn file_write_with_events_inner<T: Send, E: From<io::Error> + Send, V>(
     write: impl FnOnce() -> Result<T, E> + Send,
     mut next_event: impl FnMut(Duration) -> io::Result<Option<V>>,
     mut update: impl FnMut(Option<V>, bool) -> io::Result<()>,
-    completion: Completion,
+    completion: impl Fn() -> Completion,
 ) -> io::Result<Result<T, E>> {
     const CHECK_INTERVAL: Duration = Duration::from_millis(16);
     const FINISHING_CANCEL_GRACE: Duration = Duration::from_millis(40);
@@ -893,17 +911,18 @@ fn file_write_with_events_inner<T: Send, E: From<io::Error> + Send, V>(
             Ok(worker) => worker,
             Err(error) => return Ok(Err(error.into())),
         };
-        // A small save can cross several worker boundaries. Give quick
-        // completions a short first poll, then back off for long writes.
-        let (mut interval, finishing_grace) = match completion {
-            Completion::Drain => (Duration::from_millis(1), Duration::ZERO),
-            Completion::AwaitCancel => (CHECK_INTERVAL, FINISHING_CANCEL_GRACE),
-        };
+        // Most workers are done within a few milliseconds, and one key can
+        // start several. Poll shortly at first, then back off.
+        let mut interval = Duration::from_millis(1);
         while !worker.is_finished() {
             let event = next_event(interval)?;
             interval = (interval * 2).min(CHECK_INTERVAL);
             update(event, !worker.is_finished())?;
         }
+        let finishing_grace = match completion() {
+            Completion::Drain => Duration::ZERO,
+            Completion::AwaitCancel => FINISHING_CANCEL_GRACE,
+        };
         // Collect pending events before handing control back. A continuous
         // input stream cannot postpone that handoff indefinitely.
         let finishing_poll_limit = usize::from(!finishing_grace.is_zero()) * 2;
@@ -975,6 +994,88 @@ mod tests {
         );
         assert!(polls.ends_with(&[Duration::ZERO; 3]));
         assert!(polls[0] <= Duration::from_millis(1));
+    }
+
+    #[test]
+    fn only_a_worker_with_a_window_waits_for_a_late_escape() {
+        let wait_for = |delay: Duration, shows: bool| {
+            let shown = std::cell::Cell::new(false);
+            let mut longest = Duration::ZERO;
+            let (result, _) = prepare_cancellable_when(
+                || {
+                    if shown.get() {
+                        Completion::AwaitCancel
+                    } else {
+                        Completion::Drain
+                    }
+                },
+                |_| {
+                    thread::sleep(delay);
+                    Ok::<_, io::Error>(())
+                },
+                |timeout| {
+                    shown.set(shows);
+                    longest = longest.max(timeout);
+                    thread::sleep(timeout.min(Duration::from_millis(1)));
+                    Ok(None)
+                },
+                |_| shown.get(),
+                |_| Ok(()),
+                &mut DeferredInputs::default(),
+            )
+            .unwrap();
+            result.unwrap().unwrap();
+            longest
+        };
+        // Each typed byte can start a worker, so one without a window must not
+        // hold the next frame back once it is done.
+        assert!(wait_for(Duration::ZERO, false) <= Duration::from_millis(16));
+        assert_eq!(
+            wait_for(Duration::from_millis(30), true),
+            Duration::from_millis(40)
+        );
+    }
+
+    #[test]
+    fn an_escape_before_the_window_cancels_only_a_worker_that_shows_one() {
+        let escape = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+        let earlier = DeferredInput::Key(KeyEvent::from(KeyCode::Esc));
+        for shows in [true, false] {
+            let shown = std::cell::Cell::new(false);
+            let mut keys = VecDeque::from([key('a'), escape]);
+            let mut deferred = DeferredInputs::default();
+            deferred.defer(InputEvent::Terminal(Event::Key(escape)));
+            let (result, by) = prepare_cancellable_when(
+                || Completion::Drain,
+                |canceled| {
+                    let started = std::time::Instant::now();
+                    while !canceled.load(Ordering::Acquire)
+                        && started.elapsed() < Duration::from_millis(if shows { 5000 } else { 50 })
+                    {
+                        thread::sleep(Duration::from_millis(1));
+                    }
+                    Ok::<_, io::Error>(())
+                },
+                |timeout| {
+                    if let Some(key) = keys.pop_front() {
+                        return Ok(Some(InputEvent::Terminal(Event::Key(key))));
+                    }
+                    shown.set(shows);
+                    thread::sleep(timeout);
+                    Ok(None)
+                },
+                |key| shown.get() && cancels_worker(key),
+                |_| Ok(()),
+                &mut deferred,
+            )
+            .unwrap();
+            assert_eq!(result.is_none(), shows);
+            assert_eq!(by, shows.then_some(escape));
+            // A key from before the worker still belongs to the screen.
+            assert_eq!(deferred.pop_front().as_ref(), Some(&earlier));
+            assert_eq!(deferred.pop_front(), Some(DeferredInput::Key(key('a'))));
+            assert_eq!(deferred.is_empty(), shows);
+        }
     }
 
     #[test]

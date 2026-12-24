@@ -7,7 +7,7 @@ use super::checked_rename;
 #[cfg(windows)]
 use super::normalize_temporary_attributes;
 use super::recovery::{
-    PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, checkpoint, require_new_record,
+    PendingReplacement, STAGE_PREFIX, STAGE_RANDOM_BYTES, checkpoint, in_place, require_new_record,
 };
 #[cfg(windows)]
 use super::save_metadata::WINDOWS_SPARSE_FILE;
@@ -33,6 +33,7 @@ pub enum SaveStart {
 }
 
 pub enum SaveCommit {
+    /// The saved file at its path, replaced or written in place.
     Replacement(FileSource),
     Device(FileSource),
     Copy(PathBuf),
@@ -106,8 +107,18 @@ enum SaveCheckpoint {
     Sealed(checkpoint::ActiveCheckpoint),
 }
 
-/// A sibling temporary file owned until the edit is canceled or committed.
-pub struct SaveJob {
+/// A save that is owned until the edit is canceled or committed.
+pub struct SaveJob(Strategy);
+
+enum Strategy {
+    /// A complete new file takes the place of the old one.
+    Image(Box<ImageJob>),
+    /// A large file keeps its place and only the changed bytes are written.
+    InPlace(Box<in_place::Job>),
+}
+
+/// A sibling temporary file with the complete output.
+struct ImageJob {
     revision: DocumentRevision,
     review: Option<SpillReview>,
     path: PathBuf,
@@ -201,6 +212,17 @@ impl SaveJob {
             return Ok(SaveStart::Unchanged(refreshed));
         }
         require_new_record(&path)?;
+        let opening_modified = match regular.restore_modified {
+            Some(original) => original,
+            None => save_io("reading the opening modification time", metadata.modified())?,
+        };
+        // The file keeps its metadata, so nothing of it needs approval.
+        if review.is_none()
+            && let Some(job) = in_place::Job::begin(document, &metadata, opening_modified)?
+        {
+            check_damage(document, None)?;
+            return Ok(SaveStart::Staging(Self(Strategy::InPlace(Box::new(job)))));
+        }
         let captured = ReplacementMetadata::capture(source, &metadata)?;
         if let Some(risk) = captured.unverified()
             && !approved(risk)
@@ -210,12 +232,10 @@ impl SaveJob {
         let target = SaveTarget::Replacement {
             metadata: Box::new(captured),
             digest: Box::new(Sha256::new()),
-            opening_modified: match regular.restore_modified {
-                Some(original) => original,
-                None => save_io("reading the opening modification time", metadata.modified())?,
-            },
+            opening_modified,
         };
-        Self::stage(document, path, target, &metadata, allow_dense, review).map(SaveStart::Staging)
+        ImageJob::stage(document, path, target, &metadata, allow_dense, review)
+            .map(|job| SaveStart::Staging(Self(Strategy::Image(Box::new(job)))))
     }
 
     /// Stage a private recovery copy to a new file. An existing entry is
@@ -255,7 +275,7 @@ impl SaveJob {
             Err(error) => save_io("checking the recovery copy path", Err(error))?,
         }
         let (baseline, metadata) = RecoveryBaseline::open(document.source())?;
-        Self::stage(
+        ImageJob::stage(
             document,
             path,
             SaveTarget::Copy(baseline),
@@ -263,8 +283,97 @@ impl SaveJob {
             allow_dense,
             review,
         )
+        .map(|job| Self(Strategy::Image(Box::new(job))))
     }
 
+    pub const fn is_copy(&self) -> bool {
+        match &self.0 {
+            Strategy::Image(job) => job.is_copy(),
+            Strategy::InPlace(_) => false,
+        }
+    }
+
+    pub const fn progress(&self) -> (u64, u64) {
+        match &self.0 {
+            Strategy::Image(job) => (job.copied, job.total),
+            Strategy::InPlace(job) => job.progress(),
+        }
+    }
+
+    pub fn checkpoint_progress(&self) -> Option<(u64, u64)> {
+        match &self.0 {
+            Strategy::Image(job) => job.checkpoint_progress(),
+            Strategy::InPlace(job) => (!job.is_sealed()).then(|| job.progress()),
+        }
+    }
+
+    pub const fn is_staged(&self) -> bool {
+        match &self.0 {
+            Strategy::Image(job) => job.is_staged(),
+            Strategy::InPlace(job) => job.is_sealed(),
+        }
+    }
+
+    pub fn checkpoint_needs_sync(&self) -> bool {
+        match &self.0 {
+            Strategy::Image(job) => job.checkpoint_needs_sync(),
+            Strategy::InPlace(job) => job.needs_sync(),
+        }
+    }
+
+    /// Flush and publish the completed checkpoint before the file changes.
+    /// The caller can run this on a worker with a shared document reference.
+    pub fn sync_checkpoint(&mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
+        match &mut self.0 {
+            Strategy::Image(job) => job.sync_checkpoint(document),
+            Strategy::InPlace(job) => job.seal(document),
+        }
+    }
+
+    /// Advance a blocking save. Terminal callers split staging and syncing so
+    /// the checkpoint flush can run while the terminal continues polling input.
+    pub fn step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+        self.stage_step(document)?;
+        if self.checkpoint_needs_sync() {
+            self.sync_checkpoint(document)?;
+            self.stage_step(document)?;
+        }
+        Ok(())
+    }
+
+    /// Copy at most one buffer. A completed checkpoint needs a separate sync
+    /// before copying any bytes to the complete staging file.
+    pub fn stage_step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+        match &mut self.0 {
+            Strategy::Image(job) => job.stage_step(document),
+            Strategy::InPlace(job) => job.stage(document),
+        }
+    }
+
+    /// Finalize staging and verify the newly published file entry.
+    pub fn commit(self, document: &Document<FileSource>) -> Result<SaveCommit, SaveError> {
+        self.commit_with_publication(document, &Publication::default(), || {})
+    }
+
+    /// Notify the caller once the destination entry is published, before any
+    /// post-publication sync or verification. The result still governs adoption.
+    pub fn commit_with_publication(
+        self,
+        document: &Document<FileSource>,
+        publication: &Publication,
+        published: impl FnOnce(),
+    ) -> Result<SaveCommit, SaveError> {
+        publication.check_canceled()?;
+        match self.0 {
+            Strategy::Image(job) => job.commit_with_publication(document, publication, published),
+            Strategy::InPlace(job) => job
+                .commit(document, publication, published)
+                .map(SaveCommit::Replacement),
+        }
+    }
+}
+
+impl ImageJob {
     fn stage(
         document: &Document<FileSource>,
         path: PathBuf,
@@ -321,22 +430,18 @@ impl SaveJob {
         })
     }
 
-    pub const fn is_copy(&self) -> bool {
+    const fn is_copy(&self) -> bool {
         matches!(self.target, SaveTarget::Copy(_))
     }
 
-    pub const fn progress(&self) -> (u64, u64) {
-        (self.copied, self.total)
-    }
-
-    pub fn checkpoint_progress(&self) -> Option<(u64, u64)> {
+    fn checkpoint_progress(&self) -> Option<(u64, u64)> {
         let Some(SaveCheckpoint::Writing(writer)) = self.checkpoint.as_ref() else {
             return None;
         };
         Some(writer.progress())
     }
 
-    pub const fn is_staged(&self) -> bool {
+    const fn is_staged(&self) -> bool {
         self.copied == self.total
             && (self.is_copy() || matches!(self.checkpoint, Some(SaveCheckpoint::Sealed(_))))
     }
@@ -350,13 +455,13 @@ impl SaveJob {
         Ok(())
     }
 
-    pub fn checkpoint_needs_sync(&self) -> bool {
+    fn checkpoint_needs_sync(&self) -> bool {
         matches!(&self.checkpoint, Some(SaveCheckpoint::Writing(writer)) if writer.is_written())
     }
 
     /// Flush and publish the completed checkpoint before full-image staging.
     /// The caller can run this on a worker with a shared document reference.
-    pub fn sync_checkpoint(&mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
+    fn sync_checkpoint(&mut self, document: &Document<FileSource>) -> Result<(), SaveError> {
         self.validate(document)?;
         let Some(SaveCheckpoint::Writing(writer)) = self.checkpoint.take_if(
             |state| matches!(state, SaveCheckpoint::Writing(writer) if writer.is_written()),
@@ -374,20 +479,9 @@ impl SaveJob {
         Ok(())
     }
 
-    /// Advance a blocking save. Terminal callers split staging and syncing so
-    /// the checkpoint flush can run while the terminal continues polling input.
-    pub fn step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
-        self.stage_step(document)?;
-        if self.checkpoint_needs_sync() {
-            self.sync_checkpoint(document)?;
-            self.stage_step(document)?;
-        }
-        Ok(())
-    }
-
     /// Copy at most one buffer. A completed checkpoint needs a separate sync
     /// before copying any bytes to the complete staging file.
-    pub fn stage_step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
+    fn stage_step(&mut self, document: &mut Document<FileSource>) -> Result<(), SaveError> {
         self.validate(document)?;
         if let Some(SaveCheckpoint::Writing(writer)) = &mut self.checkpoint {
             return writer.step(document, self.review.as_ref(), &mut self.buffer);
@@ -445,14 +539,9 @@ impl SaveJob {
         Ok(())
     }
 
-    /// Finalize staging and verify the newly published file entry.
-    pub fn commit(self, document: &Document<FileSource>) -> Result<SaveCommit, SaveError> {
-        self.commit_with_publication(document, &Publication::default(), || {})
-    }
-
     /// Notify the caller once the destination entry is published, before any
     /// post-publication sync or verification. The result still governs adoption.
-    pub fn commit_with_publication(
+    fn commit_with_publication(
         self,
         document: &Document<FileSource>,
         publication: &Publication,

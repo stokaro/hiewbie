@@ -257,31 +257,62 @@ impl Writer {
             prefix.len() as u64 + total,
             &digest.finalize(),
         )?;
-        source.check_save_policy()?;
-        #[cfg(windows)]
-        let temporary = crate::file::normalize_temporary_attributes(temporary)?;
-        #[cfg(test)]
-        crate::file::save_faults::fail_at(crate::file::save_faults::Fault::CheckpointSync)?;
-        temporary.as_file().sync_all()?;
-        check_temporary_identity(&temporary)?;
-        let lock = RecordLock::acquire(temporary.as_file().try_clone()?)?;
-        #[cfg(test)]
-        crate::file::save_faults::fail_at(crate::file::save_faults::Fault::CheckpointPublish)?;
-        temporary
-            .persist_noclobber(&journal)
-            .map_err(|err| err.error)?;
-        let active = ActiveCheckpoint { journal, lock };
-        sync_directory(&active.journal)?;
-        Ok(active)
+        publish_record(temporary, &journal, source)
     }
+}
+
+/// Sync a complete record, lock it and give it the name that recovery reads.
+pub(super) fn publish_record(
+    temporary: tempfile::NamedTempFile,
+    journal: &Path,
+    source: &FileSource,
+) -> Result<ActiveCheckpoint, SaveError> {
+    source.check_save_policy()?;
+    #[cfg(windows)]
+    let temporary = crate::file::normalize_temporary_attributes(temporary)?;
+    #[cfg(test)]
+    crate::file::save_faults::fail_at(crate::file::save_faults::Fault::CheckpointSync)?;
+    temporary.as_file().sync_all()?;
+    check_temporary_identity(&temporary)?;
+    let lock = RecordLock::acquire(temporary.as_file().try_clone()?)?;
+    #[cfg(test)]
+    crate::file::save_faults::fail_at(crate::file::save_faults::Fault::CheckpointPublish)?;
+    temporary
+        .persist_noclobber(journal)
+        .map_err(|err| err.error)?;
+    let active = ActiveCheckpoint {
+        journal: journal.to_path_buf(),
+        lock,
+        retained: false,
+    };
+    sync_directory(&active.journal)?;
+    Ok(active)
 }
 
 pub(in crate::file) struct ActiveCheckpoint {
     journal: PathBuf,
     lock: RecordLock,
+    /// The save has started to change the file, so the record must stay.
+    retained: bool,
 }
 
 impl ActiveCheckpoint {
+    pub(super) fn check(&self) -> io::Result<()> {
+        check_entry(&self.journal, &self.lock.0)
+    }
+
+    pub(super) const fn retain(&mut self) {
+        self.retained = true;
+    }
+
+    /// Remove the record of a completed save.
+    pub(super) fn remove(mut self) -> io::Result<()> {
+        self.retained = true;
+        self.check()?;
+        fs::remove_file(&self.journal)?;
+        sync_directory(&self.journal)
+    }
+
     pub(super) fn check_path(&self, path: &Path) -> io::Result<()> {
         if self.journal != path {
             return Err(invalid("the checkpoint belongs to a different path"));
@@ -292,7 +323,7 @@ impl ActiveCheckpoint {
 
 impl Drop for ActiveCheckpoint {
     fn drop(&mut self) {
-        if self.check_path(&self.journal).is_ok() && fs::remove_file(&self.journal).is_ok() {
+        if !self.retained && self.check().is_ok() && fs::remove_file(&self.journal).is_ok() {
             let _ = sync_directory(&self.journal);
         }
     }

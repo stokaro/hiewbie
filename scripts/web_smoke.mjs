@@ -6967,6 +6967,7 @@ try {
         (await text("#dialog-title")) === "Executable inspection");
     assert(!/cartridge|iNES|2A03/i.test(await text("#dialog-form")), await text("#dialog-form"));
     await cdpKey("Escape", "Escape");
+    await poll("the closed inspection", () => evaluate('document.querySelector("#popup").hidden'));
     await openGoto();
     await submit(".8000");
     // Without the plugin the file has no addresses, so this is an offset.
