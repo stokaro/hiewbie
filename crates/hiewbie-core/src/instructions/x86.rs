@@ -651,6 +651,18 @@ pub(crate) enum X86ReferenceOperands {
     },
 }
 
+/// A branch whose destination the caller of a scan compares.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum X86Branch {
+    /// The target that the bytes of the instruction give.
+    Direct(VirtualAddress),
+    Indirect {
+        operand: AddressOperand,
+        /// The instruction ends with a 32-bit address.
+        trailing_dword: bool,
+    },
+}
+
 /// Scan instruction starts within `limit`, using any remaining bytes as lookahead.
 /// Return the next starting position and the optional match within this buffer.
 pub(crate) fn scan_references(
@@ -660,7 +672,7 @@ pub(crate) fn scan_references(
     profile: InstructionProfile,
     operands: X86ReferenceOperands,
     strategy: (bool, &mut PointerProbeBudget),
-    mut matches_indirect: impl FnMut(usize, usize, AddressOperand, bool) -> Result<bool, Error>,
+    mut matches: impl FnMut(usize, usize, X86Branch) -> Result<bool, Error>,
 ) -> Result<(usize, Option<InstructionReference>), Error> {
     let target_can_be_code = !matches!(
         operands,
@@ -676,10 +688,14 @@ pub(crate) fn scan_references(
         profile,
         strategy,
         |start, inst, decoder, ignored, probes| {
-            if target_can_be_code && near_branch(inst) == Some(target) {
-                return Some(Ok(ReferenceKind::Branch));
-            }
             let length = inst.len() + ignored;
+            if target_can_be_code && let Some(address) = near_branch(inst) {
+                match matches(start, length, X86Branch::Direct(address)) {
+                    Ok(true) => return Some(Ok(ReferenceKind::Branch)),
+                    Ok(false) => {}
+                    Err(error) => return Some(Err(error)),
+                }
+            }
             let width = indirect_memory_width(inst);
             let data = match operands {
                 X86ReferenceOperands::Branches => return None,
@@ -707,12 +723,11 @@ pub(crate) fn scan_references(
             let offsets = decoder.get_constant_offsets(inst);
             let trailing_dword = offsets.displacement_size() == 4 && offsets.immediate_size() == 0;
             probes.charge();
-            match matches_indirect(
-                start,
-                length,
-                AddressOperand::Indirect { slot, width },
+            let branch = X86Branch::Indirect {
+                operand: AddressOperand::Indirect { slot, width },
                 trailing_dword,
-            ) {
+            };
+            match matches(start, length, branch) {
                 Ok(true) => Some(Ok(ReferenceKind::Branch)),
                 Ok(false) => None,
                 Err(error) => Some(Err(error)),

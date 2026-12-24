@@ -87,6 +87,28 @@ impl CodeRow {
         self.with_file_offsets(self.instruction.text.as_str().into(), view, base)
     }
 
+    /// The plain text of the row. A branch to another file has the name of its
+    /// destination in place of the number that the linker will replace.
+    #[must_use]
+    pub fn linked_text(&self) -> Cow<'_, str> {
+        let text = self.instruction.display_text();
+        match self.external_text() {
+            Some((at, name)) => {
+                let mut text = text.into_owned();
+                text.replace_range(at, name);
+                text.into()
+            }
+            None => text,
+        }
+    }
+
+    /// The name of a destination in another file and its place in the text.
+    fn external_text(&self) -> Option<(Range<usize>, &str)> {
+        let name = self.external_branch.as_deref()?;
+        let target = self.instruction.direct_branch?;
+        Some((self.instruction.branch_text(target.address)?, name))
+    }
+
     /// `text` starts with the text of the instruction.
     fn with_file_offsets<'a>(
         &self,
@@ -95,24 +117,26 @@ impl CodeRow {
         base: DisplayBase,
     ) -> Cow<'a, str> {
         let instruction = &self.instruction;
+        let shown = |at: &Range<usize>, place: DataPlace| place.text(&text[at.clone()], base);
         let mut found = Vec::new();
-        if instruction.operand_spans.is_empty() {
-            let address = match (instruction.address_operand, instruction.direct_branch) {
-                (Some(operand), _) => {
-                    let place = self.data_place(view);
-                    place.map(|place| (operand.address(), place))
-                }
+        if let Some((at, name)) = self.external_text() {
+            found.push((at, name.to_owned()));
+        } else if instruction.operand_spans.is_empty() {
+            let place = match (instruction.address_operand, instruction.direct_branch) {
+                (Some(operand), _) => self
+                    .data_place(view)
+                    .and_then(|place| Some((self.operand_text(operand.address())?, place))),
                 (None, Some(target)) => {
                     let place = self.address_place(view, target.address);
-                    Some((target.address, place))
+                    let at = instruction.branch_text(target.address);
+                    at.map(|at| (at, place))
                 }
                 (None, None) => None,
             };
-            if let Some((address, place)) = address
-                && let Some(at) = self.address_text(address)
-            {
-                found.push((at, place));
-            }
+            found.extend(place.map(|(at, place)| {
+                let shown = shown(&at, place);
+                (at, shown)
+            }));
         } else {
             let source = instruction.text.as_str();
             let byte = |index| {
@@ -125,7 +149,8 @@ impl CodeRow {
                     && let Some(address) = written_address(&source[at.clone()])
                 {
                     let place = self.address_place(view, VirtualAddress::new(address));
-                    found.push((at, place));
+                    let shown = shown(&at, place);
+                    found.push((at, shown));
                 }
             }
         }
@@ -134,21 +159,20 @@ impl CodeRow {
         }
         let mut result = String::with_capacity(text.len());
         let mut done = 0;
-        for (at, place) in found {
+        for (at, shown) in found {
             result.push_str(&text[done..at.start]);
-            result.push_str(&place.text(&text[at.clone()], base));
+            result.push_str(&shown);
             done = at.end;
         }
         result.push_str(&text[done..]);
         result.into()
     }
 
-    /// Where the text of a built-in decoder has `address`, in bytes. An
-    /// immediate of the same value does not count.
-    fn address_text(&self, address: VirtualAddress) -> Option<Range<usize>> {
+    /// Where the text of a built-in decoder has `address` as the address of
+    /// data, in bytes. An immediate of the same value does not count.
+    fn operand_text(&self, address: VirtualAddress) -> Option<Range<usize>> {
         let text = self.instruction.text.as_str();
-        let memory =
-            self.mode.is_some_and(DecodeMode::is_x86) && self.instruction.direct_branch.is_none();
+        let memory = self.mode.is_some_and(DecodeMode::is_x86);
         let from = if memory { text.find('[')? } else { 0 };
         text[from..].match_indices("0x").find_map(|(index, _)| {
             let start = from + index;

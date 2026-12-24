@@ -1382,6 +1382,287 @@ fn each_program_of_an_ebpf_object_opens_in_code() {
     }
 }
 
+/// An object file for one machine: the code of `.text`, and the relocations of
+/// its branches as `(site, type, symbol, addend)`. The symbol 1 is in another
+/// file, 2 starts the second section and 3 is the first section.
+struct Linked {
+    plugin: &'static [u8],
+    machine: u16,
+    wide: bool,
+    big: bool,
+    flags: u32,
+    code: &'static [u8],
+    /// Bits of the symbol 2 for the processor.
+    other: u8,
+    relocations: &'static [(u64, u32, u32, Option<i64>)],
+    /// The rows with a branch: a name, or the offset in the second section.
+    branches: &'static [Result<u64, &'static str>],
+}
+
+/// The code comes from LLVM 23 and GNU as 2.44 for a call of another file and
+/// calls of a second section. `ld.lld` and GNU ld give the same targets.
+const LINKED: [Linked; 11] = [
+    Linked {
+        plugin: RISCV,
+        machine: images::EM_RISCV,
+        wide: true,
+        big: false,
+        flags: 0,
+        // jal far; jal near; j near
+        code: &[0xef, 0, 0, 0, 0xef, 0, 0, 0, 0x6f, 0, 0, 0],
+        other: 0,
+        relocations: &[
+            (0, 17, 1, Some(0)),
+            (4, 17, 2, Some(0)),
+            (4, 51, 0, Some(0)),
+            (8, 17, 2, Some(4)),
+        ],
+        branches: &[Err("far"), Ok(0), Ok(4)],
+    },
+    Linked {
+        plugin: PPC,
+        machine: images::EM_PPC64,
+        wide: true,
+        big: false,
+        flags: 2,
+        // bl far; nop; bl near; b near, behind the code that sets the TOC
+        code: &[1, 0, 0, 0x48, 0, 0, 0, 0x60, 1, 0, 0, 0x48, 0, 0, 0, 0x48],
+        other: 0x60,
+        relocations: &[
+            (0, 10, 1, Some(0)),
+            (8, 10, 2, Some(0)),
+            (12, 10, 2, Some(0)),
+        ],
+        branches: &[Err("far"), Ok(8), Ok(8)],
+    },
+    Linked {
+        plugin: MIPS,
+        machine: images::EM_MIPS,
+        wide: false,
+        big: true,
+        flags: 0x7000_1005,
+        // jal far; nop; jal near; nop
+        code: &[0x0c, 0, 0, 0, 0, 0, 0, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0],
+        other: 0,
+        relocations: &[(0, 4, 1, None), (8, 4, 2, None)],
+        branches: &[Err("far"), Ok(0)],
+    },
+    Linked {
+        plugin: MIPS,
+        machine: images::EM_MIPS,
+        wide: true,
+        big: false,
+        flags: 0x8000_0007,
+        // jal far; nop; jal near+4; nop
+        code: &[0, 0, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0x0c, 0, 0, 0, 0],
+        other: 0,
+        relocations: &[(0, 4, 1, Some(0)), (8, 4, 2, Some(4))],
+        branches: &[Err("far"), Ok(4)],
+    },
+    Linked {
+        plugin: SPARC,
+        machine: images::EM_SPARCV9,
+        wide: true,
+        big: true,
+        flags: 0,
+        // call far; nop; call near; nop
+        code: &[0x40, 0, 0, 0, 1, 0, 0, 0, 0x40, 0, 0, 0, 1, 0, 0, 0],
+        other: 0,
+        relocations: &[(0, 7, 1, Some(0)), (8, 7, 2, Some(0))],
+        branches: &[Err("far"), Ok(0)],
+    },
+    Linked {
+        plugin: S390,
+        machine: images::EM_S390,
+        wide: true,
+        big: true,
+        flags: 0,
+        // brasl %r14,far; brasl %r14,near
+        code: &[0xc0, 0xe5, 0, 0, 0, 0, 0xc0, 0xe5, 0, 0, 0, 0],
+        other: 0,
+        relocations: &[(2, 19, 1, Some(2)), (8, 19, 2, Some(2))],
+        branches: &[Err("far"), Ok(0)],
+    },
+    Linked {
+        plugin: LOONGARCH,
+        machine: images::EM_LOONGARCH,
+        wide: true,
+        big: false,
+        flags: 0x43,
+        // bl far; bl near
+        code: &[0, 0, 0, 0x54, 0, 0, 0, 0x54],
+        other: 0,
+        relocations: &[(0, 66, 1, Some(0)), (4, 66, 2, Some(0))],
+        branches: &[Err("far"), Ok(0)],
+    },
+    Linked {
+        plugin: EBPF,
+        machine: images::EM_BPF,
+        wide: true,
+        big: false,
+        flags: 0,
+        // call far; call near; call 1, which stays in the section
+        code: &[
+            0x85, 0x10, 0, 0, 0xff, 0xff, 0xff, 0xff, 0x85, 0x10, 0, 0, 0xff, 0xff, 0xff, 0xff,
+        ],
+        other: 0,
+        relocations: &[(0, 10, 1, None), (8, 10, 2, None)],
+        branches: &[Err("far"), Ok(0)],
+    },
+    Linked {
+        plugin: ALPHA,
+        machine: images::EM_ALPHA,
+        wide: true,
+        big: false,
+        flags: 0,
+        // bsr far; bsr near; br near+8; bsr near !samegp
+        code: &[
+            0, 0, 0x40, 0xd3, 0, 0, 0x40, 0xd3, 0, 0, 0xe0, 0xc3, 0, 0, 0x40, 0xd3,
+        ],
+        other: 0x88,
+        relocations: &[
+            (0, 7, 1, Some(0)),
+            (4, 7, 2, Some(0)),
+            (8, 7, 2, Some(8)),
+            (12, 28, 2, Some(0)),
+        ],
+        branches: &[Err("far"), Ok(0), Ok(8), Ok(8)],
+    },
+    Linked {
+        plugin: SUPERH,
+        machine: images::EM_SH,
+        wide: false,
+        big: false,
+        flags: 9,
+        // bsr near; nop; bra near+4; nop; bt with a target in this section and
+        // one with an unknown symbol
+        code: &[
+            0xfe, 0xbf, 9, 0, 0xfe, 0xaf, 9, 0, 0xfc, 0x89, 0xfc, 0x89, 9, 0,
+        ],
+        other: 0,
+        relocations: &[
+            (0, 30, 0, Some(0)),
+            (0, 4, 2, Some(-4)),
+            (4, 4, 2, Some(0)),
+            (8, 3, 3, Some(0)),
+            (10, 3, 2, Some(0)),
+        ],
+        branches: &[Ok(0), Ok(4), Err("first+4"), Err("")],
+    },
+    Linked {
+        plugin: IA64,
+        machine: images::EM_IA_64,
+        wide: true,
+        big: false,
+        flags: 0x10,
+        // {.mib; br.call b0=far}, {.mbb; (p6) br near; br near},
+        // {.mlx; brl.call b0=near}
+        code: &[
+            0x11, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 8, 0, 0, 0x50, 0x13, 0, 0, 0, 1, 0x80, 1, 0, 0,
+            0, 0x20, 0, 0x30, 0, 0, 0x40, 5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0xd0,
+        ],
+        other: 0,
+        relocations: &[
+            (2, 0x49, 1, Some(0)),
+            (0x11, 0x49, 2, Some(0)),
+            (0x12, 0x49, 2, Some(0x10)),
+            (0x21, 0x48, 2, Some(0)),
+        ],
+        branches: &[Err("far"), Ok(0), Ok(0x10), Ok(0)],
+    },
+];
+
+#[test]
+fn branches_of_every_machine_follow_the_relocations_of_an_object_file() {
+    for linked in &LINKED {
+        let object = objects::Object {
+            machine: linked.machine,
+            wide: linked.wide,
+            big: linked.big,
+            flags: linked.flags,
+        };
+        let section = |name, code| objects::Section {
+            name,
+            code,
+            relocated: &[],
+        };
+        let near = [0; 0x20];
+        let sections = [section(".text", linked.code), section(".text.near", &near)];
+        let relocations: Vec<_> = linked
+            .relocations
+            .iter()
+            .map(|&(site, kind, symbol, addend)| objects::Relocation {
+                section: 0,
+                site,
+                kind,
+                symbol,
+                addend,
+            })
+            .collect();
+        let symbol = |name, kind, other, section| objects::Symbol {
+            name,
+            kind,
+            other,
+            section,
+            value: 0,
+        };
+        let symbols = [
+            symbol(b"far", 0x10, 0, 0),
+            symbol(b"near", 0x12, linked.other, 2),
+            symbol(b"", 3, 0, 1),
+        ];
+        let image = objects::linked_object(object, &sections, &relocations, &symbols);
+        let start = objects::FIRST_SECTION;
+        let second = start + linked.code.len() as u64;
+        let mut editor = open(image, vec![plugin(linked.plugin)], start);
+        let rows = editor.code_rows(16).unwrap();
+        let mut shown = Vec::new();
+        for row in rows.iter().take_while(|row| row.offset.get() < second) {
+            let Some(target) = row.instruction.direct_branch else {
+                continue;
+            };
+            let text = row.linked_text();
+            let target = target.address.get();
+            shown.push(match (&row.external_branch, row.branch_number) {
+                (Some(name), None) => {
+                    assert!(text.contains(&**name), "{text}");
+                    Err(name.to_string())
+                }
+                (None, Some(_)) => {
+                    assert!(text.contains(&format!("{target:#x}")), "{text}");
+                    target
+                        .checked_sub(second)
+                        .ok_or(format!("first+{:X}", target - start))
+                }
+                (None, None) => {
+                    assert!(row.branch_outside_file);
+                    Err(String::new())
+                }
+                (Some(_), Some(_)) => panic!("{row:?}"),
+            });
+        }
+        let expected: Vec<_> = linked
+            .branches
+            .iter()
+            .map(|branch| branch.map_err(str::to_owned))
+            .collect();
+        assert_eq!(shown, expected, "machine {}", linked.machine);
+        // A search for references uses the same targets.
+        let callers: Vec<u64> = rows
+            .iter()
+            .filter(|row| row.branch_number.is_some())
+            .filter(|row| row.instruction.direct_branch.unwrap().address.get() == second)
+            .map(|row| row.offset.get())
+            .collect();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(second)))
+            .unwrap();
+        let found = references(&mut editor, 4096);
+        let found: Vec<u64> = found.into_iter().map(|(at, _, _)| at).collect();
+        assert_eq!(found, callers, "machine {}", linked.machine);
+    }
+}
+
 #[test]
 fn a_reference_search_finds_ebpf_calls_and_jumps() {
     let image = images::elf(ebpf_header(false), &images::EBPF);

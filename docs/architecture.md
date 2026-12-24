@@ -559,6 +559,19 @@ relocation. An aligned Thumb definition can anchor IT context. Frontends use
 shared target/record commands. The [symbol ADR](adr/0005-symbol-navigation.md)
 records current PE/ELF/Mach-O coverage and explicit loader-metadata gaps.
 
+A branch in an ELF or Mach-O object file often holds no target yet. Decode,
+the reference scan and `--disassemble` therefore ask one
+[resolver](../crates/hiewbie-core/src/analysis/object_links.rs), whatever
+decoder read the instruction. It reads the relocations of the current section
+once per document revision, at most 262,144 entries, and one symbol per branch.
+The answer is a target in the file, the name of a symbol from another file, or
+unknown. The document keeps its bytes, and other operands are not resolved.
+The type numbers come from the ABI of each machine. A type that is not in the
+table gives an unknown target, never the one that the bytes suggest.
+[ADR 0005](adr/0005-symbol-navigation.md) covers the symbols themselves.
+PowerPC64 function descriptors in `.opd`, ARM tables with addends, and files
+with 4,096 or more sections stay unknown.
+
 The PE summary needs two facts before a user requests the symbol lists.
 Opening the image stores directory descriptors. F8 checks for an ordinary
 or delay import lookup slot and an export address in a separate, bounded

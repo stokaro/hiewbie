@@ -3617,12 +3617,25 @@ destination is computed as HIEW 8.63 does: a 16-bit short branch is not
 wrapped at 64 KiB, and an x86-64 destination keeps its low 32 bits. Near
 16-bit branches still wrap.
 
-Rows without a virtual address, as in an object file or after the last section
-of a PE file, count from the file offset. HIEW 8.63 marks each direct branch
-there with `X`. A destination in a section shows its virtual address. An
-architecture of an extension follows a branch of an object file when the
-destination is in the same section and no relocation changes the instruction
-([DEC-11](ux-deviations.md#dec-11)).
+Rows without a virtual address, as after the last section of a PE file, count
+from the file offset. HIEW 8.63 marks each direct branch there with `X`. A
+destination in a section shows its virtual address.
+
+In an ELF or Mach-O object file, a branch leads to its target after linking.
+This is the same for each architecture, x86 and ARM included
+([DEC-11](ux-deviations.md#dec-11)):
+
+- Without a relocation, a destination in the same section has a jump key.
+- With a relocation, the symbol and the addend give the destination. It has a
+  jump key when the symbol is in the file.
+- A symbol of another file shows its name, as in `call printf` or
+  `jmp printf+8`, and has no key. Alt+F11 shows the address from the bytes with
+  `X` instead.
+- An unknown type of relocation, a damaged table, or a destination outside the
+  file or the section shows `X`.
+
+F6 and `--disassemble` use the same destinations. HIEW 8.63 ignores the
+relocations and marks each branch of an ELF object file with `X`.
 
 A size prefix does not hide the name of a branch: `66 E8` is `call` and `66 EB`
 is `jmps`. In 32-bit code prefix 66 cuts the destination to 16 bits. It has

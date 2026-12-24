@@ -1,14 +1,19 @@
-//! Branches in rows without a virtual address: object files and PE overlays.
-//! The addresses come from a run of licensed HIEW 8.63 on the same code.
+//! Branches in rows without a virtual address, and those that a linker has not
+//! processed. The targets are those of `ld.lld` for the same code, linked with
+//! the file offsets of its sections as addresses.
 
 use crate::formats::VirtualAddress;
 use crate::instructions::DecodeMode;
-use crate::object_images::{FIRST_SECTION, Object, Section, elf_object};
-use crate::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
+use crate::object_images::{
+    FIRST_SECTION, Object, Relocation, Section, Symbol, elf_object, linked_object,
+};
+use crate::{Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, ViewMode};
 
 #[path = "../../../../tests/fixtures/isa_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod images;
+#[path = "../../../../tests/fixtures/macho_objects.rs"]
+mod macho;
 
 fn open(bytes: Vec<u8>, at: u64) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
@@ -17,32 +22,99 @@ fn open(bytes: Vec<u8>, at: u64) -> Editor<MemorySource> {
     editor
 }
 
-/// The target of each branch with its virtual address, all marked `X`.
-fn marked(editor: &mut Editor<MemorySource>, rows: usize) -> Vec<(u64, Option<u64>)> {
+/// What a branch shows: its number and target, a name, or the mark `X`.
+#[derive(Debug, Eq, PartialEq)]
+enum Shown {
+    Key(usize, u64),
+    Name(&'static str),
+    Mark(u64),
+}
+
+use Shown::{Key, Mark, Name};
+
+fn branches(editor: &mut Editor<MemorySource>, rows: usize) -> Vec<Shown> {
     let rows = editor.code_rows(rows).unwrap();
     rows.iter()
         .filter_map(|row| {
-            let target = row.instruction.direct_branch?;
-            assert!(!row.mapped && row.branch_outside_file, "{row:?}");
-            assert_eq!((row.branch_number, row.branch_label), (None, None));
-            let address = row.branch_virtual_address.map(VirtualAddress::get);
-            Some((target.address.get(), address))
+            let target = row.instruction.direct_branch?.address.get();
+            assert_eq!(row.branch_number.is_none(), row.branch_outside_file);
+            Some(match (row.branch_number, &row.external_branch) {
+                (Some(number), None) => Key(number, target),
+                (None, Some(name)) => {
+                    let text = row.linked_text();
+                    assert!(text.ends_with(&**name), "{text}");
+                    Name(name.to_string().leak())
+                }
+                (None, None) => Mark(target),
+                (Some(_), Some(_)) => panic!("{row:?}"),
+            })
         })
         .collect()
 }
 
+/// Follow each key of the first `rows` rows and return.
+fn follow(editor: &mut Editor<MemorySource>, rows: usize) {
+    let start = editor.cursor();
+    for shown in branches(editor, rows) {
+        if let Key(number, target) = shown {
+            editor.dispatch(Command::FollowBranch(number)).unwrap();
+            let offset = match editor.executable() {
+                Some(image) if !image.regions.is_empty() => {
+                    image.va_to_file(VirtualAddress::new(target)).unwrap()
+                }
+                _ => FileOffset::new(target),
+            };
+            assert_eq!((editor.cursor(), editor.mode()), (offset, ViewMode::Code));
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor(), start);
+            let _ = editor.code_rows(rows).unwrap();
+        }
+    }
+}
+
+const fn object(machine: u16, wide: bool) -> Object {
+    Object {
+        machine,
+        wide,
+        big: false,
+        flags: if machine == 40 { 0x0500_0000 } else { 0 },
+    }
+}
+
+const fn section<'a>(name: &'a str, code: &'a [u8]) -> Section<'a> {
+    Section {
+        name,
+        code,
+        relocated: &[],
+    }
+}
+
+const fn symbol(name: &[u8], kind: u8, section: u16, value: u64) -> Symbol<'_> {
+    Symbol {
+        name,
+        kind,
+        other: 0,
+        section,
+        value,
+    }
+}
+
+const FUNCTION: u8 = 0x12;
+const LOCAL_SECTION: u8 = 0x03;
+
+fn words(words: &[u32]) -> Vec<u8> {
+    words.iter().flat_map(|word| word.to_le_bytes()).collect()
+}
+
 #[test]
-fn branches_of_an_object_file_show_file_offsets_without_a_key() {
+fn a_branch_without_a_relocation_stays_in_its_section() {
     // jmp 48, call 4C, nop, jnz 42, xor eax,eax, jz FFFFFF56, ret
     let x86 = [
         0xeb, 0x06, 0xe8, 0x05, 0, 0, 0, 0x90, 0x75, 0xf8, 0x31, 0xc0, 0x0f, 0x84, 0x04, 0xff,
         0xff, 0xff, 0xc3,
     ];
-    let arm: Vec<u8> = [0xea00_0001_u32, 0xeb00_0002, 0x1aff_fffc, 0xe12f_ff1e]
-        .into_iter()
-        .flat_map(u32::to_le_bytes)
-        .collect();
-    let x86_targets = |low: u64| vec![(0x48, None), (0x4c, None), (0x42, None), (low, None)];
+    let arm = words(&[0xea00_0001, 0xeb00_0002, 0x1aff_fffc, 0xe12f_ff1e]);
+    let x86_targets = |low: u64| vec![Key(1, 0x48), Key(2, 0x4c), Key(3, 0x42), Mark(low)];
     for (machine, wide, code, mode, targets) in [
         (
             62,
@@ -63,26 +135,369 @@ fn branches_of_an_object_file_show_file_offsets_without_a_key() {
             false,
             &arm[..],
             DecodeMode::Arm,
-            vec![(0x4c, None), (0x54, None), (0x40, None)],
+            // The second one leads behind the last instruction.
+            vec![Key(1, 0x4c), Mark(0x54), Key(2, 0x40)],
         ),
     ] {
-        let object = Object {
-            machine,
-            wide,
-            big: false,
-            flags: if machine == 40 { 0x0500_0000 } else { 0 },
-        };
-        let section = Section {
-            name: ".text",
-            code,
-            relocated: &[],
-        };
-        let mut editor = open(elf_object(object, &[section]), FIRST_SECTION);
+        let mut editor = open(
+            elf_object(object(machine, wide), &[section(".text", code)]),
+            FIRST_SECTION,
+        );
         let count = targets.len() + usize::from(machine != 40) * 3;
-        assert_eq!(marked(&mut editor, count), targets, "{mode}");
+        assert_eq!(branches(&mut editor, count), targets, "{mode}");
         assert_eq!(editor.decode_context().mode, Some(mode));
-        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        follow(&mut editor, count);
+        assert!(editor.dispatch(Command::FollowBranch(4)).is_err());
         assert_eq!(editor.cursor().get(), FIRST_SECTION);
+    }
+}
+
+/// `nop`, a call of another file, two of the second section, a jump to the
+/// other file, a call with an unknown relocation and `ret`. The second section
+/// jumps back to the `nop`.
+fn x86_object(wide: bool, explicit: bool) -> Vec<u8> {
+    let field = if explicit { 0_i32 } else { -4 };
+    let mut first = vec![0x90];
+    let mut sites = Vec::new();
+    for (opcode, added) in [(0xe8, 0), (0xe8, 0), (0xe8, 1), (0xe9, 0x10), (0xe8, 0)] {
+        first.push(opcode);
+        sites.push(first.len() as u64);
+        first.extend((if explicit { 0 } else { field + added }).to_le_bytes());
+    }
+    first.push(0xc3);
+    let mut second = vec![0x90, 0xc3, 0xe9];
+    second.extend(field.to_le_bytes());
+    let entry = |section, site, kind, symbol, addend| Relocation {
+        section,
+        site,
+        kind,
+        symbol,
+        addend: explicit.then_some(addend),
+    };
+    linked_object(
+        object(if wide { 62 } else { 3 }, wide),
+        &[section(".text", &first), section(".text.other", &second)],
+        &[
+            // The order of the table does not matter.
+            entry(0, sites[4], 0x2a, 1, -4),
+            entry(0, sites[0], 4, 1, -4),
+            entry(0, sites[1], 4, 2, -4),
+            entry(0, sites[2], 2, 2, -3),
+            entry(0, sites[3], 4, 1, 12),
+            entry(1, 3, 2, 3, -4),
+        ],
+        &[
+            symbol(b"print\x01f", 0x10, 0, 0),
+            symbol(b"other", FUNCTION, 2, 0),
+            symbol(b"", LOCAL_SECTION, 1, 0),
+        ],
+    )
+}
+
+#[test]
+fn a_relocation_gives_the_target_of_a_branch() {
+    let second = FIRST_SECTION + 27;
+    for (wide, explicit) in [(true, true), (false, false), (true, false)] {
+        let mut editor = open(x86_object(wide, explicit), FIRST_SECTION);
+        let shown = branches(&mut editor, 7);
+        assert_eq!(
+            shown[..4],
+            [
+                Name("print\\x01f"),
+                Key(1, second),
+                Key(2, second + 1),
+                Name("print\\x01f+10"),
+            ]
+        );
+        assert!(matches!(shown[4], Mark(_)), "{shown:?}");
+        follow(&mut editor, 7);
+        let rows = editor.code_rows(3).unwrap();
+        let digits = if wide { 16 } else { 8 };
+        assert_eq!(
+            rows[2].instruction.text,
+            format!("call 0x{second:0digits$x}")
+        );
+        editor
+            .dispatch(Command::Goto(FileOffset::new(second + 2)))
+            .unwrap();
+        assert_eq!(branches(&mut editor, 1), [Key(1, FIRST_SECTION)]);
+    }
+}
+
+#[test]
+fn a_reference_search_follows_relocations() {
+    let found = |editor: &mut Editor<MemorySource>, target: u64| {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(target)))
+            .unwrap();
+        editor
+            .dispatch(Command::OpenReferenceList {
+                scope: None,
+                raw_pointers: None,
+            })
+            .unwrap();
+        while editor.step_reference_list(16).unwrap() == ReferenceListProgress::Scanning {}
+        let list = editor.reference_list().unwrap();
+        assert_eq!(list.incomplete_reason(), None);
+        let hits = list.hits().iter();
+        hits.map(|hit| hit.source.offset.get()).collect::<Vec<_>>()
+    };
+    let second = FIRST_SECTION + 27;
+    for (wide, explicit) in [(true, true), (false, false)] {
+        let image = x86_object(wide, explicit);
+        for (target, expected) in [
+            (second, vec![FIRST_SECTION + 6]),
+            (second + 1, vec![FIRST_SECTION + 11]),
+            (FIRST_SECTION, vec![second + 2]),
+            // The bytes alone lead here.
+            (FIRST_SECTION + 6, vec![]),
+        ] {
+            let mut editor = open(image.clone(), FIRST_SECTION);
+            assert_eq!(found(&mut editor, target), expected, "{target:X}");
+        }
+    }
+}
+
+#[test]
+fn arm_calls_change_the_state_that_the_symbol_has() {
+    // bl thumb, bl far, bx lr. Thumb: bl arm, blx arm, nop, blx arm, bx lr
+    let arm = words(&[0xebff_fffe, 0xebff_fffe, 0xe12f_ff1e]);
+    let thumb: Vec<u8> = [
+        0xf7ff_u16, 0xfffe, 0xf7ff, 0xeffe, 0xbf00, 0xf7ff, 0xeffe, 0x4770,
+    ]
+    .into_iter()
+    .flat_map(u16::to_le_bytes)
+    .collect();
+    let entry = |section, site, kind, symbol| Relocation {
+        section,
+        site,
+        kind,
+        symbol,
+        addend: None,
+    };
+    let image = linked_object(
+        object(40, false),
+        &[section(".text", &arm), section(".text.thumb", &thumb)],
+        &[
+            entry(0, 0, 28, 1),
+            entry(0, 4, 28, 3),
+            entry(1, 0, 10, 2),
+            entry(1, 4, 10, 2),
+            entry(1, 10, 10, 2),
+        ],
+        &[
+            symbol(b"thumb", FUNCTION, 2, 1),
+            symbol(b"arm", FUNCTION, 1, 0),
+            symbol(b"far", 0x10, 0, 0),
+            symbol(b"$a", 0, 1, 0),
+            symbol(b"$t", 0, 2, 0),
+        ],
+    );
+    let second = FIRST_SECTION + 12;
+    let mut editor = open(image, FIRST_SECTION);
+    assert_eq!(branches(&mut editor, 3), [Key(1, second), Name("far")]);
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor().get(), second);
+    let rows = editor.code_rows(5).unwrap();
+    let modes: Vec<_> = rows.iter().map(|row| row.mode).collect();
+    assert_eq!(modes, [Some(DecodeMode::Thumb); 5]);
+    let targets: Vec<_> = rows
+        .iter()
+        .filter_map(|row| row.instruction.direct_branch)
+        .map(|target| (target.address.get(), target.mode))
+        .collect();
+    assert_eq!(targets, [(FIRST_SECTION, DecodeMode::Arm); 3]);
+}
+
+#[test]
+fn aarch64_branches_of_every_range_follow_relocations() {
+    // bl far, b.ne other, tbz x3,#4,other, b other, ret; nop, ret
+    let code = words(&[
+        0x9400_0000,
+        0x5400_0001,
+        0x3620_0003,
+        0x1400_0000,
+        0xd65f_03c0,
+    ]);
+    let entry = |site, kind, symbol, addend| Relocation {
+        section: 0,
+        site,
+        kind,
+        symbol,
+        addend: Some(addend),
+    };
+    let other = words(&[0xd503_201f, 0xd65f_03c0]);
+    let image = linked_object(
+        object(183, true),
+        &[section(".text", &code), section(".text.other", &other)],
+        &[
+            entry(0, 283, 1, 0),
+            entry(4, 280, 2, 0),
+            entry(8, 279, 2, 4),
+            entry(12, 282, 2, 0),
+        ],
+        &[symbol(b"far", 0x10, 0, 0), symbol(b"other", FUNCTION, 2, 0)],
+    );
+    let second = FIRST_SECTION + 20;
+    let mut editor = open(image, FIRST_SECTION);
+    assert_eq!(
+        branches(&mut editor, 5),
+        [
+            Name("far"),
+            Key(1, second),
+            Key(2, second + 4),
+            Key(1, second)
+        ]
+    );
+    follow(&mut editor, 5);
+    // The bit number keeps its value.
+    let rows = editor.code_rows(3).unwrap();
+    assert_eq!(rows[2].instruction.text, "tbz w3, #0x4, 0x58");
+}
+
+#[test]
+fn a_symbol_without_a_place_in_the_file_marks_the_branch() {
+    const IFUNC: u8 = 0x1a;
+    let code = [0xe8, 0, 0, 0, 0, 0xc3];
+    let entry = |site, symbol, addend| Relocation {
+        section: 0,
+        site,
+        kind: 4,
+        symbol,
+        addend: Some(addend),
+    };
+    let image = |relocations: &[Relocation], symbol| {
+        linked_object(
+            object(62, true),
+            &[section(".text", &code)],
+            relocations,
+            &[symbol],
+        )
+    };
+    let start = symbol(b"start", FUNCTION, 1, 0);
+    let mut key = open(image(&[entry(1, 1, -4)], start), FIRST_SECTION);
+    assert_eq!(branches(&mut key, 1), [Key(1, FIRST_SECTION)]);
+    for (relocations, symbol) in [
+        // An absolute value, a common block and a function that the loader selects.
+        (&[entry(1, 1, -4)][..], symbol(b"a", 0x10, 0xfff1, 0)),
+        (&[entry(1, 1, -4)], symbol(b"c", 0x11, 0xfff2, 8)),
+        (&[entry(1, 1, -4)], symbol(b"i", IFUNC, 1, 0)),
+        // No such section, no such symbol and an external one without a name.
+        (&[entry(1, 1, -4)], symbol(b"n", FUNCTION, 0x7f, 0)),
+        (&[entry(1, 9, -4)], start),
+        (&[entry(1, 1, -4)], symbol(b"", 0x10, 0, 0)),
+        // Targets before and behind the section, and two relocations.
+        (&[entry(1, 1, -5)], start),
+        (&[entry(1, 1, 2)], start),
+        (&[entry(1, 1, i64::MIN)], start),
+        (&[entry(1, 1, -4), entry(2, 1, -4)], start),
+    ] {
+        let mut editor = open(image(relocations, symbol), FIRST_SECTION);
+        let shown = branches(&mut editor, 1);
+        assert_eq!(shown, [Mark(FIRST_SECTION + 5)]);
+        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    }
+}
+
+#[test]
+fn a_damaged_table_leaves_the_bytes_readable() {
+    let image = x86_object(true, true);
+    let table = u64::from_le_bytes(image[40..48].try_into().unwrap()) as usize;
+    let field = |section: usize, at: usize| table + section * 64 + at;
+    // Sections 3 and 4 have the relocations, 5 the symbols and 6 the names.
+    for (at, value) in [
+        (field(3, 24), 0xffff_ffff_u64),
+        (field(3, 32), u64::MAX),
+        (field(3, 32), 23),
+        (field(3, 32), 24 << 20),
+        (field(3, 40), 0x0000_0001_0000_0002),
+        (field(5, 24), u64::MAX - 7),
+        (field(5, 32), 24),
+        (field(6, 32), 0),
+    ] {
+        let mut damaged = image.clone();
+        damaged[at..at + 8].copy_from_slice(&value.to_le_bytes());
+        let mut editor = open(damaged, FIRST_SECTION);
+        let rows = editor.code_rows(7).unwrap();
+        assert_eq!(rows.len(), 7);
+        for row in rows {
+            let bytes = &image[row.offset.get() as usize..][..row.instruction.length];
+            assert_eq!(row.instruction.bytes(), bytes);
+            assert!(row.external_branch.is_none() || at == field(5, 32));
+        }
+    }
+}
+
+#[test]
+fn a_macho_object_uses_its_relocations_and_addresses() {
+    // A relative branch with four bytes and a symbol.
+    let branch = |index: u32| 0x2d00_0000 | index;
+    let symbols: [(&[u8], u8, u8, u64); 3] = [
+        (b"_print", 0x01, 0, 0),
+        (b"_other", 0x0f, 2, 24),
+        (b"_common", 0x01, 0, 8),
+    ];
+    // nop; call _print; call _other; jmp _print+8; call _common; jmp 0; ret
+    let mut x86 = vec![0x90];
+    for (opcode, field) in [(0xe8, 0), (0xe8, 0), (0xe9, 8), (0xe8, 0_u32)] {
+        x86.push(opcode);
+        x86.extend(field.to_le_bytes());
+    }
+    x86.extend([0xeb, 0xe9, 0xc3]);
+    let x86_links = [
+        [17, branch(2)],
+        [12, branch(0)],
+        [7, branch(1)],
+        [2, branch(0)],
+    ];
+    let x86_image = macho::macho_object(
+        0x0100_0007,
+        [&x86, &[0x90, 0xe8, 0xfa, 0xff, 0xff, 0xff]],
+        [&x86_links, &[]],
+        &symbols,
+    );
+    // bl _print; bl _other; b _print+8; bl _common; b 0; ret
+    let arm = words(&[
+        0x9400_0000,
+        0x9400_0000,
+        0x1400_0000,
+        0x9400_0000,
+        0x17ff_fffc,
+        0xd65f_03c0,
+    ]);
+    let arm_links = [
+        [12, branch(2)],
+        [8, 0xa400_0008],
+        [8, branch(0)],
+        [4, branch(1)],
+        [0, branch(0)],
+    ];
+    let arm_image = macho::macho_object(
+        0x0100_000c,
+        [&arm, &words(&[0xd503_201f, 0x97ff_ffff])],
+        [&arm_links, &[]],
+        &symbols,
+    );
+    let start = 32 + 72 + 2 * 80 + 24;
+    for (image, rows) in [(x86_image, 7), (arm_image, 6)] {
+        let plus = 24;
+        let mut editor = open(image, start);
+        let shown = branches(&mut editor, rows);
+        assert_eq!(
+            shown[..3],
+            [Name("_print"), Key(1, plus), Name("_print+8")],
+            "{plus}"
+        );
+        assert!(matches!(shown[3], Mark(_)), "{shown:?}");
+        assert_eq!(shown[4], Key(2, 0));
+        follow(&mut editor, rows);
+        // The bytes of the second section hold the address.
+        editor
+            .dispatch(Command::Goto(FileOffset::new(start + plus)))
+            .unwrap();
+        let _ = editor.code_rows(2).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), start + plus);
     }
 }
 
@@ -96,8 +511,14 @@ fn a_branch_after_the_last_section_shows_the_address_of_a_section_byte() {
     image.extend(back.to_le_bytes());
     let mut editor = open(image, overlay);
     assert_eq!(
-        marked(&mut editor, 2),
-        [(overlay, None), (images::PE_OFFSET, Some(images::PE_CODE)),]
+        branches(&mut editor, 2),
+        [Mark(overlay), Mark(images::PE_OFFSET)]
+    );
+    let rows = editor.code_rows(2).unwrap();
+    let addresses = [&rows[0], &rows[1]].map(|row| row.branch_virtual_address);
+    assert_eq!(
+        addresses,
+        [None, Some(VirtualAddress::new(images::PE_CODE))]
     );
     assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
     assert_eq!(editor.cursor().get(), overlay);

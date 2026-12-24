@@ -1836,7 +1836,7 @@ impl<S: ByteSource> Editor<S> {
         if self.is_editing() || self.shows_file_offsets() || base.delta() != 0 {
             self.file_offset_text(row, base)
         } else {
-            row.instruction.display_text()
+            row.linked_text()
         }
     }
 
@@ -1852,10 +1852,10 @@ impl<S: ByteSource> Editor<S> {
         } else if let Some(image) = self.executable() {
             OffsetView::Image(image)
         } else {
-            return row.instruction.display_text();
+            return row.linked_text();
         };
         if small {
-            return row.instruction.display_text();
+            return row.linked_text();
         }
         row.file_offset_text(view, base)
     }

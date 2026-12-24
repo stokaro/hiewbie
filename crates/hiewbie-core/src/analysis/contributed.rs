@@ -8,14 +8,16 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
-use super::{Analysis, CodeRow, RAW_ADDRESS_OVERFLOW};
+use super::{Analysis, CodeRow, ObjectLink, RAW_ADDRESS_OVERFLOW, retarget};
 use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
     AddressOperand, BranchTarget, ContributedArchitecture, ContributedInstruction, ContributedName,
     CpuProfile, DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS, MAX_ROW_BYTES,
-    MachineFacts, ProfileChoice, TargetKind, check_batch, contributed_decoded, mapped_data,
+    MachineFacts, ProfileChoice, StaticTarget, TargetKind, check_batch, contributed_decoded,
+    mapped_data,
 };
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
@@ -448,7 +450,7 @@ impl Analysis {
                     }
                     let mut instruction =
                         contributed_decoded(&bytes[..count], address, &contributed);
-                    let branch = contributed
+                    let mut branch = contributed
                         .targets
                         .iter()
                         .find(|target| target.kind.is_code())
@@ -463,13 +465,36 @@ impl Analysis {
                                 _ => mode,
                             },
                         });
-                    let linked = match branch {
-                        Some(target) if mapped => self.branch_offset(document, target).is_ok(),
-                        Some(target) => {
+                    let link = match branch {
+                        Some(encoded) => {
                             let end = offset.get().saturating_add(length as u64);
-                            self.links_in_object(document, offset.get()..end, target.address.get())?
+                            let source = (offset.get()..end, address);
+                            let mut known = self.object_section.take();
+                            let link = self.object_link(document, &mut known, source, encoded)?;
+                            self.object_section = known;
+                            link
                         }
-                        None => false,
+                        None => None,
+                    };
+                    let mut external_branch = None;
+                    let linked = match link {
+                        Some(ObjectLink::Target(target)) => {
+                            instruction.direct_branch = branch;
+                            retarget(&mut instruction, target);
+                            branch = Some(target);
+                            true
+                        }
+                        Some(ObjectLink::External(name)) => {
+                            external_branch = Some(name.into_boxed_str());
+                            false
+                        }
+                        Some(ObjectLink::Unknown) => false,
+                        None => {
+                            mapped
+                                && branch.is_some_and(|target| {
+                                    self.branch_offset(document, target).is_ok()
+                                })
+                        }
                     };
                     let code = branch.filter(|_| linked);
                     let unmapped_branch =
@@ -515,6 +540,7 @@ impl Analysis {
                         branch_outside_file: unmapped_branch.is_some(),
                         branch_virtual_address: unmapped_branch
                             .and_then(|target| self.unmapped_target(target, map_address)),
+                        external_branch,
                         dos_target: None,
                         indirect_branch_target: None,
                         branch_problem: None,
@@ -546,6 +572,7 @@ impl Analysis {
                         loaded_value: None,
                         branch_outside_file: false,
                         branch_virtual_address: None,
+                        external_branch: None,
                         dos_target: None,
                         indirect_branch_target: None,
                         branch_problem: None,
@@ -668,9 +695,13 @@ impl Analysis {
         document: &mut Document<S>,
         name: ContributedName,
         window: ScanWindow<'_>,
-        starts: std::ops::Range<usize>,
+        starts: Range<usize>,
         bytewise: bool,
-        wanted: impl Fn(VirtualAddress) -> bool,
+        mut wanted: impl FnMut(
+            &mut Document<S>,
+            (Range<u64>, VirtualAddress),
+            &StaticTarget,
+        ) -> Result<bool, Error>,
     ) -> Result<(usize, Option<ScanMatch>), Error> {
         let stopped = |reason| Error::DecoderStopped {
             plugin: name.plugin().to_owned(),
@@ -753,11 +784,19 @@ impl Analysis {
                         break;
                     }
                     if start == at || boundary || start - at + longest <= len {
-                        let kind = instruction
-                            .targets
-                            .iter()
-                            .find(|target| wanted(target.address))
-                            .map(|target| target.kind);
+                        let first = window.file.get() + start as u64;
+                        let row = window.address.get() + start as u64;
+                        let source = (
+                            first..first + instruction.length as u64,
+                            VirtualAddress::new(row),
+                        );
+                        let mut kind = None;
+                        for target in &instruction.targets {
+                            if wanted(document, source.clone(), target)? {
+                                kind = Some(target.kind);
+                                break;
+                            }
+                        }
                         decoded.insert(start, (instruction.length, kind));
                     }
                     start += instruction.length;

@@ -61,6 +61,8 @@ pub(super) fn row_label(name: &str, cells: usize) -> (&str, char) {
 /// The view that decides which operands take a name.
 #[derive(Clone, Copy)]
 pub(super) struct NameView {
+    /// Alt+F11 has not hidden the names.
+    pub symbolic: bool,
     pub editing: bool,
     /// The address column shows file offsets, with or without a base.
     pub file_offsets: bool,
@@ -92,6 +94,12 @@ impl RowNames {
                 .map(cut)
         };
         let branch = instruction.direct_branch.and_then(|target| {
+            // The linker replaces the number, so the name is all there is.
+            if view.symbolic
+                && let Some(name) = &row.external_branch
+            {
+                return Some(name.to_string());
+            }
             let name = names.at_address(target.address)?;
             let export = matches!(name.source, CodeNameSource::Export { .. });
             // A near branch shows the whole name of an export, and the screen

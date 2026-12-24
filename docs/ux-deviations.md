@@ -1775,20 +1775,28 @@ checks it at 80×25 and 100×35.
 programs in Code. HIEW 8.63 has no eBPF decoder. Hiewbie shows eBPF
 instructions in the syntax of llvm-objdump, with the byte order from the header.
 
-It also adds keys in object files. HIEW 8.63 marks every x86 and ARM branch of
-an object file with `--X` and does not follow it
-([observation](reference/hiew-8.63.md#branches-without-a-virtual-address)), and
-hiewbie does the same. eBPF programs come only as object files, so for the
-architectures of extensions a branch has a key when its target is in the same
-section and no relocation changes the instruction. The other branches keep
-`--X`. Without the plugin nothing changes.
-[`ebpf_code_follows_jumps_and_calls_in_images_and_object_files`](../crates/hiewbie/src/terminal/extensions_tests.rs)
-checks it at 80×25 and 100×35.
+Branches in object files have keys, for every decoder. HIEW 8.63 marks every
+direct branch of an ELF object file with `--X` and does not follow it
+([observation](reference/hiew-8.63.md#branches-without-a-virtual-address)). The
+bytes of such a branch often hold no target yet, so hiewbie asks the relocation
+table. **Approved by the owner on 2026-12-24** for
+[#1249](https://github.com/stokaro/hiewbie/issues/1249):
 
-The owner decided that keys in object files are for every decoder, x86 and ARM
-included, and that relocations give the target. An external symbol shows its
-name without a key. A target that is unknown or outside the file keeps `--X`.
-Hiewbie does not do this for x86 and ARM yet ([#1249](https://github.com/stokaro/hiewbie/issues/1249)).
+| Branch | HIEW 8.63 | hiewbie |
+| --- | --- | --- |
+| Inside the section, no relocation | `call 000000088 --X` | `call 000000088 --↓1` |
+| Relocation to a symbol or a section of the file | The address from the bytes, `--X` | The address of the symbol, `--↓1` |
+| Relocation to a symbol of another file | The address from the bytes, `--X` | `call printf`, no key |
+| Unknown relocation, target outside the file | `--X` | `--X` |
+
+Backspace returns, and F6 finds the same branches. In linked files nothing
+changes. The tests are
+[`branches_of_object_files_have_keys_inside_their_section`](../crates/hiewbie/src/terminal/branch_form_tests.rs),
+[`a_call_of_another_file_shows_its_name_without_a_key`](../crates/hiewbie/src/terminal/branch_form_tests.rs),
+[`a_relocation_gives_the_target_of_a_branch`](../crates/hiewbie-core/src/analysis/object_links_tests.rs),
+[`branches_of_every_machine_follow_the_relocations_of_an_object_file`](../crates/hiewbie-plugin/src/tests/isa.rs),
+and for eBPF at 80×25 and 100×35
+[`ebpf_code_follows_jumps_and_calls_in_images_and_object_files`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 
 ## DEC-12
 

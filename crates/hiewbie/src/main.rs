@@ -2293,11 +2293,7 @@ fn write_disassembly<S: ByteSource>(
         for byte in row.instruction.bytes() {
             write!(output, "{byte:02X}")?;
         }
-        write!(
-            output,
-            "  {}",
-            terminal::escaped_text(&row.instruction.display_text())
-        )?;
+        write!(output, "  {}", terminal::escaped_text(&row.linked_text()))?;
         if let Some(row_mode) = row.mode.filter(|&row_mode| row_mode != mode) {
             write!(output, " ; {row_mode}")?;
         }
@@ -2313,10 +2309,16 @@ fn write_disassembly<S: ByteSource>(
                 slot.get()
             )?;
         }
-        if let Some(target) = row.code_destination() {
+        // A row at its file offset has a target there, if the file has it.
+        let domain = if row.mapped { mapped_domain } else { "FO" };
+        if let Some(target) = row
+            .code_destination()
+            .filter(|_| row.mapped || !row.branch_outside_file)
+            .filter(|_| row.external_branch.is_none())
+        {
             write!(
                 output,
-                "  -> {mapped_domain} {:016X} ({})",
+                "  -> {domain} {:016X} ({})",
                 target.address.get(),
                 target.mode
             )?;

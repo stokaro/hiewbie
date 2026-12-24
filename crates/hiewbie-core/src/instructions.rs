@@ -6,6 +6,7 @@
 //! encodings and truncated tails. No inspected instruction is executed.
 
 use std::fmt::{self, Write};
+use std::ops::Range;
 use std::str::FromStr;
 
 use crate::formats::{Endian, VirtualAddress};
@@ -32,9 +33,9 @@ pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
 
 pub(crate) use x86::{
-    X86ReferenceOperands, scan_dos_references, scan_linear_references, scan_ne_references,
-    scan_netware_references, scan_pe_import_slot_references, scan_references, x86_assembly_source,
-    x86_flat_span_fits, x86_stored_vex_length_variant,
+    X86Branch, X86ReferenceOperands, scan_dos_references, scan_linear_references,
+    scan_ne_references, scan_netware_references, scan_pe_import_slot_references, scan_references,
+    x86_assembly_source, x86_flat_span_fits, x86_stored_vex_length_variant,
 };
 
 #[cfg(test)]
@@ -442,6 +443,37 @@ impl DecodedInstruction {
 
     pub fn bytes(&self) -> &[u8] {
         &self.bytes[..self.length.min(MAX_ROW_BYTES)]
+    }
+
+    /// Where the text of a branch has its target, in bytes. The target is the
+    /// last operand of every branch.
+    pub(crate) fn branch_text(&self, target: VirtualAddress) -> Option<Range<usize>> {
+        let text = self.text.as_str();
+        if self.operand_spans.is_empty() {
+            return text.rmatch_indices("0x").find_map(|(start, _)| {
+                let digits = &text[start + 2..];
+                let length = digits
+                    .find(|next: char| !next.is_ascii_hexdigit())
+                    .unwrap_or(digits.len());
+                let number = u64::from_str_radix(&digits[..length], 16).ok()?;
+                (number == target.get()).then_some(start..start + 2 + length)
+            });
+        }
+        let byte = |index| {
+            let at = text.char_indices().nth(index);
+            at.map_or(text.len(), |at| at.0)
+        };
+        self.operand_spans
+            .iter()
+            .rev()
+            .filter(|span| span.role == OperandRole::Address)
+            .map(|span| byte(span.start)..byte(span.end))
+            .find(|at| {
+                let written = text
+                    .get(at.clone())
+                    .and_then(crate::analysis::written_address);
+                written == Some(target.get())
+            })
     }
 }
 
