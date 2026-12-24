@@ -491,6 +491,7 @@ fn bind(
         }
         match operand {
             Operand::Register(register) => {
+                let register = selector_register(source.mnemonic, index, kind, register);
                 if !register_matches(kind, register) {
                     return Err(BindError::Mismatch);
                 }
@@ -520,6 +521,24 @@ fn bind(
         }
     }
     Ok(branch)
+}
+
+/// LAR and LSL read a 16-bit selector in every operand size. Decode shows it as
+/// a 16-bit register, and the encoding is the one of the full register.
+fn selector_register(mnemonic: Mnemonic, index: u32, kind: Kind, register: Register) -> Register {
+    if index == 1
+        && matches!(mnemonic, Mnemonic::Lar | Mnemonic::Lsl)
+        && matches!(kind, Kind::r32_or_mem | Kind::r64_or_mem)
+        && register.is_gpr16()
+    {
+        if kind == Kind::r32_or_mem {
+            register.full_register32()
+        } else {
+            register.full_register()
+        }
+    } else {
+        register
+    }
 }
 
 fn register_matches(kind: Kind, register: Register) -> bool {

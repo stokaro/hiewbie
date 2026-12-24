@@ -1558,6 +1558,62 @@ fn hiew_group_opcode_rows_keep_the_observed_modrm_boundary() {
     }
 }
 
+/// Rows of the opcode sweep that hiewbie shows otherwise on purpose. HIEW
+/// 8.63 applies the operand-size prefix to a near branch in 64-bit code, which
+/// Intel processors ignore, and widens MOVSXD without REX.W and the port
+/// registers with it (X86-SDM-3).
+fn differs_from_hiew_on_purpose(long: bool, input: &[u8]) -> bool {
+    long && matches!(
+        input,
+        [0x63, ..]
+            | [0x66, 0x63 | 0xe8 | 0xe9, ..]
+            | [0x66, 0x0f, 0x80..=0x8f, ..]
+            | [0x48, 0xe5 | 0xe7 | 0xed | 0xef, ..]
+    )
+}
+
+#[test]
+fn hiew_opcode_sweep_keeps_the_observed_boundaries_and_names() {
+    let mut different = Vec::new();
+    let mut rows = 0;
+    for row in include_str!("../../../../tests/fixtures/x86-opcodes-hiew-8.63.tsv").lines() {
+        if row.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = row.split('\t').collect();
+        let [bits, address, encoding, shown, expected] = fields.as_slice() else {
+            panic!("malformed fixture row: {row}");
+        };
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let mut bytes = [0x90; 16];
+        for (index, value) in bytes.iter_mut().take(encoding.len() / 2).enumerate() {
+            *value = u8::from_str_radix(&encoding[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let address = VirtualAddress::new(u64::from_str_radix(address, 16).unwrap());
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            cpu: None,
+            arm_revision: None,
+        };
+        let decoded = decode_in_profile(&bytes, address, profile, Endian::Little).unwrap();
+        let span: String = decoded
+            .bytes()
+            .iter()
+            .map(|byte| format!("{byte:02X}"))
+            .collect();
+        let text = decoded.mask_text(mode, false);
+        let text = text.split(" ; -^").next().unwrap_or_default();
+        rows += 1;
+        let same = span == *shown && text == *expected;
+        if same == differs_from_hiew_on_purpose(mode == DecodeMode::X86_64, &bytes) {
+            different.push(format!("{row}: {span} {text}"));
+        }
+    }
+    assert_eq!(rows, 7416);
+    assert!(different.is_empty(), "{}\n{different:#?}", different.len());
+}
+
 #[test]
 fn hiew_fp_predicate_keeps_the_rip_relative_reference() {
     let bytes = [0xc5, 0xe8, 0xc2, 0x0d, 0x04, 0, 0, 0, 0xff];

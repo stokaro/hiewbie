@@ -127,6 +127,47 @@ mnemonic and the full encoded length for addressing. The sampled XSAVE and
 XRSTOR forms consume the complete memory operand and show `#UD()`.
 The portable adapter interprets valid modern encodings using iced-x86.
 
+### Opcode sweep
+
+The [opcode corpus](../tests/fixtures/x86-opcodes-hiew-8.63.tsv) captures 7,416
+rows of licensed HIEW 8.63 at 100×120 on the Windows console, 3,626 in 32-bit
+and 3,790 in 64-bit Decode. A generated PE image holds each one-byte and
+two-byte opcode in its own 16-byte slot, padded with NOPs. Every opcode has a
+register and a memory form. The one-byte map is also captured with `66`, and
+with REX.W in 64-bit mode. The two-byte map is captured with `66`, `F2` and
+`F3`. The selectors of the ModR/M groups and the register forms of `0F 01` are
+included. The core test compares the byte span and the whole text of each row.
+
+The interactive profile follows these observations:
+
+- Conditions are `jc`, `jnc`, `jz`, `jnz`, and the same suffixes for `setcc`
+  and `cmovcc`. `D6` is `setalc`. The assembler accepts these names and the
+  usual aliases.
+- An undefined opcode is `#UD`. The row holds the prefixes and the whole
+  opcode, two bytes for `0F xx` and three for `0F 38 xx` and `0F 3A xx`. UD0 and
+  the VIA PadLock groups `0F A6` and `0F A7` are `#UD` as well. A register in
+  the place of a required memory operand is `#UD(mod)`, and an opcode that
+  64-bit mode removed is `#UD(64)`.
+- A prefix that changes nothing has no name in the row: the operand size of a
+  stack operation or a return, and BND or a repeat before a branch or a
+  return. `66 90` and `F2 90` are `nop`, and `F3 0F 09` is `wbinvd`.
+- GETSEC, EMMS and MOVNTI ignore `66`, `F2` and `F3`. PMOVMSKB, MASKMOVQ,
+  MOVDQ2Q and MOVQ2DQ read a memory ModR/M as a register.
+- LAR and LSL show a 16-bit selector register. A move to a segment register
+  shows the encoded width of its source. The port of OUT has the same character
+  comment as the port of IN.
+
+Portable disassembly keeps the iced-x86 names and rejections.
+
+Three groups of the 64-bit rows differ on purpose, and the core test checks
+that they still do:
+
+| Bytes | HIEW 8.63 | hiewbie | Reason |
+| --- | --- | --- | --- |
+| `66 E8`, `66 E9`, `66 0F 80`–`66 0F 8F` | 16-bit displacement | 32-bit displacement | Intel processors ignore the prefix here. [Intel JMP instruction semantics](https://cdrdv2-public.intel.com/868140/253666-089-sdm-vol-2a.pdf#page=614) |
+| `63` without REX.W | `movsxd rax,ecx` | `movsxd eax,ecx` | Without REX.W the destination has 32 bits, or 16 with `66`. |
+| `48 E5`, `48 E7`, `48 ED`, `48 EF` | `in rax,dx` | `in eax,dx` | Port input and output have no 64-bit form. |
+
 ### x87 boundaries and operands
 
 The [opcode corpus](../tests/fixtures/x87-opcodes-hiew-8.63.tsv) captures 1,968

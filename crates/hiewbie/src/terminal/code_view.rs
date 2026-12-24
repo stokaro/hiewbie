@@ -333,7 +333,7 @@ impl<S: ByteSource> Ui<S> {
             // HIEW 8.63 writes a comment in place of the separator.
             if comment.is_none()
                 && context.mode.is_some_and(DecodeMode::is_x86)
-                && ends_procedure(&row.instruction)
+                && ends_procedure(&row.instruction, context.mode)
             {
                 instruction.extend([Span::raw(" ; "), Span::raw(PROCEDURE_SEPARATOR)]);
             }
@@ -882,20 +882,10 @@ fn ne_far_target(instruction: &DecodedInstruction, offsets: CodeOffsets<'_>) -> 
     matches!(offsets, CodeOffsets::Virtual).then_some((target >> 16, target & 0xffff))
 }
 
-/// Whether a decoded x86 row ends a procedure, judged on the backend text.
-fn ends_procedure(instruction: &DecodedInstruction) -> bool {
-    if instruction.status != DecodeStatus::Decoded {
-        return false;
-    }
-    let text = instruction.text.as_str();
-    let text = ["data16 ", "data32 ", "data64 "]
-        .into_iter()
-        .find_map(|prefix| text.strip_prefix(prefix))
-        .unwrap_or(text);
-    matches!(
-        text.split(' ').next(),
-        Some("ret" | "iret" | "iretd" | "iretq")
-    )
+/// Whether a decoded x86 row ends a procedure.
+fn ends_procedure(instruction: &DecodedInstruction, mode: Option<DecodeMode>) -> bool {
+    instruction.status == DecodeStatus::Decoded
+        && X86Spelling::new(instruction, mode).ends_procedure()
 }
 
 fn import_label(symbol: &Symbol) -> String {

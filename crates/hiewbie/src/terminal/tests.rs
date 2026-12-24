@@ -10104,6 +10104,28 @@ fn decode_follows_the_intel_sdm_where_hiew_8_63_differs() {
 }
 
 #[test]
+fn a_prefixed_return_ends_its_procedure_like_a_plain_one() {
+    let separator = "retn         ; -^-^-^-^-^-^-^-^-^-^-^-^-^-^-^-";
+    for (input, name) in [
+        (&[0xc3][..], "C3"),
+        (&[0x66, 0xc3], "66C3"),
+        (&[0xf2, 0xc3], "F2C3"),
+        (&[0xf3, 0xc3], "F3C3"),
+    ] {
+        let mut bytes = input.to_vec();
+        bytes.extend([0x90; 8]);
+        let mut ui = ui(&bytes);
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        let output = screen(&mut ui, 100, 25);
+        let row: String = output.lines().nth(1).unwrap().chars().skip(12).collect();
+        let row: Vec<_> = row.split_whitespace().collect();
+        let expected: Vec<_> = separator.split_whitespace().collect();
+        assert_eq!((row[0], &row[1..]), (name, &expected[..]));
+    }
+}
+
+#[test]
 fn string_instructions_have_no_operands_like_the_windows_reference() {
     for record in include_str!("../../../../tests/fixtures/x86-string-hiew-8.63.tsv").lines() {
         if record.starts_with('#') {
