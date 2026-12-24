@@ -807,7 +807,9 @@ impl FileSession {
                     .filter(|_| !panel && dialog.alternate_field_available())
                     .map(alternate::AlternateOpen::caret_mode),
             )?;
-            terminal.draw(|frame| dialog.render_over(frame, ui, self, &current))?;
+            guard.draw(terminal, |frame| {
+                dialog.render_over(frame, ui, self, &current)
+            })?;
             let action = loop {
                 let event = guard.wait_for_input()?;
                 if dialog.held.track(&event) {

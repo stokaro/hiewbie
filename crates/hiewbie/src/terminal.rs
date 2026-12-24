@@ -85,6 +85,7 @@ mod text_patch;
 mod text_ruler;
 mod text_view;
 mod transform;
+mod typeahead;
 mod wildcard_filter;
 #[cfg(windows)]
 mod windows_cursor;
@@ -751,7 +752,7 @@ fn run_session(
             deferred_input.discard_presses(&mut scan_events);
             guard.require_fresh_key();
         }
-        let completed = terminal.draw(|frame| ui.render(frame))?;
+        let completed = guard.draw(&mut terminal, |frame| ui.render(frame))?;
         if !input_caret {
             guard.set_input_caret(None)?;
         }

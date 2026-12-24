@@ -449,9 +449,10 @@ and the profile stores the absolute path. A Windows absolute or UNC value
 is preserved during cross-platform migration. Importing the directory grants
 and runs no module; the ordinary per-file HEM consent remains mandatory.
 
-`KbdFlush=On` or `--kbd-flush on` discards already queued ordinary keypresses
-after processing a key, using the terminal event queue. A lone key still
-works normally. Escape, Ctrl+C, key releases, mouse, focus, resize, and
+`KbdFlush=On` or `--kbd-flush on` discards the ordinary keypresses that are
+queued when the frame after a key is ready, using the terminal event queue. The
+terminal gets the frame after that, so a key that you press when you see it is
+never discarded. A lone key still works normally. Escape, Ctrl+C, key releases, mouse, focus, resize, and
 bracketed paste remain available. No global keyboard state is polled.
 `KbdFlush=Off` preserves typeahead and is recommended for keyboard replay.
 This provides buffered-key behavior with the terminal's own event granularity.
