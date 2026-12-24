@@ -11,6 +11,9 @@ use std::{
 #[path = "../../../tests/fixtures/aarch64_images.rs"]
 mod aarch64_images;
 
+#[path = "../../../tests/fixtures/coff_objects.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod coff_objects;
 #[path = "../../../tests/fixtures/object_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod object_images;
@@ -416,6 +419,52 @@ fn disassembly_of_an_object_file_follows_its_relocations() {
         ],
         "{listing}"
     );
+}
+
+#[test]
+fn a_coff_object_is_identified_and_disassembled() {
+    use coff_objects::{code_section, coff_object, external_symbol, first_section};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("object.obj");
+    // bl Far, b Near, ret
+    let code = [0, 0, 0, 0x94, 0, 0, 0, 0x14, 0xc0, 0x03, 0x5f, 0xd6];
+    let sections = [
+        code_section(b".text", &code, &[(0, 0, 3), (4, 1, 3)]),
+        code_section(b".text$near", &[0xc0, 0x03, 0x5f, 0xd6], &[]),
+    ];
+    let symbols = [
+        external_symbol(b"Far", 0, 0),
+        external_symbol(b"Near", 2, 0),
+    ];
+    for big in [false, true] {
+        let image = coff_object(0xaa64, big, &sections, &symbols);
+        fs::write(&path, &image).unwrap();
+        let start = first_section(big, 2);
+        let listing = text(&invoke(
+            &path,
+            &["--disassemble", "--offset", &format!("{start:X}")],
+        ));
+        assert!(listing.contains("Profile: aarch64; little-endian"));
+        assert!(listing.contains("Image: COFF object; declared AArch64"));
+        let target = start + 12;
+        for row in [
+            "00000094  bl Far\n".to_owned(),
+            format!("00000014  b 0x{target:x}  -> FO {target:016X} (aarch64)\n"),
+        ] {
+            assert!(listing.contains(&row), "{row}\n{listing}");
+        }
+        let identity = text(&invoke(&path, &["--identify"]));
+        for row in [
+            "  Format      COFF object\n",
+            "  Kind        object file\n",
+            "  Machine     AArch64\n",
+            "  Sections    2\n",
+        ] {
+            assert!(identity.contains(row), "{row}\n{identity}");
+        }
+        assert_eq!(fs::read(&path).unwrap(), image);
+    }
 }
 
 #[test]

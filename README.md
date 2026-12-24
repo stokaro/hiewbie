@@ -310,6 +310,7 @@ visible rows. The headless listing reports each instruction individually.
 | Input | Selected current capabilities |
 | --- | --- |
 | PE32 / PE32+ | Headers, mappings, entry, ordinary name/ordinal imports and exports, explicit forwarders |
+| COFF objects | `.obj` and `.o` files of MSVC, clang-cl and MinGW, also in the `/bigobj` form: sections, symbols, and branches that follow their relocations |
 | ELF32 / ELF64 | Extended numbering; program/section records, section-backed `SYMTAB`/`DYNSYM`, REL/RELA scalar relocations and RELR in either byte order ([scope and bounds](docs/elf-structures.md)) |
 | Mach-O32 / Mach-O64 | Every load-command record, section flags/ranges, `LC_MAIN` and baseline `LC_UNIXTHREAD` entries, `SG_HIGHVM`, section relocations and `LC_SYMTAB`/nlist in either byte order |
 | Universal Mach-O | Fat32/fat64 tables, explicit `--slice N` or header-dialog selection; indices start at zero |

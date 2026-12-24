@@ -35,6 +35,12 @@ pub(super) fn is_te(image: &Executable) -> bool {
     )
 }
 
+/// A TE image, or a COFF object file. An object has the same keys and the
+/// same table of sections, and its header window has the first rows of PE's.
+pub(super) fn is_te_or_object(image: &Executable) -> bool {
+    is_te(image) || image.coff_object().is_some()
+}
+
 /// One ObjTbl row: a section header and the region it maps. PE uses it for
 /// the rows of a tolerant reading.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -81,6 +87,18 @@ pub(super) fn sections(image: &Executable) -> Vec<TeSection> {
                 }
             })
             .collect();
+    }
+    if image.coff_object().is_some() {
+        let rows = image.pe_sections().iter().map(|section| TeSection {
+            name: section.name.clone(),
+            virtual_size: Cell::Value(section.virtual_size),
+            rva: Cell::Value(section.rva.get()),
+            raw_size: Cell::Value(section.raw_size),
+            pointer: Cell::Value(section.raw_offset.get()),
+            flags: Cell::Value(section.characteristics.into()),
+            region: None,
+        });
+        return rows.collect();
     }
     let count = cell(image, "TE.NumberOfSections")
         .and_then(|count| count.value())
@@ -142,6 +160,13 @@ pub(super) fn has_section_table(image: &Executable) -> bool {
 
 /// The ObjTbl row whose file bytes contain the cursor.
 pub(super) fn current_section(image: &Executable, cursor: FileOffset) -> Option<usize> {
+    if image.coff_object().is_some() {
+        return (0..image.pe_sections().len()).find(|&index| {
+            image
+                .coff_section_bytes(index)
+                .is_some_and(|bytes| bytes.contains(cursor))
+        });
+    }
     sections(image).iter().position(|section| {
         section
             .region

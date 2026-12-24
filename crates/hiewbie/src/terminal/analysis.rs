@@ -640,7 +640,7 @@ fn metadata_bindings(has_entry: bool) -> [Binding<AnalysisAction>; 7] {
 /// The formats whose Fields page is HIEW's field list (UX register HDR-01).
 fn uses_field_list(image: &Executable) -> bool {
     pe_header::is_pe(image)
-        || te_header::is_te(image)
+        || te_header::is_te_or_object(image)
         || portable_header::is_elf(image)
         || portable_header::is_macho(image)
         || image.dos.is_some()
@@ -652,6 +652,36 @@ fn uses_field_list(image: &Executable) -> bool {
 /// Why a page that needs the checked image is gray over a tolerant reading
 /// (UX register HDR-05).
 const UNCHECKED_HEADER: &str = "The header failed its checks; the status row says why";
+
+/// The keys over the header of a COFF object file, which HIEW 8.63 does not
+/// recognize. They are where the ELF and TE headers have the same tables.
+fn object_header_bindings(image: &Executable) -> [Binding<AnalysisAction>; 7] {
+    use AnalysisAction::{Entry, Page, Timestamp};
+    use AnalysisPage::{Fields, Imports, Regions, Symbols};
+    let symbols = image
+        .coff_object()
+        .is_some_and(|object| object.has_symbols());
+    let missing = "This file has no symbol table";
+    [
+        ANALYSIS_HELP,
+        Binding::new(5, "Entry", Entry)
+            .documented("Follow the checked file-backed entry point")
+            .disabled_if(true, "An object file has no entry point"),
+        Binding::new(6, "ObjTbl", Page(Regions)).documented("List the section headers"),
+        Binding::new(7, "Import", Page(Imports))
+            .documented("List the symbols that other files define")
+            .disabled_if(!symbols, missing),
+        Binding::new(8, "SymTbl", Page(Symbols))
+            .documented("List the stored symbol table entries")
+            .disabled_if(!symbols, missing),
+        Binding::new(4, "Fields", Page(Fields))
+            .modified(KeyModifiers::ALT)
+            .documented("Browse header fields and their backing bytes"),
+        Binding::new(9, "UTC", Timestamp)
+            .modified(KeyModifiers::ALT)
+            .documented("Toggle UTC timestamp display"),
+    ]
+}
 
 /// HIEW 8.63 TE header keys. Hiewbie's own pages move to Alt and the free F9.
 /// Over a tolerant reading (HDR-05) only the keys whose structures are stored
@@ -2643,7 +2673,7 @@ impl<S: ByteSource> Ui<S> {
                 .as_ref()
                 .and_then(pe_edit::PeEdit::sections)
                 .map_or(executable.pe_sections().len(), |edit| edit.table.len()),
-            AnalysisPage::Regions if te_header::is_te(executable) => {
+            AnalysisPage::Regions if te_header::is_te_or_object(executable) => {
                 te_header::sections(executable).len()
             }
             AnalysisPage::TeSectionFlags => te_header::sections(executable).len(),
@@ -3006,9 +3036,12 @@ impl<S: ByteSource> Ui<S> {
                 )
             });
         }
-        if te_header::is_te(image) {
+        if te_header::is_te_or_object(image) {
             let topic = HelpTopic::ExecutableMetadata(page);
             return Some(match page {
+                AnalysisPage::Overview if image.coff_object().is_some() => {
+                    use_bindings(&object_header_bindings(image), Bar::TwelveSlots, topic)
+                }
                 AnalysisPage::Overview => {
                     use_bindings(&te_header_bindings(image), Bar::TwelveSlots, topic)
                 }
@@ -3503,7 +3536,7 @@ impl<S: ByteSource> Ui<S> {
                 AnalysisPage::Regions if pe_header::is_pe(image) => {
                     pe_header::current_section(image, cursor)
                 }
-                AnalysisPage::Regions if te_header::is_te(image) => {
+                AnalysisPage::Regions if te_header::is_te_or_object(image) => {
                     te_header::current_section(image, cursor)
                 }
                 AnalysisPage::Regions => image
@@ -3541,7 +3574,7 @@ impl<S: ByteSource> Ui<S> {
                         dialog.page == AnalysisPage::Overview
                             && (portable_header::is_elf(image)
                                 || portable_header::is_macho(image)
-                                || te_header::is_te(image))
+                                || te_header::is_te_or_object(image))
                     })
                     .map(|image| image.notes.iter().map(|note| escaped_text(note)).collect())
                     .unwrap_or_default();
@@ -4107,7 +4140,10 @@ impl<S: ByteSource> Ui<S> {
         };
         let is_pe = self.editor.executable().is_some_and(pe_header::is_pe);
         let inspected = self.editor.header_inspection().is_some();
-        let is_te = self.editor.executable().is_some_and(te_header::is_te)
+        let is_te = self
+            .editor
+            .executable()
+            .is_some_and(te_header::is_te_or_object)
             || (inspected
                 && self
                     .editor
@@ -4320,7 +4356,7 @@ impl<S: ByteSource> Ui<S> {
             && self.editor.executable().is_some_and(|image| {
                 portable_header::is_elf(image)
                     || portable_header::is_macho(image)
-                    || (te_header::is_te(image)
+                    || (te_header::is_te_or_object(image)
                         && matches!(
                             dialog.page,
                             AnalysisPage::Overview
@@ -4698,14 +4734,18 @@ impl<S: ByteSource> Ui<S> {
                     }
                 }
                 AnalysisPage::Regions if count > 0 && is_te => {
-                    let region = self.editor.executable().and_then(|image| {
-                        te_header::sections(image)
-                            .get(dialog.selected)
-                            .and_then(|section| section.region)
+                    let selected = dialog.selected;
+                    let target = self.editor.executable().and_then(|image| {
+                        if image.coff_object().is_some() {
+                            let bytes = image.coff_section_bytes(selected)?;
+                            return Some(Command::GotoFileTarget(bytes.offset));
+                        }
+                        let sections = te_header::sections(image);
+                        Some(Command::GotoRegion(sections.get(selected)?.region?))
                     });
-                    if let Some(region) = region {
+                    if let Some(target) = target {
                         close = self.analysis_dispatch(
-                            Command::GotoRegion(region),
+                            target,
                             "Moved to the selected section's file bytes",
                         );
                     }
@@ -5134,12 +5174,21 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::Overview | AnalysisPage::Regions | AnalysisPage::TeSectionFlags
         ) && let Some(image) = self
             .page_image(dialog.page)
-            .filter(|image| te_header::is_te(image))
+            .filter(|image| te_header::is_te_or_object(image))
         {
-            te_header::render_header(frame, area, image, decoder);
-            if dialog.page != AnalysisPage::Overview {
-                let cursor = self.editor.cursor();
-                te_header::render_sections(frame, area, image, dialog.selected, cursor);
+            let (cursor, selected) = (self.editor.cursor(), dialog.selected);
+            let table = dialog.page != AnalysisPage::Overview;
+            if image.coff_object().is_some() {
+                pe_header::render_summary(frame, area, image, dialog.timestamp_utc, decoder);
+                if table {
+                    let outside = te_header::current_section(image, cursor).is_none();
+                    pe_header::render_sections(frame, area, image, selected, outside, None);
+                }
+            } else {
+                te_header::render_header(frame, area, image, decoder);
+                if table {
+                    te_header::render_sections(frame, area, image, selected, cursor);
+                }
             }
             if dialog.page == AnalysisPage::TeSectionFlags
                 && let Some(flags) = te_header::sections(image)

@@ -169,6 +169,7 @@ fn summary_rows(image: &Executable, utc: bool) -> Vec<[SummaryCell; 2]> {
         (format!("{text}]"), invalid)
     };
     let stamp = show("COFF.TimeDateStamp", &|raw| timestamp(raw, utc), 8);
+    let object = image.coff_object().is_some();
     let mut rows = vec![
         [
             cell_of("Count of sections", decimal("COFF.NumberOfSections")),
@@ -178,6 +179,25 @@ fn summary_rows(image: &Executable, utc: bool) -> Vec<[SummaryCell; 2]> {
             cell_of("Symbol table", symbols),
             cell_of(if utc { "UTC" } else { "" }, stamp),
         ],
+    ];
+    if object {
+        rows.push(if cell(image, "BigObj.Version").is_some() {
+            [
+                cell_of("Object version", hex("BigObj.Version", 4)),
+                cell_of("Flags", hex("BigObj.Flags", 8)),
+            ]
+        } else {
+            [
+                cell_of(
+                    "Size of optional header",
+                    hex("COFF.SizeOfOptionalHeader", 4),
+                ),
+                cell_of("Flags", hex("COFF.Characteristics", 4)),
+            ]
+        });
+        return rows;
+    }
+    rows.extend([
         [
             cell_of(
                 "Size of optional header",
@@ -241,7 +261,7 @@ fn summary_rows(image: &Executable, utc: bool) -> Vec<[SummaryCell; 2]> {
             cell_of("Section alignment", hex("Optional.SectionAlignment", 8)),
             cell_of("File alignment", hex("Optional.FileAlignment", 8)),
         ],
-    ];
+    ]);
     if wide {
         rows.extend([
             [
@@ -395,6 +415,9 @@ fn overlay_text(end: u64, len: u64) -> String {
 /// The bytes after the last stored section, as HIEW 8.63 reports them.
 /// HIEW rounds each stored size up to the file alignment first.
 fn overlay_row(image: &Executable) -> Option<OverlayRow> {
+    if image.coff_object().is_some() {
+        return None;
+    }
     if image.inspection.is_some() {
         return inspected_overlay_row(image);
     }

@@ -18,6 +18,8 @@
     { "id": "format.macho.executable", "category": "format", "status": "limited" },
     { "id": "format.macho.object", "category": "format", "status": "limited" },
     { "id": "format.te", "category": "format", "status": "limited" },
+    { "id": "format.coff", "category": "format", "status": "limited",
+      "modes": ["coff32", "coff64"], "byte_orders": ["little"] },
     { "id": "references.aarch64", "category": "references", "status": "limited",
       "modes": ["aarch64"], "byte_orders": ["little"] },
     { "id": "references.arm", "category": "references", "status": "limited",

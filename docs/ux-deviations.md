@@ -3641,6 +3641,26 @@ function keeps its number there, as in HIEW 8.63. Alt+F11 shows all numbers.
 names of non-functions in the code without a screen. Tests: [Decode
 names](../crates/hiewbie/src/terminal/code_names_tests.rs).
 
+### HDR-33
+
+**Pending** ([#1269](https://github.com/stokaro/hiewbie/issues/1269)). Open an
+object file of MSVC, clang-cl or MinGW, with the extension `.obj` or `.o`. HIEW
+8.63 does not recognize it
+([observation](reference/hiew-8.63.md#coff-object-files)). It shows raw bytes,
+Decode starts in x86-16, and F8 reads the first bytes as an MZ header.
+
+Hiewbie reads the COFF object and its `/bigobj` form. The title shows `COFF`, and
+Decode uses the machine of the header. The addresses are file offsets, as in ELF
+object files. F8 opens the PE header window with the three rows that an object
+has. F6 ObjTbl lists the sections in HIEW's section table, F7 Import the symbols
+of other files, and F8 SymTbl all symbols. F5 Entry is gray, because an object
+has no entry point. Branches follow the relocation table
+([DEC-11](#dec-11)).
+
+An object has no signature. A file is read as one only when its header, section
+table and symbol table agree, so other files stay raw. Tests: [COFF
+objects](../crates/hiewbie/src/terminal/coff_object_tests.rs).
+
 ## x86 Decode against the Intel SDM
 
 The [raw-row comparison](evidence/hiew-8.63-windows-x86-raw-rows.json) of

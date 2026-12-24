@@ -2718,6 +2718,18 @@ file. F2 explains the selected section's characteristics and Enter goes to
 its first byte. Fields and Import are on Alt+F4 and Alt+F7, and F9 lists
 exports.
 
+A COFF object file, as MSVC, clang-cl and MinGW write it, opens with `COFF` in
+the title ([HDR-33](ux-deviations.md#hdr-33)). The same is true of the `/bigobj`
+form. An object has no addresses yet, so all rows show file offsets. F8 opens the
+PE header window with the rows of the COFF header. F6 ObjTbl lists the sections,
+and Enter goes to the bytes of a section. `.bss` has none. F7 lists the symbols
+that other files define, and F8 all symbols. F5 is gray, because an object has no
+entry point. Alt+F4 lists the header fields, and Alt+F9 toggles UTC. The first
+4,095 sections are listed, and a branch in a later one shows `X`.
+
+An object file has no signature. A file whose tables do not agree with its
+header stays raw. Members of `.lib` files are not listed.
+
 A file that starts with `VZ` but whose TE header fails its checks keeps the TE
 window ([HDR-05](ux-deviations.md#hdr-05)). The window shows what the file
 stores: `??` marks each byte past the end of the file, a value that fails its
@@ -3651,7 +3663,7 @@ Rows without a virtual address, as after the last section of a PE file, count
 from the file offset. HIEW 8.63 marks each direct branch there with `X`. A
 destination in a section shows its virtual address.
 
-In an ELF or Mach-O object file, a branch leads to its target after linking.
+In an ELF, COFF or Mach-O object file, a branch leads to its target after linking.
 This is the same for each architecture, x86 and ARM included
 ([DEC-11](ux-deviations.md#dec-11)):
 

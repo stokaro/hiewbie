@@ -2771,6 +2771,14 @@ no key. In x86-64 HIEW read a 16-bit displacement after prefix 66. hiewbie
 follows the Intel manual, where the prefix is ignored and the displacement has
 32 bits.
 
+### COFF object files
+
+Licensed HIEW 8.63 ran on Windows at 80×25 on 2026-12-24 with four generated COFF
+object files, for x86-32, x86-64, ARM and ARM64. It recognized none of them. Each
+opened as a raw file with eight-digit offsets. Decode started in x86-16, and `1`
+and F12 did nothing there. F8 opened the window for a raw MZ header, which showed
+the machine number in the row `Signature`, as in `8664`.
+
 ### Scrolling up in x86 Decode
 
 For [#1147](https://github.com/stokaro/hiewbie/issues/1147), the Windows

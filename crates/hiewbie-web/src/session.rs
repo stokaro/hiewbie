@@ -6436,6 +6436,11 @@ mod isa_images;
 mod descriptor_images;
 
 #[cfg(test)]
+#[path = "../../../tests/fixtures/coff_objects.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod coff_objects;
+
+#[cfg(test)]
 #[path = "../../../tests/fixtures/object_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod object_images;
@@ -7017,6 +7022,40 @@ mod tests {
             assert_eq!(count(" X  "), usize::from(machine == 62), "{machine}");
             assert_eq!(count("far\\x01"), 1, "{machine}");
             assert_eq!(frame.branches.len(), keys, "{machine}");
+        }
+    }
+
+    #[test]
+    fn browser_follows_branches_of_coff_objects() {
+        use super::coff_objects::{code_section, coff_object, external_symbol, first_section};
+        // call far, call near, ret
+        let code = [0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xc3];
+        let sections = [
+            code_section(b".text", &code, &[(1, 0, 4), (6, 1, 4)]),
+            code_section(b".text$near", &[0xc3], &[]),
+        ];
+        let symbols = [
+            external_symbol(b"far", 0, 0),
+            external_symbol(b"near", 2, 0),
+        ];
+        for big in [false, true] {
+            let image = coff_object(0x8664, big, &sections, &symbols);
+            let start = first_section(big, 2);
+            let mut session = Session::new(MemorySource::new(image));
+            session.request(Request::Goto {
+                input: format!("{start:X}"),
+            });
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            let frame = session.frame();
+            assert!(frame.profile.starts_with("x86-64"), "{}", frame.profile);
+            let text: Vec<String> = frame
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect();
+            assert!(text[0].contains("far"), "{text:#?}");
+            assert!(!text[0].contains(" X  "), "{text:#?}");
+            assert_eq!(frame.branches.len(), 1, "{text:#?}");
         }
     }
 

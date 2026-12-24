@@ -1493,7 +1493,7 @@ fn corrupt_optional_tables_keep_independent_records_and_precise_notes() {
         (
             f::COFF + 40,
             1,
-            "PE COFF long name is outside its string table",
+            "COFF long name is outside its string table",
         ),
     ] {
         let mut bytes = f::image(64, false);

@@ -3,6 +3,8 @@
 
 use super::{dos_fixture, dyld_fixture, netware_fixture, pe_loader};
 
+#[path = "../../../tests/fixtures/coff_objects.rs"]
+mod coff_objects;
 #[path = "../../../tests/fixtures/elf_compression.rs"]
 mod compression_fixture;
 #[path = "../../../tests/fixtures/elf_structures.rs"]
@@ -133,6 +135,46 @@ fn macho() -> Vec<u8> {
     put64(&mut bytes, 0x308, 0x1_0000_0200);
     bytes[0x310..0x318].copy_from_slice(b"\0_entry\0");
     bytes
+}
+
+/// A long name for a section and a symbol, a section without bytes, and a
+/// symbol of another file.
+fn coff_object(machine: u16, big: bool, branch: u16) -> Vec<u8> {
+    use coff_objects::{
+        CoffSection, CoffSymbol, DATA, ZERO_DATA, code_section, external_symbol, first_section,
+    };
+    let relocations = [(0, 2, branch), (4, 1, branch)];
+    let sections = [
+        code_section(b".text", &[0; 8], &relocations),
+        CoffSection {
+            name: b".debug$S_function",
+            data: &[1, 2, 3, 4],
+            size: 4,
+            flags: DATA,
+            relocations: &[],
+        },
+        CoffSection {
+            name: b".bss",
+            data: &[],
+            size: 64,
+            flags: ZERO_DATA,
+            relocations: &[],
+        },
+    ];
+    let symbols = [
+        external_symbol(b"Start", 1, 0),
+        CoffSymbol {
+            name: b"a_long_static_name",
+            value: 2,
+            section: 2,
+            kind: 0,
+            class: 3,
+        },
+        external_symbol(b"External", 0, 0),
+    ];
+    let image = coff_objects::coff_object(machine, big, &sections, &symbols);
+    assert!(image.len() as u64 > first_section(big, 3));
+    image
 }
 
 fn fat_macho() -> Vec<u8> {
@@ -532,6 +574,15 @@ pub fn seeds() -> Vec<Seed> {
         "macho-thread-thumb",
         macho_fixture::unix_thread(12, false, true),
     );
+    for (machine, branch) in [(0x14c, 0x14), (0x8664, 4), (0x1c4, 0x14), (0xaa64, 3)] {
+        for big in [false, true] {
+            add(
+                Target::FormatsSymbols,
+                &format!("coff-object-{machine:x}-big-{big}"),
+                coff_object(machine, big, branch),
+            );
+        }
+    }
     add(
         Target::FormatsSymbols,
         "macho-main",
@@ -979,6 +1030,23 @@ mod tests {
             let symbols = symbols::inspect(&mut document, &image).unwrap();
             assert!(!symbols.entries.is_empty());
         }
+    }
+
+    #[test]
+    fn coff_object_seeds_reach_sections_and_long_names() {
+        let mut found = 0;
+        for seed in super::seeds() {
+            if !seed.name.starts_with("coff-object-") {
+                continue;
+            }
+            let mut document = Document::new(MemorySource::new(seed.bytes));
+            let image = formats::inspect(&mut document, None).unwrap().unwrap();
+            assert_eq!(image.pe_sections()[1].name, ".debug$S_function");
+            let symbols = symbols::inspect(&mut document, &image).unwrap();
+            assert_eq!(symbols.entries[1].name, "a_long_static_name");
+            found += 1;
+        }
+        assert_eq!(found, 8);
     }
 
     #[test]

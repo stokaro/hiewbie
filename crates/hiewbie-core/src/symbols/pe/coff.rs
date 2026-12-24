@@ -1,19 +1,50 @@
-//! Classic 18-byte COFF symbol records embedded in a PE image.
+//! The symbol table of a COFF object file or of a PE image. A record has 18
+//! bytes, or 20 in a `/bigobj` file, where a section number has 32 bits.
+
+use std::ops::Range;
 
 use super::{LE, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at};
-use crate::ByteSource;
 use crate::file_text;
 use crate::formats::{Executable, FormatError, VirtualAddress};
 use crate::symbols::CoffAuxiliary;
+use crate::{ByteSource, FileOffset};
 
-const RECORD_SIZE: u64 = 18;
 const RAW_AUXILIARY: &str = "Raw auxiliary record";
 
 pub(super) struct Layout {
     pub(super) offset: u64,
     pub(super) count: u64,
-    pub(super) sections: u64,
-    pub(super) section_count: u16,
+    /// The end of the section table.
+    pub(super) headers: u64,
+    pub(super) section_count: u32,
+    /// The bytes of a record.
+    pub(super) record: u64,
+}
+
+/// The fields of a symbol record behind its name.
+struct Fields {
+    value: u32,
+    section: i32,
+    kind: u16,
+    class: u8,
+    auxiliaries: u8,
+}
+
+impl Fields {
+    fn read(record: &[u8]) -> Self {
+        let (section, rest) = if record.len() == 20 {
+            (u32_at(record, 12, LE) as i32, &record[16..])
+        } else {
+            (i32::from(u16_at(record, 12, LE) as i16), &record[14..])
+        };
+        Self {
+            value: u32_at(record, 8, LE),
+            section,
+            kind: u16_at(rest, 0, LE),
+            class: rest[2],
+            auxiliaries: rest[3],
+        }
+    }
 }
 
 pub(super) fn parse<S: ByteSource>(
@@ -22,55 +53,55 @@ pub(super) fn parse<S: ByteSource>(
     output: &mut SymbolTable,
     layout: Layout,
 ) -> Result<(), FormatError> {
-    let section_end = layout.sections + u64::from(layout.section_count) * 40;
-    if layout.offset < section_end {
-        return Err(reader.invalid("PE COFF symbol table overlaps image headers", layout.offset));
+    let size_of_record = layout.record;
+    if layout.offset < layout.headers {
+        return Err(reader.invalid("COFF symbol table overlaps image headers", layout.offset));
     }
-    reader.table(layout.offset, layout.count, RECORD_SIZE)?;
-    let strings = layout.offset + layout.count * RECORD_SIZE;
+    reader.table(layout.offset, layout.count, size_of_record)?;
+    let strings = layout.offset + layout.count * size_of_record;
     let size = u64::from(u32_at(&reader.read::<4>(strings)?, 0, LE));
-    if size < 4 {
-        return Err(reader.invalid(
-            "PE COFF string table is shorter than its size word",
-            strings,
-        ));
+    let object = image.coff_object().is_some();
+    // Some tools write 0 for the empty table of an object.
+    if size < 4 && !(object && size == 0) {
+        return Err(reader.invalid("COFF string table is shorter than its size word", strings));
     }
     reader.range(strings, size)?;
     let mut auxiliaries = Vec::new();
     let mut first_defect = None;
     let mut index = 0;
     while index < layout.count {
-        let at = layout.offset + index * RECORD_SIZE;
-        let fields = reader.read::<18>(at)?;
-        let declared_aux = u64::from(fields[17]);
+        let at = layout.offset + index * size_of_record;
+        let bytes = reader.bytes(at, size_of_record as usize)?;
+        let fields = Fields::read(&bytes);
+        let declared_aux = u64::from(fields.auxiliaries);
         let available_aux = declared_aux.min(layout.count - index - 1);
         let incomplete = available_aux < declared_aux;
-        let record = reader.range(at, RECORD_SIZE)?;
+        let record = reader.range(at, size_of_record)?;
         if incomplete {
             reader.note(
                 output,
                 &format!(
-                    "PE COFF symbol {index} at FO {:X} declares {declared_aux} auxiliary records beyond the symbol table. {available_aux} stored.",
+                    "COFF symbol {index} at FO {:X} declares {declared_aux} auxiliary records beyond the symbol table. {available_aux} stored.",
                     record.offset.get(),
                 ),
             )?;
         }
-        let (name, mut defect) = match symbol_name(reader, at, &fields, strings, size) {
+        let (name, mut defect) = match symbol_name(reader, at, &bytes, strings, size) {
             Ok(name) => (name, None),
             Err(error @ FormatError::Invalid { .. }) => {
                 (format!("<COFF symbol {index}>"), Some(error))
             }
             Err(error) => return Err(error),
         };
-        let value = u64::from(u32_at(&fields, 8, LE));
-        let section = u16_at(&fields, 12, LE) as i16;
-        if section < -2 || i32::from(section) > i32::from(layout.section_count) {
+        let value = u64::from(fields.value);
+        let section = fields.section;
+        if section < -2 || i64::from(section) > i64::from(layout.section_count) {
             defect.get_or_insert_with(|| {
-                reader.invalid("PE COFF symbol section ordinal is invalid", at + 12)
+                reader.invalid("COFF symbol section ordinal is invalid", at + 12)
             });
         }
-        let storage = fields[16];
-        let type_word = u16_at(&fields, 14, LE);
+        let storage = fields.class;
+        let type_word = fields.kind;
         let mut entry = Symbol {
             name,
             kind: SymbolKind::Defined,
@@ -90,6 +121,10 @@ pub(super) fn parse<S: ByteSource>(
         }
         match (section, &defect) {
             (_, Some(error)) => entry.detail.push_str(&format!("; {error}")),
+            (0, None) if object && value == 0 && matches!(storage, 2 | 105) => {
+                entry.kind = SymbolKind::Import;
+                entry.detail.push_str("; defined in another file");
+            }
             (0, None) => {
                 entry.detail.push_str("; undefined or common allocation");
                 if storage == 2 && value != 0 {
@@ -104,34 +139,28 @@ pub(super) fn parse<S: ByteSource>(
                 entry
                     .detail
                     .push_str(&format!("; section {section} + 0x{value:X}"));
-                let owner = image
-                    .pe_section_region_index(section as usize - 1)
-                    .and_then(|index| image.regions.get(index));
-                if let Some(owner) = owner
-                    && value < owner.memory_size.min(owner.file.len)
-                    && matches!(storage, 2 | 3 | 6)
-                    && let Some(address) = owner
-                        .address
-                        .get()
-                        .checked_add(value)
-                        .map(VirtualAddress::new)
-                    && let Ok(target) = reader.va(image, address, 1)
-                    && image.slice.offset.get().checked_add(target)
-                        == Some(owner.file.offset.get() + value)
-                    && !(layout.offset..strings + size).contains(&target)
-                {
-                    entry.target = SymbolTarget::Virtual(address);
+                let code_or_data = matches!(storage, 2 | 3 | 6);
+                let target = if object {
+                    object_target(image, section, value)
                 } else {
-                    entry.detail.push_str("; no checked file-backed definition");
+                    image_target(reader, image, section, value, layout.offset..strings + size)
+                };
+                match target.filter(|_| code_or_data) {
+                    Some(target) => entry.target = target,
+                    None if object && section as usize > image.pe_sections().len() => {
+                        entry.detail.push_str("; the section is not listed");
+                    }
+                    None if object => entry.detail.push_str("; no bytes in the file"),
+                    None => entry.detail.push_str("; no checked file-backed definition"),
                 }
             }
         }
         if available_aux != 0 {
-            let at = at + RECORD_SIZE;
-            let data = reader.bytes(at, (available_aux * RECORD_SIZE) as usize)?;
+            let at = at + size_of_record;
+            let data = reader.bytes(at, (available_aux * size_of_record) as usize)?;
             let mut rows = Vec::with_capacity(available_aux as usize);
-            let (records, _) = data.as_chunks::<{ RECORD_SIZE as usize }>();
-            for (position, bytes) in records.iter().enumerate() {
+            let records = data.chunks_exact(size_of_record as usize);
+            for (position, bytes) in records.enumerate() {
                 let detail = if incomplete || defect.is_some() {
                     RAW_AUXILIARY.into()
                 } else {
@@ -139,7 +168,7 @@ pub(super) fn parse<S: ByteSource>(
                 };
                 reader.retain_text(detail.len())?;
                 rows.push(CoffAuxiliary {
-                    record: reader.range(at + position as u64 * RECORD_SIZE, RECORD_SIZE)?,
+                    record: reader.range(at + position as u64 * size_of_record, size_of_record)?,
                     detail,
                 });
             }
@@ -154,7 +183,7 @@ pub(super) fn parse<S: ByteSource>(
     if let Some(error) = first_defect {
         reader.note(
             output,
-            &format!("PE COFF symbols: {error}; affected rows retain raw records"),
+            &format!("COFF symbols: {error}; affected rows retain raw records"),
         )?;
     }
     // Publish only after all fallible reads, so a failed COFF family can roll back its symbols.
@@ -162,17 +191,43 @@ pub(super) fn parse<S: ByteSource>(
     Ok(())
 }
 
+/// Where a symbol of an object file is, by the offset in its section.
+fn object_target(image: &Executable, section: i32, value: u64) -> Option<SymbolTarget> {
+    let bytes = image.coff_section_bytes(section as usize - 1)?;
+    (value < bytes.len).then(|| SymbolTarget::File(FileOffset::new(bytes.offset.get() + value)))
+}
+
+/// The address of a symbol of an image, if the file stores its bytes outside
+/// the symbol table itself.
+fn image_target<S: ByteSource>(
+    reader: &Reader<'_, S>,
+    image: &Executable,
+    section: i32,
+    value: u64,
+    symbols: Range<u64>,
+) -> Option<SymbolTarget> {
+    let owner = image
+        .regions
+        .get(image.pe_section_region_index(section as usize - 1)?)?;
+    let address = VirtualAddress::new(owner.address.get().checked_add(value)?);
+    let target = reader.va(image, address, 1).ok()?;
+    (value < owner.memory_size.min(owner.file.len)
+        && image.slice.offset.get().checked_add(target) == Some(owner.file.offset.get() + value)
+        && !symbols.contains(&target))
+    .then_some(SymbolTarget::Virtual(address))
+}
+
 fn symbol_name<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     at: u64,
-    fields: &[u8; 18],
+    fields: &[u8],
     strings: u64,
     size: u64,
 ) -> Result<String, FormatError> {
     let name = if fields[..4] == [0; 4] {
         let offset = u64::from(u32_at(fields, 4, LE));
         if offset < 4 || offset >= size {
-            return Err(reader.invalid("PE COFF long name is outside its string table", at + 4));
+            return Err(reader.invalid("COFF long name is outside its string table", at + 4));
         }
         reader.c_string(strings + offset, strings + size)?
     } else {
@@ -180,7 +235,7 @@ fn symbol_name<S: ByteSource>(
         file_text(&fields[..end])
     };
     if name.is_empty() {
-        return Err(reader.invalid("empty PE COFF symbol name", at));
+        return Err(reader.invalid("empty COFF symbol name", at));
     }
     Ok(name)
 }
@@ -188,12 +243,12 @@ fn symbol_name<S: ByteSource>(
 fn auxiliary_detail(
     image: &Executable,
     name: &str,
-    owner: &[u8; 18],
+    owner: &Fields,
     group: &[u8],
     position: usize,
     bytes: &[u8],
 ) -> String {
-    let class = owner[16];
+    let class = owner.class;
     if class == 103 && name == ".file" {
         if position == 0 {
             let name = group.split(|&byte| byte == 0).next().unwrap_or_default();
@@ -204,9 +259,9 @@ fn auxiliary_detail(
     if position != 0 {
         return RAW_AUXILIARY.into();
     }
-    let section = u16_at(owner, 12, LE) as i16;
-    let symbol_type = u16_at(owner, 14, LE);
-    let value = u32_at(owner, 8, LE);
+    let section = owner.section;
+    let symbol_type = owner.kind;
+    let value = owner.value;
     let dword = |at| u32_at(bytes, at, LE);
     let word = |at| u16_at(bytes, at, LE);
     match class {
@@ -227,7 +282,7 @@ fn auxiliary_detail(
         2 | 105
             if section == 0
                 && value == 0
-                && (class == 105 || ((1..=4).contains(&dword(4)) && bytes[8..] == [0; 10])) =>
+                && (class == 105 || ((1..=4).contains(&dword(4)) && bytes[8..18] == [0; 10])) =>
         {
             format!(
                 "Weak external: fallback symbol index {}, search flags 0x{:X}",

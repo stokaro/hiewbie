@@ -2,6 +2,10 @@
 //! processed. The targets are those of `ld.lld` for the same code, linked with
 //! the file offsets of its sections as addresses.
 
+use crate::coff_objects::{
+    CoffRelocation, CoffSection, CoffSymbol, ZERO_DATA, code_section, coff_object, external_symbol,
+    first_section,
+};
 use crate::formats::VirtualAddress;
 use crate::instructions::DecodeMode;
 use crate::object_images::{
@@ -224,24 +228,26 @@ fn a_relocation_gives_the_target_of_a_branch() {
     }
 }
 
+/// The file offsets of the instructions that F6 lists for `target`.
+fn found(editor: &mut Editor<MemorySource>, target: u64) -> Vec<u64> {
+    editor
+        .dispatch(Command::Goto(FileOffset::new(target)))
+        .unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    while editor.step_reference_list(16).unwrap() == ReferenceListProgress::Scanning {}
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.incomplete_reason(), None);
+    let hits = list.hits().iter();
+    hits.map(|hit| hit.source.offset.get()).collect()
+}
+
 #[test]
 fn a_reference_search_follows_relocations() {
-    let found = |editor: &mut Editor<MemorySource>, target: u64| {
-        editor
-            .dispatch(Command::Goto(FileOffset::new(target)))
-            .unwrap();
-        editor
-            .dispatch(Command::OpenReferenceList {
-                scope: None,
-                raw_pointers: None,
-            })
-            .unwrap();
-        while editor.step_reference_list(16).unwrap() == ReferenceListProgress::Scanning {}
-        let list = editor.reference_list().unwrap();
-        assert_eq!(list.incomplete_reason(), None);
-        let hits = list.hits().iter();
-        hits.map(|hit| hit.source.offset.get()).collect::<Vec<_>>()
-    };
     let second = FIRST_SECTION + 27;
     for (wide, explicit) in [(true, true), (false, false)] {
         let image = x86_object(wide, explicit);
@@ -522,4 +528,222 @@ fn a_branch_after_the_last_section_shows_the_address_of_a_section_byte() {
     );
     assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
     assert_eq!(editor.cursor().get(), overlay);
+}
+
+/// Two code sections: the first one of `code`, and the second one with a
+/// branch to `Start`. The symbols are `Start`, `Other` in the second section
+/// and `External` in another file.
+fn coff_links(
+    machine: u16,
+    big: bool,
+    code: &[u8],
+    relocations: &[CoffRelocation],
+    second: (&[u8], u16),
+) -> (Vec<u8>, u64) {
+    let sites = [(second.0.len() as u32 - 4, 0, second.1)];
+    let image = coff_object(
+        machine,
+        big,
+        &[
+            code_section(b".text", code, relocations),
+            code_section(b".text$other", second.0, &sites),
+        ],
+        &[
+            external_symbol(b"Start", 1, 0),
+            external_symbol(b"Other", 2, 0),
+            external_symbol(b"External\x01name", 0, 0),
+        ],
+    );
+    (image, first_section(big, 2))
+}
+
+#[test]
+fn a_coff_branch_follows_its_relocation() {
+    // call +2B, call External, jnz Start, jmp Other+1, ret, padding, ret
+    let mut x86 = vec![
+        0xe8, 0x2b, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0x0f, 0x85, 0, 0, 0, 0,
+    ];
+    x86.extend([0xe9, 1, 0, 0, 0, 0xc3]);
+    x86.resize(0x30, 0x90);
+    x86.push(0xc3);
+    // bl +1C, bl External, cbz x0 to the start, b Other, ret, nop, nop, ret
+    let a64 = words(&[
+        0x9400_0007,
+        0x9400_0000,
+        0xb4ff_ffc0,
+        0x1400_0000,
+        0xd65f_03c0,
+        0xd503_201f,
+        0xd503_201f,
+        0xd65f_03c0,
+    ]);
+    // bl +1A, bl External, beq.w Other, b.w Other, bx lr, and a function
+    let thumb = [
+        0x00, 0xf0, 0x0b, 0xf8, 0x00, 0xf0, 0x00, 0xf8, 0x00, 0xf0, 0x00, 0x80, 0x00, 0xf0, 0x00,
+        0xb8, 0x70, 0x47, 0, 0xbf, 0, 0xbf, 0, 0xbf, 0, 0xbf, 0x70, 0x47,
+    ];
+    // bl +10, bl External, b Other, bx lr, nop, nop, bx lr
+    let arm = words(&[
+        0xeb00_0004,
+        0xeb00_0000,
+        0xea00_0000,
+        0xe12f_ff1e,
+        0xe1a0_0000,
+        0xe1a0_0000,
+        0xe12f_ff1e,
+    ]);
+    let x86_kind = |kind| [(6, 2, kind), (12, 0, kind), (17, 1, kind)];
+    let thumb_kinds = [(4, 2, 0x14), (8, 1, 0x12), (12, 1, 0x14)];
+    let jump = [0xe9, 0, 0, 0, 0];
+    let name = "External\\x01name";
+    for big in [false, true] {
+        for (machine, code, relocations, second, mode, expected) in [
+            (
+                0x8664,
+                &x86[..],
+                &x86_kind(4)[..],
+                (&jump[..], 4),
+                DecodeMode::X86_64,
+                [Some(0x30), None, Some(0), Some(0x32)],
+            ),
+            (
+                0x14c,
+                &x86,
+                &x86_kind(0x14),
+                (&jump, 0x14),
+                DecodeMode::X86_32,
+                [Some(0x30), None, Some(0), Some(0x32)],
+            ),
+            (
+                0xaa64,
+                &a64,
+                &[(4, 2, 3), (12, 1, 3)],
+                (&0x1400_0000_u32.to_le_bytes(), 3),
+                DecodeMode::Aarch64,
+                [Some(0x1c), None, Some(0), Some(0x20)],
+            ),
+            (
+                0x1c4,
+                &thumb,
+                &thumb_kinds,
+                (&[0x00, 0xf0, 0x00, 0xb8], 0x14),
+                DecodeMode::Thumb,
+                [Some(0x1a), None, Some(0x1c), Some(0x1c)],
+            ),
+            (
+                0x1c0,
+                &arm,
+                // The program counter is 8 bytes ahead.
+                &[(4, 2, 3), (8, 1, 3)],
+                (&0xea00_0000_u32.to_le_bytes(), 3),
+                DecodeMode::Arm,
+                [Some(0x18), None, Some(0x1c), None],
+            ),
+        ] {
+            let (image, start) = coff_links(machine, big, code, relocations, second);
+            let mut editor = open(image, start);
+            let shown = branches(&mut editor, 4 + usize::from(mode == DecodeMode::Arm));
+            assert_eq!(editor.decode_context().mode, Some(mode));
+            let mut targets = Vec::new();
+            let shown_targets: Vec<_> = shown
+                .iter()
+                .map(|shown| match shown {
+                    Key(number, target) => {
+                        if !targets.contains(target) {
+                            targets.push(*target);
+                        }
+                        assert_eq!(targets[number - 1], *target, "{machine:X} {shown:?}");
+                        Some(target - start)
+                    }
+                    Name(found) => {
+                        assert_eq!(*found, name);
+                        None
+                    }
+                    Mark(_) => panic!("{machine:X} {shown:?}"),
+                })
+                .collect();
+            let count = shown_targets.len();
+            assert_eq!(shown_targets, expected[..count], "{machine:X} {big}");
+            assert_eq!(count, if mode == DecodeMode::Arm { 3 } else { 4 });
+            follow(&mut editor, 4);
+            // The second section leads back over the section border.
+            let at = start + code.len() as u64;
+            editor.dispatch(Command::Goto(FileOffset::new(at))).unwrap();
+            assert_eq!(branches(&mut editor, 1), [Key(1, start)], "{machine:X}");
+        }
+    }
+}
+
+#[test]
+fn a_coff_branch_without_a_target_is_marked() {
+    let code = [
+        0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0,
+        0xe8, 0, 0, 0, 0, 0xc3,
+    ];
+    let sites = [
+        (1, 0, 4),
+        (6, 1, 4),
+        (11, 2, 4),
+        (16, 9, 4),
+        (21, 3, 2),
+        (26, 3, 0),
+    ];
+    let symbol = |name, section, value, class| CoffSymbol {
+        name,
+        value,
+        section,
+        kind: 0,
+        class,
+    };
+    let sections = [
+        code_section(b".text", &code, &sites),
+        CoffSection {
+            name: b".bss",
+            data: &[],
+            size: 16,
+            flags: ZERO_DATA,
+            relocations: &[],
+        },
+    ];
+    let symbols = [
+        // A place in `.bss`, a common block, an absolute value and a function.
+        symbol(&b"zero"[..], 2, 4, 3),
+        symbol(b"common", 0, 8, 2),
+        symbol(b"value", -1, 0x40, 3),
+        external_symbol(b"Start", 1, 0),
+    ];
+    let start = first_section(false, 2);
+    let mut editor = open(coff_object(0x8664, false, &sections, &symbols), start);
+    let shown = branches(&mut editor, 7);
+    let (last, marked) = shown.split_last().unwrap();
+    assert!(marked.iter().all(|shown| matches!(shown, Mark(_))));
+    assert_eq!(marked.len(), 5);
+    // The linker ignores a relocation of type 0.
+    assert_eq!(*last, Key(1, start + 30));
+}
+
+#[test]
+fn a_reference_search_follows_coff_relocations() {
+    let code = [0xe8, 0, 0, 0, 0, 0xc3];
+    for (big, machine, kind) in [(false, 0x8664, 4), (true, 0x14c, 0x14)] {
+        let (image, start) = coff_links(machine, big, &code, &[(1, 1, kind)], (&code[..5], kind));
+        for (target, source) in [(start, start + 6), (start + 6, start)] {
+            let mut editor = open(image.clone(), target);
+            assert_eq!(found(&mut editor, target), [source], "{machine:X}");
+        }
+    }
+}
+
+#[test]
+fn a_damaged_coff_table_marks_the_branches() {
+    let code = [0xe8, 0, 0, 0, 0, 0xc3];
+    let (mut image, start) = coff_links(0x8664, true, &code, &[(1, 1, 4)], (&code[..5], 4));
+    // The relocations of the first section lead past the file.
+    image[56 + 24..56 + 28].copy_from_slice(&0x7fff_fff0_u32.to_le_bytes());
+    let mut editor = open(image, start);
+    assert!(matches!(branches(&mut editor, 2)[..], [Mark(_)]));
+    editor
+        .dispatch(Command::Goto(FileOffset::new(start + 6)))
+        .unwrap();
+    assert_eq!(branches(&mut editor, 1), [Key(1, start)]);
 }
