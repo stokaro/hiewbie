@@ -11,7 +11,7 @@
 pub const MAX_BATCH: usize = 64;
 /// The longest instruction that a manifest can declare.
 pub const MAX_LENGTH: usize = 32;
-/// The largest window: a full batch and the bytes in front of it.
+/// The largest window: a full batch and the bytes in front of it, those of `context=` included.
 pub const MAX_INPUT: usize = (MAX_BATCH + 1) * MAX_LENGTH;
 /// Room for a full batch of the longest rows.
 pub const MAX_OUTPUT: usize = 64 * 1024;

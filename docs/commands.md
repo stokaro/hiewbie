@@ -3648,14 +3648,20 @@ command line show the text of the plugin.
 | [`s390`](../plugins/s390/README.md) | ESA/390 and z/Architecture up to the z17 |
 | [`sparc`](../plugins/sparc/README.md) | SPARC V8, V8+ and V9 |
 | [`superh`](../plugins/superh/README.md) | SuperH SH-1 to SH-4A, SH-2A and the DSP models |
+| [`w65816`](../plugins/w65816/README.md) | WDC 65C816 and Sony SPC700 |
 | [`z80`](../plugins/z80/README.md) | Zilog Z80, Intel 8080 and 8085 |
 
-No header names a processor of the 6502, Z80 or 8080 family, so their decoders
-never start by themselves. Choose `mos6502.mos6502`, `z80.z80` or `z80.8080` in
-Ctrl+A, the processor with C and the address of the first byte with F4. A ROM of a
-Z80 usually starts at 0, and a CP/M `.COM` program at 100. Without a terminal, use
-`--contribution decoder` with `--base` and `--arch` or `--cpu`. A target outside the
-64 KiB or outside the file has no key.
+No header names a processor of the 6502, Z80 or 8080 family, a 65C816 or an SPC700,
+so their decoders never start by themselves. Choose `mos6502.mos6502`, `z80.z80`,
+`z80.8080`, `w65816.w65816` or `w65816.spc700` in Ctrl+A, the processor with C and the
+address of the first byte with F4. A ROM of a Z80 usually starts at 0, and a CP/M `.COM`
+program at 100. Without a terminal, use `--contribution decoder` with `--base` and
+`--arch` or `--cpu`. A target outside the address space or outside the file has no key.
+
+An address of the 65C816 has 24 bits: `18000` is 8000h in bank 1. Its flags M and X
+give immediate operands 8 or 16 bits, so C selects these widths: M8 X8, M8 X16, M16 X8
+or M16 X16. In a straight run of code the decoder follows `REP` and `SEP`. Each such row
+says which width it has: `LDA #$1234 ; M16 by REP`, or `; M16` for the profile.
 
 A Game Boy cartridge has a header, so Code uses `gameboy.sm83` with the addresses of
 the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the bank at
