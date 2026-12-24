@@ -126,14 +126,41 @@ pub(super) fn parse<S: ByteSource>(
         let geometry = coff::Layout {
             offset: coff_symbols,
             count: coff_count,
-            sections: optional + optional_size,
-            section_count,
+            headers: optional + optional_size + u64::from(section_count) * 40,
+            section_count: section_count.into(),
+            record: 18,
         };
-        inspect_optional(reader, &mut table, "PE COFF symbols", |reader, table| {
+        inspect_optional(reader, &mut table, "COFF symbols", |reader, table| {
             coff::parse(reader, image, table, geometry)
         })?;
     }
     reader.note(&mut table, EXTERNAL_SYMBOLS)?;
+    Ok(table)
+}
+
+/// The symbols of a COFF object file.
+pub(super) fn parse_object<S: ByteSource>(
+    reader: &mut Reader<'_, S>,
+    image: &Executable,
+) -> Result<SymbolTable, FormatError> {
+    let mut table = SymbolTable::new(image);
+    let Some(object) = image.coff_object() else {
+        return Err(FormatError::Unsupported("missing COFF object metadata"));
+    };
+    let Some(symbols) = object.symbols else {
+        reader.note(&mut table, "The object file has no symbol table.")?;
+        return Ok(table);
+    };
+    let layout = coff::Layout {
+        offset: symbols.offset.get() - image.slice.offset.get(),
+        count: symbols.len / object.symbol_size,
+        headers: object.header + object.section_count * 40,
+        section_count: u32::try_from(object.section_count).unwrap_or(u32::MAX),
+        record: object.symbol_size,
+    };
+    inspect_optional(reader, &mut table, "COFF symbols", |reader, table| {
+        coff::parse(reader, image, table, layout)
+    })?;
     Ok(table)
 }
 

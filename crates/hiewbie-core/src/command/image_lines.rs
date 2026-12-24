@@ -115,11 +115,17 @@ fn sections(image: &Executable) -> impl Iterator<Item = Section<'_>> {
         offset: FileOffset::new(image.slice.offset.get().saturating_add(offset)),
         len,
     };
-    let pe = image.pe_sections().iter().map(|section| Section {
+    let object = image.coff_object().is_some();
+    let pe = image.pe_sections().iter().map(move |section| Section {
         name: &section.name,
         file: FileRange {
             offset: section.raw_offset,
-            len: section.raw_size,
+            // `.bss` of an object file has a size, but no place in the file.
+            len: if object && section.raw_offset == image.slice.offset {
+                0
+            } else {
+                section.raw_size
+            },
         },
         address: image
             .rva_to_va(section.rva)

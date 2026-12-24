@@ -211,7 +211,7 @@ View Esc quits and restores the opening modification time after a save.
 View F10 quits with the current modification time.
 F1 opens help. Supported prompts accept bracketed paste as data.
 
-PE/ELF/Mach-O/TE inspection covers headers and load mappings.
+PE/ELF/Mach-O/TE/COFF inspection covers headers, sections, and load mappings.
 Symbols are loaded on request; coverage notes identify unparsed loader metadata.
 Mach-O/TE expose bounded relocation metadata; relocations are never applied.
 Textual assembly covers selected little-endian x86 and AArch64 instructions, and

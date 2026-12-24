@@ -1079,6 +1079,7 @@ const fn title_format_label(format: BinaryFormat) -> &'static str {
         // HIEW 8.63 does not recognize these; the labels are hiewbie's.
         BinaryFormat::Te64 => "TE64",
         BinaryFormat::TeUnknown => "TE?",
+        BinaryFormat::Coff32 | BinaryFormat::Coff64 => "COFF",
     }
 }
 
@@ -1093,6 +1094,8 @@ const fn executable_title_format(format: BinaryFormat) -> bool {
             | BinaryFormat::Te32
             | BinaryFormat::Te64
             | BinaryFormat::TeUnknown
+            | BinaryFormat::Coff32
+            | BinaryFormat::Coff64
     )
 }
 
@@ -1100,7 +1103,11 @@ const fn executable_title_format(format: BinaryFormat) -> bool {
 const fn wide_title_format(format: BinaryFormat) -> bool {
     matches!(
         format,
-        BinaryFormat::Pe64 | BinaryFormat::Elf64 | BinaryFormat::MachO64 | BinaryFormat::Te64
+        BinaryFormat::Pe64
+            | BinaryFormat::Elf64
+            | BinaryFormat::MachO64
+            | BinaryFormat::Te64
+            | BinaryFormat::Coff64
     )
 }
 

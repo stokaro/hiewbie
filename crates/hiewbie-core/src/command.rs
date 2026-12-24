@@ -2023,6 +2023,7 @@ impl<S: ByteSource> Editor<S> {
                 matches!(
                     image.format,
                     BinaryFormat::Pe64
+                        | BinaryFormat::Coff64
                         | BinaryFormat::Elf64
                         | BinaryFormat::MachO64
                         | BinaryFormat::Te64

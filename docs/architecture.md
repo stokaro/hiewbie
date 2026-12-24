@@ -559,7 +559,7 @@ relocation. An aligned Thumb definition can anchor IT context. Frontends use
 shared target/record commands. The [symbol ADR](adr/0005-symbol-navigation.md)
 records current PE/ELF/Mach-O coverage and explicit loader-metadata gaps.
 
-A branch in an ELF or Mach-O object file often holds no target yet. Decode,
+A branch in an ELF, COFF or Mach-O object file often holds no target yet. Decode,
 the reference scan and `--disassemble` therefore ask one
 [resolver](../crates/hiewbie-core/src/analysis/object_links.rs), whatever
 decoder read the instruction. It reads the relocations of the current section
@@ -570,7 +570,15 @@ The type numbers come from the ABI of each machine. A type that is not in the
 table gives an unknown target, never the one that the bytes suggest.
 [ADR 0005](adr/0005-symbol-navigation.md) covers the symbols themselves.
 PowerPC64 function descriptors in `.opd`, ARM tables with addends, and files
-with 4,096 or more sections stay unknown.
+with 4,096 or more sections stay unknown. A COFF table has no addend, and its
+branches count from the end of the field or from the program counter of the
+instruction. The relocations of machines without a built-in decoder are unknown.
+
+A COFF object has no signature, only a machine number of two bytes. The
+[reader](../crates/hiewbie-core/src/formats/coff.rs) therefore accepts a file
+only when its header, section table, symbol table and string table agree. A file
+without symbols needs section headers that all fit. The `/bigobj` form has a
+class identifier, so its damaged tables are an error and not another file.
 
 The PE summary needs two facts before a user requests the symbol lists.
 Opening the image stores directory descriptors. F8 checks for an ordinary

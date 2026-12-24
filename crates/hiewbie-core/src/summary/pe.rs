@@ -79,6 +79,21 @@ pub(super) fn describe_te<S: ByteSource>(
     debug(summary, document, image);
 }
 
+pub(super) fn describe_object(summary: &mut Summary, image: &Executable) {
+    summary.number(
+        "sections",
+        "Sections",
+        image.header_value("COFF.NumberOfSections"),
+    );
+    timestamp(summary, image);
+    let names = image.pe_sections().iter().map(|section| &section.name);
+    if names.clone().any(|name| name == ".debug_info") {
+        summary.text("debug", "Debug", "DWARF");
+    } else if names.clone().any(|name| name.starts_with(".debug$")) {
+        summary.text("debug", "Debug", "CodeView");
+    }
+}
+
 fn subsystem(value: u64) -> String {
     match value {
         1 => "native",

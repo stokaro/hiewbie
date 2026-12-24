@@ -228,7 +228,8 @@ pub(crate) fn check(data: &[u8]) {
                     let mut expected = symbol.record.end().unwrap();
                     for record in records {
                         assert_eq!(record.record.offset, expected);
-                        assert_eq!(record.record.len, 18);
+                        // A symbol of a `/bigobj` file has 20 bytes.
+                        assert_eq!(record.record.len, symbol.record.len);
                         assert!(image.slice.contains(record.record.offset));
                         expected = record.record.end().unwrap();
                         assert!(expected <= image.slice.end().unwrap());

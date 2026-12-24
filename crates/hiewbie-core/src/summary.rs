@@ -158,6 +158,7 @@ impl Summary {
             BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::kind(image),
             BinaryFormat::MachO32 | BinaryFormat::MachO64 => macho::kind(image),
             BinaryFormat::Ne | BinaryFormat::Le | BinaryFormat::Lx => dos::kind(image),
+            BinaryFormat::Coff32 | BinaryFormat::Coff64 => Some("object file".into()),
             _ => None,
         };
         if let Some(kind) = kind {
@@ -184,6 +185,7 @@ impl Summary {
             BinaryFormat::Te32 | BinaryFormat::Te64 | BinaryFormat::TeUnknown => {
                 pe::describe_te(self, document, image);
             }
+            BinaryFormat::Coff32 | BinaryFormat::Coff64 => pe::describe_object(self, image),
             BinaryFormat::Elf32 | BinaryFormat::Elf64 => elf::describe(self, document, image),
             BinaryFormat::MachO32 | BinaryFormat::MachO64 => {
                 macho::describe(self, document, image);

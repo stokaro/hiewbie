@@ -12,6 +12,7 @@ use std::{
 
 use crate::{ByteSource, Document, Error, FileOffset};
 
+pub use coff::CoffObject;
 pub(crate) use dos::com_image;
 pub use dos::{DosAddress, DosHeader, DosOverlay, DosStub};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment, NeSelfLoader};
@@ -20,6 +21,7 @@ pub(crate) use pe::Directory as PeDirectory;
 pub use pe::{PeException, PeExceptionKind, PeResource, PeResourceId, PeSection, PeSymbolRows};
 
 mod base_relocation;
+mod coff;
 pub mod compressed;
 mod descriptor;
 mod dos;
@@ -47,6 +49,8 @@ pub use linear::range::{
     LinearRangeRef,
 };
 
+#[cfg(test)]
+mod coff_tests;
 #[cfg(test)]
 mod descriptor_tests;
 #[cfg(test)]
@@ -232,13 +236,16 @@ pub enum BinaryFormat {
     Te64,
     /// The common TE header with a machine whose instruction width is unknown.
     TeUnknown,
+    /// A COFF object file, by the width of the addresses of its machine.
+    Coff32,
+    Coff64,
 }
 
 impl BinaryFormat {
     /// Maximum interpreted numeric fields retained by one inspection.
     pub const fn max_fields(self) -> usize {
         match self {
-            Self::Pe32 | Self::Pe64 => pe::MAX_FIELDS,
+            Self::Pe32 | Self::Pe64 | Self::Coff32 | Self::Coff64 => pe::MAX_FIELDS,
             Self::Elf32 | Self::Elf64 => elf::MAX_FIELDS,
             Self::MachO32 | Self::MachO64 => macho::MAX_FIELDS,
             _ => MAX_FORMAT_FIELDS,
@@ -266,6 +273,7 @@ impl fmt::Display for BinaryFormat {
             Self::Te32 => "TE",
             Self::Te64 => "TE64",
             Self::TeUnknown => "TE (unknown machine width)",
+            Self::Coff32 | Self::Coff64 => "COFF object",
         })
     }
 }
@@ -540,6 +548,7 @@ pub struct Executable {
     pub signature: Option<ImageSignature>,
     pe_image_end: Option<VirtualAddress>,
     pe_sections: Vec<PeSection>,
+    coff: Option<Box<CoffObject>>,
     pe_resources: Vec<PeResource>,
     pe_exceptions: Vec<PeException>,
     pe_file_metadata: Vec<FileRange>,
@@ -816,6 +825,7 @@ impl Executable {
             signature: None,
             pe_image_end: None,
             pe_sections: Vec::new(),
+            coff: None,
             pe_resources: Vec::new(),
             pe_exceptions: Vec::new(),
             pe_file_metadata: Vec::new(),
@@ -1454,7 +1464,7 @@ fn parse_image<S: ByteSource>(
     } else if macho::is_thin(magic) {
         macho::parse(reader, magic, generation).map(Some)
     } else {
-        Ok(None)
+        coff::parse(reader, generation)
     }
 }
 

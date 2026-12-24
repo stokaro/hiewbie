@@ -26,6 +26,32 @@ fn a_file_of_another_kind_has_no_summary() {
 }
 
 #[test]
+fn a_coff_object_is_an_object_file() {
+    use crate::coff_objects::{code_section, coff_object, external_symbol};
+    for (machine, name, bits) in [(0x14c, "x86", 32), (0xaa64, "AArch64", 64)] {
+        for big in [false, true] {
+            let sections = [code_section(b".text", &[0; 4], &[])];
+            let mut bytes = coff_object(machine, big, &sections, &[external_symbol(b"f", 1, 0)]);
+            let at = if big { 8 } else { 4 };
+            bytes[at..at + 4].copy_from_slice(&951_782_399_u32.to_le_bytes());
+            let summary = summary(bytes);
+            let text = |key| match value(&summary, key) {
+                Some(Value::Text(text)) => text.clone(),
+                Some(Value::Number(number)) => number.to_string(),
+                other => panic!("{key}: {other:?}"),
+            };
+            assert_eq!(text("format"), "COFF object");
+            assert_eq!(text("kind"), "object file");
+            assert_eq!(text("machine"), name);
+            assert_eq!(text("bits"), bits.to_string());
+            assert_eq!(text("sections"), "1");
+            assert_eq!(text("timestamp"), "2000-02-28 23:59:59 UTC");
+            assert!(summary.notes.is_empty(), "{:?}", summary.notes);
+        }
+    }
+}
+
+#[test]
 fn time_stamps_are_dates_in_utc() {
     for (seconds, text) in [
         (0, "1970-01-01 00:00:00 UTC"),

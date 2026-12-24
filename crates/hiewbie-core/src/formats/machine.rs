@@ -16,7 +16,10 @@ impl Executable {
             BinaryFormat::Elf32 | BinaryFormat::Elf64 => {
                 (MachineFormat::Elf, 0, self.header_number("ELF.Flags"))
             }
-            BinaryFormat::Pe32 | BinaryFormat::Pe64 => (
+            BinaryFormat::Pe32
+            | BinaryFormat::Pe64
+            | BinaryFormat::Coff32
+            | BinaryFormat::Coff64 => (
                 MachineFormat::Pe,
                 0,
                 self.header_number("COFF.Characteristics"),
@@ -40,6 +43,7 @@ impl Executable {
                 self.format,
                 BinaryFormat::Elf64
                     | BinaryFormat::Pe64
+                    | BinaryFormat::Coff64
                     | BinaryFormat::Te64
                     | BinaryFormat::MachO64
             ),

@@ -678,6 +678,22 @@ const BUILT_INS: &[Capability<'static>] = &[
         evidence: &["docs/capabilities.md"],
     },
     Capability {
+        id: "format.coff",
+        category: Category::Format,
+        status: Status::Limited,
+        backend: Some(CORE),
+        modes: &["coff32", "coff64"],
+        byte_orders: &["little"],
+        limitations: &[
+            "Header, section table, relocation ranges and symbols of relocatable objects, also in the /bigobj form. At most 4095 sections are listed. Branches of x86, ARM and ARM64 follow their relocations, and other operands keep the stored values. Members of .lib archives are unavailable.",
+        ],
+        evidence: &[
+            "crates/hiewbie-core/src/formats/coff_tests.rs",
+            "crates/hiewbie-core/src/analysis/object_links_tests.rs",
+            "crates/hiewbie/src/terminal/coff_object_tests.rs",
+        ],
+    },
+    Capability {
         id: "format.com",
         category: Category::Format,
         status: Status::Limited,

@@ -33,6 +33,8 @@ mod branch_form;
 mod code_columns;
 #[path = "code_names_tests.rs"]
 mod code_names;
+#[path = "coff_object_tests.rs"]
+mod coff_object_tests;
 #[path = "decode_navigation_tests.rs"]
 mod decode_navigation;
 #[path = "../../../../tests/fixtures/descriptor_images.rs"]
