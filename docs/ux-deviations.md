@@ -2140,7 +2140,7 @@ at 80×25 and 100×35.
 
 ## DEC-23
 
-**Pending** for [#978](https://github.com/stokaro/hiewbie/issues/978). Load the
+**Approved by the owner on 2026-12-25** for [#978](https://github.com/stokaro/hiewbie/issues/978). Load the
 [`w65816` plugin](../plugins/w65816/README.md), open a raw file with code of a Super
 Nintendo or an Apple IIGS, press Ctrl+A in Hex, move to `w65816.w65816` or
 `w65816.spc700`, set the address of the first byte with F4, and press Enter twice. HIEW
