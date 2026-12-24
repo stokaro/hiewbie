@@ -1,9 +1,15 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import { EDGE } from './scripts/versions.mjs';
+
+// Each version has its own folder on the site: edge for the main branch, and
+// the tag of a release.
+const version = process.env.DOCS_VERSION || EDGE;
 
 export default defineConfig({
   site: 'https://docs.hiewbie.com',
+  base: `/${version}/`,
   trailingSlash: 'always',
   // The fonts are in web/assets, outside this folder.
   vite: { server: { fs: { allow: ['../..'] } } },
@@ -13,7 +19,9 @@ export default defineConfig({
       logo: { src: './public/favicon.svg', alt: '' },
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/stokaro/hiewbie' }],
-      editLink: { baseUrl: 'https://github.com/stokaro/hiewbie/edit/main/docs/site/' },
+      // The files of a release do not change.
+      editLink: version === EDGE ? { baseUrl: 'https://github.com/stokaro/hiewbie/edit/main/docs/site/' } : undefined,
+      components: { SiteTitle: './src/components/SiteTitle.astro' },
       customCss: ['./src/styles/fonts.css', './src/styles/theme.css'],
       sidebar: [
         {

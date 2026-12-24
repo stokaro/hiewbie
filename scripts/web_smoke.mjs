@@ -1731,6 +1731,17 @@ try {
         !document.querySelector("#shell-sample").disabled &&
         !document.querySelector("#shell-open-welcome").disabled
     `));
+    // Before a file is open, the documentation has a link at every width.
+    for (const width of [390, 700, 1280]) {
+        await resizePage(width, 844);
+        assert.deepEqual(await evaluate(`(() => {
+            const link = document.querySelector("#documentation-link");
+            const box = link.getBoundingClientRect();
+            return [link.href, link.target, link.rel, box.width > 20 && box.right <= innerWidth,
+                document.documentElement.scrollWidth <= innerWidth];
+        })()`), ["https://docs.hiewbie.com/", "_blank", "noopener", true, true], `the documentation link at ${width}`);
+    }
+    await restorePage();
     // Capture the real input at the worker boundary. This keeps the expected
     // edited bytes independent of the sample generator and does not ask the
     // editor to export an unchanged transaction, which its core rejects.
@@ -1911,6 +1922,22 @@ try {
         assert.deepEqual(await promptKeys(), []);
     };
     await checkPrompt("Goto");
+    // Enter on the link of a topic must not reach the editor or its dialogs.
+    const followDocumentation = async (address) => {
+        await evaluate(`(() => {
+            const link = document.querySelector("#dialog-form .documentation-topic");
+            globalThis.followedForTest = null;
+            addEventListener("click", (event) => {
+                globalThis.followedForTest = [event.target.href, event.target.target, event.target.rel, event.defaultPrevented];
+                event.preventDefault();
+            }, { once: true });
+            link.focus();
+        })()`);
+        await cdpKey("Enter", "Enter", undefined, "\r");
+        assert.deepEqual(await evaluate("globalThis.followedForTest"), [address, "_blank", "noopener", false]);
+        assert.equal(await text("#dialog-title"), "Help");
+    };
+    await followDocumentation("https://docs.hiewbie.com/go/");
     await modalBackdropClick();
     await poll("the changed Goto draft after Help's backdrop", async () => (await text("#dialog-title")) === "Goto");
     assert.deepEqual(await promptKeys(), [["F1 Help", false]]);
@@ -3972,6 +3999,7 @@ try {
         "F3 Case — Choose a character query.", "F4 Area — Block", "F5 GoLast — available",
         "F6 Odd — Choose a UTF-16 character query.", "Esc returns to Search.",
     ]);
+    await followDocumentation("https://docs.hiewbie.com/go/#search");
     assert.deepEqual(await promptKeys(), []);
     await cdpModifier("Shift", true);
     assert.deepEqual(await promptKeys(), []);

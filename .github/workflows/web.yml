@@ -90,6 +90,19 @@ jobs:
             --hem-pe-input "$RUNNER_TEMP/browser-hem/pe.exe" \
             --hem-xor-block "$RUNNER_TEMP/browser-hem/XorBlock.hem" \
             --hem-xor-input "$RUNNER_TEMP/browser-hem/data.bin"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: docs/site/package-lock.json
+      - name: Build the documentation for the online hosting package
+        run: |
+          npm ci --prefix docs/site --ignore-scripts
+          npm run build --prefix docs/site
+          git fetch --depth 1 origin 'refs/tags/v*:refs/tags/v*'
+          node docs/site/scripts/versions.mjs dist/documentation
+        env:
+          ASTRO_TELEMETRY_DISABLED: '1'
       - name: Verify the online hosting package
         run: |
           python3 scripts/test_wasm_deploy_workflow.py

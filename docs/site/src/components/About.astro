@@ -1,0 +1,19 @@
+---
+// What the pages describe: the main branch or a release.
+import { EDGE } from '../../scripts/versions.mjs';
+const version = import.meta.env.BASE_URL.replaceAll('/', '');
+---
+
+{
+  version === EDGE ? (
+    <p>
+      These pages describe the <code>main</code> branch. Release 0.1.0 is older and lacks some of the later changes.
+      Build from source to get everything that is described here. The menu beside the name of the site has the
+      documentation of each release.
+    </p>
+  ) : (
+    <p>
+      These pages describe release {version.slice(1)}. The menu beside the name of the site has the other versions.
+    </p>
+  )
+}

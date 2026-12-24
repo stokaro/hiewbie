@@ -1,0 +1,15 @@
+{
+  "start": { "path": "/start/first-session/", "title": "Your first session" },
+  "install": { "path": "/start/install/", "title": "Install or build" },
+  "screen": { "path": "/start/screen/", "title": "Read the screen" },
+  "keys": { "path": "/reference/keys/", "title": "What does this key do?" },
+  "window-keys": { "path": "/reference/window-keys/", "title": "Function keys in windows" },
+  "search": { "path": "/guides/search/", "title": "Find text and bytes" },
+  "blocks": { "path": "/guides/blocks/", "title": "Work with a block" },
+  "encodings": { "path": "/guides/encodings/", "title": "Read text in another encoding" },
+  "names": { "path": "/guides/names/", "title": "Name and comment code" },
+  "calculator": { "path": "/guides/calculator/", "title": "Calculate an address" },
+  "saving": { "path": "/guides/saving/", "title": "Save, undo and recover" },
+  "plugins": { "path": "/plugins/use/", "title": "Install and run a plugin" },
+  "hiew": { "path": "/hiew/", "title": "Coming from HIEW" }
+}

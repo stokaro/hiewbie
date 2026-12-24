@@ -10,6 +10,8 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 import { chromium } from 'playwright-core';
+import worker from '../../../online-worker.mjs';
+import { index, SHARED, versioned } from './versions.mjs';
 
 const dist = new URL('../dist/', import.meta.url);
 const types = {
@@ -22,20 +24,47 @@ const types = {
   '.wasm': 'application/wasm',
   '.woff2': 'font/woff2',
 };
-const server = createServer(async (request, response) => {
-  const path = decodeURIComponent(new URL(request.url, 'http://site').pathname);
-  const file = new URL(`.${path.endsWith('/') ? `${path}index.html` : path}`, dist);
+// The built site stands for two releases as well. The newest one has no page
+// about plugins, and the oldest one has no site.
+const versions = index(
+  [
+    { tag: 'v0.10.0', released: '2027-03-01' },
+    { tag: 'v0.9.0', released: '2027-02-01' },
+    { tag: 'v0.1.0', released: '2026-12-21' },
+  ],
+  (tag) => tag !== 'v0.1.0',
+);
+async function asset({ url }) {
+  const path = decodeURIComponent(new URL(url).pathname).replace(/^\/docs/, '');
+  if (path === '/versions.json') return Response.json(versions);
+  const [, version, rest] = /^\/(edge|v0\.9\.0|v0\.10\.0)(\/.*)$/.exec(path) ?? [];
+  const page = version ? rest : SHARED.includes(path.slice(1)) ? path : undefined;
+  const file = new URL(`.${page?.endsWith('/') ? `${page}index.html` : page}`, dist);
   try {
-    if (!file.href.startsWith(dist.href)) throw new Error('outside the site');
-    const body = await readFile(file);
-    response.writeHead(200, { 'content-type': types[extname(file.pathname)] ?? 'application/octet-stream' });
-    response.end(body);
+    if (!page || !file.href.startsWith(dist.href)) throw new Error('outside the site');
+    if (version === 'v0.10.0' && page.startsWith('/plugins/')) throw new Error('not in this release');
+    const extension = extname(file.pathname);
+    let body = await readFile(file);
+    if (version !== 'edge' && extension === '.html') {
+      body = versioned(body.toString().replaceAll('/edge/', `/${version}/`).replaceAll('"edge"', `"${version}"`), `/${version}/`);
+    }
+    return new Response(body, { headers: { 'content-type': types[extension] ?? 'application/octet-stream' } });
   } catch {
-    response.writeHead(404).end();
+    return new Response(null, { status: 404 });
   }
+}
+// The Worker that hosts the site adds its headers, so a page that its content
+// policy breaks also fails here.
+const server = createServer(async (request, response) => {
+  const answer = await worker.fetch(new Request(`https://docs.hiewbie.com${request.url}`), { ASSETS: { fetch: asset } });
+  const headers = Object.fromEntries(answer.headers);
+  if (headers.location) headers.location = headers.location.replace('https://docs.hiewbie.com', site);
+  response.writeHead(answer.status, headers);
+  response.end(Buffer.from(await answer.arrayBuffer()));
 });
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const origin = `http://127.0.0.1:${server.address().port}`;
+const site = `http://127.0.0.1:${server.address().port}`;
+const origin = `${site}/edge`;
 
 const pages = [
   '/',
@@ -57,6 +86,7 @@ const pages = [
   '/hiew/tasks/',
   '/hiew/modules/',
   '/hiew/beyond/',
+  '/go/',
   '/reference/keys/',
   '/reference/window-keys/',
   '/reference/more-keys/',
@@ -67,13 +97,17 @@ const browser = await chromium.launch(
 );
 
 let checks = 0;
-async function visit(options, work) {
+async function visit(options, work, expected) {
   const context = await browser.newContext(options);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (message.type() !== 'error' || expected?.test(message.text())) return;
+    errors.push(`${message.text().slice(0, 200)} at ${page.url()}`);
+  });
   await work(page);
-  assert.deepEqual(errors, [], 'the page has script errors');
+  assert.deepEqual(errors, [], 'the page has errors');
   await context.close();
   checks += 1;
 }
@@ -140,6 +174,20 @@ try {
 
   // The sample can be downloaded, and a figure opens in full size and closes again.
   await visit(desktop, async (page) => {
+    await page.goto(`${origin}/go/#search`);
+    await page.waitForURL(`${origin}/guides/search/`);
+    await page.goto(`${origin}/go/`);
+    const message = page.locator('#unknown-topic');
+    assert.ok(await message.isHidden());
+    await page.evaluate(() => { location.hash = '#<b>gone</b>'; });
+    await message.waitFor({ state: 'visible', timeout: 5_000 });
+    assert.match(await message.innerText(), /There is no page with the name .*gone/);
+    assert.equal(await message.locator('b').count(), 0);
+    await page.evaluate(() => { location.hash = '#names'; });
+    await page.waitForURL(`${origin}/guides/names/`);
+  });
+
+  await visit(desktop, async (page) => {
     await page.goto(`${origin}/start/first-session/`);
     const sample = await page.evaluate(async () => {
       const link = document.querySelector('a[download]');
@@ -158,6 +206,60 @@ try {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
     assert.ok(await button.evaluate((element) => element === document.activeElement), 'the focus did not return');
+  });
+
+  // An address without a version opens edge, and latest opens the newest release.
+  await visit(desktop, async (page) => {
+    for (const [from, to] of [
+      ['/', '/edge/'],
+      ['/go/#names', '/edge/guides/names/'],
+      ['/latest/guides/search/', '/v0.10.0/guides/search/'],
+    ]) {
+      await page.goto(`${site}${from}`);
+      await page.waitForURL(`${site}${to}`);
+    }
+  });
+
+  // The menu opens the same page in another version, or the start page of that version.
+  const versionLinks = (page) =>
+    page.locator('.version-picker__option').evaluateAll((all) =>
+      all.filter((link) => link.checkVisibility()).map((link) => link.getAttribute('href')),
+    );
+  await visit(desktop, async (page) => {
+    await page.goto(`${origin}/plugins/use/`);
+    const button = page.getByRole('button', { name: 'Documentation version: edge' });
+    await button.click();
+    const old = 'https://github.com/stokaro/hiewbie/tree/v0.1.0#readme';
+    // A release that lacks the page answers with 404, which the browser reports.
+    await page.waitForFunction(() => document.querySelector('[data-version="v0.10.0"]').pathname === '/v0.10.0/');
+    assert.deepEqual(await versionLinks(page), ['/edge/plugins/use/', '/v0.10.0/', '/v0.9.0/plugins/use/', old]);
+    assert.match(await page.locator('[data-version="v0.10.0"]').innerText(), /latest\s+2027-03-01/i);
+    assert.match(await page.locator('[data-version="v0.1.0"]').innerText(), /2026-12-21 on GitHub/);
+    await page.keyboard.type('0.9');
+    assert.deepEqual(await versionLinks(page), ['/v0.9.0/plugins/use/']);
+    await page.keyboard.press('Escape');
+    assert.equal((await versionLinks(page)).length, 4);
+    await page.keyboard.press('Escape');
+    assert.ok(await button.evaluate((element) => element === document.activeElement), 'the focus did not return');
+    await page.keyboard.press('ArrowDown');
+    for (let row = 0; row < 3; row += 1) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(`${site}/v0.9.0/plugins/use/`);
+    assert.equal(await page.locator('.version-picker__value').innerText(), 'v0.9.0');
+  }, /404/);
+
+  // Only a page of an older release has the note, and its link works.
+  await visit(desktop, async (page) => {
+    const note = page.locator('.version-banner');
+    await page.goto(`${site}/v0.9.0/guides/search/`);
+    await note.waitFor({ timeout: 5_000 });
+    assert.equal(await note.innerText(), 'This page describes v0.9.0, an older release. Read it for v0.10.0, the newest release');
+    await note.locator('a').click();
+    await page.waitForURL(`${site}/v0.10.0/guides/search/`);
+    for (const path of ['/v0.10.0/guides/search/', '/edge/guides/search/']) {
+      await page.goto(`${site}${path}`, { waitUntil: 'networkidle' });
+      assert.equal(await note.count(), 0, path);
+    }
   });
 
   // The gallery has every example, and a recording loads when the reader opens it.
@@ -182,11 +284,13 @@ try {
     for (const viewport of [desktop.viewport, { width: 390, height: 844 }]) {
       for (const path of pages) {
         await visit({ viewport, colorScheme }, async (page) => {
-          await page.goto(`${origin}${path}`);
+          // The oldest site also has the note about a newer release.
+          await page.goto(path === '/start/install/' ? `${site}/v0.9.0${path}` : `${origin}${path}`);
           const place = `${path} ${colorScheme} ${viewport.width}`;
           const width = await page.evaluate(() => document.documentElement.scrollWidth);
           if (width > viewport.width) problems.push(`${place} is ${width} pixels wide`);
-          // Code blocks become focusable when a script has measured them.
+          if (path === '/start/install/') await page.locator('.version-picker__trigger').click();
+          // Code blocks become focusable when a script has measured them, and the menu fades in.
           await page.waitForTimeout(400);
           await page.evaluate(axe);
           const { violations } = await page.evaluate(() =>

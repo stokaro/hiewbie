@@ -942,7 +942,8 @@ execution, DOM events, file operations and downloads.
 ### Hosted development editor
 
 `online.hiewbie.com` serves a manually dispatched build of this repository's
-`main` branch through the `hiewbie-online` Cloudflare Worker. It is a development
+`main` branch through the `hiewbie-online` Cloudflare Worker. The same Worker
+serves the [documentation](site/README.md) on `docs.hiewbie.com`. It is a development
 build, independent of the marketing site in `stokaro/hiewbie.com`. A merge does
 not deploy it. This deployment does not publish a release or change the required
 native/browser target matrix.
@@ -964,6 +965,27 @@ exact equality; missing, invalid, or conflicting references fail the build.
 Identity validation runs before Cargo compilation and is checked again when the
 archive is staged. Published metadata always records the full checkout SHA.
 
+`scripts/build_online.sh` also builds the documentation, and `build_online.py` puts
+it into `dist/online/docs`. One deployment publishes both, so the version `edge` of
+the documentation describes the editor beside it.
+`docs/site/scripts/versions.mjs` adds the site of each release from its tag, and
+stops when the checkout has no tags, so a deployment cannot lose the releases.
+`online-worker.mjs` chooses the site by the host name:
+
+| Request | Answer |
+| --- | --- |
+| `docs.hiewbie.com/edge/<path>` | The page for `main`, or the page 404 of the documentation |
+| `docs.hiewbie.com/v0.2.0/<path>` | The page of that release. A release without a site redirects to its files in the repository |
+| `docs.hiewbie.com/latest/<path>` | A redirect to the newest release |
+| `docs.hiewbie.com/<path>` | A redirect to `/edge/<path>` |
+| `online.hiewbie.com/docs/<path>` | A redirect to `docs.hiewbie.com/<path>` |
+| `online.hiewbie.com/<path>` | The editor |
+
+The documentation has its own origin because its theme needs inline scripts, which
+the content policy of the editor forbids. A Preview has one host name and shows only
+the editor. `wrangler.jsonc` lists both custom domains, and the first deployment
+creates the DNS record of a new one in the zone `hiewbie.com`.
+
 ```sh
 npm ci
 npm run build:online
@@ -977,7 +999,8 @@ installer and SHA-256 as the native cross-build recipes. On other local hosts,
 install rustup first. No Cloudflare credentials are needed to build or check.
 
 `check:online` verifies archive staging, source identity, static asset references,
-the actual compiled WASM command catalog, and the hosting Worker contract. It
+the actual compiled WASM command catalog, and the hosting Worker contract for both
+host names. It
 then runs the complete existing `scripts/web_smoke.mjs` harness on the exact
 archive, including local-file import, editing, and exact patched downloads.
 `scripts/smoke_online.mjs` uses pinned `@sparticuz/chromium` 158.0.1. Its
@@ -1158,6 +1181,15 @@ download TAG --dir DIR`) to verify the published inventory. Like
 attestation. Archive readers bound entry counts and
 expanded size, accept only regular files and reject paths that leave the
 archive.
+
+### Documentation of a release
+
+The site of a release is built from its tag, and a tag does not change. So before the
+tag, `docs/site/src/content/docs/start/install.mdx` and
+`docs/site/src/components/About.astro` must name the new release. After the release is
+published, run the workflow **WASM deployment**. The version menu of
+[docs.hiewbie.com](https://docs.hiewbie.com/) then has the release, and `/latest/`
+opens it.
 
 ### Checking the published release
 

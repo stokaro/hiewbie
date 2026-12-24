@@ -21,6 +21,11 @@ REQUIRED = {
     "assets/ibm-plex-mono-400-latin.woff2", "assets/ibm-plex-mono-400-symbols.woff2",
     "assets/OFL-Instrument-Sans.txt", "assets/OFL-IBM-Plex.txt",
 }
+DOCUMENTATION = "docs"
+DOCUMENTATION_REQUIRED = {
+    "versions.json", "version-picker.js", "version-picker.css",
+    "edge/index.html", "edge/404.html", "edge/go/index.html", "edge/pagefind/pagefind.js",
+}
 LEGACY_HEM_REQUIRED = {"hem-worker.mjs", "hiewbie_hem_browser.wasm"}
 
 
@@ -38,7 +43,24 @@ def check_hem_assets(identity: dict, names: set[str]) -> bool:
     return enabled
 
 
-def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
+def add_documentation(site: pathlib.Path, staged: pathlib.Path) -> None:
+    """Put all versions of the documentation beside the editor, in their own folder."""
+    missing = sorted(name for name in DOCUMENTATION_REQUIRED if not (site / name).is_file())
+    if missing:
+        raise ValueError(f"The documentation is not built: {', '.join(missing)}")
+    if (staged / DOCUMENTATION).exists():
+        raise ValueError("The browser archive already has a folder for the documentation.")
+    for path in sorted(site.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"Documentation assets must be regular files: {path.relative_to(site)}")
+        if path.is_file() and path.stat().st_size > MAX_ASSET_BYTES:
+            raise ValueError(f"Documentation asset exceeds Cloudflare's 25 MiB limit: {path.relative_to(site)}")
+    shutil.copytree(site, staged / DOCUMENTATION)
+    if sum(path.is_file() for path in staged.rglob("*")) > MAX_ASSETS:
+        raise ValueError("The editor and the documentation have too many assets.")
+
+
+def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict, documentation: pathlib.Path) -> dict:
     output.parent.mkdir(parents=True, exist_ok=True)
     staged = pathlib.Path(tempfile.mkdtemp(prefix=".online-", dir=output.parent))
     try:
@@ -82,6 +104,7 @@ def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
             metadata["hem_wasm_sha256"] = hashlib.sha256(
                 (staged / "hiewbie_hem_browser.wasm").read_bytes()
             ).hexdigest()
+        add_documentation(documentation, staged)
         (staged / "build-info.json").write_text(json.dumps(metadata, indent=2, sort_keys=True) + "\n")
         if output.exists():
             shutil.rmtree(output)
@@ -95,8 +118,11 @@ def stage(archive: pathlib.Path, output: pathlib.Path, identity: dict) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=pathlib.Path, default=ROOT / "dist/hiewbie-web.zip")
+    parser.add_argument("--documentation", type=pathlib.Path, default=ROOT / "dist/documentation")
     options = parser.parse_args()
-    metadata = stage(options.archive, ROOT / "dist/online", source_identity(require_commit=True))
+    metadata = stage(
+        options.archive, ROOT / "dist/online", source_identity(require_commit=True), options.documentation
+    )
     print(f"Staged development build {metadata['commit']} in dist/online")
 
 

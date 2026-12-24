@@ -17,6 +17,8 @@ on:
       - 'plugins/**'
       - 'README.md'
       - 'web/assets/**'
+      - 'web/terminal.mjs'
+      - 'online-worker.mjs'
       - '.github/workflows/docs-site.yml'
   push:
     branches: [main]
@@ -35,6 +37,8 @@ on:
       - 'plugins/**'
       - 'README.md'
       - 'web/assets/**'
+      - 'web/terminal.mjs'
+      - 'online-worker.mjs'
       - '.github/workflows/docs-site.yml'
 
 permissions:

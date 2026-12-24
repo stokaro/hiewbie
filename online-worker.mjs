@@ -1,5 +1,14 @@
 // The editor and its WebAssembly execute in the browser. This edge Worker
-// only serves the packaged static application and applies hosting headers.
+// only serves the packaged static application and the documentation, and
+// applies hosting headers.
+const documentationHost = "docs.hiewbie.com";
+// The folder of the documentation in the assets. It has a folder for each
+// version, and the files that all versions share.
+const documentationFolder = "/docs";
+const documentationShared = ["/versions.json", "/version-picker.js", "/version-picker.css"];
+const documentationVersion = /^\/(edge|latest|v\d+\.\d+\.\d+)(\/.*)?$/;
+// The version that an address without one opens.
+const documentationDefault = "edge";
 const contentSecurityPolicy = (connect) => [
   "default-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
@@ -28,11 +37,71 @@ const securityHeaders = Object.freeze({
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
 });
 
+// The documentation has its own origin. Its pages are static and have small
+// inline scripts for the theme and the menu. Its search runs WebAssembly, and
+// the question on the start page is a form that opens the key lookup.
+const documentationHeaders = Object.freeze({
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "font-src 'self' data:",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; "),
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Referrer-Policy": "no-referrer",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+});
+
+function moved(url, pathname) {
+  const target = new URL(url);
+  target.pathname = pathname;
+  return Response.redirect(target.toString(), 302);
+}
+
+async function documentation(request, url, assets) {
+  const [, version, rest = "/"] = documentationVersion.exec(url.pathname) ?? [];
+  if (!version && !documentationShared.includes(url.pathname)) {
+    return moved(url, `/${documentationDefault}${url.pathname}`);
+  }
+  const asset = new URL(url);
+  const versions = async () => {
+    const list = new URL(`${documentationFolder}/versions.json`, url);
+    return (await assets.fetch(new Request(list))).json();
+  };
+  if (version === "latest") return moved(url, `/${(await versions()).latest}${rest}`);
+  asset.pathname = documentationFolder + url.pathname;
+  const response = await assets.fetch(new Request(asset, request));
+  const location = response.headers.get("Location");
+  if (location) {
+    // Assets add the final slash of a page. Their answer names the folder.
+    const target = new URL(location, asset);
+    target.pathname = target.pathname.slice(documentationFolder.length);
+    return Response.redirect(target.toString(), 308);
+  }
+  if (response.status !== 404) return response;
+  if (version !== documentationDefault) {
+    // A release without a site leads to its files in the repository.
+    const release = (await versions()).versions.find(({ slug }) => slug === version);
+    if (release?.url) return Response.redirect(release.url, 302);
+  }
+  asset.pathname = `${documentationFolder}/${documentationDefault}/404`;
+  const page = await assets.fetch(new Request(asset, { method: request.method }));
+  return new Response(page.body, { status: 404, headers: page.headers });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const documented = url.hostname === documentationHost;
     let response;
-    if (url.hostname === "online.hiewbie.com" && url.protocol === "http:") {
+    if ((documented || url.hostname === "online.hiewbie.com") && url.protocol === "http:") {
       url.protocol = "https:";
       response = Response.redirect(url.toString(), 308);
     } else if (request.method !== "GET" && request.method !== "HEAD") {
@@ -40,13 +109,20 @@ export default {
         status: 405,
         headers: { Allow: "GET, HEAD", "Content-Type": "text/plain; charset=utf-8" },
       });
+    } else if (documented) {
+      response = await documentation(request, url, env.ASSETS);
+    } else if (url.pathname === documentationFolder || url.pathname.startsWith(`${documentationFolder}/`)) {
+      // A path such as //example.com must not become a host.
+      const target = new URL(`https://${documentationHost}`);
+      target.pathname = url.pathname.slice(documentationFolder.length);
+      response = Response.redirect(target.toString(), 308);
     } else {
       response = await env.ASSETS.fetch(request);
     }
 
     const headers = new Headers(response.headers);
-    for (const [name, value] of Object.entries(securityHeaders)) headers.set(name, value);
-    if (url.pathname === "/worker.mjs") {
+    for (const [name, value] of Object.entries(documented ? documentationHeaders : securityHeaders)) headers.set(name, value);
+    if (!documented && url.pathname === "/worker.mjs") {
       headers.set("Content-Security-Policy", contentSecurityPolicy(extensionServers));
     }
     if (url.protocol === "https:") headers.set("Strict-Transport-Security", "max-age=31536000");

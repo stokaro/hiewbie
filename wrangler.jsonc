@@ -14,6 +14,7 @@
     "html_handling": "auto-trailing-slash"
   },
   "routes": [
-    { "pattern": "online.hiewbie.com", "custom_domain": true }
+    { "pattern": "online.hiewbie.com", "custom_domain": true },
+    { "pattern": "docs.hiewbie.com", "custom_domain": true }
   ]
 }

@@ -6,7 +6,7 @@ The user documentation of hiewbie, built with [Astro](https://astro.build/) and
 ```sh
 cd docs/site
 npm ci --ignore-scripts
-npm run dev        # http://localhost:4321, updates while you write
+npm run dev        # http://localhost:4321/edge/, updates while you write
 ```
 
 `npm run build` writes the site to `dist`, and `npm run preview` serves that
@@ -17,6 +17,31 @@ folder. The search works only in the built site.
 The pages are in `src/content/docs`. The sidebar is in `astro.config.mjs`. The
 fonts come from `web/assets`, and the colors are those of hiewbie.com
 (`src/styles/theme.css`).
+
+Write a link as `/guides/search/`. `src/middleware.mjs` puts the folder of the version
+in front of it. In a release it also leads the links to `blob/main` in the repository
+to the files of that release.
+
+## Versions
+
+`docs.hiewbie.com` has a folder for each version: `edge` for `main`, and the tag of
+each release. `/latest/` opens the newest release, and an address without a version
+opens `edge`.
+
+```sh
+npm run build
+node scripts/versions.mjs /tmp/documentation
+```
+
+This puts `dist` into the folder `edge`, builds each release from its tag, and writes
+`versions.json`, the list for the menu. Release 0.1.0 has no site, so the menu leads
+to its files in the repository.
+
+The menu is `public/version-picker.js` with its styles. The pages of all versions load
+the one copy at the root of the site, so a change of it also reaches the old releases.
+Keep it a plain script, and keep the attributes that it reads from
+`src/components/VersionPicker.astro`. It is adapted from the documentation of
+[Ptah](https://github.com/stokaro/ptah) (MIT).
 
 ## The key lookup
 
@@ -125,6 +150,23 @@ meets the difference in ordinary work. The page of the settings imports
 `examples/settings/example.ini` as `hiew8.ini` with `sessions.py`, like the commands of the first
 plugin.
 
+## Links from the program
+
+The web editor links a topic as `https://docs.hiewbie.com/go/#search`. The page
+`/go/` opens the page of the topic, and shows the guide index for an unknown one. The
+name after `#` stays in the browser. A link never contains a file name, a path, bytes
+or a selection.
+
+`src/data/topics.json` has the names. They are public: keep a name when its page
+moves, and change only the `path`. `documentationTopics` in `web/terminal.mjs` says
+which window of the editor links which topic.
+
+## Publishing
+
+The site is published at [docs.hiewbie.com](https://docs.hiewbie.com/) together with
+the web editor, by the manual workflow **WASM deployment**. See
+[Hosted development editor](../build-and-release.md#hosted-development-editor).
+
 ## Checks
 
 CI runs these on every change of the site and of the files that its data comes from:
@@ -135,8 +177,11 @@ npm run check:keys       # keys.json matches the inventories
 npm run check:plugins    # plugins.json matches the plugins and the interface
 npm run build
 npm run check:links      # internal links, fragments and files
-npm run check:browser    # lookup, search, both themes, desktop and phone
+npm run check:browser    # lookup, search, topics, versions, both themes, desktop and phone
 ```
+
+The browser check serves the pages through `online-worker.mjs`, so a page that the
+content policy breaks fails too.
 
 The browser check uses the installed Google Chrome, or the program in `CHROME`.
 It also runs [axe](https://github.com/dequelabs/axe-core) for the WCAG 2.1 A and
