@@ -1,9 +1,10 @@
 //! Instructions of the 6502 family in the syntax of its manuals.
 //!
-//! The `mos6502`, `nes-cartridge` and `huc6280` plugins use this crate. The
-//! opcodes come from the MOS MCS6500 Programming Manual, the Rockwell R65C02
-//! and the WDC W65C02S data sheets. `docs/cpu-encodings.md` has the sources of
-//! the undocumented ones.
+//! The `mos6502`, `nes-cartridge` and `huc6280` plugins use this crate, and the
+//! 65C816 of the `w65816` plugin takes the opcodes that it shares with the
+//! W65C02S. The opcodes come from the MOS MCS6500 Programming Manual, the
+//! Rockwell R65C02 and the WDC W65C02S data sheets. `docs/cpu-encodings.md` has
+//! the sources of the undocumented ones.
 
 #![no_std]
 
@@ -11,7 +12,7 @@ use hiewbie_decoder_guest::{Code, Instruction, Kind, Role};
 
 mod table;
 
-use table::{Mode, Op};
+pub use table::{Mode, Op};
 
 /// The longest instruction.
 pub const LONGEST: usize = 3;
@@ -78,6 +79,15 @@ impl Chip {
     }
 }
 
+/// The 180 opcodes that the 65C816 has in common with the W65C02S. The bit
+/// instructions of the latter are others there.
+#[must_use]
+pub fn common_with_65816(opcode: u8) -> Option<Op> {
+    table::nmos(opcode)
+        .or_else(|| table::cmos(opcode))
+        .or_else(|| table::wdc(opcode))
+}
+
 /// Decode the instruction at the start of `code`.
 pub fn decode(chip: Chip, code: &Code<'_>, out: &mut Instruction) {
     let Some(&opcode) = code.bytes.first() else {
@@ -135,7 +145,9 @@ const fn relative(address: u16, length: usize, distance: u8) -> u16 {
         .wrapping_add_signed(distance as i8 as i16)
 }
 
-fn write(mode: Mode, operand: &[u8], address: u16, out: &mut Instruction) {
+/// Write the operand of an instruction at `address`, whose bytes behind the
+/// opcode are `operand`. A relative one also gets its target.
+pub fn write(mode: Mode, operand: &[u8], address: u16, out: &mut Instruction) {
     if mode == Mode::Implied {
         return;
     }

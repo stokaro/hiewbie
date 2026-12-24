@@ -1,0 +1,17 @@
+hiewbie-extension 4
+kind=plugin
+id=w65816
+name=WDC 65C816 and Sony SPC700
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=w65816:WDC 65C816:4:1:24
+decoder=spc700:Sony SPC700:3:1:16
+cpu=w65816:m8x8:M8 X8, as after a reset
+cpu=w65816:m8x16:M8 X16
+cpu=w65816:m16x8:M16 X8
+cpu=w65816:m16x16:M16 X16
+context=w65816:512
+help=Code decodes the 65C816 and the SPC700. Choose w65816.w65816
+help=or w65816.spc700 with Ctrl+A, F4 for the address of the first
+help=byte and C for the widths M and X. REP and SEP change them.

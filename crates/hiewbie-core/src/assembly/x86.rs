@@ -422,12 +422,38 @@ fn bind(
         Prefix::Repne if info.can_use_repne_prefix() => instruction.set_has_repne_prefix(true),
         _ => return Err(BindError::Mismatch),
     }
-    if source.operands.is_empty() && !kinds.is_empty() {
+    let implied = implied_x87_operands(source);
+    let operands = implied.as_deref().unwrap_or(&source.operands);
+    if operands.is_empty() && !kinds.is_empty() {
         let address_size = info.address_size();
         if address_size != 0 && address_size != bitness {
             return Err(BindError::Mismatch);
         }
+        // `stosb`, `insb` and the like also imply their register.
+        let string = kinds.iter().any(|kind| matches!(kind, seg_rSI | es_rDI));
         for (index, &kind) in kinds.iter().enumerate() {
+            let register = match kind {
+                al => Register::AL,
+                ax => Register::AX,
+                eax => Register::EAX,
+                rax => Register::RAX,
+                dx => Register::DX,
+                _ => Register::None,
+            };
+            if register != Register::None && string {
+                instruction.set_op_register(index as u32, register);
+                continue;
+            }
+            if kind == seg_rBX_al {
+                instruction.set_op_kind(index as u32, OpKind::Memory);
+                instruction.set_memory_base(match bitness {
+                    16 => Register::BX,
+                    32 => Register::EBX,
+                    _ => Register::RBX,
+                });
+                instruction.set_memory_index(Register::AL);
+                continue;
+            }
             let op = match (kind, bitness) {
                 (seg_rSI, 16) => OpKind::MemorySegSI,
                 (seg_rSI, 32) => OpKind::MemorySegESI,
@@ -441,7 +467,7 @@ fn bind(
         }
         return Ok(Option::None);
     }
-    if source.operands.len() != kinds.len() {
+    if operands.len() != kinds.len() {
         return Err(BindError::Mismatch);
     }
     if source.branch_form == BranchForm::FarMemory
@@ -455,7 +481,7 @@ fn bind(
         return Err(BindError::Mismatch);
     }
     let mut branch = Option::None;
-    for (index, (&kind, &operand)) in kinds.iter().zip(&source.operands).enumerate() {
+    for (index, (&kind, &operand)) in kinds.iter().zip(operands).enumerate() {
         let index = index as u32;
         let relative = match kind {
             br16_1 => Some((16, 8)),
@@ -515,6 +541,13 @@ fn bind(
                 if memory.size.is_none() {
                     memory.size = match source.mnemonic {
                         Mnemonic::Nop => Some(if bitness == 16 { 2 } else { 4 }),
+                        // The size of the x87 state has no name in the source.
+                        Mnemonic::Fldenv | Mnemonic::Fnstenv => {
+                            Some(if bitness == 16 { 14 } else { 28 })
+                        }
+                        Mnemonic::Frstor | Mnemonic::Fnsave => {
+                            Some(if bitness == 16 { 94 } else { 108 })
+                        }
                         Mnemonic::Call | Mnemonic::Jmp
                             if source.branch_form != BranchForm::FarMemory =>
                         {
@@ -534,6 +567,21 @@ fn bind(
         }
     }
     Ok(branch)
+}
+
+/// The operands that the manuals and Decode leave out: ST(0) of a comparison
+/// or an exchange, and both registers of an operation that pops.
+fn implied_x87_operands(source: &Source) -> Option<Vec<Operand>> {
+    use Mnemonic::{Faddp, Fcom, Fcomp, Fdivp, Fdivrp, Fmulp, Fsubp, Fsubrp, Fucom, Fucomp, Fxch};
+    let [first, second] = match (source.mnemonic, source.operands.as_slice()) {
+        (Fcom | Fcomp | Fucom | Fucomp | Fxch, []) => [Register::ST0, Register::ST1],
+        (Fcom | Fcomp | Fucom | Fucomp | Fxch, &[Operand::Register(other)]) if other.is_st() => {
+            [Register::ST0, other]
+        }
+        (Faddp | Fdivp | Fdivrp | Fmulp | Fsubp | Fsubrp, []) => [Register::ST1, Register::ST0],
+        _ => return None,
+    };
+    Some(vec![Operand::Register(first), Operand::Register(second)])
 }
 
 /// LAR and LSL read a 16-bit selector in every operand size. Decode shows it as

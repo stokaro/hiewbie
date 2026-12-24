@@ -427,8 +427,9 @@ through a shared backing object. See the [storage ADR](adr/0001-document-storage
 
 Text assembly is a document operation with an explicit architecture, mode,
 endianness, current virtual address, and allowed patch span. Preview resulting
-bytes and instruction length. Reject oversized output before changing the
-document; padding and widening a patch are explicit operations. Encoding failure
+bytes and instruction length. Report how many bytes after the current
+instruction a longer one overwrites, so that a frontend can ask first. Padding
+is an explicit operation. Encoding failure
 must leave bytes, undo history, and dirty state unchanged.
 
 Pending-patch review uses the portable `PatchPlan`, which pins document identity
@@ -443,9 +444,9 @@ Neither review nor export changes the source transaction. The versioned
 coordinates; the independent Python verifier reproduces into a new output.
 
 The editor core prepares a single reviewed encoding in the current Code edit
-session. The default span is one decoded instruction before viewport grouping.
-The caller may explicitly widen it to a contiguous file-backed span within the
-document overwrite limit. Short encodings preserve the remaining bytes.
+session. The default span is one decoded instruction before viewport grouping,
+or the encoding when that is longer. The caller may explicitly widen it to a
+contiguous file-backed span within the document overwrite limit. Short encodings preserve the remaining bytes.
 Explicit NOP padding uses single-byte x86 NOPs or aligned four-byte A64 NOPs.
 Before one atomic overwrite, the core rechecks the session, cursor, profile,
 generation, mapping, and original bytes in the reviewed span. The native

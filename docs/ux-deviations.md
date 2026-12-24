@@ -50,6 +50,27 @@ The 16-bit listing still interprets C5 as a legacy opcode.
 The [native](../crates/hiewbie/src/terminal/assembly_tests.rs) and
 [browser](../scripts/web_smoke.mjs) tests use the same five-byte span.
 
+### H20-03
+
+**Approved by the owner on 2026-12-24** for
+[#1307](https://github.com/stokaro/hiewbie/issues/1307). In Decode edit, open
+F2 on a one-byte instruction and enter `jmp 10` in 32-bit code. HIEW 8.63
+writes the five bytes at once, so the four bytes after the old instruction are
+lost without a word. Hiewbie writes the same bytes, and first asks
+`Overwrite the next 4 bytes ?` in HIEW's red question window. Y writes, N and
+Esc return to the input. `confirm_longer_instruction` in a profile turns the
+question off. It is off in the `hiew-8.63` profile. The regression is
+[`assembler_asks_before_a_longer_instruction_overwrites_the_next_bytes`](../crates/hiewbie/src/terminal/assembly_tests.rs).
+
+### H20-04
+
+**Pending** for [#1307](https://github.com/stokaro/hiewbie/issues/1307). A
+16-byte raw file ends with the two-byte `7405`. In Decode edit, choose the
+four-byte encoding of the same `jz` and press F9. HIEW 8.63 writes all four
+bytes, and the file has 18 bytes after that. Hiewbie refuses the instruction
+with `The instruction needs 4 bytes. The file ends after 2.` and keeps the
+length of the file. Everywhere else both editors only overwrite.
+
 ## H22 annotation controls
 
 The owner decided H22-01 to H22-05 on 2026-12-18 in
@@ -2119,7 +2140,29 @@ at 80×25 and 100×35.
 
 ## DEC-23
 
-**Pending** for [#979](https://github.com/stokaro/hiewbie/issues/979). Load the
+**Pending** for [#978](https://github.com/stokaro/hiewbie/issues/978). Load the
+[`w65816` plugin](../plugins/w65816/README.md), open a raw file with code of a Super
+Nintendo or an Apple IIGS, press Ctrl+A in Hex, move to `w65816.w65816` or
+`w65816.spc700`, set the address of the first byte with F4, and press Enter twice. HIEW
+8.63 has no decoder for these processors and shows x86 rows. Hiewbie shows the
+instructions in the syntax of their manuals, as in `LDA ($12,S),Y` and
+`MOV A,!$1234+X`. The rows, colors and keys are those of the
+[`mos6502` plugin](#dec-18).
+
+The bytes of a 65C816 instruction do not say whether an immediate operand has 8 or 16
+bits. C in the Decoder window selects the widths, as it selects a processor for other
+decoders, and the decoder follows `REP` and `SEP` in a straight run of code. The row has
+a comment with the width: `LDA #$1234 ; M16` for the selected one, and
+`LDA #$1234 ; M16 by REP`. Without the plugin nothing changes.
+[`code_of_a_65816_shows_the_widths_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+and
+[`code_of_an_spc700_follows_calls_and_shows_the_table_of_tcall`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+check it at 80×25 and 100×35.
+
+## DEC-24
+
+**Approved by the owner on 2026-12-24** for [#979](https://github.com/stokaro/hiewbie/issues/979).
+The owner saw Code with and without the plugin side by side. Load the
 [`huc6280` plugin](../plugins/huc6280/README.md), open a raw file with code of the
 PC Engine, press Ctrl+A in Hex, move to `huc6280.huc6280`, press F4, type `E000`
 and press Enter twice. HIEW 8.63 has no decoder for the HuC6280 and shows x86

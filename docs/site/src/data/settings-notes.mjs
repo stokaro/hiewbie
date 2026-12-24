@@ -30,6 +30,11 @@ export const settingGroups = [
       { field: 'autoload_names', values: codes('ask', 'always', 'never'), does: 'Imports the names of HIEW from <code>FILE.names</code>' },
       { field: 'autoload_map', values: codes('ask', 'always', 'never'), does: 'Imports the names of the linker from <code>FILE.map</code> beside a PE file' },
       { field: 'autoload_ordinals', values: yes, does: 'Reads the names of functions that a PE file imports by number' },
+      {
+        field: 'confirm_longer_instruction',
+        values: yes,
+        does: 'Asks before an instruction that is longer than the old one overwrites the bytes after it',
+      },
       { field: 'restore_mtime', values: yes, does: `${key('Esc')} gives a saved file its old time back. ${key('F10')} keeps the new one` },
     ],
   },

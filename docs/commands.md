@@ -924,13 +924,22 @@ editor state without applying the draft. The browser download remains a separate
 ### Decode assembler
 
 In Decode, press F3 to enter edit mode, then Tab, F2, or Enter. The input is seeded
-from the current instruction. F4 toggles CommandSelect. With CommandSelect
-off, Enter accepts the default encoding if it fits. With CommandSelect on,
+from the current instruction, in the text of its row. Enter on the unchanged
+text always keeps the stored bytes. F4 toggles CommandSelect. With CommandSelect
+off, Enter accepts the default encoding. With CommandSelect on,
 Enter opens a list when multiple encodings are available. Move through the
 list to inspect each candidate and press Enter to accept it. After acceptance
 the editor advances by the bytes written and seeds the next instruction when
 one is available. Esc closes the active panel. Returning from the assembly
 input selects the selected byte's high digit.
+
+An encoding longer than the current instruction overwrites the bytes after it.
+The length of the file never changes. hiewbie first asks `Overwrite the next 4
+bytes ?`. Y writes the instruction. N and Esc return to the input. HIEW 8.63
+overwrites without a question. The profile field
+[`confirm_longer_instruction`](settings.md#native-configuration-version-1) turns the question off
+([H20-03](ux-deviations.md#h20-03)). An instruction that ends after the last
+byte of the file is refused ([H20-04](ux-deviations.md#h20-04)).
 
 Every number in the input is a virtual address or a constant, also in Edit,
 where the rows show file offsets. The filled-in text already has virtual
@@ -962,8 +971,8 @@ W expands the span to the selected encoding length, and + and - adjust it
 in units of one x86 byte, one Thumb halfword, or one ARM or A64 word. P
 toggles NOP padding. Left and Right
 scroll the byte comparison when needed. Enter applies the reviewed bytes in
-one undoable overwrite. An encoding longer than the current instruction
-requires explicit widening. By default a shorter encoding preserves the
+one undoable overwrite. The preview already names the overwritten bytes, so
+Enter asks nothing more. By default a shorter encoding preserves the
 remaining bytes. F9 saves after closing the input. Ctrl+Z/Y undo and redo the
 complete overwrite. Alt+F2 in Code edit fills the current instruction with NOPs
 when there is no block and keeps the selected byte. If a staged overwrite
@@ -976,9 +985,10 @@ and [AArch64 grammar](aarch64-text-assembly.md) list the supported ISA and
 instruction forms. The terminal and browser share
 `Editor::preview_assembly_patch` and `Editor::apply_assembly_patch`. In the
 [browser editor](../web/README.md), Tab, Enter, and F2 open the same seeded
-input in Decode edit mode. Choose **Apply** after reviewing the bytes.
-The default Enter route retains immediate application for a fitting
-instruction. Explicit widening and the Ctrl+P preview are hiewbie controls.
+input in Decode edit mode. Enter writes the default encoding, asks before it
+overwrites the next bytes, and opens the next instruction. **Preview** shows
+the encodings, the span and the padding. Digits edit the bytes of a row, as in
+the terminal. The question and the preview are hiewbie controls.
 See the [terminal recording](evidence/native-assembly.cast).
 
 Use `hiewbie --assemble "adrp x0, 140004234" --entry image.elf` to print
@@ -3639,15 +3649,21 @@ command line show the text of the plugin.
 | [`s390`](../plugins/s390/README.md) | ESA/390 and z/Architecture up to the z17 |
 | [`sparc`](../plugins/sparc/README.md) | SPARC V8, V8+ and V9 |
 | [`superh`](../plugins/superh/README.md) | SuperH SH-1 to SH-4A, SH-2A and the DSP models |
+| [`w65816`](../plugins/w65816/README.md) | WDC 65C816 and Sony SPC700 |
 | [`z80`](../plugins/z80/README.md) | Zilog Z80, Intel 8080 and 8085 |
 
-No header names a processor of the 6502, Z80 or 8080 family or the HuC6280, so
-their decoders never start by themselves. Choose `mos6502.mos6502`,
-`huc6280.huc6280`, `z80.z80` or `z80.8080` in Ctrl+A, the processor with C and the
-address of the first byte with F4. A ROM of a Z80 usually starts at 0, a CP/M
-`.COM` program at 100, and the first bank of a PC Engine card at E000 after reset.
-Without a terminal, use `--contribution decoder` with `--base` and `--arch` or
-`--cpu`. A target outside the 64 KiB or outside the file has no key.
+No header names a processor of the 6502, Z80 or 8080 family, a 65C816, an SPC700 or
+the HuC6280, so their decoders never start by themselves. Choose `mos6502.mos6502`,
+`huc6280.huc6280`, `z80.z80`, `z80.8080`, `w65816.w65816` or `w65816.spc700` in Ctrl+A,
+the processor with C and the address of the first byte with F4. A ROM of a Z80 usually
+starts at 0, a CP/M `.COM` program at 100, and the first bank of a PC Engine card at
+E000 after reset. Without a terminal, use `--contribution decoder` with `--base` and
+`--arch` or `--cpu`. A target outside the address space or outside the file has no key.
+
+An address of the 65C816 has 24 bits: `18000` is 8000h in bank 1. Its flags M and X
+give immediate operands 8 or 16 bits, so C selects these widths: M8 X8, M8 X16, M16 X8
+or M16 X16. In a straight run of code the decoder follows `REP` and `SEP`. Each such row
+says which width it has: `LDA #$1234 ; M16 by REP`, or `; M16` for the profile.
 
 A Game Boy cartridge has a header, so Code uses `gameboy.sm83` with the addresses of
 the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the bank at

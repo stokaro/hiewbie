@@ -11028,6 +11028,40 @@ def instruction_patch(binary: Path, directory: Path, *, record: bool) -> list[li
     return events
 
 
+def longer_instruction(binary: Path, directory: Path) -> None:
+    """A longer instruction asks before it overwrites the byte after it."""
+    directory.mkdir()
+    path = directory / "longer.exe"
+    original = bytearray(pe_fixture_bytes())
+    original[0x200:0x210] = bytes.fromhex("B8 01 02 03 04 CC CC CC CC CC CC CC CC CC CC CC")
+    path.write_bytes(original)
+    question = "Overwrite the next byte ?"
+    with PtySession(binary, path, "write a longer x86 instruction") as session:
+        session.send(F8 + F5 + F4 + DOWN + b"\r", "Open the entry in Decode")
+        session.send(F3 + F2, "Open the assembler")
+        session.wait_for_screen("CommandSelect: Off", "the assembler did not open")
+        session.send(b"\x15lea eax,[rax+12345678]\r", "Enter six bytes over five")
+        session.wait_for_screen(question, "the longer instruction was written without a question")
+        session.send(b"n", "Return to the source")
+        session.wait_until(
+            lambda lines, _: not any(question in line for line in lines)
+            and any("lea eax,[rax+12345678]" in line for line in lines),
+            "the refused question did not return to the source",
+        )
+        session.send(b"\r", "Enter the same instruction")
+        session.wait_for_screen(question, "the question was not repeated")
+        session.send(b"y", "Overwrite the next byte")
+        session.wait_for_screen("8D8078563412", "the longer instruction is not in its row")
+        session.expect_file(bytes(original))
+        session.send(ESC, "Close the assembler")
+        session.send(F9, "Save the longer instruction", commit_path=path)
+        expected = bytearray(original)
+        expected[0x200:0x206] = bytes.fromhex("8D 80 78 56 34 12")
+        session.expect_file(bytes(expected))
+        session.send(ESC, "Exit Decode view", expect_exit=True)
+        session.finish()
+
+
 def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "arm64.exe"
@@ -13469,7 +13503,9 @@ def main() -> int:
             print("PASS: calculator wrapping/checked/endian evaluation, Help, diagnostics, and pending Hex input")
             assembly_events = instruction_patch(binary, root / "assembly", record=options.record_assembly is not None)
             aarch64_instruction_patch(binary, root / "arm-assembly")
-            print("PASS: x86 instruction selection, cancel, undo/redo, save/reopen, and mapped AArch64 patch review")
+            longer_instruction(binary, root / "longer-instruction")
+            print("PASS: x86 instruction selection, cancel, undo/redo, save/reopen, a longer instruction after a "
+                  "question, and mapped AArch64 patch review")
             display_base_events = display_base_workflow(binary, root / "display-base", record=options.record_display_base is not None)
             print("PASS: Ctrl+F5 Base, anchored reset, displayed Goto, and unchanged file bytes and mtime")
             strings_events = string_browser(binary, root / "strings", record=options.record_strings is not None)
