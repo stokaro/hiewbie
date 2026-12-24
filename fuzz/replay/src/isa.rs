@@ -15,6 +15,8 @@ mod ebpf;
 mod gameboy;
 #[path = "../../../plugins/gba/src/decode.rs"]
 mod gba;
+#[path = "../../../plugins/huc6280/src/decode.rs"]
+mod huc6280;
 #[path = "../../../plugins/ia64/src/decode.rs"]
 mod ia64;
 #[path = "../../../plugins/loongarch/src/decode.rs"]
@@ -44,7 +46,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 19] = [
+const DECODERS: [Decoder; 20] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -161,6 +163,12 @@ const DECODERS: [Decoder; 19] = [
         profile: |_, _, _, _| -1,
         longest: 4,
         profiles: 0,
+    },
+    Decoder {
+        decode: huc6280::decode,
+        profile: |_, _, _, _| -1,
+        longest: 7,
+        profiles: 2,
     },
 ];
 

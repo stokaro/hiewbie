@@ -2818,6 +2818,43 @@ fn a_raw_6502_image_decodes_headless_with_the_chosen_processor() {
 }
 
 #[test]
+fn a_raw_huc6280_image_decodes_headless_with_the_chosen_processor() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let image = [
+        0x53, 1, 0x73, 0, 0x20, 0, 0x30, 0x10, 0, 0x44, 1, 0x60, 0x93, 1, 0, 0x20,
+    ];
+    fs::write(root.join("demo.pce"), image).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/huc6280/huc6280.hxe");
+    for (options, expected) in [
+        (
+            &[][..],
+            "Profile: the decoder's default\n\
+             FO 0000000000000000 E000  5301            TAM #$01\n\
+             FO 0000000000000002 E002  73002000301000  TII $2000,$3000,$0010  -> read 2000, write 3000\n\
+             FO 0000000000000009 E009  4401            BSR $E00C  -> call E00C\n\
+             FO 000000000000000B E00B  60              RTS\n\
+             FO 000000000000000C E00C  93010020        TST #$01,$2000  -> read 2000\n",
+        ),
+        // A plain 65C02 has none of these instructions.
+        (
+            &["--cpu", "huc6280.huc6280.65c02"],
+            "FO 0000000000000000 E000  53              #UD ; reserved NOP\n\
+             FO 0000000000000001 E001  0173            ORA ($73,X)\n",
+        ),
+    ] {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder", "--base", "E000"]);
+        arguments.extend(options);
+        arguments.push("demo.pce");
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+}
+
+#[test]
 fn a_game_boy_cartridge_has_its_code_banks_and_header_headless() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

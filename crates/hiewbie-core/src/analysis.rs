@@ -121,8 +121,8 @@ pub struct CodeRow {
     pub(crate) cell_problem: Option<String>,
     pub(crate) address_cell: bool,
     /// The second key of the row: the address that an ARM or Thumb literal
-    /// load reads, or the immediate address of an x86 row that also names a
-    /// memory address.
+    /// load reads, the immediate address of an x86 row that also names a
+    /// memory address, or the second data address of an extension's row.
     pub pointer: Option<PointerKey>,
 }
 
@@ -130,7 +130,8 @@ pub struct CodeRow {
 /// it reads is an address in the file. `LDR PC` follows its checked
 /// destination with it; another load opens the address in Decode. An x86 row
 /// with a memory address and an immediate address has a key for each, and both
-/// open the bytes at their address.
+/// open the bytes at their address. So do the first two data addresses of an
+/// extension's row that has no code target.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PointerKey {
     pub number: usize,

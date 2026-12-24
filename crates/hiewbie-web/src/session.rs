@@ -7078,6 +7078,46 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_a_raw_huc6280_image_with_the_plugin() {
+        const HUC6280: &[u8] = include_bytes!("../../../plugins/huc6280/huc6280.hxe");
+        let image = vec![
+            0x53, 1, 0x73, 0, 0x20, 0, 0x30, 0x10, 0, 0x44, 1, 0x60, 0x80, 0xfe,
+        ];
+        let mut session = Session::new(MemorySource::new(image));
+        let architecture = r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"huc6280.huc6280"}}"#;
+        request(&mut session, architecture);
+        assert!(session.frame().request_failed);
+        session.register_extension(HUC6280);
+        for command in [
+            r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0xE000"}}"#,
+            architecture,
+            r#"{"action":"mode","mode":"decode"}"#,
+        ] {
+            request(&mut session, command);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{command}: {}", frame.status);
+        }
+        let text: Vec<String> = session
+            .frame()
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in [
+            "TAM #$01",
+            "TII $2000,$3000,$0010",
+            "BSR $E00C",
+            "RTS",
+            "BRA $E00C",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_superh_with_the_plugin() {
         use super::isa_images as images;
         const SUPERH: &[u8] = include_bytes!("../../../plugins/superh/superh.hxe");

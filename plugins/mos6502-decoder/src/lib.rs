@@ -1,9 +1,9 @@
 //! Instructions of the 6502 family in the syntax of its manuals.
 //!
-//! The `mos6502` and `nes-cartridge` plugins use this crate. The opcodes come
-//! from the MOS MCS6500 Programming Manual, the Rockwell R65C02 and the WDC
-//! W65C02S data sheets. `docs/cpu-encodings.md` has the sources of the
-//! undocumented ones.
+//! The `mos6502`, `nes-cartridge` and `huc6280` plugins use this crate. The
+//! opcodes come from the MOS MCS6500 Programming Manual, the Rockwell R65C02
+//! and the WDC W65C02S data sheets. `docs/cpu-encodings.md` has the sources of
+//! the undocumented ones.
 
 #![no_std]
 
@@ -199,18 +199,20 @@ fn register(name: &str, out: &mut Instruction) {
     out.part(Role::Register, |out| out.push(name));
 }
 
-fn place(value: u16, digits: u32, out: &mut Instruction) {
+/// An address with `digits` hexadecimal digits, without a separator.
+pub fn place(value: u16, digits: u32, out: &mut Instruction) {
     out.part(Role::Address, |out| number(value, digits, out));
 }
 
-fn indexed(value: u16, digits: u32, index: &str, out: &mut Instruction) {
+/// An address with an index register, such as `$12,X`.
+pub fn indexed(value: u16, digits: u32, index: &str, out: &mut Instruction) {
     place(value, digits, out);
     out.push(",");
     register(index, out);
 }
 
 /// `$` and all digits of an 8-bit or 16-bit number.
-fn number(value: u16, digits: u32, out: &mut Instruction) {
+pub fn number(value: u16, digits: u32, out: &mut Instruction) {
     const DIGITS: &str = "0123456789ABCDEF";
     out.push("$");
     for digit in (0..digits).rev() {

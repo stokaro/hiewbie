@@ -5418,6 +5418,92 @@ fn code_of_a_z80_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn code_of_a_huc6280_shows_its_rows_and_opens_both_ends_of_a_block_transfer() {
+    // The reset code of a card at E000h: banks, a call of a routine, a block
+    // transfer to outside the file and one inside it, a loop on itself, a
+    // call of a routine that the file does not have, and data at E020h.
+    let mut image = vec![
+        0x78, 0xd4, 0xa9, 0xff, 0x53, 0x01, 0x44, 0x10, 0x73, 0x20, 0xe0, 0x00, 0x20, 0x08, 0x00,
+        0xe3, 0x20, 0xe0, 0x22, 0xe0, 0x02, 0x00, 0x80, 0xfe, 0xa9, 0x00, 0x20, 0x00, 0xc0, 0x60,
+    ];
+    image.resize(0x20, 0xea);
+    image.extend_from_slice(&[0x11, 0x22, 0x33, 0x44, 0]);
+    for (width, height) in [(80, 25), (100, 35)] {
+        // Without the plugin the architecture is not offered.
+        let mut plain = ui(&image);
+        plain
+            .editor
+            .dispatch(Command::SetMode(ViewMode::Code))
+            .unwrap();
+        let _ = screen(&mut plain, width, height);
+        control(&mut plain, KeyCode::Char('a'));
+        let picker = screen(&mut plain, width, height);
+        assert!(picker.contains("AArch64"), "{picker}");
+        assert!(!picker.contains("huc6280"), "{picker}");
+
+        let mut ui = with_decoder(&image, "plugins/huc6280/huc6280.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        let picker = screen(&mut ui, width, height);
+        assert!(picker.contains("huc6280.huc6280"), "{picker}");
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::F(4));
+        for digit in "E000".chars() {
+            key(&mut ui, KeyCode::Char(digit));
+        }
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".0000E008: 7320E000200800 "), "{code}");
+        for row in [
+            " SEI",
+            " CSH",
+            " LDA         #$FF",
+            " TAM         #$01",
+            " BSR         $E018 --↓1",
+            " TII         $E020,$2000,$0008 --↓2",
+            " TIA         $E020,$E022,$0002 --↓3 --↓4",
+            "5BRA         $E016 --↑5",
+            "1LDA         #$00",
+            // The file has no byte at C000h.
+            " JSR         $C000",
+            " RTS",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The key of a call leads to its code, a key of a block transfer
+        // opens its source or its destination, and Backspace returns.
+        for (label, target, mode) in [
+            ('1', 0x18, ViewMode::Code),
+            ('2', 0x20, ViewMode::Hex),
+            ('3', 0x20, ViewMode::Hex),
+            ('4', 0x22, ViewMode::Hex),
+        ] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), target, "{label}");
+            assert_eq!(ui.editor.mode(), mode, "{label}");
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code, "{label}");
+        }
+        // The other profile is a plain 65C02: C twice, as the first one
+        // only names the profile that the decoder has anyway.
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::Char('c'));
+        key(&mut ui, KeyCode::Char('c'));
+        key(&mut ui, KeyCode::Enter);
+        let code = screen(&mut ui, width, height);
+        assert!(code.lines().next().unwrap().contains("CPU 65c02"), "{code}");
+        for row in [" #UD ; reserved NOP", " ORA         ($44,X)"] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+    }
+}
+
+#[test]
 fn superh_code_shows_its_rows_and_follows_calls_and_branches() {
     use isa_images as images;
 

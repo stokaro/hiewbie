@@ -3630,6 +3630,7 @@ command line show the text of the plugin.
 | [`ebpf`](../plugins/ebpf/README.md) | eBPF versions 1 to 4 |
 | [`gameboy`](../plugins/gameboy/README.md) | Sharp SM83 of the Game Boy and Game Boy Color |
 | [`gba`](../plugins/gba/README.md) | ARMv4T of the Game Boy Advance, ARM and Thumb |
+| [`huc6280`](../plugins/huc6280/README.md) | Hudson HuC6280 of the PC Engine, and 65C02 |
 | [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
 | [`mos6502`](../plugins/mos6502/README.md) | 6502, 6507, 6510, 65C02, R65C02 and W65C02S |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
@@ -3640,12 +3641,13 @@ command line show the text of the plugin.
 | [`superh`](../plugins/superh/README.md) | SuperH SH-1 to SH-4A, SH-2A and the DSP models |
 | [`z80`](../plugins/z80/README.md) | Zilog Z80, Intel 8080 and 8085 |
 
-No header names a processor of the 6502, Z80 or 8080 family, so their decoders
-never start by themselves. Choose `mos6502.mos6502`, `z80.z80` or `z80.8080` in
-Ctrl+A, the processor with C and the address of the first byte with F4. A ROM of a
-Z80 usually starts at 0, and a CP/M `.COM` program at 100. Without a terminal, use
-`--contribution decoder` with `--base` and `--arch` or `--cpu`. A target outside the
-64 KiB or outside the file has no key.
+No header names a processor of the 6502, Z80 or 8080 family or the HuC6280, so
+their decoders never start by themselves. Choose `mos6502.mos6502`,
+`huc6280.huc6280`, `z80.z80` or `z80.8080` in Ctrl+A, the processor with C and the
+address of the first byte with F4. A ROM of a Z80 usually starts at 0, a CP/M
+`.COM` program at 100, and the first bank of a PC Engine card at E000 after reset.
+Without a terminal, use `--contribution decoder` with `--base` and `--arch` or
+`--cpu`. A target outside the 64 KiB or outside the file has no key.
 
 A Game Boy cartridge has a header, so Code uses `gameboy.sm83` with the addresses of
 the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the bank at
@@ -4067,7 +4069,9 @@ call or jump through memory follows its pointer and shares the key of its
 destination. When the file does not tell the destination, as for an import,
 the key opens the cell that holds the address in Hex, and `*` behind the key
 says so: `call CreateFileW --↓2*`. A plugin row whose only target is a `vector`
-has the same mark. An x86 immediate that is
+has the same mark. A plugin row without a code target that names two different
+data addresses with bytes in the file, as a HuC6280 block transfer does, has a
+key for each, and each opens its bytes in Hex. An x86 immediate that is
 as wide as an address and leads to a byte of the file is a data operand too:
 `push 000402008 --↓1`. An instruction with a memory address and such an
 immediate has two keys, the memory address first:

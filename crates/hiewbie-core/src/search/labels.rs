@@ -4,7 +4,7 @@ use std::fmt::Write;
 
 use crate::analysis::{LabelKey, label_number};
 use crate::formats::VirtualAddress;
-use crate::instructions::{BranchTarget, DecodedInstruction};
+use crate::instructions::{BranchTarget, DecodeMode, DecodedInstruction};
 use crate::{CodeRow, JumpTable};
 
 /// Start with the visible keys, then allocate keys for new destinations in
@@ -33,7 +33,8 @@ fn row_keys(row: &CodeRow) -> impl Iterator<Item = (usize, LabelKey)> {
     });
     let second = row.pointer.map(|pointer| {
         let address = pointer.target.address;
-        let key = if x86.is_some() {
+        // The second key of an ARM row is a stored address; the others are data.
+        let key = if x86.is_some() || matches!(row.mode, Some(DecodeMode::Contributed(_))) {
             LabelKey::Data(address)
         } else {
             LabelKey::Pointer(address)
