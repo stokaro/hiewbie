@@ -1,0 +1,187 @@
+{
+  "$schema": "../ucode.schema.json",
+  "schema": 1,
+  "id": "intel-8086",
+  "revision": "1.0.0",
+  "name": "Intel 8086",
+  "provenance": [
+    "Bit positions and codes: Andrew Jenner's reconstruction from die photographs, https://www.reenigne.org/blog/8086-microcode-disassembled/, and its field interpretation in reenigne/reenigne at 474aced6e6decd8149972fa517e0e732841f94f8.",
+    "Meaning of the six types: Ken Shirriff, https://www.righto.com/2022/11/how-8086-processors-microcode-engine.html, and US patent 4363091."
+  ],
+  "evidence": [
+    "The control store has 512 words of 21 bits, named A to U from bit 20 to bit 0.",
+    "The patent shows the mnemonics and the columns S, D, type, a, b and F. Its bit numbers are those of a listing, not of the silicon."
+  ],
+  "limitations": [
+    "A record is a word in three little-endian bytes with the upper three bits zero. This order is a convention of this profile.",
+    "C, E, L and B as registers, and the ALU operations OR, SBB, XOR, CMP, ROL, ROR, SHL, SHR, SETMO, SAR, DAA, DAS, AAA and AAS do not occur in the known microcode. Their names follow the pattern of the neighbors.",
+    "The control code 8 of type 4 occurs once and its effect is not known, so it has no name here.",
+    "XI, X0, L8 and R depend on the machine instruction that runs. They stay symbolic.",
+    "Long jumps and calls show the name of their entry in the translation ROM. The profile has no addresses."
+  ],
+  "record": { "bytes": 3, "endian": "little", "bits": 21, "padding": "zero" },
+  "fields": {
+    "src": [15, 14, 12, 11, 13],
+    "dst": [16, 17, 18, 19, 20],
+    "cond": [7, 6, 5, 4],
+    "to": [3, 2, 1, 0],
+    "alu": [7, 6, 5, 4, 3],
+    "temp": [2, 1],
+    "ctl": [6, 5, 4, 3],
+    "next": [2, 1, 0],
+    "bus": [6, 5, 4],
+    "seg": [3, 2],
+    "step": [1, 0]
+  },
+  "tables": {
+    "source": {
+      "0": "RA", "1": "RC", "2": "RS", "3": "RD", "4": "PC", "5": "IND", "6": "OPR", "7": "Q",
+      "8": "A", "9": "C", "10": "E", "11": "L", "12": "tmpA", "13": "tmpB", "14": "tmpC", "15": "F",
+      "16": "X", "17": "B", "18": "M", "19": "R", "20": "SIGMA", "21": "ONES", "22": "CR",
+      "23": "ZERO", "24": "XA", "25": "BC", "26": "DE", "27": "HL", "28": "SP", "29": "MP",
+      "30": "IJ", "31": "IK"
+    },
+    "destination": {
+      "0": "RA", "1": "RC", "2": "RS", "3": "RD", "4": "PC", "5": "IND", "6": "OPR", "7": "none",
+      "8": "A", "9": "C", "10": "E", "11": "L", "12": "tmpA", "13": "tmpB", "14": "tmpC", "15": "F",
+      "16": "X", "17": "B", "18": "M", "19": "R", "20": "tmpAL", "21": "tmpBL", "22": "tmpAH",
+      "23": "tmpBH", "24": "XA", "25": "BC", "26": "DE", "27": "HL", "28": "SP", "29": "MP",
+      "30": "IJ", "31": "IK"
+    },
+    "condition": {
+      "0": "F1ZZ", "1": "MOD1", "2": "L8", "3": "Z", "4": "NCZ", "5": "TEST", "6": "OF", "7": "CY",
+      "8": "UNC", "9": "NF1", "10": "NZ", "11": "X0", "12": "NCY", "13": "F1", "14": "INT",
+      "15": "XC"
+    },
+    "alu": {
+      "0": "ADD", "1": "OR", "2": "ADC", "3": "SBB", "4": "AND", "5": "SUBT", "6": "XOR", "7": "CMP",
+      "8": "ROL", "9": "ROR", "10": "LRCY", "11": "RRCY", "12": "SHL", "13": "SHR", "14": "SETMO",
+      "15": "SAR", "16": "PASS", "17": "XI", "20": "DAA", "21": "DAS", "22": "AAA", "23": "AAS",
+      "24": "INC", "25": "DEC", "26": "COM1", "27": "NEG", "28": "INC2", "29": "DEC2"
+    },
+    "temporary": { "0": "tmpA", "1": "tmpB", "2": "tmpC" },
+    "control": { "0": "MAXC", "1": "FLUSH", "2": "CF1", "3": "CITF", "4": "RCY", "6": "CCOF", "7": "SCOF" },
+    "sequence": { "0": "RNI", "1": "WB,NX", "2": "CORR", "3": "SUSP", "4": "RTN", "5": "NX" },
+    "jump": {
+      "0": "FARCALL", "1": "NEARCALL", "2": "RELJMP", "3": "EAOFFSET", "4": "EAFINISH",
+      "5": "FARCALL2", "6": "INTR", "7": "INT0", "8": "RPTI", "9": "AAEND"
+    },
+    "call": {
+      "0": "FARRET", "1": "RPTS", "2": "CORX", "3": "CORD", "4": "PREIMUL", "5": "NEGATE",
+      "6": "IMULCOF", "7": "MULCOF", "8": "PREIDIV", "9": "POSTIDIV"
+    },
+    "bus": { "0": "R", "2": "IRQ", "4": "W", "5": "W,RNI" },
+    "segment": { "0": "DA", "1": "D0", "2": "DS", "3": "DD" },
+    "pointer": { "0": "P2", "1": "BL", "2": "M2", "3": "P0" }
+  },
+  "rules": [
+    {
+      "mask": "0x300",
+      "value": "0x000",
+      "ops": [
+        {
+          "name": "->",
+          "form": "infix",
+          "args": [{"field": "src", "table": "source"}, {"field": "dst", "table": "destination"}],
+          "unless": { "mask": "0x1ff800", "value": "0x1cb000" }
+        },
+        {
+          "name": { "field": "cond", "table": "condition" },
+          "args": [{"field": "to", "format": "decimal"}],
+          "target": { "kind": "branch", "low": "to" }
+        }
+      ],
+      "flags": [{"bit": 10, "name": "F"}]
+    },
+    {
+      "mask": "0x300",
+      "value": "0x100",
+      "ops": [
+        {
+          "name": "->",
+          "form": "infix",
+          "args": [{"field": "src", "table": "source"}, {"field": "dst", "table": "destination"}],
+          "unless": { "mask": "0x1ff800", "value": "0x1cb000" }
+        },
+        {
+          "name": { "field": "alu", "table": "alu" },
+          "args": [{"field": "temp", "table": "temporary"}]
+        },
+        { "name": "NX", "unless": {"mask": "0x1", "value": "0x0"} }
+      ],
+      "flags": [{"bit": 10, "name": "F"}]
+    },
+    {
+      "mask": "0x380",
+      "value": "0x200",
+      "ops": [
+        {
+          "name": "->",
+          "form": "infix",
+          "args": [{"field": "src", "table": "source"}, {"field": "dst", "table": "destination"}],
+          "unless": { "mask": "0x1ff800", "value": "0x1cb000" }
+        },
+        {
+          "name": { "field": "ctl", "table": "control" },
+          "unless": { "mask": "0x78", "value": "0x78" }
+        },
+        {
+          "name": { "field": "next", "table": "sequence" },
+          "unless": { "mask": "0x7", "value": "0x7" }
+        }
+      ],
+      "flags": [{"bit": 10, "name": "F"}]
+    },
+    {
+      "mask": "0x380",
+      "value": "0x280",
+      "ops": [
+        {
+          "name": "->",
+          "form": "infix",
+          "args": [{"field": "src", "table": "source"}, {"field": "dst", "table": "destination"}],
+          "unless": { "mask": "0x1ff800", "value": "0x1cb000" }
+        },
+        {
+          "name": "JUMP",
+          "args": [{"field": "cond", "table": "condition"}, {"field": "to", "table": "jump"}]
+        }
+      ],
+      "flags": [{"bit": 10, "name": "F"}]
+    },
+    {
+      "mask": "0x380",
+      "value": "0x300",
+      "ops": [
+        {
+          "name": "->",
+          "form": "infix",
+          "args": [{"field": "src", "table": "source"}, {"field": "dst", "table": "destination"}],
+          "unless": { "mask": "0x1ff800", "value": "0x1cb000" }
+        },
+        {
+          "name": { "field": "bus", "table": "bus" },
+          "args": [{"field": "seg", "table": "segment"}, {"field": "step", "table": "pointer"}]
+        }
+      ],
+      "flags": [{"bit": 10, "name": "F"}]
+    },
+    {
+      "mask": "0x380",
+      "value": "0x380",
+      "ops": [
+        {
+          "name": "->",
+          "form": "infix",
+          "args": [{"field": "src", "table": "source"}, {"field": "dst", "table": "destination"}],
+          "unless": { "mask": "0x1ff800", "value": "0x1cb000" }
+        },
+        {
+          "name": "CALL",
+          "args": [{"field": "cond", "table": "condition"}, {"field": "to", "table": "call"}]
+        }
+      ],
+      "flags": [{"bit": 10, "name": "F"}]
+    }
+  ]
+}

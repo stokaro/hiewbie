@@ -4983,6 +4983,30 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
 
+    # The user names the profile that describes a microcode ROM.
+    microcode = Path(__file__).resolve().parents[1] / "plugins/microcode"
+    profile = directory / "intel-8086.ucode.json"
+    shutil.copyfile(microcode / "microcode.hxe", directory / "microcode.hxe")
+    shutil.copyfile(microcode / "profiles/intel-8086.ucode.json", profile)
+    rom = directory / "rom.bin"
+    rom_bytes = bytes.fromhex("78 90 16 8F 88 0E")
+    rom.write_bytes(rom_bytes)
+    with PtySession(binary, rom, "Microcode plugin with a profile the user names") as session:
+        session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
+        session.send(bracketed_paste(str(directory / "microcode.hxe").encode()) + b"\r",
+                     "Load and verify the microcode plugin")
+        on_screen(session, "has values", "The microcode plugin did not load")
+        session.send(b"\r", "Open the field of the profile")
+        on_screen(session, "Enter the path of a file, at most 1 MiB", "The form does not ask for a profile")
+        session.send(bracketed_paste(str(profile).encode()) + b"\r", "Name the profile")
+        on_screen(session, "SIGMA -> tmpB | CY 8", "The first word was not decoded")
+        on_screen(session, "M -> tmpC | UNC 15", "The second word was not decoded")
+        session.send(DOWN * 3 + b"\r", "Go to the second word")
+        on_screen(session, "00000003│", "The row did not go to its word")
+        session.expect_file(rom_bytes)
+        session.send(ESC, "Exit from view", expect_exit=True)
+        session.finish()
+
     # A larger file is read in parts.
     diff_example = Path(__file__).resolve().parents[1] / "examples/plugins/file-diff"
     for file in ("file-diff.hxe",):

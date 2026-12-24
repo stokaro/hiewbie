@@ -43,3 +43,6 @@ tests/fixtures/raw_code/*.bin binary
 
 # Known-answer vectors, compared line by line on every host.
 tests/fixtures/*-decode.tsv text eol=lf
+plugins/microcode/vectors/*.tsv text eol=lf
+plugins/microcode/profiles/*.json text eol=lf
+plugins/microcode/profiles/*.bin binary

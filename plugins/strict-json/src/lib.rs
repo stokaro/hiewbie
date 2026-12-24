@@ -1,10 +1,14 @@
-//! The JSON that this plugin needs: a strict reader for asset profiles and
-//! the escaping of the snapshot. A dependency would add its own notices to a
-//! package of one file.
+//! The JSON that the plugins need: a strict reader for the profile files of
+//! users, and the escaping of written values. A dependency would add its own
+//! notices to a package of one file.
 
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 const MAX_DEPTH: usize = 16;
+/// Values of one document. A list of single digits would otherwise need
+/// sixteen times the memory of its text, more than a plugin has.
+const MAX_VALUES: usize = 65_536;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -12,7 +16,7 @@ pub enum Value {
     Bool(bool),
     /// A number without a sign, a fraction or an exponent.
     Integer(u64),
-    /// Any other number. No profile field takes one.
+    /// Any other number. No profile takes one.
     Number,
     Text(String),
     List(Vec<Value>),
@@ -20,7 +24,9 @@ pub enum Value {
 }
 
 impl Value {
-    const fn kind(&self) -> &'static str {
+    /// What the value is, for a message.
+    #[must_use]
+    pub const fn kind(&self) -> &'static str {
         match self {
             Self::Null => "null",
             Self::Bool(_) => "a boolean",
@@ -33,9 +39,17 @@ impl Value {
 }
 
 /// Read one JSON document.
+///
+/// # Errors
+///
+/// What is wrong and in which line.
 pub fn parse(bytes: &[u8]) -> Result<Value, String> {
     let text = std::str::from_utf8(bytes).map_err(|_| "it is not UTF-8".to_owned())?;
-    let mut reader = Reader { text, at: 0 };
+    let mut reader = Reader {
+        text,
+        at: 0,
+        values: 0,
+    };
     let value = reader.value(0)?;
     reader.space();
     if reader.at != text.len() {
@@ -47,6 +61,7 @@ pub fn parse(bytes: &[u8]) -> Result<Value, String> {
 struct Reader<'a> {
     text: &'a str,
     at: usize,
+    values: usize,
 }
 
 impl Reader<'_> {
@@ -75,6 +90,10 @@ impl Reader<'_> {
     fn value(&mut self, depth: usize) -> Result<Value, String> {
         if depth > MAX_DEPTH {
             return Err(self.fail("too many nested values"));
+        }
+        self.values += 1;
+        if self.values > MAX_VALUES {
+            return Err(self.fail("more than 65536 values"));
         }
         self.space();
         match self.peek() {
@@ -122,14 +141,15 @@ impl Reader<'_> {
 
     fn object(&mut self, depth: usize) -> Result<Value, String> {
         let mut fields: Vec<(String, Value)> = Vec::new();
+        let mut names = BTreeSet::new();
         if self.take(b'}') {
             return Ok(Value::Object(fields));
         }
         loop {
             self.space();
             let name = self.string()?;
-            if fields.iter().any(|(known, _)| *known == name) {
-                return Err(self.fail("a field appears twice"));
+            if !names.insert(name.clone()) {
+                return Err(self.fail(&format!("the field {} appears twice", quoted(&name))));
             }
             if !self.take(b':') {
                 return Err(self.fail("expected :"));
@@ -416,6 +436,13 @@ mod tests {
         assert!(parse(&[0xff]).is_err());
         assert!(parse("[".repeat(40).as_bytes()).is_err());
         assert!(parse(b"[\n\n?]").unwrap_err().ends_with("line 3"));
+        assert_eq!(
+            parse(b"{\"a\":1,\n\"a\":2}").unwrap_err(),
+            "the field \"a\" appears twice at line 2"
+        );
+        let many = |count: usize| format!("[{}0]", "0,".repeat(count - 2));
+        assert!(parse(many(65_536).as_bytes()).is_ok());
+        assert!(parse(many(65_537).as_bytes()).is_err());
     }
 
     #[test]

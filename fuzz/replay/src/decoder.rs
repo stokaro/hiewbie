@@ -10,6 +10,7 @@ use crate::word;
 pub(crate) fn check(data: &[u8]) {
     crate::native_encoding::check(data);
     crate::isa::check(data);
+    crate::microcode::check(data);
     if let Some(found) = raw_detection::detect(data) {
         assert!((1..=100).contains(&found.confidence));
     }

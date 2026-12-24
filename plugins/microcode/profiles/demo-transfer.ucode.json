@@ -1,0 +1,21 @@
+{
+  "$schema": "../ucode.schema.json",
+  "schema": 1,
+  "id": "demo.transfer",
+  "revision": "1.0.0",
+  "name": "Demo transfer machine",
+  "provenance": ["An invented machine for the documentation and the tests."],
+  "record": { "bytes": 1, "endian": "little", "bits": 8 },
+  "fields": { "src": [3, 2], "dst": [1, 0] },
+  "tables": { "reg": { "0": "R0", "1": "R1", "2": "R2", "3": "R3" } },
+  "rules": [{
+    "mask": "0xf0", "value": "0xa0",
+    "ops": [{
+      "name": "MOV",
+      "args": [
+        { "field": "src", "table": "reg" },
+        { "field": "dst", "table": "reg" }
+      ]
+    }]
+  }]
+}

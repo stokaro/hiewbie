@@ -10,6 +10,7 @@ description = "Portable invariant handlers and deterministic fuzz corpus replay"
 [dependencies]
 hiewbie-core.workspace = true
 hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }
+hiewbie-microcode-profile = { path = "../../plugins/microcode-profile" }
 hiewbie-mos6502-decoder = { path = "../../plugins/mos6502-decoder" }
 hiewbie-plugin = { path = "../../crates/hiewbie-plugin" }
 

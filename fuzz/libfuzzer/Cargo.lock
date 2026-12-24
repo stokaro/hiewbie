@@ -228,6 +228,7 @@ version = "0.0.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-decoder-guest",
+ "hiewbie-microcode-profile",
  "hiewbie-mos6502-decoder",
  "hiewbie-plugin",
 ]
@@ -238,6 +239,13 @@ version = "0.0.0"
 dependencies = [
  "hiewbie-fuzz-replay",
  "libfuzzer-sys",
+]
+
+[[package]]
+name = "hiewbie-microcode-profile"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-strict-json",
 ]
 
 [[package]]
@@ -254,6 +262,10 @@ dependencies = [
  "hiewbie-core",
  "wasmi",
 ]
+
+[[package]]
+name = "hiewbie-strict-json"
+version = "0.1.0"
 
 [[package]]
 name = "hybrid-array"

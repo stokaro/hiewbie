@@ -737,6 +737,70 @@ fn a_file_for_an_extension_is_named_on_the_command_line() {
 }
 
 #[test]
+fn a_profile_file_selects_the_microcode_of_a_listing() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/microcode");
+    let run = |module: &str, profile: &Path, words: &Path| {
+        let profile = format!("profile={}", profile.to_str().unwrap());
+        let arguments = ["--run-extension", module, "--extension-argument", &profile];
+        invoke(
+            root,
+            &[&arguments[..], &["--json", words.to_str().unwrap()]].concat(),
+        )
+    };
+    let module = plugin.join("microcode.hxe");
+    let module = module.to_str().unwrap();
+    for name in ["demo-transfer", "intel-8086"] {
+        let profile = plugin.join(format!("profiles/{name}.ucode.json"));
+        let words = plugin.join(format!("profiles/{name}.bin"));
+        let found = report(&run(module, &profile, &words));
+        let rows: Vec<_> = found["view"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| !row["target"].is_null())
+            .collect();
+        let vectors = fs::read_to_string(plugin.join(format!("vectors/{name}.tsv"))).unwrap();
+        let expected: Vec<_> = vectors
+            .lines()
+            .filter(|row| !row.starts_with('#'))
+            .collect();
+        assert_eq!(rows.len(), expected.len());
+        let mut offset = 0;
+        for (row, expected) in rows.iter().zip(expected) {
+            let (bytes, text) = expected.split_once('\t').unwrap();
+            let length = bytes.split(' ').count();
+            assert_eq!(row["target"]["offset"], offset.to_string(), "{row}");
+            assert_eq!(row["target"]["length"], length.to_string(), "{row}");
+            assert!(row["text"].as_str().unwrap().ends_with(text), "{row}");
+            offset += length;
+        }
+    }
+
+    // The output has the first page and says so.
+    let demo = plugin.join("profiles/demo-transfer.ucode.json");
+    fs::write(root.join("long.bin"), [0xa6; 300]).unwrap();
+    let found = report(&run(module, &demo, &root.join("long.bin")));
+    assert_eq!(found["message"], "Records 0 to 255 of 300, page 1 of 2");
+
+    fs::write(root.join("empty.bin"), []).unwrap();
+    let error = refusal(&run(module, &demo, &root.join("empty.bin")));
+    assert!(error.contains("The file is empty"), "{error}");
+    let wrong = fs::read_to_string(&demo).unwrap().replace("0xf0", "0x1f0");
+    fs::write(root.join("wrong.ucode.json"), wrong).unwrap();
+    let error = refusal(&run(
+        module,
+        &root.join("wrong.ucode.json"),
+        &root.join("long.bin"),
+    ));
+    assert!(
+        error.contains("$.rules[0].mask: 0x1f0 has more than 8 bits"),
+        "{error}"
+    );
+}
+
+#[test]
 fn an_artifact_can_be_larger_than_one_read_but_stays_bounded() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

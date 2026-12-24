@@ -22,6 +22,22 @@ graphics details follow the NESdev [CPU vectors](https://www.nesdev.org/wiki/CPU
 [attributes](https://www.nesdev.org/wiki/PPU_attribute_tables), and
 [palette](https://www.nesdev.org/wiki/PPU_palettes) descriptions.
 
+The [Intel 8086 profile](../plugins/microcode/profiles/intel-8086.ucode.json) of the
+[microcode plugin](../plugins/microcode/README.md) uses facts from three sources:
+
+- Andrew Jenner's [reconstruction](https://www.reenigne.org/blog/8086-microcode-disassembled/)
+  from die photographs, and its
+  [field interpretation](https://github.com/reenigne/reenigne/blob/474aced6e6decd8149972fa517e0e732841f94f8/8088/8086_microcode/8086_microcode.cpp#L423-L521),
+  for the bit positions, the codes and most names;
+- Ken Shirriff's [description of the microcode engine](https://www.righto.com/2022/11/how-8086-processors-microcode-engine.html)
+  for the meaning of the six types;
+- [US patent 4363091](https://patents.google.com/patent/US4363091A/en) for the mnemonics.
+  Its listings have the same six types. It counts the bits from 1 in the order of the
+  listing, which is not the order on the chip.
+
+The plugin, the profile and the test words are original. No code, listing or dump of a
+control store is included.
+
 The [walkthrough](assets/nes-void-lancer-demo.mp4) uses a local build of
 [VOID LANCER at f936b33](https://github.com/Riyoway/void-lancer-nes/tree/f936b33073cb40915e3195a653710d6f3ec767b5)
 under the [accompanying MIT notice](assets/nes-void-lancer-LICENSE.txt).

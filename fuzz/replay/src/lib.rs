@@ -10,6 +10,7 @@ mod extensions;
 mod formats;
 mod identify;
 mod isa;
+mod microcode;
 mod native_encoding;
 mod search;
 mod source;

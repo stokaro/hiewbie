@@ -6,6 +6,7 @@ mod address_map;
 mod decoder;
 mod isa;
 mod machine;
+mod microcode;
 mod pixels;
 mod probe;
 mod screen;
