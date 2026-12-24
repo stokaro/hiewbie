@@ -2,16 +2,13 @@ use std::fs;
 use std::path::Path;
 
 use hiewbie::file::{
-    BlockExport, ExportFormat, ExportOffset, ExportProgress, FileSource, Publication, SaveError,
+    BlockExport, BlockPrinter, ExportFormat, ExportOffset, ExportProgress, FileSource, Publication,
+    SaveError,
 };
 use hiewbie_core::encoding;
 use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::strings::StringEncoding;
-use hiewbie_core::{Document, FileOffset, MAX_READ_BYTES};
-
-#[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
-#[path = "../../../tests/fixtures/isa_images.rs"]
-mod isa_images;
+use hiewbie_core::{Document, Editor, FileOffset, MAX_READ_BYTES};
 
 fn range(first: u64, len: u64) -> FileRange {
     FileRange {
@@ -573,8 +570,49 @@ fn staged_block_publication_rejects_another_document_with_the_same_generation() 
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
 }
 
+/// One row of `BLOCK` for each byte, two rows at a time.
+struct Rows;
+
+impl BlockPrinter for Rows {
+    fn print(
+        &mut self,
+        editor: &mut Editor<FileSource>,
+        block: FileRange,
+        start: FileOffset,
+        output: &mut Vec<u8>,
+    ) -> Result<FileOffset, hiewbie_core::Error> {
+        let end = block.offset.get() + block.len;
+        let next = end.min(start.get() + 2);
+        for offset in start.get()..next {
+            let mut byte = [0];
+            editor
+                .document_mut()
+                .read_at(FileOffset::new(offset), &mut byte)?;
+            output.extend_from_slice(format!("{offset:X}: {}\r\n", byte[0] as char).as_bytes());
+        }
+        Ok(FileOffset::new(next))
+    }
+}
+
+const PRINTED: &str = "2: B\r\n3: C\r\n4: D\r\n";
+
+/// A printer that finds no row.
+struct NoRows;
+
+impl BlockPrinter for NoRows {
+    fn print(
+        &mut self,
+        _: &mut Editor<FileSource>,
+        _: FileRange,
+        start: FileOffset,
+        _: &mut Vec<u8>,
+    ) -> Result<FileOffset, hiewbie_core::Error> {
+        Ok(start)
+    }
+}
+
 #[test]
-fn printed_hex_replaces_whole_output_without_touching_read_only_source() {
+fn printed_block_replaces_whole_output_without_touching_read_only_source() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("source.bin");
     let output = directory.path().join("dump.txt");
@@ -586,219 +624,91 @@ fn printed_hex_replaces_whole_output_without_touching_read_only_source() {
     permissions.set_readonly(true);
     fs::set_permissions(&source, permissions).unwrap();
     let modified = fs::metadata(&source).unwrap().modified().unwrap();
-    let mut document = Document::new(FileSource::open(&source).unwrap());
-    let marked = range(2, 4);
-    let begin = |path, position, replace| {
+    let document = Document::new(FileSource::open(&source).unwrap());
+    let mut editor = Editor::new(document, true);
+    let begin = |editor: &Editor<FileSource>, path, position, replace| {
         BlockExport::begin_with_format(
-            &document,
-            marked,
+            editor.document(),
+            range(2, 3),
             path,
             position,
             replace,
-            ExportFormat::PrintHex,
+            ExportFormat::Print,
         )
     };
-    assert!(begin(&output, absolute(0), false).unwrap().is_none());
-    assert!(begin(&source, absolute(0), true).is_err());
-    assert!(begin(&output, ExportOffset::Append, true).is_err());
+    assert!(
+        begin(&editor, &output, absolute(0), false)
+            .unwrap()
+            .is_none()
+    );
+    assert!(begin(&editor, &source, absolute(0), true).is_err());
+    assert!(begin(&editor, &output, ExportOffset::Append, true).is_err());
     let invalid_output = directory.path().join("missing/dump.txt");
-    assert!(begin(&invalid_output, absolute(0), true).is_err());
-    let mut operation = begin(&output, absolute(0), true).unwrap().unwrap();
+    assert!(begin(&editor, &invalid_output, absolute(0), true).is_err());
+
+    // The rows come from the view, and a view without rows stops the export.
+    let mut operation = begin(&editor, &output, absolute(0), true).unwrap().unwrap();
+    assert!(operation.step(editor.document_mut()).is_err());
+    let mut operation = begin(&editor, &output, absolute(0), true).unwrap().unwrap();
+    assert!(
+        operation
+            .step_with_printer(&mut editor, &mut NoRows)
+            .is_err()
+    );
+
+    let mut operation = begin(&editor, &output, absolute(0), true).unwrap().unwrap();
     while !operation.is_staged() {
-        operation.step(&mut document).unwrap();
+        operation.step_with_printer(&mut editor, &mut Rows).unwrap();
     }
     assert_eq!(fs::read(&output).unwrap(), [b'~'; 150]);
     drop(operation);
-    let mut operation = BlockExport::begin_with_format(
-        &document,
-        marked,
-        &output,
-        absolute(0),
-        true,
-        ExportFormat::PrintHex,
-    )
-    .unwrap()
-    .unwrap();
+    let mut operation = begin(&editor, &output, absolute(0), true).unwrap().unwrap();
     while !operation.is_staged() {
-        operation.step(&mut document).unwrap();
+        operation.step_with_printer(&mut editor, &mut Rows).unwrap();
     }
-    assert_eq!(operation.publish(&document).unwrap(), 79);
-    assert_eq!(
-        fs::read(&output).unwrap(),
-        b" 00000000:        42 43-44 45      -           -               BCDE          \r\n"
-    );
+    let written = operation.publish(editor.document()).unwrap();
+    assert_eq!(written, PRINTED.len() as u64);
+    assert_eq!(fs::read_to_string(&output).unwrap(), PRINTED);
     assert_eq!(fs::read(&source).unwrap(), original);
     assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), modified);
-    assert!(!document.is_dirty());
+    assert!(!editor.document().is_dirty());
     fs::set_permissions(&source, original_permissions).unwrap();
 }
 
 #[test]
 fn printed_block_for_the_clipboard_stays_bounded_and_leaves_no_output_file() {
-    use hiewbie_core::{Command, Editor, ViewMode};
-
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("source.bin");
     fs::write(&source, b"@ABCDEFGHIJKLMNO").unwrap();
-    let mut document = Document::new(FileSource::open(&source).unwrap());
-    let begin = |document: &Document<FileSource>, format, limit| {
-        BlockExport::begin_clipboard(document, range(2, 4), format, limit)
+    let document = Document::new(FileSource::open(&source).unwrap());
+    let mut editor = Editor::new(document, true);
+    let begin = |editor: &Editor<FileSource>, format, limit| {
+        BlockExport::begin_clipboard(editor.document(), range(2, 3), format, limit)
     };
-    assert!(begin(&document, ExportFormat::Raw, 1024).is_err());
+    assert!(begin(&editor, ExportFormat::Raw, 1024).is_err());
 
     // The same text as a printed file, read back instead of published.
-    let mut operation = begin(&document, ExportFormat::PrintHex, 1024).unwrap();
+    let mut operation = begin(&editor, ExportFormat::Print, 1024).unwrap();
     assert!(operation.is_clipboard());
     while !operation.is_staged() {
-        operation.step(&mut document).unwrap();
+        operation.step_with_printer(&mut editor, &mut Rows).unwrap();
     }
-    assert_eq!(
-        operation.take_text(&document).unwrap(),
-        " 00000000:        42 43-44 45      -           -               BCDE          \r\n"
-    );
+    assert_eq!(operation.take_text(editor.document()).unwrap(), PRINTED);
 
     // A clipboard stage is never published as a file.
-    let mut operation = begin(&document, ExportFormat::PrintHex, 1024).unwrap();
+    let mut operation = begin(&editor, ExportFormat::Print, 1024).unwrap();
     while !operation.is_staged() {
-        operation.step(&mut document).unwrap();
+        operation.step_with_printer(&mut editor, &mut Rows).unwrap();
     }
-    assert!(operation.publish(&document).is_err());
+    assert!(operation.publish(editor.document()).is_err());
 
     // Text beyond the limit stops staging.
-    let mut operation = begin(&document, ExportFormat::PrintHex, 78).unwrap();
-    assert!(operation.step(&mut document).is_err());
-
-    let mut editor = Editor::new(document, true);
-    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
-    let mut operation = begin(editor.document(), ExportFormat::PrintCode, 1024).unwrap();
-    while !operation.is_staged() {
-        operation.step_with_editor(&mut editor).unwrap();
-    }
-    assert!(
-        operation
-            .take_text(editor.document())
-            .unwrap()
-            .starts_with(" 00000002: 42 ")
-    );
+    let limit = PRINTED.len() as u64 - 1;
+    let mut operation = begin(&editor, ExportFormat::Print, limit).unwrap();
+    operation.step_with_printer(&mut editor, &mut Rows).unwrap();
+    assert!(operation.step_with_printer(&mut editor, &mut Rows).is_err());
     assert_eq!(fs::read(&source).unwrap(), b"@ABCDEFGHIJKLMNO");
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
-}
-
-#[test]
-fn printed_decode_uses_active_profile_and_stops_at_the_selected_final_byte() {
-    use hiewbie_core::{Command, Editor, ViewMode};
-
-    let directory = tempfile::tempdir().unwrap();
-    let source = directory.path().join("code.bin");
-    let output = directory.path().join("code.txt");
-    let original = [0x90, 0x90, 0xE8, 0x01, 0x02, 0x03, 0x04, 0xCC];
-    fs::write(&source, original).unwrap();
-    let mut editor = Editor::new(Document::new(FileSource::open(&source).unwrap()), true);
-    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
-    let mut operation = BlockExport::begin_with_format(
-        editor.document(),
-        range(1, 3),
-        &output,
-        absolute(0),
-        false,
-        ExportFormat::PrintCode,
-    )
-    .unwrap()
-    .unwrap();
-    while !operation.is_staged() {
-        operation.step_with_editor(&mut editor).unwrap();
-    }
-    operation.publish(editor.document()).unwrap();
-    assert_eq!(
-        fs::read(&output).unwrap(),
-        b" 00000001: 90  nop\r\n 00000002: E8 01  [partial instruction]\r\n"
-    );
-    assert_eq!(fs::read(&source).unwrap(), original);
-    assert!(!editor.document().is_dirty());
-}
-
-#[test]
-fn printed_decode_has_file_offsets_in_its_operands() {
-    use hiewbie_core::{Command, Editor, ViewMode};
-
-    // mov ecx,[401014h]; mov ecx,[401800h] in memory only; jmp 401014h
-    let code = [
-        0x8b, 0x0d, 0x0e, 0, 0, 0, 0x8b, 0x0d, 0xf4, 0x07, 0, 0, 0xeb, 0x06,
-    ];
-    let mut image = isa_images::pe(0x8664, true, &code);
-    let section = 0x58 + 0xf0;
-    image[section + 8..][..4].copy_from_slice(&0x1000_u32.to_le_bytes());
-    let directory = tempfile::tempdir().unwrap();
-    let source = directory.path().join("code.exe");
-    let output = directory.path().join("code.txt");
-    fs::write(&source, &image).unwrap();
-    let mut editor = Editor::new(Document::new(FileSource::open(&source).unwrap()), true);
-    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
-    let mut operation = BlockExport::begin_with_format(
-        editor.document(),
-        range(isa_images::PE_OFFSET, code.len() as u64),
-        &output,
-        absolute(0),
-        false,
-        ExportFormat::PrintCode,
-    )
-    .unwrap()
-    .unwrap();
-    while !operation.is_staged() {
-        operation.step_with_editor(&mut editor).unwrap();
-    }
-    operation.publish(editor.document()).unwrap();
-    assert_eq!(
-        fs::read_to_string(&output).unwrap(),
-        " 00000200: 8B 0D 0E 00 00 00  mov ecx,[0x214]\r\n \
-         00000206: 8B 0D F4 07 00 00  mov ecx,[VA 0x401800]\r\n \
-         0000020C: EB 06  jmp short 0x0000000000000214\r\n"
-    );
-}
-
-#[test]
-fn cpu_catalog_prints_a_note_only_for_a_complete_selected_instruction() {
-    use hiewbie_core::{Command, Editor, ViewMode, instructions::CpuProfile};
-
-    let directory = tempfile::tempdir().unwrap();
-    let source = directory.path().join("x87.bin");
-    let original = [0xdf, 0xc3, 0xdd, 0xc9];
-    fs::write(&source, original).unwrap();
-    let mut editor = Editor::new(Document::new(FileSource::open(&source).unwrap()), true);
-    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
-    for (profile, expected) in [
-        (
-            CpuProfile::IntelX87,
-            &b" 00000000: DF C3  ffreep st(3) ; Intel free + pop\r\n 00000002: DD  [partial instruction]\r\n"[..],
-        ),
-        (
-            CpuProfile::AMD_PICKER,
-            b" 00000000: DF C3  db 0xdf, 0xc3 ; AMD reserved x87\r\n 00000002: DD  [partial instruction]\r\n",
-        ),
-    ] {
-        editor
-            .dispatch(Command::SetCpuProfile(Some(profile)))
-            .unwrap();
-        // A new destination each time; an existing file needs confirmation.
-        let output = directory.path().join(format!("{profile}.txt"));
-        let mut operation = BlockExport::begin_with_format(
-            editor.document(),
-            range(0, 3),
-            &output,
-            absolute(0),
-            false,
-            ExportFormat::PrintCode,
-        )
-        .unwrap()
-        .unwrap();
-        while !operation.is_staged() {
-            operation.step_with_editor(&mut editor).unwrap();
-        }
-        operation.publish(editor.document()).unwrap();
-        assert_eq!(fs::read(&output).unwrap(), expected, "{profile}");
-    }
-    assert_eq!(fs::read(&source).unwrap(), original);
-    assert!(!editor.document().is_dirty());
 }
 
 #[test]
@@ -806,7 +716,7 @@ fn sixteen_mib_fill_and_raw_export_stream_exact_pending_and_saved_bytes() {
     use std::io::{Read, Write};
 
     use hiewbie::file::save_document;
-    use hiewbie_core::{BlockFillProgress, BlockPattern, Command, Editor};
+    use hiewbie_core::{BlockFillProgress, BlockPattern, Command};
 
     const SPAN: usize = 16 * 1024 * 1024;
     let directory = tempfile::tempdir().unwrap();

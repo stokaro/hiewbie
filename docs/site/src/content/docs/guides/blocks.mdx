@@ -1,0 +1,66 @@
+---
+title: Work with a block
+description: Mark bytes, then export, fill, copy, move, delete or print them.
+---
+
+import Step from '../../../components/Step.astro';
+
+A block is a range of bytes that you mark in Hex or Code. The pictures show
+[hello-x86_64.elf](/start/first-session/#get-the-sample).
+
+## Mark a block
+
+Press <kbd>\*</kbd> on the first byte, move to the last one and press <kbd>\*</kbd> again. A third <kbd>\*</kbd>
+removes the mark. <kbd>[</kbd> and <kbd>]</kbd> go to its first and last byte, and <kbd>Ctrl+K</kbd> marks the whole
+file.
+
+## Write it to a file
+
+<kbd>F2</kbd> writes the bytes of the block. [Your first session](/start/first-session/#export-the-four-bytes) shows
+the window. An offset puts the bytes at that place of an existing file, and `*` in its place adds them to the end.
+The program asks before it changes an existing file.
+
+## Fill it with a value
+
+The code of the sample ends at `110`, and zeros follow. This fills seven of them with `90`, the instruction `nop`.
+
+<Step tour="fill" at="mark" label="Seven marked zero bytes after the code">
+  The block goes from `111` to `117`.
+</Step>
+
+<Step tour="fill" at="pattern" label="The fill window with the byte 90">
+  You can type up to 20 bytes. They repeat until the block is full.
+</Step>
+
+<Step tour="fill" at="filled" label="The block filled with 90 in edit mode">
+  The new bytes are on the screen, but not in the file. <kbd>Esc</kbd> would drop them.
+</Step>
+
+<Step tour="fill" at="saved">
+  This writes them to the file. [Save, undo and recover](/guides/saving/) explains the steps of an edit.
+</Step>
+
+## Copy, move or delete it
+
+| Key | Effect |
+| --- | --- |
+| <kbd>Shift+F5</kbd> | Copies the block to the cursor |
+| <kbd>Shift+F6</kbd> | Moves it to the cursor |
+| <kbd>Shift+F2</kbd> | Deletes it, which makes the file shorter |
+
+For a copy or a move, mark the block first and then move the cursor to the new place. The program asks before each
+of the three, and <kbd>F9</kbd> writes the result to the file. <kbd>Ctrl+B</kbd> switches between writing over the bytes at the cursor and inserting before them.
+
+## Print it as text
+
+A printed block has the rows of the view, for a report or a comparison. In Code:
+
+<Step tour="listing" at="mark" label="Five marked instructions">
+  Five instructions are marked, from the entry point to the first `retn`.
+</Step>
+
+<Step tour="listing" at="printed" label="The message after the block was printed">
+  The rows are in `code.txt`, with their addresses, names and comments.
+</Step>
+
+The name `*` puts the rows on the clipboard and writes no file. In Hex, <kbd>Shift+F4</kbd> prints the bytes.

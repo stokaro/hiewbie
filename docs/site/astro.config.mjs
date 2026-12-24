@@ -21,6 +21,18 @@ export default defineConfig({
           items: [
             { label: 'Install or build', slug: 'start/install' },
             { label: 'Read the screen', slug: 'start/screen' },
+            { label: 'Your first session', slug: 'start/first-session' },
+          ],
+        },
+        {
+          label: 'How do I do this?',
+          items: [
+            { label: 'Find text and bytes', slug: 'guides/search' },
+            { label: 'Work with a block', slug: 'guides/blocks' },
+            { label: 'Read text in another encoding', slug: 'guides/encodings' },
+            { label: 'Name and comment code', slug: 'guides/names' },
+            { label: 'Calculate an address', slug: 'guides/calculator' },
+            { label: 'Save, undo and recover', slug: 'guides/saving' },
           ],
         },
         {

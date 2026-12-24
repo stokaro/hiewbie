@@ -1028,7 +1028,8 @@ an import, in this order. Every name of an address works, also one that Decode
 does not show. The name must be complete, and upper and lower case differ.
 Input that can be an address is an address. Put a name such as `Add` in double
 quotes to keep it a name: `"Add"`. The first name read in a large file takes
-longer, because hiewbie reads the symbol tables then.
+longer, because hiewbie reads the symbol tables then. In Decode the named
+instruction becomes the first row.
 
 An entry that leads nowhere opens HIEW's red window: `Jump out of file` for an
 offset, and `Offset is out of file` with the reason for an address. Any key closes
@@ -2552,12 +2553,14 @@ field. Esc during staging cancels the export before commit. Export is
 available for a read-only source and requires a distinct regular output file.
 
 Shift+F4 PrtBlk, also available as `block.print`, prints a fixed block in Hex
-or Decode view to a separate file. Hex prints physical offsets, 16-byte rows,
-and the printable ASCII cells. Decode prints one instruction per row using the
-active decoder and physical file offsets, also in the
-[operands](#operands-beside-file-offsets). A selected tail that ends inside an
-instruction prints only the selected bytes and labels the partial instruction.
-Both formats use CRLF. The prompt follows HIEW: its lower frame shows the
+or Decode view to a separate file. The rows are those of the view: its local
+addresses or file offsets, its base, its names and comments, its keys and the
+width of its opcode column. They have room for every byte and operand, so
+nothing is cut at the edge of the screen. As in HIEW 8.63, a name has its own
+line above the row, the last instruction is whole when the block ends inside it,
+and only rows on the screen have a key. Hex prints rows of 16 bytes, and the
+cells outside the block are blank. The file is UTF-8 text with CRLF
+([BLK-02](ux-deviations.md#blk-02)). The prompt follows HIEW: its lower frame shows the
 working directory, against which a relative path resolves, and F9 Files
 chooses an output file. Enter accepts the output path. Confirming an existing
 file replaces the whole output. The name `*` puts the printed text on the

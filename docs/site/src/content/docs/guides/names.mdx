@@ -1,0 +1,49 @@
+---
+title: Name and comment code
+description: Give an address a name, write a comment, find both again and save them.
+---
+
+import Step from '../../../components/Step.astro';
+
+A name or a comment belongs to an address. It never changes the file that you look at. The pictures show the code of
+[hello-x86_64.elf](/start/first-session/#get-the-sample); `hiewbie --mode code --entry hello-x86_64.elf` opens it
+there.
+
+## Name an address
+
+<Step tour="names" at="name" label="The window for a name">
+  The title of the window has the address of the cursor.
+</Step>
+
+<Step tour="names" at="named" label="The name Start in the code">
+  The name replaces the address of the row. Jumps and calls to this address show it too.
+</Step>
+
+## Write a comment
+
+<Step tour="names" at="comment" label="The window for a comment">
+  <kbd>;</kbd> opens the window for the row of the cursor.
+</Step>
+
+<Step tour="names" at="commented" label="A comment at the end of a row">
+  The comment is at the end of the row.
+</Step>
+
+To remove a name or a comment, open its window again, clear the field and press <kbd>Enter</kbd>.
+
+## Find them again
+
+<Step tour="names" at="list" label="The list of names and comments">
+  <kbd>F12</kbd> lists both. <kbd>Enter</kbd> goes to the selected row, and typed letters find a name.
+</Step>
+
+You can also type a name in <kbd>F5</kbd> Goto, in quotes: `"Start"`.
+
+## Keep them
+
+Press <kbd>Ctrl+F10</kbd> and then <kbd>Enter</kbd>. The names and comments go to a file beside the program,
+`hello-x86_64.elf.hiewbie-meta.json`, and hiewbie reads it when you open the program again. `hiewbie.sav`, the name
+in the window, is for your place in the file. When you leave without saving, hiewbie asks.
+
+When the program itself has changed, the names may no longer fit, and hiewbie says so. The
+[annotation guide](https://github.com/stokaro/hiewbie/blob/main/docs/annotations.md) describes the file.

@@ -22,7 +22,7 @@ mod screen_export;
 mod spill;
 mod transform;
 
-pub use block_export::{BlockExport, ExportFormat, ExportOffset, ExportProgress};
+pub use block_export::{BlockExport, BlockPrinter, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousBlockSource};
 pub use patch_export::PatchExport;
 pub use publication::{Publication, PublicationPhase};

@@ -35,5 +35,35 @@
     }
   ],
   "source_result": "The source bytes and length were unchanged in both views and console sizes.",
-  "candidate_policy": "Hiewbie exposes printed Hex and Decode as explicit whole-output representations distinct from raw and translated block export."
+  "candidate_policy": "Hiewbie exposes printed Hex and Decode as explicit whole-output representations distinct from raw and translated block export.",
+  "view_rows": {
+    "console_size": "80 by 25",
+    "fixtures": "Generated PE32, PE32+, ARM PE and ELF64 files",
+    "decode": {
+      "address_cells": {
+        "32-bit": 9,
+        "64-bit": 18
+      },
+      "opcode_cells": 30,
+      "mnemonic_cells": 13,
+      "name": "own line above the row",
+      "comment": "end of the row",
+      "key": "only for rows on the screen",
+      "arrow": "blank",
+      "last_instruction": "whole",
+      "padding_row_bytes": 15,
+      "long_address": "covers the first opcode bytes"
+    },
+    "hex": {
+      "address": "as in the view, low 32 bits for PE32+",
+      "characters_below_20h": "blank",
+      "characters_above_7fh": "console code page"
+    },
+    "follows": [
+      "Alt+F1",
+      "Alt+F11",
+      "Ctrl+F5",
+      "Ctrl+Left"
+    ]
+  }
 }

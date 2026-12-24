@@ -1,5 +1,5 @@
 use hiewbie_core::instructions::spelling::{
-    OperandKind, OperandNames, PROCEDURE_SEPARATOR, X86Spelling, hiew_raw_target,
+    OperandKind, OperandNames, X86Spelling, hiew_raw_target,
 };
 
 use hiewbie_core::formats::{BinaryFormat, Executable, VirtualAddress};
@@ -9,8 +9,7 @@ use hiewbie_core::instructions::{
 };
 use hiewbie_core::symbols::Symbol;
 use hiewbie_core::{
-    ByteSource, CodeNames, CodeRow, Command, DataPlace, DisplayBase, FileOffset, OffsetView,
-    written_address,
+    ByteSource, CodeRow, Command, DataPlace, DisplayBase, FileOffset, OffsetView, written_address,
 };
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -18,7 +17,8 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::code_names::{NameView, RowNames, operand_name, row_label};
+use super::code_names::{RowNames, operand_name, row_label};
+use super::code_rows::{CodeRows, InstructionLayout, RowSettings, bundle_joint, read_names};
 use super::hex_view::{BYTE_BODY, address_digits, display_address, wide_display_address};
 use super::render::{MARK, SEARCH_HIT, dos_style, set_body_caret};
 use super::{EntryColumn, Ui, UiAction, escaped_text};
@@ -34,26 +34,25 @@ const LONG_ROW_TEXT: usize = 30;
 /// the address in Hex, because the address itself is not known.
 const ADDRESS_CELL: &str = "*";
 
+/// How a row writes its operands and keys.
 #[derive(Clone, Copy)]
-struct InstructionLayout {
+pub(super) struct OperandLayout {
     /// The row shows local addresses.
-    mapped: bool,
-    wide_address: bool,
-    compact: bool,
-    /// Cells from the mnemonic column to the edge of the screen. The operands
-    /// of a row with a key are cut to them, and the key is not.
-    text_width: usize,
+    pub mapped: bool,
+    pub wide_address: bool,
+    pub compact: bool,
+    pub text_width: usize,
     /// HIEW 8.63 removes the branch arrows such as `--↓1` while editing.
-    branch_indicators: bool,
+    pub branch_indicators: bool,
     /// HIEW 8.63 shows the address and the loaded value of an ARM
     /// PC-relative operand; Alt+F11 Naked keeps the encoded offset.
-    resolve_pc_relative: bool,
+    pub resolve_pc_relative: bool,
     /// A branch target of an extension's decoder has the address form of the
     /// x86 and ARM rows. A small address space keeps the plugin's notation.
-    extension_targets: bool,
+    pub extension_targets: bool,
     /// The row shows the name of a destination in another file. It needs no
     /// mark that says so.
-    external_name: bool,
+    pub external_name: bool,
 }
 
 #[derive(Default)]
@@ -69,11 +68,11 @@ pub(super) struct CodeViewport {
 /// The widths of the opcode column in view, in bytes.
 #[derive(Clone, Copy)]
 pub(super) struct OpcodeColumn {
-    shown: usize,
+    pub shown: usize,
     /// The width when the user did not set one.
-    fixed: usize,
+    pub fixed: usize,
     /// All bytes of the longest instruction, and at least 15 as in HIEW.
-    whole: usize,
+    pub whole: usize,
 }
 
 impl Default for OpcodeColumn {
@@ -98,50 +97,6 @@ impl<S: ByteSource> Ui<S> {
             (width, false) => width - 1,
         };
         self.code_opcode_bytes = Some(column.shown).filter(|&width| width != column.fixed);
-    }
-
-    /// The opcode column in view. It depends on the width of the screen and on
-    /// the size of addresses, never on the rows, so it stays in its place while
-    /// the user moves. `space` counts the cells of the bytes and the text.
-    fn opcode_column(
-        &self,
-        mode: Option<DecodeMode>,
-        long_addresses: bool,
-        space: usize,
-    ) -> OpcodeColumn {
-        let whole = match mode {
-            Some(DecodeMode::Contributed(name)) => self
-                .editor
-                .contributed_architectures()
-                .iter()
-                .find(|architecture| architecture.name == name)
-                .map_or(0, |architecture| usize::from(architecture.longest)),
-            _ => 0,
-        }
-        .max(MAX_INSTRUCTION_BYTES);
-        let text = match mode {
-            // ldr         r12,[000000214] --↓1 ;=00402000 --↓2
-            Some(DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Contributed(_)) => 47,
-            // cmp         d,[00000001`40003010],012345678 --↓1
-            _ if long_addresses => 48,
-            // mov         d,[000402000],000402008 --↓1 --↓2
-            _ => 45,
-        };
-        // Long operands give way to eight bytes at 80 columns, and to fewer
-        // bytes on a narrower screen.
-        let fixed = (space.saturating_sub(text) / 2)
-            .max(space / 7)
-            .clamp(1, whole);
-        // A width that the user set may leave less room for the text, but a
-        // mnemonic and a key always fit.
-        let shown = self.code_opcode_bytes.map_or(fixed, |bytes| {
-            bytes.min((space.saturating_sub(12) / 2).max(1))
-        });
-        OpcodeColumn {
-            shown,
-            fixed,
-            whole,
-        }
     }
 
     pub(super) fn place_code_context(&mut self, preceding: usize) {
@@ -228,71 +183,28 @@ impl<S: ByteSource> Ui<S> {
         if self.message.starts_with("Code unavailable; raw bytes:") {
             self.hint("Code analysis available");
         }
-        let context = self.editor.decode_context();
-        let editing = self.editor.is_editing();
-        let base = self.editor.display_base();
-        let based = base.delta() != 0;
-        let file_offsets = !editing && self.editor.shows_file_offsets();
-        let show_virtual = !editing && !file_offsets && !based;
-        let mapped_names = show_virtual && !context.raw;
-        // A format, a raw base or an extension's map gives the addresses.
-        let addressed =
-            !context.raw || context.base.get() != 0 || self.editor.address_map().is_some();
-        if mapped_names
-            && self
-                .editor
-                .executable()
-                .is_some_and(|image| image.format == BinaryFormat::Ne)
-            && let Err(error) = self.ne_ordinals.autoload()
-        {
+        if let Err(error) = self.load_ne_ordinals() {
             self.notice_view_error(error);
         }
-        let import_names = self.symbolic_operands && mapped_names;
-        // HIEW 8.63 also names imports beside file offsets, but not in edit.
-        let import_view = self.symbolic_operands && !editing && !context.raw;
-        if import_view {
-            self.editor.prepare_code_imports(&rows);
-        }
-        let names = if self.symbolic_operands {
-            self.editor.code_names(&rows)
-        } else {
-            CodeNames::default()
+        let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
+        let settings = RowSettings {
+            symbolic: self.symbolic_operands,
+            colors: self.code_colors,
+            ordinals: &self.ne_ordinals,
         };
-        let position = |row: &CodeRow| {
-            if editing || file_offsets || based {
-                row.offset.get()
-            } else {
-                row.instruction.address.get()
-            }
-        };
-        let image = self.editor.executable();
-        let pe64 = image.is_some_and(|image| image.format == BinaryFormat::Pe64);
-        // HIEW 8.63 shows branch destinations at file offsets in Decode edit,
-        // like the address column.
-        let edit_image = image.filter(|_| editing && !context.raw);
-        let offsets = if based && context.raw {
-            CodeOffsets::Raw(context.base)
-        } else if file_offsets || based {
-            image.map_or(CodeOffsets::Virtual, CodeOffsets::File)
-        } else {
-            edit_image.map_or(CodeOffsets::Virtual, CodeOffsets::Edit)
-        };
+        let view = CodeRows::new(&self.editor, settings, names);
+        let (context, editing, base) = (view.context, view.editing, view.base);
+        let pe64 = view
+            .image
+            .is_some_and(|image| image.format == BinaryFormat::Pe64);
         let compact_pe64 = pe64 && !context.raw && body.width < 89;
-        // The whole image decides, not the rows in view, so the columns stay in
-        // their places while the user moves.
-        let wide_image = show_virtual
-            && addressed
-            && image.is_some_and(|image| {
-                let mut regions = image.regions.iter();
-                regions.any(|region| wide_display_address(region.address.get().into()))
-            });
         let wide = length.saturating_sub(1) > u64::from(u32::MAX)
             || (pe64 && !compact_pe64)
-            || (wide_image && !compact_pe64)
-            || ((!compact_pe64 || based)
+            || (view.long_image() && !compact_pe64)
+            || ((!compact_pe64 || base.delta() != 0)
                 && rows
                     .iter()
-                    .any(|row| wide_display_address(base.apply(position(row)))));
+                    .any(|row| wide_display_address(view.address(row))));
         let wide_row = wide && body.width >= 36;
         let op_column = if wide_row { 21 } else { 12 };
         // One cell between the opcode and mnemonic holds the incoming label.
@@ -300,7 +212,7 @@ impl<S: ByteSource> Ui<S> {
         let space = screen.saturating_sub(op_column + 1);
         let compact = body.width < 63;
         let long_addresses = wide || (pe64 && !context.raw);
-        let column = self.opcode_column(context.mode, long_addresses, space);
+        let column = view.opcode_column(self.code_opcode_bytes, long_addresses, space);
         let opcode_bytes = if !editing {
             column.shown
         } else if compact {
@@ -314,112 +226,10 @@ impl<S: ByteSource> Ui<S> {
         let follows_byte = editing || self.code_opcode_bytes != Some(opcode_bytes);
         let mnemonic_column = op_column + 2 * opcode_bytes + 1;
         let layout = InstructionLayout {
-            mapped: false,
             wide_address: wide,
             compact,
             text_width: screen.saturating_sub(mnemonic_column),
-            branch_indicators: !editing,
-            resolve_pc_relative: self.symbolic_operands,
-            extension_targets: self.editor.wide_contributed_addresses(context.mode),
-            external_name: false,
         };
-        let name_view = NameView {
-            symbolic: self.symbolic_operands,
-            editing,
-            file_offsets: file_offsets || based,
-            based,
-        };
-        // Format operands once, including resolved names, before placing bytes.
-        let mut instructions = Vec::with_capacity(rows.len());
-        for row in &rows {
-            let mapped = row.mapped && show_virtual && addressed;
-            let import = if import_view
-                && row.mapped
-                && row.mode.is_some_and(DecodeMode::is_x86)
-                && (show_virtual || !row.instruction.x86_rip_relative)
-            {
-                match row.operand {
-                    Some(
-                        AddressOperand::Memory(address)
-                        | AddressOperand::Indirect { slot: address, .. },
-                    ) => self.editor.code_import_name(address),
-                    _ => None,
-                }
-            } else {
-                None
-            };
-            let ne_label = if mapped_names && mapped {
-                image
-                    .and_then(|image| row.ne_ordinal_import(image))
-                    .map(|(module, ordinal)| {
-                        self.ne_ordinals.name(module, ordinal).map_or_else(
-                            || format!("{}.{ordinal}", escaped_text(module)),
-                            escaped_text,
-                        )
-                    })
-            } else {
-                None
-            };
-            // CodeRow.operand is reserved for file-backed targets. An
-            // encoded address can also name a virtual-only location.
-            let virtual_name = if import_names && mapped {
-                row.instruction
-                    .address_operand
-                    .map(AddressOperand::address)
-                    .or_else(|| row.instruction.direct_branch.map(|target| target.address))
-                    .and_then(|address| self.editor.virtual_name(address))
-            } else {
-                None
-            };
-            let operand_label = ne_label
-                .map(OperandLabel::Ne)
-                .or_else(|| import.map(OperandLabel::Pe))
-                .or_else(|| virtual_name.map(OperandLabel::Virtual));
-            let row_names = RowNames::new(row, &names, name_view);
-            let layout = InstructionLayout {
-                mapped,
-                external_name: row.external_branch.is_some() && row_names.branch.is_some(),
-                ..layout
-            };
-            let mut instruction = instruction_spans(
-                row,
-                layout,
-                base,
-                self.code_colors,
-                offsets,
-                operand_label,
-                &row_names,
-            );
-            let comment = names.comment(row);
-            // HIEW 8.63 writes a comment in place of the separator.
-            if comment.is_none()
-                && context.mode.is_some_and(DecodeMode::is_x86)
-                && ends_procedure(&row.instruction, context.mode)
-            {
-                instruction.extend([Span::raw(" ; "), Span::raw(PROCEDURE_SEPARATOR)]);
-            }
-            let mut width = instruction.iter().map(Span::width).sum::<usize>();
-            // The comment follows the keys, and the right edge cuts it.
-            if let Some(comment) = comment {
-                let owner = comment.owner.as_ref();
-                let owner = owner.map_or_else(String::new, |owner| format!("[{owner}] "));
-                let note = format!("{owner}{}", escaped_text(&comment.text));
-                let note = if let Some(color) = self.code_colors.comment {
-                    [Span::raw(" ;"), Span::styled(note, dos_style(color))]
-                } else {
-                    // In 8.63 it continues the white of a character comment.
-                    let style = instruction
-                        .last()
-                        .map(|span| span.style)
-                        .filter(|style| style.fg == Some(Color::White))
-                        .unwrap_or_default();
-                    [Span::styled(" ;", style), Span::styled(note, style)]
-                };
-                width += note.iter().map(Span::width).sum::<usize>();
-                instruction.extend(note);
-            }
-            instructions.push((row, mapped, instruction, width));
-        }
         let block = self
             .editor
             .block_selection()
@@ -427,28 +237,13 @@ impl<S: ByteSource> Ui<S> {
         let search_match = self.view_search_match();
         let mut lines = Vec::with_capacity(rows.len());
         let mut caret = None;
-        for (row_index, (row, mapped, mut instruction, width)) in
-            instructions.into_iter().enumerate()
-        {
+        for (row_index, row) in rows.iter().enumerate() {
             self.mouse_map.add_instruction(row.offset);
+            let mut instruction = view.instruction(row, layout);
+            let width = instruction.iter().map(Span::width).sum::<usize>();
             let offset = row.offset.get();
-            let marker = if mapped { '.' } else { ' ' };
-            // HIEW 8.63 names LE and LX entries only beside local addresses,
-            // and NE entries in every view. Its NE row also shows the byte
-            // after the name, which the owner chose to omit (NE-02).
-            let entry_name = image
-                .filter(|_| self.symbolic_operands && !context.raw)
-                .and_then(|image| {
-                    image
-                        .linear_export_name_at(row.offset)
-                        .filter(|_| mapped)
-                        .or_else(|| image.ne_export_name_at(row.offset))
-                });
-            let name = names
-                .at_row(row)
-                .map(|name| name.text.as_str())
-                .or(entry_name)
-                .map(escaped_text);
+            let marker = if view.mapped(row) { '.' } else { ' ' };
+            let name = view.name(row);
             // One blank cell follows the name and its colon. A longer name
             // covers the opcode bytes, except where they are needed.
             let field = op_column - 2;
@@ -458,14 +253,8 @@ impl<S: ByteSource> Ui<S> {
                     && opcode_bytes != 0
                     && !code_row_contains(row, cursor)
             });
-            // The rows of a bundle share its address and the bytes at their
-            // borders, so a bracket joins them.
-            let bundle = self.editor.bundle_row(row);
-            let joint = bundle.map_or(" ", |bundle| match (bundle.slot, bundle.last) {
-                (0, _) => "┌",
-                (_, false) => "│",
-                (_, true) => "└",
-            });
+            let bundle = view.bundle_row(row);
+            let joint = bundle_joint(bundle);
             let mut spans = if let Some(name) = name {
                 let cells = if covers_bytes {
                     mnemonic_column - 2
@@ -490,7 +279,7 @@ impl<S: ByteSource> Ui<S> {
                     Span::raw(format!("{end}{gap}{joint}")),
                 ]
             } else {
-                let value = base.apply(position(row));
+                let value = view.address(row);
                 let address = if wide && !wide_row && wide_display_address(value) {
                     if let Ok(magnitude) = u64::try_from(value.unsigned_abs()) {
                         format!("…{:08X}", magnitude as u32)
@@ -752,7 +541,7 @@ fn key_destinations(row: &CodeRow) -> impl Iterator<Item = (VirtualAddress, char
 }
 
 #[derive(Clone, Copy)]
-enum CodeOffsets<'a> {
+pub(super) enum CodeOffsets<'a> {
     Virtual,
     File(&'a Executable),
     Edit(&'a Executable),
@@ -779,15 +568,15 @@ impl<'a> CodeOffsets<'a> {
     }
 }
 
-enum OperandLabel<'a> {
+pub(super) enum OperandLabel<'a> {
     Pe(&'a Symbol),
     Ne(String),
     Virtual(&'a str),
 }
 
-fn instruction_spans(
+pub(super) fn instruction_spans(
     row: &CodeRow,
-    layout: InstructionLayout,
+    layout: OperandLayout,
     base: DisplayBase,
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
@@ -1020,7 +809,7 @@ fn ne_far_target(instruction: &DecodedInstruction, offsets: CodeOffsets<'_>) -> 
 }
 
 /// Whether a decoded x86 row ends a procedure.
-fn ends_procedure(instruction: &DecodedInstruction, mode: Option<DecodeMode>) -> bool {
+pub(super) fn ends_procedure(instruction: &DecodedInstruction, mode: Option<DecodeMode>) -> bool {
     instruction.status == DecodeStatus::Decoded
         && X86Spelling::new(instruction, mode).ends_procedure()
 }
@@ -1075,7 +864,7 @@ fn name_part(parts: &mut Vec<(String, super::arm_listing::Part)>, shown: &str, n
 /// prefix.
 fn shown_target(
     row: &CodeRow,
-    layout: InstructionLayout,
+    layout: OperandLayout,
     base: DisplayBase,
     offsets: CodeOffsets<'_>,
     address: VirtualAddress,
@@ -1132,7 +921,7 @@ fn data_text(row: &CodeRow, base: DisplayBase, offsets: CodeOffsets<'_>) -> Opti
 /// parts are in order and inside the text.
 fn extension_spans(
     row: &CodeRow,
-    layout: InstructionLayout,
+    layout: OperandLayout,
     base: DisplayBase,
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
@@ -1244,7 +1033,7 @@ fn align_arm_operands(row: &CodeRow, spans: &mut [Span<'static>], free: usize) -
 /// The instruction, and the value that a literal load reads.
 fn arm_spans(
     row: &CodeRow,
-    layout: InstructionLayout,
+    layout: OperandLayout,
     base: DisplayBase,
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
@@ -1352,7 +1141,7 @@ fn append_keys(
     spans: &mut Vec<Span<'static>>,
     row: &CodeRow,
     loaded: Option<String>,
-    layout: InstructionLayout,
+    layout: OperandLayout,
 ) {
     // HIEW 8.63 points a branch to its own address up.
     let source = row.instruction.address;

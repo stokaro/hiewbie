@@ -432,7 +432,7 @@ fn fk28_print_prompt_uses_hiews_file_name_prompt_at_80x25_and_100x35() {
             panic!("the print prompt did not request an export");
         };
         assert!(request.clipboard);
-        assert_eq!(request.format, ExportFormat::PrintHex);
+        assert_eq!(request.format, ExportFormat::Print);
         assert_eq!(
             request.range,
             FileRange {

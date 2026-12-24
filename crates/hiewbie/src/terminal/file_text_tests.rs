@@ -135,3 +135,36 @@ fn goto_finds_every_name_of_an_address_and_names_of_the_user_first() {
         key(&mut app, KeyCode::Esc);
     }
 }
+
+#[test]
+fn goto_by_name_starts_decode_at_the_named_instruction() {
+    // The zero byte before the name is the opcode of a longer instruction.
+    let mut code = vec![0; 0x200];
+    code[0x101..0x106].copy_from_slice(&[0xb8, 0x2a, 0, 0, 0]);
+    for mode in [ViewMode::Code, ViewMode::Hex] {
+        let mut app = ui(&code);
+        app.editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)))
+            .unwrap();
+        app.dispatch(Command::SetMode(mode));
+        app.dispatch(Command::Goto(FileOffset::new(0x101)));
+        app.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
+            TextAnnotation::Name,
+        )));
+        type_text(&mut app, "Start");
+        key(&mut app, KeyCode::Enter);
+        app.dispatch(Command::Goto(FileOffset::new(0)));
+        screen(&mut app, 80, 25);
+        assert_eq!(goto(&mut app, "\"Start\""), 0x101);
+        let shown = screen(&mut app, 80, 25);
+        let top = shown.lines().nth(1).unwrap();
+        if mode == ViewMode::Code {
+            assert!(top.contains("Start:") && top.contains("mov"), "{shown}");
+            // An address stays in the middle, as in HIEW.
+            assert_eq!(goto(&mut app, "101"), 0x101);
+            assert!(!screen(&mut app, 80, 25).contains("Start:"));
+        } else {
+            assert!(!top.contains("Start"), "{shown}");
+        }
+    }
+}

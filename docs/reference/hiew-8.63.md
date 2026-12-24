@@ -1096,9 +1096,21 @@ produced the same 79-byte CRLF output. In Decode, four selected one-byte
 instructions printed on separate CRLF rows with offsets, opcode bytes, and
 mnemonics. The reference source remained unchanged in both views.
 
-Hiewbie's [block export tests](../../crates/hiewbie/tests/block_export.rs)
-check the Hex row exactly and separately check Decode output where a mark
-ends inside an instruction. Its previous-file workflow captures a finished
+A later run printed blocks of generated PE32, PE32+, ARM and ELF64 files at
+80×25. HIEW prints the rows of the view. An address, a colon and a blank come
+first, then the opcode bytes in 30 cells and a blank, the mnemonic in 13 cells
+and the operands. The rows follow Alt+F1, Alt+F11, Ctrl+F5 and Ctrl+Left. A name
+is on a line of its own, and a comment ends its row. A row has its key only when
+it is on the screen; the arrow is a blank. A block that ends inside an
+instruction prints the whole instruction, and one that starts inside an
+instruction starts there. Padding is one row for each 15 bytes. In a 64-bit file
+the address takes 18 cells and covers the first bytes. Hex prints the address of
+the view, `.40001000:` for a PE32+ image at 1`40000000h, and blanks for the
+characters below 20h.
+
+Hiewbie's [print tests](../../crates/hiewbie/src/terminal/print_tests.rs) check
+whole rows, and its [block export tests](../../crates/hiewbie/tests/block_export.rs)
+check the output file. Its previous-file workflow captures a finished
 mark and file identity on a successful file switch. F2 in Read block opens a
 review of that capture. In F1 Help, Space on PrevBlk opens the same review.
 The [native replay](../../scripts/pty_smoke.py) uses a reversed mark, reuses it

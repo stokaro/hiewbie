@@ -100,6 +100,8 @@ mod pe_loader_fixture;
 mod pe_raw_imports_ui;
 #[path = "pointer_names_tests.rs"]
 mod pointer_names;
+#[path = "print_tests.rs"]
+mod print;
 #[path = "search_scope_tests.rs"]
 mod search_scope;
 #[path = "structure_tests.rs"]

@@ -9,7 +9,7 @@ The program uses the whole terminal. The first row is the title, the last row is
 between them. The pictures on this page show one file, a program of 512 bytes. You can open the same file in the
 [browser edition](https://online.hiewbie.com/) with **Explore a sample**.
 
-<Screen name="hex" label="The Hex view of hello-x86_64.elf">
+<Screen name="first-session-hex" label="The Hex view of hello-x86_64.elf">
   Hex. Each row has an address, sixteen bytes and the same bytes as characters.
 </Screen>
 
@@ -37,11 +37,11 @@ The column on the left edge is the scroll bar. It shows where in the file you ar
 <kbd>Enter</kbd> goes to the next view, and <kbd>F4</kbd> opens a list of them. The cursor stays on the same
 byte.
 
-<Screen name="text" label="The Text view of hello-x86_64.elf">
+<Screen name="first-session-open" label="The Text view of hello-x86_64.elf">
   Text. Bytes that are not letters have the characters of the DOS code page 437. F8 chooses another table.
 </Screen>
 
-<Screen name="code" label="The Code view of hello-x86_64.elf at its entry point">
+<Screen name="first-session-code" label="The Code view of hello-x86_64.elf at its entry point">
   Code, also called Decode: the bytes as instructions. The end of a row, such as `--↓1`, is a key.
   Press 1 to follow that jump, and 0 to come back.
 </Screen>
@@ -63,7 +63,7 @@ not fit, but they work. The bar changes with the view, and in a window it shows 
 In Hex and Code, press <kbd>\*</kbd> on the first byte and again on the last one. The row above the key bar then
 shows the keys for the block.
 
-<Screen name="block" label="Four marked bytes in the Hex view">
+<Screen name="first-session-mark" label="Four marked bytes in the Hex view">
   The first four bytes are marked. F2 can now write them to a file.
 </Screen>
 

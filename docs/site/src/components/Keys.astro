@@ -1,0 +1,23 @@
+---
+// The keys of a step, in the words of src/data/tours.json. A leading quote marks
+// typed text.
+interface Props {
+  keys: string[];
+}
+type Part = { typed: string } | { key: string; times: number };
+const parts: Part[] = [];
+for (const key of Astro.props.keys) {
+  const last = parts.at(-1);
+  if (key.startsWith('"')) parts.push({ typed: key.slice(1) });
+  else if (last && 'key' in last && last.key === key) last.times += 1;
+  else parts.push({ key, times: 1 });
+}
+---
+
+{parts.map((part, index) => (
+  <Fragment>{index > 0 && ', '}{'typed' in part ? (
+    <Fragment>{index === 0 ? 'Type ' : 'type '}<code>{part.typed}</code></Fragment>
+  ) : (
+    <Fragment>{index === 0 && 'Press '}<kbd>{part.key}</kbd>{part.times > 1 && ` ${part.times} times`}</Fragment>
+  )}</Fragment>
+))}

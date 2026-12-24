@@ -1,0 +1,425 @@
+{
+ "first-session": {
+  "options": [],
+  "steps": [
+   {
+    "id": "open",
+    "keys": []
+   },
+   {
+    "id": "hex",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "find",
+    "keys": [
+     "F7",
+     "\"Hello"
+    ]
+   },
+   {
+    "id": "found",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "bytes",
+    "keys": [
+     "F7",
+     "Tab",
+     "\"7F454C46",
+     "F2"
+    ]
+   },
+   {
+    "id": "magic",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "mark",
+    "keys": [
+     "*",
+     "Right",
+     "Right",
+     "Right",
+     "*"
+    ]
+   },
+   {
+    "id": "export",
+    "keys": [
+     "F2",
+     "\"magic.bin"
+    ]
+   },
+   {
+    "id": "written",
+    "keys": [
+     "Enter",
+     "Enter",
+     "Enter"
+    ]
+   },
+   {
+    "id": "header",
+    "keys": [
+     "F8"
+    ]
+   },
+   {
+    "id": "entry",
+    "keys": [
+     "F5"
+    ]
+   },
+   {
+    "id": "code",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "follow",
+    "keys": [
+     "1"
+    ]
+   },
+   {
+    "id": "return",
+    "keys": [
+     "0"
+    ]
+   }
+  ],
+  "files": {
+   "magic.bin": {
+    "bytes": "7F454C46"
+   }
+  }
+ },
+ "edit": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "steps": [
+   {
+    "id": "there",
+    "keys": [
+     "F5",
+     "\"101",
+     "Enter"
+    ]
+   },
+   {
+    "id": "begin",
+    "keys": [
+     "F3"
+    ]
+   },
+   {
+    "id": "typed",
+    "keys": [
+     "\"2B"
+    ]
+   },
+   {
+    "id": "saved",
+    "keys": [
+     "F9"
+    ]
+   },
+   {
+    "id": "code",
+    "keys": [
+     "Left",
+     "Left",
+     "Enter"
+    ]
+   }
+  ],
+  "files": {
+   "copy.elf": {
+    "at": "100",
+    "bytes": "B82B000000"
+   }
+  },
+  "file": "copy.elf"
+ },
+ "search": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "steps": [
+   {
+    "id": "text",
+    "keys": [
+     "F7",
+     "Tab",
+     "\"hex"
+    ]
+   },
+   {
+    "id": "hit",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "miss",
+    "keys": [
+     "Shift+F7"
+    ]
+   }
+  ]
+ },
+ "strings": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "steps": [
+   {
+    "id": "list",
+    "keys": [
+     "Alt+F6"
+    ]
+   },
+   {
+    "id": "there",
+    "keys": [
+     "Down",
+     "Down",
+     "Enter"
+    ]
+   }
+  ]
+ },
+ "fill": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "steps": [
+   {
+    "id": "mark",
+    "keys": [
+     "F5",
+     "\"111",
+     "Enter",
+     "*",
+     "Right",
+     "Right",
+     "Right",
+     "Right",
+     "Right",
+     "Right",
+     "*"
+    ]
+   },
+   {
+    "id": "pattern",
+    "keys": [
+     "Alt+F2",
+     "\"90"
+    ]
+   },
+   {
+    "id": "filled",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "saved",
+    "keys": [
+     "F9"
+    ]
+   }
+  ],
+  "files": {
+   "hello-x86_64.elf": {
+    "at": "110",
+    "bytes": "C39090909090909000"
+   }
+  }
+ },
+ "listing": {
+  "options": [
+   "--mode",
+   "code",
+   "--entry"
+  ],
+  "steps": [
+   {
+    "id": "mark",
+    "keys": [
+     "*",
+     "Down",
+     "Down",
+     "Down",
+     "Down",
+     "*"
+    ]
+   },
+   {
+    "id": "printed",
+    "keys": [
+     "Shift+F4",
+     "\"code.txt",
+     "Enter"
+    ]
+   }
+  ],
+  "files": {
+   "code.txt": {
+    "text": ".00400100: B82A000000                     mov          eax,00000002A ;'   *'\r\n.00400105: 83C007                         add          eax,7\r\n.00400108: 83F831                         cmp          eax,031 ;'1'\r\n.0040010B: 7501                           jnz         .00040010E --↓1\r\n.0040010D: C3                             retn ; -^-^-^-^-^-^-^-^-^-^-^-^-^-^-^-\r\n"
+   }
+  }
+ },
+ "encodings": {
+  "options": [],
+  "steps": [
+   {
+    "id": "tables",
+    "keys": [
+     "F8"
+    ]
+   },
+   {
+    "id": "filter",
+    "keys": [
+     "F2",
+     "\"1251"
+    ]
+   },
+   {
+    "id": "applied",
+    "keys": [
+     "Enter"
+    ]
+   }
+  ]
+ },
+ "names": {
+  "options": [
+   "--mode",
+   "code",
+   "--entry"
+  ],
+  "steps": [
+   {
+    "id": "name",
+    "keys": [
+     "Shift+F12",
+     "\"Start"
+    ]
+   },
+   {
+    "id": "named",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "comment",
+    "keys": [
+     "Down",
+     "Down",
+     ";",
+     "\"Is it 49?"
+    ]
+   },
+   {
+    "id": "commented",
+    "keys": [
+     "Enter"
+    ]
+   },
+   {
+    "id": "list",
+    "keys": [
+     "F12"
+    ]
+   }
+  ]
+ },
+ "calculator": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "steps": [
+   {
+    "id": "result",
+    "keys": [
+     "Alt+=",
+     "\"100t*4+10",
+     "Enter"
+    ]
+   },
+   {
+    "id": "goto",
+    "keys": [
+     "Esc",
+     "F5",
+     "\"$"
+    ]
+   },
+   {
+    "id": "there",
+    "keys": [
+     "Enter"
+    ]
+   }
+  ]
+ },
+ "save-as": {
+  "options": [
+   "--mode",
+   "hex"
+  ],
+  "steps": [
+   {
+    "id": "pending",
+    "keys": [
+     "F5",
+     "\"140",
+     "Enter",
+     "F3",
+     "\"4A"
+    ]
+   },
+   {
+    "id": "prompt",
+    "keys": [
+     "Alt+S",
+     "\"copy.elf"
+    ]
+   },
+   {
+    "id": "copied",
+    "keys": [
+     "Enter"
+    ],
+    "screen": false
+   }
+  ],
+  "files": {
+   "copy.elf": {
+    "at": "140",
+    "bytes": "4A656C6C6F"
+   },
+   "hello-x86_64.elf": {
+    "at": "140",
+    "bytes": "48656C6C6F"
+   }
+  }
+ }
+}

@@ -292,8 +292,8 @@ impl<S: ByteSource> Ui<S> {
                 let column = self.text.horizontal().unwrap_or(0) as u16;
                 match self.editor.goto_display_expression(&expression) {
                     Ok(effect) => {
-                        if let Effect::PositionViewport(offset) = effect {
-                            self.top = offset.get();
+                        if matches!(effect, Effect::PositionViewport(_)) && self.code_navigation() {
+                            self.place_code_context(0);
                         }
                         browser.pane = Pane::List;
                         browser.error = None;
