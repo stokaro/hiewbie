@@ -1,10 +1,11 @@
 //! Goto by a name of the user or of the file.
 
-use super::{Command, Effect};
+use super::{Command, Effect, FileNameKind};
 use crate::annotations::AnnotationValue;
-use crate::formats::StructureKind;
-use crate::symbols::SymbolKind;
 use crate::{ByteSource, Editor, Error, FileOffset, printable_text};
+
+/// Why Goto refuses input that is a name.
+pub const NO_SUCH_NAME: &str = "the file has no such name";
 
 impl<S: ByteSource> Editor<S> {
     /// Input that is no address can be a name. Input in double quotes is
@@ -24,10 +25,12 @@ impl<S: ByteSource> Editor<S> {
         let quoted = input
             .strip_prefix('"')
             .and_then(|name| name.strip_suffix('"'));
+        // Digits, signs and the markers of an address. Other input is a name.
+        let digits = |c: char| c.is_ascii_hexdigit() || "tT.:+-%$` ".contains(c);
         match self.named_offset(quoted.unwrap_or(input)) {
             Some(offset) => self.dispatch(Command::GotoFileTarget(offset)),
-            None if quoted.is_some() => {
-                Err(Error::InvalidGoto("no address in the file has this name"))
+            None if quoted.is_some() || !input.chars().all(digits) => {
+                Err(Error::InvalidGoto(NO_SUCH_NAME))
             }
             None => address,
         }
@@ -48,36 +51,12 @@ impl<S: ByteSource> Editor<S> {
         if let Some(offset) = user {
             return Some(FileOffset::new(offset));
         }
-        self.refresh_symbols();
-        let image = self.executable()?;
-        // NE, LE and LX keep each name of an ordinal as a record.
-        let legacy = image
-            .records
-            .iter()
-            .filter(|record| record.kind == StructureKind::Name)
-            .filter(|record| {
-                record
-                    .name
-                    .split_once(' ')
-                    .is_some_and(|(_, text)| text == name)
-            })
-            .find_map(|record| record.target);
-        if let Some(target) = legacy {
-            return Some(target.offset);
-        }
-        self.symbols()?
-            .entries
-            .iter()
-            .filter(|symbol| symbol.name == name)
-            .filter_map(|symbol| {
-                let rank = match symbol.kind {
-                    SymbolKind::Export => 0,
-                    SymbolKind::Defined => 1,
-                    _ => 2,
-                };
-                Some((rank, symbol.target.file_offset(image).ok()?))
-            })
-            .min_by_key(|(rank, _)| *rank)
-            .map(|(_, offset)| offset)
+        let mut found: Option<(FileNameKind, FileOffset)> = None;
+        self.visit_file_names(|offset, kind, text| {
+            if text == name && found.is_none_or(|(known, _)| kind < known) {
+                found = Some((kind, offset));
+            }
+        });
+        found.map(|(_, offset)| offset)
     }
 }

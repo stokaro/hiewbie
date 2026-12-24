@@ -117,14 +117,14 @@ fn goto_finds_every_name_of_an_address_and_names_of_the_user_first() {
     assert_eq!(goto(&mut app, "Zeta"), 0x410);
     assert_eq!(goto(&mut app, "Alpha"), 0x290);
 
-    // A number stays a number, and an unknown name keeps the prompt open.
+    // A number stays a number.
     assert_eq!(goto(&mut app, "2A0"), 0x2a0);
     for (input, error) in [
-        ("alpha!", "expected hexadecimal digits"),
-        ("\"Nothing\"", "no address in the file has this name"),
-        ("\"\"", "no address in the file has this name"),
+        ("alpha!", "The file has no such name"),
+        ("\"Nothing\"", "The file has no such name"),
+        ("\"\"", "The file has no such name"),
         // The address has no bytes in the file.
-        ("\"NoFileBytes\"", "no address in the file has this name"),
+        ("\"NoFileBytes\"", "The file has no such name"),
     ] {
         key(&mut app, KeyCode::F(5));
         app.paste(input);

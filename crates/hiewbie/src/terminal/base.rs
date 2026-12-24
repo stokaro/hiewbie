@@ -260,7 +260,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Err(error) => {
                 let message = match error {
-                    Error::InvalidGoto(reason) => reason.to_owned(),
+                    Error::InvalidGoto(reason) | Error::GotoOutside(reason) => reason.to_owned(),
                     error => error.to_string(),
                 };
                 dialog.error = Some(escaped_text(&message));

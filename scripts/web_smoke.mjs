@@ -6855,8 +6855,8 @@ try {
     await cdpKey("Escape", "Escape");
     await openGoto();
     await submit(".8000");
-    await poll("the refused CPU address", async () => (await text("#dialog-form")).includes("no virtual mapping"));
-    await dismissPanels();
+    // Without the plugin the file has no addresses, so this is an offset.
+    await waitPosition("0000000000008000");
 
     await loadPlugin("nes-cartridge.hxe");
     await waitStatus("Extension registered");

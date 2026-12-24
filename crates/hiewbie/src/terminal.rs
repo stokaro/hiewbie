@@ -2031,7 +2031,24 @@ struct InputDialog {
     history: Option<HistoryMenu>,
     help: Option<Help>,
     error: Option<String>,
+    /// HIEW's answer to a Goto entry that leads nowhere. Any key closes it
+    /// together with the field.
+    alert: Option<String>,
     header_field: Option<HeaderFieldPrompt>,
+}
+
+/// The text of HIEW 8.63 for an address outside the file, and ours for input
+/// that its field does not take. A second line says why an address has no byte
+/// in the file.
+fn goto_alert(error: &hiewbie_core::Error) -> String {
+    use hiewbie_core::Error;
+    match error {
+        Error::OutOfBounds { .. } | Error::GotoOutside(_) => "Jump out of file".into(),
+        Error::Analysis(reason) => format!("Offset is out of file\n{}", escaped_text(reason)),
+        Error::InvalidGoto(hiewbie_core::NO_SUCH_NAME) => "The file has no such name".into(),
+        Error::InvalidGoto(_) => "This is not an address".into(),
+        error => escaped_text(&error.to_string()),
+    }
 }
 
 struct HeaderFieldPrompt {
@@ -2041,9 +2058,14 @@ struct HeaderFieldPrompt {
 }
 
 impl InputDialog {
+    /// Whether keys go to the field and not to a window over it.
+    fn takes_text(&self) -> bool {
+        self.help.is_none() && self.history.is_none() && self.alert.is_none()
+    }
+
     fn functions(&self) -> &'static [modal_keys::Binding<()>] {
         // HIEW 8.63 leaves every slot of its untitled Insert count blank.
-        if self.history.is_some() || self.kind == PromptKind::Insert {
+        if self.history.is_some() || self.alert.is_some() || self.kind == PromptKind::Insert {
             &[]
         } else {
             modal_keys::HELP_KEYS
@@ -3088,7 +3110,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let last = self.calculator.last_result();
         match &mut self.dialog {
-            Some(Dialog::Input(prompt)) if prompt.help.is_none() && prompt.history.is_none() => {
+            Some(Dialog::Input(prompt)) if prompt.takes_text() => {
                 prompt.error = data
                     .and_then(|text| {
                         check_paste(text, PROMPT_LIMIT + 2)?;
@@ -3664,7 +3686,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BytePattern(input)) => input.has_caret(),
             Some(Dialog::Crypt(panel)) => panel.has_caret(),
             Some(Dialog::StateFile(prompt)) => prompt.has_caret(),
-            Some(Dialog::Input(prompt)) => prompt.help.is_none() && prompt.history.is_none(),
+            Some(Dialog::Input(prompt)) => prompt.takes_text(),
             Some(Dialog::TextPatch(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Base(base)) => base.has_caret(),
             Some(Dialog::Search(search)) => search.has_caret(),
@@ -4308,6 +4330,7 @@ impl<S: ByteSource> Ui<S> {
             history: None,
             help: None,
             error: None,
+            alert: None,
             header_field: None,
         }));
     }
@@ -4583,6 +4606,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn prompt_key(&mut self, mut input: InputDialog, key: KeyEvent) -> UiAction {
+        if input.alert.is_some() {
+            return UiAction::Continue;
+        }
         let index = input.kind as usize;
         if let Some(help) = &mut input.help {
             if help.closes(key) {
@@ -4645,6 +4671,24 @@ impl<S: ByteSource> Ui<S> {
                             }
                         }
                         self.dialog = Some(Dialog::Input(input));
+                        return UiAction::Continue;
+                    }
+                    if input.kind == PromptKind::Goto {
+                        // HIEW 8.63 reads a missing number as zero.
+                        let expression = match value.trim() {
+                            "" => "0",
+                            sign @ ("+" | "-") => &format!("{sign}0"),
+                            expression => expression,
+                        };
+                        let result = self.editor.goto_display_expression(expression);
+                        self.prompt_histories[index].remember(value);
+                        match result {
+                            Ok(_) => self.show_goto_target(),
+                            Err(error) => {
+                                input.alert = Some(goto_alert(&error));
+                                self.dialog = Some(Dialog::Input(input));
+                            }
+                        }
                         return UiAction::Continue;
                     }
                     match self.apply_prompt(input.kind, &value) {
@@ -4715,21 +4759,6 @@ impl<S: ByteSource> Ui<S> {
                 }
                 self.apply_structural_edit(Command::InsertFill { length, byte })
             }
-            PromptKind::Goto => {
-                self.editor
-                    .goto_display_expression(value)
-                    .map_err(|error| error.to_string())?;
-                let target = self.editor.cursor();
-                if self.text_navigation() {
-                    self.place_text_goto(target);
-                } else if self.editor.mode() == ViewMode::Hex {
-                    self.center_hex_position(target);
-                } else if self.code_navigation() {
-                    self.place_code_context(self.visible_rows / 2);
-                }
-                self.hint(format!("File offset {:016X}", target.get()));
-                Ok(())
-            }
             PromptKind::RawBase => {
                 let base = analysis::parse_base(value)?;
                 self.editor
@@ -4740,8 +4769,24 @@ impl<S: ByteSource> Ui<S> {
                 ));
                 Ok(())
             }
-            PromptKind::HeaderField => unreachable!("header fields use a reviewed target"),
+            PromptKind::Goto | PromptKind::HeaderField => {
+                unreachable!("these prompts apply their own values")
+            }
         }
+    }
+
+    /// Place the page around the byte that Goto reached.
+    fn show_goto_target(&mut self) {
+        self.clear_hex_entry();
+        let target = self.editor.cursor();
+        if self.text_navigation() {
+            self.place_text_goto(target);
+        } else if self.editor.mode() == ViewMode::Hex {
+            self.center_hex_position(target);
+        } else if self.code_navigation() {
+            self.place_code_context(self.visible_rows / 2);
+        }
+        self.hint(format!("File offset {:016X}", target.get()));
     }
 }
 

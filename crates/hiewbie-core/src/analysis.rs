@@ -1443,6 +1443,14 @@ impl Analysis {
             return self.map_offset(active, VirtualAddress::new(value), len);
         }
         let Some(image) = &self.executable else {
+            let chosen = &self.interpretation;
+            if chosen.base.is_none()
+                && !matches!(chosen.map, crate::address_map::MapChoice::Selected(_))
+                && self.maps.problem().is_none()
+            {
+                // Without addresses HIEW 8.63 reads the number as an offset.
+                return check_target_offset(FileOffset::new(value), len);
+            }
             return self.virtual_offset(VirtualAddress::new(value), len);
         };
         check_target_offset(

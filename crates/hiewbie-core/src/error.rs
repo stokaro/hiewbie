@@ -25,6 +25,8 @@ pub enum Error {
     },
     /// A goto expression could not be interpreted safely.
     InvalidGoto(&'static str),
+    /// A Goto expression that no byte of a file can answer.
+    GotoOutside(&'static str),
     /// A fixed-width integer field or value is invalid.
     InvalidInteger(&'static str),
     /// Virtual addresses require an address-mapping backend.
@@ -93,7 +95,9 @@ impl fmt::Display for Error {
                     "{resource} exceeds the configured limit of {limit}"
                 )
             }
-            Self::InvalidGoto(reason) => write!(formatter, "invalid goto expression: {reason}"),
+            Self::InvalidGoto(reason) | Self::GotoOutside(reason) => {
+                write!(formatter, "invalid goto expression: {reason}")
+            }
             Self::InvalidInteger(reason) => formatter.write_str(reason),
             Self::UnsupportedAddress => write!(
                 formatter,

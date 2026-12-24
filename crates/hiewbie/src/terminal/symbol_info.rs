@@ -29,7 +29,8 @@ pub(super) struct SymbolInfo {
 }
 
 impl SymbolInfo {
-    fn new(title: &'static str, mut rows: Vec<(&'static str, String)>) -> Self {
+    /// The labeled rows of a window. An empty one is left out.
+    pub fn new(title: &'static str, mut rows: Vec<(&'static str, String)>) -> Self {
         rows.retain(|(_, text)| !text.is_empty());
         Self {
             title,

@@ -281,7 +281,7 @@ The labels remain visible in those measured states.
 | New name | H22 | Empty binding table |
 | Names with a selected name | H22 | `F1` / `Ctrl+G` Help<br>`F2` Coment<br>`F3` Local **Unavailable** (Names shows file offsets)<br>`F4` Global<br>`F5` Names<br>`F6` Shift<br>`F8` Clear<br>`F9` Filter<br>`F10` Load<br>`F11` Store<br>`F12` Import |
 | Names with Shift held | H22 | `Shift+F12` Export |
-| Names with Ctrl held | H22 | `Ctrl+F2` Colors<br>`Ctrl+F3` Bkmark<br>`Ctrl+F4` Recon **Unavailable** (The sidecar is current)<br>`Ctrl+F5` Attach |
+| Names with Ctrl held | H22 | `Ctrl+F2` Colors<br>`Ctrl+F3` Bkmark<br>`Ctrl+F4` Recon **Unavailable** (The sidecar is current)<br>`Ctrl+F5` Attach<br>`Ctrl+F6` Info |
 | Names filter | H22 | `F1` / `Ctrl+G` Help |
 | Names shift | H22 | Empty binding table |
 | Names import path | H10, H22 | `F9` Files |

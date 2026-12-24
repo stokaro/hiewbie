@@ -811,6 +811,17 @@ had 10007 bytes, at 100×35 and 80×25.
 | `+10%`, `-10%` | 138Bh | 1773h and FA3h |
 | `101%` | 0 | `Jump out of file` |
 
+At 80×25 an offset behind the end of the file gave the same red window in Text
+and Hex, and so did `-5` at offset 0 and `+FFFFFF` in Hex. A dotted address
+without bytes in a PE32 file, `.FFFF0000` or `.401F00` behind the stored bytes of
+a section, gave `Offset is out of file` in Hex, and the first one in Decode. Enter, Escape, `1`, F5 and Down each closed
+the window together with the field and did nothing else, and the next F5 showed
+the entry again. In a file without a known format `.20` went to offset 20h. An
+empty field went to offset 0, and `-` alone kept the position. Hiewbie does the
+same (`goto_answers_an_address_outside_the_file_like_hiew`,
+`goto_reads_a_missing_number_as_zero_like_hiew`) and adds a reason to the second
+window ([H01-06](../ux-deviations.md#h01-06)).
+
 Hex, Text and Decode place the target as for a Goto address. In Text a signed
 share counts from the top of the page, so three times `+10%` at 80×25 leads to
 the rows 330h, 660h and 990h. The field ignores

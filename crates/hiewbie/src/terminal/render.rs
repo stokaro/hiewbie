@@ -668,6 +668,13 @@ impl<S: ByteSource> Ui<S> {
         if hex {
             self.editor.prepare_export_names();
         }
+        // The keys of Names, or a loaded file, can have changed the entries.
+        if matches!(
+            self.dialog,
+            Some(Dialog::Annotations(super::annotations::Panel::List { .. }))
+        ) {
+            self.read_file_names();
+        }
         let mut notes = self.cursor_notes();
         if hex {
             self.render_hex(
@@ -2695,7 +2702,7 @@ fn render_prompt(
     history: &super::field::History<String>,
 ) -> Rect {
     let text = input.input.text();
-    let caret = (input.history.is_none() && input.help.is_none()).then_some(input.input.caret());
+    let caret = input.takes_text().then_some(input.input.caret());
     let close = render_prompt_field(frame, area, input, &text, caret);
     if let Some(menu) = &input.history {
         history.render(menu, frame, area, Clone::clone);
@@ -2758,8 +2765,16 @@ fn render_prompt_field(
             area.width.saturating_sub(1).min(24),
             1,
         );
-        render_edit_field(frame, field, text, caret, BASE.fg(Color::LightYellow), true);
-        if let Some(error) = input.error.as_deref() {
+        // HIEW 8.63 draws the field in the colors of the view under its alert.
+        let style = if input.alert.is_some() {
+            BYTE_BODY
+        } else {
+            BASE.fg(Color::LightYellow)
+        };
+        render_edit_field(frame, field, text, caret, style, true);
+        if let Some(alert) = &input.alert {
+            render_search_notice(frame, area, alert);
+        } else if let Some(error) = input.error.as_deref() {
             frame.render_widget(Paragraph::new(error).style(PANEL), row(area, 2));
         }
         return Rect::default();
@@ -2977,24 +2992,30 @@ fn render_open_alert(frame: &mut Frame<'_>, area: Rect, alert: &hiewbie_core::fo
 /// The yellow on green of HIEW's progress windows.
 const PROGRESS_PANEL: Style = Style::new().fg(Color::LightYellow).bg(Color::Green);
 
+/// HIEW 8.63's red window with one line. More lines, or a longer one, widen
+/// it in the same form.
 pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
+    let lines = message.lines().count().max(1);
+    let longest = message.lines().map(|line| line.chars().count()).max();
     let surface = draw_dialog(
         frame,
         area,
-        48,
-        5,
+        longest.map_or(48, |cells| (cells + 4).clamp(48, 200) as u16),
+        4 + lines.min(8) as u16,
         Line::default(),
         ERROR_PANEL,
         DialogFrame::LowerCenterDimShadow,
     );
     let content = surface.content;
-    let offset = content.height.saturating_sub(1) / 2;
+    let offset = content.height.saturating_sub(lines as u16) / 2;
     // HIEW 8.63 leaves the odd spare cell on the right: `Aborted by hacker`
     // starts one column left of where centered text would.
-    frame.render_widget(
-        Paragraph::new(message).style(ERROR_PANEL),
-        centered_cells(area, content, message, content.y + offset),
-    );
+    for (line, y) in message.lines().zip(content.y + offset..content.bottom()) {
+        frame.render_widget(
+            Paragraph::new(line).style(ERROR_PANEL),
+            centered_cells(area, content, line, y),
+        );
+    }
     surface.close
 }
 

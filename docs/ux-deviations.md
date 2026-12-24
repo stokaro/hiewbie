@@ -301,6 +301,21 @@ The following Strings comparisons use registered 8.63 on Windows x64
 at 80×25 and 100×35. See [the fixtures and results](evidence/strings-boundaries.md)
 for SEARCH-003 and [#804](https://github.com/stokaro/hiewbie/pull/804).
 
+### H22-21
+
+**Pending.** The owner decided on 2026-12-24 that a name at an exported address
+is an alias ([DEC-17](#dec-17)). In a file with exports press Shift+F12 on one of
+them in Decode. HIEW 8.63 puts the export name into the field and answers Enter
+with `Error 422`. Hiewbie adds lines above the field, `Export: Alpha` and
+`User-defined name:`, and leaves the field empty or shows the alias. An address
+without a name in the file has HIEW's window. In Names, Ctrl+F6 `Info`, which
+HIEW leaves blank, shows the alias together with the names of the file, and F9
+and the typed letters find the entry by both. The look of the two windows is
+open. Regressions:
+[`a_name_at_an_exported_address_is_an_alias`](../crates/hiewbie/src/terminal/names_list_tests.rs),
+[`names_find_an_alias_by_the_name_of_the_file`](../crates/hiewbie/src/terminal/names_list_tests.rs) and
+[`a_name_of_the_user_keeps_the_names_of_the_file`](../crates/hiewbie-core/src/command/file_names.rs).
+
 ### H22-06
 
 **Accepted by the owner on 2026-12-16** in [#672](https://github.com/stokaro/hiewbie/issues/672).
@@ -591,6 +606,18 @@ is offset ADDh and `"Add"` in double quotes is the name. A name of the user
 comes first, then an export, another symbol and an import. The use of F5 and of
 the quotes is what needs a decision. The regression is
 [`goto_finds_every_name_of_an_address_and_names_of_the_user_first`](../crates/hiewbie/src/terminal/file_text_tests.rs).
+
+### H01-06
+
+**Pending.** For [#1271](https://github.com/stokaro/hiewbie/issues/1271) press F5
+in a PE file and enter `.FFFF0000`. HIEW 8.63 answers with its red window
+`Offset is out of file`. Hiewbie shows the same window with a second line that
+says why, for example `address has no file-backed mapping`. An offset outside
+the file has only HIEW's line, `Jump out of file`. HIEW's field drops the letters of
+a name and the colons of an address in an ordinary file, so it has no answer to
+them. Hiewbie uses the window for these too, with `The file has no such name` and
+`This is not an address`. The regression is
+[`goto_answers_an_address_outside_the_file_like_hiew`](../crates/hiewbie/src/terminal/goto_alert_tests.rs).
 
 ## FK function-key sweep
 
@@ -1871,7 +1898,7 @@ for every architecture. HIEW 8.63 differs in each of them.
 | Call through memory, call of an import | A key only when the cell holds the address of code in the file | Also a key to the cell with the address, with its own mark | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252); see below. The mark `*` is **Pending** |
 | Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file; each key stands next to its address | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
 | x64 operand with file offsets | Offset of the instruction plus the displacement | File offset of the data, or the virtual address with `VA` | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
-| Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | The name is accepted; the rest is [#1254](https://github.com/stokaro/hiewbie/issues/1254) |
+| Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | Done in [#1254](https://github.com/stokaro/hiewbie/issues/1254); see [H22-21](#h22-21) |
 | Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | Done in [#1255](https://github.com/stokaro/hiewbie/issues/1255); see below |
 | Several export names for one address | The last name in the table, or the name of another function | The first name in lexical order | Done |
 
