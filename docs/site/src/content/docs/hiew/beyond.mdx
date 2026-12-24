@@ -1,0 +1,95 @@
+---
+title: "Beyond HIEW: Improvements and Intentional Differences"
+description: What hiewbie does in another way than HIEW 8.63 on purpose, why, and what stays the same.
+---
+
+import Decided from '../../../components/Decided.astro';
+
+hiewbie follows HIEW 8.63: its views, keys, windows and colors. Sometimes it leaves that path on purpose.
+Each of these differences was compared with HIEW 8.63 side by side and approved by the owner of the project. The number leads to the
+comparison.
+
+This page has the differences that you meet in daily work. The
+[register](https://github.com/stokaro/hiewbie/blob/main/docs/ux-deviations.md) has all of them, and also the proposals
+that were declined because HIEW does it better. hiewbie is not a complete copy either: the
+[status page](https://github.com/stokaro/hiewbie/blob/main/docs/compatibility-status.md) says what is missing.
+
+## More systems, files and processors
+
+**It runs outside Windows.** hiewbie is a native program for macOS, Linux, FreeBSD and Windows, and it also runs in the browser.
+
+**It reads headers that HIEW refuses or takes for something else.** ELF files for any processor and in both byte orders, Mach-O for ARM64 and
+others, TE images, COM files and NES cartridges have their own window on <kbd>F8</kbd>. HIEW 8.63 shows an alert or the
+fields of an MZ header. <Decided ids="ELF-01 ELF-02 MACHO-01 TE-01 COM-01 NES-02" />
+
+**Code has the decoder of its processor.** HIEW 8.63 reads ARM64 and IA-64 programs as x86. hiewbie decodes AArch64 and Thumb-2 itself,
+and [plugins](/plugins/gallery/#processors-and-consoles) add RISC-V, MIPS, PowerPC, SPARC and others in the syntax of their
+own tools. <Decided ids="H21-10 H21-11 SHIFT-03 DEC-05 DEC-06 DEC-07" />
+
+**A damaged header shows what is missing.** HIEW 8.63 reads bytes after the end of the file as zero. hiewbie writes `??` for them,
+and a value that fails its check is red. <Decided ids="HDR-05 HDR-07" />
+
+## Code that says more
+
+**Jumps in object files lead to their targets.** In an ELF object file HIEW 8.63 marks every direct jump with `--X`. The bytes of
+such a jump have no target yet, so hiewbie asks the relocation table and gives the jump a key. <Decided ids="DEC-11" />
+
+**Exported data has its name.** `mov eax,[00402000]` reads `mov eax,[gCounter]` when a PE file exports that address.
+<kbd>Alt+F11</kbd> brings the number back. <Decided ids="HDR-32" />
+
+**ARM code follows the manual of ARM.** HIEW 8.63 has an older notation and reads instructions of ARMv6 and later as something else or not
+at all: `movw` becomes `tst`, and `it eq` is `#UD`. hiewbie writes `push {r4,r5,lr}` for `stmfd sp!,{r4,r5,lr}`. <Decided ids="ARM-01 ARM-02 ARM-06 ARM-10" />
+
+**Addresses in the code match the file.** When the view shows file offsets, HIEW 8.63 adds the distance of an ARM load to the
+offset, which can lead past the end of the file. hiewbie translates the address through the table of sections. <Decided ids="ARM-08" />
+
+**<kbd>Home</kbd> and <kbd>End</kbd> work in Code.** They go to the first and the last instruction of the screen. HIEW 8.63 ignores them. <Decided ids="DEC-16" />
+
+## Safer changes
+
+**Unsaved bytes survive a crash.** hiewbie keeps a private draft of an edit and offers it when you open the file again. HIEW 8.63
+forgets the edit. You can turn the draft off. <Decided ids="SPILL-02" />
+
+**A change of a header is an edit like any other.** <kbd>F9</kbd> in the list of PE fields or sections puts the values into the edit, where
+you can look at the bytes, undo, and save with <kbd>F9</kbd>. HIEW 8.63 writes the file at once. <Decided ids="H21-12 H21-13 H21-14" />
+
+**<kbd>Esc</kbd> at a question does not end the program.** After a change in the table of sections, <kbd>Enter</kbd> and then <kbd>Esc</kbd> end
+HIEW 8.63 without saving. hiewbie closes the question and keeps your table. <Decided ids="H21-15" />
+
+**A warning comes before a loss.** When hiewbie cannot read all attributes of a file, <kbd>F9</kbd> says what may be lost, and
+<kbd>Alt+S</kbd> writes a new file instead. <Decided ids="H05-02" />
+
+**A module runs only after you allow it.** HIEW 8.63 loads every HEM module when it starts. hiewbie shows the file and its SHA-256
+and asks first. <Decided ids="F11-07" />
+
+## Names, comments and marks
+
+**Names know their file.** When the program has changed, its old names are gray in the list. <kbd>Ctrl+F4</kbd> keeps them for the
+new version, and <kbd>Ctrl+F5</kbd> moves one of them to the cursor. HIEW 8.63 lists them as before. <Decided ids="H22-12" />
+
+**Names of HIEW and of the linker come along.** hiewbie asks whether to import `program.exe.names` or `program.map`. HIEW 8.63 loads the
+first without a question and ignores the second. <Decided ids="H22-17 H22-20" />
+
+**Marked ranges are in the list of names.** Each has its color and its length, and <kbd>Enter</kbd> goes there. <Decided ids="H22-15" />
+
+## Small things
+
+- A search has four more keys: upper and lower case, several files, the place where <kbd>Esc</kbd> stopped, and the bytes at the cursor. <Decided ids="H01-01 H01-02 FK-59" />
+- `50%` in <kbd>F5</kbd> is always the middle of the file. After a change of the base, HIEW 8.63 goes somewhere else. <Decided ids="H01-04" />
+- A key that does nothing says why in the row above the key bar. <Decided ids="FK-01" />
+- Hex uses the whole width: up to 32 bytes in a row. `--hiew-layout` keeps 16. <Decided ids="WIDE-01" />
+- A Crypt program can have comments and empty lines. <Decided ids="CRY-01" />
+- The list of macros shows the steps of a macro, and you can move or remove one. <Decided ids="MAC-01" />
+- Lists of exports show C++ names as declarations after <kbd>F5</kbd>, and all names that share a number. <Decided ids="HDR-29 HDR-30" />
+- When you write an instruction, the shortest form is the first row. HIEW 8.63 starts with longer ones. <Decided ids="H20-01" />
+
+## Views from plugins
+
+A HEM module can show menus and windows. A plugin of hiewbie can also add an instruction set, the screens of a file format, the memory map of a
+machine, or a picture of the bytes, and all of them use the windows and keys of HIEW. <Decided ids="DEC-01 EXT-01 EXT-02 MAP-01 PIX-01" />
+
+## If you want HIEW as it was
+
+[The profile `hiew-8.63`](/hiew/#start-with-the-settings-of-hiew) has the settings of HIEW, and `--hiew-layout` the rows of 16 bytes. The other
+differences of this page have no switch. If one of them costs you time, [tell us](https://github.com/stokaro/hiewbie/issues) with the
+file, the keys and what HIEW does.

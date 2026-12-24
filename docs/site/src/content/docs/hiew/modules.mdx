@@ -1,0 +1,49 @@
+---
+title: HEM modules
+description: Which HIEW modules run in hiewbie on Windows, macOS, Linux and FreeBSD, and what to use without them.
+---
+
+import HemModules from '../../../components/HemModules.astro';
+
+A HEM module is a Windows library for 32-bit x86. hiewbie runs the original files.
+
+## Find your system
+
+| System | How a module runs |
+| --- | --- |
+| Windows, x64 and ARM64 | In a separate 32-bit program with your rights, as in HIEW. A module can open its own windows and load other libraries |
+| macOS, Linux, FreeBSD | In an interpreter that has a small part of Windows. A module cannot open windows of its own, start programs or reach your other files |
+| Browser | Modules do not run. Use a [plugin](/plugins/) |
+
+The tests of the table below ran on Windows x64 and on macOS. Windows ARM64 uses the same 32-bit program, and a test there ran
+XorBlock and PeEntryPointHere. Linux and FreeBSD have the same interpreter as macOS, and there is no test of each module on
+them.
+
+## Run a module
+
+1. Put the `.hem` file into the folder `Hem` beside the program, or into the folder that `hem_directory` names in the
+   [profile](/hiew/#what-transfers).
+2. Press <kbd>F11</kbd> and choose the module. On a Mac, <kbd>Ctrl+N</kbd> opens the list when the system keeps
+   <kbd>F11</kbd> for itself.
+3. The first run shows the path and the SHA-256 of the file. <kbd>F5</kbd> runs it once, <kbd>Alt+F5</kbd> always runs
+   this file, and <kbd>Esc</kbd> cancels.
+4. A change of the file is a proposal. <kbd>F5</kbd> takes it into the edit, and <kbd>F9</kbd> saves it.
+
+HIEW loads every module when it starts. hiewbie runs no code of a module before you allow it, so the list first shows only
+the name of the file. <kbd>F6</kbd> shows more.
+
+Without the window, `hiewbie --run-hem module.hem file` runs a module and prints its report.
+
+## Which modules
+
+**Tested** means that a recorded test ran the module and compared its result with a value computed in another way. A module
+without a test can still run: <kbd>F11</kbd> calls it **Best effort**. Where hiewbie or a plugin does the same work, the row says how.
+
+<HemModules />
+
+The [results](https://github.com/stokaro/hiewbie/blob/main/docs/hem-corpus-results.md) name the exact versions. SECTOR needs
+the rights of an administrator. A module that is not in the table may work too: try it on a copy of your file.
+
+When nothing fits, [write a plugin](/plugins/first/). It runs on every system and in the browser. The
+[comparison](https://github.com/stokaro/hiewbie/blob/main/docs/extension-coverage.md) says what a plugin can do that a HEM
+module can, and what it cannot.

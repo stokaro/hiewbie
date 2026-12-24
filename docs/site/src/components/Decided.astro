@@ -1,0 +1,31 @@
+---
+// Links to approved decisions of docs/ux-deviations.md. The build fails when one is not approved.
+import { approved } from '../../scripts/hiew.mjs';
+import { decisions } from '../data/hiew.mjs';
+
+interface Props {
+  ids: string;
+  /** Leaves out the name of the compared version, for a table that has it in its head. */
+  short?: boolean;
+}
+const { ids, short = false } = Astro.props;
+const list = approved(decisions, ids);
+const href = (id: string) => `https://github.com/stokaro/hiewbie/blob/main/docs/ux-deviations.md#${id.toLowerCase()}`;
+---
+
+<span class:list={["decided", { short }]}>{!short && `Compared with ${decisions.version}: `}{list.map((id, index) => (
+  <>{index > 0 && ', '}<a href={href(id)}>{id}</a></>
+))}</span>
+
+<style>
+  .decided {
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+  .decided:not(.short) {
+    display: block;
+  }
+  a {
+    white-space: nowrap;
+  }
+</style>

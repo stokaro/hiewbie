@@ -110,6 +110,21 @@ python3 docs/site/scripts/sessions.py --check target/debug
 A session with `"build": true` prints the size or the digest of the built file.
 They differ between systems, so the check leaves them out.
 
+## The pages for HIEW users
+
+These pages read the repository while the site is built:
+
+| Page | Source | The build fails when |
+| --- | --- | --- |
+| All of them | `docs/ux-deviations.md` | `<Decided ids="H01-04" />` names a decision that is not approved |
+| Settings of HIEW | `docs/evidence/hiew-8.63-settings-inventory.json` | A setting has no text in `src/data/hiew-settings-notes.mjs` |
+| HEM modules | `docs/evidence/hem` | A tested module has no text in `src/data/hem-notes.mjs` |
+
+A new decision does not have to be on these pages. Put it there when a HIEW user
+meets the difference in ordinary work. The page of the settings imports
+`examples/settings/example.ini` as `hiew8.ini` with `sessions.py`, like the commands of the first
+plugin.
+
 ## Checks
 
 CI runs these on every change of the site and of the files that its data comes from:

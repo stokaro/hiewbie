@@ -443,8 +443,9 @@ unsupported names have these explicit outcomes:
 | `ShortImmed`, `SignDisplacement`, `SignImmediate` | Intentional difference | Operand spelling follows the selected decoder's checked semantic value and width. A presentation switch cannot change navigation or search meaning. |
 
 `HemPath` is imported as the original HEM discovery directory even when that
-key was absent from the owner's supplied configuration. A relative value is
-resolved beside the explicitly selected INI. A Windows absolute or UNC value
+key was absent from the owner's supplied configuration. A relative value names
+a folder beside the INI file, with `\` or `/` as the separator on every system,
+and the profile stores the absolute path. A Windows absolute or UNC value
 is preserved during cross-platform migration. Importing the directory grants
 and runs no module; the ordinary per-file HEM consent remains mandatory.
 

@@ -203,15 +203,25 @@ impl Settings {
         notices
     }
 
+    /// Puts a relative folder beside the INI file. The profile can be stored
+    /// and used from another folder, so the result is absolute.
     pub(crate) fn resolve_relative_paths(&mut self, ini_path: &Path) {
         let Some(directory) = self.hem_directory.as_mut() else {
             return;
         };
-        if !legacy_path_is_absolute(directory)
-            && let Some(parent) = ini_path.parent()
-        {
-            *directory = parent.join(&*directory);
+        if legacy_path_is_absolute(directory) {
+            return;
         }
+        let ini_path = std::path::absolute(ini_path).unwrap_or_else(|_| ini_path.to_path_buf());
+        let Some(parent) = ini_path.parent() else {
+            return;
+        };
+        // The file is from Windows, where both characters separate folders.
+        *directory = directory
+            .to_string_lossy()
+            .split(['\\', '/'])
+            .filter(|name| !name.is_empty() && *name != ".")
+            .fold(parent.to_path_buf(), |path, name| path.join(name));
     }
 }
 
@@ -774,6 +784,37 @@ mod tests {
             Some(PathBuf::from(r"C:\reference\Hem"))
         );
         assert!(settings.import_notices().is_empty());
+    }
+
+    #[test]
+    fn a_relative_hem_path_becomes_an_absolute_folder_beside_the_ini() {
+        let resolved = |value: &str, ini: &Path| {
+            let source = format!("[HiewIni 5.03]\nHemPath = {value}\n");
+            let mut settings = parse_settings(source.as_bytes()).unwrap();
+            settings.resolve_relative_paths(ini);
+            settings.hem_directory.unwrap()
+        };
+        let here = std::env::current_dir().unwrap();
+        let tools = here.join("tools");
+        for (value, expected) in [
+            ("Hem", tools.join("Hem")),
+            (r".\Hem", tools.join("Hem")),
+            (r"Modules\Hem\", tools.join("Modules").join("Hem")),
+            ("Modules/Hem", tools.join("Modules").join("Hem")),
+            (r"..\Hem", tools.join("..").join("Hem")),
+            (r".\", tools.clone()),
+        ] {
+            assert_eq!(
+                resolved(value, &tools.join("hiew8.ini")),
+                expected,
+                "{value}"
+            );
+        }
+        assert_eq!(resolved(r".\Hem", Path::new("hiew8.ini")), here.join("Hem"));
+        assert_eq!(
+            resolved(r"D:\Hiew\Hem", &tools.join("hiew8.ini")),
+            PathBuf::from(r"D:\Hiew\Hem")
+        );
     }
 
     #[test]

@@ -1,0 +1,97 @@
+---
+title: Coming from HIEW
+description: Start hiewbie with the settings of HIEW 8.63, import your hiew8.ini, and see what does not transfer.
+---
+
+import { Code } from '@astrojs/starlight/components';
+import example from '../../../../../../examples/settings/example.ini?raw';
+import HiewSettings from '../../../components/HiewSettings.astro';
+import Session from '../../../components/Session.astro';
+
+The views, the keys and the windows are those of HIEW 8.63, so you can start with a file that you know:
+
+```sh
+hiewbie program.exe
+```
+
+- [Common tasks](/hiew/tasks/): the keys, and what is different
+- [HEM modules](/hiew/modules/): which ones run on your system
+- [Beyond HIEW](/hiew/beyond/): improvements and intentional differences
+
+## Start with the settings of HIEW
+
+Without a profile, hiewbie differs from HIEW in a few settings. The profile `hiew-8.63` has those of HIEW:
+
+```sh
+hiewbie --profile hiew-8.63 program.exe
+```
+
+| Setting | hiewbie | Profile `hiew-8.63` |
+| --- | --- | --- |
+| Code of a file without a header | x86-32, or what the bytes look like | x86-16, or ARM as HIEW finds it |
+| Names in `program.exe.names` | hiewbie asks | Loaded when the file opens |
+| Map file beside a PE file | hiewbie asks | Not loaded |
+| Keys that you type too early | Kept | Dropped |
+| Colors of numbers and addresses | One color | Two colors |
+
+On a wide screen Hex shows up to 32 bytes in a row. The option `--hiew-layout` keeps the 16 of HIEW.
+
+To use the profile each time, write it to the settings file:
+
+```sh
+hiewbie --profile hiew-8.63 --write-config ~/.config/hiewbie/settings.json
+```
+
+On Windows the file is `%APPDATA%\hiewbie\settings.json`.
+
+## Import your hiew8.ini
+
+hiewbie reads the file and writes a profile with the name `imported`. The file itself does not change. This example is
+[in the repository](https://github.com/stokaro/hiewbie/blob/main/examples/settings/example.ini):
+
+<Code code={example} lang="ini" title="hiew8.ini" />
+
+<Session id="import" />
+
+The three messages name what the profile does not have. Everything else is in `settings.json`:
+
+<Session id="imported" />
+
+Start hiewbie with this file, or move it to the folder for settings:
+
+```sh
+hiewbie --config settings.json program.exe
+```
+
+HIEW 8.63 does not have the setting `HexLineWidth`. A later HIEW has it, and hiewbie imports it when you say so:
+
+<Session id="import-later" />
+
+Without `--config`, `--ini` or a settings file, hiewbie uses a `hiew8.ini` in the current folder or beside the program.
+
+## What transfers
+
+These settings of HIEW 8.63 have the same meaning in a profile. The
+[settings guide](https://github.com/stokaro/hiewbie/blob/main/docs/settings.md) has the values.
+
+<HiewSettings kind="exact" />
+
+## What works in another way
+
+hiewbie does not import these. The table says where to find the same thing.
+
+<HiewSettings kind="additive-equivalent" />
+
+## What hiewbie does not follow
+
+<HiewSettings kind="intentional-difference" />
+
+## Your other files
+
+| File of HIEW | In hiewbie |
+| --- | --- |
+| Names, `program.exe.names` | Read and written with <kbd>F10</kbd> and <kbd>F11</kbd> in the list of names, <kbd>F12</kbd> |
+| `hiew.xlt` with tables of characters, version 5.40 | Used when it is in the current folder or beside the program |
+| Crypt programs | <kbd>F10</kbd> in the Crypt window loads them, and <kbd>F9</kbd> writes the same format |
+| Macros and the saved place, `hiew.sav` | Not read. Record a macro again with <kbd>Ctrl+.</kbd> |
+| HEM modules | In the folder `Hem` beside the program, see [HEM modules](/hiew/modules/) |

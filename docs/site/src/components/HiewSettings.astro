@@ -1,0 +1,38 @@
+---
+// The names of hiew8.ini of one kind (scripts/hiew.mjs, src/data/hiew-settings-notes.mjs).
+import { settings } from '../data/hiew.mjs';
+
+interface Props {
+  kind: 'exact' | 'additive-equivalent' | 'intentional-difference';
+}
+const { kind } = Astro.props;
+const groups = settings[kind];
+const fields = kind === 'exact';
+---
+
+<table>
+  <thead>
+    <tr><th scope="col">In hiew8.ini</th>{fields && <th scope="col">In the profile</th>}<th scope="col">{fields ? 'What it does' : 'In hiewbie'}</th></tr>
+  </thead>
+  <tbody>
+    {groups.map(({ keys, name, field, does }) => (
+      <tr>
+        <td>{name ?? keys.map((key, index) => <>{index > 0 && ', '}<code>{key}</code></>)}</td>
+        {fields && <td><code>{field}</code></td>}
+        <td set:html={does} />
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+<style>
+  table {
+    display: table;
+    table-layout: fixed;
+    width: 100%;
+  }
+  td {
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+</style>
