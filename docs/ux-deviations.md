@@ -2140,7 +2140,7 @@ at 80×25 and 100×35.
 
 ## DEC-23
 
-**Pending** for [#978](https://github.com/stokaro/hiewbie/issues/978). Load the
+**Approved by the owner on 2026-12-25** for [#978](https://github.com/stokaro/hiewbie/issues/978). Load the
 [`w65816` plugin](../plugins/w65816/README.md), open a raw file with code of a Super
 Nintendo or an Apple IIGS, press Ctrl+A in Hex, move to `w65816.w65816` or
 `w65816.spc700`, set the address of the first byte with F4, and press Enter twice. HIEW
@@ -2161,6 +2161,23 @@ check it at 80×25 and 100×35.
 
 ## DEC-24
 
+**Pending** for [#983](https://github.com/stokaro/hiewbie/issues/983). Load the
+[`mcs51` plugin](../plugins/mcs51/README.md), open a raw 8051 image, press Ctrl+A in
+Hex, move to `mcs51.8051`, select the processor with C and the address of the first
+byte with F4, and press Enter twice. HIEW 8.63 has no 8051 decoder and shows x86
+rows. Hiewbie shows the instructions in the syntax of the Intel manual, as in
+`MOV PSW,#18h` and `JB ACC.7,0008h`, with the names of the special function
+registers and of their bits. The title shows `8051`. The rows, colors and keys are
+those of the [`mos6502` plugin](#dec-18). An address of the internal RAM has no key,
+because it is not in the code memory that the file holds. Without the plugin
+nothing changes.
+[`code_of_an_8051_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35. `mcs51_program` in
+[`pty_smoke.py`](../scripts/pty_smoke.py) replays it in a terminal and
+[`web_smoke.mjs`](../scripts/web_smoke.mjs) in Chromium.
+
+## DEC-25
+
 **Pending** for [#991](https://github.com/stokaro/hiewbie/issues/991). Load the
 [`msp430` plugin](../plugins/msp430/README.md), open a raw file with code of an
 MSP430, press Ctrl+A in Hex, move to `msp430.msp430`, select the processor with C
@@ -2168,7 +2185,8 @@ and the address of the first byte with F4, and press Enter twice. An ELF file of
 the MSP430 needs none of these steps. HIEW 8.63 has no decoder for this processor
 and shows x86 rows. Hiewbie shows the instructions in the syntax of TI, as in
 `MOV.B @R5+,R15` and `CALL #0C000h`; it is not checked against TI's user's guide
-SLAU208, which was not at hand. The rows, colors and keys are those of the
+SLAU208, which was not at hand. The title shows `MSP4`, the first four characters
+of the decoder's id. The rows, colors and keys are those of the
 [`mos6502` plugin](#dec-18). Without the plugin nothing changes.
 [`code_of_an_msp430_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
