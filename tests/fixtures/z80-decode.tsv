@@ -1,0 +1,8895 @@
+# GNU objdump (GNU Binutils) 2.44 and unidasm of MAME
+# scripts/generate_z80_vectors.py; the first address of a profile is 0x800
+# profile	bytes	text, or ? for an encoding without an instruction
+z80	00	NOP
+z80	011205	LD BC,0512h
+z80	01fe80	LD BC,80FEh
+z80	0180c0	LD BC,0C080h
+z80	02	LD (BC),A
+z80	03	INC BC
+z80	04	INC B
+z80	05	DEC B
+z80	0612	LD B,12h
+z80	06fe	LD B,0FEh
+z80	0680	LD B,80h
+z80	07	RLCA
+z80	08	EX AF,AF'
+z80	09	ADD HL,BC
+z80	0a	LD A,(BC)
+z80	0b	DEC BC
+z80	0c	INC C
+z80	0d	DEC C
+z80	0e12	LD C,12h
+z80	0efe	LD C,0FEh
+z80	0e80	LD C,80h
+z80	0f	RRCA
+z80	1012	DJNZ 0836h
+z80	10fe	DJNZ 0824h
+z80	1080	DJNZ 07A8h
+z80	111205	LD DE,0512h
+z80	11fe80	LD DE,80FEh
+z80	1180c0	LD DE,0C080h
+z80	12	LD (DE),A
+z80	13	INC DE
+z80	14	INC D
+z80	15	DEC D
+z80	1612	LD D,12h
+z80	16fe	LD D,0FEh
+z80	1680	LD D,80h
+z80	17	RLA
+z80	1812	JR 0850h
+z80	18fe	JR 083Eh
+z80	1880	JR 07C2h
+z80	19	ADD HL,DE
+z80	1a	LD A,(DE)
+z80	1b	DEC DE
+z80	1c	INC E
+z80	1d	DEC E
+z80	1e12	LD E,12h
+z80	1efe	LD E,0FEh
+z80	1e80	LD E,80h
+z80	1f	RRA
+z80	2012	JR NZ,0862h
+z80	20fe	JR NZ,0850h
+z80	2080	JR NZ,07D4h
+z80	211205	LD HL,0512h
+z80	21fe80	LD HL,80FEh
+z80	2180c0	LD HL,0C080h
+z80	221205	LD (0512h),HL
+z80	22fe80	LD (80FEh),HL
+z80	2280c0	LD (0C080h),HL
+z80	23	INC HL
+z80	24	INC H
+z80	25	DEC H
+z80	2612	LD H,12h
+z80	26fe	LD H,0FEh
+z80	2680	LD H,80h
+z80	27	DAA
+z80	2812	JR Z,0884h
+z80	28fe	JR Z,0872h
+z80	2880	JR Z,07F6h
+z80	29	ADD HL,HL
+z80	2a1205	LD HL,(0512h)
+z80	2afe80	LD HL,(80FEh)
+z80	2a80c0	LD HL,(0C080h)
+z80	2b	DEC HL
+z80	2c	INC L
+z80	2d	DEC L
+z80	2e12	LD L,12h
+z80	2efe	LD L,0FEh
+z80	2e80	LD L,80h
+z80	2f	CPL
+z80	3012	JR NC,089Eh
+z80	30fe	JR NC,088Ch
+z80	3080	JR NC,0810h
+z80	311205	LD SP,0512h
+z80	31fe80	LD SP,80FEh
+z80	3180c0	LD SP,0C080h
+z80	321205	LD (0512h),A
+z80	32fe80	LD (80FEh),A
+z80	3280c0	LD (0C080h),A
+z80	33	INC SP
+z80	34	INC (HL)
+z80	35	DEC (HL)
+z80	3612	LD (HL),12h
+z80	36fe	LD (HL),0FEh
+z80	3680	LD (HL),80h
+z80	37	SCF
+z80	3812	JR C,08C0h
+z80	38fe	JR C,08AEh
+z80	3880	JR C,0832h
+z80	39	ADD HL,SP
+z80	3a1205	LD A,(0512h)
+z80	3afe80	LD A,(80FEh)
+z80	3a80c0	LD A,(0C080h)
+z80	3b	DEC SP
+z80	3c	INC A
+z80	3d	DEC A
+z80	3e12	LD A,12h
+z80	3efe	LD A,0FEh
+z80	3e80	LD A,80h
+z80	3f	CCF
+z80	40	LD B,B
+z80	41	LD B,C
+z80	42	LD B,D
+z80	43	LD B,E
+z80	44	LD B,H
+z80	45	LD B,L
+z80	46	LD B,(HL)
+z80	47	LD B,A
+z80	48	LD C,B
+z80	49	LD C,C
+z80	4a	LD C,D
+z80	4b	LD C,E
+z80	4c	LD C,H
+z80	4d	LD C,L
+z80	4e	LD C,(HL)
+z80	4f	LD C,A
+z80	50	LD D,B
+z80	51	LD D,C
+z80	52	LD D,D
+z80	53	LD D,E
+z80	54	LD D,H
+z80	55	LD D,L
+z80	56	LD D,(HL)
+z80	57	LD D,A
+z80	58	LD E,B
+z80	59	LD E,C
+z80	5a	LD E,D
+z80	5b	LD E,E
+z80	5c	LD E,H
+z80	5d	LD E,L
+z80	5e	LD E,(HL)
+z80	5f	LD E,A
+z80	60	LD H,B
+z80	61	LD H,C
+z80	62	LD H,D
+z80	63	LD H,E
+z80	64	LD H,H
+z80	65	LD H,L
+z80	66	LD H,(HL)
+z80	67	LD H,A
+z80	68	LD L,B
+z80	69	LD L,C
+z80	6a	LD L,D
+z80	6b	LD L,E
+z80	6c	LD L,H
+z80	6d	LD L,L
+z80	6e	LD L,(HL)
+z80	6f	LD L,A
+z80	70	LD (HL),B
+z80	71	LD (HL),C
+z80	72	LD (HL),D
+z80	73	LD (HL),E
+z80	74	LD (HL),H
+z80	75	LD (HL),L
+z80	76	HALT
+z80	77	LD (HL),A
+z80	78	LD A,B
+z80	79	LD A,C
+z80	7a	LD A,D
+z80	7b	LD A,E
+z80	7c	LD A,H
+z80	7d	LD A,L
+z80	7e	LD A,(HL)
+z80	7f	LD A,A
+z80	80	ADD A,B
+z80	81	ADD A,C
+z80	82	ADD A,D
+z80	83	ADD A,E
+z80	84	ADD A,H
+z80	85	ADD A,L
+z80	86	ADD A,(HL)
+z80	87	ADD A,A
+z80	88	ADC A,B
+z80	89	ADC A,C
+z80	8a	ADC A,D
+z80	8b	ADC A,E
+z80	8c	ADC A,H
+z80	8d	ADC A,L
+z80	8e	ADC A,(HL)
+z80	8f	ADC A,A
+z80	90	SUB B
+z80	91	SUB C
+z80	92	SUB D
+z80	93	SUB E
+z80	94	SUB H
+z80	95	SUB L
+z80	96	SUB (HL)
+z80	97	SUB A
+z80	98	SBC A,B
+z80	99	SBC A,C
+z80	9a	SBC A,D
+z80	9b	SBC A,E
+z80	9c	SBC A,H
+z80	9d	SBC A,L
+z80	9e	SBC A,(HL)
+z80	9f	SBC A,A
+z80	a0	AND B
+z80	a1	AND C
+z80	a2	AND D
+z80	a3	AND E
+z80	a4	AND H
+z80	a5	AND L
+z80	a6	AND (HL)
+z80	a7	AND A
+z80	a8	XOR B
+z80	a9	XOR C
+z80	aa	XOR D
+z80	ab	XOR E
+z80	ac	XOR H
+z80	ad	XOR L
+z80	ae	XOR (HL)
+z80	af	XOR A
+z80	b0	OR B
+z80	b1	OR C
+z80	b2	OR D
+z80	b3	OR E
+z80	b4	OR H
+z80	b5	OR L
+z80	b6	OR (HL)
+z80	b7	OR A
+z80	b8	CP B
+z80	b9	CP C
+z80	ba	CP D
+z80	bb	CP E
+z80	bc	CP H
+z80	bd	CP L
+z80	be	CP (HL)
+z80	bf	CP A
+z80	c0	RET NZ
+z80	c1	POP BC
+z80	c21205	JP NZ,0512h
+z80	c2fe80	JP NZ,80FEh
+z80	c280c0	JP NZ,0C080h
+z80	c31205	JP 0512h
+z80	c3fe80	JP 80FEh
+z80	c380c0	JP 0C080h
+z80	c41205	CALL NZ,0512h
+z80	c4fe80	CALL NZ,80FEh
+z80	c480c0	CALL NZ,0C080h
+z80	c5	PUSH BC
+z80	c612	ADD A,12h
+z80	c6fe	ADD A,0FEh
+z80	c680	ADD A,80h
+z80	c7	RST 00h
+z80	c8	RET Z
+z80	c9	RET
+z80	ca1205	JP Z,0512h
+z80	cafe80	JP Z,80FEh
+z80	ca80c0	JP Z,0C080h
+z80	cc1205	CALL Z,0512h
+z80	ccfe80	CALL Z,80FEh
+z80	cc80c0	CALL Z,0C080h
+z80	cd1205	CALL 0512h
+z80	cdfe80	CALL 80FEh
+z80	cd80c0	CALL 0C080h
+z80	ce12	ADC A,12h
+z80	cefe	ADC A,0FEh
+z80	ce80	ADC A,80h
+z80	cf	RST 08h
+z80	d0	RET NC
+z80	d1	POP DE
+z80	d21205	JP NC,0512h
+z80	d2fe80	JP NC,80FEh
+z80	d280c0	JP NC,0C080h
+z80	d312	OUT (12h),A
+z80	d3fe	OUT (0FEh),A
+z80	d380	OUT (80h),A
+z80	d41205	CALL NC,0512h
+z80	d4fe80	CALL NC,80FEh
+z80	d480c0	CALL NC,0C080h
+z80	d5	PUSH DE
+z80	d612	SUB 12h
+z80	d6fe	SUB 0FEh
+z80	d680	SUB 80h
+z80	d7	RST 10h
+z80	d8	RET C
+z80	d9	EXX
+z80	da1205	JP C,0512h
+z80	dafe80	JP C,80FEh
+z80	da80c0	JP C,0C080h
+z80	db12	IN A,(12h)
+z80	dbfe	IN A,(0FEh)
+z80	db80	IN A,(80h)
+z80	dc1205	CALL C,0512h
+z80	dcfe80	CALL C,80FEh
+z80	dc80c0	CALL C,0C080h
+z80	de12	SBC A,12h
+z80	defe	SBC A,0FEh
+z80	de80	SBC A,80h
+z80	df	RST 18h
+z80	e0	RET PO
+z80	e1	POP HL
+z80	e21205	JP PO,0512h
+z80	e2fe80	JP PO,80FEh
+z80	e280c0	JP PO,0C080h
+z80	e3	EX (SP),HL
+z80	e41205	CALL PO,0512h
+z80	e4fe80	CALL PO,80FEh
+z80	e480c0	CALL PO,0C080h
+z80	e5	PUSH HL
+z80	e612	AND 12h
+z80	e6fe	AND 0FEh
+z80	e680	AND 80h
+z80	e7	RST 20h
+z80	e8	RET PE
+z80	e9	JP (HL)
+z80	ea1205	JP PE,0512h
+z80	eafe80	JP PE,80FEh
+z80	ea80c0	JP PE,0C080h
+z80	eb	EX DE,HL
+z80	ec1205	CALL PE,0512h
+z80	ecfe80	CALL PE,80FEh
+z80	ec80c0	CALL PE,0C080h
+z80	ee12	XOR 12h
+z80	eefe	XOR 0FEh
+z80	ee80	XOR 80h
+z80	ef	RST 28h
+z80	f0	RET P
+z80	f1	POP AF
+z80	f21205	JP P,0512h
+z80	f2fe80	JP P,80FEh
+z80	f280c0	JP P,0C080h
+z80	f3	DI
+z80	f41205	CALL P,0512h
+z80	f4fe80	CALL P,80FEh
+z80	f480c0	CALL P,0C080h
+z80	f5	PUSH AF
+z80	f612	OR 12h
+z80	f6fe	OR 0FEh
+z80	f680	OR 80h
+z80	f7	RST 30h
+z80	f8	RET M
+z80	f9	LD SP,HL
+z80	fa1205	JP M,0512h
+z80	fafe80	JP M,80FEh
+z80	fa80c0	JP M,0C080h
+z80	fb	EI
+z80	fc1205	CALL M,0512h
+z80	fcfe80	CALL M,80FEh
+z80	fc80c0	CALL M,0C080h
+z80	fe12	CP 12h
+z80	fefe	CP 0FEh
+z80	fe80	CP 80h
+z80	ff	RST 38h
+z80	cb00	RLC B
+z80	cb01	RLC C
+z80	cb02	RLC D
+z80	cb03	RLC E
+z80	cb04	RLC H
+z80	cb05	RLC L
+z80	cb06	RLC (HL)
+z80	cb07	RLC A
+z80	cb08	RRC B
+z80	cb09	RRC C
+z80	cb0a	RRC D
+z80	cb0b	RRC E
+z80	cb0c	RRC H
+z80	cb0d	RRC L
+z80	cb0e	RRC (HL)
+z80	cb0f	RRC A
+z80	cb10	RL B
+z80	cb11	RL C
+z80	cb12	RL D
+z80	cb13	RL E
+z80	cb14	RL H
+z80	cb15	RL L
+z80	cb16	RL (HL)
+z80	cb17	RL A
+z80	cb18	RR B
+z80	cb19	RR C
+z80	cb1a	RR D
+z80	cb1b	RR E
+z80	cb1c	RR H
+z80	cb1d	RR L
+z80	cb1e	RR (HL)
+z80	cb1f	RR A
+z80	cb20	SLA B
+z80	cb21	SLA C
+z80	cb22	SLA D
+z80	cb23	SLA E
+z80	cb24	SLA H
+z80	cb25	SLA L
+z80	cb26	SLA (HL)
+z80	cb27	SLA A
+z80	cb28	SRA B
+z80	cb29	SRA C
+z80	cb2a	SRA D
+z80	cb2b	SRA E
+z80	cb2c	SRA H
+z80	cb2d	SRA L
+z80	cb2e	SRA (HL)
+z80	cb2f	SRA A
+z80	cb30	?
+z80	cb31	?
+z80	cb32	?
+z80	cb33	?
+z80	cb34	?
+z80	cb35	?
+z80	cb36	?
+z80	cb37	?
+z80	cb38	SRL B
+z80	cb39	SRL C
+z80	cb3a	SRL D
+z80	cb3b	SRL E
+z80	cb3c	SRL H
+z80	cb3d	SRL L
+z80	cb3e	SRL (HL)
+z80	cb3f	SRL A
+z80	cb40	BIT 0,B
+z80	cb41	BIT 0,C
+z80	cb42	BIT 0,D
+z80	cb43	BIT 0,E
+z80	cb44	BIT 0,H
+z80	cb45	BIT 0,L
+z80	cb46	BIT 0,(HL)
+z80	cb47	BIT 0,A
+z80	cb48	BIT 1,B
+z80	cb49	BIT 1,C
+z80	cb4a	BIT 1,D
+z80	cb4b	BIT 1,E
+z80	cb4c	BIT 1,H
+z80	cb4d	BIT 1,L
+z80	cb4e	BIT 1,(HL)
+z80	cb4f	BIT 1,A
+z80	cb50	BIT 2,B
+z80	cb51	BIT 2,C
+z80	cb52	BIT 2,D
+z80	cb53	BIT 2,E
+z80	cb54	BIT 2,H
+z80	cb55	BIT 2,L
+z80	cb56	BIT 2,(HL)
+z80	cb57	BIT 2,A
+z80	cb58	BIT 3,B
+z80	cb59	BIT 3,C
+z80	cb5a	BIT 3,D
+z80	cb5b	BIT 3,E
+z80	cb5c	BIT 3,H
+z80	cb5d	BIT 3,L
+z80	cb5e	BIT 3,(HL)
+z80	cb5f	BIT 3,A
+z80	cb60	BIT 4,B
+z80	cb61	BIT 4,C
+z80	cb62	BIT 4,D
+z80	cb63	BIT 4,E
+z80	cb64	BIT 4,H
+z80	cb65	BIT 4,L
+z80	cb66	BIT 4,(HL)
+z80	cb67	BIT 4,A
+z80	cb68	BIT 5,B
+z80	cb69	BIT 5,C
+z80	cb6a	BIT 5,D
+z80	cb6b	BIT 5,E
+z80	cb6c	BIT 5,H
+z80	cb6d	BIT 5,L
+z80	cb6e	BIT 5,(HL)
+z80	cb6f	BIT 5,A
+z80	cb70	BIT 6,B
+z80	cb71	BIT 6,C
+z80	cb72	BIT 6,D
+z80	cb73	BIT 6,E
+z80	cb74	BIT 6,H
+z80	cb75	BIT 6,L
+z80	cb76	BIT 6,(HL)
+z80	cb77	BIT 6,A
+z80	cb78	BIT 7,B
+z80	cb79	BIT 7,C
+z80	cb7a	BIT 7,D
+z80	cb7b	BIT 7,E
+z80	cb7c	BIT 7,H
+z80	cb7d	BIT 7,L
+z80	cb7e	BIT 7,(HL)
+z80	cb7f	BIT 7,A
+z80	cb80	RES 0,B
+z80	cb81	RES 0,C
+z80	cb82	RES 0,D
+z80	cb83	RES 0,E
+z80	cb84	RES 0,H
+z80	cb85	RES 0,L
+z80	cb86	RES 0,(HL)
+z80	cb87	RES 0,A
+z80	cb88	RES 1,B
+z80	cb89	RES 1,C
+z80	cb8a	RES 1,D
+z80	cb8b	RES 1,E
+z80	cb8c	RES 1,H
+z80	cb8d	RES 1,L
+z80	cb8e	RES 1,(HL)
+z80	cb8f	RES 1,A
+z80	cb90	RES 2,B
+z80	cb91	RES 2,C
+z80	cb92	RES 2,D
+z80	cb93	RES 2,E
+z80	cb94	RES 2,H
+z80	cb95	RES 2,L
+z80	cb96	RES 2,(HL)
+z80	cb97	RES 2,A
+z80	cb98	RES 3,B
+z80	cb99	RES 3,C
+z80	cb9a	RES 3,D
+z80	cb9b	RES 3,E
+z80	cb9c	RES 3,H
+z80	cb9d	RES 3,L
+z80	cb9e	RES 3,(HL)
+z80	cb9f	RES 3,A
+z80	cba0	RES 4,B
+z80	cba1	RES 4,C
+z80	cba2	RES 4,D
+z80	cba3	RES 4,E
+z80	cba4	RES 4,H
+z80	cba5	RES 4,L
+z80	cba6	RES 4,(HL)
+z80	cba7	RES 4,A
+z80	cba8	RES 5,B
+z80	cba9	RES 5,C
+z80	cbaa	RES 5,D
+z80	cbab	RES 5,E
+z80	cbac	RES 5,H
+z80	cbad	RES 5,L
+z80	cbae	RES 5,(HL)
+z80	cbaf	RES 5,A
+z80	cbb0	RES 6,B
+z80	cbb1	RES 6,C
+z80	cbb2	RES 6,D
+z80	cbb3	RES 6,E
+z80	cbb4	RES 6,H
+z80	cbb5	RES 6,L
+z80	cbb6	RES 6,(HL)
+z80	cbb7	RES 6,A
+z80	cbb8	RES 7,B
+z80	cbb9	RES 7,C
+z80	cbba	RES 7,D
+z80	cbbb	RES 7,E
+z80	cbbc	RES 7,H
+z80	cbbd	RES 7,L
+z80	cbbe	RES 7,(HL)
+z80	cbbf	RES 7,A
+z80	cbc0	SET 0,B
+z80	cbc1	SET 0,C
+z80	cbc2	SET 0,D
+z80	cbc3	SET 0,E
+z80	cbc4	SET 0,H
+z80	cbc5	SET 0,L
+z80	cbc6	SET 0,(HL)
+z80	cbc7	SET 0,A
+z80	cbc8	SET 1,B
+z80	cbc9	SET 1,C
+z80	cbca	SET 1,D
+z80	cbcb	SET 1,E
+z80	cbcc	SET 1,H
+z80	cbcd	SET 1,L
+z80	cbce	SET 1,(HL)
+z80	cbcf	SET 1,A
+z80	cbd0	SET 2,B
+z80	cbd1	SET 2,C
+z80	cbd2	SET 2,D
+z80	cbd3	SET 2,E
+z80	cbd4	SET 2,H
+z80	cbd5	SET 2,L
+z80	cbd6	SET 2,(HL)
+z80	cbd7	SET 2,A
+z80	cbd8	SET 3,B
+z80	cbd9	SET 3,C
+z80	cbda	SET 3,D
+z80	cbdb	SET 3,E
+z80	cbdc	SET 3,H
+z80	cbdd	SET 3,L
+z80	cbde	SET 3,(HL)
+z80	cbdf	SET 3,A
+z80	cbe0	SET 4,B
+z80	cbe1	SET 4,C
+z80	cbe2	SET 4,D
+z80	cbe3	SET 4,E
+z80	cbe4	SET 4,H
+z80	cbe5	SET 4,L
+z80	cbe6	SET 4,(HL)
+z80	cbe7	SET 4,A
+z80	cbe8	SET 5,B
+z80	cbe9	SET 5,C
+z80	cbea	SET 5,D
+z80	cbeb	SET 5,E
+z80	cbec	SET 5,H
+z80	cbed	SET 5,L
+z80	cbee	SET 5,(HL)
+z80	cbef	SET 5,A
+z80	cbf0	SET 6,B
+z80	cbf1	SET 6,C
+z80	cbf2	SET 6,D
+z80	cbf3	SET 6,E
+z80	cbf4	SET 6,H
+z80	cbf5	SET 6,L
+z80	cbf6	SET 6,(HL)
+z80	cbf7	SET 6,A
+z80	cbf8	SET 7,B
+z80	cbf9	SET 7,C
+z80	cbfa	SET 7,D
+z80	cbfb	SET 7,E
+z80	cbfc	SET 7,H
+z80	cbfd	SET 7,L
+z80	cbfe	SET 7,(HL)
+z80	cbff	SET 7,A
+z80	ed00	?
+z80	ed01	?
+z80	ed02	?
+z80	ed03	?
+z80	ed04	?
+z80	ed05	?
+z80	ed06	?
+z80	ed07	?
+z80	ed08	?
+z80	ed09	?
+z80	ed0a	?
+z80	ed0b	?
+z80	ed0c	?
+z80	ed0d	?
+z80	ed0e	?
+z80	ed0f	?
+z80	ed10	?
+z80	ed11	?
+z80	ed12	?
+z80	ed13	?
+z80	ed14	?
+z80	ed15	?
+z80	ed16	?
+z80	ed17	?
+z80	ed18	?
+z80	ed19	?
+z80	ed1a	?
+z80	ed1b	?
+z80	ed1c	?
+z80	ed1d	?
+z80	ed1e	?
+z80	ed1f	?
+z80	ed20	?
+z80	ed21	?
+z80	ed22	?
+z80	ed23	?
+z80	ed24	?
+z80	ed25	?
+z80	ed26	?
+z80	ed27	?
+z80	ed28	?
+z80	ed29	?
+z80	ed2a	?
+z80	ed2b	?
+z80	ed2c	?
+z80	ed2d	?
+z80	ed2e	?
+z80	ed2f	?
+z80	ed30	?
+z80	ed31	?
+z80	ed32	?
+z80	ed33	?
+z80	ed34	?
+z80	ed35	?
+z80	ed36	?
+z80	ed37	?
+z80	ed38	?
+z80	ed39	?
+z80	ed3a	?
+z80	ed3b	?
+z80	ed3c	?
+z80	ed3d	?
+z80	ed3e	?
+z80	ed3f	?
+z80	ed40	IN B,(C)
+z80	ed41	OUT (C),B
+z80	ed42	SBC HL,BC
+z80	ed431205	LD (0512h),BC
+z80	ed43fe80	LD (80FEh),BC
+z80	ed4380c0	LD (0C080h),BC
+z80	ed44	NEG
+z80	ed45	RETN
+z80	ed46	IM 0
+z80	ed47	LD I,A
+z80	ed48	IN C,(C)
+z80	ed49	OUT (C),C
+z80	ed4a	ADC HL,BC
+z80	ed4b1205	LD BC,(0512h)
+z80	ed4bfe80	LD BC,(80FEh)
+z80	ed4b80c0	LD BC,(0C080h)
+z80	ed4c	?
+z80	ed4d	RETI
+z80	ed4e	?
+z80	ed4f	LD R,A
+z80	ed50	IN D,(C)
+z80	ed51	OUT (C),D
+z80	ed52	SBC HL,DE
+z80	ed531205	LD (0512h),DE
+z80	ed53fe80	LD (80FEh),DE
+z80	ed5380c0	LD (0C080h),DE
+z80	ed54	?
+z80	ed55	?
+z80	ed56	IM 1
+z80	ed57	LD A,I
+z80	ed58	IN E,(C)
+z80	ed59	OUT (C),E
+z80	ed5a	ADC HL,DE
+z80	ed5b1205	LD DE,(0512h)
+z80	ed5bfe80	LD DE,(80FEh)
+z80	ed5b80c0	LD DE,(0C080h)
+z80	ed5c	?
+z80	ed5d	?
+z80	ed5e	IM 2
+z80	ed5f	LD A,R
+z80	ed60	IN H,(C)
+z80	ed61	OUT (C),H
+z80	ed62	SBC HL,HL
+z80	ed631205	LD (0512h),HL
+z80	ed63fe80	LD (80FEh),HL
+z80	ed6380c0	LD (0C080h),HL
+z80	ed64	?
+z80	ed65	?
+z80	ed66	?
+z80	ed67	RRD
+z80	ed68	IN L,(C)
+z80	ed69	OUT (C),L
+z80	ed6a	ADC HL,HL
+z80	ed6b1205	LD HL,(0512h)
+z80	ed6bfe80	LD HL,(80FEh)
+z80	ed6b80c0	LD HL,(0C080h)
+z80	ed6c	?
+z80	ed6d	?
+z80	ed6e	?
+z80	ed6f	RLD
+z80	ed70	?
+z80	ed71	?
+z80	ed72	SBC HL,SP
+z80	ed731205	LD (0512h),SP
+z80	ed73fe80	LD (80FEh),SP
+z80	ed7380c0	LD (0C080h),SP
+z80	ed74	?
+z80	ed75	?
+z80	ed76	?
+z80	ed77	?
+z80	ed78	IN A,(C)
+z80	ed79	OUT (C),A
+z80	ed7a	ADC HL,SP
+z80	ed7b1205	LD SP,(0512h)
+z80	ed7bfe80	LD SP,(80FEh)
+z80	ed7b80c0	LD SP,(0C080h)
+z80	ed7c	?
+z80	ed7d	?
+z80	ed7e	?
+z80	ed7f	?
+z80	ed80	?
+z80	ed81	?
+z80	ed82	?
+z80	ed83	?
+z80	ed84	?
+z80	ed85	?
+z80	ed86	?
+z80	ed87	?
+z80	ed88	?
+z80	ed89	?
+z80	ed8a	?
+z80	ed8b	?
+z80	ed8c	?
+z80	ed8d	?
+z80	ed8e	?
+z80	ed8f	?
+z80	ed90	?
+z80	ed91	?
+z80	ed92	?
+z80	ed93	?
+z80	ed94	?
+z80	ed95	?
+z80	ed96	?
+z80	ed97	?
+z80	ed98	?
+z80	ed99	?
+z80	ed9a	?
+z80	ed9b	?
+z80	ed9c	?
+z80	ed9d	?
+z80	ed9e	?
+z80	ed9f	?
+z80	eda0	LDI
+z80	eda1	CPI
+z80	eda2	INI
+z80	eda3	OUTI
+z80	eda4	?
+z80	eda5	?
+z80	eda6	?
+z80	eda7	?
+z80	eda8	LDD
+z80	eda9	CPD
+z80	edaa	IND
+z80	edab	OUTD
+z80	edac	?
+z80	edad	?
+z80	edae	?
+z80	edaf	?
+z80	edb0	LDIR
+z80	edb1	CPIR
+z80	edb2	INIR
+z80	edb3	OTIR
+z80	edb4	?
+z80	edb5	?
+z80	edb6	?
+z80	edb7	?
+z80	edb8	LDDR
+z80	edb9	CPDR
+z80	edba	INDR
+z80	edbb	OTDR
+z80	edbc	?
+z80	edbd	?
+z80	edbe	?
+z80	edbf	?
+z80	edc0	?
+z80	edc1	?
+z80	edc2	?
+z80	edc3	?
+z80	edc4	?
+z80	edc5	?
+z80	edc6	?
+z80	edc7	?
+z80	edc8	?
+z80	edc9	?
+z80	edca	?
+z80	edcc	?
+z80	edcd	?
+z80	edce	?
+z80	edcf	?
+z80	edd0	?
+z80	edd1	?
+z80	edd2	?
+z80	edd3	?
+z80	edd4	?
+z80	edd5	?
+z80	edd6	?
+z80	edd7	?
+z80	edd8	?
+z80	edd9	?
+z80	edda	?
+z80	eddb	?
+z80	eddc	?
+z80	edde	?
+z80	eddf	?
+z80	ede0	?
+z80	ede1	?
+z80	ede2	?
+z80	ede3	?
+z80	ede4	?
+z80	ede5	?
+z80	ede6	?
+z80	ede7	?
+z80	ede8	?
+z80	ede9	?
+z80	edea	?
+z80	edeb	?
+z80	edec	?
+z80	edee	?
+z80	edef	?
+z80	edf0	?
+z80	edf1	?
+z80	edf2	?
+z80	edf3	?
+z80	edf4	?
+z80	edf5	?
+z80	edf6	?
+z80	edf7	?
+z80	edf8	?
+z80	edf9	?
+z80	edfa	?
+z80	edfb	?
+z80	edfc	?
+z80	edfe	?
+z80	edff	?
+z80	dd	?
+z80	00	NOP
+z80	dd	?
+z80	011205	LD BC,0512h
+z80	dd	?
+z80	01fe80	LD BC,80FEh
+z80	dd	?
+z80	0180c0	LD BC,0C080h
+z80	dd	?
+z80	02	LD (BC),A
+z80	dd	?
+z80	03	INC BC
+z80	dd	?
+z80	04	INC B
+z80	dd	?
+z80	05	DEC B
+z80	dd	?
+z80	0612	LD B,12h
+z80	dd	?
+z80	06fe	LD B,0FEh
+z80	dd	?
+z80	0680	LD B,80h
+z80	dd	?
+z80	07	RLCA
+z80	dd	?
+z80	08	EX AF,AF'
+z80	dd09	ADD IX,BC
+z80	dd	?
+z80	0a	LD A,(BC)
+z80	dd	?
+z80	0b	DEC BC
+z80	dd	?
+z80	0c	INC C
+z80	dd	?
+z80	0d	DEC C
+z80	dd	?
+z80	0e12	LD C,12h
+z80	dd	?
+z80	0efe	LD C,0FEh
+z80	dd	?
+z80	0e80	LD C,80h
+z80	dd	?
+z80	0f	RRCA
+z80	dd	?
+z80	1012	DJNZ 0ED9h
+z80	dd	?
+z80	10fe	DJNZ 0EC8h
+z80	dd	?
+z80	1080	DJNZ 0E4Dh
+z80	dd	?
+z80	111205	LD DE,0512h
+z80	dd	?
+z80	11fe80	LD DE,80FEh
+z80	dd	?
+z80	1180c0	LD DE,0C080h
+z80	dd	?
+z80	12	LD (DE),A
+z80	dd	?
+z80	13	INC DE
+z80	dd	?
+z80	14	INC D
+z80	dd	?
+z80	15	DEC D
+z80	dd	?
+z80	1612	LD D,12h
+z80	dd	?
+z80	16fe	LD D,0FEh
+z80	dd	?
+z80	1680	LD D,80h
+z80	dd	?
+z80	17	RLA
+z80	dd	?
+z80	1812	JR 0F01h
+z80	dd	?
+z80	18fe	JR 0EF0h
+z80	dd	?
+z80	1880	JR 0E75h
+z80	dd19	ADD IX,DE
+z80	dd	?
+z80	1a	LD A,(DE)
+z80	dd	?
+z80	1b	DEC DE
+z80	dd	?
+z80	1c	INC E
+z80	dd	?
+z80	1d	DEC E
+z80	dd	?
+z80	1e12	LD E,12h
+z80	dd	?
+z80	1efe	LD E,0FEh
+z80	dd	?
+z80	1e80	LD E,80h
+z80	dd	?
+z80	1f	RRA
+z80	dd	?
+z80	2012	JR NZ,0F1Fh
+z80	dd	?
+z80	20fe	JR NZ,0F0Eh
+z80	dd	?
+z80	2080	JR NZ,0E93h
+z80	dd211205	LD IX,0512h
+z80	dd21fe80	LD IX,80FEh
+z80	dd2180c0	LD IX,0C080h
+z80	dd221205	LD (0512h),IX
+z80	dd22fe80	LD (80FEh),IX
+z80	dd2280c0	LD (0C080h),IX
+z80	dd23	INC IX
+z80	dd24	?
+z80	dd25	?
+z80	dd2612	?
+z80	dd26fe	?
+z80	dd2680	?
+z80	dd	?
+z80	27	DAA
+z80	dd	?
+z80	2812	JR Z,0F51h
+z80	dd	?
+z80	28fe	JR Z,0F40h
+z80	dd	?
+z80	2880	JR Z,0EC5h
+z80	dd29	ADD IX,IX
+z80	dd2a1205	LD IX,(0512h)
+z80	dd2afe80	LD IX,(80FEh)
+z80	dd2a80c0	LD IX,(0C080h)
+z80	dd2b	DEC IX
+z80	dd2c	?
+z80	dd2d	?
+z80	dd2e12	?
+z80	dd2efe	?
+z80	dd2e80	?
+z80	dd	?
+z80	2f	CPL
+z80	dd	?
+z80	3012	JR NC,0F79h
+z80	dd	?
+z80	30fe	JR NC,0F68h
+z80	dd	?
+z80	3080	JR NC,0EEDh
+z80	dd	?
+z80	311205	LD SP,0512h
+z80	dd	?
+z80	31fe80	LD SP,80FEh
+z80	dd	?
+z80	3180c0	LD SP,0C080h
+z80	dd	?
+z80	321205	LD (0512h),A
+z80	dd	?
+z80	32fe80	LD (80FEh),A
+z80	dd	?
+z80	3280c0	LD (0C080h),A
+z80	dd	?
+z80	33	INC SP
+z80	dd3412	INC (IX+12h)
+z80	dd34fe	INC (IX-02h)
+z80	dd3480	INC (IX-80h)
+z80	dd3512	DEC (IX+12h)
+z80	dd35fe	DEC (IX-02h)
+z80	dd3580	DEC (IX-80h)
+z80	dd361205	LD (IX+12h),05h
+z80	dd36fe80	LD (IX-02h),80h
+z80	dd3680c0	LD (IX-80h),0C0h
+z80	dd	?
+z80	37	SCF
+z80	dd	?
+z80	3812	JR C,0FBCh
+z80	dd	?
+z80	38fe	JR C,0FABh
+z80	dd	?
+z80	3880	JR C,0F30h
+z80	dd39	ADD IX,SP
+z80	dd	?
+z80	3a1205	LD A,(0512h)
+z80	dd	?
+z80	3afe80	LD A,(80FEh)
+z80	dd	?
+z80	3a80c0	LD A,(0C080h)
+z80	dd	?
+z80	3b	DEC SP
+z80	dd	?
+z80	3c	INC A
+z80	dd	?
+z80	3d	DEC A
+z80	dd	?
+z80	3e12	LD A,12h
+z80	dd	?
+z80	3efe	LD A,0FEh
+z80	dd	?
+z80	3e80	LD A,80h
+z80	dd	?
+z80	3f	CCF
+z80	dd	?
+z80	40	LD B,B
+z80	dd	?
+z80	41	LD B,C
+z80	dd	?
+z80	42	LD B,D
+z80	dd	?
+z80	43	LD B,E
+z80	dd44	?
+z80	dd45	?
+z80	dd4612	LD B,(IX+12h)
+z80	dd46fe	LD B,(IX-02h)
+z80	dd4680	LD B,(IX-80h)
+z80	dd	?
+z80	47	LD B,A
+z80	dd	?
+z80	48	LD C,B
+z80	dd	?
+z80	49	LD C,C
+z80	dd	?
+z80	4a	LD C,D
+z80	dd	?
+z80	4b	LD C,E
+z80	dd4c	?
+z80	dd4d	?
+z80	dd4e12	LD C,(IX+12h)
+z80	dd4efe	LD C,(IX-02h)
+z80	dd4e80	LD C,(IX-80h)
+z80	dd	?
+z80	4f	LD C,A
+z80	dd	?
+z80	50	LD D,B
+z80	dd	?
+z80	51	LD D,C
+z80	dd	?
+z80	52	LD D,D
+z80	dd	?
+z80	53	LD D,E
+z80	dd54	?
+z80	dd55	?
+z80	dd5612	LD D,(IX+12h)
+z80	dd56fe	LD D,(IX-02h)
+z80	dd5680	LD D,(IX-80h)
+z80	dd	?
+z80	57	LD D,A
+z80	dd	?
+z80	58	LD E,B
+z80	dd	?
+z80	59	LD E,C
+z80	dd	?
+z80	5a	LD E,D
+z80	dd	?
+z80	5b	LD E,E
+z80	dd5c	?
+z80	dd5d	?
+z80	dd5e12	LD E,(IX+12h)
+z80	dd5efe	LD E,(IX-02h)
+z80	dd5e80	LD E,(IX-80h)
+z80	dd	?
+z80	5f	LD E,A
+z80	dd60	?
+z80	dd61	?
+z80	dd62	?
+z80	dd63	?
+z80	dd64	?
+z80	dd65	?
+z80	dd6612	LD H,(IX+12h)
+z80	dd66fe	LD H,(IX-02h)
+z80	dd6680	LD H,(IX-80h)
+z80	dd67	?
+z80	dd68	?
+z80	dd69	?
+z80	dd6a	?
+z80	dd6b	?
+z80	dd6c	?
+z80	dd6d	?
+z80	dd6e12	LD L,(IX+12h)
+z80	dd6efe	LD L,(IX-02h)
+z80	dd6e80	LD L,(IX-80h)
+z80	dd6f	?
+z80	dd7012	LD (IX+12h),B
+z80	dd70fe	LD (IX-02h),B
+z80	dd7080	LD (IX-80h),B
+z80	dd7112	LD (IX+12h),C
+z80	dd71fe	LD (IX-02h),C
+z80	dd7180	LD (IX-80h),C
+z80	dd7212	LD (IX+12h),D
+z80	dd72fe	LD (IX-02h),D
+z80	dd7280	LD (IX-80h),D
+z80	dd7312	LD (IX+12h),E
+z80	dd73fe	LD (IX-02h),E
+z80	dd7380	LD (IX-80h),E
+z80	dd7412	LD (IX+12h),H
+z80	dd74fe	LD (IX-02h),H
+z80	dd7480	LD (IX-80h),H
+z80	dd7512	LD (IX+12h),L
+z80	dd75fe	LD (IX-02h),L
+z80	dd7580	LD (IX-80h),L
+z80	dd	?
+z80	76	HALT
+z80	dd7712	LD (IX+12h),A
+z80	dd77fe	LD (IX-02h),A
+z80	dd7780	LD (IX-80h),A
+z80	dd	?
+z80	78	LD A,B
+z80	dd	?
+z80	79	LD A,C
+z80	dd	?
+z80	7a	LD A,D
+z80	dd	?
+z80	7b	LD A,E
+z80	dd7c	?
+z80	dd7d	?
+z80	dd7e12	LD A,(IX+12h)
+z80	dd7efe	LD A,(IX-02h)
+z80	dd7e80	LD A,(IX-80h)
+z80	dd	?
+z80	7f	LD A,A
+z80	dd	?
+z80	80	ADD A,B
+z80	dd	?
+z80	81	ADD A,C
+z80	dd	?
+z80	82	ADD A,D
+z80	dd	?
+z80	83	ADD A,E
+z80	dd84	?
+z80	dd85	?
+z80	dd8612	ADD A,(IX+12h)
+z80	dd86fe	ADD A,(IX-02h)
+z80	dd8680	ADD A,(IX-80h)
+z80	dd	?
+z80	87	ADD A,A
+z80	dd	?
+z80	88	ADC A,B
+z80	dd	?
+z80	89	ADC A,C
+z80	dd	?
+z80	8a	ADC A,D
+z80	dd	?
+z80	8b	ADC A,E
+z80	dd8c	?
+z80	dd8d	?
+z80	dd8e12	ADC A,(IX+12h)
+z80	dd8efe	ADC A,(IX-02h)
+z80	dd8e80	ADC A,(IX-80h)
+z80	dd	?
+z80	8f	ADC A,A
+z80	dd	?
+z80	90	SUB B
+z80	dd	?
+z80	91	SUB C
+z80	dd	?
+z80	92	SUB D
+z80	dd	?
+z80	93	SUB E
+z80	dd94	?
+z80	dd95	?
+z80	dd9612	SUB (IX+12h)
+z80	dd96fe	SUB (IX-02h)
+z80	dd9680	SUB (IX-80h)
+z80	dd	?
+z80	97	SUB A
+z80	dd	?
+z80	98	SBC A,B
+z80	dd	?
+z80	99	SBC A,C
+z80	dd	?
+z80	9a	SBC A,D
+z80	dd	?
+z80	9b	SBC A,E
+z80	dd9c	?
+z80	dd9d	?
+z80	dd9e12	SBC A,(IX+12h)
+z80	dd9efe	SBC A,(IX-02h)
+z80	dd9e80	SBC A,(IX-80h)
+z80	dd	?
+z80	9f	SBC A,A
+z80	dd	?
+z80	a0	AND B
+z80	dd	?
+z80	a1	AND C
+z80	dd	?
+z80	a2	AND D
+z80	dd	?
+z80	a3	AND E
+z80	dda4	?
+z80	dda5	?
+z80	dda612	AND (IX+12h)
+z80	dda6fe	AND (IX-02h)
+z80	dda680	AND (IX-80h)
+z80	dd	?
+z80	a7	AND A
+z80	dd	?
+z80	a8	XOR B
+z80	dd	?
+z80	a9	XOR C
+z80	dd	?
+z80	aa	XOR D
+z80	dd	?
+z80	ab	XOR E
+z80	ddac	?
+z80	ddad	?
+z80	ddae12	XOR (IX+12h)
+z80	ddaefe	XOR (IX-02h)
+z80	ddae80	XOR (IX-80h)
+z80	dd	?
+z80	af	XOR A
+z80	dd	?
+z80	b0	OR B
+z80	dd	?
+z80	b1	OR C
+z80	dd	?
+z80	b2	OR D
+z80	dd	?
+z80	b3	OR E
+z80	ddb4	?
+z80	ddb5	?
+z80	ddb612	OR (IX+12h)
+z80	ddb6fe	OR (IX-02h)
+z80	ddb680	OR (IX-80h)
+z80	dd	?
+z80	b7	OR A
+z80	dd	?
+z80	b8	CP B
+z80	dd	?
+z80	b9	CP C
+z80	dd	?
+z80	ba	CP D
+z80	dd	?
+z80	bb	CP E
+z80	ddbc	?
+z80	ddbd	?
+z80	ddbe12	CP (IX+12h)
+z80	ddbefe	CP (IX-02h)
+z80	ddbe80	CP (IX-80h)
+z80	dd	?
+z80	bf	CP A
+z80	dd	?
+z80	c0	RET NZ
+z80	dd	?
+z80	c1	POP BC
+z80	dd	?
+z80	c21205	JP NZ,0512h
+z80	dd	?
+z80	c2fe80	JP NZ,80FEh
+z80	dd	?
+z80	c280c0	JP NZ,0C080h
+z80	dd	?
+z80	c31205	JP 0512h
+z80	dd	?
+z80	c3fe80	JP 80FEh
+z80	dd	?
+z80	c380c0	JP 0C080h
+z80	dd	?
+z80	c41205	CALL NZ,0512h
+z80	dd	?
+z80	c4fe80	CALL NZ,80FEh
+z80	dd	?
+z80	c480c0	CALL NZ,0C080h
+z80	dd	?
+z80	c5	PUSH BC
+z80	dd	?
+z80	c612	ADD A,12h
+z80	dd	?
+z80	c6fe	ADD A,0FEh
+z80	dd	?
+z80	c680	ADD A,80h
+z80	dd	?
+z80	c7	RST 00h
+z80	dd	?
+z80	c8	RET Z
+z80	dd	?
+z80	c9	RET
+z80	dd	?
+z80	ca1205	JP Z,0512h
+z80	dd	?
+z80	cafe80	JP Z,80FEh
+z80	dd	?
+z80	ca80c0	JP Z,0C080h
+z80	dd	?
+z80	cc1205	CALL Z,0512h
+z80	dd	?
+z80	ccfe80	CALL Z,80FEh
+z80	dd	?
+z80	cc80c0	CALL Z,0C080h
+z80	dd	?
+z80	cd1205	CALL 0512h
+z80	dd	?
+z80	cdfe80	CALL 80FEh
+z80	dd	?
+z80	cd80c0	CALL 0C080h
+z80	dd	?
+z80	ce12	ADC A,12h
+z80	dd	?
+z80	cefe	ADC A,0FEh
+z80	dd	?
+z80	ce80	ADC A,80h
+z80	dd	?
+z80	cf	RST 08h
+z80	dd	?
+z80	d0	RET NC
+z80	dd	?
+z80	d1	POP DE
+z80	dd	?
+z80	d21205	JP NC,0512h
+z80	dd	?
+z80	d2fe80	JP NC,80FEh
+z80	dd	?
+z80	d280c0	JP NC,0C080h
+z80	dd	?
+z80	d312	OUT (12h),A
+z80	dd	?
+z80	d3fe	OUT (0FEh),A
+z80	dd	?
+z80	d380	OUT (80h),A
+z80	dd	?
+z80	d41205	CALL NC,0512h
+z80	dd	?
+z80	d4fe80	CALL NC,80FEh
+z80	dd	?
+z80	d480c0	CALL NC,0C080h
+z80	dd	?
+z80	d5	PUSH DE
+z80	dd	?
+z80	d612	SUB 12h
+z80	dd	?
+z80	d6fe	SUB 0FEh
+z80	dd	?
+z80	d680	SUB 80h
+z80	dd	?
+z80	d7	RST 10h
+z80	dd	?
+z80	d8	RET C
+z80	dd	?
+z80	d9	EXX
+z80	dd	?
+z80	da1205	JP C,0512h
+z80	dd	?
+z80	dafe80	JP C,80FEh
+z80	dd	?
+z80	da80c0	JP C,0C080h
+z80	dd	?
+z80	db12	IN A,(12h)
+z80	dd	?
+z80	dbfe	IN A,(0FEh)
+z80	dd	?
+z80	db80	IN A,(80h)
+z80	dd	?
+z80	dc1205	CALL C,0512h
+z80	dd	?
+z80	dcfe80	CALL C,80FEh
+z80	dd	?
+z80	dc80c0	CALL C,0C080h
+z80	dd	?
+z80	de12	SBC A,12h
+z80	dd	?
+z80	defe	SBC A,0FEh
+z80	dd	?
+z80	de80	SBC A,80h
+z80	dd	?
+z80	df	RST 18h
+z80	dd	?
+z80	e0	RET PO
+z80	dde1	POP IX
+z80	dd	?
+z80	e21205	JP PO,0512h
+z80	dd	?
+z80	e2fe80	JP PO,80FEh
+z80	dd	?
+z80	e280c0	JP PO,0C080h
+z80	dde3	EX (SP),IX
+z80	dd	?
+z80	e41205	CALL PO,0512h
+z80	dd	?
+z80	e4fe80	CALL PO,80FEh
+z80	dd	?
+z80	e480c0	CALL PO,0C080h
+z80	dde5	PUSH IX
+z80	dd	?
+z80	e612	AND 12h
+z80	dd	?
+z80	e6fe	AND 0FEh
+z80	dd	?
+z80	e680	AND 80h
+z80	dd	?
+z80	e7	RST 20h
+z80	dd	?
+z80	e8	RET PE
+z80	dde9	JP (IX)
+z80	dd	?
+z80	ea1205	JP PE,0512h
+z80	dd	?
+z80	eafe80	JP PE,80FEh
+z80	dd	?
+z80	ea80c0	JP PE,0C080h
+z80	dd	?
+z80	eb	EX DE,HL
+z80	dd	?
+z80	ec1205	CALL PE,0512h
+z80	dd	?
+z80	ecfe80	CALL PE,80FEh
+z80	dd	?
+z80	ec80c0	CALL PE,0C080h
+z80	dd	?
+z80	ee12	XOR 12h
+z80	dd	?
+z80	eefe	XOR 0FEh
+z80	dd	?
+z80	ee80	XOR 80h
+z80	dd	?
+z80	ef	RST 28h
+z80	dd	?
+z80	f0	RET P
+z80	dd	?
+z80	f1	POP AF
+z80	dd	?
+z80	f21205	JP P,0512h
+z80	dd	?
+z80	f2fe80	JP P,80FEh
+z80	dd	?
+z80	f280c0	JP P,0C080h
+z80	dd	?
+z80	f3	DI
+z80	dd	?
+z80	f41205	CALL P,0512h
+z80	dd	?
+z80	f4fe80	CALL P,80FEh
+z80	dd	?
+z80	f480c0	CALL P,0C080h
+z80	dd	?
+z80	f5	PUSH AF
+z80	dd	?
+z80	f612	OR 12h
+z80	dd	?
+z80	f6fe	OR 0FEh
+z80	dd	?
+z80	f680	OR 80h
+z80	dd	?
+z80	f7	RST 30h
+z80	dd	?
+z80	f8	RET M
+z80	ddf9	LD SP,IX
+z80	dd	?
+z80	fa1205	JP M,0512h
+z80	dd	?
+z80	fafe80	JP M,80FEh
+z80	dd	?
+z80	fa80c0	JP M,0C080h
+z80	dd	?
+z80	fb	EI
+z80	dd	?
+z80	fc1205	CALL M,0512h
+z80	dd	?
+z80	fcfe80	CALL M,80FEh
+z80	dd	?
+z80	fc80c0	CALL M,0C080h
+z80	dd	?
+z80	fe12	CP 12h
+z80	dd	?
+z80	fefe	CP 0FEh
+z80	dd	?
+z80	fe80	CP 80h
+z80	dd	?
+z80	ff	RST 38h
+z80	fd	?
+z80	00	NOP
+z80	fd	?
+z80	011205	LD BC,0512h
+z80	fd	?
+z80	01fe80	LD BC,80FEh
+z80	fd	?
+z80	0180c0	LD BC,0C080h
+z80	fd	?
+z80	02	LD (BC),A
+z80	fd	?
+z80	03	INC BC
+z80	fd	?
+z80	04	INC B
+z80	fd	?
+z80	05	DEC B
+z80	fd	?
+z80	0612	LD B,12h
+z80	fd	?
+z80	06fe	LD B,0FEh
+z80	fd	?
+z80	0680	LD B,80h
+z80	fd	?
+z80	07	RLCA
+z80	fd	?
+z80	08	EX AF,AF'
+z80	fd09	ADD IY,BC
+z80	fd	?
+z80	0a	LD A,(BC)
+z80	fd	?
+z80	0b	DEC BC
+z80	fd	?
+z80	0c	INC C
+z80	fd	?
+z80	0d	DEC C
+z80	fd	?
+z80	0e12	LD C,12h
+z80	fd	?
+z80	0efe	LD C,0FEh
+z80	fd	?
+z80	0e80	LD C,80h
+z80	fd	?
+z80	0f	RRCA
+z80	fd	?
+z80	1012	DJNZ 1328h
+z80	fd	?
+z80	10fe	DJNZ 1317h
+z80	fd	?
+z80	1080	DJNZ 129Ch
+z80	fd	?
+z80	111205	LD DE,0512h
+z80	fd	?
+z80	11fe80	LD DE,80FEh
+z80	fd	?
+z80	1180c0	LD DE,0C080h
+z80	fd	?
+z80	12	LD (DE),A
+z80	fd	?
+z80	13	INC DE
+z80	fd	?
+z80	14	INC D
+z80	fd	?
+z80	15	DEC D
+z80	fd	?
+z80	1612	LD D,12h
+z80	fd	?
+z80	16fe	LD D,0FEh
+z80	fd	?
+z80	1680	LD D,80h
+z80	fd	?
+z80	17	RLA
+z80	fd	?
+z80	1812	JR 1350h
+z80	fd	?
+z80	18fe	JR 133Fh
+z80	fd	?
+z80	1880	JR 12C4h
+z80	fd19	ADD IY,DE
+z80	fd	?
+z80	1a	LD A,(DE)
+z80	fd	?
+z80	1b	DEC DE
+z80	fd	?
+z80	1c	INC E
+z80	fd	?
+z80	1d	DEC E
+z80	fd	?
+z80	1e12	LD E,12h
+z80	fd	?
+z80	1efe	LD E,0FEh
+z80	fd	?
+z80	1e80	LD E,80h
+z80	fd	?
+z80	1f	RRA
+z80	fd	?
+z80	2012	JR NZ,136Eh
+z80	fd	?
+z80	20fe	JR NZ,135Dh
+z80	fd	?
+z80	2080	JR NZ,12E2h
+z80	fd211205	LD IY,0512h
+z80	fd21fe80	LD IY,80FEh
+z80	fd2180c0	LD IY,0C080h
+z80	fd221205	LD (0512h),IY
+z80	fd22fe80	LD (80FEh),IY
+z80	fd2280c0	LD (0C080h),IY
+z80	fd23	INC IY
+z80	fd24	?
+z80	fd25	?
+z80	fd2612	?
+z80	fd26fe	?
+z80	fd2680	?
+z80	fd	?
+z80	27	DAA
+z80	fd	?
+z80	2812	JR Z,13A0h
+z80	fd	?
+z80	28fe	JR Z,138Fh
+z80	fd	?
+z80	2880	JR Z,1314h
+z80	fd29	ADD IY,IY
+z80	fd2a1205	LD IY,(0512h)
+z80	fd2afe80	LD IY,(80FEh)
+z80	fd2a80c0	LD IY,(0C080h)
+z80	fd2b	DEC IY
+z80	fd2c	?
+z80	fd2d	?
+z80	fd2e12	?
+z80	fd2efe	?
+z80	fd2e80	?
+z80	fd	?
+z80	2f	CPL
+z80	fd	?
+z80	3012	JR NC,13C8h
+z80	fd	?
+z80	30fe	JR NC,13B7h
+z80	fd	?
+z80	3080	JR NC,133Ch
+z80	fd	?
+z80	311205	LD SP,0512h
+z80	fd	?
+z80	31fe80	LD SP,80FEh
+z80	fd	?
+z80	3180c0	LD SP,0C080h
+z80	fd	?
+z80	321205	LD (0512h),A
+z80	fd	?
+z80	32fe80	LD (80FEh),A
+z80	fd	?
+z80	3280c0	LD (0C080h),A
+z80	fd	?
+z80	33	INC SP
+z80	fd3412	INC (IY+12h)
+z80	fd34fe	INC (IY-02h)
+z80	fd3480	INC (IY-80h)
+z80	fd3512	DEC (IY+12h)
+z80	fd35fe	DEC (IY-02h)
+z80	fd3580	DEC (IY-80h)
+z80	fd361205	LD (IY+12h),05h
+z80	fd36fe80	LD (IY-02h),80h
+z80	fd3680c0	LD (IY-80h),0C0h
+z80	fd	?
+z80	37	SCF
+z80	fd	?
+z80	3812	JR C,140Bh
+z80	fd	?
+z80	38fe	JR C,13FAh
+z80	fd	?
+z80	3880	JR C,137Fh
+z80	fd39	ADD IY,SP
+z80	fd	?
+z80	3a1205	LD A,(0512h)
+z80	fd	?
+z80	3afe80	LD A,(80FEh)
+z80	fd	?
+z80	3a80c0	LD A,(0C080h)
+z80	fd	?
+z80	3b	DEC SP
+z80	fd	?
+z80	3c	INC A
+z80	fd	?
+z80	3d	DEC A
+z80	fd	?
+z80	3e12	LD A,12h
+z80	fd	?
+z80	3efe	LD A,0FEh
+z80	fd	?
+z80	3e80	LD A,80h
+z80	fd	?
+z80	3f	CCF
+z80	fd	?
+z80	40	LD B,B
+z80	fd	?
+z80	41	LD B,C
+z80	fd	?
+z80	42	LD B,D
+z80	fd	?
+z80	43	LD B,E
+z80	fd44	?
+z80	fd45	?
+z80	fd4612	LD B,(IY+12h)
+z80	fd46fe	LD B,(IY-02h)
+z80	fd4680	LD B,(IY-80h)
+z80	fd	?
+z80	47	LD B,A
+z80	fd	?
+z80	48	LD C,B
+z80	fd	?
+z80	49	LD C,C
+z80	fd	?
+z80	4a	LD C,D
+z80	fd	?
+z80	4b	LD C,E
+z80	fd4c	?
+z80	fd4d	?
+z80	fd4e12	LD C,(IY+12h)
+z80	fd4efe	LD C,(IY-02h)
+z80	fd4e80	LD C,(IY-80h)
+z80	fd	?
+z80	4f	LD C,A
+z80	fd	?
+z80	50	LD D,B
+z80	fd	?
+z80	51	LD D,C
+z80	fd	?
+z80	52	LD D,D
+z80	fd	?
+z80	53	LD D,E
+z80	fd54	?
+z80	fd55	?
+z80	fd5612	LD D,(IY+12h)
+z80	fd56fe	LD D,(IY-02h)
+z80	fd5680	LD D,(IY-80h)
+z80	fd	?
+z80	57	LD D,A
+z80	fd	?
+z80	58	LD E,B
+z80	fd	?
+z80	59	LD E,C
+z80	fd	?
+z80	5a	LD E,D
+z80	fd	?
+z80	5b	LD E,E
+z80	fd5c	?
+z80	fd5d	?
+z80	fd5e12	LD E,(IY+12h)
+z80	fd5efe	LD E,(IY-02h)
+z80	fd5e80	LD E,(IY-80h)
+z80	fd	?
+z80	5f	LD E,A
+z80	fd60	?
+z80	fd61	?
+z80	fd62	?
+z80	fd63	?
+z80	fd64	?
+z80	fd65	?
+z80	fd6612	LD H,(IY+12h)
+z80	fd66fe	LD H,(IY-02h)
+z80	fd6680	LD H,(IY-80h)
+z80	fd67	?
+z80	fd68	?
+z80	fd69	?
+z80	fd6a	?
+z80	fd6b	?
+z80	fd6c	?
+z80	fd6d	?
+z80	fd6e12	LD L,(IY+12h)
+z80	fd6efe	LD L,(IY-02h)
+z80	fd6e80	LD L,(IY-80h)
+z80	fd6f	?
+z80	fd7012	LD (IY+12h),B
+z80	fd70fe	LD (IY-02h),B
+z80	fd7080	LD (IY-80h),B
+z80	fd7112	LD (IY+12h),C
+z80	fd71fe	LD (IY-02h),C
+z80	fd7180	LD (IY-80h),C
+z80	fd7212	LD (IY+12h),D
+z80	fd72fe	LD (IY-02h),D
+z80	fd7280	LD (IY-80h),D
+z80	fd7312	LD (IY+12h),E
+z80	fd73fe	LD (IY-02h),E
+z80	fd7380	LD (IY-80h),E
+z80	fd7412	LD (IY+12h),H
+z80	fd74fe	LD (IY-02h),H
+z80	fd7480	LD (IY-80h),H
+z80	fd7512	LD (IY+12h),L
+z80	fd75fe	LD (IY-02h),L
+z80	fd7580	LD (IY-80h),L
+z80	fd	?
+z80	76	HALT
+z80	fd7712	LD (IY+12h),A
+z80	fd77fe	LD (IY-02h),A
+z80	fd7780	LD (IY-80h),A
+z80	fd	?
+z80	78	LD A,B
+z80	fd	?
+z80	79	LD A,C
+z80	fd	?
+z80	7a	LD A,D
+z80	fd	?
+z80	7b	LD A,E
+z80	fd7c	?
+z80	fd7d	?
+z80	fd7e12	LD A,(IY+12h)
+z80	fd7efe	LD A,(IY-02h)
+z80	fd7e80	LD A,(IY-80h)
+z80	fd	?
+z80	7f	LD A,A
+z80	fd	?
+z80	80	ADD A,B
+z80	fd	?
+z80	81	ADD A,C
+z80	fd	?
+z80	82	ADD A,D
+z80	fd	?
+z80	83	ADD A,E
+z80	fd84	?
+z80	fd85	?
+z80	fd8612	ADD A,(IY+12h)
+z80	fd86fe	ADD A,(IY-02h)
+z80	fd8680	ADD A,(IY-80h)
+z80	fd	?
+z80	87	ADD A,A
+z80	fd	?
+z80	88	ADC A,B
+z80	fd	?
+z80	89	ADC A,C
+z80	fd	?
+z80	8a	ADC A,D
+z80	fd	?
+z80	8b	ADC A,E
+z80	fd8c	?
+z80	fd8d	?
+z80	fd8e12	ADC A,(IY+12h)
+z80	fd8efe	ADC A,(IY-02h)
+z80	fd8e80	ADC A,(IY-80h)
+z80	fd	?
+z80	8f	ADC A,A
+z80	fd	?
+z80	90	SUB B
+z80	fd	?
+z80	91	SUB C
+z80	fd	?
+z80	92	SUB D
+z80	fd	?
+z80	93	SUB E
+z80	fd94	?
+z80	fd95	?
+z80	fd9612	SUB (IY+12h)
+z80	fd96fe	SUB (IY-02h)
+z80	fd9680	SUB (IY-80h)
+z80	fd	?
+z80	97	SUB A
+z80	fd	?
+z80	98	SBC A,B
+z80	fd	?
+z80	99	SBC A,C
+z80	fd	?
+z80	9a	SBC A,D
+z80	fd	?
+z80	9b	SBC A,E
+z80	fd9c	?
+z80	fd9d	?
+z80	fd9e12	SBC A,(IY+12h)
+z80	fd9efe	SBC A,(IY-02h)
+z80	fd9e80	SBC A,(IY-80h)
+z80	fd	?
+z80	9f	SBC A,A
+z80	fd	?
+z80	a0	AND B
+z80	fd	?
+z80	a1	AND C
+z80	fd	?
+z80	a2	AND D
+z80	fd	?
+z80	a3	AND E
+z80	fda4	?
+z80	fda5	?
+z80	fda612	AND (IY+12h)
+z80	fda6fe	AND (IY-02h)
+z80	fda680	AND (IY-80h)
+z80	fd	?
+z80	a7	AND A
+z80	fd	?
+z80	a8	XOR B
+z80	fd	?
+z80	a9	XOR C
+z80	fd	?
+z80	aa	XOR D
+z80	fd	?
+z80	ab	XOR E
+z80	fdac	?
+z80	fdad	?
+z80	fdae12	XOR (IY+12h)
+z80	fdaefe	XOR (IY-02h)
+z80	fdae80	XOR (IY-80h)
+z80	fd	?
+z80	af	XOR A
+z80	fd	?
+z80	b0	OR B
+z80	fd	?
+z80	b1	OR C
+z80	fd	?
+z80	b2	OR D
+z80	fd	?
+z80	b3	OR E
+z80	fdb4	?
+z80	fdb5	?
+z80	fdb612	OR (IY+12h)
+z80	fdb6fe	OR (IY-02h)
+z80	fdb680	OR (IY-80h)
+z80	fd	?
+z80	b7	OR A
+z80	fd	?
+z80	b8	CP B
+z80	fd	?
+z80	b9	CP C
+z80	fd	?
+z80	ba	CP D
+z80	fd	?
+z80	bb	CP E
+z80	fdbc	?
+z80	fdbd	?
+z80	fdbe12	CP (IY+12h)
+z80	fdbefe	CP (IY-02h)
+z80	fdbe80	CP (IY-80h)
+z80	fd	?
+z80	bf	CP A
+z80	fd	?
+z80	c0	RET NZ
+z80	fd	?
+z80	c1	POP BC
+z80	fd	?
+z80	c21205	JP NZ,0512h
+z80	fd	?
+z80	c2fe80	JP NZ,80FEh
+z80	fd	?
+z80	c280c0	JP NZ,0C080h
+z80	fd	?
+z80	c31205	JP 0512h
+z80	fd	?
+z80	c3fe80	JP 80FEh
+z80	fd	?
+z80	c380c0	JP 0C080h
+z80	fd	?
+z80	c41205	CALL NZ,0512h
+z80	fd	?
+z80	c4fe80	CALL NZ,80FEh
+z80	fd	?
+z80	c480c0	CALL NZ,0C080h
+z80	fd	?
+z80	c5	PUSH BC
+z80	fd	?
+z80	c612	ADD A,12h
+z80	fd	?
+z80	c6fe	ADD A,0FEh
+z80	fd	?
+z80	c680	ADD A,80h
+z80	fd	?
+z80	c7	RST 00h
+z80	fd	?
+z80	c8	RET Z
+z80	fd	?
+z80	c9	RET
+z80	fd	?
+z80	ca1205	JP Z,0512h
+z80	fd	?
+z80	cafe80	JP Z,80FEh
+z80	fd	?
+z80	ca80c0	JP Z,0C080h
+z80	fd	?
+z80	cc1205	CALL Z,0512h
+z80	fd	?
+z80	ccfe80	CALL Z,80FEh
+z80	fd	?
+z80	cc80c0	CALL Z,0C080h
+z80	fd	?
+z80	cd1205	CALL 0512h
+z80	fd	?
+z80	cdfe80	CALL 80FEh
+z80	fd	?
+z80	cd80c0	CALL 0C080h
+z80	fd	?
+z80	ce12	ADC A,12h
+z80	fd	?
+z80	cefe	ADC A,0FEh
+z80	fd	?
+z80	ce80	ADC A,80h
+z80	fd	?
+z80	cf	RST 08h
+z80	fd	?
+z80	d0	RET NC
+z80	fd	?
+z80	d1	POP DE
+z80	fd	?
+z80	d21205	JP NC,0512h
+z80	fd	?
+z80	d2fe80	JP NC,80FEh
+z80	fd	?
+z80	d280c0	JP NC,0C080h
+z80	fd	?
+z80	d312	OUT (12h),A
+z80	fd	?
+z80	d3fe	OUT (0FEh),A
+z80	fd	?
+z80	d380	OUT (80h),A
+z80	fd	?
+z80	d41205	CALL NC,0512h
+z80	fd	?
+z80	d4fe80	CALL NC,80FEh
+z80	fd	?
+z80	d480c0	CALL NC,0C080h
+z80	fd	?
+z80	d5	PUSH DE
+z80	fd	?
+z80	d612	SUB 12h
+z80	fd	?
+z80	d6fe	SUB 0FEh
+z80	fd	?
+z80	d680	SUB 80h
+z80	fd	?
+z80	d7	RST 10h
+z80	fd	?
+z80	d8	RET C
+z80	fd	?
+z80	d9	EXX
+z80	fd	?
+z80	da1205	JP C,0512h
+z80	fd	?
+z80	dafe80	JP C,80FEh
+z80	fd	?
+z80	da80c0	JP C,0C080h
+z80	fd	?
+z80	db12	IN A,(12h)
+z80	fd	?
+z80	dbfe	IN A,(0FEh)
+z80	fd	?
+z80	db80	IN A,(80h)
+z80	fd	?
+z80	dc1205	CALL C,0512h
+z80	fd	?
+z80	dcfe80	CALL C,80FEh
+z80	fd	?
+z80	dc80c0	CALL C,0C080h
+z80	fd	?
+z80	de12	SBC A,12h
+z80	fd	?
+z80	defe	SBC A,0FEh
+z80	fd	?
+z80	de80	SBC A,80h
+z80	fd	?
+z80	df	RST 18h
+z80	fd	?
+z80	e0	RET PO
+z80	fde1	POP IY
+z80	fd	?
+z80	e21205	JP PO,0512h
+z80	fd	?
+z80	e2fe80	JP PO,80FEh
+z80	fd	?
+z80	e280c0	JP PO,0C080h
+z80	fde3	EX (SP),IY
+z80	fd	?
+z80	e41205	CALL PO,0512h
+z80	fd	?
+z80	e4fe80	CALL PO,80FEh
+z80	fd	?
+z80	e480c0	CALL PO,0C080h
+z80	fde5	PUSH IY
+z80	fd	?
+z80	e612	AND 12h
+z80	fd	?
+z80	e6fe	AND 0FEh
+z80	fd	?
+z80	e680	AND 80h
+z80	fd	?
+z80	e7	RST 20h
+z80	fd	?
+z80	e8	RET PE
+z80	fde9	JP (IY)
+z80	fd	?
+z80	ea1205	JP PE,0512h
+z80	fd	?
+z80	eafe80	JP PE,80FEh
+z80	fd	?
+z80	ea80c0	JP PE,0C080h
+z80	fd	?
+z80	eb	EX DE,HL
+z80	fd	?
+z80	ec1205	CALL PE,0512h
+z80	fd	?
+z80	ecfe80	CALL PE,80FEh
+z80	fd	?
+z80	ec80c0	CALL PE,0C080h
+z80	fd	?
+z80	ee12	XOR 12h
+z80	fd	?
+z80	eefe	XOR 0FEh
+z80	fd	?
+z80	ee80	XOR 80h
+z80	fd	?
+z80	ef	RST 28h
+z80	fd	?
+z80	f0	RET P
+z80	fd	?
+z80	f1	POP AF
+z80	fd	?
+z80	f21205	JP P,0512h
+z80	fd	?
+z80	f2fe80	JP P,80FEh
+z80	fd	?
+z80	f280c0	JP P,0C080h
+z80	fd	?
+z80	f3	DI
+z80	fd	?
+z80	f41205	CALL P,0512h
+z80	fd	?
+z80	f4fe80	CALL P,80FEh
+z80	fd	?
+z80	f480c0	CALL P,0C080h
+z80	fd	?
+z80	f5	PUSH AF
+z80	fd	?
+z80	f612	OR 12h
+z80	fd	?
+z80	f6fe	OR 0FEh
+z80	fd	?
+z80	f680	OR 80h
+z80	fd	?
+z80	f7	RST 30h
+z80	fd	?
+z80	f8	RET M
+z80	fdf9	LD SP,IY
+z80	fd	?
+z80	fa1205	JP M,0512h
+z80	fd	?
+z80	fafe80	JP M,80FEh
+z80	fd	?
+z80	fa80c0	JP M,0C080h
+z80	fd	?
+z80	fb	EI
+z80	fd	?
+z80	fc1205	CALL M,0512h
+z80	fd	?
+z80	fcfe80	CALL M,80FEh
+z80	fd	?
+z80	fc80c0	CALL M,0C080h
+z80	fd	?
+z80	fe12	CP 12h
+z80	fd	?
+z80	fefe	CP 0FEh
+z80	fd	?
+z80	fe80	CP 80h
+z80	fd	?
+z80	ff	RST 38h
+z80	ddcb1200	?
+z80	ddcbfe00	?
+z80	ddcb8000	?
+z80	ddcb1201	?
+z80	ddcbfe01	?
+z80	ddcb8001	?
+z80	ddcb1202	?
+z80	ddcbfe02	?
+z80	ddcb8002	?
+z80	ddcb1203	?
+z80	ddcbfe03	?
+z80	ddcb8003	?
+z80	ddcb1204	?
+z80	ddcbfe04	?
+z80	ddcb8004	?
+z80	ddcb1205	?
+z80	ddcbfe05	?
+z80	ddcb8005	?
+z80	ddcb1206	RLC (IX+12h)
+z80	ddcbfe06	RLC (IX-02h)
+z80	ddcb8006	RLC (IX-80h)
+z80	ddcb1207	?
+z80	ddcbfe07	?
+z80	ddcb8007	?
+z80	ddcb1208	?
+z80	ddcbfe08	?
+z80	ddcb8008	?
+z80	ddcb1209	?
+z80	ddcbfe09	?
+z80	ddcb8009	?
+z80	ddcb120a	?
+z80	ddcbfe0a	?
+z80	ddcb800a	?
+z80	ddcb120b	?
+z80	ddcbfe0b	?
+z80	ddcb800b	?
+z80	ddcb120c	?
+z80	ddcbfe0c	?
+z80	ddcb800c	?
+z80	ddcb120d	?
+z80	ddcbfe0d	?
+z80	ddcb800d	?
+z80	ddcb120e	RRC (IX+12h)
+z80	ddcbfe0e	RRC (IX-02h)
+z80	ddcb800e	RRC (IX-80h)
+z80	ddcb120f	?
+z80	ddcbfe0f	?
+z80	ddcb800f	?
+z80	ddcb1210	?
+z80	ddcbfe10	?
+z80	ddcb8010	?
+z80	ddcb1211	?
+z80	ddcbfe11	?
+z80	ddcb8011	?
+z80	ddcb1212	?
+z80	ddcbfe12	?
+z80	ddcb8012	?
+z80	ddcb1213	?
+z80	ddcbfe13	?
+z80	ddcb8013	?
+z80	ddcb1214	?
+z80	ddcbfe14	?
+z80	ddcb8014	?
+z80	ddcb1215	?
+z80	ddcbfe15	?
+z80	ddcb8015	?
+z80	ddcb1216	RL (IX+12h)
+z80	ddcbfe16	RL (IX-02h)
+z80	ddcb8016	RL (IX-80h)
+z80	ddcb1217	?
+z80	ddcbfe17	?
+z80	ddcb8017	?
+z80	ddcb1218	?
+z80	ddcbfe18	?
+z80	ddcb8018	?
+z80	ddcb1219	?
+z80	ddcbfe19	?
+z80	ddcb8019	?
+z80	ddcb121a	?
+z80	ddcbfe1a	?
+z80	ddcb801a	?
+z80	ddcb121b	?
+z80	ddcbfe1b	?
+z80	ddcb801b	?
+z80	ddcb121c	?
+z80	ddcbfe1c	?
+z80	ddcb801c	?
+z80	ddcb121d	?
+z80	ddcbfe1d	?
+z80	ddcb801d	?
+z80	ddcb121e	RR (IX+12h)
+z80	ddcbfe1e	RR (IX-02h)
+z80	ddcb801e	RR (IX-80h)
+z80	ddcb121f	?
+z80	ddcbfe1f	?
+z80	ddcb801f	?
+z80	ddcb1220	?
+z80	ddcbfe20	?
+z80	ddcb8020	?
+z80	ddcb1221	?
+z80	ddcbfe21	?
+z80	ddcb8021	?
+z80	ddcb1222	?
+z80	ddcbfe22	?
+z80	ddcb8022	?
+z80	ddcb1223	?
+z80	ddcbfe23	?
+z80	ddcb8023	?
+z80	ddcb1224	?
+z80	ddcbfe24	?
+z80	ddcb8024	?
+z80	ddcb1225	?
+z80	ddcbfe25	?
+z80	ddcb8025	?
+z80	ddcb1226	SLA (IX+12h)
+z80	ddcbfe26	SLA (IX-02h)
+z80	ddcb8026	SLA (IX-80h)
+z80	ddcb1227	?
+z80	ddcbfe27	?
+z80	ddcb8027	?
+z80	ddcb1228	?
+z80	ddcbfe28	?
+z80	ddcb8028	?
+z80	ddcb1229	?
+z80	ddcbfe29	?
+z80	ddcb8029	?
+z80	ddcb122a	?
+z80	ddcbfe2a	?
+z80	ddcb802a	?
+z80	ddcb122b	?
+z80	ddcbfe2b	?
+z80	ddcb802b	?
+z80	ddcb122c	?
+z80	ddcbfe2c	?
+z80	ddcb802c	?
+z80	ddcb122d	?
+z80	ddcbfe2d	?
+z80	ddcb802d	?
+z80	ddcb122e	SRA (IX+12h)
+z80	ddcbfe2e	SRA (IX-02h)
+z80	ddcb802e	SRA (IX-80h)
+z80	ddcb122f	?
+z80	ddcbfe2f	?
+z80	ddcb802f	?
+z80	ddcb1230	?
+z80	ddcbfe30	?
+z80	ddcb8030	?
+z80	ddcb1231	?
+z80	ddcbfe31	?
+z80	ddcb8031	?
+z80	ddcb1232	?
+z80	ddcbfe32	?
+z80	ddcb8032	?
+z80	ddcb1233	?
+z80	ddcbfe33	?
+z80	ddcb8033	?
+z80	ddcb1234	?
+z80	ddcbfe34	?
+z80	ddcb8034	?
+z80	ddcb1235	?
+z80	ddcbfe35	?
+z80	ddcb8035	?
+z80	ddcb1236	?
+z80	ddcbfe36	?
+z80	ddcb8036	?
+z80	ddcb1237	?
+z80	ddcbfe37	?
+z80	ddcb8037	?
+z80	ddcb1238	?
+z80	ddcbfe38	?
+z80	ddcb8038	?
+z80	ddcb1239	?
+z80	ddcbfe39	?
+z80	ddcb8039	?
+z80	ddcb123a	?
+z80	ddcbfe3a	?
+z80	ddcb803a	?
+z80	ddcb123b	?
+z80	ddcbfe3b	?
+z80	ddcb803b	?
+z80	ddcb123c	?
+z80	ddcbfe3c	?
+z80	ddcb803c	?
+z80	ddcb123d	?
+z80	ddcbfe3d	?
+z80	ddcb803d	?
+z80	ddcb123e	SRL (IX+12h)
+z80	ddcbfe3e	SRL (IX-02h)
+z80	ddcb803e	SRL (IX-80h)
+z80	ddcb123f	?
+z80	ddcbfe3f	?
+z80	ddcb803f	?
+z80	ddcb1240	?
+z80	ddcbfe40	?
+z80	ddcb8040	?
+z80	ddcb1241	?
+z80	ddcbfe41	?
+z80	ddcb8041	?
+z80	ddcb1242	?
+z80	ddcbfe42	?
+z80	ddcb8042	?
+z80	ddcb1243	?
+z80	ddcbfe43	?
+z80	ddcb8043	?
+z80	ddcb1244	?
+z80	ddcbfe44	?
+z80	ddcb8044	?
+z80	ddcb1245	?
+z80	ddcbfe45	?
+z80	ddcb8045	?
+z80	ddcb1246	BIT 0,(IX+12h)
+z80	ddcbfe46	BIT 0,(IX-02h)
+z80	ddcb8046	BIT 0,(IX-80h)
+z80	ddcb1247	?
+z80	ddcbfe47	?
+z80	ddcb8047	?
+z80	ddcb1248	?
+z80	ddcbfe48	?
+z80	ddcb8048	?
+z80	ddcb1249	?
+z80	ddcbfe49	?
+z80	ddcb8049	?
+z80	ddcb124a	?
+z80	ddcbfe4a	?
+z80	ddcb804a	?
+z80	ddcb124b	?
+z80	ddcbfe4b	?
+z80	ddcb804b	?
+z80	ddcb124c	?
+z80	ddcbfe4c	?
+z80	ddcb804c	?
+z80	ddcb124d	?
+z80	ddcbfe4d	?
+z80	ddcb804d	?
+z80	ddcb124e	BIT 1,(IX+12h)
+z80	ddcbfe4e	BIT 1,(IX-02h)
+z80	ddcb804e	BIT 1,(IX-80h)
+z80	ddcb124f	?
+z80	ddcbfe4f	?
+z80	ddcb804f	?
+z80	ddcb1250	?
+z80	ddcbfe50	?
+z80	ddcb8050	?
+z80	ddcb1251	?
+z80	ddcbfe51	?
+z80	ddcb8051	?
+z80	ddcb1252	?
+z80	ddcbfe52	?
+z80	ddcb8052	?
+z80	ddcb1253	?
+z80	ddcbfe53	?
+z80	ddcb8053	?
+z80	ddcb1254	?
+z80	ddcbfe54	?
+z80	ddcb8054	?
+z80	ddcb1255	?
+z80	ddcbfe55	?
+z80	ddcb8055	?
+z80	ddcb1256	BIT 2,(IX+12h)
+z80	ddcbfe56	BIT 2,(IX-02h)
+z80	ddcb8056	BIT 2,(IX-80h)
+z80	ddcb1257	?
+z80	ddcbfe57	?
+z80	ddcb8057	?
+z80	ddcb1258	?
+z80	ddcbfe58	?
+z80	ddcb8058	?
+z80	ddcb1259	?
+z80	ddcbfe59	?
+z80	ddcb8059	?
+z80	ddcb125a	?
+z80	ddcbfe5a	?
+z80	ddcb805a	?
+z80	ddcb125b	?
+z80	ddcbfe5b	?
+z80	ddcb805b	?
+z80	ddcb125c	?
+z80	ddcbfe5c	?
+z80	ddcb805c	?
+z80	ddcb125d	?
+z80	ddcbfe5d	?
+z80	ddcb805d	?
+z80	ddcb125e	BIT 3,(IX+12h)
+z80	ddcbfe5e	BIT 3,(IX-02h)
+z80	ddcb805e	BIT 3,(IX-80h)
+z80	ddcb125f	?
+z80	ddcbfe5f	?
+z80	ddcb805f	?
+z80	ddcb1260	?
+z80	ddcbfe60	?
+z80	ddcb8060	?
+z80	ddcb1261	?
+z80	ddcbfe61	?
+z80	ddcb8061	?
+z80	ddcb1262	?
+z80	ddcbfe62	?
+z80	ddcb8062	?
+z80	ddcb1263	?
+z80	ddcbfe63	?
+z80	ddcb8063	?
+z80	ddcb1264	?
+z80	ddcbfe64	?
+z80	ddcb8064	?
+z80	ddcb1265	?
+z80	ddcbfe65	?
+z80	ddcb8065	?
+z80	ddcb1266	BIT 4,(IX+12h)
+z80	ddcbfe66	BIT 4,(IX-02h)
+z80	ddcb8066	BIT 4,(IX-80h)
+z80	ddcb1267	?
+z80	ddcbfe67	?
+z80	ddcb8067	?
+z80	ddcb1268	?
+z80	ddcbfe68	?
+z80	ddcb8068	?
+z80	ddcb1269	?
+z80	ddcbfe69	?
+z80	ddcb8069	?
+z80	ddcb126a	?
+z80	ddcbfe6a	?
+z80	ddcb806a	?
+z80	ddcb126b	?
+z80	ddcbfe6b	?
+z80	ddcb806b	?
+z80	ddcb126c	?
+z80	ddcbfe6c	?
+z80	ddcb806c	?
+z80	ddcb126d	?
+z80	ddcbfe6d	?
+z80	ddcb806d	?
+z80	ddcb126e	BIT 5,(IX+12h)
+z80	ddcbfe6e	BIT 5,(IX-02h)
+z80	ddcb806e	BIT 5,(IX-80h)
+z80	ddcb126f	?
+z80	ddcbfe6f	?
+z80	ddcb806f	?
+z80	ddcb1270	?
+z80	ddcbfe70	?
+z80	ddcb8070	?
+z80	ddcb1271	?
+z80	ddcbfe71	?
+z80	ddcb8071	?
+z80	ddcb1272	?
+z80	ddcbfe72	?
+z80	ddcb8072	?
+z80	ddcb1273	?
+z80	ddcbfe73	?
+z80	ddcb8073	?
+z80	ddcb1274	?
+z80	ddcbfe74	?
+z80	ddcb8074	?
+z80	ddcb1275	?
+z80	ddcbfe75	?
+z80	ddcb8075	?
+z80	ddcb1276	BIT 6,(IX+12h)
+z80	ddcbfe76	BIT 6,(IX-02h)
+z80	ddcb8076	BIT 6,(IX-80h)
+z80	ddcb1277	?
+z80	ddcbfe77	?
+z80	ddcb8077	?
+z80	ddcb1278	?
+z80	ddcbfe78	?
+z80	ddcb8078	?
+z80	ddcb1279	?
+z80	ddcbfe79	?
+z80	ddcb8079	?
+z80	ddcb127a	?
+z80	ddcbfe7a	?
+z80	ddcb807a	?
+z80	ddcb127b	?
+z80	ddcbfe7b	?
+z80	ddcb807b	?
+z80	ddcb127c	?
+z80	ddcbfe7c	?
+z80	ddcb807c	?
+z80	ddcb127d	?
+z80	ddcbfe7d	?
+z80	ddcb807d	?
+z80	ddcb127e	BIT 7,(IX+12h)
+z80	ddcbfe7e	BIT 7,(IX-02h)
+z80	ddcb807e	BIT 7,(IX-80h)
+z80	ddcb127f	?
+z80	ddcbfe7f	?
+z80	ddcb807f	?
+z80	ddcb1280	?
+z80	ddcbfe80	?
+z80	ddcb8080	?
+z80	ddcb1281	?
+z80	ddcbfe81	?
+z80	ddcb8081	?
+z80	ddcb1282	?
+z80	ddcbfe82	?
+z80	ddcb8082	?
+z80	ddcb1283	?
+z80	ddcbfe83	?
+z80	ddcb8083	?
+z80	ddcb1284	?
+z80	ddcbfe84	?
+z80	ddcb8084	?
+z80	ddcb1285	?
+z80	ddcbfe85	?
+z80	ddcb8085	?
+z80	ddcb1286	RES 0,(IX+12h)
+z80	ddcbfe86	RES 0,(IX-02h)
+z80	ddcb8086	RES 0,(IX-80h)
+z80	ddcb1287	?
+z80	ddcbfe87	?
+z80	ddcb8087	?
+z80	ddcb1288	?
+z80	ddcbfe88	?
+z80	ddcb8088	?
+z80	ddcb1289	?
+z80	ddcbfe89	?
+z80	ddcb8089	?
+z80	ddcb128a	?
+z80	ddcbfe8a	?
+z80	ddcb808a	?
+z80	ddcb128b	?
+z80	ddcbfe8b	?
+z80	ddcb808b	?
+z80	ddcb128c	?
+z80	ddcbfe8c	?
+z80	ddcb808c	?
+z80	ddcb128d	?
+z80	ddcbfe8d	?
+z80	ddcb808d	?
+z80	ddcb128e	RES 1,(IX+12h)
+z80	ddcbfe8e	RES 1,(IX-02h)
+z80	ddcb808e	RES 1,(IX-80h)
+z80	ddcb128f	?
+z80	ddcbfe8f	?
+z80	ddcb808f	?
+z80	ddcb1290	?
+z80	ddcbfe90	?
+z80	ddcb8090	?
+z80	ddcb1291	?
+z80	ddcbfe91	?
+z80	ddcb8091	?
+z80	ddcb1292	?
+z80	ddcbfe92	?
+z80	ddcb8092	?
+z80	ddcb1293	?
+z80	ddcbfe93	?
+z80	ddcb8093	?
+z80	ddcb1294	?
+z80	ddcbfe94	?
+z80	ddcb8094	?
+z80	ddcb1295	?
+z80	ddcbfe95	?
+z80	ddcb8095	?
+z80	ddcb1296	RES 2,(IX+12h)
+z80	ddcbfe96	RES 2,(IX-02h)
+z80	ddcb8096	RES 2,(IX-80h)
+z80	ddcb1297	?
+z80	ddcbfe97	?
+z80	ddcb8097	?
+z80	ddcb1298	?
+z80	ddcbfe98	?
+z80	ddcb8098	?
+z80	ddcb1299	?
+z80	ddcbfe99	?
+z80	ddcb8099	?
+z80	ddcb129a	?
+z80	ddcbfe9a	?
+z80	ddcb809a	?
+z80	ddcb129b	?
+z80	ddcbfe9b	?
+z80	ddcb809b	?
+z80	ddcb129c	?
+z80	ddcbfe9c	?
+z80	ddcb809c	?
+z80	ddcb129d	?
+z80	ddcbfe9d	?
+z80	ddcb809d	?
+z80	ddcb129e	RES 3,(IX+12h)
+z80	ddcbfe9e	RES 3,(IX-02h)
+z80	ddcb809e	RES 3,(IX-80h)
+z80	ddcb129f	?
+z80	ddcbfe9f	?
+z80	ddcb809f	?
+z80	ddcb12a0	?
+z80	ddcbfea0	?
+z80	ddcb80a0	?
+z80	ddcb12a1	?
+z80	ddcbfea1	?
+z80	ddcb80a1	?
+z80	ddcb12a2	?
+z80	ddcbfea2	?
+z80	ddcb80a2	?
+z80	ddcb12a3	?
+z80	ddcbfea3	?
+z80	ddcb80a3	?
+z80	ddcb12a4	?
+z80	ddcbfea4	?
+z80	ddcb80a4	?
+z80	ddcb12a5	?
+z80	ddcbfea5	?
+z80	ddcb80a5	?
+z80	ddcb12a6	RES 4,(IX+12h)
+z80	ddcbfea6	RES 4,(IX-02h)
+z80	ddcb80a6	RES 4,(IX-80h)
+z80	ddcb12a7	?
+z80	ddcbfea7	?
+z80	ddcb80a7	?
+z80	ddcb12a8	?
+z80	ddcbfea8	?
+z80	ddcb80a8	?
+z80	ddcb12a9	?
+z80	ddcbfea9	?
+z80	ddcb80a9	?
+z80	ddcb12aa	?
+z80	ddcbfeaa	?
+z80	ddcb80aa	?
+z80	ddcb12ab	?
+z80	ddcbfeab	?
+z80	ddcb80ab	?
+z80	ddcb12ac	?
+z80	ddcbfeac	?
+z80	ddcb80ac	?
+z80	ddcb12ad	?
+z80	ddcbfead	?
+z80	ddcb80ad	?
+z80	ddcb12ae	RES 5,(IX+12h)
+z80	ddcbfeae	RES 5,(IX-02h)
+z80	ddcb80ae	RES 5,(IX-80h)
+z80	ddcb12af	?
+z80	ddcbfeaf	?
+z80	ddcb80af	?
+z80	ddcb12b0	?
+z80	ddcbfeb0	?
+z80	ddcb80b0	?
+z80	ddcb12b1	?
+z80	ddcbfeb1	?
+z80	ddcb80b1	?
+z80	ddcb12b2	?
+z80	ddcbfeb2	?
+z80	ddcb80b2	?
+z80	ddcb12b3	?
+z80	ddcbfeb3	?
+z80	ddcb80b3	?
+z80	ddcb12b4	?
+z80	ddcbfeb4	?
+z80	ddcb80b4	?
+z80	ddcb12b5	?
+z80	ddcbfeb5	?
+z80	ddcb80b5	?
+z80	ddcb12b6	RES 6,(IX+12h)
+z80	ddcbfeb6	RES 6,(IX-02h)
+z80	ddcb80b6	RES 6,(IX-80h)
+z80	ddcb12b7	?
+z80	ddcbfeb7	?
+z80	ddcb80b7	?
+z80	ddcb12b8	?
+z80	ddcbfeb8	?
+z80	ddcb80b8	?
+z80	ddcb12b9	?
+z80	ddcbfeb9	?
+z80	ddcb80b9	?
+z80	ddcb12ba	?
+z80	ddcbfeba	?
+z80	ddcb80ba	?
+z80	ddcb12bb	?
+z80	ddcbfebb	?
+z80	ddcb80bb	?
+z80	ddcb12bc	?
+z80	ddcbfebc	?
+z80	ddcb80bc	?
+z80	ddcb12bd	?
+z80	ddcbfebd	?
+z80	ddcb80bd	?
+z80	ddcb12be	RES 7,(IX+12h)
+z80	ddcbfebe	RES 7,(IX-02h)
+z80	ddcb80be	RES 7,(IX-80h)
+z80	ddcb12bf	?
+z80	ddcbfebf	?
+z80	ddcb80bf	?
+z80	ddcb12c0	?
+z80	ddcbfec0	?
+z80	ddcb80c0	?
+z80	ddcb12c1	?
+z80	ddcbfec1	?
+z80	ddcb80c1	?
+z80	ddcb12c2	?
+z80	ddcbfec2	?
+z80	ddcb80c2	?
+z80	ddcb12c3	?
+z80	ddcbfec3	?
+z80	ddcb80c3	?
+z80	ddcb12c4	?
+z80	ddcbfec4	?
+z80	ddcb80c4	?
+z80	ddcb12c5	?
+z80	ddcbfec5	?
+z80	ddcb80c5	?
+z80	ddcb12c6	SET 0,(IX+12h)
+z80	ddcbfec6	SET 0,(IX-02h)
+z80	ddcb80c6	SET 0,(IX-80h)
+z80	ddcb12c7	?
+z80	ddcbfec7	?
+z80	ddcb80c7	?
+z80	ddcb12c8	?
+z80	ddcbfec8	?
+z80	ddcb80c8	?
+z80	ddcb12c9	?
+z80	ddcbfec9	?
+z80	ddcb80c9	?
+z80	ddcb12ca	?
+z80	ddcbfeca	?
+z80	ddcb80ca	?
+z80	ddcb12cb	?
+z80	ddcbfecb	?
+z80	ddcb80cb	?
+z80	ddcb12cc	?
+z80	ddcbfecc	?
+z80	ddcb80cc	?
+z80	ddcb12cd	?
+z80	ddcbfecd	?
+z80	ddcb80cd	?
+z80	ddcb12ce	SET 1,(IX+12h)
+z80	ddcbfece	SET 1,(IX-02h)
+z80	ddcb80ce	SET 1,(IX-80h)
+z80	ddcb12cf	?
+z80	ddcbfecf	?
+z80	ddcb80cf	?
+z80	ddcb12d0	?
+z80	ddcbfed0	?
+z80	ddcb80d0	?
+z80	ddcb12d1	?
+z80	ddcbfed1	?
+z80	ddcb80d1	?
+z80	ddcb12d2	?
+z80	ddcbfed2	?
+z80	ddcb80d2	?
+z80	ddcb12d3	?
+z80	ddcbfed3	?
+z80	ddcb80d3	?
+z80	ddcb12d4	?
+z80	ddcbfed4	?
+z80	ddcb80d4	?
+z80	ddcb12d5	?
+z80	ddcbfed5	?
+z80	ddcb80d5	?
+z80	ddcb12d6	SET 2,(IX+12h)
+z80	ddcbfed6	SET 2,(IX-02h)
+z80	ddcb80d6	SET 2,(IX-80h)
+z80	ddcb12d7	?
+z80	ddcbfed7	?
+z80	ddcb80d7	?
+z80	ddcb12d8	?
+z80	ddcbfed8	?
+z80	ddcb80d8	?
+z80	ddcb12d9	?
+z80	ddcbfed9	?
+z80	ddcb80d9	?
+z80	ddcb12da	?
+z80	ddcbfeda	?
+z80	ddcb80da	?
+z80	ddcb12db	?
+z80	ddcbfedb	?
+z80	ddcb80db	?
+z80	ddcb12dc	?
+z80	ddcbfedc	?
+z80	ddcb80dc	?
+z80	ddcb12dd	?
+z80	ddcbfedd	?
+z80	ddcb80dd	?
+z80	ddcb12de	SET 3,(IX+12h)
+z80	ddcbfede	SET 3,(IX-02h)
+z80	ddcb80de	SET 3,(IX-80h)
+z80	ddcb12df	?
+z80	ddcbfedf	?
+z80	ddcb80df	?
+z80	ddcb12e0	?
+z80	ddcbfee0	?
+z80	ddcb80e0	?
+z80	ddcb12e1	?
+z80	ddcbfee1	?
+z80	ddcb80e1	?
+z80	ddcb12e2	?
+z80	ddcbfee2	?
+z80	ddcb80e2	?
+z80	ddcb12e3	?
+z80	ddcbfee3	?
+z80	ddcb80e3	?
+z80	ddcb12e4	?
+z80	ddcbfee4	?
+z80	ddcb80e4	?
+z80	ddcb12e5	?
+z80	ddcbfee5	?
+z80	ddcb80e5	?
+z80	ddcb12e6	SET 4,(IX+12h)
+z80	ddcbfee6	SET 4,(IX-02h)
+z80	ddcb80e6	SET 4,(IX-80h)
+z80	ddcb12e7	?
+z80	ddcbfee7	?
+z80	ddcb80e7	?
+z80	ddcb12e8	?
+z80	ddcbfee8	?
+z80	ddcb80e8	?
+z80	ddcb12e9	?
+z80	ddcbfee9	?
+z80	ddcb80e9	?
+z80	ddcb12ea	?
+z80	ddcbfeea	?
+z80	ddcb80ea	?
+z80	ddcb12eb	?
+z80	ddcbfeeb	?
+z80	ddcb80eb	?
+z80	ddcb12ec	?
+z80	ddcbfeec	?
+z80	ddcb80ec	?
+z80	ddcb12ed	?
+z80	ddcbfeed	?
+z80	ddcb80ed	?
+z80	ddcb12ee	SET 5,(IX+12h)
+z80	ddcbfeee	SET 5,(IX-02h)
+z80	ddcb80ee	SET 5,(IX-80h)
+z80	ddcb12ef	?
+z80	ddcbfeef	?
+z80	ddcb80ef	?
+z80	ddcb12f0	?
+z80	ddcbfef0	?
+z80	ddcb80f0	?
+z80	ddcb12f1	?
+z80	ddcbfef1	?
+z80	ddcb80f1	?
+z80	ddcb12f2	?
+z80	ddcbfef2	?
+z80	ddcb80f2	?
+z80	ddcb12f3	?
+z80	ddcbfef3	?
+z80	ddcb80f3	?
+z80	ddcb12f4	?
+z80	ddcbfef4	?
+z80	ddcb80f4	?
+z80	ddcb12f5	?
+z80	ddcbfef5	?
+z80	ddcb80f5	?
+z80	ddcb12f6	SET 6,(IX+12h)
+z80	ddcbfef6	SET 6,(IX-02h)
+z80	ddcb80f6	SET 6,(IX-80h)
+z80	ddcb12f7	?
+z80	ddcbfef7	?
+z80	ddcb80f7	?
+z80	ddcb12f8	?
+z80	ddcbfef8	?
+z80	ddcb80f8	?
+z80	ddcb12f9	?
+z80	ddcbfef9	?
+z80	ddcb80f9	?
+z80	ddcb12fa	?
+z80	ddcbfefa	?
+z80	ddcb80fa	?
+z80	ddcb12fb	?
+z80	ddcbfefb	?
+z80	ddcb80fb	?
+z80	ddcb12fc	?
+z80	ddcbfefc	?
+z80	ddcb80fc	?
+z80	ddcb12fd	?
+z80	ddcbfefd	?
+z80	ddcb80fd	?
+z80	ddcb12fe	SET 7,(IX+12h)
+z80	ddcbfefe	SET 7,(IX-02h)
+z80	ddcb80fe	SET 7,(IX-80h)
+z80	ddcb12ff	?
+z80	ddcbfeff	?
+z80	ddcb80ff	?
+z80	fdcb1200	?
+z80	fdcbfe00	?
+z80	fdcb8000	?
+z80	fdcb1201	?
+z80	fdcbfe01	?
+z80	fdcb8001	?
+z80	fdcb1202	?
+z80	fdcbfe02	?
+z80	fdcb8002	?
+z80	fdcb1203	?
+z80	fdcbfe03	?
+z80	fdcb8003	?
+z80	fdcb1204	?
+z80	fdcbfe04	?
+z80	fdcb8004	?
+z80	fdcb1205	?
+z80	fdcbfe05	?
+z80	fdcb8005	?
+z80	fdcb1206	RLC (IY+12h)
+z80	fdcbfe06	RLC (IY-02h)
+z80	fdcb8006	RLC (IY-80h)
+z80	fdcb1207	?
+z80	fdcbfe07	?
+z80	fdcb8007	?
+z80	fdcb1208	?
+z80	fdcbfe08	?
+z80	fdcb8008	?
+z80	fdcb1209	?
+z80	fdcbfe09	?
+z80	fdcb8009	?
+z80	fdcb120a	?
+z80	fdcbfe0a	?
+z80	fdcb800a	?
+z80	fdcb120b	?
+z80	fdcbfe0b	?
+z80	fdcb800b	?
+z80	fdcb120c	?
+z80	fdcbfe0c	?
+z80	fdcb800c	?
+z80	fdcb120d	?
+z80	fdcbfe0d	?
+z80	fdcb800d	?
+z80	fdcb120e	RRC (IY+12h)
+z80	fdcbfe0e	RRC (IY-02h)
+z80	fdcb800e	RRC (IY-80h)
+z80	fdcb120f	?
+z80	fdcbfe0f	?
+z80	fdcb800f	?
+z80	fdcb1210	?
+z80	fdcbfe10	?
+z80	fdcb8010	?
+z80	fdcb1211	?
+z80	fdcbfe11	?
+z80	fdcb8011	?
+z80	fdcb1212	?
+z80	fdcbfe12	?
+z80	fdcb8012	?
+z80	fdcb1213	?
+z80	fdcbfe13	?
+z80	fdcb8013	?
+z80	fdcb1214	?
+z80	fdcbfe14	?
+z80	fdcb8014	?
+z80	fdcb1215	?
+z80	fdcbfe15	?
+z80	fdcb8015	?
+z80	fdcb1216	RL (IY+12h)
+z80	fdcbfe16	RL (IY-02h)
+z80	fdcb8016	RL (IY-80h)
+z80	fdcb1217	?
+z80	fdcbfe17	?
+z80	fdcb8017	?
+z80	fdcb1218	?
+z80	fdcbfe18	?
+z80	fdcb8018	?
+z80	fdcb1219	?
+z80	fdcbfe19	?
+z80	fdcb8019	?
+z80	fdcb121a	?
+z80	fdcbfe1a	?
+z80	fdcb801a	?
+z80	fdcb121b	?
+z80	fdcbfe1b	?
+z80	fdcb801b	?
+z80	fdcb121c	?
+z80	fdcbfe1c	?
+z80	fdcb801c	?
+z80	fdcb121d	?
+z80	fdcbfe1d	?
+z80	fdcb801d	?
+z80	fdcb121e	RR (IY+12h)
+z80	fdcbfe1e	RR (IY-02h)
+z80	fdcb801e	RR (IY-80h)
+z80	fdcb121f	?
+z80	fdcbfe1f	?
+z80	fdcb801f	?
+z80	fdcb1220	?
+z80	fdcbfe20	?
+z80	fdcb8020	?
+z80	fdcb1221	?
+z80	fdcbfe21	?
+z80	fdcb8021	?
+z80	fdcb1222	?
+z80	fdcbfe22	?
+z80	fdcb8022	?
+z80	fdcb1223	?
+z80	fdcbfe23	?
+z80	fdcb8023	?
+z80	fdcb1224	?
+z80	fdcbfe24	?
+z80	fdcb8024	?
+z80	fdcb1225	?
+z80	fdcbfe25	?
+z80	fdcb8025	?
+z80	fdcb1226	SLA (IY+12h)
+z80	fdcbfe26	SLA (IY-02h)
+z80	fdcb8026	SLA (IY-80h)
+z80	fdcb1227	?
+z80	fdcbfe27	?
+z80	fdcb8027	?
+z80	fdcb1228	?
+z80	fdcbfe28	?
+z80	fdcb8028	?
+z80	fdcb1229	?
+z80	fdcbfe29	?
+z80	fdcb8029	?
+z80	fdcb122a	?
+z80	fdcbfe2a	?
+z80	fdcb802a	?
+z80	fdcb122b	?
+z80	fdcbfe2b	?
+z80	fdcb802b	?
+z80	fdcb122c	?
+z80	fdcbfe2c	?
+z80	fdcb802c	?
+z80	fdcb122d	?
+z80	fdcbfe2d	?
+z80	fdcb802d	?
+z80	fdcb122e	SRA (IY+12h)
+z80	fdcbfe2e	SRA (IY-02h)
+z80	fdcb802e	SRA (IY-80h)
+z80	fdcb122f	?
+z80	fdcbfe2f	?
+z80	fdcb802f	?
+z80	fdcb1230	?
+z80	fdcbfe30	?
+z80	fdcb8030	?
+z80	fdcb1231	?
+z80	fdcbfe31	?
+z80	fdcb8031	?
+z80	fdcb1232	?
+z80	fdcbfe32	?
+z80	fdcb8032	?
+z80	fdcb1233	?
+z80	fdcbfe33	?
+z80	fdcb8033	?
+z80	fdcb1234	?
+z80	fdcbfe34	?
+z80	fdcb8034	?
+z80	fdcb1235	?
+z80	fdcbfe35	?
+z80	fdcb8035	?
+z80	fdcb1236	?
+z80	fdcbfe36	?
+z80	fdcb8036	?
+z80	fdcb1237	?
+z80	fdcbfe37	?
+z80	fdcb8037	?
+z80	fdcb1238	?
+z80	fdcbfe38	?
+z80	fdcb8038	?
+z80	fdcb1239	?
+z80	fdcbfe39	?
+z80	fdcb8039	?
+z80	fdcb123a	?
+z80	fdcbfe3a	?
+z80	fdcb803a	?
+z80	fdcb123b	?
+z80	fdcbfe3b	?
+z80	fdcb803b	?
+z80	fdcb123c	?
+z80	fdcbfe3c	?
+z80	fdcb803c	?
+z80	fdcb123d	?
+z80	fdcbfe3d	?
+z80	fdcb803d	?
+z80	fdcb123e	SRL (IY+12h)
+z80	fdcbfe3e	SRL (IY-02h)
+z80	fdcb803e	SRL (IY-80h)
+z80	fdcb123f	?
+z80	fdcbfe3f	?
+z80	fdcb803f	?
+z80	fdcb1240	?
+z80	fdcbfe40	?
+z80	fdcb8040	?
+z80	fdcb1241	?
+z80	fdcbfe41	?
+z80	fdcb8041	?
+z80	fdcb1242	?
+z80	fdcbfe42	?
+z80	fdcb8042	?
+z80	fdcb1243	?
+z80	fdcbfe43	?
+z80	fdcb8043	?
+z80	fdcb1244	?
+z80	fdcbfe44	?
+z80	fdcb8044	?
+z80	fdcb1245	?
+z80	fdcbfe45	?
+z80	fdcb8045	?
+z80	fdcb1246	BIT 0,(IY+12h)
+z80	fdcbfe46	BIT 0,(IY-02h)
+z80	fdcb8046	BIT 0,(IY-80h)
+z80	fdcb1247	?
+z80	fdcbfe47	?
+z80	fdcb8047	?
+z80	fdcb1248	?
+z80	fdcbfe48	?
+z80	fdcb8048	?
+z80	fdcb1249	?
+z80	fdcbfe49	?
+z80	fdcb8049	?
+z80	fdcb124a	?
+z80	fdcbfe4a	?
+z80	fdcb804a	?
+z80	fdcb124b	?
+z80	fdcbfe4b	?
+z80	fdcb804b	?
+z80	fdcb124c	?
+z80	fdcbfe4c	?
+z80	fdcb804c	?
+z80	fdcb124d	?
+z80	fdcbfe4d	?
+z80	fdcb804d	?
+z80	fdcb124e	BIT 1,(IY+12h)
+z80	fdcbfe4e	BIT 1,(IY-02h)
+z80	fdcb804e	BIT 1,(IY-80h)
+z80	fdcb124f	?
+z80	fdcbfe4f	?
+z80	fdcb804f	?
+z80	fdcb1250	?
+z80	fdcbfe50	?
+z80	fdcb8050	?
+z80	fdcb1251	?
+z80	fdcbfe51	?
+z80	fdcb8051	?
+z80	fdcb1252	?
+z80	fdcbfe52	?
+z80	fdcb8052	?
+z80	fdcb1253	?
+z80	fdcbfe53	?
+z80	fdcb8053	?
+z80	fdcb1254	?
+z80	fdcbfe54	?
+z80	fdcb8054	?
+z80	fdcb1255	?
+z80	fdcbfe55	?
+z80	fdcb8055	?
+z80	fdcb1256	BIT 2,(IY+12h)
+z80	fdcbfe56	BIT 2,(IY-02h)
+z80	fdcb8056	BIT 2,(IY-80h)
+z80	fdcb1257	?
+z80	fdcbfe57	?
+z80	fdcb8057	?
+z80	fdcb1258	?
+z80	fdcbfe58	?
+z80	fdcb8058	?
+z80	fdcb1259	?
+z80	fdcbfe59	?
+z80	fdcb8059	?
+z80	fdcb125a	?
+z80	fdcbfe5a	?
+z80	fdcb805a	?
+z80	fdcb125b	?
+z80	fdcbfe5b	?
+z80	fdcb805b	?
+z80	fdcb125c	?
+z80	fdcbfe5c	?
+z80	fdcb805c	?
+z80	fdcb125d	?
+z80	fdcbfe5d	?
+z80	fdcb805d	?
+z80	fdcb125e	BIT 3,(IY+12h)
+z80	fdcbfe5e	BIT 3,(IY-02h)
+z80	fdcb805e	BIT 3,(IY-80h)
+z80	fdcb125f	?
+z80	fdcbfe5f	?
+z80	fdcb805f	?
+z80	fdcb1260	?
+z80	fdcbfe60	?
+z80	fdcb8060	?
+z80	fdcb1261	?
+z80	fdcbfe61	?
+z80	fdcb8061	?
+z80	fdcb1262	?
+z80	fdcbfe62	?
+z80	fdcb8062	?
+z80	fdcb1263	?
+z80	fdcbfe63	?
+z80	fdcb8063	?
+z80	fdcb1264	?
+z80	fdcbfe64	?
+z80	fdcb8064	?
+z80	fdcb1265	?
+z80	fdcbfe65	?
+z80	fdcb8065	?
+z80	fdcb1266	BIT 4,(IY+12h)
+z80	fdcbfe66	BIT 4,(IY-02h)
+z80	fdcb8066	BIT 4,(IY-80h)
+z80	fdcb1267	?
+z80	fdcbfe67	?
+z80	fdcb8067	?
+z80	fdcb1268	?
+z80	fdcbfe68	?
+z80	fdcb8068	?
+z80	fdcb1269	?
+z80	fdcbfe69	?
+z80	fdcb8069	?
+z80	fdcb126a	?
+z80	fdcbfe6a	?
+z80	fdcb806a	?
+z80	fdcb126b	?
+z80	fdcbfe6b	?
+z80	fdcb806b	?
+z80	fdcb126c	?
+z80	fdcbfe6c	?
+z80	fdcb806c	?
+z80	fdcb126d	?
+z80	fdcbfe6d	?
+z80	fdcb806d	?
+z80	fdcb126e	BIT 5,(IY+12h)
+z80	fdcbfe6e	BIT 5,(IY-02h)
+z80	fdcb806e	BIT 5,(IY-80h)
+z80	fdcb126f	?
+z80	fdcbfe6f	?
+z80	fdcb806f	?
+z80	fdcb1270	?
+z80	fdcbfe70	?
+z80	fdcb8070	?
+z80	fdcb1271	?
+z80	fdcbfe71	?
+z80	fdcb8071	?
+z80	fdcb1272	?
+z80	fdcbfe72	?
+z80	fdcb8072	?
+z80	fdcb1273	?
+z80	fdcbfe73	?
+z80	fdcb8073	?
+z80	fdcb1274	?
+z80	fdcbfe74	?
+z80	fdcb8074	?
+z80	fdcb1275	?
+z80	fdcbfe75	?
+z80	fdcb8075	?
+z80	fdcb1276	BIT 6,(IY+12h)
+z80	fdcbfe76	BIT 6,(IY-02h)
+z80	fdcb8076	BIT 6,(IY-80h)
+z80	fdcb1277	?
+z80	fdcbfe77	?
+z80	fdcb8077	?
+z80	fdcb1278	?
+z80	fdcbfe78	?
+z80	fdcb8078	?
+z80	fdcb1279	?
+z80	fdcbfe79	?
+z80	fdcb8079	?
+z80	fdcb127a	?
+z80	fdcbfe7a	?
+z80	fdcb807a	?
+z80	fdcb127b	?
+z80	fdcbfe7b	?
+z80	fdcb807b	?
+z80	fdcb127c	?
+z80	fdcbfe7c	?
+z80	fdcb807c	?
+z80	fdcb127d	?
+z80	fdcbfe7d	?
+z80	fdcb807d	?
+z80	fdcb127e	BIT 7,(IY+12h)
+z80	fdcbfe7e	BIT 7,(IY-02h)
+z80	fdcb807e	BIT 7,(IY-80h)
+z80	fdcb127f	?
+z80	fdcbfe7f	?
+z80	fdcb807f	?
+z80	fdcb1280	?
+z80	fdcbfe80	?
+z80	fdcb8080	?
+z80	fdcb1281	?
+z80	fdcbfe81	?
+z80	fdcb8081	?
+z80	fdcb1282	?
+z80	fdcbfe82	?
+z80	fdcb8082	?
+z80	fdcb1283	?
+z80	fdcbfe83	?
+z80	fdcb8083	?
+z80	fdcb1284	?
+z80	fdcbfe84	?
+z80	fdcb8084	?
+z80	fdcb1285	?
+z80	fdcbfe85	?
+z80	fdcb8085	?
+z80	fdcb1286	RES 0,(IY+12h)
+z80	fdcbfe86	RES 0,(IY-02h)
+z80	fdcb8086	RES 0,(IY-80h)
+z80	fdcb1287	?
+z80	fdcbfe87	?
+z80	fdcb8087	?
+z80	fdcb1288	?
+z80	fdcbfe88	?
+z80	fdcb8088	?
+z80	fdcb1289	?
+z80	fdcbfe89	?
+z80	fdcb8089	?
+z80	fdcb128a	?
+z80	fdcbfe8a	?
+z80	fdcb808a	?
+z80	fdcb128b	?
+z80	fdcbfe8b	?
+z80	fdcb808b	?
+z80	fdcb128c	?
+z80	fdcbfe8c	?
+z80	fdcb808c	?
+z80	fdcb128d	?
+z80	fdcbfe8d	?
+z80	fdcb808d	?
+z80	fdcb128e	RES 1,(IY+12h)
+z80	fdcbfe8e	RES 1,(IY-02h)
+z80	fdcb808e	RES 1,(IY-80h)
+z80	fdcb128f	?
+z80	fdcbfe8f	?
+z80	fdcb808f	?
+z80	fdcb1290	?
+z80	fdcbfe90	?
+z80	fdcb8090	?
+z80	fdcb1291	?
+z80	fdcbfe91	?
+z80	fdcb8091	?
+z80	fdcb1292	?
+z80	fdcbfe92	?
+z80	fdcb8092	?
+z80	fdcb1293	?
+z80	fdcbfe93	?
+z80	fdcb8093	?
+z80	fdcb1294	?
+z80	fdcbfe94	?
+z80	fdcb8094	?
+z80	fdcb1295	?
+z80	fdcbfe95	?
+z80	fdcb8095	?
+z80	fdcb1296	RES 2,(IY+12h)
+z80	fdcbfe96	RES 2,(IY-02h)
+z80	fdcb8096	RES 2,(IY-80h)
+z80	fdcb1297	?
+z80	fdcbfe97	?
+z80	fdcb8097	?
+z80	fdcb1298	?
+z80	fdcbfe98	?
+z80	fdcb8098	?
+z80	fdcb1299	?
+z80	fdcbfe99	?
+z80	fdcb8099	?
+z80	fdcb129a	?
+z80	fdcbfe9a	?
+z80	fdcb809a	?
+z80	fdcb129b	?
+z80	fdcbfe9b	?
+z80	fdcb809b	?
+z80	fdcb129c	?
+z80	fdcbfe9c	?
+z80	fdcb809c	?
+z80	fdcb129d	?
+z80	fdcbfe9d	?
+z80	fdcb809d	?
+z80	fdcb129e	RES 3,(IY+12h)
+z80	fdcbfe9e	RES 3,(IY-02h)
+z80	fdcb809e	RES 3,(IY-80h)
+z80	fdcb129f	?
+z80	fdcbfe9f	?
+z80	fdcb809f	?
+z80	fdcb12a0	?
+z80	fdcbfea0	?
+z80	fdcb80a0	?
+z80	fdcb12a1	?
+z80	fdcbfea1	?
+z80	fdcb80a1	?
+z80	fdcb12a2	?
+z80	fdcbfea2	?
+z80	fdcb80a2	?
+z80	fdcb12a3	?
+z80	fdcbfea3	?
+z80	fdcb80a3	?
+z80	fdcb12a4	?
+z80	fdcbfea4	?
+z80	fdcb80a4	?
+z80	fdcb12a5	?
+z80	fdcbfea5	?
+z80	fdcb80a5	?
+z80	fdcb12a6	RES 4,(IY+12h)
+z80	fdcbfea6	RES 4,(IY-02h)
+z80	fdcb80a6	RES 4,(IY-80h)
+z80	fdcb12a7	?
+z80	fdcbfea7	?
+z80	fdcb80a7	?
+z80	fdcb12a8	?
+z80	fdcbfea8	?
+z80	fdcb80a8	?
+z80	fdcb12a9	?
+z80	fdcbfea9	?
+z80	fdcb80a9	?
+z80	fdcb12aa	?
+z80	fdcbfeaa	?
+z80	fdcb80aa	?
+z80	fdcb12ab	?
+z80	fdcbfeab	?
+z80	fdcb80ab	?
+z80	fdcb12ac	?
+z80	fdcbfeac	?
+z80	fdcb80ac	?
+z80	fdcb12ad	?
+z80	fdcbfead	?
+z80	fdcb80ad	?
+z80	fdcb12ae	RES 5,(IY+12h)
+z80	fdcbfeae	RES 5,(IY-02h)
+z80	fdcb80ae	RES 5,(IY-80h)
+z80	fdcb12af	?
+z80	fdcbfeaf	?
+z80	fdcb80af	?
+z80	fdcb12b0	?
+z80	fdcbfeb0	?
+z80	fdcb80b0	?
+z80	fdcb12b1	?
+z80	fdcbfeb1	?
+z80	fdcb80b1	?
+z80	fdcb12b2	?
+z80	fdcbfeb2	?
+z80	fdcb80b2	?
+z80	fdcb12b3	?
+z80	fdcbfeb3	?
+z80	fdcb80b3	?
+z80	fdcb12b4	?
+z80	fdcbfeb4	?
+z80	fdcb80b4	?
+z80	fdcb12b5	?
+z80	fdcbfeb5	?
+z80	fdcb80b5	?
+z80	fdcb12b6	RES 6,(IY+12h)
+z80	fdcbfeb6	RES 6,(IY-02h)
+z80	fdcb80b6	RES 6,(IY-80h)
+z80	fdcb12b7	?
+z80	fdcbfeb7	?
+z80	fdcb80b7	?
+z80	fdcb12b8	?
+z80	fdcbfeb8	?
+z80	fdcb80b8	?
+z80	fdcb12b9	?
+z80	fdcbfeb9	?
+z80	fdcb80b9	?
+z80	fdcb12ba	?
+z80	fdcbfeba	?
+z80	fdcb80ba	?
+z80	fdcb12bb	?
+z80	fdcbfebb	?
+z80	fdcb80bb	?
+z80	fdcb12bc	?
+z80	fdcbfebc	?
+z80	fdcb80bc	?
+z80	fdcb12bd	?
+z80	fdcbfebd	?
+z80	fdcb80bd	?
+z80	fdcb12be	RES 7,(IY+12h)
+z80	fdcbfebe	RES 7,(IY-02h)
+z80	fdcb80be	RES 7,(IY-80h)
+z80	fdcb12bf	?
+z80	fdcbfebf	?
+z80	fdcb80bf	?
+z80	fdcb12c0	?
+z80	fdcbfec0	?
+z80	fdcb80c0	?
+z80	fdcb12c1	?
+z80	fdcbfec1	?
+z80	fdcb80c1	?
+z80	fdcb12c2	?
+z80	fdcbfec2	?
+z80	fdcb80c2	?
+z80	fdcb12c3	?
+z80	fdcbfec3	?
+z80	fdcb80c3	?
+z80	fdcb12c4	?
+z80	fdcbfec4	?
+z80	fdcb80c4	?
+z80	fdcb12c5	?
+z80	fdcbfec5	?
+z80	fdcb80c5	?
+z80	fdcb12c6	SET 0,(IY+12h)
+z80	fdcbfec6	SET 0,(IY-02h)
+z80	fdcb80c6	SET 0,(IY-80h)
+z80	fdcb12c7	?
+z80	fdcbfec7	?
+z80	fdcb80c7	?
+z80	fdcb12c8	?
+z80	fdcbfec8	?
+z80	fdcb80c8	?
+z80	fdcb12c9	?
+z80	fdcbfec9	?
+z80	fdcb80c9	?
+z80	fdcb12ca	?
+z80	fdcbfeca	?
+z80	fdcb80ca	?
+z80	fdcb12cb	?
+z80	fdcbfecb	?
+z80	fdcb80cb	?
+z80	fdcb12cc	?
+z80	fdcbfecc	?
+z80	fdcb80cc	?
+z80	fdcb12cd	?
+z80	fdcbfecd	?
+z80	fdcb80cd	?
+z80	fdcb12ce	SET 1,(IY+12h)
+z80	fdcbfece	SET 1,(IY-02h)
+z80	fdcb80ce	SET 1,(IY-80h)
+z80	fdcb12cf	?
+z80	fdcbfecf	?
+z80	fdcb80cf	?
+z80	fdcb12d0	?
+z80	fdcbfed0	?
+z80	fdcb80d0	?
+z80	fdcb12d1	?
+z80	fdcbfed1	?
+z80	fdcb80d1	?
+z80	fdcb12d2	?
+z80	fdcbfed2	?
+z80	fdcb80d2	?
+z80	fdcb12d3	?
+z80	fdcbfed3	?
+z80	fdcb80d3	?
+z80	fdcb12d4	?
+z80	fdcbfed4	?
+z80	fdcb80d4	?
+z80	fdcb12d5	?
+z80	fdcbfed5	?
+z80	fdcb80d5	?
+z80	fdcb12d6	SET 2,(IY+12h)
+z80	fdcbfed6	SET 2,(IY-02h)
+z80	fdcb80d6	SET 2,(IY-80h)
+z80	fdcb12d7	?
+z80	fdcbfed7	?
+z80	fdcb80d7	?
+z80	fdcb12d8	?
+z80	fdcbfed8	?
+z80	fdcb80d8	?
+z80	fdcb12d9	?
+z80	fdcbfed9	?
+z80	fdcb80d9	?
+z80	fdcb12da	?
+z80	fdcbfeda	?
+z80	fdcb80da	?
+z80	fdcb12db	?
+z80	fdcbfedb	?
+z80	fdcb80db	?
+z80	fdcb12dc	?
+z80	fdcbfedc	?
+z80	fdcb80dc	?
+z80	fdcb12dd	?
+z80	fdcbfedd	?
+z80	fdcb80dd	?
+z80	fdcb12de	SET 3,(IY+12h)
+z80	fdcbfede	SET 3,(IY-02h)
+z80	fdcb80de	SET 3,(IY-80h)
+z80	fdcb12df	?
+z80	fdcbfedf	?
+z80	fdcb80df	?
+z80	fdcb12e0	?
+z80	fdcbfee0	?
+z80	fdcb80e0	?
+z80	fdcb12e1	?
+z80	fdcbfee1	?
+z80	fdcb80e1	?
+z80	fdcb12e2	?
+z80	fdcbfee2	?
+z80	fdcb80e2	?
+z80	fdcb12e3	?
+z80	fdcbfee3	?
+z80	fdcb80e3	?
+z80	fdcb12e4	?
+z80	fdcbfee4	?
+z80	fdcb80e4	?
+z80	fdcb12e5	?
+z80	fdcbfee5	?
+z80	fdcb80e5	?
+z80	fdcb12e6	SET 4,(IY+12h)
+z80	fdcbfee6	SET 4,(IY-02h)
+z80	fdcb80e6	SET 4,(IY-80h)
+z80	fdcb12e7	?
+z80	fdcbfee7	?
+z80	fdcb80e7	?
+z80	fdcb12e8	?
+z80	fdcbfee8	?
+z80	fdcb80e8	?
+z80	fdcb12e9	?
+z80	fdcbfee9	?
+z80	fdcb80e9	?
+z80	fdcb12ea	?
+z80	fdcbfeea	?
+z80	fdcb80ea	?
+z80	fdcb12eb	?
+z80	fdcbfeeb	?
+z80	fdcb80eb	?
+z80	fdcb12ec	?
+z80	fdcbfeec	?
+z80	fdcb80ec	?
+z80	fdcb12ed	?
+z80	fdcbfeed	?
+z80	fdcb80ed	?
+z80	fdcb12ee	SET 5,(IY+12h)
+z80	fdcbfeee	SET 5,(IY-02h)
+z80	fdcb80ee	SET 5,(IY-80h)
+z80	fdcb12ef	?
+z80	fdcbfeef	?
+z80	fdcb80ef	?
+z80	fdcb12f0	?
+z80	fdcbfef0	?
+z80	fdcb80f0	?
+z80	fdcb12f1	?
+z80	fdcbfef1	?
+z80	fdcb80f1	?
+z80	fdcb12f2	?
+z80	fdcbfef2	?
+z80	fdcb80f2	?
+z80	fdcb12f3	?
+z80	fdcbfef3	?
+z80	fdcb80f3	?
+z80	fdcb12f4	?
+z80	fdcbfef4	?
+z80	fdcb80f4	?
+z80	fdcb12f5	?
+z80	fdcbfef5	?
+z80	fdcb80f5	?
+z80	fdcb12f6	SET 6,(IY+12h)
+z80	fdcbfef6	SET 6,(IY-02h)
+z80	fdcb80f6	SET 6,(IY-80h)
+z80	fdcb12f7	?
+z80	fdcbfef7	?
+z80	fdcb80f7	?
+z80	fdcb12f8	?
+z80	fdcbfef8	?
+z80	fdcb80f8	?
+z80	fdcb12f9	?
+z80	fdcbfef9	?
+z80	fdcb80f9	?
+z80	fdcb12fa	?
+z80	fdcbfefa	?
+z80	fdcb80fa	?
+z80	fdcb12fb	?
+z80	fdcbfefb	?
+z80	fdcb80fb	?
+z80	fdcb12fc	?
+z80	fdcbfefc	?
+z80	fdcb80fc	?
+z80	fdcb12fd	?
+z80	fdcbfefd	?
+z80	fdcb80fd	?
+z80	fdcb12fe	SET 7,(IY+12h)
+z80	fdcbfefe	SET 7,(IY-02h)
+z80	fdcb80fe	SET 7,(IY-80h)
+z80	fdcb12ff	?
+z80	fdcbfeff	?
+z80	fdcb80ff	?
+z80	dd	?
+z80	dd211205	LD IX,0512h
+z80	dd	?
+z80	dd21fe80	LD IX,80FEh
+z80	dd	?
+z80	dd2180c0	LD IX,0C080h
+z80	dd	?
+z80	fd211205	LD IY,0512h
+z80	dd	?
+z80	fd21fe80	LD IY,80FEh
+z80	dd	?
+z80	fd2180c0	LD IY,0C080h
+z80	fd	?
+z80	dd7e12	LD A,(IX+12h)
+z80	fd	?
+z80	dd7efe	LD A,(IX-02h)
+z80	fd	?
+z80	dd7e80	LD A,(IX-80h)
+z80	fd	?
+z80	ed44	NEG
+z80x	00	NOP
+z80x	011205	LD BC,0512h
+z80x	01fe80	LD BC,80FEh
+z80x	0180c0	LD BC,0C080h
+z80x	02	LD (BC),A
+z80x	03	INC BC
+z80x	04	INC B
+z80x	05	DEC B
+z80x	0612	LD B,12h
+z80x	06fe	LD B,0FEh
+z80x	0680	LD B,80h
+z80x	07	RLCA
+z80x	08	EX AF,AF'
+z80x	09	ADD HL,BC
+z80x	0a	LD A,(BC)
+z80x	0b	DEC BC
+z80x	0c	INC C
+z80x	0d	DEC C
+z80x	0e12	LD C,12h
+z80x	0efe	LD C,0FEh
+z80x	0e80	LD C,80h
+z80x	0f	RRCA
+z80x	1012	DJNZ 0836h
+z80x	10fe	DJNZ 0824h
+z80x	1080	DJNZ 07A8h
+z80x	111205	LD DE,0512h
+z80x	11fe80	LD DE,80FEh
+z80x	1180c0	LD DE,0C080h
+z80x	12	LD (DE),A
+z80x	13	INC DE
+z80x	14	INC D
+z80x	15	DEC D
+z80x	1612	LD D,12h
+z80x	16fe	LD D,0FEh
+z80x	1680	LD D,80h
+z80x	17	RLA
+z80x	1812	JR 0850h
+z80x	18fe	JR 083Eh
+z80x	1880	JR 07C2h
+z80x	19	ADD HL,DE
+z80x	1a	LD A,(DE)
+z80x	1b	DEC DE
+z80x	1c	INC E
+z80x	1d	DEC E
+z80x	1e12	LD E,12h
+z80x	1efe	LD E,0FEh
+z80x	1e80	LD E,80h
+z80x	1f	RRA
+z80x	2012	JR NZ,0862h
+z80x	20fe	JR NZ,0850h
+z80x	2080	JR NZ,07D4h
+z80x	211205	LD HL,0512h
+z80x	21fe80	LD HL,80FEh
+z80x	2180c0	LD HL,0C080h
+z80x	221205	LD (0512h),HL
+z80x	22fe80	LD (80FEh),HL
+z80x	2280c0	LD (0C080h),HL
+z80x	23	INC HL
+z80x	24	INC H
+z80x	25	DEC H
+z80x	2612	LD H,12h
+z80x	26fe	LD H,0FEh
+z80x	2680	LD H,80h
+z80x	27	DAA
+z80x	2812	JR Z,0884h
+z80x	28fe	JR Z,0872h
+z80x	2880	JR Z,07F6h
+z80x	29	ADD HL,HL
+z80x	2a1205	LD HL,(0512h)
+z80x	2afe80	LD HL,(80FEh)
+z80x	2a80c0	LD HL,(0C080h)
+z80x	2b	DEC HL
+z80x	2c	INC L
+z80x	2d	DEC L
+z80x	2e12	LD L,12h
+z80x	2efe	LD L,0FEh
+z80x	2e80	LD L,80h
+z80x	2f	CPL
+z80x	3012	JR NC,089Eh
+z80x	30fe	JR NC,088Ch
+z80x	3080	JR NC,0810h
+z80x	311205	LD SP,0512h
+z80x	31fe80	LD SP,80FEh
+z80x	3180c0	LD SP,0C080h
+z80x	321205	LD (0512h),A
+z80x	32fe80	LD (80FEh),A
+z80x	3280c0	LD (0C080h),A
+z80x	33	INC SP
+z80x	34	INC (HL)
+z80x	35	DEC (HL)
+z80x	3612	LD (HL),12h
+z80x	36fe	LD (HL),0FEh
+z80x	3680	LD (HL),80h
+z80x	37	SCF
+z80x	3812	JR C,08C0h
+z80x	38fe	JR C,08AEh
+z80x	3880	JR C,0832h
+z80x	39	ADD HL,SP
+z80x	3a1205	LD A,(0512h)
+z80x	3afe80	LD A,(80FEh)
+z80x	3a80c0	LD A,(0C080h)
+z80x	3b	DEC SP
+z80x	3c	INC A
+z80x	3d	DEC A
+z80x	3e12	LD A,12h
+z80x	3efe	LD A,0FEh
+z80x	3e80	LD A,80h
+z80x	3f	CCF
+z80x	40	LD B,B
+z80x	41	LD B,C
+z80x	42	LD B,D
+z80x	43	LD B,E
+z80x	44	LD B,H
+z80x	45	LD B,L
+z80x	46	LD B,(HL)
+z80x	47	LD B,A
+z80x	48	LD C,B
+z80x	49	LD C,C
+z80x	4a	LD C,D
+z80x	4b	LD C,E
+z80x	4c	LD C,H
+z80x	4d	LD C,L
+z80x	4e	LD C,(HL)
+z80x	4f	LD C,A
+z80x	50	LD D,B
+z80x	51	LD D,C
+z80x	52	LD D,D
+z80x	53	LD D,E
+z80x	54	LD D,H
+z80x	55	LD D,L
+z80x	56	LD D,(HL)
+z80x	57	LD D,A
+z80x	58	LD E,B
+z80x	59	LD E,C
+z80x	5a	LD E,D
+z80x	5b	LD E,E
+z80x	5c	LD E,H
+z80x	5d	LD E,L
+z80x	5e	LD E,(HL)
+z80x	5f	LD E,A
+z80x	60	LD H,B
+z80x	61	LD H,C
+z80x	62	LD H,D
+z80x	63	LD H,E
+z80x	64	LD H,H
+z80x	65	LD H,L
+z80x	66	LD H,(HL)
+z80x	67	LD H,A
+z80x	68	LD L,B
+z80x	69	LD L,C
+z80x	6a	LD L,D
+z80x	6b	LD L,E
+z80x	6c	LD L,H
+z80x	6d	LD L,L
+z80x	6e	LD L,(HL)
+z80x	6f	LD L,A
+z80x	70	LD (HL),B
+z80x	71	LD (HL),C
+z80x	72	LD (HL),D
+z80x	73	LD (HL),E
+z80x	74	LD (HL),H
+z80x	75	LD (HL),L
+z80x	76	HALT
+z80x	77	LD (HL),A
+z80x	78	LD A,B
+z80x	79	LD A,C
+z80x	7a	LD A,D
+z80x	7b	LD A,E
+z80x	7c	LD A,H
+z80x	7d	LD A,L
+z80x	7e	LD A,(HL)
+z80x	7f	LD A,A
+z80x	80	ADD A,B
+z80x	81	ADD A,C
+z80x	82	ADD A,D
+z80x	83	ADD A,E
+z80x	84	ADD A,H
+z80x	85	ADD A,L
+z80x	86	ADD A,(HL)
+z80x	87	ADD A,A
+z80x	88	ADC A,B
+z80x	89	ADC A,C
+z80x	8a	ADC A,D
+z80x	8b	ADC A,E
+z80x	8c	ADC A,H
+z80x	8d	ADC A,L
+z80x	8e	ADC A,(HL)
+z80x	8f	ADC A,A
+z80x	90	SUB B
+z80x	91	SUB C
+z80x	92	SUB D
+z80x	93	SUB E
+z80x	94	SUB H
+z80x	95	SUB L
+z80x	96	SUB (HL)
+z80x	97	SUB A
+z80x	98	SBC A,B
+z80x	99	SBC A,C
+z80x	9a	SBC A,D
+z80x	9b	SBC A,E
+z80x	9c	SBC A,H
+z80x	9d	SBC A,L
+z80x	9e	SBC A,(HL)
+z80x	9f	SBC A,A
+z80x	a0	AND B
+z80x	a1	AND C
+z80x	a2	AND D
+z80x	a3	AND E
+z80x	a4	AND H
+z80x	a5	AND L
+z80x	a6	AND (HL)
+z80x	a7	AND A
+z80x	a8	XOR B
+z80x	a9	XOR C
+z80x	aa	XOR D
+z80x	ab	XOR E
+z80x	ac	XOR H
+z80x	ad	XOR L
+z80x	ae	XOR (HL)
+z80x	af	XOR A
+z80x	b0	OR B
+z80x	b1	OR C
+z80x	b2	OR D
+z80x	b3	OR E
+z80x	b4	OR H
+z80x	b5	OR L
+z80x	b6	OR (HL)
+z80x	b7	OR A
+z80x	b8	CP B
+z80x	b9	CP C
+z80x	ba	CP D
+z80x	bb	CP E
+z80x	bc	CP H
+z80x	bd	CP L
+z80x	be	CP (HL)
+z80x	bf	CP A
+z80x	c0	RET NZ
+z80x	c1	POP BC
+z80x	c21205	JP NZ,0512h
+z80x	c2fe80	JP NZ,80FEh
+z80x	c280c0	JP NZ,0C080h
+z80x	c31205	JP 0512h
+z80x	c3fe80	JP 80FEh
+z80x	c380c0	JP 0C080h
+z80x	c41205	CALL NZ,0512h
+z80x	c4fe80	CALL NZ,80FEh
+z80x	c480c0	CALL NZ,0C080h
+z80x	c5	PUSH BC
+z80x	c612	ADD A,12h
+z80x	c6fe	ADD A,0FEh
+z80x	c680	ADD A,80h
+z80x	c7	RST 00h
+z80x	c8	RET Z
+z80x	c9	RET
+z80x	ca1205	JP Z,0512h
+z80x	cafe80	JP Z,80FEh
+z80x	ca80c0	JP Z,0C080h
+z80x	cc1205	CALL Z,0512h
+z80x	ccfe80	CALL Z,80FEh
+z80x	cc80c0	CALL Z,0C080h
+z80x	cd1205	CALL 0512h
+z80x	cdfe80	CALL 80FEh
+z80x	cd80c0	CALL 0C080h
+z80x	ce12	ADC A,12h
+z80x	cefe	ADC A,0FEh
+z80x	ce80	ADC A,80h
+z80x	cf	RST 08h
+z80x	d0	RET NC
+z80x	d1	POP DE
+z80x	d21205	JP NC,0512h
+z80x	d2fe80	JP NC,80FEh
+z80x	d280c0	JP NC,0C080h
+z80x	d312	OUT (12h),A
+z80x	d3fe	OUT (0FEh),A
+z80x	d380	OUT (80h),A
+z80x	d41205	CALL NC,0512h
+z80x	d4fe80	CALL NC,80FEh
+z80x	d480c0	CALL NC,0C080h
+z80x	d5	PUSH DE
+z80x	d612	SUB 12h
+z80x	d6fe	SUB 0FEh
+z80x	d680	SUB 80h
+z80x	d7	RST 10h
+z80x	d8	RET C
+z80x	d9	EXX
+z80x	da1205	JP C,0512h
+z80x	dafe80	JP C,80FEh
+z80x	da80c0	JP C,0C080h
+z80x	db12	IN A,(12h)
+z80x	dbfe	IN A,(0FEh)
+z80x	db80	IN A,(80h)
+z80x	dc1205	CALL C,0512h
+z80x	dcfe80	CALL C,80FEh
+z80x	dc80c0	CALL C,0C080h
+z80x	de12	SBC A,12h
+z80x	defe	SBC A,0FEh
+z80x	de80	SBC A,80h
+z80x	df	RST 18h
+z80x	e0	RET PO
+z80x	e1	POP HL
+z80x	e21205	JP PO,0512h
+z80x	e2fe80	JP PO,80FEh
+z80x	e280c0	JP PO,0C080h
+z80x	e3	EX (SP),HL
+z80x	e41205	CALL PO,0512h
+z80x	e4fe80	CALL PO,80FEh
+z80x	e480c0	CALL PO,0C080h
+z80x	e5	PUSH HL
+z80x	e612	AND 12h
+z80x	e6fe	AND 0FEh
+z80x	e680	AND 80h
+z80x	e7	RST 20h
+z80x	e8	RET PE
+z80x	e9	JP (HL)
+z80x	ea1205	JP PE,0512h
+z80x	eafe80	JP PE,80FEh
+z80x	ea80c0	JP PE,0C080h
+z80x	eb	EX DE,HL
+z80x	ec1205	CALL PE,0512h
+z80x	ecfe80	CALL PE,80FEh
+z80x	ec80c0	CALL PE,0C080h
+z80x	ee12	XOR 12h
+z80x	eefe	XOR 0FEh
+z80x	ee80	XOR 80h
+z80x	ef	RST 28h
+z80x	f0	RET P
+z80x	f1	POP AF
+z80x	f21205	JP P,0512h
+z80x	f2fe80	JP P,80FEh
+z80x	f280c0	JP P,0C080h
+z80x	f3	DI
+z80x	f41205	CALL P,0512h
+z80x	f4fe80	CALL P,80FEh
+z80x	f480c0	CALL P,0C080h
+z80x	f5	PUSH AF
+z80x	f612	OR 12h
+z80x	f6fe	OR 0FEh
+z80x	f680	OR 80h
+z80x	f7	RST 30h
+z80x	f8	RET M
+z80x	f9	LD SP,HL
+z80x	fa1205	JP M,0512h
+z80x	fafe80	JP M,80FEh
+z80x	fa80c0	JP M,0C080h
+z80x	fb	EI
+z80x	fc1205	CALL M,0512h
+z80x	fcfe80	CALL M,80FEh
+z80x	fc80c0	CALL M,0C080h
+z80x	fe12	CP 12h
+z80x	fefe	CP 0FEh
+z80x	fe80	CP 80h
+z80x	ff	RST 38h
+z80x	cb00	RLC B
+z80x	cb01	RLC C
+z80x	cb02	RLC D
+z80x	cb03	RLC E
+z80x	cb04	RLC H
+z80x	cb05	RLC L
+z80x	cb06	RLC (HL)
+z80x	cb07	RLC A
+z80x	cb08	RRC B
+z80x	cb09	RRC C
+z80x	cb0a	RRC D
+z80x	cb0b	RRC E
+z80x	cb0c	RRC H
+z80x	cb0d	RRC L
+z80x	cb0e	RRC (HL)
+z80x	cb0f	RRC A
+z80x	cb10	RL B
+z80x	cb11	RL C
+z80x	cb12	RL D
+z80x	cb13	RL E
+z80x	cb14	RL H
+z80x	cb15	RL L
+z80x	cb16	RL (HL)
+z80x	cb17	RL A
+z80x	cb18	RR B
+z80x	cb19	RR C
+z80x	cb1a	RR D
+z80x	cb1b	RR E
+z80x	cb1c	RR H
+z80x	cb1d	RR L
+z80x	cb1e	RR (HL)
+z80x	cb1f	RR A
+z80x	cb20	SLA B
+z80x	cb21	SLA C
+z80x	cb22	SLA D
+z80x	cb23	SLA E
+z80x	cb24	SLA H
+z80x	cb25	SLA L
+z80x	cb26	SLA (HL)
+z80x	cb27	SLA A
+z80x	cb28	SRA B
+z80x	cb29	SRA C
+z80x	cb2a	SRA D
+z80x	cb2b	SRA E
+z80x	cb2c	SRA H
+z80x	cb2d	SRA L
+z80x	cb2e	SRA (HL)
+z80x	cb2f	SRA A
+z80x	cb30	SLL B
+z80x	cb31	SLL C
+z80x	cb32	SLL D
+z80x	cb33	SLL E
+z80x	cb34	SLL H
+z80x	cb35	SLL L
+z80x	cb36	SLL (HL)
+z80x	cb37	SLL A
+z80x	cb38	SRL B
+z80x	cb39	SRL C
+z80x	cb3a	SRL D
+z80x	cb3b	SRL E
+z80x	cb3c	SRL H
+z80x	cb3d	SRL L
+z80x	cb3e	SRL (HL)
+z80x	cb3f	SRL A
+z80x	cb40	BIT 0,B
+z80x	cb41	BIT 0,C
+z80x	cb42	BIT 0,D
+z80x	cb43	BIT 0,E
+z80x	cb44	BIT 0,H
+z80x	cb45	BIT 0,L
+z80x	cb46	BIT 0,(HL)
+z80x	cb47	BIT 0,A
+z80x	cb48	BIT 1,B
+z80x	cb49	BIT 1,C
+z80x	cb4a	BIT 1,D
+z80x	cb4b	BIT 1,E
+z80x	cb4c	BIT 1,H
+z80x	cb4d	BIT 1,L
+z80x	cb4e	BIT 1,(HL)
+z80x	cb4f	BIT 1,A
+z80x	cb50	BIT 2,B
+z80x	cb51	BIT 2,C
+z80x	cb52	BIT 2,D
+z80x	cb53	BIT 2,E
+z80x	cb54	BIT 2,H
+z80x	cb55	BIT 2,L
+z80x	cb56	BIT 2,(HL)
+z80x	cb57	BIT 2,A
+z80x	cb58	BIT 3,B
+z80x	cb59	BIT 3,C
+z80x	cb5a	BIT 3,D
+z80x	cb5b	BIT 3,E
+z80x	cb5c	BIT 3,H
+z80x	cb5d	BIT 3,L
+z80x	cb5e	BIT 3,(HL)
+z80x	cb5f	BIT 3,A
+z80x	cb60	BIT 4,B
+z80x	cb61	BIT 4,C
+z80x	cb62	BIT 4,D
+z80x	cb63	BIT 4,E
+z80x	cb64	BIT 4,H
+z80x	cb65	BIT 4,L
+z80x	cb66	BIT 4,(HL)
+z80x	cb67	BIT 4,A
+z80x	cb68	BIT 5,B
+z80x	cb69	BIT 5,C
+z80x	cb6a	BIT 5,D
+z80x	cb6b	BIT 5,E
+z80x	cb6c	BIT 5,H
+z80x	cb6d	BIT 5,L
+z80x	cb6e	BIT 5,(HL)
+z80x	cb6f	BIT 5,A
+z80x	cb70	BIT 6,B
+z80x	cb71	BIT 6,C
+z80x	cb72	BIT 6,D
+z80x	cb73	BIT 6,E
+z80x	cb74	BIT 6,H
+z80x	cb75	BIT 6,L
+z80x	cb76	BIT 6,(HL)
+z80x	cb77	BIT 6,A
+z80x	cb78	BIT 7,B
+z80x	cb79	BIT 7,C
+z80x	cb7a	BIT 7,D
+z80x	cb7b	BIT 7,E
+z80x	cb7c	BIT 7,H
+z80x	cb7d	BIT 7,L
+z80x	cb7e	BIT 7,(HL)
+z80x	cb7f	BIT 7,A
+z80x	cb80	RES 0,B
+z80x	cb81	RES 0,C
+z80x	cb82	RES 0,D
+z80x	cb83	RES 0,E
+z80x	cb84	RES 0,H
+z80x	cb85	RES 0,L
+z80x	cb86	RES 0,(HL)
+z80x	cb87	RES 0,A
+z80x	cb88	RES 1,B
+z80x	cb89	RES 1,C
+z80x	cb8a	RES 1,D
+z80x	cb8b	RES 1,E
+z80x	cb8c	RES 1,H
+z80x	cb8d	RES 1,L
+z80x	cb8e	RES 1,(HL)
+z80x	cb8f	RES 1,A
+z80x	cb90	RES 2,B
+z80x	cb91	RES 2,C
+z80x	cb92	RES 2,D
+z80x	cb93	RES 2,E
+z80x	cb94	RES 2,H
+z80x	cb95	RES 2,L
+z80x	cb96	RES 2,(HL)
+z80x	cb97	RES 2,A
+z80x	cb98	RES 3,B
+z80x	cb99	RES 3,C
+z80x	cb9a	RES 3,D
+z80x	cb9b	RES 3,E
+z80x	cb9c	RES 3,H
+z80x	cb9d	RES 3,L
+z80x	cb9e	RES 3,(HL)
+z80x	cb9f	RES 3,A
+z80x	cba0	RES 4,B
+z80x	cba1	RES 4,C
+z80x	cba2	RES 4,D
+z80x	cba3	RES 4,E
+z80x	cba4	RES 4,H
+z80x	cba5	RES 4,L
+z80x	cba6	RES 4,(HL)
+z80x	cba7	RES 4,A
+z80x	cba8	RES 5,B
+z80x	cba9	RES 5,C
+z80x	cbaa	RES 5,D
+z80x	cbab	RES 5,E
+z80x	cbac	RES 5,H
+z80x	cbad	RES 5,L
+z80x	cbae	RES 5,(HL)
+z80x	cbaf	RES 5,A
+z80x	cbb0	RES 6,B
+z80x	cbb1	RES 6,C
+z80x	cbb2	RES 6,D
+z80x	cbb3	RES 6,E
+z80x	cbb4	RES 6,H
+z80x	cbb5	RES 6,L
+z80x	cbb6	RES 6,(HL)
+z80x	cbb7	RES 6,A
+z80x	cbb8	RES 7,B
+z80x	cbb9	RES 7,C
+z80x	cbba	RES 7,D
+z80x	cbbb	RES 7,E
+z80x	cbbc	RES 7,H
+z80x	cbbd	RES 7,L
+z80x	cbbe	RES 7,(HL)
+z80x	cbbf	RES 7,A
+z80x	cbc0	SET 0,B
+z80x	cbc1	SET 0,C
+z80x	cbc2	SET 0,D
+z80x	cbc3	SET 0,E
+z80x	cbc4	SET 0,H
+z80x	cbc5	SET 0,L
+z80x	cbc6	SET 0,(HL)
+z80x	cbc7	SET 0,A
+z80x	cbc8	SET 1,B
+z80x	cbc9	SET 1,C
+z80x	cbca	SET 1,D
+z80x	cbcb	SET 1,E
+z80x	cbcc	SET 1,H
+z80x	cbcd	SET 1,L
+z80x	cbce	SET 1,(HL)
+z80x	cbcf	SET 1,A
+z80x	cbd0	SET 2,B
+z80x	cbd1	SET 2,C
+z80x	cbd2	SET 2,D
+z80x	cbd3	SET 2,E
+z80x	cbd4	SET 2,H
+z80x	cbd5	SET 2,L
+z80x	cbd6	SET 2,(HL)
+z80x	cbd7	SET 2,A
+z80x	cbd8	SET 3,B
+z80x	cbd9	SET 3,C
+z80x	cbda	SET 3,D
+z80x	cbdb	SET 3,E
+z80x	cbdc	SET 3,H
+z80x	cbdd	SET 3,L
+z80x	cbde	SET 3,(HL)
+z80x	cbdf	SET 3,A
+z80x	cbe0	SET 4,B
+z80x	cbe1	SET 4,C
+z80x	cbe2	SET 4,D
+z80x	cbe3	SET 4,E
+z80x	cbe4	SET 4,H
+z80x	cbe5	SET 4,L
+z80x	cbe6	SET 4,(HL)
+z80x	cbe7	SET 4,A
+z80x	cbe8	SET 5,B
+z80x	cbe9	SET 5,C
+z80x	cbea	SET 5,D
+z80x	cbeb	SET 5,E
+z80x	cbec	SET 5,H
+z80x	cbed	SET 5,L
+z80x	cbee	SET 5,(HL)
+z80x	cbef	SET 5,A
+z80x	cbf0	SET 6,B
+z80x	cbf1	SET 6,C
+z80x	cbf2	SET 6,D
+z80x	cbf3	SET 6,E
+z80x	cbf4	SET 6,H
+z80x	cbf5	SET 6,L
+z80x	cbf6	SET 6,(HL)
+z80x	cbf7	SET 6,A
+z80x	cbf8	SET 7,B
+z80x	cbf9	SET 7,C
+z80x	cbfa	SET 7,D
+z80x	cbfb	SET 7,E
+z80x	cbfc	SET 7,H
+z80x	cbfd	SET 7,L
+z80x	cbfe	SET 7,(HL)
+z80x	cbff	SET 7,A
+z80x	ed00	?
+z80x	ed01	?
+z80x	ed02	?
+z80x	ed03	?
+z80x	ed04	?
+z80x	ed05	?
+z80x	ed06	?
+z80x	ed07	?
+z80x	ed08	?
+z80x	ed09	?
+z80x	ed0a	?
+z80x	ed0b	?
+z80x	ed0c	?
+z80x	ed0d	?
+z80x	ed0e	?
+z80x	ed0f	?
+z80x	ed10	?
+z80x	ed11	?
+z80x	ed12	?
+z80x	ed13	?
+z80x	ed14	?
+z80x	ed15	?
+z80x	ed16	?
+z80x	ed17	?
+z80x	ed18	?
+z80x	ed19	?
+z80x	ed1a	?
+z80x	ed1b	?
+z80x	ed1c	?
+z80x	ed1d	?
+z80x	ed1e	?
+z80x	ed1f	?
+z80x	ed20	?
+z80x	ed21	?
+z80x	ed22	?
+z80x	ed23	?
+z80x	ed24	?
+z80x	ed25	?
+z80x	ed26	?
+z80x	ed27	?
+z80x	ed28	?
+z80x	ed29	?
+z80x	ed2a	?
+z80x	ed2b	?
+z80x	ed2c	?
+z80x	ed2d	?
+z80x	ed2e	?
+z80x	ed2f	?
+z80x	ed30	?
+z80x	ed31	?
+z80x	ed32	?
+z80x	ed33	?
+z80x	ed34	?
+z80x	ed35	?
+z80x	ed36	?
+z80x	ed37	?
+z80x	ed38	?
+z80x	ed39	?
+z80x	ed3a	?
+z80x	ed3b	?
+z80x	ed3c	?
+z80x	ed3d	?
+z80x	ed3e	?
+z80x	ed3f	?
+z80x	ed40	IN B,(C)
+z80x	ed41	OUT (C),B
+z80x	ed42	SBC HL,BC
+z80x	ed431205	LD (0512h),BC
+z80x	ed43fe80	LD (80FEh),BC
+z80x	ed4380c0	LD (0C080h),BC
+z80x	ed44	NEG
+z80x	ed45	RETN
+z80x	ed46	IM 0
+z80x	ed47	LD I,A
+z80x	ed48	IN C,(C)
+z80x	ed49	OUT (C),C
+z80x	ed4a	ADC HL,BC
+z80x	ed4b1205	LD BC,(0512h)
+z80x	ed4bfe80	LD BC,(80FEh)
+z80x	ed4b80c0	LD BC,(0C080h)
+z80x	ed4c	NEG
+z80x	ed4d	RETI
+z80x	ed4e	IM 0
+z80x	ed4f	LD R,A
+z80x	ed50	IN D,(C)
+z80x	ed51	OUT (C),D
+z80x	ed52	SBC HL,DE
+z80x	ed531205	LD (0512h),DE
+z80x	ed53fe80	LD (80FEh),DE
+z80x	ed5380c0	LD (0C080h),DE
+z80x	ed54	NEG
+z80x	ed55	RETN
+z80x	ed56	IM 1
+z80x	ed57	LD A,I
+z80x	ed58	IN E,(C)
+z80x	ed59	OUT (C),E
+z80x	ed5a	ADC HL,DE
+z80x	ed5b1205	LD DE,(0512h)
+z80x	ed5bfe80	LD DE,(80FEh)
+z80x	ed5b80c0	LD DE,(0C080h)
+z80x	ed5c	NEG
+z80x	ed5d	RETN
+z80x	ed5e	IM 2
+z80x	ed5f	LD A,R
+z80x	ed60	IN H,(C)
+z80x	ed61	OUT (C),H
+z80x	ed62	SBC HL,HL
+z80x	ed631205	LD (0512h),HL
+z80x	ed63fe80	LD (80FEh),HL
+z80x	ed6380c0	LD (0C080h),HL
+z80x	ed64	NEG
+z80x	ed65	RETN
+z80x	ed66	IM 0
+z80x	ed67	RRD
+z80x	ed68	IN L,(C)
+z80x	ed69	OUT (C),L
+z80x	ed6a	ADC HL,HL
+z80x	ed6b1205	LD HL,(0512h)
+z80x	ed6bfe80	LD HL,(80FEh)
+z80x	ed6b80c0	LD HL,(0C080h)
+z80x	ed6c	NEG
+z80x	ed6d	RETN
+z80x	ed6e	IM 0
+z80x	ed6f	RLD
+z80x	ed70	IN F,(C)
+z80x	ed71	OUT (C),0
+z80x	ed72	SBC HL,SP
+z80x	ed731205	LD (0512h),SP
+z80x	ed73fe80	LD (80FEh),SP
+z80x	ed7380c0	LD (0C080h),SP
+z80x	ed74	NEG
+z80x	ed75	RETN
+z80x	ed76	IM 1
+z80x	ed77	?
+z80x	ed78	IN A,(C)
+z80x	ed79	OUT (C),A
+z80x	ed7a	ADC HL,SP
+z80x	ed7b1205	LD SP,(0512h)
+z80x	ed7bfe80	LD SP,(80FEh)
+z80x	ed7b80c0	LD SP,(0C080h)
+z80x	ed7c	NEG
+z80x	ed7d	RETN
+z80x	ed7e	IM 2
+z80x	ed7f	?
+z80x	ed80	?
+z80x	ed81	?
+z80x	ed82	?
+z80x	ed83	?
+z80x	ed84	?
+z80x	ed85	?
+z80x	ed86	?
+z80x	ed87	?
+z80x	ed88	?
+z80x	ed89	?
+z80x	ed8a	?
+z80x	ed8b	?
+z80x	ed8c	?
+z80x	ed8d	?
+z80x	ed8e	?
+z80x	ed8f	?
+z80x	ed90	?
+z80x	ed91	?
+z80x	ed92	?
+z80x	ed93	?
+z80x	ed94	?
+z80x	ed95	?
+z80x	ed96	?
+z80x	ed97	?
+z80x	ed98	?
+z80x	ed99	?
+z80x	ed9a	?
+z80x	ed9b	?
+z80x	ed9c	?
+z80x	ed9d	?
+z80x	ed9e	?
+z80x	ed9f	?
+z80x	eda0	LDI
+z80x	eda1	CPI
+z80x	eda2	INI
+z80x	eda3	OUTI
+z80x	eda4	?
+z80x	eda5	?
+z80x	eda6	?
+z80x	eda7	?
+z80x	eda8	LDD
+z80x	eda9	CPD
+z80x	edaa	IND
+z80x	edab	OUTD
+z80x	edac	?
+z80x	edad	?
+z80x	edae	?
+z80x	edaf	?
+z80x	edb0	LDIR
+z80x	edb1	CPIR
+z80x	edb2	INIR
+z80x	edb3	OTIR
+z80x	edb4	?
+z80x	edb5	?
+z80x	edb6	?
+z80x	edb7	?
+z80x	edb8	LDDR
+z80x	edb9	CPDR
+z80x	edba	INDR
+z80x	edbb	OTDR
+z80x	edbc	?
+z80x	edbd	?
+z80x	edbe	?
+z80x	edbf	?
+z80x	edc0	?
+z80x	edc1	?
+z80x	edc2	?
+z80x	edc3	?
+z80x	edc4	?
+z80x	edc5	?
+z80x	edc6	?
+z80x	edc7	?
+z80x	edc8	?
+z80x	edc9	?
+z80x	edca	?
+z80x	edcc	?
+z80x	edcd	?
+z80x	edce	?
+z80x	edcf	?
+z80x	edd0	?
+z80x	edd1	?
+z80x	edd2	?
+z80x	edd3	?
+z80x	edd4	?
+z80x	edd5	?
+z80x	edd6	?
+z80x	edd7	?
+z80x	edd8	?
+z80x	edd9	?
+z80x	edda	?
+z80x	eddb	?
+z80x	eddc	?
+z80x	edde	?
+z80x	eddf	?
+z80x	ede0	?
+z80x	ede1	?
+z80x	ede2	?
+z80x	ede3	?
+z80x	ede4	?
+z80x	ede5	?
+z80x	ede6	?
+z80x	ede7	?
+z80x	ede8	?
+z80x	ede9	?
+z80x	edea	?
+z80x	edeb	?
+z80x	edec	?
+z80x	edee	?
+z80x	edef	?
+z80x	edf0	?
+z80x	edf1	?
+z80x	edf2	?
+z80x	edf3	?
+z80x	edf4	?
+z80x	edf5	?
+z80x	edf6	?
+z80x	edf7	?
+z80x	edf8	?
+z80x	edf9	?
+z80x	edfa	?
+z80x	edfb	?
+z80x	edfc	?
+z80x	edfe	?
+z80x	edff	?
+z80x	dd	?
+z80x	00	NOP
+z80x	dd	?
+z80x	011205	LD BC,0512h
+z80x	dd	?
+z80x	01fe80	LD BC,80FEh
+z80x	dd	?
+z80x	0180c0	LD BC,0C080h
+z80x	dd	?
+z80x	02	LD (BC),A
+z80x	dd	?
+z80x	03	INC BC
+z80x	dd	?
+z80x	04	INC B
+z80x	dd	?
+z80x	05	DEC B
+z80x	dd	?
+z80x	0612	LD B,12h
+z80x	dd	?
+z80x	06fe	LD B,0FEh
+z80x	dd	?
+z80x	0680	LD B,80h
+z80x	dd	?
+z80x	07	RLCA
+z80x	dd	?
+z80x	08	EX AF,AF'
+z80x	dd09	ADD IX,BC
+z80x	dd	?
+z80x	0a	LD A,(BC)
+z80x	dd	?
+z80x	0b	DEC BC
+z80x	dd	?
+z80x	0c	INC C
+z80x	dd	?
+z80x	0d	DEC C
+z80x	dd	?
+z80x	0e12	LD C,12h
+z80x	dd	?
+z80x	0efe	LD C,0FEh
+z80x	dd	?
+z80x	0e80	LD C,80h
+z80x	dd	?
+z80x	0f	RRCA
+z80x	dd	?
+z80x	1012	DJNZ 0ED9h
+z80x	dd	?
+z80x	10fe	DJNZ 0EC8h
+z80x	dd	?
+z80x	1080	DJNZ 0E4Dh
+z80x	dd	?
+z80x	111205	LD DE,0512h
+z80x	dd	?
+z80x	11fe80	LD DE,80FEh
+z80x	dd	?
+z80x	1180c0	LD DE,0C080h
+z80x	dd	?
+z80x	12	LD (DE),A
+z80x	dd	?
+z80x	13	INC DE
+z80x	dd	?
+z80x	14	INC D
+z80x	dd	?
+z80x	15	DEC D
+z80x	dd	?
+z80x	1612	LD D,12h
+z80x	dd	?
+z80x	16fe	LD D,0FEh
+z80x	dd	?
+z80x	1680	LD D,80h
+z80x	dd	?
+z80x	17	RLA
+z80x	dd	?
+z80x	1812	JR 0F01h
+z80x	dd	?
+z80x	18fe	JR 0EF0h
+z80x	dd	?
+z80x	1880	JR 0E75h
+z80x	dd19	ADD IX,DE
+z80x	dd	?
+z80x	1a	LD A,(DE)
+z80x	dd	?
+z80x	1b	DEC DE
+z80x	dd	?
+z80x	1c	INC E
+z80x	dd	?
+z80x	1d	DEC E
+z80x	dd	?
+z80x	1e12	LD E,12h
+z80x	dd	?
+z80x	1efe	LD E,0FEh
+z80x	dd	?
+z80x	1e80	LD E,80h
+z80x	dd	?
+z80x	1f	RRA
+z80x	dd	?
+z80x	2012	JR NZ,0F1Fh
+z80x	dd	?
+z80x	20fe	JR NZ,0F0Eh
+z80x	dd	?
+z80x	2080	JR NZ,0E93h
+z80x	dd211205	LD IX,0512h
+z80x	dd21fe80	LD IX,80FEh
+z80x	dd2180c0	LD IX,0C080h
+z80x	dd221205	LD (0512h),IX
+z80x	dd22fe80	LD (80FEh),IX
+z80x	dd2280c0	LD (0C080h),IX
+z80x	dd23	INC IX
+z80x	dd24	INC IXH
+z80x	dd25	DEC IXH
+z80x	dd2612	LD IXH,12h
+z80x	dd26fe	LD IXH,0FEh
+z80x	dd2680	LD IXH,80h
+z80x	dd	?
+z80x	27	DAA
+z80x	dd	?
+z80x	2812	JR Z,0F51h
+z80x	dd	?
+z80x	28fe	JR Z,0F40h
+z80x	dd	?
+z80x	2880	JR Z,0EC5h
+z80x	dd29	ADD IX,IX
+z80x	dd2a1205	LD IX,(0512h)
+z80x	dd2afe80	LD IX,(80FEh)
+z80x	dd2a80c0	LD IX,(0C080h)
+z80x	dd2b	DEC IX
+z80x	dd2c	INC IXL
+z80x	dd2d	DEC IXL
+z80x	dd2e12	LD IXL,12h
+z80x	dd2efe	LD IXL,0FEh
+z80x	dd2e80	LD IXL,80h
+z80x	dd	?
+z80x	2f	CPL
+z80x	dd	?
+z80x	3012	JR NC,0F79h
+z80x	dd	?
+z80x	30fe	JR NC,0F68h
+z80x	dd	?
+z80x	3080	JR NC,0EEDh
+z80x	dd	?
+z80x	311205	LD SP,0512h
+z80x	dd	?
+z80x	31fe80	LD SP,80FEh
+z80x	dd	?
+z80x	3180c0	LD SP,0C080h
+z80x	dd	?
+z80x	321205	LD (0512h),A
+z80x	dd	?
+z80x	32fe80	LD (80FEh),A
+z80x	dd	?
+z80x	3280c0	LD (0C080h),A
+z80x	dd	?
+z80x	33	INC SP
+z80x	dd3412	INC (IX+12h)
+z80x	dd34fe	INC (IX-02h)
+z80x	dd3480	INC (IX-80h)
+z80x	dd3512	DEC (IX+12h)
+z80x	dd35fe	DEC (IX-02h)
+z80x	dd3580	DEC (IX-80h)
+z80x	dd361205	LD (IX+12h),05h
+z80x	dd36fe80	LD (IX-02h),80h
+z80x	dd3680c0	LD (IX-80h),0C0h
+z80x	dd	?
+z80x	37	SCF
+z80x	dd	?
+z80x	3812	JR C,0FBCh
+z80x	dd	?
+z80x	38fe	JR C,0FABh
+z80x	dd	?
+z80x	3880	JR C,0F30h
+z80x	dd39	ADD IX,SP
+z80x	dd	?
+z80x	3a1205	LD A,(0512h)
+z80x	dd	?
+z80x	3afe80	LD A,(80FEh)
+z80x	dd	?
+z80x	3a80c0	LD A,(0C080h)
+z80x	dd	?
+z80x	3b	DEC SP
+z80x	dd	?
+z80x	3c	INC A
+z80x	dd	?
+z80x	3d	DEC A
+z80x	dd	?
+z80x	3e12	LD A,12h
+z80x	dd	?
+z80x	3efe	LD A,0FEh
+z80x	dd	?
+z80x	3e80	LD A,80h
+z80x	dd	?
+z80x	3f	CCF
+z80x	dd	?
+z80x	40	LD B,B
+z80x	dd	?
+z80x	41	LD B,C
+z80x	dd	?
+z80x	42	LD B,D
+z80x	dd	?
+z80x	43	LD B,E
+z80x	dd44	LD B,IXH
+z80x	dd45	LD B,IXL
+z80x	dd4612	LD B,(IX+12h)
+z80x	dd46fe	LD B,(IX-02h)
+z80x	dd4680	LD B,(IX-80h)
+z80x	dd	?
+z80x	47	LD B,A
+z80x	dd	?
+z80x	48	LD C,B
+z80x	dd	?
+z80x	49	LD C,C
+z80x	dd	?
+z80x	4a	LD C,D
+z80x	dd	?
+z80x	4b	LD C,E
+z80x	dd4c	LD C,IXH
+z80x	dd4d	LD C,IXL
+z80x	dd4e12	LD C,(IX+12h)
+z80x	dd4efe	LD C,(IX-02h)
+z80x	dd4e80	LD C,(IX-80h)
+z80x	dd	?
+z80x	4f	LD C,A
+z80x	dd	?
+z80x	50	LD D,B
+z80x	dd	?
+z80x	51	LD D,C
+z80x	dd	?
+z80x	52	LD D,D
+z80x	dd	?
+z80x	53	LD D,E
+z80x	dd54	LD D,IXH
+z80x	dd55	LD D,IXL
+z80x	dd5612	LD D,(IX+12h)
+z80x	dd56fe	LD D,(IX-02h)
+z80x	dd5680	LD D,(IX-80h)
+z80x	dd	?
+z80x	57	LD D,A
+z80x	dd	?
+z80x	58	LD E,B
+z80x	dd	?
+z80x	59	LD E,C
+z80x	dd	?
+z80x	5a	LD E,D
+z80x	dd	?
+z80x	5b	LD E,E
+z80x	dd5c	LD E,IXH
+z80x	dd5d	LD E,IXL
+z80x	dd5e12	LD E,(IX+12h)
+z80x	dd5efe	LD E,(IX-02h)
+z80x	dd5e80	LD E,(IX-80h)
+z80x	dd	?
+z80x	5f	LD E,A
+z80x	dd60	LD IXH,B
+z80x	dd61	LD IXH,C
+z80x	dd62	LD IXH,D
+z80x	dd63	LD IXH,E
+z80x	dd64	LD IXH,IXH
+z80x	dd65	LD IXH,IXL
+z80x	dd6612	LD H,(IX+12h)
+z80x	dd66fe	LD H,(IX-02h)
+z80x	dd6680	LD H,(IX-80h)
+z80x	dd67	LD IXH,A
+z80x	dd68	LD IXL,B
+z80x	dd69	LD IXL,C
+z80x	dd6a	LD IXL,D
+z80x	dd6b	LD IXL,E
+z80x	dd6c	LD IXL,IXH
+z80x	dd6d	LD IXL,IXL
+z80x	dd6e12	LD L,(IX+12h)
+z80x	dd6efe	LD L,(IX-02h)
+z80x	dd6e80	LD L,(IX-80h)
+z80x	dd6f	LD IXL,A
+z80x	dd7012	LD (IX+12h),B
+z80x	dd70fe	LD (IX-02h),B
+z80x	dd7080	LD (IX-80h),B
+z80x	dd7112	LD (IX+12h),C
+z80x	dd71fe	LD (IX-02h),C
+z80x	dd7180	LD (IX-80h),C
+z80x	dd7212	LD (IX+12h),D
+z80x	dd72fe	LD (IX-02h),D
+z80x	dd7280	LD (IX-80h),D
+z80x	dd7312	LD (IX+12h),E
+z80x	dd73fe	LD (IX-02h),E
+z80x	dd7380	LD (IX-80h),E
+z80x	dd7412	LD (IX+12h),H
+z80x	dd74fe	LD (IX-02h),H
+z80x	dd7480	LD (IX-80h),H
+z80x	dd7512	LD (IX+12h),L
+z80x	dd75fe	LD (IX-02h),L
+z80x	dd7580	LD (IX-80h),L
+z80x	dd	?
+z80x	76	HALT
+z80x	dd7712	LD (IX+12h),A
+z80x	dd77fe	LD (IX-02h),A
+z80x	dd7780	LD (IX-80h),A
+z80x	dd	?
+z80x	78	LD A,B
+z80x	dd	?
+z80x	79	LD A,C
+z80x	dd	?
+z80x	7a	LD A,D
+z80x	dd	?
+z80x	7b	LD A,E
+z80x	dd7c	LD A,IXH
+z80x	dd7d	LD A,IXL
+z80x	dd7e12	LD A,(IX+12h)
+z80x	dd7efe	LD A,(IX-02h)
+z80x	dd7e80	LD A,(IX-80h)
+z80x	dd	?
+z80x	7f	LD A,A
+z80x	dd	?
+z80x	80	ADD A,B
+z80x	dd	?
+z80x	81	ADD A,C
+z80x	dd	?
+z80x	82	ADD A,D
+z80x	dd	?
+z80x	83	ADD A,E
+z80x	dd84	ADD A,IXH
+z80x	dd85	ADD A,IXL
+z80x	dd8612	ADD A,(IX+12h)
+z80x	dd86fe	ADD A,(IX-02h)
+z80x	dd8680	ADD A,(IX-80h)
+z80x	dd	?
+z80x	87	ADD A,A
+z80x	dd	?
+z80x	88	ADC A,B
+z80x	dd	?
+z80x	89	ADC A,C
+z80x	dd	?
+z80x	8a	ADC A,D
+z80x	dd	?
+z80x	8b	ADC A,E
+z80x	dd8c	ADC A,IXH
+z80x	dd8d	ADC A,IXL
+z80x	dd8e12	ADC A,(IX+12h)
+z80x	dd8efe	ADC A,(IX-02h)
+z80x	dd8e80	ADC A,(IX-80h)
+z80x	dd	?
+z80x	8f	ADC A,A
+z80x	dd	?
+z80x	90	SUB B
+z80x	dd	?
+z80x	91	SUB C
+z80x	dd	?
+z80x	92	SUB D
+z80x	dd	?
+z80x	93	SUB E
+z80x	dd94	SUB IXH
+z80x	dd95	SUB IXL
+z80x	dd9612	SUB (IX+12h)
+z80x	dd96fe	SUB (IX-02h)
+z80x	dd9680	SUB (IX-80h)
+z80x	dd	?
+z80x	97	SUB A
+z80x	dd	?
+z80x	98	SBC A,B
+z80x	dd	?
+z80x	99	SBC A,C
+z80x	dd	?
+z80x	9a	SBC A,D
+z80x	dd	?
+z80x	9b	SBC A,E
+z80x	dd9c	SBC A,IXH
+z80x	dd9d	SBC A,IXL
+z80x	dd9e12	SBC A,(IX+12h)
+z80x	dd9efe	SBC A,(IX-02h)
+z80x	dd9e80	SBC A,(IX-80h)
+z80x	dd	?
+z80x	9f	SBC A,A
+z80x	dd	?
+z80x	a0	AND B
+z80x	dd	?
+z80x	a1	AND C
+z80x	dd	?
+z80x	a2	AND D
+z80x	dd	?
+z80x	a3	AND E
+z80x	dda4	AND IXH
+z80x	dda5	AND IXL
+z80x	dda612	AND (IX+12h)
+z80x	dda6fe	AND (IX-02h)
+z80x	dda680	AND (IX-80h)
+z80x	dd	?
+z80x	a7	AND A
+z80x	dd	?
+z80x	a8	XOR B
+z80x	dd	?
+z80x	a9	XOR C
+z80x	dd	?
+z80x	aa	XOR D
+z80x	dd	?
+z80x	ab	XOR E
+z80x	ddac	XOR IXH
+z80x	ddad	XOR IXL
+z80x	ddae12	XOR (IX+12h)
+z80x	ddaefe	XOR (IX-02h)
+z80x	ddae80	XOR (IX-80h)
+z80x	dd	?
+z80x	af	XOR A
+z80x	dd	?
+z80x	b0	OR B
+z80x	dd	?
+z80x	b1	OR C
+z80x	dd	?
+z80x	b2	OR D
+z80x	dd	?
+z80x	b3	OR E
+z80x	ddb4	OR IXH
+z80x	ddb5	OR IXL
+z80x	ddb612	OR (IX+12h)
+z80x	ddb6fe	OR (IX-02h)
+z80x	ddb680	OR (IX-80h)
+z80x	dd	?
+z80x	b7	OR A
+z80x	dd	?
+z80x	b8	CP B
+z80x	dd	?
+z80x	b9	CP C
+z80x	dd	?
+z80x	ba	CP D
+z80x	dd	?
+z80x	bb	CP E
+z80x	ddbc	CP IXH
+z80x	ddbd	CP IXL
+z80x	ddbe12	CP (IX+12h)
+z80x	ddbefe	CP (IX-02h)
+z80x	ddbe80	CP (IX-80h)
+z80x	dd	?
+z80x	bf	CP A
+z80x	dd	?
+z80x	c0	RET NZ
+z80x	dd	?
+z80x	c1	POP BC
+z80x	dd	?
+z80x	c21205	JP NZ,0512h
+z80x	dd	?
+z80x	c2fe80	JP NZ,80FEh
+z80x	dd	?
+z80x	c280c0	JP NZ,0C080h
+z80x	dd	?
+z80x	c31205	JP 0512h
+z80x	dd	?
+z80x	c3fe80	JP 80FEh
+z80x	dd	?
+z80x	c380c0	JP 0C080h
+z80x	dd	?
+z80x	c41205	CALL NZ,0512h
+z80x	dd	?
+z80x	c4fe80	CALL NZ,80FEh
+z80x	dd	?
+z80x	c480c0	CALL NZ,0C080h
+z80x	dd	?
+z80x	c5	PUSH BC
+z80x	dd	?
+z80x	c612	ADD A,12h
+z80x	dd	?
+z80x	c6fe	ADD A,0FEh
+z80x	dd	?
+z80x	c680	ADD A,80h
+z80x	dd	?
+z80x	c7	RST 00h
+z80x	dd	?
+z80x	c8	RET Z
+z80x	dd	?
+z80x	c9	RET
+z80x	dd	?
+z80x	ca1205	JP Z,0512h
+z80x	dd	?
+z80x	cafe80	JP Z,80FEh
+z80x	dd	?
+z80x	ca80c0	JP Z,0C080h
+z80x	dd	?
+z80x	cc1205	CALL Z,0512h
+z80x	dd	?
+z80x	ccfe80	CALL Z,80FEh
+z80x	dd	?
+z80x	cc80c0	CALL Z,0C080h
+z80x	dd	?
+z80x	cd1205	CALL 0512h
+z80x	dd	?
+z80x	cdfe80	CALL 80FEh
+z80x	dd	?
+z80x	cd80c0	CALL 0C080h
+z80x	dd	?
+z80x	ce12	ADC A,12h
+z80x	dd	?
+z80x	cefe	ADC A,0FEh
+z80x	dd	?
+z80x	ce80	ADC A,80h
+z80x	dd	?
+z80x	cf	RST 08h
+z80x	dd	?
+z80x	d0	RET NC
+z80x	dd	?
+z80x	d1	POP DE
+z80x	dd	?
+z80x	d21205	JP NC,0512h
+z80x	dd	?
+z80x	d2fe80	JP NC,80FEh
+z80x	dd	?
+z80x	d280c0	JP NC,0C080h
+z80x	dd	?
+z80x	d312	OUT (12h),A
+z80x	dd	?
+z80x	d3fe	OUT (0FEh),A
+z80x	dd	?
+z80x	d380	OUT (80h),A
+z80x	dd	?
+z80x	d41205	CALL NC,0512h
+z80x	dd	?
+z80x	d4fe80	CALL NC,80FEh
+z80x	dd	?
+z80x	d480c0	CALL NC,0C080h
+z80x	dd	?
+z80x	d5	PUSH DE
+z80x	dd	?
+z80x	d612	SUB 12h
+z80x	dd	?
+z80x	d6fe	SUB 0FEh
+z80x	dd	?
+z80x	d680	SUB 80h
+z80x	dd	?
+z80x	d7	RST 10h
+z80x	dd	?
+z80x	d8	RET C
+z80x	dd	?
+z80x	d9	EXX
+z80x	dd	?
+z80x	da1205	JP C,0512h
+z80x	dd	?
+z80x	dafe80	JP C,80FEh
+z80x	dd	?
+z80x	da80c0	JP C,0C080h
+z80x	dd	?
+z80x	db12	IN A,(12h)
+z80x	dd	?
+z80x	dbfe	IN A,(0FEh)
+z80x	dd	?
+z80x	db80	IN A,(80h)
+z80x	dd	?
+z80x	dc1205	CALL C,0512h
+z80x	dd	?
+z80x	dcfe80	CALL C,80FEh
+z80x	dd	?
+z80x	dc80c0	CALL C,0C080h
+z80x	dd	?
+z80x	de12	SBC A,12h
+z80x	dd	?
+z80x	defe	SBC A,0FEh
+z80x	dd	?
+z80x	de80	SBC A,80h
+z80x	dd	?
+z80x	df	RST 18h
+z80x	dd	?
+z80x	e0	RET PO
+z80x	dde1	POP IX
+z80x	dd	?
+z80x	e21205	JP PO,0512h
+z80x	dd	?
+z80x	e2fe80	JP PO,80FEh
+z80x	dd	?
+z80x	e280c0	JP PO,0C080h
+z80x	dde3	EX (SP),IX
+z80x	dd	?
+z80x	e41205	CALL PO,0512h
+z80x	dd	?
+z80x	e4fe80	CALL PO,80FEh
+z80x	dd	?
+z80x	e480c0	CALL PO,0C080h
+z80x	dde5	PUSH IX
+z80x	dd	?
+z80x	e612	AND 12h
+z80x	dd	?
+z80x	e6fe	AND 0FEh
+z80x	dd	?
+z80x	e680	AND 80h
+z80x	dd	?
+z80x	e7	RST 20h
+z80x	dd	?
+z80x	e8	RET PE
+z80x	dde9	JP (IX)
+z80x	dd	?
+z80x	ea1205	JP PE,0512h
+z80x	dd	?
+z80x	eafe80	JP PE,80FEh
+z80x	dd	?
+z80x	ea80c0	JP PE,0C080h
+z80x	dd	?
+z80x	eb	EX DE,HL
+z80x	dd	?
+z80x	ec1205	CALL PE,0512h
+z80x	dd	?
+z80x	ecfe80	CALL PE,80FEh
+z80x	dd	?
+z80x	ec80c0	CALL PE,0C080h
+z80x	dd	?
+z80x	ee12	XOR 12h
+z80x	dd	?
+z80x	eefe	XOR 0FEh
+z80x	dd	?
+z80x	ee80	XOR 80h
+z80x	dd	?
+z80x	ef	RST 28h
+z80x	dd	?
+z80x	f0	RET P
+z80x	dd	?
+z80x	f1	POP AF
+z80x	dd	?
+z80x	f21205	JP P,0512h
+z80x	dd	?
+z80x	f2fe80	JP P,80FEh
+z80x	dd	?
+z80x	f280c0	JP P,0C080h
+z80x	dd	?
+z80x	f3	DI
+z80x	dd	?
+z80x	f41205	CALL P,0512h
+z80x	dd	?
+z80x	f4fe80	CALL P,80FEh
+z80x	dd	?
+z80x	f480c0	CALL P,0C080h
+z80x	dd	?
+z80x	f5	PUSH AF
+z80x	dd	?
+z80x	f612	OR 12h
+z80x	dd	?
+z80x	f6fe	OR 0FEh
+z80x	dd	?
+z80x	f680	OR 80h
+z80x	dd	?
+z80x	f7	RST 30h
+z80x	dd	?
+z80x	f8	RET M
+z80x	ddf9	LD SP,IX
+z80x	dd	?
+z80x	fa1205	JP M,0512h
+z80x	dd	?
+z80x	fafe80	JP M,80FEh
+z80x	dd	?
+z80x	fa80c0	JP M,0C080h
+z80x	dd	?
+z80x	fb	EI
+z80x	dd	?
+z80x	fc1205	CALL M,0512h
+z80x	dd	?
+z80x	fcfe80	CALL M,80FEh
+z80x	dd	?
+z80x	fc80c0	CALL M,0C080h
+z80x	dd	?
+z80x	fe12	CP 12h
+z80x	dd	?
+z80x	fefe	CP 0FEh
+z80x	dd	?
+z80x	fe80	CP 80h
+z80x	dd	?
+z80x	ff	RST 38h
+z80x	fd	?
+z80x	00	NOP
+z80x	fd	?
+z80x	011205	LD BC,0512h
+z80x	fd	?
+z80x	01fe80	LD BC,80FEh
+z80x	fd	?
+z80x	0180c0	LD BC,0C080h
+z80x	fd	?
+z80x	02	LD (BC),A
+z80x	fd	?
+z80x	03	INC BC
+z80x	fd	?
+z80x	04	INC B
+z80x	fd	?
+z80x	05	DEC B
+z80x	fd	?
+z80x	0612	LD B,12h
+z80x	fd	?
+z80x	06fe	LD B,0FEh
+z80x	fd	?
+z80x	0680	LD B,80h
+z80x	fd	?
+z80x	07	RLCA
+z80x	fd	?
+z80x	08	EX AF,AF'
+z80x	fd09	ADD IY,BC
+z80x	fd	?
+z80x	0a	LD A,(BC)
+z80x	fd	?
+z80x	0b	DEC BC
+z80x	fd	?
+z80x	0c	INC C
+z80x	fd	?
+z80x	0d	DEC C
+z80x	fd	?
+z80x	0e12	LD C,12h
+z80x	fd	?
+z80x	0efe	LD C,0FEh
+z80x	fd	?
+z80x	0e80	LD C,80h
+z80x	fd	?
+z80x	0f	RRCA
+z80x	fd	?
+z80x	1012	DJNZ 1328h
+z80x	fd	?
+z80x	10fe	DJNZ 1317h
+z80x	fd	?
+z80x	1080	DJNZ 129Ch
+z80x	fd	?
+z80x	111205	LD DE,0512h
+z80x	fd	?
+z80x	11fe80	LD DE,80FEh
+z80x	fd	?
+z80x	1180c0	LD DE,0C080h
+z80x	fd	?
+z80x	12	LD (DE),A
+z80x	fd	?
+z80x	13	INC DE
+z80x	fd	?
+z80x	14	INC D
+z80x	fd	?
+z80x	15	DEC D
+z80x	fd	?
+z80x	1612	LD D,12h
+z80x	fd	?
+z80x	16fe	LD D,0FEh
+z80x	fd	?
+z80x	1680	LD D,80h
+z80x	fd	?
+z80x	17	RLA
+z80x	fd	?
+z80x	1812	JR 1350h
+z80x	fd	?
+z80x	18fe	JR 133Fh
+z80x	fd	?
+z80x	1880	JR 12C4h
+z80x	fd19	ADD IY,DE
+z80x	fd	?
+z80x	1a	LD A,(DE)
+z80x	fd	?
+z80x	1b	DEC DE
+z80x	fd	?
+z80x	1c	INC E
+z80x	fd	?
+z80x	1d	DEC E
+z80x	fd	?
+z80x	1e12	LD E,12h
+z80x	fd	?
+z80x	1efe	LD E,0FEh
+z80x	fd	?
+z80x	1e80	LD E,80h
+z80x	fd	?
+z80x	1f	RRA
+z80x	fd	?
+z80x	2012	JR NZ,136Eh
+z80x	fd	?
+z80x	20fe	JR NZ,135Dh
+z80x	fd	?
+z80x	2080	JR NZ,12E2h
+z80x	fd211205	LD IY,0512h
+z80x	fd21fe80	LD IY,80FEh
+z80x	fd2180c0	LD IY,0C080h
+z80x	fd221205	LD (0512h),IY
+z80x	fd22fe80	LD (80FEh),IY
+z80x	fd2280c0	LD (0C080h),IY
+z80x	fd23	INC IY
+z80x	fd24	INC IYH
+z80x	fd25	DEC IYH
+z80x	fd2612	LD IYH,12h
+z80x	fd26fe	LD IYH,0FEh
+z80x	fd2680	LD IYH,80h
+z80x	fd	?
+z80x	27	DAA
+z80x	fd	?
+z80x	2812	JR Z,13A0h
+z80x	fd	?
+z80x	28fe	JR Z,138Fh
+z80x	fd	?
+z80x	2880	JR Z,1314h
+z80x	fd29	ADD IY,IY
+z80x	fd2a1205	LD IY,(0512h)
+z80x	fd2afe80	LD IY,(80FEh)
+z80x	fd2a80c0	LD IY,(0C080h)
+z80x	fd2b	DEC IY
+z80x	fd2c	INC IYL
+z80x	fd2d	DEC IYL
+z80x	fd2e12	LD IYL,12h
+z80x	fd2efe	LD IYL,0FEh
+z80x	fd2e80	LD IYL,80h
+z80x	fd	?
+z80x	2f	CPL
+z80x	fd	?
+z80x	3012	JR NC,13C8h
+z80x	fd	?
+z80x	30fe	JR NC,13B7h
+z80x	fd	?
+z80x	3080	JR NC,133Ch
+z80x	fd	?
+z80x	311205	LD SP,0512h
+z80x	fd	?
+z80x	31fe80	LD SP,80FEh
+z80x	fd	?
+z80x	3180c0	LD SP,0C080h
+z80x	fd	?
+z80x	321205	LD (0512h),A
+z80x	fd	?
+z80x	32fe80	LD (80FEh),A
+z80x	fd	?
+z80x	3280c0	LD (0C080h),A
+z80x	fd	?
+z80x	33	INC SP
+z80x	fd3412	INC (IY+12h)
+z80x	fd34fe	INC (IY-02h)
+z80x	fd3480	INC (IY-80h)
+z80x	fd3512	DEC (IY+12h)
+z80x	fd35fe	DEC (IY-02h)
+z80x	fd3580	DEC (IY-80h)
+z80x	fd361205	LD (IY+12h),05h
+z80x	fd36fe80	LD (IY-02h),80h
+z80x	fd3680c0	LD (IY-80h),0C0h
+z80x	fd	?
+z80x	37	SCF
+z80x	fd	?
+z80x	3812	JR C,140Bh
+z80x	fd	?
+z80x	38fe	JR C,13FAh
+z80x	fd	?
+z80x	3880	JR C,137Fh
+z80x	fd39	ADD IY,SP
+z80x	fd	?
+z80x	3a1205	LD A,(0512h)
+z80x	fd	?
+z80x	3afe80	LD A,(80FEh)
+z80x	fd	?
+z80x	3a80c0	LD A,(0C080h)
+z80x	fd	?
+z80x	3b	DEC SP
+z80x	fd	?
+z80x	3c	INC A
+z80x	fd	?
+z80x	3d	DEC A
+z80x	fd	?
+z80x	3e12	LD A,12h
+z80x	fd	?
+z80x	3efe	LD A,0FEh
+z80x	fd	?
+z80x	3e80	LD A,80h
+z80x	fd	?
+z80x	3f	CCF
+z80x	fd	?
+z80x	40	LD B,B
+z80x	fd	?
+z80x	41	LD B,C
+z80x	fd	?
+z80x	42	LD B,D
+z80x	fd	?
+z80x	43	LD B,E
+z80x	fd44	LD B,IYH
+z80x	fd45	LD B,IYL
+z80x	fd4612	LD B,(IY+12h)
+z80x	fd46fe	LD B,(IY-02h)
+z80x	fd4680	LD B,(IY-80h)
+z80x	fd	?
+z80x	47	LD B,A
+z80x	fd	?
+z80x	48	LD C,B
+z80x	fd	?
+z80x	49	LD C,C
+z80x	fd	?
+z80x	4a	LD C,D
+z80x	fd	?
+z80x	4b	LD C,E
+z80x	fd4c	LD C,IYH
+z80x	fd4d	LD C,IYL
+z80x	fd4e12	LD C,(IY+12h)
+z80x	fd4efe	LD C,(IY-02h)
+z80x	fd4e80	LD C,(IY-80h)
+z80x	fd	?
+z80x	4f	LD C,A
+z80x	fd	?
+z80x	50	LD D,B
+z80x	fd	?
+z80x	51	LD D,C
+z80x	fd	?
+z80x	52	LD D,D
+z80x	fd	?
+z80x	53	LD D,E
+z80x	fd54	LD D,IYH
+z80x	fd55	LD D,IYL
+z80x	fd5612	LD D,(IY+12h)
+z80x	fd56fe	LD D,(IY-02h)
+z80x	fd5680	LD D,(IY-80h)
+z80x	fd	?
+z80x	57	LD D,A
+z80x	fd	?
+z80x	58	LD E,B
+z80x	fd	?
+z80x	59	LD E,C
+z80x	fd	?
+z80x	5a	LD E,D
+z80x	fd	?
+z80x	5b	LD E,E
+z80x	fd5c	LD E,IYH
+z80x	fd5d	LD E,IYL
+z80x	fd5e12	LD E,(IY+12h)
+z80x	fd5efe	LD E,(IY-02h)
+z80x	fd5e80	LD E,(IY-80h)
+z80x	fd	?
+z80x	5f	LD E,A
+z80x	fd60	LD IYH,B
+z80x	fd61	LD IYH,C
+z80x	fd62	LD IYH,D
+z80x	fd63	LD IYH,E
+z80x	fd64	LD IYH,IYH
+z80x	fd65	LD IYH,IYL
+z80x	fd6612	LD H,(IY+12h)
+z80x	fd66fe	LD H,(IY-02h)
+z80x	fd6680	LD H,(IY-80h)
+z80x	fd67	LD IYH,A
+z80x	fd68	LD IYL,B
+z80x	fd69	LD IYL,C
+z80x	fd6a	LD IYL,D
+z80x	fd6b	LD IYL,E
+z80x	fd6c	LD IYL,IYH
+z80x	fd6d	LD IYL,IYL
+z80x	fd6e12	LD L,(IY+12h)
+z80x	fd6efe	LD L,(IY-02h)
+z80x	fd6e80	LD L,(IY-80h)
+z80x	fd6f	LD IYL,A
+z80x	fd7012	LD (IY+12h),B
+z80x	fd70fe	LD (IY-02h),B
+z80x	fd7080	LD (IY-80h),B
+z80x	fd7112	LD (IY+12h),C
+z80x	fd71fe	LD (IY-02h),C
+z80x	fd7180	LD (IY-80h),C
+z80x	fd7212	LD (IY+12h),D
+z80x	fd72fe	LD (IY-02h),D
+z80x	fd7280	LD (IY-80h),D
+z80x	fd7312	LD (IY+12h),E
+z80x	fd73fe	LD (IY-02h),E
+z80x	fd7380	LD (IY-80h),E
+z80x	fd7412	LD (IY+12h),H
+z80x	fd74fe	LD (IY-02h),H
+z80x	fd7480	LD (IY-80h),H
+z80x	fd7512	LD (IY+12h),L
+z80x	fd75fe	LD (IY-02h),L
+z80x	fd7580	LD (IY-80h),L
+z80x	fd	?
+z80x	76	HALT
+z80x	fd7712	LD (IY+12h),A
+z80x	fd77fe	LD (IY-02h),A
+z80x	fd7780	LD (IY-80h),A
+z80x	fd	?
+z80x	78	LD A,B
+z80x	fd	?
+z80x	79	LD A,C
+z80x	fd	?
+z80x	7a	LD A,D
+z80x	fd	?
+z80x	7b	LD A,E
+z80x	fd7c	LD A,IYH
+z80x	fd7d	LD A,IYL
+z80x	fd7e12	LD A,(IY+12h)
+z80x	fd7efe	LD A,(IY-02h)
+z80x	fd7e80	LD A,(IY-80h)
+z80x	fd	?
+z80x	7f	LD A,A
+z80x	fd	?
+z80x	80	ADD A,B
+z80x	fd	?
+z80x	81	ADD A,C
+z80x	fd	?
+z80x	82	ADD A,D
+z80x	fd	?
+z80x	83	ADD A,E
+z80x	fd84	ADD A,IYH
+z80x	fd85	ADD A,IYL
+z80x	fd8612	ADD A,(IY+12h)
+z80x	fd86fe	ADD A,(IY-02h)
+z80x	fd8680	ADD A,(IY-80h)
+z80x	fd	?
+z80x	87	ADD A,A
+z80x	fd	?
+z80x	88	ADC A,B
+z80x	fd	?
+z80x	89	ADC A,C
+z80x	fd	?
+z80x	8a	ADC A,D
+z80x	fd	?
+z80x	8b	ADC A,E
+z80x	fd8c	ADC A,IYH
+z80x	fd8d	ADC A,IYL
+z80x	fd8e12	ADC A,(IY+12h)
+z80x	fd8efe	ADC A,(IY-02h)
+z80x	fd8e80	ADC A,(IY-80h)
+z80x	fd	?
+z80x	8f	ADC A,A
+z80x	fd	?
+z80x	90	SUB B
+z80x	fd	?
+z80x	91	SUB C
+z80x	fd	?
+z80x	92	SUB D
+z80x	fd	?
+z80x	93	SUB E
+z80x	fd94	SUB IYH
+z80x	fd95	SUB IYL
+z80x	fd9612	SUB (IY+12h)
+z80x	fd96fe	SUB (IY-02h)
+z80x	fd9680	SUB (IY-80h)
+z80x	fd	?
+z80x	97	SUB A
+z80x	fd	?
+z80x	98	SBC A,B
+z80x	fd	?
+z80x	99	SBC A,C
+z80x	fd	?
+z80x	9a	SBC A,D
+z80x	fd	?
+z80x	9b	SBC A,E
+z80x	fd9c	SBC A,IYH
+z80x	fd9d	SBC A,IYL
+z80x	fd9e12	SBC A,(IY+12h)
+z80x	fd9efe	SBC A,(IY-02h)
+z80x	fd9e80	SBC A,(IY-80h)
+z80x	fd	?
+z80x	9f	SBC A,A
+z80x	fd	?
+z80x	a0	AND B
+z80x	fd	?
+z80x	a1	AND C
+z80x	fd	?
+z80x	a2	AND D
+z80x	fd	?
+z80x	a3	AND E
+z80x	fda4	AND IYH
+z80x	fda5	AND IYL
+z80x	fda612	AND (IY+12h)
+z80x	fda6fe	AND (IY-02h)
+z80x	fda680	AND (IY-80h)
+z80x	fd	?
+z80x	a7	AND A
+z80x	fd	?
+z80x	a8	XOR B
+z80x	fd	?
+z80x	a9	XOR C
+z80x	fd	?
+z80x	aa	XOR D
+z80x	fd	?
+z80x	ab	XOR E
+z80x	fdac	XOR IYH
+z80x	fdad	XOR IYL
+z80x	fdae12	XOR (IY+12h)
+z80x	fdaefe	XOR (IY-02h)
+z80x	fdae80	XOR (IY-80h)
+z80x	fd	?
+z80x	af	XOR A
+z80x	fd	?
+z80x	b0	OR B
+z80x	fd	?
+z80x	b1	OR C
+z80x	fd	?
+z80x	b2	OR D
+z80x	fd	?
+z80x	b3	OR E
+z80x	fdb4	OR IYH
+z80x	fdb5	OR IYL
+z80x	fdb612	OR (IY+12h)
+z80x	fdb6fe	OR (IY-02h)
+z80x	fdb680	OR (IY-80h)
+z80x	fd	?
+z80x	b7	OR A
+z80x	fd	?
+z80x	b8	CP B
+z80x	fd	?
+z80x	b9	CP C
+z80x	fd	?
+z80x	ba	CP D
+z80x	fd	?
+z80x	bb	CP E
+z80x	fdbc	CP IYH
+z80x	fdbd	CP IYL
+z80x	fdbe12	CP (IY+12h)
+z80x	fdbefe	CP (IY-02h)
+z80x	fdbe80	CP (IY-80h)
+z80x	fd	?
+z80x	bf	CP A
+z80x	fd	?
+z80x	c0	RET NZ
+z80x	fd	?
+z80x	c1	POP BC
+z80x	fd	?
+z80x	c21205	JP NZ,0512h
+z80x	fd	?
+z80x	c2fe80	JP NZ,80FEh
+z80x	fd	?
+z80x	c280c0	JP NZ,0C080h
+z80x	fd	?
+z80x	c31205	JP 0512h
+z80x	fd	?
+z80x	c3fe80	JP 80FEh
+z80x	fd	?
+z80x	c380c0	JP 0C080h
+z80x	fd	?
+z80x	c41205	CALL NZ,0512h
+z80x	fd	?
+z80x	c4fe80	CALL NZ,80FEh
+z80x	fd	?
+z80x	c480c0	CALL NZ,0C080h
+z80x	fd	?
+z80x	c5	PUSH BC
+z80x	fd	?
+z80x	c612	ADD A,12h
+z80x	fd	?
+z80x	c6fe	ADD A,0FEh
+z80x	fd	?
+z80x	c680	ADD A,80h
+z80x	fd	?
+z80x	c7	RST 00h
+z80x	fd	?
+z80x	c8	RET Z
+z80x	fd	?
+z80x	c9	RET
+z80x	fd	?
+z80x	ca1205	JP Z,0512h
+z80x	fd	?
+z80x	cafe80	JP Z,80FEh
+z80x	fd	?
+z80x	ca80c0	JP Z,0C080h
+z80x	fd	?
+z80x	cc1205	CALL Z,0512h
+z80x	fd	?
+z80x	ccfe80	CALL Z,80FEh
+z80x	fd	?
+z80x	cc80c0	CALL Z,0C080h
+z80x	fd	?
+z80x	cd1205	CALL 0512h
+z80x	fd	?
+z80x	cdfe80	CALL 80FEh
+z80x	fd	?
+z80x	cd80c0	CALL 0C080h
+z80x	fd	?
+z80x	ce12	ADC A,12h
+z80x	fd	?
+z80x	cefe	ADC A,0FEh
+z80x	fd	?
+z80x	ce80	ADC A,80h
+z80x	fd	?
+z80x	cf	RST 08h
+z80x	fd	?
+z80x	d0	RET NC
+z80x	fd	?
+z80x	d1	POP DE
+z80x	fd	?
+z80x	d21205	JP NC,0512h
+z80x	fd	?
+z80x	d2fe80	JP NC,80FEh
+z80x	fd	?
+z80x	d280c0	JP NC,0C080h
+z80x	fd	?
+z80x	d312	OUT (12h),A
+z80x	fd	?
+z80x	d3fe	OUT (0FEh),A
+z80x	fd	?
+z80x	d380	OUT (80h),A
+z80x	fd	?
+z80x	d41205	CALL NC,0512h
+z80x	fd	?
+z80x	d4fe80	CALL NC,80FEh
+z80x	fd	?
+z80x	d480c0	CALL NC,0C080h
+z80x	fd	?
+z80x	d5	PUSH DE
+z80x	fd	?
+z80x	d612	SUB 12h
+z80x	fd	?
+z80x	d6fe	SUB 0FEh
+z80x	fd	?
+z80x	d680	SUB 80h
+z80x	fd	?
+z80x	d7	RST 10h
+z80x	fd	?
+z80x	d8	RET C
+z80x	fd	?
+z80x	d9	EXX
+z80x	fd	?
+z80x	da1205	JP C,0512h
+z80x	fd	?
+z80x	dafe80	JP C,80FEh
+z80x	fd	?
+z80x	da80c0	JP C,0C080h
+z80x	fd	?
+z80x	db12	IN A,(12h)
+z80x	fd	?
+z80x	dbfe	IN A,(0FEh)
+z80x	fd	?
+z80x	db80	IN A,(80h)
+z80x	fd	?
+z80x	dc1205	CALL C,0512h
+z80x	fd	?
+z80x	dcfe80	CALL C,80FEh
+z80x	fd	?
+z80x	dc80c0	CALL C,0C080h
+z80x	fd	?
+z80x	de12	SBC A,12h
+z80x	fd	?
+z80x	defe	SBC A,0FEh
+z80x	fd	?
+z80x	de80	SBC A,80h
+z80x	fd	?
+z80x	df	RST 18h
+z80x	fd	?
+z80x	e0	RET PO
+z80x	fde1	POP IY
+z80x	fd	?
+z80x	e21205	JP PO,0512h
+z80x	fd	?
+z80x	e2fe80	JP PO,80FEh
+z80x	fd	?
+z80x	e280c0	JP PO,0C080h
+z80x	fde3	EX (SP),IY
+z80x	fd	?
+z80x	e41205	CALL PO,0512h
+z80x	fd	?
+z80x	e4fe80	CALL PO,80FEh
+z80x	fd	?
+z80x	e480c0	CALL PO,0C080h
+z80x	fde5	PUSH IY
+z80x	fd	?
+z80x	e612	AND 12h
+z80x	fd	?
+z80x	e6fe	AND 0FEh
+z80x	fd	?
+z80x	e680	AND 80h
+z80x	fd	?
+z80x	e7	RST 20h
+z80x	fd	?
+z80x	e8	RET PE
+z80x	fde9	JP (IY)
+z80x	fd	?
+z80x	ea1205	JP PE,0512h
+z80x	fd	?
+z80x	eafe80	JP PE,80FEh
+z80x	fd	?
+z80x	ea80c0	JP PE,0C080h
+z80x	fd	?
+z80x	eb	EX DE,HL
+z80x	fd	?
+z80x	ec1205	CALL PE,0512h
+z80x	fd	?
+z80x	ecfe80	CALL PE,80FEh
+z80x	fd	?
+z80x	ec80c0	CALL PE,0C080h
+z80x	fd	?
+z80x	ee12	XOR 12h
+z80x	fd	?
+z80x	eefe	XOR 0FEh
+z80x	fd	?
+z80x	ee80	XOR 80h
+z80x	fd	?
+z80x	ef	RST 28h
+z80x	fd	?
+z80x	f0	RET P
+z80x	fd	?
+z80x	f1	POP AF
+z80x	fd	?
+z80x	f21205	JP P,0512h
+z80x	fd	?
+z80x	f2fe80	JP P,80FEh
+z80x	fd	?
+z80x	f280c0	JP P,0C080h
+z80x	fd	?
+z80x	f3	DI
+z80x	fd	?
+z80x	f41205	CALL P,0512h
+z80x	fd	?
+z80x	f4fe80	CALL P,80FEh
+z80x	fd	?
+z80x	f480c0	CALL P,0C080h
+z80x	fd	?
+z80x	f5	PUSH AF
+z80x	fd	?
+z80x	f612	OR 12h
+z80x	fd	?
+z80x	f6fe	OR 0FEh
+z80x	fd	?
+z80x	f680	OR 80h
+z80x	fd	?
+z80x	f7	RST 30h
+z80x	fd	?
+z80x	f8	RET M
+z80x	fdf9	LD SP,IY
+z80x	fd	?
+z80x	fa1205	JP M,0512h
+z80x	fd	?
+z80x	fafe80	JP M,80FEh
+z80x	fd	?
+z80x	fa80c0	JP M,0C080h
+z80x	fd	?
+z80x	fb	EI
+z80x	fd	?
+z80x	fc1205	CALL M,0512h
+z80x	fd	?
+z80x	fcfe80	CALL M,80FEh
+z80x	fd	?
+z80x	fc80c0	CALL M,0C080h
+z80x	fd	?
+z80x	fe12	CP 12h
+z80x	fd	?
+z80x	fefe	CP 0FEh
+z80x	fd	?
+z80x	fe80	CP 80h
+z80x	fd	?
+z80x	ff	RST 38h
+z80x	ddcb1200	RLC (IX+12h),B
+z80x	ddcbfe00	RLC (IX-02h),B
+z80x	ddcb8000	RLC (IX-80h),B
+z80x	ddcb1201	RLC (IX+12h),C
+z80x	ddcbfe01	RLC (IX-02h),C
+z80x	ddcb8001	RLC (IX-80h),C
+z80x	ddcb1202	RLC (IX+12h),D
+z80x	ddcbfe02	RLC (IX-02h),D
+z80x	ddcb8002	RLC (IX-80h),D
+z80x	ddcb1203	RLC (IX+12h),E
+z80x	ddcbfe03	RLC (IX-02h),E
+z80x	ddcb8003	RLC (IX-80h),E
+z80x	ddcb1204	RLC (IX+12h),H
+z80x	ddcbfe04	RLC (IX-02h),H
+z80x	ddcb8004	RLC (IX-80h),H
+z80x	ddcb1205	RLC (IX+12h),L
+z80x	ddcbfe05	RLC (IX-02h),L
+z80x	ddcb8005	RLC (IX-80h),L
+z80x	ddcb1206	RLC (IX+12h)
+z80x	ddcbfe06	RLC (IX-02h)
+z80x	ddcb8006	RLC (IX-80h)
+z80x	ddcb1207	RLC (IX+12h),A
+z80x	ddcbfe07	RLC (IX-02h),A
+z80x	ddcb8007	RLC (IX-80h),A
+z80x	ddcb1208	RRC (IX+12h),B
+z80x	ddcbfe08	RRC (IX-02h),B
+z80x	ddcb8008	RRC (IX-80h),B
+z80x	ddcb1209	RRC (IX+12h),C
+z80x	ddcbfe09	RRC (IX-02h),C
+z80x	ddcb8009	RRC (IX-80h),C
+z80x	ddcb120a	RRC (IX+12h),D
+z80x	ddcbfe0a	RRC (IX-02h),D
+z80x	ddcb800a	RRC (IX-80h),D
+z80x	ddcb120b	RRC (IX+12h),E
+z80x	ddcbfe0b	RRC (IX-02h),E
+z80x	ddcb800b	RRC (IX-80h),E
+z80x	ddcb120c	RRC (IX+12h),H
+z80x	ddcbfe0c	RRC (IX-02h),H
+z80x	ddcb800c	RRC (IX-80h),H
+z80x	ddcb120d	RRC (IX+12h),L
+z80x	ddcbfe0d	RRC (IX-02h),L
+z80x	ddcb800d	RRC (IX-80h),L
+z80x	ddcb120e	RRC (IX+12h)
+z80x	ddcbfe0e	RRC (IX-02h)
+z80x	ddcb800e	RRC (IX-80h)
+z80x	ddcb120f	RRC (IX+12h),A
+z80x	ddcbfe0f	RRC (IX-02h),A
+z80x	ddcb800f	RRC (IX-80h),A
+z80x	ddcb1210	RL (IX+12h),B
+z80x	ddcbfe10	RL (IX-02h),B
+z80x	ddcb8010	RL (IX-80h),B
+z80x	ddcb1211	RL (IX+12h),C
+z80x	ddcbfe11	RL (IX-02h),C
+z80x	ddcb8011	RL (IX-80h),C
+z80x	ddcb1212	RL (IX+12h),D
+z80x	ddcbfe12	RL (IX-02h),D
+z80x	ddcb8012	RL (IX-80h),D
+z80x	ddcb1213	RL (IX+12h),E
+z80x	ddcbfe13	RL (IX-02h),E
+z80x	ddcb8013	RL (IX-80h),E
+z80x	ddcb1214	RL (IX+12h),H
+z80x	ddcbfe14	RL (IX-02h),H
+z80x	ddcb8014	RL (IX-80h),H
+z80x	ddcb1215	RL (IX+12h),L
+z80x	ddcbfe15	RL (IX-02h),L
+z80x	ddcb8015	RL (IX-80h),L
+z80x	ddcb1216	RL (IX+12h)
+z80x	ddcbfe16	RL (IX-02h)
+z80x	ddcb8016	RL (IX-80h)
+z80x	ddcb1217	RL (IX+12h),A
+z80x	ddcbfe17	RL (IX-02h),A
+z80x	ddcb8017	RL (IX-80h),A
+z80x	ddcb1218	RR (IX+12h),B
+z80x	ddcbfe18	RR (IX-02h),B
+z80x	ddcb8018	RR (IX-80h),B
+z80x	ddcb1219	RR (IX+12h),C
+z80x	ddcbfe19	RR (IX-02h),C
+z80x	ddcb8019	RR (IX-80h),C
+z80x	ddcb121a	RR (IX+12h),D
+z80x	ddcbfe1a	RR (IX-02h),D
+z80x	ddcb801a	RR (IX-80h),D
+z80x	ddcb121b	RR (IX+12h),E
+z80x	ddcbfe1b	RR (IX-02h),E
+z80x	ddcb801b	RR (IX-80h),E
+z80x	ddcb121c	RR (IX+12h),H
+z80x	ddcbfe1c	RR (IX-02h),H
+z80x	ddcb801c	RR (IX-80h),H
+z80x	ddcb121d	RR (IX+12h),L
+z80x	ddcbfe1d	RR (IX-02h),L
+z80x	ddcb801d	RR (IX-80h),L
+z80x	ddcb121e	RR (IX+12h)
+z80x	ddcbfe1e	RR (IX-02h)
+z80x	ddcb801e	RR (IX-80h)
+z80x	ddcb121f	RR (IX+12h),A
+z80x	ddcbfe1f	RR (IX-02h),A
+z80x	ddcb801f	RR (IX-80h),A
+z80x	ddcb1220	SLA (IX+12h),B
+z80x	ddcbfe20	SLA (IX-02h),B
+z80x	ddcb8020	SLA (IX-80h),B
+z80x	ddcb1221	SLA (IX+12h),C
+z80x	ddcbfe21	SLA (IX-02h),C
+z80x	ddcb8021	SLA (IX-80h),C
+z80x	ddcb1222	SLA (IX+12h),D
+z80x	ddcbfe22	SLA (IX-02h),D
+z80x	ddcb8022	SLA (IX-80h),D
+z80x	ddcb1223	SLA (IX+12h),E
+z80x	ddcbfe23	SLA (IX-02h),E
+z80x	ddcb8023	SLA (IX-80h),E
+z80x	ddcb1224	SLA (IX+12h),H
+z80x	ddcbfe24	SLA (IX-02h),H
+z80x	ddcb8024	SLA (IX-80h),H
+z80x	ddcb1225	SLA (IX+12h),L
+z80x	ddcbfe25	SLA (IX-02h),L
+z80x	ddcb8025	SLA (IX-80h),L
+z80x	ddcb1226	SLA (IX+12h)
+z80x	ddcbfe26	SLA (IX-02h)
+z80x	ddcb8026	SLA (IX-80h)
+z80x	ddcb1227	SLA (IX+12h),A
+z80x	ddcbfe27	SLA (IX-02h),A
+z80x	ddcb8027	SLA (IX-80h),A
+z80x	ddcb1228	SRA (IX+12h),B
+z80x	ddcbfe28	SRA (IX-02h),B
+z80x	ddcb8028	SRA (IX-80h),B
+z80x	ddcb1229	SRA (IX+12h),C
+z80x	ddcbfe29	SRA (IX-02h),C
+z80x	ddcb8029	SRA (IX-80h),C
+z80x	ddcb122a	SRA (IX+12h),D
+z80x	ddcbfe2a	SRA (IX-02h),D
+z80x	ddcb802a	SRA (IX-80h),D
+z80x	ddcb122b	SRA (IX+12h),E
+z80x	ddcbfe2b	SRA (IX-02h),E
+z80x	ddcb802b	SRA (IX-80h),E
+z80x	ddcb122c	SRA (IX+12h),H
+z80x	ddcbfe2c	SRA (IX-02h),H
+z80x	ddcb802c	SRA (IX-80h),H
+z80x	ddcb122d	SRA (IX+12h),L
+z80x	ddcbfe2d	SRA (IX-02h),L
+z80x	ddcb802d	SRA (IX-80h),L
+z80x	ddcb122e	SRA (IX+12h)
+z80x	ddcbfe2e	SRA (IX-02h)
+z80x	ddcb802e	SRA (IX-80h)
+z80x	ddcb122f	SRA (IX+12h),A
+z80x	ddcbfe2f	SRA (IX-02h),A
+z80x	ddcb802f	SRA (IX-80h),A
+z80x	ddcb1230	SLL (IX+12h),B
+z80x	ddcbfe30	SLL (IX-02h),B
+z80x	ddcb8030	SLL (IX-80h),B
+z80x	ddcb1231	SLL (IX+12h),C
+z80x	ddcbfe31	SLL (IX-02h),C
+z80x	ddcb8031	SLL (IX-80h),C
+z80x	ddcb1232	SLL (IX+12h),D
+z80x	ddcbfe32	SLL (IX-02h),D
+z80x	ddcb8032	SLL (IX-80h),D
+z80x	ddcb1233	SLL (IX+12h),E
+z80x	ddcbfe33	SLL (IX-02h),E
+z80x	ddcb8033	SLL (IX-80h),E
+z80x	ddcb1234	SLL (IX+12h),H
+z80x	ddcbfe34	SLL (IX-02h),H
+z80x	ddcb8034	SLL (IX-80h),H
+z80x	ddcb1235	SLL (IX+12h),L
+z80x	ddcbfe35	SLL (IX-02h),L
+z80x	ddcb8035	SLL (IX-80h),L
+z80x	ddcb1236	SLL (IX+12h)
+z80x	ddcbfe36	SLL (IX-02h)
+z80x	ddcb8036	SLL (IX-80h)
+z80x	ddcb1237	SLL (IX+12h),A
+z80x	ddcbfe37	SLL (IX-02h),A
+z80x	ddcb8037	SLL (IX-80h),A
+z80x	ddcb1238	SRL (IX+12h),B
+z80x	ddcbfe38	SRL (IX-02h),B
+z80x	ddcb8038	SRL (IX-80h),B
+z80x	ddcb1239	SRL (IX+12h),C
+z80x	ddcbfe39	SRL (IX-02h),C
+z80x	ddcb8039	SRL (IX-80h),C
+z80x	ddcb123a	SRL (IX+12h),D
+z80x	ddcbfe3a	SRL (IX-02h),D
+z80x	ddcb803a	SRL (IX-80h),D
+z80x	ddcb123b	SRL (IX+12h),E
+z80x	ddcbfe3b	SRL (IX-02h),E
+z80x	ddcb803b	SRL (IX-80h),E
+z80x	ddcb123c	SRL (IX+12h),H
+z80x	ddcbfe3c	SRL (IX-02h),H
+z80x	ddcb803c	SRL (IX-80h),H
+z80x	ddcb123d	SRL (IX+12h),L
+z80x	ddcbfe3d	SRL (IX-02h),L
+z80x	ddcb803d	SRL (IX-80h),L
+z80x	ddcb123e	SRL (IX+12h)
+z80x	ddcbfe3e	SRL (IX-02h)
+z80x	ddcb803e	SRL (IX-80h)
+z80x	ddcb123f	SRL (IX+12h),A
+z80x	ddcbfe3f	SRL (IX-02h),A
+z80x	ddcb803f	SRL (IX-80h),A
+z80x	ddcb1240	BIT 0,(IX+12h)
+z80x	ddcbfe40	BIT 0,(IX-02h)
+z80x	ddcb8040	BIT 0,(IX-80h)
+z80x	ddcb1241	BIT 0,(IX+12h)
+z80x	ddcbfe41	BIT 0,(IX-02h)
+z80x	ddcb8041	BIT 0,(IX-80h)
+z80x	ddcb1242	BIT 0,(IX+12h)
+z80x	ddcbfe42	BIT 0,(IX-02h)
+z80x	ddcb8042	BIT 0,(IX-80h)
+z80x	ddcb1243	BIT 0,(IX+12h)
+z80x	ddcbfe43	BIT 0,(IX-02h)
+z80x	ddcb8043	BIT 0,(IX-80h)
+z80x	ddcb1244	BIT 0,(IX+12h)
+z80x	ddcbfe44	BIT 0,(IX-02h)
+z80x	ddcb8044	BIT 0,(IX-80h)
+z80x	ddcb1245	BIT 0,(IX+12h)
+z80x	ddcbfe45	BIT 0,(IX-02h)
+z80x	ddcb8045	BIT 0,(IX-80h)
+z80x	ddcb1246	BIT 0,(IX+12h)
+z80x	ddcbfe46	BIT 0,(IX-02h)
+z80x	ddcb8046	BIT 0,(IX-80h)
+z80x	ddcb1247	BIT 0,(IX+12h)
+z80x	ddcbfe47	BIT 0,(IX-02h)
+z80x	ddcb8047	BIT 0,(IX-80h)
+z80x	ddcb1248	BIT 1,(IX+12h)
+z80x	ddcbfe48	BIT 1,(IX-02h)
+z80x	ddcb8048	BIT 1,(IX-80h)
+z80x	ddcb1249	BIT 1,(IX+12h)
+z80x	ddcbfe49	BIT 1,(IX-02h)
+z80x	ddcb8049	BIT 1,(IX-80h)
+z80x	ddcb124a	BIT 1,(IX+12h)
+z80x	ddcbfe4a	BIT 1,(IX-02h)
+z80x	ddcb804a	BIT 1,(IX-80h)
+z80x	ddcb124b	BIT 1,(IX+12h)
+z80x	ddcbfe4b	BIT 1,(IX-02h)
+z80x	ddcb804b	BIT 1,(IX-80h)
+z80x	ddcb124c	BIT 1,(IX+12h)
+z80x	ddcbfe4c	BIT 1,(IX-02h)
+z80x	ddcb804c	BIT 1,(IX-80h)
+z80x	ddcb124d	BIT 1,(IX+12h)
+z80x	ddcbfe4d	BIT 1,(IX-02h)
+z80x	ddcb804d	BIT 1,(IX-80h)
+z80x	ddcb124e	BIT 1,(IX+12h)
+z80x	ddcbfe4e	BIT 1,(IX-02h)
+z80x	ddcb804e	BIT 1,(IX-80h)
+z80x	ddcb124f	BIT 1,(IX+12h)
+z80x	ddcbfe4f	BIT 1,(IX-02h)
+z80x	ddcb804f	BIT 1,(IX-80h)
+z80x	ddcb1250	BIT 2,(IX+12h)
+z80x	ddcbfe50	BIT 2,(IX-02h)
+z80x	ddcb8050	BIT 2,(IX-80h)
+z80x	ddcb1251	BIT 2,(IX+12h)
+z80x	ddcbfe51	BIT 2,(IX-02h)
+z80x	ddcb8051	BIT 2,(IX-80h)
+z80x	ddcb1252	BIT 2,(IX+12h)
+z80x	ddcbfe52	BIT 2,(IX-02h)
+z80x	ddcb8052	BIT 2,(IX-80h)
+z80x	ddcb1253	BIT 2,(IX+12h)
+z80x	ddcbfe53	BIT 2,(IX-02h)
+z80x	ddcb8053	BIT 2,(IX-80h)
+z80x	ddcb1254	BIT 2,(IX+12h)
+z80x	ddcbfe54	BIT 2,(IX-02h)
+z80x	ddcb8054	BIT 2,(IX-80h)
+z80x	ddcb1255	BIT 2,(IX+12h)
+z80x	ddcbfe55	BIT 2,(IX-02h)
+z80x	ddcb8055	BIT 2,(IX-80h)
+z80x	ddcb1256	BIT 2,(IX+12h)
+z80x	ddcbfe56	BIT 2,(IX-02h)
+z80x	ddcb8056	BIT 2,(IX-80h)
+z80x	ddcb1257	BIT 2,(IX+12h)
+z80x	ddcbfe57	BIT 2,(IX-02h)
+z80x	ddcb8057	BIT 2,(IX-80h)
+z80x	ddcb1258	BIT 3,(IX+12h)
+z80x	ddcbfe58	BIT 3,(IX-02h)
+z80x	ddcb8058	BIT 3,(IX-80h)
+z80x	ddcb1259	BIT 3,(IX+12h)
+z80x	ddcbfe59	BIT 3,(IX-02h)
+z80x	ddcb8059	BIT 3,(IX-80h)
+z80x	ddcb125a	BIT 3,(IX+12h)
+z80x	ddcbfe5a	BIT 3,(IX-02h)
+z80x	ddcb805a	BIT 3,(IX-80h)
+z80x	ddcb125b	BIT 3,(IX+12h)
+z80x	ddcbfe5b	BIT 3,(IX-02h)
+z80x	ddcb805b	BIT 3,(IX-80h)
+z80x	ddcb125c	BIT 3,(IX+12h)
+z80x	ddcbfe5c	BIT 3,(IX-02h)
+z80x	ddcb805c	BIT 3,(IX-80h)
+z80x	ddcb125d	BIT 3,(IX+12h)
+z80x	ddcbfe5d	BIT 3,(IX-02h)
+z80x	ddcb805d	BIT 3,(IX-80h)
+z80x	ddcb125e	BIT 3,(IX+12h)
+z80x	ddcbfe5e	BIT 3,(IX-02h)
+z80x	ddcb805e	BIT 3,(IX-80h)
+z80x	ddcb125f	BIT 3,(IX+12h)
+z80x	ddcbfe5f	BIT 3,(IX-02h)
+z80x	ddcb805f	BIT 3,(IX-80h)
+z80x	ddcb1260	BIT 4,(IX+12h)
+z80x	ddcbfe60	BIT 4,(IX-02h)
+z80x	ddcb8060	BIT 4,(IX-80h)
+z80x	ddcb1261	BIT 4,(IX+12h)
+z80x	ddcbfe61	BIT 4,(IX-02h)
+z80x	ddcb8061	BIT 4,(IX-80h)
+z80x	ddcb1262	BIT 4,(IX+12h)
+z80x	ddcbfe62	BIT 4,(IX-02h)
+z80x	ddcb8062	BIT 4,(IX-80h)
+z80x	ddcb1263	BIT 4,(IX+12h)
+z80x	ddcbfe63	BIT 4,(IX-02h)
+z80x	ddcb8063	BIT 4,(IX-80h)
+z80x	ddcb1264	BIT 4,(IX+12h)
+z80x	ddcbfe64	BIT 4,(IX-02h)
+z80x	ddcb8064	BIT 4,(IX-80h)
+z80x	ddcb1265	BIT 4,(IX+12h)
+z80x	ddcbfe65	BIT 4,(IX-02h)
+z80x	ddcb8065	BIT 4,(IX-80h)
+z80x	ddcb1266	BIT 4,(IX+12h)
+z80x	ddcbfe66	BIT 4,(IX-02h)
+z80x	ddcb8066	BIT 4,(IX-80h)
+z80x	ddcb1267	BIT 4,(IX+12h)
+z80x	ddcbfe67	BIT 4,(IX-02h)
+z80x	ddcb8067	BIT 4,(IX-80h)
+z80x	ddcb1268	BIT 5,(IX+12h)
+z80x	ddcbfe68	BIT 5,(IX-02h)
+z80x	ddcb8068	BIT 5,(IX-80h)
+z80x	ddcb1269	BIT 5,(IX+12h)
+z80x	ddcbfe69	BIT 5,(IX-02h)
+z80x	ddcb8069	BIT 5,(IX-80h)
+z80x	ddcb126a	BIT 5,(IX+12h)
+z80x	ddcbfe6a	BIT 5,(IX-02h)
+z80x	ddcb806a	BIT 5,(IX-80h)
+z80x	ddcb126b	BIT 5,(IX+12h)
+z80x	ddcbfe6b	BIT 5,(IX-02h)
+z80x	ddcb806b	BIT 5,(IX-80h)
+z80x	ddcb126c	BIT 5,(IX+12h)
+z80x	ddcbfe6c	BIT 5,(IX-02h)
+z80x	ddcb806c	BIT 5,(IX-80h)
+z80x	ddcb126d	BIT 5,(IX+12h)
+z80x	ddcbfe6d	BIT 5,(IX-02h)
+z80x	ddcb806d	BIT 5,(IX-80h)
+z80x	ddcb126e	BIT 5,(IX+12h)
+z80x	ddcbfe6e	BIT 5,(IX-02h)
+z80x	ddcb806e	BIT 5,(IX-80h)
+z80x	ddcb126f	BIT 5,(IX+12h)
+z80x	ddcbfe6f	BIT 5,(IX-02h)
+z80x	ddcb806f	BIT 5,(IX-80h)
+z80x	ddcb1270	BIT 6,(IX+12h)
+z80x	ddcbfe70	BIT 6,(IX-02h)
+z80x	ddcb8070	BIT 6,(IX-80h)
+z80x	ddcb1271	BIT 6,(IX+12h)
+z80x	ddcbfe71	BIT 6,(IX-02h)
+z80x	ddcb8071	BIT 6,(IX-80h)
+z80x	ddcb1272	BIT 6,(IX+12h)
+z80x	ddcbfe72	BIT 6,(IX-02h)
+z80x	ddcb8072	BIT 6,(IX-80h)
+z80x	ddcb1273	BIT 6,(IX+12h)
+z80x	ddcbfe73	BIT 6,(IX-02h)
+z80x	ddcb8073	BIT 6,(IX-80h)
+z80x	ddcb1274	BIT 6,(IX+12h)
+z80x	ddcbfe74	BIT 6,(IX-02h)
+z80x	ddcb8074	BIT 6,(IX-80h)
+z80x	ddcb1275	BIT 6,(IX+12h)
+z80x	ddcbfe75	BIT 6,(IX-02h)
+z80x	ddcb8075	BIT 6,(IX-80h)
+z80x	ddcb1276	BIT 6,(IX+12h)
+z80x	ddcbfe76	BIT 6,(IX-02h)
+z80x	ddcb8076	BIT 6,(IX-80h)
+z80x	ddcb1277	BIT 6,(IX+12h)
+z80x	ddcbfe77	BIT 6,(IX-02h)
+z80x	ddcb8077	BIT 6,(IX-80h)
+z80x	ddcb1278	BIT 7,(IX+12h)
+z80x	ddcbfe78	BIT 7,(IX-02h)
+z80x	ddcb8078	BIT 7,(IX-80h)
+z80x	ddcb1279	BIT 7,(IX+12h)
+z80x	ddcbfe79	BIT 7,(IX-02h)
+z80x	ddcb8079	BIT 7,(IX-80h)
+z80x	ddcb127a	BIT 7,(IX+12h)
+z80x	ddcbfe7a	BIT 7,(IX-02h)
+z80x	ddcb807a	BIT 7,(IX-80h)
+z80x	ddcb127b	BIT 7,(IX+12h)
+z80x	ddcbfe7b	BIT 7,(IX-02h)
+z80x	ddcb807b	BIT 7,(IX-80h)
+z80x	ddcb127c	BIT 7,(IX+12h)
+z80x	ddcbfe7c	BIT 7,(IX-02h)
+z80x	ddcb807c	BIT 7,(IX-80h)
+z80x	ddcb127d	BIT 7,(IX+12h)
+z80x	ddcbfe7d	BIT 7,(IX-02h)
+z80x	ddcb807d	BIT 7,(IX-80h)
+z80x	ddcb127e	BIT 7,(IX+12h)
+z80x	ddcbfe7e	BIT 7,(IX-02h)
+z80x	ddcb807e	BIT 7,(IX-80h)
+z80x	ddcb127f	BIT 7,(IX+12h)
+z80x	ddcbfe7f	BIT 7,(IX-02h)
+z80x	ddcb807f	BIT 7,(IX-80h)
+z80x	ddcb1280	RES 0,(IX+12h),B
+z80x	ddcbfe80	RES 0,(IX-02h),B
+z80x	ddcb8080	RES 0,(IX-80h),B
+z80x	ddcb1281	RES 0,(IX+12h),C
+z80x	ddcbfe81	RES 0,(IX-02h),C
+z80x	ddcb8081	RES 0,(IX-80h),C
+z80x	ddcb1282	RES 0,(IX+12h),D
+z80x	ddcbfe82	RES 0,(IX-02h),D
+z80x	ddcb8082	RES 0,(IX-80h),D
+z80x	ddcb1283	RES 0,(IX+12h),E
+z80x	ddcbfe83	RES 0,(IX-02h),E
+z80x	ddcb8083	RES 0,(IX-80h),E
+z80x	ddcb1284	RES 0,(IX+12h),H
+z80x	ddcbfe84	RES 0,(IX-02h),H
+z80x	ddcb8084	RES 0,(IX-80h),H
+z80x	ddcb1285	RES 0,(IX+12h),L
+z80x	ddcbfe85	RES 0,(IX-02h),L
+z80x	ddcb8085	RES 0,(IX-80h),L
+z80x	ddcb1286	RES 0,(IX+12h)
+z80x	ddcbfe86	RES 0,(IX-02h)
+z80x	ddcb8086	RES 0,(IX-80h)
+z80x	ddcb1287	RES 0,(IX+12h),A
+z80x	ddcbfe87	RES 0,(IX-02h),A
+z80x	ddcb8087	RES 0,(IX-80h),A
+z80x	ddcb1288	RES 1,(IX+12h),B
+z80x	ddcbfe88	RES 1,(IX-02h),B
+z80x	ddcb8088	RES 1,(IX-80h),B
+z80x	ddcb1289	RES 1,(IX+12h),C
+z80x	ddcbfe89	RES 1,(IX-02h),C
+z80x	ddcb8089	RES 1,(IX-80h),C
+z80x	ddcb128a	RES 1,(IX+12h),D
+z80x	ddcbfe8a	RES 1,(IX-02h),D
+z80x	ddcb808a	RES 1,(IX-80h),D
+z80x	ddcb128b	RES 1,(IX+12h),E
+z80x	ddcbfe8b	RES 1,(IX-02h),E
+z80x	ddcb808b	RES 1,(IX-80h),E
+z80x	ddcb128c	RES 1,(IX+12h),H
+z80x	ddcbfe8c	RES 1,(IX-02h),H
+z80x	ddcb808c	RES 1,(IX-80h),H
+z80x	ddcb128d	RES 1,(IX+12h),L
+z80x	ddcbfe8d	RES 1,(IX-02h),L
+z80x	ddcb808d	RES 1,(IX-80h),L
+z80x	ddcb128e	RES 1,(IX+12h)
+z80x	ddcbfe8e	RES 1,(IX-02h)
+z80x	ddcb808e	RES 1,(IX-80h)
+z80x	ddcb128f	RES 1,(IX+12h),A
+z80x	ddcbfe8f	RES 1,(IX-02h),A
+z80x	ddcb808f	RES 1,(IX-80h),A
+z80x	ddcb1290	RES 2,(IX+12h),B
+z80x	ddcbfe90	RES 2,(IX-02h),B
+z80x	ddcb8090	RES 2,(IX-80h),B
+z80x	ddcb1291	RES 2,(IX+12h),C
+z80x	ddcbfe91	RES 2,(IX-02h),C
+z80x	ddcb8091	RES 2,(IX-80h),C
+z80x	ddcb1292	RES 2,(IX+12h),D
+z80x	ddcbfe92	RES 2,(IX-02h),D
+z80x	ddcb8092	RES 2,(IX-80h),D
+z80x	ddcb1293	RES 2,(IX+12h),E
+z80x	ddcbfe93	RES 2,(IX-02h),E
+z80x	ddcb8093	RES 2,(IX-80h),E
+z80x	ddcb1294	RES 2,(IX+12h),H
+z80x	ddcbfe94	RES 2,(IX-02h),H
+z80x	ddcb8094	RES 2,(IX-80h),H
+z80x	ddcb1295	RES 2,(IX+12h),L
+z80x	ddcbfe95	RES 2,(IX-02h),L
+z80x	ddcb8095	RES 2,(IX-80h),L
+z80x	ddcb1296	RES 2,(IX+12h)
+z80x	ddcbfe96	RES 2,(IX-02h)
+z80x	ddcb8096	RES 2,(IX-80h)
+z80x	ddcb1297	RES 2,(IX+12h),A
+z80x	ddcbfe97	RES 2,(IX-02h),A
+z80x	ddcb8097	RES 2,(IX-80h),A
+z80x	ddcb1298	RES 3,(IX+12h),B
+z80x	ddcbfe98	RES 3,(IX-02h),B
+z80x	ddcb8098	RES 3,(IX-80h),B
+z80x	ddcb1299	RES 3,(IX+12h),C
+z80x	ddcbfe99	RES 3,(IX-02h),C
+z80x	ddcb8099	RES 3,(IX-80h),C
+z80x	ddcb129a	RES 3,(IX+12h),D
+z80x	ddcbfe9a	RES 3,(IX-02h),D
+z80x	ddcb809a	RES 3,(IX-80h),D
+z80x	ddcb129b	RES 3,(IX+12h),E
+z80x	ddcbfe9b	RES 3,(IX-02h),E
+z80x	ddcb809b	RES 3,(IX-80h),E
+z80x	ddcb129c	RES 3,(IX+12h),H
+z80x	ddcbfe9c	RES 3,(IX-02h),H
+z80x	ddcb809c	RES 3,(IX-80h),H
+z80x	ddcb129d	RES 3,(IX+12h),L
+z80x	ddcbfe9d	RES 3,(IX-02h),L
+z80x	ddcb809d	RES 3,(IX-80h),L
+z80x	ddcb129e	RES 3,(IX+12h)
+z80x	ddcbfe9e	RES 3,(IX-02h)
+z80x	ddcb809e	RES 3,(IX-80h)
+z80x	ddcb129f	RES 3,(IX+12h),A
+z80x	ddcbfe9f	RES 3,(IX-02h),A
+z80x	ddcb809f	RES 3,(IX-80h),A
+z80x	ddcb12a0	RES 4,(IX+12h),B
+z80x	ddcbfea0	RES 4,(IX-02h),B
+z80x	ddcb80a0	RES 4,(IX-80h),B
+z80x	ddcb12a1	RES 4,(IX+12h),C
+z80x	ddcbfea1	RES 4,(IX-02h),C
+z80x	ddcb80a1	RES 4,(IX-80h),C
+z80x	ddcb12a2	RES 4,(IX+12h),D
+z80x	ddcbfea2	RES 4,(IX-02h),D
+z80x	ddcb80a2	RES 4,(IX-80h),D
+z80x	ddcb12a3	RES 4,(IX+12h),E
+z80x	ddcbfea3	RES 4,(IX-02h),E
+z80x	ddcb80a3	RES 4,(IX-80h),E
+z80x	ddcb12a4	RES 4,(IX+12h),H
+z80x	ddcbfea4	RES 4,(IX-02h),H
+z80x	ddcb80a4	RES 4,(IX-80h),H
+z80x	ddcb12a5	RES 4,(IX+12h),L
+z80x	ddcbfea5	RES 4,(IX-02h),L
+z80x	ddcb80a5	RES 4,(IX-80h),L
+z80x	ddcb12a6	RES 4,(IX+12h)
+z80x	ddcbfea6	RES 4,(IX-02h)
+z80x	ddcb80a6	RES 4,(IX-80h)
+z80x	ddcb12a7	RES 4,(IX+12h),A
+z80x	ddcbfea7	RES 4,(IX-02h),A
+z80x	ddcb80a7	RES 4,(IX-80h),A
+z80x	ddcb12a8	RES 5,(IX+12h),B
+z80x	ddcbfea8	RES 5,(IX-02h),B
+z80x	ddcb80a8	RES 5,(IX-80h),B
+z80x	ddcb12a9	RES 5,(IX+12h),C
+z80x	ddcbfea9	RES 5,(IX-02h),C
+z80x	ddcb80a9	RES 5,(IX-80h),C
+z80x	ddcb12aa	RES 5,(IX+12h),D
+z80x	ddcbfeaa	RES 5,(IX-02h),D
+z80x	ddcb80aa	RES 5,(IX-80h),D
+z80x	ddcb12ab	RES 5,(IX+12h),E
+z80x	ddcbfeab	RES 5,(IX-02h),E
+z80x	ddcb80ab	RES 5,(IX-80h),E
+z80x	ddcb12ac	RES 5,(IX+12h),H
+z80x	ddcbfeac	RES 5,(IX-02h),H
+z80x	ddcb80ac	RES 5,(IX-80h),H
+z80x	ddcb12ad	RES 5,(IX+12h),L
+z80x	ddcbfead	RES 5,(IX-02h),L
+z80x	ddcb80ad	RES 5,(IX-80h),L
+z80x	ddcb12ae	RES 5,(IX+12h)
+z80x	ddcbfeae	RES 5,(IX-02h)
+z80x	ddcb80ae	RES 5,(IX-80h)
+z80x	ddcb12af	RES 5,(IX+12h),A
+z80x	ddcbfeaf	RES 5,(IX-02h),A
+z80x	ddcb80af	RES 5,(IX-80h),A
+z80x	ddcb12b0	RES 6,(IX+12h),B
+z80x	ddcbfeb0	RES 6,(IX-02h),B
+z80x	ddcb80b0	RES 6,(IX-80h),B
+z80x	ddcb12b1	RES 6,(IX+12h),C
+z80x	ddcbfeb1	RES 6,(IX-02h),C
+z80x	ddcb80b1	RES 6,(IX-80h),C
+z80x	ddcb12b2	RES 6,(IX+12h),D
+z80x	ddcbfeb2	RES 6,(IX-02h),D
+z80x	ddcb80b2	RES 6,(IX-80h),D
+z80x	ddcb12b3	RES 6,(IX+12h),E
+z80x	ddcbfeb3	RES 6,(IX-02h),E
+z80x	ddcb80b3	RES 6,(IX-80h),E
+z80x	ddcb12b4	RES 6,(IX+12h),H
+z80x	ddcbfeb4	RES 6,(IX-02h),H
+z80x	ddcb80b4	RES 6,(IX-80h),H
+z80x	ddcb12b5	RES 6,(IX+12h),L
+z80x	ddcbfeb5	RES 6,(IX-02h),L
+z80x	ddcb80b5	RES 6,(IX-80h),L
+z80x	ddcb12b6	RES 6,(IX+12h)
+z80x	ddcbfeb6	RES 6,(IX-02h)
+z80x	ddcb80b6	RES 6,(IX-80h)
+z80x	ddcb12b7	RES 6,(IX+12h),A
+z80x	ddcbfeb7	RES 6,(IX-02h),A
+z80x	ddcb80b7	RES 6,(IX-80h),A
+z80x	ddcb12b8	RES 7,(IX+12h),B
+z80x	ddcbfeb8	RES 7,(IX-02h),B
+z80x	ddcb80b8	RES 7,(IX-80h),B
+z80x	ddcb12b9	RES 7,(IX+12h),C
+z80x	ddcbfeb9	RES 7,(IX-02h),C
+z80x	ddcb80b9	RES 7,(IX-80h),C
+z80x	ddcb12ba	RES 7,(IX+12h),D
+z80x	ddcbfeba	RES 7,(IX-02h),D
+z80x	ddcb80ba	RES 7,(IX-80h),D
+z80x	ddcb12bb	RES 7,(IX+12h),E
+z80x	ddcbfebb	RES 7,(IX-02h),E
+z80x	ddcb80bb	RES 7,(IX-80h),E
+z80x	ddcb12bc	RES 7,(IX+12h),H
+z80x	ddcbfebc	RES 7,(IX-02h),H
+z80x	ddcb80bc	RES 7,(IX-80h),H
+z80x	ddcb12bd	RES 7,(IX+12h),L
+z80x	ddcbfebd	RES 7,(IX-02h),L
+z80x	ddcb80bd	RES 7,(IX-80h),L
+z80x	ddcb12be	RES 7,(IX+12h)
+z80x	ddcbfebe	RES 7,(IX-02h)
+z80x	ddcb80be	RES 7,(IX-80h)
+z80x	ddcb12bf	RES 7,(IX+12h),A
+z80x	ddcbfebf	RES 7,(IX-02h),A
+z80x	ddcb80bf	RES 7,(IX-80h),A
+z80x	ddcb12c0	SET 0,(IX+12h),B
+z80x	ddcbfec0	SET 0,(IX-02h),B
+z80x	ddcb80c0	SET 0,(IX-80h),B
+z80x	ddcb12c1	SET 0,(IX+12h),C
+z80x	ddcbfec1	SET 0,(IX-02h),C
+z80x	ddcb80c1	SET 0,(IX-80h),C
+z80x	ddcb12c2	SET 0,(IX+12h),D
+z80x	ddcbfec2	SET 0,(IX-02h),D
+z80x	ddcb80c2	SET 0,(IX-80h),D
+z80x	ddcb12c3	SET 0,(IX+12h),E
+z80x	ddcbfec3	SET 0,(IX-02h),E
+z80x	ddcb80c3	SET 0,(IX-80h),E
+z80x	ddcb12c4	SET 0,(IX+12h),H
+z80x	ddcbfec4	SET 0,(IX-02h),H
+z80x	ddcb80c4	SET 0,(IX-80h),H
+z80x	ddcb12c5	SET 0,(IX+12h),L
+z80x	ddcbfec5	SET 0,(IX-02h),L
+z80x	ddcb80c5	SET 0,(IX-80h),L
+z80x	ddcb12c6	SET 0,(IX+12h)
+z80x	ddcbfec6	SET 0,(IX-02h)
+z80x	ddcb80c6	SET 0,(IX-80h)
+z80x	ddcb12c7	SET 0,(IX+12h),A
+z80x	ddcbfec7	SET 0,(IX-02h),A
+z80x	ddcb80c7	SET 0,(IX-80h),A
+z80x	ddcb12c8	SET 1,(IX+12h),B
+z80x	ddcbfec8	SET 1,(IX-02h),B
+z80x	ddcb80c8	SET 1,(IX-80h),B
+z80x	ddcb12c9	SET 1,(IX+12h),C
+z80x	ddcbfec9	SET 1,(IX-02h),C
+z80x	ddcb80c9	SET 1,(IX-80h),C
+z80x	ddcb12ca	SET 1,(IX+12h),D
+z80x	ddcbfeca	SET 1,(IX-02h),D
+z80x	ddcb80ca	SET 1,(IX-80h),D
+z80x	ddcb12cb	SET 1,(IX+12h),E
+z80x	ddcbfecb	SET 1,(IX-02h),E
+z80x	ddcb80cb	SET 1,(IX-80h),E
+z80x	ddcb12cc	SET 1,(IX+12h),H
+z80x	ddcbfecc	SET 1,(IX-02h),H
+z80x	ddcb80cc	SET 1,(IX-80h),H
+z80x	ddcb12cd	SET 1,(IX+12h),L
+z80x	ddcbfecd	SET 1,(IX-02h),L
+z80x	ddcb80cd	SET 1,(IX-80h),L
+z80x	ddcb12ce	SET 1,(IX+12h)
+z80x	ddcbfece	SET 1,(IX-02h)
+z80x	ddcb80ce	SET 1,(IX-80h)
+z80x	ddcb12cf	SET 1,(IX+12h),A
+z80x	ddcbfecf	SET 1,(IX-02h),A
+z80x	ddcb80cf	SET 1,(IX-80h),A
+z80x	ddcb12d0	SET 2,(IX+12h),B
+z80x	ddcbfed0	SET 2,(IX-02h),B
+z80x	ddcb80d0	SET 2,(IX-80h),B
+z80x	ddcb12d1	SET 2,(IX+12h),C
+z80x	ddcbfed1	SET 2,(IX-02h),C
+z80x	ddcb80d1	SET 2,(IX-80h),C
+z80x	ddcb12d2	SET 2,(IX+12h),D
+z80x	ddcbfed2	SET 2,(IX-02h),D
+z80x	ddcb80d2	SET 2,(IX-80h),D
+z80x	ddcb12d3	SET 2,(IX+12h),E
+z80x	ddcbfed3	SET 2,(IX-02h),E
+z80x	ddcb80d3	SET 2,(IX-80h),E
+z80x	ddcb12d4	SET 2,(IX+12h),H
+z80x	ddcbfed4	SET 2,(IX-02h),H
+z80x	ddcb80d4	SET 2,(IX-80h),H
+z80x	ddcb12d5	SET 2,(IX+12h),L
+z80x	ddcbfed5	SET 2,(IX-02h),L
+z80x	ddcb80d5	SET 2,(IX-80h),L
+z80x	ddcb12d6	SET 2,(IX+12h)
+z80x	ddcbfed6	SET 2,(IX-02h)
+z80x	ddcb80d6	SET 2,(IX-80h)
+z80x	ddcb12d7	SET 2,(IX+12h),A
+z80x	ddcbfed7	SET 2,(IX-02h),A
+z80x	ddcb80d7	SET 2,(IX-80h),A
+z80x	ddcb12d8	SET 3,(IX+12h),B
+z80x	ddcbfed8	SET 3,(IX-02h),B
+z80x	ddcb80d8	SET 3,(IX-80h),B
+z80x	ddcb12d9	SET 3,(IX+12h),C
+z80x	ddcbfed9	SET 3,(IX-02h),C
+z80x	ddcb80d9	SET 3,(IX-80h),C
+z80x	ddcb12da	SET 3,(IX+12h),D
+z80x	ddcbfeda	SET 3,(IX-02h),D
+z80x	ddcb80da	SET 3,(IX-80h),D
+z80x	ddcb12db	SET 3,(IX+12h),E
+z80x	ddcbfedb	SET 3,(IX-02h),E
+z80x	ddcb80db	SET 3,(IX-80h),E
+z80x	ddcb12dc	SET 3,(IX+12h),H
+z80x	ddcbfedc	SET 3,(IX-02h),H
+z80x	ddcb80dc	SET 3,(IX-80h),H
+z80x	ddcb12dd	SET 3,(IX+12h),L
+z80x	ddcbfedd	SET 3,(IX-02h),L
+z80x	ddcb80dd	SET 3,(IX-80h),L
+z80x	ddcb12de	SET 3,(IX+12h)
+z80x	ddcbfede	SET 3,(IX-02h)
+z80x	ddcb80de	SET 3,(IX-80h)
+z80x	ddcb12df	SET 3,(IX+12h),A
+z80x	ddcbfedf	SET 3,(IX-02h),A
+z80x	ddcb80df	SET 3,(IX-80h),A
+z80x	ddcb12e0	SET 4,(IX+12h),B
+z80x	ddcbfee0	SET 4,(IX-02h),B
+z80x	ddcb80e0	SET 4,(IX-80h),B
+z80x	ddcb12e1	SET 4,(IX+12h),C
+z80x	ddcbfee1	SET 4,(IX-02h),C
+z80x	ddcb80e1	SET 4,(IX-80h),C
+z80x	ddcb12e2	SET 4,(IX+12h),D
+z80x	ddcbfee2	SET 4,(IX-02h),D
+z80x	ddcb80e2	SET 4,(IX-80h),D
+z80x	ddcb12e3	SET 4,(IX+12h),E
+z80x	ddcbfee3	SET 4,(IX-02h),E
+z80x	ddcb80e3	SET 4,(IX-80h),E
+z80x	ddcb12e4	SET 4,(IX+12h),H
+z80x	ddcbfee4	SET 4,(IX-02h),H
+z80x	ddcb80e4	SET 4,(IX-80h),H
+z80x	ddcb12e5	SET 4,(IX+12h),L
+z80x	ddcbfee5	SET 4,(IX-02h),L
+z80x	ddcb80e5	SET 4,(IX-80h),L
+z80x	ddcb12e6	SET 4,(IX+12h)
+z80x	ddcbfee6	SET 4,(IX-02h)
+z80x	ddcb80e6	SET 4,(IX-80h)
+z80x	ddcb12e7	SET 4,(IX+12h),A
+z80x	ddcbfee7	SET 4,(IX-02h),A
+z80x	ddcb80e7	SET 4,(IX-80h),A
+z80x	ddcb12e8	SET 5,(IX+12h),B
+z80x	ddcbfee8	SET 5,(IX-02h),B
+z80x	ddcb80e8	SET 5,(IX-80h),B
+z80x	ddcb12e9	SET 5,(IX+12h),C
+z80x	ddcbfee9	SET 5,(IX-02h),C
+z80x	ddcb80e9	SET 5,(IX-80h),C
+z80x	ddcb12ea	SET 5,(IX+12h),D
+z80x	ddcbfeea	SET 5,(IX-02h),D
+z80x	ddcb80ea	SET 5,(IX-80h),D
+z80x	ddcb12eb	SET 5,(IX+12h),E
+z80x	ddcbfeeb	SET 5,(IX-02h),E
+z80x	ddcb80eb	SET 5,(IX-80h),E
+z80x	ddcb12ec	SET 5,(IX+12h),H
+z80x	ddcbfeec	SET 5,(IX-02h),H
+z80x	ddcb80ec	SET 5,(IX-80h),H
+z80x	ddcb12ed	SET 5,(IX+12h),L
+z80x	ddcbfeed	SET 5,(IX-02h),L
+z80x	ddcb80ed	SET 5,(IX-80h),L
+z80x	ddcb12ee	SET 5,(IX+12h)
+z80x	ddcbfeee	SET 5,(IX-02h)
+z80x	ddcb80ee	SET 5,(IX-80h)
+z80x	ddcb12ef	SET 5,(IX+12h),A
+z80x	ddcbfeef	SET 5,(IX-02h),A
+z80x	ddcb80ef	SET 5,(IX-80h),A
+z80x	ddcb12f0	SET 6,(IX+12h),B
+z80x	ddcbfef0	SET 6,(IX-02h),B
+z80x	ddcb80f0	SET 6,(IX-80h),B
+z80x	ddcb12f1	SET 6,(IX+12h),C
+z80x	ddcbfef1	SET 6,(IX-02h),C
+z80x	ddcb80f1	SET 6,(IX-80h),C
+z80x	ddcb12f2	SET 6,(IX+12h),D
+z80x	ddcbfef2	SET 6,(IX-02h),D
+z80x	ddcb80f2	SET 6,(IX-80h),D
+z80x	ddcb12f3	SET 6,(IX+12h),E
+z80x	ddcbfef3	SET 6,(IX-02h),E
+z80x	ddcb80f3	SET 6,(IX-80h),E
+z80x	ddcb12f4	SET 6,(IX+12h),H
+z80x	ddcbfef4	SET 6,(IX-02h),H
+z80x	ddcb80f4	SET 6,(IX-80h),H
+z80x	ddcb12f5	SET 6,(IX+12h),L
+z80x	ddcbfef5	SET 6,(IX-02h),L
+z80x	ddcb80f5	SET 6,(IX-80h),L
+z80x	ddcb12f6	SET 6,(IX+12h)
+z80x	ddcbfef6	SET 6,(IX-02h)
+z80x	ddcb80f6	SET 6,(IX-80h)
+z80x	ddcb12f7	SET 6,(IX+12h),A
+z80x	ddcbfef7	SET 6,(IX-02h),A
+z80x	ddcb80f7	SET 6,(IX-80h),A
+z80x	ddcb12f8	SET 7,(IX+12h),B
+z80x	ddcbfef8	SET 7,(IX-02h),B
+z80x	ddcb80f8	SET 7,(IX-80h),B
+z80x	ddcb12f9	SET 7,(IX+12h),C
+z80x	ddcbfef9	SET 7,(IX-02h),C
+z80x	ddcb80f9	SET 7,(IX-80h),C
+z80x	ddcb12fa	SET 7,(IX+12h),D
+z80x	ddcbfefa	SET 7,(IX-02h),D
+z80x	ddcb80fa	SET 7,(IX-80h),D
+z80x	ddcb12fb	SET 7,(IX+12h),E
+z80x	ddcbfefb	SET 7,(IX-02h),E
+z80x	ddcb80fb	SET 7,(IX-80h),E
+z80x	ddcb12fc	SET 7,(IX+12h),H
+z80x	ddcbfefc	SET 7,(IX-02h),H
+z80x	ddcb80fc	SET 7,(IX-80h),H
+z80x	ddcb12fd	SET 7,(IX+12h),L
+z80x	ddcbfefd	SET 7,(IX-02h),L
+z80x	ddcb80fd	SET 7,(IX-80h),L
+z80x	ddcb12fe	SET 7,(IX+12h)
+z80x	ddcbfefe	SET 7,(IX-02h)
+z80x	ddcb80fe	SET 7,(IX-80h)
+z80x	ddcb12ff	SET 7,(IX+12h),A
+z80x	ddcbfeff	SET 7,(IX-02h),A
+z80x	ddcb80ff	SET 7,(IX-80h),A
+z80x	fdcb1200	RLC (IY+12h),B
+z80x	fdcbfe00	RLC (IY-02h),B
+z80x	fdcb8000	RLC (IY-80h),B
+z80x	fdcb1201	RLC (IY+12h),C
+z80x	fdcbfe01	RLC (IY-02h),C
+z80x	fdcb8001	RLC (IY-80h),C
+z80x	fdcb1202	RLC (IY+12h),D
+z80x	fdcbfe02	RLC (IY-02h),D
+z80x	fdcb8002	RLC (IY-80h),D
+z80x	fdcb1203	RLC (IY+12h),E
+z80x	fdcbfe03	RLC (IY-02h),E
+z80x	fdcb8003	RLC (IY-80h),E
+z80x	fdcb1204	RLC (IY+12h),H
+z80x	fdcbfe04	RLC (IY-02h),H
+z80x	fdcb8004	RLC (IY-80h),H
+z80x	fdcb1205	RLC (IY+12h),L
+z80x	fdcbfe05	RLC (IY-02h),L
+z80x	fdcb8005	RLC (IY-80h),L
+z80x	fdcb1206	RLC (IY+12h)
+z80x	fdcbfe06	RLC (IY-02h)
+z80x	fdcb8006	RLC (IY-80h)
+z80x	fdcb1207	RLC (IY+12h),A
+z80x	fdcbfe07	RLC (IY-02h),A
+z80x	fdcb8007	RLC (IY-80h),A
+z80x	fdcb1208	RRC (IY+12h),B
+z80x	fdcbfe08	RRC (IY-02h),B
+z80x	fdcb8008	RRC (IY-80h),B
+z80x	fdcb1209	RRC (IY+12h),C
+z80x	fdcbfe09	RRC (IY-02h),C
+z80x	fdcb8009	RRC (IY-80h),C
+z80x	fdcb120a	RRC (IY+12h),D
+z80x	fdcbfe0a	RRC (IY-02h),D
+z80x	fdcb800a	RRC (IY-80h),D
+z80x	fdcb120b	RRC (IY+12h),E
+z80x	fdcbfe0b	RRC (IY-02h),E
+z80x	fdcb800b	RRC (IY-80h),E
+z80x	fdcb120c	RRC (IY+12h),H
+z80x	fdcbfe0c	RRC (IY-02h),H
+z80x	fdcb800c	RRC (IY-80h),H
+z80x	fdcb120d	RRC (IY+12h),L
+z80x	fdcbfe0d	RRC (IY-02h),L
+z80x	fdcb800d	RRC (IY-80h),L
+z80x	fdcb120e	RRC (IY+12h)
+z80x	fdcbfe0e	RRC (IY-02h)
+z80x	fdcb800e	RRC (IY-80h)
+z80x	fdcb120f	RRC (IY+12h),A
+z80x	fdcbfe0f	RRC (IY-02h),A
+z80x	fdcb800f	RRC (IY-80h),A
+z80x	fdcb1210	RL (IY+12h),B
+z80x	fdcbfe10	RL (IY-02h),B
+z80x	fdcb8010	RL (IY-80h),B
+z80x	fdcb1211	RL (IY+12h),C
+z80x	fdcbfe11	RL (IY-02h),C
+z80x	fdcb8011	RL (IY-80h),C
+z80x	fdcb1212	RL (IY+12h),D
+z80x	fdcbfe12	RL (IY-02h),D
+z80x	fdcb8012	RL (IY-80h),D
+z80x	fdcb1213	RL (IY+12h),E
+z80x	fdcbfe13	RL (IY-02h),E
+z80x	fdcb8013	RL (IY-80h),E
+z80x	fdcb1214	RL (IY+12h),H
+z80x	fdcbfe14	RL (IY-02h),H
+z80x	fdcb8014	RL (IY-80h),H
+z80x	fdcb1215	RL (IY+12h),L
+z80x	fdcbfe15	RL (IY-02h),L
+z80x	fdcb8015	RL (IY-80h),L
+z80x	fdcb1216	RL (IY+12h)
+z80x	fdcbfe16	RL (IY-02h)
+z80x	fdcb8016	RL (IY-80h)
+z80x	fdcb1217	RL (IY+12h),A
+z80x	fdcbfe17	RL (IY-02h),A
+z80x	fdcb8017	RL (IY-80h),A
+z80x	fdcb1218	RR (IY+12h),B
+z80x	fdcbfe18	RR (IY-02h),B
+z80x	fdcb8018	RR (IY-80h),B
+z80x	fdcb1219	RR (IY+12h),C
+z80x	fdcbfe19	RR (IY-02h),C
+z80x	fdcb8019	RR (IY-80h),C
+z80x	fdcb121a	RR (IY+12h),D
+z80x	fdcbfe1a	RR (IY-02h),D
+z80x	fdcb801a	RR (IY-80h),D
+z80x	fdcb121b	RR (IY+12h),E
+z80x	fdcbfe1b	RR (IY-02h),E
+z80x	fdcb801b	RR (IY-80h),E
+z80x	fdcb121c	RR (IY+12h),H
+z80x	fdcbfe1c	RR (IY-02h),H
+z80x	fdcb801c	RR (IY-80h),H
+z80x	fdcb121d	RR (IY+12h),L
+z80x	fdcbfe1d	RR (IY-02h),L
+z80x	fdcb801d	RR (IY-80h),L
+z80x	fdcb121e	RR (IY+12h)
+z80x	fdcbfe1e	RR (IY-02h)
+z80x	fdcb801e	RR (IY-80h)
+z80x	fdcb121f	RR (IY+12h),A
+z80x	fdcbfe1f	RR (IY-02h),A
+z80x	fdcb801f	RR (IY-80h),A
+z80x	fdcb1220	SLA (IY+12h),B
+z80x	fdcbfe20	SLA (IY-02h),B
+z80x	fdcb8020	SLA (IY-80h),B
+z80x	fdcb1221	SLA (IY+12h),C
+z80x	fdcbfe21	SLA (IY-02h),C
+z80x	fdcb8021	SLA (IY-80h),C
+z80x	fdcb1222	SLA (IY+12h),D
+z80x	fdcbfe22	SLA (IY-02h),D
+z80x	fdcb8022	SLA (IY-80h),D
+z80x	fdcb1223	SLA (IY+12h),E
+z80x	fdcbfe23	SLA (IY-02h),E
+z80x	fdcb8023	SLA (IY-80h),E
+z80x	fdcb1224	SLA (IY+12h),H
+z80x	fdcbfe24	SLA (IY-02h),H
+z80x	fdcb8024	SLA (IY-80h),H
+z80x	fdcb1225	SLA (IY+12h),L
+z80x	fdcbfe25	SLA (IY-02h),L
+z80x	fdcb8025	SLA (IY-80h),L
+z80x	fdcb1226	SLA (IY+12h)
+z80x	fdcbfe26	SLA (IY-02h)
+z80x	fdcb8026	SLA (IY-80h)
+z80x	fdcb1227	SLA (IY+12h),A
+z80x	fdcbfe27	SLA (IY-02h),A
+z80x	fdcb8027	SLA (IY-80h),A
+z80x	fdcb1228	SRA (IY+12h),B
+z80x	fdcbfe28	SRA (IY-02h),B
+z80x	fdcb8028	SRA (IY-80h),B
+z80x	fdcb1229	SRA (IY+12h),C
+z80x	fdcbfe29	SRA (IY-02h),C
+z80x	fdcb8029	SRA (IY-80h),C
+z80x	fdcb122a	SRA (IY+12h),D
+z80x	fdcbfe2a	SRA (IY-02h),D
+z80x	fdcb802a	SRA (IY-80h),D
+z80x	fdcb122b	SRA (IY+12h),E
+z80x	fdcbfe2b	SRA (IY-02h),E
+z80x	fdcb802b	SRA (IY-80h),E
+z80x	fdcb122c	SRA (IY+12h),H
+z80x	fdcbfe2c	SRA (IY-02h),H
+z80x	fdcb802c	SRA (IY-80h),H
+z80x	fdcb122d	SRA (IY+12h),L
+z80x	fdcbfe2d	SRA (IY-02h),L
+z80x	fdcb802d	SRA (IY-80h),L
+z80x	fdcb122e	SRA (IY+12h)
+z80x	fdcbfe2e	SRA (IY-02h)
+z80x	fdcb802e	SRA (IY-80h)
+z80x	fdcb122f	SRA (IY+12h),A
+z80x	fdcbfe2f	SRA (IY-02h),A
+z80x	fdcb802f	SRA (IY-80h),A
+z80x	fdcb1230	SLL (IY+12h),B
+z80x	fdcbfe30	SLL (IY-02h),B
+z80x	fdcb8030	SLL (IY-80h),B
+z80x	fdcb1231	SLL (IY+12h),C
+z80x	fdcbfe31	SLL (IY-02h),C
+z80x	fdcb8031	SLL (IY-80h),C
+z80x	fdcb1232	SLL (IY+12h),D
+z80x	fdcbfe32	SLL (IY-02h),D
+z80x	fdcb8032	SLL (IY-80h),D
+z80x	fdcb1233	SLL (IY+12h),E
+z80x	fdcbfe33	SLL (IY-02h),E
+z80x	fdcb8033	SLL (IY-80h),E
+z80x	fdcb1234	SLL (IY+12h),H
+z80x	fdcbfe34	SLL (IY-02h),H
+z80x	fdcb8034	SLL (IY-80h),H
+z80x	fdcb1235	SLL (IY+12h),L
+z80x	fdcbfe35	SLL (IY-02h),L
+z80x	fdcb8035	SLL (IY-80h),L
+z80x	fdcb1236	SLL (IY+12h)
+z80x	fdcbfe36	SLL (IY-02h)
+z80x	fdcb8036	SLL (IY-80h)
+z80x	fdcb1237	SLL (IY+12h),A
+z80x	fdcbfe37	SLL (IY-02h),A
+z80x	fdcb8037	SLL (IY-80h),A
+z80x	fdcb1238	SRL (IY+12h),B
+z80x	fdcbfe38	SRL (IY-02h),B
+z80x	fdcb8038	SRL (IY-80h),B
+z80x	fdcb1239	SRL (IY+12h),C
+z80x	fdcbfe39	SRL (IY-02h),C
+z80x	fdcb8039	SRL (IY-80h),C
+z80x	fdcb123a	SRL (IY+12h),D
+z80x	fdcbfe3a	SRL (IY-02h),D
+z80x	fdcb803a	SRL (IY-80h),D
+z80x	fdcb123b	SRL (IY+12h),E
+z80x	fdcbfe3b	SRL (IY-02h),E
+z80x	fdcb803b	SRL (IY-80h),E
+z80x	fdcb123c	SRL (IY+12h),H
+z80x	fdcbfe3c	SRL (IY-02h),H
+z80x	fdcb803c	SRL (IY-80h),H
+z80x	fdcb123d	SRL (IY+12h),L
+z80x	fdcbfe3d	SRL (IY-02h),L
+z80x	fdcb803d	SRL (IY-80h),L
+z80x	fdcb123e	SRL (IY+12h)
+z80x	fdcbfe3e	SRL (IY-02h)
+z80x	fdcb803e	SRL (IY-80h)
+z80x	fdcb123f	SRL (IY+12h),A
+z80x	fdcbfe3f	SRL (IY-02h),A
+z80x	fdcb803f	SRL (IY-80h),A
+z80x	fdcb1240	BIT 0,(IY+12h)
+z80x	fdcbfe40	BIT 0,(IY-02h)
+z80x	fdcb8040	BIT 0,(IY-80h)
+z80x	fdcb1241	BIT 0,(IY+12h)
+z80x	fdcbfe41	BIT 0,(IY-02h)
+z80x	fdcb8041	BIT 0,(IY-80h)
+z80x	fdcb1242	BIT 0,(IY+12h)
+z80x	fdcbfe42	BIT 0,(IY-02h)
+z80x	fdcb8042	BIT 0,(IY-80h)
+z80x	fdcb1243	BIT 0,(IY+12h)
+z80x	fdcbfe43	BIT 0,(IY-02h)
+z80x	fdcb8043	BIT 0,(IY-80h)
+z80x	fdcb1244	BIT 0,(IY+12h)
+z80x	fdcbfe44	BIT 0,(IY-02h)
+z80x	fdcb8044	BIT 0,(IY-80h)
+z80x	fdcb1245	BIT 0,(IY+12h)
+z80x	fdcbfe45	BIT 0,(IY-02h)
+z80x	fdcb8045	BIT 0,(IY-80h)
+z80x	fdcb1246	BIT 0,(IY+12h)
+z80x	fdcbfe46	BIT 0,(IY-02h)
+z80x	fdcb8046	BIT 0,(IY-80h)
+z80x	fdcb1247	BIT 0,(IY+12h)
+z80x	fdcbfe47	BIT 0,(IY-02h)
+z80x	fdcb8047	BIT 0,(IY-80h)
+z80x	fdcb1248	BIT 1,(IY+12h)
+z80x	fdcbfe48	BIT 1,(IY-02h)
+z80x	fdcb8048	BIT 1,(IY-80h)
+z80x	fdcb1249	BIT 1,(IY+12h)
+z80x	fdcbfe49	BIT 1,(IY-02h)
+z80x	fdcb8049	BIT 1,(IY-80h)
+z80x	fdcb124a	BIT 1,(IY+12h)
+z80x	fdcbfe4a	BIT 1,(IY-02h)
+z80x	fdcb804a	BIT 1,(IY-80h)
+z80x	fdcb124b	BIT 1,(IY+12h)
+z80x	fdcbfe4b	BIT 1,(IY-02h)
+z80x	fdcb804b	BIT 1,(IY-80h)
+z80x	fdcb124c	BIT 1,(IY+12h)
+z80x	fdcbfe4c	BIT 1,(IY-02h)
+z80x	fdcb804c	BIT 1,(IY-80h)
+z80x	fdcb124d	BIT 1,(IY+12h)
+z80x	fdcbfe4d	BIT 1,(IY-02h)
+z80x	fdcb804d	BIT 1,(IY-80h)
+z80x	fdcb124e	BIT 1,(IY+12h)
+z80x	fdcbfe4e	BIT 1,(IY-02h)
+z80x	fdcb804e	BIT 1,(IY-80h)
+z80x	fdcb124f	BIT 1,(IY+12h)
+z80x	fdcbfe4f	BIT 1,(IY-02h)
+z80x	fdcb804f	BIT 1,(IY-80h)
+z80x	fdcb1250	BIT 2,(IY+12h)
+z80x	fdcbfe50	BIT 2,(IY-02h)
+z80x	fdcb8050	BIT 2,(IY-80h)
+z80x	fdcb1251	BIT 2,(IY+12h)
+z80x	fdcbfe51	BIT 2,(IY-02h)
+z80x	fdcb8051	BIT 2,(IY-80h)
+z80x	fdcb1252	BIT 2,(IY+12h)
+z80x	fdcbfe52	BIT 2,(IY-02h)
+z80x	fdcb8052	BIT 2,(IY-80h)
+z80x	fdcb1253	BIT 2,(IY+12h)
+z80x	fdcbfe53	BIT 2,(IY-02h)
+z80x	fdcb8053	BIT 2,(IY-80h)
+z80x	fdcb1254	BIT 2,(IY+12h)
+z80x	fdcbfe54	BIT 2,(IY-02h)
+z80x	fdcb8054	BIT 2,(IY-80h)
+z80x	fdcb1255	BIT 2,(IY+12h)
+z80x	fdcbfe55	BIT 2,(IY-02h)
+z80x	fdcb8055	BIT 2,(IY-80h)
+z80x	fdcb1256	BIT 2,(IY+12h)
+z80x	fdcbfe56	BIT 2,(IY-02h)
+z80x	fdcb8056	BIT 2,(IY-80h)
+z80x	fdcb1257	BIT 2,(IY+12h)
+z80x	fdcbfe57	BIT 2,(IY-02h)
+z80x	fdcb8057	BIT 2,(IY-80h)
+z80x	fdcb1258	BIT 3,(IY+12h)
+z80x	fdcbfe58	BIT 3,(IY-02h)
+z80x	fdcb8058	BIT 3,(IY-80h)
+z80x	fdcb1259	BIT 3,(IY+12h)
+z80x	fdcbfe59	BIT 3,(IY-02h)
+z80x	fdcb8059	BIT 3,(IY-80h)
+z80x	fdcb125a	BIT 3,(IY+12h)
+z80x	fdcbfe5a	BIT 3,(IY-02h)
+z80x	fdcb805a	BIT 3,(IY-80h)
+z80x	fdcb125b	BIT 3,(IY+12h)
+z80x	fdcbfe5b	BIT 3,(IY-02h)
+z80x	fdcb805b	BIT 3,(IY-80h)
+z80x	fdcb125c	BIT 3,(IY+12h)
+z80x	fdcbfe5c	BIT 3,(IY-02h)
+z80x	fdcb805c	BIT 3,(IY-80h)
+z80x	fdcb125d	BIT 3,(IY+12h)
+z80x	fdcbfe5d	BIT 3,(IY-02h)
+z80x	fdcb805d	BIT 3,(IY-80h)
+z80x	fdcb125e	BIT 3,(IY+12h)
+z80x	fdcbfe5e	BIT 3,(IY-02h)
+z80x	fdcb805e	BIT 3,(IY-80h)
+z80x	fdcb125f	BIT 3,(IY+12h)
+z80x	fdcbfe5f	BIT 3,(IY-02h)
+z80x	fdcb805f	BIT 3,(IY-80h)
+z80x	fdcb1260	BIT 4,(IY+12h)
+z80x	fdcbfe60	BIT 4,(IY-02h)
+z80x	fdcb8060	BIT 4,(IY-80h)
+z80x	fdcb1261	BIT 4,(IY+12h)
+z80x	fdcbfe61	BIT 4,(IY-02h)
+z80x	fdcb8061	BIT 4,(IY-80h)
+z80x	fdcb1262	BIT 4,(IY+12h)
+z80x	fdcbfe62	BIT 4,(IY-02h)
+z80x	fdcb8062	BIT 4,(IY-80h)
+z80x	fdcb1263	BIT 4,(IY+12h)
+z80x	fdcbfe63	BIT 4,(IY-02h)
+z80x	fdcb8063	BIT 4,(IY-80h)
+z80x	fdcb1264	BIT 4,(IY+12h)
+z80x	fdcbfe64	BIT 4,(IY-02h)
+z80x	fdcb8064	BIT 4,(IY-80h)
+z80x	fdcb1265	BIT 4,(IY+12h)
+z80x	fdcbfe65	BIT 4,(IY-02h)
+z80x	fdcb8065	BIT 4,(IY-80h)
+z80x	fdcb1266	BIT 4,(IY+12h)
+z80x	fdcbfe66	BIT 4,(IY-02h)
+z80x	fdcb8066	BIT 4,(IY-80h)
+z80x	fdcb1267	BIT 4,(IY+12h)
+z80x	fdcbfe67	BIT 4,(IY-02h)
+z80x	fdcb8067	BIT 4,(IY-80h)
+z80x	fdcb1268	BIT 5,(IY+12h)
+z80x	fdcbfe68	BIT 5,(IY-02h)
+z80x	fdcb8068	BIT 5,(IY-80h)
+z80x	fdcb1269	BIT 5,(IY+12h)
+z80x	fdcbfe69	BIT 5,(IY-02h)
+z80x	fdcb8069	BIT 5,(IY-80h)
+z80x	fdcb126a	BIT 5,(IY+12h)
+z80x	fdcbfe6a	BIT 5,(IY-02h)
+z80x	fdcb806a	BIT 5,(IY-80h)
+z80x	fdcb126b	BIT 5,(IY+12h)
+z80x	fdcbfe6b	BIT 5,(IY-02h)
+z80x	fdcb806b	BIT 5,(IY-80h)
+z80x	fdcb126c	BIT 5,(IY+12h)
+z80x	fdcbfe6c	BIT 5,(IY-02h)
+z80x	fdcb806c	BIT 5,(IY-80h)
+z80x	fdcb126d	BIT 5,(IY+12h)
+z80x	fdcbfe6d	BIT 5,(IY-02h)
+z80x	fdcb806d	BIT 5,(IY-80h)
+z80x	fdcb126e	BIT 5,(IY+12h)
+z80x	fdcbfe6e	BIT 5,(IY-02h)
+z80x	fdcb806e	BIT 5,(IY-80h)
+z80x	fdcb126f	BIT 5,(IY+12h)
+z80x	fdcbfe6f	BIT 5,(IY-02h)
+z80x	fdcb806f	BIT 5,(IY-80h)
+z80x	fdcb1270	BIT 6,(IY+12h)
+z80x	fdcbfe70	BIT 6,(IY-02h)
+z80x	fdcb8070	BIT 6,(IY-80h)
+z80x	fdcb1271	BIT 6,(IY+12h)
+z80x	fdcbfe71	BIT 6,(IY-02h)
+z80x	fdcb8071	BIT 6,(IY-80h)
+z80x	fdcb1272	BIT 6,(IY+12h)
+z80x	fdcbfe72	BIT 6,(IY-02h)
+z80x	fdcb8072	BIT 6,(IY-80h)
+z80x	fdcb1273	BIT 6,(IY+12h)
+z80x	fdcbfe73	BIT 6,(IY-02h)
+z80x	fdcb8073	BIT 6,(IY-80h)
+z80x	fdcb1274	BIT 6,(IY+12h)
+z80x	fdcbfe74	BIT 6,(IY-02h)
+z80x	fdcb8074	BIT 6,(IY-80h)
+z80x	fdcb1275	BIT 6,(IY+12h)
+z80x	fdcbfe75	BIT 6,(IY-02h)
+z80x	fdcb8075	BIT 6,(IY-80h)
+z80x	fdcb1276	BIT 6,(IY+12h)
+z80x	fdcbfe76	BIT 6,(IY-02h)
+z80x	fdcb8076	BIT 6,(IY-80h)
+z80x	fdcb1277	BIT 6,(IY+12h)
+z80x	fdcbfe77	BIT 6,(IY-02h)
+z80x	fdcb8077	BIT 6,(IY-80h)
+z80x	fdcb1278	BIT 7,(IY+12h)
+z80x	fdcbfe78	BIT 7,(IY-02h)
+z80x	fdcb8078	BIT 7,(IY-80h)
+z80x	fdcb1279	BIT 7,(IY+12h)
+z80x	fdcbfe79	BIT 7,(IY-02h)
+z80x	fdcb8079	BIT 7,(IY-80h)
+z80x	fdcb127a	BIT 7,(IY+12h)
+z80x	fdcbfe7a	BIT 7,(IY-02h)
+z80x	fdcb807a	BIT 7,(IY-80h)
+z80x	fdcb127b	BIT 7,(IY+12h)
+z80x	fdcbfe7b	BIT 7,(IY-02h)
+z80x	fdcb807b	BIT 7,(IY-80h)
+z80x	fdcb127c	BIT 7,(IY+12h)
+z80x	fdcbfe7c	BIT 7,(IY-02h)
+z80x	fdcb807c	BIT 7,(IY-80h)
+z80x	fdcb127d	BIT 7,(IY+12h)
+z80x	fdcbfe7d	BIT 7,(IY-02h)
+z80x	fdcb807d	BIT 7,(IY-80h)
+z80x	fdcb127e	BIT 7,(IY+12h)
+z80x	fdcbfe7e	BIT 7,(IY-02h)
+z80x	fdcb807e	BIT 7,(IY-80h)
+z80x	fdcb127f	BIT 7,(IY+12h)
+z80x	fdcbfe7f	BIT 7,(IY-02h)
+z80x	fdcb807f	BIT 7,(IY-80h)
+z80x	fdcb1280	RES 0,(IY+12h),B
+z80x	fdcbfe80	RES 0,(IY-02h),B
+z80x	fdcb8080	RES 0,(IY-80h),B
+z80x	fdcb1281	RES 0,(IY+12h),C
+z80x	fdcbfe81	RES 0,(IY-02h),C
+z80x	fdcb8081	RES 0,(IY-80h),C
+z80x	fdcb1282	RES 0,(IY+12h),D
+z80x	fdcbfe82	RES 0,(IY-02h),D
+z80x	fdcb8082	RES 0,(IY-80h),D
+z80x	fdcb1283	RES 0,(IY+12h),E
+z80x	fdcbfe83	RES 0,(IY-02h),E
+z80x	fdcb8083	RES 0,(IY-80h),E
+z80x	fdcb1284	RES 0,(IY+12h),H
+z80x	fdcbfe84	RES 0,(IY-02h),H
+z80x	fdcb8084	RES 0,(IY-80h),H
+z80x	fdcb1285	RES 0,(IY+12h),L
+z80x	fdcbfe85	RES 0,(IY-02h),L
+z80x	fdcb8085	RES 0,(IY-80h),L
+z80x	fdcb1286	RES 0,(IY+12h)
+z80x	fdcbfe86	RES 0,(IY-02h)
+z80x	fdcb8086	RES 0,(IY-80h)
+z80x	fdcb1287	RES 0,(IY+12h),A
+z80x	fdcbfe87	RES 0,(IY-02h),A
+z80x	fdcb8087	RES 0,(IY-80h),A
+z80x	fdcb1288	RES 1,(IY+12h),B
+z80x	fdcbfe88	RES 1,(IY-02h),B
+z80x	fdcb8088	RES 1,(IY-80h),B
+z80x	fdcb1289	RES 1,(IY+12h),C
+z80x	fdcbfe89	RES 1,(IY-02h),C
+z80x	fdcb8089	RES 1,(IY-80h),C
+z80x	fdcb128a	RES 1,(IY+12h),D
+z80x	fdcbfe8a	RES 1,(IY-02h),D
+z80x	fdcb808a	RES 1,(IY-80h),D
+z80x	fdcb128b	RES 1,(IY+12h),E
+z80x	fdcbfe8b	RES 1,(IY-02h),E
+z80x	fdcb808b	RES 1,(IY-80h),E
+z80x	fdcb128c	RES 1,(IY+12h),H
+z80x	fdcbfe8c	RES 1,(IY-02h),H
+z80x	fdcb808c	RES 1,(IY-80h),H
+z80x	fdcb128d	RES 1,(IY+12h),L
+z80x	fdcbfe8d	RES 1,(IY-02h),L
+z80x	fdcb808d	RES 1,(IY-80h),L
+z80x	fdcb128e	RES 1,(IY+12h)
+z80x	fdcbfe8e	RES 1,(IY-02h)
+z80x	fdcb808e	RES 1,(IY-80h)
+z80x	fdcb128f	RES 1,(IY+12h),A
+z80x	fdcbfe8f	RES 1,(IY-02h),A
+z80x	fdcb808f	RES 1,(IY-80h),A
+z80x	fdcb1290	RES 2,(IY+12h),B
+z80x	fdcbfe90	RES 2,(IY-02h),B
+z80x	fdcb8090	RES 2,(IY-80h),B
+z80x	fdcb1291	RES 2,(IY+12h),C
+z80x	fdcbfe91	RES 2,(IY-02h),C
+z80x	fdcb8091	RES 2,(IY-80h),C
+z80x	fdcb1292	RES 2,(IY+12h),D
+z80x	fdcbfe92	RES 2,(IY-02h),D
+z80x	fdcb8092	RES 2,(IY-80h),D
+z80x	fdcb1293	RES 2,(IY+12h),E
+z80x	fdcbfe93	RES 2,(IY-02h),E
+z80x	fdcb8093	RES 2,(IY-80h),E
+z80x	fdcb1294	RES 2,(IY+12h),H
+z80x	fdcbfe94	RES 2,(IY-02h),H
+z80x	fdcb8094	RES 2,(IY-80h),H
+z80x	fdcb1295	RES 2,(IY+12h),L
+z80x	fdcbfe95	RES 2,(IY-02h),L
+z80x	fdcb8095	RES 2,(IY-80h),L
+z80x	fdcb1296	RES 2,(IY+12h)
+z80x	fdcbfe96	RES 2,(IY-02h)
+z80x	fdcb8096	RES 2,(IY-80h)
+z80x	fdcb1297	RES 2,(IY+12h),A
+z80x	fdcbfe97	RES 2,(IY-02h),A
+z80x	fdcb8097	RES 2,(IY-80h),A
+z80x	fdcb1298	RES 3,(IY+12h),B
+z80x	fdcbfe98	RES 3,(IY-02h),B
+z80x	fdcb8098	RES 3,(IY-80h),B
+z80x	fdcb1299	RES 3,(IY+12h),C
+z80x	fdcbfe99	RES 3,(IY-02h),C
+z80x	fdcb8099	RES 3,(IY-80h),C
+z80x	fdcb129a	RES 3,(IY+12h),D
+z80x	fdcbfe9a	RES 3,(IY-02h),D
+z80x	fdcb809a	RES 3,(IY-80h),D
+z80x	fdcb129b	RES 3,(IY+12h),E
+z80x	fdcbfe9b	RES 3,(IY-02h),E
+z80x	fdcb809b	RES 3,(IY-80h),E
+z80x	fdcb129c	RES 3,(IY+12h),H
+z80x	fdcbfe9c	RES 3,(IY-02h),H
+z80x	fdcb809c	RES 3,(IY-80h),H
+z80x	fdcb129d	RES 3,(IY+12h),L
+z80x	fdcbfe9d	RES 3,(IY-02h),L
+z80x	fdcb809d	RES 3,(IY-80h),L
+z80x	fdcb129e	RES 3,(IY+12h)
+z80x	fdcbfe9e	RES 3,(IY-02h)
+z80x	fdcb809e	RES 3,(IY-80h)
+z80x	fdcb129f	RES 3,(IY+12h),A
+z80x	fdcbfe9f	RES 3,(IY-02h),A
+z80x	fdcb809f	RES 3,(IY-80h),A
+z80x	fdcb12a0	RES 4,(IY+12h),B
+z80x	fdcbfea0	RES 4,(IY-02h),B
+z80x	fdcb80a0	RES 4,(IY-80h),B
+z80x	fdcb12a1	RES 4,(IY+12h),C
+z80x	fdcbfea1	RES 4,(IY-02h),C
+z80x	fdcb80a1	RES 4,(IY-80h),C
+z80x	fdcb12a2	RES 4,(IY+12h),D
+z80x	fdcbfea2	RES 4,(IY-02h),D
+z80x	fdcb80a2	RES 4,(IY-80h),D
+z80x	fdcb12a3	RES 4,(IY+12h),E
+z80x	fdcbfea3	RES 4,(IY-02h),E
+z80x	fdcb80a3	RES 4,(IY-80h),E
+z80x	fdcb12a4	RES 4,(IY+12h),H
+z80x	fdcbfea4	RES 4,(IY-02h),H
+z80x	fdcb80a4	RES 4,(IY-80h),H
+z80x	fdcb12a5	RES 4,(IY+12h),L
+z80x	fdcbfea5	RES 4,(IY-02h),L
+z80x	fdcb80a5	RES 4,(IY-80h),L
+z80x	fdcb12a6	RES 4,(IY+12h)
+z80x	fdcbfea6	RES 4,(IY-02h)
+z80x	fdcb80a6	RES 4,(IY-80h)
+z80x	fdcb12a7	RES 4,(IY+12h),A
+z80x	fdcbfea7	RES 4,(IY-02h),A
+z80x	fdcb80a7	RES 4,(IY-80h),A
+z80x	fdcb12a8	RES 5,(IY+12h),B
+z80x	fdcbfea8	RES 5,(IY-02h),B
+z80x	fdcb80a8	RES 5,(IY-80h),B
+z80x	fdcb12a9	RES 5,(IY+12h),C
+z80x	fdcbfea9	RES 5,(IY-02h),C
+z80x	fdcb80a9	RES 5,(IY-80h),C
+z80x	fdcb12aa	RES 5,(IY+12h),D
+z80x	fdcbfeaa	RES 5,(IY-02h),D
+z80x	fdcb80aa	RES 5,(IY-80h),D
+z80x	fdcb12ab	RES 5,(IY+12h),E
+z80x	fdcbfeab	RES 5,(IY-02h),E
+z80x	fdcb80ab	RES 5,(IY-80h),E
+z80x	fdcb12ac	RES 5,(IY+12h),H
+z80x	fdcbfeac	RES 5,(IY-02h),H
+z80x	fdcb80ac	RES 5,(IY-80h),H
+z80x	fdcb12ad	RES 5,(IY+12h),L
+z80x	fdcbfead	RES 5,(IY-02h),L
+z80x	fdcb80ad	RES 5,(IY-80h),L
+z80x	fdcb12ae	RES 5,(IY+12h)
+z80x	fdcbfeae	RES 5,(IY-02h)
+z80x	fdcb80ae	RES 5,(IY-80h)
+z80x	fdcb12af	RES 5,(IY+12h),A
+z80x	fdcbfeaf	RES 5,(IY-02h),A
+z80x	fdcb80af	RES 5,(IY-80h),A
+z80x	fdcb12b0	RES 6,(IY+12h),B
+z80x	fdcbfeb0	RES 6,(IY-02h),B
+z80x	fdcb80b0	RES 6,(IY-80h),B
+z80x	fdcb12b1	RES 6,(IY+12h),C
+z80x	fdcbfeb1	RES 6,(IY-02h),C
+z80x	fdcb80b1	RES 6,(IY-80h),C
+z80x	fdcb12b2	RES 6,(IY+12h),D
+z80x	fdcbfeb2	RES 6,(IY-02h),D
+z80x	fdcb80b2	RES 6,(IY-80h),D
+z80x	fdcb12b3	RES 6,(IY+12h),E
+z80x	fdcbfeb3	RES 6,(IY-02h),E
+z80x	fdcb80b3	RES 6,(IY-80h),E
+z80x	fdcb12b4	RES 6,(IY+12h),H
+z80x	fdcbfeb4	RES 6,(IY-02h),H
+z80x	fdcb80b4	RES 6,(IY-80h),H
+z80x	fdcb12b5	RES 6,(IY+12h),L
+z80x	fdcbfeb5	RES 6,(IY-02h),L
+z80x	fdcb80b5	RES 6,(IY-80h),L
+z80x	fdcb12b6	RES 6,(IY+12h)
+z80x	fdcbfeb6	RES 6,(IY-02h)
+z80x	fdcb80b6	RES 6,(IY-80h)
+z80x	fdcb12b7	RES 6,(IY+12h),A
+z80x	fdcbfeb7	RES 6,(IY-02h),A
+z80x	fdcb80b7	RES 6,(IY-80h),A
+z80x	fdcb12b8	RES 7,(IY+12h),B
+z80x	fdcbfeb8	RES 7,(IY-02h),B
+z80x	fdcb80b8	RES 7,(IY-80h),B
+z80x	fdcb12b9	RES 7,(IY+12h),C
+z80x	fdcbfeb9	RES 7,(IY-02h),C
+z80x	fdcb80b9	RES 7,(IY-80h),C
+z80x	fdcb12ba	RES 7,(IY+12h),D
+z80x	fdcbfeba	RES 7,(IY-02h),D
+z80x	fdcb80ba	RES 7,(IY-80h),D
+z80x	fdcb12bb	RES 7,(IY+12h),E
+z80x	fdcbfebb	RES 7,(IY-02h),E
+z80x	fdcb80bb	RES 7,(IY-80h),E
+z80x	fdcb12bc	RES 7,(IY+12h),H
+z80x	fdcbfebc	RES 7,(IY-02h),H
+z80x	fdcb80bc	RES 7,(IY-80h),H
+z80x	fdcb12bd	RES 7,(IY+12h),L
+z80x	fdcbfebd	RES 7,(IY-02h),L
+z80x	fdcb80bd	RES 7,(IY-80h),L
+z80x	fdcb12be	RES 7,(IY+12h)
+z80x	fdcbfebe	RES 7,(IY-02h)
+z80x	fdcb80be	RES 7,(IY-80h)
+z80x	fdcb12bf	RES 7,(IY+12h),A
+z80x	fdcbfebf	RES 7,(IY-02h),A
+z80x	fdcb80bf	RES 7,(IY-80h),A
+z80x	fdcb12c0	SET 0,(IY+12h),B
+z80x	fdcbfec0	SET 0,(IY-02h),B
+z80x	fdcb80c0	SET 0,(IY-80h),B
+z80x	fdcb12c1	SET 0,(IY+12h),C
+z80x	fdcbfec1	SET 0,(IY-02h),C
+z80x	fdcb80c1	SET 0,(IY-80h),C
+z80x	fdcb12c2	SET 0,(IY+12h),D
+z80x	fdcbfec2	SET 0,(IY-02h),D
+z80x	fdcb80c2	SET 0,(IY-80h),D
+z80x	fdcb12c3	SET 0,(IY+12h),E
+z80x	fdcbfec3	SET 0,(IY-02h),E
+z80x	fdcb80c3	SET 0,(IY-80h),E
+z80x	fdcb12c4	SET 0,(IY+12h),H
+z80x	fdcbfec4	SET 0,(IY-02h),H
+z80x	fdcb80c4	SET 0,(IY-80h),H
+z80x	fdcb12c5	SET 0,(IY+12h),L
+z80x	fdcbfec5	SET 0,(IY-02h),L
+z80x	fdcb80c5	SET 0,(IY-80h),L
+z80x	fdcb12c6	SET 0,(IY+12h)
+z80x	fdcbfec6	SET 0,(IY-02h)
+z80x	fdcb80c6	SET 0,(IY-80h)
+z80x	fdcb12c7	SET 0,(IY+12h),A
+z80x	fdcbfec7	SET 0,(IY-02h),A
+z80x	fdcb80c7	SET 0,(IY-80h),A
+z80x	fdcb12c8	SET 1,(IY+12h),B
+z80x	fdcbfec8	SET 1,(IY-02h),B
+z80x	fdcb80c8	SET 1,(IY-80h),B
+z80x	fdcb12c9	SET 1,(IY+12h),C
+z80x	fdcbfec9	SET 1,(IY-02h),C
+z80x	fdcb80c9	SET 1,(IY-80h),C
+z80x	fdcb12ca	SET 1,(IY+12h),D
+z80x	fdcbfeca	SET 1,(IY-02h),D
+z80x	fdcb80ca	SET 1,(IY-80h),D
+z80x	fdcb12cb	SET 1,(IY+12h),E
+z80x	fdcbfecb	SET 1,(IY-02h),E
+z80x	fdcb80cb	SET 1,(IY-80h),E
+z80x	fdcb12cc	SET 1,(IY+12h),H
+z80x	fdcbfecc	SET 1,(IY-02h),H
+z80x	fdcb80cc	SET 1,(IY-80h),H
+z80x	fdcb12cd	SET 1,(IY+12h),L
+z80x	fdcbfecd	SET 1,(IY-02h),L
+z80x	fdcb80cd	SET 1,(IY-80h),L
+z80x	fdcb12ce	SET 1,(IY+12h)
+z80x	fdcbfece	SET 1,(IY-02h)
+z80x	fdcb80ce	SET 1,(IY-80h)
+z80x	fdcb12cf	SET 1,(IY+12h),A
+z80x	fdcbfecf	SET 1,(IY-02h),A
+z80x	fdcb80cf	SET 1,(IY-80h),A
+z80x	fdcb12d0	SET 2,(IY+12h),B
+z80x	fdcbfed0	SET 2,(IY-02h),B
+z80x	fdcb80d0	SET 2,(IY-80h),B
+z80x	fdcb12d1	SET 2,(IY+12h),C
+z80x	fdcbfed1	SET 2,(IY-02h),C
+z80x	fdcb80d1	SET 2,(IY-80h),C
+z80x	fdcb12d2	SET 2,(IY+12h),D
+z80x	fdcbfed2	SET 2,(IY-02h),D
+z80x	fdcb80d2	SET 2,(IY-80h),D
+z80x	fdcb12d3	SET 2,(IY+12h),E
+z80x	fdcbfed3	SET 2,(IY-02h),E
+z80x	fdcb80d3	SET 2,(IY-80h),E
+z80x	fdcb12d4	SET 2,(IY+12h),H
+z80x	fdcbfed4	SET 2,(IY-02h),H
+z80x	fdcb80d4	SET 2,(IY-80h),H
+z80x	fdcb12d5	SET 2,(IY+12h),L
+z80x	fdcbfed5	SET 2,(IY-02h),L
+z80x	fdcb80d5	SET 2,(IY-80h),L
+z80x	fdcb12d6	SET 2,(IY+12h)
+z80x	fdcbfed6	SET 2,(IY-02h)
+z80x	fdcb80d6	SET 2,(IY-80h)
+z80x	fdcb12d7	SET 2,(IY+12h),A
+z80x	fdcbfed7	SET 2,(IY-02h),A
+z80x	fdcb80d7	SET 2,(IY-80h),A
+z80x	fdcb12d8	SET 3,(IY+12h),B
+z80x	fdcbfed8	SET 3,(IY-02h),B
+z80x	fdcb80d8	SET 3,(IY-80h),B
+z80x	fdcb12d9	SET 3,(IY+12h),C
+z80x	fdcbfed9	SET 3,(IY-02h),C
+z80x	fdcb80d9	SET 3,(IY-80h),C
+z80x	fdcb12da	SET 3,(IY+12h),D
+z80x	fdcbfeda	SET 3,(IY-02h),D
+z80x	fdcb80da	SET 3,(IY-80h),D
+z80x	fdcb12db	SET 3,(IY+12h),E
+z80x	fdcbfedb	SET 3,(IY-02h),E
+z80x	fdcb80db	SET 3,(IY-80h),E
+z80x	fdcb12dc	SET 3,(IY+12h),H
+z80x	fdcbfedc	SET 3,(IY-02h),H
+z80x	fdcb80dc	SET 3,(IY-80h),H
+z80x	fdcb12dd	SET 3,(IY+12h),L
+z80x	fdcbfedd	SET 3,(IY-02h),L
+z80x	fdcb80dd	SET 3,(IY-80h),L
+z80x	fdcb12de	SET 3,(IY+12h)
+z80x	fdcbfede	SET 3,(IY-02h)
+z80x	fdcb80de	SET 3,(IY-80h)
+z80x	fdcb12df	SET 3,(IY+12h),A
+z80x	fdcbfedf	SET 3,(IY-02h),A
+z80x	fdcb80df	SET 3,(IY-80h),A
+z80x	fdcb12e0	SET 4,(IY+12h),B
+z80x	fdcbfee0	SET 4,(IY-02h),B
+z80x	fdcb80e0	SET 4,(IY-80h),B
+z80x	fdcb12e1	SET 4,(IY+12h),C
+z80x	fdcbfee1	SET 4,(IY-02h),C
+z80x	fdcb80e1	SET 4,(IY-80h),C
+z80x	fdcb12e2	SET 4,(IY+12h),D
+z80x	fdcbfee2	SET 4,(IY-02h),D
+z80x	fdcb80e2	SET 4,(IY-80h),D
+z80x	fdcb12e3	SET 4,(IY+12h),E
+z80x	fdcbfee3	SET 4,(IY-02h),E
+z80x	fdcb80e3	SET 4,(IY-80h),E
+z80x	fdcb12e4	SET 4,(IY+12h),H
+z80x	fdcbfee4	SET 4,(IY-02h),H
+z80x	fdcb80e4	SET 4,(IY-80h),H
+z80x	fdcb12e5	SET 4,(IY+12h),L
+z80x	fdcbfee5	SET 4,(IY-02h),L
+z80x	fdcb80e5	SET 4,(IY-80h),L
+z80x	fdcb12e6	SET 4,(IY+12h)
+z80x	fdcbfee6	SET 4,(IY-02h)
+z80x	fdcb80e6	SET 4,(IY-80h)
+z80x	fdcb12e7	SET 4,(IY+12h),A
+z80x	fdcbfee7	SET 4,(IY-02h),A
+z80x	fdcb80e7	SET 4,(IY-80h),A
+z80x	fdcb12e8	SET 5,(IY+12h),B
+z80x	fdcbfee8	SET 5,(IY-02h),B
+z80x	fdcb80e8	SET 5,(IY-80h),B
+z80x	fdcb12e9	SET 5,(IY+12h),C
+z80x	fdcbfee9	SET 5,(IY-02h),C
+z80x	fdcb80e9	SET 5,(IY-80h),C
+z80x	fdcb12ea	SET 5,(IY+12h),D
+z80x	fdcbfeea	SET 5,(IY-02h),D
+z80x	fdcb80ea	SET 5,(IY-80h),D
+z80x	fdcb12eb	SET 5,(IY+12h),E
+z80x	fdcbfeeb	SET 5,(IY-02h),E
+z80x	fdcb80eb	SET 5,(IY-80h),E
+z80x	fdcb12ec	SET 5,(IY+12h),H
+z80x	fdcbfeec	SET 5,(IY-02h),H
+z80x	fdcb80ec	SET 5,(IY-80h),H
+z80x	fdcb12ed	SET 5,(IY+12h),L
+z80x	fdcbfeed	SET 5,(IY-02h),L
+z80x	fdcb80ed	SET 5,(IY-80h),L
+z80x	fdcb12ee	SET 5,(IY+12h)
+z80x	fdcbfeee	SET 5,(IY-02h)
+z80x	fdcb80ee	SET 5,(IY-80h)
+z80x	fdcb12ef	SET 5,(IY+12h),A
+z80x	fdcbfeef	SET 5,(IY-02h),A
+z80x	fdcb80ef	SET 5,(IY-80h),A
+z80x	fdcb12f0	SET 6,(IY+12h),B
+z80x	fdcbfef0	SET 6,(IY-02h),B
+z80x	fdcb80f0	SET 6,(IY-80h),B
+z80x	fdcb12f1	SET 6,(IY+12h),C
+z80x	fdcbfef1	SET 6,(IY-02h),C
+z80x	fdcb80f1	SET 6,(IY-80h),C
+z80x	fdcb12f2	SET 6,(IY+12h),D
+z80x	fdcbfef2	SET 6,(IY-02h),D
+z80x	fdcb80f2	SET 6,(IY-80h),D
+z80x	fdcb12f3	SET 6,(IY+12h),E
+z80x	fdcbfef3	SET 6,(IY-02h),E
+z80x	fdcb80f3	SET 6,(IY-80h),E
+z80x	fdcb12f4	SET 6,(IY+12h),H
+z80x	fdcbfef4	SET 6,(IY-02h),H
+z80x	fdcb80f4	SET 6,(IY-80h),H
+z80x	fdcb12f5	SET 6,(IY+12h),L
+z80x	fdcbfef5	SET 6,(IY-02h),L
+z80x	fdcb80f5	SET 6,(IY-80h),L
+z80x	fdcb12f6	SET 6,(IY+12h)
+z80x	fdcbfef6	SET 6,(IY-02h)
+z80x	fdcb80f6	SET 6,(IY-80h)
+z80x	fdcb12f7	SET 6,(IY+12h),A
+z80x	fdcbfef7	SET 6,(IY-02h),A
+z80x	fdcb80f7	SET 6,(IY-80h),A
+z80x	fdcb12f8	SET 7,(IY+12h),B
+z80x	fdcbfef8	SET 7,(IY-02h),B
+z80x	fdcb80f8	SET 7,(IY-80h),B
+z80x	fdcb12f9	SET 7,(IY+12h),C
+z80x	fdcbfef9	SET 7,(IY-02h),C
+z80x	fdcb80f9	SET 7,(IY-80h),C
+z80x	fdcb12fa	SET 7,(IY+12h),D
+z80x	fdcbfefa	SET 7,(IY-02h),D
+z80x	fdcb80fa	SET 7,(IY-80h),D
+z80x	fdcb12fb	SET 7,(IY+12h),E
+z80x	fdcbfefb	SET 7,(IY-02h),E
+z80x	fdcb80fb	SET 7,(IY-80h),E
+z80x	fdcb12fc	SET 7,(IY+12h),H
+z80x	fdcbfefc	SET 7,(IY-02h),H
+z80x	fdcb80fc	SET 7,(IY-80h),H
+z80x	fdcb12fd	SET 7,(IY+12h),L
+z80x	fdcbfefd	SET 7,(IY-02h),L
+z80x	fdcb80fd	SET 7,(IY-80h),L
+z80x	fdcb12fe	SET 7,(IY+12h)
+z80x	fdcbfefe	SET 7,(IY-02h)
+z80x	fdcb80fe	SET 7,(IY-80h)
+z80x	fdcb12ff	SET 7,(IY+12h),A
+z80x	fdcbfeff	SET 7,(IY-02h),A
+z80x	fdcb80ff	SET 7,(IY-80h),A
+z80x	dd	?
+z80x	dd211205	LD IX,0512h
+z80x	dd	?
+z80x	dd21fe80	LD IX,80FEh
+z80x	dd	?
+z80x	dd2180c0	LD IX,0C080h
+z80x	dd	?
+z80x	fd211205	LD IY,0512h
+z80x	dd	?
+z80x	fd21fe80	LD IY,80FEh
+z80x	dd	?
+z80x	fd2180c0	LD IY,0C080h
+z80x	fd	?
+z80x	dd7e12	LD A,(IX+12h)
+z80x	fd	?
+z80x	dd7efe	LD A,(IX-02h)
+z80x	fd	?
+z80x	dd7e80	LD A,(IX-80h)
+z80x	fd	?
+z80x	ed44	NEG
+8080.8080	00	NOP
+8080.8080	011205	LXI B,0512h
+8080.8080	01fe80	LXI B,80FEh
+8080.8080	0180c0	LXI B,0C080h
+8080.8080	02	STAX B
+8080.8080	03	INX B
+8080.8080	04	INR B
+8080.8080	05	DCR B
+8080.8080	0612	MVI B,12h
+8080.8080	06fe	MVI B,0FEh
+8080.8080	0680	MVI B,80h
+8080.8080	07	RLC
+8080.8080	08	?
+8080.8080	09	DAD B
+8080.8080	0a	LDAX B
+8080.8080	0b	DCX B
+8080.8080	0c	INR C
+8080.8080	0d	DCR C
+8080.8080	0e12	MVI C,12h
+8080.8080	0efe	MVI C,0FEh
+8080.8080	0e80	MVI C,80h
+8080.8080	0f	RRC
+8080.8080	10	?
+8080.8080	111205	LXI D,0512h
+8080.8080	11fe80	LXI D,80FEh
+8080.8080	1180c0	LXI D,0C080h
+8080.8080	12	STAX D
+8080.8080	13	INX D
+8080.8080	14	INR D
+8080.8080	15	DCR D
+8080.8080	1612	MVI D,12h
+8080.8080	16fe	MVI D,0FEh
+8080.8080	1680	MVI D,80h
+8080.8080	17	RAL
+8080.8080	18	?
+8080.8080	19	DAD D
+8080.8080	1a	LDAX D
+8080.8080	1b	DCX D
+8080.8080	1c	INR E
+8080.8080	1d	DCR E
+8080.8080	1e12	MVI E,12h
+8080.8080	1efe	MVI E,0FEh
+8080.8080	1e80	MVI E,80h
+8080.8080	1f	RAR
+8080.8080	20	?
+8080.8080	211205	LXI H,0512h
+8080.8080	21fe80	LXI H,80FEh
+8080.8080	2180c0	LXI H,0C080h
+8080.8080	221205	SHLD 0512h
+8080.8080	22fe80	SHLD 80FEh
+8080.8080	2280c0	SHLD 0C080h
+8080.8080	23	INX H
+8080.8080	24	INR H
+8080.8080	25	DCR H
+8080.8080	2612	MVI H,12h
+8080.8080	26fe	MVI H,0FEh
+8080.8080	2680	MVI H,80h
+8080.8080	27	DAA
+8080.8080	28	?
+8080.8080	29	DAD H
+8080.8080	2a1205	LHLD 0512h
+8080.8080	2afe80	LHLD 80FEh
+8080.8080	2a80c0	LHLD 0C080h
+8080.8080	2b	DCX H
+8080.8080	2c	INR L
+8080.8080	2d	DCR L
+8080.8080	2e12	MVI L,12h
+8080.8080	2efe	MVI L,0FEh
+8080.8080	2e80	MVI L,80h
+8080.8080	2f	CMA
+8080.8080	30	?
+8080.8080	311205	LXI SP,0512h
+8080.8080	31fe80	LXI SP,80FEh
+8080.8080	3180c0	LXI SP,0C080h
+8080.8080	321205	STA 0512h
+8080.8080	32fe80	STA 80FEh
+8080.8080	3280c0	STA 0C080h
+8080.8080	33	INX SP
+8080.8080	34	INR M
+8080.8080	35	DCR M
+8080.8080	3612	MVI M,12h
+8080.8080	36fe	MVI M,0FEh
+8080.8080	3680	MVI M,80h
+8080.8080	37	STC
+8080.8080	38	?
+8080.8080	39	DAD SP
+8080.8080	3a1205	LDA 0512h
+8080.8080	3afe80	LDA 80FEh
+8080.8080	3a80c0	LDA 0C080h
+8080.8080	3b	DCX SP
+8080.8080	3c	INR A
+8080.8080	3d	DCR A
+8080.8080	3e12	MVI A,12h
+8080.8080	3efe	MVI A,0FEh
+8080.8080	3e80	MVI A,80h
+8080.8080	3f	CMC
+8080.8080	40	MOV B,B
+8080.8080	41	MOV B,C
+8080.8080	42	MOV B,D
+8080.8080	43	MOV B,E
+8080.8080	44	MOV B,H
+8080.8080	45	MOV B,L
+8080.8080	46	MOV B,M
+8080.8080	47	MOV B,A
+8080.8080	48	MOV C,B
+8080.8080	49	MOV C,C
+8080.8080	4a	MOV C,D
+8080.8080	4b	MOV C,E
+8080.8080	4c	MOV C,H
+8080.8080	4d	MOV C,L
+8080.8080	4e	MOV C,M
+8080.8080	4f	MOV C,A
+8080.8080	50	MOV D,B
+8080.8080	51	MOV D,C
+8080.8080	52	MOV D,D
+8080.8080	53	MOV D,E
+8080.8080	54	MOV D,H
+8080.8080	55	MOV D,L
+8080.8080	56	MOV D,M
+8080.8080	57	MOV D,A
+8080.8080	58	MOV E,B
+8080.8080	59	MOV E,C
+8080.8080	5a	MOV E,D
+8080.8080	5b	MOV E,E
+8080.8080	5c	MOV E,H
+8080.8080	5d	MOV E,L
+8080.8080	5e	MOV E,M
+8080.8080	5f	MOV E,A
+8080.8080	60	MOV H,B
+8080.8080	61	MOV H,C
+8080.8080	62	MOV H,D
+8080.8080	63	MOV H,E
+8080.8080	64	MOV H,H
+8080.8080	65	MOV H,L
+8080.8080	66	MOV H,M
+8080.8080	67	MOV H,A
+8080.8080	68	MOV L,B
+8080.8080	69	MOV L,C
+8080.8080	6a	MOV L,D
+8080.8080	6b	MOV L,E
+8080.8080	6c	MOV L,H
+8080.8080	6d	MOV L,L
+8080.8080	6e	MOV L,M
+8080.8080	6f	MOV L,A
+8080.8080	70	MOV M,B
+8080.8080	71	MOV M,C
+8080.8080	72	MOV M,D
+8080.8080	73	MOV M,E
+8080.8080	74	MOV M,H
+8080.8080	75	MOV M,L
+8080.8080	76	HLT
+8080.8080	77	MOV M,A
+8080.8080	78	MOV A,B
+8080.8080	79	MOV A,C
+8080.8080	7a	MOV A,D
+8080.8080	7b	MOV A,E
+8080.8080	7c	MOV A,H
+8080.8080	7d	MOV A,L
+8080.8080	7e	MOV A,M
+8080.8080	7f	MOV A,A
+8080.8080	80	ADD B
+8080.8080	81	ADD C
+8080.8080	82	ADD D
+8080.8080	83	ADD E
+8080.8080	84	ADD H
+8080.8080	85	ADD L
+8080.8080	86	ADD M
+8080.8080	87	ADD A
+8080.8080	88	ADC B
+8080.8080	89	ADC C
+8080.8080	8a	ADC D
+8080.8080	8b	ADC E
+8080.8080	8c	ADC H
+8080.8080	8d	ADC L
+8080.8080	8e	ADC M
+8080.8080	8f	ADC A
+8080.8080	90	SUB B
+8080.8080	91	SUB C
+8080.8080	92	SUB D
+8080.8080	93	SUB E
+8080.8080	94	SUB H
+8080.8080	95	SUB L
+8080.8080	96	SUB M
+8080.8080	97	SUB A
+8080.8080	98	SBB B
+8080.8080	99	SBB C
+8080.8080	9a	SBB D
+8080.8080	9b	SBB E
+8080.8080	9c	SBB H
+8080.8080	9d	SBB L
+8080.8080	9e	SBB M
+8080.8080	9f	SBB A
+8080.8080	a0	ANA B
+8080.8080	a1	ANA C
+8080.8080	a2	ANA D
+8080.8080	a3	ANA E
+8080.8080	a4	ANA H
+8080.8080	a5	ANA L
+8080.8080	a6	ANA M
+8080.8080	a7	ANA A
+8080.8080	a8	XRA B
+8080.8080	a9	XRA C
+8080.8080	aa	XRA D
+8080.8080	ab	XRA E
+8080.8080	ac	XRA H
+8080.8080	ad	XRA L
+8080.8080	ae	XRA M
+8080.8080	af	XRA A
+8080.8080	b0	ORA B
+8080.8080	b1	ORA C
+8080.8080	b2	ORA D
+8080.8080	b3	ORA E
+8080.8080	b4	ORA H
+8080.8080	b5	ORA L
+8080.8080	b6	ORA M
+8080.8080	b7	ORA A
+8080.8080	b8	CMP B
+8080.8080	b9	CMP C
+8080.8080	ba	CMP D
+8080.8080	bb	CMP E
+8080.8080	bc	CMP H
+8080.8080	bd	CMP L
+8080.8080	be	CMP M
+8080.8080	bf	CMP A
+8080.8080	c0	RNZ
+8080.8080	c1	POP B
+8080.8080	c21205	JNZ 0512h
+8080.8080	c2fe80	JNZ 80FEh
+8080.8080	c280c0	JNZ 0C080h
+8080.8080	c31205	JMP 0512h
+8080.8080	c3fe80	JMP 80FEh
+8080.8080	c380c0	JMP 0C080h
+8080.8080	c41205	CNZ 0512h
+8080.8080	c4fe80	CNZ 80FEh
+8080.8080	c480c0	CNZ 0C080h
+8080.8080	c5	PUSH B
+8080.8080	c612	ADI 12h
+8080.8080	c6fe	ADI 0FEh
+8080.8080	c680	ADI 80h
+8080.8080	c7	RST 0
+8080.8080	c8	RZ
+8080.8080	c9	RET
+8080.8080	ca1205	JZ 0512h
+8080.8080	cafe80	JZ 80FEh
+8080.8080	ca80c0	JZ 0C080h
+8080.8080	cb1205	?
+8080.8080	cbfe80	?
+8080.8080	cb80c0	?
+8080.8080	cc1205	CZ 0512h
+8080.8080	ccfe80	CZ 80FEh
+8080.8080	cc80c0	CZ 0C080h
+8080.8080	cd1205	CALL 0512h
+8080.8080	cdfe80	CALL 80FEh
+8080.8080	cd80c0	CALL 0C080h
+8080.8080	ce12	ACI 12h
+8080.8080	cefe	ACI 0FEh
+8080.8080	ce80	ACI 80h
+8080.8080	cf	RST 1
+8080.8080	d0	RNC
+8080.8080	d1	POP D
+8080.8080	d21205	JNC 0512h
+8080.8080	d2fe80	JNC 80FEh
+8080.8080	d280c0	JNC 0C080h
+8080.8080	d312	OUT 12h
+8080.8080	d3fe	OUT 0FEh
+8080.8080	d380	OUT 80h
+8080.8080	d41205	CNC 0512h
+8080.8080	d4fe80	CNC 80FEh
+8080.8080	d480c0	CNC 0C080h
+8080.8080	d5	PUSH D
+8080.8080	d612	SUI 12h
+8080.8080	d6fe	SUI 0FEh
+8080.8080	d680	SUI 80h
+8080.8080	d7	RST 2
+8080.8080	d8	RC
+8080.8080	d9	?
+8080.8080	da1205	JC 0512h
+8080.8080	dafe80	JC 80FEh
+8080.8080	da80c0	JC 0C080h
+8080.8080	db12	IN 12h
+8080.8080	dbfe	IN 0FEh
+8080.8080	db80	IN 80h
+8080.8080	dc1205	CC 0512h
+8080.8080	dcfe80	CC 80FEh
+8080.8080	dc80c0	CC 0C080h
+8080.8080	dd1205	?
+8080.8080	ddfe80	?
+8080.8080	dd80c0	?
+8080.8080	de12	SBI 12h
+8080.8080	defe	SBI 0FEh
+8080.8080	de80	SBI 80h
+8080.8080	df	RST 3
+8080.8080	e0	RPO
+8080.8080	e1	POP H
+8080.8080	e21205	JPO 0512h
+8080.8080	e2fe80	JPO 80FEh
+8080.8080	e280c0	JPO 0C080h
+8080.8080	e3	XTHL
+8080.8080	e41205	CPO 0512h
+8080.8080	e4fe80	CPO 80FEh
+8080.8080	e480c0	CPO 0C080h
+8080.8080	e5	PUSH H
+8080.8080	e612	ANI 12h
+8080.8080	e6fe	ANI 0FEh
+8080.8080	e680	ANI 80h
+8080.8080	e7	RST 4
+8080.8080	e8	RPE
+8080.8080	e9	PCHL
+8080.8080	ea1205	JPE 0512h
+8080.8080	eafe80	JPE 80FEh
+8080.8080	ea80c0	JPE 0C080h
+8080.8080	eb	XCHG
+8080.8080	ec1205	CPE 0512h
+8080.8080	ecfe80	CPE 80FEh
+8080.8080	ec80c0	CPE 0C080h
+8080.8080	ed1205	?
+8080.8080	edfe80	?
+8080.8080	ed80c0	?
+8080.8080	ee12	XRI 12h
+8080.8080	eefe	XRI 0FEh
+8080.8080	ee80	XRI 80h
+8080.8080	ef	RST 5
+8080.8080	f0	RP
+8080.8080	f1	POP PSW
+8080.8080	f21205	JP 0512h
+8080.8080	f2fe80	JP 80FEh
+8080.8080	f280c0	JP 0C080h
+8080.8080	f3	DI
+8080.8080	f41205	CP 0512h
+8080.8080	f4fe80	CP 80FEh
+8080.8080	f480c0	CP 0C080h
+8080.8080	f5	PUSH PSW
+8080.8080	f612	ORI 12h
+8080.8080	f6fe	ORI 0FEh
+8080.8080	f680	ORI 80h
+8080.8080	f7	RST 6
+8080.8080	f8	RM
+8080.8080	f9	SPHL
+8080.8080	fa1205	JM 0512h
+8080.8080	fafe80	JM 80FEh
+8080.8080	fa80c0	JM 0C080h
+8080.8080	fb	EI
+8080.8080	fc1205	CM 0512h
+8080.8080	fcfe80	CM 80FEh
+8080.8080	fc80c0	CM 0C080h
+8080.8080	fd1205	?
+8080.8080	fdfe80	?
+8080.8080	fd80c0	?
+8080.8080	fe12	CPI 12h
+8080.8080	fefe	CPI 0FEh
+8080.8080	fe80	CPI 80h
+8080.8080	ff	RST 7
+8080.8080x	00	NOP
+8080.8080x	011205	LXI B,0512h
+8080.8080x	01fe80	LXI B,80FEh
+8080.8080x	0180c0	LXI B,0C080h
+8080.8080x	02	STAX B
+8080.8080x	03	INX B
+8080.8080x	04	INR B
+8080.8080x	05	DCR B
+8080.8080x	0612	MVI B,12h
+8080.8080x	06fe	MVI B,0FEh
+8080.8080x	0680	MVI B,80h
+8080.8080x	07	RLC
+8080.8080x	08	NOP
+8080.8080x	09	DAD B
+8080.8080x	0a	LDAX B
+8080.8080x	0b	DCX B
+8080.8080x	0c	INR C
+8080.8080x	0d	DCR C
+8080.8080x	0e12	MVI C,12h
+8080.8080x	0efe	MVI C,0FEh
+8080.8080x	0e80	MVI C,80h
+8080.8080x	0f	RRC
+8080.8080x	10	NOP
+8080.8080x	111205	LXI D,0512h
+8080.8080x	11fe80	LXI D,80FEh
+8080.8080x	1180c0	LXI D,0C080h
+8080.8080x	12	STAX D
+8080.8080x	13	INX D
+8080.8080x	14	INR D
+8080.8080x	15	DCR D
+8080.8080x	1612	MVI D,12h
+8080.8080x	16fe	MVI D,0FEh
+8080.8080x	1680	MVI D,80h
+8080.8080x	17	RAL
+8080.8080x	18	NOP
+8080.8080x	19	DAD D
+8080.8080x	1a	LDAX D
+8080.8080x	1b	DCX D
+8080.8080x	1c	INR E
+8080.8080x	1d	DCR E
+8080.8080x	1e12	MVI E,12h
+8080.8080x	1efe	MVI E,0FEh
+8080.8080x	1e80	MVI E,80h
+8080.8080x	1f	RAR
+8080.8080x	20	NOP
+8080.8080x	211205	LXI H,0512h
+8080.8080x	21fe80	LXI H,80FEh
+8080.8080x	2180c0	LXI H,0C080h
+8080.8080x	221205	SHLD 0512h
+8080.8080x	22fe80	SHLD 80FEh
+8080.8080x	2280c0	SHLD 0C080h
+8080.8080x	23	INX H
+8080.8080x	24	INR H
+8080.8080x	25	DCR H
+8080.8080x	2612	MVI H,12h
+8080.8080x	26fe	MVI H,0FEh
+8080.8080x	2680	MVI H,80h
+8080.8080x	27	DAA
+8080.8080x	28	NOP
+8080.8080x	29	DAD H
+8080.8080x	2a1205	LHLD 0512h
+8080.8080x	2afe80	LHLD 80FEh
+8080.8080x	2a80c0	LHLD 0C080h
+8080.8080x	2b	DCX H
+8080.8080x	2c	INR L
+8080.8080x	2d	DCR L
+8080.8080x	2e12	MVI L,12h
+8080.8080x	2efe	MVI L,0FEh
+8080.8080x	2e80	MVI L,80h
+8080.8080x	2f	CMA
+8080.8080x	30	NOP
+8080.8080x	311205	LXI SP,0512h
+8080.8080x	31fe80	LXI SP,80FEh
+8080.8080x	3180c0	LXI SP,0C080h
+8080.8080x	321205	STA 0512h
+8080.8080x	32fe80	STA 80FEh
+8080.8080x	3280c0	STA 0C080h
+8080.8080x	33	INX SP
+8080.8080x	34	INR M
+8080.8080x	35	DCR M
+8080.8080x	3612	MVI M,12h
+8080.8080x	36fe	MVI M,0FEh
+8080.8080x	3680	MVI M,80h
+8080.8080x	37	STC
+8080.8080x	38	NOP
+8080.8080x	39	DAD SP
+8080.8080x	3a1205	LDA 0512h
+8080.8080x	3afe80	LDA 80FEh
+8080.8080x	3a80c0	LDA 0C080h
+8080.8080x	3b	DCX SP
+8080.8080x	3c	INR A
+8080.8080x	3d	DCR A
+8080.8080x	3e12	MVI A,12h
+8080.8080x	3efe	MVI A,0FEh
+8080.8080x	3e80	MVI A,80h
+8080.8080x	3f	CMC
+8080.8080x	40	MOV B,B
+8080.8080x	41	MOV B,C
+8080.8080x	42	MOV B,D
+8080.8080x	43	MOV B,E
+8080.8080x	44	MOV B,H
+8080.8080x	45	MOV B,L
+8080.8080x	46	MOV B,M
+8080.8080x	47	MOV B,A
+8080.8080x	48	MOV C,B
+8080.8080x	49	MOV C,C
+8080.8080x	4a	MOV C,D
+8080.8080x	4b	MOV C,E
+8080.8080x	4c	MOV C,H
+8080.8080x	4d	MOV C,L
+8080.8080x	4e	MOV C,M
+8080.8080x	4f	MOV C,A
+8080.8080x	50	MOV D,B
+8080.8080x	51	MOV D,C
+8080.8080x	52	MOV D,D
+8080.8080x	53	MOV D,E
+8080.8080x	54	MOV D,H
+8080.8080x	55	MOV D,L
+8080.8080x	56	MOV D,M
+8080.8080x	57	MOV D,A
+8080.8080x	58	MOV E,B
+8080.8080x	59	MOV E,C
+8080.8080x	5a	MOV E,D
+8080.8080x	5b	MOV E,E
+8080.8080x	5c	MOV E,H
+8080.8080x	5d	MOV E,L
+8080.8080x	5e	MOV E,M
+8080.8080x	5f	MOV E,A
+8080.8080x	60	MOV H,B
+8080.8080x	61	MOV H,C
+8080.8080x	62	MOV H,D
+8080.8080x	63	MOV H,E
+8080.8080x	64	MOV H,H
+8080.8080x	65	MOV H,L
+8080.8080x	66	MOV H,M
+8080.8080x	67	MOV H,A
+8080.8080x	68	MOV L,B
+8080.8080x	69	MOV L,C
+8080.8080x	6a	MOV L,D
+8080.8080x	6b	MOV L,E
+8080.8080x	6c	MOV L,H
+8080.8080x	6d	MOV L,L
+8080.8080x	6e	MOV L,M
+8080.8080x	6f	MOV L,A
+8080.8080x	70	MOV M,B
+8080.8080x	71	MOV M,C
+8080.8080x	72	MOV M,D
+8080.8080x	73	MOV M,E
+8080.8080x	74	MOV M,H
+8080.8080x	75	MOV M,L
+8080.8080x	76	HLT
+8080.8080x	77	MOV M,A
+8080.8080x	78	MOV A,B
+8080.8080x	79	MOV A,C
+8080.8080x	7a	MOV A,D
+8080.8080x	7b	MOV A,E
+8080.8080x	7c	MOV A,H
+8080.8080x	7d	MOV A,L
+8080.8080x	7e	MOV A,M
+8080.8080x	7f	MOV A,A
+8080.8080x	80	ADD B
+8080.8080x	81	ADD C
+8080.8080x	82	ADD D
+8080.8080x	83	ADD E
+8080.8080x	84	ADD H
+8080.8080x	85	ADD L
+8080.8080x	86	ADD M
+8080.8080x	87	ADD A
+8080.8080x	88	ADC B
+8080.8080x	89	ADC C
+8080.8080x	8a	ADC D
+8080.8080x	8b	ADC E
+8080.8080x	8c	ADC H
+8080.8080x	8d	ADC L
+8080.8080x	8e	ADC M
+8080.8080x	8f	ADC A
+8080.8080x	90	SUB B
+8080.8080x	91	SUB C
+8080.8080x	92	SUB D
+8080.8080x	93	SUB E
+8080.8080x	94	SUB H
+8080.8080x	95	SUB L
+8080.8080x	96	SUB M
+8080.8080x	97	SUB A
+8080.8080x	98	SBB B
+8080.8080x	99	SBB C
+8080.8080x	9a	SBB D
+8080.8080x	9b	SBB E
+8080.8080x	9c	SBB H
+8080.8080x	9d	SBB L
+8080.8080x	9e	SBB M
+8080.8080x	9f	SBB A
+8080.8080x	a0	ANA B
+8080.8080x	a1	ANA C
+8080.8080x	a2	ANA D
+8080.8080x	a3	ANA E
+8080.8080x	a4	ANA H
+8080.8080x	a5	ANA L
+8080.8080x	a6	ANA M
+8080.8080x	a7	ANA A
+8080.8080x	a8	XRA B
+8080.8080x	a9	XRA C
+8080.8080x	aa	XRA D
+8080.8080x	ab	XRA E
+8080.8080x	ac	XRA H
+8080.8080x	ad	XRA L
+8080.8080x	ae	XRA M
+8080.8080x	af	XRA A
+8080.8080x	b0	ORA B
+8080.8080x	b1	ORA C
+8080.8080x	b2	ORA D
+8080.8080x	b3	ORA E
+8080.8080x	b4	ORA H
+8080.8080x	b5	ORA L
+8080.8080x	b6	ORA M
+8080.8080x	b7	ORA A
+8080.8080x	b8	CMP B
+8080.8080x	b9	CMP C
+8080.8080x	ba	CMP D
+8080.8080x	bb	CMP E
+8080.8080x	bc	CMP H
+8080.8080x	bd	CMP L
+8080.8080x	be	CMP M
+8080.8080x	bf	CMP A
+8080.8080x	c0	RNZ
+8080.8080x	c1	POP B
+8080.8080x	c21205	JNZ 0512h
+8080.8080x	c2fe80	JNZ 80FEh
+8080.8080x	c280c0	JNZ 0C080h
+8080.8080x	c31205	JMP 0512h
+8080.8080x	c3fe80	JMP 80FEh
+8080.8080x	c380c0	JMP 0C080h
+8080.8080x	c41205	CNZ 0512h
+8080.8080x	c4fe80	CNZ 80FEh
+8080.8080x	c480c0	CNZ 0C080h
+8080.8080x	c5	PUSH B
+8080.8080x	c612	ADI 12h
+8080.8080x	c6fe	ADI 0FEh
+8080.8080x	c680	ADI 80h
+8080.8080x	c7	RST 0
+8080.8080x	c8	RZ
+8080.8080x	c9	RET
+8080.8080x	ca1205	JZ 0512h
+8080.8080x	cafe80	JZ 80FEh
+8080.8080x	ca80c0	JZ 0C080h
+8080.8080x	cb1205	JMP 0512h
+8080.8080x	cbfe80	JMP 80FEh
+8080.8080x	cb80c0	JMP 0C080h
+8080.8080x	cc1205	CZ 0512h
+8080.8080x	ccfe80	CZ 80FEh
+8080.8080x	cc80c0	CZ 0C080h
+8080.8080x	cd1205	CALL 0512h
+8080.8080x	cdfe80	CALL 80FEh
+8080.8080x	cd80c0	CALL 0C080h
+8080.8080x	ce12	ACI 12h
+8080.8080x	cefe	ACI 0FEh
+8080.8080x	ce80	ACI 80h
+8080.8080x	cf	RST 1
+8080.8080x	d0	RNC
+8080.8080x	d1	POP D
+8080.8080x	d21205	JNC 0512h
+8080.8080x	d2fe80	JNC 80FEh
+8080.8080x	d280c0	JNC 0C080h
+8080.8080x	d312	OUT 12h
+8080.8080x	d3fe	OUT 0FEh
+8080.8080x	d380	OUT 80h
+8080.8080x	d41205	CNC 0512h
+8080.8080x	d4fe80	CNC 80FEh
+8080.8080x	d480c0	CNC 0C080h
+8080.8080x	d5	PUSH D
+8080.8080x	d612	SUI 12h
+8080.8080x	d6fe	SUI 0FEh
+8080.8080x	d680	SUI 80h
+8080.8080x	d7	RST 2
+8080.8080x	d8	RC
+8080.8080x	d9	RET
+8080.8080x	da1205	JC 0512h
+8080.8080x	dafe80	JC 80FEh
+8080.8080x	da80c0	JC 0C080h
+8080.8080x	db12	IN 12h
+8080.8080x	dbfe	IN 0FEh
+8080.8080x	db80	IN 80h
+8080.8080x	dc1205	CC 0512h
+8080.8080x	dcfe80	CC 80FEh
+8080.8080x	dc80c0	CC 0C080h
+8080.8080x	dd1205	CALL 0512h
+8080.8080x	ddfe80	CALL 80FEh
+8080.8080x	dd80c0	CALL 0C080h
+8080.8080x	de12	SBI 12h
+8080.8080x	defe	SBI 0FEh
+8080.8080x	de80	SBI 80h
+8080.8080x	df	RST 3
+8080.8080x	e0	RPO
+8080.8080x	e1	POP H
+8080.8080x	e21205	JPO 0512h
+8080.8080x	e2fe80	JPO 80FEh
+8080.8080x	e280c0	JPO 0C080h
+8080.8080x	e3	XTHL
+8080.8080x	e41205	CPO 0512h
+8080.8080x	e4fe80	CPO 80FEh
+8080.8080x	e480c0	CPO 0C080h
+8080.8080x	e5	PUSH H
+8080.8080x	e612	ANI 12h
+8080.8080x	e6fe	ANI 0FEh
+8080.8080x	e680	ANI 80h
+8080.8080x	e7	RST 4
+8080.8080x	e8	RPE
+8080.8080x	e9	PCHL
+8080.8080x	ea1205	JPE 0512h
+8080.8080x	eafe80	JPE 80FEh
+8080.8080x	ea80c0	JPE 0C080h
+8080.8080x	eb	XCHG
+8080.8080x	ec1205	CPE 0512h
+8080.8080x	ecfe80	CPE 80FEh
+8080.8080x	ec80c0	CPE 0C080h
+8080.8080x	ed1205	CALL 0512h
+8080.8080x	edfe80	CALL 80FEh
+8080.8080x	ed80c0	CALL 0C080h
+8080.8080x	ee12	XRI 12h
+8080.8080x	eefe	XRI 0FEh
+8080.8080x	ee80	XRI 80h
+8080.8080x	ef	RST 5
+8080.8080x	f0	RP
+8080.8080x	f1	POP PSW
+8080.8080x	f21205	JP 0512h
+8080.8080x	f2fe80	JP 80FEh
+8080.8080x	f280c0	JP 0C080h
+8080.8080x	f3	DI
+8080.8080x	f41205	CP 0512h
+8080.8080x	f4fe80	CP 80FEh
+8080.8080x	f480c0	CP 0C080h
+8080.8080x	f5	PUSH PSW
+8080.8080x	f612	ORI 12h
+8080.8080x	f6fe	ORI 0FEh
+8080.8080x	f680	ORI 80h
+8080.8080x	f7	RST 6
+8080.8080x	f8	RM
+8080.8080x	f9	SPHL
+8080.8080x	fa1205	JM 0512h
+8080.8080x	fafe80	JM 80FEh
+8080.8080x	fa80c0	JM 0C080h
+8080.8080x	fb	EI
+8080.8080x	fc1205	CM 0512h
+8080.8080x	fcfe80	CM 80FEh
+8080.8080x	fc80c0	CM 0C080h
+8080.8080x	fd1205	CALL 0512h
+8080.8080x	fdfe80	CALL 80FEh
+8080.8080x	fd80c0	CALL 0C080h
+8080.8080x	fe12	CPI 12h
+8080.8080x	fefe	CPI 0FEh
+8080.8080x	fe80	CPI 80h
+8080.8080x	ff	RST 7
+8080.8085	00	NOP
+8080.8085	011205	LXI B,0512h
+8080.8085	01fe80	LXI B,80FEh
+8080.8085	0180c0	LXI B,0C080h
+8080.8085	02	STAX B
+8080.8085	03	INX B
+8080.8085	04	INR B
+8080.8085	05	DCR B
+8080.8085	0612	MVI B,12h
+8080.8085	06fe	MVI B,0FEh
+8080.8085	0680	MVI B,80h
+8080.8085	07	RLC
+8080.8085	08	?
+8080.8085	09	DAD B
+8080.8085	0a	LDAX B
+8080.8085	0b	DCX B
+8080.8085	0c	INR C
+8080.8085	0d	DCR C
+8080.8085	0e12	MVI C,12h
+8080.8085	0efe	MVI C,0FEh
+8080.8085	0e80	MVI C,80h
+8080.8085	0f	RRC
+8080.8085	10	?
+8080.8085	111205	LXI D,0512h
+8080.8085	11fe80	LXI D,80FEh
+8080.8085	1180c0	LXI D,0C080h
+8080.8085	12	STAX D
+8080.8085	13	INX D
+8080.8085	14	INR D
+8080.8085	15	DCR D
+8080.8085	1612	MVI D,12h
+8080.8085	16fe	MVI D,0FEh
+8080.8085	1680	MVI D,80h
+8080.8085	17	RAL
+8080.8085	18	?
+8080.8085	19	DAD D
+8080.8085	1a	LDAX D
+8080.8085	1b	DCX D
+8080.8085	1c	INR E
+8080.8085	1d	DCR E
+8080.8085	1e12	MVI E,12h
+8080.8085	1efe	MVI E,0FEh
+8080.8085	1e80	MVI E,80h
+8080.8085	1f	RAR
+8080.8085	20	RIM
+8080.8085	211205	LXI H,0512h
+8080.8085	21fe80	LXI H,80FEh
+8080.8085	2180c0	LXI H,0C080h
+8080.8085	221205	SHLD 0512h
+8080.8085	22fe80	SHLD 80FEh
+8080.8085	2280c0	SHLD 0C080h
+8080.8085	23	INX H
+8080.8085	24	INR H
+8080.8085	25	DCR H
+8080.8085	2612	MVI H,12h
+8080.8085	26fe	MVI H,0FEh
+8080.8085	2680	MVI H,80h
+8080.8085	27	DAA
+8080.8085	2812	?
+8080.8085	28fe	?
+8080.8085	2880	?
+8080.8085	29	DAD H
+8080.8085	2a1205	LHLD 0512h
+8080.8085	2afe80	LHLD 80FEh
+8080.8085	2a80c0	LHLD 0C080h
+8080.8085	2b	DCX H
+8080.8085	2c	INR L
+8080.8085	2d	DCR L
+8080.8085	2e12	MVI L,12h
+8080.8085	2efe	MVI L,0FEh
+8080.8085	2e80	MVI L,80h
+8080.8085	2f	CMA
+8080.8085	30	SIM
+8080.8085	311205	LXI SP,0512h
+8080.8085	31fe80	LXI SP,80FEh
+8080.8085	3180c0	LXI SP,0C080h
+8080.8085	321205	STA 0512h
+8080.8085	32fe80	STA 80FEh
+8080.8085	3280c0	STA 0C080h
+8080.8085	33	INX SP
+8080.8085	34	INR M
+8080.8085	35	DCR M
+8080.8085	3612	MVI M,12h
+8080.8085	36fe	MVI M,0FEh
+8080.8085	3680	MVI M,80h
+8080.8085	37	STC
+8080.8085	3812	?
+8080.8085	38fe	?
+8080.8085	3880	?
+8080.8085	39	DAD SP
+8080.8085	3a1205	LDA 0512h
+8080.8085	3afe80	LDA 80FEh
+8080.8085	3a80c0	LDA 0C080h
+8080.8085	3b	DCX SP
+8080.8085	3c	INR A
+8080.8085	3d	DCR A
+8080.8085	3e12	MVI A,12h
+8080.8085	3efe	MVI A,0FEh
+8080.8085	3e80	MVI A,80h
+8080.8085	3f	CMC
+8080.8085	40	MOV B,B
+8080.8085	41	MOV B,C
+8080.8085	42	MOV B,D
+8080.8085	43	MOV B,E
+8080.8085	44	MOV B,H
+8080.8085	45	MOV B,L
+8080.8085	46	MOV B,M
+8080.8085	47	MOV B,A
+8080.8085	48	MOV C,B
+8080.8085	49	MOV C,C
+8080.8085	4a	MOV C,D
+8080.8085	4b	MOV C,E
+8080.8085	4c	MOV C,H
+8080.8085	4d	MOV C,L
+8080.8085	4e	MOV C,M
+8080.8085	4f	MOV C,A
+8080.8085	50	MOV D,B
+8080.8085	51	MOV D,C
+8080.8085	52	MOV D,D
+8080.8085	53	MOV D,E
+8080.8085	54	MOV D,H
+8080.8085	55	MOV D,L
+8080.8085	56	MOV D,M
+8080.8085	57	MOV D,A
+8080.8085	58	MOV E,B
+8080.8085	59	MOV E,C
+8080.8085	5a	MOV E,D
+8080.8085	5b	MOV E,E
+8080.8085	5c	MOV E,H
+8080.8085	5d	MOV E,L
+8080.8085	5e	MOV E,M
+8080.8085	5f	MOV E,A
+8080.8085	60	MOV H,B
+8080.8085	61	MOV H,C
+8080.8085	62	MOV H,D
+8080.8085	63	MOV H,E
+8080.8085	64	MOV H,H
+8080.8085	65	MOV H,L
+8080.8085	66	MOV H,M
+8080.8085	67	MOV H,A
+8080.8085	68	MOV L,B
+8080.8085	69	MOV L,C
+8080.8085	6a	MOV L,D
+8080.8085	6b	MOV L,E
+8080.8085	6c	MOV L,H
+8080.8085	6d	MOV L,L
+8080.8085	6e	MOV L,M
+8080.8085	6f	MOV L,A
+8080.8085	70	MOV M,B
+8080.8085	71	MOV M,C
+8080.8085	72	MOV M,D
+8080.8085	73	MOV M,E
+8080.8085	74	MOV M,H
+8080.8085	75	MOV M,L
+8080.8085	76	HLT
+8080.8085	77	MOV M,A
+8080.8085	78	MOV A,B
+8080.8085	79	MOV A,C
+8080.8085	7a	MOV A,D
+8080.8085	7b	MOV A,E
+8080.8085	7c	MOV A,H
+8080.8085	7d	MOV A,L
+8080.8085	7e	MOV A,M
+8080.8085	7f	MOV A,A
+8080.8085	80	ADD B
+8080.8085	81	ADD C
+8080.8085	82	ADD D
+8080.8085	83	ADD E
+8080.8085	84	ADD H
+8080.8085	85	ADD L
+8080.8085	86	ADD M
+8080.8085	87	ADD A
+8080.8085	88	ADC B
+8080.8085	89	ADC C
+8080.8085	8a	ADC D
+8080.8085	8b	ADC E
+8080.8085	8c	ADC H
+8080.8085	8d	ADC L
+8080.8085	8e	ADC M
+8080.8085	8f	ADC A
+8080.8085	90	SUB B
+8080.8085	91	SUB C
+8080.8085	92	SUB D
+8080.8085	93	SUB E
+8080.8085	94	SUB H
+8080.8085	95	SUB L
+8080.8085	96	SUB M
+8080.8085	97	SUB A
+8080.8085	98	SBB B
+8080.8085	99	SBB C
+8080.8085	9a	SBB D
+8080.8085	9b	SBB E
+8080.8085	9c	SBB H
+8080.8085	9d	SBB L
+8080.8085	9e	SBB M
+8080.8085	9f	SBB A
+8080.8085	a0	ANA B
+8080.8085	a1	ANA C
+8080.8085	a2	ANA D
+8080.8085	a3	ANA E
+8080.8085	a4	ANA H
+8080.8085	a5	ANA L
+8080.8085	a6	ANA M
+8080.8085	a7	ANA A
+8080.8085	a8	XRA B
+8080.8085	a9	XRA C
+8080.8085	aa	XRA D
+8080.8085	ab	XRA E
+8080.8085	ac	XRA H
+8080.8085	ad	XRA L
+8080.8085	ae	XRA M
+8080.8085	af	XRA A
+8080.8085	b0	ORA B
+8080.8085	b1	ORA C
+8080.8085	b2	ORA D
+8080.8085	b3	ORA E
+8080.8085	b4	ORA H
+8080.8085	b5	ORA L
+8080.8085	b6	ORA M
+8080.8085	b7	ORA A
+8080.8085	b8	CMP B
+8080.8085	b9	CMP C
+8080.8085	ba	CMP D
+8080.8085	bb	CMP E
+8080.8085	bc	CMP H
+8080.8085	bd	CMP L
+8080.8085	be	CMP M
+8080.8085	bf	CMP A
+8080.8085	c0	RNZ
+8080.8085	c1	POP B
+8080.8085	c21205	JNZ 0512h
+8080.8085	c2fe80	JNZ 80FEh
+8080.8085	c280c0	JNZ 0C080h
+8080.8085	c31205	JMP 0512h
+8080.8085	c3fe80	JMP 80FEh
+8080.8085	c380c0	JMP 0C080h
+8080.8085	c41205	CNZ 0512h
+8080.8085	c4fe80	CNZ 80FEh
+8080.8085	c480c0	CNZ 0C080h
+8080.8085	c5	PUSH B
+8080.8085	c612	ADI 12h
+8080.8085	c6fe	ADI 0FEh
+8080.8085	c680	ADI 80h
+8080.8085	c7	RST 0
+8080.8085	c8	RZ
+8080.8085	c9	RET
+8080.8085	ca1205	JZ 0512h
+8080.8085	cafe80	JZ 80FEh
+8080.8085	ca80c0	JZ 0C080h
+8080.8085	cb	?
+8080.8085	cc1205	CZ 0512h
+8080.8085	ccfe80	CZ 80FEh
+8080.8085	cc80c0	CZ 0C080h
+8080.8085	cd1205	CALL 0512h
+8080.8085	cdfe80	CALL 80FEh
+8080.8085	cd80c0	CALL 0C080h
+8080.8085	ce12	ACI 12h
+8080.8085	cefe	ACI 0FEh
+8080.8085	ce80	ACI 80h
+8080.8085	cf	RST 1
+8080.8085	d0	RNC
+8080.8085	d1	POP D
+8080.8085	d21205	JNC 0512h
+8080.8085	d2fe80	JNC 80FEh
+8080.8085	d280c0	JNC 0C080h
+8080.8085	d312	OUT 12h
+8080.8085	d3fe	OUT 0FEh
+8080.8085	d380	OUT 80h
+8080.8085	d41205	CNC 0512h
+8080.8085	d4fe80	CNC 80FEh
+8080.8085	d480c0	CNC 0C080h
+8080.8085	d5	PUSH D
+8080.8085	d612	SUI 12h
+8080.8085	d6fe	SUI 0FEh
+8080.8085	d680	SUI 80h
+8080.8085	d7	RST 2
+8080.8085	d8	RC
+8080.8085	d9	?
+8080.8085	da1205	JC 0512h
+8080.8085	dafe80	JC 80FEh
+8080.8085	da80c0	JC 0C080h
+8080.8085	db12	IN 12h
+8080.8085	dbfe	IN 0FEh
+8080.8085	db80	IN 80h
+8080.8085	dc1205	CC 0512h
+8080.8085	dcfe80	CC 80FEh
+8080.8085	dc80c0	CC 0C080h
+8080.8085	dd1205	?
+8080.8085	ddfe80	?
+8080.8085	dd80c0	?
+8080.8085	de12	SBI 12h
+8080.8085	defe	SBI 0FEh
+8080.8085	de80	SBI 80h
+8080.8085	df	RST 3
+8080.8085	e0	RPO
+8080.8085	e1	POP H
+8080.8085	e21205	JPO 0512h
+8080.8085	e2fe80	JPO 80FEh
+8080.8085	e280c0	JPO 0C080h
+8080.8085	e3	XTHL
+8080.8085	e41205	CPO 0512h
+8080.8085	e4fe80	CPO 80FEh
+8080.8085	e480c0	CPO 0C080h
+8080.8085	e5	PUSH H
+8080.8085	e612	ANI 12h
+8080.8085	e6fe	ANI 0FEh
+8080.8085	e680	ANI 80h
+8080.8085	e7	RST 4
+8080.8085	e8	RPE
+8080.8085	e9	PCHL
+8080.8085	ea1205	JPE 0512h
+8080.8085	eafe80	JPE 80FEh
+8080.8085	ea80c0	JPE 0C080h
+8080.8085	eb	XCHG
+8080.8085	ec1205	CPE 0512h
+8080.8085	ecfe80	CPE 80FEh
+8080.8085	ec80c0	CPE 0C080h
+8080.8085	ed	?
+8080.8085	ee12	XRI 12h
+8080.8085	eefe	XRI 0FEh
+8080.8085	ee80	XRI 80h
+8080.8085	ef	RST 5
+8080.8085	f0	RP
+8080.8085	f1	POP PSW
+8080.8085	f21205	JP 0512h
+8080.8085	f2fe80	JP 80FEh
+8080.8085	f280c0	JP 0C080h
+8080.8085	f3	DI
+8080.8085	f41205	CP 0512h
+8080.8085	f4fe80	CP 80FEh
+8080.8085	f480c0	CP 0C080h
+8080.8085	f5	PUSH PSW
+8080.8085	f612	ORI 12h
+8080.8085	f6fe	ORI 0FEh
+8080.8085	f680	ORI 80h
+8080.8085	f7	RST 6
+8080.8085	f8	RM
+8080.8085	f9	SPHL
+8080.8085	fa1205	JM 0512h
+8080.8085	fafe80	JM 80FEh
+8080.8085	fa80c0	JM 0C080h
+8080.8085	fb	EI
+8080.8085	fc1205	CM 0512h
+8080.8085	fcfe80	CM 80FEh
+8080.8085	fc80c0	CM 0C080h
+8080.8085	fd1205	?
+8080.8085	fdfe80	?
+8080.8085	fd80c0	?
+8080.8085	fe12	CPI 12h
+8080.8085	fefe	CPI 0FEh
+8080.8085	fe80	CPI 80h
+8080.8085	ff	RST 7
+8080.8085x	00	NOP
+8080.8085x	011205	LXI B,0512h
+8080.8085x	01fe80	LXI B,80FEh
+8080.8085x	0180c0	LXI B,0C080h
+8080.8085x	02	STAX B
+8080.8085x	03	INX B
+8080.8085x	04	INR B
+8080.8085x	05	DCR B
+8080.8085x	0612	MVI B,12h
+8080.8085x	06fe	MVI B,0FEh
+8080.8085x	0680	MVI B,80h
+8080.8085x	07	RLC
+8080.8085x	08	DSUB
+8080.8085x	09	DAD B
+8080.8085x	0a	LDAX B
+8080.8085x	0b	DCX B
+8080.8085x	0c	INR C
+8080.8085x	0d	DCR C
+8080.8085x	0e12	MVI C,12h
+8080.8085x	0efe	MVI C,0FEh
+8080.8085x	0e80	MVI C,80h
+8080.8085x	0f	RRC
+8080.8085x	10	ARHL
+8080.8085x	111205	LXI D,0512h
+8080.8085x	11fe80	LXI D,80FEh
+8080.8085x	1180c0	LXI D,0C080h
+8080.8085x	12	STAX D
+8080.8085x	13	INX D
+8080.8085x	14	INR D
+8080.8085x	15	DCR D
+8080.8085x	1612	MVI D,12h
+8080.8085x	16fe	MVI D,0FEh
+8080.8085x	1680	MVI D,80h
+8080.8085x	17	RAL
+8080.8085x	18	RDEL
+8080.8085x	19	DAD D
+8080.8085x	1a	LDAX D
+8080.8085x	1b	DCX D
+8080.8085x	1c	INR E
+8080.8085x	1d	DCR E
+8080.8085x	1e12	MVI E,12h
+8080.8085x	1efe	MVI E,0FEh
+8080.8085x	1e80	MVI E,80h
+8080.8085x	1f	RAR
+8080.8085x	20	RIM
+8080.8085x	211205	LXI H,0512h
+8080.8085x	21fe80	LXI H,80FEh
+8080.8085x	2180c0	LXI H,0C080h
+8080.8085x	221205	SHLD 0512h
+8080.8085x	22fe80	SHLD 80FEh
+8080.8085x	2280c0	SHLD 0C080h
+8080.8085x	23	INX H
+8080.8085x	24	INR H
+8080.8085x	25	DCR H
+8080.8085x	2612	MVI H,12h
+8080.8085x	26fe	MVI H,0FEh
+8080.8085x	2680	MVI H,80h
+8080.8085x	27	DAA
+8080.8085x	2812	LDHI 12h
+8080.8085x	28fe	LDHI 0FEh
+8080.8085x	2880	LDHI 80h
+8080.8085x	29	DAD H
+8080.8085x	2a1205	LHLD 0512h
+8080.8085x	2afe80	LHLD 80FEh
+8080.8085x	2a80c0	LHLD 0C080h
+8080.8085x	2b	DCX H
+8080.8085x	2c	INR L
+8080.8085x	2d	DCR L
+8080.8085x	2e12	MVI L,12h
+8080.8085x	2efe	MVI L,0FEh
+8080.8085x	2e80	MVI L,80h
+8080.8085x	2f	CMA
+8080.8085x	30	SIM
+8080.8085x	311205	LXI SP,0512h
+8080.8085x	31fe80	LXI SP,80FEh
+8080.8085x	3180c0	LXI SP,0C080h
+8080.8085x	321205	STA 0512h
+8080.8085x	32fe80	STA 80FEh
+8080.8085x	3280c0	STA 0C080h
+8080.8085x	33	INX SP
+8080.8085x	34	INR M
+8080.8085x	35	DCR M
+8080.8085x	3612	MVI M,12h
+8080.8085x	36fe	MVI M,0FEh
+8080.8085x	3680	MVI M,80h
+8080.8085x	37	STC
+8080.8085x	3812	LDSI 12h
+8080.8085x	38fe	LDSI 0FEh
+8080.8085x	3880	LDSI 80h
+8080.8085x	39	DAD SP
+8080.8085x	3a1205	LDA 0512h
+8080.8085x	3afe80	LDA 80FEh
+8080.8085x	3a80c0	LDA 0C080h
+8080.8085x	3b	DCX SP
+8080.8085x	3c	INR A
+8080.8085x	3d	DCR A
+8080.8085x	3e12	MVI A,12h
+8080.8085x	3efe	MVI A,0FEh
+8080.8085x	3e80	MVI A,80h
+8080.8085x	3f	CMC
+8080.8085x	40	MOV B,B
+8080.8085x	41	MOV B,C
+8080.8085x	42	MOV B,D
+8080.8085x	43	MOV B,E
+8080.8085x	44	MOV B,H
+8080.8085x	45	MOV B,L
+8080.8085x	46	MOV B,M
+8080.8085x	47	MOV B,A
+8080.8085x	48	MOV C,B
+8080.8085x	49	MOV C,C
+8080.8085x	4a	MOV C,D
+8080.8085x	4b	MOV C,E
+8080.8085x	4c	MOV C,H
+8080.8085x	4d	MOV C,L
+8080.8085x	4e	MOV C,M
+8080.8085x	4f	MOV C,A
+8080.8085x	50	MOV D,B
+8080.8085x	51	MOV D,C
+8080.8085x	52	MOV D,D
+8080.8085x	53	MOV D,E
+8080.8085x	54	MOV D,H
+8080.8085x	55	MOV D,L
+8080.8085x	56	MOV D,M
+8080.8085x	57	MOV D,A
+8080.8085x	58	MOV E,B
+8080.8085x	59	MOV E,C
+8080.8085x	5a	MOV E,D
+8080.8085x	5b	MOV E,E
+8080.8085x	5c	MOV E,H
+8080.8085x	5d	MOV E,L
+8080.8085x	5e	MOV E,M
+8080.8085x	5f	MOV E,A
+8080.8085x	60	MOV H,B
+8080.8085x	61	MOV H,C
+8080.8085x	62	MOV H,D
+8080.8085x	63	MOV H,E
+8080.8085x	64	MOV H,H
+8080.8085x	65	MOV H,L
+8080.8085x	66	MOV H,M
+8080.8085x	67	MOV H,A
+8080.8085x	68	MOV L,B
+8080.8085x	69	MOV L,C
+8080.8085x	6a	MOV L,D
+8080.8085x	6b	MOV L,E
+8080.8085x	6c	MOV L,H
+8080.8085x	6d	MOV L,L
+8080.8085x	6e	MOV L,M
+8080.8085x	6f	MOV L,A
+8080.8085x	70	MOV M,B
+8080.8085x	71	MOV M,C
+8080.8085x	72	MOV M,D
+8080.8085x	73	MOV M,E
+8080.8085x	74	MOV M,H
+8080.8085x	75	MOV M,L
+8080.8085x	76	HLT
+8080.8085x	77	MOV M,A
+8080.8085x	78	MOV A,B
+8080.8085x	79	MOV A,C
+8080.8085x	7a	MOV A,D
+8080.8085x	7b	MOV A,E
+8080.8085x	7c	MOV A,H
+8080.8085x	7d	MOV A,L
+8080.8085x	7e	MOV A,M
+8080.8085x	7f	MOV A,A
+8080.8085x	80	ADD B
+8080.8085x	81	ADD C
+8080.8085x	82	ADD D
+8080.8085x	83	ADD E
+8080.8085x	84	ADD H
+8080.8085x	85	ADD L
+8080.8085x	86	ADD M
+8080.8085x	87	ADD A
+8080.8085x	88	ADC B
+8080.8085x	89	ADC C
+8080.8085x	8a	ADC D
+8080.8085x	8b	ADC E
+8080.8085x	8c	ADC H
+8080.8085x	8d	ADC L
+8080.8085x	8e	ADC M
+8080.8085x	8f	ADC A
+8080.8085x	90	SUB B
+8080.8085x	91	SUB C
+8080.8085x	92	SUB D
+8080.8085x	93	SUB E
+8080.8085x	94	SUB H
+8080.8085x	95	SUB L
+8080.8085x	96	SUB M
+8080.8085x	97	SUB A
+8080.8085x	98	SBB B
+8080.8085x	99	SBB C
+8080.8085x	9a	SBB D
+8080.8085x	9b	SBB E
+8080.8085x	9c	SBB H
+8080.8085x	9d	SBB L
+8080.8085x	9e	SBB M
+8080.8085x	9f	SBB A
+8080.8085x	a0	ANA B
+8080.8085x	a1	ANA C
+8080.8085x	a2	ANA D
+8080.8085x	a3	ANA E
+8080.8085x	a4	ANA H
+8080.8085x	a5	ANA L
+8080.8085x	a6	ANA M
+8080.8085x	a7	ANA A
+8080.8085x	a8	XRA B
+8080.8085x	a9	XRA C
+8080.8085x	aa	XRA D
+8080.8085x	ab	XRA E
+8080.8085x	ac	XRA H
+8080.8085x	ad	XRA L
+8080.8085x	ae	XRA M
+8080.8085x	af	XRA A
+8080.8085x	b0	ORA B
+8080.8085x	b1	ORA C
+8080.8085x	b2	ORA D
+8080.8085x	b3	ORA E
+8080.8085x	b4	ORA H
+8080.8085x	b5	ORA L
+8080.8085x	b6	ORA M
+8080.8085x	b7	ORA A
+8080.8085x	b8	CMP B
+8080.8085x	b9	CMP C
+8080.8085x	ba	CMP D
+8080.8085x	bb	CMP E
+8080.8085x	bc	CMP H
+8080.8085x	bd	CMP L
+8080.8085x	be	CMP M
+8080.8085x	bf	CMP A
+8080.8085x	c0	RNZ
+8080.8085x	c1	POP B
+8080.8085x	c21205	JNZ 0512h
+8080.8085x	c2fe80	JNZ 80FEh
+8080.8085x	c280c0	JNZ 0C080h
+8080.8085x	c31205	JMP 0512h
+8080.8085x	c3fe80	JMP 80FEh
+8080.8085x	c380c0	JMP 0C080h
+8080.8085x	c41205	CNZ 0512h
+8080.8085x	c4fe80	CNZ 80FEh
+8080.8085x	c480c0	CNZ 0C080h
+8080.8085x	c5	PUSH B
+8080.8085x	c612	ADI 12h
+8080.8085x	c6fe	ADI 0FEh
+8080.8085x	c680	ADI 80h
+8080.8085x	c7	RST 0
+8080.8085x	c8	RZ
+8080.8085x	c9	RET
+8080.8085x	ca1205	JZ 0512h
+8080.8085x	cafe80	JZ 80FEh
+8080.8085x	ca80c0	JZ 0C080h
+8080.8085x	cb	RSTV
+8080.8085x	cc1205	CZ 0512h
+8080.8085x	ccfe80	CZ 80FEh
+8080.8085x	cc80c0	CZ 0C080h
+8080.8085x	cd1205	CALL 0512h
+8080.8085x	cdfe80	CALL 80FEh
+8080.8085x	cd80c0	CALL 0C080h
+8080.8085x	ce12	ACI 12h
+8080.8085x	cefe	ACI 0FEh
+8080.8085x	ce80	ACI 80h
+8080.8085x	cf	RST 1
+8080.8085x	d0	RNC
+8080.8085x	d1	POP D
+8080.8085x	d21205	JNC 0512h
+8080.8085x	d2fe80	JNC 80FEh
+8080.8085x	d280c0	JNC 0C080h
+8080.8085x	d312	OUT 12h
+8080.8085x	d3fe	OUT 0FEh
+8080.8085x	d380	OUT 80h
+8080.8085x	d41205	CNC 0512h
+8080.8085x	d4fe80	CNC 80FEh
+8080.8085x	d480c0	CNC 0C080h
+8080.8085x	d5	PUSH D
+8080.8085x	d612	SUI 12h
+8080.8085x	d6fe	SUI 0FEh
+8080.8085x	d680	SUI 80h
+8080.8085x	d7	RST 2
+8080.8085x	d8	RC
+8080.8085x	d9	SHLX
+8080.8085x	da1205	JC 0512h
+8080.8085x	dafe80	JC 80FEh
+8080.8085x	da80c0	JC 0C080h
+8080.8085x	db12	IN 12h
+8080.8085x	dbfe	IN 0FEh
+8080.8085x	db80	IN 80h
+8080.8085x	dc1205	CC 0512h
+8080.8085x	dcfe80	CC 80FEh
+8080.8085x	dc80c0	CC 0C080h
+8080.8085x	dd1205	JNK 0512h
+8080.8085x	ddfe80	JNK 80FEh
+8080.8085x	dd80c0	JNK 0C080h
+8080.8085x	de12	SBI 12h
+8080.8085x	defe	SBI 0FEh
+8080.8085x	de80	SBI 80h
+8080.8085x	df	RST 3
+8080.8085x	e0	RPO
+8080.8085x	e1	POP H
+8080.8085x	e21205	JPO 0512h
+8080.8085x	e2fe80	JPO 80FEh
+8080.8085x	e280c0	JPO 0C080h
+8080.8085x	e3	XTHL
+8080.8085x	e41205	CPO 0512h
+8080.8085x	e4fe80	CPO 80FEh
+8080.8085x	e480c0	CPO 0C080h
+8080.8085x	e5	PUSH H
+8080.8085x	e612	ANI 12h
+8080.8085x	e6fe	ANI 0FEh
+8080.8085x	e680	ANI 80h
+8080.8085x	e7	RST 4
+8080.8085x	e8	RPE
+8080.8085x	e9	PCHL
+8080.8085x	ea1205	JPE 0512h
+8080.8085x	eafe80	JPE 80FEh
+8080.8085x	ea80c0	JPE 0C080h
+8080.8085x	eb	XCHG
+8080.8085x	ec1205	CPE 0512h
+8080.8085x	ecfe80	CPE 80FEh
+8080.8085x	ec80c0	CPE 0C080h
+8080.8085x	ed	LHLX
+8080.8085x	ee12	XRI 12h
+8080.8085x	eefe	XRI 0FEh
+8080.8085x	ee80	XRI 80h
+8080.8085x	ef	RST 5
+8080.8085x	f0	RP
+8080.8085x	f1	POP PSW
+8080.8085x	f21205	JP 0512h
+8080.8085x	f2fe80	JP 80FEh
+8080.8085x	f280c0	JP 0C080h
+8080.8085x	f3	DI
+8080.8085x	f41205	CP 0512h
+8080.8085x	f4fe80	CP 80FEh
+8080.8085x	f480c0	CP 0C080h
+8080.8085x	f5	PUSH PSW
+8080.8085x	f612	ORI 12h
+8080.8085x	f6fe	ORI 0FEh
+8080.8085x	f680	ORI 80h
+8080.8085x	f7	RST 6
+8080.8085x	f8	RM
+8080.8085x	f9	SPHL
+8080.8085x	fa1205	JM 0512h
+8080.8085x	fafe80	JM 80FEh
+8080.8085x	fa80c0	JM 0C080h
+8080.8085x	fb	EI
+8080.8085x	fc1205	CM 0512h
+8080.8085x	fcfe80	CM 80FEh
+8080.8085x	fc80c0	CM 0C080h
+8080.8085x	fd1205	JK 0512h
+8080.8085x	fdfe80	JK 80FEh
+8080.8085x	fd80c0	JK 0C080h
+8080.8085x	fe12	CPI 12h
+8080.8085x	fefe	CPI 0FEh
+8080.8085x	fe80	CPI 80h
+8080.8085x	ff	RST 7

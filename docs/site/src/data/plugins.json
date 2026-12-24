@@ -872,6 +872,19 @@
      "text": " decodes SuperH code in hiewbie."
     }
    ]
+  },
+  {
+   "id": "z80",
+   "name": "Zilog Z80 and Intel 8080",
+   "summary": [
+    {
+     "text": "z80.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/z80/z80.hxe"
+    },
+    {
+     "text": " decodes code of the Zilog Z80 and of the Intel 8080 and 8085 in hiewbie, for example of the ZX Spectrum, MSX, CP/M machines, the Altair 8800 and the Radio-86RK."
+    }
+   ]
   }
  ],
  "manifest": [

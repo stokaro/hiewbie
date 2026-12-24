@@ -5310,6 +5310,74 @@ fn a_bundle_keeps_its_bytes_in_edit_and_its_names() {
 }
 
 #[test]
+fn code_of_a_z80_shows_its_rows_and_follows_calls_and_branches() {
+    // 0100h, a CP/M program: a call over data to 0110h, a loop, a call of the
+    // system, which is outside the file, a load from the data and an index.
+    let image = [
+        0xcd, 0x10, 1, 6, 5, 0x10, 0xfe, 0xcd, 5, 0, 0x3a, 0x0f, 1, 0x18, 1, 0x24, 0xdd, 0x7e,
+        0xfb, 0xdd, 0x7c, 0x28, 0xe9, 0xe9, 0xc3, 0,
+    ];
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/z80/z80.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        let picker = screen(&mut ui, width, height);
+        assert!(picker.contains("z80.z80"), "{picker}");
+        assert!(picker.contains("z80.8080"), "{picker}");
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::F(4));
+        for digit in "100".chars() {
+            key(&mut ui, KeyCode::Char(digit));
+        }
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        let code = screen(&mut ui, width, height);
+        for row in [
+            "4CALL        0110h --↓1",
+            " LD          B,05h",
+            "2DJNZ        0105h --↑2",
+            // The file has no byte at 0005h.
+            " CALL        0005h",
+            " LD          A,(010Fh) --↓3",
+            " JR          0110h --↓1",
+            "3INC         H",
+            "1LD          A,(IX-05h)",
+            " #UD ; undocumented",
+            " JR          Z,0100h --↑4",
+            " JP          (HL)",
+            " #TRUNC",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        for (label, target) in [('1', 0x10), ('2', 5)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), target, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+        // The key of a data address opens the byte in Hex.
+        key(&mut ui, KeyCode::Char('3'));
+        assert_eq!(ui.editor.cursor().get(), 0x0f);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        key(&mut ui, KeyCode::Backspace);
+        // The other decoder of the plugin has the names of Intel.
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('8'));
+        key(&mut ui, KeyCode::Enter);
+        let code = screen(&mut ui, width, height);
+        for row in [
+            "LDA         010Fh",
+            "MVI         B,05h",
+            "CALL        0110h",
+        ] {
+            assert!(code.contains(row), "{row}: {code}");
+        }
+    }
+}
+
+#[test]
 fn superh_code_shows_its_rows_and_follows_calls_and_branches() {
     use isa_images as images;
 

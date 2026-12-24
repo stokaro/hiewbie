@@ -2063,6 +2063,21 @@ Without the plugin nothing changes. The
 [terminal tests](../crates/hiewbie/src/terminal/gameboy_tests.rs) check Code and both
 windows at 80×25 and 100×35.
 
+## DEC-21
+
+**Pending** for [#873](https://github.com/stokaro/hiewbie/issues/873) and
+[#982](https://github.com/stokaro/hiewbie/issues/982). Load the
+[`z80` plugin](../plugins/z80/README.md), open a raw file with code of a Z80 or
+8080, press Ctrl+A in Hex, move to `z80.z80` or `z80.8080`, select the processor
+with C and the address of the first byte with F4, and press Enter twice. HIEW 8.63
+has no decoder for these processors and shows x86 rows. Hiewbie shows the
+instructions in the syntax of the Zilog and Intel manuals, as in
+`LD A,(IX+05h)` and `LDA 2000h`, with the numbers of these manuals. The rows, colors
+and keys are those of the [`mos6502` plugin](#dec-18). Without the plugin nothing
+changes.
+[`code_of_a_z80_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
