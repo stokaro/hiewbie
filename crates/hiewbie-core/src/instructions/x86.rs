@@ -1,8 +1,8 @@
 use crate::references::{InstructionReference, PointerProbeBudget, ReferenceKind};
 use iced_x86::{
-    ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind, FormatMnemonicOptions,
-    Formatter, FormatterOutput, FormatterTextKind, Instruction, IntelFormatter, MemorySizeOptions,
-    Mnemonic, OpKind, Register,
+    Code, ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind,
+    FormatMnemonicOptions, Formatter, FormatterOutput, FormatterTextKind, Instruction,
+    IntelFormatter, MemorySizeOptions, Mnemonic, OpKind, Register,
 };
 
 use super::{
@@ -175,6 +175,7 @@ pub(super) fn decode(
         };
         if status == DecodeStatus::Unknown
             && let Some((length, text)) = hiew::undecoded_vex(bytes, profile)
+                .or_else(|| hiew::undefined_opcode(bytes, profile))
         {
             return instruction(
                 &bytes[..length],
@@ -205,7 +206,13 @@ pub(super) fn decode(
         return fallback_with_reason(&bytes[..length], address, DecodeStatus::Unsupported, reason);
     }
     let mut formatter = intel_formatter();
-    if profile.hiew_x86 && mode == DecodeMode::X86_32 && decoded.mnemonic() == Mnemonic::Bound {
+    if profile.hiew_x86
+        && (mode == DecodeMode::X86_32 && decoded.mnemonic() == Mnemonic::Bound
+            || matches!(
+                decoded.code(),
+                Code::Cvtsi2sd_xmm_rm32 | Code::Cvtsi2ss_xmm_rm32
+            ))
+    {
         formatter
             .options_mut()
             .set_memory_size_options(MemorySizeOptions::Never);
@@ -290,6 +297,12 @@ pub(super) fn decode(
         hiew::wide_mask_destination(&bytes[..length], &decoded, profile)
     {
         format_register_destination(&mut formatter, &displayed, destination, &mut text);
+    } else if let Some((destination, source)) = hiew::selector_operands(&decoded, profile) {
+        formatter.format_mnemonic(&displayed, &mut text);
+        text.append(" ");
+        text.append(formatter.format_register(destination));
+        text.append(",");
+        text.append(formatter.format_register(source));
     } else if let Some(mnemonic) = mnemonic {
         formatter.format_mnemonic_options(
             &displayed,

@@ -77,6 +77,7 @@ pub(super) fn parse(
         "loopz" => ("loope", BranchForm::Any),
         "loopnz" => ("loopne", BranchForm::Any),
         "retn" => ("ret", BranchForm::Any),
+        "setalc" => ("salc", BranchForm::Any),
         _ => (condition.as_deref().unwrap_or(name), BranchForm::Any),
     };
     if name.is_empty() {

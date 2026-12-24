@@ -3524,6 +3524,25 @@ hiewbie names it `[eax]`. Outside 64-bit mode the processor ignores VEX.B
 (Intel SDM, VEX prefix), and R8D does not exist there. In x86-64 both show
 `[r8]`.
 
+### X86-SDM-3
+
+**Pending** for [#1256](https://github.com/stokaro/hiewbie/issues/1256). Decode
+these bytes in x86-64:
+
+| Bytes | HIEW 8.63 | hiewbie |
+| --- | --- | --- |
+| `66 E8`, `66 E9`, `66 0F 80` to `66 0F 8F` | A branch with a 16-bit displacement | A branch with a 32-bit displacement |
+| `63 C1` | `movsxd rax,ecx` | `movsxd eax,ecx` |
+| `48 ED` | `in rax,dx` | `in eax,dx` |
+
+Hiewbie follows the Intel SDM: a near branch ignores the operand size prefix in
+64-bit mode, `movsxd` writes 64 bits only with REX.W, and port input and output
+have no 64-bit form. With HIEW's reading of the first group the next row starts
+two bytes too early. The rest of the opcode map has HIEW's text. See the
+[opcode sweep](x86-decode-coverage.md#opcode-sweep).
+[`hiew_opcode_sweep_keeps_the_observed_boundaries_and_names`](../crates/hiewbie-core/src/instructions/tests.rs)
+checks both.
+
 ## ARM Decode syntax
 
 Captured on 2026-12-18 for [#889](https://github.com/stokaro/hiewbie/issues/889)

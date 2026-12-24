@@ -2007,6 +2007,14 @@ The later REP prefix took precedence in the mixed samples. Bytes of
 any displacement or immediate remained available in the next row.
 [Windows ModR/M group corpus](../../tests/fixtures/x86-groups-hiew-8.63.tsv)
 
+A sweep of each one-byte and two-byte opcode in x86-32 and x86-64 at 100×120
+showed the conditions as `jc`, `jnc`, `jz`, `jnz`, also in `setcc` and `cmovcc`,
+and `D6` as `setalc`. An undefined opcode was `#UD` over the prefixes and the
+whole opcode. HIEW did not name a prefix without effect, such as `F2` before a
+branch or `66` before `enter`. In x86-64 it applied `66` to near branches, and
+widened `movsxd` without REX.W and the port registers with it.
+[Windows opcode corpus](../../tests/fixtures/x86-opcodes-hiew-8.63.tsv)
+
 The sampled scalar operands showed the encoded immediate field, including
 imm8 values sign-extended by the processor. HIEW displayed magnitudes up
 to nine in decimal and used field-width hexadecimal otherwise. The

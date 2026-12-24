@@ -53,17 +53,27 @@ impl<'a> X86Spelling<'a> {
         let lock = if mnemonic == text { "" } else { "lock " };
         let relative = relative_branch(instruction.bytes(), mode);
         let far = instruction.x86_far_branch;
-        // HIEW 8.63 shows a size-prefixed far return as plain `retf`, and a
-        // branch without the names of its size prefixes.
+        // HIEW 8.63 does not name a prefix that changes nothing in the row: the
+        // operand size of a stack operation, a return or a branch, and BND or
+        // a repeat before a branch.
         let mnemonic = ["data16 ", "data32 ", "data64 ", "addr16 ", "addr32 "]
             .into_iter()
             .find_map(|prefix| {
                 mnemonic.strip_prefix(prefix).filter(|text| {
-                    text.starts_with("push ")
-                        || text.starts_with("ret far")
+                    let operation = text.split(' ').next().unwrap_or_default();
+                    matches!(operation, "push" | "pop" | "enter" | "leave" | "ret")
                         || relative.is_some()
                         || far.is_some()
                 })
+            })
+            .unwrap_or(mnemonic);
+        let mnemonic = mnemonic.strip_prefix("bnd ").unwrap_or(mnemonic);
+        let mnemonic = ["rep ", "repne "]
+            .into_iter()
+            .find_map(|prefix| {
+                mnemonic
+                    .strip_prefix(prefix)
+                    .filter(|text| text.split(' ').next() == Some("ret"))
             })
             .unwrap_or(mnemonic);
         let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
@@ -199,6 +209,15 @@ impl<'a> X86Spelling<'a> {
                 .map_or(("retn", operands), |rest| ("retf", rest.trim_start())),
             "je" => ("jz", operands),
             "jb" => ("jc", operands),
+            "jae" => ("jnc", operands),
+            "setb" => ("setc", operands),
+            "setae" => ("setnc", operands),
+            "sete" => ("setz", operands),
+            "setne" => ("setnz", operands),
+            "cmovb" => ("cmovc", operands),
+            "cmovae" => ("cmovnc", operands),
+            "cmovne" => ("cmovnz", operands),
+            "salc" => ("setalc", operands),
             "vmrun" | "vmload" | "vmsave" | "skinit" | "invlpga" => (name, ""),
             "jne" => ("jnz", operands),
             "cmove" => ("cmovz", operands),
@@ -318,6 +337,15 @@ impl<'a> X86Spelling<'a> {
                 immediate,
             };
             write_operand_text(&mut emit, operands, name, mode, encoding, names);
+            // The port of OUT stands before the register, and its character
+            // still ends the row.
+            if name == "out"
+                && width == 1
+                && let Some(&port) = bytes.last()
+                && port >= 0x20
+            {
+                write_immediate_comment(&mut emit, std::iter::once(port));
+            }
         }
     }
 }
