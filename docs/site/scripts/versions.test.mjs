@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { index, releases, versioned } from './versions.mjs';
+import { home, index, releases, versioned } from './versions.mjs';
 
 const refs = 'v0.9.0 2027-02-01\nv0.10.0 2027-03-01\nv0.1.0 2026-12-21\nv0.11.0-rc.1 2027-04-01\n';
 
@@ -30,7 +30,7 @@ test('a checkout without tags does not publish a site without its releases', () 
 
 test('the links of a page stay in its version', () => {
   const page = `<link href="/version-picker.css"><a class="x" href="/guides/search/#masks">a</a><a href="/edge/hiew/">b</a>
-<form action="/reference/keys/"><a href="//example.com/">c</a><a href="#top">d</a><code>href=&quot;/x/&quot;</code>
+<form action="/reference/keys/"><a href="//example.com/">c</a><a href="#top">d</a><a href="/">home</a><code>href=&quot;/x/&quot;</code>
 <a href="https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#search">e</a>`;
   const edge = versioned(page, '/edge/');
   assert.equal(
@@ -41,4 +41,22 @@ test('the links of a page stay in its version', () => {
   const release = versioned(page.replace('/edge/', '/v0.2.0/'), '/v0.2.0/');
   assert.match(release, /href="\/v0\.2\.0\/guides\/search\/#masks"/);
   assert.match(release, /hiewbie\/blob\/v0\.2\.0\/docs\/commands\.md#search/);
+});
+
+test('the home page has the versions of the index', () => {
+  const page = `<link rel="canonical" href="https://docs.hiewbie.com/edge/home/"><ul class="x" data-versions><li>old</li></ul><ul><li>other</li></ul>`;
+  const versions = index(releases(refs), (tag) => tag !== 'v0.1.0');
+  const html = home(page, versions);
+  assert.match(html, /<link rel="canonical" href="https:\/\/docs\.hiewbie\.com\/">/);
+  assert.deepEqual(
+    [...html.matchAll(/<li><a href="([^"]*)"><b>([^<]*)<\/b><span>([^<]*)</g)].map((match) => match.slice(1)),
+    [
+      ['/edge/', 'edge', 'The main branch, as in the browser editor'],
+      ['/v0.10.0/', 'v0.10.0', 'The newest release, 2027-03-01'],
+      ['/v0.9.0/', 'v0.9.0', 'Released, 2027-02-01'],
+      ['https://github.com/stokaro/hiewbie/tree/v0.1.0#readme', 'v0.1.0', 'Released, 2026-12-21, as files on GitHub'],
+    ],
+  );
+  assert.match(html, /<ul><li>other<\/li><\/ul>$/);
+  assert.throws(() => home('<ul></ul>', versions), /no place for the versions/);
 });

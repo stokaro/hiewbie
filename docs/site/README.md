@@ -25,8 +25,13 @@ to the files of that release.
 ## Versions
 
 `docs.hiewbie.com` has a folder for each version: `edge` for `main`, and the tag of
-each release. `/latest/` opens the newest release, and an address without a version
-opens `edge`.
+each release. `/latest/` opens the newest release, and the address of a page without a
+version opens it in `edge`.
+
+The home page is above the versions, and the title in the header leads to it. It is
+`src/pages/home.astro`, so the development server has it at `/edge/home/`.
+`scripts/versions.mjs` moves it to the root and writes the list of versions into it. The
+folder of a version starts with its contents, `src/content/docs/index.mdx`.
 
 ```sh
 npm run build

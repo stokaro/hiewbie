@@ -27,6 +27,7 @@ export default defineConfig({
         {
           label: 'Start here',
           items: [
+            { label: 'Contents', slug: 'index' },
             { label: 'Compared with HIEW', slug: 'hiew/beyond' },
             { label: 'Install or build', slug: 'start/install' },
             { label: 'Read the screen', slug: 'start/screen' },

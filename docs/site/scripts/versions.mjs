@@ -2,6 +2,7 @@
 //
 //   npm run build && node scripts/versions.mjs <folder>
 //
+//   index.html            the home page of all versions, from dist/home
 //   edge/                 the main branch, from dist
 //   v0.2.0/               a release, built from its tag
 //   versions.json         the list for the menu
@@ -11,13 +12,15 @@
 // The tags must be there: git fetch --depth 1 origin 'refs/tags/v*:refs/tags/v*'
 
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const EDGE = 'edge';
 export const SHARED = ['version-picker.js', 'version-picker.css'];
+/** The folder of the home page in a build. The site has it above the versions. */
+export const HOME = 'home';
 const RELEASE = /^v(\d+)\.(\d+)\.(\d+)$/;
 const REPOSITORY = 'https://github.com/stokaro/hiewbie';
 
@@ -54,11 +57,27 @@ export function index(list, hasSite) {
   };
 }
 
-/** Adds the folder of the version to the links of a page, and the tag of a release to the links to the repository. */
+/** The home page of the site, from the home page of the edge build. It gets the list of the versions. */
+export function home(html, { latest, versions }) {
+  const about = ({ slug, released, url }) => {
+    if (slug === EDGE) return 'The main branch, as in the browser editor';
+    return `${slug === latest ? 'The newest release' : 'Released'}, ${released}${url ? ', as files on GitHub' : ''}`;
+  };
+  const rows = versions.map(
+    (version) => `<li><a href="${version.url ?? `/${version.slug}/`}"><b>${version.slug}</b><span>${about(version)}</span></a></li>`,
+  );
+  const list = /(<ul\b[^>]*\bdata-versions\b[^>]*>)[\s\S]*?(<\/ul>)/;
+  if (!list.test(html)) throw new Error('The home page has no place for the versions.');
+  return html
+    .replace(list, (all, start, end) => `${start}${rows.join('')}${end}`)
+    .replaceAll(`docs.hiewbie.com/${EDGE}/${HOME}/`, 'docs.hiewbie.com/');
+}
+
+/** Adds the folder of the version to the links of a page, except the link to the home page, and the tag of a release to the links to the repository. */
 export function versioned(html, base) {
   const links = html.replace(/<(?:a|area|form|img|source|video)\b[^>]*>/g, (tag) =>
     tag.replace(/(\s(?:href|src|action|poster)=")\/(?!\/)([^"]*)/g, (all, start, path) =>
-      `/${path}`.startsWith(base) ? all : `${start}${base}${path}`,
+      !path || `/${path}`.startsWith(base) ? all : `${start}${base}${path}`,
     ),
   );
   const tag = base.replaceAll('/', '');
@@ -78,6 +97,7 @@ async function main(folder) {
   await mkdir(folder, { recursive: true });
   await cp(join(site, 'dist'), join(folder, EDGE), { recursive: true });
   for (const name of SHARED) await cp(join(site, 'public', name), join(folder, name));
+  await writeFile(join(folder, 'index.html'), home(await readFile(join(folder, EDGE, HOME, 'index.html'), 'utf8'), versions));
   for (const { slug, url } of versions.versions) {
     if (slug === EDGE || url) continue;
     const work = await mkdtemp(join(tmpdir(), 'hiewbie-docs-'));
@@ -91,6 +111,14 @@ async function main(folder) {
       git('worktree', 'remove', '--force', tree);
       await rm(work, { recursive: true, force: true });
     }
+  }
+  // Only the root has the home page. The map of a version lists the pages of that version.
+  for (const { slug, url } of versions.versions) {
+    if (url) continue;
+    await rm(join(folder, slug, HOME), { recursive: true, force: true });
+    const map = join(folder, slug, 'sitemap-0.xml');
+    const pages = await readFile(map, 'utf8');
+    await writeFile(map, pages.replace(`<url><loc>https://docs.hiewbie.com/${slug}/${HOME}/</loc></url>`, ''));
   }
   await writeFile(join(folder, 'versions.json'), `${JSON.stringify(versions, null, 2)}\n`);
   console.log(`${folder}: ${versions.versions.map(({ slug, url }) => (url ? `${slug} (repository)` : slug)).join(', ')}`);
