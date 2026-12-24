@@ -1,0 +1,20 @@
+hiewbie-extension 4
+kind=plugin
+id=gameboy
+name=Game Boy
+version=1.0.0
+input=document
+format=104:CEED6666CC0D000B
+contributes=decoder@1
+contributes=address-map@2
+contributes=format-view@2
+decoder=sm83:SM83:3:1:16
+address-space=cpu:Game Boy CPU:16
+code=sm83
+label=GB
+help=F8 shows the header of a Game Boy or Game Boy Color cartridge
+help=with its checksums, and F6 there selects the bank at 4000h.
+help=Code decodes the SM83 at the CPU addresses.
+help=
+help=For code without a cartridge header choose gameboy.sm83 with
+help=Ctrl+A and set the address of the first byte with F4.
