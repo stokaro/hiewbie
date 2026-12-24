@@ -24,6 +24,7 @@ fn decode(image: &[u8], at: u64, mode: Option<DecodeMode>) -> Ui<MemorySource> {
     app.dispatch(Command::Goto(FileOffset::new(at)));
     app.dispatch(Command::SetMode(ViewMode::Code));
     app.top = at;
+    hiew_opcode_column(&mut app);
     app
 }
 

@@ -4,6 +4,8 @@ use std::fmt::Write;
 
 use crate::cpu::{CpuInstructionStatus, Flow, Opcodes, decode_2a03, unknown_opcode};
 
+const JMP_INDIRECT: u8 = 0x6c;
+
 /// Decode up to `count` instructions of `window`, whose first byte has the
 /// CPU address `address`. The editor maps the window, so its bytes follow each
 /// other in the file and in the address space.
@@ -38,6 +40,11 @@ pub fn reply(window: &[u8], address: u16, count: usize, opcodes: Opcodes) -> Str
         };
         if let Some((kind, target)) = kind.zip(instruction.branch) {
             let _ = writeln!(out, "T {kind} {target}");
+        } else if let (CpuInstructionStatus::Decoded, [JMP_INDIRECT, low, high]) =
+            (instruction.status, instruction.bytes())
+        {
+            // The word with the destination can be in ROM.
+            let _ = writeln!(out, "T vector {}", u16::from_le_bytes([*low, *high]));
         }
         at += usize::from(instruction.len);
         next = address.checked_add(u16::from(instruction.len));

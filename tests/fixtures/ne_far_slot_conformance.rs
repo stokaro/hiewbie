@@ -127,17 +127,17 @@ pub fn check() -> usize {
         assert!(row.branch_target().is_none(), "edit at {at:X}");
         assert_eq!(row.operand.is_some(), slot_available, "edit at {at:X}");
         let history = editor.navigation_order();
-        assert!(
-            editor.dispatch(Command::FollowBranch(1)).is_err(),
-            "edit at {at:X}"
-        );
-        assert_eq!(editor.cursor(), offset(ENTRY));
-        assert_eq!(editor.navigation_order(), history);
-        let slot = editor.dispatch(Command::OpenBranchSlot(1));
-        assert_eq!(slot.is_ok(), slot_available, "edit at {at:X}");
-        if slot_available {
-            assert_eq!(editor.cursor(), offset(CODE + 0x16));
-            editor.dispatch(Command::ReturnNavigation).unwrap();
+        for command in [Command::FollowBranch(1), Command::OpenBranchSlot(1)] {
+            let opened = editor.dispatch(command);
+            assert_eq!(opened.is_ok(), slot_available, "edit at {at:X}");
+            if slot_available {
+                assert_eq!(editor.cursor(), offset(CODE + 0x16));
+                assert_eq!(editor.mode(), ViewMode::Hex);
+                editor.dispatch(Command::ReturnNavigation).unwrap();
+            } else {
+                assert_eq!(editor.navigation_order(), history);
+            }
+            assert_eq!(editor.cursor(), offset(ENTRY));
         }
         assert!(editor.document_mut().undo().unwrap());
         let row = &editor.code_rows(1).unwrap()[0];
@@ -239,7 +239,12 @@ pub fn check_near() -> usize {
         let row = &editor.code_rows(1).unwrap()[0];
         assert!(row.branch_target().is_none());
         assert_eq!(row.operand.is_some(), slot_available);
-        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        let opened = editor.dispatch(Command::FollowBranch(1));
+        assert_eq!(opened.is_ok(), slot_available);
+        if slot_available {
+            assert_eq!(editor.mode(), ViewMode::Hex);
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+        }
         assert_eq!(editor.cursor(), start);
         assert!(editor.document_mut().undo().unwrap());
         assert_eq!(

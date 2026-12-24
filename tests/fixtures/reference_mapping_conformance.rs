@@ -450,6 +450,11 @@ pub fn check_branch_navigation() -> usize {
                 editor.dispatch(Command::ReturnBranch).unwrap(),
                 Effect::RestoreNavigation(origin)
             );
+        } else if alias == Target {
+            // The slot is checked, its destination is not: the key opens it.
+            assert_eq!(effect.unwrap(), Effect::PositionViewport(slot), "{name}");
+            assert_eq!((editor.cursor(), editor.mode()), (slot, ViewMode::Hex));
+            editor.dispatch(Command::ReturnBranch).unwrap();
         } else {
             check_error(effect.unwrap_err());
             assert_eq!(editor.navigation_order(), order, "{name}");

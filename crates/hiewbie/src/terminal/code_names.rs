@@ -76,10 +76,6 @@ pub(super) struct RowNames {
 }
 
 impl RowNames {
-    pub(super) fn is_empty(&self) -> bool {
-        self.branch.is_none() && self.memory.is_none() && self.immediate.is_none()
-    }
-
     pub(super) fn new(row: &CodeRow, names: &CodeNames, view: NameView) -> Self {
         let instruction = &row.instruction;
         let x86 = row.mode.is_some_and(DecodeMode::is_x86);

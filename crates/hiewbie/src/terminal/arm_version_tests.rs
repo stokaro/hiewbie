@@ -14,6 +14,7 @@ fn code(image: &[u8], mode: DecodeMode) -> Ui<MemorySource> {
     ] {
         app.dispatch(command);
     }
+    hiew_opcode_column(&mut app);
     app
 }
 
@@ -116,7 +117,7 @@ fn the_decoder_window_steps_through_the_versions_shown_in_the_title() {
 }
 
 #[test]
-fn rows_outside_a_version_keep_hiew_columns_and_fit_80_columns() {
+fn rows_outside_a_version_fit_80_columns_beside_the_column_of_hiew() {
     let words: [(u32, &str, &str); 10] = [
         // HIEW 8.63 reads A32 as ARMv5 and shows the first four like this.
         (0xe320_f000, "msr         CPSR,#0", "nop"),

@@ -175,10 +175,13 @@ fn linear_follow_and_f6_share_local_pointer_fixups_and_raw_provenance() {
                 .overwrite(offset(fixture::FIXUP_RECORDS + field), &[value])
                 .unwrap();
             editor.code_viewport(entry, 1).unwrap();
-            let history = editor.navigation_order();
-            assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+            if field == 7 {
+                // The record can lie anywhere, also in the slot.
+                assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+            } else {
+                editor.follow_unknown_destination(1);
+            }
             assert_eq!(editor.cursor(), entry);
-            assert_eq!(editor.navigation_order(), history);
             assert!(editor.document_mut().undo().unwrap());
         }
         editor.code_viewport(entry, 1).unwrap();
@@ -202,10 +205,8 @@ fn linear_overlapping_writes_retire_the_slot_without_exposing_a_raw_fallback() {
     let entry = offset(fixture::ENTRY);
     editor.dispatch(Command::Goto(entry)).unwrap();
     editor.code_viewport(entry, 1).unwrap();
-    let history = editor.navigation_order();
-    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    editor.follow_unknown_destination(1);
     assert_eq!(editor.cursor(), entry);
-    assert_eq!(editor.navigation_order(), history);
     assert!(editor.executable().unwrap().pointer_relocations_incomplete);
 }
 

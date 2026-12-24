@@ -757,6 +757,20 @@ fn literal_loads_report_the_bytes_they_read() {
     assert_eq!(thumb(&[0xE9DF, 0x2304]), Some(8)); // ldrd r2,r3
     assert_eq!(thumb(&[0xF20F, 0x0204]), None); // addw r2,pc
     assert_eq!(thumb(&[0x4800]), Some(4));
+
+    let a64 = |word: u32| {
+        let bytes = word.to_le_bytes();
+        let decoded = decode(&bytes, DecodeMode::Aarch64, 0x1000);
+        literal_load_width(decoded.bytes(), DecodeMode::Aarch64, Endian::Big)
+    };
+    assert_eq!(a64(0x1800_0080), Some(4)); // ldr w0,0x1010
+    assert_eq!(a64(0x5800_0080), Some(8)); // ldr x0,0x1010
+    assert_eq!(a64(0x9800_0080), Some(4)); // ldrsw x0,0x1010
+    assert_eq!(a64(0x1c00_0080), Some(4)); // ldr s0,0x1010
+    assert_eq!(a64(0x5c00_0080), Some(8)); // ldr d0,0x1010
+    assert_eq!(a64(0x9c00_0080), None); // ldr q0,0x1010
+    assert_eq!(a64(0xd800_0080), None); // prfm
+    assert_eq!(a64(0xf940_0400), None); // ldr x0,[x0,#8]
 }
 
 #[test]

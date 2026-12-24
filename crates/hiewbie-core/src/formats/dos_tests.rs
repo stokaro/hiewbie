@@ -897,8 +897,13 @@ fn dos_far_pointer_requires_static_segment_complete_backing_and_unambiguous_relo
         let row = &editor.code_viewport(offset(ENTRY), 1).unwrap()[0];
         assert_eq!(row.branch_number, slot_available.then_some(1));
         assert!(row.branch_target().is_none());
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
-        assert!(error.to_string().contains(reason), "{at:X}: {error}");
+        let error = if slot_available {
+            editor.follow_unknown_destination(1)
+        } else {
+            let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+            error.to_string()
+        };
+        assert!(error.contains(reason), "{at:X}: {error}");
         assert_eq!(editor.cursor(), offset(ENTRY));
         assert_eq!(editor.mode(), ViewMode::Code);
         assert!(editor.dispatch(Command::ReturnBranch).is_err());
@@ -939,13 +944,18 @@ fn dos_far_pointer_requires_static_segment_complete_backing_and_unambiguous_relo
             editor.code_viewport(offset(ENTRY), 1).unwrap()[0].branch_number,
             slot_available.then_some(1)
         );
-        assert!(
-            editor
-                .dispatch(Command::FollowBranch(1))
-                .unwrap_err()
-                .to_string()
-                .contains(reason)
-        );
+        if slot_available {
+            // The key opens the pointer, because its target is unknown.
+            assert!(editor.follow_unknown_destination(1).contains(reason));
+        } else {
+            assert!(
+                editor
+                    .dispatch(Command::FollowBranch(1))
+                    .unwrap_err()
+                    .to_string()
+                    .contains(reason)
+            );
+        }
         assert_eq!(editor.cursor(), offset(ENTRY));
         assert!(editor.dispatch(Command::ReturnBranch).is_err());
     }
@@ -1000,7 +1010,7 @@ fn dos_far_pointer_and_segment_metadata_are_rechecked_after_edits() {
         .document_mut()
         .overwrite(offset(0x1c), &[0x21])
         .unwrap();
-    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    editor.follow_unknown_destination(1);
     assert_eq!(editor.cursor(), offset(ENTRY));
     assert!(editor.dispatch(Command::ReturnBranch).is_err());
 }

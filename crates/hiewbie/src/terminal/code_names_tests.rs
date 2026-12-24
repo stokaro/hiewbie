@@ -195,9 +195,9 @@ fn exports_name_their_rows_and_near_branches() {
     ] {
         assert_eq!(text(&shown[y]), expected);
     }
-    // The edge of the screen cuts a long name; the columns stay.
+    // A long name leaves room for the key; the columns stay.
     let long = text(&shown[4]);
-    assert_eq!(long, format!(" call         {}", &LONG[..44]));
+    assert_eq!(long, format!(" call         {}… --↓4", &LONG[..38]));
     assert_eq!(
         shown[17],
         "ExportedFunc:                            1xor          eax,eax"
@@ -210,10 +210,14 @@ fn exports_name_their_rows_and_near_branches() {
         shown[26],
         "aVeryLongExportedFunctionNameThatNeedsMo→4xor          eax,eax"
     );
-    // At 80 columns the opcode column keeps its width too.
+    // At 80 columns the opcode column is four bytes narrower in every row.
     let narrow = rows(&mut app, 80, 25);
-    assert_eq!(text(&narrow[1]), " call         ExportedFunc --↓1");
-    assert_eq!(text(&narrow[4]), format!(" call         {}", &LONG[..24]));
+    let text_at_80 = |row: &str| row.chars().skip(33).collect::<String>();
+    assert_eq!(text_at_80(&narrow[1]), " call         ExportedFunc --↓1");
+    assert_eq!(
+        text_at_80(&narrow[4]),
+        format!(" call         {}… --↓4", &LONG[..26])
+    );
 
     // The name is yellow. The colon and the rest keep their colors.
     let frame = screen_cells(&mut app, 100, 35);
@@ -251,7 +255,10 @@ fn edit_and_file_offsets_name_short_branches_and_cut_names_to_24_cells() {
     alt(&mut app, KeyCode::F(1));
     let shown = rows(&mut app, 100, 35);
     assert_eq!(text(&shown[1]), " call         ExportedFunc --↓1");
-    assert_eq!(text(&shown[4]), format!(" call         {}", &LONG[..44]));
+    assert_eq!(
+        text(&shown[4]),
+        format!(" call         {}… --↓4", &LONG[..38])
+    );
     assert_eq!(text(&shown[5]), " jmps         ExportedFunc --↓1");
     alt(&mut app, KeyCode::F(1));
 
@@ -362,8 +369,8 @@ fn immediates_and_slots_share_the_keys_of_their_addresses() {
     key(&mut app, KeyCode::Char('1'));
     assert_eq!(app.editor.cursor().get(), 0x280);
 
-    // The order of the rows does not matter, and a slot without a
-    // destination names its own row.
+    // The order of the rows does not matter. The key of a slot without a
+    // destination has its own mark and opens the slot.
     let mut code = vec![0xff, 0x15, 0x10, 0x20, 0x40, 0x00];
     code.extend(near(0xe8, code.len() as i32, 0x80));
     code.extend([0xff, 0x15, 0x20, 0x20, 0x40, 0x00].repeat(2));
@@ -372,8 +379,8 @@ fn immediates_and_slots_share_the_keys_of_their_addresses() {
     for (y, expected) in [
         (1, " call         d,[000402010] --↓1"),
         (2, " call         ExportedFunc --↓1"),
-        (3, " call         d,[000402020] --↓2"),
-        (4, " call         d,[000402020] --↓3"),
+        (3, " call         d,[000402020] --↓2*"),
+        (4, " call         d,[000402020] --↓3*"),
     ] {
         assert_eq!(text(&shown[y]), expected);
     }

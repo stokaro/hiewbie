@@ -142,45 +142,52 @@ fn macho_lea_skips_zero_fill_and_unmapped_targets_without_consuming_a_key() {
 }
 
 #[test]
-fn decode_fits_a_backward_hint_without_overwriting_the_opcode_setting() {
+fn decode_shows_a_backward_key_at_every_width_and_keeps_the_opcode_setting() {
     use ratatui::crossterm::event::{MouseButton::Left, MouseEventKind::Down};
 
-    // An unnamed target in the same section. Change the jump keys and the
-    // requested width so a resize cannot silently restore the defaults.
+    // An unnamed target in the same section, with other jump keys.
     let image = lea_image(CODE - 0x20);
     let mut app = decode(&image);
     app.editor.set_jump_table("ZQS".parse().unwrap());
+    // The address of the target fits beside the 15 bytes of the first width.
+    let first = screen(&mut app, 100, 35);
+    let row = first.lines().nth(1).unwrap();
+    assert_eq!(row.chars().position(|c| c == 'l'), Some(52));
     control(&mut app, KeyCode::Left);
     let wide = screen(&mut app, 100, 35);
     let row = wide.lines().nth(1).unwrap();
     assert_eq!(row.chars().position(|c| c == 'l'), Some(50));
     assert!(row.ends_with("rax,[00000001`00000420] --↑Q"), "{row}");
+    // A width that the user chose stays, and the operand gives way.
     for width in [91, 90, 80, 77, 63, 62, 42, 36, 35, 23] {
         let frame = screen(&mut app, width, 25);
         let lea = frame.lines().nth(1).unwrap();
         let jmp = frame.lines().nth(2).unwrap();
         assert!(lea.ends_with("--↑Q"), "{width}: {lea}");
         assert!(jmp.ends_with("--↓S"), "{width}: {jmp}");
-        if width == 42 {
-            assert!(lea.ends_with("… --↑Q"), "{lea}");
+        if width <= 80 {
+            assert!(lea.ends_with("… --↑Q"), "{width}: {lea}");
         }
-        if width >= 77 {
-            assert!(lea.contains("rax,[00000001`00000420]"), "{lea}");
-            assert_eq!(
-                lea.chars().position(|c| c == 'l'),
-                jmp.chars().position(|c| c == 'j')
-            );
+        if width >= 80 {
+            for (row, first) in [(lea, 'l'), (jmp, 'j')] {
+                assert_eq!(row.chars().position(|c| c == first), Some(50));
+            }
         }
     }
     assert_eq!(screen(&mut app, 100, 35), wide);
+    control(&mut app, KeyCode::Right);
+    assert_eq!(screen(&mut app, 100, 35), first);
+    let frame = screen(&mut app, 80, 25);
+    let lea = frame.lines().nth(1).unwrap();
+    assert!(lea.ends_with("rax,[00000001`00000420] --↑Q"), "{lea}");
     let cells = screen_cells(&mut app, 80, 25);
     assert_eq!(cells[(38, 1)].symbol(), "l");
     assert_eq!(cells[(38, 2)].symbol(), "j");
     pointer(&mut app, Down(Left), 33, 1).unwrap();
     assert_eq!(app.editor.cursor().get(), CODE as u64 + 6);
     let tiny = screen_cells(&mut app, 42, 10);
-    assert_eq!(tiny[(21, 1)].symbol(), "F");
-    assert_eq!(tiny[(21, 1)].bg, Color::Gray);
+    assert_eq!(tiny[(23, 1)].symbol(), "F");
+    assert_eq!(tiny[(23, 1)].bg, Color::Gray);
     let frame = screen(&mut app, 80, 25);
     assert!(frame.lines().nth(1).unwrap().contains("488D05D9FFFFFF"));
     pointer(&mut app, Down(Left), 38, 1).unwrap();
@@ -199,6 +206,10 @@ fn decode_keeps_hidden_bytes_hidden_after_edit_and_resize() {
     let image = lea_image(DATA);
     let mut app = decode(&image);
     control(&mut app, KeyCode::Right);
+    // One step past all bytes hides the column.
+    while !screen(&mut app, 80, 25).contains("00000440:  lea") {
+        control(&mut app, KeyCode::Right);
+    }
     let hidden = screen(&mut app, 80, 25);
     let first = hidden.lines().nth(1).unwrap();
     assert!(first.contains("00000440:  lea"), "{first}");

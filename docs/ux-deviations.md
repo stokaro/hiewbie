@@ -1641,8 +1641,8 @@ same file in Code at a branch with a delay slot. HIEW 8.63 decodes no
 architecture with delay slots. Hiewbie adds ` ; delay slot` after the
 instruction, in the comment color, and changes neither the order of the rows
 nor their indentation. The right edge may cut the comment, as it cuts a long
-instruction. An instruction of more than 15 bytes widens the opcode column when
-the column shows all bytes, and at least 30 cells stay for the text.
+instruction. A plugin with instructions of more than 15 bytes has a wider opcode
+column when the terminal has room for it ([DEC-17](#dec-17)).
 [`a_file_whose_machine_a_plugin_claims_opens_in_code_with_its_delay_slots`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 and
 [`the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column`](../crates/hiewbie/src/terminal/extensions_tests.rs)
@@ -1838,9 +1838,9 @@ for every architecture. HIEW 8.63 differs in each of them.
 | Case | HIEW 8.63 | Decision | State |
 | --- | --- | --- | --- |
 | Bytes that are not an instruction | `#UD` | `#UD` when the architecture forbids it, `#UNK` when the decoder does not know it, `#TRUNC` when bytes are missing | Done in [#1246](https://github.com/stokaro/hiewbie/issues/1246); see below |
-| Columns at 80 cells | Fixed, without room for some keys | Fixed for a terminal width, with room for a key; cut bytes end with `…` | [#1247](https://github.com/stokaro/hiewbie/issues/1247) |
-| Call through memory, call of an import | No key | A key to the cell with the address, with its own mark | The key is there, the mark is [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
-| Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file | Done; its place in the row is [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
+| Columns at 80 cells | Fixed, without room for some keys | Fixed for a terminal width, with room for a key; cut bytes end with `…` | Done in [#1247](https://github.com/stokaro/hiewbie/issues/1247); see below |
+| Call through memory, call of an import | A key only when the cell holds the address of code in the file | Also a key to the cell with the address, with its own mark | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252); see below. The mark `*` is **Pending** |
+| Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file; each key stands next to its address | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
 | x64 operand with file offsets | Offset of the instruction plus the displacement | File offset of the data, or the virtual address with `VA` | [#1253](https://github.com/stokaro/hiewbie/issues/1253) |
 | Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | The name is accepted; the rest is [#1254](https://github.com/stokaro/hiewbie/issues/1254) |
 | Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | [#1255](https://github.com/stokaro/hiewbie/issues/1255) |
@@ -1857,6 +1857,32 @@ encoding that only some processors have keeps its bytes and the note of the
 [CPU catalog](cpu-encodings.md).
 [`bytes_that_are_not_an_instruction_have_the_mark_of_their_reason`](../crates/hiewbie-plugin/src/tests/isa.rs)
 checks the plugins.
+
+The columns depend on the width of the terminal, the architecture and the length
+of the addresses, not on the rows of the page. HIEW 8.63 has a 15-byte opcode
+column at every width and cuts a long row at the right edge. At 80 columns
+hiewbie shows 11 bytes for x86 with 32-bit addresses, 10 for ARM, Thumb and
+plugins, and 9 or 8 with 64-bit addresses, so that the operands and a key fit.
+From 100 columns it shows the 15 bytes of HIEW. Edit keeps HIEW's column.
+When a row is still too long, its value, its operand or its name ends with `…`
+and the key stays.
+[`the_columns_stay_in_place_when_keys_scroll_into_view`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
+and
+[`long_opcodes_end_with_a_mark_and_leave_room_for_operands_and_keys`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
+check it at 80×25, 100×35 and 140×40.
+
+A key without a mark leads to code. As in HIEW 8.63, a call through a cell that
+holds the address of code in the file has such a key and opens that code. When
+the file does not tell the destination, as for an import, the key opens the cell
+in Hex and has the mark `--↓1*`. The key of `ldr r0,[000401018]` stands behind the address, and the key
+of the loaded address behind the value: `--↓1 ;=00402000 --↓2`. Alt+F11 and
+Alt+F1 change the text of these rows and leave their keys, as in
+[ARM-07](#arm-07).
+[`keys_of_x86_calls_tell_code_from_the_cell_with_an_address`](../crates/hiewbie/src/terminal/code_columns_tests.rs),
+[`a_long_import_name_leaves_its_key_on_the_screen`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
+and
+[`literal_loads_have_a_key_for_the_cell_and_one_for_an_address_in_it`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
+check it.
 
 ## EXT-01
 
@@ -3607,7 +3633,8 @@ word, `ldr r2,[0004010C0] ;=E1D120B2`, and ADR to its address,
 `ldr r2,[pc,#010]` and `adr r2,#4`. It now resolves the operands as HIEW
 does, by the rules measured in the
 [reference](reference/hiew-8.63.md#x86-decode-viewport), including the load
-width, Decode edit at file offsets and the 80-column cut. Alt+F11 Naked
+width and Decode edit at file offsets. The key stands behind the address and
+the value behind the key ([DEC-17](#dec-17)). Alt+F11 Naked
 switches to the encoded operands as in HIEW. The `naked_operands` profile
 field and `--naked-operands` choose that state at startup; HIEW has no such
 setting. The A32 and Thumb literal forms that HIEW shows as `#UD` are
@@ -3664,7 +3691,8 @@ version, because CP15 has no data operation (DDI 0100I B3.2.1).
 Alt+F11 Naked in ARM and Thumb Decode. HIEW drops the label keys of the
 PC-relative rows, `ldr r2,[pc,#010]`, because the row no longer shows the
 address. Hiewbie keeps `--↓1` and the key, so Naked changes only the operand
-text and the keys still jump to the targets.
+text and the keys still jump to the targets. The same rule holds for the calls
+through memory of every architecture ([DEC-17](#dec-17)).
 
 ### ARM-08
 
@@ -3682,7 +3710,7 @@ in both.
 literal slot at `.00400208` holds 0, and an `R_ARM_RELATIVE` RELA record
 supplies `.00400211`. HIEW reads no loader records: the row shows
 `ldr pc,[000400208] ;=00000000 --↓1`, key 1 opens the slot in Hex and key 2
-does nothing. Hiewbie shows `--↓1 --↓2`: key 1 opens the slot and key 2
+does nothing. Hiewbie shows `--↓1 ;=00000000 --↓2`: key 1 opens the slot and key 2
 follows the checked destination, Thumb at `.00400210`, whose row shows `2`.
 The same applies to a Mach-O image with pointer fixups; HIEW 8.63 exits
 without opening that file. Before [#976](https://github.com/stokaro/hiewbie/issues/976)

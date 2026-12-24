@@ -4458,27 +4458,38 @@ fn a_file_whose_machine_a_plugin_claims_opens_in_code_with_its_delay_slots() {
         let mut ui = toy_machine(&image, images::CODE_OFFSET);
         let code = screen(&mut ui, width, height);
         assert!(!code.contains("stopped"), "{code}");
+        // Ten bytes have room at 80 columns, and the longest instruction of
+        // the plugin, 18 bytes, at 100.
+        let bytes = if width == 80 { 20 } else { 36 };
         // The pair of a branch and its delay slot, twice.
         for (branch, slot) in [
             (
-                ".00400104: 0305                                 JSR 00400110 --↓1",
-                ".00400106: 01020005                             LDI R2, #0005 ; delay slot",
+                (".00400104: 0305", "JSR 00400110 --↓1"),
+                (".00400106: 01020005", "LDI R2, #0005 ; delay slot"),
             ),
             (
-                ".0040010A: 02FA                                 BRA 00400100 --↑2",
-                ".0040010C: 0000                                 NOP ; delay slot",
+                (".0040010A: 02FA", "BRA 00400100 --↑2"),
+                (".0040010C: 0000", "NOP ; delay slot"),
             ),
         ] {
+            let row = |(start, text): (&str, &str)| format!("{start:<0$} {text}", 11 + bytes);
             let rows: Vec<&str> = code.lines().map(str::trim_end).collect();
-            let at = rows.iter().position(|row| row.ends_with(branch));
-            let at = at.unwrap_or_else(|| panic!("{branch}: {code}"));
-            assert!(rows[at + 1].ends_with(slot), "{slot}: {code}");
+            let at = rows.iter().position(|line| line.ends_with(&row(branch)));
+            let at = at.unwrap_or_else(|| panic!("{branch:?}: {code}"));
+            assert!(rows[at + 1].ends_with(&row(slot)), "{slot:?}: {code}");
         }
-        // All 16 and 18 bytes have room beside a 32-bit address.
-        for row in [
-            ".00400110: 10040102030405060708090A0B0C0D0E    1LDV R4",
-            ".00400120: 12050102030405060708090A0B0C0D0E0F10 LDW R5",
-        ] {
+        let long = if width == 80 {
+            [
+                ".00400110: 100401020304050607… 1LDV R4",
+                ".00400120: 120501020304050607…  LDW R5",
+            ]
+        } else {
+            [
+                ".00400110: 10040102030405060708090A0B0C0D0E    1LDV R4",
+                ".00400120: 12050102030405060708090A0B0C0D0E0F10 LDW R5",
+            ]
+        };
+        for row in long {
             assert!(code.contains(row), "{row}: {code}");
         }
         // The key of the branch follows its target.
@@ -4491,14 +4502,11 @@ fn a_file_whose_machine_a_plugin_claims_opens_in_code_with_its_delay_slots() {
 fn the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column() {
     use toy_machine_images as images;
 
-    // A 64-bit address leaves room for 15 of the 18 bytes at 80 columns.
+    // A 64-bit address leaves room for 8 of the 18 bytes at 80 columns.
     let row = images::CODE_OFFSET + 0x20;
     let mut ui = toy_machine(&images::macho(images::CPU_TYPE, 0), row);
     let code = screen(&mut ui, 80, 25);
-    assert!(
-        code.contains(" 12050102030405060708090A0B0C0D LDW R5"),
-        "{code}"
-    );
+    assert!(code.contains(" 12050102030405…  LDW R5"), "{code}");
     // The editor shows the end of the row where its cursor is.
     key(&mut ui, KeyCode::F(3));
     for _ in 0..34 {
@@ -5163,12 +5171,7 @@ fn sparc_code_marks_delay_slots_and_follows_calls_and_branches() {
             "2call       .000010128 --↓1",
             " mov         5,%o0 ; delay slot",
             " bne,a      .000010100 --↑2",
-            // At 80 columns the edge of the screen cuts the comment.
-            if width == 80 {
-                " inc         %o0 ; delay slot (conditi"
-            } else {
-                " inc         %o0 ; delay slot (conditional)"
-            },
+            " inc         %o0 ; delay slot (conditional)",
             " be         .000010128 --↓1",
             " nop ; delay slot",
             // The annul bit of a branch that is always taken removes the slot.

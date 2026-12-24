@@ -108,6 +108,9 @@ pub struct CodeRow {
     pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
+    /// Why the destination of an x86 branch through memory is unknown.
+    pub(crate) cell_problem: Option<String>,
+    pub(crate) address_cell: bool,
     /// The second key of the row: the address that an ARM or Thumb literal
     /// load reads, or the immediate address of an x86 row that also names a
     /// memory address.
@@ -168,8 +171,8 @@ pub struct LoadedValue {
 impl CodeRow {
     /// Why a numbered destination cannot be resolved in the selected interpretation.
     #[must_use]
-    pub const fn branch_problem(&self) -> Option<&'static str> {
-        self.branch_problem
+    pub fn branch_problem(&self) -> Option<&str> {
+        self.branch_problem.or(self.cell_problem.as_deref())
     }
 
     /// External NE ordinal written to the complete operand of a mapped immediate far branch.
@@ -197,6 +200,14 @@ impl CodeRow {
             .map(dos_branch_target)
             .or(self.instruction.direct_branch)
             .or(self.indirect_branch_target)
+    }
+
+    /// Whether the key of this row belongs to a call or jump through memory
+    /// without a known destination, such as a call of an import. The key opens
+    /// the cell that will hold the address.
+    #[must_use]
+    pub const fn opens_address_cell(&self) -> bool {
+        self.address_cell && self.branch_number.is_some()
     }
 
     /// Where execution continues: a branch target, or the checked
@@ -2885,21 +2896,29 @@ impl Analysis {
                         && matches!(operand, AddressOperand::Literal(_)))
                 })
                 .or(immediate.map(AddressOperand::Literal));
+            let mut cell_problem = None;
             let resolved_indirect =
                 ne_indirect.or_else(|| match (operand, dos_target, branch_problem) {
                     (Some(AddressOperand::Indirect { slot, width }), None, None)
                         if target_count != 0 =>
                     {
-                        self.indirect_destination(
-                            document,
-                            slot,
-                            width,
-                            mode,
-                            false,
-                            BranchInstruction::decoded(&instruction, offset),
-                        )
-                        .ok()
-                        .map(|(target, _)| target)
+                        // The mark of an x86 key says whether it leads to code,
+                        // so the loader records are read on first use. A row in
+                        // edit has no key.
+                        let destination = if arm || !file_view {
+                            let source = BranchInstruction::decoded(&instruction, offset);
+                            self.indirect_destination(document, slot, width, mode, false, source)
+                        } else {
+                            let source = (&instruction, offset);
+                            self.follow_indirect_destination(document, slot, width, mode, source)
+                        };
+                        match destination {
+                            Ok((target, _)) => Some(target),
+                            Err(error) => {
+                                cell_problem = (!arm && file_view).then(|| error.to_string());
+                                None
+                            }
+                        }
                     }
                     _ => None,
                 });
@@ -2976,8 +2995,13 @@ impl Analysis {
                 }
                 _ => resolved_indirect.filter(|_| arm && indirect),
             };
+            // Of the A64 forms only `LDR Xt` reads an address.
+            let reads_address = match mode {
+                DecodeMode::Aarch64 => instruction.bytes().get(3) == Some(&0x58),
+                _ => arm && loaded_value.is_some_and(|value| value.width == 4),
+            };
             let raw = loaded_value
-                .filter(|value| arm && value.width == 4)
+                .filter(|_| reads_address)
                 .map(|value| match (indirect, value.value & 1) {
                     (true, 1) => (VirtualAddress::new(value.value & !1), DecodeMode::Thumb),
                     (true, _) => (VirtualAddress::new(value.value), DecodeMode::Arm),
@@ -3017,6 +3041,12 @@ impl Analysis {
                 dos_target,
                 indirect_branch_target,
                 branch_problem,
+                cell_problem,
+                address_cell: file_view
+                    && mode.is_x86()
+                    && indirect
+                    && shared_branch.is_none()
+                    && resolved_indirect.is_none(),
                 pointer,
             });
             if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {

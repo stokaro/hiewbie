@@ -316,9 +316,18 @@ fn decode_names_pe_import_operands_and_preserves_checked_slots() {
         assert_eq!(screen(&mut ui, 130, 25), labels);
         assert_eq!(ui.editor.cursor(), origin);
         assert!(revision.matches(ui.editor.document()));
-        let error = ui.editor.dispatch(Command::FollowBranch(1)).unwrap_err();
-        assert!(error.to_string().contains("runtime loader state"));
+        // The loader fills the slot, so the key opens it in Hex.
+        assert!(
+            labels
+                .lines()
+                .any(|row| row.ends_with("named_symbol --↓1*"))
+        );
+        ui.dispatch(Command::FollowBranch(1));
+        assert_eq!(ui.editor.cursor().get(), fixture::IAT as u64);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        key(&mut ui, KeyCode::Backspace);
         assert_eq!(ui.editor.cursor(), origin);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
         ui.dispatch(Command::OpenBranchSlot(1));
         assert_eq!(ui.editor.cursor().get(), fixture::IAT as u64);
         assert_eq!(bytes(&mut ui), original);

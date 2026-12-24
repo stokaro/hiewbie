@@ -1805,21 +1805,23 @@ try {
     } -HexOptions '--arch x86-32 --raw --read-only'
 
     Exercise 'opcode.bin' ([byte[]](0x8d,0x80,0x78,0x56,0x34,0x12,0x74,0x01,0xcc,0xc3)) {
-        $full = '8D8078563412' + (' ' * 19) + 'lea'
-        $shorter = '8D8078563412' + (' ' * 17) + 'lea'
+        # An 80-column row shows 11 of at most 15 bytes.
+        $column = { param([int] $Bytes) '8D8078563412' + (' ' * (2 * $Bytes - 11)) + 'lea' }
         $enhancedControl = $control -bor 0x100
         Send-Key Enter 13
-        Expect-Screen $full
+        Expect-Screen (& $column 11)
         Send-Key LeftArrow 0 $enhancedControl
-        Expect-Screen $shorter
-        Send-Key RightArrow 0 $enhancedControl
-        Expect-Screen $full
+        Expect-Screen (& $column 10)
+        foreach ($bytes in 11..15) {
+            Send-Key RightArrow 0 $enhancedControl
+            Expect-Screen (& $column $bytes)
+        }
         Send-Key RightArrow 0 $enhancedControl
         Expect-Screen '00000000:  lea'
         Send-Key RightArrow 0 $enhancedControl
         Expect-Screen '00000000: 8D lea'
         Send-Key F3
-        Expect-Screen $full
+        Expect-Screen (& $column 15)
         Send-Key LeftArrow 0 $enhancedControl
         Send-Key Escape 27
         Expect-Screen '00000000: 8D lea'

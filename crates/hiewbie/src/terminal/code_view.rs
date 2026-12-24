@@ -25,8 +25,11 @@ const SELECTED_BYTE: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const MODIFIED_BYTE: Style = BYTE_BODY.fg(Color::LightYellow);
 const BRANCH: Style = BYTE_BODY.fg(Color::Yellow);
 /// Cells that stay for the text beside the bytes of an instruction longer
-/// than any x86 one.
+/// than any x86 one, in edit, where a row has no keys.
 const LONG_ROW_TEXT: usize = 30;
+/// Follows the key of a call or a jump through memory that opens the cell with
+/// the address in Hex, because the address itself is not known.
+const ADDRESS_CELL: &str = "*";
 
 #[derive(Clone, Copy)]
 struct InstructionLayout {
@@ -34,7 +37,9 @@ struct InstructionLayout {
     mapped: bool,
     wide_address: bool,
     compact: bool,
-    max_labeled_width: Option<usize>,
+    /// Cells from the mnemonic column to the edge of the screen. The operands
+    /// of a row with a key are cut to them, and the key is not.
+    text_width: usize,
     /// HIEW 8.63 removes the branch arrows such as `--↓1` while editing.
     branch_indicators: bool,
     /// HIEW 8.63 shows the address and the loaded value of an ARM
@@ -52,33 +57,85 @@ pub(super) struct CodeViewport {
     pub next_top: Option<FileOffset>,
     pub end: u64,
     pub selected_line: usize,
+    pub opcode_column: OpcodeColumn,
+}
+
+/// The widths of the opcode column in view, in bytes.
+#[derive(Clone, Copy)]
+pub(super) struct OpcodeColumn {
+    shown: usize,
+    /// The width when the user did not set one.
+    fixed: usize,
+    /// All bytes of the longest instruction, and at least 15 as in HIEW.
+    whole: usize,
+}
+
+impl Default for OpcodeColumn {
+    fn default() -> Self {
+        Self {
+            shown: MAX_INSTRUCTION_BYTES,
+            fixed: MAX_INSTRUCTION_BYTES,
+            whole: MAX_INSTRUCTION_BYTES,
+        }
+    }
 }
 
 impl<S: ByteSource> Ui<S> {
+    /// Ctrl+Left and Ctrl+Right step from the width on the screen and wrap
+    /// between zero and all bytes, as in HIEW 8.63.
     pub(super) fn step_opcode_column(&mut self, wider: bool) {
-        self.code_opcode_bytes = match (self.code_opcode_bytes, wider) {
-            (MAX_INSTRUCTION_BYTES, true) => 0,
-            (0, false) => MAX_INSTRUCTION_BYTES,
+        let column = &mut self.code_viewport.opcode_column;
+        column.shown = match (column.shown, wider) {
+            (0, false) => column.whole,
+            (width, true) if width >= column.whole => 0,
             (width, true) => width + 1,
             (width, false) => width - 1,
         };
+        self.code_opcode_bytes = Some(column.shown).filter(|&width| width != column.fixed);
     }
 
-    /// The opcode column that shows all bytes: 15 as in HIEW, or more for an
-    /// extension's decoder with longer instructions, as far as `space` lets.
-    fn whole_opcode_bytes(&self, mode: Option<DecodeMode>, space: usize) -> usize {
-        let Some(DecodeMode::Contributed(name)) = mode else {
-            return MAX_INSTRUCTION_BYTES;
+    /// The opcode column in view. It depends on the width of the screen and on
+    /// the size of addresses, never on the rows, so it stays in its place while
+    /// the user moves. `space` counts the cells of the bytes and the text.
+    fn opcode_column(
+        &self,
+        mode: Option<DecodeMode>,
+        long_addresses: bool,
+        space: usize,
+    ) -> OpcodeColumn {
+        let whole = match mode {
+            Some(DecodeMode::Contributed(name)) => self
+                .editor
+                .contributed_architectures()
+                .iter()
+                .find(|architecture| architecture.name == name)
+                .map_or(0, |architecture| usize::from(architecture.longest)),
+            _ => 0,
+        }
+        .max(MAX_INSTRUCTION_BYTES);
+        let text = match mode {
+            // ldr         r12,[000000214] --↓1 ;=00402000 --↓2
+            Some(DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Contributed(_)) => 47,
+            // cmp         d,[00000001`40003010],012345678 --↓1
+            _ if long_addresses => 48,
+            // mov         d,[000402000],000402008 --↓1 --↓2
+            _ => 45,
         };
-        self.editor
-            .contributed_architectures()
-            .iter()
-            .find(|architecture| architecture.name == name)
-            .map_or(MAX_INSTRUCTION_BYTES, |architecture| {
-                usize::from(architecture.longest)
-                    .min(space.saturating_sub(LONG_ROW_TEXT) / 2)
-                    .max(MAX_INSTRUCTION_BYTES)
-            })
+        // Long operands give way to eight bytes at 80 columns, and to fewer
+        // bytes on a narrower screen.
+        let fixed = (space.saturating_sub(text) / 2)
+            .max(space / 7)
+            .clamp(1, whole);
+        // A width that the user set may leave less room for the text, but a
+        // mnemonic and a key always fit.
+        let shown = self.code_opcode_bytes.map_or(fixed, |bytes| {
+            bytes.min((space.saturating_sub(12) / 2).max(1))
+        });
+        OpcodeColumn {
+            shown,
+            fixed,
+            whole,
+        }
     }
 
     pub(super) fn place_code_context(&mut self, preceding: usize) {
@@ -219,8 +276,17 @@ impl<S: ByteSource> Ui<S> {
             edit_image.map_or(CodeOffsets::Virtual, CodeOffsets::Edit)
         };
         let compact_pe64 = pe64 && !context.raw && body.width < 89;
+        // The whole image decides, not the rows in view, so the columns stay in
+        // their places while the user moves.
+        let wide_image = show_virtual
+            && addressed
+            && image.is_some_and(|image| {
+                let mut regions = image.regions.iter();
+                regions.any(|region| wide_display_address(region.address.get().into()))
+            });
         let wide = length.saturating_sub(1) > u64::from(u32::MAX)
             || (pe64 && !compact_pe64)
+            || (wide_image && !compact_pe64)
             || ((!compact_pe64 || based)
                 && rows
                     .iter()
@@ -228,25 +294,28 @@ impl<S: ByteSource> Ui<S> {
         let wide_row = wide && body.width >= 36;
         let op_column = if wide_row { 21 } else { 12 };
         // One cell between the opcode and mnemonic holds the incoming label.
-        let space = usize::from(body.width).saturating_sub(op_column + 1);
+        let screen = usize::from(body.width);
+        let space = screen.saturating_sub(op_column + 1);
         let compact = body.width < 63;
-        let whole_opcodes = editing || self.code_opcode_bytes == MAX_INSTRUCTION_BYTES;
-        let requested_opcode_bytes = if whole_opcodes {
-            self.whole_opcode_bytes(context.mode, space)
+        let long_addresses = wide || (pe64 && !context.raw);
+        let column = self.opcode_column(context.mode, long_addresses, space);
+        let opcode_bytes = if !editing {
+            column.shown
+        } else if compact {
+            MAX_INSTRUCTION_BYTES.min((space.saturating_sub(12) / 2).max(1))
         } else {
-            self.code_opcode_bytes
+            // A row has no keys in edit, so HIEW's 15 bytes fit. A longer
+            // instruction gets its bytes as far as the text leaves room.
+            let room = space.saturating_sub(LONG_ROW_TEXT) / 2;
+            column.whole.min(room).max(MAX_INSTRUCTION_BYTES)
         };
-        let mut opcode_bytes = if compact {
-            requested_opcode_bytes.min((space.saturating_sub(12) / 2).max(1))
-        } else {
-            requested_opcode_bytes
-        };
+        let follows_byte = editing || self.code_opcode_bytes != Some(opcode_bytes);
+        let mnemonic_column = op_column + 2 * opcode_bytes + 1;
         let layout = InstructionLayout {
             mapped: false,
             wide_address: wide,
             compact,
-            // Reserve at least the selected byte unless the user hid all bytes.
-            max_labeled_width: (!editing).then_some(space.saturating_sub(2 * opcode_bytes.min(1))),
+            text_width: screen.saturating_sub(mnemonic_column),
             branch_indicators: !editing,
             resolve_pc_relative: self.symbolic_operands,
             extension_targets: match context.mode {
@@ -264,7 +333,6 @@ impl<S: ByteSource> Ui<S> {
             based,
         };
         // Format operands once, including resolved names, before placing bytes.
-        // Share one column across the viewport without changing the user's setting.
         let mut instructions = Vec::with_capacity(rows.len());
         for row in &rows {
             let mapped = row.mapped && show_virtual && addressed;
@@ -311,15 +379,7 @@ impl<S: ByteSource> Ui<S> {
                 .or_else(|| import.map(OperandLabel::Pe))
                 .or_else(|| virtual_name.map(OperandLabel::Virtual));
             let row_names = RowNames::new(row, &names, name_view);
-            // HIEW keeps the columns of a row with a name or two keys and cuts
-            // it at the right edge.
-            let keeps_columns =
-                operand_label.is_some() || !row_names.is_empty() || row.pointer.is_some();
-            let layout = InstructionLayout {
-                mapped,
-                max_labeled_width: layout.max_labeled_width.filter(|_| !keeps_columns),
-                ..layout
-            };
+            let layout = InstructionLayout { mapped, ..layout };
             let mut instruction = instruction_spans(
                 row,
                 layout,
@@ -338,11 +398,6 @@ impl<S: ByteSource> Ui<S> {
                 instruction.extend([Span::raw(" ; "), Span::raw(PROCEDURE_SEPARATOR)]);
             }
             let mut width = instruction.iter().map(Span::width).sum::<usize>();
-            // HIEW 8.63 keeps the ARM and Thumb columns and cuts a long row at
-            // the right edge, arrow included.
-            if !editing && row.branch_label.is_some() && !is_arm(row.mode) && !keeps_columns {
-                opcode_bytes = opcode_bytes.min(space.saturating_sub(width) / 2);
-            }
             // The comment follows the keys, and the right edge cuts it.
             if let Some(comment) = comment {
                 let owner = comment.owner.as_ref();
@@ -364,7 +419,6 @@ impl<S: ByteSource> Ui<S> {
             }
             instructions.push((row, mapped, instruction, width));
         }
-        let mnemonic_column = op_column + 2 * opcode_bytes + 1;
         let block = self
             .editor
             .block_selection()
@@ -435,25 +489,21 @@ impl<S: ByteSource> Ui<S> {
                 };
                 vec![Span::raw(format!(" {address}: "))]
             };
-            // If resizing shortened the column, or the instruction is longer
-            // than the whole column, keep the selected byte in the visible
-            // part of its instruction, including the edit caret.
-            let shown_start = if opcode_bytes != 0
-                && (whole_opcodes || opcode_bytes < requested_opcode_bytes)
-                && code_row_contains(row, cursor)
-            {
-                ((cursor.get() - offset) as usize).saturating_sub(opcode_bytes - 1)
+            let window = if covers_bytes {
+                ByteWindow::default()
             } else {
-                0
+                // A width that the user set shows the first bytes, as in HIEW.
+                let selected = (follows_byte && code_row_contains(row, cursor))
+                    .then(|| (cursor.get() - offset) as usize);
+                ByteWindow::new(row.instruction.length, opcode_bytes, selected)
             };
-            let shown_end = if covers_bytes {
-                shown_start
-            } else {
-                (shown_start + opcode_bytes).min(row.instruction.length)
-            };
-            let shown_bytes = &row.instruction.bytes()[shown_start..shown_end];
+            if window.cut_start {
+                spans.push(Span::raw(" …"));
+            }
+            let first_byte = op_column + 2 * usize::from(window.cut_start);
+            let shown_bytes = &row.instruction.bytes()[window.start..window.end];
             for (column_index, byte) in shown_bytes.iter().copied().enumerate() {
-                let byte_index = shown_start + column_index;
+                let byte_index = window.start + column_index;
                 let position = FileOffset::new(offset + byte_index as u64);
                 let current = cursor == position;
                 let pending = self.pending_nibble.filter(|_| current);
@@ -478,7 +528,7 @@ impl<S: ByteSource> Ui<S> {
                     style
                 };
                 spans.push(Span::styled(format!("{shown:02X}"), style));
-                let column = op_column + 2 * column_index;
+                let column = first_byte + 2 * column_index;
                 self.mouse_map.add(
                     row_index,
                     column..column + 2,
@@ -496,9 +546,10 @@ impl<S: ByteSource> Ui<S> {
                 self.mouse_map
                     .add(row_index, op_column..mnemonic_column, row.offset, None);
             } else {
-                spans.push(Span::raw(
-                    " ".repeat(2 * (opcode_bytes - shown_bytes.len())),
-                ));
+                if window.cut_end {
+                    spans.push(Span::raw("… "));
+                }
+                spans.push(Span::raw(" ".repeat(2 * (opcode_bytes - window.cells()))));
             }
             let mut labels = rows
                 .iter()
@@ -558,6 +609,7 @@ impl<S: ByteSource> Ui<S> {
                 .map(|(first, last)| (first.offset, last.offset)),
             next_top: rows.get(1).map(|row| row.offset),
             end,
+            opcode_column: column,
             selected_line: rows
                 .iter()
                 .position(|row| code_row_contains(row, cursor))
@@ -590,6 +642,60 @@ impl<S: ByteSource> Ui<S> {
             end = code_window_end(&rows);
         }
         Ok((rows, end))
+    }
+}
+
+/// The bytes of an instruction that its opcode column shows.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+struct ByteWindow {
+    start: usize,
+    end: usize,
+    /// A mark in the place of one byte tells that there are more. A column of
+    /// one or two bytes has no room for it.
+    cut_start: bool,
+    cut_end: bool,
+}
+
+impl ByteWindow {
+    /// The first bytes of `length`, or the ones around the selected byte.
+    fn new(length: usize, column: usize, selected: Option<usize>) -> Self {
+        let selected = selected.unwrap_or(0);
+        if length <= column || column < 3 {
+            let start = (selected + 1).saturating_sub(column).min(length);
+            let end = (start + column).min(length);
+            return Self {
+                start,
+                end,
+                ..Self::default()
+            };
+        }
+        if selected < column - 1 {
+            return Self {
+                end: column - 1,
+                cut_end: true,
+                ..Self::default()
+            };
+        }
+        let last = length - (column - 1);
+        if selected > last {
+            return Self {
+                start: last,
+                end: length,
+                cut_start: true,
+                cut_end: false,
+            };
+        }
+        Self {
+            start: selected + 3 - column,
+            end: selected + 1,
+            cut_start: true,
+            cut_end: true,
+        }
+    }
+
+    /// The bytes of room that the window takes, with its marks.
+    fn cells(self) -> usize {
+        self.end - self.start + usize::from(self.cut_start) + usize::from(self.cut_end)
     }
 }
 
@@ -688,24 +794,28 @@ fn instruction_spans(
     let virtual_label = |name| format!("[virtual] {}", escaped_text(name));
     if !mode.is_some_and(DecodeMode::is_x86) {
         let mut spans = Vec::new();
+        let mut loaded = None;
         if row.thumb_it_unknown {
             spans.push(Span::styled("IT? ", MODIFIED_BYTE));
         }
         if is_arm(mode) {
-            spans.extend(arm_spans(row, layout, base, colors, offsets, names));
+            let (text, value) = arm_spans(row, layout, base, colors, offsets, names);
+            spans.extend(text);
+            loaded = value;
         } else if !instruction.operand_spans.is_empty() {
             spans.extend(extension_spans(row, layout, base, colors, offsets, names));
         } else {
             spans.push(Span::raw(escaped_text(&instruction.text)));
+            loaded = row
+                .loaded_value
+                .filter(|_| layout.resolve_pc_relative)
+                .map(super::arm_listing::loaded_text);
         }
         if let Some(OperandLabel::Virtual(name)) = operand_label {
             spans.push(Span::raw(" ; "));
             spans.push(Span::styled(virtual_label(name), dos_style(colors.name)));
         }
-        if layout.branch_indicators {
-            let width = layout.max_labeled_width.filter(|_| !is_arm(mode));
-            append_branch_indicator(&mut spans, row, width);
-        }
+        append_keys(&mut spans, row, loaded, layout);
         append_delay_slot(&mut spans, instruction, colors);
         return spans;
     }
@@ -860,9 +970,7 @@ fn instruction_spans(
             spans.push(Span::styled(value, style));
         });
     }
-    if layout.branch_indicators {
-        append_branch_indicator(&mut spans, row, layout.max_labeled_width);
-    }
+    append_keys(&mut spans, row, None, layout);
     spans
 }
 
@@ -1076,6 +1184,7 @@ fn align_arm_operands(row: &CodeRow, spans: &mut [Span<'static>], free: usize) -
     missing
 }
 
+/// The instruction, and the value that a literal load reads.
 fn arm_spans(
     row: &CodeRow,
     layout: InstructionLayout,
@@ -1083,7 +1192,7 @@ fn arm_spans(
     colors: CodeColors,
     offsets: CodeOffsets<'_>,
     names: &RowNames,
-) -> Vec<Span<'static>> {
+) -> (Vec<Span<'static>>, Option<String>) {
     use super::arm_listing::{
         MNEMONIC_WIDTH, Part, encoded_pc_relative, listing, resolve_pc_relative,
     };
@@ -1102,10 +1211,11 @@ fn arm_spans(
             .as_ref()
             .map(|(address, shown)| (*address, shown.as_str())),
     );
+    let mut loaded = None;
     match instruction.address_operand {
         Some(operand) if layout.resolve_pc_relative => {
             let shown = shown_address(operand.address(), false);
-            resolve_pc_relative(&mut row_listing, operand, &shown, row.loaded_value);
+            loaded = resolve_pc_relative(&mut row_listing, operand, &shown, row.loaded_value);
         }
         operand => encoded_pc_relative(
             &mut row_listing,
@@ -1160,7 +1270,7 @@ fn arm_spans(
             colors.comment.map(dos_style).unwrap_or_default(),
         ));
     }
-    spans
+    (spans, loaded)
 }
 
 /// Say when the instruction runs that stands behind a branch with a delay slot.
@@ -1175,7 +1285,16 @@ fn append_delay_slot(
     }
 }
 
-fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow, width: Option<usize>) {
+/// Add the keys of the row, each behind its own address: the key of the operand
+/// and, behind the value that a literal load reads, the key of that value. In a
+/// row that is too long the value is cut first and then the operand, and the
+/// keys stay. HIEW 8.63 has no keys in edit.
+fn append_keys(
+    spans: &mut Vec<Span<'static>>,
+    row: &CodeRow,
+    loaded: Option<String>,
+    layout: InstructionLayout,
+) {
     // HIEW 8.63 points a branch to its own address up.
     let source = row.instruction.address;
     let indicator = |label: char, address: VirtualAddress| {
@@ -1185,37 +1304,49 @@ fn append_branch_indicator(spans: &mut Vec<Span<'static>>, row: &CodeRow, width:
             Span::styled(label.to_string(), BRANCH),
         ]
     };
-    let Some(label) = row.branch_label else {
-        if row.branch_outside_file {
-            spans.push(Span::raw(" --X"));
-        }
-        return;
-    };
-    let Some(address) = row
+    let mut first = Vec::new();
+    let mut second = Vec::new();
+    let address = row
         .branch_target()
         .map(|branch| branch.address)
-        .or_else(|| row.operand.map(AddressOperand::address))
-    else {
-        return;
-    };
-    let mut keys = indicator(label, address).to_vec();
-    // An ARM literal load that reads an address has a second key for it.
-    if let Some(pointer) = row.pointer
-        && let Some(label) = pointer.label
-    {
-        keys.extend(indicator(label, pointer.target.address));
+        .or_else(|| row.operand.map(AddressOperand::address));
+    if layout.branch_indicators {
+        if let Some((label, address)) = row.branch_label.zip(address) {
+            first.extend(indicator(label, address));
+            if row.opens_address_cell() {
+                first.push(Span::raw(ADDRESS_CELL));
+            }
+            // A load that reads an address has a second key for it.
+            if let Some(pointer) = row.pointer
+                && let Some(label) = pointer.label
+            {
+                second.extend(indicator(label, pointer.target.address));
+            }
+        } else if row.branch_label.is_none() && row.branch_outside_file {
+            first.push(Span::raw(" --X"));
+        }
     }
-    if let Some(width) = width {
-        fit_operand(
-            spans,
-            width.saturating_sub(keys.iter().map(Span::width).sum()),
-        );
+    let cells = |spans: &[Span<'_>]| spans.iter().map(Span::width).sum::<usize>();
+    let keys = cells(&first) + cells(&second);
+    let room = layout.text_width.saturating_sub(cells(spans) + keys);
+    let mut value = loaded.map(Span::raw).into_iter().collect::<Vec<_>>();
+    if room < cells(&value) {
+        // A few digits say nothing.
+        if room < 6 {
+            value.clear();
+        }
+        fit_operand(&mut value, room);
     }
-    spans.extend(keys);
+    if keys != 0 {
+        fit_operand(spans, layout.text_width.saturating_sub(keys));
+    }
+    spans.extend(first);
+    spans.extend(value);
+    spans.extend(second);
 }
 
-// If even a one-byte column cannot fit the operand, mark the cut explicitly
-// and keep the shortcut intact. Never split a wide or combining character.
+/// Cut the text to `width` cells and mark the cut. Never split a wide or
+/// combining character.
 fn fit_operand(spans: &mut Vec<Span<'static>>, width: usize) {
     use unicode_segmentation::UnicodeSegmentation;
 

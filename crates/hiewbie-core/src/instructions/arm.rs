@@ -172,8 +172,9 @@ pub(crate) fn thumb_encoded_width(first: u16, revision: Option<ArmRevision>) -> 
 }
 
 /// Bytes that a literal load reads in Arm DDI 0406C.d: LDR, LDRB, LDRH,
-/// LDRSB, LDRSH and LDRD with PC as the base. Stores, preloads and
-/// coprocessor transfers read none.
+/// LDRSB, LDRSH and LDRD with PC as the base, and in Arm DDI 0487: LDR and
+/// LDRSW (literal) up to 8 bytes. Stores, preloads and coprocessor transfers
+/// read none.
 pub(crate) fn literal_load_width(bytes: &[u8], mode: DecodeMode, endian: Endian) -> Option<u8> {
     let half = |at: usize| -> Option<u16> {
         let pair: [u8; 2] = bytes.get(at..at + 2)?.try_into().ok()?;
@@ -213,6 +214,15 @@ pub(crate) fn literal_load_width(bytes: &[u8], mode: DecodeMode, endian: Endian)
                 0xf81f | 0xf91f if !hint => Some(1),
                 0xf83f | 0xf93f if !hint => Some(2),
                 0xe95f => Some(8),
+                _ => None,
+            }
+        }
+        DecodeMode::Aarch64 => {
+            // A64 instructions are little-endian in every data byte order.
+            let word = u32::from_le_bytes(bytes.get(..4)?.try_into().ok()?);
+            match (word >> 24 & 0x3f, word >> 30) {
+                (0x18, 0 | 2) | (0x1c, 0) => Some(4),
+                (0x18 | 0x1c, 1) => Some(8),
                 _ => None,
             }
         }
