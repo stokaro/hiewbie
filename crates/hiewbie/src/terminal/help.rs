@@ -115,6 +115,7 @@ pub(super) enum HelpTopic {
     ExtensionScreen,
     PeHeader,
     PeHeaderEdit,
+    PeDirectories,
     PeMetadata(AnalysisPage),
     CoffAuxiliaries,
     PeImports,
@@ -227,6 +228,7 @@ impl HelpTopic {
             Self::ExtensionScreen => "[Extension view]",
             Self::PeHeader => "[HeaderPE]",
             Self::PeHeaderEdit => "[HeaderEdit]",
+            Self::PeDirectories => "[PE directories]",
             Self::PeMetadata(_) => "[PE metadata]",
             Self::CoffAuxiliaries => "[COFF auxiliary records]",
             Self::PeImports => "[PE imports]",
@@ -366,6 +368,7 @@ impl HelpTopic {
             }
             Self::PeHeader => [PE_HEADER, FAILED_HEADER_NOTES, &[]],
             Self::PeHeaderEdit => [PE_HEADER_EDIT, &[], &[]],
+            Self::PeDirectories => [PE_DIRECTORIES, &[], &[]],
             Self::CoffAuxiliaries => [COFF_AUXILIARIES, &[], &[]],
             Self::PeImports => [PE_IMPORTS, &[], &[]],
             Self::PeImportPicker => [PE_IMPORT_PICKER, &[], &[]],
@@ -2234,6 +2237,13 @@ const PE_HEADER_EDIT: &[Entry] = &[
         "Pick the value from its list of names",
     ),
     key("Alt-F3", "Edit the row as a hexadecimal number"),
+];
+
+const PE_DIRECTORIES: &[Entry] = &[
+    key("Enter", "Go to the bytes of the directory, as F5 does"),
+    key("R", "Go to the RVA and the size in the header"),
+    key("Escape", "Return to the PE summary"),
+    Entry::Text("A change joins the edit. Close the header, then F9 saves."),
 ];
 
 const PE_IMPORTS: &[Entry] = &[

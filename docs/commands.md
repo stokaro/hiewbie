@@ -2711,7 +2711,9 @@ in the view follow the new base, and Ctrl+Z restores the old one. The Base
 command (Ctrl+F5) changes only how addresses are shown. In ObjTbl, F2 shows the
 section's attribute bits, F3 edits the selected header, F4 adds one after the
 last section, F5 and F6 shift the RVA or file offset of this and later rows, F7
-clears a row and F8 deletes it; F11 and F12 move it up or down. When the table
+clears a row and F8 deletes it; F11 and F12 move it up or down. F10 Dir opens
+the [data directories](#pe-data-directories), whose RVA and size change in the
+same way. When the table
 is full and the header area has room to grow by one FileAlignment unit, F4
 offers to expand it. F9 Update stages the list or table as one undoable edit
 and returns to the view or the summary; F9 there saves it as for any byte edit
@@ -3342,11 +3344,17 @@ cancels the draft and keeps the previous filter and selection. Paste accepts
 up to 40 ASCII bytes in the mask field. Help and History leave the draft alone
 while either panel is open.
 
-F10 Dir shows stored directory addresses and sizes. F5 or Enter opens a checked
-payload in Hex, including a file-backed certificate. A GlobalPtr row with zero
-size opens its checked file position and shows that it declares an address only.
-A malformed or unavailable target leaves the list and cursor in place.
-R inspects the descriptor. Esc returns to the PE header.
+<a id="pe-data-directories"></a>
+F10 Dir in the PE header lists the data directories with their stored RVA and
+size. The Security row holds a file offset. F5 or Enter opens a checked payload
+in Hex, including a file-backed certificate. A MIPS GP row with zero size opens
+the file position of its address. A row with no target in the file leaves the
+list and the cursor in place. R goes to the stored RVA and size.
+F3 Edit opens the RVA and the size of the row. F9 Update puts both into the
+edit and returns to the table, and Escape drops them. F7 Clear fills both with
+zeros. The file does not change yet: close the header, then F9 in the view
+saves and Undo restores ([H21-21](ux-deviations.md#h21-21)). F2 Info shows
+where the row is stored, which bytes it names and what they hold.
 Alt+F6 opens the PE resource-string list. F9 opens a case-insensitive mask
 over the complete string, so `b*` matches `Beta`. In the native list, F1 or
 Ctrl+G opens Help. Space on **Filter** opens the same mask field. Inside the

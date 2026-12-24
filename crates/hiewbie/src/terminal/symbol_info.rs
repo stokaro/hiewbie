@@ -3,6 +3,7 @@
 
 use std::cell::Cell;
 
+use hiewbie_core::formats::StructureRecord;
 use hiewbie_core::symbols::{
     CoffAuxiliary, PeImportDescriptor, Symbol, SymbolKind, SymbolTable, undecorated_name,
 };
@@ -104,6 +105,31 @@ impl SymbolInfo {
             vec![
                 ("Record", range(row.record.offset.get(), row.record.len)),
                 ("Details", escaped_text(&row.detail)),
+            ],
+        )
+    }
+
+    /// The record and the target of a PE data directory.
+    pub fn directory(name: String, record: &StructureRecord) -> Self {
+        let target = record
+            .target
+            .map(|target| range(target.offset.get(), target.len))
+            .or_else(|| {
+                record
+                    .target_point()
+                    .map(|point| format!("FO {:X}", point.get()))
+            })
+            .unwrap_or_default();
+        Self::new(
+            " Directory ",
+            vec![
+                ("Name", name),
+                (
+                    "Record",
+                    range(record.record.offset.get(), record.record.len),
+                ),
+                ("Target", target),
+                ("Details", escaped_text(&record.detail)),
             ],
         )
     }

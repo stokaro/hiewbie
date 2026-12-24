@@ -78,6 +78,18 @@ pub struct PeException {
     pub handler: Option<Rva>,
 }
 
+/// The stored fields of one data directory. Index 4 holds a file offset, the
+/// other indices hold RVAs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PeDirectoryRow {
+    pub index: usize,
+    pub address: u64,
+    pub size: u64,
+    /// The row's place in `Executable::records`.
+    pub record_index: usize,
+    pub record: FileRange,
+}
+
 impl Executable {
     /// The entries of the exception directory, or the SafeSEH handlers of an
     /// x86 image, in stored order.
@@ -95,6 +107,29 @@ impl Executable {
                 self.format,
                 BinaryFormat::Pe32 | BinaryFormat::Pe64 | BinaryFormat::TeUnknown
             )
+    }
+
+    /// The data directories whose eight bytes are in the optional header, in
+    /// stored order.
+    pub fn pe_directories(&self) -> impl Iterator<Item = PeDirectoryRow> + '_ {
+        self.records
+            .iter()
+            .enumerate()
+            .filter_map(|(record_index, record)| match record.kind {
+                StructureKind::PeDirectory {
+                    index,
+                    address,
+                    size,
+                    ..
+                } => Some(PeDirectoryRow {
+                    index,
+                    address,
+                    size,
+                    record_index,
+                    record: record.record,
+                }),
+                _ => None,
+            })
     }
 
     pub fn pe_resources(&self) -> &[PeResource] {

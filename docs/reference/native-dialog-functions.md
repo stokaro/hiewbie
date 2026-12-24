@@ -118,7 +118,7 @@ The labels remain visible in those measured states.
 | PE DOS stub header | H21 | `F1` / `Ctrl+G` Help<br>`F2` GoOvr<br>`F3` Edit<br>`F4` Image<br>`F5` Entry<br>`F6` NewExe<br>`F8` NewHdr<br>`F10` GoHdr<br>`F11` Prev **Unavailable** (Previous overlay header is unavailable)<br>`F12` Next **Unavailable** (Next overlay header is unavailable) |
 | PE DOS header field list | H21 | `F1` / `Ctrl+G` Help<br>`F3` Edit<br>`F4` Undo<br>`F5` Gl/Loc<br>`F9` Update |
 | PE section list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Flags<br>`F3` Edit<br>`F4` Add<br>`F5` RVA<br>`F6` Offset<br>`F7` Clear<br>`F8` Delete<br>`F9` Update **Unavailable** (The section table has not changed)<br>`F11` Up **Unavailable** (The header is already first)<br>`F12` Down **Unavailable** (The header is already last) |
-| PE data directory list | H21 | `F1` / `Ctrl+G` Help<br>`F5` RVA |
+| PE data directory list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` Edit<br>`F5` RVA<br>`F7` Clear |
 | PE import list | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info<br>`F3` byOrd<br>`F4` byName<br>`F5` byDll<br>`F6` Raw<br>`F7` DLLs<br>`F8` Delay<br>`F9` FlName<br>`F10` FlDll<br>`F11` Refer<br>`F12` RefAny **Unavailable** (Apply a name mask matching multiple x86 imports) |
 | PE raw import tables | H21 | `F1` / `Ctrl+G` Help<br>`F5` Name |
 | PE import DLL chooser | H21 | `F1` / `Ctrl+G` Help<br>`F2` Info |

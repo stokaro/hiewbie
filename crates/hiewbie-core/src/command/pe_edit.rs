@@ -64,6 +64,22 @@ impl<S: ByteSource> Editor<S> {
         SectionTable::read(&mut self.document, image)
     }
 
+    /// The RVA and size of PE data directory `index` with their stored bytes.
+    pub fn pe_directory_values(
+        &mut self,
+        index: usize,
+    ) -> Result<(Vec<PeField>, FieldValues), Error> {
+        let image = self
+            .analysis
+            .executable
+            .as_ref()
+            .filter(|_| self.analysis.is_current(&self.document))
+            .ok_or_else(no_image)?;
+        let fields = pe_edit::directory_fields(image, index)?;
+        let values = FieldValues::read(&mut self.document, &fields)?;
+        Ok((fields, values))
+    }
+
     /// Stage a reviewed PE change as one undoable transaction.
     ///
     /// The review must belong to the current revision, and every replaced

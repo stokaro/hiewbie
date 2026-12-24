@@ -2484,7 +2484,7 @@ fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
     let bar = header.lines().last().unwrap();
     assert!(bar.contains("Dir") && bar.contains("Resour"), "{bar}");
     key(&mut ui, KeyCode::F(10));
-    assert!(screen(&mut ui, 100, 30).contains("PE directories"));
+    assert!(screen(&mut ui, 100, 30).contains("Name       RVA      Size"));
     key(&mut ui, KeyCode::End);
     key(&mut ui, KeyCode::Char('r'));
     assert_eq!(ui.editor.cursor().get(), 0x178);
@@ -2825,10 +2825,9 @@ fn pe_directory_rva_and_enter_open_checked_bytes_in_hex() {
         key(&mut ui, KeyCode::F(10));
         let panel = screen(&mut ui, 100, 25);
         assert!(
-            panel.contains("RVA 00001000    00000010"),
+            panel.contains("Export       00001000 00000010"),
             "PE{bits}\n{panel}"
         );
-        assert!(panel.contains("Target FO 200+10"), "PE{bits}\n{panel}");
         assert!(!panel.contains("COFF.SymbolTable"), "PE{bits}\n{panel}");
         assert!(panel.lines().last().unwrap().contains("RVA"));
 
@@ -2855,7 +2854,7 @@ fn pe_directory_rva_and_enter_open_checked_bytes_in_hex() {
         assert!(ui.dialog.is_some());
 
         key(&mut ui, KeyCode::Down);
-        assert!(screen(&mut ui, 100, 25).contains("FO 00000780    00000020"));
+        assert!(screen(&mut ui, 100, 25).contains("Security     00000780 00000020"));
         key(&mut ui, KeyCode::Enter);
         assert_eq!(ui.editor.cursor().get(), 0x780);
         assert_eq!(ui.editor.mode(), ViewMode::Hex);
@@ -2888,7 +2887,10 @@ fn pe_f10_global_pointer_navigates_to_a_stored_address_without_a_payload() {
                 key(&mut ui, KeyCode::Down);
             }
             let panel = screen(&mut ui, 80, 25);
-            assert!(panel.contains("GlobalPointer"));
+            assert!(
+                panel.contains(&format!("MIPS GP      {rva:08X} {size:08X}")),
+                "{panel}"
+            );
             if let Some(reason) = blocked {
                 let history = ui.editor.navigation_order();
                 key(&mut ui, KeyCode::F(5));
@@ -2903,7 +2905,10 @@ fn pe_f10_global_pointer_navigates_to_a_stored_address_without_a_payload() {
                 key(&mut ui, KeyCode::Char('r'));
                 assert_eq!(ui.editor.cursor().get(), field as u64);
             } else {
-                assert!(panel.contains("Target FO 240 (address only)"), "{panel}");
+                key(&mut ui, KeyCode::F(2));
+                let info = screen(&mut ui, 80, 25);
+                assert!(info.contains("Target   FO 240"), "{info}");
+                key(&mut ui, KeyCode::Esc);
                 key(&mut ui, KeyCode::Enter);
                 assert_eq!(ui.editor.cursor().get(), 0x240);
                 assert_eq!(ui.editor.mode(), ViewMode::Hex);
@@ -2927,7 +2932,7 @@ fn pe_directory_list_keeps_raw_unknown_payloads_and_budget_suffixes_reachable() 
         key(&mut ui, KeyCode::F(8));
         key(&mut ui, KeyCode::F(10));
         key(&mut ui, KeyCode::End);
-        assert!(screen(&mut ui, 100, 25).contains("RVA 000012E0    00000004"));
+        assert!(screen(&mut ui, 100, 25).contains("#16          000012E0 00000004"));
         key(&mut ui, KeyCode::F(5));
         assert_eq!(ui.editor.cursor().get(), 0x4e0);
         key(&mut ui, KeyCode::F(8));
@@ -2943,7 +2948,7 @@ fn pe_directory_list_keeps_raw_unknown_payloads_and_budget_suffixes_reachable() 
         );
         let mut ui = super::ui(&original);
         key(&mut ui, KeyCode::F(8));
-        key(&mut ui, KeyCode::F(10));
+        key(&mut ui, KeyCode::Char('t'));
         key(&mut ui, KeyCode::End);
         let panel = screen(&mut ui, 100, 25);
         assert!(panel.contains("PE.DirectoryTable.RawSuffix"), "{panel}");
@@ -2955,9 +2960,6 @@ fn pe_directory_list_keeps_raw_unknown_payloads_and_budget_suffixes_reachable() 
             .last()
             .unwrap()
             .record;
-        key(&mut ui, KeyCode::F(5));
-        assert_eq!(ui.editor.cursor().get(), 0);
-        assert!(ui.dialog.is_some());
         key(&mut ui, KeyCode::Char('r'));
         assert_eq!(ui.editor.cursor(), raw.offset);
         assert!(ui.dialog.is_none());

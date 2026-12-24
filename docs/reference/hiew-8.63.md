@@ -2409,6 +2409,18 @@ Backspace restored `.00010004` to the first row. HIEW printed `callf` with
 operand `002:00004` and `retf` with a separator at the destination. Hiewbie
 printed `call` with operand `.00020004` and `retn far` at the destination.
 
+### PE data directory editing
+
+Registered HIEW 8.63 runs on Windows recorded F8 F10 on generated PE32 images
+at 80×25 and 100×35 for [#1311](https://github.com/stokaro/hiewbie/issues/1311).
+The table is 38×20 with 16 row slots, also for a header with six directories.
+A header with 20 declared directories shows the first 16, and with none F10
+leaves the summary in place. The bar shows F3 Edit, F5 RVA and F7 Clear on
+every row. F3 opens a list with the RVA and the size at their file offsets.
+F9 there writes both values to the file at once and returns to the table, and
+Escape returns without a question. F7 writes zeros at once. F5 and Enter open
+the RVA in Hex and do nothing on a row whose RVA is zero.
+
 ### PE header and section editing
 
 A [#889 capture](../evidence/hiew-8.63-windows-screen-differences.json) on

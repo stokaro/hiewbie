@@ -4025,9 +4025,27 @@
     },
     {
      "keys": [
+      "F2"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Edit"
+    },
+    {
+     "keys": [
       "F5"
      ],
      "label": "RVA"
+    },
+    {
+     "keys": [
+      "F7"
+     ],
+     "label": "Clear"
     }
    ]
   },
