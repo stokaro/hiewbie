@@ -221,8 +221,10 @@ keeps the normal read-only restriction and takes priority over a draft.
 ### Pre-save journal
 
 For [#1080](https://github.com/stokaro/hiewbie/issues/1080) the native
-terminal checkpoints completed revisions of writable regular files before
-displaying the new bytes. The [profile-independent switch](../settings.md#pending-edits-on-disk)
+terminal checkpoints completed revisions of writable regular files. It shows the
+new bytes first and records them right after, before it waits for the next key.
+A held key records at least twice a second. A command that can end the visit
+records first ([#1309](https://github.com/stokaro/hiewbie/issues/1309)). The [profile-independent switch](../settings.md#pending-edits-on-disk)
 is `spill.journal`. It defaults to true. False skips both inspection and
 writing. A failed configuration read also disables the journal in case
 the file contained an opt-out. The device, browser, headless and read-only

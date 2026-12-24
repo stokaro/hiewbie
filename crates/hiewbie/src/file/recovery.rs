@@ -24,6 +24,7 @@ use std::{
 };
 
 pub(super) mod checkpoint;
+pub(super) mod in_place;
 pub(super) mod pending;
 mod reservation;
 
@@ -579,11 +580,14 @@ pub enum RecoveryState {
     SourceChanged,
     CheckpointReady,
     CheckpointSourceChanged,
+    /// An in-place save stopped between its first and its last write.
+    PartlyWritten,
 }
 
 enum RecoveryRecord {
     Complete(CompleteRecovery),
     Checkpoint(checkpoint::Checkpoint),
+    InPlace(in_place::Record),
 }
 
 /// A checked interrupted-save record. The lock prevents recovery from racing
@@ -623,6 +627,10 @@ impl Recovery {
             let record = checkpoint::Checkpoint::open(original, journal, record_file)?;
             return Ok(Self(RecoveryRecord::Checkpoint(record)));
         }
+        if magic == in_place::MAGIC {
+            let record = in_place::Record::open(original, journal, record_file)?;
+            return Ok(Self(RecoveryRecord::InPlace(record)));
+        }
         let record = CompleteRecovery::open(original, journal, record_file)?;
         Ok(Self(RecoveryRecord::Complete(record)))
     }
@@ -631,6 +639,7 @@ impl Recovery {
         match &self.0 {
             RecoveryRecord::Complete(record) => record.lengths(),
             RecoveryRecord::Checkpoint(record) => record.lengths(),
+            RecoveryRecord::InPlace(record) => record.lengths(),
         }
     }
 
@@ -638,6 +647,7 @@ impl Recovery {
         match &self.0 {
             RecoveryRecord::Complete(record) => record.state(),
             RecoveryRecord::Checkpoint(record) => record.state(),
+            RecoveryRecord::InPlace(record) => record.state(),
         }
     }
 
@@ -647,6 +657,7 @@ impl Recovery {
         match &self.0 {
             RecoveryRecord::Complete(record) => record.copy(&output),
             RecoveryRecord::Checkpoint(record) => record.copy(&output),
+            RecoveryRecord::InPlace(record) => record.copy(&output),
         }
     }
 
@@ -658,6 +669,7 @@ impl Recovery {
         match self.0 {
             RecoveryRecord::Complete(record) => record.clear(),
             RecoveryRecord::Checkpoint(record) => record.clear(),
+            RecoveryRecord::InPlace(record) => record.clear(),
         }
     }
 
@@ -666,16 +678,18 @@ impl Recovery {
     pub fn reserved_original(&self) -> Result<Option<ReservedOriginal>, SaveError> {
         match &self.0 {
             RecoveryRecord::Complete(record) => record.reserved_original(),
-            RecoveryRecord::Checkpoint(_) => Ok(None),
+            RecoveryRecord::Checkpoint(_) | RecoveryRecord::InPlace(_) => Ok(None),
         }
     }
 
     /// Move the reserved original back to its empty path and remove the
-    /// reservation. The record and the stage stay for copy or Clear.
+    /// reservation, or put the original bytes back into a file that an
+    /// in-place save changed. The record and the stage stay for copy or Clear.
     pub fn restore_original(&self) -> Result<(), SaveError> {
         match &self.0 {
             RecoveryRecord::Complete(record) => record.restore_original(),
             RecoveryRecord::Checkpoint(_) => Err(reservation::no_reserved_original().into()),
+            RecoveryRecord::InPlace(record) => record.restore(),
         }
     }
 

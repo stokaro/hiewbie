@@ -326,7 +326,7 @@ The regression still checks both readers' byte sequences.
   recovery copy is published. The [restart qualification](#restart-qualification)
   measures this on Linux ext4. Continuous path availability requires
   exchange support.
-- Save reads the full logical file. For a sparse source, it checks the staging
+- A replacement save reads the full logical file. For a sparse source, it checks the staging
   filesystem, leaves all-zero 64 KiB blocks unallocated, and sets the logical
   length even when the file ends in a hole. On Windows it uses
   [FSCTL_SET_SPARSE](https://learn.microsoft.com/en-us/windows/win32/api/winioctl/ni-winioctl-fsctl_set_sparse)
@@ -335,8 +335,50 @@ The regression still checks both readers' byte sequences.
   Original extent boundaries can change. If sparse staging is unavailable,
   the terminal presents the logical size and asks the user to approve a dense
   copy. A dense save can require free space comparable to the edited file size.
-- Raw devices, in-place patching, and preserving earlier transactions across
-  a completed save remain open.
+- A large file with a small edit is [written in place](#in-place-saves-of-large-files).
+- Raw devices and preserving earlier transactions across a completed save remain
+  open.
+
+## In-place saves of large files
+
+For [#1308](https://github.com/stokaro/hiewbie/issues/1308) F9 writes only the
+changed bytes into a file of at least 32 MiB. A replacement copies, hashes and
+syncs the complete file: one changed byte in a 2 GB file took 7 seconds on a fast
+internal disk. HIEW writes the bytes into the file too.
+
+**When.** The edit keeps the length, changes at most 4 MiB, and fits the range
+limit of a patch. The editor can open the file for writing and gets the same file
+object. The file has no set-user-ID or set-group-ID bit and, on Linux, no file
+capabilities, IMA or EVM attribute, because a write removes or invalidates them.
+Every other save is a replacement. Linux and Windows refuse to open a running
+program for writing, so it gets a new file as before. A shared library in use is
+written in place, and its processes see the new bytes.
+
+**Sequence.** The worker reads the original bytes of each changed range and the
+intended ones. It writes both to a private record beside the file, syncs the
+record, publishes it under the name of a recovery journal and syncs the directory
+on Unix. Then it checks the source revision and the original bytes again, claims
+publication, writes the ranges, syncs the file and reads the ranges back. The
+record is removed last. Cancellation is possible until the claim.
+
+**Interruption.** The path always names the same file, but between the first
+write and the sync the file can have a mix of old and new bytes. The record is
+durable before that, and recovery compares each range with both images. If all
+ranges have the old bytes, nothing was written. If all have the new ones, the save
+is complete. Otherwise the state is partly written: `--restore-original` puts the
+old bytes back, and `--recover-copy` writes the complete new version elsewhere.
+Clear refuses in this state. A range that matches neither image belongs to
+another writer, and recovery changes nothing.
+
+**Consequences.** The file keeps its identity, links to its data, ACLs, audit
+entries, named streams and extended attributes without a copy of them. A write
+into a hole of a sparse file allocates the block around it; APFS allocated up to
+8 MiB. Files below 32 MiB are still replaced, since their copy is cheap and a
+reader of the path never sees a partly written file.
+
+The [in-place tests](../../crates/hiewbie/src/file/recovery/in_place/tests.rs) stop
+the save at the write and at the sync, restore, copy and clear each state, and
+check every case that must fall back to a replacement.
 
 ## Recovery copy
 

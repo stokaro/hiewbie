@@ -673,6 +673,15 @@ class PtySession:
         self.resize(WIDTH, HEIGHT)
         return redrawn
 
+    def open_file(self, data: bytes, action: str, name: str) -> None:
+        """Send the keys that open a file and wait for its name in the title.
+
+        Only the cells that differ from the previous title are drawn, so the
+        name need not be in the output.
+        """
+        self.send(data, action)
+        self.wait_until(lambda lines, _: name in lines[0], f"the title does not name {name}")
+
     def expect_current_frame(self, expected: bytes, description: str) -> None:
         """Redraw the screen until it has the text, within one action deadline.
 
@@ -1148,7 +1157,9 @@ def file_history(binary: Path, directory: Path, *, record: bool = False) -> list
         current = capture()
         if "c.bin" not in current[0] or "third" not in current[1]:
             session.fail("Canceling the argument list changed the active document")
-        expect_input(b"\x1b[24;5~", "Move next from the canceled highlight", b"b.bin", b"second")
+        expect_input(b"\x1b[24;5~", "Move next from the canceled highlight", b"second")
+        if "b.bin" not in capture()[0]:
+            session.fail("the title does not name the next file")
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
@@ -1437,13 +1448,13 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
         session.resize(81, HEIGHT)
         if b"00000230:" not in session.output[before:]:
             session.fail("Hex did not scroll a row when the cursor crossed the top")
-        session.send(b"\x1b[24;5~", "Open the next argument", expect_output=b"next-hex.bin")
+        session.open_file(b"\x1b[24;5~", "Open the next argument", "next-hex.bin")
         before = len(session.output)
         session.resize(WIDTH, HEIGHT)
         frame = session.output[before:]
         if b"00000240:" not in frame or b"00000230:" in frame:
             session.fail("the next Hex argument did not open with the target row at the top")
-        session.send(b"\x1b[23;5~", "Restore the first argument", expect_output=b"first-hex.bin")
+        session.open_file(b"\x1b[23;5~", "Restore the first argument", "first-hex.bin")
         before = len(session.output)
         session.resize(81, HEIGHT)
         frame = session.output[before:]
@@ -1490,7 +1501,7 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
     with PtySession(binary, raw, "Text at EOF for each argument", read_only=True, record=record,
                     editor_options=("/Ot=END",), additional_files=(newer.name,)) as session:
         session.send(DOWN, "Save the second Text row as the first file's position")
-        session.send(b"\x1b[24;5~", "Open the next argument at its own EOF", expect_output=b"second.bin")
+        session.open_file(b"\x1b[24;5~", "Open the next argument at its own EOF", "second.bin")
         before = len(session.output)
         session.resize(81, HEIGHT)
         if b"LINE-18" not in session.output[before:] or b"00000098" not in session.output[before:]:
@@ -1501,7 +1512,7 @@ def startup_modes(binary: Path, directory: Path, *, record: bool = False) -> lis
         frame = session.output[before:]
         if b"00000090:" not in frame or b"00000000:" in frame:
             session.fail("Hex did not start on the aligned row of the previous Text viewport")
-        session.send(b"\x1b[23;5~", "Restore the first file", expect_output=b"initial.bin")
+        session.open_file(b"\x1b[23;5~", "Restore the first file", "initial.bin")
         before = len(session.output)
         session.resize(81, HEIGHT)
         if b"00000000" not in session.output[before:] or b"Wrap" not in session.output[before:]:
@@ -1524,8 +1535,8 @@ def file_lifecycle(binary: Path, directory: Path, *, record: bool = False) -> li
     prior_mtime = prior.stat().st_mtime_ns
     with PtySession(binary, current, "reread, reload and leave", record=record,
                     additional_files=(prior.name,)) as session:
-        session.send(b"\x1b[24;5~", "Visit the other command-line file", expect_output=b"prior.bin")
-        session.send(b"\x1b[23;5~", "Return to the first file", expect_output=b"current.bin")
+        session.open_file(b"\x1b[24;5~", "Visit the other command-line file", "prior.bin")
+        session.open_file(b"\x1b[23;5~", "Return to the first file", "current.bin")
         session.send(F4 + F2, "Select Hex on the reopened file", expect_output=b"PutBlk")
         session.send(F3 + b"42A", "Stage an edit and leave one nibble pending")
         session.send(b"\x1b[21;3~", "Reject Leave during edit", expect_output=b"Save with F9 or discard")
@@ -1546,7 +1557,7 @@ def file_lifecycle(binary: Path, directory: Path, *, record: bool = False) -> li
         session.resize(WIDTH, HEIGHT)
         if b"eplacement-HERE" not in session.output[before:]:
             session.fail("ReLoad did not display the replacement contents")
-        session.send(b"\x1b[21;3~", "Leave the current file and return to the last visit", expect_output=b"prior.bin")
+        session.open_file(b"\x1b[21;3~", "Leave the current file and return to the last visit", "prior.bin")
         session.send(b"\x1b[21;3~", "Leave keeps the last file open", require_output=False)
         before = len(session.output)
         session.resize(81, HEIGHT)
@@ -1643,7 +1654,7 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
         session.send(b"i", "Open the same file information with an ordinary key", expect_output=b"Modified UTC")
         session.send(ESC, "Return to Help again", expect_output=b"Tab lists modifier keys")
         session.send(ESC, "Return to the document")
-        session.send(b"\x1b[24;5~", "Visit prior.bin", expect_output=b"prior.bin")
+        session.open_file(b"\x1b[24;5~", "Visit prior.bin", "prior.bin")
         session.send(b"\x1b[23;5~", "Return to the initial file")
         session.send(b"\x08" + DOWN, "Select the prior visit in History", expect_output=b"Mode  Offset")
         previous.rename(original_visit)
@@ -1683,7 +1694,7 @@ def history_alternate_and_file_information(binary: Path, directory: Path, *, rec
                 session.fail("History path Help changed the draft or its caret")
             session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(CTRL_U + bracketed_paste(b"alternate.bin"), "Replace the invalid draft")
-        session.send(b"\r", "Open the confirmed alternate file", expect_output=b"alternate.bin")
+        session.open_file(b"\r", "Open the confirmed alternate file", "alternate.bin")
         session.expect_current_frame(b"new target", "alternate file contents were not displayed")
         session.send(ESC, "Exit without changing either file", expect_exit=True)
         session.finish()
@@ -2320,13 +2331,13 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
             session.send(F4 + F3 + b"\x1b1", "Select the independent Decode slot one")
             expect("00000001`40001000", marked=True)
 
-            session.send(b"\x1b[24;5~", "Open the next argument", expect_output=b"other.exe")
+            session.open_file(b"\x1b[24;5~", "Open the next argument", "other.exe")
             session.send(F4 + F2 + F5 + b"210\r", "Select a known Hex address in the second document")
             session.send(SHIFT_F7, "Shift+F7 opens an empty Search instead of the previous file's query", expect_output=b"ASCII:")
             session.send(ESC, "Close Search without a query")
             session.send(b"\x1b1", "Attempt to use the previous file's bookmark", require_output=False)
             expect("00000001`40001010", marked=False)
-            session.send(b"\t", "Restore the first file through History", expect_output=b"nav.exe")
+            session.open_file(b"\t", "Restore the first file through History", "nav.exe")
             expect("00000001`40001000", marked=True)
             session.send(F4 + F2 + SHIFT_F7, "Resume the original visit's byte search", expect_output=b"DatRef")
             expect("00000001`400010C8", marked=True)
@@ -2599,8 +2610,31 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         print("SKIP: save cancellation fixture requires a sparse filesystem")
         return
 
+    with PtySession(binary, path, "save one byte in place and keep the file") as session:
+        session.send(F4 + F2 + F3 + b"59" + F9, "Overwrite the first byte and save")
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while time.monotonic() < deadline:
+            with path.open("rb") as fixture:
+                if fixture.read(2) == b"YB":
+                    break
+            session.read_available(0.025)
+        else:
+            session.fail("the overwritten byte did not reach the file")
+        session.send(ESC, "Exit after the save", expect_exit=True)
+        session.finish()
+    current = path.stat()
+    if (
+        not os.path.samestat(original, current)
+        or current.st_size != size
+        or current.st_blocks * 512 >= size
+        or list(directory.iterdir()) != [path]
+    ):
+        raise SmokeFailure("the overwrite of one byte replaced or filled the sparse file")
+    original = current
+
+    # An insertion moves the rest of the file, so this save writes a complete copy.
     with PtySession(binary, path, "cancel save staging and retain the edit") as session:
-        session.send(F4 + F2 + F3 + b"58", "Enter Hex overwrite and replace the first byte")
+        session.send(F4 + F2 + F3 + b"\x02" + b"58", "Insert X with the Ctrl+B mode toggle")
         # Wait for the private stage to contain bytes before sending Escape.
         if os.write(session.master, F9) != len(F9):
             session.fail("incomplete F9 write to the PTY")
@@ -2626,7 +2660,7 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
             not os.path.samestat(original, current)
             or current.st_mtime_ns != original.st_mtime_ns
             or current.st_size != size
-            or original_prefix != b"AB"
+            or original_prefix != b"YB"
             or list(directory.iterdir()) != [path]
         ):
             session.fail("canceled save modified the source or left a temporary file")
@@ -2637,8 +2671,8 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit after saving", expect_exit=True)
         session.finish()
     print(
-        f"PASS: Escape cancels native save staging beyond 4 GiB in {cancel_elapsed:.3f}s "
-        "including PTY settling; a retry retains the edit"
+        f"PASS: one byte is saved in place beyond 4 GiB; Escape cancels native save staging in "
+        f"{cancel_elapsed:.3f}s including PTY settling; a retry retains the edit"
     )
 
 
@@ -5896,7 +5930,7 @@ def previous_block_and_print(binary: Path, directory: Path) -> None:
         assert dump.read_bytes() == (
             b" 00000000:        42 43-44 45      -           -               BCDE          \r\n"
         )
-        session.send(b"\x1b[24;5~", "Open the second argument", expect_output=b"current.bin")
+        session.open_file(b"\x1b[24;5~", "Open the second argument", "current.bin")
         session.send(F4 + F2, "Select Hex on the second file")
         session.send(RIGHT + b"\x1b[1;5Q", "Open Read block at offset one", expect_output=b"Read block")
         session.send(b"\x02" + F1, "Open Read block Help in insertion mode", expect_output=b"[Read block]")
@@ -7041,8 +7075,7 @@ def xor_edit_patterns(binary: Path, directory: Path) -> None:
             session.send(F8, "Apply the retained pattern")
             session.send(ESC, "Discard the second transaction")
             session.expect_file(expected)
-            session.send(b"\x1b[24;5~", "Ctrl+F12 switches to the next argument",
-                         expect_output=other.name.encode())
+            session.open_file(b"\x1b[24;5~", "Ctrl+F12 switches to the next argument", other.name)
             session.send(F3, "Begin editing the second file")
             session.send(F8, "Apply the same session pattern in the next file")
             session.send(F9, "Save the second file", commit_path=other, expect_output=b"Quit")
@@ -7734,13 +7767,13 @@ def file_list_mouse(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "mouse in startup Files and History", start_in_picker=True) as session:
         listing = mouse_click(30, 5)
         session.send(listing * 2, "Open a directory with two clicks", expect_output=b"chosen.bin")
-        session.send(listing * 2, "Open a file with two clicks", expect_output=b"chosen.bin")
+        session.open_file(listing * 2, "Open a file with two clicks", "chosen.bin")
         session.expect_current_frame(b"picked one", "opened file contents were not displayed")
         session.send(F9, "Return to Files", expect_output=b">UP---DIR<")
-        session.send(mouse_click(30, 6) * 2, "Open another file", expect_output=b"zeta.bin")
+        session.open_file(mouse_click(30, 6) * 2, "Open another file", "zeta.bin")
         session.expect_current_frame(b"alternate payload", "alternate file contents were not displayed")
         session.send(b"\x08", "Open History", expect_output=b"Mode  Offset")
-        session.send(listing * 2, "Reopen the earlier file from History", expect_output=b"chosen.bin")
+        session.open_file(listing * 2, "Reopen the earlier file from History", "chosen.bin")
         session.expect_current_frame(b"picked one", "history file contents were not displayed")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
@@ -7752,7 +7785,7 @@ def file_list_mouse(binary: Path, directory: Path) -> None:
         binary, path, "mouse in command-line file selection", additional_files=(argument.name,)
     ) as session:
         session.send(b"\x1b[20;5~", "Open the arguments list", expect_output=b"argument.bin")
-        session.send(mouse_click(39, 5) * 2, "Open the second argument", expect_output=b"argument.bin")
+        session.open_file(mouse_click(39, 5) * 2, "Open the second argument", "argument.bin")
         session.expect_current_frame(b"chosen argument", "argument file contents were not displayed")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
@@ -9688,11 +9721,25 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
             additional_files=additional_files,
         )
 
+    def wait_for_draft(session: PtySession, length: int) -> None:
+        """Wait until the draft has the document that is on the screen.
+
+        The editor draws a new byte first and keeps it for a crash right after.
+        """
+        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
+        while time.monotonic() < deadline:
+            manifests = [item.read_bytes()[32:] for item in records.glob("*.pending")]
+            if len(manifests) == 1 and json.loads(manifests[0])["target_len"] == length:
+                return
+            session.read_available(0.01)
+        session.fail(f"the draft of {length} bytes was not kept")
+
     def kill_before_save() -> None:
         with visit("kill before saving") as session:
             session.send(F3 + b"58" + b"\x02" + b"71", "Replace A by X, then insert q")
             session.wait_for_screen("58 71 42 43-44", "missing staged bytes before SIGKILL")
             session.expect_file(original, mtime_ns=stamp)
+            wait_for_draft(session, len(draft))
             session.crash_editor()
         if len(list(records.glob("*.pending"))) != 1:
             raise SmokeFailure("expected exactly one pre-save recovery manifest")
@@ -9788,6 +9835,7 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
         session.send(words + F3 + b"\t" + END + b"XY", "Overwrite D and append one aligned word")
         session.wait_for_screen("7158 4342 0058 0059", "missing aligned append before kill")
         session.expect_file(draft, mtime_ns=stamp)
+        wait_for_draft(session, 8)
         session.crash_editor()
     # EDITMODE only offers byte tables. Choose Unicode in view, then come
     # back through History to recover the draft with this visit's table.
@@ -9798,7 +9846,7 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
         session.send(ESC, "Keep the draft for the next visit")
         session.send(words, "Select Unicode OEM on the unchanged file")
         session.wait_for_screen("7158 4342 0044", "the source word changed before recovery")
-        session.send(b"\x1b[24;5~", "Visit the second file", expect_output=b"other.bin")
+        session.open_file(b"\x1b[24;5~", "Visit the second file", "other.bin")
         session.send(b"\x1b[23;5~", "Return to the first file through History")
         session.wait_for_screen("Recover pending edits", "missing return offer")
         session.send(b"Y", "Recover the overwritten byte and the new word")
@@ -11557,6 +11605,32 @@ def elf_structure_fixture_bytes() -> bytes:
     return bytes(data)
 
 
+def long_symbol_table_fixture_bytes(symbol_count: int) -> bytes:
+    """ELF64LE object whose symbol table takes long enough to show a window."""
+    names = b"\0.shstrtab\0.strtab\0.symtab\0"
+    strings = b"\0sample\0"
+    table = bytes(24) + struct.pack("<IBBHQQ", 1, 0x11, 0, 0xFFF1, 8, 4) * (symbol_count - 1)
+    data = bytearray(64) + names + strings
+    data += bytes(-len(data) % 8)
+    table_at = len(data)
+    data += table
+    sections_at = len(data)
+    for name, kind, at, size, link, info, align, stride in (
+        (b"", 0, 0, 0, 0, 0, 0, 0),
+        (b".shstrtab", 3, 64, len(names), 0, 0, 1, 0),
+        (b".strtab", 3, 64 + len(names), len(strings), 0, 0, 1, 0),
+        (b".symtab", 2, table_at, len(table), 2, 1, 8, 24),
+    ):
+        data += struct.pack(
+            "<IIQQQQIIQQ", names.index(name), kind, 0, 0, at, size, link, info, align, stride
+        )
+    data[:16] = b"\x7fELF\x02\x01\x01" + bytes(9)
+    struct.pack_into(
+        "<HHIQQQIHHHHHH", data, 16, 1, 62, 1, 0, 0, sections_at, 0, 64, 0, 0, 64, 4, 1
+    )
+    return bytes(data)
+
+
 def compressed_elf_metadata_fixture_bytes() -> bytes:
     """Independent ELF64LE object with compressed linked metadata tables."""
     data = bytearray(0x1B1800)
@@ -11600,9 +11674,8 @@ def compressed_elf_metadata_fixture_bytes() -> bytes:
     strings = strings[:1_649_999]
     strings.append(0)
     strings_size = compressed_blob(0x1000, bytes(strings))
-    # A large but in-budget table keeps the worker observable on fast hosts.
     # Every non-null row is independently valid and points to the same short
-    # string, so successful retry still has a small, deterministic assertion.
+    # string, so the expected name does not depend on the number of rows.
     symbols = bytearray(24 * symbol_count)
     for index in range(1, symbol_count):
         struct.pack_into(
@@ -11691,37 +11764,42 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
             + symbols.stdout.decode("utf-8", "replace")
         )
 
+    # A long inspection shows its window. Escape cancels it there, also when
+    # the key arrives before the window.
+    large = directory / "large-symbol-table.elf"
+    large.write_bytes(long_symbol_table_fixture_bytes(400_000))
+    for early in (True, False):
+        with PtySession(binary, large, "cancel a long symbol inspection", read_only=True) as session:
+            session.send(F8, "Open the ELF header", expect_output=b"File class")
+            if early:
+                session.send(b"n" + ESC, "Cancel before the window", expect_output=b"pending")
+            else:
+                session.send(b"n", "Inspect the symbol tables", require_output=False)
+                session.wait_for_screen("Esc cancels", "the inspection showed no window")
+                session.send(ESC, "Cancel in the window", expect_output=b"pending")
+            session.send(b"n", "Inspect the symbol tables again", expect_output=b"sample")
+            session.send(ESC, "Close Symbols")
+            session.send(ESC, "Close the ELF header")
+            session.send(F10, "Exit the unchanged file", expect_exit=True)
+            session.finish()
+
     with PtySession(
         binary,
         path,
-        "cancel and retry compressed ELF metadata",
+        "browse compressed ELF metadata",
         read_only=True,
         record=record,
-        wait_for_startup=False,
         kitty_keyboard=True,
     ) as session:
-        session.wait_terminal_modes()
-        session.send(
-            KITTY_ESC,
-            "Cancel initial compressed executable inspection",
-            expect_output=b"Executable inspection canceled",
-            action_seconds=5.0,
-        )
         session.send(
             F8,
-            "Retry executable inspection and open the ELF header",
+            "Open the ELF header",
             expect_output=b"File class",
             action_seconds=5.0,
         )
         session.send(
-            b"n" + KITTY_ESC,
-            "Cancel compressed symbol and string table inspection",
-            expect_output=b"pending",
-            action_seconds=5.0,
-        )
-        session.send(
             b"n",
-            "Retry Symbols and recover the expected decoded name",
+            "Open Symbols and find the expected decoded name",
             expect_output=b"sample",
             action_seconds=5.0,
         )
@@ -11848,9 +11926,9 @@ def executable_navigation_return(binary: Path, directory: Path) -> None:
         session.send(SHIFT_F7, "Find the next physical hit inside the selected member", expect_output=b"DatRef")
         expect_offset(session, "macho-search-selected.txt", 0x260)
         session.send(b"+", "Store Hex slot one in the second member")
-        session.send(b"\x1b[24;5~", "Open the other file", expect_output=b"other.bin")
+        session.open_file(b"\x1b[24;5~", "Open the other file", "other.bin")
         # At 80 columns the title cuts a name longer than 15 cells to 14 and a mark, as HIEW 8.63 does.
-        session.send(b"\t", "Restore the Mach-O visit from History", expect_output="navigation.mac\u25ba".encode())
+        session.open_file(b"\t", "Restore the Mach-O visit from History", "navigation.mac\u25ba")
         expect_offset(session, "macho-visit-restored.txt", 0x260)
         session.send(F8, "Inspect the restored member", expect_output=b"I386_ALL")
         session.send(ESC, "Close the restored member's header")

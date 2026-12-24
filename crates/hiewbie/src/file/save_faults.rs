@@ -42,6 +42,8 @@ pub(super) enum Fault {
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     RestoreExchange,
     ReplacedSync,
+    InPlaceWrite,
+    InPlaceSync,
     Reopen,
     Cleanup,
 }
@@ -51,7 +53,9 @@ impl Fault {
         match self {
             Self::StageCreate | Self::Cleanup => io::ErrorKind::PermissionDenied,
             Self::SparseUnsupported => io::ErrorKind::Unsupported,
-            Self::PartialWrite | Self::PendingPublish => io::ErrorKind::StorageFull,
+            Self::PartialWrite | Self::PendingPublish | Self::InPlaceWrite => {
+                io::ErrorKind::StorageFull
+            }
             Self::StageResize => io::ErrorKind::FileTooLarge,
             Self::Replace => io::ErrorKind::ResourceBusy,
             Self::CancelBeforeRename => io::ErrorKind::Interrupted,
@@ -72,6 +76,7 @@ impl Fault {
             | Self::MetadataApply
             | Self::MetadataSync
             | Self::ReplacedSync
+            | Self::InPlaceSync
             | Self::Reopen => io::ErrorKind::Other,
         }
     }
@@ -210,8 +215,18 @@ fn sparse_fallback_requires_a_fresh_dense_confirmation() {
     assert!(hiewbie_windows_metadata::enable_sparse(file.as_handle()).unwrap());
     file.set_len(LARGE).unwrap();
     drop(file);
+    // A small edit goes into the sparse file itself and needs no copy.
     let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0), b"OLD").unwrap();
+    let saved = save_document(&mut document).unwrap();
+    document.rebase(saved);
+    let metadata = fs::metadata(&path).unwrap();
+    assert_eq!(metadata.len(), LARGE);
+    assert!(super::save::source_is_sparse(&metadata));
+
+    // A new length needs a complete replacement.
     document.overwrite(FileOffset::new(0), b"NEW").unwrap();
+    document.truncate(FileOffset::new(LARGE - 1)).unwrap();
     let decline = |doc: &Document<FileSource>, size| {
         with_fault(Fault::SparseUnsupported, || {
             assert!(matches!(
@@ -220,7 +235,7 @@ fn sparse_fallback_requires_a_fresh_dense_confirmation() {
             ));
         });
     };
-    decline(&document, LARGE);
+    decline(&document, LARGE - 1);
     assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     assert_eq!(fs::metadata(&path).unwrap().len(), LARGE);
 
