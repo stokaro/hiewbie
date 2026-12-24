@@ -438,6 +438,11 @@ pub(crate) enum Request {
         #[serde(default)]
         arguments: Vec<String>,
     },
+    /// Decode with the file that the page gave for the `config=` line of this
+    /// decoder.
+    ConfigureDecoder {
+        decoder: String,
+    },
     RunExtensionCommand {
         id: String,
         /// What the user entered, one text for every argument of the initial
@@ -1293,6 +1298,20 @@ struct ArchitectureFrame {
     mode: String,
     title: String,
     profiles: Vec<(String, String)>,
+    /// The file that the decoder needs.
+    file: Option<DecoderFileFrame>,
+}
+
+/// The file of a decoder with a `config=` line.
+#[derive(Debug, Serialize)]
+struct DecoderFileFrame {
+    label: String,
+    limit: usize,
+    /// What the last file describes.
+    title: Option<String>,
+    /// The place of the argument in the list of extensions.
+    extension: usize,
+    argument: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -2340,6 +2359,7 @@ impl<S: ByteSource> Session<S> {
                     ));
                 }
             },
+            Request::ConfigureDecoder { decoder } => return self.configure_decoder(&decoder),
             Request::RunExtensionCommand { id, arguments } => {
                 return self.start_extension_command(&id, arguments);
             }
@@ -4968,6 +4988,7 @@ impl<S: ByteSource> Session<S> {
                     .iter()
                     .map(|profile| (profile.name.to_string(), profile.title.clone()))
                     .collect(),
+                file: self.decoder_file(architecture),
             })
             .collect();
         let machine_decoder = self.editor.machine_decoder().map(|architecture| {
@@ -5192,7 +5213,11 @@ impl<S: ByteSource> Session<S> {
             .editor
             .contributed_architectures()
             .iter()
-            .map(|architecture| architecture.name.to_string())
+            .map(|architecture| {
+                let setup = self.editor.decoder_setup(architecture.name);
+                let title = setup.map_or("", |(setup, _)| &setup.title);
+                format!("{}={title}", architecture.name)
+            })
             .collect();
         let order = format!("{order}|{}", decoders.join(","));
         self.editor.executable().map_or_else(
@@ -9560,6 +9585,80 @@ mod tests {
             assert_eq!(session.editor.cursor(), FileOffset::new(1));
             assert!(!session.editor.document().is_dirty());
         }
+    }
+
+    #[test]
+    fn browser_decodes_with_the_file_that_a_decoder_needs() {
+        const INTEL: &[u8] =
+            include_bytes!("../../../plugins/microcode/profiles/intel-8086.ucode.json");
+        const CONFIGURE: &str = r#"{"action":"configure_decoder","decoder":"microcode.microcode"}"#;
+
+        // A header of one byte, and the cursor on the first word.
+        let mut session = Session::new(MemorySource::new(b"\xee\x78\x90\x16".to_vec()));
+        session.request(Request::Inspect {
+            visible: true,
+            record_page: None,
+        });
+        request(&mut session, CONFIGURE);
+        assert_eq!(
+            session.frame().status,
+            "The decoder does not ask for a file"
+        );
+        session.register_extension(include_bytes!("../../../plugins/microcode/microcode.hxe"));
+        let index = session.frame().extensions.len() - 1;
+        let file = |session: &mut Session<MemorySource>| {
+            let mut architectures = session.frame().analysis.unwrap().architectures;
+            architectures.remove(0).file.unwrap()
+        };
+        let needed = file(&mut session);
+        assert_eq!(needed.label, "Microcode profile");
+        assert_eq!((needed.extension, needed.argument), (index, 0));
+        assert_eq!((needed.limit, needed.title), (60 * 1024, None));
+
+        session
+            .editor
+            .dispatch(Command::Goto(FileOffset::new(1)))
+            .unwrap();
+        let text = |session: &mut Session<MemorySource>| {
+            let lines = session.frame().lines;
+            let row = |line: &Vec<_>| {
+                line.iter()
+                    .map(|cell: &super::Cell| &cell.text[..])
+                    .collect()
+            };
+            lines.iter().map(row).collect::<Vec<String>>().join("\n")
+        };
+        // The decoder says what it needs, and refuses a file without an effect.
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"microcode.microcode"}}"#,
+        );
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let rows = text(&mut session);
+        assert!(
+            rows.contains("microcode.microcode needs a file: Microcode profile"),
+            "{rows}"
+        );
+        request(&mut session, CONFIGURE);
+        assert_eq!(session.frame().status, "Choose a file for the decoder");
+        session.set_extension_file(index, 0, b"{}".to_vec());
+        request(&mut session, CONFIGURE);
+        let refused = session.frame();
+        assert!(refused.request_failed);
+        assert!(
+            refused.status.contains("it has no field \"schema\""),
+            "{}",
+            refused.status
+        );
+        assert_eq!(file(&mut session).title, None);
+
+        session.set_extension_file(index, 0, INTEL.to_vec());
+        request(&mut session, CONFIGURE);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(text(&mut session).contains("SIGMA -> tmpB | CY 8"));
+        assert_eq!(file(&mut session).title.as_deref(), Some("Intel 8086"));
+        assert!(!session.editor.document().is_dirty());
     }
 
     #[test]

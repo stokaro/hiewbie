@@ -533,6 +533,7 @@ fn contributions() -> Contributions {
             }],
             odd: Vec::new(),
             bundle: None,
+            config: None,
         }],
         address_space: None,
     }
@@ -579,6 +580,7 @@ fn request<'a>(
         bytes: &[0; 4],
         endian: Endian::Little,
         count: 2,
+        records: None,
     }
 }
 

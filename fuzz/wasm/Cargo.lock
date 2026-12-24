@@ -209,6 +209,7 @@ dependencies = [
 name = "hiewbie-microcode-profile"
 version = "0.1.0"
 dependencies = [
+ "hiewbie-decoder-guest",
  "hiewbie-strict-json",
 ]
 

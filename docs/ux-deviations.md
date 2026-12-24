@@ -2028,6 +2028,23 @@ checks it at 80×25 and 100×35.
 
 ## DEC-19
 
+**Pending** for [#745](https://github.com/stokaro/hiewbie/issues/745). Load the
+[`microcode` plugin](../plugins/microcode/README.md), open a file with control
+words, go to the first one, press Ctrl+A in Hex, choose `microcode.microcode` and
+press Enter. HIEW 8.63 has no decoder for such code and no decoder that needs a
+file. In hiewbie the CPU row of the Decoder window says `needs a file`, and Enter
+opens the one-line file name window of HIEW with the name of the argument in the
+title, the folder in the lower border and F9 Files. After Enter Decode shows a row
+for each record from the cursor on, with the marks, colors and keys of the other
+plugins ([DEC-17](#dec-17)). Bytes in front of the first record are data rows, as
+is a file without its profile. A file that the plugin does not take gives a red
+window with the reason, and nothing changes. C in the Decoder window enters another
+file. Without a plugin nothing changes.
+[`a_decoder_asks_for_its_file_in_the_file_name_window`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25.
+
+## DEC-20
+
 **Pending** for [#981](https://github.com/stokaro/hiewbie/issues/981). Load the
 [`gameboy` plugin](../plugins/gameboy/README.md) and open a Game Boy cartridge in Hex
 at 80×25. HIEW 8.63 has no SM83 decoder and shows such a file as bytes with file

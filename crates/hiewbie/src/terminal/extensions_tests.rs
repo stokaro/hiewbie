@@ -2827,6 +2827,119 @@ fn a_microcode_listing_leads_to_its_words() {
 }
 
 #[test]
+fn a_decoder_asks_for_its_file_in_the_file_name_window() {
+    use hiewbie_core::instructions::{ContributedName, DecodeMode};
+
+    let plugin = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/microcode");
+    let profile = plugin.join("profiles/intel-8086.ucode.json");
+    let wrong = plugin.join("profiles/intel-8086.bin");
+    let name = ContributedName::parse_architecture("microcode.microcode").unwrap();
+    for (width, height, (left, top)) in [(80, 25, (7, 11)), (100, 35, (17, 16))] {
+        let mut ui = ui(b"\xee\x78\x90\x16\x8f\x88\x0e");
+        load(&mut ui, &plugin.join("microcode.hxe"));
+        key(&mut ui, KeyCode::Esc);
+        ui.dispatch(Command::Goto(FileOffset::new(1)));
+        control(&mut ui, KeyCode::Char('a'));
+        type_text(&mut ui, "7");
+        let listed = screen(&mut ui, width, height);
+        assert!(
+            listed.contains("║ CPU           needs a file ║"),
+            "{listed}"
+        );
+
+        // Enter asks for the file and Esc returns to the list.
+        key(&mut ui, KeyCode::Enter);
+        let asked = screen(&mut ui, width, height);
+        let row = |text: &str, y: usize| -> String {
+            text.lines()
+                .nth(y)
+                .unwrap()
+                .chars()
+                .skip(left)
+                .take(66)
+                .collect()
+        };
+        let title = row(&asked, top);
+        assert!(title.starts_with('╔') && title.ends_with('╗'), "{asked}");
+        assert!(title.contains("═ Microcode profile ═"), "{asked}");
+        assert!(asked.lines().last().unwrap().contains(" 9Files"), "{asked}");
+        key(&mut ui, KeyCode::Esc);
+        assert!(screen(&mut ui, width, height).contains("needs a file ║"));
+        assert_eq!(ui.editor.decode_mode_override(), None);
+
+        // The plugin says why it does not take a file, and any key closes
+        // the reason.
+        key(&mut ui, KeyCode::Enter);
+        type_text(&mut ui, wrong.to_str().unwrap());
+        key(&mut ui, KeyCode::Enter);
+        let refused = screen(&mut ui, width, height);
+        assert!(
+            refused.contains("Invalid JSON: it is not UTF-8"),
+            "{refused}"
+        );
+        type_text(&mut ui, "x");
+        let again = screen(&mut ui, width, height);
+        assert!(row(&again, top + 1).contains("intel-8086.bin░"), "{again}");
+        assert!(ui.editor.decoder_setup(name).is_none());
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Esc);
+
+        // C enters the file too.
+        key(&mut ui, KeyCode::Char('c'));
+        type_text(&mut ui, "no-such-file");
+        key(&mut ui, KeyCode::Enter);
+        assert!(screen(&mut ui, width, height).contains("no such file"));
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::F(6));
+        type_text(&mut ui, profile.to_str().unwrap());
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        let code = screen(&mut ui, width, height);
+        for text in [
+            "789016",
+            "SIGMA -> tmpB | CY 8",
+            "8F880E",
+            "M -> tmpC | UNC 15",
+            "MICR",
+        ] {
+            assert!(code.contains(text), "{text}: {code}");
+        }
+
+        // The list shows what the file describes. Another decoder and back
+        // asks for nothing.
+        for (row, mode) in [
+            ("1", DecodeMode::X86_16),
+            ("7", DecodeMode::Contributed(name)),
+        ] {
+            control(&mut ui, KeyCode::Char('a'));
+            type_text(&mut ui, row);
+            if row == "7" {
+                let listed = screen(&mut ui, width, height);
+                assert!(
+                    listed.contains("║ CPU             Intel 8086 ║"),
+                    "{listed}"
+                );
+            }
+            key(&mut ui, KeyCode::Enter);
+            assert!(ui.dialog.is_none());
+            assert_eq!(ui.editor.decode_context().mode, Some(mode));
+        }
+        // The window proposes the last file.
+        control(&mut ui, KeyCode::Char('a'));
+        type_text(&mut ui, "7c");
+        let proposed = screen(&mut ui, width, height);
+        assert!(
+            row(&proposed, top + 1).contains("intel-8086.ucode.json"),
+            "{proposed}"
+        );
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn a_microcode_listing_has_pages_and_refuses_a_wrong_profile() {
     let mut ui = ui(&[0xa6; 300]);
     let first = microcode(&mut ui, "demo-transfer.ucode.json");

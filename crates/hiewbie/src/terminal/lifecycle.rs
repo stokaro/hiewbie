@@ -20,8 +20,13 @@ use ratatui::crossterm::{
     event,
     terminal::{TerminalSessionStatus, discard_late_input, query_terminal_session_status},
 };
+use ratatui::{CompletedFrame, Frame, Terminal};
 
-use super::input::{InputEvent, ReportedInput};
+use super::{
+    backend::EditorBackend,
+    input::{InputEvent, ReportedInput},
+    typeahead::{Typeahead, Waiting},
+};
 #[cfg(windows)]
 use super::{input::Input, windows_cursor};
 use crate::settings::cursor::{CaretMode, Cursor, CursorShape};
@@ -120,8 +125,7 @@ pub(super) struct TerminalGuard {
     acquired: Vec<Mode>,
     apply: fn(Mode, bool) -> io::Result<()>,
     pub(super) mouse_enabled: bool,
-    keyboard_flush: bool,
-    discard_typeahead: bool,
+    typeahead: Typeahead,
     cursor: Cursor,
     /// Windows Terminal names its session in the environment.
     windows_terminal: bool,
@@ -143,13 +147,6 @@ pub(super) struct TerminalGuard {
     console_state: Option<hiewbie_windows_input::ConsoleState>,
     #[cfg(windows)]
     control: Option<hiewbie_windows_input::ConsoleControl>,
-}
-
-fn discardable_typeahead(event: &InputEvent) -> bool {
-    use ratatui::crossterm::event::{KeyCode, KeyEventKind};
-    matches!(event, InputEvent::Terminal(Event::Key(key)) if key.kind != KeyEventKind::Release
-        && !matches!(key.code, KeyCode::Esc | KeyCode::Modifier(_))
-        && !super::is_control_char(*key, 'c'))
 }
 
 impl TerminalGuard {
@@ -224,8 +221,7 @@ impl TerminalGuard {
             acquired: Vec::new(),
             apply,
             mouse_enabled: false,
-            keyboard_flush: false,
-            discard_typeahead: false,
+            typeahead: Typeahead::default(),
             cursor: Cursor::default(),
             windows_terminal: std::env::var_os("WT_SESSION").is_some(),
             caret: None,
@@ -326,43 +322,59 @@ impl TerminalGuard {
     }
 
     pub(super) fn set_keyboard_flush(&mut self, enabled: bool) {
-        self.keyboard_flush = enabled;
+        self.typeahead.set_flush(enabled);
     }
 
     /// Discard ordinary presses already in the terminal queue once, without
     /// changing the profile's typeahead policy for subsequent input.
     pub(super) fn require_fresh_key(&mut self) {
-        self.discard_typeahead = true;
+        self.typeahead.require_fresh_key();
+    }
+
+    /// Draw a frame that the user answers. Stale keys go before the terminal
+    /// gets it, so a key that follows the visible frame is never one of them.
+    pub(super) fn draw<'terminal, W: io::Write>(
+        &mut self,
+        terminal: &'terminal mut Terminal<EditorBackend<W>>,
+        render: impl FnOnce(&mut Frame<'_>),
+    ) -> io::Result<CompletedFrame<'terminal>> {
+        terminal.try_draw(|frame| {
+            render(frame);
+            self.drop_typeahead()
+        })
+    }
+
+    fn drop_typeahead(&mut self) -> io::Result<()> {
+        let mut typeahead = std::mem::take(&mut self.typeahead);
+        let dropped = typeahead.drop_waiting(|| {
+            let event = self
+                .poll_report_input(Duration::ZERO, false)?
+                .and_then(|input| input.event);
+            Ok(match event {
+                Some(event) => Waiting::Event(event),
+                // Windows can consume a physical key-up record without
+                // producing a logical event while later presses are ready.
+                #[cfg(windows)]
+                None if self.input.has_waiting_records()? => Waiting::Silent,
+                None => Waiting::Empty,
+            })
+        });
+        self.typeahead = typeahead;
+        dropped
     }
 
     pub(super) fn poll_input(&mut self, timeout: Duration) -> io::Result<Option<InputEvent>> {
-        if self.discard_typeahead {
-            for _ in 0..128 {
-                match self
-                    .poll_report_input(Duration::ZERO, false)?
-                    .and_then(|input| input.event)
-                {
-                    Some(event) if discardable_typeahead(&event) => continue,
-                    Some(event) => return Ok(Some(event)),
-                    // Windows can consume a physical key-up record without
-                    // producing a logical event while later presses are ready.
-                    #[cfg(windows)]
-                    None if self.input.has_waiting_records()? => continue,
-                    None => {
-                        self.discard_typeahead = false;
-                        break;
-                    }
-                }
-            }
-            if self.discard_typeahead {
-                return Ok(None);
-            }
+        self.drop_typeahead()?;
+        let event = match self.typeahead.take_kept() {
+            Some(event) => Some(event),
+            None if self.typeahead.is_due() => None,
+            None => self
+                .poll_report_input(timeout, false)?
+                .and_then(|input| input.event),
+        };
+        if let Some(event) = &event {
+            self.typeahead.deliver(event);
         }
-        let event = self
-            .poll_report_input(timeout, false)?
-            .and_then(|input| input.event);
-        self.discard_typeahead =
-            self.keyboard_flush && event.as_ref().is_some_and(discardable_typeahead);
         Ok(event)
     }
 

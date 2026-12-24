@@ -1,17 +1,44 @@
-# Microcode listings
+# Microcode
 
-[microcode.hxe](microcode.hxe) lists the control words of a microprogram in hiewbie.
+[microcode.hxe](microcode.hxe) decodes the control words of a microprogram in hiewbie,
+as rows of Decode or as a listing in a window of its own.
 A profile file says how many bytes a word has and what its bits mean, so one plugin
 serves any machine with words of a fixed size. HIEW 8.63 has nothing like it.
 
 Copy the package into the
 [extension directory](../../docs/commands.md#opening-a-format) or load it with
-**F11 → F2**. Then:
+**F11 → F2**. Open the file with the control words and move the cursor to the first
+word, for example behind a header. The word at the cursor is record 0.
 
-1. Open the file with the control words. Move the cursor to the first word, for
-   example behind a header. The word at the cursor is record 0.
-2. Press **F11** and choose **Disassemble microcode**.
-3. Choose the profile file and run the command.
+## Decode
+
+1. Press **Ctrl+A** and choose `microcode.microcode`. Its CPU row says `needs a file`.
+2. Press **Enter** and enter the path of the profile, or select it with **F9**.
+3. Press **Enter**. Decode shows one row for each word.
+
+```text
+00000000: 789016       SIGMA -> tmpB | CY 8
+00000003: 8F880E       M -> tmpC | UNC 15
+```
+
+If the profile knows where a jump leads, the row has a jump key, and the comment
+has the logical address of the word if the profile knows it. **C** in the Decoder
+window enters another profile and makes the word at the cursor record 0 again. A
+wrong profile changes nothing, and the window says what is wrong. The browser asks
+for the profile when you choose the decoder in **F8 Header**.
+
+Without a terminal, record 0 is at `--offset`:
+
+```sh
+hiewbie --run-extension plugins/microcode/microcode.hxe --contribution decoder \
+  --extension-argument profile=plugins/microcode/profiles/intel-8086.ucode.json \
+  plugins/microcode/profiles/intel-8086.bin
+```
+
+## List
+
+1. Press **F11** and choose **Disassemble microcode**.
+2. Choose the profile file and run the command.
 
 The listing has a row for each record: its file offset, its number, its address if the
 profile knows it, its bytes and the operations that run at the same time.

@@ -528,7 +528,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::SearchNotice(_) => "search notice",
         Dialog::MacroNotLoaded(_) => "macro notice",
         Dialog::OpenAlert { .. } => "open alert",
-        Dialog::StateFile(_) => "state file prompt",
+        Dialog::FileName(_) => "file name prompt",
         Dialog::ReplaceRun(_) => "replace question",
         Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => "not-found notice",
         Dialog::ReferenceMiss => "reference notice",

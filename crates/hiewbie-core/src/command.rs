@@ -1250,6 +1250,32 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.reset_code_window();
     }
 
+    /// Give a decoder with a `config=` line the file that the user chose, and
+    /// decode with it. Record 0 is at the cursor. When the plugin does not
+    /// take the file, everything stays as it was.
+    pub fn configure_decoder(
+        &mut self,
+        name: crate::instructions::ContributedName,
+        file: &[u8],
+    ) -> Result<Effect, Error> {
+        self.refresh_analysis();
+        self.analysis
+            .configure_decoder(name, file, self.cursor)
+            .map_err(Error::Analysis)?;
+        self.dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))))
+    }
+
+    /// What a configured decoder made of the user's file, and the offset of
+    /// record 0. `None` until the decoder has a file.
+    #[must_use]
+    pub fn decoder_setup(
+        &self,
+        name: crate::instructions::ContributedName,
+    ) -> Option<(&crate::instructions::DecoderSetup, FileOffset)> {
+        let (known, setup) = self.analysis.contributed.configured(name)?;
+        Some((setup, known.origin))
+    }
+
     /// The architectures of the loaded extensions, `<plugin>.<decoder>`.
     #[must_use]
     pub fn contributed_architectures(&self) -> &[crate::instructions::ContributedArchitecture] {
@@ -1987,10 +2013,30 @@ impl<S: ByteSource> Editor<S> {
             .row(row.instruction.address, row.instruction.length)
     }
 
+    /// Whether Code can start only at the bundles or the records of its
+    /// instruction set.
+    #[must_use]
+    pub fn has_fixed_rows(&self) -> bool {
+        self.bundle_layout().is_some() || self.record_start(self.cursor).is_some()
+    }
+
+    /// The start of the record with `offset`, in Code with a configured
+    /// decoder.
+    fn record_start(&self, offset: FileOffset) -> Option<FileOffset> {
+        if self.mode != ViewMode::Code {
+            return None;
+        }
+        let records = self.analysis.records(self.decode_context().mode)?;
+        Some(records.row_start(offset))
+    }
+
     /// The start of the slot when one starts at `offset`, otherwise the start
-    /// of the bundle.
+    /// of the bundle. The start of the record with a configured decoder.
     #[must_use]
     pub fn bundle_row_start(&self, offset: FileOffset) -> FileOffset {
+        if let Some(start) = self.record_start(offset) {
+            return start;
+        }
         let start = self.bundle_start(offset);
         let at = (offset.get() - start.get()) as usize;
         let starts = self
@@ -1999,10 +2045,13 @@ impl<S: ByteSource> Editor<S> {
         if starts { offset } else { start }
     }
 
-    /// Where the bundle with the instruction at `offset` starts, for a screen
-    /// that begins there. `offset` without bundles.
+    /// Where the bundle or the record with the instruction at `offset` starts,
+    /// for a screen that begins there. `offset` without them.
     #[must_use]
     pub fn bundle_start(&self, offset: FileOffset) -> FileOffset {
+        if let Some(start) = self.record_start(offset) {
+            return start;
+        }
         let Some(bundle) = self.bundle_layout() else {
             return offset;
         };
@@ -2716,7 +2765,7 @@ impl<S: ByteSource> Editor<S> {
             .analysis
             .contributed
             .architecture(name)
-            .filter(|architecture| architecture.version >= 2)
+            .filter(|architecture| architecture.version >= 2 && architecture.config.is_none())
             .map_or(alignment, |architecture| u64::from(architecture.longest));
         let previous = origin.get().saturating_sub(alignment);
         if longest > alignment {

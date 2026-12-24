@@ -1252,6 +1252,15 @@ def settings_profiles(binary: Path, directory: Path) -> None:
         if entry["offset"] != 5:
             session.fail(f"KbdFlush did not keep precisely one key: {entry}")
 
+    with PtySession(binary, raw, "press each key as soon as the frame of the last one arrives",
+                    editor_options=(config_option, "--state=" + str(state), "--mode=hex")) as session:
+        # A key that follows a visible frame is not typeahead (#1303).
+        for turn in range(60):
+            session.send(LEFT if turn % 2 else RIGHT, f"Fast key {turn + 1} with KbdFlush On",
+                         wait_for_quiet=False)
+        session.send(F10, "Exit after the fast keys", expect_exit=True)
+        session.finish()
+
     with PtySession(binary, raw, "CLI position and decoder have precedence",
                     editor_options=(config_option, "--state=" + str(state), "--mode=code",
                                     "--offset=1", "--arch=auto", "--kbd-flush=off")) as session:

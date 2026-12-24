@@ -40,8 +40,8 @@ pub struct Layout {
 /// Bits of a word that must have a value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Pattern {
-    mask: u64,
-    value: u64,
+    pub(crate) mask: u64,
+    pub(crate) value: u64,
 }
 
 impl Pattern {
@@ -55,11 +55,11 @@ impl Pattern {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Field {
     pub name: String,
     /// Positions in the word, the most significant bit of the field first.
-    bits: Vec<u32>,
+    pub(crate) bits: Vec<u32>,
 }
 
 impl Field {
@@ -73,13 +73,13 @@ impl Field {
 }
 
 /// A name in a row: a fixed one, or the entry of a table for a field.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Name {
     Fixed(String),
     Table { field: usize, table: usize },
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Argument {
     Name(Name),
     Number { field: usize, decimal: bool },
@@ -102,7 +102,7 @@ pub enum TargetKind {
     Call,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum TargetRule {
     /// The field replaces the low bits of the address of the record.
     Low { field: usize },
@@ -118,7 +118,7 @@ impl TargetRule {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct OperationRule {
     pub name: Name,
     pub arguments: Vec<Argument>,
@@ -128,7 +128,7 @@ pub struct OperationRule {
     pub target: Option<(TargetKind, TargetRule)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Rule {
     pub pattern: Pattern,
     pub operations: Vec<OperationRule>,
@@ -137,18 +137,18 @@ pub struct Rule {
 }
 
 /// Records with consecutive logical addresses.
-#[derive(Clone, Copy, Debug)]
-struct Range {
-    record: u64,
-    count: u64,
-    address: u64,
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range {
+    pub(crate) record: u64,
+    pub(crate) count: u64,
+    pub(crate) address: u64,
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Addresses {
     pub bits: u32,
-    map: Vec<Range>,
-    tables: Vec<(String, BTreeMap<u64, u64>)>,
+    pub(crate) map: Vec<Range>,
+    pub(crate) tables: Vec<(String, BTreeMap<u64, u64>)>,
 }
 
 impl Addresses {
@@ -179,7 +179,7 @@ fn single(mut items: impl Iterator<Item = u64>) -> Option<u64> {
     items.all(|item| item == first).then_some(first)
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Profile {
     pub id: String,
     pub revision: String,

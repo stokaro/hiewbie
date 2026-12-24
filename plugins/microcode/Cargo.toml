@@ -1,6 +1,6 @@
 [package]
 name = "hiewbie-microcode"
-description = "Microcode listings from user-supplied architecture profiles for hiewbie"
+description = "Microcode listings and Decode rows from user-supplied architecture profiles for hiewbie"
 version = "1.0.0"
 license = "MIT"
 edition = "2024"
@@ -10,6 +10,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }
 hiewbie-microcode-profile = { path = "../microcode-profile" }
 
 [profile.release]

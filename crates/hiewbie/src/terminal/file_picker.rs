@@ -412,7 +412,7 @@ impl FilePicker {
     ) -> io::Result<Action> {
         let panel = editor.is_some() && super::license::holds_panel(self.held.get());
         guard.set_input_caret(if panel { None } else { self.caret() })?;
-        terminal.draw(|frame| self.render_over(frame, editor))?;
+        guard.draw(terminal, |frame| self.render_over(frame, editor))?;
         let action = loop {
             let event = guard.wait_for_input()?;
             if self.held.track(&event) {

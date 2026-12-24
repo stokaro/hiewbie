@@ -14,9 +14,10 @@ use std::sync::Arc;
 use super::{Analysis, CodeRow, ObjectLink, RAW_ADDRESS_OVERFLOW, retarget};
 use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
-    AddressOperand, BranchTarget, BundleLayout, ContributedArchitecture, ContributedInstruction,
-    ContributedName, CpuProfile, DecodeMode, DecodeRequest, Decoders, MAX_BATCH_INSTRUCTIONS,
-    MAX_ROW_BYTES, MachineFacts, ProfileChoice, StaticTarget, TargetKind, check_batch,
+    AddressOperand, BranchTarget, BundleLayout, Configuration, ContributedArchitecture,
+    ContributedInstruction, ContributedName, CpuProfile, DecodeMode, DecodeRequest, DecoderSetup,
+    Decoders, MAX_BATCH_INSTRUCTIONS, MAX_DECODER_CONFIG_BYTES, MAX_ROW_BYTES, MachineFacts,
+    ProfileChoice, RecordWindow, StaticTarget, TargetKind, check_batch, check_setup,
     contributed_decoded, mapped_data,
 };
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
@@ -79,6 +80,9 @@ pub(crate) struct Contributed {
     /// The choice for the header of the open file, kept until the header or
     /// the loaded plugins change.
     bound: Option<Bound>,
+    /// The files that the user gave to decoders with a `config=` line, one for
+    /// each decoder.
+    configurations: Vec<Configuration>,
 }
 
 impl fmt::Debug for Contributed {
@@ -112,6 +116,54 @@ impl Contributed {
             .find(|architecture| architecture.name == name)
     }
 
+    /// The architecture as it decodes now: a configured one has the size of a
+    /// record as its longest instruction and its alignment.
+    fn effective(&self, name: ContributedName) -> Option<ContributedArchitecture> {
+        let mut architecture = self.architecture(name)?.clone();
+        if let Some((_, setup)) = self.configured(name) {
+            architecture.longest = setup.record;
+            architecture.alignment = setup.record;
+        }
+        Some(architecture)
+    }
+
+    pub(crate) fn configuration(&self, name: ContributedName) -> Option<&Configuration> {
+        self.configurations
+            .iter()
+            .find(|configuration| configuration.decoder == name)
+    }
+
+    /// The configuration of a loaded decoder that took its file.
+    pub(crate) fn configured(
+        &self,
+        name: ContributedName,
+    ) -> Option<(&Configuration, &DecoderSetup)> {
+        self.architecture(name)?.config.as_ref()?;
+        let configuration = self.configuration(name)?;
+        Some((configuration, configuration.setup.as_ref().ok()?))
+    }
+
+    /// Ask the loaded plugin about the file and check its answer.
+    fn setup(&self, name: ContributedName, file: &[u8]) -> Result<DecoderSetup, String> {
+        let architecture = self
+            .architecture(name)
+            .ok_or_else(|| format!("no loaded extension decodes {name}"))?;
+        if architecture.config.is_none() {
+            return Err(format!("{name} takes no file"));
+        }
+        if file.len() > MAX_DECODER_CONFIG_BYTES {
+            return Err("the file has more than 60 KiB".into());
+        }
+        let decoders = self
+            .decoders
+            .as_deref()
+            .ok_or_else(|| format!("no loaded extension decodes {name}"))?;
+        let setup = decoders.configure(architecture, file)?;
+        check_setup(architecture, &setup)
+            .map_err(|problem| format!("invalid decoder reply: {problem}"))?;
+        Ok(setup)
+    }
+
     /// Why the plugin stopped for this document, if it did.
     pub(crate) fn stopped(&self, plugin: &str) -> Option<&str> {
         self.stopped
@@ -125,8 +177,18 @@ impl Contributed {
         if self.architecture(name).is_none() {
             return Some(format!("no loaded extension decodes {name}"));
         }
-        self.stopped(name.plugin())
-            .map(|reason| format!("{} stopped for this document: {reason}", name.plugin()))
+        if let Some(reason) = self.stopped(name.plugin()) {
+            return Some(format!(
+                "{} stopped for this document: {reason}",
+                name.plugin()
+            ));
+        }
+        let label = self.architecture(name)?.config.as_ref()?;
+        match self.configuration(name).map(|known| &known.setup) {
+            None => Some(format!("{name} needs a file: {label}")),
+            Some(Err(reason)) => Some(format!("{name} does not take the file: {reason}")),
+            Some(Ok(_)) => None,
+        }
     }
 
     /// The architecture whose `machine=` line claims the open file.
@@ -305,7 +367,59 @@ impl Analysis {
         state.bound = None;
         // A scan that another set of decoders started cannot continue.
         self.reference_revision = self.reference_revision.saturating_add(1);
+        self.configure_again();
         self.bind_machine();
+    }
+
+    /// Give the loaded plugins the files that the user chose before. Another
+    /// version of a plugin can answer something else.
+    fn configure_again(&mut self) {
+        let state = &mut self.contributed;
+        for index in 0..state.configurations.len() {
+            let (name, file) = {
+                let known = &state.configurations[index];
+                (known.decoder, Arc::clone(&known.file))
+            };
+            if state.architecture(name).is_some() {
+                state.configurations[index].setup = state.setup(name, &file);
+            }
+        }
+    }
+
+    /// Give the decoder the user's file, with record 0 at `origin`. When the
+    /// plugin does not take the file, the previous one stays.
+    pub(crate) fn configure_decoder(
+        &mut self,
+        name: ContributedName,
+        file: &[u8],
+        origin: FileOffset,
+    ) -> Result<(), String> {
+        let state = &mut self.contributed;
+        if let Some(reason) = state.stopped(name.plugin()) {
+            return Err(format!(
+                "{} stopped for this document: {reason}",
+                name.plugin()
+            ));
+        }
+        let setup = state.setup(name, file)?;
+        state.configurations.retain(|known| known.decoder != name);
+        state.configurations.push(Configuration {
+            decoder: name,
+            origin,
+            file: file.into(),
+            setup: Ok(setup),
+        });
+        state.key = None;
+        state.cache.clear();
+        Ok(())
+    }
+
+    /// The configuration of the decoder in `mode`, if it has one.
+    pub(crate) fn records(&self, mode: Option<DecodeMode>) -> Option<&Configuration> {
+        let Some(DecodeMode::Contributed(name)) = mode else {
+            return None;
+        };
+        self.contributed.configured(name).map(|(known, _)| known)
     }
 
     /// Choose the decoder for the machine that the open file declares, or for
@@ -347,7 +461,7 @@ impl Analysis {
         match mode {
             DecodeMode::Contributed(name) => self
                 .contributed
-                .architecture(name)
+                .effective(name)
                 .map_or(1, |architecture| usize::from(architecture.alignment)),
             _ => mode.alignment(),
         }
@@ -380,7 +494,7 @@ impl Analysis {
         name: ContributedName,
     ) -> Result<Vec<CodeRow>, Error> {
         let mode = DecodeMode::Contributed(name);
-        let architecture = self.contributed.architecture(name).cloned();
+        let architecture = self.contributed.effective(name);
         let profile = architecture
             .as_ref()
             .and_then(|architecture| self.contributed_profile(architecture));
@@ -412,6 +526,17 @@ impl Analysis {
             let mut reason = self.contributed.problem(name);
             if reason.is_none() && raw_overflow {
                 reason = Some(RAW_ADDRESS_OVERFLOW.to_owned());
+            }
+            // Bytes in front of record 0 and a start inside a record: the rows
+            // after them start at records again.
+            let records = self.records(Some(mode));
+            let records_room = records.map(|records| records.room(offset));
+            if let Some(records) = records {
+                if records.number(offset).is_none() {
+                    reason.get_or_insert("in front of record 0".into());
+                } else if records.row_start(offset) != offset {
+                    reason.get_or_insert("inside a record".into());
+                }
             }
             // An extension's map shows bytes outside it as data.
             let unmapped = self
@@ -559,7 +684,8 @@ impl Analysis {
                 }
                 Err(reason) => {
                     let mut bytes = [0; MAX_ROW_BYTES];
-                    let wanted = data_room.map_or(alignment, |room| {
+                    let room = data_room.into_iter().chain(records_room).min();
+                    let wanted = room.map_or(alignment, |room| {
                         alignment.min(usize::try_from(room).unwrap_or(usize::MAX))
                     });
                     let wanted = wanted.clamp(1, bytes.len());
@@ -627,7 +753,12 @@ impl Analysis {
         let count = document.read_at(offset, &mut bytes)?;
         bytes.truncate(count);
         let boundary = boundary || count < len;
-        let room = self.context_room(architecture, (offset, address, mapped), map_address);
+        let configured = self.contributed.configured(architecture.name);
+        // A record means the same behind any other one.
+        let room = match configured {
+            Some(_) => 0,
+            None => self.context_room(architecture, (offset, address, mapped), map_address),
+        };
         let mut before = vec![0; room];
         if room > 0
             && document.read_at(FileOffset::new(offset.get() - room as u64), &mut before)? != room
@@ -642,6 +773,10 @@ impl Analysis {
             bytes: &bytes,
             endian,
             count: MAX_BATCH_INSTRUCTIONS,
+            records: configured.map(|(known, setup)| RecordWindow {
+                state: &setup.state,
+                first: known.number(offset).unwrap_or(0),
+            }),
         };
         let plugin = architecture.name.plugin();
         let batch = match self.contributed.batch(&request) {
@@ -718,6 +853,12 @@ impl Analysis {
         if let Some(reason) = self.contributed.stopped(name.plugin()) {
             return Err(stopped(reason.to_owned()));
         }
+        if let Some((_, setup)) = self.contributed.configured(name) {
+            return Err(Error::Analysis(format!(
+                "references are not searched in records of {}",
+                setup.title
+            )));
+        }
         let architecture = self
             .contributed
             .architecture(name)
@@ -782,6 +923,7 @@ impl Analysis {
                         bytes,
                         endian,
                         count,
+                        records: None,
                     })
                     .map_err(stopped)?;
                 // The first instruction has all its bytes. A later one may

@@ -32,6 +32,7 @@ export const manifest = {
   run: { value: '`long`', does: 'A run may take ten minutes instead of ten seconds and must report its progress.', more: `${abi}#long-runs` },
   uses: { value: '`name:version`', does: 'Needs the service of another plugin.', more: `${abi}#services` },
   argument: { value: '`id:kind:label:default`', does: 'Asks for a value before the run. Kinds: `text`, `hex`, `number`, `choice`, `file` and `large-file`. Up to four lines.', more: `${commands}#values-for-a-module` },
+  config: { value: 'the argument that is this file', does: 'The user gives a file that describes the instruction set.', more: `${points}#configured-decoders` },
   http: { value: 'address of a server', does: 'The plugin may ask to send requests to this server. The user decides about each one.', more: `${abi}#requests` },
   link: { value: 'address of a server', does: 'A row can open a page of this server in the web browser, after a question.', more: `${abi}#row-commands` },
   program: { value: 'a command', does: 'The plugin may ask to run this command. The user decides. Not in the browser.', more: `${abi}#programs` },
@@ -58,6 +59,7 @@ export const exports = {
   hiewbie_update: { type: '(events: i32) -> i32', does: 'Draws a view that stays open again after a change.', required: 'for `view=`' },
   hiewbie_decode: { does: 'Decodes the instructions of a window of bytes.', required: 'for `contributes=decoder`', more: `${points}#decoder` },
   hiewbie_profile: { does: 'Chooses the processor from the header of the file.', required: 'optional, for `decoder@2`', more: `${points}#decoder-version-2` },
+  hiewbie_configure: { does: 'Checks the file that describes the instruction set and keeps its short form.', required: 'for a `config=` line', more: `${points}#configured-decoders` },
   hiewbie_map: { does: 'Returns the ranges, banks and vectors of the address space.', required: 'for `contributes=address-map`', more: `${points}#address-map` },
   hiewbie_screen: { does: 'Returns the first screen of F8.', required: 'for `contributes=format-view`', more: `${points}#format-view` },
 };

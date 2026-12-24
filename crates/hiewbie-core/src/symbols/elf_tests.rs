@@ -469,6 +469,7 @@ impl States {
             machines: Vec::new(),
             odd: Vec::new(),
             bundle: None,
+            config: None,
             even: None,
         };
         let mut wide = architecture(0, "mips.mips", 4);

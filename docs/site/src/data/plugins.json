@@ -12,6 +12,7 @@
     "banked-map",
     "chip8-decoder",
     "header-fields",
+    "opcode-table",
     "tile-pixels"
    ]
   },
@@ -505,6 +506,25 @@
    "recordingKilobytes": 434
   },
   {
+   "id": "opcode-table",
+   "name": "Opcode table",
+   "summary": [
+    {
+     "code": "opcode-table"
+    },
+    {
+     "text": " decodes an instruction set that you describe in a text file."
+    }
+   ],
+   "input": "64 KiB from the cursor",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.opcode-table.usage"
+   ],
+   "needs": [],
+   "recordingKilobytes": 315
+  },
+  {
    "id": "pattern-list",
    "name": "Patterns from a file",
    "summary": [
@@ -745,7 +765,7 @@
      "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/microcode/microcode.hxe"
     },
     {
-     "text": " lists the control words of a microprogram in hiewbie."
+     "text": " decodes the control words of a microprogram in hiewbie, as rows of Decode or as a listing in a window of its own."
     }
    ]
   },
@@ -953,6 +973,10 @@
      "path": "examples/plugins/nm-names"
     },
     {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
+    },
+    {
      "id": "pattern-list",
      "path": "examples/plugins/pattern-list"
     },
@@ -1084,6 +1108,10 @@
      "path": "examples/plugins/nm-names"
     },
     {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
+    },
+    {
      "id": "pattern-list",
      "path": "examples/plugins/pattern-list"
     },
@@ -1213,6 +1241,10 @@
     {
      "id": "nm-names",
      "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     },
     {
      "id": "pattern-list",
@@ -1364,6 +1396,10 @@
      "path": "examples/plugins/nm-names"
     },
     {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
+    },
+    {
      "id": "pattern-list",
      "path": "examples/plugins/pattern-list"
     },
@@ -1507,6 +1543,10 @@
      "path": "examples/plugins/header-fields"
     },
     {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
+    },
+    {
      "id": "tile-pixels",
      "path": "examples/plugins/tile-pixels"
     }
@@ -1541,6 +1581,10 @@
     {
      "id": "chip8-decoder",
      "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     }
    ]
   },
@@ -1971,12 +2015,36 @@
      "path": "examples/plugins/nm-names"
     },
     {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
+    },
+    {
      "id": "pattern-list",
      "path": "examples/plugins/pattern-list"
     },
     {
      "id": "pe-checksum",
      "path": "examples/plugins/pe-checksum"
+    }
+   ]
+  },
+  {
+   "key": "config",
+   "value": [
+    {
+     "text": "the argument that is this file"
+    }
+   ],
+   "does": [
+    {
+     "text": "The user gives a file that describes the instruction set."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#configured-decoders",
+   "usedBy": [
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     }
    ]
   },
@@ -2195,6 +2263,10 @@
      "path": "examples/plugins/nm-names"
     },
     {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
+    },
+    {
      "id": "pattern-list",
      "path": "examples/plugins/pattern-list"
     },
@@ -2321,6 +2393,10 @@
     {
      "id": "nm-names",
      "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     },
     {
      "id": "pattern-list",
@@ -2455,6 +2531,10 @@
     {
      "id": "nm-names",
      "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     },
     {
      "id": "pattern-list",
@@ -2723,6 +2803,10 @@
      "path": "examples/plugins/nm-names"
     },
     {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
+    },
+    {
      "id": "pe-checksum",
      "path": "examples/plugins/pe-checksum"
     },
@@ -2845,6 +2929,10 @@
      "path": "examples/plugins/nm-names"
     },
     {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
+    },
+    {
      "id": "pattern-list",
      "path": "examples/plugins/pattern-list"
     },
@@ -2948,6 +3036,10 @@
     {
      "id": "mz-header",
      "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     },
     {
      "id": "pattern-list",
@@ -3056,6 +3148,10 @@
     {
      "id": "nm-names",
      "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     },
     {
      "id": "pattern-list",
@@ -3188,6 +3284,10 @@
     {
      "id": "nm-names",
      "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     },
     {
      "id": "pattern-list",
@@ -3328,6 +3428,10 @@
     {
      "id": "chip8-decoder",
      "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     }
    ]
   },
@@ -3392,6 +3496,33 @@
     {
      "id": "superh",
      "path": "plugins/superh"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_configure",
+   "signature": "hiewbie_configure",
+   "required": [
+    {
+     "text": "for a "
+    },
+    {
+     "code": "config="
+    },
+    {
+     "text": " line"
+    }
+   ],
+   "does": [
+    {
+     "text": "Checks the file that describes the instruction set and keeps its short form."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#configured-decoders",
+   "usedBy": [
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     }
    ]
   },
@@ -3810,6 +3941,10 @@
     {
      "id": "nm-names",
      "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "opcode-table",
+     "path": "examples/plugins/opcode-table"
     },
     {
      "id": "pattern-list",

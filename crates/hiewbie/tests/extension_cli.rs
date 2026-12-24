@@ -739,6 +739,108 @@ fn a_file_for_an_extension_is_named_on_the_command_line() {
 }
 
 #[test]
+fn a_contributed_decoder_reads_the_file_that_it_needs() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/microcode");
+    let module = plugin.join("microcode.hxe");
+    let module = module.to_str().unwrap();
+    // A header of five bytes in front of the words.
+    let words = fs::read(plugin.join("profiles/intel-8086.bin")).unwrap();
+    fs::write(root.join("rom.bin"), [&[0xee; 5], &words[..]].concat()).unwrap();
+    let decode = |options: &[&str]| {
+        let mut arguments = vec!["--run-extension", module, "--contribution", "decoder"];
+        arguments.extend(options);
+        arguments.push("rom.bin");
+        invoke(root, &arguments)
+    };
+    let argument = |name: &str| {
+        let path = plugin.join("profiles").join(name);
+        format!("profile={}", path.to_str().unwrap())
+    };
+    let intel = argument("intel-8086.ucode.json");
+
+    // Record 0 is at the first row.
+    let options = ["--extension-argument", &intel, "--offset", "5", "--count"];
+    let found = report(&decode(&[&options[..], &["1000", "--json"]].concat()));
+    assert_eq!(found["configuration"]["title"], "Intel 8086", "{found}");
+    assert_eq!(found["configuration"]["record_bytes"], 3);
+    assert_eq!(found["end"], "file");
+    let rows = found["instructions"].as_array().unwrap();
+    let vectors = fs::read_to_string(plugin.join("vectors/intel-8086.tsv")).unwrap();
+    let expected: Vec<_> = vectors
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+        .collect();
+    assert_eq!(rows.len(), expected.len());
+    for (index, (row, expected)) in rows.iter().zip(expected).enumerate() {
+        let (_, text) = expected.split_once('\t').unwrap();
+        assert_eq!(row["offset"], (5 + index * 3).to_string(), "{row}");
+        let text = text.strip_prefix("#UNK ; ").unwrap_or(text);
+        assert_eq!(row["text"], text, "{row}");
+    }
+    let printed = decode(&[&options[..], &["1"]].concat());
+    let printed = String::from_utf8(printed.stdout).unwrap();
+    assert!(
+        printed.contains("Profile: Intel 8086, 3 bytes in a record\n"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("  789016  SIGMA -> tmpB | CY 8\n"),
+        "{printed}"
+    );
+
+    let wrong = argument("intel-8086.bin");
+    let missing = argument("missing.json");
+    for (options, reason) in [
+        (
+            &[][..],
+            "the decoder microcode.microcode needs a file: Microcode profile; \
+             give it with --extension-argument profile=FILE",
+        ),
+        (
+            &["--extension-argument", &wrong][..],
+            "the decoder microcode.microcode does not take the file: \
+             Invalid JSON: it is not UTF-8",
+        ),
+        (
+            &["--extension-argument", &missing][..],
+            "Microcode profile: ",
+        ),
+        (
+            &[
+                "--extension-argument",
+                &intel,
+                "--extension-argument",
+                "page=2",
+            ][..],
+            "the decoder microcode.microcode does not read the argument page",
+        ),
+    ] {
+        let error = refusal(&decode(options));
+        assert!(error.contains(reason), "{error}");
+    }
+    // A decoder without a file has no argument.
+    let chip8 = example("chip8-decoder");
+    let error = refusal(&invoke(
+        root,
+        &[
+            "--run-extension",
+            chip8.to_str().unwrap(),
+            "--contribution",
+            "decoder",
+            "--extension-argument",
+            "profile=x",
+            "rom.bin",
+        ],
+    ));
+    assert!(
+        error.contains("the decoder chip8-decoder.chip8 does not read the argument profile"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_profile_file_selects_the_microcode_of_a_listing() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

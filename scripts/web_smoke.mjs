@@ -6168,6 +6168,66 @@ try {
     }
     console.log("PASS: Chromium listed microcode with two profiles the user chose.");
 
+    // The same plugin decodes in Decode. Its architecture asks for the profile, and a wrong file changes nothing.
+    await mode("Hex");
+    await clickLabel("F8 Header");
+    const architecture = 'document.querySelector(\'select[aria-label="Decode architecture"]\')';
+    await poll("the microcode architecture", () => evaluate(
+        `[...${architecture}?.options ?? []].some((option) => option.value === "microcode.microcode")`));
+    await evaluate(`${architecture}.value = "microcode.microcode";
+        ${architecture}.dispatchEvent(new Event("change", { bubbles: true }))`);
+    const chooseDecoderFile = async (label, path) => {
+        await poll("the file of the decoder", async () => (await text("#dialog-title")) === label);
+        await setFileInput("#dialog-form label input", [path]);
+        await submitForm();
+    };
+    await chooseDecoderFile("Microcode profile", romFixture);
+    await poll("the reason of the plugin", async () => (await text('#dialog-form [role="alert"]')).includes("Invalid JSON"));
+    await chooseDecoderFile("Microcode profile", join(microcode, "profiles", "intel-8086.ucode.json"));
+    await poll("the name of the profile", async () => (await text("#dialog-title")) === "Executable inspection"
+        && await evaluate(`${architecture}.selectedOptions[0].textContent === "Microcode: Intel 8086 (microcode.microcode)"`));
+    await key("Escape");
+    await poll("the microcode in Decode", async () => {
+        const rows = await text("#viewport");
+        return rows.includes("SIGMA -> tmpB | CY 8") && rows.includes("M -> tmpC | UNC 15");
+    });
+    console.log("PASS: Chromium decoded microcode in Decode with the profile the user chose.");
+
+    // Another module takes the instruction set from a text file. Record 0 is at the cursor.
+    await writeFile(join(pluginDirectory, "opcode-table.hxe"), await readFile(fileURLToPath(
+        new URL("../examples/plugins/opcode-table/opcode-table.hxe", import.meta.url))));
+    const tableFixture = join(directory, "demo.toy");
+    const tableProgram = Buffer.from("TOY1\x10\x00\x11\x0a\x20\x01\x21\x01\x31\x02\xff\xff\x50\x00", "latin1");
+    const table = join(directory, "toy16.txt");
+    await writeFile(tableFixture, tableProgram);
+    await writeFile(table, ["name Toy 16", "record 2 big", "F000 1000 ldi r{8:4}, {x0:8}",
+        "FF00 2000 add r{4:4}, r{0:4}", "FFF0 2100 dec r{0:4}", "F000 3000 jnz r{8:4}, {@0:8}",
+        "FFFF FFFF halt", ""].join("\n"));
+    await selectFile("#file", tableFixture);
+    await loadPlugin("opcode-table.hxe");
+    await waitStatus("Extension registered");
+    await mode("Hex");
+    await openGoto();
+    await submit("4");
+    await waitPosition("0000000000000004");
+    await clickLabel("F8 Header");
+    await poll("the architecture of the table", () => evaluate(
+        `[...${architecture}?.options ?? []].some((option) => option.value === "opcode-table.table")`));
+    await evaluate(`${architecture}.value = "opcode-table.table";
+        ${architecture}.dispatchEvent(new Event("change", { bubbles: true }))`);
+    await chooseDecoderFile("Opcode table", table);
+    await poll("the name in the table", () => evaluate(
+        `${architecture}?.selectedOptions[0].textContent === "Opcode table: Toy 16 (opcode-table.table)"`));
+    await key("Escape");
+    await poll("the instructions of the table", async () => {
+        const rows = await text("#viewport");
+        return ["ldi r0, 0x0", "add r0, r1", "halt", "#UNK"].every((row) => rows.includes(row));
+    });
+    await key("1");
+    await waitPosition("0000000000000008");
+    assert.deepEqual(await readFile(tableFixture), tableProgram);
+    console.log("PASS: Chromium decoded a toy machine with the table of its instructions.");
+
     // A larger file is read in parts. This one has the highest size there is.
     const diffExample = fileURLToPath(new URL("../examples/plugins/file-diff/", import.meta.url));
     for (const name of ["file-diff.hxe"]) {

@@ -175,7 +175,7 @@ fn wait_for_choice(
 ) -> io::Result<bool> {
     guard.set_input_caret(None)?;
     loop {
-        terminal.draw(&mut draw)?;
+        guard.draw(terminal, &mut draw)?;
         match guard.wait_for_input()? {
             InputEvent::Terminal(Event::Key(key)) => {
                 if let Some(answer) = choice(key) {
