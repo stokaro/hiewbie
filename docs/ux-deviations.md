@@ -4282,7 +4282,7 @@ hiewbie's text; HIEW's was not measured.
 
 ### MAC-09
 
-**Pending** for [#1294](https://github.com/stokaro/hiewbie/issues/1294). Press
+**Approved by the owner on 2026-12-24** for [#1294](https://github.com/stokaro/hiewbie/issues/1294). Press
 F3 in Hex, then Ctrl+Minus. HIEW 8.63 does nothing in an edit. Hiewbie opens
 the list of macros there, because a slot also plays in an edit: the list shows
 what each slot holds and plays any of them with Enter. The edit stays pending.
