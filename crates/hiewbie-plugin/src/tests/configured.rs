@@ -35,6 +35,7 @@ fn contributions() -> Contributions {
             odd: Vec::new(),
             bundle: None,
             config: Some(0),
+            unit: 1,
         }],
         address_space: None,
     }

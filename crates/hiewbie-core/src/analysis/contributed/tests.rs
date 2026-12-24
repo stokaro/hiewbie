@@ -59,6 +59,7 @@ impl Toy {
                 odd: Vec::new(),
                 bundle: None,
                 config: None,
+                unit: 1,
                 even: None,
             }],
             behavior,

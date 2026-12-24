@@ -665,6 +665,9 @@ pub struct DecoderDeclaration {
     /// `config=<decoder>:<argument>`, version 2: the position of the
     /// `argument=` line with the file that the decoder needs.
     pub config: Option<usize>,
+    /// `unit=<decoder>:<bytes>`, version 2: the bytes of one address that the
+    /// user reads and types, 1 without the line.
+    pub unit: u8,
 }
 
 /// An address space: `address-space=<id>:<name>:<address bits>`.
@@ -1342,6 +1345,7 @@ impl AnalysisManifest {
                         .config
                         .and_then(|index| self.arguments.get(index))
                         .map(|argument| argument.label.clone()),
+                    unit: decoder.unit,
                 })
             })
             .collect()
@@ -1559,7 +1563,7 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 31] = [
+const OPTIONAL_LINES: [&str; 32] = [
     "provides",
     "format",
     "contributes",
@@ -1568,6 +1572,7 @@ const OPTIONAL_LINES: [&str; 31] = [
     "machine",
     "odd",
     "bundle",
+    "unit",
     "address-space",
     "code",
     "label",
@@ -2364,7 +2369,7 @@ fn small_number(text: &str) -> Option<u16> {
 
 /// Read the `contributes=` lines and the lines of each declared point, in
 /// this order: `contributes=`, `decoder=`, `cpu=`, `machine=`, `odd=`,
-/// `bundle=`, `address-space=`, `code=`, `label=`.
+/// `bundle=`, `unit=`, `address-space=`, `code=`, `label=`.
 fn parse_contributions<'a>(
     line: &mut Option<&'a str>,
     lines: &mut std::str::Lines<'a>,
@@ -2529,6 +2534,17 @@ fn parse_contributions<'a>(
         parse_bundle(text, &mut contributions.decoders)
             .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
     }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("unit=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        if decoder_version.is_none_or(|version| version < 2) {
+            return Err(manifest_error(&format!(
+                "{named}: a unit= line needs contributes=decoder@2 before it"
+            )));
+        }
+        parse_unit(text, &mut contributions.decoders)
+            .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
+    }
     while let Some(text) = line.and_then(|line| line.strip_prefix("address-space=")) {
         let named = quoted(line.unwrap_or_default());
         *line = lines.next();
@@ -2561,13 +2577,19 @@ fn parse_contributions<'a>(
                 "{named}: a code= line needs an address-space= line before it"
             )));
         };
-        if contributions
+        let Some(decoder) = contributions
             .decoders
             .iter()
-            .all(|decoder| decoder.id != code)
-        {
+            .find(|decoder| decoder.id == code)
+        else {
             return Err(manifest_error(&format!(
                 "{named}: a code= line names the id of a decoder= line"
+            )));
+        };
+        // A map counts in bytes and shows its addresses in them.
+        if decoder.unit != 1 {
+            return Err(manifest_error(&format!(
+                "{named}: a code= line names a decoder without a unit= line"
             )));
         }
         space.code = Some(code.into());
@@ -2743,6 +2765,7 @@ fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String>
         odd: Vec::new(),
         bundle: None,
         config: None,
+        unit: 1,
     })
 }
 
@@ -2775,6 +2798,9 @@ fn parse_config(
     if decoder.config.is_some() {
         return Err("a decoder has one config= line");
     }
+    if decoder.unit != 1 {
+        return Err("a decoder with a config= line has no unit= line");
+    }
     // The file of the user says what these lines would say.
     if !decoder.profiles.is_empty()
         || !decoder.machines.is_empty()
@@ -2784,6 +2810,33 @@ fn parse_config(
         return Err("a decoder with a config= line has no cpu=, machine=, odd= or bundle= line");
     }
     decoder.config = Some(argument);
+    Ok(())
+}
+
+/// Read `<decoder>:<bytes>` and give the decoder addresses of that many bytes.
+fn parse_unit(text: &str, decoders: &mut [DecoderDeclaration]) -> Result<(), &'static str> {
+    let (id, bytes) = text
+        .split_once(':')
+        .ok_or("expected unit=<decoder>:<bytes>")?;
+    let decoder = decoders
+        .iter_mut()
+        .find(|decoder| decoder.id == id)
+        .ok_or("a unit= line names the id of a decoder= line before it")?;
+    if decoder.unit != 1 {
+        return Err("a decoder has one unit= line");
+    }
+    if decoder.bundle.is_some() {
+        return Err("a decoder with a bundle= line has no unit= line");
+    }
+    // The views rewrite the address operands of wider decoders, as bytes.
+    if decoder.address_bits >= 32 {
+        return Err("a decoder with a unit= line has addresses of less than 32 bits");
+    }
+    let unit = small_number(bytes)
+        .and_then(|bytes| u8::try_from(bytes).ok())
+        .filter(|bytes| [2, 4, 8].contains(bytes) && decoder.alignment.is_multiple_of(*bytes))
+        .ok_or("an address unit has 2, 4 or 8 bytes, which divide the alignment")?;
+    decoder.unit = unit;
     Ok(())
 }
 
@@ -4353,7 +4406,7 @@ mod tests {
             ),
             (
                 "reads=image\nbundle=ia64:16:5+41,46+41,87+41\n",
-                "bundle= is there twice, or after a line that it must precede, such as address-space=",
+                "bundle= is there twice, or after a line that it must precede, such as unit=",
             ),
         ] {
             let error = parsed(lines).unwrap_err();
@@ -4554,6 +4607,42 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("needs contributes=decoder@2"), "{error}");
+    }
+
+    #[test]
+    fn a_unit_line_gives_a_decoder_addresses_of_several_bytes() {
+        let toy = "contributes=decoder@2\ndecoder=toy:Toy:4:2:16\n\
+                   decoder=other:Other:4:4:64\n";
+        let manifest = parsed(&format!("{toy}unit=toy:2\n")).unwrap();
+        let architectures = manifest.architectures();
+        assert_eq!(architectures[0].unit, 2);
+        assert_eq!(architectures[1].unit, 1);
+        // The address space counts in units too, so its end is in bytes.
+        assert_eq!(architectures[0].address_end(), Some(0x2_0000));
+
+        let bytes = "an address unit has 2, 4 or 8 bytes";
+        for (line, expected) in [
+            ("unit=toy", "expected unit=<decoder>:<bytes>"),
+            ("unit=missing:2", "a unit= line names the id of a decoder="),
+            ("unit=toy:0", bytes),
+            ("unit=toy:1", bytes),
+            ("unit=toy:3", bytes),
+            ("unit=toy:4", bytes),
+            ("unit=toy:x", bytes),
+            ("unit=other:2", "addresses of less than 32 bits"),
+            ("unit=toy:2\nunit=toy:2", "a decoder has one unit= line"),
+        ] {
+            let error = parsed(&format!("{toy}{line}\n")).unwrap_err();
+            assert!(error.contains(expected), "{line}: {error}");
+        }
+        let version_1 = "contributes=decoder@1\ndecoder=toy:Toy:2:2:16\nunit=toy:2\n";
+        let error = parsed(version_1).unwrap_err();
+        assert!(error.contains("needs contributes=decoder@2"), "{error}");
+        // Code shows a bundle and its slots with byte addresses.
+        let bundle = "contributes=decoder@2\ndecoder=toy:Toy:8:2:64\n\
+                      bundle=toy:8:0+30,30+34\nunit=toy:2\n";
+        let error = parsed(bundle).unwrap_err();
+        assert!(error.contains("a decoder with a bundle= line"), "{error}");
     }
 
     #[test]

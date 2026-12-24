@@ -618,7 +618,11 @@ impl<S: ByteSource> Ui<S> {
             .iter()
             .any(|entry| match entry.anchor.offset {
                 Some(offset) => {
-                    offset < length && self.editor.presentation_address(FileOffset::new(offset)).1
+                    // Not presentation_address, which shows the offset of a
+                    // raw file as an address of a `unit=` decoder.
+                    offset < length
+                        && self.editor.display_base().delta() == 0
+                        && self.editor.view_address(FileOffset::new(offset)).1
                 }
                 None => entry
                     .anchor

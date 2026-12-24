@@ -1989,10 +1989,41 @@ impl<S: ByteSource> Editor<S> {
             (base.apply(offset.get()), false)
         } else {
             let (address, mapped) = self.view_address(offset);
+            if let Some(address) = self.unit_address(address, mapped) {
+                return (i128::from(address), true);
+            }
             let bundle = self.bundle_layout().filter(|_| mapped);
             let address = bundle.map_or(address, |bundle| bundle.slot_address(address));
             (i128::from(address), mapped)
         }
+    }
+
+    /// Bytes of one address of the current decoder as Code shows it and Goto
+    /// and the raw base read it, 1 for all but a decoder with a `unit=` line.
+    #[must_use]
+    pub fn address_unit(&self) -> u64 {
+        self.analysis.address_unit()
+    }
+
+    /// Bytes of one address that the user types: that of the decoder, except
+    /// in Hex and Text of an image or of a map, which show byte addresses.
+    fn typed_unit(&self) -> u64 {
+        let shows_bytes = self.mode != ViewMode::Code
+            && (self.executable().is_some() || self.address_map().is_some());
+        if shows_bytes { 1 } else { self.address_unit() }
+    }
+
+    /// The number that Code shows for the byte address of `view_address`, when
+    /// the decoder counts addresses in units of several bytes. A raw file
+    /// without a base has the offset for its address.
+    #[must_use]
+    pub fn unit_address(&self, address: u64, mapped: bool) -> Option<u64> {
+        let unit = self.address_unit();
+        let shown = self.mode == ViewMode::Code
+            && !self.is_editing()
+            && !self.shows_file_offsets()
+            && (mapped || self.decode_context().raw && self.address_map().is_none());
+        (unit > 1 && shown).then(|| address / unit)
     }
 
     /// The bundles of the code in Code, if the instruction set has any.
@@ -2759,6 +2790,14 @@ impl<S: ByteSource> Editor<S> {
                 }
             }
         }
+        // A position inside a unit of address steps back to its start.
+        let unit = self.analysis.address_unit();
+        if unit > 1
+            && let Ok((address, _)) = self.analysis.address_at(origin)
+            && let past @ 1.. = address.get() % unit
+        {
+            return Ok(FileOffset::new(origin.get().saturating_sub(past)));
+        }
         let mode = DecodeMode::Contributed(name);
         let alignment = self.analysis.step_alignment(mode) as u64;
         let longest = self
@@ -2882,10 +2921,11 @@ impl<S: ByteSource> Editor<S> {
         // reads work independently of the current interpretation.
         if expression.contains("@o") && expression.len() <= calculator::MAX_EXPRESSION_BYTES {
             self.refresh_analysis();
+            let unit = self.typed_unit();
             self.analysis
                 .address_at(self.cursor)
                 .ok()
-                .map(|(address, _)| address.get())
+                .map(|(address, _)| address.get() / unit)
         } else {
             None
         }
@@ -4265,6 +4305,9 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoDotted(value) => {
                 self.refresh_analysis();
+                let value = value
+                    .checked_mul(self.typed_unit())
+                    .ok_or(Error::GotoOutside("the address exceeds 64 bits"))?;
                 let bundle = self.bundle_layout();
                 let value = bundle.map_or(value, |bundle| bundle.row_address(value));
                 let offset = self.analysis.dotted_offset(value, self.document.len())?;

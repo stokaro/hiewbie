@@ -85,6 +85,8 @@ pub struct ReferenceQuery {
     pub thumb_state_relocations: bool,
     mapped_x86_operands: bool,
     marked_x86_data_target: bool,
+    /// Bytes of one address as the decoder of the search names it.
+    address_unit: u64,
     boundaries: ReferenceBoundaries,
     pub(crate) arm_mappings_incomplete: bool,
 }
@@ -154,9 +156,11 @@ impl ReferenceBoundaries {
 
 impl ReferenceQuery {
     pub fn destination_label(self) -> String {
+        // The address as Code shows it, in words for some decoders.
+        let address = self.destination.get() / self.address_unit;
         match self.domain {
-            ReferenceDomain::Raw => format!("raw VA {:X}", self.destination.get()),
-            ReferenceDomain::Preferred => format!("preferred VA {:X}", self.destination.get()),
+            ReferenceDomain::Raw => format!("raw VA {address:X}"),
+            ReferenceDomain::Preferred => format!("preferred VA {address:X}"),
             ReferenceDomain::Dos => format!("DOS load+{:X}", self.destination.get()),
             ReferenceDomain::Com => format!("DOS COM 0000:{:04X}", self.destination.get()),
             ReferenceDomain::Ne => NeAddress::from_packed(self.destination).map_or_else(
@@ -496,6 +500,8 @@ pub(crate) struct ReferenceScan {
     /// at more than one address.
     target_file: FileOffset,
     pointer_width: usize,
+    /// Bytes of one address in data, as in a `unit=` of a decoder.
+    address_unit: u64,
     pub(crate) netware_file_target: Option<FileOffset>,
     pe_import_slots: Option<Arc<[VirtualAddress]>>,
     thumb_state_relocations: bool,
@@ -697,6 +703,7 @@ impl ReferenceScan {
             pointer_width: analysis
                 .contributed_pointer_width(mode)
                 .unwrap_or((mode.bitness() / 8) as usize),
+            address_unit: analysis.address_unit(),
             netware_file_target,
             pe_import_slots: None,
             thumb_state_relocations,
@@ -885,6 +892,7 @@ impl ReferenceScan {
                     ..
                 }
             ),
+            address_unit: self.address_unit,
         }
     }
 
@@ -1435,9 +1443,14 @@ impl ReferenceScan {
         limit: usize,
     ) -> Option<ReferenceHit> {
         let width = self.pointer_width;
+        // Data holds the address as the machine counts it.
+        if !self.target.get().is_multiple_of(self.address_unit) {
+            return None;
+        }
+        let value = self.target.get() / self.address_unit;
         let encoding = match self.endian {
-            Endian::Little => self.target.get().to_le_bytes(),
-            Endian::Big => self.target.get().to_be_bytes(),
+            Endian::Little => value.to_le_bytes(),
+            Endian::Big => value.to_be_bytes(),
         };
         let (needle, remaining) = match self.endian {
             Endian::Little => encoding.split_at(width),

@@ -1026,6 +1026,7 @@ name = "hiewbie-plugin"
 version = "0.1.0"
 dependencies = [
  "hiewbie-core",
+ "hiewbie-decoder-guest",
  "wasmi",
 ]
 

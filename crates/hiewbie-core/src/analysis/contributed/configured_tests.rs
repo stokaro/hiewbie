@@ -39,6 +39,7 @@ impl Words {
                 odd: Vec::new(),
                 bundle: None,
                 config: Some("Word size".into()),
+                unit: 1,
                 even: None,
             }],
             prefix,

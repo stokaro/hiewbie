@@ -711,6 +711,15 @@ fn decode(
     editor
         .dispatch(Command::SetMode(ViewMode::Code))
         .map_err(|error| error.to_string())?;
+    // --offset .VA, the base and --address count in the units of the decoder,
+    // so Code has to use the decoder when they are read.
+    let unit = u64::from(architecture.unit);
+    if unit > 1 {
+        let mode = DecodeMode::Contributed(architecture.name);
+        editor
+            .dispatch(Command::SetDecodeMode(Some(mode)))
+            .map_err(|error| error.to_string())?;
+    }
     startup.apply(editor)?;
     if architecture.version == 1 && editor.endian_override().is_some() {
         return Err(format!(
@@ -751,7 +760,14 @@ fn decode(
     let architecture = &architecture;
     let map = editor.address_map();
     let (address, mapped) = match named.or(contribution.address) {
-        Some(address) => (address.get(), !contribution.positioned),
+        Some(address) => (
+            // From here on addresses count bytes, as the decoder does.
+            address
+                .get()
+                .checked_mul(unit)
+                .ok_or("--address exceeds 64 bits")?,
+            !contribution.positioned,
+        ),
         None => {
             let (address, mapped) = editor.view_address(start);
             if let Some((space, map)) = map
@@ -769,8 +785,10 @@ fn decode(
     };
     if !architecture.contains(address) {
         return Err(format!(
-            "address {address:X} does not fit the {}-bit addresses of {}",
-            architecture.address_bits, architecture.title
+            "address {:X} does not fit the {}-bit addresses of {}",
+            address / unit,
+            architecture.address_bits,
+            architecture.title
         ));
     }
     // An address from the map runs to the end of its range or mirror.
@@ -811,7 +829,7 @@ fn decode(
             return Err("--references needs an address that the file or its map has".into());
         }
         let chosen = contribution.profile.map(CpuProfile::Contributed);
-        let (rows, end) = references(editor, (architecture.name, chosen), address, count)?;
+        let (rows, end) = references(editor, (architecture.name, chosen), address / unit, count)?;
         (None, Some(rows), end)
     } else {
         let (rows, end) = decode_run(
@@ -926,7 +944,7 @@ fn references(
             .ok_or("the file changed while it was searched")?;
         for hit in list.hits() {
             let offset = hit.source.offset;
-            let address = editor.view_address(offset).0;
+            let address = editor.view_address(offset).0 / editor.address_unit();
             let layout = editor.bundle_layout();
             let address = layout.map_or(address, |layout| layout.slot_address(address));
             found.rows.push(ReferenceRow {
@@ -1060,7 +1078,7 @@ fn decode_run(
                 (offset + at as u64, address + at as u64),
                 &bytes[at..next],
                 instruction,
-                architecture.bundle.as_ref(),
+                (architecture.bundle.as_ref(), u64::from(architecture.unit)),
                 exchange,
             ));
             at = next;
@@ -1081,13 +1099,13 @@ impl InstructionRow {
         (offset, address): (u64, u64),
         bytes: &[u8],
         instruction: ContributedInstruction,
-        layout: Option<&BundleLayout>,
+        (layout, unit): (Option<&BundleLayout>, u64),
         exchange: impl Fn(&StaticTarget) -> Option<String>,
     ) -> Self {
         let place = VirtualAddress::new(address);
         let bundle = layout.and_then(|layout| layout.row(place, instruction.length));
         // Code names an instruction by its bundle and the slot.
-        let address = bundle.map_or(address, |bundle| bundle.slot_address());
+        let address = bundle.map_or(address, |bundle| bundle.slot_address()) / unit;
         Self {
             offset: decimal(offset),
             address: decimal(address),
@@ -1117,9 +1135,9 @@ impl InstructionRow {
                 .iter()
                 .map(|target| TargetRow {
                     kind: target.kind.name(),
-                    address: decimal(target.address.get()),
+                    address: decimal(target.address.get() / unit),
                     decoder: exchange(target),
-                    value: target.address.get(),
+                    value: target.address.get() / unit,
                 })
                 .collect(),
             values: (offset, address),

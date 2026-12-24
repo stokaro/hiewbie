@@ -45,7 +45,8 @@ pub(super) struct CodeRows<'a, S: ByteSource> {
     /// The address column shows file offsets, with or without a base.
     file_offsets: bool,
     show_virtual: bool,
-    /// A format, a raw base or an extension's map gives the addresses.
+    /// A format, a raw base, an extension's map or a decoder that counts in
+    /// words gives the addresses.
     addressed: bool,
     pub context: DecodeContext,
     pub editing: bool,
@@ -111,7 +112,10 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             offsets,
             file_offsets: shows_offsets || based,
             show_virtual: !editing && !shows_offsets && !based,
-            addressed: !context.raw || context.base.get() != 0 || editor.address_map().is_some(),
+            addressed: !context.raw
+                || context.base.get() != 0
+                || editor.address_map().is_some()
+                || editor.address_unit() > 1,
             context,
             editing,
             base,
@@ -128,7 +132,10 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
     /// The number in the address column.
     pub(super) fn address(&self, row: &CodeRow) -> i128 {
         self.base.apply(if self.show_virtual {
-            row.instruction.address.get()
+            let address = row.instruction.address.get();
+            self.editor
+                .unit_address(address, row.mapped)
+                .unwrap_or(address)
         } else {
             row.offset.get()
         })

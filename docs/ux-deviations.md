@@ -2117,6 +2117,26 @@ Without the plugin nothing changes. The
 [terminal tests](../crates/hiewbie/src/terminal/gba_tests.rs) check Code and both windows
 at 80×25 and 100×35.
 
+## DEC-23
+
+**Pending** for [#990](https://github.com/stokaro/hiewbie/issues/990). Load the
+[`pic` plugin](../plugins/pic/README.md), open a dump of the program memory of a
+PIC, press Ctrl+A in Hex, move to `pic.p16` or `pic.p18`, select the family with C
+and the word address of the first byte with F4, and press Enter twice. HIEW 8.63
+has no decoder for these processors and shows x86 rows. Hiewbie shows the
+instructions as the data sheets write them, as in `CALL 123h ;PCLATH` and
+`MOVWF 80h,ACCESS`. The rows, colors and keys are those of the
+[`mos6502` plugin](#dec-18). One rule is new and beyond HIEW: the address column,
+the title, the raw base and Goto `.ADDR` count words of two bytes, as the data
+sheets of the PIC16 do, while file offsets and Hex stay bytes; Goto `.ADDR` in Hex
+and Text of an executable, which show byte addresses, takes bytes. The data sheets and
+the tools of the PIC18 write byte addresses, so its addresses here are half of
+theirs; the `unit=` line of the manifest sets the unit of each decoder. Without the
+plugin nothing changes.
+[`code_of_a_pic_shows_word_addresses_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+and `code_of_a_pic18_steps_two_word_instructions_as_one` check it at 80×25 and
+100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

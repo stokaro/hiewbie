@@ -5418,6 +5418,217 @@ fn code_of_a_z80_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn code_of_a_pic_shows_word_addresses_and_follows_calls_and_branches() {
+    // Mid-range words: CALL 4, MOVLW 55h, GOTO 1, BTFSC 3,2, CALL 123h,
+    // GOTO 0, RETURN and one byte of a last word.
+    let image = [
+        4, 0x20, 0x55, 0x30, 1, 0x28, 3, 0x19, 0x23, 0x21, 0, 0x28, 8, 0, 0x23,
+    ];
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/pic/pic.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        let picker = screen(&mut ui, width, height);
+        assert!(picker.contains("pic.p16"), "{picker}");
+        assert!(picker.contains("pic.p18"), "{picker}");
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        let code = screen(&mut ui, width, height);
+        // The addresses are words, and the key of a target is beside it.
+        for row in [
+            "4CALL        4 ;PCLATH --↓1",
+            "2MOVLW       55h",
+            " GOTO        1 ;PCLATH --↑2",
+            " BTFSC       3,2 --↓3",
+            // The file has no word at 123h.
+            "1CALL        123h ;PCLATH",
+            "3GOTO        0 ;PCLATH --↑4",
+            " RETURN",
+            " #TRUNC",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        assert!(
+            line_with(&code, "MOVLW").contains(".00000001: 5530"),
+            "{code}"
+        );
+        for (label, offset) in [('1', 8), ('2', 2), ('3', 10), ('4', 0)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), offset, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+        // Down and Up step by instruction, and Goto takes a word address.
+        key(&mut ui, KeyCode::Down);
+        assert_eq!(ui.editor.cursor().get(), 2);
+        key(&mut ui, KeyCode::Up);
+        assert_eq!(ui.editor.cursor().get(), 0);
+        key(&mut ui, KeyCode::F(5));
+        for character in ".5".chars() {
+            key(&mut ui, KeyCode::Char(character));
+        }
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 10);
+        let code = screen(&mut ui, width, height);
+        assert!(code.lines().next().unwrap().contains(".00000005"), "{code}");
+        key(&mut ui, KeyCode::Backspace);
+        // The list of references names the word, and its GOTO.
+        key(&mut ui, KeyCode::Down);
+        ui.dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        });
+        for _ in 0..8 {
+            ui.editor.step_reference_list(1024).unwrap();
+        }
+        let list = screen(&mut ui, width, height);
+        for marker in ["References to raw VA 1 ", "0000000000000004", "Branch"] {
+            assert!(list.contains(marker), "missing {marker}: {list}");
+        }
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Up);
+        // The base of the first byte is a word address too.
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::F(4));
+        for digit in "100".chars() {
+            key(&mut ui, KeyCode::Char(digit));
+        }
+        key(&mut ui, KeyCode::Enter);
+        let picker = screen(&mut ui, width, height);
+        assert!(line_with(&picker, "Raw base").contains("100"), "{picker}");
+        key(&mut ui, KeyCode::Enter);
+        let code = screen(&mut ui, width, height);
+        assert!(
+            line_with(&code, "MOVLW").contains(".00000101: 5530"),
+            "{code}"
+        );
+        // CALL 4 is now below the file.
+        assert!(
+            line_with(&code, "CALL        4").ends_with(";PCLATH"),
+            "{code}"
+        );
+        key(&mut ui, KeyCode::F(5));
+        for character in ".104".chars() {
+            key(&mut ui, KeyCode::Char(character));
+        }
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 8);
+    }
+}
+
+#[test]
+fn code_of_a_pic18_steps_two_word_instructions_as_one() {
+    // GOTO 4, CALL 6, BRA 0, BTFSS over a two-word GOTO 0, RETURN and a GOTO
+    // whose second word is not in the file.
+    let words: [u16; 10] = [
+        0xef04, 0xf000, 0xec06, 0xf000, 0xd7fb, 0xa080, 0xef00, 0xf000, 0x0012, 0xef00,
+    ];
+    let image: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/pic/pic.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('8'));
+        key(&mut ui, KeyCode::Enter);
+        let code = screen(&mut ui, width, height);
+        for row in [
+            ".00000000: 04EF00F0",
+            ".00000004: FBD7",
+            "BTFSS       80h,0,ACCESS --↓4",
+            // The last GOTO has no second word.
+            ".00000009: 00EF",
+        ] {
+            assert!(code.contains(row), "{row}: {code}");
+        }
+        assert!(line_with(&code, ".00000009").ends_with("#TRUNC"), "{code}");
+        for (label, offset) in [('1', 8), ('2', 12), ('3', 0)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), offset, "{label}");
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+        for offset in [4, 8, 10, 12] {
+            key(&mut ui, KeyCode::Down);
+            assert_eq!(ui.editor.cursor().get(), offset);
+        }
+        for offset in [10, 8, 4, 0] {
+            key(&mut ui, KeyCode::Up);
+            assert_eq!(ui.editor.cursor().get(), offset);
+        }
+    }
+}
+
+#[test]
+fn a_pic_goto_and_names_count_words_only_where_the_views_do() {
+    use isa_images as images;
+
+    let goto = |ui: &mut Ui<MemorySource>, address: &str| {
+        key(ui, KeyCode::F(5));
+        for character in address.chars() {
+            key(ui, KeyCode::Char(character));
+        }
+        key(ui, KeyCode::Enter);
+        ui.editor.cursor().get()
+    };
+    // A raw file has only the addresses of the decoder, so Goto reads words in
+    // Hex too, and Names shifts by offsets as for any raw file.
+    let mut ui = with_decoder(&[0; 16], "plugins/pic/pic.hxe", 0);
+    control(&mut ui, KeyCode::Char('a'));
+    key(&mut ui, KeyCode::Char('7'));
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Char(';'));
+    for character in "here".chars() {
+        key(&mut ui, KeyCode::Char(character));
+    }
+    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::F(12));
+    key(&mut ui, KeyCode::F(6));
+    key(&mut ui, KeyCode::Char('2'));
+    key(&mut ui, KeyCode::Enter);
+    let names = screen(&mut ui, 80, 25);
+    assert!(names.contains("1 names has been shifted"), "{names}");
+    assert_eq!(ui.editor.annotations().entries()[0].anchor.offset, Some(4));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Esc);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    assert_eq!(goto(&mut ui, ".5"), 10);
+
+    // An image shows byte addresses in Hex, and word addresses in Code.
+    let header = images::Header {
+        machine: 204,
+        wide: false,
+        big: false,
+        flags: 0,
+    };
+    let image = images::elf(header, &[0; 16]);
+    let mut ui = with_decoder(&image, "plugins/pic/pic.hxe", images::ELF_OFFSET);
+    control(&mut ui, KeyCode::Char('a'));
+    key(&mut ui, KeyCode::Char('8'));
+    key(&mut ui, KeyCode::Enter);
+    let code = screen(&mut ui, 80, 25);
+    assert!(code.lines().next().unwrap().contains(".00008080"), "{code}");
+    assert_eq!(goto(&mut ui, ".8082"), images::ELF_OFFSET + 4);
+    ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    let hex = screen(&mut ui, 80, 25);
+    assert!(hex.lines().next().unwrap().contains(".00010104"), "{hex}");
+    assert_eq!(goto(&mut ui, ".10108"), images::ELF_OFFSET + 8);
+}
+
+#[test]
+fn a_pic_architecture_needs_its_plugin() {
+    let mut ui = ui(&[0x23, 0x21]);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    control(&mut ui, KeyCode::Char('a'));
+    let picker = screen(&mut ui, 80, 25);
+    assert!(!picker.contains("pic."), "{picker}");
+}
+
+#[test]
 fn superh_code_shows_its_rows_and_follows_calls_and_branches() {
     use isa_images as images;
 
