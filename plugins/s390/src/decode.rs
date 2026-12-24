@@ -186,7 +186,12 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
     }
     .decode(out);
     if known.is_none() {
-        out.unknown(length);
+        // Operation code 00 is kept for an intended operation exception.
+        if bytes[0] == 0 {
+            out.undefined(length);
+        } else {
+            out.unknown(length);
+        }
     }
 }
 

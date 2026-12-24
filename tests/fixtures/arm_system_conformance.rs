@@ -1233,7 +1233,7 @@ pub fn check_breakpoints_and_wide_hints() -> usize {
                 15 => assert!(!row.text.starts_with("bkpt")),
                 _ => {
                     assert_eq!(row.status, DecodeStatus::InvalidEncoding);
-                    assert!(row.text.starts_with("db ") && row.text.contains("AL condition"));
+                    assert!(row.text.starts_with("#UD ; ") && row.text.contains("AL condition"));
                 }
             }
             assert!(row.direct_branch.is_none() && row.address_operand.is_none());
@@ -1446,7 +1446,7 @@ fn assert_exclusive(word: u32, mode: DecodeMode, endian: Endian, valid: bool) {
 }
 
 /// A version without the instruction names the one that has it. Another
-/// refused row starts with its bytes.
+/// refused row starts with its mark.
 fn check_refusal(instruction: &DecodedInstruction) {
     if instruction.status == DecodeStatus::Unsupported {
         assert!(
@@ -1455,7 +1455,7 @@ fn check_refusal(instruction: &DecodedInstruction) {
             instruction.text
         );
     } else {
-        assert!(instruction.text.starts_with("db "), "{}", instruction.text);
+        assert!(instruction.text.starts_with('#'), "{}", instruction.text);
     }
 }
 

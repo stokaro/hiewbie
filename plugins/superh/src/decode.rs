@@ -1,7 +1,7 @@
 //! SuperH instructions in the syntax of GNU objdump, written from the Renesas
 //! software manuals of the SH-2A, SH-3, SH3-DSP and SH-4A.
 
-use hiewbie_decoder_guest::{Code, Instruction, Kind, Role};
+use hiewbie_decoder_guest::{Code, Instruction, Kind, Role, Slot};
 
 // The paths also hold where another crate includes this file.
 #[path = "dsp.rs"]
@@ -98,8 +98,9 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
     } else {
         row.out.truncated(code.bytes.len());
     }
+    // `bt.s` and `bf.s` run the slot also when they are not taken.
     if slot {
-        out.in_slot();
+        out.in_slot(Slot::Always);
     }
 }
 
@@ -162,7 +163,12 @@ impl Row<'_> {
     fn short(&mut self, processor: u16) {
         // The SH-2A has 32-bit instructions in place of these.
         let Some(&(_, _, name, operands, _)) = find(self.unit, processor) else {
-            return self.out.unknown(2);
+            // The manuals name this code as the undefined instruction.
+            return if self.unit == 0xfffd {
+                self.out.undefined(2)
+            } else {
+                self.out.unknown(2)
+            };
         };
         self.out.start(2, name);
         self.operands(operands);

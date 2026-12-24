@@ -1648,9 +1648,13 @@ and
 [`the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 check it at 80×25 and 100×35.
 
-The owner also asked for `; delay slot (conditional)` where the slot runs only
-when the branch is taken, as after a MIPS branch-likely instruction or a SPARC
-branch with the annul bit. Hiewbie does not show it yet ([#1248](https://github.com/stokaro/hiewbie/issues/1248)).
+A slot that runs only when the branch is taken has the comment
+`; delay slot (conditional)`, as the owner asked ([#1248](https://github.com/stokaro/hiewbie/issues/1248)):
+after a MIPS branch-likely instruction and after a SPARC conditional branch with
+the annul bit. The decoder says so in its record, and the comment does not
+depend on whether the branch is on the screen. There is no setting for it.
+[`a_slot_that_needs_a_taken_branch_is_conditional`](../crates/hiewbie-plugin/src/tests/isa.rs)
+checks it.
 
 ## DEC-04
 
@@ -1833,7 +1837,7 @@ for every architecture. HIEW 8.63 differs in each of them.
 
 | Case | HIEW 8.63 | Decision | State |
 | --- | --- | --- | --- |
-| Bytes that are not an instruction | `#UD` | `#UD` when the architecture forbids it, `#UNK` when the decoder does not know it, `#TRUNC` when bytes are missing | [#1246](https://github.com/stokaro/hiewbie/issues/1246) |
+| Bytes that are not an instruction | `#UD` | `#UD` when the architecture forbids it, `#UNK` when the decoder does not know it, `#TRUNC` when bytes are missing | Done in [#1246](https://github.com/stokaro/hiewbie/issues/1246); see below |
 | Columns at 80 cells | Fixed, without room for some keys | Fixed for a terminal width, with room for a key; cut bytes end with `…` | [#1247](https://github.com/stokaro/hiewbie/issues/1247) |
 | Call through memory, call of an import | No key | A key to the cell with the address, with its own mark | The key is there, the mark is [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
 | Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file | Done; its place in the row is [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
@@ -1841,6 +1845,18 @@ for every architecture. HIEW 8.63 differs in each of them.
 | Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | The name is accepted; the rest is [#1254](https://github.com/stokaro/hiewbie/issues/1254) |
 | Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | [#1255](https://github.com/stokaro/hiewbie/issues/1255) |
 | Several export names for one address | The last name in the table, or the name of another function | The first name in lexical order | Done |
+
+The marks for bytes that are not an instruction are the same for every decoder,
+built-in or from a plugin, in Code, in the browser, in copied text and in
+`--disassemble`. x86 rows for which HIEW shows `#UD`, `#UD(64)` or `#UD(lock)`
+keep its text. AArch64, and a plugin that cannot tell a reserved encoding from
+one that it lacks, use `#UNK`. A reason follows as a comment, as in
+`#UD ; undocumented` for a NES opcode. Two kinds of rows keep their own text: an
+ARM instruction of another version says which version it needs, and an x87
+encoding that only some processors have keeps its bytes and the note of the
+[CPU catalog](cpu-encodings.md).
+[`bytes_that_are_not_an_instruction_have_the_mark_of_their_reason`](../crates/hiewbie-plugin/src/tests/isa.rs)
+checks the plugins.
 
 ## EXT-01
 

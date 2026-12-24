@@ -9,6 +9,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use super::DelaySlot;
 use crate::formats::{Endian, VirtualAddress};
 
 /// Characters of a contributed name: a plugin id of up to 32 characters and
@@ -372,6 +373,9 @@ impl ContributedArchitecture {
 pub enum ContributedStatus {
     /// `ok`: a decoded instruction.
     Decoded,
+    /// `undefined`: an encoding that the architecture leaves undefined or
+    /// makes invalid.
+    Undefined,
     /// `unknown`: bytes the decoder does not know.
     Unknown,
     /// `truncated`: an instruction that the window ends inside.
@@ -381,15 +385,34 @@ pub enum ContributedStatus {
 }
 
 impl ContributedStatus {
-    pub const ALL: [Self; 4] = [Self::Decoded, Self::Unknown, Self::Truncated, Self::Data];
+    pub const ALL: [Self; 5] = [
+        Self::Decoded,
+        Self::Undefined,
+        Self::Unknown,
+        Self::Truncated,
+        Self::Data,
+    ];
 
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Decoded => "ok",
+            Self::Undefined => "undefined",
             Self::Unknown => "unknown",
             Self::Truncated => "truncated",
             Self::Data => "data",
+        }
+    }
+}
+
+impl From<ContributedStatus> for super::DecodeStatus {
+    fn from(status: ContributedStatus) -> Self {
+        match status {
+            ContributedStatus::Decoded => Self::Decoded,
+            ContributedStatus::Undefined => Self::InvalidEncoding,
+            ContributedStatus::Unknown => Self::Unknown,
+            ContributedStatus::Truncated => Self::Truncated,
+            ContributedStatus::Data => Self::Data,
         }
     }
 }
@@ -532,10 +555,11 @@ pub enum ProfileChoice {
 pub struct ContributedInstruction {
     pub length: usize,
     pub status: ContributedStatus,
-    /// Empty only when the status is not `ok`; the host then shows the bytes.
+    /// The instruction, or what the bytes are when the status is `data`. For
+    /// the other statuses it is an optional reason behind the host's mark.
     pub text: String,
-    /// The instruction runs before the branch in front of it takes effect.
-    pub delay_slot: bool,
+    /// The instruction is in the delay slot of the branch in front of it.
+    pub delay_slot: Option<DelaySlot>,
     pub operands: Vec<OperandSpan>,
     pub targets: Vec<StaticTarget>,
 }
@@ -591,27 +615,18 @@ pub(crate) fn decoded(
     contributed: &ContributedInstruction,
 ) -> super::DecodedInstruction {
     let bytes = &bytes[..contributed.length.min(bytes.len())];
-    let status = match contributed.status {
-        ContributedStatus::Decoded => super::DecodeStatus::Decoded,
-        ContributedStatus::Unknown => super::DecodeStatus::Unknown,
-        ContributedStatus::Truncated => super::DecodeStatus::Truncated,
-        ContributedStatus::Data => super::DecodeStatus::Data,
+    let status = super::DecodeStatus::from(contributed.status);
+    let row = if contributed.text.is_empty() || status.mark().is_some() {
+        super::fallback_with_reason(bytes, address, status, &contributed.text)
+    } else {
+        super::DecodedInstruction {
+            operand_spans: contributed.operands.clone(),
+            ..super::instruction(bytes, address, contributed.text.clone(), status, None)
+        }
     };
-    if contributed.text.is_empty() {
-        let reason = match contributed.status {
-            ContributedStatus::Decoded | ContributedStatus::Data => "",
-            ContributedStatus::Unknown => "unknown to the extension",
-            ContributedStatus::Truncated => "truncated instruction",
-        };
-        return super::DecodedInstruction {
-            delay_slot: contributed.delay_slot,
-            ..super::fallback_with_reason(bytes, address, status, reason)
-        };
-    }
     super::DecodedInstruction {
         delay_slot: contributed.delay_slot,
-        operand_spans: contributed.operands.clone(),
-        ..super::instruction(bytes, address, contributed.text.clone(), status, None)
+        ..row
     }
 }
 
@@ -634,7 +649,7 @@ pub fn check_batch(
     }
     let longest = usize::from(request.architecture.longest);
     let mut consumed = 0usize;
-    if request.before.is_empty() && instructions[0].delay_slot {
+    if request.before.is_empty() && instructions[0].delay_slot.is_some() {
         return Err("a delay slot has no instruction before it");
     }
     for instruction in instructions {
@@ -664,13 +679,13 @@ fn check_instruction(
     if instruction.status == ContributedStatus::Decoded && instruction.text.is_empty() {
         return Err("a decoded instruction needs text");
     }
-    if instruction.delay_slot
+    if instruction.delay_slot.is_some()
         && !matches!(
             instruction.status,
-            ContributedStatus::Decoded | ContributedStatus::Unknown
+            ContributedStatus::Decoded | ContributedStatus::Undefined | ContributedStatus::Unknown
         )
     {
-        return Err("only an ok or unknown instruction can be a delay slot");
+        return Err("only an ok, undefined or unknown instruction can be a delay slot");
     }
     if instruction.operands.len() > MAX_OPERAND_SPANS {
         return Err("an instruction has more than 16 operand spans");
@@ -721,7 +736,7 @@ mod tests {
             length,
             status: ContributedStatus::Decoded,
             text: text.into(),
-            delay_slot: false,
+            delay_slot: None,
             operands: Vec::new(),
             targets: Vec::new(),
         }

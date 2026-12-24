@@ -5163,7 +5163,12 @@ fn sparc_code_marks_delay_slots_and_follows_calls_and_branches() {
             "2call       .000010128 --↓1",
             " mov         5,%o0 ; delay slot",
             " bne,a      .000010100 --↑2",
-            " inc         %o0 ; delay slot",
+            // At 80 columns the edge of the screen cuts the comment.
+            if width == 80 {
+                " inc         %o0 ; delay slot (conditi"
+            } else {
+                " inc         %o0 ; delay slot (conditional)"
+            },
             " be         .000010128 --↓1",
             " nop ; delay slot",
             // The annul bit of a branch that is always taken removes the slot.

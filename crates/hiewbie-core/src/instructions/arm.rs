@@ -1340,14 +1340,6 @@ fn decode_aarch64_inner(
         Err(a64::DecodeError::ExhaustedInput) => {
             return fallback(bytes, address, mode, DecodeStatus::Truncated);
         }
-        Err(a64::DecodeError::IncompleteDecoder) => {
-            return fallback_with_reason(
-                bytes,
-                address,
-                DecodeStatus::Unsupported,
-                "encoding class unimplemented by AArch64 decoder",
-            );
-        }
         Err(_) => return fallback(bytes, address, mode, DecodeStatus::Unknown),
     };
 

@@ -245,7 +245,7 @@ impl Decoders for ToyCpu {
                 text: name.into(),
                 operands: Vec::new(),
                 targets,
-                delay_slot: false,
+                delay_slot: None,
             });
             bytes = rest;
         }

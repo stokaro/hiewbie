@@ -1,7 +1,7 @@
 //! MIPS instructions in the syntax of GNU objdump: the 32-bit encodings of
 //! MIPS I to V, MIPS32 and MIPS64, MIPS16e, and microMIPS.
 
-use hiewbie_decoder_guest::{Code, Instruction, Kind, Role};
+use hiewbie_decoder_guest::{Code, Instruction, Kind, Role, Slot};
 
 // The paths also hold where another crate includes this file.
 #[path = "classic.rs"]
@@ -139,7 +139,12 @@ pub fn mips(code: &Code<'_>, out: &mut Instruction) {
         out,
     };
     if row.classic().is_none() {
-        out.unknown(4);
+        // A row without a name is an encoding that the manual reserves.
+        if find(classic::rows(word), word, isa).is_some_and(|row| row.2.is_empty()) {
+            out.undefined(4);
+        } else {
+            out.unknown(4);
+        }
     }
     let previous = code.before.last_chunk::<4>().map(|bytes| {
         if code.big_endian {
@@ -148,14 +153,18 @@ pub fn mips(code: &Code<'_>, out: &mut Instruction) {
             u32::from_le_bytes(*bytes)
         }
     });
-    if previous.is_some_and(|word| delays(classic::rows(word), word, isa)) {
-        out.in_slot();
+    if let Some(slot) = previous.and_then(|word| delays(classic::rows(word), word, isa)) {
+        out.in_slot(slot);
     }
 }
 
-/// Whether the instruction `word` has a delay slot.
-fn delays(rows: &'static [classic::Row], word: u32, isa: u16) -> bool {
-    find(rows, word, isa).is_some_and(|row| row.2.starts_with('!'))
+/// The delay slot of the instruction `word`.
+fn delays(rows: &'static [classic::Row], word: u32, isa: u16) -> Option<Slot> {
+    match find(rows, word, isa)?.2.as_bytes().first()? {
+        b'!' => Some(Slot::Always),
+        b'?' => Some(Slot::Conditional),
+        _ => None,
+    }
 }
 
 pub fn micromips(code: &Code<'_>, out: &mut Instruction) {
@@ -190,7 +199,7 @@ pub fn micromips(code: &Code<'_>, out: &mut Instruction) {
     let (first, second) = previous(code);
     let long = first.zip(second).is_some_and(|(high, low)| {
         let word = high << 16 | low;
-        !micro16::is_short(high) && delays(micro::rows(word), word, isa)
+        !micro16::is_short(high) && delays(micro::rows(word), word, isa).is_some()
     });
     let short = second.is_some_and(|half| micro16::is_short(half) && micro16::delays(half));
     let slot = match code.previous {
@@ -198,8 +207,9 @@ pub fn micromips(code: &Code<'_>, out: &mut Instruction) {
         Some(2) => short,
         _ => long || short,
     };
+    // Neither microMIPS nor MIPS16e has branch-likely instructions.
     if slot {
-        out.in_slot();
+        out.in_slot(Slot::Always);
     }
 }
 
@@ -243,7 +253,7 @@ pub fn mips16(code: &Code<'_>, out: &mut Instruction) {
         out.unknown(if long { 4 } else { 2 });
     }
     if slot {
-        out.in_slot();
+        out.in_slot(Slot::Always);
     }
 }
 
@@ -340,7 +350,7 @@ impl Row<'_, '_> {
     }
 
     fn write(&mut self, row: &classic::Row) -> Known {
-        let name = row.2.strip_prefix('!').unwrap_or(row.2);
+        let name = row.2.trim_start_matches(['!', '?']);
         if name.is_empty() {
             return None;
         }

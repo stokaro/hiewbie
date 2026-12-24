@@ -46,9 +46,9 @@ COSMAC VIP profile, Code shows:
 | 206 | `6108` | `LD V1, #08` |
 | 208 | `D015` | `DRW V0, V1, #5` |
 | 20A | `120A` | `JP #20A` |
-| 20C | `F090` | `unknown: db 0xf0, 0x90` |
+| 20C | `F090` | `#UNK` |
 | 20E | `9090` | `SNE V0, V9` |
-| 210 | `F0` | `truncated: db 0xf0` |
+| 210 | `F0` | `#TRUNC` |
 
 The native editor puts the operands in a column, as for x86 and ARM. The last
 five bytes are the sprite, so their rows are not real instructions.

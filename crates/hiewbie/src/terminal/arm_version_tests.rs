@@ -87,7 +87,7 @@ fn the_decoder_window_steps_through_the_versions_shown_in_the_title() {
                         if supports(ArmRevision::V7) {
                             "5FF07FF5                       dmb         sy"
                         } else if revision == Some(ArmRevision::V4T) {
-                            "5FF07FF5                       db 0x5f, 0xf0, 0x7f, 0xf5 ;"
+                            "5FF07FF5                       #UD ;"
                         } else {
                             "5FF07FF5                       unsupported: requires ARMv7"
                         },
@@ -124,7 +124,7 @@ fn rows_outside_a_version_keep_hiew_columns_and_fit_80_columns() {
         (
             0xe133_900e,
             "teq         r3,lr ; UNPREDICTABLE",
-            "db 0x0e, 0x90, 0x33, 0xe1 ; A32 test",
+            "#UD ; A32 test",
         ),
         (
             0xe301_20ff,
@@ -164,7 +164,7 @@ fn rows_outside_a_version_keep_hiew_columns_and_fit_80_columns() {
             for (row, (_, old, new)) in rows.iter().zip(words) {
                 let expected = [old, new][column];
                 let text = row[31..].trim_end();
-                if expected.starts_with("db ") {
+                if expected.starts_with("#UD ; ") {
                     assert!(text.starts_with(expected), "{width} {revision}: {text}");
                 } else {
                     assert_eq!(text, expected, "{width} {revision}");

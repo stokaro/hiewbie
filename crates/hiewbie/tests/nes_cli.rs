@@ -171,7 +171,7 @@ fn undocumented_opcodes_are_a_choice_of_the_disassembly() {
         "--count",
         "2",
     ]);
-    assert!(rows.contains("unstable opcode"), "{rows}");
+    assert!(rows.contains("#UD ; unstable opcode"), "{rows}");
 }
 
 #[test]

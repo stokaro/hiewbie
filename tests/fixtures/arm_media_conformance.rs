@@ -416,7 +416,7 @@ fn assert_row(row: &DecodedInstruction, bytes: &[u8], status: DecodeStatus, text
     assert_eq!(row.bytes(), bytes);
     assert!(row.direct_branch.is_none() && row.address_operand.is_none());
     if status == DecodeStatus::InvalidEncoding {
-        assert!(row.text.starts_with("db "), "{row:?}");
+        assert!(row.text.starts_with("#UD"), "{row:?}");
     }
     if status == DecodeStatus::Decoded
         && let Some(text) = text

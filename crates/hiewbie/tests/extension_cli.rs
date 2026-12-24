@@ -1744,7 +1744,7 @@ fn the_header_of_a_file_selects_the_decoder_and_its_profile() {
     // The flags of this file name the base profile, and --cpu wins.
     let base = &["--offset", "10E", "--count", "1"];
     assert!(text("base.elf", base).contains("Profile: Toy base (toy-machine.toy.base), from"));
-    assert!(text("base.elf", base).contains("  unknown\n"));
+    assert!(text("base.elf", base).contains("  #UNK\n"));
     let chosen = text(
         "base.elf",
         &[base, &["--cpu", "toy-machine.toy.extended"][..]].concat(),
@@ -2810,7 +2810,7 @@ fn sparc_files_decode_headless_with_the_profile_of_their_header() {
             "  call 0x10128  -> call 0000000000010128\n",
             "  mov 5,%o0 ; delay slot\n",
             "  bne,a 0x10100  -> branch 0000000000010100\n",
-            "  inc %o0 ; delay slot\n",
+            "  inc %o0 ; delay slot (conditional)\n",
             "  b,a 0x10100  -> jump 0000000000010100\n",
             "  sethi %hi(0x12345400),%g1\n",
             mulx,

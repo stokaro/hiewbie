@@ -136,10 +136,10 @@ form without a qualification claim.
 | SME2, SME2.1, and SME_LUTv2 lookup tables | `LUTI2` and `LUTI4` using ZT0, including consecutive and strided destinations, plus `LDR`, `STR`, `MOVT`, and `ZERO` for ZT0 | Execution depends on streaming, ZA, and debug state |
 | FEAT_LUT vector lookup tables | Advanced SIMD and SVE `LUTI2` and `LUTI4` using one or two vector table registers | SVE availability depends on the processor feature set and selected execution mode. The halfword `LUTI4` single-table form additionally needs a vector length of at least 256 bits |
 
-Unknown/reserved words preserve bytes and advance by four. When the backend
-reports an unimplemented encoding class, the status is `Unsupported`
-with the encoding-class reason. Incomplete words preserve one to three bytes
-and report `Truncated`. The existing repository decoder and the in-tree paths
+Unknown/reserved words preserve bytes and advance by four. Code shows them as
+`#UNK`, also for an encoding class that the backend does not implement, because
+the backend does not tell a reserved word from one that it lacks. Incomplete
+words preserve one to three bytes and show `#TRUNC`. The existing repository decoder and the in-tree paths
 each have bounded output.
 
 ## Armv8.0-A baseline inventory

@@ -2,7 +2,7 @@
 //! synthetic instructions, written from The SPARC Architecture Manual,
 //! versions 8 and 9.
 
-use hiewbie_decoder_guest::{Code, Instruction, Kind, Role};
+use hiewbie_decoder_guest::{Code, Instruction, Kind, Role, Slot};
 
 // The paths also hold where another crate includes this file.
 #[path = "names.rs"]
@@ -52,25 +52,30 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
         .before
         .last_chunk()
         .map(|bytes| u32::from_be_bytes(*bytes));
-    if previous.is_some_and(|word| delays(word, isa)) {
-        out.in_slot();
+    if let Some(slot) = previous.and_then(|word| delays(word, isa)) {
+        out.in_slot(slot);
     }
 }
 
-/// Whether the instruction `word` has a delay slot. A branch that is always or
-/// never taken skips the slot when it has the annul bit.
-fn delays(word: u32, isa: u8) -> bool {
-    match word >> 30 {
+/// The delay slot of the instruction `word`. With the annul bit a conditional
+/// branch runs the slot only when it is taken, and a branch that is always or
+/// never taken skips it.
+fn delays(word: u32, isa: u8) -> Option<Slot> {
+    let conditional = match word >> 30 {
         0 => match bits(word, 22, 3) {
-            1 | 5 if isa == V8 => false,
-            1 | 2 | 5 | 6 => bits(word, 29, 1) == 0 || bits(word, 25, 3) != 0,
-            3 if isa != V8 => bits(word, 28, 1) == 0 && bits(word, 25, 2) != 0,
-            7 if isa == V8 => bits(word, 29, 1) == 0 || bits(word, 25, 3) != 0,
-            _ => false,
+            1 | 2 | 5 | 6 if isa != V8 => bits(word, 25, 3) != 0,
+            2 | 6 | 7 if isa == V8 => bits(word, 25, 3) != 0,
+            3 if isa != V8 && bits(word, 28, 1) == 0 && bits(word, 25, 2) != 0 => true,
+            _ => return None,
         },
-        1 => true,
-        2 => matches!(bits(word, 19, 6), 0x38 | 0x39),
-        _ => false,
+        1 => return Some(Slot::Always),
+        2 if matches!(bits(word, 19, 6), 0x38 | 0x39) => return Some(Slot::Always),
+        _ => return None,
+    };
+    match (bits(word, 29, 1) != 0, conditional) {
+        (false, _) => Some(Slot::Always),
+        (true, true) => Some(Slot::Conditional),
+        (true, false) => None,
     }
 }
 

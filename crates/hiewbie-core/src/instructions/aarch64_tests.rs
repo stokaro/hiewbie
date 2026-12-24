@@ -108,41 +108,17 @@ fn aarch64_memory_has_the_same_status_during_reference_scans() {
 #[test]
 fn aarch64_undecoded_encodings_preserve_raw_bytes() {
     for (bytes, status, reason) in [
-        (
-            &[0x20, 0x00, 0x22, 0x65][..],
-            DecodeStatus::Unsupported,
-            "encoding class",
-        ), // reserved byte-width predicated FMLA
+        (&[0x20, 0x00, 0x22, 0x65][..], DecodeStatus::Unknown, "#UNK"), // reserved byte-width predicated FMLA
         (
             &[0x00, 0x80, 0x03, 0x65],
             DecodeStatus::InvalidEncoding,
             "reserved AArch64 SVE floating-point encoding",
         ), // no BF16 form of FSUBR
-        (
-            &[0x00, 0x00, 0x54, 0x04],
-            DecodeStatus::Unsupported,
-            "encoding class",
-        ), // reserved halfword-width predicated SDIV
-        (
-            &[0x00, 0x04, 0x86, 0xc0],
-            DecodeStatus::Unsupported,
-            "encoding class",
-        ), // SME2 four-vector MOVA
-        (
-            &[0x00, 0x40, 0x20, 0x45],
-            DecodeStatus::Unsupported,
-            "encoding class",
-        ), // reserved SQXTN width
-        (
-            &[0xff, 0xff, 0xff, 0xff],
-            DecodeStatus::Unknown,
-            "unknown to backend",
-        ),
-        (
-            &[0xe0, 0xe3, 0x98],
-            DecodeStatus::Truncated,
-            "truncated instruction",
-        ),
+        (&[0x00, 0x00, 0x54, 0x04], DecodeStatus::Unknown, "#UNK"), // reserved halfword-width predicated SDIV
+        (&[0x00, 0x04, 0x86, 0xc0], DecodeStatus::Unknown, "#UNK"), // SME2 four-vector MOVA
+        (&[0x00, 0x40, 0x20, 0x45], DecodeStatus::Unknown, "#UNK"), // reserved SQXTN width
+        (&[0xff, 0xff, 0xff, 0xff], DecodeStatus::Unknown, "#UNK"),
+        (&[0xe0, 0xe3, 0x98], DecodeStatus::Truncated, "#TRUNC"),
     ] {
         let row = decode_one(
             bytes,

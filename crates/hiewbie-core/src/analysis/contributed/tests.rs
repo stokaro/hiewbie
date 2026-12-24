@@ -83,7 +83,7 @@ impl Decoders for Toy {
                     length: 3,
                     status: ContributedStatus::Decoded,
                     text: "X".into(),
-                    delay_slot: false,
+                    delay_slot: None,
                     operands: Vec::new(),
                     targets: Vec::new(),
                 }]);
@@ -129,7 +129,7 @@ impl Decoders for Toy {
                             ContributedStatus::Decoded
                         },
                         text,
-                        delay_slot: false,
+                        delay_slot: None,
                         operands: Vec::new(),
                         targets,
                     }
@@ -138,7 +138,7 @@ impl Decoders for Toy {
                     length: 1,
                     status: ContributedStatus::Truncated,
                     text: String::new(),
-                    delay_slot: false,
+                    delay_slot: None,
                     operands: Vec::new(),
                     targets: Vec::new(),
                 },
@@ -201,20 +201,8 @@ fn a_contributed_decoder_drives_code_rows_and_branches() {
             (2, 0x202, "CLS", DecodeStatus::Decoded, None),
             (4, 0x204, "LD I, 208", DecodeStatus::Decoded, Some(2)),
             (6, 0x206, "JP 200", DecodeStatus::Decoded, Some(3)),
-            (
-                8,
-                0x208,
-                "db 0xf0, 0x90 ; unknown to the extension",
-                DecodeStatus::Unknown,
-                None
-            ),
-            (
-                10,
-                0x20a,
-                "db 0x12 ; truncated instruction",
-                DecodeStatus::Truncated,
-                None
-            ),
+            (8, 0x208, "#UNK", DecodeStatus::Unknown, None),
+            (10, 0x20a, "#TRUNC", DecodeStatus::Truncated, None),
         ]
     );
     assert!(
