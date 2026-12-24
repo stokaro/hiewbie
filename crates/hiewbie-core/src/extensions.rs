@@ -4503,6 +4503,60 @@ mod tests {
     }
 
     #[test]
+    fn a_config_line_gives_a_decoder_the_file_of_the_user() {
+        let toy = "contributes=decoder@2\ndecoder=toy:Toy:8:1:64\ndecoder=other:Other:4:4:64\n\
+                   argument=table:file:Word table:\nargument=note:text:Note:\n\
+                   argument=extra:file:Extra:optional\n";
+        let manifest = parsed(&format!("{toy}config=toy:table\n")).unwrap();
+        assert_eq!(manifest.contributions.decoders[0].config, Some(0));
+        let architectures = manifest.architectures();
+        assert_eq!(architectures[0].config.as_deref(), Some("Word table"));
+        assert_eq!(architectures[1].config, None);
+
+        for (line, expected) in [
+            ("config=toy", "expected config=<decoder>:<argument>"),
+            (
+                "config=none:table",
+                "names the id of a decoder= line before",
+            ),
+            (
+                "config=toy:none",
+                "names an argument= line of the kind file",
+            ),
+            (
+                "config=toy:note",
+                "names an argument= line of the kind file",
+            ),
+            (
+                "config=toy:extra",
+                "the file of a config= line is not optional",
+            ),
+            (
+                "config=toy:table\nconfig=toy:table",
+                "a decoder has one config= line",
+            ),
+        ] {
+            let error = parsed(&format!("{toy}{line}\n")).unwrap_err();
+            assert!(error.contains(expected), "{line}: {error}");
+        }
+        // The file says what these lines would say.
+        for line in ["cpu=toy:a:Model A", "bundle=toy:8:0+30,30+34"] {
+            let lines = format!(
+                "contributes=decoder@2\ndecoder=toy:Toy:8:1:64\n{line}\n\
+                 argument=table:file:Word table:\nconfig=toy:table\n"
+            );
+            let error = parsed(&lines).unwrap_err();
+            assert!(error.contains("has no cpu=, machine="), "{line}: {error}");
+        }
+        let error = parsed(
+            "contributes=decoder@1\ndecoder=toy:Toy:8:1:64\n\
+             argument=table:file:Word table:\nconfig=toy:table\n",
+        )
+        .unwrap_err();
+        assert!(error.contains("needs contributes=decoder@2"), "{error}");
+    }
+
+    #[test]
     fn a_bundle_line_gives_a_decoder_its_slots() {
         let toy = "contributes=decoder@2\ndecoder=toy:Toy:8:4:64\n\
                    decoder=other:Other:4:4:64\n";

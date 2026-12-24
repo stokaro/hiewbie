@@ -172,6 +172,22 @@ fn targets_need_exactly_one_known_record() {
 }
 
 #[test]
+fn the_state_gives_back_the_profile() {
+    let map = r#"{"record":0,"count":4,"address":"0x10"}"#;
+    for text in [DEMO, INTEL, &mapped(map)] {
+        let profile = profile(text);
+        let state = profile.state();
+        assert!(state.len() < text.len() / 2, "{} bytes", state.len());
+        assert_eq!(Profile::from_state(&state), Some(profile));
+        // Bytes that end too early, or do not end, are not a profile.
+        for end in 0..state.len() {
+            assert_eq!(Profile::from_state(&state[..end]), None);
+        }
+        assert_eq!(Profile::from_state(&[&state[..], &[0]].concat()), None);
+    }
+}
+
+#[test]
 fn a_wrong_record_takes_one_stride_and_a_short_one_the_rest() {
     let intel = profile(INTEL);
     let status = |bytes: &[u8]| {

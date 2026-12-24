@@ -55,6 +55,9 @@ pub const MAX_DECODE_WINDOW: usize = MAX_BATCH_INSTRUCTIONS * MAX_CONTRIBUTED_IN
 
 /// The most characters of the reason in an `E` reply.
 const MAX_REFUSAL_CHARS: usize = 200;
+/// The work of a configure call. The user starts it, and it runs once for a
+/// file, so it can take as long as a command.
+const MAX_CONFIGURE_FUEL: u64 = crate::MAX_FUEL;
 
 /// The setup, or why the plugin does not take the file.
 pub(crate) type ConfigureReply = Result<DecoderSetup, String>;
@@ -197,7 +200,11 @@ impl Plugin {
     ) -> Result<crate::Analysis, Rejection> {
         let started = clock();
         let none = DocumentInfo { len: 0, cursor: 0 };
-        let mut run = self.begin(input, none, Access::Read, MAX_DECODE_FUEL, true)?;
+        let fuel = match call {
+            DecoderCall::Configure(_) => MAX_CONFIGURE_FUEL,
+            _ => MAX_DECODE_FUEL,
+        };
+        let mut run = self.begin(input, none, Access::Read, fuel, true)?;
         run.run_time = MAX_RUN_TIME;
         run.long = false;
         run.decode = Some(call);

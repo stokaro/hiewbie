@@ -4,8 +4,8 @@
 use hiewbie_core::extensions::Artifact;
 use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{
-    ContributedInstruction, ContributedStatus, DecodeRequest, DecoderSetup, RecordWindow,
-    TargetKind,
+    ContributedInstruction, ContributedStatus, DecodeRequest, DecoderSetup,
+    MAX_DECODER_CONFIG_BYTES, RecordWindow, TargetKind,
 };
 
 use super::*;
@@ -254,17 +254,37 @@ fn decode_has_the_rows_of_the_listing() {
 
 #[test]
 fn a_known_target_is_the_address_of_its_record() {
+    // Jumps through a table of two addresses.
+    let profile = r#"{"schema":1,"id":"jumps","revision":"1",
+        "record":{"bytes":2,"endian":"big","bits":12},
+        "fields":{"low":[3,2,1,0]},
+        "rules":[{"mask":"0x000","value":"0x000","ops":[{"name":"JP","args":[{"field":"low"}],
+          "target":{"kind":"call","field":"low","table":"jumps"}}]}],
+        "addresses":{"bits":8,"map":[{"record":0,"count":8,"address":"0x40"}],
+          "tables":{"jumps":{"0":"0x45","1":"0x40","2":"0x99"}}}}"#;
     let plugin = plugin();
-    let setup = configure(&plugin, INTEL).unwrap();
-    for (row, text) in decode(&plugin, &setup, INTEL_BYTES, 0).iter().zip(0..) {
-        for target in &row.targets {
-            assert_eq!(target.kind, TargetKind::Jump, "row {text}");
-            // A short jump stays inside the block of 16 words.
-            let record = (target.address.get() - 0x1000) / 3;
-            assert!(record < 16, "row {text}: {record}");
-            assert_eq!((target.address.get() - 0x1000) % 3, 0);
-        }
-    }
+    let setup = configure(&plugin, profile).unwrap();
+    // The window starts at record 3, so record 5 is two records behind it and
+    // record 0 three records in front of it.
+    let rows = decode(&plugin, &setup, &[0, 0, 0, 1, 0, 2], 3);
+    let targets: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            row.targets
+                .iter()
+                .map(|target| (target.kind, target.address.get()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            vec![(TargetKind::Call, 0x1004)],
+            vec![(TargetKind::Call, 0xffa)],
+            vec![],
+        ]
+    );
+    assert_eq!(rows[0].text, "JP 0x0 ; 43");
 }
 
 #[test]
@@ -274,4 +294,33 @@ fn decode_refuses_a_wrong_profile_with_its_reason() {
     assert!(reason.starts_with("$: "), "{reason}");
     let reason = configure(&plugin, "").unwrap_err();
     assert!(!reason.is_empty());
+}
+
+#[test]
+fn a_profile_of_the_largest_size_decodes_within_the_budget() {
+    // A rule for every word. The file is read once, and a batch reads its
+    // short form.
+    let rules: Vec<_> = (0..960)
+        .map(|word| {
+            format!(
+                r#"{{"mask":"0xFFFFFF","value":"0x{word:X}","ops":[{{"name":"WORD {word}"}}]}}"#
+            )
+        })
+        .collect();
+    let large = format!(
+        r#"{{"schema":1,"id":"large","revision":"1","fields":{{}},
+        "record":{{"bytes":3,"endian":"big","bits":24}},"rules":[{}]}}"#,
+        rules.join(",")
+    );
+    let room = MAX_DECODER_CONFIG_BYTES - large.len();
+    assert!(room < MAX_DECODER_CONFIG_BYTES / 20, "{room}");
+    let plugin = plugin();
+    let setup = configure(&plugin, &large).unwrap();
+    // The last rules take the longest to find.
+    let words: Vec<_> = (960 - 64..960_u32)
+        .flat_map(|word| word.to_be_bytes().into_iter().skip(1))
+        .collect();
+    let rows = decode(&plugin, &setup, &words, 0);
+    assert_eq!(rows.len(), 64);
+    assert_eq!(rows[63].text, "WORD 959");
 }

@@ -145,14 +145,14 @@ pub extern "C" fn hiewbie_input(length: i32) -> *mut u8 {
     })
 }
 
-/// Check the profile. The file itself is the state for the decode calls.
+/// Check the profile and keep its short form for the decode calls.
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_configure(_length: i32, _decoder: i32) -> i32 {
     GUEST.with_borrow_mut(|guest| {
         let Guest { input, output, .. } = guest;
         *output = vec![0; MAX_STATE + 256];
         match Profile::parse(input) {
-            Ok(profile) => configured(output, profile.stride(), &profile.name, input),
+            Ok(profile) => configured(output, profile.stride(), &profile.name, &profile.state()),
             Err(error) => refused(output, &error),
         }
     })
@@ -185,7 +185,7 @@ pub extern "C" fn hiewbie_decode(
     };
     GUEST.with_borrow_mut(|guest| {
         let Guest { input, output, .. } = guest;
-        let profile = state(input, call).and_then(|bytes| Profile::parse(bytes).ok());
+        let profile = state(input, call).and_then(Profile::from_state);
         let Some(profile) = profile else {
             return -1;
         };

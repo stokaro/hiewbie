@@ -1357,7 +1357,14 @@ impl Plugin {
                     "the module reads arguments, so its manifest needs argument= lines",
                 ));
             }
-            (false, false) => {
+            // The file of a config= line reaches the module in a call of its
+            // own.
+            (false, false)
+                if (0..manifest.arguments.len()).any(|index| {
+                    let mut decoders = manifest.contributions.decoders.iter();
+                    decoders.all(|decoder| decoder.config != Some(index))
+                }) =>
+            {
                 return Err(Rejection::Manifest(
                     "an argument= line needs a module that imports hiewbie.argument",
                 ));

@@ -3,6 +3,7 @@ use hiewbie_core::Command;
 use hiewbie_core::extensions::{Action, Argument, ArgumentKind, Descriptor};
 
 mod address_map;
+mod configured;
 mod decoder;
 mod isa;
 mod machine;
@@ -118,6 +119,11 @@ struct Guest {
     decode: Option<Vec<u8>>,
     /// `hiewbie_decode` takes `before` and `order` too, as decoder@2 does.
     decode_two: bool,
+    /// `hiewbie_decode` takes `state` and `first` too, as the decoder of a
+    /// `config=` line does.
+    decode_records: bool,
+    /// The body of `hiewbie_configure(length, decoder)`, when exported.
+    configure: Option<Vec<u8>>,
     /// The body of `hiewbie_profile(decoder, format, machine, subtype,
     /// flags, layout)`, when exported.
     profile: Option<Vec<u8>>,
@@ -165,6 +171,8 @@ impl Guest {
             update: None,
             decode: None,
             decode_two: false,
+            decode_records: false,
+            configure: None,
             profile: None,
             map: None,
             screen: None,
@@ -225,7 +233,7 @@ impl Guest {
         // (i32, i64, i32, i32) -> i32, (i32) -> i64,
         // (i32, i64, i32, i32, i32) -> i32, (i64) -> i32,
         // (i32, i64, i32 x 5) -> i32, (i32 x 6) -> i32.
-        let mut types = vec![15, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        let mut types = vec![16, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
@@ -237,6 +245,8 @@ impl Guest {
         types.extend([0x60, 1, 0x7e, 1, 0x7f]);
         types.extend([0x60, 7, 0x7f, 0x7e, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 6, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
+        types.extend([0x60, 9, 0x7f, 0x7e, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f]);
+        types.extend([0x7e, 1, 0x7f]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -262,7 +272,11 @@ impl Guest {
         }
         let decode = base + functions.len() as u8;
         if self.decode.is_some() {
-            functions.push(if self.decode_two { 13 } else { 11 });
+            functions.push(match (self.decode_records, self.decode_two) {
+                (true, _) => 15,
+                (_, true) => 13,
+                _ => 11,
+            });
         }
         let map = base + functions.len() as u8;
         if self.map.is_some() {
@@ -275,6 +289,10 @@ impl Guest {
         let profile = base + functions.len() as u8;
         if self.profile.is_some() {
             functions.push(14);
+        }
+        let configure = base + functions.len() as u8;
+        if self.configure.is_some() {
+            functions.push(3);
         }
         let mut declared = vec![functions.len() as u8];
         declared.extend(functions);
@@ -307,7 +325,8 @@ impl Guest {
                 + u8::from(self.decode.is_some())
                 + u8::from(self.map.is_some())
                 + u8::from(self.screen.is_some())
-                + u8::from(self.profile.is_some()),
+                + u8::from(self.profile.is_some())
+                + u8::from(self.configure.is_some()),
         ];
         name("memory", &mut exports);
         exports.extend([2, 0]);
@@ -347,6 +366,10 @@ impl Guest {
             name("hiewbie_profile", &mut exports);
             exports.extend([0, profile]);
         }
+        if self.configure.is_some() {
+            name("hiewbie_configure", &mut exports);
+            exports.extend([0, configure]);
+        }
         section(7, &exports, &mut module);
         if self.start {
             section(8, &[base + 4], &mut module);
@@ -385,6 +408,9 @@ impl Guest {
         }
         if let Some(profile) = &self.profile {
             bodies.push((0, profile.clone()));
+        }
+        if let Some(configure) = &self.configure {
+            bodies.push((0, configure.clone()));
         }
         let mut code = vec![bodies.len() as u8];
         for (locals, mut instructions) in bodies {
