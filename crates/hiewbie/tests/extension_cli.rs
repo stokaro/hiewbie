@@ -3017,6 +3017,64 @@ fn a_gba_cartridge_has_its_code_addresses_and_header_headless() {
 }
 
 #[test]
+fn raw_65816_and_spc700_images_decode_headless() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let image = [
+        0xa9, 0x34, 0xc2, 0x20, 0xa9, 0x34, 0x12, 0x22, 0x56, 0x34, 0x12, 0x80, 0xf3, 0x5c,
+    ];
+    fs::write(root.join("code.bin"), image).unwrap();
+    fs::write(root.join("sound.bin"), [0x3f, 0, 0x12, 0x01, 0x2f, 0xfa]).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/w65816/w65816.hxe");
+    for (options, file, expected) in [
+        (
+            &["--base", "8000", "--arch", "w65816.w65816"][..],
+            "code.bin",
+            "Decoder: WDC 65C816 (w65816.w65816), 24-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 008000  A934      LDA #$34 ; M8\n\
+             FO 0000000000000002 008002  C220      REP #$20\n\
+             FO 0000000000000004 008004  A93412    LDA #$1234 ; M16 by REP\n\
+             FO 0000000000000007 008007  22563412  JSL $123456  -> call 123456\n\
+             FO 000000000000000B 00800B  80F3      BRA $8000  -> jump 008000\n\
+             FO 000000000000000D 00800D  5C        #TRUNC\n",
+        ),
+        // A listing that starts behind REP has the same row.
+        (
+            &["--base", "8000", "--offset", "4", "--arch", "w65816.w65816"],
+            "code.bin",
+            "Profile: the decoder's default\n\
+             FO 0000000000000004 008004  A93412    LDA #$1234 ; M16 by REP\n",
+        ),
+        (
+            &["--base", "C08000", "--cpu", "w65816.w65816.m16x16"],
+            "code.bin",
+            "Profile: M16 X16 (w65816.w65816.m16x16)\n\
+             FO 0000000000000000 C08000  A934C2    LDA #$C234 ; M16\n\
+             FO 0000000000000003 C08003  20A934    JSR $34A9  -> call C034A9\n",
+        ),
+        (
+            &["--base", "200", "--arch", "w65816.spc700"],
+            "sound.bin",
+            "Decoder: Sony SPC700 (w65816.spc700), 16-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 0200  3F0012  CALL !$1200  -> call 1200\n\
+             FO 0000000000000003 0203  01      TCALL 0  -> vector FFDE\n\
+             FO 0000000000000004 0204  2FFA    BRA $0200  -> jump 0200\n",
+        ),
+    ] {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder"]);
+        arguments.extend(options);
+        arguments.push(file);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+}
+
+#[test]
 fn superh_files_decode_headless_with_the_processor_of_the_header() {
     use isa_images as images;
 

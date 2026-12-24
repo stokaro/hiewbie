@@ -7078,6 +7078,59 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_raw_65816_and_spc700_images_with_the_plugin() {
+        const W65816: &[u8] = include_bytes!("../../../plugins/w65816/w65816.hxe");
+        let image = vec![0xc2, 0x20, 0xa9, 0x34, 0x12, 0x3f, 0, 0x12, 0x2f, 0xf6];
+        let mut session = Session::new(MemorySource::new(image));
+        let set = |id: &str, name: &str, value: &str| {
+            format!(r#"{{"action":"named","id":"{id}","arguments":{{"{name}":"{value}"}}}}"#)
+        };
+        let architecture = |name| set("analysis.set-architecture", "mode", name);
+        request(&mut session, &architecture("w65816.w65816"));
+        assert!(session.frame().request_failed);
+        session.register_extension(W65816);
+        for (name, cpu, expected) in [
+            (
+                "w65816.w65816",
+                Some("w65816.w65816.m8x16"),
+                ["REP #$20", "LDA #$1234 ; M16 by REP", "AND $2F1200,X"],
+            ),
+            (
+                "w65816.spc700",
+                None,
+                ["SBC $12,$34", "CALL !$1200", "BRA $8000"],
+            ),
+        ] {
+            let cpu = cpu.map(|cpu| set("analysis.set-cpu-profile", "profile", cpu));
+            for command in [
+                Some(set("analysis.set-raw-base", "address", "0x8000")),
+                Some(architecture(name)),
+                cpu,
+                Some(r#"{"action":"mode","mode":"decode"}"#.to_owned()),
+            ]
+            .iter()
+            .flatten()
+            {
+                request(&mut session, command);
+                let frame = session.frame();
+                assert!(!frame.request_failed, "{command}: {}", frame.status);
+            }
+            let text: Vec<String> = session
+                .frame()
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect();
+            for expected in expected {
+                assert!(
+                    text.iter().any(|line| line.contains(expected)),
+                    "{expected}: {text:#?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn browser_decodes_superh_with_the_plugin() {
         use super::isa_images as images;
         const SUPERH: &[u8] = include_bytes!("../../../plugins/superh/superh.hxe");

@@ -36,6 +36,7 @@ pub enum Mode {
 }
 
 impl Mode {
+    #[must_use]
     pub const fn length(self) -> usize {
         match self {
             Self::Implied | Self::Accumulator => 1,
@@ -67,6 +68,7 @@ pub struct Op {
 
 impl Op {
     /// What the instruction does at an absolute address.
+    #[must_use]
     pub fn kind(self) -> Option<Kind> {
         Some(match self.name {
             "NOP" => return None,

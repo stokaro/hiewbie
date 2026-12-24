@@ -2117,6 +2117,27 @@ Without the plugin nothing changes. The
 [terminal tests](../crates/hiewbie/src/terminal/gba_tests.rs) check Code and both windows
 at 80×25 and 100×35.
 
+## DEC-23
+
+**Pending** for [#978](https://github.com/stokaro/hiewbie/issues/978). Load the
+[`w65816` plugin](../plugins/w65816/README.md), open a raw file with code of a Super
+Nintendo or an Apple IIGS, press Ctrl+A in Hex, move to `w65816.w65816` or
+`w65816.spc700`, set the address of the first byte with F4, and press Enter twice. HIEW
+8.63 has no decoder for these processors and shows x86 rows. Hiewbie shows the
+instructions in the syntax of their manuals, as in `LDA ($12,S),Y` and
+`MOV A,!$1234+X`. The rows, colors and keys are those of the
+[`mos6502` plugin](#dec-18).
+
+The bytes of a 65C816 instruction do not say whether an immediate operand has 8 or 16
+bits. C in the Decoder window selects the widths, as it selects a processor for other
+decoders, and the decoder follows `REP` and `SEP` in a straight run of code. The row has
+a comment with the width: `LDA #$1234 ; M16` for the selected one, and
+`LDA #$1234 ; M16 by REP`. Without the plugin nothing changes.
+[`code_of_a_65816_shows_the_widths_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+and
+[`code_of_an_spc700_follows_calls_and_shows_the_table_of_tcall`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+check it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

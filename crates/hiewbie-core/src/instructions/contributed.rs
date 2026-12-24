@@ -27,6 +27,8 @@ pub const MAX_DECODER_PROFILES_2: usize = 16;
 pub const MAX_CONTRIBUTED_INSTRUCTION_BYTES: usize = 32;
 /// The most instruction slots of one bundle.
 pub const MAX_BUNDLE_SLOTS: usize = 8;
+/// The most bytes in front of a window that a `context=` line asks for.
+pub const MAX_CONTEXT_BYTES: u16 = 1024;
 /// The most `machine=` lines of one plugin.
 pub const MAX_MACHINE_BINDINGS: usize = 32;
 /// The most instructions one decoder call returns.
@@ -304,6 +306,9 @@ pub struct ContributedArchitecture {
     pub even: Option<ContributedName>,
     /// The `bundle=` line, for code whose instructions share an address.
     pub bundle: Option<BundleLayout>,
+    /// The bytes of the `context=` line, for a decoder that looks further back
+    /// than one instruction.
+    pub context: Option<u16>,
     /// The label of the file that the user gives the decoder before it can
     /// decode, from the `argument=` line that a `config=` line names.
     pub config: Option<String>,
@@ -473,13 +478,14 @@ impl ContributedArchitecture {
 
     /// Bytes before the first instruction that a decode call receives, at
     /// most: version 2 sees one longest instruction, so that it recognizes a
-    /// delay slot at the top of a window.
+    /// delay slot at the top of a window, or as many as its `context=` line
+    /// says.
     #[must_use]
     pub fn context_bytes(&self) -> usize {
-        if self.version >= 2 {
-            usize::from(self.longest)
-        } else {
-            0
+        match self.context {
+            _ if self.version < 2 => 0,
+            Some(bytes) => usize::from(bytes),
+            None => usize::from(self.longest),
         }
     }
 
@@ -887,6 +893,7 @@ mod tests {
             odd: Vec::new(),
             even: None,
             bundle: None,
+            context: None,
             config: None,
         }
     }
