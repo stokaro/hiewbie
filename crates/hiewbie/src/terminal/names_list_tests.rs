@@ -671,7 +671,7 @@ fn names_ctrl_layer_keeps_bookmarks_reconciliation_and_reattach() {
     let frame = screen_cells(&mut app, 80, 25);
     let footer = text(&frame, 24, 0, 80);
     assert!(
-        footer.starts_with(" 1       2Colors 3Bkmark 4Recon  5Attach 6 "),
+        footer.starts_with(" 1       2Colors 3Bkmark 4Recon  5Attach 6Info "),
         "{footer}"
     );
     assert_eq!(unavailable(&frame, 80, 25), ["Recon"]);
@@ -797,4 +797,96 @@ fn names_page_keys_turn_whole_pages_as_in_hiew() {
         key(&mut app, KeyCode::Home);
         assert_eq!(view(&mut app), (name(0), name(0)));
     }
+}
+
+/// The function at 290h with the exports `Zeta` and `Alpha` and the alias
+/// `Shape_Draw`.
+fn aliased() -> (Ui<MemorySource>, Vec<u8>) {
+    let names = ["Start", "Zeta", "Alpha", "Last", "gCounter", "NoFileBytes"];
+    let image = super::code_names::named_dll(false, &[0xc3], names);
+    let mut app = ui(&image);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    put(&mut app, 0x290, TextAnnotation::Name, "Shape_Draw");
+    (app, image)
+}
+
+fn press(app: &mut Ui<MemorySource>, code: KeyCode, modifiers: KeyModifiers) {
+    let _ = app.key(KeyEvent::new(code, modifiers));
+}
+
+#[test]
+fn a_name_at_an_exported_address_is_an_alias() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        let (mut app, image) = aliased();
+        let shown = |app: &mut Ui<MemorySource>, at: u64| {
+            app.dispatch(Command::Goto(FileOffset::new(at)));
+            app.top = 0x280;
+            screen(app, width, height)
+        };
+        let row = |app: &mut Ui<MemorySource>| {
+            let code = shown(app, 0x280);
+            ["Shape_Draw:", "Alpha:", "Zeta:"].map(|name| code.contains(name))
+        };
+        assert_eq!(row(&mut app), [true, false, false]);
+        // The prompt shows the names of the file above the field.
+        let _ = shown(&mut app, 0x290);
+        press(&mut app, KeyCode::F(12), KeyModifiers::SHIFT);
+        let prompt = screen(&mut app, width, height);
+        let lines: Vec<&str> = prompt
+            .lines()
+            .skip_while(|line| !line.contains("═ Name at offset .00401090 ═"))
+            .filter_map(|line| line.split('║').nth(1))
+            .map(|line| line.trim_matches([' ', '░']))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                "Export: Alpha",
+                "Export: Zeta",
+                "User-defined name:",
+                "Shape_Draw"
+            ],
+            "{prompt}"
+        );
+        // An empty name removes the alias, and the export name is back.
+        for _ in 0..10 {
+            press(&mut app, KeyCode::Backspace, KeyModifiers::NONE);
+        }
+        press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(row(&mut app), [false, true, false]);
+        assert_unchanged(&mut app, &image);
+    }
+}
+
+#[test]
+fn names_find_an_alias_by_the_name_of_the_file() {
+    let rest = |app: &mut Ui<MemorySource>, pattern: &str| {
+        press(app, KeyCode::F(9), KeyModifiers::NONE);
+        for letter in pattern.chars() {
+            press(app, KeyCode::Char(letter), KeyModifiers::NONE);
+        }
+        press(app, KeyCode::Enter, KeyModifiers::NONE);
+        rows(app)
+    };
+    let (mut app, _) = aliased();
+    put(&mut app, 0x200, TextAnnotation::Name, "beta");
+    press(&mut app, KeyCode::F(12), KeyModifiers::NONE);
+    assert_eq!(rows(&mut app), [".00401000  beta", ".00401090  Shape_Draw"]);
+    // Typed letters find the text of a row first, then the export name.
+    for (letters, selected) in [("sh", "Shape_Draw"), ("al", "Shape_Draw"), ("b", "beta")] {
+        press(&mut app, KeyCode::Home, KeyModifiers::NONE);
+        for letter in letters.chars() {
+            press(&mut app, KeyCode::Char(letter), KeyModifiers::NONE);
+        }
+        press(&mut app, KeyCode::F(6), KeyModifiers::CONTROL);
+        let info = screen(&mut app, 80, 25);
+        assert!(info.contains(&format!("Text     {selected}")), "{info}");
+        for row in ["Address  .00401090", "Offset   00000290", "Export   Alpha"] {
+            assert_eq!(info.contains(row), selected != "beta", "{row}: {info}");
+        }
+        press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+    }
+    // So does the filter.
+    assert_eq!(rest(&mut app, "zet*"), [".00401090  Shape_Draw"]);
+    assert_eq!(rest(&mut app, "b*"), [".00401000  beta"]);
 }

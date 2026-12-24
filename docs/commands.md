@@ -1030,6 +1030,11 @@ Input that can be an address is an address. Put a name such as `Add` in double
 quotes to keep it a name: `"Add"`. The first name read in a large file takes
 longer, because hiewbie reads the symbol tables then.
 
+An entry that leads nowhere opens HIEW's red window: `Jump out of file` for an
+offset, and `Offset is out of file` with the reason for an address. Any key closes
+it together with the field. The next F5 shows the entry again. In a file without
+addresses a dotted number is a file offset.
+
 <a id="file-text"></a>
 Names and other strings from the opened file show all their bytes. Printable
 UTF-8 stays as it is, a backslash is doubled, and each byte of anything else is
@@ -2617,7 +2622,25 @@ chooses. The
 entry, names and comments only, or color marks only. Ctrl+F3 explicitly
 opts the current file into persisting its eight screen slots per view, Ctrl+F4
 keeps the entries of a sidecar for another revision and Ctrl+F5 moves the
-selected entry to the cursor.
+selected entry to the cursor. Ctrl+F6 opens a window with the selected entry,
+its address and file offset, and the names that the file has there.
+
+A name is an alias. It changes neither the file nor its export and symbol
+tables. Decode and Hex show it before the export name, and the export name is
+back after the alias is removed. When the file has names for the address,
+Shift+F12 shows up to three of them above the field:
+
+```text
+╔═══════════════ Name at offset .00401090 ═══════════════╗
+║ Export: Alpha                                          ║
+║ Export: Zeta                                           ║
+║ User-defined name:                                     ║
+║ Shape_Draw░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░ ║
+╚════════════════════════════════════════════════════════╝
+```
+
+These are exports, imports and debug symbols. F9 and the typed letters in
+Names find an entry by them too, and Goto accepts each of them.
 Use F1 and Space to run the selected enabled action in Names or in a linker
 map review. The name and comment prompts follow HIEW: the title shows the
 address as the title of the view does, and they have no Help or other function

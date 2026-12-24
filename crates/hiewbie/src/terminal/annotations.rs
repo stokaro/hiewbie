@@ -1,3 +1,4 @@
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
 use hiewbie::file::{FileSource, annotations as storage};
@@ -6,7 +7,8 @@ use hiewbie_core::annotations::{
     AnnotationValue, Annotations, MAX_ANNOTATION_TEXT, MarkColor, SavedColor, TextAnnotation,
     name_transfer::{ImportedNames, NamePreview},
 };
-use hiewbie_core::{ByteSource, Command, Editor, FileOffset};
+use hiewbie_core::symbols::undecorated_name;
+use hiewbie_core::{ByteSource, Command, Editor, FileName, FileOffset};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -23,6 +25,7 @@ use super::render::{
     dialog_surface_layout, dimmed_dialog_at, dimmed_dialog_layout, dos_style, palette_surface,
     popup, render_answers, render_dimmed_question, render_edit_field, render_message, row,
 };
+use super::symbol_info::SymbolInfo;
 use super::text_encoding::HexTable;
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
 use crate::settings::cursor::CaretMode;
@@ -127,6 +130,11 @@ pub(super) struct NamesView {
     filter: String,
     /// The path entered last for `.names` files and for NAMET files.
     paths: [Option<String>; 2],
+    /// The names of the file at the addresses that the user named, by which
+    /// F9 and the typed letters find a row too.
+    file_names: BTreeMap<FileOffset, Vec<FileName>>,
+    /// The addresses that `file_names` was read for, and the file revision.
+    read: Option<(u64, BTreeSet<FileOffset>)>,
 }
 
 pub(super) enum Panel {
@@ -146,6 +154,8 @@ pub(super) enum Panel {
         id: Option<u64>,
         input: Field<char>,
         error: String,
+        /// The names of the file at the address, above the field.
+        file_names: Vec<FileName>,
     },
     /// The HIEW 8.63 Alt+M palette: a console attribute, background in the
     /// high four bits and foreground in the low four.
@@ -205,6 +215,8 @@ pub(super) enum ListPrompt {
         typed: Option<String>,
         message: String,
     },
+    /// Every name of the selected address. HIEW 8.63 has no such window.
+    Info(Box<SymbolInfo>),
     /// Shift+F12 asks before it replaces a file.
     Overwrite {
         request: Request,
@@ -391,6 +403,7 @@ enum ListAction {
     Bookmarks,
     Reconcile,
     Reattach,
+    Info,
 }
 
 /// One row of Names.
@@ -405,10 +418,15 @@ pub(super) struct NameRow {
     /// The color of a color mark, which the row shows as a swatch.
     color: Option<SavedColor>,
     stale: bool,
+    /// The names of the file at the address of a name.
+    file_names: Vec<FileName>,
 }
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_annotations(&mut self, dialog: AnnotationDialog) {
+        if matches!(dialog, AnnotationDialog::List) {
+            self.read_file_names();
+        }
         self.dialog = Some(Dialog::Annotations(match dialog {
             AnnotationDialog::List => {
                 // HIEW 8.63 selects the entry at the cursor, or else the first.
@@ -428,7 +446,33 @@ impl<S: ByteSource> Ui<S> {
         }));
     }
 
-    fn annotation_text_panel(&self, kind: TextAnnotation) -> Panel {
+    /// Read the names of the file at the addresses of the entries, unless
+    /// that was done.
+    pub(super) fn read_file_names(&mut self) {
+        let wanted: BTreeSet<FileOffset> = self
+            .editor
+            .annotations()
+            .entries()
+            .iter()
+            .filter(|entry| matches!(entry.value, AnnotationValue::Name(_)))
+            .filter_map(|entry| self.editor.annotation_range(entry.id))
+            .map(|range| range.offset)
+            .collect();
+        let key = Some((self.editor.document().generation(), wanted));
+        if self.names_view.read != key {
+            if let Some((_, wanted)) = &key {
+                self.names_view.file_names = self.editor.file_names(wanted);
+            }
+            self.names_view.read = key;
+        }
+    }
+
+    fn annotation_text_panel(&mut self, kind: TextAnnotation) -> Panel {
+        let cursor = self.editor.cursor();
+        let file_names = match kind {
+            TextAnnotation::Name => self.editor.file_names(&BTreeSet::from([cursor])),
+            TextAnnotation::Comment => BTreeMap::new(),
+        };
         let saved = self.editor.annotations().entries().iter().find(|entry| {
             self.editor
                 .annotation_range(entry.id)
@@ -453,6 +497,7 @@ impl<S: ByteSource> Ui<S> {
             id: saved.map(|entry| entry.id),
             input,
             error: String::new(),
+            file_names: file_names.into_values().flatten().collect(),
         }
     }
 
@@ -493,10 +538,19 @@ impl<S: ByteSource> Ui<S> {
                     Kinds::Names => color.is_none(),
                     Kinds::Colors => color.is_some(),
                 };
-                if !shown || !kind || !wildcard_match(&view.filter, &text) {
+                let offset = entry.anchor.offset;
+                let file_names = offset
+                    .filter(|_| matches!(entry.value, AnnotationValue::Name(_)))
+                    .and_then(|offset| view.file_names.get(&FileOffset::new(offset)))
+                    .cloned()
+                    .unwrap_or_default();
+                let matches = |text: &str| wildcard_match(&view.filter, text);
+                if !shown
+                    || !kind
+                    || !matches(&text) && !file_names.iter().any(|name| matches(&name.text))
+                {
                     return None;
                 }
-                let offset = entry.anchor.offset;
                 let address = match offset {
                     Some(offset) if offset < length => {
                         self.editor.presentation_address(FileOffset::new(offset))
@@ -516,6 +570,7 @@ impl<S: ByteSource> Ui<S> {
                             .anchor
                             .virtual_only(self.editor.executable())
                             .is_none(),
+                    file_names,
                 })
             })
             .collect();
@@ -526,6 +581,32 @@ impl<S: ByteSource> Ui<S> {
             Order::Local => rows.sort_by_key(|row| row.address.0),
         }
         rows
+    }
+
+    /// The window with every name of a row of Names.
+    fn name_info(&self, row: &NameRow) -> SymbolInfo {
+        let title = match (row.color, row.comment) {
+            (Some(_), _) => " Color ",
+            (None, true) => " Comment ",
+            (None, false) => " Name ",
+        };
+        let marker = self.title_address_marker(row.address.1);
+        let wide = row.address.0.unsigned_abs() > u128::from(u32::MAX);
+        let address = display_address(row.address.0, marker, wide);
+        let offset = row
+            .offset
+            .filter(|_| row.address.1)
+            .map(|offset| display_address(offset.into(), ' ', false).trim().to_owned());
+        let mut rows = vec![
+            ("Text", row.text.clone()),
+            ("Address", address.trim().to_owned()),
+            ("Offset", offset.unwrap_or_default()),
+        ];
+        for name in &row.file_names {
+            rows.push((name.kind.label(), escaped_text(&name.text)));
+            rows.push(("C++", undecorated_name(&name.text).unwrap_or_default()));
+        }
+        SymbolInfo::new(title, rows)
     }
 
     /// Whether Names shows local addresses, so that F3 sorts and F6 shifts them.
@@ -546,7 +627,7 @@ impl<S: ByteSource> Ui<S> {
             })
     }
 
-    fn annotation_bindings(&self, selected: Option<&NameRow>) -> [Binding<ListAction>; 16] {
+    fn annotation_bindings(&self, selected: Option<&NameRow>) -> [Binding<ListAction>; 17] {
         let entries = self.editor.annotations().entries();
         let listed = !entries.is_empty();
         let texts = entries.iter().any(|entry| entry.value.text().is_some());
@@ -611,6 +692,10 @@ impl<S: ByteSource> Ui<S> {
             Binding::new(5, "Attach", ListAction::Reattach)
                 .modified(KeyModifiers::CONTROL)
                 .documented("Move the selected entry to the cursor")
+                .disabled_if(selected.is_none(), empty),
+            Binding::new(6, "Info", ListAction::Info)
+                .modified(KeyModifiers::CONTROL)
+                .documented("Show the selected entry with the names of the file there")
                 .disabled_if(selected.is_none(), empty),
         ]
     }
@@ -850,6 +935,11 @@ impl<S: ByteSource> Ui<S> {
                             }));
                             return UiAction::Continue;
                         }
+                        ListAction::Info => {
+                            if let Some(row) = current {
+                                *prompt = Some(ListPrompt::Info(Box::new(self.name_info(row))));
+                            }
+                        }
                         ListAction::Reattach => {
                             if let Some(row) = current
                                 && let Err(error) =
@@ -868,6 +958,7 @@ impl<S: ByteSource> Ui<S> {
                 id,
                 input,
                 error,
+                ..
             } => {
                 if cancel {
                     return UiAction::Continue;
@@ -995,6 +1086,7 @@ impl<S: ByteSource> Ui<S> {
             ListPrompt::Message(_) | ListPrompt::Shifted { .. } | ListPrompt::FileError { .. } => {
                 None
             }
+            ListPrompt::Info(info) => info.key(key).map(|info| ListPrompt::Info(Box::new(info))),
             ListPrompt::Clear => match key.code {
                 // HIEW 8.63 offers F11 Store, which clears the names after it.
                 KeyCode::Char('y' | 'Y') => {
@@ -1186,7 +1278,12 @@ impl<S: ByteSource> Ui<S> {
                     Line::from(escaped_text(&self.names_view.filter)).centered(),
                 )
             }
-            Panel::Text { kind, id, .. } => {
+            Panel::Text {
+                kind,
+                id,
+                file_names,
+                ..
+            } => {
                 let target = id
                     .and_then(|id| self.editor.annotation_range(id))
                     .map_or(self.editor.cursor(), |range| range.offset);
@@ -1196,7 +1293,7 @@ impl<S: ByteSource> Ui<S> {
                     frame,
                     area,
                     area.width.saturating_sub(10).max(36),
-                    5,
+                    5 + Self::file_name_lines(file_names),
                     Line::from(title).centered(),
                     PANEL,
                 )
@@ -1357,6 +1454,7 @@ impl<S: ByteSource> Ui<S> {
                     Some(ListPrompt::Overwrite { cancel, .. }) => {
                         render_overwrite_menu(frame, area, *cancel);
                     }
+                    Some(ListPrompt::Info(info)) => info.render(frame, area),
                     Some(ListPrompt::Clear) => {
                         render_dimmed_question(frame, area, "Names are changed. Save to file ?");
                     }
@@ -1366,10 +1464,26 @@ impl<S: ByteSource> Ui<S> {
                     None => {}
                 }
             }
-            Panel::Text { input, error, .. } => {
+            Panel::Text {
+                input,
+                error,
+                file_names,
+                ..
+            } => {
+                let above = Self::file_name_lines(file_names);
+                if above > 0 {
+                    let room = usize::from(body.width.saturating_sub(2));
+                    let shown = usize::from(above) - 1;
+                    for (index, name) in file_names.iter().take(shown).enumerate() {
+                        let text = format!("{}: {}", name.kind.label(), escaped_text(&name.text));
+                        let text = super::symbols::arrowed(&text, room);
+                        line(frame, index as u16, &format!(" {text}"), PANEL);
+                    }
+                    line(frame, above - 1, " User-defined name:", PANEL);
+                }
                 // A shaded field with one blank cell on each side.
-                let field = row(body, 0).inner(ratatui::layout::Margin::new(1, 0));
-                if body.height > 0 {
+                let field = row(body, above).inner(ratatui::layout::Margin::new(1, 0));
+                if body.height > above {
                     render_edit_field(
                         frame,
                         field,
@@ -1408,6 +1522,15 @@ impl<S: ByteSource> Ui<S> {
             Panel::Reconcile { .. } | Panel::Leave(_) | Panel::Sibling { .. } => {}
         }
         surface.close
+    }
+
+    /// The lines above the field of a name: up to three names of the file and
+    /// the label of the field. HIEW's window has the field alone.
+    fn file_name_lines(names: &[FileName]) -> u16 {
+        match names.len() {
+            0 => 0,
+            count => count.min(3) as u16 + 1,
+        }
     }
 
     /// The user's name and comment at the cursor, then the label of a visible
@@ -1747,12 +1870,18 @@ fn shown_top(selected: usize, top: usize, page: usize) -> usize {
     }
 }
 
+/// The first row whose text starts with the letters, or else the first one
+/// where a name of the file does.
 fn first_match(rows: &[NameRow], prefix: &str) -> Option<usize> {
-    rows.iter().position(|row| {
-        let mut text = row.text.chars();
+    let starts = |text: &str| {
+        let mut text = text.chars();
         prefix
             .chars()
             .all(|c| text.next().is_some_and(|t| t.eq_ignore_ascii_case(&c)))
+    };
+    rows.iter().position(|row| starts(&row.text)).or_else(|| {
+        rows.iter()
+            .position(|row| row.file_names.iter().any(|name| starts(&name.text)))
     })
 }
 

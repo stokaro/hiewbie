@@ -48,7 +48,7 @@ pub fn parse_goto(input: &str, current: FileOffset, len: u64) -> Result<FileOffs
         Some(false) => current.get().checked_sub(value),
         None => Some(value),
     }
-    .ok_or(Error::InvalidGoto("relative offset overflow or underflow"))?;
+    .ok_or(Error::GotoOutside("relative offset overflow or underflow"))?;
     if (len == 0 && offset != 0) || (len != 0 && offset >= len) {
         return Err(Error::OutOfBounds {
             offset,
@@ -89,14 +89,14 @@ fn goto_percent(input: &str, current: FileOffset, len: u64) -> Result<FileOffset
         .parse::<u64>()
         .ok()
         .filter(|percent| *percent <= 100)
-        .ok_or(Error::InvalidGoto("a percentage cannot be above 100"))?;
+        .ok_or(Error::GotoOutside("a percentage cannot be above 100"))?;
     let part = (u128::from(len) * u128::from(percent) / 100) as u64;
     let offset = match sign {
         Some(b'+') => current.get().checked_add(part),
         Some(_) => current.get().checked_sub(part),
         None => Some(part),
     }
-    .ok_or(Error::InvalidGoto("relative offset overflow or underflow"))?;
+    .ok_or(Error::GotoOutside("relative offset overflow or underflow"))?;
     if offset > len {
         return Err(Error::OutOfBounds {
             offset,
@@ -155,5 +155,5 @@ pub(crate) fn parse_number(value: &str) -> Result<u64, Error> {
         ));
     }
     u64::from_str_radix(digits, radix)
-        .map_err(|_| Error::InvalidGoto("the number does not fit in a 64-bit address"))
+        .map_err(|_| Error::GotoOutside("the number does not fit in a 64-bit address"))
 }

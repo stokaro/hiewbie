@@ -66,7 +66,7 @@ impl DisplayBase {
     pub(super) fn file_offset(self, address: u64) -> Result<FileOffset, Error> {
         u64::try_from(i128::from(address) - self.0)
             .map(FileOffset::new)
-            .map_err(|_| Error::InvalidGoto("display address is outside the file offset range"))
+            .map_err(|_| Error::GotoOutside("display address is outside the file offset range"))
     }
 }
 

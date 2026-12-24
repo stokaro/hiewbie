@@ -1314,7 +1314,7 @@ def settings_profiles(binary: Path, directory: Path) -> None:
                         read_only=True, editor_options=options) as session:
             if theme != "classic" and b"READONLY" not in session.output:
                 session.fail("the accessible title did not identify read-only access")
-            session.send(F5 + b"FFFF\r", "Reject the same invalid offset", expect_output=b"exceeds")
+            session.send(F5 + b"FFFF\r", "Reject the same invalid offset", expect_output=b"Jump out of file")
             session.send(ESC, "Cancel the failed prompt")
             session.send(F10, "Exit the read-only editor", expect_exit=True)
             session.finish()

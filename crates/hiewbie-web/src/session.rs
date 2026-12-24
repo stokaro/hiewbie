@@ -7244,7 +7244,7 @@ mod tests {
             refused.status
         );
 
-        // Without the map the file is raw again and has no CPU addresses.
+        // Without the map the file is raw again and the number is an offset.
         request(
             &mut session,
             r#"{"action":"named","id":"analysis.set-address-map","arguments":{"map":"none"}}"#,
@@ -7255,7 +7255,7 @@ mod tests {
         let refused = session.frame();
         assert!(refused.request_failed);
         assert!(
-            refused.status.contains("no virtual mapping"),
+            refused.status.contains("exceeds document length"),
             "{}",
             refused.status
         );

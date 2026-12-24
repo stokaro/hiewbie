@@ -22,7 +22,8 @@ names only and `;;` with comments only, and each row shows the address and
 the text, with a semicolon before a comment. Names opens on the entry at the
 cursor. Enter follows the selected entry, closes Names and records the origin
 for Backspace. Typed letters select the first entry whose text starts with
-them, shown under the list. Delete removes the entry. A color mark shows a
+them, or else the first one with such an export or symbol name at its address.
+They are shown under the list. Delete removes the entry. A color mark shows a
 two-cell swatch in its palette attribute before its color and length.
 
 | Key in Names | Action |
@@ -31,13 +32,14 @@ two-cell swatch in its palette attribute before its color and length.
 | F3 Local, F4 Global, F5 Names | Sort by local address, by file offset or by text. F3 applies when the list shows local addresses, F4 when it shows file offsets. Text sorts without regard to letter case. |
 | F6 Shift | Move names and comments from the selected position by a signed distance. Use hexadecimal or append `t` for decimal. Local addresses can enter zero-fill. An overflow, underflow, invalid file offset, gap or ambiguous address cancels the entire shift ([H22-14](ux-deviations.md#h22-14)). |
 | F8 Clear | Remove every name and comment. With unsaved changes Names asks whether to store them first; Y opens the F11 prompt, where Enter stores and Escape does not. Every answer clears the list. Color marks stay. |
-| F9 Filter | Show the entries whose whole text matches a pattern with `*` and `?`. The bottom frame shows the pattern. |
+| F9 Filter | Show the entries whose whole text, or an export or symbol name at the same address, matches a pattern with `*` and `?`. The bottom frame shows the pattern. |
 | F10 Load, F11 Store | Replace the names and comments with a [HIEW binary Names file](#hiew-863-binary-names), or write one. F11 needs 100 columns to appear on the bar. |
 | F12 Import, Shift+F12 Export | Add the records of a [NAMET file](#hiew-names-text-transfer) at a distance, or write one. A linker map path opens hiewbie's map review. |
 | Ctrl+F2 Colors | Show every entry, names and comments only, or color marks only ([H22-15](ux-deviations.md#h22-15)). The top frame adds ` Names ` or ` Colors ` after the marker. |
 | Ctrl+F3 Bkmark | Save the screen bookmarks with the names, or stop saving them. |
 | Ctrl+F4 Recon | Keep the entries of a sidecar that describes another revision. |
 | Ctrl+F5 Attach | Move the selected entry to the editor cursor or completed block. |
+| Ctrl+F6 Info | Show the text, the address and the file offset of the selected entry, and the names that the file has there. |
 
 To change a file-backed name or comment, follow it with Enter and press Shift+F12 or `;`.
 Ctrl+F10 saves the sidecar. An unsaved metadata change prompts for Save,
@@ -53,7 +55,9 @@ Pasting never submits a field or applies a transfer.
 
 A new name or comment uses a file offset, and an existing one keeps its
 address domain. The entry form has HIEW's title: the address of the cursor, as
-the title of the view shows it.
+the title of the view shows it. A name is an alias: when the file has exports,
+imports or symbols at the address, the form lists them above the field, and
+they come back in Decode after the alias is removed.
 Mapped entries require an unambiguous backed byte. Colors are physical
 ranges. A successful color choice releases the completed block so that
 the range is visible immediately. Canceling a choice preserves

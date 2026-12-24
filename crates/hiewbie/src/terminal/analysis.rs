@@ -3950,6 +3950,7 @@ impl<S: ByteSource> Ui<S> {
             history: None,
             help: None,
             error: None,
+            alert: None,
             header_field: Some(HeaderFieldPrompt {
                 target,
                 name,

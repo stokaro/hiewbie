@@ -48,6 +48,8 @@ mod entry_descriptor;
 mod file_text;
 #[path = "function_key_availability_tests.rs"]
 mod function_key_availability;
+#[path = "goto_alert_tests.rs"]
+mod goto_alert;
 #[path = "header_reference_tests.rs"]
 mod header_reference;
 #[path = "header_table_tests.rs"]
@@ -3859,10 +3861,7 @@ fn goto_dialog_validates_and_preserves_context_on_error() {
     key(&mut ui, KeyCode::F(5));
     type_text(&mut ui, "FFFFFFFFFFFFFFFFF");
     key(&mut ui, KeyCode::Enter);
-    assert!(matches!(
-        ui.dialog,
-        Some(Dialog::Input(InputDialog { error: Some(_), .. }))
-    ));
+    assert!(screen(&mut ui, 80, 25).contains("Jump out of file"));
     assert_eq!(ui.editor.cursor(), FileOffset::new(36));
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
     assert!(ui.dialog.is_none());
@@ -9875,11 +9874,9 @@ fn virtual_goto_refuses_unmapped_addresses_without_moving() {
     type_text(&mut ui, ".140002000");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x206);
-    assert!(matches!(
-        ui.dialog,
-        Some(Dialog::Input(InputDialog { error: Some(_), .. }))
-    ));
-    assert!(screen(&mut ui, 80, 25).contains("no file-backed mapping"));
+    let alert = screen(&mut ui, 80, 25);
+    assert!(alert.contains("Offset is out of file"));
+    assert!(alert.contains("no file-backed mapping"));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), pe_fixture());
 }
@@ -15144,14 +15141,14 @@ fn navigation_return_rebuilds_the_saved_decode_window() {
 }
 
 #[test]
-fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
+fn pe_section_goto_keeps_the_viewport_on_rejection() {
     let original = pe_navigation::pe32();
     let mut ui = ui(&original);
     let start = screen(&mut ui, 80, 25);
     key(&mut ui, KeyCode::F(5));
     type_text(&mut ui, "..20");
     key(&mut ui, KeyCode::Enter);
-    assert!(ui.has_input_caret());
+    assert!(!ui.has_input_caret());
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert!(screen(&mut ui, 80, 25).contains("outside a backed PE section"));
     key(&mut ui, KeyCode::Esc);
@@ -15181,7 +15178,8 @@ fn pe_section_goto_keeps_the_inline_prompt_and_viewport_on_rejection() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x220);
     assert!(screen(&mut ui, 80, 25).contains("zero-fill memory"));
-    control(&mut ui, KeyCode::Char('u'));
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(5));
     type_text(&mut ui, ".402010");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x410);
@@ -16275,7 +16273,7 @@ fn goto_percentage_places_the_row_like_the_reference() {
     key(&mut ui, KeyCode::F(5));
     type_text(&mut ui, "101%");
     key(&mut ui, KeyCode::Enter);
-    assert!(screen(&mut ui, 80, 25).contains("a percentage cannot be above 100"));
+    assert!(screen(&mut ui, 80, 25).contains("Jump out of file"));
     assert_eq!(ui.editor.cursor().get(), 0);
     assert_unchanged(&mut ui, &source);
 }

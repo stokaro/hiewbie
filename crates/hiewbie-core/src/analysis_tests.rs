@@ -764,7 +764,11 @@ fn ordinary_raw_decodes_as_x86_and_forced_raw_preserves_explicit_context() {
     let mut editor = editor(vec![0x90; 8]);
     assert_eq!(editor.code_rows(2).unwrap().len(), 2);
     assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_32));
-    assert!(editor.goto_expression(".1").is_err());
+    // Without addresses a dotted number is an offset, as in HIEW 8.63.
+    editor.goto_expression(".1").unwrap();
+    assert_eq!(editor.cursor().get(), 1);
+    assert!(editor.goto_expression(".8").is_err());
+    editor.dispatch(Command::Goto(FileOffset::new(0))).unwrap();
     editor.dispatch(Command::SetRaw(true)).unwrap();
     assert!(editor.code_rows(2).is_err());
     editor

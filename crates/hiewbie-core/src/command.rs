@@ -158,6 +158,7 @@ mod catalog;
 mod code_names;
 mod cursor_offsets;
 mod extension_marks;
+mod file_names;
 mod goto_name;
 mod header_field_edit;
 mod hex_word;
@@ -210,6 +211,8 @@ pub use catalog::{
 };
 pub use code_names::{CodeComment, CodeName, CodeNameSource, CodeNames};
 pub use cursor_offsets::{CursorOffsetMenu, CursorOffsetTarget};
+pub use file_names::{FileName, FileNameKind};
+pub use goto_name::NO_SUCH_NAME;
 pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
@@ -1959,7 +1962,7 @@ impl<S: ByteSource> Editor<S> {
         };
         let (address, mapped) = self.presentation_address(cursor);
         let magnitude = u64::try_from(address.unsigned_abs())
-            .map_err(|_| Error::InvalidGoto("display address exceeds 64 bits"))?;
+            .map_err(|_| Error::GotoOutside("display address exceeds 64 bits"))?;
         let wide = self.document.len().saturating_sub(1) > u64::from(u32::MAX)
             || magnitude > u64::from(u32::MAX)
             || self.executable().is_some_and(|image| {
