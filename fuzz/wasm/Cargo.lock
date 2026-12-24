@@ -193,6 +193,7 @@ version = "0.0.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-decoder-guest",
+ "hiewbie-mos6502-decoder",
  "hiewbie-plugin",
 ]
 
@@ -201,6 +202,13 @@ name = "hiewbie-fuzz-wasm"
 version = "0.0.0"
 dependencies = [
  "hiewbie-fuzz-replay",
+]
+
+[[package]]
+name = "hiewbie-mos6502-decoder"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-decoder-guest",
 ]
 
 [[package]]
