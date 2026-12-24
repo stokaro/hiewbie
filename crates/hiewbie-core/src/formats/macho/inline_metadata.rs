@@ -1,5 +1,6 @@
 //! Descriptive load commands whose payload is stored entirely inside the command.
 
+use crate::file_text;
 use std::fmt::Write as _;
 
 use super::super::{
@@ -200,12 +201,12 @@ fn decode<S: ByteSource>(
             if end == 0 {
                 return Err(reader.invalid("Mach-O inline string is empty", at + offset));
             }
-            let value = String::from_utf8_lossy(&string[..end]);
+            let value = file_text(&string[..end]);
             let preview = value
                 .char_indices()
                 .nth(MAX_PREVIEW_CHARS)
                 .map_or(value.len(), |(at, _)| at);
-            let _ = write!(detail, "string {:?}", &value[..preview]);
+            let _ = write!(detail, "string \"{}\"", &value[..preview]);
             if preview < value.len() {
                 detail.push_str(" [preview capped]");
             }

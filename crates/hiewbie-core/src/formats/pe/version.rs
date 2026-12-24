@@ -1,5 +1,6 @@
 //! The version resource: numbers and strings that a build puts into a PE file.
 
+use crate::file_text::file_text_utf16;
 use crate::formats::{
     Endian, Executable, FormatError, PeResourceId, StructureRecord, u16_at, u32_at,
 };
@@ -85,9 +86,7 @@ fn text(bytes: &[u8], at: usize, end: usize) -> (String, usize) {
     let (units, _) = bytes[at.min(end)..end].as_chunks::<2>();
     let length = units.iter().position(|unit| *unit == [0, 0]);
     let units = &units[..length.unwrap_or(units.len())];
-    let text = char::decode_utf16(units.iter().map(|&unit| u16::from_le_bytes(unit)))
-        .map(|unit| unit.unwrap_or(char::REPLACEMENT_CHARACTER))
-        .collect();
+    let text = file_text_utf16(units.iter().map(|&unit| u16::from_le_bytes(unit)));
     (text, (at + units.len() * 2 + 2).min(end))
 }
 

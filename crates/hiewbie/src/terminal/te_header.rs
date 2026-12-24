@@ -5,8 +5,8 @@
 //! `docs/evidence/hiew-8.63-windows-te-header.json` records the cells that
 //! HIEW drew for the generated TE corpus at 80×25 and 100×35.
 
-use hiewbie_core::FileOffset;
 use hiewbie_core::formats::{BinaryFormat, Executable, FieldState};
+use hiewbie_core::{FileOffset, partial_file_text};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
@@ -68,13 +68,7 @@ pub(super) fn sections(image: &Executable) -> Vec<TeSection> {
                 };
                 let name = inspection
                     .field(&format!("Section[{index}].Name"))
-                    .map(|name| {
-                        name.bytes
-                            .iter()
-                            .take_while(|byte| **byte != Some(0))
-                            .map(|byte| byte.map_or('?', char::from))
-                            .collect()
-                    })
+                    .map(|name| partial_file_text(&name.bytes))
                     .unwrap_or_default();
                 TeSection {
                     name,
@@ -292,9 +286,9 @@ pub(super) fn render_sections(
         } else {
             HEADER.fg(Color::Blue)
         };
-        let name = super::escaped_text(&section.name);
+        let name = pe_header::section_name(&section.name);
         let offset = file_offset(image, &section.pointer);
-        let mut spans = vec![Span::raw(format!("{:>5} {name:<8.8}", index + 1))];
+        let mut spans = vec![Span::raw(format!("{:>5} {name}", index + 1))];
         for value in [
             &section.virtual_size,
             &section.rva,

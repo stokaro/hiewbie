@@ -836,14 +836,14 @@ fn section_zero_fill_and_resolvers_never_borrow_unrelated_mapped_bytes() {
 }
 
 #[test]
-fn invalid_utf8_names_are_lossy_text_without_changing_underlying_bytes() {
+fn invalid_utf8_names_show_their_bytes_without_changing_them() {
     let mut fixture = fixture(32, Endian::Big);
     fixture.bytes[fixture.strings + 1] = 0xff;
     let original = fixture.bytes.clone();
     let mut document = Document::new(MemorySource::new(fixture.bytes));
     let image = formats::inspect(&mut document, None).unwrap().unwrap();
     let table = crate::symbols::inspect(&mut document, &image).unwrap();
-    assert_eq!(table.entries[0].name, "\u{fffd}entry");
+    assert_eq!(table.entries[0].name, r"\xFFentry");
     assert_eq!(document.source().as_slice(), original);
 }
 

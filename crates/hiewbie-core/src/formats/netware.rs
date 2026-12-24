@@ -1,5 +1,6 @@
 //! NetWare/x86 version 4 headers, with code-relative entry mapping.
 
+use crate::file_text;
 use std::ops::Range;
 
 use super::{
@@ -137,7 +138,7 @@ pub(super) fn parse<S: ByteSource>(
             NAME_OFFSET as u64,
         )
     })?;
-    let module_name = String::from_utf8_lossy(name).into_owned();
+    let module_name = file_text(name);
     let (stack, description) = read_text(reader, HEADER_SIZE as u64, 127)?;
     let (thread, screen_name) = read_text(reader, stack + 13, 71)?;
     let (header_end, thread_name) = read_text(reader, thread, 71)?;
@@ -502,10 +503,7 @@ fn read_text<S: ByteSource>(
     if text[count] != 0 || text[..count].contains(&0) {
         return Err(reader.invalid("invalid NetWare header text terminator", start));
     }
-    Ok((
-        start + count as u64 + 2,
-        String::from_utf8_lossy(&text[..count]).into_owned(),
-    ))
+    Ok((start + count as u64 + 2, file_text(&text[..count])))
 }
 
 fn payload_range<S: ByteSource>(

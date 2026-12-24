@@ -3,6 +3,7 @@
 //! Tables are loaded on demand, including for automatic ARM and AArch64 ELF Decode.
 //! Table failures leave the existing image mappings and raw-byte editing available.
 
+use crate::file_text;
 use crate::formats::compressed::LogicalLocation;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -902,7 +903,7 @@ impl<S: ByteSource> Reader<'_, S> {
     /// Read a NUL-terminated name within an explicit slice-relative boundary.
     /// A name longer than [`MAX_SYMBOL_NAME_BYTES`] is cut and ends in `...`.
     fn c_string(&mut self, offset: u64, end: u64) -> Result<String, FormatError> {
-        Ok(String::from_utf8_lossy(&self.c_string_bytes(offset, end)?).into_owned())
+        Ok(file_text(&self.c_string_bytes(offset, end)?))
     }
 
     fn c_string_bytes(&mut self, offset: u64, end: u64) -> Result<Vec<u8>, FormatError> {

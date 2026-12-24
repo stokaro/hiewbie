@@ -24,6 +24,7 @@ pub mod encoding;
 mod error;
 pub mod extension_screen;
 pub mod extensions;
+mod file_text;
 pub mod format_view;
 pub mod formats;
 mod hex_layout;
@@ -76,6 +77,7 @@ pub use document::{
     SpillLimits, SpillReview, SpillStore,
 };
 pub use error::Error;
+pub use file_text::{file_text, file_text_utf16, partial_file_text, printable_text};
 pub use hex_layout::{hex_row_bytes, hex_row_fits};
 pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};

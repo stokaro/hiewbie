@@ -2,6 +2,7 @@ use super::{
     Checkpoint, Data, MAX_IMPORT_TEXT_BYTES, Segment, library, preferred_base, read_part, row,
     signed_bits,
 };
+use crate::file_text;
 use crate::formats::{
     Endian, Executable, FormatError, Machine, PointerRelocation, RelocatedValue, VirtualAddress,
 };
@@ -298,7 +299,7 @@ fn read_import_name<S: ByteSource>(
     if name.is_empty() {
         return Err(reader.invalid("empty Mach-O chained import name", data.at(offset)));
     }
-    Ok(String::from_utf8_lossy(name).into_owned())
+    Ok(file_text(name))
 }
 
 fn expanded_import_name(
@@ -325,7 +326,7 @@ fn expanded_import_name(
     if len == 0 {
         return Err(reader.invalid("empty Mach-O expanded symbol name", record));
     }
-    Ok(String::from_utf8_lossy(&tail[..len]).into_owned())
+    Ok(file_text(&tail[..len]))
 }
 
 struct Layout<'a> {

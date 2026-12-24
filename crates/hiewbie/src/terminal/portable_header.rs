@@ -6,12 +6,12 @@
 
 use std::ops::Range;
 
-use hiewbie_core::FileOffset;
 use hiewbie_core::formats::{
     BinaryFormat, ElfProgram, ElfSection, Executable, FatSlice, FileLayout, ImageRange,
     MachOSection, MachOSegment, StructureKind,
 };
 use hiewbie_core::symbols::{ElfSymbolRow, MachOSymbolRow, SymbolTable};
+use hiewbie_core::{FileOffset, partial_file_text};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -343,23 +343,13 @@ fn inspected_program_row(image: &Executable, index: usize, wide: bool) -> Marked
 }
 
 /// A section name from the stored string table: `?` for a byte past the end
-/// of the file, `.` for an unprintable byte, empty when it cannot be read.
+/// of the file, empty when it cannot be read.
 fn inspected_name(image: &Executable, index: usize) -> String {
     image
         .inspection
         .as_deref()
         .and_then(|inspection| inspection.field(&format!("Section[{index}].Name")))
-        .map_or_else(String::new, |field| {
-            field
-                .bytes
-                .iter()
-                .map(|byte| match byte {
-                    None => '?',
-                    Some(byte) if byte.is_ascii_graphic() => char::from(*byte),
-                    Some(_) => '.',
-                })
-                .collect()
-        })
+        .map_or_else(String::new, |field| partial_file_text(&field.bytes))
 }
 
 fn inspected_section_row(image: &Executable, index: usize, wide: bool) -> MarkedRow {
@@ -466,18 +456,7 @@ fn inspected_macho_name(image: &Executable, name: &str) -> String {
         .inspection
         .as_deref()
         .and_then(|inspection| inspection.field(name))
-        .map_or_else(String::new, |field| {
-            field
-                .bytes
-                .iter()
-                .take_while(|byte| **byte != Some(0))
-                .map(|byte| match byte {
-                    None => '?',
-                    Some(byte) if byte.is_ascii_graphic() => char::from(*byte),
-                    Some(_) => '.',
-                })
-                .collect()
-        })
+        .map_or_else(String::new, |field| partial_file_text(&field.bytes))
 }
 
 fn inspected_macho_section_row(image: &Executable, index: usize, wide: bool) -> MarkedRow {

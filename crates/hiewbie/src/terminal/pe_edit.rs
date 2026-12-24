@@ -9,7 +9,7 @@ use hiewbie_core::formats::pe_edit::{
     self as core_edit, Choice, FieldValues, PeField, PeFieldKind, PeReview, SectionTable,
 };
 use hiewbie_core::formats::{BinaryFormat, Executable, HeaderFieldValue, HeaderFieldView};
-use hiewbie_core::{ByteSource, Error};
+use hiewbie_core::{ByteSource, Error, file_text};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -18,7 +18,7 @@ use ratatui::widgets::Paragraph;
 
 use super::super::field::Field;
 use super::super::modal_keys::{self, Binding};
-use super::super::pe_header::{MACHINES, SUBSYSTEMS};
+use super::super::pe_header::{MACHINES, SUBSYSTEMS, section_name};
 use super::super::render::{
     ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, dimmed_dialog_at, dimmed_dialog_layout, popup,
     render_compact_alert, render_dimmed_question,
@@ -674,11 +674,10 @@ impl FieldList {
     fn value_text(&self, field: PeField) -> String {
         let value = self.values.value(field);
         match field.kind {
-            PeFieldKind::Name => escaped_text(
-                &name_chars(self.values.bytes(field).unwrap_or(&[]))
-                    .into_iter()
-                    .collect::<String>(),
-            ),
+            PeFieldKind::Name => {
+                let bytes = self.values.bytes(field).unwrap_or(&[]);
+                file_text(bytes.split(|&byte| byte == 0).next().unwrap_or_default())
+            }
             PeFieldKind::Machine => format!("{value:04X}/{}", known_name(&MACHINES, value)),
             PeFieldKind::Subsystem => format!("{value:04X}/{}", known_name(&SUBSYSTEMS, value)),
             PeFieldKind::Choice(_) => {
@@ -1163,11 +1162,11 @@ impl SectionEdit {
         let dword = |at: usize| {
             u32::from_le_bytes([entry[at], entry[at + 1], entry[at + 2], entry[at + 3]])
         };
-        let name: String = name_chars(&entry[..8]).into_iter().collect();
+        let name = file_text(entry[..8].split(|&byte| byte == 0).next()?);
         Some(format!(
-            "{:>5} {:<8.8} {:08X} {:08X} {:08X} {:08X} {:08X}",
+            "{:>5} {} {:08X} {:08X} {:08X} {:08X} {:08X}",
             index + 1,
-            escaped_text(&name),
+            section_name(&name),
             dword(8),
             dword(12),
             dword(16),

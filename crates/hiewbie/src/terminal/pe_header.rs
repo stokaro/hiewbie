@@ -639,11 +639,8 @@ pub(super) fn render_sections(
             .enumerate()
         {
             let style = style(index);
-            let name = escaped_text(&section.name);
-            let mut spans = vec![ratatui::text::Span::raw(format!(
-                "{:>5} {name:<8.8}",
-                index + 1
-            ))];
+            let name = section_name(&section.name);
+            let mut spans = vec![ratatui::text::Span::raw(format!("{:>5} {name}", index + 1))];
             for value in [
                 &section.virtual_size,
                 &section.rva,
@@ -674,9 +671,9 @@ pub(super) fn render_sections(
         } else {
             ' '
         };
-        let name = escaped_text(&section.name);
+        let name = section_name(&section.name);
         let text = format!(
-            "{:>5}{marker}{name:<8.8} {:08X} {:08X} {:08X} {:08X} {:08X}",
+            "{:>5}{marker}{name} {:08X} {:08X} {:08X} {:08X} {:08X}",
             index + 1,
             section.virtual_size,
             section.rva.get(),
@@ -689,6 +686,19 @@ pub(super) fn render_sections(
             Rect::new(body.x, body.y + row as u16, body.width, 1),
         );
     }
+}
+
+/// A section name in the eight cells of its column. The bytes of an unprintable
+/// name can need more cells, and then the name ends in `►`.
+pub(super) fn section_name(name: &str) -> String {
+    const CELLS: usize = 8;
+    let mut name = escaped_text(name);
+    if let Some((at, _)) = name.char_indices().nth(CELLS) {
+        let last = name[..at].char_indices().next_back();
+        name.truncate(last.map_or(0, |(at, _)| at));
+        name.push('►');
+    }
+    format!("{name:<CELLS$}")
 }
 
 pub(super) fn render_resource_strings(

@@ -4,6 +4,7 @@ use super::{
     Symtab,
 };
 use crate::ByteSource;
+use crate::file_text;
 use crate::formats::{Executable, FormatError, MAX_FORMAT_ENTRIES, u32_at, u64_at};
 use crate::symbols::MAX_SYMBOL_NAME_BYTES;
 
@@ -229,7 +230,7 @@ impl LoadCommands {
                             reader.invalid("Mach-O dylib name is empty", self.library_start)
                         );
                     }
-                    let name = String::from_utf8_lossy(&self.library).into_owned();
+                    let name = file_text(&self.library);
                     reader.retain_text(name.len())?;
                     self.metadata.libraries.push(name);
                 } else {

@@ -5,6 +5,7 @@ use super::{
     ByteSource, Endian, Executable, FileRange, FormatError, NetWareVersion, Reader, StructureKind,
     StructureRecord, StructureStatus, u32_at,
 };
+use crate::file_text;
 
 const MAX_HEADERS: usize = 32;
 const EXTENDED_FIELDS: [&str; 29] = [
@@ -207,10 +208,7 @@ fn copyright(
         return Err(reader.invalid("invalid NetWare copyright terminator", at + 11));
     }
     reader.field(image, "NetWare.Copyright.Length", count as u64, at + 10, 1)?;
-    Ok((
-        length,
-        String::from_utf8_lossy(&bytes[..count]).into_owned(),
-    ))
+    Ok((length, file_text(&bytes[..count])))
 }
 
 fn extended(
@@ -279,7 +277,7 @@ fn custom(
     inspection.claim_payload(reader, image, payload[0], payload[1], at + length);
     let detail = if body >= 16 {
         let stamp = reader.read::<8>(at + 20)?;
-        format!("Vendor data stamp {}", String::from_utf8_lossy(&stamp))
+        format!("Vendor data stamp {}", file_text(&stamp))
     } else {
         "Vendor metadata".to_owned()
     };

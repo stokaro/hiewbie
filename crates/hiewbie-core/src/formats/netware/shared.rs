@@ -6,6 +6,7 @@ use super::{
     HEADER_SIZE, MODULE_TYPE, Reader, SIGNATURE, START, StructureKind, StructureRecord,
     StructureStatus, finish_fixups, module_name, u32_at,
 };
+use crate::file_text;
 
 const PREFIX_BYTES: u64 = 8 * 1024;
 const FIXED_PAIRS: [usize; 6] = [CODE, DATA, 78, 86, 94, 102];
@@ -84,7 +85,7 @@ impl Shared {
             image.file_inventory.claim_independent(Ok(record));
             let (version, module_type) = (embedded.word(24), embedded.word(MODULE_TYPE));
             let supported = version == 4 && module_type <= 2;
-            let name = String::from_utf8_lossy(module_name(&embedded.fixed).unwrap_or_default());
+            let name = file_text(module_name(&embedded.fixed).unwrap_or_default());
             reader.record(
                 image,
                 StructureRecord {

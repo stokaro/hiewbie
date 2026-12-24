@@ -1,5 +1,6 @@
 //! The header that marks a PE file as a .NET assembly.
 
+use crate::file_text;
 use crate::formats::{Endian, Executable, FormatError, Rva, StructureKind, u16_at, u32_at};
 use crate::{ByteSource, Document};
 
@@ -91,8 +92,8 @@ impl Executable {
             let mut text = vec![0; length as usize];
             if reader.read_into(at + 16, &mut text).is_ok() {
                 let end = text.iter().position(|&byte| byte == 0);
-                let text = String::from_utf8_lossy(&text[..end.unwrap_or(text.len())]);
-                runtime = (!text.is_empty()).then(|| text.into_owned());
+                let text = file_text(&text[..end.unwrap_or(text.len())]);
+                runtime = Some(text).filter(|text| !text.is_empty());
             }
         }
         Ok(Some(Clr {

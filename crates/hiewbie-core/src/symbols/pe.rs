@@ -8,6 +8,7 @@ pub(super) mod raw_imports;
 
 pub(crate) use import_slots::PeImportLoad;
 
+use crate::file_text;
 use std::collections::BTreeMap;
 
 use super::{
@@ -320,7 +321,7 @@ fn name<S: ByteSource>(
     limit: u64,
 ) -> Result<String, FormatError> {
     let bytes = name_bytes(reader, image, rva, limit)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    Ok(file_text(&bytes))
 }
 
 /// Stop at the first mapping boundary, overlap, explicit RVA end, or NUL.
@@ -597,7 +598,7 @@ fn export_forwarder<S: ByteSource>(
     let length = bytes.len() as u64 + 1; // Include the stored terminator.
     let offset = map(reader, image, rva, length)?;
     let source = reader.range(offset, length)?;
-    let forwarder = String::from_utf8_lossy(&bytes).into_owned();
+    let forwarder = file_text(&bytes);
     reader.retain_text(forwarder.len())?;
     Ok((source, forwarder))
 }

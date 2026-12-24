@@ -372,7 +372,7 @@ fn decode_suppresses_ambiguous_imports_and_escapes_control_bytes() {
     ui.dispatch(Command::SetMode(ViewMode::Code));
     ui.dispatch(Command::Goto(FileOffset::new(fixture::CODE as u64)));
     let frame = screen(&mut ui, 130, 25);
-    assert!(frame.contains("bad\\u{1b}!"), "{frame}");
+    assert!(frame.contains(r"bad\x1B!"), "{frame}");
     assert!(!frame.contains('\x1b'));
 
     // A second directory claims the same IAT through identical lookup records.
@@ -386,7 +386,7 @@ fn decode_suppresses_ambiguous_imports_and_escapes_control_bytes() {
     ambiguous.dispatch(Command::SetMode(ViewMode::Code));
     ambiguous.dispatch(Command::Goto(FileOffset::new(fixture::CODE as u64)));
     let frame = screen(&mut ambiguous, 130, 25);
-    assert!(!frame.contains("bad\\u{1b}!"));
+    assert!(!frame.contains(r"bad\x1B!"));
     assert!(frame.contains("q,["));
 }
 

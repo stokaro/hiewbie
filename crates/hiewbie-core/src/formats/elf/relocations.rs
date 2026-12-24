@@ -1,5 +1,6 @@
 //! Relocation metadata and patch extents, never relocation application.
 
+use crate::file_text;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -947,7 +948,7 @@ fn symbol_record<S: ByteSource>(
         }
         let name = match tables.contents(reader, names)? {
             Contents::Stored { .. } => sections::string(reader, names, name_index, limit)?,
-            contents => String::from_utf8_lossy(contents.string(name_index, 256)?).into_owned(),
+            contents => file_text(contents.string(name_index, 256)?),
         };
         let section = symbol_section(
             reader,
