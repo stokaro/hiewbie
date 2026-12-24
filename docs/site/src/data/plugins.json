@@ -757,6 +757,19 @@
    ]
   },
   {
+   "id": "mcs51",
+   "name": "Intel 8051",
+   "summary": [
+    {
+     "text": "mcs51.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/mcs51/mcs51.hxe"
+    },
+    {
+     "text": " decodes code of the Intel 8051 (MCS-51) family in hiewbie, for example of keyboards, USB and card reader controllers, cheap gadgets and many embedded boards."
+    }
+   ]
+  },
+  {
    "id": "microcode",
    "name": "Microcode",
    "summary": [

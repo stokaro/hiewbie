@@ -2085,6 +2085,23 @@ check it at 80×25 and 100×35. `z80_program` in
 [`pty_smoke.py`](../scripts/pty_smoke.py) replays it in a terminal and
 [`web_smoke.mjs`](../scripts/web_smoke.mjs) in Chromium.
 
+## DEC-22
+
+**Pending** for [#983](https://github.com/stokaro/hiewbie/issues/983). Load the
+[`mcs51` plugin](../plugins/mcs51/README.md), open a raw 8051 image, press Ctrl+A in
+Hex, move to `mcs51.8051`, select the processor with C and the address of the first
+byte with F4, and press Enter twice. HIEW 8.63 has no 8051 decoder and shows x86
+rows. Hiewbie shows the instructions in the syntax of the Intel manual, as in
+`MOV PSW,#18h` and `JB ACC.7,0008h`, with the names of the special function
+registers and of their bits. The title shows `8051`. The rows, colors and keys are
+those of the [`mos6502` plugin](#dec-18). An address of the internal RAM has no key,
+because it is not in the code memory that the file holds. Without the plugin
+nothing changes.
+[`code_of_an_8051_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35. `mcs51_program` in
+[`pty_smoke.py`](../scripts/pty_smoke.py) replays it in a terminal and
+[`web_smoke.mjs`](../scripts/web_smoke.mjs) in Chromium.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
