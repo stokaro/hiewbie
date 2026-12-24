@@ -1,0 +1,44 @@
+---
+title: Systems and limits
+description: Where hiewbie runs, what differs between the systems, and what it does not do.
+---
+
+## Systems
+
+[Install or build](/start/install/#download-the-release) has the list of systems and processors. The editor is the same
+everywhere. These things differ:
+
+| | macOS | Linux | FreeBSD | Windows | Browser |
+| --- | --- | --- | --- | --- | --- |
+| Save a file | In its place | In its place | In its place | In its place | As a download |
+| Names and comments | In a file beside yours | In a file beside yours | In a file beside yours | In a file beside yours | Until you reload the page |
+| Disks and other devices | Yes | Yes | Read, and write to some | Yes | No |
+| Plugins (`.hxe`) | Yes | Yes | Yes | Yes | Yes |
+| [HEM modules](/hiew/modules/) | In an interpreter | In an interpreter | In an interpreter | In a 32-bit helper | No |
+| The mouse | Yes | Yes | Yes | Yes | Yes |
+
+The browser version reads your file on your computer and sends nothing. It was tested in Chromium on a desktop computer.
+
+## Keys that do not arrive
+
+The terminal or the system can keep a key for itself. Then hiewbie cannot see it.
+
+| Where | Key | What to do |
+| --- | --- | --- |
+| macOS | <kbd>F1</kbd> to <kbd>F12</kbd> change the volume or the light | Hold <kbd>Fn</kbd>, or choose the standard function keys in the keyboard settings |
+| macOS | <kbd>F11</kbd> shows the desktop | <kbd>Ctrl+N</kbd> |
+| macOS | There is no Insert key | <kbd>Ctrl+B</kbd> in Hex edit |
+| macOS | <kbd>Alt</kbd> types a character | Let your terminal use Option as Meta or Alt |
+| Browser | <kbd>Ctrl+W</kbd>, <kbd>Ctrl+T</kbd>, <kbd>F5</kbd> with <kbd>Ctrl</kbd> | The menus of the page have every action |
+
+`hiewbie --key-report` shows what your terminal sends when you press a key. <kbd>Ctrl+B</kbd> and the other second keys are in
+[Keys by task](/reference/more-keys/).
+
+## Limits
+
+- hiewbie reads the part of the file that you look at, so a file can be larger than the memory.
+- Changes that you did not save may take up to 1 GiB on the disk for each file. [Settings](/reference/settings/#unsaved-changes)
+  has the number.
+- It reads and changes files, and does not run or debug them.
+- Decode covers x86, ARM and ARM64. [Plugins](/plugins/gallery/#processors-and-consoles) add other processors.
+- `hiewbie --capabilities` lists what your version reads, decodes and assembles, and the limits of each part.

@@ -150,6 +150,31 @@ meets the difference in ordinary work. The page of the settings imports
 `examples/settings/example.ini` as `hiew8.ini` with `sessions.py`, like the commands of the first
 plugin.
 
+## The reference pages
+
+| Page | Where its facts come from |
+| --- | --- |
+| Command line | The commands of the page in `src/data/sessions.json`, with `hiewbie --help` |
+| Settings | The file that `hiewbie --write-config` writes, joined with `src/data/settings-notes.mjs`. A field without a note stops the build |
+| Messages | Written by hand. `npm test` looks for each message in the sources of the program |
+
+## Beyond HIEW
+
+`src/content/docs/hiew/beyond.mdx` tells HIEW users what differs on purpose. The
+[register](../ux-deviations.md) stays the record of the decisions, and the page only
+links to it. A change of an intentional difference needs these steps in one pull
+request:
+
+1. Update the entry in the register, with the compared version, the keys to repeat it and the test.
+2. When the owner has approved it and a reader meets it in daily work, write it on the
+   page: first what the reader gains, then what HIEW 8.63 does. `<Decided ids="…" />`
+   adds the link, and the build fails when an ID is not approved.
+3. Correct the other pages that describe the same key or window.
+4. A proposal, a declined difference and a missing function do not go on this page.
+   Missing functions are in the [compatibility status](../compatibility-status.md).
+
+The pages have versions, so a release keeps the text that was true for it.
+
 ## Links from the program
 
 The web editor links a topic as `https://docs.hiewbie.com/go/#search`. The page

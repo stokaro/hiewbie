@@ -52,6 +52,16 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Reference',
+          items: [
+            { label: 'Command line', slug: 'reference/command-line' },
+            { label: 'Settings', slug: 'reference/settings' },
+            { label: 'Messages and what to do', slug: 'reference/messages' },
+            { label: 'Systems and limits', slug: 'reference/systems' },
+            { label: 'Glossary', slug: 'reference/glossary' },
+          ],
+        },
+        {
           label: 'Plugins',
           items: [
             { label: 'What a plugin can do', slug: 'plugins' },
@@ -74,7 +84,6 @@ export default defineConfig({
           label: 'In the repository',
           items: [
             { label: 'Command guide', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/commands.md' },
-            { label: 'Settings', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/settings.md' },
             { label: 'Differences from HIEW', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/ux-deviations.md' },
           ],
         },

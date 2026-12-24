@@ -90,6 +90,11 @@ const pages = [
   '/reference/keys/',
   '/reference/window-keys/',
   '/reference/more-keys/',
+  '/reference/command-line/',
+  '/reference/settings/',
+  '/reference/messages/',
+  '/reference/systems/',
+  '/reference/glossary/',
 ];
 const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 const browser = await chromium.launch(
@@ -305,6 +310,14 @@ try {
         });
       }
     }
+  }
+  // At a zoom of 400% a window of 1280 pixels has room for 320, and nothing may need a scroll to the side.
+  for (const path of pages) {
+    await visit({ viewport: { width: 320, height: 225 }, deviceScaleFactor: 4 }, async (page) => {
+      await page.goto(`${origin}${path}`);
+      const width = await page.evaluate(() => document.documentElement.scrollWidth);
+      if (width > 320) problems.push(`${path} at 400% is ${width} pixels wide`);
+    });
   }
   assert.equal(problems.length, 0, `\n${problems.join('\n')}`);
   console.log(`${checks} browser checks passed.`);

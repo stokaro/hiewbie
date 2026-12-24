@@ -82,6 +82,8 @@ font and visible cursor shape in the actual terminal when checking appearance.
 When an observed detail conflicts with current hiewbie behavior, update the
 affected requirement, rationale, ledger entry, and regression together. Record
 intentional improvements as hiewbie behavior instead of attributing them to HIEW.
+Keep the public page in step with the register, as the
+[site guide](../../../docs/site/README.md#beyond-hiew) describes.
 
 Report requirement IDs, checks actually run, and any reference behavior that
 remains unobserved.

@@ -1,0 +1,45 @@
+---
+title: Glossary
+description: Words of hiewbie and of executable files in one or two sentences.
+---
+
+## Places in a file
+
+| Word | What it is |
+| --- | --- |
+| **File offset**, `FO` | The distance of a byte from the start of the file. The first byte has the offset 0. |
+| **Virtual address**, `VA` | The address of a byte in the memory of the running program. A point marks it: `.401000`. |
+| **Image base** | The virtual address where a program begins in memory. |
+| **Entry point**, `OEP` | The address of the first instruction that runs. |
+| **Section**, **segment** | A part of a program with one purpose, such as code or data. The header says where it is in the file and in memory. |
+| **Overlay** | Bytes after the last part that the header describes. |
+
+## Bytes and numbers
+
+| Word | What it is |
+| --- | --- |
+| **Hexadecimal** | Numbers with the digits 0 to 9 and A to F. `10` is sixteen. hiewbie uses them everywhere, and `t` at the end marks a decimal number. |
+| **Little-endian**, **big-endian** | The order of the bytes of a number. Little-endian begins with the smallest part: the bytes `78 56` are the number `5678`. |
+| **Code page**, **encoding** | The table that says which character a byte is. DOS programs often use the code pages 437 and 866. |
+
+## Code
+
+| Word | What it is |
+| --- | --- |
+| **Decode**, **disassemble** | Show bytes as instructions of a processor. The view has the name Code or Decode. |
+| **Relocation** | A place in a file where the linker or the system writes an address later. In an object file the target of a jump is a relocation. |
+| **Import**, **export** | A function that a program takes from another file, or offers to one. |
+| **Delay slot** | The instruction after a jump that still runs. MIPS, SPARC and SuperH have it. |
+| **Raw file** | A file without a header that hiewbie knows. You choose the processor and the base address with <kbd>Ctrl+A</kbd>. |
+
+## hiewbie
+
+| Word | What it is |
+| --- | --- |
+| **Block** | Bytes that you marked with <kbd>*</kbd>. See [Work with a block](/guides/blocks/). |
+| **Pending** | Changed, but not in the file yet. <kbd>F9</kbd> saves and <kbd>Esc</kbd> drops. |
+| **Draft** | A private copy of pending bytes that survives a crash. |
+| **Key bar** | The last row of the screen. It shows what <kbd>F1</kbd> to <kbd>F12</kbd> do now. |
+| **Plugin**, `.hxe` | One file that adds a command, a decoder or a view. It runs in every version of hiewbie. See [What a plugin can do](/plugins/). |
+| **HEM module**, `.hem` | A plugin of HIEW, a 32-bit Windows library. See [HEM modules](/hiew/modules/). |
+| **Profile** | A set of [settings](/reference/settings/#profiles) with a name. |
