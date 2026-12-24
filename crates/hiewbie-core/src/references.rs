@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use crate::analysis::{Analysis, BranchInstruction, InstructionWindow, Interpretation, ScanWindow};
+use crate::analysis::{
+    Analysis, BranchInstruction, InstructionWindow, Interpretation, ObjectSection, ScanWindow,
+};
 use crate::document::DocumentRevision;
 use crate::formats::{
     BinaryFormat, DosAddress, Endian, Executable, FileRange, Machine, NeAddress, RelocatedValue,
@@ -8,9 +10,10 @@ use crate::formats::{
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, CpuProfile, DecodeMode, DecodeStatus,
-    InstructionProfile, MAX_INSTRUCTION_BYTES, MAX_ROW_BYTES, ThumbItState, X86ReferenceOperands,
-    decode_reference_candidate, scan_dos_references, scan_linear_references, scan_ne_references,
-    scan_netware_references, scan_pe_import_slot_references, scan_references, thumb_encoded_width,
+    InstructionProfile, MAX_INSTRUCTION_BYTES, MAX_ROW_BYTES, ThumbItState, X86Branch,
+    X86ReferenceOperands, decode_reference_candidate, scan_dos_references, scan_linear_references,
+    scan_ne_references, scan_netware_references, scan_pe_import_slot_references, scan_references,
+    thumb_encoded_width,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::{ArmMapping, ArmMappingKind};
@@ -511,6 +514,8 @@ pub(crate) struct ReferenceScan {
     pending_arm_target: Option<PendingArmTarget>,
     arm_code_targets: [Option<bool>; 3],
     dos_segment: Option<u16>,
+    /// The section of an object file that the last step read.
+    object_section: Option<Arc<ObjectSection>>,
     thumb_context: Option<(InstructionWindow, VirtualAddress)>,
     thumb_it: Option<ThumbItState>,
     // A data hit can precede the next instruction start. Preserve that start
@@ -586,6 +591,8 @@ impl ReferenceScan {
         }
         let target = if let Some(target) = netware_file_target.filter(|target| target.get() < len) {
             VirtualAddress::new(target.get())
+        } else if analysis.shows_object_file() && cursor.get() < len {
+            VirtualAddress::new(cursor.get())
         } else {
             let (target, mapped) = analysis.address_at(cursor)?;
             if !mapped
@@ -649,26 +656,30 @@ impl ReferenceScan {
                 .branch_pointer_span(target, width, mode, len)
                 .is_ok()
         };
-        let x86_operands =
-            if analysis.interpretation.dos_com || dos_segment.is_some() || ne || netware {
-                X86ReferenceOperands::Branches
-            } else if analysis.executable.is_some() {
-                X86ReferenceOperands::Mapped {
-                    slot_bytes_available: [8, 4, 2]
-                        .into_iter()
-                        .find(|&width| pointer_span_is_backed(width))
-                        .unwrap_or(0),
-                    target_is_marked_data: analysis.instruction_window(cursor).data.is_some(),
-                }
-            } else if analysis.interpretation.base.is_some()
-                && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
-            {
-                X86ReferenceOperands::IndirectSlots {
-                    bytes_available: len - cursor.get(),
-                }
-            } else {
-                X86ReferenceOperands::Branches
-            };
+        let x86_operands = if analysis.interpretation.dos_com
+            || dos_segment.is_some()
+            || ne
+            || netware
+            || analysis.shows_object_file()
+        {
+            X86ReferenceOperands::Branches
+        } else if analysis.executable.is_some() {
+            X86ReferenceOperands::Mapped {
+                slot_bytes_available: [8, 4, 2]
+                    .into_iter()
+                    .find(|&width| pointer_span_is_backed(width))
+                    .unwrap_or(0),
+                target_is_marked_data: analysis.instruction_window(cursor).data.is_some(),
+            }
+        } else if analysis.interpretation.base.is_some()
+            && matches!(mode, DecodeMode::X86_32 | DecodeMode::X86_64)
+        {
+            X86ReferenceOperands::IndirectSlots {
+                bytes_available: len - cursor.get(),
+            }
+        } else {
+            X86ReferenceOperands::Branches
+        };
         // A Thumb code query can match the state bit in a relocated pointer.
         // Hex and explicit data targets keep their exact numeric address.
         let pending_arm_target =
@@ -705,6 +716,7 @@ impl ReferenceScan {
             pending_arm_target,
             arm_code_targets: [None; 3],
             dos_segment,
+            object_section: None,
             thumb_context: None,
             thumb_it: None,
             next_code: next,
@@ -930,6 +942,11 @@ impl ReferenceScan {
         let start = self.next.get();
         let image = analysis.executable.as_ref();
         let (address, span_end) = match image {
+            // The rows of an ELF object have file offsets for addresses.
+            Some(_) if analysis.shows_object_file() => {
+                let (code, end) = analysis.object_code_run(start, scope_end);
+                (code.then(|| VirtualAddress::new(start)), end)
+            }
             Some(image) => mapping_run(image, start, scope_end),
             None if analysis.active_map().is_some() => analysis.map_run(self.next, scope_end),
             None => {
@@ -1001,6 +1018,10 @@ impl ReferenceScan {
                 .checked_add(code as u64)
                 .map(VirtualAddress::new);
             let mut matched_import = None;
+            let known = self.object_section.take();
+            let object = analysis.object_section(document, start, known)?;
+            self.object_section.clone_from(&object);
+            let object = object.as_deref();
             let (advanced, hit) = if mapping.data.is_some()
                 || self.arm_mappings_incomplete && mapping.mode.is_none()
                 || code >= stop
@@ -1018,8 +1039,21 @@ impl ReferenceScan {
                     window,
                     code..stop,
                     self.bytewise,
-                    |address| {
-                        address == self.target || analysis.map_shows(address, self.target_file)
+                    |document, source, target| {
+                        let address = if target.kind.is_code() {
+                            let encoded = BranchTarget {
+                                address: target.address,
+                                mode: profile.mode,
+                            };
+                            let target =
+                                analysis.linked_target(document, object, source, encoded)?;
+                            target.map(|target| target.address)
+                        } else {
+                            (!analysis.shows_object_file()).then_some(target.address)
+                        };
+                        Ok(address.is_some_and(|address| {
+                            address == self.target || analysis.map_shows(address, self.target_file)
+                        }))
                     },
                 )?;
                 (
@@ -1193,10 +1227,29 @@ impl ReferenceScan {
                     profile,
                     self.x86_operands,
                     (self.bytewise, &mut probes),
-                    |relative, length, operand, trailing_dword_address| {
+                    |relative, length, branch| {
+                        let relative = (code + relative) as u64;
+                        let offset = start + relative;
+                        let (operand, trailing_dword_address) = match branch {
+                            X86Branch::Direct(target) => {
+                                let source = VirtualAddress::new(address.get() + relative);
+                                let encoded = BranchTarget {
+                                    address: target,
+                                    mode: profile.mode,
+                                };
+                                let source = (offset..offset + length as u64, source);
+                                return Ok(analysis
+                                    .linked_target(document, object, source, encoded)?
+                                    .is_some_and(|target| target.address == self.target));
+                            }
+                            X86Branch::Indirect {
+                                operand,
+                                trailing_dword,
+                            } => (operand, trailing_dword),
+                        };
                         let source = BranchInstruction {
                             range: FileRange {
-                                offset: FileOffset::new(start + (code + relative) as u64),
+                                offset: FileOffset::new(offset),
                                 len: length as u64,
                             },
                             trailing_dword_address,
@@ -1232,10 +1285,10 @@ impl ReferenceScan {
                 let (advanced, hit) = self.scan_arm(
                     &instructions[code..],
                     stop - code,
-                    address,
+                    (address, FileOffset::new(start + code as u64)),
                     profile,
                     (thumb, &mut probes),
-                    (analysis, document, FileOffset::new(start + code as u64)),
+                    (analysis, document, object),
                 )?;
                 self.thumb_context = if thumb {
                     address
@@ -1421,10 +1474,14 @@ impl ReferenceScan {
         &mut self,
         bytes: &[u8],
         limit: usize,
-        address: VirtualAddress,
+        (address, file): (VirtualAddress, FileOffset),
         profile: InstructionProfile,
         (thumb, probes): (bool, &mut PointerProbeBudget),
-        (analysis, document, file): (&Analysis, &mut Document<impl ByteSource>, FileOffset),
+        (analysis, document, object): (
+            &Analysis,
+            &mut Document<impl ByteSource>,
+            Option<&ObjectSection>,
+        ),
     ) -> Result<(usize, Option<InstructionReference>), Error> {
         let alignment = profile.mode.alignment() as u64;
         let mut at = 0;
@@ -1452,19 +1509,27 @@ impl ReferenceScan {
                 at + decoded.length.max(1)
             };
             if decoded.status == DecodeStatus::Decoded {
-                let branch_matches = if let Some(branch) = decoded
-                    .direct_branch
-                    .filter(|branch| branch.address == self.target)
-                {
-                    self.checked_arm_code_target(analysis, document, branch)?
-                } else {
-                    false
+                let branch = match decoded.direct_branch {
+                    Some(encoded) => {
+                        let offset = file.get() + at as u64;
+                        let source = offset..offset + decoded.length as u64;
+                        let source = (source, VirtualAddress::new(ip));
+                        analysis.linked_target(document, object, source, encoded)?
+                    }
+                    None => None,
                 };
+                let branch_matches =
+                    if let Some(branch) = branch.filter(|branch| branch.address == self.target) {
+                        self.checked_arm_code_target(analysis, document, branch)?
+                    } else {
+                        false
+                    };
                 let kind = if branch_matches {
                     Some(ReferenceKind::Branch)
                 } else {
                     decoded
                         .address_operand
+                        .filter(|_| !analysis.shows_object_file())
                         .filter(|operand| operand.address() == self.target)
                         .filter(|operand| {
                             !matches!(operand, AddressOperand::Indirect { .. })

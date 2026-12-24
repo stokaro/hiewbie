@@ -1,6 +1,7 @@
 //! Shared, bounded interpretation state. No terminal or host-CPU assumptions.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::formats::{
@@ -24,6 +25,8 @@ mod object_links;
 mod thumb_it;
 
 pub use data_place::{DataPlace, OffsetView, written_address};
+use object_links::retarget;
+pub(crate) use object_links::{ObjectLink, ObjectSection};
 
 pub(crate) use address_map::MapView;
 pub(crate) use contributed::ScanWindow;
@@ -108,6 +111,9 @@ pub struct CodeRow {
     /// The virtual address of the destination when only the row has none.
     /// HIEW 8.63 shows it in place of the file offset.
     pub branch_virtual_address: Option<VirtualAddress>,
+    /// The destination of a branch in an object file, when another file has
+    /// it. The row then has no key.
+    pub external_branch: Option<Box<str>>,
     pub(crate) dos_target: Option<DosAddress>,
     indirect_branch_target: Option<BranchTarget>,
     pub(crate) branch_problem: Option<&'static str>,
@@ -387,7 +393,7 @@ pub(crate) struct Analysis {
     /// Decoders that extensions contribute, and what they decoded.
     pub(crate) contributed: contributed::Contributed,
     /// The section of an object file that the last extension rows are in.
-    object_section: Option<object_links::ObjectSection>,
+    object_section: Option<Arc<ObjectSection>>,
     /// Address maps that extensions contribute, and the one that applies.
     pub(crate) maps: address_map::ContributedMaps,
     /// The banks and the mirror the user looks through in that map.
@@ -1474,6 +1480,16 @@ impl Analysis {
         if let Some(active) = self.active_map() {
             return self.map_offset(active, address, len);
         }
+        if self.shows_object_file() {
+            let offset = check_target_offset(FileOffset::new(address.get()), len)?;
+            if branch.mode == DecodeMode::Aarch64
+                && let Some(problem) = self.aarch64_destination_problem(offset)
+            {
+                return Err(analysis_error(problem));
+            }
+            self.reject_marked_code_destination(offset)?;
+            return Ok(offset);
+        }
         if matches!(branch.mode, DecodeMode::Arm | DecodeMode::Thumb) {
             return self.arm_code_offset(document, address, branch.mode);
         }
@@ -1489,9 +1505,6 @@ impl Analysis {
                 return Err(analysis_error(problem));
             }
             return Ok(offset);
-        }
-        if matches!(branch.mode, DecodeMode::Contributed(_)) && self.shows_object_file() {
-            return check_target_offset(FileOffset::new(address.get()), len);
         }
         if let Some(image) = &self.executable {
             let offset = image.file_view_offset(address).map_err(analysis_error)?;
@@ -2660,6 +2673,8 @@ impl Analysis {
                 instruction.direct_branch = None;
             }
             let mut unmapped_branch = false;
+            let mut unlinked_branch = false;
+            let mut external_branch = None;
             if segmented.is_some() {
                 instruction.address = address;
                 instruction.clear_flat_addresses();
@@ -2680,6 +2695,24 @@ impl Analysis {
                     }
                     Some(target)
                 });
+            } else if let Some(encoded) = instruction.direct_branch
+                && let Some(link) = {
+                    let end = offset.get().saturating_add(instruction.length as u64);
+                    let source = (offset.get()..end, address);
+                    let mut known = self.object_section.take();
+                    let link = self.object_link(document, &mut known, source, encoded)?;
+                    self.object_section = known;
+                    link
+                }
+            {
+                match link {
+                    ObjectLink::Target(target) => retarget(&mut instruction, target),
+                    ObjectLink::External(name) => {
+                        unlinked_branch = true;
+                        external_branch = Some(name.into_boxed_str());
+                    }
+                    ObjectLink::Unknown => unlinked_branch = true,
+                }
             } else if !mapped {
                 unmapped_branch =
                     instruction.direct_branch.is_some() && self.shows_unmapped_branches();
@@ -2837,16 +2870,18 @@ impl Analysis {
                 };
                 (None, instruction.branch_unavailable.or(problem))
             };
-            let elf_branch_problem = if mapped
-                && mode == DecodeMode::Aarch64
-                && self.uses_arm_instruction_mappings()
-                && let Some(branch) = instruction.direct_branch
-                && let Ok(target) = self.operand_offset(branch.address, document.len())
-            {
-                self.aarch64_destination_problem(target)
-            } else {
-                None
-            };
+            let elf_branch_problem = instruction
+                .direct_branch
+                .filter(|_| mode == DecodeMode::Aarch64 && self.uses_arm_instruction_mappings())
+                .and_then(|branch| {
+                    if mapped {
+                        self.operand_offset(branch.address, document.len()).ok()
+                    } else {
+                        let offset = FileOffset::new(branch.address.get());
+                        (self.shows_object_file() && !unlinked_branch).then_some(offset)
+                    }
+                })
+                .and_then(|target| self.aarch64_destination_problem(target));
             if elf_branch_problem.is_some() {
                 instruction.direct_branch = None;
             }
@@ -2866,6 +2901,7 @@ impl Analysis {
             let shared_branch =
                 branch.filter(|_| !matches!(operand, Some(AddressOperand::Indirect { .. })));
             let branch_outside_file = unmapped_branch
+                || unlinked_branch
                 || raw_far_branch
                 || dos_target.is_none()
                     && ne_indirect.is_none()
@@ -3041,6 +3077,7 @@ impl Analysis {
                 loaded_value,
                 branch_outside_file,
                 branch_virtual_address,
+                external_branch,
                 dos_target,
                 indirect_branch_target,
                 branch_problem,

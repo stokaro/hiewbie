@@ -1,4 +1,5 @@
 use super::X86ReferenceOperands::Branches;
+use super::x86::X86Branch;
 use super::*;
 
 const MAPPED: X86ReferenceOperands = X86ReferenceOperands::Mapped {
@@ -22,7 +23,7 @@ fn scan_references(
         profile,
         operands,
         (bytewise, &mut crate::references::PointerProbeBudget::new()),
-        |_, _, _, _| Ok(false),
+        |_, _, branch| Ok(matches!(branch, X86Branch::Direct(address) if address == target)),
     )
     .unwrap()
 }

@@ -11,6 +11,9 @@ use std::{
 #[path = "../../../tests/fixtures/aarch64_images.rs"]
 mod aarch64_images;
 
+#[path = "../../../tests/fixtures/object_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod object_images;
 #[path = "../../../tests/fixtures/pe_navigation.rs"]
 mod pe_navigation;
 
@@ -348,6 +351,71 @@ fn pe_headers_and_disassembly_use_file_va_and_declared_x86_profile() {
     let dump = text(&invoke(&path, &["--dump", "--offset=.401000"]));
     assert!(dump.starts_with("0000000000000200  90 EB FD C3"));
     assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn disassembly_of_an_object_file_follows_its_relocations() {
+    use object_images::{Object, Relocation, Section, Symbol, linked_object};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("object.o");
+    // call far; call near; call with an unknown relocation; jmp to itself
+    let code = [
+        0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xeb, 0xfe,
+    ];
+    let section = |name, code, relocated| Section {
+        name,
+        code,
+        relocated,
+    };
+    let entry = |site, symbol| Relocation {
+        section: 0,
+        site,
+        kind: 4,
+        symbol,
+        addend: Some(-4),
+    };
+    let symbol = |name, section| Symbol {
+        name,
+        kind: 0x10,
+        other: 0,
+        section,
+        value: 0,
+    };
+    let object = Object {
+        machine: 62,
+        wide: true,
+        big: false,
+        flags: 0,
+    };
+    let image = linked_object(
+        object,
+        &[
+            section(".text", &code, &[11]),
+            section(".text.near", &[0xc3], &[]),
+        ],
+        &[entry(1, 1), entry(6, 2)],
+        &[symbol(b"far\x1b", 0), symbol(b"near", 2)],
+    );
+    fs::write(&path, &image).unwrap();
+    let listing = text(&invoke(&path, &["--disassemble", "--offset", "40"]));
+    let rows: Vec<&str> = listing
+        .lines()
+        .filter(|line| line.starts_with("FO "))
+        .take(5)
+        .map(|line| line.rsplit_once("  ").map_or(line, |(_, end)| end))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "call far\\x1B",
+            "-> FO 0000000000000051 (x86-64)",
+            "call 0x000000000000004f",
+            "-> FO 000000000000004F (x86-64)",
+            "ret",
+        ],
+        "{listing}"
+    );
 }
 
 #[test]

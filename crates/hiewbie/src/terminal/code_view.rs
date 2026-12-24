@@ -51,6 +51,9 @@ struct InstructionLayout {
     /// A branch target of an extension's decoder has the address form of the
     /// x86 and ARM rows. A small address space keeps the plugin's notation.
     extension_targets: bool,
+    /// The row shows the name of a destination in another file. It needs no
+    /// mark that says so.
+    external_name: bool,
 }
 
 #[derive(Default)]
@@ -316,8 +319,10 @@ impl<S: ByteSource> Ui<S> {
             branch_indicators: !editing,
             resolve_pc_relative: self.symbolic_operands,
             extension_targets: self.editor.wide_contributed_addresses(context.mode),
+            external_name: false,
         };
         let name_view = NameView {
+            symbolic: self.symbolic_operands,
             editing,
             file_offsets: file_offsets || based,
             based,
@@ -369,7 +374,11 @@ impl<S: ByteSource> Ui<S> {
                 .or_else(|| import.map(OperandLabel::Pe))
                 .or_else(|| virtual_name.map(OperandLabel::Virtual));
             let row_names = RowNames::new(row, &names, name_view);
-            let layout = InstructionLayout { mapped, ..layout };
+            let layout = InstructionLayout {
+                mapped,
+                external_name: row.external_branch.is_some() && row_names.branch.is_some(),
+                ..layout
+            };
             let mut instruction = instruction_spans(
                 row,
                 layout,
@@ -1349,7 +1358,7 @@ fn append_keys(
             {
                 second.extend(indicator(label, pointer.target.address));
             }
-        } else if row.branch_label.is_none() && row.branch_outside_file {
+        } else if row.branch_label.is_none() && row.branch_outside_file && !layout.external_name {
             first.push(Span::raw(" --X"));
         }
     }

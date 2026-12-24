@@ -6363,9 +6363,10 @@ impl<S: ByteSource> Session<S> {
                 let label = row
                     .branch_number
                     .and_then(|index| index.checked_sub(1).and_then(|i| BRANCH_LABELS.get(i)))
-                    .map_or(if row.branch_outside_file { 'X' } else { ' ' }, |&byte| {
-                        char::from(byte)
-                    });
+                    .map(|&byte| char::from(byte));
+                // The name of an external destination takes the place of the mark.
+                let outside = row.branch_outside_file && row.external_branch.is_none();
+                let label = label.unwrap_or(if outside { 'X' } else { ' ' });
                 let bytes = instruction
                     .bytes()
                     .iter()
@@ -6425,6 +6426,7 @@ mod descriptor_images;
 
 #[cfg(test)]
 #[path = "../../../tests/fixtures/object_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
 mod object_images;
 
 #[cfg(test)]
@@ -6951,22 +6953,15 @@ mod tests {
     }
 
     #[test]
-    fn browser_marks_branches_of_object_files_and_follows_those_of_a_plugin() {
+    fn browser_follows_branches_of_object_files_and_names_external_symbols() {
         use super::isa_images as images;
         use super::object_images as objects;
         const EBPF: &[u8] = include_bytes!("../../../plugins/ebpf/ebpf.hxe");
-        // An x86-64 object file has marks as in HIEW, one for eBPF has keys.
-        let x86 = [0xeb, 0x06, 0xe8, 0x01, 0, 0, 0, 0x90, 0xc3];
-        for (machine, code, rows, relocated, marks, keys) in [
-            (62, &x86[..], 4, &[][..], 2, 0),
-            (
-                images::EM_BPF,
-                &images::EBPF[..],
-                14,
-                &[0x08, 0x30][..],
-                1,
-                2,
-            ),
+        // jmp 47, a call with an unknown relocation, call far, ret
+        let x86 = [0xeb, 5, 0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xc3];
+        for (machine, code, rows, relocated, (site, kind), keys) in [
+            (62, &x86[..], 4, &[3][..], (8, 4), 1),
+            (images::EM_BPF, &images::EBPF, 14, &[0x08], (0x30, 10), 2),
         ] {
             let object = objects::Object {
                 machine,
@@ -6979,20 +6974,34 @@ mod tests {
                 code,
                 relocated,
             };
-            let image = objects::elf_object(object, &[section]);
+            let relocation = objects::Relocation {
+                section: 0,
+                site,
+                kind,
+                symbol: 1,
+                addend: (machine == 62).then_some(-4),
+            };
+            let far = objects::Symbol {
+                name: b"far\x01",
+                kind: 0x10,
+                other: 0,
+                section: 0,
+                value: 0,
+            };
+            let image = objects::linked_object(object, &[section], &[relocation], &[far]);
             let mut session = Session::new(MemorySource::new(image));
             session.register_extension(EBPF);
             session.request(Request::Goto { input: "40".into() });
             request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
             let frame = session.frame();
-            let marked = frame
-                .lines
-                .iter()
-                .take(rows)
-                .flatten()
-                .filter(|cell| cell.text.contains(" X  "))
-                .count();
-            assert_eq!((marked, frame.branches.len()), (marks, keys), "{machine}");
+            let count = |text: &str| {
+                let cells = frame.lines.iter().take(rows).flatten();
+                cells.filter(|cell| cell.text.contains(text)).count()
+            };
+            // Only the target of an unknown relocation has a mark.
+            assert_eq!(count(" X  "), usize::from(machine == 62), "{machine}");
+            assert_eq!(count("far\\x01"), 1, "{machine}");
+            assert_eq!(frame.branches.len(), keys, "{machine}");
         }
     }
 

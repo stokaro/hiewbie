@@ -1,156 +1,888 @@
-//! Branches inside a relocatable ELF file.
+//! Branches inside an object file, which a linker has not processed.
 //!
-//! Its sections have no virtual addresses yet, so Code shows file offsets.
-//! HIEW 8.63 marks every branch there with `X` and does not follow it. The
-//! decoder of an extension can name files that come only in this form, such as
-//! eBPF programs, so its branches have keys when the file itself settles the
-//! target: the target is in the section of the instruction, and no relocation
-//! changes the bytes of the instruction.
+//! HIEW 8.63 marks every branch of a relocatable ELF file with `X` and does
+//! not follow it. Here a branch leads to its target when the file itself
+//! settles it. The bytes alone are not enough: a relocation can change them.
+//! So the target of a relocated branch comes from the symbol, and the decoder
+//! only tells how far the stored distance goes. The rule is the same for the
+//! built-in decoders and those of extensions.
+//!
+//! The rows of an ELF object show file offsets, because its sections have no
+//! addresses yet. A Mach-O object has addresses of its own.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use super::{Analysis, elf_file_type};
-use crate::formats::{Executable, MAX_FORMAT_ENTRIES, elf::dynamic::word};
+use crate::file_text::file_text;
+use crate::formats::{
+    BinaryFormat, ElfSection, Endian, Executable, MAX_FORMAT_ENTRIES, Machine, VirtualAddress,
+    elf::dynamic::word,
+};
+use crate::instructions::{BranchTarget, DecodeMode, DecodedInstruction};
+use crate::symbols::MAX_SYMBOL_NAME_BYTES;
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
 const ET_REL: u64 = 1;
+const MH_OBJECT: u64 = 1;
+const SHT_SYMTAB: u32 = 2;
+const SHT_STRTAB: u32 = 3;
 const SHT_RELA: u32 = 4;
 const SHT_NOBITS: u32 = 8;
 const SHT_REL: u32 = 9;
 /// Packed tables: `SHT_CREL`, `SHT_ANDROID_REL` and `SHT_ANDROID_RELA`.
 const PACKED_TABLES: [u32; 3] = [0x4000_0014, 0x6000_0001, 0x6000_0002];
+const I386: u64 = 3;
+const MIPS: u64 = 8;
+const PPC: u64 = 20;
+const PPC64: u64 = 21;
+const S390: u64 = 22;
+const ARM: u64 = 40;
+const ALPHA: u64 = 0x9026;
+const ALPHA_ASSIGNED: u64 = 41;
+const SH: u64 = 42;
+const IA_64: u64 = 50;
+const SPARC: u64 = 2;
+const SPARC32PLUS: u64 = 18;
+const SPARCV9: u64 = 43;
+const X86_64: u64 = 62;
+const AARCH64: u64 = 183;
+const RISCV: u64 = 243;
+const BPF: u64 = 247;
+const LOONGARCH: u64 = 258;
+const PPC_PLTREL24: u32 = 18;
+const ALPHA_BRSGP: u32 = 28;
+const SHF_EXECINSTR: u64 = 4;
 const SHF_COMPRESSED: u64 = 0x800;
+const STT_FUNC: u8 = 2;
+const STT_GNU_IFUNC: u8 = 10;
 /// The most relocation entries read for one section.
-const MAX_ENTRIES: u64 = 1 << 16;
+const MAX_ENTRIES: u64 = 1 << 18;
 /// A multiple of every entry size: 8, 12, 16 and 24 bytes.
 const CHUNK: usize = 48 * 1024;
 
-/// The section of the last rows and the offsets that relocations change.
-#[derive(Debug)]
-pub(super) struct ObjectSection {
-    revision: DocumentRevision,
-    file: Range<u64>,
-    /// Sorted file offsets. `None` when the tables were not read in full.
-    relocated: Option<Vec<u64>>,
+/// Where a branch of an object file leads.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum ObjectLink {
+    Target(BranchTarget),
+    /// Another file has the symbol with this name.
+    External(String),
+    Unknown,
 }
 
-impl ObjectSection {
-    fn links(&self, instruction: Range<u64>, target: u64) -> bool {
-        self.file.contains(&target)
-            && self.relocated.as_ref().is_some_and(|sites| {
-                let next = sites.partition_point(|&site| site < instruction.start);
-                sites.get(next).is_none_or(|&site| site >= instruction.end)
-            })
-    }
+/// How a relocation gives the target of a branch.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Encoding {
+    /// The field holds a distance from the instruction.
+    Distance,
+    /// The field holds the low bits of an address, as in a MIPS `jal`.
+    Region,
+    /// The field already leads to the target when the symbol is the section of
+    /// the instruction.
+    Finished,
+    /// Not the relocation of a branch, or one that is not known here.
+    Unknown,
+}
+
+/// One entry of a relocation table.
+#[derive(Clone, Copy, Debug)]
+struct Relocation {
+    /// The file offset of the bytes that it changes.
+    site: u64,
+    encoding: Encoding,
+    symbol: Option<u32>,
+    /// `None` when the instruction holds it.
+    addend: Option<i64>,
+    kind: u32,
+}
+
+/// The symbol of a relocation.
+enum Symbol {
+    Defined {
+        /// A file offset in ELF and an address in Mach-O.
+        address: u64,
+        /// The part of the file that the target must be in.
+        section: Option<Range<u64>>,
+        /// Whether ARM code starts there in Thumb state, if the file says so.
+        thumb: Option<bool>,
+    },
+    External(String),
+    Unknown,
+}
+
+/// A section of code and the relocations of its instructions.
+#[derive(Debug)]
+pub(crate) struct ObjectSection {
+    revision: DocumentRevision,
+    file: Range<u64>,
+    /// Sorted by site. `None` when the tables were not read in full.
+    relocations: Option<Vec<Relocation>>,
+    /// The section with the symbols of an ELF file.
+    symbols: usize,
 }
 
 /// Whether every row of the file is at its file offset.
-fn is_object_file(image: &Executable) -> bool {
+fn is_elf_object(image: &Executable) -> bool {
     image.regions.is_empty() && elf_file_type(image) == Some(ET_REL)
 }
 
+fn is_macho_object(image: &Executable) -> bool {
+    matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)
+        && header_field(image, "MachO.FileType") == Some(MH_OBJECT)
+}
+
+fn header_field(image: &Executable, name: &str) -> Option<u64> {
+    let field = image.fields.iter().find(|field| field.name == name)?;
+    Some(field.value)
+}
+
+fn elf_section(image: &Executable, index: usize) -> Option<&ElfSection> {
+    let sections = image.elf_sections();
+    sections
+        .get(index)
+        .filter(|section| section.index == index)
+        .or_else(|| sections.iter().find(|section| section.index == index))
+}
+
+/// The bytes of a section in the file.
+fn elf_bytes(image: &Executable, section: &ElfSection) -> Option<Range<u64>> {
+    if matches!(section.kind, 0 | SHT_NOBITS) || section.flags & SHF_COMPRESSED != 0 {
+        return None;
+    }
+    let start = image.slice.offset.get().checked_add(section.offset)?;
+    Some(start..start.checked_add(section.size)?)
+}
+
 impl Analysis {
-    pub(super) fn shows_object_file(&self) -> bool {
-        self.active_map().is_none() && self.executable.as_ref().is_some_and(is_object_file)
+    /// Whether the rows of the file are an ELF object at file offsets.
+    pub(crate) fn shows_object_file(&self) -> bool {
+        self.active_map().is_none() && self.executable.as_ref().is_some_and(is_elf_object)
     }
 
-    /// Whether the branch in the bytes at `instruction` of an object file
-    /// leads to file offset `target`.
-    pub(super) fn links_in_object<S: ByteSource>(
-        &mut self,
+    /// Whether relocations can change the branches of the file.
+    pub(crate) fn has_object_links(&self) -> bool {
+        self.active_map().is_none()
+            && self
+                .executable
+                .as_ref()
+                .is_some_and(|image| is_elf_object(image) || is_macho_object(image))
+    }
+
+    /// Where the branch in the bytes at `instruction` of an object file leads.
+    /// `address` is the one of the instruction, and `encoded` is the target
+    /// that the bytes alone give. `None` for a file of another kind. `known`
+    /// keeps the section for the next row.
+    pub(super) fn object_link<S: ByteSource>(
+        &self,
         document: &mut Document<S>,
-        instruction: Range<u64>,
-        target: u64,
-    ) -> Result<bool, Error> {
-        if !self.shows_object_file() {
-            return Ok(false);
+        known: &mut Option<Arc<ObjectSection>>,
+        (instruction, address): (Range<u64>, VirtualAddress),
+        encoded: BranchTarget,
+    ) -> Result<Option<ObjectLink>, Error> {
+        *known = self.object_section(document, instruction.start, known.take())?;
+        self.link_in_section(document, known.as_deref(), (instruction, address), encoded)
+    }
+
+    /// The section around `offset`: `known`, when it still is that section.
+    pub(crate) fn object_section<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        offset: u64,
+        known: Option<Arc<ObjectSection>>,
+    ) -> Result<Option<Arc<ObjectSection>>, Error> {
+        if !self.has_object_links() {
+            return Ok(None);
         }
-        let revision = document.revision()?;
-        let known = self.object_section.as_ref().is_some_and(|section| {
-            section.revision == revision && section.file.contains(&instruction.start)
-        });
-        if !known {
-            let Some(image) = &self.executable else {
-                return Ok(false);
+        if let Some(section) = known
+            && section.file.contains(&offset)
+            && section.revision.matches(document)
+        {
+            return Ok(Some(section));
+        }
+        let Some(image) = &self.executable else {
+            return Ok(None);
+        };
+        let section = if is_elf_object(image) {
+            read_elf_section(document, image, offset)?
+        } else {
+            read_macho_section(document, image, offset)?
+        };
+        Ok(section.map(Arc::new))
+    }
+
+    fn link_in_section<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        section: Option<&ObjectSection>,
+        (instruction, address): (Range<u64>, VirtualAddress),
+        encoded: BranchTarget,
+    ) -> Result<Option<ObjectLink>, Error> {
+        if !self.has_object_links() {
+            return Ok(None);
+        }
+        let (Some(section), Some(image)) = (section, &self.executable) else {
+            return Ok(Some(ObjectLink::Unknown));
+        };
+        section
+            .link(document, image, (instruction, address), encoded)
+            .map(Some)
+    }
+
+    /// The target of a branch during a scan, which keeps the section itself.
+    /// `None` when the file does not have it.
+    pub(crate) fn linked_target<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        section: Option<&ObjectSection>,
+        source: (Range<u64>, VirtualAddress),
+        encoded: BranchTarget,
+    ) -> Result<Option<BranchTarget>, Error> {
+        let link = self.link_in_section(document, section, source, encoded)?;
+        Ok(match link {
+            None => Some(encoded),
+            Some(ObjectLink::Target(target)) => Some(target),
+            Some(ObjectLink::External(_) | ObjectLink::Unknown) => None,
+        })
+    }
+
+    /// Whether the bytes at `offset` belong to a section of code in an ELF
+    /// object, and where that ends.
+    pub(crate) fn object_code_run(&self, offset: u64, end: u64) -> (bool, u64) {
+        let Some(image) = &self.executable else {
+            return (false, end);
+        };
+        let mut next = end;
+        for section in image.elf_sections() {
+            if section.flags & SHF_EXECINSTR == 0 {
+                continue;
+            }
+            let Some(file) = elf_bytes(image, section) else {
+                continue;
             };
-            self.object_section = read_section(document, image, revision, instruction.start)?;
+            if file.contains(&offset) {
+                return (true, file.end.min(end));
+            }
+            if file.start > offset && !file.is_empty() {
+                next = next.min(file.start);
+            }
         }
-        Ok(self
-            .object_section
-            .as_ref()
-            .is_some_and(|section| section.links(instruction, target)))
+        (false, next)
     }
 }
 
-fn read_section<S: ByteSource>(
+impl ObjectSection {
+    fn link<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        image: &Executable,
+        (instruction, address): (Range<u64>, VirtualAddress),
+        encoded: BranchTarget,
+    ) -> Result<ObjectLink, Error> {
+        let Some(relocations) = &self.relocations else {
+            return Ok(ObjectLink::Unknown);
+        };
+        let first = relocations.partition_point(|entry| entry.site < instruction.start);
+        let mut inside = relocations[first..]
+            .iter()
+            .take_while(|entry| entry.site < instruction.end);
+        let Some(relocation) = inside.next() else {
+            // The bytes of a Mach-O branch hold an address of the file, which
+            // the caller checks as in an executable.
+            let known = !is_elf_object(image) || self.file.contains(&encoded.address.get());
+            return Ok(if known {
+                ObjectLink::Target(encoded)
+            } else {
+                ObjectLink::Unknown
+            });
+        };
+        if relocation.encoding == Encoding::Unknown || inside.next().is_some() {
+            return Ok(ObjectLink::Unknown);
+        }
+        let Some(index) = relocation.symbol else {
+            return Ok(ObjectLink::Target(encoded));
+        };
+        let (symbol, distance) = if is_elf_object(image) {
+            let table = elf_section(image, self.symbols).filter(|table| table.kind == SHT_SYMTAB);
+            let machine = header_field(image, "ELF.Machine").unwrap_or_default();
+            let distance = elf_distance(machine, relocation, &instruction, encoded);
+            let (Some(table), Some(distance)) = (table, distance) else {
+                return Ok(ObjectLink::Unknown);
+            };
+            let symbols = ElfSymbols {
+                image,
+                machine,
+                table,
+            };
+            let symbol = symbols.read(document, index, relocation.kind)?;
+            if relocation.encoding == Encoding::Finished {
+                let start = self.file.start;
+                let own = matches!(symbol, Symbol::Defined { address, .. } if address == start);
+                return Ok(if own && self.file.contains(&encoded.address.get()) {
+                    ObjectLink::Target(encoded)
+                } else {
+                    ObjectLink::Unknown
+                });
+            }
+            (symbol, distance)
+        } else {
+            let distance = macho_distance(image, relocation, &instruction, encoded, address.get());
+            (macho_symbol(document, image, index)?, distance)
+        };
+        let distance = if image.bitness == 32 {
+            i64::from(distance as i32)
+        } else {
+            distance
+        };
+        Ok(match symbol {
+            Symbol::External(name) => ObjectLink::External(match distance {
+                0 => name,
+                distance if distance < 0 => format!("{name}-{:X}", distance.unsigned_abs()),
+                distance => format!("{name}+{distance:X}"),
+            }),
+            Symbol::Defined {
+                address,
+                section,
+                thumb,
+            } => {
+                let address = address.wrapping_add_signed(distance);
+                if section.is_some_and(|section| !section.contains(&address)) {
+                    return Ok(ObjectLink::Unknown);
+                }
+                let mode = match (encoded.mode, thumb) {
+                    (DecodeMode::Arm | DecodeMode::Thumb, Some(true)) => DecodeMode::Thumb,
+                    (DecodeMode::Arm | DecodeMode::Thumb, Some(false)) => DecodeMode::Arm,
+                    (mode, _) => mode,
+                };
+                ObjectLink::Target(BranchTarget {
+                    address: VirtualAddress::new(address),
+                    mode,
+                })
+            }
+            Symbol::Unknown => ObjectLink::Unknown,
+        })
+    }
+}
+
+/// What a relocation of an ELF object does to a branch, or `None` when it is
+/// only a note for the linker. The numbers come from the psABI of each machine.
+fn elf_encoding(machine: u64, wide: bool, kind: u32) -> Option<Encoding> {
+    use Encoding::{Distance, Region, Unknown};
+
+    Some(match (machine, kind) {
+        // R_AARCH64_NONE had the number 256 first.
+        (_, 0) | (AARCH64, 256) => return None,
+        (I386, 2 | 4 | 21 | 23) | (X86_64, 2 | 4 | 13 | 15) => Distance,
+        // R_ARM_V4BX
+        (ARM, 40) => return None,
+        (ARM, 1 | 10 | 27..=30 | 51 | 52 | 102 | 103) => Distance,
+        (AARCH64, 279 | 280 | 282 | 283) if wide => Distance,
+        (AARCH64, 18..=21) if !wide => Distance,
+        // R_RISCV_ALIGN and R_RISCV_RELAX
+        (RISCV, 43 | 51) => return None,
+        (RISCV, 16 | 17 | 44 | 45) => Distance,
+        (MIPS, 4) => Region,
+        // R_MIPS_JALR
+        (MIPS, 37) => return None,
+        (MIPS, 10 | 60 | 61) => Distance,
+        (PPC, 10..=13 | PPC_PLTREL24 | 23) | (PPC64, 10..=13) => Distance,
+        (SPARC | SPARC32PLUS | SPARCV9, 7 | 8 | 18 | 40 | 41 | 88) => Distance,
+        (S390, 17..=20 | 62..=65) => Distance,
+        // R_LARCH_RELAX and R_LARCH_ALIGN
+        (LOONGARCH, 100 | 102) => return None,
+        (LOONGARCH, 64..=66) => Distance,
+        (BPF, 10) => Distance,
+        (ALPHA | ALPHA_ASSIGNED, 7 | ALPHA_BRSGP) => Distance,
+        // The assembler fills in R_SH_DIR8WPN, which only helps the linker to
+        // shorten code. So do R_SH_USES to R_SH_LABEL.
+        (SH, 3) => Encoding::Finished,
+        (SH, 4) => Distance,
+        (SH, 27..=32) => return None,
+        (IA_64, 0x48..=0x4b) => Distance,
+        _ => Unknown,
+    })
+}
+
+/// How far from its symbol a relocated branch leads.
+///
+/// The linker stores `S + A - P`, and the instruction adds that to a base of
+/// its own. When the table has no `A`, the bytes hold it, so the target that
+/// they give now is that base plus `A`.
+fn elf_distance(
+    machine: u64,
+    relocation: &Relocation,
+    instruction: &Range<u64>,
+    encoded: BranchTarget,
+) -> Option<i64> {
+    let site = relocation.site;
+    let target = encoded.address.get();
+    Some(match (relocation.addend, relocation.encoding) {
+        (None, Encoding::Region) => (target & 0x0fff_ffff) as i64,
+        (None, _) => {
+            // A `blx` to ARM code counts from an aligned address.
+            let place = match encoded.mode {
+                DecodeMode::Arm => site & !3,
+                _ => site,
+            };
+            target.wrapping_sub(place) as i64
+        }
+        (Some(addend), Encoding::Region) => addend,
+        // The addend of R_PPC_PLTREL24 belongs to the PLT stub.
+        (Some(_), _) if machine == PPC && relocation.kind == PPC_PLTREL24 => 0,
+        (Some(addend), _) => {
+            let base = match machine {
+                I386 | X86_64 => instruction.end - site,
+                MIPS => 4,
+                S390 => instruction.start.wrapping_sub(site),
+                SH => 4,
+                // Only the tables without addends are in use.
+                ARM => return None,
+                _ => 0,
+            };
+            addend.wrapping_add_unsigned(base)
+        }
+    })
+}
+
+/// The symbols that a section of an ELF object uses.
+struct ElfSymbols<'a> {
+    image: &'a Executable,
+    machine: u64,
+    table: &'a ElfSection,
+}
+
+impl ElfSymbols<'_> {
+    /// The symbol `index`, as a relocation of the type `relocation` sees it.
+    fn read<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+        index: u32,
+        relocation: u32,
+    ) -> Result<Symbol, Error> {
+        let image = self.image;
+        let wide = image.bitness == 64;
+        let size = if wide { 24 } else { 16 };
+        let mut entry = [0; 24];
+        let entry = &mut entry[..size];
+        if !read_entry(document, elf_bytes(image, self.table), index, entry)? {
+            return Ok(Symbol::Unknown);
+        }
+        let field = |at: usize, width: usize| word(entry, at, width, image.endian);
+        let half = |at: usize| match image.endian {
+            Endian::Little => u16::from_le_bytes([entry[at], entry[at + 1]]),
+            Endian::Big => u16::from_be_bytes([entry[at], entry[at + 1]]),
+        };
+        let (info, other, section, value) = if wide {
+            (entry[4], entry[5], half(6), field(8, 8))
+        } else {
+            (entry[12], entry[13], half(14), field(4, 4))
+        };
+        let kind = info & 0xf;
+        if section == 0 {
+            let strings = elf_section(image, self.table.link as usize)
+                .filter(|strings| strings.kind == SHT_STRTAB)
+                .and_then(|strings| elf_bytes(image, strings));
+            return external(document, strings, field(0, 4));
+        }
+        // The numbers from FF00h up have meanings of their own.
+        let Some(section) = Some(section)
+            .filter(|&section| section < 0xff00 && kind != STT_GNU_IFUNC)
+            .and_then(|section| elf_section(image, section.into()))
+            // The symbol of a function is its descriptor, not its code.
+            .filter(|section| self.machine != PPC64 || section.name != ".opd")
+        else {
+            return Ok(Symbol::Unknown);
+        };
+        let Some(file) = elf_bytes(image, section) else {
+            return Ok(Symbol::Unknown);
+        };
+        let (value, thumb) = match self.machine {
+            ARM if kind == STT_FUNC => (value & !1, Some(value & 1 != 0)),
+            // A MIPS16 or microMIPS function.
+            MIPS if value & 1 != 0 => return Ok(Symbol::Unknown),
+            // Such a call skips the two instructions that set the GP.
+            ALPHA | ALPHA_ASSIGNED if relocation == ALPHA_BRSGP && other == 0x88 => {
+                (value.wrapping_add(8), None)
+            }
+            // A call inside the module skips the code that sets the TOC.
+            PPC64 => match other >> 5 {
+                0 | 1 => (value, None),
+                7 => return Ok(Symbol::Unknown),
+                shift => (value.wrapping_add(1 << shift), None),
+            },
+            _ => (value, None),
+        };
+        Ok(Symbol::Defined {
+            address: file.start.wrapping_add(value),
+            section: Some(file),
+            thumb,
+        })
+    }
+}
+
+/// Read entry `index` of a table. False when the file does not have it.
+fn read_entry<S: ByteSource>(
+    document: &mut Document<S>,
+    table: Option<Range<u64>>,
+    index: u32,
+    entry: &mut [u8],
+) -> Result<bool, Error> {
+    let size = entry.len() as u64;
+    let Some(start) = table.and_then(|table| {
+        let start = table.start.checked_add(u64::from(index) * size)?;
+        let end = start.checked_add(size)?;
+        (end <= table.end.min(document.len())).then_some(start)
+    }) else {
+        return Ok(false);
+    };
+    Ok(document.read_at(FileOffset::new(start), entry)? == entry.len())
+}
+
+/// The symbol of another file whose name starts at `offset` in `strings`.
+fn external<S: ByteSource>(
+    document: &mut Document<S>,
+    strings: Option<Range<u64>>,
+    offset: u64,
+) -> Result<Symbol, Error> {
+    let Some(range) = strings.and_then(|strings| {
+        let start = strings.start.checked_add(offset)?;
+        let end = strings.end.min(document.len());
+        (start < end).then(|| start..end.min(start.saturating_add(MAX_SYMBOL_NAME_BYTES as u64)))
+    }) else {
+        return Ok(Symbol::Unknown);
+    };
+    let mut name = Vec::new();
+    let mut chunk = [0; 64];
+    let mut at = range.start;
+    while at < range.end {
+        let length = (range.end - at).min(chunk.len() as u64) as usize;
+        let read = document.read_at(FileOffset::new(at), &mut chunk[..length])?;
+        let end = chunk[..read].iter().position(|&byte| byte == 0);
+        name.extend_from_slice(&chunk[..end.unwrap_or(read)]);
+        if end.is_some() || read != length {
+            break;
+        }
+        at += length as u64;
+    }
+    Ok(if name.is_empty() {
+        Symbol::Unknown
+    } else {
+        Symbol::External(file_text(&name))
+    })
+}
+
+fn read_elf_section<S: ByteSource>(
     document: &mut Document<S>,
     image: &Executable,
-    revision: DocumentRevision,
     offset: u64,
 ) -> Result<Option<ObjectSection>, Error> {
     let sections = image.elf_sections();
-    let base = image.slice.offset.get();
-    let bytes_of = |offset: u64, size: u64| {
-        let start = base.checked_add(offset)?;
-        Some(start..start.checked_add(size)?)
-    };
     let Some((section, file)) = sections
         .iter()
-        .filter(|section| !matches!(section.kind, 0 | SHT_NOBITS))
-        .filter_map(|section| Some((section, bytes_of(section.offset, section.size)?)))
+        .filter_map(|section| Some((section, elf_bytes(image, section)?)))
         .find(|(_, file)| file.contains(&offset))
     else {
         return Ok(None);
     };
-    let mut relocated = Some(Vec::new());
+    let machine = header_field(image, "ELF.Machine").unwrap_or_default();
+    let wide = image.bitness == 64;
+    let mut found = ObjectSection {
+        revision: document.revision()?,
+        file,
+        relocations: None,
+        symbols: 0,
+    };
     // A longer section table is cut, and a relocation table can be missing.
     if sections.len() >= MAX_FORMAT_ENTRIES {
-        relocated = None;
+        return Ok(Some(found));
     }
+    let mut relocations = Vec::new();
     let tables = sections.iter().filter(|table| {
         usize::try_from(table.info) == Ok(section.index)
             && (matches!(table.kind, SHT_REL | SHT_RELA) || PACKED_TABLES.contains(&table.kind))
     });
     let (width, endian) = (usize::from(image.bitness / 8), image.endian);
     for table in tables {
-        let Some(sites) = &mut relocated else {
-            break;
+        let explicit = table.kind == SHT_RELA;
+        let size = width * if explicit { 3 } else { 2 };
+        let link = table.link as usize;
+        if PACKED_TABLES.contains(&table.kind)
+            || found.symbols != 0 && found.symbols != link
+            || !table.size.is_multiple_of(size as u64)
+        {
+            return Ok(Some(found));
+        }
+        found.symbols = link;
+        let start = found.file.start;
+        let decode = |entry: &[u8]| {
+            let info = word(entry, width, width, endian);
+            let (symbol, kind) = match (machine, wide) {
+                // Three types follow the symbol, the first one at the end.
+                (MIPS, true) if endian == Endian::Little => {
+                    (info as u32, ((info >> 32) as u32).swap_bytes())
+                }
+                // The other bits of the type hold data.
+                (SPARCV9, true) => ((info >> 32) as u32, info as u32 & 0xff),
+                (_, true) => ((info >> 32) as u32, info as u32),
+                (_, false) => (info as u32 >> 8, info as u32 & 0xff),
+            };
+            let encoding = elf_encoding(machine, wide, kind)?;
+            let addend = explicit.then(|| {
+                let addend = word(entry, 2 * width, width, endian);
+                if wide {
+                    addend as i64
+                } else {
+                    i64::from(addend as u32 as i32)
+                }
+            });
+            let site = word(entry, 0, width, endian);
+            let site = if machine == IA_64 {
+                // The low bits hold the slot, whose row is at 0, 6 or 12.
+                (site & !15) + 6 * (site & 3)
+            } else {
+                site
+            };
+            Some(Relocation {
+                site: start.checked_add(site)?,
+                encoding,
+                symbol: Some(symbol),
+                addend,
+                kind,
+            })
         };
-        let entry = width * if table.kind == SHT_RELA { 3 } else { 2 };
-        let count = table.size / entry as u64;
-        let range = bytes_of(table.offset, table.size).filter(|range| range.end <= document.len());
-        let Some(range) = range.filter(|_| {
-            !PACKED_TABLES.contains(&table.kind)
-                && table.flags & SHF_COMPRESSED == 0
-                && table.size.is_multiple_of(entry as u64)
-                && sites.len() as u64 + count <= MAX_ENTRIES
-        }) else {
-            relocated = None;
-            break;
-        };
-        let mut buffer = vec![0; CHUNK];
-        let mut at = range.start;
-        while at < range.end {
-            let length = (range.end - at).min(CHUNK as u64) as usize;
-            let read = document.read_at(FileOffset::new(at), &mut buffer[..length])?;
-            if read != length {
-                return Ok(None);
-            }
-            sites.extend(buffer[..length].chunks_exact(entry).filter_map(|entry| {
-                // The first field is the offset in the section.
-                file.start.checked_add(word(entry, 0, width, endian))
-            }));
-            at += length as u64;
+        if !read_table(document, elf_bytes(image, table), size, |entry| {
+            relocations.extend(decode(entry));
+            relocations.len() as u64 <= MAX_ENTRIES
+        })? {
+            return Ok(Some(found));
         }
     }
-    if let Some(sites) = &mut relocated {
-        sites.sort_unstable();
+    relocations.sort_by_key(|entry| entry.site);
+    found.relocations = Some(relocations);
+    Ok(Some(found))
+}
+
+/// Give each entry of a table to `keep`. False when the file does not have the
+/// whole table, or `keep` wants no more.
+fn read_table<S: ByteSource>(
+    document: &mut Document<S>,
+    table: Option<Range<u64>>,
+    size: usize,
+    mut keep: impl FnMut(&[u8]) -> bool,
+) -> Result<bool, Error> {
+    let Some(table) = table.filter(|table| {
+        table.end <= document.len() && table.end - table.start <= MAX_ENTRIES * size as u64
+    }) else {
+        return Ok(false);
+    };
+    let mut buffer = vec![0; CHUNK];
+    let mut at = table.start;
+    while at < table.end {
+        let length = (table.end - at).min(CHUNK as u64) as usize;
+        if document.read_at(FileOffset::new(at), &mut buffer[..length])? != length {
+            return Ok(false);
+        }
+        if !buffer[..length].chunks_exact(size).all(&mut keep) {
+            return Ok(false);
+        }
+        at += length as u64;
     }
-    Ok(Some(ObjectSection {
-        revision,
+    Ok(true)
+}
+
+/// The relocations of a Mach-O section. The addresses in the file are complete
+/// except for the symbols of other files and, on 64-bit machines, for every
+/// symbol with a name.
+fn read_macho_section<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+    offset: u64,
+) -> Result<Option<ObjectSection>, Error> {
+    let base = image.slice.offset.get();
+    let Some((section, file)) = image
+        .macho_sections()
+        .iter()
+        .filter(|section| section.offset != 0)
+        .filter_map(|section| {
+            let start = base.checked_add(section.offset.into())?;
+            Some((section, start..start.checked_add(section.size)?))
+        })
+        .find(|(_, file)| file.contains(&offset))
+    else {
+        return Ok(None);
+    };
+    let mut found = ObjectSection {
+        revision: document.revision()?,
         file,
-        relocated,
-    }))
+        relocations: None,
+        symbols: 0,
+    };
+    // The table and its length follow the other fields of the header.
+    let place = if image.bitness == 64 { 56 } else { 48 };
+    let mut header = [0; 8];
+    let Some(record) = image.records.get(section.record).map(|row| row.record) else {
+        return Ok(Some(found));
+    };
+    let at = FileOffset::new(record.offset.get() + place);
+    if document.read_at(at, &mut header)? != header.len() {
+        return Ok(Some(found));
+    }
+    let start = base + word(&header, 0, 4, image.endian);
+    let table = start..start + 8 * word(&header, 4, 4, image.endian);
+    let first = found.file.start;
+    let mut relocations = Vec::new();
+    // ARM64_RELOC_ADDEND belongs to the entry behind it.
+    let mut addend = None;
+    let whole = read_table(document, Some(table), 8, |entry| {
+        let place = word(entry, 0, 4, image.endian) as u32;
+        let info = word(entry, 4, 4, image.endian) as u32;
+        let bit = |at: u32| info & 1 << at != 0;
+        // The compiler that wrote the file laid out the bit fields.
+        let (symbol, relative, named, kind) = match image.endian {
+            Endian::Little => (info & 0x00ff_ffff, bit(24), bit(27), info >> 28),
+            Endian::Big => (info >> 8, bit(7), bit(4), info & 15),
+        };
+        if image.machine == Machine::Aarch64 && kind == 10 {
+            addend = Some(i64::from((symbol << 8) as i32 >> 8));
+            return true;
+        }
+        // The other form of an entry has an address in place of the symbol.
+        let scattered = image.bitness == 32 && place & 1 << 31 != 0;
+        let branch = relative
+            && !scattered
+            && match image.machine {
+                Machine::X86_64 | Machine::Aarch64 => kind == 2,
+                Machine::X86 => kind == 0,
+                Machine::Arm => matches!(kind, 5 | 6),
+                _ => false,
+            };
+        relocations.push(Relocation {
+            site: first
+                + u64::from(if scattered {
+                    place & 0x00ff_ffff
+                } else {
+                    place
+                }),
+            encoding: if branch {
+                Encoding::Distance
+            } else {
+                Encoding::Unknown
+            },
+            symbol: named.then_some(symbol),
+            addend: addend.take(),
+            kind,
+        });
+        true
+    })?;
+    if whole {
+        relocations.sort_by_key(|entry| entry.site);
+        found.relocations = Some(relocations);
+    }
+    Ok(Some(found))
+}
+
+/// How far from its symbol a relocated Mach-O branch leads.
+fn macho_distance(
+    image: &Executable,
+    relocation: &Relocation,
+    instruction: &Range<u64>,
+    encoded: BranchTarget,
+    address: u64,
+) -> i64 {
+    let target = encoded.address.get();
+    match image.machine {
+        Machine::Aarch64 => relocation.addend.unwrap_or_default(),
+        // The field holds the addend alone.
+        Machine::X86_64 => {
+            let end = address.wrapping_add(instruction.end - instruction.start);
+            target.wrapping_sub(end) as i64
+        }
+        // The field already counts from the instruction to address zero.
+        _ => i64::from(target as u32 as i32),
+    }
+}
+
+fn macho_symbol<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+    index: u32,
+) -> Result<Symbol, Error> {
+    let field = |name| header_field(image, name);
+    let (Some(table), Some(count), Some(strings), Some(length)) = (
+        field("Symtab.SymbolOffset"),
+        field("Symtab.SymbolCount"),
+        field("Symtab.StringOffset"),
+        field("Symtab.StringBytes"),
+    ) else {
+        return Ok(Symbol::Unknown);
+    };
+    let base = image.slice.offset.get();
+    let wide = image.bitness == 64;
+    let size = if wide { 16 } else { 12 };
+    let mut entry = [0; 16];
+    let entry = &mut entry[..size];
+    let table = base + table..base + table + count * size as u64;
+    if !read_entry(document, Some(table), index, entry)? {
+        return Ok(Symbol::Unknown);
+    }
+    let value = word(entry, 8, if wide { 8 } else { 4 }, image.endian);
+    let kind = entry[4];
+    // A debugger entry, or not a kind of its own.
+    if kind & 0xe0 != 0 {
+        return Ok(Symbol::Unknown);
+    }
+    match kind & 0x0e {
+        // A value makes it a common block.
+        0 if value == 0 => {
+            let strings = base + strings..base + strings + length;
+            external(document, Some(strings), word(entry, 0, 4, image.endian))
+        }
+        0x0e => Ok(Symbol::Defined {
+            address: value,
+            section: None,
+            thumb: Some(entry[6] & 8 != 0),
+        }),
+        _ => Ok(Symbol::Unknown),
+    }
+}
+
+/// Write `target` in place of the address in the text of a branch.
+pub(super) fn retarget(instruction: &mut DecodedInstruction, target: BranchTarget) {
+    let Some(old) = instruction.direct_branch.replace(target) else {
+        return;
+    };
+    if old.address == target.address {
+        return;
+    }
+    let Some(at) = instruction.branch_text(old.address) else {
+        return;
+    };
+    let written = &instruction.text[at.clone()];
+    let digits = written.trim_start_matches(['#', '$']);
+    let digits = digits.strip_prefix("0x").unwrap_or(digits);
+    let prefix = &written[..written.len() - digits.len()];
+    // Leading zeros mean a fixed width.
+    let width = if digits.len() > 1 && digits.starts_with('0') {
+        digits.len()
+    } else {
+        0
+    };
+    let address = target.address.get();
+    let new = if digits.contains(|digit: char| digit.is_ascii_uppercase()) {
+        format!("{prefix}{address:0width$X}")
+    } else {
+        format!("{prefix}{address:0width$x}")
+    };
+    let start = instruction.text[..at.start].chars().count();
+    let (before, after) = (written.len(), new.len());
+    for span in &mut instruction.operand_spans {
+        if span.end > start {
+            span.end = span.end - before + after;
+        }
+        if span.start > start {
+            span.start = span.start - before + after;
+        }
+    }
+    instruction.text.replace_range(at, &new);
 }
 
 #[cfg(test)]
