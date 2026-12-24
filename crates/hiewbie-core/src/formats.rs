@@ -18,7 +18,9 @@ pub use dos::{DosAddress, DosHeader, DosOverlay, DosStub};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment, NeSelfLoader};
 pub use netware::{NetWareHeader, NetWareVersion};
 pub(crate) use pe::Directory as PeDirectory;
-pub use pe::{PeException, PeExceptionKind, PeResource, PeResourceId, PeSection, PeSymbolRows};
+pub use pe::{
+    PeDirectoryRow, PeException, PeExceptionKind, PeResource, PeResourceId, PeSection, PeSymbolRows,
+};
 
 mod base_relocation;
 mod coff;

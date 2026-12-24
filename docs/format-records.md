@@ -297,7 +297,8 @@ through direct file offsets.
 
 In the PE header overview, F10 opens the data directories in stored order and
 shows their addresses and sizes. Security displays a file offset. F5 or Enter
-opens a checked payload in Hex, R opens the descriptor bytes, and Esc returns
+opens a checked payload in Hex, F3 changes the address and the size, F7 fills
+them with zeros, R opens the descriptor bytes, and Esc returns
 to the header. An absent or unmappable payload leaves the selection and editor
 position in place. COFF tables remain browsable through T and N.
 

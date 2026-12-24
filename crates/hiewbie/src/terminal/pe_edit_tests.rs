@@ -1143,21 +1143,21 @@ pub(super) fn cells_attributes(
     (x..x + width).map(|x| attribute(&cells[(x, y)])).collect()
 }
 
-fn read_only(bytes: &[u8]) -> Ui<MemorySource> {
+pub(super) fn read_only(bytes: &[u8]) -> Ui<MemorySource> {
     Ui::new(
         Editor::new(Document::new(MemorySource::new(bytes.to_vec())), true),
         "fixture.bin".into(),
     )
 }
 
-fn analysis_page(ui: &Ui<MemorySource>) -> Option<AnalysisPage> {
+pub(super) fn analysis_page(ui: &Ui<MemorySource>) -> Option<AnalysisPage> {
     match &ui.dialog {
         Some(Dialog::Analysis(dialog)) => Some(dialog.page),
         _ => None,
     }
 }
 
-fn press(ui: &mut Ui<MemorySource>, keys: &[KeyCode]) {
+pub(super) fn press(ui: &mut Ui<MemorySource>, keys: &[KeyCode]) {
     for &code in keys {
         key(ui, code);
     }

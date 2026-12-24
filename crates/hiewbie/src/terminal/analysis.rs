@@ -180,6 +180,8 @@ use super::{
     symbol_table_filter, te_header,
 };
 
+#[path = "pe_directories.rs"]
+mod pe_directories;
 #[path = "pe_edit.rs"]
 mod pe_edit;
 
@@ -626,11 +628,7 @@ impl AnalysisPage {
                     .pe_exceptions()
                     .binary_search_by_key(index, |entry| entry.record_index)
                     .is_ok(),
-                Self::PeDirectories => match row.kind {
-                    StructureKind::PeDirectory { .. } => true,
-                    StructureKind::DataDirectory => row.name.starts_with("PE.Directory"),
-                    _ => false,
-                },
+                Self::PeDirectories => matches!(row.kind, StructureKind::PeDirectory { .. }),
                 Self::PeResources => row.kind == StructureKind::ResourceData,
                 Self::PeResourceStrings => {
                     matches!(row.kind, StructureKind::ResourceString { .. })
@@ -1278,7 +1276,8 @@ fn pe_summary_bindings(
             symbols,
         ),
         gray(
-            Binding::new(10, "Dir", Page(PeDirectories)).documented("Inspect PE data directories"),
+            Binding::new(10, "Dir", Page(PeDirectories))
+                .documented("Show and edit the data directories"),
             checked,
         ),
         gray(
@@ -1347,12 +1346,6 @@ fn pe_exception_bindings(image: &Executable, selected: usize) -> [Binding<Analys
             .disabled_if(missing(Unwind), "This entry has no readable unwind record"),
     ]
 }
-
-const PE_DIRECTORY_BINDINGS: &[Binding<AnalysisAction>] = &[
-    Binding::help_key(AnalysisAction::Help),
-    Binding::new(5, "RVA", AnalysisAction::PeDirectoryTarget)
-        .documented("Follow the selected directory's checked bytes in Hex"),
-];
 
 const SYMBOL_INFO: Binding<AnalysisAction> = Binding::new(2, "Info", AnalysisAction::SymbolInfo)
     .documented("Show the stored details of the selected row");
@@ -3248,9 +3241,9 @@ impl<S: ByteSource> Ui<S> {
                     HelpTopic::PeExceptions,
                 )),
                 AnalysisPage::PeDirectories => Some(use_bindings(
-                    PE_DIRECTORY_BINDINGS,
+                    &pe_directories::bindings(read_only),
                     Bar::TwelveSlots,
-                    HelpTopic::PeHeader,
+                    HelpTopic::PeDirectories,
                 )),
                 AnalysisPage::PeResources => Some(use_bindings(
                     &pe_resource_bindings(
@@ -3608,6 +3601,9 @@ impl<S: ByteSource> Ui<S> {
             self.notice("No valid DOS stub header is available");
             return false;
         }
+        // A changed directory keeps its row selected.
+        let directory =
+            (page == AnalysisPage::PeDirectories && dialog.page == page).then_some(dialog.selected);
         dialog.show_page(page, self.page_image(page));
         let cursor = self.editor.cursor();
         // A tolerant reading maps no rows to the file, so its tables start
@@ -3636,6 +3632,9 @@ impl<S: ByteSource> Ui<S> {
                     .regions
                     .iter()
                     .position(|region| region.file.contains(cursor)),
+                AnalysisPage::PeDirectories => {
+                    directory.filter(|&row| row < image.pe_directories().count())
+                }
                 _ => None,
             })
             .unwrap_or(0);
@@ -3787,6 +3786,12 @@ impl<S: ByteSource> Ui<S> {
             AnalysisAction::DosOverlay(index) => {
                 dialog.selected = index;
             }
+            // HIEW 8.63 stays in the summary of a header without directories.
+            AnalysisAction::Page(AnalysisPage::PeDirectories)
+                if self
+                    .editor
+                    .executable()
+                    .is_some_and(|image| image.pe_directories().next().is_none()) => {}
             AnalysisAction::Page(page) => {
                 if self.cooperative_analysis
                     && self
@@ -3866,6 +3871,10 @@ impl<S: ByteSource> Ui<S> {
             AnalysisAction::SymbolInfo => {
                 if dialog.rows_stale(self.page_image(dialog.page)) {
                     self.notice(STALE_IMAGE_ROWS);
+                } else if dialog.page == AnalysisPage::PeDirectories {
+                    dialog.symbol_info = self
+                        .page_image(dialog.page)
+                        .and_then(|image| pe_directories::info(image, dialog.selected));
                 } else {
                     self.editor.refresh_symbols();
                     dialog.symbol_info = self.symbol_info(dialog);
@@ -4323,6 +4332,9 @@ impl<S: ByteSource> Ui<S> {
                     dialog.show_page(AnalysisPage::Overview, self.editor.executable());
                 }
                 self.dialog = Some(Dialog::Analysis(dialog));
+            } else if is_pe && self.editor.is_editing() && self.editor.document().is_dirty() {
+                // The view takes F9 and Escape again.
+                self.notice("Header changes staged | F9 saves | Esc discards");
             } else {
                 self.hint("Dialog canceled");
             }
@@ -4526,6 +4538,7 @@ impl<S: ByteSource> Ui<S> {
             page,
             AnalysisPage::NeSegments
                 | AnalysisPage::LinearObjects
+                | AnalysisPage::PeDirectories
                 | AnalysisPage::PeExceptions
                 | AnalysisPage::PeRawImports
         ) && matches!(key.code, KeyCode::F(_))
@@ -5454,6 +5467,13 @@ impl<S: ByteSource> Ui<S> {
                         {
                             render_header_message(frame, area, &text);
                         }
+                    }
+                    return;
+                }
+                AnalysisPage::PeDirectories => {
+                    pe_directories::render(frame, area, image, dialog.selected);
+                    if let Some(info) = &dialog.symbol_info {
+                        info.render(frame, area);
                     }
                     return;
                 }
