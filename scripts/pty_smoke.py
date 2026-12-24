@@ -12099,6 +12099,61 @@ def claiming_plugins(binary: Path, directory: Path) -> None:
         session.finish(check_shell=True)
 
 
+def z80_program(binary: Path, directory: Path) -> None:
+    """Choose the decoder and base of a CP/M program, follow its code and return."""
+    # JP 0105h over data, CALL 1234h outside the file and a load of the data, then
+    # only for the Z80: DJNZ to itself, a load through IX and a cut instruction.
+    program = bytes([
+        0xC3, 5, 1, 0, 0, 0xCD, 0x34, 0x12, 0x3A, 3, 1, 0x10, 0xFE, 0xDD, 0x7E, 0xFB,
+        0xDD, 0xCB, 5,
+    ])
+    extensions = directory / "config" / "hiewbie" / "extensions"
+    extensions.mkdir(parents=True)
+    path = directory / "demo.com"
+    path.write_bytes(program)
+    environment = {"XDG_CONFIG_HOME": str(directory / "config")}
+    with PtySession(binary, path, "a CP/M program without the Z80 plugin",
+                    editor_environment=environment) as session:
+        session.send(b"\x01", "Open the decoder window")
+        screen = session.wait_for_screen("AArch64", "The decoder window did not open")
+        if any("z80" in row for row in screen.lines()):
+            session.fail("the decoder window offers the Z80 without its plugin")
+        session.send(ESC, "Close the decoder window")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+
+    package = Path(__file__).resolve().parents[1] / "plugins" / "z80" / "z80.hxe"
+    (extensions / "z80.hxe").write_bytes(package.read_bytes())
+    with PtySession(binary, path, "Z80 and 8080 code of a CP/M program",
+                    editor_environment=environment) as session:
+        session.send(b"\x01", "Open the decoder window")
+        session.wait_for_screen("z80.8080", "The decoder window has no 8080")
+        session.wait_for_screen("z80.z80", "The decoder window has no Z80")
+        session.send(b"7", "Select the Z80")
+        session.send(F4 + b"100\r", "Set the address of the first byte")
+        session.send(b"\r", "Open Code")
+        session.wait_for_screen("JP          0105h --↓1", "The jump has no key")
+        session.wait_for_screen(".00000105: CD3412", "The rows have no Z80 addresses")
+        session.wait_for_screen("LD          A,(IX-05h)", "The prefixed load did not decode")
+        screen = session.wait_for_screen("#TRUNC", "The cut instruction is not marked")
+        rows = [row.rstrip() for row in screen.lines()]
+        # The file has no byte at 1234h, so the call has no key.
+        if not any(row.endswith("CALL        1234h") for row in rows):
+            session.fail("the call outside the file has a key")
+        session.send(b"1", "Follow the jump")
+        session.wait_for_screen("↑.00000105: CD3412", "The jump did not land at 0105h")
+        session.send(b"\x7f", "Return to the jump")
+        session.wait_for_screen("↑.00000100: C30501", "Backspace did not return")
+        session.send(b"\x01" + b"8\r", "Select the 8080")
+        session.wait_for_screen("JMP         0105h --↓1", "The 8080 has no Intel names")
+        session.wait_for_screen("LDA         0103h", "The 8080 load did not decode")
+        session.send(b"1", "Follow the jump of the 8080")
+        session.wait_for_screen("↑.00000105: CD3412", "The 8080 jump did not land at 0105h")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+        session.expect_file(program)
+
+
 def nes_cartridge(binary: Path, directory: Path) -> None:
     """Exercise the NES header, bank contexts, native Code, assets and byte publication."""
     directory.mkdir()
@@ -13524,6 +13579,8 @@ def main() -> int:
             print("PASS: DOS load/overlay navigation, x86-16 entry/branch, and exact relocation word save")
             claiming_plugins(binary, root / "claiming-plugins")
             print("PASS: an installed plugin shows its map and code on the first screen of a cartridge")
+            z80_program(binary, root / "z80-program")
+            print("PASS: Z80 and 8080 rows of a raw program at its base, the jump, return and a target outside the file")
             nes_cartridge(binary, root / "nes-cartridge")
             print("PASS: NES header, bank selection, Code branches, CHR, pointer and exact asset saves")
             dos_far_navigation(binary, root / "dos-far")

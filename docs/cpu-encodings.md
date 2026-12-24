@@ -368,8 +368,10 @@ with the text of `da65 --cpu 6502X` from cc65 2.19.
 
 The [`z80` plugin](../plugins/z80/README.md) shows an encoding that the manual
 lacks as `#UD ; undocumented` with its full length. The profiles `z80x`, `8080x` and
-`8085x` show the instruction and the comment `undocumented`. There is no CPU
-detection, and no code was executed for this catalog.
+`8085x` show the instruction and the comment `undocumented`. In `8085x` the comment
+also says what the instruction does, as in `DSUB ; undocumented, HL=HL-BC`, because
+its name does not. There is no CPU detection, and no code was executed for this
+catalog.
 
 | Entry | Encodings | Row in the profile | Operation |
 | --- | --- | --- | --- |
