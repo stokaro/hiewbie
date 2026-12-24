@@ -24,7 +24,7 @@
 //! `machine=` line, or -2 when the file has no code of the decoder.
 //!
 //! Numbers are decimal. A call runs in a fresh instance with
-//! [`MAX_DECODE_FUEL`] and [`MAX_DECODE_TIME`], and cannot call the host.
+//! [`MAX_DECODE_FUEL`] and [`MAX_RUN_TIME`], and cannot call the host.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -39,8 +39,8 @@ use hiewbie_core::instructions::{
 use hiewbie_core::formats::Endian;
 
 use crate::{
-    Access, DecodeCall, DecoderCall, DocumentInfo, MAX_DECODE_FUEL, MAX_DECODE_TIME, Plugin,
-    ProfileCall, Rejection, no_document, within_deadline,
+    Access, DecodeCall, DecoderCall, DocumentInfo, MAX_DECODE_FUEL, MAX_RUN_TIME, Plugin,
+    ProfileCall, Rejection, no_document,
 };
 
 /// The most bytes that one batch decodes: the most instructions of the
@@ -55,17 +55,8 @@ impl Plugin {
     }
 
     /// Decode one batch on this thread. `clock` gives a monotonic time; the
-    /// batch fails when each of [`DEADLINE_ATTEMPTS`](crate::DEADLINE_ATTEMPTS)
-    /// runs passes [`MAX_DECODE_TIME`] between fuel slices.
+    /// batch fails when it passes [`MAX_RUN_TIME`] between fuel slices.
     pub fn decode(
-        &self,
-        request: &DecodeRequest<'_>,
-        clock: fn() -> Duration,
-    ) -> Result<Vec<ContributedInstruction>, Rejection> {
-        within_deadline(|| self.decode_once(request, clock))
-    }
-
-    fn decode_once(
         &self,
         request: &DecodeRequest<'_>,
         clock: fn() -> Duration,
@@ -115,15 +106,6 @@ impl Plugin {
         facts: &MachineFacts,
         clock: fn() -> Duration,
     ) -> Result<ProfileChoice, Rejection> {
-        within_deadline(|| self.choose_profile_once(architecture, facts, clock))
-    }
-
-    fn choose_profile_once(
-        &self,
-        architecture: &ContributedArchitecture,
-        facts: &MachineFacts,
-        clock: fn() -> Duration,
-    ) -> Result<ProfileChoice, Rejection> {
         let declared = self
             .decoders
             .get(architecture.index)
@@ -162,7 +144,7 @@ impl Plugin {
         let started = clock();
         let none = DocumentInfo { len: 0, cursor: 0 };
         let mut run = self.begin(input, none, Access::Read, MAX_DECODE_FUEL, true)?;
-        run.run_time = MAX_DECODE_TIME;
+        run.run_time = MAX_RUN_TIME;
         run.long = false;
         run.decode = Some(call);
         loop {

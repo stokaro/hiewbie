@@ -29,7 +29,7 @@
 //! ```
 //!
 //! Numbers are decimal. Each call has [`crate::MAX_SCREEN_FUEL`] and
-//! [`crate::MAX_SCREEN_TIME`]. A reply that breaks a rule stops the view.
+//! [`crate::MAX_RUN_TIME`]. A reply that breaks a rule stops the view.
 
 use hiewbie_core::FileOffset;
 use hiewbie_core::extension_screen::{

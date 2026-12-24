@@ -5,14 +5,14 @@
 //! F8 starts the module with `hiewbie_screen(document length)`. The instance
 //! stays while the document is open, and each key, click and answer is one
 //! call of `hiewbie_event` on it. Every call has [`MAX_SCREEN_FUEL`] and
-//! [`MAX_SCREEN_TIME`].
+//! [`MAX_RUN_TIME`].
 
 use hiewbie_core::FileOffset;
 use hiewbie_core::extensions::Edited;
 use hiewbie_core::format_view::{MAX_PATCH_BYTES, MAX_PATCHES};
 use wasmi::{Module, ValType};
 
-use crate::{Analysis, MAX_SCREEN_FUEL, MAX_SCREEN_TIME, Phase, Plugin, Rejection, decimal};
+use crate::{Analysis, MAX_RUN_TIME, MAX_SCREEN_FUEL, Phase, Plugin, Rejection, decimal};
 
 /// The exports of a module that `draws` the screens of F8: the first screen,
 /// the keys and the answers of prompts.
@@ -66,7 +66,7 @@ impl Analysis {
         }
         self.draws = true;
         self.budget = MAX_SCREEN_FUEL;
-        self.run_time = MAX_SCREEN_TIME;
+        self.run_time = MAX_RUN_TIME;
         self.long = false;
         true
     }
@@ -98,7 +98,7 @@ impl Analysis {
         self.progress = None;
         self.shown = None;
         self.budget = MAX_SCREEN_FUEL;
-        self.run_time = MAX_SCREEN_TIME;
+        self.run_time = MAX_RUN_TIME;
     }
 }
 

@@ -1,0 +1,16 @@
+hiewbie-extension 4
+kind=plugin
+id=mos6502
+name=MOS 6502
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=mos6502:MOS 6502:3:1:16
+cpu=mos6502:6502:NMOS 6502, 6507 and 6510
+cpu=mos6502:6502x:The same with undocumented opcodes
+cpu=mos6502:65c02:65C02 and 65SC02
+cpu=mos6502:r65c02:Rockwell R65C02
+cpu=mos6502:w65c02s:WDC W65C02S
+help=Code decodes the 6502 and the 65C02. Choose mos6502.mos6502
+help=with Ctrl+A, C for the processor and F4 for the address of
+help=the first byte. Addresses have 16 bits.

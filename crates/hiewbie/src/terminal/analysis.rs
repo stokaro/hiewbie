@@ -2455,6 +2455,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn complete_analysis_preparation(&mut self, page: AnalysisPage) {
+        if page == AnalysisPage::Profiles {
+            // A decoder that no header names is only reachable from this list.
+            self.discover_extensions_once();
+        }
         self.editor.refresh_raw_dos_header();
         self.editor.refresh_header_inspection();
         if page == AnalysisPage::Overview && self.defer_pe_summary() {

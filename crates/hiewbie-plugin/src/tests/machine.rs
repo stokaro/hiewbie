@@ -452,10 +452,10 @@ fn a_bytewise_reference_search_decodes_at_every_byte() {
 }
 
 #[test]
-fn a_reference_search_repeats_a_late_call_and_stops_at_the_time_limit() {
+fn a_reference_search_waits_for_a_busy_computer_and_stops_at_the_time_limit() {
     let open = || {
         let mut editor = open(referring().to_vec(), Vec::new(), 0);
-        let decoders = PluginDecoders::new([toy()], late_clock).unwrap();
+        let decoders = PluginDecoders::new([toy()], slow_clock).unwrap();
         let name = decoders.architectures()[0].name;
         editor.set_decoders(Some(Arc::new(decoders)));
         editor
@@ -470,15 +470,13 @@ fn a_reference_search_repeats_a_late_call_and_stops_at_the_time_limit() {
     let expected = references(&mut editor, 4096);
     assert_eq!(expected.len(), 3);
 
-    // The last attempt is in time.
     let mut editor = open();
-    set_late_runs(DEADLINE_ATTEMPTS - 1);
+    set_wait(LONG_WAIT);
     assert_eq!(references(&mut editor, 4096), expected);
-    assert_eq!(late_reads(), 0);
 
-    // No attempt is in time: the list says why it is not complete.
+    // A call out of time: the list says why it is not complete.
     let mut editor = open();
-    set_late_runs(DEADLINE_ATTEMPTS);
+    set_wait(MAX_RUN_TIME);
     editor
         .dispatch(Command::OpenReferenceList {
             scope: None,
@@ -489,12 +487,11 @@ fn a_reference_search_repeats_a_late_call_and_stops_at_the_time_limit() {
         editor.step_reference_list(4096).unwrap(),
         ReferenceListProgress::Incomplete
     );
-    assert_eq!(late_reads(), 0);
     let list = editor.reference_list().unwrap();
     assert!(list.hits().is_empty());
     assert_eq!(
         list.incomplete_reason(),
-        Some("toy-machine stopped for this document: module exceeded its 100 ms time limit")
+        Some("toy-machine stopped for this document: module exceeded its 10-second time limit")
     );
 }
 

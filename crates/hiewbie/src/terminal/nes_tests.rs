@@ -802,7 +802,7 @@ fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
     key(&mut app, KeyCode::Char('c'));
     key(&mut app, KeyCode::Char('d'));
     let code = screen(&mut app, 100, 30);
-    assert_eq!(app.editor.mode(), ViewMode::Code);
+    assert_eq!(app.editor.mode(), ViewMode::Code, "{code}");
     assert!(app.dialog.is_none());
     assert!(code.contains("2A03"), "{code}");
     assert!(code.contains("C100"), "{code}");
@@ -834,7 +834,8 @@ fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
     while app.editor.is_searching() {
         app.advance_search();
     }
-    assert_eq!(app.editor.cursor().get(), reset as u64 + 2);
+    let found = screen(&mut app, 100, 30);
+    assert_eq!(app.editor.cursor().get(), reset as u64 + 2, "{found}");
 }
 
 #[test]

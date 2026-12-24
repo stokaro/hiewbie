@@ -116,6 +116,8 @@ pub enum Kind {
     Call,
     Read,
     Write,
+    /// The address of a pointer to code.
+    Vector,
 }
 
 impl Kind {
@@ -126,6 +128,7 @@ impl Kind {
             Self::Call => "call",
             Self::Read => "read",
             Self::Write => "write",
+            Self::Vector => "vector",
         }
     }
 }
@@ -226,6 +229,12 @@ impl Instruction {
         self.restart();
         self.length = rest;
         self.status = Status::Truncated;
+    }
+
+    /// Say why the encoding is not an instruction, behind [`Self::undefined`]
+    /// or [`Self::unknown`]. The host shows it as a comment.
+    pub fn reason(&mut self, text: &str) {
+        self.push(text);
     }
 
     /// Mark the instruction as one in a delay slot.
@@ -512,7 +521,8 @@ pub fn decoder(decoders: &[Decoder], position: i32) -> Option<Decoder> {
 /// The exports of a plugin. For each `decoder=` line of the manifest, in the
 /// same order, it takes `decode`, a `fn(&Code, &mut Instruction)`, and
 /// `profile`, a `fn(format, subtype, flags, layout) -> i32` with the
-/// arguments of `hiewbie_profile`.
+/// arguments of `hiewbie_profile`. A plugin without `machine=` lines gives
+/// `decode` alone, because the host refuses `hiewbie_profile` there.
 #[macro_export]
 macro_rules! decoder_exports {
     ($(($decode:path, $profile:path)),+ $(,)?) => {
@@ -521,6 +531,31 @@ macro_rules! decoder_exports {
             profile: $profile,
         }),+];
 
+        #[unsafe(no_mangle)]
+        pub extern "C" fn hiewbie_profile(
+            decoder: i32,
+            format: i32,
+            _machine: i32,
+            subtype: i32,
+            flags: i32,
+            layout: i32,
+        ) -> i32 {
+            $crate::decoder(DECODERS, decoder).map_or(-1, |decoder| {
+                (decoder.profile)(format, subtype, flags as u32, layout)
+            })
+        }
+
+        $crate::decoder_exports!(@shared);
+    };
+    ($($decode:path),+ $(,)?) => {
+        const DECODERS: &[$crate::Decoder] = &[$($crate::Decoder {
+            decode: $decode,
+            profile: |_, _, _, _| -1,
+        }),+];
+
+        $crate::decoder_exports!(@shared);
+    };
+    (@shared) => {
         static mut INPUT: [u8; $crate::MAX_INPUT] = [0; $crate::MAX_INPUT];
         static mut OUTPUT: [u8; $crate::MAX_OUTPUT] = [0; $crate::MAX_OUTPUT];
 
@@ -542,20 +577,6 @@ macro_rules! decoder_exports {
         #[unsafe(no_mangle)]
         pub extern "C" fn hiewbie_analyze(_length: i32) -> i32 {
             0
-        }
-
-        #[unsafe(no_mangle)]
-        pub extern "C" fn hiewbie_profile(
-            decoder: i32,
-            format: i32,
-            _machine: i32,
-            subtype: i32,
-            flags: i32,
-            layout: i32,
-        ) -> i32 {
-            $crate::decoder(DECODERS, decoder).map_or(-1, |decoder| {
-                (decoder.profile)(format, subtype, flags as u32, layout)
-            })
         }
 
         #[unsafe(no_mangle)]
@@ -624,6 +645,10 @@ mod tests {
                 return out.truncated(code.bytes.len());
             };
             match word {
+                0xfffd => {
+                    out.undefined(2);
+                    return out.reason("reserved");
+                }
                 0xffff => return out.unknown(2),
                 0xfffe => return out.undefined(2),
                 _ => {}
@@ -671,6 +696,8 @@ mod tests {
         let reply = run(&[0, 2, 0x10, 0, 0xfe, 0xff], call, 1024);
         assert!(reply.starts_with("I 2 ok,conditional-slot b.n "), "{reply}");
         assert!(reply.ends_with("\nI 2 undefined\n"), "{reply}");
+        let call = Call { length: 2, ..CALL };
+        assert_eq!(run(&[0xfd, 0xff], call, 1024), "I 2 undefined reserved\n");
     }
 
     #[test]

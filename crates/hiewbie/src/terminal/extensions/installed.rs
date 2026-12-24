@@ -1,5 +1,5 @@
 //! Extensions that load because the open file needs them. The rest of the
-//! extension directory waits for the first F8, F11 or F1 list.
+//! extension directory waits for the first F8, F11, F1 or Ctrl+A list.
 
 use std::path::{Path, PathBuf};
 

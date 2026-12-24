@@ -9,7 +9,7 @@ The [NES cartridge plugin](../plugins/nes-cartridge/README.md) uses the public
 [nametable](https://www.nesdev.org/wiki/PPU_nametables) descriptions as
 format references. It is independently written MIT Rust. The generated
 [fixture](../tests/fixtures/nes_images.rs) contains no proprietary ROM bytes.
-The original [2A03 decoder](../plugins/nes-cartridge/src/cpu.rs)
+The original [decoder of the 6502 family](../plugins/mos6502-decoder/src/table.rs)
 uses opcode facts from the [NESdev instruction reference](https://www.nesdev.org/wiki/Instruction_reference)
 and [standard opcode matrix](https://www.masswerk.at/6502/instruction-tables/).
 The sources of its undocumented opcodes are in the
@@ -252,7 +252,7 @@ The decoders in `plugins/` are original MIT-licensed code, written from the
 manual of each architecture. Their known-answer vectors are generated words with
 the text that GNU objdump prints for them;
 [`generate_isa_vectors.py`](../scripts/generate_isa_vectors.py) makes them again.
-No binutils code or table is included.
+No binutils or cc65 code or table is included.
 
 | Plugin | Manual | Vectors |
 | --- | --- | --- |
@@ -261,6 +261,7 @@ No binutils code or table is included.
 | [`ebpf`](../plugins/ebpf/README.md) | [RFC 9669](https://www.rfc-editor.org/rfc/rfc9669.html), BPF Instruction Set Architecture; `callx`, `may_goto` and `addr_space_cast` follow the output of llvm-objdump | [`ebpf-decode.tsv`](../tests/fixtures/ebpf-decode.tsv), llvm-objdump 19.1.7 |
 | [`ia64`](../plugins/ia64/README.md) | Intel Itanium Architecture Software Developer's Manual, volume 3, revision 2.3 (document 323207), and its Specification Update (document 248699-014) with the additions of the Itanium 9500; their format tables gave the operation codes and fields | [`ia64-decode.tsv`](../tests/fixtures/ia64-decode.tsv), GNU objdump 2.40, by [`generate_ia64_vectors.py`](../scripts/generate_ia64_vectors.py) |
 | [`loongarch`](../plugins/loongarch/README.md) | [LoongArch Reference Manual](https://github.com/loongson/LoongArch-Documentation), Volume 1: Basic Architecture, v1.10; its table of instruction encodings gave the bit patterns | [`loongarch-decode.tsv`](../tests/fixtures/loongarch-decode.tsv), GNU objdump 2.44 |
+| [`mos6502`](../plugins/mos6502/README.md) | MOS MCS6500 Microcomputer Family Programming Manual; the Rockwell R65C02 and the [WDC W65C02S](https://www.westerndesigncenter.com/wdc/documentation/w65c02s.pdf) data sheets. Table 7-1 of the last one gave the lengths of the reserved opcodes | [`mos6502-decode.tsv`](../tests/fixtures/mos6502-decode.tsv), `da65` of cc65 2.19, which names itself V2.18, by [`generate_mos6502_vectors.py`](../scripts/generate_mos6502_vectors.py) |
 | [`mips`](../plugins/mips/README.md) | MIPS IV Instruction Set, Revision 3.2; MIPS Architecture for Programmers, volumes II-A (MIPS32 and MIPS64), II-B (microMIPS) and IV-a (MIPS16e) | [`mips-decode.tsv`](../tests/fixtures/mips-decode.tsv), GNU objdump 2.44 |
 | [`ppc`](../plugins/ppc/README.md) | [Power ISA](https://openpowerfoundation.org/specifications/isa/), Version 3.1; PowerPC Microprocessor Family: The Programming Environments for 32-Bit Microprocessors | [`ppc-decode.tsv`](../tests/fixtures/ppc-decode.tsv), GNU objdump 2.44 |
 | [`riscv`](../plugins/riscv/README.md) | [RISC-V Instruction Set Manual](https://github.com/riscv/riscv-isa-manual), volumes I and II | [`riscv-decode.tsv`](../tests/fixtures/riscv-decode.tsv), GNU objdump 2.44 |

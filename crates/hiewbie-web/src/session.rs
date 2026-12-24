@@ -6651,6 +6651,36 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_a_raw_6502_image_with_the_plugin() {
+        const MOS6502: &[u8] = include_bytes!("../../../plugins/mos6502/mos6502.hxe");
+        let image = vec![0x20, 6, 8, 0xd0, 0xfe, 0xea, 0x80, 0xf8];
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(MOS6502);
+        for command in [
+            r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0x800"}}"#,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"mos6502.mos6502"}}"#,
+            r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"mos6502.mos6502.65c02"}}"#,
+            r#"{"action":"mode","mode":"decode"}"#,
+        ] {
+            request(&mut session, command);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{command}: {}", frame.status);
+        }
+        let text: Vec<String> = session
+            .frame()
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in ["JSR $0806", "BNE $0803", "NOP", "BRA $0800"] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_riscv_with_the_plugin() {
         use super::isa_images as images;
         const RISCV: &[u8] = include_bytes!("../../../plugins/riscv/riscv.hxe");

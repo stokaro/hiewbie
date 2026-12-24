@@ -737,6 +737,19 @@
    ]
   },
   {
+   "id": "mos6502",
+   "name": "MOS 6502",
+   "summary": [
+    {
+     "text": "mos6502.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/mos6502/mos6502.hxe"
+    },
+    {
+     "text": " decodes code of the 6502 family in hiewbie, for example of the Apple II, Commodore 64, Atari 2600, BBC Micro and many arcade boards."
+    }
+   ]
+  },
+  {
    "id": "nes-cartridge",
    "name": "NES cartridge",
    "summary": [

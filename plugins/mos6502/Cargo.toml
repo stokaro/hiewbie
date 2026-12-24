@@ -1,0 +1,23 @@
+[package]
+name = "hiewbie-mos6502"
+description = "6502 and 65C02 instructions for the hiewbie Code view"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }
+hiewbie-mos6502-decoder = { path = "../mos6502-decoder" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

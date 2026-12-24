@@ -940,6 +940,7 @@ version = "0.0.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-decoder-guest",
+ "hiewbie-mos6502-decoder",
  "hiewbie-plugin",
 ]
 
@@ -1003,6 +1004,13 @@ dependencies = [
 [[package]]
 name = "hiewbie-macos-acl"
 version = "0.1.0"
+
+[[package]]
+name = "hiewbie-mos6502-decoder"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-decoder-guest",
+]
 
 [[package]]
 name = "hiewbie-plugin"

@@ -130,7 +130,7 @@ fn each_call_has_the_budget_of_a_screen() {
     analysis.run(&canceled, &mut no_document).unwrap();
     assert!(analysis.screen_key(ScreenKeyPress::Down));
     assert_eq!(analysis.budget, MAX_SCREEN_FUEL);
-    assert_eq!(analysis.run_time, MAX_SCREEN_TIME);
+    assert_eq!(analysis.run_time, MAX_RUN_TIME);
 
     // A screen that does not finish in time ends the view.
     let mut spin = vec![0x03, 0x40, 0x0c, 0, 0x0b];
@@ -143,8 +143,8 @@ fn each_call_has_the_budget_of_a_screen() {
     assert!(analysis.with_screen());
     assert_eq!(analysis.step(Duration::ZERO, &mut no_document), None);
     assert_eq!(
-        analysis.step(MAX_SCREEN_TIME, &mut no_document),
-        Some(Err(Rejection::Deadline(MAX_SCREEN_TIME)))
+        analysis.step(MAX_RUN_TIME, &mut no_document),
+        Some(Err(Rejection::Deadline(MAX_RUN_TIME)))
     );
     assert!(!analysis.first_screen());
     assert!(!analysis.screen_key(ScreenKeyPress::Enter));

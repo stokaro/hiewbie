@@ -32,6 +32,7 @@ const SPARC: &[u8] = include_bytes!("../../../../plugins/sparc/sparc.hxe");
 const S390: &[u8] = include_bytes!("../../../../plugins/s390/s390.hxe");
 const EBPF: &[u8] = include_bytes!("../../../../plugins/ebpf/ebpf.hxe");
 const EBC: &[u8] = include_bytes!("../../../../plugins/ebc/ebc.hxe");
+const MOS6502: &[u8] = include_bytes!("../../../../plugins/mos6502/mos6502.hxe");
 const IA64: &[u8] = include_bytes!("../../../../plugins/ia64/ia64.hxe");
 const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
@@ -79,6 +80,11 @@ type Vectors<'a> = (&'a str, Vec<u8>, Vec<(&'a str, &'a str)>);
 /// Decode the vectors of `tests/fixtures/<isa>-decode.tsv` in one file for
 /// each profile. Returns how many there are.
 fn vectors(module: &[u8], table: &str) -> usize {
+    vectors_at(0x10000, module, table)
+}
+
+/// The same with the first address of each file.
+fn vectors_at(base: u64, module: &[u8], table: &str) -> usize {
     let plugin = plugin(module);
     let mut profiles: Vec<Vectors<'_>> = Vec::new();
     for line in table.lines().filter(|line| !line.starts_with('#')) {
@@ -99,10 +105,10 @@ fn vectors(module: &[u8], table: &str) -> usize {
     }
     let mut count = 0;
     for (cpu, bytes, expected) in profiles {
-        let mut editor = raw(&plugin, bytes, 0x10000, cpu);
-        let mut address = 0x10000;
+        let mut editor = raw(&plugin, bytes, base, cpu);
+        let mut address = base;
         for expected in expected.chunks(250) {
-            let start = FileOffset::new(address - 0x10000);
+            let start = FileOffset::new(address - base);
             editor.dispatch(Command::Goto(start)).unwrap();
             let rows = editor.code_rows(expected.len()).unwrap();
             assert_eq!(rows.len(), expected.len());
@@ -114,7 +120,13 @@ fn vectors(module: &[u8], table: &str) -> usize {
                     let mark = row.instruction.status.mark();
                     assert!(matches!(mark, Some("#UNK" | "#UD")), "{place}: {mark:?}");
                 } else {
-                    assert_eq!(row.instruction.text, *text, "{place}");
+                    // A comment of the plugin is not in the table.
+                    let (shown, _) = row
+                        .instruction
+                        .text
+                        .split_once(" ; ")
+                        .unwrap_or((&row.instruction.text, ""));
+                    assert_eq!(shown, *text, "{place}");
                 }
                 address += row.instruction.length as u64;
                 count += 1;
@@ -204,6 +216,8 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (IA64, "ia64.itanium", &template, "#UD", 16),
         (EBPF, "v4", &lddw, "#UD", 8),
         (MIPS, "mips64r6", &[0, 0, 0, 0x74], "#UD", 4),
+        (MOS6502, "6502", &[0x80, 2], "#UD", 1),
+        (MOS6502, "65c02", &[0x44, 2], "#UD", 2),
         // What only the decoder does not know.
         (PPC, "ppc32", &[4, 0, 0, 0], "#UNK", 4),
         (S390, "z15", &[0xff, 0, 0, 0, 0, 0], "#UNK", 6),
@@ -226,12 +240,15 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (ALPHA, "ev6", &[0, 0], "#TRUNC", 2),
         (EBPF, "v4", &[0x95, 0], "#TRUNC", 2),
         (EBC, "vm1", &[4], "#TRUNC", 1),
+        (MOS6502, "6502", &[0x4c, 0], "#TRUNC", 2),
         (IA64, "ia64.itanium", &[0, 0, 0], "#TRUNC", 3),
     ] {
         let mut editor = raw(&plugin(module), bytes.to_vec(), 0, cpu);
         let row = editor.code_rows(1).unwrap().remove(0).instruction;
         let place = format!("{cpu} {bytes:02x?}");
-        assert_eq!((row.text.as_str(), row.length), (mark, length), "{place}");
+        // A reason of the plugin follows the mark.
+        let (shown, _) = row.text.split_once(" ; ").unwrap_or((&row.text, ""));
+        assert_eq!((shown, row.length), (mark, length), "{place}");
         assert_eq!(row.status.mark(), Some(mark), "{place}");
         // The mark has room next to the longest opcode at 80 columns.
         assert!(2 * row.length + mark.len() <= 40, "{place}");
@@ -2211,6 +2228,95 @@ fn an_unknown_or_cut_efi_byte_code_instruction_shows_as_bytes() {
         };
         assert_eq!(rows[0].instruction.length, length, "{bytes:x?}");
     }
+}
+
+#[test]
+fn mos_6502_instructions_have_the_text_of_da65() {
+    let table = include_str!("../../../../tests/fixtures/mos6502-decode.tsv");
+    assert_eq!(vectors_at(0x800, MOS6502, table), 2998);
+}
+
+#[test]
+fn a_raw_6502_image_has_the_addresses_of_its_base() {
+    // JSR to the instruction behind the loop at 0803h, and two jumps out of
+    // the image.
+    let code = [
+        0x20, 6, 8, 0xd0, 0xfe, 0xea, 0xa9, 0, 0x4c, 0, 0xc0, 0x6c, 0, 8,
+    ];
+    let mut editor = raw(&plugin(MOS6502), code.to_vec(), 0x800, "6502");
+    let expected = [
+        (0x800, "JSR $0806"),
+        (0x803, "BNE $0803"),
+        (0x805, "NOP"),
+        (0x806, "LDA #$00"),
+        (0x808, "JMP $C000"),
+        (0x80b, "JMP ($0800)"),
+    ];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 6), expected);
+    for (from, target) in [(0, 6), (3, 3)] {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(from)))
+            .unwrap();
+        let _ = editor.code_rows(1).unwrap();
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), target);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor().get(), from);
+    }
+    // The image has no byte at C000h.
+    editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+    let _ = editor.code_rows(1).unwrap();
+    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    assert_eq!(editor.cursor().get(), 8);
+}
+
+#[test]
+fn an_opcode_of_the_6502_family_depends_on_the_profile() {
+    let plugin = plugin(MOS6502);
+    let bra = [0x80, 2, 0xea, 0xea, 0xea];
+    let bbr = [0x0f, 0x12, 5, 0xea, 0xea];
+    for (cpu, bytes, text, length) in [
+        ("6502", bra, "#UD ; undocumented", 1),
+        ("6502x", bra, "NOP #$02 ; undocumented", 2),
+        ("65c02", bra, "BRA $0804", 2),
+        ("r65c02", bra, "BRA $0804", 2),
+        ("6502x", bbr, "SLO $0512 ; ASL+ORA", 3),
+        ("65c02", bbr, "#UD ; reserved NOP", 1),
+        ("r65c02", bbr, "BBR0 $12,$0808", 3),
+        ("w65c02s", bbr, "BBR0 $12,$0808", 3),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0x800, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        assert_eq!(row.display_text(), text, "{cpu}");
+        assert_eq!(row.length, length, "{cpu}");
+    }
+}
+
+#[test]
+fn a_6502_image_that_ends_at_the_last_address_stops_there() {
+    let code = vec![0xea, 0xd0, 0xfd, 0x20];
+    let mut editor = raw(&plugin(MOS6502), code, 0xfffc, "65c02");
+    let expected = [(0xfffc, "NOP"), (0xfffd, "BNE $FFFC"), (0xffff, "#TRUNC")];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 9), expected);
+}
+
+#[test]
+fn a_reference_search_finds_6502_calls_branches_and_data() {
+    let code = vec![
+        0x20, 6, 8, 0xd0, 1, 0xea, 0x60, 0x4c, 6, 8, 0x0f, 0x12, 0xf9,
+    ];
+    let hit = |at: u64, length| (at, "Branch".to_owned(), length);
+    let mut editor = raw(&plugin(MOS6502), code, 0x800, "r65c02");
+    editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+    let found = vec![hit(0, 3), hit(3, 2), hit(7, 3), hit(10, 3)];
+    assert_eq!(references(&mut editor, 4096), found);
+    let code = vec![0xad, 6, 8, 0x8d, 6, 8, 0];
+    let mut editor = raw(&plugin(MOS6502), code, 0x800, "6502");
+    editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+    let hit = |at: u64| (at, "Memory".to_owned(), 3);
+    assert_eq!(references(&mut editor, 4096), vec![hit(0), hit(3)]);
 }
 
 #[test]

@@ -254,7 +254,7 @@ have three branches, and the text of three instructions does not fit in 80
 columns.
 
 The cost is the same as in version 1: a fresh instance with 20 million fuel
-and 100 ms for each call of either export, and no host calls.
+for each call of either export, and no host calls.
 
 Raw bytes have no header. When the detectors of #1027 find an instruction set
 that hiewbie does not decode itself, the host looks for a claim with the ELF
@@ -358,10 +358,9 @@ vector is the entry. Named parts lie inside the document and do not overlap;
 their records may come in any order.
 Limits: 256 ranges and mirrors together, 16 slots, 1,024 banks, 64 vectors, 64
 named parts and a 256 KiB reply. A call runs in a fresh instance with
-50 million fuel and 500 ms (`MAX_MAP_FUEL` and `MAX_MAP_TIME`), and can call
-only the host functions that read the document and the context. An empty reply
-is invalid ("the map has no range"): a plugin answers this way for a file it
-cannot map.
+50 million fuel (`MAX_MAP_FUEL`), and can call only the host functions that
+read the document and the context. An empty reply is invalid ("the map has no
+range"): a plugin answers this way for a file it cannot map.
 
 Goto with a leading dot, Entry, the vectors and the branch targets of Code,
 including the `T` records of a contributed decoder, go through the map. Hex
@@ -439,9 +438,9 @@ again. `hiewbie.context(7)` and `hiewbie.context(8)` give the columns and rows
 of the terminal or panel, and `hiewbie.context(16 + slot)` the bank that the
 user selected in the plugin's own address map. The instance stays while the
 document is open, also after the screen closes, so that F8 can return to the
-same place. Each call has 50 million fuel and 1 second (`MAX_SCREEN_FUEL` and
-`MAX_SCREEN_TIME`) and may use the host functions that the module imports, as
-an event of an interactive view does. The reply has one record per line:
+same place. Each call has 50 million fuel (`MAX_SCREEN_FUEL`) and may use the
+host functions that the module imports, as an event of an interactive view
+does. The reply has one record per line:
 
 ```text
 W <form> <columns> <rows>[ <title>]             a window over the ones before it
@@ -589,8 +588,7 @@ does in HIEW 8.63.
 
 The view calls `hiewbie_analyze` for the first grid and `hiewbie_update` for
 each event it subscribes to, as other resident views do. Each call has
-50 million fuel and 1 second (`MAX_SCREEN_FUEL` and `MAX_SCREEN_TIME`). Every
-reply is the whole grid:
+50 million fuel (`MAX_SCREEN_FUEL`). Every reply is the whole grid:
 
 ```text
 Q <index> <rrggbb>                         palette entry 0 to F, declared once
@@ -735,17 +733,17 @@ that the user searches for.
 ### Limits and failures
 
 Each call runs under the existing fuel, time and memory limits of ADR 0008.
-Decoder calls get a smaller budget, 20 million fuel and 100 ms per batch
-(`MAX_DECODE_FUEL` and `MAX_DECODE_TIME`), because Code calls them while the
-user scrolls. Each batch runs in a fresh instance and cannot call the host.
-A map call gets 50 million fuel and 500 ms (`MAX_MAP_FUEL` and
-`MAX_MAP_TIME`) and may only read the document and the context.
-A busy computer can stop the thread for longer than these times, so a decoder
-or map call that ran out of time runs again, up to three times
-(`DEADLINE_ATTEMPTS`), before the plugin stops. This is the same in the editor,
-in the command line and in the browser. The fuel limits the work in any case.
-Each call of a format view and of a pixels view gets 50 million fuel and
-1 second (`MAX_SCREEN_FUEL` and `MAX_SCREEN_TIME`).
+Decoder calls get a smaller budget, 20 million fuel per batch
+(`MAX_DECODE_FUEL`), because Code calls them while the user scrolls. Each batch
+runs in a fresh instance and cannot call the host.
+A map call gets 50 million fuel (`MAX_MAP_FUEL`) and may only read the
+document and the context. Each call of a format view and of a pixels view gets
+50 million fuel (`MAX_SCREEN_FUEL`).
+The fuel limits the work of these calls. Their time limit is the 10 seconds of
+every call (`MAX_RUN_TIME`), because a decoder or map that runs out of time
+stops for the whole document. A shorter limit measures the computer and not the
+plugin: when other programs use the processor, a call that needs a few
+milliseconds of it can take seconds (#1293).
 Replies are limited to 256 KiB.
 Results carry the document revision they were computed for, and the host
 discards results for an older revision.

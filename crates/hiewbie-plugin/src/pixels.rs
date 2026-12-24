@@ -17,7 +17,7 @@
 //! With `capability=edit`, the reply to a key may propose bytes with up to
 //! [`MAX_PATCHES`] `E` records; its grid then shows the cells as they
 //! would be after the change. The host reviews the proposal like any other
-//! extension edit. Each call has [`MAX_SCREEN_FUEL`] and [`MAX_SCREEN_TIME`].
+//! extension edit. Each call has [`MAX_SCREEN_FUEL`] and [`MAX_RUN_TIME`].
 //!
 //! [`MAX_PATCHES`]: hiewbie_core::format_view::MAX_PATCHES
 
@@ -25,9 +25,7 @@ use hiewbie_core::FileOffset;
 use hiewbie_core::pixels::{CellRange, GridBuilder, MAX_GRID_CELLS};
 
 use crate::format_view::{Patches, canonical};
-use crate::{
-    Analysis, MAX_MESSAGE_CHARS, MAX_SCREEN_FUEL, MAX_SCREEN_TIME, Phase, Plugin, Rejection,
-};
+use crate::{Analysis, MAX_MESSAGE_CHARS, MAX_RUN_TIME, MAX_SCREEN_FUEL, Phase, Plugin, Rejection};
 use crate::{Report, label};
 
 impl Plugin {
@@ -55,7 +53,7 @@ impl Analysis {
         }
         self.pixels = true;
         self.budget = MAX_SCREEN_FUEL;
-        self.run_time = MAX_SCREEN_TIME;
+        self.run_time = MAX_RUN_TIME;
         self.long = false;
         true
     }

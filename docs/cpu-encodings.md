@@ -356,12 +356,13 @@ does not say which chip runs it.
 
 **Not resolved.** The seven unstable opcodes, the opcodes of clone chips, and
 the extra bus reads of `NOP` with an address, which can change a hardware
-register. No note is shown for them. A 6502 and 65C02 plugin is
-[#977](https://github.com/stokaro/hiewbie/issues/977).
+register. No note is shown for them.
 
-The [decoder tests](../plugins/nes-cartridge/src/cpu.rs) compare all 98 rows with
-the text of `da65 --cpu 6502X` from cc65 2.19 and check that the profile changes
-no official row except `SED`.
+The profile `6502x` of the [`mos6502` plugin](../plugins/mos6502/README.md) shows
+the same opcodes for the NMOS 6502, 6507 and 6510. It has no note at `SED`,
+because these processors have decimal arithmetic. A
+[known-answer table](../tests/fixtures/mos6502-decode.tsv) compares all 98 rows
+with the text of `da65 --cpu 6502X` from cc65 2.19.
 
 ### Should-be bits before ARMv6
 

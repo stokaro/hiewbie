@@ -55,21 +55,20 @@
 //!
 //! A module whose manifest says `contributes=decoder@1` exports
 //! `hiewbie_decode` and decodes instructions for the Code view. Each batch runs
-//! in a fresh instance with the smaller budget of [`MAX_DECODE_FUEL`] and
-//! [`MAX_DECODE_TIME`]; see [`Plugin::decode`] and [`PluginDecoders`].
+//! in a fresh instance with the smaller budget of [`MAX_DECODE_FUEL`]; see
+//! [`Plugin::decode`] and [`PluginDecoders`].
 //!
 //! A module whose manifest says `contributes=address-map` exports
 //! `hiewbie_map` and maps the addresses of one address space to the document.
-//! A call runs in a fresh instance with [`MAX_MAP_FUEL`] and [`MAX_MAP_TIME`]
-//! and can only read the document; see [`Plugin::map`] and
-//! [`PluginAddressMaps`].
+//! A call runs in a fresh instance with [`MAX_MAP_FUEL`] and can only read the
+//! document; see [`Plugin::map`] and [`PluginAddressMaps`].
 //!
 //! A module whose manifest says `contributes=format-view` exports
 //! `hiewbie_screen` and draws the screens of F8. The instance stays while the
-//! document is open, and each call has [`MAX_SCREEN_FUEL`] and
-//! [`MAX_SCREEN_TIME`]. Keys and the answers of prompts go to
-//! `hiewbie_event`, whose reply may propose bytes with `capability=edit`; see
-//! [`Analysis::screen_key`] and [`Analysis::screen_answer`].
+//! document is open, and each call has [`MAX_SCREEN_FUEL`]. Keys and the
+//! answers of prompts go to `hiewbie_event`, whose reply may propose bytes with
+//! `capability=edit`; see [`Analysis::screen_key`] and
+//! [`Analysis::screen_answer`].
 //!
 //! Guests may use the Wasm 1.0 instruction set plus the mutable-global,
 //! sign-extension, saturating float-to-int, multi-value, bulk-memory, and
@@ -222,7 +221,9 @@ pub const MAX_FUEL: u64 = 200_000_000;
 /// Maximum fuel for instantiation and the ABI probe at the start of an
 /// invocation. Catalog discovery compiles the module without running this probe.
 pub const LOAD_FUEL: u64 = 10_000_000;
-/// The analysis deadline, checked between fuel slices.
+/// The deadline of one call, checked between fuel slices. The smaller calls
+/// below have it too. Their fuel limits the work, and a shorter time would
+/// stop a correct plugin when the computer is slow or busy.
 pub const MAX_RUN_TIME: Duration = Duration::from_secs(10);
 /// The limits of an analysis whose manifest says `run=long`. The user sees
 /// its progress and can cancel it, so they only end a run that nobody watches.
@@ -235,21 +236,12 @@ pub const FUEL_SLICE: u64 = 1_000_000;
 /// Fuel for one decoder batch, including instantiation. Code calls a decoder
 /// while the user scrolls, so it gets a tenth of an analysis.
 pub const MAX_DECODE_FUEL: u64 = 20_000_000;
-/// The deadline of one decoder batch, checked between fuel slices.
-pub const MAX_DECODE_TIME: Duration = Duration::from_millis(100);
-/// How often one decoder or address map call may run out of time before its
-/// plugin stops.
-pub const DEADLINE_ATTEMPTS: usize = 3;
 /// Fuel for one address map call, including instantiation. The editor waits
 /// for the map when a document opens and after a bank switch.
 pub const MAX_MAP_FUEL: u64 = 50_000_000;
-/// The deadline of one address map call, checked between fuel slices.
-pub const MAX_MAP_TIME: Duration = Duration::from_millis(500);
 /// Fuel for one screen of a format view or one grid of a pixels view. The
 /// user waits for it after each key.
 pub const MAX_SCREEN_FUEL: u64 = 50_000_000;
-/// The deadline of one screen or one grid.
-pub const MAX_SCREEN_TIME: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Rejection {
@@ -341,11 +333,6 @@ impl fmt::Display for Rejection {
             Self::Output(problem) => write!(formatter, "invalid analysis report: {problem}"),
             Self::Trap => formatter.write_str("module trapped"),
             Self::Fuel => formatter.write_str("module exceeded its instruction budget"),
-            Self::Deadline(limit) if limit.subsec_nanos() != 0 => write!(
-                formatter,
-                "module exceeded its {} ms time limit",
-                limit.as_millis()
-            ),
             Self::Deadline(limit) => write!(
                 formatter,
                 "module exceeded its {}-second time limit",
@@ -363,19 +350,6 @@ impl fmt::Display for Rejection {
 }
 
 impl std::error::Error for Rejection {}
-
-/// Run a call again when it ran out of time. A busy computer can stop the
-/// thread for longer than the deadline, and a search makes thousands of calls.
-/// The fuel of each run still limits the work of a slow plugin.
-fn within_deadline<T>(mut call: impl FnMut() -> Result<T, Rejection>) -> Result<T, Rejection> {
-    let mut attempt = 1;
-    loop {
-        match call() {
-            Err(Rejection::Deadline(_)) if attempt < DEADLINE_ATTEMPTS => attempt += 1,
-            result => return result,
-        }
-    }
-}
 
 impl Rejection {
     /// The host ended the call, and the module did nothing wrong. What an

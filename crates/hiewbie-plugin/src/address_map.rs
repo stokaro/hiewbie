@@ -16,7 +16,7 @@
 //! ```
 //!
 //! Numbers are decimal, and `<end>` is the last address of a range. A call
-//! has [`MAX_MAP_FUEL`] and [`MAX_MAP_TIME`], and can only read the
+//! has [`MAX_MAP_FUEL`] and [`MAX_RUN_TIME`], and can only read the
 //! document. [`check_map`] then checks the map as a whole.
 
 use std::sync::Arc;
@@ -29,10 +29,7 @@ use hiewbie_core::address_map::{
     MapRequest, MapSlot, MapVector, RangeAccess, check_map,
 };
 
-use crate::{
-    Access, DocumentInfo, MAX_MAP_FUEL, MAX_MAP_TIME, MapCall, Plugin, Reader, Rejection,
-    within_deadline,
-};
+use crate::{Access, DocumentInfo, MAX_MAP_FUEL, MAX_RUN_TIME, MapCall, Plugin, Reader, Rejection};
 
 impl Plugin {
     /// The address space that the `address-space=` line declares.
@@ -43,18 +40,8 @@ impl Plugin {
 
     /// Ask the plugin for its map of the document on this thread. `document`
     /// serves its reads; `clock` gives a monotonic time, and the call fails
-    /// when each of [`DEADLINE_ATTEMPTS`](crate::DEADLINE_ATTEMPTS) runs
-    /// passes [`MAX_MAP_TIME`] between fuel slices.
+    /// when it passes [`MAX_RUN_TIME`] between fuel slices.
     pub fn map(
-        &self,
-        request: &MapRequest<'_>,
-        document: &mut Reader<'_>,
-        clock: fn() -> Duration,
-    ) -> Result<AddressMap, Rejection> {
-        within_deadline(|| self.map_once(request, document, clock))
-    }
-
-    fn map_once(
         &self,
         request: &MapRequest<'_>,
         document: &mut Reader<'_>,
@@ -74,7 +61,7 @@ impl Plugin {
             cursor: 0,
         };
         let mut run = self.begin(Vec::new(), info, Access::Read, MAX_MAP_FUEL, false)?;
-        run.run_time = MAX_MAP_TIME;
+        run.run_time = MAX_RUN_TIME;
         run.long = false;
         run.store.data_mut().banks = request.banks.map(|bank| bank.map_or(-1, i64::from));
         run.map = Some(MapCall {

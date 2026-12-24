@@ -25,9 +25,11 @@ const plugins = await Promise.all(
     });
   }),
 );
-const folders = (await readdir(new URL('plugins/', root), { withFileTypes: true })).filter((entry) => entry.isDirectory());
+// A folder without a manifest has code that several plugins share.
+const names = await readdir(new URL('plugins/', root), { recursive: true });
+const ids = names.filter((name) => /^([^/\\]+)[/\\]\1\.manifest$/.test(name)).map((name) => name.split(/[/\\]/)[0]);
 const ready = await Promise.all(
-  folders.map((entry) => entry.name).sort().map(async (id) =>
+  ids.sort().map(async (id) =>
     readyPlugin(id, {
       manifest: await read(`plugins/${id}/${id}.manifest`),
       readme: await read(`plugins/${id}/README.md`),
