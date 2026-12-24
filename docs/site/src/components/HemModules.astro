@@ -1,0 +1,38 @@
+---
+// HEM modules with their recorded runs (scripts/hiew.mjs, src/data/hem-notes.mjs).
+import { modules } from '../data/hiew.mjs';
+
+const result = (passed: boolean) => (passed ? 'Tested' : 'No test');
+---
+
+<table>
+  <thead>
+    <tr><th scope="col">Module</th><th scope="col">Windows</th><th scope="col">macOS</th></tr>
+  </thead>
+  <tbody>
+    {modules.map(({ name, does, windows, macos, instead }) => (
+      <tr>
+        <td>
+          <strong>{name}</strong>
+          <span class="line">{does}</span>
+          {instead && <span class="line">Without it: <Fragment set:html={instead} /></span>}
+        </td>
+        <td class:list={{ none: !windows }}>{result(windows)}</td>
+        <td class:list={{ none: !macos }}>{result(macos)}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>
+
+<style>
+  td {
+    vertical-align: top;
+  }
+  .line {
+    display: block;
+    font-size: var(--sl-text-sm);
+  }
+  .none {
+    color: var(--sl-color-gray-3);
+  }
+</style>

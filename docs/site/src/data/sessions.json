@@ -1,36 +1,43 @@
 [
  {
   "id": "target",
+  "page": "plugins/first",
   "run": "rustup target add wasm32-unknown-unknown"
  },
  {
   "id": "build",
+  "page": "plugins/first",
   "run": "cargo build --release --target wasm32-unknown-unknown\ncp target/wasm32-unknown-unknown/release/selected_bytes.wasm ."
  },
  {
   "id": "pack",
+  "page": "plugins/first",
   "run": "hxe pack --manifest selected-bytes.manifest --module selected_bytes.wasm --output selected-bytes.hxe",
   "build": true,
   "output": "selected-bytes.hxe (17930 bytes)\n"
  },
  {
   "id": "info",
+  "page": "plugins/first",
   "run": "hxe info selected-bytes.hxe",
   "build": true,
   "output": "Count the selected bytes (plugin, selected-bytes)\nExtension version: 1.0.0\nWasm binary version: 1\nManifest schema: 4\nGuest ABI: not evaluated\nBytes: artifact=17930, module=17628, manifest=282\nSHA-256: b39a7c41d0367d42dcf1a3f7483ae41117a0a312f6b26fbac108b86980c69ac5\n\nhiewbie-extension 4\nkind=plugin\nid=selected-bytes\nname=Count the selected bytes\nversion=1.0.0\ninput=block\ncommand=count:-:Count bytes:Count the bytes of the marked block\nplacement=count:index,main,context\napplies=count:document,block\nhelp=Shows how many bytes the marked block has.\n"
  },
  {
   "id": "validate",
+  "page": "plugins/first",
   "run": "hxe validate --probe-abi selected-bytes.hxe",
   "output": "selected-bytes.hxe: valid (static checks; ABI 1 supported; ABI probe only)\n"
  },
  {
   "id": "run",
+  "page": "plugins/first",
   "run": "hiewbie --run-extension selected-bytes.hxe --extension-block 140:149 hello-x86_64.elf",
   "output": "Extension: Count the selected bytes 1.0.0 (selected-bytes)\nInput: block FO 0000000000000140+9\nMessage: Selected bytes: 9\nFindings (0):\n"
  },
  {
   "id": "wrong-input",
+  "page": "plugins/first",
   "change": {
    "selected-bytes.manifest": {
     "from": "input=block",
@@ -43,6 +50,7 @@
  },
  {
   "id": "right-input",
+  "page": "plugins/first",
   "change": {
    "selected-bytes.manifest": {
     "from": "input=document",
@@ -55,11 +63,31 @@
  },
  {
   "id": "checksum-file",
+  "page": "plugins/first",
   "run": "printf '123456789' > checksum.txt"
  },
  {
   "id": "checksum",
+  "page": "plugins/first",
   "run": "hiewbie --run-extension block-sum.hxe --extension-block 0:9 --extension-argument sum=CRC-32 checksum.txt",
   "output": "Extension: Checksum of the block 1.0.0 (block-sum)\nInput: block FO 0000000000000000+9\nMessage: CRC-32: CBF43926\nFindings (0):\n"
+ },
+ {
+  "id": "import",
+  "page": "hiew/index",
+  "run": "hiewbie --ini hiew8.ini --write-config settings.json",
+  "output": "hiewbie: HIEW INI settings use hiewbie equivalents: ColorMain; see docs/settings.md\nhiewbie: HIEW INI settings intentionally not applied: MacroDelay; see docs/settings.md\nhiewbie: Later HIEW INI settings inactive: HexLineWidth; see docs/settings.md\n"
+ },
+ {
+  "id": "imported",
+  "page": "hiew/index",
+  "run": "grep -E '\"(startup|raw_decoder|bar|jump_table|number|memory)\"' settings.json",
+  "output": "        \"bar\": \"percent\"\n      \"startup\": \"hex\",\n      \"raw_decoder\": \"x86-32\",\n        \"number\": 29,\n        \"memory\": 26,\n      \"jump_table\": \"0123456789\",\n"
+ },
+ {
+  "id": "import-later",
+  "page": "hiew/index",
+  "run": "hiewbie --ini hiew8.ini --ini-mode later --write-config later.json\ngrep hex_line_width later.json",
+  "output": "hiewbie: HIEW INI settings use hiewbie equivalents: ColorMain; see docs/settings.md\nhiewbie: HIEW INI settings intentionally not applied: MacroDelay; see docs/settings.md\nhiewbie: Later HIEW INI settings applied: HexLineWidth; see docs/settings.md\n        \"hex_line_width\": 16\n"
  }
 ]

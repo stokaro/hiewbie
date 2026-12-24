@@ -123,10 +123,13 @@ test('the gallery page has each group once', async () => {
   assert.deepEqual(shown.toSorted(), groups.map((group) => group.id).toSorted());
 });
 
-test('the page of the first plugin shows every command in the order of the run', async () => {
+test('a page shows its commands in the order of the run', async () => {
   const sessions = await data('sessions');
-  const shown = [...(await page('first')).matchAll(/<Session id="([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(shown, sessions.map((session) => session.id));
+  for (const name of new Set(sessions.map((session) => session.page))) {
+    const text = await readFile(new URL(`content/docs/${name}.mdx`, source), 'utf8');
+    const shown = [...text.matchAll(/<Session id="([^"]+)"/g)].map((match) => match[1]);
+    assert.deepEqual(shown, sessions.filter((session) => session.page === name).map((session) => session.id), name);
+  }
   const output = (id) => sessions.find((session) => session.id === id).output;
   assert.match(output('run'), /Selected bytes: 9\n/);
   assert.match(output('checksum'), /CRC-32: CBF43926\n/);

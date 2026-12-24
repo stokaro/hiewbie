@@ -54,6 +54,15 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Coming from HIEW',
+          items: [
+            { label: 'Settings of HIEW', slug: 'hiew' },
+            { label: 'Common tasks', slug: 'hiew/tasks' },
+            { label: 'HEM modules', slug: 'hiew/modules' },
+            { label: 'Beyond HIEW', slug: 'hiew/beyond' },
+          ],
+        },
+        {
           label: 'In the repository',
           items: [
             { label: 'Command guide', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/commands.md' },

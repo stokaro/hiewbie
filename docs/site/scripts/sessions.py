@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Run the terminal commands of the plugin pages and store what they print.
+"""Run the terminal commands of the pages and store what they print.
 
     python3 docs/site/scripts/sessions.py target/debug
     python3 docs/site/scripts/sessions.py --check target/debug
 
 The folder has the programs `hiewbie` and `hxe`. src/data/sessions.json lists
 the commands in the order of the pages. They all run in one new folder with a
-copy of the first plugin, the sample ELF of the web editor and block-sum.hxe,
-so the pages show a project that builds and the output of that build.
+copy of the first plugin, the sample ELF of the web editor, block-sum.hxe and
+the example hiew8.ini, so the pages show a project that builds, the output of
+that build, and an import that works.
 """
 
 from __future__ import annotations
@@ -26,7 +27,10 @@ SITE = Path(__file__).resolve().parents[1]
 ROOT = SITE.parents[1]
 SESSIONS = SITE / "src/data/sessions.json"
 PROJECT = ROOT / "examples/first-plugin/selected-bytes"
-COPIES = [ROOT / "examples/plugins/block-sum/block-sum.hxe"]
+COPIES = {
+    "block-sum.hxe": ROOT / "examples/plugins/block-sum/block-sum.hxe",
+    "hiew8.ini": ROOT / "examples/settings/example.ini",
+}
 COMMAND_SECONDS = 600
 # The bytes of a build depend on the system that makes it.
 BUILD = (
@@ -88,8 +92,8 @@ def main() -> int:
         folder = Path(temporary) / PROJECT.name
         shutil.copytree(PROJECT, folder, ignore=shutil.ignore_patterns("target"))
         subprocess.run(["node", str(SITE / "scripts/sample.mjs"), str(folder)], check=True, capture_output=True)
-        for source in COPIES:
-            shutil.copy(source, folder)
+        for name, source in COPIES.items():
+            shutil.copy(source, folder / name)
         environment = {
             **os.environ,
             "PATH": f"{programs}{os.pathsep}{os.environ['PATH']}",
