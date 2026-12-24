@@ -6823,7 +6823,7 @@ try {
     await waitPosition("0000000000000008");
     assert.equal(await runNamed("navigate.return-branch"), "completed");
     await waitPosition("0000000000000000");
-    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"mcs51.8051.8052"}'), "completed");
+    assert.equal(await runNamed("analysis.set-cpu-profile", '{"profile":"mcs51.8051.8052"}'), "completed");
     await poll("the 8052 rows", async () => (await text("#viewport")).includes("SETB CPRL2"));
     assert.deepEqual(await readFile(mcs51Fixture), mcs51Program);
     console.log("PASS: Chromium decoded a raw image as 8051 and 8052 code and followed its jump.");
