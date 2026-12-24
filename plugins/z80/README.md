@@ -53,7 +53,10 @@ bits, and a relative jump wraps at 64 KiB as the program counter does.
   too.
 - An undocumented instruction shows as `#UD ; undocumented` with its full length in
   the profiles of the manuals. The profiles with `x` show it with the comment
-  `undocumented`.
+  `undocumented`. The comment of `8085x` also says what the instruction does, as in
+  `DSUB ; undocumented, HL=HL-BC` or `JNK 0100h ; undocumented, if K=0`. `n` is the
+  byte of the instruction, `CY:DE` the carry with `DE`, and `K` and `V` are flags
+  that the manual leaves out.
 - `DD` or `FD` in front of an instruction that does not use `HL` is a row of one byte,
   `#UD ; prefix without effect`. The instruction follows in the next row.
 - The other opcodes behind `ED` are `#UD ; acts as two NOPs`.

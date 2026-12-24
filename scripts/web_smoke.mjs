@@ -6764,6 +6764,40 @@ try {
     assert.deepEqual(await readFile(chip8Fixture), chip8Program);
     console.log("PASS: Chromium listed and decoded CHIP-8 with the decoder of a Wasm module.");
 
+    // The program of `z80_program` in scripts/pty_smoke.py. No header names its
+    // processor, so the user gives the decoder and the address.
+    await writeFile(join(pluginDirectory, "z80.hxe"), await readFile(fileURLToPath(
+        new URL("../plugins/z80/z80.hxe", import.meta.url))));
+    const z80Fixture = join(directory, "demo.com");
+    const z80Program = Buffer.from("C305010000CD34123A030110FEDD7EFBDDCB05", "hex");
+    await writeFile(z80Fixture, z80Program);
+    await selectFile("#file", z80Fixture);
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"z80.z80"}'), "failed");
+    assert((await text('#dialog-form [role="alert"]')).includes("No loaded extension decodes z80.z80"));
+    await key("Escape");
+    await loadPlugin("z80.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("analysis.set-raw-base", '{"address":"0x100"}'), "completed");
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"z80.z80"}'), "completed");
+    await mode("Decode");
+    // The call has no key, because the file has no byte at 1234h.
+    await poll("the Z80 rows", async () => {
+        const rows = await text("#viewport");
+        return /00000100: C30501 +1 +JP 0105h/.test(rows) && /00000105: CD3412 +CALL 1234h/.test(rows)
+            && rows.includes("LD A,(IX-05h)") && rows.includes("#TRUNC");
+    });
+    assert.equal(await runNamed("navigate.follow-branch", '{"index":1}'), "completed");
+    await waitPosition("0000000000000005");
+    assert.equal(await runNamed("navigate.return-branch"), "completed");
+    await waitPosition("0000000000000000");
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"z80.8080"}'), "completed");
+    await poll("the 8080 rows", async () => {
+        const rows = await text("#viewport");
+        return rows.includes("JMP 0105h") && rows.includes("LDA 0103h") && !rows.includes("LD A,");
+    });
+    assert.deepEqual(await readFile(z80Fixture), z80Program);
+    console.log("PASS: Chromium decoded a raw program as Z80 and 8080 code and followed its jump.");
+
     // The machine value and flags of an ELF file select the decoder of a
     // module and its CPU profile.
     await writeFile(join(pluginDirectory, "toy-machine.hxe"), await readFile(fileURLToPath(
