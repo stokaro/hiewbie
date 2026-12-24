@@ -268,7 +268,7 @@ The decoders in `plugins/` are original MIT-licensed code, written from the
 manual of each architecture. Their known-answer vectors are generated words with
 the text that GNU objdump prints for them;
 [`generate_isa_vectors.py`](../scripts/generate_isa_vectors.py) makes them again.
-No binutils or cc65 code or table is included.
+No binutils, cc65 or MAME code or table is included.
 
 | Plugin | Manual | Vectors |
 | --- | --- | --- |
@@ -285,6 +285,7 @@ No binutils or cc65 code or table is included.
 | [`s390`](../plugins/s390/README.md) | [z/Architecture Principles of Operation](https://www.vm.ibm.com/library/other/22783214.pdf), SA22-7832-14; its lists of instructions gave the operation codes, formats and facilities. The README names the few instructions that it leaves to other manuals | [`s390-decode.tsv`](../tests/fixtures/s390-decode.tsv), GNU objdump and GNU as 2.44 |
 | [`sparc`](../plugins/sparc/README.md) | [The SPARC Architecture Manual](https://sparc.org/technical-documents/), versions 8 and 9 | [`sparc-decode.tsv`](../tests/fixtures/sparc-decode.tsv), GNU objdump 2.44 |
 | [`superh`](../plugins/superh/README.md) | Renesas software manuals: [SH-4A](https://www.renesas.com/en/document/mas/sh-4a-software-manual), [SH-2A](https://www.renesas.com/en/document/mah/sh-2a-sh2a-fpu-software-manual), [SH-3, SH-3E and SH3-DSP](https://www.renesas.com/en/document/mah/sh-3sh-3esh3-dsp-software-manual); their instruction lists gave the operation codes | [`superh-decode.tsv`](../tests/fixtures/superh-decode.tsv), GNU objdump and GNU as 2.44 |
+| [`z80`](../plugins/z80/README.md) | [Z80 CPU User Manual](https://www.zilog.com/docs/z80/um0080.pdf), UM0080; Intel 8080/8085 Assembly Language Programming Manual. The [catalog](cpu-encodings.md#z80-8080-and-8085-undocumented-opcodes) has the sources of the undocumented instructions | [`z80-decode.tsv`](../tests/fixtures/z80-decode.tsv), GNU objdump 2.44 and `unidasm` of MAME 0.276, by [`generate_z80_vectors.py`](../scripts/generate_z80_vectors.py) |
 
 No binutils or LLVM tool reads EFI Byte Code, so
 [`generate_ebc_vectors.py`](../scripts/generate_ebc_vectors.py) makes the `ebc`

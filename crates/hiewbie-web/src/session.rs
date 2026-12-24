@@ -6971,6 +6971,50 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_a_raw_z80_image_with_the_plugin() {
+        const Z80: &[u8] = include_bytes!("../../../plugins/z80/z80.hxe");
+        let image = vec![0xc3, 3, 1, 0xcd, 0x34, 0x12, 0x18, 0xf8];
+        let mut session = Session::new(MemorySource::new(image));
+        let architecture = |name: &str| {
+            format!(
+                r#"{{"action":"named","id":"analysis.set-architecture","arguments":{{"mode":"{name}"}}}}"#
+            )
+        };
+        request(&mut session, &architecture("z80.z80"));
+        assert!(session.frame().request_failed);
+        session.register_extension(Z80);
+        for (name, expected) in [
+            ("z80.z80", ["JP 0103h", "CALL 1234h", "JR 0100h"]),
+            (
+                "z80.8080",
+                ["JMP 0103h", "CALL 1234h", "#UD ; undocumented"],
+            ),
+        ] {
+            for command in [
+                r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0x100"}}"#,
+                &architecture(name),
+                r#"{"action":"mode","mode":"decode"}"#,
+            ] {
+                request(&mut session, command);
+                let frame = session.frame();
+                assert!(!frame.request_failed, "{command}: {}", frame.status);
+            }
+            let text: Vec<String> = session
+                .frame()
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect();
+            for expected in expected {
+                assert!(
+                    text.iter().any(|line| line.contains(expected)),
+                    "{expected}: {text:#?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn browser_decodes_superh_with_the_plugin() {
         use super::isa_images as images;
         const SUPERH: &[u8] = include_bytes!("../../../plugins/superh/superh.hxe");

@@ -3614,11 +3614,14 @@ command line show the text of the plugin.
 | [`s390`](../plugins/s390/README.md) | ESA/390 and z/Architecture up to the z17 |
 | [`sparc`](../plugins/sparc/README.md) | SPARC V8, V8+ and V9 |
 | [`superh`](../plugins/superh/README.md) | SuperH SH-1 to SH-4A, SH-2A and the DSP models |
+| [`z80`](../plugins/z80/README.md) | Zilog Z80, Intel 8080 and 8085 |
 
-No header names a processor of the 6502 family, so its decoder never starts by
-itself. Choose `mos6502.mos6502` in Ctrl+A, the processor with C and the address
-of the first byte with F4. Without a terminal, use `--contribution decoder` with
-`--base` and `--cpu`. A target outside the 64 KiB or outside the file has no key.
+No header names a processor of the 6502, Z80 or 8080 family, so their decoders
+never start by themselves. Choose `mos6502.mos6502`, `z80.z80` or `z80.8080` in
+Ctrl+A, the processor with C and the address of the first byte with F4. A ROM of a
+Z80 usually starts at 0, and a CP/M `.COM` program at 100. Without a terminal, use
+`--contribution decoder` with `--base` and `--arch` or `--cpu`. A target outside the
+64 KiB or outside the file has no key.
 
 A Game Boy cartridge has a header, so Code uses `gameboy.sm83` with the addresses of
 the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the bank at
@@ -4845,7 +4848,7 @@ applies, the virtual address of an executable, or the raw base of `--base`.
 `--address ADDR` alone goes to that address as Goto `.ADDR` does; with a
 position option it names the address of that position. `--arch` may repeat
 the decoder as `PLUGIN.DECODER`, and `--cpu PLUGIN.DECODER.PROFILE` selects one
-of its profiles; without `--cpu` the header of the file selects it when the
+of its profiles, and with it the decoder when nothing else names one; without `--cpu` the header of the file selects it when the
 module claims the machine of the file, and otherwise the module uses its
 default. Such a claim also selects the decoder when the module has several.
 `--endian little` or `--endian big` overrides the byte order of the file for a

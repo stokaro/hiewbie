@@ -587,16 +587,23 @@ impl End {
     }
 }
 
-/// The decoder that `decoder:ID` or `--arch` names, or `claimed`, the one
-/// whose `machine=` line claims the file, or the only one.
+/// The decoder that `decoder:ID` or `--arch` names, or the one with the profile
+/// of `--cpu`, or `claimed`, the one whose `machine=` line claims the file, or
+/// the only one.
 fn architecture<'a>(
     plugin: &'a Plugin,
     manifest: &AnalysisManifest,
     id: Option<&str>,
     named: Option<ContributedName>,
+    profile: Option<ContributedName>,
     claimed: Option<ContributedName>,
 ) -> Result<&'a ContributedArchitecture, String> {
     let declared = plugin.architectures();
+    let profiled = profile.and_then(|profile| {
+        declared
+            .iter()
+            .find(|architecture| architecture.profile_index(profile).is_some())
+    });
     let list = || {
         declared
             .iter()
@@ -621,6 +628,7 @@ fn architecture<'a>(
     }
     match id
         .or(named.as_ref().map(ContributedName::local))
+        .or(profiled.map(|architecture| architecture.name.local()))
         .or(claimed.as_ref().map(ContributedName::local))
     {
         Some(local) => declared
@@ -666,6 +674,7 @@ fn decode(
         manifest,
         id,
         contribution.architecture,
+        contribution.profile,
         claimed,
     )?;
     let file = decoder_file(manifest, architecture, arguments)?;

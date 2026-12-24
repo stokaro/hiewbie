@@ -31,6 +31,8 @@ mod s390;
 mod sparc;
 #[path = "../../../plugins/superh/src/decode.rs"]
 mod superh;
+#[path = "../../../plugins/z80/src/decode.rs"]
+mod z80;
 
 /// A decoder with its longest instruction and the number of its profiles.
 struct Decoder {
@@ -40,7 +42,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 15] = [
+const DECODERS: [Decoder; 17] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -132,6 +134,18 @@ const DECODERS: [Decoder; 15] = [
         profile: |_, _, _, _| -1,
         longest: 3,
         profiles: 0,
+    },
+    Decoder {
+        decode: z80::z80,
+        profile: |_, _, _, _| -1,
+        longest: 4,
+        profiles: 2,
+    },
+    Decoder {
+        decode: z80::i8080,
+        profile: |_, _, _, _| -1,
+        longest: 3,
+        profiles: 4,
     },
 ];
 

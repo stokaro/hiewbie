@@ -1,0 +1,22 @@
+[package]
+name = "hiewbie-z80"
+description = "Z80, 8080 and 8085 instructions for the hiewbie Code view"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

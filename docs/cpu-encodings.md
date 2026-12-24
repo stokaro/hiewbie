@@ -364,6 +364,59 @@ because these processors have decimal arithmetic. A
 [known-answer table](../tests/fixtures/mos6502-decode.tsv) compares all 98 rows
 with the text of `da65 --cpu 6502X` from cc65 2.19.
 
+### Z80, 8080 and 8085 undocumented opcodes
+
+The [`z80` plugin](../plugins/z80/README.md) shows an encoding that the manual
+lacks as `#UD ; undocumented` with its full length. The profiles `z80x`, `8080x` and
+`8085x` show the instruction and the comment `undocumented`. There is no CPU
+detection, and no code was executed for this catalog.
+
+| Entry | Encodings | Row in the profile | Operation |
+| --- | --- | --- | --- |
+| Z80-HALF | `DD` or `FD` with a register field for `H` or `L` | `LD A,IXH`, `ADD A,IYL` | a half of `IX` or `IY` as a byte register |
+| Z80-SLL | `CB 30` to `CB 37`, also behind `DD` and `FD` | `SLL B` | shift left, bit 0 becomes 1 |
+| Z80-COPY | `DD CB d` and `FD CB d` with a register field other than 6, except `BIT` | `RLC (IX+05h),B` | the result goes to memory and to the register |
+| Z80-BIT | `BIT` behind `DD CB d` or `FD CB d` with such a field | `BIT 0,(IX+05h)` | as with field 6 |
+| Z80-IO | `ED 70`, `ED 71` | `IN F,(C)`, `OUT (C),0` | input for the flags alone, output of 0 |
+| Z80-DUP | `ED` with 4C 54 5C 64 6C 74 7C, 55 5D 65 6D 75 7D, 4E 66 6E 76 7E | `NEG`, `RETN`, `IM 0`, `IM 1`, `IM 2` | as `ED 44`, `ED 45`, `ED 46`, `ED 56` and `ED 5E` |
+| 8080-NOP | 08 10 18 20 28 30 38 | `NOP` | as 00 |
+| 8080-DUP | CB, D9, DD ED FD | `JMP`, `RET`, `CALL` | as C3, C9 and CD |
+| 8085-DSUB | 08 | `DSUB` | subtract `BC` from `HL` |
+| 8085-ARHL | 10 | `ARHL` | shift `HL` right, the sign stays |
+| 8085-RDEL | 18 | `RDEL` | rotate `DE` left through carry |
+| 8085-LDHI | 28 | `LDHI n` | `DE` = `HL` + n |
+| 8085-LDSI | 38 | `LDSI n` | `DE` = `SP` + n |
+| 8085-RSTV | CB | `RSTV` | call 0040h when the flag V is 1 |
+| 8085-SHLX | D9 | `SHLX` | store `HL` at the address in `DE` |
+| 8085-LHLX | ED | `LHLX` | load `HL` from the address in `DE` |
+| 8085-JK | DD, FD | `JNK nn`, `JK nn` | jump when the flag K is 0 or 1 |
+
+**No instruction in every profile.** The other opcodes behind `ED` do nothing for
+the time of two `NOP`, so they are `#UD ; acts as two NOPs` and take two bytes. `DD`
+and `FD` in front of an instruction without `HL`, and in front of another prefix,
+change nothing. Such a prefix is a row of one byte, `#UD ; prefix without effect`.
+
+`ED 63` and `ED 6B` repeat `22` and `2A`, but the Zilog manual lists them, so they are
+documented.
+
+**Sources and their level.**
+
+| Source | Level |
+| --- | --- |
+| [Z80 CPU User Manual](https://www.zilog.com/docs/z80/um0080.pdf), UM0080 | vendor document. It says which encodings are documented |
+| Sean Young, [The Undocumented Z80 Documented](http://www.z80.info/zip/z80-documented.pdf), version 0.91 | hardware research. Lists the Z80 entries of the table with their operations |
+| [Decoding Z80 opcodes](http://www.z80.info/decoding.htm) | community reference, with the same `ED` duplicates |
+| [Intel 8080 opcode table](https://pastraiser.com/cpu/i8080/i8080_opcodes.html) | community reference. Marks the 12 opcodes of the 8080 that repeat others |
+| Wolfgang Dehnhardt and Villy M. Sorensen, "Unspecified 8085 op codes enhance programming", Electronics, January 1979 | hardware research, which found the ten instructions of the 8085 and the flags V and K |
+| Ken Shirriff, [Reverse-engineering the flag circuits in the 8085 processor](https://www.righto.com/2013/02/looking-at-silicon-to-understanding.html) | analysis of the chip. Tundra calls the flag K `UI` in the data sheet of its CA80C85B, and its instructions `JNUI` and `JUI` |
+
+The peripherals of the Z80 recognize only `ED 4D` as `RETI`. The disassembler
+`unidasm` of MAME also calls `ED 5D`, `6D` and `7D` that way. The plugin follows Sean
+Young and shows `RETN`.
+
+A [known-answer table](../tests/fixtures/z80-decode.tsv) has every opcode of every
+prefix with the text of GNU objdump and `unidasm`.
+
 ### Should-be bits before ARMv6
 
 This comment comes with an [architecture version](arm-revision-coverage.md)

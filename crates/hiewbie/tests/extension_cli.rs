@@ -2868,6 +2868,68 @@ fn a_game_boy_cartridge_has_its_code_banks_and_header_headless() {
 }
 
 #[test]
+fn a_raw_z80_image_decodes_headless_with_the_chosen_processor() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let image = [
+        0xc3, 5, 1, 0, 0, 0xcd, 0x34, 0x12, 0xdd, 0x7c, 0x3a, 0, 1, 0xed,
+    ];
+    fs::write(root.join("demo.com"), image).unwrap();
+    fs::write(root.join("rom.bin"), [0x18, 2, 0, 0, 0x10, 0xfe]).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/z80/z80.hxe");
+    for (options, file, expected) in [
+        (
+            &["--base", "0", "--arch", "z80.z80"][..],
+            "rom.bin",
+            "Decoder: Zilog Z80 (z80.z80), 16-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 0000  1802      JR 0004h  -> jump 0004\n\
+             FO 0000000000000002 0002  00        NOP\n\
+             FO 0000000000000003 0003  00        NOP\n\
+             FO 0000000000000004 0004  10FE      DJNZ 0004h  -> branch 0004\n",
+        ),
+        (
+            &["--base", "100", "--arch", "z80.z80"],
+            "demo.com",
+            "FO 0000000000000000 0100  C30501    JP 0105h  -> jump 0105\n\
+             FO 0000000000000003 0103  00        NOP\n\
+             FO 0000000000000004 0104  00        NOP\n\
+             FO 0000000000000005 0105  CD3412    CALL 1234h  -> call 1234\n\
+             FO 0000000000000008 0108  DD7C      #UD ; undocumented\n\
+             FO 000000000000000A 010A  3A0001    LD A,(0100h)  -> read 0100\n\
+             FO 000000000000000D 010D  ED        #TRUNC\n",
+        ),
+        // The name of a profile has the name of its decoder.
+        (
+            &["--base", "100", "--cpu", "z80.z80.z80x"],
+            "demo.com",
+            "  LD A,IXH ; undocumented\n",
+        ),
+        (
+            &["--base", "100", "--cpu", "z80.8080.8080"],
+            "demo.com",
+            "FO 0000000000000000 0100  C30501  JMP 0105h  -> jump 0105\n",
+        ),
+    ] {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder"]);
+        arguments.extend(options);
+        arguments.push(file);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+    // Without a name both decoders are possible.
+    let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+    arguments.extend(["--contribution", "decoder", "--base", "0", "rom.bin"]);
+    let output = invoke(root, &arguments);
+    assert!(!output.status.success());
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(text.contains("declares the decoders z80, 8080"), "{text}");
+}
+
+#[test]
 fn superh_files_decode_headless_with_the_processor_of_the_header() {
     use isa_images as images;
 
