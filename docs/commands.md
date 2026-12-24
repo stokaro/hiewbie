@@ -5476,6 +5476,18 @@ A `large-file` has the same rules and up to 64 MiB. A module has 16 MiB of memor
 reads such a file in parts. The [file-diff example](../examples/plugins/README.md)
 compares the open file with another one and lists the differences.
 
+### Microcode listings
+
+The [`microcode` plugin](../plugins/microcode/README.md) lists the control words of
+a microprogram. Move the cursor to the first word, run **Disassemble microcode** from
+F11 or F1, / and choose a profile, a JSON file that says what the bits of a word mean.
+The same plugin reads the words of any machine that has a profile. Profiles of the
+Intel 8086 and of an invented machine come with it, and
+[PROFILES.md](../plugins/microcode/PROFILES.md) describes how to write another one.
+
+Enter on a row goes to the bytes of the word, and F5 and F6 turn the pages of 256
+words. The listing is a result window. The Code view and its decoder do not change.
+
 ### Opening a format
 
 For an [NES or Famicom cartridge](nes-cartridges.md), install or load the

@@ -724,6 +724,19 @@
    ]
   },
   {
+   "id": "microcode",
+   "name": "Microcode",
+   "summary": [
+    {
+     "text": "microcode.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/microcode/microcode.hxe"
+    },
+    {
+     "text": " lists the control words of a microprogram in hiewbie."
+    }
+   ]
+  },
+  {
    "id": "mips",
    "name": "MIPS",
    "summary": [
@@ -3492,7 +3505,12 @@
      "text": "The offset of the cursor when the run started."
     }
    ],
-   "usedBy": []
+   "usedBy": [
+    {
+     "id": "microcode",
+     "path": "plugins/microcode"
+    }
+   ]
   },
   {
    "name": "read",

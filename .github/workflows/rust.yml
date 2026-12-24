@@ -845,7 +845,12 @@ jobs:
         if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
         env:
           CARGO_TARGET_DIR: target/example-plugins
-        run: sh plugins/nes-cartridge/build.sh --check
+        run: sh plugins/build.sh nes-cartridge --check
+      - name: Rebuild the microcode plugin and compare its bytes
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: sh plugins/build.sh microcode --check
       - name: Rebuild the instruction set plugins and compare their bytes
         if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
         env:

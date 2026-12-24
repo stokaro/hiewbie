@@ -60,7 +60,7 @@ The guest has a separate lockfile and is outside the example plugin set.
 
 ```sh
 cargo test --locked --manifest-path plugins/nes-cartridge/Cargo.toml
-sh plugins/nes-cartridge/build.sh --check
+sh plugins/build.sh nes-cartridge --check
 cargo test --locked -p hiewbie --test nes_cli
 cargo test --locked -p hiewbie --bin hiewbie nes_
 ```

@@ -19,4 +19,9 @@ version = "2.0.0"
 dependencies = [
  "hiewbie-decoder-guest",
  "hiewbie-mos6502-decoder",
+ "hiewbie-strict-json",
 ]
+
+[[package]]
+name = "hiewbie-strict-json"
+version = "0.1.0"

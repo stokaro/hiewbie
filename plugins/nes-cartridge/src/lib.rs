@@ -10,12 +10,13 @@
 // natively.
 #![cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
 
+use hiewbie_strict_json as json;
+
 mod cartridge;
 mod chr;
 mod cpu;
 mod decoder;
 mod header;
-mod json;
 mod map;
 mod panel;
 mod profile;

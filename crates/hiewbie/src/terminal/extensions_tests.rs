@@ -2788,6 +2788,72 @@ fn an_extension_gets_the_content_of_the_file_the_user_names() {
     assert!(ui.run_pending_extension());
 }
 
+/// The microcode plugin after the user named a profile of its directory.
+fn microcode(ui: &mut Ui<MemorySource>, profile: &str) -> String {
+    let plugin = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/microcode");
+    load(ui, &plugin.join("microcode.hxe"));
+    key(ui, KeyCode::Enter);
+    let form = screen(ui, 80, 25);
+    assert!(form.contains("Microcode profile:"), "{form}");
+    ui.paste(plugin.join("profiles").join(profile).to_str().unwrap());
+    key(ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    screen(ui, 80, 25)
+}
+
+#[test]
+fn a_microcode_listing_leads_to_its_words() {
+    // A header of four bytes in front of two words, and a part of a third.
+    let words = [0x78, 0x90, 0x16, 0x8f, 0x88, 0x0e, 0x40, 0xb4];
+    let mut ui = ui(&[&[0xee; 4], &words[..]].concat());
+    ui.dispatch(Command::Goto(FileOffset::new(4)));
+    let listing = microcode(&mut ui, "intel-8086.ucode.json");
+    for row in [
+        "Intel 8086 (intel-8086 1.0.0)",
+        "Record 0 is at offset 4h, 3 bytes each, 21 bits",
+        "0  78 90 16  SIGMA -> tmpB | CY 8",
+        "1  8F 88 0E  M -> tmpC | UNC 15",
+        "2  40 B4     #TRUNC",
+    ] {
+        assert!(listing.contains(row), "{listing}");
+    }
+    // The first rows are the heading. The second record starts at offset 7.
+    for _ in 0..3 {
+        key(&mut ui, KeyCode::Down);
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 7);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn a_microcode_listing_has_pages_and_refuses_a_wrong_profile() {
+    let mut ui = ui(&[0xa6; 300]);
+    let first = microcode(&mut ui, "demo-transfer.ucode.json");
+    assert!(first.contains("0  A6  MOV R1, R2"), "{first}");
+    assert!(
+        first.contains("Records 0 to 255 of 300, page 1 of 2"),
+        "{first}"
+    );
+    key(&mut ui, KeyCode::F(5));
+    assert!(ui.run_pending_extension());
+    let second = screen(&mut ui, 80, 25);
+    assert!(second.contains("256  A6  MOV R1, R2"), "{second}");
+    assert!(
+        second.contains("Records 256 to 299 of 300, page 2 of 2"),
+        "{second}"
+    );
+    key(&mut ui, KeyCode::Esc);
+
+    // The example words are not a profile. The document stays as it is.
+    let refused = microcode(&mut ui, "demo-transfer.bin");
+    assert!(
+        refused.contains("Invalid JSON: it is not UTF-8"),
+        "{refused}"
+    );
+    assert_eq!(ui.editor.cursor().get(), 0);
+}
+
 #[test]
 fn an_extension_compares_with_a_file_above_the_limit_of_a_small_one() {
     let directory = tempfile::tempdir().unwrap();

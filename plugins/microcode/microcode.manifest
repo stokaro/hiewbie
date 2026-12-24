@@ -1,0 +1,26 @@
+hiewbie-extension 4
+kind=plugin
+id=microcode
+name=Microcode
+version=1.0.0
+input=document
+argument=profile:file:Microcode profile:
+key=F5:Next:Show the next records
+key=F6:Prev:Show the previous records
+command=inspect:profile:Disassemble microcode:List control words from the cursor with a chosen profile
+placement=inspect:index,main,context
+applies=inspect:document,idle
+help=Lists the control words of a microprogram. A profile file says
+help=how many bytes a word has and what its bits mean. The word at
+help=the cursor is record 0, so put the cursor behind a header.
+help=
+help=A row has the offset, the record number, the logical address
+help=if the profile knows it, the bytes and the operations that run
+help=at the same time. Enter goes to the bytes. When the profile
+help=knows where a jump leads, Left and Right select its target.
+help=
+help=#UNK marks a word that no rule describes, and #TRUNC a word
+help=without all of its bytes.
+help=
+help=Run the command again to choose another profile. The file and
+help=its bytes do not change.

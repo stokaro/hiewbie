@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Microcode profile for the hiewbie microcode plugin",
+  "description": "The form of a profile. PROFILES.md describes the meaning and the checks that a schema cannot express.",
+  "type": "object",
+  "required": ["schema", "id", "revision", "record", "fields", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "description": "The place of this schema, for editors. The plugin ignores the value." },
+    "schema": { "const": 1, "description": "The version of this format." },
+    "id": { "$ref": "#/$defs/identity", "description": "The name of the architecture, for example intel-8086." },
+    "revision": { "$ref": "#/$defs/identity", "description": "The version of this profile." },
+    "name": { "type": "string", "pattern": "^[!-~]([ -~]*[!-~])?$", "maxLength": 60, "description": "The heading of the listing. Without it the heading is the id." },
+    "provenance": { "$ref": "#/$defs/notes", "description": "Where the facts come from." },
+    "evidence": { "$ref": "#/$defs/notes", "description": "What supports them." },
+    "limitations": { "$ref": "#/$defs/notes", "description": "What the profile does not describe or leaves open." },
+    "record": {
+      "type": "object",
+      "description": "How the bytes of a record become a word. Every record has the same size.",
+      "required": ["bytes", "bits"],
+      "additionalProperties": false,
+      "properties": {
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "bits": { "type": "integer", "minimum": 1, "maximum": 64, "description": "The low bits of the record that belong to the word." },
+        "endian": { "enum": ["little", "big"], "description": "The order of the bytes. A record of more than one byte needs it." },
+        "padding": { "enum": ["zero", "ignore"], "default": "zero", "description": "Whether the bits above the word have to be zero." }
+      },
+      "if": { "properties": { "bytes": { "const": 1 } } },
+      "else": { "required": ["endian"] }
+    },
+    "fields": {
+      "type": "object",
+      "description": "Named bits of the word. A bit can belong to several fields.",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "array",
+        "description": "Bit positions, with the most significant bit of the field first. Bit 0 is the least significant bit of the word.",
+        "minItems": 1,
+        "maxItems": 64,
+        "uniqueItems": true,
+        "items": { "$ref": "#/$defs/bit" }
+      }
+    },
+    "tables": {
+      "type": "object",
+      "description": "Names for the values of a field.",
+      "maxProperties": 64,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "type": "object",
+        "propertyNames": { "$ref": "#/$defs/key" },
+        "additionalProperties": { "$ref": "#/$defs/label" }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "description": "The kinds of words. No word can match two rules.",
+      "minItems": 1,
+      "maxItems": 1024,
+      "items": {
+        "type": "object",
+        "required": ["mask", "value", "ops"],
+        "additionalProperties": false,
+        "properties": {
+          "mask": { "$ref": "#/$defs/hex" },
+          "value": { "$ref": "#/$defs/hex" },
+          "ops": { "type": "array", "description": "The operations that run at the same time.", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/operation" } },
+          "flags": {
+            "type": "array",
+            "description": "Single bits. The row shows the names of those that are set.",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "required": ["bit", "name"],
+              "additionalProperties": false,
+              "properties": { "bit": { "$ref": "#/$defs/bit" }, "name": { "$ref": "#/$defs/label" } }
+            }
+          }
+        }
+      }
+    },
+    "addresses": {
+      "type": "object",
+      "description": "Logical addresses of the records, for jumps and calls.",
+      "required": ["bits"],
+      "additionalProperties": false,
+      "properties": {
+        "bits": { "type": "integer", "minimum": 1, "maximum": 63 },
+        "map": {
+          "type": "array",
+          "description": "Runs of records with consecutive addresses.",
+          "maxItems": 1024,
+          "items": {
+            "type": "object",
+            "required": ["record", "count", "address"],
+            "additionalProperties": false,
+            "properties": {
+              "record": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+              "count": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+              "address": { "$ref": "#/$defs/hex" }
+            }
+          }
+        },
+        "tables": {
+          "type": "object",
+          "description": "Addresses that a field selects.",
+          "maxProperties": 64,
+          "propertyNames": { "$ref": "#/$defs/name" },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/key" },
+            "additionalProperties": { "$ref": "#/$defs/hex" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "identity": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,40}$" },
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,24}$" },
+    "label": { "type": "string", "pattern": "^[!-~]([ -~]*[!-~])?$", "maxLength": 24 },
+    "hex": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{1,16}$" },
+    "key": { "type": "string", "pattern": "^(0x[0-9A-Fa-f]{1,16}|[0-9]+)$" },
+    "bit": { "type": "integer", "minimum": 0, "maximum": 63 },
+    "notes": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 400 } },
+    "lookup": {
+      "type": "object",
+      "required": ["field", "table"],
+      "additionalProperties": false,
+      "properties": { "field": { "$ref": "#/$defs/name" }, "table": { "$ref": "#/$defs/name" } }
+    },
+    "operand": {
+      "oneOf": [
+        { "$ref": "#/$defs/label" },
+        { "$ref": "#/$defs/lookup" },
+        {
+          "type": "object",
+          "required": ["field"],
+          "additionalProperties": false,
+          "properties": { "field": { "$ref": "#/$defs/name" }, "format": { "enum": ["hex", "decimal"], "default": "hex" } }
+        }
+      ]
+    },
+    "operation": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "oneOf": [{ "$ref": "#/$defs/label" }, { "$ref": "#/$defs/lookup" }] },
+        "args": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/operand" } },
+        "form": { "enum": ["prefix", "infix"], "default": "prefix", "description": "An infix operation has its name between two operands." },
+        "unless": {
+          "type": "object",
+          "description": "Words that do not have this operation.",
+          "required": ["mask", "value"],
+          "additionalProperties": false,
+          "properties": { "mask": { "$ref": "#/$defs/hex" }, "value": { "$ref": "#/$defs/hex" } }
+        },
+        "target": {
+          "type": "object",
+          "required": ["kind"],
+          "properties": { "kind": { "enum": ["jump", "branch", "call"] } },
+          "oneOf": [
+            {
+              "required": ["low"],
+              "additionalProperties": false,
+              "properties": { "kind": true, "low": { "$ref": "#/$defs/name", "description": "The field that replaces the low bits of the address of the record." } }
+            },
+            {
+              "required": ["field", "table"],
+              "additionalProperties": false,
+              "properties": { "kind": true, "field": { "$ref": "#/$defs/name" }, "table": { "$ref": "#/$defs/name", "description": "A table in addresses." } }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

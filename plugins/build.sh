@@ -1,20 +1,28 @@
 #!/bin/sh
-# Build the NES plugin and pack it into nes-cartridge.hxe.
-# Usage: plugins/nes-cartridge/build.sh [--check]
+# Build a plugin and pack it into plugins/NAME/NAME.hxe.
+# Usage: plugins/build.sh NAME [--check]
 # With --check, compare the package with the checked-in file.
 set -eu
 
-root=$(cd "$(dirname "$0")/../.." && pwd)
+usage() {
+    echo "usage: $0 NAME [--check]" >&2
+    exit 2
+}
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+name=${1:?"usage: $0 NAME [--check]"}
 pack_mode=--force
-case ${1-} in
+case ${2-} in
     '') ;;
     --check) pack_mode=--check ;;
-    *) echo "usage: $0 [--check]" >&2; exit 2 ;;
+    *) usage ;;
 esac
 
-guest=plugins/nes-cartridge
+guest=plugins/$name
+[ -f "$root/$guest/$name.manifest" ] || usage
 target=wasm32-unknown-unknown
-target_dir=${CARGO_TARGET_DIR:-$root/target}/nes-cartridge
+target_dir=${CARGO_TARGET_DIR:-$root/target}/$name
+module=hiewbie_$(printf %s "$name" | tr - _).wasm
 cd "$root"
 # rustc writes the paths of the shared crates and, with the rust-src component,
 # of the standard library into the messages of the module. Make the first ones
@@ -24,6 +32,6 @@ sources=$(rustc --print sysroot)/lib/rustlib/src/rust
 commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
 RUSTFLAGS="--remap-path-prefix=$sources=/rustc/$commit --remap-path-prefix=$root/=" cargo build --quiet --locked --release \
     --manifest-path "$guest/Cargo.toml" --target "$target" --target-dir "$target_dir"
-cargo xtask extension pack --manifest "$guest/nes-cartridge.manifest" \
-    --module "$target_dir/$target/release/hiewbie_nes_cartridge.wasm" \
-    --output "$guest/nes-cartridge.hxe" "$pack_mode"
+cargo xtask extension pack --manifest "$guest/$name.manifest" \
+    --module "$target_dir/$target/release/$module" \
+    --output "$guest/$name.hxe" "$pack_mode"

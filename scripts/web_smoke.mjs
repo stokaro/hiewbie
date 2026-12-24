@@ -6142,6 +6142,32 @@ try {
     await poll("the closed second matches", () => evaluate('document.querySelector("#popup").hidden'));
     console.log("PASS: Chromium gave a Wasm module the content of a file the user chose.");
 
+    // The user chooses the profile that describes a microcode ROM. Another profile reads the same bytes in its way.
+    const microcode = fileURLToPath(new URL("../plugins/microcode/", import.meta.url));
+    const romFixture = join(directory, "rom.bin");
+    await writeFile(join(pluginDirectory, "microcode.hxe"), await readFile(join(microcode, "microcode.hxe")));
+    await writeFile(romFixture, Buffer.from("7890168F880E", "hex"));
+    await selectFile("#file", romFixture);
+    await loadPlugin("microcode.hxe");
+    await waitStatus("Extension registered");
+    for (const [profile, rows] of [
+        ["intel-8086", ["SIGMA -> tmpB | CY 8", "M -> tmpC | UNC 15"]],
+        ["demo-transfer", ["#UNK ; word 0x78", "#UNK ; word 0x90"]],
+    ]) {
+        assert.equal(await runNamed("extension.microcode.inspect"), "completed");
+        await poll("the profile field", () => evaluate(
+            'document.querySelector("#dialog-form label input")?.type === "file"'));
+        await setFileInput("#dialog-form label input", [join(microcode, "profiles", `${profile}.ucode.json`)]);
+        await submitForm();
+        await poll(`the listing with ${profile}`, async () => {
+            const listing = await text("#dialog-form");
+            return rows.every((row) => listing.includes(row));
+        });
+        await key("Escape");
+        await poll("the closed listing", () => evaluate('document.querySelector("#popup").hidden'));
+    }
+    console.log("PASS: Chromium listed microcode with two profiles the user chose.");
+
     // A larger file is read in parts. This one has the highest size there is.
     const diffExample = fileURLToPath(new URL("../examples/plugins/file-diff/", import.meta.url));
     for (const name of ["file-diff.hxe"]) {

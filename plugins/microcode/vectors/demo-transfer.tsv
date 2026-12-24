@@ -1,0 +1,5 @@
+# The records of demo-transfer.bin, worked out by hand from the profile:
+# A6h is 1010 01 10, so src is 1 and dst is 2.
+a6	MOV R1, R2
+00	#UNK ; word 0x0
+a9	MOV R2, R1

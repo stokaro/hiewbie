@@ -2013,7 +2013,7 @@ check it.
 
 ## DEC-18
 
-**Pending** for [#977](https://github.com/stokaro/hiewbie/issues/977). Load the
+**Approved by the owner on 2026-12-24** for [#977](https://github.com/stokaro/hiewbie/issues/977). Load the
 [`mos6502` plugin](../plugins/mos6502/README.md), open a raw file with code of a
 6502, press Ctrl+A in Hex, move to `mos6502.mos6502`, select the processor with C
 and the address of the first byte with F4, and press Enter twice. HIEW 8.63 has no
@@ -2087,6 +2087,20 @@ its screens, and these rules hold for all of them:
   extension directory loads with the first F8, F11, F1 or Ctrl+A list.
 - In the code of an extension's decoder a followed branch puts its target on the
   first row, and the return key restores the previous rows, as HIEW does for x86.
+
+## EXT-03
+
+**Approved by the owner on 2026-12-24** for [#742](https://github.com/stokaro/hiewbie/issues/742). Load the
+[`microcode` plugin](../plugins/microcode/README.md), move the cursor to the first
+control word, run **Disassemble microcode** from F11 and choose a profile file. HIEW
+8.63 has no decoder for control words and no result windows from extensions. Hiewbie
+shows the words in the result window that every extension uses. A row has the number
+of the record, its bytes and its operations with `|` between those that run at the
+same time. Enter goes to the bytes, F5 `Next` and F6 `Prev` turn the pages, and a
+word without a rule has the mark `#UNK`, as an unknown instruction has in Code.
+Without the plugin nothing changes.
+[`a_microcode_listing_leads_to_its_words`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25.
 
 ## MAP-01
 

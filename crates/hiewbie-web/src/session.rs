@@ -9471,6 +9471,39 @@ mod tests {
     }
 
     #[test]
+    fn browser_lists_microcode_with_the_profile_that_the_user_chose() {
+        const DEMO: &[u8] =
+            include_bytes!("../../../plugins/microcode/profiles/demo-transfer.ucode.json");
+        const INTEL: &[u8] =
+            include_bytes!("../../../plugins/microcode/profiles/intel-8086.ucode.json");
+
+        // A header of one byte, and the cursor on the first word.
+        let mut session = Session::new(MemorySource::new(b"\xee\x78\x90\x16".to_vec()));
+        session.register_extension(include_bytes!("../../../plugins/microcode/microcode.hxe"));
+        session
+            .editor
+            .dispatch(Command::Goto(FileOffset::new(1)))
+            .unwrap();
+        let index = session.frame().extensions.len() - 1;
+        for (name, profile, row) in [
+            ("intel.json", INTEL, "0  78 90 16  SIGMA -> tmpB | CY 8"),
+            ("demo.json", DEMO, "0  78  #UNK ; word 0x78"),
+        ] {
+            session.set_extension_file(index, 0, profile.to_vec());
+            session.request(Request::RunExtension {
+                index,
+                arguments: vec![name.to_owned()],
+            });
+            finish_extension(&mut session);
+            let results = session.frame().extension_results.unwrap();
+            let view = results.view;
+            assert_eq!(view[2].text, row);
+            assert_eq!(session.editor.cursor(), FileOffset::new(1));
+            assert!(!session.editor.document().is_dirty());
+        }
+    }
+
+    #[test]
     fn browser_gives_the_names_to_a_module_that_reads_them() {
         use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
 

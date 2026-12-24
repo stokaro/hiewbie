@@ -1,0 +1,32 @@
+# Records of the 8086 profile and their text. The bytes come from the published
+# bit positions, one field at a time, and not from the profile file.
+# The worked example of the profile: source 20, destination 13, condition 7.
+78 90 16	SIGMA -> tmpB | CY 8
+# Type 0. A short jump stays inside the block of 16 words.
+8f 88 0e	M -> tmpC | UNC 15
+40 b4 1c	NCZ 0 [F]
+# Type 1. XI and R depend on the machine instruction that runs.
+89 a9 16	R -> tmpB | XI tmpA | NX
+54 35 05	IND -> tmpAL | LRCY tmpC [F]
+28 95 1c	SIGMA -> none | SUBT tmpA [F]
+# Codes 18 and 3 have no name.
+96 41 06	A -> tmpA | alu=0x12? temp=0x3?
+# Type 4. Code 15 and code 7 mean that there is no operation.
+08 92 04	SIGMA -> PC | FLUSH | RNI
+7c 92 13	SIGMA -> BC | RTN
+7f b2 1c	(no operation)
+47 b2 1c	ctl=0x8?
+11 52 03	tmpA -> XA | CF1 | WB,NX
+# Types 5 and 7 use the same selector for different routines.
+e5 42 06	A -> tmpA | JUMP INT, FARCALL2
+e5 43 06	A -> tmpA | CALL INT, NEGATE
+83 bb 0e	ZERO -> tmpC | CALL UNC, CORD
+dc 16 0c	PC -> OPR | JUMP F1, to=0xC? [F]
+# Type 6. The operands are the segment and the change of IND.
+0c db 14	IJ -> IND | R DD, P2
+5b 73 0c	tmpB -> OPR | W,RNI DS, P0
+# Sources 20 to 23 and destinations 20 to 23 have different names.
+82 b9 1d	ZERO -> tmpBH | PASS tmpB
+82 b1 15	ONES -> tmpBL | PASS tmpB
+# The upper three bits of the last byte are not zero.
+78 90 96	#UNK ; padding is not zero, word 0x969078
