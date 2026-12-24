@@ -98,8 +98,10 @@ line, for example `Line 5: the value has bits that are not in the mask`.
 3. Click the byte at offset 4 in Hex. The record at the cursor is number 0.
 4. Click **F8 Header** and choose `Opcode table (opcode-table.table)` in the
    **Decode architecture** list. Choose `toy16.txt` in the form that opens and
-   click **Run**. The button beside the list chooses another file later.
-5. Close the panel with **Esc** and switch to **Decode** with **F4 Mode**.
+   click **Decode**. The button **Opcode table...** beside the list chooses
+   another file later.
+5. Close the panel with **Esc**. Decode shows the instructions. Press **1** to
+   follow the jump of the `jnz` row.
 6. For the count, open **Commands → Advanced commands**, select
    `extension.opcode-table.usage` and click **Run**. Double-click a row to go to
    the first record that its line describes.
