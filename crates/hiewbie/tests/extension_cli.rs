@@ -8,6 +8,9 @@ use sha2::{Digest, Sha256};
 
 #[path = "../../../tests/fixtures/gameboy_images.rs"]
 mod gameboy_images;
+#[path = "../../../tests/fixtures/gba_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod gba_images;
 #[path = "support/http_server.rs"]
 mod http_server;
 #[path = "../../../tests/fixtures/isa_images.rs"]
@@ -2965,6 +2968,90 @@ fn a_raw_8051_image_decodes_headless_with_the_chosen_processor() {
         let text = String::from_utf8(output.stdout).unwrap();
         assert!(text.contains(expected), "{expected}\n{text}");
     }
+}
+
+#[test]
+fn a_gba_cartridge_has_its_code_addresses_and_header_headless() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let mut image = gba_images::image();
+    fs::write(root.join("demo.gba"), &image).unwrap();
+    image[0xbd] ^= 1;
+    fs::write(root.join("wrong.gba"), &image).unwrap();
+    // BLX of ARMv5T, and two bytes of an instruction of four.
+    let code = [0x33, 0xff, 0x2f, 0xe1, 0x2e, 0x00];
+    fs::write(root.join("code.bin"), code).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/gba/gba.hxe");
+    let run = |options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.push("--contribution");
+        arguments.extend(options);
+        invoke(root, &arguments)
+    };
+    for (options, expected) in [
+        (
+            &["decoder:arm", "--entry", "--count", "1", "demo.gba"][..],
+            "FO 0000000000000000 08000000  2E0000EA  b 0080000C0  -> jump 080000C0\n",
+        ),
+        (
+            &[
+                "decoder:arm",
+                "--address",
+                "80000e8",
+                "--count",
+                "3",
+                "demo.gba",
+            ],
+            "FO 00000000000000E8 080000E8  080280E5  str r0,[r0,#0208]\n\
+             FO 00000000000000EC 080000EC  10109FE5  ldr r1,[008000104]  -> read 08000104\n\
+             FO 00000000000000F0 080000F0  05208FE2  adr r2,0080000FD  -> read 080000FD\n",
+        ),
+        (
+            &[
+                "decoder:thumb",
+                "--address",
+                "8000108",
+                "--count",
+                "1",
+                "demo.gba",
+            ],
+            "FO 0000000000000108 08000108  7847      bx pc  -> jump 0800010C (gba.arm)\n",
+        ),
+        (
+            &[
+                "decoder:arm",
+                "--bank",
+                "0:1",
+                "--entry",
+                "--count",
+                "1",
+                "demo.gba",
+            ],
+            "FO 00000000000000C0 020000C0  070000EA  b 0020000E4  -> jump 020000E4\n",
+        ),
+        (
+            &["decoder:arm", "--base", "3000000", "code.bin"],
+            "FO 0000000000000000 03000000  33FF2FE1  #UD ; requires ARMv5T\n\
+             FO 0000000000000004 03000004  2E00      #TRUNC\n",
+        ),
+        (
+            &["address-map", "--address", "a000104", "demo.gba"],
+            "Address 0A000104: FO 0000000000000104\n",
+        ),
+        (&["format-view", "wrong.gba"], "WRONG, the bytes give "),
+    ] {
+        let output = run(options);
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+    let output = run(&["decoder:arm", "--address", "8000200", "demo.gba"]);
+    assert!(!output.status.success());
+    let reason = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        reason.contains("address 8000200 has no file bytes in the address map of Game Boy Advance"),
+        "{reason}"
+    );
 }
 
 #[test]

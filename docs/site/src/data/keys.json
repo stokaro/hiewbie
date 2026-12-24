@@ -9938,6 +9938,27 @@
   {
    "where": [
     {
+     "text": "Game Boy Advance cartridge, with the "
+    },
+    {
+     "text": "Game Boy Advance plugin",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/gba/README.md"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F8, then F5 / F6"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Go to the entry (Enter in Hex opens Code) / select the load address of a multiboot image"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
      "text": "Headers"
     }
    ],
