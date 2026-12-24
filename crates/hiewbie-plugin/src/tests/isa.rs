@@ -11,7 +11,9 @@ use hiewbie_core::instructions::{
     DecodeStatus, DelaySlot,
 };
 use hiewbie_core::raw_detection::RawDetection;
-use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
+};
 
 use super::machine::{load, open, profile, references, texts};
 use super::*;
@@ -22,6 +24,10 @@ mod images;
 mod macho;
 #[path = "../../../../tests/fixtures/object_images.rs"]
 mod objects;
+/// The decoder of `plugins/pic`, compiled for the host so that the test of
+/// every word needs no module call for each.
+#[path = "../../../../plugins/pic/src/decode.rs"]
+mod pic_decode;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
 
@@ -41,6 +47,7 @@ const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
 const W65816: &[u8] = include_bytes!("../../../../plugins/w65816/w65816.hxe");
 const Z80: &[u8] = include_bytes!("../../../../plugins/z80/z80.hxe");
 const MCS51: &[u8] = include_bytes!("../../../../plugins/mcs51/mcs51.hxe");
+const PIC: &[u8] = include_bytes!("../../../../plugins/pic/pic.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
@@ -3425,4 +3432,105 @@ fn an_unknown_or_cut_ia64_bundle_shows_as_bytes() {
     ] {
         assert_eq!(status(bytes, base, at), expected, "{base:x} {at:x}");
     }
+}
+
+#[test]
+fn pic_instructions_have_the_text_of_the_table() {
+    // gpdasm of gputils with the rules of scripts/generate_pic_vectors.py:
+    // the corners of the fields of each documented instruction.
+    let table = include_str!("../../../../tests/fixtures/pic-decode.tsv");
+    assert_eq!(vectors_at(0, PIC, table), 1752);
+}
+
+#[test]
+fn every_pic_word_decodes_as_the_reference_digests_say() {
+    use hiewbie_decoder_guest::{Code, Instruction, Status};
+
+    type Decode = fn(&Code<'_>, &mut Instruction);
+    // FNV-1a of the rows of each 256 words, from the same tool and rules.
+    let table = include_str!("../../../../tests/fixtures/pic-digests.tsv");
+    let mut checked = 0;
+    for line in table.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [name, block, expected] = fields[..] else {
+            panic!("{line}");
+        };
+        let (decode, profile, address): (Decode, usize, u64) = match name {
+            "p16.midrange" => (pic_decode::pic16, 0, 0x1a80),
+            "p16.baseline" => (pic_decode::pic16, 1, 0x1a80),
+            "p16.enhanced" => (pic_decode::pic16, 2, 0x1a80),
+            "p18.standard" => (pic_decode::pic18, 0, 0x12340),
+            "p18.extended" => (pic_decode::pic18, 1, 0x12340),
+            _ => panic!("{line}"),
+        };
+        let block = u16::from_str_radix(block, 16).unwrap() << 8;
+        let mut rows = String::new();
+        for word in block..=block | 0xff {
+            let mut bytes = word.to_le_bytes().to_vec();
+            // The second word behind every PIC18 word.
+            if name.starts_with("p18") {
+                bytes.extend(0xf012u16.to_le_bytes());
+            }
+            let code = Code {
+                bytes: &bytes,
+                before: &[],
+                previous: None,
+                address: address * 2,
+                profile: Some(profile),
+                big_endian: false,
+            };
+            let mut out = Instruction::new();
+            decode(&code, &mut out);
+            let row = if out.status() == Status::Ok {
+                let targets: Vec<_> = out
+                    .targets()
+                    .iter()
+                    .map(|(kind, byte)| format!("{}:{}", kind.name(), byte / 2))
+                    .collect();
+                format!("{}|{}|{}", out.length(), out.text(), targets.join(","))
+            } else {
+                format!("{}|?", out.length())
+            };
+            rows.push_str(&row);
+            rows.push('\n');
+        }
+        let digest = rows.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
+            (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(format!("{digest:016x}"), expected, "{name} {block:04x}");
+        checked += 1;
+    }
+    assert_eq!(checked, 5 * 256);
+}
+
+#[test]
+fn a_pointer_in_data_of_a_pic_names_the_word() {
+    // GOTO 3, the data words 3 and 6, which is the byte of word 3, and NOP.
+    let code: Vec<u8> = [0x2803_u16, 3, 6, 0]
+        .iter()
+        .flat_map(|word| word.to_le_bytes())
+        .collect();
+    let mut editor = raw(&plugin(PIC), code, 0, "p16.midrange");
+    editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: Some(true),
+        })
+        .unwrap();
+    while editor.step_reference_list(1024).unwrap() == ReferenceListProgress::Scanning {}
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.query().destination_label(), "raw VA 3");
+    let hits: Vec<_> = list
+        .hits()
+        .iter()
+        .map(|hit| (hit.source.offset.get(), hit.kind.to_string()))
+        .collect();
+    assert_eq!(
+        hits,
+        [
+            (0, "Branch".to_owned()),
+            (2, "Raw pointer candidate".to_owned())
+        ]
+    );
 }

@@ -461,7 +461,7 @@ impl<S: ByteSource> Ui<S> {
             setting(
                 "Raw base",
                 if context.raw {
-                    format!("{:X}", context.base.get())
+                    format!("{:X}", context.base.get() / self.editor.address_unit())
                 } else {
                     "image".to_owned()
                 },
@@ -5753,7 +5753,10 @@ impl<S: ByteSource> Ui<S> {
             "automatic"
         };
         let addressing = if context.raw {
-            format!("raw base {:X}", context.base.get())
+            format!(
+                "raw base {:X}",
+                context.base.get() / self.editor.address_unit()
+            )
         } else {
             self.editor
                 .executable()
