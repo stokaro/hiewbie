@@ -3339,7 +3339,8 @@ classic rebase record or in-slot chained record.
 In PE32 and PE32+, following an indirect branch checks the ordinary, bound,
 and delay IAT slots on demand. A pointer overlapping an import slot needs
 runtime loader state, even when the file contains a VA within the current
-image. Use `navigate.open-branch-slot` to open the bytes in Hex. Imports
+image. The key of such a row opens the slot in Hex, as
+`navigate.open-branch-slot` does. Imports
 also link to the slot and the original lookup record. A checked pointer
 outside the IAT can still follow its stored destination.
 [Microsoft PE import tables](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#import-address-table)
@@ -3356,14 +3357,14 @@ a diagnostic. A complete instruction ending at the address limit can
 still use wrapped next-IP arithmetic.
 [Intel 64 address calculations](https://cdrdv2-public.intel.com/812382/253665-sdm-vol-1.pdf#page=72)
 
-In x86 ELF images with loader metadata, the Decode label identifies the slot.
-Following the label checks the dynamic relocations on demand. A full-width
+In x86 ELF images with loader metadata, Decode checks the dynamic relocations
+when it shows a row that branches through a slot. A full-width
 relative relocation uses the explicit RELA addend or the value stored at a
 REL or RELR slot. An ELF executable with fixed addresses can also follow
 a stored pointer after the loader tables establish that its slot has no
 applicable relocation. Bindings and resolver slots require runtime loader state.
-Incomplete, overlapping, and unsupported relocation metadata can prevent
-following a slot. The pointer remains separately available in Hex. These
+Incomplete, overlapping, and unsupported relocation metadata can hide the
+destination of a slot. Its key then opens the slot in Hex. These
 checks use the logical bytes and preferred virtual addresses.
 [ELF gABI relocation rules](https://gabi.xinuos.com/elf/06-reloc.html)
 
@@ -3797,22 +3798,27 @@ assembler's `.o` exercises the section-relative route.
 
 ### Resize the Decode opcode column
 
-In the native Decode view, Ctrl+Left shortens the opcode column and Ctrl+Right
-widens it. Each step adds or removes space for one byte. Its width cycles from
-zero to 15 bytes. Short rows stay aligned, and longer instructions show only
-the bytes that fit. The selected file byte, decoded instruction span, and
-branch targets stay in place. The command catalog also provides both controls.
+The columns of Decode depend on the width of the terminal, the architecture
+and the length of the addresses, and never on the rows of the page. They stay
+in place while the page scrolls. An 80-column row keeps room for a key, so the
+opcode column shows 11 bytes for x86 with 32-bit addresses, 10 for ARM, Thumb
+and plugin decoders, and 9 or 8 with 64-bit addresses. From 100 columns it
+shows the 15 bytes of the longest x86 instruction, and a plugin with longer
+instructions gets more. `…` marks an instruction with more bytes than the
+column shows. Hex shows all of them.
 
-In view mode the requested byte count is an upper limit. Decode can narrow
-the column for the whole viewport to keep a numbered destination visible.
-Rows with a name or with two keys, and ARM and Thumb rows, keep the column,
-as HIEW does, and a long row is cut at the right edge.
-For example, at 80 columns a 64-bit Mach-O `lea` can show all seven bytes,
-the full operand address and `--↓1` with an eight-byte column. A wider window
-restores the requested width when the rows fit. If you hid the opcode bytes,
-they stay hidden. When even the narrowest column leaves too little room for
-the operand, `…` marks the cut before the arrow and key. The key still follows
-the full address.
+In the native Decode view, Ctrl+Left shortens the opcode column and Ctrl+Right
+widens it. Each step adds or removes space for one byte. The width cycles from
+zero to 15 bytes, or to the longest instruction of the plugin. The selected
+file byte, decoded instruction span, and branch targets stay in place. The
+command catalog also provides both controls. On return to its first width, the
+column follows the width of the terminal again. A narrow terminal limits your
+width, and a wider one restores it. If you hid the opcode bytes, they stay
+hidden.
+
+An operand or a name that is too long for its row ends with `…`, and the keys
+behind it stay visible. The key still follows the full address. The value of a
+literal load is cut before its operand.
 
 F3 opens editing with a 15-byte column where it fits. As in HIEW 8.63, the
 rows drop their branch arrows and keys such as `--↓1` while editing and show
@@ -3847,13 +3853,15 @@ name from an extension, then the export.
 A row name longer than the address column covers the opcode bytes and ends with
 `→` before the mnemonic. On the row of the cursor and in edit it is cut at the
 opcode column. An operand shows up to 24 cells of a name and ends with `→`.
-A near branch to an export shows the whole name, and the right edge cuts it.
+A near branch to an export and a call of an import show the whole name when
+the row has room for it and its key. A longer name ends with `…`.
 
 For mapped PE32 and PE32+ x86 rows, Decode shows named import slots by
 name and ordinal imports as `library.ordinal`. Edit and raw interpretation
 use numeric import operands.
-A matching import name identifies a checked file-backed slot. Following the
-slot still cannot establish the loaded code destination. Duplicate claims,
+A matching import name identifies a checked file-backed slot. The file does
+not tell where the import will be loaded, so the key of the row opens the
+slot. Duplicate claims,
 malformed import metadata, and unresolved slots retain numeric operands.
 
 A comment ends its row, after the keys: `call MyFunction --↓1 ;Check this`.
@@ -3865,7 +3873,7 @@ with its `[id]`.
 
 As in HIEW 8.63, ARM and Thumb view rows show the address of a PC-relative
 operand instead of its offset from PC. A load also shows the value it reads,
-at the width of the load: `ldr r2,[000401018] ;=E58F2010`,
+at the width of the load: `ldr r2,[000401018] --↓1 ;=E58F2010`,
 `ldrb r2,[000401020] ;=04`, `ldrh r2,[000401024] ;=2010` and
 `ldrd r2,r3,[00040102C] ;=E59F2FFCE51FF004`. A store, a preload and a
 coprocessor transfer show only the address, and so does a load whose bytes
@@ -3876,22 +3884,29 @@ address and stays as encoded.
 
 Decode edit keeps the resolved operands, at file offsets like its address
 column and without label keys: `ldr r2,[000000418] ;=E58F2010`. A long row
-keeps the opcode column and is cut at the right edge, as in HIEW.
+is cut at the right edge there, as in HIEW.
+
+AArch64 rows show the value of `ldr` and `ldrsw` with a literal in the same
+way: `ldr x0, 0x140001018 --↓1 ;=0000000140002000 --↓2`.
 
 Rows that lead to the same place share one label key, as in HIEW: every
 branch to one target, and every data operand of one address, an ARM literal
 slot included. A branch and a data operand to the same address take
 different keys, and a target row reached by two keys shows `*`. An x86
-indirect branch follows its pointer and shares the key of its destination; a
-slot without a known destination keeps its own key. An x86 immediate that is
+call or jump through memory follows its pointer and shares the key of its
+destination. When the file does not tell the destination, as for an import,
+the key opens the cell that holds the address in Hex, and `*` behind the key
+says so: `call CreateFileW --↓2*`. A plugin row whose only target is a `vector`
+has the same mark. An x86 immediate that is
 as wide as an address and leads to a byte of the file is a data operand too:
 `push 000402008 --↓1`. An instruction with a memory address and such an
 immediate has two keys, the memory address first:
 `mov d,[000402000],000402008 --↓1 --↓2`. With a key, the characters of the
 immediate are not shown. Alt+F11 Naked drops the keys of x86 immediates and
-shows the characters. An ARM or
-Thumb literal load that reads an address in the file gets a second key for
-it: `ldr pc,[000401020] ;=00401040 --↓1 --↓2`. The first key opens the slot
+shows the characters. An ARM,
+Thumb or AArch64 literal load that reads an address in the file gets a second
+key for it, and each key stands next to its address:
+`ldr pc,[000401020] --↓1 ;=00401040 --↓2`. The first key opens the slot
 in Hex; the second follows the checked destination of `LDR PC`, or opens the
 loaded address of another load in Decode. In an ELF image with dynamic
 relocations or a Mach-O image with pointer fixups, `LDR PC` keeps the second

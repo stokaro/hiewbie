@@ -205,6 +205,7 @@ fn shift_f1_toggles_x86_and_arm_in_decode_like_hiew() {
             assert!(ui.dialog.is_none(), "{machine:X}");
             assert_eq!(ui.editor.decode_mode_override(), None);
             key(&mut ui, KeyCode::Enter);
+            hiew_opcode_column(&mut ui);
             assert_eq!(ui.editor.mode(), ViewMode::Code);
             for press in 0..4 {
                 let rows = decode_rows(&mut ui, width, height);
@@ -296,6 +297,7 @@ fn h21_16_automatic_arm_keeps_the_width_in_the_title() {
     for (width, height) in [(80, 25), (100, 35)] {
         let mut ui = ui(&image);
         key(&mut ui, KeyCode::Enter);
+        hiew_opcode_column(&mut ui);
         assert_eq!(ui.editor.decode_context().mode, Some(DecodeMode::Arm));
         let rows = decode_rows(&mut ui, width, height);
         assert_eq!(rows[0].trim_start(), "a32 PE .00400000", "{width}");
@@ -395,6 +397,7 @@ fn arm_and_thumb_rows_take_hiew_spelling_and_colors() {
         ui.editor
             .dispatch(Command::SetMode(ViewMode::Code))
             .unwrap();
+        hiew_opcode_column(&mut ui);
         let cells = screen_cells(&mut ui, 80, 25);
         // Opcodes start at column 12 and mnemonics at 43 after the label column.
         for (index, (opcode, text)) in rows.iter().enumerate() {
@@ -421,6 +424,7 @@ fn arm_and_thumb_rows_take_hiew_spelling_and_colors() {
     image[0x40..0x44].copy_from_slice(&0xEA00_0001_u32.to_le_bytes());
     let mut ui = ui(&image);
     key(&mut ui, KeyCode::Enter);
+    hiew_opcode_column(&mut ui);
     let cells = screen_cells(&mut ui, 80, 25);
     assert_eq!(cells_text(&cells, 1, 17, 10), ".00400040:");
     assert_eq!(cells_text(&cells, 43, 17, 26), "b          .00040004C --↓1");
@@ -580,6 +584,7 @@ fn thumb_row_at_a_section_start_has_no_it_marker() {
     ui.editor
         .dispatch(Command::Goto(FileOffset::new(0x400)))
         .unwrap();
+    hiew_opcode_column(&mut ui);
     let cells = screen_cells(&mut ui, 80, 25);
     assert_eq!(cells_text(&cells, 1, 1, 10), ".00401000:");
     assert_eq!(
@@ -639,24 +644,25 @@ fn pc_relative_image() -> Vec<u8> {
 fn arm_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() {
     // HIEW 8.63 at 100×35 from the label column. A load adds the value it
     // reads at its own width; a store, a preload, a coprocessor transfer and
-    // a register offset do not. ADD and SUB with PC print as ADR.
+    // a register offset do not. ADD and SUB with PC print as ADR. HIEW writes
+    // the key behind the value; here it stands next to its address.
     let rows = [
-        " ldr         r2,[000401018] ;=E58F2010 --↓1",
-        " ldr         r2,[000401008] ;=E5DF2010 --↓2",
-        "2ldrb        r2,[000401020] ;=04 --↓3",
-        " ldrh        r2,[000401024] ;=2010 --↓4",
-        " ldrsb       r2,[000401028] ;=04 --↓5",
-        " ldrd        r2,r3,[00040102C] ;=E59F2FFCE51FF004 --↓6",
+        " ldr         r2,[000401018] --↓1 ;=E58F2010",
+        " ldr         r2,[000401008] --↓2 ;=E5DF2010",
+        "2ldrb        r2,[000401020] --↓3 ;=04",
+        " ldrh        r2,[000401024] --↓4 ;=2010",
+        " ldrsb       r2,[000401028] --↓5 ;=04",
+        " ldrd        r2,r3,[00040102C] --↓6 ;=E59F2FFCE51FF004",
         "1str         r2,[000401030] --↓7",
         " pld         [000401034] --↓8",
         "3ldc         p5,c2,[000401038] --↓9",
         "4adr         r2,00040103C --↓A",
         "5adr         r2,00040102C --↓6",
-        "6ldr         pc,[000401030] ;=E59F2FFC --↓7",
-        "7ldr         r2,[000402034] ;=90909090 --↓B",
-        "8ldreq       r2,[00040104C] ;=44444444 --↓C",
+        "6ldr         pc,[000401030] --↓7 ;=E59F2FFC",
+        "7ldr         r2,[000402034] --↓B ;=90909090",
+        "8ldreq       r2,[00040104C] --↓C ;=44444444",
         "9ldr         r2,[pc,r3]",
-        "Aldrh        r2,[000401040] ;=1111 --↓D",
+        "Aldrh        r2,[000401040] --↓D ;=1111",
     ];
     let image = pc_relative_image();
     let mut ui = ui(&image);
@@ -676,11 +682,12 @@ fn arm_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() {
         let shown = cells_text(&cells, 42, y, 56);
         assert_eq!(shown.trim_end(), *row, "row {y}");
     }
-    // The address is one ColorCodeMemory piece, the value plain row color,
-    // and an ADR address ColorCodeNumber.
+    // The address is one ColorCodeMemory piece, the value behind the key plain
+    // row color, and an ADR address ColorCodeNumber.
     let colors = ui.code_colors;
     assert_eq!(cells_attributes(&cells, 58, 1, 11), vec![colors.memory; 11]);
-    assert_eq!(cells_attributes(&cells, 69, 1, 11), vec![0x1b; 11]);
+    assert_eq!(cells_text(&cells, 69, 1, 5), " --↓1");
+    assert_eq!(cells_attributes(&cells, 74, 1, 11), vec![0x1b; 11]);
     assert_eq!(cells_attributes(&cells, 58, 10, 9), vec![colors.number; 9]);
 
     // Alt+F11 Naked shows the encoded operands as in HIEW, which also
@@ -762,16 +769,15 @@ fn arm_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() {
     );
     ui.apply_decode_profile(&crate::settings::Profile::default());
 
-    // At 80 columns HIEW keeps the opcode column and cuts the row at the
-    // right edge, here the label key after the value.
+    // At 80 columns ten bytes leave room for the key and the value.
     let cells = screen_cells(&mut ui, 80, 25);
+    for (y, row) in [(1, rows[0]), (16, rows[15])] {
+        assert_eq!(cells_text(&cells, 32, y, 48).trim_end(), row);
+    }
+    // A value of eight bytes is cut before the operand and the key.
     assert_eq!(
-        cells_text(&cells, 42, 1, 38),
-        " ldr         r2,[000401018] ;=E58F2010"
-    );
-    assert_eq!(
-        cells_text(&cells, 42, 16, 38),
-        "Aldrh        r2,[000401040] ;=1111 --↓"
+        cells_text(&cells, 32, 6, 48).trim_end(),
+        " ldrd        r2,r3,[00040102C] --↓6 ;=E59F2FFCE…"
     );
     assert_unchanged(&mut ui, &image);
 }
@@ -782,10 +788,10 @@ fn thumb_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() 
     // which depend on earlier screens. A target past the stored bytes keeps
     // its address without a value or a label.
     let rows = [
-        (0x0040_1080, "ldr         r2,[000401094] ;=F2AF2010 --↓"),
-        (0x0040_1082, "adr         r2,000401088 --↓"),
-        (0x0040_1090, "ldr         r0,[000401094] ;=F2AF2010 --↓"),
-        (0x0040_109A, "ldr         r1,[00040109C] ;=BF00BF00 --↓"),
+        (0x0040_1080, "ldr         r2,[000401094] --↓? ;=F2AF2010"),
+        (0x0040_1082, "adr         r2,000401088 --↓?"),
+        (0x0040_1090, "ldr         r0,[000401094] --↓? ;=F2AF2010"),
+        (0x0040_109A, "ldr         r1,[00040109C] --↓? ;=BF00BF00"),
         (0x0040_10A2, "adr         r0,000401364"),
         (0x0040_10BC, "ldr         r5,[0004014BC]"),
     ];
@@ -808,11 +814,11 @@ fn thumb_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() 
         let shown = cells_text(&cells, 43, y, 56);
         // The first row has no known IT state in this view.
         let shown = shown.strip_prefix("IT? ").unwrap_or(&shown);
-        assert!(shown.starts_with(row), "{address:08X}: {shown}");
-        assert_eq!(
-            shown.trim_end().len() - row.len(),
-            usize::from(row.ends_with('↓'))
-        );
+        let mut shown: Vec<char> = shown.trim_end().chars().collect();
+        if let Some(arrow) = shown.iter().position(|&c| c == '↓') {
+            shown[arrow + 1] = '?';
+        }
+        assert_eq!(shown.iter().collect::<String>(), row, "{address:08X}");
     }
 
     // HIEW Naked spells ADR as ADD with PC and gives a 16-bit literal
@@ -957,7 +963,10 @@ fn label_keys(image: &[u8]) -> Vec<(u64, char, String, String)> {
                 .checked_sub(0x0040_1000)?;
             let mark = cells_text(&cells, 42, y, 1).chars().next()?;
             let text = cells_text(&cells, 43, y, 56).trim_end().to_owned();
-            let keys = text.split(" --").skip(1).collect::<Vec<_>>().join(" ");
+            // The value that a load reads follows its first key.
+            let keys = text.split(" --").skip(1);
+            let keys = keys.filter_map(|key| key.split(' ').next());
+            let keys = keys.collect::<Vec<_>>().join(" ");
             Some((offset, mark, keys, text))
         })
         .collect()
@@ -1079,12 +1088,12 @@ fn repeated_addresses_reuse_one_label_key_like_hiew() {
     let keys = label_keys(&literals);
     for (offset, mark, text) in [
         (0x00, ' ', "str         r3,[000401020] --↓1"),
-        (0x04, ' ', "ldr         pc,[000401020] ;=00401040 --↓1 --↓2"),
-        (0x08, ' ', "ldr         r0,[000401020] ;=00401040 --↓1 --↓2"),
-        (0x0c, ' ', "ldr         pc,[000401030] ;=E59F2FFC --↓3"),
+        (0x04, ' ', "ldr         pc,[000401020] --↓1 ;=00401040 --↓2"),
+        (0x08, ' ', "ldr         r0,[000401020] --↓1 ;=00401040 --↓2"),
+        (0x0c, ' ', "ldr         pc,[000401030] --↓3 ;=E59F2FFC"),
         (0x10, ' ', "str         r3,[000401030] --↓3"),
         (0x20, '1', "subeq       r1,r0,r0,asr #32"),
-        (0x30, '3', "ldr         r2,[000402034] ;=00000000 --↓4"),
+        (0x30, '3', "ldr         r2,[000402034] --↓4 ;=00000000"),
         (0x40, '2', "mov         r0,#1"),
     ] {
         let row = keys.iter().find(|row| row.0 == offset).unwrap();

@@ -1471,15 +1471,13 @@ fn arm64e_rebase_does_not_supply_an_unsigned_indirect_branch_value() {
         .dispatch(Command::SetMode(crate::ViewMode::Code))
         .unwrap();
     editor.dispatch(Command::Goto(origin)).unwrap();
-    let history = editor.navigation_order();
-    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    let error = editor.follow_unknown_destination(1);
     assert!(
         error
             .to_string()
             .contains("only has a preferred file target")
     );
     assert_eq!(editor.cursor(), origin);
-    assert_eq!(editor.navigation_order(), history);
     editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(slot as u64));
     assert_eq!(editor.mode(), crate::ViewMode::Hex);
@@ -1497,14 +1495,12 @@ fn cache_offset_equal_to_local_address_does_not_supply_an_indirect_target() {
         .dispatch(Command::SetMode(crate::ViewMode::Code))
         .unwrap();
     editor.dispatch(Command::Goto(origin)).unwrap();
-    let history = editor.navigation_order();
-    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    let error = editor.follow_unknown_destination(1);
     assert!(
         error.to_string().contains("requires runtime loader state"),
         "{error}"
     );
     assert_eq!(editor.cursor(), origin);
-    assert_eq!(editor.navigation_order(), history);
 
     editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(slot as u64));
@@ -2076,7 +2072,7 @@ fn macho_branch_follow_uses_a_checked_rebase_with_separate_slot_navigation() {
         editor.dispatch(Command::Goto(origin)).unwrap();
         let row = editor.code_rows(1).unwrap().remove(0);
         let label = row.branch_number.unwrap();
-        assert_eq!(row.indirect_target, None);
+        assert!(row.indirect_target.is_some() && !row.opens_address_cell());
         let viewport = crate::BookmarkViewport {
             top: origin,
             column: 7,
@@ -2261,15 +2257,13 @@ fn macho_branch_follow_reloads_an_edited_chained_slot_and_rejects_runtime_values
             .document_mut()
             .overwrite(slot, &value.to_le_bytes())
             .unwrap();
-        let history = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.follow_unknown_destination(1);
         assert!(
             error.to_string().contains("runtime loader state"),
             "{error}"
         );
         assert_eq!(editor.cursor(), origin);
         assert_eq!(editor.mode(), crate::ViewMode::Code);
-        assert_eq!(editor.navigation_order(), history);
         assert!(editor.document_mut().undo().unwrap());
         editor.dispatch(Command::FollowBranch(1)).unwrap();
         assert_eq!(editor.cursor(), changed);
@@ -2299,14 +2293,12 @@ fn indirect_symbol_claim_prevents_macho_rebase_navigation_and_reference_hits() {
             .dispatch(Command::SetMode(crate::ViewMode::Code))
             .unwrap();
         editor.dispatch(Command::Goto(origin)).unwrap();
-        let history = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.follow_unknown_destination(1);
         assert!(
             error.to_string().contains("incomplete or conflicting"),
             "{error}"
         );
         assert_eq!(editor.cursor(), origin);
-        assert_eq!(editor.navigation_order(), history);
         editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
         assert_eq!(editor.cursor().get(), f::SLOT as u64);
 
@@ -2338,15 +2330,13 @@ fn code_does_not_dereference_a_lazy_slot_into_a_stub_helper() {
     assert!(editor.symbols().is_none());
     let label = row.branch_number.unwrap();
     let origin = editor.cursor();
-    let history = editor.navigation_order();
-    let error = editor.dispatch(Command::FollowBranch(label)).unwrap_err();
+    let error = editor.follow_unknown_destination(label);
     assert!(
         error.to_string().contains("runtime loader state"),
         "{error}"
     );
     assert_eq!(editor.cursor(), origin);
     assert_eq!(editor.mode(), crate::ViewMode::Code);
-    assert_eq!(editor.navigation_order(), history);
     editor.dispatch(Command::OpenBranchSlot(label)).unwrap();
     assert_eq!(editor.mode(), crate::ViewMode::Hex);
     assert_eq!(editor.cursor().get(), f::SLOT as u64);

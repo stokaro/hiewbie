@@ -102,12 +102,17 @@ pub fn check() -> usize {
             "{failure}"
         );
         let history = editor.navigation_order();
-        assert!(
-            editor.dispatch(Command::FollowBranch(1)).is_err(),
-            "{failure}"
-        );
-        assert_eq!(editor.cursor(), entry);
-        assert_eq!(editor.navigation_order(), history);
+        let followed = editor.dispatch(Command::FollowBranch(1));
+        if matches!(failure, "relocated slot" | "oversized IP") {
+            // The key opens the slot, whose target is unknown.
+            assert_eq!(followed.unwrap(), Effect::PositionViewport(slot));
+            assert_eq!((editor.cursor(), editor.mode()), (slot, ViewMode::Hex));
+            editor.dispatch(Command::ReturnBranch).unwrap();
+        } else {
+            assert!(followed.is_err(), "{failure}");
+            assert_eq!(editor.navigation_order(), history);
+        }
+        assert_eq!((editor.cursor(), editor.mode()), (entry, ViewMode::Code));
         editor.dispatch(Command::Goto(target)).unwrap();
         assert_eq!(
             find_reference(&mut editor, 3),
@@ -298,20 +303,25 @@ pub fn check_com() -> usize {
         assert_eq!(row.operand.is_some(), slot_available, "{failure}");
         assert!(row.branch_target().is_none(), "{failure}");
         let history = editor.navigation_order();
-        let problem = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
         if failure.starts_with("far") {
-            assert!(problem.to_string().contains("runtime segment"), "{problem}");
+            let problem = row.branch_problem().unwrap();
+            assert!(problem.contains("runtime segment"), "{problem}");
+        }
+        if slot_available {
+            for command in [Command::FollowBranch(1), Command::OpenBranchSlot(1)] {
+                assert_eq!(
+                    editor.dispatch(command).unwrap(),
+                    Effect::PositionViewport(slot),
+                    "{failure}"
+                );
+                assert_eq!((editor.cursor(), editor.mode()), (slot, ViewMode::Hex));
+                editor.dispatch(Command::ReturnBranch).unwrap();
+            }
+        } else {
+            assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+            assert_eq!(editor.navigation_order(), history);
         }
         assert_eq!((editor.cursor(), editor.mode()), (entry, ViewMode::Code));
-        assert_eq!(editor.navigation_order(), history);
-        if slot_available {
-            assert_eq!(
-                editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),
-                Effect::PositionViewport(slot),
-                "{failure}"
-            );
-            editor.dispatch(Command::ReturnBranch).unwrap();
-        }
         editor.dispatch(Command::Goto(target)).unwrap();
         assert_eq!(
             find_reference(&mut editor, 3),

@@ -449,7 +449,8 @@ fn x86_indirect_elf_branch_uses_preferred_addend_and_revalidates_edited_records(
     editor.dispatch(Command::Goto(at)).unwrap();
     let row = &editor.code_rows(1).unwrap()[0];
     assert_eq!(row.branch_number, Some(1));
-    assert_eq!(row.indirect_target, None);
+    let target = VirtualAddress::new(address(preferred));
+    assert_eq!(row.indirect_target, Some(target));
 
     editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new((SLOT + 8) as u64));
@@ -471,14 +472,12 @@ fn x86_indirect_elf_branch_uses_preferred_addend_and_revalidates_edited_records(
             &((1_u64 << 32) | 6).to_le_bytes(), // R_X86_64_GLOB_DAT
         )
         .unwrap();
-    let history = editor.navigation_order();
-    let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+    let error = editor.follow_unknown_destination(1);
     assert!(
         error.to_string().contains("runtime loader state"),
         "{error}"
     );
     assert_eq!(editor.cursor(), at);
-    assert_eq!(editor.navigation_order(), history);
     editor.dispatch(Command::Undo).unwrap();
     editor.dispatch(Command::FollowBranch(1)).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(preferred as u64));
@@ -506,12 +505,10 @@ fn x86_indirect_elf_branch_keeps_runtime_or_conflicting_slots_in_hex() {
         let at = FileOffset::new(TEXT as u64);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
         editor.dispatch(Command::Goto(at)).unwrap();
-        let history = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.follow_unknown_destination(1);
         assert!(error.to_string().contains(problem), "{error}");
         assert_eq!(editor.cursor(), at);
         assert_eq!(editor.mode(), ViewMode::Code);
-        assert_eq!(editor.navigation_order(), history);
         editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
         assert_eq!(editor.cursor(), FileOffset::new((SLOT + 8) as u64));
         editor.dispatch(Command::ReturnBranch).unwrap();
@@ -532,7 +529,10 @@ fn x86_indirect_elf_exec_branch_follows_ordinary_slots_after_checking_relocation
         let mut editor = Editor::new(Document::new(MemorySource::new(file.bytes)), false);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
         editor.dispatch(Command::Goto(source)).unwrap();
-        assert_eq!(editor.code_rows(1).unwrap()[0].indirect_target, None);
+        assert_eq!(
+            editor.code_rows(1).unwrap()[0].indirect_target,
+            Some(VirtualAddress::new(address(TEXT + 8)))
+        );
         editor.dispatch(Command::FollowBranch(1)).unwrap();
         assert_eq!(editor.cursor(), target);
         editor.dispatch(Command::ReturnBranch).unwrap();
@@ -546,8 +546,7 @@ fn x86_indirect_elf_exec_branch_follows_ordinary_slots_after_checking_relocation
             .document_mut()
             .overwrite(size_tag, &1_u64.to_le_bytes()[..stride])
             .unwrap();
-        let history = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.follow_unknown_destination(1);
         assert!(
             error
                 .to_string()
@@ -555,7 +554,6 @@ fn x86_indirect_elf_exec_branch_follows_ordinary_slots_after_checking_relocation
             "{error}"
         );
         assert_eq!(editor.cursor(), source);
-        assert_eq!(editor.navigation_order(), history);
         editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
         assert_eq!(editor.cursor(), FileOffset::new((SLOT + 8) as u64));
     }

@@ -357,52 +357,47 @@ pub(super) fn listing(text: &str, thumb: bool, target: Option<(u64, &str)>) -> L
     }
 }
 
+/// The value that a literal load reads, in all digits of its width.
+pub(super) fn loaded_text(loaded: LoadedValue) -> String {
+    let digits = usize::from(loaded.width) * 2;
+    format!(" ;={:0digits$X}", loaded.value)
+}
+
 /// HIEW 8.63 names the address of a PC-relative operand: `[0XXXXXXXX]`
 /// for a memory operand, followed by ` ;=` and the value that a load reads,
 /// and `adr Rd,0XXXXXXXX` for an address that ADR, or ADD or SUB with PC,
 /// computes. A register offset from PC has no address and stays encoded.
 /// `shown` is the operand address as the row's address column shows it.
+/// The value is returned, because the key of the address stands in front of it.
 pub(super) fn resolve_pc_relative(
     listing: &mut Listing,
     operand: AddressOperand,
     shown: &str,
     loaded: Option<LoadedValue>,
-) {
+) -> Option<String> {
     match operand {
         AddressOperand::Literal(_) => {
-            let Some(comma) = listing.parts.iter().position(|(text, _)| text == ",") else {
-                return;
-            };
-            let Some(suffix) = ["adr", "add", "sub"]
+            let comma = listing.parts.iter().position(|(text, _)| text == ",")?;
+            let suffix = ["adr", "add", "sub"]
                 .iter()
                 .find_map(|base| listing.mnemonic.strip_prefix(base))
-                .filter(|suffix| is_condition(suffix))
-            else {
-                return;
-            };
+                .filter(|suffix| is_condition(suffix))?;
             listing.mnemonic = format!("adr{suffix}");
             listing.parts.truncate(comma + 1);
             listing.parts.push((shown.to_owned(), Part::Number));
             listing.hangs = false;
+            None
         }
         AddressOperand::Memory(_) | AddressOperand::Indirect { .. } => {
-            let Some(part) = listing
+            let part = listing
                 .parts
                 .iter_mut()
-                .find(|(text, part)| *part == Part::Memory && text.starts_with("[pc"))
-            else {
-                return;
-            };
+                .find(|(text, part)| *part == Part::Memory && text.starts_with("[pc"))?;
             if part.0 != "[pc]" && !part.0.starts_with("[pc,#") {
-                return;
+                return None;
             }
             part.0 = format!("[{shown}]");
-            if let Some(loaded) = loaded {
-                let digits = usize::from(loaded.width) * 2;
-                listing
-                    .parts
-                    .push((format!(" ;={:0digits$X}", loaded.value), Part::Plain));
-            }
+            loaded.map(loaded_text)
         }
     }
 }
@@ -548,8 +543,8 @@ mod tests {
         let at = |address: u64| VirtualAddress::new(address);
         let resolved = |decoded: &str, thumb, operand, loaded| {
             let mut row = listing(decoded, thumb, None);
-            resolve_pc_relative(&mut row, operand, "000401018", loaded);
-            text(&row)
+            let value = resolve_pc_relative(&mut row, operand, "000401018", loaded);
+            text(&row) + &value.unwrap_or_default()
         };
         let word = Some(LoadedValue {
             width: 4,

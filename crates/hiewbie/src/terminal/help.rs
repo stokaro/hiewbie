@@ -1348,6 +1348,7 @@ const CODE_MORE: &[Entry] = &[
     Entry::JumpTargets,
     key("Backspace", "Return after navigation or search"),
     Entry::JumpReturn,
+    key("--↓1*", "This key opens the cell with the address"),
     key("Ctrl-D / Ctrl-T", "Find the first or next reference"),
     key("Up / Down", "Move by decoded instructions"),
     key("Left / Right", "Move by bytes"),

@@ -2230,7 +2230,8 @@ struct Ui<S: ByteSource> {
     visible_rows: usize,
     viewport_area: Rect,
     code_viewport: code_view::CodeViewport,
-    code_opcode_bytes: usize,
+    /// The opcode column that the user set, in bytes.
+    code_opcode_bytes: Option<usize>,
     /// Decode shows PE import names and resolved ARM PC-relative operands;
     /// Alt+F11 Naked switches to numeric operands.
     symbolic_operands: bool,
@@ -2403,7 +2404,7 @@ impl<S: ByteSource> Ui<S> {
             visible_rows: 21,
             viewport_area: Rect::new(0, 0, 80, 25),
             code_viewport: code_view::CodeViewport::default(),
-            code_opcode_bytes: hiewbie_core::instructions::MAX_INSTRUCTION_BYTES,
+            code_opcode_bytes: None,
             symbolic_operands: true,
             undecorated_exports: false,
             decoder_cycle: None,

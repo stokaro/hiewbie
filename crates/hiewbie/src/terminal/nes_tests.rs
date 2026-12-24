@@ -795,7 +795,7 @@ fn nes_last_tile_and_bitplanes_mark_exact_ranges() {
 fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
     let mut image = nes_images::homebrew();
     let reset = nes_images::HEADER + nes_images::PRG_BANK + 0x100;
-    image[reset..reset + 5].copy_from_slice(&[0x78, 0xD8, 0x20, 0x10, 0xC1]);
+    image[reset..reset + 8].copy_from_slice(&[0x78, 0xD8, 0x20, 0x10, 0xC1, 0x6C, 0x00, 0xC6]);
     image[reset + 0x10] = 0x60; // RTS at the direct target.
     let mut app = ui(&image);
     key(&mut app, KeyCode::F(8));
@@ -813,6 +813,21 @@ fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
     key(&mut app, KeyCode::Char('0'));
     assert_eq!(app.editor.cursor().get(), reset as u64);
     assert!(screen(&mut app, 100, 30).contains("JSR         $C110"));
+    // The key of an indirect jump opens the word with its destination.
+    app.dispatch(Command::Goto(FileOffset::new(reset as u64)));
+    for _ in 0..2 {
+        let code = screen(&mut app, 80, 25);
+        assert!(code.contains("JSR         $C110 --↓1"), "{code}");
+        assert!(code.contains("JMP         ($C600) --↓2*"), "{code}");
+        key(&mut app, KeyCode::Char('2'));
+        assert_eq!(app.editor.cursor().get(), (reset + 0x500) as u64);
+        assert_eq!(app.editor.mode(), ViewMode::Hex);
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(app.editor.cursor().get(), reset as u64);
+        assert_eq!(app.editor.mode(), ViewMode::Code);
+        alt(&mut app, KeyCode::F(11));
+    }
+    let _ = screen(&mut app, 100, 30);
     // F6 on the routine finds the call through the map of the plugin.
     key(&mut app, KeyCode::Char('1'));
     key(&mut app, KeyCode::F(6));

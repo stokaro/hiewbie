@@ -10891,10 +10891,9 @@ try {
         (await text("#dialog-title")) === "Decode destinations");
     assert.match(await text("#dialog-form"), /Destination unresolved/);
     assert.match(await text("#dialog-form"), /Pointer slot 0000000000401040 \(4 bytes\)/);
-    await clickFormButton("Go to destination");
-    await poll("the unresolved PE import destination error", async () =>
-        (await text('#dialog-form [role="alert"]')).includes("PE import slot destination requires runtime loader state"));
-    await waitPosition("0000000000000200");
+    assert.match(await text("#dialog-form"), /PE import slot destination requires runtime loader state/);
+    assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((item) => item.textContent === "Go to destination").disabled`), true);
     await clickFormButton("Open pointer slot");
     await waitPosition("0000000000000240");
     await poll("the PE import slot in Hex", async () => (await text("#position")).includes(" Hex "));
@@ -11439,14 +11438,12 @@ try {
     await poll("the PE base-write conflict fixture", async () => (await text("#filename")) === "pe-conflicting-base-writes.exe");
     await mode("Decode");
     await runNamed("navigate.goto", '{"offset":512}');
-    await runNamed("navigate.follow-branch", '{"index":1}');
-    await waitStatus("COFF branch slot lacks a checked full-width base relocation");
-    await waitPosition("0000000000000200");
-    await dismissPanels();
-    await runNamed("navigate.open-branch-slot", '{"index":1}');
-    await waitPosition("0000000000000230");
-    await key("Backspace");
-    await waitPosition("0000000000000200");
+    for (const command of ["navigate.follow-branch", "navigate.open-branch-slot"]) {
+        await runNamed(command, '{"index":1}');
+        await waitPosition("0000000000000230");
+        await key("Backspace");
+        await waitPosition("0000000000000200");
+    }
     await runNamed("navigate.goto", '{"offset":592}');
     await runNamed("analysis.reference-list");
     await waitReferencePage("Page 1 · 1 hit · Incomplete relocation metadata");

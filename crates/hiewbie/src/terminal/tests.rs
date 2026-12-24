@@ -29,6 +29,8 @@ mod arm_version_tests;
 mod binary_tables;
 #[path = "branch_form_tests.rs"]
 mod branch_form;
+#[path = "code_columns_tests.rs"]
+mod code_columns;
 #[path = "code_names_tests.rs"]
 mod code_names;
 #[path = "decode_navigation_tests.rs"]
@@ -9211,6 +9213,12 @@ fn hex_marks_only_the_selected_and_changed_cells_in_the_reference_columns() {
     assert_eq!(bytes(&mut ui)[0], 0xAF);
 }
 
+/// Give Decode the 15-byte opcode column that HIEW 8.63 has at every width, for
+/// a comparison with its rows.
+fn hiew_opcode_column(ui: &mut Ui<MemorySource>) {
+    ui.code_opcode_bytes = Some(15);
+}
+
 fn code_at_entry() -> Ui<MemorySource> {
     let mut ui = ui(&pe_fixture());
     key(&mut ui, KeyCode::F(8));
@@ -9229,7 +9237,7 @@ fn decode_view_keeps_the_selected_byte_and_pages_over_compact_nops() {
     let initial = screen(&mut ui, 80, 25);
     assert_eq!(
         initial.lines().nth(1),
-        Some("↑ 00000000: 90                             nop"),
+        Some("↑ 00000000: 90                     nop"),
     );
     assert!(initial.lines().nth(6).unwrap().contains("00000005: 9090"));
     assert!(initial.lines().last().unwrap().contains("6Refer"));
@@ -9273,7 +9281,7 @@ fn raw_code_opens_in_x86_and_explicit_profiles_can_override_it() {
             .lines()
             .nth(1)
             .unwrap()
-            .contains("90                             nop")
+            .contains("90                     nop")
     );
     control(&mut ui, KeyCode::Char('a'));
     assert!(screen(&mut ui, 80, 25).contains("═ Decoder ═"));
@@ -10101,6 +10109,7 @@ fn decode_follows_the_intel_sdm_where_hiew_8_63_differs() {
         ui.editor
             .dispatch(Command::SetMode(ViewMode::Code))
             .unwrap();
+        hiew_opcode_column(&mut ui);
         let output = screen(&mut ui, 80, 25);
         let row: String = output.lines().nth(1).unwrap().chars().skip(2).collect();
         assert_eq!(row.trim_end(), expected, "x86-{bits} {input:02X?}");
@@ -10148,6 +10157,7 @@ fn string_instructions_have_no_operands_like_the_windows_reference() {
         let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
         ui.dispatch(Command::SetDecodeMode(Some(mode)));
         ui.dispatch(Command::SetMode(ViewMode::Code));
+        hiew_opcode_column(&mut ui);
         let output = screen(&mut ui, 80, 25);
         let row: String = output.lines().nth(1).unwrap().chars().skip(12).collect();
         assert_eq!(
@@ -10192,6 +10202,7 @@ fn decode_raw_rows_match_windows_reference_screens() {
         ui.editor
             .dispatch(Command::SetMode(ViewMode::Code))
             .unwrap();
+        hiew_opcode_column(&mut ui);
         let output = screen(&mut ui, 80, 25);
         let actual: Vec<String> = output
             .lines()
@@ -10725,11 +10736,19 @@ fn decode_opcode_column_wraps_and_restores_after_editing() {
         assert_eq!(ui.editor.cursor(), FileOffset::new(1));
         assert_eq!(ui.top, 0);
     };
-    assert_column(&mut ui, 80, 43, "8D8078563412");
+    // The width of the screen gives the first width, 11 bytes at 80 columns
+    // and all 15 at 100, and a step starts from the width in view.
+    assert_column(&mut ui, 80, 35, "8D8078563412");
+    assert_column(&mut ui, 100, 43, "8D8078563412");
+    screen(&mut ui, 80, 25);
     ui.key(KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
-    assert_column(&mut ui, 80, 41, "8D8078563412");
+    assert_column(&mut ui, 80, 33, "8D8078563412");
+    assert_column(&mut ui, 100, 33, "8D8078563412");
+    // Back at the first width, the column follows the screen again.
+    screen(&mut ui, 80, 25);
     index_command(&mut ui, "analysis.widen-opcode-column");
-    assert_column(&mut ui, 80, 43, "8D8078563412");
+    assert_column(&mut ui, 80, 35, "8D8078563412");
+    assert_column(&mut ui, 100, 43, "8D8078563412");
 
     let generation = ui.editor.document().revision().unwrap();
     ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
@@ -10815,6 +10834,7 @@ fn pe64_decode_matches_compact_and_wide_windows_instruction_cells() {
         ui.dispatch(Command::SetMode(ViewMode::Code));
         ui.dispatch(Command::Goto(FileOffset::new(start as u64)));
         ui.top = start as u64;
+        hiew_opcode_column(&mut ui);
         let output = screen(&mut ui, width, 25);
         assert!(
             output
@@ -11301,6 +11321,7 @@ fn code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file() {
                 .dispatch(Command::SetDecodeMode(Some(mode)))
                 .unwrap();
             key(&mut ui, KeyCode::Enter);
+            hiew_opcode_column(&mut ui);
             control(&mut ui, KeyCode::End);
             let output = screen(&mut ui, 80, 25);
             let rows: Vec<_> = output
@@ -16119,6 +16140,7 @@ fn mouse_uses_text_tabs_and_actual_decode_rows_and_respects_modal_focus() {
     let mut code = ui(&[0xb8, 0x34, 0x12, 0x90, 0x90]);
     code.dispatch(Command::SetMode(ViewMode::Code));
     code.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+    hiew_opcode_column(&mut code);
     let frame = screen(&mut code, 80, 25);
     assert!(frame.lines().nth(1).unwrap().contains("mov"));
     assert_eq!(pointer(&mut code, Down(Left), 27, 2), None);

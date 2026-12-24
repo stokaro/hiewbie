@@ -775,7 +775,7 @@ struct BranchActionFrame {
     instruction: String,
     target: Option<String>,
     slot: Option<String>,
-    problem: Option<&'static str>,
+    problem: Option<String>,
 }
 
 impl ReferencePage {
@@ -6333,7 +6333,7 @@ impl<S: ByteSource> Session<S> {
                         instruction: row.instruction.text.clone(),
                         target,
                         slot,
-                        problem: row.branch_problem(),
+                        problem: row.branch_problem().map(str::to_owned),
                     })
                 });
                 let pointer = row.pointer.and_then(|pointer| {

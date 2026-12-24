@@ -1612,18 +1612,16 @@ fn pe_ordinary_and_bound_import_branches_keep_stored_addresses_out_of_code_navig
         bytes[target] = 0xc3;
         let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
         let source = FileOffset::new(source as u64);
-        let history = editor.navigation_order();
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
         editor.dispatch(Command::Goto(source)).unwrap();
         let row = &editor.code_rows(1).unwrap()[0];
         assert_eq!(row.branch_number, Some(1));
         assert_eq!(row.indirect_target, None);
 
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.follow_unknown_destination(1);
         assert!(error.to_string().contains("PE import slot"), "{error}");
         assert_eq!(editor.cursor(), source);
         assert_eq!(editor.mode(), ViewMode::Code);
-        assert_eq!(editor.navigation_order(), history);
 
         editor
             .dispatch(Command::Goto(FileOffset::new(local_source as u64)))
@@ -1659,11 +1657,9 @@ fn pe_delay_import_branch_uses_edited_metadata_without_replacing_slot_contents()
         let slot = FileOffset::new(f::IAT as u64);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
         editor.dispatch(Command::Goto(source)).unwrap();
-        let history = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.follow_unknown_destination(1);
         assert!(error.to_string().contains("PE import slot"), "{error}");
         assert_eq!(editor.cursor(), source);
-        assert_eq!(editor.navigation_order(), history);
         assert!(editor.symbols().is_none());
 
         editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
@@ -1677,11 +1673,9 @@ fn pe_delay_import_branch_uses_edited_metadata_without_replacing_slot_contents()
             .document_mut()
             .overwrite(descriptor, &2_u32.to_le_bytes())
             .unwrap();
-        let history = editor.navigation_order();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.follow_unknown_destination(1);
         assert!(error.to_string().contains("reserved attributes"), "{error}");
         assert_eq!(editor.cursor(), source);
-        assert_eq!(editor.navigation_order(), history);
         editor.dispatch(Command::Undo).unwrap();
 
         let directory = OPTIONAL + if bits == 64 { 112 } else { 96 } + 13 * 8;
@@ -1693,7 +1687,7 @@ fn pe_delay_import_branch_uses_edited_metadata_without_replacing_slot_contents()
         assert_eq!(editor.cursor(), FileOffset::new(f::CODE as u64 + 6));
         editor.dispatch(Command::ReturnBranch).unwrap();
         editor.dispatch(Command::Undo).unwrap();
-        let error = editor.dispatch(Command::FollowBranch(1)).unwrap_err();
+        let error = editor.follow_unknown_destination(1);
         assert!(error.to_string().contains("PE import slot"), "{error}");
         assert_eq!(editor.cursor(), source);
         assert!(!editor.document().is_dirty());

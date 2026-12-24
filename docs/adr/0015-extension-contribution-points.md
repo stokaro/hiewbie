@@ -127,7 +127,8 @@ The first invalid reply stops the plugin for the document.
 
 A `jump`, `branch` or `call` target numbers the row in the jump table, and its
 key follows the target in Code. A `read`, `write` or `vector` target becomes
-the memory operand of the row, and its key opens the data in Hex. Only the
+the memory operand of the row, and its key opens the data in Hex. The key of a
+`vector` in a row without a code target has the mark `*` (#1252). Only the
 first code target and the first data target are used; the others are
 checked but not shown yet.
 Code lays out a row with operand spans as an x86 or ARM row (#1209): the

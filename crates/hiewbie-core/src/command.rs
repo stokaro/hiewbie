@@ -5292,6 +5292,39 @@ impl<S: ByteSource> Editor<S> {
             .err()
     }
 
+    /// Press the key of an x86 branch whose destination is unknown. It opens
+    /// the cell in Hex, and Backspace returns. The result is the reason.
+    #[cfg(test)]
+    pub(crate) fn follow_unknown_destination(&mut self, number: usize) -> String {
+        let origin = (self.cursor, self.mode);
+        let (row, _) = self.numbered_branch_row(number, false).unwrap();
+        let (Some(AddressOperand::Indirect { slot, width }), Some(mode)) = (row.operand, row.mode)
+        else {
+            panic!("no branch through memory: {row:?}");
+        };
+        let source = (&row.instruction, row.offset);
+        let problem = row.branch_problem.map_or_else(
+            || {
+                self.analysis
+                    .follow_indirect_destination(&mut self.document, slot, width, mode, source)
+                    .unwrap_err()
+                    .to_string()
+            },
+            str::to_owned,
+        );
+        if !self.is_editing() {
+            assert!(row.opens_address_cell());
+            assert_eq!(row.branch_problem(), Some(problem.as_str()));
+        }
+        let length = self.document.len();
+        let cell = self.analysis.branch_pointer_span(slot, width, mode, length);
+        self.dispatch(Command::FollowBranch(number)).unwrap();
+        assert_eq!((self.cursor, self.mode), (cell.unwrap(), ViewMode::Hex));
+        self.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!((self.cursor, self.mode), origin);
+        problem
+    }
+
     fn follow_branch(&mut self, number: usize) -> Result<Effect, Error> {
         let (row, top) = match self.numbered_branch_row(number, false) {
             Ok(found) => found,
@@ -5322,17 +5355,28 @@ impl<S: ByteSource> Editor<S> {
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
             && let Some(mode) = row.mode.filter(|_| !arm_slot)
         {
-            if let Some(problem) = row.branch_problem {
-                return Err(analysis_error(problem));
+            let destination = match row.branch_problem {
+                Some(problem) => Err(analysis_error(problem)),
+                None => self.analysis.follow_indirect_destination(
+                    &mut self.document,
+                    slot,
+                    width,
+                    mode,
+                    (&row.instruction, row.offset),
+                ),
+            };
+            match destination {
+                Ok((target, offset)) => (offset, Some(target.mode)),
+                Err(error @ Error::Io(_)) => return Err(error),
+                Err(error) if pointer => return Err(error),
+                // The file does not tell the destination of a call of an
+                // import. The key opens the cell that will hold it.
+                Err(error) => {
+                    let length = self.document.len();
+                    let cell = self.analysis.branch_pointer_span(slot, width, mode, length);
+                    return Ok(self.open_code_operand(cell.map_err(|_| error)?, top));
+                }
             }
-            let (target, offset) = self.analysis.follow_indirect_destination(
-                &mut self.document,
-                slot,
-                width,
-                mode,
-                (&row.instruction, row.offset),
-            )?;
-            (offset, Some(target.mode))
         } else if let (Some(AddressOperand::Indirect { slot, width }), Some(mode), true) =
             (row.operand, row.mode, arm_slot)
         {

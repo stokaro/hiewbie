@@ -1719,6 +1719,7 @@ function showBranchTargets() {
             branch.slot ? `Pointer slot ${branch.slot}` : "No pointer slot",
             branch.problem ?? "Checked against the current file interpretation",
         ].join("\n");
+        destination.disabled = Boolean(branch.slot) && !branch.target;
         slot.disabled = !branch.slot;
         note.hidden = true;
     };
@@ -1729,7 +1730,6 @@ function showBranchTargets() {
         slot.disabled = true;
         const next = await send("named", { id, arguments: { index: selected().number } });
         if (next?.request_failed) {
-            destination.disabled = false;
             update();
             note.textContent = next.status;
             note.hidden = false;

@@ -3938,6 +3938,10 @@ def decode_opcode_column(binary: Path, directory: Path) -> None:
             if marker not in row:
                 session.fail(f"wrong opcode column in {name}: {row!r}")
 
+        # An 80-column row shows 11 of at most 15 bytes.
+        expect_row("fixed.txt", b"8D8078563412" + b" " * 11 + b"lea")
+        for shown in (12, 13, 14, 15):
+            session.send(b"\x1b[1;5C", f"Display {shown} instruction bytes")
         session.send(b"\x1b[1;5C", "Wrap the opcode column to zero bytes")
         expect_row("zero.txt", b"00000000:  lea")
         session.send(b"\x1b[1;5C", "Display the first instruction byte")

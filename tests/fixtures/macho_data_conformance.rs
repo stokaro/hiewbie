@@ -522,20 +522,23 @@ pub fn check_x86_marked_branch_navigation() -> usize {
         assert_eq!(rows[1].branch_number, Some(2));
         let history = editor.navigation_order();
         let profile = editor.decode_context();
-        for label in [1, 2] {
-            let error = editor.dispatch(Command::FollowBranch(label)).unwrap_err();
-            assert!(error.to_string().contains("marked data"), "{error}");
-            assert_eq!(editor.cursor(), origin);
-            assert_eq!(editor.mode(), ViewMode::Code);
-            assert_eq!(editor.decode_context(), profile);
-            assert_eq!(editor.navigation_order(), history);
-        }
-        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
-        assert_eq!(editor.cursor(), FileOffset::new(CODE + 0x20));
-        assert_eq!(editor.mode(), ViewMode::Hex);
-        editor.dispatch(Command::ReturnNavigation).unwrap();
+        let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
+        assert!(error.to_string().contains("marked data"), "{error}");
         assert_eq!(editor.cursor(), origin);
         assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(editor.decode_context(), profile);
+        assert_eq!(editor.navigation_order(), history);
+        // The slot of a jump to marked data stays available on its key.
+        let problem = rows[0].branch_problem().unwrap();
+        assert!(problem.contains("marked data"), "{problem}");
+        for command in [Command::FollowBranch(1), Command::OpenBranchSlot(1)] {
+            editor.dispatch(command).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(CODE + 0x20));
+            assert_eq!(editor.mode(), ViewMode::Hex);
+            editor.dispatch(Command::ReturnNavigation).unwrap();
+            assert_eq!(editor.cursor(), origin);
+            assert_eq!(editor.mode(), ViewMode::Code);
+        }
         // The direct and the indirect jump to RET share the key.
         assert_eq!(rows[3].branch_number, Some(4));
         assert_eq!(rows[4].branch_number, Some(4));

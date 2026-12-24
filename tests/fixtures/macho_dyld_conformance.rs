@@ -834,15 +834,12 @@ pub fn check_independent_chains() -> usize {
         let binding_origin = FileOffset::new(binding_origin as u64);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
         editor.dispatch(Command::Goto(binding_origin)).unwrap();
-        let history = editor.navigation_order();
-        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
-        assert_eq!(
-            (editor.cursor(), editor.mode()),
-            (binding_origin, ViewMode::Code)
-        );
-        assert_eq!(editor.navigation_order(), history);
-        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
-        assert_eq!((editor.cursor(), editor.mode()), (slot_file, ViewMode::Hex));
+        for command in [Command::FollowBranch(1), Command::OpenBranchSlot(1)] {
+            editor.dispatch(Command::Goto(binding_origin)).unwrap();
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            editor.dispatch(command).unwrap();
+            assert_eq!((editor.cursor(), editor.mode()), (slot_file, ViewMode::Hex));
+        }
         editor.dispatch(Command::Goto(code_file)).unwrap();
         assert_eq!(
             find_reference(&mut editor),
@@ -950,10 +947,10 @@ pub fn check_malformed_chain_imports() -> usize {
         editor.dispatch(Command::ReturnNavigation).unwrap();
         assert_eq!(editor.cursor(), file(branch));
         editor.dispatch(Command::Goto(file(branch + 8))).unwrap();
-        let history = editor.navigation_order();
-        assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!((editor.cursor(), editor.mode()), (bind, ViewMode::Hex));
+        editor.dispatch(Command::ReturnNavigation).unwrap();
         assert_eq!(editor.cursor(), file(branch + 8));
-        assert_eq!(editor.navigation_order(), history);
         editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
         assert_eq!((editor.cursor(), editor.mode()), (bind, ViewMode::Hex));
 

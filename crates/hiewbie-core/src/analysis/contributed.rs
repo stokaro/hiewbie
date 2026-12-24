@@ -474,14 +474,16 @@ impl Analysis {
                     let code = branch.filter(|_| linked);
                     let unmapped_branch =
                         branch.filter(|_| !linked && !mapped && self.shows_unmapped_branches());
-                    let operand = contributed
+                    let data = contributed
                         .targets
                         .iter()
                         .find(|target| !target.kind.is_code())
                         .filter(|target| {
                             mapped && self.operand_offset(target.address, document.len()).is_ok()
-                        })
-                        .map(|target| AddressOperand::Memory(target.address));
+                        });
+                    let operand = data.map(|target| AddressOperand::Memory(target.address));
+                    let vector = code.is_none()
+                        && data.is_some_and(|target| target.kind == TargetKind::Vector);
                     instruction.direct_branch = code.or(unmapped_branch);
                     instruction.address_operand = operand;
                     let numbered = code
@@ -516,6 +518,8 @@ impl Analysis {
                         dos_target: None,
                         indirect_branch_target: None,
                         branch_problem: None,
+                        cell_problem: None,
+                        address_cell: vector,
                         pointer: None,
                     }
                 }
@@ -545,6 +549,8 @@ impl Analysis {
                         dos_target: None,
                         indirect_branch_target: None,
                         branch_problem: None,
+                        cell_problem: None,
+                        address_cell: false,
                         pointer: None,
                     }
                 }

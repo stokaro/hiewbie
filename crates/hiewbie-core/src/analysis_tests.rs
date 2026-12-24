@@ -1015,14 +1015,12 @@ fn explicit_raw_x86_64_base_links_a_checked_indirect_slot_and_destination() {
     assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_64));
 
     editor.dispatch(Command::BeginEdit).unwrap();
-    let history = editor.navigation_order();
     editor
         .document_mut()
         .overwrite(slot, &(base + bytes.len() as u64).to_le_bytes())
         .unwrap();
-    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    editor.follow_unknown_destination(1);
     assert_eq!(editor.cursor(), source);
-    assert_eq!(editor.navigation_order(), history);
     editor.dispatch(Command::Undo).unwrap();
     assert_eq!(
         editor.dispatch(Command::FollowBranch(1)).unwrap(),
@@ -1121,7 +1119,7 @@ fn indirect_pointer_is_revalidated_after_edits_and_rejects_unbacked_targets() {
         .document_mut()
         .overwrite(FileOffset::new(0x220), &0x1234_u32.to_le_bytes())
         .unwrap();
-    assert!(editor.dispatch(Command::FollowBranch(1)).is_err());
+    editor.follow_unknown_destination(1);
     assert_eq!(editor.cursor(), FileOffset::new(0x20a));
     assert_eq!(editor.mode(), ViewMode::Code);
     assert!(editor.dispatch(Command::ReturnBranch).is_err());
@@ -2744,15 +2742,12 @@ fn x86_coff_indirect_branches_check_base_writes_before_following() {
             editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
             assert_eq!(editor.cursor(), SLOT);
             editor.dispatch(Command::ReturnBranch).unwrap();
-            let order = editor.navigation_order();
-            let result = editor.dispatch(Command::FollowBranch(1));
             if let Some(expected) = expected {
-                let error = result.unwrap_err();
-                assert!(error.to_string().contains(expected), "{error}");
+                let error = editor.follow_unknown_destination(1);
+                assert!(error.contains(expected), "{error}");
                 assert_eq!(editor.cursor(), SOURCE);
-                assert_eq!(editor.navigation_order(), order);
             } else {
-                assert!(result.is_ok(), "{result:?}");
+                editor.dispatch(Command::FollowBranch(1)).unwrap();
                 assert_eq!(editor.cursor(), TARGET);
             }
             if extra == 0x2032 {
