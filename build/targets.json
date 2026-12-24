@@ -22,8 +22,8 @@
             "purpose": "it runs qualified original 32-bit HEM modules in the restricted portable interpreter."
           }
         ],
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {
           "MACOSX_DEPLOYMENT_TARGET": "15.0"
         },
@@ -73,8 +73,8 @@
         ],
         "minimum_class": "virtual-machine",
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/apple-darwin.md"
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/apple-darwin.md"
         ],
         "system": "macos",
         "machine": "aarch64",
@@ -103,8 +103,8 @@
             "purpose": "it runs qualified original 32-bit HEM modules in the restricted portable interpreter."
           }
         ],
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {
           "MACOSX_DEPLOYMENT_TARGET": "15.0"
         },
@@ -154,8 +154,8 @@
         ],
         "minimum_class": "virtual-machine",
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/apple-darwin.md"
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/apple-darwin.md"
         ],
         "system": "macos",
         "machine": "x86_64",
@@ -184,8 +184,8 @@
             "purpose": "it runs original 32-bit HEM modules for hiewbie --run-hem."
           }
         ],
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {},
         "linker": "MSVC link.exe from Visual Studio 2022 or newer and Windows SDK; exact toolset recorded in build evidence",
         "sysroot": "Matching x64/ARM64 Windows SDK; exact toolset/SDK versions recorded by build evidence",
@@ -236,8 +236,8 @@
         ],
         "minimum_class": "virtual-machine",
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/windows-msvc.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/windows-msvc.md",
           "https://learn.microsoft.com/en-us/windows/console/createpseudoconsole"
         ],
         "system": "windows",
@@ -267,8 +267,8 @@
             "purpose": "it runs original 32-bit HEM modules for hiewbie --run-hem."
           }
         ],
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {},
         "linker": "MSVC link.exe from Visual Studio 2022 or newer and Windows SDK; exact toolset recorded in build evidence",
         "sysroot": "Matching x64/ARM64 Windows SDK; exact toolset/SDK versions recorded by build evidence",
@@ -319,8 +319,8 @@
         ],
         "minimum_class": "virtual-machine",
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/windows-msvc.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/windows-msvc.md",
           "https://learn.microsoft.com/en-us/windows/console/createpseudoconsole"
         ],
         "system": "windows",
@@ -341,8 +341,8 @@
         "scope": "application",
         "rust_std": "rustup",
         "prerequisites": "Native GNU Linux x86_64 with the pinned Rust toolchain, system linker, and libc development files.",
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {},
         "linker": "GNU system C linker from Ubuntu 22.04 build environment",
         "sysroot": "Ubuntu 22.04 GNU libc development sysroot; exact package/image versions recorded by build evidence",
@@ -404,7 +404,7 @@
         ],
         "minimum_class": "virtual-machine",
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
           "https://discourse.ubuntu.com/t/jammy-jellyfish-release-notes/24668/1"
         ],
         "system": "linux",
@@ -425,8 +425,8 @@
         "scope": "application",
         "rust_std": "rustup",
         "prerequisites": "Native GNU Linux ARM64 with the pinned Rust toolchain, system linker, and libc development files.",
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {},
         "linker": "GNU system C linker from Ubuntu 22.04 build environment",
         "sysroot": "Ubuntu 22.04 GNU libc development sysroot; exact package/image versions recorded by build evidence",
@@ -496,7 +496,7 @@
           ]
         },
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
           "https://discourse.ubuntu.com/t/jammy-jellyfish-release-notes/24668/1"
         ],
         "system": "linux",
@@ -517,8 +517,8 @@
         "scope": "application",
         "rust_std": "rustup",
         "prerequisites": "The Rust matrix runs cargo check. The separate riscv-release workflow uses the pinned x86_64 builder in build/riscv/Dockerfile and runs build/riscv/qualify.sh.",
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {},
         "linker": "Ubuntu GCC 13.3 RISC-V cross-driver with GNU Binutils 2.42 from the pinned Ubuntu snapshot",
         "sysroot": "Ubuntu Noble glibc 2.39 cross-development packages, installed from the signed Ubuntu snapshot 20261129T100000Z",
@@ -578,7 +578,7 @@
         ],
         "minimum_class": "emulated",
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
           "https://snapshot.ubuntu.com/",
           "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/",
           "https://www.qemu.org/docs/master/system/riscv/virt.html",
@@ -603,8 +603,8 @@
         "scope": "application",
         "rust_std": "rustup",
         "prerequisites": "The Rust matrix runs cargo check. The freebsd-release workflow cross-links using the pinned builder in build/freebsd/Dockerfile and exercises the archive in QEMU.",
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {},
         "linker": "Clang/lld 18.1.3 targeting FreeBSD amd64 and the official 14.5-RELEASE sysroot",
         "sysroot": "FreeBSD amd64 14.5-RELEASE base.txz, SHA-256 pinned in build/freebsd/inputs.sha256",
@@ -664,8 +664,8 @@
         ],
         "minimum_class": "virtual-machine",
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/freebsd.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/freebsd.md",
           "https://www.freebsd.org/releases/",
           "https://www.freebsd.org/security/"
         ],
@@ -686,16 +686,16 @@
         "package": "hiewbie",
         "scope": "application",
         "rust_std": "rustup",
-        "prerequisites": "Use Rust 1.100.1 and its matching aarch64-unknown-freebsd standard library. The freebsd-release workflow cross-links with the pinned ARM64 14.5 sysroot and exercises the resulting archive in QEMU.",
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "prerequisites": "Use Rust 1.101.0 and its matching aarch64-unknown-freebsd standard library. The freebsd-release workflow cross-links with the pinned ARM64 14.5 sysroot and exercises the resulting archive in QEMU.",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {},
         "linker": "Clang/lld 18.1.3 targeting FreeBSD ARM64 and the official 14.5-RELEASE sysroot",
         "sysroot": "FreeBSD ARM64 14.5-RELEASE base.txz, SHA-256 pinned in build/freebsd/inputs.sha256",
         "native_libraries": [
           "FreeBSD libc, libthr and actual DT_NEEDED dependencies"
         ],
-        "input_provenance": "Use the matching Rust 1.100.1 compiler and target standard library. Record linker versions, builder image/snapshot and package inventory, and verified FreeBSD base and guest image digests.",
+        "input_provenance": "Use the matching Rust 1.101.0 compiler and target standard library. Record linker versions, builder image/snapshot and package inventory, and verified FreeBSD base and guest image digests.",
         "helpers": [
           {
             "file": "hiewbie-hem-portable-host",
@@ -748,8 +748,8 @@
         ],
         "minimum_class": "emulated",
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/freebsd.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/freebsd.md",
           "https://www.freebsd.org/releases/",
           "https://www.freebsd.org/security/"
         ],
@@ -771,11 +771,11 @@
         "scope": "portable-core",
         "rust_std": "rustup",
         "prerequisites": "Install wasm32-unknown-unknown with rustup. Only hiewbie-core is compiled; the native terminal/storage adapter is excluded.",
-        "compiler": "1.100.1",
-        "msrv": "1.100",
+        "compiler": "1.101.0",
+        "msrv": "1.101",
         "environment": {},
-        "linker": "rust-lld/wasm-ld supplied by Rust 1.100.1",
-        "sysroot": "Rust 1.100.1 wasm32-unknown-unknown standard library",
+        "linker": "rust-lld/wasm-ld supplied by Rust 1.101.0",
+        "sysroot": "Rust 1.101.0 wasm32-unknown-unknown standard library",
         "native_libraries": [],
         "input_provenance": "Pinned Rust distribution; no native C engine or host libraries. Browser assets and their provenance belong to #96/#97."
       },
@@ -824,15 +824,15 @@
         ],
         "minimum_class": "browser",
         "sources": [
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support.md",
-          "https://github.com/rust-lang/rust/blob/1.100.1/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support.md",
+          "https://github.com/rust-lang/rust/blob/1.101.0/src/doc/rustc/src/platform-support/wasm32-unknown-unknown.md",
           "https://www.w3.org/TR/FileAPI/",
           "https://googlechromelabs.github.io/chrome-for-testing/"
         ],
         "system": "browser",
         "machine": "wasm32",
         "binary_format": "wasm",
-        "selection_note": "Selected Rust 1.100.1 default Wasm feature set plus local File/Blob and DOM input/download contracts. Google Chrome 120.0.6099.109 on Linux x64 is the declared minimum browser runtime; the exact candidate archive must pass the retained real-browser replay there. Other browser families and host environments are not release-qualified. Core-only compilation or Node execution is not browser-runtime evidence."
+        "selection_note": "Selected Rust 1.101.0 default Wasm feature set plus local File/Blob and DOM input/download contracts. Google Chrome 120.0.6099.109 on Linux x64 is the declared minimum browser runtime; the exact candidate archive must pass the retained real-browser replay there. Other browser families and host environments are not release-qualified. Core-only compilation or Node execution is not browser-runtime evidence."
       },
       "capability_profile": "browser",
       "evidence_status": "pending"
@@ -858,8 +858,8 @@
       "evidence_status": "pending"
     }
   ],
-  "compiler": "1.100.1",
-  "msrv": "1.100",
+  "compiler": "1.101.0",
+  "msrv": "1.101",
   "capability_profiles": {
     "native": {
       "required": [

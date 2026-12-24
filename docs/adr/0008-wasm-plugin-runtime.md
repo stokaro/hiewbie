@@ -797,7 +797,7 @@ the reason.
 
 Guests may use Wasm 1.0 plus the mutable-global, sign-extension, saturating
 float-to-int, multi-value, bulk-memory and reference-types proposals. This
-is the default feature set of Rust 1.100.1 for `wasm32-unknown-unknown`.
+is the default feature set of Rust 1.101.0 for `wasm32-unknown-unknown`.
 Other proposals fail validation, including SIMD, memory64, multi-memory,
 tail calls and extended constants. The host sets each proposal explicitly
 instead of relying on Wasmi defaults.

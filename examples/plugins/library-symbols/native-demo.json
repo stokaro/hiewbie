@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "library-symbols",
   "title": "Hiewbie native: Symbols of a library",
-  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
-  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
+  "source_commit": "3163c8e430e554be32681c2a2c0bfa723acb42fe",
+  "binary_sha256": "785fa136aea52df58ec39a6b7c9990e7dd660bd52def903989db0c4cf4ff4b88",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,7 +24,7 @@
   },
   "modules": {
     "library-symbols": {
-      "artifact_sha256": "0f73b0ed492d3e7ad421424109736110037df77f9e72867388b0685e332c1596"
+      "artifact_sha256": "191e22fb6222ec929320fd6f1c24704ccf78d538162356db69a826897b937c4b"
     }
   },
   "scenario": {
@@ -92,7 +92,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "c5bc585593c4b742ed132fd21d1c11972a19249fb8997e40d6208e57c6e012e0"
+    "sha256": "c4cb92ffedd6855d0daef689e81c4c04299be26f4094ff20de9420359041f35f"
   },
   "rendering": {
     "frames": 12,
@@ -100,85 +100,85 @@
     "height": 733,
     "duration_ms": 26400,
     "hold_ms": 2200,
-    "capture_duration_ms": 3262,
-    "selected_until_ms": 3223,
+    "capture_duration_ms": 2343,
+    "selected_until_ms": 2308,
     "source_cast": "native-demo.cast",
-    "source_sha256": "c5bc585593c4b742ed132fd21d1c11972a19249fb8997e40d6208e57c6e012e0",
+    "source_sha256": "c4cb92ffedd6855d0daef689e81c4c04299be26f4094ff20de9420359041f35f",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Browse a generated static-library symbol table",
-        "marker_time_ms": 919,
-        "capture_time_ms": 929,
-        "last_output_time_ms": 807
+        "marker_time_ms": 387,
+        "capture_time_ms": 388,
+        "last_output_time_ms": 286
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 929,
-        "capture_time_ms": 1097,
-        "last_output_time_ms": 933
+        "marker_time_ms": 388,
+        "capture_time_ms": 542,
+        "last_output_time_ms": 388
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 1097,
-        "capture_time_ms": 1271,
-        "last_output_time_ms": 1099
+        "marker_time_ms": 542,
+        "capture_time_ms": 697,
+        "last_output_time_ms": 543
       },
       {
         "caption": "Type library-symbols.hxe; this file contains code and metadata",
-        "marker_time_ms": 1271,
-        "capture_time_ms": 1431,
-        "last_output_time_ms": 1274
+        "marker_time_ms": 697,
+        "capture_time_ms": 853,
+        "last_output_time_ms": 698
       },
       {
         "caption": "Enter: load Symbols of a library",
-        "marker_time_ms": 1431,
-        "capture_time_ms": 1601,
-        "last_output_time_ms": 1440
+        "marker_time_ms": 853,
+        "capture_time_ms": 1010,
+        "last_output_time_ms": 854
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1601,
-        "capture_time_ms": 1765,
-        "last_output_time_ms": 1637
+        "marker_time_ms": 1010,
+        "capture_time_ms": 1172,
+        "last_output_time_ms": 1046
       },
       {
         "caption": "Command index: leave the initial name filter empty",
-        "marker_time_ms": 1765,
-        "capture_time_ms": 2064,
-        "last_output_time_ms": 1779
+        "marker_time_ms": 1172,
+        "capture_time_ms": 1348,
+        "last_output_time_ms": 1189
       },
       {
         "caption": "Enter: list both symbols and their defining member",
-        "marker_time_ms": 2064,
-        "capture_time_ms": 2329,
-        "last_output_time_ms": 2164
+        "marker_time_ms": 1348,
+        "capture_time_ms": 1557,
+        "last_output_time_ms": 1446
       },
       {
         "caption": "F5: filter the existing result view",
-        "marker_time_ms": 2329,
-        "capture_time_ms": 2530,
-        "last_output_time_ms": 2334
+        "marker_time_ms": 1557,
+        "capture_time_ms": 1719,
+        "last_output_time_ms": 1557
       },
       {
         "caption": "Type SEC: filtering ignores letter case",
-        "marker_time_ms": 2530,
-        "capture_time_ms": 2750,
-        "last_output_time_ms": 2533
+        "marker_time_ms": 1719,
+        "capture_time_ms": 1881,
+        "last_output_time_ms": 1720
       },
       {
         "caption": "Enter: keep only the symbol named second",
-        "marker_time_ms": 2750,
-        "capture_time_ms": 3013,
-        "last_output_time_ms": 2855
+        "marker_time_ms": 1881,
+        "capture_time_ms": 2117,
+        "last_output_time_ms": 1978
       },
       {
         "caption": "Enter: jump to the defining member header at 62h",
-        "marker_time_ms": 3013,
-        "capture_time_ms": 3223,
-        "last_output_time_ms": 3019
+        "marker_time_ms": 2117,
+        "capture_time_ms": 2308,
+        "last_output_time_ms": 2117
       }
     ],
-    "sha256": "67b8e9c7fede880713cc27b45cc6ba78acc834026a741d1c4dd497f99f2d5b81"
+    "sha256": "1bfa1dee62ae28f4d4b5e489ec23c4f9f5082394ba615d090ac65d3635c1e094"
   }
 }

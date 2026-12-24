@@ -17,7 +17,7 @@ RUN curl --fail --location --retry 3 --silent --show-error \
         -o /tmp/rustup-init \
     && echo '20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c  /tmp/rustup-init' | sha256sum -c - \
     && chmod 755 /tmp/rustup-init \
-    && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.100.1 \
+    && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.101.0 \
         --target aarch64-unknown-linux-gnu \
     && rm /tmp/rustup-init
 

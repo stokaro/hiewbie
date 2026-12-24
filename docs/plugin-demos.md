@@ -13,7 +13,8 @@ embedded extension IDs to roles, commands/views, surfaces, scenario identities, 
 and recording assets. `scripts/check_plugin_examples.py` compares that inventory
 with the current HXE metadata and bytes, so a missing example, stale scenario,
 module, cast, GIF, or producer fails the acceptance gate. Every recorded binary
-is a native Linux x86_64 build made with the pinned Rust 1.100.1 toolchain. The
+is a native Linux x86_64 build made with the Rust toolchain that its source
+commit pins. The
 records also identify its SHA-256, the host, generated input, loaded artifacts (each with one `artifact_sha256`),
 screen checks, recording hash, and GIF timing. This is native Linux PTY evidence;
 it does not qualify physical keyboards, terminal applications, macOS, Windows,

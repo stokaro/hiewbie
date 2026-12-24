@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "entropy-map",
   "title": "Hiewbie native: Entropy map",
-  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
-  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
+  "source_commit": "3163c8e430e554be32681c2a2c0bfa723acb42fe",
+  "binary_sha256": "785fa136aea52df58ec39a6b7c9990e7dd660bd52def903989db0c4cf4ff4b88",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,7 +24,7 @@
   },
   "modules": {
     "entropy-map": {
-      "artifact_sha256": "afbcd62548d3a0906d7858f1286829cdbfdfd74aa56dbdd3740de060006e8db1"
+      "artifact_sha256": "aa096d87f292a4ccee838bb8e89af8fc56522db3406f336ca8705e8579972d7a"
     }
   },
   "scenario": {
@@ -108,7 +108,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "1801d0e80bc96b41cd3c57c59162f9c2351067e3f2c56cb3177d178580e72b65"
+    "sha256": "b6bf313a2be8d87e57c57b9cc4c564e73a29bca1957968db7891fbf829c6eb6e"
   },
   "rendering": {
     "frames": 16,
@@ -116,109 +116,109 @@
     "height": 733,
     "duration_ms": 35200,
     "hold_ms": 2200,
-    "capture_duration_ms": 4354,
-    "selected_until_ms": 4318,
+    "capture_duration_ms": 2994,
+    "selected_until_ms": 2958,
     "source_cast": "native-demo.cast",
-    "source_sha256": "1801d0e80bc96b41cd3c57c59162f9c2351067e3f2c56cb3177d178580e72b65",
+    "source_sha256": "b6bf313a2be8d87e57c57b9cc4c564e73a29bca1957968db7891fbf829c6eb6e",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Entropy map: compare sixteen generated 256-byte parts",
-        "marker_time_ms": 1359,
-        "capture_time_ms": 1362,
-        "last_output_time_ms": 1258
+        "marker_time_ms": 390,
+        "capture_time_ms": 391,
+        "last_output_time_ms": 289
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 1362,
-        "capture_time_ms": 1517,
-        "last_output_time_ms": 1384
+        "marker_time_ms": 391,
+        "capture_time_ms": 546,
+        "last_output_time_ms": 391
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 1517,
-        "capture_time_ms": 1673,
-        "last_output_time_ms": 1518
+        "marker_time_ms": 546,
+        "capture_time_ms": 706,
+        "last_output_time_ms": 546
       },
       {
         "caption": "Type entropy-map.hxe; this file contains code and metadata",
-        "marker_time_ms": 1673,
-        "capture_time_ms": 1829,
-        "last_output_time_ms": 1675
+        "marker_time_ms": 706,
+        "capture_time_ms": 861,
+        "last_output_time_ms": 707
       },
       {
         "caption": "Enter: load Entropy map",
-        "marker_time_ms": 1829,
-        "capture_time_ms": 2005,
-        "last_output_time_ms": 1832
+        "marker_time_ms": 861,
+        "capture_time_ms": 1018,
+        "last_output_time_ms": 863
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 2005,
-        "capture_time_ms": 2169,
-        "last_output_time_ms": 2041
+        "marker_time_ms": 1018,
+        "capture_time_ms": 1180,
+        "last_output_time_ms": 1054
       },
       {
         "caption": "Command index: open the resident entropy map",
-        "marker_time_ms": 2169,
-        "capture_time_ms": 2479,
-        "last_output_time_ms": 2478
+        "marker_time_ms": 1180,
+        "capture_time_ms": 1387,
+        "last_output_time_ms": 1386
       },
       {
         "caption": "Down: inspect the moderate entropy of the text region",
-        "marker_time_ms": 2479,
-        "capture_time_ms": 2656,
-        "last_output_time_ms": 2479
+        "marker_time_ms": 1387,
+        "capture_time_ms": 1550,
+        "last_output_time_ms": 1388
       },
       {
         "caption": "Down: select the dense region with 8.00 bits per byte",
-        "marker_time_ms": 2656,
-        "capture_time_ms": 2839,
-        "last_output_time_ms": 2674
+        "marker_time_ms": 1550,
+        "capture_time_ms": 1723,
+        "last_output_time_ms": 1551
       },
       {
         "caption": "Enter: follow the selected region to C00h while the map stays open",
-        "marker_time_ms": 2839,
-        "capture_time_ms": 3013,
-        "last_output_time_ms": 2840
+        "marker_time_ms": 1723,
+        "capture_time_ms": 1888,
+        "last_output_time_ms": 1724
       },
       {
         "caption": "F5: go to file offset 0h",
-        "marker_time_ms": 3013,
-        "capture_time_ms": 3175,
-        "last_output_time_ms": 3020
+        "marker_time_ms": 1888,
+        "capture_time_ms": 2040,
+        "last_output_time_ms": 1889
       },
       {
         "caption": "F3, 7F: edit the first byte while the entropy map is resident",
-        "marker_time_ms": 3175,
-        "capture_time_ms": 3439,
-        "last_output_time_ms": 3312
+        "marker_time_ms": 2040,
+        "capture_time_ms": 2256,
+        "last_output_time_ms": 2141
       },
       {
         "caption": "F9: save the changed byte and publish a new document revision",
-        "marker_time_ms": 3439,
-        "capture_time_ms": 3827,
-        "last_output_time_ms": 3726
+        "marker_time_ms": 2256,
+        "capture_time_ms": 2479,
+        "last_output_time_ms": 2378
       },
       {
         "caption": "Tab: see the resident map recalculate the first part",
-        "marker_time_ms": 3827,
-        "capture_time_ms": 4002,
-        "last_output_time_ms": 3828
+        "marker_time_ms": 2479,
+        "capture_time_ms": 2645,
+        "last_output_time_ms": 2480
       },
       {
         "caption": "Esc: return focus to the editor without closing the map",
-        "marker_time_ms": 4002,
-        "capture_time_ms": 4167,
-        "last_output_time_ms": 4039
+        "marker_time_ms": 2645,
+        "capture_time_ms": 2807,
+        "last_output_time_ms": 2681
       },
       {
         "caption": "Esc: close the resident entropy map",
-        "marker_time_ms": 4167,
-        "capture_time_ms": 4318,
-        "last_output_time_ms": 4039
+        "marker_time_ms": 2807,
+        "capture_time_ms": 2958,
+        "last_output_time_ms": 2681
       }
     ],
-    "sha256": "e98026d7a3aca21de6d7ced87e11ed8ff6cf5712c189476e0c15a4fcbd3e3980"
+    "sha256": "21998764e27b2cce41f841ff8d7dc594b97fb95020781da7841afeb32f6d7541"
   }
 }

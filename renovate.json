@@ -32,6 +32,38 @@
   ],
   "customManagers": [
     {
+      "description": "xtask, the release images and the documents name the version of rust-toolchain.toml",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "README.md",
+        "build/linux/Dockerfile",
+        "build/riscv/Dockerfile",
+        "build/targets.json",
+        "docs/adr/0003-build-targets.md",
+        "docs/adr/0008-wasm-plugin-runtime.md",
+        "docs/build-and-release.md",
+        "docs/development-workflow.md",
+        "docs/fuzzing.md",
+        "experiments/assembler/README.md",
+        "experiments/wasm-plugins/README.md",
+        "scripts/test_build_online.py",
+        "xtask/src/manifest.rs"
+      ],
+      "matchStrings": ["(?<currentValue>1\\.\\d{3}\\.\\d+)"],
+      "depNameTemplate": "rust",
+      "datasourceTemplate": "rust-version"
+    },
+    {
+      "description": "The workflows install the version of rust-toolchain.toml",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.yml$/"],
+      "matchStrings": [
+        "(?:toolchain install |--toolchain |cargo \\+|rustc \\+|RUSTUP_TOOLCHAIN: )(?<currentValue>1\\.\\d{3}\\.\\d+)"
+      ],
+      "depNameTemplate": "rust",
+      "datasourceTemplate": "rust-version"
+    },
+    {
       "description": "The fuzz runner checks that all pins of the nightly agree",
       "customType": "regex",
       "managerFilePatterns": [

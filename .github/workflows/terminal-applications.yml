@@ -81,7 +81,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
-        run: rustup toolchain install 1.100.1 --profile minimal
+        run: rustup toolchain install 1.101.0 --profile minimal
       - name: Build the native editor
         run: |
           cargo build --locked --package hiewbie
@@ -183,7 +183,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the pinned Rust toolchain
-        run: rustup toolchain install 1.100.1 --profile minimal
+        run: rustup toolchain install 1.101.0 --profile minimal
       - name: Build the native editor
         run: |
           cargo build --locked --package hiewbie
@@ -233,7 +233,7 @@ jobs:
     # Debian 12 container. Use the same image index for both native CPUs.
     container: rust:1.100.1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d
     env:
-      RUSTUP_TOOLCHAIN: 1.100.1
+      RUSTUP_TOOLCHAIN: 1.101.0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         id: checkout
@@ -246,6 +246,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             python3 openssh-server openssh-client tmux
           install -d -m 755 /run/sshd
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo build --locked --package hiewbie
       - name: Check P0 edits, resize and terminal restoration over all three transports
         env:
@@ -280,7 +281,7 @@ jobs:
     timeout-minutes: 40
     env:
       CARGO_TERM_COLOR: always
-      RUSTUP_TOOLCHAIN: 1.100.1-${{ matrix.target }}
+      RUSTUP_TOOLCHAIN: 1.101.0-${{ matrix.target }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

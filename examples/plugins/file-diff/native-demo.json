@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "file-diff",
   "title": "Hiewbie native: Differences from a file",
-  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
-  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
+  "source_commit": "3163c8e430e554be32681c2a2c0bfa723acb42fe",
+  "binary_sha256": "785fa136aea52df58ec39a6b7c9990e7dd660bd52def903989db0c4cf4ff4b88",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,7 +24,7 @@
   },
   "modules": {
     "file-diff": {
-      "artifact_sha256": "1f64a2945f30662b0e66fbe7545105ca99ea8f413816ae54be100dc84ec0d865"
+      "artifact_sha256": "ed28740a1c7717025b23711785ed439c94bade27d21f29dbd61a5c1de0b3f9c4"
     }
   },
   "scenario": {
@@ -88,7 +88,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "f2606a85503b8a1c25c9bb614fe04684a284d0816a2438ffa4ff2b9015b21dfb"
+    "sha256": "06715e06c32455ebb5c606b11f42f5b05076bf13d6a8fecddaf1f663d38ad9c5"
   },
   "rendering": {
     "frames": 11,
@@ -96,79 +96,79 @@
     "height": 733,
     "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 2741,
-    "selected_until_ms": 2705,
+    "capture_duration_ms": 2073,
+    "selected_until_ms": 2037,
     "source_cast": "native-demo.cast",
-    "source_sha256": "f2606a85503b8a1c25c9bb614fe04684a284d0816a2438ffa4ff2b9015b21dfb",
+    "source_sha256": "06715e06c32455ebb5c606b11f42f5b05076bf13d6a8fecddaf1f663d38ad9c5",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Compare two generated files at the same offsets",
-        "marker_time_ms": 1010,
-        "capture_time_ms": 1014,
-        "last_output_time_ms": 907
+        "marker_time_ms": 384,
+        "capture_time_ms": 385,
+        "last_output_time_ms": 284
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 1014,
-        "capture_time_ms": 1193,
-        "last_output_time_ms": 1016
+        "marker_time_ms": 385,
+        "capture_time_ms": 540,
+        "last_output_time_ms": 386
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 1193,
-        "capture_time_ms": 1357,
-        "last_output_time_ms": 1197
+        "marker_time_ms": 540,
+        "capture_time_ms": 694,
+        "last_output_time_ms": 540
       },
       {
         "caption": "Type file-diff.hxe; this file contains code and metadata",
-        "marker_time_ms": 1357,
-        "capture_time_ms": 1512,
-        "last_output_time_ms": 1358
+        "marker_time_ms": 694,
+        "capture_time_ms": 849,
+        "last_output_time_ms": 695
       },
       {
         "caption": "Enter: load Differences from a file",
-        "marker_time_ms": 1512,
-        "capture_time_ms": 1669,
-        "last_output_time_ms": 1513
+        "marker_time_ms": 849,
+        "capture_time_ms": 1005,
+        "last_output_time_ms": 850
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1669,
-        "capture_time_ms": 1831,
-        "last_output_time_ms": 1704
+        "marker_time_ms": 1005,
+        "capture_time_ms": 1167,
+        "last_output_time_ms": 1041
       },
       {
         "caption": "Command index: choose the second file to compare",
-        "marker_time_ms": 1831,
-        "capture_time_ms": 2005,
-        "last_output_time_ms": 1845
+        "marker_time_ms": 1167,
+        "capture_time_ms": 1337,
+        "last_output_time_ms": 1177
       },
       {
         "caption": "Choose other-build.bin: two changed ranges",
-        "marker_time_ms": 2005,
-        "capture_time_ms": 2165,
-        "last_output_time_ms": 2006
+        "marker_time_ms": 1337,
+        "capture_time_ms": 1503,
+        "last_output_time_ms": 1338
       },
       {
         "caption": "Enter: run with the selected file",
-        "marker_time_ms": 2165,
-        "capture_time_ms": 2377,
-        "last_output_time_ms": 2265
+        "marker_time_ms": 1503,
+        "capture_time_ms": 1712,
+        "last_output_time_ms": 1601
       },
       {
         "caption": "F3: mark both changed ranges in the byte views",
-        "marker_time_ms": 2377,
-        "capture_time_ms": 2541,
-        "last_output_time_ms": 2377
+        "marker_time_ms": 1712,
+        "capture_time_ms": 1874,
+        "last_output_time_ms": 1713
       },
       {
         "caption": "Enter: jump to the second difference at offset 40h",
-        "marker_time_ms": 2541,
-        "capture_time_ms": 2705,
-        "last_output_time_ms": 2542
+        "marker_time_ms": 1874,
+        "capture_time_ms": 2037,
+        "last_output_time_ms": 1875
       }
     ],
-    "sha256": "1e6d268bbe6c2f736a911b3f8b7eecdf3d82198108f672a83c04ef579b73a864"
+    "sha256": "7cd3a6b2c8b52d5ad3fced21cc62ae5c2d6df5b6b2a066f084882e217a19e866"
   }
 }

@@ -51,3 +51,25 @@ class KeyDelivery(unittest.TestCase):
             self.window.key("ctrl+p")
         self.assertEqual(self.shell.call_count, 2)
         self.window.takes_keys.assert_called_once_with()
+
+    def test_a_busy_application_gets_a_question_again(self):
+        busy = RuntimeError("AppleScript failed: Terminal got an error: AppleEvent handler failed. (-10000)")
+        with mock.patch.object(smoke.time, "sleep"):
+            self.shell.side_effect = [busy, busy, "the screen"]
+            self.assertEqual(self.window.screen(), "the screen")
+            self.shell.side_effect = busy
+            self.shell.reset_mock()
+            with self.assertRaisesRegex(RuntimeError, "-10000"):
+                self.window.dimensions()
+            self.assertEqual(self.shell.call_count, smoke.READ_ATTEMPTS)
+
+    def test_other_errors_and_changes_are_not_repeated(self):
+        self.shell.side_effect = RuntimeError("AppleScript failed: no window (-1728)")
+        with self.assertRaisesRegex(RuntimeError, "-1728"):
+            self.window.screen()
+        self.shell.assert_called_once()
+        self.shell.reset_mock()
+        self.shell.side_effect = RuntimeError("AppleScript failed: AppleEvent handler failed. (-10000)")
+        with self.assertRaisesRegex(RuntimeError, "-10000"):
+            self.window.resize(100, 40)
+        self.shell.assert_called_once()
