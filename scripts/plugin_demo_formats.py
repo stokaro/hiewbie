@@ -528,6 +528,43 @@ def _png_fixture() -> bytes:
     ) + chunk(b"IEND", b"")
 
 
+def opcode_table(demo: Any) -> None:
+    """Describe an instruction set in a text file and read Code with it."""
+    # A header of four bytes, then LDI, LDI, ADD, DEC, JNZ, HALT and a word
+    # that the table does not have.
+    original = b"TOY1" + bytes.fromhex("1000110a200121013102ffff5000")
+    path = demo.write("demo.toy", original)
+    table = demo.write("toy16.txt", """\
+# Toy 16: one 16-bit word for each instruction, high byte first.
+name Toy 16
+record 2 big
+# mask value text
+F000 1000 ldi r{8:4}, {x0:8}
+FF00 2000 add r{4:4}, r{0:4}
+FFF0 2100 dec r{0:4}
+F000 3000 jnz r{8:4}, {@0:8}
+FFFF FFFF halt
+""")
+    demo.open(path, caption="Opcode table: a program for a toy 16-bit machine behind a header",
+              editor_options=HEX_OPTIONS)
+    demo.load("opcode-table")
+    demo.press(ESC, "Esc: finish one-time installation and return to the editor")
+    demo.press(F5 + b"4" + ENTER, "F5: go to 4, behind the header; this is record 0")
+    demo.press(CTRL_A + b"7", "Ctrl+A, 7: the decoder of the plugin needs a file",
+               visible="needs a file")
+    demo.press(ENTER, "Enter: the editor asks for the opcode table", visible="Opcode table")
+    _file_argument(demo, table, "a text file with one line for each instruction",
+                   "add         r0,r1")
+    demo.press(b"1", "1: the jump of JNZ goes to record 2", visible="00000008")
+    demo.command("extension.opcode-table.usage",
+                 "Command index: which lines of the table describe records?",
+                 visible="Opcode table:")
+    _file_argument(demo, table, "the same table", "have no line in the table")
+    demo.press(ENTER, "Enter: go to the first record that no line describes",
+               visible="00000010")
+    demo.finish(expected_bytes=original, escapes=1)
+
+
 def png_chunks(demo: Any) -> None:
     original = _png_fixture()
     path = demo.write("one-wrong-crc.png", original)
@@ -601,6 +638,7 @@ SCENARIOS: dict[str, Callable[[Any], None]] = {
     "mz-header": mz_header,
     "names-to-header": names_to_header,
     "nm-names": nm_names,
+    "opcode-table": opcode_table,
     "pattern-list": pattern_list,
     "pe-checksum": pe_checksum,
     "pe-time": pe_time,

@@ -66,6 +66,17 @@ printf '0000000000400078 T start\n                 U exit\n' >symbols.txt
     dd if=/dev/zero bs=62 count=1 2>/dev/null
     printf '\001\000\000\000'
 } >checked.bin
+# A program of a toy machine behind a header, and the table of its instructions.
+printf 'TOY1\020\000\021\012\040\001\041\001\061\002\377\377\120\000' >toy.bin
+cat >toy.txt <<'TABLE'
+name Toy 16
+record 2 big
+F000 1000 ldi r{8:4}, {x0:8}
+FF00 2000 add r{4:4}, r{0:4}
+FFF0 2100 dec r{0:4}
+F000 3000 jnz r{8:4}, {@0:8}
+FFFF FFFF halt
+TABLE
 # A CHIP-8 program: CLS, LD I, LD V0, LD V1, DRW, JP and a sprite.
 printf '\000\340\242\014\140\014\141\010\320\025\022\012\360\220\220\220\360' >chip8.bin
 # A BNK1 cartridge: the header, a fixed bank with vectors, two switchable banks.
@@ -149,6 +160,9 @@ run known-file code.bin
 run file-type code.bin
 # The listing command of a decoder; Code uses the decoder itself.
 run chip8-decoder --extension-block 0:11 chip8.bin
+# The usage command and the decoder of an instruction set in a text file.
+run opcode-table --extension-argument table=toy.txt --offset 4 toy.bin
+contribute opcode-table decoder --extension-argument table=toy.txt --offset 4 toy.bin
 # The layout command of an address map; Goto and Code use the map itself.
 run banked-map banked.bin
 # The fields command of a format view; F8 shows the screens and edits them.

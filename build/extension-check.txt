@@ -287,6 +287,36 @@ View rows (9):
     Target: FO 0000000000000010+1
 Findings (0):
 
+Extension: Opcode table 1.0.0 (opcode-table)
+Input: window FO 0000000000000004+E
+Message: Toy 16: 1 of 7 records have no line in the table
+View rows (6):
+  1     no line of the table
+    Target: FO 0000000000000010+2
+  2     ldi r{8:4}, {x0:8}
+    Target: FO 0000000000000004+2
+  1     add r{4:4}, r{0:4}
+    Target: FO 0000000000000008+2
+  1     dec r{0:4}
+    Target: FO 000000000000000A+2
+  1     jnz r{8:4}, {@0:8}
+    Target: FO 000000000000000C+2
+  1     halt
+    Target: FO 000000000000000E+2
+Findings (0):
+
+Extension: Opcode table 1.0.0 (opcode-table)
+Decoder: Opcode table (opcode-table.table), 32-bit addresses
+Profile: Toy 16, 2 bytes in a record
+FO 0000000000000004 00000004  1000  ldi r0, 0x0
+FO 0000000000000006 00000006  110A  ldi r1, 0xa
+FO 0000000000000008 00000008  2001  add r0, r1
+FO 000000000000000A 0000000A  2101  dec r1
+FO 000000000000000C 0000000C  3102  jnz r1, 0x8  -> jump 00000008
+FO 000000000000000E 0000000E  FFFF  halt
+FO 0000000000000010 00000010  5000  #UNK
+End: the end of the file
+
 Extension: Banked cartridge map 1.0.0 (banked-map)
 Input: document FO 0000000000000000+3010
 Message: BNK1 cartridge with 2 switchable banks

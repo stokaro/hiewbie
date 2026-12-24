@@ -3572,6 +3572,22 @@ editing shows the part of the row where the cursor is.
 [Reference search](#reference-search) also finds the targets that the plugin
 names.
 
+Some decoders of plugins need a file that describes the instruction set, such as
+[`microcode`](../plugins/microcode/README.md) and the
+[`opcode-table` example](../examples/plugins/opcode-table/README.md). Go to the
+first instruction, press Ctrl+A and choose the decoder. Its CPU row says `needs a
+file`, and Enter opens a window for the name of the file
+([DEC-19](ux-deviations.md#dec-19)); F9 opens Files. The plugin checks the file. If
+it does not take it, a red window shows the reason and nothing changes.
+Otherwise Code opens, and the CPU row has the name of what the file describes.
+The instruction at the cursor is record 0, all instructions have the same size,
+and the bytes in front of record 0 stay data. C or F6 in the Decoder window
+enters another file and makes the cursor record 0 again. The file belongs to the
+open document: other decoders and Hex do not change it, and hiewbie does not
+read it again. F6 does not search references in such code. The browser asks for
+the file when you choose the decoder in F8 Header, and the button beside the
+list takes another one.
+
 Some instruction sets have a second mode for compact code, such as MIPS16e and
 microMIPS. A branch that changes the mode, an odd entry point and a function
 symbol of the other mode then switch the decoder, and Backspace switches it
@@ -4801,6 +4817,7 @@ result:
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 game.ch8
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder:chip8 --offset 0 --address 200 --count 4 --cpu chip8-decoder.chip8.schip game.ch8
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 --address 22A --references game.ch8
+hiewbie --run-extension opcode-table.hxe --contribution decoder --extension-argument table=toy16.txt --offset 4 demo.toy
 hiewbie --run-extension banked-map.hxe --contribution address-map --bank 0:1 --address 8000 --offset 2010 game.bnk
 hiewbie --run-extension header-fields.hxe --contribution format-view --json file.hdf
 hiewbie --run-extension header-fields.hxe --contribution format-view --extension-key Down --extension-key Down --extension-key Down --extension-key F3 --extension-key =1234 --extension-copy new.hdf file.hdf
@@ -4824,7 +4841,9 @@ of its profiles; without `--cpu` the header of the file selects it when the
 module claims the machine of the file, and otherwise the module uses its
 default. Such a claim also selects the decoder when the module has several.
 `--endian little` or `--endian big` overrides the byte order of the file for a
-decoder of version 2. The decoder gets
+decoder of version 2. `--extension-argument ID=FILE` gives the file that a decoder
+with a `config=` line needs. The first row is then record 0, and the profile line
+and `configuration` in JSON have the name and the bytes of a record. The decoder gets
 the windows that Code gives it: batches of up to 64 instructions, cut at the
 end of the file, of the address space and of a mapped range, and an
 instruction that may continue past a window is decoded again at the start of
@@ -5495,15 +5514,17 @@ compares the open file with another one and lists the differences.
 
 ### Microcode listings
 
-The [`microcode` plugin](../plugins/microcode/README.md) lists the control words of
-a microprogram. Move the cursor to the first word, run **Disassemble microcode** from
-F11 or F1, / and choose a profile, a JSON file that says what the bits of a word mean.
+The [`microcode` plugin](../plugins/microcode/README.md) decodes the control words of
+a microprogram. It needs a profile, a JSON file that says what the bits of a word mean.
+For Code, move the cursor to the first word, press Ctrl+A, choose
+`microcode.microcode` and enter the profile. For a listing in a window, run
+**Disassemble microcode** from F11 or F1, / at the first word and choose the profile.
 The same plugin reads the words of any machine that has a profile. Profiles of the
 Intel 8086 and of an invented machine come with it, and
 [PROFILES.md](../plugins/microcode/PROFILES.md) describes how to write another one.
 
 Enter on a row goes to the bytes of the word, and F5 and F6 turn the pages of 256
-words. The listing is a result window. The Code view and its decoder do not change.
+words. The listing is a result window. It does not change the Code view and its decoder.
 
 ### Opening a format
 

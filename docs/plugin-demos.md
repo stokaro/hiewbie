@@ -1,6 +1,6 @@
 # Native demonstrations of the example plugins
 
-Each of the [29 example plugins](../examples/plugins/README.md) has a native
+Each of the [30 example plugins](../examples/plugins/README.md) has a native
 demonstration in its README. The recorder starts the real `hiewbie` executable
 in an 80-by-25 Unix PTY, sends keys, and checks the resulting terminal screens
 and files. The GIF replays the captured terminal cells with captions below the
@@ -8,7 +8,7 @@ terminal and additional reading time between actions.
 
 Each recording names the full application source commit and hashes the exact
 scenario function, recorder, and renderer in its per-plugin JSON record. The
-[machine-readable inventory](../examples/plugins/inventory.json) binds all 29
+[machine-readable inventory](../examples/plugins/inventory.json) binds all 30
 embedded extension IDs to roles, commands/views, surfaces, scenario identities, READMEs,
 and recording assets. `scripts/check_plugin_examples.py` compares that inventory
 with the current HXE metadata and bytes, so a missing example, stale scenario,
@@ -67,6 +67,7 @@ review and save.
 | `copy-as-c`, `names-to-header`, `nm-names` | Export exact generated text or keep mapped names and save their sidecar. |
 | `hex-to-bytes`, `int3-to-nop`, `pe-checksum` | Open the contributed edit/repair command through the ordinary index, review a proposed change, apply it, save it, and verify exact resulting bytes. The Int3 demo also discards its first proposal. |
 | `chip8-decoder` | Choose the decoder of the plugin with Ctrl+A, set the raw base to 200h, follow the `LD I` target into Hex and back, and switch the CPU profile to SUPER-CHIP 1.1. |
+| `opcode-table` | Choose the decoder of the plugin with Ctrl+A, enter the table that it needs, follow a jump to record 2 and return, and count the records that no line of the table describes. |
 | `banked-map` | Go to `.F000` through the map of the plugin, decode with the 2A03 of the installed [NES plugin](../plugins/nes-cartridge/README.md) through Ctrl+A, follow `JSR $8000` into bank 0, show bank 1 with Shift+F8, return with Backspace, go to the RESET vector and show the mirror at `.E000`. |
 | `header-fields` | Open the F8 screen of the plugin, open the Flag bits page and return with Esc, enter a new load address in the F3 prompt, review the proposed field and checksum, stage them and save the file. |
 | `tile-pixels` | Open the pixels view of the plugin from the command index, select a pixel, propose a new value with a digit and discard it with Esc, propose it again and stage it, change a pixel of a 2-bit tile in both planes, and save the file. |
@@ -101,7 +102,7 @@ python3 -m venv .venv-plugin-demos
   --binary target/release/hiewbie
 ```
 
-The command records and renders all 29 examples into their own directories.
+The command records and renders all 30 examples into their own directories.
 It fails if a plugin lacks a scenario, an artifact or embedded manifest is invalid, an expected
 screen is absent, a file check fails, or the terminal session cannot finish
 cleanly. Then run `python3 scripts/check_plugin_examples.py` to validate the

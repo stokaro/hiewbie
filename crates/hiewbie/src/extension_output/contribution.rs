@@ -1792,7 +1792,7 @@ mod tests {
             error,
             "--contribution decoder does not take --extension-copy; it takes --offset, \
              --entry, --end, --address, --count, --references, --bank, --raw, --base, --arch, \
-             --cpu, --endian and --json"
+             --cpu, --endian, --extension-argument and --json"
         );
         assert!(
             Point::AddressMap(None)

@@ -6,7 +6,8 @@ and contribute ordinary editor commands. `byte-map`, `entropy-map`, and
 `same-bytes` use plugin ABI 2 for resident views. `chip8-decoder` uses plugin
 ABI 2 for the `decoder` contribution point of
 [ADR 0015](../../docs/adr/0015-extension-contribution-points.md): it adds an
-instruction set to Code view. `banked-map` uses the `address-map` point of the
+instruction set to Code view. `opcode-table` uses the same point with a file
+of yours that describes the instructions. `banked-map` uses the `address-map` point of the
 same ADR: it gives the editor the CPU addresses of a cartridge.
 `header-fields` uses its `format-view` point: F8 shows its screens of a header,
 and F3 changes a field through a reviewed edit. `tile-pixels` uses its
@@ -25,7 +26,7 @@ do and what it still cannot.
 step-by-step native and browser instructions, and command-line examples.** The
 modules are already built; you do not need Rust to try them. The browser's
 initial Extensions list does not include these examples: load the ones you want.
-Each of the 29 guides also includes a native terminal GIF and its original
+Each of the 30 guides also includes a native terminal GIF and its original
 asciicast recording. [Recording instructions](../../docs/plugin-demos.md)
 describe the generated inputs, checks, and how to regenerate the complete set.
 
@@ -52,6 +53,7 @@ describe the generated inputs, checks, and how to regenerate the complete set.
 | [mz-header](mz-header) | 64 KiB from the cursor | A view of the DOS header fields and, when `e_lfanew` points inside the input, the PE signature and COFF file header; Space or Enter on a section title folds the section, F5 and F6, from `key=` lines of the manifest, fold and unfold both, and the next run starts the same way because the manifest declares `storage=private`; each field row goes to its bytes, one row decodes the DOS program, and one marks the PE header as a block. The two signatures are also findings |
 | [names-to-header](names-to-header) | The whole file | The `extension.names-to-header.export` command produces current Names as exact C `#define` text for copy or save; its manifest declares `reads=names` and `output=text` |
 | [nm-names](nm-names) | The whole file | The `extension.nm-names.import` command maps addresses from selected `nm` output with `reads=image`; F4 explicitly keeps non-colliding suggestions in Names |
+| [opcode-table](opcode-table) | The bytes that Code view shows | An instruction set that you describe in a text file, with one line for each instruction of 1 to 8 bytes, as the Code architecture `opcode-table.table`. The editor asks for the file, and the record at the cursor is number 0. Its manifest has `contributes=decoder@2` and a `config=` line. The `extension.opcode-table.usage` command counts how many records each line describes |
 | [pattern-list](pattern-list) | 64 KiB from the cursor | The `extension.pattern-list.find` command reports byte patterns from a selected text file, one `name: 55 8B ?? 5D` in each line; its manifest has a `file` argument |
 | [pe-checksum](pe-checksum) | The whole file | The `extension.pe-checksum.inspect` command shows whether the PE header checksum is correct or proposes the four correct bytes. Its form has a choice argument and the manifest declares `capability=resize` |
 | [pe-time](pe-time) | The whole file | When the linker wrote a PE file. One row gives the file this time as its modification time, another one opens the description of the field in the web browser; the editor asks before both. Its manifest has a `link=` line and `writes=modified-time` |
@@ -165,7 +167,7 @@ these and other plugin-specific limits.
 
 ![MZ and PE headers in native Hiewbie](mz-header/native-demo.gif)
 
-This example is one of the 29 native Linux x86_64 PTY recordings. The
+This example is one of the 30 native Linux x86_64 PTY recordings. The
 application was built from
 [`1baa472`](https://github.com/stokaro/hiewbie/commit/1baa472866b492997113ecf93710fcbff73cbece).
 It loads `mz-header` for a generated PE sample, browses the DOS and PE/COFF
@@ -233,6 +235,11 @@ press Ctrl+A, choose `chip8-decoder.chip8` with **8**, press **V** and enter
 `200` as the raw base, then press Enter. The architecture leaves the list when
 the plugin unloads.
 
+To read code of a machine that has no plugin, describe its instructions in a text
+file as the [guide](opcode-table/README.md#write-a-table) says. Load
+`opcode-table/opcode-table.hxe`, go to the first instruction, press Ctrl+A, choose
+`opcode-table.table`, press Enter and enter the path of the text file.
+
 To read a banked cartridge with its own addresses, open a BNK1 file, load
 `banked-map/banked-map.hxe`, press F5 and enter `.F000`. Shift+F8 lists the
 banks; Enter on one shows it at 8000. Unloading the plugin makes the file raw
@@ -297,6 +304,8 @@ hiewbie --run-extension known-file/known-file.hxe \
     --extension-allow https://hashlookup.circl.lu program.exe
 hiewbie --run-extension file-type/file-type.hxe --extension-allow file program.exe
 hiewbie --run-extension chip8-decoder/chip8-decoder.hxe --extension-block 0:11 demo.ch8
+hiewbie --run-extension opcode-table/opcode-table.hxe --contribution decoder \
+    --extension-argument table=toy16.txt --offset 4 demo.toy
 hiewbie --run-extension banked-map/banked-map.hxe demo.bnk
 hiewbie --run-extension header-fields/header-fields.hxe demo.hdf
 hiewbie --run-extension tile-pixels/tile-pixels.hxe demo.pxt

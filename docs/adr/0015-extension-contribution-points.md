@@ -303,6 +303,82 @@ that no real file uses. The real ones are in `plugins/`:
 `crates/hiewbie-decoder-guest`, which walks the window, writes the records and
 keeps the limits, so a plugin has only its decode function.
 
+#### Configured decoders
+
+Some decoders cannot know their instruction set in advance. The meaning of a
+microcode word is in a profile of its machine (#742), and a user can describe a
+small machine in a table. A line of `decoder@2` names the file argument that
+the decoder needs (#745):
+
+```text
+decoder=table:Opcode table:8:1:32
+argument=table:file:Opcode table:
+config=table:table
+```
+
+`config=<decoder>:<argument>` follows the `argument=` lines. The argument has
+the kind `file` and is not optional. A decoder has one such line, and then no
+`cpu=`, `machine=`, `odd=` or `bundle=` line: the file selects what the first
+two select, and all instructions of a file have one size, so there are no
+bundles and no second encoding. An argument that only `config=` lines name
+does not need the import `hiewbie.argument`.
+
+The editor asks for the file, reads it once and calls
+`hiewbie_configure(length: i32, decoder: i32) -> i32` with its bytes as the
+input. The output is one of these:
+
+```text
+C 2 Toy 16
+<state>
+```
+
+```text
+E Line 5: the value has bits that are not in the mask
+```
+
+`C` has the bytes of a record, from 1 to the longest instruction of the
+`decoder=` line, and the name of what the file describes, 1 to 60 printable
+characters. All bytes after the line are the state, which the module defines.
+`E` has the reason in 1 to 200 printable characters and no state. The file and
+the state have at most 60 KiB each (`MAX_DECODER_CONFIG_BYTES`,
+`MAX_DECODER_STATE_BYTES`). The call has the fuel of an analysis, 200 million
+(`MAX_CONFIGURE_FUEL`), because it runs once. A refusal, a trap or an invalid
+reply changes nothing: the editor shows the reason and keeps the decoder and
+the file that it had. It does not stop the plugin.
+
+`hiewbie_decode` then has two more arguments, `hiewbie_decode(length: i32,
+address: i64, count: i32, decoder: i32, profile: i32, before: i32, order: i32,
+state: i32, first: i64) -> i32`. The window starts with the `state` bytes of the
+state, `before` is 0 and `first` is the number of the first record. Every
+instruction of the reply has the size of a record. Only the rest at the end of
+the bytes may be shorter, with the status `truncated`.
+
+Record 0 is at the cursor when the user gives the file, because a header can
+have any length and only the user knows where the words start. The host counts
+the records from there in both directions, but it does not decode in front of
+record 0: these bytes are data rows. A position inside a record also gives a
+data row, up to the next record, so an offset from Goto or Hex never moves the
+records. The file and the place of record 0 stay with the document until the
+user gives another file. When the plugin is loaded again, the host calls
+`hiewbie_configure` again with the kept file. Without a file the rows are data
+and say which file is missing.
+
+The state exists because every decode call runs in a fresh instance. The host
+could give the file to each call instead, but parsing 7 KiB of JSON took more
+than half of the fuel of a batch. A decoder that keeps its instance between
+calls was the other choice. Then a row could depend on the rows that the user
+looked at before.
+
+F6 and the reference list refuse these decoders, because nothing says which
+records are code. Record sizes that are not whole bytes, and instruction sets
+with several sizes, need a decoder of their own.
+
+`crates/hiewbie-decoder-guest` has this side too: `configured`, `refused` and
+`decode_records`. The providers are
+[`microcode`](../../plugins/microcode/README.md) and the example
+[`opcode-table`](../../examples/plugins/opcode-table/README.md). The host knows
+neither of the two file formats.
+
 ### Address map
 
 ```text
@@ -671,6 +747,9 @@ has the options of each point.
   without `--contribution decoder` they are still refused, with a message that
   names this command and Ctrl+A. With `--references` the command lists the
   places that refer to the address, as the reference list of the editor does.
+  `--extension-argument` gives the file of a `config=` line, and record 0 is at
+  the first row. JSON then has `configuration` with the name and the bytes of a
+  record.
 - `address-map` selects the module's space by name, applies `--bank SLOT:BANK`
   as Enter on a bank does, and prints the ranges, mirrors, slots, banks and
   vectors. `--address` gives the file offset of an address and a position
@@ -779,6 +858,9 @@ traps and timeouts.
 6. Headless contributions and the rows of `docs/extension-coverage.md`.
    Done in #874: `--contribution` runs the four example modules in the CLI
    tests and in `build/extension-check.sh`.
+7. Decoders that need a file of the user. Done in #745 with
+   [`microcode`](../../plugins/microcode/README.md) and
+   [`opcode-table`](../../examples/plugins/opcode-table/README.md).
 
 Each step runs its example natively on macOS, Linux, Windows and FreeBSD and in
 the browser, as the existing examples do.
