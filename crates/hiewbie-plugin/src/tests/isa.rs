@@ -7,7 +7,7 @@ use std::sync::Arc;
 use hiewbie_core::extensions::Artifact;
 use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{
-    ContributedName, CpuProfile, DecodeMode, DecodeStatus, DelaySlot,
+    ArmRevision, ContributedName, CpuProfile, DecodeMode, DecodeStatus, DelaySlot,
 };
 use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
@@ -34,6 +34,7 @@ const EBPF: &[u8] = include_bytes!("../../../../plugins/ebpf/ebpf.hxe");
 const EBC: &[u8] = include_bytes!("../../../../plugins/ebc/ebc.hxe");
 const MOS6502: &[u8] = include_bytes!("../../../../plugins/mos6502/mos6502.hxe");
 const GAMEBOY: &[u8] = include_bytes!("../../../../plugins/gameboy/gameboy.hxe");
+const GBA: &[u8] = include_bytes!("../../../../plugins/gba/gba.hxe");
 const IA64: &[u8] = include_bytes!("../../../../plugins/ia64/ia64.hxe");
 const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
 const Z80: &[u8] = include_bytes!("../../../../plugins/z80/z80.hxe");
@@ -219,6 +220,9 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (EBPF, "v4", &lddw, "#UD", 8),
         (MIPS, "mips64r6", &[0, 0, 0, 0x74], "#UD", 4),
         (GAMEBOY, "-", &[0xd3, 2], "#UD", 1),
+        // BLX of ARMv5T in A32 and Thumb code.
+        (GBA, "arm.-", &[0x33, 0xff, 0x2f, 0xe1], "#UD", 4),
+        (GBA, "thumb.-", &[0x98, 0x47], "#UD", 2),
         (MOS6502, "6502", &[0x80, 2], "#UD", 1),
         (MOS6502, "65c02", &[0x44, 2], "#UD", 2),
         // What only the decoder does not know.
@@ -244,6 +248,8 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (EBPF, "v4", &[0x95, 0], "#TRUNC", 2),
         (EBC, "vm1", &[4], "#TRUNC", 1),
         (GAMEBOY, "-", &[0xc3, 0], "#TRUNC", 2),
+        (GBA, "arm.-", &[0x2e, 0, 0], "#TRUNC", 3),
+        (GBA, "thumb.-", &[0, 0xf0], "#TRUNC", 2),
         (GAMEBOY, "-", &[0xcb], "#TRUNC", 1),
         (MOS6502, "6502", &[0x4c, 0], "#TRUNC", 2),
         (IA64, "ia64.itanium", &[0, 0, 0], "#TRUNC", 3),
@@ -2533,6 +2539,106 @@ fn a_reference_search_finds_z80_calls_branches_and_data() {
         hit(10, "Memory", 4),
         hit(14, "Branch", 2),
     ];
+    assert_eq!(references(&mut editor, 4096), found);
+}
+
+#[test]
+fn armv4t_instructions_have_the_text_of_objdump() {
+    let table = include_str!("../../../../tests/fixtures/armv4t-decode.tsv");
+    assert!(vectors_at(0x0800_0000, GBA, table) > 1_500);
+}
+
+/// The built-in decoder has an ARMv4T version of its own. Both know the same
+/// instructions, and BLX is one from ARMv5T on.
+#[test]
+fn the_gba_plugin_and_the_built_in_armv4t_version_know_the_same_instructions() {
+    const BASE: u64 = 0x0800_0000;
+    let table = include_str!("../../../../tests/fixtures/armv4t-decode.tsv");
+    let plugin = plugin(GBA);
+    for (cpu, mode) in [("arm.-", DecodeMode::Arm), ("thumb.-", DecodeMode::Thumb)] {
+        let bytes: Vec<u8> = table
+            .lines()
+            .filter_map(|line| line.strip_prefix(cpu)?.trim_start().split('\t').next())
+            .flat_map(|hex| {
+                (0..hex.len() / 2).map(|at| u8::from_str_radix(&hex[2 * at..2 * at + 2], 16))
+            })
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let mut contributed = raw(&plugin, bytes.clone(), BASE, cpu);
+        let mut built_in = raw(&plugin, bytes.clone(), BASE, cpu);
+        let version = Command::SetArmRevision(Some(ArmRevision::V4T));
+        for command in [Command::SetDecodeMode(Some(mode)), version] {
+            built_in.dispatch(command).unwrap();
+        }
+        let mut at = 0;
+        let mut branches = 0;
+        while at < bytes.len() as u64 {
+            let row = |editor: &mut Editor<MemorySource>| {
+                editor.dispatch(Command::Goto(FileOffset::new(at))).unwrap();
+                editor.code_rows(1).unwrap().remove(0).instruction
+            };
+            let (ours, known) = (row(&mut contributed), row(&mut built_in));
+            let place = format!("{cpu} {at:x}: {} / {}", ours.text, known.text);
+            assert_eq!(
+                ours.status == DecodeStatus::Decoded,
+                known.status == DecodeStatus::Decoded,
+                "{place}"
+            );
+            assert_eq!(ours.length, known.length, "{place}");
+            // The row of a plugin has only the targets that the file has.
+            if let Some(target) = ours.direct_branch {
+                let known = known.direct_branch.map(|target| target.address);
+                assert_eq!(Some(target.address), known, "{place}");
+                branches += 1;
+            }
+            at += ours.length as u64;
+        }
+        assert!(branches > 10, "{cpu}: {branches}");
+    }
+    let blx = |version| {
+        let mut editor = raw(&plugin, vec![0x33, 0xff, 0x2f, 0xe1], BASE, "arm.-");
+        for command in [
+            Command::SetDecodeMode(Some(DecodeMode::Arm)),
+            Command::SetArmRevision(Some(version)),
+        ] {
+            editor.dispatch(command).unwrap();
+        }
+        editor.code_rows(1).unwrap().remove(0).instruction
+    };
+    assert_ne!(blx(ArmRevision::V4T).status, DecodeStatus::Decoded);
+    assert_eq!(blx(ArmRevision::V5T).text, "blx r3");
+}
+
+#[test]
+fn a_reference_search_finds_arm_and_thumb_branches_and_data() {
+    let hit = |at: u64, kind: &str, length| (at, kind.to_owned(), length);
+    // BL, BEQ, LDR and ADR to the word at 14h.
+    let words = [
+        0xeb00_0003_u32,
+        0x0a00_0002,
+        0xe59f_0004,
+        0xe28f_0000,
+        0xe1a0_0000,
+        0,
+    ];
+    let code = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let mut editor = raw(&plugin(GBA), code, 0x300_0000, "arm.-");
+    let at = Command::Goto(FileOffset::new(0x14));
+    editor.dispatch(at).unwrap();
+    let found = vec![
+        hit(0, "Branch", 4),
+        hit(4, "Branch", 4),
+        hit(8, "Memory", 4),
+        hit(12, "Memory", 4),
+    ];
+    assert_eq!(references(&mut editor, 4096), found);
+
+    // The target of BL and B has no state bit in the address of the byte.
+    let code = [0xf000_u16, 0xf802, 0xe001, 0x4800, 0x46c0];
+    let code = code.iter().flat_map(|half| half.to_le_bytes()).collect();
+    let mut editor = raw(&plugin(GBA), code, 0x300_0000, "thumb.-");
+    editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+    let found = vec![hit(0, "Branch", 4), hit(6, "Memory", 2)];
     assert_eq!(references(&mut editor, 4096), found);
 }
 

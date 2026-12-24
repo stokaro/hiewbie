@@ -3629,6 +3629,7 @@ command line show the text of the plugin.
 | [`ebc`](../plugins/ebc/README.md) | EFI Byte Code, virtual machine 1.0 |
 | [`ebpf`](../plugins/ebpf/README.md) | eBPF versions 1 to 4 |
 | [`gameboy`](../plugins/gameboy/README.md) | Sharp SM83 of the Game Boy and Game Boy Color |
+| [`gba`](../plugins/gba/README.md) | ARMv4T of the Game Boy Advance, ARM and Thumb |
 | [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
 | [`mos6502`](../plugins/mos6502/README.md) | 6502, 6507, 6510, 65C02, R65C02 and W65C02S |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
@@ -3652,6 +3653,16 @@ the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the ba
 a call to 4000h to 7FFFh has no key. For a dump without a header choose
 `gameboy.sm83` in Ctrl+A and set the address of the first byte with F4, or use
 `--contribution decoder` with `--base`. The decoder has no CPU profiles.
+
+A Game Boy Advance cartridge has a header too. Code uses `gba.arm` with the cartridge
+at 08000000h, and Goto also takes the addresses of its mirrors at 0A000000h and
+0C000000h. For a multiboot image select 02000000h with F8, F6, with Shift+F8 or with
+`analysis.select-bank 0 1`. The key of `bx pc` leads from Thumb to ARM code; to read
+other Thumb code choose `gba.thumb` in Ctrl+A. For a dump without a header choose one of
+the two decoders and set the address of the first byte with F4. Without a terminal, use
+`--contribution decoder:arm` or `decoder:thumb` with `--entry`, `--address` or `--base`,
+and `--bank 0:1` for a multiboot image. The decoders know ARMv4T and have no CPU
+profiles.
 
 IA-64 packs three instructions into a bundle of 16 bytes with one address. Code
 shows the address in the first row of the bundle and joins its rows with a
@@ -5576,7 +5587,9 @@ when you invoke the command.
 
 For a Game Boy or Game Boy Color cartridge, install or load the
 [Game Boy plugin](../plugins/gameboy/README.md). F8 then shows the header with its
-checksums, F5 goes to the entry and F6 lists the banks.
+checksums, F5 goes to the entry and F6 lists the banks. The
+[Game Boy Advance plugin](../plugins/gba/README.md) does the same for a `.gba` file, and
+F6 selects the address of a multiboot image.
 
 F8 in Hex and Decode shows the header of an executable. For another file it can open
 an extension that knows the format. The manifest names the files by their bytes:
