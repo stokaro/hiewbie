@@ -216,6 +216,9 @@ const ELF64_ROWS: [Row; 11] = [
     (0x3e, 2, "String table index", NUMBER),
 ];
 
+/// The rows that F3 opens in the directory table of HIEW 8.63.
+const DIRECTORY_ROWS: [Row; 2] = [(0x00, 4, "RVA", NUMBER), (0x04, 4, "Size", NUMBER)];
+
 /// The Mach-O header list of HIEW 8.63 F3. It starts after the magic; only
 /// a 64-bit header has the reserved word.
 const MACHO_ROWS: [Row; 7] = [
@@ -401,6 +404,16 @@ pub fn header_fields(image: &Executable) -> Result<Vec<PeField>, Error> {
 /// The rows of one stored section header.
 pub fn section_fields(entry: FileOffset) -> Result<Vec<PeField>, Error> {
     rows(entry, &SECTION_ROWS)
+}
+
+/// The rows of data directory `index`.
+pub fn directory_fields(image: &Executable, index: usize) -> Result<Vec<PeField>, Error> {
+    let record = image
+        .pe_directories()
+        .find(|directory| directory.index == index)
+        .map(|directory| directory.record.offset)
+        .ok_or_else(|| Error::Analysis(format!("The PE header has no directory {index}")))?;
+    rows(record, &DIRECTORY_ROWS)
 }
 
 /// The rows of the DOS header editor for a header that starts at `start`.

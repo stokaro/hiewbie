@@ -4016,6 +4016,25 @@ place. The regressions are `dos_stub_list_matches_hiew_cells_at_80x25_and_100x35
 `dos_list_update_stages_one_undoable_edit_for_save` in the
 [cell tests](../crates/hiewbie/src/terminal/pe_edit_tests.rs).
 
+### H21-21
+
+**Pending.** F8 F10 opens HIEW's table of data directories with the same
+frame, rows, colors and keys: F3 Edit, F5 RVA and F7 Clear
+([#1311](https://github.com/stokaro/hiewbie/issues/1311)). The list that F3
+opens has HIEW's two rows, `RVA` and `Size`. Three things differ:
+
+- In HIEW, F9 in that list and F7 in the table write to the file at once.
+  Hiewbie puts the change into the edit, as [H21-12](#h21-12) approved for the
+  PE header list, and keeps the table open with
+  `Import directory staged | Close the header, then F9 saves`.
+- F2 Info opens a window with the place of the row, its target and what the
+  parser found there. HIEW has no key in this slot.
+- An optional header with room for more than 16 directories shows the later
+  rows as `#16` and up. HIEW shows the first 16.
+
+The regressions are the
+[directory tests](../crates/hiewbie/src/terminal/pe_directories_tests.rs).
+
 ## RAW-01
 
 **Decided by the owner on 2026-12-19: follow HIEW in the `hiew-8.63` profile.**

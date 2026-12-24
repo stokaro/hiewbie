@@ -27,7 +27,7 @@ use super::super::{
     AnalysisPreparation, Command, EntryColumn, FileAccess, FileOffset, Help, HelpTopic, KeyCode,
     KeyEvent, KeyModifiers, Ui, ViewMode, escaped_text, is_control_char,
 };
-use super::{AnalysisAction, AnalysisDialog, AnalysisPage};
+use super::{AnalysisAction, AnalysisDialog, AnalysisPage, pe_directories};
 use crate::settings::cursor::CaretMode;
 
 /// The header list on magenta, as HIEW 8.63 draws its HeaderEdit panel.
@@ -74,7 +74,7 @@ fn pressed(bindings: &[Binding<AnalysisAction>], key: KeyEvent) -> Option<Action
     }
 }
 
-const fn pe(action: Action) -> AnalysisAction {
+pub(super) const fn pe(action: Action) -> AnalysisAction {
     AnalysisAction::PeEdit(action)
 }
 
@@ -171,7 +171,7 @@ pub(super) fn section_bindings(
         ),
         edit(
             Binding::new(9, "Update", pe(Action::Update))
-                .documented("Stage the table; F9 in the view saves"),
+                .documented("Keep the table in the edit; F9 in the view saves"),
             (!changed).then_some("The section table has not changed"),
         ),
         edit(
@@ -193,6 +193,8 @@ pub(super) enum PeEdit {
     Header(Box<FieldList>),
     /// The DOS header list of OldHdr F3.
     Dos(Box<FieldList>),
+    /// The RVA and the size of the selected data directory.
+    Directory(Box<FieldList>),
     /// The ObjTbl working copy.
     Sections(Box<SectionEdit>),
 }
@@ -202,7 +204,7 @@ impl PeEdit {
     pub(super) fn overlay_bindings(&self) -> Option<&'static [Binding<AnalysisAction>]> {
         match self {
             Self::SummaryFlags => Some(&[]),
-            Self::Header(list) | Self::Dos(list) => Some(list.bindings()),
+            Self::Header(list) | Self::Dos(list) | Self::Directory(list) => Some(list.bindings()),
             Self::Sections(edit) => match &edit.sub {
                 None => None,
                 Some(SectionDialog::Record(_, list)) => Some(list.bindings()),
@@ -213,7 +215,7 @@ impl PeEdit {
 
     pub(super) fn help_topic(&self) -> HelpTopic {
         let list = match self {
-            Self::Header(list) | Self::Dos(list) => Some(list),
+            Self::Header(list) | Self::Dos(list) | Self::Directory(list) => Some(list),
             Self::Sections(edit) => match &edit.sub {
                 Some(SectionDialog::Record(_, list)) => Some(list),
                 _ => None,
@@ -237,7 +239,7 @@ impl PeEdit {
     /// The caret of an input field or the bits editor.
     pub(super) fn caret(&self) -> Option<CaretMode> {
         let list = match self {
-            Self::Header(list) | Self::Dos(list) => list,
+            Self::Header(list) | Self::Dos(list) | Self::Directory(list) => list,
             Self::Sections(edit) => match &edit.sub {
                 Some(SectionDialog::Shift(shift)) => {
                     return (!shift.invalid).then(|| shift.input.caret_mode());
@@ -1486,7 +1488,9 @@ pub(super) fn render_overlay(
     match &dialog.pe_edit {
         None => {}
         Some(PeEdit::SummaryFlags) => render_summary_flags(frame, area, image),
-        Some(PeEdit::Header(list) | PeEdit::Dos(list)) => list.render(frame, area),
+        Some(PeEdit::Header(list) | PeEdit::Dos(list) | PeEdit::Directory(list)) => {
+            list.render(frame, area);
+        }
         Some(PeEdit::Sections(edit)) => edit.render(frame, area, dialog.selected),
     }
 }
@@ -1502,6 +1506,13 @@ fn header_name(format: BinaryFormat) -> &'static str {
         BinaryFormat::Nlm | BinaryFormat::Lan | BinaryFormat::Dsk => "NetWare header",
         _ => "PE header",
     }
+}
+
+/// What the screen shows after a change is staged.
+#[derive(Clone, Copy)]
+enum Then {
+    View,
+    Window,
 }
 
 /// How the analysis key handler continues after a PE editor saw a key.
@@ -1631,6 +1642,10 @@ impl<S: ByteSource> Ui<S> {
             }
             return;
         }
+        if dialog.page == AnalysisPage::PeDirectories {
+            self.run_directory_action(dialog, action);
+            return;
+        }
         if dialog.page != AnalysisPage::Regions {
             return;
         }
@@ -1734,6 +1749,72 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// F3 opens the RVA and the size of the selected directory, F7 fills both
+    /// with zeros.
+    fn run_directory_action(&mut self, dialog: &mut AnalysisDialog, action: Action) {
+        let Some(index) = self
+            .editor
+            .executable()
+            .and_then(|image| image.pe_directories().nth(dialog.selected))
+            .map(|row| row.index)
+        else {
+            return;
+        };
+        let (fields, mut values) = match self.editor.pe_directory_values(index) {
+            Ok(read) => read,
+            Err(error) => {
+                self.notice(error.to_string());
+                return;
+            }
+        };
+        match action {
+            Action::Edit => {
+                let base = fields.first().map_or(0, |field| field.offset.get());
+                dialog.pe_edit = Some(PeEdit::Directory(Box::new(FieldList::new(
+                    fields, values, base,
+                ))));
+                self.file_access = FileAccess::Write;
+            }
+            Action::Clear => {
+                let review = fields
+                    .iter()
+                    .try_for_each(|field| values.set_value(*field, 0))
+                    .and_then(|()| values.review());
+                self.stage_directory(dialog, review);
+            }
+            _ => {}
+        }
+    }
+
+    /// Stage a changed directory and keep the table with its new values, as
+    /// HIEW 8.63 does after it writes them.
+    fn stage_directory(&mut self, dialog: &mut AnalysisDialog, review: Result<PeReview, Error>) {
+        dialog.pe_edit = None;
+        let selected = dialog.selected;
+        let name = self
+            .editor
+            .executable()
+            .and_then(|image| image.pe_directories().nth(selected))
+            .map(|row| pe_directories::name(row.index))
+            .unwrap_or_default();
+        let what = format!("{name} directory");
+        match review.and_then(|review| self.stage_pe_change(&review, &what, Then::Window)) {
+            Ok(true) => {
+                if self.cooperative_analysis && self.editor.analysis_preparation_needed(false) {
+                    self.analysis_canceled_generation = None;
+                    self.analysis_preparation =
+                        Some(AnalysisPreparation::Page(AnalysisPage::PeDirectories));
+                } else {
+                    self.editor.refresh_analysis();
+                    dialog.show_page(AnalysisPage::PeDirectories, self.editor.executable());
+                    dialog.selected = selected;
+                }
+            }
+            Ok(false) => {}
+            Err(error) => self.notice(error.to_string()),
+        }
+    }
+
     /// Route a key to the shown PE editor.
     pub(super) fn pe_edit_key(&mut self, dialog: &mut AnalysisDialog, key: KeyEvent) -> Flow {
         let screen = self.viewport_area;
@@ -1750,7 +1831,7 @@ impl<S: ByteSource> Ui<S> {
                 dialog.pe_edit = None;
                 Flow::Keep
             }
-            Some(PeEdit::Header(list) | PeEdit::Dos(list)) => {
+            Some(PeEdit::Header(list) | PeEdit::Dos(list) | PeEdit::Directory(list)) => {
                 if list.editor.is_none() && pressed(&LIST_BINDINGS, key) == Some(Action::Help) {
                     dialog.help =
                         Some(Help::new(HelpTopic::PeHeaderEdit).with_bindings(&LIST_BINDINGS));
@@ -1767,6 +1848,11 @@ impl<S: ByteSource> Ui<S> {
                     ListOutcome::Stay => Flow::Keep,
                     ListOutcome::Cancel => {
                         dialog.pe_edit = None;
+                        Flow::Keep
+                    }
+                    ListOutcome::Update if dialog.page == AnalysisPage::PeDirectories => {
+                        let review = list.values.review();
+                        self.stage_directory(dialog, review);
                         Flow::Keep
                     }
                     ListOutcome::Update => {
@@ -1921,7 +2007,7 @@ impl<S: ByteSource> Ui<S> {
         review: Result<PeReview, Error>,
         what: &str,
     ) -> Flow {
-        match review.and_then(|review| self.stage_pe_change(&review, what)) {
+        match review.and_then(|review| self.stage_pe_change(&review, what, Then::View)) {
             Ok(_) => Flow::Close,
             Err(error) => {
                 self.notice(error.to_string());
@@ -1959,7 +2045,8 @@ impl<S: ByteSource> Ui<S> {
         dialog: &mut AnalysisDialog,
         review: Result<PeReview, Error>,
     ) -> bool {
-        match review.and_then(|review| self.stage_pe_change(&review, "Section table")) {
+        match review.and_then(|review| self.stage_pe_change(&review, "Section table", Then::Window))
+        {
             Ok(_) => {
                 // HIEW 8.63 returns to the summary after an ObjTbl update.
                 dialog.show_page(AnalysisPage::Overview, None);
@@ -1984,7 +2071,12 @@ impl<S: ByteSource> Ui<S> {
     }
 
     /// Stage a reviewed PE change as an edit transaction, as a checksum repair does.
-    fn stage_pe_change(&mut self, review: &PeReview, what: &str) -> Result<bool, Error> {
+    fn stage_pe_change(
+        &mut self,
+        review: &PeReview,
+        what: &str,
+        then: Then,
+    ) -> Result<bool, Error> {
         let format: Option<BinaryFormat> = self.editor.executable().map(|image| image.format);
         let was_editing = self.editor.is_editing();
         let changed = self.editor.stage_pe_review(review)?;
@@ -1998,7 +2090,11 @@ impl<S: ByteSource> Ui<S> {
                 ViewMode::Hex | ViewMode::Code => EntryColumn::Hex,
             };
             self.file_access = FileAccess::Write;
-            self.notice(format!("{what} staged | F9 saves | Esc discards"));
+            self.notice(match then {
+                Then::View => format!("{what} staged | F9 saves | Esc discards"),
+                // F9 has its own function in a header window, or none.
+                Then::Window => format!("{what} staged | Close the header, then F9 saves"),
+            });
         }
         Ok(changed)
     }

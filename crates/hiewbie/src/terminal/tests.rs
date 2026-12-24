@@ -82,6 +82,8 @@ mod netware_inspection;
 mod open_alerts;
 #[path = "operand_offsets_tests.rs"]
 mod operand_offsets;
+#[path = "pe_directories_tests.rs"]
+mod pe_directories_ui;
 #[path = "pe_edit_tests.rs"]
 mod pe_edit_ui;
 #[path = "pe_exceptions_tests.rs"]
