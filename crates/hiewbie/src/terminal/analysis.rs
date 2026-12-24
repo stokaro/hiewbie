@@ -839,7 +839,7 @@ const DECODER_BINDINGS: [Binding<AnalysisAction>; 6] = [
     Binding::new(5, "ArmRev", AnalysisAction::Decoder(Setting::ArmRevision))
         .documented("Cycle the ARM instruction revision override"),
     Binding::new(6, "CPU", AnalysisAction::Decoder(Setting::Cpu))
-        .documented("Cycle CPU notes for the selected decoder"),
+        .documented("Cycle CPU notes, or enter the file that the decoder needs"),
 ];
 
 /// HIEW 8.63 TE ObjTbl keys.
