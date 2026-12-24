@@ -68,7 +68,8 @@ and a `0` in front of a letter, as in the data sheets: `MOVLW 55h`, `CALL 123h`,
   offset, which is inside a word.
 
 The reference search finds calls and jumps to a word, and pointers in data that
-hold its word address.
+hold its word address. **F6** in Names takes the distance in words while the list
+shows word addresses.
 
 The plugin does not assemble text, does not read Intel HEX files and does not
 decode configuration words. The names of the registers of each device are not

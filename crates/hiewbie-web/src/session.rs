@@ -7189,6 +7189,38 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_a_raw_8051_image_with_the_plugin() {
+        const MCS51: &[u8] = include_bytes!("../../../plugins/mcs51/mcs51.hxe");
+        let image = vec![0x02, 0, 0x30, 0x12, 0x12, 0x34, 0xd2, 0x90, 0x80, 0xfe];
+        let mut session = Session::new(MemorySource::new(image));
+        let architecture = r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"mcs51.8051"}}"#;
+        request(&mut session, architecture);
+        assert!(session.frame().request_failed);
+        session.register_extension(MCS51);
+        for command in [
+            r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0x100"}}"#,
+            architecture,
+            r#"{"action":"mode","mode":"decode"}"#,
+        ] {
+            request(&mut session, command);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{command}: {}", frame.status);
+        }
+        let text: Vec<String> = session
+            .frame()
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in ["LJMP 0030h", "LCALL 1234h", "SETB P1.0", "SJMP 0108h"] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_raw_65816_and_spc700_images_with_the_plugin() {
         const W65816: &[u8] = include_bytes!("../../../plugins/w65816/w65816.hxe");
         let image = vec![0xc2, 0x20, 0xa9, 0x34, 0x12, 0x3f, 0, 0x12, 0x2f, 0xf6];

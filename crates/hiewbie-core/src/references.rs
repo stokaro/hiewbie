@@ -612,7 +612,9 @@ impl ReferenceScan {
                     "the current location has no reference address",
                 ));
             }
-            target
+            // The bytes of one unit have one address for the user, so each of
+            // them asks for its references.
+            VirtualAddress::new(target.get() - target.get() % analysis.address_unit())
         };
         let (next, end) = match (&analysis.executable, dos_segment, com_program) {
             (_, _, Some(program)) => (

@@ -6805,6 +6805,36 @@ try {
     assert.deepEqual(await readFile(z80Fixture), z80Program);
     console.log("PASS: Chromium decoded a raw program as Z80 and 8080 code and followed its jump.");
 
+    // The image of `mcs51_program` in scripts/pty_smoke.py.
+    await writeFile(join(pluginDirectory, "mcs51.hxe"), await readFile(fileURLToPath(
+        new URL("../plugins/mcs51/mcs51.hxe", import.meta.url))));
+    const mcs51Fixture = join(directory, "firmware.bin");
+    const mcs51Program = Buffer.from("02200812003080FED290D2C8229012", "hex");
+    await writeFile(mcs51Fixture, mcs51Program);
+    await selectFile("#file", mcs51Fixture);
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"mcs51.8051"}'), "failed");
+    assert((await text('#dialog-form [role="alert"]')).includes("No loaded extension decodes mcs51.8051"));
+    await key("Escape");
+    await loadPlugin("mcs51.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("analysis.set-raw-base", '{"address":"0x2000"}'), "completed");
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"mcs51.8051"}'), "completed");
+    await mode("Decode");
+    // The call has no key, because the file has no byte at 0030h.
+    await poll("the 8051 rows", async () => {
+        const rows = await text("#viewport");
+        return /00002000: 022008 +1 +LJMP 2008h/.test(rows) && /00002003: 120030 +LCALL 0030h/.test(rows)
+            && rows.includes("SETB P1.0") && rows.includes("SETB 0C8h.0") && rows.includes("#TRUNC");
+    });
+    assert.equal(await runNamed("navigate.follow-branch", '{"index":1}'), "completed");
+    await waitPosition("0000000000000008");
+    assert.equal(await runNamed("navigate.return-branch"), "completed");
+    await waitPosition("0000000000000000");
+    assert.equal(await runNamed("analysis.set-cpu-profile", '{"profile":"mcs51.8051.8052"}'), "completed");
+    await poll("the 8052 rows", async () => (await text("#viewport")).includes("SETB CPRL2"));
+    assert.deepEqual(await readFile(mcs51Fixture), mcs51Program);
+    console.log("PASS: Chromium decoded a raw image as 8051 and 8052 code and followed its jump.");
+
     // The machine value and flags of an ELF file select the decoder of a
     // module and its CPU profile.
     await writeFile(join(pluginDirectory, "toy-machine.hxe"), await readFile(fileURLToPath(

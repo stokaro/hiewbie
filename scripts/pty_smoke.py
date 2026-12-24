@@ -11811,7 +11811,10 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
                 session.send(b"n", "Inspect the symbol tables", require_output=False)
                 session.wait_for_screen("Esc cancels", "the inspection showed no window")
                 session.send(ESC, "Cancel in the window", expect_output=b"pending")
-            session.send(b"n", "Inspect the symbol tables again", expect_output=b"sample")
+            # The whole table takes over a second in a debug build, and slower
+            # hosted runners need more than an ordinary action has.
+            session.send(b"n", "Inspect the symbol tables again", expect_output=b"sample",
+                         action_seconds=COMMIT_SECONDS)
             session.send(ESC, "Close Symbols")
             session.send(ESC, "Close the ELF header")
             session.send(F10, "Exit the unchanged file", expect_exit=True)
@@ -12183,6 +12186,57 @@ def z80_program(binary: Path, directory: Path) -> None:
         session.wait_for_screen("LDA         0103h", "The 8080 load did not decode")
         session.send(b"1", "Follow the jump of the 8080")
         session.wait_for_screen("↑.00000105: CD3412", "The 8080 jump did not land at 0105h")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+        session.expect_file(program)
+
+
+def mcs51_program(binary: Path, directory: Path) -> None:
+    """Choose the decoder, base and processor of an 8051 image, follow its code and return."""
+    # At 2000h: LJMP 2008h, LCALL 0030h outside the file, a jump to itself, two
+    # set bits, of which the second is in Timer 2 of the 8052, RET and a cut MOV.
+    program = bytes.fromhex("022008120030" "80fe" "d290" "d2c8" "22" "9012")
+    extensions = directory / "config" / "hiewbie" / "extensions"
+    extensions.mkdir(parents=True)
+    path = directory / "firmware.bin"
+    path.write_bytes(program)
+    environment = {"XDG_CONFIG_HOME": str(directory / "config")}
+    with PtySession(binary, path, "an 8051 image without the MCS-51 plugin",
+                    editor_environment=environment) as session:
+        session.send(b"\x01", "Open the decoder window")
+        screen = session.wait_for_screen("AArch64", "The decoder window did not open")
+        if any("mcs51" in row for row in screen.lines()):
+            session.fail("the decoder window offers the 8051 without its plugin")
+        session.send(ESC, "Close the decoder window")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+
+    package = Path(__file__).resolve().parents[1] / "plugins" / "mcs51" / "mcs51.hxe"
+    (extensions / "mcs51.hxe").write_bytes(package.read_bytes())
+    with PtySession(binary, path, "8051 code of a firmware image",
+                    editor_environment=environment) as session:
+        session.send(b"\x01", "Open the decoder window")
+        session.wait_for_screen("mcs51.8051", "The decoder window has no 8051")
+        session.send(b"7", "Select the 8051")
+        session.send(F4 + b"2000\r", "Set the address of the first byte")
+        session.send(b"\r", "Open Code")
+        session.wait_for_screen("LJMP        2008h --↓1", "The jump has no key")
+        session.wait_for_screen(".00002008: D290", "The rows have no 8051 addresses")
+        session.wait_for_screen("SETB        P1.0", "The bit has no name")
+        session.wait_for_screen("SETB        0C8h.0", "The 8051 has a Timer 2 bit name")
+        screen = session.wait_for_screen("#TRUNC", "The cut instruction is not marked")
+        rows = [row.rstrip() for row in screen.lines()]
+        # The file has no byte at 0030h, so the call has no key.
+        if not any(row.endswith("LCALL       0030h") for row in rows):
+            session.fail("the call outside the file has a key")
+        session.send(b"1", "Follow the jump")
+        session.wait_for_screen("↑.00002008: D290", "The jump did not land at 2008h")
+        session.send(b"\x7f", "Return to the jump")
+        session.wait_for_screen("↑.00002000: 022008", "Backspace did not return")
+        # The window opens on Auto. The processor goes from "off" over the 8051
+        # to the 8052.
+        session.send(b"\x01" + b"7cc\r", "Select the 8052")
+        session.wait_for_screen("SETB        CPRL2", "The 8052 has no Timer 2 bit name")
         session.send(ESC, "Exit", expect_exit=True)
         session.finish(check_shell=True)
         session.expect_file(program)
@@ -13617,6 +13671,8 @@ def main() -> int:
             print("PASS: an installed plugin shows its map and code on the first screen of a cartridge")
             z80_program(binary, root / "z80-program")
             print("PASS: Z80 and 8080 rows of a raw program at its base, the jump, return and a target outside the file")
+            mcs51_program(binary, root / "mcs51-program")
+            print("PASS: 8051 and 8052 rows of a raw image at its base, the jump, return and a target outside the file")
             nes_cartridge(binary, root / "nes-cartridge")
             print("PASS: NES header, bank selection, Code branches, CHR, pointer and exact asset saves")
             dos_far_navigation(binary, root / "dos-far")

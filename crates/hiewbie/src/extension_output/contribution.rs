@@ -712,9 +712,10 @@ fn decode(
         .dispatch(Command::SetMode(ViewMode::Code))
         .map_err(|error| error.to_string())?;
     // --offset .VA, the base and --address count in the units of the decoder,
-    // so Code has to use the decoder when they are read.
+    // so Code has to use the decoder when they are read. That also holds when
+    // the decoder that the file claims counts in other units.
     let unit = u64::from(architecture.unit);
-    if unit > 1 {
+    if unit > 1 || editor.address_unit() > 1 {
         let mode = DecodeMode::Contributed(architecture.name);
         editor
             .dispatch(Command::SetDecodeMode(Some(mode)))
@@ -832,7 +833,10 @@ fn decode(
         let (rows, end) = references(editor, (architecture.name, chosen), address / unit, count)?;
         (None, Some(rows), end)
     } else {
-        let (rows, end) = decode_run(
+        // A position without an address in an image shows its file offset, as
+        // in Code.
+        let unmapped = !mapped && contribution.address.is_none() && !editor.decode_context().raw;
+        let (mut rows, end) = decode_run(
             editor,
             module.plugin,
             (architecture, profile, setup.as_ref()),
@@ -840,6 +844,12 @@ fn decode(
             context,
             count,
         )?;
+        if unit > 1 && unmapped {
+            for row in &mut rows {
+                row.address.clone_from(&row.offset);
+                row.values.1 = row.values.0;
+            }
+        }
         (Some(rows), None, end)
     };
     let profile = profile.map(|index| &architecture.profiles[index]);

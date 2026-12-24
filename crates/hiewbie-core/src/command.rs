@@ -2922,10 +2922,11 @@ impl<S: ByteSource> Editor<S> {
         if expression.contains("@o") && expression.len() <= calculator::MAX_EXPRESSION_BYTES {
             self.refresh_analysis();
             let unit = self.typed_unit();
+            // A position without an address gives its file offset.
             self.analysis
                 .address_at(self.cursor)
                 .ok()
-                .map(|(address, _)| address.get() / unit)
+                .map(|(address, mapped)| address.get() / if mapped { unit } else { 1 })
         } else {
             None
         }

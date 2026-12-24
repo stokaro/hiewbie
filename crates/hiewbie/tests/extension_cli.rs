@@ -2933,6 +2933,44 @@ fn a_raw_z80_image_decodes_headless_with_the_chosen_processor() {
 }
 
 #[test]
+fn a_raw_8051_image_decodes_headless_with_the_chosen_processor() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let image = [
+        0x02, 0x12, 0x34, 0x11, 0x23, 0xd2, 0x90, 0xd2, 0xca, 0x80, 0xfe, 0xa5, 0x90,
+    ];
+    fs::write(root.join("demo.bin"), image).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/mcs51/mcs51.hxe");
+    for (options, expected) in [
+        (
+            &["--base", "100"][..],
+            "Decoder: Intel 8051 (mcs51.8051), 16-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 0100  021234  LJMP 1234h  -> jump 1234\n\
+             FO 0000000000000003 0103  1123    ACALL 0023h  -> call 0023\n\
+             FO 0000000000000005 0105  D290    SETB P1.0\n\
+             FO 0000000000000007 0107  D2CA    SETB 0C8h.2\n\
+             FO 0000000000000009 0109  80FE    SJMP 0109h  -> jump 0109\n\
+             FO 000000000000000B 010B  A5      #UD ; reserved\n\
+             FO 000000000000000C 010C  90      #TRUNC\n",
+        ),
+        (
+            &["--base", "100", "--cpu", "mcs51.8051.8052"],
+            "  SETB TR2\n",
+        ),
+    ] {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder"]);
+        arguments.extend(options);
+        arguments.push("demo.bin");
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+}
+
+#[test]
 fn a_gba_cartridge_has_its_code_addresses_and_header_headless() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
@@ -3090,8 +3128,51 @@ fn a_pic_image_decodes_headless_with_addresses_in_words() {
     let mut skip = [0xc123, 0xf456].repeat(63);
     skip.extend([0xa080, 0xef00, 0xf000]);
     fs::write(root.join("skip.bin"), words(&skip)).unwrap();
+    // An image of code at 10100h, which its header does not cover.
+    let header = isa_images::Header {
+        machine: 204,
+        wide: false,
+        big: false,
+        flags: 0,
+    };
+    let mut image = isa_images::elf(header, &[0; 16]);
+    image.extend([0; 8]);
+    fs::write(root.join("pic.elf"), image).unwrap();
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/pic/pic.hxe");
+    // A copy that claims the image for p16, and whose p18 counts bytes.
+    let artifact = fs::read(&plugin).unwrap();
+    let manifest = Artifact::parse(&artifact)
+        .unwrap()
+        .manifest()
+        .replace("unit=p16:2\n", "machine=p16:elf:204\nunit=p16:2\n")
+        .replace("unit=p18:2\n", "");
+    fs::write(root.join("mixed.hxe"), repack(&manifest, &artifact)).unwrap();
+    let arguments = ["--run-extension", "mixed.hxe", "--contribution"];
+    let mut arguments = arguments.to_vec();
+    arguments.extend([
+        "decoder:p18",
+        "--offset",
+        ".10104",
+        "--count",
+        "1",
+        "pic.elf",
+    ]);
+    let output = invoke(root, &arguments);
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("FO 0000000000000104 10104  "), "{text}");
     for (options, file, expected) in [
+        // Bytes without an address show their offset, and code shows words.
+        (
+            &["--arch", "pic.p18", "--offset", "110", "--count", "2"][..],
+            "pic.elf",
+            "FO 0000000000000112 00112  ",
+        ),
+        (
+            &["--arch", "pic.p18", "--offset", ".8082", "--count", "1"],
+            "pic.elf",
+            "FO 0000000000000104 08082  ",
+        ),
         (
             &["--arch", "pic.p16"][..],
             "mid.hex",

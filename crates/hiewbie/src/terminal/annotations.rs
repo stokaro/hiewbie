@@ -556,7 +556,11 @@ impl<S: ByteSource> Ui<S> {
                         self.editor.presentation_address(FileOffset::new(offset))
                     }
                     Some(offset) => (i128::from(offset), false),
-                    None => (i128::from(entry.anchor.address), true),
+                    None => {
+                        let address = entry.anchor.address;
+                        let shown = self.editor.unit_address(address, true);
+                        (i128::from(shown.unwrap_or(address)), true)
+                    }
                 };
                 Some(NameRow {
                     id: entry.id,
@@ -607,6 +611,15 @@ impl<S: ByteSource> Ui<S> {
             rows.push(("C++", undecorated_name(&name.text).unwrap_or_default()));
         }
         SymbolInfo::new(title, rows)
+    }
+
+    /// Bytes of one address of the list, which Shift counts in: a `unit=`
+    /// decoder shows words.
+    fn names_unit(&self, local: bool) -> i64 {
+        let shown =
+            self.editor.display_base().delta() == 0 && self.editor.unit_address(0, local).is_some();
+        let unit = if shown { self.editor.address_unit() } else { 1 };
+        i64::try_from(unit).unwrap_or(1)
     }
 
     /// Whether Names shows local addresses, so that F3 sorts and F6 shifts them.
@@ -1205,8 +1218,10 @@ impl<S: ByteSource> Ui<S> {
             }
             ListPrompt::Shift { input, from } if enter => {
                 let local = self.names_local();
+                let unit = self.names_unit(local);
                 let rows = self.name_rows();
-                Some(match parse_distance(&input.text()) {
+                let distance = parse_distance(&input.text()).and_then(|d| d.checked_mul(unit));
+                Some(match distance {
                     None => ListPrompt::Message("Invalid number".into()),
                     Some(delta) => match self.editor.shift_annotation_texts(delta, local, from) {
                         Ok(count) => {

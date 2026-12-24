@@ -264,7 +264,8 @@ values of that set, so a loaded RISC-V plugin also decodes raw RISC-V code.
 
 Some processors address their program memory in words. The data sheets and the
 tools of the PIC16 name a place by its word, and a binary dump has two bytes for
-each word (#990). A plugin declares that with a line after the `bundle=` lines:
+each word (#990). A plugin declares that with a line after the `bundle=` and
+`context=` lines:
 
 ```text
 decoder=p16:PIC10/12/16:2:2:15
@@ -286,7 +287,11 @@ the raw base and Goto `.ADDR`. A data pointer that the reference search looks fo
 holds the address in units, as the program does. File offsets, the Hex and Text
 views and the addresses of extension screens and of maps stay bytes. Hex and Text
 of an image show its byte addresses, so there Goto `.ADDR` reads bytes; a raw
-file has no other addresses, so it reads units in every view.
+file has no other addresses, so it reads units in every view. A position of an
+image without an address shows its file offset, also in the headless listing.
+The distance of a Names shift counts what the list shows. The lists of an address
+map stay in bytes, while Code with a unit decoder that the user chose over a map
+shows and takes units, as for an image.
 
 A decoder with a `unit=` line has no `bundle=` or `config=` line, and no
 `code=` line of a map names it, because a map counts and shows bytes.

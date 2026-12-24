@@ -5590,8 +5590,11 @@ fn code_of_a_pic_shows_word_addresses_and_follows_calls_and_branches() {
         let code = screen(&mut ui, width, height);
         assert!(code.lines().next().unwrap().contains(".00000005"), "{code}");
         key(&mut ui, KeyCode::Backspace);
-        // The list of references names the word, and its GOTO.
+        // The list of references names the word, and its GOTO, from either of
+        // its bytes.
         key(&mut ui, KeyCode::Down);
+        key(&mut ui, KeyCode::Right);
+        assert_eq!(ui.editor.cursor().get(), 3);
         ui.dispatch(Command::OpenReferenceList {
             scope: None,
             raw_pointers: None,
@@ -5604,6 +5607,7 @@ fn code_of_a_pic_shows_word_addresses_and_follows_calls_and_branches() {
             assert!(list.contains(marker), "missing {marker}: {list}");
         }
         key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Left);
         key(&mut ui, KeyCode::Up);
         // The base of the first byte is a word address too.
         control(&mut ui, KeyCode::Char('a'));
@@ -5689,7 +5693,7 @@ fn a_pic_goto_and_names_count_words_only_where_the_views_do() {
         ui.editor.cursor().get()
     };
     // A raw file has only the addresses of the decoder, so Goto reads words in
-    // Hex too, and Names shifts by offsets as for any raw file.
+    // Hex too, and Names shifts by the words that it lists.
     let mut ui = with_decoder(&[0; 16], "plugins/pic/pic.hxe", 0);
     control(&mut ui, KeyCode::Char('a'));
     key(&mut ui, KeyCode::Char('7'));
@@ -5702,7 +5706,7 @@ fn a_pic_goto_and_names_count_words_only_where_the_views_do() {
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::F(12));
     key(&mut ui, KeyCode::F(6));
-    key(&mut ui, KeyCode::Char('2'));
+    key(&mut ui, KeyCode::Char('1'));
     key(&mut ui, KeyCode::Enter);
     let names = screen(&mut ui, 80, 25);
     assert!(names.contains("1 names has been shifted"), "{names}");
@@ -5719,7 +5723,12 @@ fn a_pic_goto_and_names_count_words_only_where_the_views_do() {
         big: false,
         flags: 0,
     };
-    let image = images::elf(header, &[0; 16]);
+    // The bytes behind the segment have no address.
+    let mut image = images::elf(header, &[0; 16]);
+    // The segment has 1024 bytes in memory, the rest of them without a byte.
+    image[72..76].copy_from_slice(&0x400_u32.to_le_bytes());
+    let unmapped = image.len() as u64;
+    image.extend([0; 8]);
     let mut ui = with_decoder(&image, "plugins/pic/pic.hxe", images::ELF_OFFSET);
     control(&mut ui, KeyCode::Char('a'));
     key(&mut ui, KeyCode::Char('8'));
@@ -5731,6 +5740,40 @@ fn a_pic_goto_and_names_count_words_only_where_the_views_do() {
     let hex = screen(&mut ui, 80, 25);
     assert!(hex.lines().next().unwrap().contains(".00010104"), "{hex}");
     assert_eq!(goto(&mut ui, ".10108"), images::ELF_OFFSET + 8);
+
+    // @o counts words where the view does, and a position of the image without
+    // an address gives its file offset.
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    assert_eq!(ui.editor.calculate("@o", 0).unwrap(), 0x8084);
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(unmapped)))
+        .unwrap();
+    assert_eq!(ui.editor.calculate("@o", 0).unwrap(), unmapped);
+
+    // Names shifts an image by words too, and an entry that leaves the bytes of
+    // the file keeps a word address.
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(images::ELF_OFFSET)))
+        .unwrap();
+    key(&mut ui, KeyCode::Char(';'));
+    key(&mut ui, KeyCode::Char('x'));
+    key(&mut ui, KeyCode::Enter);
+    for (distance, listed) in [("1", ".00008081 ;x"), ("7F", ".00008100 ;[virtual] x")] {
+        key(&mut ui, KeyCode::F(12));
+        key(&mut ui, KeyCode::F(6));
+        for digit in distance.chars() {
+            key(&mut ui, KeyCode::Char(digit));
+        }
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::Esc);
+        key(&mut ui, KeyCode::F(12));
+        let names = screen(&mut ui, 80, 25);
+        assert!(names.contains(listed), "{listed}: {names}");
+        key(&mut ui, KeyCode::Esc);
+    }
 }
 
 #[test]
@@ -5742,6 +5785,73 @@ fn a_pic_architecture_needs_its_plugin() {
     control(&mut ui, KeyCode::Char('a'));
     let picker = screen(&mut ui, 80, 25);
     assert!(!picker.contains("pic."), "{picker}");
+}
+
+#[test]
+fn code_of_an_8051_shows_its_rows_and_follows_calls_and_branches() {
+    // The reset vector, a call of a place outside the file, a jump to itself,
+    // names of registers and bits, a call, the jump through A and DPTR, the
+    // reserved opcode, loops and a cut instruction.
+    let image = [
+        0x02, 0, 8, 0x12, 0x30, 0, 0x80, 0xfe, 0xd2, 0x90, 0x75, 0xd0, 0x18, 0x90, 0, 0x1f, 0xe5,
+        0xe0, 0x20, 0xe7, 0xf3, 0x11, 0x1a, 0x73, 0xa5, 0x22, 0xb4, 5, 0xfd, 0xd8, 0xfe, 0x92,
+        0xd7, 0xc2, 0x8c, 0x22, 2,
+    ];
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/mcs51/mcs51.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        let picker = screen(&mut ui, width, height);
+        assert!(picker.contains("mcs51.8051"), "{picker}");
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        let code = screen(&mut ui, width, height);
+        // The title has the name of the decoder.
+        let title = code.lines().next().unwrap();
+        assert!(title.contains(" 8051 "), "{title}");
+        for row in [
+            "LJMP        0008h --↓1",
+            // The file has no byte at 3000h.
+            " LCALL       3000h",
+            "2SJMP        0006h --↑2",
+            "1SETB        P1.0",
+            " MOV         PSW,#18h",
+            " MOV         DPTR,#001Fh",
+            " MOV         A,ACC",
+            " JB          ACC.7,0008h --↑1",
+            " ACALL       001Ah --↓3",
+            " JMP         @A+DPTR",
+            " #UD ; reserved",
+            "3CJNE        A,#05h,001Ah --↑3",
+            "4DJNZ        R0,001Dh --↑4",
+            " MOV         CY,C",
+            " CLR         TR0",
+            " #TRUNC",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        for (label, target) in [('1', 8), ('3', 0x1a)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), target, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+    }
+}
+
+#[test]
+fn the_8051_is_not_offered_without_its_plugin() {
+    let mut ui = ui(&[0x02, 0, 8]);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    control(&mut ui, KeyCode::Char('a'));
+    let picker = screen(&mut ui, 80, 25);
+    assert!(picker.contains("AArch64"), "{picker}");
+    assert!(!picker.contains("mcs51"), "{picker}");
+    assert!(ui.editor.contributed_architectures().is_empty());
 }
 
 #[test]

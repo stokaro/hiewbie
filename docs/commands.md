@@ -3651,13 +3651,15 @@ command line show the text of the plugin.
 | [`superh`](../plugins/superh/README.md) | SuperH SH-1 to SH-4A, SH-2A and the DSP models |
 | [`w65816`](../plugins/w65816/README.md) | WDC 65C816 and Sony SPC700 |
 | [`z80`](../plugins/z80/README.md) | Zilog Z80, Intel 8080 and 8085 |
+| [`mcs51`](../plugins/mcs51/README.md) | Intel 8051 and 8052 (MCS-51) |
 
-No header names a processor of the 6502, Z80 or 8080 family, a 65C816 or an SPC700,
-so their decoders never start by themselves. Choose `mos6502.mos6502`, `z80.z80`,
-`z80.8080`, `w65816.w65816` or `w65816.spc700` in Ctrl+A, the processor with C and the
-address of the first byte with F4. A ROM of a Z80 usually starts at 0, and a CP/M `.COM`
-program at 100. Without a terminal, use `--contribution decoder` with `--base` and
-`--arch` or `--cpu`. A target outside the address space or outside the file has no key.
+The `mos6502`, `z80`, `w65816` and `mcs51` plugins read no file header, so their
+decoders never start by themselves. Choose `mos6502.mos6502`, `z80.z80`,
+`z80.8080`, `w65816.w65816`, `w65816.spc700` or `mcs51.8051` in Ctrl+A, the processor
+with C and the address of the first byte with F4. A ROM of a Z80 and an 8051 image
+usually start at 0, and a CP/M `.COM` program at 100. Without a terminal, use
+`--contribution decoder` with `--base` and `--arch` or `--cpu`. A target outside the
+address space or outside the file has no key.
 
 An address of the 65C816 has 24 bits: `18000` is 8000h in bank 1. Its flags M and X
 give immediate operands 8 or 16 bits, so C selects these widths: M8 X8, M8 X16, M16 X8
