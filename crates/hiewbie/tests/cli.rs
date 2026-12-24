@@ -189,5 +189,5 @@ fn dump_handles_native_filename_bytes_and_escapes_error_paths() {
     let result = invoke(&["--dump".as_ref(), path.as_os_str()]);
     assert!(!result.status.success());
     assert!(!result.stderr.contains(&0x1B));
-    assert!(String::from_utf8_lossy(&result.stderr).contains("\\u{1b}"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains(r"\x1B"));
 }

@@ -580,6 +580,18 @@ percentage means the same with and without a Base. `+10%` and `-10%` count from
 the cursor in both. The regression is
 [`a_goto_percentage_is_a_share_of_the_file_with_a_base`](../crates/hiewbie-core/src/tests.rs).
 
+### H01-05
+
+**Pending.** For [#1255](https://github.com/stokaro/hiewbie/issues/1255) the
+owner asked on 2026-12-24 for navigation by every name of an address. Press F5
+in a DLL with the export `Zeta` and type its name. The field of HIEW 8.63 takes
+only the characters of an address, so it shows `ea` and Enter goes to EAh.
+Hiewbie goes to the address of the name. An address wins over a name, so `Add`
+is offset ADDh and `"Add"` in double quotes is the name. A name of the user
+comes first, then an export, another symbol and an import. The use of F5 and of
+the quotes is what needs a decision. The regression is
+[`goto_finds_every_name_of_an_address_and_names_of_the_user_first`](../crates/hiewbie/src/terminal/file_text_tests.rs).
+
 ## FK function-key sweep
 
 The [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json)
@@ -1852,7 +1864,7 @@ for every architecture. HIEW 8.63 differs in each of them.
 | Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file; each key stands next to its address | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
 | x64 operand with file offsets | Offset of the instruction plus the displacement | File offset of the data, or the virtual address with `VA` | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
 | Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | The name is accepted; the rest is [#1254](https://github.com/stokaro/hiewbie/issues/1254) |
-| Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | [#1255](https://github.com/stokaro/hiewbie/issues/1255) |
+| Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | Done in [#1255](https://github.com/stokaro/hiewbie/issues/1255); see below |
 | Several export names for one address | The last name in the table, or the name of another function | The first name in lexical order | Done |
 
 The marks for bytes that are not an instruction are the same for every decoder,
@@ -1909,6 +1921,21 @@ its operands are virtual addresses.
 [`operands_show_the_file_offset_of_their_data_beside_file_offsets`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
 and
 [`a_plugin_operand_shows_the_file_offset_of_its_data`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
+check it.
+
+A name or another string from a file has one text in every list, header window,
+prompt and command-line output, and in the browser. Printable UTF-8 stays as it
+is and a backslash is doubled. Each byte of anything else is `\x` and two hex
+digits: control characters, bytes that are not UTF-8, and characters that change
+the direction of text. The bytes `ctl 01 80 name` give `ctl\x01\x80name`, where
+HIEW 8.63 draws `ctl☺Çname`. The bytes can be read back from the text, and
+filters, Goto and copied text use the same form. A section name that needs more
+than the eight cells of its column ends in `►`. The PE field editor keeps the
+characters of HIEW while a name is typed. The labels of opened files follow the
+same rule, but a Windows path keeps its single backslashes.
+[`every_format_shows_the_bytes_of_a_name_and_goto_finds_it`](../crates/hiewbie/src/terminal/file_text_tests.rs)
+and
+[`the_export_list_its_mask_and_info_use_the_text_of_the_name`](../crates/hiewbie/src/terminal/file_text_tests.rs)
 check it.
 
 ## EXT-01

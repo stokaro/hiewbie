@@ -1501,7 +1501,7 @@ fn malformed_te_explains_raw_fallback_and_saved_fields_refresh_in_dialog() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::Char('t'));
     let output = screen(&mut ui, 100, 28);
-    assert!(output.contains(".text"));
+    assert!(output.contains(r"\x1Btext"));
     assert!(!output.contains('\x1b'));
     key(&mut ui, KeyCode::Esc);
     te::put16(&mut original, 6, 39);

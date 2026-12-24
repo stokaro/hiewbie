@@ -1088,7 +1088,7 @@ fn h25_reopening_uses_the_native_path_and_only_escapes_its_display_label() {
     let cases = [
         (OsString::from("ширина-界.bin"), "ширина-界.bin"),
         #[cfg(unix)]
-        (OsString::from("test-\u{1b}.bin"), r"test-\u{1b}.bin"),
+        (OsString::from("test-\u{1b}.bin"), r"test-\x1B.bin"),
         #[cfg(all(unix, not(target_os = "macos")))]
         {
             use std::os::unix::ffi::OsStringExt;

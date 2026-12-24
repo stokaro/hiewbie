@@ -1,4 +1,5 @@
 use super::{read_part, row};
+use crate::file_text;
 use crate::formats::{Executable, FormatError, VirtualAddress};
 use crate::symbols::macho::{Metadata, N_EXT, N_PBUD, N_STAB, N_TYPE, N_UNDF, import_library};
 use crate::symbols::{
@@ -354,7 +355,7 @@ fn name_step<S: ByteSource>(
     *budget -= count;
     if let Some(nul) = chunk[..count].iter().position(|byte| *byte == 0) {
         bytes.extend_from_slice(&chunk[..nul]);
-        return Ok(Some(String::from_utf8_lossy(bytes).into_owned()));
+        return Ok(Some(file_text(bytes)));
     }
     bytes.extend_from_slice(&chunk[..count]);
     Ok(None)

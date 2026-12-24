@@ -4,6 +4,7 @@ use super::{
     ByteSource, Executable, FileOffset, FileRange, FormatError, Reader, StructureKind,
     StructureRecord, StructureStatus,
 };
+use crate::file_text;
 use crate::formats::{MAX_FORMAT_RECORDS, PointerRelocation, RelocatedValue, VirtualAddress};
 use crate::symbols::{Symbol, SymbolKind, SymbolTarget};
 
@@ -52,7 +53,7 @@ impl Table {
         if name.contains(&0) {
             return Err(reader.invalid("NetWare loader name contains NUL", at));
         }
-        Ok(String::from_utf8_lossy(name).into_owned())
+        Ok(file_text(name))
     }
 
     fn check_words(

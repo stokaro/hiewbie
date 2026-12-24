@@ -1,5 +1,6 @@
 //! Static loader metadata from PT_DYNAMIC and file-backed PT_LOAD ranges.
 
+use crate::file_text;
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -138,7 +139,7 @@ impl Strings {
         index: u64,
         record: u64,
     ) -> Result<String, FormatError> {
-        Ok(String::from_utf8_lossy(&self.raw(reader, index, record)?).into_owned())
+        Ok(file_text(&self.raw(reader, index, record)?))
     }
 
     fn raw<S: ByteSource>(
@@ -366,7 +367,7 @@ pub(super) fn parse<S: ByteSource>(
         let Some((entry, symbol_name)) = entry else {
             continue;
         };
-        let symbol_name = String::from_utf8_lossy(&symbol_name).into_owned();
+        let symbol_name = file_text(&symbol_name);
         let external = matches!(entry.binding, 1 | 2 | 10);
         let kind = if entry.section == 0 && external {
             SymbolKind::Import

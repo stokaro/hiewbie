@@ -154,48 +154,29 @@ pub(crate) fn printable(byte: u8) -> char {
 
 /// Untrusted filenames and I/O errors must never become terminal instructions.
 pub(crate) fn escaped_text(text: &str) -> String {
-    escape_characters(text, false)
+    hiewbie_core::printable_text(text).into_owned()
 }
 
-fn escape_characters(text: &str, escape_backslash: bool) -> String {
-    let mut result = String::with_capacity(text.len());
-    for character in text.chars() {
-        if unsafe_terminal_character(character) || (escape_backslash && character == '\\') {
-            result.extend(character.escape_default());
-        } else {
-            result.push(character);
-        }
-    }
-    result
-}
-
+#[cfg(unix)]
 fn escaped_native_name(name: &OsStr) -> String {
-    if let Some(text) = name.to_str() {
-        return escape_characters(text, cfg!(unix));
-    }
+    use std::os::unix::ffi::OsStrExt;
+    hiewbie_core::file_text(name.as_bytes())
+}
 
+/// A Windows path has backslashes of its own, so they stay single.
+#[cfg(windows)]
+fn escaped_native_name(name: &OsStr) -> String {
     use std::fmt::Write as _;
+    use std::os::windows::ffi::OsStrExt;
+
     let mut result = String::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        for chunk in name.as_bytes().utf8_chunks() {
-            result.push_str(&escape_characters(chunk.valid(), true));
-            for byte in chunk.invalid() {
-                let _ = write!(result, "\\x{byte:02X}");
+    for character in char::decode_utf16(name.encode_wide()) {
+        match character {
+            Ok(character) => {
+                result.push_str(&escaped_text(character.encode_utf8(&mut [0; 4])));
             }
-        }
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        for character in char::decode_utf16(name.encode_wide()) {
-            match character {
-                Ok(ch) if unsafe_terminal_character(ch) => result.extend(ch.escape_default()),
-                Ok(ch) => result.push(ch),
-                Err(error) => {
-                    let _ = write!(result, "\\u{{{:04X}}}", error.unpaired_surrogate());
-                }
+            Err(error) => {
+                let _ = write!(result, "\\u{{{:04X}}}", error.unpaired_surrogate());
             }
         }
     }

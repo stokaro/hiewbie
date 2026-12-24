@@ -1931,6 +1931,10 @@ const GOTO_INPUT: &[Entry] = &[
         "50%",
         "Go to this share of the file. + and - count from the cursor",
     ),
+    key(
+        "Name",
+        "Go to a name of the file or your own. Quote \"Add\"",
+    ),
     key("Escape", "Keep the current position"),
 ];
 

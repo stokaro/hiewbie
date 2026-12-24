@@ -2,6 +2,7 @@
 
 use super::{LE, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at};
 use crate::ByteSource;
+use crate::file_text;
 use crate::formats::{Executable, FormatError, VirtualAddress};
 use crate::symbols::CoffAuxiliary;
 
@@ -176,7 +177,7 @@ fn symbol_name<S: ByteSource>(
         reader.c_string(strings + offset, strings + size)?
     } else {
         let end = fields[..8].iter().position(|byte| *byte == 0).unwrap_or(8);
-        String::from_utf8_lossy(&fields[..end]).into_owned()
+        file_text(&fields[..end])
     };
     if name.is_empty() {
         return Err(reader.invalid("empty PE COFF symbol name", at));
@@ -196,7 +197,7 @@ fn auxiliary_detail(
     if class == 103 && name == ".file" {
         if position == 0 {
             let name = group.split(|&byte| byte == 0).next().unwrap_or_default();
-            return format!("File name: {}", String::from_utf8_lossy(name));
+            return format!("File name: {}", file_text(name));
         }
         return "File name continuation".into();
     }

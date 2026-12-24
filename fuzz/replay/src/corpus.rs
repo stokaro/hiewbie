@@ -679,13 +679,13 @@ pub fn seeds() -> Vec<Seed> {
     huge[0x86..0x88].fill(0xff);
     huge[0x3c..0x40].fill(0xff);
     add(Target::FormatsSymbols, "huge-pe-count-and-offset", huge);
-    let mut lossy = symbol_fixture::pe64();
-    lossy.resize(0xc00, 0);
-    put32(&mut lossy, 0x190, 0xa00);
-    put32(&mut lossy, 0x198, 0xa00);
-    put32(&mut lossy, 0x450, 0x1400);
-    lossy[0x600..0xb78].fill(0xff);
-    add(Target::FormatsSymbols, "lossy-export-name", lossy);
+    let mut invalid = symbol_fixture::pe64();
+    invalid.resize(0xc00, 0);
+    put32(&mut invalid, 0x190, 0xa00);
+    put32(&mut invalid, 0x198, 0xa00);
+    put32(&mut invalid, 0x450, 0x1400);
+    invalid[0x600..0xb78].fill(0xff);
+    add(Target::FormatsSymbols, "invalid-text-export-name", invalid);
     let instructions = [
         0x90, 0xeb, 0xfe, 0x66, 0x0f, 0x0b, 0xff, 0xc3, 0x00, 0x00, 0xa0, 0xe1, 0x00, 0xbf, 0x1f,
         0x20, 0x03, 0xd5,
@@ -1097,15 +1097,15 @@ mod tests {
     }
 
     #[test]
-    fn lossy_seed_reaches_an_expanded_symbol_name() {
+    fn seed_with_invalid_text_reaches_an_expanded_symbol_name() {
         let seed = super::seeds()
             .into_iter()
-            .find(|seed| seed.name == "lossy-export-name")
+            .find(|seed| seed.name == "invalid-text-export-name")
             .unwrap();
         let mut document = Document::new(MemorySource::new(seed.bytes));
         let image = formats::inspect(&mut document, None).unwrap().unwrap();
         let symbols = symbols::inspect(&mut document, &image).unwrap();
-        let expected = "\u{fffd}".repeat(1400);
+        let expected = r"\xFF".repeat(1400);
         assert!(expected.len() > symbols::MAX_SYMBOL_NAME_BYTES);
         assert!(symbols.entries.iter().any(|symbol| symbol.name == expected));
     }

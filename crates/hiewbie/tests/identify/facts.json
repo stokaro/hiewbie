@@ -147,7 +147,7 @@
         "new_header": "0x80",
         "timestamp": "2023-11-14 22:13:20 UTC",
         "debug": [
-          "PDB C:\\build\\sample.pdb"
+          "PDB C:\\\\build\\\\sample.pdb"
         ],
         "build_id": "04030201-0605-0807-090A-0B0C0D0E0F10, age 3",
         "imports": 2,
@@ -201,7 +201,7 @@
         "new_header": "0x80",
         "timestamp": "2023-11-14 22:13:20 UTC",
         "debug": [
-          "PDB C:\\build\\sample.pdb"
+          "PDB C:\\\\build\\\\sample.pdb"
         ],
         "build_id": "04030201-0605-0807-090A-0B0C0D0E0F10, age 3",
         "signature": "certificate table of 24 bytes, not verified",

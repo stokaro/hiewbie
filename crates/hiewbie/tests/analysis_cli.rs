@@ -783,7 +783,7 @@ fn executable_metadata_and_error_messages_do_not_inject_terminal_controls() {
     bytes[0xf8..0x100].copy_from_slice(b"\x1b[31m\n\r\0");
     fs::write(&path, bytes).unwrap();
     let headers = text(&invoke(&path, &["--headers"]));
-    assert!(headers.contains(".[31m.."));
+    assert!(headers.contains(r"\x1B[31m\x0A\x0D"));
     let output = Command::new(env!("CARGO_BIN_EXE_hiewbie"))
         .args([OsStr::new("--arch=\x1b[31m"), path.as_os_str()])
         .output()

@@ -3,6 +3,7 @@
 
 use super::{DT_NEEDED, DT_SYMTAB, DynamicTable, DynamicTag, mapped_loader, read_strings, recover};
 use crate::ByteSource;
+use crate::file_text;
 use crate::formats::elf::DynamicMetadata;
 use crate::formats::elf::dynamic::{MAX_DYNAMIC_TAGS, word};
 use crate::formats::elf::sections::Section;
@@ -47,7 +48,7 @@ fn interpreter<S: ByteSource>(
             limit: MAX_SYMBOL_NAME_BYTES,
         });
     }
-    Ok((end > 0).then(|| String::from_utf8_lossy(&bytes[..end]).into_owned()))
+    Ok((end > 0).then(|| file_text(&bytes[..end])))
 }
 
 fn names<S: ByteSource>(

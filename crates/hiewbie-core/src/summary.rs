@@ -12,6 +12,7 @@ mod pe;
 #[cfg(test)]
 mod tests;
 
+use crate::file_text;
 use std::fmt;
 
 use crate::document::{ByteSource, Document};
@@ -268,7 +269,7 @@ fn read<S: ByteSource>(
 /// The text before the first zero byte.
 fn c_string(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|&byte| byte == 0);
-    String::from_utf8_lossy(&bytes[..end.unwrap_or(bytes.len())]).into_owned()
+    file_text(&bytes[..end.unwrap_or(bytes.len())])
 }
 
 /// Seconds since 1970 as a date and time in UTC.

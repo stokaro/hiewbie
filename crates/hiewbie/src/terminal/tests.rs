@@ -44,6 +44,8 @@ mod elf_header;
 mod elf_inspection;
 #[path = "entry_descriptor_tests.rs"]
 mod entry_descriptor;
+#[path = "file_text_tests.rs"]
+mod file_text;
 #[path = "function_key_availability_tests.rs"]
 mod function_key_availability;
 #[path = "header_reference_tests.rs"]
@@ -274,7 +276,7 @@ fn native_filename_labels_preserve_undecodable_units_and_escape_controls() {
         use std::os::unix::ffi::OsStringExt;
         (
             OsString::from_vec(b"bad-\xfe\xff-\x1b.bin".to_vec()),
-            r"bad-\xFE\xFF-\u{1b}.bin",
+            r"bad-\xFE\xFF-\x1B.bin",
         )
     };
     #[cfg(windows)]
@@ -282,7 +284,7 @@ fn native_filename_labels_preserve_undecodable_units_and_escape_controls() {
         use std::os::windows::ffi::OsStringExt;
         (
             OsString::from_wide(&['x' as u16, 0xD800, '\u{001b}' as u16, 'z' as u16]),
-            r"x\u{D800}\u{1b}z",
+            r"x\u{D800}\x1Bz",
         )
     };
     let path = Path::new("folder").join(&name);
@@ -6487,7 +6489,7 @@ fn resize_empty_files_and_unicode_labels_render_without_panics() {
     }
     let output = screen(&mut ui, 80, 25);
     assert!(output.lines().nth(1).unwrap().starts_with("↑ 00000000:"));
-    assert!(screen(&mut ui, 132, 50).contains("\\u{1b}[31m\\n\\u{202e}file"));
+    assert!(screen(&mut ui, 132, 50).contains(r"\x1B[31m\x0A\xE2\x80\xAEfile"));
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "ff");
     assert_eq!(bytes(&mut ui), [0xFF]);

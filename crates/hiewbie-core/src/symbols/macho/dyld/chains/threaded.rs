@@ -1,5 +1,6 @@
 use super::{Chain, Checkpoint, Import, Layout, Pages, Walk, preferred_base, segment_failed};
 use crate::ByteSource;
+use crate::file_text;
 use crate::formats::{Executable, FormatError};
 use crate::symbols::macho::Metadata;
 use crate::symbols::{MAX_SYMBOLS, Reader, SymbolTable};
@@ -58,7 +59,7 @@ impl Threaded {
         if self.imports.len() == self.capacity {
             return Err(reader.invalid("Mach-O threaded bind target exceeds its table", record));
         }
-        let name = String::from_utf8_lossy(name).into_owned();
+        let name = file_text(name);
         let (library, ordinal) = library;
         self.import_text += name.len() + library.len();
         if self.import_text > super::super::MAX_IMPORT_TEXT_BYTES {

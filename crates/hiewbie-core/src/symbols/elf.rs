@@ -1,5 +1,6 @@
 //! Section-backed symbols and static ELF loader inventories.
 
+use crate::file_text;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
@@ -791,7 +792,7 @@ fn entry_name<S: ByteSource>(
             if longer {
                 cut_name(&mut bytes);
             }
-            String::from_utf8_lossy(&bytes).into_owned()
+            file_text(&bytes)
         }
     })
 }

@@ -1,5 +1,6 @@
 //! Bounded ELF section inventory. Stored bytes and linked addresses stay distinct.
 
+use crate::file_text;
 use std::sync::Arc;
 
 use super::Layout;
@@ -421,7 +422,7 @@ pub(super) fn string<S: ByteSource>(
         )?;
         if let Some(end) = buffer[..count].iter().position(|&byte| byte == 0) {
             name.extend_from_slice(&buffer[..end]);
-            return Ok(String::from_utf8_lossy(&name).into_owned());
+            return Ok(file_text(&name));
         }
         name.extend_from_slice(&buffer[..count]);
     }
@@ -471,10 +472,7 @@ fn describe_section<S: ByteSource>(
         .and_then(|index| sections.get(index))
     {
         let name = if let Some(decoded) = decoded_names {
-            decoded
-                .string(section.name, MAX_NAME_BYTES)
-                .map(String::from_utf8_lossy)
-                .map(std::borrow::Cow::into_owned)
+            decoded.string(section.name, MAX_NAME_BYTES).map(file_text)
         } else {
             string(reader, names, section.name, limit)
         };

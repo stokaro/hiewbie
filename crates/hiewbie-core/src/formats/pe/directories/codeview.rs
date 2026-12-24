@@ -1,6 +1,7 @@
 use super::{FileRange, Reader, StructureStatus, relative};
 use crate::ByteSource;
 use crate::Document;
+use crate::file_text;
 use crate::formats::{Endian, Executable, FormatError, u16_at, u32_at};
 
 const MAX_PATH_BYTES: usize = 512;
@@ -81,7 +82,7 @@ fn read<S: ByteSource>(
     if end == 0 {
         return Ok(Err("empty CodeView path".into()));
     }
-    let mut path = String::from_utf8_lossy(&path[..end]).into_owned();
+    let mut path = file_text(&path[..end]);
     let mut end = path.len().min(MAX_DISPLAY_BYTES);
     while !path.is_char_boundary(end) {
         end -= 1;

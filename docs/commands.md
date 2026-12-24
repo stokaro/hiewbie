@@ -1022,6 +1022,20 @@ and explicit raw-file commands retain their underlying addresses. The
 displacement lasts for the open document, including view changes and saves.
 Each newly opened document starts with zero and an empty set of presets.
 
+<a id="goto-name"></a>
+Goto also accepts a name: one that the user gave, an export, another symbol or
+an import, in this order. Every name of an address works, also one that Decode
+does not show. The name must be complete, and upper and lower case differ.
+Input that can be an address is an address. Put a name such as `Add` in double
+quotes to keep it a name: `"Add"`. The first name read in a large file takes
+longer, because hiewbie reads the symbol tables then.
+
+<a id="file-text"></a>
+Names and other strings from the opened file show all their bytes. Printable
+UTF-8 stays as it is, a backslash is doubled, and each byte of anything else is
+written as `\x80`. Goto and the filters take a name in this form. The
+[design entry](ux-deviations.md#dec-17) compares this with HIEW 8.63.
+
 For a headerless COM file, select x86-16 through Ctrl+A and enter
 `100` in Base to display file offset zero at 0100h. The registered HIEW
 test treated the `.com` extension as ordinary raw input and kept its

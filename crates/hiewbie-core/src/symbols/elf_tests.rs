@@ -1006,7 +1006,7 @@ fn name_limits_and_substring_indices_follow_bounded_string_table_rules() {
 }
 
 #[test]
-fn non_utf8_and_control_bytes_are_preserved_for_presentation_escaping() {
+fn non_utf8_and_control_bytes_are_visible_in_the_name() {
     let specs = [Spec {
         name: b"bad\xff\n\x1b[31m",
         value: BASE + TEXT as u64,
@@ -1018,7 +1018,7 @@ fn non_utf8_and_control_bytes_are_preserved_for_presentation_escaping() {
     let (_, table) = build_fixture(64, Endian::Little, false, &specs)
         .inspect()
         .unwrap();
-    assert_eq!(table.entries[0].name, "bad\u{fffd}\n\x1b[31m");
+    assert_eq!(table.entries[0].name, r"bad\xFF\x0A\x1B[31m");
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use super::chains::Threaded;
 use super::{Data, Kind, library, row, signed_bits};
+use crate::file_text;
 use crate::formats::macho::dyld::Payload;
 use crate::formats::{Executable, FormatError};
 use crate::symbols::macho::Metadata;
@@ -350,7 +351,7 @@ impl<'a> Stream<'a> {
         let mut entry = row(
             reader,
             SymbolKind::Import,
-            String::from_utf8_lossy(name).into_owned(),
+            file_text(name),
             at,
             length,
             format!(

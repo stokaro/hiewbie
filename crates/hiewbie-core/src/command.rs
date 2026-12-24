@@ -158,6 +158,7 @@ mod catalog;
 mod code_names;
 mod cursor_offsets;
 mod extension_marks;
+mod goto_name;
 mod header_field_edit;
 mod hex_word;
 mod image_lines;
@@ -2749,8 +2750,14 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// Resolve raw, dotted, or segmented navigation without changing search continuation.
+    /// Resolve raw, dotted, or segmented navigation without changing search
+    /// continuation. Input that is no address can be a name.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
+        let result = self.goto_address(expression);
+        self.or_goto_name(expression, result)
+    }
+
+    fn goto_address(&mut self, expression: &str) -> Result<Effect, Error> {
         let normalized = normalize_goto_address(expression)?;
         let expression = normalized.as_ref();
         if let Some(offset) =
@@ -2801,6 +2808,11 @@ impl<S: ByteSource> Editor<S> {
     /// retain their explicit navigation domains. A percentage is a share of the
     /// file with any Base (H01-04).
     pub fn goto_display_expression(&mut self, expression: &str) -> Result<Effect, Error> {
+        let result = self.goto_display_address(expression);
+        self.or_goto_name(expression, result)
+    }
+
+    fn goto_display_address(&mut self, expression: &str) -> Result<Effect, Error> {
         let normalized = normalize_goto_address(expression)?;
         let expression = normalized.as_ref();
         let base = self.display_base;
@@ -2808,7 +2820,7 @@ impl<S: ByteSource> Editor<S> {
             || expression.starts_with(['.', '+', '-'])
             || expression.contains([':', '%'])
         {
-            return self.goto_expression(expression);
+            return self.goto_address(expression);
         }
         let offset = base.file_offset(crate::offset::parse_number(expression)?)?;
         self.dispatch(Command::GotoFileTarget(offset))

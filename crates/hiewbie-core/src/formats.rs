@@ -4,6 +4,7 @@
 //! a platform loader or full symbol/import/relocation interpretation. Failure
 //! never changes the document; callers retain its raw-byte view.
 
+use crate::file_text;
 use std::{
     error, fmt,
     sync::atomic::{AtomicBool, Ordering},
@@ -1746,15 +1747,5 @@ pub(crate) fn u64_at(bytes: &[u8], offset: usize, endian: Endian) -> u64 {
 }
 
 fn name(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .take_while(|byte| **byte != 0)
-        .map(|byte| {
-            if byte.is_ascii_graphic() || *byte == b' ' {
-                char::from(*byte)
-            } else {
-                '.'
-            }
-        })
-        .collect()
+    file_text(bytes.split(|&byte| byte == 0).next().unwrap_or_default())
 }

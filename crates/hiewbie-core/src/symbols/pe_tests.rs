@@ -1435,7 +1435,7 @@ fn codeview_refs_keep_the_debug_directory_and_payload_ranges_separate() {
         rsds.detail
             .contains("12345678-ABCD-1357-2468-010203040506; age 3")
     );
-    assert!(rsds.detail.contains("external PDB path C:\\probe.pdb"));
+    assert!(rsds.detail.contains(r"external PDB path C:\\probe.pdb"));
     assert!(rsds.detail.contains("external symbols not loaded"));
     assert_eq!(rsds.status, crate::formats::StructureStatus::Interpreted);
     assert!(

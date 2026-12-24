@@ -1,5 +1,6 @@
 use super::{Cursor, Data, library, preferred_base, row};
 use crate::ByteSource;
+use crate::file_text;
 use crate::formats::{Executable, FormatError, VirtualAddress};
 use crate::symbols::macho::Metadata;
 use crate::symbols::{
@@ -127,7 +128,7 @@ fn export<S: ByteSource>(
     }
     let mut cursor = terminal.cursor(0);
     let flags = cursor.uleb(reader)?;
-    let name = String::from_utf8_lossy(name).into_owned();
+    let name = file_text(name);
     let mut entry = row(
         reader,
         SymbolKind::Export,
@@ -154,9 +155,9 @@ fn export<S: ByteSource>(
         let (library, ordinal) = library(reader, metadata, ordinal as i64, at)?;
         let imported_name = cursor.name(reader)?;
         let destination = if imported_name.is_empty() {
-            std::borrow::Cow::Borrowed(entry.name.as_str())
+            entry.name.clone()
         } else {
-            String::from_utf8_lossy(imported_name)
+            file_text(imported_name)
         };
         entry.library = Some(library.to_owned());
         entry.ordinal = ordinal;

@@ -2,6 +2,7 @@
 
 use super::dynamic::{DT_NEEDED, DynamicMetadata};
 use super::sections::SectionFacts;
+use crate::file_text;
 use crate::formats::{Endian, Executable, FormatError, MAX_FORMAT_READ_BYTES, Reader, u32_at};
 use crate::{ByteSource, Document};
 
@@ -201,7 +202,7 @@ fn bytes<S: ByteSource>(
 /// The text up to the first NUL byte.
 fn text(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|&byte| byte == 0);
-    String::from_utf8_lossy(&bytes[..end.unwrap_or(bytes.len())]).into_owned()
+    file_text(&bytes[..end.unwrap_or(bytes.len())])
 }
 
 struct Notes {
