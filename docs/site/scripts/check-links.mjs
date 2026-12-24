@@ -48,7 +48,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   if (pages.size === 0) throw new Error('There are no pages in dist. Run: npm run build');
   const isFile = async (path) => {
-    if (SHARED.includes(path.slice(1))) return true;
+    // The home page and the menu are above the versions.
+    if (path === '/' || SHARED.includes(path.slice(1))) return true;
     if (!path.startsWith(base)) return false;
     return stat(join(dist, path.slice(base.length))).then((entry) => entry.isFile(), () => false);
   };

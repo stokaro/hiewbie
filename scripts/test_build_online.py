@@ -117,6 +117,7 @@ class OnlineArchiveTests(unittest.TestCase):
     def test_the_documentation_has_its_own_folder(self):
         self.package()
         self.stage()
+        self.assertEqual((self.output / "docs/index.html").read_text(), "documentation index.html")
         self.assertEqual((self.output / "docs/edge/go/index.html").read_text(), "documentation edge/go/index.html")
         self.assertEqual((self.output / "index.html").read_bytes(), b"fixture")
         self.package({"docs/index.html": b"an editor file"})

@@ -3,9 +3,9 @@
 // applies hosting headers.
 const documentationHost = "docs.hiewbie.com";
 // The folder of the documentation in the assets. It has a folder for each
-// version, and the files that all versions share.
+// version, and the home page and the files that all versions share.
 const documentationFolder = "/docs";
-const documentationShared = ["/versions.json", "/version-picker.js", "/version-picker.css"];
+const documentationShared = ["/", "/versions.json", "/version-picker.js", "/version-picker.css"];
 const documentationVersion = /^\/(edge|latest|v\d+\.\d+\.\d+)(\/.*)?$/;
 // The version that an address without one opens.
 const documentationDefault = "edge";

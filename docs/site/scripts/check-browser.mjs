@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 import { extname } from 'node:path';
 import { chromium } from 'playwright-core';
 import worker from '../../../online-worker.mjs';
-import { index, SHARED, versioned } from './versions.mjs';
+import { home, index, SHARED, versioned } from './versions.mjs';
 
 const dist = new URL('../dist/', import.meta.url);
 const types = {
@@ -37,6 +37,10 @@ const versions = index(
 async function asset({ url }) {
   const path = decodeURIComponent(new URL(url).pathname).replace(/^\/docs/, '');
   if (path === '/versions.json') return Response.json(versions);
+  if (path === '/') {
+    const html = home(await readFile(new URL('home/index.html', dist), 'utf8'), versions);
+    return new Response(html, { headers: { 'content-type': types['.html'] } });
+  }
   const [, version, rest] = /^\/(edge|v0\.9\.0|v0\.10\.0)(\/.*)$/.exec(path) ?? [];
   const page = version ? rest : SHARED.includes(path.slice(1)) ? path : undefined;
   const file = new URL(`.${page?.endsWith('/') ? `${page}index.html` : page}`, dist);
@@ -67,6 +71,7 @@ const site = `http://127.0.0.1:${server.address().port}`;
 const origin = `${site}/edge`;
 
 const pages = [
+  '/home/',
   '/',
   '/start/install/',
   '/start/screen/',
@@ -215,10 +220,46 @@ try {
     assert.ok(await button.evaluate((element) => element === document.activeElement), 'the focus did not return');
   });
 
-  // An address without a version opens edge, and latest opens the newest release.
+  // The home page leads into each version, and the title of every page leads back to it.
+  await visit(desktop, async (page) => {
+    await page.goto(`${site}/`);
+    const list = page.locator('[data-versions] a');
+    assert.deepEqual(await list.evaluateAll((all) => all.map((link) => link.getAttribute('href'))), [
+      '/edge/',
+      '/v0.10.0/',
+      '/v0.9.0/',
+      'https://github.com/stokaro/hiewbie/tree/v0.1.0#readme',
+    ]);
+    assert.equal(await page.locator('[data-version-picker]').count(), 0);
+    await list.nth(2).click();
+    await page.waitForURL(`${site}/v0.9.0/`);
+    await page.locator('.site-title').click();
+    await page.waitForURL(`${site}/`);
+  });
+
+  // Each part of the screen on the home page is one link, and the message row describes it.
+  await visit(desktop, async (page) => {
+    await page.goto(`${site}/`);
+    const program = page.getByRole('navigation', { name: 'Parts of the screen' });
+    const message = program.locator('.message span');
+    const idle = await message.innerText();
+    await program.getByRole('link', { name: 'F5 Goto' }).hover();
+    assert.equal(await message.innerText(), 'F5 Goto: Go to an offset, an address or a name');
+    await page.locator('h1').hover();
+    assert.equal(await message.innerText(), idle);
+    await program.getByRole('link', { name: 'Search', exact: true }).focus();
+    assert.equal(await message.innerText(), 'Search: find a text or bytes');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(`${origin}/guides/search/`);
+    await page.goto(`${site}/`);
+    await page.getByLabel('What does this key do?').fill('PutBlk');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/\/edge\/reference\/keys\/\?/);
+  });
+
+  // The address of a page without a version opens edge, and latest opens the newest release.
   await visit(desktop, async (page) => {
     for (const [from, to] of [
-      ['/', '/edge/'],
       ['/go/#names', '/edge/guides/names/'],
       ['/latest/guides/search/', '/v0.10.0/guides/search/'],
     ]) {
@@ -287,12 +328,13 @@ try {
   // The rule left out is about Starlight's search button: its shortcut hint is
   // visible and hidden from the accessible name on purpose.
   const problems = [];
+  const address = (path) => (path === '/home/' ? `${site}/` : `${origin}${path}`);
   for (const colorScheme of ['dark', 'light']) {
     for (const viewport of [desktop.viewport, { width: 390, height: 844 }]) {
       for (const path of pages) {
         await visit({ viewport, colorScheme }, async (page) => {
           // The oldest site also has the note about a newer release.
-          await page.goto(path === '/start/install/' ? `${site}/v0.9.0${path}` : `${origin}${path}`);
+          await page.goto(path === '/start/install/' ? `${site}/v0.9.0${path}` : address(path));
           const place = `${path} ${colorScheme} ${viewport.width}`;
           const width = await page.evaluate(() => document.documentElement.scrollWidth);
           if (width > viewport.width) problems.push(`${place} is ${width} pixels wide`);
@@ -316,7 +358,7 @@ try {
   // At a zoom of 400% a window of 1280 pixels has room for 320, and nothing may need a scroll to the side.
   for (const path of pages) {
     await visit({ viewport: { width: 320, height: 225 }, deviceScaleFactor: 4 }, async (page) => {
-      await page.goto(`${origin}${path}`);
+      await page.goto(address(path));
       const width = await page.evaluate(() => document.documentElement.scrollWidth);
       if (width > 320) problems.push(`${path} at 400% is ${width} pixels wide`);
     });

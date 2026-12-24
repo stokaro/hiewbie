@@ -974,10 +974,11 @@ stops when the checkout has no tags, so a deployment cannot lose the releases.
 
 | Request | Answer |
 | --- | --- |
+| `docs.hiewbie.com/` | The home page, one for all versions |
 | `docs.hiewbie.com/edge/<path>` | The page for `main`, or the page 404 of the documentation |
 | `docs.hiewbie.com/v0.2.0/<path>` | The page of that release. A release without a site redirects to its files in the repository |
 | `docs.hiewbie.com/latest/<path>` | A redirect to the newest release |
-| `docs.hiewbie.com/<path>` | A redirect to `/edge/<path>` |
+| `docs.hiewbie.com/<path>` | A redirect to `/edge/<path>`, for a path without a version |
 | `online.hiewbie.com/docs/<path>` | A redirect to `docs.hiewbie.com/<path>` |
 | `online.hiewbie.com/<path>` | The editor |
 

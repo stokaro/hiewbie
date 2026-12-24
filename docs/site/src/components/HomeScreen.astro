@@ -1,0 +1,227 @@
+---
+// A captured screen of the program whose parts are links to their pages. The parts are columns of the picture, so
+// each of them is one link. The row above the key bar says where a link leads, as the program does with its messages.
+import frame from '../data/screens/first-session-hex.json';
+import keys from '../data/keys.json';
+
+type Run = [text: string, front: number, back: number];
+const rows = frame.rows as Run[][];
+const title = rows[0];
+const bytes = rows.slice(1, -2);
+const bar = rows[rows.length - 1];
+
+/** The cells of a row from one column to another, with their colors. */
+const cut = (row: Run[], from: number, to: number) => {
+  const cells = row.flatMap(([text, front, back]) => [...text].map((cell) => ({ cell, front, back }))).slice(from, to);
+  const runs: Run[] = [];
+  for (const { cell, front, back } of cells) {
+    const last = runs.at(-1);
+    if (last && last[1] === front && last[2] === back) last[0] += cell;
+    else runs.push([cell, front, back]);
+  }
+  return runs;
+};
+const pieces = (text: string) => text.match(/[ -~]+|./gu) ?? [];
+const paint = ([, front, back]: Run) => (front === 14 && back === 4 ? undefined : `f${front} b${back}`);
+
+const parts = [
+  { name: 'address', from: 1, to: 13, href: '/reference/glossary/#places-in-a-file', label: 'Addresses', hint: 'Addresses: in the file or in memory' },
+  { name: 'bytes near', from: 13, to: 36, href: '/guides/blocks/', label: 'Bytes', hint: 'Bytes: mark, copy, fill and change them' },
+  { name: 'bytes far', from: 36, to: 62, href: '/guides/saving/', label: 'Changes', hint: 'Changes: edit, undo and save the bytes' },
+  { name: 'text near', from: 62, to: 70, href: '/guides/search/', label: 'Search', hint: 'Search: find a text or bytes' },
+  { name: 'text far', from: 70, to: 80, href: '/guides/encodings/', label: 'Encodings', hint: 'Encodings: read this text in another one' },
+];
+const hints: Record<string, string> = {
+  Help: 'Help for the current view or window',
+  PutBlk: 'Write the marked bytes to a file',
+  Edit: 'Start to edit at the cursor',
+  Mode: 'Text, Hex or Decode',
+  Goto: 'Go to an offset, an address or a name',
+  DatRef: 'Find what refers to this byte',
+  Search: 'Find text, bytes or instructions',
+  Header: 'Read the header of a program',
+  Files: 'Open another file',
+  Quit: 'Close the program',
+};
+const slots = Array.from({ length: 10 }, (_, index) => {
+  const key = keys.keys.find((entry) => entry.layer === 'Plain' && entry.slot === index + 1)!;
+  const action = key.actions.find((entry) => entry.places.some(({ view }) => view === 'hex'))!;
+  const label = bar[index * 2 + 1][0].trim();
+  if (label !== action.label || !hints[label]) throw new Error(`The picture has ${label} for ${key.key}, and the keys have ${action.label}`);
+  return { key: key.key, number: index + 1, label, anchor: action.places.find(({ view }) => view === 'hex')!.anchor };
+});
+const idle = 'Choose a part of the screen to read about it';
+---
+
+<nav class="program not-content" aria-label="Parts of the screen">
+  <a class="title" href="/start/screen/#the-title-row" aria-label="The title row" data-hint="Title row: the file, its state, the mode and the address"
+    ><i>▲</i><span>{pieces(title[1][0].trimEnd()).map((piece) => (/^[ -~]/.test(piece) ? piece : <i>{piece}</i>))}</span></a
+  >
+  <div class="view">
+    <pre class="gutter" aria-hidden="true">{bytes.map((row) => `${row[0][0]}\n`)}</pre>
+    {parts.map(({ name, from, to, href, label, hint }) => (
+      <a class={name} href={href} aria-label={label} data-hint={hint}><pre>{bytes.map((row) => (<span class="row">{cut(row, from, to).map((run) => (<span class={paint(run)}>{pieces(run[0]).map((piece) => (/^[ -~]/.test(piece) ? piece : <i>{piece}</i>))}</span>))}</span>))}</pre></a>
+    ))}
+  </div>
+  <p class="message" aria-hidden="true"><i>▼</i><span data-idle={idle}>{idle}</span></p>
+  <div class="bar">
+    {slots.map(({ key, number, label, anchor }) => (
+      <a href={`/reference/keys/#${anchor}`} aria-label={`${key} ${label}`} data-hint={`${key} ${label}: ${hints[label]}`}><b>{number}</b><span>{label}</span></a>
+    ))}
+  </div>
+</nav>
+
+<script>
+  const program = document.querySelector('.program')!;
+  const message = program.querySelector<HTMLElement>('.message span')!;
+  const show = (event: Event) => {
+    const link = (event.target as Element).closest?.('a[data-hint]');
+    message.textContent = link?.getAttribute('data-hint') ?? message.dataset.idle!;
+  };
+  for (const name of ['pointerover', 'focusin']) program.addEventListener(name, show);
+  for (const name of ['pointerleave', 'focusout']) {
+    program.addEventListener(name, () => {
+      message.textContent = message.dataset.idle!;
+    });
+  }
+</script>
+
+<style>
+  .program {
+    --blue: #0a2ba8;
+    --cyan: #61d6d6;
+    --grey: #ccc;
+    --ink: #0c0c0c;
+    container-type: inline-size;
+    padding: 0.75rem;
+    border-radius: 0.25rem;
+    background: var(--ink);
+    color: var(--cyan);
+  }
+  /* 80 columns of 0.6 em. Whole pixels keep the rows of the background together. */
+  .program > * {
+    --row: round(1.25em, 1px);
+    width: 80ch;
+    max-width: 100%;
+    margin-inline: auto;
+    font: 400 min(18px, 100cqi / 48) / var(--row) var(--sl-font-mono);
+  }
+  pre {
+    margin: 0;
+    font: inherit;
+    white-space: pre;
+  }
+  a {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+  }
+  .row {
+    display: block;
+    height: var(--row);
+  }
+  i {
+    display: inline-block;
+    width: 1ch;
+    height: var(--row);
+    overflow: hidden;
+    font-style: normal;
+    text-align: center;
+    vertical-align: top;
+  }
+  .title {
+    display: flex;
+    overflow: hidden;
+    background: var(--grey);
+    color: var(--ink);
+    white-space: pre;
+  }
+  .title > i,
+  .message > i,
+  .gutter {
+    flex: none;
+    background: var(--ink);
+    color: #35b32f;
+  }
+  .view {
+    display: flex;
+    background: var(--blue);
+  }
+  .f4.b7 {
+    background: var(--grey);
+    color: var(--blue);
+  }
+  .message {
+    display: flex;
+    background: var(--blue);
+    color: #f9f1a5;
+    white-space: pre;
+  }
+  .message span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bar {
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+  }
+  .bar a {
+    display: flex;
+    white-space: pre;
+  }
+  .bar b {
+    width: 2ch;
+    color: var(--grey);
+    font-weight: 400;
+    text-align: right;
+  }
+  .bar span {
+    flex: 1;
+    background: #3a96dd;
+    color: var(--ink);
+  }
+  /* The chosen part has the colors of a selected row in the program. */
+  a:hover:not(.title),
+  a:focus-visible:not(.title) {
+    background: #11717a;
+    color: #fff;
+  }
+  .bar a:hover span,
+  .bar a:focus-visible span,
+  .title:hover > span,
+  .title:focus-visible > span {
+    background: #fff;
+    color: var(--ink);
+  }
+  a:focus-visible {
+    position: relative;
+    outline: 2px solid #fff;
+    outline-offset: 1px;
+  }
+  /* A phone shows the first eight bytes of each row, and the key bar in two rows. */
+  @container (max-width: 34rem) {
+    .far {
+      display: none;
+    }
+    /* 45 columns. */
+    .program > * {
+      width: 100%;
+      font-size: calc(100cqi / 27);
+    }
+    .text {
+      margin-left: 1ch;
+    }
+    .view {
+      max-height: calc(14 * var(--row));
+      overflow: hidden;
+    }
+    .bar {
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.35rem 0;
+      padding-top: 0.35rem;
+    }
+    .bar a {
+      line-height: 2rem;
+    }
+  }
+</style>

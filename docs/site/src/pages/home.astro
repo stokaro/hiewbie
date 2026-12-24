@@ -1,0 +1,282 @@
+---
+// The home page of docs.hiewbie.com, the same for every version. scripts/versions.mjs puts it above the folders of the
+// versions and writes the list of versions into it.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import HomeScreen from '../components/HomeScreen.astro';
+import Query from '../components/Query.astro';
+
+const groups = [
+  {
+    title: 'Get started',
+    links: [
+      ['Install or build', '/start/install/'],
+      ['Read the screen', '/start/screen/'],
+      ['Your first session', '/start/first-session/'],
+    ],
+  },
+  {
+    title: 'Do a task',
+    links: [
+      ['Find text and bytes', '/guides/search/'],
+      ['Name and comment code', '/guides/names/'],
+      ['Calculate an address', '/guides/calculator/'],
+      ['Repeat keys with a macro', '/guides/macros/'],
+    ],
+  },
+  {
+    title: 'Look it up',
+    links: [
+      ['Every key in every view', '/reference/keys/'],
+      ['Command line', '/reference/command-line/'],
+      ['Settings', '/reference/settings/'],
+      ['Messages and what to do', '/reference/messages/'],
+    ],
+  },
+  {
+    title: 'Write a plugin',
+    links: [
+      ['What a plugin can do', '/plugins/'],
+      ['Your first plugin', '/plugins/first/'],
+      ['In C, Go, Zig and others', '/plugins/languages/'],
+      ['Examples', '/plugins/gallery/'],
+    ],
+  },
+];
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'hiewbie documentation',
+    description: 'Choose a version of the hiewbie documentation, find a key, or start with a part of the screen.',
+    template: 'splash',
+    pagefind: false,
+    editUrl: false,
+  }}
+>
+  <div class="home not-content">
+    <div class="top">
+      <p class="lead">hiewbie shows a file as text, as bytes and as disassembly, and edits it from the keyboard.</p>
+      <section class="versions" aria-labelledby="versions">
+        <h2 id="versions">Choose a version</h2>
+        <ul data-versions>
+          <li><a href="/edge/"><b>edge</b><span>The main branch, as in the browser editor</span></a></li>
+        </ul>
+        <p>The links on this page open edge.</p>
+      </section>
+      <form action="/reference/keys/" role="search" aria-label="Find a key">
+        <div><Query id="ask" label="What does this key do?" placeholder="F2, PutBlk or export block" /></div>
+        <button type="submit">Find the key</button>
+      </form>
+      <div class="screen"><HomeScreen /></div>
+    </div>
+
+    <section class="compared" aria-labelledby="compared">
+      <h2 id="compared">hiewbie or HIEW?</h2>
+      <div>
+        <h3>hiewbie is better when</h3>
+        <ul>
+          <li>you work on macOS, Linux or FreeBSD, or only have a browser</li>
+          <li>your code is for ARM64, a new ARM, RISC-V, MIPS or another processor</li>
+          <li>you want your unsaved changes back after a crash</li>
+          <li>you want a free program with open source</li>
+        </ul>
+      </div>
+      <div>
+        <h3>HIEW is better when</h3>
+        <ul>
+          <li>you have an old or a 32-bit Windows: hiewbie needs Windows 10 version 1809</li>
+          <li>you depend on a HEM module that hiewbie does not run yet</li>
+          <li>you want one small program with a history since 1991</li>
+        </ul>
+      </div>
+      <p><a href="/hiew/beyond/">Read the full comparison</a></p>
+    </section>
+
+    <div class="groups">
+      {groups.map(({ title, links }) => (
+        <section>
+          <h2>{title}</h2>
+          <ul>{links.map(([label, href]) => <li><a href={href}>{label}</a></li>)}</ul>
+        </section>
+      ))}
+    </div>
+
+    <section class="thanks" aria-labelledby="thanks">
+      <h2 id="thanks">Thanks to Hiew</h2>
+      <p>
+        <a href="https://www.hiew.ru/">Hiew</a> is a remarkable editor. A few keystrokes take you from text to bytes to
+        disassembly, with the same file under your cursor. Hiewbie is an independent, open-source project built by people who
+        love that way of working. Our goal is to carry Hiew’s keyboard-driven tradition forward on modern platforms.
+      </p>
+      <p>
+        If you know Hiew, the keys are the ones you know. <a href="/hiew/">Coming from HIEW</a> has your settings, the common
+        tasks and the HEM modules.
+      </p>
+    </section>
+  </div>
+</StarlightPage>
+
+<style>
+  /* The page is wide enough for the 80 columns of the program beside the versions. */
+  :global(html[data-theme]:not([data-has-sidebar])) {
+    --sl-content-width: 76rem;
+  }
+  /* The heading and the page are one part here. */
+  :global(.content-panel + .content-panel) {
+    border-top: 0;
+    padding-top: 0;
+  }
+  .home {
+    display: grid;
+    gap: 3.5rem;
+  }
+  .home h2 {
+    margin: 0 0 0.75rem;
+    font-size: var(--sl-text-xl);
+    line-height: 1.25;
+  }
+  .home ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .home a {
+    color: var(--sl-color-text-accent);
+    text-underline-offset: 0.2em;
+  }
+  .top {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 2rem 3rem;
+    align-items: start;
+  }
+  .screen {
+    grid-column: 2;
+    grid-row: 1 / 4;
+  }
+  .lead {
+    margin: 0;
+    color: var(--sl-color-gray-2);
+    font-size: 1.35rem;
+    line-height: 1.5;
+  }
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: flex-end;
+  }
+  form div {
+    flex: 1 1 15rem;
+  }
+  button {
+    padding: 0.65rem 1.2rem;
+    border: 1px solid var(--sl-color-text-accent);
+    border-radius: 0.25rem;
+    background: var(--sl-color-text-accent);
+    color: var(--sl-color-text-invert);
+    font: 600 1.05rem/1.4 var(--sl-font);
+    cursor: pointer;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--sl-color-white);
+    outline-offset: 2px;
+  }
+  .versions p {
+    margin: 0.75rem 0 0;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-sm);
+  }
+  /* scripts/versions.mjs writes these rows, so they have no scope of this file. */
+  .versions :global(li + li) {
+    border-top: 1px solid var(--sl-color-gray-5);
+  }
+  .versions :global(li a) {
+    display: grid;
+    grid-template-columns: 4.25rem 1fr;
+    gap: 0 1rem;
+    align-items: baseline;
+    padding: 0.7rem 0.8rem;
+    margin-inline: -0.8rem;
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+  }
+  .versions :global(li b) {
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-lg);
+    font-weight: 600;
+  }
+  .versions :global(li a:hover),
+  .versions :global(li a:focus-visible) {
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+  }
+  .compared {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 4rem;
+  }
+  .compared > h2,
+  .compared > p {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  .compared h3 {
+    margin: 0.75rem 0 0.5rem;
+    font-size: var(--sl-text-lg);
+  }
+  .compared ul {
+    padding-left: 1.1rem;
+    list-style: disc;
+  }
+  .compared li {
+    padding-block: 0.25rem;
+    color: var(--sl-color-gray-2);
+  }
+  .compared li::marker {
+    color: var(--sl-color-gray-4);
+  }
+  .compared > p {
+    margin-top: 0.75rem;
+  }
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2.5rem;
+  }
+  .groups li {
+    padding-block: 0.3rem;
+  }
+  .groups a:not(:hover) {
+    text-decoration: none;
+  }
+  .thanks p {
+    max-width: 46rem;
+    margin: 0 0 0.75rem;
+    color: var(--sl-color-gray-2);
+  }
+  @media (max-width: 72rem) {
+    .top {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+    }
+    .screen {
+      grid-column: auto;
+      grid-row: auto;
+    }
+  }
+  @media (max-width: 60rem) {
+    .groups {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 50rem) {
+    .home {
+      gap: 2.5rem;
+    }
+    .compared {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

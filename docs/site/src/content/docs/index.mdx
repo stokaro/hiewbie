@@ -1,42 +1,27 @@
 ---
-title: hiewbie documentation
-description: How to install hiewbie, read its screen and find what a key does.
-template: splash
+title: Contents
+description: All pages of this version of the hiewbie documentation, by what you want to do.
 ---
 
 import Ask from '../../components/Ask.astro';
-import Screen from '../../components/Screen.astro';
-
-hiewbie shows a file as text, as bytes and as disassembly, and edits it from the
-keyboard. The same file stays under the cursor when you change the view.
 
 <Ask />
 
-<Screen name="first-session-hex" label="hiewbie shows a 512-byte ELF file in Hex">
-  The Hex view of a small ELF program. The last row names the function keys: F2 exports the marked block, F3
-  starts editing, F8 opens the header.
-</Screen>
-
-## Compared with HIEW
-
-hiewbie has the keys, views and windows of [HIEW](https://www.hiew.ru/) 8.63.
-
-| Better in hiewbie | Better in HIEW |
-| --- | --- |
-| Runs on macOS, Linux, FreeBSD and in the browser, not only on Windows | Runs on **old Windows**. hiewbie needs a 64-bit Windows 10 version 1809 or later |
-| Reads code for ARM64, new ARM processors, and RISC-V, MIPS and others with a plugin | Runs every HEM module. hiewbie runs many of them |
-| Offers the unsaved changes after a crash | Is one small file, about 160 KB for the demo. hiewbie is a download of 11 MB |
-| Is free, with open source | Has been in use since 1991. hiewbie is new |
-
-[The full comparison](/hiew/beyond/) has the details and an example for each difference.
-
 ## Start here
 
-- [Install or build](/start/install/) the program on macOS, Windows, Linux or FreeBSD.
-- [Read the screen](/start/screen/): the title row, the three views and the key bar.
-- [Your first session](/start/first-session/): find bytes, export them, read the code and save a change, with a
-  picture of each screen.
-- [What does this key do?](/reference/keys/) Every function key in every view, with its effect and what it needs.
+- [Compared with HIEW](/hiew/beyond/): what is better in hiewbie, what is better in HIEW, and an example of each
+- [Install or build](/start/install/) the program on macOS, Windows, Linux or FreeBSD
+- [Read the screen](/start/screen/): the title row, the three views and the key bar
+- [Your first session](/start/first-session/): find bytes, export them, read the code and save a change
+
+To try the program without installing it, open [hiewbie in the browser](https://online.hiewbie.com/) and
+choose **Explore a sample**. A file that you open there stays on your device.
+
+## Coming from HIEW
+
+- [Settings of HIEW](/hiew/): what your `hiew8.ini` does here
+- [Common tasks](/hiew/tasks/) and their keys
+- [HEM modules](/hiew/modules/): which ones run
 
 ## How do I do this?
 
@@ -46,6 +31,16 @@ hiewbie has the keys, views and windows of [HIEW](https://www.hiew.ru/) 8.63.
 - [Name and comment code](/guides/names/)
 - [Calculate an address](/guides/calculator/)
 - [Save, undo and recover](/guides/saving/)
+- [Repeat keys with a macro](/guides/macros/)
+
+## Look it up
+
+- [What does this key do?](/reference/keys/) Every function key in every view, with its effect and what it needs
+- [Function keys in windows](/reference/window-keys/) and [keys by task](/reference/more-keys/)
+- [Command line](/reference/command-line/) and [settings](/reference/settings/)
+- [Messages and what to do](/reference/messages/)
+- [Systems and limits](/reference/systems/)
+- [Glossary](/reference/glossary/)
 
 ## Plugins
 
@@ -53,16 +48,3 @@ hiewbie has the keys, views and windows of [HIEW](https://www.hiew.ru/) 8.63.
 - [Install and run a plugin](/plugins/use/)
 - [Write your first plugin](/plugins/first/) in Rust, or in [C, C++, Go, Zig, Swift and others](/plugins/languages/)
 - [Example plugins](/plugins/gallery/) and the [reference](/plugins/reference/)
-
-To try the program without installing it, open [hiewbie in the browser](https://online.hiewbie.com/) and
-choose **Explore a sample**. A file that you open there stays on your device.
-
-## Thanks to Hiew
-
-[Hiew](https://www.hiew.ru/) is a remarkable editor. A few keystrokes take you from text to bytes to
-disassembly, with the same file under your cursor. Hiewbie is an independent, open-source project built by
-people who love that way of working. Our goal is to carry Hiew’s keyboard-driven tradition forward on modern
-platforms.
-
-If you know Hiew, the keys are the ones you know. [Coming from HIEW](/hiew/) has the settings, the common tasks and your
-HEM modules.

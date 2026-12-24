@@ -175,11 +175,24 @@ assert.match(start.headers.get("Content-Security-Policy"), /frame-ancestors 'non
 assert.equal(start.headers.get("Cache-Control"), "public, max-age=0, must-revalidate");
 assert.equal(start.headers.get("Strict-Transport-Security"), "max-age=31536000");
 const startPage = await start.text();
-assert.match(startPage, /<title>hiewbie documentation/);
+assert.match(startPage, /<title>Contents \| hiewbie docs</);
 // Each version of the menu has a start page whose links stay in the version. A
 // release without a site leads to its files.
 const { latest, versions } = JSON.parse(await readFile(join(site, "docs/versions.json"), "utf8"));
 assert.ok(versions.some(({ slug }) => slug === latest));
+// The home page belongs to no version and leads into each of them.
+const home = await read("https://docs.hiewbie.com/");
+assert.equal(home.status, 200);
+const homePage = await home.text();
+assert.match(homePage, /<title>hiewbie documentation/);
+assert.match(homePage, /<link rel="canonical" href="https:\/\/docs\.hiewbie\.com\/"/);
+for (const { slug, url } of versions) {
+    assert.ok(homePage.includes(`<li><a href="${url ?? `/${slug}/`}"><b>${slug}</b>`), slug);
+}
+for (const [, link] of homePage.matchAll(/\b(?:src|href)="(\/[^"#]*)"/g)) {
+    assert.equal((await read(new URL(link, "https://docs.hiewbie.com"))).status, 200, link);
+}
+assert.equal((await read("https://docs.hiewbie.com/edge/home/")).status, 404);
 for (const { slug, url } of versions) {
     const response = await read(`https://docs.hiewbie.com/${slug}/`);
     if (url) {
@@ -189,12 +202,11 @@ for (const { slug, url } of versions) {
     }
     assert.equal(response.status, 200, slug);
     for (const [, link] of (await response.text()).matchAll(/\b(?:src|href)="(\/[^"#]*)"/g)) {
-        assert.ok(link.startsWith(`/${slug}/`) || link.startsWith("/version-picker."), link);
+        assert.ok(link.startsWith(`/${slug}/`) || link === "/" || link.startsWith("/version-picker."), link);
         assert.equal((await read(new URL(link, "https://docs.hiewbie.com"))).status, 200, link);
     }
 }
 for (const [path, target] of [
-    ["/", "/edge/"],
     ["/go/", "/edge/go/"],
     ["/guides/search?from=help", "/edge/guides/search?from=help"],
     ["//example.com/", "/edge//example.com/"],

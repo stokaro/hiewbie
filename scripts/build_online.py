@@ -23,7 +23,7 @@ REQUIRED = {
 }
 DOCUMENTATION = "docs"
 DOCUMENTATION_REQUIRED = {
-    "versions.json", "version-picker.js", "version-picker.css",
+    "index.html", "versions.json", "version-picker.js", "version-picker.css",
     "edge/index.html", "edge/404.html", "edge/go/index.html", "edge/pagefind/pagefind.js",
 }
 LEGACY_HEM_REQUIRED = {"hem-worker.mjs", "hiewbie_hem_browser.wasm"}
