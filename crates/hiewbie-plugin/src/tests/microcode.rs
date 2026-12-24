@@ -182,7 +182,7 @@ fn plugin() -> Plugin {
     Plugin::load(PLUGIN, &manifest).unwrap()
 }
 
-fn configure(plugin: &Plugin, profile: &str) -> Result<DecoderSetup, String> {
+pub(super) fn configure(plugin: &Plugin, profile: &str) -> Result<DecoderSetup, String> {
     let architecture = &plugin.architectures()[0];
     plugin
         .configure(architecture, profile.as_bytes(), crate::decoder::monotonic)
@@ -190,7 +190,7 @@ fn configure(plugin: &Plugin, profile: &str) -> Result<DecoderSetup, String> {
 }
 
 /// Decode `bytes` at address 1000h, where record `first` starts.
-fn decode(
+pub(super) fn decode(
     plugin: &Plugin,
     setup: &DecoderSetup,
     bytes: &[u8],

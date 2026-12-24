@@ -8,6 +8,7 @@ mod decoder;
 mod isa;
 mod machine;
 mod microcode;
+mod opcode_table;
 mod pixels;
 mod probe;
 mod screen;
