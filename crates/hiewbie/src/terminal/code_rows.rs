@@ -162,12 +162,15 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
     ) -> OpcodeColumn {
         let mode = self.context.mode;
         let whole = match mode {
-            Some(DecodeMode::Contributed(name)) => self
-                .editor
-                .contributed_architectures()
-                .iter()
-                .find(|architecture| architecture.name == name)
-                .map_or(0, |architecture| usize::from(architecture.longest)),
+            Some(DecodeMode::Contributed(name)) => match self.editor.decoder_setup(name) {
+                Some((setup, _)) => usize::from(setup.record),
+                None => self
+                    .editor
+                    .contributed_architectures()
+                    .iter()
+                    .find(|architecture| architecture.name == name)
+                    .map_or(0, |architecture| usize::from(architecture.longest)),
+            },
             _ => 0,
         }
         .max(MAX_INSTRUCTION_BYTES);

@@ -92,7 +92,7 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::{
-    ContributedArchitecture, ContributedInstruction, DecodeRequest, MachineFacts,
+    ContributedArchitecture, ContributedInstruction, DecodeRequest, MachineFacts, RecordWindow,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
@@ -861,6 +861,8 @@ struct Exports {
     /// With a decoder: `hiewbie_decode(length, address, count, decoder,
     /// profile)`, and `before` and `order` in version 2.
     decode: Option<DecodeFunc>,
+    /// With `config=` lines: `hiewbie_configure(length, decoder)`.
+    configure: Option<TypedFunc<(i32, i32), i32>>,
     /// With `machine=` lines: `hiewbie_profile(decoder, format, machine,
     /// subtype, flags, layout)`.
     profile: Option<TypedFunc<ProfileArguments, i32>>,
@@ -875,6 +877,9 @@ type ProfileArguments = (i32, i32, i32, i32, i32, i32);
 /// `hiewbie_decode` of version 2: the length, address, count, decoder and
 /// profile of version 1, then the context bytes and the byte order.
 type DecodeArguments = (i32, i64, i32, i32, i32, i32, i32);
+/// The same, then the length of the state in front of the records and the
+/// number of the first one.
+type RecordArguments = (i32, i64, i32, i32, i32, i32, i32, i32, i64);
 
 /// `hiewbie_decode` returns the length of its reply.
 enum DecodeFunc {
@@ -882,6 +887,9 @@ enum DecodeFunc {
     One(TypedFunc<(i32, i64, i32, i32, i32), i32>),
     /// `(length, address, count, decoder, profile, before, order)`.
     Two(TypedFunc<DecodeArguments, i32>),
+    /// With `config=` lines: `(length, address, count, decoder, profile,
+    /// before, order, state, first)`.
+    Records(TypedFunc<RecordArguments, i32>),
 }
 
 /// The arguments of one `hiewbie_decode` call.
@@ -894,6 +902,9 @@ struct DecodeCall {
     /// Bytes of the window that precede `address`.
     before: usize,
     endian: Endian,
+    /// The bytes of the state in front of the window and the number of the
+    /// first record, for a configured decoder.
+    records: Option<(usize, u64)>,
 }
 
 /// The arguments of one `hiewbie_profile` call.
@@ -909,6 +920,8 @@ enum DecoderCall {
     /// A batch, and the declaration its reply is checked against.
     Decode(DecodeCall, Box<ContributedArchitecture>),
     Profile(ProfileCall),
+    /// The user's file for the decoder at this position.
+    Configure(i32),
 }
 
 /// One `hiewbie_map` call and what its reply is checked against.
@@ -974,6 +987,8 @@ pub struct Analysis {
     decoded: Option<Vec<ContributedInstruction>>,
     /// What `hiewbie_profile` returned.
     chosen: Option<i32>,
+    /// What a decoder made of the user's file.
+    configured: Option<decoder::ConfigureReply>,
     /// An address map call.
     map: Option<MapCall>,
     /// The checked reply of an address map call.
@@ -1126,6 +1141,8 @@ enum Phase {
     Update(u32),
     Decode(DecodeCall),
     Profile(ProfileCall),
+    /// `hiewbie_configure(length, decoder)`.
+    Configure(i32),
     Map,
     /// `hiewbie_screen(document length)`.
     Screen,
@@ -1701,7 +1718,11 @@ impl Plugin {
             },
             decode: match instance.get_export(&store, "hiewbie_decode") {
                 Some(_) if decoding => Some(
-                    if self.decoders.iter().any(|decoder| decoder.version >= 2) {
+                    if self.decoders.iter().any(|decoder| decoder.config.is_some()) {
+                        instance
+                            .get_typed_func(&store, "hiewbie_decode")
+                            .map(DecodeFunc::Records)
+                    } else if self.decoders.iter().any(|decoder| decoder.version >= 2) {
                         instance
                             .get_typed_func(&store, "hiewbie_decode")
                             .map(DecodeFunc::Two)
@@ -1711,6 +1732,14 @@ impl Plugin {
                             .map(DecodeFunc::One)
                     }
                     .map_err(missing)?,
+                ),
+                _ => None,
+            },
+            configure: match instance.get_export(&store, "hiewbie_configure") {
+                Some(_) if decoding => Some(
+                    instance
+                        .get_typed_func(&store, "hiewbie_configure")
+                        .map_err(missing)?,
                 ),
                 _ => None,
             },
@@ -1781,6 +1810,7 @@ impl Plugin {
             decode: None,
             decoded: None,
             chosen: None,
+            configured: None,
             map: None,
             mapped: None,
             draws: false,
@@ -2101,6 +2131,29 @@ impl Analysis {
                             call.order(),
                         ),
                     ),
+                    Some(DecodeFunc::Records(decode)) => {
+                        let (state, first) = call.records.unwrap_or_default();
+                        decode.call_resumable(
+                            &mut self.store,
+                            (
+                                len,
+                                call.address,
+                                call.count,
+                                call.decoder,
+                                call.profile,
+                                call.before as i32,
+                                call.order(),
+                                // At most `MAX_DECODER_STATE_BYTES`.
+                                state as i32,
+                                // The guest reads the bits back as unsigned.
+                                first as i64,
+                            ),
+                        )
+                    }
+                    None => return Err(Rejection::Trap),
+                },
+                Phase::Configure(decoder) => match &exports.configure {
+                    Some(configure) => configure.call_resumable(&mut self.store, (len, decoder)),
                     None => return Err(Rejection::Trap),
                 },
                 Phase::Profile(ProfileCall { decoder, facts }) => match &exports.profile {
@@ -2776,6 +2829,7 @@ impl Analysis {
                     .map_err(|_| Rejection::MemoryLimit)?;
                 match &self.decode {
                     Some(DecoderCall::Decode(call, _)) => Phase::Decode(*call),
+                    Some(DecoderCall::Configure(decoder)) => Phase::Configure(*decoder),
                     _ => Phase::Analyze,
                 }
             }
@@ -2805,6 +2859,7 @@ impl Analysis {
             | Phase::Event(_)
             | Phase::Update(_)
             | Phase::Decode(_)
+            | Phase::Configure(_)
             | Phase::Map
             | Phase::Screen
             | Phase::Answer(_)
@@ -2820,8 +2875,15 @@ impl Analysis {
                     .memory
                     .read(&self.store, pointer()?, &mut report)
                     .map_err(|_| Rejection::MemoryLimit)?;
+                if let Some(DecoderCall::Configure(_)) = &self.decode {
+                    self.configured = Some(decoder::parse_configure_reply(&report)?);
+                    self.phase = Phase::Finished;
+                    return Ok(Some(Report::default()));
+                }
                 if let Some(DecoderCall::Decode(call, architecture)) = &self.decode {
-                    let (before, bytes) = self.input.split_at(call.before.min(self.input.len()));
+                    let (state, first) = call.records.unwrap_or_default();
+                    let (state, window) = self.input.split_at(state.min(self.input.len()));
+                    let (before, bytes) = window.split_at(call.before.min(window.len()));
                     let request = DecodeRequest {
                         architecture,
                         profile: usize::try_from(call.profile).ok(),
@@ -2830,6 +2892,7 @@ impl Analysis {
                         bytes,
                         endian: call.endian,
                         count: usize::try_from(call.count).unwrap_or(0),
+                        records: call.records.map(|_| RecordWindow { state, first }),
                     };
                     self.decoded = Some(decoder::parse_reply(&report, &request)?);
                     self.phase = Phase::Finished;

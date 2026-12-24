@@ -622,6 +622,11 @@ macro_rules! decoder_exports {
     };
 }
 
+mod records;
+pub use records::{
+    MAX_RECORD_INPUT, MAX_STATE, Record, RecordCall, configured, decode_records, refused, state,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;

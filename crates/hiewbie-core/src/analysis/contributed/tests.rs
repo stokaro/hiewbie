@@ -58,6 +58,7 @@ impl Toy {
                 machines: Vec::new(),
                 odd: Vec::new(),
                 bundle: None,
+                config: None,
                 even: None,
             }],
             behavior,
@@ -651,3 +652,6 @@ fn a_reference_scan_ends_when_it_is_canceled_or_the_decoders_change() {
     editor.set_decoders(Some(toy));
     assert!(editor.reference_list().is_none());
 }
+
+#[path = "configured_tests.rs"]
+mod configured;

@@ -949,6 +949,7 @@ fn decode_run(
             bytes,
             endian,
             count: (count - rows.len()).min(MAX_BATCH_INSTRUCTIONS),
+            records: None,
         };
         let batch = plugin.decode(&request, monotonic).map_err(|rejection| {
             format!("the decoder {} stopped: {rejection}", architecture.name)

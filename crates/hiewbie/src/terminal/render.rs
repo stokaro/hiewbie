@@ -1123,7 +1123,7 @@ impl<S: ByteSource> Ui<S> {
                     render_open_alert(frame, area, alert);
                 }
             }
-            Some(Dialog::StateFile(prompt)) => {
+            Some(Dialog::FileName(prompt)) => {
                 let close = prompt.render(frame, area);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
@@ -1691,7 +1691,7 @@ impl<S: ByteSource> Ui<S> {
                     | Dialog::ReferenceMiss
                     | Dialog::MacroNotLoaded(_),
                 ) => Some([""; 10]),
-                Some(Dialog::StateFile(prompt)) => {
+                Some(Dialog::FileName(prompt)) => {
                     modal_keys::render(frame, area, prompt.functions(), Bar::TwelveSlots);
                     return;
                 }

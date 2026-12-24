@@ -1,5 +1,6 @@
-//! Microcode listings for hiewbie. The user chooses a profile file, and the
-//! plugin lists the control words from the cursor on.
+//! Microcode for hiewbie. The user chooses a profile file, and the plugin
+//! decodes the control words from the cursor on: as rows of Decode, or as a
+//! listing in a window of its own.
 //!
 //! The profile, the decoder and the rows are in `hiewbie-microcode-profile`.
 //! This crate has the exports that the editor calls and the imports that it
@@ -7,6 +8,10 @@
 
 use std::cell::RefCell;
 
+use hiewbie_decoder_guest::{
+    Call, MAX_OUTPUT, MAX_RECORD_INPUT, MAX_STATE, RecordCall, configured, decode_records, refused,
+    state,
+};
 use hiewbie_microcode_profile::Profile;
 use hiewbie_microcode_profile::listing::{PAGE, Source, Stream, page, refusal};
 
@@ -18,7 +23,7 @@ unsafe extern "C" {
     fn argument(index: i32, to: *mut u8, len: i32) -> i32;
 }
 
-const ABI: i32 = 1;
+const ABI: i32 = 2;
 /// The most bytes that one call of `read` copies.
 const MAX_READ: usize = 64 * 1024;
 const KEY_F5: i32 = 256 + 5;
@@ -30,6 +35,8 @@ struct Guest {
     listing: Option<(Profile, u64)>,
     first: u64,
     output: Vec<u8>,
+    /// What the host gives the decoder.
+    input: Vec<u8>,
 }
 
 thread_local! {
@@ -126,5 +133,65 @@ pub extern "C" fn hiewbie_event(_row: i32, key: i32) -> i32 {
             _ => {}
         }
         guest.list()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn hiewbie_input(length: i32) -> *mut u8 {
+    GUEST.with_borrow_mut(|guest| {
+        let length = usize::try_from(length).unwrap_or(0).min(MAX_RECORD_INPUT);
+        guest.input = vec![0; length];
+        guest.input.as_mut_ptr()
+    })
+}
+
+/// Check the profile. The file itself is the state for the decode calls.
+#[unsafe(no_mangle)]
+pub extern "C" fn hiewbie_configure(_length: i32, _decoder: i32) -> i32 {
+    GUEST.with_borrow_mut(|guest| {
+        let Guest { input, output, .. } = guest;
+        *output = vec![0; MAX_STATE + 256];
+        match Profile::parse(input) {
+            Ok(profile) => configured(output, profile.stride(), &profile.name, input),
+            Err(error) => refused(output, &error),
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn hiewbie_decode(
+    length: i32,
+    address: i64,
+    count: i32,
+    _decoder: i32,
+    profile: i32,
+    before: i32,
+    order: i32,
+    state_bytes: i32,
+    first: i64,
+) -> i32 {
+    let call = RecordCall {
+        call: Call {
+            length,
+            address,
+            count,
+            profile,
+            before,
+            order,
+        },
+        state: state_bytes,
+        first,
+    };
+    GUEST.with_borrow_mut(|guest| {
+        let Guest { input, output, .. } = guest;
+        let profile = state(input, call).and_then(|bytes| Profile::parse(bytes).ok());
+        let Some(profile) = profile else {
+            return -1;
+        };
+        *output = vec![0; MAX_OUTPUT];
+        decode_records(input, call, profile.stride(), output, |record, out| {
+            profile.instruction(record, out);
+        })
     })
 }

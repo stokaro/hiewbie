@@ -35,6 +35,7 @@ fn contributions() -> Contributions {
             machines: Vec::new(),
             odd: Vec::new(),
             bundle: None,
+            config: None,
         }],
         address_space: None,
     }
@@ -81,6 +82,7 @@ fn decode_with(
             bytes,
             endian: Endian::Little,
             count,
+            records: None,
         },
         clock,
     )
@@ -345,6 +347,7 @@ fn the_host_checks_a_batch_before_it_starts_the_guest() {
         bytes: &WINDOW,
         endian: Endian::Little,
         count: 1,
+        records: None,
     };
     assert_eq!(
         plugin.decode(&request, still),
@@ -443,6 +446,7 @@ fn plugin_decoders_serve_the_core_and_report_failures_as_text() {
         bytes: &WINDOW[2..],
         endian: Endian::Little,
         count: 1,
+        records: None,
     };
     assert_eq!(decoders.decode(&request).unwrap()[0].text, "CLS");
     let failing = Arc::new(decoding(vec![0x00]).load().unwrap());
@@ -483,6 +487,7 @@ fn the_shipped_chip8_decoder_decodes_through_the_runtime() {
         bytes: &program,
         endian: Endian::Little,
         count: MAX_BATCH_INSTRUCTIONS,
+        records: None,
     };
     let decoded = decoders.decode(&request(None, 0x200)).unwrap();
     assert_eq!(

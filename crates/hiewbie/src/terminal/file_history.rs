@@ -631,6 +631,7 @@ impl FileSession {
         next.profile_startup = ui.profile_startup;
         next.state_enabled = ui.state_enabled;
         next.state_file_name = ui.state_file_name.take();
+        next.decoder_files = std::mem::take(&mut ui.decoder_files);
         next.aliases = std::mem::take(&mut ui.aliases);
         next.code_opcode_bytes = ui.code_opcode_bytes;
         next.symbolic_operands = ui.symbolic_operands;

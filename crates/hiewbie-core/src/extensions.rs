@@ -662,6 +662,9 @@ pub struct DecoderDeclaration {
     pub odd: Vec<String>,
     /// `bundle=<decoder>:<bytes>:<first bit>+<bits>,...`, version 2.
     pub bundle: Option<BundleLayout>,
+    /// `config=<decoder>:<argument>`, version 2: the position of the
+    /// `argument=` line with the file that the decoder needs.
+    pub config: Option<usize>,
 }
 
 /// An address space: `address-space=<id>:<name>:<address bits>`.
@@ -1335,6 +1338,10 @@ impl AnalysisManifest {
                         .find(|other| other.odd.contains(&decoder.id))
                         .and_then(|other| ContributedName::architecture(&self.id, &other.id)),
                     bundle: decoder.bundle.clone(),
+                    config: decoder
+                        .config
+                        .and_then(|index| self.arguments.get(index))
+                        .map(|argument| argument.label.clone()),
                 })
             })
             .collect()
@@ -1552,7 +1559,7 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 30] = [
+const OPTIONAL_LINES: [&str; 31] = [
     "provides",
     "format",
     "contributes",
@@ -1570,6 +1577,7 @@ const OPTIONAL_LINES: [&str; 30] = [
     "run",
     "uses",
     "argument",
+    "config",
     "http",
     "link",
     "program",
@@ -1906,7 +1914,7 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             manifest_error("expected format=offset:bytes with up to 16 hexadecimal bytes")
         })?);
     }
-    let contributions = parse_contributions(&mut line, &mut lines)?;
+    let mut contributions = parse_contributions(&mut line, &mut lines)?;
     if contributions.declares(ContributionPoint::AddressMap) && input != Input::Document {
         return Err(manifest_error(
             "contributes=address-map needs input=document: the map reads the document",
@@ -1995,6 +2003,20 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             return Err(manifest_error("a module can ask for 4 arguments"));
         }
         arguments.push(argument);
+    }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("config=")) {
+        let named = quoted(line.unwrap_or_default());
+        line = lines.next();
+        if contributions
+            .version(ContributionPoint::Decoder)
+            .is_none_or(|version| version < 2)
+        {
+            return Err(manifest_error(&format!(
+                "{named}: a config= line needs contributes=decoder@2 before it"
+            )));
+        }
+        parse_config(text, &mut contributions.decoders, &arguments)
+            .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
     }
     let mut servers = |prefix| {
         let mut origins = Vec::<String>::new();
@@ -2720,7 +2742,49 @@ fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String>
         machines: Vec::new(),
         odd: Vec::new(),
         bundle: None,
+        config: None,
     })
+}
+
+/// Read `<decoder>:<argument>` and give the decoder the file of the argument.
+fn parse_config(
+    text: &str,
+    decoders: &mut [DecoderDeclaration],
+    arguments: &[Argument],
+) -> Result<(), &'static str> {
+    let (id, argument) = text
+        .split_once(':')
+        .ok_or("expected config=<decoder>:<argument>")?;
+    let argument = arguments
+        .iter()
+        .position(|known| known.id == argument && known.kind == ArgumentKind::File)
+        .ok_or("a config= line names an argument= line of the kind file before it")?;
+    if arguments[argument].optional {
+        return Err("the file of a config= line is not optional");
+    }
+    if decoders
+        .iter()
+        .any(|decoder| decoder.odd.iter().any(|odd| odd == id))
+    {
+        return Err("a decoder of odd code addresses takes no config= line");
+    }
+    let decoder = decoders
+        .iter_mut()
+        .find(|decoder| decoder.id == id)
+        .ok_or("a config= line names the id of a decoder= line before it")?;
+    if decoder.config.is_some() {
+        return Err("a decoder has one config= line");
+    }
+    // The file of the user says what these lines would say.
+    if !decoder.profiles.is_empty()
+        || !decoder.machines.is_empty()
+        || !decoder.odd.is_empty()
+        || decoder.bundle.is_some()
+    {
+        return Err("a decoder with a config= line has no cpu=, machine=, odd= or bundle= line");
+    }
+    decoder.config = Some(argument);
+    Ok(())
 }
 
 /// Read `<decoder>:<bytes>:<first bit>+<bits>,...` and add the layout to the

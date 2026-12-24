@@ -71,7 +71,6 @@ mod scan_io;
 mod screen_export;
 mod search;
 mod staging;
-mod state_prompt;
 mod strings;
 mod structures;
 mod symbol_info;
@@ -97,6 +96,7 @@ mod command_index;
 mod field;
 mod file_history;
 mod file_picker;
+mod file_prompt;
 mod modal_keys;
 
 use std::cell::Cell;
@@ -1256,13 +1256,13 @@ fn run_session(
                     }
                 }
             }
-            UiAction::BrowseStateFile => {
-                if let Some(Dialog::StateFile(prompt)) = &ui.dialog {
+            UiAction::BrowseFileName => {
+                if let Some(Dialog::FileName(prompt)) = &ui.dialog {
                     let draft = PathBuf::from(prompt.name());
                     ui.clear_held_modifiers();
                     let chosen =
                         file_picker::browse_output(&mut terminal, &mut guard, &mut ui, &draft)?;
-                    if let Some(Dialog::StateFile(prompt)) = &mut ui.dialog {
+                    if let Some(Dialog::FileName(prompt)) = &mut ui.dialog {
                         prompt.finish_browsing(chosen.as_deref());
                     }
                 }
@@ -1979,7 +1979,7 @@ enum UiAction {
     ReviewPending(pending::Choice),
     CancelSave,
     BrowseBlockOutput,
-    BrowseStateFile,
+    BrowseFileName,
     ExportBlock(BlockExportRequest),
     CancelBlockExport,
     ReviewBlockImport(ImportRequest),
@@ -2176,7 +2176,7 @@ enum Dialog {
         alerts: Vec<hiewbie_core::formats::OpenAlert>,
         reload: bool,
     },
-    StateFile(Box<state_prompt::StatePrompt>),
+    FileName(Box<file_prompt::FilePrompt>),
     /// A window of the Ctrl+F3 run (FK-52).
     ReplaceRun(replace_run::Prompt),
     SearchMiss(Option<FileOffset>),
@@ -2255,6 +2255,8 @@ struct Ui<S: ByteSource> {
     state_enabled: bool,
     /// The last name accepted in the Ctrl+F10 state prompt.
     state_file_name: Option<String>,
+    /// The file entered last for each decoder that needs one.
+    decoder_files: Vec<(hiewbie_core::instructions::ContributedName, String)>,
     /// What the file session offers the held-layer file commands.
     file_choices: file_history::FileChoices,
     annotation_visit: annotations::Visit,
@@ -2423,6 +2425,7 @@ impl<S: ByteSource> Ui<S> {
             profile_startup: None,
             state_enabled: false,
             state_file_name: None,
+            decoder_files: Vec::new(),
             file_choices: file_history::FileChoices::default(),
             annotation_visit: annotations::Visit::default(),
             names_view: annotations::NamesView::default(),
@@ -3082,7 +3085,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Extensions(picker)) => picker.paste_limit(),
                 Some(Dialog::Screen(panel)) => panel.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
-                Some(Dialog::StateFile(prompt)) => prompt.paste_limit(),
+                Some(Dialog::FileName(prompt)) => prompt.paste_limit(),
                 _ => None,
             }
         };
@@ -3158,7 +3161,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Extensions(picker)) => picker.paste(data),
             Some(Dialog::Screen(panel)) => panel.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
-            Some(Dialog::StateFile(prompt)) => prompt.paste(data),
+            Some(Dialog::FileName(prompt)) => prompt.paste(data),
             Some(Dialog::BytePattern(input)) => {
                 if let Err(error) = input.paste(data) {
                     self.notice(error);
@@ -3699,7 +3702,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::NameTransfer(_)) => false,
             Some(Dialog::BytePattern(input)) => input.has_caret(),
             Some(Dialog::Crypt(panel)) => panel.has_caret(),
-            Some(Dialog::StateFile(prompt)) => prompt.has_caret(),
+            Some(Dialog::FileName(prompt)) => prompt.has_caret(),
             Some(Dialog::Input(prompt)) => prompt.takes_text(),
             Some(Dialog::TextPatch(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Base(base)) => base.has_caret(),
@@ -3739,7 +3742,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Annotations(panel)) => panel.caret_mode(),
             Some(Dialog::BytePattern(input)) => input.caret_mode(),
             Some(Dialog::Crypt(panel)) => panel.caret_mode(),
-            Some(Dialog::StateFile(prompt)) => prompt.caret_mode(),
+            Some(Dialog::FileName(prompt)) => prompt.caret_mode(),
             Some(Dialog::Input(prompt)) => prompt.input.caret_mode(),
             Some(Dialog::TextPatch(panel)) => panel.caret_mode(),
             Some(Dialog::Base(base)) => base.caret_mode(),
@@ -4319,14 +4322,14 @@ impl<S: ByteSource> Ui<S> {
         let folder = std::env::current_dir().ok();
         let name = self.state_file_name.as_deref();
         let prompt = match error {
-            Some(error) => state_prompt::StatePrompt::with_error(
-                name.unwrap_or(state_prompt::DEFAULT_STATE_FILE),
+            Some(error) => file_prompt::FilePrompt::with_error(
+                name.unwrap_or(file_prompt::DEFAULT_STATE_FILE),
                 folder,
                 error,
             ),
-            None => state_prompt::StatePrompt::new(name, folder),
+            None => file_prompt::FilePrompt::new(name, folder),
         };
-        self.dialog = Some(Dialog::StateFile(Box::new(prompt)));
+        self.dialog = Some(Dialog::FileName(Box::new(prompt)));
     }
 
     fn open_prompt(&mut self, kind: PromptKind) {
@@ -4482,22 +4485,31 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
-            Dialog::StateFile(mut prompt) => match prompt.key(key) {
-                state_prompt::Action::Continue => {
-                    self.dialog = Some(Dialog::StateFile(prompt));
+            Dialog::FileName(mut prompt) => match prompt.key(key) {
+                file_prompt::Action::Continue => {
+                    self.dialog = Some(Dialog::FileName(prompt));
                     UiAction::Continue
                 }
-                state_prompt::Action::Cancel => {
+                file_prompt::Action::Cancel => {
                     self.hint("Dialog canceled");
+                    if let file_prompt::Purpose::Decoder { origin, .. } = prompt.purpose {
+                        self.dialog = Some(Dialog::Analysis(*origin));
+                    }
                     UiAction::Continue
                 }
-                state_prompt::Action::Save(path) => {
-                    self.state_file_name = Some(prompt.name());
-                    UiAction::SaveStateAs(path)
-                }
-                state_prompt::Action::Browse => {
-                    self.dialog = Some(Dialog::StateFile(prompt));
-                    UiAction::BrowseStateFile
+                file_prompt::Action::Accept(path) => match prompt.purpose {
+                    file_prompt::Purpose::State => {
+                        self.state_file_name = Some(prompt.name());
+                        UiAction::SaveStateAs(path)
+                    }
+                    file_prompt::Purpose::Decoder { decoder, .. } => {
+                        self.configure_decoder(decoder, prompt);
+                        UiAction::Continue
+                    }
+                },
+                file_prompt::Action::Browse => {
+                    self.dialog = Some(Dialog::FileName(prompt));
+                    UiAction::BrowseFileName
                 }
             },
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {

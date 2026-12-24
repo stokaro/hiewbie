@@ -5,8 +5,9 @@ use hiewbie_core::formats::{
     BinaryFormat, DosHeader, DosStub, Endian, Executable, FileRange, NeHeader, NeSelfLoader,
     NetWareHeader, PeSymbolRows, StructureKind, StructureRecord, StructureRef,
 };
-use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::instructions::{ArmRevision, CpuProfile};
+use hiewbie_core::instructions::{
+    ArmRevision, ContributedName, CpuProfile, DecodeMode, MAX_DECODER_CONFIG_BYTES,
+};
 use hiewbie_core::symbols::{PeImportKind, SymbolKind, SymbolTarget};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -16,7 +17,9 @@ use ratatui::widgets::Paragraph;
 
 use super::decoder_chooser::{self, Setting};
 use super::field::{Field, History, TextField};
+use super::file_prompt::{FilePrompt, Purpose};
 use super::list_scroll::ListScroll;
+use crate::extension_run::read_argument_file;
 use crate::settings::cursor::CaretMode;
 
 /// HIEW 8.63's Decode state behind Shift+F1 and Ctrl+F1: an instruction set,
@@ -290,6 +293,84 @@ impl<S: ByteSource> Ui<S> {
             .map(|architecture| architecture.title.as_str())
     }
 
+    /// What the plugin calls the file that this decoder needs.
+    fn decoder_file_label(&self, name: ContributedName) -> Option<&str> {
+        self.editor
+            .contributed_architectures()
+            .iter()
+            .find(|architecture| architecture.name == name)?
+            .config
+            .as_deref()
+    }
+
+    /// The selected decoder, when it decodes with a file of the user.
+    fn configurable(&self, dialog: &AnalysisDialog) -> Option<ContributedName> {
+        match self.decode_profiles().get(dialog.selected).copied()?? {
+            DecodeMode::Contributed(name) if self.decoder_file_label(name).is_some() => Some(name),
+            _ => None,
+        }
+    }
+
+    /// The decoder of `mode`, when it still needs its file.
+    fn unconfigured(&self, mode: Option<DecodeMode>) -> Option<ContributedName> {
+        match mode? {
+            DecodeMode::Contributed(name)
+                if self.decoder_file_label(name).is_some()
+                    && self.editor.decoder_setup(name).is_none() =>
+            {
+                Some(name)
+            }
+            _ => None,
+        }
+    }
+
+    /// Ask for the file of a decoder over the chooser.
+    fn open_decoder_file(&mut self, decoder: ContributedName, origin: AnalysisDialog) {
+        let label = self
+            .decoder_file_label(decoder)
+            .unwrap_or_default()
+            .to_owned();
+        let previous = self
+            .decoder_files
+            .iter()
+            .find_map(|(known, path)| (*known == decoder).then_some(path.as_str()));
+        let purpose = Purpose::Decoder {
+            decoder,
+            label,
+            origin: Box::new(origin),
+        };
+        let folder = std::env::current_dir().ok();
+        self.dialog = Some(Dialog::FileName(Box::new(FilePrompt::for_decoder(
+            purpose, previous, folder,
+        ))));
+    }
+
+    /// Give the decoder the file in the window and show Decode. A file that
+    /// it does not take leaves the window open with the reason.
+    pub(super) fn configure_decoder(
+        &mut self,
+        decoder: ContributedName,
+        mut prompt: Box<FilePrompt>,
+    ) {
+        let path = prompt.name();
+        let configured = read_argument_file(&path, MAX_DECODER_CONFIG_BYTES).and_then(|file| {
+            self.editor
+                .configure_decoder(decoder, &file)
+                .map_err(|error| error.to_string())
+        });
+        if let Err(reason) = configured {
+            prompt.refuse(&reason);
+            self.dialog = Some(Dialog::FileName(prompt));
+            return;
+        }
+        self.decoder_files.retain(|(known, _)| *known != decoder);
+        self.decoder_files.push((decoder, path));
+        self.analysis_dispatch(
+            Command::SetMode(ViewMode::Code),
+            "Decoder selection applied",
+        );
+    }
+
     /// Help's list of the engine behind each decoder, one row per engine.
     fn decoder_engines(&self) -> Vec<String> {
         let mut engines: Vec<(String, Vec<String>)> = Vec::new();
@@ -334,7 +415,15 @@ impl<S: ByteSource> Ui<S> {
             label: label.to_owned(),
             value,
         };
+        // A decoder with a file shows what the file describes.
+        let configured =
+            self.configurable(dialog)
+                .map(|name| match self.editor.decoder_setup(name) {
+                    Some((setup, _)) => escaped_text(&setup.title),
+                    None => "needs a file".to_owned(),
+                });
         let cpu = match self.editor.cpu_profile_override() {
+            _ if configured.is_some() => configured.unwrap_or_default(),
             // The profile that the file's header selects.
             None => {
                 let profile = match context.mode {
@@ -4270,6 +4359,12 @@ impl<S: ByteSource> Ui<S> {
                     self.open_header_field_prompt(dialog);
                     return;
                 }
+                Ok(AnalysisAction::Decoder(Setting::Cpu))
+                    if let Some(name) = self.configurable(&dialog) =>
+                {
+                    self.open_decoder_file(name, dialog);
+                    return;
+                }
                 Ok(AnalysisAction::Decoder(Setting::Base)) => {
                     self.open_prompt_from_analysis(PromptKind::RawBase, Some(dialog));
                     return;
@@ -4511,6 +4606,10 @@ impl<S: ByteSource> Ui<S> {
                 dialog.selected = (number as u8 - b'0') as usize;
             }
             KeyCode::Char('c' | 'C') if dialog.page == AnalysisPage::Profiles => {
+                if let Some(name) = self.configurable(&dialog) {
+                    self.open_decoder_file(name, dialog);
+                    return;
+                }
                 self.change_decoder_setting(&dialog, Setting::Cpu);
             }
             KeyCode::Char('a' | 'A') if dialog.page == AnalysisPage::Profiles => {
@@ -4709,6 +4808,11 @@ impl<S: ByteSource> Ui<S> {
                         .get(dialog.selected)
                         .copied()
                         .flatten();
+                    // A decoder that needs a file asks for it once.
+                    if let Some(name) = self.unconfigured(mode) {
+                        self.open_decoder_file(name, dialog);
+                        return;
+                    }
                     if self.analysis_dispatch(
                         Command::SetDecodeMode(mode),
                         "Decoder selection applied",

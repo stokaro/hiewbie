@@ -2,6 +2,11 @@
 //! page that it shows and refuses a wrong profile.
 
 use hiewbie_core::extensions::Artifact;
+use hiewbie_core::formats::{Endian, VirtualAddress};
+use hiewbie_core::instructions::{
+    ContributedInstruction, ContributedStatus, DecodeRequest, DecoderSetup, RecordWindow,
+    TargetKind,
+};
 
 use super::*;
 
@@ -168,4 +173,105 @@ fn a_wrong_profile_reads_nothing() {
         reason(&DEMO.replace("0xa0", "0xa1")),
         "$.rules[0].value: it has bits outside the mask"
     );
+}
+
+fn plugin() -> Plugin {
+    let Descriptor::Analysis(manifest) = Artifact::parse(PLUGIN).unwrap().descriptor else {
+        panic!("expected a plugin");
+    };
+    Plugin::load(PLUGIN, &manifest).unwrap()
+}
+
+fn configure(plugin: &Plugin, profile: &str) -> Result<DecoderSetup, String> {
+    let architecture = &plugin.architectures()[0];
+    plugin
+        .configure(architecture, profile.as_bytes(), crate::decoder::monotonic)
+        .unwrap()
+}
+
+/// Decode `bytes` at address 1000h, where record `first` starts.
+fn decode(
+    plugin: &Plugin,
+    setup: &DecoderSetup,
+    bytes: &[u8],
+    first: u64,
+) -> Vec<ContributedInstruction> {
+    let mut architecture = plugin.architectures()[0].clone();
+    architecture.longest = setup.record;
+    let request = DecodeRequest {
+        architecture: &architecture,
+        profile: None,
+        address: VirtualAddress::new(0x1000),
+        before: &[],
+        bytes,
+        endian: Endian::Little,
+        count: 64,
+        records: Some(RecordWindow {
+            state: &setup.state,
+            first,
+        }),
+    };
+    plugin.decode(&request, crate::decoder::monotonic).unwrap()
+}
+
+/// The text of a row as the listing has it: with the mark, and without the
+/// logical address.
+fn listed(row: &ContributedInstruction) -> String {
+    match row.status {
+        ContributedStatus::Unknown => format!("#UNK ; {}", row.text),
+        ContributedStatus::Truncated => "#TRUNC".into(),
+        _ => {
+            let (text, _) = row.text.split_once(" ; ").unwrap_or((&row.text, ""));
+            text.to_owned()
+        }
+    }
+}
+
+#[test]
+fn decode_has_the_rows_of_the_listing() {
+    let plugin = plugin();
+    for (profile, name, bytes, vectors) in [
+        (DEMO, "Demo transfer machine", DEMO_BYTES, DEMO_VECTORS),
+        (INTEL, "Intel 8086", INTEL_BYTES, INTEL_VECTORS),
+    ] {
+        let setup = configure(&plugin, profile).unwrap();
+        assert_eq!(setup.title, name);
+        let record = usize::from(setup.record);
+        let expected: Vec<_> = vectors
+            .lines()
+            .filter(|row| !row.starts_with('#'))
+            .map(|row| row.split_once('\t').unwrap().1)
+            .collect();
+        let rows = decode(&plugin, &setup, bytes, 0);
+        assert_eq!(rows.iter().map(listed).collect::<Vec<_>>(), expected);
+        let lengths = rows.iter().map(|row| row.length).sum::<usize>();
+        assert_eq!(lengths, bytes.len());
+        // A later window gives the same rows.
+        let later = decode(&plugin, &setup, &bytes[2 * record..], 2);
+        assert_eq!(later[0].text, rows[2].text);
+    }
+}
+
+#[test]
+fn a_known_target_is_the_address_of_its_record() {
+    let plugin = plugin();
+    let setup = configure(&plugin, INTEL).unwrap();
+    for (row, text) in decode(&plugin, &setup, INTEL_BYTES, 0).iter().zip(0..) {
+        for target in &row.targets {
+            assert_eq!(target.kind, TargetKind::Jump, "row {text}");
+            // A short jump stays inside the block of 16 words.
+            let record = (target.address.get() - 0x1000) / 3;
+            assert!(record < 16, "row {text}: {record}");
+            assert_eq!((target.address.get() - 0x1000) % 3, 0);
+        }
+    }
+}
+
+#[test]
+fn decode_refuses_a_wrong_profile_with_its_reason() {
+    let plugin = plugin();
+    let reason = configure(&plugin, "{}").unwrap_err();
+    assert!(reason.starts_with("$: "), "{reason}");
+    let reason = configure(&plugin, "").unwrap_err();
+    assert!(!reason.is_empty());
 }
