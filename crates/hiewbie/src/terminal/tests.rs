@@ -122,6 +122,8 @@ mod dyld;
 
 #[path = "../../../../tests/fixtures/gameboy_images.rs"]
 mod gameboy_images;
+#[path = "../../../../tests/fixtures/gba_images.rs"]
+mod gba_images;
 #[path = "../../../../tests/fixtures/isa_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod isa_images;
@@ -210,6 +212,8 @@ fn macro_management_preserves_pending_bytes_and_input() {
 mod function_key_footers;
 #[path = "gameboy_tests.rs"]
 mod gameboy_tests;
+#[path = "gba_tests.rs"]
+mod gba_tests;
 #[path = "nes_tests.rs"]
 mod nes_tests;
 

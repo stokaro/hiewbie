@@ -1,0 +1,24 @@
+hiewbie-extension 4
+kind=plugin
+id=gba
+name=Game Boy Advance
+version=1.0.0
+input=document
+format=B2:96000000000000000000
+contributes=decoder@2
+contributes=address-map@2
+contributes=format-view@2
+decoder=arm:ARM7TDMI ARMv4T:4:4:32
+decoder=thumb:ARM7TDMI Thumb:4:2:32
+odd=arm:thumb
+address-space=bus:Game Boy Advance:32
+code=arm
+label=GBA
+help=F8 shows the header of a Game Boy Advance cartridge with its
+help=checksum. F6 there selects the address of a multiboot image.
+help=Code decodes ARMv4T, the version of the ARM7TDMI. The key of
+help=BX PC leads from Thumb to ARM code.
+help=
+help=For code without a cartridge header choose gba.arm or
+help=gba.thumb with Ctrl+A and set the address of the first byte
+help=with F4.
