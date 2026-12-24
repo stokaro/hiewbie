@@ -27,9 +27,18 @@ export default defineConfig({
         {
           label: 'Start here',
           items: [
+            { label: 'Compared with HIEW', slug: 'hiew/beyond' },
             { label: 'Install or build', slug: 'start/install' },
             { label: 'Read the screen', slug: 'start/screen' },
             { label: 'Your first session', slug: 'start/first-session' },
+          ],
+        },
+        {
+          label: 'Coming from HIEW',
+          items: [
+            { label: 'Settings of HIEW', slug: 'hiew' },
+            { label: 'Common tasks', slug: 'hiew/tasks' },
+            { label: 'HEM modules', slug: 'hiew/modules' },
           ],
         },
         {
@@ -70,15 +79,6 @@ export default defineConfig({
             { label: 'Write your first plugin', slug: 'plugins/first' },
             { label: 'Example plugins', slug: 'plugins/gallery' },
             { label: 'Plugin reference', slug: 'plugins/reference' },
-          ],
-        },
-        {
-          label: 'Coming from HIEW',
-          items: [
-            { label: 'Settings of HIEW', slug: 'hiew' },
-            { label: 'Common tasks', slug: 'hiew/tasks' },
-            { label: 'HEM modules', slug: 'hiew/modules' },
-            { label: 'Beyond HIEW', slug: 'hiew/beyond' },
           ],
         },
         {
