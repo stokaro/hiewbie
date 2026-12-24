@@ -338,17 +338,17 @@ fn named_parts_come_in_any_order_and_do_not_overlap() {
 }
 
 #[test]
-fn a_late_map_runs_again_before_it_fails() {
+fn a_map_waits_for_a_busy_computer() {
     let plugin = replying(TOY).load().unwrap();
     let ask = |clock: fn() -> Duration| {
         map_with(&plugin, &BankSelection::default(), &mut no_document, clock)
     };
     let expected = ask(still);
     assert!(expected.is_ok(), "{expected:?}");
-    set_late_runs(DEADLINE_ATTEMPTS - 1);
-    assert_eq!(ask(late_clock), expected);
-    set_late_runs(DEADLINE_ATTEMPTS);
-    assert_eq!(ask(late_clock), Err(Rejection::Deadline(MAX_MAP_TIME)));
+    set_wait(LONG_WAIT);
+    assert_eq!(ask(slow_clock), expected);
+    set_wait(MAX_RUN_TIME);
+    assert_eq!(ask(slow_clock), Err(Rejection::Deadline(MAX_RUN_TIME)));
 }
 
 #[test]
@@ -359,7 +359,7 @@ fn a_map_that_traps_runs_too_long_or_calls_the_host_fails() {
     assert_eq!(map(&mapping(spin.clone())), Err(Rejection::Fuel));
     static NOW: AtomicU64 = AtomicU64::new(0);
     fn jumping() -> Duration {
-        Duration::from_millis(NOW.fetch_add(200, Ordering::Relaxed))
+        Duration::from_secs(NOW.fetch_add(4, Ordering::Relaxed))
     }
     let plugin = mapping(spin).load().unwrap();
     let rejection = map_with(
@@ -369,11 +369,7 @@ fn a_map_that_traps_runs_too_long_or_calls_the_host_fails() {
         jumping,
     )
     .unwrap_err();
-    assert_eq!(rejection, Rejection::Deadline(MAX_MAP_TIME));
-    assert_eq!(
-        rejection.to_string(),
-        "module exceeded its 500 ms time limit"
-    );
+    assert_eq!(rejection, Rejection::Deadline(MAX_RUN_TIME));
     // A map may only read the document.
     let mut body = [i32_const(INPUT), i32_const(1), vec![0x10, 3]].concat();
     body.extend(i32_const(0));

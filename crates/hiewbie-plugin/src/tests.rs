@@ -13,28 +13,25 @@ mod screen;
 const INPUT: i32 = 32768;
 
 thread_local! {
-    /// The time of [`late_clock`] in milliseconds, and its reads that jump.
-    static LATE_CLOCK: std::cell::Cell<(u64, usize)> = const { std::cell::Cell::new((0, 0)) };
+    /// The time of [`slow_clock`] and the time between two of its reads.
+    static SLOW_CLOCK: std::cell::Cell<(Duration, Duration)> =
+        const { std::cell::Cell::new((Duration::ZERO, Duration::ZERO)) };
 }
 
-/// Make the next `runs` decoder or map calls pass their deadline. A run reads
-/// the clock at its start and before its first fuel slice.
-fn set_late_runs(runs: usize) {
-    LATE_CLOCK.set((0, 2 * runs));
+/// Let `time` pass before each fuel slice of the decoder and map calls of this
+/// thread, as on a busy computer.
+fn set_wait(time: Duration) {
+    SLOW_CLOCK.set((Duration::ZERO, time));
 }
 
-fn late_reads() -> usize {
-    LATE_CLOCK.get().1
+fn slow_clock() -> Duration {
+    let (now, wait) = SLOW_CLOCK.get();
+    SLOW_CLOCK.set((now + wait, wait));
+    now
 }
 
-fn late_clock() -> Duration {
-    let (mut now, late) = LATE_CLOCK.get();
-    if late > 0 {
-        now += 1000;
-    }
-    LATE_CLOCK.set((now, late.saturating_sub(1)));
-    Duration::from_millis(now)
-}
+/// A wait before each slice that keeps a short call within its deadline.
+const LONG_WAIT: Duration = Duration::from_secs(1);
 
 fn uleb(mut value: u64, out: &mut Vec<u8>) {
     loop {
