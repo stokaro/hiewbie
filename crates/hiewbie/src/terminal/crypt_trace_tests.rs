@@ -486,7 +486,12 @@ fn insert_adds_an_empty_line_and_enter_closes_its_field() {
         let mut ui = cryset(0, "add bl,1\nxor al,55\nloop 2");
         ui.key(KeyEvent::new(KeyCode::Char('+'), KeyModifiers::NONE));
         key(&mut ui, KeyCode::Home);
-        key(&mut ui, KeyCode::Insert);
+        // A Mac keyboard has no Insert key: Ctrl+B does the same (CRY-02).
+        if width == 80 {
+            key(&mut ui, KeyCode::Insert);
+        } else {
+            control(&mut ui, KeyCode::Char('b'));
+        }
         let (frame, caret) = draw(&mut ui, width, height);
         assert!(caret);
         let rows = |frame: &Buffer| {

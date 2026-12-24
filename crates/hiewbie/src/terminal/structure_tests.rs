@@ -1534,11 +1534,11 @@ fn dos_mz_summary_matches_the_observed_window_and_checked_fields() {
         terminal.draw(|frame| ui.render(frame)).unwrap();
         let cells = terminal.backend().buffer();
         let x = (width - 48) / 2;
-        let y = (height - 18).div_ceil(2);
+        let y = (height - 20u16).div_ceil(2);
         assert_eq!(cells[(x + 45, y)].symbol(), "[");
         assert_eq!(cells[(x + 45, y)].fg, Color::DarkGray);
         assert_eq!(cells[(x + 2, y + 1)].symbol(), "╔");
-        assert_eq!(cells[(x + 45, y + 16)].symbol(), "╝");
+        assert_eq!(cells[(x + 45, y + 18)].symbol(), "╝");
         assert_eq!(cells[(x + 4, y + 2)].symbol(), "S");
         assert_eq!(cells[(x + 4, y + 2)].fg, Color::Black);
         assert_eq!(cells[(x + 4, y + 2)].bg, Color::Gray);
@@ -1551,6 +1551,8 @@ fn dos_mz_summary_matches_the_observed_window_and_checked_fields() {
         assert!(row(y + 2).contains("Signature                           5A4D"));
         assert!(row(y + 12).contains("Relocations table address           001C"));
         assert!(row(y + 15).contains("Entry point                     00000074"));
+        assert!(row(y + 16).contains("╟────"));
+        assert!(row(y + 17).contains("Decoder                x86-16 (built-in) ║"));
     }
     key(&mut ui, KeyCode::F(6));
     assert!(ui.dialog.is_some());
@@ -2334,12 +2336,12 @@ fn netware_product_version_matches_measured_rows_and_keeps_header_jumps() {
         let mut ui = ui(&bytes);
         let generation = ui.editor.document().generation();
         key(&mut ui, KeyCode::F(8));
-        for (width, height, left, top) in [(80, 25, 5, 6), (100, 35, 15, 11)] {
+        for (width, height, left, top) in [(80, 25, 5, 5), (100, 35, 15, 10)] {
             let frame = screen(&mut ui, width, height);
             let rows: Vec<_> = frame.lines().collect();
             assert!(rows[top + 4].contains(caption), "{frame}");
             assert!(rows[top + 5].contains("Module version          00000004"));
-            assert_eq!(rows[top + 13].chars().position(|ch| ch == '╚'), Some(left));
+            assert_eq!(rows[top + 15].chars().position(|ch| ch == '╚'), Some(left));
             assert!(!frame.contains("generated notice"));
         }
         let summary = screen(&mut ui, 100, 35);
@@ -2393,12 +2395,12 @@ fn netware_flags_libraries_and_unload_use_the_native_header_workflow() {
     let original = netware::with_loader(0);
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
-    for (width, height, left, top) in [(80, 25, 5, 6), (100, 35, 15, 11)] {
+    for (width, height, left, top) in [(80, 25, 5, 5), (100, 35, 15, 10)] {
         let rendered = screen(&mut ui, width, height);
         let rows: Vec<_> = rendered.lines().collect();
         assert_eq!(rows[top].chars().position(|ch| ch == '╔'), Some(left));
         assert_eq!(rows[top].chars().position(|ch| ch == '╗'), Some(left + 69));
-        assert_eq!(rows[top + 12].chars().position(|ch| ch == '╚'), Some(left));
+        assert_eq!(rows[top + 14].chars().position(|ch| ch == '╚'), Some(left));
         assert!(rows[top + 1].contains("Description: Generated example"));
         assert!(rows[top + 9].contains("00000160[        2]"));
         assert!(rows[top + 10].contains("000001E0[        2]"));
@@ -2517,17 +2519,17 @@ fn pe_summary_matches_hiew_rows_and_aligned_overlay_start() {
             .collect::<Vec<_>>()
     };
     let rows = summary(&pe_directories::resource_store_sample(0x14c));
-    assert!(rows[5].starts_with("╔═"), "{rows:#?}");
+    assert!(rows[4].starts_with("╔═"), "{rows:#?}");
     assert_eq!(
-        rows[6],
+        rows[5],
         "║ Count of sections              1 │ Machine                Intel386 ║"
     );
     assert_eq!(
-        rows[17],
+        rows[16],
         "║ Stack          00000000/00000000 │ Heap          00000000/00000000 ║"
     );
-    assert!(rows[18].starts_with("║ Checksum"));
-    assert!(rows[19].starts_with("╚═"), "{rows:#?}");
+    assert!(rows[17].starts_with("║ Checksum"));
+    assert!(rows[20].starts_with("╚═"), "{rows:#?}");
 
     let mut stack = pe_directories::resource_store_sample(0x14c);
     for (field, value) in [
@@ -2539,31 +2541,31 @@ fn pe_summary_matches_hiew_rows_and_aligned_overlay_start() {
         stack[0x98 + field..0x98 + field + 4].copy_from_slice(&value.to_le_bytes());
     }
     assert_eq!(
-        summary(&stack)[17],
+        summary(&stack)[16],
         "║ Stack          00100000/00001000 │ Heap          00200000/00002000 ║"
     );
 
     // The stored section ends at 700h, but HIEW rounds its 500h bytes up to
     // the 200h file alignment and reports no overlay in this 800h-byte file.
     let wide = summary(&pe_directories::resource_store_sample(0x8664));
-    assert!(wide[5].starts_with("╔═"), "{wide:#?}");
+    assert!(wide[4].starts_with("╔═"), "{wide:#?}");
     assert_eq!(
-        wide[17],
+        wide[16],
         "║ Stack          00000000`00000000 │ Heap          00000000`00000000 ║"
     );
     assert_eq!(
-        wide[18],
+        wide[17],
         "║ Stack commit   00000000`00000000 │ Heap commit   00000000`00000000 ║"
     );
-    assert!(wide[20].starts_with("╚═"), "{wide:#?}");
+    assert!(wide[21].starts_with("╚═"), "{wide:#?}");
     let mut aligned = pe_directories::resource_store_sample(0x14c);
     let section = 0x98 + 0xe8;
     aligned[section + 16..section + 20].copy_from_slice(&0x410_u32.to_le_bytes());
     aligned[0x98 + 36..0x98 + 40].copy_from_slice(&0x100_u32.to_le_bytes());
     let rows = summary(&aligned);
-    assert!(rows[5].starts_with("╔═"), "{rows:#?}");
+    assert!(rows[4].starts_with("╔═"), "{rows:#?}");
     assert_eq!(
-        rows[19],
+        rows[18],
         "║ Overlay        00000700[00000100/256/0,250 Kb]                     ║"
     );
     assert!(rows.iter().all(|row| !row.contains("Stack commit")));
@@ -4418,7 +4420,8 @@ fn linear_header_and_object_cells_match_registered_layout_at_both_widths() {
             let mut ui = ui(&original);
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             let x = (width - 76) / 2;
-            let y = (height - 20u16).div_ceil(2);
+            // At 80×25 the window stays above the status row.
+            let y = if height == 25 { 1 } else { 7 };
             key(&mut ui, KeyCode::F(8));
             let summary = screen(&mut ui, width, height);
             assert!(
@@ -4436,7 +4439,8 @@ fn linear_header_and_object_cells_match_registered_layout_at_both_widths() {
             terminal.draw(|frame| ui.render(frame)).unwrap();
             let cells = terminal.backend().buffer();
             assert_eq!(cells[(x + 2, y + 1)].symbol(), "╔");
-            assert_eq!(cells[(x + 73, y + 18)].symbol(), "╝");
+            assert_eq!(cells[(x + 73, y + 20)].symbol(), "╝");
+            assert_eq!(cells[(x + 37, y + 18)].symbol(), "┴");
             assert_eq!(cells[(x + 2, y + 1)].bg, Color::Gray);
 
             key(&mut ui, KeyCode::F(6));
@@ -4952,12 +4956,12 @@ fn ne_summary_and_nested_segment_cells_follow_the_reference_layout() {
             let mut ui = ui(&original);
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             let x = (width - 72) / 2;
-            let y = (height - 15) / 2;
+            let y = (height - 17) / 2;
             key(&mut ui, KeyCode::F(8));
             terminal.draw(|frame| ui.render(frame)).unwrap();
             let cells = terminal.backend().buffer();
             assert_eq!(cells[(x, y)].symbol(), "╔");
-            assert_eq!(cells[(x + 71, y + 14)].symbol(), "╝");
+            assert_eq!(cells[(x + 71, y + 16)].symbol(), "╝");
             assert_eq!(cells[(x, y)].bg, Color::Gray);
             assert_eq!(cells[(x + 35, y + 1)].symbol(), "│");
             let summary = screen(&mut ui, width, height);
@@ -5141,12 +5145,13 @@ fn raw_footer(ui: &mut Ui<MemorySource>) -> Vec<(String, bool)> {
 #[test]
 fn fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35() {
     // HIEW 8.63 at 5,18 (80x25) and 10,28 (100x35), 44x16, on the sweep's
-    // text file: the first 40h bytes read as an MZ header.
+    // text file: the first 40h bytes read as an MZ header. The decoder row
+    // (DEC-02) makes the window two rows higher.
     let text = sweep_text();
     assert_eq!(text.len(), 0x5e0);
     let mut ui = raw_header(&text);
     assert_eq!(raw_page(&ui), Some(analysis::AnalysisPage::Overview));
-    for (width, height, left, top) in [(80, 25, 18, 5), (100, 35, 28, 10)] {
+    for (width, height, left, top) in [(80, 25, 18, 4), (100, 35, 28, 9)] {
         // HIEW hides the console caret in the window.
         assert!(!caret_visible(&mut ui, width, height), "{width}x{height}");
         let cells = screen_cells(&mut ui, width, height);
@@ -5164,7 +5169,8 @@ fn fk_19_raw_mz_window_matches_hiew_at_80x25_and_100x35() {
             (12, "║ Overlay number                      7473 ║"),
             (13, "║ Overlay length                  FF9F6272 ║"),
             (14, "║ Entry point                     000D9B6D ║"),
-            (15, "╚══════════════════════════════════════════╝"),
+            (15, "╟──────────────────────────────────────────╢"),
+            (17, "╚══════════════════════════════════════════╝"),
         ] {
             assert_eq!(row(top + line), text, "{width}x{height}");
         }

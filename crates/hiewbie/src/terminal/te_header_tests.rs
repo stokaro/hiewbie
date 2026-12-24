@@ -31,7 +31,7 @@ fn page(app: &Ui<MemorySource>) -> Option<(AnalysisPage, usize)> {
 /// The value cells of one header row at 80×25, which end in column 60.
 fn value(app: &mut Ui<MemorySource>, row: u16) -> String {
     let frame = screen_cells(app, 80, 25);
-    text(&frame, 43, 8 + row, 18).trim_start().to_owned()
+    text(&frame, 43, 7 + row, 18).trim_start().to_owned()
 }
 
 #[test]
@@ -48,13 +48,15 @@ fn te_header_uses_the_hiew_frame_labels_and_values() {
         "  ║ Image base                 00000000`00400000  ║  ",
         "  ║ Base relocation directory  00002000[0000000C] ║  ",
         "  ║ Debug directory            00002040[00000038] ║  ",
+        "  ╟───────────────────────────────────────────────╢  ",
+        "  ║ Decoder                    x86-32 (built-in)  ║  ",
         "  ╚═══════════════════════════════════════════════╝  ",
         "                                                     ",
     ];
     let original = images::te32();
     let mut app = header(&original);
-    // HIEW centers the 53-column panel; at 100×35 it moves to (23,11).
-    for (width, height, left, top) in [(80, 25, 13, 6), (100, 35, 23, 11)] {
+    // HIEW centers the 53-column panel; at 100×35 it moves to (23,10).
+    for (width, height, left, top) in [(80, 25, 13, 5), (100, 35, 23, 10)] {
         let frame = screen_cells(&mut app, width, height);
         for (row, line) in expected.iter().enumerate() {
             let y = top + row as u16;
@@ -229,7 +231,7 @@ fn a_truncated_te_opens_its_window_with_the_missing_bytes_marked() {
         "00002000[0000000C]",
         "00002040[??000038]",
     ];
-    for (width, height, left, top) in [(80, 25, 13, 6), (100, 35, 23, 11)] {
+    for (width, height, left, top) in [(80, 25, 13, 5), (100, 35, 23, 10)] {
         let frame = screen_cells(&mut app, width, height);
         for (row, value) in rows.iter().enumerate() {
             let y = top + 2 + row as u16;
@@ -310,7 +312,7 @@ fn a_te_whose_extent_overflows_keeps_entry_and_objtbl() {
     let mut extent = images::te32();
     images::put32(&mut extent, 56, u32::MAX);
     let mut app = header(&extent);
-    for (width, height, left, top) in [(80, 25, 13, 6), (100, 35, 23, 11)] {
+    for (width, height, left, top) in [(80, 25, 13, 5), (100, 35, 23, 10)] {
         let frame = screen_cells(&mut app, width, height);
         assert_eq!(
             text(&frame, left + 2, top + 6, 49),

@@ -8,13 +8,11 @@ use ratatui::widgets::Paragraph;
 use time::OffsetDateTime;
 
 use super::escaped_text;
-use super::header_cells::{Cell, DECODER, INVALID, cell, decoder_value};
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface_with_dimmed_shadow};
+use super::header_cells::{Cell, DecoderColumn, HeaderWindow, INVALID, cell, join_column_rule};
+use super::render::{FOCUSED_ROW, PANEL};
 
 // HIEW 8.63 draws the summary as a 70-cell frame in a 74-cell panel with a dimmed shadow.
-// The panel adds a border and a blank row above and below the summary rows.
 const SUMMARY_WIDTH: u16 = 74;
-const SUMMARY_FRAME_ROWS: u16 = 4;
 const LEFT_WIDTH: u16 = 32;
 const RIGHT_WIDTH: u16 = 31;
 const OVERLAY_LABEL_WIDTH: usize = 15;
@@ -279,25 +277,20 @@ pub(super) fn render_summary(
     area: Rect,
     image: &Executable,
     utc: bool,
-    decoder: Option<&str>,
+    decoder: &str,
 ) {
     let rows = summary_rows(image, utc);
     let row_count = rows.len() as u16;
-    // The rows across both columns.
-    let decoder = decoder.map(|decoder| {
-        let end = usize::from(SUMMARY_WIDTH) - 8;
-        let (value, column) = decoder_value(decoder, OVERLAY_LABEL_WIDTH, end);
-        (format!("{DECODER:<column$}{value}"), false)
-    });
-    let wide_rows: Vec<OverlayRow> = overlay_row(image).into_iter().chain(decoder).collect();
-    let body = dialog_surface_with_dimmed_shadow(
-        frame,
-        area,
-        SUMMARY_WIDTH,
-        SUMMARY_FRAME_ROWS + row_count + wide_rows.len() as u16,
-        "",
-        PANEL,
-    );
+    let overlay = overlay_row(image);
+    let body = HeaderWindow {
+        width: SUMMARY_WIDTH,
+        rows: row_count + u16::from(overlay.is_some()),
+        title: ratatui::text::Line::default(),
+        label: "Decoder",
+        decoder,
+        column: DecoderColumn::Start(1 + OVERLAY_LABEL_WIDTH as u16),
+    }
+    .render(frame, area);
     if body.width >= 1 + LEFT_WIDTH + 3 + RIGHT_WIDTH {
         for (
             index,
@@ -330,10 +323,14 @@ pub(super) fn render_summary(
                 &right_value,
                 right_bad,
             );
+            if index + 1 == usize::from(row_count) {
+                join_column_rule(frame, body.x + LEFT_WIDTH + 2, y);
+            }
         }
-        for ((row, invalid), y) in wide_rows
-            .iter()
-            .zip(body.y.saturating_add(row_count)..body.bottom())
+        // The overlay takes both columns.
+        if let Some((row, invalid)) = &overlay
+            && let y = body.y.saturating_add(row_count)
+            && y < body.bottom()
         {
             let (label, value) = row.split_at(OVERLAY_LABEL_WIDTH.min(row.len()));
             let value_style = if *invalid { PANEL.fg(INVALID) } else { PANEL };
@@ -354,7 +351,7 @@ pub(super) fn render_summary(
         let lines: Vec<_> = rows
             .map(|(label, value, invalid)| (label.to_owned(), value, invalid))
             .chain(
-                wide_rows
+                overlay
                     .into_iter()
                     .map(|(row, invalid)| (String::new(), row, invalid)),
             )
@@ -375,8 +372,7 @@ pub(super) fn render_summary(
     }
 }
 
-/// The Overlay or Decoder row: its text, and whether a value it needs fails
-/// its check.
+/// The Overlay row: its text, and whether a value it needs fails its check.
 type OverlayRow = (String, bool);
 
 fn overlay_text(end: u64, len: u64) -> String {

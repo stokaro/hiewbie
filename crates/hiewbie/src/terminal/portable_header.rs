@@ -19,11 +19,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::escaped_text;
-use super::header_cells::{Cell, DECODER, INVALID, cell, decoder_value};
-use super::render::{
-    FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
-    render_name_list,
-};
+use super::header_cells::{Cell, DecoderColumn, HeaderWindow, INVALID, cell};
+use super::render::{FOCUSED_ROW, HEADER, PANEL, nested_table_surface, popup, render_name_list};
 use super::symbol_table_filter::SymbolTableFilter;
 
 /// HIEW draws the ELF program and section tables in a fixed 72x16 frame.
@@ -1242,29 +1239,28 @@ pub(super) fn render_macho_header(
     frame: &mut Frame<'_>,
     area: Rect,
     image: &Executable,
-    decoder: Option<&str>,
+    decoder: &str,
 ) {
-    let mut rows: Vec<_> = macho_header_rows(image)
-        .into_iter()
-        .map(|(label, value, invalid)| (label, value, MACHO_LABEL_WIDTH, invalid))
-        .collect();
-    if let Some(decoder) = decoder {
-        let end = usize::from(MACHO_HEADER_WIDTH) - 9;
-        let (value, column) = decoder_value(decoder, MACHO_LABEL_WIDTH, end);
-        rows.push(("Decoder:", value, column, false));
+    let rows = macho_header_rows(image);
+    let body = HeaderWindow {
+        width: MACHO_HEADER_WIDTH,
+        rows: rows.len() as u16,
+        title: Line::default(),
+        label: "Decoder:",
+        decoder,
+        column: DecoderColumn::Start(2 + MACHO_LABEL_WIDTH as u16),
     }
-    let height = u16::try_from(rows.len())
-        .unwrap_or(u16::MAX)
-        .saturating_add(4);
-    let body =
-        dialog_surface_with_dimmed_shadow(frame, area, MACHO_HEADER_WIDTH, height, "", PANEL);
-    for (y, (label, value, column, invalid)) in (body.y..body.bottom()).zip(rows) {
+    .render(frame, area);
+    for (y, (label, value, invalid)) in (body.y..body.bottom()).zip(rows) {
         let value = if invalid {
             Span::styled(value, PANEL.fg(INVALID))
         } else {
             Span::raw(value)
         };
-        let line = Line::from(vec![Span::raw(format!(" {label:<column$} ")), value]);
+        let line = Line::from(vec![
+            Span::raw(format!(" {label:<MACHO_LABEL_WIDTH$} ")),
+            value,
+        ]);
         frame.render_widget(
             Paragraph::new(line).style(PANEL),
             Rect::new(body.x, y, body.width, 1),
@@ -1390,18 +1386,18 @@ pub(super) fn render_elf_header(
     frame: &mut Frame<'_>,
     area: Rect,
     image: &Executable,
-    decoder: Option<&str>,
+    decoder: &str,
 ) {
-    let mut rows = elf_header_rows(image);
-    if let Some(decoder) = decoder {
-        let end = usize::from(ELF_HEADER_WIDTH) - 8;
-        let (value, column) = decoder_value(decoder, ELF_VALUE_COLUMN, end);
-        rows.push((DECODER, value, column, false));
+    let rows = elf_header_rows(image);
+    let body = HeaderWindow {
+        width: ELF_HEADER_WIDTH,
+        rows: rows.len() as u16,
+        title: Line::default(),
+        label: "Decoder",
+        decoder,
+        column: DecoderColumn::Start(1 + ELF_VALUE_COLUMN as u16),
     }
-    let height = u16::try_from(rows.len())
-        .unwrap_or(u16::MAX)
-        .saturating_add(4);
-    let body = dialog_surface_with_dimmed_shadow(frame, area, ELF_HEADER_WIDTH, height, "", PANEL);
+    .render(frame, area);
     for ((label, value, column, invalid), y) in rows.into_iter().zip(body.y..body.bottom()) {
         let value = if invalid {
             Span::styled(value, PANEL.fg(INVALID))

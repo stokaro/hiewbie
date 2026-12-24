@@ -946,7 +946,7 @@
       "differences": "annotations.md#hiew-names-text-transfer",
       "regression": [
         "scripts/pty_smoke.py::names_transfer",
-        "crates/hiewbie/src/terminal/tests.rs::names_help_preserves_the_field_and_limits_explicit_clipboard_reads",
+        "crates/hiewbie/src/terminal/tests.rs::name_and_path_prompts_limit_explicit_clipboard_reads",
         "crates/hiewbie/src/terminal/tests.rs::names_help_uses_the_same_bindings_and_availability_as_the_list"
       ]
     },

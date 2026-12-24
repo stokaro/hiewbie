@@ -11,7 +11,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::escaped_text;
-use super::header_cells::{Cell, INVALID, cell};
+use super::header_cells::{Cell, DecoderColumn, HeaderWindow, INVALID, cell};
 use super::render::{PANEL, dialog_surface_with_dimmed_shadow, render_marked_header_columns};
 
 /// A value's text, and whether the value fails its check.
@@ -258,10 +258,18 @@ pub(super) fn render(
     image: &Executable,
     module: Option<&NetWareHeader>,
     cursor: FileOffset,
+    decoder: &str,
 ) {
     let version = visible_version(image);
-    let height = 15 + u16::from(version.is_some());
-    let body = dialog_surface_with_dimmed_shadow(frame, area, 74, height, "", PANEL);
+    let body = HeaderWindow {
+        width: 74,
+        rows: 11 + u16::from(version.is_some()),
+        title: Line::default(),
+        label: "Decoder",
+        decoder,
+        column: DecoderColumn::End(32),
+    }
+    .render(frame, area);
     let texts = [
         ("Description", "Description"),
         ("Screen name", "ScreenName"),

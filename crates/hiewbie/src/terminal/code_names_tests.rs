@@ -181,13 +181,13 @@ fn note(app: &mut Ui<MemorySource>, offset: u64, kind: TextAnnotation, value: &s
 fn exports_name_their_rows_and_near_branches() {
     let mut app = decode(&dll(false, &code32()), 0x200);
     let shown = rows(&mut app, 100, 35);
-    // Of two names the last one in the table counts, and of two ordinals the
-    // first. A short branch and an address without file bytes keep their
+    // Of two names the first one in lexical order counts, and of two ordinals
+    // the first (DEC-17); HIEW 8.63 shows the last name. A short branch and an address without file bytes keep their
     // numbers. HIEW 8.63 also keeps the number of exported data, and 8.66
     // names it.
     for (y, expected) in [
         (1, " call         ExportedFunc --↓1"),
-        (2, " call         Zeta --↓2"),
+        (2, " call         Alpha --↓2"),
         (3, " call         #3 --↓3"),
         (5, " jmps        .000401080 --↓1"),
         (6, " mov          eax,[gCounter] --↓5"),
@@ -204,7 +204,7 @@ fn exports_name_their_rows_and_near_branches() {
     );
     assert_eq!(
         shown[20],
-        "Zeta:      33C0                          2xor          eax,eax"
+        "Alpha:     33C0                          2xor          eax,eax"
     );
     assert_eq!(
         shown[26],
@@ -433,7 +433,7 @@ fn a_comment_ends_its_row_as_in_hiew() {
     // The edge of the screen cuts a long one, and the last row stays code.
     assert_eq!(
         text(&shown[2]),
-        format!(" call         Zeta --↓2 ;{}", &long[..33])
+        format!(" call         Alpha --↓2 ;{}", &long[..32])
     );
     assert!(shown[33].starts_with(".0040"), "{}", shown[33]);
     let frame = screen_cells(&mut app, 100, 35);

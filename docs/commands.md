@@ -1002,8 +1002,8 @@ the displacement and shows ordinary file offsets.
 F5 Goto applies a saved Base to unsigned input even when virtual addresses hide
 it. With Base `100`, Goto `106` selects file offset `6`. Dotted and segmented
 Goto keep their mapping rules, and `+` or `-` still moves relative to the
-cursor. As in HIEW 8.63, a percentage also gives a displayed address: with Base
-`1000`, `50%` of a file of 10007 bytes is 138Bh and selects file offset 38Bh
+cursor. A percentage is a share of the file with any Base: `50%` of a file of
+10007 bytes selects file offset 138Bh, which Base `1000` shows as 238Bh
 ([H01-04](ux-deviations.md#h01-04)). Bookmarks, branch following, the decoder,
 and explicit raw-file commands retain their underlying addresses. The
 displacement lasts for the open document, including view changes and saves.
@@ -1508,7 +1508,9 @@ capture. The download leaves the selected file and edit transaction untouched.
 Left and Right move across the field. Home and End select an endpoint.
 Every field opens in overwrite mode, where a typed character replaces the one
 under the cursor. Insert or Ctrl+T switches the open field to insertion and
-back, and the [cursor](#terminal-focus) shows the mode. The
+back, and the [cursor](#terminal-focus) shows the mode. Mac keyboards have no
+Insert key: use Ctrl+T in a field, and Ctrl+B where Insert switches the mode
+of a Hex or Text edit or the placement of a block. F1 names both keys. The
 next field opens in overwrite mode again. The profile setting
 [`line_edit_mode`](settings.md#cursor) opens every field in insert mode
 instead. Ctrl+U or Page Up
@@ -2533,7 +2535,7 @@ publication.
 Ctrl+F2 GetBlk in Hex or Decode view imports a range from a distinct
 regular file. As in HIEW 8.63, it is gray until a block has been marked. Enter accepts the source path, absolute hexadecimal offset,
 and hexadecimal length in sequence before showing a review. A blank offset
-starts at zero. A blank length reads to the end of the source. Insert
+starts at zero. A blank length reads to the end of the source. Insert or Ctrl+B
 switches between overwriting the destination span and inserting at the
 initial cursor position. An empty source range or an out-of-range overwrite
 is rejected. Loading data into an empty destination requires insertion.
@@ -2589,11 +2591,9 @@ opts the current file into persisting its eight screen slots per view, Ctrl+F4
 keeps the entries of a sidecar for another revision and Ctrl+F5 moves the
 selected entry to the cursor.
 Use F1 and Space to run the selected enabled action in Names or in a linker
-map review. F1 also opens Help over a comment, and F2
-chooses the address domain of a new comment. Escape returns to the current
-field without changing its text or caret. The name prompt follows HIEW: its
-title shows the file offset, and it has no Help or other function keys. A new
-name uses the file offset domain.
+map review. The name and comment prompts follow HIEW: the title shows the
+address as the title of the view does, and they have no Help or other function
+keys. A new name or comment uses the file offset domain.
 
 ## Analysis contexts
 
@@ -2602,7 +2602,10 @@ PE signature, F5 Entry follows the entry point, and F6 ObjTbl opens the section
 table on the section containing the cursor. When no checked section contains
 the byte, the first row is selected and the footer reads `Offset out`; F8
 Delete removes that label until ObjTbl closes, as in HIEW.
-Enter follows the selected section's file bytes. In Hex and Decode, these
+The last row of every header window, below a line, names the decoder that
+Decode uses for the file: `x86-64 (built-in)`, `riscv.riscv` for a decoder of a
+plugin, or `Unavailable` ([DEC-02](ux-deviations.md#dec-02)).
+Enter in ObjTbl follows the selected section's file bytes. In Hex and Decode, these
 jumps put the target on the first row, also when it is already visible. F8 OldHdr replaces the summary with the DOS stub
 header, also when DOS could not load the stub. The panel lists the stored
 words and computes the overlay length and entry offset from them in 32 bits;
@@ -3474,7 +3477,7 @@ A plugin with `machine=` lines decodes ELF, PE, TE and Mach-O files with those
 machine values as soon as it is loaded, unless hiewbie has its own decoder for
 the machine. The header may also select the CPU profile, for example from the
 ELF flags. The Decoder window then shows the decoder at Auto and the profile as
-`auto, <name>`, and the last row of the F8 header names the decoder. If two
+`auto, <name>`. If two
 loaded plugins claim the machine, the one loaded first decodes the file. An
 architecture, CPU profile or byte order that you choose wins, also after the
 plugin is loaded again. An instruction in the delay slot of a branch has the
@@ -3631,7 +3634,10 @@ reference hits. The configured
 branch key still follows a physical branch origin after an ordinary byte edit.
 Backspace uses the general history and cycles through current Decode references. Windows contain at most 256 rows.
 Code navigation and movement histories are bounded
-to 256 entries. Up selects the preceding displayed row or retraces a
+to 256 entries. Home and End select the first and the last instruction
+on the screen and do not scroll; HIEW 8.63 does nothing on these keys
+([DEC-16](ux-deviations.md#dec-16)). Ctrl+Home and Ctrl+End go to the first and
+the last byte of the file. Up selects the preceding displayed row or retraces a
 known forward step. At the top of an x86 Decode view with no remembered
 step, it decodes forward from up to 15 bytes per visible row before the
 current row and takes the last earlier start. On ambiguous input, changing

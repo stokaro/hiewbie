@@ -76,7 +76,6 @@ pub(super) enum HelpTopic {
     DisplayBase,
     Names,
     NamesFilter,
-    NameText,
     MarkColor,
     NamesTransferReview,
     CodePage,
@@ -193,7 +192,6 @@ impl HelpTopic {
             Self::DisplayBase => "[Base]",
             Self::Names => "[Names]",
             Self::NamesFilter => "[Names filter]",
-            Self::NameText => "[Annotation text]",
             Self::MarkColor => "[Color mark]",
             Self::NamesTransferReview => "[Names review]",
             Self::CommandFilter => "[Command filter]",
@@ -301,7 +299,6 @@ impl HelpTopic {
             Self::DisplayBase => [DISPLAY_BASE, FIELD_EDITING, &[]],
             Self::Names => [NAMES_LIST, &[], &[]],
             Self::NamesFilter => [NAMES_FILTER, FIELD_EDITING, &[]],
-            Self::NameText => [NAME_TEXT, FIELD_EDITING, &[]],
             Self::MarkColor => [MARK_COLOR, &[], &[]],
             Self::NamesTransferReview => [NAMES_TRANSFER_REVIEW, &[], &[]],
             Self::CodePage => [FIELD_KEYS, &[], FIELD_EDITING],
@@ -1135,6 +1132,17 @@ const LAST_FILE_KEY: &str = if cfg!(target_os = "macos") {
 } else {
     "Ctrl-End"
 };
+// A Mac keyboard has no Insert key, so its Help starts with the other chord.
+const INSERT_IN_FIELD_KEY: &str = if cfg!(target_os = "macos") {
+    "Ctrl-T / Insert"
+} else {
+    "Insert / Ctrl-T"
+};
+const INSERT_IN_FILE_KEY: &str = if cfg!(target_os = "macos") {
+    "Ctrl-B / Insert"
+} else {
+    "Insert / Ctrl-B"
+};
 const FIRST_BYTE: Entry = key(FIRST_FILE_KEY, "Go to the first file byte");
 const LAST_BYTE: Entry = key(LAST_FILE_KEY, "Go to the last file byte");
 const BITNESS: Entry = function("Ctrl-F1", "OpSize", "Cycle x86 decoding width");
@@ -1344,6 +1352,7 @@ const CODE_MORE: &[Entry] = &[
     key("Up / Down", "Move by decoded instructions"),
     key("Left / Right", "Move by bytes"),
     key("PgUp / PgDn", "Move by decoded pages"),
+    key("Home / End", "First or last instruction on the screen"),
     key("Shift-F1 / Ctrl-A", "Choose decoder, endian, or raw base"),
     key("Ctrl-X", "Open Base without the function-key chord"),
     COPY_BLOCK,
@@ -1419,7 +1428,7 @@ const TEXT_EDIT: &[Entry] = &[
     key("Tab", "Switch between raw Hex and encoded character entry"),
     key("Ctrl-E", "Review another checked edit in ISO-2022-JP"),
     key(
-        "Insert / Ctrl-B",
+        INSERT_IN_FILE_KEY,
         "Switch between character insertion and overwrite",
     ),
     DISCARD,
@@ -1433,6 +1442,7 @@ const TEXT_EDIT: &[Entry] = &[
 
 const HEX_EDIT: &[Entry] = &[
     key("Tab", "Switch between Hex and ASCII input"),
+    key(INSERT_IN_FILE_KEY, "Toggle Hex insertion and overwrite"),
     DISCARD,
     FUNCTIONS,
     RESTORE,
@@ -1454,7 +1464,6 @@ const HEX_EDIT: &[Entry] = &[
     CURSORS,
     FIRST_BYTE,
     LAST_BYTE,
-    key("Insert, Ctrl-B", "Toggle Hex insertion and overwrite"),
     key("Shift-F3", "Stage a run of bytes at the cursor"),
     key("Delete", "Remove the cursor byte in Insert mode"),
     PATCHES,
@@ -1608,7 +1617,7 @@ const BLOCK_READ: &[Entry] = &[
     key("Enter", "Advance or review the requested source range"),
     key("Escape", "Cancel the import"),
     key(
-        "Insert / Ctrl-B",
+        INSERT_IN_FILE_KEY,
         "Change the block placement in the document",
     ),
     key(
@@ -1630,7 +1639,10 @@ const DISPLAY_BASE: &[Entry] = &[
 
 const CRYPT_PROGRAM: &[Entry] = &[
     key("Enter", "Edit the selected instruction"),
-    key("Insert", "Insert an empty line after the selected one"),
+    key(
+        INSERT_IN_FILE_KEY,
+        "Insert an empty line after the selected one",
+    ),
     key("Delete", "Delete the selected instruction"),
     key("Up / Down", "Select an instruction"),
     key("Plus / Minus", "Move the start line down or up"),
@@ -1643,7 +1655,7 @@ const CRYPT_RANGE: &[Entry] = &[
 const CRYPT_INSTRUCTION: &[Entry] = &[
     key("Enter", "Check and store the line, then edit the next one"),
     key("Escape", "Close the field and keep the program"),
-    Entry::Text("After Insert, Enter stores the line and closes the field."),
+    Entry::Text("Enter in a line of its own stores it and closes the field."),
     Entry::Text("Comment and blank lines have no instruction number."),
 ];
 const CRYPT_PREVIEW: &[Entry] = &[
@@ -1669,11 +1681,6 @@ const NAMES_FILTER: &[Entry] = &[
         "Show the entries that match; * and ? are wildcards",
     ),
     key("Escape", "Keep the current filter"),
-];
-
-const NAME_TEXT: &[Entry] = &[
-    key("Enter", "Stage the name or comment"),
-    key("Escape", "Cancel the draft"),
 ];
 
 const MARK_COLOR: &[Entry] = &[
@@ -1828,7 +1835,7 @@ const SCREEN_REPLACE: &[Entry] = &[
 ];
 
 const INSERT_MODE: Entry = key(
-    "Insert / Ctrl-T",
+    INSERT_IN_FIELD_KEY,
     "Toggle overwrite or insert in this field",
 );
 
@@ -2054,7 +2061,7 @@ const FIND_EDIT_KEYS: &[Entry] = &[
 ];
 
 const BLOCK_TRANSFER: &[Entry] = &[
-    key("Insert / Ctrl-B", "Switch between insert and overwrite"),
+    key(INSERT_IN_FILE_KEY, "Switch between insert and overwrite"),
     key("Y", "Stage the displayed copy or move"),
     key("N / Escape", "Cancel the transfer"),
 ];
@@ -2396,7 +2403,6 @@ const CALCULATOR_HELP: &[Entry] = &[
     Entry::Text("Checked shifts require 0..63; both modes shift bit patterns."),
     Entry::Text("Comparisons/division are signed; right shift fills with zero."),
     Entry::Text("Logical operators evaluate both operands, including reads."),
-    Entry::Text("Insert toggles replacement and insertion."),
     Entry::Text("Page Up clears input. Page Down recalls a calculation."),
     Entry::Text("Ctrl-End or Alt-X trims the suffix. Esc returns to the editor."),
     CLIPBOARD_HELP,

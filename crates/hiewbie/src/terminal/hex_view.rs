@@ -1,8 +1,8 @@
 use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{
-    BookmarkMark, ByteSource, Command, FileOffset, MAX_READ_BYTES, ViewControl, hex_row_bytes,
-    hex_row_fits,
+    BookmarkMark, ByteSource, Command, FileOffset, MAX_READ_BYTES, ViewControl, ViewMode,
+    hex_row_bytes, hex_row_fits,
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
@@ -387,6 +387,35 @@ impl<S: ByteSource> Ui<S> {
             .unwrap_or_default()
     }
 
+    /// The full address of a byte as the title of the current view shows it.
+    pub(super) fn title_address(&self, offset: FileOffset) -> String {
+        let format = self.hex_format();
+        let base = self.editor.display_base();
+        let (address, mapped) = match self.editor.mode() {
+            ViewMode::Hex => self.hex_presentation_address(offset),
+            ViewMode::Code => self.editor.presentation_address(offset),
+            ViewMode::Text => {
+                let address = self
+                    .editor
+                    .executable()
+                    .filter(|image| {
+                        matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
+                            || executable_title_format(image.format)
+                    })
+                    .filter(|_| base.delta() == 0 && !self.editor.shows_file_offsets())
+                    .and_then(|image| image.file_view_va(offset).ok());
+                (
+                    base.apply(address.map_or(offset.get(), |address| address.get())),
+                    address.is_some(),
+                )
+            }
+        };
+        let wide = format.is_some_and(wide_title_format)
+            || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
+            || wide_display_address(address);
+        display_address(address, self.title_address_marker(mapped), wide)
+    }
+
     fn hex_presentation_address(&self, offset: FileOffset) -> (i128, bool) {
         if self.editor.display_base().delta() == 0
             && !self.editor.is_editing()
@@ -488,11 +517,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render_hex_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
         let format = self.hex_format();
         let cursor = FileOffset::new(scan.unwrap_or(self.editor.cursor().get()));
-        let (address, mapped) = self.hex_presentation_address(cursor);
-        let wide = format.is_some_and(wide_title_format)
-            || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
-            || wide_display_address(address);
-        let address = display_address(address, self.title_address_marker(mapped), wide);
+        let address = self.title_address(cursor);
         let mode = match format {
             Some(format) => title_format_label(format),
             None => self.map_label(),
@@ -525,18 +550,12 @@ impl<S: ByteSource> Ui<S> {
             .text
             .horizontal()
             .map_or_else(String::new, |column| column.to_string());
-        let base = self.editor.display_base();
         if let Some(image) = self.editor.executable()
             && (matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64)
                 || executable_title_format(image.format))
         {
             let format = title_format_label(image.format);
-            let va = (base.delta() == 0 && !self.editor.shows_file_offsets())
-                .then(|| image.file_view_va(offset).ok())
-                .flatten();
-            let based = base.apply(va.map_or_else(|| offset.get(), |value| value.get()));
-            let wide = wide_title_format(image.format) || wide_display_address(based);
-            let address = display_address(based, self.title_address_marker(va.is_some()), wide);
+            let address = self.title_address(offset);
             let detail = match image.format {
                 BinaryFormat::Pe32 => pe32_title_detail(&column, &address),
                 BinaryFormat::Pe64 => format!("{column:>5}{format:>3}{address:>18}"),
@@ -549,10 +568,7 @@ impl<S: ByteSource> Ui<S> {
             self.render_byte_title(frame, area, &address, &detail, format);
             return;
         }
-        let based = base.apply(offset.get());
-        let wide = self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
-            || wide_display_address(based);
-        let label = display_address(based, self.title_address_marker(false), wide);
+        let label = self.title_address(offset);
         let address = label.trim_start();
         let address_width = address.len().max(13);
         let column_width = 26 - address_width;
@@ -563,11 +579,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn render_code_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
         let cursor = scan.map_or_else(|| self.editor.cursor(), FileOffset::new);
         let profile = self.editor.decode_context();
-        let (address, mapped) = self.editor.presentation_address(cursor);
-        let wide = self.hex_format().is_some_and(wide_title_format)
-            || self.editor.document().len().saturating_sub(1) > u64::from(u32::MAX)
-            || wide_display_address(address);
-        let address = display_address(address, self.title_address_marker(mapped), wide);
+        let address = self.title_address(cursor);
         let automatic = self.editor.decode_mode_override().is_none();
         let contributed;
         let thumb;

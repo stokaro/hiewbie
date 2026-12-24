@@ -2,9 +2,14 @@
 //! reading of a header that strict parsing refused (UX register HDR-05).
 
 use hiewbie_core::formats::{Executable, FieldState};
+use ratatui::Frame;
+use ratatui::layout::Rect;
 use ratatui::style::Color;
+use ratatui::text::Line;
+use ratatui::widgets::Paragraph;
 
 use super::portable_header::clipped;
+use super::render::{PANEL, dimmed_dialog_at, lower_center_surface};
 
 /// The color of a stored value that fails its check.
 pub(super) const INVALID: Color = Color::Red;
@@ -69,15 +74,95 @@ pub(super) fn cell(image: &Executable, name: &str) -> Option<Cell> {
     })
 }
 
-/// The label of the last header row when a loaded extension decodes the
-/// file's machine (UX register DEC-02).
-pub(super) const DECODER: &str = "Decoder";
+/// The rows of [`HeaderWindow`] below the header's own rows: a rule across the
+/// frame, because the decoder belongs to hiewbie and not to the header, and
+/// the decoder.
+pub(super) const DECODER_ROWS: u16 = 2;
 
-/// The name of that decoder and the column where it starts: `column`, where
-/// the other values start, or earlier when the name needs more of the cells
-/// before `end`.
-pub(super) fn decoder_value(decoder: &str, column: usize, end: usize) -> (String, usize) {
-    let value = clipped(decoder, end.saturating_sub(DECODER.len() + 2));
-    let column = column.min(end.saturating_sub(value.chars().count()));
-    (value, column)
+/// The border and the blank row above and below the rows of a header window.
+const HEADER_FRAME_ROWS: u16 = 4;
+
+/// Where the decoder's name goes in the row. A longer name takes more cells.
+#[derive(Clone, Copy)]
+pub(super) enum DecoderColumn {
+    /// It starts at this cell.
+    Start(u16),
+    /// It ends before this cell.
+    End(u16),
+}
+
+/// The window of an F8 header: the rows of the header, and below them the
+/// decoder of the file (UX register DEC-02).
+pub(super) struct HeaderWindow<'a> {
+    pub width: u16,
+    /// The header's own rows.
+    pub rows: u16,
+    pub title: Line<'a>,
+    /// `Decoder` as the window writes its labels.
+    pub label: &'a str,
+    pub decoder: &'a str,
+    pub column: DecoderColumn,
+}
+
+impl HeaderWindow<'_> {
+    /// Draw the frame and the decoder. Returns the cells of the header's rows.
+    pub(super) fn render(self, frame: &mut Frame<'_>, area: Rect) -> Rect {
+        let height = self.rows.saturating_add(DECODER_ROWS + HEADER_FRAME_ROWS);
+        let mut surface = lower_center_surface(area, self.width, height);
+        // The row above the key bar has the message of the header.
+        let message = area.bottom().saturating_sub(2);
+        if surface.bottom() > message && surface.y > area.y.saturating_add(1) {
+            surface.y -= 1;
+        }
+        let content = dimmed_dialog_at(frame, area, surface, self.title, PANEL).content;
+        // On a low terminal the header's rows come first.
+        let Some(body_height) = content
+            .height
+            .checked_sub(DECODER_ROWS)
+            .filter(|height| *height >= self.rows)
+        else {
+            return content;
+        };
+        let body = Rect {
+            height: body_height,
+            ..content
+        };
+        // The rule joins the double frame on both sides.
+        let rule = Rect::new(
+            content.x.saturating_sub(1),
+            body.bottom(),
+            content.width.saturating_add(2),
+            1,
+        );
+        let line = format!("╟{}╢", "─".repeat(usize::from(content.width)));
+        frame.render_widget(Paragraph::new(line).style(PANEL), rule);
+        // One blank cell stays at each end of the row and after the label.
+        let label = format!(" {} ", self.label);
+        let first = label.chars().count();
+        let last = usize::from(content.width).saturating_sub(1);
+        let value = clipped(self.decoder, last.saturating_sub(first));
+        let len = value.chars().count();
+        let start = match self.column {
+            DecoderColumn::Start(start) => usize::from(start),
+            DecoderColumn::End(end) => usize::from(end).saturating_sub(len),
+        }
+        .min(last.saturating_sub(len))
+        .max(first);
+        frame.render_widget(
+            Paragraph::new(format!("{label:<start$}{value}")).style(PANEL),
+            Rect::new(content.x, rule.bottom(), content.width, 1),
+        );
+        body
+    }
+}
+
+/// Join the rule between two columns at `x`, which ends at `row`, to the rule
+/// of [`HeaderWindow`] when that is the next row.
+pub(super) fn join_column_rule(frame: &mut Frame<'_>, x: u16, row: u16) {
+    let below = (x, row.saturating_add(1));
+    if let Some(cell) = frame.buffer_mut().cell_mut(below)
+        && cell.symbol() == "─"
+    {
+        cell.set_symbol("┴");
+    }
 }

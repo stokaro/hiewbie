@@ -45,14 +45,15 @@ Discard, or Stay before leaving the visit. The annotation editor is available
 from view mode. Enter commits the field to memory, and Escape cancels it.
 Clearing an existing native name or comment and pressing Enter removes
 that entry alone. An empty new field cannot delete a saved entry.
-Press F1 in Names, the comment field, or the linker map review to open
+Press F1 in Names or the linker map review to open
 its Help. Arrow keys select an action and Space runs it. Enter or Escape
-returns to the same selection, review, or draft. In a name, comment, or
+returns to the same selection or review. In a name, comment, or
 path field, use terminal paste or the Windows clipboard shortcuts.
 Pasting never submits a field or applies a transfer.
 
-A new name or comment defaults to a file offset. F2 in its entry form cycles
-through file offset, virtual address, and selected-container slice offset.
+A new name or comment uses a file offset, and an existing one keeps its
+address domain. The entry form has HIEW's title: the address of the cursor, as
+the title of the view shows it.
 Mapped entries require an unambiguous backed byte. Colors are physical
 ranges. A successful color choice releases the completed block so that
 the range is visible immediately. Canceling a choice preserves

@@ -202,16 +202,17 @@ pub(super) fn code_exports<S: ByteSource>(
         if entry.unreadable_name {
             continue;
         }
-        let (SymbolTarget::Virtual(address), Some(ordinal)) = (symbol.target, symbol.ordinal)
-        else {
+        let SymbolTarget::Virtual(address) = symbol.target else {
             continue;
         };
         let Ok(offset) = image.unique_va_to_file(address) else {
             continue;
         };
+        // An address with several exports shows the first name in lexical
+        // order, and the first `#ordinal` when no export has a name (DEC-17).
         if names
             .get(&offset)
-            .is_some_and(|known| known.ordinal < ordinal)
+            .is_some_and(|known| !entry.has_name || (known.named && known.name <= symbol.name))
         {
             continue;
         }
@@ -229,7 +230,7 @@ pub(super) fn code_exports<S: ByteSource>(
             offset,
             CodeExport {
                 name: symbol.name,
-                ordinal,
+                named: entry.has_name,
                 data,
             },
         );

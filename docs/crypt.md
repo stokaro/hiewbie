@@ -26,8 +26,8 @@ See the [H14 reference inventory and Windows observations](reference/hiew-8.63.m
   is neither an instruction nor a comment or blank line raises the red
   `Illegal instruction` alert, the next key only closes it, and the field keeps
   the text. A valid line is stored and the field moves to the next line; Esc
-  closes the field. **Insert** adds an empty line after the selected one at
-  once and opens the field on it. There Enter stores the line and closes the
+  closes the field. **Insert** or **Ctrl+B** adds an empty line after the
+  selected one at once and opens the field on it. There Enter stores the line and closes the
   field, and Esc leaves the blank line. **Delete** removes the selected line.
 - After a key with Shift, Ctrl or Alt, such as a typed `+`, Ctrl+F7 or
   Alt+F3, the bar keeps that layer, which is blank in this window, until the

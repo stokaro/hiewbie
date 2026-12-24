@@ -146,7 +146,6 @@ pub(super) enum Panel {
         id: Option<u64>,
         input: Field<char>,
         error: String,
-        help: Option<Help>,
     },
     /// The HIEW 8.63 Alt+M palette: a console attribute, background in the
     /// high four bits and foreground in the low four.
@@ -257,7 +256,7 @@ impl Panel {
     pub(super) fn has_caret(&self) -> bool {
         matches!(
             self,
-            Self::Text { help: None, .. }
+            Self::Text { .. }
                 | Self::List {
                     prompt: Some(
                         ListPrompt::Filter(_)
@@ -299,7 +298,7 @@ impl Panel {
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
         match self {
-            Self::Text { help: None, .. } => Some(MAX_ANNOTATION_TEXT),
+            Self::Text { .. } => Some(MAX_ANNOTATION_TEXT),
             Self::List {
                 prompt: Some(prompt),
                 help: None,
@@ -311,12 +310,7 @@ impl Panel {
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
         match self {
-            Self::Text {
-                input,
-                error,
-                help: None,
-                ..
-            } => {
+            Self::Text { input, error, .. } => {
                 *error = data
                     .and_then(|text| {
                         check_paste(text, MAX_ANNOTATION_TEXT)?;
@@ -350,9 +344,7 @@ impl Panel {
 
     pub(super) fn help(&mut self) -> Option<&mut Option<Help>> {
         match self {
-            Self::List { help, .. } | Self::Text { help, .. } | Self::Color { help, .. } => {
-                Some(help)
-            }
+            Self::List { help, .. } | Self::Color { help, .. } => Some(help),
             _ => None,
         }
     }
@@ -415,10 +407,6 @@ pub(super) struct NameRow {
     stale: bool,
 }
 
-const DOMAIN: Binding<()> =
-    Binding::new(2, "Domain", ()).documented("Cycle file, virtual, and slice addresses");
-const TEXT_KEYS: &[Binding<()>] = &[Binding::help_key(()), DOMAIN];
-
 impl<S: ByteSource> Ui<S> {
     pub(super) fn open_annotations(&mut self, dialog: AnnotationDialog) {
         self.dialog = Some(Dialog::Annotations(match dialog {
@@ -465,7 +453,6 @@ impl<S: ByteSource> Ui<S> {
             id: saved.map(|entry| entry.id),
             input,
             error: String::new(),
-            help: None,
         }
     }
 
@@ -653,10 +640,6 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
             // HIEW 8.63 leaves every slot blank under its name prompt.
-            Panel::Text {
-                kind: TextAnnotation::Name,
-                ..
-            } => modal_keys::render(frame, area, &[] as &[Binding<()>], Bar::Wide),
             Panel::List {
                 prompt: Some(ListPrompt::Filter(_)),
                 ..
@@ -665,10 +648,6 @@ impl<S: ByteSource> Ui<S> {
                 prompt: Some(ListPrompt::File(prompt)),
                 ..
             } => modal_keys::render(frame, area, prompt.functions(), Bar::Wide),
-            Panel::Text { id, .. } => {
-                let keys = if id.is_none() { TEXT_KEYS } else { HELP_KEYS };
-                modal_keys::render(frame, area, keys, Bar::Wide);
-            }
             _ => modal_keys::render(frame, area, &[] as &[Binding<()>], Bar::Wide),
         }
     }
@@ -889,31 +868,12 @@ impl<S: ByteSource> Ui<S> {
                 id,
                 input,
                 error,
-                help,
             } => {
                 if cancel {
                     return UiAction::Continue;
                 }
-                // HIEW 8.63's name prompt has no function keys.
-                let functions = *kind != TextAnnotation::Name;
+                // HIEW 8.63's name and comment prompts have no function keys.
                 match (key.code, key.modifiers) {
-                    _ if functions && modal_keys::action(HELP_KEYS, key).is_some() => {
-                        let domain = [
-                            DOMAIN.disabled_if(id.is_some(), "The saved address domain is fixed")
-                        ];
-                        *help = Some(Help::new(HelpTopic::NameText).with_bindings(&domain));
-                    }
-                    _ if functions
-                        && id.is_none()
-                        && modal_keys::action(&[DOMAIN], key).is_some() =>
-                    {
-                        *domain = match domain {
-                            AnnotationDomain::File => AnnotationDomain::Virtual,
-                            AnnotationDomain::Virtual => AnnotationDomain::Slice,
-                            AnnotationDomain::Slice => AnnotationDomain::File,
-                        };
-                        error.clear();
-                    }
                     (KeyCode::Enter, KeyModifiers::NONE) => {
                         let command = match *id {
                             Some(saved) if input.values().is_empty() => {
@@ -1226,20 +1186,11 @@ impl<S: ByteSource> Ui<S> {
                     Line::from(escaped_text(&self.names_view.filter)).centered(),
                 )
             }
-            Panel::Text {
-                kind: TextAnnotation::Name,
-                id,
-                ..
-            } => {
+            Panel::Text { kind, id, .. } => {
                 let target = id
                     .and_then(|id| self.editor.annotation_range(id))
-                    .map_or(self.editor.cursor(), |range| range.offset)
-                    .get();
-                let title = if target > u64::from(u32::MAX) {
-                    format!(" Name at offset {target:016X} ")
-                } else {
-                    format!(" Name at offset {target:08X} ")
-                };
+                    .map_or(self.editor.cursor(), |range| range.offset);
+                let title = format!(" {kind:?} at offset {} ", self.title_address(target).trim());
                 // Ten columns narrower than the screen, as in HIEW 8.63.
                 dialog_surface_layout(
                     frame,
@@ -1248,26 +1199,6 @@ impl<S: ByteSource> Ui<S> {
                     5,
                     Line::from(title).centered(),
                     PANEL,
-                )
-            }
-            Panel::Text {
-                kind,
-                domain,
-                error,
-                ..
-            } => {
-                let label = match domain {
-                    AnnotationDomain::File => "File offset",
-                    AnnotationDomain::Virtual => "Virtual address",
-                    AnnotationDomain::Slice => "Slice offset",
-                };
-                centered_table(
-                    frame,
-                    area,
-                    area.width.saturating_sub(10).max(36),
-                    if error.is_empty() { 5 } else { 6 },
-                    Line::from(format!(" {kind:?}   {label} ")).centered(),
-                    Line::from(" Enter Apply   F1 Help   Esc Cancel ").centered(),
                 )
             }
             Panel::Color { attribute, .. } => palette_surface(
@@ -1435,12 +1366,7 @@ impl<S: ByteSource> Ui<S> {
                     None => {}
                 }
             }
-            Panel::Text {
-                kind: TextAnnotation::Name,
-                input,
-                error,
-                ..
-            } => {
+            Panel::Text { input, error, .. } => {
                 // A shaded field with one blank cell on each side.
                 let field = row(body, 0).inner(ratatui::layout::Margin::new(1, 0));
                 if body.height > 0 {
@@ -1462,21 +1388,6 @@ impl<S: ByteSource> Ui<S> {
                         notice,
                     );
                 }
-            }
-            Panel::Text {
-                input, error, help, ..
-            } => {
-                if body.height > 0 {
-                    render_edit_field(
-                        frame,
-                        row(body, 0),
-                        &input.text(),
-                        help.is_none().then(|| input.caret()),
-                        ACTIVE_SEARCH_FIELD,
-                        false,
-                    );
-                }
-                line(frame, 1, &escaped_text(error), HEADER);
             }
             Panel::Color { .. } => {
                 let table = self.text.encoding.hex_table();

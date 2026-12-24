@@ -816,7 +816,8 @@ share counts from the top of the page, so three times `+10%` at 80×25 leads to
 the rows 330h, 660h and 990h. The field ignores
 `%` in an empty field and after a letter, so `A%` and `10t%` stay `A` and `10t`.
 With a Ctrl+F5 Base the share counts as a displayed address, so `50%` leads to
-another byte ([H01-04](../ux-deviations.md#h01-04)).
+another byte. Hiewbie counts it from the start of the file
+([H01-04](../ux-deviations.md#h01-04)).
 
 `Bar` in the INI file selects the position indicator. `Left`, the default,
 draws the bar and its `▲` in the first column, and `Right` in the last one.
@@ -2253,9 +2254,11 @@ user, black on gray four rows below. Name and comment stay in edit. F8 F5
 Entry and Enter in the section list put the target on the first row in Hex and
 Decode, also when it was visible, and no message appears.
 
-Hiewbie shows the stored last name, escapes control characters in names and
-lets the user name an exported address. The open differences in keys and
-addresses are in [#1177](https://github.com/stokaro/hiewbie/issues/1177).
+Of several export names of one address HIEW shows the last one in the table,
+and for some tables the name of another function. Hiewbie shows the first name
+in lexical order, escapes control characters in names and lets the user name an
+exported address. The owner's decisions on these and on the keys and addresses
+are in [DEC-17](../ux-deviations.md#dec-17).
 
 The same capture showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to

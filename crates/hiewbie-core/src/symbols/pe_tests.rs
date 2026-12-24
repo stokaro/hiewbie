@@ -499,7 +499,8 @@ fn an_export_name_that_cannot_be_read_leaves_a_blank_row_and_no_code_label() {
             .iter()
             .map(|(offset, label)| (offset.get(), label.name.as_str()))
             .collect();
-        assert_eq!(labels, [(0x800, "Alpha"), (0x810, "#8")]);
+        // `Alias` comes before `Alpha` in lexical order.
+        assert_eq!(labels, [(0x800, "Alias"), (0x810, "#8")]);
     }
 }
 

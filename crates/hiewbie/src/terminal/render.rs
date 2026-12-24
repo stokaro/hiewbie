@@ -2172,6 +2172,7 @@ pub(super) fn render_marked_header_columns<const N: usize>(
     right_width: u16,
 ) {
     if body.width >= left_width + right_width + 5 {
+        let last = body.y.saturating_add(N as u16).saturating_sub(1);
         for (row, [left, right]) in rows.into_iter().take(usize::from(body.height)).enumerate() {
             let y = body.y + row as u16;
             render_header_column(frame, Rect::new(body.x + 1, y, left_width, 1), left);
@@ -2184,6 +2185,9 @@ pub(super) fn render_marked_header_columns<const N: usize>(
                 Rect::new(body.x + left_width + 4, y, right_width, 1),
                 right,
             );
+            if y == last {
+                super::header_cells::join_column_rule(frame, body.x + left_width + 2, y);
+            }
         }
     } else {
         for (row, column) in rows
@@ -2494,7 +2498,7 @@ fn draw_dialog<'a>(
 
 /// Where a lower-centered window of `width` by `height` cells goes: centered,
 /// one row lower when the spare rows are odd and the key bar stays free.
-fn lower_center_surface(area: Rect, width: u16, height: u16) -> Rect {
+pub(super) fn lower_center_surface(area: Rect, width: u16, height: u16) -> Rect {
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
     let mut surface = popup(area, width, height.min(available.height));
     if !(area.height - surface.height).is_multiple_of(2) && surface.bottom() < available.bottom() {

@@ -57,7 +57,7 @@ fn gray_keys(app: &mut Ui<MemorySource>, keys: &[(KeyCode, &str)]) {
 
 /// The header window at 80×25 and 100×35, where the Mach-O header tests
 /// measured HIEW's frame.
-const SIZES: [(u16, u16, u16, u16); 2] = [(80, 25, 17, 7), (100, 35, 27, 12)];
+const SIZES: [(u16, u16, u16, u16); 2] = [(80, 25, 17, 6), (100, 35, 27, 11)];
 
 /// One row of the header window.
 fn row(frame: &Buffer, (left, top): (u16, u16), index: u16) -> String {

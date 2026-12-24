@@ -10,7 +10,7 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::header_cells::{Cell, cell};
+use super::header_cells::{Cell, DecoderColumn, HeaderWindow, cell};
 use super::portable_header::{MarkedRow, Marker, inspected_count, marked_line};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
@@ -18,7 +18,8 @@ use super::render::{
 };
 
 const WIDTH: u16 = 76;
-const HEIGHT: u16 = 20;
+/// The rows of the header.
+const ROWS: u16 = 16;
 
 pub(super) fn is_linear(image: &Executable) -> bool {
     matches!(image.format, BinaryFormat::Le | BinaryFormat::Lx)
@@ -101,8 +102,17 @@ pub(super) fn render(
     image: &Executable,
     selected: Option<usize>,
     cursor: FileOffset,
+    decoder: &str,
 ) {
-    let body = dialog_surface_with_dimmed_shadow(frame, area, WIDTH, HEIGHT, "", PANEL);
+    let body = HeaderWindow {
+        width: WIDTH,
+        rows: ROWS,
+        title: Line::default(),
+        label: "Decoder",
+        decoder,
+        column: DecoderColumn::End(33),
+    }
+    .render(frame, area);
     let hex = |name| hex(image, name);
     let decimal = |name| decimal(image, name);
     let pair = |left, right, separator| joined(hex(left), separator, hex(right));

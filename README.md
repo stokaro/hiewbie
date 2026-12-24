@@ -188,7 +188,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Pending patches | Enter / Ctrl+U / F2 | Visit the selected range / return to review / export a reproducible patch without saving the source |
 | Completed block | Alt+F2 | Repeat a Hex or ASCII pattern across the mark. F7 assembles pattern bytes. F9 saves the staged fill |
 | Completed block | F2 | Write raw bytes to a file. Confirm its path, offset, and format. Use `*` as the offset to append |
-| Completed block | Shift+F5 / Shift+F6 | Copy or move to the cursor. Insert switches placement and Y stages the transfer |
+| Completed block | Shift+F5 / Shift+F6 | Copy or move to the cursor. In the confirmation Insert or Ctrl+B switches placement and Y stages the transfer |
 | Decode edit | F2 / Enter | Open the assembler at the current instruction |
 | Assembler | F4 / Ctrl+P | Toggle CommandSelect / preview the bytes and patch span |
 | Decode edit, no block | Alt+F2 | Replace the current instruction with architecture-appropriate NOPs |
@@ -218,7 +218,9 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Code, viewing | / | Restart decoding at the current byte |
 | Hex edit | Left / Right / Tab | Select either hex digit / switch to printable ASCII entry |
 | Decode edit | Tab / Enter / F2 | Edit the selected instruction as assembly |
-| Hex edit | Insert / Ctrl+B | Toggle between overwrite and insertion |
+| Hex edit | Insert / Ctrl+B | Toggle between overwrite and insertion; Ctrl+B on a Mac, which has no Insert key |
+| Input fields | Insert / Ctrl+T | Toggle between overwrite and insertion |
+| Code, viewing | Home / End | Go to the first / last instruction on the screen |
 | Hex insert | Delete / Ctrl+End | Delete the current byte / reach the append position |
 | Hex / Code | Shift+F3 / Shift+F2 | Insert repeated bytes / confirm deletion of a completed block |
 | Hex / Code edit | F10 | Confirm pending truncation at the cursor |

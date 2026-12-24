@@ -345,6 +345,41 @@ fn fk13_name_prompt_uses_hiews_title_field_and_footer_at_80x25_and_100x35() {
     }
 }
 
+/// The prompts for a name and a comment show the address as the title of the
+/// view does: mapped in an image, and the file offset after Alt+F1.
+#[test]
+fn name_and_comment_prompts_show_the_address_of_the_view() {
+    use super::code_names::named_dll;
+
+    let names = ["Start", "Alpha", "Zeta", "Last", "gCounter", "NoFileBytes"];
+    let image = named_dll(false, &[0xc3], names);
+    for (width, height) in SIZES {
+        for (open, word) in [
+            (KeyEvent::new(KeyCode::F(12), KeyModifiers::SHIFT), "Name"),
+            (
+                KeyEvent::new(KeyCode::Char(';'), KeyModifiers::NONE),
+                "Comment",
+            ),
+        ] {
+            for mode in [ViewMode::Hex, ViewMode::Code] {
+                let mut ui = ui(&image);
+                ui.dispatch(Command::SetMode(mode));
+                ui.dispatch(Command::Goto(FileOffset::new(0x210)));
+                for address in [".00401010", "00000210"] {
+                    let title = screen(&mut ui, width, height);
+                    assert!(title.lines().next().unwrap().contains(address), "{title}");
+                    ui.key(open);
+                    let prompt = screen(&mut ui, width, height);
+                    let expected = format!("═ {word} at offset {address} ═");
+                    assert!(prompt.contains(&expected), "{expected}: {prompt}");
+                    key(&mut ui, KeyCode::Esc);
+                    ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
+                }
+            }
+        }
+    }
+}
+
 /// The clipboard choice in the title, the working directory in the lower
 /// frame, a 62-cell shaded field and F9 Files as the only footer label.
 #[test]

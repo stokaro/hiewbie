@@ -3593,9 +3593,15 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Down if self.code_navigation() => self.dispatch(Command::MoveCode(1)),
             KeyCode::PageUp if self.code_navigation() => self.page_code(false),
             KeyCode::PageDown if self.code_navigation() => self.page_code(true),
-            KeyCode::Home if self.code_navigation() => self.dispatch(Command::ResyncCode),
-            KeyCode::End if self.code_navigation() => {
-                self.dispatch(Command::MoveCode(self.visible_rows.saturating_sub(1) as i32))
+            // The keys do nothing in HIEW 8.63 (DEC-16).
+            KeyCode::Home | KeyCode::End if self.code_navigation() => {
+                match self.code_viewport.ends {
+                    Some((first, _)) if key.code == KeyCode::Home => {
+                        self.dispatch(Command::Goto(first))
+                    }
+                    Some((_, last)) => self.dispatch(Command::Goto(last)),
+                    None => UiAction::Continue,
+                }
             }
             KeyCode::Up if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() => {
                 self.move_code_edit_row(false)

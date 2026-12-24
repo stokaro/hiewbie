@@ -8,7 +8,7 @@ use ratatui::style::Color;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::header_cells::{Cell, cell};
+use super::header_cells::{Cell, DecoderColumn, HeaderWindow, cell};
 use super::portable_header::{MarkedRow, Marker, inspected_count, marked_line};
 use super::render::{
     FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow, nested_table_surface, popup,
@@ -141,8 +141,17 @@ pub(super) fn render(
     image: &Executable,
     selected: Option<usize>,
     cursor: FileOffset,
+    decoder: &str,
 ) {
-    let body = dialog_surface_with_dimmed_shadow(frame, area, 76, 17, "", PANEL);
+    let body = HeaderWindow {
+        width: 76,
+        rows: 13,
+        title: Line::default(),
+        label: "Decoder",
+        decoder,
+        column: DecoderColumn::End(33),
+    }
+    .render(frame, area);
     let header = header_offset(image);
     let decimal = |name| decimal(image, name, 4);
     let word = |name| hex(image, name, 4);

@@ -9644,28 +9644,32 @@ fn pe_header_snapshot_preserves_two_columns_frame_and_shadow() {
     let output = screen(&mut ui, 80, 25);
     let lines = output.lines().collect::<Vec<_>>();
     assert!(
-        lines[6].contains("Count of sections              1 │ Machine                   AMD64")
+        lines[5].contains("Count of sections              1 │ Machine                   AMD64")
     );
-    assert!(lines[7].contains("00000000[00000000] │ UTC    Thu Jan 01 00:00:00 1970"));
-    assert!(lines[9].contains("Linker version              3.14"));
-    assert!(lines[15].contains("00000001`40000000 │ Subsystem               Console"));
-    assert!(lines[17].contains("Stack          00000008`00200000"));
+    assert!(lines[6].contains("00000000[00000000] │ UTC    Thu Jan 01 00:00:00 1970"));
+    assert!(lines[8].contains("Linker version              3.14"));
+    assert!(lines[14].contains("00000001`40000000 │ Subsystem               Console"));
+    assert!(lines[16].contains("Stack          00000008`00200000"));
     for label in ["4GoHdr", "5Entry", "6ObjTbl", "8OldHdr"] {
         assert!(lines[24].contains(label), "{}", lines[24]);
     }
-    // Cells measured in HIEW 8.63 at 80x25: a 70-cell frame in a 74x18 panel with a dimmed shadow.
+    let rule = format!("╟{}┴{}╢", "─".repeat(34), "─".repeat(33));
+    assert!(lines[19].contains(&rule), "{}", lines[19]);
+    assert!(lines[20].contains("║ Decoder        x86-64 (built-in)  "));
+    // Cells measured in HIEW 8.63 at 80x25: a 70-cell frame in a 74x18 panel
+    // with a dimmed shadow. The decoder row (DEC-02) adds two rows.
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| ui.render(frame)).unwrap();
     let buffer = terminal.backend().buffer();
-    assert_eq!(buffer[(5, 5)].symbol(), "╔");
-    assert_eq!(buffer[(74, 20)].symbol(), "╝");
-    assert_eq!(buffer[(40, 6)].symbol(), "│");
-    assert_eq!(buffer[(74, 4)].symbol(), "[");
-    assert_eq!(buffer[(3, 4)].bg, Color::Gray);
-    assert_eq!(buffer[(76, 21)].bg, Color::Gray);
+    assert_eq!(buffer[(5, 4)].symbol(), "╔");
+    assert_eq!(buffer[(74, 21)].symbol(), "╝");
+    assert_eq!(buffer[(40, 5)].symbol(), "│");
+    assert_eq!(buffer[(74, 3)].symbol(), "[");
+    assert_eq!(buffer[(3, 3)].bg, Color::Gray);
+    assert_eq!(buffer[(76, 22)].bg, Color::Gray);
     assert_eq!(buffer[(2, 10)].bg, Color::Blue);
-    assert_eq!(buffer[(77, 3)].bg, Color::Blue);
-    for (x, y) in [(77, 5), (78, 21), (5, 22), (78, 22)] {
+    assert_eq!(buffer[(77, 2)].bg, Color::Blue);
+    for (x, y) in [(77, 4), (78, 22), (5, 23), (78, 23)] {
         assert_eq!(buffer[(x, y)].bg, Color::Black, "{x},{y}");
         assert_eq!(buffer[(x, y)].fg, Color::Cyan, "{x},{y}");
     }
@@ -9686,21 +9690,21 @@ fn pe_summary_reports_the_overlay_and_names_subsystems_as_hiew_does() {
     let output = screen(&mut view, 80, 25);
     let lines = output.lines().collect::<Vec<_>>();
     assert!(
-        lines[19].contains("║ Overlay        00000400[00000120/288/0,281 Kb]"),
+        lines[18].contains("║ Overlay        00000400[00000120/288/0,281 Kb]"),
         "{output}"
     );
     assert!(
-        lines[14].contains("│ Subsystem                   (0) ║"),
+        lines[13].contains("│ Subsystem                   (0) ║"),
         "{output}"
     );
     // HIEW 8.63 grows the panel upward by the overlay row.
     let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
     terminal.draw(|frame| view.render(frame)).unwrap();
     let buffer = terminal.backend().buffer();
-    assert_eq!(buffer[(5, 4)].symbol(), "╔");
-    assert_eq!(buffer[(74, 20)].symbol(), "╝");
-    assert_eq!(buffer[(74, 3)].symbol(), "[");
-    assert_eq!(buffer[(3, 3)].bg, Color::Gray);
+    assert_eq!(buffer[(5, 3)].symbol(), "╔");
+    assert_eq!(buffer[(74, 21)].symbol(), "╝");
+    assert_eq!(buffer[(74, 2)].symbol(), "[");
+    assert_eq!(buffer[(3, 2)].bg, Color::Gray);
     assert_eq!(bytes(&mut view), fixture);
 
     for (value, name) in [
@@ -9723,7 +9727,7 @@ fn pe_summary_reports_the_overlay_and_names_subsystems_as_hiew_does() {
         let mut ui = ui(&image);
         key(&mut ui, KeyCode::F(8));
         let output = screen(&mut ui, 80, 25);
-        let row = output.lines().nth(15).unwrap();
+        let row = output.lines().nth(14).unwrap();
         assert!(row.ends_with(&format!(" {name} ║")), "{value}: {row}");
     }
 }
@@ -10988,7 +10992,7 @@ fn names_help_uses_the_same_bindings_and_availability_as_the_list() {
 }
 
 #[test]
-fn ctrl_g_opens_help_in_the_encoding_chooser_and_comment_field() {
+fn ctrl_g_opens_help_in_the_encoding_chooser_and_not_in_a_name_prompt() {
     use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
 
     let fixture = b"\xff\xfeA\0";
@@ -11007,39 +11011,29 @@ fn ctrl_g_opens_help_in_the_encoding_chooser_and_comment_field() {
     assert!(fallback.active_help().is_none());
     assert!(matches!(fallback.dialog, Some(Dialog::TextEncoding(_))));
 
-    let mut direct = ui(b"ABCD");
-    let mut fallback = ui(b"ABCD");
-    // HIEW's name prompt has no Help (FK-13); the comment prompt keeps it.
-    for ui in [&mut direct, &mut fallback] {
-        ui.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
-            TextAnnotation::Comment,
-        )));
-        ui.paste("entry");
+    // HIEW's name and comment prompts have no Help (FK-13).
+    for kind in [TextAnnotation::Name, TextAnnotation::Comment] {
+        let mut prompt = ui(b"ABCD");
+        prompt.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(kind)));
+        prompt.paste("entry");
+        let draft = screen(&mut prompt, 100, 30);
+        for help in [KeyCode::F(1), KeyCode::F(2)] {
+            key(&mut prompt, help);
+            assert_eq!(screen(&mut prompt, 100, 30), draft, "{kind:?}");
+        }
+        control(&mut prompt, KeyCode::Char('g'));
+        assert!(prompt.active_help().is_none());
+        assert_eq!(screen(&mut prompt, 100, 30), draft, "{kind:?}");
     }
-    key(&mut direct, KeyCode::F(1));
-    control(&mut fallback, KeyCode::Char('g'));
-    let help = fallback.active_help().unwrap();
-    let domain = KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE);
-    assert!(
-        help.binding_rows()
-            .any(|(_, row)| row.key == domain && row.available)
-    );
-    assert_eq!(screen(&mut fallback, 100, 30), screen(&mut direct, 100, 30));
-    key(&mut fallback, KeyCode::Esc);
-    assert!(fallback.active_help().is_none());
-    assert!(screen(&mut fallback, 100, 30).contains("entry"));
-    assert!(!fallback.editor.document().is_dirty());
 }
 
 #[test]
-fn names_help_preserves_the_field_and_limits_explicit_clipboard_reads() {
+fn name_and_path_prompts_limit_explicit_clipboard_reads() {
     use hiewbie_core::annotations::{AnnotationDialog, MAX_ANNOTATION_TEXT, TextAnnotation};
 
     let fixture = b"ABCD";
     let paste = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
     let mut ui = ui(fixture);
-    // The comment prompt keeps Help and Domain; HIEW's name prompt has
-    // neither (FK-13).
     ui.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
         TextAnnotation::Comment,
     )));
@@ -11047,20 +11041,7 @@ fn names_help_preserves_the_field_and_limits_explicit_clipboard_reads() {
         assert_eq!(limit, MAX_ANNOTATION_TEXT);
         Ok("Café".into())
     }));
-    key(&mut ui, KeyCode::Left);
-    let draft = screen(&mut ui, 100, 25);
-    key(&mut ui, KeyCode::F(1));
-    let help = screen(&mut ui, 100, 25);
-    assert!(help.contains("F2       - Domain"));
-    assert!(!ui.has_input_caret());
-    assert!(!ui.clipboard_key(paste, |_| panic!("clipboard read while Help was open")));
-    ui.paste(" \r\u{1b}[21~");
-    assert_eq!(screen(&mut ui, 100, 25), help);
-    key(&mut ui, KeyCode::Esc);
-    assert_eq!(screen(&mut ui, 100, 25), draft);
-    key(&mut ui, KeyCode::F(1));
-    key(&mut ui, KeyCode::Char(' '));
-    assert!(screen(&mut ui, 100, 25).contains("Virtual address"));
+    assert!(ui.has_input_caret());
     assert!(screen(&mut ui, 100, 25).contains("Café"));
     assert!(ui.editor.annotations().entries().is_empty());
     key(&mut ui, KeyCode::Esc);
@@ -18676,4 +18657,50 @@ fn synchronous_viewport_reads_are_bounded_per_event_and_survive_a_failed_read() 
     assert!(!text.contains("<bytes unavailable>"), "{text}");
     assert!(ui.editor.cursor() > moved);
     assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn home_and_end_in_code_stay_on_the_screen() {
+    // One-byte instructions, so each row is one offset (DEC-16).
+    let fixture = [0x90, 0x50].repeat(0x200);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let rows = u64::from(height) - 2;
+        let mut app = ui(&fixture);
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.dispatch(Command::Goto(FileOffset::new(0x40)));
+        key(&mut app, KeyCode::Char('/'));
+        for _ in 0..3 {
+            key(&mut app, KeyCode::Down);
+        }
+        let before = screen(&mut app, width, height);
+        let top = app.top;
+        assert_eq!(app.editor.cursor().get(), 0x43);
+
+        key(&mut app, KeyCode::End);
+        let end = screen(&mut app, width, height);
+        assert_eq!(app.top, top, "{width}x{height}");
+        assert_eq!(app.editor.cursor().get(), top + rows - 1);
+        key(&mut app, KeyCode::End);
+        assert_eq!(screen(&mut app, width, height), end);
+
+        key(&mut app, KeyCode::Home);
+        let home = screen(&mut app, width, height);
+        assert_eq!((app.top, app.editor.cursor().get()), (top, top));
+        // Only the address in the title follows the cursor.
+        let body = |screen: &str| {
+            screen
+                .lines()
+                .skip(1)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(body(&home), body(&before));
+        assert_eq!(body(&end), body(&before));
+
+        app.key(KeyEvent::new(KeyCode::End, KeyModifiers::CONTROL));
+        assert_eq!(app.editor.cursor().get(), fixture.len() as u64 - 1);
+        app.key(KeyEvent::new(KeyCode::Home, KeyModifiers::CONTROL));
+        assert_eq!(app.editor.cursor().get(), 0);
+        assert_unchanged(&mut app, &fixture);
+    }
 }
