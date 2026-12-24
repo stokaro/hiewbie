@@ -304,6 +304,9 @@ pub struct ContributedArchitecture {
     pub even: Option<ContributedName>,
     /// The `bundle=` line, for code whose instructions share an address.
     pub bundle: Option<BundleLayout>,
+    /// The label of the file that the user gives the decoder before it can
+    /// decode, from the `argument=` line that a `config=` line names.
+    pub config: Option<String>,
 }
 
 /// The bits of one instruction slot in a bundle, counted from bit 0 of its
@@ -709,6 +712,8 @@ pub struct DecodeRequest<'a> {
     /// receive it.
     pub endian: Endian,
     pub count: usize,
+    /// The state and the first record of a configured decoder.
+    pub records: Option<super::RecordWindow<'a>>,
 }
 
 /// Decoders of the loaded plugins. A frontend implements this over the
@@ -731,6 +736,17 @@ pub trait Decoders: Send + Sync {
     ) -> Result<ProfileChoice, String> {
         let _ = (architecture, facts);
         Ok(ProfileChoice::Declared)
+    }
+
+    /// Give the plugin the file for a decoder with a `config=` line. An error
+    /// is what the user reads, and it does not stop the plugin.
+    fn configure(
+        &self,
+        architecture: &ContributedArchitecture,
+        file: &[u8],
+    ) -> Result<super::DecoderSetup, String> {
+        let _ = file;
+        Err(format!("{} takes no file", architecture.name))
     }
 }
 
@@ -759,7 +775,7 @@ pub(crate) fn decoded(
 }
 
 /// Whether a character may appear in instruction text.
-fn printable(character: char) -> bool {
+pub(super) fn printable(character: char) -> bool {
     crate::extensions::is_printable(character)
 }
 
@@ -789,6 +805,13 @@ pub fn check_batch(
             .checked_add(instruction.length)
             .filter(|end| *end <= request.bytes.len())
             .ok_or("an instruction extends past the bytes the host gave")?;
+        if request.records.is_some()
+            && instruction.length != longest
+            && (instruction.status != ContributedStatus::Truncated
+                || consumed != request.bytes.len())
+        {
+            return Err("an instruction does not have the size of a record");
+        }
         if let Some(bundle) = &request.architecture.bundle {
             let at = bundle.offset(request.address.get().wrapping_add(start as u64)) as usize;
             if at + instruction.length > usize::from(bundle.bytes) {
@@ -864,6 +887,7 @@ mod tests {
             odd: Vec::new(),
             even: None,
             bundle: None,
+            config: None,
         }
     }
 
@@ -951,6 +975,7 @@ mod tests {
                 bytes: &bytes,
                 endian: Endian::Little,
                 count: 8,
+                records: None,
             };
             let batch: Vec<_> = lengths.iter().map(|&n| instruction(n, "nop")).collect();
             check_batch(&request, &batch)
@@ -1048,6 +1073,7 @@ mod tests {
             bytes: &bytes,
             endian: Endian::Little,
             count: 2,
+            records: None,
         };
         let good = [instruction(2, "JP 200"), instruction(2, "CLS")];
         assert_eq!(check_batch(&request, &good), Ok(()));

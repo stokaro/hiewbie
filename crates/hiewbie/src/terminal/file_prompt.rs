@@ -1,4 +1,5 @@
-//! Ctrl+F10 asks for the state file name, as HIEW 8.63 does.
+//! HIEW 8.63's one-line file name window. Ctrl+F10 asks for the state file
+//! with it, and Ctrl+A for the file that a decoder needs.
 
 use std::path::{Path, PathBuf};
 
@@ -7,37 +8,60 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Margin, Rect};
 use ratatui::text::Line;
 
+use hiewbie_core::instructions::ContributedName;
+
+use super::analysis::AnalysisDialog;
 use super::field::TextField;
 use super::modal_keys::{self, Binding};
-use super::render::titled_file_prompt_surface;
-use super::{escaped_native_name, is_control_char};
+use super::render::{render_compact_alert, titled_file_prompt_surface};
+use super::symbol_info::wrap;
+use super::{escaped_native_name, escaped_text, is_control_char};
 use crate::settings::cursor::CaretMode;
 
 /// HIEW proposes `hiew.sav`. Hiewbie writes its own JSON state, so it proposes
 /// another name instead of replacing a HIEW state file in the same folder.
 pub(super) const DEFAULT_STATE_FILE: &str = "hiewbie.sav";
 
+/// The widest line of a reason.
+const ALERT_WIDTH: usize = 60;
+
 /// HIEW 8.63 lists the folder on F9 and offers no other key.
 const KEYS: &[Binding<()>] =
-    &[Binding::new(9, "Files", ()).documented("Choose the state file in a file list")];
+    &[Binding::new(9, "Files", ()).documented("Choose the file in a file list")];
 
 pub(super) enum Action {
     Continue,
     Cancel,
-    Save(PathBuf),
+    Accept(PathBuf),
     Browse,
 }
 
-pub(super) struct StatePrompt {
+/// What the file is for.
+pub(super) enum Purpose {
+    State,
+    /// The file that `decoder` decodes with. The window opened over the
+    /// decoder chooser.
+    Decoder {
+        decoder: ContributedName,
+        /// What the plugin calls the file.
+        label: String,
+        origin: Box<AnalysisDialog>,
+    },
+}
+
+pub(super) struct FilePrompt {
+    pub(super) purpose: Purpose,
     field: TextField,
     folder: Option<PathBuf>,
     error: Option<String>,
     /// HIEW draws the footer only after the first key.
     keys_shown: bool,
     browsing: bool,
+    /// Why the file is refused. Any key closes the window with it.
+    alert: Option<String>,
 }
 
-impl StatePrompt {
+impl FilePrompt {
     /// Prefills the last saved name, the configured state file or the default
     /// name. The first typed character replaces the prefill.
     pub(super) fn new(previous: Option<&str>, folder: Option<PathBuf>) -> Self {
@@ -46,16 +70,41 @@ impl StatePrompt {
             .or_else(|| TextField::prefilled_path(DEFAULT_STATE_FILE).ok())
             .unwrap_or_else(TextField::path);
         Self {
+            purpose: Purpose::State,
             field,
             folder,
             error: None,
             keys_shown: false,
             browsing: false,
+            alert: None,
         }
     }
 
+    /// Asks for the file of a decoder and proposes the one entered last.
+    pub(super) fn for_decoder(
+        purpose: Purpose,
+        previous: Option<&str>,
+        folder: Option<PathBuf>,
+    ) -> Self {
+        let field = previous
+            .and_then(|name| TextField::prefilled_path(name).ok())
+            .unwrap_or_else(TextField::path);
+        Self {
+            purpose,
+            field,
+            keys_shown: true,
+            ..Self::new(None, folder)
+        }
+    }
+
+    /// The file is not what the window asks for.
+    pub(super) fn refuse(&mut self, reason: &str) {
+        self.alert = Some(wrap(&escaped_text(reason), ALERT_WIDTH).join("\n"));
+        self.field.keep_prefill();
+    }
+
     pub(super) fn functions(&self) -> &'static [Binding<()>] {
-        if self.keys_shown && !self.browsing {
+        if self.keys_shown && !self.browsing && self.alert.is_none() {
             KEYS
         } else {
             &[]
@@ -98,7 +147,7 @@ impl StatePrompt {
     }
 
     pub(super) fn has_caret(&self) -> bool {
-        self.field.active_caret().is_some()
+        self.alert.is_none() && self.field.active_caret().is_some()
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
@@ -108,7 +157,7 @@ impl StatePrompt {
     fn target(&self) -> Result<PathBuf, String> {
         let text = self.field.text();
         if text.is_empty() {
-            return Err("Enter a state file name".into());
+            return Err("Enter a file name".into());
         }
         let path = PathBuf::from(text);
         if path.is_absolute() {
@@ -122,6 +171,9 @@ impl StatePrompt {
     }
 
     pub(super) fn key(&mut self, key: KeyEvent) -> Action {
+        if self.alert.take().is_some() {
+            return Action::Continue;
+        }
         if is_control_char(key, 'c')
             || (key.code, key.modifiers) == (KeyCode::Esc, KeyModifiers::NONE)
         {
@@ -134,7 +186,7 @@ impl StatePrompt {
         }
         if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
             match self.target() {
-                Ok(path) => return Action::Save(path),
+                Ok(path) => return Action::Accept(path),
                 Err(error) => self.error = Some(error),
             }
         } else {
@@ -155,16 +207,23 @@ impl StatePrompt {
                     escaped_native_name(folder.as_os_str())
                 })
         });
+        let title = match &self.purpose {
+            Purpose::State => " Save state file name ".to_owned(),
+            Purpose::Decoder { label, .. } => format!(" {} ", escaped_text(label)),
+        };
         let surface = titled_file_prompt_surface(
             frame,
             area,
             70,
-            Line::raw(" Save state file name ").centered(),
+            Line::raw(title).centered(),
             Line::raw(footer).centered(),
         );
         let body = surface.content.inner(Margin::new(1, 0));
         if !body.is_empty() {
             self.field.render(frame, body, true, true);
+        }
+        if let Some(alert) = &self.alert {
+            render_compact_alert(frame, area, alert);
         }
         surface.close
     }

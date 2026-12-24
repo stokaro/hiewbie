@@ -107,7 +107,7 @@ and dialog keys are in the [dialog function inventory](native-dialog-functions.m
 | Hex / Decode view | F12 / Shift+F12 / ; | Code |  | ; | opens Names |
 | Hex view | Alt+M / Alt+N | Hex |  | Alt+m | opens Names |
 | Hex view | Alt+M / Alt+N | Hex | Alt+m Up Up Up Up Enter Up | Alt+n | offset 1F0h → 200h |
-| View | Ctrl+F10 | Hex |  | Ctrl+F10 | opens state file prompt |
+| View | Ctrl+F10 | Hex |  | Ctrl+F10 | opens file name prompt |
 | View | Alt+= | Hex |  | Alt+= | opens Calculator |
 | View | Ctrl+. / Ctrl+- | Hex |  | Ctrl+. | updates the screen |
 | View | Ctrl+. / Ctrl+- | Hex |  | Ctrl+- | opens macro list |

@@ -1421,7 +1421,7 @@ examples/plugins/build.sh --check
 cargo xtask extension info examples/plugins/block-sum/block-sum.hxe --json
 ```
 
-The first command compiles all 29 example guests to intermediates under
+The first command compiles all 30 example guests to intermediates under
 `target/example-plugins`, then uses the shared Rust packer to combine each with
 its `.manifest` source, with `--force` explicitly authorizing replacement of
 checked-in artifacts. The three key maps are packed without a guest module.
@@ -1437,7 +1437,7 @@ and compares their packages byte for byte.
 It tests and rebuilds the [NES cartridge plugin](../plugins/nes-cartridge/README.md)
 and compares its complete package with `pack --check`. The native NES CLI,
 terminal and browser tests exercise the packaged plugin on generated
-cartridges. The plugin is distributed separately from the 29 example extensions.
+cartridges. The plugin is distributed separately from the 30 example extensions.
 The job also rebuilds the [microcode plugin](../plugins/microcode/README.md) and
 compares its package. `sh plugins/build.sh NAME [--check]` does this for both plugins.
 It calls the compiler through `plugins/stable-rustc.sh`, because Cargo puts the

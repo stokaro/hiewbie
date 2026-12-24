@@ -12,12 +12,18 @@ use std::str::FromStr;
 use crate::formats::{Endian, VirtualAddress};
 
 mod arm;
+mod configured;
 mod contributed;
 mod cpu;
 pub mod spelling;
 pub(crate) use arm::{
     BARRIER_OPTIONS, ThumbItState, arm32_span_fits, decode_reference_candidate,
     decode_thumb_with_it, literal_load_width, thumb_encoded_width,
+};
+pub(crate) use configured::Configuration;
+pub use configured::{
+    DecoderSetup, MAX_CONFIG_TITLE_CHARS, MAX_DECODER_CONFIG_BYTES, MAX_DECODER_STATE_BYTES,
+    RecordWindow, check_setup,
 };
 pub(crate) use contributed::decoded as contributed_decoded;
 pub use contributed::{

@@ -9,6 +9,7 @@ rust-version.workspace = true
 description = "Profiles of control stores, their decoder and the listing of the microcode plugin"
 
 [dependencies]
+hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }
 hiewbie-strict-json = { path = "../strict-json" }
 
 [lints]

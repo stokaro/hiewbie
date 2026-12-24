@@ -23,6 +23,12 @@
 //! claims. It returns the index of a `cpu=` line, -1 for the profile of the
 //! `machine=` line, or -2 when the file has no code of the decoder.
 //!
+//! A decoder with a `config=` line gets a file of the user first, with
+//! `hiewbie_configure(length, decoder)`. The reply is `C <record bytes>
+//! <name>`, a line feed and the bytes of a state, or `E <reason>`. Then
+//! `hiewbie_decode` has two more arguments: `state`, the bytes of the state at
+//! the start of the input, and `first`, the number of the first record.
+//!
 //! Numbers are decimal. A call runs in a fresh instance with
 //! [`MAX_DECODE_FUEL`] and [`MAX_RUN_TIME`], and cannot call the host.
 
@@ -30,10 +36,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hiewbie_core::instructions::{
-    ContributedArchitecture, ContributedInstruction, ContributedStatus, DecodeRequest, Decoders,
-    DelaySlot, MAX_BATCH_INSTRUCTIONS, MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_OPERAND_SPANS,
-    MAX_STATIC_TARGETS, MachineFacts, OperandRole, OperandSpan, ProfileChoice, StaticTarget,
-    TargetKind, check_batch,
+    ContributedArchitecture, ContributedInstruction, ContributedStatus, DecodeRequest,
+    DecoderSetup, Decoders, DelaySlot, MAX_BATCH_INSTRUCTIONS, MAX_CONTRIBUTED_INSTRUCTION_BYTES,
+    MAX_DECODER_CONFIG_BYTES, MAX_DECODER_STATE_BYTES, MAX_OPERAND_SPANS, MAX_STATIC_TARGETS,
+    MachineFacts, OperandRole, OperandSpan, ProfileChoice, StaticTarget, TargetKind, check_batch,
 };
 
 use hiewbie_core::formats::Endian;
@@ -46,6 +52,15 @@ use crate::{
 /// The most bytes that one batch decodes: the most instructions of the
 /// longest length.
 pub const MAX_DECODE_WINDOW: usize = MAX_BATCH_INSTRUCTIONS * MAX_CONTRIBUTED_INSTRUCTION_BYTES;
+
+/// The most characters of the reason in an `E` reply.
+const MAX_REFUSAL_CHARS: usize = 200;
+/// The work of a configure call. The user starts it, and it runs once for a
+/// file, so it can take as long as a command.
+const MAX_CONFIGURE_FUEL: u64 = crate::MAX_FUEL;
+
+/// The setup, or why the plugin does not take the file.
+pub(crate) type ConfigureReply = Result<DecoderSetup, String>;
 
 impl Plugin {
     /// The architectures that the `decoder=` lines of this plugin declare.
@@ -75,9 +90,23 @@ impl Plugin {
             || request
                 .profile
                 .is_some_and(|profile| profile >= declared.profiles.len())
+            || request
+                .records
+                .is_some_and(|records| records.state.len() > MAX_DECODER_STATE_BYTES)
         {
             return Err(Rejection::InputSize);
         }
+        if request.records.is_some() != declared.config.is_some() {
+            return Err(Rejection::Manifest(
+                "a decoder with a config= line decodes with its file, and no other one does",
+            ));
+        }
+        let mut architecture = declared.clone();
+        if request.records.is_some() {
+            // The size of a record, which the plugin chose.
+            architecture.longest = request.architecture.longest.min(declared.longest);
+        }
+        let state = request.records.map_or(&[][..], |records| records.state);
         let call = DecodeCall {
             // The guest reads the address bits back as an unsigned number.
             address: request.address.get() as i64,
@@ -87,10 +116,13 @@ impl Plugin {
             profile: request.profile.map_or(-1, |profile| profile as i32),
             before: request.before.len(),
             endian: request.endian,
+            records: request
+                .records
+                .map(|records| (records.state.len(), records.first)),
         };
         self.run_decoder(
-            [request.before, request.bytes].concat(),
-            DecoderCall::Decode(call, Box::new(declared.clone())),
+            [state, request.before, request.bytes].concat(),
+            DecoderCall::Decode(call, Box::new(architecture)),
             clock,
         )?
         .decoded
@@ -134,6 +166,31 @@ impl Plugin {
         }
     }
 
+    /// Give the plugin the user's file for a decoder with a `config=` line.
+    /// The inner error is the plugin's reason not to take the file.
+    pub fn configure(
+        &self,
+        architecture: &ContributedArchitecture,
+        file: &[u8],
+        clock: fn() -> Duration,
+    ) -> Result<Result<DecoderSetup, String>, Rejection> {
+        self.decoders
+            .get(architecture.index)
+            .filter(|declared| declared.name == architecture.name && declared.config.is_some())
+            .ok_or(Rejection::Manifest("the decoder has no config= line"))?;
+        if file.len() > MAX_DECODER_CONFIG_BYTES {
+            return Err(Rejection::InputSize);
+        }
+        self.run_decoder(
+            file.to_vec(),
+            DecoderCall::Configure(architecture.index as i32),
+            clock,
+        )?
+        .configured
+        .take()
+        .ok_or(Rejection::Trap)
+    }
+
     /// Run one call of the decoder point in a fresh instance.
     fn run_decoder(
         &self,
@@ -143,7 +200,11 @@ impl Plugin {
     ) -> Result<crate::Analysis, Rejection> {
         let started = clock();
         let none = DocumentInfo { len: 0, cursor: 0 };
-        let mut run = self.begin(input, none, Access::Read, MAX_DECODE_FUEL, true)?;
+        let fuel = match call {
+            DecoderCall::Configure(_) => MAX_CONFIGURE_FUEL,
+            _ => MAX_DECODE_FUEL,
+        };
+        let mut run = self.begin(input, none, Access::Read, fuel, true)?;
         run.run_time = MAX_RUN_TIME;
         run.long = false;
         run.decode = Some(call);
@@ -178,6 +239,7 @@ pub(crate) fn check_exports(
         ty.is_some_and(|ty| ty.params() == params && ty.results() == [I32])
     };
     let two = decoders.iter().any(|decoder| decoder.version >= 2);
+    let records = decoders.iter().any(|decoder| decoder.config.is_some());
     match function("hiewbie_decode") {
         Some(_) if decoders.is_empty() => {
             return Err(Rejection::Manifest(
@@ -185,7 +247,12 @@ pub(crate) fn check_exports(
             ));
         }
         Some(ty) => {
-            let (params, problem): (&[wasmi::ValType], _) = if two {
+            let (params, problem): (&[wasmi::ValType], _) = if records {
+                (
+                    &[I32, I64, I32, I32, I32, I32, I32, I32, I64],
+                    "hiewbie_decode with a config= line takes (i32, i64, i32, i32, i32, i32, i32, i32, i64) and returns i32",
+                )
+            } else if two {
                 (
                     &[I32, I64, I32, I32, I32, I32, I32],
                     "hiewbie_decode of decoder@2 takes (i32, i64, i32, i32, i32, i32, i32) and returns i32",
@@ -206,6 +273,24 @@ pub(crate) fn check_exports(
             ));
         }
         None => {}
+    }
+    match function("hiewbie_configure") {
+        Some(_) if !records => {
+            return Err(Rejection::Manifest(
+                "hiewbie_configure needs a config= line",
+            ));
+        }
+        Some(ty) if !matches(ty.as_ref(), &[I32, I32]) => {
+            return Err(Rejection::Manifest(
+                "hiewbie_configure takes (i32, i32) and returns i32",
+            ));
+        }
+        None if records => {
+            return Err(Rejection::Manifest(
+                "a config= line needs a module that exports hiewbie_configure",
+            ));
+        }
+        _ => {}
     }
     match function("hiewbie_profile") {
         Some(_)
@@ -348,6 +433,41 @@ pub(crate) fn parse_reply(
     Ok(instructions)
 }
 
+/// Read the reply of `hiewbie_configure`. The caller checks the setup against
+/// the declaration.
+pub(crate) fn parse_configure_reply(reply: &[u8]) -> Result<ConfigureReply, Rejection> {
+    const FORM: Rejection = Rejection::Decoded(
+        "a configure reply is C <record bytes> <name> and a state, or E <reason>",
+    );
+    let end = reply.iter().position(|byte| *byte == b'\n').ok_or(FORM)?;
+    let line = std::str::from_utf8(&reply[..end])
+        .map_err(|_| Rejection::Decoded("the reply is not UTF-8"))?;
+    let state = &reply[end + 1..];
+    match line.split_once(' ').ok_or(FORM)? {
+        ("C", fields) => {
+            let (record, title) = fields.split_once(' ').ok_or(FORM)?;
+            let record = u8::try_from(index(record)?).map_err(|_| FORM)?;
+            Ok(Ok(DecoderSetup {
+                title: title.to_owned(),
+                record,
+                state: state.to_vec(),
+            }))
+        }
+        ("E", reason)
+            if state.is_empty()
+                && !reason.trim().is_empty()
+                && reason.chars().count() <= MAX_REFUSAL_CHARS
+                && reason.chars().all(hiewbie_core::extensions::is_printable) =>
+        {
+            Ok(Err(reason.to_owned()))
+        }
+        ("E", _) => Err(Rejection::Decoded(
+            "a refusal has a reason of 1 to 200 printable characters and no state",
+        )),
+        _ => Err(FORM),
+    }
+}
+
 /// The decoders of the loaded plugins, for [`hiewbie_core::Editor::set_decoders`].
 pub struct PluginDecoders {
     plugins: Vec<Arc<Plugin>>,
@@ -412,6 +532,16 @@ impl Decoders for PluginDecoders {
         plugin
             .choose_profile(architecture, facts, self.clock)
             .map_err(|rejection| rejection.to_string())
+    }
+
+    fn configure(
+        &self,
+        architecture: &ContributedArchitecture,
+        file: &[u8],
+    ) -> Result<DecoderSetup, String> {
+        self.plugin(architecture)?
+            .configure(architecture, file, self.clock)
+            .map_err(|rejection| rejection.to_string())?
     }
 }
 

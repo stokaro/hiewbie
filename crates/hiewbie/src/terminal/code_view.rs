@@ -109,7 +109,7 @@ impl<S: ByteSource> Ui<S> {
             .code_context_origin(preceding, self.visible_rows)
         {
             self.top = origin.get();
-        } else if self.editor.bundle_layout().is_some() {
+        } else if self.editor.has_fixed_rows() {
             self.top = self.editor.bundle_start(self.editor.cursor()).get();
         }
     }

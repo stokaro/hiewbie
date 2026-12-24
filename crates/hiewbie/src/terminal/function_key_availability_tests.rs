@@ -218,21 +218,21 @@ fn sav_01_savsta_proposes_the_configured_file_and_lists_the_folder() {
         assert_eq!(footer(&mut ui, width, height), blank);
         // HIEW draws F9 Files after the first key, and F1 does nothing else.
         assert_eq!(key(&mut ui, KeyCode::F(1)), UiAction::Continue);
-        assert!(matches!(ui.dialog, Some(Dialog::StateFile(_))));
+        assert!(matches!(ui.dialog, Some(Dialog::FileName(_))));
         assert_eq!(footer(&mut ui, width, height), files);
         // F9 lists the folder; the list draws its own footer.
-        assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseStateFile);
+        assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseFileName);
         assert_eq!(footer(&mut ui, width, height), blank);
         // Enter in the list puts the full path into the field.
-        let Some(Dialog::StateFile(prompt)) = &mut ui.dialog else {
+        let Some(Dialog::FileName(prompt)) = &mut ui.dialog else {
             panic!("the prompt closed for the file list");
         };
         prompt.finish_browsing(Some(Path::new(chosen)));
         assert!(field(&mut ui).starts_with(&format!("{chosen}░")));
         assert_eq!(footer(&mut ui, width, height), files);
         // Esc in the list keeps the name.
-        assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseStateFile);
-        let Some(Dialog::StateFile(prompt)) = &mut ui.dialog else {
+        assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::BrowseFileName);
+        let Some(Dialog::FileName(prompt)) = &mut ui.dialog else {
             panic!("the prompt closed for the file list");
         };
         prompt.finish_browsing(None);
@@ -247,7 +247,7 @@ fn sav_01_savsta_proposes_the_configured_file_and_lists_the_folder() {
         ui.use_state_file(Some(Path::new(configured)));
         press(&mut ui, KeyModifiers::CONTROL, 10);
         key(&mut ui, KeyCode::F(9));
-        let Some(Dialog::StateFile(prompt)) = &mut ui.dialog else {
+        let Some(Dialog::FileName(prompt)) = &mut ui.dialog else {
             panic!("the prompt closed for the file list");
         };
         prompt.finish_browsing(Some(Path::new(chosen)));

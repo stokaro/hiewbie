@@ -236,6 +236,17 @@
       "recordings": ["examples/plugins/nm-names/native-demo.cast", "examples/plugins/nm-names/native-demo.gif", "examples/plugins/nm-names/native-demo.json"]
     },
     {
+      "id": "opcode-table",
+      "role": "command",
+      "commands": ["extension.opcode-table.usage"],
+      "views": [],
+      "dependencies": [],
+      "surfaces": {"native": "available", "browser": "available"},
+      "scenario": "plugin_demo_formats::opcode_table",
+      "readme": "examples/plugins/opcode-table/README.md",
+      "recordings": ["examples/plugins/opcode-table/native-demo.cast", "examples/plugins/opcode-table/native-demo.gif", "examples/plugins/opcode-table/native-demo.json"]
+    },
+    {
       "id": "pattern-list",
       "role": "command",
       "commands": ["extension.pattern-list.find"],

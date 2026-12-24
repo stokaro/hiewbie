@@ -21,8 +21,8 @@ use hiewbie_core::extensions::{
 use hiewbie_core::formats::VirtualAddress;
 use hiewbie_core::instructions::{
     BundleLayout, ContributedArchitecture, ContributedInstruction, ContributedName, CpuProfile,
-    DecodeMode, DecodeRequest, DecodeStatus, Decoders, DelaySlot, MAX_BATCH_INSTRUCTIONS,
-    StaticTarget, valid_local_id,
+    DecodeMode, DecodeRequest, DecodeStatus, DecoderSetup, Decoders, DelaySlot,
+    MAX_BATCH_INSTRUCTIONS, MAX_DECODER_CONFIG_BYTES, RecordWindow, StaticTarget, valid_local_id,
 };
 use hiewbie_core::pixels::PixelGrid;
 use hiewbie_core::{Command, Editor, FileOffset, MAX_READ_BYTES, ReferenceListProgress, ViewMode};
@@ -119,6 +119,7 @@ impl Point {
                 "--arch",
                 "--cpu",
                 "--endian",
+                "--extension-argument",
             ],
             Self::AddressMap(_) => &["--offset", "--address", "--bank"],
             Self::FormatView => &[
@@ -262,7 +263,7 @@ pub(crate) fn run(
         Point::Decoder(id) => Records::Decoder(decode(
             editor,
             &module,
-            id.as_deref(),
+            (id.as_deref(), &request.arguments),
             contribution,
             startup,
         )?),
@@ -461,6 +462,9 @@ struct DecoderRecords {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     profile_from_header: bool,
     address_bits: u8,
+    /// What the plugin read in the file that its decoder needs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    configuration: Option<ConfigurationRow>,
     #[serde(skip_serializing_if = "Option::is_none")]
     instructions: Option<Vec<InstructionRow>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -472,6 +476,13 @@ struct DecoderRecords {
     profile_title: Option<String>,
     #[serde(skip)]
     longest: u8,
+}
+
+#[derive(Serialize)]
+struct ConfigurationRow {
+    title: String,
+    /// Bytes from one record to the next. Record 0 is at the first row.
+    record_bytes: u8,
 }
 
 #[derive(Serialize)]
@@ -638,7 +649,7 @@ fn architecture<'a>(
 fn decode(
     editor: &mut Editor<FileSource>,
     module: &Module<'_>,
-    id: Option<&str>,
+    (id, arguments): (Option<&str>, &[(String, String)]),
     contribution: &Contribution,
     startup: &FileStartup,
 ) -> Result<DecoderRecords, String> {
@@ -657,6 +668,7 @@ fn decode(
         contribution.architecture,
         claimed,
     )?;
+    let file = decoder_file(manifest, architecture, arguments)?;
     if claimed == Some(architecture.name)
         && let Some(problem) = editor.contributed_problem(architecture.name)
     {
@@ -713,6 +725,21 @@ fn decode(
     }
     editor.refresh_analysis();
     let start = editor.cursor();
+    // The records of the file start where the rows start, and all rows have
+    // the size of a record.
+    let mut architecture = architecture.clone();
+    let mut setup = None;
+    if let Some(file) = file {
+        let name = architecture.name;
+        editor
+            .configure_decoder(name, &file)
+            .map_err(|error| format!("the decoder {name} does not take the file: {error}"))?;
+        setup = editor.decoder_setup(name).map(|(setup, _)| setup.clone());
+        if let Some(setup) = &setup {
+            architecture.longest = setup.record;
+        }
+    }
+    let architecture = &architecture;
     let map = editor.address_map();
     let (address, mapped) = match named.or(contribution.address) {
         Some(address) => (address.get(), !contribution.positioned),
@@ -762,7 +789,11 @@ fn decode(
             None => true,
         }
     };
-    let context = (1..=architecture.context_bytes())
+    let context_bytes = match setup {
+        Some(_) => 0,
+        None => architecture.context_bytes(),
+    };
+    let context = (1..=context_bytes)
         .take_while(|back| precedes(*back as u64))
         .count();
     let count = contribution.count.unwrap_or(DEFAULT_COUNT);
@@ -777,7 +808,7 @@ fn decode(
         let (rows, end) = decode_run(
             editor,
             module.plugin,
-            (architecture, profile),
+            (architecture, profile, setup.as_ref()),
             (start.get(), address, map_end),
             context,
             count,
@@ -797,12 +828,52 @@ fn decode(
         profile_from_header: contribution.profile.is_none() && from_header.is_some(),
         profile: profile.map(|profile| profile.name.to_string()),
         address_bits: architecture.address_bits,
+        configuration: setup.map(|setup| ConfigurationRow {
+            title: setup.title,
+            record_bytes: setup.record,
+        }),
         instructions,
         references,
         end: end.name(),
         profile_title: profile.map(|profile| profile.title.clone()),
         longest: architecture.longest,
     })
+}
+
+/// The file for the `config=` line of the decoder, which is the only argument
+/// that a decoder reads.
+fn decoder_file(
+    manifest: &AnalysisManifest,
+    architecture: &ContributedArchitecture,
+    arguments: &[(String, String)],
+) -> Result<Option<Vec<u8>>, String> {
+    let name = architecture.name;
+    let mut decoders = manifest.contributions.decoders.iter();
+    let needed = decoders
+        .find(|decoder| decoder.id == name.local())
+        .and_then(|decoder| manifest.arguments.get(decoder.config?));
+    let other = arguments
+        .iter()
+        .find(|(id, _)| needed.is_none_or(|argument| argument.id != *id));
+    if let Some((id, _)) = other {
+        return Err(format!(
+            "the decoder {name} does not read the argument {}",
+            escaped_text(id)
+        ));
+    }
+    let Some(argument) = needed else {
+        return Ok(None);
+    };
+    let (_, path) = arguments.last().ok_or_else(|| {
+        format!(
+            "the decoder {name} needs a file: {}; give it with --extension-argument {}=FILE",
+            escaped_text(&argument.label),
+            argument.id
+        )
+    })?;
+    extension_run::read_argument_file(path, MAX_DECODER_CONFIG_BYTES)
+        .map(Some)
+        .map_err(|error| format!("{}: {error}", escaped_text(&argument.label)))
 }
 
 /// Search the file as the reference list of the editor does, for up to
@@ -890,7 +961,11 @@ fn references(
 fn decode_run(
     editor: &mut Editor<FileSource>,
     plugin: &Plugin,
-    (architecture, profile): (&ContributedArchitecture, Option<usize>),
+    (architecture, profile, setup): (
+        &ContributedArchitecture,
+        Option<usize>,
+        Option<&DecoderSetup>,
+    ),
     (mut offset, mut address, map_end): (u64, u64, Option<u64>),
     context: usize,
     count: usize,
@@ -899,6 +974,7 @@ fn decode_run(
     let file_end = editor.document().len();
     let endian = editor.decode_context().endian;
     let first = offset - context as u64;
+    let origin = offset;
     let mut rows = Vec::new();
     let end = loop {
         if rows.len() == count {
@@ -931,7 +1007,10 @@ fn decode_run(
             }
         }
         // At most one longest instruction in front of this batch.
-        let before = (offset - first).min(architecture.context_bytes() as u64) as usize;
+        let before = match setup {
+            Some(_) => 0,
+            None => (offset - first).min(architecture.context_bytes() as u64) as usize,
+        };
         let mut window = vec![0; before + len];
         let read = editor
             .document_mut()
@@ -949,6 +1028,10 @@ fn decode_run(
             bytes,
             endian,
             count: (count - rows.len()).min(MAX_BATCH_INSTRUCTIONS),
+            records: setup.map(|setup| RecordWindow {
+                state: &setup.state,
+                first: (offset - origin) / longest as u64,
+            }),
         };
         let batch = plugin.decode(&request, monotonic).map_err(|rejection| {
             format!("the decoder {} stopped: {rejection}", architecture.name)
@@ -1054,7 +1137,20 @@ impl DecoderRecords {
                 };
                 writeln!(output, "Profile: {} ({name}){source}", escaped_text(title))?;
             }
-            _ => writeln!(output, "Profile: the decoder's default")?,
+            _ => match &self.configuration {
+                Some(file) => writeln!(
+                    output,
+                    "Profile: {}, {} {} in a record",
+                    escaped_text(&file.title),
+                    file.record_bytes,
+                    if file.record_bytes == 1 {
+                        "byte"
+                    } else {
+                        "bytes"
+                    }
+                )?,
+                None => writeln!(output, "Profile: the decoder's default")?,
+            },
         }
         if let Some(found) = &self.references {
             writeln!(output, "References to {:0digits$X}:", found.value)?;
@@ -1696,7 +1792,7 @@ mod tests {
             error,
             "--contribution decoder does not take --extension-copy; it takes --offset, \
              --entry, --end, --address, --count, --references, --bank, --raw, --base, --arch, \
-             --cpu, --endian and --json"
+             --cpu, --endian, --extension-argument and --json"
         );
         assert!(
             Point::AddressMap(None)

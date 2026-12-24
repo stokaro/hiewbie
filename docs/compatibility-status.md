@@ -1982,14 +1982,14 @@ without closing the view. The focused regressions include
 `version_three_command_uses_the_browser_command_index_contract`, the native
 resident-map, entropy-map, and same-bytes scenarios, and their corresponding
 browser tests. The [current inventory](../examples/plugins/inventory.json)
-covers 29 examples. Each has one HXE module, a README, a deterministic
+covers 30 examples. Each has one HXE module, a README, a deterministic
 scenario and a [native recording set](plugin-demos.md). The
 [inventory check](../scripts/check_plugin_examples.py) verifies the artifact
 names, metadata, recording identities and file digests.
 [ADR 0013](adr/0013-integrated-plugin-workflows.md) is Accepted.
 The [ten-target execution record](evidence/hxe-785.json) covers the original
-25 examples. It predates `banked-map`, `chip8-decoder`, `header-fields` and
-`tile-pixels`. The [F11 comparison](evidence/extension-discovery.md)
+25 examples. It predates `banked-map`, `chip8-decoder`, `header-fields`,
+`opcode-table` and `tile-pixels`. The [F11 comparison](evidence/extension-discovery.md)
 separates the catalog from original module execution. The [release report](evidence/main-candidate.md) covers the full set of packages.
 
 ## TEST

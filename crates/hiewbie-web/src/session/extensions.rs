@@ -12,9 +12,11 @@ use hiewbie_core::extensions::{
     Permission, ProposedEdit, ResidentView, ResidentViewKind, RowCommand, SavedDecision,
 };
 use hiewbie_core::formats::FileRange;
-use hiewbie_core::instructions::ContributedName;
+use hiewbie_core::instructions::{
+    ContributedArchitecture, ContributedName, MAX_DECODER_CONFIG_BYTES,
+};
 use hiewbie_core::{
-    ByteSource, Command, DocumentRevision, Error, ExtensionFindingActions, FileOffset,
+    ByteSource, Command, DocumentRevision, Error, ExtensionFindingActions, FileOffset, ViewMode,
 };
 use hiewbie_plugin::{
     Analysis, ContextSnapshot, Finding, FollowStep, Follower, Given, MAX_STATE_BYTES, News, Plugin,
@@ -23,8 +25,8 @@ use hiewbie_plugin::{
 };
 use serde::Serialize;
 
-use super::Session;
 use super::extension_requests::{ExtensionRequestFrame, Requests};
+use super::{DecoderFileFrame, Session};
 use crate::command_catalog::{Support, support};
 
 mod pixels;
@@ -757,6 +759,59 @@ impl<S: ByteSource> Session<S> {
             .flatten()
             .collect();
         self.editor.set_pixel_views(pixels);
+    }
+
+    /// The manifest of a decoder with its place in the list and the argument of
+    /// its `config=` line.
+    fn decoder_argument(&self, name: ContributedName) -> Option<(usize, &AnalysisManifest, usize)> {
+        (0..self.extensions.len()).find_map(|index| match self.extensions.entry(index) {
+            Some(Entry::Analysis(manifest)) if manifest.id == name.plugin() => {
+                let mut decoders = manifest.contributions.decoders.iter();
+                let decoder = decoders.find(|decoder| decoder.id == name.local())?;
+                Some((index, manifest, decoder.config?))
+            }
+            _ => None,
+        })
+    }
+
+    /// The file that a decoder needs, for the page.
+    pub(super) fn decoder_file(
+        &self,
+        architecture: &ContributedArchitecture,
+    ) -> Option<DecoderFileFrame> {
+        let (extension, _, argument) = self.decoder_argument(architecture.name)?;
+        Some(DecoderFileFrame {
+            label: architecture.config.clone()?,
+            limit: MAX_DECODER_CONFIG_BYTES,
+            title: self
+                .editor
+                .decoder_setup(architecture.name)
+                .map(|(setup, _)| setup.title.clone()),
+            extension,
+            argument,
+        })
+    }
+
+    /// Give the decoder the file that the page sent, with record 0 at the
+    /// cursor, and show Decode.
+    pub(super) fn configure_decoder(&mut self, decoder: &str) -> Result<(), Error> {
+        let wrong = |reason: &str| Error::Analysis(reason.into());
+        let name = ContributedName::parse_architecture(decoder)
+            .ok_or_else(|| wrong("The decoder has no valid name"))?;
+        let (_, manifest, argument) = self
+            .decoder_argument(name)
+            .ok_or_else(|| wrong("The decoder does not ask for a file"))?;
+        let id = manifest.id.clone();
+        let file = self
+            .extension_plugins
+            .iter()
+            .find(|loaded| loaded.id == id)
+            .and_then(|loaded| loaded.files.get(&argument))
+            .ok_or_else(|| wrong("Choose a file for the decoder"))?;
+        self.editor.configure_decoder(name, file)?;
+        self.editor.dispatch(Command::SetMode(ViewMode::Code))?;
+        self.status = "Decoder selection applied".into();
+        Ok(())
     }
 
     /// Keep the bytes of a file the user chose for an argument, until the next

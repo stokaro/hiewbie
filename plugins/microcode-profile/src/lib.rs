@@ -5,12 +5,15 @@
 //!
 //! [`Profile::parse`] checks a profile once and turns its names into indexes.
 //! [`Profile::decode`] reads one word with it, and [`listing::page`] writes
-//! the rows of the microcode plugin.
+//! the rows of the microcode plugin. [`Profile::instruction`] writes a row of
+//! Decode, and [`Profile::state`] is the profile between two decode calls.
 
+mod code;
 mod decode;
 pub mod listing;
 mod node;
 mod profile;
+mod state;
 #[cfg(test)]
 mod tests;
 
