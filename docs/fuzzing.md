@@ -132,6 +132,10 @@ packages; the campaign records the fuzz lockfile hash. The upstream
 and [LLVM libFuzzer guide at the engine revision](https://github.com/llvm/llvm-project/blob/a47b42eb9f9b302167b4fc413e6c92798d65dd0b/llvm/docs/LibFuzzer.rst)
 are the primary tooling references.
 
+The stable compiler refuses `-Zsanitizer=address`, so this job needs a nightly. The
+program and its archives use the stable version of `rust-toolchain.toml`. Renovate
+proposes a new nightly once a month.
+
 ## Prepare once, then run offline
 
 The guided runner requires Python 3.11 or later, a POSIX host and its native
@@ -166,8 +170,9 @@ directory already containing `manifest.json` is rejected to preserve its run.
 | --- | --- | --- |
 | Guided time per target | 20 seconds | 300 seconds |
 | Targets | All configured targets unless explicitly selected | All configured targets unless explicitly selected |
-| Single-input timeout | 5 seconds | 5 seconds |
-| RSS / single-allocation limits | 512 MiB / 64 MiB | 512 MiB / 64 MiB |
+| Single-input timeout | 20 seconds | 20 seconds |
+| RSS / single-allocation limits | 1024 MiB / 128 MiB | 1024 MiB / 128 MiB |
+| Freed memory that AddressSanitizer keeps | 64 MiB | 64 MiB |
 | Maximum input | 4,096 bytes | 4,096 bytes |
 | Initial random seed | 20261128 | 20261128 |
 | Sanitizer / assertions | AddressSanitizer, debug assertions and overflow checks | Same |
@@ -180,7 +185,16 @@ nonzero exit, deadline, missing executions or missing coverage fails the run.
 The small Python tests exercise those reporting/cleanup paths with fake tools;
 they do not stand in for the actual sanitizer campaign.
 
-`ASAN_OPTIONS` and `LSAN_OPTIONS` are inherited unchanged and recorded. In an
+The memory and time limits leave room for the largest result that the program allows. A
+symbol table with 524,288 entries, `MAX_SYMBOLS`, has one allocation of 76 MiB, and
+the target `formats_symbols` uses about 530 MiB and 4 seconds with it on an idle
+computer. A small input can declare such a table, because the target also reads each
+input as a sparse file.
+
+`run.py` puts `quarantine_size_mb` before an inherited `ASAN_OPTIONS`, so a value of
+yours has priority. The default of AddressSanitizer is 256 MiB, which counts for the
+RSS limit and hides how much the program holds. The rest of `ASAN_OPTIONS` and
+`LSAN_OPTIONS` is inherited, and both are recorded. In an
 environment where LeakSanitizer reports that it cannot run under `ptrace`, keep
 that failed run and use a fresh output directory for an explicitly qualified
 rerun with `ASAN_OPTIONS=detect_leaks=0`. Such a rerun retains AddressSanitizer
@@ -195,10 +209,11 @@ failures with the same pinned nightly, environment and instrumentation; a
 successful unsanitized replay does not dismiss a sanitizer failure:
 
 ```sh
-CARGO_NET_OFFLINE=true cargo +nightly-2026-12-24 fuzz run \
+ASAN_OPTIONS=quarantine_size_mb=64 CARGO_NET_OFFLINE=true \
+  cargo +nightly-2026-12-24 fuzz run \
   --fuzz-dir fuzz/libfuzzer --sanitizer address --debug-assertions \
   formats_symbols path/to/crash-artifact -- \
-  -runs=1 -timeout=5 -rss_limit_mb=512 -malloc_limit_mb=64 -max_len=4096
+  -runs=1 -timeout=20 -rss_limit_mb=1024 -malloc_limit_mb=128 -max_len=4096
 ```
 
 On the Linux campaign host, bound minimization as well. The example uses GNU
@@ -206,11 +221,12 @@ On the Linux campaign host, bound minimization as well. The example uses GNU
 own input/time limits:
 
 ```sh
-CARGO_NET_OFFLINE=true timeout --signal=TERM --kill-after=5s 180s \
+ASAN_OPTIONS=quarantine_size_mb=64 CARGO_NET_OFFLINE=true \
+  timeout --signal=TERM --kill-after=5s 180s \
   cargo +nightly-2026-12-24 fuzz tmin \
   --fuzz-dir fuzz/libfuzzer --sanitizer address --debug-assertions --runs 255 \
   formats_symbols path/to/crash-artifact -- \
-  -max_total_time=60 -timeout=5 -rss_limit_mb=512 -malloc_limit_mb=64 -max_len=4096
+  -max_total_time=60 -timeout=20 -rss_limit_mb=1024 -malloc_limit_mb=128 -max_len=4096
 ```
 
 Keep the original artifact if minimization fails or expires. Replay the resulting

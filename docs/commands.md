@@ -4429,7 +4429,8 @@ Use a unique 1–32 character ID made of lowercase ASCII letters, digits or
 hyphens. The display name is 1–40 printable ASCII characters. LF and CRLF
 are supported. A manifest is limited to 4,096 bytes and each opened document
 can register up to 64 local entries. Registration is in memory for that
-document's session. Original Windows HEM DLL loading remains unavailable.
+document's session. For original HEM DLLs see
+[Original HEM modules](#original-hem-modules).
 [Extension boundary and ABI decision](adr/0007-extension-boundary.md)
 
 ### Key maps

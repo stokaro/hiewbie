@@ -14,6 +14,7 @@ import { chromium } from 'playwright-core';
 const dist = new URL('../dist/', import.meta.url);
 const types = {
   '.css': 'text/css',
+  '.gif': 'image/gif',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
   '.json': 'application/json',
@@ -47,6 +48,11 @@ const pages = [
   '/guides/names/',
   '/guides/calculator/',
   '/guides/saving/',
+  '/plugins/',
+  '/plugins/use/',
+  '/plugins/first/',
+  '/plugins/gallery/',
+  '/plugins/reference/',
   '/reference/keys/',
   '/reference/window-keys/',
   '/reference/more-keys/',
@@ -148,6 +154,20 @@ try {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
     assert.ok(await button.evaluate((element) => element === document.activeElement), 'the focus did not return');
+  });
+
+  // The gallery has every example, and a recording loads when the reader opens it.
+  await visit(desktop, async (page) => {
+    const { plugins } = JSON.parse(await readFile(new URL('../src/data/plugins.json', import.meta.url), 'utf8'));
+    const loaded = [];
+    page.on('request', (request) => request.url().endsWith('.gif') && loaded.push(request.url()));
+    await page.goto(`${origin}/plugins/gallery/`);
+    const shown = await page.locator('article h3').allInnerTexts();
+    assert.deepEqual(shown.toSorted(), plugins.map((plugin) => plugin.name).toSorted());
+    assert.deepEqual(loaded, [], 'a closed recording was loaded');
+    await page.locator('#block-sum summary').click();
+    await page.waitForFunction(() => document.querySelector('#block-sum img').naturalWidth > 0, null, { timeout: 10_000 });
+    assert.equal(loaded.length, 1);
   });
 
   // Every page fits and can be read in both themes, on a desktop and on a phone.

@@ -1,0 +1,41 @@
+---
+title: What a plugin can do
+description: Extensions of hiewbie, original HEM modules, and where each of them runs.
+---
+
+import PluginFlow from '../../../components/PluginFlow.astro';
+
+An extension of hiewbie is one file with the name `.hxe`. A plugin is an extension with code: it reads the open file
+and reports what it finds. It can also add an instruction set, the screens of a file format, or propose changed bytes.
+
+- [Install and run a plugin](/plugins/use/)
+- [Write your first plugin](/plugins/first/)
+- [Example plugins](/plugins/gallery/), each with its source and a recording
+- [Plugin reference](/plugins/reference/): the lines of a manifest, the functions and the report
+
+## How it works
+
+<PluginFlow />
+
+The code is [WebAssembly](https://webassembly.org/), so the same file runs on every system and in the browser. It has no
+access of its own to files, the network or the screen. hiewbie draws the result, and a change of the file is only a
+proposal until you accept it.
+
+## Where it runs
+
+HIEW has its own modules, HEM files. They are Windows programs for 32-bit x86, and hiewbie can run many of them too.
+
+| | Plugins, `.hxe` | HIEW modules, `.hem` |
+| --- | --- | --- |
+| Windows, x64 and ARM64 | Yes | Yes, in a separate 32-bit program with your rights |
+| macOS, Apple Silicon and Intel | Yes | In a restricted interpreter |
+| GNU/Linux, x64, ARM64 and RISC-V 64 | Yes | In a restricted interpreter |
+| FreeBSD, x64 and ARM64 | Yes | In a restricted interpreter |
+| Browser | Yes, but they cannot start other programs | Only in a build with the option `--legacy-hem` |
+
+The program that runs HEM files is in the same archive as hiewbie. Keep both in one folder.
+
+The interpreter gives a HEM module a copy of the file and a small part of Windows. A module that needs more stops with
+an error, and the open file stays as it was. The list of extensions calls a module **Qualified** when recorded tests cover this
+exact file, and **Best effort** otherwise. The
+[test results](https://github.com/stokaro/hiewbie/blob/main/docs/hem-corpus-results.md) name the modules and the systems.

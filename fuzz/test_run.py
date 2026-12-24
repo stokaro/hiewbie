@@ -70,6 +70,8 @@ class CampaignTests(unittest.TestCase):
         self.cargo.write_text(f"#!{sys.executable}\n" + FAKE_CARGO)
         self.cargo.chmod(0o755)
 
+    inherited = {"ASAN_OPTIONS": "detect_leaks=0"}
+
     def campaign(self, mode):
         output = self.root / mode
         original_check_output = subprocess.check_output
@@ -88,8 +90,7 @@ class CampaignTests(unittest.TestCase):
         with patch.object(runner, "ROOT", self.root), \
              patch.object(runner, "CONFIG", self.config), \
              patch.object(sys, "argv", args), \
-             patch.dict(os.environ, {"HIEWBIE_TEST_FUZZ_MODE": mode,
-                                     "ASAN_OPTIONS": "detect_leaks=0"}), \
+             patch.dict(os.environ, {"HIEWBIE_TEST_FUZZ_MODE": mode, **self.inherited}), \
              patch.object(subprocess, "check_output", side_effect=check_output), \
              redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             status = runner.main()
@@ -101,11 +102,21 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(report["status"], "passed")
         self.assertTrue(report["working_tree_dirty"])
         self.assertEqual(len(report["source_sha256"]), 64)
-        self.assertEqual(report["sanitizer_environment"]["ASAN_OPTIONS"], "detect_leaks=0")
+        self.assertEqual(report["sanitizer_environment"]["ASAN_OPTIONS"],
+                         "quarantine_size_mb=64:detect_leaks=0")
         result = report["results"][0]
         self.assertEqual((result["executions"], result["coverage_edges"]), (2, 17))
         self.assertEqual(result["initial_corpus"], result["final_corpus"])
         self.assertEqual(result["initial_corpus"]["files"], 1)
+
+    def test_quarantine_is_a_part_of_the_memory_limit(self):
+        config = json.loads(runner.CONFIG.read_text())
+        self.assertLessEqual(config["asan_quarantine_mb"] * 4, config["rss_limit_mb"])
+        with patch.dict(os.environ):
+            os.environ.pop("ASAN_OPTIONS", None)
+            with patch.object(self, "inherited", {}):
+                _, report = self.campaign("success")
+        self.assertEqual(report["sanitizer_environment"]["ASAN_OPTIONS"], "quarantine_size_mb=64")
 
     def test_failed_or_uninstrumented_run_cannot_pass(self):
         for mode in ("target-failed", "missing-coverage", "missing-executions"):

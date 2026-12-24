@@ -1,0 +1,4216 @@
+{
+ "groups": [
+  {
+   "id": "service",
+   "plugins": [
+    "base64-decoder"
+   ]
+  },
+  {
+   "id": "views",
+   "plugins": [
+    "banked-map",
+    "chip8-decoder",
+    "header-fields",
+    "tile-pixels"
+   ]
+  },
+  {
+   "id": "edits",
+   "plugins": [
+    "hex-to-bytes",
+    "int3-to-nop",
+    "pe-checksum"
+   ]
+  },
+  {
+   "id": "output",
+   "plugins": [
+    "copy-as-c",
+    "names-to-header"
+   ]
+  },
+  {
+   "id": "outside",
+   "plugins": [
+    "file-type",
+    "known-file"
+   ]
+  },
+  {
+   "id": "resident",
+   "plugins": [
+    "byte-map",
+    "entropy-map",
+    "same-bytes"
+   ]
+  },
+  {
+   "id": "reports",
+   "plugins": [
+    "base64-text",
+    "block-sum",
+    "command-menu",
+    "dwords-in-range",
+    "file-diff",
+    "int3-runs",
+    "library-symbols",
+    "mz-header",
+    "nm-names",
+    "pattern-list",
+    "pe-time",
+    "png-chunks",
+    "section-entropy",
+    "zip-entries"
+   ]
+  }
+ ],
+ "plugins": [
+  {
+   "id": "banked-map",
+   "name": "Banked cartridge map",
+   "summary": [
+    {
+     "code": "banked-map"
+    },
+    {
+     "text": " maps the CPU addresses of a small cartridge to the bytes of the file."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.banked-map.layout"
+   ],
+   "needs": [],
+   "recordingKilobytes": 507
+  },
+  {
+   "id": "base64-decoder",
+   "name": "Base64 decoder",
+   "summary": [
+    {
+     "text": "This module provides the "
+    },
+    {
+     "code": "base64"
+    },
+    {
+     "text": " version 1 service to other extensions."
+    }
+   ],
+   "input": "a request of another plugin",
+   "surface": "Terminal and browser",
+   "commands": [],
+   "needs": [],
+   "recordingKilobytes": 206
+  },
+  {
+   "id": "base64-text",
+   "name": "Base64 text",
+   "summary": [
+    {
+     "text": "Finds Base64 sequences in up to 64 KiB starting at the cursor and lists the printable text they decode to."
+    }
+   ],
+   "input": "64 KiB from the cursor",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.base64-text.inspect"
+   ],
+   "needs": [
+    "base64-decoder"
+   ],
+   "recordingKilobytes": 327
+  },
+  {
+   "id": "block-sum",
+   "name": "Checksum of the block",
+   "summary": [
+    {
+     "text": "Computes one checksum of a marked byte block."
+    }
+   ],
+   "input": "the marked block",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.block-sum.checksum"
+   ],
+   "needs": [],
+   "recordingKilobytes": 229
+  },
+  {
+   "id": "byte-map",
+   "name": "Map of the file",
+   "summary": [
+    {
+     "code": "byte-map"
+    },
+    {
+     "text": " draws a compact map of an open file."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.byte-map.open"
+   ],
+   "needs": [],
+   "recordingKilobytes": 601
+  },
+  {
+   "id": "chip8-decoder",
+   "name": "CHIP-8 decoder",
+   "summary": [
+    {
+     "code": "chip8-decoder"
+    },
+    {
+     "text": " adds the CHIP-8 instruction set to Code view."
+    }
+   ],
+   "input": "the marked block",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.chip8-decoder.listing"
+   ],
+   "needs": [],
+   "recordingKilobytes": 364
+  },
+  {
+   "id": "command-menu",
+   "name": "Command menu",
+   "summary": [
+    {
+     "code": "command-menu"
+    },
+    {
+     "text": " contributes "
+    },
+    {
+     "code": "extension.command-menu.open"
+    },
+    {
+     "text": " to the ordinary command index and suggests Alt+Shift+G as a direct binding."
+    }
+   ],
+   "input": "64 KiB from the cursor",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.command-menu.open"
+   ],
+   "needs": [],
+   "recordingKilobytes": 330
+  },
+  {
+   "id": "copy-as-c",
+   "name": "Block as a C array",
+   "summary": [
+    {
+     "text": "Converts a marked block into C source containing a "
+    },
+    {
+     "code": "static const unsigned char"
+    },
+    {
+     "text": " array named "
+    },
+    {
+     "code": "data"
+    },
+    {
+     "text": "."
+    }
+   ],
+   "input": "the marked block",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.copy-as-c.copy-as-c"
+   ],
+   "needs": [],
+   "recordingKilobytes": 187
+  },
+  {
+   "id": "dwords-in-range",
+   "name": "Dwords in a range",
+   "summary": [
+    {
+     "text": "Finds little-endian 32-bit values between two inclusive bounds in up to 64 KiB from the cursor."
+    }
+   ],
+   "input": "64 KiB from the cursor",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.dwords-in-range.find"
+   ],
+   "needs": [],
+   "recordingKilobytes": 212
+  },
+  {
+   "id": "entropy-map",
+   "name": "Entropy map",
+   "summary": [
+    {
+     "code": "entropy-map"
+    },
+    {
+     "text": " measures byte entropy across the whole open file and displays one bar for each part."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.entropy-map.open"
+   ],
+   "needs": [],
+   "recordingKilobytes": 493
+  },
+  {
+   "id": "file-diff",
+   "name": "Differences from a file",
+   "summary": [
+    {
+     "code": "file-diff"
+    },
+    {
+     "text": " compares the open file against another file at the same byte offsets."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.file-diff.compare"
+   ],
+   "needs": [],
+   "recordingKilobytes": 242
+  },
+  {
+   "id": "file-type",
+   "name": "Ask a program for the file type",
+   "summary": [
+    {
+     "text": "This example asks an installed "
+    },
+    {
+     "code": "file"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "diec"
+    },
+    {
+     "text": " program to identify the open file, then displays its text response."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal only",
+   "commands": [
+    "extension.file-type.identify"
+   ],
+   "needs": [],
+   "recordingKilobytes": 226
+  },
+  {
+   "id": "header-fields",
+   "name": "HDF1 header",
+   "summary": [
+    {
+     "code": "header-fields"
+    },
+    {
+     "text": " shows the header of a small file format on F8."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.header-fields.fields"
+   ],
+   "needs": [],
+   "recordingKilobytes": 337
+  },
+  {
+   "id": "hex-to-bytes",
+   "name": "Hex text to bytes",
+   "summary": [
+    {
+     "text": "Converts a marked block of hexadecimal text into the bytes it represents."
+    }
+   ],
+   "input": "the marked block",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.hex-to-bytes.decode"
+   ],
+   "needs": [],
+   "recordingKilobytes": 211
+  },
+  {
+   "id": "int3-runs",
+   "name": "Int3 padding runs",
+   "summary": [
+    {
+     "text": "Lists runs of four or more consecutive "
+    },
+    {
+     "code": "CC"
+    },
+    {
+     "text": " bytes in up to 64 KiB from the cursor."
+    }
+   ],
+   "input": "64 KiB from the cursor",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.int3-runs.find"
+   ],
+   "needs": [],
+   "recordingKilobytes": 188
+  },
+  {
+   "id": "int3-to-nop",
+   "name": "Int3 padding to NOP",
+   "summary": [
+    {
+     "text": "Finds runs of at least four "
+    },
+    {
+     "code": "CC"
+    },
+    {
+     "text": " bytes in a marked block and proposes replacing those bytes with "
+    },
+    {
+     "code": "90"
+    },
+    {
+     "text": "."
+    }
+   ],
+   "input": "the marked block",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.int3-to-nop.replace"
+   ],
+   "needs": [],
+   "recordingKilobytes": 299
+  },
+  {
+   "id": "known-file",
+   "name": "Look up the file by its hash",
+   "summary": [
+    {
+     "code": "known-file"
+    },
+    {
+     "text": " computes the SHA-256 of the whole open document and asks a hashlookup server whether it recognizes that hash."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.known-file.lookup"
+   ],
+   "needs": [],
+   "recordingKilobytes": 235
+  },
+  {
+   "id": "library-symbols",
+   "name": "Symbols of a library",
+   "summary": [
+    {
+     "text": "Browse the symbol table of a static library ("
+    },
+    {
+     "code": ".a"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": ".lib"
+    },
+    {
+     "text": "), find a symbol by part of its name, and jump to the archive member that defines it."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.library-symbols.inspect"
+   ],
+   "needs": [],
+   "recordingKilobytes": 234
+  },
+  {
+   "id": "mz-header",
+   "name": "MZ and PE headers",
+   "summary": [
+    {
+     "text": "Inspect the fields of a DOS "
+    },
+    {
+     "code": "MZ"
+    },
+    {
+     "text": " header and, when present in the input window, the PE signature and COFF file header."
+    }
+   ],
+   "input": "64 KiB from the cursor",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.mz-header.inspect"
+   ],
+   "needs": [],
+   "recordingKilobytes": 462
+  },
+  {
+   "id": "names-to-header",
+   "name": "Names as a C header",
+   "summary": [
+    {
+     "text": "Export the names attached to the open file as C "
+    },
+    {
+     "code": "#define"
+    },
+    {
+     "text": " lines."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.names-to-header.export"
+   ],
+   "needs": [],
+   "recordingKilobytes": 276
+  },
+  {
+   "id": "nm-names",
+   "name": "Names from nm",
+   "summary": [
+    {
+     "text": "Bring a symbol list into Hiewbie as suggested names, review them, and keep them with F4."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.nm-names.import"
+   ],
+   "needs": [],
+   "recordingKilobytes": 434
+  },
+  {
+   "id": "pattern-list",
+   "name": "Patterns from a file",
+   "summary": [
+    {
+     "code": "pattern-list"
+    },
+    {
+     "text": " searches the next 64 KiB from the cursor for byte patterns you provide in a separate text file."
+    }
+   ],
+   "input": "64 KiB from the cursor",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.pattern-list.find"
+   ],
+   "needs": [],
+   "recordingKilobytes": 216
+  },
+  {
+   "id": "pe-checksum",
+   "name": "PE checksum",
+   "summary": [
+    {
+     "text": "Calculate the PE "
+    },
+    {
+     "code": "CheckSum"
+    },
+    {
+     "text": " value, compare it with the stored field, and optionally propose the four correct bytes."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.pe-checksum.inspect"
+   ],
+   "needs": [],
+   "recordingKilobytes": 415
+  },
+  {
+   "id": "pe-time",
+   "name": "PE link time",
+   "summary": [
+    {
+     "text": "Read a Windows PE file's COFF "
+    },
+    {
+     "code": "TimeDateStamp"
+    },
+    {
+     "text": " as a UTC date, jump to the field, and optionally use it as the file's modification time."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal, and browser without its actions",
+   "commands": [
+    "extension.pe-time.inspect"
+   ],
+   "needs": [],
+   "recordingKilobytes": 324
+  },
+  {
+   "id": "png-chunks",
+   "name": "PNG chunks",
+   "summary": [
+    {
+     "text": "Inspect a PNG image's chunk structure, jump to a chunk, and check its CRC."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.png-chunks.inspect"
+   ],
+   "needs": [],
+   "recordingKilobytes": 188
+  },
+  {
+   "id": "same-bytes",
+   "name": "Same bytes nearby",
+   "summary": [
+    {
+     "code": "same-bytes"
+    },
+    {
+     "text": " looks for copies of the four bytes at the cursor within 32 KiB before and after it."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.same-bytes.open"
+   ],
+   "needs": [],
+   "recordingKilobytes": 313
+  },
+  {
+   "id": "section-entropy",
+   "name": "Entropy of sections",
+   "summary": [
+    {
+     "code": "section-entropy"
+    },
+    {
+     "text": " lists the sections of an executable with their name, virtual address, size in the file, and byte entropy."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.section-entropy.analyze"
+   ],
+   "needs": [],
+   "recordingKilobytes": 347
+  },
+  {
+   "id": "tile-pixels",
+   "name": "PXT1 tiles",
+   "summary": [
+    {
+     "code": "tile-pixels"
+    },
+    {
+     "text": " draws the tiles of a small file format as pixels."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.tile-pixels.tiles"
+   ],
+   "needs": [],
+   "recordingKilobytes": 394
+  },
+  {
+   "id": "zip-entries",
+   "name": "ZIP entries",
+   "summary": [
+    {
+     "text": "Browse the directory of a ZIP or ZIP64 archive inside Hiewbie."
+    }
+   ],
+   "input": "the whole file",
+   "surface": "Terminal and browser",
+   "commands": [
+    "extension.zip-entries.browse"
+   ],
+   "needs": [],
+   "recordingKilobytes": 497
+  }
+ ],
+ "ready": [
+  {
+   "id": "alpha",
+   "name": "Alpha",
+   "summary": [
+    {
+     "text": "alpha.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/alpha/alpha.hxe"
+    },
+    {
+     "text": " decodes DEC Alpha code in hiewbie."
+    }
+   ]
+  },
+  {
+   "id": "ebc",
+   "name": "EFI Byte Code",
+   "summary": [
+    {
+     "text": "ebc.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/ebc/ebc.hxe"
+    },
+    {
+     "text": " decodes EFI Byte Code in hiewbie."
+    }
+   ]
+  },
+  {
+   "id": "ebpf",
+   "name": "eBPF",
+   "summary": [
+    {
+     "text": "ebpf.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/ebpf/ebpf.hxe"
+    },
+    {
+     "text": " decodes eBPF programs in hiewbie."
+    }
+   ]
+  },
+  {
+   "id": "ia64",
+   "name": "IA-64",
+   "summary": [
+    {
+     "text": "ia64.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/ia64/ia64.hxe"
+    },
+    {
+     "text": " decodes the code of Intel Itanium processors in hiewbie."
+    }
+   ]
+  },
+  {
+   "id": "loongarch",
+   "name": "LoongArch",
+   "summary": [
+    {
+     "text": "loongarch.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/loongarch/loongarch.hxe"
+    },
+    {
+     "text": " decodes LoongArch code in hiewbie."
+    }
+   ]
+  },
+  {
+   "id": "mips",
+   "name": "MIPS",
+   "summary": [
+    {
+     "text": "mips.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/mips/mips.hxe"
+    },
+    {
+     "text": " decodes MIPS code in hiewbie: the 32-bit instructions of MIPS I to MIPS V, MIPS32 and MIPS64 up to Release 6, MIPS16e, and microMIPS up to Release 5."
+    }
+   ]
+  },
+  {
+   "id": "nes-cartridge",
+   "name": "NES cartridge",
+   "summary": [
+    {
+     "text": "nes-cartridge.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/nes-cartridge/nes-cartridge.hxe"
+    },
+    {
+     "text": " opens NES cartridges with their banks, CPU addresses, 2A03 code, header screens and tiles."
+    }
+   ]
+  },
+  {
+   "id": "ppc",
+   "name": "PowerPC",
+   "summary": [
+    {
+     "text": "ppc.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/ppc/ppc.hxe"
+    },
+    {
+     "text": " decodes PowerPC code in hiewbie: the 32-bit processors from the 601 to the G4, the 970, and POWER8 to POWER10 with the prefixed instructions of Power ISA 3.1."
+    }
+   ]
+  },
+  {
+   "id": "riscv",
+   "name": "RISC-V",
+   "summary": [
+    {
+     "text": "riscv.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/riscv/riscv.hxe"
+    },
+    {
+     "text": " decodes RISC-V code in hiewbie."
+    }
+   ]
+  },
+  {
+   "id": "s390",
+   "name": "S/390",
+   "summary": [
+    {
+     "text": "s390.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/s390/s390.hxe"
+    },
+    {
+     "text": " decodes ESA/390 and z/Architecture code in hiewbie."
+    }
+   ]
+  },
+  {
+   "id": "sparc",
+   "name": "SPARC",
+   "summary": [
+    {
+     "text": "sparc.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/sparc/sparc.hxe"
+    },
+    {
+     "text": " decodes SPARC code in hiewbie."
+    }
+   ]
+  },
+  {
+   "id": "superh",
+   "name": "SuperH",
+   "summary": [
+    {
+     "text": "superh.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/superh/superh.hxe"
+    },
+    {
+     "text": " decodes SuperH code in hiewbie."
+    }
+   ]
+  }
+ ],
+ "manifest": [
+  {
+   "key": "id",
+   "value": [
+    {
+     "text": "lowercase letters, digits and hyphens"
+    }
+   ],
+   "does": [
+    {
+     "text": "The identity of the plugin. One plugin with this ID can be loaded at a time."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-decoder",
+     "path": "examples/plugins/base64-decoder"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "key": "name",
+   "value": [
+    {
+     "text": "up to 40 characters"
+    }
+   ],
+   "does": [
+    {
+     "text": "The name in the list of extensions."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-decoder",
+     "path": "examples/plugins/base64-decoder"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "key": "version",
+   "value": [
+    {
+     "text": "numbers with dots"
+    }
+   ],
+   "does": [
+    {
+     "text": "Your own version of the plugin."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-decoder",
+     "path": "examples/plugins/base64-decoder"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "key": "input",
+   "value": [
+    {
+     "code": "block"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "window"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "document"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "request"
+    }
+   ],
+   "does": [
+    {
+     "text": "What the plugin gets: the marked block, 64 KiB from the cursor, access to the whole file, or a request of another plugin."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-decoder",
+     "path": "examples/plugins/base64-decoder"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "key": "provides",
+   "value": [
+    {
+     "code": "name:version"
+    }
+   ],
+   "does": [
+    {
+     "text": "Offers a service to other plugins. Needs "
+    },
+    {
+     "code": "input=request"
+    },
+    {
+     "text": "."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#services",
+   "usedBy": [
+    {
+     "id": "base64-decoder",
+     "path": "examples/plugins/base64-decoder"
+    }
+   ]
+  },
+  {
+   "key": "format",
+   "value": [
+    {
+     "code": "offset:bytes"
+    },
+    {
+     "text": " in hexadecimal"
+    }
+   ],
+   "does": [
+    {
+     "text": "F8 opens the plugin for files with these bytes."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#format-signatures",
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "key": "contributes",
+   "value": [
+    {
+     "code": "decoder@2"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "address-map@2"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "format-view@2"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "pixels@1"
+    }
+   ],
+   "does": [
+    {
+     "text": "Adds an instruction set, a map of addresses, the screens of F8 or a grid of pixels."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md",
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    }
+   ]
+  },
+  {
+   "key": "decoder",
+   "value": [
+    {
+     "text": "name and properties of the instruction set"
+    }
+   ],
+   "does": [
+    {
+     "text": "Describes an instruction set of "
+    },
+    {
+     "code": "contributes=decoder@1"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "decoder@2"
+    },
+    {
+     "text": "."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#decoder",
+   "usedBy": [
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    }
+   ]
+  },
+  {
+   "key": "cpu",
+   "value": [
+    {
+     "text": "name of a processor"
+    }
+   ],
+   "does": [
+    {
+     "text": "A processor that the user can choose for the instruction set."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#decoder",
+   "usedBy": [
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    }
+   ]
+  },
+  {
+   "key": "machine",
+   "value": [
+    {
+     "text": "machine numbers of a file format"
+    }
+   ],
+   "does": [
+    {
+     "text": "The header of such a file selects the instruction set."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#decoder-version-2",
+   "usedBy": [
+    {
+     "id": "alpha",
+     "path": "plugins/alpha"
+    },
+    {
+     "id": "ebc",
+     "path": "plugins/ebc"
+    },
+    {
+     "id": "ebpf",
+     "path": "plugins/ebpf"
+    },
+    {
+     "id": "ia64",
+     "path": "plugins/ia64"
+    },
+    {
+     "id": "loongarch",
+     "path": "plugins/loongarch"
+    },
+    {
+     "id": "mips",
+     "path": "plugins/mips"
+    },
+    {
+     "id": "ppc",
+     "path": "plugins/ppc"
+    },
+    {
+     "id": "riscv",
+     "path": "plugins/riscv"
+    },
+    {
+     "id": "s390",
+     "path": "plugins/s390"
+    },
+    {
+     "id": "sparc",
+     "path": "plugins/sparc"
+    },
+    {
+     "id": "superh",
+     "path": "plugins/superh"
+    }
+   ]
+  },
+  {
+   "key": "odd",
+   "value": [
+    {
+     "text": "instruction set for odd addresses"
+    }
+   ],
+   "does": [
+    {
+     "text": "An odd branch target continues in the other instruction set, as in Thumb."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#instruction-modes",
+   "usedBy": [
+    {
+     "id": "mips",
+     "path": "plugins/mips"
+    }
+   ]
+  },
+  {
+   "key": "bundle",
+   "value": [
+    {
+     "text": "slots of a bundle"
+    }
+   ],
+   "does": [
+    {
+     "text": "Several instructions share one group of bytes, as in IA-64."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#bundles",
+   "usedBy": [
+    {
+     "id": "ia64",
+     "path": "plugins/ia64"
+    }
+   ]
+  },
+  {
+   "key": "address-space",
+   "value": [
+    {
+     "text": "name and size"
+    }
+   ],
+   "does": [
+    {
+     "text": "Describes the addresses of "
+    },
+    {
+     "code": "contributes=address-map@2"
+    },
+    {
+     "text": "."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#address-map",
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    }
+   ]
+  },
+  {
+   "key": "code",
+   "value": [
+    {
+     "text": "instruction set of the address space"
+    }
+   ],
+   "does": [
+    {
+     "text": "Code uses this instruction set for the mapped addresses."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#address-map",
+   "usedBy": [
+    {
+     "id": "nes-cartridge",
+     "path": "plugins/nes-cartridge"
+    }
+   ]
+  },
+  {
+   "key": "label",
+   "value": [
+    {
+     "text": "form of an address"
+    }
+   ],
+   "does": [
+    {
+     "text": "How the views write an address of the map."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#address-map",
+   "usedBy": [
+    {
+     "id": "nes-cartridge",
+     "path": "plugins/nes-cartridge"
+    }
+   ]
+  },
+  {
+   "key": "reads",
+   "value": [
+    {
+     "code": "names"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "image"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "view"
+    }
+   ],
+   "does": [
+    {
+     "text": "Gives the plugin your names and comments, the sections and addresses of the file, or the size of its view."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#names",
+   "usedBy": [
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    }
+   ]
+  },
+  {
+   "key": "storage",
+   "value": [
+    {
+     "code": "private"
+    }
+   ],
+   "does": [
+    {
+     "text": "Keeps up to 64 KiB between runs, for settings."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#private-data",
+   "usedBy": [
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    }
+   ]
+  },
+  {
+   "key": "output",
+   "value": [
+    {
+     "code": "text"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "bytes"
+    }
+   ],
+   "does": [
+    {
+     "text": "The plugin makes up to 16 MiB that the user can save."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#derived-output",
+   "usedBy": [
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    }
+   ]
+  },
+  {
+   "key": "run",
+   "value": [
+    {
+     "code": "long"
+    }
+   ],
+   "does": [
+    {
+     "text": "A run may take ten minutes instead of ten seconds and must report its progress."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#long-runs",
+   "usedBy": [
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    }
+   ]
+  },
+  {
+   "key": "uses",
+   "value": [
+    {
+     "code": "name:version"
+    }
+   ],
+   "does": [
+    {
+     "text": "Needs the service of another plugin."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#services",
+   "usedBy": [
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    }
+   ]
+  },
+  {
+   "key": "argument",
+   "value": [
+    {
+     "code": "id:kind:label:default"
+    }
+   ],
+   "does": [
+    {
+     "text": "Asks for a value before the run. Kinds: "
+    },
+    {
+     "code": "text"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "hex"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "number"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "choice"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "file"
+    },
+    {
+     "text": " and "
+    },
+    {
+     "code": "large-file"
+    },
+    {
+     "text": ". Up to four lines."
+    }
+   ],
+   "more": "commands.md#values-for-a-module",
+   "usedBy": [
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    }
+   ]
+  },
+  {
+   "key": "http",
+   "value": [
+    {
+     "text": "address of a server"
+    }
+   ],
+   "does": [
+    {
+     "text": "The plugin may ask to send requests to this server. The user decides about each one."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#requests",
+   "usedBy": [
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    }
+   ]
+  },
+  {
+   "key": "link",
+   "value": [
+    {
+     "text": "address of a server"
+    }
+   ],
+   "does": [
+    {
+     "text": "A row can open a page of this server in the web browser, after a question."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#row-commands",
+   "usedBy": [
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    }
+   ]
+  },
+  {
+   "key": "program",
+   "value": [
+    {
+     "text": "a command"
+    }
+   ],
+   "does": [
+    {
+     "text": "The plugin may ask to run this command. The user decides. Not in the browser."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#programs",
+   "usedBy": [
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    }
+   ]
+  },
+  {
+   "key": "key",
+   "value": [
+    {
+     "code": "key:label:description"
+    }
+   ],
+   "does": [
+    {
+     "text": "A function key of the results: F5, F6, F7 or F9, also with Shift, Ctrl or Alt."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#function-keys-of-a-view",
+   "usedBy": [
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    }
+   ]
+  },
+  {
+   "key": "asks",
+   "value": [
+    {
+     "code": "key:argument"
+    }
+   ],
+   "does": [
+    {
+     "text": "The function key first asks for this value."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#function-keys-of-a-view",
+   "usedBy": [
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    }
+   ]
+  },
+  {
+   "key": "command",
+   "value": [
+    {
+     "code": "id:arguments:name:description"
+    }
+   ],
+   "does": [
+    {
+     "text": "A command in the list of commands, "
+    },
+    {
+     "code": "extension.PLUGIN.ID"
+    },
+    {
+     "text": ". A "
+    },
+    {
+     "code": "-"
+    },
+    {
+     "text": " in place of the arguments means none."
+    }
+   ],
+   "more": "adr/0013-integrated-plugin-workflows.md#identity-and-declarations",
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "key": "placement",
+   "value": [
+    {
+     "code": "id:index,main,context"
+    }
+   ],
+   "does": [
+    {
+     "text": "Where the command is: the list of commands, and the Tools and context menus of the browser."
+    }
+   ],
+   "more": "adr/0013-integrated-plugin-workflows.md#identity-and-declarations",
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "key": "applies",
+   "value": [
+    {
+     "code": "id:conditions"
+    }
+   ],
+   "does": [
+    {
+     "text": "When the command is available, for example "
+    },
+    {
+     "code": "document,block"
+    },
+    {
+     "text": "."
+    }
+   ],
+   "more": "adr/0013-integrated-plugin-workflows.md#identity-and-declarations",
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "key": "shortcut",
+   "value": [
+    {
+     "code": "id:key"
+    }
+   ],
+   "does": [
+    {
+     "text": "Suggests a key for the command. Keys of the editor and of the user come first."
+    }
+   ],
+   "more": "adr/0013-integrated-plugin-workflows.md#identity-and-declarations",
+   "usedBy": [
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    }
+   ]
+  },
+  {
+   "key": "view",
+   "value": [
+    {
+     "code": "id:command:name:type"
+    }
+   ],
+   "does": [
+    {
+     "text": "A view that stays open beside the file: "
+    },
+    {
+     "code": "list"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "structure"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "map"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "pixels"
+    },
+    {
+     "text": ". Needs interface 2."
+    }
+   ],
+   "more": "adr/0013-integrated-plugin-workflows.md#resident-view-model",
+   "usedBy": [
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    }
+   ]
+  },
+  {
+   "key": "subscribe",
+   "value": [
+    {
+     "code": "view:events"
+    }
+   ],
+   "does": [
+    {
+     "text": "Which changes redraw the view: the cursor, the block, the bytes, the mode, the focus or the size."
+    }
+   ],
+   "more": "adr/0013-integrated-plugin-workflows.md#identity-and-declarations",
+   "usedBy": [
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    }
+   ]
+  },
+  {
+   "key": "writes",
+   "value": [
+    {
+     "code": "modified-time"
+    }
+   ],
+   "does": [
+    {
+     "text": "A row can offer to set the time of the file, after a question."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#row-commands",
+   "usedBy": [
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    }
+   ]
+  },
+  {
+   "key": "capability",
+   "value": [
+    {
+     "code": "edit"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "resize"
+    }
+   ],
+   "does": [
+    {
+     "text": "The plugin proposes changed bytes, or ranges with a new length. The user reviews them."
+    }
+   ],
+   "more": "commands.md#edit-extensions",
+   "usedBy": [
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    }
+   ]
+  },
+  {
+   "key": "help",
+   "value": [
+    {
+     "text": "a line of text"
+    }
+   ],
+   "does": [
+    {
+     "text": "F1 shows these lines. Up to 24, with 62 characters each. They come last."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#help-text",
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    }
+   ]
+  }
+ ],
+ "exports": [
+  {
+   "name": "hiewbie_abi",
+   "signature": "hiewbie_abi() -> i32",
+   "required": [
+    {
+     "text": "always"
+    }
+   ],
+   "does": [
+    {
+     "text": "Returns the version of the interface, 1 or 2."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-decoder",
+     "path": "examples/plugins/base64-decoder"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_input",
+   "signature": "hiewbie_input(len: i32) -> i32",
+   "required": [
+    {
+     "text": "unless "
+    },
+    {
+     "code": "input=document"
+    }
+   ],
+   "does": [
+    {
+     "text": "Returns the address where the host writes "
+    },
+    {
+     "code": "len"
+    },
+    {
+     "text": " bytes of the input."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "base64-decoder",
+     "path": "examples/plugins/base64-decoder"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_analyze",
+   "signature": "hiewbie_analyze(len: i32) -> i32",
+   "required": [
+    {
+     "text": "always"
+    }
+   ],
+   "does": [
+    {
+     "text": "Does the work and returns the length of the report."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-decoder",
+     "path": "examples/plugins/base64-decoder"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_output",
+   "signature": "hiewbie_output() -> i32",
+   "required": [
+    {
+     "text": "always"
+    }
+   ],
+   "does": [
+    {
+     "text": "Returns the address of the report."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "base64-decoder",
+     "path": "examples/plugins/base64-decoder"
+    },
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    },
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    },
+    {
+     "id": "command-menu",
+     "path": "examples/plugins/command-menu"
+    },
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "int3-runs",
+     "path": "examples/plugins/int3-runs"
+    },
+    {
+     "id": "int3-to-nop",
+     "path": "examples/plugins/int3-to-nop"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_event",
+   "signature": "hiewbie_event(row: i32, key: i32) -> i32",
+   "required": [
+    {
+     "text": "for "
+    },
+    {
+     "code": "key="
+    },
+    {
+     "text": " and "
+    },
+    {
+     "code": "format-view@2"
+    }
+   ],
+   "does": [
+    {
+     "text": "Gets a key that the user pressed on a row and returns the length of the new report."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_update",
+   "signature": "hiewbie_update(events: i32) -> i32",
+   "required": [
+    {
+     "text": "for "
+    },
+    {
+     "code": "view="
+    }
+   ],
+   "does": [
+    {
+     "text": "Draws a view that stays open again after a change."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_decode",
+   "signature": "hiewbie_decode",
+   "required": [
+    {
+     "text": "for "
+    },
+    {
+     "code": "contributes=decoder"
+    }
+   ],
+   "does": [
+    {
+     "text": "Decodes the instructions of a window of bytes."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#decoder",
+   "usedBy": [
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_profile",
+   "signature": "hiewbie_profile",
+   "required": [
+    {
+     "text": "optional, for "
+    },
+    {
+     "code": "decoder@2"
+    }
+   ],
+   "does": [
+    {
+     "text": "Chooses the processor from the header of the file."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#decoder-version-2",
+   "usedBy": [
+    {
+     "id": "alpha",
+     "path": "plugins/alpha"
+    },
+    {
+     "id": "ebc",
+     "path": "plugins/ebc"
+    },
+    {
+     "id": "ebpf",
+     "path": "plugins/ebpf"
+    },
+    {
+     "id": "ia64",
+     "path": "plugins/ia64"
+    },
+    {
+     "id": "loongarch",
+     "path": "plugins/loongarch"
+    },
+    {
+     "id": "mips",
+     "path": "plugins/mips"
+    },
+    {
+     "id": "ppc",
+     "path": "plugins/ppc"
+    },
+    {
+     "id": "riscv",
+     "path": "plugins/riscv"
+    },
+    {
+     "id": "s390",
+     "path": "plugins/s390"
+    },
+    {
+     "id": "sparc",
+     "path": "plugins/sparc"
+    },
+    {
+     "id": "superh",
+     "path": "plugins/superh"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_map",
+   "signature": "hiewbie_map",
+   "required": [
+    {
+     "text": "for "
+    },
+    {
+     "code": "contributes=address-map"
+    }
+   ],
+   "does": [
+    {
+     "text": "Returns the ranges, banks and vectors of the address space."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#address-map",
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_screen",
+   "signature": "hiewbie_screen",
+   "required": [
+    {
+     "text": "for "
+    },
+    {
+     "code": "contributes=format-view"
+    }
+   ],
+   "does": [
+    {
+     "text": "Returns the first screen of F8."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#format-view",
+   "usedBy": [
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    }
+   ]
+  }
+ ],
+ "imports": [
+  {
+   "name": "document_len",
+   "signature": "document_len() -> i64",
+   "needs": [
+    {
+     "code": "input=document"
+    }
+   ],
+   "does": [
+    {
+     "text": "The length of the file."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "name": "cursor",
+   "signature": "cursor() -> i64",
+   "needs": [
+    {
+     "code": "input=document"
+    }
+   ],
+   "does": [
+    {
+     "text": "The offset of the cursor when the run started."
+    }
+   ],
+   "usedBy": []
+  },
+  {
+   "name": "read",
+   "signature": "read(offset: i64, to: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "input=document"
+    }
+   ],
+   "does": [
+    {
+     "text": "Copies up to 64 KiB of the file to "
+    },
+    {
+     "code": "to"
+    },
+    {
+     "text": " and returns how many bytes."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "pe-time",
+     "path": "examples/plugins/pe-time"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    },
+    {
+     "id": "zip-entries",
+     "path": "examples/plugins/zip-entries"
+    }
+   ]
+  },
+  {
+   "name": "names",
+   "signature": "names(from: i32, to: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "reads=names"
+    }
+   ],
+   "does": [
+    {
+     "text": "Copies the list of names and comments, and returns its length."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    }
+   ]
+  },
+  {
+   "name": "image",
+   "signature": "image(from: i32, to: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "reads=image"
+    }
+   ],
+   "does": [
+    {
+     "text": "Copies the description of the open file with its sections, and returns its length."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    }
+   ]
+  },
+  {
+   "name": "view_columns",
+   "signature": "view_columns() -> i32",
+   "needs": [
+    {
+     "code": "reads=view"
+    }
+   ],
+   "does": [
+    {
+     "text": "The characters of a row that fit the view."
+    }
+   ],
+   "usedBy": []
+  },
+  {
+   "name": "view_rows",
+   "signature": "view_rows() -> i32",
+   "needs": [
+    {
+     "code": "reads=view"
+    }
+   ],
+   "does": [
+    {
+     "text": "The rows that fit the view."
+    }
+   ],
+   "usedBy": []
+  },
+  {
+   "name": "view_column",
+   "signature": "view_column() -> i32",
+   "needs": [
+    {
+     "code": "reads=view"
+    }
+   ],
+   "does": [
+    {
+     "text": "The selected column."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    }
+   ]
+  },
+  {
+   "name": "load",
+   "signature": "load(to: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "storage=private"
+    }
+   ],
+   "does": [
+    {
+     "text": "Copies the kept data and returns its length."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    }
+   ]
+  },
+  {
+   "name": "store",
+   "signature": "store(from: i32, len: i32)",
+   "needs": [
+    {
+     "code": "storage=private"
+    }
+   ],
+   "does": [
+    {
+     "text": "Replaces the kept data."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "mz-header",
+     "path": "examples/plugins/mz-header"
+    }
+   ]
+  },
+  {
+   "name": "emit",
+   "signature": "emit(from: i32, len: i32)",
+   "needs": [
+    {
+     "code": "output="
+    }
+   ],
+   "does": [
+    {
+     "text": "Adds bytes to the output."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "copy-as-c",
+     "path": "examples/plugins/copy-as-c"
+    },
+    {
+     "id": "names-to-header",
+     "path": "examples/plugins/names-to-header"
+    }
+   ]
+  },
+  {
+   "name": "argument",
+   "signature": "argument(index: i32, to: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "argument="
+    }
+   ],
+   "does": [
+    {
+     "text": "Copies a value that the user entered, and returns its length."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "block-sum",
+     "path": "examples/plugins/block-sum"
+    },
+    {
+     "id": "dwords-in-range",
+     "path": "examples/plugins/dwords-in-range"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "library-symbols",
+     "path": "examples/plugins/library-symbols"
+    },
+    {
+     "id": "nm-names",
+     "path": "examples/plugins/nm-names"
+    },
+    {
+     "id": "pattern-list",
+     "path": "examples/plugins/pattern-list"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    }
+   ]
+  },
+  {
+   "name": "read_argument",
+   "signature": "read_argument(index: i32, offset: i64, to: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "argument="
+    },
+    {
+     "text": " with "
+    },
+    {
+     "code": "large-file"
+    }
+   ],
+   "does": [
+    {
+     "text": "Copies a part of a large file that the user named."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    }
+   ]
+  },
+  {
+   "name": "progress",
+   "signature": "progress(from: i32, len: i32)",
+   "needs": [
+    {
+     "code": "run=long"
+    }
+   ],
+   "does": [
+    {
+     "text": "Shows how far a long run is."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "file-diff",
+     "path": "examples/plugins/file-diff"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    },
+    {
+     "id": "png-chunks",
+     "path": "examples/plugins/png-chunks"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    }
+   ]
+  },
+  {
+   "name": "show",
+   "signature": "show(from: i32, len: i32)",
+   "needs": [
+    {
+     "code": "run=long"
+    }
+   ],
+   "does": [
+    {
+     "text": "Shows an early report during a long run."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "section-entropy",
+     "path": "examples/plugins/section-entropy"
+    }
+   ]
+  },
+  {
+   "name": "call",
+   "signature": "call(service: i32, from: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "uses="
+    }
+   ],
+   "does": [
+    {
+     "text": "Sends a request to a service and returns the length of the reply."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    }
+   ]
+  },
+  {
+   "name": "reply",
+   "signature": "reply(to: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "uses="
+    }
+   ],
+   "does": [
+    {
+     "text": "Copies the last reply."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "base64-text",
+     "path": "examples/plugins/base64-text"
+    }
+   ]
+  },
+  {
+   "name": "request",
+   "signature": "request(from: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "http="
+    }
+   ],
+   "does": [
+    {
+     "text": "Sends an HTTP request and returns its status, or a negative number."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    }
+   ]
+  },
+  {
+   "name": "response",
+   "signature": "response(to: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "http="
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "program="
+    }
+   ],
+   "does": [
+    {
+     "text": "Copies the next bytes of the answer or of the output of a program."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    },
+    {
+     "id": "known-file",
+     "path": "examples/plugins/known-file"
+    }
+   ]
+  },
+  {
+   "name": "execute",
+   "signature": "execute(program: i32, from: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "code": "program="
+    }
+   ],
+   "does": [
+    {
+     "text": "Runs a command of the manifest and returns its exit status, or a negative number."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "file-type",
+     "path": "examples/plugins/file-type"
+    }
+   ]
+  },
+  {
+   "name": "replace",
+   "signature": "replace(offset: i64, removed: i64, from: i32, len: i32)",
+   "needs": [
+    {
+     "code": "capability=resize"
+    }
+   ],
+   "does": [
+    {
+     "text": "Proposes other bytes in place of a range."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "hex-to-bytes",
+     "path": "examples/plugins/hex-to-bytes"
+    },
+    {
+     "id": "pe-checksum",
+     "path": "examples/plugins/pe-checksum"
+    }
+   ]
+  },
+  {
+   "name": "invocation",
+   "signature": "invocation(to: i32, len: i32) -> i32",
+   "needs": [
+    {
+     "text": "interface 2"
+    }
+   ],
+   "does": [
+    {
+     "text": "Copies the ID of the command or view that started the run."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    }
+   ]
+  },
+  {
+   "name": "context",
+   "signature": "context(kind: i32) -> i64",
+   "needs": [
+    {
+     "text": "interface 2"
+    }
+   ],
+   "does": [
+    {
+     "text": "Reads one number about the editor: the cursor, the block, the mode or the size of the view."
+    }
+   ],
+   "usedBy": [
+    {
+     "id": "banked-map",
+     "path": "examples/plugins/banked-map"
+    },
+    {
+     "id": "byte-map",
+     "path": "examples/plugins/byte-map"
+    },
+    {
+     "id": "entropy-map",
+     "path": "examples/plugins/entropy-map"
+    },
+    {
+     "id": "header-fields",
+     "path": "examples/plugins/header-fields"
+    },
+    {
+     "id": "same-bytes",
+     "path": "examples/plugins/same-bytes"
+    },
+    {
+     "id": "tile-pixels",
+     "path": "examples/plugins/tile-pixels"
+    }
+   ]
+  }
+ ],
+ "records": [
+  {
+   "form": "M text",
+   "does": [
+    {
+     "text": "The message of the report. At most one."
+    }
+   ]
+  },
+  {
+   "form": "F offset length label",
+   "does": [
+    {
+     "text": "A finding: a range of bytes with a label. F3 can mark it in the views."
+    }
+   ]
+  },
+  {
+   "form": "N offset length name",
+   "does": [
+    {
+     "text": "A finding whose text is a name for its first byte. F4 can keep it."
+    }
+   ]
+  },
+  {
+   "form": "K color",
+   "does": [
+    {
+     "text": "Gives the finding before it a color: "
+    },
+    {
+     "code": "yellow"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "cyan"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "green"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "magenta"
+    },
+    {
+     "text": "."
+    }
+   ]
+  },
+  {
+   "form": "V text",
+   "does": [
+    {
+     "text": "A row of the view of the plugin."
+    }
+   ]
+  },
+  {
+   "form": "G offset length text",
+   "does": [
+    {
+     "text": "A row that goes to a range."
+    }
+   ]
+  },
+  {
+   "form": "C offset length command text",
+   "does": [
+    {
+     "text": "A row that runs a command of the editor on a range. "
+    },
+    {
+     "code": "C - -"
+    },
+    {
+     "text": " runs it without one."
+    }
+   ],
+   "more": "adr/0008-wasm-plugin-runtime.md#row-commands"
+  },
+  {
+   "form": "S column length style",
+   "does": [
+    {
+     "text": "Gives a part of the row before it a style: "
+    },
+    {
+     "code": "heading"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "dim"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "good"
+    },
+    {
+     "text": ", "
+    },
+    {
+     "code": "warning"
+    },
+    {
+     "text": " or "
+    },
+    {
+     "code": "error"
+    },
+    {
+     "text": "."
+    }
+   ]
+  },
+  {
+   "form": "L column length offset length",
+   "does": [
+    {
+     "text": "Gives a part of the row before it a range of its own."
+    }
+   ]
+  },
+  {
+   "form": "U key reason",
+   "does": [
+    {
+     "text": "Dims a function key of the plugin and says why."
+    }
+   ]
+  },
+  {
+   "form": "X reason",
+   "does": [
+    {
+     "text": "The whole report: why the plugin has no answer for this input."
+    }
+   ]
+  }
+ ]
+}

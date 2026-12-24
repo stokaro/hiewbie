@@ -386,6 +386,37 @@ fn a_long_section_table_lists_its_first_part() {
     assert!(symbol.detail.ends_with("the section is not listed"));
 }
 
+/// The fuzzer found that a small header can declare this many symbols.
+#[test]
+fn the_symbol_table_ends_at_the_limit_of_the_program() {
+    use crate::symbols::{MAX_SYMBOLS, inspect as symbols};
+
+    let table = |count: usize| {
+        let mut bytes = coff_object(0x8664, true, &[code_section(b".text", &[0xc3], &[])], &[]);
+        let start = bytes.len();
+        put(&mut bytes, 48, start as u32);
+        put(&mut bytes, 52, count as u32);
+        // Empty names, and an empty string table behind them.
+        bytes.resize(start + count * 20 + 4, 0);
+        let mut document = Document::new(MemorySource::new(bytes));
+        let image = inspect(&mut document, None).unwrap().unwrap();
+        symbols(&mut document, &image)
+    };
+    let full = table(MAX_SYMBOLS).unwrap();
+    assert_eq!(full.entries.len(), MAX_SYMBOLS);
+    assert_eq!(full.entries[MAX_SYMBOLS - 1].name, "<COFF symbol 524287>");
+    let refused = table(MAX_SYMBOLS + 1).unwrap();
+    assert!(refused.entries.is_empty());
+    assert!(
+        refused
+            .notes
+            .iter()
+            .any(|note| note.contains("symbol table entries") && note.contains("524288")),
+        "{:?}",
+        refused.notes
+    );
+}
+
 #[test]
 fn a_cut_or_changed_object_is_read_without_a_panic() {
     for big in [false, true] {

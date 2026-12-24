@@ -304,6 +304,11 @@ hiewbie --run-extension tile-pixels/tile-pixels.hxe demo.pxt
 
 ## Build
 
+To write a plugin of your own, start with the smaller project
+[selected-bytes](../first-plugin/selected-bytes). The page
+[Write your first plugin](../../docs/site/src/content/docs/plugins/first.mdx)
+explains it.
+
 The modules are built from source with the toolchain pinned in
 `rust-toolchain.toml` and the `wasm32-unknown-unknown` target:
 

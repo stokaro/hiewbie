@@ -1,0 +1,120 @@
+---
+title: Install and run a plugin
+description: Load a plugin, find its command, run it on a block, and decide about the changes that it proposes.
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+import Step from '../../../components/Step.astro';
+
+The pictures show [hello-x86_64.elf](/start/first-session/#get-the-sample) and two of the
+[example plugins](/plugins/gallery/).
+
+## Install it
+
+Copy the `.hxe` file into the folder for extensions. Create the folder if it does not exist.
+
+<Tabs syncKey="system">
+  <TabItem label="macOS">`~/.config/hiewbie/extensions`</TabItem>
+  <TabItem label="Linux">`~/.config/hiewbie/extensions`, or `$XDG_CONFIG_HOME/hiewbie/extensions`</TabItem>
+  <TabItem label="FreeBSD">`~/.config/hiewbie/extensions`, or `$XDG_CONFIG_HOME/hiewbie/extensions`</TabItem>
+  <TabItem label="Windows">`%APPDATA%\hiewbie\extensions`</TabItem>
+</Tabs>
+
+hiewbie finds the file at its next start. In a running program, open the list of extensions with <kbd>F11</kbd> and
+press <kbd>F4</kbd>. On a Mac, <kbd>Ctrl+N</kbd> opens the list when the system keeps <kbd>F11</kbd> for itself.
+
+## Load it for one session
+
+You can also load a plugin from any folder. It stays until you close the program.
+
+<Step tour="plugin-run" at="path" label="The path of a plugin in the window Extensions">
+  A path without a folder starts in the folder where you started hiewbie.
+</Step>
+
+<Step tour="plugin-run" at="loaded" label="The list of extensions with the loaded plugin">
+  The two rows below the line describe the selected entry. <kbd>F6</kbd> shows its file, version and SHA-256, and
+  <kbd>F9</kbd> unloads it.
+</Step>
+
+## Run its command
+
+Most plugins need a [marked block](/guides/blocks/#mark-a-block) or work from the cursor. <kbd>Enter</kbd> in the list
+of extensions runs the selected one. The list of commands does the same and works without <kbd>F11</kbd>:
+
+<Step tour="plugin-run" at="mark">
+  This marks nine bytes of the sample.
+</Step>
+
+<Step tour="plugin-run" at="index" label="The list of commands with the filter checksum">
+  Type a part of the name. Commands of plugins start with `extension.`
+</Step>
+
+<Step tour="plugin-run" at="form" label="A plugin asks for the kind of the checksum">
+  This plugin asks for a value first. <kbd>Left</kbd> and <kbd>Right</kbd> choose another checksum.
+</Step>
+
+<Step tour="plugin-run" at="result" label="The result CRC-32: 820694FD">
+  The result. When a plugin reports places in the file, they are rows here: <kbd>Enter</kbd> goes to the place,
+  <kbd>F3</kbd> marks all of them in the views, and <kbd>F4</kbd> keeps them as comments.
+</Step>
+
+## Review a change
+
+A plugin cannot write to the file. It proposes other bytes, and you decide. For an example, the zeros after the code of the sample
+become `CC` first, the padding that compilers use:
+
+<Step tour="plugin-review" at="mark">
+  This marks eight zero bytes after the code.
+</Step>
+
+<Step tour="plugin-review" at="int3">
+  This fills them with `CC` and saves the file.
+</Step>
+
+<Step tour="plugin-review" at="loaded">
+  This loads the plugin `int3-to-nop`.
+</Step>
+
+<Step tour="plugin-review" at="review" label="The review of the proposed bytes">
+  <kbd>Enter</kbd> runs it, and the review shows the number of bytes, their offsets, and the first change before and after.
+  Nothing has changed yet, and <kbd>Esc</kbd> drops the proposal.
+</Step>
+
+<Step tour="plugin-review" at="applied" label="The new bytes in edit mode">
+  The bytes are on the screen, but not in the file. <kbd>Ctrl+Z</kbd> undoes them.
+</Step>
+
+<Step tour="plugin-review" at="saved">
+  This writes them to the file.
+</Step>
+
+In the review you can also decide about later proposals of the same plugin:
+
+| Key | Decision |
+| --- | --- |
+| <kbd>F5</kbd> | Accept this one and the later ones, until you unload the plugin or close the program |
+| <kbd>F8</kbd> | Refuse this one and the later ones, for the same time |
+| <kbd>Alt+F5</kbd> | Always accept |
+| <kbd>Alt+F8</kbd> | Always refuse |
+
+A decision belongs to one exact file. After an update of the plugin, hiewbie asks again. To forget the decisions, open the list of
+extensions, press <kbd>F6</kbd> on the entry and then <kbd>F8</kbd>.
+
+A plugin that wants to ask a server or start a program stops and shows the request. The same keys decide about it.
+
+## Run it without the window
+
+`--run-extension` runs a plugin on a file and prints the report. Nothing in the file changes.
+
+```sh
+hiewbie --run-extension zip-entries.hxe archive.zip
+```
+
+[Write your first plugin](/plugins/first/#check-a-checksum) has an example with a block and a value. The
+[command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#extensions-on-the-command-line) lists all
+options.
+
+## In the browser
+
+Open the [web editor](https://online.hiewbie.com/) and choose **Extensions → Load extension (.hxe)**. The plugin stays until you
+reload the page. **Commands → Advanced commands** lists its command.

@@ -11,6 +11,8 @@
     "preview": "astro preview",
     "keys": "node scripts/build-keys.mjs",
     "check:keys": "node scripts/build-keys.mjs --check",
+    "plugins": "node scripts/build-plugins.mjs",
+    "check:plugins": "node scripts/build-plugins.mjs --check",
     "check:links": "node scripts/check-links.mjs",
     "check:browser": "node scripts/check-browser.mjs",
     "test": "node --test scripts/*.test.mjs"

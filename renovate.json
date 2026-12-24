@@ -5,6 +5,12 @@
   ],
   "packageRules": [
     {
+      "description": "Only the fuzz job uses the nightly, for AddressSanitizer. A daily update conflicts with open pull requests",
+      "matchPackageNames": ["rust"],
+      "matchCurrentValue": "/^nightly-/",
+      "extends": ["schedule:monthly"]
+    },
+    {
       "description": "The glibc of the builder release is the oldest one that the archives need",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["ubuntu"],

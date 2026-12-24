@@ -105,6 +105,11 @@ def main() -> int:
         parser.error("output already contains a campaign; choose a fresh directory")
     env = os.environ.copy()
     env["CARGO_NET_OFFLINE"] = "true"
+    # Freed memory in the quarantine counts for the RSS limit. A later option of
+    # the caller has priority.
+    env["ASAN_OPTIONS"] = ":".join(filter(None, [
+        f"quarantine_size_mb={config['asan_quarantine_mb']}", env.get("ASAN_OPTIONS")
+    ]))
     lock = ROOT / "fuzz/libfuzzer/Cargo.lock"
     original_lock = hashlib.sha256(lock.read_bytes()).hexdigest()
     report = {

@@ -1,0 +1,81 @@
+---
+// How a plugin gets from its source to a result. A list, so that a screen
+// reader reads the same steps in the same order.
+const steps = [
+  { by: 'You', what: 'Write the source', how: 'The code, and a manifest with the name, the input and the commands' },
+  { by: 'hxe pack', what: 'Join both parts', how: 'The compiled module and the manifest become one .hxe file' },
+  { by: 'hiewbie', what: 'Checks the file', how: 'The manifest, the functions and the limits. No code runs yet' },
+  { by: 'You', what: 'Start a command', how: 'hiewbie copies the input into the memory of the plugin' },
+  { by: 'The plugin', what: 'Writes a report', how: 'Lines of text: a message, places in the file, rows, proposed bytes' },
+  { by: 'hiewbie', what: 'Shows the result', how: 'You go to a place, mark it, keep a name, or review and apply a change' },
+];
+---
+
+<ol class="flow not-content">
+  {steps.map(({ by, what, how }) => (
+    <li>
+      <span class="by">{by}</span>
+      <strong>{what}</strong>
+      <span>{how}</span>
+    </li>
+  ))}
+</ol>
+
+<style>
+  .flow {
+    list-style: none;
+    margin: 1.5rem 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.75rem;
+  }
+  li {
+    position: relative;
+    display: grid;
+    align-content: start;
+    gap: 0.25rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.4rem;
+    background: var(--sl-color-gray-6);
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
+  strong {
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-base);
+  }
+  .by {
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-text-accent);
+  }
+  li:not(:last-child)::after {
+    content: '→' / '';
+    position: absolute;
+    top: 50%;
+    right: -1.4rem;
+    translate: 0 -50%;
+    color: var(--sl-color-gray-3);
+  }
+  li:nth-child(3)::after {
+    content: '↙' / '';
+    top: auto;
+    bottom: -1.7rem;
+    right: 50%;
+    translate: 50% 0;
+  }
+  @media (max-width: 50rem) {
+    .flow {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    li:not(:last-child)::after {
+      content: '↓' / '';
+      top: auto;
+      bottom: -1.7rem;
+      right: 50%;
+      translate: 50% 0;
+    }
+  }
+</style>

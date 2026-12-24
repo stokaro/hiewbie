@@ -50,6 +50,7 @@ sequence of keys on the sample ELF file that the web editor offers.
 | --- | --- |
 | `options` | The options of the command line |
 | `file` | Another name for the sample |
+| `copies` | Files of the repository that the folder of the sample also has |
 | `steps` | An `id` and the `keys` of each step. A leading `"` marks typed text |
 | `files` | What the tour must leave in a file: `text`, or `bytes` in hexadecimal at the offset `at` |
 
@@ -73,17 +74,50 @@ python3 docs/site/scripts/capture.py --check target/debug/hiewbie
 ```
 
 The jobs `Native · x86_64-unknown-linux-gnu` and `Native · aarch64-apple-darwin`
-run the check. It fails when a frame or a written file differs. Look at the
+run the check, and the one of the plugin sessions below. It fails when a frame or a written file differs. Look at the
 difference, correct the page if the program changed on purpose, and capture the
 screens again.
 
+## The plugin pages
+
+`src/data/plugins.json` is generated from the sources. A change of an example
+plugin or of the plugin interface needs:
+
+```sh
+npm run plugins
+```
+
+| Source | Contents |
+| --- | --- |
+| `examples/plugins/inventory.json` | The examples of the gallery, with their commands and recordings |
+| The manifest, the README and the `.hxe` file of each plugin | Its name, its first sentence, the lines and functions that it uses |
+| `crates/hiewbie-plugin/src`, `crates/hiewbie-core/src/extensions.rs` | The functions, the report records and the manifest lines that the program accepts |
+| `src/data/plugin-notes.mjs` | What each of them does |
+
+The command fails when the program accepts something without a note, or a note
+describes something that the program does not have.
+
+The first plugin is the project `examples/first-plugin/selected-bytes`. The page
+shows its files, and `src/data/sessions.json` has the commands of the page with
+their output. This runs them all in a new folder, in the order of the page:
+
+```sh
+cargo build --package hiewbie --package hiewbie-hxe
+python3 docs/site/scripts/sessions.py target/debug
+python3 docs/site/scripts/sessions.py --check target/debug
+```
+
+A session with `"build": true` prints the size or the digest of the built file.
+They differ between systems, so the check leaves them out.
+
 ## Checks
 
-CI runs these on every change of the site, the inventories or the README:
+CI runs these on every change of the site and of the files that its data comes from:
 
 ```sh
 npm test                 # the scripts, and every step of a tour is on a page
 npm run check:keys       # keys.json matches the inventories
+npm run check:plugins    # plugins.json matches the plugins and the interface
 npm run build
 npm run check:links      # internal links, fragments and files
 npm run check:browser    # lookup, search, both themes, desktop and phone

@@ -1552,13 +1552,15 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 28] = [
+const OPTIONAL_LINES: [&str; 30] = [
     "provides",
     "format",
     "contributes",
     "decoder",
     "cpu",
     "machine",
+    "odd",
+    "bundle",
     "address-space",
     "code",
     "label",
@@ -4280,6 +4282,14 @@ mod tests {
             (
                 "reads=image\ncontributes=decoder@1\n",
                 "contributes= is there twice, or after a line that it must precede",
+            ),
+            (
+                "reads=image\nodd=thumb:arm\n",
+                "odd= is there twice, or after a line that it must precede, such as bundle=",
+            ),
+            (
+                "reads=image\nbundle=ia64:16:5+41,46+41,87+41\n",
+                "bundle= is there twice, or after a line that it must precede, such as address-space=",
             ),
         ] {
             let error = parsed(lines).unwrap_err();

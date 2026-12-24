@@ -732,6 +732,11 @@ jobs:
       - name: Replay the key sequences of the documentation
         if: ${{ matrix.target == 'aarch64-apple-darwin' || matrix.target == 'x86_64-unknown-linux-gnu' }}
         run: python3 docs/site/scripts/capture.py --check target/debug/hiewbie
+      - name: Build and run the plugins of the documentation
+        if: ${{ matrix.target == 'aarch64-apple-darwin' || matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: |
+          cargo build --locked --package hiewbie --package hiewbie-hxe
+          python3 docs/site/scripts/sessions.py --check target/debug
       - name: Inject native terminal and save failures
         if: ${{ matrix.pty && (matrix.target == 'aarch64-apple-darwin' || matrix.target == 'x86_64-unknown-linux-gnu') }}
         run: python3 scripts/pty_lifecycle_faults.py --binary target/debug/hiewbie

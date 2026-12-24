@@ -1,0 +1,15 @@
+---
+// One command of the plugin pages and what it prints (scripts/sessions.py).
+import { Code } from '@astrojs/starlight/components';
+import sessions from '../data/sessions.json';
+
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+const session = sessions.find((session) => session.id === id);
+if (!session) throw new Error(`There is no session "${id}"`);
+---
+
+<Code code={session.run} lang="sh" wrap />
+{session.output && <Code code={session.output.trimEnd()} lang="txt" title="Output" wrap />}
