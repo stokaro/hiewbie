@@ -848,6 +848,19 @@
    ]
   },
   {
+   "id": "pic",
+   "name": "Microchip PIC",
+   "summary": [
+    {
+     "text": "pic.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/pic/pic.hxe"
+    },
+    {
+     "text": " decodes firmware of the Microchip PIC10, PIC12, PIC16 and PIC18 in hiewbie, with the word addresses of program memory."
+    }
+   ]
+  },
+  {
    "id": "ppc",
    "name": "PowerPC",
    "summary": [
@@ -1798,6 +1811,26 @@
     {
      "id": "w65816",
      "path": "plugins/w65816"
+    }
+   ]
+  },
+  {
+   "key": "unit",
+   "value": [
+    {
+     "text": "bytes of one address"
+    }
+   ],
+   "does": [
+    {
+     "text": "Code, Goto and the raw base count addresses in units, as in words of a PIC."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#address-units",
+   "usedBy": [
+    {
+     "id": "pic",
+     "path": "plugins/pic"
     }
    ]
   },

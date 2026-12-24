@@ -11811,14 +11811,10 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
                 session.send(b"n", "Inspect the symbol tables", require_output=False)
                 session.wait_for_screen("Esc cancels", "the inspection showed no window")
                 session.send(ESC, "Cancel in the window", expect_output=b"pending")
-            # A debug build reads the 400,000 symbols again, which can take more
-            # than the default two seconds on an Intel macOS runner.
-            session.send(
-                b"n",
-                "Inspect the symbol tables again",
-                expect_output=b"sample",
-                action_seconds=5.0,
-            )
+            # The whole table takes over a second in a debug build, and slower
+            # hosted runners need more than an ordinary action has.
+            session.send(b"n", "Inspect the symbol tables again", expect_output=b"sample",
+                         action_seconds=COMMIT_SECONDS)
             session.send(ESC, "Close Symbols")
             session.send(ESC, "Close the ELF header")
             session.send(F10, "Exit the unchanged file", expect_exit=True)

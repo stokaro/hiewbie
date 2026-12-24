@@ -3644,6 +3644,7 @@ command line show the text of the plugin.
 | [`mos6502`](../plugins/mos6502/README.md) | 6502, 6507, 6510, 65C02, R65C02 and W65C02S |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
 | [`msp430`](../plugins/msp430/README.md) | TI MSP430 and MSP430X |
+| [`pic`](../plugins/pic/README.md) | Microchip PIC10, PIC12, PIC16 and PIC18 |
 | [`ppc`](../plugins/ppc/README.md) | PowerPC 601 to 750, G4 and 970, Power ISA 2.07 to 3.1 |
 | [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
 | [`s390`](../plugins/s390/README.md) | ESA/390 and z/Architecture up to the z17 |
@@ -3672,6 +3673,17 @@ Ctrl+A, the processor with C and the address of the first byte with F4. Without 
 terminal, use `--contribution decoder` with `--entry` for an ELF file, and with
 `--base` and `--arch` or `--cpu` for a raw one
 ([plugin](../plugins/msp430/README.md)).
+
+No header names a PIC either. Choose `pic.p16` for the PIC10, PIC12 and PIC16 or
+`pic.p18` for the PIC18 in Ctrl+A, the family or the extended instruction set
+with C, and press Enter. These processors address program memory in words of two
+bytes, so Code shows word addresses: the word at file offset 8 is `.00000004`. F4
+in the window takes the word address of the first byte, and Goto `.ADDR` takes a
+word address too, except in Hex and Text of an executable, which show byte
+addresses. The plugin declares this with a `unit=` line
+([ADR 0015](adr/0015-extension-contribution-points.md#address-units)).
+Without a terminal, `--base` and `--address` count words. The data sheets and
+the tools of the PIC18 write byte addresses, which are twice the word addresses.
 
 A Game Boy cartridge has a header, so Code uses `gameboy.sm83` with the addresses of
 the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the bank at
@@ -4906,7 +4918,10 @@ Without them it starts at offset 0. The address of the first instruction is
 the one that Code shows there: through the module's address map when one
 applies, the virtual address of an executable, or the raw base of `--base`.
 `--address ADDR` alone goes to that address as Goto `.ADDR` does; with a
-position option it names the address of that position. `--arch` may repeat
+position option it names the address of that position. For a decoder with
+[address units](adr/0015-extension-contribution-points.md#address-units), as the
+`pic` plugin has, `--base`, `--address` and every address of the report count
+units. `--arch` may repeat
 the decoder as `PLUGIN.DECODER`, and `--cpu PLUGIN.DECODER.PROFILE` selects one
 of its profiles, and with it the decoder when nothing else names one; without `--cpu` the header of the file selects it when the
 module claims the machine of the file, and otherwise the module uses its
