@@ -58,6 +58,7 @@ impl Toy {
                 machines: Vec::new(),
                 odd: Vec::new(),
                 bundle: None,
+                context: None,
                 config: None,
                 even: None,
             }],
@@ -505,6 +506,84 @@ fn code_steps_by_instruction_forward_and_by_the_declared_alignment_back() {
 }
 
 /// 2 KiB of code from address 0 with `JP 100` at 0 and at 700h.
+/// A decoder of one-byte instructions that keeps the bytes in front of each
+/// window.
+struct Looking {
+    architectures: Vec<ContributedArchitecture>,
+    seen: Mutex<Vec<(u64, Vec<u8>)>>,
+}
+
+impl Decoders for Looking {
+    fn architectures(&self) -> &[ContributedArchitecture] {
+        &self.architectures
+    }
+
+    fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String> {
+        let call = (request.address.get(), request.before.to_vec());
+        self.seen.lock().unwrap().push(call);
+        let one = |byte: &u8| ContributedInstruction {
+            length: 1,
+            status: ContributedStatus::Decoded,
+            text: format!("B {byte:02X}"),
+            delay_slot: None,
+            operands: Vec::new(),
+            targets: Vec::new(),
+        };
+        Ok(request.bytes.iter().take(request.count).map(one).collect())
+    }
+}
+
+#[test]
+fn a_decoder_with_a_context_line_sees_that_many_bytes_in_front() {
+    let image: Vec<u8> = (0..=255).collect();
+    let base = 0x8000;
+    let looking = |context| {
+        let mut architecture = Toy::new(Behavior::Decode).architectures[0].clone();
+        architecture.version = 2;
+        architecture.address_bits = 24;
+        architecture.context = context;
+        Arc::new(Looking {
+            architectures: vec![architecture],
+            seen: Mutex::new(Vec::new()),
+        })
+    };
+    for (context, most) in [(None, 2), (Some(100), 100)] {
+        let decoders = looking(context);
+        let mut editor = Editor::new(Document::new(MemorySource::new(image.clone())), false);
+        editor.set_decoders(Some(decoders.clone()));
+        for command in [
+            Command::SetRawBase(VirtualAddress::new(base)),
+            Command::SetDecodeMode(Some(DecodeMode::Contributed(name()))),
+            Command::SetMode(ViewMode::Code),
+        ] {
+            editor.dispatch(command).unwrap();
+        }
+        for at in [0, 30, 200] {
+            decoders.seen.lock().unwrap().clear();
+            editor.dispatch(Command::Goto(FileOffset::new(at))).unwrap();
+            let _ = editor.code_rows(1).unwrap();
+            let first = at.saturating_sub(most) as usize;
+            let before = image[first..at as usize].to_vec();
+            // The cache can have the row from an earlier window.
+            for call in decoders.seen.lock().unwrap().iter() {
+                assert_eq!(*call, (base + at, before.clone()), "{context:?} {at}");
+            }
+        }
+        assert!(!decoders.seen.lock().unwrap().is_empty());
+        // A reference scan gives the same bytes to each of its windows.
+        decoders.seen.lock().unwrap().clear();
+        open_list(&mut editor);
+        while editor.step_reference_list(64).unwrap() == ReferenceListProgress::Scanning {}
+        let seen = decoders.seen.lock().unwrap();
+        assert!(seen.iter().any(|(address, _)| *address > base + 100));
+        for (address, before) in seen.iter() {
+            let at = address - base;
+            let first = at.saturating_sub(most) as usize;
+            assert_eq!(*before, image[first..at as usize], "{context:?} {at}");
+        }
+    }
+}
+
 fn scanned(toy: &Arc<Toy>) -> Editor<MemorySource> {
     let mut code = [0x00, 0xe0].repeat(0x400);
     for at in [0, 0x700] {

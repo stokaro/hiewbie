@@ -23,6 +23,7 @@ export const manifest = {
   machine: { value: 'machine numbers of a file format', does: 'The header of such a file selects the instruction set.', more: `${points}#decoder-version-2` },
   odd: { value: 'instruction set for odd addresses', does: 'An odd branch target continues in the other instruction set, as in Thumb.', more: `${points}#instruction-modes` },
   bundle: { value: 'slots of a bundle', does: 'Several instructions share one group of bytes, as in IA-64.', more: `${points}#bundles` },
+  context: { value: 'instruction set and a number of bytes', does: 'The decoder sees this many bytes in front of the instructions, up to 1,024.', more: `${points}#bytes-in-front-of-the-window` },
   'address-space': { value: 'name and size', does: 'Describes the addresses of `contributes=address-map@2`.', more: `${points}#address-map` },
   code: { value: 'instruction set of the address space', does: 'Code uses this instruction set for the mapped addresses.', more: `${points}#address-map` },
   label: { value: 'form of an address', does: 'How the views write an address of the map.', more: `${points}#address-map` },

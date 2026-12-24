@@ -533,6 +533,7 @@ fn contributions() -> Contributions {
             }],
             odd: Vec::new(),
             bundle: None,
+            context: None,
             config: None,
         }],
         address_space: None,
@@ -701,6 +702,17 @@ fn the_window_starts_with_the_context_and_the_call_names_the_byte_order() {
         };
         assert!(plugin.decode(&request, || Duration::ZERO).is_err());
     }
+    // A `context=` line gives more bytes than one longest instruction.
+    let mut wide = guest([600, 0]);
+    wide.manifest_contributions.decoders[0].context = Some(600);
+    let plugin = wide.load().unwrap();
+    let architecture = plugin.architectures()[0].clone();
+    let decode = |before: &[u8]| {
+        let batch = plugin.decode(&request(&architecture, before), || Duration::ZERO);
+        batch.map(|batch| batch[0].text.clone())
+    };
+    assert_eq!(decode(&[0; 600]), Ok("A".to_owned()));
+    assert_eq!(decode(&[0; 601]), Err(Rejection::InputSize));
 }
 
 #[test]
