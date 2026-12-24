@@ -3643,6 +3643,7 @@ command line show the text of the plugin.
 | [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
 | [`mos6502`](../plugins/mos6502/README.md) | 6502, 6507, 6510, 65C02, R65C02 and W65C02S |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
+| [`msp430`](../plugins/msp430/README.md) | TI MSP430 and MSP430X |
 | [`ppc`](../plugins/ppc/README.md) | PowerPC 601 to 750, G4 and 970, Power ISA 2.07 to 3.1 |
 | [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
 | [`s390`](../plugins/s390/README.md) | ESA/390 and z/Architecture up to the z17 |
@@ -3662,6 +3663,13 @@ An address of the 65C816 has 24 bits: `18000` is 8000h in bank 1. Its flags M an
 give immediate operands 8 or 16 bits, so C selects these widths: M8 X8, M8 X16, M16 X8
 or M16 X16. In a straight run of code the decoder follows `REP` and `SEP`. Each such row
 says which width it has: `LDA #$1234 ; M16 by REP`, or `; M16` for the profile.
+
+An ELF file of the MSP430 chooses `msp430.msp430` by itself, and the flags of its
+header choose the MSP430 or the MSP430X. For another file choose the decoder in
+Ctrl+A, the processor with C and the address of the first byte with F4. Without a
+terminal, use `--contribution decoder` with `--entry` for an ELF file, and with
+`--base` and `--arch` or `--cpu` for a raw one
+([plugin](../plugins/msp430/README.md)).
 
 A Game Boy cartridge has a header, so Code uses `gameboy.sm83` with the addresses of
 the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the bank at

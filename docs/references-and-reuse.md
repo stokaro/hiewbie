@@ -268,7 +268,7 @@ The decoders in `plugins/` are original MIT-licensed code, written from the
 manual of each architecture. Their known-answer vectors are generated words with
 the text that GNU objdump prints for them;
 [`generate_isa_vectors.py`](../scripts/generate_isa_vectors.py) makes them again.
-No binutils, cc65, MAME or WLA DX code or table is included.
+No binutils, cc65, MAME, MSPDebug or WLA DX code or table is included.
 
 | Plugin | Manual | Vectors |
 | --- | --- | --- |
@@ -281,6 +281,7 @@ No binutils, cc65, MAME or WLA DX code or table is included.
 | [`loongarch`](../plugins/loongarch/README.md) | [LoongArch Reference Manual](https://github.com/loongson/LoongArch-Documentation), Volume 1: Basic Architecture, v1.10; its table of instruction encodings gave the bit patterns | [`loongarch-decode.tsv`](../tests/fixtures/loongarch-decode.tsv), GNU objdump 2.44 |
 | [`mos6502`](../plugins/mos6502/README.md) | MOS MCS6500 Microcomputer Family Programming Manual; the Rockwell R65C02 and the [WDC W65C02S](https://www.westerndesigncenter.com/wdc/documentation/w65c02s.pdf) data sheets. Table 7-1 of the last one gave the lengths of the reserved opcodes | [`mos6502-decode.tsv`](../tests/fixtures/mos6502-decode.tsv), `da65` of cc65 2.19, which names itself V2.18, by [`generate_mos6502_vectors.py`](../scripts/generate_mos6502_vectors.py) |
 | [`mips`](../plugins/mips/README.md) | MIPS IV Instruction Set, Revision 3.2; MIPS Architecture for Programmers, volumes II-A (MIPS32 and MIPS64), II-B (microMIPS) and IV-a (MIPS16e) | [`mips-decode.tsv`](../tests/fixtures/mips-decode.tsv), GNU objdump 2.44 |
+| [`msp430`](../plugins/msp430/README.md) | [MSP430x5xx and MSP430x6xx Family User's Guide](https://www.ti.com/lit/pdf/slau208), SLAU208, chapters CPU and CPUX. The guide was not at hand while the decoder was written. The text and lengths of the valid rows follow the two tools in the next column, with the named rules of the generator; the reserved encodings are not compared with the tools or checked against the guide | [`msp430-decode.tsv`](../tests/fixtures/msp430-decode.tsv), GNU objdump 2.40.50 and MSPDebug 0.22, by [`generate_msp430_vectors.py`](../scripts/generate_msp430_vectors.py) |
 | [`ppc`](../plugins/ppc/README.md) | [Power ISA](https://openpowerfoundation.org/specifications/isa/), Version 3.1; PowerPC Microprocessor Family: The Programming Environments for 32-Bit Microprocessors | [`ppc-decode.tsv`](../tests/fixtures/ppc-decode.tsv), GNU objdump 2.44 |
 | [`riscv`](../plugins/riscv/README.md) | [RISC-V Instruction Set Manual](https://github.com/riscv/riscv-isa-manual), volumes I and II | [`riscv-decode.tsv`](../tests/fixtures/riscv-decode.tsv), GNU objdump 2.44 |
 | [`s390`](../plugins/s390/README.md) | [z/Architecture Principles of Operation](https://www.vm.ibm.com/library/other/22783214.pdf), SA22-7832-14; its lists of instructions gave the operation codes, formats and facilities. The README names the few instructions that it leaves to other manuals | [`s390-decode.tsv`](../tests/fixtures/s390-decode.tsv), GNU objdump and GNU as 2.44 |
