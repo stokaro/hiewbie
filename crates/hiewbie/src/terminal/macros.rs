@@ -374,6 +374,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn toggle_recording(&mut self) {
+        // A half-typed byte belongs to the commands before the key.
+        if let Err(error) = self.commit_pending_overwrite() {
+            self.notice(error.to_string());
+            return;
+        }
         if self.editor.is_recording() {
             match self.editor.finish_recording() {
                 Ok(script) => {
@@ -386,7 +391,7 @@ impl<S: ByteSource> Ui<S> {
                 Err(error) => self.notice(error),
             }
         } else if self.pending_nibble.is_some() || self.recovery_on_open {
-            self.notice("Resolve the pending editor state before recording");
+            self.notice("Finish the current byte or recovery before recording");
         } else if self.macros.get(0).changed && self.macros.get(0).is_loaded() {
             let mut panel = MacroPanel::question(0, Question::Record);
             if let Some(Dialog::Macro(list)) = self.dialog.take() {
@@ -758,8 +763,8 @@ impl<S: ByteSource> Ui<S> {
         &self,
         script: Option<&'a CommandScript>,
     ) -> Result<&'a CommandScript, &'static str> {
-        if self.editor.is_recording() || self.editor.is_editing() || self.recovery_on_open {
-            return Err("Finish the current recording, edit, or recovery first");
+        if self.editor.is_recording() || self.recovery_on_open {
+            return Err("Finish the current recording or recovery first");
         }
         let script = script.ok_or("No macro is loaded")?;
         if script.read_only && !self.editor.is_read_only() {
@@ -803,6 +808,8 @@ impl<S: ByteSource> Ui<S> {
     ) -> Result<(), String> {
         self.check_macro_play(Some(script))?;
         let commands = script.prepare()?;
+        self.commit_pending_overwrite()
+            .map_err(|error| error.to_string())?;
         for command in script.start_commands(&mut self.editor, start)? {
             self.dispatch_checked(command)
                 .map_err(|error| error.to_string())?;

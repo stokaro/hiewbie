@@ -64,9 +64,9 @@ pub use command::{
     EncodedCharacter, ExtensionFindingActions, ExtensionMark, FileLayoutSnapshot, FileName,
     FileNameKind, FileNavigation, FileVisitState, HeaderFieldTarget, IntegerEditor, IntegerTarget,
     IntegerWidth, MAX_SCRIPT_BYTES, NO_REFERENCE_SEARCH, NO_SUCH_NAME, NamedCommandError,
-    PeChecksumProgress, PeChecksumProposal, PeChecksumRun, PlaybackOptions, PlaybackStart,
-    PointerName, PointerNameSource, ScriptPlayback, ScriptStep, SearchSeed, ViewControl, ViewMode,
-    command_info, resolve_command,
+    PausedRecording, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, PlaybackOptions,
+    PlaybackStart, PointerName, PointerNameSource, ScriptPlayback, ScriptStep, SearchSeed,
+    ViewControl, ViewMode, command_info, resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

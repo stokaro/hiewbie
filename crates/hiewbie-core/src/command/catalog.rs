@@ -807,6 +807,14 @@ command_catalog! {
         [delta: i64 => delta] => Command::Move(delta);
     Command::Goto(offset) => "navigate.goto", "Move to a raw file offset, clamped to the document", Editor,
         [offset: FileOffset => offset] => Command::Goto(offset);
+    Command::MoveRows { rows, width } => "navigate.rows", "Move by a signed number of rows of a width in bytes and keep the column", Editor,
+        [rows: i64 => rows, width: NonZeroU8 => width] => Command::MoveRows { rows, width };
+    Command::GotoRowStart { width, phase } => "navigate.row-start", "Select the first byte of the row, whose rows start at a phase plus a multiple of the width", Editor,
+        [width: NonZeroU8 => width, phase: u8 => phase] => Command::GotoRowStart { width, phase };
+    Command::GotoRowEnd { width, phase, eof } => "navigate.row-end", "Select the last byte of the row, or in an edit the position after the last byte of the file", Editor,
+        [width: NonZeroU8 => width, phase: u8 => phase, eof: bool => eof] => Command::GotoRowEnd { width, phase, eof };
+    Command::MoveTextRows(rows) => "navigate.text-rows", "Move by a signed number of rows of the Text view", Editor,
+        [rows: i64 => rows] => Command::MoveTextRows(rows);
     Command::GotoHexEof => "navigate.hex-eof", "Select the position after the last byte in Hex or Decode edit", Editor,
         [] => Command::GotoHexEof;
     Command::GotoTextEof => "navigate.text-eof", "Select the empty row after the last Text byte", Editor,

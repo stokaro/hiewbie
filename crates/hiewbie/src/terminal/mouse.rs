@@ -294,10 +294,16 @@ impl MouseMap {
         self.instructions.push(offset);
     }
 
-    fn adjacent_instruction(&self, offset: FileOffset, forward: bool) -> Option<FileOffset> {
+    /// The next or the preceding instruction, and how far `offset` is inside
+    /// its own one.
+    fn adjacent_instruction(&self, offset: FileOffset, forward: bool) -> Option<(FileOffset, u64)> {
         let next = self.instructions.partition_point(|start| *start <= offset);
         let index = if forward { next } else { next.checked_sub(2)? };
-        self.instructions.get(index).copied()
+        let target = *self.instructions.get(index)?;
+        let start = next
+            .checked_sub(1)
+            .map_or(offset, |index| self.instructions[index]);
+        Some((target, offset.get() - start.get()))
     }
 
     fn accepts(&self, position: Position) -> bool {
@@ -651,12 +657,12 @@ impl<S: ByteSource> Ui<S> {
             };
             return self.key(KeyEvent::new(key, KeyModifiers::NONE));
         }
-        if let Some(offset) = self
+        if let Some((target, inside)) = self
             .mouse_map
             .adjacent_instruction(self.editor.cursor(), forward)
         {
             self.show_hex_message = false;
-            return self.dispatch(Command::Goto(offset));
+            return self.go_to_code_row(target, inside, if forward { 1 } else { -1 });
         }
 
         let key = if forward { KeyCode::Down } else { KeyCode::Up };

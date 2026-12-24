@@ -1019,6 +1019,20 @@ fn every_command() -> Vec<Command> {
         Command::Bookmark(BookmarkCommand::Clear),
         Command::Move(1),
         Command::Goto(offset(0)),
+        Command::MoveRows {
+            rows: 1,
+            width: std::num::NonZeroU8::MIN,
+        },
+        Command::GotoRowStart {
+            width: std::num::NonZeroU8::MIN,
+            phase: 0,
+        },
+        Command::GotoRowEnd {
+            width: std::num::NonZeroU8::MIN,
+            phase: 0,
+            eof: false,
+        },
+        Command::MoveTextRows(1),
         Command::GotoHexEof,
         Command::GotoTextEof,
         Command::GotoVirtual(crate::formats::VirtualAddress::new(0)),

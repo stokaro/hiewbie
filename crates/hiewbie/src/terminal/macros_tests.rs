@@ -968,3 +968,183 @@ fn a_startup_macro_starts_where_it_was_recorded_unless_told_otherwise() {
     assert!(error.contains("outside the file"), "{error}");
     assert!(ui.macro_replay.is_none());
 }
+
+/// Text rows of several lengths.
+fn rows_of_text() -> Vec<u8> {
+    (0..400)
+        .flat_map(|row| format!("{:>width$}\r\n", row, width = 3 + row * 7 % 23).into_bytes())
+        .collect()
+}
+
+/// Functions of `push ebp`, `mov ebp,esp`, `mov eax`, `pop ebp` and `retn`.
+fn rows_of_code() -> Vec<u8> {
+    b"\x55\x8b\xec\xb8\x01\x02\x03\x04\x5d\xc3".repeat(400)
+}
+
+/// A view of `source` at `cursor`, drawn like after a Goto of the user.
+fn opened_at(source: &[u8], mode: ViewMode, cursor: u64) -> Ui<MemorySource> {
+    let mut ui = ui(source);
+    ui.dispatch(Command::SetMode(mode));
+    if mode == ViewMode::Code {
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    }
+    screen(&mut ui, 80, 25);
+    go(&mut ui, cursor);
+    ui
+}
+
+fn go(ui: &mut Ui<MemorySource>, cursor: u64) {
+    ui.dispatch(Command::Goto(FileOffset::new(cursor)));
+    screen(ui, 80, 25);
+}
+
+fn press(ui: &mut Ui<MemorySource>, codes: &[KeyCode]) {
+    for &code in codes {
+        key(ui, code);
+        screen(ui, 80, 25);
+    }
+}
+
+#[test]
+fn a_recorded_movement_is_the_same_from_another_place() {
+    use KeyCode::{Down, End, F, Home, Left, PageDown, PageUp, Right, Up};
+    let digit = KeyCode::Char('4');
+    let view: &[&[KeyCode]] = &[
+        &[Up],
+        &[Down],
+        &[Down, Down, Home],
+        &[End],
+        &[PageUp],
+        &[PageDown],
+        &[Down, Down, Right, End],
+    ];
+    let edit: &[&[KeyCode]] = &[
+        &[F(3), Up],
+        &[F(3), Down],
+        &[F(3), Home],
+        &[F(3), End],
+        &[F(3), Left, Left],
+        &[F(3), Right, Right],
+        &[F(3), digit, digit, Down],
+        &[F(3), digit, digit, Up],
+        &[F(3), digit, digit, Down, digit, digit, Home],
+    ];
+    for mode in [ViewMode::Text, ViewMode::Hex, ViewMode::Code] {
+        let source = if mode == ViewMode::Code {
+            rows_of_code()
+        } else {
+            rows_of_text()
+        };
+        // F3 has no edit in Text.
+        let edit = if mode == ViewMode::Text { &[] } else { edit };
+        for keys in view.iter().chain(edit) {
+            let mut writer = opened_at(&source, mode, 0x50a);
+            control(&mut writer, KeyCode::Char('.'));
+            press(&mut writer, keys);
+            control(&mut writer, KeyCode::Char('.'));
+            let steps = writer.macros.get(0).script.clone();
+            if writer.editor.is_editing() {
+                key(&mut writer, KeyCode::Esc);
+            }
+            let Some(steps) = steps else {
+                // End of Text moves only the window to the side.
+                assert_eq!((mode, *keys), (ViewMode::Text, &[End][..]));
+                continue;
+            };
+            assert!(
+                steps
+                    .prepare()
+                    .unwrap()
+                    .iter()
+                    .all(|step| !matches!(step, Command::Goto(_))),
+                "{mode:?} {keys:?}"
+            );
+            // `finish` does not wait for the delay of slot 0.
+            writer.macros.set_delay(0, 0);
+            go(&mut writer, 0xb0e);
+            writer.play_slot(0).unwrap();
+            finish(&mut writer);
+
+            let mut hand = opened_at(&source, mode, 0xb0e);
+            press(&mut hand, keys);
+            assert_eq!(
+                writer.editor.cursor(),
+                hand.editor.cursor(),
+                "{mode:?} {keys:?}"
+            );
+            assert_ne!(hand.editor.cursor(), FileOffset::new(0), "{keys:?}");
+            assert_eq!(writer.editor.is_editing(), hand.editor.is_editing());
+        }
+    }
+}
+
+#[test]
+fn a_macro_works_in_an_edit_like_hiew() {
+    // Registered HIEW 8.63 records and plays in Hex edit. The recorded byte
+    // and Down change one byte more in each row.
+    let mut ui = opened_at(&[0x33; 0x400], ViewMode::Hex, 0x100);
+    ui.macros.set_delay(0, 0);
+    key(&mut ui, KeyCode::F(3));
+    control(&mut ui, KeyCode::Char('.'));
+    assert!(ui.editor.is_recording());
+    press(
+        &mut ui,
+        &[KeyCode::Char('4'), KeyCode::Char('1'), KeyCode::Down],
+    );
+    control(&mut ui, KeyCode::Char('.'));
+    let script = ui.macros.get(0).script.clone().unwrap();
+    assert!(script.initial.is_none());
+    for _ in 0..2 {
+        control(&mut ui, KeyCode::Char('0'));
+        finish(&mut ui);
+    }
+    assert!(ui.editor.is_editing());
+    assert_eq!(ui.editor.cursor().get(), 0x133);
+    let changed: Vec<_> = bytes(&mut ui)
+        .iter()
+        .enumerate()
+        .filter(|&(_, &byte)| byte == 0x41)
+        .map(|(offset, _)| offset)
+        .collect();
+    assert_eq!(changed, [0x100, 0x111, 0x122]);
+
+    // A recording of the view plays there too, also after half a byte.
+    let mut ui = opened_at(&[0x33; 0x400], ViewMode::Hex, 0x100);
+    control(&mut ui, KeyCode::Char('.'));
+    key(&mut ui, KeyCode::Down);
+    control(&mut ui, KeyCode::Char('.'));
+    ui.macros.set_delay(0, 0);
+    press(&mut ui, &[KeyCode::F(3), KeyCode::Char('7')]);
+    control(&mut ui, KeyCode::Char('0'));
+    finish(&mut ui);
+    assert_eq!(ui.editor.cursor().get(), 0x120);
+    assert_eq!(bytes(&mut ui)[0x110], 0x73);
+}
+
+#[test]
+fn a_loop_changes_the_next_row_in_each_pass() {
+    let mut ui = opened_at(&[0x33; 0x400], ViewMode::Hex, 0x100);
+    control(&mut ui, KeyCode::Char('.'));
+    press(
+        &mut ui,
+        &[
+            KeyCode::F(3),
+            KeyCode::Char('4'),
+            KeyCode::Char('1'),
+            KeyCode::Down,
+            KeyCode::Home,
+        ],
+    );
+    control(&mut ui, KeyCode::Char('.'));
+    ui.macros.set_delay(0, 0);
+    ui.macros.toggle(0, true);
+    control(&mut ui, KeyCode::Char('0'));
+    for _ in 0..300 {
+        ui.advance_macro_at(Instant::now());
+    }
+    ui.cancel_macro();
+    let source = bytes(&mut ui);
+    let changed: Vec<_> = (0..source.len()).filter(|&at| source[at] == 0x41).collect();
+    // The last row has no row below it, so the macro stays there.
+    assert_eq!(changed, (0x100..0x400).step_by(16).collect::<Vec<_>>());
+}

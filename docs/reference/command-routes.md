@@ -103,6 +103,9 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `navigate.region` | — | editor |
 | `navigate.return` | — | editor |
 | `navigate.return-branch` | — | editor |
+| `navigate.row-end` | — | editor |
+| `navigate.row-start` | — | editor |
+| `navigate.rows` | — | editor |
 | `navigate.string` | — | editor |
 | `navigate.structure-decode` | — | editor |
 | `navigate.structure-hex` | — | editor |
@@ -111,6 +114,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `navigate.symbol` | — | editor |
 | `navigate.symbol-record` | — | editor |
 | `navigate.text-eof` | — | The browser Text view has no end-of-file row. |
+| `navigate.text-rows` | — | editor |
 | `navigate.virtual` | — | editor |
 | `view.cycle-mode` | — | editor |
 | `view.set-display-base` | — | editor |

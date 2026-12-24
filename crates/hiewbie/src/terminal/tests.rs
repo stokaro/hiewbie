@@ -193,14 +193,8 @@ fn macro_management_preserves_pending_bytes_and_input() {
         ui.macros.get(0).script.as_ref().unwrap().name(),
         Some("Accepted")
     );
-    // Playing is refused while the edit is pending.
-    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Esc);
     assert!(ui.macro_replay.is_none());
-    assert!(
-        ui.message
-            .contains("Finish the current recording, edit, or recovery")
-    );
-
     assert!(ui.dialog.is_none());
     assert!(ui.editor.is_editing());
     assert_eq!(ui.pending_nibble, Some(10));
