@@ -133,6 +133,14 @@ numbered bookmarks and the Decode reference cycle recall their saved
 address presentation. Dotted Goto keeps the same address semantics in
 either display state.
 
+<a id="operands-beside-file-offsets"></a>
+With file offsets, an operand of Decode that addresses data shows the file
+offset of that data, for every architecture. When the file does not store the
+data, for example in the zero-filled end of a section, the operand keeps its
+virtual address with the mark `VA`: `mov rax,[VA 1`40002300]`. An immediate
+number stays as it is, also when it has the value of an address.
+The [design entry](ux-deviations.md#dec-17) compares this with HIEW 8.63.
+
 The shared `parse_virtual_address` parses full-width absolute values for
 callers that already know the domain. It rejects relative expressions.
 See the [PE Goto recording](evidence/native-pe-goto.cast).
@@ -892,6 +900,11 @@ the editor advances by the bytes written and seeds the next instruction when
 one is available. Esc closes the active panel. Returning from the assembly
 input selects the selected byte's high digit.
 
+Every number in the input is a virtual address or a constant, also in Edit,
+where the rows show file offsets. The filled-in text already has virtual
+addresses. `VA` before an address, as in `mov rax,[VA 1`40002300]`, is
+accepted and changes nothing.
+
 In x86 input, `mov eax,"sign"` writes `B8 6E 67 69 73`. Use single quotes
 to keep the earlier hiewbie byte order `B8 73 69 67 6E`. SAL and SHL also
 have distinct encodings. In 16-bit mode the assembler accepts VEX input
@@ -991,8 +1004,8 @@ Enter `0` to clear the active displacement.
 With a nonzero Base, the title uses a signed address and Hex and Decode row
 labels show the displaced physical file offsets. The Text title uses the same
 coordinate for its file position. Decode applies the displacement to displayed
-direct branch targets with known file offsets. Labels beyond the 64-bit display
-range show `!?` instead of wrapping.
+direct branch targets and data operands with known file offsets. Labels beyond
+the 64-bit display range show `!?` instead of wrapping.
 
 On interpreted images, applying any Base preset selects file-offset display.
 Alt+F1 switches to virtual addresses and temporarily hides the displacement.
@@ -2522,7 +2535,8 @@ available for a read-only source and requires a distinct regular output file.
 Shift+F4 PrtBlk, also available as `block.print`, prints a fixed block in Hex
 or Decode view to a separate file. Hex prints physical offsets, 16-byte rows,
 and the printable ASCII cells. Decode prints one instruction per row using the
-active decoder and physical file offsets. A selected tail that ends inside an
+active decoder and physical file offsets, also in the
+[operands](#operands-beside-file-offsets). A selected tail that ends inside an
 instruction prints only the selected bytes and labels the partial instruction.
 Both formats use CRLF. The prompt follows HIEW: its lower frame shows the
 working directory, against which a relative path resolves, and F9 Files

@@ -6382,7 +6382,7 @@ impl<S: ByteSource> Session<S> {
                 let context = if row.thumb_it_unknown { "IT? " } else { "" };
                 let line = format!(
                     " {address}: {bytes:<16} {label}  {context}{}",
-                    instruction.display_text()
+                    self.editor.code_text(&row)
                 );
                 vec![cell(line, style).at(row.offset.get(), PointerColumn::Byte)]
             })
@@ -12919,6 +12919,52 @@ mod tests {
                 .iter()
                 .any(|cell| cell.text == "Ж" && matches!(cell.style, Style::Search))
         );
+    }
+
+    #[test]
+    fn browser_operands_follow_the_address_column() {
+        // mov ecx,[401014h]; mov ecx,[401800h] in memory only;
+        // mov rax,401014h; jmp 401014h
+        let code = [
+            0x8b, 0x0d, 0x0e, 0, 0, 0, 0x8b, 0x0d, 0xf4, 0x07, 0, 0, 0x48, 0xb8, 0x14, 0x10, 0x40,
+            0, 0, 0, 0, 0, 0xeb, 0xfc,
+        ];
+        let mut image = isa_images::pe(0x8664, true, &code);
+        let section = 0x58 + 0xf0;
+        image[section + 8..][..4].copy_from_slice(&0x1000_u32.to_le_bytes());
+        let mut session = Session::new(MemorySource::new(image));
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"goto","input":"200"}"#);
+        let operands = |session: &mut Session<MemorySource>| {
+            let lines = session.frame().lines;
+            let text = |line: &Vec<Cell>| line.iter().map(|cell| cell.text.as_str()).collect();
+            let rows = lines.iter().map(text);
+            rows.filter_map(|row: String| {
+                let at = row.find("mov ").or(row.find("jmp "))?;
+                Some(row[at..].to_owned())
+            })
+            .collect::<Vec<_>>()
+        };
+        let addresses = [
+            "mov ecx,[0x401014]",
+            "mov ecx,[0x401800]",
+            "mov rax,0x401014",
+            "jmp short 0x0000000000401014",
+        ];
+        let offsets = [
+            "mov ecx,[0x214]",
+            "mov ecx,[VA 0x401800]",
+            "mov rax,0x401014",
+            "jmp short 0x0000000000000214",
+        ];
+        assert_eq!(operands(&mut session), addresses);
+        let toggle = r#"{"action":"named","id":"view.toggle-file-offsets"}"#;
+        request(&mut session, toggle);
+        assert_eq!(operands(&mut session), offsets);
+        request(&mut session, toggle);
+        assert_eq!(operands(&mut session), addresses);
+        request(&mut session, r#"{"action":"begin"}"#);
+        assert_eq!(operands(&mut session), offsets);
     }
 
     #[test]

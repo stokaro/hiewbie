@@ -413,7 +413,8 @@ impl<F: FnMut(&str) -> Option<VirtualAddress>> Fit<'_, F> {
     /// An address relative to PC. The name after the colon gives the form:
     ///
     /// - `pc` is a signed offset, `lit` an offset from the aligned PC with
-    ///   its sign in `u`, and `adr` an unsigned one.
+    ///   its sign in `u`, `lit+` one without a sign, and `adr` the same for
+    ///   an address that is not a load.
     /// - `a32+` and `a32-` are modified immediates to add or subtract.
     /// - `blx` is the A32 exchange with the halfword bit in `h`.
     /// - `t3`, `t4` and `tx` are the wide Thumb branches with the sign in `j`
@@ -421,6 +422,11 @@ impl<F: FnMut(&str) -> Option<VirtualAddress>> Fit<'_, F> {
     fn relative(&mut self, item: &'static str, source: &str) -> Outcome {
         let (item, form) = item.split_once(':').ok_or(UNFIT)?;
         let field = letter(&item[..1]);
+        // Decode shows the address of a literal in brackets.
+        let source = matches!(form, "lit" | "lit+")
+            .then_some(source)
+            .and_then(|source| source.strip_prefix('[')?.strip_suffix(']'))
+            .map_or(source, str::trim);
         let target = self.number(source)?;
         if !(0..=i128::from(u32::MAX)).contains(&target) {
             return Err(AssemblyError::OutOfRange(
@@ -436,7 +442,7 @@ impl<F: FnMut(&str) -> Option<VirtualAddress>> Fit<'_, F> {
         };
         let offset = i128::from((target - base) as i32);
         match form {
-            "lit" | "adr" => {
+            "lit" | "lit+" | "adr" => {
                 if form == "lit" {
                     self.set('u', (offset >= 0).into())?;
                 } else if offset < 0 {

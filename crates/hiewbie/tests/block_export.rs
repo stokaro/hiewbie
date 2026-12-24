@@ -9,6 +9,10 @@ use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::strings::StringEncoding;
 use hiewbie_core::{Document, FileOffset, MAX_READ_BYTES};
 
+#[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
+#[path = "../../../tests/fixtures/isa_images.rs"]
+mod isa_images;
+
 fn range(first: u64, len: u64) -> FileRange {
     FileRange {
         offset: FileOffset::new(first),
@@ -711,6 +715,45 @@ fn printed_decode_uses_active_profile_and_stops_at_the_selected_final_byte() {
     );
     assert_eq!(fs::read(&source).unwrap(), original);
     assert!(!editor.document().is_dirty());
+}
+
+#[test]
+fn printed_decode_has_file_offsets_in_its_operands() {
+    use hiewbie_core::{Command, Editor, ViewMode};
+
+    // mov ecx,[401014h]; mov ecx,[401800h] in memory only; jmp 401014h
+    let code = [
+        0x8b, 0x0d, 0x0e, 0, 0, 0, 0x8b, 0x0d, 0xf4, 0x07, 0, 0, 0xeb, 0x06,
+    ];
+    let mut image = isa_images::pe(0x8664, true, &code);
+    let section = 0x58 + 0xf0;
+    image[section + 8..][..4].copy_from_slice(&0x1000_u32.to_le_bytes());
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("code.exe");
+    let output = directory.path().join("code.txt");
+    fs::write(&source, &image).unwrap();
+    let mut editor = Editor::new(Document::new(FileSource::open(&source).unwrap()), true);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let mut operation = BlockExport::begin_with_format(
+        editor.document(),
+        range(isa_images::PE_OFFSET, code.len() as u64),
+        &output,
+        absolute(0),
+        false,
+        ExportFormat::PrintCode,
+    )
+    .unwrap()
+    .unwrap();
+    while !operation.is_staged() {
+        operation.step_with_editor(&mut editor).unwrap();
+    }
+    operation.publish(editor.document()).unwrap();
+    assert_eq!(
+        fs::read_to_string(&output).unwrap(),
+        " 00000200: 8B 0D 0E 00 00 00  mov ecx,[0x214]\r\n \
+         00000206: 8B 0D F4 07 00 00  mov ecx,[VA 0x401800]\r\n \
+         0000020C: EB 06  jmp short 0x0000000000000214\r\n"
+    );
 }
 
 #[test]

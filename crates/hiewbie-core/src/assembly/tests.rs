@@ -13,6 +13,40 @@ fn at(source: &str, mode: DecodeMode, address: u64) -> Result<Vec<Vec<u8>>, Asse
     )
 }
 
+/// Code shows the address that a RIP operand means, and marks it with `VA`
+/// beside file offsets.
+#[test]
+fn a_high_address_without_registers_is_relative_to_rip() {
+    const IP: u64 = 0x1_4000_1000;
+    for (source, expected) in [
+        ("mov ecx,[00000001`40002010]", "8B 0D 0A 10 00 00"),
+        ("mov ecx,[VA 1`40002010]", "8B 0D 0A 10 00 00"),
+        ("mov ecx,[va 140000FF0]", "8B 0D EA FF FF FF"),
+        ("cmp d,[1`40002010],5", "83 3D 09 10 00 00 05"),
+        ("mov ecx,[2010]", "8B 0C 25 10 20 00 00"),
+        ("mov ecx,[VA 2010]", "8B 0C 25 10 20 00 00"),
+    ] {
+        assert_eq!(
+            at(source, X86_64, IP).unwrap()[0],
+            bytes(expected),
+            "{source}"
+        );
+    }
+    for source in [
+        "mov ecx,[2`40002010]",
+        "mov ecx,fs:[1`40002010]",
+        "mov ecx,[rax+140002010]",
+    ] {
+        let result = at(source, X86_64, IP);
+        assert!(
+            matches!(result, Err(AssemblyError::OutOfRange(_))),
+            "{source}"
+        );
+    }
+    assert!(at("mov ecx,[VA]", X86_64, IP).is_err());
+    assert!(at("mov ecx,[1`40002010]", X86_32, 0x1000).is_err());
+}
+
 #[test]
 fn dollar_in_assembly_is_the_current_instruction_address() {
     assert_eq!(at("jmps $", X86_32, 0x1000).unwrap(), [bytes("EB FE")]);

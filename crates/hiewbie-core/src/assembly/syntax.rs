@@ -442,6 +442,11 @@ fn atom(
     term: &str,
     resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<i128, AssemblyError> {
+    // Beside file offsets, Code marks a virtual address with `VA`.
+    let term = term
+        .split_once(' ')
+        .filter(|(mark, _)| mark.eq_ignore_ascii_case("va"))
+        .map_or(term, |(_, address)| address.trim_start());
     if let Some(quote) = term.chars().next().filter(|ch| matches!(ch, '\'' | '"')) {
         // In HIEW the first double-quoted byte is the most significant.
         // Single quotes retain source byte order. A64 rejects both before parsing.

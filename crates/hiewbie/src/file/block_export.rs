@@ -1,6 +1,6 @@
 use hiewbie_core::encoding::{self, EncodingId};
 use hiewbie_core::strings::{StringEncoding, TextUtf8Decoder};
-use hiewbie_core::{DocumentRevision, Editor, formats::FileRange};
+use hiewbie_core::{DisplayBase, DocumentRevision, Editor, formats::FileRange};
 
 use super::*;
 
@@ -385,7 +385,9 @@ impl BlockExport {
                 write!(text.output, "{byte:02X} ")?;
             }
             if complete {
-                writeln!(text.output, " {}\r", instruction.display_text())?;
+                // The dump has file offsets in its first column.
+                let shown = editor.file_offset_text(&row, DisplayBase::default());
+                writeln!(text.output, " {shown}\r")?;
             } else {
                 text.output.extend_from_slice(b" [partial instruction]\r\n");
             }
