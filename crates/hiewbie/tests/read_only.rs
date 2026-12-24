@@ -57,7 +57,7 @@ fn no_export_reaches_the_open_document_through_any_of_its_names() {
                 BlockExport::begin(&document, range, name, ExportOffset::Append, true).is_err()
             }),
             ("printed block", {
-                let format = ExportFormat::PrintHex;
+                let format = ExportFormat::Print;
                 BlockExport::begin_with_format(&document, range, name, start, true, format).is_err()
             }),
             (

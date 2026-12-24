@@ -19,8 +19,46 @@ const paint = ([, front, back]: Run) => `f${front % 16} b${back % 16}`;
   <div class="frame" tabindex="0" role="group" aria-label={label}>
     <pre>{screen.rows.map((row) => (<span class="row">{row.map((run) => (<span class={paint(run)}>{pieces(run[0]).map((piece) => (/^[ -~]/.test(piece) ? piece : <i>{piece}</i>))}</span>))}</span>))}</pre>
   </div>
-  <figcaption><slot /></figcaption>
+  <figcaption>
+    <span><slot /></span>
+    <button type="button" class="enlarge" aria-label={`Full size: ${label}`} hidden>Full size</button>
+  </figcaption>
 </figure>
+
+<script>
+  // One dialog shows the screen of any figure as large as the window allows.
+  const dialog = document.createElement('dialog');
+  dialog.className = 'screen-dialog';
+  const fit = () => {
+    const pre = dialog.querySelector('pre');
+    if (!pre) return;
+    // 80 columns of 0.6 em and 25 rows of 1.25 em, with the padding.
+    const size = Math.max(8, Math.floor(Math.min((innerWidth - 48) / 48.5, (innerHeight - 96) / 31.5)));
+    pre.style.fontSize = `${size}px`;
+    pre.style.setProperty('--row', `${Math.round(size * 1.25)}px`);
+  };
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.textContent = 'Close';
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  addEventListener('resize', fit);
+  document.body.append(dialog);
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.screen .enlarge')) {
+    button.hidden = false;
+    button.addEventListener('click', () => {
+      const frame = button.closest('.screen')!.querySelector('.frame')!;
+      dialog.setAttribute('aria-label', frame.getAttribute('aria-label')!);
+      dialog.replaceChildren(frame.cloneNode(true), close);
+      fit();
+      dialog.showModal();
+      close.focus();
+    });
+  }
+</script>
 
 <style>
   .screen {
@@ -84,6 +122,10 @@ const paint = ([, front, back]: Run) => `f${front % 16} b${back % 16}`;
     vertical-align: top;
   }
   figcaption {
+    display: flex;
+    gap: 1rem;
+    justify-content: space-between;
+    align-items: start;
     margin-top: 0.6rem;
     font-size: var(--sl-text-sm);
     color: var(--sl-color-gray-3);
@@ -101,4 +143,9 @@ const paint = ([, front, back]: Run) => `f${front % 16} b${back % 16}`;
   .b13 { background: #b4009e } .b14 { background: #61d6d6 } .b15 { background: #f2f2f2 }
   .f4.b7 { color: #0a2ba8 }
   .f7.b6 { background: #23618f; color: #e2e8ec }
+  .f15.b6 { background: #23618f }
+  .f4.b6 { color: #051a66 }
+  .f8.b6 { color: #1c2730 }
+  .f8.b7 { color: #555 }
+  .f8.b1 { color: #cacaca }
 </style>

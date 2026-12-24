@@ -1,0 +1,41 @@
+---
+title: Calculate an address
+description: Use the calculator with hexadecimal and decimal numbers, and go to the result.
+---
+
+import Step from '../../../components/Step.astro';
+
+Suppose a table begins at `10` hexadecimal and has entries of four bytes. Where is entry 100?
+
+<Step tour="calculator" at="result" label="The Calculator with the result 1A0">
+  A number is hexadecimal unless its last letter says something else, and `t` means decimal. The result, 416, is
+  `1A0` in hexadecimal. The row `Bin` has its bits.
+</Step>
+
+<kbd>F5</kbd> goes to an address, and <kbd>$</kbd> there enters the last result:
+
+<Step tour="calculator" at="goto" label="The Goto field with the result">
+  <kbd>Esc</kbd> closed the Calculator. The field in the first row has the result.
+</Step>
+
+<Step tour="calculator" at="there" label="The cursor on the offset 1A0">
+  The cursor is on the file offset `1A0`. The title shows its virtual address.
+</Step>
+
+## Numbers
+
+| You type | Meaning |
+| --- | --- |
+| `10` | 16, a hexadecimal number |
+| `10t` | 10, a decimal number |
+| `101i` | 5, a binary number |
+| `17o` | 15, an octal number |
+| `$` | The last result |
+| `@d` | The four bytes at the cursor, as a number |
+
+The [calculator guide](https://github.com/stokaro/hiewbie/blob/main/docs/calculator.md) has all operators and rules.
+
+## Goto
+
+In <kbd>F5</kbd> you can also type `+20` or `-20` to move from the cursor, `50%` for the middle of the file, and
+`.401000` for a virtual address.

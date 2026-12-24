@@ -195,7 +195,7 @@ export const notes = {
   },
   PrtBlk: {
     effect: 'Writes the marked range as text, in the form of the current view.',
-    example: 'In Decode the file gets one instruction per line. The name * puts the text on the clipboard.',
+    example: 'In Decode the file gets the instructions with their addresses, names and comments. The name * puts the text on the clipboard.',
     words: ['print', 'listing', 'copy disassembly', 'clipboard', 'text dump'],
     see: ['PutBlk'],
   },

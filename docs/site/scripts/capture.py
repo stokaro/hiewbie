@@ -4,9 +4,11 @@
     python3 docs/site/scripts/capture.py target/debug/hiewbie
     python3 docs/site/scripts/capture.py --check target/debug/hiewbie
 
-Each scene runs the program in a pseudo-terminal on the sample ELF of the web
-editor, sends its keys and stores the last frame in src/data/screens. The page
-draws the frame as text, so it stays sharp and a screen reader can read it.
+A tour of src/data/tours.json runs the program in a pseudo-terminal on the
+sample ELF of the web editor. Each step sends its keys and stores the frame in
+src/data/screens. The pages show the same keys and draw the frame as text, so
+it stays sharp and a screen reader can read it. The tour then compares the
+files that the program wrote.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parents[1]
@@ -28,16 +31,37 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import pty_smoke  # noqa: E402
 
 WIDTH, HEIGHT = 80, 25
-F2, F3 = b"\x1bOQ", b"\x1bOR"
-RIGHT = b"\x1b[C"
+TOURS = SITE / "src/data/tours.json"
+QUIET_SECONDS, CHECK_SECONDS, TOUR_SECONDS = 0.5, 10.0, 90.0
 
-# name: (options, keys)
-SCENES: dict[str, tuple[tuple[str, ...], tuple[bytes, ...]]] = {
-    "text": (("--mode", "text"), ()),
-    "hex": (("--mode", "hex"), ()),
-    "code": (("--mode", "code", "--entry"), ()),
-    "block": (("--mode", "hex"), (b"*", RIGHT, RIGHT, RIGHT, b"*")),
-}
+FUNCTION_KEYS = dict(zip(range(1, 13), (11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23, 24)))
+NAMED_KEYS = {
+    "Enter": b"\r", "Esc": b"\x1b", "Tab": b"\t", "Backspace": b"\x7f", "Space": b" ", "Delete": b"\x1b[3~",
+    "Up": b"\x1b[A", "Down": b"\x1b[B", "Right": b"\x1b[C", "Left": b"\x1b[D", "Home": b"\x1b[H", "End": b"\x1b[F",
+    "Ctrl+Home": b"\x1b[1;5H", "Ctrl+End": b"\x1b[1;5F", "Insert": b"\x1b[2~",
+    "PageUp": b"\x1b[5~", "PageDown": b"\x1b[6~",
+}  # fmt: skip
+MODIFIERS = {"Shift": 2, "Alt": 3, "Ctrl": 5}
+
+
+def key_bytes(key: str) -> bytes:
+    """What a terminal sends for a key of tours.json. A leading quote marks typed text."""
+    if key.startswith('"'):
+        return key[1:].encode()
+    if key in NAMED_KEYS:
+        return NAMED_KEYS[key]
+    modifier, _, name = key.rpartition("+")
+    if re.fullmatch(r"F\d+", name):
+        number = FUNCTION_KEYS[int(name[1:])]
+        return f"\x1b[{number};{MODIFIERS[modifier]}~".encode() if modifier else f"\x1b[{number}~".encode()
+    if modifier == "Alt" and len(name) == 1:
+        return b"\x1b" + name.lower().encode()
+    if modifier == "Ctrl" and len(name) == 1:
+        return bytes([ord(name.upper()) & 0x1F])
+    if len(key) == 1:
+        return key.encode()
+    raise ValueError(f"tours.json has the unknown key {key!r}")
+
 
 ESCAPE = re.compile(r"\x1b\[([0-9;?<>= ]*)([@-~])")
 STRING = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|[P_^][^\x1b]*\x1b\\|.)", re.S)
@@ -96,49 +120,112 @@ def runs(cells: list[tuple[str, int, int]]) -> list[list]:
     return joined
 
 
-def capture(binary: Path, name: str) -> dict:
-    options, keys = SCENES[name]
-    with tempfile.TemporaryDirectory(prefix="hiewbie-site-") as directory:
-        sample = subprocess.run(
-            ["node", str(SITE / "scripts/sample.mjs"), directory],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+def without_version(cells: list[tuple[str, int, int]]) -> list[tuple[str, int, int]]:
+    """Blank the version in the title, so a release does not change the figures."""
+    version = re.search(r"hiewbie( \d+\.\d+\.\d+)", "".join(cell[0] for cell in cells))
+    if version:
+        for column in range(*version.span(1)):
+            cells[column] = (" ", *cells[column][1:])
+    return cells
+
+
+def frame_text(session: pty_smoke.PtySession) -> str:
+    rows = [runs(without_version(row)) for row in screen(bytes(session.output))]
+    return json.dumps({"rows": rows}, ensure_ascii=False, separators=(",", ":")).replace("]],[[", "]],\n[[") + "\n"
+
+
+def last_frame(session: pty_smoke.PtySession, stored: str | None) -> str:
+    """The frame of a step: the stored one as soon as it appears, or the frame that stays."""
+    if stored is None:
+        time.sleep(QUIET_SECONDS)
+        session.read_available()
+        return frame_text(session)
+    deadline = time.monotonic() + CHECK_SECONDS
+    while (frame := frame_text(session)) != stored and time.monotonic() < deadline:
+        session.read_available(0.1)
+    return frame
+
+
+def compare_files(directory: Path, name: str, files: dict[str, dict]) -> None:
+    for file, expected in files.items():
+        path = directory / file
+        if not path.exists():
+            raise SystemExit(f"{name}: the program did not write {file}")
+        start = int(expected.get("at", "0"), 16)
+        wanted = expected["text"].encode() if "text" in expected else bytes.fromhex(expected["bytes"])
+        found = path.read_bytes()
+        found = found[start : start + len(wanted)] if "at" in expected else found
+        if found != wanted:
+            raise SystemExit(f"{name}: {file} has {found!r} at {start:X}, not {wanted!r}")
+
+
+def walk(binary: Path, name: str, tour: dict, check: bool) -> list[str]:
+    """Run a tour, write or compare the frame of each step and return the steps that differ."""
+    changed = []
+    with tempfile.TemporaryDirectory(prefix="hiewbie-site-") as temporary:
+        directory = Path(temporary)
+        made = subprocess.run(
+            ["node", str(SITE / "scripts/sample.mjs"), temporary], check=True, capture_output=True, text=True
+        )
+        sample = Path(made.stdout.strip())
+        if "file" in tour:
+            sample = sample.rename(directory / tour["file"])
         pty_smoke.WIDTH, pty_smoke.HEIGHT = WIDTH, HEIGHT
         settings = {"XDG_CONFIG_HOME": f"{directory}/config", "XDG_STATE_HOME": f"{directory}/state"}
         with pty_smoke.PtySession(
-            binary, Path(sample), name, editor_options=options, editor_environment=settings
+            binary,
+            sample,
+            name,
+            editor_options=tuple(tour["options"]),
+            editor_environment=settings,
+            session_seconds=TOUR_SECONDS,
         ) as session:
-            for key in keys:
-                session.send(key, name, require_output=False)
-                time.sleep(0.2)
-            time.sleep(0.4)
-            session.wait_until(lambda _line, _column: True, name)
-            frame = screen(bytes(session.output))
-    return {"file": Path(sample).name, "rows": [runs(row) for row in frame]}
+            for step in tour["steps"]:
+                for key in step["keys"]:
+                    session.send(key_bytes(key), f"{step['id']}: {key}", require_output=False)
+                if not step.get("screen", True):
+                    # The message of this step names the temporary directory.
+                    last_frame(session, None)
+                    continue
+                path = SCREENS / f"{name}-{step['id']}.json"
+                stored = path.read_text(encoding="utf-8") if check and path.exists() else None
+                frame = last_frame(session, stored)
+                if not check:
+                    path.write_text(frame, encoding="utf-8")
+                elif frame != stored:
+                    changed.append(path.stem)
+        compare_files(directory, name, tour.get("files", {}))
+    return changed
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("binary", type=Path)
+    parser.add_argument("tours", nargs="*", help="only these tours")
     parser.add_argument("--check", action="store_true", help="compare with the stored screens")
     arguments = parser.parse_args()
+    tours = json.loads(TOURS.read_text(encoding="utf-8"))
+    chosen = arguments.tours or list(tours)
+    names = {
+        f"{name}-{step['id']}" for name, tour in tours.items() for step in tour["steps"] if step.get("screen", True)
+    }
     SCREENS.mkdir(parents=True, exist_ok=True)
-    stale = []
-    for name in SCENES:
-        frame = capture(arguments.binary.resolve(), name)
-        text = json.dumps(frame, ensure_ascii=False, separators=(",", ":")).replace("]],[[", "]],\n[[") + "\n"
-        path = SCREENS / f"{name}.json"
-        if arguments.check:
-            if not path.exists() or path.read_text(encoding="utf-8") != text:
-                stale.append(name)
-        else:
-            path.write_text(text, encoding="utf-8")
-    if stale:
-        print(f"These screens changed: {', '.join(stale)}. Run docs/site/scripts/capture.py again.", file=sys.stderr)
+    unused = sorted(path.stem for path in SCREENS.glob("*.json") if path.stem not in names)
+    if not arguments.check:
+        for name in unused:
+            (SCREENS / f"{name}.json").unlink()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        runs_of = [pool.submit(walk, arguments.binary.resolve(), name, tours[name], arguments.check) for name in chosen]
+        changed = [step for run in runs_of for step in run.result()]
+    if arguments.check and (changed or unused):
+        for name in changed:
+            print(f"The screen {name} changed.", file=sys.stderr)
+        for name in unused:
+            print(f"No tour has the screen {name}.", file=sys.stderr)
+        print("Look at the difference, then run docs/site/scripts/capture.py again.", file=sys.stderr)
         return 1
-    print(f"{len(SCENES)} screens {'match' if arguments.check else 'written'}.")
+    count = sum(step.get("screen", True) for name in chosen for step in tours[name]["steps"])
+    print(f"{len(chosen)} tours, {count} screens {'match' if arguments.check else 'written'}.")
     return 0
 
 

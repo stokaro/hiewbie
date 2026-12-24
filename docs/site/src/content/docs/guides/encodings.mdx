@@ -1,0 +1,36 @@
+---
+title: Read text in another encoding
+description: Choose the encoding of the Text view, find a table by its name and read UTF-16.
+---
+
+import Step from '../../../components/Step.astro';
+
+A byte is a number, and an encoding says which character it stands for. The Text view starts with the DOS code page
+437. When a text looks wrong, choose the encoding that it was written in. This changes the picture, not the file.
+
+<Step tour="encodings" at="tables" label="The window Select table">
+  The short list. `As Is` is the DOS code page, `Unicode OEM` is UTF-16 as Windows writes it, and `Utf-8` is the
+  usual encoding of today.
+</Step>
+
+<kbd>Enter</kbd> takes the selected row. <kbd>F2</kbd> opens the list of all encodings, and you can type a part of a
+name in it:
+
+<Step tour="encodings" at="filter" label="The list of encodings with Windows-1251">
+  The rows below the list show the bytes at the cursor and their text in the selected encoding.
+</Step>
+
+<Step tour="encodings" at="applied" label="The Text view in Windows-1251">
+  The view now uses Windows-1251. English letters are the same in both tables, and the bytes of the program have
+  become Cyrillic letters.
+</Step>
+
+## When you do not know the encoding
+
+<kbd>F7</kbd> in the window `Select table` looks at the bytes of the file and proposes encodings. Check the
+proposal with a word that you can read.
+
+## When every second character is empty
+
+That is UTF-16. Choose `Unicode OEM`. If the text is still wrong, press <kbd>F6</kbd> in the same window: the text
+then starts one byte later.

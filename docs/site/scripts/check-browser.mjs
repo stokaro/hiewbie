@@ -40,6 +40,13 @@ const pages = [
   '/',
   '/start/install/',
   '/start/screen/',
+  '/start/first-session/',
+  '/guides/search/',
+  '/guides/blocks/',
+  '/guides/encodings/',
+  '/guides/names/',
+  '/guides/calculator/',
+  '/guides/saving/',
   '/reference/keys/',
   '/reference/window-keys/',
   '/reference/more-keys/',
@@ -120,6 +127,28 @@ try {
       await answer.first().waitFor({ timeout: 10_000 });
     });
   }
+
+  // The sample can be downloaded, and a figure opens in full size and closes again.
+  await visit(desktop, async (page) => {
+    await page.goto(`${origin}/start/first-session/`);
+    const sample = await page.evaluate(async () => {
+      const link = document.querySelector('a[download]');
+      return [...new Uint8Array(await (await fetch(link.href)).arrayBuffer())];
+    });
+    assert.equal(sample.length, 512);
+    assert.deepEqual(sample.slice(0, 4), [0x7f, 0x45, 0x4c, 0x46]);
+    const button = page.locator('.screen .enlarge').first();
+    await button.click();
+    const dialog = page.locator('dialog.screen-dialog');
+    await dialog.waitFor({ state: 'visible' });
+    const small = await page.locator('.screen pre').first().boundingBox();
+    const large = await dialog.locator('pre').boundingBox();
+    assert.ok(large.width > small.width, 'the full size is not larger');
+    assert.ok(large.width <= desktop.viewport.width && large.height <= desktop.viewport.height, 'the full size does not fit');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.ok(await button.evaluate((element) => element === document.activeElement), 'the focus did not return');
+  });
 
   // Every page fits and can be read in both themes, on a desktop and on a phone.
   // The rule left out is about Starlight's search button: its shortcut hint is

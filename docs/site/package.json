@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && node scripts/sample.mjs dist",
     "preview": "astro preview",
     "keys": "node scripts/build-keys.mjs",
     "check:keys": "node scripts/build-keys.mjs --check",

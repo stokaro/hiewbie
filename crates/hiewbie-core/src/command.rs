@@ -2580,7 +2580,7 @@ impl<S: ByteSource> Editor<S> {
             &mut self.document,
             start,
             limit,
-            false,
+            true,
             true,
             Some(RowEnd::at(end)),
         )

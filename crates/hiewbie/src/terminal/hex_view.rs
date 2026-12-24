@@ -1,7 +1,7 @@
 use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{
-    BookmarkMark, ByteSource, Command, FileOffset, MAX_READ_BYTES, ViewControl, ViewMode,
+    BookmarkMark, ByteSource, Command, Editor, FileOffset, MAX_READ_BYTES, ViewControl, ViewMode,
     hex_row_bytes, hex_row_fits,
 };
 use ratatui::Frame;
@@ -417,25 +417,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn hex_presentation_address(&self, offset: FileOffset) -> (i128, bool) {
-        if self.editor.display_base().delta() == 0
-            && !self.editor.is_editing()
-            && !self.editor.shows_file_offsets()
-            && !self.editor.decode_context().raw
-            && let Some(image) = self.editor.executable()
-        {
-            if let Some(module) = image.netware.as_ref()
-                && let Some(range) = [module.code, module.data]
-                    .into_iter()
-                    .flatten()
-                    .find(|range| range.contains(offset))
-            {
-                return (i128::from(offset.get() - range.offset.get()), true);
-            }
-            if let Some(address) = super::ne_header::stored_iterated_address(image, offset) {
-                return (i128::from(address.packed().get()), true);
-            }
-        }
-        self.editor.presentation_address(offset)
+        hex_address(&self.editor, offset)
     }
 
     pub(super) fn align_unicode_hex_viewport(&mut self, cursor: u64) {
@@ -1035,6 +1017,29 @@ impl<S: ByteSource> Ui<S> {
             ' '
         }
     }
+}
+
+/// The address of a byte in Hex, and whether it is a local one.
+pub(super) fn hex_address<S: ByteSource>(editor: &Editor<S>, offset: FileOffset) -> (i128, bool) {
+    if editor.display_base().delta() == 0
+        && !editor.is_editing()
+        && !editor.shows_file_offsets()
+        && !editor.decode_context().raw
+        && let Some(image) = editor.executable()
+    {
+        if let Some(module) = image.netware.as_ref()
+            && let Some(range) = [module.code, module.data]
+                .into_iter()
+                .flatten()
+                .find(|range| range.contains(offset))
+        {
+            return (i128::from(offset.get() - range.offset.get()), true);
+        }
+        if let Some(address) = super::ne_header::stored_iterated_address(image, offset) {
+            return (i128::from(address.packed().get()), true);
+        }
+    }
+    editor.presentation_address(offset)
 }
 
 fn byte_style(

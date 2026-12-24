@@ -476,11 +476,8 @@ impl BlockWrite {
             path: PathBuf::from(self.file.text()),
             offset: self.parse_offset()?,
             replace_existing: self.confirming,
-            format: if let Some(view) = self.print_view {
-                match view {
-                    ViewMode::Code => ExportFormat::PrintCode,
-                    _ => ExportFormat::PrintHex,
-                }
+            format: if self.print_view.is_some() {
+                ExportFormat::Print
             } else if self.selected == self.oem_row() {
                 ExportFormat::UnicodeOem(self.oem_page.ok_or("The OEM code page is unavailable")?)
             } else if self.selected == self.utf8_row() {

@@ -1343,8 +1343,9 @@
       "differences": "reference/hiew-8.63.md#printed-blocks-and-previous-file-imports",
       "regression": [
         "scripts/pty_smoke.py::previous_block_and_print",
-        "crates/hiewbie/tests/block_export.rs::printed_hex_replaces_whole_output_without_touching_read_only_source",
-        "crates/hiewbie/tests/block_export.rs::printed_decode_uses_active_profile_and_stops_at_the_selected_final_byte"
+        "crates/hiewbie/tests/block_export.rs::printed_block_replaces_whole_output_without_touching_read_only_source",
+        "crates/hiewbie/src/terminal/print_tests.rs::a_printed_block_has_the_rows_of_decode",
+        "crates/hiewbie/src/terminal/print_tests.rs::a_printed_hex_block_has_the_addresses_and_characters_of_hex"
       ]
     },
     "hiew-8.63-windows-prompt-history.json": {

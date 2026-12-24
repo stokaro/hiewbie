@@ -1,0 +1,114 @@
+---
+title: Your first session
+description: Find bytes, export them, read the header and the code, and follow a jump, with a picture of each screen.
+---
+
+import Step from '../../../components/Step.astro';
+
+In this session you open a small program, look at it as text, bytes and instructions, and copy four bytes of it to
+a new file. It takes fourteen steps. Nothing in them changes the program.
+
+## Get the sample
+
+Download <a href="/hello-x86_64.elf" download>hello-x86_64.elf</a> (512 bytes) into an empty folder. It is a 64-bit
+ELF program with seven instructions and some text. You do not run it, you only read it. Then open a terminal of at
+least 80 columns and 25 rows in that folder and type:
+
+```sh
+hiewbie hello-x86_64.elf
+```
+
+<Step tour="first-session" at="open" label="The sample in the Text view">
+  The Text view. Most of the file is not text, but the greeting is.
+</Step>
+
+If a key does not do what this page says, press <kbd>Esc</kbd> to close a window. <kbd>F10</kbd> leaves the program.
+
+## See the bytes
+
+<Step tour="first-session" at="hex" label="The sample in the Hex view">
+  The same place in Hex. The address is on the left, the bytes are in the middle, and the characters are on the
+  right.
+</Step>
+
+## Find a word
+
+<Step tour="first-session" at="find" label="The Search window with the word Hello">
+  The Search window. `Hello` is not a number, so it went to the field `ASCII`. `Hex` shows the bytes of the word.
+</Step>
+
+<Step tour="first-session" at="found" label="The cursor on the word Hello">
+  The cursor is on the first letter. The title shows its address, `00400140`.
+</Step>
+
+## Find bytes
+
+An ELF file begins with the bytes `7F 45 4C 46`. The cursor is behind them now, so the search has to go back.
+<kbd>Tab</kbd> moves to the field `Hex`, and <kbd>F2</kbd> changes the direction.
+
+<Step tour="first-session" at="bytes" label="The Search window with the bytes 7F 45 4C 46">
+  The top of the window says `Backward`.
+</Step>
+
+<Step tour="first-session" at="magic" label="The cursor on the first byte of the file">
+  The four bytes are at the start of the file. The arrow in the title points up while the search goes backward.
+</Step>
+
+## Export the four bytes
+
+<Step tour="first-session" at="mark" label="Four marked bytes at the start of the file">
+  The first <kbd>\*</kbd> starts the block and the second one ends it. The message row lists the keys for a block.
+</Step>
+
+<Step tour="first-session" at="export" label="The Write block window with the file name magic.bin">
+  The window shows the first and the last offset of the block and its length.
+</Step>
+
+The three <kbd>Enter</kbd> accept the file name, the empty offset and the table `As Is`, which means that the bytes
+stay as they are.
+
+<Step tour="first-session" at="written" label="The message Exported 4 block bytes">
+  The message row confirms the four bytes.
+</Step>
+
+The new file `magic.bin` is in the folder where you started the program. Look at it later with a second program:
+
+| System | Command | Answer |
+| --- | --- | --- |
+| macOS, Linux, FreeBSD | `od -An -tx1 magic.bin` | `7f 45 4c 46` |
+| Windows PowerShell | `Format-Hex magic.bin` | `7F 45 4C 46` |
+
+## Read the header
+
+<Step tour="first-session" at="header" label="The ELF header of the sample">
+  The header says that this is a program for x86-64 and that it begins at `00400100`, its **entry point**. The key
+  bar has new functions for this window.
+</Step>
+
+<Step tour="first-session" at="entry" label="The cursor on the entry point in Hex">
+  The cursor is on the first instruction. The view is still Hex.
+</Step>
+
+## Read the code
+
+<Step tour="first-session" at="code" label="The code of the sample">
+  Each row has an address, the bytes and the instruction. The program puts 42 (`2A`) in `eax`, adds 7 and compares
+  the sum with `31`, which is 49.
+</Step>
+
+The row `jnz` is a jump that the processor takes when the two numbers differ. `--↓1` at its end is a key: it leads
+down to the target of the jump, the row with the small `1`.
+
+<Step tour="first-session" at="follow" label="The target of the jump">
+  You are at the target.
+</Step>
+
+<Step tour="first-session" at="return" label="The code of the sample after the return">
+  <kbd>0</kbd> returns to the place before the jump.
+</Step>
+
+## What next
+
+- [Find text and bytes](/guides/search/) explains the search and the list of strings.
+- [Save, undo and recover](/guides/saving/) changes a byte of a copy and saves it.
+- [What does this key do?](/reference/keys/) answers the question for each function key.

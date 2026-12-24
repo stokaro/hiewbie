@@ -9,7 +9,8 @@ pub const NO_SUCH_NAME: &str = "the file has no such name";
 
 impl<S: ByteSource> Editor<S> {
     /// Input that is no address can be a name. Input in double quotes is
-    /// always a name, so a name like `Add` stays reachable.
+    /// always a name, so a name like `Add` stays reachable. A name marks the
+    /// start of an instruction, so its offset is the place for the first row.
     pub(super) fn or_goto_name(
         &mut self,
         input: &str,
@@ -28,7 +29,9 @@ impl<S: ByteSource> Editor<S> {
         // Digits, signs and the markers of an address. Other input is a name.
         let digits = |c: char| c.is_ascii_hexdigit() || "tT.:+-%$` ".contains(c);
         match self.named_offset(quoted.unwrap_or(input)) {
-            Some(offset) => self.dispatch(Command::GotoFileTarget(offset)),
+            Some(offset) => self
+                .dispatch(Command::GotoFileTarget(offset))
+                .map(|_| Effect::PositionViewport(offset)),
             None if quoted.is_some() || !input.chars().all(digits) => {
                 Err(Error::InvalidGoto(NO_SUCH_NAME))
             }

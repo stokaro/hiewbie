@@ -1,6 +1,6 @@
 use hiewbie_core::encoding::{self, EncodingId};
 use hiewbie_core::strings::{StringEncoding, TextUtf8Decoder};
-use hiewbie_core::{DisplayBase, DocumentRevision, Editor, formats::FileRange};
+use hiewbie_core::{DocumentRevision, Editor, formats::FileRange};
 
 use super::*;
 
@@ -20,15 +20,13 @@ pub enum ExportFormat {
     Utf8Text(StringEncoding),
     /// Decode UTF-16LE starting at the first selected byte and encode as OEM.
     UnicodeOem(EncodingId),
-    /// Fixed 16-byte rows with file offsets, hexadecimal bytes, and character cells.
-    PrintHex,
-    /// File offsets, instruction bytes, and disassembly from the active profile.
-    PrintCode,
+    /// The rows of the view as UTF-8 text, from a [`BlockPrinter`].
+    Print,
 }
 
 impl ExportFormat {
     pub const fn is_printed(&self) -> bool {
-        matches!(self, Self::PrintHex | Self::PrintCode)
+        matches!(self, Self::Print)
     }
 }
 
@@ -37,6 +35,20 @@ pub enum ExportProgress {
     Indexing(hiewbie_core::encoding::DecoderIndexPosition),
     Staging { done: u64, total: u64 },
     Complete { block_bytes: u64 },
+}
+
+/// Writes a printed block with the rows of the view.
+pub trait BlockPrinter {
+    /// Append the rows from `start` on to `output` as UTF-8 text with CRLF, and
+    /// return the first byte of `block` that they do not cover. One call prints
+    /// a bounded part.
+    fn print(
+        &mut self,
+        editor: &mut Editor<FileSource>,
+        block: FileRange,
+        start: FileOffset,
+        output: &mut Vec<u8>,
+    ) -> Result<FileOffset, hiewbie_core::Error>;
 }
 
 /// A cancellable native export. The named output changes only at commit.
@@ -273,7 +285,7 @@ impl BlockExport {
                 source_prepared: true,
                 ..TextStage::default()
             }),
-            ExportFormat::PrintHex | ExportFormat::PrintCode => Some(TextStage::default()),
+            ExportFormat::Print => Some(TextStage::default()),
             _ => None,
         };
         let destination_end = if text.is_some() {
@@ -340,16 +352,17 @@ impl BlockExport {
         progress
     }
 
-    /// A Decode dump uses the editor's current checked instruction profile.
-    pub fn step_with_editor(
+    /// Like [`step`](Self::step). `printer` writes the rows of a printed block.
+    pub fn step_with_printer(
         &mut self,
         editor: &mut Editor<FileSource>,
+        printer: &mut dyn BlockPrinter,
     ) -> Result<ExportProgress, SaveError> {
-        if self.format != ExportFormat::PrintCode || self.is_staged() {
+        if !self.format.is_printed() || self.is_staged() {
             return self.step(editor.document_mut());
         }
         let result = self
-            .stage_code(editor)
+            .stage_printed(editor, printer)
             .and_then(|progress| self.check_clipboard_limit().map(|()| progress));
         if result.is_err() {
             self.temporary = None;
@@ -357,7 +370,11 @@ impl BlockExport {
         result
     }
 
-    fn stage_code(&mut self, editor: &mut Editor<FileSource>) -> Result<ExportProgress, SaveError> {
+    fn stage_printed(
+        &mut self,
+        editor: &mut Editor<FileSource>,
+        printer: &mut dyn BlockPrinter,
+    ) -> Result<ExportProgress, SaveError> {
         self.validate_revision(editor.document())?;
         let temporary = self.temporary.as_mut().ok_or(SaveError::Unsupported(
             "this block export has already finished",
@@ -366,39 +383,13 @@ impl BlockExport {
             .text
             .as_mut()
             .ok_or(SaveError::Unsupported("the printed block stage is missing"))?;
-        let end = self.source_end;
         let start = FileOffset::new(self.source_range.offset.get() + text.consumed);
-        let rows = editor.block_code_rows(start, end, 64)?;
         text.output.clear();
-        let mut next = start.get();
-        let width = dump_address_width(end);
-        for row in rows {
-            if row.offset.get() != next || row.offset >= end {
-                break;
-            }
-            let instruction = &row.instruction;
-            let remaining = end.get() - next;
-            let complete = (instruction.length as u64) <= remaining;
-            let bytes = &instruction.bytes()[..remaining.min(instruction.length as u64) as usize];
-            write!(text.output, " {:0width$X}: ", next)?;
-            for byte in bytes {
-                write!(text.output, "{byte:02X} ")?;
-            }
-            if complete {
-                // The dump has file offsets in its first column.
-                let shown = editor.file_offset_text(&row, DisplayBase::default());
-                writeln!(text.output, " {shown}\r")?;
-            } else {
-                text.output.extend_from_slice(b" [partial instruction]\r\n");
-            }
-            next += bytes.len() as u64;
+        let next = printer.print(editor, self.source_range, start, &mut text.output)?;
+        if next <= start || next > self.source_end {
+            return Err(SaveError::Unsupported("unable to print the selected block"));
         }
-        if next == start.get() {
-            return Err(SaveError::Unsupported(
-                "unable to decode the selected block",
-            ));
-        }
-        text.consumed += next - start.get();
+        text.consumed += next.get() - start.get();
         let end =
             self.position
                 .checked_add(text.output.len() as u64)
@@ -406,7 +397,7 @@ impl BlockExport {
                     "block output exceeds the maximum file offset",
                 ))?;
         save_io(
-            "writing the temporary Decode dump",
+            "writing the temporary printed block",
             temporary.as_file_mut().write_all(&text.output),
         )?;
         self.position = end;
@@ -514,12 +505,7 @@ impl BlockExport {
             && text.consumed < self.source_range.len
         {
             let source = FileOffset::new(self.source_range.offset.get() + text.consumed);
-            let budget = if self.format == ExportFormat::PrintHex {
-                4096 - (source.get() % 16)
-            } else {
-                MAX_READ_BYTES as u64
-            };
-            let count = (self.source_range.len - text.consumed).min(budget) as usize;
+            let count = (self.source_range.len - text.consumed).min(MAX_READ_BYTES as u64) as usize;
             let input = &mut self.buffer[..count];
             if document.read_at(source, input)? != count {
                 return Err(SaveError::Unsupported(
@@ -532,16 +518,9 @@ impl BlockExport {
                 if text.consumed + count as u64 == self.source_range.len {
                     decoder.finish()?;
                 }
-            } else if self.format == ExportFormat::PrintHex {
-                print_hex_rows(
-                    source,
-                    input,
-                    dump_address_width(self.source_end),
-                    &mut text.output,
-                )?;
             } else {
                 return Err(SaveError::Unsupported(
-                    "a Decode dump requires the active editor",
+                    "a printed block takes its rows from the view",
                 ));
             }
             text.consumed += count as u64;
@@ -661,58 +640,6 @@ impl BlockExport {
         }
         Ok(self.destination_end - self.destination_start)
     }
-}
-
-fn dump_address_width(end: FileOffset) -> usize {
-    if end.get() <= 1 << 32 { 8 } else { 16 }
-}
-
-fn print_hex_rows(
-    start: FileOffset,
-    mut input: &[u8],
-    width: usize,
-    output: &mut Vec<u8>,
-) -> io::Result<()> {
-    let aligned = start.get() & !15;
-    for (row, offset) in (aligned..).step_by(16).enumerate() {
-        let start_column = if row == 0 {
-            (start.get() % 16) as usize
-        } else {
-            0
-        };
-        let count = (16 - start_column).min(input.len());
-        let (bytes, tail) = input.split_at(count);
-        write!(output, " {offset:0width$X}:  ")?;
-        let mut character_cells = [b' '; 16];
-        for (index, cell) in character_cells.iter_mut().enumerate() {
-            if let Some(byte) = index
-                .checked_sub(start_column)
-                .and_then(|column| bytes.get(column))
-            {
-                write!(output, "{byte:02X}")?;
-                *cell = if byte.is_ascii_control() || *byte > 0x7e {
-                    b'.'
-                } else {
-                    *byte
-                };
-            } else {
-                output.extend_from_slice(b"  ");
-            }
-            output.push(if matches!(index, 3 | 7 | 11) {
-                b'-'
-            } else {
-                b' '
-            });
-        }
-        output.push(b' ');
-        output.extend_from_slice(&character_cells);
-        output.extend_from_slice(b"\r\n");
-        if tail.is_empty() {
-            return Ok(());
-        }
-        input = tail;
-    }
-    Ok(())
 }
 
 pub(super) fn read_existing(

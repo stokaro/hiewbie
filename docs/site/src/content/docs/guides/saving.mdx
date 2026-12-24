@@ -1,0 +1,80 @@
+---
+title: Save, undo and recover
+description: Change a byte, undo it, save it or write a copy, and get edits back after a crash.
+---
+
+import Step from '../../../components/Step.astro';
+
+Work on a copy until you know the program. These steps use a copy of
+[hello-x86_64.elf](/start/first-session/#get-the-sample) with the name `copy.elf`, opened with
+`hiewbie --mode hex copy.elf`.
+
+## Change a byte
+
+The first instruction puts the number 42, `2A`, in `eax`. The number is at the offset `101`.
+
+<Step tour="edit" at="there" label="The cursor on the byte 2A">
+  <kbd>F5</kbd> goes to the byte.
+</Step>
+
+<Step tour="edit" at="begin" label="Edit mode in Hex">
+  <kbd>F3</kbd> starts the edit. The title says `EDITMODE`, and the key bar has new functions.
+</Step>
+
+<Step tour="edit" at="typed" label="The new byte 2B before it is saved">
+  The byte is `2B` on the screen. The file still has `2A`.
+</Step>
+
+<Step tour="edit" at="saved" label="The copy after the edit was saved">
+  <kbd>F9</kbd> writes the file. The title changes to `FUO`.
+</Step>
+
+<Step tour="edit" at="code" label="The changed instruction in the code">
+  The first instruction now has `2B`, which is 43.
+</Step>
+
+## Undo
+
+Before you save:
+
+| Key | Effect |
+| --- | --- |
+| <kbd>F3</kbd> | In edit mode, restores the byte at the cursor and goes to the next one |
+| <kbd>Ctrl+Z</kbd> | Takes back the last change, wherever the cursor is |
+| <kbd>Ctrl+Y</kbd> | Makes it again |
+| <kbd>Ctrl+U</kbd> | Lists the changes with the old and the new bytes |
+| <kbd>Esc</kbd> | Drops the whole edit and restores the bytes |
+
+After <kbd>F9</kbd> the old bytes are gone from the file, so keep the original.
+
+## Write a copy
+
+<kbd>Alt+S</kbd> writes the file with your changes under a new name. The file that you opened stays as it was.
+
+<Step tour="save-as" at="pending" label="An unsaved change in the greeting">
+  `Hello` has become `Jello`, and nothing is saved.
+</Step>
+
+<Step tour="save-as" at="prompt" label="The Save Copy As window">
+  The name must be new. The window does not write over a file.
+</Step>
+
+<Step tour="save-as" at="copied">
+  The copy has the change. You are still in the edit of the first file: <kbd>Esc</kbd> drops the change there.
+</Step>
+
+## After a crash
+
+hiewbie keeps a private draft of unsaved bytes. If the program or the computer stops in the middle of an edit, open
+the file again. The window **Recover pending edits** then asks what to do:
+
+| Key | Effect |
+| --- | --- |
+| <kbd>Y</kbd> | Brings the changes back in edit mode. <kbd>F9</kbd> saves them |
+| <kbd>N</kbd> | Deletes the draft and shows the file as it is |
+| <kbd>Esc</kbd> | Keeps the draft for later |
+
+None of these keys writes the file. If the computer stopped while <kbd>F9</kbd> was writing, run
+`hiewbie --recovery copy.elf`. It says what reached the file, and
+`hiewbie --recover-copy result.elf copy.elf` writes the finished version to a new file. The
+[command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#recovery-copy) has the details.

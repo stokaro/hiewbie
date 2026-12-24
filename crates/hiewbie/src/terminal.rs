@@ -11,6 +11,7 @@ mod block;
 mod block_read;
 mod calculator;
 mod code_names;
+mod code_rows;
 mod code_view;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/elf_compression.rs"]
@@ -59,6 +60,7 @@ mod pe_raw_imports;
 mod pe_resources;
 mod pending;
 mod portable_header;
+mod print;
 mod references;
 mod render;
 mod replace_run;
@@ -610,13 +612,15 @@ fn run_session(
             ui.finish_write(write, result);
             continue 'draw;
         }
+        let importing = ui.import_in_progress;
+        let (editor, printer) = ui.printer();
         let staging = if let Some(job) = &mut save {
             Some(staging::Job::Save(job))
         } else if let Some(job) = &mut export {
-            Some(staging::Job::Block(job))
+            Some(staging::Job::Block(job, printer))
         } else if let Some(job) = &mut patch_export {
             Some(staging::Job::Patch(job))
-        } else if ui.import_in_progress {
+        } else if importing {
             import.as_mut().map(staging::Job::Import)
         } else {
             None
@@ -632,7 +636,7 @@ fn run_session(
             let resumed = Cell::new(false);
             let result = staging::with_events(
                 initial,
-                || job.step(&mut ui.editor),
+                || job.step(editor),
                 |timeout| guard.poll_worker_event(timeout, &resumed),
                 |progress, canceled| {
                     redraw_after_worker_resume(&mut terminal, &resumed)?;
@@ -4683,7 +4687,7 @@ impl<S: ByteSource> Ui<S> {
                         let result = self.editor.goto_display_expression(expression);
                         self.prompt_histories[index].remember(value);
                         match result {
-                            Ok(_) => self.show_goto_target(),
+                            Ok(effect) => self.show_goto_target(&effect),
                             Err(error) => {
                                 input.alert = Some(goto_alert(&error));
                                 self.dialog = Some(Dialog::Input(input));
@@ -4775,8 +4779,9 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    /// Place the page around the byte that Goto reached.
-    fn show_goto_target(&mut self) {
+    /// Place the page around the byte that Goto reached. A name starts Decode,
+    /// as Enter in Names does, so no earlier instruction covers its row.
+    fn show_goto_target(&mut self, effect: &Effect) {
         self.clear_hex_entry();
         let target = self.editor.cursor();
         if self.text_navigation() {
@@ -4784,7 +4789,8 @@ impl<S: ByteSource> Ui<S> {
         } else if self.editor.mode() == ViewMode::Hex {
             self.center_hex_position(target);
         } else if self.code_navigation() {
-            self.place_code_context(self.visible_rows / 2);
+            let named = matches!(effect, Effect::PositionViewport(_));
+            self.place_code_context(if named { 0 } else { self.visible_rows / 2 });
         }
         self.hint(format!("File offset {:016X}", target.get()));
     }

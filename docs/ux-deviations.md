@@ -603,9 +603,14 @@ in a DLL with the export `Zeta` and type its name. The field of HIEW 8.63 takes
 only the characters of an address, so it shows `ea` and Enter goes to EAh.
 Hiewbie goes to the address of the name. An address wins over a name, so `Add`
 is offset ADDh and `"Add"` in double quotes is the name. A name of the user
-comes first, then an export, another symbol and an import. The use of F5 and of
-the quotes is what needs a decision. The regression is
-[`goto_finds_every_name_of_an_address_and_names_of_the_user_first`](../crates/hiewbie/src/terminal/file_text_tests.rs).
+comes first, then an export, another symbol and an import. In Decode the named
+instruction is the first row, as after Enter in Names
+([#1283](https://github.com/stokaro/hiewbie/issues/1283)); an address stays in
+the middle of the screen, as in HIEW. The use of F5 and of the quotes is what
+needs a decision. The regressions are
+[`goto_finds_every_name_of_an_address_and_names_of_the_user_first`](../crates/hiewbie/src/terminal/file_text_tests.rs)
+and
+[`goto_by_name_starts_decode_at_the_named_instruction`](../crates/hiewbie/src/terminal/file_text_tests.rs).
 
 ### H01-06
 
@@ -1352,6 +1357,27 @@ offset and length, and one row for the units, the review or an error. It
 reviews the bytes before staging them. Its keys are in F1 and F2 `PrevBlk`
 on the bar. Following HIEW would remove the length, the insert placement and
 the review. Without a block both gray `GetBlk` ([FK-09](#fk-09)).
+
+### BLK-02
+
+**Pending** for [#1282](https://github.com/stokaro/hiewbie/issues/1282). Mark a
+block in Decode or Hex and press Shift+F4. Both programs print the rows of the
+view: addresses, bytes, instructions, names, comments and the keys that are on
+the screen. HIEW 8.63 differs in three places, and hiewbie loses nothing there:
+
+| Place | HIEW 8.63 | Hiewbie |
+| --- | --- | --- |
+| Address of a 64-bit image in Decode | 18 characters over the first bytes: `.00000001`4000100010000` | `.00000001`40001000: FF15CA110000` |
+| Address of a 64-bit image in Hex | The low 32 bits: `.40001000:` | `.00000001`40001000:` |
+| Arrow of a key, and characters below 20h | A blank | As on the screen: `--↓1`, `⌂ELF☻☺☺` |
+
+HIEW writes characters above 7Fh as bytes of the console code page. Hiewbie
+writes UTF-8, so names in any script keep their letters.
+[`a_printed_block_has_the_rows_of_decode`](../crates/hiewbie/src/terminal/print_tests.rs),
+[`a_long_address_stays_beside_the_printed_bytes`](../crates/hiewbie/src/terminal/print_tests.rs)
+and
+[`a_printed_hex_block_has_the_addresses_and_characters_of_hex`](../crates/hiewbie/src/terminal/print_tests.rs)
+check it.
 
 ## NES-01
 

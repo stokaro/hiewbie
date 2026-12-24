@@ -1,0 +1,28 @@
+---
+// One step of a tour: its keys and, unless `figure` is false, the screen that
+// follows them. The slot is the caption of the figure or the text of the step.
+import tours from '../data/tours.json';
+import Keys from './Keys.astro';
+import Screen from './Screen.astro';
+
+interface Props {
+  tour: keyof typeof tours;
+  at: string;
+  label?: string;
+}
+const { tour, at, label } = Astro.props;
+const step = tours[tour].steps.find((step) => step.id === at);
+if (!step) throw new Error(`The tour "${tour}" has no step "${at}"`);
+---
+
+{step.keys.length > 0 && <p class="step"><Keys keys={step.keys} />.</p>}
+{label && <Screen name={`${tour}-${at}`} label={label}><slot /></Screen>}
+{!label && <slot />}
+
+<style>
+  .step {
+    padding-inline-start: 0.9rem;
+    border-inline-start: 3px solid var(--sl-color-accent);
+    color: var(--sl-color-white);
+  }
+</style>

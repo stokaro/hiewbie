@@ -64,6 +64,36 @@
   white-space: nowrap;
 }
 
+/* The full-size view of a screen (Screen.astro). */
+.screen .enlarge,
+.screen-dialog > button {
+  flex: none;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.3rem;
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+  font: inherit;
+  cursor: pointer;
+}
+.screen-dialog {
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 1rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+  background: var(--sl-color-black);
+  color: var(--sl-color-white);
+}
+.screen-dialog::backdrop {
+  background: rgb(0 0 0 / 75%);
+}
+.screen-dialog > button {
+  display: block;
+  margin: 0.75rem 0 0 auto;
+}
+
 /* Starlight puts a gap above every element that follows another one. */
 .sl-markdown-content kbd {
   margin-top: 0 !important;

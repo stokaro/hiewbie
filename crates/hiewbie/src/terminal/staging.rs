@@ -14,6 +14,7 @@ use hiewbie_core::patch::{PatchProgress, PatchStage};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEventKind};
 
 use super::is_control_char;
+use super::print::ViewPrinter;
 use super::save::file_write_with_events;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -28,7 +29,7 @@ pub(super) enum Progress {
 
 pub(super) enum Job<'a> {
     Save(&'a mut SaveJob),
-    Block(&'a mut BlockExport),
+    Block(&'a mut BlockExport, ViewPrinter<'a>),
     Patch(&'a mut PatchExport),
     Import(&'a mut BlockImport),
 }
@@ -43,7 +44,7 @@ impl Job<'_> {
                     Progress::Save(copied, total)
                 }
             },
-            Self::Block(job) => match job.decoder_index_position() {
+            Self::Block(job, _) => match job.decoder_index_position() {
                 Some(position) => Progress::BlockIndex(position),
                 None => {
                     let (copied, total) = job.progress();
@@ -68,8 +69,8 @@ impl Job<'_> {
                 job.stage_step(editor.document_mut())?;
                 Ok(Some(self.progress()))
             }
-            Self::Block(job) if job.is_staged() => Ok(None),
-            Self::Block(job) => match job.step_with_editor(editor)? {
+            Self::Block(job, _) if job.is_staged() => Ok(None),
+            Self::Block(job, printer) => match job.step_with_printer(editor, printer)? {
                 ExportProgress::Indexing(position) => Ok(Some(Progress::BlockIndex(position))),
                 ExportProgress::Staging { done, total } => Ok(Some(Progress::Block(done, total))),
                 ExportProgress::Complete { .. } => unreachable!("already checked staged export"),

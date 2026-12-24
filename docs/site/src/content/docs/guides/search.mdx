@@ -1,0 +1,58 @@
+---
+title: Find text and bytes
+description: Search for a word, for bytes or for instructions, repeat a search, and list the strings of a file.
+---
+
+import Step from '../../../components/Step.astro';
+
+The pictures show [hello-x86_64.elf](/start/first-session/#get-the-sample) in Hex.
+
+## Find a word
+
+<Step tour="search" at="text" label="The Search window with the word hex">
+  The window has two fields for one pattern, and <kbd>Tab</kbd> moves between them. It opens in the field `Hex`,
+  where the letters `a` to `f` are digits.
+</Step>
+
+<Step tour="search" at="hit" label="The cursor on the word Hex">
+  The search finds `Hex`, because upper and lower case are the same by default. <kbd>F3</kbd> in the Search window
+  makes them different.
+</Step>
+
+## Find the next one
+
+<Step tour="search" at="miss" label="The message Target not found">
+  There is no other `hex` in this file. Any key closes the message.
+</Step>
+
+## Change the search
+
+These keys work in the Search window:
+
+| Key | Effect |
+| --- | --- |
+| <kbd>F2</kbd> | Searches backward or forward. The arrow in the title shows the direction |
+| <kbd>F3</kbd> | Upper and lower case are the same or different |
+| <kbd>F4</kbd> | Chooses where to search, such as the marked block |
+| <kbd>F5</kbd> | Goes back to the last hit |
+| <kbd>F9</kbd> | Takes the 16 bytes at the cursor as the pattern |
+
+[Function keys in windows](/reference/window-keys/) has all of them.
+
+## Find an instruction
+
+In Code, press <kbd>F7</kbd> twice, type a mask such as `*ret*` and press <kbd>Enter</kbd>. `*` stands for any
+characters and `?` for one. The
+[command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#search) describes the masks.
+
+## List the strings
+
+<Step tour="strings" at="list" label="The Strings window with three strings">
+  Each row has the offset, the length, the encoding and the text. The list has strings of four or more characters.
+</Step>
+
+<Step tour="strings" at="there" label="The cursor on the third string">
+  <kbd>Enter</kbd> goes to the selected string.
+</Step>
+
+In the list, <kbd>F9</kbd> filters it and <kbd>F10</kbd> writes it to a file.
