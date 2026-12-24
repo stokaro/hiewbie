@@ -338,6 +338,20 @@ fn named_parts_come_in_any_order_and_do_not_overlap() {
 }
 
 #[test]
+fn a_late_map_runs_again_before_it_fails() {
+    let plugin = replying(TOY).load().unwrap();
+    let ask = |clock: fn() -> Duration| {
+        map_with(&plugin, &BankSelection::default(), &mut no_document, clock)
+    };
+    let expected = ask(still);
+    assert!(expected.is_ok(), "{expected:?}");
+    set_late_runs(DEADLINE_ATTEMPTS - 1);
+    assert_eq!(ask(late_clock), expected);
+    set_late_runs(DEADLINE_ATTEMPTS);
+    assert_eq!(ask(late_clock), Err(Rejection::Deadline(MAX_MAP_TIME)));
+}
+
+#[test]
 fn a_map_that_traps_runs_too_long_or_calls_the_host_fails() {
     assert_eq!(map(&mapping(vec![0x00])), Err(Rejection::Trap));
     let mut spin = vec![0x03, 0x40, 0x0c, 0, 0x0b];

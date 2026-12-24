@@ -273,6 +273,20 @@ fn every_rule_of_a_decoder_reply_has_its_own_rejection() {
 }
 
 #[test]
+fn a_late_batch_runs_again_before_it_fails() {
+    let plugin = replying("I 2 ok A\nI 2 ok B\n").load().unwrap();
+    let expected = decode_with(&plugin, &WINDOW, 2, None, still);
+    assert_eq!(expected.as_ref().map(Vec::len), Ok(2));
+    set_late_runs(DEADLINE_ATTEMPTS - 1);
+    assert_eq!(decode_with(&plugin, &WINDOW, 2, None, late_clock), expected);
+    set_late_runs(DEADLINE_ATTEMPTS);
+    assert_eq!(
+        decode_with(&plugin, &WINDOW, 2, None, late_clock),
+        Err(Rejection::Deadline(MAX_DECODE_TIME))
+    );
+}
+
+#[test]
 fn a_decoder_that_traps_or_runs_too_long_fails_its_batch() {
     assert_eq!(decode(&decoding(vec![0x00])), Err(Rejection::Trap));
     // An endless loop spends the decoder budget, a tenth of an analysis.

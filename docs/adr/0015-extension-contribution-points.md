@@ -738,13 +738,14 @@ Each call runs under the existing fuel, time and memory limits of ADR 0008.
 Decoder calls get a smaller budget, 20 million fuel and 100 ms per batch
 (`MAX_DECODE_FUEL` and `MAX_DECODE_TIME`), because Code calls them while the
 user scrolls. Each batch runs in a fresh instance and cannot call the host.
-A busy computer can stop the thread for longer than 100 ms, so a call that ran
-out of time runs again, up to three times (`DEADLINE_ATTEMPTS`), before the
-plugin stops. The fuel limits its work in any case.
 A map call gets 50 million fuel and 500 ms (`MAX_MAP_FUEL` and
-`MAX_MAP_TIME`) and may only read the document and the context. Each call of a
-format view and of a pixels view gets 50 million fuel and 1 second
-(`MAX_SCREEN_FUEL` and `MAX_SCREEN_TIME`).
+`MAX_MAP_TIME`) and may only read the document and the context.
+A busy computer can stop the thread for longer than these times, so a decoder
+or map call that ran out of time runs again, up to three times
+(`DEADLINE_ATTEMPTS`), before the plugin stops. This is the same in the editor,
+in the command line and in the browser. The fuel limits the work in any case.
+Each call of a format view and of a pixels view gets 50 million fuel and
+1 second (`MAX_SCREEN_FUEL` and `MAX_SCREEN_TIME`).
 Replies are limited to 256 KiB.
 Results carry the document revision they were computed for, and the host
 discards results for an older revision.

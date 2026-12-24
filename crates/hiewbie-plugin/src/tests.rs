@@ -12,6 +12,30 @@ mod screen;
 
 const INPUT: i32 = 32768;
 
+thread_local! {
+    /// The time of [`late_clock`] in milliseconds, and its reads that jump.
+    static LATE_CLOCK: std::cell::Cell<(u64, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// Make the next `runs` decoder or map calls pass their deadline. A run reads
+/// the clock at its start and before its first fuel slice.
+fn set_late_runs(runs: usize) {
+    LATE_CLOCK.set((0, 2 * runs));
+}
+
+fn late_reads() -> usize {
+    LATE_CLOCK.get().1
+}
+
+fn late_clock() -> Duration {
+    let (mut now, late) = LATE_CLOCK.get();
+    if late > 0 {
+        now += 1000;
+    }
+    LATE_CLOCK.set((now, late.saturating_sub(1)));
+    Duration::from_millis(now)
+}
+
 fn uleb(mut value: u64, out: &mut Vec<u8>) {
     loop {
         let byte = (value & 0x7f) as u8;

@@ -237,7 +237,8 @@ pub const FUEL_SLICE: u64 = 1_000_000;
 pub const MAX_DECODE_FUEL: u64 = 20_000_000;
 /// The deadline of one decoder batch, checked between fuel slices.
 pub const MAX_DECODE_TIME: Duration = Duration::from_millis(100);
-/// How often one decoder call may run out of time before its plugin stops.
+/// How often one decoder or address map call may run out of time before its
+/// plugin stops.
 pub const DEADLINE_ATTEMPTS: usize = 3;
 /// Fuel for one address map call, including instantiation. The editor waits
 /// for the map when a document opens and after a bank switch.
@@ -362,6 +363,19 @@ impl fmt::Display for Rejection {
 }
 
 impl std::error::Error for Rejection {}
+
+/// Run a call again when it ran out of time. A busy computer can stop the
+/// thread for longer than the deadline, and a search makes thousands of calls.
+/// The fuel of each run still limits the work of a slow plugin.
+fn within_deadline<T>(mut call: impl FnMut() -> Result<T, Rejection>) -> Result<T, Rejection> {
+    let mut attempt = 1;
+    loop {
+        match call() {
+            Err(Rejection::Deadline(_)) if attempt < DEADLINE_ATTEMPTS => attempt += 1,
+            result => return result,
+        }
+    }
+}
 
 impl Rejection {
     /// The host ended the call, and the module did nothing wrong. What an
