@@ -1,0 +1,70 @@
+/* The colors of hiewbie.com for Starlight. Starlight names its grays from the
+ * dark theme: `white` is the strongest text and `black` the page in both. */
+:root {
+  --sl-font: 'Instrument Sans', system-ui, sans-serif;
+  --sl-font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sl-content-width: 54rem;
+
+  --sl-color-accent-low: #26340f;
+  --sl-color-accent: #9bcf3c;
+  --sl-color-accent-high: #c5ff57;
+  --sl-color-white: #f7f9f2;
+  --sl-color-gray-1: #eff2e9;
+  --sl-color-gray-2: #cdd4c5;
+  --sl-color-gray-3: #a2ab9b;
+  --sl-color-gray-4: #7c8876;
+  --sl-color-gray-5: #2b3227;
+  --sl-color-gray-6: #171c15;
+  --sl-color-black: #0b0d0b;
+
+  /* The slots of a key bar, as on the program's last row. */
+  --bar-label: #92cfc5;
+  --bar-text: #0b0d0b;
+  --bar-off: #1c241f;
+  --bar-off-text: #8b9a90;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #e0f2b9;
+  --sl-color-accent: #446c00;
+  --sl-color-accent-high: #263d00;
+  --sl-color-white: #10140d;
+  --sl-color-gray-1: #1b2117;
+  --sl-color-gray-2: #333b2d;
+  --sl-color-gray-3: #525c49;
+  --sl-color-gray-4: #69745f;
+  --sl-color-gray-5: #c5cdba;
+  --sl-color-gray-6: #e6ebde;
+  --sl-color-gray-7: #f0f3ea;
+  --sl-color-black: #fbfcf8;
+
+  --bar-label: #a5dcd2;
+  --bar-text: #10140d;
+  --bar-off: #e3e9dd;
+  --bar-off-text: #55614f;
+}
+
+.site-title {
+  font-size: var(--sl-text-lg);
+}
+.site-title img {
+  height: 1.75rem;
+}
+
+.sl-markdown-content kbd,
+.keycap {
+  display: inline-block;
+  padding: 0.05em 0.45em;
+  border: 1px solid var(--sl-color-gray-5);
+  border-bottom-width: 2px;
+  border-radius: 0.3rem;
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-white);
+  font: 400 0.875em/1.45 var(--sl-font-mono);
+  white-space: nowrap;
+}
+
+/* Starlight puts a gap above every element that follows another one. */
+.sl-markdown-content kbd {
+  margin-top: 0 !important;
+}

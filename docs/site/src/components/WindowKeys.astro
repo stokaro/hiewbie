@@ -1,0 +1,126 @@
+---
+import data from '../data/keys.json';
+import Query from './Query.astro';
+---
+
+<div class="windows not-content" id="windows">
+  <form role="search" aria-label="Find a window">
+    <Query id="window-query" label="Window, key or label" placeholder="Search, F9 or ObjTbl" />
+    <p id="window-count" role="status"></p>
+  </form>
+  {data.windows.map((window) => (
+    <section id={window.id} data-name={window.name.toLowerCase()}>
+      <h2><a href={`#${window.id}`}>{window.name}</a></h2>
+      <dl>
+        {window.keys.map((key) => (
+          <div data-keys={key.keys.join(' ').toLowerCase()} data-label={key.label.toLowerCase()}>
+            <dt>{key.keys.map((name) => <kbd class="keycap">{name}</kbd>)}</dt>
+            <dd>{key.label}{'reason' in key && key.reason && <small>{key.reason}</small>}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  ))}
+  <p id="window-empty" hidden>No window matches.</p>
+</div>
+
+<script>
+  const root = document.querySelector<HTMLElement>('#windows')!;
+  const input = root.querySelector<HTMLInputElement>('#window-query')!;
+  const count = root.querySelector<HTMLElement>('#window-count')!;
+  const empty = root.querySelector<HTMLElement>('#window-empty')!;
+  const sections = [...root.querySelectorAll<HTMLElement>('section')];
+  const chord = /^(?:(?:shift|ctrl|alt)[+-])?f\d{1,2}$/;
+
+  // A key or a label narrows a window to its matching rows. A window name keeps them all.
+  const update = () => {
+    const query = input.value.trim().toLowerCase();
+    const key = chord.test(query) ? query.replace('-', '+') : '';
+    let shown = 0;
+    for (const section of sections) {
+      const named = !key && query.split(/\s+/).every((word) => section.dataset.name!.includes(word));
+      let rows = 0;
+      for (const row of section.querySelectorAll<HTMLElement>('dl > div')) {
+        const match = named || (key ? row.dataset.keys!.split(' ').includes(key) : row.dataset.label!.includes(query));
+        row.hidden = !match;
+        if (match) rows += 1;
+      }
+      section.hidden = rows === 0;
+      if (rows) shown += 1;
+    }
+    empty.hidden = shown > 0;
+    count.textContent = query ? `${shown} ${shown === 1 ? 'window' : 'windows'}` : '';
+    const address = new URL(location.href);
+    if (query) address.searchParams.set('q', query);
+    else address.searchParams.delete('q');
+    history.replaceState(history.state, '', address);
+  };
+
+  root.querySelector('form')!.addEventListener('submit', (event) => event.preventDefault());
+  input.addEventListener('input', update);
+  input.value = new URL(location.href).searchParams.get('q') ?? '';
+  update();
+</script>
+
+<style>
+  form {
+    margin-bottom: 1rem;
+  }
+  form p {
+    min-height: 1.5em;
+    margin: 0.35rem 0 0;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+  section {
+    padding: 1rem 0;
+    border-top: 1px solid var(--sl-color-gray-5);
+    scroll-margin-top: calc(var(--sl-nav-height) + 2rem);
+  }
+  section:target {
+    margin-inline: -0.9rem;
+    padding-inline: 0.9rem;
+    background: var(--sl-color-gray-6);
+  }
+  h2 {
+    margin: 0 0 0.6rem;
+    font-size: var(--sl-text-lg);
+    color: var(--sl-color-white);
+  }
+  h2 a {
+    color: inherit;
+    text-decoration: none;
+  }
+  h2 a:hover {
+    text-decoration: underline;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 0.45rem 1.25rem;
+    margin: 0;
+  }
+  dl > div {
+    display: flex;
+    gap: 0.6rem;
+    align-items: baseline;
+  }
+  dt {
+    display: flex;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    min-width: 2.6rem;
+  }
+  dd {
+    margin: 0;
+  }
+  small {
+    display: block;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+  [hidden] {
+    display: none !important;
+  }
+</style>

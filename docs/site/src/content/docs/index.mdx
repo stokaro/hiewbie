@@ -1,0 +1,37 @@
+---
+title: hiewbie documentation
+description: How to install hiewbie, read its screen and find what a key does.
+template: splash
+---
+
+import Ask from '../../components/Ask.astro';
+import Screen from '../../components/Screen.astro';
+
+hiewbie shows a file as text, as bytes and as disassembly, and edits it from the
+keyboard. The same file stays under the cursor when you change the view.
+
+<Ask />
+
+<Screen name="hex" label="hiewbie shows a 512-byte ELF file in Hex">
+  The Hex view of a small ELF program. The last row names the function keys: F2 exports the marked block, F3
+  starts editing, F8 opens the header.
+</Screen>
+
+## Start here
+
+- [Install or build](/start/install/) the program on macOS, Windows, Linux or FreeBSD.
+- [Read the screen](/start/screen/): the title row, the three views and the key bar.
+- [What does this key do?](/reference/keys/) Every function key in every view, with its effect and what it needs.
+
+To try the program without installing it, open [hiewbie in the browser](https://online.hiewbie.com/) and
+choose **Explore a sample**. A file that you open there stays on your device.
+
+## Thanks to Hiew
+
+[Hiew](https://www.hiew.ru/) is a remarkable editor. A few keystrokes take you from text to bytes to
+disassembly, with the same file under your cursor. Hiewbie is an independent, open-source project built by
+people who love that way of working. Our goal is to carry Hiew’s keyboard-driven tradition forward on modern
+platforms.
+
+If you know Hiew, the keys are the ones you know. The project records each
+[deliberate difference](https://github.com/stokaro/hiewbie/blob/main/docs/ux-deviations.md).

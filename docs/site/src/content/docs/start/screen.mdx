@@ -1,0 +1,84 @@
+---
+title: Read the screen
+description: The title row, the views Text, Hex and Code, the key bar and the state of an edit.
+---
+
+import Screen from '../../../components/Screen.astro';
+
+The program uses the whole terminal. The first row is the title, the last row is the key bar, and the file is
+between them. The pictures on this page show one file, a program of 512 bytes. You can open the same file in the
+[browser edition](https://online.hiewbie.com/) with **Explore a sample**.
+
+<Screen name="hex" label="The Hex view of hello-x86_64.elf">
+  Hex. Each row has an address, sixteen bytes and the same bytes as characters.
+</Screen>
+
+## The title row
+
+From left to right, the title of the picture above says:
+
+| Text | Meaning |
+| --- | --- |
+| `hello-x86_64.e►` | The file name. The arrow says that the name is longer than its place |
+| `↓` | The direction of the search. `↑` means that F7 searches backward |
+| `FRO` | The state of the file, see [below](#the-state-of-the-file) |
+| `--------` | Eight places for bookmarks. A digit replaces a dash when you press `+` |
+| `E64` | The format of the file, here a 64-bit ELF |
+| ``.00000000`00400000`` | The address of the cursor |
+
+An address with a dot is a **virtual address**: the place of the byte in memory when the program runs. Without
+the dot it is a **file offset**, the distance from the start of the file. [Alt+F1](/reference/keys/#alt-f1-hex)
+switches between the two.
+
+The column on the left edge is the scroll bar. It shows where in the file you are.
+
+## The three views
+
+<kbd>Enter</kbd> goes to the next view, and <kbd>F4</kbd> opens a list of them. The cursor stays on the same
+byte.
+
+<Screen name="text" label="The Text view of hello-x86_64.elf">
+  Text. Bytes that are not letters have the characters of the DOS code page 437. F8 chooses another table.
+</Screen>
+
+<Screen name="code" label="The Code view of hello-x86_64.elf at its entry point">
+  Code, also called Decode: the bytes as instructions. The end of a row, such as `--↓1`, is a key.
+  Press 1 to follow that jump, and 0 to come back.
+</Screen>
+
+## The key bar
+
+The last row names the functions of <kbd>F1</kbd> to <kbd>F12</kbd>. On a terminal of 80 columns the last two do
+not fit, but they work. The bar changes with the view, and in a window it shows the keys of that window.
+
+- Hold <kbd>Shift</kbd>, <kbd>Ctrl</kbd> or <kbd>Alt</kbd> to see the functions of that layer. If your terminal
+  does not report a held key, press <kbd>F1</kbd> and then <kbd>Tab</kbd> for the list.
+- A gray label cannot run now. Help says what it needs.
+- You can click a label.
+
+[What does this key do?](/reference/keys/) lists all of them.
+
+## A marked block
+
+In Hex and Code, press <kbd>\*</kbd> on the first byte and again on the last one. The row above the key bar then
+shows the keys for the block.
+
+<Screen name="block" label="Four marked bytes in the Hex view">
+  The first four bytes are marked. F2 can now write them to a file.
+</Screen>
+
+## The state of the file
+
+Three letters in the title say what happened to the file since you opened it:
+
+| Letters | Meaning |
+| --- | --- |
+| `FRO` | You have only looked at the file |
+| `FWO` | You started an edit |
+| `FUO` | An edit was saved |
+
+The last letter is `I` instead of `O` when typed bytes are inserted. In Hex edit, <kbd>Insert</kbd> or
+<kbd>Ctrl+B</kbd> switches between inserting and overwriting.
+
+An edit does not touch the file until you press <kbd>F9</kbd>. <kbd>Esc</kbd> drops the edit and restores the
+bytes.

@@ -1,0 +1,33 @@
+---
+interface Props {
+  id: string;
+  label: string;
+  placeholder: string;
+}
+const { id, label, placeholder } = Astro.props;
+---
+
+<label for={id}>{label}</label>
+<input id={id} name="q" type="search" placeholder={placeholder} autocomplete="off" autocapitalize="off" spellcheck="false" />
+
+<style>
+  label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+  input {
+    width: 100%;
+    padding: 0.65rem 0.85rem;
+    border: 1px solid var(--sl-color-gray-4);
+    border-radius: 0.4rem;
+    background: var(--sl-color-black);
+    color: var(--sl-color-white);
+    font: 400 1.05rem/1.4 var(--sl-font-mono);
+  }
+  input::placeholder {
+    color: var(--sl-color-gray-3);
+    opacity: 1;
+  }
+</style>

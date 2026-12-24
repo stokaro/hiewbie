@@ -1,0 +1,45 @@
+// @ts-check
+import { defineConfig } from 'astro/config';
+import starlight from '@astrojs/starlight';
+
+export default defineConfig({
+  site: 'https://docs.hiewbie.com',
+  trailingSlash: 'always',
+  // The fonts are in web/assets, outside this folder.
+  vite: { server: { fs: { allow: ['../..'] } } },
+  integrations: [
+    starlight({
+      title: 'hiewbie docs',
+      logo: { src: './public/favicon.svg', alt: '' },
+      favicon: '/favicon.svg',
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/stokaro/hiewbie' }],
+      editLink: { baseUrl: 'https://github.com/stokaro/hiewbie/edit/main/docs/site/' },
+      customCss: ['./src/styles/fonts.css', './src/styles/theme.css'],
+      sidebar: [
+        {
+          label: 'Start here',
+          items: [
+            { label: 'Install or build', slug: 'start/install' },
+            { label: 'Read the screen', slug: 'start/screen' },
+          ],
+        },
+        {
+          label: 'Keys',
+          items: [
+            { label: 'What does this key do?', slug: 'reference/keys' },
+            { label: 'Function keys in windows', slug: 'reference/window-keys' },
+            { label: 'Keys by task', slug: 'reference/more-keys' },
+          ],
+        },
+        {
+          label: 'In the repository',
+          items: [
+            { label: 'Command guide', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/commands.md' },
+            { label: 'Settings', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/settings.md' },
+            { label: 'Differences from HIEW', link: 'https://github.com/stokaro/hiewbie/blob/main/docs/ux-deviations.md' },
+          ],
+        },
+      ],
+    }),
+  ],
+});

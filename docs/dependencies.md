@@ -547,6 +547,26 @@ or its portable core. No third-party binary corpus or proprietary HIEW fixture
 is used. Existing release-notice work must account for actual distributed
 components if development tools are ever packaged.
 
+## Documentation site
+
+The site in [`docs/site`](site/README.md) has its own `package.json` and
+lockfile. No release archive and no Rust package contains it or its npm
+packages. The fonts are the files of the web editor in `web/assets`, with the
+[notices](../THIRD_PARTY_NOTICES.md#browser-presentation-assets-and-deployment-tools) kept there.
+
+| Package | Locked version | Purpose | License |
+| --- | --- | --- | --- |
+| [astro](https://www.npmjs.com/package/astro) | `7.5.3` | Builds the static pages | `MIT` |
+| [@astrojs/starlight](https://www.npmjs.com/package/@astrojs/starlight) | `0.43.4` | Layout, navigation, code blocks and the Pagefind search | `MIT` |
+| [playwright-core](https://www.npmjs.com/package/playwright-core) | `1.66.1` | Drives the installed Chrome in the checks; it downloads no browser | `Apache-2.0` |
+| [axe-core](https://www.npmjs.com/package/axe-core) | `4.14.1` | Checks the WCAG rules in that browser | `MPL-2.0` |
+
+The packages are installed with `npm ci --ignore-scripts`. `sharp` and its
+LGPL `libvips` build come with Astro as an optional package that the site does
+not use. `npm audit` reports `css-what` and `domutils` through Astro's SVG
+optimizer (checked on 2026-12-24). They read only the files of this repository
+during the build, and the current Astro release still depends on them.
+
 ## Inspected source provenance
 
 These links identify the source revisions reported by the corresponding
