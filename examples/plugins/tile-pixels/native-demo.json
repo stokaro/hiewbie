@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "tile-pixels",
   "title": "Hiewbie native: PXT1 tiles",
-  "source_commit": "b7d651db3845478a4239ef5887a661ba0c567748",
-  "binary_sha256": "24c6f88d291365ac2e10a465ede6925c9e27594c02deeb4b7d97459d489116c5",
+  "source_commit": "3163c8e430e554be32681c2a2c0bfa723acb42fe",
+  "binary_sha256": "785fa136aea52df58ec39a6b7c9990e7dd660bd52def903989db0c4cf4ff4b88",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,7 +24,7 @@
   },
   "modules": {
     "tile-pixels": {
-      "artifact_sha256": "1eb2966a50a0352577962d95db5efe6a450c9d1b4e69fd41e611078a95358a1a"
+      "artifact_sha256": "3861b3fb71f092daccf97078c79e291a4e89caad687ea1cde526b517e3f7b152"
     }
   },
   "scenario": {
@@ -116,7 +116,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "84cf001764c29587517f80ebfb6096bdf008d050d5bd317be4da734238dbae92"
+    "sha256": "6b20e7e0fdc46b601a166b853ecf6ab8478763f4dcc8f69c357d01b7c1243504"
   },
   "rendering": {
     "frames": 18,
@@ -124,121 +124,121 @@
     "height": 733,
     "duration_ms": 39600,
     "hold_ms": 2200,
-    "capture_duration_ms": 3743,
-    "selected_until_ms": 3708,
+    "capture_duration_ms": 3586,
+    "selected_until_ms": 3551,
     "source_cast": "native-demo.cast",
-    "source_sha256": "84cf001764c29587517f80ebfb6096bdf008d050d5bd317be4da734238dbae92",
+    "source_sha256": "6b20e7e0fdc46b601a166b853ecf6ab8478763f4dcc8f69c357d01b7c1243504",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "PXT1 tiles: a generated 96-byte PXT1 file",
-        "marker_time_ms": 400,
-        "capture_time_ms": 401,
-        "last_output_time_ms": 299
+        "marker_time_ms": 379,
+        "capture_time_ms": 380,
+        "last_output_time_ms": 278
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 401,
-        "capture_time_ms": 563,
-        "last_output_time_ms": 402
+        "marker_time_ms": 380,
+        "capture_time_ms": 534,
+        "last_output_time_ms": 381
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 563,
-        "capture_time_ms": 722,
-        "last_output_time_ms": 563
+        "marker_time_ms": 534,
+        "capture_time_ms": 689,
+        "last_output_time_ms": 535
       },
       {
         "caption": "Type tile-pixels.hxe; this file contains code and metadata",
-        "marker_time_ms": 722,
-        "capture_time_ms": 881,
-        "last_output_time_ms": 722
+        "marker_time_ms": 689,
+        "capture_time_ms": 844,
+        "last_output_time_ms": 690
       },
       {
         "caption": "Enter: load PXT1 tiles",
-        "marker_time_ms": 881,
-        "capture_time_ms": 1039,
-        "last_output_time_ms": 882
+        "marker_time_ms": 844,
+        "capture_time_ms": 1000,
+        "last_output_time_ms": 845
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1039,
-        "capture_time_ms": 1201,
-        "last_output_time_ms": 1076
+        "marker_time_ms": 1000,
+        "capture_time_ms": 1162,
+        "last_output_time_ms": 1036
       },
       {
         "caption": "Command index: the plugin draws the tiles, two pixels a character",
-        "marker_time_ms": 1201,
-        "capture_time_ms": 1431,
-        "last_output_time_ms": 1321
+        "marker_time_ms": 1162,
+        "capture_time_ms": 1382,
+        "last_output_time_ms": 1271
       },
       {
         "caption": "Right: select pixel 2,0 of the first 1-bit tile",
-        "marker_time_ms": 1431,
-        "capture_time_ms": 1592,
-        "last_output_time_ms": 1431
+        "marker_time_ms": 1382,
+        "capture_time_ms": 1554,
+        "last_output_time_ms": 1383
       },
       {
         "caption": "0: the plugin proposes the byte of the pixel",
-        "marker_time_ms": 1592,
-        "capture_time_ms": 1800,
-        "last_output_time_ms": 1689
+        "marker_time_ms": 1554,
+        "capture_time_ms": 1763,
+        "last_output_time_ms": 1652
       },
       {
         "caption": "Esc: discard the proposal; the tile returns",
-        "marker_time_ms": 1800,
-        "capture_time_ms": 1973,
-        "last_output_time_ms": 1836
+        "marker_time_ms": 1763,
+        "capture_time_ms": 1938,
+        "last_output_time_ms": 1799
       },
       {
         "caption": "0: propose the pixel again",
-        "marker_time_ms": 1973,
-        "capture_time_ms": 2186,
-        "last_output_time_ms": 2070
+        "marker_time_ms": 1938,
+        "capture_time_ms": 2150,
+        "last_output_time_ms": 2036
       },
       {
         "caption": "Enter: stage the byte as one undo step",
-        "marker_time_ms": 2186,
-        "capture_time_ms": 2399,
-        "last_output_time_ms": 2284
+        "marker_time_ms": 2150,
+        "capture_time_ms": 2368,
+        "last_output_time_ms": 2250
       },
       {
         "caption": "Down: a pixel of the first 2-bit tile",
-        "marker_time_ms": 2399,
-        "capture_time_ms": 2565,
-        "last_output_time_ms": 2401
+        "marker_time_ms": 2368,
+        "capture_time_ms": 2540,
+        "last_output_time_ms": 2370
       },
       {
         "caption": "2: one bit in each plane, two ranges",
-        "marker_time_ms": 2565,
-        "capture_time_ms": 2777,
-        "last_output_time_ms": 2662
+        "marker_time_ms": 2540,
+        "capture_time_ms": 2755,
+        "last_output_time_ms": 2637
       },
       {
         "caption": "Enter: stage both bytes",
-        "marker_time_ms": 2777,
-        "capture_time_ms": 2999,
-        "last_output_time_ms": 2874
+        "marker_time_ms": 2755,
+        "capture_time_ms": 2976,
+        "last_output_time_ms": 2857
       },
       {
         "caption": "Esc: give the keys to the editor",
-        "marker_time_ms": 2999,
-        "capture_time_ms": 3182,
-        "last_output_time_ms": 3035
+        "marker_time_ms": 2976,
+        "capture_time_ms": 3157,
+        "last_output_time_ms": 3012
       },
       {
         "caption": "F9: save the edited generated file",
-        "marker_time_ms": 3182,
-        "capture_time_ms": 3557,
-        "last_output_time_ms": 3456
+        "marker_time_ms": 3157,
+        "capture_time_ms": 3400,
+        "last_output_time_ms": 3299
       },
       {
         "caption": "Esc: close the pixels view",
-        "marker_time_ms": 3557,
-        "capture_time_ms": 3708,
-        "last_output_time_ms": 3456
+        "marker_time_ms": 3400,
+        "capture_time_ms": 3551,
+        "last_output_time_ms": 3299
       }
     ],
-    "sha256": "3727315ad47f390d4e68524673514c3df398254634e70cb69d72720ba8b177f8"
+    "sha256": "0038c6c3fbf208ec5f3b593385aa371540e628237a8ae3b78b57209a19bce46c"
   }
 }

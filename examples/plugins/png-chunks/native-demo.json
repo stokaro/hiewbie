@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "png-chunks",
   "title": "Hiewbie native: PNG chunks",
-  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
-  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
+  "source_commit": "3163c8e430e554be32681c2a2c0bfa723acb42fe",
+  "binary_sha256": "785fa136aea52df58ec39a6b7c9990e7dd660bd52def903989db0c4cf4ff4b88",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,7 +24,7 @@
   },
   "modules": {
     "png-chunks": {
-      "artifact_sha256": "01f42c140a56bb1292405c6685454b9f6972c0f8d60e9d90bf24a72198fcb09d"
+      "artifact_sha256": "870dae722c9b4d4140053c11945be82090be061a747a7036f8d197a8ed8018a7"
     }
   },
   "scenario": {
@@ -80,7 +80,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "1b1a7e3f0f7fed3a296bc3e2f70ca36d5bb6ee8822d89c39b51beff501dc2f48"
+    "sha256": "9cb687e79402d0846eaae0051f9e808031705f2e0e4ed8f7d89cb42fe679095e"
   },
   "rendering": {
     "frames": 9,
@@ -88,67 +88,67 @@
     "height": 733,
     "duration_ms": 19800,
     "hold_ms": 2200,
-    "capture_duration_ms": 2019,
-    "selected_until_ms": 1983,
+    "capture_duration_ms": 1742,
+    "selected_until_ms": 1707,
     "source_cast": "native-demo.cast",
-    "source_sha256": "1b1a7e3f0f7fed3a296bc3e2f70ca36d5bb6ee8822d89c39b51beff501dc2f48",
+    "source_sha256": "9cb687e79402d0846eaae0051f9e808031705f2e0e4ed8f7d89cb42fe679095e",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Inspect a generated PNG with one deliberately wrong CRC",
-        "marker_time_ms": 592,
-        "capture_time_ms": 593,
-        "last_output_time_ms": 491
+        "marker_time_ms": 381,
+        "capture_time_ms": 382,
+        "last_output_time_ms": 280
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 593,
-        "capture_time_ms": 750,
-        "last_output_time_ms": 594
+        "marker_time_ms": 382,
+        "capture_time_ms": 536,
+        "last_output_time_ms": 383
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 750,
-        "capture_time_ms": 943,
-        "last_output_time_ms": 751
+        "marker_time_ms": 536,
+        "capture_time_ms": 691,
+        "last_output_time_ms": 537
       },
       {
         "caption": "Type png-chunks.hxe; this file contains code and metadata",
-        "marker_time_ms": 943,
-        "capture_time_ms": 1098,
-        "last_output_time_ms": 944
+        "marker_time_ms": 691,
+        "capture_time_ms": 846,
+        "last_output_time_ms": 692
       },
       {
         "caption": "Enter: load PNG chunks",
-        "marker_time_ms": 1098,
-        "capture_time_ms": 1261,
-        "last_output_time_ms": 1099
+        "marker_time_ms": 846,
+        "capture_time_ms": 1002,
+        "last_output_time_ms": 847
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1261,
-        "capture_time_ms": 1427,
-        "last_output_time_ms": 1299
+        "marker_time_ms": 1002,
+        "capture_time_ms": 1164,
+        "last_output_time_ms": 1038
       },
       {
         "caption": "Command index: inspect the PNG signature, chunks, and CRCs",
-        "marker_time_ms": 1427,
-        "capture_time_ms": 1650,
-        "last_output_time_ms": 1537
+        "marker_time_ms": 1164,
+        "capture_time_ms": 1381,
+        "last_output_time_ms": 1270
       },
       {
         "caption": "F3: color lengths, types and checked CRC fields",
-        "marker_time_ms": 1650,
-        "capture_time_ms": 1813,
-        "last_output_time_ms": 1651
+        "marker_time_ms": 1381,
+        "capture_time_ms": 1543,
+        "last_output_time_ms": 1381
       },
       {
         "caption": "Enter on IDAT: inspect its bytes and colored CRC",
-        "marker_time_ms": 1813,
-        "capture_time_ms": 1983,
-        "last_output_time_ms": 1814
+        "marker_time_ms": 1543,
+        "capture_time_ms": 1707,
+        "last_output_time_ms": 1543
       }
     ],
-    "sha256": "b684b2032c9202fbe6ef663efedf1de0b82eec112e29f6a67b0912b60751bac8"
+    "sha256": "d833c4240847f0121ecac02f6b0cb3568bd25829ed2f0b4eb93ded62ac82e4cc"
   }
 }

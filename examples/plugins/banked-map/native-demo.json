@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "banked-map",
   "title": "Hiewbie native: Banked cartridge map",
-  "source_commit": "69fa2af24b89395983b8de574f4d63b37127cce9",
-  "binary_sha256": "28cec0dbdd3911b1cbb3ca4ba861d51fd62cfb79fb3a782c1ae068e158f676ba",
+  "source_commit": "3163c8e430e554be32681c2a2c0bfa723acb42fe",
+  "binary_sha256": "785fa136aea52df58ec39a6b7c9990e7dd660bd52def903989db0c4cf4ff4b88",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -27,7 +27,7 @@
       "artifact_sha256": "3a52c69b4212f56a7d88be520b1f27e601e639692de2cb38291d935c31f5169d"
     },
     "nes-cartridge": {
-      "artifact_sha256": "6d5931eb7fe05e56ec8998760b173b8bfeab131b898ff71c705a8311551f6fca"
+      "artifact_sha256": "1ba13ec23db62f8ab93331e628f7f216f18e6d3a8eb189b748c6382b6a92ef63"
     }
   },
   "scenario": {
@@ -103,7 +103,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "bdf3534881e6bc52d13f47d0cd5a5cdd990586503eb783caee939fd849dea758"
+    "sha256": "777dff91948fcfe6d4662c06c7954a723259ec4340d5a14f6f9b3ca7bd26d223"
   },
   "rendering": {
     "frames": 14,
@@ -111,97 +111,97 @@
     "height": 733,
     "duration_ms": 30800,
     "hold_ms": 2200,
-    "capture_duration_ms": 2633,
-    "selected_until_ms": 2598,
+    "capture_duration_ms": 2579,
+    "selected_until_ms": 2544,
     "source_cast": "native-demo.cast",
-    "source_sha256": "bdf3534881e6bc52d13f47d0cd5a5cdd990586503eb783caee939fd849dea758",
+    "source_sha256": "777dff91948fcfe6d4662c06c7954a723259ec4340d5a14f6f9b3ca7bd26d223",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Banked map: a generated toy cartridge with two switchable banks",
-        "marker_time_ms": 408,
-        "capture_time_ms": 408,
-        "last_output_time_ms": 307
+        "marker_time_ms": 376,
+        "capture_time_ms": 376,
+        "last_output_time_ms": 275
       },
       {
         "caption": "F11: the installed plugins are in the list",
-        "marker_time_ms": 408,
-        "capture_time_ms": 570,
-        "last_output_time_ms": 415
+        "marker_time_ms": 376,
+        "capture_time_ms": 538,
+        "last_output_time_ms": 383
       },
       {
         "caption": "Down: select Banked cartridge map",
-        "marker_time_ms": 570,
-        "capture_time_ms": 726,
-        "last_output_time_ms": 571
+        "marker_time_ms": 538,
+        "capture_time_ms": 693,
+        "last_output_time_ms": 539
       },
       {
         "caption": "Enter: the plugin lists the ranges, banks and vectors",
-        "marker_time_ms": 726,
-        "capture_time_ms": 939,
-        "last_output_time_ms": 824
+        "marker_time_ms": 693,
+        "capture_time_ms": 901,
+        "last_output_time_ms": 791
       },
       {
         "caption": "Esc: return to the list",
-        "marker_time_ms": 939,
-        "capture_time_ms": 1108,
-        "last_output_time_ms": 975
+        "marker_time_ms": 901,
+        "capture_time_ms": 1069,
+        "last_output_time_ms": 937
       },
       {
         "caption": "Esc: return to the editor",
-        "marker_time_ms": 1108,
-        "capture_time_ms": 1270,
-        "last_output_time_ms": 1144
+        "marker_time_ms": 1069,
+        "capture_time_ms": 1231,
+        "last_output_time_ms": 1105
       },
       {
         "caption": "F5, .F000: the plugin maps CPU address F000 to the fixed bank",
-        "marker_time_ms": 1270,
-        "capture_time_ms": 1430,
-        "last_output_time_ms": 1271
+        "marker_time_ms": 1231,
+        "capture_time_ms": 1389,
+        "last_output_time_ms": 1232
       },
       {
         "caption": "Ctrl+A, 7, Enter: decode with the 2A03 of the installed NES plugin",
-        "marker_time_ms": 1430,
-        "capture_time_ms": 1599,
-        "last_output_time_ms": 1436
+        "marker_time_ms": 1389,
+        "capture_time_ms": 1552,
+        "last_output_time_ms": 1393
       },
       {
         "caption": "1: follow JSR 8000 into the selected bank 0",
-        "marker_time_ms": 1599,
-        "capture_time_ms": 1765,
-        "last_output_time_ms": 1602
+        "marker_time_ms": 1552,
+        "capture_time_ms": 1715,
+        "last_output_time_ms": 1555
       },
       {
         "caption": "Shift+F8: the slot, its banks and the vectors of the map",
-        "marker_time_ms": 1765,
-        "capture_time_ms": 1927,
-        "last_output_time_ms": 1767
+        "marker_time_ms": 1715,
+        "capture_time_ms": 1877,
+        "last_output_time_ms": 1716
       },
       {
         "caption": "Down, Enter: show bank 1 at 8000",
-        "marker_time_ms": 1927,
-        "capture_time_ms": 2091,
-        "last_output_time_ms": 1931
+        "marker_time_ms": 1877,
+        "capture_time_ms": 2046,
+        "last_output_time_ms": 1880
       },
       {
         "caption": "Backspace: return to bank 0 at the same address",
-        "marker_time_ms": 2091,
-        "capture_time_ms": 2254,
-        "last_output_time_ms": 2093
+        "marker_time_ms": 2046,
+        "capture_time_ms": 2208,
+        "last_output_time_ms": 2047
       },
       {
         "caption": "Shift+F8, RESET: go to the entry vector",
-        "marker_time_ms": 2254,
-        "capture_time_ms": 2427,
-        "last_output_time_ms": 2260
+        "marker_time_ms": 2208,
+        "capture_time_ms": 2376,
+        "last_output_time_ms": 2213
       },
       {
         "caption": "F5, .E000: the mirror shows the same bytes at E000",
-        "marker_time_ms": 2427,
-        "capture_time_ms": 2598,
-        "last_output_time_ms": 2431
+        "marker_time_ms": 2376,
+        "capture_time_ms": 2544,
+        "last_output_time_ms": 2381
       }
     ],
-    "sha256": "98aaab2a9bf39f41d3e700ca8cb02905bf04ca16e30ebca6ebae95ab06a71c27"
+    "sha256": "20431ad35e72b18e8a893143a0e5e33112d942dd6a6f83b64b5293bc4b28327f"
   }
 }
