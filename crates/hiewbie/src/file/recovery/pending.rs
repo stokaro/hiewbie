@@ -179,6 +179,18 @@ impl PendingJournal {
         Ok(())
     }
 
+    /// Whether [`Self::record`] has nothing to do for this document.
+    #[must_use]
+    pub fn is_current(&self, doc: &Document<FileSource>) -> bool {
+        if doc.is_dirty() {
+            self.recorded
+                .as_ref()
+                .is_some_and(|revision| revision.matches(doc))
+        } else {
+            self.active.is_none()
+        }
+    }
+
     /// Capture a completed logical change without opening the source for
     /// writing. A failed publication keeps the former manifest authoritative.
     pub fn record(&mut self, doc: &Document<FileSource>) -> io::Result<()> {

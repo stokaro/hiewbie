@@ -100,7 +100,7 @@ mod file_picker;
 mod file_prompt;
 mod modal_keys;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
@@ -330,7 +330,7 @@ fn run_session(
     guard.set_keyboard_flush(settings.profile.kbd_flush);
     guard.set_cursor(settings.profile.cursor);
     field::set_line_edit_mode(settings.profile.line_edit_mode);
-    let mut terminal = Terminal::new(EditorBackend::new(writer))?;
+    let mut terminal = Terminal::new(EditorBackend::new(writer, guard.synchronized_output()))?;
     terminal.backend_mut().set_theme(settings.profile.theme);
     // Both buffers are empty. Clear the alternate screen without querying
     // cursor position from terminals that cannot answer the report request.
@@ -471,7 +471,7 @@ fn run_session(
             return Err(io::Error::other(format!("startup macro: {error}")));
         }
         ui.file_choices = files.choices(&ui);
-        ui.update_pending();
+        ui.open_pending();
         ui.load_claiming_extensions();
         if !ui.annotation_visit.checked {
             annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
@@ -778,7 +778,11 @@ fn run_session(
             let macro_wait = ui
                 .macro_wait(Instant::now())
                 .filter(|_| ui.screen_export.is_none());
-            let timeout = if ui.follow_pending() || ui.text_patch_pending() || ui.hem_pending() {
+            let timeout = if ui.follow_pending()
+                || ui.text_patch_pending()
+                || ui.hem_pending()
+                || ui.draft_is_behind()
+            {
                 // Advance incremental work as soon as no input is waiting.
                 Duration::ZERO
             } else {
@@ -839,6 +843,11 @@ fn run_session(
                 }
                 other => other,
             };
+            // The new bytes are on the screen. Keep them for a crash before
+            // the next wait, or between keys that arrive without a pause.
+            if (next.is_none() || ui.draft_is_late()) && ui.record_pending() && next.is_none() {
+                continue 'draw;
+            }
             let event = match next {
                 Some(InputEvent::Terminal(event)) => Some(event),
                 #[cfg(unix)]
@@ -959,6 +968,10 @@ fn run_session(
             UiAction::DiscardAnnotations(next) => (*next, true),
             action => (action, false),
         };
+        if !matches!(action, UiAction::Continue) {
+            // The visit can end here, so the draft must match the document.
+            ui.record_pending();
+        }
         if !allow_leave
             && ui.annotation_visit.dirty
             && matches!(
@@ -1605,6 +1618,9 @@ fn prepare_file<T: Send>(
     Ok(result)
 }
 
+/// A preparation shows its window when it takes longer.
+const PREPARATION_WINDOW_DELAY: Duration = Duration::from_millis(150);
+
 fn prepare_native_analysis(
     ui: &mut Ui<FileSource>,
     terminal: &mut Terminal<EditorBackend<impl Write>>,
@@ -1612,10 +1628,6 @@ fn prepare_native_analysis(
     preparation: AnalysisPreparation,
     deferred_input: &mut DeferredInputs,
 ) -> io::Result<()> {
-    let show_progress = !matches!(
-        preparation,
-        AnalysisPreparation::Refresh | AnalysisPreparation::PeSummary
-    );
     let include_symbols = matches!(
         preparation,
         AnalysisPreparation::Page(page) if page.needs_symbols()
@@ -1625,36 +1637,52 @@ fn prepare_native_analysis(
     } else {
         FilePreparation::Analysis
     };
-    if show_progress {
-        terminal.draw(|frame| render::render_file_preparation(frame, None, display, false))?;
-        guard.set_input_caret(None)?;
-    }
+    // Most files are ready before anybody could read the window. Esc stops the
+    // work only once the window says that it runs; if the work ends earlier,
+    // Esc is a key for the screen that comes next.
+    let started = Instant::now();
+    let shown = Cell::new(false);
     let resumed = Cell::new(false);
-    let completion =
-        if preparation == AnalysisPreparation::Refresh && ui.editor.mode() == ViewMode::Hex {
-            save::Completion::Drain
-        } else {
-            save::Completion::AwaitCancel
-        };
-    let (result, _) = save::prepare_cancellable_with_cancel_event(
-        completion,
+    let terminal = RefCell::new(terminal);
+    let guard = RefCell::new(guard);
+    let show = |canceled| {
+        if !shown.replace(true) {
+            guard.borrow_mut().set_input_caret(None)?;
+        }
+        terminal.borrow_mut().draw(|frame| {
+            render::render_file_preparation(frame, None, display, canceled);
+        })?;
+        io::Result::Ok(())
+    };
+    let (result, _) = save::prepare_cancellable_when(
+        || {
+            if shown.get() {
+                save::Completion::AwaitCancel
+            } else {
+                save::Completion::Drain
+            }
+        },
         |canceled| match preparation {
             AnalysisPreparation::PeSummary => ui.editor.prepare_pe_summary(canceled),
             _ => ui.editor.prepare_analysis(include_symbols, canceled),
         },
-        |timeout| guard.poll_worker_input(timeout, &resumed),
+        |timeout| {
+            if !shown.get() && started.elapsed() >= PREPARATION_WINDOW_DELAY {
+                show(false)?;
+            }
+            guard.borrow_mut().poll_worker_input(timeout, &resumed)
+        },
+        |key| shown.get() && save::cancels_worker(key),
         |canceled| {
-            redraw_after_worker_resume(terminal, &resumed)?;
-            if show_progress {
-                terminal.draw(|frame| {
-                    render::render_file_preparation(frame, None, display, canceled)
-                })?;
+            redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
+            if shown.get() {
+                show(canceled)?;
             }
             Ok(())
         },
         deferred_input,
     )?;
-    redraw_after_worker_resume(terminal, &resumed)?;
+    redraw_after_worker_resume(&mut terminal.borrow_mut(), &resumed)?;
     match result {
         Some(Ok(prepared)) => match ui.editor.apply_analysis(prepared) {
             Ok(()) => {

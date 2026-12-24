@@ -1,7 +1,8 @@
 //! Regular-file pre-save recovery. Check once per visit, before the first
-//! input, and checkpoint completed document revisions before painting them.
+//! input, and checkpoint a completed document revision once it is painted.
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use hiewbie::file::{FileSource, PendingJournal};
 use hiewbie_core::DocumentRevision;
@@ -25,7 +26,12 @@ pub(super) struct Session {
     journal: PendingJournal,
     phase: Phase,
     failed: Option<DocumentRevision>,
+    /// When the journal was last up to date with the document.
+    current: Instant,
 }
+
+/// Keys that arrive without a pause cannot put off the journal for longer.
+const LONGEST_DELAY: Duration = Duration::from_millis(500);
 
 impl Session {
     pub(super) fn new(directory: PathBuf, source: &FileSource) -> Self {
@@ -33,37 +39,71 @@ impl Session {
             journal: PendingJournal::new(directory, source),
             phase: Phase::Opening,
             failed: None,
+            current: Instant::now(),
         }
     }
 }
 
 impl Ui<FileSource> {
+    /// The steps of the main loop around one frame.
+    #[cfg(test)]
     pub(super) fn update_pending(&mut self) {
+        self.open_pending();
+        self.record_pending();
+    }
+
+    /// Look for the draft of an earlier visit before the first screen.
+    pub(super) fn open_pending(&mut self) {
         let Some(session) = self.pending_journal.as_mut() else {
             return;
         };
-        let document = self.editor.document();
-        match session.phase {
-            Phase::Opening => match session.journal.inspect(document.source()) {
-                Ok(Some(len)) => {
-                    session.phase = Phase::Waiting;
-                    self.cancel_macro();
-                    self.save_display = Some(SaveDisplay::Pending { len, shown: false });
-                    return;
-                }
-                Ok(None) => session.phase = Phase::Active,
-                Err(error) => {
-                    self.pending_journal = None;
-                    self.notice(format!("{error}. Draft recovery disabled for this visit"));
-                    return;
-                }
-            },
-            Phase::Waiting => return,
-            Phase::Active => {}
-        }
-        if session.failed.as_ref().is_some_and(|r| r.matches(document)) {
+        if !matches!(session.phase, Phase::Opening) {
             return;
         }
+        match session.journal.inspect(self.editor.document().source()) {
+            Ok(Some(len)) => {
+                session.phase = Phase::Waiting;
+                self.cancel_macro();
+                self.save_display = Some(SaveDisplay::Pending { len, shown: false });
+            }
+            Ok(None) => session.phase = Phase::Active,
+            Err(error) => {
+                self.pending_journal = None;
+                self.notice(format!("{error}. Draft recovery disabled for this visit"));
+            }
+        }
+    }
+
+    /// Whether the journal misses a change of the document.
+    pub(super) fn draft_is_behind(&self) -> bool {
+        let document = self.editor.document();
+        self.pending_journal.as_ref().is_some_and(|session| {
+            matches!(session.phase, Phase::Active)
+                && !session.failed.as_ref().is_some_and(|r| r.matches(document))
+                && !session.journal.is_current(document)
+        })
+    }
+
+    pub(super) fn draft_is_late(&self) -> bool {
+        self.pending_journal
+            .as_ref()
+            .is_some_and(|session| session.current.elapsed() >= LONGEST_DELAY)
+            && self.draft_is_behind()
+    }
+
+    /// Bring the journal up to date. `true` means that there is a message.
+    pub(super) fn record_pending(&mut self) -> bool {
+        if !self.draft_is_behind() {
+            if let Some(session) = self.pending_journal.as_mut() {
+                session.current = Instant::now();
+            }
+            return false;
+        }
+        let document = self.editor.document();
+        let Some(session) = self.pending_journal.as_mut() else {
+            return false;
+        };
+        session.current = Instant::now();
         if let Err(error) = session.journal.record(document) {
             session.failed = document.revision().ok();
             let reason = if document.is_dirty() {
@@ -72,8 +112,10 @@ impl Ui<FileSource> {
                 "Draft cleanup failed"
             };
             self.notice(format!("{reason}: {error}"));
+            true
         } else {
             session.failed = None;
+            false
         }
     }
 

@@ -211,7 +211,7 @@ uses the recorded byte payload.
   Only an explicit save can change the original file
   ([ADR 0017](adr/0017-pending-edit-spill.md)).
 - The native editor can [journal unsaved edits](adr/0017-pending-edit-spill.md#pre-save-journal)
-  before displaying a changed document. The core encodes the piece layout
+  as soon as a changed document is on the screen. The core encodes the piece layout
   and both overwrite tiers. The native adapter owns the private directory,
   open-file revision, lock and atomic publication. Accepting a draft creates
   one undoable Hex edit. The command that writes the original is still F9.
@@ -286,8 +286,9 @@ for overlap, provenance, and memory bounds.
 
 For ordinary files, provide a persistence strategy that detects conflicting
 external changes, handles partial writes and disk-full failures, and preserves
-intended metadata. Document atomic replacement versus explicit in-place patching
-and their implications for large files, symlinks, hard links, and open handles.
+intended metadata. F9 replaces a file atomically, and writes a small fixed-length
+edit [into a large file](adr/0001-document-storage.md#in-place-saves-of-large-files)
+with a synced record of the old and the new bytes.
 No successful-save indication may precede completion of the promised write.
 Logical edit transactions can be atomic even when a storage backend cannot make
 persistence atomic. In-place file or device writes may partially succeed: report

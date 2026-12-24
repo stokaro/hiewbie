@@ -264,8 +264,8 @@ fn query_keyboard_enhancement_flags_raw() -> io::Result<Option<KeyboardEnhanceme
 }
 
 #[cfg(feature = "events")]
-const SESSION_PRIVATE_MODES: [u16; 15] = [
-    25, 9, 47, 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 1047, 1049, 2004,
+const SESSION_PRIVATE_MODES: [u16; 16] = [
+    25, 9, 47, 1000, 1001, 1002, 1003, 1004, 1005, 1006, 1015, 1016, 1047, 1049, 2004, 2026,
 ];
 
 /// Status reported by a compatible Unix terminal before entering a session.

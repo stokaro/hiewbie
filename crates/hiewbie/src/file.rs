@@ -43,6 +43,11 @@ use std::{
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
+#[cfg(not(unix))]
+use std::{
+    sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
+};
 
 use hiewbie_core::{
     ByteSource, Document, FileOffset, MAX_READ_BYTES,
@@ -229,10 +234,19 @@ enum Backing {
     Device(OpenDevice),
 }
 
+/// How long a read relies on an earlier check of the path. Windows has to open
+/// the file for it, which is far slower than reading a few bytes, and a screen
+/// needs many reads.
+#[cfg(not(unix))]
+const NAME_CHECK_INTERVAL: Duration = Duration::from_millis(250);
+
 #[derive(Debug)]
 struct RegularBacking {
     handle: Handle,
     fingerprint: Fingerprint,
+    /// When the path last named the open file.
+    #[cfg(not(unix))]
+    named: Mutex<Option<Instant>>,
     restore_modified: Option<SystemTime>,
     #[cfg(windows)]
     change_time: Option<i64>,
@@ -327,6 +341,8 @@ impl FileSource {
             backing: Backing::Regular(RegularBacking {
                 handle,
                 fingerprint,
+                #[cfg(not(unix))]
+                named: Mutex::new(None),
                 restore_modified: None,
                 #[cfg(windows)]
                 change_time,
@@ -456,7 +472,51 @@ impl FileSource {
                 "the source file changed or was replaced ({field}); reopen it before editing or saving"
             )));
         }
+        #[cfg(not(unix))]
+        {
+            *regular.named() = Some(Instant::now());
+        }
         Ok(())
+    }
+
+    /// Check the open file, which is where a read takes its bytes from.
+    fn check_opened(&self) -> io::Result<()> {
+        let regular = self.regular()?;
+        let opened = Fingerprint::read(&regular.handle.as_file().metadata()?)?;
+        match regular.observed_change(&opened, &opened)? {
+            Some(_) => self.check_unchanged(),
+            None => Ok(()),
+        }
+    }
+
+    /// Check before a read. The path can name another file while the open one
+    /// stays as it was. The metadata has the identity of the file, so this does
+    /// not open it.
+    #[cfg(unix)]
+    fn check_before_read(&self) -> io::Result<()> {
+        let regular = self.regular()?;
+        let opened = Fingerprint::read(&regular.handle.as_file().metadata()?)?;
+        let named = fs::metadata(&self.path).and_then(|metadata| Fingerprint::read(&metadata));
+        match named {
+            Ok(named) if regular.observed_change(&opened, &named)?.is_none() => Ok(()),
+            // The full check names the reason.
+            _ => self.check_unchanged(),
+        }
+    }
+
+    /// Check before a read. The path can name another file while the open one
+    /// stays as it was, so look at it from time to time too.
+    #[cfg(not(unix))]
+    fn check_before_read(&self) -> io::Result<()> {
+        let recent = self
+            .regular()?
+            .named()
+            .is_some_and(|checked| checked.elapsed() < NAME_CHECK_INTERVAL);
+        if recent {
+            self.check_opened()
+        } else {
+            self.check_unchanged()
+        }
     }
 
     /// Report the reason a replacement save would be refused.
@@ -518,6 +578,11 @@ impl FileSource {
 }
 
 impl RegularBacking {
+    #[cfg(not(unix))]
+    fn named(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
+        self.named.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn observed_change(
         &self,
         opened: &Fingerprint,
@@ -568,13 +633,13 @@ impl ByteSource for FileSource {
             return device.read_at(offset, out);
         }
         let count = checked_file_read_len(self.len(), offset, out)?;
-        self.check_unchanged()?;
+        self.check_before_read()?;
         let read = read_file_at(
             self.regular_mut()?.handle.as_file_mut(),
             offset,
             &mut out[..count],
         )?;
-        self.check_unchanged()?;
+        self.check_opened()?;
         Ok(read)
     }
 

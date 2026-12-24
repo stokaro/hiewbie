@@ -139,6 +139,8 @@ pub(super) struct TerminalGuard {
     inherited_modes: TerminalSessionStatus,
     #[cfg(unix)]
     terminal_app: bool,
+    /// The terminal can show all changes of a frame at the same time.
+    synchronized_output: bool,
     #[cfg(unix)]
     requests: signals::Requests,
     #[cfg(windows)]
@@ -199,6 +201,7 @@ impl TerminalGuard {
                     .unwrap_or(SetCursorStyle::DefaultUserShape);
                 _guard.inherited_cursor_visible = status.private_mode(25).unwrap_or(true);
                 _guard.inherited_modes = status;
+                _guard.synchronized_output = status.private_mode(2026).is_some();
                 status.keyboard_enhancement
             }
             #[cfg(not(unix))]
@@ -233,6 +236,7 @@ impl TerminalGuard {
             inherited_modes: TerminalSessionStatus::default(),
             #[cfg(unix)]
             terminal_app: false,
+            synchronized_output: false,
             #[cfg(unix)]
             requests: signals::Requests::default(),
             #[cfg(windows)]
@@ -600,6 +604,10 @@ impl TerminalGuard {
             }
         }
         result
+    }
+
+    pub(super) const fn synchronized_output(&self) -> bool {
+        self.synchronized_output
     }
 
     pub(super) fn set_cursor(&mut self, cursor: Cursor) {

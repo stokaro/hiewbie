@@ -1687,7 +1687,7 @@ fn a_key_that_does_not_cancel_waits_for_the_result_in_order() {
     let mut waiting = Some(typed_tx);
     let mut deferred = save::DeferredInputs::default();
     let (result, canceled_by) = save::prepare_cancellable_when(
-        save::Completion::Drain,
+        || save::Completion::Drain,
         move |canceled| -> Result<bool, hiewbie_core::Error> {
             typed_rx.recv_timeout(Duration::from_secs(5)).unwrap();
             Ok(canceled.load(std::sync::atomic::Ordering::Acquire))

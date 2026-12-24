@@ -11,6 +11,7 @@ use crate::{RecoveryAction, terminal};
 const NEXT: &str =
     "Use --recover-copy OUTPUT to save the bytes or --clear-recovery to discard the record.";
 const RESTORE_FIRST: &str = "Use --restore-original to move it back, then --recover-copy OUTPUT to save the bytes or --clear-recovery to discard the record.";
+const TAKE_BACK_FIRST: &str = "Use --restore-original to put the original bytes back or --recover-copy OUTPUT to save the new file. --clear-recovery works after the original bytes are back.";
 /// A longer answer than this is not a yes.
 const MAX_ANSWER_BYTES: u64 = 64;
 
@@ -110,6 +111,10 @@ fn write_state(
             output,
             "The source revision changed. The checkpoint holds verified edit bytes, but a complete recovery copy requires the original revision."
         )?,
+        RecoveryState::PartlyWritten => writeln!(
+            output,
+            "The save stopped while it wrote the changed bytes into the file. The record holds the original and the new bytes."
+        )?,
     }
     if state == RecoveryState::CheckpointSourceChanged {
         writeln!(
@@ -136,6 +141,16 @@ fn inspect_reservation(
         writeln!(output, "Use --clear-recovery to discard the record.")?;
         return Ok(());
     }
+    if state == RecoveryState::PartlyWritten {
+        if confirm(output, "Put the original bytes back into", source)? {
+            recovery.restore_original()?;
+            writeln!(output, "The original bytes are back in {}.", shown(source))?;
+            writeln!(output, "{NEXT}")?;
+        } else {
+            writeln!(output, "{TAKE_BACK_FIRST}")?;
+        }
+        return Ok(());
+    }
     let reserved = match recovery.reserved_original() {
         Ok(Some(reserved)) => reserved,
         Ok(None) => {
@@ -158,7 +173,7 @@ fn inspect_reservation(
                 output,
                 "The source path is empty. The original file is in {path}."
             )?;
-            if confirm(output, source)? {
+            if confirm(output, "Move it back to", source)? {
                 recovery.restore_original()?;
                 writeln!(output, "The original file is back at {}.", shown(source))?;
                 writeln!(output, "{NEXT}")?;
@@ -193,12 +208,12 @@ fn inspect_reservation(
 
 /// Ask on a terminal. Without one, the answer is no and the report names
 /// the command that does it.
-fn confirm(output: &mut impl Write, source: &Path) -> io::Result<bool> {
+fn confirm(output: &mut impl Write, question: &str, source: &Path) -> io::Result<bool> {
     let input = io::stdin();
     if !input.is_terminal() || !io::stdout().is_terminal() {
         return Ok(false);
     }
-    write!(output, "Move it back to {}? (Y/N) ", shown(source))?;
+    write!(output, "{question} {}? (Y/N) ", shown(source))?;
     output.flush()?;
     let mut answer = String::new();
     match input.lock().take(MAX_ANSWER_BYTES).read_line(&mut answer) {
