@@ -105,14 +105,16 @@ a running program's mapper registers, uploaded CHR-RAM, or sprite placement.
 A truncated word, an unresolved bank, or a destination without ROM backing has
 no follow action. Available bytes remain inspectable.
 
-The independently written [2A03 decoder](../plugins/nes-cartridge/src/cpu.rs)
+The independently written [decoder](../plugins/mos6502-decoder/src/lib.rs),
+which the [`mos6502` plugin](../plugins/mos6502/README.md) also uses,
 covers all 151 official NMOS opcodes, and the stable undocumented ones in a
 [CPU profile](#undocumented-opcodes). Only Code or an explicit disassembly
 request decodes instructions. In the main editor, header bytes, CHR, inactive
 banks and instructions spanning discontiguous file ranges appear as data.
 The CPU-addressed report can assemble an instruction from distinct checked
-bank sources. Unknown opcodes and truncated tails advance one byte. Indirect
-JMP has no guessed destination. This capability excludes assembly and
+bank sources. An unknown opcode advances one byte, and an instruction without all
+of its bytes takes the rest. Indirect JMP has no guessed destination. An absolute
+address of data in PRG, as in `LDA $C123`, has a key that opens the byte in Hex. This capability excludes assembly and
 execution. Broader ISA support follows
 [#81](https://github.com/stokaro/hiewbie/issues/81).
 

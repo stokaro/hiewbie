@@ -156,6 +156,27 @@ fn the_first_screen_after_a_background_header_has_the_map_of_the_plugin() {
     }
 }
 
+/// No header names a 6502, so nothing loads its plugin before the user asks
+/// for the decoders.
+#[test]
+fn the_decoder_window_offers_the_installed_decoders() {
+    let packages = directory(&[("mos6502.hxe", "mos6502"), ("riscv.hxe", "riscv")]);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut app = open(&[0xa9, 0x01, 0x60], packages.path());
+        assert!(loaded(&app).is_empty());
+        app.key(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL));
+        assert_eq!(loaded(&app), ["mos6502", "riscv"]);
+        let picker = screen(&mut app, width, height);
+        assert!(picker.contains("mos6502.mos6502"), "{picker}");
+        assert!(picker.contains("riscv.riscv"), "{picker}");
+        key(&mut app, KeyCode::Char('7'));
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(app.editor.mode(), ViewMode::Code);
+        let code = screen(&mut app, width, height);
+        assert!(code.contains("LDA         #$01"), "{code}");
+    }
+}
+
 #[test]
 fn a_header_loads_the_decoder_of_its_machine_once_it_is_read() {
     let packages = directory(&[("riscv.hxe", "riscv"), ("superh.hxe", "superh")]);

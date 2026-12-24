@@ -3,5 +3,20 @@
 version = 4
 
 [[package]]
+name = "hiewbie-decoder-guest"
+version = "0.1.0"
+
+[[package]]
+name = "hiewbie-mos6502-decoder"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-decoder-guest",
+]
+
+[[package]]
 name = "hiewbie-nes-cartridge"
 version = "2.0.0"
+dependencies = [
+ "hiewbie-decoder-guest",
+ "hiewbie-mos6502-decoder",
+]

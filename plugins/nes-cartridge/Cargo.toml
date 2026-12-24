@@ -9,6 +9,10 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[dependencies]
+hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }
+hiewbie-mos6502-decoder = { path = "../mos6502-decoder" }
+
 [profile.release]
 opt-level = "s"
 lto = true

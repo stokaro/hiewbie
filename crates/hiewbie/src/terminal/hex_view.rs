@@ -738,7 +738,11 @@ impl<S: ByteSource> Ui<S> {
                         core.variant,
                         core.revision
                     ),
-                    _ => format!("CPU {cpu}"),
+                    // The names of the plugin and of its decoder do not fit.
+                    _ => {
+                        let name = cpu.to_string();
+                        format!("CPU {}", name.rsplit('.').next().unwrap_or(&name))
+                    }
                 };
                 &cpu_label
             } else {

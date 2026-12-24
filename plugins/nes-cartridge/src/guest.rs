@@ -227,17 +227,16 @@ pub extern "C" fn hiewbie_decode(
 ) -> i32 {
     with(|guest| {
         let window = guest.input(len);
-        // The editor keeps addresses inside the 16 bits of the manifest.
-        let Ok(address) = u16::try_from(address) else {
-            return -1;
-        };
-        let count = usize::try_from(count).unwrap_or(0);
         // The manifest has one `cpu=` line.
         let opcodes = match profile {
             0 => Opcodes::Undocumented,
             _ => Opcodes::Official,
         };
-        guest.answer(decoder::reply(&window, address, count, opcodes))
+        let Some(reply) = decoder::reply(&window, address, count, opcodes) else {
+            return -1;
+        };
+        guest.output = reply;
+        guest.output.len() as i32
     })
 }
 

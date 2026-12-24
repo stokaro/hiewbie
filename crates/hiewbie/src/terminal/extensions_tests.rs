@@ -4895,6 +4895,75 @@ fn efi_byte_code_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn code_of_a_6502_shows_its_rows_and_follows_calls_and_branches() {
+    // 0800h: a call over data to 0810h, a loop, a jump into the ROM of the
+    // machine, a jump through a word of the image and a store to its code.
+    let image = [
+        0x20, 0x10, 8, 0xa2, 0, 0xca, 0xd0, 0xfd, 0x4c, 0xed, 0xfd, 0x6c, 0x0e, 8, 0, 8, 0x0f,
+        0x12, 5, 0x80, 0xeb, 0x5a, 0x92, 0xfe, 0x8d, 4, 8, 0x4c, 0,
+    ];
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/mos6502/mos6502.hxe", 0);
+        // The decoder window: the plugin is behind the built-in decoders, C
+        // selects the processor and F4 the address of the first byte.
+        control(&mut ui, KeyCode::Char('a'));
+        let picker = screen(&mut ui, width, height);
+        assert!(picker.contains("mos6502.mos6502"), "{picker}");
+        key(&mut ui, KeyCode::Char('7'));
+        for _ in 0..4 {
+            key(&mut ui, KeyCode::Char('c'));
+        }
+        let picker = screen(&mut ui, width, height);
+        assert!(picker.contains("Rockwell R65C02"), "{picker}");
+        key(&mut ui, KeyCode::F(4));
+        for digit in "800".chars() {
+            key(&mut ui, KeyCode::Char(digit));
+        }
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        let code = screen(&mut ui, width, height);
+        assert!(
+            code.lines().next().unwrap().contains("CPU r65c02"),
+            "{code}"
+        );
+        for row in [
+            "5JSR         $0810 --↓1",
+            " LDX         #$00",
+            "2DEX",
+            " BNE         $0805 --↑2",
+            // The image has no byte at FDEDh.
+            " JMP         $FDED",
+            " JMP         ($080E) --↓3*",
+            "1BBR0        $12,$0818 --↓4",
+            " BRA         $0800 --↑5",
+            " PHY",
+            " STA         ($FE)",
+            "4STA         $0804 --↑6",
+            " #TRUNC",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The keys follow the call and the branches, and Backspace returns.
+        for (label, target) in [('1', 0x10), ('2', 5), ('4', 0x18)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), target, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+        // The key of a data address opens the byte in Hex.
+        key(&mut ui, KeyCode::Char('6'));
+        assert_eq!(ui.editor.cursor().get(), 4);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert_eq!(ui.editor.cursor().get(), 0);
+    }
+}
+
+#[test]
 fn ia64_code_shows_a_row_for_each_slot_and_follows_branches() {
     use isa_images as images;
 

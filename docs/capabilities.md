@@ -188,7 +188,7 @@ NetWare stories remain unchanged. Closing this roadmap does not complete
 
 These are source-level candidate evaluations. Upstream mode names do not prove
 hiewbie adapter semantics. Decoding of DEC Alpha, eBPF, EFI Byte Code,
-IA-64, LoongArch, MIPS, PowerPC, RISC-V, S/390, SPARC and SuperH is delivered as plugins of
+IA-64, LoongArch, MIPS, PowerPC, RISC-V, S/390, SPARC, SuperH and the 6502 family is delivered as plugins of
 [ADR 0015](adr/0015-extension-contribution-points.md), which need no backend in
 the executable. No other candidate from this table is accepted for delivery. Reconsideration
 requires an implementation issue with a bounded ISA family list, licensing and
@@ -230,6 +230,7 @@ browser execution evidence, not just a successful native probe.
 | S/390: Linux binaries of IBM mainframes | Decoded by the optional [`s390` plugin](../plugins/s390/README.md): ESA/390 and z/Architecture from the z900 to the z17, original Rust (#970) | Relocations and text assembly are separate decisions |
 | SPARC: Solaris and older Unix binaries, NeXTSTEP and LEON firmware | Decoded by the optional [`sparc` plugin](../plugins/sparc/README.md): V8, V8+ and V9, original Rust (#969). VIS and the later processor extensions are not | Relocations and text assembly are separate decisions |
 | SuperH: Windows CE devices, Dreamcast and Saturn software, firmware | Decoded by the optional [`superh` plugin](../plugins/superh/README.md): SH-1 to SH-4A, SH-2A and the SH-DSP and SH3-DSP, original Rust (#973). SH-5 files show raw bytes | The extensions of the SH4AL-DSP, relocations and text assembly are separate decisions |
+| 6502 and 65C02: Apple II, Commodore 64, Atari, BBC Micro and arcade software | Decoded by the optional [`mos6502` plugin](../plugins/mos6502/README.md): the documented NMOS opcodes, the stable undocumented ones, the common 65C02, the R65C02 and the W65C02S, original Rust (#977). Raw images need a base address from the user | Text assembly and the containers of these machines are separate decisions |
 | WebAssembly module inspection for browser artifacts | Deferred. A bounded module/container reader would be separate from a WASM host build and from an opcode backend | Generated module with one function, bounded LEB128 sizes, unknown section and malformed/truncated section; preserve exact byte offsets |
 | ar archive-member inspection for static libraries | Deferred. Start with ordinary archive members; thin-archive external paths require a separate policy | Generated two-member archive, odd-byte padding, long-name table and malformed size; never follow external member paths implicitly |
 

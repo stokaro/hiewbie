@@ -17,6 +17,8 @@ mod ia64;
 mod loongarch;
 #[path = "../../../plugins/mips/src/decode.rs"]
 mod mips;
+#[path = "../../../plugins/mos6502/src/decode.rs"]
+mod mos6502;
 #[path = "../../../plugins/ppc/src/decode.rs"]
 mod ppc;
 #[path = "../../../plugins/riscv/src/decode.rs"]
@@ -36,7 +38,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 13] = [
+const DECODERS: [Decoder; 14] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -115,6 +117,13 @@ const DECODERS: [Decoder; 13] = [
         longest: 16,
         profiles: 1,
     },
+    Decoder {
+        decode: mos6502::decode,
+        // No header names a processor of this family.
+        profile: |_, _, _, _| -1,
+        longest: hiewbie_mos6502_decoder::LONGEST,
+        profiles: 5,
+    },
 ];
 
 pub(crate) fn check(data: &[u8]) {
@@ -143,7 +152,8 @@ pub(crate) fn check(data: &[u8]) {
         assert!((1..=decoder.longest).contains(&out.length()));
         assert!(out.length() <= code.bytes.len());
         assert!(out.text().len() < MAX_TEXT, "the text is cut");
-        assert_eq!(out.text().is_empty(), out.status() != Status::Ok);
+        // Another status can have a text, the reason.
+        assert!(!out.text().is_empty() || out.status() != Status::Ok);
         assert!(out.text().bytes().all(|byte| (0x20..0x7f).contains(&byte)));
         assert_eq!(out.text().trim(), out.text());
         at += out.length();

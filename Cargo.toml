@@ -20,6 +20,7 @@ members = [
     "crates/hiewbie-windows-input",
     "crates/hiewbie-windows-metadata",
     "fuzz/replay",
+    "plugins/mos6502-decoder",
     "xtask",
 ]
 resolver = "3"

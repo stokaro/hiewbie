@@ -2011,6 +2011,21 @@ and
 [`the_export_list_its_mask_and_info_use_the_text_of_the_name`](../crates/hiewbie/src/terminal/file_text_tests.rs)
 check it.
 
+## DEC-18
+
+**Pending** for [#977](https://github.com/stokaro/hiewbie/issues/977). Load the
+[`mos6502` plugin](../plugins/mos6502/README.md), open a raw file with code of a
+6502, press Ctrl+A in Hex, move to `mos6502.mos6502`, select the processor with C
+and the address of the first byte with F4, and press Enter twice. HIEW 8.63 has no
+6502 decoder. Hiewbie shows the instructions in the syntax of the manuals, as in
+`LDA ($12),Y`. The rows, colors and keys are those of the other plugins
+([DEC-17](#dec-17)). An absolute address of data has a key that opens the byte in
+Hex, as a memory operand has in HIEW. The
+[NES plugin](../plugins/nes-cartridge/README.md) uses the same decoder and has
+these keys too. Without a plugin nothing changes.
+[`code_of_a_6502_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
@@ -2069,7 +2084,7 @@ its screens, and these rules hold for all of them:
 - An installed plugin that supports the open file loads with it. A cartridge
   has the name `NES`, its CPU addresses and 2A03 code from the first screen
   ([#1215](https://github.com/stokaro/hiewbie/issues/1215)). The rest of the
-  extension directory loads with the first F8, F11 or F1 list.
+  extension directory loads with the first F8, F11, F1 or Ctrl+A list.
 - In the code of an extension's decoder a followed branch puts its target on the
   first row, and the return key restores the previous rows, as HIEW does for x86.
 

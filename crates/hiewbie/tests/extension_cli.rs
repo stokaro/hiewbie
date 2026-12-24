@@ -2609,6 +2609,44 @@ fn efi_byte_code_images_decode_headless() {
 }
 
 #[test]
+fn a_raw_6502_image_decodes_headless_with_the_chosen_processor() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let image = [0x20, 6, 8, 0xd0, 0xfe, 0xea, 0x80, 2, 0x0f, 0x12, 5, 0x4c];
+    fs::write(root.join("demo.bin"), image).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/mos6502/mos6502.hxe");
+    for (options, expected) in [
+        (
+            &[][..],
+            "Profile: the decoder's default\n\
+             FO 0000000000000000 0800  200608  JSR $0806  -> call 0806\n\
+             FO 0000000000000003 0803  D0FE    BNE $0803  -> branch 0803\n\
+             FO 0000000000000005 0805  EA      NOP\n\
+             FO 0000000000000006 0806  80      #UD ; undocumented\n",
+        ),
+        (
+            &["--cpu", "mos6502.mos6502.6502x"],
+            "FO 0000000000000006 0806  8002    NOP #$02 ; undocumented\n\
+             FO 0000000000000008 0808  0F1205  SLO $0512 ; ASL+ORA  -> write 0512\n",
+        ),
+        (
+            &["--cpu", "mos6502.mos6502.r65c02"],
+            "FO 0000000000000006 0806  8002    BRA $080A  -> branch 080A\n\
+             FO 0000000000000008 0808  0F1205  BBR0 $12,$0810  -> branch 0810\n",
+        ),
+    ] {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder", "--base", "800"]);
+        arguments.extend(options);
+        arguments.push("demo.bin");
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+}
+
+#[test]
 fn superh_files_decode_headless_with_the_processor_of_the_header() {
     use isa_images as images;
 

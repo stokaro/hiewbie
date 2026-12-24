@@ -3573,12 +3573,18 @@ command line show the text of the plugin.
 | [`ebc`](../plugins/ebc/README.md) | EFI Byte Code, virtual machine 1.0 |
 | [`ebpf`](../plugins/ebpf/README.md) | eBPF versions 1 to 4 |
 | [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
+| [`mos6502`](../plugins/mos6502/README.md) | 6502, 6507, 6510, 65C02, R65C02 and W65C02S |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
 | [`ppc`](../plugins/ppc/README.md) | PowerPC 601 to 750, G4 and 970, Power ISA 2.07 to 3.1 |
 | [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
 | [`s390`](../plugins/s390/README.md) | ESA/390 and z/Architecture up to the z17 |
 | [`sparc`](../plugins/sparc/README.md) | SPARC V8, V8+ and V9 |
 | [`superh`](../plugins/superh/README.md) | SuperH SH-1 to SH-4A, SH-2A and the DSP models |
+
+No header names a processor of the 6502 family, so its decoder never starts by
+itself. Choose `mos6502.mos6502` in Ctrl+A, the processor with C and the address
+of the first byte with F4. Without a terminal, use `--contribution decoder` with
+`--base` and `--cpu`. A target outside the 64 KiB or outside the file has no key.
 
 IA-64 packs three instructions into a bundle of 16 bytes with one address. Code
 shows the address in the first row of the bundle and joins its rows with a
@@ -4467,7 +4473,7 @@ table. If only a low byte exists, the value must also fit that byte.
 
 ### Installed extensions
 
-The first F8, F11 or F1 list of a native session loads each `.hxe` file in
+The first F8, F11, F1 or Ctrl+A list of a native session loads each `.hxe` file in
 the extension directory, in byte order of the file names. On macOS, Linux and
 FreeBSD the directory is `$XDG_CONFIG_HOME/hiewbie/extensions` or
 `$HOME/.config/hiewbie/extensions`; on Windows it is
