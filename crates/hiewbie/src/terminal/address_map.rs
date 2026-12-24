@@ -4,6 +4,7 @@
 //! its slot through `analysis.select-bank`; Enter on a vector goes to its
 //! address. HIEW 8.63 has no such list; see MAP-01 in the UX register.
 
+use hiewbie_core::formats::VirtualAddress;
 use hiewbie_core::{ByteSource, Command, Editor};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent};
@@ -197,7 +198,9 @@ impl<S: ByteSource> Ui<S> {
                         }
                         action
                     }
-                    Choice::Vector(address) => self.dispatch(Command::GotoDotted(address)),
+                    Choice::Vector(address) => {
+                        self.dispatch(Command::GotoVirtual(VirtualAddress::new(address)))
+                    }
                     Choice::Heading => UiAction::Continue,
                 };
             }

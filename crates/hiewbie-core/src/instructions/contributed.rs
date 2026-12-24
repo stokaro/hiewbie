@@ -293,7 +293,7 @@ pub struct ContributedArchitecture {
     pub longest: u8,
     /// Bytes of one data row when the decoder cannot run.
     pub alignment: u8,
-    /// Width of an address.
+    /// Width of an address in units.
     pub address_bits: u8,
     /// In the order of the `cpu=` lines; the plugin receives the index.
     pub profiles: Vec<ContributedProfile>,
@@ -312,6 +312,9 @@ pub struct ContributedArchitecture {
     /// The label of the file that the user gives the decoder before it can
     /// decode, from the `argument=` line that a `config=` line names.
     pub config: Option<String>,
+    /// Bytes of one address as the user reads and types it, 1 without a
+    /// `unit=` line. The decoder and everything else count in bytes.
+    pub unit: u8,
 }
 
 /// The bits of one instruction slot in a bundle, counted from bit 0 of its
@@ -439,14 +442,15 @@ impl BundleLayout {
 }
 
 impl ContributedArchitecture {
-    /// One past the highest address, or `None` for 64-bit addresses.
+    /// One past the highest byte address, or `None` for all 64 bits.
     #[must_use]
     pub fn address_end(&self) -> Option<u64> {
         1u64.checked_shl(u32::from(self.address_bits))
             .filter(|_| self.address_bits < 64)
+            .and_then(|end| end.checked_mul(u64::from(self.unit)))
     }
 
-    /// Whether `address` fits the declared address bits.
+    /// Whether the byte address `address` fits the declared address bits.
     #[must_use]
     pub fn contains(&self, address: u64) -> bool {
         self.address_end().is_none_or(|end| address < end)
@@ -895,6 +899,7 @@ mod tests {
             bundle: None,
             context: None,
             config: None,
+            unit: 1,
         }
     }
 

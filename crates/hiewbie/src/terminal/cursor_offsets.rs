@@ -206,6 +206,9 @@ impl OffsetDialog {
             let label = match self.menu {
                 CursorOffsetMenu::Table => {
                     let (address, mapped) = editor.view_address(offset);
+                    let (address, mapped) = editor
+                        .unit_address(address, mapped)
+                        .map_or((address, mapped), |address| (address, true));
                     let source = format_address(
                         address,
                         width == IntegerWidth::Qword || address > u64::from(u32::MAX),
