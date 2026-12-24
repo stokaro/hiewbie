@@ -95,10 +95,10 @@ fn overlapping_netware_payloads_keep_the_netware_window() {
     // The data starts inside the code.
     netware::put32(&mut fixture, 50, netware::CODE as u32 + 0x10);
     let mut app = netware_window(&fixture, BinaryFormat::Lan);
-    for (width, height, left, top) in [(80, 25, 5, 6), (100, 35, 15, 11)] {
+    for (width, height, left, top) in [(80, 25, 5, 5), (100, 35, 15, 10)] {
         let frame = screen_cells(&mut app, width, height);
         assert_eq!(find(&frame, "╔"), (left, top));
-        assert_eq!(find(&frame, "╚"), (left, top + 12));
+        assert_eq!(find(&frame, "╚"), (left, top + 14));
         let expected = [
             "║ Description: Generated example                                     ║",
             "║ Screen name:                                                       ║",

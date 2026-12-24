@@ -8,12 +8,14 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
 use super::escaped_text;
-use super::header_cells::{Cell, INVALID, cell};
+use super::header_cells::{Cell, DECODER_ROWS, DecoderColumn, HeaderWindow, INVALID, cell};
 use super::render::{PANEL, dialog_surface_with_dimmed_shadow};
 
 const WIDTH: u16 = 48;
 /// The rows that the surface adds around its content.
 const CHROME: u16 = 4;
+/// The cell after the values, which end in one column.
+const VALUE_END: u16 = 41;
 
 /// HIEW 8.63's DOS panel for the stub before a newer header, read from the
 /// stored words whether or not DOS could load the stub.
@@ -27,16 +29,23 @@ pub(super) fn render_stub(frame: &mut Frame<'_>, area: Rect, image: &Executable,
         image,
         stub.start,
         stub_rows(image, stub, new_exe),
+        None,
         0,
     );
 }
 
 /// HIEW 8.63's MZ window on a file without an executable header (UX register
 /// FK-19): the stub panel over the first 40h bytes, without the NewExe row.
-pub(super) fn render_raw(frame: &mut Frame<'_>, area: Rect, image: &Executable, stub: DosStub) {
+pub(super) fn render_raw(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    image: &Executable,
+    stub: DosStub,
+    decoder: &str,
+) {
     if image.inspection.is_some() {
         let rows = inspected_rows(image, stub);
-        render_marked_panel(frame, area, image, stub.start, rows, 0);
+        render_marked_panel(frame, area, image, stub.start, rows, Some(decoder), 0);
         return;
     }
     render_panel(
@@ -45,6 +54,7 @@ pub(super) fn render_raw(frame: &mut Frame<'_>, area: Rect, image: &Executable, 
         image,
         stub.start,
         stub_rows(image, stub, false),
+        Some(decoder),
         0,
     );
 }
@@ -114,8 +124,17 @@ fn word_cell(image: &Executable, name: &str) -> Option<Cell> {
 /// Hiewbie's window for the explicit DOS COM interpretation (UX register
 /// COM-01), in the frame of HIEW's MZ window. DOS chooses the load segment,
 /// so the addresses are relative to the program segment prefix.
-pub(super) fn render_com(frame: &mut Frame<'_>, area: Rect, image: &Executable) {
-    render_panel(frame, area, image, image.slice.offset, com_rows(image), 0);
+pub(super) fn render_com(frame: &mut Frame<'_>, area: Rect, image: &Executable, decoder: &str) {
+    let rows = com_rows(image);
+    render_panel(
+        frame,
+        area,
+        image,
+        image.slice.offset,
+        rows,
+        Some(decoder),
+        0,
+    );
 }
 
 fn com_rows(image: &Executable) -> Vec<(&'static str, String)> {
@@ -185,6 +204,7 @@ pub(super) fn render_summary(
     image: &Executable,
     dos: DosHeader,
     overlay: Option<usize>,
+    decoder: &str,
 ) {
     let overlay = overlay.and_then(|index| {
         Some((
@@ -231,29 +251,34 @@ pub(super) fn render_summary(
             format!("{:08X}", dos.overlay.map_or(0, |range| range.len)),
         ),
     ];
+    let rows: Vec<_> = fields.into_iter().chain([("Entry point", entry)]).collect();
     let diagnostics = if overlay.is_some() || image.notes.is_empty() {
         0
     } else {
-        4
+        // The title, the status row and the key bar stay visible.
+        let used = rows.len() as u16 + CHROME + DECODER_ROWS + 3;
+        area.height.saturating_sub(used).min(4)
     };
-    let rows = fields.into_iter().chain([("Entry point", entry)]).collect();
-    render_panel(frame, area, image, start, rows, diagnostics);
+    render_panel(frame, area, image, start, rows, Some(decoder), diagnostics);
 }
 
 /// Draw the labeled rows, then up to `diagnostics` rows of the image notes.
+/// The window of the file's own header names its decoder; the stub panel of a
+/// newer executable does not.
 fn render_panel(
     frame: &mut Frame<'_>,
     area: Rect,
     image: &Executable,
     start: FileOffset,
     rows: Vec<(&str, String)>,
+    decoder: Option<&str>,
     diagnostics: u16,
 ) {
     let rows = rows
         .into_iter()
         .map(|(label, value)| (label, value, false))
         .collect();
-    render_marked_panel(frame, area, image, start, rows, diagnostics);
+    render_marked_panel(frame, area, image, start, rows, decoder, diagnostics);
 }
 
 /// [`render_panel`] with each value marked when it fails its check.
@@ -263,17 +288,25 @@ fn render_marked_panel(
     image: &Executable,
     start: FileOffset,
     rows: Vec<(&str, String, bool)>,
+    decoder: Option<&str>,
     diagnostics: u16,
 ) {
     let title = Line::from(format!(" at {:08X} ", start.get())).centered();
-    let content = dialog_surface_with_dimmed_shadow(
-        frame,
-        area,
-        WIDTH,
-        rows.len() as u16 + CHROME + diagnostics,
-        title,
-        PANEL,
-    );
+    let height = rows.len() as u16 + diagnostics;
+    let content = match decoder {
+        Some(decoder) => HeaderWindow {
+            width: WIDTH,
+            rows: height,
+            title,
+            label: "Decoder",
+            decoder,
+            column: DecoderColumn::End(VALUE_END),
+        }
+        .render(frame, area),
+        None => {
+            dialog_surface_with_dimmed_shadow(frame, area, WIDTH, height + CHROME, title, PANEL)
+        }
+    };
     let lines: Vec<_> = rows
         .into_iter()
         .map(|(label, value, invalid)| {

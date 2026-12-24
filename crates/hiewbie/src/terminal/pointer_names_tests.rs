@@ -52,7 +52,7 @@ fn hdr_31_offset_table_names_exports_data_and_texts() {
     let padded = |row: &str, name: &str, kind: &str| format!("{row}  {name:<40} {kind:>6}");
     for (address, expected) in [
         ("00402040", padded(".00402040: 00401080", "Start", "export")),
-        ("00402044", padded(".00402044: 00401090", "Zeta", "export")),
+        ("00402044", padded(".00402044: 00401090", "Alpha", "export")),
         ("00402048", padded(".00402048: 004010A0", "#3", "export")),
         (
             "0040204C",

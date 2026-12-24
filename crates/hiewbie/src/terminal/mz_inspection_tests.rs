@@ -51,8 +51,9 @@ fn active(frame: &Buffer, height: u16, width: u16, label: &str) -> bool {
 }
 
 /// The MZ window's frame at 80×25 and 100×35, where the FK-19 test measured
-/// HIEW's: rows of 44 cells from `left`, the top border at `top`.
-const SIZES: [(u16, u16, u16, u16); 2] = [(80, 25, 18, 5), (100, 35, 28, 10)];
+/// HIEW's, one row higher for the decoder row (DEC-02): rows of 44 cells from
+/// `left`, the top border at `top`.
+const SIZES: [(u16, u16, u16, u16); 2] = [(80, 25, 18, 4), (100, 35, 28, 9)];
 
 /// Check each row of the window, and which values are red.
 fn rows(app: &mut Ui<MemorySource>, expected: &[(u16, &str, bool)], message: &str) {
@@ -103,7 +104,9 @@ fn an_mz_without_pages_marks_the_word_and_keeps_its_keys() {
             (10, "║ CS:IP setting                  0000:0010 ║", false),
             (13, "║ Overlay length                  00000200 ║", true),
             (14, "║ Entry point                     00000030 ║", false),
-            (15, "╚══════════════════════════════════════════╝", false),
+            (15, "╟──────────────────────────────────────────╢", false),
+            (16, "║ Decoder                      Unavailable ║", false),
+            (17, "╚══════════════════════════════════════════╝", false),
         ],
         "DOS page count must be nonzero at file offset 0x4",
     );
@@ -257,9 +260,9 @@ fn fixing_the_failing_word_in_the_dos_list_checks_the_header_again() {
     assert!(app.editor.executable().is_some());
     let frame = screen_cells(&mut app, 80, 25);
     assert_eq!(
-        text(&frame, 18, 8, 44),
+        text(&frame, 18, 7, 44),
         "║ Pages in file                       0001 ║"
     );
-    assert_eq!(frame[(59, 8)].fg, Color::Black);
+    assert_eq!(frame[(59, 7)].fg, Color::Black);
     assert!(!screen(&mut app, 80, 25).contains("DOS page count"));
 }

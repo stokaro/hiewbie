@@ -340,7 +340,7 @@ fn check_entry_size(bytes: &[u8], alert: &str, problem: &str, row: u16, entry: u
         row == 11 && entry < 56 && bytes[0x38] > 0
     );
     key(&mut app, KeyCode::F(8));
-    for (width, height, left, top) in [(80, 25, 11, 3), (100, 35, 21, 8)] {
+    for (width, height, left, top) in [(80, 25, 11, 1), (100, 35, 21, 7)] {
         let frame = screen_cells(&mut app, width, height);
         assert_eq!(text(&frame, left + 40, top + row, 3), format!("{entry:<3}"));
         assert_eq!(frame[(left + 40, top + row)].fg, Color::Red);

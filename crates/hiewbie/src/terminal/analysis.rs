@@ -261,6 +261,23 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// The decoder of Code for the header windows (UX register DEC-02): the
+    /// plugin's own name, a built-in decoder, or `Unavailable` when no loaded
+    /// decoder reads the file.
+    fn header_decoder(&self) -> String {
+        let selected = self
+            .editor
+            .decode_mode_override()
+            .or_else(|| self.editor.automatic_decode_mode());
+        match selected {
+            Some(DecodeMode::Contributed(_)) if self.contributed_title(selected).is_some() => {
+                Self::decoder_label(selected)
+            }
+            Some(DecodeMode::Contributed(_)) | None => "Unavailable".to_owned(),
+            Some(_) => format!("{} (built-in)", Self::decoder_label(selected)),
+        }
+    }
+
     /// The extension's name for a decoder it contributes.
     fn contributed_title(&self, mode: Option<DecodeMode>) -> Option<&str> {
         let Some(DecodeMode::Contributed(name)) = mode else {
@@ -5048,11 +5065,7 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
-        // The loaded extension that decodes the machine of the file.
-        let decoder = self
-            .editor
-            .machine_decoder()
-            .map(|architecture| architecture.name.to_string());
+        let decoder = &self.header_decoder();
         // The Mach-O lists and tables open over the header, as in HIEW 8.63.
         if matches!(
             dialog.page,
@@ -5072,7 +5085,7 @@ impl<S: ByteSource> Ui<S> {
             let (cursor, selected) = (self.editor.cursor(), dialog.selected);
             // A universal file with no member to read shows its table alone.
             if !portable_header::is_universal_directory(image) {
-                portable_header::render_macho_header(frame, area, image, decoder.as_deref());
+                portable_header::render_macho_header(frame, area, image, decoder);
             }
             match dialog.page {
                 AnalysisPage::MachOFlags => portable_header::render_macho_flags(frame, area, image),
@@ -5118,7 +5131,7 @@ impl<S: ByteSource> Ui<S> {
             .page_image(dialog.page)
             .filter(|image| te_header::is_te(image))
         {
-            te_header::render_header(frame, area, image, decoder.as_deref());
+            te_header::render_header(frame, area, image, decoder);
             if dialog.page != AnalysisPage::Overview {
                 let cursor = self.editor.cursor();
                 te_header::render_sections(frame, area, image, dialog.selected, cursor);
@@ -5150,7 +5163,7 @@ impl<S: ByteSource> Ui<S> {
             && let Some(inspection) = &image.inspection
         {
             let cursor = self.editor.cursor();
-            portable_header::render_elf_header(frame, area, image, None);
+            portable_header::render_elf_header(frame, area, image, decoder);
             match dialog.page {
                 AnalysisPage::ElfPrograms => portable_header::render_elf_programs(
                     frame,
@@ -5186,7 +5199,7 @@ impl<S: ByteSource> Ui<S> {
             let selected = dialog.selected;
             // The ELF tables and lists open over the header, as in HIEW 8.63.
             if elf {
-                portable_header::render_elf_header(frame, area, image, decoder.as_deref());
+                portable_header::render_elf_header(frame, area, image, decoder);
                 if dialog.page == AnalysisPage::Overview
                     && (!self.show_hex_message || self.message.is_empty())
                     && let Some(note) = image.elf_header_notes().next()
@@ -5245,7 +5258,7 @@ impl<S: ByteSource> Ui<S> {
             .filter(|image| pe_header::is_pe(image))
         {
             let utc = dialog.timestamp_utc;
-            pe_header::render_summary(frame, area, image, utc, decoder.as_deref());
+            pe_header::render_summary(frame, area, image, utc, decoder);
             // A tolerant reading (HDR-05): ObjTbl lists the stored headers,
             // F2 shows the selected section's valid flags, and the status
             // row gives the parser's message unless a key's own takes it.
@@ -5326,7 +5339,7 @@ impl<S: ByteSource> Ui<S> {
             .filter(|image| linear_header::is_linear(image))
         {
             let selected = (dialog.page == AnalysisPage::LinearObjects).then_some(dialog.selected);
-            linear_header::render(frame, area, image, selected, self.editor.cursor());
+            linear_header::render(frame, area, image, selected, self.editor.cursor(), decoder);
             match dialog.page {
                 AnalysisPage::LinearFlags => linear_header::render_flags(frame, area, image),
                 AnalysisPage::LinearExports => {
@@ -5363,7 +5376,7 @@ impl<S: ByteSource> Ui<S> {
                 && let Some(list) = &dialog.legacy_exports
                 && list.is_current(image)
             {
-                ne_header::render(frame, area, image, None, self.editor.cursor());
+                ne_header::render(frame, area, image, None, self.editor.cursor(), decoder);
                 list.render(
                     frame,
                     area,
@@ -5386,7 +5399,7 @@ impl<S: ByteSource> Ui<S> {
             .filter(|image| image.format == BinaryFormat::Ne)
         {
             let selected = (dialog.page == AnalysisPage::NeSegments).then_some(dialog.selected);
-            ne_header::render(frame, area, image, selected, self.editor.cursor());
+            ne_header::render(frame, area, image, selected, self.editor.cursor(), decoder);
             match dialog.page {
                 AnalysisPage::NeFlags => ne_header::render_flags(frame, area, image),
                 AnalysisPage::NeSelfLoader => {
@@ -5427,7 +5440,7 @@ impl<S: ByteSource> Ui<S> {
                 .filter(|image| image.is_raw_dos_header())
             && let Some(stub) = image.dos_stub
         {
-            super::dos_header::render_raw(frame, area, image, stub);
+            super::dos_header::render_raw(frame, area, image, stub, decoder);
             // An MZ header that fails its checks (HDR-05).
             if let Some(inspection) = &image.inspection
                 && !(self.show_hex_message && !self.message.is_empty())
@@ -5458,7 +5471,7 @@ impl<S: ByteSource> Ui<S> {
                 let overlay = (dialog.page == AnalysisPage::Overview)
                     .then(|| dialog.selected.checked_sub(1))
                     .flatten();
-                super::dos_header::render_summary(frame, area, image, dos, overlay);
+                super::dos_header::render_summary(frame, area, image, dos, overlay, decoder);
                 return;
             }
         }
@@ -5466,7 +5479,7 @@ impl<S: ByteSource> Ui<S> {
             && let Some(image) = self.editor.executable()
             && image.format == BinaryFormat::Com
         {
-            super::dos_header::render_com(frame, area, image);
+            super::dos_header::render_com(frame, area, image, decoder);
             return;
         }
         if matches!(
@@ -5477,7 +5490,7 @@ impl<S: ByteSource> Ui<S> {
             .filter(|image| netware_header::is_netware(image))
         {
             let module = image.netware.as_ref();
-            netware_header::render(frame, area, image, module, self.editor.cursor());
+            netware_header::render(frame, area, image, module, self.editor.cursor(), decoder);
             match dialog.page {
                 AnalysisPage::NetwareFlags => netware_header::render_flags(frame, area, image),
                 AnalysisPage::NetwareLibraries => render_legacy_name_list(

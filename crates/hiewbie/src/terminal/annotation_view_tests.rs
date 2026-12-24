@@ -26,11 +26,8 @@ fn h22_fields_and_list_keep_the_measured_columns_on_resize() {
                 let cell = &field[(x, y)];
                 assert_eq!((cell.fg, cell.bg), (Color::White, Color::Cyan));
             }
+            // HIEW's prompts ignore F1 (FK-13).
             key(&mut app, KeyCode::F(1));
-            // HIEW's name prompt ignores F1 (FK-13); the comment has Help.
-            if kind == TextAnnotation::Comment {
-                key(&mut app, KeyCode::Esc);
-            }
             terminal.draw(|frame| app.render(frame)).unwrap();
             assert_eq!(
                 terminal.get_cursor_position().unwrap(),

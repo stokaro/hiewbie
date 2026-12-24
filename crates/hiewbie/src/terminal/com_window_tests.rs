@@ -37,14 +37,20 @@ fn com_window_takes_the_mz_frame_and_keys_at_80x25_and_100x35() {
         let x = 18 + (width - 80) / 2;
         let mut app = com(HELLO);
         let cells = screen_cells(&mut app, width, height);
-        // A 7-row panel centered where HIEW centers its 14-row MZ window.
-        let top = (height - 9) / 2;
+        // A 7-row panel and the decoder rows, centered where HIEW centers its
+        // 14-row MZ window.
+        let top = (height - 11) / 2;
         assert_eq!(
             text(&cells, x, top, 44),
             "╔══════════════ at 00000000 ═══════════════╗",
             "{width}x{height}"
         );
-        assert_eq!(text(&cells, x, top + 8, 2), "╚═");
+        assert_eq!(text(&cells, x, top + 8, 2), "╟─");
+        assert_eq!(
+            text(&cells, x, top + 9, 44),
+            "║ Decoder                x86-16 (built-in) ║"
+        );
+        assert_eq!(text(&cells, x, top + 10, 2), "╚═");
         assert_eq!(
             rows(&mut app, width, height),
             [

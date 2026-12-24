@@ -65,7 +65,7 @@ fn summary_names_machines_like_hiew() {
         let frame = screen(&mut ui, 80, 25);
         let row: String = frame
             .lines()
-            .nth(6)
+            .nth(5)
             .unwrap()
             .chars()
             .skip(5)

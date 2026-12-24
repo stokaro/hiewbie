@@ -74,7 +74,7 @@ fn patched(offset: usize, value: u32) -> Vec<u8> {
 /// The value cells of one header row at 80×25: frame column 23 onward.
 fn value(app: &mut Ui<MemorySource>, row: u16) -> String {
     let frame = screen_cells(app, 80, 25);
-    text(&frame, 42, 9 + row, 18).trim_end().to_owned()
+    text(&frame, 42, 8 + row, 18).trim_end().to_owned()
 }
 
 #[test]
@@ -90,6 +90,8 @@ fn macho_header_uses_the_hiew_frame_labels_and_values() {
         "  ║ Load commands size:  00000060/96       ║  ",
         "  ║ Flags:               00000000          ║  ",
         "  ║ Reserved:            00000000          ║  ",
+        "  ╟────────────────────────────────────────╢  ",
+        "  ║ Decoder:             x86-64 (built-in) ║  ",
         "  ╚════════════════════════════════════════╝  ",
         "                                              ",
     ];
@@ -103,14 +105,16 @@ fn macho_header_uses_the_hiew_frame_labels_and_values() {
         "  ║ Load commands count: 2                 ║  ",
         "  ║ Load commands size:  00000050/80       ║  ",
         "  ║ Flags:               00000000          ║  ",
+        "  ╟────────────────────────────────────────╢  ",
+        "  ║ Decoder:             x86-32 (built-in) ║  ",
         "  ╚════════════════════════════════════════╝  ",
         "                                              ",
     ];
     for (cpu, expected) in [(0x0100_0007, &header64[..]), (7, &header32[..])] {
         let original = images::main_entry(cpu, false);
         let mut app = header(&original);
-        // HIEW centers the 46-column panel; at 100×35 it moves to (27,12).
-        for (width, height, left, top) in [(80, 25, 17, 7), (100, 35, 27, 12)] {
+        // HIEW centers the 46-column panel; at 100×35 it moves to (27,11).
+        for (width, height, left, top) in [(80, 25, 17, 6), (100, 35, 27, 11)] {
             let frame = screen_cells(&mut app, width, height);
             for (row, line) in expected.iter().enumerate() {
                 let y = top + row as u16;
@@ -231,8 +235,8 @@ fn macho_flags_list_the_upper_and_lower_half_from_the_highest_bit() {
         "║                                 │ 00000001:NOUNDEFS               ║"
     );
     assert_eq!(text(&frame, 5, 14, 1), "╚");
-    assert_eq!(text(&frame, 19, 8, 2), "╔═");
-    assert_eq!(text(&frame, 21, 9, 6), "Magic:");
+    assert_eq!(text(&frame, 19, 7, 2), "╔═");
+    assert_eq!(text(&frame, 21, 8, 6), "Magic:");
     key(&mut app, KeyCode::Esc);
     assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
 }
@@ -316,7 +320,7 @@ fn ldcmd_lists_hiew_command_names_over_the_header() {
     assert_eq!(attributes(&frame, 32, 4, 16), [0x0f; 16]);
     assert_eq!(attributes(&frame, 32, 5, 16), [0x31; 16]);
     // The header stays visible on both sides of the list.
-    assert_eq!(text(&frame, 21, 9, 6), "Magic:");
+    assert_eq!(text(&frame, 21, 8, 6), "Magic:");
 
     key(&mut app, KeyCode::Down);
     let frame = screen_cells(&mut app, 80, 25);
@@ -391,13 +395,13 @@ fn section_and_segment_tables_open_over_the_header() {
     key(&mut app, KeyCode::F(6));
     assert_eq!(page(&app), Some((AnalysisPage::MachOSections, 0)));
     let frame = screen_cells(&mut app, 80, 25);
-    // HIEW leaves the header rows above and below the table in place.
-    assert_eq!(text(&frame, 19, 8, 3), "╔══");
-    assert_eq!(text(&frame, 19, 9, 13), "║ Magic:     ");
+    // As in HIEW, the header rows above and below the table stay in place.
+    assert_eq!(text(&frame, 19, 7, 3), "╔══");
+    assert_eq!(text(&frame, 19, 8, 13), "║ Magic:     ");
     assert_eq!(text(&frame, 5, 11, 4), "╔═  ");
     assert_eq!(text(&frame, 5, 14, 13), "╚═ Offset out");
-    assert_eq!(text(&frame, 19, 16, 12), "║ Reserved: ");
-    assert_eq!(text(&frame, 19, 17, 3), "╚══");
+    assert_eq!(text(&frame, 19, 17, 12), "║ Decoder:  ");
+    assert_eq!(text(&frame, 19, 18, 3), "╚══");
 
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(11));
@@ -406,8 +410,8 @@ fn section_and_segment_tables_open_over_the_header() {
         Some(AnalysisPage::MachOSegments)
     );
     let frame = screen_cells(&mut app, 80, 25);
-    assert_eq!(text(&frame, 19, 9, 13), "║ Magic:     ");
+    assert_eq!(text(&frame, 19, 8, 13), "║ Magic:     ");
     assert_eq!(text(&frame, 5, 13, 2), "╚═");
-    assert_eq!(text(&frame, 19, 15, 9), "║ Flags: ");
+    assert_eq!(text(&frame, 19, 15, 12), "║ Reserved: ");
     assert_unchanged(&mut app, &original);
 }

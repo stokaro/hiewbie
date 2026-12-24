@@ -56,7 +56,7 @@ fn gray_keys(app: &mut Ui<MemorySource>, keys: &[(KeyCode, &str)]) {
 
 /// The header window's rows at 80×25 and 100×35, with the frame position
 /// that the ELF header tests measured for HIEW.
-const SIZES: [(u16, u16, u16, u16); 2] = [(80, 25, 11, 3), (100, 35, 21, 8)];
+const SIZES: [(u16, u16, u16, u16); 2] = [(80, 25, 11, 1), (100, 35, 21, 7)];
 
 #[test]
 fn an_elf_with_another_header_version_keeps_its_tables_and_entry() {

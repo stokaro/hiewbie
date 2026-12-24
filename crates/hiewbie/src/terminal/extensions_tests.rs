@@ -4515,39 +4515,60 @@ fn the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column() {
 }
 
 #[test]
-fn the_header_windows_name_the_decoder_of_a_plugin() {
+fn the_header_windows_name_the_decoder() {
     use toy_machine_images as images;
 
-    for (image, code, row) in [
+    for (image, code, unavailable, plugin) in [
         (
             images::elf(images::MACHINE, 0),
             images::CODE_OFFSET,
+            "║ Decoder                             Unavailable    ║",
             "║ Decoder                            toy-machine.toy ║",
         ),
         (
             images::pe(images::MACHINE),
             images::PE_CODE_OFFSET,
+            "║ Decoder        Unavailable                                         ║",
             "║ Decoder        toy-machine.toy                                     ║",
         ),
         (
             images::macho(images::CPU_TYPE, 2),
             images::CODE_OFFSET,
+            "║ Decoder:             Unavailable       ║",
             "║ Decoder:             toy-machine.toy   ║",
         ),
     ] {
         let mut plain = ui(&image);
         key(&mut plain, KeyCode::F(8));
         let without = screen(&mut plain, 80, 25);
-        assert!(!without.contains("Decoder"), "{without}");
+        assert!(without.contains(unavailable), "{unavailable}: {without}");
 
         let mut ui = toy_machine(&image, code);
         ui.editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
         key(&mut ui, KeyCode::F(8));
         let header = screen(&mut ui, 80, 25);
-        assert!(header.contains(row), "{row}: {header}");
-        // One row more than without the plugin.
-        let rows = |screen: &str| screen.lines().filter(|line| line.contains('║')).count();
-        assert_eq!(rows(&header), rows(&without) + 1, "{header}");
+        assert!(header.contains(plugin), "{plugin}: {header}");
+        // The plugin changes only this row of the window.
+        let window = |screen: &str| {
+            screen
+                .lines()
+                .filter_map(|line| {
+                    let start = line.find(['║', '╟'])?;
+                    let end = line.rfind(['║', '╢'])?;
+                    Some(line[start..end].to_owned())
+                })
+                .filter(|line| !line.contains("Decoder"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(window(&header), window(&without));
+        assert!(window(&header).last().unwrap().starts_with('╟'));
+        // A choice in the Decoder window shows here too.
+        ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::Thumb)));
+        let header = screen(&mut ui, 80, 25);
+        assert!(
+            line_with(&header, "Decoder").contains("Thumb (built-in)"),
+            "{header}"
+        );
     }
 }
 

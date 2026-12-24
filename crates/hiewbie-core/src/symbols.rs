@@ -584,7 +584,8 @@ pub(crate) fn inspect_pe_import_spans<S: ByteSource>(
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct CodeExport {
     pub name: String,
-    pub ordinal: u64,
+    /// False when the name is only `#` and the ordinal.
+    pub named: bool,
     /// True when no executable section holds the address.
     pub data: bool,
 }

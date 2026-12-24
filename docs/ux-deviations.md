@@ -570,14 +570,15 @@ same cell. Approval covers F1 Help from Goto. The regression is
 
 ### H01-04
 
-**Pending** in [#1172](https://github.com/stokaro/hiewbie/issues/1172). Open a
-file of 10007 bytes in Hex, press Ctrl+F5 and enter `1000`, then press F5 and
-enter `50%`. HIEW 8.63 takes half of the file length, 138Bh, as a displayed
-address and goes to file offset 38Bh. With the same Base it answers `20%` with
-`Jump out of file`. The proposal goes to file offset 138Bh, the middle of the
-file, so a percentage means the same with and without a Base. `+10%` and `-10%`
-count from the cursor in both. Until the decision hiewbie follows HIEW
-([`a_goto_percentage_is_a_displayed_address_with_a_base`](../crates/hiewbie-core/src/tests.rs)).
+**Approved by the owner on 2026-12-24.** For
+[#1172](https://github.com/stokaro/hiewbie/issues/1172), open a file of 10007
+bytes in Hex, press Ctrl+F5 and enter `1000`, then press F5 and enter `50%`.
+HIEW 8.63 takes half of the file length, 138Bh, as a displayed address and goes
+to file offset 38Bh. With the same Base it answers `20%` with `Jump out of
+file`. Hiewbie goes to file offset 138Bh, the middle of the file, so a
+percentage means the same with and without a Base. `+10%` and `-10%` count from
+the cursor in both. The regression is
+[`a_goto_percentage_is_a_share_of_the_file_with_a_base`](../crates/hiewbie-core/src/tests.rs).
 
 ## FK function-key sweep
 
@@ -1335,11 +1336,12 @@ Color, availability and command labels remain separate decisions.
 
 ## CUR-01
 
-**Pending** in [#1224](https://github.com/stokaro/hiewbie/issues/1224). Press
-F5 and then Insert in the Windows console, in Windows Terminal and in another
-terminal. HIEW 8.63 draws a cursor of 12% of the cell in overwrite mode and of
-90% in insert mode, and has no setting for the two heights. Hiewbie draws the
-same heights in the Windows console.
+**Approved by the owner on 2026-12-24.** For
+[#1224](https://github.com/stokaro/hiewbie/issues/1224), press F5 and then
+Insert, or Ctrl+T on a keyboard without that key, in the Windows console, in
+Windows Terminal and in another terminal. HIEW 8.63 draws a cursor of 12% of
+the cell in overwrite mode and of 90% in insert mode, and has no setting for
+the two heights. Hiewbie draws the same heights in the Windows console.
 
 - A terminal without a cursor height, Windows Terminal included, gets a steady
   underline for overwrite and a steady block for insert mode.
@@ -1582,6 +1584,16 @@ stays on its instruction until the new line holds one.
 [`moving_the_start_skips_comments_and_stops_at_the_ends`](../crates/hiewbie-core/src/transform/tests.rs)
 check it.
 
+## CRY-02
+
+**Pending** from [#1258](https://github.com/stokaro/hiewbie/issues/1258). A Mac
+keyboard has no Insert key.
+Open Crypt in edit with Ctrl+F7 and press Ctrl+B in the program list. HIEW 8.63
+does nothing. Hiewbie adds an empty line after the selected one, as Insert does.
+Ctrl+B already stands in for Insert in Hex edit, in a block transfer and in Read
+block. Help shows `Ctrl-B / Insert` on macOS and `Insert / Ctrl-B` elsewhere.
+`insert_adds_an_empty_line_and_enter_closes_its_field` checks both keys.
+
 ## DEC-01
 
 **Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=decoder@1`, such as
@@ -1600,25 +1612,33 @@ extension's name on the right, and Help names the engine as an extension.
 
 ## DEC-02
 
-**Pending** in [#964](https://github.com/stokaro/hiewbie/issues/964). Load an
-HXE plugin with `contributes=decoder@2` and `machine=` lines, open an ELF, PE,
-TE or Mach-O file with one of its machine values and press F8. HIEW 8.63 has no
-decoders from extensions. The proposal keeps HIEW's header windows and adds one row at the end, `Decoder`
-with `<plugin>.<decoder>`, in the label and value columns of that window. In
-the PE summary the row crosses both columns as the Overlay row does. The row
-exists only while a loaded plugin decodes the file, so other files show HIEW's
-window as before. In the Decoder window CPU reads `auto, <profile name>` while
-the header selects the profile.
-[`the_header_windows_name_the_decoder_of_a_plugin`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+**Approved by the owner on 2026-12-24** for
+[#964](https://github.com/stokaro/hiewbie/issues/964) and
+[#1259](https://github.com/stokaro/hiewbie/issues/1259). Open a file with an
+executable header and press F8. HIEW 8.63 shows only the values of the header
+and has no decoders from extensions. Hiewbie adds a rule across the frame and
+one more row below it, `Decoder`, to the header window of each format:
+
+- `<plugin>.<decoder>`, such as `riscv.riscv`, for a decoder of a plugin
+- the built-in decoder, such as `x86-64 (built-in)` or `Thumb (built-in)`
+- `Unavailable` when no loaded decoder reads the code
+
+The row names the decoder that Code uses, so it follows a choice in the Decoder
+window. The rule separates it from the header, because the decoder belongs to
+hiewbie and not to the file. The DOS stub window of a newer executable and the
+windows of format plugins do not have the row. When the terminal is too low for
+both, the rows of the header stay. In the Decoder window CPU reads
+`auto, <profile name>` while the header selects the profile.
+[`the_header_windows_name_the_decoder`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 and
 [`the_decoder_window_shows_the_profile_that_the_header_selected`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 check it.
 
 ## DEC-03
 
-**Pending** in [#964](https://github.com/stokaro/hiewbie/issues/964). Open the
+**Approved by the owner on 2026-12-24** for [#964](https://github.com/stokaro/hiewbie/issues/964). Open the
 same file in Code at a branch with a delay slot. HIEW 8.63 decodes no
-architecture with delay slots. The proposal adds ` ; delay slot` after the
+architecture with delay slots. Hiewbie adds ` ; delay slot` after the
 instruction, in the comment color, and changes neither the order of the rows
 nor their indentation. The right edge may cut the comment, as it cuts a long
 instruction. An instruction of more than 15 bytes widens the opcode column when
@@ -1627,6 +1647,10 @@ the column shows all bytes, and at least 30 cells stay for the text.
 and
 [`the_bytes_of_a_long_instruction_stay_reachable_in_a_narrow_column`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 check it at 80×25 and 100×35.
+
+The owner also asked for `; delay slot (conditional)` where the slot runs only
+when the branch is taken, as after a MIPS branch-likely instruction or a SPARC
+branch with the annul bit. Hiewbie does not show it yet ([#1248](https://github.com/stokaro/hiewbie/issues/1248)).
 
 ## DEC-04
 
@@ -1646,10 +1670,10 @@ checks it at 80×25 and 100×35, with file offsets and with a name.
 
 ## DEC-05
 
-**Pending** in [#967](https://github.com/stokaro/hiewbie/issues/967). Load the
+**Approved by the owner on 2026-12-24** for [#967](https://github.com/stokaro/hiewbie/issues/967). Load the
 [`riscv` plugin](../plugins/riscv/README.md) and open an ELF, PE or TE file for
 RISC-V, or raw RISC-V code, in Code. HIEW 8.63 has no RISC-V decoder and shows
-such code as x86. The proposal shows RISC-V instructions in the syntax of GNU
+such code as x86. Hiewbie shows RISC-V instructions in the syntax of GNU
 objdump, with the decoder and the profile chosen from the header. Without the
 plugin nothing changes.
 [`a_riscv_header_selects_the_profile`](../crates/hiewbie-plugin/src/tests/isa.rs)
@@ -1657,9 +1681,9 @@ checks it.
 
 ## DEC-06
 
-**Pending** in [#965](https://github.com/stokaro/hiewbie/issues/965). Load the
+**Approved by the owner on 2026-12-24** for [#965](https://github.com/stokaro/hiewbie/issues/965). Load the
 [`mips` plugin](../plugins/mips/README.md) and open an ELF or PE file for MIPS
-in Code. HIEW 8.63 has no MIPS decoder and shows such code as x86. The proposal
+in Code. HIEW 8.63 has no MIPS decoder and shows such code as x86. Hiewbie
 shows MIPS instructions in the syntax of GNU objdump, with the decoder, the
 profile and the byte order from the header. A branch, an entry point or a
 symbol of MIPS16e or microMIPS code switches the decoder and Backspace switches
@@ -1670,10 +1694,10 @@ checks it at 80×25 and 100×35.
 
 ## DEC-07
 
-**Pending** in [#966](https://github.com/stokaro/hiewbie/issues/966). Load the
+**Approved by the owner on 2026-12-24** for [#966](https://github.com/stokaro/hiewbie/issues/966). Load the
 [`ppc` plugin](../plugins/ppc/README.md) and open an ELF, PE or Mach-O file for
 PowerPC in Code. HIEW 8.63 has no PowerPC decoder and shows such code as x86.
-The proposal shows PowerPC instructions in the syntax of GNU objdump, with the
+Hiewbie shows PowerPC instructions in the syntax of GNU objdump, with the
 profile and the byte order from the header. Without the plugin the
 instructions do not change. In a 64-bit file Entry (F8 F5 in HIEW) and a
 symbol that lead to a function descriptor switch from Code to Hex, because a
@@ -1683,11 +1707,16 @@ checks the rows at 80×25 and 100×35, and
 [`powerpc64_function_descriptors_open_in_hex`](../crates/hiewbie-core/src/symbols/elf_tests.rs)
 the descriptors.
 
+The owner decided that Entry in Code follows the descriptor to the code, and
+that only Hex opens the descriptor itself. A descriptor that cannot be resolved
+opens in Hex with the reason. Hiewbie still opens every descriptor in Hex
+([#1251](https://github.com/stokaro/hiewbie/issues/1251)).
+
 ## DEC-08
 
-**Pending** in [#968](https://github.com/stokaro/hiewbie/issues/968). Load the
+**Approved by the owner on 2026-12-24** for [#968](https://github.com/stokaro/hiewbie/issues/968). Load the
 [`loongarch` plugin](../plugins/loongarch/README.md) and open an ELF, PE or TE
-file for LoongArch in Code. HIEW 8.63 has no LoongArch decoder. The proposal
+file for LoongArch in Code. HIEW 8.63 has no LoongArch decoder. Hiewbie
 shows LoongArch instructions in the syntax of GNU objdump, with the profile
 from the header. Without the plugin nothing changes.
 [`loongarch_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
@@ -1695,9 +1724,9 @@ checks it at 80×25 and 100×35.
 
 ## DEC-09
 
-**Pending** in [#969](https://github.com/stokaro/hiewbie/issues/969). Load the
+**Approved by the owner on 2026-12-24** for [#969](https://github.com/stokaro/hiewbie/issues/969). Load the
 [`sparc` plugin](../plugins/sparc/README.md) and open an ELF or Mach-O file for
-SPARC in Code. HIEW 8.63 has no SPARC decoder. The proposal shows SPARC
+SPARC in Code. HIEW 8.63 has no SPARC decoder. Hiewbie shows SPARC
 instructions in the syntax of GNU objdump, with the profile from the header and
 a mark on each delay slot that the processor can execute. Without the plugin
 nothing changes.
@@ -1706,9 +1735,9 @@ checks it at 80×25 and 100×35.
 
 ## DEC-10
 
-**Pending** in [#970](https://github.com/stokaro/hiewbie/issues/970). Load the
+**Approved by the owner on 2026-12-24** for [#970](https://github.com/stokaro/hiewbie/issues/970). Load the
 [`s390` plugin](../plugins/s390/README.md) and open an ELF file for S/390 in
-Code. HIEW 8.63 has no S/390 decoder. The proposal shows ESA/390 and
+Code. HIEW 8.63 has no S/390 decoder. Hiewbie shows ESA/390 and
 z/Architecture instructions in the syntax of GNU objdump, with the profile from
 the header. Without the plugin nothing changes.
 [`s390_code_shows_three_instruction_lengths_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
@@ -1716,9 +1745,9 @@ checks it at 80×25 and 100×35.
 
 ## DEC-11
 
-**Pending** in [#971](https://github.com/stokaro/hiewbie/issues/971). Load the
+**Approved by the owner on 2026-12-24** for [#971](https://github.com/stokaro/hiewbie/issues/971). Load the
 [`ebpf` plugin](../plugins/ebpf/README.md) and open an ELF file with eBPF
-programs in Code. HIEW 8.63 has no eBPF decoder. The proposal shows eBPF
+programs in Code. HIEW 8.63 has no eBPF decoder. Hiewbie shows eBPF
 instructions in the syntax of llvm-objdump, with the byte order from the header.
 
 It also adds keys in object files. HIEW 8.63 marks every x86 and ARM branch of
@@ -1731,11 +1760,16 @@ section and no relocation changes the instruction. The other branches keep
 [`ebpf_code_follows_jumps_and_calls_in_images_and_object_files`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+The owner decided that keys in object files are for every decoder, x86 and ARM
+included, and that relocations give the target. An external symbol shows its
+name without a key. A target that is unknown or outside the file keeps `--X`.
+Hiewbie does not do this for x86 and ARM yet ([#1249](https://github.com/stokaro/hiewbie/issues/1249)).
+
 ## DEC-12
 
-**Pending** in [#972](https://github.com/stokaro/hiewbie/issues/972). Load the
+**Approved by the owner on 2026-12-24** for [#972](https://github.com/stokaro/hiewbie/issues/972). Load the
 [`alpha` plugin](../plugins/alpha/README.md) and open an ELF or PE file for DEC
-Alpha in Code. HIEW 8.63 has no Alpha decoder. The proposal shows Alpha
+Alpha in Code. HIEW 8.63 has no Alpha decoder. Hiewbie shows Alpha
 instructions in the syntax of GNU objdump, with the profile of the newest
 processor. Without the plugin nothing changes.
 [`alpha_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
@@ -1743,9 +1777,9 @@ checks it at 80×25 and 100×35.
 
 ## DEC-13
 
-**Pending** in [#973](https://github.com/stokaro/hiewbie/issues/973). Load the
+**Approved by the owner on 2026-12-24** for [#973](https://github.com/stokaro/hiewbie/issues/973). Load the
 [`superh` plugin](../plugins/superh/README.md) and open an ELF or PE file for
-SuperH in Code. HIEW 8.63 has no SuperH decoder. The proposal shows SuperH
+SuperH in Code. HIEW 8.63 has no SuperH decoder. Hiewbie shows SuperH
 instructions in the syntax of GNU objdump, with the processor of the header and
 a mark on each delay slot. Without the plugin nothing changes.
 [`superh_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
@@ -1753,9 +1787,9 @@ checks it at 80×25 and 100×35.
 
 ## DEC-14
 
-**Pending** in [#974](https://github.com/stokaro/hiewbie/issues/974). Load the
+**Approved by the owner on 2026-12-24** for [#974](https://github.com/stokaro/hiewbie/issues/974). Load the
 [`ebc` plugin](../plugins/ebc/README.md) and open a PE or TE image with EFI Byte
-Code in Code. HIEW 8.63 has no decoder for it. The proposal shows the
+Code in Code. HIEW 8.63 has no decoder for it. Hiewbie shows the
 instructions in the syntax of the UEFI Specification, with the letter `a` for an
 absolute jump as well as for an absolute call. Without the plugin nothing
 changes.
@@ -1764,17 +1798,49 @@ checks it at 80×25 and 100×35.
 
 ## DEC-15
 
-**Pending** in [#914](https://github.com/stokaro/hiewbie/issues/914). The owner
+**Approved by the owner on 2026-12-24** for [#914](https://github.com/stokaro/hiewbie/issues/914). The owner
 approved IA-64 decoding itself in [H21-11](#h21-11); this entry is about the
 form of its rows. Load the [`ia64` plugin](../plugins/ia64/README.md) and open
-an ELF, PE or TE file for IA-64 in Code. HIEW 8.63 has no decoder for it. The
-proposal shows a row for each slot of a bundle, at the bundle's offsets 0, 6 and
+an ELF, PE or TE file for IA-64 in Code. HIEW 8.63 has no decoder for it. Hiewbie
+shows a row for each slot of a bundle, at the bundle's offsets 0, 6 and
 12, in the syntax of GNU objdump. The unit of the slot is in front, as in
 `M ld8 r14=[r12],8`, and `;;` at the end is a stop. In a PE or TE image, Entry
 opens the function descriptor in Hex, as it does for PowerPC
 ([DEC-07](#dec-07)).
 [`ia64_code_shows_a_row_for_each_slot_and_follows_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
+
+The owner approved a row for each instruction and asked for a visible bundle:
+only its first row has an address, the bundles are apart, and the bytes do not
+look as if they belonged to one instruction. The offsets 6 and 12 are not
+addresses of instructions. Hiewbie still shows them ([#1250](https://github.com/stokaro/hiewbie/issues/1250)).
+
+## DEC-16
+
+**Approved by the owner on 2026-12-24** for [#1170](https://github.com/stokaro/hiewbie/issues/1170).
+Press Home or End in Code. HIEW 8.63 does nothing there. In hiewbie Home puts
+the cursor on the first instruction of the screen and End on the last one. The
+screen does not scroll. Ctrl+Home and Ctrl+End go to the start and the end of
+the file, and Page Up and Page Down turn the page, as in Text and Hex. `/`
+puts the current instruction on the first row.
+[`home_and_end_in_code_stay_on_the_screen`](../crates/hiewbie/src/terminal/tests.rs)
+checks it.
+
+## DEC-17
+
+The owner decided the entries of this section on 2026-12-24 for [#1177](https://github.com/stokaro/hiewbie/issues/1177),
+for every architecture. HIEW 8.63 differs in each of them.
+
+| Case | HIEW 8.63 | Decision | State |
+| --- | --- | --- | --- |
+| Bytes that are not an instruction | `#UD` | `#UD` when the architecture forbids it, `#UNK` when the decoder does not know it, `#TRUNC` when bytes are missing | [#1246](https://github.com/stokaro/hiewbie/issues/1246) |
+| Columns at 80 cells | Fixed, without room for some keys | Fixed for a terminal width, with room for a key; cut bytes end with `…` | [#1247](https://github.com/stokaro/hiewbie/issues/1247) |
+| Call through memory, call of an import | No key | A key to the cell with the address, with its own mark | The key is there, the mark is [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
+| Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file | Done; its place in the row is [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
+| x64 operand with file offsets | Offset of the instruction plus the displacement | File offset of the data, or the virtual address with `VA` | [#1253](https://github.com/stokaro/hiewbie/issues/1253) |
+| Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | The name is accepted; the rest is [#1254](https://github.com/stokaro/hiewbie/issues/1254) |
+| Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | [#1255](https://github.com/stokaro/hiewbie/issues/1255) |
+| Several export names for one address | The last name in the table, or the name of another function | The first name in lexical order | Done |
 
 ## EXT-01
 

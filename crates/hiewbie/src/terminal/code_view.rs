@@ -47,6 +47,8 @@ struct InstructionLayout {
 
 #[derive(Default)]
 pub(super) struct CodeViewport {
+    /// The first and the last row on the screen, for Home and End.
+    pub ends: Option<(FileOffset, FileOffset)>,
     pub next_top: Option<FileOffset>,
     pub end: u64,
     pub selected_line: usize,
@@ -550,6 +552,10 @@ impl<S: ByteSource> Ui<S> {
             set_body_caret(frame, body, x, y);
         }
         self.code_viewport = CodeViewport {
+            ends: rows
+                .first()
+                .zip(rows.last())
+                .map(|(first, last)| (first.offset, last.offset)),
             next_top: rows.get(1).map(|row| row.offset),
             end,
             selected_line: rows

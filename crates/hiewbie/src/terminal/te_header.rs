@@ -13,9 +13,9 @@ use ratatui::style::Color;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::header_cells::{Cell, DECODER, INVALID, cell, decoder_value};
+use super::header_cells::{Cell, DecoderColumn, HeaderWindow, INVALID, cell};
 use super::pe_header;
-use super::render::{FOCUSED_ROW, HEADER, PANEL, dialog_surface_with_dimmed_shadow};
+use super::render::{FOCUSED_ROW, HEADER, PANEL};
 
 /// The TE header window is a 49-column frame inside a 53-column panel.
 const HEADER_WIDTH: u16 = 53;
@@ -227,28 +227,20 @@ fn header_rows(image: &Executable) -> Vec<HeaderRow> {
 
 /// HIEW 8.63's TE header window, in the same dimmed-shadow surface as the PE
 /// summary.
-pub(super) fn render_header(
-    frame: &mut Frame<'_>,
-    area: Rect,
-    image: &Executable,
-    decoder: Option<&str>,
-) {
-    let mut rows = header_rows(image);
-    // Values end in one column here, so only a long name starts earlier.
-    let end = LABEL_WIDTH + VALUE_WIDTH;
-    let decoder = decoder.map(|decoder| decoder_value(decoder, LABEL_WIDTH, end));
-    if let Some((value, _)) = &decoder {
-        rows.push((DECODER, value.clone(), false));
+pub(super) fn render_header(frame: &mut Frame<'_>, area: Rect, image: &Executable, decoder: &str) {
+    let rows = header_rows(image);
+    let body = HeaderWindow {
+        width: HEADER_WIDTH,
+        rows: rows.len() as u16,
+        title: Line::default(),
+        label: "Decoder",
+        decoder,
+        column: DecoderColumn::End((1 + LABEL_WIDTH + VALUE_WIDTH) as u16),
     }
-    let height = u16::try_from(rows.len())
-        .unwrap_or(u16::MAX)
-        .saturating_add(4);
-    let body = dialog_surface_with_dimmed_shadow(frame, area, HEADER_WIDTH, height, "", PANEL);
+    .render(frame, area);
     for ((label, value, invalid), y) in rows.into_iter().zip(body.y..body.bottom()) {
         let width = if label.ends_with("directory") {
             DIRECTORY_LABEL_WIDTH
-        } else if let Some((_, column)) = decoder.as_ref().filter(|_| label == DECODER) {
-            *column
         } else {
             LABEL_WIDTH
         };

@@ -84,7 +84,12 @@ fn a_truncated_pe_opens_the_pe_window_with_the_missing_bytes_marked() {
     for truncated in with_both_stubs(fixture) {
         let mut app = pe_window(&truncated);
         assert_eq!(page(&app), Some((AnalysisPage::Overview, 0)));
-        for (width, height, left, top) in [(80, 25, 5, 5), (100, 35, 15, 10)] {
+        // Without a checked PE image, Code reads a valid DOS stub as x86-16.
+        let decoder = match app.editor.executable() {
+            Some(_) => "x86-16 (built-in)",
+            None => "Unavailable",
+        };
+        for (width, height, left, top) in [(80, 25, 5, 4), (100, 35, 15, 9)] {
             let frame = screen_cells(&mut app, width, height);
             let row = |index: u16| text(&frame, left, top + 1 + index, 70);
             assert_eq!(
@@ -118,7 +123,9 @@ fn a_truncated_pe_opens_the_pe_window_with_the_missing_bytes_marked() {
                 row(13),
                 "║ Overlay        ????????[????????]                                  ║"
             );
-            assert_eq!(row(14), format!("╚{}╝", "═".repeat(68)));
+            assert_eq!(row(14), format!("╟{}╢", "─".repeat(68)));
+            assert_eq!(row(15), format!("║ Decoder        {decoder:<51} ║"));
+            assert_eq!(row(16), format!("╚{}╝", "═".repeat(68)));
             // No stored value fails a check, so all keep the window's colors.
             for (x, y) in [
                 (left + 32, top + 8),
@@ -193,7 +200,7 @@ fn a_pe_section_table_past_the_end_lists_the_stored_rows() {
         let mut app = pe_window(&table);
         // The data of .text starts past the end of the file, and the third
         // header is not stored: the overlay is not known, and red (HDR-07).
-        for (width, height, left, top) in [(80, 25, 5, 5), (100, 35, 15, 10)] {
+        for (width, height, left, top) in [(80, 25, 5, 4), (100, 35, 15, 9)] {
             let frame = screen_cells(&mut app, width, height);
             assert_eq!(
                 text(&frame, left, top + 14, 70),
@@ -299,7 +306,7 @@ fn a_pe_image_range_past_4_gib_marks_the_base_and_keeps_the_entry() {
     fixture[0x96..0x98].copy_from_slice(&0x0102_u16.to_le_bytes());
     for base in with_both_stubs(fixture) {
         let mut app = pe_window(&base);
-        for (width, height, left, top) in [(80, 25, 5, 5), (100, 35, 15, 10)] {
+        for (width, height, left, top) in [(80, 25, 5, 4), (100, 35, 15, 9)] {
             let frame = screen_cells(&mut app, width, height);
             assert_eq!(
                 text(&frame, left, top + 10, 70),

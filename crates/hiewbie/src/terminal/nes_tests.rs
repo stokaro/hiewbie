@@ -434,7 +434,7 @@ fn nes_entry_preserves_mode_and_hex_enter_decodes_the_same_byte() {
 }
 
 #[test]
-fn nes_entry_on_the_first_decode_page_keeps_it_until_home() {
+fn nes_entry_on_the_first_decode_page_keeps_it_until_resync() {
     let mut image = nes_images::homebrew();
     image[0x800c..0x800e].copy_from_slice(&0x8000u16.to_le_bytes());
     image[0x10..0x14].copy_from_slice(&[0x78, 0xd8, 0xa2, 0x40]);
@@ -456,7 +456,8 @@ fn nes_entry_on_the_first_decode_page_keeps_it_until_home() {
         assert_eq!(app.editor.cursor().get(), 0x10);
         assert_eq!(app.top, 0);
         assert!(code.contains("LDX         #$40") && code.contains("NES header"));
-        key(&mut app, KeyCode::Home);
+        // `/` puts the current instruction on the first row.
+        key(&mut app, KeyCode::Char('/'));
         let aligned = screen(&mut app, width, height);
         assert_eq!(app.editor.cursor().get(), 0x10);
         assert_eq!(app.top, 0x10);

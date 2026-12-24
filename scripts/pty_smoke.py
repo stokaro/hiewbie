@@ -11670,7 +11670,7 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         session.send(
             F8,
             "Retry executable inspection and open the ELF header",
-            expect_output=b"ELF",
+            expect_output=b"File class",
             action_seconds=5.0,
         )
         session.send(

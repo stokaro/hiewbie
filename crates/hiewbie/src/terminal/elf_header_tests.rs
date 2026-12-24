@@ -1,7 +1,8 @@
 //! HIEW 8.63 cells of the ELF header window (#957).
 //!
 //! The expected cells are the ones the licensed Windows console build drew for
-//! the same generated files at 80×25 and 100×35;
+//! the same generated files at 80×25 and 100×35, higher by the space of
+//! the decoder row that hiewbie adds (DEC-02);
 //! `docs/evidence/hiew-8.63-windows-elf-header.json` records the probes.
 
 use ratatui::buffer::Buffer;
@@ -30,7 +31,7 @@ fn patched(bits: u8, offset: usize, value: u16) -> Vec<u8> {
 /// The value cells of one header row at 80×25: frame column 38 onward.
 fn value(app: &mut Ui<MemorySource>, row: u16) -> String {
     let frame = screen_cells(app, 80, 25);
-    text(&frame, 51, 5 + row, 14).trim_end().to_owned()
+    text(&frame, 51, 3 + row, 14).trim_end().to_owned()
 }
 
 #[test]
@@ -54,6 +55,8 @@ fn elf_header_uses_the_hiew_frame_labels_and_values() {
         "  ║         entry count                 10             ║  ",
         "  ║ Size of header                      64             ║  ",
         "  ║ String table index                  6              ║  ",
+        "  ╟────────────────────────────────────────────────────╢  ",
+        "  ║ Decoder                          x86-64 (built-in) ║  ",
         "  ╚════════════════════════════════════════════════════╝  ",
     ];
     let object32 = [
@@ -75,13 +78,15 @@ fn elf_header_uses_the_hiew_frame_labels_and_values() {
         "  ║         entry count                 10             ║  ",
         "  ║ Size of header                      52             ║  ",
         "  ║ String table index                  6              ║  ",
+        "  ╟────────────────────────────────────────────────────╢  ",
+        "  ║ Decoder                          x86-32 (built-in) ║  ",
         "  ╚════════════════════════════════════════════════════╝  ",
     ];
     for (bits, kind, expected) in [(64, 2, &linked64), (32, 1, &object32)] {
         let original = images::elf(bits, false, kind);
         let mut app = header(&original);
-        // HIEW centers the 58-column panel; at 100×35 it moves to (21,8).
-        for (width, height, left, top) in [(80, 25, 11, 3), (100, 35, 21, 8)] {
+        // HIEW centers the 58-column panel; at 100×35 it moves to (21,7).
+        for (width, height, left, top) in [(80, 25, 11, 1), (100, 35, 21, 7)] {
             let frame = screen_cells(&mut app, width, height);
             for (row, line) in expected.iter().enumerate() {
                 let y = top + row as u16;
@@ -173,7 +178,7 @@ fn elf_unusual_version_rows_show_the_stored_bytes_and_keep_the_checked_image() {
         let image = app.editor.executable().unwrap();
         assert!(image.inspection.is_none());
         assert!(!image.elf_programs().is_empty());
-        for (width, height, left, top) in [(80, 25, 11, 3), (100, 35, 21, 8)] {
+        for (width, height, left, top) in [(80, 25, 11, 1), (100, 35, 21, 7)] {
             let frame = screen_cells(&mut app, width, height);
             assert_eq!(
                 text(&frame, left, top + 4, 58),
@@ -354,16 +359,16 @@ fn elf_tables_open_over_the_header() {
         );
         let frame = screen_cells(&mut app, 80, 25);
         // HIEW leaves the header's top row, with its [x], above the table.
-        assert_eq!(text(&frame, 66, 3, 3), "[x]", "F{open}");
-        assert_eq!(frame[(20, 3)].bg, Color::Gray, "F{open}");
+        assert_eq!(text(&frame, 66, 1, 3), "[x]", "F{open}");
+        assert_eq!(frame[(20, 1)].bg, Color::Gray, "F{open}");
         assert_eq!(text(&frame, left, top, 1), "╔", "F{open}");
         if open == 7 {
             // The library list is narrower; the header rows show on both sides.
-            assert_eq!(text(&frame, 13, 5, 10), "║ File cla");
+            assert_eq!(text(&frame, 13, 3, 10), "║ File cla");
         }
         key(&mut app, KeyCode::Esc);
         assert_eq!(
-            text(&screen_cells(&mut app, 80, 25), 15, 5, 10),
+            text(&screen_cells(&mut app, 80, 25), 15, 3, 10),
             "File class"
         );
         assert_unchanged(&mut app, &original);

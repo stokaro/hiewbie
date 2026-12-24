@@ -453,7 +453,9 @@ impl Panel {
                 let text = self.lines.get(self.selected).cloned().unwrap_or_default();
                 self.open_field(&text, false);
             }
-            (KeyCode::Insert, KeyModifiers::NONE) => self.insert_line(),
+            // Ctrl+B stands in for the Insert key that a Mac keyboard lacks.
+            (KeyCode::Insert, KeyModifiers::NONE)
+            | (KeyCode::Char('b' | 'B'), KeyModifiers::CONTROL) => self.insert_line(),
             (KeyCode::Delete, KeyModifiers::NONE) => {
                 if self.selected < self.lines.len() {
                     self.lines.remove(self.selected);
