@@ -3589,6 +3589,7 @@ command line show the text of the plugin.
 | [`alpha`](../plugins/alpha/README.md) | DEC Alpha 21064 to 21264A |
 | [`ebc`](../plugins/ebc/README.md) | EFI Byte Code, virtual machine 1.0 |
 | [`ebpf`](../plugins/ebpf/README.md) | eBPF versions 1 to 4 |
+| [`gameboy`](../plugins/gameboy/README.md) | Sharp SM83 of the Game Boy and Game Boy Color |
 | [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
 | [`mos6502`](../plugins/mos6502/README.md) | 6502, 6507, 6510, 65C02, R65C02 and W65C02S |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
@@ -3602,6 +3603,13 @@ No header names a processor of the 6502 family, so its decoder never starts by
 itself. Choose `mos6502.mos6502` in Ctrl+A, the processor with C and the address
 of the first byte with F4. Without a terminal, use `--contribution decoder` with
 `--base` and `--cpu`. A target outside the 64 KiB or outside the file has no key.
+
+A Game Boy cartridge has a header, so Code uses `gameboy.sm83` with the addresses of
+the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the bank at
+4000h with F8, F6, with Shift+F8 or with `analysis.select-bank`; without a selection
+a call to 4000h to 7FFFh has no key. For a dump without a header choose
+`gameboy.sm83` in Ctrl+A and set the address of the first byte with F4, or use
+`--contribution decoder` with `--base`. The decoder has no CPU profiles.
 
 IA-64 packs three instructions into a bundle of 16 bytes with one address. Code
 shows the address in the first row of the bundle and joins its rows with a
@@ -5518,6 +5526,10 @@ F9 or F12 opens profile assets and F10 lists the cartridge records. The index
 of the plugin is under F1, /. Commands with a format condition
 check the current document signature when you open the list and again
 when you invoke the command.
+
+For a Game Boy or Game Boy Color cartridge, install or load the
+[Game Boy plugin](../plugins/gameboy/README.md). F8 then shows the header with its
+checksums, F5 goes to the entry and F6 lists the banks.
 
 F8 in Hex and Decode shows the header of an executable. For another file it can open
 an extension that knows the format. The manifest names the files by their bytes:

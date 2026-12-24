@@ -6432,6 +6432,10 @@ mod elf_compression_fixture;
 mod linear_fixture;
 
 #[cfg(test)]
+#[path = "../../../tests/fixtures/gameboy_images.rs"]
+mod gameboy_images;
+
+#[cfg(test)]
 #[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
 #[path = "../../../tests/fixtures/isa_images.rs"]
 mod isa_images;
@@ -6679,6 +6683,55 @@ mod tests {
             .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
             .collect();
         for expected in ["JSR $0806", "BNE $0803", "NOP", "BRA $0800"] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_decodes_a_game_boy_cartridge_through_the_selected_bank() {
+        use super::gameboy_images;
+        const GAMEBOY: &[u8] = include_bytes!("../../../plugins/gameboy/gameboy.hxe");
+        let mut session = Session::new(MemorySource::new(gameboy_images::cartridge(1, 4)));
+        let goto = |session: &mut Session<MemorySource>, input: &str| {
+            session.request(Request::Goto {
+                input: input.into(),
+            });
+            session.frame()
+        };
+        let choose = r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"gameboy.sm83"}}"#;
+        request(&mut session, choose);
+        assert!(session.frame().request_failed);
+        session.register_extension(GAMEBOY);
+        request(&mut session, choose);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+
+        let frame = goto(&mut session, ".4000");
+        assert!(frame.request_failed);
+        assert!(
+            frame.status.contains("has no file bytes"),
+            "{}",
+            frame.status
+        );
+        let bank =
+            r#"{"action":"named","id":"analysis.select-bank","arguments":{"slot":0,"bank":3}}"#;
+        request(&mut session, bank);
+        let frame = goto(&mut session, ".4000");
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.cursor, "000000000000C000");
+
+        goto(&mut session, ".150");
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let text: Vec<String> = session
+            .frame()
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in ["CALL $4000", "LDH ($FF44),A", "LD (HL+),A", "SWAP A"] {
             assert!(
                 text.iter().any(|line| line.contains(expected)),
                 "{expected}: {text:#?}"

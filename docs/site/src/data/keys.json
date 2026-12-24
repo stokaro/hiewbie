@@ -9899,6 +9899,27 @@
   {
    "where": [
     {
+     "text": "Game Boy cartridge, with the "
+    },
+    {
+     "text": "Game Boy plugin",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/gameboy/README.md"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F8, then F5 / F6"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Go to the entry (Enter in Hex opens Code) / select the bank at 4000h"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
      "text": "Headers"
     }
    ],

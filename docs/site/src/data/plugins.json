@@ -698,6 +698,19 @@
    ]
   },
   {
+   "id": "gameboy",
+   "name": "Game Boy",
+   "summary": [
+    {
+     "text": "gameboy.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/gameboy/gameboy.hxe"
+    },
+    {
+     "text": " opens Game Boy and Game Boy Color cartridges with their SM83 code, CPU addresses, banks and header."
+    }
+   ]
+  },
+  {
    "id": "ia64",
    "name": "IA-64",
    "summary": [
@@ -1692,6 +1705,10 @@
    "more": "adr/0015-extension-contribution-points.md#address-map",
    "usedBy": [
     {
+     "id": "gameboy",
+     "path": "plugins/gameboy"
+    },
+    {
      "id": "nes-cartridge",
      "path": "plugins/nes-cartridge"
     }
@@ -1711,6 +1728,10 @@
    ],
    "more": "adr/0015-extension-contribution-points.md#address-map",
    "usedBy": [
+    {
+     "id": "gameboy",
+     "path": "plugins/gameboy"
+    },
     {
      "id": "nes-cartridge",
      "path": "plugins/nes-cartridge"
