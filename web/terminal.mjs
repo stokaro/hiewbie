@@ -6357,6 +6357,27 @@ function showNativeCapabilities() {
     ]);
 }
 
+// Dialog titles and views with a page of the documentation. The names are those
+// of docs/site/src/data/topics.json; other states open the guide index.
+const documentationTopics = {
+    "no document": "start", Text: "keys", Hex: "keys", Decode: "keys",
+    "Text edit": "saving", "Hex edit": "saving", "Decode edit": "saving", "Pending patches": "saving",
+    Search: "search", "active search": "search", Strings: "search",
+    "Block transfer": "blocks", "Fill block": "blocks", "Import block": "blocks",
+    "Text presentation": "encodings", "Names and annotations": "names", Calculator: "calculator", Extensions: "plugins",
+};
+
+function documentationLink(state) {
+    const link = document.createElement("a");
+    link.className = "documentation-topic";
+    // The name follows #, so no request contains it.
+    link.href = `https://docs.hiewbie.com/go/${Object.hasOwn(documentationTopics, state) ? `#${documentationTopics[state]}` : ""}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "Read about this in the documentation (opens in a new tab)";
+    return link;
+}
+
 function showHelp() {
     const descriptions = [
         "The File, Edit, View, Navigate, Analyze, and Tools menus expose the application actions. Commands searches the same actions by name.",
@@ -6452,7 +6473,7 @@ function showHelp() {
     const strings = button("Strings", showStrings);
     strings.disabled = !frame || frame.editing || frame.searching || frame.replaying || exporting;
     openPanel("Help", [
-        context, list, actions, capture, commands, calculator, bookmarks, references, branches, strings, macro, numeric,
+        context, documentationLink(state), list, actions, capture, commands, calculator, bookmarks, references, branches, strings, macro, numeric,
         button("Esc", closePanel),
     ]);
 }

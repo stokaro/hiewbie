@@ -147,5 +147,84 @@ const config = JSON.parse(await readFile(join(root, "wrangler.jsonc"), "utf8"));
 assert.equal(config.name, "hiewbie-online");
 assert.equal(config.assets.not_found_handling, "none");
 assert.equal(config.assets.run_worker_first, true);
-assert.deepEqual(config.routes, [{ pattern: "online.hiewbie.com", custom_domain: true }]);
-console.log(`Online checks passed: ${paths.length} packaged assets, real WASM catalog, exact streamed bytes, MIME/CSP/cache headers, HTTPS, HEAD/304, 404, read-only methods, and preview noindex.`);
+assert.deepEqual(config.routes, [
+    { pattern: "online.hiewbie.com", custom_domain: true },
+    { pattern: "docs.hiewbie.com", custom_domain: true },
+]);
+
+// The documentation is a second site of the same Worker. These assets answer
+// as Cloudflare does: a page has one address, which ends with a slash.
+const documentationAssets = { ASSETS: { async fetch(request) {
+    const url = new URL(request.url);
+    const file = async (path) => readFile(join(site, decodeURIComponent(path))).catch(() => null);
+    const type = (path) => path.endsWith(".html") ? "text/html" : "application/octet-stream";
+    const page = url.pathname.endsWith("/") ? `${url.pathname}index.html`
+        : url.pathname.endsWith("/404") ? `${url.pathname}.html` : url.pathname;
+    const body = await file(page);
+    if (body) return new Response(body, { headers: { "Content-Type": type(page) } });
+    if (await file(`${url.pathname}/index.html`)) {
+        return new Response(null, { status: 307, headers: { Location: `${url.pathname}/${url.search}` } });
+    }
+    return new Response(null, { status: 404 });
+} } };
+const read = (address, options) => worker.fetch(new Request(address, options), documentationAssets);
+const start = await read("https://docs.hiewbie.com/edge/");
+assert.equal(start.status, 200);
+assert.match(start.headers.get("Content-Security-Policy"), /script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'/);
+assert.match(start.headers.get("Content-Security-Policy"), /frame-ancestors 'none'/);
+assert.equal(start.headers.get("Cache-Control"), "public, max-age=0, must-revalidate");
+assert.equal(start.headers.get("Strict-Transport-Security"), "max-age=31536000");
+const startPage = await start.text();
+assert.match(startPage, /<title>hiewbie documentation/);
+// Each version of the menu has a start page whose links stay in the version. A
+// release without a site leads to its files.
+const { latest, versions } = JSON.parse(await readFile(join(site, "docs/versions.json"), "utf8"));
+assert.ok(versions.some(({ slug }) => slug === latest));
+for (const { slug, url } of versions) {
+    const response = await read(`https://docs.hiewbie.com/${slug}/`);
+    if (url) {
+        assert.equal(response.status, 302, slug);
+        assert.equal(response.headers.get("Location"), url);
+        continue;
+    }
+    assert.equal(response.status, 200, slug);
+    for (const [, link] of (await response.text()).matchAll(/\b(?:src|href)="(\/[^"#]*)"/g)) {
+        assert.ok(link.startsWith(`/${slug}/`) || link.startsWith("/version-picker."), link);
+        assert.equal((await read(new URL(link, "https://docs.hiewbie.com"))).status, 200, link);
+    }
+}
+for (const [path, target] of [
+    ["/", "/edge/"],
+    ["/go/", "/edge/go/"],
+    ["/guides/search?from=help", "/edge/guides/search?from=help"],
+    ["//example.com/", "/edge//example.com/"],
+    ["/latest/guides/search/", `/${latest}/guides/search/`],
+    ["/latest", `/${latest}/`],
+]) {
+    const moved = await read(`https://docs.hiewbie.com${path}`);
+    assert.equal(moved.status, 302, path);
+    assert.equal(moved.headers.get("Location"), `https://docs.hiewbie.com${target}`);
+}
+const slash = await read("https://docs.hiewbie.com/edge/guides/search?from=help");
+assert.equal(slash.status, 308);
+assert.equal(slash.headers.get("Location"), "https://docs.hiewbie.com/edge/guides/search/?from=help");
+for (const [address, target] of [
+    ["http://docs.hiewbie.com/go/", "https://docs.hiewbie.com/go/"],
+    ["https://online.hiewbie.com/docs", "https://docs.hiewbie.com/"],
+    ["https://online.hiewbie.com/docs/guides/search/", "https://docs.hiewbie.com/guides/search/"],
+    ["https://online.hiewbie.com/docs//example.com/", "https://docs.hiewbie.com//example.com/"],
+]) {
+    const moved = await read(address);
+    assert.equal(moved.status, 308, address);
+    assert.equal(moved.headers.get("Location"), target);
+}
+for (const path of ["/edge/no-such-page/", "/v99.0.0/"]) {
+    const unknown = await read(`https://docs.hiewbie.com${path}`);
+    assert.equal(unknown.status, 404, path);
+    assert.equal(unknown.headers.get("Cache-Control"), "no-store");
+    assert.match(await unknown.text(), /hiewbie docs/);
+}
+assert.equal((await read("https://docs.hiewbie.com/", { method: "POST", body: "text" })).status, 405);
+const editorOnDocumentation = await read("https://docs.hiewbie.com/edge/worker.mjs");
+assert.equal(editorOnDocumentation.status, 404);
+console.log(`Online checks passed: ${paths.length} packaged assets, real WASM catalog, exact streamed bytes, MIME/CSP/cache headers, HTTPS, HEAD/304, 404, read-only methods, preview noindex, and the documentation on its own host.`);

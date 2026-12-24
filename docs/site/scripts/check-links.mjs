@@ -5,6 +5,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EDGE, SHARED } from './versions.mjs';
 
 const entities = { '&#38;': '&', '&amp;': '&', '&#39;': "'", '&quot;': '"' };
 const decode = (text) => text.replace(/&(?:#38|amp|#39|quot);/g, (entity) => entities[entity]);
@@ -38,14 +39,19 @@ export async function problems(pages, exists) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+  const base = `/${process.env.DOCS_VERSION || EDGE}/`;
   const pages = new Map();
   for (const name of await readdir(dist, { recursive: true })) {
     if (!name.endsWith('.html')) continue;
-    const path = `/${relative(dist, join(dist, name)).split(sep).join('/')}`.replace(/(^|\/)index\.html$/, '$1');
+    const path = `${base}${relative(dist, join(dist, name)).split(sep).join('/')}`.replace(/(^|\/)index\.html$/, '$1');
     pages.set(path, anchors(await readFile(join(dist, name), 'utf8')));
   }
   if (pages.size === 0) throw new Error('There are no pages in dist. Run: npm run build');
-  const isFile = (path) => stat(join(dist, path)).then((entry) => entry.isFile(), () => false);
+  const isFile = async (path) => {
+    if (SHARED.includes(path.slice(1))) return true;
+    if (!path.startsWith(base)) return false;
+    return stat(join(dist, path.slice(base.length))).then((entry) => entry.isFile(), () => false);
+  };
   const found = await problems(pages, isFile);
   for (const problem of found) console.error(problem);
   if (found.length) process.exit(1);

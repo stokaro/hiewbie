@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { anchors, problems } from './check-links.mjs';
 import { binding, documentKeys, inline, noteName, windowKeys } from './inventory.mjs';
@@ -95,4 +96,20 @@ test('a broken link, a missing fragment and a repeated id are problems', async (
     '/: /gone/ does not exist',
     '/keys/: the id "f2" is there twice',
   ]);
+});
+
+test('each topic has a page, and the web editor links only known topics', async () => {
+  const topics = JSON.parse(await readFile(new URL('../src/data/topics.json', import.meta.url), 'utf8'));
+  for (const [id, { path }] of Object.entries(topics)) {
+    const name = `../src/content/docs${path.slice(0, -1)}`;
+    const page = await Promise.any(
+      ['.mdx', '/index.mdx'].map((end) => readFile(new URL(name + end, import.meta.url), 'utf8')),
+    ).catch(() => null);
+    assert.ok(page, `the topic ${id} has no page ${path}`);
+  }
+  const editor = await readFile(new URL('../../../web/terminal.mjs', import.meta.url), 'utf8');
+  const [, list] = editor.match(/const documentationTopics = \{([^}]+)\}/);
+  const used = [...list.matchAll(/: "([^"]+)"/g)].map((match) => match[1]);
+  assert.ok(used.length > 10);
+  for (const id of used) assert.ok(Object.hasOwn(topics, id), `the web editor links the unknown topic ${id}`);
 });

@@ -31,4 +31,10 @@ rustup toolchain install "$hiewbie_toolchain" --profile minimal \
     --target wasm32-unknown-unknown --component rustfmt --component clippy
 export RUSTUP_TOOLCHAIN="$hiewbie_toolchain"
 python3 scripts/build_web.py --legacy-hem
+npm ci --prefix docs/site --ignore-scripts
+ASTRO_TELEMETRY_DISABLED=1 npm run build --prefix docs/site
+# The documentation of each release is built from its tag.
+git fetch --depth 1 origin 'refs/tags/v*:refs/tags/v*'
+rm -rf dist/documentation
+node docs/site/scripts/versions.mjs dist/documentation
 python3 scripts/build_online.py

@@ -1,0 +1,26 @@
+---
+// The program links to /go/#search. The part after # stays in the browser, so
+// the server learns no topic, and an unknown topic leaves the reader here.
+import topics from '../data/topics.json';
+---
+
+<p id="unknown-topic" role="status" hidden>
+  There is no page with the name <code></code>. Choose one of these:
+</p>
+<ul>
+  {Object.entries(topics).map(([id, { path, title }]) => <li><a data-topic={id} href={path}>{title}</a></li>)}
+</ul>
+
+<script>
+  function open() {
+    const topic = location.hash.slice(1);
+    const links = [...document.querySelectorAll<HTMLAnchorElement>('[data-topic]')];
+    const link = links.find((link) => link.dataset.topic === topic);
+    if (link) location.replace(link.href);
+    const message = document.querySelector<HTMLElement>('#unknown-topic')!;
+    message.querySelector('code')!.textContent = topic;
+    message.hidden = topic === '' || link !== undefined;
+  }
+  open();
+  addEventListener('hashchange', open);
+</script>

@@ -23,11 +23,21 @@ class OnlineArchiveTests(unittest.TestCase):
         self.root = pathlib.Path(self.temporary.name)
         self.archive = self.root / "browser.zip"
         self.output = self.root / "online"
+        self.documentation = self.root / "documentation"
+        for name in build_online.DOCUMENTATION_REQUIRED:
+            path = self.documentation / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"documentation {name}")
         self.identity = {
             "channel": "development", "production_branch": "main", "branch": "main",
             "commit": "a" * 40, "source_url": "https://github.com/stokaro/hiewbie/commit/" + "a" * 40,
             "rust_toolchain": "1.100.1",
         }
+
+    def stage(self, identity=None):
+        return build_online.stage(
+            self.archive, self.output, identity or self.identity, self.documentation
+        )
 
     def package(self, extra=None, omit=None):
         assets = {name: b"fixture" for name in build_online.REQUIRED}
@@ -45,14 +55,14 @@ class OnlineArchiveTests(unittest.TestCase):
         self.package()
         self.output.mkdir()
         (self.output / "stale.js").write_text("old build")
-        metadata = build_online.stage(self.archive, self.output, self.identity)
+        metadata = self.stage()
         self.assertFalse((self.output / "stale.js").exists())
         self.assertEqual((self.output / "notices/example/LICENSE").read_bytes(), b"Retained upstream notice\n")
         self.assertEqual(metadata["archive_sha256"], hashlib.sha256(self.archive.read_bytes()).hexdigest())
         self.assertEqual(metadata["wasm_sha256"], hashlib.sha256((self.output / "hiewbie_web.wasm").read_bytes()).hexdigest())
         self.assertEqual(json.loads((self.output / "build-info.json").read_text()), metadata)
         before = (self.output / "build-info.json").read_bytes()
-        build_online.stage(self.archive, self.output, self.identity)
+        self.stage()
         self.assertEqual((self.output / "build-info.json").read_bytes(), before)
 
     def test_hosting_preserves_the_archive_hem_choice(self):
@@ -63,7 +73,7 @@ class OnlineArchiveTests(unittest.TestCase):
                 if enabled:
                     assets.update({"hem-worker.mjs": b"worker", "hiewbie_hem_browser.wasm": runtime})
                 self.package(assets)
-                build_online.stage(self.archive, self.output, {**self.identity, "legacy_hem": not enabled})
+                self.stage({**self.identity, "legacy_hem": not enabled})
                 hosted = json.loads((self.output / "build-info.json").read_text())
                 self.assertIs(hosted["legacy_hem"], enabled)
                 self.assertEqual((self.output / "hem-worker.mjs").is_file(), enabled)
@@ -81,7 +91,7 @@ class OnlineArchiveTests(unittest.TestCase):
                     "hiewbie_hem_browser.wasm": b"\x00asm\x01\x00\x00\x00",
                 })
                 with self.assertRaisesRegex(ValueError, "legacy_hem"):
-                    build_online.stage(self.archive, self.output, self.identity)
+                    self.stage()
 
     def test_reject_incomplete_unsafe_or_oversized_package_before_replacing_output(self):
         self.output.mkdir()
@@ -91,18 +101,46 @@ class OnlineArchiveTests(unittest.TestCase):
             with self.subTest(extra=extra, omitted=omitted):
                 self.package(extra, omitted)
                 with self.assertRaises(ValueError):
-                    build_online.stage(self.archive, self.output, self.identity)
+                    self.stage()
                 self.assertEqual(sentinel.read_text(), "previous complete build")
         self.package({"large.bin": b"x" * 1025})
         with mock.patch.object(build_online, "MAX_ASSET_BYTES", 1024), self.assertRaisesRegex(ValueError, "25 MiB"):
-            build_online.stage(self.archive, self.output, self.identity)
+            self.stage()
         self.package({"hiewbie_web.wasm": b"not a wasm module"})
         with self.assertRaisesRegex(ValueError, "WebAssembly"):
-            build_online.stage(self.archive, self.output, self.identity)
+            self.stage()
         self.package({"build-info.json": json.dumps({**self.identity, "commit": "b" * 40}).encode()})
         with self.assertRaisesRegex(ValueError, "source commit"):
-            build_online.stage(self.archive, self.output, self.identity)
+            self.stage()
         self.assertEqual(sentinel.read_text(), "previous complete build")
+
+    def test_the_documentation_has_its_own_folder(self):
+        self.package()
+        self.stage()
+        self.assertEqual((self.output / "docs/edge/go/index.html").read_text(), "documentation edge/go/index.html")
+        self.assertEqual((self.output / "index.html").read_bytes(), b"fixture")
+        self.package({"docs/index.html": b"an editor file"})
+        with self.assertRaisesRegex(ValueError, "already has a folder"):
+            self.stage()
+
+    def test_reject_missing_linked_or_oversized_documentation(self):
+        self.package()
+        linked = self.documentation / "linked.html"
+        linked.symlink_to(self.documentation / "versions.json")
+        with self.assertRaisesRegex(ValueError, "regular files: linked.html"):
+            self.stage()
+        linked.unlink()
+        with mock.patch.object(build_online, "MAX_ASSETS", len(build_online.REQUIRED) + 2), \
+                self.assertRaisesRegex(ValueError, "too many assets"):
+            self.stage()
+        (self.documentation / "large.gif").write_bytes(b"x" * 1025)
+        with mock.patch.object(build_online, "MAX_ASSET_BYTES", 1024), \
+                self.assertRaisesRegex(ValueError, "Documentation asset exceeds .*large.gif"):
+            self.stage()
+        (self.documentation / "edge/404.html").unlink()
+        with self.assertRaisesRegex(ValueError, "not built: edge/404.html"):
+            self.stage()
+        self.assertFalse(self.output.exists())
 
     def test_cloudflare_commit_must_match_checkout(self):
         with mock.patch.dict(os.environ, {"WORKERS_CI_COMMIT_SHA": "b" * 40}), \

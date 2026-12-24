@@ -27,6 +27,12 @@ helper together.
 file or try the built-in ELF example. File bytes stay on your device, and edits
 are downloaded as a separate copy. The online edition identifies the exact
 manually deployed `main` commit.
+
+**[Read the documentation](https://docs.hiewbie.com/).** It has a first session
+with pictures, [what each key does](https://docs.hiewbie.com/reference/keys/),
+[a guide for HIEW users](https://docs.hiewbie.com/hiew/) and
+[how to write a plugin](https://docs.hiewbie.com/plugins/first/).
+
 [Project website](https://hiewbie.com/) · [Browser capabilities](web/README.md)
 
 <p align="center">

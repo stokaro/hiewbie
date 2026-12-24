@@ -42,8 +42,11 @@ slots are visible when the bar is shown; unavailable commands remain disabled.
 Changing its visibility preserves local sessions, cursor, view, and pending
 edits. Only interface preferences are
 saved under the versioned `hiewbie.web.preferences` local-storage key; file bytes and
-file names are never persisted by the shell. Help and fullscreen remain visible
-in the top bar. Dialogs retain keyboard focus until closed, and reduced-motion
+file names are never persisted by the shell. Help, Documentation and fullscreen
+remain visible in the top bar. **Documentation** opens
+[docs.hiewbie.com](https://docs.hiewbie.com/) in a new tab, and Help links the topic
+of the current window. The address contains the name of the topic and nothing about
+the file. Dialogs retain keyboard focus until closed, and reduced-motion
 preferences disable decorative animation. The terminal keeps monospaced cells
 and remeasures the viewport after local fonts load.
 

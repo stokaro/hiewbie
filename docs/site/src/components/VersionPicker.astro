@@ -1,0 +1,13 @@
+---
+// The place of the version menu in the header. The menu is version-picker.js, one file beside all versions, so
+// this component has only what belongs to one version: its name, which is also its folder.
+const current = import.meta.env.BASE_URL.replaceAll('/', '');
+// The development server has no folder above the version.
+const root = import.meta.env.DEV ? import.meta.env.BASE_URL : '/';
+---
+
+<div class="version-picker" data-version-picker data-current={current}>
+  <span class="version-picker__current">{current}</span>
+</div>
+<link rel="stylesheet" href={`${root}version-picker.css`} />
+<script is:inline defer src={`${root}version-picker.js`}></script>
