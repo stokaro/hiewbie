@@ -132,6 +132,10 @@ packages; the campaign records the fuzz lockfile hash. The upstream
 and [LLVM libFuzzer guide at the engine revision](https://github.com/llvm/llvm-project/blob/a47b42eb9f9b302167b4fc413e6c92798d65dd0b/llvm/docs/LibFuzzer.rst)
 are the primary tooling references.
 
+The stable compiler refuses `-Zsanitizer=address`, so this job needs a nightly. The
+program and its archives use the stable version of `rust-toolchain.toml`. Renovate
+proposes a new nightly once a month.
+
 ## Prepare once, then run offline
 
 The guided runner requires Python 3.11 or later, a POSIX host and its native
