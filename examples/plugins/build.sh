@@ -21,7 +21,10 @@ fi
 for manifest in "$root"/examples/plugins/*/Cargo.toml "$root"/tests/fixtures/plugins/*/Cargo.toml; do
     directory=$(dirname "$manifest")
     plugin=$(basename "$directory")
-    (cd "$root" && cargo build --quiet --locked --release \
+    # A plugin can use a crate of this repository, whose path must not change
+    # the bytes: see plugins/build.sh.
+    (cd "$root" && RUSTC_WRAPPER="$root/plugins/stable-rustc.sh" \
+        RUSTFLAGS="--remap-path-prefix=$root/=" cargo build --quiet --locked --release \
         --manifest-path "$directory/Cargo.toml" \
         --target wasm32-unknown-unknown --target-dir "$target_dir")
     crate=$(printf 'hiewbie_example_%s' "$plugin" | tr '-' '_')
