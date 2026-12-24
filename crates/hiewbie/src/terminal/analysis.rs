@@ -2800,11 +2800,15 @@ impl<S: ByteSource> Ui<S> {
             self.show_hex_message = false;
             return moved;
         }
+        let decoded = self.editor.mode() == ViewMode::Code;
         let moved =
             self.analysis_dispatch(Command::GotoEntry, "Moved to the file-backed entry point");
         if moved {
             // HIEW 8.63 writes nothing on the bottom row after F5 Entry, in Hex or Decode.
             self.show_hex_message = false;
+            if decoded && let Some(problem) = self.editor.entry_problem() {
+                self.notice(problem);
+            }
         }
         let macho = self.editor.executable().is_some_and(|image| {
             matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)

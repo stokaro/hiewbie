@@ -1703,18 +1703,27 @@ checks it at 80×25 and 100×35.
 PowerPC in Code. HIEW 8.63 has no PowerPC decoder and shows such code as x86.
 Hiewbie shows PowerPC instructions in the syntax of GNU objdump, with the
 profile and the byte order from the header. Without the plugin the
-instructions do not change. In a 64-bit file Entry (F8 F5 in HIEW) and a
-symbol that lead to a function descriptor switch from Code to Hex, because a
-descriptor is data; this needs no plugin.
+instructions do not change. In a 64-bit file of the first ABI a symbol that
+leads to a function descriptor switches from Code to Hex, because a descriptor
+is data; this needs no plugin.
 [`powerpc_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks the rows at 80×25 and 100×35, and
 [`powerpc64_function_descriptors_open_in_hex`](../crates/hiewbie-core/src/symbols/elf_tests.rs)
 the descriptors.
 
-The owner decided that Entry in Code follows the descriptor to the code, and
-that only Hex opens the descriptor itself. A descriptor that cannot be resolved
-opens in Hex with the reason. Hiewbie still opens every descriptor in Hex
-([#1251](https://github.com/stokaro/hiewbie/issues/1251)).
+**Approved by the owner on 2026-12-24** for [#1251](https://github.com/stokaro/hiewbie/issues/1251):
+Entry (F8 F5) in Code follows a function descriptor to the code, and Entry in
+Hex or Text opens the descriptor itself. A descriptor that is cut, or that names
+data or an address without file bytes, opens in Hex with the reason on the
+bottom row. The F8 window of such a file has two more rows below the entry
+point, `Entry descriptor` and `Code entry point`; other files keep the rows of
+HIEW. The rule comes from the format and its ABI: 64-bit PowerPC ELF files of the
+first ABI, and PE and TE images for IA-64, name a descriptor. IA-64 ELF files and
+the second PowerPC ABI name the code.
+[`entry_in_code_follows_the_function_descriptor`](../crates/hiewbie-core/src/formats/descriptor_tests.rs)
+and
+[`header_windows_show_the_code_behind_a_function_descriptor`](../crates/hiewbie/src/terminal/entry_descriptor_tests.rs)
+check it.
 
 ## DEC-08
 
@@ -1809,7 +1818,7 @@ an ELF, PE or TE file for IA-64 in Code. HIEW 8.63 has no decoder for it. Hiewbi
 shows a row for each slot of a bundle, at the bundle's offsets 0, 6 and
 12, in the syntax of GNU objdump. The unit of the slot is in front, as in
 `M ld8 r14=[r12],8`, and `;;` at the end is a stop. In a PE or TE image, Entry
-opens the function descriptor in Hex, as it does for PowerPC
+in Code follows the function descriptor, as it does for PowerPC
 ([DEC-07](#dec-07)).
 [`ia64_code_shows_a_row_for_each_slot_and_follows_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.

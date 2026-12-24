@@ -98,6 +98,15 @@ impl Executable {
         self.machine == Machine::Other(EM_PPC64)
     }
 
+    /// Whether the header names the second ABI of 64-bit PowerPC, which has no
+    /// function descriptors.
+    fn is_powerpc64_v2(&self) -> bool {
+        self.is_powerpc64()
+            && self
+                .header_value("ELF.Flags")
+                .is_some_and(|flags| flags & 3 == 2)
+    }
+
     /// The table of function descriptors, section `.opd`. In the first ABI of
     /// 64-bit PowerPC the entry point and the function symbols are addresses
     /// of descriptors, which hold the address of the code.
@@ -119,6 +128,9 @@ impl Executable {
     }
 
     pub(crate) fn is_function_descriptor(&self, offset: FileOffset) -> bool {
+        if self.is_powerpc64_v2() {
+            return false;
+        }
         // Without section headers only the segment tells data from code.
         let powerpc64 = self.is_powerpc64() && self.elf_sections.is_empty();
         if powerpc64 || self.is_ia64_image() {

@@ -1313,6 +1313,23 @@ fn elf_machine(machine: u64) -> String {
 /// the value fails its check.
 type ElfRow = (&'static str, String, usize, bool);
 
+/// The two rows below the entry point of a file whose entry point names a
+/// function descriptor: that it does, and the code address in it, or whether
+/// the address is missing.
+pub(super) fn descriptor_rows(
+    image: &Executable,
+    show: impl Fn(u64) -> String,
+) -> Option<[(&'static str, String, bool); 2]> {
+    let (code, missing) = match image.entry_descriptor()? {
+        Ok(code) => (show(code.get()), false),
+        Err(_) => ("Unresolved".to_owned(), true),
+    };
+    Some([
+        ("Entry descriptor", "Yes".to_owned(), false),
+        ("Code entry point", code, missing),
+    ])
+}
+
 fn elf_header_rows(image: &Executable) -> Vec<ElfRow> {
     let wide = image.format == BinaryFormat::Elf64;
     // A checked image stores every field; a tolerant reading shows `??` for
@@ -1341,7 +1358,7 @@ fn elf_header_rows(image: &Executable) -> Vec<ElfRow> {
             (label, value, ELF_VALUE_COLUMN, invalid)
         }
     };
-    vec![
+    let mut rows = vec![
         row(
             "File class",
             shown("ELF.Class", |class| match class {
@@ -1377,7 +1394,24 @@ fn elf_header_rows(image: &Executable) -> Vec<ElfRow> {
         decimal("        entry count", "ELF.SectionHeaderCount"),
         decimal("Size of header", "ELF.HeaderSize"),
         decimal("String table index", "ELF.SectionNameIndex"),
-    ]
+    ];
+    let split = |value| format!("{:08X}`{:08X}", value >> 32, value & 0xFFFF_FFFF);
+    if let Some(descriptor) = descriptor_rows(image, split) {
+        let entry = rows.iter().position(|row| row.0 == "Entry point");
+        let below = entry.map_or(rows.len(), |index| index + 1);
+        rows.splice(
+            below..below,
+            descriptor.map(|(label, value, missing)| {
+                let column = if value.len() > 16 {
+                    ELF_WIDE_VALUE_COLUMN
+                } else {
+                    ELF_VALUE_COLUMN
+                };
+                (label, value, column, missing)
+            }),
+        );
+    }
+    rows
 }
 
 /// HIEW 8.63's ELF header window, in the same dimmed-shadow surface as the

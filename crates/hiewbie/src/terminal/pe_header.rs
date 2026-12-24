@@ -7,9 +7,9 @@ use ratatui::layout::Rect;
 use ratatui::widgets::Paragraph;
 use time::OffsetDateTime;
 
-use super::escaped_text;
 use super::header_cells::{Cell, DecoderColumn, HeaderWindow, INVALID, cell, join_column_rule};
 use super::render::{FOCUSED_ROW, PANEL};
+use super::{escaped_text, portable_header};
 
 // HIEW 8.63 draws the summary as a 70-cell frame in a 74-cell panel with a dimmed shadow.
 const SUMMARY_WIDTH: u16 = 74;
@@ -264,6 +264,15 @@ fn summary_rows(image: &Executable, utc: bool) -> Vec<[SummaryCell; 2]> {
                 reserve_commit("Optional.SizeOfHeapReserve", "Optional.SizeOfHeapCommit"),
             ),
         ]);
+    }
+    // Below the entry point, which is an RVA here.
+    let relative = |code: u64| {
+        let base = image.image_base.map_or(0, |base| base.get());
+        format!("{:08X}", code.wrapping_sub(base))
+    };
+    if let Some(descriptor) = portable_header::descriptor_rows(image, relative) {
+        let entry = rows.iter().position(|row| row[0].0 == "Entry point");
+        rows.insert(entry.map_or(rows.len(), |index| index + 1), descriptor);
     }
     rows.push([
         cell_of("Checksum", hex("Optional.CheckSum", 8)),

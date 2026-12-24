@@ -994,6 +994,15 @@ impl<S: ByteSource> Editor<S> {
             .filter(|_| self.analysis.is_current(&self.document))
     }
 
+    /// Why Entry stands on a function descriptor in Hex and not on the code:
+    /// the descriptor leads to no code of the file.
+    #[must_use]
+    pub fn entry_problem(&self) -> Option<&'static str> {
+        let problem = self.executable()?.entry_descriptor()?.err()?;
+        let entry = self.analysis.entry_offset(self.document.len()).ok()?;
+        (self.mode == ViewMode::Hex && self.cursor == entry).then_some(problem)
+    }
+
     /// HIEW 8.63's MZ reading of the first bytes when the document has no
     /// executable (UX register FK-19). It is never an executable for Hex,
     /// Decode or addressing.
@@ -4102,7 +4111,12 @@ impl<S: ByteSource> Editor<S> {
                             })?;
                     return self.apply_command(Command::GotoVirtual(VirtualAddress::new(entry)));
                 }
-                let offset = self.analysis.entry_offset(self.document.len())?;
+                let offset = match self.executable().and_then(Executable::entry_descriptor) {
+                    Some(Ok(code)) if self.mode == ViewMode::Code => {
+                        self.analysis.operand_offset(code, self.document.len())?
+                    }
+                    _ => self.analysis.entry_offset(self.document.len())?,
+                };
                 self.analysis.symbol_mode = None;
                 if self
                     .analysis

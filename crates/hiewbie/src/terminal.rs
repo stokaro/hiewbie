@@ -123,7 +123,7 @@ use ratatui::layout::Rect;
 
 use crate::clipboard::Copied;
 use crate::settings::cursor::CaretMode;
-use crate::startup::FileStartup;
+use crate::startup::{FileStartup, InitialPosition};
 
 use analysis::{AnalysisDialog, AnalysisPage};
 use backend::EditorBackend;
@@ -429,6 +429,10 @@ fn run_session(
     ui.text.encoding.set_tables(text_tables);
     ui.text.set_profile(ui.profile_text);
     ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
+    let entry_problem = (startup.position == InitialPosition::Entry
+        && startup.mode == Some(ViewMode::Code))
+    .then(|| ui.editor.entry_problem())
+    .flatten();
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     if let Some(directory) = crate::settings::spill_directory() {
         files.configure_spill(&mut ui, directory, settings.spill, settings.pending_journal)?;
@@ -451,6 +455,7 @@ fn run_session(
         .iter()
         .chain(&settings.ini_notices)
         .cloned()
+        .chain(entry_problem.map(str::to_owned))
         .collect::<Vec<_>>();
     if !startup_notices.is_empty() {
         ui.notice(escaped_text(&startup_notices.join(" | ")));
@@ -2626,6 +2631,12 @@ impl<S: ByteSource> Ui<S> {
         } else {
             self.editor.dispatch(command)?
         };
+        if command == Command::GotoEntry
+            && previous_mode == ViewMode::Code
+            && let Some(problem) = self.editor.entry_problem()
+        {
+            self.notice(problem);
+        }
         if matches!(
             command,
             Command::SetAnnotationText { .. }

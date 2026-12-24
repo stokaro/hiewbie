@@ -48,8 +48,9 @@ the Endian setting does not change them.
 
 The entry point and the exported functions of a PE or TE image are addresses of
 descriptors. A descriptor is data: the address of the code, then the address of
-the global data, with 8 bytes each. Entry in Code opens it in Hex, with or
-without the plugin. The entry point of an ELF file is the address of the code.
+the global data, with 8 bytes each. Entry in Code follows it to the code, and
+Entry in Hex opens the descriptor, with or without the plugin. An export opens
+it in Hex. The entry point of an ELF file is the address of the code.
 
 ## Text
 

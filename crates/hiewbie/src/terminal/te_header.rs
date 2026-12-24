@@ -14,8 +14,8 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
 use super::header_cells::{Cell, DecoderColumn, HeaderWindow, INVALID, cell};
-use super::pe_header;
 use super::render::{FOCUSED_ROW, HEADER, PANEL};
+use super::{pe_header, portable_header};
 
 /// The TE header window is a 49-column frame inside a 53-column panel.
 const HEADER_WIDTH: u16 = 53;
@@ -207,7 +207,7 @@ fn header_rows(image: &Executable) -> Vec<HeaderRow> {
     if base.1.len() == 16 {
         base.1.insert(8, '`');
     }
-    vec![
+    let mut rows = vec![
         row("Machine", "TE.Machine", &pe_header::machine_name, 4),
         row(
             "Count of sections",
@@ -222,7 +222,15 @@ fn header_rows(image: &Executable) -> Vec<HeaderRow> {
         base,
         directory("Base relocation directory", "BaseRelocation"),
         directory("Debug directory", "Debug"),
-    ]
+    ];
+    let relative =
+        |code: u64| hex(code.wrapping_sub(image.image_base.map_or(0, |base| base.get())));
+    if let Some(descriptor) = portable_header::descriptor_rows(image, relative) {
+        let entry = rows.iter().position(|row| row.0 == "Entry point");
+        let below = entry.map_or(rows.len(), |index| index + 1);
+        rows.splice(below..below, descriptor);
+    }
+    rows
 }
 
 /// HIEW 8.63's TE header window, in the same dimmed-shadow surface as the PE

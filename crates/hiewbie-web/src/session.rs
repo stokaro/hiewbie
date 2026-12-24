@@ -1257,6 +1257,8 @@ struct AnalysisFrame {
     endian: String,
     bitness: Option<u8>,
     entry: Option<String>,
+    /// The code behind the function descriptor that the entry point names.
+    entry_code: Option<String>,
     slice_offset: String,
     slice_length: String,
     selected_slice: Option<usize>,
@@ -4981,6 +4983,7 @@ impl<S: ByteSource> Session<S> {
                 endian: String::new(),
                 bitness: None,
                 entry: None,
+                entry_code: None,
                 slice_offset: "0000000000000000".into(),
                 slice_length: format!("{:016X}", self.editor.document().len()),
                 selected_slice: None,
@@ -5118,6 +5121,12 @@ impl<S: ByteSource> Session<S> {
             endian: image.endian.to_string(),
             bitness: Some(image.bitness),
             entry: image.entry.map(|entry| format!("{:016X}", entry.get())),
+            entry_code: image.entry_descriptor().map(|code| {
+                code.map_or_else(
+                    |_| "unresolved".to_owned(),
+                    |code| format!("{:016X}", code.get()),
+                )
+            }),
             slice_offset: format!("{:016X}", image.slice.offset.get()),
             slice_length: format!("{:X}", image.slice.len),
             selected_slice: image.selected_slice,
@@ -5706,6 +5715,11 @@ impl<S: ByteSource> Session<S> {
                 self.center_text_hit = false;
                 self.position_search_hit(hit, true)?;
                 self.status = format!("Last match at {:016X}", hit.get());
+            }
+            Command::GotoEntry if origin.1 == ViewMode::Code => {
+                if let Some(problem) = self.editor.entry_problem() {
+                    self.status = problem.into();
+                }
             }
             Command::GotoInterruptedSearch => {
                 let position = self.editor.cursor();
@@ -6403,6 +6417,12 @@ mod linear_fixture;
 #[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
 #[path = "../../../tests/fixtures/isa_images.rs"]
 mod isa_images;
+
+#[cfg(test)]
+#[allow(dead_code, reason = "Shared executable fixture coverage is selective")]
+#[path = "../../../tests/fixtures/descriptor_images.rs"]
+mod descriptor_images;
+
 #[cfg(test)]
 #[path = "../../../tests/fixtures/object_images.rs"]
 mod object_images;
@@ -6429,6 +6449,29 @@ mod tests {
 
     /// HIEW 8.63 opens Search when Shift+F7 has no query to repeat; the
     /// browser frame asks the page to do so once, without a status.
+    #[test]
+    fn entry_from_decode_follows_a_function_descriptor() {
+        use descriptor_images::{CODE, CODE_AT, DATA, DATA_AT, descriptor, pe};
+        let open = |code| {
+            let image = pe(DATA, &descriptor(code, false));
+            let mut session = Session::new(MemorySource::new(image));
+            session.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            session.dispatch(Command::GotoEntry).unwrap();
+            session.analysis_visible = true;
+            let entry = session.analysis_frame().unwrap().entry_code;
+            let place = (session.editor.cursor().get(), session.editor.mode());
+            (place, entry.unwrap(), session.status)
+        };
+        let (place, entry, status) = open(CODE + 0x10);
+        assert_eq!(place, (CODE_AT + 0x10, ViewMode::Code));
+        assert_eq!(entry, "0000000000401010");
+        assert!(!status.contains("descriptor"), "{status}");
+        let (place, entry, status) = open(DATA);
+        assert_eq!(place, (DATA_AT, ViewMode::Hex));
+        assert_eq!(entry, "unresolved");
+        assert!(status.ends_with("names data"), "{status}");
+    }
+
     #[test]
     fn search_repeat_without_a_query_asks_the_page_for_search() {
         let mut session = Session::new(MemorySource::new(b"a--a--a".to_vec()));

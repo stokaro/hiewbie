@@ -38,6 +38,7 @@ pub(super) fn describe<S: ByteSource>(
     let entry = value("Optional.AddressOfEntryPoint").filter(|&entry| entry != 0);
     let entry = entry.and_then(|entry| base?.checked_add(entry));
     summary.address("entry", "Entry", entry);
+    summary.code_entry(image);
     summary.address("image_base", "Image base", base);
     summary.number("sections", "Sections", value("COFF.NumberOfSections"));
     super::dos::new_header(summary, image);
@@ -64,6 +65,7 @@ pub(super) fn describe_te<S: ByteSource>(
         summary.text("system", "System", subsystem(system));
     }
     summary.address("entry", "Entry", image.entry.map(|entry| entry.get()));
+    summary.code_entry(image);
     summary.address(
         "image_base",
         "Image base",
