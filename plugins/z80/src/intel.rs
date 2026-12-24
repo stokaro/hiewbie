@@ -97,26 +97,31 @@ fn stacked(field: usize) -> Operand {
 
 /// The opcodes that the 8080 manual leaves out. The 8080 has a second opcode for
 /// other instructions there. The 8085 has two documented instructions and ten
-/// others.
+/// others, whose comments say what they do. V and K are flags that the manual
+/// leaves out too.
 fn undocumented(i8085: bool, opcode: u8, reader: &mut Reader<'_>) -> Option<Row> {
     let row = if i8085 {
         match opcode {
             0x20 => return Some(Row::new("RIM")),
             0x30 => return Some(Row::new("SIM")),
-            0x08 => Row::new("DSUB"),
-            0x10 => Row::new("ARHL"),
-            0x18 => Row::new("RDEL"),
-            0x28 => Row::new("LDHI").with(Byte(reader.byte()?)),
-            0x38 => Row::new("LDSI").with(Byte(reader.byte()?)),
+            0x08 => Row::new("DSUB").does("HL=HL-BC"),
+            0x10 => Row::new("ARHL").does("HL=HL/2 signed"),
+            0x18 => Row::new("RDEL").does("rotate CY:DE left"),
+            0x28 => Row::new("LDHI").with(Byte(reader.byte()?)).does("DE=HL+n"),
+            0x38 => Row::new("LDSI").with(Byte(reader.byte()?)).does("DE=SP+n"),
             0xcb => {
-                let mut row = Row::new("RSTV");
+                let mut row = Row::new("RSTV").does("call 0040h if V=1");
                 row.target = Some((Kind::Call, OVERFLOW));
                 row
             }
-            0xd9 => Row::new("SHLX"),
-            0xdd => Row::new("JNK").code(Kind::Branch, reader.word()?),
-            0xed => Row::new("LHLX"),
-            _ => Row::new("JK").code(Kind::Branch, reader.word()?),
+            0xd9 => Row::new("SHLX").does("(DE)=HL"),
+            0xdd => Row::new("JNK")
+                .code(Kind::Branch, reader.word()?)
+                .does("if K=0"),
+            0xed => Row::new("LHLX").does("HL=(DE)"),
+            _ => Row::new("JK")
+                .code(Kind::Branch, reader.word()?)
+                .does("if K=1"),
         }
     } else {
         match opcode {

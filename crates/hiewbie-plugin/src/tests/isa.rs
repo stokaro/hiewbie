@@ -2436,7 +2436,7 @@ fn an_opcode_of_the_z80_and_8080_depends_on_the_profile() {
         (
             "8080.8085x",
             &[0xdd, 5, 8, 0],
-            "JNK 0805h ; undocumented",
+            "JNK 0805h ; undocumented, if K=0",
             3,
         ),
         ("z80", &[0xdd, 0x7c], "#UD ; undocumented", 2),
@@ -2455,6 +2455,34 @@ fn an_opcode_of_the_z80_and_8080_depends_on_the_profile() {
         let row = editor.code_rows(1).unwrap().remove(0).instruction;
         assert_eq!(row.display_text(), text, "{cpu} {bytes:x?}");
         assert_eq!(row.length, length, "{cpu} {bytes:x?}");
+    }
+}
+
+/// The manual does not have these instructions, so the row says what they do.
+#[test]
+fn an_undocumented_8085_instruction_says_what_it_does() {
+    let plugin = plugin(Z80);
+    for (bytes, text, comment) in [
+        (&[0x08][..], "DSUB", "HL=HL-BC"),
+        (&[0x10], "ARHL", "HL=HL/2 signed"),
+        (&[0x18], "RDEL", "rotate CY:DE left"),
+        (&[0x28, 5], "LDHI 05h", "DE=HL+n"),
+        (&[0x38, 5], "LDSI 05h", "DE=SP+n"),
+        (&[0xcb], "RSTV", "call 0040h if V=1"),
+        (&[0xd9], "SHLX", "(DE)=HL"),
+        (&[0xdd, 5, 8], "JNK 0805h", "if K=0"),
+        (&[0xed], "LHLX", "HL=(DE)"),
+        (&[0xfd, 5, 8], "JK 0805h", "if K=1"),
+    ] {
+        for (cpu, expected) in [
+            ("8080.8085x", format!("{text} ; undocumented, {comment}")),
+            ("8080.8085", "#UD ; undocumented".to_owned()),
+        ] {
+            let mut editor = raw(&plugin, bytes.to_vec(), 0x800, cpu);
+            let row = editor.code_rows(1).unwrap().remove(0).instruction;
+            assert_eq!(row.display_text(), expected, "{cpu} {bytes:x?}");
+            assert_eq!(row.length, bytes.len(), "{cpu} {bytes:x?}");
+        }
     }
 }
 

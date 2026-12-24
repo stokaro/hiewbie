@@ -5310,6 +5310,46 @@ fn a_bundle_keeps_its_bytes_in_edit_and_its_names() {
 }
 
 #[test]
+fn code_of_an_8085_explains_its_undocumented_instructions() {
+    // 0100h: each of the ten, with both jumps back to the start.
+    let image = [
+        0x08, 0x10, 0x18, 0x28, 5, 0x38, 0xfe, 0xcb, 0xd9, 0xed, 0xdd, 0, 1, 0xfd, 0, 1, 0x20,
+    ];
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/z80/z80.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('8'));
+        for _ in 0..4 {
+            key(&mut ui, KeyCode::Char('c'));
+        }
+        key(&mut ui, KeyCode::F(4));
+        for digit in "100".chars() {
+            key(&mut ui, KeyCode::Char(digit));
+        }
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Enter);
+        let code = screen(&mut ui, width, height);
+        assert!(code.lines().next().unwrap().contains("CPU 8085x"), "{code}");
+        for row in [
+            "DSUB        ; undocumented, HL=HL-BC",
+            "ARHL        ; undocumented, HL=HL/2 signed",
+            "RDEL        ; undocumented, rotate CY:DE left",
+            "LDHI        05h ; undocumented, DE=HL+n",
+            "LDSI        0FEh ; undocumented, DE=SP+n",
+            "RSTV        ; undocumented, call 0040h if V=1",
+            "SHLX        ; undocumented, (DE)=HL",
+            "LHLX        ; undocumented, HL=(DE)",
+            "JNK         0100h ; undocumented, if K=0 --↑1",
+            "JK          0100h ; undocumented, if K=1 --↑1",
+            "RIM",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+    }
+}
+
+#[test]
 fn code_of_a_z80_shows_its_rows_and_follows_calls_and_branches() {
     // 0100h, a CP/M program: a call over data to 0110h, a loop, a call of the
     // system, which is outside the file, a load from the data and an index.

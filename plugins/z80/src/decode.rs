@@ -102,6 +102,8 @@ struct Row {
     operands: [Option<Operand>; 3],
     target: Option<(Kind, u16)>,
     documented: bool,
+    /// What an undocumented instruction does, when its name does not say it.
+    operation: &'static str,
 }
 
 impl Row {
@@ -111,6 +113,7 @@ impl Row {
             operands: [None; 3],
             target: None,
             documented: true,
+            operation: "",
         }
     }
 
@@ -123,6 +126,11 @@ impl Row {
 
     const fn undocumented(mut self) -> Self {
         self.documented = false;
+        self
+    }
+
+    const fn does(mut self, operation: &'static str) -> Self {
+        self.operation = operation;
         self
     }
 
@@ -154,6 +162,10 @@ impl Row {
         if !self.documented {
             out.push(" ; ");
             out.push(NOTE);
+            if !self.operation.is_empty() {
+                out.push(", ");
+                out.push(self.operation);
+            }
         }
     }
 }
