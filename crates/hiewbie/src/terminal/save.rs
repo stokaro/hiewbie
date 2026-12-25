@@ -141,13 +141,36 @@ pub(super) enum SaveDisplay {
     Finishing(FileWrite),
 }
 
-pub(super) fn confirms_with_y(key: KeyEvent) -> bool {
-    key.kind == KeyEventKind::Press
-        && matches!(key.code, KeyCode::Char('y' | 'Y'))
-        && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
+/// The answer to a `(Y)es or (N)o ?` question. Esc and Ctrl+C mean No; other
+/// keys keep the question.
+pub(super) fn answer(key: KeyEvent) -> Option<bool> {
+    if key.kind != KeyEventKind::Press {
+        return None;
+    }
+    let plain = matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT);
+    match key.code {
+        KeyCode::Char('y' | 'Y') if plain => Some(true),
+        KeyCode::Char('n' | 'N') if plain => Some(false),
+        KeyCode::Esc => Some(false),
+        _ if is_control_char(key, 'c') => Some(false),
+        _ => None,
+    }
 }
 
-const DEVICE_RECOVERY_KEYS: &[Binding<()>] = &[Binding::new(9, "Retry", ())];
+pub(super) fn confirms_with_y(key: KeyEvent) -> bool {
+    answer(key) == Some(true)
+}
+
+/// The answer to an ordinary question, where Enter means Yes. A question about
+/// lost data takes only `answer`.
+pub(super) fn agrees(key: KeyEvent) -> Option<bool> {
+    let enter = key.code == KeyCode::Enter && key.modifiers.is_empty();
+    if enter { Some(true) } else { answer(key) }
+}
+
+/// The keys of the report about an unfinished device write.
+const DEVICE_RECOVERY_KEYS: &[Binding<()>] =
+    &[Binding::new(9, "Retry", ()), Binding::new(10, "Quit", ())];
 
 impl SaveDisplay {
     pub(super) fn damage(destination: SaveDestination, review: SpillReview) -> Self {
@@ -248,7 +271,7 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         match self.save_display.as_ref() {
-            Some(SaveDisplay::MetadataChoice { .. }) if cancel => {
+            Some(SaveDisplay::MetadataChoice { .. }) if answer(key) == Some(false) => {
                 self.save_display = None;
                 self.notice("Save canceled. Pending edits retained.");
                 UiAction::Continue
@@ -275,15 +298,12 @@ impl<S: ByteSource> Ui<S> {
                     action => action,
                 }
             }
-            Some(SaveDisplay::DeviceChoice { .. }) if cancel => {
+            Some(SaveDisplay::DeviceChoice { .. }) if answer(key) == Some(false) => {
                 self.save_display = None;
                 self.notice("Device write canceled. Pending edits retained.");
                 UiAction::Continue
             }
-            Some(SaveDisplay::DeviceChoice { revision, .. })
-                if matches!(key.code, KeyCode::Char('y' | 'Y'))
-                    && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) =>
-            {
+            Some(SaveDisplay::DeviceChoice { revision, .. }) if confirms_with_y(key) => {
                 let current = revision.matches(self.editor.document());
                 self.save_display = None;
                 if current {
@@ -294,14 +314,18 @@ impl<S: ByteSource> Ui<S> {
                 }
             }
             Some(SaveDisplay::DeviceRecovery { .. }) => {
-                if modal_keys::action(DEVICE_RECOVERY_KEYS, key).is_some()
-                    || key.modifiers == KeyModifiers::CONTROL && is_control_char(key, 's')
-                {
+                if modal_keys::action(DEVICE_RECOVERY_KEYS, key).is_some() {
+                    return if key.code == KeyCode::F(10) {
+                        UiAction::ExitKeepTimestamp
+                    } else {
+                        UiAction::SaveDevice { retry: true }
+                    };
+                }
+                if is_control_char(key, 's') {
                     return UiAction::SaveDevice { retry: true };
                 }
                 if key.modifiers.is_empty() {
                     match key.code {
-                        KeyCode::Char('q') => return UiAction::ExitKeepTimestamp,
                         KeyCode::Left | KeyCode::Right => {
                             if let Some(SaveDisplay::DeviceRecovery { report, range, .. }) =
                                 self.save_display.as_mut()
@@ -326,15 +350,13 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::CancelSave
             }
 
-            Some(SaveDisplay::DenseChoice { .. })
-                if cancel || matches!(key.code, KeyCode::Char('n' | 'N')) =>
-            {
+            Some(SaveDisplay::DenseChoice { .. }) if answer(key) == Some(false) => {
                 self.save_display = None;
                 self.pending_copy_prompt = None;
                 self.notice("Save canceled. Pending edits retained.");
                 UiAction::Continue
             }
-            Some(SaveDisplay::DenseChoice { .. }) if confirms_with_y(key) => {
+            Some(SaveDisplay::DenseChoice { .. }) if agrees(key) == Some(true) => {
                 let Some(SaveDisplay::DenseChoice {
                     revision,
                     destination,

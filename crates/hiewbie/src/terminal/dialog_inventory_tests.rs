@@ -570,6 +570,32 @@ pub(in crate::terminal) fn observe_frame(
     record_frame(output, context, reference, expected_tables, render)
 }
 
+/// The function bar and Help name the keys, not the text of a window (WIN-03).
+fn check_key_texts(context: &str, screen: &str) {
+    if context.contains("Help") {
+        return;
+    }
+    // `Enter filename` is a prompt, and `Enter applies` names the key.
+    let named = |row: &str, key: &str| {
+        row.match_indices(key).any(|(index, _)| {
+            let next = row[index + key.len()..]
+                .split(|next: char| !next.is_ascii_lowercase())
+                .next()
+                .unwrap_or_default();
+            next.len() > 1 && (key != "Enter " || next.ends_with('s'))
+        })
+    };
+    let bar = screen.lines().count() - 1;
+    for row in screen.lines().take(bar) {
+        assert!(
+            !["Esc ", "Escape ", "Enter ", "Tab "]
+                .iter()
+                .any(|key| named(row, key)),
+            "{context} names an ordinary key: {row}"
+        );
+    }
+}
+
 fn record_frame(
     output: &mut String,
     context: &str,
@@ -593,6 +619,7 @@ fn record_frame(
         .collect::<Vec<_>>()
         .join("\n");
     assert_eq!(tables.len(), expected_tables, "{context}:\n{screen}");
+    check_key_texts(context, &screen);
     write!(output, "| {context} | {reference} | ").unwrap();
     if let Some(table) = tables.first() {
         if !table.bindings.is_empty() && !table.bindings.iter().any(|binding| binding.help_fallback)
@@ -960,7 +987,7 @@ fn executable_reviews(output: &mut String) {
     observe(output, &mut app, "PE checksum scan", "H21", 1);
     let result = pe_checksum::calculate(&mut app.editor, |_| Ok(None), |_, _| Ok(())).unwrap();
     app.complete_checksum(result);
-    assert!(observe(output, &mut app, "PE checksum review", "H21", 1).contains("Enter stages"));
+    assert!(observe(output, &mut app, "PE checksum review", "H21", 1).contains("(Y)es or (N)o ?"));
 
     let original = compression_fixture::elf(64, false, compression_fixture::Encoding::Zlib, true);
     let mut app = ui(&original);

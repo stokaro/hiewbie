@@ -124,7 +124,7 @@ fn a_pixels_view_draws_tiles_and_reviews_pixel_edits() {
     for text in [
         "PXT1 tiles proposes changes",
         "1-bit tile 0, pixel 2,0: 1 to 0",
-        "Enter applies once | F5 Allow | F8 Deny | Esc discards",
+        "Apply the changes",
     ] {
         assert!(review.contains(text), "{text}: {review}");
     }

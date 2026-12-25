@@ -1,7 +1,8 @@
 //! Review every affected logical range before allowing a partial write.
 
-use ratatui::{layout::Rect, text::Line};
+use ratatui::layout::Rect;
 
+use super::super::render::YES_OR_NO;
 use super::{KeyCode, KeyEvent, KeyEventKind, SaveDestination, SpillReview, confirms_with_y};
 
 const PAGE: usize = 4;
@@ -29,39 +30,37 @@ impl DamageDialog {
         self.first + PAGE >= self.review.ranges().len()
     }
 
-    pub(in crate::terminal) fn lines(&mut self, area: Rect) -> Vec<Line<'static>> {
+    /// The lines of the question and its answers. Yes is offered on the last
+    /// page, after every range was on the screen.
+    pub(in crate::terminal) fn question(&mut self, area: Rect) -> (Vec<String>, &'static str) {
         self.shown = area.width >= WIDTH && area.height >= HEIGHT;
         if !self.shown {
-            return vec![Line::raw("Resize to 54x13"), Line::raw("Esc cancels")];
+            return (vec!["Resize to 54x13".into()], "Esc cancels the save");
         }
         let total = self.review.ranges().len();
         let end = (self.first + PAGE).min(total);
         let mut lines = vec![
-            Line::raw("Save refused. Both copies are damaged."),
-            Line::raw("Keep original bytes in these Hex ranges."),
-            Line::raw("Keep all other edits and layout changes."),
-            Line::raw(format!(
-                "Ranges {}-{} of {} (inclusive)",
-                self.first + 1,
-                end,
-                total
-            )),
+            "Both copies of these bytes are damaged.".to_owned(),
+            "They stay as in the original file.".to_owned(),
+            format!("Ranges {}-{end} of {total}, inclusive:", self.first + 1),
         ];
-        for range in &self.review.ranges()[self.first..end] {
-            lines.push(Line::raw(format!(
-                "{:08X} - {:08X}",
-                range.start,
-                range.end - 1
-            )));
+        lines.extend(
+            self.review.ranges()[self.first..end]
+                .iter()
+                .map(|range| format!("{:08X} - {:08X}", range.start, range.end - 1)),
+        );
+        if !self.last_page() {
+            return (lines, "PgDn shows the other ranges");
         }
-        lines.push(Line::raw(if !self.last_page() {
-            "Left/Right ranges | Esc cancels"
-        } else if self.target.is_copy() {
-            "Y saves intact edits to a copy | Esc cancels"
-        } else {
-            "Y replaces file with intact edits | Esc cancels"
-        }));
-        lines
+        lines.push(
+            if self.target.is_copy() {
+                "Save all other edits to a copy"
+            } else {
+                "Save all other edits to the file"
+            }
+            .to_owned(),
+        );
+        (lines, YES_OR_NO)
     }
 
     pub(super) fn confirms(&mut self, key: KeyEvent) -> bool {

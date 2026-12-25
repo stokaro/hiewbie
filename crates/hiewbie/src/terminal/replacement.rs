@@ -18,7 +18,8 @@ use super::{
     Dialog, Field, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char,
     modal_keys::{self, Bar, Binding},
     multi_search,
-    render::{PANEL, dialog_surface, render_edit_field, row},
+    render::{PANEL, render_edit_field, render_question, row, two_title_dialog},
+    save,
 };
 use crate::settings::cursor::CaretMode;
 
@@ -158,11 +159,11 @@ impl Panel {
         let Some(key) = Help::route_key(&mut self.help, key) else {
             return Some(UiAction::Continue);
         };
+        if self.confirm && save::answer(key) == Some(false) {
+            self.confirm = false;
+            return Some(UiAction::Continue);
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-            if self.confirm {
-                self.confirm = false;
-                return Some(UiAction::Continue);
-            }
             return None;
         }
         if let Some(shortcut) = self.with_bindings(|bindings| modal_keys::action(bindings, key)) {
@@ -201,7 +202,7 @@ impl Panel {
         let plain = key.modifiers == KeyModifiers::NONE;
         if let Some(batch) = &mut self.batch {
             if self.confirm {
-                if confirms_replacement(key, batch.metadata_risk()) {
+                if save::answer(key) == Some(true) {
                     self.confirm = false;
                     self.working = batch.next_file(0);
                     self.message.clear();
@@ -238,16 +239,25 @@ impl Panel {
     }
 
     pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
-        let body = dialog_surface(frame, area, 76, 15, " Review replacements ", PANEL);
+        let keys = if self.batch.is_some() && self.working.is_none() {
+            " 'Space' = switch the hit "
+        } else if self.has_caret() {
+            " 'Enter' = review the matches "
+        } else {
+            ""
+        };
+        let body = two_title_dialog(
+            frame,
+            area,
+            76,
+            15,
+            " Review replacements ".into(),
+            Line::from(keys).centered(),
+        )
+        .content;
         let mut lines = Vec::new();
         if let Some(batch) = &self.batch {
             let file = &batch.files[self.file];
-            let risk = self.confirm.then(|| batch.metadata_risk()).flatten();
-            if let Some(risk) = risk {
-                lines.push(Line::raw(risk.warning()));
-                lines.push(Line::raw("Y applies with backups | Esc cancels"));
-                lines.push(Line::raw("For Alt+S, edit each file separately."));
-            }
             lines.push(Line::raw(format!(
                 "File {}/{} · {}",
                 self.file + 1,
@@ -292,18 +302,15 @@ impl Panel {
                     .count(),
                 batch.files.len()
             );
-            lines.push(Line::raw(if let Some(index) = self.working {
-                format!("{progress} · working on file {} · Esc stops", index + 1)
-            } else if risk.is_some() {
-                progress
-            } else if self.confirm {
-                "Enter applies the selected ranges and saves recovery copies · Esc cancels".into()
-            } else {
-                "↑↓ Hit · ←→ File · Space Toggle hit".into()
-            }));
+            if let Some(index) = self.working {
+                lines.push(Line::raw(format!(
+                    "{progress} · working on file {}",
+                    index + 1
+                )));
+            }
         } else {
             let encoding = if self.text { "UTF-8" } else { "Hex" };
-            lines.push(Line::raw(format!("Encoding: {encoding} · Enter Review")));
+            lines.push(Line::raw(format!("Encoding: {encoding}")));
             lines.push(Line::default());
             lines.push(Line::raw(
                 "An empty replacement deletes each included match.",
@@ -323,29 +330,19 @@ impl Panel {
                 true,
             );
         }
-    }
-}
-
-fn confirms_replacement(key: KeyEvent, risk: Option<hiewbie::file::UnverifiedMetadata>) -> bool {
-    match risk {
-        Some(_) => super::save::confirms_with_y(key),
-        None => key.modifiers == KeyModifiers::NONE && key.code == KeyCode::Enter,
-    }
-}
-
-#[test]
-fn replacing_a_file_set_requires_a_fresh_y_only_for_unverified_metadata() {
-    use hiewbie::file::UnverifiedMetadata::{FreeBsdSystemAttributes, WindowsAudit};
-    let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
-    let yes = KeyEvent::new(KeyCode::Char('Y'), KeyModifiers::SHIFT);
-    let repeat =
-        KeyEvent::new_with_kind(KeyCode::Char('y'), KeyModifiers::NONE, KeyEventKind::Repeat);
-    assert!(confirms_replacement(enter, None));
-    assert!(!confirms_replacement(yes, None));
-    for risk in [Some(FreeBsdSystemAttributes), Some(WindowsAudit)] {
-        assert!(!confirms_replacement(enter, risk));
-        assert!(!confirms_replacement(repeat, risk));
-        assert!(confirms_replacement(yes, risk));
+        if self.confirm
+            && let Some(batch) = &self.batch
+        {
+            let mut question = vec![
+                "Apply the selected ranges",
+                "Each file keeps a recovery copy.",
+            ];
+            if let Some(risk) = batch.metadata_risk() {
+                question.insert(0, risk.warning());
+                question.push("To save a copy instead, edit each file separately.");
+            }
+            render_question(frame, area, &question);
+        }
     }
 }
 

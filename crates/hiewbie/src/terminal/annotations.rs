@@ -22,7 +22,8 @@ use super::name_transfer::{Prompt, PromptAction, Request, Transfer};
 use super::render::{
     ACTIVE_SEARCH_FIELD, FOCUSED_ROW, HEADER, PANEL, centered_offset_menu, centered_table,
     dialog_surface_layout, dimmed_dialog_at, dimmed_dialog_layout, dos_style, palette_surface,
-    popup, render_answers, render_dimmed_question, render_edit_field, render_message, row,
+    popup, render_answers, render_dimmed_question, render_edit_field, render_message,
+    render_plain_question, render_question, row,
 };
 use super::symbol_info::SymbolInfo;
 use super::text_encoding::HexTable;
@@ -1070,13 +1071,10 @@ impl<S: ByteSource> Ui<S> {
                     panel = Panel::list(*selected);
                 }
             }
-            Panel::Sibling { path } => match key.code {
-                KeyCode::Char('y' | 'Y') => {
-                    return UiAction::ImportSiblingNames(std::mem::take(path));
-                }
-                KeyCode::Char('n' | 'N') => return UiAction::Continue,
-                _ if cancel => return UiAction::Continue,
-                _ => {}
+            Panel::Sibling { path } => match super::save::agrees(key) {
+                Some(true) => return UiAction::ImportSiblingNames(std::mem::take(path)),
+                Some(false) => return UiAction::Continue,
+                None => {}
             },
             Panel::Leave(next) => {
                 if cancel {
@@ -1337,7 +1335,7 @@ impl<S: ByteSource> Ui<S> {
                 Line::styled(format!("Color: {attribute:02X}"), dos_style(*attribute)).centered(),
             ),
             Panel::Reconcile { .. } => {
-                return render_answers(
+                return render_question(
                     frame,
                     area,
                     &[
@@ -1345,7 +1343,6 @@ impl<S: ByteSource> Ui<S> {
                         "Keep its entries for manual reattachment ?",
                         "Its saved bookmarks will be omitted.",
                     ],
-                    "(Y)es or (N)o ?",
                 );
             }
             Panel::Leave(_) => {
@@ -1365,7 +1362,7 @@ impl<S: ByteSource> Ui<S> {
                 let question = "Import names from ";
                 let room = usize::from(area.width.max(48) - 8) - question.len();
                 let question = format!("{question}{}", super::symbols::arrowed(&file, room));
-                return render_answers(frame, area, &[&question], "(Y)es or (N)o ?");
+                return render_plain_question(frame, area, &[&question]);
             }
         };
         let body = surface.content;

@@ -848,6 +848,9 @@ fn run_session(
                 continue 'draw;
             }
             let event = match next {
+                Some(InputEvent::Terminal(event)) if guard.mouse_enabled => {
+                    Some(mouse::progress_click(event))
+                }
                 Some(InputEvent::Terminal(event)) => Some(event),
                 #[cfg(unix)]
                 Some(InputEvent::Resumed) => {
@@ -4618,11 +4621,9 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::ReferenceMiss => UiAction::Continue,
             Dialog::BlockTransfer(mut confirmation) => {
+                let answer = save::agrees(key);
                 match (key.code, key.modifiers) {
-                    (KeyCode::Esc | KeyCode::Char('n' | 'N'), KeyModifiers::NONE)
-                    | (KeyCode::Char('N'), KeyModifiers::SHIFT) => {}
-                    (KeyCode::Char('y' | 'Y'), KeyModifiers::NONE)
-                    | (KeyCode::Char('Y'), KeyModifiers::SHIFT) => {
+                    _ if answer == Some(true) => {
                         if let Err(error) = self
                             .editor
                             .start_block_transfer(confirmation.transfer, confirmation.placement)
@@ -4630,6 +4631,7 @@ impl<S: ByteSource> Ui<S> {
                             self.notice(error.to_string());
                         }
                     }
+                    _ if answer == Some(false) => {}
                     (KeyCode::Insert, KeyModifiers::NONE)
                     | (KeyCode::Char('b' | 'B'), KeyModifiers::CONTROL) => {
                         confirmation.placement = match confirmation.placement {

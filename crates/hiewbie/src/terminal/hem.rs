@@ -28,6 +28,7 @@ use ratatui::{
     crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
     layout::{Margin, Rect},
     style::{Color, Style},
+    text::Line,
     widgets::Paragraph,
 };
 use sha2::{Digest, Sha256};
@@ -35,7 +36,7 @@ use sha2::{Digest, Sha256};
 use super::field::TextField;
 use super::list_scroll::ListScroll;
 use super::modal_keys::NamedKey;
-use super::render::{ERROR_PANEL, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
+use super::render::{ERROR_PANEL, FOCUSED_ROW, PANEL, dialog_surface_layout, render_progress, row};
 use super::{Ui, UiAction, escaped_text};
 use crate::clipboard;
 use crate::hem_output::pressable;
@@ -2441,13 +2442,74 @@ fn step<S: ByteSource>(run: &mut HemRun, editor: &mut hiewbie_core::Editor<S>) -
 /// The generic extension catalog has different actions and must not cover
 /// these labels.
 pub(super) fn named_keys(dialog: &HemDialog) -> Vec<NamedKey> {
-    let HemDialog::Running(run) = dialog else {
-        return Vec::new();
+    let named = |slot, modifiers, label: &str, description: &str| NamedKey {
+        key: KeyEvent::new(KeyCode::F(slot), modifiers),
+        label: label.into(),
+        description: description.into(),
+        available: true,
     };
-    let Some(Asking::Menu { keys, .. } | Asking::Window { keys, .. }) = &run.asking else {
-        return Vec::new();
+    let load = |refusal: &str| {
+        vec![
+            named(5, KeyModifiers::NONE, "Once", "Load this file once"),
+            named(
+                5,
+                KeyModifiers::ALT,
+                "Always",
+                "Load this file now and every later time",
+            ),
+            named(8, KeyModifiers::NONE, "Deny", refusal),
+        ]
     };
-    named_module_keys(keys)
+    match dialog {
+        HemDialog::Consent { .. } => load("Do not load it"),
+        HemDialog::Running(run) => match &run.asking {
+            Some(Asking::Menu { keys, .. } | Asking::Window { keys, .. }) => {
+                named_module_keys(keys)
+            }
+            Some(Asking::Peer { .. }) => load("Tell the module that its peer was not found"),
+            _ => Vec::new(),
+        },
+        HemDialog::Starting { .. } => Vec::new(),
+        HemDialog::Review(review) => {
+            let mut keys = Vec::new();
+            if review.has_results() {
+                keys.push(if review.marked {
+                    named(
+                        3,
+                        KeyModifiers::NONE,
+                        "Clear",
+                        "Remove the results from the views",
+                    )
+                } else {
+                    named(
+                        3,
+                        KeyModifiers::NONE,
+                        "Show",
+                        "Show the results in the views",
+                    )
+                });
+                keys.push(if review.kept {
+                    named(
+                        4,
+                        KeyModifiers::NONE,
+                        "Remove",
+                        "Remove the results from Names",
+                    )
+                } else {
+                    named(4, KeyModifiers::NONE, "Keep", "Add the results to Names")
+                });
+            }
+            if review.proposal.is_some() {
+                keys.push(named(
+                    5,
+                    KeyModifiers::NONE,
+                    "Apply",
+                    "Apply the proposed edit",
+                ));
+            }
+            keys
+        }
+    }
 }
 
 fn named_module_keys(keys: &Keys) -> Vec<NamedKey> {
@@ -2524,7 +2586,7 @@ fn render_menu(
         area,
         outer_width,
         outer_height,
-        ratatui::text::Line::from(format!(" {} ", escaped_text(title))).centered(),
+        Line::from(format!(" {} ", escaped_text(title))).centered(),
         HEM_MENU_PANEL,
     );
     let body = surface.content.inner(Margin::new(1, 0));
@@ -2595,7 +2657,7 @@ fn render_window(
         area,
         outer_width,
         outer_height,
-        ratatui::text::Line::from(format!(" {} ", escaped_text(title.trim()))).centered(),
+        Line::from(format!(" {} ", escaped_text(title.trim()))).centered(),
         PANEL,
     );
     let body = surface.content.inner(Margin::new(1, 0));
@@ -2652,7 +2714,7 @@ fn render_message(frame: &mut Frame<'_>, area: Rect, title: &str, text: &str, er
         area,
         outer_width,
         outer_height,
-        ratatui::text::Line::from(format!(" {} ", escaped_text(title))).centered(),
+        Line::from(format!(" {} ", escaped_text(title))).centered(),
         ERROR_PANEL,
     );
     let body = surface.content;
@@ -2782,7 +2844,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
     let text_columns =
         usize::from(surface_columns.saturating_sub(if surface_columns >= 27 { 8 } else { 6 }));
     let mut field: Option<&TextField> = None;
-    let (title, footer) = match dialog {
+    let title = match dialog {
         HemDialog::Consent {
             file,
             purpose,
@@ -2899,16 +2961,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                     false,
                 ));
             }
-            (
-                "HEM module".to_owned(),
-                match purpose {
-                    Purpose::Run => "F5 run once | Alt+F5 always run this file | F8 or Esc cancel",
-                    Purpose::Info => {
-                        "F5 load once | Alt+F5 always allow this file | F8 or Esc cancel"
-                    }
-                }
-                .to_owned(),
-            )
+            "HEM module".to_owned()
         }
         #[cfg(windows)]
         // Native HEM load code owns HIEW's console while it registers.
@@ -2921,19 +2974,16 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             stage,
             ..
         } => {
-            body_lines.push((
-                match purpose {
+            let lines = vec![
+                Line::raw(match purpose {
                     Purpose::Run => format!("Loading {}", file.file),
                     Purpose::Info => format!("Loading {} to retrieve metadata", file.file),
-                },
-                false,
-            ));
-            body_lines.push((stage.clone(), false));
-            body_lines.push((
-                format!("Elapsed: {} seconds", started.elapsed().as_secs()),
-                false,
-            ));
-            ("Load".to_owned(), "Esc cancels".to_owned())
+                }),
+                Line::raw(stage.as_str()),
+                Line::raw(format!("Elapsed: {} seconds", started.elapsed().as_secs())),
+            ];
+            render_progress(frame, area, lines, true);
+            return;
         }
         // The screen is the module's, as in HIEW; only its wait message shows.
         HemDialog::Running(run) if run.lends_console() => {
@@ -2941,21 +2991,23 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                 return;
             };
             body_lines.push((escaped_text(waiting), false));
-            (run.name.clone(), String::new())
+            run.name.clone()
         }
         HemDialog::Running(run) => match &run.asking {
             None => {
-                body_lines.push((format!("{} is running", run.name), false));
-                body_lines.push((
-                    format!("for {} seconds", run.started.elapsed().as_secs()),
-                    false,
-                ));
+                let mut lines = vec![
+                    Line::raw(format!("{} is running", run.name)),
+                    Line::raw(format!("for {} seconds", run.started.elapsed().as_secs())),
+                ];
                 if let Some(waiting) = &run.waiting {
-                    body_lines.push((escaped_text(waiting), false));
+                    lines.push(Line::raw(escaped_text(waiting)));
                 }
                 // Only a stop request takes the screen from a working module.
-                let footer = "Esc again stops the module; its writes are discarded";
-                (run.name.clone(), footer.to_owned())
+                lines.push(Line::raw(
+                    "Esc again stops the module; its writes are discarded.",
+                ));
+                render_progress(frame, area, lines, true);
+                return;
             }
             Some(Asking::Message { .. }) => return,
             Some(Asking::Window { .. } | Asking::Menu { .. }) => return,
@@ -2964,7 +3016,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             }) => {
                 body_lines.push((String::new(), false));
                 field = Some(text);
-                (title.clone(), "Enter | Esc".to_owned())
+                title.clone()
             }
             Some(Asking::Peer {
                 short_name,
@@ -2998,11 +3050,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
                     ),
                     ("until that first module ends.".into(), false),
                 ]);
-                (
-                    "HEM peer".to_owned(),
-                    "F5 load once | Alt+F5 always allow this file | F8 or Esc: not found"
-                        .to_owned(),
-                )
+                "HEM peer".to_owned()
             }
             Some(Asking::Dual {
                 title,
@@ -3012,8 +3060,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             }) => {
                 body_lines.push((String::new(), false));
                 field = Some(text);
-                let mode = if *hex { "hex" } else { "text" };
-                (title.clone(), format!("Enter | Tab: {mode} | Esc"))
+                format!("{title} ({})", if *hex { "hex" } else { "text" })
             }
         },
         HemDialog::Review(review) => {
@@ -3066,16 +3113,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
             if review.reread {
                 body_lines.push(("Closing this reads the file again.".into(), false));
             }
-            let mut keys = Vec::new();
-            if review.has_results() {
-                keys.push(if review.marked { "F3 clear" } else { "F3 show" });
-                keys.push(if review.kept { "F4 remove" } else { "F4 keep" });
-            }
-            if review.proposal.is_some() {
-                keys.push("F5 apply the edit");
-            }
-            keys.push("F8 or Esc closes");
-            ("HEM module".to_owned(), keys.join(" | "))
+            "HEM module".to_owned()
         }
     };
     let height = (body_lines.len() as u16).saturating_add(5).min(area.height);
@@ -3084,7 +3122,7 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
         area,
         DIALOG_COLUMNS,
         height,
-        ratatui::text::Line::from(format!(" {} ", escaped_text(&title))).centered(),
+        Line::from(format!(" {} ", escaped_text(&title))).centered(),
         PANEL,
     );
     let body = surface.content.inner(Margin::new(1, 0));
@@ -3098,14 +3136,12 @@ pub(super) fn render(frame: &mut Frame<'_>, area: Rect, dialog: &HemDialog, erro
     if let Some(field) = field {
         field.render(frame, row(body, 0), true, false);
     }
-    let footer_row = body.height.saturating_sub(1);
     if let Some(error) = error {
         frame.render_widget(
             Paragraph::new(escaped_text(error)).style(PANEL),
-            row(body, footer_row.saturating_sub(1)),
+            row(body, body.height.saturating_sub(1)),
         );
     }
-    frame.render_widget(Paragraph::new(footer).style(PANEL), row(body, footer_row));
 }
 
 #[cfg(test)]

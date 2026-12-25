@@ -15,7 +15,10 @@ use ratatui::widgets::Paragraph;
 use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
-use super::render::{FOCUSED_ROW, HEADER, PANEL, centered_table, dialog_surface_layout, row};
+use super::render::{
+    FOCUSED_ROW, HEADER, PANEL, centered_table, dialog_surface_layout, render_file_question, row,
+};
+use super::save;
 use super::{
     Dialog, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction, escaped_text,
     is_control_char,
@@ -252,20 +255,14 @@ impl<S: ByteSource> Ui<S> {
         if let Pane::Store(input, confirmation) = &mut browser.pane {
             let pressed = key.kind == KeyEventKind::Press;
             let action = if confirmation.is_some() {
-                match (key.code, key.modifiers) {
-                    (KeyCode::Char('y' | 'Y'), KeyModifiers::NONE | KeyModifiers::SHIFT)
-                        if pressed =>
-                    {
-                        UiAction::SaveStrings
-                    }
-                    (KeyCode::Char('n' | 'N'), KeyModifiers::NONE | KeyModifiers::SHIFT)
-                        if pressed =>
-                    {
+                match save::answer(key) {
+                    Some(true) => UiAction::SaveStrings,
+                    Some(false) => {
                         *confirmation = None;
                         browser.error = None;
                         UiAction::Continue
                     }
-                    _ => UiAction::Continue,
+                    None => UiAction::Continue,
                 }
             } else if pressed && (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
                 if input.is_empty() {
@@ -728,19 +725,17 @@ impl StringBrowser {
                 if content.height == 0 {
                     return;
                 }
-                if destination.is_some() {
-                    frame.render_widget(
-                        Paragraph::new("Replace output? Y replaces | N or Esc returns to path")
-                            .style(PANEL),
-                        row(content, 0),
-                    );
-                } else {
-                    input.render(frame, row(content, 0), self.help.is_none(), false);
-                }
+                let caret = self.help.is_none() && destination.is_none();
+                input.render(frame, row(content, 0), caret, false);
                 if let Some(error) = self.error.as_deref().filter(|_| content.height >= 2) {
                     frame.render_widget(Paragraph::new(error).style(PANEL), row(content, 1));
                 }
                 input.render_history(frame, area, store_history);
+                if destination.is_some() {
+                    let action = "Replace the existing file";
+                    let close = render_file_question(frame, area, action, &input.text(), None);
+                    self.pointer.frame(Rect::default(), 0, 0, close);
+                }
             }
             Pane::Type(_) => self.render_type(frame, area),
             Pane::List => self.render_list(frame, area, scan),

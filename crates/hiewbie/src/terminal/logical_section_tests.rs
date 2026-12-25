@@ -28,7 +28,7 @@ fn elf_logical_view_cancels_and_returns_to_the_same_raw_selection() {
         }
         key(&mut ui, KeyCode::Char('d'));
         assert!(ui.logical_section_decoding().is_some());
-        assert!(screen(&mut ui, 80, 25).contains("Esc cancels"));
+        assert!(screen(&mut ui, 80, 25).contains("Decoding"));
         ui.advance_logical_section();
         key(&mut ui, KeyCode::Esc);
         assert!(ui.logical_section_decoding().is_none());

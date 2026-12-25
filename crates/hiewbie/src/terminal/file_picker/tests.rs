@@ -905,7 +905,7 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     let device = observe_frame(output, "Device path entry", "H10, H15", 1, |frame| {
         picker.render(frame);
     });
-    assert!(device.contains("F3 checks write access"));
+    assert!(device.contains("Path  "));
     press(&mut picker, KeyCode::F(1));
     let device_help = observe_frame(output, "Device path Help", "H10, H15", 1, |frame| {
         picker.render(frame);
@@ -928,7 +928,7 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
             picker.render(frame);
         },
     );
-    assert!(device.contains("Enter checks read access") && !device.contains("F3 checks"));
+    assert!(device.contains("Path  "));
     press(&mut picker, KeyCode::Esc);
     press(&mut picker, KeyCode::Esc);
 

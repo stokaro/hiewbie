@@ -13,6 +13,7 @@ use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 use super::calculator::render_calculator;
 use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Bar};
+use super::mouse::set_progress_close;
 use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
 use super::{
@@ -29,6 +30,7 @@ pub(super) const SEARCH_HIT: Style = Style::new().fg(Color::Blue).bg(Color::Gray
 const ADDRESS_COLUMNS: usize = 18;
 pub(super) const PANEL: Style = Style::new().fg(Color::Black).bg(Color::Gray);
 pub(super) const FOCUSED_ROW: Style = Style::new().fg(Color::White).bg(Color::Black);
+pub(super) const YES_OR_NO: &str = "(Y)es or (N)o ?";
 pub(super) const ERROR_PANEL: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
 /// The console before HIEW draws a file.
 const BLANK: Style = Style::new().fg(Color::Gray).bg(Color::Black);
@@ -57,14 +59,12 @@ pub(super) fn render_staging(
 
     let area = frame.area();
     render_write_background(frame, feedback);
-    let (title, cancel_status) = match progress {
-        Progress::Checkpoint(..) | Progress::Save(..) => (" Save ", "Canceling save"),
-        Progress::Block(..) | Progress::BlockIndex(..) | Progress::Patch(..) => {
-            (" Export ", "Canceling export")
-        }
-        Progress::Import(..) => (" Import ", "Canceling block import"),
+    let cancel_status = match progress {
+        Progress::Checkpoint(..) | Progress::Save(..) => "Canceling save",
+        Progress::Block(..) | Progress::BlockIndex(..) | Progress::Patch(..) => "Canceling export",
+        Progress::Import(..) => "Canceling block import",
     };
-    let mut lines = if canceled {
+    let lines = if canceled {
         vec![
             Line::raw(cancel_status),
             Line::raw("Waiting for pending file I/O"),
@@ -76,8 +76,8 @@ pub(super) fn render_staging(
                 Line::raw(format!("{copied} / {total} bytes")),
             ],
             Progress::Save(copied, total) => vec![
-                Line::raw(format!("Staged: {copied} bytes")),
-                Line::raw(format!("Total: {total} bytes")),
+                Line::raw("Staging the save"),
+                Line::raw(format!("{copied} / {total} bytes")),
             ],
             Progress::Block(copied, total) => vec![
                 Line::raw("Staging block output"),
@@ -100,10 +100,7 @@ pub(super) fn render_staging(
             ],
         }
     };
-    if !canceled {
-        lines.push(Line::raw("Esc cancels"));
-    }
-    render_write_feedback(frame, area, feedback, title, lines);
+    render_write_feedback(frame, area, feedback, lines, !canceled);
 }
 
 #[derive(Clone, Copy)]
@@ -132,82 +129,38 @@ pub(super) fn render_file_preparation(
 ) {
     use FilePreparation::*;
 
-    let (title, work, cancel) = match preparation {
-        Save => (
-            " Save ",
-            "Checking the save path and metadata",
-            "Canceling save",
-        ),
-        BlockExport => (
-            " Export ",
-            "Checking the block export path",
-            "Canceling block export",
-        ),
-        PatchExport => (
-            " Export ",
-            "Checking the patch export path",
-            "Canceling patch export",
-        ),
-        ScreenExport => (
-            " Export ",
-            "Checking the screen export path",
-            "Canceling screen export",
-        ),
+    let (work, cancel) = match preparation {
+        Save => ("Checking the save path and metadata", "Canceling save"),
+        BlockExport => ("Checking the block export path", "Canceling block export"),
+        PatchExport => ("Checking the patch export path", "Canceling patch export"),
+        ScreenExport => ("Checking the screen export path", "Canceling screen export"),
         StringsExport => (
-            " Store ",
             "Checking the Strings output path",
             "Canceling Strings Store",
         ),
-        ImportReview => (
-            " Import ",
-            "Checking the block import source",
-            "Canceling block import",
-        ),
+        ImportReview => ("Checking the block import source", "Canceling block import"),
         ImportStart => (
-            " Import ",
             "Opening the private import snapshot",
             "Canceling block import",
         ),
-        CryptLoad => (
-            " Crypt ",
-            "Reading the Crypt program",
-            "Canceling program load",
-        ),
+        CryptLoad => ("Reading the Crypt program", "Canceling program load"),
         ImportVerify => (
-            " Import ",
             "Verifying the block import snapshot",
             "Canceling block import",
         ),
         Analysis => (
-            " Analyze ",
             "Inspecting executable metadata",
             "Canceling executable inspection",
         ),
-        Replacements => (
-            " Replace ",
-            "Checking selected replacement files",
-            "Canceling review",
-        ),
-        Names => (
-            " Names ",
-            "Reading the Names input",
-            "Canceling the Names import",
-        ),
-        Annotations => (
-            " Annotations ",
-            "Verifying the source revision",
-            "Canceling verification",
-        ),
-        Symbols => (
-            " Symbols ",
-            "Inspecting symbol metadata",
-            "Canceling symbol inspection",
-        ),
+        Replacements => ("Checking selected replacement files", "Canceling review"),
+        Names => ("Reading the Names input", "Canceling the Names import"),
+        Annotations => ("Verifying the source revision", "Canceling verification"),
+        Symbols => ("Inspecting symbol metadata", "Canceling symbol inspection"),
     };
     let lines = if canceled {
-        [cancel, "Waiting for pending file I/O"]
+        vec![cancel, "Waiting for pending file I/O"]
     } else {
-        [work, "Esc cancels"]
+        vec![work]
     };
     let area = frame.area();
     render_write_background(frame, feedback);
@@ -215,8 +168,8 @@ pub(super) fn render_file_preparation(
         frame,
         area,
         feedback,
-        title,
         lines.into_iter().map(Line::raw).collect(),
+        !canceled,
     );
 }
 
@@ -229,13 +182,13 @@ pub(super) fn render_extension_run(frame: &mut Frame<'_>, progress: &str, cancel
             "Waiting for pending file I/O",
         ]
     } else if progress.is_empty() {
-        vec!["Running the analysis extension", "Esc cancels"]
+        vec!["Running the analysis extension"]
     } else {
-        vec!["Running the analysis extension", progress, "Esc cancels"]
+        vec!["Running the analysis extension", progress]
     };
     render_write_background(frame, None);
     let lines = lines.into_iter().map(Line::raw).collect();
-    render_write_feedback(frame, area, None, " Extensions ", lines);
+    render_write_feedback(frame, area, None, lines, !canceled);
 }
 
 pub(super) fn render_syncing_checkpoint(
@@ -264,16 +217,16 @@ fn render_checkpoint_sync_feedback(
     canceled: bool,
 ) {
     let status = if canceled {
-        ["Canceling save", "Waiting for checkpoint I/O"]
+        vec!["Canceling save", "Waiting for checkpoint I/O"]
     } else {
-        ["Syncing recovery checkpoint", "Esc cancels"]
+        vec!["Syncing recovery checkpoint"]
     };
     render_write_feedback(
         frame,
         area,
         feedback,
-        " Save ",
         status.into_iter().map(Line::raw).collect(),
+        !canceled,
     );
 }
 
@@ -284,46 +237,21 @@ fn render_finishing_feedback(
     write: FileWrite,
     phase: PublicationPhase,
 ) {
-    let (title, finishing, after_publish) = match write {
-        FileWrite::Replace => (
-            " Save ",
-            "Finishing file replacement",
-            "Published replacement",
-        ),
-        FileWrite::Copy => (
-            " Save ",
-            "Finishing recovery copy",
-            "Published recovery copy",
-        ),
+    let (finishing, after_publish) = match write {
+        FileWrite::Replace => ("Finishing file replacement", "Published replacement"),
+        FileWrite::Copy => ("Finishing recovery copy", "Published recovery copy"),
         FileWrite::Device { .. } => (
-            " Device ",
             "Checking and writing device sectors",
             "Verified device write",
         ),
-        FileWrite::Block => (
-            " Export ",
-            "Finishing block export",
-            "Published block export",
-        ),
-        FileWrite::Patch => (
-            " Export ",
-            "Finishing patch export",
-            "Published patch export",
-        ),
-        FileWrite::Screen => (
-            " Export ",
-            "Finishing screen export",
-            "Published screen export",
-        ),
-        FileWrite::Strings => (
-            " Store ",
-            "Collecting and storing strings",
-            "Published Strings output",
-        ),
+        FileWrite::Block => ("Finishing block export", "Published block export"),
+        FileWrite::Patch => ("Finishing patch export", "Published patch export"),
+        FileWrite::Screen => ("Finishing screen export", "Published screen export"),
+        FileWrite::Strings => ("Collecting and storing strings", "Published Strings output"),
     };
     let lines = match phase {
-        PublicationPhase::Preparing => [finishing, "Esc cancels"],
-        PublicationPhase::Canceled => [
+        PublicationPhase::Preparing => vec![finishing],
+        PublicationPhase::Canceled => vec![
             match write {
                 FileWrite::Replace | FileWrite::Copy | FileWrite::Device { .. } => "Canceling save",
                 FileWrite::Block | FileWrite::Patch | FileWrite::Screen | FileWrite::Strings => {
@@ -332,8 +260,8 @@ fn render_finishing_feedback(
             },
             "Waiting for pending file I/O",
         ],
-        PublicationPhase::Publishing => [finishing, "Esc cannot cancel this phase"],
-        PublicationPhase::Published => [
+        PublicationPhase::Publishing => vec![finishing],
+        PublicationPhase::Published => vec![
             after_publish,
             match write {
                 FileWrite::Replace | FileWrite::Copy => "Verifying saved file",
@@ -348,20 +276,21 @@ fn render_finishing_feedback(
         frame,
         area,
         feedback,
-        title,
         lines.into_iter().map(Line::raw).collect(),
+        matches!(phase, PublicationPhase::Preparing),
     );
 }
 
+/// Show the state of a worker. `stops` tells whether Esc ends it now.
 fn render_write_feedback(
     frame: &mut Frame<'_>,
     area: Rect,
     feedback: Option<&SaveFeedback>,
-    title: &'static str,
     lines: Vec<Line<'_>>,
+    stops: bool,
 ) {
     if feedback.is_none() {
-        render_write_notice(frame, area, title, lines);
+        render_progress(frame, area, lines, stops);
         return;
     }
     if area.is_empty() {
@@ -371,7 +300,7 @@ fn render_write_feedback(
     // Keep progress within the command bar while the save owns keyboard input.
     let mut lines = lines.into_iter();
     let mut status = lines.next().unwrap_or_default();
-    for line in lines {
+    for line in lines.chain(stops.then(|| Line::raw("Esc cancels"))) {
         status.spans.push(Span::raw(" | "));
         status.spans.extend(line.spans);
     }
@@ -380,27 +309,39 @@ fn render_write_feedback(
     frame.render_widget(Paragraph::new(status).style(BASE.fg(Color::Yellow)), footer);
 }
 
-pub(super) fn render_write_notice(
+/// HIEW 8.63's progress window: yellow on green, without a title, 16 cells
+/// wider than its text. The close box and `Esc` in the lower border are there
+/// while Esc stops the work.
+pub(super) fn render_progress(
     frame: &mut Frame<'_>,
     area: Rect,
-    title: &'static str,
     lines: Vec<Line<'_>>,
-) {
-    let height = lines
-        .len()
-        .saturating_add(4)
-        .max(7)
-        .min(usize::from(area.height)) as u16;
+    stops: bool,
+) -> Rect {
+    let longest = lines.iter().map(Line::width).max().unwrap_or(0);
     let surface = draw_dialog(
         frame,
         area,
-        54,
-        height,
-        Line::raw(title),
-        PANEL,
-        DialogFrame::WithoutClose,
+        u16::try_from(longest)
+            .unwrap_or(u16::MAX)
+            .saturating_add(16),
+        u16::try_from(lines.len())
+            .unwrap_or(u16::MAX)
+            .saturating_add(4),
+        Line::default(),
+        PROGRESS_PANEL,
+        if stops {
+            DialogFrame::Stoppable
+        } else {
+            DialogFrame::LowerCenterWithoutClose
+        },
     );
-    frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
+    frame.render_widget(
+        Paragraph::new(lines).centered().style(PROGRESS_PANEL),
+        surface.content,
+    );
+    set_progress_close(surface.close);
+    surface.close
 }
 
 impl<S: ByteSource> Ui<S> {
@@ -435,6 +376,7 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
         let area = frame.area();
+        set_progress_close(Rect::default());
         self.hide_recovery_review();
         self.refresh_open_catalog();
         // A dialog belongs to the document page, so a narrow screen shows that
@@ -529,24 +471,20 @@ impl<S: ByteSource> Ui<S> {
         let progress = self
             .editor
             .block_fill_position()
-            .map(|position| (" Block fill ", position))
+            .map(|position| ("Checking the block to fill", position))
             .or_else(|| {
                 self.editor
                     .block_transfer_position()
-                    .map(|position| (" Block transfer ", position))
+                    .map(|position| ("Checking the block to copy", position))
             });
         let Some((title, (checked, total))) = progress else {
             return false;
         };
-        render_write_notice(
-            frame,
-            area,
-            title,
-            vec![
-                Line::raw(format!("Checked {checked}/{total} bytes")),
-                Line::raw("Esc cancels"),
-            ],
-        );
+        let lines = vec![
+            Line::raw(title),
+            Line::raw(format!("{checked} / {total} bytes")),
+        ];
+        render_progress(frame, area, lines, true);
         true
     }
 
@@ -776,44 +714,42 @@ impl<S: ByteSource> Ui<S> {
                     return;
                 }
                 SaveDisplay::Damage(prompt) => {
-                    let lines = prompt.lines(area);
-                    render_write_notice(frame, area, " Damaged pending edits ", lines);
+                    let (lines, answers) = prompt.question(area);
+                    let lines = lines.iter().map(String::as_str).collect::<Vec<_>>();
+                    render_answers(frame, area, &lines, answers);
                     return;
                 }
                 SaveDisplay::CopyPath(prompt) => {
-                    let body = dialog_surface(frame, area, 64, 7, " Save Copy As ", PANEL);
+                    let body = dialog_surface(frame, area, 64, 6, " Save Copy As ", PANEL);
                     if body.height > 0 && body.width > 6 {
                         frame.render_widget(Paragraph::new("File: ").style(PANEL), row(body, 0));
                         let field = Rect::new(body.x + 6, body.y, body.width - 6, 1);
                         prompt.path.render(frame, field, true, false);
                     }
-                    if body.height > 1 {
-                        frame.render_widget(
-                            Paragraph::new(
-                                prompt
-                                    .error
-                                    .as_deref()
-                                    .unwrap_or("Enter creates a new file | F1 Help | Esc cancels"),
-                            )
-                            .style(PANEL),
-                            row(body, 1),
-                        );
+                    if let Some(error) = prompt.error.as_deref().filter(|_| body.height > 1) {
+                        frame.render_widget(Paragraph::new(error).style(PANEL), row(body, 1));
                     }
                     prompt
                         .path
                         .render_history(frame, area, &self.save_copy_history);
                     return;
                 }
-                SaveDisplay::Checkpoint { copied, total } => vec![
-                    Line::raw("Recording recovery checkpoint"),
-                    Line::raw(format!("{copied} / {total} bytes")),
-                    Line::raw("Esc cancels"),
-                ],
-                SaveDisplay::Staging { copied, total } => vec![
-                    Line::raw(format!("Staged: {copied} bytes")),
-                    Line::raw(format!("Total: {total} bytes")),
-                    Line::raw("Esc cancels"),
-                ],
+                SaveDisplay::Checkpoint { copied, total } => {
+                    let lines = vec![
+                        Line::raw("Recording recovery checkpoint"),
+                        Line::raw(format!("{copied} / {total} bytes")),
+                    ];
+                    render_progress(frame, area, lines, true);
+                    return;
+                }
+                SaveDisplay::Staging { copied, total } => {
+                    let lines = vec![
+                        Line::raw("Staging the save"),
+                        Line::raw(format!("{copied} / {total} bytes")),
+                    ];
+                    render_progress(frame, area, lines, true);
+                    return;
+                }
                 SaveDisplay::SyncingCheckpoint => {
                     render_checkpoint_sync_feedback(frame, area, None, false);
                     return;
@@ -828,29 +764,40 @@ impl<S: ByteSource> Ui<S> {
                     );
                     return;
                 }
-                SaveDisplay::MetadataChoice { risk, .. } => vec![
-                    Line::raw("Cannot verify all file metadata."),
-                    Line::raw(risk.warning()),
-                    Line::raw("Alt+S saves a copy to a new path"),
-                    Line::raw("Esc cancels | Y replaces the original"),
-                ],
-                SaveDisplay::DenseChoice { bytes, .. } => vec![
-                    Line::raw("Sparse staging is unavailable on this volume."),
-                    Line::raw(format!("A dense copy may need {bytes} bytes.")),
-                    Line::raw("Y saves a dense copy | Esc cancels"),
-                ],
+                SaveDisplay::MetadataChoice { risk, .. } => {
+                    let lines = [
+                        "Cannot verify all file metadata.",
+                        risk.warning(),
+                        "Replace the original file",
+                    ];
+                    render_answers(frame, area, &lines, "(Y)es, (N)o or Alt+S copy ?");
+                    return;
+                }
+                SaveDisplay::DenseChoice { bytes, .. } => {
+                    let need = format!("A dense copy may need {bytes} bytes.");
+                    let lines = [
+                        "Sparse staging is unavailable on this volume.",
+                        need.as_str(),
+                        "Save a dense copy",
+                    ];
+                    render_plain_question(frame, area, &lines);
+                    return;
+                }
                 SaveDisplay::DeviceChoice {
                     target, advisory, ..
-                } => vec![
-                    Line::raw(target.as_str()),
-                    Line::raw(if *advisory {
-                        "Write sectors in place with an advisory lock."
-                    } else {
-                        "Write sectors in place."
-                    }),
-                    Line::raw("An interrupted write can change the medium."),
-                    Line::raw("Y writes | Esc cancels"),
-                ],
+                } => {
+                    let lines = [
+                        target.as_str(),
+                        "An interrupted write can change the medium.",
+                        if *advisory {
+                            "Write sectors in place with an advisory lock"
+                        } else {
+                            "Write sectors in place"
+                        },
+                    ];
+                    render_question(frame, area, &lines);
+                    return;
+                }
                 SaveDisplay::DeviceRecovery {
                     summary,
                     report,
@@ -895,12 +842,14 @@ impl<S: ByteSource> Ui<S> {
                             span.start, span.end
                         )));
                     }
-                    lines.push(Line::raw("Left/Right ranges | Q exits and drops recovery"));
-                    lines.push(Line::raw("F9 or Ctrl+S reconciles the device"));
                     lines
                 }
             };
-            render_write_notice(frame, area, " Save ", lines);
+            let height = u16::try_from(lines.len())
+                .unwrap_or(u16::MAX)
+                .saturating_add(4);
+            let body = dialog_surface(frame, area, 64, height, " Device write ", PANEL);
+            frame.render_widget(Paragraph::new(lines).style(PANEL), body);
             return;
         }
         if self.render_block_validation(frame, area) {
@@ -1012,10 +961,10 @@ impl<S: ByteSource> Ui<S> {
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
             Some(Dialog::BlockTransfer(confirmation)) => {
-                render_question(frame, area, confirmation.message());
+                render_plain_question(frame, area, &[confirmation.message()]);
             }
             Some(Dialog::Resize(confirmation)) => {
-                let close = render_question(frame, area, &confirmation.message);
+                let close = render_question(frame, area, &[&confirmation.message]);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
             Some(Dialog::Assembly(input)) => {
@@ -1522,9 +1471,8 @@ impl<S: ByteSource> Ui<S> {
             panel.render_functions(frame, area, self.held_modifiers);
             return;
         }
-        if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref()
-            && self.render_analysis_functions(frame, area, dialog)
-        {
+        if let Some(Dialog::Analysis(dialog)) = self.dialog.as_ref() {
+            self.render_analysis_functions(frame, area, dialog);
             return;
         }
         if matches!(self.dialog, Some(Dialog::Calculator)) {
@@ -1696,19 +1644,11 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         let contextual = if self.reopen_required {
-            Some(" File replaced | Esc exits | Reopen before further edits ")
+            Some(" File replaced | Reopen before further edits ")
         } else if self.export_in_progress {
-            Some(" Staging block output | Esc cancel ")
+            Some(" Staging block output ")
         } else {
-            match self.dialog.as_ref() {
-                Some(Dialog::Analysis(dialog)) if dialog.page.is_symbols() => {
-                    Some(" F7 imports | F9 exports | N symbols | Enter target | R record | Esc ")
-                }
-                Some(Dialog::Analysis(_)) => {
-                    Some(" F5 entry | F6 regions | F7 imports | F9 exports | N symbols | Esc ")
-                }
-                _ => None,
-            }
+            None
         };
         if let Some(text) = contextual {
             frame.render_widget(Paragraph::new(text).style(HEADER), area);
@@ -2048,9 +1988,35 @@ pub(super) fn dimmed_dialog_at<'a>(
 }
 
 /// HIEW 8.63's untitled Yes or No question: one centered line in a red
-/// 44 by 3 frame with the answer keys in the lower border.
-fn render_question(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
-    render_answers(frame, area, &[message], "(Y)es or (N)o ?")
+/// 44 by 3 frame with the answer keys in the lower border. It is for a
+/// warning and for an action that Undo does not take back, so only Y means Yes.
+pub(super) fn render_question(frame: &mut Frame<'_>, area: Rect, message: &[&str]) -> Rect {
+    render_answers(frame, area, message, YES_OR_NO)
+}
+
+/// The question before another content goes into an existing file. It names the
+/// file, because it covers the field with the path.
+pub(super) fn render_file_question(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    action: &str,
+    path: &str,
+    details: Option<&str>,
+) -> Rect {
+    let path = escaped_text(path);
+    let columns = area.width.saturating_sub(8).min(70);
+    let lines = [Some(action), Some(visible_tail(&path, columns)), details];
+    render_question(
+        frame,
+        area,
+        &lines.into_iter().flatten().collect::<Vec<_>>(),
+    )
+}
+
+/// The same window in the colors of an ordinary one, for a question whose Yes
+/// Undo takes back or that loses nothing. Enter means Yes, see `save::agrees`.
+pub(super) fn render_plain_question(frame: &mut Frame<'_>, area: Rect, message: &[&str]) -> Rect {
+    draw_question(frame, area, message, YES_OR_NO, PANEL)
 }
 
 /// The same window with other answers, as the `(Y)es, (N)o, (A)ll ?` of
@@ -2060,6 +2026,16 @@ pub(super) fn render_answers(
     area: Rect,
     message: &[&str],
     answers: &str,
+) -> Rect {
+    draw_question(frame, area, message, answers, ERROR_PANEL)
+}
+
+fn draw_question(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    message: &[&str],
+    answers: &str,
+    style: Style,
 ) -> Rect {
     let length = |text: &str| u16::try_from(text.chars().count()).unwrap_or(u16::MAX);
     let longest = message.iter().map(|line| length(line)).max().unwrap_or(0);
@@ -2071,13 +2047,13 @@ pub(super) fn render_answers(
             .unwrap_or(u16::MAX)
             .saturating_add(4),
         Line::from(format!(" {answers} ")).centered(),
-        ERROR_PANEL,
+        style,
         DialogFrame::BottomTitle,
     );
     let body = surface.content;
     for (line, y) in message.iter().zip(body.y..body.bottom()) {
         frame.render_widget(
-            Paragraph::new(*line).style(ERROR_PANEL),
+            Paragraph::new(*line).style(style),
             centered_cells(area, body, line, y),
         );
     }
@@ -2102,6 +2078,28 @@ pub(super) fn dialog_surface_with_bottom_title<'a>(
         DialogFrame::BottomTitle,
     )
     .content
+}
+
+/// A window with its name in the upper border and, in the lower one, the keys
+/// that the function key row cannot show, like HIEW 8.63's
+/// `Enter filename, '*' = save to clipboard`.
+pub(super) fn two_title_dialog<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    width: u16,
+    height: u16,
+    title: Line<'a>,
+    keys: Line<'a>,
+) -> DialogSurface {
+    draw_dialog(
+        frame,
+        area,
+        width,
+        height,
+        title,
+        PANEL,
+        DialogFrame::DimTwoTitles(keys),
+    )
 }
 
 /// A dialog with its title in the lower border, as `dialog_surface_layout`,
@@ -2398,6 +2396,8 @@ enum DialogFrame<'a> {
     LowerCenter,
     /// The Ctrl+Alt information panel: lower-centered, without `[x]`.
     LowerCenterWithoutClose,
+    /// `LowerCenterDimShadow` with `Esc` in the lower border.
+    Stoppable,
     LowerCenterCyanShadow,
     LowerCenterDimShadow,
     /// A centered window that keeps the two-column margin when narrow.
@@ -2486,6 +2486,7 @@ fn draw_dialog<'a>(
             | DialogFrame::LowerCenterWithoutClose
             | DialogFrame::LowerCenterCyanShadow
             | DialogFrame::LowerCenterDimShadow
+            | DialogFrame::Stoppable
             | DialogFrame::CenteredTable(_)
             | DialogFrame::ListMenu
     ) {
@@ -2594,6 +2595,7 @@ fn draw_dialog_at<'a>(
                         | DialogFrame::LowerCenterWithoutClose
                         | DialogFrame::LowerCenterCyanShadow
                         | DialogFrame::LowerCenterDimShadow
+                        | DialogFrame::Stoppable
                         | DialogFrame::Narrow
                         | DialogFrame::CenteredTable(_)
                         | DialogFrame::TwoTitles(_)
@@ -2616,6 +2618,7 @@ fn draw_dialog_at<'a>(
         | DialogFrame::DimTwoTitles(bottom)
         | DialogFrame::CenteredTable(bottom)
         | DialogFrame::TitledFilePrompt(bottom) => border.title(title).title_bottom(bottom),
+        DialogFrame::Stoppable => border.title_bottom(Line::raw(" Esc ").centered()),
         _ => border.title(title),
     };
     let content = border.inner(inset);
@@ -2713,11 +2716,18 @@ fn render_prompt_field(
     caret: Option<usize>,
 ) -> Rect {
     if input.kind == PromptKind::HeaderField {
-        let surface = dialog_surface_layout(frame, area, 72, 9, " Header field edit ", PANEL);
-        let content = surface.content;
         let Some(header) = &input.header_field else {
-            return surface.close;
+            return Rect::default();
         };
+        let keys = if header.preview.is_some() {
+            " 'Enter' = change the field "
+        } else {
+            " 'Enter' = preview "
+        };
+        let title = " Header field edit ".into();
+        let keys = Line::from(keys).centered();
+        let surface = two_title_dialog(frame, area, 72, 9, title, keys);
+        let content = surface.content;
         if content.height == 0 {
             return surface.close;
         }
@@ -2740,12 +2750,9 @@ fn render_prompt_field(
             let message = if let Some(error) = input.error.as_deref() {
                 error.to_owned()
             } else if let Some(value) = header.preview {
-                format!(
-                    "Review {:X} -> {value:X}; Enter confirms the one-step edit",
-                    header.target.expected
-                )
+                format!("{:X} -> {value:X}", header.target.expected)
             } else {
-                "Enter previews; Enter again confirms; Esc leaves every byte unchanged".into()
+                String::new()
             };
             frame.render_widget(Paragraph::new(message).style(PANEL), row(content, 2));
         }
@@ -2780,7 +2787,7 @@ fn render_prompt_field(
             66,
             " Raw virtual base ",
             " Base ",
-            "Enter sets raw base in hex or decimal with suffix t.",
+            "Hexadecimal, or decimal with the suffix t",
         ),
         PromptKind::Goto | PromptKind::HeaderField | PromptKind::Insert => unreachable!(),
     };

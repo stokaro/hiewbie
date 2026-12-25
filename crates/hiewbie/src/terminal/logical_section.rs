@@ -236,11 +236,7 @@ impl<S: ByteSource> Ui<S> {
             Kind::LinearRange { .. } => (" LE/LX logical range (read-only) ", "Range"),
         };
         let content = dialog_surface(frame, area, 100, 24, title, PANEL);
-        let mut lines = vec![Line::raw(match section.state {
-            State::Decoding(_) => "Esc cancels",
-            State::Failed(_) => "Esc returns",
-            State::Ready(_) => "Up/Down / PgUp/PgDn / Home/End / Esc returns",
-        })];
+        let mut lines = Vec::new();
         match &section.state {
             State::Decoding(LogicalJob::Section(job)) => {
                 let progress = job.progress();
@@ -252,7 +248,7 @@ impl<S: ByteSource> Ui<S> {
                     progress.output_len
                 )));
                 lines.push(Line::raw(format!(
-                    "Decoding {}. Esc cancels.",
+                    "Decoding the {}",
                     label.to_ascii_lowercase()
                 )));
             }
@@ -309,7 +305,7 @@ impl<S: ByteSource> Ui<S> {
                     );
                 } else {
                     lines.push(Line::raw(format!(
-                        "Logical {} is stale. Esc returns.",
+                        "The logical {} is stale.",
                         label.to_ascii_lowercase()
                     )));
                 }
@@ -341,7 +337,7 @@ impl<S: ByteSource> Ui<S> {
                         |at, count| view.read(at, count),
                     );
                 } else {
-                    lines.push(Line::raw("Logical range is stale. Esc returns."));
+                    lines.push(Line::raw("The logical range is stale."));
                 }
             }
         }

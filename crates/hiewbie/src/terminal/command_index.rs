@@ -601,7 +601,7 @@ impl<S: ByteSource> Ui<S> {
                 false,
             );
         }
-        let rows = usize::from(body.height - 3);
+        let rows = usize::from(body.height - 2);
         if let Some(arguments) = index
             .arguments
             .as_ref()
@@ -651,18 +651,9 @@ impl<S: ByteSource> Ui<S> {
         if let Some(error) = &index.error {
             frame.render_widget(
                 Paragraph::new(escaped_text(error)).style(PANEL),
-                row(body, body.height - 2),
+                row(body, body.height - 1),
             );
         }
-        let hints = if index.arguments.is_some() {
-            "F1 Help  PgDn History  Enter Run  Esc Back"
-        } else {
-            "F1 Help  ↑/↓ Select  PgDn History  Enter Open or Run  Esc Back"
-        };
-        frame.render_widget(
-            Paragraph::new(hints).style(PANEL),
-            row(body, body.height - 1),
-        );
         if let Some(arguments) = &index.arguments {
             arguments.render_history(frame, area, &index.argument_choices);
         } else {

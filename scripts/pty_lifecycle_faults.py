@@ -253,7 +253,7 @@ def reserved_original_offer(binary: Path, directory: Path, environment: dict[str
 
         # The command line, from #903: Esc exits and names the reservation.
         with PtySession(binary, source, "Recovery offer at startup") as startup:
-            startup.wait_for_screen("Y moves it back | Esc cancels", "the startup offer was not shown")
+            startup.wait_for_screen("Move it back", "the startup offer was not shown")
             startup.send(ESC, "Keep the original reserved", expect_exit=True)
             startup.finish(1)
             if b"The original file is still in" not in startup.output:

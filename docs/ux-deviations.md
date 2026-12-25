@@ -25,6 +25,46 @@ that HIEW does not know, its way to draw rows is not a limit either. Such
 differences still get an entry. The color of a window has a meaning: red is for
 warnings and for actions that cannot be taken back.
 
+## Questions, progress and key texts
+
+The owner decided these on 2026-12-25 for
+[#1192](https://github.com/stokaro/hiewbie/issues/1192). They cover every window of
+the native editor.
+
+### WIN-01
+
+**Approved by the owner on 2026-12-25**. HIEW 8.63 draws each question in red, for
+example `Copy and overwrite block` after Shift+F5 (44×3 at 11,18, 80×25), and
+answers with Y and N. Hiewbie keeps the window, its place and the answers in the
+lower frame. Red stays for warnings and for actions that Undo does not take
+back, and there only Y means yes. An ordinary question is black on gray, and Enter
+means yes too. Ordinary are block copies and moves, the changes of an extension,
+the PE checksum, the import of a names file, a dense copy and the return of a
+file that an interrupted save set aside. A question about an existing file names the
+file, because the window covers the path. The regressions are
+[`ordinary_questions_are_gray_and_take_enter`](../crates/hiewbie/src/terminal/window_key_tests.rs)
+and
+[`red_questions_need_y`](../crates/hiewbie/src/terminal/window_key_tests.rs).
+
+### WIN-02
+
+**Approved by the owner on 2026-12-25**. HIEW 8.63 shows work in a green window with a
+dark `[x]` and no word about Escape, which stops it. Hiewbie shows the same window
+with ` Esc ` in the middle of the lower frame. A click on `[x]` stops the work too.
+When the work can no longer stop, for example while a file is being replaced, the
+window has neither. The regression is
+[`a_progress_window_names_esc_only_while_it_can_stop`](../crates/hiewbie/src/terminal/window_key_tests.rs).
+
+### WIN-03
+
+**Approved by the owner on 2026-12-25**. Like HIEW 8.63, hiewbie names keys on the function
+bar and in Help, not inside a window. The exception is a key that does something
+unusual in that window. The lower frame names it in the form of HIEW's
+`Enter filename, '*' = save to clipboard`, for example `'Enter' = preview` in the
+header field, `'Space' = switch the hit` in Replace in files and `'Tab' = view` in
+the results of an extension. The regression is
+[`a_window_names_only_unusual_keys`](../crates/hiewbie/src/terminal/window_key_tests.rs).
+
 ## H20 x86 assembly
 
 The [paired source and selection tables](evidence/x86-8.63-family-matrix.md)

@@ -43,20 +43,20 @@ def check_terminal(binary: Path, image: Path, selection: str):
     with PtySession(binary, regular, "Linux device picker", editor_options=options) as session:
         session.send(F9, "Open Files")
         session.send(ALT_F3, "Open the Devices list", expect_output=b" Devices ")
-        session.send(F3, "Type a device path", expect_output=b"F3 checks write access")
+        session.send(F3, "Type a device path", expect_output=b"Path  ")
         session.send(os.fsencode(selection), "Enter the generated loop path")
         session.send(F3, "Check exclusive write access", expect_output=b"Logical device, write enabled")
         session.expect_current_frame(b"Sector  logical 512", "missing loop sector geometry")
         session.send(b"\r", "Adopt the checked device", expect_output=b"Device RW")
         session.send(F4 + F2, "Select Hex")
         session.send(F3 + b"A5", "Stage one Hex byte", expect_output=b"EDITMODE")
-        session.send(F9, "Review the in-place write", expect_output=b"Y writes | Esc cancels")
+        session.send(F9, "Review the in-place write", expect_output=b"Write sectors in place")
         if image.read_bytes() != original:
             session.fail("the fixture changed before confirming the device write")
         session.send(ESC, "Cancel before writing", expect_output=b"Pending edits retained")
         if image.read_bytes() != original:
             session.fail("the canceled device write changed the fixture")
-        session.send(F9, "Review the retained edit", expect_output=b"Y writes | Esc cancels")
+        session.send(F9, "Review the retained edit", expect_output=b"Write sectors in place")
         session.send(b"y", "Write, flush, and return to view mode", expect_output=b"Quit")
         session.send(F10, "Exit the editor", expect_exit=True)
         session.finish()

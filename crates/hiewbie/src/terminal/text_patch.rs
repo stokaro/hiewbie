@@ -8,7 +8,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::field::Field;
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
+use super::render::{FOCUSED_ROW, PANEL, render_edit_field, row, two_title_dialog};
 use super::{Dialog, EntryColumn, Ui, UiAction, escaped_text, unsafe_terminal_character};
 use crate::settings::cursor::CaretMode;
 
@@ -92,13 +92,24 @@ impl Panel {
         } else {
             12
         };
-        let surface =
-            dialog_surface_layout(frame, area, 70, height, " Edit ISO-2022-JP text ", PANEL);
+        let keys = match self.phase {
+            Phase::Entry => " 'Enter' = preview ",
+            Phase::Review(_) => " 'Backspace' = change the text ",
+            _ => "",
+        };
+        let surface = two_title_dialog(
+            frame,
+            area,
+            70,
+            height,
+            " Edit ISO-2022-JP text ".into(),
+            Line::from(keys).centered(),
+        );
         let body = surface.content;
         if body.height < 2 || body.width == 0 {
             return surface.close;
         }
-        let note = match &self.phase {
+        match &self.phase {
             Phase::Entry => {
                 for (index, (label, field)) in LABELS.iter().zip(&self.fields).enumerate() {
                     let active = index == self.focused;
@@ -116,11 +127,9 @@ impl Panel {
                         active,
                     );
                 }
-                "Tab changes field  Enter previews  Esc cancels"
             }
             Phase::Preparing { status, .. } => {
                 frame.render_widget(Paragraph::new(status.as_str()).style(PANEL), row(body, 0));
-                "Esc cancels"
             }
             Phase::Review(preview) => {
                 let summary = format!(
@@ -170,17 +179,13 @@ impl Panel {
                         Rect::new(body.x, body.y + 1, body.width, body.height - 2),
                     );
                 }
-                "Enter applies  PgUp/PgDn scroll  Backspace edits  Esc cancels"
             }
-        };
-        if body.height > 2 || !matches!(self.phase, Phase::Entry) {
+        }
+        if let Some(error) = &self.error
+            && (body.height > 2 || !matches!(self.phase, Phase::Entry))
+        {
             frame.render_widget(
-                Paragraph::new(
-                    self.error
-                        .as_deref()
-                        .map_or_else(|| note.to_owned(), escaped_text),
-                )
-                .style(PANEL),
+                Paragraph::new(escaped_text(error)).style(PANEL),
                 row(body, body.height - 1),
             );
         }

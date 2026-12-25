@@ -98,7 +98,7 @@ fn decoder_profiles(output: &mut String) {
     assert_eq!(screen(&mut app, 100, 30), profile);
     key(&mut app, KeyCode::Char('v'));
     assert!(
-        observe(output, &mut app, "Raw base entry", "H10, H17", 1).contains("Enter sets raw base")
+        observe(output, &mut app, "Raw base entry", "H10, H17", 1).contains("Raw virtual base")
     );
     type_text(&mut app, "4000");
     key(&mut app, KeyCode::Enter);
@@ -146,7 +146,7 @@ fn extension_prompts(output: &mut String) {
         observe(output, &mut app, "Extension edit review", "H24", 1).contains("proposes changes")
     );
     key(&mut app, KeyCode::Esc);
-    assert!(observe(output, &mut app, "Extension findings", "H24", 1).contains("F3 Mark"));
+    assert!(observe(output, &mut app, "Extension findings", "H24", 1).contains("3Mark"));
 
     // An analysis module's own view opens before its findings.
     std::fs::write(
@@ -163,7 +163,7 @@ fn extension_prompts(output: &mut String) {
     key(&mut app, KeyCode::Enter);
     key(&mut app, KeyCode::Enter);
     assert!(app.run_pending_extension());
-    assert!(observe(output, &mut app, "Extension view", "H24", 1).contains("Tab Findings"));
+    assert!(observe(output, &mut app, "Extension view", "H24", 1).contains("'Tab' = findings"));
 
     // Output a module derived can go to a new file.
     std::fs::write(
@@ -181,11 +181,11 @@ fn extension_prompts(output: &mut String) {
     key(&mut app, KeyCode::Enter);
     key(&mut app, KeyCode::Enter);
     assert!(app.run_pending_extension());
-    assert!(observe(output, &mut app, "Extension output", "H24", 1).contains("F2 saves"));
+    assert!(observe(output, &mut app, "Extension output", "H24", 1).contains("Output: "));
     key(&mut app, KeyCode::F(2));
     assert!(
         observe(output, &mut app, "Extension output path", "H10, H24", 1)
-            .contains("Enter creates a file")
+            .contains("A new file with ")
     );
     app.extension_output_history.remember("fixture.h".into());
     key(&mut app, KeyCode::PageDown);
@@ -240,14 +240,10 @@ fn extension_prompts(output: &mut String) {
     key(&mut app, KeyCode::Enter);
     key(&mut app, KeyCode::Enter);
     assert!(app.run_pending_extension());
-    assert!(
-        observe(output, &mut app, "Empty extension rerun", "H24", 1)
-            .contains("F3 Clear | F4 Remove | Esc returns")
-    );
+    assert!(observe(output, &mut app, "Empty extension rerun", "H24", 1).contains("3Clear"));
     key(&mut app, KeyCode::F(3));
     assert!(
-        observe(output, &mut app, "Empty rerun with kept entries", "H24", 1)
-            .contains("F4 Remove | Esc returns")
+        observe(output, &mut app, "Empty rerun with kept entries", "H24", 1).contains("4Remove")
     );
     key(&mut app, KeyCode::F(4));
     observe(output, &mut app, "Extension summary only", "H24", 1);
@@ -279,7 +275,7 @@ fn save_decisions(output: &mut String) {
             "H05",
             1
         )
-        .contains("Y replaces the original")
+        .contains("(Y)es, (N)o or Alt+S copy ?")
     );
     key(&mut app, KeyCode::Esc);
     app.save_display = Some(SaveDisplay::DenseChoice {
@@ -289,7 +285,7 @@ fn save_decisions(output: &mut String) {
     });
     assert!(
         observe(output, &mut app, "Dense save confirmation", "H05", 1)
-            .contains("Y saves a dense copy")
+            .contains("Save a dense copy")
     );
     key(&mut app, KeyCode::Esc);
     app.save_display = Some(SaveDisplay::Unfinished(Box::new(
@@ -308,7 +304,7 @@ fn save_decisions(output: &mut String) {
     assert!(observe(output, &mut app, "Damaged edit ranges", "H05", 1).contains("Ranges 1-4 of 6"));
     key(&mut app, KeyCode::Right);
     assert!(
-        observe(output, &mut app, "Intact edit replacement", "H05", 1).contains("Y replaces file")
+        observe(output, &mut app, "Intact edit replacement", "H05", 1).contains("(Y)es or (N)o ?")
     );
     key(&mut app, KeyCode::Esc);
     app.save_display = Some(SaveDisplay::damage(
@@ -318,7 +314,8 @@ fn save_decisions(output: &mut String) {
     screen(&mut app, 80, 25);
     key(&mut app, KeyCode::Right);
     assert!(
-        observe(output, &mut app, "Intact edit copy", "H05", 1).contains("Y saves intact edits")
+        observe(output, &mut app, "Intact edit copy", "H05", 1)
+            .contains("Save all other edits to a copy")
     );
     key(&mut app, KeyCode::Esc);
     app.save_display = Some(SaveDisplay::DeviceChoice {
@@ -326,11 +323,15 @@ fn save_decisions(output: &mut String) {
         revision,
         advisory: false,
     });
-    assert!(observe(output, &mut app, "Device write confirmation", "H05", 1).contains("Y writes"));
+    assert!(
+        observe(output, &mut app, "Device write confirmation", "H05", 1)
+            .contains("Write sectors in place")
+    );
     key(&mut app, KeyCode::Esc);
     app.save_display = Some(generated_device_recovery());
     assert!(
-        observe(output, &mut app, "Device write recovery", "H05", 1).contains("Ctrl+S reconciles")
+        observe(output, &mut app, "Device write recovery", "H05", 1)
+            .contains("Generated partial write")
     );
     for (display, context, message) in [
         (
@@ -347,7 +348,7 @@ fn save_decisions(output: &mut String) {
                 total: 4,
             },
             "Save staging",
-            "Staged: 2 bytes",
+            "Staging the save",
         ),
         (
             SaveDisplay::SyncingCheckpoint,
@@ -496,7 +497,7 @@ fn macros(output: &mut String) {
     );
     macro_help_rows(output, &mut app, "Macro list Help with a recording");
     key(&mut app, KeyCode::Char('i'));
-    assert!(observe(output, &mut app, "Macro step list", "H24", 0).contains("X Delete step"));
+    assert!(observe(output, &mut app, "Macro step list", "H24", 0).contains("'X' = Delete step"));
     macro_help_rows(output, &mut app, "Macro step Help at the first step");
     key(&mut app, KeyCode::Char('x'));
     macro_help_rows(output, &mut app, "Macro step Help with one step left");
@@ -588,8 +589,9 @@ fn exports(output: &mut String) {
             "H24",
             1
         )
-        .contains("Y replaces")
+        .contains("Replace the existing file")
     );
+    key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Esc);
     assert_eq!(std::fs::read(path).unwrap(), b"previous screen");
 
@@ -620,7 +622,7 @@ fn exports(output: &mut String) {
             "H13",
             1
         )
-        .contains("Y replaces")
+        .contains("Replace the existing file")
     );
 }
 

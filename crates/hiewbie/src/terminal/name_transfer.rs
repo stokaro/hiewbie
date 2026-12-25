@@ -312,14 +312,11 @@ impl Panel {
     pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect) {
         let body = dialog_surface(frame, area, 76, 15, " Import linker map ", PANEL);
         let preview = &self.preview;
-        let mut lines = vec![
-            Line::raw(format!(
-                "{} records · {} existing names or comments",
-                preview.rows().len(),
-                preview.replaced_text_count(),
-            )),
-            Line::raw("F1 Help · Esc Cancel"),
-        ];
+        let mut lines = vec![Line::raw(format!(
+            "{} records · {} existing names or comments",
+            preview.rows().len(),
+            preview.replaced_text_count(),
+        ))];
         if preview.omitted_map_rows != 0 {
             lines.push(Line::raw(format!(
                 "Linker headers and unsupported rows omitted: {}",
@@ -329,7 +326,7 @@ impl Panel {
         let skipped = preview.skipped_map_names();
         if skipped.iter().any(|name| name.alias_address.is_some()) {
             lines.push(Line::raw(format!(
-                "{} flagged symbols · {} aliases chosen · Space picks first row",
+                "{} flagged symbols · {} aliases chosen",
                 skipped.len(),
                 preview.selected_alias_count(),
             )));

@@ -356,7 +356,6 @@ fn an_analysis_extension_lists_findings_and_goes_to_the_selected_one() {
         "00000010     4  int3 padding",
         "00000038     8  int3 padding",
         "2 int3 runs of 4 or more bytes",
-        "Enter goes to the finding",
     ] {
         assert!(
             results.contains(expected),
@@ -633,9 +632,12 @@ fn forget(ui: &mut Ui<MemorySource>) -> String {
     key(ui, KeyCode::F(8));
     let asked = screen(ui, 80, 25);
     assert!(
-        asked.contains("Y forgets the saved decisions and data"),
+        asked.contains("Forget the saved decisions and data"),
         "{asked}"
     );
+    // Nothing brings them back, so only Y is a yes.
+    key(ui, KeyCode::Enter);
+    assert_eq!(screen(ui, 80, 25), asked);
     key(ui, KeyCode::Char('y'));
     let shown = screen(ui, 80, 25);
     key(ui, KeyCode::Esc);
@@ -949,7 +951,7 @@ fn an_edit_extension_asks_before_it_stages_one_undoable_change() {
         "12 bytes in 2 ranges, 00000010-0000003F",
         "00000010: CC CC CC CC → 90 90 90 90",
         "2 int3 runs become NOP",
-        "Enter applies once | F5 Allow | F8 Deny | Esc discards",
+        "Apply the changes",
     ] {
         assert!(review.contains(expected), "{expected} missing in {review}");
     }
@@ -998,7 +1000,7 @@ fn a_resize_proposal_says_what_moves_and_one_undo_restores_the_length() {
         "00000000: 34 44 20 35 41 20 39 30 … → 4D 5A 90 00",
         "The file gets 7 bytes shorter; what follows moves",
         "11 characters spell 4 bytes",
-        "Enter applies once | F5 Allow | F8 Deny | Esc discards",
+        "Apply the changes",
     ] {
         assert!(review.contains(expected), "{expected} missing in {review}");
     }
@@ -1145,7 +1147,6 @@ fn a_function_key_asks_for_a_value_over_the_view() {
     for expected in [
         "Symbols of a library: Show the names that contain a text",
         "Part of the name:",
-        "Enter passes it on | Esc returns",
     ] {
         assert!(
             question.contains(expected),
@@ -1388,7 +1389,7 @@ fn findings_marked_with_f3_underline_bytes_until_cleared_or_unloaded() {
     load(&mut ui, &manifest);
     key(&mut ui, KeyCode::Enter);
     assert!(ui.run_pending_extension());
-    assert!(screen(&mut ui, 80, 25).contains("Enter goes to the finding | F3 Mark"));
+    assert!(screen(&mut ui, 80, 25).contains("3Mark"));
     key(&mut ui, KeyCode::F(3));
     assert!(screen(&mut ui, 80, 25).contains("Marked 2 findings until the document changes"));
     assert!(ui.editor.extension_mark(FileOffset::new(0x10)));
@@ -1501,11 +1502,6 @@ fn empty_results_only_offer_cleanup_for_state_owned_by_the_same_extension() {
     assert!(ui.run_pending_extension());
     let empty = screen(&mut ui, 80, 25);
     assert!(
-        empty.contains("F3 Clear | F4 Remove | Esc returns"),
-        "{empty}"
-    );
-    assert!(!empty.contains("| F3 Clear"), "{empty}");
-    assert!(
         empty.contains("3Clear") && empty.contains("4Remove"),
         "{empty}"
     );
@@ -1520,9 +1516,8 @@ fn empty_results_only_offer_cleanup_for_state_owned_by_the_same_extension() {
     key(&mut ui, KeyCode::F(3));
     assert_eq!(ui.editor.extension_marks_owner(), None);
     let remaining = screen(&mut ui, 80, 25);
-    assert!(remaining.contains("F4 Remove | Esc returns"), "{remaining}");
     assert!(
-        !remaining.contains("| F4 Remove") && !remaining.contains("3Clear"),
+        remaining.contains("4Remove") && !remaining.contains("3Clear"),
         "{remaining}"
     );
     key(&mut ui, KeyCode::F(3));
@@ -1673,14 +1668,13 @@ fn a_saved_decision_survives_restart_and_unload_until_f6_forgets_it() {
         review.contains("No configuration directory to save the decision in"),
         "{review}"
     );
-    assert!(review.contains("Enter applies once"), "{review}");
+    assert!(review.contains("Apply the changes"), "{review}");
     assert_eq!(bytes(&mut unsaved), sample());
 
     // Alt+F5 applies and saves the decision.
     let mut first = ui(&sample());
     first.extension_grants_path = Some(grants.clone());
     let directory = propose(&mut first);
-    assert!(screen(&mut first, 80, 25).contains("Alt+F5/Alt+F8 save the decision"));
     alt(&mut first, KeyCode::F(5));
     assert!(first.dialog.is_none());
     assert_eq!(bytes(&mut first), expected);
@@ -1896,7 +1890,8 @@ fn an_extension_view_lists_fields_and_goes_to_their_bytes() {
         "00000010 e_magic               5A4D  'MZ'",
         "00000012 e_cblp                0000",
         "DOS and PE file headers; Space folds a section",
-        "Enter acts on the row | Tab Findings | F3 Mark | F4 Keep | Esc returns",
+        " 'Tab' = findings ",
+        "3Mark",
     ] {
         assert!(view.contains(expected), "{expected} missing in {view}");
     }
@@ -1936,7 +1931,7 @@ fn an_extension_view_lists_fields_and_goes_to_their_bytes() {
     for expected in [
         "00000010     2  MZ signature",
         "00000090     4  PE signature",
-        "Tab View",
+        " 'Tab' = view ",
     ] {
         assert!(
             findings.contains(expected),
@@ -2008,7 +2003,7 @@ fn a_row_command_opens_its_dialog_once_after_the_view_closes() {
     let view = screen(&mut ui, 80, 25);
     assert!(view.contains("00000010 Callers"), "{view}");
     assert!(
-        view.contains("Enter lists references to the address | Esc returns"),
+        view.contains("Enter lists references to the address"),
         "{view}"
     );
 
@@ -2173,7 +2168,7 @@ fn a_row_without_a_place_runs_a_plain_command() {
         let place = (index % 2 == 0).then_some((0x10, 2));
         show_rows(&mut ui, &[(command.name, place, "Choose")]);
         let view = screen(&mut ui, 80, 25);
-        let hint = format!("Enter {} |", RowCommand::Plain(command).description());
+        let hint = format!("Enter {}", RowCommand::Plain(command).description());
         assert!(view.contains(&hint), "{hint}: {view}");
         let action = key(&mut ui, KeyCode::Enter);
         assert!(!matches!(ui.dialog, Some(Dialog::Extensions(_))));
@@ -2226,7 +2221,7 @@ fn row_commands_mark_a_block_and_switch_the_view() {
         }
         panic!("no row offers: {text}");
     };
-    select(&mut ui, "Enter marks the range as a block | Tab Findings");
+    select(&mut ui, "Enter marks the range as a block");
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
     let block = ui.editor.block_selection().unwrap();
@@ -2240,7 +2235,7 @@ fn row_commands_mark_a_block_and_switch_the_view() {
     key(&mut ui, KeyCode::F(11));
     start_mz_header(&mut ui);
     assert!(ui.run_pending_extension());
-    select(&mut ui, "Enter shows the address in Decode | Tab Findings");
+    select(&mut ui, "Enter shows the address in Decode");
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.mode(), ViewMode::Code);
@@ -2312,7 +2307,6 @@ fn an_extension_view_without_findings_or_a_pe_header_stays_usable() {
         view.contains("e_lfanew points past the analyzed bytes"),
         "{view}"
     );
-    assert!(view.contains("Tab Findings"), "{view}");
 
     // Without a DOS header there is no view, only the message.
     let _directory = run_mz_header(&mut plain);
@@ -2409,7 +2403,6 @@ fn a_view_folds_its_sections_and_still_goes_to_the_right_bytes() {
     key(&mut ui, KeyCode::Down);
     let view = screen(&mut ui, 100, 50);
     assert!(view.contains("00000090 Signature"), "{view}");
-    assert!(view.contains("Enter goes to the address"));
     key(&mut ui, KeyCode::Enter);
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x90));
@@ -3134,7 +3127,6 @@ fn the_parts_of_a_row_are_selected_with_the_keys_and_the_mouse() {
     }
     let view = screen(&mut ui, 80, 25);
     assert!(view.contains("0000007E ......"), "{view}");
-    assert!(view.contains("Enter goes to the address"), "{view}");
 
     // The module learns the selected column: a quarter around this part.
     key(&mut ui, KeyCode::Char('+'));
@@ -3401,8 +3393,8 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     assert!(ui.run_pending_extension());
     let results = screen(&mut ui, 80, 25);
     assert!(results.contains("2 bytes as a C array"), "{results}");
-    assert!(results.contains("F2 saves 96 bytes of text"), "{results}");
-    assert!(!results.contains("F3 Mark") && !results.contains("F4 Keep"));
+    assert!(results.contains("Output: 96 bytes of text"), "{results}");
+    assert!(!results.contains("3Mark") && !results.contains("4Keep"));
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::F(4));
     assert_eq!(screen(&mut ui, 80, 25), results);
@@ -3419,7 +3411,8 @@ fn derived_output_goes_to_a_new_file_the_user_names() {
     };
     key(&mut ui, KeyCode::F(2));
     let prompt = screen(&mut ui, 80, 25);
-    assert!(prompt.contains("Enter creates a file with 96 bytes of text"));
+    assert!(prompt.contains("A new file with 96 bytes of text"));
+    assert!(prompt.contains(" '*' = save to clipboard "));
     assert!(matches!(key(&mut ui, KeyCode::Enter), UiAction::Continue));
     assert!(screen(&mut ui, 80, 25).contains("Enter an output path"));
 
@@ -3491,7 +3484,7 @@ fn a_report_without_output_has_nothing_to_save() {
     key(&mut ui, KeyCode::Enter);
     assert!(ui.run_pending_extension());
     let results = screen(&mut ui, 80, 25);
-    assert!(results.contains("Enter goes to the finding | F3 Mark"));
+    assert!(results.contains("3Mark") && !results.contains("Output:"));
     assert!(matches!(key(&mut ui, KeyCode::F(2)), UiAction::Continue));
     assert_eq!(screen(&mut ui, 80, 25), results);
 }
@@ -3520,7 +3513,6 @@ fn an_extension_asks_for_its_values_and_remembers_them() {
         "Highest value:",
         "40FFFF",
         "Enter hex number, or decimal with t",
-        "Enter runs | Tab next value | Esc returns",
     ] {
         assert!(form.contains(text), "{text}: {form}");
     }
@@ -3765,7 +3757,7 @@ fn a_long_run_shows_what_the_module_says() {
             "{screen}"
         );
         assert!(screen.contains(&longest), "{screen}");
-        assert!(screen.contains("Esc cancels"), "{screen}");
+        assert!(screen.contains(" Esc "), "{screen}");
     }
     let screen = shown("", false, 80);
     assert!(screen.contains("Running the analysis extension"));
@@ -4057,7 +4049,7 @@ fn a_key_in_the_results_can_send_another_request() {
         screen(ui, 80, 25)
     };
     assert_eq!(again(&mut ui), question);
-    key(&mut ui, KeyCode::Enter);
+    key(&mut ui, KeyCode::Char('y'));
     assert!(ui.run_pending_extension());
     let known = screen(&mut ui, 80, 25);
     assert!(known.contains("The server knows this file"), "{known}");
@@ -4091,14 +4083,14 @@ fn a_redirect_to_another_server_asks_again() {
     for part in [
         "GET to",
         // A row shows all of its part of the address.
-        &format!("║   https://hashlookup.circl.lu/{} ║", "a/".repeat(14)),
-        &format!("║   {} ║", "a/".repeat(28)),
+        &format!("║  https://hashlookup.circl.lu/{}║", "a/".repeat(19)),
+        &format!("║  {}║", "a/".repeat(33)),
         // 28 characters up to the path and 280 of it, less four rows.
-        "║   and 84 more characters",
+        "and 44 more characters",
         "with headers accept",
         "It can contain parts of the open file",
-        "F5/F8 count for this server until unload; with Alt always",
-        "Enter sends it once | F5 Allow | F8 Deny | Esc refuses",
+        "Allow and Deny count for this server until unload",
+        "(Y)es or (N)o ?",
     ] {
         assert!(other.contains(part), "{part}: {other}");
     }
@@ -4157,8 +4149,8 @@ fn a_program_waits_for_a_decision_of_the_user() {
         "sort is",
         "{document} is a copy of the file with its changes",
         "It has all your rights, and the editor does not limit it",
-        "F5/F8 count for this command until unload; with Alt always",
-        "Enter runs it once | F5 Allow | F8 Deny | Esc refuses",
+        "Allow and Deny count for this command until unload",
+        "(Y)es or (N)o ?",
     ] {
         assert!(question.contains(part), "{part}: {question}");
     }
@@ -4169,9 +4161,11 @@ fn a_program_waits_for_a_decision_of_the_user() {
     assert!(refused.contains("sort may not run"), "{refused}");
     key(&mut ui, KeyCode::Esc);
 
-    // Enter is for this run only.
+    // Yes is for this run only, and Enter is no answer.
     assert_eq!(ask(&mut ui), question);
     key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    key(&mut ui, KeyCode::Char('y'));
     assert!(ui.run_pending_extension());
     let shown = screen(&mut ui, 80, 25);
     assert!(sorted(&shown), "{shown}");
@@ -4253,7 +4247,7 @@ fn a_request_waits_for_a_decision_of_the_user() {
         &format!("  {}/lookup/sha256/BA7816BF", server.origin),
         "with headers accept",
         "It can contain parts of the open file",
-        "Enter sends it once | F5 Allow | F8 Deny | Esc refuses",
+        "(Y)es or (N)o ?",
     ] {
         assert!(question.contains(part), "{part}: {question}");
     }
@@ -4285,6 +4279,8 @@ fn a_request_waits_for_a_decision_of_the_user() {
 
     assert_eq!(ask(&mut ui), question);
     key(&mut ui, KeyCode::Enter);
+    assert!(!ui.run_pending_extension());
+    key(&mut ui, KeyCode::Char('y'));
     assert!(ui.run_pending_extension());
     let known = screen(&mut ui, 80, 25);
     assert!(known.contains("The server knows this file"), "{known}");
@@ -4333,7 +4329,7 @@ fn a_request_waits_for_a_decision_of_the_user() {
     assert!(ui.run_pending_extension());
     let other = screen(&mut ui, 80, 25);
     assert!(other.contains("https://hashlookup.circl.lu/"), "{other}");
-    assert!(other.contains("Enter sends it once"), "{other}");
+    assert!(other.contains("(Y)es or (N)o ?"), "{other}");
 }
 
 /// A PE file that was linked at this time, up to the COFF header.
@@ -4377,7 +4373,7 @@ fn a_row_changes_the_file_time_only_after_a_question() {
             "{view}"
         );
         assert!(
-            view.contains("Enter asks to set the time of the file | Esc returns"),
+            view.contains("Enter asks to set the time of the file"),
             "{view}"
         );
         assert!(matches!(key(&mut ui, KeyCode::Enter), UiAction::Continue));
@@ -4390,12 +4386,12 @@ fn a_row_changes_the_file_time_only_after_a_question() {
         "PE link time wants to change the time of the file",
         "2000-02-29 12:34:56 UTC",
         "The editor cannot undo it",
-        "Enter changes it | Esc goes back",
+        "(Y)es or (N)o ?",
     ] {
         assert!(question.contains(part), "{part}: {question}");
     }
-    // Only Enter is an answer. Esc goes back to the rows.
-    for code in [KeyCode::Char('*'), KeyCode::Char('y'), KeyCode::F(5)] {
+    // Nothing takes it back, so Enter is no answer.
+    for code in [KeyCode::Char('*'), KeyCode::Enter, KeyCode::F(5)] {
         key(&mut ui, code);
         assert_eq!(screen(&mut ui, 80, 25), question);
     }
@@ -4404,7 +4400,7 @@ fn a_row_changes_the_file_time_only_after_a_question() {
     assert_eq!(modified(), time(1_200_000_000));
 
     key(&mut ui, KeyCode::Enter);
-    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::CarryOutRow);
+    assert_eq!(key(&mut ui, KeyCode::Char('y')), UiAction::CarryOutRow);
     ui.carry_out_row();
     let done = screen(&mut ui, 80, 25);
     assert!(
@@ -4452,10 +4448,7 @@ fn a_link_is_shown_before_a_browser_gets_it() {
     key(&mut ui, KeyCode::End);
     let view = screen(&mut ui, 80, 25);
     assert!(view.contains("Linked 1970-01-01 00:00:00 UTC"), "{view}");
-    assert!(
-        view.contains("Enter asks to open a link | Esc returns"),
-        "{view}"
-    );
+    assert!(view.contains("Enter asks to open a link"), "{view}");
     key(&mut ui, KeyCode::Enter);
     let question = screen(&mut ui, 80, 25);
     for part in [
@@ -4463,13 +4456,14 @@ fn a_link_is_shown_before_a_browser_gets_it() {
         // The whole URL, in rows of a fixed width.
         "  https://learn.microsoft.com/windows/win32/debug/pe-form",
         "It can contain parts of the open file",
-        "Enter opens it | * copies it | Esc goes back",
+        "(Y)es, (N)o or '*' = copy ?",
     ] {
         assert!(question.contains(part), "{part}: {question}");
     }
-    // Enter would start the browser of whoever runs this test, so the PTY
+    // Yes would start the browser of whoever runs this test, so the PTY
     // test does that with a program of its own.
-    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::CarryOutRow);
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    assert_eq!(key(&mut ui, KeyCode::Char('y')), UiAction::CarryOutRow);
     assert_eq!(screen(&mut ui, 80, 25), question);
     key(&mut ui, KeyCode::Esc);
     assert!(screen(&mut ui, 80, 25).contains("Enter asks to open a link"));

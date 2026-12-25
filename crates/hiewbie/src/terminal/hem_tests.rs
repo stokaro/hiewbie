@@ -309,7 +309,7 @@ fn info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run() {
         "{consent}"
     );
     assert!(
-        consent.contains("F5 load once | Alt+F5 always allow this file | F8 or Esc cancel"),
+        consent.contains("5Once") && consent.contains("8Deny"),
         "{consent}"
     );
     // The same DEP semantics as Info: the native helper follows the mark,
@@ -1069,11 +1069,10 @@ fn portable_loading_is_visible_and_escape_stops_the_helper() {
     }
 
     let text = screen(&mut ui, 100, 30);
-    assert!(text.contains("Load"), "{text}");
     assert!(text.contains("Loading slow.hem"), "{text}");
     assert!(text.contains("Starting the isolated helper"), "{text}");
     assert!(text.contains("Elapsed: 0 seconds"), "{text}");
-    assert!(text.contains("Esc cancels"), "{text}");
+    assert!(text.contains("═ Esc ═"), "{text}");
 
     let started = std::time::Instant::now();
     key(&mut ui, KeyCode::Esc);

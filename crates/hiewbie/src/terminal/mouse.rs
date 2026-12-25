@@ -1,16 +1,44 @@
 //! Hit targets derived from the cells in the last frame.
 
+use std::cell::Cell;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use hiewbie_core::{ByteSource, FileOffset, ViewMode, formats::FileRange};
 use ratatui::crossterm::event::{
-    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+    Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use ratatui::layout::{Position, Rect};
 
 use super::render::FunctionSlots;
 use super::{Command, Dialog, EntryColumn, ModeChoice, SaveDisplay, Ui, UiAction};
+
+thread_local! {
+    /// The close box of the progress window on the screen, empty without one.
+    /// A worker draws this window by itself, while the `Ui` is not at hand.
+    static PROGRESS_CLOSE: Cell<Rect> = const { Cell::new(Rect::ZERO) };
+}
+
+pub(super) fn set_progress_close(close: Rect) {
+    PROGRESS_CLOSE.set(close);
+}
+
+/// Turn a press on the close box of a progress window into Esc. It does not
+/// wait for the release, because the window can end in between.
+pub(super) fn progress_click(event: Event) -> Event {
+    match event {
+        Event::Mouse(mouse)
+            if mouse.kind == MouseEventKind::Down(MouseButton::Left)
+                && mouse.modifiers.is_empty()
+                && PROGRESS_CLOSE
+                    .get()
+                    .contains(Position::new(mouse.column, mouse.row)) =>
+        {
+            Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+        }
+        event => event,
+    }
+}
 
 #[derive(Default)]
 pub(super) struct MouseMap {

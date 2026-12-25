@@ -270,13 +270,13 @@ fn export_confirmation_and_progress_are_modal_and_do_not_save_the_document() {
         })
     );
     ui.confirm_patch_output();
-    assert!(screen(&mut ui, 80, 25).contains("File exists"));
+    assert!(screen(&mut ui, 80, 25).contains("Replace the existing file"));
     assert!(!ui.has_input_caret());
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("Replace the existing patch file"));
     assert_eq!(key(&mut ui, KeyCode::Char('y')), UiAction::Continue);
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("File exists"));
+    assert!(screen(&mut ui, 80, 25).contains("Replace the existing file"));
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
     assert_eq!(
         key(&mut ui, KeyCode::Char('y')),
