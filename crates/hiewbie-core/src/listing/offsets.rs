@@ -116,7 +116,12 @@ impl FieldSite {
                 None => number,
             },
         };
-        if self.mode == DecodeMode::X86_64 || self.mode == DecodeMode::Aarch64 {
+        // A plugin checks the address against its own space, so that a number
+        // that is too large is refused and not cut to another place.
+        if matches!(
+            self.mode,
+            DecodeMode::X86_64 | DecodeMode::Aarch64 | DecodeMode::Contributed(_)
+        ) {
             address
         } else {
             address.rem_euclid(1 << 32)

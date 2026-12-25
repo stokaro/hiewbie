@@ -9959,6 +9959,27 @@
   {
    "where": [
     {
+     "text": "AVR firmware, with the "
+    },
+    {
+     "text": "AVR plugin",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/avr/README.md"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F8, then Enter / F5"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Decode the selected vector / go to the reset vector"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
      "text": "Headers"
     }
    ],

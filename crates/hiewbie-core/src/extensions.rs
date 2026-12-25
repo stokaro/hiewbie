@@ -599,6 +599,9 @@ pub enum ContributionPoint {
     FormatView,
     /// Resident views that draw a grid of cells: `contributes=pixels@1`.
     Pixels,
+    /// Bytes for one typed instruction of a plugin's decoder:
+    /// `contributes=assembler@1`.
+    Assembler,
 }
 
 impl ContributionPoint {
@@ -609,6 +612,7 @@ impl ContributionPoint {
             Self::AddressMap => "address-map",
             Self::FormatView => "format-view",
             Self::Pixels => "pixels",
+            Self::Assembler => "assembler",
         }
     }
 
@@ -618,7 +622,7 @@ impl ContributionPoint {
         match self {
             Self::Decoder => &[1, 2],
             Self::AddressMap | Self::FormatView => &[2],
-            Self::Pixels => &[1],
+            Self::Pixels | Self::Assembler => &[1],
         }
     }
 
@@ -1420,6 +1424,10 @@ impl AnalysisManifest {
     pub fn traits(&self) -> String {
         let traits: Vec<&str> = [
             (!self.contributions.decoders.is_empty(), "decodes code"),
+            (
+                self.contributions.declares(ContributionPoint::Assembler),
+                "assembles code",
+            ),
             (self.contributions.address_space.is_some(), "maps addresses"),
             (self.format_view().is_some(), "shows F8 pages"),
             (
@@ -2397,9 +2405,10 @@ fn parse_contributions<'a>(
             "address-map" => ContributionPoint::AddressMap,
             "format-view" => ContributionPoint::FormatView,
             "pixels" => ContributionPoint::Pixels,
+            "assembler" => ContributionPoint::Assembler,
             _ => {
                 return Err(manifest_error(&format!(
-                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, decoder@2, address-map@2, format-view@2 and pixels@1"
+                    "{named}: unknown contribution point; this version of hiewbie implements decoder@1, decoder@2, assembler@1, address-map@2, format-view@2 and pixels@1"
                 )));
             }
         };
@@ -2422,6 +2431,12 @@ fn parse_contributions<'a>(
         contributions.points.push(Contribution { point, version });
     }
     let decoder_version = contributions.version(ContributionPoint::Decoder);
+    // The assembler serves the instruction sets of the `decoder=` lines.
+    if contributions.declares(ContributionPoint::Assembler) && decoder_version.is_none() {
+        return Err(manifest_error(
+            "contributes=assembler@1 needs contributes=decoder@1 or contributes=decoder@2",
+        ));
+    }
     while let Some(text) = line.and_then(|line| line.strip_prefix("decoder=")) {
         let named = quoted(line.unwrap_or_default());
         *line = lines.next();
@@ -4313,6 +4328,44 @@ mod tests {
         .unwrap();
         assert!(named.pixel_views()[0].signatures.is_empty());
         assert_eq!(named.edits, None);
+    }
+
+    #[test]
+    fn an_assembler_is_declared_beside_a_decoder() {
+        const LINES: &str = "contributes=assembler@1\ncontributes=decoder@2\n\
+                             decoder=toy:Toy:4:2:16\n";
+        let manifest = parsed(LINES).unwrap();
+        assert_eq!(
+            manifest.contributions.version(ContributionPoint::Assembler),
+            Some(1)
+        );
+        assert_eq!(ContributionPoint::Assembler.name(), "assembler");
+        assert!(
+            manifest.traits().contains("decodes code, assembles code"),
+            "{}",
+            manifest.traits()
+        );
+        let decoder = parsed("contributes=decoder@1\ndecoder=toy:Toy:2:2:12\n").unwrap();
+        assert!(!decoder.traits().contains("assembles"));
+        for (lines, expected) in [
+            (
+                "contributes=assembler@1\n",
+                "contributes=assembler@1 needs contributes=decoder@1 or contributes=decoder@2",
+            ),
+            (
+                "contributes=assembler@2\n",
+                "contributes=assembler@2: this version of hiewbie implements assembler@1",
+            ),
+            (
+                "contributes=disassembler@1\n",
+                "contributes=disassembler@1: unknown contribution point; this version of hiewbie \
+                 implements decoder@1, decoder@2, assembler@1, address-map@2, format-view@2 and \
+                 pixels@1",
+            ),
+        ] {
+            let error = parsed(lines).unwrap_err();
+            assert!(error.contains(expected), "{lines:?}: {error}");
+        }
     }
 
     #[test]

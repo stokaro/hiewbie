@@ -120,6 +120,8 @@ mod wide_layout;
 #[path = "../../../../tests/fixtures/macho_dyld.rs"]
 mod dyld;
 
+#[path = "../../../../tests/fixtures/avr_images.rs"]
+mod avr_images;
 #[path = "../../../../tests/fixtures/gameboy_images.rs"]
 mod gameboy_images;
 #[path = "../../../../tests/fixtures/gba_images.rs"]
@@ -208,6 +210,8 @@ fn macro_management_preserves_pending_bytes_and_input() {
     assert_eq!(ui.editor.document().generation(), generation);
     assert_eq!(bytes(&mut ui), b"\xfeBCD");
 }
+#[path = "avr_tests.rs"]
+mod avr_tests;
 #[path = "function_key_footer_tests.rs"]
 mod function_key_footers;
 #[path = "gameboy_tests.rs"]

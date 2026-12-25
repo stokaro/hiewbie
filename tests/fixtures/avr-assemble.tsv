@@ -1,0 +1,359 @@
+# GNU objdump (GNU Binutils) 2.26.20160125 and GNU assembler (GNU Binutils) 2.26.20160125 for AVR
+# checked with llvm-mc, Ubuntu LLVM version 18.1.3
+# scripts/generate_avr_vectors.py; nothing here comes from the decoder or assembler of hiewbie
+# profile	address	source	bytes; address and bytes are hexadecimal
+# The comment lines `#refused\tprofile\taddress\tsource\treason` at the end have sources
+# that must be refused; a reader of the vectors skips them like any other comment.
+atmega328p	0	add r2,r19	230e
+atmega328p	0	adc r2,r19	231e
+atmega328p	0	sub r2,r19	231a
+atmega328p	0	sbc r2,r19	230a
+atmega328p	0	and r2,r19	2322
+atmega328p	0	or r2,r19	232a
+atmega328p	0	eor r2,r19	2326
+atmega328p	0	cp r2,r19	2316
+atmega328p	0	cpc r2,r19	2306
+atmega328p	0	cpse r2,r19	2312
+atmega328p	0	mov r2,r19	232e
+atmega328p	0	mul r2,r19	239e
+atmega328p	0	movw r30,r2	f101
+atmega328p	0	movw r1:r0,r31:r30	0f01
+atmega328p	0	movw X,Y	de01
+atmega328p	0	movw Z,X	fd01
+atmega328p	0	movw r25:r24,Z	cf01
+atmega328p	0	movw Y,r2	e101
+atmega328p	0	muls r16,r31	0f02
+atmega328p	0	mulsu r23,r16	7003
+atmega328p	0	fmul r16,r23	0f03
+atmega328p	0	fmuls r17,r18	9203
+atmega328p	0	fmulsu r22,r21	ed03
+atmega328p	4	ldi r16,2a	0ae2
+atmega328p	4	ldi r16,2b	0be2
+atmega328p	0	ldi r16,0x2a	0ae2
+atmega328p	0	ldi r16,2Ah	0ae2
+atmega328p	0	ldi r16,42t	0ae2
+atmega328p	0	LDI R16,0X2A	0ae2
+atmega328p	0	ldi r16,2a ; forty-two	0ae2
+atmega328p	0	ldi  r16 , 2a	0ae2
+atmega328p	0	ldi r31,ff	ffef
+atmega328p	0	ldi r16,0	00e0
+atmega328p	0	ldi r16,0bh	0be0
+atmega328p	0	ldi r16,-1	0fef
+atmega328p	0	ldi r16,-80	00e8
+atmega328p	0	ldi r16,-0x80	00e8
+atmega328p	0	ldi r16,-80h	00e8
+atmega328p	0	ldi r16,-128t	00e8
+atmega328p	0	ldi XL,1	a1e0
+atmega328p	0	ldi xh,2	b2e0
+atmega328p	0	ldi YL,3	c3e0
+atmega328p	0	ldi YH,4	d4e0
+atmega328p	0	ldi ZL,5	e5e0
+atmega328p	0	ldi zh,6	f6e0
+atmega328p	0	add r1,XL	1a0e
+atmega328p	0	cpi r20,12	4231
+atmega328p	0	subi r24,-1	8f5f
+atmega328p	0	sbci r25,ff	9f4f
+atmega328p	0	andi r16,0f	0f70
+atmega328p	0	ori r31,80	f068
+atmega328p	0	sbr r16,0f	0f60
+atmega328p	0	sbr r31,-80	f068
+atmega328p	0	cbr r16,0f	007f
+atmega328p	0	cbr r31,0	ff7f
+atmega328p	0	cbr r20,ff	4070
+atmega328p	0	ser r16	0fef
+atmega328p	0	ser r31	ffef
+atmega328p	0	clr r0	0024
+atmega328p	0	clr r31	ff27
+atmega328p	0	tst r24	8823
+atmega328p	0	lsl r1	110c
+atmega328p	0	rol r17	111f
+atmega328p	0	adiw r24,1	0196
+atmega328p	0	adiw r25:r24,1	0196
+atmega328p	0	adiw X,1	1196
+atmega328p	0	adiw Y,3f	ef96
+atmega328p	0	adiw Z,0	3096
+atmega328p	0	adiw ZL,2	3296
+atmega328p	0	sbiw r24,0x3f	cf97
+atmega328p	0	sbiw r31:r30,20	b097
+atmega328p	0	sbiw Y,1t	2197
+atmega328p	0	com r14	e094
+atmega328p	0	neg r15	f194
+atmega328p	0	swap r16	0295
+atmega328p	0	inc r17	1395
+atmega328p	0	asr r18	2595
+atmega328p	0	lsr r19	3695
+atmega328p	0	ror r20	4795
+atmega328p	0	dec r21	5a95
+atmega328p	0	push r22	6f93
+atmega328p	0	pop r23	7f91
+atmega328p	0	ld r1,X	1c90
+atmega328p	0	ld r2,X+	2d90
+atmega328p	0	ld r3,-X	3e90
+atmega328p	0	ld r4,Y	4880
+atmega328p	0	ld r5,Y+	5990
+atmega328p	0	ld r6,-Y	6a90
+atmega328p	0	ld r7,Z	7080
+atmega328p	0	ld r8,Z+	8190
+atmega328p	0	ld r9,-Z	9290
+atmega328p	0	st X,r16	0c93
+atmega328p	0	st X+,r17	1d93
+atmega328p	0	st -X,r18	2e93
+atmega328p	0	st Y,r19	3883
+atmega328p	0	st Y+,r20	4993
+atmega328p	0	st -Y,r21	5a93
+atmega328p	0	st Z,r22	6083
+atmega328p	0	st Z+,r23	7193
+atmega328p	0	st -Z,r24	8293
+atmega328p	0	ld r1,-y	1a90
+atmega328p	0	st x+,R3	3d92
+atmega328p	0	ldd r1,Y+0	1880
+atmega328p	0	ldd r1,Z+0	1080
+atmega328p	0	ldd r25,Y+2	9a81
+atmega328p	88	ldd r25,Y+0x2	9a81
+atmega328p	0	ldd r1,Y+3f	1fac
+atmega328p	0	ldd r1,y+0x3f	1fac
+atmega328p	0	ldd r31,Z+63t	f7ad
+atmega328p	0	ldd r5,Y+20h	58a0
+atmega328p	0	std Y+0,r1	1882
+atmega328p	0	std Z+0,r3	3082
+atmega328p	0	std Z+3f,r31	f7af
+atmega328p	0	std Y+1,r0	0982
+atmega328p	0	lds r24,100	80910001
+atmega328p	0	lds r1,0x100	10900001
+atmega328p	0	lds r31,ffff	f091ffff
+atmega328p	0	lds r0,0	00900000
+atmega328p	0	lds r2,256t	20900001
+atmega328p	0	sts 100,r24	80930001
+atmega328p	0	sts 0x0100,r1	10920001
+atmega328p	0	sts ffff,r31	f093ffff
+atmega328p	0	sts 8ffh,r17	1093ff08
+atmega328p	0	lpm	c895
+atmega328p	0	lpm r0,Z	0490
+atmega328p	0	lpm r31,Z	f491
+atmega328p	0	lpm r29,Z+	d591
+atmega328p	0	lpm r0,z+	0590
+atmega328p	0	spm	e895
+full	0	spm Z+	f895
+full	0	elpm	d895
+full	0	elpm r0,Z	0690
+full	0	elpm r16,Z+	0791
+full	0	xch Z,r5	5492
+full	0	las Z,r0	0592
+full	0	lac Z,r31	f693
+full	0	lat Z,r16	0793
+atmega328p	0	in r1,3f	1fb6
+atmega328p	0	in r0,0	00b0
+atmega328p	0	in r16,0x3f ; data 0x5f	0fb7
+atmega328p	0	out 3d,r28	cdbf
+atmega328p	0	out 3f,r1	1fbe
+atmega328p	0	out 0x3d,r28 ; data 0x5d	cdbf
+atmega328p	0	cbi 1f,7	ff98
+atmega328p	0	sbi 4,5	259a
+atmega328p	0	sbi 0x4,5 ; data 0x24	259a
+atmega328p	0	sbic 0,0	0099
+atmega328p	0	sbis 1f,7	ff9b
+atmega328p	0	bld r0,0	00f8
+atmega328p	0	bst r31,7	f7fb
+atmega328p	0	sbrc r24,7	87fd
+atmega328p	0	sbrs r1,0x7	17fe
+atmega328p	0	sec	0894
+atmega328p	0	sez	1894
+atmega328p	0	sen	2894
+atmega328p	0	sev	3894
+atmega328p	0	ses	4894
+atmega328p	0	seh	5894
+atmega328p	0	set	6894
+atmega328p	0	sei	7894
+atmega328p	0	clc	8894
+atmega328p	0	clz	9894
+atmega328p	0	cln	a894
+atmega328p	0	clv	b894
+atmega328p	0	cls	c894
+atmega328p	0	clh	d894
+atmega328p	0	clt	e894
+atmega328p	0	cli	f894
+atmega328p	0	SEI	7894
+atmega328p	0	bset 0	0894
+atmega328p	0	bset 7	7894
+atmega328p	0	bclr 0	8894
+atmega328p	0	bclr 7	f894
+atmega328p	0	nop	0000
+atmega328p	0	ret	0895
+atmega328p	0	reti	1895
+atmega328p	0	ijmp	0994
+atmega328p	0	icall	0995
+atmega328p	0	sleep	8895
+atmega328p	0	break	9895
+atmega328p	0	wdr	a895
+atmega328p	0	nop;x	0000
+atmega328p	7ffe	nop	0000
+full	0	eijmp	1994
+full	0	eicall	1995
+full	0	des 0	0b94
+full	0	des 3	3b94
+full	0	des f	fb94
+atmega328p	0	rjmp 4	01c0
+atmega328p	0	rjmp 0x4	01c0
+atmega328p	0	rjmp 4h	01c0
+atmega328p	0	rjmp 4t	01c0
+atmega328p	0	rjmp .00000004	01c0
+atmega328p	0	rjmp .4	01c0
+atmega328p	0	Rjmp 0X4	01c0
+atmega328p	0	rjmp 4 ; word 2	01c0
+atmega328p	0	rjmp 0x4 ; word 0x2	01c0
+atmega328p	100	rjmp $	ffcf
+atmega328p	100	rjmp $+2	00c0
+atmega328p	100	rjmp $-2	fecf
+atmega328p	0	rjmp $+10	07c0
+atmega328p	0	rjmp $+0x10	07c0
+atmega328p	0	rjmp $+10t	04c0
+atmega328p	0	rjmp $+4h	01c0
+atmega328p	200	rcall $	ffdf
+atmega328p	76	rcall 90	0cd0
+atmega328p	76	rcall .00000090	0cd0
+atmega328p	76	rcall 0x90 ; word 0x48	0cd0
+atmega328p	8a	rjmp 68	eecf
+atmega328p	0	rjmp 1000	ffc7
+atmega328p	0	rcall 1000	ffd7
+atmega328p	1000	rjmp 2	00c8
+atmega328p	0	breq 80	f9f1
+atmega328p	80	breq 2	01f2
+atmega328p	0	rjmp 7ffe	fecf
+atmega328p	0	rcall 7ffe	fedf
+atmega328p	0	rjmp 7002	00c8
+atmega328p	7ffe	rjmp 0	00c0
+atmega328p	7ffe	rjmp 2	01c0
+atmega328p	7000	rjmp 0	ffc7
+atmega328p	0	breq 7ffe	f1f3
+atmega328p	7ffe	breq 0	01f0
+full	0	rjmp 7ffffe	fecf
+full	7ffffe	rjmp 0	00c0
+full	0	brne 7ffffe	f1f7
+full	7ffffe	brne 0	01f4
+full	7ffe	rjmp 8000	00c0
+atmega328p	8000	rjmp 7ffe	fecf
+atmega328p	8000	rjmp 8004	01c0
+atmega328p	10000	rcall $	ffdf
+atmega328p	86	breq 8a	09f0
+atmega328p	86	breq 0x8a ; word 0x45	09f0
+atmega328p	0	breq $+2	01f0
+atmega328p	0	brne $	f9f7
+atmega328p	100	brne $-4	e9f7
+atmega328p	100	brne .000000f0	b9f7
+atmega328p	100	brcs 104	08f0
+atmega328p	100	brcc 106	10f4
+atmega328p	100	breq 108	19f0
+atmega328p	100	brne 10a	21f4
+atmega328p	100	brmi 10c	2af0
+atmega328p	100	brpl 10e	32f4
+atmega328p	100	brvs 110	3bf0
+atmega328p	100	brvc 112	43f4
+atmega328p	100	brlt 114	4cf0
+atmega328p	100	brge 116	54f4
+atmega328p	100	brhs 118	5df0
+atmega328p	100	brhc 11a	65f4
+atmega328p	100	brts 11c	6ef0
+atmega328p	100	brtc 11e	76f4
+atmega328p	100	brie 120	7ff0
+atmega328p	100	brid 122	87f4
+atmega328p	100	brlo 104	08f0
+atmega328p	100	brsh 104	08f4
+atmega328p	100	brbs 0,104	08f0
+atmega328p	100	brbs 1,104	09f0
+atmega328p	100	brbs 7,104	0ff0
+atmega328p	100	brbc 0,104	08f4
+atmega328p	100	brbc 1,104	09f4
+atmega328p	100	brbc 7,104	0ff4
+atmega328p	0	jmp 0	0c940000
+atmega328p	4	jmp 0x0	0c940000
+atmega328p	0	jmp 68	0c943400
+atmega328p	0	jmp 0x68	0c943400
+atmega328p	0	jmp 68h	0c943400
+atmega328p	0	jmp 104t	0c943400
+atmega328p	0	jmp .00000068	0c943400
+atmega328p	0	jmp 0x68 ; word 0x34	0c943400
+atmega328p	68	jmp $	0c943400
+atmega328p	68	jmp $+4	0c943600
+atmega328p	68	jmp $-4	0c943200
+atmega328p	8000	jmp 68	0c943400
+atmega328p	0	jmp 7ffe	0c94ff3f
+atmega328p	78	call 90	0e944800
+atmega328p	0	call 0x1234	0e941a09
+atmega328p	0	call 1234h ; word 0x91a	0e941a09
+atmega328p	0	call $+4	0e940200
+atmega328p	0	CALL .7FFE	0e94ff3f
+full	0	jmp 8000	0c940040
+full	0	call 8000	0e940040
+full	0	jmp 22468	0d943412
+full	0	jmp 7ffffe	fd95ffff
+full	0	call .007ffffe	ff95ffff
+#refused	atmega328p	0	frob r1	Illegal instruction: frob
+#refused	atmega328p	0	FROB	Illegal instruction: frob
+#refused	atmega328p	0	elpm	elpm is not in ATmega328P
+#refused	atmega328p	0	eijmp	eijmp is not in ATmega328P
+#refused	atmega328p	0	eicall	eicall is not in ATmega328P
+#refused	atmega328p	0	des 3	des is not in ATmega328P
+#refused	atmega328p	0	xch Z,r5	xch is not in ATmega328P
+#refused	atmega328p	0	las Z,r5	las is not in ATmega328P
+#refused	atmega328p	0	lac Z,r5	lac is not in ATmega328P
+#refused	atmega328p	0	lat Z,r5	lat is not in ATmega328P
+#refused	atmega328p	0	spm Z+	spm Z+ is not in ATmega328P
+#refused	atmega328p	0	nop r1	nop takes no operands
+#refused	atmega328p	0	inc r1,r2	inc takes 1 operand
+#refused	atmega328p	0	add r1	add takes 2 operands
+#refused	atmega328p	0	mov r1,r32	Unknown register: r32
+#refused	atmega328p	0	ldi r32,0x1	Unknown register: r32
+#refused	atmega328p	0	ldi r15,0x1	ldi needs a register from r16 to r31
+#refused	atmega328p	0	ser r0	ser needs a register from r16 to r31
+#refused	atmega328p	0	muls r15,r16	muls needs a register from r16 to r31
+#refused	atmega328p	0	mulsu r24,r16	mulsu needs a register from r16 to r23
+#refused	atmega328p	0	fmul r16,r24	fmul needs a register from r16 to r23
+#refused	atmega328p	0	movw r1,r2	movw needs even registers
+#refused	atmega328p	0	movw r0,r1	movw needs even registers
+#refused	atmega328p	0	adiw r23,1	adiw needs r24, r26, r28 or r30
+#refused	atmega328p	0	sbiw r0,1	sbiw needs r24, r26, r28 or r30
+#refused	atmega328p	0	ld r1,w	Unknown pointer: w
+#refused	atmega328p	0	ld r1,Y+1	Use ldd or std for a displacement
+#refused	atmega328p	0	st Z+1,r1	Use ldd or std for a displacement
+#refused	atmega328p	0	ldi r16,0b101	Bad number: 0b101
+#refused	atmega328p	0	ldi r16,zz	Bad number: zz
+#refused	atmega328p	0	ldi r16,100	Value must be from -0x80 to 0xff
+#refused	atmega328p	0	ldi r16,-81	Value must be from -0x80 to 0xff
+#refused	atmega328p	0	lds r1,10000	Data address must be from 0 to 0xffff
+#refused	atmega328p	0	sts 800100,r1	Data address must be from 0 to 0xffff
+#refused	atmega328p	0	in r1,40	I/O address must be from 0 to 0x3f
+#refused	atmega328p	0	out 40,r1	I/O address must be from 0 to 0x3f
+#refused	atmega328p	0	sbi 20,0	I/O address must be from 0 to 0x1f
+#refused	atmega328p	0	cbi 20,0	I/O address must be from 0 to 0x1f
+#refused	atmega328p	0	sbic 20,0	I/O address must be from 0 to 0x1f
+#refused	atmega328p	0	sbis 20,0	I/O address must be from 0 to 0x1f
+#refused	atmega328p	0	sbi 4,8	Bit number must be from 0 to 7
+#refused	atmega328p	0	bld r1,8	Bit number must be from 0 to 7
+#refused	atmega328p	0	sbrs r1,8	Bit number must be from 0 to 7
+#refused	atmega328p	0	ldd r1,Y+40	Displacement must be from 0 to 0x3f
+#refused	atmega328p	0	ld r26,X+	The result of this form is undefined
+#refused	atmega328p	0	st -Y,r29	The result of this form is undefined
+#refused	atmega328p	0	st Z+,r30	The result of this form is undefined
+#refused	atmega328p	0	lpm r30,Z+	The result of this form is undefined
+#refused	full	0	elpm r31,Z+	The result of this form is undefined
+#refused	atmega328p	0	rjmp 1	Target is odd
+#refused	atmega328p	0	jmp 3	Target is odd
+#refused	atmega328p	0	breq .00000001	Target is odd
+#refused	atmega328p	0	jmp 8000	Target is beyond the 32 KiB flash
+#refused	atmega328p	0	call 8000	Target is beyond the 32 KiB flash
+#refused	atmega328p	0	rjmp 8000	Target is beyond the 32 KiB flash
+#refused	atmega328p	7ffe	rjmp $+2	Target is beyond the 32 KiB flash
+#refused	full	0	jmp 800000	Target is beyond the 8 MiB flash
+#refused	atmega328p	0	rjmp $-10000	Jump target is out of range
+#refused	atmega328p	0	rjmp $-7ffe	Jump target is out of range
+#refused	atmega328p	0	breq $-8000	Branch target is out of range
+#refused	atmega328p	8000	rjmp 0x808002	Target is beyond the 32 KiB flash
+#refused	atmega328p	0	rjmp 1002	Jump target is out of range
+#refused	atmega328p	0	rcall 1002	Jump target is out of range
+#refused	atmega328p	0	rjmp 0x2000	Jump target is out of range
+#refused	atmega328p	1000	rjmp 0	Jump target is out of range
+#refused	atmega328p	4	breq 0x100	Branch target is out of range
+#refused	atmega328p	0	brne 82	Branch target is out of range
+#refused	atmega328p	80	breq 0	Branch target is out of range
+#refused	atmega328p	0	rjmp .+2	Write $+n or a Flash byte address, not .+n
+#refused	atmega328p	0	breq .-2	Write $+n or a Flash byte address, not .+n

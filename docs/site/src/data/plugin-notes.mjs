@@ -17,7 +17,7 @@ export const manifest = {
   input: { value: '`block`, `window`, `document` or `request`', does: 'What the plugin gets: the marked block, 64 KiB from the cursor, access to the whole file, or a request of another plugin.' },
   provides: { value: '`name:version`', does: 'Offers a service to other plugins. Needs `input=request`.', more: `${abi}#services` },
   format: { value: '`offset:bytes` in hexadecimal', does: 'F8 opens the plugin for files with these bytes.', more: `${abi}#format-signatures` },
-  contributes: { value: '`decoder@2`, `address-map@2`, `format-view@2`, `pixels@1`', does: 'Adds an instruction set, a map of addresses, the screens of F8 or a grid of pixels.', more: points },
+  contributes: { value: '`decoder@2`, `assembler@1`, `address-map@2`, `format-view@2`, `pixels@1`', does: 'Adds an instruction set, its assembler, a map of addresses, the screens of F8 or a grid of pixels.', more: points },
   decoder: { value: 'name and properties of the instruction set', does: 'Describes an instruction set of `contributes=decoder@1` or `decoder@2`.', more: `${points}#decoder` },
   cpu: { value: 'name of a processor', does: 'A processor that the user can choose for the instruction set.', more: `${points}#decoder` },
   machine: { value: 'machine numbers of a file format', does: 'The header of such a file selects the instruction set.', more: `${points}#decoder-version-2` },
@@ -62,6 +62,7 @@ export const exports = {
   hiewbie_decode: { does: 'Decodes the instructions of a window of bytes.', required: 'for `contributes=decoder`', more: `${points}#decoder` },
   hiewbie_profile: { does: 'Chooses the processor from the header of the file.', required: 'optional, for `decoder@2`', more: `${points}#decoder-version-2` },
   hiewbie_configure: { does: 'Checks the file that describes the instruction set and keeps its short form.', required: 'for a `config=` line', more: `${points}#configured-decoders` },
+  hiewbie_assemble: { does: 'Turns one typed instruction into bytes.', required: 'for `contributes=assembler@1`', more: `${points}#assembler` },
   hiewbie_map: { does: 'Returns the ranges, banks and vectors of the address space.', required: 'for `contributes=address-map`', more: `${points}#address-map` },
   hiewbie_screen: { does: 'Returns the first screen of F8.', required: 'for `contributes=format-view`', more: `${points}#format-view` },
 };

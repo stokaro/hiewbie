@@ -4,20 +4,24 @@
 
 use std::sync::Arc;
 
+use hiewbie_core::assembly::AssemblyError;
 use hiewbie_core::extensions::Artifact;
 use hiewbie_core::formats::{Endian, VirtualAddress};
 use hiewbie_core::instructions::{
-    AddressOperand, ArmRevision, ContributedName, CpuProfile, DecodeMode, DecodeRequest,
-    DecodeStatus, DelaySlot,
+    AddressOperand, ArmRevision, AssembleRequest, AssemblyReply, ContributedName,
+    ContributedStatus, CpuProfile, DecodeMode, DecodeRequest, DecodeStatus, Decoders, DelaySlot,
 };
 use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::{
-    Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
+    AssemblyPadding, AssemblySpan, Command, Document, Editor, Error, FileOffset, MemorySource,
+    ReferenceListProgress, ViewMode,
 };
 
 use super::machine::{load, open, profile, references, texts};
 use super::*;
 
+#[path = "../../../../tests/fixtures/avr_images.rs"]
+mod avr_images;
 #[path = "../../../../tests/fixtures/isa_images.rs"]
 mod images;
 #[path = "../../../../tests/fixtures/macho_images.rs"]
@@ -31,6 +35,7 @@ mod pic_decode;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
 
+const AVR: &[u8] = include_bytes!("../../../../plugins/avr/avr.hxe");
 const LOONGARCH: &[u8] = include_bytes!("../../../../plugins/loongarch/loongarch.hxe");
 const MIPS: &[u8] = include_bytes!("../../../../plugins/mips/mips.hxe");
 const PPC: &[u8] = include_bytes!("../../../../plugins/ppc/ppc.hxe");
@@ -4283,6 +4288,216 @@ fn an_unknown_or_cut_ia64_bundle_shows_as_bytes() {
     ] {
         assert_eq!(status(bytes, base, at), expected, "{base:x} {at:x}");
     }
+}
+
+/// The bytes of the hexadecimal digits of a vector.
+fn unhex(hex: &str) -> Vec<u8> {
+    (0..hex.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+        .collect()
+}
+
+#[test]
+fn the_packed_avr_module_decodes_and_assembles_the_binutils_vectors() {
+    let decoders = PluginDecoders::new([plugin(AVR)], || Duration::ZERO).unwrap();
+    let architecture = decoders.architectures()[0].clone();
+    assert!(decoders.assembles(&architecture));
+    let profile = |name: &str| {
+        let found = architecture
+            .profiles
+            .iter()
+            .position(|declared| declared.name.local() == name);
+        Some(found.unwrap_or_else(|| panic!("no profile {name}")))
+    };
+    let number = |digits: &str| VirtualAddress::new(u64::from_str_radix(digits, 16).unwrap());
+    let vectors = |table: &'static str| table.lines().filter(|line| !line.starts_with('#'));
+    let assemble = |cpu: &str, address: &str, source: &str| {
+        let call = |destination| {
+            decoders
+                .assemble(&AssembleRequest {
+                    architecture: &architecture,
+                    profile: profile(cpu),
+                    address: number(address),
+                    endian: Endian::Little,
+                    source,
+                    destination,
+                })
+                .unwrap()
+        };
+        // In a view with addresses a plain number is the address.
+        match call(None) {
+            AssemblyReply::Number(plain) => call(Some(plain)),
+            reply => reply,
+        }
+    };
+
+    let mut decoded = 0;
+    for line in vectors(include_str!("../../../../tests/fixtures/avr-decode.tsv")) {
+        let mut fields = line.split('\t');
+        let [cpu, address, hex, status, text] =
+            std::array::from_fn(|_| fields.next().unwrap_or_default());
+        let bytes = unhex(hex);
+        let rows = decoders
+            .decode(&DecodeRequest {
+                architecture: &architecture,
+                profile: profile(cpu),
+                address: number(address),
+                before: &[],
+                bytes: &bytes,
+                endian: Endian::Little,
+                count: 1,
+                records: None,
+            })
+            .unwrap();
+        let expected = match status {
+            "ok" => ContributedStatus::Decoded,
+            "undefined" => ContributedStatus::Undefined,
+            "unknown" => ContributedStatus::Unknown,
+            "truncated" => ContributedStatus::Truncated,
+            other => panic!("{other}: {line}"),
+        };
+        let row = &rows[0];
+        assert_eq!(row.status, expected, "{line}");
+        let length = if status == "unknown" { 1 } else { bytes.len() };
+        assert_eq!(row.length, length, "{line}");
+        assert_eq!(row.text, text, "{line}");
+        // The text of a row assembles back to its bytes.
+        if status == "ok" {
+            let reply = assemble(cpu, address, text);
+            assert_eq!(reply, AssemblyReply::Candidates(vec![bytes]), "{line}");
+        }
+        decoded += 1;
+    }
+    assert!(decoded > 500, "{decoded}");
+
+    let mut assembled = 0;
+    for line in vectors(include_str!("../../../../tests/fixtures/avr-assemble.tsv")) {
+        let mut fields = line.split('\t');
+        let [cpu, address, source, hex] =
+            std::array::from_fn(|_| fields.next().unwrap_or_default());
+        let reply = assemble(cpu, address, source);
+        assert_eq!(reply, AssemblyReply::Candidates(vec![unhex(hex)]), "{line}");
+        assembled += 1;
+    }
+    assert!(assembled > 200, "{assembled}");
+}
+
+/// The bytes of the document.
+fn logical(editor: &mut Editor<MemorySource>) -> Vec<u8> {
+    let mut bytes = vec![0; editor.document().len() as usize];
+    let count = editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut bytes)
+        .unwrap();
+    assert_eq!(count, bytes.len());
+    bytes
+}
+
+/// The reason that the assembler of the plugin gives for `source`.
+fn refusal(editor: &mut Editor<MemorySource>, source: &str) -> String {
+    match editor.assemble_at_cursor(source) {
+        Err(Error::Assembly(AssemblyError::Refused(reason))) => reason,
+        other => panic!("{source:?}: {other:?}"),
+    }
+}
+
+#[test]
+fn an_avr_elf_header_selects_the_profile_and_edits_land_in_the_segment() {
+    let code = avr_images::ELF_OFFSET;
+    for (flags, name) in [(5, "atmega328p"), (6, "full")] {
+        let mut image = avr_images::elf();
+        // e_flags of the ELF32 header.
+        image[36] = flags;
+        let mut editor = open(image.clone(), vec![plugin(AVR)], code);
+        assert_eq!(profile(&editor), Some(name), "{flags}");
+        let rows = texts(&mut editor, 4);
+        for (row, text) in rows.iter().zip([
+            (0, "rjmp 0x4 ; word 0x2"),
+            (2, "nop"),
+            (4, "ldi r16,0x2a"),
+            (6, "ret"),
+        ]) {
+            assert_eq!((row.0, row.1.as_str()), text, "{flags}");
+        }
+        // Only the full profile has this instruction.
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(code + 4)))
+            .unwrap();
+        assert_eq!(editor.assemble_at_cursor("elpm").is_ok(), flags == 6);
+        let patch = editor
+            .preview_assembly_patch(
+                "ldi r16,0x2b",
+                0,
+                AssemblySpan::CurrentInstruction,
+                AssemblyPadding::Preserve,
+            )
+            .unwrap();
+        editor.apply_assembly_patch(&patch).unwrap();
+        image[code as usize + 4] = 0x0b;
+        assert_eq!(logical(&mut editor), image, "{flags}");
+    }
+    // ELF reads the entry 0 of avr-gcc as no entry, so F5 has nowhere to go
+    // and the address 0 is the reset vector.
+    let mut editor = open(avr_images::elf(), vec![plugin(AVR)], code + 4);
+    assert!(editor.dispatch(Command::GotoEntry).is_err());
+    assert_eq!(editor.cursor().get(), code + 4);
+    editor.goto_expression(".0").unwrap();
+    assert_eq!(editor.cursor().get(), code);
+}
+
+#[test]
+fn a_refused_avr_instruction_leaves_the_bytes_and_the_history() {
+    let original = avr_images::acceptance();
+    let avr = plugin(AVR);
+    let mut editor = raw(&avr, original.clone(), 0, "atmega328p");
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::Goto(FileOffset::new(4))).unwrap();
+    for (source, reason) in [
+        ("ldi r15,0x1", "ldi needs a register from r16 to r31"),
+        ("ldi r32,0x1", "Unknown register: r32"),
+        ("breq 0x100", "Branch target is out of range"),
+        ("rjmp 0x2000", "Jump target is out of range"),
+    ] {
+        assert_eq!(refusal(&mut editor, source), reason);
+    }
+    // Two bytes cannot take a jump of four.
+    let error = editor
+        .preview_assembly_patch(
+            "jmp 0x0",
+            0,
+            AssemblySpan::Explicit(2),
+            AssemblyPadding::Preserve,
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("needs 4 bytes"), "{error}");
+    assert_eq!(logical(&mut editor), original);
+    assert_eq!(editor.document().generation(), 0);
+    assert!(!editor.document_mut().undo().unwrap());
+
+    // A file that ends inside an instruction has no text to start from.
+    let original = avr_images::truncated();
+    let mut editor = raw(&avr, original.clone(), 0, "atmega328p");
+    let row = editor.code_rows(1).unwrap().remove(0).instruction;
+    assert_eq!((row.status.mark(), row.length), (Some("#TRUNC"), 2));
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let (_, instruction) = editor.assembly_site().unwrap();
+    assert_eq!(instruction.status, DecodeStatus::Truncated);
+    let error = editor
+        .preview_assembly_patch(
+            "jmp 0x0",
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("The file ends after 2"),
+        "{error}"
+    );
+    assert_eq!(logical(&mut editor), original);
+    assert_eq!(editor.document().generation(), 0);
 }
 
 #[test]
