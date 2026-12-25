@@ -275,11 +275,24 @@ fn in_place_record(directory: &Path) -> std::path::PathBuf {
     source
 }
 
+/// Write as another program does later. The clock of the file system can stay
+/// in one tick, and the report compares the times of the file, so the write is
+/// repeated until the time moves.
 fn put(path: &Path, offset: u64, bytes: &[u8]) {
     use std::io::{Seek, SeekFrom, Write};
-    let mut file = fs::File::options().write(true).open(path).unwrap();
-    file.seek(SeekFrom::Start(offset)).unwrap();
-    file.write_all(bytes).unwrap();
+    let modified = || fs::metadata(path).unwrap().modified().unwrap();
+    let before = modified();
+    for _ in 0..40 {
+        let mut file = fs::File::options().write(true).open(path).unwrap();
+        file.seek(SeekFrom::Start(offset)).unwrap();
+        file.write_all(bytes).unwrap();
+        drop(file);
+        if modified() != before {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    panic!("the file system did not advance the time of the file");
 }
 
 #[test]

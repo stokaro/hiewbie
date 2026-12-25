@@ -77,11 +77,20 @@ fn header_windows_show_the_code_behind_a_function_descriptor() {
             let shown = window(&mut app, width, height);
             let entry = shown.iter().position(|row| row == rows[0]);
             assert_eq!(shown[entry.unwrap()..][..3], rows, "{shown:#?}");
-            // Without a descriptor the window is two rows shorter.
+            // Without a descriptor the header is two rows shorter, which
+            // leaves space for the decoder.
             let mut app = ui(&without);
             key(&mut app, KeyCode::F(8));
             let plain = window(&mut app, width, height);
-            assert_eq!(plain.len() + 2, shown.len(), "{plain:#?}");
+            assert!(
+                plain.iter().any(|row| row.contains("Decoder")),
+                "{plain:#?}"
+            );
+            let header = |rows: &[String]| {
+                let own = rows.iter().filter(|row| !row.contains("Decoder"));
+                own.count()
+            };
+            assert_eq!(header(&plain) + 2, header(&shown), "{plain:#?}");
             assert!(!plain.iter().any(|row| row.contains("escriptor")));
         }
     }
@@ -99,4 +108,29 @@ fn header_windows_show_the_code_behind_a_function_descriptor() {
     let shown = window(&mut app, 80, 25);
     let row = " Code entry point                    Unresolved";
     assert!(shown.iter().any(|shown| shown == row), "{shown:#?}");
+}
+
+/// #1455: the longest header window leaves the title and the message free.
+#[test]
+fn a_header_with_a_descriptor_leaves_the_title_and_the_message_visible() {
+    for (height, decoder) in [(25, false), (26, false), (27, true)] {
+        let mut app = ui(&elf(DATA, CODE + 0x10));
+        key(&mut app, KeyCode::F(8));
+        // SymTbl is gray in a file without symbols.
+        key(&mut app, KeyCode::F(8));
+        let shown = screen(&mut app, 80, height);
+        let rows: Vec<_> = shown.lines().collect();
+        assert!(
+            rows[0].contains("fixture.bin") && rows[0].contains("hiewbie "),
+            "{shown}"
+        );
+        assert!(
+            rows[usize::from(height) - 2].contains("This file has no symbol table section"),
+            "{shown}"
+        );
+        assert_eq!(shown.contains("Decoder"), decoder, "{shown}");
+        for label in ["Entry descriptor", "Code entry point", "String table index"] {
+            assert!(shown.contains(label), "{label}\n{shown}");
+        }
+    }
 }

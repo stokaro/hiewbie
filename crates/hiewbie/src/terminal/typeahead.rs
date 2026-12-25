@@ -51,7 +51,7 @@ impl Typeahead {
         &mut self,
         mut next: impl FnMut() -> io::Result<Waiting>,
     ) -> io::Result<()> {
-        if !self.due || !self.kept.is_empty() {
+        if !self.due {
             return Ok(());
         }
         for _ in 0..LOOK {
@@ -73,7 +73,12 @@ impl Typeahead {
         self.due
     }
 
+    /// The next event that waited between the dropped keys. More stale keys
+    /// go first, because the event that is delivered ends the search for them.
     pub(super) fn take_kept(&mut self) -> Option<InputEvent> {
+        if self.due {
+            return None;
+        }
         self.kept.pop_front()
     }
 
@@ -204,5 +209,46 @@ mod tests {
         assert!(session.queue.is_empty());
         session.queue.push_back(key(KeyCode::Up));
         assert_eq!(session.poll().as_deref(), Some("Up"));
+    }
+
+    #[test]
+    fn other_events_in_a_long_queue_save_no_stale_key() {
+        for flush in [false, true] {
+            let mut session = Session::default();
+            session.typeahead.set_flush(flush);
+            for size in [80, 100, 120] {
+                session.queue.extend((1..LOOK).map(|_| key(KeyCode::Down)));
+                session
+                    .queue
+                    .push_back(InputEvent::Terminal(Event::Resize(size, 35)));
+            }
+            session
+                .queue
+                .extend((0..10).map(|_| key(KeyCode::Char('n'))));
+            session.typeahead.require_fresh_key();
+            session.draw();
+            let mut events = Vec::new();
+            while !session.queue.is_empty() || !session.typeahead.kept.is_empty() {
+                events.extend(session.poll());
+            }
+            assert_eq!(events, ["80x35", "100x35", "120x35"], "flush: {flush}");
+        }
+    }
+
+    #[test]
+    fn a_question_that_a_kept_event_opens_needs_a_new_key() {
+        let mut session = Session::default();
+        session.queue.extend([
+            key(KeyCode::Down),
+            InputEvent::Terminal(Event::Paste("41".into())),
+            InputEvent::Terminal(Event::Resize(100, 35)),
+        ]);
+        session.typeahead.require_fresh_key();
+        assert_eq!(session.poll().as_deref(), Some("paste 41"));
+        // The paste opened a question, and a key was typed before its frame.
+        session.typeahead.require_fresh_key();
+        session.queue.push_back(key(KeyCode::Char('n')));
+        assert_eq!(session.poll().as_deref(), Some("100x35"));
+        assert_eq!(session.poll(), None);
     }
 }
