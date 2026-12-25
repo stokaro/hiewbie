@@ -1,0 +1,18 @@
+hiewbie-extension 4
+kind=plugin
+id=m68k
+name=Motorola 68000 family
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=m68k:Motorola 680x0:22:2:32
+cpu=m68k:68000:68000 and 68008
+cpu=m68k:68010:68010
+cpu=m68k:68020:68020 with 68881, 68882 and 68851
+cpu=m68k:68030:68030 with 68881 and 68882
+cpu=m68k:68040:68040
+cpu=m68k:cpu32:CPU32
+machine=m68k:elf:4:68040
+machine=m68k:macho:6:68040
+help=Code decodes files of the 68000 to the 68040 and CPU32.
+help=Ctrl+A and C in Code change the processor.
