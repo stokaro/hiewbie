@@ -644,7 +644,9 @@ in a DLL with the export `Zeta` and type its name. The field of HIEW 8.63 takes
 only the characters of an address, so it shows `ea` and Enter goes to EAh.
 Hiewbie goes to the address of the name. An address wins over a name, so `Add`
 is offset ADDh and `"Add"` in double quotes is the name. A name of the user
-comes first, then an export, another symbol and an import. In Decode the named
+comes first, then one of an extension, an export, another symbol and an import.
+A stale name is not an address, so the window says
+`The name is stale: the file has changed`. In Decode the named
 instruction is the first row, as after Enter in Names
 ([#1283](https://github.com/stokaro/hiewbie/issues/1283)); an address stays in
 the middle of the screen, as in HIEW. The use of F5 and of the quotes is what

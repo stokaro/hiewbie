@@ -60,6 +60,8 @@ mod header_table;
 mod later_settings;
 #[path = "linear_inspection_tests.rs"]
 mod linear_inspection;
+#[path = "listing_mode_tests.rs"]
+mod listing_mode;
 #[path = "logical_section_tests.rs"]
 mod logical_sections;
 #[path = "macho_header_tests.rs"]

@@ -1105,9 +1105,12 @@ displacement lasts for the open document, including view changes and saves.
 Each newly opened document starts with zero and an empty set of presets.
 
 <a id="goto-name"></a>
-Goto also accepts a name: one that the user gave, an export, another symbol or
-an import, in this order. Every name of an address works, also one that Decode
-does not show. The name must be complete, and upper and lower case differ.
+Goto also accepts a name: one that the user gave, one from an extension, an
+export, another symbol or an import, in this order. Every name of an address
+works, also one that Decode does not show. A name whose byte was deleted, or
+that is stale for another reason, leads nowhere, and a name of the file with
+the same text comes in its place. During an edit a name leads to the byte that
+it was given to, also after bytes were inserted before it. The name must be complete, and upper and lower case differ.
 Input that can be an address is an address. Put a name such as `Add` in double
 quotes to keep it a name: `"Add"`. The first name read in a large file takes
 longer, because hiewbie reads the symbol tables then. In Decode the named
@@ -3527,6 +3530,9 @@ checks use the logical bytes and preferred virtual addresses.
 ARM/Thumb symbol metadata supplies an advisory decoder hint below an explicit
 user profile. Successful absolute/entry/region/record navigation, byte-generation
 changes and slice selection clear it; failure leaves the context unchanged.
+Moves to a row on the screen (Home, End, a click, the wheel) and bytes
+overwritten in the listing keep it. Goto with a name selects it as Enter in
+Names does.
 Branch return restores such a hint only when the logical generation is unchanged.
 This keeps mixed ARM/Thumb navigation separate from persistent user overrides.
 

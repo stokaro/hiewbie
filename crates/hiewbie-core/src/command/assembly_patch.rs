@@ -366,7 +366,9 @@ impl<S: ByteSource> Editor<S> {
         } else {
             None
         };
+        let listing = self.edited_listing();
         self.overwrite_assembly_patch(patch.range, &patch.replacement)?;
+        self.keep_edited_listing(listing);
         if let Some(command) = recorded {
             self.record_completed(command);
         }

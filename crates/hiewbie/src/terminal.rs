@@ -110,6 +110,7 @@ use hiewbie::file::{
 };
 use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
+use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{
     BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
     ByteSource, Command, CursorOffsetTarget, Document, Editor, Effect, FileNavigation, FileOffset,
@@ -2078,6 +2079,9 @@ fn goto_alert(error: &hiewbie_core::Error) -> String {
         Error::OutOfBounds { .. } | Error::GotoOutside(_) => "Jump out of file".into(),
         Error::Analysis(reason) => format!("Offset is out of file\n{}", escaped_text(reason)),
         Error::InvalidGoto(hiewbie_core::NO_SUCH_NAME) => "The file has no such name".into(),
+        Error::InvalidGoto(hiewbie_core::STALE_NAME) => {
+            "The name is stale: the file has changed".into()
+        }
         Error::InvalidGoto(_) => "This is not an address".into(),
         error => escaped_text(&error.to_string()),
     }
@@ -2254,7 +2258,7 @@ struct Ui<S: ByteSource> {
     top: u64,
     hex_unaligned: bool,
     mode_viewports: mode_view::ModeViewports,
-    binary_edit_origin: Option<(FileOffset, u64)>,
+    binary_edit_origin: Option<(FileOffset, u64, Option<DecodeMode>)>,
     bytes_per_row: usize,
     profile_layout: crate::settings::Layout,
     // F1, End, Space in Hex changes only the byte limit for this session.
@@ -3854,7 +3858,7 @@ impl<S: ByteSource> Ui<S> {
         let steps = [Command::MoveCode(-page), Command::MoveCode(page - 1)];
         let mut steps = steps.as_slice();
         if self.editor.cursor() >= origin {
-            self.dispatch(Command::Goto(top));
+            self.goto_on_screen(top);
             steps = &steps[..1];
         }
         self.editor.resume_recording(recording, steps);
@@ -3868,14 +3872,14 @@ impl<S: ByteSource> Ui<S> {
     fn cancel_or_exit(&mut self) -> UiAction {
         if self.editor.is_editing() {
             let action = self.dispatch(Command::DiscardEdit);
-            if let Some((offset, top)) = self.binary_edit_origin.take() {
+            if let Some((offset, top, listing)) = self.binary_edit_origin.take() {
                 let hex = self.editor.mode() == ViewMode::Hex;
-                let restore = if hex && offset.get() == self.editor.document().len() {
-                    Command::GotoHexEof
+                if hex && offset.get() == self.editor.document().len() {
+                    self.dispatch(Command::GotoHexEof);
                 } else {
-                    Command::Goto(offset)
-                };
-                self.dispatch(restore);
+                    self.dispatch(Command::Goto(offset));
+                    self.editor.keep_listing_mode(listing);
+                }
                 self.top = top;
                 self.hex_unaligned = hex;
             }
@@ -3915,7 +3919,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let binary_origin = (matches!(self.editor.mode(), ViewMode::Hex | ViewMode::Code)
             && !self.editor.is_editing())
-        .then(|| (self.editor.cursor(), self.top));
+        .then(|| (self.editor.cursor(), self.top, self.editor.listing_mode()));
         self.entry_column = match self.editor.mode() {
             ViewMode::Hex | ViewMode::Code => EntryColumn::Hex,
             ViewMode::Text => EntryColumn::Ascii,
