@@ -99,7 +99,7 @@ jobs:
         run: |
           npm ci --prefix docs/site --ignore-scripts
           npm run build --prefix docs/site
-          git fetch --depth 1 origin 'refs/tags/v*:refs/tags/v*'
+          bash scripts/fetch_release_tags.sh
           node docs/site/scripts/versions.mjs dist/documentation
         env:
           ASTRO_TELEMETRY_DISABLED: '1'

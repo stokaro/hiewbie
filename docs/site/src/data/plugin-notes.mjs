@@ -14,10 +14,10 @@ export const manifest = {
   id: { value: 'lowercase letters, digits and hyphens', does: 'The identity of the plugin. One plugin with this ID can be loaded at a time.' },
   name: { value: 'up to 40 characters', does: 'The name in the list of extensions.' },
   version: { value: 'numbers with dots', does: 'Your own version of the plugin.' },
-  input: { value: '`block`, `window`, `document` or `request`', does: 'What the plugin gets: the marked block, 64 KiB from the cursor, access to the whole file, or a request of another plugin.' },
+  input: { value: '`block`, `window`, `document` or `request`', does: 'What the plugin gets: the marked block of up to 64 KiB, 64 KiB from the cursor, access to the whole file, or a request of another plugin. For a larger block use `document`.' },
   provides: { value: '`name:version`', does: 'Offers a service to other plugins. Needs `input=request`.', more: `${abi}#services` },
-  format: { value: '`offset:bytes` in hexadecimal', does: 'F8 opens the plugin for files with these bytes.', more: `${abi}#format-signatures` },
-  contributes: { value: '`decoder@2`, `assembler@1`, `address-map@2`, `format-view@2`, `pixels@1`', does: 'Adds an instruction set, its assembler, a map of addresses, the screens of F8 or a grid of pixels.', more: points },
+  format: { value: '`offset:bytes` in hexadecimal', does: 'F8 opens the plugin for files with these bytes. With `pixels@1` the bytes choose the view of a file, and F8 never opens the plugin.', more: `${abi}#format-signatures` },
+  contributes: { value: '`decoder@2`, `assembler@1`, `address-map@2`, `format-view@2`, `pixels@1`', does: 'Adds an instruction set, its assembler, a map of addresses, the screens of F8 or a grid of pixels. Every such line needs interface 2. All but the decoder and the assembler also need `input=document`.', more: points },
   decoder: { value: 'name and properties of the instruction set', does: 'Describes an instruction set of `contributes=decoder@1` or `decoder@2`.', more: `${points}#decoder` },
   cpu: { value: 'name of a processor', does: 'A processor that the user can choose for the instruction set.', more: `${points}#decoder` },
   machine: { value: 'machine numbers of a file format', does: 'The header of such a file selects the instruction set.', more: `${points}#decoder-version-2` },
@@ -27,7 +27,7 @@ export const manifest = {
   unit: { value: 'bytes of one address', does: 'Code, Goto and the raw base count addresses in units, as in words of a PIC.', more: `${points}#address-units` },
   'address-space': { value: 'name and size', does: 'Describes the addresses of `contributes=address-map@2`.', more: `${points}#address-map` },
   code: { value: 'instruction set of the address space', does: 'Code uses this instruction set for the mapped addresses.', more: `${points}#address-map` },
-  label: { value: 'form of an address', does: 'How the views write an address of the map.', more: `${points}#address-map` },
+  label: { value: '1 to 3 characters', does: 'The name that the title shows in Hex while the map applies, such as `NES`.', more: `${points}#address-map` },
   reads: { value: '`names`, `image` or `view`', does: 'Gives the plugin your names and comments, the sections and addresses of the file, or the size of its view.', more: `${abi}#names` },
   storage: { value: '`private`', does: 'Keeps up to 64 KiB between runs, for settings.', more: `${abi}#private-data` },
   output: { value: '`text` or `bytes`', does: 'The plugin makes up to 16 MiB that the user can save.', more: `${abi}#derived-output` },
@@ -54,7 +54,7 @@ export const manifest = {
 /** The functions that a plugin exports. The host calls them. */
 export const exports = {
   hiewbie_abi: { type: '() -> i32', does: 'Returns the version of the interface, 1 or 2.', required: 'always' },
-  hiewbie_input: { type: '(len: i32) -> i32', does: 'Returns the address where the host writes `len` bytes of the input.', required: 'unless `input=document`' },
+  hiewbie_input: { type: '(len: i32) -> i32', does: 'Returns the address where the host writes `len` bytes of the input.', required: 'unless `input=document`, and always for `contributes=decoder` and `contributes=format-view`' },
   hiewbie_analyze: { type: '(len: i32) -> i32', does: 'Does the work and returns the length of the report.', required: 'always' },
   hiewbie_output: { type: '() -> i32', does: 'Returns the address of the report.', required: 'always' },
   hiewbie_event: { type: '(row: i32, key: i32) -> i32', does: 'Gets a key that the user pressed on a row and returns the length of the new report.', required: 'for `key=` and `format-view@2`' },
@@ -72,8 +72,8 @@ export const imports = {
   document_len: { args: [], does: 'The length of the file.', needs: '`input=document`' },
   cursor: { args: [], does: 'The offset of the cursor when the run started.', needs: '`input=document`' },
   read: { args: ['offset', 'to', 'len'], does: 'Copies up to 64 KiB of the file to `to` and returns how many bytes.', needs: '`input=document`' },
-  names: { args: ['from', 'to', 'len'], does: 'Copies the list of names and comments, and returns its length.', needs: '`reads=names`' },
-  image: { args: ['from', 'to', 'len'], does: 'Copies the description of the open file with its sections, and returns its length.', needs: '`reads=image`' },
+  names: { args: ['from', 'to', 'len'], does: 'Copies a part of the list of names and comments, starting at its byte `from`, and returns the length of the whole list.', needs: '`reads=names`' },
+  image: { args: ['from', 'to', 'len'], does: 'Copies a part of the description of the open file and its sections, starting at its byte `from`, and returns the length of the whole text.', needs: '`reads=image`' },
   view_columns: { args: [], does: 'The characters of a row that fit the view.', needs: '`reads=view`' },
   view_rows: { args: [], does: 'The rows that fit the view.', needs: '`reads=view`' },
   view_column: { args: [], does: 'The selected column.', needs: '`reads=view`' },
@@ -84,8 +84,8 @@ export const imports = {
   read_argument: { args: ['index', 'offset', 'to', 'len'], does: 'Copies a part of a large file that the user named.', needs: '`argument=` with `large-file`' },
   progress: { args: ['from', 'len'], does: 'Shows how far a long run is.', needs: '`run=long`' },
   show: { args: ['from', 'len'], does: 'Shows an early report during a long run.', needs: '`run=long`' },
-  call: { args: ['service', 'from', 'len'], does: 'Sends a request to a service and returns the length of the reply.', needs: '`uses=`' },
-  reply: { args: ['to', 'len'], does: 'Copies the last reply.', needs: '`uses=`' },
+  call: { args: ['service', 'from', 'len'], does: 'Sends a request of up to 64 KiB to a service and returns the length of the reply.', needs: '`uses=`' },
+  reply: { args: ['to', 'len'], does: 'Copies the last reply, which has up to 64 KiB, and returns its length.', needs: '`uses=`' },
   request: { args: ['from', 'len'], does: 'Sends an HTTP request and returns its status, or a negative number.', needs: '`http=`' },
   response: { args: ['to', 'len'], does: 'Copies the next bytes of the answer or of the output of a program.', needs: '`http=` or `program=`' },
   execute: { args: ['program', 'from', 'len'], does: 'Runs a command of the manifest and returns its exit status, or a negative number.', needs: '`program=`' },
@@ -107,4 +107,13 @@ export const records = {
   L: { form: 'L column length offset length', does: 'Gives a part of the row before it a range of its own.' },
   U: { form: 'U key reason', does: 'Dims a function key of the plugin and says why.' },
   X: { form: 'X reason', does: 'The whole report: why the plugin has no answer for this input.' },
+};
+
+/** The lines that a pixels view answers with, in place of a report. */
+export const pixels = {
+  Q: { form: 'Q index rrggbb', does: 'A color of the palette, with an index from 0 to F.' },
+  Y: { form: 'Y row cells', does: 'A row of up to 256 cells, with one hexadecimal digit for each cell. The rows come in order from 0.' },
+  Z: { form: 'Z x y width height offset length', does: 'The bytes behind a rectangle of cells.' },
+  E: { form: 'E offset bytes', does: 'Bytes to write, in hexadecimal. Only in the reply to a key, and with `capability=edit`.' },
+  M: { form: 'M text', does: 'The message below the grid. At most one.' },
 };

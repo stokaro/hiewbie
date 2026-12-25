@@ -39,13 +39,14 @@ const ready = await Promise.all(
 );
 const runtime = 'crates/hiewbie-plugin/src/';
 const modules = (await readdir(new URL(runtime, root))).filter(
-  (name) => name.endsWith('.rs') && name !== 'lib.rs' && name !== 'tests.rs',
+  (name) => name.endsWith('.rs') && !['lib.rs', 'pixels.rs', 'tests.rs'].includes(name),
 );
 const data = pluginData({
   plugins,
   ready,
   notes,
   runtime: await read(`${runtime}lib.rs`),
+  pixels: await read(`${runtime}pixels.rs`),
   others: await Promise.all(modules.sort().map((name) => read(runtime + name))),
   core: await read('crates/hiewbie-core/src/extensions.rs'),
 });

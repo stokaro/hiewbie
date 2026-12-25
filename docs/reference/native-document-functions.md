@@ -70,7 +70,8 @@ the same action.
 
 Each row lists a function binding that changes relative to the
 corresponding writable, unmarked column. Blocks are exercised in
-Hex and Code.
+Hex and Code. The last rows have the keys that name the state they
+switch to.
 
 | Context | Key | Binding |
 | --- | --- | --- |
@@ -132,6 +133,13 @@ Hex and Code.
 | State file configured, Text | — | Same bindings |
 | State file configured, Hex | — | Same bindings |
 | State file configured, Code | — | Same bindings |
+| Long lines not wrapped, Text | F2 | `Wrap` `text.toggle-wrap` |
+| Tabs shown as characters, Text | Ctrl+F6 | `TabOn` `text.toggle-tabs` |
+| References at every byte, Code | Alt+F9 | `Comand` `analysis.toggle-reference-alignment` |
+| Ordinal names shown, Code | Alt+F5 | `OrdOff` `analysis.toggle-ne-ordinals` |
+| Ordinal names hidden, Code | Alt+F5 | `OrdOn` `analysis.toggle-ne-ordinals` |
+| Address map of a plugin, Hex | Shift+F8 | `Banks` `analysis.open-address-map` |
+| Address map of a plugin, Code | Shift+F8 | `Banks` `analysis.open-address-map` |
 
 ## Enter, Escape, and Backspace
 
@@ -162,3 +170,13 @@ relative to that state. A change undone means the bytes match the file.
 | Code read-only view, mark in progress | Text view, block completed | block cleared | offset 105 → 0 |
 | Hex read-only view, completed block | Code view | exit, opening time | offset 105 → 0 |
 | Code read-only view, completed block | Text view | exit, opening time | offset 105 → 0 |
+
+## Other keys in Help
+
+F1 in a view also lists these keys, which have no function number.
+
+| View | Keys |
+| --- | --- |
+| Text | `Enter`<br>`Tab`<br>`Escape`<br>`Alt-P, Ctrl-P`<br>`Alt-=`<br>`Ctrl-Alt`<br>`Ctrl-Backspace`<br>`Ctrl-Enter`<br>`Ctrl-Right`<br>`Ctrl-Left`<br>`Ctrl-Home`<br>`Ctrl-End`<br>`Ctrl-PgDn`<br>`Ctrl-PgUp`<br>`Wheel click`<br>`Ctrl-., . in Help`<br>`Ctrl--, - in Help`<br>`Ctrl-0 ... Ctrl-8`<br>`+`<br>`-`<br>`Alt-1 to Alt-8`<br>`Alt-Minus`<br>`Alt-0`<br>`Backspace`<br>`Ctrl-E`<br>`Ctrl-G`<br>`Ctrl-F`<br>`Ctrl-R`<br>`Ctrl-O`<br>`Ctrl-U / Alt-J`<br>`Alt-S`<br>`Ctrl-C` |
+| Hex | `Enter`<br>`Escape`<br>`Tab`<br>`Alt-P, Ctrl-P`<br>`Alt-=`<br>`Ctrl-Alt`<br>`Ctrl-Backspace`<br>`Ctrl-Enter`<br>`Semicolon`<br>`Alt-M`<br>`Alt-N`<br>`Ctrl-Right`<br>`Ctrl-Left`<br>`Ctrl-Home`<br>`Ctrl-End`<br>`Ctrl-PgDn`<br>`Ctrl-PgUp`<br>`*`<br>`Ctrl-* / Ctrl-K`<br>`Alt-*`<br>`[ / ]`<br>`Ctrl-X`<br>`Ctrl-., . in Help`<br>`Ctrl--, - in Help`<br>`Ctrl-0 ... Ctrl-8`<br>`+`<br>`-`<br>`Alt-1 to Alt-8`<br>`Alt-Minus`<br>`Alt-0`<br>`Backspace`<br>`Ctrl-E`<br>`Ctrl-G`<br>`Ctrl-F`<br>`Ctrl-R`<br>`Ctrl-O`<br>`Ctrl-U / Alt-J`<br>`Alt-S`<br>`Ctrl-C` |
+| Code | `Enter`<br>`Escape`<br>`Ctrl-Backspace`<br>`Tab`<br>`Alt-P, Ctrl-P`<br>`Alt-=`<br>`Ctrl-Alt`<br>`Ctrl-Left`<br>`Ctrl-Right`<br>`Ctrl-Enter`<br>`/`<br>`Semicolon`<br>`Ctrl-Home`<br>`Ctrl-End`<br>`1..9, A..Z`<br>`Backspace`<br>`0`<br>`Ctrl-D / Ctrl-T`<br>`Up / Down`<br>`Left / Right`<br>`PgUp / PgDn`<br>`Home / End`<br>`Shift-F1 / Ctrl-A`<br>`Ctrl-X`<br>`Ctrl-., . in Help`<br>`Ctrl--, - in Help`<br>`Ctrl-0 ... Ctrl-8`<br>`+`<br>`-`<br>`Alt-1 to Alt-8`<br>`Alt-Minus`<br>`Alt-0`<br>`Backspace`<br>`Ctrl-E`<br>`Ctrl-G`<br>`Ctrl-F`<br>`Ctrl-R`<br>`Ctrl-O`<br>`Ctrl-U / Alt-J`<br>`Alt-S`<br>`Ctrl-C` |

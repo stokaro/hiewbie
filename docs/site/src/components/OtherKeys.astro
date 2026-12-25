@@ -7,7 +7,7 @@ import Inline from './Inline.astro';
   <thead><tr><th>Where</th><th>Keys</th><th>Effect</th></tr></thead>
   <tbody>
     {data.other.map((row) => (
-      <tr>
+      <tr id={row.id}>
         <td><Inline parts={row.where} /></td>
         <td><Inline parts={row.keys} /></td>
         <td><Inline parts={row.effect} /></td>

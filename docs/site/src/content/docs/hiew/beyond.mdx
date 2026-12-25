@@ -63,8 +63,10 @@ windows are the same everywhere. [Systems and limits](/reference/systems/) has t
 can open a file [in the browser](https://online.hiewbie.com/).
 
 **It reads headers that HIEW refuses or takes for something else.** ELF files for any processor and in both byte orders, Mach-O for ARM64 and
-others, TE images, COM files and NES cartridges have their own window on <kbd>F8</kbd>. HIEW 8.63 shows an alert or the
-fields of an MZ header. <Decided ids="ELF-01 ELF-02 MACHO-01 TE-01 COM-01 NES-02" />
+others, and TE images for x86-64 and ARM have their own window on <kbd>F8</kbd>. HIEW 8.63 shows an alert or the fields of
+an MZ header. DOS COM files have a window after the option `--dos-com`, and NES cartridges with
+[the plugin `nes-cartridge`](/plugins/gallery/#processors-and-consoles).
+<Decided ids="ELF-01 ELF-02 MACHO-01 TE-01 COM-01 NES-02" />
 
 **Code has the decoder of its processor.** HIEW 8.63 reads ARM64 and IA-64 programs as x86. hiewbie decodes AArch64 and Thumb-2 itself,
 and [plugins](/plugins/gallery/#processors-and-consoles) add RISC-V, MIPS, PowerPC, SPARC, the Intel 8051, the Motorola 68000 family,
@@ -77,8 +79,9 @@ and a value that fails its check is red. <Decided ids="HDR-05 HDR-07" />
 
 ## Code that says more
 
-**Jumps in object files lead to their targets.** In an ELF object file HIEW 8.63 marks every direct jump with `--X`. The bytes of
-such a jump have no target yet, so hiewbie asks the relocation table and gives the jump a key. <Decided ids="DEC-11" />
+**Jumps in object files lead to their targets.** In an ELF object file HIEW 8.63 marks every direct jump with `--X`. hiewbie gives
+the jump a key. Where the bytes have no target yet, it takes the target from the relocation table. A call of a function in
+another file shows the name, such as `call printf`, and has no key. <Decided ids="DEC-11" />
 
 **Exported data has its name.** `mov eax,[00402000]` reads `mov eax,[gCounter]` when a PE file exports that address.
 <kbd>Alt+F11</kbd> brings the number back. <Decided ids="HDR-32" />
@@ -111,16 +114,17 @@ you can look at the bytes, undo, and save with <kbd>F9</kbd>. HIEW 8.63 writes t
 **<kbd>Esc</kbd> at a question does not end the program.** After a change in the table of sections, <kbd>Enter</kbd> and then <kbd>Esc</kbd> end
 HIEW 8.63 without saving. hiewbie closes the question and keeps your table. <Decided ids="H21-15" />
 
-**A warning comes before a loss.** When hiewbie cannot read all attributes of a file, <kbd>F9</kbd> says what may be lost, and
-<kbd>Alt+S</kbd> writes a new file instead. <Decided ids="H05-02" />
+**A warning comes before a loss.** On FreeBSD and Windows a program without special rights cannot read the system attributes or the audit
+policy of a file. <kbd>F9</kbd> then says that they may be lost, and <kbd>Alt+S</kbd> writes a new file instead.
+<Decided short ids="H05-02" />
 
 **A module runs only after you allow it.** HIEW 8.63 loads every HEM module when it starts. hiewbie shows the file and its SHA-256
 and asks first. <Decided ids="F11-07" />
 
 ## Names, comments and marks
 
-**Names know their file.** When the program has changed, its old names are gray in the list. <kbd>Ctrl+F4</kbd> keeps them for the
-new version, and <kbd>Ctrl+F5</kbd> moves one of them to the cursor. HIEW 8.63 lists them as before. <Decided ids="H22-12" />
+**Names know their file.** When the program has changed, its old names are gray in the list. <kbd>Ctrl+F4</kbd> keeps them with the
+new version, still gray, and <kbd>Ctrl+F5</kbd> attaches one of them to the byte at the cursor. HIEW 8.63 lists them as before. <Decided ids="H22-12" />
 
 **Names of HIEW and of the linker come along.** hiewbie asks whether to import `program.exe.names` or `program.map`. HIEW 8.63 loads the
 first without a question and ignores the second. <Decided ids="H22-17 H22-20" />
@@ -155,6 +159,14 @@ machine, or a picture of the bytes, and all of them use the windows and keys of 
 
 ## If you want HIEW as it was
 
-[The profile `hiew-8.63`](/hiew/#start-with-the-settings-of-hiew) has the settings of HIEW, and `--hiew-layout` the rows of 16 bytes. The other
-differences of this page have no switch. If one of them costs you time, [tell us](https://github.com/stokaro/hiewbie/issues) with the
-file, the keys and what HIEW does.
+[The profile `hiew-8.63`](/hiew/#start-with-the-settings-of-hiew) has the settings of HIEW, and `--hiew-layout` the rows of 16 bytes. Three
+other differences of this page have a switch:
+
+| Difference | Switch |
+| --- | --- |
+| The draft of unsaved bytes | [`spill.journal`](/reference/settings/#unsaved-changes) set to `false` |
+| Names of exported data in Code | <kbd>Alt+F11</kbd>, or the option `--naked-operands on` |
+| Instructions of newer ARM processors | `--arm-revision armv5te`, or the version of your processor |
+
+If another difference costs you time, [tell us](https://github.com/stokaro/hiewbie/issues) with the file, the keys and what HIEW
+does.

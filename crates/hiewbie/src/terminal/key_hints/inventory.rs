@@ -38,6 +38,11 @@ fn bindings(
     }
     let mut ui = Ui::new(editor, "fixture.bin".into());
     ui.state_enabled = state_enabled;
+    cells(&ui)
+}
+
+/// The cells of all layers, in the order of [`key_names`].
+fn cells<S: hiewbie_core::ByteSource>(ui: &Ui<S>) -> Vec<String> {
     Layer::ALL
         .into_iter()
         .flat_map(|layer| {
@@ -118,7 +123,8 @@ fn inventory() -> String {
         "\n## Context-dependent differences\n\n",
         "Each row lists a function binding that changes relative to the\n",
         "corresponding writable, unmarked column. Blocks are exercised in\n",
-        "Hex and Code.\n\n",
+        "Hex and Code. The last rows have the keys that name the state they\n",
+        "switch to.\n\n",
         "| Context | Key | Binding |\n",
         "| --- | --- | --- |\n",
     ));
@@ -153,8 +159,77 @@ fn inventory() -> String {
             }
         }
     }
+    for (name, mode, key, ui) in relabeled() {
+        let (_, cell) = key_names()
+            .zip(cells(&ui))
+            .find(|(known, _)| known == key)
+            .unwrap();
+        writeln!(output, "| {name}, {mode:?} | {key} | {cell} |").unwrap();
+    }
     ordinary_key_inventory(&mut output);
+    output.push_str(concat!(
+        "\n## Other keys in Help\n\n",
+        "F1 in a view also lists these keys, which have no function number.\n\n",
+        "| View | Keys |\n",
+        "| --- | --- |\n",
+    ));
+    for mode in MODES {
+        let keys: Vec<_> = crate::terminal::help::view_keys(mode)
+            .into_iter()
+            .map(|key| format!("`{key}`"))
+            .collect();
+        writeln!(output, "| {mode:?} | {} |", keys.join("<br>")).unwrap();
+    }
     output
+}
+
+/// The states in which a key has another label, or a label at all.
+fn relabeled() -> Vec<(&'static str, ViewMode, &'static str, Ui<MemorySource>)> {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    let pressed = |mode, slot, modifiers, times| {
+        let mut ui = document_ui(mode, false, false, Block::None);
+        for _ in 0..times {
+            ui.key(KeyEvent::new(KeyCode::F(slot), modifiers));
+        }
+        ui
+    };
+    let ordinals = |times| {
+        let mut ui = document_ui(ViewMode::Code, false, false, Block::None);
+        ui.ne_ordinals.table_for_test();
+        for _ in 0..times {
+            ui.key(KeyEvent::new(KeyCode::F(5), KeyModifiers::ALT));
+        }
+        ui
+    };
+    let mapped = |mode| crate::terminal::tests::mapped_cartridge(mode);
+    let (text, hex, code) = (ViewMode::Text, ViewMode::Hex, ViewMode::Code);
+    let (none, control, alt) = (KeyModifiers::NONE, KeyModifiers::CONTROL, KeyModifiers::ALT);
+    vec![
+        (
+            "Long lines not wrapped",
+            text,
+            "F2",
+            pressed(text, 2, none, 1),
+        ),
+        // The first press expands the tabs of this file.
+        (
+            "Tabs shown as characters",
+            text,
+            "Ctrl+F6",
+            pressed(text, 6, control, 2),
+        ),
+        (
+            "References at every byte",
+            code,
+            "Alt+F9",
+            pressed(code, 9, alt, 1),
+        ),
+        ("Ordinal names shown", code, "Alt+F5", ordinals(1)),
+        ("Ordinal names hidden", code, "Alt+F5", ordinals(0)),
+        ("Address map of a plugin", hex, "Shift+F8", mapped(hex)),
+        ("Address map of a plugin", code, "Shift+F8", mapped(code)),
+    ]
 }
 
 /// Prepares a state where Enter, Escape, and Backspace have something to act on:
