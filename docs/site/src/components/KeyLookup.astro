@@ -2,9 +2,17 @@
 // The lookup by key, label, task or command, over src/data/keys.json.
 import data from '../data/keys.json';
 import { notes } from '../data/key-notes.mjs';
+import Inline from './Inline.astro';
 import Query from './Query.astro';
 
-type Note = { effect: string; example?: string; words: string[]; see?: string[] };
+type Note = {
+  effect: string;
+  example?: string;
+  words: string[];
+  see?: string[];
+  labels?: Record<string, string>;
+  never?: boolean;
+};
 const note = (name: string) => (notes as Record<string, Note>)[name];
 const viewName = Object.fromEntries(data.views.map((view) => [view.id, view.name]));
 const guide = 'https://github.com/stokaro/hiewbie/blob/main/docs/commands.md';
@@ -26,6 +34,10 @@ for (const key of data.keys) {
     }
   }
 }
+
+// The labels of a key that changes its label, and when the key bar shows each.
+const labels = (action: { label: string; note: string }) => Object.entries(note(action.note).labels ?? {});
+const plain = (parts: { text?: string; code?: string }[]) => parts.map((part) => part.code ?? part.text).join('');
 
 const slot = (layer: string, view: string, number: number) => {
   const key = data.keys.find((entry) => entry.layer === layer && entry.slot === number);
@@ -93,19 +105,40 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
               <article
                 class="action"
                 data-views={live.map((place) => place.view).join(' ')}
-                data-text={[action.label, action.command, text.effect, text.example ?? '', ...text.words].join(' ').toLowerCase()}
+                data-text={[
+                  action.label,
+                  ...labels(action).map(([label]) => label),
+                  action.command,
+                  text.effect,
+                  text.example ?? '',
+                  ...text.words,
+                ].join(' ').toLowerCase()}
               >
-                <h3 id={home.anchor} data-words={text.words.join(', ')} data-pagefind-index-attrs="data-words">
+                <h3
+                  id={home.anchor}
+                  data-words={[...labels(action).map(([label]) => label), ...text.words].join(', ')}
+                  data-pagefind-index-attrs="data-words">
                   <kbd class="keycap">{key.key}</kbd> <span class="label">{action.label}</span>
                   <a class="anchor" href={`#${home.anchor}`} aria-label={`Link to ${key.key} ${action.label}`}>#</a>
                 </h3>
                 <p>{text.effect}</p>
                 {text.example && <p class="example">{text.example}</p>}
+                {labels(action).length > 0 && (
+                  <p class="labels">
+                    The key bar shows {labels(action).map(([label, when]) => <><b>{label}</b> {when}, </>)}
+                    and <b>{action.label}</b> otherwise.
+                  </p>
+                )}
+                {'writes' in action && action.writes && (
+                  <p class="labels">The key is gray in a file opened with <code>--read-only</code>.</p>
+                )}
                 <ul class="places">
                   {live.map((place) => (
-                    <li id={place === home ? undefined : place.anchor} class:list={{ needs: place.reason }}>
+                    <li id={place === home ? undefined : place.anchor} class:list={{ needs: place.reason && !text.never }}>
                       <a href={`#${place.anchor}`}>{viewName[place.view]}</a>
-                      {place.reason && <span>Not available at first: {place.reason}.</span>}
+                      {place.reason && !text.never && (
+                        <span>{place.state === 'other' ? 'Only here' : 'Not available at first'}: {place.reason}.</span>
+                      )}
                     </li>
                   ))}
                   {blank.map((place) => (
@@ -136,6 +169,18 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
     </section>
   ))}
 
+  <section class="others" id="other-keys" hidden>
+    <h2>Keys without a function number</h2>
+    <ul>
+      {data.other.map((row) => (
+        <li data-text={[row.where, row.keys, row.effect].map(plain).join(' ').toLowerCase()}>
+          <a href={`/reference/more-keys/#${row.id}`}>{plain(row.keys)}</a>
+          <span><Inline parts={row.where} />: <Inline parts={row.effect} /></span>
+        </li>
+      ))}
+    </ul>
+  </section>
+
   <p class="empty" id="key-empty" hidden>
     No key of the views matches. Try <a href="/reference/window-keys/" data-carry>the keys in windows</a> or
     <a href="/reference/more-keys/">the keys by task</a>.
@@ -152,6 +197,7 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
   const count = root.querySelector<HTMLElement>('#key-count')!;
   const empty = root.querySelector<HTMLElement>('#key-empty')!;
   const actions = [...root.querySelectorAll<HTMLElement>('.action')];
+  const others = [...root.querySelectorAll<HTMLElement>('.others li')];
   const viewButtons = [...root.querySelectorAll<HTMLButtonElement>('button.view')];
   const layerButtons = [...root.querySelectorAll<HTMLButtonElement>('button[data-layer]')];
   const chord = /^(?:(shift|ctrl|alt)\s*[+-]\s*)?(f\d{1,2})$/;
@@ -176,6 +222,14 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
     for (const box of root.querySelectorAll<HTMLElement>('.key, .group')) {
       box.hidden = !box.querySelector('.action:not([hidden])');
     }
+    // The other keys answer a question. They are not in the full list.
+    let rows = 0;
+    for (const row of others) {
+      row.hidden = !query || !!view || chord.test(query) || !query.split(/\s+/).every((word) => row.dataset.text!.includes(word));
+      if (!row.hidden) rows += 1;
+    }
+    root.querySelector<HTMLElement>('.others')!.hidden = rows === 0;
+    shown += rows;
     for (const button of viewButtons) button.setAttribute('aria-pressed', String(button.dataset.view === view));
     empty.hidden = shown > 0;
     count.textContent = query || view ? `${shown} ${shown === 1 ? 'result' : 'results'}` : '';
@@ -368,8 +422,14 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
     max-width: 44rem;
     margin: 0 0 0.4rem;
   }
-  .action .example {
+  .action .example,
+  .action .labels {
     color: var(--sl-color-gray-3);
+  }
+  .action .labels b {
+    font-family: var(--sl-font-mono);
+    font-weight: 400;
+    color: var(--sl-color-white);
   }
   .places {
     display: flex;
@@ -412,8 +472,20 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
   }
   .more a,
   .windows a,
-  .empty a {
+  .empty a,
+  .others a {
     color: var(--sl-color-text-accent);
+  }
+  .others ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .others li {
+    display: grid;
+    grid-template-columns: minmax(8rem, 15rem) 1fr;
+    gap: 0.25rem 1.1rem;
+    padding: 0.4rem 0;
   }
   .more small {
     color: var(--sl-color-gray-3);

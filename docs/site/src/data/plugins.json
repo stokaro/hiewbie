@@ -681,6 +681,7 @@
   {
    "id": "alpha",
    "name": "Alpha",
+   "start": "file",
    "summary": [
     {
      "text": "alpha.hxe",
@@ -694,6 +695,7 @@
   {
    "id": "avr",
    "name": "AVR",
+   "start": "file",
    "summary": [
     {
      "text": "avr.hxe",
@@ -707,6 +709,7 @@
   {
    "id": "ebc",
    "name": "EFI Byte Code",
+   "start": "file",
    "summary": [
     {
      "text": "ebc.hxe",
@@ -720,6 +723,7 @@
   {
    "id": "ebpf",
    "name": "eBPF",
+   "start": "file",
    "summary": [
     {
      "text": "ebpf.hxe",
@@ -733,6 +737,7 @@
   {
    "id": "gameboy",
    "name": "Game Boy",
+   "start": "file",
    "summary": [
     {
      "text": "gameboy.hxe",
@@ -746,6 +751,7 @@
   {
    "id": "gba",
    "name": "Game Boy Advance",
+   "start": "file",
    "summary": [
     {
      "text": "gba.hxe",
@@ -759,6 +765,7 @@
   {
    "id": "huc6280",
    "name": "Hudson HuC6280",
+   "start": "chosen",
    "summary": [
     {
      "text": "huc6280.hxe",
@@ -772,6 +779,7 @@
   {
    "id": "ia64",
    "name": "IA-64",
+   "start": "file",
    "summary": [
     {
      "text": "ia64.hxe",
@@ -785,6 +793,7 @@
   {
    "id": "loongarch",
    "name": "LoongArch",
+   "start": "file",
    "summary": [
     {
      "text": "loongarch.hxe",
@@ -798,6 +807,7 @@
   {
    "id": "m68k",
    "name": "Motorola 68000 family",
+   "start": "file",
    "summary": [
     {
      "text": "m68k.hxe",
@@ -811,6 +821,7 @@
   {
    "id": "mcs51",
    "name": "Intel 8051",
+   "start": "chosen",
    "summary": [
     {
      "text": "mcs51.hxe",
@@ -824,6 +835,7 @@
   {
    "id": "microcode",
    "name": "Microcode",
+   "start": "configured",
    "summary": [
     {
      "text": "microcode.hxe",
@@ -837,6 +849,7 @@
   {
    "id": "mips",
    "name": "MIPS",
+   "start": "file",
    "summary": [
     {
      "text": "mips.hxe",
@@ -850,6 +863,7 @@
   {
    "id": "mos6502",
    "name": "MOS 6502",
+   "start": "chosen",
    "summary": [
     {
      "text": "mos6502.hxe",
@@ -863,6 +877,7 @@
   {
    "id": "msp430",
    "name": "TI MSP430",
+   "start": "file",
    "summary": [
     {
      "text": "msp430.hxe",
@@ -876,6 +891,7 @@
   {
    "id": "nes-cartridge",
    "name": "NES cartridge",
+   "start": "file",
    "summary": [
     {
      "text": "nes-cartridge.hxe",
@@ -889,6 +905,7 @@
   {
    "id": "pdp11",
    "name": "DEC PDP-11 and K1801",
+   "start": "chosen",
    "summary": [
     {
      "text": "pdp11.hxe",
@@ -902,6 +919,7 @@
   {
    "id": "pic",
    "name": "Microchip PIC",
+   "start": "chosen",
    "summary": [
     {
      "text": "pic.hxe",
@@ -915,6 +933,7 @@
   {
    "id": "ppc",
    "name": "PowerPC",
+   "start": "file",
    "summary": [
     {
      "text": "ppc.hxe",
@@ -928,6 +947,7 @@
   {
    "id": "riscv",
    "name": "RISC-V",
+   "start": "file",
    "summary": [
     {
      "text": "riscv.hxe",
@@ -941,6 +961,7 @@
   {
    "id": "s390",
    "name": "S/390",
+   "start": "file",
    "summary": [
     {
      "text": "s390.hxe",
@@ -954,6 +975,7 @@
   {
    "id": "sparc",
    "name": "SPARC",
+   "start": "file",
    "summary": [
     {
      "text": "sparc.hxe",
@@ -967,6 +989,7 @@
   {
    "id": "superh",
    "name": "SuperH",
+   "start": "file",
    "summary": [
     {
      "text": "superh.hxe",
@@ -980,6 +1003,7 @@
   {
    "id": "w65816",
    "name": "WDC 65C816 and Sony SPC700",
+   "start": "chosen",
    "summary": [
     {
      "text": "w65816.hxe",
@@ -993,6 +1017,7 @@
   {
    "id": "z80",
    "name": "Zilog Z80 and Intel 8080",
+   "start": "chosen",
    "summary": [
     {
      "text": "z80.hxe",
@@ -1437,7 +1462,13 @@
    ],
    "does": [
     {
-     "text": "What the plugin gets: the marked block, 64 KiB from the cursor, access to the whole file, or a request of another plugin."
+     "text": "What the plugin gets: the marked block of up to 64 KiB, 64 KiB from the cursor, access to the whole file, or a request of another plugin. For a larger block use "
+    },
+    {
+     "code": "document"
+    },
+    {
+     "text": "."
     }
    ],
    "usedBy": [
@@ -1601,7 +1632,13 @@
    ],
    "does": [
     {
-     "text": "F8 opens the plugin for files with these bytes."
+     "text": "F8 opens the plugin for files with these bytes. With "
+    },
+    {
+     "code": "pixels@1"
+    },
+    {
+     "text": " the bytes choose the view of a file, and F8 never opens the plugin."
     }
    ],
    "more": "adr/0008-wasm-plugin-runtime.md#format-signatures",
@@ -1661,7 +1698,13 @@
    ],
    "does": [
     {
-     "text": "Adds an instruction set, its assembler, a map of addresses, the screens of F8 or a grid of pixels."
+     "text": "Adds an instruction set, its assembler, a map of addresses, the screens of F8 or a grid of pixels. Every such line needs interface 2. All but the decoder and the assembler also need "
+    },
+    {
+     "code": "input=document"
+    },
+    {
+     "text": "."
     }
    ],
    "more": "adr/0015-extension-contribution-points.md",
@@ -1962,12 +2005,18 @@
    "key": "label",
    "value": [
     {
-     "text": "form of an address"
+     "text": "1 to 3 characters"
     }
    ],
    "does": [
     {
-     "text": "How the views write an address of the map."
+     "text": "The name that the title shows in Hex while the map applies, such as "
+    },
+    {
+     "code": "NES"
+    },
+    {
+     "text": "."
     }
    ],
    "more": "adr/0015-extension-contribution-points.md#address-map",
@@ -3183,6 +3232,18 @@
     },
     {
      "code": "input=document"
+    },
+    {
+     "text": ", and always for "
+    },
+    {
+     "code": "contributes=decoder"
+    },
+    {
+     "text": " and "
+    },
+    {
+     "code": "contributes=format-view"
     }
    ],
    "does": [
@@ -3996,7 +4057,13 @@
    ],
    "does": [
     {
-     "text": "Copies the list of names and comments, and returns its length."
+     "text": "Copies a part of the list of names and comments, starting at its byte "
+    },
+    {
+     "code": "from"
+    },
+    {
+     "text": ", and returns the length of the whole list."
     }
    ],
    "usedBy": [
@@ -4016,7 +4083,13 @@
    ],
    "does": [
     {
-     "text": "Copies the description of the open file with its sections, and returns its length."
+     "text": "Copies a part of the description of the open file and its sections, starting at its byte "
+    },
+    {
+     "code": "from"
+    },
+    {
+     "text": ", and returns the length of the whole text."
     }
    ],
    "usedBy": [
@@ -4300,7 +4373,7 @@
    ],
    "does": [
     {
-     "text": "Sends a request to a service and returns the length of the reply."
+     "text": "Sends a request of up to 64 KiB to a service and returns the length of the reply."
     }
    ],
    "usedBy": [
@@ -4320,7 +4393,7 @@
    ],
    "does": [
     {
-     "text": "Copies the last reply."
+     "text": "Copies the last reply, which has up to 64 KiB, and returns its length."
     }
    ],
    "usedBy": [
@@ -4640,6 +4713,54 @@
    "does": [
     {
      "text": "The whole report: why the plugin has no answer for this input."
+    }
+   ]
+  }
+ ],
+ "pixels": [
+  {
+   "form": "Q index rrggbb",
+   "does": [
+    {
+     "text": "A color of the palette, with an index from 0 to F."
+    }
+   ]
+  },
+  {
+   "form": "Y row cells",
+   "does": [
+    {
+     "text": "A row of up to 256 cells, with one hexadecimal digit for each cell. The rows come in order from 0."
+    }
+   ]
+  },
+  {
+   "form": "Z x y width height offset length",
+   "does": [
+    {
+     "text": "The bytes behind a rectangle of cells."
+    }
+   ]
+  },
+  {
+   "form": "E offset bytes",
+   "does": [
+    {
+     "text": "Bytes to write, in hexadecimal. Only in the reply to a key, and with "
+    },
+    {
+     "code": "capability=edit"
+    },
+    {
+     "text": "."
+    }
+   ]
+  },
+  {
+   "form": "M text",
+   "does": [
+    {
+     "text": "The message below the grid. At most one."
     }
    ]
   }

@@ -14416,6 +14416,20 @@ mod strings_tests;
 #[path = "extensions_tests.rs"]
 mod extensions_tests;
 
+/// A cartridge whose plugin maps its addresses, in one of the views.
+pub(super) fn mapped_cartridge(mode: ViewMode) -> Ui<MemorySource> {
+    let mut app = ui(&nes_images::homebrew());
+    extensions_tests::load(
+        &mut app,
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../plugins/nes-cartridge/nes-cartridge.hxe"),
+    );
+    key(&mut app, KeyCode::Esc);
+    app.dispatch(Command::SetMode(mode));
+    app.editor.refresh_analysis();
+    app
+}
+
 #[path = "hem_tests.rs"]
 mod hem_tests;
 

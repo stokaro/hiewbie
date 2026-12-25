@@ -30,12 +30,16 @@ import Query from './Query.astro';
   const count = root.querySelector<HTMLElement>('#window-count')!;
   const empty = root.querySelector<HTMLElement>('#window-empty')!;
   const sections = [...root.querySelectorAll<HTMLElement>('section')];
-  const chord = /^(?:(?:shift|ctrl|alt)[+-])?f\d{1,2}$/;
+  const known = new Set(sections.flatMap((section) =>
+    [...section.querySelectorAll<HTMLElement>('dl > div')].flatMap((row) => row.dataset.keys!.split(' ')),
+  ));
 
   // A key or a label narrows a window to its matching rows. A window name keeps them all.
   const update = () => {
     const query = input.value.trim().toLowerCase();
-    const key = chord.test(query) ? query.replace('-', '+') : '';
+    // `Ctrl + F5` and `ctrl-f5` are the key `Ctrl+F5`.
+    const chord = query.replace(/^(shift|ctrl|alt)\s*[+-]\s*(?=\S)/, '$1+');
+    const key = known.has(chord) || /^(?:\w+\+)?f\d{1,2}$/.test(chord) ? chord : '';
     let shown = 0;
     for (const section of sections) {
       const named = !key && query.split(/\s+/).every((word) => section.dataset.name!.includes(word));

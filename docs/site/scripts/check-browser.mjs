@@ -154,6 +154,34 @@ try {
     });
   }
 
+  // A label that the key bar shows only in some states finds its key too.
+  for (const [query, id, text] of [
+    ['TabOn', 'ctrl-f6-text', 'while a tab is one character'],
+    ['Comand', 'alt-f9-code', 'while the search tries every byte'],
+    ['OrdOff', 'alt-f5-code', 'while the names are shown'],
+    ['OrdOn', 'alt-f5-code', 'while the loaded names are hidden'],
+    ['Banks', 'shift-f8-hex', 'Address map of a plugin'],
+  ]) {
+    await visit(desktop, async (page) => {
+      await page.goto(`${origin}/reference/keys/?q=${query}`);
+      assert.ok((await visible(page, '.action h3')).includes(id), `the answer to "${query}"`);
+      const entry = page.locator('.action', { has: page.locator(`#${id}`) });
+      assert.ok((await entry.innerText()).includes(text), `"${query}" does not say "${text}"`);
+    });
+  }
+
+  // A task of a letter key leads to its row on the other page.
+  for (const [query, key] of [['bookmark', 'Alt+1 to Alt+8'], ['macro', 'Ctrl+0 to Ctrl+8'], ['color mark', 'Alt+M']]) {
+    await visit(desktop, async (page) => {
+      await page.goto(`${origin}/reference/keys/?q=${encodeURIComponent(query)}`);
+      const row = page.locator('#other-keys li:visible', { hasText: key }).first();
+      await row.locator('a').click();
+      await page.waitForURL('**/reference/more-keys/#*');
+      const target = page.locator(`tr[id="${new URL(page.url()).hash.slice(1)}"]`);
+      assert.ok((await target.innerText()).includes(key), `the row of "${query}"`);
+    });
+  }
+
   // The start page leads to the lookup, and a link opens an entry that a filter hides.
   await visit(desktop, async (page) => {
     await page.goto(`${origin}/`);
@@ -171,6 +199,14 @@ try {
     await page.goto(`${origin}/reference/window-keys/?q=ObjTbl`);
     assert.ok((await visible(page, '#windows section')).includes('pe-header-without-tls-callback'));
     assert.ok(!(await visible(page, '#windows section')).includes('goto-address'));
+    await page.fill('#window-query', 'Ctrl+F5');
+    const windows = await visible(page, '#windows section');
+    assert.ok(windows.length > 0);
+    await page.fill('#window-query', 'Ctrl + F5');
+    assert.deepEqual(await visible(page, '#windows section'), windows);
+    await page.fill('#window-query', 'Ctrl+G');
+    assert.ok((await visible(page, '#windows section')).includes('goto-address'));
+    assert.ok((await page.locator('#goto-address').innerText()).includes('Help'));
   });
 
   // The search of the site finds the same entries.

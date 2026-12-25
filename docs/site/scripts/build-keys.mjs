@@ -19,7 +19,7 @@ const data = {
   keys: documentKeys(functions, notes),
   windows: windowKeys(await read('docs/reference/native-dialog-functions.md')),
   common: commonKeys(functions),
-  other: otherKeys(await read('README.md')),
+  other: otherKeys(await read('README.md'), functions),
 };
 const text = `${JSON.stringify(data, null, 1)}\n`;
 

@@ -9,7 +9,7 @@
 //   version-picker.js     the menu, one copy for all versions
 //   version-picker.css
 //
-// The tags must be there: git fetch --depth 1 origin 'refs/tags/v*:refs/tags/v*'
+// The tags must be there: bash scripts/fetch_release_tags.sh, in the root of the repository
 
 import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -45,7 +45,7 @@ export function releases(refs) {
 
 /** What the menu shows. A release without a site leads to its files in the repository. */
 export function index(list, hasSite) {
-  if (list.length === 0) throw new Error("There are no release tags. Run: git fetch --depth 1 origin 'refs/tags/v*:refs/tags/v*'");
+  if (list.length === 0) throw new Error('There are no release tags. Run in the root of the repository: bash scripts/fetch_release_tags.sh');
   return {
     latest: list[0].tag,
     versions: [

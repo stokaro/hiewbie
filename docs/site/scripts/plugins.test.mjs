@@ -8,7 +8,9 @@ import {
   interfaceOf,
   lines,
   manifestKeys,
+  pixelLetters,
   plugin,
+  readyPlugin,
   recordLetters,
   sameOrder,
   signature,
@@ -60,6 +62,14 @@ test('a plugin has the facts of its manifest and its module', () => {
   assert.throws(() => interfaceOf(other), /is not from the host/);
 });
 
+test('a ready plugin starts with a file only when its manifest names one', () => {
+  const start = (line) => readyPlugin('sum', { ...files, manifest: files.manifest.replace('capability=edit', line) }).start;
+  assert.equal(start('format=0:7F454C46'), 'file');
+  assert.equal(start('machine=sum:elf:8'), 'file');
+  assert.equal(start('config=sum:profile'), 'configured');
+  assert.equal(start('contributes=decoder@2'), 'chosen');
+});
+
 test('the interface comes from the sources of the program', () => {
   const runtime = `fn provided(import: &ImportType) -> bool {
     let (params, results) = match (import.module(), import.name()) {
@@ -87,6 +97,8 @@ fn parse_analysis(input: &str) {
   assert.deepEqual(manifestKeys(core), ['id', 'provides', 'address-space', 'help']);
   const report = 'if let Some(reason) = text.strip_prefix("X ") {\n [("F ", false), ("N ", true)] \n}\n "Z "';
   assert.deepEqual(recordLetters(report), ['X', 'F', 'N']);
+  const grid = 'fn parse_pixel_reply(\n            "M " => {\n            "E " => match proposals {\n}\n            "V " => {';
+  assert.deepEqual(pixelLetters(grid), ['M', 'E']);
 });
 
 test('the notes must match what the program accepts', () => {
