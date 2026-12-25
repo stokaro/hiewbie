@@ -2,6 +2,7 @@
 //! and Thumb code, and the F8 screens of a generated cartridge.
 
 use super::*;
+use hiewbie_core::DisplayBaseRequest;
 use hiewbie_core::instructions::{ArmRevision, DecodeMode};
 
 use gba_images::{CALLED, RAM_ENTRY, START, THUMB, image, sign};
@@ -89,6 +90,48 @@ fn code_shows_arm_rows_at_both_sizes() {
         let _ = app.editor.code_rows(1).unwrap();
         assert!(app.editor.dispatch(Command::FollowBranch(1)).is_err());
         assert_eq!(app.editor.cursor().get(), 0xf8);
+    }
+}
+
+/// The rows of the plugin and of the built-in decoder with file offsets
+/// (#1432).
+#[test]
+fn a_cartridge_shows_the_file_offset_of_its_operands_beside_file_offsets() {
+    for built_in in [false, true] {
+        let mut app = ui(&image());
+        code(&mut app, START);
+        if built_in {
+            app.dispatch(Command::SetDecodeMode(Some(DecodeMode::Arm)));
+        }
+        let check = |app: &mut Ui<MemorySource>, expected: [&str; 3]| {
+            let rows = screen(app, 100, 35);
+            for row in expected {
+                assert!(rows.contains(row), "{built_in} {row}: {rows}");
+            }
+        };
+        // The target of the last branch is behind the end of the file.
+        let outside = if built_in {
+            ".008001000"
+        } else {
+            "VA 008001000"
+        };
+        let offsets = ["r1,[000000104]", "r2,0000000FD", outside];
+        key(&mut app, KeyCode::F(3));
+        assert!(app.editor.is_editing());
+        check(&mut app, offsets);
+        if built_in {
+            // The assembler reads the number of the row.
+            let source = "ldr r1,[104]";
+            app.dispatch(Command::Goto(FileOffset::new(0xec)));
+            let bytes = app.editor.assemble_patch_candidates(source).unwrap();
+            assert_eq!(bytes[0], 0xe59f_1010_u32.to_le_bytes());
+            app.dispatch(Command::Goto(FileOffset::new(START as u64)));
+        }
+        key(&mut app, KeyCode::Esc);
+        app.dispatch(Command::ToggleFileOffsets);
+        check(&mut app, offsets);
+        app.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x1000)));
+        check(&mut app, ["r1,[000001104]", "r2,0000010FD", outside]);
     }
 }
 

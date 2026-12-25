@@ -1,5 +1,5 @@
 use super::{AssemblyError, Gpr, gpr, operand_count, unsigned};
-use crate::formats::VirtualAddress;
+use crate::assembly::Addresses;
 
 const SIGNED: u32 = 0x1300_0000;
 const MERGE: u32 = 0x3300_0000;
@@ -8,7 +8,7 @@ const UNSIGNED: u32 = 0x5300_0000;
 pub(super) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let [rd, tail @ ..] = operands else {
         return operand_count();
@@ -59,7 +59,7 @@ fn alias_word(
     rn: u32,
     lsb: &str,
     size: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let lsb = unsigned(lsb, 6, resolve)? as u32;
     let size = unsigned(size, 7, resolve)? as u32;

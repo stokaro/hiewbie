@@ -3972,6 +3972,12 @@ fn aarch64_assembly_uses_mapped_and_raw_pcs_and_preserves_pending_edits() {
 
         let cursor = editor.cursor();
         editor.dispatch(Command::BeginEdit).unwrap();
+        // The rows of Edit have file offsets, and a dot marks an address.
+        let source = format!("b .{:x}", ARM64_BASE + 0x18);
+        assert_eq!(
+            editor.assemble_at_cursor("b 18").unwrap(),
+            [[0xc5, 0xff, 0xff, 0x17]]
+        );
         editor.document_mut().overwrite(cursor, &[0x80]).unwrap();
         editor
             .document_mut()
@@ -3985,7 +3991,7 @@ fn aarch64_assembly_uses_mapped_and_raw_pcs_and_preserves_pending_edits() {
             Err(Error::Assembly(AssemblyError::UnresolvedSymbol(_)))
         ));
         assert!(matches!(
-            editor.assemble_at_cursor("b 0"),
+            editor.assemble_at_cursor("b .0"),
             Err(Error::Assembly(AssemblyError::OutOfRange(_)))
         ));
         assert_eq!(

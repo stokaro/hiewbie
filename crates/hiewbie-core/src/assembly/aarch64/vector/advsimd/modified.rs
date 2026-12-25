@@ -1,11 +1,11 @@
 use super::{Arrangement, scalar_register};
+use crate::assembly::Addresses;
 use crate::assembly::aarch64::{AssemblyError, operand_count, unsigned};
-use crate::formats::VirtualAddress;
 
 pub(in crate::assembly::aarch64) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let ([rd, immediate] | [rd, immediate, _]) = operands else {
         return operand_count();
@@ -62,7 +62,7 @@ enum Shift {
 
 fn parse_shift(
     shift: Option<&str>,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<(Shift, u32), AssemblyError> {
     let Some(shift) = shift else {
         return Ok((Shift::Lsl, 0));
