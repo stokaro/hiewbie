@@ -2612,7 +2612,7 @@ fn listing(rows: &[(u64, &str)]) -> Vec<(u64, String)> {
 #[test]
 fn msp430_instructions_have_the_text_of_the_reference_table() {
     let table = include_str!("../../../../tests/fixtures/msp430-decode.tsv");
-    assert_eq!(vectors_at(0x1000, MSP430, table), 6109);
+    assert_eq!(vectors_at(0x1000, MSP430, table), 6147);
 }
 
 #[test]
@@ -2670,6 +2670,47 @@ fn an_msp430x_instruction_is_unknown_to_the_msp430() {
     let mut editor = raw(&plugin, vec![0x10, 0x01], MSP430_FLASH, "msp430x");
     editor.dispatch(Command::SetCpuProfile(None)).unwrap();
     assert_eq!(texts(&mut editor, 1)[0].1, "#UNK ; MSP430X");
+}
+
+#[test]
+fn only_registers_and_zero_repeat_an_msp430x_instruction() {
+    // The same extension word for a count of 4, for a count in R6 and with the
+    // carry as 0, in front of `ADD` and `PUSH`. The constants from 1 on have
+    // another addressing mode than a register, and the processor then runs the
+    // instruction once.
+    let plugin = plugin(MSP430);
+    let row = |extension: u16, word: u16| {
+        let bytes = [extension.to_le_bytes(), word.to_le_bytes()].concat();
+        let mut editor = raw(&plugin, bytes, MSP430_FLASH, "msp430x");
+        let mut rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1, "{extension:04x} {word:04x}");
+        let row = rows.remove(0).instruction;
+        assert_eq!(row.status, DecodeStatus::Decoded, "{}", row.display_text());
+        assert_eq!(row.length, 4);
+        row.text
+    };
+    for (extension, repeat) in [(0x1843, "RPT #4"), (0x18c6, "RPT R6"), (0x1943, "RPTZ #4")] {
+        for (word, text) in [
+            (0x5405, "ADDX R4,R5"),
+            (0x5305, "ADDX #0,R5"),
+            (0x6305, "ADCX R5"),
+            (0x1205, "PUSHX R5"),
+            (0x1203, "PUSHX #0"),
+        ] {
+            assert_eq!(row(extension, word), format!("{repeat} {{ {text}"));
+        }
+        for (word, text) in [
+            (0x5315, "INCX R5"),
+            (0x5325, "INCDX R5"),
+            (0x5335, "ADDX #-1,R5"),
+            (0x5225, "ADDX #4,R5"),
+            (0x5235, "ADDX #8,R5"),
+            (0x1213, "PUSHX #1"),
+            (0x1222, "PUSHX #4"),
+        ] {
+            assert_eq!(row(extension, word), text, "{extension:04x}");
+        }
+    }
 }
 
 #[test]

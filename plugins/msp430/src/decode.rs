@@ -25,6 +25,12 @@ const SR: u8 = 2;
 /// The second constant generator.
 const CG: u8 = 3;
 
+/// The addressing mode of a register, and of the constant 0. With operands in
+/// this mode alone an extension word has a repetition in place of bits 19 to 16
+/// of the addresses. The other constants have another mode, and the processor
+/// does not repeat an instruction with one.
+const REGISTER: u16 = 0;
+
 /// The profile for an ELF file of the MSP430. Its flags name the processor:
 /// GNU tools write 45 for the MSP430X, and older ones 46, 47 and 54 for the
 /// families with the same processor.
@@ -335,7 +341,7 @@ fn single(word: u16, extension: Option<u16>, reader: &mut Reader<'_>) -> Option<
             let Some(size) = size else {
                 return Some(Err("extension word"));
             };
-            if constant || mode == 0 {
+            if mode == REGISTER {
                 match extended::Repeat::of(extension) {
                     Ok(repeat) => (size, Some(repeat), None),
                     Err(reason) => return Some(Err(reason)),
@@ -378,9 +384,7 @@ fn double(word: u16, extension: Option<u16>, reader: &mut Reader<'_>) -> Option<
             let Some(size) = extended::size(extension, byte) else {
                 return Some(Err("extension word"));
             };
-            // Registers and constants have no address bits to extend, so the
-            // extension word has the repetition there.
-            if !to_memory && (mode == 0 || operand::constant(mode, from).is_some()) {
+            if !to_memory && mode == REGISTER {
                 match extended::Repeat::of(extension) {
                     Ok(repeat) => (size, Some(repeat), None, None),
                     Err(reason) => return Some(Err(reason)),

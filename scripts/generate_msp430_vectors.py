@@ -265,7 +265,10 @@ class Code:
 
     @property
     def on_registers(self):
-        return self.extension is not None and all(slot["mode"] in ("reg", "cg") for slot in self.slots)
+        """Whether the extension word has a repetition: As, and Ad of format I, are 0.
+        The operands are registers then, or the constant 0."""
+        written = 0xB0 if self.kind == "double" else 0x30
+        return self.extension is not None and not self.word & written
 
     @property
     def suffix(self):
@@ -487,6 +490,18 @@ def symbolic_calla(code, text):
 
 
 @rule
+def repeated_constant(code, text):
+    """objdump and GNU as repeat an instruction with a constant from As=01, 10 or 11.
+    MSPDebug has a repetition only for As=00, the register mode, and an MSP430F5359
+    ran such an instruction once: https://e2e.ti.com/support/microcontrollers/
+    msp-low-power-microcontrollers-group/msp430/f/
+    msp-low-power-microcontroller-forum/758996/"""
+    if text.repeat and not code.on_registers:
+        return text.change(repeat="")
+    return None
+
+
+@rule
 def zero_carry(code, text):
     """objdump drops the bit ZC of the extension word. The repetition is then
     RPTZ, once as well. RRC has the name RRUX instead."""
@@ -585,7 +600,7 @@ class Objdump:
             return self.no_extended_branch(code)
         text = parse_objdump(code, body)
         for repair in (symbolic_without_a_target, twenty_bits_of_a_written_operand, symbolic_calla,
-                       zero_carry, address_emulations, no_extended_emulations_of_these,
+                       repeated_constant, zero_carry, address_emulations, no_extended_emulations_of_these,
                        clear_test_and_invert, branch_before_clear, no_byte_branch):
             text = repair(code, text) or text
         return self.two_memory_operands(code, text) or text
@@ -753,16 +768,6 @@ def mspdebug_low_byte(code, text, expected):
         if got[0] == wanted[0] == "imm" and got[1] != wanted[1] and got[1] == wanted[1] & 0xFF:
             operands[place] = wanted
             return text.change(operands=operands)
-    return None
-
-
-@rule
-def mspdebug_repeated_constant(code, text, expected):
-    """MSPDebug repeats an instruction with a constant only for As=00. GNU as and
-    objdump take the extension word of registers for every constant."""
-    constant_mode = any(slot["mode"] == "cg" for slot in code.slots) and code.word >> 4 & 3
-    if code.on_registers and constant_mode and expected.repeat and not text.repeat:
-        return text.change(repeat=expected.repeat)
     return None
 
 
@@ -1196,6 +1201,14 @@ def repetitions():
                 yield for_registers(al, 0, by_register, count) + single(name, (0, 5), byte)
     for name in ("RRA", "PUSH"):
         yield for_registers(1, 1, 0, 2) + single(name, (0, 9))
+    # The constants: the same bits in front of #0 are a repetition, and in front of
+    # the others they are bits 19:16 of addresses that the instruction does not have.
+    for value in (0, 1, 2, 4, 8, -1):
+        for prefix in (for_registers(1, 0, 0, 3), for_registers(1, 0, 1, 6), for_registers(1, 1, 0, 3)):
+            yield prefix + double("ADD", CONSTANTS[value], (0, 5))
+            yield prefix + single("PUSH", CONSTANTS[value])
+        if value:
+            yield for_memory(1, 15, 3) + double("ADD", CONSTANTS[value], (0, 5))
 
 
 def extended_emulations():

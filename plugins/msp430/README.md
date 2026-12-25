@@ -80,9 +80,11 @@ An instruction that the guide calls emulated is shown by its name:
 
 An extension word can repeat an instruction on registers, as in `RPT #4 { RRAX R5`
 or `RPT R6 { RLAX.A R5`. `RPTZ` means that the instruction takes the carry as 0,
-and a rotate with such a carry is `RRUX`. The immediate of a `.B` or `.W`
-instruction with an extension word has 16 bits; the four bits above them are not
-shown.
+and a rotate with such a carry is `RRUX`. `#0` can take the place of a register
+there. The processor does not repeat an instruction with another constant, so the
+same extension word in front of `ADD #1,R5` shows as `INCX R5`. The immediate of a
+`.B` or `.W` instruction with an extension word has 16 bits; the four bits above
+them are not shown.
 
 Jumps, `CALL`, `BR`, `CALLA` and `BRA` with a number have a target. Its key
 follows the target in Code, and **Backspace** returns. A target outside the file
@@ -119,6 +121,11 @@ differ in what they say:
   offset -512 is a jump, where objdump prints `.word`.
 - `MOV R5,R3` is a row. objdump stops there without an error.
 - `RPTZ` stays `RPTZ`, where objdump prints `rpt`.
+- An instruction with `#1`, `#2`, `#4`, `#8` or `#-1` has no `RPT`, where objdump
+  prints `rpt #4 { incx.w r5`. These constants are not in register mode, so the
+  bits are no repetition. MSPDebug reads them in the same way, and an MSP430F5359
+  ran such an instruction
+  [once](https://e2e.ti.com/support/microcontrollers/msp-low-power-microcontrollers-group/msp430/f/msp-low-power-microcontroller-forum/758996/msp430f5359-are-constant-generator-accesses-really-not-register-mode-operands).
 - The reserved word 1304h, and `RETI` behind an extension word, are `#UD`. objdump
   prints `reti` and `retix`.
 - `PUSHM` and `POPM` that reach past R0 or R15 are `#UD ; register range`, where
@@ -159,7 +166,7 @@ cargo test --locked -p hiewbie-plugin --lib tests::isa
 
 Use `--force` in place of `--check` after a source change. The tests run the
 packed module. [`msp430-decode.tsv`](../../tests/fixtures/msp430-decode.tsv) has
-6,109 rows for the two profiles. The text comes from GNU objdump 2.40.50, and
+6,147 rows for the two profiles. The text comes from GNU objdump 2.40.50, and
 MSPDebug 0.22 reads the same bytes and has to agree.
 [`generate_msp430_vectors.py`](../../scripts/generate_msp430_vectors.py) writes the
 file without the decoder, and names each rule that changes the text of a tool. The
