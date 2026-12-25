@@ -3,6 +3,7 @@
 
 mod arm;
 mod columns;
+mod details;
 mod names;
 mod offsets;
 mod text;
@@ -230,35 +231,8 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
 
     /// The instruction with its operands, keys and comment.
     pub fn instruction(&self, row: &CodeRow, layout: InstructionLayout) -> Vec<TextPart> {
-        let names = RowNames::new(
-            row,
-            &self.names,
-            NameView {
-                symbolic: self.settings.symbolic,
-                editing: self.editing,
-                file_offsets: self.file_offsets,
-                based: self.base.delta() != 0,
-            },
-        );
-        let layout = OperandLayout {
-            mapped: self.mapped(row),
-            wide_address: layout.wide_address,
-            compact: layout.compact,
-            text_width: layout.text_width,
-            branch_indicators: !self.editing,
-            resolve_pc_relative: self.settings.symbolic,
-            extension_targets: self.editor.wide_contributed_addresses(self.context.mode),
-            external_name: row.external_text().is_some() && names.branch.is_some(),
-        };
-        let mut parts = instruction_parts(
-            row,
-            layout,
-            self.base,
-            self.offsets,
-            self.operand_label(row),
-            &names,
-        );
-        let comment = self.names.comment(row);
+        let mut parts = self.operation(row, layout, false);
+        let comment = self.comment(row);
         // HIEW 8.63 writes a comment in place of the separator.
         if comment.is_none()
             && self.context.mode.is_some_and(DecodeMode::is_x86)
@@ -267,10 +241,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             parts.extend([TextPart::plain(" ; "), TextPart::plain(PROCEDURE_SEPARATOR)]);
         }
         // The comment follows the keys, and the right edge cuts it.
-        if let Some(comment) = comment {
-            let owner = comment.owner.as_ref();
-            let owner = owner.map_or_else(String::new, |owner| format!("[{owner}] "));
-            let note = format!("{owner}{}", printable(&comment.text));
+        if let Some(note) = comment {
             // In 8.63 it continues the white of a character comment.
             let continues = parts
                 .last()
@@ -283,6 +254,48 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             parts.extend([TextPart::new(" ;", sign), TextPart::new(note, kind)]);
         }
         parts
+    }
+
+    /// The comment of the user or of an extension at the row.
+    fn comment(&self, row: &CodeRow) -> Option<String> {
+        let comment = self.names.comment(row)?;
+        let owner = comment.owner.as_ref();
+        let owner = owner.map_or_else(String::new, |owner| format!("[{owner}] "));
+        Some(format!("{owner}{}", printable(&comment.text)))
+    }
+
+    /// The instruction with its operands and keys, and with the complete names
+    /// when `whole` is set.
+    fn operation(&self, row: &CodeRow, layout: InstructionLayout, whole: bool) -> Vec<TextPart> {
+        let names = RowNames::new(
+            row,
+            &self.names,
+            NameView {
+                symbolic: self.settings.symbolic,
+                editing: self.editing,
+                file_offsets: self.file_offsets,
+                based: self.base.delta() != 0,
+                whole,
+            },
+        );
+        let layout = OperandLayout {
+            mapped: self.mapped(row),
+            wide_address: layout.wide_address,
+            compact: layout.compact,
+            text_width: layout.text_width,
+            branch_indicators: !self.editing,
+            resolve_pc_relative: self.settings.symbolic,
+            extension_targets: self.editor.wide_contributed_addresses(self.context.mode),
+            external_name: row.external_text().is_some() && names.branch.is_some(),
+        };
+        instruction_parts(
+            row,
+            layout,
+            self.base,
+            self.offsets,
+            self.operand_label(row),
+            &names,
+        )
     }
 }
 

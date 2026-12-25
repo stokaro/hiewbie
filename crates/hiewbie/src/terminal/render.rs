@@ -698,6 +698,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Rect::default())
             }
             Some(Dialog::FileInformation(information)) => Some(information.render(frame, area)),
+            Some(Dialog::CodeRow(row)) => Some(row.render_closable(frame, area)),
             _ => None,
         };
         if let Some(close) = shortcut_close {
@@ -1105,6 +1106,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::Macro(_)
                 | Dialog::License(_)
                 | Dialog::FileInformation(_)
+                | Dialog::CodeRow(_)
                 | Dialog::References(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
@@ -2295,17 +2297,28 @@ pub(super) fn list_surface<'a>(
     title: Line<'a>,
     footer: Line<'a>,
 ) -> Rect {
+    list_surface_layout(frame, area, surface, title, footer).content
+}
+
+/// `list_surface` with the place of its close button.
+pub(super) fn list_surface_layout<'a>(
+    frame: &mut Frame<'_>,
+    area: Rect,
+    surface: Rect,
+    title: Line<'a>,
+    footer: Line<'a>,
+) -> DialogSurface {
     let available = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
-    draw_dialog_at(
+    let mut surface = draw_dialog_at(
         frame,
         available,
         surface.intersection(available),
         title,
         HEADER,
         DialogFrame::DimTwoTitles(footer),
-    )
-    .content
-    .inner(Margin::new(1, 0))
+    );
+    surface.content = surface.content.inner(Margin::new(1, 0));
+    surface
 }
 
 pub(super) fn render_legacy_name_list<'a>(

@@ -1063,12 +1063,21 @@ fn explicit_raw_x86_32_base_links_near_pointers_with_both_operand_widths() {
             Some(VirtualAddress::new(u64::from(base + 0x20)))
         );
 
-        editor.dispatch(Command::OpenBranchSlot(1)).unwrap();
-        assert_eq!(editor.cursor(), FileOffset::new(0x10));
-        assert_eq!(editor.mode(), ViewMode::Hex);
-        editor.dispatch(Command::ReturnBranch).unwrap();
-        assert_eq!(editor.cursor(), FileOffset::new(0));
-        assert_eq!(editor.mode(), ViewMode::Code);
+        // The second key of the row opens the slot too.
+        assert!(row.pointer_opens_address_cell());
+        assert_eq!(row.pointer.map(|pointer| pointer.number), Some(2));
+        for command in [
+            Command::OpenBranchSlot(1),
+            Command::OpenBranchSlot(2),
+            Command::FollowBranch(2),
+        ] {
+            editor.dispatch(command).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(0x10), "{command:?}");
+            assert_eq!(editor.mode(), ViewMode::Hex);
+            editor.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(0));
+            assert_eq!(editor.mode(), ViewMode::Code);
+        }
 
         editor.dispatch(Command::FollowBranch(1)).unwrap();
         assert_eq!(editor.cursor(), FileOffset::new(0x20));

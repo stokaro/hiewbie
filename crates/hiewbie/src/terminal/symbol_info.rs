@@ -14,7 +14,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::escaped_text;
-use super::render::{HEADER, list_surface, popup};
+use super::render::{HEADER, list_surface_layout, popup};
 use super::symbols::target_text;
 
 /// The label column, with the blanks after the longest label.
@@ -156,6 +156,11 @@ impl SymbolInfo {
     }
 
     pub fn render(&self, frame: &mut Frame<'_>, area: Rect) {
+        self.render_closable(frame, area);
+    }
+
+    /// Draw the window and return the place of its close button.
+    pub fn render_closable(&self, frame: &mut Frame<'_>, area: Rect) -> Rect {
         // Eight columns of the screen stay free on each side.
         let room = usize::from(area.width).saturating_sub(24).max(LABEL + 1);
         let longest = self.rows.iter().map(|(_, text)| text.chars().count()).max();
@@ -172,7 +177,8 @@ impl SymbolInfo {
         let height = (lines.len() + 4).min(usize::from(area.height).saturating_sub(4));
         let outer = popup(area, width as u16 + 8, height as u16);
         let title = Line::from(self.title).centered();
-        let body = list_surface(frame, area, outer, title, Line::default());
+        let surface = list_surface_layout(frame, area, outer, title, Line::default());
+        let body = surface.content;
         let page = usize::from(body.height);
         self.drawn.set((lines.len(), page));
         let first = self.first.min(lines.len().saturating_sub(page));
@@ -182,6 +188,7 @@ impl SymbolInfo {
                 Rect::new(body.x, y, body.width, 1),
             );
         }
+        surface.close
     }
 }
 

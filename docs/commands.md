@@ -94,6 +94,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.next-reference` | None | Continue a reference query on the current document and profile |
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
+| `analysis.show-row` | None | Show the complete text of the current Decode row |
 | `analysis.toggle-import-names` | None | Show or hide names, comments and resolved ARM operands in native Decode |
 | `analysis.toggle-ne-ordinals` | None | Load or show external NE ordinal names in native Decode view |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
@@ -4314,6 +4315,12 @@ literal load is cut before its operand. Before anything is cut, the comment with
 the characters of a number is left out, and in a row without a name the gap
 behind the mnemonic shrinks.
 
+Ctrl+F8 `Row` or Space opens a window with the complete current row: the address
+and the file offset, all bytes, the name, the instruction with its operands and
+keys, and the comment. The arrow keys scroll it, and any other key closes it.
+macOS can take Ctrl+F8 for its status menus, and Space works there. The browser
+has the same window on both keys.
+
 F3 opens editing with a 15-byte column where it fits. As in HIEW 8.63, the
 rows drop their branch arrows and keys such as `--↓1` while editing and show
 them again after F9 or Esc. Ctrl+Left and Ctrl+Right
@@ -4393,7 +4400,8 @@ different keys, and a target row reached by two keys shows `*`. An x86
 call or jump through memory follows its pointer and shares the key of its
 destination. When the file does not tell the destination, as for an import,
 the key opens the cell that holds the address in Hex, and `*` behind the key
-says so: `call CreateFileW --↓2*`. A plugin row whose only target is a `vector`
+says so: `call CreateFileW --↓2*`. A call or jump whose destination is known has
+a second key for the cell: `call d,[0004013D0] --↓2 --↓4*`. A plugin row whose only target is a `vector`
 has the same mark. A plugin row without a code target that names two different
 data addresses with bytes in the file, as a HuC6280 block transfer does, has a
 key for each, and each opens its bytes in Hex. An x86 immediate that is

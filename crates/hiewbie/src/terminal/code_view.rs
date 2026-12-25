@@ -13,7 +13,8 @@ use ratatui::widgets::Paragraph;
 
 use super::hex_view::BYTE_BODY;
 use super::render::{MARK, SEARCH_HIT, dos_style, set_body_caret};
-use super::{EntryColumn, Ui, UiAction};
+use super::symbol_info::SymbolInfo;
+use super::{Dialog, EntryColumn, Ui, UiAction};
 use crate::hiew_ini::CodeColors;
 
 const SELECTED_BYTE: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
@@ -68,6 +69,29 @@ impl<S: ByteSource> Ui<S> {
             (width, false) => width - 1,
         };
         self.code_opcode_bytes = Some(column.shown).filter(|&width| width != column.fixed);
+    }
+
+    /// Show the complete text of the current row, which a narrow screen cuts.
+    pub(super) fn open_code_row(&mut self) {
+        let cursor = self.editor.cursor();
+        let rows = match self.decode_code_viewport(cursor) {
+            Ok((rows, _)) => rows,
+            Err(error) => {
+                self.notice(error.to_string());
+                return;
+            }
+        };
+        let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
+        let settings = RowSettings {
+            symbolic: self.symbolic_operands,
+            ordinals: &self.ne_ordinals,
+        };
+        let view = CodeRows::new(&self.editor, settings, names);
+        let Some(row) = rows.iter().find(|row| row.contains(cursor)) else {
+            return;
+        };
+        let window = SymbolInfo::new(" Row ", view.details(row));
+        self.dialog = Some(Dialog::CodeRow(Box::new(window)));
     }
 
     pub(super) fn place_code_context(&mut self, preceding: usize) {

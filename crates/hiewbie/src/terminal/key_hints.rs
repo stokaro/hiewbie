@@ -530,6 +530,9 @@ impl<S: ByteSource> Ui<S> {
                 "Enter or replace the XOR pattern",
                 XorPattern { configure: true },
             ),
+            (Control, 8) if self.code_navigation() => {
+                self.view_binding("Row", ViewControl::CodeRow)
+            }
             (Control, 9) if !editing => {
                 Binding::command("FilArg", Command::FileNavigation(FileNavigation::Arguments))
             }
@@ -839,6 +842,7 @@ impl<S: ByteSource> Ui<S> {
             ToggleDisassembler => return self.toggle_disassembler(),
             NarrowOpcodeColumn => self.step_opcode_column(false),
             WidenOpcodeColumn => self.step_opcode_column(true),
+            CodeRow => self.open_code_row(),
             ToggleCodeImportNames => self.symbolic_operands = !self.symbolic_operands,
             ToggleNeOrdinalNames => {
                 if let Err(error) = self.ne_ordinals.toggle() {

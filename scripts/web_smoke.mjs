@@ -10831,6 +10831,22 @@ try {
         await runNamed("navigate.goto", '{"offset":4}');
         await waitPosition("0000000000000004");
         if (modeName === "x86-64") {
+            // The row has a key for the code and one for the cell. A window
+            // shows the row without cuts.
+            for (const [value, ctrl] of [["F8", true], [" ", false]]) {
+                await key(value, ctrl);
+                await poll("the window of the Decode row", async () => (await text("#dialog-title")) === "Row");
+                const parts = await text("#dialog-form .code-row");
+                assert.match(parts, /FF 15 06 00 00 00/);
+                assert.match(parts, /call q,\[.*\] --↓1 --↓2\*/);
+                await key("Escape");
+                await poll("the closed Decode row", () => evaluate('document.querySelector("#popup").hidden'));
+            }
+            await key("2");
+            await waitPosition("0000000000000010");
+            await key("Backspace");
+            await waitPosition("0000000000000004");
+
             await key("b", true);
             await poll("the Decode destinations dialog", async () =>
                 (await text("#dialog-title")) === "Decode destinations");

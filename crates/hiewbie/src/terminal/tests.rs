@@ -14928,25 +14928,21 @@ fn jump_table_controls_decode_cells_input_and_contextual_help() {
     assert_eq!(ui.editor.cursor().get(), 0);
 
     key(&mut ui, KeyCode::F(1));
-    let mut found = false;
+    let mut help = String::new();
     for _ in 0..8 {
-        let help = screen(&mut ui, 100, 25);
-        let labels = help.lines().any(|line| {
-            line.contains("QS ") && line.contains("Follow a displayed destination label")
-        });
-        let returns = help
-            .lines()
-            .any(|line| line.contains("Z ") && line.contains("Return from a reference or branch"));
-        if labels && returns {
-            found = true;
-            break;
-        }
+        help.push_str(&screen(&mut ui, 100, 25));
         key(&mut ui, KeyCode::PageDown);
     }
-    assert!(
-        found,
-        "configured labels and return must appear together in Decode Help"
-    );
+    for (label, text) in [
+        ("QS ", "Follow a displayed destination label"),
+        ("Z ", "Return from a reference or branch"),
+    ] {
+        assert!(
+            help.lines()
+                .any(|line| line.contains(label) && line.contains(text)),
+            "Help of Decode has the configured {label}"
+        );
+    }
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.document().is_dirty());

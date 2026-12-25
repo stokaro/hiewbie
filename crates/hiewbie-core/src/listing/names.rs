@@ -66,6 +66,8 @@ pub(super) struct NameView {
     /// The address column shows file offsets, with or without a base.
     pub file_offsets: bool,
     pub based: bool,
+    /// Do not cut a name that is longer than its column.
+    pub whole: bool,
 }
 
 /// The names in the operands of one row, ready for display.
@@ -83,7 +85,12 @@ impl RowNames {
         let long_mode = row.mode == Some(DecodeMode::X86_64);
         let shows_offsets = view.editing || view.file_offsets;
         let short_names = view.editing || (view.file_offsets && !view.based);
-        let cut = |name: &CodeName| cut_name(&printable(&name.text), OPERAND_CELLS);
+        let cells = if view.whole {
+            usize::MAX
+        } else {
+            OPERAND_CELLS
+        };
+        let cut = |name: &CodeName| cut_name(&printable(&name.text), cells);
         // HIEW 8.63 names data operands only for the user. Since 8.66 exported
         // data has a name here too. The address of a function keeps its number.
         let data = |address: VirtualAddress| {

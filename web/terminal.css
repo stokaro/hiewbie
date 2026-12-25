@@ -263,6 +263,9 @@ body[data-workspace-mode=browser] #keys { display: none; }
 #popup.mode button[aria-selected="true"] { background: #c5ff57; color: #142008; border-color: #c5ff57; }
 #dialog-form p { margin: 8px 0 12px; }
 #dialog-form>div { max-width: 100%; overflow-wrap: anywhere; }
+#dialog-form .code-row { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font: 11px/1.6 var(--mono); }
+#dialog-form .code-row dt { color: #829676; }
+#dialog-form .code-row dd { margin: 0; color: #d2e7bd; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
 #dialog-form pre { font-family: var(--mono); font-size: 10px; line-height: 1.6; max-width: 100%; overflow: auto; }
 .crypt-listing { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 #popup .crypt-source { flex: 1 1 40ch; display: grid; grid-template-columns: 5ch minmax(0, 1fr); gap: 4px; min-width: 0; margin: 0; font: 11px/1.7 var(--mono); }

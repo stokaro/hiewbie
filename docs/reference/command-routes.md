@@ -132,6 +132,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `analysis.narrow-opcode-column` | — | The browser uses its own Decode presentation. |
 | `analysis.open-address-map` | Shift+F8 | The browser switches banks with analysis.select-bank in Advanced commands. |
 | `analysis.open-header` | F8 | analysis |
+| `analysis.show-row` | Ctrl+F8 | code-row |
 | `analysis.toggle-import-names` | Alt+F11 | The browser uses its own Decode presentation. |
 | `analysis.toggle-ne-ordinals` | Alt+F5 | The browser uses its own Decode presentation. |
 | `analysis.toggle-x86-arm` | Shift+F1 | analysis |

@@ -2061,7 +2061,7 @@ for every architecture. HIEW 8.63 differs in each of them.
 | --- | --- | --- | --- |
 | Bytes that are not an instruction | `#UD` | `#UD` when the architecture forbids it, `#UNK` when the decoder does not know it, `#TRUNC` when bytes are missing | Done in [#1246](https://github.com/stokaro/hiewbie/issues/1246); see below |
 | Columns at 80 cells | Fixed, without room for some keys | Fixed for a terminal width, with room for a key; cut bytes end with `…` | Done in [#1247](https://github.com/stokaro/hiewbie/issues/1247); see below |
-| Call through memory, call of an import | A key only when the cell holds the address of code in the file | Also a key to the cell with the address, with its own mark | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252); see below. The owner approved the mark `*` on 2026-12-25 and asked for a way to the cell of a known target too ([#1541](https://github.com/stokaro/hiewbie/issues/1541)) |
+| Call through memory, call of an import | A key only when the cell holds the address of code in the file | Also a key to the cell with the address, with its own mark | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252); see below. The owner approved the mark `*` on 2026-12-25 and asked for a way to the cell of a known target too, done in [#1541](https://github.com/stokaro/hiewbie/issues/1541) |
 | Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file; each key stands next to its address | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
 | x64 operand with file offsets | Offset of the next instruction plus the displacement | File offset of the data, or the virtual address with `VA` | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
 | Absolute x86-32 operand with file offsets | The stored address | The same as for x64 | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
@@ -2089,7 +2089,7 @@ hiewbie shows 11 bytes for x86 with 32-bit addresses, 10 for ARM, Thumb and
 plugins, and 9 or 8 with 64-bit addresses, so that the operands and a key fit.
 From 100 columns it shows the 15 bytes of HIEW. Edit keeps HIEW's column. The owner
 approved these widths on 2026-12-25 and asked that the full text of a cut row can be
-reached ([#1542](https://github.com/stokaro/hiewbie/issues/1542)).
+reached. The [window of the row](#dec-32) has it.
 When a row is still too long, the comment with the characters of a number is left
 out, and in a row without a name the gap behind the mnemonic shrinks. Then its
 value, its operand or its name ends with `…`, and the key stays.
@@ -2101,7 +2101,10 @@ check it at 80×25, 100×35 and 140×40.
 A key without a mark leads to code. As in HIEW 8.63, a call through a cell that
 holds the address of code in the file has such a key and opens that code. When
 the file does not tell the destination, as for an import, the key opens the cell
-in Hex and has the mark `--↓1*`. The key of `ldr r0,[000401018]` stands behind the address, and the key
+in Hex and has the mark `--↓1*`. When it does, the row has both keys, and the
+second one opens the cell: `call d,[0004013D0] --↓2 --↓4*`. HIEW 8.63 shows only
+the first one. These second keys get the last numbers of the page, so
+they do not move the others. The key of `ldr r0,[000401018]` stands behind the address, and the key
 of the loaded address behind the value: `--↓1 ;=00402000 --↓2`. Alt+F11 and
 Alt+F1 change the text of these rows and leave their keys, as in
 [ARM-07](#arm-07).
@@ -2525,6 +2528,20 @@ undo. Before, the plugin was stopped for the document. The
 [terminal tests](../crates/hiewbie/src/terminal/esp_tests.rs) check Code and the windows
 at 80×25 and 100×35, and `an_edited_header_can_take_the_addresses_and_give_them_back` the
 rule.
+
+## DEC-32
+
+**Pending** for [#1542](https://github.com/stokaro/hiewbie/issues/1542). The owner
+asked on 2026-12-25 for a way to the full text of a shortened row and has not
+approved the form of the window yet. HIEW 8.63 cuts a long row at the right edge.
+In Decode, Ctrl+F8 `Row` or Space opens a window with the parts of the current row:
+`Address`, `Offset`, `Bytes`, `Name`, `Code`, `CPU` and `Comment`. A part that the row
+does not have is left out, and a long part continues on the next line. The arrow keys
+scroll the window, and any other key closes it. Ctrl+F8 has no function in Decode of
+HIEW 8.63. Space is there because macOS can take Ctrl+F8 for its status menus.
+The browser opens the same parts in a panel with the same keys.
+[`a_window_shows_the_complete_text_of_a_row`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
+checks it at 80×25.
 
 ## EXT-01
 

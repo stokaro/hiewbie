@@ -1370,6 +1370,7 @@ const CODE: &[Entry] = &[
     BASE,
     function("Ctrl-F6", "NextRf", "Find the next reference"),
     OTHER,
+    function("Ctrl-F8", "Row", "Show the complete row, also Space"),
 ];
 
 const CODE_MORE: &[Entry] = &[

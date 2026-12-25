@@ -48,7 +48,7 @@ the same action.
 | Ctrl+F5 | `Base` `view.open-display-base` (blank: Available in Hex or Code view) | `Base` `view.open-display-base` | `Base` `view.open-display-base` | `Base` `view.open-display-base` (blank: Available in Hex or Code view) | `Base` `view.open-display-base` (blank: Available in Hex or Code view) | `Base` `view.open-display-base` (blank: Available in Hex or Code view) |
 | Ctrl+F6 | `TabOff` `text.toggle-tabs` | — | `NextRf` `analysis.next-reference` | — | — | — |
 | Ctrl+F7 | `Other` `search.different-byte` | `Other` `search.different-byte` | `Other` `search.different-byte` | — | `CrySet` `crypt.settings` | `CrySet` `crypt.settings` |
-| Ctrl+F8 | `Encode` `text.choose-encoding` | — | — | — | `XorSet` Enter or replace the XOR pattern | `XorSet` Enter or replace the XOR pattern |
+| Ctrl+F8 | `Encode` `text.choose-encoding` | — | `Row` `analysis.show-row` | — | `XorSet` Enter or replace the XOR pattern | `XorSet` Enter or replace the XOR pattern |
 | Ctrl+F9 | `FilArg` `file.arguments` (unavailable: The command line names no other file) | `FilArg` `file.arguments` (unavailable: The command line names no other file) | `FilArg` `file.arguments` (unavailable: The command line names no other file) | — | — | — |
 | Ctrl+F10 | `SavSta` `file.save-state` | `SavSta` `file.save-state` | `SavSta` `file.save-state` | — | — | — |
 | Ctrl+F11 | `PrvFil` `file.previous-argument` (unavailable: The command line names no other file) | `PrvFil` `file.previous-argument` (unavailable: The command line names no other file) | `PrvFil` `file.previous-argument` (unavailable: The command line names no other file) | — | — | — |

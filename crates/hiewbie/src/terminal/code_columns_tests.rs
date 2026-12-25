@@ -28,6 +28,8 @@ pub(super) fn rows(
 /// mode, and Backspace returns to the row and to Decode.
 fn follow(app: &mut Ui<MemorySource>, keys: &[(char, usize, usize, ViewMode)]) {
     for &(label, from, to, mode) in keys {
+        // The numbers belong to the rows on the screen.
+        screen(app, 80, 25);
         key(app, KeyCode::Char(label));
         assert_eq!(app.editor.cursor().get(), to as u64, "key {label}");
         assert_eq!(app.editor.mode(), mode, "key {label}");
@@ -88,7 +90,7 @@ fn keys_of_x86_calls_tell_code_from_the_cell_with_an_address() {
                 ".00401040: FF1550124000           call         {import} --↓1*",
                 ".00401046: E815000000             call        .000401060 --↓2",
                 ".0040104B: FF15C0134000           call         d,[0004013C0] --↓3*",
-                ".00401051: FF15D0134000           call         d,[0004013D0] --↓2",
+                ".00401051: FF15D0134000           call         d,[0004013D0] --↓2 --↓4*",
                 ".00401057: FFD0                   call         eax",
             ],
         ),
@@ -99,7 +101,7 @@ fn keys_of_x86_calls_tell_code_from_the_cell_with_an_address() {
                 ".00401040: FF150A020000       call         {import} --↓1*",
                 ".00401046: E815000000         call        .000401060 --↓2",
                 ".0040104B: FF156F030000       call         q,[0004013C0] --↓3*",
-                ".00401051: FF1579030000       call         q,[0004013D0] --↓2",
+                ".00401051: FF1579030000       call         q,[0004013D0] --↓2 --↓4*",
                 ".00401057: FFD0               call         rax",
             ],
         ),
@@ -115,6 +117,8 @@ fn keys_of_x86_calls_tell_code_from_the_cell_with_an_address() {
                     ('1', start, loader::IAT, ViewMode::Hex),
                     ('2', start, FUNCTION, ViewMode::Code),
                     ('3', start, EMPTY_SLOT, ViewMode::Hex),
+                    // The call has a key for the code and one for the cell.
+                    ('4', start, CODE_SLOT, ViewMode::Hex),
                 ],
             );
             assert_eq!(rows(&mut app, (80, 25), 5), shown);
@@ -146,6 +150,79 @@ fn a_long_import_name_leaves_its_key_on_the_screen() {
         .map(str::trim_end)
         .collect();
     assert!(text.contains(&name), "{info}");
+}
+
+/// #1542: a window has the parts of the current row that a narrow screen cuts.
+#[test]
+fn a_window_shows_the_complete_text_of_a_row() {
+    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+
+    let name: String = ('a'..='z').cycle().take(200).collect();
+    let mut image = x86_calls(32);
+    let record = 0x720;
+    image[record + 2..record + 202].copy_from_slice(name.as_bytes());
+    loader::dword(&mut image, loader::LOOKUP, loader::rva(record));
+    let mut app = decode(&image, loader::CODE);
+    let comment = "opens the settings before the first window of the program";
+    for (kind, text) in [
+        (
+            TextAnnotation::Name,
+            "Start_of_the_program_that_calls_the_import",
+        ),
+        (TextAnnotation::Comment, comment),
+    ] {
+        app.dispatch(Command::SetAnnotationText {
+            kind,
+            domain: AnnotationDomain::File,
+            text: AnnotationText::new(text).unwrap(),
+            id: None,
+        });
+    }
+    let shown = screen(&mut app, 80, 25);
+    assert!(
+        !shown.contains(&name) && !shown.contains(comment),
+        "{shown}"
+    );
+    for (code, modifiers) in [
+        (KeyCode::F(8), KeyModifiers::CONTROL),
+        (KeyCode::Char(' '), KeyModifiers::NONE),
+    ] {
+        app.key(KeyEvent::new(code, modifiers));
+        let window = screen(&mut app, 80, 25);
+        let lines: Vec<&str> = window
+            .lines()
+            .filter_map(|line| line.split('║').nth(1))
+            .map(str::trim_end)
+            .collect();
+        for line in [
+            " Address  .00401040",
+            " Offset   00000240",
+            " Bytes    FF 15 50 12 40 00",
+            " Name     Start_of_the_program_that_calls_the_import",
+        ] {
+            assert!(lines.contains(&line), "{line}: {window}");
+        }
+        let text: String = lines.iter().filter_map(|line| line.get(10..)).collect();
+        assert!(text.contains(&format!("{name} --↓1*")), "{window}");
+        let last = lines.iter().position(|line| line.starts_with(" Comment"));
+        let words: Vec<&str> = lines[last.unwrap()..]
+            .iter()
+            .flat_map(|line| line.split_whitespace())
+            .collect();
+        assert_eq!(words.join(" "), format!("Comment {comment}"), "{window}");
+        // Any key closes the window, and the cursor stays.
+        key(&mut app, KeyCode::Char('1'));
+        assert_eq!(screen(&mut app, 80, 25), shown);
+        assert_eq!(app.editor.cursor().get(), loader::CODE as u64);
+    }
+    // The keys are those of the rows on the screen.
+    for _ in 0..3 {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Char(' '));
+    let window = screen(&mut app, 80, 25);
+    let row = "║ Code     call d,[0004013D0] --↓2 --↓4* ║";
+    assert!(window.contains(row), "{window}");
 }
 
 /// Two literal loads, whose first value is an address of the image, and a
@@ -349,10 +426,10 @@ fn a_dos_call_through_a_cell_has_the_mark_only_without_a_known_destination() {
         0x2e, 0xff, 0x16, 0x08, 0x01, 0x90, 0x90, 0x90, 0x10, 0x01, 0, 0, 0x90, 0x90, 0x90, 0x90,
         0xc3,
     ];
-    for (address, mark, destination, mode) in [
-        (0x0110_u16, "", 0x10, ViewMode::Code),
+    for (address, keys, destination, mode) in [
+        (0x0110_u16, "--↓1 --↓2*", 0x10, ViewMode::Code),
         // Address F000h is not in the file.
-        (0xf000, "*", 8, ViewMode::Hex),
+        (0xf000, "--↓1*", 8, ViewMode::Hex),
     ] {
         image[8..10].copy_from_slice(&address.to_le_bytes());
         let mut app = ui(&image);
@@ -360,8 +437,11 @@ fn a_dos_call_through_a_cell_has_the_mark_only_without_a_known_destination() {
         app.dispatch(Command::SetMode(ViewMode::Code));
         app.dispatch(Command::Goto(FileOffset::new(0)));
         let row = rows(&mut app, (80, 25), 1).remove(0);
-        assert!(row.ends_with(&format!("w,cs:[00108] --↓1{mark}")), "{row}");
+        assert!(row.ends_with(&format!("w,cs:[00108] {keys}")), "{row}");
         follow(&mut app, &[('1', 0, destination, mode)]);
+        if keys.contains('2') {
+            follow(&mut app, &[('2', 0, 8, ViewMode::Hex)]);
+        }
     }
 }
 

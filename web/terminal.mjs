@@ -1750,6 +1750,21 @@ function showBranchTargets() {
     };
 }
 
+/** The complete text of the current Decode row. The page cuts a long one. */
+function showCodeRow() {
+    if (!frame || frame.mode !== "Decode" || frame.editing || operationBusy() || !frame.code_row?.length) return;
+    const list = document.createElement("dl");
+    list.className = "code-row";
+    for (const [label, text] of frame.code_row) {
+        const term = document.createElement("dt");
+        term.textContent = label;
+        const value = document.createElement("dd");
+        value.textContent = text;
+        list.append(term, value);
+    }
+    openPanel("Row", [list, button("Esc", closePanel)]);
+}
+
 function renderReferencePanel(page) {
     if (!page) {
         if (referencePanel) closePanel();
@@ -5913,6 +5928,7 @@ const browserCommandActions = new Map([
     ["block-transfer", showBlockOperations],
     ["patches", showPatches],
     ["checksum", showChecksum],
+    ["code-row", showCodeRow],
     ["strings", showStrings],
     ["extensions", showExtensions],
     ["help", showHelp],
@@ -6078,6 +6094,9 @@ function getBrowserActions() {
             viewing && frame.mode === "Decode" && Boolean(frame.branches?.length),
             !viewing ? viewReason : "Choose Code view with a labeled branch first.",
             "Open a checked destination or its separate pointer slot."),
+        action("analysis.show-row", "Show the complete row", "Analyze", showCodeRow,
+            viewing && frame.mode === "Decode", !viewing ? viewReason : "Choose Code view first.",
+            "Read the address, bytes, names and comment of the current row without cuts.", "Ctrl+F8"),
         action("tools.strings", "Find strings", "Analyze", showStrings,
             viewing, viewReason, "Collect encoded strings with bounded filtering and navigation."),
         action("navigate.offset-table", "Inspect pointer values", "Analyze", showOffsetTable,
@@ -6734,7 +6753,7 @@ function functionSlots(layer = "normal") {
         })) : (() => send("named", { id: "analysis.next-reference" }))));
         put(7, editing ? "CrySet" : "Other", editing
             ? binary && (() => showCrypt("settings")) : viewing && findDifferentByte);
-        put(8, "Encode", viewing && text && showTextOptions);
+        put(8, code && viewing ? "Row" : "Encode", viewing && (code ? showCodeRow : text && showTextOptions));
         put(9, "FilArg", ready && showFileSessions);
     } else if (layer === "alt") {
         put(1, "Global", viewing && binary && (() => send("named", { id: "view.toggle-file-offsets" })));
@@ -7568,6 +7587,7 @@ document.addEventListener("keydown", (event) => {
         else if (!event.ctrlKey && key === ";" && frame.mode !== "Text") action = () => showAnnotations("comment");
         else if (!event.ctrlKey && key === "$") action = copyAddress;
         else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) action = () => send("mark_block");
+        else if (!event.ctrlKey && !event.shiftKey && key === " " && frame.mode === "Decode") action = showCodeRow;
         else if (!event.ctrlKey && frame.mode === "Decode" && branchKey(event)) {
             const label = branchKey(event);
             const branch = frame.branches?.find((candidate) => candidate.label === label);

@@ -529,6 +529,8 @@ pub enum ViewControl {
     ToggleDisassembler,
     NarrowOpcodeColumn,
     WidenOpcodeColumn,
+    /// Show the complete text of the current Decode row.
+    CodeRow,
     ToggleCodeImportNames,
     ToggleNeOrdinalNames,
     Insert,
@@ -1938,6 +1940,7 @@ impl<S: ByteSource> Editor<S> {
             }
             NarrowOpcodeColumn
             | WidenOpcodeColumn
+            | CodeRow
             | ToggleCodeImportNames
             | ToggleNeOrdinalNames
                 if self.mode != ViewMode::Code || self.is_editing() =>
@@ -5756,8 +5759,7 @@ impl<S: ByteSource> Editor<S> {
                 || row.pointer.is_some_and(|pointer| pointer.number == number)
         };
         let reads_slot = |row: &CodeRow| {
-            row.branch_number == Some(number)
-                && matches!(row.operand, Some(AddressOperand::Indirect { .. }))
+            matches!(row.operand, Some(AddressOperand::Indirect { .. })) && numbered(row)
         };
         let row = slot
             .then(|| {
@@ -5938,9 +5940,14 @@ impl<S: ByteSource> Editor<S> {
                 .is_some_and(|mode| mode.is_x86() || matches!(mode, DecodeMode::Contributed(_)))
             && let Some(data) = second
         {
-            let offset = self
-                .analysis
-                .operand_offset(data.target.address, self.document.len())?;
+            let length = self.document.len();
+            let offset = match (row.operand, row.mode) {
+                (Some(AddressOperand::Indirect { slot, width }), Some(mode)) if mode.is_x86() => {
+                    self.analysis
+                        .branch_pointer_span(slot, width, mode, length)?
+                }
+                _ => self.analysis.operand_offset(data.target.address, length)?,
+            };
             return Ok(self.open_code_operand(offset, top));
         }
         let pointer = second.is_some();
