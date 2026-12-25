@@ -239,6 +239,17 @@ jobs:
             jq -ser 'map(select(.reason == "compiler-artifact" and .target.kind == ["bin"] and .target.name == "hiewbie") | .executable) |
               if length == 1 then .[0] else error("expected one hiewbie editor executable") end')"
           sudo -- python3 scripts/linux_device_fixture.py --test-binary "$test_binary" --editor "$editor"
+      - name: Save a large file from the lower layer of an overlay mount
+        if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: |
+          root="$RUNNER_TEMP/overlay"
+          mkdir -p "$root/lower" "$root/upper" "$root/work" "$root/merged"
+          truncate -s 40M "$root/lower/large.bin"
+          sudo mount -t overlay overlay \
+            -o "lowerdir=$root/lower,upperdir=$root/upper,workdir=$root/work" "$root/merged"
+          HIEWBIE_OVERLAY_FILE="$root/merged/large.bin" cargo test --locked -p hiewbie --lib -- \
+            --ignored --exact file::recovery::in_place::tests::a_large_file_of_a_lower_overlay_layer_is_saved
+          sudo umount "$root/merged"
       - name: Scan a sparse PE file beyond 4 GiB
         if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
         run: cargo test --locked -p hiewbie --test pe_checksum -- --ignored

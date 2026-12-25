@@ -769,7 +769,15 @@ Use `hiewbie --clear-recovery FILE` to explicitly discard the verified record
 and any still-staged data. The record stays usable when a restart gives the
 disk another device number. See [interrupted replacement](adr/0001-document-storage.md#interrupted-replacement).
 
-If the save stopped while it wrote changed bytes into a large file,
+A save into a large file writes only the changed bytes. For such a save
+`--recovery` lists the changed ranges, at most 64 of them, and says for each one
+whether it has the original bytes, the new bytes, a part of both, or bytes of
+another program. It compares only these ranges. The complete file counts as the
+original only when its metadata did not change either. A range that another
+program changed excludes a recovery copy, so the report offers only
+`--clear-recovery` then.
+
+If the save stopped while it wrote these bytes,
 `--recovery` reports it and asks `Put the original bytes back into FILE? (Y/N)`.
 Without a terminal, use `hiewbie --restore-original FILE`. The record has the old
 and the new bytes, so `--recover-copy` can also write the finished version to a

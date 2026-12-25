@@ -6,11 +6,11 @@
 
 use super::checkpoint::{self, ActiveCheckpoint};
 use super::{
-    CHECKPOINT_PREFIX, FileId, RecordLock, RecoveryState, Revision, STAGE_RANDOM_BYTES, Volume,
-    check_entry, invalid, journal_path, sync_directory,
+    CHECKPOINT_PREFIX, ChangedRange, FileId, InPlaceReport, RangeState, RecordLock, RecoveryState,
+    Revision, STAGE_RANDOM_BYTES, Volume, check_entry, invalid, journal_path, sync_directory,
 };
 use crate::file::{
-    FileSource, Publication, SaveError, open_regular, save, save_io,
+    FileSource, Fingerprint, Publication, SaveError, open_regular, save, save_io,
     save_metadata::clear_inherited_acl,
 };
 use hiewbie_core::{
@@ -109,6 +109,54 @@ fn open_writer(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
+/// Whether the file system leaves a file alone that is only opened for writing.
+///
+/// A stacked file system such as overlayfs then copies the file from a lower
+/// layer, with a new creation and change time. The editor would take the copy
+/// for the work of another program and refuse every later save of the edits.
+/// FUSE has file systems of both kinds, so only known ones are in the list.
+#[cfg(target_os = "linux")]
+fn survives_opening(file: &File) -> bool {
+    // From linux/magic.h and the headers of ZFS and bcachefs.
+    const EXT: u32 = 0xef53;
+    const XFS: u32 = 0x5846_5342;
+    const BTRFS: u32 = 0x9123_683e;
+    const F2FS: u32 = 0xf2f5_2010;
+    const ZFS: u32 = 0x2fc1_2fc1;
+    const BCACHEFS: u32 = 0xca45_1a4e;
+    const TMPFS: u32 = 0x0102_1994;
+    const MSDOS: u32 = 0x4d44;
+    const EXFAT: u32 = 0x2011_bab0;
+    const NTFS3: u32 = 0x7366_746e;
+    const NFS: u32 = 0x6969;
+    const CIFS: u32 = 0xff53_4d42;
+    const SMB2: u32 = 0xfe53_4d42;
+
+    rustix::fs::fstatfs(file).is_ok_and(|system| {
+        // The type is signed on some machines and has 32 bits on others.
+        matches!(
+            system.f_type as u32,
+            EXT | XFS
+                | BTRFS
+                | F2FS
+                | ZFS
+                | BCACHEFS
+                | TMPFS
+                | MSDOS
+                | EXFAT
+                | NTFS3
+                | NFS
+                | CIFS
+                | SMB2
+        )
+    })
+}
+
+#[cfg(not(target_os = "linux"))]
+const fn survives_opening(_: &File) -> bool {
+    true
+}
+
 /// Writing clears these on the file, while a replacement keeps or refuses them.
 fn loses_privileges(file: &File, metadata: &Metadata) -> io::Result<bool> {
     #[cfg(unix)]
@@ -159,8 +207,9 @@ pub(in crate::file) struct Job {
 
 impl Job {
     /// `None` means that the save has to replace the complete file: it is
-    /// small, its length changes, too many bytes change, or the host does not
-    /// let this file be written, as Linux and Windows do for a running program.
+    /// small, its length changes, too many bytes change, the file system can
+    /// copy it when it is opened for writing, or the host does not let this
+    /// file be written, as Linux and Windows do for a running program.
     pub(in crate::file) fn begin(
         document: &Document<FileSource>,
         metadata: &Metadata,
@@ -185,13 +234,15 @@ impl Job {
         if changed > MAX_CHANGED_BYTES {
             return Ok(None);
         }
+        let opened = &source.regular()?.handle;
+        let reader = opened.as_file();
+        if !survives_opening(reader) || loses_privileges(reader, metadata)? {
+            return Ok(None);
+        }
         let Ok(writer) = open_writer(source.path()) else {
             return Ok(None);
         };
-        let opened = &source.regular()?.handle;
-        if Handle::from_file(writer.try_clone()?)? != *opened
-            || loses_privileges(&writer, metadata)?
-        {
+        if Handle::from_file(writer.try_clone()?)? != *opened {
             return Ok(None);
         }
         Ok(Some(Self {
@@ -527,30 +578,68 @@ impl Record {
             && file.metadata()?.len() == self.header.source.fingerprint.len)
     }
 
-    /// Every byte of a changed range has to be the original or the intended
-    /// one. Another program wrote anything else.
-    fn placed(&self, file: &mut File) -> io::Result<RecoveryState> {
-        let (mut original, mut intended) = (true, true);
+    /// What each changed range holds.
+    fn ranges(&self, file: &mut File) -> io::Result<Vec<ChangedRange>> {
+        let mut ranges = Vec::with_capacity(self.changes.len());
         for change in &self.changes {
             let mut actual = vec![0; change.original.len()];
             read_exact_at(file, change.offset, &mut actual)?;
-            for (byte, (old, new)) in actual
+            let known = actual
                 .iter()
                 .zip(change.original.iter().zip(&change.intended))
-            {
-                if byte != old && byte != new {
-                    return Ok(RecoveryState::SourceChanged);
-                }
-                original &= byte == old;
-                intended &= byte == new;
-            }
+                .all(|(byte, (old, new))| byte == old || byte == new);
+            let state = if actual == change.intended {
+                RangeState::New
+            } else if actual == change.original {
+                RangeState::Original
+            } else if known {
+                RangeState::Mixed
+            } else {
+                RangeState::Foreign
+            };
+            let end = change.offset + change.original.len() as u64;
+            ranges.push((change.offset, end, state));
         }
-        Ok(if intended {
-            RecoveryState::Committed
-        } else if original {
-            RecoveryState::Prepared
-        } else {
-            RecoveryState::PartlyWritten
+        Ok(ranges)
+    }
+
+    /// Every byte of a changed range has to be the original or the intended
+    /// one. Another program wrote anything else.
+    fn placed(&self, file: &mut File) -> io::Result<RecoveryState> {
+        let ranges = self.ranges(file)?;
+        let all = |wanted| ranges.iter().all(|&(_, _, state)| state == wanted);
+        Ok(
+            if ranges
+                .iter()
+                .any(|&(_, _, state)| state == RangeState::Foreign)
+            {
+                RecoveryState::SourceChanged
+            } else if all(RangeState::New) {
+                RecoveryState::Committed
+            } else if all(RangeState::Original) {
+                RecoveryState::Prepared
+            } else {
+                RecoveryState::PartlyWritten
+            },
+        )
+    }
+
+    pub(super) fn report(&self) -> Result<InPlaceReport, SaveError> {
+        check_entry(&self.journal, &self.lock.0)?;
+        let missing = InPlaceReport {
+            ranges: None,
+            original_revision: false,
+        };
+        let Ok(mut file) = open_regular(&self.original) else {
+            return Ok(missing);
+        };
+        if !self.is_target(&file)? {
+            return Ok(missing);
+        }
+        let current = Fingerprint::read(&file.metadata()?)?;
+        Ok(InPlaceReport {
+            ranges: Some(self.ranges(&mut file)?),
+            original_revision: current == self.header.source.fingerprint,
         })
     }
 
