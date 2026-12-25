@@ -237,6 +237,14 @@ The regression still checks both readers' byte sequences.
   ext4) and `NOTE_DELETE` on APFS, and neither is treated as a change. If the
   watch cannot be armed (no `/proc`, or the inotify watch limit is reached),
   only the identity checks apply.
+  macOS keeps the attribute `com.apple.macl` with the path. The exchange moves
+  it between the two files and reports `NOTE_ATTRIB` for the source. After an
+  event of that kind alone, the editor compares the source with the state read
+  just before the exchange: length, modification and creation times, identity,
+  mode, owner, link count, flags, access control list, and every other
+  extended attribute. Any difference is a change by another program.
+  A change that the watch reports before the exchange refuses the save without
+  moving the files.
   If a check fails, the editor exchanges the entries back. The original path
   then keeps whatever another process wrote or put there, the save fails, and
   the recovery record and stage are retained. A same-length write that

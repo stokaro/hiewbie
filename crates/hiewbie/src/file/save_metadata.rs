@@ -1,5 +1,7 @@
 //! Metadata captured from the original handle and verified on its replacement.
 
+#[cfg(target_os = "macos")]
+use super::Fingerprint;
 use super::{FileSource, SaveError, UnverifiedMetadata, save_io};
 #[cfg(target_os = "freebsd")]
 use hiewbie_freebsd_metadata::AclSnapshot as ExtendedAcl;
@@ -107,6 +109,45 @@ pub(super) struct ReplacementMetadata {
     xattrs: xattrs::Snapshot,
     #[cfg(any(target_os = "freebsd", target_os = "macos"))]
     acl: ExtendedAcl,
+}
+
+/// The original just before macOS exchanges it with the staged copy. macOS
+/// keeps `com.apple.macl` with the path, so the exchange moves that attribute
+/// to the other file. Everything else must stay as it was.
+#[cfg(target_os = "macos")]
+pub(super) struct SourceState {
+    fingerprint: Fingerprint,
+    flags: u32,
+    xattrs: xattrs::Snapshot,
+    acl: ExtendedAcl,
+}
+
+#[cfg(target_os = "macos")]
+impl SourceState {
+    const KEPT_WITH_PATH: &str = "com.apple.macl";
+
+    pub(super) fn read(source: &File) -> io::Result<Self> {
+        use std::os::macos::fs::MetadataExt;
+
+        let metadata = source.metadata()?;
+        let mut xattrs = xattrs::Snapshot::read(source).map_err(io::Error::other)?;
+        xattrs.forget(Self::KEPT_WITH_PATH);
+        Ok(Self {
+            fingerprint: Fingerprint::read(&metadata)?,
+            flags: metadata.st_flags(),
+            xattrs,
+            acl: ExtendedAcl::read(source.as_fd())?,
+        })
+    }
+
+    pub(super) fn matches(&self, source: &File) -> io::Result<bool> {
+        let now = Self::read(source)?;
+        // The exchange itself advances the change time.
+        Ok(self.fingerprint.matches_relinked(&now.fingerprint, 0)
+            && self.flags == now.flags
+            && self.xattrs == now.xattrs
+            && self.acl == now.acl)
+    }
 }
 
 impl ReplacementMetadata {
@@ -393,9 +434,15 @@ mod xattrs {
     const MAX_VALUE_BYTES: usize = 8 * 1024 * 1024;
     const MAX_TOTAL_BYTES: usize = 16 * 1024 * 1024;
 
+    #[derive(PartialEq)]
     pub(super) struct Snapshot(BTreeMap<OsString, Vec<u8>>);
 
     impl Snapshot {
+        #[cfg(target_os = "macos")]
+        pub(super) fn forget(&mut self, name: &str) {
+            self.0.remove(OsStr::new(name));
+        }
+
         pub(super) fn read(file: &File) -> Result<Self, SaveError> {
             let mut attrs = BTreeMap::new();
             let mut remaining = MAX_TOTAL_BYTES;
