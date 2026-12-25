@@ -14,11 +14,15 @@ const note = (field, more = {}) => ({ field, values: '', does: '', ...more });
 const notes = (...more) => [{ fields: [note('theme'), note('layout.bar'), note('limits'), note('aliases'), note('spill.bytes'), ...more] }];
 
 test('a field of the written file has its note and its first value', () => {
-  const [group] = joined(written, notes(note('layout.size', { optional: true })));
+  const [group] = joined(written, notes(note('layout.size', { optional: '' }), note('tab', { optional: '8' })));
   assert.deepEqual(
     group.fields.map(({ field, first }) => [field, first]),
-    [['theme', '"classic"'], ['layout.bar', '"left"'], ['limits', '{}'], ['aliases', '[]'], ['spill.bytes', '8'], ['layout.size', '']],
+    [
+      ['theme', '"classic"'], ['layout.bar', '"left"'], ['limits', '{}'], ['aliases', '[]'], ['spill.bytes', '8'],
+      ['layout.size', ''], ['tab', '8'],
+    ],
   );
+  assert.deepEqual(group.fields.filter((field) => !field.written).map(({ field }) => field), ['layout.size', 'tab']);
 });
 
 test('the notes and the written file must match', () => {

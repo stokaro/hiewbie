@@ -167,7 +167,7 @@ Capability reporting accepts no files or inspection options.
 
 Examples:
   hiewbie program.bin
-  hiewbie --identify *.exe
+  hiewbie --identify program.exe library.dll
   hiewbie --capabilities --json
   hiewbie --commands --json
   hiewbie --replay-commands scenario.json program.bin

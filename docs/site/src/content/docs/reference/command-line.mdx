@@ -22,7 +22,11 @@ The examples use the [sample file](/start/first-session/#get-the-sample) `hello-
 | `hiewbie --mode decode program.exe` | Starts in Code. The other names are `text` and `hex` |
 | `hiewbie /Oc=OEP program.exe` | HIEW writes it this way: Code at the entry point |
 | `hiewbie --raw --arch arm --base 8000 code.bin` | A file without a header: ARM code that is loaded at the address `8000` |
-| `hiewbie *.dll` | Opens the first file. <kbd>Ctrl+F12</kbd> goes to the next one |
+| `hiewbie one.dll two.dll` | Opens the first file. <kbd>Ctrl+F12</kbd> goes to the next one |
+
+On macOS, Linux and FreeBSD `hiewbie *.dll` opens all files with this ending, because the shell replaces the pattern with
+their names. On Windows write `hiewbie (Get-ChildItem *.dll).FullName` in PowerShell. The Command Prompt and hiewbie do not
+replace the pattern.
 
 An option after `--` is a file name, so `hiewbie -- --odd-name` opens a file that begins with a hyphen.
 
@@ -30,8 +34,9 @@ An option after `--` is a file name, so `hiewbie -- --odd-name` opens a file tha
 
 <Session id="identify" />
 
-With `--brief` each file has only its first line. `--headers` prints every field of the header, and `--imports`,
-`--exports` and `--symbols` print the names in it.
+With `--brief` each file has only its first line. `--headers` prints the first 64 fields of the header, and
+`--headers --header-page 1` the next 64. `--imports`, `--exports` and `--symbols` print the first 64 names. In the program
+<kbd>F8</kbd> has the complete lists.
 
 ## Print bytes
 

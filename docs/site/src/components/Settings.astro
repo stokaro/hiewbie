@@ -18,10 +18,10 @@ if (!group) throw new Error(`There is no group of settings "${Astro.props.group}
     <tr><th scope="col">Field</th><th scope="col">Values</th><th scope="col">What it does</th></tr>
   </thead>
   <tbody>
-    {group.fields.map(({ field, values, first, does }) => (
+    {group.fields.map(({ field, values, first, written, does }) => (
       <tr>
         <td><code>{field}</code></td>
-        <td><Fragment set:html={values} /><small>{first ? <>default <code>{first}</code></> : 'no default'}</small></td>
+        <td><Fragment set:html={values} /><small>{first ? <>default <code>{first}</code></> : 'no default'}{!written && ', not in the file'}</small></td>
         <td set:html={does} />
       </tr>
     ))}

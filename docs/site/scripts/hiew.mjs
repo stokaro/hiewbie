@@ -51,15 +51,26 @@ export function settings(inventory, notes) {
 }
 
 const PASSED = 'passed';
+const EXCLUDED = 'excluded';
 
 /**
- * Where the recorded runs of each module passed.
+ * Whether a run of the Windows helper recorded what the module did: changed bytes, names, a place to go to, or a check
+ * of its own. A run that has only a message or a menu does not show the result.
+ */
+function hasOutcome({ exit_code, copy, checks, report }) {
+  if (checks) return Object.values(checks).every(Boolean);
+  if (exit_code !== 0) return false;
+  return Boolean(copy ?? report?.set_offset ?? report?.labels?.length ?? report?.file_changed);
+}
+
+/**
+ * What the recorded runs of each module show for Windows and for macOS.
  *
  * @param runs corpus: the results by backend; desktop: the results on a Windows desktop by folder;
  *   helper: the runs of the Windows helper; traces: the runs of the interpreter
  */
 export function modules(notes, skipped, { corpus, desktop, helper, traces }) {
-  const reference = new Set(helper.scenarios.map((scenario) => scenario.module));
+  const reference = Map.groupBy(helper.scenarios, (scenario) => scenario.module);
   const portable = new Set(Object.values(traces.profiles).flatMap((profile) => profile.artifacts.map(({ name }) => name)));
   const variants = Object.values(corpus)[0].variants.map((variant) => variant.id);
   const used = new Set(notes.flatMap((note) => note.variants ?? []));
@@ -71,20 +82,23 @@ export function modules(notes, skipped, { corpus, desktop, helper, traces }) {
   const absent = Object.keys(desktop).filter((name) => !shown.has(name));
   if (absent.length) throw new Error(`Windows runs without a note: ${absent.join(', ')}`);
 
-  const ran = (backend, note) =>
-    (note.variants ?? []).some((id) => corpus[backend].variants.find((variant) => variant.id === id)?.status === PASSED);
+  const status = (backend, id) => corpus[backend].variants.find((variant) => variant.id === id)?.status;
+  // A row can name several modules. It is tested when each of them passed.
+  const passed = (backend, { variants: ids = [] }) => ids.length > 0 && ids.every((id) => status(backend, id) === PASSED);
+  const excluded = (backend, { variants: ids = [] }) => ids.length > 0 && ids.every((id) => status(backend, id) === EXCLUDED);
   return notes.map((note) => {
+    const references = [note.reference ?? []].flat();
     if (note.desktop && !desktop[note.desktop]) throw new Error(`No Windows run of ${note.desktop}`);
-    if (note.reference && !reference.has(note.reference)) throw new Error(`No reference run of ${note.reference}`);
+    for (const name of references) if (!reference.has(name)) throw new Error(`No reference run of ${name}`);
     if (note.portable && !portable.has(note.portable)) throw new Error(`No portable run of ${note.portable}`);
     const windows =
-      ran('windows', note) ||
-      Boolean(note.reference) ||
+      passed('windows', note) ||
+      (references.length > 0 && references.every((name) => reference.get(name).some(hasOutcome))) ||
       (note.desktop && desktop[note.desktop].scenarios.every((scenario) => scenario.status === PASSED));
     return {
       ...note,
-      windows: Boolean(windows),
-      macos: ran('macos', note) || Boolean(note.portable),
+      windows: windows ? 'Tested' : 'No test',
+      macos: passed('macos', note) || note.portable ? 'Tested' : excluded('macos', note) ? 'Not supported' : 'No test',
     };
   });
 }

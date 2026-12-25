@@ -2,7 +2,7 @@
 //
 //   variants    IDs of docs/evidence/hem/corpus.json
 //   desktop     a folder of docs/evidence/hem/windows-qualification
-//   reference   a module of docs/evidence/hem/windows-helper-reference.json
+//   reference   a module, or a list, of docs/evidence/hem/windows-helper-reference.json
 //   portable    an artifact of docs/evidence/hem/portable-qualified-traces.json
 //   instead     HTML: a key, or a link to an example plugin
 
@@ -15,7 +15,7 @@ const header = `${key('F8')}, then ${key('F3')} edits the header`;
 export const skipped = ['hiew-sdk-samples'];
 
 export const moduleNotes = [
-  { name: 'AddBlock, SubBlock', does: 'Add a value to each byte of a block, or subtract it', variants: ['hiew-add-block', 'hiew-sub-block'], reference: 'AddBlock', instead: crypt },
+  { name: 'AddBlock, SubBlock', does: 'Add a value to each byte of a block, or subtract it', variants: ['hiew-add-block', 'hiew-sub-block'], reference: ['AddBlock', 'SubBlock'], instead: crypt },
   { name: 'BASE64', does: 'Encodes a block as Base64', variants: ['dosprog-base64'], reference: 'BASE64' },
   { name: 'BL_FILE', does: 'Writes a block to a file named with its address', variants: ['dosprog-bl-file'], instead: `${key('F2')} writes the block to a file` },
   { name: 'BL_MD5', does: 'Computes the MD5 of a block', variants: ['dosprog-bl-md5'] },
@@ -34,7 +34,7 @@ export const moduleNotes = [
   { name: 'HashCalc', does: 'Computes hashes and CRCs with your settings', desktop: 'hashcalc', instead: `${plugin('block-sum')}, for CRC-32 and simple sums` },
   { name: 'Hashes', does: 'Computes CRC-32, MD5, SHA-1 and SHA-256', variants: ['merces-hashes', 'svd-hashes'], instead: `${plugin('block-sum')}, for CRC-32` },
   { name: 'KBD_CYR', does: 'Types Russian and Ukrainian letters and box characters', variants: ['dosprog-kbd-cyr'], instead: `<a href="https://github.com/stokaro/hiewbie/blob/main/examples/key-maps/README.md">Key maps</a> for the same letters` },
-  { name: 'KeyHelp', does: 'Sends keys that a terminal does not have', variants: ['taviso-hiewkey', 'svd-keyhelp'], instead: `${key('F1')}, then ${key('I')} lists all commands` },
+  { name: 'KeyHelp', does: 'Sends keys that a terminal does not have', variants: ['taviso-hiewkey', 'svd-keyhelp'], instead: `${key('F1')}, then ${key('Tab')} shows the keys with ${key('Shift')}, ${key('Alt')} and ${key('Ctrl')}. ${key('F1')}, then ${key('/')} lists all commands` },
   { name: 'Kiewtai', does: 'Marks the fields of many file formats', variants: ['taviso-kiewtai'], reference: 'kiewtai' },
   { name: 'LibView', does: 'Lists the symbols of a library', variants: ['hiew-libview'], reference: 'LibView', instead: plugin('library-symbols') },
   { name: 'LoadMapEx', does: 'Loads the names of a map file', desktop: 'loadmapex', instead: `${key('F12')} in the list of names reads a map file` },

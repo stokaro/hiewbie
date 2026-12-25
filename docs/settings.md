@@ -443,7 +443,7 @@ unsupported names have these explicit outcomes:
 | `MacroStopIfSearchFail` | Intentional difference | Each macro slot has its own FailSr column, switched with Alt+F2 in the Ctrl+Minus list, and slot 0 starts with it on as in HIEW (`macro_fail_on_search_stops_only_when_switched_on`). The value is not imported as the default of slot 0. Playback still stops at an interactive command error or cancellation (`macro_playback_stops_at_the_interactive_error_and_cancel_boundary`); a legacy switch cannot relax that boundary. |
 | `AutoCodeSize` | Intentional difference | Recognized executables use their checked machine metadata. Raw input uses the profile decoder or explicit `--arch`; a legacy automatic-width switch cannot override those sources. |
 | `MacroDelay` | Intentional difference | Each macro slot has its own delay, set with F4 in the Ctrl+Minus list, and slot 0 starts with HIEW's 400 ms (`macro_slots_play_with_their_delay_and_ctrl_digits`). The value is not imported as the default of slot 0. Playback stays cancelable during the delay. |
-| `PackInt3`, `PackNops` | Intentional difference | Decode preserves each instruction and its source-byte boundary instead of hiding repeated rows through legacy packing. |
+| `PackInt3`, `PackNops` | Intentional difference | Decode always shows up to 15 equal NOP or INT3 bytes in one row. No setting gives each of them a row of its own. |
 | `ShortImmed`, `SignDisplacement`, `SignImmediate` | Intentional difference | Operand spelling follows the selected decoder's checked semantic value and width. A presentation switch cannot change navigation or search meaning. |
 
 `HemPath` is imported as the original HEM discovery directory even when that

@@ -7,8 +7,9 @@ serves any machine with words of a fixed size. HIEW 8.63 has nothing like it.
 
 Copy the package into the
 [extension directory](../../docs/commands.md#opening-a-format) or load it with
-**F11 → F2**. Open the file with the control words and move the cursor to the first
-word, for example behind a header. The word at the cursor is record 0.
+**F11 → F2**. Open the file with the control words, press **F4**, then **F2** for Hex, and
+move the cursor to the first word, for example behind a header. The word at the cursor is
+record 0. In Text the cursor stays at the start of the page.
 
 ## Decode
 

@@ -107,7 +107,8 @@ the plugin, or with `none`, F8 is the editor's own header view.
    **Esc** closes the panel; **F9** saves the browser session and **Undo**
    reverts the change.
 
-The browser keeps a loaded plugin until the page is reloaded.
+The plugin belongs to the open file. Load it again for another file, and after
+you reload the page.
 
 ## Command line
 

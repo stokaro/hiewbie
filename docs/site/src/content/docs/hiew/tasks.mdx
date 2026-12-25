@@ -1,6 +1,6 @@
 ---
 title: Common tasks
-description: The keys of HIEW 8.63 for everyday tasks, what hiewbie does in another way, and an example for each.
+description: The keys of HIEW 8.63 for everyday tasks, what hiewbie does in another way, and links to examples.
 ---
 
 import Decided from '../../../components/Decided.astro';
@@ -14,14 +14,14 @@ column lead to an example with pictures.
 | Task | Keys | In hiewbie |
 | --- | --- | --- |
 | [Change the view](/start/first-session/) | <kbd>Enter</kbd>, or <kbd>F4</kbd> | The same |
-| Go to an address | <kbd>F5</kbd> | `50%` is the middle of the file, also after <kbd>Ctrl+F5</kbd> changed the base <Decided short ids="H01-04" /> |
+| [Go to an address](/guides/calculator/#goto) | <kbd>F5</kbd> | `50%` is the middle of the file, also after <kbd>Ctrl+F5</kbd> changed the base <Decided short ids="H01-04" /> |
 | [Find text or bytes](/guides/search/) | <kbd>F7</kbd>, <kbd>Shift+F7</kbd> | In the window, <kbd>F3</kbd> keeps upper and lower case apart, <kbd>F9</kbd> takes the bytes at the cursor, and <kbd>F8</kbd> goes back to where <kbd>Esc</kbd> stopped a search <Decided short ids="H01-01 FK-59" /> |
 | Search several files | <kbd>F7</kbd>, <kbd>F10</kbd> | HIEW does not have it <Decided short ids="H01-02" /> |
 | [List the strings](/guides/search/#list-the-strings) | <kbd>Alt+F6</kbd> | <kbd>Backspace</kbd> comes back from a string to the list <Decided short ids="H22-06" /> |
-| Follow a jump and come back | <kbd>1</kbd> to <kbd>9</kbd>, <kbd>0</kbd> | The same. <kbd>Home</kbd> and <kbd>End</kbd> also go to the first and last instruction of the screen <Decided short ids="DEC-16" /> |
+| [Follow a jump and come back](/start/first-session/#read-the-code) | <kbd>1</kbd> to <kbd>9</kbd>, <kbd>0</kbd> | The same. <kbd>Home</kbd> and <kbd>End</kbd> also go to the first and last instruction of the screen <Decided short ids="DEC-16" /> |
 | Find the code that uses an address | <kbd>F6</kbd>, <kbd>Ctrl+F6</kbd> | When there is none, the bytes stay on the screen behind the message <Decided short ids="REF-01" /> |
 | [Read text in another encoding](/guides/encodings/) | <kbd>F8</kbd> | <kbd>Ctrl+F8</kbd> goes straight to the list of encodings <Decided short ids="FK-05" /> |
-| Look at the header | <kbd>F8</kbd> | For PE, <kbd>Alt+F5</kbd> edits the image base and <kbd>Alt+F4</kbd> lists the exception handlers <Decided short ids="HDR-24 HDR-25" /> |
+| [Look at the header](/start/first-session/#read-the-header) | <kbd>F8</kbd> | For PE, <kbd>Alt+F5</kbd> edits the image base and <kbd>Alt+F4</kbd> lists the exception handlers <Decided short ids="HDR-24 HDR-25" /> |
 
 ## Change a file
 
@@ -45,7 +45,7 @@ column lead to an example with pictures.
 | Use the names from HIEW | <kbd>F12</kbd>, <kbd>F10</kbd> | For `program.exe.names` hiewbie asks when it opens the program <Decided short ids="H22-17" /> |
 | Color a range | <kbd>Alt+M</kbd> | The list of names shows the ranges too <Decided short ids="H22-15" /> |
 | [Record and play a macro](/guides/macros/) | <kbd>Ctrl+.</kbd>, <kbd>Ctrl+0</kbd> | <kbd>I</kbd> in the list of macros shows the steps and can remove one <Decided short ids="MAC-01" /> |
-| Come back to the same place | <kbd>Ctrl+F10</kbd> | The file has the name `hiewbie.sav` <Decided short ids="SAV-01" /> |
+| Come back to the same place | <kbd>Ctrl+F10</kbd> | This writes `hiewbie.sav` <Decided short ids="SAV-01" />. `hiewbie --state hiewbie.sav program.exe` reads it. With the [setting](/reference/settings/) `remember_position` hiewbie comes back without a key |
 | [Run a module](/hiew/modules/) | <kbd>F11</kbd> | The same list has the [plugins](/plugins/) of hiewbie <Decided short ids="F11-01" /> |
 
 [What does this key do?](/reference/keys/) answers the same question for every function key.

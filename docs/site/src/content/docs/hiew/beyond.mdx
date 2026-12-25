@@ -14,7 +14,7 @@ lose, and what works in another way on purpose.
 | --- | --- | --- |
 | macOS, Linux, FreeBSD | No, a Windows program | Yes, a native program for each |
 | In the browser | No | [Yes](https://online.hiewbie.com/), and the file stays on your device |
-| Old Windows | **Yes** | **No.** It needs Windows 10 version 1809, Windows Server 2019 or later |
+| Old Windows | **Yes** | **No.** It needs Windows 10 version 1809, Windows Server 2019 or later, and on ARM64 Windows 11 25H2 |
 | 32-bit Windows | **Yes** | **No** |
 | ELF and Mach-O files with big-endian numbers | No | Yes |
 | Processors in Code | x86 and ARM up to version 6 | x86, ARM up to version 8 and ARM64. RISC-V, MIPS, PowerPC and others with a plugin |
@@ -28,8 +28,8 @@ The facts about HIEW are from tests with version 8.63 and from [its site](https:
 
 ## Where HIEW is the better choice
 
-**You have an old Windows.** hiewbie needs a 64-bit Windows 10 version 1809, Windows Server 2019 or later. There is no version for
-Windows XP, 7, 8 or 8.1, and none for a 32-bit Windows. There is no plan to change this: hiewbie supports only systems that still
+**You have an old Windows.** hiewbie needs a 64-bit Windows 10 version 1809, Windows Server 2019 or later, and on ARM64
+Windows 11 25H2. There is no version for Windows XP, 7, 8 or 8.1, and none for a 32-bit Windows. There is no plan to change this: hiewbie supports only systems that still
 get updates from their vendor. HIEW is a 32-bit program, and its history says that version 8.90C works even on Windows 98 with KernelEx.
 HIEW 6.50 for DOS is free.
 
@@ -154,9 +154,9 @@ first without a question and ignores the second. <Decided ids="H22-17 H22-20" />
 
 ## Work without the screen
 
-hiewbie can do a part of its work from a script and print the result: `--disassemble` for code, `--identify` for the type of a file, `--run-hem` and
-`--run-extension` for modules and plugins, `--replay-commands` for a [macro](/guides/macros/). [Command line](/reference/command-line/)
-shows each with its output.
+hiewbie can do a part of its work from a script and print the result: `--disassemble` for [code](/reference/command-line/#print-code), `--identify`
+for the [type of a file](/reference/command-line/#say-what-a-file-is), `--run-hem` for a [HEM module](/hiew/modules/), `--run-extension`
+for a [plugin](/plugins/use/) and `--replay-commands` for a [macro](/guides/macros/#keep-it).
 
 ## Views from plugins
 

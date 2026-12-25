@@ -19,7 +19,10 @@ export function shown(value) {
   return isObject(value) ? '{}' : JSON.stringify(value);
 }
 
-/** The groups of notes, each field with its first value. */
+/**
+ * The groups of notes, each field with its first value. The file that the program writes leaves out the fields whose note
+ * has `optional`, which is their first value, or an empty text when they have none.
+ */
 export function joined(written, groups) {
   const { version, active, profiles, ...common } = JSON.parse(written);
   if (version !== 1 || !profiles[active]) throw new Error('The written settings have another form');
@@ -28,12 +31,13 @@ export function joined(written, groups) {
   const names = notes.map((note) => note.field);
   const twice = names.filter((name, index) => names.indexOf(name) !== index);
   const missing = [...found.keys()].filter((name) => !names.includes(name));
-  const gone = notes.filter((note) => !note.optional && !found.has(note.field)).map((note) => note.field);
+  const gone = notes.filter((note) => note.optional === undefined && !found.has(note.field)).map((note) => note.field);
   if (twice.length) throw new Error(`Settings with two notes: ${twice.join(', ')}`);
   if (missing.length) throw new Error(`Settings without a note: ${missing.join(', ')}`);
   if (gone.length) throw new Error(`Notes for settings that the program does not write: ${gone.join(', ')}`);
   return groups.map((group) => ({
     ...group,
-    fields: group.fields.map((note) => ({ ...note, first: found.has(note.field) ? shown(found.get(note.field)) : '' })),
+    fields: group.fields.map((note) => ({ ...note, written: found.has(note.field),
+      first: found.has(note.field) ? shown(found.get(note.field)) : note.optional })),
   }));
 }

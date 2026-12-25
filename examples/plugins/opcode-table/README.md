@@ -61,7 +61,7 @@ With record 0 at offset 4, Decode shows:
 | 6 | `110A` | `ldi r1, 0xa` |
 | 8 | `2001` | `add r0, r1` |
 | A | `2101` | `dec r1` |
-| C | `3102` | `jnz r1, 00000008`, with a jump key to record 2 |
+| C | `3102` | `jnz r1, 000000008`, with a jump key to record 2 |
 | E | `FFFF` | `halt` |
 | 10 | `5000` | `#UNK`: no line of the table describes this word |
 
@@ -102,11 +102,14 @@ line, for example `Line 5: the value has bits that are not in the mask`.
    another file later.
 5. Close the panel with **Esc**. Decode shows the instructions. Press **1** to
    follow the jump of the `jnz` row.
-6. For the count, open **Commands → Advanced commands**, select
-   `extension.opcode-table.usage` and click **Run**. Double-click a row to go to
-   the first record that its line describes.
+6. For the count, click the row at offset 4 again, because the count starts at
+   the cursor. Open **Commands → Advanced commands**, select
+   `extension.opcode-table.usage` and click **Run**. The form **Opcode table**
+   asks for a file: choose `toy16.txt` again and click **Run**. Double-click a
+   row of the result to go to the first record that its line describes.
 
-The browser keeps the plugin and the table until the page is reloaded.
+The plugin and the table belong to the open file. Load both again for another
+file, and after you reload the page.
 
 ## Use it in the native editor
 
@@ -114,7 +117,8 @@ The browser keeps the plugin and the table until the page is reloaded.
 2. Install the plugin once with **F11** or **Ctrl+N**, then **F2**. Enter the
    path to `opcode-table.hxe`, press **Enter**, and return to the editor with
    **Esc**.
-3. Press **F5** and enter `4`. The record at the cursor is number 0.
+3. Press **F4**, then **F2** for Hex. Press **F5** and enter `4`. The record at
+   the cursor is number 0.
 4. Press **Ctrl+A** and choose `opcode-table.table` with **7** or the arrows.
    Its CPU row says `needs a file`. Press **Enter**, enter the path of
    `toy16.txt` or select the file with **F9**, and press **Enter**.

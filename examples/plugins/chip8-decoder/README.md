@@ -76,8 +76,8 @@ target, 212h, is past the end of the file.
    and click **Run**. Double-click a row to go to its bytes; **Esc** closes the
    results.
 
-The browser keeps a loaded plugin until the page is reloaded. After a reload
-the architecture is not in the list until you load the plugin again, and the
+The plugin belongs to the open file. For another file, and after you reload the
+page, the architecture is not in the list until you load the plugin again, and the
 command `analysis.set-architecture` refuses its name.
 
 ## Use it in the native editor
