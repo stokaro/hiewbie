@@ -464,7 +464,7 @@ def exercise(root: Path, fixture: Path, window, *, suspend: bool) -> list[list[i
     key("left")
     draft_caret = caret()
     key("enter")
-    wait_for(lambda: "Y replaces" in screen(), "the overwrite confirmation")
+    wait_for(lambda: "Replace the existing file" in screen(), "the overwrite confirmation")
     destination.rename(retained)
     destination.write_bytes(b"replacement from another session")
     dest_stamp = destination.stat().st_mtime_ns

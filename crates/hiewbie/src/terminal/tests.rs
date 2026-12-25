@@ -597,8 +597,8 @@ fn metadata_choice_keeps_the_draft_until_a_fresh_explicit_decision() {
         for (width, height) in [(80, 25), (100, 35)] {
             let frame = screen(&mut ui, width, height);
             assert!(frame.contains(risk.warning()), "{frame}");
-            assert!(frame.contains("Alt+S saves a copy to a new path"));
-            assert!(frame.contains("Esc cancels | Y replaces the original"));
+            assert!(frame.contains("Replace the original file"));
+            assert!(frame.contains("(Y)es, (N)o or Alt+S copy ?"));
         }
         for event in [
             KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE),
@@ -678,7 +678,6 @@ fn dense_save_requires_confirmation_and_checks_the_pending_revision() {
         "{footer}"
     );
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Continue);
-    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
     assert!(ui.save_display.is_some());
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
     assert!(ui.save_display.is_none());
@@ -693,11 +692,14 @@ fn dense_save_requires_confirmation_and_checks_the_pending_revision() {
     assert!(ui.save_display.is_none());
     assert_eq!(bytes(&mut ui), b"XY");
 
-    ui.save_display = Some(prepare(&ui));
-    assert_eq!(
-        key(&mut ui, KeyCode::Char('y')),
-        UiAction::SaveDense(SaveDestination::Original)
-    );
+    // Nothing is lost, so Enter answers as well as Y.
+    for yes in [KeyCode::Char('y'), KeyCode::Enter] {
+        ui.save_display = Some(prepare(&ui));
+        assert_eq!(
+            key(&mut ui, yes),
+            UiAction::SaveDense(SaveDestination::Original)
+        );
+    }
 }
 
 fn generated_device_recovery() -> SaveDisplay {
@@ -727,7 +729,7 @@ fn device_save_panels_own_commands_and_keep_reconciliation_explicit() {
         advisory: false,
     });
     let confirmation = screen(&mut ui, 80, 25);
-    assert!(confirmation.contains("Y writes | Esc cancels"));
+    assert!(confirmation.contains("(Y)es or (N)o ?"));
     let footer = confirmation.lines().last().unwrap();
     assert!(
         !footer.contains("Update") && !footer.contains("Trunc"),
@@ -749,7 +751,6 @@ fn device_save_panels_own_commands_and_keep_reconciliation_explicit() {
         !footer.contains("Update") && !footer.contains("Trunc"),
         "{footer}"
     );
-    assert!(recovery.contains("F9 or Ctrl+S reconciles the device"));
     key(&mut ui, KeyCode::Right);
     assert!(screen(&mut ui, 80, 25).contains("Already matched 2/2: 0x200..0x400"));
     assert_eq!(
@@ -764,10 +765,8 @@ fn device_save_panels_own_commands_and_keep_reconciliation_explicit() {
         UiAction::Continue
     );
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
-    assert_eq!(
-        key(&mut ui, KeyCode::Char('q')),
-        UiAction::ExitKeepTimestamp
-    );
+    assert!(footer.contains("Quit"), "{footer}");
+    assert_eq!(key(&mut ui, KeyCode::F(10)), UiAction::ExitKeepTimestamp);
     assert_eq!(bytes(&mut ui), b"XBCD");
     assert!(ui.editor.is_editing() && ui.editor.document().is_dirty());
 }
@@ -786,7 +785,6 @@ fn save_copy_uses_the_changed_high_nibble_and_preserves_the_edit() {
     let frame = screen(&mut ui, 80, 25);
     assert!(frame.contains("╔ Save Copy As ═"));
     assert!(frame.contains("File: draft.bin"), "{frame}");
-    assert!(frame.contains("Enter creates a new file | F1 Help | Esc cancels"));
     assert_eq!(
         ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::ALT)),
         UiAction::Continue
@@ -1264,7 +1262,6 @@ fn save_errors_distinguish_pre_replacement_failure_from_committed_state() {
     ui.reject_paste();
     let output = screen(&mut ui, 80, 25);
     assert!(output.contains("File replaced; reopen required"));
-    assert!(output.contains("File replaced | Esc exits"));
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Exit);
 }
 
@@ -1328,7 +1325,7 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
         ui.save_display,
         Some(SaveDisplay::Finishing(FileWrite::Replace))
     ));
-    assert!(screen(&mut ui, 80, 25).contains("Esc cancels"));
+    assert!(screen(&mut ui, 80, 25).contains("═ Esc ═"));
 
     let job = save.take().unwrap();
     let document = ui.editor.document();
@@ -1398,11 +1395,12 @@ fn finishing_save_redraws_defers_navigation_and_consumes_late_escape() {
                 published_frame.set(true);
             } else if phase == PublicationPhase::Preparing {
                 assert!(text.contains("Finishing file replacement"));
-                assert!(text.contains("Esc cancels"));
+                assert!(text.contains("═ Esc ═"));
                 assert_eq!(std::fs::read(&path).unwrap(), b"old bytes");
             } else {
                 assert_eq!(phase, PublicationPhase::Publishing);
-                assert!(text.contains("Esc cannot cancel this phase"));
+                assert!(text.contains("Finishing file replacement"), "{text}");
+                assert!(!text.contains("Esc") && !text.contains("[x]"), "{text}");
             }
             displayed.push(phase);
             Ok(())
@@ -1972,7 +1970,7 @@ fn save_staging_acknowledges_escape_while_io_is_blocked() {
             assert!(text.contains(if canceled {
                 "Waiting for pending file I/O"
             } else {
-                "Esc cancels"
+                "═ Esc ═"
             }));
             frames.push(canceled);
             Ok(())
@@ -4750,7 +4748,7 @@ fn crypt_exit_keeps_the_program_and_edit_f7_applies_it_at_the_cursor() {
         key(&mut ui, KeyCode::F(7));
         let finished = ui.editor.advance_transform().unwrap();
         ui.report_transform_progress(Ok(finished));
-        assert!(screen(&mut ui, 80, 25).contains("Enter Apply"));
+        assert!(ui.dialog.is_some());
         assert_eq!(ui.editor.cursor(), FileOffset::new(cursor - 1));
         key(&mut ui, KeyCode::Enter);
         assert!(ui.dialog.is_none());
@@ -13429,8 +13427,9 @@ fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
     assert_eq!(cells[(61, 10)].symbol(), "[");
     assert_eq!(cells[(18, 11)].symbol(), "╔");
     assert_eq!(cells[(61, 13)].symbol(), "╝");
-    assert_eq!(cells[(18, 11)].fg, Color::LightYellow);
-    assert_eq!(cells[(18, 11)].bg, Color::Red);
+    // Undo takes a transfer back, so its question is an ordinary one.
+    assert_eq!(cells[(18, 11)].fg, Color::Black);
+    assert_eq!(cells[(18, 11)].bg, Color::Gray);
     let text = screen(&mut ui, 80, 25);
     assert!(
         text.lines()
@@ -13451,7 +13450,6 @@ fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
     control(&mut ui, KeyCode::Char('b'));
     assert!(screen(&mut ui, 80, 25).contains("Copy and insert block"));
     control(&mut ui, KeyCode::Char('b'));
-    key(&mut ui, KeyCode::Enter);
     assert!(matches!(ui.dialog, Some(Dialog::BlockTransfer(_))));
     key(&mut ui, KeyCode::Char('n'));
     assert_eq!(ui.editor.block_selection(), Some(block));
@@ -13459,7 +13457,7 @@ fn block_transfer_preserves_confirmation_cells_cancellation_and_undo() {
     assert_eq!(bytes(&mut ui), original);
 
     shifted(&mut ui, 5);
-    key(&mut ui, KeyCode::Char('y'));
+    key(&mut ui, KeyCode::Enter);
     assert!(ui.editor.check_block_transfer().unwrap());
     ui.publish_transfer();
     assert!(ui.editor.is_editing());
@@ -13668,13 +13666,15 @@ fn block_export_form_preserves_range_and_requires_explicit_existing_file_confirm
     assert!(!first.replace_existing);
 
     ui.confirm_block_output();
-    assert!(screen(&mut ui, 80, 25).contains("Enter confirms the update"));
+    assert!(screen(&mut ui, 80, 25).contains("Write into the existing file"));
     key(&mut ui, KeyCode::F(1));
     assert!(screen(&mut ui, 80, 25).contains("[Update export file]"));
     ui.paste("\r");
     assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
-    assert!(screen(&mut ui, 80, 25).contains("Enter confirms the update"));
-    let UiAction::ExportBlock(confirmed) = key(&mut ui, KeyCode::Enter) else {
+    assert!(screen(&mut ui, 80, 25).contains("Write into the existing file"));
+    assert!(screen(&mut ui, 80, 25).contains("část.bin"));
+    assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
+    let UiAction::ExportBlock(confirmed) = key(&mut ui, KeyCode::Char('y')) else {
         panic!("the confirmation must emit an export request");
     };
     assert!(confirmed.replace_existing);
@@ -13779,6 +13779,9 @@ fn binary_block_export_reaches_utf8_and_preserves_every_selected_byte() {
                 if cancel {
                     view.confirm_block_output();
                     assert!(screen(&mut view, 80, 25).contains("Table: Utf-8"));
+                    // No leads back to the form, where the name can change.
+                    key(&mut view, KeyCode::Esc);
+                    assert!(screen(&mut view, 80, 25).contains("Write block"));
                     key(&mut view, KeyCode::Esc);
                 } else {
                     view.report_export_success(8);
@@ -14508,6 +14511,8 @@ mod replace_run_tests;
 mod replace_spill_tests;
 #[path = "replace_window_tests.rs"]
 mod replace_window_tests;
+#[path = "window_key_tests.rs"]
+mod window_key_tests;
 
 #[path = "native_encoding_tests.rs"]
 mod native_encoding_tests;
@@ -15297,7 +15302,7 @@ fn large_block_copy_can_cancel_after_a_bounded_step_then_commit_once() {
         ui.editor.block_transfer_position(),
         Some((chunk as u64, total as u64))
     );
-    assert!(screen(&mut ui, 80, 25).contains(&format!("Checked {chunk}/{total} bytes")));
+    assert!(screen(&mut ui, 80, 25).contains(&format!("{chunk} / {total} bytes")));
     assert!(!ui.editor.document().is_dirty());
     key(&mut ui, KeyCode::Right);
     assert_eq!(ui.editor.cursor().get(), destination as u64);
@@ -17101,7 +17106,31 @@ fn pe_checksum_preview_cancels_from_header_and_undoes_as_one_edit() {
     key(&mut ui, KeyCode::Char('c'));
     assert!(ui.checksum_scanning());
     let progress = screen(&mut ui, 80, 25);
-    assert!(progress.contains("Scanned 0 / 131073 bytes"));
+    assert!(progress.contains("0 / 131073 bytes"));
+    // A press on the close box stops a run, as Esc does. The next frame has no
+    // such window, so the same press goes to the document again.
+    let (close_row, line) = progress
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("[x]"))
+        .unwrap();
+    let column = line[..line.find("[x]").unwrap()].chars().count() as u16 + 1;
+    let press = |column| {
+        use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+        mouse::progress_click(Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row: close_row as u16,
+            modifiers: KeyModifiers::NONE,
+        }))
+    };
+    assert_eq!(
+        press(column),
+        Event::Key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE))
+    );
+    assert!(matches!(press(column + 2), Event::Mouse(_)));
+    screen(&mut self::ui(&original), 80, 25);
+    assert!(matches!(press(column), Event::Mouse(_)));
     let footer = progress.lines().last().unwrap();
     assert!(!footer.contains("Edit"), "{footer}");
     assert!(!footer.contains("Search"), "{footer}");

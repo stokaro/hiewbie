@@ -115,7 +115,7 @@ fn dos_overlays(output: &mut String) {
     );
     assert!(
         observe(output, &mut app, "DOS header field input", "H10, H21", 1)
-            .contains("Enter previews; Enter again confirms")
+            .contains(" 'Enter' = preview ")
     );
 
     control(&mut app, KeyCode::Char('g'));

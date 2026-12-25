@@ -827,9 +827,18 @@ fn sibling_app(
     app
 }
 
-/// HIEW's red question window over the document: no title, the message
-/// centered, the answers in the lower border and no key on the bar (#1190).
-fn assert_question<S: ByteSource>(app: &mut Ui<S>, message: &[&str], answers: &str) {
+const WARNING: (Color, Color) = (Color::LightYellow, Color::Red);
+/// The names can be taken back, so nothing warns.
+const ORDINARY: (Color, Color) = (Color::Black, Color::Gray);
+
+/// HIEW's question window over the document: no title, the message centered,
+/// the answers in the lower border and no key on the bar (#1190).
+fn assert_question<S: ByteSource>(
+    app: &mut Ui<S>,
+    message: &[&str],
+    answers: &str,
+    panel: (Color, Color),
+) {
     for (width, height) in [(80u16, 25u16), (100, 35)] {
         let frame = screen_cells(app, width, height);
         let (left, right) = ((width - 44) / 2, (width + 44) / 2);
@@ -853,11 +862,7 @@ fn assert_question<S: ByteSource>(app: &mut Ui<S>, message: &[&str], answers: &s
         assert_eq!(border.trim_matches(['╚', '═', '╝']), format!(" {answers} "));
         for y in top - 1..=bottom + 1 {
             for x in left - 2..right - 1 {
-                assert_eq!(
-                    colors(&frame, x, y),
-                    (Color::LightYellow, Color::Red),
-                    "{x},{y}"
-                );
+                assert_eq!(colors(&frame, x, y), panel, "{x},{y}");
             }
         }
         assert!(
@@ -883,13 +888,10 @@ fn names_beside_a_document_are_offered_when_it_has_no_sidecar() {
         &mut app,
         &["Import names from lines.names"],
         "(Y)es or (N)o ?",
+        ORDINARY,
     );
     // Other keys keep the question.
-    for code in ['q', 'a', 'x']
-        .map(KeyCode::Char)
-        .into_iter()
-        .chain([KeyCode::Enter])
-    {
+    for code in ['q', 'a', 'x'].map(KeyCode::Char) {
         assert_eq!(key(&mut app, code), UiAction::Continue);
         assert!(window(&mut app).is_some(), "{code:?}");
     }
@@ -1084,9 +1086,14 @@ fn a_linker_map_beside_a_pe_file_is_offered() {
 
     let mut app = mapped_app(&directory, AutoloadNames::Ask);
     assert_eq!(app.offer_sibling_names(), None);
-    assert_question(&mut app, &["Import names from app.map"], "(Y)es or (N)o ?");
+    assert_question(
+        &mut app,
+        &["Import names from app.map"],
+        "(Y)es or (N)o ?",
+        ORDINARY,
+    );
     assert_eq!(
-        key(&mut app, KeyCode::Char('y')),
+        key(&mut app, KeyCode::Enter),
         UiAction::ImportSiblingNames(map.clone())
     );
     let read = || hiewbie::file::name_transfer::read_names_file(&map);
@@ -1124,6 +1131,7 @@ fn a_linker_map_beside_a_pe_file_is_offered() {
         &mut both,
         &["Import names from app.names"],
         "(Y)es or (N)o ?",
+        ORDINARY,
     );
     std::fs::remove_file(&names).unwrap();
 
@@ -1168,7 +1176,12 @@ fn unsaved_and_stale_annotations_ask_in_hiews_question_window() {
     app.dialog = Some(Dialog::Annotations(annotations::Panel::Leave(Box::new(
         UiAction::Exit,
     ))));
-    assert_question(&mut app, &["Unsaved annotations"], "(S)ave or (D)iscard ?");
+    assert_question(
+        &mut app,
+        &["Unsaved annotations"],
+        "(S)ave or (D)iscard ?",
+        WARNING,
+    );
     key(&mut app, KeyCode::Char('x'));
     assert!(app.dialog.is_some());
     key(&mut app, KeyCode::Esc);

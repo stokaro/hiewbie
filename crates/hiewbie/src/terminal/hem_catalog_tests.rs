@@ -71,9 +71,9 @@ fn reject_missing_block(ui: &mut Ui<MemorySource>, data: &[u8]) {
 }
 
 fn answer_mask(ui: &mut Ui<MemorySource>) {
-    assert!(screen(ui, 120, 30).contains("Tab: text"));
+    assert!(screen(ui, 120, 30).contains("(text)"));
     key(ui, KeyCode::Tab);
-    assert!(screen(ui, 120, 30).contains("Tab: hex"));
+    assert!(screen(ui, 120, 30).contains("(hex)"));
     type_text(ui, "01");
     key(ui, KeyCode::Enter);
     run_until_settled(ui);
@@ -125,7 +125,7 @@ fn exercise_block(module: QualifiedModule, title: &str, change: fn(u8) -> u8) {
     answer_mask(&mut ui);
     let text = screen(&mut ui, 120, 30);
     assert!(
-        text.contains("read-only") && !text.contains("F5 apply"),
+        text.contains("read-only") && !text.contains("5Apply"),
         "{text}"
     );
     close_review(&mut ui);

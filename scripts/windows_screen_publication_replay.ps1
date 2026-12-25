@@ -136,8 +136,11 @@ try {
     $exportDraft = Wait-Frame { param($frame) $frame.Contains('occupied.txt') } 'export path interior caret'
     Assert-AltEscapePreserves $exportDraft 'preserve the screen export path draft'
     Tap 13 13
-    $overwrite = Wait-Frame { param($frame) $frame.Contains('Y replaces') } 'confirmation before cancellation'
+    $overwrite = Wait-Frame { param($frame) $frame.Contains('Replace the existing file') } 'confirmation before cancellation'
     Assert-AltEscapePreserves $overwrite 'preserve the screen overwrite review'
+    Tap 27 27
+    $null = Wait-Frame { param($frame) $frame.Contains('Save screen') -and
+        !$frame.Contains('Replace the existing file') } 'return to the export path'
     Tap 27 27
     $canceled = Wait-Frame { param($frame) !$frame.Contains('Save screen') -and
         $frame.Contains('44 A2 43') } 'cancel the overwrite and restore the pending nibble'
@@ -155,7 +158,7 @@ try {
     $null = Wait-Frame { param($frame) $frame.Contains('occupied.txt') } 'interior draft caret'
     $draftCaret = [PromptConsole]::Caret()
     Tap 13 13
-    $null = Wait-Frame { param($frame) $frame.Contains('Y replaces') } 'overwrite confirmation'
+    $null = Wait-Frame { param($frame) $frame.Contains('Replace the existing file') } 'overwrite confirmation'
     # Open only the generated destination and omit FileShare.Delete.
     $lock = [IO.File]::Open($target, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
     try {
@@ -179,7 +182,7 @@ try {
     Tap 33
     Type-Text 'occupied.txt'
     Tap 13 13
-    $null = Wait-Frame { param($frame) $frame.Contains('Y replaces') } 'retry overwrite confirmation'
+    $null = Wait-Frame { param($frame) $frame.Contains('Replace the existing file') } 'retry overwrite confirmation'
     Tap 89 121
     $null = Wait-Frame { param($frame) !$frame.Contains('Save screen') -and
         (File-Is $prior $priorBytes $priorTime) -and [IO.File]::ReadAllBytes($target).Length -eq $expectedLength } 'publish after releasing the lock'

@@ -131,12 +131,12 @@ fn approved(ui: &mut Ui<FileSource>, target: SaveDestination) -> SaveDestination
         "Ranges 5-6 of 6",
         "0000000C - 0000000D",
         "0000000F - 0000001F",
-        "Esc cancels",
+        "(Y)es or (N)o ?",
     ] {
         assert!(last.contains(span), "{last}");
     }
-    assert_eq!(last.contains("Y saves intact edits to a copy"), copy);
-    assert_eq!(last.contains("Y replaces file with intact edits"), !copy);
+    assert_eq!(last.contains("Save all other edits to a copy"), copy);
+    assert_eq!(last.contains("Save all other edits to the file"), !copy);
     assert_eq!(key(ui, KeyCode::Enter), UiAction::Continue);
     assert_eq!(key(ui, KeyCode::F(9)), UiAction::Continue);
     assert_eq!(control(ui, KeyCode::Char('y')), UiAction::Continue);
@@ -162,9 +162,9 @@ fn a_hidden_final_page_cannot_approve_a_partial_save() {
     assert!(screen(&mut ui, 80, 25).contains("Ranges 1-4 of 6"));
     assert_eq!(key(&mut ui, KeyCode::Right), UiAction::Continue);
     for (width, height) in [(1, 1), (80, 4), (22, 25), (53, 13), (54, 12)] {
-        assert!(screen(&mut ui, 54, 13).contains("Y replaces file"));
+        assert!(screen(&mut ui, 54, 13).contains("(Y)es or (N)o ?"));
         let hidden = screen(&mut ui, width, height);
-        assert!(!hidden.contains("Y replaces file"));
+        assert!(!hidden.contains("(Y)es or (N)o ?"));
         assert_eq!(key(&mut ui, KeyCode::Char('Y')), UiAction::Continue);
         assert!(ui.editor.document().is_dirty());
         assert_eq!(std::fs::read(&path).unwrap(), original());

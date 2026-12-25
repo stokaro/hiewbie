@@ -9,7 +9,7 @@ use ratatui::widgets::{Paragraph, Wrap};
 
 use super::analysis::{AnalysisDialog, AnalysisPage};
 use super::pe_resources;
-use super::render::{PANEL, dialog_surface};
+use super::render::{PANEL, two_title_dialog};
 use super::{ByteSource, Ui, escaped_text};
 
 impl<S: ByteSource> Ui<S> {
@@ -24,18 +24,23 @@ impl<S: ByteSource> Ui<S> {
             AnalysisPage::PeResources => " PE resources ",
             _ => " Format structure records ",
         };
-        let content = dialog_surface(frame, area, 110, 26, title, PANEL);
-        let actions = if dialog.page == AnalysisPage::PeDirectories {
-            "Enter or F5 target in Hex / R descriptor / Esc PE header"
-        } else if dialog.page == AnalysisPage::PeResources {
-            "Enter payload / R data entry / F9 Store / Esc PE header"
+        let logical = self.editor.executable().is_some_and(|image| {
+            dialog
+                .structure_rows(image)
+                .nth(dialog.selected)
+                .is_some_and(|(index, _)| {
+                    image.linear_range_at_record(index, false).is_some()
+                        || image.compressed_at_record(index, false).is_some()
+                })
+        });
+        let keys = if logical {
+            " 'R' = record, 'D' = logical bytes "
         } else {
-            "Enter target / R record / F8 headers / Esc close"
+            " 'R' = record "
         };
-        let mut lines = vec![
-            Line::raw(actions),
-            Line::raw("Up/Down, PgUp/PgDn, Home/End select; Left/Right scroll detail"),
-        ];
+        let keys = Line::from(keys).centered();
+        let content = two_title_dialog(frame, area, 110, 24, title.into(), keys).content;
+        let mut lines = Vec::new();
         let mut detail = String::new();
         if let Some(image) = self.editor.executable() {
             lines.push(Line::raw(format!(
@@ -107,14 +112,6 @@ impl<S: ByteSource> Ui<S> {
                 lines.push(Line::styled(label, style));
             }
             if let Some((index, record)) = dialog.structure_rows(image).nth(dialog.selected) {
-                let range = image.linear_range_at_record(index, false).is_some();
-                if range || image.compressed_at_record(index, false).is_some() {
-                    lines[0] = Line::raw(if record.target.is_some_and(|target| target.len > 0) {
-                        "Enter raw target / R record / D logical bytes / Esc close"
-                    } else {
-                        "D logical bytes / R record / F8 headers / Esc close"
-                    });
-                }
                 lines.push(Line::raw(format!(
                     "Record FO {:X}+{:X}",
                     record.record.offset.get(),
@@ -127,18 +124,22 @@ impl<S: ByteSource> Ui<S> {
                                 return format!("Target FO {:X} (address only)", point.get());
                             }
                             image.logical_target(index).map_or_else(
-                                || "Target unavailable; R still follows metadata bytes".to_owned(),
-                                |logical| if range {
-                                    format!(
-                                        "Logical target P{} +{:X}+{:X}; D opens read-only range",
-                                        logical.section, logical.offset.get(), logical.len,
-                                    )
-                                } else {
-                                    format!(
-                                        "Logical target L +{:X}+{:X}; D opens read-only bytes",
-                                        logical.offset.get(),
-                                        logical.len
-                                    )
+                                || "Target unavailable".to_owned(),
+                                |logical| {
+                                    if image.linear_range_at_record(index, false).is_some() {
+                                        format!(
+                                            "Logical target P{} +{:X}+{:X}, read-only",
+                                            logical.section,
+                                            logical.offset.get(),
+                                            logical.len,
+                                        )
+                                    } else {
+                                        format!(
+                                            "Logical target L +{:X}+{:X}, read-only",
+                                            logical.offset.get(),
+                                            logical.len
+                                        )
+                                    }
                                 },
                             )
                         },

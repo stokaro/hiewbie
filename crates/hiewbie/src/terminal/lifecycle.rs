@@ -22,6 +22,7 @@ use ratatui::crossterm::{
 };
 use ratatui::{CompletedFrame, Frame, Terminal};
 
+use super::mouse::progress_click;
 use super::{
     backend::EditorBackend,
     input::{InputEvent, ReportedInput},
@@ -514,6 +515,9 @@ impl TerminalGuard {
         #[cfg(windows)]
         let _ = redraw_after_resume;
         match self.poll_input(timeout)? {
+            Some(InputEvent::Terminal(event)) if self.mouse_enabled => {
+                Ok(Some(InputEvent::Terminal(progress_click(event))))
+            }
             Some(event @ InputEvent::Terminal(_)) => Ok(Some(event)),
             #[cfg(unix)]
             Some(InputEvent::Resumed) => {

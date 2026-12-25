@@ -423,6 +423,10 @@ After the runtime marker, the driver requests an orderly guest poweroff and
 still requires QEMU to exit successfully. The bounded shutdown grace is 30
 seconds for x64 and 90 seconds for the slower full-system ARM64 TCG guest.
 
+Before the first editor session the guest runs its test suites and every example
+plugin. This phase has 120 seconds on x64 and 420 seconds in the emulated ARM64
+guest. The driver prints how long it took.
+
 ## 6. FreeBSD ARM64 target toolchain
 
 Rust 1.98.0 was the first stable release to distribute

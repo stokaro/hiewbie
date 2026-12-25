@@ -1653,7 +1653,11 @@ fn dos_header_field_edit_previews_cancels_and_commits_one_reversible_word() {
     type_text(&mut ui, "0008");
     key(&mut ui, KeyCode::Enter);
     let preview = screen(&mut ui, 100, 35);
-    assert!(preview.contains("Review 4 -> 8"), "{preview}");
+    assert!(preview.contains("4 -> 8"), "{preview}");
+    assert!(
+        preview.contains(" 'Enter' = change the field "),
+        "{preview}"
+    );
     assert_eq!(bytes(&mut ui), original);
     assert!(!ui.editor.is_editing());
     assert_eq!(ui.editor.cursor(), cursor);
@@ -1750,10 +1754,7 @@ fn dos_and_netware_header_edit_controls_render_at_reference_sizes() {
                 prompt.contains("Header field edit"),
                 "{width}x{height}\n{prompt}"
             );
-            assert!(
-                prompt.contains("Enter previews; Enter again confirms"),
-                "{prompt}"
-            );
+            assert!(prompt.contains(" 'Enter' = preview "), "{prompt}");
             assert_eq!(bytes(&mut ui), original);
             key(&mut ui, KeyCode::Esc);
             assert_eq!(bytes(&mut ui), original);
@@ -2767,11 +2768,14 @@ fn pe_resource_store_uses_sorted_checked_selection_and_returns_to_the_list() {
         assert_eq!(request.range.len, 3);
         ui.confirm_block_output();
         key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 100, 25), prompt);
+        key(&mut ui, KeyCode::Esc);
         assert_eq!(screen(&mut ui, 100, 25), sorted);
         key(&mut ui, KeyCode::F(9));
         ui.confirm_block_output();
+        assert_eq!(key(&mut ui, KeyCode::Enter), UiAction::Continue);
         assert!(
-            matches!(key(&mut ui, KeyCode::Enter), UiAction::ExportBlock(request)
+            matches!(key(&mut ui, KeyCode::Char('y')), UiAction::ExportBlock(request)
             if request.resource && request.replace_existing)
         );
         ui.report_export_success(3);

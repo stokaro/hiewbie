@@ -8438,6 +8438,12 @@
       "F9"
      ],
      "label": "Retry"
+    },
+    {
+     "keys": [
+      "F10"
+     ],
+     "label": "Quit"
     }
    ]
   },

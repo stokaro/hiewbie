@@ -253,21 +253,23 @@ def reserved_original_offer(binary: Path, directory: Path, environment: dict[str
 
         # The command line, from #903: Esc exits and names the reservation.
         with PtySession(binary, source, "Recovery offer at startup") as startup:
-            startup.wait_for_screen("Y moves it back | Esc cancels", "the startup offer was not shown")
+            startup.wait_for_screen("Move it back", "the startup offer was not shown")
             startup.send(ESC, "Keep the original reserved", expect_exit=True)
             startup.finish(1)
             if b"The original file is still in" not in startup.output:
                 startup.fail("the startup refusal did not name the reservation")
         expect_entries(reserved, "Esc at startup")
 
-        lists.send(b"\r", "Open the emptied Files entry", expect_output=b"Recovery")
+        lists.send(b"\r", "Open the emptied Files entry")
+        lists.wait_for_screen("Move it back", "the window did not offer the original file")
         lists.wait_for_screen("lifecycle.bin is missing.", "Files did not name the missing file")
         lists.send(ESC, "Keep the original reserved", expect_output=b".hiewbie-reserve-")
         lists.wait_for_screen("lifecycle.bin is missing. The original file is still in",
                               "Files did not report the reservation")
         expect_entries(reserved, "Esc in Files")
         lists.send(ESC, "Dismiss the message")
-        lists.send(b"\r", "Open the entry again", expect_output=b"Recovery")
+        lists.send(b"\r", "Open the entry again")
+        lists.wait_for_screen("Move it back", "the window did not offer the original file")
         lists.send(b"y", "Move the original back", expect_output=b"Original file moved back")
         expect_restored("Y in Files")
         clear_recovery()
@@ -276,11 +278,13 @@ def reserved_original_offer(binary: Path, directory: Path, environment: dict[str
         stop_before_link()
         lists.send(b"\x08", "Open History", expect_output=b"Mode  Offset")
         lists.send(HOME, "Select lifecycle.bin")
-        lists.send(b"\r", "Open the emptied visit", expect_output=b"Recovery")
+        lists.send(b"\r", "Open the emptied visit")
+        lists.wait_for_screen("Move it back", "the window did not offer the original file")
         lists.send(b"n", "Keep the original reserved", expect_output=b".hiewbie-reserve-")
         expect_entries(reserved, "N in History")
         lists.send(ESC, "Dismiss the message")
-        lists.send(b"\r", "Open the visit again", expect_output=b"Recovery")
+        lists.send(b"\r", "Open the visit again")
+        lists.wait_for_screen("Move it back", "the window did not offer the original file")
         lists.send(b"y", "Move the original back", expect_output=b"Original file moved back")
         expect_restored("Y in History")
         lists.send(F10, "Exit the restored file", expect_exit=True)

@@ -1586,7 +1586,6 @@ fn render_detection_review(frame: &mut Frame<'_>, area: Rect, review: &mut Detec
             report.scope.len,
             report.sample.len
         )),
-        Line::from("Enter or Esc returns to the encoding picker"),
     ];
     frame.render_widget(
         Paragraph::new(lines).style(PANEL).wrap(Wrap { trim: true }),

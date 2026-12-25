@@ -157,7 +157,7 @@ def publication_redrawn(output: bytearray, start: int) -> bool:
     """
     notice = max(
         output.rfind(marker, start)
-        for marker in (b"Finishing", b"cancel this phase", b"Published")
+        for marker in (b"Finishing", b"Published")
     )
     if notice < 0:
         return True
@@ -2844,7 +2844,8 @@ def recovery_copy(binary: Path, directory: Path) -> None:
         if existing.read_bytes() != b"keep":
             session.fail("the copy changed the existing output")
         session.send(CTRL_U, "Clear the restored copy draft")
-        session.send(bracketed_paste(b"ignored\r" + F9), "Reject pasted save commands", expect_output=b"control characters")
+        session.send(bracketed_paste(b"ignored\r" + F9), "Reject pasted save commands")
+        session.expect_current_frame(b"Paste contains control characters", "Save Copy As accepted pasted commands")
         session.send(bracketed_paste(os.fsencode(output)[:-1] + b"x"), "Paste the copy path as data")
         session.send(CTRL_G, "Open Save Copy As Help without F1", expect_output=b"[StringEdit]")
         session.send(b"\r", "Close Help without writing the draft")
@@ -3076,11 +3077,12 @@ def multi_file_search(binary: Path, directory: Path) -> None:
                      require_output=False)
         session.send(DOWN + b" ", "Choose UTF-8 from the F3 Help row")
         expect_frame(session, "Pattern: UTF-8")
-        session.send(b"\x1b[2~i\r", "Insert at the restored caret and review", expect_output=b"Review 2 files")
+        session.send(b"\x1b[2~i\r", "Insert at the restored caret and review")
+        expect_frame(session, "2 files to scan")
         expect_frame(session, "magic")
         session.send(F1, "Open review Help", expect_output=b"File-set review")
         session.send(b" ", "Toggle diagnostics with the F8 Help row")
-        expect_frame(session, "Review 2 files")
+        expect_frame(session, "2 files to scan")
         session.send(F8, "Return to the reviewed file list with physical F8")
         expect_frame(session, "second.bin")
         session.send(b"\r", "Scan both reviewed files", expect_output=b"Complete: 2/2 files")
@@ -3112,7 +3114,8 @@ def multi_file_search(binary: Path, directory: Path) -> None:
     ) as session:
         session.send(F7, "Open the ordinary search panel")
         session.send(F10, "Switch to the explicit file-set panel", expect_output=b"Find in files")
-        session.send(b"DE AD BE EF\r", "Prepare the sparse search", expect_output=b"Review 2 files")
+        session.send(b"DE AD BE EF\r", "Prepare the sparse search")
+        expect_frame(session, "2 files to scan")
         session.send(b"\r", "Start scanning")
         expect_frame(session, "Running:")
         session.send(ESC, "Cancel before the sparse scan finishes")
@@ -3159,13 +3162,14 @@ def native_replacement(binary: Path, directory: Path) -> None:
         session.send(F9, "Request confirmation")
         session.send(F1, "Explain the confirmation", expect_output=b"Confirm replacement")
         session.send(b"\r", "Dismiss Help without applying the plan")
-        expect_frame(session, "Enter applies")
+        expect_frame(session, "Apply the selected ranges")
+        session.send(b"\r", "Enter does not confirm", require_output=False)
         session.expect_file(original)
         session.send(ESC, "Cancel before applying")
         session.expect_file(original)
         if (directory / ".first.bin.hiewbie-replace-backup").exists():
             session.fail("a canceled preview wrote a backup")
-        session.send(F9 + b"\r", "Confirm the same reviewed plan", commit_path=first)
+        session.send(F9 + b"y", "Confirm the same reviewed plan", commit_path=first)
         expect_frame(session, "Selected files finished.")
         session.expect_file(b"Xba-X")
         if (directory / ".first.bin.hiewbie-replace-backup").read_bytes() != original:
@@ -3237,7 +3241,7 @@ def native_replacement(binary: Path, directory: Path) -> None:
     ) as session:
         session.send(F7 + F10, "Open Find in files")
         session.send(b"61\r", "Review both argument files")
-        expect_frame(session, "Review 2 files")
+        expect_frame(session, "2 files to scan")
         session.send(b"\r", "Find all matching bytes")
         expect_frame(session, "Complete: 2/2 files")
         session.send(F1, "Open results Help", expect_output=b"File-set results")
@@ -3258,9 +3262,9 @@ def native_replacement(binary: Path, directory: Path) -> None:
         expect_frame(session, "Excluded")
         session.send(F1, "Open the replacement actions again", expect_output=b"Replacement review")
         session.send(DOWN + b" ", "Run F9 from Help to open final confirmation")
-        expect_frame(session, "Enter applies")
+        expect_frame(session, "Apply the selected ranges")
         session.expect_file(b"a_a")
-        session.send(b"\r", "Apply the remaining selected hit", commit_path=left)
+        session.send(b"y", "Apply the remaining selected hit", commit_path=left)
         expect_frame(session, "Selected files finished.")
         session.expect_file(b"a_bb")
         if right.read_bytes() != b"a" or (directory / ".right.bin.hiewbie-replace-backup").exists():
@@ -4410,7 +4414,7 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(bracketed_paste(b"\rY"), "Try to paste through export confirmation", require_output=False)
         if output.read_bytes() != block:
             session.fail("the output changed before explicit confirmation")
-        session.send(b"\r", "Confirm append and commit", commit_path=output)
+        session.send(b"y", "Confirm append and commit", commit_path=output)
         if output.read_bytes() != block * 2:
             session.fail("append changed or misplaced bytes in the existing output")
 
@@ -4444,7 +4448,7 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         session.send(b"\r4\r\r", "Review writing the block at output offset four")
         if selected.read_bytes() != previous or selected.stat().st_mtime_ns != selected_mtime:
             session.fail("The destination changed before overwrite confirmation")
-        session.send(b"\r", "Confirm the checked write", commit_path=selected)
+        session.send(b"y", "Confirm the checked write", commit_path=selected)
         if selected.read_bytes() != b"HEAD" + block + b"TAIL":
             session.fail("The selected destination lost bytes outside the written block")
         session.expect_file(bytes(expected), mtime_ns=saved_mtime)
@@ -4671,11 +4675,10 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(F1 + b"/extension.mz-header.inspect\r",
                      "Run the header view through the contributed command")
         on_screen(session, "00000000 e_magic", "The module view did not appear")
-        on_screen(session, "Tab Findings", "The view did not offer the findings")
+        on_screen(session, "'Tab' = findings", "The view did not offer the findings")
         # The module redraws its view for Space and Enter on a section title.
         session.send(b" ", "Fold the DOS header section")
         on_screen(session, "+ DOS header", "Space did not fold the section")
-        on_screen(session, "Enter acts on the row", "The section row did not offer its action")
         session.send(b"\r", "Unfold the section")
         on_screen(session, "- DOS header", "Enter did not unfold the section")
         on_screen(session, "00000000 e_magic", "The unfolded section did not show its fields")
@@ -4729,9 +4732,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
                 if kept.read_bytes() != b"\x01\x01":
                     raise AssertionError("The editor stored other private data than the module gave it")
                 session.send(ESC + F6, "Open Info for the view example")
-                on_screen(session, "F8 forgets the saved decisions and data", "Info did not offer F8")
+                on_screen(session, "8Forget", "Info did not offer F8")
                 session.send(F8, "Ask to forget the private data")
-                on_screen(session, "Y forgets the saved decisions and data", "F8 did not ask first")
+                on_screen(session, "Forget the saved decisions and data", "F8 did not ask first")
                 if not kept.exists():
                     raise AssertionError("F8 removed the private data before Y")
                 session.send(b"y", "Forget the private data")
@@ -4876,9 +4879,9 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(bracketed_paste(str(directory / "copy-as-c.hxe").encode()) + b"\r",
                      "Load and verify the output example", expect_output=b"C array")
         session.send(b"\r", "Run the output example on the marked block")
-        on_screen(session, "F2 saves 96 bytes of text", "The results did not offer the output")
+        on_screen(session, "Output: 96 bytes of text", "The results did not offer the output")
         session.send(F2, "Ask for the output path")
-        on_screen(session, "Enter creates a file with 96 bytes of text", "The output prompt did not open")
+        on_screen(session, "A new file with 96 bytes of text", "The output prompt did not open")
         session.send(bracketed_paste(str(path).encode()) + b"\r", "Try to replace the open document")
         on_screen(session, "this path is the open document", "The open document was not refused")
         session.send(ESC + F2 + bracketed_paste(str(header_path).encode()) + b"\r", "Save the output")
@@ -5306,7 +5309,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(ESC, "Close the findings and return to the editor")
         session.send(F1 + b"/extension.int3-to-nop.replace\r",
                      "Run the contributed transform again")
-        on_screen(session, "Enter applies once | F5 Allow | F8 Deny | Esc discards", "The second proposal was not shown")
+        on_screen(session, "Apply the changes", "The second proposal was not shown")
         session.send(b"\r", "Apply the proposal")
         on_screen(session, "Staged 12 changed bytes", "The proposal was not staged")
         session.expect_file(bytes(source), mtime_ns=mtime_ns)
@@ -5465,11 +5468,13 @@ def crypt_transform(binary: Path, directory: Path) -> None:
         if program_path.read_bytes() != b"[HiewCrypt 7.40]\r\n.Byte\r\n.Forward\r\nXOR AL,55\r\nLOOP 1\r\n":
             session.fail("Crypt program did not round-trip the original file format")
         session.send(F1, "Reopen Crypt program Help", expect_output=b"[Crypt program]")
-        session.send(DOWN * 5 + b" ", "Choose Exit with arrows and Space", expect_output=b"+0000  57 56")
+        session.send(DOWN * 5 + b" ", "Choose Exit with arrows and Space")
+        session.wait_for_screen("+0000  57 56", "Exit showed no preview")
         session.expect_file(original)
         session.send(ESC, "Cancel preview and return to the program", expect_output=b"LOOP")
         session.expect_file(original)
-        session.send(F7, "Rerun the same preview", expect_output=b"+0000  57 56")
+        session.send(F7, "Rerun the same preview")
+        session.wait_for_screen("+0000  57 56", "F7 showed no preview")
         session.send(b"\r", "Explicitly apply the entire output as pending data")
         session.expect_file(original)
         session.send(b"\x1a", "Undo one Crypt transaction")
@@ -5511,7 +5516,8 @@ def crypt_transform(binary: Path, directory: Path) -> None:
         session.send(F5 + b"2\r", "Goto 2")
         session.send(b"*" + RIGHT * 3 + b"*", "Mark the transformed bytes")
         session.send(alt_f3, "Open read-only CryBlk", expect_output=b"Byte/Forward")
-        session.send(bracketed_paste(program) + F7, "Preview the inverse", expect_output=b"+0000  02 03")
+        session.send(bracketed_paste(program) + F7, "Preview the inverse")
+        session.wait_for_screen("+0000  02 03", "the read-only file has no preview")
         session.send(b"\r", "Refuse to apply to the read-only source", expect_output=b"read-only")
         session.send(F1, "Open Crypt preview Help", expect_output=b"[Crypt preview]")
         session.send(b" ", "Choose Export without a function key", expect_output=b"Export Crypt preview")
@@ -5839,7 +5845,7 @@ def cancel_large_block_edits(binary: Path, directory: Path) -> None:
             if os.write(session.master, confirm) != len(confirm):
                 session.fail("incomplete confirmation write to the PTY")
             deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
-            while session.output.find(b"Checked ", before) < 0:
+            while session.output.find(b"Checking the block", before) < 0:
                 if time.monotonic() >= deadline:
                     session.fail(f"block {name} did not show checked bytes before publication")
                 session.read_available(0.025)
@@ -6438,10 +6444,10 @@ def text_translation_table(binary: Path, directory: Path) -> None:
             expect_output=b"Generated XLT",
         )
         session.send(DOWN, "Choose the XLT output map", expect_output=b"distinct source bytes")
-        session.send(b"\r", "Request confirmation for the existing destination", expect_output=b"Enter confirms")
+        session.send(b"\r", "Request confirmation for the existing destination", expect_output=b"Write into the existing file")
         if destination.read_bytes() != prefix:
             session.fail("translated export wrote before confirmation")
-        session.send(b"\r", "Commit the translated append", commit_path=destination)
+        session.send(b"y", "Commit the translated append", commit_path=destination)
         if destination.read_bytes() != prefix + b"q\nQ":
             session.fail("translated append changed the prefix or wrote different bytes")
         session.send(ESC, "Exit", expect_exit=True)
@@ -8416,11 +8422,12 @@ def kitty_modified_dialog_escape(binary: Path, directory: Path) -> None:
                                f"plain Escape from Help did not restore the {title} draft and caret")
             if title == "Save screen":
                 session.send(b"\r", "Review replacing the existing screen export")
-                review = session.wait_until(lambda lines, _: any("Y replaces" in row for row in lines),
+                review = session.wait_until(lambda lines, _: any("Replace the existing file" in row for row in lines),
                                             "screen export did not ask before replacing the output")
                 session.send(b"\x1b[27;3u", "Press Alt+Escape in overwrite review", require_output=False)
                 if capture() != review:
                     session.fail("Alt+Escape closed the screen overwrite review")
+                session.send(KITTY_ESC, "Answer No and return to the path")
             session.send(KITTY_ESC, f"Cancel {title} with unmodified Escape")
             session.wait_until(lambda lines, _: any("EDITMODE" in row for row in lines),
                                f"canceling {title} did not restore the pending edit")
@@ -8743,7 +8750,7 @@ def prompt_fields(binary: Path, directory: Path) -> None:
         session.send(DOWN * 11 + b" ", "Open the Devices list from its Files Help row", expect_output=b" Devices ")
         # The list leaves cells of the title unchanged, so wait for the form's own text.
         session.send(F3, "Type a device path from the Devices list",
-                     expect_output=b"F3 checks write access")
+                     expect_output=b"Path  ")
         session.send(paste(b"draft-device") + LEFT, "Place the device path caret inside the draft")
         device_draft = capture()
         session.send(CTRL_G, "Open device path Help without a function key", expect_output=b"[Device path]")
@@ -8889,7 +8896,8 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(b"\x10", "Capture again to test replacement")
         session.send(b"screen.txt\r", "Request replacement of the first snapshot")
         session.send(b"\r", "Enter cannot confirm replacement", require_output=False)
-        session.send(ESC, "Cancel replacement")
+        session.send(ESC, "Cancel replacement and return to the path")
+        session.send(ESC, "Close Save screen")
         if output.read_bytes() != captured:
             session.fail("canceling the replacement changed the existing snapshot")
 
@@ -8914,7 +8922,7 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(END + UP, "Select the screen export fallback above the native case note",
                      expect_output=b"Save the current screen to a file")
         session.send(ESC, "Return to the search draft", expect_output=b"PROBE")
-        session.send(b"\x10", "Capture Search with Ctrl+P", expect_output=b"* copies / F2 format")
+        session.send(b"\x10", "Capture Search with Ctrl+P", expect_output=b"'*' = save to clipboard")
         search_snapshot = directory / "search.txt"
         session.send(b"search.txt\r", "Write the visible Search overlay", commit_path=search_snapshot)
         search_bytes = search_snapshot.read_bytes()
@@ -8974,7 +8982,7 @@ def clipboard(binary: Path, directory: Path) -> None:
                      "Load the output example")
         shows("Block as a C array")
         session.send(b"\r", "Run the output example")
-        shows("F2 saves 96 bytes of text")
+        shows("Output: 96 bytes of text")
         session.send(F2 + b"*\r", "Copy the output")
         shows("Copied 96 bytes of text")
         if not stored.read_text().endswith("data[2] = {\n    0x7f, 0x80,\n};\n"):
@@ -9074,7 +9082,8 @@ def extension_requests(binary: Path, directory: Path) -> None:
                     open_command()
                     session.send(b"\r", "Run the example")
                     shows(question)
-                    shows("Enter sends it once")
+                    shows("(Y)es or (N)o ?")
+                    session.send(b"\r", "Enter does not confirm", require_output=False)
                     if requests:
                         session.fail(f"the editor sent a request without a decision: {requests}")
                     session.send(ESC, "Refuse the request")
@@ -9084,7 +9093,7 @@ def extension_requests(binary: Path, directory: Path) -> None:
                     open_command()
                     session.send(b"\r", "Run the example again")
                     shows(question)
-                    session.send(b"\r", "Send one request to a silent server")
+                    session.send(b"y", "Send one request to a silent server")
                     session.wait_until(lambda _rows, _caret: len(requests) == 1, "the server got no request")
                     session.send(ESC, "Cancel the run")
                     shows("Extension canceled")
@@ -9243,11 +9252,11 @@ def extension_key_value(binary: Path, directory: Path) -> None:
         session.send(b"\r", "Run the example without a filter")
         shows("2 symbols")
         session.send(F5, "Press the key of the module")
-        shows("Enter passes it on | Esc returns")
+        shows("Part of the name:")
         session.send(ESC, "Return to the rows")
         shows("2 symbols")
         session.send(F5, "Press the key again")
-        shows("Enter passes it on | Esc returns")
+        shows("Part of the name:")
         session.send(b"SEC", "Enter a part of a name")
         shows("SEC")
         session.send(b"\r", "Pass the value to the module")
@@ -9297,13 +9306,13 @@ def extension_row_effects(binary: Path, directory: Path) -> None:
         shows("Enter asks to open a link")
         session.send(b"\r", "Ask for the link")
         shows("https://learn.microsoft.com/windows/win32/debug/pe-form")
-        session.send(b"\r", "Open it without a browser")
+        session.send(b"y", "Open it without a browser")
         shows("BROWSER names show-link, which is no program here")
         browser.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$#\" \"$@\" > '{opened}.part'\n"
                            f"mv '{opened}.part' '{opened}'\necho noise\necho noise >&2\nexec sleep 60\n",
                            encoding="utf-8")
         browser.chmod(0o755)
-        session.send(b"\r", "Open it again")
+        session.send(b"y", "Open it again")
         shows("The browser has the link")
         assert opened.read_text(encoding="utf-8") == "1\nhttps://learn.microsoft.com/windows/win32/debug/pe-format\n"
         assert b"noise" not in session.output, "The browser wrote to the terminal"
@@ -9318,7 +9327,7 @@ def extension_row_effects(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(original), mtime_ns=before)
         session.send(b"\r", "Ask again")
         shows("The editor cannot undo it")
-        session.send(b"\r", "Change it")
+        session.send(b"y", "Change it")
         shows("now 2000-02-29 12:34:56")
         session.expect_file(bytes(original), mtime_ns=linked * 10**9)
 
@@ -9365,7 +9374,7 @@ def extension_programs(binary: Path, directory: Path) -> None:
                 session.send(F1 + b"/extension.file-type.identify\r\r",
                              "Run the example through the contributed command")
                 shows(question)
-                session.send(b"\r", "Run the program once")
+                session.send(b"y", "Run the program once")
                 shows(marker)
                 session.send(ESC, "Return to the editor")
 
@@ -9390,10 +9399,11 @@ def extension_programs(binary: Path, directory: Path) -> None:
                              "Run the example through the contributed command")
                 shows(question)
                 shows("  file --brief {document}")
-                shows("Enter runs it once")
+                shows("(Y)es or (N)o ?")
+                session.send(b"\r", "Enter does not confirm", require_output=False)
                 if started.exists():
                     session.fail("the editor started a program without a decision")
-                session.send(b"\r", "Run the program once")
+                session.send(b"y", "Run the program once")
                 session.wait_until(lambda _rows, _caret: started.exists(), "the program did not start")
                 session.send(ESC, "Cancel the run")
                 shows("Extension canceled")
@@ -9481,8 +9491,8 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
 
         session.send(F4 + F2 + b"\x0b" + F3 + b"44A", "Mark all bytes, then stage one byte and the next nibble")
         session.send(b"\x1bp", "Capture the dirty frame and pending nibble with Alt+P")
-        session.send(paste(b"ignored\r" + ESC + F9), "Reject pasted control characters",
-                     expect_output=b"contains cont")
+        session.send(paste(b"ignored\r" + ESC + F9), "Reject pasted control characters")
+        session.expect_current_frame(b"Paste contains control characters", "the path field accepted a pasted Enter")
         session.expect_file(original, mtime_ns=mtime)
         if (directory / "ignored").exists():
             session.fail("pasted Enter submitted the path")
@@ -9513,9 +9523,11 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
 
         session.send(b"\x10\x1b[6~" + DOWN + b"\r", "Recall the earlier Unicode path",
                      expect_output="снимок.txt".encode())
-        session.send(b"\r", "Ask before replacing the recalled snapshot", expect_output=b"Y replaces")
+        session.send(b"\r", "Ask before replacing the recalled snapshot")
+        session.wait_for_screen("Replace the existing file", "the editor did not ask before the replacement")
         session.send(paste(b"Y"), "Pasting Y does not confirm replacement", require_output=False)
         session.send(ESC, "Cancel replacement without completing the nibble")
+        session.send(ESC, "Close Save screen")
         if snapshot.read_bytes() != saved:
             session.fail("canceling replacement changed the snapshot")
         session.expect_file(original, mtime_ns=mtime)
@@ -9529,7 +9541,8 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
         if not current_screen().contains("occupied.txt"):
             session.fail("the screen export path was not displayed before confirmation")
         path_caret = current_screen().cursor()
-        session.send(b"\r", "Review replacement of the existing screen output", expect_output=b"Y replaces")
+        session.send(b"\r", "Review replacement of the existing screen output")
+        session.wait_for_screen("Replace the existing file", "the editor did not ask before the replacement")
         occupied.rename(retained)
         occupied.write_bytes(b"replacement from another session")
         occupied_mtime = occupied.stat().st_mtime_ns
@@ -9603,7 +9616,8 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         session.send(ESC, "Cancel the export prompt")
         if (directory / "cancel.hbp").exists():
             session.fail("canceling patch export created a destination")
-        session.send(F2 + bracketed_paste(b"ignored\r" + F9), "Reject pasted commands in patch export", expect_output=b"contains cont")
+        session.send(F2 + bracketed_paste(b"ignored\r" + F9), "Reject pasted commands in patch export")
+        session.expect_current_frame(b"Paste contains control characters", "patch export accepted a pasted Enter")
         session.send(bracketed_paste(b"one.hbx") + LEFT + b"p\r", "Correct the patch path and export one byte", commit_path=one)
         session.expect_file(original, mtime_ns=mtime_ns)
         reproduced = directory / "one.bin"
@@ -9615,9 +9629,11 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
             session.fail("one-byte patch did not reproduce exactly one changed byte")
 
         session.send(F2 + PAGE_DOWN, "Open the patch path history", expect_output=b"History")
-        session.send(b"\r\r", "Recall the destination and ask before replacement", expect_output=b"File exists")
+        session.send(b"\r\r", "Recall the destination and ask before replacement")
+        session.wait_for_screen("Replace the existing file", "the editor did not ask before the replacement")
         session.send(bracketed_paste(b"Y"), "Reject pasted replacement confirmation", require_output=False)
         session.send(ESC, "Cancel replacement and keep the exported patch")
+        session.send(ESC, "Close the export prompt")
         if one.read_bytes() != exported_bytes:
             session.fail("canceling replacement changed the patch bytes")
         session.send(ESC, "Close review and return to the pending nibble")
@@ -10259,16 +10275,17 @@ def binary_block_output_rows(binary: Path, directory: Path) -> None:
                 target.write_bytes(guarded)
                 session.send(F2 + target.name.encode() + b"\r4\r",
                              "Choose the destination range", expect_output=b"PairedXLT")
-                session.send(steps + b"\r", "Review the selected output", expect_output=b"Enter confirms")
+                session.send(steps + b"\r", "Review the selected output", expect_output=b"Write into the existing file")
                 if row == "utf8":
                     session.expect_current_frame(b"Table: Utf-8", "the selected binary output row")
-                session.send(ESC, "Refuse the overwrite")
+                session.send(ESC, "Refuse the overwrite and return to the form")
+                session.send(ESC, "Close the form")
                 if target.read_bytes() != guarded:
                     session.fail("refusal changed the destination")
                 check_range()
                 session.send(F2 + target.name.encode() + b"\r4\r" + steps + b"\r",
-                             "Repeat the export with the retained mark", expect_output=b"Enter confirms")
-                session.send(b"\r", "Confirm the overwrite", commit_path=target)
+                             "Repeat the export with the retained mark", expect_output=b"Write into the existing file")
+                session.send(b"y", "Confirm the overwrite", commit_path=target)
                 if target.read_bytes() != b"head" + expected + b"tail":
                     session.fail(f"unexpected {row} export at {start}")
                 check_range()
@@ -10287,10 +10304,10 @@ def oem_block_export(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "export a marked block as OEM") as session:
         session.send(F5 + b"1\r*" + RIGHT * 7 + b"*", "Mark the UTF-16LE bytes starting at offset one")
         session.send(F2 + b"oem.txt\r4\r", "Open the output table chooser", expect_output=b"Unicode OEM/Even")
-        session.send(DOWN + b"\r", "Review the existing destination", expect_output=b"Enter confirms")
+        session.send(DOWN + b"\r", "Review the existing destination", expect_output=b"Write into the existing file")
         if output.read_bytes() != b"HEAD----TAIL":
             session.fail("reviewing an OEM export changed the destination")
-        session.send(b"\r", "Write the exact OEM bytes only after confirmation", commit_path=output)
+        session.send(b"y", "Write the exact OEM bytes only after confirmation", commit_path=output)
         if output.read_bytes() != b"HEADA\x82\xe2BTAIL":
             session.fail("OEM export did not preserve the destination prefix and suffix")
         session.expect_file(original, mtime_ns=mtime_ns)
@@ -10462,7 +10479,7 @@ def strings_store(binary: Path, directory: Path) -> None:
             session.fail("The display toggle changed the Store output")
 
         session.send(F10 + b"strings.txt\r", "Review an existing destination")
-        session.expect_current_frame(b"Y replaces", "the replacement confirmation")
+        session.expect_current_frame(b"Replace the existing file", "the replacement confirmation")
         session.send(ESC, "Cancel replacement and return to the same path")
         session.expect_current_frame(b"strings.txt", "the path after rejecting replacement")
         if output.read_bytes() != expected:
@@ -10502,7 +10519,7 @@ def strings_store(binary: Path, directory: Path) -> None:
             session.fail("Canceling Store history changed the draft or its caret")
         session.send(PAGE_DOWN + b"\r", "Recall the last output without confirming replacement")
         rows, _ = capture()
-        if (not any("corrected.txt" in row for row in rows) or any("Y replaces" in row for row in rows)
+        if (not any("corrected.txt" in row for row in rows) or any("Replace the existing file" in row for row in rows)
                 or corrected.read_bytes() != expected or corrected.stat().st_mtime_ns != output_mtime):
             session.fail("Recalling the Store history submitted or changed the existing output")
         session.send(ESC, "Cancel the recalled path")
@@ -10953,7 +10970,7 @@ def cancel_sparse_pe_checksum(binary: Path, directory: Path) -> None:
         if os.write(session.master, b"c") != 1:
             session.fail("incomplete checksum command write to the PTY")
         deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
-        while session.output.find(b"Scanned", before) < 0:
+        while session.output.find(b"Calculating the PE checksum", before) < 0:
             if time.monotonic() >= deadline:
                 session.fail("did not see native checksum progress")
             session.read_available(0.025)
@@ -11843,7 +11860,7 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
                 session.send(b"n" + ESC, "Cancel before the window", expect_output=b"pending")
             else:
                 session.send(b"n", "Inspect the symbol tables", require_output=False)
-                session.wait_for_screen("Esc cancels", "the inspection showed no window")
+                session.wait_for_screen("Inspecting symbol metadata", "the inspection showed no window")
                 session.send(ESC, "Cancel in the window", expect_output=b"pending")
             # The whole table takes over a second in a debug build, and slower
             # hosted runners need more than an ordinary action has.

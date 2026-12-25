@@ -884,7 +884,7 @@ def peverify_plans(files: dict[str, bytes]) -> list[Scenario]:
             ("zero-checksum", "pe.exe", f"HDR: Checksum is zero ({pe_checksum(zero):08X})",
              "the generated PE has no checksum; the value is the checksum computed here"),
             ("valid", "pe-checksum.exe", "", "a PE with its correct checksum has no findings")):
-        one = (begin(file) + open_module(0, hem) + ["keys F5", "wait 20 Esc closes", "sleep 400", "snap 03-result",
+        one = (begin(file) + open_module(0, hem) + ["keys F5", f"wait 20 {name}", "sleep 400", "snap 03-result",
                                                    "shot 03-result.png", "keys Esc", f"wait 30 {name}: Completed",
                                                    "sleep 300", "snap 04-review"]
                + close_review(f"{name}: Completed", "05") + FINISH)
@@ -990,7 +990,7 @@ def loadmapex_plans(files: dict[str, bytes]) -> list[Scenario]:
     checks = flow_checks("pe.exe", name, kept=True, again=True) + [
         Check("screen", "03-type", "Visual C/C++ or MASM", "the module asks for the kind of map file"),
         Check("screen", "04-review", f"{len(names) + 1} names", "the six symbols of pe.map and ___ImageBase"),
-        Check("screen", "04-kept", "F4 remove", "F4 keeps the names"),
+        Check("screen", "04-kept", "4Remove", "F4 keeps the names"),
         Check("any", "05-editor", "|".join(names + [n.lstrip("_") for n in names]),
               "the code of pe.exe shows names from the map"),
     ]

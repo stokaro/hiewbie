@@ -111,8 +111,6 @@ if command == b"p":
     temporary.replace("extract.bin")
     os.write(1, b"Finishing block export\\x1b[39m\\x1b[49m\\x1b[59m\\x1b[0m")
     time.sleep(0.15)
-    os.write(1, b"Esc cannot cancel this phase\\x1b[39m\\x1b[49m\\x1b[59m\\x1b[0m")
-    time.sleep(0.15)
     os.write(1, b"Published block export\\x1b[39m\\x1b[49m\\x1b[59m\\x1b[0m")
     time.sleep(0.2)
     os.write(1, b"Back in viewer\\x1b[39m\\x1b[49m\\x1b[59m\\x1b[0m")
@@ -509,7 +507,7 @@ class PtyLifecycleTests(unittest.TestCase):
         with self.session() as session:
             session.send(b"p", "replace before the editor has reconciled", commit_path=destination)
             self.assertEqual(destination.read_bytes(), b"ABCDABCD")
-            self.assertIn(b"Esc cannot cancel this phase", session.output)
+            self.assertIn(b"Finishing block export", session.output)
             self.assertIn(b"Published block export", session.output)
             self.assertIn(b"Back in viewer", session.output)
             session.send(b"q", "exit after the completion frame", expect_exit=True)

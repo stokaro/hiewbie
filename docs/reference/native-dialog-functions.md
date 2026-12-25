@@ -269,7 +269,7 @@ The labels remain visible in those measured states.
 | Intact edit replacement | H05 | Empty binding table |
 | Intact edit copy | H05 | Empty binding table |
 | Device write confirmation | H05 | Empty binding table |
-| Device write recovery | H05 | `F9` Retry |
+| Device write recovery | H05 | `F9` Retry<br>`F10` Quit |
 | Save recovery checkpoint | H05 | Empty binding table |
 | Save staging | H05 | Empty binding table |
 | Save checkpoint sync | H05 | Empty binding table |

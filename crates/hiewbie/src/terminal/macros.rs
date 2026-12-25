@@ -22,7 +22,7 @@ use super::modal_keys::{self, Bar, Binding, HELP_KEYS, HelpBinding};
 use super::render::{
     ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, centered_cells,
     dialog_surface_layout, dialog_surface_with_bottom_title, dimmed_dialog_layout,
-    render_edit_field, render_full_function_bar, row,
+    render_edit_field, render_full_function_bar, row, two_title_dialog,
 };
 use super::{
     Dialog, EntryColumn, FileAccess, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char,
@@ -65,18 +65,22 @@ fn step_bindings(selected: usize, count: usize) -> [HelpBinding; 3] {
     })
 }
 
-fn shortcut_spans(
-    bindings: impl IntoIterator<Item = HelpBinding>,
-) -> impl Iterator<Item = Span<'static>> {
-    bindings.into_iter().map(|binding| {
-        let text = format!("{} {}   ", binding.key_label(), binding.label);
+/// The step keys for the lower border, written as HIEW writes its own rare
+/// keys there: `'*' = save to clipboard`.
+fn step_key_line(selected: usize, count: usize) -> Line<'static> {
+    let mut spans = Vec::new();
+    for binding in step_bindings(selected, count) {
+        spans.push(Span::raw(if spans.is_empty() { " " } else { ", " }));
         let style = if binding.available {
             PANEL
         } else {
             PANEL.fg(Color::DarkGray)
         };
-        Span::styled(text, style)
-    })
+        let text = format!("'{}' = {}", binding.key_label(), binding.label);
+        spans.push(Span::styled(text, style));
+    }
+    spans.push(Span::raw(" "));
+    Line::from(spans).centered()
 }
 
 /// A Ctrl+digit chord that plays a slot. Ctrl+7 is a slot only where the
@@ -1106,12 +1110,17 @@ impl<S: ByteSource> Ui<S> {
         selected: usize,
     ) -> Rect {
         let title = format!(" Macro {slot} commands ");
-        let surface = dialog_surface_layout(frame, area, 70, 15, title, PANEL);
-        let body = surface.content;
         let Some(script) = &self.macros.get(slot).script else {
-            return surface.close;
+            return Rect::default();
         };
-        let rows = usize::from(body.height.saturating_sub(1));
+        let keys = if script.commands.len() > 1 {
+            step_key_line(selected, script.commands.len())
+        } else {
+            Line::default()
+        };
+        let surface = two_title_dialog(frame, area, 70, 15, title.into(), keys);
+        let body = surface.content;
+        let rows = usize::from(body.height).max(1);
         let first = (selected + 1).saturating_sub(rows);
         for (number, request) in script.commands.iter().enumerate().skip(first).take(rows) {
             let args = serde_json::to_string(&request.arguments).unwrap_or_default();
@@ -1129,23 +1138,6 @@ impl<S: ByteSource> Ui<S> {
             frame.render_widget(
                 Paragraph::new(text).style(style),
                 row(body, (number - first) as u16),
-            );
-        }
-        if body.height > 0 {
-            let footer = if script.commands.len() > 1 {
-                let mut hints = vec![Span::raw("↑/↓ Select   ")];
-                hints.extend(shortcut_spans(step_bindings(
-                    selected,
-                    script.commands.len(),
-                )));
-                hints.push(Span::raw("F1 Help   Esc Back"));
-                Line::from(hints)
-            } else {
-                Line::raw("F1 Help / Ctrl+G   Esc Back")
-            };
-            frame.render_widget(
-                Paragraph::new(footer).style(PANEL),
-                row(body, body.height - 1),
             );
         }
         surface.close

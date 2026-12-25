@@ -12,7 +12,9 @@ use ratatui::widgets::Paragraph;
 
 use super::field::{Field, History, HistoryMenu, check_paste};
 use super::modal_keys::{self, Bar, Binding};
-use super::render::{PANEL, SELECTED, dialog_surface, render_edit_field, row};
+use super::render::{
+    PANEL, SELECTED, render_edit_field, render_file_question, row, two_title_dialog,
+};
 use crate::clipboard::{self, Copied};
 use crate::settings::PositionBar;
 use crate::settings::cursor::CaretMode;
@@ -174,7 +176,9 @@ impl ScreenPrompt {
             }
             return ScreenKey::Continue;
         }
-        if key.code == KeyCode::Esc || super::is_control_char(key, 'c') {
+        if self.overwrite.is_none()
+            && (key.code == KeyCode::Esc || super::is_control_char(key, 'c'))
+        {
             return ScreenKey::Cancel;
         }
         if let Some(Ok(command)) = modal_keys::action(self.functions(), key) {
@@ -198,15 +202,14 @@ impl ScreenPrompt {
             return ScreenKey::Continue;
         }
         if self.overwrite.is_some() {
-            if !matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) {
-                return ScreenKey::Continue;
-            }
-            match key.code {
-                KeyCode::Char('y' | 'Y') => return ScreenKey::Save,
-                KeyCode::Char('n' | 'N') => self.overwrite = None,
-                _ => {}
-            }
-            return ScreenKey::Continue;
+            return match super::save::answer(key) {
+                Some(true) => ScreenKey::Save,
+                Some(false) => {
+                    self.overwrite = None;
+                    ScreenKey::Continue
+                }
+                None => ScreenKey::Continue,
+            };
         }
         if self.path.edits(key) {
             self.error = None;
@@ -336,7 +339,15 @@ impl ScreenPrompt {
             Format::Hiew => " Save screen (HIEW) ",
             Format::Utf8 => " Save full screen (UTF-8) ",
         };
-        let body = dialog_surface(frame, area, 68, 7, title, PANEL);
+        let body = two_title_dialog(
+            frame,
+            area,
+            68,
+            6,
+            title.into(),
+            ratatui::text::Line::from(" '*' = save to clipboard ").centered(),
+        )
+        .content;
         if area.height > 0 {
             let bar = row(area, area.height - 1);
             modal_keys::render(frame, bar, self.functions(), Bar::Wide);
@@ -348,14 +359,12 @@ impl ScreenPrompt {
         let field = Rect::new(body.x + 6, body.y, body.width - 6, 1);
         let caret = self.paste_limit().map(|_| self.path.caret());
         render_edit_field(frame, field, &self.path.text(), caret, SELECTED, false);
-        if body.height > 1 {
-            let message = if self.overwrite.is_some() {
-                "File exists. Y replaces it / N edits the path / Esc cancels"
-            } else {
-                let instructions = "* copies / F2 format / PgDn history / Esc cancels";
-                self.error.as_deref().unwrap_or(instructions)
-            };
-            frame.render_widget(Paragraph::new(message).style(PANEL), row(body, 1));
+        if let Some(error) = self.error.as_deref().filter(|_| body.height > 1) {
+            frame.render_widget(Paragraph::new(error).style(PANEL), row(body, 1));
+        }
+        if self.overwrite.is_some() {
+            let path = self.path.text();
+            render_file_question(frame, area, "Replace the existing file", &path, None);
         }
         if let Some(menu) = &self.history {
             paths.render(menu, frame, area, Clone::clone);

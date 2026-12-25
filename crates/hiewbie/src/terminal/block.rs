@@ -18,9 +18,10 @@ use super::field::{History, TextField};
 use super::modal_keys::{self, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{
-    FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout, dialog_surface_with_tinted_shadow, row,
-    text_table_surface, visible_tail,
+    FOCUSED_ROW, HEADER, PANEL, dialog_surface_layout, dialog_surface_with_tinted_shadow,
+    render_file_question, row, text_table_surface, visible_tail,
 };
+use super::save;
 use super::{AnalysisDialog, Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
 use crate::clipboard::Copied;
 use crate::hiew_xlt::TextTables;
@@ -181,6 +182,17 @@ impl BlockWrite {
         self.focus == BlockField::Format && !self.table_accepted
     }
 
+    fn format_name(&self) -> &str {
+        if self.selected == self.utf8_row() {
+            "Utf-8"
+        } else if self.selected == self.oem_row() {
+            UNICODE_OEM_LABEL
+        } else {
+            self.selected_table()
+                .map_or("As Is", TranslationTable::name)
+        }
+    }
+
     fn selected_table(&self) -> Option<&TranslationTable> {
         self.selected
             .checked_sub(1)
@@ -294,6 +306,7 @@ impl BlockWrite {
                 );
             }
             self.file.render_history(frame, area, &histories[0]);
+            self.render_replace_question(frame, area);
             return;
         }
         let surface = dialog_surface_with_tinted_shadow(
@@ -308,14 +321,7 @@ impl BlockWrite {
         let first = self.range.offset.get();
         let last = first + self.range.len - 1;
         let length = self.range.len;
-        let format = if self.selected == self.utf8_row() {
-            "Utf-8"
-        } else if self.selected == self.oem_row() {
-            UNICODE_OEM_LABEL
-        } else {
-            self.selected_table()
-                .map_or("As Is", TranslationTable::name)
-        };
+        let format = self.format_name();
         for (index, label) in [
             format!("  Block: {first:08X}-{last:08X}"),
             format!(" BlkLen: {length:08X}/{length}"),
@@ -368,6 +374,20 @@ impl BlockWrite {
                 Paragraph::new(message).centered().style(PANEL),
                 row(area, area.height - 1),
             );
+        }
+        self.render_replace_question(frame, area);
+    }
+
+    fn render_replace_question(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        if self.confirming {
+            let table = format!("Table: {}", self.format_name());
+            let (action, details) = if self.resource_origin.is_some() || self.print_view.is_some() {
+                ("Replace the existing file", None)
+            } else {
+                ("Write into the existing file", Some(table.as_str()))
+            };
+            let close = render_file_question(frame, area, action, &self.file.text(), details);
+            self.pointer.frame(Rect::default(), 0, 0, close);
         }
     }
 
@@ -463,6 +483,7 @@ impl BlockWrite {
             );
         }
         self.file.render_history(frame, area, history);
+        self.render_replace_question(frame, area);
     }
 
     fn request(&self) -> Result<BlockExportRequest, String> {
@@ -561,6 +582,13 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::BlockWrite(dialog));
             return UiAction::Continue;
         }
+        if dialog.confirming
+            && let Some(false) = save::answer(key)
+        {
+            dialog.confirming = false;
+            self.dialog = Some(Dialog::BlockWrite(dialog));
+            return UiAction::Continue;
+        }
         if key.code == KeyCode::Esc && dialog.choosing_table() {
             dialog.focus = BlockField::Offset;
             dialog.selected = 0;
@@ -600,7 +628,16 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::BlockWrite(dialog));
             return UiAction::Continue;
         }
-        if key.code == KeyCode::Enter && key.modifiers.is_empty() {
+        let accepted = if dialog.confirming {
+            if save::answer(key).is_none() {
+                self.dialog = Some(Dialog::BlockWrite(dialog));
+                return UiAction::Continue;
+            }
+            true
+        } else {
+            key.code == KeyCode::Enter && key.modifiers.is_empty()
+        };
+        if accepted {
             if dialog
                 .resource_origin
                 .as_ref()
@@ -621,7 +658,6 @@ impl<S: ByteSource> Ui<S> {
                 Err(error) => dialog.message = Some(escaped_text(&error)),
             }
         } else {
-            dialog.confirming = false;
             dialog.table_accepted = false;
             dialog.message = None;
             match (key.code, key.modifiers) {
@@ -686,14 +722,7 @@ impl<S: ByteSource> Ui<S> {
     pub(super) fn confirm_block_output(&mut self) {
         if let Some(Dialog::BlockWrite(dialog)) = &mut self.dialog {
             dialog.confirming = true;
-            dialog.message = Some(
-                if dialog.resource_origin.is_some() {
-                    "Existing file. Enter replaces its contents. Esc cancels."
-                } else {
-                    "Existing file. Enter confirms the update. Esc cancels."
-                }
-                .into(),
-            );
+            dialog.message = None;
         }
     }
 

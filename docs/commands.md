@@ -761,7 +761,7 @@ attributes. On Windows an account without audit access cannot check per-file
 audit entries or their protection flag. When these checks are unavailable,
 **F9 asks before replacing the file**, even on an ordinary file. The editor
 cannot tell whether hidden entries exist. Choose Alt+S and a new name to
-keep the original and its metadata. Esc keeps your edits pending. Y replaces
+keep the original and its metadata. N or Esc keeps your edits pending. Y replaces
 the original and may lose the hidden entries. A later save asks again.
 See [H05-02](ux-deviations.md#h05-02) for the scope of this safeguard.
 
@@ -1245,7 +1245,8 @@ a `07h` marker after a NUL-terminated run when it fits in the 1,024-byte row
 payload. Unlike HIEW 8.63, Store never inserts an extra marker at a
 64 KiB boundary inside a string or before its first byte. Explicit
 encodings write their collected text in UTF-8. Existing
-outputs require confirmation. Esc cancels the export and restores the list.
+outputs require Y in the question. N or Esc returns to the path, and Esc there
+restores the list.
 The first path is empty. After a successful Store, F10 suggests the last
 published destination. Start typing to replace the suggestion, or move the
 caret to edit it. A failed or canceled write keeps the previous default.
@@ -1507,8 +1508,8 @@ cancels before publication and keeps the edit pending. After a partial write,
 the editor reports acknowledged ranges, the uncertain span, and flush status.
 Use Left and Right to review the reported ranges. F9 or Ctrl+S checks the
 same medium and reconciles its current bytes before retrying. The recovery
-footer shows Retry. The initial confirmation still requires Y. Q exits and
-releases the session's recovery data.
+footer shows F9 Retry and F10 Quit. The initial confirmation still requires Y.
+Quit releases the session's recovery data.
 [Platform device semantics](architecture.md#4-persistence-and-editing)
 
 ### File history and arguments
@@ -1757,6 +1758,30 @@ bytes. The [Chromium replay](../scripts/web_smoke.mjs) checks rejected input,
 draft and selection retention, and exact download bytes.
 The [H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
 cover selected native Goto and Search behavior.
+
+### Questions and progress
+
+The color of a question tells what an answer can cost.
+
+- A gray question is about something that Undo takes back, or that loses
+  nothing: a copy or a move of a block, the changes of an extension, the
+  checksum of a PE file, the import of a names file. Y or Enter means yes.
+- A red question is about an action that Undo does not take back or that needs
+  care: another content for an existing file, a write to a device, a request to
+  a server, a program, deleted or truncated bytes. Only Y means yes, and Enter does
+  nothing.
+
+N and Escape mean no in both, and other keys keep the question. The answers stand in the lower
+frame of the window, for example `(Y)es or (N)o ?`.
+
+A green window shows work that takes time, with ` Esc ` in its lower frame.
+Escape or a click on `[x]` stops the work. When the work can no longer stop,
+because a file is being replaced, both disappear.
+
+Windows do not list their ordinary keys. The function bar has the function
+keys, and F1 or Ctrl+G lists all keys. A window names a key only where it does
+something unusual, such as `'Enter' = preview`.
+[WIN-01 to WIN-03](ux-deviations.md#win-01) compare this with HIEW 8.63.
 
 ### Terminal focus
 
@@ -2400,9 +2425,9 @@ in review and results. F9 and F10 select the decoder and stepping only for
 an instruction query in setup. F9 in completed results opens replacement
 review if there are hits. In the replacement workflow, Help offers the input
 encoding, file inclusion, and the final confirmation from their respective
-panels. Opening that confirmation through Help still requires Enter to
+panels. Opening that confirmation through Help still requires Y to
 write. If any included target has [unverifiable metadata](#recovery-copy),
-the warning requires Y instead. Esc returns to review. Backups contain
+the question names the risk. N or Esc returns to review. Backups contain
 logical bytes and cannot restore hidden entries. To save a separate copy,
 edit the file individually and use Alt+S. Esc in Help preserves the draft
 or selection.
@@ -2635,7 +2660,7 @@ Enter. Hiewbie retains its standard edit transaction until save or discard.
 Shift+F5 CpyBlk and Shift+F6 MovBlk use the fixed block and the current file
 position in Hex or Decode view. Insert toggles placement before opening the
 confirmation. Insert or Ctrl+B also switches placement inside the confirmation.
-Y stages one edit. N or Esc preserves the mark and bytes. Undo and redo apply
+Y or Enter stages one edit. N or Esc preserves the mark and bytes. Undo and redo apply
 to the whole transfer. F9 writes the result. F1 opens Help from the transfer
 and length-change confirmations. Close Help before choosing the confirmation
 key. Closing Help restores the same placement or pending length change.
@@ -2691,7 +2716,8 @@ The picker starts in the draft path's parent when that directory exists.
 Enter in the picker fills the File field. Escape restores the form and
 caret. Continue through the offset and table fields to publish the export.
 
-An existing destination requires explicit confirmation. Existing bytes
+An existing destination requires Y in a question that names the file and the
+table. N or Esc returns to the form. Existing bytes
 outside the destination span are preserved. An output offset past EOF
 creates a zero-filled gap. Esc from the table chooser returns to the offset
 field. Esc during staging cancels the export before commit. Export is
@@ -4673,7 +4699,7 @@ Info wraps long paths and About text by terminal cell width, keeping
 combining marks with their base character. A box taller than the screen
 scrolls with Up, Down, PgUp, PgDn, Home and End.
 Info keeps the registration while the file's SHA-256 stays the same. For an extension that keeps decisions or private
-data, **F8 Forget** in Info asks first; Y removes them and any other key keeps
+data, **F8 Forget** in Info asks first; Y removes them, and N or Escape keeps
 them. Escape closes Info, the load form or the catalog. The browser opens the same catalog with the Hem button or F11 when
 the browser forwards it.
 The browser load control reads one selected `.hxe` file locally.
@@ -4899,7 +4925,7 @@ Enter or a double click goes there. Up and Down stay in the same column. The
 **-** change how much of it the map covers.
 Some modules accept keys in their view. Letters, digits, punctuation and
 Space go to the module with the selected row, and so does Enter on a row
-without an address; the last line then reads **Enter acts on the row**. The
+without an address. The
 module answers with new rows, for example with a section folded. Escape
 cancels a slow answer. After a canceled or failed answer the rows stay and
 still go to their addresses, but the module receives no more keys until the
@@ -5217,11 +5243,11 @@ with it. Read the address: it can contain parts of the open file.
 
 | Key | Effect |
 | --- | --- |
-| Enter | Send this request, and ask again for the next one |
+| Y | Send this request, and ask again for the next one |
 | F5 Allow | Send it and the later requests of this module to this server, until the module is unloaded or the editor exits |
 | F8 Deny | Refuse them for the same time |
 | Alt+F5 Always, Alt+F8 Never | The same, and save the decision |
-| Escape | Refuse this module's requests to this server for the rest of the run |
+| N or Escape | Refuse this module's requests to this server for the rest of the run |
 
 A decision belongs to one module with its ID and SHA-256, and to one server. A changed
 module asks again, and so does another server. The catalog shows `requests allowed` or
@@ -5300,7 +5326,7 @@ modification time. Enter on such a row only opens a question. The editor does no
 before you answer it, and it asks every time, because no decision is saved.
 
 For a link, the question shows the whole address. Read it before you open it, because the
-address can contain parts of the open file. Enter opens it, `*` copies it, and Escape goes
+address can contain parts of the open file. Y opens it, `*` copies it, and N or Escape goes
 back to the rows. The manifest names the servers, and a link to any other one ends the run
 with an error:
 
@@ -5314,7 +5340,7 @@ the path of one program comes first on macOS, Linux and FreeBSD. Over SSH, or wi
 desktop, the editor says so. You can still copy the link then.
 
 A module with `writes=modified-time` in its manifest can offer a time. The question shows it
-in UTC, and Enter sets it. The bytes stay as they are, and the result shows the old time,
+in UTC, and Y sets it. The bytes stay as they are, and the result shows the old time,
 which you need if you want to go back, because the editor cannot undo this. It
 refuses the change for a read-only file, a device, and a file with changes that you have
 not saved. If you save the file later, leaving it [restores](#modification-time-on-exit) the new time and not
@@ -5427,7 +5453,7 @@ a changed file asks again.
 
 On macOS, Linux, and FreeBSD, registering legacy x86 code in the portable
 interpreter can take noticeably longer than loading the DLL natively. The
-editor stays responsive and shows a **Load** dialog with the current stage and
+editor stays responsive and shows a green progress window with the current stage and
 elapsed time. Escape stops the helper immediately, discards its guest state,
 and returns to the catalog without changing the document. This progress dialog
 is additive hiewbie feedback for emulated loading; the native Windows helper
