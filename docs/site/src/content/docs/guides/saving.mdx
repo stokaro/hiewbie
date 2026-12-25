@@ -66,17 +66,20 @@ After <kbd>F9</kbd> the old bytes are gone from the file, so keep the original.
 ## After a crash
 
 hiewbie keeps a private draft of unsaved bytes. If the program or the computer stops in the middle of an edit, open
-the file again. The window **Recover pending edits** then asks what to do:
+the file again. A red window shows the changed bytes before and after the edit and asks what to do:
 
 | Key | Effect |
 | --- | --- |
-| <kbd>Y</kbd> | Brings the changes back in edit mode. <kbd>F9</kbd> saves them |
-| <kbd>N</kbd> | Deletes the draft and shows the file as it is |
-| <kbd>Esc</kbd> | Keeps the draft for later |
+| <kbd>Y</kbd> | Opens the same changes in edit mode. <kbd>F9</kbd> saves them |
+| <kbd>N</kbd> | Erases the earlier edit |
+| <kbd>Esc</kbd> | Keeps the earlier edit for later |
+| <kbd>F1</kbd> | Shows where its files are |
 
-None of these keys writes the file. If the computer stopped while <kbd>F9</kbd> was writing, run
-`hiewbie --recovery copy.elf`. It says what reached the file, and
+None of these keys writes the changes to the file. The same window opens when <kbd>F9</kbd> was interrupted or could
+not finish. In that case the file opens for reading, and <kbd>F3</kbd> asks the question.
+
+The command line can do the same work: `hiewbie --recovery copy.elf` says what reached the file, and
 `hiewbie --recover-copy result.elf copy.elf` writes the finished version to a new file. The
-[command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#recovery-copy) has the details.
+[command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#recovering-unsaved-edits) has the details.
 
 If you know HIEW: [Beyond HIEW](/hiew/beyond/#safer-changes) lists what is different when you change a file.

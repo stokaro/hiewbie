@@ -342,7 +342,8 @@ impl<S: ByteSource> Ui<S> {
             "edit.open-integer" | "edit.write-integer" => {
                 self.integer_edit_unavailable(hiewbie_core::IntegerEditor::ByteBits)
             }
-            "edit.begin" if self.recovery_on_open => Some(super::RECOVERY_EDIT_NOTICE),
+            // F3 asks about the earlier edit first.
+            "edit.begin" if self.recovery_on_open => None,
             "edit.begin" if editing => Some("An edit transaction is already active"),
             "edit.write-character" if current_view != ViewMode::Text => {
                 Some("Available in Text edit")

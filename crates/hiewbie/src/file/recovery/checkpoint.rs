@@ -5,11 +5,10 @@ use super::{
     STAGE_RANDOM_BYTES, Volume, check_entry, invalid, journal_path, sync_directory,
 };
 use crate::file::{
-    FileSource, SaveError, check_temporary_identity, open_regular, save,
-    save_metadata::clear_inherited_acl,
+    FileSource, SaveError, check_temporary_identity, save, save_metadata::clear_inherited_acl,
 };
 use hiewbie_core::{
-    ByteSource, Document, FileOffset, MAX_READ_BYTES,
+    ByteSource, Document, FileOffset, MAX_PENDING_BYTES, MAX_READ_BYTES,
     patch::{MAX_PATCH_RANGES, PatchPlan},
 };
 use serde::{Deserialize, Serialize};
@@ -24,6 +23,8 @@ pub(super) const MAGIC: [u8; 8] = *b"HIEWCP01";
 const MAX_HEADER: usize = 8 * 1024 * 1024;
 const DIGEST_LEN: u64 = 32;
 type Splice = [[u64; 2]; 2];
+/// The offset in the original, the removed length and the new bytes.
+type Change = (u64, u64, Vec<u8>);
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -528,27 +529,62 @@ impl Checkpoint {
         })
     }
 
-    fn stage_path(&self) -> PathBuf {
+    pub(super) fn stage_path(&self) -> PathBuf {
         self.journal.with_file_name(&self.header.stage_name)
+    }
+
+    /// The changes as offset, removed length and new bytes. The outer `None`
+    /// means that the original changed, the inner one that they exceed the
+    /// limit of a pending edit.
+    pub(super) fn changes(&self) -> Result<Option<Option<Vec<Change>>>, SaveError> {
+        if self.original()?.is_none() {
+            return Ok(None);
+        }
+        let total = self
+            .header
+            .ranges
+            .iter()
+            .fold(0_u64, |total, range| total.saturating_add(range[1][1]));
+        if total > MAX_PENDING_BYTES as u64 {
+            return Ok(Some(None));
+        }
+        let mut changes = self
+            .header
+            .ranges
+            .iter()
+            .map(|&[[offset, removed], [_, inserted]]| {
+                (offset, removed, Vec::with_capacity(inserted as usize))
+            })
+            .collect::<Vec<_>>();
+        let ranges = &self.header.ranges;
+        self.visit(|span| {
+            if let Span::Edit { target, bytes } = span {
+                let index = ranges.partition_point(|range| range[1][0] <= target) - 1;
+                changes[index].2.extend_from_slice(bytes);
+            }
+            Ok(())
+        })?;
+        Ok(Some(Some(changes)))
+    }
+
+    pub(super) fn erase(self) -> Result<(), SaveError> {
+        super::unfinished::remove_stage(&self.stage_path(), self.header.stage_id)?;
+        self.remove_record()
     }
 
     pub(super) fn clear(self) -> Result<RecoveryState, SaveError> {
         let state = self.state()?;
-        let stage = self.stage_path();
-        match open_regular(&stage) {
-            Ok(file) => {
-                check_entry(&stage, &file)?;
-                if FileId::read(&file)? != self.header.stage_id {
-                    return Err(self.volume.mismatch("the interrupted staging file").into());
-                }
-                fs::remove_file(stage)?;
-            }
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
+        if !super::unfinished::remove_stage(&self.stage_path(), self.header.stage_id)? {
+            return Err(self.volume.mismatch("the interrupted staging file").into());
         }
+        self.remove_record()?;
+        Ok(state)
+    }
+
+    fn remove_record(&self) -> Result<(), SaveError> {
         check_entry(&self.journal, &self.lock.0)?;
         fs::remove_file(&self.journal)?;
         sync_directory(&self.journal)?;
-        Ok(state)
+        Ok(())
     }
 }

@@ -292,13 +292,12 @@ fn save_decisions(output: &mut String) {
             .contains("Y saves a dense copy")
     );
     key(&mut app, KeyCode::Esc);
-    app.save_display = Some(SaveDisplay::Pending {
-        len: 8,
-        shown: false,
-    });
+    app.save_display = Some(SaveDisplay::Unfinished(Box::new(
+        super::unfinished::Review::draft(None, Vec::new()),
+    )));
     assert!(
-        observe(output, &mut app, "Recover pending edits", "H05", 1)
-            .contains("N deletes the draft")
+        observe(output, &mut app, "Earlier edit question", "H05", 1)
+            .contains("the earlier edit is erased")
     );
     app.save_display = None;
     let review = replace_spill_tests::salvage::review_fixture();

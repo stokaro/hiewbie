@@ -15,7 +15,7 @@ use winconsole::console::{
 use super::*;
 
 const ORIGINAL: &[u8] = b"ABCD";
-const SAVE_REFUSAL: &[u8] = b"Save needs review";
+const SAVE_REFUSAL: &[u8] = b"F9 did not save the file";
 
 struct RestoreConsole(Option<ConsoleState>);
 

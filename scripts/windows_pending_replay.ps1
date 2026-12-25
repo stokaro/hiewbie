@@ -46,7 +46,7 @@ $probe = @{
     Binary = $Binary
     Fixture = (Join-Path $Root 'original.bin')
     Arguments = @('--mode', 'hex', '--offset', '0', '--kbd-flush', 'off')
-    ReadyText = 'Recover pending edits'
+    ReadyText = 'An earlier edit of this file was not saved'
 }
 switch ($Phase) {
     'Stage' {
@@ -58,11 +58,11 @@ switch ($Phase) {
     }
     'EarlyDiscard' {
         $probe.StartupKeys = @('N')
-        $probe.Actions = @('WaitFor=N deletes the draft', 'Escape', 'WaitFor=Quit')
+        $probe.Actions = @('WaitFor=the earlier edit is erased', 'Escape', 'WaitFor=Quit')
     }
     'EarlySave' {
         $probe.StartupKeys = @('Y', 'F9')
-        $probe.Actions = @('WaitFor=N deletes the draft', 'Escape', 'WaitFor=Quit')
+        $probe.Actions = @('WaitFor=the earlier edit is erased', 'Escape', 'WaitFor=Quit')
     }
     'Skip' { $probe.Actions = @('Escape', 'WaitFor=Quit') }
     'Control' {

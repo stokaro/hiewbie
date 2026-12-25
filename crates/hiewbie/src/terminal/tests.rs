@@ -2405,7 +2405,7 @@ fn modes_share_cursor_and_read_only_cannot_begin_editing() {
     assert_eq!(bytes(&mut read_only), b"ABC");
     read_only.recovery_on_open = true;
     key(&mut read_only, KeyCode::F(3));
-    assert!(screen(&mut read_only, 80, 25).contains(RECOVERY_EDIT_NOTICE));
+    assert_eq!(read_only.review_requested, Some(unfinished::Attempt::Edit));
     assert!(!read_only.editor.is_editing());
     assert_eq!(bytes(&mut read_only), b"ABC");
 }
@@ -18826,3 +18826,5 @@ fn home_and_end_in_code_stay_on_the_screen() {
         assert_unchanged(&mut app, &fixture);
     }
 }
+#[path = "unfinished_tests.rs"]
+mod unfinished_tests;

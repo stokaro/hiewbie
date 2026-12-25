@@ -1770,10 +1770,10 @@ impl<S: ByteSource> Ui<S> {
                         || self.recovery_on_open
                         || self.editor.document().is_dirty()) =>
             {
-                let error = if self.editor.is_read_only() {
+                let error = if self.recovery_on_open {
+                    super::unfinished::NOTICE.into()
+                } else if self.editor.is_read_only() {
                     hiewbie_core::Error::ReadOnly.to_string()
-                } else if self.recovery_on_open {
-                    super::RECOVERY_EDIT_NOTICE.into()
                 } else {
                     "Save or discard the pending edits first".into()
                 };

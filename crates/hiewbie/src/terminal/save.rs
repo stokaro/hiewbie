@@ -106,10 +106,8 @@ impl CopyPrompt {
 }
 
 pub(super) enum SaveDisplay {
-    Pending {
-        len: u64,
-        shown: bool,
-    },
+    /// An earlier edit that never reached the file.
+    Unfinished(Box<super::unfinished::Review>),
     CopyPath(Box<CopyPrompt>),
     Damage(Box<DamageDialog>),
     DeviceChoice {
@@ -159,6 +157,7 @@ impl SaveDisplay {
     pub(super) fn functions(&self) -> &'static [Binding<()>] {
         match self {
             Self::CopyPath(prompt) if prompt.has_caret() => HELP_KEYS,
+            Self::Unfinished(review) if review.help.is_none() => HELP_KEYS,
             Self::DeviceRecovery { .. } => DEVICE_RECOVERY_KEYS,
             _ => &[],
         }
@@ -170,7 +169,7 @@ impl<S: ByteSource> Ui<S> {
     /// overlay or an early return can hide a previously complete question.
     pub(super) fn hide_recovery_review(&mut self) {
         match &mut self.save_display {
-            Some(SaveDisplay::Pending { shown, .. }) => *shown = false,
+            Some(SaveDisplay::Unfinished(review)) => review.shown = false,
             Some(SaveDisplay::Damage(prompt)) => prompt.shown = false,
             _ => {}
         }
@@ -184,7 +183,8 @@ impl<S: ByteSource> Ui<S> {
         scanned: &mut VecDeque<Event>,
     ) -> bool {
         let needs_draw = match &self.save_display {
-            Some(SaveDisplay::Pending { shown, .. }) => !shown,
+            // Help covers the question and takes its own keys.
+            Some(SaveDisplay::Unfinished(review)) => !review.shown && review.help.is_none(),
             Some(SaveDisplay::Damage(prompt)) => !prompt.shown,
             _ => false,
         };
@@ -198,23 +198,10 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn save_key(&mut self, key: KeyEvent) -> UiAction {
         let cancel = key.code == KeyCode::Esc || is_control_char(key, 'c');
-        if let Some(SaveDisplay::Pending { shown, .. }) = &self.save_display {
-            use super::pending::Choice;
-            if key.kind != KeyEventKind::Press {
-                return UiAction::Continue;
-            }
-            return if cancel {
-                UiAction::ReviewPending(Choice::Skip)
-            } else if *shown && confirms_with_y(key) {
-                UiAction::ReviewPending(Choice::Resume)
-            } else if *shown
-                && matches!(key.code, KeyCode::Char('n' | 'N'))
-                && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
-            {
-                UiAction::ReviewPending(Choice::Discard)
-            } else {
-                UiAction::Continue
-            };
+        if let Some(SaveDisplay::Unfinished(review)) = &mut self.save_display {
+            return review
+                .key(key)
+                .map_or(UiAction::Continue, UiAction::SettleReview);
         }
         if let Some(SaveDisplay::Damage(prompt)) = self.save_display.as_mut() {
             if cancel || matches!(key.code, KeyCode::Char('n' | 'N')) {
@@ -1106,18 +1093,16 @@ mod tests {
             (deferred.entries.len(), deferred.paste_bytes, scanned.len()),
             (4, 1, 4)
         );
-        ui.save_display = Some(SaveDisplay::Pending {
-            len: 1,
-            shown: false,
-        });
+        let review = super::super::unfinished::Review::draft(None, Vec::new());
+        ui.save_display = Some(SaveDisplay::Unfinished(Box::new(review)));
         assert!(ui.prepare_recovery_review(&mut deferred, &mut scanned));
         assert_eq!(entries(&mut deferred), [DeferredInput::Key(escape)]);
         assert_eq!(deferred.paste_bytes, 0);
         assert_eq!(scanned, [resize, Event::Key(escape)]);
-        ui.save_display = Some(SaveDisplay::Pending {
-            len: 1,
-            shown: true,
-        });
+        let Some(SaveDisplay::Unfinished(review)) = &mut ui.save_display else {
+            panic!("no question")
+        };
+        review.shown = true;
         deferred.defer(InputEvent::Terminal(Event::Key(key('y'))));
         assert!(!ui.prepare_recovery_review(&mut deferred, &mut scanned));
         assert_eq!(entries(&mut deferred), [DeferredInput::Key(key('y'))]);
