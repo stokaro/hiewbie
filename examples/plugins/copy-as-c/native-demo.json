@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "copy-as-c",
   "title": "Hiewbie native: Block as a C array",
-  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
-  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
+  "source_commit": "315e89233e7917bc534ff07b9f6e1fe885aa8f92",
+  "binary_sha256": "cf8696cec4e71f93b2a646f88726674c214e6c550b3c9517934c401f54fb8d86",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -29,7 +29,7 @@
   },
   "scenario": {
     "name": "plugin_demo_basic::copy_as_c",
-    "sha256": "fd93d360373740fbe20a5bab06b7cd66813694d00e54079f986fca972451b06c"
+    "sha256": "3ecc843527143d9ddfe0d3a155c28a2c6ee4c963ca670d624815af2e9eb03520"
   },
   "producer": {
     "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
@@ -78,11 +78,11 @@
     },
     {
       "caption": "Command index: turn DE AD BE EF into a C byte array",
-      "visible": "F2 saves 108 bytes of text"
+      "visible": "Output: 108 bytes of text"
     },
     {
       "caption": "F2: choose where to save the generated text",
-      "visible": "Enter creates a file with 108 bytes of text"
+      "visible": "A new file with 108 bytes of text"
     },
     {
       "caption": "block.h, Enter: create a separate C source file",
@@ -96,7 +96,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "247de692918bcabf14bcebb4dcfcf77e059189d8f94c0a1f70a55dcc47bb5ea8"
+    "sha256": "9ae641fb7647f8c97caa5ca4585847165ad2735173d3c216e4717101a19f14db"
   },
   "rendering": {
     "frames": 13,
@@ -104,91 +104,91 @@
     "height": 733,
     "duration_ms": 28600,
     "hold_ms": 2200,
-    "capture_duration_ms": 3085,
-    "selected_until_ms": 2882,
+    "capture_duration_ms": 2659,
+    "selected_until_ms": 2459,
     "source_cast": "native-demo.cast",
-    "source_sha256": "247de692918bcabf14bcebb4dcfcf77e059189d8f94c0a1f70a55dcc47bb5ea8",
+    "source_sha256": "9ae641fb7647f8c97caa5ca4585847165ad2735173d3c216e4717101a19f14db",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "C array: export a selected block as source text",
-        "marker_time_ms": 712,
-        "capture_time_ms": 712,
-        "last_output_time_ms": 610
+        "marker_time_ms": 417,
+        "capture_time_ms": 417,
+        "last_output_time_ms": 266
       },
       {
         "caption": "F5: go to file offset 0h",
-        "marker_time_ms": 712,
-        "capture_time_ms": 887,
-        "last_output_time_ms": 716
+        "marker_time_ms": 417,
+        "capture_time_ms": 569,
+        "last_output_time_ms": 418
       },
       {
         "caption": "*: start the block at 0h",
-        "marker_time_ms": 887,
-        "capture_time_ms": 1043,
-        "last_output_time_ms": 890
+        "marker_time_ms": 569,
+        "capture_time_ms": 720,
+        "last_output_time_ms": 569
       },
       {
         "caption": "F5: go to file offset 3h",
-        "marker_time_ms": 1043,
-        "capture_time_ms": 1209,
-        "last_output_time_ms": 1052
+        "marker_time_ms": 720,
+        "capture_time_ms": 874,
+        "last_output_time_ms": 722
       },
       {
         "caption": "*: finish the block at 3h (4 bytes)",
-        "marker_time_ms": 1209,
-        "capture_time_ms": 1366,
-        "last_output_time_ms": 1211
+        "marker_time_ms": 874,
+        "capture_time_ms": 1028,
+        "last_output_time_ms": 874
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 1366,
-        "capture_time_ms": 1541,
-        "last_output_time_ms": 1371
+        "marker_time_ms": 1028,
+        "capture_time_ms": 1185,
+        "last_output_time_ms": 1029
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 1541,
-        "capture_time_ms": 1706,
-        "last_output_time_ms": 1545
+        "marker_time_ms": 1185,
+        "capture_time_ms": 1351,
+        "last_output_time_ms": 1185
       },
       {
         "caption": "Type copy-as-c.hxe; this file contains code and metadata",
-        "marker_time_ms": 1706,
-        "capture_time_ms": 1881,
-        "last_output_time_ms": 1708
+        "marker_time_ms": 1351,
+        "capture_time_ms": 1520,
+        "last_output_time_ms": 1353
       },
       {
         "caption": "Enter: load Block as a C array",
-        "marker_time_ms": 1881,
-        "capture_time_ms": 2048,
-        "last_output_time_ms": 1887
+        "marker_time_ms": 1520,
+        "capture_time_ms": 1690,
+        "last_output_time_ms": 1522
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 2048,
-        "capture_time_ms": 2213,
-        "last_output_time_ms": 2084
+        "marker_time_ms": 1690,
+        "capture_time_ms": 1855,
+        "last_output_time_ms": 1727
       },
       {
         "caption": "Command index: turn DE AD BE EF into a C byte array",
-        "marker_time_ms": 2213,
-        "capture_time_ms": 2485,
-        "last_output_time_ms": 2362
+        "marker_time_ms": 1855,
+        "capture_time_ms": 2094,
+        "last_output_time_ms": 1956
       },
       {
         "caption": "F2: choose where to save the generated text",
-        "marker_time_ms": 2485,
-        "capture_time_ms": 2705,
-        "last_output_time_ms": 2486
+        "marker_time_ms": 2094,
+        "capture_time_ms": 2286,
+        "last_output_time_ms": 2095
       },
       {
         "caption": "block.h, Enter: create a separate C source file",
-        "marker_time_ms": 2705,
-        "capture_time_ms": 2882,
-        "last_output_time_ms": 2707
+        "marker_time_ms": 2286,
+        "capture_time_ms": 2459,
+        "last_output_time_ms": 2293
       }
     ],
-    "sha256": "56f42df3e633e212f8a14051e495bbb129da0d33412240d8c634271dbe3f0ed4"
+    "sha256": "5f0060442efc924d61f0ec9ba1fa88a6033cbd316eafbe3feb1eb1b3ff82f842"
   }
 }

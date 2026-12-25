@@ -126,7 +126,7 @@ def exercise_geom_device(machine):
         machine.send(b"\x1b[1;3R")
         machine.expect_screen(" Devices ")
         machine.send(F3)
-        machine.expect_screen("F3 checks write access")
+        machine.expect_screen("Path  ")
         machine.send(node + F3)
         machine.expect_screen("advisory lock")
         machine.expect_screen("Sector  logical 512")
@@ -137,7 +137,7 @@ def exercise_geom_device(machine):
         machine.send(F3 + b"A5")
         machine.expect_screen("EDITMODE")
         machine.send(F9)
-        machine.expect_screen("Y writes | Esc cancels")
+        machine.expect_screen("Write sectors in place")
         if action == b"CANCEL":
             machine.send(ESC)
             machine.expect_screen("Pending edits retained")

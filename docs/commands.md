@@ -4904,7 +4904,7 @@ Enter or a double click goes there. Up and Down stay in the same column. The
 **-** change how much of it the map covers.
 Some modules accept keys in their view. Letters, digits, punctuation and
 Space go to the module with the selected row, and so does Enter on a row
-without an address; the last line then reads **Enter acts on the row**. The
+without an address. The
 module answers with new rows, for example with a section folded. Escape
 cancels a slow answer. After a canceled or failed answer the rows stay and
 still go to their addresses, but the module receives no more keys until the

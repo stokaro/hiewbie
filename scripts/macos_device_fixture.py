@@ -79,7 +79,8 @@ def edit_device(editor, regular, image, original, disk):
         session.send(ALT_F3, "Open the Devices list", expect_output=b" Devices ")
         session.send(F3, "Type a device path", expect_output=b"Path  ")
         session.send(raw.encode(), "Enter the generated raw disk path")
-        session.send(F3, "Request exclusive write access", expect_output=b"write enabled")
+        session.send(F3, "Request exclusive write access")
+        session.wait_for_screen("write enabled", "the device was not checked for writing")
         session.expect_current_frame(b"Sector  logical 512", "missing macOS sector geometry")
         session.send(b"\r", "Adopt the checked device", expect_output=b"Device RW")
         for node in (disk, raw):

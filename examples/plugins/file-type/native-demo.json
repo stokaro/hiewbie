@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "file-type",
   "title": "Hiewbie native: Ask a program for the file type",
-  "source_commit": "1baa472866b492997113ecf93710fcbff73cbece",
-  "binary_sha256": "1075b9eb236b3e2142b46edba7e247c419b1d9c4a2f882858682e05a17dc67c5",
+  "source_commit": "315e89233e7917bc534ff07b9f6e1fe885aa8f92",
+  "binary_sha256": "cf8696cec4e71f93b2a646f88726674c214e6c550b3c9517934c401f54fb8d86",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "6.18.64"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -29,7 +29,7 @@
   },
   "scenario": {
     "name": "plugin_demo_formats::file_type",
-    "sha256": "b7334448baa86f2818e92c03e6fd76ff65b26d1966bd578958407e73a70fa14f"
+    "sha256": "e6ace1e3ee1715c41398d2ce874fa211a3be71ac8113d0c32c4efa981ca573a1"
   },
   "producer": {
     "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
@@ -69,7 +69,7 @@
       "visible": "wants to run a program"
     },
     {
-      "caption": "Enter: allow file --brief on a temporary document copy",
+      "caption": "Y: allow file --brief on a temporary document copy",
       "visible": "ASCII text"
     },
     {
@@ -88,7 +88,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "b988bd95458c5173b956f1098d0474f8cfc3966d1bb7cf246120631adc7fff05"
+    "sha256": "f0924088a7caf9325f6be0873f6047dfc04a0d22e3a867b440b5355ed15f5244"
   },
   "rendering": {
     "frames": 11,
@@ -96,79 +96,79 @@
     "height": 733,
     "duration_ms": 24200,
     "hold_ms": 2200,
-    "capture_duration_ms": 3487,
-    "selected_until_ms": 3288,
+    "capture_duration_ms": 2375,
+    "selected_until_ms": 2176,
     "source_cast": "native-demo.cast",
-    "source_sha256": "b988bd95458c5173b956f1098d0474f8cfc3966d1bb7cf246120631adc7fff05",
+    "source_sha256": "f0924088a7caf9325f6be0873f6047dfc04a0d22e3a867b440b5355ed15f5244",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Identify a generated text file with the real /usr/bin/file",
-        "marker_time_ms": 1188,
-        "capture_time_ms": 1189,
-        "last_output_time_ms": 1084
+        "marker_time_ms": 435,
+        "capture_time_ms": 436,
+        "last_output_time_ms": 283
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 1189,
-        "capture_time_ms": 1348,
-        "last_output_time_ms": 1190
+        "marker_time_ms": 436,
+        "capture_time_ms": 591,
+        "last_output_time_ms": 437
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 1348,
-        "capture_time_ms": 1507,
-        "last_output_time_ms": 1351
+        "marker_time_ms": 591,
+        "capture_time_ms": 749,
+        "last_output_time_ms": 595
       },
       {
         "caption": "Type file-type.hxe; this file contains code and metadata",
-        "marker_time_ms": 1507,
-        "capture_time_ms": 1667,
-        "last_output_time_ms": 1508
+        "marker_time_ms": 749,
+        "capture_time_ms": 906,
+        "last_output_time_ms": 750
       },
       {
         "caption": "Enter: load Ask a program for the file type",
-        "marker_time_ms": 1667,
-        "capture_time_ms": 1826,
-        "last_output_time_ms": 1668
+        "marker_time_ms": 906,
+        "capture_time_ms": 1067,
+        "last_output_time_ms": 909
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1826,
-        "capture_time_ms": 1988,
-        "last_output_time_ms": 1861
+        "marker_time_ms": 1067,
+        "capture_time_ms": 1231,
+        "last_output_time_ms": 1105
       },
       {
         "caption": "Command index: choose the installed identification program",
-        "marker_time_ms": 1988,
-        "capture_time_ms": 2188,
-        "last_output_time_ms": 1998
+        "marker_time_ms": 1231,
+        "capture_time_ms": 1404,
+        "last_output_time_ms": 1243
       },
       {
         "caption": "Review the command before any program starts",
-        "marker_time_ms": 2188,
-        "capture_time_ms": 2654,
-        "last_output_time_ms": 2293
+        "marker_time_ms": 1404,
+        "capture_time_ms": 1604,
+        "last_output_time_ms": 1489
       },
       {
-        "caption": "Enter: allow file --brief on a temporary document copy",
-        "marker_time_ms": 2654,
-        "capture_time_ms": 2921,
-        "last_output_time_ms": 2908
+        "caption": "Y: allow file --brief on a temporary document copy",
+        "marker_time_ms": 1604,
+        "capture_time_ms": 1833,
+        "last_output_time_ms": 1717
       },
       {
         "caption": "F1: read the plugin's program and PATH requirements",
-        "marker_time_ms": 2921,
-        "capture_time_ms": 3102,
-        "last_output_time_ms": 2922
+        "marker_time_ms": 1833,
+        "capture_time_ms": 1999,
+        "last_output_time_ms": 1834
       },
       {
         "caption": "Esc: return to the real program's result",
-        "marker_time_ms": 3102,
-        "capture_time_ms": 3288,
-        "last_output_time_ms": 3138
+        "marker_time_ms": 1999,
+        "capture_time_ms": 2176,
+        "last_output_time_ms": 2035
       }
     ],
-    "sha256": "53273f970cf7e37bb6d7e5faf4d7d846c0df0f8d4cb188029f6cb8ab94205ee9"
+    "sha256": "0ebdc9fa2c39d4b68a76104c3c209f11d98b20c2ad6a235e04a14ecbd3dec0de"
   }
 }

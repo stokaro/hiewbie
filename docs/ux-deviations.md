@@ -2606,7 +2606,7 @@ messages.
 **Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=format-view@2`, such as
 [`header-fields`](../examples/plugins/header-fields/README.md), open a file
 that its view applies to, and press F8 in Hex at 80×25. [EXT-01](#ext-01)
-replaced the box below. HIEW 8.63 has no format
+replaced the box below, and [WIN-03](#win-03) removed the keys lines. HIEW 8.63 has no format
 views from extensions; its F8 shows only its own executable information. The
 candidate opens the plugin's header page in the box that extension results
 already use, 74 cells wide, with the close mark `[x]` above its top right
@@ -2779,6 +2779,9 @@ use opens over the editor:
 ║ Applied bytes stay pending until F9 saves; Ctrl+Z undoes   ║
 ╚═Enter applies once | F5 Allow | F8 Deny | Esc discards═════╝
 ```
+
+Since [WIN-01](#win-01) the review is an ordinary question: it asks `Apply the
+changes`, takes Y or Enter, and names F5 and F8 on the function bar only.
 
 At 96 columns or wider the view stays beside the review and already shows the
 changed pixel, with `Cell 2,0 = 0`. Enter, F5, F8, Alt+F5 and Alt+F8 decide as
@@ -4539,8 +4542,8 @@ interrupted-save recovery, so there is no reference screen. Stop F9 on the
 fallback path after the original was set aside and before the edit was
 linked, so the path is empty and the original is in
 `.hiewbie-reserve-*/original`. Open the path from the command line. A
-centered Recovery window names the missing file and the reservation, with
-`Y moves it back | Esc cancels` and a blank function bar. Y links the
+centered window names the missing file and the reservation and asks `Move it
+back` as an ordinary question ([WIN-01](#win-01)), over a blank function bar. Y links the
 original back, removes the reservation and opens the file with
 `Original file moved back. Run hiewbie --recovery FILE.` in the message line.
 Esc, N or Ctrl+C changes nothing and exits with a message that names the

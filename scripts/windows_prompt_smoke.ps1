@@ -870,12 +870,12 @@ try {
         Expect-Screen 'Pattern: UTF-8' 'unexpected query text'
         Send-Key Delete
         Send-Key Enter 13
-        Expect-Screen 'Review 2 files'
+        Expect-Screen '2 files to scan'
         Expect-Screen 'hiewbie-prompts-'
         Send-Key F1
         Expect-Screen 'File-set review'
         Send-Key Spacebar 32
-        Expect-Screen 'Review 2 files' 'hiewbie-prompts-'
+        Expect-Screen '2 files to scan' 'hiewbie-prompts-'
         Send-Key F8
         Expect-Screen 'hiewbie-prompts-'
         Send-Key Enter 13
