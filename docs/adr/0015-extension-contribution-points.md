@@ -934,6 +934,8 @@ has the options of each point.
   without `--contribution decoder` they are still refused, with a message that
   names this command and Ctrl+A. With `--references` the command lists the
   places that refer to the address, as the reference list of the editor does.
+  The rows of an ELF or COFF object file have the targets of its relocations, and
+  `--references` takes a position there, because the file has no addresses yet.
   `--extension-argument` gives the file of a `config=` line, and record 0 is at
   the first row. JSON then has `configuration` with the name and the bytes of a
   record.

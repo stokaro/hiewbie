@@ -3986,7 +3986,8 @@ is for, and a short format name, which the title shows in Hex where HIEW shows `
 F6 has no address rules for such a map and says so. Backspace returns to the previous
 bank and address, and two mirrors of the same bytes stay separate history
 entries. A map that was chosen by the bytes of the file, and the F8 view of its
-plugin, stay while you edit those bytes. If the plugin has no map for the edited file,
+plugin, stay while you edit those bytes. The selected banks and the mirror stay while
+that map applies, also when other extensions are loaded or unloaded. If the plugin has no map for the edited file,
 for example without the magic number of an ESP image, the file has no addresses until
 an edit or an undo makes it whole again. `analysis.select-bank`,
 `analysis.set-address-map` and
@@ -5205,15 +5206,20 @@ targets; JSON has the status by name, the operand spans, `delay_slot`
 (`always` or `conditional`) and `profile_from_header`. For IA-64 only the first
 row of a bundle has an address, `--address` can name a slot as in Code, and
 JSON has `bundle` with the `address` of the bundle, the `slot`, its `first_bit`
-and its number of `bits`. The
+and its number of `bits`. In an ELF or COFF object file the addresses are those of
+Code, and a target comes from the relocation of its instruction: a linked one
+replaces the number in the text, and a symbol of another file has no target and
+is the `external` field of the row in JSON. The
 last line says why decoding ended: the count, the end of the file, of the
 address space or of the map's range.
 
 `--references` lists what refers to that address instead, as the
 [reference list](#reference-search) of the editor does for the whole file or
 image: the file offset, the address, the bytes and the kind of up to `--count`
-places. The last line says whether the search reached the end of the file or
-the count, or what it could not check.
+places. In an object file, which has no addresses before it is linked, it takes a
+position instead of an address. The address of a reference in the data of an IA-64
+image is that of its bytes, not of a slot. The last line says whether the search
+reached the end of the file or the count, or what it could not check.
 
 `assembler[:ID]` assembles the instruction of `--assemble TEXT` with the
 assembler of the module, for the decoder `ID`, for example `assembler:avr`. It

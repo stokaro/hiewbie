@@ -64,6 +64,8 @@ const MAX_ENTRIES: u64 = 1 << 18;
 const CHUNK: usize = 240 * 200;
 /// `IMAGE_SCN_CNT_CODE` and `IMAGE_SCN_MEM_EXECUTE`.
 const COFF_CODE: u32 = 0x2000_0020;
+/// `S_ATTR_PURE_INSTRUCTIONS` and `S_ATTR_SOME_INSTRUCTIONS`.
+const MACHO_CODE: u32 = 0x8000_0400;
 const COFF_EXTERNAL: u8 = 2;
 const COFF_WEAK_EXTERNAL: u8 = 105;
 
@@ -73,6 +75,20 @@ pub(crate) enum ObjectLink {
     Target(BranchTarget),
     /// Another file has the symbol with this name.
     External(String),
+    Unknown,
+}
+
+/// What [`crate::Editor::link_instruction`] did to a branch.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BranchLink {
+    /// The bytes alone give the target, or there is none.
+    Stored,
+    /// The instruction now has the target inside the object file.
+    Linked,
+    /// Another file has the symbol with this name.
+    External(String),
+    /// The object file does not tell where the branch leads. Code marks such
+    /// a row with `X`.
     Unknown,
 }
 
@@ -131,6 +147,8 @@ enum Symbol {
 pub(crate) struct ObjectSection {
     revision: DocumentRevision,
     file: Range<u64>,
+    /// Whether the file says that the section has instructions.
+    code: bool,
     /// Sorted by site. `None` when the tables were not read in full.
     relocations: Option<Vec<Relocation>>,
     /// The section with the symbols of an ELF file.
@@ -318,6 +336,20 @@ impl Analysis {
             .map_or(0, |file| file.start)
     }
 
+    /// Whether the section table of an ELF or COFF object is longer than the
+    /// part that was read, so that code can be missing from a search.
+    pub(crate) fn omits_object_code(&self) -> bool {
+        let Some(image) = self.executable.as_ref() else {
+            return false;
+        };
+        match self.object_format() {
+            Some(ObjectFormat::Elf) => image.elf_sections().len() >= MAX_FORMAT_ENTRIES,
+            Some(ObjectFormat::Coff) => header_field(image, "COFF.NumberOfSections")
+                .is_some_and(|count| count > image.pe_sections().len() as u64),
+            Some(ObjectFormat::MachO) | None => false,
+        }
+    }
+
     /// Whether the bytes at `offset` belong to a section of code in an ELF or
     /// COFF object, and where that ends.
     pub(crate) fn object_code_run(&self, offset: u64, end: u64) -> (bool, u64) {
@@ -335,6 +367,12 @@ impl Analysis {
 }
 
 impl ObjectSection {
+    /// Whether branches of this section can have relocations that were not
+    /// read.
+    pub(crate) fn hides_relocations(&self) -> bool {
+        self.code && self.relocations.is_none()
+    }
+
     /// The relocation that changes the bytes in `span`.
     pub(crate) fn relocation_in(&self, span: Range<u64>) -> FieldRelocation {
         let Some(relocations) = &self.relocations else {
@@ -722,6 +760,7 @@ fn read_coff_section<S: ByteSource>(
     let mut found = ObjectSection {
         revision: document.revision()?,
         file,
+        code: image.pe_sections()[index].characteristics & COFF_CODE != 0,
         relocations: None,
         symbols: 0,
     };
@@ -825,6 +864,7 @@ fn read_elf_section<S: ByteSource>(
     let mut found = ObjectSection {
         revision: document.revision()?,
         file,
+        code: section.flags & SHF_EXECINSTR != 0,
         relocations: None,
         symbols: 0,
     };
@@ -950,6 +990,7 @@ fn read_macho_section<S: ByteSource>(
     let mut found = ObjectSection {
         revision: document.revision()?,
         file,
+        code: section.flags & MACHO_CODE != 0,
         relocations: None,
         symbols: 0,
     };
@@ -1109,8 +1150,14 @@ pub(super) fn retarget(instruction: &mut DecodedInstruction, target: BranchTarge
     } else {
         format!("{prefix}{address:0width$x}")
     };
+    replace_text(instruction, at, &new);
+}
+
+/// Put `new` in place of a part of the text and move the operands behind it.
+pub(super) fn replace_text(instruction: &mut DecodedInstruction, at: Range<usize>, new: &str) {
     let start = instruction.text[..at.start].chars().count();
-    let (before, after) = (written.len(), new.len());
+    let before = instruction.text[at.clone()].chars().count();
+    let after = new.chars().count();
     for span in &mut instruction.operand_spans {
         if span.end > start {
             span.end = span.end - before + after;
@@ -1119,7 +1166,7 @@ pub(super) fn retarget(instruction: &mut DecodedInstruction, target: BranchTarge
             span.start = span.start - before + after;
         }
     }
-    instruction.text.replace_range(at, &new);
+    instruction.text.replace_range(at, new);
 }
 
 #[cfg(test)]

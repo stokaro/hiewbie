@@ -8,7 +8,7 @@ use std::{
 
 use crate::address_map::{AddressMap, ContributedAddressSpace, MapChoice};
 use crate::analysis::{
-    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapOffsets, MapView,
+    Analysis, BranchLink, CodeWindow, Interpretation, Location, LocationKind, MapOffsets, MapView,
     PreparedAnalysis, RowEnd, analysis_error,
 };
 
@@ -1456,6 +1456,28 @@ impl<S: ByteSource> Editor<S> {
         let decoder = (states && target.kind.is_code())
             .then(|| self.analysis.contributed.state_decoder(name, target.odd))?;
         (decoder != name).then_some(decoder)
+    }
+
+    /// Whether the rows of Code are those of an ELF or COFF object, which
+    /// have file offsets in place of addresses.
+    #[must_use]
+    pub fn shows_object_file(&self) -> bool {
+        self.analysis.shows_object_file()
+    }
+
+    /// Give `instruction`, which the decoder `name` read from `bytes` at
+    /// `offset`, the text and the target of its row in Code. A relocation of
+    /// an object file can change the ones that the bytes hold. A target that
+    /// the file does not have goes away.
+    pub fn link_instruction(
+        &mut self,
+        name: crate::instructions::ContributedName,
+        place: (FileOffset, VirtualAddress),
+        bytes: &[u8],
+        instruction: &mut crate::instructions::ContributedInstruction,
+    ) -> Result<BranchLink, Error> {
+        self.analysis
+            .link_contributed(&mut self.document, name, place, bytes, instruction)
     }
 
     /// Why Code cannot decode a contributed architecture now: its extension
@@ -2986,6 +3008,12 @@ impl<S: ByteSource> Editor<S> {
         name: crate::instructions::ContributedName,
     ) -> Result<FileOffset, Error> {
         const LOOKBEHIND_ROWS: u64 = 8;
+        // A byte inside a row of a bundle or a record steps back from there.
+        let origin = match self.fixed_row(origin)? {
+            Some((_, Some(previous))) => return Ok(previous),
+            Some((start, None)) => start,
+            None => origin,
+        };
         // The bundle of the byte before has a known start.
         if let Some(before) = origin.get().checked_sub(1) {
             let start = self.bundle_start(FileOffset::new(before)).get();
@@ -3031,6 +3059,26 @@ impl<S: ByteSource> Editor<S> {
             }
         }
         Ok(FileOffset::new(previous))
+    }
+
+    /// The start of the row of a bundle or a record that holds `offset`, and
+    /// the row before it when the same bundle has one. `None` for a decoder
+    /// without either, whose rows can start anywhere.
+    fn fixed_row(
+        &mut self,
+        offset: FileOffset,
+    ) -> Result<Option<(FileOffset, Option<FileOffset>)>, Error> {
+        if !self.has_fixed_rows() {
+            return Ok(None);
+        }
+        let start = self.bundle_start(offset);
+        // The row of the next byte would start there.
+        let Some(next) = offset.get().checked_add(1).map(FileOffset::new) else {
+            return Ok(None);
+        };
+        let (offsets, _) = self.rows_before(start.get(), RowEnd::at(next), 2)?;
+        let mut last = offsets.into_iter().rev();
+        Ok(last.next().map(|row| (row, last.next())))
     }
 
     /// Return the last `count` row offsets decoded from `start` toward
@@ -6372,6 +6420,12 @@ impl<S: ByteSource> Editor<S> {
                 self.cursor = start;
             }
         }
+        // The row after the one with the cursor, not after the bytes from it.
+        if count > 0
+            && let Some((start, _)) = self.fixed_row(self.cursor)?
+        {
+            self.cursor = start;
+        }
         let file_view = !self.is_editing();
         for _ in 0..count.unsigned_abs() {
             let origin = scroll.map_or(self.cursor, |(start, _)| start);
@@ -6421,11 +6475,17 @@ impl<S: ByteSource> Editor<S> {
                 // Without a rendered HIEW x86 row or a known step, retain
                 // explicit byte/alignment movement.
                 self.analysis.walk.clear();
-                let step = self
-                    .decode_context()
-                    .mode
-                    .map_or(1, |mode| self.analysis.step_alignment(mode))
-                    as u64;
+                let mode = self.decode_context().mode;
+                let mut step = mode.map_or(1, |mode| self.analysis.step_alignment(mode)) as u64;
+                // A byte inside an AArch64 word steps back to its start.
+                if mode == Some(DecodeMode::Aarch64)
+                    && let Ok((address, _)) = self.analysis.address_at(origin)
+                {
+                    let place = address.get() - self.analysis.code_origin(address);
+                    if !place.is_multiple_of(step) {
+                        step = place % step;
+                    }
+                }
                 self.cursor = FileOffset::new(origin.get().saturating_sub(step));
             }
         }

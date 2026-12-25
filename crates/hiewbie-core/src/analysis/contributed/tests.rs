@@ -324,6 +324,46 @@ fn a_branch_inside_a_section_of_an_object_file_can_be_followed() {
 }
 
 #[test]
+fn a_search_in_an_object_file_counts_from_the_start_of_the_section() {
+    let section = |name, code| objects::Section {
+        name,
+        code,
+        relocated: &[],
+    };
+    let object = objects::Object {
+        machine: 0x7070,
+        wide: true,
+        big: false,
+        flags: 0,
+    };
+    // JP 045, CLS, CLS at an odd file offset.
+    let code = [0x10, 0x45, 0x00, 0xe0, 0x00, 0xe0];
+    let image = objects::elf_object(object, &[section("one", &[0]), section("two", &code)]);
+    let mut editor = object_editor(image, 0x41);
+    assert_eq!(
+        keys(&mut editor, 1),
+        [("JP 045".to_owned(), Some(1), false)]
+    );
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x45)))
+        .unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: None,
+        })
+        .unwrap();
+    while editor.step_reference_list(16).unwrap() == ReferenceListProgress::Scanning {}
+    let list = editor.reference_list().unwrap();
+    let hits: Vec<u64> = list
+        .hits()
+        .iter()
+        .map(|hit| hit.source.offset.get())
+        .collect();
+    assert_eq!(hits, [0x41]);
+}
+
+#[test]
 fn an_unreadable_relocation_table_leaves_the_branches_of_its_section_marked() {
     let mut image = object_file();
     // The size of the fourth section, the relocations of the first one.

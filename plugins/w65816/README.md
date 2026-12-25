@@ -67,15 +67,19 @@ LDX #$05 ; X8
 A row is the same whether you scroll to it, follow a branch or start a listing
 there. The decoder therefore has to find the instructions in front of the row in
 the bytes alone, also behind a table. It takes the sequence that looks most like
-code: `REP` and `SEP` with `#$10`, `#$20` or `#$30` count most, then the instructions that
-programs use a lot. It can be wrong: an operand with the bytes `C2 20` in the first
-instructions behind a jump looks like `REP #$20`.
+code: `REP` and `SEP` with `#$10`, `#$20` or `#$30` count most, then the instructions
+that programs use a lot. `BRK`, `COP`, `WDM` and addressing modes that programs hardly
+ever use count against a sequence, and all other instructions change nothing. Where no
+`REP` or `SEP` has set the flag of an immediate operand, both widths are tried.
+
+It can be wrong in the first few instructions behind a jump or a table. An operand with
+the bytes `C2 20` looks like `REP #$20` there, and a `REP` can be taken for data.
 
 The choice of these instructions was checked with the test programs of
 [PeterLemon/SNES](https://github.com/PeterLemon/SNES/tree/350b394e86ec5d62f600b5cbf64cdce3721bb6ef).
-A trace from the entry points gave the `REP` and `SEP` in front of 6,184 different
-immediate operands in 121 programs, and the decoder found the same flags for all of
-them. The programs are not in this repository.
+A trace from the entry points of the 164 program files gave 3,735 different immediate
+operands with their `REP` or `SEP` in the same run, and the decoder found the same flags
+for all of them. The programs are not in this repository.
 
 ## Rows
 

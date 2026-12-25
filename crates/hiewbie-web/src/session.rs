@@ -6400,9 +6400,9 @@ impl<S: ByteSource> Session<S> {
             .is_some_and(|range| overlaps_bytes(range, offset, len))
     }
 
-    /// The rows of Decode. The row of the cursor is the first one. During an
-    /// edit the page stays in place while the cursor is on it, so the result of
-    /// an edit remains visible.
+    /// The rows of Decode. The row of the cursor is the first one, or in the
+    /// first bundle. During an edit the page stays in place while the cursor is
+    /// on it, so the result of an edit remains visible.
     fn code_rows(&mut self) -> Result<Vec<CodeRow>, hiewbie_core::Error> {
         let cursor = self.editor.cursor();
         let contains = |row: &CodeRow| {
@@ -6423,7 +6423,9 @@ impl<S: ByteSource> Session<S> {
             }
         }
         if !rows.iter().any(contains) {
-            rows = self.editor.code_viewport(cursor, self.rows)?;
+            // The cursor can be at any byte of a bundle or a record.
+            let start = self.editor.bundle_start(cursor);
+            rows = self.editor.code_viewport(start, self.rows)?;
         }
         self.code_page = rows.iter().map(|row| row.offset.get()).collect();
         Ok(rows)
@@ -6563,7 +6565,7 @@ impl<S: ByteSource> Session<S> {
             .iter()
             .map(|row| {
                 let start = row.offset.get();
-                let style = if row.offset == current && !view.editing {
+                let style = if row.contains(current) && !view.editing {
                     Style::Selected
                 } else if self.block_overlaps(start, 1) {
                     Style::Marked
@@ -7405,6 +7407,124 @@ mod tests {
                 text.iter().any(|line| line.contains(expected)),
                 "{expected}: {text:#?}"
             );
+        }
+    }
+
+    /// The text of the first row of Decode and of the row of the cursor.
+    fn first_and_selected(session: &mut Session<MemorySource>) -> (String, String) {
+        let frame = session.frame();
+        let selected = frame.lines.iter().position(|line| {
+            line.iter()
+                .any(|cell| matches!(cell.style, Style::Selected))
+        });
+        let rows = decode_rows(&frame);
+        let selected = selected.unwrap_or_else(|| panic!("no row of the cursor: {rows:#?}"));
+        (rows[0].clone(), rows[selected].clone())
+    }
+
+    #[test]
+    fn browser_starts_decode_at_the_bundle_of_the_cursor() {
+        use super::isa_images as images;
+        const IA64: &[u8] = include_bytes!("../../../plugins/ia64/ia64.hxe");
+        const UP: &str = r#"{"action":"move","direction":-1,"row":true,"page":false}"#;
+        const DOWN: &str = r#"{"action":"move","direction":1,"row":true,"page":false}"#;
+        let image = images::pe(images::PE_IA64, true, &images::IA64);
+        let mut session = Session::new(MemorySource::new(image));
+        session.register_extension(IA64);
+        let bundle = images::PE_OFFSET + 0x10;
+        // The second instruction takes two slots.
+        let of = |byte: u64| if byte < 5 { "M ld8 r14" } else { "X movl r2" };
+        for byte in 0..16 {
+            request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+            session.request(Request::Goto {
+                input: format!("{:x}", bundle + byte),
+            });
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            let (first, selected) = first_and_selected(&mut session);
+            assert!(first.contains(".00401010:┌"), "{byte}: {first}");
+            assert!(selected.contains(of(byte)), "{byte}: {selected}");
+            assert_eq!(session.editor.cursor().get(), bundle + byte);
+
+            // Up and Down start from the row of the cursor.
+            request(&mut session, UP);
+            let (_, selected) = first_and_selected(&mut session);
+            let before = if byte < 5 { "I adds r12" } else { "M ld8 r14" };
+            assert!(selected.contains(before), "{byte}: {selected}");
+            request(&mut session, DOWN);
+            let (_, selected) = first_and_selected(&mut session);
+            assert!(selected.contains(of(byte)), "{byte}: {selected}");
+            assert_eq!(
+                session.editor.cursor().get(),
+                bundle + if byte < 5 { 0 } else { 5 }
+            );
+        }
+        // An address names a slot, and the movl has the last two.
+        session.request(Request::Goto {
+            input: ".401012".into(),
+        });
+        let (first, selected) = first_and_selected(&mut session);
+        assert!(first.contains(".00401010:┌"), "{first}");
+        assert!(selected.contains("X movl r2"), "{selected}");
+    }
+
+    #[test]
+    fn browser_starts_decode_at_the_record_of_the_cursor() {
+        const TABLE: &[u8] =
+            include_bytes!("../../../examples/plugins/opcode-table/opcode-table.hxe");
+        const UP: &str = r#"{"action":"move","direction":-1,"row":true,"page":false}"#;
+        let mut session = Session::new(MemorySource::new((0..0x40).collect()));
+        session.register_extension(TABLE);
+        let index = session.frame().extensions.len() - 1;
+        let table = b"name Wide\nrecord 4 big\nFF000000 00000000 nop\n";
+        session.set_extension_file(index, 0, table.to_vec());
+        // Record 0 is at the cursor.
+        let goto = |session: &mut Session<MemorySource>, offset: u64| {
+            session.request(Request::Goto {
+                input: format!("{offset:x}"),
+            });
+        };
+        goto(&mut session, 8);
+        request(
+            &mut session,
+            r#"{"action":"configure_decoder","decoder":"opcode-table.table"}"#,
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        for start in [0x14, 0x15, 0x17] {
+            goto(&mut session, start);
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            for row in [0x14, 0x10, 0xc, 8] {
+                let (first, selected) = first_and_selected(&mut session);
+                assert!(first.contains(&format!("{row:08X}: ")), "{first}");
+                assert_eq!(first, selected);
+                request(&mut session, UP);
+            }
+        }
+        // A switch from Hex keeps the byte and shows its record.
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        goto(&mut session, 0x1a);
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let (first, selected) = first_and_selected(&mut session);
+        assert!(first.contains("00000018: "), "{first}");
+        assert_eq!(first, selected);
+        assert_eq!(session.editor.cursor().get(), 0x1a);
+    }
+
+    #[test]
+    fn browser_steps_up_to_the_start_of_an_aarch64_word() {
+        const UP: &str = r#"{"action":"move","direction":-1,"row":true,"page":false}"#;
+        let words = [0x1f, 0x20, 0x03, 0xd5].repeat(12);
+        let mut session = Session::new(MemorySource::new(words));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"aarch64"}}"#,
+        );
+        session.request(Request::Goto { input: "15".into() });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        for offset in [0x14, 0x10, 0xc] {
+            request(&mut session, UP);
+            assert_eq!(session.editor.cursor().get(), offset);
+            assert!(first_and_selected(&mut session).0.contains("nop"));
         }
     }
 

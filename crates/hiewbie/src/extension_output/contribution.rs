@@ -26,7 +26,9 @@ use hiewbie_core::instructions::{
     MAX_BATCH_INSTRUCTIONS, MAX_DECODER_CONFIG_BYTES, RecordWindow, StaticTarget, valid_local_id,
 };
 use hiewbie_core::pixels::PixelGrid;
-use hiewbie_core::{Command, Editor, FileOffset, MAX_READ_BYTES, ReferenceListProgress, ViewMode};
+use hiewbie_core::{
+    BranchLink, Command, Editor, FileOffset, MAX_READ_BYTES, ReferenceListProgress, ViewMode,
+};
 use hiewbie_plugin::{
     Given, Plugin, PluginAddressMaps, PluginDecoders, Report, ViewSize, abi2, monotonic,
 };
@@ -573,6 +575,9 @@ struct InstructionRow {
     bundle: Option<BundleSlot>,
     operands: Vec<OperandRow>,
     targets: Vec<TargetRow>,
+    /// The symbol of another file that the branch of an object file needs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    external: Option<String>,
     #[serde(skip)]
     values: (u64, u64),
 }
@@ -808,18 +813,24 @@ fn enter_code(
         ));
     }
     let given = contribution.address.filter(|_| !contribution.positioned);
-    // An address of a bundle can name a slot, as in Code.
+    // An address of a bundle can name a slot, as in Code. A search is for the
+    // address itself, which can be one of data.
     let named = given.map(|address| match &architecture.bundle {
-        Some(bundle) => VirtualAddress::new(bundle.row_address(address.get())),
-        None => address,
+        Some(bundle) if !contribution.references => {
+            VirtualAddress::new(bundle.row_address(address.get()))
+        }
+        _ => address,
     });
     if let (Some(given), Some(named)) = (given, named) {
         // Goto reads the slot itself when Code uses this decoder.
         let slots = editor.bundle_layout().is_some();
         let address = if slots { given } else { named };
-        editor
-            .goto_expression(&format!(".{:X}", address.get()))
-            .map_err(|error| format!("--address {:X}: {error}", given.get()))?;
+        let moved = if slots && contribution.references {
+            editor.dispatch(Command::GotoVirtual(address))
+        } else {
+            editor.goto_expression(&format!(".{:X}", address.get()))
+        };
+        moved.map_err(|error| format!("--address {:X}: {error}", given.get()))?;
     }
     Ok(named)
 }
@@ -991,11 +1002,12 @@ fn decode(
         .count();
     let count = contribution.count.unwrap_or(DEFAULT_COUNT);
     let (instructions, references, end) = if contribution.references {
-        if !mapped {
+        // The rows of an ELF or COFF object have file offsets in Code too.
+        if !mapped && (contribution.address.is_some() || !editor.shows_object_file()) {
             return Err("--references needs an address that the file or its map has".into());
         }
         let chosen = contribution.profile.map(CpuProfile::Contributed);
-        let (rows, end) = references(editor, (architecture.name, chosen), address / unit, count)?;
+        let (rows, end) = references(editor, (architecture.name, chosen), address, count)?;
         (None, Some(rows), end)
     } else {
         // A position without an address in an image shows its file offset, as
@@ -1079,7 +1091,7 @@ fn decoder_file(
 }
 
 /// Search the file as the reference list of the editor does, for up to
-/// `count` places that refer to the cursor, which is at `address`.
+/// `count` places that refer to the cursor, which is at the byte `address`.
 fn references(
     editor: &mut Editor<FileSource>,
     (architecture, profile): (ContributedName, Option<CpuProfile>),
@@ -1098,6 +1110,13 @@ fn references(
             .dispatch(command)
             .map_err(|error| error.to_string())?;
     }
+    // The rows of an ELF or COFF object have file offsets, which count bytes.
+    let unit = if editor.shows_object_file() {
+        1
+    } else {
+        editor.address_unit()
+    };
+    let address = address / unit;
     let mut found = ReferenceRows {
         target: decimal(address),
         rows: Vec::new(),
@@ -1119,8 +1138,9 @@ fn references(
             .ok_or("the file changed while it was searched")?;
         for hit in list.hits() {
             let offset = hit.source.offset;
-            let address = editor.view_address(offset).0 / editor.address_unit();
-            let layout = editor.bundle_layout();
+            let address = editor.view_address(offset).0 / unit;
+            // Only an instruction has a slot. Data keeps its own address.
+            let layout = editor.bundle_layout().filter(|_| !hit.kind.is_data());
             let address = layout.map_or(address, |layout| layout.slot_address(address));
             found.rows.push(ReferenceRow {
                 offset: decimal(offset.get()),
@@ -1177,6 +1197,15 @@ fn decode_run(
     let endian = editor.decode_context().endian;
     let first = offset - context as u64;
     let origin = offset;
+    // An address that the options give to a position is not one of the file,
+    // so its relocations do not apply.
+    let linked = editor.view_address(FileOffset::new(offset)).0 == address;
+    // The rows of an ELF or COFF object have file offsets, which count bytes.
+    let unit = if linked && editor.shows_object_file() {
+        1
+    } else {
+        u64::from(architecture.unit)
+    };
     let mut rows = Vec::new();
     let end = loop {
         if rows.len() == count {
@@ -1239,23 +1268,37 @@ fn decode_run(
             format!("the decoder {} stopped: {rejection}", architecture.name)
         })?;
         let mut at = 0;
-        for instruction in batch {
+        for mut instruction in batch {
             // The decoder saw every byte that this instruction can have.
             if !boundary && at + longest > len {
                 break;
             }
             let next = at + instruction.length;
+            let place = (offset + at as u64, address + at as u64);
+            let mut external = None;
+            if linked {
+                let place = (FileOffset::new(place.0), VirtualAddress::new(place.1));
+                let link = editor
+                    .link_instruction(architecture.name, place, &bytes[at..next], &mut instruction)
+                    .map_err(|error| error.to_string())?;
+                if let BranchLink::External(symbol) = link {
+                    external = Some(symbol);
+                }
+            }
             let exchange = |target: &StaticTarget| {
                 let decoder = editor.exchange_decoder(architecture.name, target)?;
                 Some(decoder.to_string())
             };
-            rows.push(InstructionRow::new(
-                (offset + at as u64, address + at as u64),
-                &bytes[at..next],
-                instruction,
-                (architecture.bundle.as_ref(), u64::from(architecture.unit)),
-                exchange,
-            ));
+            rows.push(InstructionRow {
+                external,
+                ..InstructionRow::new(
+                    place,
+                    &bytes[at..next],
+                    instruction,
+                    (architecture.bundle.as_ref(), unit),
+                    exchange,
+                )
+            });
             at = next;
         }
         // The window ends inside the file and the address space, and the
@@ -1315,6 +1358,7 @@ impl InstructionRow {
                     value: target.address.get() / unit,
                 })
                 .collect(),
+            external: None,
             values: (offset, address),
         }
     }

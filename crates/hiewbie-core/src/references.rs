@@ -522,6 +522,8 @@ pub(crate) struct ReferenceScan {
     dos_segment: Option<u16>,
     /// The section of an object file that the last step read.
     object_section: Option<Arc<ObjectSection>>,
+    /// A section of code was searched without its relocations.
+    hidden_relocations: bool,
     thumb_context: Option<(InstructionWindow, VirtualAddress)>,
     thumb_it: Option<ThumbItState>,
     // A data hit can precede the next instruction start. Preserve that start
@@ -726,6 +728,7 @@ impl ReferenceScan {
             arm_code_targets: [None; 3],
             dos_segment,
             object_section: None,
+            hidden_relocations: false,
             thumb_context: None,
             thumb_it: None,
             next_code: next,
@@ -1032,6 +1035,7 @@ impl ReferenceScan {
             let object = analysis.object_section(document, start, known)?;
             self.object_section.clone_from(&object);
             let object = object.as_deref();
+            self.hidden_relocations |= object.is_some_and(ObjectSection::hides_relocations);
             let (advanced, hit) = if mapping.data.is_some()
                 || self.arm_mappings_incomplete && mapping.mode.is_none()
                 || code >= stop
@@ -1499,12 +1503,14 @@ impl ReferenceScan {
         ),
     ) -> Result<(usize, Option<InstructionReference>), Error> {
         let alignment = profile.mode.alignment() as u64;
+        // A section of an object file can start at any file offset.
+        let origin = analysis.code_origin(address);
         let mut at = 0;
         while at < limit && !probes.exhausted() {
             let Some(ip) = address.get().checked_add(at as u64) else {
                 return Ok((limit, None));
             };
-            let misalignment = ip % alignment;
+            let misalignment = (ip - origin) % alignment;
             if !self.bytewise && misalignment != 0 {
                 at += (alignment - misalignment) as usize;
                 self.thumb_it = None;
@@ -1634,6 +1640,11 @@ impl ReferenceScan {
             let relocations_incomplete = match (self.netware_file_target, &image.netware) {
                 (Some(target), Some(module)) => {
                     module.file_references_incomplete(target, image.pointer_relocations_incomplete)
+                }
+                // The branches of an object file use the tables of their
+                // sections, not the inventory of the whole file.
+                _ if analysis.has_object_links() => {
+                    self.hidden_relocations || analysis.omits_object_code()
                 }
                 _ => image.pointer_relocations_incomplete,
             };
