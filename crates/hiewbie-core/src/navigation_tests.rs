@@ -696,13 +696,14 @@ fn navigation_return_ignores_stale_reference_hits_after_an_edit() {
     editor.dispatch(Command::BeginEdit).unwrap();
     editor.dispatch(Command::WriteByte(0xcc)).unwrap();
     editor.dispatch(Command::DiscardEdit).unwrap();
-    assert_eq!(editor.cursor(), offset(2));
+    // The edit began at the hit.
+    assert_eq!(editor.cursor(), offset(1));
     assert_eq!(
         editor.dispatch(Command::ReturnNavigation).unwrap(),
         Effect::None
     );
     assert!(editor.dispatch(Command::ReturnBranch).is_err());
-    assert_eq!(editor.cursor(), offset(2));
+    assert_eq!(editor.cursor(), offset(1));
 }
 
 #[test]

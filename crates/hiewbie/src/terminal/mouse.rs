@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::time::{Duration, Instant};
 
-use hiewbie_core::{ByteSource, FileOffset, ViewMode, formats::FileRange};
+use hiewbie_core::{ByteSource, FileOffset, RowKey, ViewMode, formats::FileRange};
 use ratatui::crossterm::event::{
     Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -714,7 +714,13 @@ impl<S: ByteSource> Ui<S> {
             .adjacent_instruction(self.editor.cursor(), forward)
         {
             self.show_hex_message = false;
-            return self.go_to_code_row(target, inside, if forward { 1 } else { -1 });
+            let (key, rows) = if forward {
+                (RowKey::Down, 1)
+            } else {
+                (RowKey::Up, -1)
+            };
+            let result = self.go_to_code_row(key, target, inside, rows);
+            return self.report(result);
         }
 
         let key = if forward { KeyCode::Down } else { KeyCode::Up };

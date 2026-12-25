@@ -61,7 +61,10 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     Command::Goto(offset)
                 };
+            // The change of the view implies the way back too.
+            let recording = self.editor.pause_recording();
             let _ = self.editor.dispatch(navigation);
+            self.editor.resume_recording(recording, &[]);
         }
         let cursor = self.editor.cursor();
         let reference_cursor = self.mode_viewports.reference_cursor.take();

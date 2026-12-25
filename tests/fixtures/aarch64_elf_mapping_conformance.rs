@@ -382,7 +382,9 @@ pub(super) fn check_mapping_changes() -> usize {
             changed.code_rows(1).unwrap()[0].instruction.status,
             DecodeStatus::Data
         );
+        // The cursor returns to the byte where the edit began.
         changed.dispatch(Command::DiscardEdit).unwrap();
+        go(&mut changed, DATA);
         changed
             .dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)))
             .unwrap();

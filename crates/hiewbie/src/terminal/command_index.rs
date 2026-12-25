@@ -339,7 +339,7 @@ impl<S: ByteSource> Ui<S> {
             .is_some_and(|block| !block.is_marking);
         match id {
             // The editor argument is checked when the command runs.
-            "edit.open-integer" | "edit.write-integer" => {
+            "edit.open-integer" | "edit.write-integer" | "edit.put-integer" => {
                 self.integer_edit_unavailable(hiewbie_core::IntegerEditor::ByteBits)
             }
             // F3 asks about the earlier edit first.
@@ -522,6 +522,7 @@ impl<S: ByteSource> Ui<S> {
                     | Command::RestorePreviousByte
                     | Command::OpenIntegerEdit(_)
                     | Command::WriteInteger { .. }
+                    | Command::PutInteger { .. }
                     | Command::ExportScreen
                     | Command::OpenCalculator
                     | Command::ViewControl(ViewControl::Help | ViewControl::Insert)

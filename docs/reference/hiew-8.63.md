@@ -2938,6 +2938,33 @@ and two visible rows. A different start in a repeated pattern can give
 a different valid instruction stream. Use `/` to resynchronize at a chosen
 byte.
 
+### Pages in Decode
+
+For [#1554](https://github.com/stokaro/hiewbie/issues/1554), registered HIEW
+8.63 paged through two raw files in x86-16 at 80×25, which shows 23 rows. The
+first file holds 400 copies of `55 8B EC B8 01 02 03 04 5D C3`. The second
+holds 4,096 bytes of Python's `random.Random(1479).randrange(256)`. F5 with
+`50A` opened the first row of each table. Offsets are hexadecimal.
+
+| File | Top | Page Up | Page Up | Page Up | Page Down |
+| --- | --- | --- | --- | --- | --- |
+| Copies | 4F7 | 4D1, cursor 4F6 | 4AC, cursor 4CF | 486, cursor 4A9 | 4AC, cursor 4AC |
+| Random | 4EF | 4B8, cursor 4EC | 480, cursor 4B4 | 450, cursor 47E | 480, cursor 480 |
+
+Page Up shows the 23 whole rows that end right before the old first row and
+selects the last of them. The row of the cursor makes no difference. With less
+than a page above, the first page of the file appears with the cursor on its
+last row: 26 and 38 from the tops 1D and 16. From the first page, Page Up
+selects offset 0.
+
+Page Down starts with the row after the screen and selects it. When the last
+page is on the screen, the top stays and the cursor goes to the last row, F9F
+and FFF.
+
+The [native test](../../crates/hiewbie/src/terminal/macros_tests.rs)
+`page_up_in_decode_shows_the_page_above_the_window_like_hiew` and the core test
+`a_page_of_decode_ends_before_the_window_like_hiew` repeat both tables.
+
 ### x86 reference search
 
 On a generated raw x86-32 file, F6 searched from the beginning for the address

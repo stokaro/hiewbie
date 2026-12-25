@@ -29,6 +29,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `edit.nop-instruction` | None | Replace the selected instruction with aligned NOPs in Code edit with no block |
 | `edit.open-integer` | Byte/Word/Dword bits or Dword/Qword value | Read the exact field using the native Hex editor default of little endian |
 | `edit.write-integer` | File offset, width, byte order, and value bits | Write the checked field as one command without moving the cursor |
+| `edit.put-integer` | Width, byte order, and value bits | Overwrite the integer at the cursor as one command and move behind it |
 | `edit.restore-byte` | None | Restore the source byte in place or retract a final byte typed at Hex EOF |
 | `edit.restore-hex-word` | Booleans `odd` and `previous` | Restore the current or previous Hex character as one edit |
 | `edit.restore-previous-byte` | None | Restore the preceding source byte and move there; no-op at offset zero |
@@ -52,6 +53,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.rows` | Signed `i64` rows, row width in bytes | Move by rows and keep the column. The movement stops at the last row that has the column |
 | `navigate.row-start` | Row width, phase | Select the first byte of the row. A row starts at the phase plus a multiple of the width |
 | `navigate.row-end` | Row width, phase, end of file | Select the last byte of the row. In an edit of a short last row, `eof` selects the position after the file |
+| `navigate.screen` | Key, signed `i32` rows, optional row width, bytes from the start of the instruction | A movement key together with what it did in its window. A macro slot presses the key again; any other playback moves by the rows |
 | `navigate.text-rows` | Signed `i64` rows | Move by rows of the Text view, with the width and the encoding of the frontend |
 | `navigate.copy-address` | None | Ask the frontend to copy the current displayed address |
 | `navigate.hex-eof` | None | Select the empty position immediately after the last byte in Hex |
@@ -485,10 +487,20 @@ low digit, before a recording starts or stops.
 
 A movement key is recorded as a movement: rows, pages, the start or the end of
 a row, or instructions. Playback repeats it from its own cursor. Goto, the ends
-of the file and a click with the mouse are recorded with their offset. A page
-of Hex or Text has the number of rows that the window had during the recording.
-In Text, a row is a row of the window that plays the recording; headless replay
-takes a window of 80 columns with the default settings.
+of the file and a click with the mouse are recorded with their offset. Other
+keys record no offset: the integer editor writes at the cursor, and the way
+from Text back to Hex or Decode is recorded as the change of the view.
+
+What Page Up, Page Down, and in Decode also Up, Down, Home and End do depends on
+the window. The recording holds the key and the number of rows that it moved. A
+slot presses the key again in its window, so Page Down turns a page from
+every row of the screen. `--macro`, `--replay-commands` and the browser start
+where the recording did and move by the recorded rows. In Text, a row is a row
+of the window that plays the recording; headless replay takes a window of 80
+columns with the default settings.
+
+A playback stops at the first command that fails, such as a movement in Text
+whose next row cannot be read. No later command runs.
 
 Completed block fills and transfers record their accepted arguments. Finish the
 recording before saving the binary or switching files.
@@ -516,7 +528,8 @@ empty one they show the same message, which the next key closes. As in HIEW
 8.63, a slot plays at the cursor in the current mode and context, also in an
 edit: the
 recorded starting mode, offset and file sample are not applied or checked
-([MAC-05](ux-deviations.md#mac-05)). Ctrl+7 plays slot 7 in the Windows console and with the kitty
+([MAC-05](ux-deviations.md#mac-05)). While an inserted byte has only its first
+digit, a slot does not play and the digit stays. Ctrl+7 plays slot 7 in the Windows console and with the kitty
 keyboard protocol. Legacy terminals send Ctrl+7 and Ctrl+/ as the same control
 byte, so there Ctrl+7 opens Help and Enter in the list plays slot 7. Ctrl+2,
 Ctrl+3 and Ctrl+8 also arrive only from terminals that report modified digits. Ctrl+Period in the list starts or stops recording and keeps
@@ -566,12 +579,20 @@ It also carries an allowlisted setup sequence for an explicit universal image,
 raw or DOS COM interpretation, raw base, architecture, CPU profile and ARM revision
 overrides, instruction endian, display base, and file-offset presentation.
 Playback resolves the complete sequence and checks the target before applying
-any setup command. A recording cannot start from a transient symbol-selected
-decoder or DOS branch segment; return from that context first. A recording that
-starts in an edit or with a marked block has no starting state, so play it from
-a slot: outside of an edit its first change fails. Changes outside
-the sampled ranges may still match. Prior bookmarks, navigation/search history,
-and open panels remain session state. A portable workflow must create any such
+any setup command. A marked block and the insert mode of a view belong to the
+starting state too. A recording cannot start from a transient symbol-selected
+decoder or DOS branch segment; return from that context first.
+
+Some starts cannot be set up again: an edit, a block with only its first end
+marked, and a decoder that needs a file from the user. The recording says so in
+`slot_only`, and only a slot plays it. `--macro`, `--replay-commands` and the
+browser refuse it and give the reason. The file that a decoder needs has no
+command: when you give one while recording, no macro is stored. A slot refuses
+to select such a decoder, or to start in it, until it has its file. A slot
+checks neither the file nor its length.
+
+Changes outside the sampled ranges may still match. Prior bookmarks,
+navigation/search history, and open panels remain session state. A portable workflow must create any such
 state before consuming it.
 
 Portable recordings have no placeholders or implicit parameters: they store

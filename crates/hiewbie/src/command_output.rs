@@ -7,7 +7,7 @@ use hiewbie::file::FileSource;
 use hiewbie_core::{
     COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandInfo, CommandScript, Document, Editor,
     Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, PlaybackStart, ReferenceList,
-    ReferenceListProgress, ScriptPlayback, ScriptStep,
+    ReferenceListProgress, ScriptPlayback, ScriptStep, TextEntry,
 };
 use serde::Serialize;
 
@@ -219,12 +219,14 @@ pub(super) fn replay_editor(
             .map_err(|error| error.to_string())?;
     }
     let mut playback = ScriptPlayback::new(commands);
+    let mut text_entry = TextEntry::default();
     loop {
         let command = match playback.step(&mut editor)? {
             ScriptStep::Advance(command) => command,
             ScriptStep::Pending => continue,
             ScriptStep::Finished => break,
         };
+        let before = (editor.mode(), editor.cursor());
         let effect = match command {
             Command::TransferBlock {
                 transfer,
@@ -235,6 +237,14 @@ pub(super) fn replay_editor(
             _ => editor.dispatch(command),
         }
         .map_err(|error| playback.error(error))?;
+        text_entry
+            .follow(
+                &mut editor,
+                before,
+                command,
+                crate::terminal::text_row_start,
+            )
+            .map_err(|error| playback.error(error))?;
         if let Effect::MoveTextRows(rows) = effect {
             crate::terminal::move_text_rows(&mut editor, rows)
                 .map_err(|error| playback.error(error))?;

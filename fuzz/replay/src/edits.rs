@@ -12,6 +12,8 @@ struct Model {
     redo: Vec<Vec<u8>>,
     cursor: usize,
     editing: bool,
+    /// Where a Hex or Decode edit began. Discarding it returns there.
+    edit_start: Option<usize>,
     read_only: bool,
     generation: u64,
     mode: ViewMode,
@@ -47,6 +49,7 @@ impl Model {
                 if !self.editing {
                     self.discard();
                     self.editing = true;
+                    self.edit_start = (self.mode != ViewMode::Text).then_some(self.cursor);
                 }
             }
             Command::DiscardEdit => {
@@ -54,6 +57,11 @@ impl Model {
                     self.discard();
                     self.editing = false;
                     self.cursor = self.cursor.min(self.last_byte());
+                    if let Some(start) = self.edit_start.take()
+                        && self.mode != ViewMode::Text
+                    {
+                        self.cursor = start;
+                    }
                 }
             }
             Command::WriteByte(_)
@@ -189,6 +197,7 @@ pub(crate) fn check(data: &[u8]) {
         redo: Vec::new(),
         cursor: 0,
         editing: false,
+        edit_start: None,
         read_only,
         generation: 0,
         mode: ViewMode::Hex,
@@ -245,6 +254,7 @@ pub(crate) fn check(data: &[u8]) {
             model.undo.clear();
             model.redo.clear();
             model.editing = false;
+            model.edit_start = None;
             model.cursor = model.cursor.min(model.last_byte());
             model.generation += 1;
             model.verify(&mut editor);

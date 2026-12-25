@@ -112,11 +112,10 @@ use hiewbie::file::{
 use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
 use hiewbie_core::calculator::is_address_text;
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
-use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{
     BlockBoundary, BlockPattern, BlockPlacement, BlockTransfer, BookmarkCommand, BookmarkViewport,
     ByteSource, Command, CursorOffsetTarget, Document, Editor, Effect, FileNavigation, FileOffset,
-    HeaderFieldTarget, ViewControl, ViewMode,
+    HeaderFieldTarget, RowKey, ViewControl, ViewMode,
 };
 use ratatui::Terminal;
 use ratatui::backend::Backend;
@@ -146,7 +145,7 @@ pub(crate) use restore_offer::RestoreOffer;
 use save::{CompletedWrite, DeferredInputs, FileWrite, SaveDestination, SaveDisplay};
 use screen_export::{ScreenKey, ScreenPrompt};
 use search::SearchDialog;
-pub(crate) use text_view::move_text_rows;
+pub(crate) use text_view::{move_text_rows, text_row_start};
 
 pub(crate) fn printable(byte: u8) -> char {
     if (b' '..=b'~').contains(&byte) {
@@ -2299,7 +2298,7 @@ struct Ui<S: ByteSource> {
     top: u64,
     hex_unaligned: bool,
     mode_viewports: mode_view::ModeViewports,
-    binary_edit_origin: Option<(FileOffset, u64, Option<DecodeMode>)>,
+    binary_edit_top: Option<u64>,
     bytes_per_row: usize,
     profile_layout: crate::settings::Layout,
     // F1, End, Space in Hex changes only the byte limit for this session.
@@ -2484,7 +2483,7 @@ impl<S: ByteSource> Ui<S> {
             top: 0,
             hex_unaligned: false,
             mode_viewports: mode_view::ModeViewports::default(),
-            binary_edit_origin: None,
+            binary_edit_top: None,
             bytes_per_row: 16,
             profile_layout: crate::settings::Layout::default(),
             hex_rows: hex_view::HexRows::from_layout(crate::settings::Layout::default()),
@@ -2683,6 +2682,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::Move(_)
                 | Command::Goto(_)
                 | Command::MoveRows { .. }
+                | Command::MoveOnScreen { .. }
                 | Command::GotoRowStart { .. }
                 | Command::GotoRowEnd { .. }
                 | Command::GotoHexEof
@@ -2698,6 +2698,7 @@ impl<S: ByteSource> Ui<S> {
                 | Command::OpenAssembly
                 | Command::OpenIntegerEdit(_)
                 | Command::WriteInteger { .. }
+                | Command::PutInteger { .. }
                 | Command::WriteByte(_)
                 | Command::XorPattern { .. }
                 | Command::NopInstruction
@@ -2822,8 +2823,10 @@ impl<S: ByteSource> Ui<S> {
                         low && self.editor.cursor().get() < self.editor.document().len();
                     self.hint("XOR applied. F9 saves. Esc discards.");
                 }
-                if matches!(command, Command::WriteInteger { .. })
-                    && self.editor.document().generation() != previous_generation
+                if matches!(
+                    command,
+                    Command::WriteInteger { .. } | Command::PutInteger { .. }
+                ) && self.editor.document().generation() != previous_generation
                 {
                     self.clear_hex_entry();
                     self.hint("Integer edit applied; F9 saves; Esc discards");
@@ -2875,7 +2878,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Effect::MoveTextRows(rows) => {
-                self.move_text_rows(rows);
+                self.move_text_rows(rows)?;
                 UiAction::Continue
             }
             Effect::BrowseFiles => UiAction::BrowseFiles,
@@ -3714,57 +3717,12 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Right if self.editor.mode() == ViewMode::Hex => self.move_hex_byte(true),
             KeyCode::Left => self.dispatch(Command::Move(-1)),
             KeyCode::Right => self.dispatch(Command::Move(1)),
-            KeyCode::Up if self.code_navigation() => self.dispatch(Command::MoveCode(-1)),
-            KeyCode::Down if self.code_navigation() => self.dispatch(Command::MoveCode(1)),
-            KeyCode::PageUp if self.code_navigation() => self.page_code(false),
-            KeyCode::PageDown if self.code_navigation() => self.page_code(true),
-            // The keys do nothing in HIEW 8.63 (DEC-16).
-            KeyCode::Home | KeyCode::End if self.code_navigation() => {
-                let selected = self.code_viewport.selected_line as i32;
-                let inside = self.code_viewport.inside;
-                match self.code_viewport.ends {
-                    Some((first, _)) if key.code == KeyCode::Home => {
-                        self.go_to_code_row(first, inside, -selected)
-                    }
-                    Some((_, last)) => {
-                        let last_line = self.code_viewport.rows.saturating_sub(1) as i32;
-                        self.go_to_code_row(last, inside, last_line - selected)
-                    }
-                    None => UiAction::Continue,
-                }
-            }
-            KeyCode::Up if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() => {
-                self.move_code_edit_row(false)
-            }
-            KeyCode::Down
-                if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() =>
-            {
-                self.move_code_edit_row(true)
-            }
-            KeyCode::PageUp | KeyCode::PageDown | KeyCode::Home | KeyCode::End
-                if self.editor.mode() == ViewMode::Code && self.hex_digit_navigation() =>
-            {
-                UiAction::Continue
-            }
-            KeyCode::Up if self.editor.mode() == ViewMode::Hex => self.move_hex_row(false),
-            KeyCode::Down if self.editor.mode() == ViewMode::Hex => self.move_hex_row(true),
-            KeyCode::Home if self.editor.mode() == ViewMode::Hex => self.hex_row_edge(false),
-            KeyCode::End if self.editor.mode() == ViewMode::Hex => self.hex_row_edge(true),
-            KeyCode::Up => self.dispatch(Command::Move(-(self.bytes_per_row as i64))),
-            KeyCode::Down => self.dispatch(Command::Move(self.bytes_per_row as i64)),
-            KeyCode::PageUp if self.editor.mode() == ViewMode::Hex => self.page_hex(false),
-            KeyCode::PageDown if self.editor.mode() == ViewMode::Hex => self.page_hex(true),
-            KeyCode::PageUp => self.dispatch(Command::Move(-self.page_step())),
-            KeyCode::PageDown => self.dispatch(Command::Move(self.page_step())),
-            KeyCode::Home => self.dispatch(Command::GotoRowStart {
-                width: self.row_width(),
-                phase: self.row_phase(),
-            }),
-            KeyCode::End => self.dispatch(Command::GotoRowEnd {
-                width: self.row_width(),
-                phase: self.row_phase(),
-                eof: false,
-            }),
+            KeyCode::Up => self.press_row_key(RowKey::Up),
+            KeyCode::Down => self.press_row_key(RowKey::Down),
+            KeyCode::PageUp => self.press_row_key(RowKey::PageUp),
+            KeyCode::PageDown => self.press_row_key(RowKey::PageDown),
+            KeyCode::Home => self.press_row_key(RowKey::FirstRow),
+            KeyCode::End => self.press_row_key(RowKey::LastRow),
             _ if self.editor.is_editing() => self.edit_key(key.code),
             _ => self.view_key(key.code),
         }
@@ -3886,42 +3844,65 @@ impl<S: ByteSource> Ui<S> {
         (self.visible_rows.max(1) * self.bytes_per_row) as i64
     }
 
-    fn page_code(&mut self, forward: bool) -> UiAction {
-        let selected = self.code_viewport.selected_line.min(self.visible_rows - 1) as i32;
-        let page = self.visible_rows as i32;
-        if forward {
-            let origin = self.editor.cursor();
-            let action = self.dispatch(Command::MoveCode(page - selected));
-            if self.editor.cursor() != origin
-                && self.code_viewport.end < self.editor.document().len()
-            {
-                self.top = self.editor.cursor().get();
-            }
-            return action;
+    fn press_row_key(&mut self, key: RowKey) -> UiAction {
+        let result = self.row_key(key);
+        self.report(result)
+    }
+
+    /// Finish a key that can fail.
+    fn report(&mut self, result: Result<(), hiewbie_core::Error>) -> UiAction {
+        if let Err(error) = result {
+            self.notice(error.to_string());
         }
-        if selected > 0 {
-            self.dispatch(Command::MoveCode(-selected));
-        }
-        let origin = self.editor.cursor();
-        if origin.get() == 0 {
-            self.top = 0;
-            return UiAction::Continue;
-        }
-        let recording = self.editor.pause_recording();
-        self.dispatch(Command::MoveCode(-page));
-        let top = self.editor.cursor();
-        self.top = top.get();
-        // Page Up lands at the end of the preceding page. Retain the
-        // preceding page's origin while walking back to its last full row.
-        self.dispatch(Command::MoveCode(page - 1));
-        let steps = [Command::MoveCode(-page), Command::MoveCode(page - 1)];
-        let mut steps = steps.as_slice();
-        if self.editor.cursor() >= origin {
-            self.goto_on_screen(top);
-            steps = &steps[..1];
-        }
-        self.editor.resume_recording(recording, steps);
         UiAction::Continue
+    }
+
+    /// Do what the key does on this screen. A macro in a slot presses the key
+    /// again, and an error has to stop it.
+    fn row_key(&mut self, key: RowKey) -> Result<(), hiewbie_core::Error> {
+        if self.text_navigation() {
+            return self.text_row_key(key);
+        }
+        let forward = matches!(key, RowKey::Down | RowKey::PageDown | RowKey::LastRow);
+        match (self.editor.mode(), key) {
+            (ViewMode::Code, _) if self.hex_digit_navigation() => match key {
+                RowKey::Up | RowKey::Down => self.move_code_edit_row(forward),
+                _ => Ok(()),
+            },
+            (ViewMode::Code, _) if self.code_navigation() => match key {
+                RowKey::Up | RowKey::Down => self.move_code_row(forward),
+                RowKey::PageUp => self.page_code_up(),
+                RowKey::PageDown => self.page_code_down(),
+                // The keys do nothing in HIEW 8.63 (DEC-16).
+                RowKey::FirstRow | RowKey::LastRow => self.go_to_code_edge(forward),
+            },
+            (ViewMode::Hex, RowKey::Up | RowKey::Down) => self.move_hex_row(forward),
+            (ViewMode::Hex, RowKey::PageUp | RowKey::PageDown) => self.page_hex(forward),
+            (ViewMode::Hex, RowKey::FirstRow | RowKey::LastRow) => self.hex_row_edge(forward),
+            (_, RowKey::Up | RowKey::Down) => {
+                let row = self.bytes_per_row as i64;
+                self.dispatch_checked(Command::Move(if forward { row } else { -row }))
+                    .map(drop)
+            }
+            (_, RowKey::PageUp | RowKey::PageDown) => {
+                let page = self.page_step();
+                self.dispatch_checked(Command::Move(if forward { page } else { -page }))
+                    .map(drop)
+            }
+            (_, RowKey::FirstRow) => self
+                .dispatch_checked(Command::GotoRowStart {
+                    width: self.row_width(),
+                    phase: self.row_phase(),
+                })
+                .map(drop),
+            (_, RowKey::LastRow) => self
+                .dispatch_checked(Command::GotoRowEnd {
+                    width: self.row_width(),
+                    phase: self.row_phase(),
+                    eof: false,
+                })
+                .map(drop),
+        }
     }
 
     fn code_navigation(&self) -> bool {
@@ -3931,16 +3912,10 @@ impl<S: ByteSource> Ui<S> {
     fn cancel_or_exit(&mut self) -> UiAction {
         if self.editor.is_editing() {
             let action = self.dispatch(Command::DiscardEdit);
-            if let Some((offset, top, listing)) = self.binary_edit_origin.take() {
-                let hex = self.editor.mode() == ViewMode::Hex;
-                if hex && offset.get() == self.editor.document().len() {
-                    self.dispatch(Command::GotoHexEof);
-                } else {
-                    self.dispatch(Command::Goto(offset));
-                    self.editor.keep_listing_mode(listing);
-                }
+            // The command has put the cursor back.
+            if let Some(top) = self.binary_edit_top.take() {
                 self.top = top;
-                self.hex_unaligned = hex;
+                self.hex_unaligned = self.editor.mode() == ViewMode::Hex;
             }
             self.hint("Pending edits discarded; viewing original bytes. Esc quits");
             action
@@ -3976,9 +3951,9 @@ impl<S: ByteSource> Ui<S> {
         if self.editor.mode() == ViewMode::Text && !self.editor.is_editing() {
             self.prepare_text_options();
         }
-        let binary_origin = (matches!(self.editor.mode(), ViewMode::Hex | ViewMode::Code)
+        let binary_top = (matches!(self.editor.mode(), ViewMode::Hex | ViewMode::Code)
             && !self.editor.is_editing())
-        .then(|| (self.editor.cursor(), self.top, self.editor.listing_mode()));
+        .then_some(self.top);
         self.entry_column = match self.editor.mode() {
             ViewMode::Hex | ViewMode::Code => EntryColumn::Hex,
             ViewMode::Text => EntryColumn::Ascii,
@@ -3988,8 +3963,8 @@ impl<S: ByteSource> Ui<S> {
         self.hint("Editing: F9 saves; Esc discards; F3 restores byte; Backspace restores previous");
         let action = self.dispatch(Command::BeginEdit);
         if self.editor.is_editing() {
-            if binary_origin.is_some() {
-                self.binary_edit_origin = binary_origin;
+            if binary_top.is_some() {
+                self.binary_edit_top = binary_top;
             }
             if matches!(self.file_access, FileAccess::Read) {
                 self.file_access = FileAccess::Write;

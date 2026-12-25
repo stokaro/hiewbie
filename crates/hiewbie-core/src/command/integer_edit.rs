@@ -197,6 +197,26 @@ impl<S: ByteSource> Editor<S> {
         self.document
             .overwrite(target.offset, &bytes[start..start + width])
     }
+
+    pub(super) fn put_integer(
+        &mut self,
+        width: IntegerWidth,
+        order: Endian,
+        value: u64,
+    ) -> Result<(), Error> {
+        let offset = self.cursor;
+        self.write_integer(
+            IntegerTarget {
+                offset,
+                width,
+                order,
+            },
+            value,
+        )?;
+        // Behind the last byte is the empty cell of an edit.
+        self.go_to_cell(offset.get() + width.bytes() as u64);
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -410,5 +430,40 @@ mod tests {
             readonly.dispatch(Command::OpenIntegerEdit(IntegerEditor::ByteBits)),
             Err(Error::ReadOnly)
         ));
+    }
+
+    #[test]
+    fn a_put_integer_leaves_the_cursor_behind_it() {
+        let mut editor = Editor::new(Document::new(MemorySource::new(vec![0; 6])), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Hex))
+            .unwrap();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        for (width, order, value) in [
+            (IntegerWidth::Word, Endian::Big, 0x0102),
+            (IntegerWidth::Dword, Endian::Little, 0x0304_0506),
+        ] {
+            let command = Command::PutInteger {
+                width,
+                order,
+                value,
+            };
+            editor.dispatch(command).unwrap();
+        }
+        // The empty cell after the file.
+        assert_eq!(editor.cursor().get(), 6);
+        let mut bytes = [0; 6];
+        editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, [1, 2, 6, 5, 4, 3]);
+        let past = Command::PutInteger {
+            width: IntegerWidth::Byte,
+            order: Endian::Little,
+            value: 1,
+        };
+        assert!(editor.dispatch(past).is_err());
+        assert_eq!(editor.cursor().get(), 6);
     }
 }

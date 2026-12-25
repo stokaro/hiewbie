@@ -71,7 +71,7 @@ def materialize(directory: Path) -> list[dict]:
     ], 16, 3, saved=b"ABCDEFGHIJKLMNOM")
     recording("discard", "UX-EDIT-02", [
         edit, goto(1), write_byte(88), goto(34), write_byte(89), command("edit.discard"),
-    ], 35, 3, source=original * 3)
+    ], 0, 3, source=original * 3)
     recording("history", "UX-EDIT-03", [
         edit, goto(1), write_byte(88), goto(34), write_byte(89), command("edit.undo"), command("edit.redo"),
     ], 35, 4, source=original * 3, saved=b"AXCDEFGHIJKLMNOP" + original + b"ABYDEFGHIJKLMNOP")

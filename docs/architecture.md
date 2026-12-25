@@ -1162,6 +1162,12 @@ background edits. The initial state contains only allowlisted semantic setup
 commands: image selection, raw or DOS interpretation, raw base, decoder and
 endian overrides, and address presentation, followed by mode and position.
 Transient symbol-selected and DOS branch decoder state cannot start a recording.
+An edit, an open block mark and a decoder with a file from the user cannot be
+set up by commands. A recording that starts there carries the reason in
+`slot_only` and plays only from a macro slot, at the cursor.
+A key that depends on the window is recorded as `navigate.screen` with the key
+and its movement in rows. The terminal presses the key again when a slot plays;
+every playback from the recorded start moves by the rows.
 Replay resolves the complete setup and command sequence and validates the
 recorded source sample before applying any setup command. It then dispatches
 through the editor and retains completed steps in the ordinary edit transaction.

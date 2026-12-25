@@ -34,9 +34,10 @@ use hiewbie_core::{
     CursorOffsetTarget, Document, DocumentRevision, Editor, Effect, EncodedCharacter, FileOffset,
     HexSearchPattern, InstructionSearchStep, IntegerTarget, IntegerWidth, LiteralReplacement,
     MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage, PeChecksumProgress,
-    PeChecksumProposal, PeChecksumRun, ReferenceDomain, ReferenceList, ReferenceListProgress,
-    ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection, SearchProgress,
-    SearchRepeat, SearchRequest, SearchStream, ViewMode, resolve_command,
+    PeChecksumProposal, PeChecksumRun, PlaybackStart, ReferenceDomain, ReferenceList,
+    ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
+    SearchProgress, SearchRepeat, SearchRequest, SearchStream, TextEntry, ViewMode,
+    resolve_command,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -1626,6 +1627,7 @@ pub(crate) struct Session<S: ByteSource> {
     hem: Option<HemRun>,
     hem_ticket: u32,
     replay: Option<ScriptPlayback>,
+    replay_text_entry: TextEntry,
     reference_visible: bool,
     reference_return: Option<(FileOffset, ViewMode)>,
     reference_selected: usize,
@@ -1715,6 +1717,7 @@ impl<S: ByteSource> Session<S> {
             hem: None,
             hem_ticket: 0,
             replay: None,
+            replay_text_entry: TextEntry::default(),
             reference_visible: false,
             reference_return: None,
             reference_selected: 0,
@@ -2184,21 +2187,20 @@ impl<S: ByteSource> Session<S> {
                 ));
             }
         }
-        if let Some(initial) = &script.initial {
-            let initial = initial.validate(&mut self.editor)?;
-            for (index, command) in initial.iter().enumerate() {
-                if let Support::Unsupported(reason) = support(command.id()) {
-                    return Err(format!(
-                        "initial command {} ({}): {reason}",
-                        index + 1,
-                        command.id()
-                    ));
-                }
-            }
-            for command in initial {
-                self.dispatch(command).map_err(|error| error.to_string())?;
+        let start = script.start_commands(&mut self.editor, PlaybackStart::default())?;
+        for (index, command) in start.iter().enumerate() {
+            if let Support::Unsupported(reason) = support(command.id()) {
+                return Err(format!(
+                    "initial command {} ({}): {reason}",
+                    index + 1,
+                    command.id()
+                ));
             }
         }
+        for command in start {
+            self.dispatch(command).map_err(|error| error.to_string())?;
+        }
+        self.replay_text_entry = TextEntry::default();
         Ok(ScriptPlayback::new(commands))
     }
 
@@ -2223,13 +2225,33 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
+    fn play_command(&mut self, command: Command) -> Result<(), hiewbie_core::Error> {
+        let before = (self.editor.mode(), self.editor.cursor());
+        self.dispatch(command)?;
+        let entered = before.0 != ViewMode::Text && self.editor.mode() == ViewMode::Text;
+        let options = entered.then(|| self.active_text_options());
+        let columns = self.columns.saturating_sub(1);
+        self.replay_text_entry
+            .follow(&mut self.editor, before, command, |editor, at| {
+                let Some(options) = options else {
+                    return Ok(at);
+                };
+                crate::text::align_row(editor.document_mut(), at.get(), columns, options)
+                    .map(FileOffset::new)
+            })?;
+        if entered {
+            self.top = self.editor.cursor().get();
+        }
+        Ok(())
+    }
+
     fn step_macro(&mut self) {
         let Some(mut replay) = self.replay.take() else {
             return;
         };
         let step = replay.step(&mut self.editor).and_then(|step| match step {
             ScriptStep::Advance(command) => {
-                self.dispatch(command)
+                self.play_command(command)
                     .map_err(|error| replay.error(error))?;
                 Ok(false)
             }
@@ -6659,7 +6681,7 @@ mod tests {
     use super::*;
     use hiewbie_core::formats::VirtualAddress;
     use hiewbie_core::instructions::DecodeMode;
-    use hiewbie_core::{DisplayBaseRequest, MemorySource};
+    use hiewbie_core::{DisplayBaseRequest, MemorySource, RowKey};
 
     /// The rows of the frame with one space in place of each gap.
     fn decode_rows(frame: &Frame) -> Vec<String> {
@@ -12851,6 +12873,90 @@ mod tests {
     }
 
     #[test]
+    fn plays_pages_from_the_recorded_start_and_refuses_another_file() {
+        // A page of the native window, an entry into Text and an integer. The
+        // recording starts with a marked block (#1478).
+        let source: Vec<u8> = "0123456789\r\n".repeat(100).into_bytes();
+        let edited = |session: &mut Session<MemorySource>| {
+            let mut bytes = vec![0; session.editor.document().len() as usize];
+            let document = session.editor.document_mut();
+            document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+            bytes
+        };
+        let mut native = Editor::new(Document::new(MemorySource::new(source.clone())), false);
+        native.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        native
+            .dispatch(Command::SelectFileBlock(FileRange {
+                offset: FileOffset::new(4),
+                len: 4,
+            }))
+            .unwrap();
+        native
+            .dispatch(Command::Goto(FileOffset::new(0x25)))
+            .unwrap();
+        native.begin_recording().unwrap();
+        for command in [
+            Command::MoveOnScreen {
+                key: RowKey::PageDown,
+                rows: 23,
+                width: std::num::NonZeroU8::new(16),
+                inside: 0,
+            },
+            Command::SetMode(ViewMode::Text),
+            Command::SetMode(ViewMode::Hex),
+            Command::BeginEdit,
+            Command::PutInteger {
+                width: IntegerWidth::Word,
+                order: Endian::Big,
+                value: 0x4142,
+            },
+        ] {
+            native.dispatch(command).unwrap();
+        }
+        let macro_file = serde_json::to_vec(&native.finish_recording().unwrap()).unwrap();
+
+        let mut other = Session::new(MemorySource::new(vec![0; 50]));
+        other.start_macro(&macro_file);
+        assert!(other.frame().status.contains("does not match"));
+        assert!(!other.frame().replaying && !other.dirty());
+
+        let mut browser = Session::new(MemorySource::new(source.clone()));
+        browser.start_macro(&macro_file);
+        for _ in 0..16 {
+            browser.request(Request::MacroStep);
+        }
+        assert!(!browser.frame().replaying, "{}", browser.frame().status);
+        // Hex gets its byte back from Text, not the start of the line.
+        assert_eq!(browser.editor.cursor(), FileOffset::new(0x197));
+        let mut expected = source;
+        expected[0x195..0x197].copy_from_slice(b"AB");
+        assert_eq!(edited(&mut browser), expected);
+        assert_eq!(
+            browser.editor.block_selection().map(|block| block.range),
+            native.block_selection().map(|block| block.range)
+        );
+    }
+
+    #[test]
+    fn refuses_a_recording_that_plays_only_from_a_slot() {
+        let mut native = Editor::new(Document::new(MemorySource::new(b"ABCD".to_vec())), false);
+        native.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        native.dispatch(Command::BeginEdit).unwrap();
+        native.begin_recording().unwrap();
+        native.dispatch(Command::WriteByte(0xfe)).unwrap();
+        let macro_file = serde_json::to_vec(&native.finish_recording().unwrap()).unwrap();
+        let mut browser = Session::new(MemorySource::new(b"ABCD".to_vec()));
+        browser.start_macro(&macro_file);
+        let frame = browser.frame();
+        assert!(
+            frame.status.contains("started in an edit"),
+            "{}",
+            frame.status
+        );
+        assert!(!frame.replaying && !browser.dirty());
+    }
+
+    #[test]
     fn plays_a_native_recording_and_checks_preconditions_before_dispatch() {
         let source = b"ABCD";
         let mut native = Editor::new(Document::new(MemorySource::new(source.to_vec())), false);
@@ -14455,7 +14561,8 @@ mod tests {
             let action = format!(r#"{{"action":"key","input":"{input}"}}"#);
             request(&mut session, &action);
         }
-        assert_eq!(current_bytes(&mut session), b".\xda\xc4\xbf....");
+        // It starts at the first byte, where the discarded one began.
+        assert_eq!(current_bytes(&mut session), b"\xda\xc4\xbf.....");
     }
 
     #[test]

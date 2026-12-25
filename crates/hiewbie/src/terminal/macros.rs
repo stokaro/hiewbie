@@ -293,6 +293,9 @@ impl MacroPanel {
 pub(super) struct Replay {
     playback: ScriptPlayback,
     startup: bool,
+    /// A slot plays keys at the cursor. A recording with its own start repeats
+    /// the recorded movements.
+    at_cursor: bool,
     /// The slot that plays; a startup recording plays as slot 0.
     slot: usize,
     commands: Vec<Command>,
@@ -814,6 +817,10 @@ impl<S: ByteSource> Ui<S> {
         let commands = script.prepare()?;
         self.commit_pending_overwrite()
             .map_err(|error| error.to_string())?;
+        if self.pending_nibble.is_some() {
+            // An inserted byte needs both digits.
+            return Err("Finish the current byte before playing a macro".into());
+        }
         for command in script.start_commands(&mut self.editor, start)? {
             self.dispatch_checked(command)
                 .map_err(|error| error.to_string())?;
@@ -822,6 +829,7 @@ impl<S: ByteSource> Ui<S> {
         self.macro_replay = Some(Replay {
             playback: ScriptPlayback::new(commands.clone()),
             startup,
+            at_cursor: start == PlaybackStart::Current,
             slot,
             commands,
             options,
@@ -863,7 +871,7 @@ impl<S: ByteSource> Ui<S> {
         }
         replay.due = None;
         let was_editing = self.editor.is_editing();
-        let result = self.replay_step(&mut replay.playback);
+        let result = self.replay_step(&mut replay.playback, replay.at_cursor);
         if !was_editing && self.editor.is_editing() {
             self.file_access = FileAccess::Write;
             self.entry_column = if self.editor.mode() == ViewMode::Text {
@@ -910,7 +918,11 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    fn replay_step(&mut self, playback: &mut ScriptPlayback) -> Result<Progress, String> {
+    fn replay_step(
+        &mut self,
+        playback: &mut ScriptPlayback,
+        at_cursor: bool,
+    ) -> Result<Progress, String> {
         let command = match playback.step(&mut self.editor)? {
             ScriptStep::Advance(command) => command,
             ScriptStep::Pending => return Ok(Progress::Waiting),
@@ -922,6 +934,9 @@ impl<S: ByteSource> Ui<S> {
                 transfer,
                 placement,
             } => self.editor.start_block_transfer(transfer, placement),
+            // A slot plays the keys. Rows from another place of the screen
+            // would not turn the page here.
+            Command::MoveOnScreen { key, .. } if at_cursor => self.row_key(key),
             _ => self.dispatch_checked(command).map(|_| ()),
         };
         outcome.map_err(|error| playback.error(error))?;
