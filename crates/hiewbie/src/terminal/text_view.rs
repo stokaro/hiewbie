@@ -1638,19 +1638,15 @@ impl<S: ByteSource> Ui<S> {
         let Some(index) = self.text.index.as_ref() else {
             return false;
         };
-        super::render::render_write_notice(
-            frame,
-            area,
-            " Text indexing ",
-            vec![
-                Line::raw(format!(
-                    "{:016X} / {:016X}",
-                    index.indexed_until,
-                    index.target.get(),
-                )),
-                Line::raw("Esc shows raw bytes"),
-            ],
-        );
+        let lines = vec![
+            Line::raw("Indexing text; Esc shows raw bytes"),
+            Line::raw(format!(
+                "{:X} / {:X}",
+                index.indexed_until,
+                index.target.get()
+            )),
+        ];
+        super::render::render_progress(frame, area, lines, true);
         true
     }
 

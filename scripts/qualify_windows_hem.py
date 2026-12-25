@@ -182,7 +182,7 @@ def actions(licensed: dict, outcome: str, fixture: bool = False) -> list[str]:
     keys = licensed["keys"]
     pos = keys.index("F11")
     require(keys[pos + 1] == "Enter", "expected a single reference module")
-    result = [*keys[:pos + 1], "Down", "Down", "Enter", "WaitFor=F5 run once"]
+    result = [*keys[:pos + 1], "Down", "Down", "Enter", "WaitFor=5Once"]
     if outcome == "deny":
         return [*result, "F8", "WaitFor=not loaded"]
     result.append("F5")
@@ -216,7 +216,7 @@ def check_console(frames: dict, keys: list[str], proposal: dict | None) -> None:
             require(marker in frame["screen"], f"missing {marker} checkpoint")
     reviews = [row["screen"] for row in snapshots if "Proposed edit:" in row["screen"]]
     if proposal is not None:
-        require(any(proposal["summary"] in review and "F5 apply the edit" in review
+        require(any(proposal["summary"] in review and "5Apply" in review
                     for review in reviews), "missing or incorrect edit review")
     else:
         require(not reviews, "unexpected edit review after denial or cancellation")

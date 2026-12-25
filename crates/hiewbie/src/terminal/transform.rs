@@ -537,10 +537,7 @@ impl Panel {
             }
             Page::Running => {
                 let (done, total) = state.progress.unwrap_or_default();
-                vec![
-                    Line::raw(format!("Processed {done} / {total} bytes")),
-                    Line::raw("Esc cancels"),
-                ]
+                vec![Line::raw(format!("Processed {done} / {total} bytes"))]
             }
             Page::Preview => {
                 let bytes = state.output.unwrap_or_default();
@@ -563,11 +560,9 @@ impl Panel {
                 if bytes.len() > PREVIEW_BYTES {
                     lines.push(Line::raw("Full output is available through Export."));
                 }
-                lines.push(Line::raw(if state.read_only {
-                    "Read-only | Esc Back"
-                } else {
-                    "Enter Apply | Esc Back"
-                }));
+                if state.read_only {
+                    lines.push(Line::raw("The file is read-only."));
+                }
                 lines
             }
             Page::File { operation, path } => vec![
@@ -577,7 +572,6 @@ impl Panel {
                     "New destination path"
                 }),
                 field_line(path, usize::from(body.width)),
-                Line::raw("Enter Confirm | Esc Back"),
             ],
         };
         if let Some(error) = &self.error {

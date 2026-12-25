@@ -149,7 +149,7 @@ def save_through_transport(session: PtySession, pane: Path | None, expected: byt
     # style resets. Inspect the inner pane while draining the outer PTY.
     before = session.fixture.stat()
     edited = expected[8:].hex(" ").upper()
-    notices = ("Finishing", "Published", "Verifying saved file", "cancel this phase")
+    notices = ("Finishing", "Published", "Verifying saved file")
     deadline = min(session.deadline, time.monotonic() + COMMIT_SECONDS)
     session.send(F9, action, action_seconds=COMMIT_SECONDS)
     while time.monotonic() < deadline:

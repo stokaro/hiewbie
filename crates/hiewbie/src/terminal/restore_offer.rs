@@ -14,17 +14,16 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use hiewbie::file::{FileSource, Recovery, SaveError};
-use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::text::Line;
+use ratatui::crossterm::event::Event;
 use ratatui::widgets::Block;
 use ratatui::{Frame, Terminal};
 
 use super::backend::EditorBackend;
 use super::input::InputEvent;
 use super::lifecycle::TerminalGuard;
-use super::render::{BASE, render_full_function_bar, render_write_notice, row};
-use super::save::confirms_with_y;
-use super::{StartupRefusal, escaped_text, is_control_char};
+use super::render::{BASE, render_full_function_bar, render_plain_question, row};
+use super::save::agrees;
+use super::{StartupRefusal, escaped_text};
 use crate::startup::FileStartup;
 
 /// Shown in the message line of the editor once the original is back.
@@ -132,12 +131,12 @@ fn short(reserved: &Path) -> PathBuf {
     names.into_iter().collect()
 }
 
-fn lines(path: &Path, reserved: &Path) -> Vec<Line<'static>> {
-    vec![
-        Line::raw(format!("{} is missing.", file_name(path))),
-        Line::raw("An interrupted save left the original file in"),
-        Line::raw(escaped_text(&short(reserved).to_string_lossy())),
-        Line::raw("Y moves it back | Esc cancels"),
+fn lines(path: &Path, reserved: &Path) -> [String; 4] {
+    [
+        format!("{} is missing.", file_name(path)),
+        "An interrupted save left the original file in".into(),
+        escaped_text(&short(reserved).to_string_lossy()),
+        "Move it back".into(),
     ]
 }
 
@@ -148,24 +147,13 @@ fn render_window(frame: &mut Frame<'_>, path: &Path, reserved: &Path) {
         return;
     }
     render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
-    render_write_notice(frame, area, " Recovery ", lines(path, reserved));
+    let lines = lines(path, reserved);
+    render_plain_question(frame, area, &lines.each_ref().map(String::as_str));
 }
 
 pub(super) fn render(frame: &mut Frame<'_>, offer: &RestoreOffer<'_>) {
     frame.render_widget(Block::default().style(BASE), frame.area());
     render_window(frame, offer.path, &offer.reserved);
-}
-
-/// `Some(true)` moves the original back and `Some(false)` leaves it.
-pub(super) fn choice(key: KeyEvent) -> Option<bool> {
-    if confirms_with_y(key) {
-        return Some(true);
-    }
-    let declined = key.code == KeyCode::Esc
-        || is_control_char(key, 'c')
-        || matches!(key.code, KeyCode::Char('n' | 'N'))
-            && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT);
-    (key.kind == KeyEventKind::Press && declined).then_some(false)
 }
 
 fn wait_for_choice(
@@ -178,7 +166,7 @@ fn wait_for_choice(
         guard.draw(terminal, &mut draw)?;
         match guard.wait_for_input()? {
             InputEvent::Terminal(Event::Key(key)) => {
-                if let Some(answer) = choice(key) {
+                if let Some(answer) = agrees(key) {
                     return Ok(answer);
                 }
             }
@@ -220,6 +208,7 @@ pub(super) fn ask(
 mod tests {
     use super::*;
     use ratatui::backend::TestBackend;
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
     fn offer(path: &Path) -> RestoreOffer<'_> {
         RestoreOffer {
@@ -248,11 +237,11 @@ mod tests {
         let rows = screen(80, 25, &offer(path));
         let text = rows.join("\n");
         for expected in [
-            "Recovery",
             "source.bin is missing.",
             "An interrupted save left the original file in",
             ".hiewbie-reserve-Ab12Cd",
-            "Y moves it back | Esc cancels",
+            "Move it back",
+            "(Y)es or (N)o ?",
         ] {
             assert!(text.contains(expected), "{expected}:\n{text}");
         }
@@ -270,7 +259,7 @@ mod tests {
         let rows = screen(80, 25, &offer(path));
         let text = rows.join("\n");
         assert!(!text.contains('\u{1b}'));
-        assert!(text.contains("Y moves it back | Esc cancels"));
+        assert!(text.contains("Move it back"));
         let reserved = ReservedPath {
             path: path.to_path_buf(),
             reserved: offer(path).reserved,
@@ -298,32 +287,31 @@ mod tests {
     }
 
     #[test]
-    fn y_moves_the_original_back_and_esc_n_or_ctrl_c_leave_it() {
+    fn y_or_enter_moves_the_original_back_and_esc_n_or_ctrl_c_leave_it() {
         let key = |code, modifiers| KeyEvent::new(code, modifiers);
-        assert_eq!(
-            choice(key(KeyCode::Char('y'), KeyModifiers::NONE)),
-            Some(true)
-        );
-        assert_eq!(
-            choice(key(KeyCode::Char('Y'), KeyModifiers::SHIFT)),
-            Some(true)
-        );
+        for accepted in [
+            key(KeyCode::Char('y'), KeyModifiers::NONE),
+            key(KeyCode::Char('Y'), KeyModifiers::SHIFT),
+            key(KeyCode::Enter, KeyModifiers::NONE),
+        ] {
+            assert_eq!(agrees(accepted), Some(true), "{accepted:?}");
+        }
         for declined in [
             key(KeyCode::Esc, KeyModifiers::NONE),
             key(KeyCode::Char('n'), KeyModifiers::NONE),
             key(KeyCode::Char('c'), KeyModifiers::CONTROL),
         ] {
-            assert_eq!(choice(declined), Some(false), "{declined:?}");
+            assert_eq!(agrees(declined), Some(false), "{declined:?}");
         }
         for ignored in [
-            key(KeyCode::Enter, KeyModifiers::NONE),
+            key(KeyCode::Enter, KeyModifiers::ALT),
             key(KeyCode::Char('y'), KeyModifiers::ALT),
             key(KeyCode::F(9), KeyModifiers::NONE),
         ] {
-            assert_eq!(choice(ignored), None, "{ignored:?}");
+            assert_eq!(agrees(ignored), None, "{ignored:?}");
         }
         let mut release = key(KeyCode::Esc, KeyModifiers::NONE);
         release.kind = KeyEventKind::Release;
-        assert_eq!(choice(release), None);
+        assert_eq!(agrees(release), None);
     }
 }

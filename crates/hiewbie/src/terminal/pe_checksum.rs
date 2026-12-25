@@ -1,7 +1,7 @@
 use std::{
-    cell::{Cell, RefCell},
+    cell::Cell,
     io::{self, Write},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use hiewbie::file::{FileSource, SaveError};
@@ -9,22 +9,21 @@ use hiewbie_core::{ByteSource, Editor, PeChecksumProgress, PeChecksumProposal};
 
 use ratatui::{
     Frame, Terminal,
-    crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers},
+    crossterm::event::{Event, KeyEvent},
     layout::Rect,
     text::Line,
-    widgets::{Block, Paragraph, Wrap},
+    widgets::{Block, Paragraph},
 };
 
 use super::EditorBackend;
 use super::{
     AnalysisDialog, Dialog, EntryColumn, FileAccess, Help, HelpTopic, TerminalGuard, Ui,
     hex_view::BYTE_BODY,
-    is_control_char,
     modal_keys::{self, Binding, HELP_KEYS},
-    mouse::{ListGesture, ListPointer},
+    mouse::ListPointer,
     redraw_after_worker_resume,
-    render::{PANEL, dialog_surface_layout},
-    staging,
+    render::{PANEL, dialog_surface_layout, render_plain_question, render_progress},
+    save, staging,
 };
 
 pub(super) struct ChecksumDialog {
@@ -98,19 +97,17 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::PeChecksum(dialog));
             return;
         }
-        if key.code == KeyCode::Esc || is_control_char(key, 'c') {
+        let answer = save::agrees(key);
+        if answer == Some(false) {
             self.dialog = dialog.origin.map(Dialog::Analysis);
             self.hint("PE checksum review canceled");
             return;
         }
-        if key.code == KeyCode::Enter
-            && key.modifiers.is_empty()
+        if answer == Some(true)
+            && !self.editor.is_read_only()
             && let Some(proposal) = &dialog.proposal
+            && proposal.stored() != proposal.proposed()
         {
-            if self.editor.is_read_only() {
-                self.dialog = Some(Dialog::PeChecksum(dialog));
-                return;
-            }
             let was_editing = self.editor.is_editing();
             match self.editor.apply_pe_checksum(proposal) {
                 Ok(true) => {
@@ -144,32 +141,13 @@ pub(super) fn scan(
 ) -> io::Result<()> {
     guard.set_input_caret(None)?;
     let background = terminal.draw(|frame| ui.render(frame))?.buffer.clone();
-    let Some(Dialog::PeChecksum(dialog)) = &mut ui.dialog else {
+    if !matches!(ui.dialog, Some(Dialog::PeChecksum(_))) {
         return Ok(());
-    };
-    let pointer = RefCell::new(std::mem::take(&mut dialog.pointer));
+    }
     let resumed = Cell::new(false);
     let result = calculate(
         &mut ui.editor,
-        |timeout| {
-            let event = guard.poll_worker_event(timeout, &resumed)?;
-            if let Some(Event::Mouse(mouse)) = event
-                && guard.mouse_enabled
-                && matches!(
-                    pointer.borrow_mut().gesture(mouse, Instant::now()),
-                    Some(ListGesture::Close)
-                )
-            {
-                return Ok(Some(Event::Key(KeyEvent::new(
-                    KeyCode::Esc,
-                    KeyModifiers::NONE,
-                ))));
-            }
-            if matches!(event, Some(Event::Resize(..))) {
-                pointer.borrow_mut().reset();
-            }
-            Ok(event)
-        },
+        |timeout| guard.poll_worker_event(timeout, &resumed),
         |(done, total), canceled| {
             redraw_after_worker_resume(terminal, &resumed)?;
             terminal.draw(|frame| {
@@ -179,8 +157,8 @@ pub(super) fn scan(
                 } else {
                     frame.render_widget(Block::default().style(BYTE_BODY), area);
                 }
-                let close = draw_checksum(frame, area, progress_lines(done, total, canceled));
-                pointer.borrow_mut().frame(Rect::default(), 0, 0, close);
+                let lines = progress_lines(done, total, canceled);
+                render_progress(frame, area, lines, !canceled);
             })?;
             Ok(())
         },
@@ -239,73 +217,66 @@ impl ChecksumDialog {
         read_only: bool,
         length: u64,
     ) {
-        let lines = match &self.proposal {
-            Some(proposal) => review_lines(proposal, read_only),
-            None => progress_lines(0, length, false),
+        let close = match &self.proposal {
+            Some(proposal) => {
+                let current = proposal.stored() == proposal.proposed();
+                let mut lines = review_lines(proposal);
+                if read_only || current {
+                    lines.push(
+                        if current {
+                            "The checksum is already current"
+                        } else {
+                            "The file is open read-only"
+                        }
+                        .into(),
+                    );
+                    let lines = lines.into_iter().map(Line::raw).collect::<Vec<_>>();
+                    let height = lines.len() as u16 + 4;
+                    let surface =
+                        dialog_surface_layout(frame, area, 70, height, " PE CheckSum ", PANEL);
+                    frame.render_widget(Paragraph::new(lines).style(PANEL), surface.content);
+                    surface.close
+                } else {
+                    lines.push("Write the new checksum".into());
+                    let lines = lines.iter().map(String::as_str).collect::<Vec<_>>();
+                    render_plain_question(frame, area, &lines)
+                }
+            }
+            None => render_progress(frame, area, progress_lines(0, length, false), true),
         };
-        let close = draw_checksum(frame, area, lines);
         self.pointer.frame(Rect::default(), 0, 0, close);
     }
-}
-
-fn draw_checksum(frame: &mut Frame<'_>, area: Rect, lines: Vec<Line<'static>>) -> Rect {
-    let surface = dialog_surface_layout(frame, area, 68, 11, " PE CheckSum ", PANEL);
-    frame.render_widget(
-        Paragraph::new(lines)
-            .style(PANEL)
-            .wrap(Wrap { trim: false }),
-        surface.content,
-    );
-    surface.close
 }
 
 fn progress_lines(done: u64, total: u64, canceled: bool) -> Vec<Line<'static>> {
     vec![
         Line::raw(if canceled {
-            "Canceling checksum. Waiting for pending file I/O."
+            "Canceling, waiting for pending file I/O"
         } else {
-            "Calculating checksum of the logical PE file"
+            "Calculating the PE checksum"
         }),
-        Line::raw(format!("Scanned {done} / {total} bytes")),
-        Line::raw(if canceled { "" } else { "Esc cancels" }),
+        Line::raw(format!("{done} / {total} bytes")),
     ]
 }
 
-fn review_lines(proposal: &PeChecksumProposal, read_only: bool) -> Vec<Line<'static>> {
+fn review_lines(proposal: &PeChecksumProposal) -> Vec<String> {
     let old = proposal.stored();
     let new = proposal.proposed();
-    let action = if read_only {
-        "Read-only | Esc closes"
-    } else if old == new {
-        "Checksum already current | Esc closes"
-    } else {
-        "Enter stages the four-byte field | Esc cancels"
-    };
     let mut lines = vec![
-        Line::raw(format!(
-            "{} | folded LE words plus file length",
-            proposal.format()
-        )),
-        Line::raw(format!(
+        format!("{} | folded LE words plus file length", proposal.format()),
+        format!(
             "FO 0x{:X}  {old:08X} -> {new:08X}",
             proposal.range().offset.get()
-        )),
-        Line::raw(format!(
-            "{:02X?} -> {:02X?}",
-            old.to_le_bytes(),
-            new.to_le_bytes()
-        )),
-        Line::raw(format!(
+        ),
+        format!("{:02X?} -> {:02X?}", old.to_le_bytes(), new.to_le_bytes()),
+        format!(
             "Coverage: {} bytes, CheckSum treated as zero",
             proposal.length()
-        )),
-        Line::raw("CheckSum is outside the Authenticode image hash."),
+        ),
+        "CheckSum is outside the Authenticode image hash.".into(),
     ];
     if proposal.has_certificate() {
-        lines.push(Line::raw(
-            "Certificate present. Other edits may invalidate its signature.",
-        ));
+        lines.push("Certificate present. Other edits may invalidate its signature.".into());
     }
-    lines.push(Line::raw(action));
     lines
 }

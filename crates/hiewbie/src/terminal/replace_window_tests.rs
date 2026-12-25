@@ -402,8 +402,10 @@ fn fk52_f9_review_writes_the_reviewed_bytes_and_saves_the_document() {
     assert_eq!(std::fs::read(&path).unwrap(), original);
 
     key(&mut app, KeyCode::F(9));
-    assert!(screen(&mut app, 80, 25).contains("Enter applies"));
+    assert!(screen(&mut app, 80, 25).contains("Apply the selected ranges"));
     key(&mut app, KeyCode::Enter);
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    key(&mut app, KeyCode::Char('y'));
     super::replacement::apply_working_file(&mut app);
 
     let replaced = b"Line 00 XYZ\r\nLine 01 XYZ\r\n";

@@ -25,6 +25,46 @@ that HIEW does not know, its way to draw rows is not a limit either. Such
 differences still get an entry. The color of a window has a meaning: red is for
 warnings and for actions that cannot be taken back.
 
+## Questions, progress and key texts
+
+The owner decided these on 2026-12-25 for
+[#1192](https://github.com/stokaro/hiewbie/issues/1192). They cover every window of
+the native editor.
+
+### WIN-01
+
+**Approved by the owner on 2026-12-25**. HIEW 8.63 draws each question in red, for
+example `Copy and overwrite block` after Shift+F5 (44×3 at 11,18, 80×25), and
+answers with Y and N. Hiewbie keeps the window, its place and the answers in the
+lower frame. Red stays for warnings and for actions that Undo does not take
+back, and there only Y means yes. An ordinary question is black on gray, and Enter
+means yes too. Ordinary are block copies and moves, the changes of an extension,
+the PE checksum, the import of a names file, a dense copy and the return of a
+file that an interrupted save set aside. A question about an existing file names the
+file, because the window covers the path. The regressions are
+[`ordinary_questions_are_gray_and_take_enter`](../crates/hiewbie/src/terminal/window_key_tests.rs)
+and
+[`red_questions_need_y`](../crates/hiewbie/src/terminal/window_key_tests.rs).
+
+### WIN-02
+
+**Approved by the owner on 2026-12-25**. HIEW 8.63 shows work in a green window with a
+dark `[x]` and no word about Escape, which stops it. Hiewbie shows the same window
+with ` Esc ` in the middle of the lower frame. A click on `[x]` stops the work too.
+When the work can no longer stop, for example while a file is being replaced, the
+window has neither. The regression is
+[`a_progress_window_names_esc_only_while_it_can_stop`](../crates/hiewbie/src/terminal/window_key_tests.rs).
+
+### WIN-03
+
+**Approved by the owner on 2026-12-25**. Like HIEW 8.63, hiewbie names keys on the function
+bar and in Help, not inside a window. The exception is a key that does something
+unusual in that window. The lower frame names it in the form of HIEW's
+`Enter filename, '*' = save to clipboard`, for example `'Enter' = preview` in the
+header field, `'Space' = switch the hit` in Replace in files and `'Tab' = view` in
+the results of an extension. The regression is
+[`a_window_names_only_unusual_keys`](../crates/hiewbie/src/terminal/window_key_tests.rs).
+
 ## H20 x86 assembly
 
 The [paired source and selection tables](evidence/x86-8.63-family-matrix.md)
@@ -2614,7 +2654,7 @@ messages.
 **Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=format-view@2`, such as
 [`header-fields`](../examples/plugins/header-fields/README.md), open a file
 that its view applies to, and press F8 in Hex at 80×25. [EXT-01](#ext-01)
-replaced the box below. HIEW 8.63 has no format
+replaced the box below, and [WIN-03](#win-03) removed the keys lines. HIEW 8.63 has no format
 views from extensions; its F8 shows only its own executable information. The
 candidate opens the plugin's header page in the box that extension results
 already use, 74 cells wide, with the close mark `[x]` above its top right
@@ -2787,6 +2827,9 @@ use opens over the editor:
 ║ Applied bytes stay pending until F9 saves; Ctrl+Z undoes   ║
 ╚═Enter applies once | F5 Allow | F8 Deny | Esc discards═════╝
 ```
+
+Since [WIN-01](#win-01) the review is an ordinary question: it asks `Apply the
+changes`, takes Y or Enter, and names F5 and F8 on the function bar only.
 
 At 96 columns or wider the view stays beside the review and already shows the
 changed pixel, with `Cell 2,0 = 0`. Enter, F5, F8, Alt+F5 and Alt+F8 decide as
@@ -4547,8 +4590,8 @@ interrupted-save recovery, so there is no reference screen. Stop F9 on the
 fallback path after the original was set aside and before the edit was
 linked, so the path is empty and the original is in
 `.hiewbie-reserve-*/original`. Open the path from the command line. A
-centered Recovery window names the missing file and the reservation, with
-`Y moves it back | Esc cancels` and a blank function bar. Y links the
+centered window names the missing file and the reservation and asks `Move it
+back` as an ordinary question ([WIN-01](#win-01)), over a blank function bar. Y links the
 original back, removes the reservation and opens the file with
 `Original file moved back. Run hiewbie --recovery FILE.` in the message line.
 Esc, N or Ctrl+C changes nothing and exits with a message that names the

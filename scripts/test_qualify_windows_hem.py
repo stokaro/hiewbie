@@ -181,7 +181,7 @@ class WindowsHemQualification(unittest.TestCase):
             redo = replay.actions(row, "redo")
             self.assertEqual(undo[-3:], ["Ctrl+Z", "F9", "WaitFor=11Hem"])
             self.assertEqual(redo[-4:], ["Ctrl+Z", "Ctrl+Y", "F9", "WaitFor=11Hem"])
-            self.assertLess(redo.index("WaitFor=F5 run once"), redo.index("WaitFor=Proposed edit"))
+            self.assertLess(redo.index("WaitFor=5Once"), redo.index("WaitFor=Proposed edit"))
 
     def test_f11_supplies_a_versioned_ini_with_the_reference_start_mode(self):
         for case, mode in (("xor-cancel", "Hex"), ("pe-entry-declined", "Code")):
@@ -201,7 +201,7 @@ class WindowsHemQualification(unittest.TestCase):
         keys = ["WaitFor=Proposed edit"]
         report = {"exit_code": 0, "forced_termination": False, "frames": [
             {"action": "Initial", "screen": "data"},
-            {"action": keys[0], "screen": "Proposed edit: " + proposal["summary"] + " F5 apply the edit"},
+            {"action": keys[0], "screen": "Proposed edit: " + proposal["summary"] + " 5Apply"},
         ]}
         replay.check_console(report, keys, proposal)
         fallback = copy.deepcopy(report)

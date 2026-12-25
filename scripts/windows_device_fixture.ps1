@@ -73,7 +73,7 @@ function Select-FixtureDevice([string] $Target) {
     Send-Key F3 0 $alt
     Expect-Screen ' Devices '
     Send-Key F3
-    Expect-Screen 'F3 checks write access'
+    Expect-Screen 'Path  '
     [PromptConsole]::Clipboard($Target)
     Send-Key V 22 $control
     Expect-Screen $Target
@@ -103,7 +103,7 @@ function Exercise-FixturePatch([string] $Name, [string] $Target, [string] $Offse
             Send-Key ([ConsoleKey] $keyCode) $keyCode
         }
         Send-Key F9
-        Expect-Screen 'Y writes | Esc cancels'
+        Expect-Screen 'Write sectors in place'
         if ($CommitWrite) {
             Send-Key Y 121
             # Hex hides ordinary hints. The updated title flag appears only

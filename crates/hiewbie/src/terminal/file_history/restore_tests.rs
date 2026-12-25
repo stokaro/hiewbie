@@ -100,11 +100,11 @@ fn screen(width: u16, height: u16, draw: impl FnOnce(&mut ratatui::Frame<'_>)) -
 fn assert_offer(rows: &[String]) {
     let text = rows.join("\n");
     for expected in [
-        "╔ Recovery ═",
-        "║source.bin is missing.",
-        "║An interrupted save left the original file in",
-        "║.hiewbie-reserve-Ab12Cd/original",
-        "║Y moves it back | Esc cancels",
+        "source.bin is missing.",
+        "An interrupted save left the original file in",
+        ".hiewbie-reserve-Ab12Cd/original",
+        "Move it back",
+        "(Y)es or (N)o ?",
     ] {
         assert!(text.contains(expected), "{expected}:\n{text}");
     }

@@ -241,7 +241,6 @@ def semantic_tokens(
         ("legacy-yes-no-controls", "[y/n]"),
         ("hiewbie-enter-escape-controls", "enter | esc"),
         ("hiewbie-proposed-edit-review", "proposed edit"),
-        ("hiewbie-apply-control", "f5 apply the edit"),
         ("metadata-loading-dialog", "inspecting executable metadata"),
         ("save-recovery-warning", "review the save with hiewbie --recovery"),
         ("sharing-violation-modal", "sharing violation"),
@@ -251,6 +250,10 @@ def semantic_tokens(
     for token, text in checks:
         if text in lowered:
             tokens.append(token)
+    # The review names the key in the function bar. The hint line of earlier
+    # builds stays recognized for recorded pairs.
+    if "f5 apply the edit" in lowered or ("proposed edit" in lowered and "5apply" in lowered):
+        tokens.append("hiewbie-apply-control")
     if "hiew 8.63" in lowered or "hiewbie 0." in lowered:
         tokens.append("editor-view")
     if "hiew external modules" in lowered:

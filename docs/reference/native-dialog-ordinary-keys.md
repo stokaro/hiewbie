@@ -277,11 +277,11 @@ working directory. Each dialog's regressions cover its Enter action.
 | Screen export in HIEW format | closes | no effect |
 | Screen export in UTF-8 | closes | no effect |
 | Screen export path history | returns to Screen export in UTF-8 | no effect |
-| Screen export replace confirmation | closes | no effect |
+| Screen export replace confirmation | changes the panel | no effect |
 | Pending patch review | closes | no effect |
 | Pending patch review with Shift held | no effect, after release closes | no effect |
 | Patch export path | returns to Pending patch review with Shift held | no effect |
-| Patch export replace confirmation | returns to Pending patch review with Shift held | no effect |
+| Patch export replace confirmation | returns to Patch export path | no effect |
 | Reference list while scanning | closes | no effect |
 | Reference list Help while scan is paused | returns to Reference list while scanning | no effect |
 | Reference list with a match | closes | no effect |

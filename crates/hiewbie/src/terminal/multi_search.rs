@@ -21,7 +21,7 @@ use ratatui::{
 };
 
 use super::modal_keys::{self, Bar, Binding};
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface, row};
+use super::render::{FOCUSED_ROW, PANEL, row, two_title_dialog};
 use super::{
     Field, Help, HelpTopic, UiAction, escaped_text, is_control_char, unsafe_terminal_character,
 };
@@ -557,11 +557,18 @@ impl Panel {
         } else {
             " Find in files "
         };
-        let body = dialog_surface(frame, area, 76, 15, title, PANEL);
+        // Enter does not scan yet, it lists the files first.
+        let keys = if self.has_input() {
+            " 'Enter' = review the files "
+        } else {
+            ""
+        };
+        let keys = Line::from(keys).centered();
+        let body = two_title_dialog(frame, area, 76, 15, title.into(), keys).content;
         let mut lines = Vec::new();
         match &self.stage {
             Stage::Setup if self.current.is_some() => {
-                lines.push(Line::raw("Preparing the current file · Esc cancels"));
+                lines.push(Line::raw("Preparing the current file"));
             }
             Stage::Setup => {
                 lines.push(Line::raw(format!(
@@ -601,18 +608,9 @@ impl Panel {
                 } else {
                     lines.push(Line::raw(format!("Case: {:?}", self.case)));
                 }
-                let controls = if matches!(self.scope, Scope::Directory) {
-                    "Tab Field · Enter Review · Esc Cancel"
-                } else {
-                    "Enter Review · Esc Cancel"
-                };
-                lines.push(Line::raw(controls));
             }
             Stage::Review(set, _) => {
-                lines.push(Line::raw(format!(
-                    "Review {} files · Enter scans · Esc returns",
-                    set.paths().len()
-                )));
+                lines.push(Line::raw(format!("{} files to scan", set.paths().len())));
                 lines.push(Line::raw(format!(
                     "{} · {} · {:?} · {}",
                     self.scope.label(),
@@ -664,13 +662,6 @@ impl Panel {
                     scan.state(),
                     scan.hits().len()
                 )));
-                if scan.state() == ScanState::Running {
-                    lines.push(Line::raw("Esc cancels the scan"));
-                } else if self.diagnostics {
-                    lines.push(Line::raw("Esc returns"));
-                } else {
-                    lines.push(Line::raw("Enter inspects a hit · Esc returns"));
-                }
                 if self.diagnostics {
                     self.append_list(
                         &mut lines,
@@ -778,7 +769,7 @@ pub(super) fn review(
     query: FileSetQuery,
 ) -> io::Result<()> {
     let resumed = std::cell::Cell::new(false);
-    ui.notice("Reviewing file set · Esc cancels");
+    ui.notice("Reviewing file set");
     terminal.draw(|frame| ui.render(frame))?;
     let result = super::save::prepare_cancellable_with_events(
         |cancel| FileSet::prepare(paths, selection.as_ref(), || cancel.load(Ordering::Acquire)),

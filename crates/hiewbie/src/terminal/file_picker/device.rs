@@ -145,7 +145,7 @@ impl Prompt {
         (Action::Continue, true)
     }
 
-    pub(super) fn render(&self, frame: &mut Frame<'_>, read_only: bool) {
+    pub(super) fn render(&self, frame: &mut Frame<'_>) {
         let surface = dialog_surface_layout(
             frame,
             frame.area(),
@@ -186,15 +186,6 @@ impl Prompt {
                 device.geometry.logical_sector(),
                 device.geometry.transfer_alignment(),
             )));
-            lines.push(Line::raw(
-                "Enter opens | Backspace changes selection | Esc cancels",
-            ));
-        } else {
-            lines.push(Line::raw(if read_only {
-                "Enter checks read access | Esc cancels"
-            } else {
-                "Enter checks read access | F3 checks write access | Esc cancels"
-            }));
         }
         if let Some(error) = &self.error {
             lines.push(Line::raw(error.as_str()));

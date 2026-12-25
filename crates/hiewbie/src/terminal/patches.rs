@@ -9,7 +9,8 @@ use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface, row};
+use super::render::{FOCUSED_ROW, PANEL, dialog_surface, render_file_question, row};
+use super::save;
 use super::{
     Dialog, EntryColumn, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
     escaped_text, is_control_char,
@@ -246,7 +247,12 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
-            if browser.export.take().is_some() {
+            if let Some(prompt) = &mut browser.export {
+                if prompt.confirming {
+                    prompt.confirming = false;
+                } else {
+                    browser.export = None;
+                }
                 browser.message = None;
                 self.dialog = Some(Dialog::Patches(browser));
             }
@@ -488,12 +494,12 @@ impl PatchBrowser {
         let Some(prompt) = &mut self.export else {
             return Ok(None);
         };
-        let plain = matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT);
         let submit = if prompt.confirming {
-            if plain && matches!(key.code, KeyCode::Char('n' | 'N')) {
+            let answer = save::answer(key);
+            if answer == Some(false) {
                 prompt.confirming = false;
             }
-            plain && matches!(key.code, KeyCode::Char('y' | 'Y'))
+            answer == Some(true)
         } else {
             if prompt.path.edit(key).map_err(str::to_owned)? {
                 self.message = None;
@@ -616,9 +622,7 @@ impl PatchBrowser {
                 format!("Before: {}", self.before),
                 format!("After:  {}", self.after),
                 "Hex preview: first 16 bytes; full ranges are exported".to_owned(),
-                self.message.clone().unwrap_or_else(|| {
-                    "Enter goes to range | Ctrl+U returns | F2 exports | Esc closes".into()
-                }),
+                self.message.clone().unwrap_or_default(),
             ]
             .into_iter()
             .enumerate()
@@ -644,14 +648,7 @@ impl PatchBrowser {
                     );
                 }
             }
-            if field.height > 1 {
-                let message = if prompt.confirming {
-                    "File exists. Y replaces / N edits the path / Esc cancels"
-                } else {
-                    self.message
-                        .as_deref()
-                        .unwrap_or("Enter exports | Ctrl+U clears | Esc cancels")
-                };
+            if let Some(message) = self.message.as_deref().filter(|_| field.height > 1) {
                 frame.render_widget(Paragraph::new(message).style(PANEL), row(field, 1));
             }
             if field.height > 2 {
@@ -662,6 +659,10 @@ impl PatchBrowser {
                 );
             }
             prompt.path.render_history(frame, area, history);
+            if prompt.confirming {
+                let path = prompt.path.text();
+                render_file_question(frame, area, "Replace the existing file", &path, None);
+            }
         }
     }
 }

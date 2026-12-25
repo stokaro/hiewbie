@@ -1,5 +1,6 @@
 """Regression tests for the bounded FreeBSD guest driver."""
 
+import contextlib
 import io
 import subprocess
 import sys
@@ -16,6 +17,37 @@ class ShutdownTimeoutTests(unittest.TestCase):
 
     def test_amd64_shutdown_remains_bounded(self):
         self.assertEqual(run_guest.SHUTDOWN_TIMEOUT_SECONDS["amd64"], 30)
+
+
+class SuiteTimeoutTests(unittest.TestCase):
+    def suites(self, program, timeout):
+        process = subprocess.Popen(
+            [sys.executable, "-c", program],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+        machine = run_guest.Console(process, io.BytesIO())
+        output = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(output):
+                run_guest.expect_suites(machine, timeout)
+        finally:
+            process.kill()
+            process.wait()
+            process.stdin.close()
+            process.stdout.close()
+            machine.selector.close()
+        return output.getvalue()
+
+    def test_only_the_emulated_arm64_guest_has_more_time(self):
+        self.assertEqual(run_guest.SUITE_TIMEOUT_SECONDS, {"amd64": 120, "arm64": 420})
+
+    def test_the_log_shows_the_time_that_the_suites_took(self):
+        output = self.suites("print('test result: ok'); print('HIEWBIE_DECODE')", 10)
+        self.assertRegex(output, r"^Guest suites took [0-9] of 10 seconds\.\n$")
+
+    def test_a_guest_that_stops_in_a_suite_is_reported(self):
+        with self.assertRaisesRegex(RuntimeError, "timed out waiting for b'HIEWBIE_DECODE'"):
+            self.suites("import time; print('0% hashed', flush=True); time.sleep(60)", 1)
 
 
 class GuestCommandTests(unittest.TestCase):

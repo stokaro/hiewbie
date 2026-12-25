@@ -265,7 +265,7 @@ def file_type(demo: Any) -> None:
                  "Command index: choose the installed identification program", visible="< file >")
     demo.press(ENTER, "Review the command before any program starts",
                visible="wants to run a program")
-    demo.press(ENTER, "Enter: allow file --brief on a temporary document copy",
+    demo.press(b"y", "Y: allow file --brief on a temporary document copy",
                visible="ASCII text")
     demo.press(F1, "F1: read the plugin's program and PATH requirements",
                visible="Detect It Easy")
@@ -321,12 +321,12 @@ def known_file(demo: Any) -> None:
                    visible="wants to send a request")
         if requests:
             raise AssertionError("A lookup was sent before approval")
-        demo.press(ENTER, "Enter: send one request to the local demonstration server",
+        demo.press(b"y", "Y: send one request to the local demonstration server",
                    visible="generated loopback demo")
         if requests != [wanted]:
             raise AssertionError(f"Unexpected loopback requests: {requests!r}")
         demo.press(F5, "F5 Again: ask for a fresh lookup", visible="wants to send a request")
-        demo.press(ENTER, "Enter: approve the second local request",
+        demo.press(b"y", "Y: approve the second local request",
                    visible="The server knows this file")
         if requests != [wanted, wanted]:
             raise AssertionError(f"The refresh did not send the expected hash: {requests!r}")
@@ -352,7 +352,7 @@ def library_symbols(demo: Any) -> None:
     demo.command("extension.library-symbols.inspect",
                  "Command index: leave the initial name filter empty", visible="Part of the name")
     demo.press(ENTER, "Enter: list both symbols and their defining member", visible="2 symbols")
-    demo.press(F5, "F5: filter the existing result view", visible="Enter passes it on")
+    demo.press(F5, "F5: filter the existing result view", visible="Part of the name:")
     demo.press(b"SEC", "Type SEC: filtering ignores letter case", visible="SEC")
     demo.press(ENTER, "Enter: keep only the symbol named second", visible="1 of 2 symbols")
     demo.press(ENTER, "Enter: jump to the defining member header at 62h", visible="00000062")
@@ -396,7 +396,7 @@ def names_to_header(demo: Any) -> None:
     demo.command("extension.names-to-header.export",
                  "Command index: turn the current Names into a C header",
                  visible="1 name as a C header")
-    demo.press(F2, "F2: choose a separate header output file", visible="Enter creates a file")
+    demo.press(F2, "F2: choose a separate header output file", visible="A new file with")
     demo.press(bracketed_paste(output.name.encode()), "Type names.h as the output filename",
                visible="names.h")
     demo.press(ENTER, "Enter: save the derived header without editing the input", visible="Saved ")
@@ -509,7 +509,7 @@ def pe_time(demo: Any) -> None:
                visible="Enter asks to open a link")
     demo.press(UP + ENTER, "Review the modification-time change for this generated file",
                visible="The editor cannot undo it")
-    demo.press(ENTER, "Enter: give the fixture its displayed link time",
+    demo.press(b"y", "Y: give the fixture its displayed link time",
                visible="now 2000-02-29 12:34:56")
     demo.session.expect_file(bytes(original), mtime_ns=linked * 1_000_000_000)
     demo.finish(expected_bytes=bytes(original), escapes=2)

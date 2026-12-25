@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "names-to-header",
   "title": "Hiewbie native: Names as a C header",
-  "source_commit": "49165e3e72a45e380bcba81b0d2624e850f2c389",
-  "binary_sha256": "63ab42b14033e24680be28ef1a481e7c6e40aa80a91b634c8d96cf05dbf0d959",
+  "source_commit": "315e89233e7917bc534ff07b9f6e1fe885aa8f92",
+  "binary_sha256": "cf8696cec4e71f93b2a646f88726674c214e6c550b3c9517934c401f54fb8d86",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -29,7 +29,7 @@
   },
   "scenario": {
     "name": "plugin_demo_formats::names_to_header",
-    "sha256": "955ed7ff52ac1058a7069b07587f636f91ec58054d5dee5c9f1cc6ff97106e9f"
+    "sha256": "9633e120f5a8c8c92f8e61bad1fae33c0a46bcbde32576ad94549fe2fda4fffa"
   },
   "producer": {
     "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
@@ -86,7 +86,7 @@
     },
     {
       "caption": "F2: choose a separate header output file",
-      "visible": "Enter creates a file"
+      "visible": "A new file with"
     },
     {
       "caption": "Type names.h as the output filename",
@@ -104,7 +104,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "a5684fbb96a0d7e23fd9b0aa4e3b50f60ebc54ee457714babfde1792988599c6"
+    "sha256": "6c976c9c6d6b72901de7aac8742944b648f536c28e870719b9b9daf9bfd3243a"
   },
   "rendering": {
     "frames": 15,
@@ -112,103 +112,103 @@
     "height": 733,
     "duration_ms": 33000,
     "hold_ms": 2200,
-    "capture_duration_ms": 2948,
-    "selected_until_ms": 2751,
+    "capture_duration_ms": 2964,
+    "selected_until_ms": 2764,
     "source_cast": "native-demo.cast",
-    "source_sha256": "a5684fbb96a0d7e23fd9b0aa4e3b50f60ebc54ee457714babfde1792988599c6",
+    "source_sha256": "6c976c9c6d6b72901de7aac8742944b648f536c28e870719b9b9daf9bfd3243a",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Export a user name as a C preprocessor definition",
-        "marker_time_ms": 370,
-        "capture_time_ms": 370,
-        "last_output_time_ms": 270
+        "marker_time_ms": 390,
+        "capture_time_ms": 390,
+        "last_output_time_ms": 238
       },
       {
         "caption": "F5: go to file offset 8h",
-        "marker_time_ms": 370,
-        "capture_time_ms": 522,
-        "last_output_time_ms": 372
+        "marker_time_ms": 390,
+        "capture_time_ms": 542,
+        "last_output_time_ms": 390
       },
       {
         "caption": "Shift+F12: name the byte at offset 8h",
-        "marker_time_ms": 522,
-        "capture_time_ms": 676,
-        "last_output_time_ms": 523
+        "marker_time_ms": 542,
+        "capture_time_ms": 699,
+        "last_output_time_ms": 544
       },
       {
         "caption": "Enter: add the name lookup table",
-        "marker_time_ms": 676,
-        "capture_time_ms": 833,
-        "last_output_time_ms": 679
+        "marker_time_ms": 699,
+        "capture_time_ms": 858,
+        "last_output_time_ms": 703
       },
       {
         "caption": "Ctrl+F10: ask for the state file name",
-        "marker_time_ms": 833,
-        "capture_time_ms": 990,
-        "last_output_time_ms": 833
+        "marker_time_ms": 858,
+        "capture_time_ms": 1014,
+        "last_output_time_ms": 859
       },
       {
         "caption": "Enter: save the state and the name in the annotation sidecar",
-        "marker_time_ms": 990,
-        "capture_time_ms": 1205,
-        "last_output_time_ms": 1097
+        "marker_time_ms": 1014,
+        "capture_time_ms": 1221,
+        "last_output_time_ms": 1111
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 1205,
-        "capture_time_ms": 1363,
-        "last_output_time_ms": 1205
+        "marker_time_ms": 1221,
+        "capture_time_ms": 1378,
+        "last_output_time_ms": 1221
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 1363,
-        "capture_time_ms": 1528,
-        "last_output_time_ms": 1364
+        "marker_time_ms": 1378,
+        "capture_time_ms": 1536,
+        "last_output_time_ms": 1378
       },
       {
         "caption": "Type names-to-header.hxe; this file contains code and metadata",
-        "marker_time_ms": 1528,
-        "capture_time_ms": 1686,
-        "last_output_time_ms": 1528
+        "marker_time_ms": 1536,
+        "capture_time_ms": 1698,
+        "last_output_time_ms": 1538
       },
       {
         "caption": "Enter: load Names as a C header",
-        "marker_time_ms": 1686,
-        "capture_time_ms": 1850,
-        "last_output_time_ms": 1687
+        "marker_time_ms": 1698,
+        "capture_time_ms": 1861,
+        "last_output_time_ms": 1700
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1850,
-        "capture_time_ms": 2011,
-        "last_output_time_ms": 1885
+        "marker_time_ms": 1861,
+        "capture_time_ms": 2025,
+        "last_output_time_ms": 1898
       },
       {
         "caption": "Command index: turn the current Names into a C header",
-        "marker_time_ms": 2011,
-        "capture_time_ms": 2246,
-        "last_output_time_ms": 2132
+        "marker_time_ms": 2025,
+        "capture_time_ms": 2250,
+        "last_output_time_ms": 2119
       },
       {
         "caption": "F2: choose a separate header output file",
-        "marker_time_ms": 2246,
-        "capture_time_ms": 2412,
-        "last_output_time_ms": 2247
+        "marker_time_ms": 2250,
+        "capture_time_ms": 2421,
+        "last_output_time_ms": 2252
       },
       {
         "caption": "Type names.h as the output filename",
-        "marker_time_ms": 2412,
-        "capture_time_ms": 2581,
-        "last_output_time_ms": 2416
+        "marker_time_ms": 2421,
+        "capture_time_ms": 2589,
+        "last_output_time_ms": 2421
       },
       {
         "caption": "Enter: save the derived header without editing the input",
-        "marker_time_ms": 2581,
-        "capture_time_ms": 2751,
-        "last_output_time_ms": 2583
+        "marker_time_ms": 2589,
+        "capture_time_ms": 2764,
+        "last_output_time_ms": 2593
       }
     ],
-    "sha256": "679c830bf1e6339b38972204898aa4eff88a868551d6c62f3e0c61bfc5713b06"
+    "sha256": "69207e2d052277b21002bd16400ad7ead5670fd3d5c670e9d19254cf8f0f5231"
   }
 }

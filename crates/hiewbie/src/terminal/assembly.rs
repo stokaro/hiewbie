@@ -14,7 +14,7 @@ use super::field::{Field, History, HistoryMenu, check_paste};
 use super::modal_keys::{self, Binding};
 use super::render::{
     ACTIVE_SEARCH_FIELD, ERROR_PANEL, FOCUSED_ROW, HEADER, PANEL, dialog_surface,
-    dialog_surface_with_bottom_title, render_answers, row,
+    dialog_surface_with_bottom_title, render_question, row, two_title_dialog,
 };
 use super::symbol_info::wrap;
 use super::{
@@ -477,7 +477,7 @@ pub(super) fn render_assembly(
                 1 => "Overwrite the next byte ?".to_owned(),
                 count => format!("Overwrite the next {count} bytes ?"),
             };
-            return render_answers(frame, area, &[&question], "(Y)es or (N)o ?");
+            return render_question(frame, area, &[&question]);
         }
     }
     Rect::default()
@@ -528,14 +528,15 @@ pub(super) fn render_choices(frame: &mut Frame<'_>, area: Rect, choices: &Choice
 }
 
 fn render_review(frame: &mut Frame<'_>, area: Rect, input: &AssemblyInput, review: &Review) {
-    let content = dialog_surface(
+    let content = two_title_dialog(
         frame,
         area,
         72,
-        10,
+        9,
         Line::from(" Patch preview ").centered(),
-        PANEL,
-    );
+        Line::from(" 'W' = widen to fit, '+' '-' = span, 'P' = padding ").centered(),
+    )
+    .content;
     let first = review.first_byte;
     let count = usize::from(content.width.saturating_sub(8) / 3);
     let padding = if review.padding == AssemblyPadding::Nop {
@@ -575,8 +576,6 @@ fn render_review(frame: &mut Frame<'_>, area: Rect, input: &AssemblyInput, revie
             lines.push(escaped_text(&error.to_string()));
         }
     }
-    lines.push("W widen to fit  +/- span  P pad  Arrows scroll".into());
-    lines.push("Enter apply  Esc cancel".into());
     for (index, line) in lines
         .into_iter()
         .take(usize::from(content.height))

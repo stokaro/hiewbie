@@ -870,12 +870,12 @@ try {
         Expect-Screen 'Pattern: UTF-8' 'unexpected query text'
         Send-Key Delete
         Send-Key Enter 13
-        Expect-Screen 'Review 2 files'
+        Expect-Screen '2 files to scan'
         Expect-Screen 'hiewbie-prompts-'
         Send-Key F1
         Expect-Screen 'File-set review'
         Send-Key Spacebar 32
-        Expect-Screen 'Review 2 files' 'hiewbie-prompts-'
+        Expect-Screen '2 files to scan' 'hiewbie-prompts-'
         Send-Key F8
         Expect-Screen 'hiewbie-prompts-'
         Send-Key Enter 13
@@ -911,15 +911,15 @@ try {
         Send-Key F1
         Expect-Screen 'Replacement review'
         Send-Key DownArrow; Send-Key Spacebar 32
-        Expect-Screen 'Enter applies'
+        Expect-Screen 'Apply the selected ranges'
         Send-Key F1
         Expect-Screen 'Confirm replacement'
         Send-Key Enter 13
-        Expect-Screen 'Enter applies' 'Confirm replacement'
+        Expect-Screen 'Apply the selected ranges' 'Confirm replacement'
         Assert-Unchanged
         $backup = Join-Path $root '.fs-main.bin.hiewbie-replace-backup'
         if ([IO.File]::Exists($backup)) { throw 'Closing Help published a replacement backup.' }
-        Send-Key Enter 13
+        Send-Key Y 121
         Expect-Screen 'Selected files finished.'
         Assert-Bytes $fileSetOutput
         if ([BitConverter]::ToString([IO.File]::ReadAllBytes($backup)) -ne '6D-5F-6D') {
@@ -1488,12 +1488,12 @@ try {
         }
 
         Send-Key Enter 13; Send-Key D4 52; Send-Key Enter 13; Send-Key Enter 13
-        Expect-Screen 'Enter confirms the update'
+        Expect-Screen 'Write into the existing file'
         if ([IO.File]::ReadAllText($output) -cne 'HEAD----TAIL' -or
             [IO.File]::GetLastWriteTimeUtc($output) -ne $outputStamp) {
             throw 'Reviewing the output changed it before confirmation.'
         }
-        Send-Key Enter 13
+        Send-Key Y 121
         Expect-Screen 'Exported 4 block bytes'
         if ([IO.File]::ReadAllText($output) -cne 'HEADABCDTAIL') {
             throw 'Write block did not preserve the bytes outside the selected output range.'
@@ -2206,9 +2206,13 @@ try {
         $interior = '{0},{1}' -f ($end - 1), $start[1]
         Send-Key LeftArrow
         Expect-Caret $interior
-        Send-Key Enter 13 $shift
-        Expect-Screen ' Store ' 'distinct from the open'
-        Expect-Caret $interior
+        # Other consoles report Shift+Enter as Enter while VT input is on.
+        if ($TerminalBackend -eq 'WindowsTerminal') {
+            Send-Key Enter 13 $shift
+            Start-Sleep -Milliseconds 500
+            Expect-Screen ' Store ' 'distinct from the open'
+            Expect-Caret $interior
+        }
         Send-Key Enter 13
         Expect-Screen 'distinct from the open'
         Expect-Caret $interior
@@ -2229,13 +2233,13 @@ try {
             [Convert]::ToBase64String($expected)) { throw 'Strings Store retry wrote unexpected bytes.' }
         $outputStamp = [IO.File]::GetLastWriteTimeUtc($output)
         Send-Key F10
-        Expect-Screen 'strings-store-output.txt' 'Y replaces'
+        Expect-Screen 'strings-store-output.txt' 'Replace the existing file'
         Send-Key PageDown
         Expect-Screen 'History'
         Expect-Screen 'strings-store-output.txt'
         Send-Key Enter 13
         Expect-Screen 'strings-store-output.txt' 'History'
-        Expect-Screen ' Store ' 'Y replaces'
+        Expect-Screen ' Store ' 'Replace the existing file'
         if ([IO.File]::GetLastWriteTimeUtc($output) -ne $outputStamp) {
             throw 'Recalling a Strings Store path rewrote the output.'
         }
@@ -2304,7 +2308,7 @@ try {
             Expect-Screen 'Save screen (HIEW)'
             [PromptConsole]::Clipboard('capture.txt')
             Send-Key V 22 $control; Send-Key Enter 13
-            Expect-Screen 'File exists. Y replaces it'
+            Expect-Screen 'Replace the existing file'
             if ([IO.File]::ReadAllText($capture) -cne $sentinel -or
                 [IO.File]::GetLastWriteTimeUtc($capture) -ne $captureStamp) {
                 throw 'The output changed before accepting overwrite.'

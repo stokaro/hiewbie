@@ -27,7 +27,7 @@ use super::EditorBackend;
 use super::logical_section::{LogicalBytes, LogicalJob};
 use super::{
     TerminalGuard, Ui, hex_view::BYTE_BODY, is_control_char, redraw_after_worker_resume,
-    render::render_write_notice, save::file_write_with_events, search::SEARCH_STEP_BYTES, strings,
+    render::render_progress, save::file_write_with_events, search::SEARCH_STEP_BYTES, strings,
 };
 
 // Return often enough to expose partial rows and handle commands in the editor.
@@ -350,83 +350,31 @@ impl Scan {
         } else {
             frame.render_widget(Block::default().style(BYTE_BODY), area);
         }
-        let (title, status) = match (self, canceled) {
-            (Self::Search { .. }, true) => (" Search ", "Canceling search"),
-            (Self::Search { .. }, false) => (" Search ", "Processing..."),
-            (Self::Strings, true) => (" Strings ", "Canceling string collection"),
-            (Self::Strings, false) => (" Strings ", "Collecting strings"),
-            (Self::TextIndex { .. }, true) => (" Text indexing ", "Canceling Text indexing"),
-            (Self::TextIndex { .. }, false) => (" Text indexing ", "Reading decoder context"),
-            (Self::References, true) => (" References ", "Canceling references"),
-            (Self::References, false) => (" References ", "Collecting references"),
-            (Self::Crypt, true) => (" Crypt ", "Canceling Crypt preview"),
-            (Self::Crypt, false) => (" Crypt ", "Computing preview"),
-            (Self::Fill, true) => (" Block fill ", "Canceling block fill"),
-            (Self::Fill, false) => (" Block fill ", "Checking selected bytes"),
-            (Self::Transfer, true) => (" Block transfer ", "Canceling block transfer"),
-            (Self::Transfer, false) => (" Block transfer ", "Checking selected bytes"),
-            (
-                Self::LogicalSection {
-                    kind: Kind::ElfSection,
-                },
-                true,
-            ) => (" ELF logical section ", "Canceling section decode"),
-            (
-                Self::LogicalSection {
-                    kind: Kind::ElfSection,
-                },
-                false,
-            ) => (" ELF logical section ", "Decoding section"),
-            (Self::LogicalSection { kind: Kind::LePage }, true) => {
-                (" LE logical page ", "Canceling page decode")
-            }
-            (Self::LogicalSection { kind: Kind::LePage }, false) => {
-                (" LE logical page ", "Decoding page")
-            }
-            (Self::LogicalSection { kind: Kind::LxPage }, true) => {
-                (" LX logical page ", "Canceling page decode")
-            }
-            (Self::LogicalSection { kind: Kind::LxPage }, false) => {
-                (" LX logical page ", "Decoding page")
-            }
-            (
-                Self::LogicalSection {
-                    kind: Kind::NeSegment,
-                },
-                true,
-            ) => (" NE logical segment ", "Canceling segment decode"),
-            (
-                Self::LogicalSection {
-                    kind: Kind::NeSegment,
-                },
-                false,
-            ) => (" NE logical segment ", "Decoding segment"),
-            (
-                Self::LogicalSection {
-                    kind: Kind::LinearRange { .. },
-                },
-                true,
-            ) => (" LE/LX logical range ", "Canceling range decode"),
-            (
-                Self::LogicalSection {
-                    kind: Kind::LinearRange { .. },
-                },
-                false,
-            ) => (" LE/LX logical range ", "Decoding logical range"),
+        let logical = |kind: Kind| match kind {
+            Kind::ElfSection => "section",
+            Kind::NeSegment => "segment",
+            Kind::LePage | Kind::LxPage => "page",
+            Kind::LinearRange { .. } => "logical range",
         };
-        render_write_notice(
-            frame,
-            area,
-            title,
-            vec![
-                Line::raw(status),
-                Line::raw(if canceled {
-                    "Waiting for pending file I/O"
-                } else {
-                    "Esc cancels"
-                }),
+        let (doing, what) = match self {
+            Self::Search { .. } => ("Searching", "the search"),
+            Self::Strings => ("Collecting strings", "the string list"),
+            Self::TextIndex { .. } => ("Indexing text", "text indexing"),
+            Self::References => ("Collecting references", "the reference list"),
+            Self::Crypt => ("Computing the preview", "the preview"),
+            Self::Fill => ("Checking the block to fill", "the block fill"),
+            Self::Transfer => ("Checking the block to copy", "the block copy"),
+            Self::LogicalSection { kind } => ("Decoding the", logical(kind)),
+        };
+        let lines = match (self, canceled) {
+            (_, true) => vec![
+                Line::raw(format!("Canceling {what}")),
+                Line::raw("Waiting for pending file I/O"),
             ],
-        );
+            (Self::LogicalSection { .. }, false) => vec![Line::raw(format!("{doing} {what}"))],
+            (_, false) => vec![Line::raw(doing)],
+        };
+        render_progress(frame, area, lines, !canceled);
     }
 }
 

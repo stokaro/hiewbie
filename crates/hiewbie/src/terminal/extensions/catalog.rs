@@ -12,7 +12,7 @@ use hiewbie_hem::abi::flag;
 use hiewbie_hem::wire::{self, Dep};
 use ratatui::{
     Frame,
-    crossterm::event::{KeyCode, KeyEvent, KeyModifiers},
+    crossterm::event::{KeyCode, KeyEvent},
     layout::{Margin, Rect},
     style::Color,
     text::Line,
@@ -23,7 +23,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::super::hem::ModuleFacts;
 use super::super::modal_keys::Binding;
 use super::super::render::{self, FOCUSED_ROW, HEADER, PANEL, row};
-use super::super::{Ui, escaped_text, is_control_char};
+use super::super::{Ui, escaped_text, is_control_char, save};
 use super::{Entries, ExtensionAction, ExtensionPicker};
 
 /// HIEW's catalog window is 70 cells wide at every terminal width.
@@ -553,7 +553,10 @@ impl Info {
 
     pub(super) fn keys(&self) -> Vec<Binding<ExtensionAction>> {
         let mut keys = vec![Binding::help_key(ExtensionAction::Help)];
-        if self.forget.is_some() && !self.confirming {
+        if self.confirming {
+            return Vec::new();
+        }
+        if self.forget.is_some() {
             keys.push(
                 Binding::new(8, "Forget", ExtensionAction::Forget).documented(
                     "Ask, then remove the saved decisions and private data of this extension",
@@ -561,18 +564,6 @@ impl Info {
             );
         }
         keys
-    }
-
-    fn status(&self) -> Option<&str> {
-        if self.confirming {
-            Some("Y forgets the saved decisions and data | Esc keeps them")
-        } else if let Some(note) = &self.note {
-            Some(note)
-        } else if self.forget.is_some() {
-            Some("F8 forgets the saved decisions and data")
-        } else {
-            None
-        }
     }
 
     /// A centered gray box 66 cells wide over the list, its height from the
@@ -589,8 +580,9 @@ impl Info {
             .flat_map(|line| wrap_value(line, room))
             .collect();
         let status: Vec<String> = self
-            .status()
-            .map(|status| wrap(status, room))
+            .note
+            .as_deref()
+            .map(|note| wrap(note, room))
             .unwrap_or_default();
         let height = u16::try_from(lines.len() + status.len() + 4).unwrap_or(u16::MAX);
         let surface = render::dialog_surface_layout(
@@ -630,6 +622,9 @@ impl Info {
         shown.truncate(rows);
         for (index, line) in shown.into_iter().enumerate() {
             frame.render_widget(Paragraph::new(line).style(PANEL), row(body, index as u16));
+        }
+        if self.confirming {
+            render::render_question(frame, area, &["Forget the saved decisions and data"]);
         }
     }
 }
@@ -1084,9 +1079,10 @@ impl<S: ByteSource> Ui<S> {
             return true;
         };
         if info.confirming {
+            let Some(yes) = save::answer(key) else {
+                return false;
+            };
             info.confirming = false;
-            let yes = matches!(key.code, KeyCode::Char('y' | 'Y'))
-                && (key.modifiers - KeyModifiers::SHIFT).is_empty();
             let note = match (yes, info.forget) {
                 (true, Some(index)) => self.forget_extension(index),
                 _ => "Nothing was forgotten".into(),

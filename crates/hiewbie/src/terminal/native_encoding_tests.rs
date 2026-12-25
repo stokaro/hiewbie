@@ -352,7 +352,10 @@ fn native_stateful_goto_starts_bounded_indexing_on_a_tebibyte_source() {
     key(&mut ui, KeyCode::Enter);
     ui.dispatch(Command::Goto(FileOffset::new((1 << 40) - 1024)));
     let shown = screen(&mut ui, 80, 25);
-    assert!(shown.contains("Text indexing"), "{shown}");
+    assert!(
+        shown.contains("Indexing text; Esc shows raw bytes"),
+        "{shown}"
+    );
     assert!(ui.text_index_seek().is_some());
     assert!(largest.get() <= 65536, "read {}", largest.get());
     assert!(!ui.editor.document().is_dirty());
@@ -385,7 +388,7 @@ fn native_stateful_text_goto_can_resume_after_escape_to_raw_bytes() {
         panic!("one bounded step must leave more work");
     };
     ui.report_text_index(indexed_until, false);
-    assert!(screen(&mut ui, 80, 25).contains("0000000000004000"));
+    assert!(screen(&mut ui, 80, 25).contains("4000 / "));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.editor.mode(), ViewMode::Hex);
     assert_eq!(ui.editor.cursor(), FileOffset::new(target as u64));

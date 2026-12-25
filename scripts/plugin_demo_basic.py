@@ -190,9 +190,9 @@ def copy_as_c(demo):
     demo.press(ESC, "Esc: finish one-time installation and return to the editor")
     demo.command("extension.copy-as-c.copy-as-c",
                  "Command index: turn DE AD BE EF into a C byte array",
-               visible=f"F2 saves {len(expected)} bytes of text")
+               visible=f"Output: {len(expected)} bytes of text")
     demo.press(F2, "F2: choose where to save the generated text",
-               visible=f"Enter creates a file with {len(expected)} bytes of text")
+               visible=f"A new file with {len(expected)} bytes of text")
     demo.press(bracketed_paste(str(target).encode()) + b"\r",
                "block.h, Enter: create a separate C source file",
                visible=f"Saved {len(expected)} bytes to")
@@ -310,7 +310,7 @@ def int3_to_nop(demo):
     demo.press(ESC, "Esc: close the findings and return to the editor")
     demo.command("extension.int3-to-nop.replace",
                  "Command index: run the same transform again",
-                 visible="Enter applies once | F5 Allow | F8 Deny | Esc discards")
+                 visible="Apply the changes")
     demo.press(b"\r", "Enter: apply once; the twelve changed bytes remain staged",
                visible="Staged 12 changed bytes")
     demo.session.expect_file(original)

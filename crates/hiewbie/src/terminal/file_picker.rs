@@ -1020,7 +1020,7 @@ impl FilePicker {
         }
         if let Some(device) = &mut self.device {
             modal_keys::render(frame, bar, device.functions(self.read_only), Bar::Wide);
-            device.render(frame, self.read_only);
+            device.render(frame);
             if let Some(help) = &mut device.help {
                 help.render(frame, area, self.layout);
             }

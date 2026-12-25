@@ -56,8 +56,8 @@ use super::field::{History, TextField};
 use super::file_picker::utc_time;
 use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Binding, NamedKey};
-use super::mouse::{ListGesture, ListPointer};
-use super::render::{self, ACTIVE, FOCUSED_ROW, PANEL, dialog_surface_layout, row};
+use super::mouse::{ListGesture, ListPointer, set_progress_close};
+use super::render::{self, ACTIVE, FOCUSED_ROW, PANEL, YES_OR_NO, dialog_surface_layout, row};
 use super::{
     Dialog, EditorBackend, Help, HelpTopic, TerminalGuard, Ui, UiAction, escaped_text,
     is_control_char, redraw_after_worker_resume, save,
@@ -425,19 +425,10 @@ impl ArgumentForm {
         } else {
             format!("Enter {}", argument.kind.hint())
         };
-        let keys = if self.asked_by.is_some() {
-            "Enter passes it on | Esc returns"
-        } else if self.fields.len() > 1 {
-            "Enter runs | Tab next value | Esc returns"
-        } else {
-            "Enter runs | Esc returns"
-        };
-        for (index, line) in [error.unwrap_or(&hint), keys].into_iter().enumerate() {
-            frame.render_widget(
-                Paragraph::new(line).style(PANEL),
-                row(body, (2 + self.fields.len() + index) as u16),
-            );
-        }
+        frame.render_widget(
+            Paragraph::new(error.unwrap_or(&hint)).style(PANEL),
+            row(body, (2 + self.fields.len()) as u16),
+        );
     }
 }
 
@@ -780,52 +771,12 @@ impl Results {
             .unwrap_or(0)
     }
 
-    fn finish_hint(&self, mut hint: String) -> String {
-        let mut append = |label: &str| {
-            if !hint.is_empty() {
-                hint.push_str(" | ");
-            }
-            hint.push_str(label);
-        };
-        if self.finding_actions.can_mark {
-            append(if self.finding_actions.marked {
-                "F3 Clear"
-            } else {
-                "F3 Mark"
-            });
-        }
-        if self.finding_actions.can_keep {
-            append(if self.finding_actions.kept {
-                "F4 Remove"
-            } else {
-                "F4 Keep"
-            });
-        }
-        append("Esc returns");
-        hint
-    }
-
-    fn footer_hint(&self) -> String {
-        let derived = self.derived_summary();
-        let hint = if self.findings.is_empty() {
-            derived.map_or_else(String::new, |derived| format!("F2 saves {derived}"))
-        } else {
-            format!(
-                "Enter goes to {}{}{}",
-                if derived.is_some() {
-                    "it"
-                } else {
-                    "the finding"
-                },
-                if derived.is_some() { " | F2 Save" } else { "" },
-                if self.view.is_empty() {
-                    ""
-                } else {
-                    " | Tab View"
-                },
-            )
-        };
-        self.finish_hint(hint)
+    /// What the selected row does beyond going to its address.
+    fn row_action(&self) -> Option<&'static str> {
+        let row = self.view.get(self.view_selected)?;
+        row.command
+            .map(RowCommand::description)
+            .or_else(|| row.effect.as_ref().map(RowEffect::description))
     }
 }
 
@@ -1009,6 +960,44 @@ impl ExtensionPicker {
         }
     }
 
+    /// The question that waits for an answer, and the answers it takes. Without
+    /// them it is an ordinary one, whose Yes stages an edit.
+    fn asked(&self, catalog: &Catalog) -> Option<(Vec<String>, Option<&'static str>)> {
+        let error = self.error.clone();
+        if let Some(question) = self.question.as_ref().and_then(|run| run.question()) {
+            let name = self
+                .running(catalog)
+                .map_or("The extension", |manifest| manifest.name.as_str());
+            let mut lines = vec![format!("{} {}", escaped_text(name), wish(question))];
+            lines.extend(question_lines(question));
+            lines.extend(error);
+            return Some((lines, Some(YES_OR_NO)));
+        }
+        let results = self.results.as_ref()?;
+        let name = escaped_text(&results.manifest.name);
+        if let Some(effect) = &results.effect {
+            let (wish, answers) = match effect {
+                RowEffect::OpenLink(_) => ("wants to open a link", "(Y)es, (N)o or '*' = copy ?"),
+                RowEffect::SetModified(_) => ("wants to change the time of the file", YES_OR_NO),
+            };
+            let mut lines = vec![format!("{name} {wish}")];
+            lines.extend(effect_lines(effect));
+            lines.extend(error);
+            return Some((lines, Some(answers)));
+        }
+        let proposal = results.proposal.as_ref()?;
+        let mut lines = vec![
+            format!("{name} proposes changes"),
+            proposal.summary(),
+            proposal.preview(PREVIEW_BYTES),
+        ];
+        lines.extend(results.message.as_deref().map(escaped_text));
+        lines.extend(proposal.movement());
+        lines.extend(error);
+        lines.push("Apply the changes".into());
+        Some((lines, None))
+    }
+
     pub(super) fn render(
         &mut self,
         frame: &mut Frame<'_>,
@@ -1027,20 +1016,25 @@ impl ExtensionPicker {
             catalog::render(self, frame, area, entries);
             return;
         }
-        let reviewing = self
-            .results
-            .as_ref()
-            .is_some_and(|results| results.proposal.is_some());
+        // The path of a file to save covers what it was opened from.
+        if self.path.is_none()
+            && self.form.is_none()
+            && let Some((lines, answers)) = self.asked(catalog)
+        {
+            let lines = lines.iter().map(String::as_str).collect::<Vec<_>>();
+            let close = match answers {
+                Some(answers) => render::render_answers(frame, area, &lines, answers),
+                None => render::render_plain_question(frame, area, &lines),
+            };
+            self.pointer.frame(Rect::default(), 0, 0, close);
+            return;
+        }
         let view_rows = self
             .results
             .as_ref()
-            .filter(|results| results.viewing && !reviewing)
+            .filter(|results| results.viewing)
             .map(|results| results.view.len());
-        let question = self.question.as_ref().and_then(|run| run.question());
         let (width, height) = match view_rows {
-            _ if let Some(question) = question => (66, question_lines(question).len() as u16 + 5),
-            _ if let Some(effect) = self.effect() => (66, effect_lines(effect).len() as u16 + 5),
-            _ if reviewing => (66, 11),
             _ if self.form.is_some() => (66, 10),
             Some(view_rows) => (
                 view_dialog_width(area),
@@ -1050,18 +1044,13 @@ impl ExtensionPicker {
         };
         let index = self.results.as_ref().filter(|r| r.image_index && r.viewing);
         let surface = if let Some(results) = index {
-            let item = &results.view[results.view_selected];
             let footer = if let Some(error) = &self.error {
                 format!(" {} ", escaped_text(error))
             } else {
                 let position = format!("{}/{}", results.view_selected + 1, results.view.len());
-                if item.link.is_some() {
-                    let action = item
-                        .command
-                        .map_or("goes to the address", RowCommand::description);
-                    format!(" {position}   Enter {action} ")
-                } else {
-                    format!(" {position} ")
+                match results.row_action() {
+                    Some(action) => format!(" {position}   Enter {action} "),
+                    None => format!(" {position} "),
                 }
             };
             let name = results.message.as_deref().unwrap_or(&results.manifest.name);
@@ -1074,14 +1063,23 @@ impl ExtensionPicker {
                 footer.into(),
             )
         } else {
-            let mut surface = dialog_surface_layout(
-                frame,
-                area,
-                width,
-                height,
-                Line::from(" Extensions ").centered(),
-                PANEL,
-            );
+            let title = Line::from(" Extensions ").centered();
+            let copies = self.path.is_some()
+                && self
+                    .results
+                    .as_ref()
+                    .is_some_and(|results| results.manifest.output == Some(OutputKind::Text));
+            let other = self.results.as_ref().filter(|_| self.path.is_none());
+            let keys = match other {
+                _ if copies => " '*' = save to clipboard ",
+                Some(results) if results.viewing && !results.findings.is_empty() => {
+                    " 'Tab' = findings "
+                }
+                Some(results) if !results.viewing && !results.view.is_empty() => " 'Tab' = view ",
+                _ => "",
+            };
+            let keys = Line::from(keys).centered();
+            let mut surface = render::two_title_dialog(frame, area, width, height, title, keys);
             surface.content = surface.content.inner(Margin::new(1, 0));
             surface
         };
@@ -1090,13 +1088,8 @@ impl ExtensionPicker {
             self.pointer.frame(Rect::default(), 0, 0, surface.close);
             let saving = self.results.as_ref();
             let hint = match saving.and_then(|results| results.derived_summary()) {
-                Some(summary) => {
-                    let text = saving
-                        .is_some_and(|results| results.manifest.output == Some(OutputKind::Text));
-                    let copy = if text { "; * copies" } else { "" };
-                    format!("Enter creates a file with {summary}{copy}")
-                }
-                None => "Enter loads a binary .hxe extension".into(),
+                Some(summary) => format!("A new file with {summary}"),
+                None => "A binary .hxe extension".into(),
             };
             let history = if saving.is_some() {
                 save_history
@@ -1127,79 +1120,11 @@ impl ExtensionPicker {
             return;
         }
 
-        if let Some(question) = question {
-            self.pointer.frame(Rect::default(), 0, 0, surface.close);
-            let name = self
-                .running(catalog)
-                .map_or("The extension", |manifest| manifest.name.as_str());
-            let mut lines = vec![format!("{} {}", escaped_text(name), wish(question))];
-            lines.extend(question_lines(question));
-            lines.push(self.error.clone().unwrap_or_default());
-            lines.push(match question {
-                Question::Request(_) => {
-                    "Enter sends it once | F5 Allow | F8 Deny | Esc refuses".into()
-                }
-                Question::Program { .. } => {
-                    "Enter runs it once | F5 Allow | F8 Deny | Esc refuses".into()
-                }
-            });
-            render_question(frame, body, lines);
-            return;
-        }
-
-        if let Some(results) = &self.results
-            && let Some(effect) = &results.effect
-        {
-            self.pointer.frame(Rect::default(), 0, 0, surface.close);
-            let (wish, keys) = match effect {
-                RowEffect::OpenLink(_) => (
-                    "wants to open a link",
-                    "Enter opens it | * copies it | Esc goes back",
-                ),
-                RowEffect::SetModified(_) => (
-                    "wants to change the time of the file",
-                    "Enter changes it | Esc goes back",
-                ),
-            };
-            let mut lines = vec![format!("{} {wish}", escaped_text(&results.manifest.name))];
-            lines.extend(effect_lines(effect));
-            lines.push(self.error.clone().unwrap_or_default());
-            lines.push(keys.into());
-            render_question(frame, body, lines);
-            return;
-        }
-
         let height = usize::from(if index.is_some() {
             body.height
         } else {
             body.height.saturating_sub(3)
         });
-        if let Some(results) = &self.results
-            && let Some(proposal) = &results.proposal
-        {
-            self.pointer.frame(Rect::default(), 0, 0, surface.close);
-            let lines = [
-                format!("{} proposes changes", escaped_text(&results.manifest.name)),
-                proposal.summary(),
-                proposal.preview(PREVIEW_BYTES),
-                results
-                    .message
-                    .as_deref()
-                    .map(escaped_text)
-                    .unwrap_or_default(),
-                proposal.movement().unwrap_or_default(),
-                "F5/F8 decide until unload; Alt+F5/Alt+F8 save the decision".into(),
-                self.error.clone().unwrap_or_else(|| {
-                    "Applied bytes stay pending until F9 saves; Ctrl+Z undoes".into()
-                }),
-                "Enter applies once | F5 Allow | F8 Deny | Esc discards".into(),
-            ];
-            for (index, line) in lines.into_iter().enumerate() {
-                let style = if index == 0 { FOCUSED_ROW } else { PANEL };
-                frame.render_widget(Paragraph::new(line).style(style), row(body, index as u16));
-            }
-            return;
-        }
         if let Some(results) = &mut self.results
             && results.viewing
         {
@@ -1242,35 +1167,11 @@ impl ExtensionPicker {
                 .message
                 .as_deref()
                 .map_or_else(|| escaped_text(&results.manifest.name), escaped_text);
-            let save = if results.derived.is_some() {
-                " | F2 Save"
-            } else {
-                ""
-            };
-            let tab = if results.findings.is_empty() {
-                ""
-            } else {
-                " | Tab Findings"
-            };
-            let action = match results.view.get(results.view_selected) {
-                Some(ViewRow {
-                    command: Some(command),
-                    ..
-                }) => command.description(),
-                Some(ViewRow {
-                    effect: Some(effect),
-                    ..
-                }) => effect.description(),
-                Some(row)
-                    if row.link.is_none() && row.parts.is_empty() && results.guest.is_some() =>
-                {
-                    "acts on the row"
-                }
-                _ => "goes to the address",
-            };
             let footer = [
                 self.error.clone().unwrap_or(summary),
-                results.finish_hint(format!("Enter {action}{save}{tab}")),
+                results
+                    .row_action()
+                    .map_or_else(String::new, |action| format!("Enter {action}")),
             ];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
@@ -1316,7 +1217,10 @@ impl ExtensionPicker {
                     format!("{}: {count} findings", escaped_text(&results.manifest.name))
                 }
             };
-            let footer = [self.error.clone().unwrap_or(summary), results.footer_hint()];
+            let output = results
+                .derived_summary()
+                .map_or_else(String::new, |derived| format!("Output: {derived}"));
+            let footer = [self.error.clone().unwrap_or(summary), output];
             for (index, label) in footer.into_iter().enumerate() {
                 frame.render_widget(
                     Paragraph::new(label).style(PANEL),
@@ -1345,8 +1249,9 @@ impl<S: ByteSource> Ui<S> {
         }
         let summary = row(body, body.height.saturating_sub(2));
         let footer = row(body, body.height - 1);
+        // The pane is no window: Tab and Esc only move between it and the editor.
         let hint = resident.stopped.as_deref().unwrap_or(if resident.focused {
-            "Esc editor | Enter open | printable keys act"
+            "Esc editor | printable keys act"
         } else {
             "Tab focuses this view"
         });
@@ -1820,23 +1725,23 @@ impl<S: ByteSource> Ui<S> {
                 },
             }
         } else if let Some(mut run) = picker.question.take() {
-            match (key.code, key.modifiers) {
-                (KeyCode::Enter, KeyModifiers::NONE) => {
+            if is_control_char(key, 'c') {
+                let early = run.news.report.take();
+                self.dialog = Some(Dialog::Extensions(picker));
+                self.finish_extension_run(*run, None, early);
+                return UiAction::Continue;
+            }
+            match save::answer(key) {
+                Some(true) => {
                     run.decide(Choice::Once);
                     picker.pending = Some(run);
                 }
                 // The later requests of the run would ask again and again.
-                (KeyCode::Esc, _) => {
+                Some(false) => {
                     run.decide(Choice::Run(Decision::Deny));
                     picker.pending = Some(run);
                 }
-                _ if is_control_char(key, 'c') => {
-                    let early = run.news.report.take();
-                    self.dialog = Some(Dialog::Extensions(picker));
-                    self.finish_extension_run(*run, None, early);
-                    return UiAction::Continue;
-                }
-                _ => picker.question = Some(run),
+                None => picker.question = Some(run),
             }
         } else if let Some(results) = picker
             .results
@@ -1844,7 +1749,7 @@ impl<S: ByteSource> Ui<S> {
             .filter(|results| results.effect.is_some())
         {
             match (key.code, key.modifiers, &results.effect) {
-                (KeyCode::Enter, KeyModifiers::NONE, _) => {
+                _ if save::answer(key) == Some(true) => {
                     self.dialog = Some(Dialog::Extensions(picker));
                     return UiAction::CarryOutRow;
                 }
@@ -1859,7 +1764,7 @@ impl<S: ByteSource> Ui<S> {
                     }
                     Err(error) => picker.error = Some(error),
                 },
-                (code, ..) if code == KeyCode::Esc || is_control_char(key, 'c') => {
+                _ if save::answer(key) == Some(false) => {
                     results.effect = None;
                     picker.error = None;
                 }
@@ -1870,21 +1775,17 @@ impl<S: ByteSource> Ui<S> {
             .as_mut()
             .and_then(|results| results.proposal.take())
         {
-            match (key.code, key.modifiers) {
+            match save::agrees(key) {
                 // A review of cells closes to the pixels view.
-                (KeyCode::Enter, KeyModifiers::NONE) if picker.cells => {
+                Some(true) if picker.cells => {
                     self.apply_cells(&proposal, "");
                     return UiAction::Continue;
                 }
-                (KeyCode::Esc, _) if picker.cells => {
+                Some(false) if picker.cells => {
                     self.discard_cells("Changes discarded; the document is unchanged".into());
                     return UiAction::Continue;
                 }
-                _ if picker.cells && is_control_char(key, 'c') => {
-                    self.discard_cells("Changes discarded; the document is unchanged".into());
-                    return UiAction::Continue;
-                }
-                (KeyCode::Enter, KeyModifiers::NONE) => {
+                Some(true) => {
                     match self.stage_edit(|editor| editor.apply_extension_edit(&proposal)) {
                         Ok(()) => {
                             self.notice(format!("{}; F9 saves, Ctrl+Z undoes", proposal.staged()));
@@ -1893,13 +1794,10 @@ impl<S: ByteSource> Ui<S> {
                         Err(error) => picker.error = Some(error),
                     }
                 }
-                (KeyCode::Esc, _) => {
+                Some(false) => {
                     picker.error = Some("Changes discarded; the document is unchanged".into());
                 }
-                _ if is_control_char(key, 'c') => {
-                    picker.error = Some("Changes discarded; the document is unchanged".into());
-                }
-                _ => {
+                None => {
                     if let Some(results) = &mut picker.results {
                         results.proposal = Some(proposal);
                     }
@@ -3702,13 +3600,6 @@ fn effect_lines(effect: &RowEffect) -> Vec<String> {
     }
 }
 
-fn render_question(frame: &mut Frame<'_>, body: Rect, lines: Vec<String>) {
-    for (index, line) in lines.into_iter().enumerate() {
-        let style = if index == 0 { FOCUSED_ROW } else { PANEL };
-        frame.render_widget(Paragraph::new(line).style(style), row(body, index as u16));
-    }
-}
-
 fn copy_output(derived: &[u8], kind: OutputKind) -> Result<String, String> {
     let text = match kind {
         OutputKind::Text => std::str::from_utf8(derived).map_err(|error| error.to_string())?,
@@ -3829,14 +3720,22 @@ pub(super) fn run(
 /// Rows of a dialog for an address, a command or a path. The rest of a longer
 /// one is not shown.
 const LONG_ROWS: usize = 4;
-/// What a row of the dialog has room for after two spaces.
-const LONG_COLUMNS: usize = 56;
+/// What a row of the question has room for after two spaces, in a terminal of
+/// 80 columns.
+const LONG_COLUMNS: usize = 66;
 
 fn long_lines(text: &str) -> Vec<String> {
     let text: Vec<char> = text.chars().collect();
+    // The question centers each row. A full width keeps the rest of a long text
+    // below its start.
+    let width = if text.len() > LONG_COLUMNS {
+        LONG_COLUMNS
+    } else {
+        0
+    };
     let rows = text.chunks(LONG_COLUMNS).take(LONG_ROWS);
     let mut lines: Vec<String> = rows
-        .map(|row| format!("  {}", row.iter().collect::<String>()))
+        .map(|row| format!("  {:width$}", row.iter().collect::<String>()))
         .collect();
     let hidden = text.len().saturating_sub(LONG_ROWS * LONG_COLUMNS);
     if hidden > 0 {
@@ -3858,7 +3757,7 @@ fn question_lines(question: Question<'_>) -> Vec<String> {
         Question::Request(request) => {
             let mut lines = request_lines(request);
             lines.push("It can contain parts of the open file".into());
-            lines.push("F5/F8 count for this server until unload; with Alt always".into());
+            lines.push("Allow and Deny count for this server until unload".into());
             lines
         }
         Question::Program {
@@ -3879,7 +3778,7 @@ fn question_lines(question: Question<'_>) -> Vec<String> {
                 lines.push(format!("It gets {input} bytes of input from the extension"));
             }
             lines.push("It has all your rights, and the editor does not limit it".into());
-            lines.push("F5/F8 count for this command until unload; with Alt always".into());
+            lines.push("Allow and Deny count for this command until unload".into());
             lines
         }
     }
@@ -3995,6 +3894,7 @@ pub(super) fn render_run(frame: &mut Frame<'_>, base: FileOffset, news: &News, c
         Line::from(" Extensions ").centered(),
         PANEL,
     );
+    set_progress_close(surface.close);
     let body = surface.content.inner(Margin::new(1, 0));
     let height = usize::from(body.height.saturating_sub(3));
     let first = rows.saturating_sub(height);

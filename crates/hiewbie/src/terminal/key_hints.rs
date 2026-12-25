@@ -6,11 +6,10 @@ use hiewbie_core::{
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
+use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-use super::render::{
-    FOCUSED_ROW, FunctionSlots, PANEL, dialog_surface_layout, render_function_slots_with_key, row,
-};
+use super::render::{FOCUSED_ROW, FunctionSlots, PANEL, render_function_slots_with_key, row};
 use super::{
     AnalysisPage, Dialog, Help, HelpTopic, ModeChoice, ModePicker, PromptKind, Ui, UiAction,
     is_control_char,
@@ -985,11 +984,18 @@ impl<S: ByteSource> Ui<S> {
         hints: &KeyHints,
     ) -> Rect {
         let title = format!(" {} function keys ", hints.layer.name());
-        let surface = dialog_surface_layout(frame, area, 64, 17, title, PANEL);
+        let surface = super::render::two_title_dialog(
+            frame,
+            area,
+            64,
+            16,
+            Line::from(title).centered(),
+            Line::from(" '/' = commands, 'I' = license ").centered(),
+        );
         let body = surface.content;
         let entries = self.layer_bindings(hints.layer, false);
         self.render_layer(frame, row(area, area.height - 1), hints.layer, false);
-        let rows = usize::from(body.height.saturating_sub(2));
+        let rows = usize::from(body.height.saturating_sub(1));
         let selected_info = entries
             .clone()
             .nth(hints.selected)
@@ -1018,13 +1024,6 @@ impl<S: ByteSource> Ui<S> {
         {
             frame.render_widget(
                 Paragraph::new(info.id).style(PANEL),
-                row(body, body.height - 2),
-            );
-        }
-        if body.height > 0 {
-            frame.render_widget(
-                Paragraph::new("←/→ Layer  ↑/↓ Select  Enter Run  / Commands  I License")
-                    .style(PANEL),
                 row(body, body.height - 1),
             );
         }

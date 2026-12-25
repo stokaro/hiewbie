@@ -176,7 +176,7 @@ use super::{
 use super::{
     header_cells, legacy_exports, linear_header, ne_header, netware_header, pe_exceptions,
     pe_exports, pe_header, pe_imports, pe_raw_imports, pe_resources, portable_header,
-    render::{PANEL, dialog_surface, render_legacy_name_list},
+    render::{PANEL, dialog_surface, render_legacy_name_list, two_title_dialog},
     symbol_table_filter, te_header,
 };
 
@@ -3535,12 +3535,12 @@ impl<S: ByteSource> Ui<S> {
         frame: &mut Frame<'_>,
         area: Rect,
         dialog: &AnalysisDialog,
-    ) -> bool {
+    ) {
         // As under HIEW's alerts, no function key works under Info.
         if dialog.symbol_info.is_some() {
             let none: &[Binding<AnalysisAction>] = &[];
             modal_keys::render(frame, area, none, Bar::TwelveSlots);
-            return true;
+            return;
         }
         if dialog.pe_import_picker.is_some() || dialog.coff_auxiliary.is_some() {
             let bindings = if self.held_modifiers.is_empty() {
@@ -3549,7 +3549,7 @@ impl<S: ByteSource> Ui<S> {
                 &[]
             };
             modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
-            return true;
+            return;
         }
         if dialog.has_filter_prompt() {
             let bindings = if self.held_modifiers.is_empty() && dialog.paste_limit().is_some() {
@@ -3558,12 +3558,21 @@ impl<S: ByteSource> Ui<S> {
                 &[]
             };
             modal_keys::render(frame, area, bindings, Bar::TwelveSlots);
-            return true;
+            return;
         }
-        self.with_analysis_bindings(dialog, |bindings, bar, _| {
-            modal_keys::render(frame, area, bindings, bar)
-        })
-        .is_some()
+        if self
+            .with_analysis_bindings(dialog, |bindings, bar, _| {
+                modal_keys::render(frame, area, bindings, bar)
+            })
+            .is_none()
+        {
+            let has_entry = self
+                .editor
+                .executable()
+                .is_some_and(|image| image.entry.is_some());
+            let bindings = metadata_bindings(has_entry);
+            modal_keys::render(frame, area, &bindings, Bar::TwelveSlots);
+        }
     }
 
     fn show_prepared_analysis_page(
@@ -4568,7 +4577,7 @@ impl<S: ByteSource> Ui<S> {
                 | KeyModifiers::META,
         ) || (!matches!(key.code, KeyCode::Char(_)) && !key.modifiers.is_empty())
         {
-            self.notice("Modified key is unavailable in this dialog; Esc closes it");
+            self.notice("Modified key is unavailable in this dialog");
             self.dialog = Some(Dialog::Analysis(dialog));
             return;
         }
@@ -5741,8 +5750,10 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::TeSectionFlags
             | AnalysisPage::Profiles => unreachable!(),
         };
-        let content = dialog_surface(frame, area, 96, 23, title, PANEL);
-        let available = content.height.saturating_sub(5) as usize;
+        let keys = " 'N' = symbols, 'T' = structures, 'S' = slices, 'G' = file ranges ";
+        let keys = Line::from(keys).centered();
+        let content = two_title_dialog(frame, area, 96, 21, title.into(), keys).content;
+        let available = content.height.saturating_sub(3) as usize;
         let context = self.editor.decode_context();
         let mode = context
             .mode
@@ -5770,14 +5781,6 @@ impl<S: ByteSource> Ui<S> {
             "{mode} / {} / {source} / {addressing}",
             context.endian,
         ))];
-        lines.push(Line::raw(
-            "F5 entry / F6 regions / F4 fields / S slices / G file ranges / F8 overview",
-        ));
-        lines.push(Line::raw(if dialog.page == AnalysisPage::Overview {
-            "F7 imports / F9 exports / N symbols / T structures; Esc closes"
-        } else {
-            "F7 imports / F9 exports / N symbols / T structures; Esc returns"
-        }));
         match self.editor.executable() {
             Some(executable) => {
                 let entry = executable.entry.map_or_else(

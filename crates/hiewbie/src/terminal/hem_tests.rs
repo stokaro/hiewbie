@@ -309,7 +309,7 @@ fn info_loads_a_module_for_its_registration_after_the_same_grant_as_a_run() {
         "{consent}"
     );
     assert!(
-        consent.contains("F5 load once | Alt+F5 always allow this file | F8 or Esc cancel"),
+        consent.contains("5Once") && consent.contains("8Deny"),
         "{consent}"
     );
     // The same DEP semantics as Info: the native helper follows the mark,
@@ -1069,11 +1069,10 @@ fn portable_loading_is_visible_and_escape_stops_the_helper() {
     }
 
     let text = screen(&mut ui, 100, 30);
-    assert!(text.contains("Load"), "{text}");
     assert!(text.contains("Loading slow.hem"), "{text}");
     assert!(text.contains("Starting the isolated helper"), "{text}");
     assert!(text.contains("Elapsed: 0 seconds"), "{text}");
-    assert!(text.contains("Esc cancels"), "{text}");
+    assert!(text.contains("═ Esc ═"), "{text}");
 
     let started = std::time::Instant::now();
     key(&mut ui, KeyCode::Esc);
@@ -1424,7 +1423,7 @@ fn names_and_colors_of_the_fixture_show_at_once_and_f4_keeps_them() {
         text.contains("2 names, 1 comments, 1 colored ranges (shown)"),
         "{text}"
     );
-    assert!(text.contains("F3 clear | F4 keep"), "{text}");
+    assert!(text.contains("3Clear") && text.contains("4Keep"), "{text}");
     close_review(&mut ui);
     // Cyan is also the color of the Hex body, so the underline shows the
     // marks there.
@@ -1436,7 +1435,7 @@ fn names_and_colors_of_the_fixture_show_at_once_and_f4_keeps_them() {
 
     // F4 keeps the names and the color; after F3 the kept color shows alone.
     let text = label_with_the_fixture(&mut ui);
-    assert!(text.contains("F3 clear | F4 keep"), "{text}");
+    assert!(text.contains("3Clear") && text.contains("4Keep"), "{text}");
     key(&mut ui, KeyCode::F(4));
     let text = screen(&mut ui, 100, 30);
     assert!(
@@ -1444,10 +1443,14 @@ fn names_and_colors_of_the_fixture_show_at_once_and_f4_keeps_them() {
         "{text}"
     );
     assert!(text.contains("(kept)"), "{text}");
-    assert!(text.contains("F3 clear | F4 remove"), "{text}");
+    assert!(
+        text.contains("3Clear") && text.contains("4Remove"),
+        "{text}"
+    );
     assert!(ui.annotation_visit.dirty);
     key(&mut ui, KeyCode::F(3));
-    assert!(screen(&mut ui, 100, 30).contains("F3 show | F4 remove"));
+    let text = screen(&mut ui, 100, 30);
+    assert!(text.contains("3Show") && text.contains("4Remove"), "{text}");
     close_review(&mut ui);
     let at = FileOffset::new;
     let colors: Vec<_> = (0x41..0x45)
@@ -1992,9 +1995,9 @@ fn xorblock_from_f11_xors_the_block_with_the_entered_mask() {
     run_until_settled(&mut ui);
     let text = screen(&mut ui, 100, 30);
     assert!(text.contains("Xor mask"), "{text}");
-    assert!(text.contains("Tab: text"), "{text}");
+    assert!(text.contains("(text)"), "{text}");
     key(&mut ui, KeyCode::Tab);
-    assert!(screen(&mut ui, 100, 30).contains("Tab: hex"));
+    assert!(screen(&mut ui, 100, 30).contains("(hex)"));
     type_text(&mut ui, "FF");
     key(&mut ui, KeyCode::Enter);
     run_until_settled(&mut ui);

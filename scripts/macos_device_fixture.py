@@ -77,9 +77,10 @@ def edit_device(editor, regular, image, original, disk):
     with PtySession(editor, regular, "macOS native device picker", editor_options=options) as session:
         session.send(F9, "Open Files")
         session.send(ALT_F3, "Open the Devices list", expect_output=b" Devices ")
-        session.send(F3, "Type a device path", expect_output=b"F3 checks write access")
+        session.send(F3, "Type a device path", expect_output=b"Path  ")
         session.send(raw.encode(), "Enter the generated raw disk path")
-        session.send(F3, "Request exclusive write access", expect_output=b"write enabled")
+        session.send(F3, "Request exclusive write access")
+        session.wait_for_screen("write enabled", "the device was not checked for writing")
         session.expect_current_frame(b"Sector  logical 512", "missing macOS sector geometry")
         session.send(b"\r", "Adopt the checked device", expect_output=b"Device RW")
         for node in (disk, raw):
@@ -87,13 +88,13 @@ def edit_device(editor, regular, image, original, disk):
                 session.fail("another reader opened the medium while the writer held it")
         session.send(F4 + F2, "Select Hex")
         session.send(F3 + b"A5", "Stage one Hex byte", expect_output=b"EDITMODE")
-        session.send(F9, "Review the in-place write", expect_output=b"Y writes | Esc cancels")
+        session.send(F9, "Review the in-place write", expect_output=b"Write sectors in place")
         if image.read_bytes() != original:
             session.fail("the fixture changed before write confirmation")
         session.send(ESC, "Cancel before writing", expect_output=b"Pending edits retained")
         if image.read_bytes() != original:
             session.fail("the canceled edit changed the backing image")
-        session.send(F9, "Review the retained edit", expect_output=b"Y writes | Esc cancels")
+        session.send(F9, "Review the retained edit", expect_output=b"Write sectors in place")
         session.send(b"y", "Write, flush, and return to view mode", expect_output=b"Quit")
         session.send(F10, "Exit the editor", expect_exit=True)
         session.finish()
