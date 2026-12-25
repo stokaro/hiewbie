@@ -27,21 +27,30 @@ them.
    <kbd>F11</kbd> for itself.
 3. The first run shows the path and the SHA-256 of the file. <kbd>F5</kbd> runs it once, <kbd>Alt+F5</kbd> always runs
    this file, and <kbd>Esc</kbd> cancels.
-4. A change of the file is a proposal. <kbd>F5</kbd> takes it into the edit, and <kbd>F9</kbd> saves it.
+4. On macOS, Linux and FreeBSD a change of the file is a proposal. <kbd>F5</kbd> takes it into the edit, and <kbd>F9</kbd>
+   saves it. On Windows this is so when the module changes bytes through HIEW's functions.
 
-HIEW loads every module when it starts. hiewbie runs no code of a module before you allow it, so the list first shows only
+:::caution[On Windows, use a copy of your file]
+A module there has your rights and can write the file itself. PE_OVL and PE CheckSum Adjuster do. hiewbie then says that the
+file has changed and reads it again, and no key takes the change back.
+:::
+
+HIEW 8.63 loads every module when it starts. hiewbie runs no code of a module before you allow it, so the list first shows only
 the name of the file. <kbd>F6</kbd> shows more.
 
 Without the window, `hiewbie --run-hem module.hem file` runs a module and prints its report.
 
 ## Which modules
 
-**Tested** means that a recorded test ran the module and compared its result with a value computed in another way. A module
-without a test can still run: <kbd>F11</kbd> calls it **Best effort**. Where hiewbie or a plugin does the same work, the row says how.
+**Tested** means that a recorded test ran the module and compared its result with a value computed in another way. In a row with
+several modules, each of them passed. A module without a test can still run. On macOS, Linux and FreeBSD <kbd>F11</kbd> calls it
+**Best effort**, and on Windows it calls every module **Native**. Where hiewbie or a plugin does the same work, the row says how.
 
 <HemModules />
 
-The [results](https://github.com/stokaro/hiewbie/blob/main/docs/hem-corpus-results.md) name the exact versions. SECTOR needs
+Another version of a module can behave in another way. The tested versions, with the SHA-256 of each file, are in the
+[list of modules](https://github.com/stokaro/hiewbie/blob/main/docs/evidence/hem/corpus.json) and, for the runs on a Windows
+desktop, in [these results](https://github.com/stokaro/hiewbie/tree/main/docs/evidence/hem/windows-qualification). SECTOR needs
 the rights of an administrator. A module that is not in the table may work too: try it on a copy of your file.
 
 When nothing fits, [write a plugin](/plugins/first/). It runs on every system and in the browser. The

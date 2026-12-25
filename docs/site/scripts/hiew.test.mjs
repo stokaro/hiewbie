@@ -59,9 +59,15 @@ test('the article names a decision for each difference and does not promise full
 
 test('the pages name the oldest Windows of the release targets', async () => {
   const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
-  const [, version] = (await read('../build-and-release.md')).match(/\| Windows x64 MSVC \| Windows \*\*10 (\d+) \/ build/);
-  for (const page of ['hiew/beyond', 'start/install', 'reference/systems']) {
-    assert.match(await read(`src/content/docs/${page}.mdx`), new RegExp(`Windows 10 version ${version}`), page);
+  const targets = await read('../build-and-release.md');
+  const [, x64] = targets.match(/\| Windows x64 MSVC \| Windows \*\*10 (\d+) \/ build/);
+  const [, arm64] = targets.match(/\| Windows ARM64 MSVC \| Windows \*\*(11 \w+) \/ build/);
+  const pages = ['hiew/beyond', 'start/install', 'reference/systems'].map((page) => `content/docs/${page}.mdx`);
+  for (const page of [...pages, 'pages/home.astro']) {
+    const text = (await read(`src/${page}`)).replace(/\s+/g, ' ');
+    assert.match(text, new RegExp(`Windows 10 version ${x64}`), page);
+    for (const [sentence] of text.matchAll(new RegExp(`Windows 10 version ${x64}[^|<]*`, 'g')))
+      assert.match(sentence, new RegExp(`(ARM64[^.]*Windows ${arm64}|Windows ${arm64} on ARM64)`), `${page}: ${sentence}`);
   }
 });
 
@@ -81,18 +87,36 @@ test('a module is tested where a recorded run passed', () => {
   const runs = {
     corpus: { macos: results('passed'), windows: results('not_run') },
     desktop: { map: { scenarios: [{ status: 'passed' }, { status: 'failed' }] } },
-    helper: { scenarios: [{ module: 'XorBlock' }] },
+    helper: {
+      scenarios: [
+        { module: 'XorBlock', exit_code: 1 },
+        { module: 'XorBlock', exit_code: 0, copy: {} },
+        { module: 'BASE64', exit_code: 0, report: { set_offset: null } },
+      ],
+    },
     traces: { profiles: { xor: { artifacts: [{ name: 'XorBlock.hem' }] } } },
   };
   const notes = [
     { name: 'CRACK', variants: ['crack'] },
     { name: 'Map', desktop: 'map' },
     { name: 'XorBlock', reference: 'XorBlock', portable: 'XorBlock.hem' },
+    { name: 'BASE64', reference: 'BASE64' },
+    { name: 'XorBlock, BASE64', reference: ['XorBlock', 'BASE64'] },
   ];
   assert.deepEqual(
     modules(notes, ['sample'], runs).map(({ windows, macos }) => [windows, macos]),
-    [[false, true], [false, false], [true, true]],
+    [['No test', 'Tested'], ['No test', 'No test'], ['Tested', 'Tested'], ['No test', 'No test'], ['No test', 'No test']],
   );
+  // A row with two modules needs a passed run of each, and an excluded module cannot run at all.
+  const two = (first, second) => {
+    const variants = [{ id: 'crack', status: first }, { id: 'sample', status: second }];
+    const row = { name: 'Both', variants: ['crack', 'sample'], desktop: 'map' };
+    const both = { macos: { variants }, windows: { variants } };
+    return modules([row], [], { ...runs, corpus: both }).map(({ windows, macos }) => [windows, macos])[0];
+  };
+  assert.deepEqual(two('passed', 'passed'), ['Tested', 'Tested']);
+  assert.deepEqual(two('passed', 'not_run'), ['No test', 'No test']);
+  assert.deepEqual(two('excluded', 'excluded'), ['No test', 'Not supported']);
   assert.throws(() => modules(notes, [], runs), /without a note: sample/);
   assert.throws(() => modules([...notes, { variants: ['gone'] }], ['sample'], runs), /does not have: gone/);
   assert.throws(() => modules(notes.slice(0, 1), ['sample'], runs), /Windows runs without a note: map/);

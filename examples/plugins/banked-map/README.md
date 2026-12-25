@@ -114,8 +114,8 @@ do the same as the list and choose another map or none; see
    closes the results.
 
 The browser has no bank list yet: `analysis.select-bank` is its way to switch
-banks. It keeps a loaded plugin until the page is reloaded. After a reload the
-map no longer applies until you load the plugin again.
+banks. The plugin belongs to the open file. For another file, and after you
+reload the page, the map does not apply until you load the plugin again.
 
 ## Command line
 

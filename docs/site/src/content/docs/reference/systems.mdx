@@ -37,10 +37,10 @@ The terminal or the system can keep a key for itself. Then hiewbie cannot see it
 ## Limits
 
 - hiewbie reads the part of the file that you look at, so a file can be larger than the memory.
-- Changes that you did not save may take up to 1 GiB on the disk for each file. [Settings](/reference/settings/#unsaved-changes)
-  has the number.
+- Changes that you did not save may take up to 1 GiB on the disk for each file, and the draft that survives a crash up to
+  2 GiB more. [Settings](/reference/settings/#unsaved-changes) has both.
 - It reads and changes files, and does not run or debug them.
-- There is no version for Windows XP, 7, 8 or 8.1, for a 32-bit Windows, or for DOS. The oldest one is Windows 10 version 1809. HIEW
-  [runs there](/hiew/beyond/#where-hiew-is-the-better-choice).
+- There is no version for Windows XP, 7, 8 or 8.1, for a 32-bit Windows, or for DOS. The oldest one is
+  Windows 10 version 1809 on x64 and Windows 11 25H2 on ARM64. HIEW [runs there](/hiew/beyond/#where-hiew-is-the-better-choice).
 - Decode covers x86, ARM and ARM64. [Plugins](/plugins/gallery/#processors-and-consoles) add other processors.
 - `hiewbie --capabilities` lists what your version reads, decodes and assembles, and the limits of each part.

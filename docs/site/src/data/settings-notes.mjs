@@ -5,7 +5,7 @@
 //   field    the path of the field; <name> stands for any name
 //   values   what it accepts, HTML
 //   does     what it changes, HTML
-//   optional `--write-config` leaves the field out while it has no value
+//   optional `--write-config` leaves the field out while it has this value, or no value where the text is empty
 
 const key = (name) => `<kbd>${name}</kbd>`;
 const code = (name) => `<code>${name}</code>`;
@@ -44,12 +44,12 @@ export const settingGroups = [
     fields: [
       { field: 'theme', values: codes('classic', 'high-contrast', 'monochrome'), does: 'The colors' },
       { field: 'layout.wide', values: yes, does: 'Up to 32 bytes in a row of Hex. With false, up to 16 as in HIEW' },
-      { field: 'layout.hex_line_width', values: '1 to 64', optional: true, does: 'Always this number of bytes in a row, where it fits' },
+      { field: 'layout.hex_line_width', values: '1 to 64', optional: '', does: 'Always this number of bytes in a row, where it fits' },
       { field: 'layout.bar', values: codes('left', 'right', 'percent'), does: 'Where the position in the file is shown' },
       { field: 'code_colors.number', values: '0 to 255', does: 'The color of numbers in the code, as an attribute of a DOS screen' },
       { field: 'code_colors.memory', values: '0 to 255', does: 'The color of addresses in brackets' },
       { field: 'code_colors.name', values: '0 to 255', does: 'The color of names' },
-      { field: 'code_colors.comment', values: '0 to 255', optional: true, does: 'The color of comments' },
+      { field: 'code_colors.comment', values: '0 to 255', optional: '', does: 'The color of comments' },
       { field: 'naked_operands', values: yes, does: `The code starts without names and comments, as after ${key('Alt+F11')}` },
     ],
   },
@@ -61,7 +61,7 @@ export const settingGroups = [
       { field: 'text.newline', values: codes('auto', 'crlf', 'cr', 'lf', 'null'), does: 'What ends a line' },
       { field: 'text.wrap', values: 'true, false or null', does: 'Breaks long lines at the edge of the window. With null the file decides' },
       { field: 'text.tabs', values: 'true, false or null', does: 'Shows a tab as spaces. With null the file decides' },
-      { field: 'text.tab_size', values: '1 to 32', optional: true, does: 'Columns between two tab stops' },
+      { field: 'text.tab_size', values: '1 to 32', optional: '8', does: 'Columns between two tab stops' },
       { field: 'text.xlt_code_page', values: 'a number or null', does: 'The code page of the characters that a table of HIEW (<code>.xlt</code>) gives' },
     ],
   },
@@ -69,7 +69,7 @@ export const settingGroups = [
     id: 'keys',
     title: 'Keys and fields',
     fields: [
-      { field: 'later_keys', values: yes, optional: true, does: 'Uses the keys that HIEW 8.79 to 8.89 changed in Hex and for the ruler' },
+      { field: 'later_keys', values: yes, optional: 'false', does: 'Uses the keys that HIEW 8.79 to 8.89 changed in Hex and for the ruler' },
       { field: 'jump_table', values: '1 to 36 letters and digits', does: 'The first key comes back from a jump. The others are the keys of the jumps on the screen' },
       { field: 'aliases', values: 'a list', does: 'Commands for keys that you choose, see <a href="#your-own-keys">Your own keys</a>' },
       { field: 'mouse', values: yes, does: 'The mouse' },
@@ -90,7 +90,7 @@ export const settingGroups = [
       { field: 'hem.portable.total_module_bytes', values: 'bytes or null', does: 'The same for a module and the modules that it calls' },
       { field: 'hem.portable.module_count', values: '1 to 64 or null', does: 'How many modules run together' },
       { field: 'hem.portable.memory_bytes', values: 'bytes or null', does: 'The memory of the interpreted program' },
-      { field: 'hem.portable.address_space_bytes', values: 'bytes', optional: true, does: 'The highest address of the interpreted program' },
+      { field: 'hem.portable.address_space_bytes', values: 'bytes', optional: '1073741824', does: 'The highest address of the interpreted program' },
       { field: 'hem.portable.overrides', values: 'SHA-256 and limits', does: 'Other limits for one module' },
     ],
   },
@@ -98,8 +98,8 @@ export const settingGroups = [
     id: 'safety',
     title: 'Unsaved changes',
     fields: [
-      { field: 'spill.journal', values: yes, does: 'Keeps a private draft of an edit, which survives a crash' },
-      { field: 'spill.bytes', values: '4194304 to 2147483648', does: 'How much disk space the unsaved changes of one file may take' },
+      { field: 'spill.journal', values: yes, does: 'Keeps a private draft of an edit, which survives a crash. A draft takes up to 2 GiB. <code>false</code> turns it off' },
+      { field: 'spill.bytes', values: '4194304 to 2147483648', does: 'How much disk space the unsaved changes of one file may take. The draft of <code>spill.journal</code> comes on top' },
       { field: 'spill.segments', values: '32 to 131072', does: 'How many separate changes one file may have' },
     ],
   },

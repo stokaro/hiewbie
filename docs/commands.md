@@ -3717,7 +3717,7 @@ names.
 Some decoders of plugins need a file that describes the instruction set, such as
 [`microcode`](../plugins/microcode/README.md) and the
 [`opcode-table` example](../examples/plugins/opcode-table/README.md). Go to the
-first instruction, press Ctrl+A and choose the decoder. Its CPU row says `needs a
+first instruction in Hex, press Ctrl+A and choose the decoder. Its CPU row says `needs a
 file`, and Enter opens a window for the name of the file
 ([DEC-19](ux-deviations.md#dec-19)); F9 opens Files. The plugin checks the file. If
 it does not take it, a red window shows the reason and nothing changes.
@@ -5790,7 +5790,7 @@ compares the open file with another one and lists the differences.
 
 The [`microcode` plugin](../plugins/microcode/README.md) decodes the control words of
 a microprogram. It needs a profile, a JSON file that says what the bits of a word mean.
-For Code, move the cursor to the first word, press Ctrl+A, choose
+For Code, move the cursor to the first word in Hex, press Ctrl+A, choose
 `microcode.microcode` and enter the profile. For a listing in a window, run
 **Disassemble microcode** from F11 or F1, / at the first word and choose the profile.
 The same plugin reads the words of any machine that has a profile. Profiles of the

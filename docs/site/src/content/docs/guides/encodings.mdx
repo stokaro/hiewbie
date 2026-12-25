@@ -5,12 +5,13 @@ description: Choose the encoding of the Text view, find a table by its name and 
 
 import Step from '../../../components/Step.astro';
 
-A byte is a number, and an encoding says which character it stands for. The Text view starts with the DOS code page
-437. When a text looks wrong, choose the encoding that it was written in. This changes the picture, not the file.
+A byte is a number, and an encoding says which character it stands for. The Text view recognizes UTF-8 at the start of a
+file and shows other files in the DOS code page 437. When a text looks wrong, choose the encoding that it was written in.
+This changes the picture, not the file.
 
 <Step tour="encodings" at="tables" label="The window Select table">
-  The short list. `As Is` is the DOS code page, `Unicode OEM` is UTF-16 as Windows writes it, and `Utf-8` is the
-  usual encoding of today.
+  The short list. `As Is` is the DOS code page. `Unicode OEM` reads UTF-16 as Windows writes it and shows it with the
+  characters of the DOS code page. `Utf-8` is the usual encoding of today.
 </Step>
 
 <kbd>Enter</kbd> takes the selected row. <kbd>F2</kbd> opens the list of all encodings, and you can type a part of a
@@ -27,10 +28,18 @@ name in it:
 
 ## When you do not know the encoding
 
-<kbd>F7</kbd> in the window `Select table` looks at the bytes of the file and proposes encodings. Check the
-proposal with a word that you can read.
+<kbd>F7</kbd> in the window `Select table` looks at the bytes of the file. It can propose UTF-8, UTF-16, UTF-32,
+Windows-1250 and ISO-8859-2. Check the proposal with a word that you can read.
+
+For another encoding, such as Windows-1251 or KOI8-R, it says `No encoding proposed`. Then try the names in the list
+behind <kbd>F2</kbd>. The rows below the list show the text at the cursor in each of them, so put the cursor on a word
+first.
 
 ## When every second character is empty
 
-That is UTF-16. Choose `Unicode OEM`. If the text is still wrong, press <kbd>F6</kbd> in the same window: the text
-then starts one byte later.
+That is UTF-16. For an English text choose `Unicode OEM`. A letter that the DOS code page does not have becomes a similar
+one or `?`, so `Łódź` looks like `Lódz` and Russian text is a row of question marks. For all letters press
+<kbd>F2</kbd>, type `utf-16le` and press <kbd>Enter</kbd>.
+
+A text inside another file can begin at an odd offset. Select `Unicode OEM`, press <kbd>F6</kbd>, and the row changes from
+`Even` to `Odd`. `UTF-16LE` has no such key.

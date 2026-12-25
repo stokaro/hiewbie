@@ -1,8 +1,6 @@
 ---
 // HEM modules with their recorded runs (scripts/hiew.mjs, src/data/hem-notes.mjs).
 import { modules } from '../data/hiew.mjs';
-
-const result = (passed: boolean) => (passed ? 'Tested' : 'No test');
 ---
 
 <table>
@@ -17,8 +15,8 @@ const result = (passed: boolean) => (passed ? 'Tested' : 'No test');
           <span class="line">{does}</span>
           {instead && <span class="line">Without it: <Fragment set:html={instead} /></span>}
         </td>
-        <td class:list={{ none: !windows }}>{result(windows)}</td>
-        <td class:list={{ none: !macos }}>{result(macos)}</td>
+        <td class:list={{ none: windows !== 'Tested' }}>{windows}</td>
+        <td class:list={{ none: macos !== 'Tested' }}>{macos}</td>
       </tr>
     ))}
   </tbody>

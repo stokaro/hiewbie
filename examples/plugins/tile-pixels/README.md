@@ -107,7 +107,8 @@ byte changes.
    keep the bytes. **F9** saves the browser session and **Undo** reverts the change.
 5. **← Editor** returns the keys to the editor; **×** closes the view.
 
-The browser keeps a loaded plugin until the page is reloaded.
+The plugin belongs to the open file. Load it again for another file, and after
+you reload the page.
 
 ## Command line
 

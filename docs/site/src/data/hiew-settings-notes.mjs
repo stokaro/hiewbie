@@ -67,15 +67,21 @@ export const settingNotes = {
   'intentional-difference': [
     { keys: ['MacroDelay', 'MacroStopIfSearchFail'], does: 'Each macro has its own delay and its own rule for a failed search' },
     { keys: ['AutoCodeSize'], does: 'The header of the file decides, and the profile only for a file without one' },
-    { keys: ['PackInt3', 'PackNops'], does: 'Each instruction has its own row' },
+    { keys: ['PackInt3', 'PackNops'], does: 'Up to 15 equal NOP or INT3 bytes always share a row' },
     { keys: ['ShortImmed', 'SignDisplacement', 'SignImmediate'], does: 'One notation for numbers, so that searches and jumps read the same text' },
     { keys: ['DllNameInComment'], does: 'The names of imports are in the code, and comments are only yours' },
     {
       keys: [
-        'Beep', 'ConfirmDestructiveOperations', 'ConfirmExitByEsc', 'IgnoreDiskError', 'ReopenAfterEdit', 'Savefile',
-        'SavefileAtExit', 'ScanStep', 'SuppressPrepareError', 'wow64Disable',
+        'Beep', 'ConfirmDestructiveOperations', 'ConfirmExitByEsc', 'IgnoreDiskError', 'ReopenAfterEdit', 'ScanStep',
+        'SuppressPrepareError', 'wow64Disable',
       ],
       does: 'hiewbie has one fixed behavior for questions, errors, saving and long searches',
+    },
+    {
+      keys: ['Savefile', 'SavefileAtExit'],
+      does:
+        '<kbd>Ctrl+F10</kbd> writes <code>hiewbie.sav</code>, and the option <code>--state hiewbie.sav</code> reads it. ' +
+        'With <code>remember_position</code> in the profile hiewbie comes back to the place in each file without a key',
     },
   ],
 };
