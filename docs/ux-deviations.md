@@ -2134,7 +2134,12 @@ checks it at 80×25.
 
 ## DEC-20
 
-**Pending** for [#981](https://github.com/stokaro/hiewbie/issues/981). Load the
+**Approved by the owner on 2026-12-25** for [#981](https://github.com/stokaro/hiewbie/issues/981),
+from a written description. The owner was told that a digit follows a target, where
+#981 says Enter, and that there was no side-by-side with HIEW 8.63. The defects
+[#1358](https://github.com/stokaro/hiewbie/issues/1358) (header rows cut without a sign)
+and [#1359](https://github.com/stokaro/hiewbie/issues/1359) (bank 0 at 4000h on small
+cartridges) are not part of the approval. Load the
 [`gameboy` plugin](../plugins/gameboy/README.md) and open a Game Boy cartridge in Hex
 at 80×25. HIEW 8.63 has no SM83 decoder and shows such a file as bytes with file
 offsets. Hiewbie shows `GB` in the title and the CPU addresses, as
