@@ -35,6 +35,9 @@ pub struct OperandNames<'a> {
     /// The checked address in the last immediate. It has a label key, so the
     /// row leaves out the character comment.
     pub literal: Option<u64>,
+    /// The text goes back to the assembler. There `0F0` is 240, so a negative
+    /// constant that the processor extends has its sign.
+    pub source: bool,
 }
 
 /// HIEW spelling before address labels and alignment are applied.
@@ -381,6 +384,7 @@ impl DecodedInstruction {
         let from_eip = self.x86_rip_relative && has_legacy_prefix(bytes, 0x67);
         let names = OperandNames {
             address: address.filter(|_| !from_eip),
+            source: true,
             ..OperandNames::default()
         };
         let mut comment = false;
@@ -950,7 +954,15 @@ fn write_operand_text(
             if end == remaining.len()
                 && let Some(bytes) = immediate
             {
-                write_encoded_number(emit, bytes);
+                match extended_negative(bytes, number).filter(|_| names.source) {
+                    Some(magnitude) => {
+                        emit(
+                            OperandKind::Number,
+                            &format!("-{}", hex_literal(&format!("{magnitude:x}"))),
+                        );
+                    }
+                    None => write_encoded_number(emit, bytes),
+                }
                 if bytes.iter().any(|&byte| byte >= 0x20) {
                     write_immediate_comment(emit, bytes.iter().rev().copied());
                 }
@@ -983,6 +995,17 @@ fn write_operand_text(
             source = &source[length..];
         }
     }
+}
+
+/// The magnitude of the constant in `bytes` when the operand `number` shows
+/// that the processor extends its sign.
+fn extended_negative(bytes: &[u8], number: &str) -> Option<u64> {
+    let mut buffer = [0; 8];
+    buffer.get_mut(..bytes.len())?.copy_from_slice(bytes);
+    let stored = u64::from_le_bytes(buffer);
+    let extended = u64::from_str_radix(number, 16).ok()? != stored;
+    let sign = 1_u64.checked_shl(bytes.len() as u32 * 8)?;
+    extended.then(|| sign.wrapping_sub(stored))
 }
 
 fn write_encoded_number(emit: &mut impl FnMut(OperandKind, &str), bytes: &[u8]) {

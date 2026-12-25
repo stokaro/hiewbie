@@ -197,7 +197,7 @@ impl CodeRow {
     }
 
     /// The name of a destination in another file and its place in the text.
-    fn external_text(&self) -> Option<(Range<usize>, &str)> {
+    pub(crate) fn external_text(&self) -> Option<(Range<usize>, &str)> {
         let name = self.external_branch.as_deref()?;
         let target = self.instruction.direct_branch?;
         Some((self.instruction.branch_text(target.address)?, name))

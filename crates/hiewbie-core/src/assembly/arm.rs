@@ -195,13 +195,10 @@ fn encode_forms(
     mut resolve: impl Addresses,
     forms: impl Iterator<Item = TableForm>,
 ) -> Result<(Vec<Vec<u8>>, Vec<TableForm>), AssemblyError> {
-    let alignment = site.mode().alignment() as u64;
-    if !site.address.get().is_multiple_of(alignment) || site.address.get() > u32::MAX.into() {
-        return Err(AssemblyError::OutOfRange(if site.thumb {
-            "Thumb instruction addresses are 32-bit and two-byte aligned"
-        } else {
-            "ARM instruction addresses are 32-bit and four-byte aligned"
-        }));
+    if site.address.get() > u32::MAX.into() {
+        return Err(AssemblyError::OutOfRange(
+            "ARM instruction addresses have 32 bits",
+        ));
     }
     if !source.is_ascii() {
         return Err(AssemblyError::Syntax("Expected one ASCII ARM instruction"));
@@ -493,9 +490,10 @@ impl Family {
     }
 }
 
-/// The text of Decode as source. Decode shows shifts, lanes, rotations and
-/// coprocessor operations in decimal, while a plain number is hexadecimal.
-pub(crate) fn source_text(text: &str) -> String {
+/// The text of Decode as source for ARM, Thumb and AArch64. Decode shows shifts,
+/// lanes, rotations and coprocessor operations in decimal, while a plain number
+/// is hexadecimal. Only the lane of an AArch64 register is decimal too.
+pub(crate) fn source_text(text: &str, mode: DecodeMode) -> String {
     let text = text.split(';').next().unwrap_or_default().trim_end();
     let mut source = String::with_capacity(text.len() + 4);
     let operands = text.find(' ').unwrap_or(text.len());
@@ -511,7 +509,13 @@ pub(crate) fn source_text(text: &str) -> String {
         let token = &rest[start..end];
         source.push_str(token);
         let decimal = token.bytes().all(|digit| digit.is_ascii_digit());
-        if decimal && token.len() > 1 && !previous.is_ascii_alphanumeric() && previous != ':' {
+        let lane = mode == DecodeMode::Aarch64 && previous == '[';
+        if decimal
+            && token.len() > 1
+            && !lane
+            && !previous.is_ascii_alphanumeric()
+            && previous != ':'
+        {
             source.push('t');
         }
         previous = '0';

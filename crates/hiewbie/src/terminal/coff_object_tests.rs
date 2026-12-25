@@ -5,10 +5,6 @@ use coff_objects::{
     CoffSection, ZERO_DATA, code_section, coff_object, external_symbol, first_section,
 };
 
-#[path = "../../../../tests/fixtures/coff_objects.rs"]
-#[allow(dead_code, reason = "shared fixtures")]
-mod coff_objects;
-
 /// Code with a call of `Other`, one of another file and a jump to itself, and
 /// a second section that calls back.
 fn object(big: bool) -> (Vec<u8>, u64) {
@@ -214,5 +210,44 @@ fn branches_of_an_object_have_keys_and_return() {
             assert_eq!(app.editor.cursor().get(), start);
             assert_unchanged(&mut app, &image);
         }
+    }
+}
+
+#[test]
+fn the_assembler_and_the_search_work_in_an_object_file() {
+    for big in [false, true] {
+        let (image, start) = object(big);
+        let mut app = ui(&image);
+        app.dispatch(Command::Goto(FileOffset::new(start)));
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.top = start;
+        // Enter on the unchanged text moves on.
+        key(&mut app, KeyCode::F(3));
+        key(&mut app, KeyCode::F(2));
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(app.editor.cursor().get(), start + 5);
+        assert!(!app.editor.document().is_dirty());
+        // `Other` starts behind the first section, 19 bytes from `Start`.
+        for character in format!("jmp {:X}", start + 19).chars() {
+            if character == 'j' {
+                control(&mut app, KeyCode::Char('u'));
+            }
+            key(&mut app, KeyCode::Char(character));
+        }
+        key(&mut app, KeyCode::Enter);
+        let frame = screen(&mut app, 80, 25);
+        assert!(
+            frame.contains("The linker sets the target of this branch: ExitProcess"),
+            "{frame}"
+        );
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Esc);
+        // Alt+F2 writes NOP over the whole instruction.
+        let _ = app.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
+        let changed = bytes(&mut app);
+        let at = start as usize + 5;
+        assert_eq!(changed[at..at + 5], [0x90; 5]);
+        control(&mut app, KeyCode::Char('z'));
+        assert_eq!(bytes(&mut app), image);
     }
 }

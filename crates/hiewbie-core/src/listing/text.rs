@@ -167,6 +167,16 @@ pub(super) fn instruction_parts(
             loaded = value;
         } else if !instruction.operand_spans.is_empty() {
             parts.extend(extension_parts(row, layout, base, offsets, names));
+        } else if let Some(name) = &names.branch
+            && let Some(target) = instruction.direct_branch
+            && let Some(at) = instruction.branch_text(target.address)
+        {
+            let (start, end) = (&instruction.text[..at.start], &instruction.text[at.end..]);
+            parts.push(TextPart::plain(printable(start)));
+            parts.extend(operand_name(name, TextKind::Plain));
+            if !end.is_empty() {
+                parts.push(TextPart::plain(printable(end)));
+            }
         } else {
             // A plugin with short addresses keeps its own notation.
             let contributed = matches!(mode, Some(DecodeMode::Contributed(_)));
@@ -309,6 +319,7 @@ pub(super) fn instruction_parts(
             memory: names.memory.as_deref(),
             address: address.as_deref(),
             immediate: names.immediate.as_deref(),
+            source: false,
             literal,
         };
         spelling.write_operands(operand_names, |kind, value| {
@@ -479,10 +490,7 @@ fn extension_parts(
             .iter()
             .collect()
     };
-    let target = instruction
-        .direct_branch
-        .filter(|_| layout.extension_targets)
-        .map(|target| target.address);
+    let target = instruction.direct_branch.map(|target| target.address);
     let mut parts: Vec<TextPart> = Vec::new();
     let mut mnemonic = None;
     let mut done = 0;
@@ -507,7 +515,9 @@ fn extension_parts(
                 parts.push(TextPart::new(printable(&text), TextKind::Register))
             }
             OperandRole::Address
-                if target.is_some_and(|target| written_address(&text) == Some(target.get())) =>
+                if (layout.extension_targets || names.branch.is_some())
+                    && target
+                        .is_some_and(|target| written_address(&text) == Some(target.get())) =>
             {
                 if let Some(name) = &names.branch {
                     parts.extend(operand_name(name, TextKind::Plain));

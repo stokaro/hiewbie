@@ -8,10 +8,12 @@ use crate::instructions::{ArmRevision, DecodeMode};
 
 mod aarch64;
 mod arm;
+mod branch;
 mod syntax;
 mod x86;
 
 pub(crate) use arm::{ArmSite, has_nop as arm_has_nop, source_text as arm_source_text};
+pub(crate) use branch::BranchField;
 pub(crate) use x86::X86BranchTemplate;
 
 #[cfg(test)]
@@ -336,7 +338,27 @@ pub fn assemble(
     address: VirtualAddress,
     mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
+    check_alignment(mode, address, 0)?;
     assemble_with(source, mode, endian, address, &mut resolve)
+}
+
+/// Check that an instruction can start at `address`. The alignment counts from
+/// `origin`: a section of an object file has only a file offset, and the linker
+/// moves it to an aligned address.
+pub(crate) fn check_alignment(
+    mode: DecodeMode,
+    address: VirtualAddress,
+    origin: u64,
+) -> Result<(), AssemblyError> {
+    let unit = mode.alignment() as u64;
+    if address.get().wrapping_sub(origin).is_multiple_of(unit) {
+        return Ok(());
+    }
+    Err(AssemblyError::OutOfRange(match mode {
+        DecodeMode::Arm => "ARM instruction addresses must be four-byte aligned",
+        DecodeMode::Thumb => "Thumb instruction addresses must be two-byte aligned",
+        _ => "AArch64 instruction addresses must be four-byte aligned",
+    }))
 }
 
 /// Assemble with the meaning that `addresses` gives to numbers.
