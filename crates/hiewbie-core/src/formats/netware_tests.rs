@@ -4,8 +4,7 @@ use crate::{
     Command, Editor, MemorySource, ReferenceListProgress, SearchProgress, instructions::DecodeMode,
 };
 
-#[path = "../../../../tests/fixtures/netware_images.rs"]
-mod fixture;
+use crate::netware_images as fixture;
 use fixture::{CODE, CUSTOM, DATA, ENTRY, EXIT, netware, put32};
 
 fn offset(value: usize) -> FileOffset {

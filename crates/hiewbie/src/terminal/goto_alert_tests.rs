@@ -52,12 +52,15 @@ fn goto_answers_an_address_outside_the_file_like_hiew() {
                 assert_eq!(shown.as_deref(), Some(message), "{mode:?} {input}");
                 let field = screen_cells(&mut app, width, height)[(1, 1)].clone();
                 assert_eq!((field.fg, field.bg), (Color::LightCyan, Color::Blue));
-                // The key closes the window and the field, and does no more.
+                // The key closes the window and does no more. The field keeps
+                // the entry (H01-06).
                 key(&mut app, KeyCode::F(3));
-                assert!(app.dialog.is_none(), "{input}");
+                assert_eq!(alert(&mut app, width, height), None);
+                assert_eq!(entry(&app), Some(input.to_owned()));
                 assert!(!app.editor.is_editing());
                 assert_eq!(app.editor.cursor().get(), 0, "{input}");
-                assert_eq!(alert(&mut app, width, height), None);
+                key(&mut app, KeyCode::Esc);
+                assert!(app.dialog.is_none(), "{input}");
                 // The next F5 offers the entry again.
                 key(&mut app, KeyCode::F(5));
                 assert!(screen(&mut app, width, height).contains(input), "{input}");
@@ -65,6 +68,42 @@ fn goto_answers_an_address_outside_the_file_like_hiew() {
             }
         }
     }
+}
+
+fn entry(app: &Ui<MemorySource>) -> Option<String> {
+    match &app.dialog {
+        Some(Dialog::Input(prompt)) if prompt.alert.is_none() => Some(prompt.input.text()),
+        _ => None,
+    }
+}
+
+#[test]
+fn goto_keeps_a_wrong_entry_for_a_correction() {
+    let mut app = ui(&[0; 0x200]);
+    enter(&mut app, "1F0");
+    assert_eq!(app.editor.cursor().get(), 0x1f0);
+    // The offered entry fails after a cut, and a digit then corrects it.
+    app.editor
+        .dispatch(Command::Goto(FileOffset::new(0)))
+        .unwrap();
+    enter(&mut app, "1F00");
+    assert!(alert(&mut app, 80, 25).is_some());
+    // The key that closes the window is not typed.
+    key(&mut app, KeyCode::Char('7'));
+    assert_eq!(entry(&app).as_deref(), Some("1F00"));
+    key(&mut app, KeyCode::Backspace);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor().get(), 0x1f0);
+    // An entry of the history that F5 offers is edited after its failure too.
+    enter(&mut app, "FFF");
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(5));
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Char('0'));
+    assert_eq!(entry(&app).as_deref(), Some("FFF0"));
 }
 
 #[test]

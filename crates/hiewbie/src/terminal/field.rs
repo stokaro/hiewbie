@@ -126,6 +126,11 @@ impl<T> Field<T> {
         self.replace_on_input = !self.values.is_empty();
     }
 
+    /// The next key edits the text, also when it is an offered entry.
+    pub(super) fn keep_on_input(&mut self) {
+        self.replace_on_input = false;
+    }
+
     pub(super) fn replaces_on_input(&self) -> bool {
         self.replace_on_input
     }

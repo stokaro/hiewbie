@@ -136,6 +136,9 @@ impl SymbolTarget {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Symbol {
     pub name: String,
+    /// `name` is a text of hiewbie for a record that stores no name, as
+    /// `Rebase`. The lists show it, and it does not name the target.
+    pub label: bool,
     pub kind: SymbolKind,
     pub library: Option<String>,
     pub ordinal: Option<u64>,

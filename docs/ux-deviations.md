@@ -693,17 +693,20 @@ and
 
 ### H01-06
 
-**Approved by the owner on 2026-12-25**, with one change that is not done yet: after the
-message closes, the field stays open with the typed value
-([#1540](https://github.com/stokaro/hiewbie/issues/1540)). For
-[#1271](https://github.com/stokaro/hiewbie/issues/1271) press F5 in a PE file and enter `.FFFF0000`. HIEW 8.63 answers with its red window
-`Offset is out of file`. Hiewbie shows the same window with a second line that
+**Approved by the owner on 2026-12-25** for
+[#1271](https://github.com/stokaro/hiewbie/issues/1271) and
+[#1540](https://github.com/stokaro/hiewbie/issues/1540). Press F5 in a PE file and
+enter `.FFFF0000`. HIEW 8.63 answers with its red window `Offset is out of file`,
+and the next key closes the window and the field. Hiewbie shows the same window with a second line that
 says why, for example `address has no file-backed mapping`. An offset outside
 the file has only HIEW's line, `Jump out of file`. HIEW's field drops the letters of
 a name and the colons of an address in an ordinary file, so it has no answer to
 them. Hiewbie uses the window for these too, with `The file has no such name` and
-`This is not an address`. The regression is
-[`goto_answers_an_address_outside_the_file_like_hiew`](../crates/hiewbie/src/terminal/goto_alert_tests.rs).
+`This is not an address`. A key closes only the window: the field stays open with
+the typed value, so it can be corrected, and Esc leaves it. The regressions are
+`goto_answers_an_address_outside_the_file_like_hiew` and
+`goto_keeps_a_wrong_entry_for_a_correction` in the
+[Goto tests](../crates/hiewbie/src/terminal/goto_alert_tests.rs).
 
 ## FK function-key sweep
 

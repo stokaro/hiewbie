@@ -2,6 +2,7 @@
 
 use super::{Command, Effect, FileNameKind};
 use crate::annotations::AnnotationValue;
+use crate::calculator::is_address_text;
 use crate::symbols::{SymbolKind, SymbolTarget};
 use crate::{ByteSource, Editor, Error, FileOffset, printable_text};
 
@@ -39,8 +40,6 @@ impl<S: ByteSource> Editor<S> {
         let quoted = input
             .strip_prefix('"')
             .and_then(|name| name.strip_suffix('"'));
-        // Digits, signs and the markers of an address. Other input is a name.
-        let digits = |c: char| c.is_ascii_hexdigit() || "tT.:+-%$` ".contains(c);
         match self.named_place(quoted.unwrap_or(input)) {
             Ok(place) => {
                 self.dispatch(match place {
@@ -49,7 +48,7 @@ impl<S: ByteSource> Editor<S> {
                 })?;
                 Ok(Effect::PositionViewport(self.cursor))
             }
-            Err(NO_SUCH_NAME) if quoted.is_none() && input.chars().all(digits) => address,
+            Err(NO_SUCH_NAME) if quoted.is_none() && is_address_text(input) => address,
             Err(reason) => Err(Error::InvalidGoto(reason)),
         }
     }

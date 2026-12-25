@@ -13,6 +13,7 @@ name, a number or a reason.
 | `Jump out of file` | The address of <kbd>F5</kbd> is after the end of the file | Numbers are hexadecimal. Write `512t` for a decimal number, and a point before a virtual address: `.401000` |
 | `Offset is out of file` | The virtual address exists when the program runs, but the file has no byte for it | The second line says why. A `.bss` section is an example |
 | `This is not an address` | hiewbie cannot read the text in <kbd>F5</kbd> | [Calculate an address](/guides/calculator/#goto) lists what you can type |
+| `The file has no such name` | No name in the file, and none of yours, is exactly the text in <kbd>F5</kbd> | Upper and lower case differ, and the name must be complete. <kbd>F12</kbd> lists your names |
 | `No match; search does not wrap` | There is no match between the cursor and the end of the file | <kbd>Ctrl+Home</kbd> goes to the start, and <kbd>Shift+F7</kbd> searches again. <kbd>F2</kbd> in the Search window changes the direction |
 | `No further match; search does not wrap` | You saw the last match | The same |
 

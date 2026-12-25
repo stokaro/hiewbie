@@ -110,6 +110,7 @@ use hiewbie::file::{
     SaveError, SaveJob, ScreenDestination, TextExportDestination,
 };
 use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
+use hiewbie_core::calculator::is_address_text;
 use hiewbie_core::formats::{BinaryFormat, VirtualAddress};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{
@@ -2078,6 +2079,17 @@ enum PromptKind {
 }
 
 const PROMPT_LIMIT: usize = 64;
+/// The longest name of a symbol in double quotes.
+const GOTO_LIMIT: usize = hiewbie_core::symbols::MAX_SYMBOL_NAME_BYTES + 2;
+
+impl PromptKind {
+    const fn limit(self) -> usize {
+        match self {
+            Self::Goto => GOTO_LIMIT,
+            Self::RawBase | Self::Insert | Self::HeaderField => PROMPT_LIMIT,
+        }
+    }
+}
 
 struct InputDialog {
     kind: PromptKind,
@@ -2086,8 +2098,8 @@ struct InputDialog {
     history: Option<HistoryMenu>,
     help: Option<Help>,
     error: Option<String>,
-    /// HIEW's answer to a Goto entry that leads nowhere. Any key closes it
-    /// together with the field.
+    /// HIEW's answer to a Goto entry that leads nowhere. Any key closes it and
+    /// leaves the field open for a correction (H01-06).
     alert: Option<String>,
     header_field: Option<HeaderFieldPrompt>,
 }
@@ -2139,16 +2151,20 @@ impl InputDialog {
         }
     }
 
-    /// `last` is the last Calculator result, the value of `$` in Goto.
+    /// `last` is the last Calculator result, the value of `$` in Goto. In a
+    /// name `$` is a character like any other.
     fn put(&mut self, text: &str, last: u64) -> Result<(), &'static str> {
         if text.is_empty() {
             return Ok(());
         }
-        if self.kind == PromptKind::Goto {
-            self.input
-                .put_address(text, PROMPT_LIMIT, last, ADDRESS_DIGITS)?;
+        let limit = self.kind.limit();
+        let is_address = |input: &Field<char>| {
+            is_address_text(text) && (input.replaces_on_input() || is_address_text(&input.text()))
+        };
+        if self.kind == PromptKind::Goto && is_address(&self.input) {
+            self.input.put_address(text, limit, last, ADDRESS_DIGITS)?;
         } else {
-            self.input.put_text(text, PROMPT_LIMIT)?;
+            self.input.put_text(text, limit)?;
         }
         if let Some(header) = &mut self.header_field {
             header.preview = None;
@@ -3129,7 +3145,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Input(prompt))
                     if prompt.help.is_none() && prompt.history.is_none() =>
                 {
-                    Some(PROMPT_LIMIT)
+                    Some(prompt.kind.limit())
                 }
                 Some(Dialog::Base(base)) if base.help.is_none() => Some(PROMPT_LIMIT),
                 Some(Dialog::Annotations(panel)) => panel.paste_limit(),
@@ -3199,12 +3215,14 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Input(prompt)) if prompt.takes_text() => {
                 prompt.error = data
                     .and_then(|text| {
-                        check_paste(text, PROMPT_LIMIT + 2)?;
-                        if !text.is_ascii() {
+                        let limit = prompt.kind.limit();
+                        check_paste(text, limit + 2)?;
+                        // Goto also takes the name of a symbol, in any script.
+                        if prompt.kind != PromptKind::Goto && !text.is_ascii() {
                             return Err("Paste requires ASCII address or length input");
                         }
                         let normalized = normalize_numeric_paste(text);
-                        check_paste(&normalized, PROMPT_LIMIT)?;
+                        check_paste(&normalized, limit)?;
                         prompt.put(&normalized, last)
                     })
                     .err()
@@ -4712,7 +4730,9 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn prompt_key(&mut self, mut input: InputDialog, key: KeyEvent) -> UiAction {
-        if input.alert.is_some() {
+        if input.alert.take().is_some() {
+            input.input.keep_on_input();
+            self.dialog = Some(Dialog::Input(input));
             return UiAction::Continue;
         }
         let index = input.kind as usize;

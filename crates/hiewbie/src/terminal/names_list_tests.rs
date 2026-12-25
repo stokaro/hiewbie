@@ -890,3 +890,57 @@ fn names_find_an_alias_by_the_name_of_the_file() {
     assert_eq!(rest(&mut app, "zet*"), [".00401090  Shape_Draw"]);
     assert_eq!(rest(&mut app, "b*"), [".00401000  beta"]);
 }
+
+/// A universal file of two members with the export `_def` at 400h in each.
+fn universal() -> Vec<u8> {
+    let members = [(0x0100_0007_u32, 3, 6), (0x0100_000c, 0, 9)];
+    let mut bytes = vec![0; 0x1000];
+    bytes[..4].copy_from_slice(&0xcafe_babe_u32.to_be_bytes());
+    bytes[4..8].copy_from_slice(&2_u32.to_be_bytes());
+    for (index, (cpu, subtype, format)) in members.into_iter().enumerate() {
+        let member = dyld::modern(format);
+        let row = [cpu, subtype, bytes.len() as u32, member.len() as u32, 12];
+        for (at, value) in (8 + index * 20..).step_by(4).zip(row) {
+            bytes[at..at + 4].copy_from_slice(&value.to_be_bytes());
+        }
+        bytes.extend(member);
+    }
+    bytes
+}
+
+/// #1462: Names reads the names of the file again after a change of the view.
+#[test]
+fn names_follow_another_member_and_raw() {
+    let member = |index| Command::SelectSlice(index);
+    for (at, change, back) in [
+        (0x2400, member(0), member(1)),
+        (0x1400, member(1), member(0)),
+        (0x1400, Command::SetRaw(true), Command::SetRaw(false)),
+    ] {
+        let mut app = ui(&universal());
+        let found = |app: &mut Ui<MemorySource>| {
+            press(app, KeyCode::F(12), KeyModifiers::NONE);
+            press(app, KeyCode::F(9), KeyModifiers::NONE);
+            for letter in "_def".chars() {
+                press(app, KeyCode::Char(letter), KeyModifiers::NONE);
+            }
+            press(app, KeyCode::Enter, KeyModifiers::NONE);
+            let rows = rows(app).len();
+            // The next list starts without the filter.
+            press(app, KeyCode::F(9), KeyModifiers::NONE);
+            press(app, KeyCode::Char('*'), KeyModifiers::NONE);
+            press(app, KeyCode::Enter, KeyModifiers::NONE);
+            press(app, KeyCode::Esc, KeyModifiers::NONE);
+            rows
+        };
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.dispatch(back);
+        put(&mut app, at, TextAnnotation::Name, "MyDef");
+        assert_eq!(found(&mut app), 1, "{at:X}");
+        assert!(app.dialog.is_none());
+        app.dispatch_checked(change).unwrap();
+        assert_eq!(found(&mut app), 0, "{at:X}");
+        app.dispatch_checked(back).unwrap();
+        assert_eq!(found(&mut app), 1, "{at:X}");
+    }
+}

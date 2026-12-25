@@ -93,6 +93,7 @@ pub(super) fn parse<S: ByteSource>(
             }
             Err(error) => return Err(error),
         };
+        let label = defect.is_some();
         let value = u64::from(fields.value);
         let section = fields.section;
         if section < -2 || i64::from(section) > i64::from(layout.section_count) {
@@ -104,6 +105,7 @@ pub(super) fn parse<S: ByteSource>(
         let type_word = fields.kind;
         let mut entry = Symbol {
             name,
+            label,
             kind: SymbolKind::Defined,
             library: None,
             ordinal: None,
