@@ -2029,7 +2029,7 @@ impl Ui<FileSource> {
                                 self.editor
                                     .document()
                                     .source()
-                                    .display_metadata()
+                                    .check_unchanged()
                                     .map_err(|error| error.to_string())?;
                                 self.editor.preview_name_transfer(names)
                             });
@@ -2126,7 +2126,7 @@ impl Ui<FileSource> {
         self.editor
             .document()
             .source()
-            .display_metadata()
+            .check_unchanged()
             .map_err(|error| error.to_string())?;
         let preview = self.editor.preview_name_transfer(names)?;
         let changed = if preview.rows().len() == 0 {
@@ -2157,7 +2157,7 @@ impl Ui<FileSource> {
                 self.editor
                     .document()
                     .source()
-                    .display_metadata()
+                    .check_unchanged()
                     .map_err(|error| error.to_string())?;
                 self.editor.preview_name_transfer(*names)
             });
@@ -2199,7 +2199,7 @@ impl Ui<FileSource> {
             .editor
             .document()
             .source()
-            .display_metadata()
+            .check_unchanged()
             .map_err(|error| error.to_string())
             .and_then(|_| {
                 self.editor
@@ -2303,7 +2303,7 @@ impl Ui<FileSource> {
         self.editor
             .document()
             .source()
-            .display_metadata()
+            .check_unchanged()
             .map_err(|error| error.to_string())?;
         let mut preview = self.editor.preview_name_transfer(names)?;
         if preview.is_other_build() {

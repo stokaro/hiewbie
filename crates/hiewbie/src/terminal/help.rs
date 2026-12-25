@@ -68,6 +68,7 @@ pub(super) enum HelpTopic {
     HistoryFiles,
     HistoryAlternate,
     FileFilter,
+    ArchivePassword,
     DevicePath,
     DeviceReview,
     StringInput,
@@ -186,6 +187,7 @@ impl HelpTopic {
             Self::HistoryFiles => "[HistoryFiles]",
             Self::HistoryAlternate => "[History path]",
             Self::FileFilter => "[GetStringPattern]",
+            Self::ArchivePassword => "[Password]",
             Self::DevicePath => "[Device path]",
             Self::DeviceReview => "[Device review]",
             Self::StringInput | Self::GotoInput | Self::RawBaseInput | Self::CodePage => {
@@ -295,6 +297,7 @@ impl HelpTopic {
             Self::HistoryFiles => [&[], &[], &[]],
             Self::HistoryAlternate => [HISTORY_ALTERNATE, FIELD_EDITING, &[]],
             Self::FileFilter => [FILE_FILTER, &[], &[]],
+            Self::ArchivePassword => [ARCHIVE_PASSWORD, FIELD_EDITING, &[]],
             Self::DevicePath => [DEVICE_PATH, FIELD_EDITING, &[]],
             Self::DeviceReview => [DEVICE_REVIEW, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
@@ -1608,6 +1611,12 @@ const FILE_PICKER: &[Entry] = &[
     function("Alt-F3", "Device", "Select an explicit native device"),
     function("Alt-F4", "ReRead", "Reload the current directory"),
     function("Alt-F6", "SizeKb", "Show sizes in bytes or in K, M and G"),
+    function(
+        "Alt-F7",
+        "Archiv",
+        "List the members of the selected archive",
+    ),
+    function("Alt-F8", "Bytes", "Open the bytes of the selected archive"),
     function("Ctrl-F1", "Store", "Store the directory in slot 0"),
     function("Ctrl-F2", "recal0", "Return to the directory of slot 0"),
     function("Ctrl-F3", "Store", "Store the directory in slot 1"),
@@ -1622,13 +1631,20 @@ const FILE_PICKER: &[Entry] = &[
         "Keep this mode and offset for the next file",
     ),
     function("Ctrl-F10", "Home", "Return to the working directory"),
-    key("Enter", "Open the selected file or directory"),
+    key("Enter", "Open the selected file, directory or archive"),
     key("Escape", "Leave the file list"),
     key("Up / Down", "Move one row"),
     key("PgUp / PgDn", "Move by a page"),
     key("Home / End", "Select the first or last row"),
 ];
 const FILE_PICKER_MORE: &[Entry] = &[key("PgDn", "Read the next batch from the last row")];
+
+const ARCHIVE_PASSWORD: &[Entry] = &[
+    key("Enter", "Read the archive with this password"),
+    key("Escape", "Leave the archive closed"),
+    function("F2", "Show", "Show the password, or hide it again"),
+    Entry::Text("The password is in no history, settings file or log."),
+];
 
 const DEVICE_PATH: &[Entry] = &[
     key("Enter", "Check read access and show the review"),

@@ -1412,6 +1412,15 @@ NetWare, PE32, PE32+, TE, ELF and Mach-O files, two of them cut off. The editor,
 the Files window and the browser do not show the type yet
 ([#994](https://github.com/stokaro/hiewbie/issues/994)).
 
+[Archive members](commands.md#archives) are an addition too. The
+[archive tests](../crates/hiewbie/src/archive_tests.rs) compare each member with the file
+that went into the archive, for ZIP, 7z, TAR.GZ and gzip, and cover nesting,
+passwords, damage and an unknown method. The
+[list tests](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs) fix the
+rows at 80×25 and 100×35. The browser and the FreeBSD build open the bytes of an
+archive, because ArcForge does not build for them
+([ADR 0019](adr/0019-archive-members.md)).
+
 For the browser subsets of FMT-003, FMT-015, and FMT-016, PE `RT_STRING` rows retain the ID, language, and validity status together with the exact raw length-word record and optional UTF-16 value span. Empty or malformed values do not expose a fabricated value target; both navigation routes validate the analysis token and document generation before opening bytes.
 
 For the browser subsets of FMT-004, FMT-007, FMT-012 through FMT-015, and

@@ -17,6 +17,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::settings::{same_location, state};
 use crate::startup::FileStartup;
 
+use super::archive_open;
 use super::help::{Help, HelpTopic};
 use super::input::{HeldModifiers, InputEvent};
 use super::modal_keys::{self, Bar, Binding};
@@ -177,6 +178,9 @@ pub(super) struct FileSession {
     read_only: bool,
     full_paths: bool,
     keep_state: bool,
+    archives: crate::settings::Archives,
+    /// An archive member that [`Self::read_member`] read for the next open.
+    member: Option<(PathBuf, Result<FileSource, String>)>,
 }
 
 struct SpillStorage {
@@ -200,7 +204,9 @@ impl SpillStorage {
     }
 
     fn attach_journal(&self, ui: &mut Ui<FileSource>) {
-        if self.journal && !ui.editor.is_read_only() {
+        // Recovery of pending edits finds the file by its path, which a member
+        // of an archive has not.
+        if self.journal && !ui.editor.is_read_only() && !ui.editor.document().source().is_member() {
             ui.pending_journal = Some(super::pending::Session::new(
                 self.directory.with_file_name("pending"),
                 ui.editor.document().source(),
@@ -283,7 +289,18 @@ impl FileSession {
             read_only,
             full_paths: true,
             keep_state: false,
+            archives: crate::settings::Archives::default(),
+            member: None,
         }
+    }
+
+    pub(super) fn set_archives(&mut self, archives: crate::settings::Archives) {
+        self.archives = archives;
+    }
+
+    /// What Files does with an archive.
+    pub(super) const fn archives(&self) -> crate::settings::Archives {
+        self.archives
     }
 
     /// Files Ctrl+F9: a file opened from Files or by Ctrl+F11 and Ctrl+F12
@@ -452,10 +469,12 @@ impl FileSession {
     fn reopen(&mut self, ui: &mut Ui<FileSource>, reread: bool) {
         let source = ui.editor.document().source();
         let path = source.path().to_path_buf();
-        let reopened = if reread {
-            source.reread()
+        let reopened = if let Some(member) = self.take_member(&path) {
+            member
+        } else if reread {
+            source.reread().map_err(|error| error.to_string())
         } else {
-            FileSource::open(&path)
+            FileSource::open(&path).map_err(|error| error.to_string())
         };
         let result = reopened
             .map_err(|error| format!("Refresh failed. {error}"))
@@ -477,19 +496,82 @@ impl FileSession {
 
     pub(super) fn close(&mut self, ui: &mut Ui<FileSource>) {
         let current = active_path(ui).to_path_buf();
-        let Some(previous) = self
-            .recent
-            .iter()
-            .filter(|visit| visit.path != current)
-            .max_by_key(|visit| visit.activation)
-            .map(|visit| visit.path.clone())
-        else {
+        let Some(previous) = self.last_other_visit(&current).map(Path::to_path_buf) else {
             return;
         };
         match self.open_path(ui, &previous, true, None) {
             Ok(()) => self.recent.retain(|visit| visit.path != current),
             Err(error) => ui.notice(error.message()),
         }
+    }
+
+    fn last_other_visit(&self, current: &Path) -> Option<&Path> {
+        self.recent
+            .iter()
+            .filter(|visit| visit.path != current)
+            .max_by_key(|visit| visit.activation)
+            .map(|visit| visit.path.as_path())
+    }
+
+    /// The file that a navigation opens.
+    fn destination(&self, ui: &Ui<FileSource>, navigation: FileNavigation) -> Option<&Path> {
+        let current = active_path(ui);
+        let argument = |next| {
+            self.adjacent_argument(next)
+                .map(|index| self.arguments[index].path.as_path())
+        };
+        match navigation {
+            FileNavigation::NextRecent => self.next_recent(current),
+            FileNavigation::PreviousArgument => argument(false),
+            FileNavigation::NextArgument => argument(true),
+            FileNavigation::Close => self.last_other_visit(current),
+            FileNavigation::Reload | FileNavigation::Reread => self
+                .visit_index(current)
+                .map(|index| self.recent[index].path.as_path()),
+            _ => None,
+        }
+    }
+
+    /// Read the archive member that `navigation` opens. It can ask for a
+    /// password, so it needs the terminal.
+    pub(super) fn read_member(
+        &mut self,
+        terminal: &mut Terminal<EditorBackend<impl Write>>,
+        guard: &mut TerminalGuard,
+        ui: &mut Ui<FileSource>,
+        navigation: FileNavigation,
+    ) -> io::Result<()> {
+        let Some(path) = self.destination(ui, navigation).map(Path::to_path_buf) else {
+            return Ok(());
+        };
+        self.read_member_at(terminal, guard, ui, &path, |ui, _, frame| ui.render(frame))
+    }
+
+    fn read_member_at(
+        &mut self,
+        terminal: &mut Terminal<EditorBackend<impl Write>>,
+        guard: &mut TerminalGuard,
+        ui: &mut Ui<FileSource>,
+        path: &Path,
+        mut background: impl FnMut(&mut Ui<FileSource>, &Self, &mut Frame<'_>),
+    ) -> io::Result<()> {
+        self.member = None;
+        // An open that the edits refuse asks for nothing.
+        if switch_refusal(ui).is_some() {
+            return Ok(());
+        }
+        let read = archive_open::member(terminal, guard, path, |frame| {
+            background(ui, self, frame);
+        })?;
+        self.member = read.map(|source| (path.to_path_buf(), source));
+        Ok(())
+    }
+
+    fn take_member(&mut self, path: &Path) -> Option<Result<FileSource, String>> {
+        self.member
+            .take()
+            .filter(|(member, _)| member == path)
+            .map(|(_, source)| source)
     }
 
     fn open_path(
@@ -499,17 +581,22 @@ impl FileSession {
         promote: bool,
         argument: Option<usize>,
     ) -> Result<(), OpenError> {
-        let source = FileSource::open(path).map_err(|error| {
-            if let Some(reserved) = ReservedPath::after_open_error(path, &error) {
-                return OpenError::Reserved(Box::new(reserved));
+        let name = escaped_native_name(path.file_name().unwrap_or(path.as_os_str()));
+        let source = match self.take_member(path) {
+            Some(member) => {
+                member.map_err(|error| OpenError::Other(format!("Cannot open {name}. {error}")))?
             }
-            let name = escaped_native_name(path.file_name().unwrap_or(path.as_os_str()));
-            let message = format!("Cannot open {name}. {error}");
-            match error.kind() {
-                io::ErrorKind::NotFound => OpenError::Missing(message),
-                _ => OpenError::Other(message),
-            }
-        })?;
+            None => FileSource::open(path).map_err(|error| {
+                if let Some(reserved) = ReservedPath::after_open_error(path, &error) {
+                    return OpenError::Reserved(Box::new(reserved));
+                }
+                let message = format!("Cannot open {name}. {error}");
+                match error.kind() {
+                    io::ErrorKind::NotFound => OpenError::Missing(message),
+                    _ => OpenError::Other(message),
+                }
+            })?,
+        };
         self.switch(ui, source, promote, argument, argument.is_none())
             .map_err(OpenError::Other)
     }
@@ -719,23 +806,14 @@ impl FileSession {
     }
 
     pub(super) fn advance(&mut self, ui: &mut Ui<FileSource>, navigation: FileNavigation) {
-        let current = active_path(ui);
         let argument = match navigation {
             FileNavigation::PreviousArgument => self.adjacent_argument(false),
             FileNavigation::NextArgument => self.adjacent_argument(true),
             _ => None,
         };
-        let path = match navigation {
-            FileNavigation::NextRecent => self.next_recent(current),
-            FileNavigation::PreviousArgument | FileNavigation::NextArgument => {
-                argument.map(|index| self.arguments[index].path.as_path())
-            }
-            _ => return,
-        };
-        let Some(path) = path else {
+        let Some(path) = self.destination(ui, navigation).map(Path::to_path_buf) else {
             return;
         };
-        let path = path.to_path_buf();
         let from = active_path(ui).to_path_buf();
         let kept = (self.keep_state && argument.is_some()).then(|| Position::carried(ui));
         match self.select_path(
@@ -869,6 +947,10 @@ impl FileSession {
                     false,
                 ),
             };
+            self.read_member_at(terminal, guard, ui, &path, |ui, files, frame| {
+                ui.render(frame);
+                dialog.render(frame, files, &current);
+            })?;
             let opened = self.open_listed(
                 ui,
                 &mut dialog,

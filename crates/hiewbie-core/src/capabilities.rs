@@ -674,7 +674,9 @@ const BUILT_INS: &[Capability<'static>] = &[
         backend: None,
         modes: &[],
         byte_orders: &[],
-        limitations: &["Archive-member browsing is deferred; thin archive paths are not followed."],
+        limitations: &[
+            "The portable core lists no archive members. The native program does, see format.archive. Thin archive paths are not followed.",
+        ],
         evidence: &["docs/capabilities.md"],
     },
     Capability {

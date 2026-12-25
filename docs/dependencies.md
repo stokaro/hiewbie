@@ -343,6 +343,42 @@ encoder. [ADR 0006](adr/0006-text-assembler-selection.md) records the
 independently locked evaluation of asm-rs 0.2.0. That package is confined to
 the [research probe](../experiments/assembler/README.md).
 
+## Archive members
+
+`hiewbie-archive` reads archives with
+[ArcForge](https://github.com/stokaro/arcforge) and is part of the native editor
+on macOS, Linux and Windows only.
+[ADR 0019](adr/0019-archive-members.md) has the reasons. `arcforge-core`
+is MIT, from the owner of this repository. With its own packages it brings 207
+packages on all native targets together, 138 on macOS and 182 on Linux, and part
+of them were in the graph before. None of them compiles C code.
+
+These packages offer no MIT option. Packaging ships their notices:
+
+| Package | Locked version | License and notice files |
+| --- | --- | --- |
+| arcforge-lzma-rust2, a fork of lzma-rust2 | 0.27.0+arcforge | Apache-2.0, `LICENSE` |
+| lzma-rust2 | 0.27.0 | Apache-2.0, `LICENSE` |
+| sevenz-rust2 | 0.30.0 | Apache-2.0, `LICENSE` |
+| arcforge-rars, a fork of rars | 0.13.6+arcforge | Apache-2.0, `COPYING` |
+| zstd-codec | 0.10.2 | Apache-2.0, `LICENSE` and `NOTICE` of WALLIX |
+| winx, Windows | 0.36.5 | Apache-2.0 WITH LLVM-exception, `LICENSE` |
+| alloc-no-stdlib, alloc-stdlib | 3.0.0, 0.3.0 | BSD-3-Clause, `LICENSE` |
+| ferrosys-lzfse | 0.9.0 | BSD-3-Clause, `LICENSE` |
+| libbz2-rs-sys | 0.2.8 | bzip2-1.0.6, `LICENSE` |
+| zlib-rs | 0.6.10 | Zlib, `LICENSE` |
+
+The RAR decoder comes from [bitplane/rars](https://github.com/bitplane/rars).
+Its contribution rules forbid the source of UnRAR as a reference.
+
+ArcForge enables the `zlib-rs` backend of `flate2`, and Cargo builds `flate2`
+once per program. The native editor therefore also uses `zlib-rs` for
+[compressed ELF sections](#portable-elf-compression).
+
+`alloc-stdlib`, `blake2s_simd` and four `objc2` packages have no license file in
+their archives. Copies from the source revisions are in
+[data/notices](../data/notices/README.md).
+
 ## Regular expressions of the file type rules
 
 The [file type rules](adr/0018-file-type-rules.md) contain POSIX regular
@@ -446,9 +482,10 @@ files. `Cargo.lock` identifies their exact package checksums.
 ## Portable ELF compression
 
 The locked core runtime uses `flate2` with only `rust_backend` for gABI and
-GNU legacy zlib. It uses `ruzstd` with `std` and `hash` for Zstandard. This
-retains the same Rust decoder on native and WebAssembly targets. The optional
-native zlib/zstd backends and dictionary builder are outside this feature graph.
+GNU legacy zlib. It uses `ruzstd` with `std` and `hash` for Zstandard. The
+WebAssembly target decodes zlib with `miniz_oxide`, and the native editor with
+the `zlib-rs` that [ArcForge](#archive-members) enables. Both are Rust. The
+optional C backends and the dictionary builder are outside this feature graph.
 
 | Package | Locked version | License, source revision, inspected notice |
 | --- | --- | --- |

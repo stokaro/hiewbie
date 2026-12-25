@@ -13,8 +13,8 @@ use super::recovery::{
 use super::save_metadata::WINDOWS_SPARSE_FILE;
 use super::save_metadata::{ReplacementMetadata, clear_inherited_acl};
 use super::{
-    FileSource, Fingerprint, Publication, SaveError, UnverifiedMetadata, check_temporary_identity,
-    checked_file_read_len, read_file_at, resolved_entry, save_io,
+    Backing, FileSource, Fingerprint, MemberBytes, Publication, SaveError, UnverifiedMetadata,
+    check_temporary_identity, checked_file_read_len, read_file_at, resolved_entry, save_io,
 };
 use hiewbie_core::{
     ByteSource, Document, DocumentRevision, FileOffset, MAX_READ_BYTES, SpillReview,
@@ -48,14 +48,54 @@ enum SaveTarget {
     Copy(RecoveryBaseline),
 }
 
-struct RecoveryBaseline {
+/// The original bytes that a copy starts from.
+enum RecoveryBaseline {
+    File(FileBaseline),
+    Member(MemberBytes),
+}
+
+impl RecoveryBaseline {
+    /// The baseline, and whether its file is sparse.
+    fn open(source: &FileSource) -> Result<(Self, bool), SaveError> {
+        if let Backing::Member { bytes, .. } = &source.backing {
+            return Ok((Self::Member(bytes.clone()), false));
+        }
+        let (baseline, metadata) = FileBaseline::open(source)?;
+        Ok((Self::File(baseline), source_is_sparse(&metadata)))
+    }
+
+    fn verify(&self) -> io::Result<()> {
+        match self {
+            Self::File(file) => file.verify().map(drop),
+            Self::Member(_) => Ok(()),
+        }
+    }
+}
+
+impl ByteSource for RecoveryBaseline {
+    fn len(&self) -> u64 {
+        match self {
+            Self::File(file) => file.fingerprint.len,
+            Self::Member(bytes) => bytes.len(),
+        }
+    }
+
+    fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+        match self {
+            Self::File(file) => file.read_at(offset, out),
+            Self::Member(bytes) => bytes.read_at(offset, out),
+        }
+    }
+}
+
+struct FileBaseline {
     file: File,
     fingerprint: Fingerprint,
     #[cfg(windows)]
     change_time: Option<i64>,
 }
 
-impl RecoveryBaseline {
+impl FileBaseline {
     fn open(source: &FileSource) -> Result<(Self, Metadata), SaveError> {
         let source = source.regular()?;
         let file = save_io(
@@ -86,15 +126,9 @@ impl RecoveryBaseline {
         super::verify_windows_change_time(&self.file, self.change_time)?;
         Ok(metadata)
     }
-}
-
-impl ByteSource for RecoveryBaseline {
-    fn len(&self) -> u64 {
-        self.fingerprint.len
-    }
 
     fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
-        let count = checked_file_read_len(self.len(), offset, out)?;
+        let count = checked_file_read_len(self.fingerprint.len, offset, out)?;
         self.verify()?;
         let read = read_file_at(&mut self.file, offset, &mut out[..count])?;
         self.verify()?;
@@ -234,7 +268,8 @@ impl SaveJob {
             digest: Box::new(Sha256::new()),
             opening_modified,
         };
-        ImageJob::stage(document, path, target, &metadata, allow_dense, review)
+        let sparse = source_is_sparse(&metadata);
+        ImageJob::stage(document, path, target, sparse, allow_dense, review)
             .map(|job| SaveStart::Staging(Self(Strategy::Image(Box::new(job)))))
     }
 
@@ -274,12 +309,12 @@ impl SaveJob {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => save_io("checking the recovery copy path", Err(error))?,
         }
-        let (baseline, metadata) = RecoveryBaseline::open(document.source())?;
+        let (baseline, sparse) = RecoveryBaseline::open(document.source())?;
         ImageJob::stage(
             document,
             path,
             SaveTarget::Copy(baseline),
-            &metadata,
+            sparse,
             allow_dense,
             review,
         )
@@ -378,7 +413,7 @@ impl ImageJob {
         document: &Document<FileSource>,
         path: PathBuf,
         target: SaveTarget,
-        metadata: &Metadata,
+        source_sparse: bool,
         allow_dense: bool,
         review: Option<SpillReview>,
     ) -> Result<Self, SaveError> {
@@ -403,7 +438,7 @@ impl ImageJob {
         if let SaveTarget::Replacement { ref metadata, .. } = target {
             metadata.prepare_stage(temporary.as_file())?;
         }
-        let sparse = !allow_dense && source_is_sparse(metadata);
+        let sparse = !allow_dense && source_sparse;
         if sparse && !supports_sparse(temporary.as_file())? {
             return Err(SaveError::SparseUnavailable {
                 dense_bytes: document.len(),

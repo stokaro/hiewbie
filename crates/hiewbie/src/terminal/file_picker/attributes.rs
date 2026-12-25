@@ -73,7 +73,12 @@ pub(super) fn is_hidden(_name: &OsStr, metadata: &Metadata) -> bool {
 
 #[cfg(unix)]
 pub(super) fn is_hidden(name: &OsStr, _metadata: &Metadata) -> bool {
-    name.as_encoded_bytes().first() == Some(&b'.')
+    is_hidden_name(name)
+}
+
+/// Whether the name alone hides an entry of an archive on this host.
+pub(super) fn is_hidden_name(name: &OsStr) -> bool {
+    cfg!(unix) && name.as_encoded_bytes().first() == Some(&b'.')
 }
 
 #[cfg(all(test, unix))]

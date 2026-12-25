@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+hiewbie-archive.workspace = true
 hiewbie-core.workspace = true
 hiewbie-hem.workspace = true
 hiewbie-hem-editor.workspace = true

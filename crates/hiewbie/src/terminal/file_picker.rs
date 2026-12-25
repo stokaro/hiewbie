@@ -3,6 +3,7 @@ mod device;
 mod devices;
 mod information;
 mod roots;
+mod shelf;
 mod timestamp;
 
 use std::ffi::{OsStr, OsString};
@@ -12,6 +13,7 @@ use std::iter::Peekable;
 use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
+use hiewbie::archive::{Opened, Opening, Purpose, Shelf};
 use hiewbie::file::{DeviceOpenMode, FileSource};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
@@ -23,6 +25,7 @@ use ratatui::{Frame, Terminal};
 pub(super) use timestamp::utc_time;
 
 use super::EditorBackend;
+use super::archive_open::{self, Followed};
 use super::field::History;
 use super::help::{Help, HelpTopic};
 use super::input::{HeldModifiers, InputEvent};
@@ -42,13 +45,20 @@ const SIZE_WIDTH: u16 = 10;
 const BODY: Style = HEADER.fg(Color::Blue);
 const ERROR: Style = Style::new().fg(Color::LightYellow).bg(Color::Red);
 
+/// How the session wants the list.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Preferences {
+    pub(super) layout: crate::settings::Layout,
+    pub(super) read_only: bool,
+    pub(super) archives: crate::settings::Archives,
+}
+
 pub(super) fn browse(
     terminal: &mut Terminal<EditorBackend<impl Write>>,
     guard: &mut TerminalGuard,
     state: &mut Option<FilePicker>,
-    layout: crate::settings::Layout,
+    preferences: Preferences,
     mut editor: Option<&mut Ui<FileSource>>,
-    read_only: bool,
     held: &mut HeldModifiers,
 ) -> io::Result<BrowseOutcome> {
     if state.is_none() {
@@ -69,11 +79,13 @@ pub(super) fn browse(
     }
     let picker = state.as_mut().expect("the browser has been initialized");
     picker.history_available = editor.is_some();
-    picker.read_only = read_only;
-    picker.layout = layout;
+    picker.read_only = preferences.read_only;
+    picker.layout = preferences.layout;
+    picker.archives = preferences.archives;
     picker.held = *held;
     picker.reset_pointer();
-    if !picker.later_page {
+    // An archive stays as it was read. Alt+F4 reads it again.
+    if !picker.later_page && picker.shelf.is_none() {
         picker.reload();
     }
     loop {
@@ -91,18 +103,21 @@ pub(super) fn browse(
                 });
             }
             Action::Open(path) => {
-                if editor
-                    .as_ref()
-                    .is_some_and(|ui| ui.editor.document().source().path() == path)
-                {
-                    return Ok(BrowseOutcome::Close);
-                }
+                let opening = Opening::file(path, picker.purpose());
                 let outcome =
-                    picker.open(editor.as_deref_mut(), &path, |picker, editor, reserved| {
-                        reserved.ask(terminal, guard, |frame| {
-                            picker.render_over(frame, editor.as_deref_mut());
-                        })
-                    })?;
+                    picker.follow(terminal, guard, editor.as_deref_mut(), opening, None)?;
+                if let Some(outcome) = outcome {
+                    return Ok(outcome);
+                }
+            }
+            Action::Follow { opening, selection } => {
+                let outcome = picker.follow(
+                    terminal,
+                    guard,
+                    editor.as_deref_mut(),
+                    *opening,
+                    selection.as_deref(),
+                )?;
                 if let Some(outcome) = outcome {
                     return Ok(outcome);
                 }
@@ -152,7 +167,8 @@ pub(super) fn browse_output(
         match picker.read_action(terminal, guard, Some(editor))? {
             Action::Open(path) => return Ok(Some(path)),
             Action::Close => return Ok(None),
-            Action::Continue | Action::History | Action::UseDevice(_) => {}
+            // An output file is never in an archive.
+            Action::Continue | Action::History | Action::UseDevice(_) | Action::Follow { .. } => {}
         }
     }
 }
@@ -161,7 +177,13 @@ enum Action {
     Continue,
     History,
     Close,
+    /// A file of the directory.
     Open(PathBuf),
+    /// A path into an archive, and the row to select in its list.
+    Follow {
+        opening: Box<Opening>,
+        selection: Option<OsString>,
+    },
     UseDevice(FileSource),
 }
 
@@ -182,6 +204,8 @@ enum FileCommand {
     KeepState,
     Home,
     SizeInUnits,
+    /// Open the selected file for its members or for its bytes.
+    OpenAs(Purpose),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -193,64 +217,111 @@ enum Sort {
     DirectoryOrder,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum EntryKind {
+    /// The `..` row.
+    Up,
+    Directory,
+    File,
+    /// A record of an archive that has no bytes, such as a link.
+    Other,
+}
+
 struct Entry {
     name: OsString,
-    metadata: Option<Metadata>,
+    kind: EntryKind,
+    size: Option<u64>,
     display: String,
     screen_width: u16,
     name_key: String,
     extension_key: String,
     modified: Option<SystemTime>,
-    attributes: [char; attributes::WIDTH],
+    /// `modified` counts on the clock of the computer that made the archive.
+    clock_time: bool,
+    /// The attributes of a file, or the packed size in an archive.
+    details: String,
+    hidden: bool,
 }
 
 impl Entry {
-    fn new(name: OsString, metadata: Option<Metadata>, link: Option<&Metadata>) -> Self {
+    fn new(name: OsString, kind: EntryKind) -> Self {
         let display = escaped_native_name(&name);
         let screen_width = u16::try_from(Line::raw(display.as_str()).width()).unwrap_or(u16::MAX);
         let name_key = name.to_string_lossy().to_uppercase();
         let extension_key = name_key
             .rsplit_once('.')
             .map_or_else(String::new, |(_, extension)| extension.to_owned());
-        let modified = metadata
-            .as_ref()
-            .and_then(|metadata| metadata.modified().ok());
-        let attributes = link
-            .or(metadata.as_ref())
-            .map_or([' '; attributes::WIDTH], attributes::cells);
         Self {
             name,
-            metadata,
+            kind,
+            size: None,
             display,
             screen_width,
             name_key,
             extension_key,
-            modified,
-            attributes,
+            modified: None,
+            clock_time: false,
+            details: String::new(),
+            hidden: false,
+        }
+    }
+
+    /// The row that leaves the list. `heading` names the details column.
+    fn up(heading: &str) -> Self {
+        Self {
+            details: heading.to_owned(),
+            ..Self::new("..".into(), EntryKind::Up)
+        }
+    }
+
+    fn native(name: OsString, metadata: &Metadata, link: Option<&Metadata>) -> Self {
+        let hidden = attributes::is_hidden(&name, metadata);
+        let kind = if metadata.is_dir() {
+            EntryKind::Directory
+        } else {
+            EntryKind::File
+        };
+        Self {
+            size: (kind == EntryKind::File).then_some(metadata.len()),
+            modified: metadata.modified().ok(),
+            details: attributes::cells(link.unwrap_or(metadata)).iter().collect(),
+            hidden,
+            ..Self::new(name, kind)
         }
     }
 
     fn directory(&self) -> bool {
-        self.metadata.as_ref().is_none_or(Metadata::is_dir)
+        matches!(self.kind, EntryKind::Up | EntryKind::Directory)
     }
+}
 
-    fn size(&self) -> u64 {
-        self.metadata
-            .as_ref()
-            .filter(|metadata| !metadata.is_dir())
-            .map_or(0, Metadata::len)
-    }
+/// The entries that the list has not read yet.
+enum Remaining {
+    Directory(Box<Peekable<fs::ReadDir>>),
+    Archive(Peekable<std::vec::IntoIter<hiewbie::archive::Row>>),
+}
 
-    fn hidden(&self) -> bool {
-        self.metadata
-            .as_ref()
-            .is_some_and(|metadata| attributes::is_hidden(&self.name, metadata))
+impl Remaining {
+    fn more(&mut self) -> bool {
+        match self {
+            Self::Directory(files) => files.peek().is_some(),
+            Self::Archive(rows) => rows.peek().is_some(),
+        }
     }
+}
+
+/// What the list shows.
+enum Place {
+    Directory(PathBuf),
+    Archive(Shelf),
 }
 
 pub(super) struct FilePicker {
     layout: crate::settings::Layout,
+    /// The directory of the list, or of the archive that is listed.
     directory: PathBuf,
+    shelf: Option<Shelf>,
+    archives: crate::settings::Archives,
     entries: Vec<Entry>,
     order: Vec<usize>,
     selected: usize,
@@ -261,7 +332,7 @@ pub(super) struct FilePicker {
     sort: Sort,
     reverse: bool,
     show_hidden: bool,
-    remaining: Option<Peekable<fs::ReadDir>>,
+    remaining: Option<Remaining>,
     later_page: bool,
     history_available: bool,
     output_selection: bool,
@@ -296,6 +367,8 @@ impl FilePicker {
             layout: crate::settings::Layout::default(),
             home: directory.clone(),
             directory,
+            shelf: None,
+            archives: crate::settings::Archives::default(),
             entries: Vec::new(),
             order: Vec::new(),
             selected: 0,
@@ -325,6 +398,13 @@ impl FilePicker {
             pointer: ListPointer::default(),
             held: HeldModifiers::default(),
         }
+    }
+
+    /// The list of a folder in an archive, before a document is open.
+    pub(super) fn listing(shelf: Shelf) -> io::Result<Self> {
+        let mut picker = Self::new(std::env::current_dir()?, None);
+        picker.show_shelf(shelf, None);
+        Ok(picker)
     }
 
     /// Open `path` chosen in the list. When the path is empty because an
@@ -487,44 +567,60 @@ impl FilePicker {
 
     fn load_directory(&mut self, directory: PathBuf, selection: Option<&OsStr>) {
         match fs::read_dir(&directory) {
-            Ok(files) => self.load_page(directory, files.peekable(), selection, false),
+            Ok(files) => {
+                let files = Remaining::Directory(Box::new(files.peekable()));
+                self.load_page(Place::Directory(directory), files, selection, false);
+            }
             Err(error) => self.report_error(&directory, &error),
         }
     }
 
     fn next_page(&mut self) {
         if let Some(files) = self.remaining.take() {
-            self.load_page(self.directory.clone(), files, None, true);
+            let place = match &self.shelf {
+                Some(shelf) => Place::Archive(shelf.clone()),
+                None => Place::Directory(self.directory.clone()),
+            };
+            self.load_page(place, files, None, true);
         }
     }
 
     fn load_page(
         &mut self,
-        directory: PathBuf,
-        mut files: Peekable<fs::ReadDir>,
+        place: Place,
+        mut files: Remaining,
         selection: Option<&OsStr>,
         later_page: bool,
     ) {
-        match read_page(&directory, &mut files) {
-            Ok(entries) => {
-                self.directory = directory;
-                self.entries = entries;
-                self.remaining = if files.peek().is_some() {
-                    Some(files)
-                } else {
-                    None
-                };
-                self.later_page = later_page;
-                self.reorder(selection);
-                if later_page
-                    && self.order.len() > 1
-                    && self.selected_name() == Some(OsStr::new(".."))
-                {
-                    self.selected = 1;
-                    self.scroll();
+        let entries = match (&place, &mut files) {
+            (Place::Directory(directory), Remaining::Directory(files)) => {
+                match read_page(directory, files) {
+                    Ok(entries) => entries,
+                    Err(error) => {
+                        let directory = directory.clone();
+                        return self.report_error(&directory, &error);
+                    }
                 }
             }
-            Err(error) => self.report_error(&directory, &error),
+            (_, Remaining::Archive(rows)) => shelf::page(rows),
+            (Place::Archive(_), Remaining::Directory(_)) => {
+                unreachable!("an archive lists its own rows")
+            }
+        };
+        match place {
+            Place::Directory(directory) => {
+                self.directory = directory;
+                self.shelf = None;
+            }
+            Place::Archive(shelf) => self.shelf = Some(shelf),
+        }
+        self.entries = entries;
+        self.remaining = files.more().then_some(files);
+        self.later_page = later_page;
+        self.reorder(selection);
+        if later_page && self.order.len() > 1 && self.selected_name() == Some(OsStr::new("..")) {
+            self.selected = 1;
+            self.scroll();
         }
     }
 
@@ -543,7 +639,7 @@ impl FilePicker {
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
-                (self.show_hidden || !entry.hidden())
+                (self.show_hidden || !entry.hidden)
                     && (entry.directory()
                         || self.filter == "*"
                         || mask.matches(&entry.name.to_string_lossy()))
@@ -563,12 +659,11 @@ impl FilePicker {
                 let order = match self.sort {
                     Sort::Extension => a.extension_key.cmp(&b.extension_key).then_with(name),
                     Sort::Time => b.modified.cmp(&a.modified).then_with(name),
-                    Sort::Size => a.size().cmp(&b.size()).then_with(name),
+                    Sort::Size => a.size.cmp(&b.size).then_with(name),
                     Sort::Name | Sort::DirectoryOrder => name(),
                 };
-                a.metadata
-                    .is_some()
-                    .cmp(&b.metadata.is_some())
+                (b.kind == EntryKind::Up)
+                    .cmp(&(a.kind == EntryKind::Up))
                     .then_with(|| b.directory().cmp(&a.directory()))
                     .then(if self.reverse { order.reverse() } else { order })
             });
@@ -628,7 +723,7 @@ impl FilePicker {
     }
 
     /// The Ctrl and Alt layers, as HIEW 8.63 labels them.
-    fn path_bindings(&self) -> [Binding<FileCommand>; 15] {
+    fn path_bindings(&self) -> [Binding<FileCommand>; 17] {
         use FileCommand::*;
         let root_action = if cfg!(windows) {
             "Choose an assigned Windows drive"
@@ -664,6 +759,14 @@ impl FilePicker {
             Binding::new(6, "SizeKb", SizeInUnits)
                 .modified(KeyModifiers::ALT)
                 .documented("Show sizes in bytes or in K, M and G"),
+            Binding::new(7, "Archiv", OpenAs(Purpose::List))
+                .modified(KeyModifiers::ALT)
+                .documented("List the members of the selected archive")
+                .disabled_if(self.output_selection, "Select an ordinary output file"),
+            Binding::new(8, "Bytes", OpenAs(Purpose::Bytes))
+                .modified(KeyModifiers::ALT)
+                .documented("Open the bytes of the selected archive")
+                .disabled_if(self.output_selection, "Select an ordinary output file"),
             store(0),
             recall(0, "recal0"),
             store(1),
@@ -820,7 +923,8 @@ impl FilePicker {
                 }
                 Ok(History) => return Action::History,
                 Ok(Filter) => self.filter_input = Some(FilterInput::new(&self.filter)),
-                Ok(Reload) => self.reload(),
+                Ok(Reload) => return self.reread(),
+                Ok(OpenAs(purpose)) => return self.open_selected_as(purpose),
                 Ok(NextPage) => self.next_page(),
                 // F3 Path stays reachable when the host cannot list its devices.
                 Ok(Device) => match devices::List::host() {
@@ -836,11 +940,11 @@ impl FilePicker {
                         self.error = Some(escaped_text(&format!("Cannot list file roots. {error}")))
                     }
                 },
-                Ok(StorePath(slot)) => self.stored_paths[slot] = Some(self.directory.clone()),
+                Ok(StorePath(slot)) => self.stored_paths[slot] = Some(self.location()),
                 // HIEW selects the first row of a recalled or home directory.
                 Ok(RecallPath(slot)) => {
                     if let Some(directory) = self.stored_paths[slot].clone() {
-                        self.load_directory(directory, None);
+                        return self.visit(directory);
                     }
                 }
                 Ok(Home) => self.load_directory(self.home.clone(), None),
@@ -932,15 +1036,20 @@ impl FilePicker {
         else {
             return Action::Continue;
         };
-        if entry.metadata.is_none() {
-            if let Some(parent) = self.directory.parent() {
-                let selection = self.directory.file_name().map(OsStr::to_owned);
-                self.load_directory(parent.to_path_buf(), selection.as_deref());
+        if self.shelf.is_some() {
+            return self.open_row();
+        }
+        match entry.kind {
+            EntryKind::Up => {
+                if let Some(parent) = self.directory.parent() {
+                    let selection = self.directory.file_name().map(OsStr::to_owned);
+                    self.load_directory(parent.to_path_buf(), selection.as_deref());
+                }
             }
-        } else if entry.directory() {
-            self.load_directory(self.directory.join(&entry.name), None);
-        } else {
-            return Action::Open(self.directory.join(&entry.name));
+            EntryKind::Directory => self.load_directory(self.directory.join(&entry.name), None),
+            EntryKind::File | EntryKind::Other => {
+                return Action::Open(self.directory.join(&entry.name));
+            }
         }
         Action::Continue
     }
@@ -951,7 +1060,8 @@ impl FilePicker {
             self.pointer.frame(Rect::default(), 0, 0, Rect::default());
             return;
         }
-        let other_width = SIZE_WIDTH + 30 + attributes::WIDTH as u16;
+        let details_width = self.details_width();
+        let other_width = SIZE_WIDTH + 30 + details_width as u16;
         // The layout already reserves two cells per side outside the frame.
         // Leave four on each side as HIEW does, even for long directories.
         let name_width = self
@@ -971,7 +1081,7 @@ impl FilePicker {
             Line::default(),
             HEADER,
         );
-        render_caption(frame, surface.content, self.directory.as_os_str());
+        render_caption(frame, surface.content, self.location().as_os_str());
         let body = surface.content.inner(Margin::new(1, 0));
         self.rows = usize::from(body.height).max(1);
         self.scroll();
@@ -1008,7 +1118,7 @@ impl FilePicker {
                     frame,
                     Rect::new(body.x, body.y + (row - self.first) as u16, body.width, 1),
                     &self.entries[*index],
-                    name_width,
+                    [name_width, details_width as u16],
                     self.size_in_units,
                     row == self.selected,
                 );
@@ -1072,7 +1182,7 @@ impl FilePicker {
 fn read_page(path: &Path, files: &mut Peekable<fs::ReadDir>) -> io::Result<Vec<Entry>> {
     let mut entries = Vec::new();
     if path.parent().is_some() {
-        entries.push(Entry::new("..".into(), None, None));
+        entries.push(Entry::up(attributes::HEADING));
     }
     for entry in files.by_ref().take(MAX_ENTRIES) {
         let entry = entry?;
@@ -1081,7 +1191,7 @@ fn read_page(path: &Path, files: &mut Peekable<fs::ReadDir>) -> io::Result<Vec<E
             continue;
         };
         if metadata.is_file() || metadata.is_dir() {
-            entries.push(Entry::new(entry.file_name(), Some(metadata), link.as_ref()));
+            entries.push(Entry::native(entry.file_name(), &metadata, link.as_ref()));
         }
     }
     Ok(entries)
@@ -1163,33 +1273,24 @@ fn render_entry(
     frame: &mut Frame<'_>,
     area: Rect,
     entry: &Entry,
-    name_width: u16,
+    [name_width, details_width]: [u16; 2],
     size_in_units: bool,
     selected: bool,
 ) {
     let name_width = name_width.min(area.width);
     let style = if selected { FOCUSED_ROW } else { BODY };
-    let (size, attrs, date, time) = match &entry.metadata {
-        None => (
-            ">UP---DIR<".to_string(),
-            format!("{:<width$}", attributes::HEADING, width = attributes::WIDTH),
-            "---Date---".into(),
-            "--Time--".into(),
-        ),
-        Some(metadata) => {
-            let size = if metadata.is_dir() {
-                ">SUB--DIR<".into()
-            } else {
-                size_cell(entry.size(), size_in_units)
-            };
-            let (date, time) = timestamp::columns(metadata);
-            (
-                size,
-                entry.attributes.iter().collect::<String>(),
-                date,
-                time,
-            )
-        }
+    let size = match entry.kind {
+        EntryKind::Up => ">UP---DIR<".into(),
+        EntryKind::Directory => ">SUB--DIR<".into(),
+        EntryKind::File => entry
+            .size
+            .map_or_else(String::new, |size| size_cell(size, size_in_units)),
+        EntryKind::Other => String::new(),
+    };
+    let (date, time) = if entry.kind == EntryKind::Up {
+        ("---Date---".into(), "--Time--".into())
+    } else {
+        timestamp::columns(entry.modified, entry.clock_time)
     };
     let edge = if entry.screen_width > name_width {
         '►'
@@ -1197,8 +1298,10 @@ fn render_entry(
         '│'
     };
     let rest = format!(
-        "{edge}{size:>width$}│{attrs}│{date}│{time}",
-        width = usize::from(SIZE_WIDTH)
+        "{edge}{size:>width$}│{:<details$}│{date}│{time}",
+        entry.details,
+        width = usize::from(SIZE_WIDTH),
+        details = usize::from(details_width),
     );
     frame.render_widget(Block::default().style(style), area);
     frame.render_widget(
@@ -1219,6 +1322,10 @@ fn render_entry(
 #[cfg(test)]
 #[path = "file_picker/path_tests.rs"]
 mod path_tests;
+
+#[cfg(all(test, not(target_os = "freebsd")))]
+#[path = "file_picker/shelf_tests.rs"]
+mod shelf_tests;
 
 #[cfg(test)]
 #[path = "file_picker/tests.rs"]

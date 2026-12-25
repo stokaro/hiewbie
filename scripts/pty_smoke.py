@@ -1028,6 +1028,82 @@ def file_picker_continuation(binary: Path, directory: Path, *, record: bool = Fa
         return session.events
 
 
+ARCHIVES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "archives"
+
+
+def press(session: PtySession, keys: bytes, label: str, shown: str) -> None:
+    """Send keys and wait until the drawn screen has the text."""
+    session.send(keys, label)
+    session.wait_until(lambda rows, _: any(shown in row for row in rows), f"the screen lacks {shown!r}")
+
+
+def archive_members(binary: Path, directory: Path) -> None:
+    """Open a member of a ZIP archive, save an edit as a new file and return."""
+    directory.mkdir(parents=True)
+    archive = directory / "tools.zip"
+    shutil.copyfile(ARCHIVES / "tools.zip", archive)
+    untouched = archive.read_bytes()
+    with zipfile.ZipFile(archive) as reference:
+        program = reference.read("HELLO.EXE")
+    copy = directory / "EDITED.EXE"
+
+    with PtySession(binary, archive, "open an archive member", editor_options=()) as session:
+        session.settle(require_output=False, output_marker=(0, b"HELLO.EXE"))
+        session.send(DOWN * 2, "Select the program in the archive")
+        press(session, b"\r", "Open the member", "Archive RO")
+        press(session, F4 + F2, "Show the member in Hex", "4D 5A")
+        press(session, F8, "Show the header of the member", "Entry point")
+        session.send(ESC, "Close the header")
+        session.send(F3 + b"58", "Change the first byte in memory")
+        press(session, F9, "Refuse to write into the archive", "Alt-S saves a copy")
+        press(session, b"\x1bs", "Open Save Copy As", "Save Copy As")
+        session.send(
+            bracketed_paste(os.fsencode(copy)) + b"\r",
+            "Save the edited member as a new file",
+            commit_path=copy,
+            expect_output=b"copy saved",
+        )
+        if copy.read_bytes() != b"X" + program[1:]:
+            session.fail("the copy is not the member with the edit")
+        session.send(ESC + F10, "Discard the edit and exit", expect_exit=True)
+        session.finish()
+    if archive.read_bytes() != untouched:
+        raise SmokeFailure("the archive changed")
+
+    with PtySession(binary, archive, "walk through nested archives", editor_options=()) as session:
+        session.settle(require_output=False, output_marker=(0, b"inner.zip"))
+        session.send(END, "Select the archive in the archive")
+        press(session, b"\r", "List the nested archive", "inner.zip")
+        press(session, HOME + b"\r", "Return to the outer archive", "HELLO.EXE")
+        press(session, HOME + b"\r", "Leave the archive", "tools.zip")
+        session.send(ESC, "Leave without a document", expect_exit=True)
+        session.finish()
+
+
+def archive_password(binary: Path, directory: Path) -> None:
+    """A wrong password asks again, and the right one opens the member."""
+    directory.mkdir(parents=True)
+    archive = directory / "locked.zip"
+    shutil.copyfile(ARCHIVES / "locked.zip", archive)
+
+    with PtySession(binary, archive, "open an encrypted archive member", editor_options=()) as session:
+        session.settle(require_output=False, output_marker=(0, b"--Time--"))
+        press(session, END + b"\r", "Open an encrypted member", " Password ")
+        session.send(b"wrong", "Type a wrong password")
+        session.wait_until(
+            lambda rows, _: any("*****" in row for row in rows), "the password is not shown as asterisks"
+        )
+        press(session, b"\r", "Try the wrong password", "The password is wrong")
+        press(session, F2, "Show the wrong password", "wrong░")
+        press(session, F2, "Hide it again", "*****░")
+        start = len(session.output)
+        press(session, b"\x7f" * 5 + b"open sesame\r", "Correct the password", "Archive RO")
+        if b"sesame" in session.output[start:]:
+            session.fail("the password was drawn")
+        session.send(ESC, "Leave the member", expect_exit=True)
+        session.finish()
+
+
 def file_picker_changed_entry(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     target = directory / "selected.bin"
@@ -1609,7 +1685,7 @@ def stored_file_paths(binary: Path, directory: Path, *, record: bool = False) ->
         session.resize(WIDTH, HEIGHT)
         session.send(F9, "Reopen Files in the same process", expect_output=b"two-only.bin")
         session.send(CTRL_G, "Open Files Help without a function key", expect_output=b"[FileList]")
-        session.send(HOME + DOWN * 15, "Select the first recall command in Files Help")
+        session.send(HOME + DOWN * 17, "Select the first recall command in Files Help")
         session.expect_current_frame(b"recal0", "Files Help did not show the first recall command")
         session.send(b" ", "Recall the first slot through Files Help")
         session.expect_current_frame(b"one-only.bin", "Help did not restore the first stored path")
@@ -8312,7 +8388,7 @@ def kitty_files_history_layers(binary: Path, directory: Path) -> None:
         session.send(ctrl_up, "Release Ctrl in Files", require_output=False)
         bar(" 1Help", "Files did not return to its plain layer after Ctrl")
         hold(alt, "Alt in Files",
-             " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7       8       9      10      ")
+             " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7Archiv 8Bytes  9      10      ")
         session.send(b"\x1b[17;3~", "Show sizes in K with Alt+F6", require_output=False)
         session.wait_until(
             lambda rows, _: any("1,000 K│" in row for row in rows)
@@ -13250,6 +13326,8 @@ def native_text_hex_qualification(binary: Path, directory: Path) -> None:
         file_picker,
         file_picker_continuation,
         file_picker_changed_entry,
+        archive_members,
+        archive_password,
         file_lifecycle,
         stored_file_paths,
         history_alternate_and_file_information,
@@ -13753,6 +13831,9 @@ def main() -> int:
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
             file_picker_changed_entry(binary, root / "files-changed-entry")
             print("PASS: Files retains the active document after a missing path and opens a replacement on retry")
+            archive_members(binary, root / "archive-members")
+            archive_password(binary, root / "archive-password")
+            print("PASS: archive members open from Files, nested and encrypted, and an edit is saved as a new file")
             unicode_file_visits(binary, root / "unicode-visits")
             print("PASS: supplementary characters in startup, Files and History retain distinct offsets")
             if options.record_history is None:

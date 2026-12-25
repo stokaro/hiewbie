@@ -1,6 +1,7 @@
 [workspace]
 members = [
     "crates/hiewbie",
+    "crates/hiewbie-archive",
     "crates/hiewbie-core",
     "crates/hiewbie-decoder-guest",
     "crates/hiewbie-freebsd-metadata",
@@ -39,6 +40,7 @@ license = "MIT"
 repository = "https://github.com/stokaro/hiewbie"
 
 [workspace.dependencies]
+hiewbie-archive = { path = "crates/hiewbie-archive" }
 hiewbie-core = { path = "crates/hiewbie-core" }
 hiewbie-hem = { path = "crates/hiewbie-hem" }
 hiewbie-hem-editor = { path = "crates/hiewbie-hem-editor" }

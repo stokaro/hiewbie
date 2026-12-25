@@ -1491,6 +1491,51 @@ would. The wheel moves the highlight through the list. The title's `[x]`
 closes the active list, its filter or error, or nested Help through its usual
 Escape path.
 
+### Archives
+
+Enter on an archive in Files lists its members, and `..` leaves the archive.
+Folders in the archive work like directories, and so does an archive in an
+archive, up to eight levels. The Mode or Attr column shows the packed size
+instead. Sizes, masks, sorts and stored paths work as in a directory.
+`hiewbie games.zip` starts with the list.
+
+hiewbie reads ZIP, 7z, RAR, TAR and compressed TAR, AR, CPIO, XAR, and single
+files packed with gzip, XZ, bzip2, Zstandard and others. It never writes to an
+archive. The browser and the native program on FreeBSD have no archive reader
+and open the bytes ([ADR 0019](adr/0019-archive-members.md)).
+
+Enter on a member opens it with the path of the archive in front, such as
+`games.zip/ROGUE.EXE`. The title shows this path where it fits, and the name of
+the member otherwise. `Archive RO` stands in place of the version for as long as
+the member is open: hiewbie does not write to the archive. All views, headers
+and searches work. Edits stay in memory, F9 refuses to save them, and Alt+S
+writes a new file. Names, marks and
+bookmarks have no file beside a member, so they end with the visit. Shift+F12 in
+Names exports them.
+
+History, Alt+F4 `ReLoad` and Ctrl+F4 `ReRead` read the member again. The path
+also works on the command line, for example
+`hiewbie --headers games.zip/ROGUE.EXE`. A file of the host with the same path
+comes first.
+
+A JAR, an office document or another file that only uses an archive format opens
+for its bytes, and so does a program with an archive after it. Alt+F7 `Archiv`
+lists the members of the selected file in any case, and Alt+F8 `Bytes` opens its
+bytes. On the command line an option such as `--mode hex` asks for the bytes.
+The [setting](settings.md) `archives` with the value `bytes` makes Enter and the
+command line open the bytes of every archive, as HIEW does.
+
+An encrypted archive or member asks for the password. The window shows
+asterisks. F2 `Show` shows the password until F2 `Hide` or until the window
+closes. A wrong password comes back in the field, so it can be corrected.
+hiewbie keeps the password in memory while the archive is listed. It never goes
+into the input history, the settings or a log. A command without a terminal
+cannot ask and reports an error.
+Esc stops reading a large archive.
+
+A member up to 64 MiB is held in memory. A larger one goes into a temporary file
+without a name, which the system removes even after a crash.
+
 ### Native devices
 
 Press F9 to open Files, then Alt+F3 to open the **Devices** list, as in HIEW

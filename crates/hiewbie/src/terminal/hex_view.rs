@@ -760,8 +760,8 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 format!(" {address} {scope}{access} {state} {context}")
             };
-            let title = match self.device_label {
-                Some(device) => format!(" {device}{title}"),
+            let title = match self.source_label {
+                Some(source) => format!(" {source}{title}"),
                 None => title,
             };
             frame.render_widget(Paragraph::new(title).style(render::PANEL), area);
@@ -769,8 +769,8 @@ impl<S: ByteSource> Ui<S> {
             let start = area.right() - TITLE_STATUS_WIDTH;
             let version = concat!("hiewbie ", env!("CARGO_PKG_VERSION"));
             let cpu_label;
-            let caption = if let Some(device) = self.device_label {
-                device
+            let caption = if let Some(source) = self.source_label {
+                source
             } else if self.editor.mode() == hiewbie_core::ViewMode::Code
                 && let Some(cpu) = self.editor.decode_context().cpu
                 && self.editor.cpu_profile_override() == Some(cpu)
@@ -1279,6 +1279,10 @@ impl<S: ByteSource> Ui<S> {
         let room = usize::from(label_width).saturating_sub(2);
         if Span::raw(self.label.as_str()).width() <= room {
             self.label.clone()
+        } else if let Some(label) = &self.member_label
+            && Span::raw(label.as_str()).width() <= room
+        {
+            label.clone()
         } else if Span::raw(self.short_label.as_str()).width() <= room {
             self.short_label.clone()
         } else {

@@ -251,6 +251,7 @@ enum TextKind {
     CommandFilter,
     CommandArguments,
     ExtensionArgument,
+    Password,
 }
 
 impl TextKind {
@@ -266,6 +267,7 @@ impl TextKind {
             Self::CommandFilter => 80,
             Self::CommandArguments => COMMAND_ARGUMENT_LIMIT,
             Self::ExtensionArgument => hiewbie_core::extensions::MAX_ARGUMENT_BYTES,
+            Self::Password => 1024,
         }
     }
 
@@ -321,6 +323,10 @@ impl TextField {
         Self::new("", TextKind::FileNumber)
     }
 
+    pub(super) fn password(text: &str) -> Self {
+        Self::new(text, TextKind::Password)
+    }
+
     pub(super) fn macro_name(name: &str) -> Self {
         Self::new(name, TextKind::MacroName)
     }
@@ -372,7 +378,8 @@ impl TextField {
             | TextKind::Filter
             | TextKind::CodePage
             | TextKind::Delay
-            | TextKind::ExtensionArgument => Field::new(text.chars().collect()),
+            | TextKind::ExtensionArgument
+            | TextKind::Password => Field::new(text.chars().collect()),
             TextKind::Integer => {
                 let mut input = Field::default();
                 input.reset(text.chars().collect(), 0);
@@ -528,6 +535,33 @@ impl TextField {
     }
 
     pub(super) fn render(&self, frame: &mut Frame<'_>, area: Rect, active: bool, patterned: bool) {
+        self.render_text(frame, area, &self.text(), active, patterned);
+    }
+
+    /// Asterisks stand for the characters unless `shown` is set.
+    pub(super) fn render_password(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        active: bool,
+        shown: bool,
+    ) {
+        let text = if shown {
+            self.text()
+        } else {
+            "*".repeat(self.input.values().len())
+        };
+        self.render_text(frame, area, &text, active, true);
+    }
+
+    fn render_text(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        text: &str,
+        active: bool,
+        patterned: bool,
+    ) {
         use super::render::{ACTIVE_SEARCH_FIELD, PANEL, SELECTED, render_edit_field};
         let style = match (active, patterned) {
             (true, true) => ACTIVE_SEARCH_FIELD,
@@ -537,7 +571,7 @@ impl TextField {
         render_edit_field(
             frame,
             area,
-            &self.text(),
+            text,
             (active && !self.browsing_history()).then_some(self.input.caret()),
             style,
             patterned,

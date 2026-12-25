@@ -21,6 +21,11 @@ pub struct Revision(SourceRevision);
 
 impl Revision {
     pub fn capture(source: &FileSource, canceled: &dyn Fn() -> bool) -> io::Result<Self> {
+        if source.is_member() {
+            return Err(invalid(
+                "an archive member has no place for a sidecar; save a copy of it first",
+            ));
+        }
         source.check_unchanged()?;
         let mut reader = open_regular(source.path())?;
         let id = FileId::read(&reader)?;

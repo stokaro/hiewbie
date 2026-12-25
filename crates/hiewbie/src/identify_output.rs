@@ -5,7 +5,6 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use hiewbie::file::FileSource;
 use hiewbie_core::magic::{self, FileType};
 use hiewbie_core::summary::{self, Summary, Value};
 use hiewbie_core::{ByteSource as _, Document};
@@ -229,7 +228,7 @@ fn describe(path: &Path, brief: bool) -> Outcome {
             executable: None,
         };
     }
-    let source = match FileSource::open(path) {
+    let source = match hiewbie::archive::open_source(path) {
         Ok(source) => source,
         Err(error) => {
             return Outcome::Failed {

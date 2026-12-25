@@ -166,6 +166,36 @@ fn autoload_names_and_map_accept_their_three_values_only() {
 }
 
 #[test]
+fn a_profile_chooses_what_an_archive_shows() {
+    let parse = |value: &str| {
+        let text = format!(
+            r#"{{"version": 1, "active": "mine", "profiles": {{"mine": {{"archives": {value}}}}}}}"#
+        );
+        Preferences::parse(text.as_bytes())
+    };
+    let archives = |value| {
+        let config = parse(value).unwrap();
+        config.select("mine").unwrap().archives
+    };
+    assert_eq!(archives(r#""list""#), Archives::List);
+    assert_eq!(archives(r#""bytes""#), Archives::Bytes);
+    for value in ["true", r#""ask""#, r#""List""#] {
+        assert!(parse(value).is_err(), "{value}");
+    }
+    assert_eq!(Profile::default().archives, Archives::List);
+    // HIEW 8.63 reads no archives.
+    let (builtin, ..) = resolve(
+        &Options {
+            profile: Some("hiew-8.63".into()),
+            ..Default::default()
+        },
+        None,
+        None,
+    );
+    assert_eq!(builtin.profile.archives, Archives::Bytes);
+}
+
+#[test]
 fn explicit_profile_wins_over_ini_values_but_keeps_name_only_notices() {
     let dir = tempfile::tempdir().unwrap();
     let ini = dir.path().join("hiew8.ini");

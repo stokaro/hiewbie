@@ -4850,3 +4850,60 @@ the list of macros there, because a slot also plays in an edit: the list shows
 what each slot holds and plays any of them with Enter. The edit stays pending.
 The regression is
 [`macro_management_preserves_pending_bytes_and_input`](../crates/hiewbie/src/terminal/tests.rs).
+
+## ARC Archives
+
+HIEW 8.63 has no archive support. It opens an archive as any other file.
+
+### ARC-01
+
+**Approved by the owner on 2026-12-25** for
+[#995](https://github.com/stokaro/hiewbie/issues/995). Select `tools.zip` in Files
+and press Enter. HIEW 8.63 opens the bytes.
+Hiewbie shows the members in the same list, with the packed size in the attribute
+column:
+
+```text
+╔═C:\games\tools.zip══════════════════════════════════════╗
+║ ..          │>UP---DIR<│Packed    │---Date---│--Time-- ║
+║ docs        │>SUB--DIR<│          │17-04-2026│12:20:15 ║
+║ HELLO.EXE   │      2560│       229│17-04-2026│12:20:15 ║
+```
+
+Alt+F7 `Archiv` and Alt+F8 `Bytes`, which HIEW leaves blank in Files, list the
+members or open the bytes of the selected file. The profile key `archives`
+chooses what Enter does. The `hiew-8.63` profile uses `bytes`. The same rules
+hold for an archive inside an archive. Regressions:
+[`an_archive_is_listed_like_a_directory`](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs),
+[`alt_f7_and_alt_f8_choose_between_members_and_bytes`](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs)
+and `archive_members` in the [PTY suite](../scripts/pty_smoke.py).
+
+### ARC-02
+
+**Approved by the owner on 2026-12-25** for
+[#995](https://github.com/stokaro/hiewbie/issues/995). An encrypted archive asks
+for its password in the window that HIEW uses for a file name, with the title
+`Password` and the name of the archive under the field. The field shows asterisks.
+F2 `Show` shows the password until F2 `Hide` or until the window closes. After a
+wrong password the window comes back with `The password is wrong` and with the
+password in the field, hidden, so that it can be corrected. The password goes into
+no input history, settings file or log. Regressions:
+[`a_password_is_on_the_screen_only_while_f2_shows_it`](../crates/hiewbie/src/terminal/archive_open_tests.rs),
+[`a_wrong_password_comes_back_hidden_and_can_be_corrected`](../crates/hiewbie/src/terminal/archive_open_tests.rs)
+and `archive_password` in the [PTY suite](../scripts/pty_smoke.py).
+
+### ARC-03
+
+**Approved by the owner on 2026-12-25** for
+[#995](https://github.com/stokaro/hiewbie/issues/995). The title of a member begins
+with the name of the archive, `tools.zip/HELLO.EXE`, where the file name field has
+room. At 80 columns the field has 15 cells, so it usually shows only `HELLO.EXE`.
+The last field of the title says `Archive RO` for as long as the member is open, in
+place of the version, as `Device RO` does for a device:
+
+```text
+▲    HELLO.EXE        ↓FRO --------                  00000000│Archive RO
+```
+
+Regression:
+[`the_title_names_the_archive_where_it_fits_and_always_says_archive`](../crates/hiewbie/src/terminal/archive_member_tests.rs).

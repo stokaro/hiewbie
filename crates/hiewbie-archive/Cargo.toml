@@ -1,0 +1,18 @@
+[package]
+name = "hiewbie-archive"
+description = "Read-only access to archive members for hiewbie"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[target.'cfg(not(target_os = "freebsd"))'.dependencies]
+arcforge-core = "=0.2.0"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

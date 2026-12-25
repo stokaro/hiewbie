@@ -1,3 +1,4 @@
+use hiewbie::archive::{Modified, system_time};
 use hiewbie::file::FileSource;
 use hiewbie_core::ByteSource;
 use ratatui::Frame;
@@ -31,6 +32,23 @@ impl FileInformation {
             Line::raw(format!("Access        {access}")),
             Line::raw(format!("Position      {:X}h", ui.editor.cursor().get())),
         ];
+        if source.is_member() {
+            lines.push(Line::raw(format!("File size     {} bytes", source.len())));
+            let (label, modified) = match source.member_modified() {
+                Some(time @ Modified::Clock(_)) => ("Modified     ", system_time(time)),
+                Some(time @ Modified::Utc(_)) => ("Modified UTC ", system_time(time)),
+                None => ("Modified     ", None),
+            };
+            let modified =
+                modified.map_or_else(|| "Unavailable".into(), super::timestamp::utc_time);
+            lines.push(Line::raw(format!("{label} {modified}")));
+            lines.push(Line::raw("Archive member, saved only as a new file"));
+            return Self {
+                origin,
+                lines,
+                scroll: 0,
+            };
+        }
         match source.display_metadata() {
             Ok((file, entry)) => {
                 let size = file.len();

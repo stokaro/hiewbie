@@ -48,3 +48,10 @@ tests/fixtures/avr-assemble.tsv text eol=lf
 plugins/microcode/vectors/*.tsv text eol=lf
 plugins/microcode/profiles/*.json text eol=lf
 plugins/microcode/profiles/*.bin binary
+
+# Archives whose bytes and members the tests compare.
+tests/fixtures/archives/*.zip binary
+tests/fixtures/archives/*.7z binary
+tests/fixtures/archives/*.gz binary
+tests/fixtures/archives/*.jar binary
+tests/fixtures/archives/*.exe binary

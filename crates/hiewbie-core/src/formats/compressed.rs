@@ -146,7 +146,8 @@ pub struct DecodeProgress {
 }
 
 enum Codec {
-    Zlib(Decompress),
+    // The size of the decoder depends on the backend that Cargo selects.
+    Zlib(Box<Decompress>),
     Zstd(Box<FrameDecoder>),
 }
 
@@ -376,7 +377,9 @@ impl DecodeSection {
         }
         if self.codec.is_none() {
             self.codec = Some(match self.source.encoding {
-                Compression::Zlib | Compression::GnuZlib => Codec::Zlib(Decompress::new(true)),
+                Compression::Zlib | Compression::GnuZlib => {
+                    Codec::Zlib(Box::new(Decompress::new(true)))
+                }
                 Compression::Zstd => {
                     let Some(header) = self.input.get(4) else {
                         return Err(invalid(self.source, "truncated ELF Zstandard frame header"));
