@@ -2850,7 +2850,7 @@ fn listing(rows: &[(u64, &str)]) -> Vec<(u64, String)> {
 #[test]
 fn msp430_instructions_have_the_text_of_the_reference_table() {
     let table = include_str!("../../../../tests/fixtures/msp430-decode.tsv");
-    assert_eq!(vectors_at(0x1000, MSP430, table), 6109);
+    assert_eq!(vectors_at(0x1000, MSP430, table), 6147);
 }
 
 #[test]
@@ -2908,6 +2908,47 @@ fn an_msp430x_instruction_is_unknown_to_the_msp430() {
     let mut editor = raw(&plugin, vec![0x10, 0x01], MSP430_FLASH, "msp430x");
     editor.dispatch(Command::SetCpuProfile(None)).unwrap();
     assert_eq!(texts(&mut editor, 1)[0].1, "#UNK ; MSP430X");
+}
+
+#[test]
+fn only_registers_and_zero_repeat_an_msp430x_instruction() {
+    // The same extension word for a count of 4, for a count in R6 and with the
+    // carry as 0, in front of `ADD` and `PUSH`. The constants from 1 on have
+    // another addressing mode than a register, and the processor then runs the
+    // instruction once.
+    let plugin = plugin(MSP430);
+    let row = |extension: u16, word: u16| {
+        let bytes = [extension.to_le_bytes(), word.to_le_bytes()].concat();
+        let mut editor = raw(&plugin, bytes, MSP430_FLASH, "msp430x");
+        let mut rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1, "{extension:04x} {word:04x}");
+        let row = rows.remove(0).instruction;
+        assert_eq!(row.status, DecodeStatus::Decoded, "{}", row.display_text());
+        assert_eq!(row.length, 4);
+        row.text
+    };
+    for (extension, repeat) in [(0x1843, "RPT #4"), (0x18c6, "RPT R6"), (0x1943, "RPTZ #4")] {
+        for (word, text) in [
+            (0x5405, "ADDX R4,R5"),
+            (0x5305, "ADDX #0,R5"),
+            (0x6305, "ADCX R5"),
+            (0x1205, "PUSHX R5"),
+            (0x1203, "PUSHX #0"),
+        ] {
+            assert_eq!(row(extension, word), format!("{repeat} {{ {text}"));
+        }
+        for (word, text) in [
+            (0x5315, "INCX R5"),
+            (0x5325, "INCDX R5"),
+            (0x5335, "ADDX #-1,R5"),
+            (0x5225, "ADDX #4,R5"),
+            (0x5235, "ADDX #8,R5"),
+            (0x1213, "PUSHX #1"),
+            (0x1222, "PUSHX #4"),
+        ] {
+            assert_eq!(row(extension, word), text, "{extension:04x}");
+        }
+    }
 }
 
 #[test]
@@ -2979,6 +3020,139 @@ fn msp430x_calls_and_branches_reach_addresses_of_20_bits() {
         (0xe, None),
     ] {
         assert_eq!(followed(&mut editor, from), target, "{from:x}");
+    }
+}
+
+#[test]
+fn msp430_targets_have_the_address_and_the_use_of_each_operand() {
+    // The processor, the address, the bytes, the text and the targets. The
+    // addresses follow from the bytes: a distance from the program counter
+    // counts from its own word.
+    const ROWS: &str = "\
+msp430  C000  9212E0FF          CALL &0FFE0h           | vector FFE0
+msp430  C000  1042E0FF          BR &0FFE0h             | vector FFE0
+msp430  C000  90121E00          CALL 0C020h            | vector C020
+msp430  C000  10401E00          BR 0C020h              | vector C020
+msp430x C000  81134523          CALLA &12345h          | vector 12345
+msp430x C000  90131E00          CALLA 0C020h           | vector C020
+msp430x C000  20014523          BRA &12345h            | vector 12345
+msp430  C000  B01221C0          CALL #0C021h           | call C020
+msp430  C000  A212              CALL #4                | call 4
+msp430  C000  304021C0          BR #0C021h             | jump C020
+msp430  C000  0043              BR #0                  | jump 0
+msp430x C000  B1134523          CALLA #12345h          | call 12344
+msp430x C000  80014523          BRA #12345h            | jump 12344
+msp430x C000  4018304020C0      MOVX #0C020h,PC        | jump C020
+msp430x C000  40180043          CLRX PC                | jump 0
+msp430  C000  8512              CALL R5                |
+msp430  C000  A512              CALL @R5               |
+msp430  C000  95121000          CALL 0010h(R5)         |
+msp430  C000  3045              BR @R5+                |
+msp430x C000  55131000          CALLA 0010h(R5)        |
+msp430x C000  0005              BRA @R5                |
+msp430  C000  924200020202      MOV &0200h,&0202h      | read 200, write 202
+msp430  C000  82950002          CMP R5,&0200h          | read 200
+msp430  C000  82B50002          BIT R5,&0200h          | read 200
+msp430  C000  12120002          PUSH &0200h            | read 200
+msp430  C000  12100002          RRC &0200h             | write 200
+msp430x C000  C118924200020202  MOVX &10200h,&10202h   | read 10200, write 10202
+msp430  FFFE  0124              JZ 0002h               | branch 2
+msp430x FFFE  0124              JZ 10002h              | branch 10002
+msp430x FFFFE 0124              JZ 0002h               | branch 2
+msp430  0     FE3F              JMP 0FFFEh             | jump FFFE
+msp430x 0     FE3F              JMP 0FFFFEh            | jump FFFFE
+msp430  C000  154000F0          MOV 0B002h,R5          | read B002
+msp430x C000  154000F0          MOV 0B002h,R5          | read B002
+msp430x 10000 154000F0          MOV 0F002h,R5          | read F002
+msp430x 10000 15400010          MOV 11002h,R5          | read 11002
+msp430x C000  350000F0          MOVA 0B002h,R5         | read B002
+msp430x 1000  350000F0          MOVA 0002h,R5          | read 2";
+    let plugin = plugin(MSP430);
+    let architecture = plugin.architectures()[0].clone();
+    for row in ROWS.lines() {
+        let (instruction, targets) = row.split_once('|').unwrap();
+        let mut fields = instruction.split_whitespace();
+        let mut field = || fields.next().unwrap();
+        let (cpu, base, hex) = (field(), field(), field());
+        let text = fields.collect::<Vec<_>>().join(" ");
+        let code: Vec<u8> = (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect();
+        let request = DecodeRequest {
+            architecture: &architecture,
+            profile: architecture
+                .profiles
+                .iter()
+                .position(|profile| profile.name.local() == cpu),
+            address: VirtualAddress::new(u64::from_str_radix(base, 16).unwrap()),
+            before: &[],
+            bytes: &code,
+            endian: Endian::Little,
+            count: 1,
+            records: None,
+        };
+        let decoded = plugin
+            .decode(&request, || std::time::Duration::ZERO)
+            .unwrap()
+            .remove(0);
+        assert_eq!(decoded.text, text, "{row}");
+        assert_eq!(decoded.length, code.len(), "{row}");
+        let found: Vec<_> = decoded
+            .targets
+            .iter()
+            .map(|target| format!("{} {:X}", target.kind.name(), target.address.get()))
+            .collect();
+        assert_eq!(found.join(", "), targets.trim(), "{row}");
+    }
+}
+
+#[test]
+fn r3_is_a_number_in_an_msp430x_address_instruction() {
+    // The compiler of TI writes `ADDA #2,R15` as the word 03EFh. R2 is the
+    // register there.
+    let words = [
+        0x03efu16, 0x03e4, 0x03f4, 0x03d5, 0x03c5, 0x02e4, 0x04e5, 0x0110,
+    ];
+    let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let mut editor = raw(&plugin(MSP430), bytes, MSP430_FLASH, "msp430x");
+    let shown: Vec<_> = texts(&mut editor, 8)
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect();
+    let expected = [
+        "INCDA R15",
+        "INCDA R4",
+        "DECDA R4",
+        "TSTA R5",
+        "CLRA R5",
+        "ADDA SR,R4",
+        "ADDA R4,R5",
+        "RETA",
+    ];
+    assert_eq!(shown, expected);
+}
+
+#[test]
+fn words_without_an_msp430_instruction_have_a_reason() {
+    for (word, reason) in [
+        (0x10c0u16, "no byte form"),
+        (0x1003, "constant operand"),
+        (0x1304, "reserved"),
+        (0x1410, "register range"),
+        (0x1800, "extension word"),
+        (0x1850, "extension word"),
+        (0x1a40, "extension word"),
+    ] {
+        // `MOV R5,R4` behind it is an instruction of its own.
+        let bytes = [word.to_le_bytes(), 0x4504u16.to_le_bytes()].concat();
+        let mut editor = raw(&plugin(MSP430), bytes, MSP430_FLASH, "msp430x");
+        let rows = texts(&mut editor, 2);
+        let expected = [
+            (0xc000, format!("#UD ; {reason}")),
+            (0xc002, "MOV R5,R4".to_owned()),
+        ];
+        assert_eq!(rows, expected, "{word:04x}");
     }
 }
 
@@ -3058,10 +3232,9 @@ fn an_msp430_header_selects_the_processor() {
     let code = [
         0xb0, 0x12, 0x0c, 0xc0, 0xb0, 0x13, 0x0c, 0xc0, 0xfb, 0x3f, 0x03, 0x43, 0x30, 0x41,
     ];
-    // The flags that GNU tools write for the MSP430x11 and for the MSP430X. A
-    // file of the MSP430 has the default of the plugin.
+    // The flags that GNU tools write for the MSP430x11 and for the MSP430X.
     for (flags, cpu, calla) in [
-        (11, None, "#UNK ; MSP430X"),
+        (11, Some("msp430"), "#UNK ; MSP430X"),
         (45, Some("msp430x"), "CALLA #0C00Ch"),
     ] {
         let image = msp430_elf(flags, &code);
@@ -3095,11 +3268,23 @@ fn an_msp430_header_selects_the_processor() {
         assert_eq!(plain.decode_context().mode, None);
         assert!(plain.code_rows(4).is_err());
     }
-    // The families with the same processor, and others without it.
-    let x = Some("msp430x");
-    for (flags, cpu) in [(46, x), (47, x), (54, x), (0, None), (44, None)] {
+    // The families with the same processor, and one without it. mspgcc has a bit
+    // of its own and then 0 or 1. The compiler of TI and clang write 0, which
+    // names no processor: the MSP430X decodes the code of both.
+    let (base, x) = (Some("msp430"), Some("msp430x"));
+    for (flags, cpu) in [
+        (26, x),
+        (46, x),
+        (47, x),
+        (54, x),
+        (1, base),
+        (44, base),
+        (0x1000_0000, base),
+        (0x1000_0001, x),
+        (0, x),
+    ] {
         let editor = open(msp430_elf(flags, &code), vec![plugin(MSP430)], ELF_OFFSET);
-        assert_eq!(profile(&editor), cpu, "{flags}");
+        assert_eq!(profile(&editor), cpu, "{flags:x}");
     }
 }
 

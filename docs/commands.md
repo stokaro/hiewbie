@@ -3725,7 +3725,8 @@ or M16 X16. In a straight run of code the decoder follows `REP` and `SEP`. Each 
 says which width it has: `LDA #$1234 ; M16 by REP`, or `; M16` for the profile.
 
 An ELF file of the MSP430 chooses `msp430.msp430` by itself, and the flags of its
-header choose the MSP430 or the MSP430X. For another file choose the decoder in
+header choose the MSP430 or the MSP430X. The compiler of TI writes 0 there, which
+names no processor and chooses the MSP430X. For another file choose the decoder in
 Ctrl+A, the processor with C and the address of the first byte with F4. Without a
 terminal, use `--contribution decoder` with `--entry` for an ELF file, and with
 `--base` and `--arch` or `--cpu` for a raw one
