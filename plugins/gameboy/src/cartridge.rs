@@ -41,14 +41,20 @@ impl Mapper {
         matches!(self, Self::Mbc1 | Self::Mbc2 | Self::Mbc3 | Self::Mbc5)
     }
 
-    /// Whether the chip can show the bank at 4000h. The first three read a
-    /// bank number of 0 as 1. MBC1 looks only at the lower five bits for that.
-    pub const fn reaches(self, bank: u64) -> bool {
+    /// The largest ROM, in banks, on which the chip can show bank 0 at 4000h.
+    ///
+    /// The first three chips read a bank number of 0 as 1. They compare all
+    /// bits of the register, and a ROM uses only the bits that it needs. When
+    /// it needs fewer than the register has, a value with only the highest bit
+    /// passes the comparison and selects bank 0: 10h on an MBC1, 8 on an MBC2
+    /// and 40h on an MBC3.
+    const fn shows_zero(self) -> u64 {
         match self {
-            Self::Mbc1 => !bank.is_multiple_of(32),
-            Self::Mbc2 | Self::Mbc3 => bank != 0,
-            Self::Mbc5 => true,
-            Self::None | Self::Other => false,
+            Self::Mbc1 => 16,
+            Self::Mbc2 => 8,
+            Self::Mbc3 => 64,
+            Self::Mbc5 => 512,
+            Self::None | Self::Other => 0,
         }
     }
 }
@@ -147,6 +153,17 @@ impl Cartridge {
         self.len.div_ceil(BANK).min(self.mapper.limit())
     }
 
+    /// Whether the chip can show the bank at 4000h. MBC1 looks only at the
+    /// lower five bits when it reads 0 as 1, so that it also skips 20h, 40h and
+    /// 60h.
+    pub fn reaches(&self, bank: u64) -> bool {
+        let skipped = match self.mapper {
+            Mapper::Mbc1 => bank.is_multiple_of(32),
+            _ => bank == 0,
+        };
+        self.mapper.switches() && (!skipped || self.banks() <= self.mapper.shows_zero())
+    }
+
     pub fn bank(&self, bank: u64) -> Option<Span> {
         if bank >= self.banks() {
             return None;
@@ -171,7 +188,7 @@ impl Cartridge {
         if self.mapper == Mapper::None {
             return self.bank(1);
         }
-        self.bank(selected.filter(|bank| self.mapper.reaches(*bank))?)
+        self.bank(selected.filter(|bank| self.reaches(*bank))?)
     }
 
     /// The header checksum that the bytes at 0134h to 014Ch have.

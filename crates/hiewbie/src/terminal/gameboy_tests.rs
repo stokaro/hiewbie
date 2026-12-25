@@ -123,16 +123,21 @@ fn a_call_into_the_switchable_window_follows_the_selected_bank() {
         key(&mut app, KeyCode::Backspace);
         assert_eq!(app.editor.cursor(), cursor);
     }
-    // An MBC1 has no bank 0 at 4000h, and an MBC5 has.
-    select(&mut app, 0);
-    let rows = screen(&mut app, 80, 25);
-    assert!(has_row(&rows, "CALL        $4000"), "{rows}");
-    let mut app = code(&cartridge(MBC5, 4));
-    select(&mut app, 0);
-    let rows = screen(&mut app, 80, 25);
-    assert!(has_row(&rows, "CALL        $4000 --↓1"), "{rows}");
-    key(&mut app, KeyCode::Char('1'));
-    assert_eq!(app.editor.cursor().get(), 0);
+    // An MBC1 shows bank 0 at 4000h up to 256 KiB, and an MBC5 always.
+    for (kind, banks, shown) in [(MBC1, 16, true), (MBC1, 32, false), (MBC5, 32, true)] {
+        let mut app = code(&cartridge(kind, banks));
+        select(&mut app, 0);
+        let rows = screen(&mut app, 80, 25);
+        let call = if shown {
+            "CALL        $4000 --↓1"
+        } else {
+            "CALL        $4000"
+        };
+        assert!(has_row(&rows, call), "{kind:x} {banks}: {rows}");
+        key(&mut app, KeyCode::Char('1'));
+        let target = if shown { 0 } else { 0x160 };
+        assert_eq!(app.editor.cursor().get(), target, "{kind:x} {banks}");
+    }
 }
 
 #[test]
@@ -171,7 +176,7 @@ fn the_bank_table_selects_the_bank_that_code_uses() {
         key(&mut app, KeyCode::F(6));
         let table = screen(&mut app, width, height);
         assert!(table.contains("Window at 4000h"), "{table}");
-        assert!(table.contains("0  00000000  16 KiB     never here"));
+        assert!(!table.contains("never here"), "{table}");
         key(&mut app, KeyCode::Down);
         key(&mut app, KeyCode::Enter);
         let table = screen(&mut app, width, height);
@@ -188,6 +193,54 @@ fn the_bank_table_selects_the_bank_that_code_uses() {
         assert!(has_row(&rows, "CALL        $4000 --↓1"), "{rows}");
         key(&mut app, KeyCode::Char('1'));
         assert_eq!(app.editor.cursor().get(), 2 * BANK as u64);
+    }
+}
+
+#[test]
+fn the_bank_table_shows_bank_0_only_where_the_chip_can() {
+    for (banks, shown) in [(4, true), (32, false)] {
+        let mut app = code(&cartridge(MBC1, banks));
+        for code in [KeyCode::F(8), KeyCode::F(6), KeyCode::Home, KeyCode::Enter] {
+            key(&mut app, code);
+        }
+        let table = screen(&mut app, 80, 25);
+        let refused = "The cartridge cannot show bank 0 at 4000h";
+        assert_eq!(table.contains(refused), !shown, "{table}");
+        let state = if shown { "selected" } else { "never here" };
+        let row = format!("0  00000000  16 KiB     {state}");
+        if !shown {
+            // The next key closes the red window.
+            key(&mut app, KeyCode::Esc);
+        }
+        let table = screen(&mut app, 80, 25);
+        assert!(table.contains(&row), "{table}");
+    }
+}
+
+#[test]
+fn a_long_header_row_is_whole_or_ends_in_an_arrow() {
+    let mut image = cartridge(MBC5, 512);
+    image[0x100..0x104].fill(0x86);
+    image[0x143] = 0x84;
+    image[0x14b] = 0;
+    image.push(0);
+    let mut app = ui(&image);
+    key(&mut app, KeyCode::F(8));
+    for (width, height) in [(80, 25), (100, 35)] {
+        let header = screen(&mut app, width, height);
+        for text in [
+            "86 86 86 86  ADD A,(HL), ADD A,(HL)         ║",
+            "84           Game Boy Color, unusual value  ║",
+            "03           ignored, old licensee is not 33║",
+            "not checked, larger than 8 MiB ║",
+        ] {
+            assert!(header.contains(text), "{text}: {header}");
+        }
+        assert!(!header.contains('→'), "{header}");
+    }
+    let header = screen(&mut app, 60, 25);
+    for text in ["ignored, old lic→║", "not checked, lar→║"] {
+        assert!(header.contains(text), "{text}: {header}");
     }
 }
 
