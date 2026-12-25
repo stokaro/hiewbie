@@ -31,15 +31,23 @@ const CG: u8 = 3;
 /// does not repeat an instruction with one.
 const REGISTER: u16 = 0;
 
-/// The profile for an ELF file of the MSP430. Its flags name the processor:
-/// GNU tools write 45 for the MSP430X, and older ones 46, 47 and 54 for the
-/// families with the same processor.
+/// The profile for an ELF file of the MSP430, from the flags of its header. GNU
+/// tools write the number of a family in the low byte: 45 is the MSP430X, and
+/// they have 26, 46, 47 and 54 for devices with that processor. mspgcc sets a
+/// bit of its own and writes 1 for the MSP430X and 0 for the MSP430. The compiler
+/// of TI and clang write 0 alone, which names no processor. The MSP430X decodes
+/// the code of both.
 pub fn profile(format: i32, _subtype: i32, flags: u32, _layout: i32) -> i32 {
-    if format == ELF && matches!(flags & 0xff, 45..=47 | 54) {
-        MSP430X as i32
-    } else {
-        -1
+    const MSPGCC: u32 = 0x1000_0000;
+    if format != ELF {
+        return -1;
     }
+    let extended = match flags & 0xff {
+        0 => flags & MSPGCC == 0,
+        1 => flags & MSPGCC != 0,
+        family => matches!(family, 26 | 45..=47 | 54),
+    };
+    if extended { MSP430X as i32 } else { 0 }
 }
 
 /// Decode the instruction at the start of `code`.
@@ -515,7 +523,12 @@ fn two_operands(
             _ => None,
         };
         if let Some(names) = names {
-            return one(names);
+            let mut row = one(names);
+            // `CLRX PC` is a jump to 0.
+            if branches {
+                add(&mut row.targets, (Kind::Jump, 0));
+            }
+            return row;
         }
     }
     // A shift to the left adds an operand to itself. `@Rn+` changes its

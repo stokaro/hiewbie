@@ -515,15 +515,22 @@ def zero_carry(code, text):
 @rule
 def address_emulations(code, text):
     """objdump does not have all of BRA, CLRA, TSTA, INCDA and DECDA. MOVA to PC
-    is BRA with any source."""
+    is BRA with any source. R3 as the source is the constant 2 for ADDA and SUBA,
+    and 0 for MOVA and CMPA: the assembler of mspgcc writes INCDA and the others
+    so, and an MSP430FR5969 adds 2. objdump shows the register: https://e2e.ti.com/
+    support/microcontrollers/msp-low-power-microcontrollers-group/msp430/f/
+    msp-low-power-microcontroller-forum/1489338/"""
     if code.kind != "address" or len(text.operands) != 2:
         return None
     source, destination = text.operands
     if text.name == "MOVA" and destination == ("reg", PC):
         return text.change(name="BRA", operands=[source])
     names = {("MOVA", 0): "CLRA", ("CMPA", 0): "TSTA", ("ADDA", 2): "INCDA", ("SUBA", 2): "DECDA"}
-    if source[0] == "imm" and (text.name, source[1]) in names:
-        return text.change(name=names[text.name, source[1]], operands=[destination])
+    value = source[1] if source[0] == "imm" else None
+    if source == ("reg", CG):
+        value = 2 if text.name in ("ADDA", "SUBA") else 0
+    if (text.name, value) in names:
+        return text.change(name=names[text.name, value], operands=[destination])
     return None
 
 
@@ -828,8 +835,9 @@ def mspdebug_address_names(code, text, expected):
 @rule
 def mspdebug_address_constant(code, text, expected):
     """MSPDebug reads R2 and R3, and bits 19:16 of an address that are 3, as the
-    constant generator in the address instructions and CALLA, which name the
-    registers. Only the other operand is compared."""
+    constant generator in the address instructions and CALLA. They name the
+    registers there, and R3 in ADDA and SUBA is 2, where MSPDebug has 0. Only the
+    other operand is compared."""
     if code.kind not in ("address", "calla") or not code.slots:
         return None
     first = code.slots[0]
@@ -837,7 +845,8 @@ def mspdebug_address_constant(code, text, expected):
     high = first["mode"] == "abs" and first["high"] == CG
     if not (registers or high) or str(text) == str(expected):
         return None
-    if len(expected.operands) > 1 and text.operands and text.operands[-1] != expected.operands[-1]:
+    other = len(expected.operands) > 1 or expected.name in ("INCDA", "DECDA")
+    if other and text.operands and text.operands[-1] != expected.operands[-1]:
         return None
     return expected
 
