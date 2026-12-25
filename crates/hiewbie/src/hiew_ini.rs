@@ -26,6 +26,7 @@ pub(crate) struct LaterFields {
     pub(crate) tab_size: bool,
     pub(crate) comment_color: bool,
     pub(crate) hex_line_width: bool,
+    pub(crate) save_edit_undo: bool,
 }
 
 #[derive(Debug)]
@@ -35,6 +36,7 @@ pub(crate) struct Settings {
     pub(crate) autoload_ordinals: bool,
     pub(crate) code_colors: CodeColors,
     pub(crate) restore_mtime_on_exit: bool,
+    pub(crate) save_edit_undo: bool,
     pub(crate) startup: Option<StartupView>,
     pub(crate) raw_decoder: Decoder,
     pub(crate) arm_code_detection: bool,
@@ -60,6 +62,7 @@ impl Default for Settings {
             autoload_ordinals: false,
             code_colors: CodeColors::default(),
             restore_mtime_on_exit: true,
+            save_edit_undo: false,
             startup: None,
             raw_decoder: Decoder::default(),
             arm_code_detection: false,
@@ -357,6 +360,7 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
     let mut bar = None;
     let mut tab_size = None;
     let mut hex_line_width = None;
+    let mut save_edit_undo = None;
     let mut comment = None;
     let mut later_applied = Vec::new();
     let mut later_inactive = Vec::new();
@@ -515,7 +519,16 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
                 push_distinct(&mut later_inactive, "ColorCodeComment");
             }
         } else if name.eq_ignore_ascii_case("SaveEditUndo") {
-            push_distinct(&mut later_inactive, "SaveEditUndo");
+            if later.save_edit_undo {
+                ini_once(
+                    &mut save_edit_undo,
+                    parse_toggle(value).ok_or("SaveEditUndo requires On or Off")?,
+                    "SaveEditUndo may be specified only once",
+                )?;
+                later_applied.push("SaveEditUndo");
+            } else {
+                push_distinct(&mut later_inactive, "SaveEditUndo");
+            }
         } else if name.eq_ignore_ascii_case("HexLineWidth") {
             if later.hex_line_width {
                 ini_once(
@@ -554,6 +567,7 @@ fn parse_import(bytes: &[u8], later: LaterFields) -> Result<Settings, &'static s
         },
         restore_mtime_on_exit: restore_mtime_on_exit
             .unwrap_or_else(|| Settings::default().restore_mtime_on_exit),
+        save_edit_undo: save_edit_undo.unwrap_or(false),
         startup: start,
         raw_decoder: decoder.unwrap_or_default(),
         // An absent key keeps hiewbie's default, as for the other imported

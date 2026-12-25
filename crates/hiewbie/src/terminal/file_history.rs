@@ -186,7 +186,16 @@ pub(super) struct FileSession {
 struct SpillStorage {
     directory: PathBuf,
     limits: hiewbie_core::SpillLimits,
-    journal: bool,
+    records: Records,
+}
+
+/// The private records that every document gets.
+#[derive(Clone, Copy)]
+pub(super) struct Records {
+    /// Unsaved edits, for the next start after a crash.
+    pub(super) drafts: bool,
+    /// The bytes that saved edits replaced, for Undo.
+    pub(super) originals: bool,
 }
 
 impl SpillStorage {
@@ -198,19 +207,25 @@ impl SpillStorage {
             document
                 .attach_spill(Box::new(store), self.limits)
                 .map_err(io::Error::other)?;
-            self.attach_journal(ui);
+            self.attach_records(ui);
         }
         Ok(())
     }
 
-    fn attach_journal(&self, ui: &mut Ui<FileSource>) {
-        // Recovery of pending edits finds the file by its path, which a member
-        // of an archive has not.
-        if self.journal && !ui.editor.is_read_only() && !ui.editor.document().source().is_member() {
+    fn attach_records(&self, ui: &mut Ui<FileSource>) {
+        // Both records find the file by its path, which a member of an archive
+        // has not.
+        if ui.editor.is_read_only() || ui.editor.document().source().is_member() {
+            return;
+        }
+        if self.records.drafts {
             ui.pending_journal = Some(super::pending::Session::new(
                 self.directory.with_file_name("pending"),
                 ui.editor.document().source(),
             ));
+        }
+        if self.records.originals {
+            ui.attach_originals(self.directory.with_file_name("undo"));
         }
     }
 }
@@ -221,22 +236,22 @@ impl FileSession {
         ui: &mut Ui<FileSource>,
         directory: PathBuf,
         limits: hiewbie_core::SpillLimits,
-        journal: bool,
+        records: Records,
     ) -> io::Result<()> {
         let storage = SpillStorage {
             directory,
             limits,
-            journal,
+            records,
         };
         storage.attach(ui)?;
         self.spill = Some(storage);
         Ok(())
     }
 
-    /// Keep drafts from now on, once an earlier edit is settled.
-    pub(super) fn attach_journal(&self, ui: &mut Ui<FileSource>) {
+    /// Keep the private records from now on, once an earlier edit is settled.
+    pub(super) fn attach_records(&self, ui: &mut Ui<FileSource>) {
         if let Some(storage) = &self.spill {
-            storage.attach_journal(ui);
+            storage.attach_records(ui);
         }
     }
 

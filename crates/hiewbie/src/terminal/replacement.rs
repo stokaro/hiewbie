@@ -571,7 +571,7 @@ fn finish_file(
     }
     if active {
         if let Some(applied) = result {
-            *ui.editor.document_mut() = applied.staged;
+            ui.replace_document(applied.staged);
             ui.finish_save(Ok(SaveCommit::Replacement(applied.saved)));
         } else if matches!(batch.files[index].outcome, Outcome::PublishedWithWarning(_)) {
             panel.must_reopen = true;

@@ -137,6 +137,13 @@ pub(super) struct Piece {
     pub origin: Origin,
 }
 
+impl Piece {
+    /// The bytes are those of the file, apart from the overlay.
+    pub fn is_kept(&self) -> bool {
+        matches!(self.origin, Origin::Source(_))
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Layout {
     pub pieces: Vec<Piece>,

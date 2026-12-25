@@ -42,7 +42,15 @@ fn each_file_uses_its_own_spill_store_with_the_session_limits() {
     };
     let directory = root.path().join("spill");
     files
-        .configure_spill(&mut ui, directory.clone(), limits, true)
+        .configure_spill(
+            &mut ui,
+            directory.clone(),
+            limits,
+            Records {
+                drafts: true,
+                originals: false,
+            },
+        )
         .unwrap();
     assert!(!directory.exists());
     for (index, path) in [&first, &second, &first].into_iter().enumerate() {

@@ -174,7 +174,7 @@ keeps the 98 names in the supplied 8.63 inventory separate from later names.
 | Public source | Implemented scope |
 | --- | --- |
 | [8.71](https://eugenys.blogspot.com/2020/12/871.html) | The author names `ColorCodeComment` and a correction involving LEAVE and PUSHAD. Check the comment attached to either instruction and inline comments on the following rows. |
-| [8.73](https://eugenys.blogspot.com/2021/04/873-30.html) | Recognize `SaveEditUndo` without enabling it. Its behavior is [not published](settings.md#saveeditundo); [#1544](https://github.com/stokaro/hiewbie/issues/1544) tracks the feature. |
+| [8.73](https://eugenys.blogspot.com/2021/04/873-30.html) | Import `SaveEditUndo` on request. The author says only that it saves changed bytes, so [F3 on saved edits](commands.md#undo-of-saved-edits) follows the rules of hiewbie. |
 | [8.81](https://eugenys.blogspot.com/2024/03/881.html) | Import `tabSize` on request. `Tab` still decides whether expansion is active. |
 | [8.88](https://eugenys.blogspot.com/2025/08/888-88.html) | Import `HexLineWidth` on request as the [fixed Hex row width](#hex-rows-block-shift-and-ruler). |
 

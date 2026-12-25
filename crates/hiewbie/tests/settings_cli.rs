@@ -186,7 +186,7 @@ fn migrated(root: &Path, args: &[&str]) -> (serde_json::Value, String) {
 fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let ini = b"[HiewIni 5.03]\nTab=Off\nTaBsIzE=4\nCoLoRCodeComment=0x2e\nSaveEditUndo=private-undo\nHexLineWidth=24\nFutureOption=private-other\n";
+    let ini = b"[HiewIni 5.03]\nTab=Off\nTaBsIzE=4\nCoLoRCodeComment=0x2e\nSaveEditUndo=oN\nHexLineWidth=24\nFutureOption=private-other\n";
     std::fs::write(root.join("mixed.ini"), ini).unwrap();
     let write = "--write-config=out.json";
     let import = "/INI=mixed.ini";
@@ -196,6 +196,7 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
     assert!(baseline["text"]["tab_size"].is_null());
     assert!(baseline["code_colors"]["comment"].is_null());
     assert!(baseline["layout"]["hex_line_width"].is_null());
+    assert_eq!(baseline["save_edit_undo"], false);
     for name in [
         "tabSize",
         "ColorCodeComment",
@@ -223,7 +224,13 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
     assert_eq!(opt_in["layout"]["hex_line_width"], 24);
     // The INI file has no key for the later keyboard.
     assert!(opt_in["later_keys"].is_null());
-    for name in ["tabSize", "ColorCodeComment", "HexLineWidth"] {
+    assert_eq!(opt_in["save_edit_undo"], true);
+    for name in [
+        "tabSize",
+        "ColorCodeComment",
+        "SaveEditUndo",
+        "HexLineWidth",
+    ] {
         assert!(
             notices
                 .lines()
@@ -231,12 +238,6 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
             "{notices}"
         );
     }
-    assert!(
-        notices
-            .lines()
-            .any(|line| line.contains("inactive") && line.contains("SaveEditUndo")),
-        "{notices}"
-    );
     let reloaded = migrated(root, &["--config=out.json", write]);
     assert_eq!(reloaded.0, opt_in);
     assert!(reloaded.1.is_empty());
@@ -244,6 +245,7 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
     assert!(explicit["text"]["tab_size"].is_null());
     assert!(explicit["code_colors"]["comment"].is_null());
     assert!(explicit["layout"]["hex_line_width"].is_null());
+    assert_eq!(explicit["save_edit_undo"], false);
     assert_ne!(explicit["text"]["tabs"], false);
     assert!(
         !notices
@@ -260,6 +262,7 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
             "--code-comment-color=31",
             "--hex-line-width=12",
             "--later-keys=on",
+            "--save-edit-undo=off",
             write,
         ],
     );
@@ -268,6 +271,7 @@ fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
     assert_eq!(cli["code_colors"]["comment"], 31);
     assert_eq!(cli["layout"]["hex_line_width"], 12);
     assert_eq!(cli["later_keys"], true);
+    assert_eq!(cli["save_edit_undo"], false);
     assert!(
         !notices
             .lines()
@@ -292,6 +296,8 @@ fn later_keys_reject_invalid_or_duplicate_active_values_without_disclosing_them(
         "HEXLINEWIDTH=65",
         "HexLineWidth=private-line",
         "HexLineWidth=16\nhexlinewidth=16",
+        "SaveEditUndo=private-undo",
+        "SaveEditUndo=On\nsaveeditundo=On",
     ] {
         let ini = format!("[HiewIni 5.03]\nTab=On\n{invalid}\n");
         std::fs::write(root.join("mixed.ini"), &ini).unwrap();
@@ -305,9 +311,14 @@ fn later_keys_reject_invalid_or_duplicate_active_values_without_disclosing_them(
         assert!(!active.status.success(), "{invalid}");
         assert!(!error.contains("private-"), "{error}");
         assert!(
-            ["tabSize", "ColorCodeComment", "HexLineWidth"]
-                .iter()
-                .any(|name| error.contains(name)),
+            [
+                "tabSize",
+                "ColorCodeComment",
+                "HexLineWidth",
+                "SaveEditUndo"
+            ]
+            .iter()
+            .any(|name| error.contains(name)),
             "{error}"
         );
         assert_eq!(std::fs::read(root.join("out.json")).unwrap(), before);
@@ -327,6 +338,8 @@ fn later_keys_reject_invalid_or_duplicate_active_values_without_disclosing_them(
         &["--hex-line-width=0"],
         &["--hex-line-width=65"],
         &["--hex-line-width=wide"],
+        &["--save-edit-undo=1"],
+        &["--save-edit-undo=on", "--save-edit-undo=on"],
         &["--hex-line-width=16", "--hex-line-width=24"],
         &["--later-keys=yes"],
         &["--later-keys", "on", "--later-keys=on"],
@@ -402,6 +415,7 @@ fn malformed_native_tab_sizes_and_attributes_do_not_replace_a_valid_config() {
         serde_json::json!({"layout":{"hex_line_width":65}}),
         serde_json::json!({"layout":{"hex_line_width":"16"}}),
         serde_json::json!({"later_keys":1}),
+        serde_json::json!({"save_edit_undo":"on"}),
         serde_json::json!({"code_colors":{"comment":-1}}),
         serde_json::json!({"code_colors":{"comment":256}}),
     ] {

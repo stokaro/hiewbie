@@ -1468,6 +1468,28 @@ the field. Enter writes the file without a message. HIEW proposes
 `hiew.sav`; hiewbie writes its own state format, so it proposes
 `hiewbie.sav` to avoid replacing a HIEW state file in the same folder.
 
+### SAV-02
+
+**Pending** for [#1544](https://github.com/stokaro/hiewbie/issues/1544). In Hex,
+press F3, type `58`, press F9, and open the file again. Press F3 twice. In HIEW
+8.63 the second F3 leaves `58`, because an edit ends with F9. Hiewbie does the same
+by default. With `save_edit_undo` or `--save-edit-undo on` it gives the byte its value
+from before the save, as a pending change, and F9 writes it. No key, window or
+label changes. HIEW 8.73 has a setting for this, `SaveEditUndo`, and its author says
+only that it saves changed bytes.
+
+These rules need a decision:
+
+- The old bytes are in a private folder of the user, not beside the edited file.
+- They count only while the file has the length and the changed bytes of the last
+  save. A change at another place does not matter.
+- The step leads to the first value, not through every save.
+
+The regressions are
+[`f3_takes_back_the_edits_of_an_earlier_visit`](../crates/hiewbie/src/terminal/saved_undo_tests.rs)
+and
+[`a_file_that_another_program_changed_has_no_originals`](../crates/hiewbie/src/file/recovery/originals_tests.rs).
+
 ### BLK-01
 
 **Approved by the owner on 2026-12-18:** hiewbie keeps its Read block fields

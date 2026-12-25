@@ -2,6 +2,8 @@ use std::{io, mem::size_of, sync::Arc};
 
 mod layout;
 mod mapping;
+mod originals;
+pub use originals::{MAX_ORIGINAL_BYTES, MAX_ORIGINAL_RANGES, SavedOriginals};
 mod overlay;
 mod pending;
 pub use pending::MAX_PENDING_DELTA_BYTES;
@@ -246,6 +248,8 @@ pub struct Document<S: ByteSource> {
     recent_overwrite: Option<std::ops::Range<u64>>,
     pub(crate) decoder_checkpoints: crate::encoding::DecoderCheckpoints,
     auto_text_detection: Option<crate::encoding::ScopedDetection>,
+    /// `None` when the bytes from before saved edits are not kept.
+    originals: Option<SavedOriginals>,
 }
 
 /// An opaque identity and revision for a staged document operation.
@@ -296,6 +300,7 @@ impl<S: ByteSource> Document<S> {
             recent_overwrite: None,
             decoder_checkpoints: crate::encoding::DecoderCheckpoints::default(),
             auto_text_detection: None,
+            originals: None,
         }
     }
 
@@ -1110,8 +1115,11 @@ impl<S: ByteSource> Document<S> {
     /// Adopt backing bytes after a platform adapter has completed persistence.
     ///
     /// Callers must supply the successfully persisted logical document. This
-    /// method does not itself perform or report filesystem writes.
+    /// method does not itself perform or report filesystem writes. The bytes
+    /// from before saved edits are at new places then, see
+    /// [`Self::originals_after_save`].
     pub fn rebase(&mut self, source: S) {
+        self.originals = self.originals.take().map(|_| SavedOriginals::default());
         self.source_len = source.len();
         self.source = source;
         self.clear_transaction();

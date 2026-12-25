@@ -517,7 +517,9 @@ impl Ui<FileSource> {
                 {
                     self.annotation_visit.dirty = true;
                 }
+                let originals = self.originals_after_save();
                 self.editor.complete_save(source);
+                let lost = self.adopt_originals(originals);
                 self.mode_viewports = super::mode_view::ModeViewports::default();
                 self.binary_edit_top = None;
                 self.file_access = FileAccess::Updated;
@@ -535,12 +537,13 @@ impl Ui<FileSource> {
                             super::replace_run::Prompt::Aborted { .. }
                         ))
                     );
-                if !show_stop_reason {
-                    self.hint(if device {
-                        "Device write flushed and verified"
-                    } else {
-                        "Saved; edit transaction completed"
-                    });
+                if show_stop_reason {
+                    return;
+                }
+                match lost {
+                    Some(lost) => self.notice(lost),
+                    None if device => self.hint("Device write flushed and verified"),
+                    None => self.hint("Saved; edit transaction completed"),
                 }
             }
             Ok(SaveCommit::Copy(path)) => {

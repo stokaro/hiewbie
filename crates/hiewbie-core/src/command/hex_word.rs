@@ -101,11 +101,19 @@ impl<S: ByteSource> Editor<S> {
         let end = match self.document.len() - at {
             0 => return Ok(()),
             1 => {
-                self.document.restore_byte(offset)?;
+                if previous {
+                    self.document.restore_byte(offset)?;
+                } else {
+                    self.document.restore_older_byte(offset)?;
+                }
                 at + 1
             }
             _ => {
-                self.document.restore_word(offset)?;
+                if previous {
+                    self.document.restore_word(offset)?;
+                } else {
+                    self.document.restore_older_word(offset)?;
+                }
                 at + 2
             }
         };

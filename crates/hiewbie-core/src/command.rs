@@ -4355,7 +4355,7 @@ impl<S: ByteSource> Editor<S> {
             Command::RestoreByte => {
                 self.require_editing()?;
                 if !self.retract_hex_cell(self.cursor.get(), 1, false)? {
-                    self.document.restore_byte(self.cursor)?;
+                    self.document.restore_older_byte(self.cursor)?;
                 }
             }
             Command::RestorePreviousByte => {

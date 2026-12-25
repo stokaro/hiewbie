@@ -325,6 +325,33 @@ records immediate insertion in HIEW 8.63. Hiewbie reports a missing saved
 source value on pending inserted bytes and retains the insertion for undo
 or discard. F3 and Backspace can restore the newly saved value after F9.
 
+### Undo of saved edits
+
+With the setting [`save_edit_undo`](settings.md#saveeditundo) or
+`--save-edit-undo on`, F3 reaches the bytes from before F9, also after a restart
+([SAV-02](ux-deviations.md#sav-02)). It is off by default. In an edit each F3 takes
+the byte at the cursor one step back:
+
+| The byte at the cursor | F3 |
+| --- | --- |
+| Changed and not saved | Gives it the value that the file has |
+| Saved with another value than the first one | Gives it the first value, as a pending change |
+| Has its first value | Leaves it |
+
+The first value is the one from before the first save with the setting on. Several
+saves of one byte do not add steps. F9 writes the old value back, and Esc drops
+the change as usual. In the Unicode column a step takes both bytes of the
+character. Backspace still stops at the value in the file. Insertions and
+deletions move the kept bytes with their neighbors. An inserted byte has no older
+value.
+
+The kept bytes count only while the file has the length and, at these places,
+the bytes of the last save. After another program changed one of them, F3 stops at
+the file, and the next F9 starts again. Hiewbie keeps up to 16 MiB in 65,536
+separate places for each file. A larger save goes through, and a red window says
+that the old bytes are gone. A file that is open for reading, a member of an
+archive, a device and the browser editor do not keep them.
+
 ### File types on the command line
 
 `hiewbie --identify FILE...` says what each file is. An executable also gets a
