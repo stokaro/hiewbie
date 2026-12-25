@@ -1353,3 +1353,24 @@ fn a_longer_instruction_overwrites_the_bytes_that_follow() {
     assert_eq!(logical(&mut editor), original);
     assert!(!editor.document().is_dirty());
 }
+
+/// Alt+F2 replaces a longer instruction that also reads as `nop`.
+#[test]
+fn nops_replace_every_form_of_nop() {
+    for (mode, stored, expected) in [
+        (DecodeMode::X86_32, &[0x66, 0x90][..], &[0x90, 0x90][..]),
+        (DecodeMode::X86_64, &[0x66, 0x90], &[0x90, 0x90]),
+        (DecodeMode::X86_32, &[0x90], &[0x90]),
+    ] {
+        let bytes = [stored, &[0xc3]].concat();
+        let mut editor = raw(&bytes, mode, false).with_hiew_x86_decode();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        assert_eq!(editor.assembly_site().unwrap().1.text, "nop", "{mode:?}");
+        editor.dispatch(Command::NopInstruction).unwrap();
+        assert_eq!(
+            logical(&mut editor),
+            [expected, &[0xc3]].concat(),
+            "{mode:?}"
+        );
+    }
+}

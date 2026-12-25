@@ -4067,12 +4067,7 @@ impl<S: ByteSource> Editor<S> {
             Command::ReplayAssembly(patch) => self.replay_assembly_patch(patch)?,
             Command::NopInstruction => {
                 self.check_nop_block()?;
-                let patch = self.preview_assembly_patch(
-                    self.nop_source(),
-                    0,
-                    AssemblySpan::CurrentInstruction,
-                    AssemblyPadding::Nop,
-                )?;
+                let patch = self.preview_nop_patch()?;
                 let cursor = self.cursor;
                 self.apply_assembly_patch(&patch)?;
                 // HIEW 8.63 leaves the cursor on the NOPs it wrote.

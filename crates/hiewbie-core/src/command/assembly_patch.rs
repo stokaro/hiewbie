@@ -264,12 +264,40 @@ impl<S: ByteSource> Editor<S> {
         span: AssemblySpan,
         padding: AssemblyPadding,
     ) -> Result<AssemblyPatch, Error> {
-        let (mode, instruction) = self.assembly_site()?;
+        let site = self.assembly_site()?;
         let bytes = self
-            .patch_candidates_at_site(source, &instruction)?
+            .patch_candidates_at_site(source, &site.1)?
             .into_iter()
             .nth(candidate)
             .ok_or_else(|| analysis_error("No such assembly candidate"))?;
+        self.preview_encoding(site, bytes, span, padding)
+    }
+
+    /// The patch that replaces the instruction at the cursor by NOPs. A longer
+    /// instruction that also reads as `nop` is replaced too, so its bytes do
+    /// not count as the unchanged text.
+    pub(super) fn preview_nop_patch(&mut self) -> Result<AssemblyPatch, Error> {
+        let site = self.assembly_site()?;
+        let bytes = self
+            .assemble_at_cursor(self.nop_source())?
+            .into_iter()
+            .next()
+            .ok_or_else(|| analysis_error("No such assembly candidate"))?;
+        self.preview_encoding(
+            site,
+            bytes,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Nop,
+        )
+    }
+
+    fn preview_encoding(
+        &mut self,
+        (mode, instruction): (DecodeMode, DecodedInstruction),
+        bytes: Vec<u8>,
+        span: AssemblySpan,
+        padding: AssemblyPadding,
+    ) -> Result<AssemblyPatch, Error> {
         let current_len = instruction.length;
         let span = match span {
             AssemblySpan::CurrentInstruction => current_len.max(bytes.len()),
