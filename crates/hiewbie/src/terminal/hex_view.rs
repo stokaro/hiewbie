@@ -2,6 +2,7 @@ use std::num::NonZeroU8;
 
 use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::DecodeMode;
+use hiewbie_core::listing::{display_address, wide_display_address};
 use hiewbie_core::{
     BookmarkMark, ByteSource, Command, Editor, FileOffset, MAX_READ_BYTES, ViewControl, ViewMode,
     hex_row_bytes, hex_row_fits,
@@ -1093,11 +1094,6 @@ fn byte_style(
     }
 }
 
-pub(super) const fn wide_display_address(value: i128) -> bool {
-    value.unsigned_abs() > u32::MAX as u128
-}
-
-/// Preserve the row width and caret even for negative or unrepresentable labels.
 /// HIEW labels the image format next to the title address.
 const fn title_format_label(format: BinaryFormat) -> &'static str {
     match format {
@@ -1163,27 +1159,6 @@ fn pe32_title_detail(context: &str, address: &str) -> String {
     let separator = if context.is_empty() { "" } else { " " };
     let detail = format!("{context}{separator}PE {address}");
     format!("{detail:>26}")
-}
-
-pub(super) fn display_address(value: i128, marker: char, wide: bool) -> String {
-    let Ok(magnitude) = u64::try_from(value.unsigned_abs()) else {
-        return if wide {
-            "!????????`????????"
-        } else {
-            "!????????"
-        }
-        .into();
-    };
-    let marker = if value < 0 { '-' } else { marker };
-    format!("{marker}{}", address_digits(magnitude, wide))
-}
-
-pub(super) fn address_digits(value: u64, wide: bool) -> String {
-    if wide {
-        format!("{:08X}`{:08X}", value >> 32, value as u32)
-    } else {
-        format!("{:08X}", value as u32)
-    }
 }
 
 /// The share of the file before `end`, in whole percent.

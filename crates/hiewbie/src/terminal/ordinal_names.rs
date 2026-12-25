@@ -3,7 +3,10 @@
 use std::{collections::BTreeMap, io, path::Path};
 
 use hiewbie::file::FileSource;
+use hiewbie_core::formats::BinaryFormat;
 use hiewbie_core::{ByteSource, Document, FileOffset, MAX_READ_BYTES};
+
+use super::Ui;
 
 const TABLE_NAME: &str = "hiew7.ord";
 const MAX_TABLE_BYTES: usize = 512 * 1024;
@@ -48,12 +51,32 @@ impl OrdinalView {
             (Some(_), false) => "OrdOn",
         }
     }
+}
 
-    pub(super) fn name(&self, module: &str, ordinal: u16) -> Option<&str> {
+impl hiewbie_core::listing::OrdinalNames for OrdinalView {
+    fn ordinal_name(&self, module: &str, ordinal: u16) -> Option<&str> {
         if !self.visible {
             return None;
         }
         self.table.as_ref()?.get(module, ordinal)
+    }
+}
+
+impl<S: ByteSource> Ui<S> {
+    /// Read the names of NE ordinals when the view first needs them.
+    pub(super) fn load_ne_ordinals(&mut self) -> Result<(), String> {
+        let named = !self.editor.is_editing()
+            && !self.editor.shows_file_offsets()
+            && self.editor.display_base().delta() == 0
+            && !self.editor.decode_context().raw
+            && self
+                .editor
+                .executable()
+                .is_some_and(|image| image.format == BinaryFormat::Ne);
+        if named {
+            self.ne_ordinals.autoload()?;
+        }
+        Ok(())
     }
 }
 
