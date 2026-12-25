@@ -24,7 +24,7 @@ mod data_place;
 mod object_links;
 mod thumb_it;
 
-pub use data_place::{DataPlace, OffsetView, written_address};
+pub(crate) use data_place::{DataPlace, MapOffsets, OffsetView, RawView, written_address};
 use object_links::retarget;
 pub(crate) use object_links::{ObjectLink, ObjectSection};
 
@@ -98,6 +98,7 @@ pub struct CodeRow {
     pub branch_label: Option<char>,
     /// Operand with a checked, file-backed address in the selected image.
     pub operand: Option<AddressOperand>,
+    pub(crate) loader_operand: LoaderOperand,
     /// Address marked at the destination row after resolving an indirect slot.
     pub indirect_target: Option<VirtualAddress>,
     /// Marks the first valid row in a span whose Thumb IT context is unknown.
@@ -111,6 +112,9 @@ pub struct CodeRow {
     /// The virtual address of the destination when only the row has none.
     /// HIEW 8.63 shows it in place of the file offset.
     pub branch_virtual_address: Option<VirtualAddress>,
+    /// The destination of a branch to which the address map gives no file
+    /// bytes. The row then has no key.
+    pub(crate) map_branch: Option<VirtualAddress>,
     /// The destination of a branch in an object file, when another file has
     /// it. The row then has no key.
     pub external_branch: Option<Box<str>>,
@@ -124,6 +128,18 @@ pub struct CodeRow {
     /// load reads, the immediate address of an x86 row that also names a
     /// memory address, or the second data address of an extension's row.
     pub pointer: Option<PointerKey>,
+}
+
+/// The address of a memory operand after the loader of an LE or LX program
+/// wrote its fixups.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum LoaderOperand {
+    /// The loader does not write to the operand.
+    #[default]
+    Stored,
+    Fixed(VirtualAddress),
+    /// The file does not tell what the loader writes.
+    Unknown,
 }
 
 /// HIEW 8.63 gives an ARM or Thumb literal load a second key when the word
@@ -1954,6 +1970,28 @@ impl Analysis {
         Some(AddressOperand::Indirect { slot, width: 4 })
     }
 
+    /// What the loader makes of the four-byte address of a memory operand.
+    fn loader_operand(
+        image: &Executable,
+        instruction: &DecodedInstruction,
+        offset: FileOffset,
+    ) -> LoaderOperand {
+        let behind = instruction.x86_displacement_bytes + instruction.x86_immediate_bytes;
+        let Some(at) = instruction.length.checked_sub(behind) else {
+            return LoaderOperand::Unknown;
+        };
+        let field = FileRange {
+            offset: FileOffset::new(offset.get().saturating_add(at as u64)),
+            len: instruction.x86_displacement_bytes as u64,
+        };
+        if image.linear_code_unchanged(field) {
+            return LoaderOperand::Stored;
+        }
+        image
+            .linear_pointer(field)
+            .map_or(LoaderOperand::Unknown, LoaderOperand::Fixed)
+    }
+
     pub(crate) fn linear_slot_reference<S: ByteSource>(
         &self,
         document: &mut Document<S>,
@@ -2479,7 +2517,7 @@ impl Analysis {
             return Ok(Vec::new());
         }
         if let Some(DecodeMode::Contributed(name)) = self.context().mode {
-            return self.contributed_rows(document, start, limit, file_view, stop_before, name);
+            return self.contributed_rows(document, start, limit, stop_before, name);
         }
         let context = self.context();
         let default_mode = context.mode.ok_or_else(|| {
@@ -2495,11 +2533,7 @@ impl Analysis {
         let mut offset = start;
         let target_count = self.jump_table.target_keys().len();
         let mut keys = Vec::with_capacity(target_count);
-        let map_address = if file_view {
-            Executable::file_view_va
-        } else {
-            Executable::unique_file_to_va
-        };
+        let map_address = Executable::file_view_va;
         let raw_end = (self.executable.is_none() && self.active_map().is_none())
             .then(|| self.raw_addressable_end());
         let mut previous_mapping = None;
@@ -2770,12 +2804,16 @@ impl Analysis {
                     .direct_branch
                     .filter(|target| self.operand_offset(target.address, document.len()).is_ok());
             }
-            if let Some(active) = self.active_map() {
+            let mut map_branch = None;
+            if let Some(active) = self.active_map()
+                && let Some(target) = instruction.direct_branch
+                && self
+                    .map_offset(active, target.address, document.len())
+                    .is_err()
+            {
                 // Only a target with file bytes in the map gets a key.
-                let len = document.len();
-                instruction.direct_branch = instruction
-                    .direct_branch
-                    .filter(|target| self.map_offset(active, target.address, len).is_ok());
+                instruction.direct_branch = None;
+                map_branch = Some(target.address);
             }
             if netware {
                 instruction.clear_flat_addresses();
@@ -2833,6 +2871,14 @@ impl Analysis {
                     }
                 }
             }
+            let loader_operand = self
+                .executable
+                .as_ref()
+                .filter(|image| mapped && image.is_linear_image())
+                .filter(|_| instruction.address_operand.is_some() && mode.is_x86())
+                .map_or(LoaderOperand::Stored, |image| {
+                    Self::loader_operand(image, &instruction, offset)
+                });
             let mut ne_indirect = None;
             let (dos_target, branch_problem) = if let Some(branch) = instruction.x86_far_branch {
                 if mapped
@@ -3114,11 +3160,13 @@ impl Analysis {
                 branch_number: numbered,
                 branch_label: numbered.and_then(|number| self.jump_table.label(number)),
                 operand,
+                loader_operand,
                 indirect_target: resolved_indirect.map(|target| target.address),
                 thumb_it_unknown,
                 loaded_value,
                 branch_outside_file,
                 branch_virtual_address,
+                map_branch,
                 external_branch,
                 dos_target,
                 indirect_branch_target,

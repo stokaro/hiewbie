@@ -6652,6 +6652,93 @@ mod tests {
         frame.lines.iter().map(text).collect()
     }
 
+    /// The section of the code has 90h bytes in memory and 200h in the file.
+    /// Two loads and a jump into the section without file bytes stand behind
+    /// the 90h bytes.
+    fn image_with_a_cave() -> Vec<u8> {
+        let mut image = vec![0; 0x800];
+        let mut put = |at: usize, bytes: &[u8]| image[at..at + bytes.len()].copy_from_slice(bytes);
+        put(0, b"MZ");
+        put(0x3c, &0x80_u32.to_le_bytes());
+        put(0x80, b"PE\0\0");
+        for (at, value) in [
+            (0x84, 0x8664_u16),
+            (0x86, 2),
+            (0x94, 0xf0),
+            (0x96, 0x22),
+            (0x98, 0x20b),
+            (0xdc, 3),
+        ] {
+            put(at, &value.to_le_bytes());
+        }
+        for (at, value) in [
+            (0xa8, 0x1000_u32),
+            (0xb0, 0x4000_0000),
+            (0xb4, 1),
+            (0xb8, 0x1000),
+            (0xbc, 0x200),
+            (0xd0, 0x3000),
+            (0xd4, 0x400),
+            (0x104, 16),
+        ] {
+            put(at, &value.to_le_bytes());
+        }
+        for (at, name, words) in [
+            (0x188, b".text", [0x90_u32, 0x1000, 0x200, 0x400]),
+            (0x1b0, b".data", [0x1000, 0x2000, 0x200, 0x600]),
+        ] {
+            put(at, name);
+            for (index, word) in words.into_iter().enumerate() {
+                put(at + 8 + 4 * index, &word.to_le_bytes());
+            }
+            put(at + 36, &0x6000_0020_u32.to_le_bytes());
+        }
+        let code = [
+            0x48, 0x8b, 0x05, 0x09, 0x0f, 0, 0, // mov rax,[.140002010]
+            0x48, 0x8b, 0x05, 0xf2, 0x11, 0, 0, // mov rax,[.140002300]
+            0xe9, 0xed, 0x11, 0, 0, // jmp .140002300
+        ];
+        put(0x500, &code);
+        image
+    }
+
+    /// The rows of a view with file offsets and those of Edit agree (#1424,
+    /// #1506, #1510).
+    #[test]
+    fn rows_beside_file_offsets_show_the_place_of_the_data_and_of_a_target() {
+        // EB 04 at 204h jumps to 20Ah.
+        let mut program = ne_fixture::ne();
+        program[0x204..0x206].copy_from_slice(&[0xeb, 4]);
+        for (image, at, expected) in [
+            (program, 0x204, &["jmps 00000020A"][..]),
+            (
+                image_with_a_cave(),
+                0x500,
+                &[
+                    "mov rax,[000000610]",
+                    "mov rax,[VA 1`40002300]",
+                    "jmp .00000001`40002300",
+                ],
+            ),
+        ] {
+            let mut session = Session::new(MemorySource::new(image));
+            session.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let goto = Command::Goto(FileOffset::new(at));
+            session.dispatch(goto).unwrap();
+            session.dispatch(Command::ToggleFileOffsets).unwrap();
+            for editing in [false, true] {
+                if editing {
+                    session.dispatch(Command::BeginEdit).unwrap();
+                }
+                assert_eq!(session.editor.is_editing(), editing);
+                let rows = decode_rows(&session.frame());
+                for (row, text) in rows.iter().zip(expected) {
+                    assert!(row.contains(text), "{text}: {rows:?}");
+                }
+            }
+        }
+    }
+
     /// HIEW 8.63 opens Search when Shift+F7 has no query to repeat; the
     /// browser frame asks the page to do so once, without a status.
     #[test]
@@ -6900,6 +6987,36 @@ mod tests {
                 "{expected}: {text:#?}"
             );
         }
+    }
+
+    /// The address map gives the file offsets of a cartridge (#1432).
+    #[test]
+    fn browser_rows_of_a_cartridge_have_file_offsets_from_its_map() {
+        const GBA: &[u8] = include_bytes!("../../../plugins/gba/gba.hxe");
+        let mut session = Session::new(MemorySource::new(super::gba_images::image()));
+        session.register_extension(GBA);
+        session.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let goto = Command::Goto(FileOffset::new(0xec));
+        session.dispatch(goto).unwrap();
+        let mut check = |command, literal: &str, address: &str, branch: &str| {
+            session.dispatch(command).unwrap();
+            let rows = decode_rows(&session.frame());
+            assert!(rows[0].contains(literal), "{literal}: {rows:?}");
+            assert!(rows[1].contains(address), "{address}: {rows:?}");
+            assert!(rows[3].contains(branch), "{branch}: {rows:?}");
+        };
+        check(
+            Command::BeginEdit,
+            "[000000104]",
+            "r2,0000000FD",
+            "b VA 008001000",
+        );
+        check(
+            Command::DiscardEdit,
+            "[008000104]",
+            "r2,0080000FD",
+            "b 008001000",
+        );
     }
 
     #[test]
@@ -12446,7 +12563,7 @@ mod tests {
             .assembly_seed
             .unwrap_or_else(|| panic!("{}", frame.status));
         assert_eq!(seed.ticket, 7);
-        assert_eq!(seed.source, "mov          eax,[rip][-4]");
+        assert_eq!(seed.source, "mov          eax,[2]");
         assert!(session.frame().assembly_seed.is_none());
         assert_eq!(session.editor.cursor(), FileOffset::new(0));
         assert_eq!(session.editor.document().generation(), generation);

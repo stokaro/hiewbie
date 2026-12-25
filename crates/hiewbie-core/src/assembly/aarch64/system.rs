@@ -1,6 +1,6 @@
 use super::{AssemblyError, gpr, operand_count, reg_index, scalar::xreg, unsigned};
 use crate::aarch64_system::{HINTS, PSTATE_FIELDS, encode_alias, register_encoding};
-use crate::formats::VirtualAddress;
+use crate::assembly::Addresses;
 
 const SYS: u32 = 0xd508_0000;
 const SYSP: u32 = 0xd548_0000;
@@ -8,7 +8,7 @@ const SYSP: u32 = 0xd548_0000;
 pub(super) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     match (mnemonic, operands) {
         ("msr", [field, value]) if value.starts_with('#') => pstate(field, value, resolve),
@@ -211,7 +211,7 @@ fn selector(
     crn: &str,
     crm: &str,
     op2: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let op1 = unsigned(op1, 3, resolve)? as u32;
     let op2 = unsigned(op2, 3, resolve)? as u32;
@@ -234,11 +234,7 @@ fn single_alias(mnemonic: &str, operation: &str, registers: &[&str]) -> Result<u
     Ok(SYS | alias.selector | rt)
 }
 
-fn pstate(
-    field: &str,
-    value: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
-) -> Result<u32, AssemblyError> {
+fn pstate(field: &str, value: &str, resolve: &mut impl Addresses) -> Result<u32, AssemblyError> {
     let (op, crm, width) = match field.to_ascii_lowercase().as_str() {
         "allint" => (0x08, 0, 1),
         "pm" => (0x08, 2, 1),
@@ -262,7 +258,7 @@ fn pstate(
 fn barrier(
     mnemonic: &str,
     operand: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let numeric = operand.starts_with('#');
     let option = if numeric {

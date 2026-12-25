@@ -79,10 +79,11 @@ fn mapped_x86_ip_relative_assembly_preserves_the_operand_and_edit_boundary() {
     let (mode, decoded) = editor.assembly_site().unwrap();
     assert_eq!(mode, DecodeMode::X86_64);
     assert_eq!(decoded.address, VirtualAddress::new(0x140001000));
-    assert_eq!(
-        editor.assemble_at_cursor(&decoded.text).unwrap(),
-        [original]
-    );
+    assert_eq!(decoded.text, "mov          eax,[000000202]");
+    // The other candidate has the whole address in the instruction.
+    let candidates = editor.assemble_at_cursor(&decoded.text).unwrap();
+    assert_eq!(candidates[0], original);
+    assert_eq!(candidates[1..], [[0xa1, 2, 0x10, 0, 0x40, 1, 0, 0, 0]]);
 
     let patch = editor
         .preview_assembly_patch(
@@ -326,12 +327,12 @@ fn hiew_decode_seeds_comparison_predicates_and_mask_destination_width() {
         (
             X86_64,
             &[0xc5, 0xeb, 0xc2, 0x0d, 0xfb, 0xff, 0xff, 0xff, 0x1f],
-            "vcmptrue_ussd xmm1,xmm2,[rip-0x5]",
+            "vcmptrue_ussd xmm1,xmm2,[000000004]",
         ),
         (
             X86_64,
             &[0xc5, 0xeb, 0xc2, 0x0d, 0xfb, 0xff, 0xff, 0xff, 0xbf],
-            "vcmpsd xmm1,xmm2,[rip-0x5],0xbf",
+            "vcmpsd xmm1,xmm2,[000000004],0xbf",
         ),
         (
             X86_64,
@@ -398,17 +399,12 @@ fn x86_widening_and_padding_are_explicit_and_preserve_neighboring_bytes() {
     ] {
         assert!(
             editor
-                .preview_assembly_patch("jmp 1010", candidate, span, AssemblyPadding::Nop)
+                .preview_assembly_patch("jmp 10", candidate, span, AssemblyPadding::Nop)
                 .is_err()
         );
     }
     let patch = editor
-        .preview_assembly_patch(
-            "jmp 1010",
-            0,
-            AssemblySpan::Explicit(6),
-            AssemblyPadding::Nop,
-        )
+        .preview_assembly_patch("jmp 10", 0, AssemblySpan::Explicit(6), AssemblyPadding::Nop)
         .unwrap();
     assert_eq!(patch.original(), &original[..6]);
     assert_eq!(patch.replacement(), [0xe9, 0x0b, 0, 0, 0, 0x90]);
@@ -652,7 +648,7 @@ fn arm64_patch_uses_fixed_width_nops_and_refuses_an_unmapped_span() {
     editor.dispatch(Command::GotoEntry).unwrap();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     editor.dispatch(Command::BeginEdit).unwrap();
-    let branch = format!("b {:x}", ARM64_BASE + 0x18);
+    let branch = format!("b .{:x}", ARM64_BASE + 0x18);
     assert!(
         editor
             .preview_assembly_patch(&branch, 0, AssemblySpan::Explicit(7), AssemblyPadding::Nop)
@@ -1015,7 +1011,7 @@ fn relative_patch_boundaries_use_the_reviewed_pc() {
     for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
         let mut editor = raw(&[0x66, 0x90, 0xcc], mode, false);
         editor.dispatch(Command::BeginEdit).unwrap();
-        for (source, expected) in [("jmps f82", 0x80), ("jmps 1081", 0x7f)] {
+        for (source, expected) in [("jmps .f82", 0x80), ("jmps 81", 0x7f)] {
             let patch = editor
                 .preview_assembly_patch(
                     source,
@@ -1026,7 +1022,7 @@ fn relative_patch_boundaries_use_the_reviewed_pc() {
                 .unwrap();
             assert_eq!(patch.replacement(), [0xeb, expected]);
         }
-        for source in ["jmps f81", "jmps 1082"] {
+        for source in ["jmps .f81", "jmps 82"] {
             assert!(
                 editor
                     .preview_assembly_patch(
@@ -1046,7 +1042,7 @@ fn relative_patch_boundaries_use_the_reviewed_pc() {
         .unwrap();
     editor.dispatch(Command::BeginEdit).unwrap();
     // Signed imm26 in words, relative to the current instruction.
-    for (source, expected) in [("b 1001000", 0x1600_0000u32), ("b 11000ffc", 0x15ff_ffff)] {
+    for (source, expected) in [("b .1001000", 0x1600_0000u32), ("b .11000ffc", 0x15ff_ffff)] {
         let patch = editor
             .preview_assembly_patch(
                 source,
@@ -1057,7 +1053,7 @@ fn relative_patch_boundaries_use_the_reviewed_pc() {
             .unwrap();
         assert_eq!(patch.replacement(), expected.to_le_bytes());
     }
-    for source in ["b 1000ffc", "b 11001000", "b 9001002"] {
+    for source in ["b .1000ffc", "b .11001000", "b .9001002"] {
         assert!(
             editor
                 .preview_assembly_patch(
@@ -1132,30 +1128,31 @@ fn the_text_of_every_instruction_gives_its_stored_bytes() {
 
 #[test]
 fn a_changed_branch_target_assembles_in_the_text_of_the_row() {
-    // The file starts at address 1000.
+    // Edit has file offsets in the rows and in the field. The file starts at
+    // address 1000.
     for (stored, text, changed, expected) in [
         (
             &[0x74, 0x10][..],
-            "jz           000001012",
-            "jz 000001020",
+            "jz           000000012",
+            "jz 000000020",
             &[0x74, 0x1e][..],
         ),
         (
             &[0xeb, 0x12],
-            "jmps         000001014",
-            "jmps 000001020",
+            "jmps         000000014",
+            "jmps 000000020",
             &[0xeb, 0x1e],
         ),
         (
             &[0xe9, 0x2f, 0x12, 0, 0],
-            "jmp          000002234",
-            "jmp 000002235",
+            "jmp          000001234",
+            "jmp 000001235",
             &[0xe9, 0x30, 0x12, 0, 0],
         ),
         (
             &[0xe8, 0x2f, 0x12, 0, 0],
-            "call         000002234",
-            "call 000002235",
+            "call         000001234",
+            "call 000001235",
             &[0xe8, 0x30, 0x12, 0, 0],
         ),
     ] {
@@ -1200,14 +1197,14 @@ fn a_longer_instruction_overwrites_the_bytes_that_follow() {
         )
     };
     assert_eq!(preview(&mut editor, "nop").unwrap().following(), 0);
-    let patch = preview(&mut editor, "jmp 1010").unwrap();
+    let patch = preview(&mut editor, "jmp 10").unwrap();
     assert_eq!(patch.following(), 4);
     assert_eq!(patch.original(), &original[..5]);
     editor.apply_assembly_patch(&patch).unwrap();
     // The file keeps its size, and one Undo restores every byte.
     assert_eq!(logical(&mut editor), [0xe9, 0x0b, 0, 0, 0, 0x44]);
     assert_eq!(editor.cursor(), FileOffset::new(5));
-    let error = preview(&mut editor, "jmp 1010").unwrap_err().to_string();
+    let error = preview(&mut editor, "jmp 10").unwrap_err().to_string();
     assert!(
         error.contains("The instruction needs 5 bytes. The file ends after 1."),
         "{error}"

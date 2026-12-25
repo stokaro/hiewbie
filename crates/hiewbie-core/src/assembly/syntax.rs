@@ -1,7 +1,6 @@
 use iced_x86::{Mnemonic, Register};
 
-use super::AssemblyError;
-use crate::formats::VirtualAddress;
+use super::{Addresses, AssemblyError, Value};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Operand {
@@ -17,6 +16,11 @@ pub(super) struct Memory {
     pub index: Register,
     pub scale: u32,
     pub displacement: i128,
+    /// The address that a RIP operand may have in place of `displacement`.
+    pub relative: Option<i128>,
+    /// `displacement` is the address that a RIP operand shows, and not its
+    /// distance from the next instruction.
+    pub rip_address: bool,
     pub size: Option<usize>,
     pub segment: Register,
 }
@@ -45,6 +49,25 @@ pub(super) struct Source {
     pub comparison_predicate_mask: Option<u8>,
 }
 
+impl Source {
+    /// The same instruction with the address in a RIP operand.
+    pub fn rip_form(&self) -> Option<Self> {
+        let mut form = self.clone();
+        let mut found = false;
+        for operand in &mut form.operands {
+            if let Operand::Memory(memory) = operand
+                && let Some(address) = memory.relative.take()
+            {
+                memory.base = Register::RIP;
+                memory.displacement = address;
+                memory.rip_address = true;
+                found = true;
+            }
+        }
+        found.then_some(form)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct ComparisonAlias {
     mnemonic: Mnemonic,
@@ -53,10 +76,7 @@ struct ComparisonAlias {
     predicate_mask: u8,
 }
 
-pub(super) fn parse(
-    text: &str,
-    mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
-) -> Result<Source, AssemblyError> {
+pub(super) fn parse(text: &str, mut resolve: impl Addresses) -> Result<Source, AssemblyError> {
     let instruction = &text[..outside_quotes(text, b";").next().unwrap_or(text.len())];
     if !instruction.is_ascii() || text.chars().any(|ch| ch != '\t' && ch.is_control()) {
         return Err(AssemblyError::Syntax("Enter one ASCII instruction"));
@@ -93,6 +113,7 @@ pub(super) fn parse(
             .find(|mnemonic| format!("{mnemonic:?}").eq_ignore_ascii_case(canonical))
             .ok_or_else(|| AssemblyError::UnknownMnemonic(name.into()))?,
     };
+    let branch = has_target(mnemonic);
     let mut operands = Vec::new();
     if !rest.is_empty() {
         let mut start = 0;
@@ -117,7 +138,7 @@ pub(super) fn parse(
                 let next = parts
                     .next()
                     .ok_or(AssemblyError::Syntax("Expected a sized memory operand"))?;
-                let Operand::Memory(mut memory) = parse_operand(next, &mut resolve)? else {
+                let Operand::Memory(mut memory) = parse_operand(next, branch, &mut resolve)? else {
                     return Err(AssemblyError::Syntax("Expected a sized memory operand"));
                 };
                 if memory.size.replace(size).is_some() {
@@ -127,7 +148,7 @@ pub(super) fn parse(
                 }
                 operands.push(Operand::Memory(memory));
             } else {
-                operands.push(parse_operand(part, &mut resolve)?);
+                operands.push(parse_operand(part, branch, &mut resolve)?);
             }
         }
     }
@@ -156,6 +177,14 @@ pub(super) fn parse(
         operands,
         comparison_predicate_mask: comparison.map(|alias| alias.predicate_mask),
     })
+}
+
+/// Whether a number as the operand is a destination.
+fn has_target(mnemonic: Mnemonic) -> bool {
+    let name = format!("{mnemonic:?}");
+    name.starts_with('J')
+        || name.starts_with("Loop")
+        || matches!(mnemonic, Mnemonic::Call | Mnemonic::Xbegin)
 }
 
 fn condition_alias(name: &str) -> Option<String> {
@@ -253,7 +282,8 @@ fn outside_quotes<'a>(text: &'a str, wanted: &'a [u8]) -> impl Iterator<Item = u
 
 fn parse_operand(
     text: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    branch: bool,
+    resolve: &mut impl Addresses,
 ) -> Result<Operand, AssemblyError> {
     if let Some(bracket) = outside_quotes(text, b"[").next() {
         return parse_memory(&text[..bracket], &text[bracket + 1..], resolve).map(Operand::Memory);
@@ -267,7 +297,12 @@ fn parse_operand(
     if let Some(register) = register(text) {
         return Ok(Operand::Register(register));
     }
-    expression(text, resolve).map(Operand::Number)
+    let number = if branch {
+        target(text, resolve)
+    } else {
+        expression(text, resolve)
+    };
+    number.map(Operand::Number)
 }
 
 fn hiew_size(text: &str) -> Option<usize> {
@@ -285,7 +320,7 @@ fn hiew_size(text: &str) -> Option<usize> {
 fn parse_memory(
     qualifier: &str,
     body: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<Memory, AssemblyError> {
     let mut qualifier = qualifier.trim().to_ascii_lowercase();
     let mut segment = Register::None;
@@ -322,9 +357,12 @@ fn parse_memory(
         index: Register::None,
         scale: 1,
         displacement: 0,
+        relative: None,
+        rip_address: false,
         size,
         segment,
     };
+    let mut plain = true;
     for (subtract, term) in terms(body)? {
         let scaled = outside_quotes(term, b"*")
             .next()
@@ -349,8 +387,20 @@ fn parse_memory(
                 return Err(AssemblyError::Syntax("Too many address registers"));
             }
         } else {
-            memory.displacement = add_term(memory.displacement, atom(term, resolve)?, subtract)?;
+            let value = atom(term, resolve)?;
+            plain &= value.plain;
+            memory.displacement = add_term(memory.displacement, value.number, subtract)?;
         }
+    }
+    // FS and GS have a base that the file does not tell.
+    if memory.base == Register::None
+        && memory.index == Register::None
+        && !matches!(memory.segment, Register::FS | Register::GS)
+    {
+        let number = memory.displacement;
+        let address = resolve.data(Value { number, plain })?;
+        memory.displacement = address.absolute;
+        memory.relative = address.relative;
     }
     Ok(memory)
 }
@@ -404,14 +454,34 @@ fn index_scale(text: &str) -> Result<u32, AssemblyError> {
     }
 }
 
-pub(super) fn expression(
-    text: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
-) -> Result<i128, AssemblyError> {
+/// A constant, or an address that needs no file offset.
+pub(super) fn expression(text: &str, resolve: &mut impl Addresses) -> Result<i128, AssemblyError> {
+    value(text, resolve).map(|value| value.number)
+}
+
+/// The address of a destination or of a literal.
+pub(super) fn target(text: &str, resolve: &mut impl Addresses) -> Result<i128, AssemblyError> {
+    let value = value(text, resolve)?;
+    if value.plain {
+        resolve.target(value.number)
+    } else {
+        Ok(value.number)
+    }
+}
+
+fn value(text: &str, resolve: &mut impl Addresses) -> Result<Value, AssemblyError> {
+    let start = Value {
+        number: 0,
+        plain: true,
+    };
     terms(text)?
         .into_iter()
-        .try_fold(0, |value, (subtract, term)| {
-            add_term(value, atom(term, resolve)?, subtract)
+        .try_fold(start, |sum, (subtract, term)| {
+            let term = atom(term, resolve)?;
+            Ok(Value {
+                number: add_term(sum.number, term.number, subtract)?,
+                plain: sum.plain && term.plain,
+            })
         })
 }
 
@@ -445,15 +515,12 @@ fn add_term(value: i128, term: i128, subtract: bool) -> Result<i128, AssemblyErr
     result.ok_or(AssemblyError::OutOfRange("Constant expression overflow"))
 }
 
-fn atom(
-    term: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
-) -> Result<i128, AssemblyError> {
+fn atom(term: &str, resolve: &mut impl Addresses) -> Result<Value, AssemblyError> {
     // Beside file offsets, Code marks a virtual address with `VA`.
-    let term = term
+    let (marked, term) = term
         .split_once(' ')
         .filter(|(mark, _)| mark.eq_ignore_ascii_case("va"))
-        .map_or(term, |(_, address)| address.trim_start());
+        .map_or((false, term), |(_, address)| (true, address.trim_start()));
     if let Some(quote) = term.chars().next().filter(|ch| matches!(ch, '\'' | '"')) {
         // In HIEW the first double-quoted byte is the most significant.
         // Single quotes retain source byte order. A64 rejects both before parsing.
@@ -472,25 +539,45 @@ fn atom(
         if high_first {
             dest.reverse();
         }
-        return Ok(i128::from(u64::from_le_bytes(bytes)));
+        return Ok(Value {
+            number: i128::from(u64::from_le_bytes(bytes)),
+            plain: true,
+        });
     }
+    // A dot before the number is the mark of HIEW 8.63 for a virtual address.
+    let dotted = term.strip_prefix('.');
+    if let Some(number) = number(dotted.unwrap_or(term)) {
+        return Ok(Value {
+            number: number?.into(),
+            plain: !marked && dotted.is_none(),
+        });
+    }
+    let name = term.strip_prefix('@').unwrap_or(term);
+    let allowed = |ch: u8| ch.is_ascii_alphabetic() || matches!(ch, b'_' | b'.' | b'$' | b'?');
+    if name.as_bytes().first().copied().is_some_and(allowed)
+        && name.bytes().all(|ch| allowed(ch) || ch.is_ascii_digit())
+    {
+        let address = resolve
+            .symbol(name)
+            .ok_or_else(|| AssemblyError::UnresolvedSymbol(name.into()))?;
+        return Ok(Value {
+            number: address.get().into(),
+            plain: false,
+        });
+    }
+    Err(AssemblyError::Syntax("Invalid numeric operand or symbol"))
+}
+
+/// Read a number, or return `None` for text that can be a name.
+fn number(term: &str) -> Option<Result<u64, AssemblyError>> {
+    let hex = |digits: &str| digits.bytes().all(|byte| byte.is_ascii_hexdigit());
     if let Some((high, low)) = term.split_once('`') {
-        if (1..=8).contains(&high.len())
-            && low.len() == 8
-            && high
-                .bytes()
-                .chain(low.bytes())
-                .all(|byte| byte.is_ascii_hexdigit())
-        {
-            let high = u64::from_str_radix(high, 16)
-                .map_err(|_| AssemblyError::Syntax("Invalid high word"))?;
-            let low = u64::from_str_radix(low, 16)
-                .map_err(|_| AssemblyError::Syntax("Invalid low word"))?;
-            return Ok(i128::from(high << 32 | low));
-        }
-        return Err(AssemblyError::Syntax(
+        let address = ((1..=8).contains(&high.len()) && low.len() == 8 && hex(high) && hex(low))
+            .then(|| u64::from_str_radix(&format!("{high}{low}"), 16).ok())
+            .flatten();
+        return Some(address.ok_or(AssemblyError::Syntax(
             "Expected hexadecimal high and low address words",
-        ));
+        )));
     }
     let lower = term.to_ascii_lowercase();
     let (digits, radix) = if let Some(digits) = lower.strip_prefix("0x") {
@@ -502,21 +589,10 @@ fn atom(
     } else {
         (lower.as_str(), 16)
     };
-    if !digits.is_empty() && digits.chars().all(|ch| ch.is_digit(radix)) {
-        return u64::from_str_radix(digits, radix)
-            .map(i128::from)
-            .map_err(|_| AssemblyError::OutOfRange("Numeric operand exceeds 64 bits"));
-    }
-    let name = term.strip_prefix('@').unwrap_or(term);
-    let allowed = |ch: u8| ch.is_ascii_alphabetic() || matches!(ch, b'_' | b'.' | b'$' | b'?');
-    if name.as_bytes().first().copied().is_some_and(allowed)
-        && name.bytes().all(|ch| allowed(ch) || ch.is_ascii_digit())
-    {
-        return resolve(name)
-            .map(|address| i128::from(address.get()))
-            .ok_or_else(|| AssemblyError::UnresolvedSymbol(name.into()));
-    }
-    Err(AssemblyError::Syntax("Invalid numeric operand or symbol"))
+    (!digits.is_empty() && digits.chars().all(|ch| ch.is_digit(radix))).then(|| {
+        u64::from_str_radix(digits, radix)
+            .map_err(|_| AssemblyError::OutOfRange("Numeric operand exceeds 64 bits"))
+    })
 }
 
 fn register(text: &str) -> Option<Register> {

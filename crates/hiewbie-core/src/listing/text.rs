@@ -7,14 +7,16 @@ use unicode_width::UnicodeWidthStr;
 
 use super::arm::{self, MNEMONIC_WIDTH, encoded_pc_relative, listing, resolve_pc_relative};
 use super::names::{RowNames, operand_name};
+use super::offsets::CodeOffsets;
 use super::{address_digits, display_address, printable, wide_display_address};
-use crate::formats::{Executable, VirtualAddress};
+use crate::analysis::{DataPlace, written_address};
+use crate::formats::VirtualAddress;
 use crate::instructions::spelling::{OperandKind, OperandNames, X86Spelling, hiew_raw_target};
 use crate::instructions::{
     AddressOperand, DecodeMode, DecodeStatus, DecodedInstruction, OperandRole,
 };
 use crate::symbols::Symbol;
-use crate::{CodeRow, DataPlace, DisplayBase, FileOffset, OffsetView, written_address};
+use crate::{CodeRow, DisplayBase};
 
 /// Follows the key of a call or a jump through memory that opens the cell with
 /// the address in Hex, because the address itself is not known.
@@ -111,34 +113,6 @@ pub(super) fn key_destinations(row: &CodeRow) -> impl Iterator<Item = (VirtualAd
     main.into_iter().chain(pointer)
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum CodeOffsets<'a> {
-    Virtual,
-    File(&'a Executable),
-    Edit(&'a Executable),
-    Raw(VirtualAddress),
-}
-
-impl<'a> CodeOffsets<'a> {
-    fn view(self) -> Option<OffsetView<'a>> {
-        match self {
-            Self::Virtual => None,
-            Self::File(image) | Self::Edit(image) => Some(OffsetView::Image(image)),
-            Self::Raw(base) => Some(OffsetView::Raw(base)),
-        }
-    }
-
-    fn branch_offset(self, row: &CodeRow, address: VirtualAddress) -> Option<FileOffset> {
-        match self {
-            Self::Virtual => None,
-            Self::File(image) if row.mapped => image.file_view_offset(address).ok(),
-            Self::Edit(image) if row.mapped => image.va_to_file(address).ok(),
-            Self::File(_) | Self::Edit(_) => Some(FileOffset::new(address.get())),
-            Self::Raw(base) => address.get().checked_sub(base.get()).map(FileOffset::new),
-        }
-    }
-}
-
 pub(super) enum OperandLabel<'a> {
     Pe(&'a Symbol),
     Ne(String),
@@ -194,8 +168,11 @@ pub(super) fn instruction_parts(
         } else if !instruction.operand_spans.is_empty() {
             parts.extend(extension_parts(row, layout, base, offsets, names));
         } else {
+            // A plugin with short addresses keeps its own notation.
+            let contributed = matches!(mode, Some(DecodeMode::Contributed(_)));
             let text = offsets
                 .view()
+                .filter(|_| layout.extension_targets || !contributed)
                 .map_or(instruction.text.as_str().into(), |view| {
                     row.file_offset_operands(view, base)
                 });
@@ -282,7 +259,11 @@ pub(super) fn instruction_parts(
             || {
                 if let Some(address) = virtual_target {
                     i128::from(address.get())
-                } else if row.branch_outside_file && !mapped && row.mapped {
+                } else if row.branch_outside_file
+                    && !mapped
+                    && row.mapped
+                    && !offsets.marks_virtual()
+                {
                     i128::from(hiew_raw_target(instruction, mode, target.address.get()))
                 } else {
                     i128::from(target.address.get())
@@ -306,7 +287,7 @@ pub(super) fn instruction_parts(
             }
             _ => display_address(
                 value,
-                if dotted || (matches!(offsets, CodeOffsets::File(_)) && file_target.is_none()) {
+                if dotted || (offsets.marks_virtual() && file_target.is_none()) {
                     '.'
                 } else {
                     '0'
@@ -435,7 +416,7 @@ fn shown_target(
         || i128::from(virtual_target.unwrap_or(address).get()),
         |offset| base.apply(offset.get()),
     );
-    let outside = matches!(offsets, CodeOffsets::File(_)) && file_target.is_none();
+    let outside = offsets.marks_virtual() && file_target.is_none();
     let marker = if layout.mapped || virtual_target.is_some() || outside {
         "."
     } else {
@@ -449,10 +430,11 @@ fn shown_target(
 
 /// An address in HIEW's form for a memory operand.
 fn operand_number(value: i128) -> String {
-    if value >= 0 && wide_display_address(value) {
-        return address_digits(value as u64, true);
+    let wide = wide_display_address(value);
+    match u64::try_from(value) {
+        Ok(value) if wide => address_digits(value, true),
+        _ => display_address(value, '0', wide),
     }
-    display_address(value, '0', wide_display_address(value))
 }
 
 /// The place of an address in the form of a memory operand.
@@ -470,7 +452,11 @@ fn place_text(place: DataPlace, base: DisplayBase) -> String {
 /// What a memory operand shows between its brackets when the address column has
 /// file offsets, and `None` when it keeps its virtual address. HIEW 8.63 adds
 /// the displacement of a RIP operand to the file offset of the instruction.
-fn data_text(row: &CodeRow, base: DisplayBase, offsets: CodeOffsets<'_>) -> Option<String> {
+pub(crate) fn data_text(
+    row: &CodeRow,
+    base: DisplayBase,
+    offsets: CodeOffsets<'_>,
+) -> Option<String> {
     Some(place_text(row.data_place(offsets.view()?)?, base))
 }
 
@@ -598,9 +584,10 @@ fn arm_parts(
         data_text(row, base, offsets)
             .unwrap_or_else(|| operand_number(i128::from(operand.address().get())))
     };
-    let target = instruction.direct_branch.as_ref().map(|target| {
-        let shown = shown_target(row, layout, base, offsets, target.address);
-        (target.address.get(), shown)
+    let target = instruction.direct_branch.map(|target| target.address);
+    let target = target.or(row.map_branch).map(|address| {
+        let shown = shown_target(row, layout, base, offsets, address);
+        (address.get(), shown)
     });
     let mut row_listing = listing(
         &instruction.text,

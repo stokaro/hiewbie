@@ -39,7 +39,8 @@ pub(crate) enum X86Source {
 }
 
 /// Prefill VEX instructions and SSE comparisons from their encoded operands.
-/// Use encoded displacements for RIP- and EIP-relative memory operands.
+/// A RIP-relative memory operand has its address. No other form counts from EIP,
+/// so such an operand keeps the register and the displacement.
 pub(crate) fn x86_assembly_source(
     mode: DecodeMode,
     instruction: &DecodedInstruction,
@@ -70,7 +71,8 @@ pub(crate) fn x86_assembly_source(
         return None;
     }
     let mut formatter = intel_formatter();
-    formatter.options_mut().set_rip_relative_addresses(true);
+    let from_eip = decoded.memory_base() == Register::EIP;
+    formatter.options_mut().set_rip_relative_addresses(from_eip);
     // IntelFormatter uses a comparison alias only when the full immediate has
     // a name. The numeric fallback preserves any stored high predicate bits.
     formatter.options_mut().set_use_pseudo_ops(comparison);

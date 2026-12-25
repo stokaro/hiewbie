@@ -11,7 +11,9 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::{Analysis, CodeRow, ObjectLink, PointerKey, RAW_ADDRESS_OVERFLOW, retarget};
+use super::{
+    Analysis, CodeRow, LoaderOperand, ObjectLink, PointerKey, RAW_ADDRESS_OVERFLOW, retarget,
+};
 use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
     AddressOperand, BranchTarget, BundleLayout, Configuration, ContributedArchitecture,
@@ -483,13 +485,11 @@ impl Analysis {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn contributed_rows<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
         start: FileOffset,
         limit: usize,
-        file_view: bool,
         stop_before: Option<FileOffset>,
         name: ContributedName,
     ) -> Result<Vec<CodeRow>, Error> {
@@ -504,11 +504,7 @@ impl Analysis {
             self.contributed.cache.clear();
             self.contributed.key = Some(key);
         }
-        let map_address: MapAddress = if file_view {
-            Executable::file_view_va
-        } else {
-            Executable::unique_file_to_va
-        };
+        let map_address: MapAddress = Executable::file_view_va;
         let raw_end = (self.executable.is_none() && self.active_map().is_none())
             .then(|| self.raw_addressable_end());
         let alignment = self.step_alignment(mode);
@@ -691,6 +687,8 @@ impl Analysis {
                         branch_number: numbered,
                         branch_label: numbered.and_then(|number| self.jump_table.label(number)),
                         operand,
+                        loader_operand: LoaderOperand::Stored,
+                        map_branch: None,
                         indirect_target: None,
                         thumb_it_unknown: false,
                         loaded_value: None,
@@ -725,6 +723,8 @@ impl Analysis {
                         branch_number: None,
                         branch_label: None,
                         operand: None,
+                        loader_operand: LoaderOperand::Stored,
+                        map_branch: None,
                         indirect_target: None,
                         thumb_it_unknown: false,
                         loaded_value: None,

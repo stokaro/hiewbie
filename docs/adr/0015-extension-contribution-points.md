@@ -133,10 +133,14 @@ without a code target gets a second key for its second data address, as a
 block transfer has a source and a destination (#979). Only the first code
 target is used; the other targets are checked but not shown yet.
 Code lays out a row with operand spans as an x86 or ARM row (#1209): the
-mnemonic gets HIEW's column of 12 cells and each role its color. An address
-that is the target of the row takes the form of the address mode, or a name,
-when the decoder has 32 address bits or more. A row without spans is one piece
-of text.
+mnemonic gets HIEW's column of 12 cells and each role its color. When the
+decoder has 32 address bits or more, the editor writes every span with the role
+`address` in the form of the address mode, also one that is not a target, such
+as the operand of `larl`. The target of a branch can become a name. Such a span
+must hold only the byte address in hexadecimal, with an optional `#`, `$` or
+`0x` in front. A number or a name of another kind, such as the destination in a
+microprogram, has the role `immediate` (#1510). A row without spans is one piece
+of text, in which the editor replaces the address of the target.
 
 The core has `DecodeMode::Contributed` and `CpuProfile::Contributed`, both
 holding a `ContributedName`, and a `Decoders` trait that the frontends

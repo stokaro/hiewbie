@@ -127,6 +127,15 @@ impl Analysis {
         self.maps.active()
     }
 
+    /// The offsets of the active map in a file of `len` bytes.
+    pub(crate) fn map_offsets(&self, len: u64) -> Option<super::MapOffsets<'_>> {
+        Some(super::MapOffsets {
+            map: &self.active_map()?.map,
+            alias: self.map_view.alias,
+            len,
+        })
+    }
+
     /// The space of the map that the interpretation asks for, or why it
     /// cannot apply.
     fn chosen_space<S: ByteSource>(

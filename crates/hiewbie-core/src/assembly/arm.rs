@@ -7,8 +7,8 @@
 
 use std::collections::BTreeMap;
 
-use super::AssemblyError;
-use super::syntax::expression;
+use super::syntax::{expression, target};
+use super::{Addresses, AssemblyError};
 use crate::formats::{Endian, VirtualAddress};
 use crate::instructions::{
     ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, ThumbItState, decode_in_profile,
@@ -112,7 +112,7 @@ struct Suffixes {
 pub(super) fn encode(
     source: &str,
     site: ArmSite,
-    resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: impl Addresses,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
     encode_forms(source, site, resolve, forms(site.thumb)).map(|(encodings, _)| encodings)
 }
@@ -147,14 +147,14 @@ impl Pattern {
     pub(super) fn new(
         source: &str,
         site: ArmSite,
-        mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+        mut resolve: impl Addresses,
     ) -> Result<(Self, Vec<Vec<u8>>), AssemblyError> {
         let mut symbols = BTreeMap::new();
         let resolve = |name: &str| {
             if name == "$" {
                 return Some(site.address);
             }
-            let address = resolve(name)?;
+            let address = resolve.symbol(name)?;
             symbols.insert(name.to_owned(), address);
             Some(address)
         };
@@ -192,7 +192,7 @@ impl Pattern {
 fn encode_forms(
     source: &str,
     site: ArmSite,
-    mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+    mut resolve: impl Addresses,
     forms: impl Iterator<Item = TableForm>,
 ) -> Result<(Vec<Vec<u8>>, Vec<TableForm>), AssemblyError> {
     let alignment = site.mode().alignment() as u64;
@@ -253,7 +253,7 @@ struct Attempt<'a, F> {
     failure: (usize, AssemblyError),
 }
 
-impl<F: FnMut(&str) -> Option<VirtualAddress>> Attempt<'_, F> {
+impl<F: Addresses> Attempt<'_, F> {
     fn fail(&mut self, progress: usize, error: AssemblyError) {
         let vague = self.failure.1 == operand::UNFIT;
         if progress > self.failure.0 || vague && progress == self.failure.0 {

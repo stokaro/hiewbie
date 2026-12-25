@@ -1,5 +1,5 @@
-use super::AssemblyError;
 use super::syntax::expression;
+use super::{Addresses, AssemblyError};
 use crate::formats::VirtualAddress;
 
 mod atomic;
@@ -15,7 +15,7 @@ mod vector;
 pub(super) fn encode(
     source: &str,
     address: VirtualAddress,
-    mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+    mut resolve: impl Addresses,
 ) -> Result<u32, AssemblyError> {
     if !address.get().is_multiple_of(4) {
         return Err(AssemblyError::OutOfRange(
@@ -376,18 +376,11 @@ fn operand_count<T>() -> Result<T, AssemblyError> {
     Err(AssemblyError::Syntax("Wrong number of AArch64 operands"))
 }
 
-fn number(
-    source: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
-) -> Result<i128, AssemblyError> {
+fn number(source: &str, resolve: &mut impl Addresses) -> Result<i128, AssemblyError> {
     expression(source.strip_prefix('#').unwrap_or(source), resolve)
 }
 
-fn unsigned(
-    source: &str,
-    bits: u32,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
-) -> Result<u64, AssemblyError> {
+fn unsigned(source: &str, bits: u32, resolve: &mut impl Addresses) -> Result<u64, AssemblyError> {
     let value = number(source, resolve)?;
     if !(0..1_i128 << bits).contains(&value) {
         return Err(AssemblyError::OutOfRange(
