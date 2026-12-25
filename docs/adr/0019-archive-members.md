@@ -51,9 +51,16 @@ the work.
 
 ### What counts as an archive
 
-The start of the file decides, not its name. A JAR, an office document and a
-program with an archive after it stay files, because people open them for their
-own content. A key in Files lists their members. ArcForge can also show the
+The start of the file decides, not its name. A format is in the list of
+signatures only if ArcForge reads it. Disk images other than ISO 9660 are not,
+because their bytes are of interest more often. hiewbie cannot know whether the user
+wants the archive or a file from it, so it asks
+([#1560](https://github.com/stokaro/hiewbie/issues/1560)). The question comes
+before ArcForge reads the archive, so its size, damage or password does not
+matter for the bytes. The setting `archives` can answer instead. With `list` a JAR
+and an office document stay files, because people open them for their own content.
+A program with an archive after it is always a file. A key in Files lists the
+members of all of them. ArcForge can also show the
 sections of a program as members. hiewbie has its own views for that and asks for
 the archive after the program instead.
 

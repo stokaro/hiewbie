@@ -412,8 +412,10 @@ fn alias_command(context: Context, id: &str) -> Option<Command> {
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Archives {
-    /// Its members, in the list of files.
+    /// What the user answers to a question.
     #[default]
+    Ask,
+    /// Its members, in the list of files.
     List,
     /// Its bytes, as in HIEW 8.63.
     Bytes,
@@ -422,6 +424,7 @@ pub(crate) enum Archives {
 impl Archives {
     pub(crate) const fn purpose(self) -> hiewbie::archive::Purpose {
         match self {
+            Self::Ask => hiewbie::archive::Purpose::Ask,
             Self::List => hiewbie::archive::Purpose::Browse,
             Self::Bytes => hiewbie::archive::Purpose::Bytes,
         }
@@ -548,7 +551,7 @@ impl Default for Profile {
             autoload_names: AutoloadNames::Ask,
             autoload_map: AutoloadNames::Ask,
             confirm_longer_instruction: true,
-            archives: Archives::List,
+            archives: Archives::Ask,
             restore_mtime: true,
             naked_operands: false,
             code_colors: CodeColors::default(),

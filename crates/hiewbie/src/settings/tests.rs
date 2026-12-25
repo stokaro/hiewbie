@@ -177,12 +177,13 @@ fn a_profile_chooses_what_an_archive_shows() {
         let config = parse(value).unwrap();
         config.select("mine").unwrap().archives
     };
+    assert_eq!(archives(r#""ask""#), Archives::Ask);
     assert_eq!(archives(r#""list""#), Archives::List);
     assert_eq!(archives(r#""bytes""#), Archives::Bytes);
-    for value in ["true", r#""ask""#, r#""List""#] {
+    for value in ["true", r#""always""#, r#""List""#] {
         assert!(parse(value).is_err(), "{value}");
     }
-    assert_eq!(Profile::default().archives, Archives::List);
+    assert_eq!(Profile::default().archives, Archives::Ask);
     // HIEW 8.63 reads no archives.
     let (builtin, ..) = resolve(
         &Options {

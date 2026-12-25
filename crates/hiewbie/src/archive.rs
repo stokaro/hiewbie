@@ -12,16 +12,18 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use hiewbie_archive::{Archive, Member, MemberKind, PREFIX_BYTES, is_archive};
+use hiewbie_archive::{Archive, Member, MemberKind};
 use hiewbie_core::{ByteSource, FileOffset};
 
-pub use hiewbie_archive::{Error, Modified};
+pub use hiewbie_archive::{Error, Modified, PREFIX_BYTES, is_archive};
 
 use crate::file::{FileSource, MemberWriter};
 
 /// What to do with a file that is an archive.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Purpose {
+    /// Stop at whatever starts as an archive, for the user's choice.
+    Ask,
     /// List an archive. A file that only uses an archive format, such as a
     /// JAR or a DOCX, and a program with an archive after it give their bytes.
     Browse,
@@ -34,6 +36,9 @@ pub enum Purpose {
 /// Where a path led.
 #[derive(Debug)]
 pub enum Opened {
+    /// The path leads to an archive, and [`Opening::choose`] says what to do
+    /// with it. Only with [`Purpose::Ask`].
+    Archive,
     /// The file of the host itself, to open for its bytes.
     File(PathBuf),
     Member(Box<FileSource>),
@@ -120,6 +125,11 @@ impl Opening {
         self.purpose
     }
 
+    /// What the next [`run`](Self::run) does with the archive.
+    pub fn choose(&mut self, purpose: Purpose) {
+        self.purpose = purpose;
+    }
+
     /// The whole path that is followed.
     pub fn path(&self) -> PathBuf {
         let mut path = join(&self.file, &self.levels);
@@ -138,8 +148,18 @@ impl Opening {
         // One password opens one archive.
         let mut password = self.password.take().map(|password| password.0);
         if self.levels.is_empty() {
-            if self.rest.is_empty() && !self.lists_file() {
-                return Ok(Opened::File(self.file.clone()));
+            if self.rest.is_empty() {
+                // The caller opens a file for its bytes and reports the error.
+                let starts = || starts_archive(&self.file).unwrap_or(false);
+                let lists = match self.purpose {
+                    Purpose::Ask if starts() => return Ok(Opened::Archive),
+                    Purpose::Ask | Purpose::Bytes => false,
+                    Purpose::List => true,
+                    Purpose::Browse => starts(),
+                };
+                if !lists {
+                    return Ok(Opened::File(self.file.clone()));
+                }
             }
             match Archive::open(&self.file, password.as_deref(), canceled) {
                 Ok(archive) => {
@@ -198,10 +218,12 @@ impl Opening {
                     }
                 };
                 let source = self.member.insert(source);
+                let mut starts = || holds_archive(source).map_err(failed);
                 let lists = match self.purpose {
-                    Purpose::Bytes => false,
+                    Purpose::Ask if starts()? => return Ok(Opened::Archive),
+                    Purpose::Ask | Purpose::Bytes => false,
                     Purpose::List => true,
-                    Purpose::Browse => is_archive(&prefix(source).map_err(failed)?),
+                    Purpose::Browse => starts()?,
                 };
                 if !lists {
                     return Ok(self.finish_member());
@@ -236,15 +258,6 @@ impl Opening {
     fn finish_member(&mut self) -> Opened {
         Opened::Member(Box::new(self.member.take().expect("the member was read")))
     }
-
-    fn lists_file(&self) -> bool {
-        match self.purpose {
-            Purpose::Bytes => false,
-            Purpose::List => true,
-            // The caller opens the file for its bytes and reports the error.
-            Purpose::Browse => starts_archive(&self.file).unwrap_or(false),
-        }
-    }
 }
 
 /// Whether the first bytes of a file are those of an archive.
@@ -271,7 +284,7 @@ pub fn open_source(path: &Path) -> io::Result<FileSource> {
     };
     match opening.run(&AtomicBool::new(false)) {
         Ok(Opened::Member(source)) => Ok(*source),
-        Ok(Opened::File(_) | Opened::Folder(_)) => Err(io::Error::other("this is a folder")),
+        Ok(_) => Err(io::Error::other("this is a folder")),
         Err(error) => Err(io::Error::other(error)),
     }
 }
@@ -303,11 +316,10 @@ fn failed(error: io::Error) -> Error {
     Error::Failed(error.to_string())
 }
 
-fn prefix(source: &mut FileSource) -> io::Result<Vec<u8>> {
+fn holds_archive(source: &mut FileSource) -> io::Result<bool> {
     let mut start = vec![0; PREFIX_BYTES];
     let count = source.read_at(FileOffset::new(0), &mut start)?;
-    start.truncate(count);
-    Ok(start)
+    Ok(is_archive(&start[..count]))
 }
 
 fn join(file: &Path, levels: &[Level]) -> PathBuf {

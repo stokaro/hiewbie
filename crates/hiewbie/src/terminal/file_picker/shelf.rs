@@ -5,7 +5,8 @@ use std::io::{self, Write};
 use std::iter::Peekable;
 use std::path::PathBuf;
 
-use hiewbie::archive::{Modified, Row, RowKind, system_time};
+use hiewbie::archive::{Modified, PREFIX_BYTES, Row, RowKind, is_archive, system_time};
+use hiewbie_core::FileOffset;
 use ratatui::Terminal;
 
 use super::*;
@@ -46,7 +47,7 @@ fn entry(row: Row) -> Entry {
 }
 
 impl FilePicker {
-    /// What Enter does with an archive.
+    /// What Enter does with an archive, before the user answers.
     pub(super) fn purpose(&self) -> Purpose {
         self.archives.purpose()
     }
@@ -172,11 +173,24 @@ impl FilePicker {
         mut opening: Opening,
         selection: Option<&OsStr>,
     ) -> io::Result<Option<BrowseOutcome>> {
-        if opening.purpose() != Purpose::List
-            && editor
-                .as_ref()
-                .is_some_and(|ui| ui.editor.document().source().path() == opening.path())
-        {
+        // Another choice of the document that is open goes back to it. Only an
+        // archive has two of them.
+        let open = editor
+            .as_deref_mut()
+            .filter(|ui| ui.editor.document().source().path() == opening.path());
+        let same = open.is_some();
+        let asks = || {
+            opening.purpose() == Purpose::Ask
+                && open.is_some_and(|ui| {
+                    let mut start = vec![0; PREFIX_BYTES];
+                    let read = ui
+                        .editor
+                        .document_mut()
+                        .read_at(FileOffset::new(0), &mut start);
+                    read.is_ok_and(|count| is_archive(&start[..count]))
+                })
+        };
+        if same && opening.purpose() != Purpose::List && !asks() {
             return Ok(Some(BrowseOutcome::Close));
         }
         let followed = archive_open::follow(terminal, guard, &mut opening, |frame| {
@@ -188,10 +202,12 @@ impl FilePicker {
                 self.error = Some(message);
                 Ok(None)
             }
+            Followed::Opened(Opened::Archive) => unreachable!("the user has answered"),
             Followed::Opened(Opened::Folder(shelf)) => {
                 self.show_shelf(shelf, selection);
                 Ok(None)
             }
+            Followed::Opened(_) if same => Ok(Some(BrowseOutcome::Close)),
             Followed::Opened(Opened::Member(source)) => Ok(Some(BrowseOutcome::Open {
                 source,
                 restored: false,

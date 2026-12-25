@@ -377,7 +377,8 @@ other facts, as text or JSON.
 See [file types](docs/commands.md#file-types-on-the-command-line).
 
 hiewbie opens a file in an archive without unpacking it first. Press Enter on a
-ZIP, 7z, RAR or TAR archive in Files, or run `hiewbie games.zip/ROGUE.EXE`. The
+ZIP, 7z, RAR or TAR archive in Files and answer whether to open a file from it or
+the archive itself, or run `hiewbie games.zip/ROGUE.EXE`. The
 member is read-only, and Alt+S saves an edited copy.
 See [archives](docs/commands.md#archives).
 
