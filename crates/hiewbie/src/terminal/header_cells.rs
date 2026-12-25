@@ -107,7 +107,12 @@ pub(super) struct HeaderWindow<'a> {
 impl HeaderWindow<'_> {
     /// Draw the frame and the decoder. Returns the cells of the header's rows.
     pub(super) fn render(self, frame: &mut Frame<'_>, area: Rect) -> Rect {
-        let height = self.rows.saturating_add(DECODER_ROWS + HEADER_FRAME_ROWS);
+        let header = self.rows.saturating_add(HEADER_FRAME_ROWS);
+        // The title, the message and the key bar stay visible. On a low
+        // terminal the decoder gives way for them.
+        let height = Some(header.saturating_add(DECODER_ROWS))
+            .filter(|height| *height <= area.height.saturating_sub(3))
+            .unwrap_or(header);
         let mut surface = lower_center_surface(area, self.width, height);
         // The row above the key bar has the message of the header.
         let message = area.bottom().saturating_sub(2);
@@ -115,7 +120,6 @@ impl HeaderWindow<'_> {
             surface.y -= 1;
         }
         let content = dimmed_dialog_at(frame, area, surface, self.title, PANEL).content;
-        // On a low terminal the header's rows come first.
         let Some(body_height) = content
             .height
             .checked_sub(DECODER_ROWS)
