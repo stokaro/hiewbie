@@ -1358,7 +1358,8 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// The CPU profile that the file's header selects for the decoder `name`:
-    /// the one of the file, or one for its other instruction state.
+    /// the one of the file, or one for its other instruction state. For the
+    /// decoder of an extension's address map, the map names it.
     #[must_use]
     pub fn header_profile(
         &self,
@@ -1366,7 +1367,7 @@ impl<S: ByteSource> Editor<S> {
     ) -> Option<&crate::instructions::ContributedProfile> {
         let architecture = self.analysis.contributed.architecture(name)?;
         let mode = DecodeMode::Contributed(name);
-        match self.analysis.contributed.bound_profile(mode)? {
+        match self.analysis.file_profile(mode)? {
             CpuProfile::Contributed(name) => architecture
                 .profiles
                 .iter()
@@ -1762,9 +1763,15 @@ impl<S: ByteSource> Editor<S> {
             let shown = active.map.window_slot(address) == Some(slot);
             shown.then_some(address)
         });
+        let decoder = self.analysis.map_decoder();
         self.analysis.select_bank(slot, bank)?;
         self.analysis.reference_revision = self.analysis.reference_revision.saturating_add(1);
         self.refresh_analysis();
+        // The instruction mode of a followed branch belongs to the decoder of the
+        // other bank.
+        if self.analysis.map_decoder() != decoder {
+            self.analysis.symbol_mode = None;
+        }
         let active = self.analysis.active_map().ok_or_else(|| {
             analysis_error(
                 self.analysis

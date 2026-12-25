@@ -14,6 +14,7 @@ use std::sync::atomic::AtomicBool;
 use hiewbie::file::FileSource;
 use hiewbie_core::address_map::{
     AddressMap, AddressMaps, ContributedAddressSpace, MAX_MAP_BANKS, MAX_MAP_SLOTS, MapChoice,
+    MapCpu,
 };
 use hiewbie_core::extensions::{
     AnalysisManifest, Artifact, ContributionPoint, Descriptor, ResidentViewKind,
@@ -721,7 +722,18 @@ fn choose_decoder<'a>(
     Ok((architecture, claimed))
 }
 
-/// The profile of `--cpu` or of the file's header, and the one of the header.
+/// The profile that the file selects: its header does, or the address map of the
+/// module once it applies.
+fn file_profile(
+    editor: &Editor<FileSource>,
+    architecture: &ContributedArchitecture,
+) -> Option<usize> {
+    editor
+        .header_profile(architecture.name)
+        .and_then(|profile| architecture.profile_index(profile.name))
+}
+
+/// The profile of `--cpu`, and the one of the file's header.
 fn choose_profile(
     editor: &Editor<FileSource>,
     architecture: &ContributedArchitecture,
@@ -733,11 +745,8 @@ fn choose_profile(
     {
         return Err(format!("the decoder {}: {problem}", architecture.name));
     }
-    let from_header = editor
-        .header_profile(architecture.name)
-        .and_then(|profile| architecture.profile_index(profile.name));
-    let profile = match contribution.profile {
-        None => from_header,
+    let given = match contribution.profile {
+        None => None,
         Some(profile) => Some(architecture.profile_index(profile).ok_or_else(|| {
             let profiles = architecture
                 .profiles
@@ -755,7 +764,7 @@ fn choose_profile(
             )
         })?),
     };
-    Ok((profile, from_header))
+    Ok((given, file_profile(editor, architecture)))
 }
 
 /// Show Code at the position of the options, with the module's address map.
@@ -821,7 +830,7 @@ fn assemble(
         return Err("--contribution assembler takes --address or a position, not both".into());
     }
     let (architecture, claimed) = choose_decoder(editor, module, id, contribution)?;
-    let (profile, from_header) = choose_profile(editor, architecture, claimed, contribution)?;
+    let (given, from_header) = choose_profile(editor, architecture, claimed, contribution)?;
     enter_code(editor, module, architecture, contribution, startup)?;
     editor
         .dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(
@@ -836,6 +845,9 @@ fn assemble(
             .map_err(|error| error.to_string())?;
     }
     editor.refresh_analysis();
+    // The map of the module can name the processor of the file too.
+    let from_header = file_profile(editor, architecture).or(from_header);
+    let profile = given.or(from_header);
     let offset = editor.cursor();
     let source = contribution.assemble.as_deref().unwrap_or_default();
     let candidates = editor
@@ -880,11 +892,14 @@ fn decode(
     let manifest = module.manifest;
     let (architecture, claimed) = choose_decoder(editor, module, id, contribution)?;
     let file = decoder_file(manifest, architecture, arguments)?;
-    let (profile, from_header) = choose_profile(editor, architecture, claimed, contribution)?;
+    let (given, from_header) = choose_profile(editor, architecture, claimed, contribution)?;
     let named = enter_code(editor, module, architecture, contribution, startup)?;
     // Addresses of the report and of the options count in these.
     let unit = u64::from(architecture.unit);
     editor.refresh_analysis();
+    // The map of the module can name the processor of the file too.
+    let from_header = file_profile(editor, architecture).or(from_header);
+    let profile = given.or(from_header);
     let start = editor.cursor();
     // The records of the file start where the rows start, and all rows have
     // the size of a record.
@@ -1413,6 +1428,12 @@ struct MapRow {
     slots: Vec<SlotRow>,
     banks: Vec<BankRow>,
     vectors: Vec<VectorRow>,
+    /// The `C` record: `<plugin>.<decoder>.<profile>`, or `-` for code of
+    /// another decoder.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cpu: Option<String>,
+    #[serde(skip)]
+    cpu_title: Option<String>,
     /// Where `--address` leads.
     #[serde(skip_serializing_if = "Option::is_none")]
     address: Option<LookupRow>,
@@ -1552,6 +1573,16 @@ fn map(
         .collect();
     let mut banks: Vec<_> = map.banks.iter().collect();
     banks.sort_by_key(|bank| (bank.slot, bank.bank));
+    let cpu_title = match map.cpu {
+        MapCpu::Profile(name) => module
+            .plugin
+            .architectures()
+            .iter()
+            .flat_map(|architecture| &architecture.profiles)
+            .find(|profile| profile.name == name)
+            .map(|profile| profile.title.clone()),
+        MapCpu::Default | MapCpu::Other => None,
+    };
     Ok(MapRecords {
         contribution: PointRow::new(
             ContributionPoint::AddressMap,
@@ -1602,6 +1633,12 @@ fn map(
                     value: vector.address,
                 })
                 .collect(),
+            cpu: match map.cpu {
+                MapCpu::Default => None,
+                MapCpu::Profile(name) => Some(name.to_string()),
+                MapCpu::Other => Some("-".into()),
+            },
+            cpu_title,
             address,
             offset,
         },
@@ -1687,6 +1724,13 @@ impl MapRecords {
                 escaped_text(&vector.name),
                 if vector.entry { " entry" } else { "" }
             )?;
+        }
+        match (&map.cpu, &map.cpu_title) {
+            (Some(name), Some(title)) => {
+                writeln!(output, "Profile: {} ({name})", escaped_text(title))?;
+            }
+            (Some(_), None) => writeln!(output, "Profile: a processor of another decoder")?,
+            (None, _) => {}
         }
         if let Some(lookup) = &map.address {
             let address = lookup.values.0.unwrap_or_default();

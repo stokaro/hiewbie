@@ -218,6 +218,12 @@ A manifest with `input=document` can have up to four lines
 asks for the header of a file in which the editor recognizes no executable format, the
 host runs the first module with a matching signature instead of its raw page.
 
+`??` in the place of a byte matches any value (#989), and each line gives at least
+one byte. `format=0:E9????????????40` is a file whose first byte is E9h and whose
+eighth byte is 40h: an image that starts with a magic number of one byte and has the
+high byte of an address behind some fields. Four lines with offsets of their own
+cannot say that, because one match is enough.
+
 The signatures are data in the manifest and not a call into the module. The host
 can decide without running code, so an installed module costs nothing for other files
 and cannot claim every file by answering yes. The built-in readers come first: an

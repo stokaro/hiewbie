@@ -3704,6 +3704,7 @@ same rows. The command line shows the text of the plugin.
 | [`sparc`](../plugins/sparc/README.md) | SPARC V8, V8+ and V9 |
 | [`superh`](../plugins/superh/README.md) | SuperH SH-1 to SH-4A, SH-2A and the DSP models |
 | [`w65816`](../plugins/w65816/README.md) | WDC 65C816 and Sony SPC700 |
+| [`xtensa`](../plugins/xtensa/README.md) | Xtensa of the ESP8266, ESP32, ESP32-S2 and ESP32-S3 |
 | [`z80`](../plugins/z80/README.md) | Zilog Z80, Intel 8080 and 8085 |
 | [`mcs51`](../plugins/mcs51/README.md) | Intel 8051 and 8052 (MCS-51) |
 
@@ -3784,6 +3785,24 @@ and name `avr.flash` in `analysis.set-address-map` and `avr` in
 `analysis.set-format-view` for the vectors. In Edit, F2 assembles the typed
 instruction.
 
+An application image for the ESP32, ESP32-S2 or ESP32-S3 names its chip, the address of
+each segment and the entry point. One for the ESP8266 has a shorter header without the
+chip, and the plugin recognizes it by that. With the plugin loaded, Code uses
+`xtensa.xtensa` with the instructions of the chip, and Entry goes to the first
+instruction. An instruction that the chip lacks says why, as in
+`#UNK ; Windowed Register Option`. A file can hold several images, such as a boot loader
+and a program. Then the addresses, Entry and F8 are those of the second one, and F8, F7,
+or Shift+F8, or `analysis.select-bank 0 0` selects another one. An image for a chip with
+a RISC-V processor, such as the ESP32-C3, has its addresses but no decoder: choose
+`riscv.riscv` of the [`riscv` plugin](../plugins/riscv/README.md) in Ctrl+A, and `RV32GC`
+with C, because these processors have 32 bits. For code without a header choose
+`xtensa.xtensa` there, the chip with C and the address of the first byte with F4. An ELF
+file chooses the decoder but does not name the chip. Without a choice Code knows the
+instructions of all four chips but the GPIO instructions of the ESP32-S2, whose places
+the ESP32-S3 uses for others. Without a terminal, use `--contribution decoder` with
+`--entry`, `--address` or `--base`, `--cpu xtensa.xtensa.esp32` for the chip and
+`--bank 0:0` for the first image.
+
 IA-64 packs three instructions into a bundle of 16 bytes with one address. Code
 shows the address in the first row of the bundle and joins its rows with a
 bracket. The title and the name prompt show the address of the bundle plus the
@@ -3809,9 +3828,9 @@ range without file bytes, is refused with that reason. Shift+F8, which HIEW
 8.63 leaves unbound, lists the slots, banks and vectors of the map in Hex and
 Code; Enter on a bank shows it in its slot and keeps the cursor at the same
 address, and Enter on a vector goes to it. A map can name a decoder of the same
-plugin, which Code then uses without a choice in Ctrl+A, and a short format
-name, which the title shows in Hex where HIEW shows `PE`. F6 has no address
-rules for such a map and says so. Backspace returns to the previous
+plugin, which Code then uses without a choice in Ctrl+A, the processor that the file
+is for, and a short format name, which the title shows in Hex where HIEW shows `PE`.
+F6 has no address rules for such a map and says so. Backspace returns to the previous
 bank and address, and two mirrors of the same bytes stay separate history
 entries. A map that was chosen by the bytes of the file, and the F8 view of its
 plugin, stay while you edit those bytes. `analysis.select-bank`,
@@ -5011,8 +5030,8 @@ position option it names the address of that position. For a decoder with
 units. `--arch` may repeat
 the decoder as `PLUGIN.DECODER`, and `--cpu PLUGIN.DECODER.PROFILE` selects one
 of its profiles, and with it the decoder when nothing else names one; without `--cpu` the header of the file selects it when the
-module claims the machine of the file, and otherwise the module uses its
-default. Such a claim also selects the decoder when the module has several.
+module claims the machine of the file or its address map names the processor, and
+otherwise the module uses its default. Such a claim also selects the decoder when the module has several.
 `--endian little` or `--endian big` overrides the byte order of the file for a
 decoder of version 2. `--extension-argument ID=FILE` gives the file that a decoder
 with a `config=` line needs. The first row is then record 0, and the profile line
@@ -5050,11 +5069,11 @@ header of the file selects the profile, `address_bits`, `offset`, `address` and
 `candidates`.
 
 `address-map[:ID]` prints the ranges, mirrors, slots, banks and vectors of the
-module's map for the file, as Shift+F8 lists them. `--bank SLOT:BANK` selects
-a bank first, as Enter on a bank does, and can be repeated for other slots.
-`--address ADDR` prints the file offset of that address, and a position option
-prints the address of that file offset; when there is none, the line gives the
-reason, and the command still succeeds.
+module's map for the file, as Shift+F8 lists them, and the processor when the map
+names one. `--bank SLOT:BANK` selects a bank first, as Enter on a bank does, and can
+be repeated for other slots. `--address ADDR` prints the file offset of that address,
+and a position option prints the address of that file offset; when there is none, the
+line gives the reason, and the command still succeeds.
 
 `format-view` prints the first screen that F8 shows in a terminal of 80 by 25
 cells: each window with its form, title and lines, the function keys, and the
@@ -5731,7 +5750,10 @@ For a Game Boy or Game Boy Color cartridge, install or load the
 [Game Boy plugin](../plugins/gameboy/README.md). F8 then shows the header with its
 checksums, F5 goes to the entry and F6 lists the banks. The
 [Game Boy Advance plugin](../plugins/gba/README.md) does the same for a `.gba` file, and
-F6 selects the address of a multiboot image.
+F6 selects the address of a multiboot image. For the firmware of an ESP8266 or ESP32
+board, load the [Xtensa plugin](../plugins/xtensa/README.md): F8 shows the image header
+with its checksum, F5 goes to the entry point, F6 lists the segments with their addresses
+and F7 the images of a file that holds several.
 
 For a raw AVR firmware image that starts with `jmp`, the
 [AVR plugin](../plugins/avr/README.md) shows the vectors of the ATmega328P on F8
@@ -5746,7 +5768,8 @@ format=0:504B0304
 format=0:504B0506
 ```
 
-Each `format=` line has a file offset and up to 16 bytes, both hexadecimal. A module
+Each `format=` line has a file offset and up to 16 bytes, both hexadecimal, with `??`
+for a byte that can have any value, as in `format=0:E9????????????40`. A module
 can have up to four lines, and one match is enough. Such a module reads the whole
 file with `input=document`; it cannot ask for values or propose an edit, because F8
 runs it at once.

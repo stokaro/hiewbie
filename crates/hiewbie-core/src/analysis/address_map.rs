@@ -14,11 +14,11 @@ use std::sync::Arc;
 
 use super::{Analysis, analysis_error, check_target_offset};
 use crate::address_map::{
-    AddressMap, AddressMaps, BankSelection, ContributedAddressSpace, MapChoice, MapRequest,
+    AddressMap, AddressMaps, BankSelection, ContributedAddressSpace, MapChoice, MapCpu, MapRequest,
     Resolved, check_map,
 };
 use crate::formats::VirtualAddress;
-use crate::instructions::ContributedName;
+use crate::instructions::{ContributedName, CpuProfile, DecodeMode};
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
 #[cfg(test)]
@@ -167,6 +167,22 @@ impl Analysis {
         })
     }
 
+    /// The decoder that the active map names for the code of the file.
+    pub(crate) fn map_decoder(&self) -> Option<ContributedName> {
+        self.active_map()
+            .filter(|active| active.map.cpu != MapCpu::Other)
+            .and_then(|active| active.space.code)
+    }
+
+    /// The profile that the active map names, in the mode of its decoder.
+    pub(crate) fn map_profile(&self, mode: DecodeMode) -> Option<CpuProfile> {
+        let MapCpu::Profile(profile) = self.active_map()?.map.cpu else {
+            return None;
+        };
+        let decoder = self.map_decoder().map(DecodeMode::Contributed);
+        (decoder == Some(mode)).then_some(CpuProfile::Contributed(profile))
+    }
+
     /// The space of the map that the interpretation asks for, or why it
     /// cannot apply.
     fn chosen_space<S: ByteSource>(
@@ -248,12 +264,14 @@ impl Analysis {
             return;
         };
         let automatic = self.interpretation.map == MapChoice::Auto;
-        // The bytes that the plugin recognized were edited since.
+        // The plugin mapped this document, which was edited since.
         let edited = automatic
-            && !space
-                .signatures
-                .iter()
-                .any(|signature| signature.matches(document));
+            && self.maps.recognized == Some(space.name)
+            && self
+                .maps
+                .active
+                .as_ref()
+                .is_none_or(|active| active.revision != revision);
         let changed_space = self
             .maps
             .active
@@ -319,8 +337,8 @@ impl Analysis {
                         self.maps.active.as_ref().map(|active| active.space.name);
                 }
             }
-            // The plugin has no map for the edited file, which it no longer
-            // recognizes either: that is no fault of the plugin.
+            // The plugin has no map for the edited file, which is no fault of
+            // the plugin. Undoing the edit brings the map back.
             Ok(None) if edited => {
                 self.maps.unmapped = Some((space.name, revision, banks));
                 self.drop_map(None);

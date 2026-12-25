@@ -571,6 +571,7 @@ B <slot> <bank> <file offset> <length> <name>       a bank of a slot
 M <start> <end> <of>                                <start>-<end> shows the addresses from <of>
 E <address> <name>[ entry]                          a vector; one may be the entry
 N <file offset> <length> <name>                     a named part of the file without an address
+C <profile>|-                                       the processor that the file names; - for one of another decoder
 ```
 
 Numbers are decimal and `<end>` is the last address of a range. The access is
@@ -591,8 +592,20 @@ their records may come in any order.
 Limits: 256 ranges and mirrors together, 16 slots, 1,024 banks, 64 vectors, 64
 named parts and a 256 KiB reply. A call runs in a fresh instance with
 50 million fuel (`MAX_MAP_FUEL`), and can call only the host functions that
-read the document and the context. An empty reply is invalid ("the map has no
-range"): a plugin answers this way for a file it cannot map.
+read the document and the context. A plugin answers with an empty reply for a file
+that it cannot map. The map then stops for the document ("the map has no range"),
+unless an edit is the reason, as described below.
+
+The `C` record (#989) needs a `code=` line and comes at most once. The header of a
+firmware image can name the chip, and `hiewbie_profile` does not see such a header.
+`<profile>` is the id of a `cpu=` line of the `code=` decoder: Code uses it while it
+uses this decoder and the user chose no processor, and Ctrl+A shows it as `auto`.
+With `-` the file has code for a processor that the decoder does not know. The map
+then gives the addresses and no decoder. Without the record, Code uses the decoder
+without a profile, as before. The version of the point stays 2, because a map without
+the record means what it did; an older host refuses a map with it. A decoder for each
+chip was the alternative. Then the Ctrl+A list would have four names for one
+instruction set, and an ELF file could choose only one of them.
 
 Goto with a leading dot, Entry, the vectors and the branch targets of Code,
 including the `T` records of a contributed decoder, go through the map. Hex
@@ -621,9 +634,10 @@ chooses `auto` or `none`. `none` turns maps off.
 
 A map that `auto` chose stays while the document is open: an edit of the bytes of
 its signature does not turn the file into another one, and the format view of the
-same plugin stays with it. When the plugin then has no map for the edited file,
-the map is dropped and the plugin is not stopped. Another choice and another
-choice back to `auto` read the signatures again.
+same plugin stays with it. When the plugin has an empty reply for the edited file,
+whichever bytes were edited, the map is dropped and the plugin is not stopped, so
+undoing the edit brings the map back. Another choice and another choice back to
+`auto` read the signatures again.
 
 Over an extension's map, every assembler, the built-in ones too, the NOP command
 and the replay of a patch refuse a span unless each of its bytes has the address
@@ -929,9 +943,10 @@ has the options of each point.
   `--arch`, `--cpu`, `--endian`, `--raw` and `--base` apply as for `decoder`.
 - `address-map` selects the module's space by name, applies `--bank SLOT:BANK`
   as Enter on a bank does, and prints the ranges, mirrors, slots, banks and
-  vectors. `--address` gives the file offset of an address and a position
-  option the address of a file offset, or the reason that there is none; a
-  lookup without a result is not an error.
+  vectors, and the processor of a `C` record, which is `cpu` in JSON.
+  `--address` gives the file offset of an address and a position option the
+  address of a file offset, or the reason that there is none; a lookup without
+  a result is not an error.
 - `format-view` prints the first screen for a terminal of 80 by 25 cells, or
   the screen after the keys of `--extension-key KEY`, at most 256 of them. A
   key has the name that the keyboard has, or is one character; `=TEXT` answers

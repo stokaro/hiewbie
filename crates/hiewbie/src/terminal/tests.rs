@@ -122,6 +122,9 @@ mod dyld;
 
 #[path = "../../../../tests/fixtures/avr_images.rs"]
 mod avr_images;
+#[path = "../../../../tests/fixtures/esp_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod esp_images;
 #[path = "../../../../tests/fixtures/gameboy_images.rs"]
 mod gameboy_images;
 #[path = "../../../../tests/fixtures/gba_images.rs"]
@@ -212,6 +215,8 @@ fn macro_management_preserves_pending_bytes_and_input() {
 }
 #[path = "avr_tests.rs"]
 mod avr_tests;
+#[path = "esp_tests.rs"]
+mod esp_tests;
 #[path = "function_key_footer_tests.rs"]
 mod function_key_footers;
 #[path = "gameboy_tests.rs"]

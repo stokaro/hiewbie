@@ -9980,6 +9980,27 @@
   {
    "where": [
     {
+     "text": "ESP8266 or ESP32 firmware, with the "
+    },
+    {
+     "text": "Xtensa plugin",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/xtensa/README.md"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F8, then F5 / F6 / F7"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Go to the entry point (Enter in Hex opens Code) / list the segments / select one of the images of the file"
+    }
+   ]
+  },
+  {
+   "where": [
+    {
      "text": "Headers"
     }
    ],

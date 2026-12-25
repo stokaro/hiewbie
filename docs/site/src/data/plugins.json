@@ -991,6 +991,19 @@
    ]
   },
   {
+   "id": "xtensa",
+   "name": "Xtensa, ESP8266 and ESP32",
+   "summary": [
+    {
+     "text": "xtensa.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/xtensa/xtensa.hxe"
+    },
+    {
+     "text": " opens the firmware of ESP8266 and ESP32 boards: the header of an ESP application image, its segments at their load addresses, and the Xtensa code of its chip."
+    }
+   ]
+  },
+  {
    "id": "z80",
    "name": "Zilog Z80 and Intel 8080",
    "summary": [
@@ -1813,6 +1826,10 @@
     {
      "id": "superh",
      "path": "plugins/superh"
+    },
+    {
+     "id": "xtensa",
+     "path": "plugins/xtensa"
     }
    ]
   },
@@ -1955,6 +1972,10 @@
     {
      "id": "nes-cartridge",
      "path": "plugins/nes-cartridge"
+    },
+    {
+     "id": "xtensa",
+     "path": "plugins/xtensa"
     }
    ]
   },
@@ -1987,6 +2008,10 @@
     {
      "id": "nes-cartridge",
      "path": "plugins/nes-cartridge"
+    },
+    {
+     "id": "xtensa",
+     "path": "plugins/xtensa"
     }
    ]
   },

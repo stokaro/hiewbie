@@ -13,6 +13,7 @@
 //! M <start> <end> <of>
 //! E <address> <name>[ entry]
 //! N <file offset> <length> <name>
+//! C <profile>|-
 //! ```
 //!
 //! Numbers are decimal, and `<end>` is the last address of a range. A call
@@ -25,7 +26,7 @@ use std::time::Duration;
 use hiewbie_core::FileOffset;
 use hiewbie_core::address_map::{
     AddressMap, AddressMaps, ContributedAddressSpace, DocumentReader, MAX_MAP_BANKS, MAX_MAP_NOTES,
-    MAX_MAP_RANGES, MAX_MAP_SLOTS, MAX_MAP_VECTORS, MapBank, MapMirror, MapNote, MapRange,
+    MAX_MAP_RANGES, MAX_MAP_SLOTS, MAX_MAP_VECTORS, MapBank, MapCpu, MapMirror, MapNote, MapRange,
     MapRequest, MapSlot, MapVector, RangeAccess, check_map,
 };
 
@@ -73,9 +74,28 @@ impl Plugin {
             let elapsed = clock().saturating_sub(started);
             match run.step(elapsed, document) {
                 None => {}
-                Some(Ok(_)) => return run.mapped.take().ok_or(Rejection::Trap),
+                Some(Ok(_)) => {
+                    let map = run.mapped.take().ok_or(Rejection::Trap)?;
+                    self.check_cpu(&map)?;
+                    return Ok(map);
+                }
                 Some(Err(rejection)) => return Err(rejection),
             }
+        }
+    }
+
+    /// The profile of a `C` record needs a `cpu=` line of its decoder.
+    fn check_cpu(&self, map: &AddressMap) -> Result<(), Rejection> {
+        let MapCpu::Profile(profile) = map.cpu else {
+            return Ok(());
+        };
+        let mut decoders = self.architectures().iter();
+        if decoders.any(|decoder| decoder.profile_index(profile).is_some()) {
+            Ok(())
+        } else {
+            Err(Rejection::Mapped(
+                "a C record names no cpu= line of the decoder",
+            ))
         }
     }
 }
@@ -105,7 +125,7 @@ fn optional<T>(
     }
 }
 
-/// Read and check the reply of a map call.
+/// Read and check the reply of a map call. An empty one gives a map without ranges.
 pub(crate) fn parse_map_reply(
     reply: &[u8],
     request: &MapRequest<'_>,
@@ -115,11 +135,13 @@ pub(crate) fn parse_map_reply(
     let text = text.strip_suffix('\n').unwrap_or(text);
     let mut map = AddressMap::default();
     if text.is_empty() {
-        return Err(Rejection::Mapped("the map has no range"));
+        // The plugin cannot map the file. The editor knows whether an edit is the
+        // reason.
+        return Ok(map);
     }
     for line in text.split('\n') {
         let (kind, rest) = line.split_once(' ').ok_or(Rejection::Mapped(
-            "a record is not R, S, B, M, E or N with its fields",
+            "a record is not R, S, B, M, E or N with its fields, or C",
         ))?;
         match kind {
             "R" | "M" if map.ranges.len() + map.mirrors.len() == MAX_MAP_RANGES => {
@@ -207,6 +229,20 @@ pub(crate) fn parse_map_reply(
                     entry,
                 });
             }
+            "C" if map.cpu != MapCpu::Default => {
+                return Err(Rejection::Mapped("the map has two C records"));
+            }
+            "C" if rest == "-" => map.cpu = MapCpu::Other,
+            "C" => {
+                let decoder = request
+                    .space
+                    .code
+                    .ok_or(Rejection::Mapped("a C record needs a code= line"))?;
+                map.cpu = decoder
+                    .profile(rest)
+                    .map(MapCpu::Profile)
+                    .ok_or(Rejection::Mapped("expected C <profile> or C -"))?;
+            }
             "N" => {
                 if map.notes.len() == MAX_MAP_NOTES {
                     return Err(Rejection::Mapped(
@@ -227,7 +263,7 @@ pub(crate) fn parse_map_reply(
             }
             _ => {
                 return Err(Rejection::Mapped(
-                    "a record is not R, S, B, M, E or N with its fields",
+                    "a record is not R, S, B, M, E or N with its fields, or C",
                 ));
             }
         }

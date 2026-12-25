@@ -2370,6 +2370,35 @@ check it. `avr_flash` in [`pty_smoke.py`](../scripts/pty_smoke.py) replays it in
 terminal, and a step of [`web_smoke.mjs`](../scripts/web_smoke.mjs) decodes and
 assembles AVR in Chromium.
 
+## DEC-31
+
+**Pending** for [#989](https://github.com/stokaro/hiewbie/issues/989). Load the
+[`xtensa` plugin](../plugins/xtensa/README.md) and open an application image for an
+ESP32 or ESP8266 in Hex at 80×25. HIEW 8.63 knows neither the format nor the processor.
+It shows such a file as bytes with file offsets and decodes it as x86. Hiewbie shows
+`ESP` in the title and the load addresses of the segments, as [MAP-02](#map-02) decided
+for a file with an address map.
+
+- Code shows Xtensa instructions in the syntax of GNU objdump, as in
+  `call8      .04008002C --↓2` and `l32r        a2,0x40080000 --↑1`, for the chip of the
+  image. The rows, colors and keys are those of the [`ppc` plugin](#dec-07). The
+  title shows `XTEN`, the first four characters of the decoder's id.
+- An instruction that this chip lacks has the mark of [DEC-17](#dec-17) with the missing
+  option, as in `#UNK ; Windowed Register Option`.
+- A file with a boot loader and a program has the addresses and the entry point of the
+  program, the second image. F8, F7 or Shift+F8 select another one.
+- F8 opens a gray window with the image header, F6 a cyan table of the segments and F7
+  one of the images, in the forms of [EXT-01](#ext-01) and [NES-02](#nes-02). F4 goes to
+  the header, F5 to the entry point in the current mode, and Enter in a table to the
+  bytes of the segment, or it shows the image. A `!` marks a wrong checksum.
+
+The addresses and the syntax are those of the listings and map files that the tools for
+these boards write, so users can compare both. As for the [`gba` plugin](#dec-22), a
+literal load has the key of its address, but not the loaded value and the key behind it.
+Without the plugin nothing changes. The
+[terminal tests](../crates/hiewbie/src/terminal/esp_tests.rs) check Code and the windows
+at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

@@ -213,6 +213,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Game Boy cartridge, with the [Game Boy plugin](plugins/gameboy/README.md) | F8, then F5 / F6 | Go to the entry (Enter in Hex opens Code) / select the bank at 4000h |
 | Game Boy Advance cartridge, with the [Game Boy Advance plugin](plugins/gba/README.md) | F8, then F5 / F6 | Go to the entry (Enter in Hex opens Code) / select the load address of a multiboot image |
 | AVR firmware, with the [AVR plugin](plugins/avr/README.md) | F8, then Enter / F5 | Decode the selected vector / go to the reset vector |
+| ESP8266 or ESP32 firmware, with the [Xtensa plugin](plugins/xtensa/README.md) | F8, then F5 / F6 / F7 | Go to the entry point (Enter in Hex opens Code) / list the segments / select one of the images of the file |
 | Headers | F7 / F9 / N | Parsed imports / exports / all symbols; tables load on request |
 | Symbols | Enter / R | Follow target bytes / the exact metadata record |
 | View / Edit | Alt+= / Ctrl+L | Open the 64-bit Calculator |
