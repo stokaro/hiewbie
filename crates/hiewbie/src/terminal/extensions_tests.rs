@@ -6978,3 +6978,308 @@ fn format_view_screens_take_hiews_header_list_at_80x25_and_100x35() {
     assert!(!narrow.contains("modulo 10000h"), "{narrow}");
     assert!(screen(&mut ui, 80, 25).contains("modulo 10000h"));
 }
+
+/// [`isa_images::M68K`] in a big-endian ELF file for the 68000 family.
+fn m68k_elf(flags: u32) -> Vec<u8> {
+    use isa_images as images;
+
+    let header = images::Header {
+        machine: images::EM_68K,
+        wide: false,
+        big: true,
+        flags,
+    };
+    images::elf(header, &images::M68K)
+}
+
+/// Whether a row of `screen` ends with `row`.
+fn has_row_end(screen: &str, row: &str) -> bool {
+    screen.lines().any(|line| line.trim_end().ends_with(row))
+}
+
+/// The rows of [`m68k_elf`] that both sizes show, with the profile of the
+/// 68000. The keys follow the targets: `*` marks the string, which three rows
+/// name.
+const M68K_CODE: [&str; 23] = [
+    " movem.l     d0-d2/a0-a1,-(a7)",
+    " lea         ($10150,pc),a0 --↓1",
+    // Work memory outside the file has no key.
+    " lea         ($ff0000).l,a1",
+    " moveq       #$7,d0",
+    "2move.b      (a0)+,(a1)+",
+    " dbf         d0,.000010110 --↑2",
+    " bsr.w      .000010128 --↓3",
+    " jsr         (.000010140).l --↓4",
+    " movem.l     (a7)+,d0-d2/a0-a1",
+    " rts",
+    " nop",
+    "3lea         ($10150,pc),a0 --↓5",
+    " moveq       #$0,d1",
+    " moveq       #$7,d2",
+    "6add.b       (a0)+,d1",
+    " dbf         d2,.000010130 --↑6",
+    " cmpi.b      #$b6,d1",
+    " beq.s      .00001013E --↓7",
+    " neg.b       d1",
+    "7rts",
+    "4move.w      #$2700,sr",
+    " move.w      ($10150,pc,d0.w),d3 --↓8",
+    // The ROM that the program calls is not in the file.
+    " jsr         ($fc0000).l",
+];
+
+#[test]
+fn m68k_code_shows_its_rows_and_follows_calls_and_branches() {
+    use isa_images as images;
+
+    let image = m68k_elf(images::EF_M68K_M68000);
+    let start = images::ELF_OFFSET;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/m68k/m68k.hxe", start);
+        let code = screen(&mut ui, width, height);
+        let title = code.lines().next().unwrap();
+        assert!(title.contains("M68K ELF.00010100"), "{title}");
+        assert!(code.contains(".00010100: 48E7E0C0 "), "{code}");
+        for row in M68K_CODE {
+            assert!(has_row_end(&code, row), "{row}: {code}");
+        }
+        if height == 35 {
+            for row in [
+                " jmp         (a0)",
+                "*swap        d5",
+                " #UD",
+                // The 68000 has no `chk.l`.
+                " #UNK",
+                " move.l      d0,-(a0)",
+            ] {
+                assert!(has_row_end(&code, row), "{row}: {code}");
+            }
+            // The file ends inside the last call. Its bytes stay on the row.
+            let cut = line_with(&code, "#TRUNC");
+            assert!(cut.contains(".00010158: 4EB90001 "), "{code}");
+        }
+        // The keys follow the loop, the calls and the branch.
+        for (label, target) in [('2', 0x10), ('3', 0x28), ('4', 0x40), ('7', 0x3e)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), start + target, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+        }
+        // Return goes back to the row that the user was on, not to the top.
+        for _ in 0..6 {
+            key(&mut ui, KeyCode::Down);
+        }
+        assert_eq!(ui.editor.cursor().get(), start + 0x16);
+        let before = screen(&mut ui, width, height);
+        key(&mut ui, KeyCode::Char('3'));
+        assert_eq!(ui.editor.cursor().get(), start + images::M68K_SUM);
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor().get(), start + 0x16);
+        assert_eq!(screen(&mut ui, width, height), before);
+        // A key of a data operand opens the string in Hex.
+        for label in ['1', '5', '8'] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(
+                ui.editor.cursor().get(),
+                start + images::M68K_STRING,
+                "{width} {label}: {}",
+                screen(&mut ui, width, height)
+            );
+            assert_eq!(ui.editor.mode(), ViewMode::Hex, "{label}");
+            let hex = screen(&mut ui, width, height);
+            assert!(hex.contains("HELLO!!"), "{hex}");
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), start + 0x16);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            assert_eq!(screen(&mut ui, width, height), before);
+        }
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn the_decoder_window_offers_m68k_only_with_its_plugin() {
+    use isa_images as images;
+
+    let image = m68k_elf(0);
+    let start = images::ELF_OFFSET;
+    let mut plain = ui(&image);
+    plain
+        .editor
+        .dispatch(Command::Goto(FileOffset::new(start)))
+        .unwrap();
+    plain
+        .editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    let code = screen(&mut plain, 80, 25);
+    assert!(code.contains("Code unavailable; raw bytes"), "{code}");
+    assert!(!code.contains("movem"), "{code}");
+    control(&mut plain, KeyCode::Char('a'));
+    assert!(!screen(&mut plain, 80, 25).contains("m68k"));
+
+    let mut ui = with_decoder(&image, "plugins/m68k/m68k.hxe", start);
+    let chk = |ui: &mut Ui<MemorySource>| {
+        let code = screen(ui, 100, 35);
+        line_with(&code, ".00010154: 4F21 ").to_owned()
+    };
+    assert!(chk(&mut ui).ends_with("chk.l       -(a1),d7"));
+    control(&mut ui, KeyCode::Char('a'));
+    let chooser = screen(&mut ui, 80, 25);
+    for row in [
+        "║ Auto             m68k.m68k ║",
+        "║ m68k.m68k   Motorola 680x0 ║",
+        "║ CPU            auto, 68040 ║",
+    ] {
+        assert!(chooser.contains(row), "{row}: {chooser}");
+    }
+    // C replaces the processor of the header.
+    key(&mut ui, KeyCode::Char('c'));
+    let chooser = screen(&mut ui, 80, 25);
+    assert!(
+        line_with(&chooser, "║ CPU").contains("68000 and 68008 ║"),
+        "{chooser}"
+    );
+    key(&mut ui, KeyCode::Esc);
+    assert!(chk(&mut ui).ends_with("#UNK"));
+
+    // A decoder that the user chooses replaces the one of the header.
+    control(&mut ui, KeyCode::Char('a'));
+    key(&mut ui, KeyCode::Char('2'));
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.decode_context().mode, Some(DecodeMode::X86_32));
+    let code = screen(&mut ui, 80, 25);
+    assert!(!code.contains("movem"), "{code}");
+    control(&mut ui, KeyCode::Char('a'));
+    key(&mut ui, KeyCode::Char('0'));
+    key(&mut ui, KeyCode::Enter);
+    let code = screen(&mut ui, 80, 25);
+    assert!(
+        has_row_end(&code, " movem.l     d0-d2/a0-a1,-(a7)"),
+        "{code}"
+    );
+}
+
+#[test]
+fn a_raw_m68k_file_has_the_addresses_of_the_base_that_the_user_gives() {
+    use isa_images as images;
+
+    for (width, height) in [(80, 25), (100, 35)] {
+        for base in ["10100", ""] {
+            let mut ui = with_decoder(&images::M68K, "plugins/m68k/m68k.hxe", 0);
+            // The plugin is behind the built-in decoders, C selects the 68000
+            // and F4 the address of the first byte.
+            control(&mut ui, KeyCode::Char('a'));
+            key(&mut ui, KeyCode::Char('7'));
+            key(&mut ui, KeyCode::Char('c'));
+            if !base.is_empty() {
+                key(&mut ui, KeyCode::F(4));
+                type_text(&mut ui, base);
+                key(&mut ui, KeyCode::Enter);
+            }
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            let code = screen(&mut ui, width, height);
+            let title = code.lines().next().unwrap();
+            assert!(title.contains("CPU 68000"), "{title}");
+            let rows: &[&str] = if base.is_empty() {
+                // At the base 0 the absolute call leaves the file.
+                &[
+                    "00000000: 48E7E0C0",
+                    "lea         ($50,pc),a0 --↓1",
+                    "jsr         ($10140).l",
+                    "dbf         d0,000000010 --↑2",
+                ]
+            } else {
+                &[
+                    ".00010100: 48E7E0C0",
+                    "lea         ($10150,pc),a0 --↓1",
+                    "jsr         (.000010140).l --↓4",
+                    "dbf         d0,.000010110 --↑2",
+                ]
+            };
+            for row in rows {
+                assert!(code.contains(row), "{row}: {code}");
+            }
+            key(&mut ui, KeyCode::Char('3'));
+            assert_eq!(ui.editor.cursor().get(), images::M68K_SUM);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+    }
+}
+
+#[test]
+fn a_m68k_row_with_two_data_addresses_has_a_key_for_each() {
+    // move.l ($c).l,($10).l, rts and the two long words that the move names.
+    let code = [
+        0x23, 0xf9, 0, 0, 0, 0x0c, 0, 0, 0, 0x10, 0x4e, 0x75, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66,
+        0x77, 0x88,
+    ];
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&code, "plugins/m68k/m68k.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::Enter);
+        let view = screen(&mut ui, width, height);
+        assert!(
+            has_row_end(&view, " move.l      ($c).l,($10).l --↓1 --↓2"),
+            "{view}"
+        );
+        // The first key opens the source, the second the destination.
+        for (label, target) in [('1', 0x0c), ('2', 0x10)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), target, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Hex, "{label}");
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code, "{label}");
+        }
+    }
+}
+
+#[test]
+fn a_m68k_instruction_of_22_bytes_is_one_row_of_code() {
+    // nop, a move with two memory indirect operands, rts and a cut call.
+    let code = [
+        0x4e, 0x71, 0x23, 0xb0, 0x09, 0x33, 0, 1, 0x20, 0, 0, 0, 0, 0x40, 0x19, 0x37, 0, 2, 0x30,
+        0, 0, 0, 0, 0x80, 0x4e, 0x75, 0x4e, 0xb9, 0,
+    ];
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&code, "plugins/m68k/m68k.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('7'));
+        // The third processor is the 68020.
+        for _ in 0..3 {
+            key(&mut ui, KeyCode::Char('c'));
+        }
+        key(&mut ui, KeyCode::Enter);
+        let view = screen(&mut ui, width, height);
+        let bytes = if width == 80 {
+            "23B009330001200000…"
+        } else {
+            "23B00933000120000000004019370002300000…"
+        };
+        let long = line_with(&view, "move.l");
+        assert!(long.contains(&format!("00000002: {bytes}")), "{view}");
+        assert!(long.contains("([$12000,a0,d0.l],$40),([$23000"), "{view}");
+        assert!(
+            line_with(&view, "rts").contains("00000018: 4E75 "),
+            "{view}"
+        );
+        let cut = line_with(&view, "#TRUNC");
+        assert!(cut.contains("0000001A: 4EB900 "), "{view}");
+        // The cursor steps over the instruction as one row.
+        for (step, at) in [
+            (KeyCode::Down, 2),
+            (KeyCode::Down, 0x18),
+            (KeyCode::Up, 2),
+            (KeyCode::Up, 0),
+        ] {
+            key(&mut ui, step);
+            assert_eq!(ui.editor.cursor().get(), at, "{step:?}");
+        }
+    }
+}

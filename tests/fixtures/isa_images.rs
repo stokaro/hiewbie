@@ -549,3 +549,68 @@ pub const IA64_FUNCTION: u64 = 0x60;
 pub const IA64_LAST: u64 = 0x50;
 pub const EM_IA_64: u16 = 50;
 pub const PE_IA64: u16 = 0x0200;
+
+/// 68000 code for an image that has it at 10100h: a routine that copies a
+/// string and calls two others, with a loop, PC-relative operands, a call into
+/// a ROM outside the image, the string and a call that the end of the file cuts.
+#[rustfmt::skip]
+pub const M68K: [u8; 92] = [
+    0x48, 0xe7, 0xe0, 0xc0,             // 00 movem.l d0-d2/a0-a1,-(a7)
+    0x41, 0xfa, 0x00, 0x4a,             // 04 lea ($10150,pc),a0
+    0x43, 0xf9, 0x00, 0xff, 0x00, 0x00, // 08 lea ($ff0000).l,a1
+    0x70, 0x07,                         // 0e moveq #$7,d0
+    0x12, 0xd8,                         // 10 move.b (a0)+,(a1)+
+    0x51, 0xc8, 0xff, 0xfc,             // 12 dbf d0,$10110
+    0x61, 0x00, 0x00, 0x10,             // 16 bsr.w $10128
+    0x4e, 0xb9, 0x00, 0x01, 0x01, 0x40, // 1a jsr ($10140).l
+    0x4c, 0xdf, 0x03, 0x07,             // 20 movem.l (a7)+,d0-d2/a0-a1
+    0x4e, 0x75,                         // 24 rts
+    0x4e, 0x71,                         // 26 nop
+    0x41, 0xfa, 0x00, 0x26,             // 28 lea ($10150,pc),a0
+    0x72, 0x00,                         // 2c moveq #$0,d1
+    0x74, 0x07,                         // 2e moveq #$7,d2
+    0xd2, 0x18,                         // 30 add.b (a0)+,d1
+    0x51, 0xca, 0xff, 0xfc,             // 32 dbf d2,$10130
+    0x0c, 0x01, 0x00, 0xb6,             // 36 cmpi.b #$b6,d1
+    0x67, 0x02,                         // 3a beq.s $1013e
+    0x44, 0x01,                         // 3c neg.b d1
+    0x4e, 0x75,                         // 3e rts
+    0x46, 0xfc, 0x27, 0x00,             // 40 move.w #$2700,sr
+    0x36, 0x3b, 0x00, 0x0a,             // 44 move.w ($10150,pc,d0.w),d3
+    0x4e, 0xb9, 0x00, 0xfc, 0x00, 0x00, // 48 jsr ($fc0000).l
+    0x4e, 0xd0,                         // 4e jmp (a0)
+    b'H', b'E', b'L', b'L', b'O', b'!', b'!', 0,     // 50 "HELLO!!"
+    0x4e, 0xb9, 0x00, 0x01,             // 58 jsr, cut
+];
+/// Where the two routines, the string and the cut call are in [`M68K`].
+pub const M68K_SUM: u64 = 0x28;
+pub const M68K_SETUP: u64 = 0x40;
+pub const M68K_STRING: u64 = 0x50;
+pub const M68K_CUT: u64 = 0x58;
+/// Instructions with each kind of target, and a jump through a table, which has
+/// none. Raw at 1000h on the 68020, they name the `rts` at the end.
+#[rustfmt::skip]
+pub const M68K_TARGETS: [u8; 58] = [
+    0x60, 0x00, 0x00, 0x36,                         // 00 bra.w $1038
+    0x4e, 0xf9, 0x00, 0x00, 0x10, 0x38,             // 04 jmp ($1038).l
+    0x4e, 0xfa, 0x00, 0x2c,                         // 0a jmp ($1038,pc)
+    0x4e, 0xfb, 0x00, 0x00,                         // 0e jmp ($1010,pc,d0.w)
+    0x23, 0xfc, 0x00, 0x00, 0x00, 0x01,             // 12 move.l #$1,($1038).l
+    0x00, 0x00, 0x10, 0x38,
+    0x41, 0xf9, 0x00, 0x00, 0x10, 0x38,             // 1c lea ($1038).l,a0
+    0x4e, 0xf0, 0x01, 0xf1, 0x00, 0x00, 0x10, 0x38, // 22 jmp ([$1038])
+    0xf2, 0x81, 0x00, 0x0c,                         // 2a fbeq.w $1038
+    0xf0, 0x80, 0x00, 0x08,                         // 2e pbbs.w $1038
+    0x4e, 0xbb, 0x01, 0x61, 0x00, 0x04,             // 32 jsr ([$1038,pc])
+    0x4e, 0x75,                                     // 38 rts
+];
+/// Where the `rts` is in [`M68K_TARGETS`].
+pub const M68K_TARGET: u64 = 0x38;
+pub const EM_68K: u16 = 4;
+/// The flags of the GNU tools for the 68000 alone, CPU32, Fido and ColdFire
+/// ISA B.
+pub const EF_M68K_M68000: u32 = 0x0100_0000;
+pub const EF_M68K_CPU32: u32 = 0x0081_0000;
+pub const EF_M68K_FIDO: u32 = 0x0200_0000;
+pub const EF_M68K_CF_ISA_B: u32 = 0x05;
+pub const CPU_TYPE_MC680X0: u32 = 6;
