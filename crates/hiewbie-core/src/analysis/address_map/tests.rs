@@ -6,15 +6,17 @@ use std::sync::{Arc, Mutex};
 
 use crate::address_map::{
     AddressMap, AddressMaps, BankSelection, ContributedAddressSpace, DocumentReader, MapBank,
-    MapChoice, MapMirror, MapRange, MapRequest, MapSlot, MapVector, RangeAccess,
+    MapChoice, MapCpu, MapMirror, MapRange, MapRequest, MapSlot, MapVector, RangeAccess,
 };
 use crate::extensions::Signature;
 use crate::format_view::{ContributedFormatView, ViewChoice};
 use crate::formats::VirtualAddress;
 use crate::instructions::{
-    ContributedArchitecture, ContributedInstruction, ContributedName, ContributedStatus,
-    DecodeMode, DecodeRequest, Decoders, StaticTarget, TargetKind,
+    ContributedArchitecture, ContributedInstruction, ContributedName, ContributedProfile,
+    ContributedStatus, CpuProfile, DecodeMode, DecodeRequest, Decoders, MachineBinding,
+    MachineFormat, StaticTarget, TargetKind,
 };
+use crate::isa_images;
 use crate::{
     Command, Document, Editor, Error, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
 };
@@ -49,6 +51,9 @@ enum Behavior {
     Overlap,
     /// The plugin traps.
     Trap,
+    /// The first bank has code of a CMOS processor, and the second one code of
+    /// another decoder.
+    NamesCpu,
 }
 
 /// The map that the example plugin `banked-map` describes, built in Rust.
@@ -75,10 +80,12 @@ impl Toy {
                     Signature {
                         offset: FileOffset::new(0),
                         bytes: b"BNK1".to_vec(),
+                        any: 0,
                     },
                     Signature {
                         offset: FileOffset::new(0),
                         bytes: b"MZ".to_vec(),
+                        any: 0,
                     },
                 ],
                 code: None,
@@ -119,6 +126,9 @@ impl AddressMaps for Toy {
         read: &mut DocumentReader<'_>,
     ) -> Result<AddressMap, String> {
         self.calls.lock().unwrap().push(*request.banks);
+        if request.space.name != name() {
+            return Ok(AddressMap::default());
+        }
         if self.behavior == Behavior::Trap {
             return Err("module trapped".into());
         }
@@ -183,12 +193,23 @@ impl AddressMaps for Toy {
                 },
             ],
             notes: Vec::new(),
+            cpu: match (self.behavior, bank) {
+                (Behavior::NamesCpu, 0) => MapCpu::Profile(profile("cmos")),
+                (Behavior::NamesCpu, _) => MapCpu::Other,
+                _ => MapCpu::Default,
+            },
         })
     }
 }
 
-/// The few 6502 instructions of the toy cartridge.
-struct ToyCpu([ContributedArchitecture; 1]);
+/// A profile of the toy decoder.
+fn profile(id: &str) -> ContributedName {
+    ContributedName::parse_profile(&format!("toy.6502.{id}")).unwrap()
+}
+
+/// The few 6502 instructions of the toy cartridge. With a second decoder, an odd
+/// address has code of that one.
+struct ToyCpu(Vec<ContributedArchitecture>);
 
 fn cpu() -> DecodeMode {
     DecodeMode::Contributed(ContributedName::parse_architecture("toy.6502").unwrap())
@@ -196,7 +217,7 @@ fn cpu() -> DecodeMode {
 
 impl ToyCpu {
     fn new() -> Arc<Self> {
-        Arc::new(Self([ContributedArchitecture {
+        Arc::new(Self(vec![ContributedArchitecture {
             name: ContributedName::parse_architecture("toy.6502").unwrap(),
             title: "Toy 6502".into(),
             index: 0,
@@ -243,11 +264,12 @@ impl Decoders for ToyCpu {
             };
             let length = length.min(bytes.len());
             let (whole, rest) = bytes.split_at(length);
+            let odd = u8::from(self.0.len() > 1);
             let targets = match (kind, whole) {
                 (Some(kind), &[_, low, high]) => vec![StaticTarget {
                     kind,
-                    address: VirtualAddress::new(u16::from_le_bytes([low, high]).into()),
-                    odd: false,
+                    address: VirtualAddress::new(u16::from_le_bytes([low & !odd, high]).into()),
+                    odd: low & odd == 1,
                 }],
                 _ => Vec::new(),
             };
@@ -574,6 +596,19 @@ fn a_recognized_map_stays_while_the_recognized_bytes_are_edited() {
     write(&mut editor, 4, &[2]);
     assert!(editor.address_map().is_some());
 
+    // With the magic in its place the plugin still knows the file, so an address
+    // gives the reason and is no file offset.
+    write(&mut editor, 0, b"BNK1");
+    write(&mut editor, 4, &[0]);
+    assert!(editor.address_map().is_none());
+    assert_eq!(editor.address_map_problem(), Some(NO_MAP));
+    let cursor = editor.cursor();
+    assert_eq!(goto(&mut editor, 0x2000).unwrap_err().to_string(), NO_MAP);
+    assert_eq!(editor.cursor(), cursor);
+    write(&mut editor, 4, &[2]);
+    assert!(editor.address_map().is_some());
+    assert_eq!(editor.address_map_problem(), None);
+
     // The automatic choice that the user makes again reads the edited file.
     write(&mut editor, 0, b"XXXX");
     for choice in [MapChoice::Off, MapChoice::Auto] {
@@ -581,6 +616,67 @@ fn a_recognized_map_stays_while_the_recognized_bytes_are_edited() {
         editor.refresh_analysis();
         assert!(editor.address_map().is_none(), "{choice:?}");
     }
+}
+
+/// Why a file that the plugin knows has no map.
+const NO_MAP: &str = "the map of banked-map has no range for this file";
+
+#[test]
+fn a_file_without_a_map_gets_one_when_an_edit_repairs_it() {
+    let mut damaged = cartridge();
+    damaged[4] = 0;
+    let write = |editor: &mut Editor<MemorySource>, byte| {
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(4), &[byte])
+            .unwrap();
+        editor.refresh_analysis();
+    };
+    for choice in [MapChoice::Auto, MapChoice::Selected(name())] {
+        let toy = Toy::new(Behavior::Map);
+        let mut editor = editor_for(damaged.clone(), &toy);
+        editor.dispatch(Command::SetAddressMap(choice)).unwrap();
+        editor.refresh_analysis();
+        assert!(editor.address_map().is_none());
+        assert_eq!(editor.address_map_problem(), Some(NO_MAP), "{choice:?}");
+        assert!(!editor.address_map_failed());
+        assert_eq!(goto(&mut editor, 0xf000).unwrap_err().to_string(), NO_MAP);
+        // The plugin is not asked again about the same bytes.
+        let calls = toy.calls().len();
+        editor.refresh_analysis();
+        assert_eq!(toy.calls().len(), calls);
+
+        write(&mut editor, 2);
+        assert!(editor.address_map().is_some(), "{choice:?}");
+        assert_eq!(
+            goto(&mut editor, 0xf000).unwrap(),
+            FileOffset::new(FIXED as u64)
+        );
+        write(&mut editor, 0);
+        assert!(editor.address_map().is_none());
+        assert_eq!(editor.address_map_problem(), Some(NO_MAP));
+        write(&mut editor, 2);
+        assert!(editor.address_map().is_some(), "{choice:?}");
+    }
+}
+
+#[test]
+fn a_plugin_without_a_map_leaves_the_file_to_another_one() {
+    let toy = Toy::new(Behavior::Map);
+    let mut other = toy.spaces[0].clone();
+    other.name = ContributedName::parse_architecture("other.cpu").unwrap();
+    let toy = Arc::new(Toy {
+        spaces: vec![other, toy.spaces[0].clone()],
+        behavior: Behavior::Map,
+        calls: Mutex::new(Vec::new()),
+    });
+    let mut editor = editor_for(cartridge(), &toy);
+    let (space, _) = editor.address_map().unwrap();
+    assert_eq!(space.name, name());
+    assert_eq!(editor.address_map_problem(), None);
+    assert_eq!(toy.calls().len(), 2);
+    editor.refresh_analysis();
+    assert_eq!(toy.calls().len(), 2);
 }
 
 #[test]
@@ -636,6 +732,7 @@ fn the_view_of_a_kept_map_stays_only_while_that_map_applies() {
         signatures: vec![Signature {
             offset: FileOffset::new(0),
             bytes: b"BNK1".to_vec(),
+            any: 0,
         }],
     }]);
     let write = |editor: &mut Editor<MemorySource>, offset, bytes: &[u8]| {
@@ -702,6 +799,153 @@ fn built_in_formats_and_raw_settings_keep_their_mapping_until_a_map_is_chosen() 
         error.contains("No loaded extension maps other.cpu"),
         "{error}"
     );
+}
+
+/// A cartridge whose map names the processor `cmos` in bank 0 and another decoder in
+/// bank 1. The toy decoder has the processors `nmos` and `cmos`.
+fn toy_with_processors() -> (Arc<Toy>, Arc<ToyCpu>) {
+    let mut toy = Toy::new(Behavior::NamesCpu);
+    let spaces = &mut Arc::get_mut(&mut toy).unwrap().spaces;
+    spaces[0].code = Some(architecture("toy.6502"));
+    let mut processor = ToyCpu::new();
+    let architectures = &mut Arc::get_mut(&mut processor).unwrap().0;
+    architectures[0].profiles = ["nmos", "cmos"]
+        .map(|id| ContributedProfile {
+            name: profile(id),
+            title: id.to_uppercase(),
+        })
+        .to_vec();
+    (toy, processor)
+}
+
+fn architecture(name: &str) -> ContributedName {
+    ContributedName::parse_architecture(name).unwrap()
+}
+
+#[test]
+fn a_map_names_the_processor_of_its_decoder() {
+    let decoder = architecture("toy.6502");
+    let cmos = CpuProfile::Contributed(profile("cmos"));
+    let nmos = CpuProfile::Contributed(profile("nmos"));
+    let (toy, mut processor) = toy_with_processors();
+    let architectures = &mut Arc::get_mut(&mut processor).unwrap().0;
+    let other = ContributedArchitecture {
+        name: architecture("other.cpu"),
+        index: 1,
+        ..architectures[0].clone()
+    };
+    architectures.push(other);
+    let mut editor = editor(&toy);
+    editor.set_decoders(Some(processor));
+    editor.refresh_analysis();
+    let state = |editor: &Editor<MemorySource>| {
+        let context = editor.decode_context();
+        let named = editor.header_profile(decoder);
+        (context.mode, context.cpu, named.map(|named| named.name))
+    };
+    // The first bank has the processor that the map names.
+    let first = (Some(cpu()), Some(cmos), Some(profile("cmos")));
+    assert_eq!(state(&editor), first);
+    assert_eq!(editor.cpu_profile_override(), None);
+    // The user can choose another one, and give it up again.
+    editor.dispatch(Command::SetCpuProfile(Some(nmos))).unwrap();
+    assert_eq!(state(&editor).1, Some(nmos));
+    editor.dispatch(Command::SetCpuProfile(None)).unwrap();
+    assert_eq!(state(&editor), first);
+    // Another decoder does not get it.
+    let mode = Some(DecodeMode::Contributed(architecture("other.cpu")));
+    editor.dispatch(Command::SetDecodeMode(mode)).unwrap();
+    assert_eq!(state(&editor), (mode, None, Some(profile("cmos"))));
+    editor.dispatch(Command::SetDecodeMode(None)).unwrap();
+    assert_eq!(state(&editor), first);
+    // The second bank has code of another decoder, so the file is raw code
+    // for the automatic choice. Its addresses stay those of the map.
+    editor
+        .dispatch(Command::SelectBank { slot: 0, bank: 1 })
+        .unwrap();
+    editor.refresh_analysis();
+    let (mode, chosen, named) = state(&editor);
+    assert_ne!(mode, Some(cpu()));
+    assert_eq!((chosen, named), (None, None));
+    goto(&mut editor, 0x8000).unwrap();
+    assert_eq!(address(&editor), (0x8000, true));
+    // The decoder of the map is still there by name, without a processor.
+    editor
+        .dispatch(Command::SetDecodeMode(Some(cpu())))
+        .unwrap();
+    assert_eq!(state(&editor), (Some(cpu()), None, None));
+}
+
+#[test]
+fn the_processor_of_a_chosen_map_comes_before_the_one_of_the_header() {
+    const MACHINE: u16 = 60_000;
+    let (toy, mut processor) = toy_with_processors();
+    Arc::get_mut(&mut processor).unwrap().0[0].machines = vec![MachineBinding {
+        format: MachineFormat::Elf,
+        machine: MACHINE.into(),
+        profile: Some(0),
+    }];
+    let header = isa_images::Header {
+        machine: MACHINE,
+        wide: false,
+        big: false,
+        flags: 0,
+    };
+    let mut editor = editor_for(isa_images::elf(header, &[0xea; 4 * BANK]), &toy);
+    editor.set_decoders(Some(processor));
+    editor.refresh_analysis();
+    let processor = |editor: &Editor<MemorySource>| editor.decode_context().cpu;
+    let named = |id| Some(CpuProfile::Contributed(profile(id)));
+    assert!(editor.address_map().is_none());
+    assert_eq!(processor(&editor), named("nmos"));
+    editor
+        .dispatch(Command::SetAddressMap(MapChoice::Selected(name())))
+        .unwrap();
+    editor.refresh_analysis();
+    assert!(editor.address_map().is_some());
+    assert_eq!(processor(&editor), named("cmos"));
+}
+
+#[test]
+fn a_bank_of_another_decoder_ends_the_instruction_mode_of_a_branch() {
+    let (toy, mut processor) = toy_with_processors();
+    let architectures = &mut Arc::get_mut(&mut processor).unwrap().0;
+    let compact = ContributedArchitecture {
+        name: architecture("toy.compact"),
+        index: 1,
+        even: Some(architecture("toy.6502")),
+        ..architectures[0].clone()
+    };
+    architectures[0].odd = vec![compact.name];
+    architectures.push(compact);
+    // 8000: JSR 8005, whose bit 0 selects the other decoder.
+    let mut bytes = cartridge();
+    bytes[SWITCHABLE..SWITCHABLE + 3].copy_from_slice(&[0x20, 0x05, 0x80]);
+    let mut editor = editor_for(bytes, &toy);
+    editor.set_decoders(Some(processor));
+    editor.refresh_analysis();
+    goto(&mut editor, 0x8000).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let _ = editor.code_rows(1).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(address(&editor), (0x8004, true));
+    let compact = Some(DecodeMode::Contributed(architecture("toy.compact")));
+    assert_eq!(editor.decode_context().mode, compact);
+    // The code of bank 1 is for another decoder.
+    editor
+        .dispatch(Command::SelectBank { slot: 0, bank: 1 })
+        .unwrap();
+    let mode = editor.decode_context().mode;
+    assert!(mode != compact && mode != Some(cpu()), "{mode:?}");
+    // The way back has the bank and the mode again.
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    editor.refresh_analysis();
+    assert_eq!(address(&editor), (0x8004, true));
+    assert_eq!(editor.decode_context().mode, compact);
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    editor.refresh_analysis();
+    assert_eq!(address(&editor), (0x8000, true));
+    assert_eq!(editor.decode_context().mode, Some(cpu()));
 }
 
 #[test]

@@ -538,6 +538,13 @@ impl Analysis {
         self.interpretation
             .cpu
             .filter(|cpu| cpu.applies_to(mode))
+            .or_else(|| self.file_profile(mode))
+    }
+
+    /// The profile that the file itself selects in `mode`: the map of an
+    /// extension names it, or the header of an executable does.
+    pub(crate) fn file_profile(&self, mode: DecodeMode) -> Option<CpuProfile> {
+        self.map_profile(mode)
             .or_else(|| self.contributed.bound_profile(mode))
     }
 
@@ -1350,11 +1357,7 @@ impl Analysis {
                 Machine::Thumb => Some(DecodeMode::Thumb),
                 Machine::Other(_) => self.machine_decoder().map(DecodeMode::Contributed),
             });
-        // A map of an extension may name the decoder of its addresses.
-        let mapped = self
-            .active_map()
-            .and_then(|active| active.space.code)
-            .map(DecodeMode::Contributed);
+        let mapped = self.map_decoder().map(DecodeMode::Contributed);
         self.symbol_mode.or(mapped).or(inferred).or_else(|| {
             self.automatic_raw().then(|| {
                 self.raw_detected

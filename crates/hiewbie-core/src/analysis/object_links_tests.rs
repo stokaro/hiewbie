@@ -8,6 +8,7 @@ use crate::coff_objects::{
 };
 use crate::formats::VirtualAddress;
 use crate::instructions::DecodeMode;
+use crate::isa_images as images;
 use crate::object_images::{
     FIRST_SECTION, Object, Relocation, Section, Symbol, elf_object, linked_object,
 };
@@ -16,9 +17,6 @@ use crate::{
     ReferenceListProgress, ViewMode,
 };
 
-#[path = "../../../../tests/fixtures/isa_images.rs"]
-#[allow(dead_code, reason = "shared fixtures")]
-mod images;
 #[path = "../../../../tests/fixtures/macho_objects.rs"]
 mod macho;
 

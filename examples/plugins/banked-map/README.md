@@ -187,8 +187,9 @@ E 61448 IRQ
 ```
 
 The editor checks the reply. If the file is not a complete cartridge the
-module replies with nothing, and the editor reports that the map has no range
-and does not use it for this document.
+module replies with nothing. The file then has no addresses, and a Goto to one
+says `the map of banked-map has no range for this file`. After an edit the
+editor asks the module again.
 
 ## Limits
 

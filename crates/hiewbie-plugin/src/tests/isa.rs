@@ -32,6 +32,10 @@ mod objects;
 /// every word needs no module call for each.
 #[path = "../../../../plugins/pic/src/decode.rs"]
 mod pic_decode;
+/// The same for `plugins/xtensa`.
+#[path = "../../../../plugins/xtensa/src/decode.rs"]
+#[allow(dead_code, reason = "the module exports the rest")]
+mod xtensa_decode;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
 
@@ -58,6 +62,7 @@ const HUC6280: &[u8] = include_bytes!("../../../../plugins/huc6280/huc6280.hxe")
 const PDP11: &[u8] = include_bytes!("../../../../plugins/pdp11/pdp11.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
 const M68K: &[u8] = include_bytes!("../../../../plugins/m68k/m68k.hxe");
+const XTENSA: &[u8] = include_bytes!("../../../../plugins/xtensa/xtensa.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
     let Descriptor::Analysis(manifest) = Artifact::parse(bytes).unwrap().descriptor else {
@@ -259,6 +264,8 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (EBPF, "v4", &[0xff, 0, 0, 0, 0, 0, 0, 0], "#UNK", 8),
         (EBC, "vm1", &[0x27, 0], "#UNK", 2),
         (M68K, "68000", &[0x49, 0xc0], "#UNK", 2),
+        (XTENSA, "esp8266", &[0x36, 0x41, 0], "#UNK", 3),
+        (XTENSA, "esp32s3", &[0xee, 0xc5, 0xef, 0xfc], "#UNK", 4),
         // An instruction without all of its bytes.
         (PPC, "ppc32", &[0x38, 0x60, 0], "#TRUNC", 3),
         (S390, "z15", &[0xe3], "#TRUNC", 1),
@@ -270,6 +277,8 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (ALPHA, "ev6", &[0, 0], "#TRUNC", 2),
         (EBPF, "v4", &[0x95, 0], "#TRUNC", 2),
         (EBC, "vm1", &[4], "#TRUNC", 1),
+        (XTENSA, "esp32", &[0x36, 0x41], "#TRUNC", 2),
+        (XTENSA, "esp32s3", &[0x2e, 8, 0xcd], "#TRUNC", 3),
         (GAMEBOY, "-", &[0xc3, 0], "#TRUNC", 2),
         (GBA, "arm.-", &[0x2e, 0, 0], "#TRUNC", 3),
         (GBA, "thumb.-", &[0, 0xf0], "#TRUNC", 2),
@@ -5243,4 +5252,324 @@ fn a_reference_search_finds_m68k_calls_branches_and_data() {
         let mut editor = open(m68k_elf(0), vec![plugin(M68K)], ELF_OFFSET + target);
         assert_eq!(references(&mut editor, 4096), expected, "{target:x}");
     }
+}
+
+/// objdump of Espressif's toolchain with the rules of
+/// scripts/generate_xtensa_vectors.py: the ends of the operands of each instruction
+/// that a chip has, and words that the chip lacks.
+const XTENSA_TABLE: &str = include_str!("../../../../tests/fixtures/xtensa-decode.tsv");
+
+#[test]
+fn xtensa_instructions_have_the_text_of_objdump() {
+    assert_eq!(vectors_at(0x400d_0000, XTENSA, XTENSA_TABLE), 10_802);
+}
+
+/// The length by the first four bits of an instruction.
+fn xtensa_length(first: u8, chip: &str) -> usize {
+    match first & 15 {
+        0..8 => 3,
+        8..14 => 2,
+        _ if chip == "esp32s3" => 4,
+        _ => 3,
+    }
+}
+
+/// FNV-1a of the rows of `codes`. The code number n is at 16 * n.
+fn xtensa_digest(chip: &str, first: usize, codes: &[Vec<u8>]) -> String {
+    use hiewbie_decoder_guest::{Code, Instruction, Status};
+
+    const CHIPS: [&str; 4] = ["esp8266", "esp32", "esp32s2", "esp32s3"];
+    let mut digest = 0xcbf2_9ce4_8422_2325_u64;
+    for (index, bytes) in codes.iter().enumerate() {
+        let code = Code {
+            bytes,
+            before: &[],
+            previous: None,
+            address: 0x400d_0000 + 16 * (first + index) as u64,
+            profile: CHIPS.iter().position(|name| *name == chip),
+            big_endian: false,
+        };
+        let mut out = Instruction::new();
+        xtensa_decode::decode(&code, &mut out);
+        let text = match out.status() {
+            Status::Ok => out.text(),
+            Status::Unknown => "?",
+            status => panic!("{chip} {bytes:02x?}: {status:?}"),
+        };
+        for byte in format!("{}|{text}\n", out.length()).bytes() {
+            digest = (digest ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+        }
+    }
+    format!("{digest:016x}")
+}
+
+#[test]
+fn xtensa_words_of_every_form_decode_as_the_reference_digests_say() {
+    // The same tool and rules as the table.
+    let digests = include_str!("../../../../tests/fixtures/xtensa-digests.tsv");
+    let expected = |chip: &str, kind: &str| -> Vec<&str> {
+        let prefix = format!("{chip}\t{kind}\t");
+        let rows = digests
+            .lines()
+            .filter_map(|line| line.strip_prefix(&prefix));
+        rows.map(|row| row.split_once('\t').unwrap().1).collect()
+    };
+    let mut checked = 0;
+    for chip in ["esp8266", "esp32", "esp32s2", "esp32s3"] {
+        // 2,048 words in each block, spread over all encodings.
+        let codes: Vec<Vec<u8>> = (0..32 * 2048_u32)
+            .map(|index| {
+                let word = index.wrapping_mul(0x9e37_79b1).wrapping_add(0x0123_4567);
+                let bytes = word.to_le_bytes();
+                bytes[..xtensa_length(bytes[0], chip)].to_vec()
+            })
+            .collect();
+        let found: Vec<String> = codes
+            .chunks(2048)
+            .enumerate()
+            .map(|(block, codes)| xtensa_digest(chip, 2048 * block, codes))
+            .collect();
+        assert_eq!(found, expected(chip, "words"), "{chip}");
+        checked += found.len();
+
+        // 100 instructions of the table in each block, with each of their bits
+        // changed. The first four bits decide the length and stay.
+        let rows: Vec<Vec<u8>> = XTENSA_TABLE
+            .lines()
+            .filter_map(|line| line.strip_prefix(chip)?.strip_prefix('\t'))
+            .filter(|row| !row.ends_with('?'))
+            .map(|row| {
+                let hex = row.split_once('\t').unwrap().0;
+                let byte = |at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap();
+                (0..hex.len()).step_by(2).map(byte).collect()
+            })
+            .collect();
+        let mut first = 0;
+        let mut found = Vec::new();
+        for rows in rows.chunks(100) {
+            let mut codes = Vec::new();
+            for bytes in rows {
+                for bit in 4..8 * bytes.len() {
+                    let mut changed = bytes.clone();
+                    changed[bit / 8] ^= 1 << (bit % 8);
+                    codes.push(changed);
+                }
+            }
+            found.push(xtensa_digest(chip, first, &codes));
+            first += codes.len();
+        }
+        assert_eq!(found, expected(chip, "bits"), "{chip}");
+        checked += found.len();
+    }
+    assert_eq!(
+        checked,
+        digests
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .count()
+    );
+}
+
+/// The program of the ESP32 image in `tests/fixtures/esp_images.rs`: two
+/// literals, code with a function of its own and calls out of it.
+const XTENSA_CODE: [u8; 54] = [
+    0x00, 0x00, 0xfb, 0x3f, 0x20, 0x00, 0x0d, 0x40, 0x36, 0x41, 0x00, 0x21, 0xfd, 0xff, 0x38, 0x02,
+    0xa5, 0x01, 0x00, 0x81, 0xfc, 0xff, 0xe0, 0x08, 0x00, 0xa5, 0x51, 0x88, 0x8c, 0x3a, 0x76, 0x83,
+    0x01, 0x4b, 0x22, 0x30, 0x12, 0x2a, 0x25, 0x00, 0x50, 0x06, 0xff, 0xff, 0x36, 0x41, 0x00, 0x56,
+    0x62, 0xff, 0x0c, 0x12, 0x1d, 0xf0,
+];
+/// Its rows from the first instruction, with the offset of each, its text at
+/// 40080000h and the offset of a target inside it.
+const XTENSA_ROWS: [(u64, &str, Option<u64>); 17] = [
+    (0x08, "entry a1,32", None),
+    (0x0b, "l32r a2,0x40080000", Some(0)),
+    (0x0e, "l32i.n a3,a2,0", None),
+    (0x10, "call8 0x4008002c", Some(0x2c)),
+    (0x13, "l32r a8,0x40080004", Some(4)),
+    (0x16, "callx8 a8", None),
+    // A function in the ROM of the chip.
+    (0x19, "call8 0x40008534", None),
+    (0x1c, "beqz.n a10,0x40080023", Some(0x23)),
+    (0x1e, "loop a3,0x40080023", Some(0x23)),
+    (0x21, "addi.n a2,a2,4", None),
+    (0x23, "mul.s f1,f2,f3", None),
+    (0x26, "call8 0x400d0028", None),
+    (0x29, "j 0x40080029", Some(0x29)),
+    (0x2c, "entry a1,32", None),
+    (0x2f, "bnez a2,0x40080029", Some(0x29)),
+    (0x32, "movi.n a2,1", None),
+    (0x34, "retw.n", None),
+];
+
+#[test]
+fn a_raw_xtensa_image_has_the_addresses_of_its_base() {
+    let base = 0x4008_0000;
+    let mut editor = raw(&plugin(XTENSA), XTENSA_CODE.to_vec(), base, "esp32");
+    editor.dispatch(Command::Goto(FileOffset::new(8))).unwrap();
+    let expected = XTENSA_ROWS.map(|(at, text, _)| (base + at, text));
+    assert_eq!(texts(&mut editor, 17), listing(&expected));
+    // A target outside the file has no key, and the same target the same key.
+    let mut keys = [None; 17];
+    for (row, key) in [(1, 1), (3, 2), (4, 3), (7, 4), (8, 4), (12, 5), (14, 5)] {
+        keys[row] = Some(key);
+    }
+    let rows = editor.code_rows(17).unwrap();
+    let found: Vec<Option<usize>> = rows.iter().map(|row| row.branch_number).collect();
+    assert_eq!(found, keys);
+    for (from, text, target) in XTENSA_ROWS {
+        assert_eq!(followed(&mut editor, from), target, "{text}");
+    }
+}
+
+#[test]
+fn an_xtensa_instruction_of_a_missing_option_is_unknown() {
+    let plugin = plugin(XTENSA);
+    // `CALL8`, a loop, `MUL.S`, `SALT` and a vector instruction of 4 bytes.
+    let code = vec![
+        0xa5, 0x01, 0x00, 0x76, 0x83, 0x01, 0x30, 0x12, 0x2a, 0x30, 0x22, 0x72, 0x2e, 0x08, 0xcd,
+        0xe1,
+    ];
+    let call = "call8 0x4008001c";
+    let (windowed, loops) = ("#UNK ; Windowed Register Option", "loop a3,0x40080008");
+    let (no_loop, float) = ("#UNK ; Loop Option", "mul.s f1,f2,f3");
+    let no_float = "#UNK ; Floating-Point Coprocessor Option";
+    let (salt, no_salt) = ("salt a2,a2,a3", "#UNK ; LX7");
+    let vector = "ee.vmulas.s16.qacc.ldbc.incp.qup q3,a2,q0,q1,q4,q5";
+    for (cpu, expected, last) in [
+        ("esp8266", [windowed, no_loop, no_float, no_salt], "#UNK"),
+        ("esp32", [call, loops, float, no_salt], "#UNK"),
+        ("esp32s2", [call, no_loop, no_float, salt], "#UNK"),
+        ("esp32s3", [call, loops, float, salt], vector),
+    ] {
+        let mut editor = raw(&plugin, code.clone(), 0x4008_0000, cpu);
+        let rows = texts(&mut editor, 5);
+        let found: Vec<&str> = rows.iter().map(|(_, text)| text.as_str()).collect();
+        assert_eq!(found[..4], expected, "{cpu}");
+        assert_eq!(found[4], last, "{cpu}");
+        // Without a chip the decoder knows the instructions of all of them.
+        editor.dispatch(Command::SetCpuProfile(None)).unwrap();
+        let rows = texts(&mut editor, 5);
+        let found: Vec<&str> = rows.iter().map(|(_, text)| text.as_str()).collect();
+        assert_eq!(found, [call, loops, float, salt, vector], "{cpu}");
+    }
+}
+
+#[test]
+fn an_xtensa_header_opens_the_file_in_code() {
+    const EM_XTENSA: u16 = 94;
+    let header = Header {
+        machine: EM_XTENSA,
+        wide: false,
+        big: false,
+        flags: 0x300,
+    };
+    // The code without its literals, which starts at the entry point.
+    let image = images::elf(header, &XTENSA_CODE[8..]);
+    let mut editor = open(image.clone(), vec![plugin(XTENSA)], 0);
+    editor.dispatch(Command::GotoEntry).unwrap();
+    assert_eq!(editor.cursor().get(), ELF_OFFSET);
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert_eq!(decoder(&editor), "xtensa");
+    // The header does not name the chip.
+    assert_eq!(profile(&editor), None);
+    let expected = [
+        (0x1_0100, "entry a1,32"),
+        (0x1_0103, "l32r a2,0x100f8"),
+        (0x1_0106, "l32i.n a3,a2,0"),
+        (0x1_0108, "call8 0x10124"),
+    ];
+    assert_eq!(texts(&mut editor, 4), listing(&expected));
+    assert_eq!(
+        followed(&mut editor, ELF_OFFSET + 8),
+        Some(ELF_OFFSET + 0x24)
+    );
+    // Without the plugin the file shows its raw bytes. So does a big-endian one, whose
+    // encodings no chip has.
+    let big = images::elf(
+        Header {
+            big: true,
+            ..header
+        },
+        &XTENSA_CODE[8..],
+    );
+    for (image, plugins) in [(image, Vec::new()), (big, vec![plugin(XTENSA)])] {
+        let mut plain = open(image, plugins, ELF_OFFSET);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+}
+
+#[test]
+fn a_cut_xtensa_instruction_shows_as_bytes() {
+    let plugin = plugin(XTENSA);
+    for (bytes, cpu) in [
+        (&[0x1d, 0xf0][..], "esp32"),
+        (&[0xa5, 0x01, 0x00], "esp32"),
+        (&[0x21, 0xfd, 0xff], "esp8266"),
+        (&[0x2e, 0x08, 0xcd, 0xe1], "esp32s3"),
+    ] {
+        for length in 1..bytes.len() {
+            // A complete `ret.n` in front of the cut instruction.
+            let file = [&[0x0d, 0xf0][..], &bytes[..length]].concat();
+            let mut editor = raw(&plugin, file, 0x4010_0000, cpu);
+            let rows = editor.code_rows(3).unwrap();
+            let place = format!("{cpu} {:x?}", &bytes[..length]);
+            assert_eq!(rows.len(), 2, "{place}");
+            assert_eq!(rows[0].instruction.text, "ret.n", "{place}");
+            let cut = &rows[1].instruction;
+            assert_eq!(cut.status, DecodeStatus::Truncated, "{place}");
+            assert_eq!(cut.length, length, "{place}");
+            assert_eq!(cut.display_text(), "#TRUNC", "{place}");
+        }
+    }
+    // The last bytes of the address space.
+    let mut editor = raw(&plugin, vec![0x0d, 0xf0, 0xa5, 0x01], 0xffff_fffc, "esp32");
+    let expected = [(0xffff_fffc, "ret.n"), (0xffff_fffe, "#TRUNC")];
+    assert_eq!(texts(&mut editor, 9), listing(&expected));
+}
+
+#[test]
+fn a_reference_search_finds_xtensa_calls_branches_and_literals() {
+    let hit = |at: u64, kind: &str, length| (at, kind.to_owned(), length);
+    for (target, expected) in [
+        (0x00, vec![hit(0x0b, "Memory", 3)]),
+        (0x04, vec![hit(0x13, "Memory", 3)]),
+        (0x2c, vec![hit(0x10, "Branch", 3)]),
+        (0x23, vec![hit(0x1c, "Branch", 2), hit(0x1e, "Branch", 3)]),
+        (0x29, vec![hit(0x29, "Branch", 3), hit(0x2f, "Branch", 3)]),
+    ] {
+        let code = XTENSA_CODE.to_vec();
+        let mut editor = raw(&plugin(XTENSA), code, 0x4008_0000, "esp32");
+        editor
+            .dispatch(Command::Goto(FileOffset::new(target)))
+            .unwrap();
+        assert_eq!(references(&mut editor, 4096), expected, "{target:x}");
+    }
+}
+
+#[test]
+fn without_its_plugin_xtensa_is_not_an_architecture() {
+    let name = ContributedName::parse_architecture("xtensa.xtensa").unwrap();
+    let mode = Some(DecodeMode::Contributed(name));
+    let mut editor = Editor::new(
+        Document::new(MemorySource::new(XTENSA_CODE[8..].to_vec())),
+        false,
+    );
+    assert!(editor.contributed_architectures().is_empty());
+    assert!(editor.dispatch(Command::SetDecodeMode(mode)).is_err());
+    assert_eq!(editor.decode_mode_override(), None);
+    // The package offers it, with its four chips.
+    load(&mut editor, vec![plugin(XTENSA)]);
+    let architectures = editor.contributed_architectures();
+    assert_eq!(architectures.len(), 1);
+    assert_eq!(architectures[0].name, name);
+    let chips: Vec<_> = architectures[0]
+        .profiles
+        .iter()
+        .map(|cpu| cpu.name.local())
+        .collect();
+    assert_eq!(chips, ["esp8266", "esp32", "esp32s2", "esp32s3"]);
+    editor.dispatch(Command::SetDecodeMode(mode)).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    assert_eq!(texts(&mut editor, 1), [(0, "entry a1,32".to_owned())]);
 }

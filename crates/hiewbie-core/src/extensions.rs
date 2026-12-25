@@ -1170,7 +1170,10 @@ impl std::fmt::Display for Service {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Signature {
     pub offset: FileOffset,
+    /// The bytes, with 0 in the places of [`Self::any`].
     pub bytes: Vec<u8>,
+    /// The places where any byte matches: bit 0 is the first byte.
+    pub any: u16,
 }
 
 /// Signatures in one manifest.
@@ -1179,26 +1182,36 @@ pub const MAX_SIGNATURES: usize = 4;
 pub const MAX_SIGNATURE_BYTES: usize = 16;
 
 impl Signature {
-    /// Read `offset:bytes`, both hexadecimal.
+    /// Read `offset:bytes`, both hexadecimal, with `??` for any byte.
     fn parse(text: &str) -> Option<Self> {
         let (offset, digits) = text.split_once(':')?;
         let hexadecimal =
             |text: &str| !text.is_empty() && text.bytes().all(|digit| digit.is_ascii_hexdigit());
         if !hexadecimal(offset)
-            || !hexadecimal(digits)
-            || digits.len() % 2 != 0
+            || !digits.is_ascii()
+            || !digits.len().is_multiple_of(2)
             || digits.len() > 2 * MAX_SIGNATURE_BYTES
         {
             return None;
         }
-        Some(Self {
+        let mut signature = Self {
             offset: FileOffset::new(u64::from_str_radix(offset, 16).ok()?),
-            bytes: (0..digits.len())
-                .step_by(2)
-                .map(|at| u8::from_str_radix(&digits[at..at + 2], 16))
-                .collect::<Result<_, _>>()
-                .ok()?,
-        })
+            bytes: Vec::new(),
+            any: 0,
+        };
+        for place in 0..digits.len() / 2 {
+            let byte = &digits[2 * place..2 * place + 2];
+            if byte == "??" {
+                signature.any |= 1 << place;
+                signature.bytes.push(0);
+            } else if hexadecimal(byte) {
+                signature.bytes.push(u8::from_str_radix(byte, 16).ok()?);
+            } else {
+                return None;
+            }
+        }
+        // Without a given byte it would match every file that is long enough.
+        (signature.any.count_ones() as usize != signature.bytes.len()).then_some(signature)
     }
 
     /// Whether the document, with pending edits, has these bytes there. A
@@ -1206,10 +1219,13 @@ impl Signature {
     pub(crate) fn matches<S: ByteSource>(&self, document: &mut Document<S>) -> bool {
         let mut found = [0; MAX_SIGNATURE_BYTES];
         let found = &mut found[..self.bytes.len()];
-        document
-            .read_at(self.offset, found)
-            .is_ok_and(|read| read == found.len())
-            && *found == *self.bytes
+        let read = document.read_at(self.offset, found);
+        read.is_ok_and(|read| read == found.len())
+            && found
+                .iter()
+                .zip(&self.bytes)
+                .enumerate()
+                .all(|(place, (found, byte))| self.any >> place & 1 == 1 || found == byte)
     }
 }
 
@@ -1928,7 +1944,9 @@ fn parse_analysis(input: &str) -> Result<AnalysisManifest, Error> {
             return Err(manifest_error("a module can name 4 signatures"));
         }
         formats.push(Signature::parse(signature).ok_or_else(|| {
-            manifest_error("expected format=offset:bytes with up to 16 hexadecimal bytes")
+            manifest_error(
+                "expected format=offset:bytes with up to 16 hexadecimal bytes, ?? for any byte",
+            )
         })?);
     }
     let mut contributions = parse_contributions(&mut line, &mut lines)?;
@@ -3828,6 +3846,32 @@ mod tests {
     }
 
     #[test]
+    fn a_signature_can_leave_bytes_open() {
+        let manifest = "hiewbie-extension 4\nkind=plugin\nid=image\nname=Image\nversion=1.0\n\
+            input=document\nformat=1:E9????40\nformat=0:??4d\n";
+        let Descriptor::Analysis(manifest) = Descriptor::parse(manifest).unwrap() else {
+            panic!("expected an analysis manifest");
+        };
+        assert_eq!(manifest.formats[0].bytes, [0xe9, 0, 0, 0x40]);
+        assert_eq!(manifest.formats[0].any, 0b0110);
+        assert_eq!(manifest.formats[1].any, 0b01);
+        for (bytes, expected) in [
+            (&[0, 0xe9, 1, 2, 0x40][..], true),
+            (&[9, 0xe9, 0, 0, 0x40, 7], true),
+            (&[0, 0xe9, 1, 2, 0x41], false),
+            (&[0, 0xe8, 1, 2, 0x40], false),
+            // The place of an open byte has to exist.
+            (&[0, 0xe9, 1, 2], false),
+            (b"xM", true),
+            (b"M", false),
+        ] {
+            let source = crate::MemorySource::new(bytes.to_vec());
+            let recognized = manifest.recognizes(&mut Document::new(source));
+            assert_eq!(recognized, expected, "{bytes:x?}");
+        }
+    }
+
+    #[test]
     fn analysis_sources_declare_behavior_without_claiming_an_identity() {
         let Descriptor::Analysis(manifest) = Descriptor::parse(&analysis(&[])).unwrap() else {
             panic!("expected an analysis manifest");
@@ -3875,12 +3919,18 @@ mod tests {
         };
         assert_eq!(reader.formats[1].offset, FileOffset::new(0x101));
         assert_eq!(reader.formats[1].bytes, b"ustar");
+        assert_eq!(reader.formats[1].any, 0);
         assert!(reader.storage);
         for signatures in [
             "format=0\n".to_owned(),
             "format=0:\n".into(),
             "format=:50\n".into(),
             "format=0:5\n".into(),
+            "format=0:5?\n".into(),
+            "format=0:50?\n".into(),
+            "format=0:????\n".into(),
+            "format=0:5\u{e9}\n".into(),
+            "format=??:50\n".into(),
             "format=+1:50\n".into(),
             "format=0:+550\n".into(),
             "format=10000000000000000:50\n".into(),

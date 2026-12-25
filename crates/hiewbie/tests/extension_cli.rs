@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -6,6 +7,9 @@ use hiewbie_core::extensions::{Artifact, MAX_ARTIFACT_BYTES, MAX_MODULE_BYTES, p
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "../../../tests/fixtures/esp_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod esp_images;
 #[path = "../../../tests/fixtures/gameboy_images.rs"]
 mod gameboy_images;
 #[path = "../../../tests/fixtures/gba_images.rs"]
@@ -2127,7 +2131,7 @@ fn the_banked_map_runs_headless_as_a_contribution() {
     }
     assert_eq!(fs::read(root.join("demo.bnk")).unwrap(), cartridge);
 
-    // A map that the host refuses stops the command.
+    // The module has no map for a cartridge that is not complete.
     fs::write(root.join("short.bnk"), &cartridge[..0x2000]).unwrap();
     let error = refusal(&invoke(
         root,
@@ -2140,7 +2144,7 @@ fn the_banked_map_runs_headless_as_a_contribution() {
         ],
     ));
     assert!(
-        error.contains("the map of banked-map stopped for this document"),
+        error.contains("the map of banked-map has no range for this file"),
         "{error}"
     );
 }
@@ -3088,6 +3092,249 @@ fn a_gba_cartridge_has_its_code_addresses_and_header_headless() {
     assert!(
         reason.contains("address 8000200 has no file bytes in the address map of Game Boy Advance"),
         "{reason}"
+    );
+}
+
+#[test]
+fn an_esp_image_has_its_segments_code_and_header_headless() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let mut image = esp_images::esp32();
+    fs::write(root.join("esp32.bin"), &image).unwrap();
+    *image.last_mut().unwrap() ^= 1;
+    fs::write(root.join("wrong.bin"), &image).unwrap();
+    fs::write(root.join("esp8266.bin"), esp_images::esp8266()).unwrap();
+    fs::write(root.join("esp32s3.bin"), esp_images::esp32s3_flash()).unwrap();
+    fs::write(root.join("esp32c3.bin"), esp_images::esp32c3()).unwrap();
+    // `call8` of the next word and two bytes of an instruction of three.
+    fs::write(root.join("code.bin"), [0x25, 0, 0, 0xa5, 1]).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/xtensa/xtensa.hxe");
+    let run = |options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.push("--contribution");
+        arguments.extend(options);
+        invoke(root, &arguments)
+    };
+    for (options, expected) in [
+        // The header names the chip, and the entry point starts the listing.
+        (
+            &["decoder", "--entry", "--count", "4", "esp32.bin"][..],
+            "Decoder: Xtensa (xtensa.xtensa), 32-bit addresses\n\
+             Profile: ESP32, LX6 (xtensa.xtensa.esp32), from the file's header\n\
+             FO 0000000000000038 40080008  364100    entry a1,32\n\
+             FO 000000000000003B 4008000B  21FDFF    l32r a2,0x40080000  -> read 40080000\n\
+             FO 000000000000003E 4008000E  3802      l32i.n a3,a2,0\n\
+             FO 0000000000000040 40080010  A50100    call8 0x4008002c  -> call 4008002C\n",
+        ),
+        (
+            &[
+                "decoder",
+                "--address",
+                "40100024",
+                "--count",
+                "1",
+                "esp8266.bin",
+            ],
+            "FO 0000000000001044 40100024  364100    #UNK ; Windowed Register Option\n",
+        ),
+        (
+            &[
+                "decoder",
+                "--cpu",
+                "xtensa.xtensa.esp32",
+                "--address",
+                "40100024",
+                "--count",
+                "1",
+                "esp8266.bin",
+            ],
+            "Profile: ESP32, LX6 (xtensa.xtensa.esp32)\n\
+             FO 0000000000001044 40100024  364100    entry a1,32\n",
+        ),
+        (
+            &[
+                "decoder",
+                "--address",
+                "40374011",
+                "--count",
+                "1",
+                "esp32s3.bin",
+            ],
+            "40374011  2E08CDE1  ee.vmulas.s16.qacc.ldbc.incp.qup q3,a2,q0,q1,q4,q5\n",
+        ),
+        // The boot loader in front of the program.
+        (
+            &[
+                "decoder",
+                "--bank",
+                "0:0",
+                "--entry",
+                "--count",
+                "2",
+                "esp32s3.bin",
+            ],
+            "FO 0000000000000020 403C8700  364100    entry a1,32\n\
+             FO 0000000000000023 403C8703  06FFFF    j 0x403c8703  -> jump 403C8703\n",
+        ),
+        (
+            &[
+                "decoder",
+                "--base",
+                "40081003",
+                "--cpu",
+                "xtensa.xtensa.esp32",
+                "code.bin",
+            ],
+            "FO 0000000000000000 40081003  250000    call8 0x40081004  -> call 40081004\n\
+             FO 0000000000000003 40081006  A501      #TRUNC\n",
+        ),
+        (
+            &["address-map", "esp32.bin"],
+            "Ranges (3):\n  \
+             3FFB0000-3FFB0007  FO 0000000000000020  rw\n  \
+             40080000-40080037  FO 0000000000000030  rwx\n  \
+             400D0020-400D002F  FO 0000000000000090  rx\n\
+             Vectors (1):\n  \
+             40080008 Entry entry\n\
+             Profile: ESP32, LX6 (xtensa.xtensa.esp32)\n",
+        ),
+        (
+            &["address-map", "esp32c3.bin"],
+            "Profile: a processor of another decoder\n",
+        ),
+        (
+            &["address-map", "--address", "400d0028", "esp32.bin"],
+            "Address 400D0028: FO 0000000000000098\n",
+        ),
+        (
+            &["format-view", "wrong.bin"],
+            "!000000AF  Checksum         00           WRONG, the segments give 01\n",
+        ),
+    ] {
+        let output = run(options);
+        assert!(output.status.success(), "{options:?}: {output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{options:?}: {expected}\n{text}");
+    }
+    // Scripts get the processor in JSON, or `-` for one of another decoder.
+    for (file, cpu) in [("esp32.bin", "xtensa.xtensa.esp32"), ("esp32c3.bin", "-")] {
+        let output = run(&["address-map", "--json", file]);
+        assert!(output.status.success(), "{output:?}");
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["address_map"]["cpu"], cpu, "{report}");
+    }
+    // A target of the ROM and an address between two segments have no bytes.
+    for address in ["40008534", "40090000"] {
+        let output = run(&["decoder", "--address", address, "esp32.bin"]);
+        assert!(!output.status.success());
+        let reason = String::from_utf8(output.stderr).unwrap();
+        let expected = format!("address {address} is not in the address map of ESP memory");
+        assert!(reason.contains(&expected), "{reason}");
+    }
+}
+
+/// The signature of the plugin matches these files, and none of them has a map. That
+/// ends a command that shows addresses, unless the user gives them.
+#[test]
+fn a_file_without_a_map_keeps_its_screens_and_its_code() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    // The header says that there is no segment.
+    let mut damaged = esp_images::esp32();
+    damaged[1] = 0;
+    fs::write(root.join("damaged.bin"), damaged).unwrap();
+    let code = [
+        0xe9, 0x31, 0x21, 0xfc, 0xff, 0xc5, 0x00, 0x40, 0x36, 0x41, 0x00, 0x1d, 0xf0,
+    ];
+    fs::write(root.join("code.bin"), code).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/xtensa/xtensa.hxe");
+    let run = |options: &str| {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.push("--contribution");
+        arguments.extend(options.split(' '));
+        invoke(root, &arguments)
+    };
+    for (options, expected) in [
+        (
+            "format-view damaged.bin",
+            "!00000001  Segments         00           0, an image has 1 to 16\n",
+        ),
+        (
+            "decoder --base 40080000 --cpu xtensa.xtensa.esp32 --count 2 code.bin",
+            "FO 0000000000000000 40080000  E931      s32i.n a14,a1,12\n\
+             FO 0000000000000002 40080002  21FCFF    l32r a2,0x4007fff4  -> read 4007FFF4\n",
+        ),
+        (
+            "decoder --raw --count 1 code.bin",
+            "FO 0000000000000000 00000000  E931      s32i.n a14,a1,12\n",
+        ),
+    ] {
+        let output = run(options);
+        assert!(output.status.success(), "{options}: {output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{options}: {expected}\n{text}");
+    }
+    for options in [
+        "address-map damaged.bin",
+        "decoder damaged.bin",
+        "decoder --entry damaged.bin",
+        "decoder --offset 38 damaged.bin",
+        "decoder --address 40080008 damaged.bin",
+        "decoder --bank 0:0 damaged.bin",
+        "format-view --bank 0:0 damaged.bin",
+    ] {
+        let output = run(options);
+        assert!(!output.status.success(), "{options}: {output:?}");
+        let reason = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            reason.ends_with("the map of xtensa has no range for this file\n"),
+            "{options}: {reason}"
+        );
+    }
+}
+
+/// The largest image with a checked checksum, in the largest copy of a flash memory. The
+/// fuel of one call has to be enough for its bytes and for the search of other images.
+#[test]
+fn a_program_of_16_mib_in_a_flash_copy_of_128_mib_has_a_checked_checksum() {
+    const PROGRAM: u64 = 0x1_0000;
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let mut header = esp_images::image(
+        Some(esp_images::ESP32S3),
+        0x4037_4000,
+        &[(0x4200_0020, &[])],
+    );
+    // One segment of zeros, whose checksum is EFh.
+    header.truncate(32);
+    let length = 16 << 20_u32;
+    header[28..32].copy_from_slice(&u32::to_le_bytes(length));
+    let mut file = fs::File::create(root.join("flash.bin")).unwrap();
+    file.set_len(128 << 20).unwrap();
+    for (at, bytes) in [
+        (PROGRAM, &header[..]),
+        ((PROGRAM + 32 + u64::from(length)) | 15, &[0xef]),
+    ] {
+        file.seek(SeekFrom::Start(at)).unwrap();
+        file.write_all(bytes).unwrap();
+    }
+    drop(file);
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/xtensa/xtensa.hxe");
+    let output = invoke(
+        root,
+        &[
+            "--run-extension",
+            plugin.to_str().unwrap(),
+            "--contribution",
+            "format-view",
+            "flash.bin",
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains("0101002F  Checksum         EF           correct\n"),
+        "{text}"
     );
 }
 

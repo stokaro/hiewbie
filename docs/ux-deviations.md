@@ -2438,6 +2438,54 @@ check it. `avr_flash` in [`pty_smoke.py`](../scripts/pty_smoke.py) replays it in
 terminal, and a step of [`web_smoke.mjs`](../scripts/web_smoke.mjs) decodes and
 assembles AVR in Chromium.
 
+## DEC-31
+
+**Approved by the owner on 2026-12-25** for [#989](https://github.com/stokaro/hiewbie/issues/989)
+(ISA-008, FMT-010). The owner saw pictures of the screens at 80×25: Hex, Code and F8 of an
+ESP32 image with the plugin beside those without it, the tables of the segments and of the
+images, and Code of an ESP8266 image with an instruction that the chip lacks. The owner
+was also told the two trade-offs below. Load the
+[`xtensa` plugin](../plugins/xtensa/README.md) and open an application image for an ESP32
+or ESP8266 in Hex at 80×25, such as the generated ones of
+[`esp_images.rs`](../tests/fixtures/esp_images.rs). HIEW 8.63 knows neither the
+format nor the processor. No ESP image was run in HIEW for this entry; for another raw
+file it shows file offsets and x86 rows, as in the
+[observations on Windows x64](reference/hiew-8.63.md). Hiewbie shows `ESP` in the title and
+the load addresses of the segments, as [MAP-02](#map-02) decided for a file with an
+address map.
+
+- Code shows Xtensa instructions in the syntax of GNU objdump, as in
+  `call8      .04008002C --↓2` and `l32r        a2,0x40080000 --↑1`, for the chip of the
+  image. The rows, colors and keys are those of the other plugins ([DEC-17](#dec-17)).
+  The title shows `XTEN`, the first four characters of the decoder's id.
+- An instruction that this chip lacks has the mark of [DEC-17](#dec-17) with the missing
+  option, as in `#UNK ; Windowed Register Option`.
+- A file with a boot loader and a program has the addresses and the entry point of the
+  program, the second image. F8, F7 or Shift+F8 select another one. The file still opens
+  at its first byte.
+- F8 opens a gray window with the image header, F6 a cyan table of the segments and F7
+  one of the images, in the forms of [EXT-01](#ext-01) and [NES-02](#nes-02). F4 goes to
+  the header, F5 to the entry point in the current mode, and Enter in a table to the
+  bytes of the segment, or it shows the image. F4 in the tables and F5 in the table of the
+  images open Hex, because the addresses on the screen can be those of another image. A
+  `!` marks a wrong checksum.
+
+The addresses and the syntax are those of the listings and map files that the tools for
+these boards write, so users can compare both. The trade-offs: another file with the bytes
+E9h at offset 0 and 40h at offset 7, for example a DOS program that starts with a jump,
+gets the F8 window, and also addresses when its other fields fit an image.
+`analysis.set-address-map` and `analysis.set-format-view`, each with `none`, turn them off.
+As for the [`gba` plugin](#dec-22), a literal load has the key of its address, but not the
+loaded value and the key behind it.
+
+The scope of this entry is the plugin. One rule of the
+[host](adr/0015-extension-contribution-points.md#address-map) that the change adds also
+holds without it: a file for which a plugin has no map can get one through an edit or an
+undo. Before, the plugin was stopped for the document. The
+[terminal tests](../crates/hiewbie/src/terminal/esp_tests.rs) check Code and the windows
+at 80×25 and 100×35, and `an_edited_header_can_take_the_addresses_and_give_them_back` the
+rule.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

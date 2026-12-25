@@ -4688,6 +4688,7 @@ fn f8_opens_an_extension_view_by_the_rules_of_address_maps() {
     claimed.signatures = vec![crate::extensions::Signature {
         offset: offset(0),
         bytes: b"MZ".to_vec(),
+        any: 0,
     }];
     image.set_format_views(vec![claimed.clone()]);
     assert_eq!(opened(&mut image), Ok(None));
@@ -4760,6 +4761,7 @@ fn a_pixel_view_opens_by_the_rules_of_address_maps_or_by_name() {
     claimed.signatures = vec![crate::extensions::Signature {
         offset: offset(0),
         bytes: b"MZ".to_vec(),
+        any: 0,
     }];
     image.set_pixel_views(vec![claimed]);
     assert!(image.pixel_view_applies(tiles).is_err());

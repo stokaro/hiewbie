@@ -5,12 +5,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use hiewbie_core::address_map::{
-    AddressMap, AddressMaps, BankSelection, MapBank, MapMirror, MapRange, MapRequest, MapSlot,
-    MapVector, RangeAccess,
+    AddressMap, AddressMaps, BankSelection, MapBank, MapCpu, MapMirror, MapRange, MapRequest,
+    MapSlot, MapVector, RangeAccess,
 };
 use hiewbie_core::extensions::{
-    AddressSpaceDeclaration, Contribution, ContributionPoint, Contributions, Signature,
+    AddressSpaceDeclaration, Contribution, ContributionPoint, Contributions, DecoderDeclaration,
+    DecoderProfile, Signature,
 };
+use hiewbie_core::instructions::ContributedName;
 
 use super::*;
 
@@ -161,6 +163,7 @@ fn a_map_reply_becomes_a_checked_map() {
                 },
             ],
             notes: Vec::new(),
+            cpu: MapCpu::Default,
         }
     );
     assert_eq!(
@@ -260,10 +263,9 @@ fn every_rule_of_a_map_reply_has_its_own_rejection() {
         (many_banks, "more than 1,024 banks"),
         (many_vectors, "more than 64 vectors"),
         // Records.
-        (String::new(), "the map has no range"),
-        (" \n".into(), "not R, S, B, M, E or N"),
-        ("R 0 255 - - r\n\n".into(), "not R, S, B, M, E or N"),
-        ("X 0 255\n".into(), "not R, S, B, M, E or N"),
+        (" \n".into(), "not R, S, B, M, E, N or C"),
+        ("R 0 255 - - r\n\n".into(), "not R, S, B, M, E, N or C"),
+        ("X 0 255\n".into(), "not R, S, B, M, E, N or C"),
         ("R 0 255 - r\n".into(), "expected R <start> <end>"),
         ("R 0 0xff - - r\n".into(), "not decimal"),
         ("R 00 255 - - r\n".into(), "not decimal"),
@@ -291,6 +293,10 @@ fn every_rule_of_a_map_reply_has_its_own_rejection() {
             "{reply:.60?}: {rejection}"
         );
         assert!(rejection.to_string().starts_with("invalid address map: "));
+    }
+    // An empty reply says that the plugin cannot map the file.
+    for reply in ["", "\n"] {
+        assert_eq!(map(&replying(reply)).unwrap(), AddressMap::default());
     }
     let mut invalid = b"R 0 255 - - r\nE 0 ".to_vec();
     invalid.push(0xff);
@@ -334,6 +340,70 @@ fn named_parts_come_in_any_order_and_do_not_overlap() {
     ] {
         let refused = map(&replying(&format!("{ranges}{parts}"))).unwrap_err();
         assert!(refused.to_string().contains(expected), "{parts}: {refused}");
+    }
+}
+
+#[test]
+fn a_map_reply_can_name_the_processor_of_the_code_line() {
+    let ranges = "R 0 255 - 4096 r\n";
+    // The same module with a decoder that has two processors.
+    let with_decoder = |reply: &str, code: Option<&str>| {
+        let mut contributions = contributions();
+        contributions.points.insert(
+            0,
+            Contribution {
+                point: ContributionPoint::Decoder,
+                version: 1,
+            },
+        );
+        contributions.decoders = vec![DecoderDeclaration {
+            id: "toy".into(),
+            name: "Toy".into(),
+            longest: 2,
+            alignment: 1,
+            address_bits: 16,
+            profiles: ["old", "new"]
+                .map(|id| DecoderProfile {
+                    id: id.into(),
+                    name: id.to_uppercase(),
+                })
+                .to_vec(),
+            machines: Vec::new(),
+            odd: Vec::new(),
+            bundle: None,
+            context: None,
+            config: None,
+            unit: 1,
+        }];
+        contributions.address_space.as_mut().unwrap().code = code.map(str::to_owned);
+        Guest {
+            decode: Some(i32_const(0)),
+            manifest_contributions: contributions,
+            ..replying(&format!("{ranges}{reply}"))
+        }
+    };
+    let profile = |text| MapCpu::Profile(ContributedName::parse_profile(text).unwrap());
+    for (reply, expected) in [
+        ("", MapCpu::Default),
+        ("C new\n", profile("follow.toy.new")),
+        ("C -\n", MapCpu::Other),
+    ] {
+        let map = map(&with_decoder(reply, Some("toy"))).unwrap();
+        assert_eq!(map.cpu, expected, "{reply}");
+    }
+    for (reply, code, expected) in [
+        ("C new\n", None, "a C record needs a code= line"),
+        ("C -\n", None, "a C record needs a code= line"),
+        ("C newer\n", Some("toy"), "names no cpu= line"),
+        ("C NEW\n", Some("toy"), "expected C <profile> or C -"),
+        ("C new old\n", Some("toy"), "expected C <profile> or C -"),
+        ("C \n", Some("toy"), "expected C <profile> or C -"),
+        ("C\n", Some("toy"), "a record is not"),
+        ("C new\nC new\n", Some("toy"), "two C records"),
+        ("C -\nC new\n", Some("toy"), "two C records"),
+    ] {
+        let refused = map(&with_decoder(reply, code)).unwrap_err();
+        assert!(refused.to_string().contains(expected), "{reply}: {refused}");
     }
 }
 
@@ -528,6 +598,7 @@ fn plugin_maps_drive_the_editor_and_report_failures_as_text() {
     let signature = Signature {
         offset: FileOffset::new(0),
         bytes: b"BNK1".to_vec(),
+        any: 0,
     };
     let good = Arc::new(
         Guest {
@@ -571,6 +642,7 @@ fn plugin_maps_drive_the_editor_and_report_failures_as_text() {
             manifest_formats: vec![Signature {
                 offset: FileOffset::new(0),
                 bytes: b"BNK1".to_vec(),
+                any: 0,
             }],
             ..mapping(vec![0x00])
         }

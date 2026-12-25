@@ -123,6 +123,9 @@ mod symbol_fixtures;
 #[path = "../../../tests/fixtures/coff_objects.rs"]
 mod coff_objects;
 #[cfg(test)]
+#[path = "../../../tests/fixtures/isa_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod isa_images;
 #[path = "../../../tests/fixtures/macho_dyld.rs"]
 mod macho_dyld;
 #[cfg(test)]

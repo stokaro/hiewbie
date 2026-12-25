@@ -1,0 +1,22 @@
+[package]
+name = "hiewbie-xtensa"
+description = "Xtensa instructions and ESP application images for hiewbie: ESP8266, ESP32, ESP32-S2 and ESP32-S3"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

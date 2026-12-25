@@ -317,12 +317,17 @@ fn manifest_text(manifest: &AnalysisManifest) -> String {
             .iter()
             .map(|provided| format!("provides={}", service(provided))),
     );
-    lines.extend(
-        manifest
-            .formats
-            .iter()
-            .map(|Signature { offset, bytes }| format!("format={:x}:{}", offset.get(), hex(bytes))),
-    );
+    lines.extend(manifest.formats.iter().map(|signature| {
+        let Signature { offset, bytes, any } = signature;
+        let bytes = bytes.iter().enumerate().map(|(place, byte)| {
+            if any >> place & 1 == 1 {
+                "??".into()
+            } else {
+                hex(&[*byte])
+            }
+        });
+        format!("format={:x}:{}", offset.get(), bytes.collect::<String>())
+    }));
     let contributions = &manifest.contributions;
     lines.extend(
         contributions
@@ -1941,6 +1946,13 @@ pub(super) fn seeds() -> Vec<(String, Vec<u8>)> {
         ]
         .concat(),
     ));
+    let open_bytes = "hiewbie-extension 4\nkind=plugin\nid=image\nname=Image\nversion=1.0\n\
+         input=document\nformat=0:E9????????????40\nformat=1000:??4d\ncontributes=address-map@2\n\
+         address-space=memory:Memory:32\nlabel=IMG\n";
+    seeds.push((
+        "manifest-open-bytes".into(),
+        [&[0], open_bytes.as_bytes()].concat(),
+    ));
 
     macro_rules! key_map {
         ($name:literal) => {
@@ -2059,6 +2071,7 @@ mod tests {
             seed.first() == Some(&0)
                 && (name.starts_with("manifest-request")
                     || name == "manifest-every-line"
+                    || name == "manifest-open-bytes"
                     || name.ends_with("-keys"))
         });
         let mut count = 0;
@@ -2069,7 +2082,7 @@ mod tests {
             assert!(parsed.is_ok(), "{name}: {:?}", parsed.err());
             count += 1;
         }
-        assert_eq!(count, 6);
+        assert_eq!(count, 7);
     }
 
     #[test]

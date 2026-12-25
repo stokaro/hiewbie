@@ -70,9 +70,10 @@ an MZ header. DOS COM files have a window after the option `--dos-com`, and NES 
 
 **Code has the decoder of its processor.** HIEW 8.63 reads ARM64 and IA-64 programs as x86. hiewbie decodes AArch64 and Thumb-2 itself,
 and [plugins](/plugins/gallery/#processors-and-consoles) add RISC-V, MIPS, PowerPC, SPARC, the Intel 8051, the Motorola 68000 family,
-AVR, Microchip PIC, TI MSP430, PDP-11 and others in the syntax of their own tools. For a PIC, Code counts words of program memory, as the processor does.
-The AVR plugin also assembles the instruction that you type in Edit.
-<Decided ids="H21-10 H21-11 SHIFT-03 DEC-05 DEC-06 DEC-07 DEC-24 DEC-25 DEC-26 DEC-27 DEC-28 DEC-29 DEC-30" />
+AVR, the Xtensa chips of Espressif, Microchip PIC, TI MSP430, PDP-11 and others in the syntax of their own tools. For a PIC, Code counts words of program memory, as the processor does.
+The AVR plugin also assembles the instruction that you type in Edit. The Xtensa plugin opens the firmware of ESP8266 and ESP32 boards
+with the addresses of its segments, and <kbd>F8</kbd> shows its header.
+<Decided ids="H21-10 H21-11 SHIFT-03 DEC-05 DEC-06 DEC-07 DEC-24 DEC-25 DEC-26 DEC-27 DEC-28 DEC-29 DEC-30 DEC-31" />
 
 **A damaged header shows what is missing.** HIEW 8.63 reads bytes after the end of the file as zero. hiewbie writes `??` for them,
 and a value that fails its check is red. <Decided ids="HDR-05 HDR-07" />
