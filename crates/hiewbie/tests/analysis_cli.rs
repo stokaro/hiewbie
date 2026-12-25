@@ -468,6 +468,61 @@ fn a_coff_object_is_identified_and_disassembled() {
 }
 
 #[test]
+fn an_object_file_is_assembled_and_searched() {
+    use coff_objects::{CoffSection, DATA, code_section, coff_object, external_symbol};
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("object.obj");
+    // bl Far, b Near, ret. The code starts at an odd file offset.
+    let code = [0, 0, 0, 0x94, 0, 0, 0, 0x14, 0xc0, 0x03, 0x5f, 0xd6];
+    let sections = [
+        CoffSection {
+            flags: DATA,
+            ..code_section(b".data", &[0], &[])
+        },
+        code_section(b".text", &code, &[(0, 0, 3), (4, 1, 3)]),
+        code_section(b".text$near", &[0xc0, 0x03, 0x5f, 0xd6], &[]),
+    ];
+    let symbols = [
+        external_symbol(b"Far", 0, 0),
+        external_symbol(b"Near", 3, 0),
+    ];
+    for big in [false, true] {
+        let image = coff_object(0xaa64, big, &sections, &symbols);
+        fs::write(&path, &image).unwrap();
+        let start = coff_objects::first_section(big, 3) + 1;
+        let assembled = |at: u64, source: &str| {
+            let offset = format!("{at:X}");
+            invoke(&path, &["--assemble", source, "--offset", &offset])
+        };
+        assert_eq!(text(&assembled(start, "nop")), "1F 20 03 D5\n");
+        // The linker adds the place of `Near` to the stored distance.
+        let near = format!("bl {:X}", start + 12);
+        assert_eq!(text(&assembled(start + 4, &near)), "00 00 00 94\n");
+        for (at, source, reason) in [
+            (start, near.as_str(), "sets the target of this branch: Far"),
+            (start + 2, "nop", "four-byte aligned"),
+        ] {
+            let output = assembled(at, source);
+            assert!(!output.status.success());
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert!(error.contains(reason), "{error}");
+        }
+        let found = text(&invoke(
+            &path,
+            &["--search-instructions", "ret", "--search-limit", "4"],
+        ));
+        let matches: Vec<_> = found
+            .lines()
+            .filter(|line| line.starts_with("Match "))
+            .collect();
+        let expected = [start + 8, start + 12].map(|at| format!("Match FO {at:016X}+4"));
+        assert_eq!(matches, expected);
+        assert_eq!(fs::read(&path).unwrap(), image);
+    }
+}
+
+#[test]
 fn aarch64_macho_is_decoded_independently_of_the_host_cpu() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("arm64-macho");

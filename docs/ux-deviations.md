@@ -91,6 +91,31 @@ first, which reads the same address, and the form of HIEW after it. The
 regressions are in
 [`assembly_number_tests.rs`](../crates/hiewbie-core/src/command/assembly_number_tests.rs).
 
+### H20-06
+
+**Pending** for [#1334](https://github.com/stokaro/hiewbie/issues/1334). In 64-bit
+Decode edit, open F2 on `48 83 E4 F0` and press Enter without typing. HIEW 8.63
+writes `48 81 E4 F0 00 00 00`: the constant -10h becomes 0F0h, and the next three
+bytes of the code are lost. It also shortens `endbr64` and drops prefixes.
+Hiewbie keeps the stored bytes of every instruction and moves on. With
+CommandSelect on, the stored bytes are the first row of the list. The other
+encodings follow in the order of [H20-01](#h20-01). The regressions are
+[`assembler_keeps_the_stored_bytes_of_an_unchanged_text`](../crates/hiewbie/src/terminal/assembly_tests.rs)
+and `the_text_of_every_instruction_gives_its_stored_bytes` in the
+[core tests](../crates/hiewbie-core/src/command/assembly_patch_tests.rs).
+
+### H20-07
+
+**Pending** for [#1342](https://github.com/stokaro/hiewbie/issues/1342). In 64-bit
+Decode edit, open F2 on `48 83 E4 F0`. Both editors show the row as
+`and rsp,0F0`. The field of HIEW 8.63 has the same text, and the assembler reads
+`0F0` as 240. After a change of `rsp` to `rbx` HIEW writes
+`48 81 E3 F0 00 00 00`, so the constant has changed too. The field of hiewbie has
+`and rsp,-010`, and the change gives `48 83 E3 F0`. The row keeps the text of
+HIEW. A typed `0F0` means 240 in both editors. The regression is
+`the_text_of_every_instruction_gives_its_stored_bytes` in the
+[core tests](../crates/hiewbie-core/src/command/assembly_patch_tests.rs).
+
 ## H22 annotation controls
 
 The owner decided H22-01 to H22-05 on 2026-12-18 in

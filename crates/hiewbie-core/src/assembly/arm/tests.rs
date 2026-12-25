@@ -77,7 +77,7 @@ fn bytes(text: &str) -> Vec<u8> {
 /// whether the word is the same.
 fn round_trip(word: &[u8], site: ArmSite) -> Option<bool> {
     let text = decoded(word, site)?;
-    let encodings = encode(&source_text(&text), site, |_: &str| None)
+    let encodings = encode(&source_text(&text, site.mode()), site, |_: &str| None)
         .unwrap_or_else(|error| panic!("{} {text}: {error}", hex(word)));
     for encoding in &encodings {
         let again = decoded(encoding, site).unwrap();
@@ -117,7 +117,8 @@ fn other_registers(text: &str, site: ArmSite) {
         }
         for register in ["pc", "sp", "lr", "r1"] {
             let source = format!("{}{register}{}", &text[..start], &rest[end..]);
-            let Ok(encodings) = encode(&source_text(&source), site, |_: &str| None) else {
+            let Ok(encodings) = encode(&source_text(&source, site.mode()), site, |_: &str| None)
+            else {
                 continue;
             };
             for encoding in encodings {
@@ -518,47 +519,12 @@ fn errors_describe_the_closest_encoding() {
             Err(error) => assert_eq!(error.to_string(), expected, "{source}"),
         }
     }
-    for (thumb, address, expected) in [
-        (
-            false,
-            2,
-            "ARM instruction addresses are 32-bit and four-byte aligned",
-        ),
-        (
-            true,
-            1,
-            "Thumb instruction addresses are 32-bit and two-byte aligned",
-        ),
-        (
-            true,
-            1 << 32,
-            "Thumb instruction addresses are 32-bit and two-byte aligned",
-        ),
-    ] {
-        let site = ArmSite {
-            address: VirtualAddress::new(address),
-            ..site(thumb, None)
-        };
-        let error = encode("nop", site, |_: &str| None).unwrap_err();
-        assert_eq!(error.to_string(), expected);
-    }
-}
-
-#[test]
-fn decimal_numbers_of_decode_are_marked() {
-    for (text, source) in [
-        ("lsl r0, r1, 16", "lsl r0, r1, 16t"),
-        ("add r0, r1, r2, lsl 4", "add r0, r1, r2, lsl 4"),
-        ("vext.16 q0, q1, q10, #12", "vext.16 q0, q1, q10, #12t"),
-        ("vmov.f32 s16, #19.0", "vmov.f32 s16, #19.0"),
-        ("vld1.32 {d16[1]}, [r10:32]", "vld1.32 {d16[1]}, [r10:32]"),
-        ("mcr p15, 0, r12, c10, c0, 4", "mcr p15, 0, r12, c10, c0, 4"),
-        ("cdp p0, 12, c0, c10, c0, 0", "cdp p0, 12t, c0, c10, c0, 0"),
-        ("mov r0, 0x10 ; note 12", "mov r0, 0x10"),
-        ("nop", "nop"),
-    ] {
-        assert_eq!(source_text(text), source);
-    }
+    let site = ArmSite {
+        address: VirtualAddress::new(1 << 32),
+        ..site(true, None)
+    };
+    let error = encode("nop", site, |_: &str| None).unwrap_err();
+    assert_eq!(error.to_string(), "ARM instruction addresses have 32 bits");
 }
 
 /// Decode shows the address of a literal in brackets.

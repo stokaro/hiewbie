@@ -122,6 +122,9 @@ mod dyld;
 
 #[path = "../../../../tests/fixtures/avr_images.rs"]
 mod avr_images;
+#[path = "../../../../tests/fixtures/coff_objects.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod coff_objects;
 #[path = "../../../../tests/fixtures/gameboy_images.rs"]
 mod gameboy_images;
 #[path = "../../../../tests/fixtures/gba_images.rs"]

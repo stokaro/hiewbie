@@ -325,6 +325,8 @@ pub(crate) struct InstructionSearchMapping {
     pub file: FileRange,
     pub address: VirtualAddress,
     pub executable: bool,
+    /// The address from which the alignment of the instructions counts.
+    pub origin: u64,
 }
 
 impl InstructionSearchMapping {
@@ -337,7 +339,7 @@ impl InstructionSearchMapping {
         let alignment = alignment as u64;
         checked_instruction_spans(mappings).iter().find_map(|span| {
             let address = span.address.get();
-            let padding = (alignment - address % alignment) % alignment;
+            let padding = (alignment - (address - span.origin) % alignment) % alignment;
             (padding < span.file.end - span.file.start)
                 .then(|| VirtualAddress::new(address + padding))
         })
@@ -348,6 +350,7 @@ impl InstructionSearchMapping {
 struct InstructionSearchSpan {
     file: Range<u64>,
     address: VirtualAddress,
+    origin: u64,
 }
 
 fn checked_instruction_spans(mappings: &[InstructionSearchMapping]) -> Vec<InstructionSearchSpan> {
@@ -371,6 +374,7 @@ fn checked_instruction_spans(mappings: &[InstructionSearchMapping]) -> Vec<Instr
                 spans.push(InstructionSearchSpan {
                     file: start..end,
                     address: VirtualAddress::new(overlap.start as u64),
+                    origin: mapping.origin,
                 });
             }
         }
@@ -1121,6 +1125,19 @@ impl InstructionPattern {
             .then(|| VirtualAddress::new(span.address.get() + (offset - span.file.start)))
     }
 
+    /// How far `address`, the one of the byte at `offset`, is from the start
+    /// of an aligned instruction.
+    fn misalignment(&self, offset: u64, address: VirtualAddress) -> u64 {
+        let origin = match self.raw_base {
+            Some(_) => 0,
+            None => self
+                .span_index(offset)
+                .checked_sub(1)
+                .map_or(0, |index| self.spans[index].origin),
+        };
+        address.get().wrapping_sub(origin) % self.profile.mode.alignment() as u64
+    }
+
     /// Return the prefix with a unique, consecutive mapping in both address
     /// domains. Checking endpoints alone can miss an interior gap or alias.
     fn contiguous_len(&self, offset: u64, address: VirtualAddress, limit: usize) -> usize {
@@ -1164,9 +1181,8 @@ impl InstructionPattern {
         let Some(start_address) = self.address_at(candidate) else {
             return Ok(PartMatch::Miss);
         };
-        let alignment = self.profile.mode.alignment() as u64;
         if self.step == InstructionSearchStep::Command
-            && !start_address.get().is_multiple_of(alignment)
+            && self.misalignment(candidate, start_address) != 0
         {
             return Ok(PartMatch::Miss);
         }
@@ -1336,7 +1352,7 @@ impl InstructionPattern {
             return Ok(Some(end));
         }
         let alignment = self.profile.mode.alignment() as u64;
-        let misalignment = address.get() % alignment;
+        let misalignment = self.misalignment(offset, address);
         if misalignment != 0 {
             return Ok(Some(offset + (alignment - misalignment).min(count as u64)));
         }
@@ -1374,7 +1390,7 @@ impl InstructionPattern {
         }
         let alignment = self.profile.mode.alignment() as u64;
         self.address_at(offset).map_or(1, |address| {
-            let misalignment = address.get() % alignment;
+            let misalignment = self.misalignment(offset, address);
             if misalignment == 0 {
                 alignment
             } else {

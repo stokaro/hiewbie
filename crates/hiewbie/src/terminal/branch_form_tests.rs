@@ -1,7 +1,11 @@
 //! Branch rows as licensed HIEW 8.63 writes them on the same bytes: object
 //! files, PE overlays, size prefixes and far addresses.
+use super::coff_objects as coff;
 use super::isa_images as images;
 use super::*;
+
+#[path = "../../../../tests/fixtures/macho_objects.rs"]
+mod macho;
 
 /// The rows from `at` on without the scrollbar, and the way through them.
 fn rows(image: &[u8], at: u64, mode: Option<DecodeMode>, count: usize) -> Vec<String> {
@@ -183,6 +187,104 @@ fn a_call_of_another_file_shows_its_name_without_a_key() {
         assert_eq!(app.editor.cursor().get(), 0x55);
         key(&mut app, KeyCode::Backspace);
         assert_eq!(app.editor.cursor().get(), 0x40);
+    }
+}
+
+/// Object files for AArch64 with `bl` of another file, `bl` of the second
+/// section and `cbz` of the other file, and where their code starts.
+fn aarch64_objects() -> [(&'static str, Vec<u8>, u64); 3] {
+    let code: Vec<u8> = [0x9400_0000_u32, 0x9400_0000, 0xb400_0000, 0xd65f_03c0]
+        .iter()
+        .flat_map(|word| word.to_le_bytes())
+        .collect();
+    let ret = 0xd65f_03c0_u32.to_le_bytes();
+    let entry = |site, kind, symbol| objects::Relocation {
+        section: 0,
+        site,
+        kind,
+        symbol,
+        addend: Some(0),
+    };
+    let symbol = |name, section| objects::Symbol {
+        name,
+        kind: 0x12,
+        other: 0,
+        section,
+        value: 0,
+    };
+    let section = |name, code| objects::Section {
+        name,
+        code,
+        relocated: &[],
+    };
+    let elf = objects::linked_object(
+        objects::Object {
+            machine: 183,
+            wide: true,
+            big: false,
+            flags: 0,
+        },
+        &[section(".text", &code[..]), section(".text.other", &ret)],
+        &[entry(0, 283, 1), entry(4, 283, 2), entry(8, 280, 1)],
+        &[symbol(b"print", 0), symbol(b"other", 2)],
+    );
+    let coff = coff::coff_object(
+        0xaa64,
+        false,
+        &[
+            coff::code_section(b".text", &code, &[(0, 0, 3), (4, 1, 3), (8, 0, 15)]),
+            coff::code_section(b".text$o", &ret, &[]),
+        ],
+        &[
+            coff::external_symbol(b"print", 0, 0),
+            coff::external_symbol(b"other", 2, 0),
+        ],
+    );
+    let macho = macho::macho_object(
+        0x0100_000c,
+        [&code, &ret],
+        [&[[4, 0x2d00_0001], [0, 0x2d00_0000]], &[]],
+        &[(b"print", 0x01, 0, 0), (b"other", 0x0f, 2, 16)],
+    );
+    [
+        ("elf", elf, 0x40),
+        ("coff", coff, coff::first_section(false, 2)),
+        ("macho", macho, 32 + 72 + 2 * 80 + 24),
+    ]
+}
+
+#[test]
+fn an_aarch64_call_of_another_file_shows_its_name() {
+    for (format, image, start) in aarch64_objects() {
+        let mut app = decode(&image, start, None);
+        let operands = |app: &mut Ui<MemorySource>, count| -> Vec<String> {
+            shown(app, count)
+                .iter()
+                .map(|row| row.split_whitespace().skip(2).collect::<Vec<_>>().join(" "))
+                .collect()
+        };
+        let rows = operands(&mut app, 2);
+        assert_eq!(rows[0], "bl print", "{format}");
+        assert!(rows[1].ends_with(" --↓1"), "{format} {rows:?}");
+        if format != "macho" {
+            assert_eq!(operands(&mut app, 3)[2], "cbz x0, print", "{format}");
+        }
+        // A name from Shift+F12 stands in the branch too.
+        let cursor = app.editor.cursor();
+        key(&mut app, KeyCode::Char('1'));
+        let _ = app.key(KeyEvent::new(KeyCode::F(12), KeyModifiers::SHIFT));
+        for letter in "mine".chars() {
+            key(&mut app, KeyCode::Char(letter));
+        }
+        key(&mut app, KeyCode::Enter);
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(app.editor.cursor(), cursor);
+        assert_eq!(operands(&mut app, 2)[1], "bl mine --↓1", "{format}");
+        // Alt+F11 shows the number, and then the row has its mark.
+        let _ = app.key(KeyEvent::new(KeyCode::F(11), KeyModifiers::ALT));
+        let rows = operands(&mut app, 1);
+        assert!(rows[0].starts_with("bl 0x"), "{format} {rows:?}");
+        assert!(rows[0].ends_with(" --X"), "{format} {rows:?}");
     }
 }
 

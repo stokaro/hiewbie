@@ -192,7 +192,9 @@ impl<S: ByteSource> Editor<S> {
                     || assembly::supports(*mode, self.decode_context().endian)
             })
             .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
-        if self.cursor.get() >= self.document.len() || !self.analysis.address_at(self.cursor)?.1 {
+        if self.cursor.get() >= self.document.len()
+            || self.analysis.assembly_address(self.cursor)?.is_none()
+        {
             return Err(Error::Unavailable(
                 "Current instruction has no file-backed address",
             ));
@@ -209,7 +211,7 @@ impl<S: ByteSource> Editor<S> {
             .analysis
             .rows(&mut self.document, self.cursor, 1, false, false, None)?
             .pop()
-            .filter(|row| row.mapped)
+            .filter(|row| row.mapped || self.analysis.shows_object_file())
             .ok_or(Error::Unavailable(
                 "Current instruction has no file-backed address",
             ))?;
@@ -230,36 +232,26 @@ impl<S: ByteSource> Editor<S> {
 
     /// List Code patch candidates, including a qualified exact encoding of the unchanged prefill.
     pub fn assemble_patch_candidates(&mut self, source: &str) -> Result<Vec<Vec<u8>>, Error> {
-        let (mode, instruction) = self.assembly_site()?;
-        self.patch_candidates_at_site(source, mode, &instruction)
+        let (_, instruction) = self.assembly_site()?;
+        self.patch_candidates_at_site(source, &instruction)
     }
 
     fn patch_candidates_at_site(
         &mut self,
         source: &str,
-        mode: DecodeMode,
         instruction: &DecodedInstruction,
     ) -> Result<Vec<Vec<u8>>, Error> {
         let candidates = self.assemble_at_cursor(source);
-        // The unchanged text also stands for the stored bytes. Several ARM
-        // words can have the same text, and the stored one comes first, as for
-        // the decoder of a plugin, whose assembler may prefer others. An x86
-        // row does not show a prefix without effect or name every operand of an
-        // instruction, and the stored bytes follow the ordinary encodings.
-        if instruction.status != DecodeStatus::Decoded || source != instruction.text {
+        // The unchanged text stands for the stored bytes. They come first,
+        // because the text does not name every prefix and form, so the first
+        // encoding of the assembler can be another instruction.
+        if instruction.status != DecodeStatus::Decoded || source.trim() != instruction.text {
             return candidates;
         }
         let stored = instruction.bytes().to_vec();
         let mut candidates = candidates.unwrap_or_default();
-        if matches!(
-            mode,
-            DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Contributed(_)
-        ) {
-            candidates.retain(|encoding| *encoding != stored);
-            candidates.insert(0, stored);
-        } else if !candidates.contains(&stored) {
-            candidates.push(stored);
-        }
+        candidates.retain(|encoding| *encoding != stored);
+        candidates.insert(0, stored);
         Ok(candidates)
     }
 
@@ -274,7 +266,7 @@ impl<S: ByteSource> Editor<S> {
     ) -> Result<AssemblyPatch, Error> {
         let (mode, instruction) = self.assembly_site()?;
         let bytes = self
-            .patch_candidates_at_site(source, mode, &instruction)?
+            .patch_candidates_at_site(source, &instruction)?
             .into_iter()
             .nth(candidate)
             .ok_or_else(|| analysis_error("No such assembly candidate"))?;
@@ -503,6 +495,15 @@ impl<S: ByteSource> Editor<S> {
 
         let disjoint =
             || analysis_error("Assembly span lacks a contiguous, unambiguous virtual mapping");
+        if self.analysis.shows_object_file() {
+            // The next section can start directly behind this one.
+            let crosses = |file: std::ops::Range<u64>| file.contains(&start) && end > file.end;
+            return if address != start || self.analysis.object_code().any(crosses) {
+                Err(disjoint())
+            } else {
+                Ok(())
+            };
+        }
         let Some(image) = &self.analysis.executable else {
             // A map of an extension can bank, mirror or reorder, so each byte
             // of the span needs the address that follows from the first.
@@ -622,28 +623,7 @@ fn assembly_source(
         Some(view) => row.file_offset_operands(view, base).into_owned(),
         None => row.instruction.text.clone(),
     };
-    if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
-        return assembly::arm_source_text(&text);
-    }
-    if mode == DecodeMode::Aarch64 {
-        // These rendered operands use decimal, while assembly defaults to hexadecimal.
-        if let Some((hint, operands)) = text
-            .strip_prefix("rprfm #")
-            .and_then(|text| text.split_once(','))
-            && hint.parse::<u8>().is_ok()
-        {
-            return format!("rprfm #{hint}t,{operands}");
-        }
-        if matches!(
-            text.split_ascii_whitespace().next(),
-            Some("smax" | "smin" | "umax" | "umin" | "msr")
-        ) && let Some((registers, immediate)) = text.rsplit_once(", #")
-            && immediate.parse::<i16>().is_ok()
-        {
-            return format!("{registers}, #{immediate}t");
-        }
-    }
-    text
+    assembly::arm_source_text(&text, mode)
 }
 
 #[cfg(test)]

@@ -936,9 +936,14 @@ editor state without applying the draft. The browser download remains a separate
 ### Decode assembler
 
 In Decode, press F3 to enter edit mode, then Tab, F2, or Enter. The input is seeded
-from the current instruction, in the text of its row. Enter on the unchanged
-text always keeps the stored bytes. F4 toggles CommandSelect. With CommandSelect
-off, Enter accepts the default encoding. With CommandSelect on,
+from the current instruction, in the text of its row. Two kinds of numbers
+differ from the row, so that the assembler reads the value of the instruction:
+an x86 constant that the processor extends with its sign is negative, as in
+`and rsp,-010`, and the decimal shift counts of ARM code end with `t`, as in
+`lsl #12t`.
+Enter on the unchanged text always keeps the stored bytes
+([H20-06](ux-deviations.md#h20-06), [H20-07](ux-deviations.md#h20-07)). F4
+toggles CommandSelect. With CommandSelect off, Enter accepts the default encoding. With CommandSelect on,
 Enter opens a list when multiple encodings are available. Move through the
 list to inspect each candidate and press Enter to accept it. After acceptance
 the editor advances by the bytes written and seeds the next instruction when
@@ -982,9 +987,22 @@ field. Its manual has the syntax. The field has the text of the row without its
 comment, and a red window shows the reason when the plugin refuses the text. The
 editor has the decoder of the plugin read each encoding back before it offers it.
 A plain destination of a jump, call or branch means the same as for the built-in
-assemblers above, a file offset in Edit.
+assemblers above, a file offset in Edit. Over a relocation of an object file
+such a destination is refused, because the plugin does not know the relocation.
 Instruction search does not use the assembler of an extension
 ([assembler point](adr/0015-extension-contribution-points.md#assembler)).
+
+The assembler, Alt+F2 and the instruction search also work in the code sections
+of an ELF or COFF object file, where file offsets are the addresses. The
+alignment of ARM and AArch64 instructions counts from the start of the section.
+A linker adds the address of a symbol to the bytes of a relocated branch, so a
+branch over such bytes gets the distance that leads to the typed address after
+linking. When no distance does, the assembler refuses the branch with a reason,
+for example `The linker sets the target of this branch: print`. That is so for a
+call of another file and for a table that holds the whole distance, as in ELF
+files for x86-64. An unchanged target stays possible, as when `call` becomes
+`jmp`. The relocation stays in the file. An instruction other than a branch over
+the same bytes is written as it is, and the linker changes it later.
 
 In x86 input, `mov eax,"sign"` writes `B8 6E 67 69 73`. Use single quotes
 to keep the earlier hiewbie byte order `B8 73 69 67 6E`. SAL and SHL also

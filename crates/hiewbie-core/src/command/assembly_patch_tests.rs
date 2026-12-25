@@ -1,5 +1,7 @@
+use std::collections::BTreeSet;
+
 use crate::formats::{Endian, VirtualAddress};
-use crate::instructions::DecodeMode;
+use crate::instructions::{DecodeMode, DecodeStatus, DecodedInstruction, decode_one};
 use crate::{
     AssemblyPadding, AssemblySpan, Command, CommandScript, Document, Editor, Error, FileOffset,
     MemorySource, ViewMode,
@@ -122,14 +124,11 @@ fn mapped_vex_reassembly_can_retain_the_original_prefix_and_rip_displacement() {
     assert_eq!(mode, DecodeMode::X86_64);
     assert_eq!(decoded.address, VirtualAddress::new(0x140001000));
     let encodings = editor.assemble_at_cursor(&decoded.text).unwrap();
-    let original_index = encodings
-        .iter()
-        .position(|candidate| candidate == &original)
-        .unwrap();
+    assert!(encodings.iter().any(|candidate| candidate == &original));
     let patch = editor
         .preview_assembly_patch(
             &decoded.text,
-            original_index,
+            0,
             AssemblySpan::CurrentInstruction,
             AssemblyPadding::Preserve,
         )
@@ -280,8 +279,8 @@ fn x86_code_patch_can_retain_the_stored_ignored_vex_length_bit() {
                 ordinary
             );
             let patch_choices = editor.assemble_patch_candidates(&source).unwrap();
-            assert_eq!(&patch_choices[..ordinary.len()], ordinary);
-            assert_eq!(&patch_choices[ordinary.len()..], [stored]);
+            assert_eq!(patch_choices[0], stored);
+            assert_eq!(&patch_choices[1..], ordinary);
             assert_eq!(
                 editor.assemble_patch_candidates(&changed).unwrap(),
                 editor.assemble_at_cursor(&changed).unwrap()
@@ -290,7 +289,7 @@ fn x86_code_patch_can_retain_the_stored_ignored_vex_length_bit() {
             let patch = editor
                 .preview_assembly_patch(
                     &source,
-                    ordinary.len(),
+                    0,
                     AssemblySpan::CurrentInstruction,
                     AssemblyPadding::Preserve,
                 )
@@ -365,14 +364,11 @@ fn hiew_decode_seeds_comparison_predicates_and_mask_destination_width() {
         let words: Vec<_> = seeded.text.split_whitespace().collect();
         assert_eq!(words.join(" "), source);
         let candidates = editor.assemble_at_cursor(&seeded.text).unwrap();
-        let choice = candidates
-            .iter()
-            .position(|candidate| candidate == bytes)
-            .unwrap();
+        assert!(candidates.iter().any(|candidate| candidate == bytes));
         let patch = editor
             .preview_assembly_patch(
                 &seeded.text,
-                choice,
+                0,
                 AssemblySpan::CurrentInstruction,
                 AssemblyPadding::Preserve,
             )
@@ -552,14 +548,14 @@ fn aarch64_advanced_simd_assembly_seeds_round_trip_from_decode() {
         ([0x1f, 0xfc, 0x02, 0x0f], "fmov v31.4h, #0.125"),
         ([0x20, 0x6a, 0x21, 0x4e], "fcvtn2 v0.8h, v17.4s"),
         ([0x20, 0x42, 0x63, 0x1e], "bfcvt h0, s17"),
-        ([0x00, 0xd4, 0x04, 0x0f], "movi v0.2s, #0x80, msl #16"),
+        ([0x00, 0xd4, 0x04, 0x0f], "movi v0.2s, #0x80, msl #16t"),
         ([0x1f, 0x8c, 0x50, 0xce], "sm3tt2b v31.4s, v0.4s, v16.s[0]"),
         (
             [0x1c, 0xee, 0x37, 0x45],
             "aesdimc { z28.b - z31.b }, { z28.b - z31.b }, z16.q[2]",
         ),
         ([0x1f, 0xe4, 0xf0, 0x64], "fmmla z31.d, z0.d, z16.d"),
-        ([0xe0, 0x37, 0xa0, 0x04], "xar z0.d, z0.d, z31.d, #64"),
+        ([0xe0, 0x37, 0xa0, 0x04], "xar z0.d, z0.d, z31.d, #64t"),
         ([0xa3, 0x3b, 0x79, 0x4f], "sqdmlal2 v3.4s, v29.8h, v9.h[7]"),
         ([0xa3, 0x9b, 0x69, 0x0f], "fdot v3.2s, v29.4h, v9.2h[3]"),
         (
@@ -1103,7 +1099,7 @@ fn the_text_of_every_instruction_gives_its_stored_bytes() {
         let data = instruction_samples();
         let mut editor = raw(&data, mode, false).with_hiew_x86_decode();
         editor.dispatch(Command::BeginEdit).unwrap();
-        let mut decoded = 0;
+        let (mut decoded, mut constants) = (0, 0);
         for at in (0..data.len()).step_by(SAMPLE) {
             editor
                 .dispatch(Command::Goto(FileOffset::new(at as u64)))
@@ -1114,16 +1110,160 @@ fn the_text_of_every_instruction_gives_its_stored_bytes() {
             }
             decoded += 1;
             assert!(!site.text.contains(" short "), "{mode} {}", site.text);
-            let choices = editor.assemble_patch_candidates(&site.text);
-            assert!(
-                choices.is_ok_and(|choices| choices.iter().any(|bytes| bytes == site.bytes())),
-                "{mode} {:02X?} {}",
+            let choices = editor.assemble_patch_candidates(&site.text).unwrap();
+            assert_eq!(choices[0], site.bytes(), "{mode} {}", site.text);
+            // The assembler reads the constant as the processor does.
+            let operand = |bytes: &[u8]| {
+                decode_one(bytes, site.address, mode, Endian::Little)
+                    .filter(|instruction| instruction.status == DecodeStatus::Decoded)
+                    .map(|instruction| last_operand(&instruction).to_owned())
+            };
+            // The text of these does not show the size of the operand.
+            let unsized_text = ["push ", "call ", "j", "loop", "xbegin "]
+                .iter()
+                .any(|name| site.text.starts_with(name));
+            if site.x86_immediate_bytes != 0
+                && !unsized_text
+                && let Some(stored) = operand(site.bytes())
+                && let Ok(encodings) = editor.assemble_at_cursor(&site.text)
+            {
+                constants += 1;
+                assert!(
+                    encodings
+                        .iter()
+                        .any(|bytes| operand(bytes).as_ref() == Some(&stored)),
+                    "{mode} {:02X?} {} {:02X?}",
+                    site.bytes(),
+                    site.text,
+                    encodings
+                );
+            }
+        }
+        assert!(decoded > 5000, "{mode} {decoded}");
+        assert!(constants > 500, "{mode} {constants}");
+    }
+}
+
+fn last_operand(instruction: &DecodedInstruction) -> &str {
+    let text = instruction.text.as_str();
+    text.rsplit([',', ' ']).next().unwrap_or(text)
+}
+
+macro_rules! aarch64_fixtures {
+    ($($name:literal)*) => {
+        &[$(include_str!(concat!("../../../../tests/fixtures/aarch64-", $name, ".tsv"))),*]
+    };
+}
+
+/// The fixtures of every group of AArch64 instructions. They are part of the
+/// binary, because the tests also run on systems without the source.
+const AARCH64_FIXTURES: &[&str] = aarch64_fixtures! {
+    "advsimd-arrangements"
+    "advsimd-immediates"
+    "advsimd-multiply"
+    "advsimd-structures"
+    "assembly"
+    "baseline-fields"
+    "cmpbr"
+    "control-fields"
+    "crypto"
+    "decode"
+    "fp-fields"
+    "fp8-conversions"
+    "lsui-atomics"
+    "lsui-pairs"
+    "matrix-multiply"
+    "memory-constraints"
+    "mops"
+    "mte"
+    "ordered-memory"
+    "pauth"
+    "pc-relative"
+    "pmu-gic"
+    "pstate"
+    "register-fields"
+    "sme"
+    "sme-lookup"
+    "sve-compare-reduce"
+    "sve-complex-add"
+    "sve-contiguous"
+    "sve-control"
+    "sve-count"
+    "sve-data-movement"
+    "sve-float"
+    "sve-fp-vector-multiply"
+    "sve-gather-scatter"
+    "sve-immediate-arithmetic"
+    "sve-indexed"
+    "sve-logical-address"
+    "sve-permute"
+    "sve-predicate"
+    "sve-predicate-flow"
+    "sve-prefetch-non-temporal"
+    "sve-shift"
+    "sve-structure-replicate"
+    "sve-vector-multiply"
+    "sve2-bitwise"
+    "sve2-widening"
+    "sys"
+    "sysinstr128"
+    "sysreg128"
+    "system"
+    "vector-lookup-and-match"
+};
+
+/// The words in the AArch64 fixtures.
+fn aarch64_samples() -> Vec<u8> {
+    let mut words = BTreeSet::new();
+    for text in AARCH64_FIXTURES {
+        for part in text.split(|letter: char| !letter.is_ascii_alphanumeric()) {
+            if part.len() == 8
+                && let Ok(word) = u32::from_str_radix(part, 16)
+            {
+                words.extend([word, word.swap_bytes()]);
+            }
+        }
+    }
+    words.into_iter().flat_map(u32::to_le_bytes).collect()
+}
+
+#[test]
+fn the_text_of_every_aarch64_instruction_keeps_its_numbers() {
+    let data = aarch64_samples();
+    let mut editor = raw(&data, DecodeMode::Aarch64, false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let mut assembled = 0;
+    for at in (0..data.len()).step_by(4) {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(at as u64)))
+            .unwrap();
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        let (_, site) = editor.assembly_site().unwrap();
+        if site.text.is_empty() {
+            continue;
+        }
+        let choices = editor.assemble_patch_candidates(&site.text).unwrap();
+        assert_eq!(choices[0], site.bytes(), "{}", site.text);
+        // The assembler does not know every instruction of Decode.
+        if let Ok(encodings) = editor.assemble_at_cursor(&site.text) {
+            assembled += 1;
+            let written = decode_one(
+                &encodings[0],
+                site.address,
+                DecodeMode::Aarch64,
+                Endian::Little,
+            )
+            .unwrap();
+            assert_eq!(
+                written.text,
+                row.text,
+                "{:02X?} {}",
                 site.bytes(),
                 site.text
             );
         }
-        assert!(decoded > 5000, "{mode} {decoded}");
     }
+    assert!(assembled > 13_000, "{assembled}");
 }
 
 #[test]

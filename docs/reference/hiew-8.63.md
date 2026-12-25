@@ -978,7 +978,7 @@ Enter, and F2.
 Registered Windows runs on 2026-12-24 used generated PE files and a 16-byte raw
 file. The assembler field had the text of the row without its comment, for
 example `jz           000000212`, `jmps`, or `add          edi,[rcx][-000000010]`.
-Enter on that text kept the bytes. With CommandSelect on, the list for a `7410`
+Enter on these texts kept the bytes. With CommandSelect on, the list for a `7410`
 offered `7410` and `0F840C000000`. The six-byte choice overwrote the next four
 bytes without a question, and the cursor moved six bytes. At the end of the
 raw file, a four-byte choice over the last two bytes and F9 changed the length
@@ -995,6 +995,28 @@ code gave `8B0D3A0E4000`, and `[.401040]` was refused. In the PE32 file
 `mov eax,[230]` gave `A130020000` and the row `[000000230]`, and both
 `[401030]` and `[.401030]` gave `A130104000`. A branch to a number outside the
 file, `jmp 401030`, gave `E92B0E4000` and the row `jmp 000401030`.
+
+Registered Windows runs on 2026-12-25 at 100×35 pressed F3, F2 and Enter on the
+unchanged text of the field in raw files. The field shows a sign-extended byte as
+it is stored and reads it back as a positive number, so these instructions
+changed:
+
+| Mode | Stored bytes | Text of the field | Bytes after Enter |
+| --- | --- | --- | --- |
+| x86-32 | `83 E4 F0` | `and esp,0F0` | `81 E4 F0 00 00 00` |
+| x86-64 | `48 83 E4 F0` | `and rsp,0F0` | `48 81 E4 F0 00 00 00` |
+| x86-32 | `6A F0` | `push 0F0` | `68 F0 00 00 00` |
+| x86-64 | `66 83 C0 F0` | `add ax,0F0` | `66 05 F0 00` |
+| x86-64 | `0F 1F 44 00 00` | `nop [rax][rax][0]` | `0F 19 44 00 00` |
+| x86-64 | `F3 0F 1E FA` | `nop edx` | `0F 19 C2`, and `FA` stayed |
+| x86-64 | `F2 E8 00 01 00 00` | the call without its prefix | `E8 01 01 00 00`, and one byte stayed |
+
+`CC`, `66 41 BC 01 00` and `48 C7 C0 F0 FF FF FF` stayed as they were. A typed
+negative number gave the short form: `push -10` gave `6A F0`, and
+`and rbx,-10` gave `48 83 E3 F0`. `and ebx,0F0` gave `81 E3 F0 00 00 00`, and
+`cmp rbx,0FFFFF000` gave `48 81 FB 00 F0 FF FF`. `int 3` gave `CC`. HIEW refused
+`imul edx,064` with `Incorrect number of arguments` and took `imul edx,edx,064`.
+`fisttp [ebp][024]` gave `DF 4D 24`.
 
 <a id="operands-beside-file-offsets"></a>
 A registered Windows run on 2026-12-23 at 80×25 opened Decode edit in a generated
