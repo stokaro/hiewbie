@@ -39,6 +39,10 @@ pub const MAX_CONTRIBUTED_TEXT_CHARS: usize = 80;
 pub const MAX_OPERAND_SPANS: usize = 16;
 /// The most static targets of one instruction.
 pub const MAX_STATIC_TARGETS: usize = 8;
+/// The most encodings that an assembler offers for one instruction.
+pub const MAX_ASSEMBLY_CANDIDATES: usize = 8;
+/// The most characters of the reason for which an assembler refuses text.
+pub const MAX_ASSEMBLY_REASON_CHARS: usize = 200;
 /// The narrowest and the widest address a decoder may declare, in bits.
 pub const MIN_ADDRESS_BITS: u8 = 8;
 pub const MAX_ADDRESS_BITS: u8 = 64;
@@ -726,10 +730,41 @@ pub struct DecodeRequest<'a> {
     pub records: Option<super::RecordWindow<'a>>,
 }
 
-/// Decoders of the loaded plugins. A frontend implements this over the
-/// plugin runtime and gives it to the editor with
-/// [`crate::Editor::set_decoders`]. An error stops the plugin for the
-/// document; its bytes stay unchanged.
+/// One call of an assembler: the bytes of the instruction `source` at
+/// `address`.
+#[derive(Clone, Copy, Debug)]
+pub struct AssembleRequest<'a> {
+    pub architecture: &'a ContributedArchitecture,
+    /// Index into [`ContributedArchitecture::profiles`], or `None` for the
+    /// decoder's default.
+    pub profile: Option<usize>,
+    pub address: VirtualAddress,
+    /// Byte order of the file or the one the user chose.
+    pub endian: Endian,
+    /// One instruction in printable ASCII, 1 to 256 bytes.
+    pub source: &'a str,
+    /// The address that the number of [`AssemblyReply::Number`] stands for,
+    /// in the second call for one instruction.
+    pub destination: Option<i64>,
+}
+
+/// What an assembler answers for one instruction.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AssemblyReply {
+    /// Encodings, the preferred one first. The caller checks them with
+    /// [`check_candidates`].
+    Candidates(Vec<Vec<u8>>),
+    /// Why the text is not an instruction, which the user reads.
+    Refused(String),
+    /// The destination is this plain number. It means what the number means in
+    /// the rows of the view, so the editor passes its address in a second call.
+    Number(i64),
+}
+
+/// Decoders of the loaded plugins, and the assemblers of those that declare
+/// one. A frontend implements this over the plugin runtime and gives it to the
+/// editor with [`crate::Editor::set_decoders`]. An error of [`Self::decode`]
+/// stops the plugin for the document; its bytes stay unchanged.
 pub trait Decoders: Send + Sync {
     /// The architectures of the loaded plugins.
     fn architectures(&self) -> &[ContributedArchitecture];
@@ -746,6 +781,18 @@ pub trait Decoders: Send + Sync {
     ) -> Result<ProfileChoice, String> {
         let _ = (architecture, facts);
         Ok(ProfileChoice::Declared)
+    }
+
+    /// Whether the plugin of the architecture declares an assembler.
+    fn assembles(&self, _architecture: &ContributedArchitecture) -> bool {
+        false
+    }
+
+    /// Run one call of the assembler. An error is a fault of the plugin, such
+    /// as a trap, a limit or a bad reply. The analysis then stops the
+    /// assembler of the plugin for the document, and not its decoder.
+    fn assemble(&self, request: &AssembleRequest<'_>) -> Result<AssemblyReply, String> {
+        Err(format!("{} has no assembler", request.architecture.name))
     }
 
     /// Give the plugin the file for a decoder with a `config=` line. An error
@@ -787,6 +834,35 @@ pub(crate) fn decoded(
 /// Whether a character may appear in instruction text.
 pub(super) fn printable(character: char) -> bool {
     crate::extensions::is_printable(character)
+}
+
+/// Check the form of an assembler's encodings against the declaration of the
+/// architecture. The analysis then has the decoder read each one back.
+pub fn check_candidates(
+    architecture: &ContributedArchitecture,
+    candidates: &[Vec<u8>],
+) -> Result<(), &'static str> {
+    if candidates.is_empty() {
+        return Err("the reply has no candidate");
+    }
+    if candidates.len() > MAX_ASSEMBLY_CANDIDATES {
+        return Err("the reply has more than 8 candidates");
+    }
+    // An edit of one instruction holds at most the longest built-in one.
+    let longest = usize::from(architecture.longest).min(super::MAX_INSTRUCTION_BYTES);
+    let alignment = usize::from(architecture.alignment.max(1));
+    for (index, candidate) in candidates.iter().enumerate() {
+        if !(1..=longest).contains(&candidate.len()) {
+            return Err("a candidate is empty or longer than the declared longest instruction");
+        }
+        if !candidate.len().is_multiple_of(alignment) {
+            return Err("a candidate is not a multiple of the alignment");
+        }
+        if candidates[..index].contains(candidate) {
+            return Err("two candidates are equal");
+        }
+    }
+    Ok(())
 }
 
 /// Check a decoder's reply against its request and declaration. Each rule of
@@ -1071,6 +1147,34 @@ mod tests {
             name
         );
         assert!(serde_json::from_str::<ContributedName>("\"x86\"").is_err());
+    }
+
+    #[test]
+    fn candidates_are_checked_against_the_declaration() {
+        let mut architecture = architecture();
+        architecture.longest = 4;
+        let check = |candidates: &[&[u8]]| {
+            let candidates: Vec<Vec<u8>> = candidates.iter().map(|bytes| bytes.to_vec()).collect();
+            check_candidates(&architecture, &candidates)
+        };
+        assert_eq!(check(&[&[1, 2], &[1, 2, 3, 4]]), Ok(()));
+        for (candidates, expected) in [
+            (&[][..], "no candidate"),
+            (&[&[1, 2][..]; 9][..], "more than 8"),
+            (&[&[][..]][..], "empty or longer"),
+            (&[&[0; 6][..]][..], "empty or longer"),
+            (&[&[1, 2, 3][..]][..], "not a multiple of the alignment"),
+            (&[&[1, 2][..], &[1, 2][..]][..], "two candidates are equal"),
+        ] {
+            assert!(
+                check(candidates).is_err_and(|problem| problem.contains(expected)),
+                "{expected}"
+            );
+        }
+        // A declaration may allow more bytes than one edit of an instruction.
+        architecture.longest = 32;
+        let long = vec![vec![0; 16]];
+        assert!(check_candidates(&architecture, &long).is_err());
     }
 
     #[test]

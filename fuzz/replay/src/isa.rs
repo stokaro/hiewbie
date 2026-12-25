@@ -7,6 +7,8 @@ use crate::word;
 
 #[path = "../../../plugins/alpha/src/decode.rs"]
 mod alpha;
+#[path = "../../../plugins/avr/src/decode.rs"]
+mod avr;
 #[path = "../../../plugins/ebc/src/decode.rs"]
 mod ebc;
 #[path = "../../../plugins/ebpf/src/decode.rs"]
@@ -58,7 +60,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 29] = [
+const DECODERS: [Decoder; 30] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -236,6 +238,12 @@ const DECODERS: [Decoder; 29] = [
         profile: |_, _, _, _| -1,
         longest: 6,
         profiles: 8,
+    },
+    Decoder {
+        decode: avr::decode,
+        profile: avr::profile,
+        longest: 4,
+        profiles: 2,
     },
 ];
 

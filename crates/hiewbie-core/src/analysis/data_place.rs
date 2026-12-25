@@ -6,7 +6,7 @@ use std::ops::Range;
 use super::{CodeRow, LoaderOperand};
 use crate::address_map::{AddressMap, Resolved};
 use crate::formats::{Executable, VirtualAddress};
-use crate::instructions::{AddressOperand, DecodeMode};
+use crate::instructions::{AddressOperand, DecodeMode, OperandRole};
 use crate::{DisplayBase, FileOffset};
 
 /// Where the file keeps what an operand addresses.
@@ -155,6 +155,30 @@ impl CodeRow {
             }
             None => text.into(),
         }
+    }
+
+    /// The text of a plugin row for a view with file offsets: every address
+    /// operand as the row shows it, also one that has no key.
+    pub(crate) fn extension_operands(&self, view: OffsetView<'_>, base: DisplayBase) -> String {
+        let instruction = &self.instruction;
+        if instruction.operand_spans.is_empty() {
+            return self.file_offset_operands(view, base).into_owned();
+        }
+        let mut text = instruction.text.clone();
+        // From the end, so that the places of the earlier spans stay.
+        for span in instruction.operand_spans.iter().rev() {
+            if span.role != OperandRole::Address {
+                continue;
+            }
+            let Some(written) = instruction.text.get(span.start..span.end) else {
+                continue;
+            };
+            if let Some(address) = written_address(written) {
+                let place = self.address_place(view, VirtualAddress::new(address));
+                text.replace_range(span.start..span.end, &place.text(written, base));
+            }
+        }
+        text
     }
 
     /// The plain text of the row. A branch to another file has the name of its
