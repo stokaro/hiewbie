@@ -42,7 +42,7 @@ pub fn reply(source: &mut dyn Source, selected: Option<u64>) -> String {
         let _ = writeln!(out, "S {SLOT} ROM {count}");
         for bank in 0..count {
             if let Some(part) = cartridge.bank(bank) {
-                let note = if cartridge.mapper.reaches(bank) {
+                let note = if cartridge.reaches(bank) {
                     ""
                 } else {
                     ", never at 4000h"
