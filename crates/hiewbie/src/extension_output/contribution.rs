@@ -57,6 +57,8 @@ pub(crate) const MAX_COUNT: usize = 1024;
 pub(crate) enum Point {
     /// `decoder[:ID]`: the decoder of a `decoder=` line.
     Decoder(Option<String>),
+    /// `assembler[:ID]`: the assembler for a `decoder=` line.
+    Assembler(Option<String>),
     /// `address-map[:ID]`: the space of the `address-space=` line.
     AddressMap(Option<String>),
     /// `format-view`: the screens of F8.
@@ -80,6 +82,7 @@ impl Point {
         };
         match point {
             "decoder" => local(id).map(Self::Decoder),
+            "assembler" => local(id).map(Self::Assembler),
             "address-map" => local(id).map(Self::AddressMap),
             "pixels" => local(id).map(Self::Pixels),
             "format-view" if id.is_none() => Ok(Self::FormatView),
@@ -88,15 +91,17 @@ impl Point {
                     .into(),
             ),
             _ => Err(format!(
-                "--contribution needs decoder, address-map, format-view or pixels; {} is none of them",
+                "--contribution needs decoder, address-map, format-view, pixels or assembler; \
+                 {} is none of them",
                 escaped_text(point)
             )),
         }
     }
 
-    const fn kind(&self) -> ContributionPoint {
+    pub(crate) const fn kind(&self) -> ContributionPoint {
         match self {
             Self::Decoder(_) => ContributionPoint::Decoder,
+            Self::Assembler(_) => ContributionPoint::Assembler,
             Self::AddressMap(_) => ContributionPoint::AddressMap,
             Self::FormatView => ContributionPoint::FormatView,
             Self::Pixels(_) => ContributionPoint::Pixels,
@@ -120,6 +125,17 @@ impl Point {
                 "--cpu",
                 "--endian",
                 "--extension-argument",
+            ],
+            Self::Assembler(_) => &[
+                "--offset",
+                "--entry",
+                "--end",
+                "--address",
+                "--raw",
+                "--base",
+                "--arch",
+                "--cpu",
+                "--endian",
             ],
             Self::AddressMap(_) => &["--offset", "--address", "--bank"],
             Self::FormatView => &[
@@ -182,6 +198,8 @@ pub(crate) struct Contribution {
     pub(crate) architecture: Option<ContributedName>,
     /// `--cpu PLUGIN.DECODER.PROFILE`.
     pub(crate) profile: Option<ContributedName>,
+    /// `--assemble TEXT`, for the assembler.
+    pub(crate) assemble: Option<String>,
 }
 
 impl Contribution {
@@ -196,6 +214,7 @@ impl Contribution {
             keys: Vec::new(),
             architecture: None,
             profile: None,
+            assemble: None,
         }
     }
 }
@@ -264,6 +283,13 @@ pub(crate) fn run(
             editor,
             &module,
             (id.as_deref(), &request.arguments),
+            contribution,
+            startup,
+        )?),
+        Point::Assembler(id) => Records::Assembler(assemble(
+            editor,
+            &module,
+            id.as_deref(),
             contribution,
             startup,
         )?),
@@ -427,6 +453,7 @@ struct Output<'a> {
 #[serde(untagged)]
 enum Records {
     Decoder(DecoderRecords),
+    Assembler(AssemblerRecords),
     AddressMap(MapRecords),
     FormatView(ScreenRecords),
     Pixels(PixelRecords),
@@ -476,6 +503,21 @@ struct DecoderRecords {
     profile_title: Option<String>,
     #[serde(skip)]
     longest: u8,
+}
+
+#[derive(Serialize)]
+struct AssemblerRecords {
+    contribution: PointRow,
+    /// `<plugin>.<decoder>.<profile>`, or `None` for the decoder's default.
+    profile: Option<String>,
+    /// The file's header selected the profile.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    profile_from_header: bool,
+    address_bits: u8,
+    offset: String,
+    address: String,
+    /// Each encoding in hexadecimal, the preferred one first.
+    candidates: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -593,7 +635,7 @@ impl End {
 fn architecture<'a>(
     plugin: &'a Plugin,
     manifest: &AnalysisManifest,
-    id: Option<&str>,
+    (point, id): (&str, Option<&str>),
     named: Option<ContributedName>,
     profile: Option<ContributedName>,
     claimed: Option<ContributedName>,
@@ -621,7 +663,7 @@ fn architecture<'a>(
         }
         if id.is_some_and(|id| id != named.local()) {
             return Err(format!(
-                "--contribution decoder:{} and --arch {named} name different decoders",
+                "--contribution {point}:{} and --arch {named} name different decoders",
                 id.unwrap_or_default()
             ));
         }
@@ -644,7 +686,7 @@ fn architecture<'a>(
         None => match declared {
             [only] => Ok(only),
             _ => Err(format!(
-                "{} declares the decoders {}; name one with --contribution decoder:ID",
+                "{} declares the decoders {}; name one with --contribution {point}:ID",
                 manifest.name,
                 list()
             )),
@@ -652,16 +694,15 @@ fn architecture<'a>(
     }
 }
 
-/// Decode from the position of the options, as one run of consecutive
-/// addresses.
-fn decode(
+/// The decoder that the options name, with the module's decoders given to
+/// the editor as when the module is loaded, and the decoder that claims the
+/// file.
+fn choose_decoder<'a>(
     editor: &mut Editor<FileSource>,
-    module: &Module<'_>,
-    (id, arguments): (Option<&str>, &[(String, String)]),
+    module: &Module<'a>,
+    id: Option<&str>,
     contribution: &Contribution,
-    startup: &FileStartup,
-) -> Result<DecoderRecords, String> {
-    let manifest = module.manifest;
+) -> Result<(&'a ContributedArchitecture, Option<ContributedName>), String> {
     // The header of the file selects the decoder and its profile as when the
     // module is loaded in the editor.
     let decoders = PluginDecoders::new([Arc::clone(module.plugin)], monotonic)
@@ -671,13 +712,22 @@ fn decode(
     let claimed = editor.machine_decoder().map(|claimed| claimed.name);
     let architecture = architecture(
         module.plugin,
-        manifest,
-        id,
+        module.manifest,
+        (contribution.point.kind().name(), id),
         contribution.architecture,
         contribution.profile,
         claimed,
     )?;
-    let file = decoder_file(manifest, architecture, arguments)?;
+    Ok((architecture, claimed))
+}
+
+/// The profile of `--cpu` or of the file's header, and the one of the header.
+fn choose_profile(
+    editor: &Editor<FileSource>,
+    architecture: &ContributedArchitecture,
+    claimed: Option<ContributedName>,
+    contribution: &Contribution,
+) -> Result<(Option<usize>, Option<usize>), String> {
     if claimed == Some(architecture.name)
         && let Some(problem) = editor.contributed_problem(architecture.name)
     {
@@ -705,6 +755,18 @@ fn decode(
             )
         })?),
     };
+    Ok((profile, from_header))
+}
+
+/// Show Code at the position of the options, with the module's address map.
+/// Returns the address of `--address` as Code names it.
+fn enter_code(
+    editor: &mut Editor<FileSource>,
+    module: &Module<'_>,
+    architecture: &ContributedArchitecture,
+    contribution: &Contribution,
+    startup: &FileStartup,
+) -> Result<Option<VirtualAddress>, String> {
     // The module's map applies as when the module is loaded in the editor,
     // and the addresses are those of Code.
     module.install_map(editor, |_| MapChoice::Auto, &contribution.banks)?;
@@ -742,6 +804,86 @@ fn decode(
             .goto_expression(&format!(".{:X}", address.get()))
             .map_err(|error| format!("--address {:X}: {error}", given.get()))?;
     }
+    Ok(named)
+}
+
+/// Assemble the text of `--assemble` at the position of the options, as Enter
+/// of the editor's field does. No byte changes.
+fn assemble(
+    editor: &mut Editor<FileSource>,
+    module: &Module<'_>,
+    id: Option<&str>,
+    contribution: &Contribution,
+    startup: &FileStartup,
+) -> Result<AssemblerRecords, String> {
+    // The editor assembles at the address of the cursor and takes no other.
+    if contribution.address.is_some() && contribution.positioned {
+        return Err("--contribution assembler takes --address or a position, not both".into());
+    }
+    let (architecture, claimed) = choose_decoder(editor, module, id, contribution)?;
+    let (profile, from_header) = choose_profile(editor, architecture, claimed, contribution)?;
+    enter_code(editor, module, architecture, contribution, startup)?;
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(
+            architecture.name,
+        ))))
+        .map_err(|error| error.to_string())?;
+    if let Some(chosen) = contribution.profile {
+        editor
+            .dispatch(Command::SetCpuProfile(Some(CpuProfile::Contributed(
+                chosen,
+            ))))
+            .map_err(|error| error.to_string())?;
+    }
+    editor.refresh_analysis();
+    let offset = editor.cursor();
+    let source = contribution.assemble.as_deref().unwrap_or_default();
+    let candidates = editor
+        .assemble_at_cursor(source)
+        .map_err(|error| error.to_string())?;
+    let (address, _) = editor.view_address(offset);
+    // Reported in the units of the decoder, as `--address` is given.
+    let address = address / u64::from(architecture.unit);
+    Ok(AssemblerRecords {
+        contribution: PointRow::new(
+            ContributionPoint::Assembler,
+            architecture.name.to_string(),
+            &architecture.title,
+        ),
+        profile: profile.map(|index| architecture.profiles[index].name.to_string()),
+        profile_from_header: contribution.profile.is_none() && from_header.is_some(),
+        address_bits: architecture.address_bits,
+        offset: decimal(offset.get()),
+        address: decimal(address),
+        candidates: candidates
+            .iter()
+            .map(|bytes| {
+                bytes
+                    .iter()
+                    .map(|byte| format!("{byte:02X}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .collect(),
+    })
+}
+
+/// Decode from the position of the options, as one run of consecutive
+/// addresses.
+fn decode(
+    editor: &mut Editor<FileSource>,
+    module: &Module<'_>,
+    (id, arguments): (Option<&str>, &[(String, String)]),
+    contribution: &Contribution,
+    startup: &FileStartup,
+) -> Result<DecoderRecords, String> {
+    let manifest = module.manifest;
+    let (architecture, claimed) = choose_decoder(editor, module, id, contribution)?;
+    let file = decoder_file(manifest, architecture, arguments)?;
+    let (profile, from_header) = choose_profile(editor, architecture, claimed, contribution)?;
+    let named = enter_code(editor, module, architecture, contribution, startup)?;
+    // Addresses of the report and of the options count in these.
+    let unit = u64::from(architecture.unit);
     editor.refresh_analysis();
     let start = editor.cursor();
     // The records of the file start where the rows start, and all rows have
@@ -1769,9 +1911,17 @@ impl PixelRecords {
 
 impl Output<'_> {
     fn write(&self, output: &mut impl Write) -> io::Result<()> {
+        // The encodings are printed as `--assemble` prints them.
+        if let Records::Assembler(records) = &self.records {
+            return records
+                .candidates
+                .iter()
+                .try_for_each(|candidate| writeln!(output, "{candidate}"));
+        }
         self.extension.write(output)?;
         match &self.records {
             Records::Decoder(records) => records.write(output),
+            Records::Assembler(_) => Ok(()),
             Records::AddressMap(records) => records.write(output),
             Records::FormatView(records) => records.write(output),
             Records::Pixels(records) => records.write(output),
@@ -1790,6 +1940,11 @@ mod tests {
             Ok(Point::Decoder(Some("chip8".into())))
         );
         assert_eq!(Point::parse("address-map"), Ok(Point::AddressMap(None)));
+        assert_eq!(Point::parse("assembler"), Ok(Point::Assembler(None)));
+        assert_eq!(
+            Point::parse("assembler:avr"),
+            Ok(Point::Assembler(Some("avr".into())))
+        );
         assert_eq!(Point::parse("format-view"), Ok(Point::FormatView));
         assert_eq!(
             Point::parse("pixels:grid"),
@@ -1831,6 +1986,23 @@ mod tests {
              --entry, --end, --address, --count, --references, --bank, --raw, --base, --arch, \
              --cpu, --endian, --extension-argument and --json"
         );
+        let assembler = Point::Assembler(None);
+        for flag in ["--offset", "--address", "--arch", "--cpu", "--endian"] {
+            assert!(assembler.check_options(&[(flag, true)]).is_ok(), "{flag}");
+        }
+        for flag in [
+            "--count",
+            "--references",
+            "--bank",
+            "--extension-key",
+            "--extension-argument",
+        ] {
+            let error = assembler.check_options(&[(flag, true)]).unwrap_err();
+            assert!(
+                error.starts_with(&format!("--contribution assembler does not take {flag};")),
+                "{error}"
+            );
+        }
         assert!(
             Point::AddressMap(None)
                 .check_options(&[("--entry", true)])

@@ -2,7 +2,7 @@ use super::{
     AssemblyError, Gpr, gpr, number, operand_count, reg_index, signed_field, sized_field,
     split_operands, unsigned,
 };
-use crate::{aarch64_prefetch::CACHE_HINTS, formats::VirtualAddress};
+use crate::{aarch64_prefetch::CACHE_HINTS, assembly::Addresses};
 
 #[derive(Clone, Copy, PartialEq)]
 enum IndexMode {
@@ -56,7 +56,7 @@ struct Transfer {
 pub(super) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     if matches!(mnemonic, "ldp" | "ldpsw" | "stp" | "ldnp" | "stnp") {
         return pair(mnemonic, operands, resolve);
@@ -169,7 +169,7 @@ pub(super) fn encode(
 fn pair(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let ([first, second, memory] | [first, second, memory, _]) = operands else {
         return operand_count();
@@ -233,7 +233,7 @@ fn pair(
 
 pub(super) fn prefetch_hint(hint: &str) -> Result<u32, AssemblyError> {
     if hint.starts_with('#') {
-        return Ok(unsigned(hint, 5, &mut |_| None)? as u32);
+        return Ok(unsigned(hint, 5, &mut |_: &str| None)? as u32);
     }
     CACHE_HINTS
         .iter()
@@ -247,7 +247,7 @@ pub(super) fn prefetch_hint(hint: &str) -> Result<u32, AssemblyError> {
 pub(super) fn prefetch(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let [hint, memory] = operands else {
         return operand_count();
@@ -301,7 +301,7 @@ pub(super) fn range_prefetch(operands: &[&str]) -> Result<u32, AssemblyError> {
         return operand_count();
     };
     let op = if hint.starts_with('#') {
-        unsigned(hint, 6, &mut |_| None)? as u32
+        unsigned(hint, 6, &mut |_: &str| None)? as u32
     } else {
         match hint.to_ascii_lowercase().as_str() {
             "pldkeep" => 0,
@@ -340,7 +340,7 @@ fn address(
     source: &str,
     post: Option<&str>,
     shift: u32,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<(Gpr, Offset), AssemblyError> {
     let pre = source.ends_with('!');
     let source = source.strip_suffix('!').unwrap_or(source).trim_end();
@@ -386,7 +386,7 @@ fn register_offset(
     index: &str,
     extension: Option<&str>,
     size_shift: u32,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<Offset, AssemblyError> {
     let index = gpr(index)?.plain()?;
     let (option, scaled) = if let Some(extension) = extension {
@@ -472,7 +472,7 @@ fn check_writeback(mode: IndexMode, base: Gpr, reg: Transfer) -> Result<(), Asse
 pub(super) fn synchronization(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     const NON_EXCLUSIVE: u32 = 1 << 23;
     const LOAD: u32 = 1 << 22;
@@ -565,7 +565,7 @@ pub(super) fn synchronization(
 pub(super) fn authenticated_or_tag(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let ([rt, memory] | [rt, memory, _]) = operands else {
         return operand_count();

@@ -55,7 +55,7 @@ fn decoded(bytes: &[u8], site: ArmSite) -> Option<String> {
 }
 
 fn assembled(source: &str, site: ArmSite) -> Result<Vec<String>, AssemblyError> {
-    encode(source, site, |name| {
+    encode(source, site, |name: &str| {
         (name == "target").then_some(VirtualAddress::new(ADDRESS + 0x100))
     })
     .map(|encodings| encodings.iter().map(|bytes| hex(bytes)).collect())
@@ -77,7 +77,7 @@ fn bytes(text: &str) -> Vec<u8> {
 /// whether the word is the same.
 fn round_trip(word: &[u8], site: ArmSite) -> Option<bool> {
     let text = decoded(word, site)?;
-    let encodings = encode(&source_text(&text), site, |_| None)
+    let encodings = encode(&source_text(&text), site, |_: &str| None)
         .unwrap_or_else(|error| panic!("{} {text}: {error}", hex(word)));
     for encoding in &encodings {
         let again = decoded(encoding, site).unwrap();
@@ -117,7 +117,7 @@ fn other_registers(text: &str, site: ArmSite) {
         }
         for register in ["pc", "sp", "lr", "r1"] {
             let source = format!("{}{register}{}", &text[..start], &rest[end..]);
-            let Ok(encodings) = encode(&source_text(&source), site, |_| None) else {
+            let Ok(encodings) = encode(&source_text(&source), site, |_: &str| None) else {
                 continue;
             };
             for encoding in encodings {
@@ -539,7 +539,7 @@ fn errors_describe_the_closest_encoding() {
             address: VirtualAddress::new(address),
             ..site(thumb, None)
         };
-        let error = encode("nop", site, |_| None).unwrap_err();
+        let error = encode("nop", site, |_: &str| None).unwrap_err();
         assert_eq!(error.to_string(), expected);
     }
 }

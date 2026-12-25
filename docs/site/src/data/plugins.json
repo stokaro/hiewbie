@@ -692,6 +692,19 @@
    ]
   },
   {
+   "id": "avr",
+   "name": "AVR",
+   "summary": [
+    {
+     "text": "avr.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/avr/avr.hxe"
+    },
+    {
+     "text": " decodes and assembles AVR code in hiewbie, for example the firmware of the ATmega328P on the Arduino Uno."
+    }
+   ]
+  },
+  {
    "id": "ebc",
    "name": "EFI Byte Code",
    "summary": [
@@ -870,6 +883,19 @@
     },
     {
      "text": " opens NES cartridges with their banks, CPU addresses, 2A03 code, header screens and tiles."
+    }
+   ]
+  },
+  {
+   "id": "pdp11",
+   "name": "DEC PDP-11 and K1801",
+   "summary": [
+    {
+     "text": "pdp11.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/pdp11/pdp11.hxe"
+    },
+    {
+     "text": " decodes code of the PDP-11 and the K1801VM1 and VM2 in hiewbie, for example of the BK-0010, the DVK, the UKNC and machines that ran RT-11 or UNIX."
     }
    ]
   },
@@ -1612,6 +1638,12 @@
      "text": ", "
     },
     {
+     "code": "assembler@1"
+    },
+    {
+     "text": ", "
+    },
+    {
      "code": "address-map@2"
     },
     {
@@ -1629,7 +1661,7 @@
    ],
    "does": [
     {
-     "text": "Adds an instruction set, a map of addresses, the screens of F8 or a grid of pixels."
+     "text": "Adds an instruction set, its assembler, a map of addresses, the screens of F8 or a grid of pixels."
     }
    ],
    "more": "adr/0015-extension-contribution-points.md",
@@ -1729,6 +1761,10 @@
     {
      "id": "alpha",
      "path": "plugins/alpha"
+    },
+    {
+     "id": "avr",
+     "path": "plugins/avr"
     },
     {
      "id": "ebc",
@@ -1905,6 +1941,10 @@
    "more": "adr/0015-extension-contribution-points.md#address-map",
    "usedBy": [
     {
+     "id": "avr",
+     "path": "plugins/avr"
+    },
+    {
      "id": "gameboy",
      "path": "plugins/gameboy"
     },
@@ -1932,6 +1972,10 @@
    ],
    "more": "adr/0015-extension-contribution-points.md#address-map",
    "usedBy": [
+    {
+     "id": "avr",
+     "path": "plugins/avr"
+    },
     {
      "id": "gameboy",
      "path": "plugins/gameboy"
@@ -3622,6 +3666,10 @@
      "path": "plugins/alpha"
     },
     {
+     "id": "avr",
+     "path": "plugins/avr"
+    },
+    {
      "id": "ebc",
      "path": "plugins/ebc"
     },
@@ -3695,6 +3743,30 @@
     {
      "id": "opcode-table",
      "path": "examples/plugins/opcode-table"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_assemble",
+   "signature": "hiewbie_assemble",
+   "required": [
+    {
+     "text": "for "
+    },
+    {
+     "code": "contributes=assembler@1"
+    }
+   ],
+   "does": [
+    {
+     "text": "Turns one typed instruction into bytes."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#assembler",
+   "usedBy": [
+    {
+     "id": "avr",
+     "path": "plugins/avr"
     }
    ]
   },

@@ -1556,6 +1556,7 @@ const ASSEMBLY: &[Entry] = &[
     ),
     key("Ctrl-U", "Clear the source input"),
     key("$", "Use the current instruction address as an operand"),
+    key(".", "Mark the number after it as a virtual address"),
     FUNCTIONS,
     function("F4", "Select", "Toggle the encoding-choice list"),
     INSERT_MODE,

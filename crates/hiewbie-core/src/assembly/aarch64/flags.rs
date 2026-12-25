@@ -1,5 +1,5 @@
 use super::{AssemblyError, condition, gpr, operand_count, unsigned};
-use crate::formats::VirtualAddress;
+use crate::assembly::Addresses;
 
 pub(super) fn carry(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
     let alias = matches!(mnemonic, "ngc" | "ngcs");
@@ -53,7 +53,7 @@ pub(super) fn select(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyE
 pub(super) fn compare(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let [rn, rhs, nzcv, cond] = operands else {
         return operand_count();

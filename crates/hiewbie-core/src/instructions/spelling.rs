@@ -354,9 +354,15 @@ impl<'a> X86Spelling<'a> {
 }
 
 impl DecodedInstruction {
-    /// The row as HIEW 8.63 puts it into the assembler field: without the
-    /// character comment, and with the number of a direct destination.
-    pub(crate) fn assembly_text(&self, mode: DecodeMode) -> String {
+    /// The row as HIEW 8.63 puts it into the assembler field, without the
+    /// character comment. `target` is the number of a direct destination, and
+    /// `address` stands for a memory operand without registers.
+    pub(crate) fn assembly_text(
+        &self,
+        mode: DecodeMode,
+        target: Option<&str>,
+        address: Option<&str>,
+    ) -> String {
         let spelling = X86Spelling::new(self, Some(mode));
         if let Some(repeated) = spelling.repeated {
             return repeated;
@@ -366,12 +372,19 @@ impl DecodedInstruction {
             return text;
         }
         text = format!("{text:<12} ");
-        if let Some(target) = self.direct_branch.filter(|_| self.x86_far_branch.is_none()) {
-            text.push_str(&address_digits(target.address.get()));
+        if let Some(target) = target.filter(|_| self.x86_far_branch.is_none()) {
+            text.push_str(target);
             return text;
         }
+        // The source of an operand relative to EIP keeps the register.
+        let bytes = &self.bytes[..self.length];
+        let from_eip = self.x86_rip_relative && has_legacy_prefix(bytes, 0x67);
+        let names = OperandNames {
+            address: address.filter(|_| !from_eip),
+            ..OperandNames::default()
+        };
         let mut comment = false;
-        spelling.write_operands(OperandNames::default(), |kind, part| {
+        spelling.write_operands(names, |kind, part| {
             comment |= kind == OperandKind::Punctuation && part == " ;";
             if !comment {
                 text.push_str(part);

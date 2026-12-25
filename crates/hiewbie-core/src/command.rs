@@ -8,7 +8,7 @@ use std::{
 
 use crate::address_map::{AddressMap, ContributedAddressSpace, MapChoice};
 use crate::analysis::{
-    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapView, OffsetView,
+    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapOffsets, MapView,
     PreparedAnalysis, RowEnd, analysis_error,
 };
 
@@ -16,7 +16,7 @@ use crate::annotations::{
     AnnotationDialog, AnnotationDomain, AnnotationText, Annotations, MarkColor, SavedColor,
     TextAnnotation,
 };
-use crate::assembly::{self, AssemblyError, CompiledInstruction};
+use crate::assembly::{self, Addresses, AssemblyError, CompiledInstruction, DataAddress, Value};
 use crate::block::{
     BlockBoundary, BlockMark, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,
 };
@@ -33,9 +33,10 @@ use crate::formats::{
     NeAddress, PeSymbolRows, StructureRef, VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, BundleLayout, BundleRow, CpuProfile, DecodeMode,
+    AddressOperand, ArmRevision, AssemblyReply, BundleLayout, BundleRow, CpuProfile, DecodeMode,
     MAX_INSTRUCTION_BYTES, ThumbItState,
 };
+use crate::listing::{CodeOffsets, FieldSite};
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
 use crate::raw_detection::RawDetection;
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
@@ -229,6 +230,40 @@ enum AssemblyPurpose {
     Instruction,
     FillPattern,
     XorPattern,
+}
+
+/// The names of the file and the numbers of the rows in an assembler source.
+struct RowNumbers<'a, S: ByteSource> {
+    editor: &'a mut Editor<S>,
+    mode: DecodeMode,
+    site: Option<FieldSite>,
+}
+
+impl<S: ByteSource> Addresses for RowNumbers<'_, S> {
+    fn symbol(&mut self, name: &str) -> Option<VirtualAddress> {
+        self.editor.resolve_assembly_symbol(name)
+    }
+
+    fn target(&mut self, number: i128) -> Result<i128, AssemblyError> {
+        Ok(self.site.map_or(number, |site| {
+            let rows = CodeOffsets::of(self.editor);
+            site.target(rows, self.editor.display_base(), number)
+        }))
+    }
+
+    fn data(&mut self, value: Value) -> Result<DataAddress, AssemblyError> {
+        let number = value.number;
+        Ok(match self.site {
+            Some(site) if value.plain => {
+                let rows = CodeOffsets::of(self.editor);
+                site.data(rows, self.editor.display_base(), number)
+            }
+            _ => DataAddress {
+                absolute: number,
+                relative: (self.mode == DecodeMode::X86_64).then_some(number),
+            },
+        })
+    }
 }
 
 /// One source-encoded character, at most four bytes in the supported profiles.
@@ -1368,6 +1403,13 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.problem(name)
     }
 
+    /// Bytes from one instruction of `mode` to the next one that can start,
+    /// which for a contributed architecture is its declared alignment.
+    #[must_use]
+    pub fn instruction_alignment(&self, mode: DecodeMode) -> usize {
+        self.analysis.step_alignment(mode)
+    }
+
     /// Give the analysis the address maps of the loaded extensions (ADR 0015).
     /// Without them, the document uses its built-in or raw mapping.
     pub fn set_address_maps(
@@ -1404,6 +1446,11 @@ impl<S: ByteSource> Editor<S> {
         self.analysis
             .active_map()
             .map(|active| (&active.space, active.map.as_ref()))
+    }
+
+    /// The active address map as a view with file offsets needs it.
+    pub(crate) fn map_offsets(&self) -> Option<MapOffsets<'_>> {
+        self.analysis.map_offsets(self.document.len())
     }
 
     /// The bank the user selected for a slot, `None` for the plugin's choice.
@@ -1488,7 +1535,8 @@ impl<S: ByteSource> Editor<S> {
     /// cannot open. With the automatic choice a view applies by the rule of
     /// address maps: to a file that no built-in format claims, without raw
     /// addressing, a raw base or a DOS `.COM` choice, whose bytes match one of
-    /// the plugin's `format=` signatures.
+    /// the plugin's `format=` signatures. While the automatically chosen map
+    /// of a plugin stays through edits of those bytes, its view stays with it.
     pub fn format_view(
         &mut self,
     ) -> Result<Option<crate::format_view::ContributedFormatView>, String> {
@@ -1512,14 +1560,18 @@ impl<S: ByteSource> Editor<S> {
                 {
                     return Ok(None);
                 }
+                let kept = self.analysis.kept_map_plugin(&mut self.document);
                 let document = &mut self.document;
                 Ok(views
                     .views
                     .iter()
-                    .find(|view| {
-                        view.signatures
-                            .iter()
-                            .any(|signature| signature.matches(document))
+                    .find(|view| kept == Some(view.plugin.plugin()))
+                    .or_else(|| {
+                        views.views.iter().find(|view| {
+                            view.signatures
+                                .iter()
+                                .any(|signature| signature.matches(document))
+                        })
                     })
                     .cloned())
             }
@@ -1879,39 +1931,6 @@ impl<S: ByteSource> Editor<S> {
         self.show_file_offsets && self.has_address_mapping()
     }
 
-    /// The plain text of a Code row. Its addresses follow the address column:
-    /// they are file offsets in Edit, with a Base and in the view with file
-    /// offsets.
-    #[must_use]
-    pub fn code_text<'a>(&self, row: &'a CodeRow) -> Cow<'a, str> {
-        let base = self.display_base();
-        if self.is_editing() || self.shows_file_offsets() || base.delta() != 0 {
-            self.file_offset_text(row, base)
-        } else {
-            row.linked_text()
-        }
-    }
-
-    /// The plain text of a Code row beside file offsets. An architecture with
-    /// a small address space keeps its own addresses.
-    #[must_use]
-    pub fn file_offset_text<'a>(&self, row: &'a CodeRow, base: DisplayBase) -> Cow<'a, str> {
-        let small = matches!(row.mode, Some(DecodeMode::Contributed(_)))
-            && !self.wide_contributed_addresses(row.mode);
-        let context = self.decode_context();
-        let view = if context.raw {
-            OffsetView::Raw(context.base)
-        } else if let Some(image) = self.executable() {
-            OffsetView::Image(image)
-        } else {
-            return row.linked_text();
-        };
-        if small {
-            return row.linked_text();
-        }
-        row.file_offset_text(view, base)
-    }
-
     /// Whether `mode` belongs to a loaded architecture with addresses of 32
     /// bits or more. A smaller one counts in banks or pages of its own.
     #[must_use]
@@ -2185,7 +2204,7 @@ impl<S: ByteSource> Editor<S> {
         self.refresh_flat_assembly()?;
         let address =
             self.search_template_address(mode, false, &self.instruction_search_mappings())?;
-        self.assemble_source(source, mode, address, None)
+        self.assemble_source(source, mode, address, None, None)
     }
 
     /// Enumerate encodings at the address after the selected search prefix.
@@ -2228,7 +2247,7 @@ impl<S: ByteSource> Editor<S> {
         }
         let (_, _, address) =
             self.compile_instruction_search(prefix, mode, InstructionSearchStep::Command, false)?;
-        self.assemble_source(source, mode, address, None)
+        self.assemble_source(source, mode, address, None, None)
     }
 
     /// Search the H19 spelling of decoded instructions without assembling a
@@ -2588,25 +2607,97 @@ impl<S: ByteSource> Editor<S> {
                 "Instruction address does not map back to the current offset",
             ));
         }
+        if let DecodeMode::Contributed(name) = mode {
+            let site = FieldSite {
+                mode,
+                offset,
+                address,
+            };
+            return self.assemble_contributed(source, name, site);
+        }
         let it = if mode == DecodeMode::Thumb && matches!(purpose, AssemblyPurpose::Instruction) {
             self.analysis.thumb_it_before(&mut self.document, offset)?
         } else {
             None
         };
-        self.assemble_source(source, mode, address, it)
+        let site = FieldSite {
+            mode,
+            offset,
+            address,
+        };
+        self.assemble_source(source, mode, address, it, Some(site))
+    }
+
+    /// Give one instruction to the assembler of a plugin, which resolves no
+    /// symbol of the file. A plain number of a destination means what it means
+    /// in the rows, as for the built-in assemblers.
+    fn assemble_contributed(
+        &mut self,
+        source: &str,
+        name: crate::instructions::ContributedName,
+        site: FieldSite,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        if source.len() > assembly::MAX_SOURCE_BYTES {
+            return Err(Error::Assembly(AssemblyError::SourceLimit));
+        }
+        let source = source.trim();
+        if source.is_empty() || !source.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
+            return Err(Error::Assembly(AssemblyError::Syntax(
+                "Type one instruction",
+            )));
+        }
+        let refused = |reason| Error::Assembly(AssemblyError::Refused(reason));
+        let mut reply = self
+            .analysis
+            .assemble_contributed(name, site.address, source, None)
+            .map_err(refused)?;
+        if let AssemblyReply::Number(number) = reply {
+            // The rows of a plugin with short addresses keep its own
+            // numbers in every view.
+            let destination = if self.wide_contributed_addresses(Some(site.mode)) {
+                site.target(
+                    CodeOffsets::of(self),
+                    self.display_base(),
+                    i128::from(number),
+                )
+            } else {
+                i128::from(number)
+            };
+            let destination = i64::try_from(destination)
+                .ok()
+                .filter(|destination| *destination != i64::MIN)
+                .ok_or_else(|| refused("The destination does not fit 64 bits".to_owned()))?;
+            reply = self
+                .analysis
+                .assemble_contributed(name, site.address, source, Some(destination))
+                .map_err(refused)?;
+        }
+        match reply {
+            AssemblyReply::Candidates(candidates) => Ok(candidates),
+            // The analysis refuses a second question and a refusal.
+            AssemblyReply::Number(_) | AssemblyReply::Refused(_) => Err(Error::Assembly(
+                AssemblyError::Syntax("Type one instruction"),
+            )),
+        }
     }
 
     /// Assemble for the selected processor. `it` is the state before a Thumb
-    /// instruction, if it is known.
+    /// instruction, if it is known. With a `site` in the file, a plain number
+    /// means what the rows of the view show there.
     fn assemble_source(
         &mut self,
         source: &str,
         mode: DecodeMode,
         address: VirtualAddress,
         it: Option<ThumbItState>,
+        site: Option<FieldSite>,
     ) -> Result<Vec<Vec<u8>>, Error> {
         let context = self.decode_context();
-        let resolve = |name: &str| self.resolve_assembly_symbol(name);
+        let mut resolve = RowNumbers {
+            editor: self,
+            mode,
+            site,
+        };
         if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
             let site = assembly::ArmSite {
                 thumb: mode == DecodeMode::Thumb,
@@ -2615,9 +2706,9 @@ impl<S: ByteSource> Editor<S> {
                 revision: context.arm_revision,
                 it,
             };
-            assembly::assemble_arm(source, site, resolve)
+            assembly::assemble_arm(source, site, &mut resolve)
         } else {
-            assembly::assemble(source, mode, context.endian, address, resolve)
+            assembly::assemble_with(source, mode, context.endian, address, &mut resolve)
         }
         .map_err(Error::Assembly)
     }

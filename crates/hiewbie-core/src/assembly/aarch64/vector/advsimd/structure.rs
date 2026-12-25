@@ -1,13 +1,13 @@
 use super::{Arrangement, element, shaped};
+use crate::assembly::Addresses;
 use crate::assembly::aarch64::{
     AssemblyError, gpr, operand_count, reg_index, split_operands, unsigned,
 };
-use crate::formats::VirtualAddress;
 
 pub(in crate::assembly::aarch64) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let ([list, base] | [list, base, _]) = operands else {
         return operand_count();
@@ -130,7 +130,7 @@ fn address(
     base: &str,
     post: Option<&str>,
     increment: u32,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let base = base
         .strip_prefix('[')

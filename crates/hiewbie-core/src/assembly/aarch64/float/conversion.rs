@@ -1,12 +1,12 @@
 use super::super::{AssemblyError, gpr, operand_count, reg_index, unsigned};
 use super::FloatFormat::{Double, Half, Single};
 use super::{FloatFormat, FloatRegister, SCALAR_FP};
-use crate::formats::VirtualAddress;
+use crate::assembly::Addresses;
 
 pub(super) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let ([rd, rn] | [rd, rn, _]) = operands else {
         return operand_count();
@@ -74,7 +74,7 @@ fn scalar_simd(
     float: &FloatRegister,
     integer: &FloatRegister,
     fraction: Option<&str>,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     if let Some(fraction) = fraction {
         if float.format != integer.format {
@@ -153,7 +153,7 @@ pub(super) fn move_bits(rd: &str, rn: &str) -> Result<u32, AssemblyError> {
 fn fraction_bits(
     operand: &str,
     width: u32,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     if !operand.starts_with('#') {
         return Err(AssemblyError::Syntax("Expected a #fixed-point scale"));
@@ -234,7 +234,7 @@ impl Conversion {
         self,
         format: FloatFormat,
         fraction: &str,
-        resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+        resolve: &mut impl Addresses,
     ) -> Result<u32, AssemblyError> {
         let base = self.fixed_base()?;
         let width = format.width();

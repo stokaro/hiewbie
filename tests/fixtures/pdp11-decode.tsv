@@ -1,0 +1,3981 @@
+# GNU objdump (GNU Binutils) 2.42 and SIMH V3.8-1; the K1801 HALT mode has no tool
+# scripts/generate_pdp11_vectors.py; the first address of a profile is 0x200
+# profile	bytes	text, or ? for an illegal, reserved or unknown encoding or one outside the profile
+all	0000	HALT
+all	0100	WAIT
+all	0200	RTI
+all	0300	BPT
+all	0400	IOT
+all	0500	RESET
+all	0600	RTT
+all	0700	MFPT
+all	00f0	CFCC
+all	01f0	SETF
+all	02f0	SETI
+all	09f0	SETD
+all	0af0	SETL
+all	a000	NOP
+all	a100	CLC
+all	a200	CLV
+all	a300	CLC!CLV
+all	a400	CLZ
+all	a500	CLC!CLZ
+all	a600	CLV!CLZ
+all	a700	CLC!CLV!CLZ
+all	a800	CLN
+all	a900	CLC!CLN
+all	aa00	CLV!CLN
+all	ab00	CLC!CLV!CLN
+all	ac00	CLZ!CLN
+all	ad00	CLC!CLZ!CLN
+all	ae00	CLV!CLZ!CLN
+all	af00	CCC
+all	b000	.WORD 260
+all	b100	SEC
+all	b200	SEV
+all	b300	SEC!SEV
+all	b400	SEZ
+all	b500	SEC!SEZ
+all	b600	SEV!SEZ
+all	b700	SEC!SEV!SEZ
+all	b800	SEN
+all	b900	SEC!SEN
+all	ba00	SEV!SEN
+all	bb00	SEC!SEV!SEN
+all	bc00	SEZ!SEN
+all	bd00	SEC!SEZ!SEN
+all	be00	SEV!SEZ!SEN
+all	bf00	SCC
+all	8000	RTS R0
+all	9800	SPL 0
+all	8100	RTS R1
+all	9900	SPL 1
+all	8200	RTS R2
+all	9a00	SPL 2
+all	8300	RTS R3
+all	9b00	SPL 3
+all	8400	RTS R4
+all	9c00	SPL 4
+all	8500	RTS R5
+all	9d00	SPL 5
+all	8600	RTS SP
+all	9e00	SPL 6
+all	8700	RTS PC
+all	9f00	SPL 7
+all	0001	BR 001174
+all	0101	BR 001200
+all	ff01	BR 001176
+all	fe01	BR 001176
+all	7f01	BR 001602
+all	8001	BR 000606
+all	0002	BNE 001210
+all	0102	BNE 001214
+all	ff02	BNE 001212
+all	fe02	BNE 001212
+all	7f02	BNE 001616
+all	8002	BNE 000622
+all	0003	BEQ 001224
+all	0103	BEQ 001230
+all	ff03	BEQ 001226
+all	fe03	BEQ 001226
+all	7f03	BEQ 001632
+all	8003	BEQ 000636
+all	0004	BGE 001240
+all	0104	BGE 001244
+all	ff04	BGE 001242
+all	fe04	BGE 001242
+all	7f04	BGE 001646
+all	8004	BGE 000652
+all	0005	BLT 001254
+all	0105	BLT 001260
+all	ff05	BLT 001256
+all	fe05	BLT 001256
+all	7f05	BLT 001662
+all	8005	BLT 000666
+all	0006	BGT 001270
+all	0106	BGT 001274
+all	ff06	BGT 001272
+all	fe06	BGT 001272
+all	7f06	BGT 001676
+all	8006	BGT 000702
+all	0007	BLE 001304
+all	0107	BLE 001310
+all	ff07	BLE 001306
+all	fe07	BLE 001306
+all	7f07	BLE 001712
+all	8007	BLE 000716
+all	0080	BPL 001320
+all	0180	BPL 001324
+all	ff80	BPL 001322
+all	fe80	BPL 001322
+all	7f80	BPL 001726
+all	8080	BPL 000732
+all	0081	BMI 001334
+all	0181	BMI 001340
+all	ff81	BMI 001336
+all	fe81	BMI 001336
+all	7f81	BMI 001742
+all	8081	BMI 000746
+all	0082	BHI 001350
+all	0182	BHI 001354
+all	ff82	BHI 001352
+all	fe82	BHI 001352
+all	7f82	BHI 001756
+all	8082	BHI 000762
+all	0083	BLOS 001364
+all	0183	BLOS 001370
+all	ff83	BLOS 001366
+all	fe83	BLOS 001366
+all	7f83	BLOS 001772
+all	8083	BLOS 000776
+all	0084	BVC 001400
+all	0184	BVC 001404
+all	ff84	BVC 001402
+all	fe84	BVC 001402
+all	7f84	BVC 002006
+all	8084	BVC 001012
+all	0085	BVS 001414
+all	0185	BVS 001420
+all	ff85	BVS 001416
+all	fe85	BVS 001416
+all	7f85	BVS 002022
+all	8085	BVS 001026
+all	0086	BCC 001430
+all	0186	BCC 001434
+all	ff86	BCC 001432
+all	fe86	BCC 001432
+all	7f86	BCC 002036
+all	8086	BCC 001042
+all	0087	BCS 001444
+all	0187	BCS 001450
+all	ff87	BCS 001446
+all	fe87	BCS 001446
+all	7f87	BCS 002052
+all	8087	BCS 001056
+all	0088	EMT 0
+all	0188	EMT 1
+all	0788	EMT 7
+all	0888	EMT 10
+all	7f88	EMT 177
+all	8088	EMT 200
+all	ff88	EMT 377
+all	0089	TRAP 0
+all	0189	TRAP 1
+all	0789	TRAP 7
+all	0889	TRAP 10
+all	7f89	TRAP 177
+all	8089	TRAP 200
+all	ff89	TRAP 377
+all	000d	MARK 0
+all	010d	MARK 1
+all	070d	MARK 7
+all	080d	MARK 10
+all	1f0d	MARK 37
+all	200d	MARK 40
+all	3f0d	MARK 77
+all	007e	SOB R0,001532
+all	017e	SOB R0,001532
+all	3f7e	SOB R0,001340
+all	407e	SOB R1,001540
+all	427e	SOB R1,001536
+all	7e7e	SOB R1,001350
+all	807e	SOB R2,001546
+all	837e	SOB R2,001542
+all	bd7e	SOB R2,001360
+all	c07e	SOB R3,001554
+all	c47e	SOB R3,001546
+all	fc7e	SOB R3,001370
+all	007f	SOB R4,001562
+all	057f	SOB R4,001552
+all	3b7f	SOB R4,001400
+all	407f	SOB R5,001570
+all	467f	SOB R5,001556
+all	7a7f	SOB R5,001410
+all	807f	SOB SP,001576
+all	877f	SOB SP,001562
+all	b97f	SOB SP,001420
+all	c07f	SOB PC,001604
+all	c87f	SOB PC,001566
+all	f87f	SOB PC,001430
+all	4000	?
+all	4900	JMP (R1)
+all	5200	JMP (R2)+
+all	5b00	JMP @(R3)+
+all	6400	JMP -(R4)
+all	6d00	JMP @-(R5)
+all	76000000	JMP 0(SP)
+all	78000200	JMP @2(R0)
+all	4700	?
+all	4f00	JMP (PC)
+all	c100	SWAB R1
+all	ca00	SWAB (R2)
+all	d300	SWAB (R3)+
+all	dc00	SWAB @(R4)+
+all	e500	SWAB -(R5)
+all	ee00	SWAB @-(SP)
+all	f000feff	SWAB -2(R0)
+all	f9000100	SWAB @1(R1)
+all	d7000000	SWAB #0
+all	df000000	SWAB @#000000
+all	020a	CLR R2
+all	0b0a	CLR (R3)
+all	140a	CLR (R4)+
+all	1d0a	CLR @(R5)+
+all	260a	CLR -(SP)
+all	280a	CLR @-(R0)
+all	310affff	CLR -1(R1)
+all	3a0aff7f	CLR @77777(R2)
+all	270a	CLR -(PC)
+all	2f0a	CLR @-(PC)
+all	430a	COM R3
+all	4c0a	COM (R4)
+all	550a	COM (R5)+
+all	5e0a	COM @(SP)+
+all	600a	COM -(R0)
+all	690a	COM @-(R1)
+all	720a0080	COM -100000(R2)
+all	7b0a0180	COM @-77777(R3)
+all	770a0000	COM 001754
+all	7f0a0200	COM @001762
+all	840a	INC R4
+all	8d0a	INC (R5)
+all	960a	INC (SP)+
+all	980a	INC @(R0)+
+all	a10a	INC -(R1)
+all	aa0a	INC @-(R2)
+all	b30a9c02	INC 1234(R3)
+all	bc0ac0ff	INC @-100(R4)
+all	870a	INC PC
+all	8f0a	INC (PC)
+all	c50a	DEC R5
+all	ce0a	DEC (SP)
+all	d00a	DEC (R0)+
+all	d90a	DEC @(R1)+
+all	e20a	DEC -(R2)
+all	eb0a	DEC @-(R3)
+all	f40a0600	DEC 6(R4)
+all	fd0a0010	DEC @10000(R5)
+all	d70a0100	DEC #1
+all	df0a0400	DEC @#000004
+all	060b	NEG SP
+all	080b	NEG (R0)
+all	110b	NEG (R1)+
+all	1a0b	NEG @(R2)+
+all	230b	NEG -(R3)
+all	2c0b	NEG @-(R4)
+all	350b0000	NEG 0(R5)
+all	3e0b0200	NEG @2(SP)
+all	270b	NEG -(PC)
+all	2f0b	NEG @-(PC)
+all	400b	ADC R0
+all	490b	ADC (R1)
+all	520b	ADC (R2)+
+all	5b0b	ADC @(R3)+
+all	640b	ADC -(R4)
+all	6d0b	ADC @-(R5)
+all	760bfeff	ADC -2(SP)
+all	780b0100	ADC @1(R0)
+all	770bfeff	ADC 002122
+all	7f0b0002	ADC @003130
+all	810b	SBC R1
+all	8a0b	SBC (R2)
+all	930b	SBC (R3)+
+all	9c0b	SBC @(R4)+
+all	a50b	SBC -(R5)
+all	ae0b	SBC @-(SP)
+all	b00bffff	SBC -1(R0)
+all	b90bff7f	SBC @77777(R1)
+all	870b	SBC PC
+all	8f0b	SBC (PC)
+all	c20b	TST R2
+all	cb0b	TST (R3)
+all	d40b	TST (R4)+
+all	dd0b	TST @(R5)+
+all	e60b	TST -(SP)
+all	e80b	TST @-(R0)
+all	f10b0080	TST -100000(R1)
+all	fa0b0180	TST @-77777(R2)
+all	d70b0500	TST #5
+all	df0b0002	TST @#001000
+all	030c	ROR R3
+all	0c0c	ROR (R4)
+all	150c	ROR (R5)+
+all	1e0c	ROR @(SP)+
+all	200c	ROR -(R0)
+all	290c	ROR @-(R1)
+all	320c9c02	ROR 1234(R2)
+all	3b0cc0ff	ROR @-100(R3)
+all	270c	ROR -(PC)
+all	2f0c	ROR @-(PC)
+all	440c	ROL R4
+all	4d0c	ROL (R5)
+all	560c	ROL (SP)+
+all	580c	ROL @(R0)+
+all	610c	ROL -(R1)
+all	6a0c	ROL @-(R2)
+all	730c0600	ROL 6(R3)
+all	7c0c0010	ROL @10000(R4)
+all	770c00fe	ROL 001274
+all	7f0c1000	ROL @002320
+all	850c	ASR R5
+all	8e0c	ASR (SP)
+all	900c	ASR (R0)+
+all	990c	ASR @(R1)+
+all	a20c	ASR -(R2)
+all	ab0c	ASR @-(R3)
+all	b40c0000	ASR 0(R4)
+all	bd0c0200	ASR @2(R5)
+all	870c	ASR PC
+all	8f0c	ASR (PC)
+all	c60c	ASL SP
+all	c80c	ASL (R0)
+all	d10c	ASL (R1)+
+all	da0c	ASL @(R2)+
+all	e30c	ASL -(R3)
+all	ec0c	ASL @-(R4)
+all	f50cfeff	ASL -2(R5)
+all	fe0c0100	ASL @1(SP)
+all	d70cffff	ASL #177777
+all	df0c70ff	ASL @#177560
+all	400d	MFPI R0
+all	490d	MFPI (R1)
+all	520d	MFPI (R2)+
+all	5b0d	MFPI @(R3)+
+all	640d	MFPI -(R4)
+all	6d0d	MFPI @-(R5)
+all	760dffff	MFPI -1(SP)
+all	780dff7f	MFPI @77777(R0)
+all	670d	MFPI -(PC)
+all	6f0d	MFPI @-(PC)
+all	810d	MTPI R1
+all	8a0d	MTPI (R2)
+all	930d	MTPI (R3)+
+all	9c0d	MTPI @(R4)+
+all	a50d	MTPI -(R5)
+all	ae0d	MTPI @-(SP)
+all	b00d0080	MTPI -100000(R0)
+all	b90d0180	MTPI @-77777(R1)
+all	b70dfe7f	MTPI 102442
+all	bf0d0080	MTPI @102450
+all	c20d	SXT R2
+all	cb0d	SXT (R3)
+all	d40d	SXT (R4)+
+all	dd0d	SXT @(R5)+
+all	e60d	SXT -(SP)
+all	e80d	SXT @-(R0)
+all	f10d9c02	SXT 1234(R1)
+all	fa0dc0ff	SXT @-100(R2)
+all	c70d	SXT PC
+all	cf0d	SXT (PC)
+all	030e	CSM R3
+all	0c0e	CSM (R4)
+all	150e	CSM (R5)+
+all	1e0e	CSM @(SP)+
+all	200e	CSM -(R0)
+all	290e	CSM @-(R1)
+all	320e0600	CSM 6(R2)
+all	3b0e0010	CSM @10000(R3)
+all	170e0080	CSM #100000
+all	1f0efeff	CSM @#177776
+all	840e	?
+all	8d0e	TSTSET (R5)
+all	960e	TSTSET (SP)+
+all	980e	TSTSET @(R0)+
+all	a10e	TSTSET -(R1)
+all	aa0e	TSTSET @-(R2)
+all	b30e0000	TSTSET 0(R3)
+all	bc0e0200	TSTSET @2(R4)
+all	a70e	TSTSET -(PC)
+all	af0e	TSTSET @-(PC)
+all	c50e	?
+all	ce0e	WRTLCK (SP)
+all	d00e	WRTLCK (R0)+
+all	d90e	WRTLCK @(R1)+
+all	e20e	WRTLCK -(R2)
+all	eb0e	WRTLCK @-(R3)
+all	f40efeff	WRTLCK -2(R4)
+all	fd0e0100	WRTLCK @1(R5)
+all	f70efcff	WRTLCK 002610
+all	ff0e0600	WRTLCK @002626
+all	068a	CLRB SP
+all	088a	CLRB (R0)
+all	118a	CLRB (R1)+
+all	1a8a	CLRB @(R2)+
+all	238a	CLRB -(R3)
+all	2c8a	CLRB @-(R4)
+all	358affff	CLRB -1(R5)
+all	3e8aff7f	CLRB @77777(SP)
+all	078a	CLRB PC
+all	0f8a	CLRB (PC)
+all	408a	COMB R0
+all	498a	COMB (R1)
+all	528a	COMB (R2)+
+all	5b8a	COMB @(R3)+
+all	648a	COMB -(R4)
+all	6d8a	COMB @-(R5)
+all	768a0080	COMB -100000(SP)
+all	788a0180	COMB @-77777(R0)
+all	578aff7f	COMB #77777
+all	5f8a2400	COMB @#000044
+all	818a	INCB R1
+all	8a8a	INCB (R2)
+all	938a	INCB (R3)+
+all	9c8a	INCB @(R4)+
+all	a58a	INCB -(R5)
+all	ae8a	INCB @-(SP)
+all	b08a9c02	INCB 1234(R0)
+all	b98ac0ff	INCB @-100(R1)
+all	a78a	INCB -(PC)
+all	af8a	INCB @-(PC)
+all	c28a	DECB R2
+all	cb8a	DECB (R3)
+all	d48a	DECB (R4)+
+all	dd8a	DECB @(R5)+
+all	e68a	DECB -(SP)
+all	e88a	DECB @-(R0)
+all	f18a0600	DECB 6(R1)
+all	fa8a0010	DECB @10000(R2)
+all	f78a0000	DECB 002764
+all	ff8a0200	DECB @002772
+all	038b	NEGB R3
+all	0c8b	NEGB (R4)
+all	158b	NEGB (R5)+
+all	1e8b	NEGB @(SP)+
+all	208b	NEGB -(R0)
+all	298b	NEGB @-(R1)
+all	328b0000	NEGB 0(R2)
+all	3b8b0200	NEGB @2(R3)
+all	078b	NEGB PC
+all	0f8b	NEGB (PC)
+all	448b	ADCB R4
+all	4d8b	ADCB (R5)
+all	568b	ADCB (SP)+
+all	588b	ADCB @(R0)+
+all	618b	ADCB -(R1)
+all	6a8b	ADCB @-(R2)
+all	738bfeff	ADCB -2(R3)
+all	7c8b0100	ADCB @1(R4)
+all	578b0183	ADCB #101401
+all	5f8b0080	ADCB @#100000
+all	858b	SBCB R5
+all	8e8b	SBCB (SP)
+all	908b	SBCB (R0)+
+all	998b	SBCB @(R1)+
+all	a28b	SBCB -(R2)
+all	ab8b	SBCB @-(R3)
+all	b48bffff	SBCB -1(R4)
+all	bd8bff7f	SBCB @77777(R5)
+all	a78b	SBCB -(PC)
+all	af8b	SBCB @-(PC)
+all	c68b	TSTB SP
+all	c88b	TSTB (R0)
+all	d18b	TSTB (R1)+
+all	da8b	TSTB @(R2)+
+all	e38b	TSTB -(R3)
+all	ec8b	TSTB @-(R4)
+all	f58b0080	TSTB -100000(R5)
+all	fe8b0180	TSTB @-77777(SP)
+all	f78bfeff	TSTB 003132
+all	ff8b0002	TSTB @004140
+all	008c	RORB R0
+all	098c	RORB (R1)
+all	128c	RORB (R2)+
+all	1b8c	RORB @(R3)+
+all	248c	RORB -(R4)
+all	2d8c	RORB @-(R5)
+all	368c9c02	RORB 1234(SP)
+all	388cc0ff	RORB @-100(R0)
+all	078c	RORB PC
+all	0f8c	RORB (PC)
+all	418c	ROLB R1
+all	4a8c	ROLB (R2)
+all	538c	ROLB (R3)+
+all	5c8c	ROLB @(R4)+
+all	658c	ROLB -(R5)
+all	6e8c	ROLB @-(SP)
+all	708c0600	ROLB 6(R0)
+all	798c0010	ROLB @10000(R1)
+all	578c4100	ROLB #101
+all	5f8c0c02	ROLB @#001014
+all	828c	ASRB R2
+all	8b8c	ASRB (R3)
+all	948c	ASRB (R4)+
+all	9d8c	ASRB @(R5)+
+all	a68c	ASRB -(SP)
+all	a88c	ASRB @-(R0)
+all	b18c0000	ASRB 0(R1)
+all	ba8c0200	ASRB @2(R2)
+all	a78c	ASRB -(PC)
+all	af8c	ASRB @-(PC)
+all	c38c	ASLB R3
+all	cc8c	ASLB (R4)
+all	d58c	ASLB (R5)+
+all	de8c	ASLB @(SP)+
+all	e08c	ASLB -(R0)
+all	e98c	ASLB @-(R1)
+all	f28cfeff	ASLB -2(R2)
+all	fb8c0100	ASLB @1(R3)
+all	f78c00fe	ASLB 002304
+all	ff8c1000	ASLB @003330
+all	048d	MTPS R4
+all	0d8d	MTPS (R5)
+all	168d	MTPS (SP)+
+all	188d	MTPS @(R0)+
+all	218d	MTPS -(R1)
+all	2a8d	MTPS @-(R2)
+all	338dffff	MTPS -1(R3)
+all	3c8dff7f	MTPS @77777(R4)
+all	078d	MTPS PC
+all	0f8d	MTPS (PC)
+all	458d	MFPD R5
+all	4e8d	MFPD (SP)
+all	508d	MFPD (R0)+
+all	598d	MFPD @(R1)+
+all	628d	MFPD -(R2)
+all	6b8d	MFPD @-(R3)
+all	748d0080	MFPD -100000(R4)
+all	7d8d0180	MFPD @-77777(R5)
+all	578d0002	MFPD #1000
+all	5f8d0000	MFPD @#000000
+all	868d	MTPD SP
+all	888d	MTPD (R0)
+all	918d	MTPD (R1)+
+all	9a8d	MTPD @(R2)+
+all	a38d	MTPD -(R3)
+all	ac8d	MTPD @-(R4)
+all	b58d9c02	MTPD 1234(R5)
+all	be8dc0ff	MTPD @-100(SP)
+all	a78d	MTPD -(PC)
+all	af8d	MTPD @-(PC)
+all	c08d	MFPS R0
+all	c98d	MFPS (R1)
+all	d28d	MFPS (R2)+
+all	db8d	MFPS @(R3)+
+all	e48d	MFPS -(R4)
+all	ed8d	MFPS @-(R5)
+all	f68d0600	MFPS 6(SP)
+all	f88d0010	MFPS @10000(R0)
+all	f78dfe7f	MFPS 103452
+all	ff8d0080	MFPS @103460
+all	4000	?
+all	4100	?
+all	4200	?
+all	4300	?
+all	4400	?
+all	4500	?
+all	4600	?
+all	4700	?
+all	4800	JMP (R0)
+all	4900	JMP (R1)
+all	4a00	JMP (R2)
+all	4b00	JMP (R3)
+all	4c00	JMP (R4)
+all	4d00	JMP (R5)
+all	4e00	JMP (SP)
+all	4f00	JMP (PC)
+all	5000	JMP (R0)+
+all	5100	JMP (R1)+
+all	5200	JMP (R2)+
+all	5300	JMP (R3)+
+all	5400	JMP (R4)+
+all	5500	JMP (R5)+
+all	5600	JMP (SP)+
+all	57008040	JMP #40200
+all	5800	JMP @(R0)+
+all	5900	JMP @(R1)+
+all	5a00	JMP @(R2)+
+all	5b00	JMP @(R3)+
+all	5c00	JMP @(R4)+
+all	5d00	JMP @(R5)+
+all	5e00	JMP @(SP)+
+all	5f000400	JMP @#000004
+all	6000	JMP -(R0)
+all	6100	JMP -(R1)
+all	6200	JMP -(R2)
+all	6300	JMP -(R3)
+all	6400	JMP -(R4)
+all	6500	JMP -(R5)
+all	6600	JMP -(SP)
+all	6700	JMP -(PC)
+all	6800	JMP @-(R0)
+all	6900	JMP @-(R1)
+all	6a00	JMP @-(R2)
+all	6b00	JMP @-(R3)
+all	6c00	JMP @-(R4)
+all	6d00	JMP @-(R5)
+all	6e00	JMP @-(SP)
+all	6f00	JMP @-(PC)
+all	70000000	JMP 0(R0)
+all	71000200	JMP 2(R1)
+all	7200feff	JMP -2(R2)
+all	73000100	JMP 1(R3)
+all	7400ffff	JMP -1(R4)
+all	7500ff7f	JMP 77777(R5)
+all	76000080	JMP -100000(SP)
+all	7700fcff	JMP 003660
+all	78000180	JMP @-77777(R0)
+all	79009c02	JMP @1234(R1)
+all	7a00c0ff	JMP @-100(R2)
+all	7b000600	JMP @6(R3)
+all	7c000010	JMP @10000(R4)
+all	7d000000	JMP @0(R5)
+all	7e000200	JMP @2(SP)
+all	7f000600	JMP @003732
+all	000a	CLR R0
+all	010a	CLR R1
+all	020a	CLR R2
+all	030a	CLR R3
+all	040a	CLR R4
+all	050a	CLR R5
+all	060a	CLR SP
+all	070a	CLR PC
+all	080a	CLR (R0)
+all	090a	CLR (R1)
+all	0a0a	CLR (R2)
+all	0b0a	CLR (R3)
+all	0c0a	CLR (R4)
+all	0d0a	CLR (R5)
+all	0e0a	CLR (SP)
+all	0f0a	CLR (PC)
+all	100a	CLR (R0)+
+all	110a	CLR (R1)+
+all	120a	CLR (R2)+
+all	130a	CLR (R3)+
+all	140a	CLR (R4)+
+all	150a	CLR (R5)+
+all	160a	CLR (SP)+
+all	170a0700	CLR #7
+all	180a	CLR @(R0)+
+all	190a	CLR @(R1)+
+all	1a0a	CLR @(R2)+
+all	1b0a	CLR @(R3)+
+all	1c0a	CLR @(R4)+
+all	1d0a	CLR @(R5)+
+all	1e0a	CLR @(SP)+
+all	1f0a0002	CLR @#001000
+all	200a	CLR -(R0)
+all	210a	CLR -(R1)
+all	220a	CLR -(R2)
+all	230a	CLR -(R3)
+all	240a	CLR -(R4)
+all	250a	CLR -(R5)
+all	260a	CLR -(SP)
+all	270a	CLR -(PC)
+all	280a	CLR @-(R0)
+all	290a	CLR @-(R1)
+all	2a0a	CLR @-(R2)
+all	2b0a	CLR @-(R3)
+all	2c0a	CLR @-(R4)
+all	2d0a	CLR @-(R5)
+all	2e0a	CLR @-(SP)
+all	2f0a	CLR @-(PC)
+all	300afeff	CLR -2(R0)
+all	310a0100	CLR 1(R1)
+all	320affff	CLR -1(R2)
+all	330aff7f	CLR 77777(R3)
+all	340a0080	CLR -100000(R4)
+all	350a0180	CLR -77777(R5)
+all	360a9c02	CLR 1234(SP)
+all	370a0000	CLR 004130
+all	380ac0ff	CLR @-100(R0)
+all	390a0600	CLR @6(R1)
+all	3a0a0010	CLR @10000(R2)
+all	3b0a0000	CLR @0(R3)
+all	3c0a0200	CLR @2(R4)
+all	3d0afeff	CLR @-2(R5)
+all	3e0a0100	CLR @1(SP)
+all	3f0a0200	CLR @004172
+all	c08b	TSTB R0
+all	c18b	TSTB R1
+all	c28b	TSTB R2
+all	c38b	TSTB R3
+all	c48b	TSTB R4
+all	c58b	TSTB R5
+all	c68b	TSTB SP
+all	c78b	TSTB PC
+all	c88b	TSTB (R0)
+all	c98b	TSTB (R1)
+all	ca8b	TSTB (R2)
+all	cb8b	TSTB (R3)
+all	cc8b	TSTB (R4)
+all	cd8b	TSTB (R5)
+all	ce8b	TSTB (SP)
+all	cf8b	TSTB (PC)
+all	d08b	TSTB (R0)+
+all	d18b	TSTB (R1)+
+all	d28b	TSTB (R2)+
+all	d38b	TSTB (R3)+
+all	d48b	TSTB (R4)+
+all	d58b	TSTB (R5)+
+all	d68b	TSTB (SP)+
+all	d78b00ff	TSTB #177400
+all	d88b	TSTB @(R0)+
+all	d98b	TSTB @(R1)+
+all	da8b	TSTB @(R2)+
+all	db8b	TSTB @(R3)+
+all	dc8b	TSTB @(R4)+
+all	dd8b	TSTB @(R5)+
+all	de8b	TSTB @(SP)+
+all	df8b70ff	TSTB @#177560
+all	e08b	TSTB -(R0)
+all	e18b	TSTB -(R1)
+all	e28b	TSTB -(R2)
+all	e38b	TSTB -(R3)
+all	e48b	TSTB -(R4)
+all	e58b	TSTB -(R5)
+all	e68b	TSTB -(SP)
+all	e78b	TSTB -(PC)
+all	e88b	TSTB @-(R0)
+all	e98b	TSTB @-(R1)
+all	ea8b	TSTB @-(R2)
+all	eb8b	TSTB @-(R3)
+all	ec8b	TSTB @-(R4)
+all	ed8b	TSTB @-(R5)
+all	ee8b	TSTB @-(SP)
+all	ef8b	TSTB @-(PC)
+all	f08bffff	TSTB -1(R0)
+all	f18bff7f	TSTB 77777(R1)
+all	f28b0080	TSTB -100000(R2)
+all	f38b0180	TSTB -77777(R3)
+all	f48b9c02	TSTB 1234(R4)
+all	f58bc0ff	TSTB -100(R5)
+all	f68b0600	TSTB 6(SP)
+all	f78bfeff	TSTB 004372
+all	f88b0010	TSTB @10000(R0)
+all	f98b0000	TSTB @0(R1)
+all	fa8b0200	TSTB @2(R2)
+all	fb8bfeff	TSTB @-2(R3)
+all	fc8b0100	TSTB @1(R4)
+all	fd8bffff	TSTB @-1(R5)
+all	fe8bff7f	TSTB @77777(SP)
+all	ff8b0002	TSTB @005434
+all	1d10	MOV R0,@(R5)+
+all	6612	MOV (R1),-(SP)
+all	a814	MOV (R2)+,@-(R0)
+all	f1160080	MOV @(R3)+,-100000(R1)
+all	3a190180	MOV -(R4),@-77777(R2)
+all	421b	MOV @-(R5),R2
+all	8b1d9c02	MOV 1234(SP),(R3)
+all	141ec0ff	MOV @-100(R0),(R4)+
+all	df150000feff	MOV #0,@#177776
+all	f717240000fe	MOV @#000044,003500
+all	ff1d1000fe7f	MOV 004524,@104504
+all	d71f00800100	MOV @104512,#1
+all	e711	MOV PC,-(PC)
+all	ef13	MOV (PC),@-(PC)
+all	5e20	CMP R1,@(SP)+
+all	a022	CMP (R2),-(R0)
+all	e924	CMP (R3)+,@-(R1)
+all	32270600	CMP @(R4)+,6(R2)
+all	7b290010	CMP -(R5),@10000(R3)
+all	832b	CMP @-(SP),R3
+all	0c2c0000	CMP 0(R0),(R4)
+all	552e0200	CMP @2(R1),(R5)+
+all	df2505000080	CMP #5,@#100000
+all	f7270c02fcff	CMP @#001014,004560
+all	ff2d06000000	CMP 004576,@004572
+all	d72f0200ffff	CMP @004600,#177777
+all	e721	CMP PC,-(PC)
+all	ef23	CMP (PC),@-(PC)
+all	9830	BIT R2,@(R0)+
+all	e132	BIT (R3),-(R1)
+all	2a35	BIT (R4)+,@-(R2)
+all	7337feff	BIT @(R5)+,-2(R3)
+all	bc390100	BIT -(SP),@1(R4)
+all	043a	BIT @-(R0),R4
+all	4d3cffff	BIT -1(R1),(R5)
+all	963eff7f	BIT @77777(R2),(SP)+
+all	df3500800000	BIT #100000,@#000000
+all	f7370400feff	BIT @#000004,004646
+all	ff3d000200fe	BIT 005654,@003656
+all	d73f1000ff7f	BIT @004702,#77777
+all	e731	BIT PC,-(PC)
+all	ef33	BIT (PC),@-(PC)
+all	d940	BIC R3,@(R1)+
+all	2243	BIC (R4),-(R2)
+all	6b45	BIC (R5)+,@-(R3)
+all	b4470080	BIC @(SP)+,-100000(R4)
+all	3d480180	BIC -(R0),@-77777(R5)
+all	454a	BIC @-(R1),R5
+all	8e4c9c02	BIC 1234(R2),(SP)
+all	d04ec0ff	BIC @-100(R3),(R0)+
+all	df4501830002	BIC #101401,@#001000
+all	f74770fffe7f	BIC @#177560,104732
+all	ff4d0080fcff	BIC 104740,@004736
+all	d74f06004100	BIC @004754,#101
+all	e741	BIC PC,-(PC)
+all	ef43	BIC (PC),@-(PC)
+all	1a51	BIS R4,@(R2)+
+all	6353	BIS (R5),-(R3)
+all	ac55	BIS (SP)+,@-(R4)
+all	35560600	BIS @(R0)+,6(R5)
+all	7e580010	BIS -(R1),@10000(SP)
+all	865a	BIS @-(R2),SP
+all	c85c0000	BIS 0(R3),(R0)
+all	115f0200	BIS @2(R4),(R1)+
+all	df550002feff	BIS #1000,@#177776
+all	f75724000000	BIS @#000044,005020
+all	ff5d0200feff	BIS 005026,@005024
+all	d75f00028040	BIS @006032,#40200
+all	e751	BIS PC,-(PC)
+all	ef53	BIS (PC),@-(PC)
+all	5b61	ADD R5,@(R3)+
+all	a463	ADD (SP),-(R4)
+all	2d64	ADD (R0)+,@-(R5)
+all	7666feff	ADD @(R1)+,-2(SP)
+all	b8680100	ADD -(R2),@1(R0)
+all	c06a	ADD @-(R3),R0
+all	096dffff	ADD -1(R4),(R1)
+all	526fff7f	ADD @77777(R5),(R2)+
+all	df6507000080	ADD #7,@#100000
+all	f7670c0200fe	ADD @#001014,004104
+all	ff6d1000fe7f	ADD 005130,@105110
+all	d76f008000ff	ADD @105116,#177400
+all	e761	ADD PC,-(PC)
+all	ef63	ADD (PC),@-(PC)
+all	9c91	MOVB SP,@(R4)+
+all	2592	MOVB (R0),-(R5)
+all	6e94	MOVB (R1)+,@-(SP)
+all	b0960080	MOVB @(R2)+,-100000(R0)
+all	f9980180	MOVB -(R3),@-77777(R1)
+all	019b	MOVB @-(R4),R1
+all	4a9d9c02	MOVB 1234(R5),(R2)
+all	939fc0ff	MOVB @-100(SP),(R3)+
+all	df9500000000	MOVB #0,@#000000
+all	f7970400fcff	MOVB @#000004,005164
+all	ff9d06000000	MOVB 005202,@005176
+all	d79f02000100	MOVB @005204,#1
+all	e791	MOVB PC,-(PC)
+all	ef93	MOVB (PC),@-(PC)
+all	1da0	CMPB R0,@(R5)+
+all	66a2	CMPB (R1),-(SP)
+all	a8a4	CMPB (R2)+,@-(R0)
+all	f1a60600	CMPB @(R3)+,6(R1)
+all	3aa90010	CMPB -(R4),@10000(R2)
+all	42ab	CMPB @-(R5),R2
+all	8bad0000	CMPB 0(SP),(R3)
+all	14ae0200	CMPB @2(R0),(R4)+
+all	dfa505000002	CMPB #5,@#001000
+all	f7a770fffeff	CMPB @#177560,005252
+all	ffad000200fe	CMPB 006260,@004262
+all	d7af1000ffff	CMPB @005306,#177777
+all	e7a1	CMPB PC,-(PC)
+all	efa3	CMPB (PC),@-(PC)
+all	5eb0	BITB R1,@(SP)+
+all	a0b2	BITB (R2),-(R0)
+all	e9b4	BITB (R3)+,@-(R1)
+all	32b7feff	BITB @(R4)+,-2(R2)
+all	7bb90100	BITB -(R5),@1(R3)
+all	83bb	BITB @-(SP),R3
+all	0cbcffff	BITB -1(R0),(R4)
+all	55beff7f	BITB @77777(R1),(R5)+
+all	dfb50080feff	BITB #100000,@#177776
+all	f7b72400fe7f	BITB @#000044,105336
+all	ffbd0080fcff	BITB 105344,@005342
+all	d7bf0600ff7f	BITB @005360,#77777
+all	e7b1	BITB PC,-(PC)
+all	efb3	BITB (PC),@-(PC)
+all	98c0	BICB R2,@(R0)+
+all	e1c2	BICB (R3),-(R1)
+all	2ac5	BICB (R4)+,@-(R2)
+all	73c70080	BICB @(R5)+,-100000(R3)
+all	bcc90180	BICB -(SP),@-77777(R4)
+all	04ca	BICB @-(R0),R4
+all	4dcc9c02	BICB 1234(R1),(R5)
+all	96cec0ff	BICB @-100(R2),(SP)+
+all	dfc501830080	BICB #101401,@#100000
+all	f7c70c020000	BICB @#001014,005424
+all	ffcd0200feff	BICB 005432,@005430
+all	d7cf00024100	BICB @006436,#101
+all	e7c1	BICB PC,-(PC)
+all	efc3	BICB (PC),@-(PC)
+all	d9d0	BISB R3,@(R1)+
+all	22d3	BISB (R4),-(R2)
+all	6bd5	BISB (R5)+,@-(R3)
+all	b4d70600	BISB @(SP)+,6(R4)
+all	3dd80010	BISB -(R0),@10000(R5)
+all	45da	BISB @-(R1),R5
+all	8edc0000	BISB 0(R2),(SP)
+all	d0de0200	BISB @2(R3),(R0)+
+all	dfd500020000	BISB #1000,@#000000
+all	f7d7040000fe	BISB @#000004,004510
+all	ffdd1000fe7f	BISB 005534,@105514
+all	d7df00808040	BISB @105522,#40200
+all	e7d1	BISB PC,-(PC)
+all	efd3	BISB (PC),@-(PC)
+all	1ae1	SUB R4,@(R2)+
+all	63e3	SUB (R5),-(R3)
+all	ace5	SUB (SP)+,@-(R4)
+all	35e6feff	SUB @(R0)+,-2(R5)
+all	7ee80100	SUB -(R1),@1(SP)
+all	86ea	SUB @-(R2),SP
+all	c8ecffff	SUB -1(R3),(R0)
+all	11efff7f	SUB @77777(R4),(R1)+
+all	dfe507000002	SUB #7,@#001000
+all	f7e770fffcff	SUB @#177560,005570
+all	ffed06000000	SUB 005606,@005602
+all	d7ef020000ff	SUB @005610,#177400
+all	e7e1	SUB PC,-(PC)
+all	efe3	SUB (PC),@-(PC)
+all	0010	MOV R0,R0
+all	4010	MOV R1,R0
+all	4110	MOV R1,R1
+all	8110	MOV R2,R1
+all	8210	MOV R2,R2
+all	c210	MOV R3,R2
+all	c310	MOV R3,R3
+all	0311	MOV R4,R3
+all	0411	MOV R4,R4
+all	4411	MOV R5,R4
+all	4511	MOV R5,R5
+all	8511	MOV SP,R5
+all	8011	MOV SP,R0
+all	4610	MOV R1,SP
+all	c111	MOV PC,R1
+all	8710	MOV R2,PC
+all	0212	MOV (R0),R2
+all	c810	MOV R3,(R0)
+all	4312	MOV (R1),R3
+all	0911	MOV R4,(R1)
+all	8412	MOV (R2),R4
+all	4a11	MOV R5,(R2)
+all	c512	MOV (R3),R5
+all	8b11	MOV SP,(R3)
+all	0013	MOV (R4),R0
+all	4c10	MOV R1,(R4)
+all	4113	MOV (R5),R1
+all	8d10	MOV R2,(R5)
+all	8213	MOV (SP),R2
+all	ce10	MOV R3,(SP)
+all	c313	MOV (PC),R3
+all	0f11	MOV R4,(PC)
+all	0414	MOV (R0)+,R4
+all	5011	MOV R5,(R0)+
+all	4514	MOV (R1)+,R5
+all	9111	MOV SP,(R1)+
+all	8014	MOV (R2)+,R0
+all	5210	MOV R1,(R2)+
+all	c114	MOV (R3)+,R1
+all	9310	MOV R2,(R3)+
+all	0215	MOV (R4)+,R2
+all	d410	MOV R3,(R4)+
+all	4315	MOV (R5)+,R3
+all	1511	MOV R4,(R5)+
+all	8415	MOV (SP)+,R4
+all	5611	MOV R5,(SP)+
+all	c5150000	MOV #0,R5
+all	97110100	MOV SP,#1
+all	0016	MOV @(R0)+,R0
+all	5810	MOV R1,@(R0)+
+all	4116	MOV @(R1)+,R1
+all	9910	MOV R2,@(R1)+
+all	8216	MOV @(R2)+,R2
+all	da10	MOV R3,@(R2)+
+all	c316	MOV @(R3)+,R3
+all	1b11	MOV R4,@(R3)+
+all	0417	MOV @(R4)+,R4
+all	5c11	MOV R5,@(R4)+
+all	4517	MOV @(R5)+,R5
+all	9d11	MOV SP,@(R5)+
+all	8017	MOV @(SP)+,R0
+all	5e10	MOV R1,@(SP)+
+all	c117feff	MOV @#177776,R1
+all	9f102400	MOV R2,@#000044
+all	0218	MOV -(R0),R2
+all	e010	MOV R3,-(R0)
+all	4318	MOV -(R1),R3
+all	2111	MOV R4,-(R1)
+all	8418	MOV -(R2),R4
+all	6211	MOV R5,-(R2)
+all	c518	MOV -(R3),R5
+all	a311	MOV SP,-(R3)
+all	0019	MOV -(R4),R0
+all	6410	MOV R1,-(R4)
+all	4119	MOV -(R5),R1
+all	a510	MOV R2,-(R5)
+all	8219	MOV -(SP),R2
+all	e610	MOV R3,-(SP)
+all	c319	MOV -(PC),R3
+all	2711	MOV R4,-(PC)
+all	041a	MOV @-(R0),R4
+all	6811	MOV R5,@-(R0)
+all	451a	MOV @-(R1),R5
+all	a911	MOV SP,@-(R1)
+all	801a	MOV @-(R2),R0
+all	6a10	MOV R1,@-(R2)
+all	c11a	MOV @-(R3),R1
+all	ab10	MOV R2,@-(R3)
+all	021b	MOV @-(R4),R2
+all	ec10	MOV R3,@-(R4)
+all	431b	MOV @-(R5),R3
+all	2d11	MOV R4,@-(R5)
+all	841b	MOV @-(SP),R4
+all	6e11	MOV R5,@-(SP)
+all	c51b	MOV @-(PC),R5
+all	af11	MOV SP,@-(PC)
+all	001c0080	MOV -100000(R0),R0
+all	70100180	MOV R1,-77777(R0)
+all	411c9c02	MOV 1234(R1),R1
+all	b110c0ff	MOV R2,-100(R1)
+all	821c0600	MOV 6(R2),R2
+all	f2100010	MOV R3,10000(R2)
+all	c31c0000	MOV 0(R3),R3
+all	33110200	MOV R4,2(R3)
+all	041dfeff	MOV -2(R4),R4
+all	74110100	MOV R5,1(R4)
+all	451dffff	MOV -1(R5),R5
+all	b511ff7f	MOV SP,77777(R5)
+all	801d0080	MOV -100000(SP),R0
+all	76100180	MOV R1,-77777(SP)
+all	c11dfeff	MOV 006216,R1
+all	b7100002	MOV R2,007224
+all	021e9c02	MOV @1234(R0),R2
+all	f810c0ff	MOV R3,@-100(R0)
+all	431e0600	MOV @6(R1),R3
+all	39110010	MOV R4,@10000(R1)
+all	841e0000	MOV @0(R2),R4
+all	7a110200	MOV R5,@2(R2)
+all	c51efeff	MOV @-2(R3),R5
+all	bb110100	MOV SP,@1(R3)
+all	001fffff	MOV @-1(R4),R0
+all	7c10ff7f	MOV R1,@77777(R4)
+all	411f0080	MOV @-100000(R5),R1
+all	bd100180	MOV R2,@-77777(R5)
+all	821f9c02	MOV @1234(SP),R2
+all	fe10c0ff	MOV R3,@-100(SP)
+all	c31f00fe	MOV @005320,R3
+all	3f111000	MOV R4,@006344
+all	01a0	CMPB R0,R1
+all	4ba0	CMPB R1,(R3)
+all	95a0	CMPB R2,(R5)+
+all	d8a0	CMPB R3,@(R0)+
+all	22a1	CMPB R4,-(R2)
+all	6ca1	CMPB R5,@-(R4)
+all	b6a10600	CMPB SP,6(SP)
+all	39a00010	CMPB R0,@10000(R1)
+all	42a2	CMPB (R1),R2
+all	8ca2	CMPB (R2),(R4)
+all	d6a2	CMPB (R3),(SP)+
+all	19a3	CMPB (R4),@(R1)+
+all	63a3	CMPB (R5),-(R3)
+all	ada3	CMPB (SP),@-(R5)
+all	30a20000	CMPB (R0),0(R0)
+all	7aa20200	CMPB (R1),@2(R2)
+all	83a4	CMPB (R2)+,R3
+all	cda4	CMPB (R3)+,(R5)
+all	10a5	CMPB (R4)+,(R0)+
+all	5aa5	CMPB (R5)+,@(R2)+
+all	a4a5	CMPB (SP)+,-(R4)
+all	2ea4	CMPB (R0)+,@-(SP)
+all	71a4feff	CMPB (R1)+,-2(R1)
+all	bba40100	CMPB (R2)+,@1(R3)
+all	c4a6	CMPB @(R3)+,R4
+all	0ea7	CMPB @(R4)+,(SP)
+all	51a7	CMPB @(R5)+,(R1)+
+all	9ba7	CMPB @(SP)+,@(R3)+
+all	25a6	CMPB @(R0)+,-(R5)
+all	68a6	CMPB @(R1)+,@-(R0)
+all	b2a6ffff	CMPB @(R2)+,-1(R2)
+all	fca6ff7f	CMPB @(R3)+,@77777(R4)
+all	05a9	CMPB -(R4),R5
+all	48a9	CMPB -(R5),(R0)
+all	92a9	CMPB -(SP),(R2)+
+all	1ca8	CMPB -(R0),@(R4)+
+all	66a8	CMPB -(R1),-(SP)
+all	a9a8	CMPB -(R2),@-(R1)
+all	f3a80080	CMPB -(R3),-100000(R3)
+all	3da90180	CMPB -(R4),@-77777(R5)
+all	46ab	CMPB @-(R5),SP
+all	89ab	CMPB @-(SP),(R1)
+all	13aa	CMPB @-(R0),(R3)+
+all	5daa	CMPB @-(R1),@(R5)+
+all	a0aa	CMPB @-(R2),-(R0)
+all	eaaa	CMPB @-(R3),@-(R2)
+all	34ab9c02	CMPB @-(R4),1234(R4)
+all	7eabc0ff	CMPB @-(R5),@-100(SP)
+all	80ad0600	CMPB 6(SP),R0
+all	0aac0010	CMPB 10000(R0),(R2)
+all	54ac0000	CMPB 0(R1),(R4)+
+all	9eac0200	CMPB 2(R2),@(SP)+
+all	e1acfeff	CMPB -2(R3),-(R1)
+all	2bad0100	CMPB 1(R4),@-(R3)
+all	75adffffff7f	CMPB -1(R5),77777(R5)
+all	b8ad00800180	CMPB -100000(SP),@-77777(R0)
+all	01ae9c02	CMPB @1234(R0),R1
+all	4baec0ff	CMPB @-100(R1),(R3)
+all	95ae0600	CMPB @6(R2),(R5)+
+all	d8ae0010	CMPB @10000(R3),@(R0)+
+all	22af0000	CMPB @0(R4),-(R2)
+all	6caf0200	CMPB @2(R5),@-(R4)
+all	b6affeff0100	CMPB @-2(SP),1(SP)
+all	39aeffffff7f	CMPB @-1(R0),@77777(R1)
+all	c761	ADD PC,PC
+all	cf61	ADD PC,(PC)
+all	d7610500	ADD PC,#5
+all	df610080	ADD PC,@#100000
+all	e761	ADD PC,-(PC)
+all	ef61	ADD PC,@-(PC)
+all	f761fe7f	ADD PC,106646
+all	ff610080	ADD PC,@106654
+all	c763	ADD (PC),PC
+all	cf63	ADD (PC),(PC)
+all	d763ffff	ADD (PC),#177777
+all	df630c02	ADD (PC),@#001014
+all	e763	ADD (PC),-(PC)
+all	ef63	ADD (PC),@-(PC)
+all	f763fcff	ADD (PC),006674
+all	ff630600	ADD (PC),@006712
+all	c7650080	ADD #100000,PC
+all	cf65ff7f	ADD #77777,(PC)
+all	d76501834100	ADD #101401,#101
+all	df6500020000	ADD #1000,@#000000
+all	e7658040	ADD #40200,-(PC)
+all	ef650700	ADD #7,@-(PC)
+all	f76500ff0000	ADD #177400,006746
+all	ff6500000200	ADD #0,@006756
+all	c7670400	ADD @#000004,PC
+all	cf670002	ADD @#001000,(PC)
+all	d76770ff0100	ADD @#177560,#1
+all	df67feff2400	ADD @#177776,@#000044
+all	e7670080	ADD @#100000,-(PC)
+all	ef670c02	ADD @#001014,@-(PC)
+all	f7670000feff	ADD @#000000,007014
+all	ff6704000002	ADD @#000004,@010024
+all	c769	ADD -(PC),PC
+all	cf69	ADD -(PC),(PC)
+all	d7690500	ADD -(PC),#5
+all	df690002	ADD -(PC),@#001000
+all	e769	ADD -(PC),-(PC)
+all	ef69	ADD -(PC),@-(PC)
+all	f76900fe	ADD -(PC),006050
+all	ff691000	ADD -(PC),@007074
+all	c76b	ADD @-(PC),PC
+all	cf6b	ADD @-(PC),(PC)
+all	d76bffff	ADD @-(PC),#177777
+all	df6b70ff	ADD @-(PC),@#177560
+all	e76b	ADD @-(PC),-(PC)
+all	ef6b	ADD @-(PC),@-(PC)
+all	f76bfe7f	ADD @-(PC),107076
+all	ff6b0080	ADD @-(PC),@107104
+all	c76dfcff	ADD 007104,PC
+all	cf6d0600	ADD 007122,(PC)
+all	d76d00000080	ADD 007120,#100000
+all	df6d0200feff	ADD 007130,@#177776
+all	e76dfeff	ADD 007132,-(PC)
+all	ef6d0002	ADD 010140,@-(PC)
+all	f76d00fe1000	ADD 006144,007166
+all	ff6dfe7f0080	ADD 107150,@107154
+all	c76ffcff	ADD @007154,PC
+all	cf6f0600	ADD @007172,(PC)
+all	d76f0000ff7f	ADD @007170,#77777
+all	df6f02002400	ADD @007200,@#000044
+all	e76ffeff	ADD @007202,-(PC)
+all	ef6f0002	ADD @010210,@-(PC)
+all	f76f00fe1000	ADD @006214,007236
+all	ff6ffe7f0080	ADD @107220,@107224
+all	0008	?
+all	4108	?
+all	8208	?
+all	c308	?
+all	0409	?
+all	4509	?
+all	8609	?
+all	c709	?
+all	0808	JSR R0,(R0)
+all	4908	JSR R1,(R1)
+all	8a08	JSR R2,(R2)
+all	cb08	JSR R3,(R3)
+all	0c09	JSR R4,(R4)
+all	4d09	JSR R5,(R5)
+all	8e09	JSR SP,(SP)
+all	cf09	JSR PC,(PC)
+all	1008	JSR R0,(R0)+
+all	5108	JSR R1,(R1)+
+all	9208	JSR R2,(R2)+
+all	d308	JSR R3,(R3)+
+all	1409	JSR R4,(R4)+
+all	5509	JSR R5,(R5)+
+all	9609	JSR SP,(SP)+
+all	d7090183	JSR PC,#101401
+all	1808	JSR R0,@(R0)+
+all	5908	JSR R1,@(R1)+
+all	9a08	JSR R2,@(R2)+
+all	db08	JSR R3,@(R3)+
+all	1c09	JSR R4,@(R4)+
+all	5d09	JSR R5,@(R5)+
+all	9e09	JSR SP,@(SP)+
+all	df090080	JSR PC,@#100000
+all	2008	JSR R0,-(R0)
+all	6108	JSR R1,-(R1)
+all	a208	JSR R2,-(R2)
+all	e308	JSR R3,-(R3)
+all	2409	JSR R4,-(R4)
+all	6509	JSR R5,-(R5)
+all	a609	JSR SP,-(SP)
+all	e709	JSR PC,-(PC)
+all	2808	JSR R0,@-(R0)
+all	6908	JSR R1,@-(R1)
+all	aa08	JSR R2,@-(R2)
+all	eb08	JSR R3,@-(R3)
+all	2c09	JSR R4,@-(R4)
+all	6d09	JSR R5,@-(R5)
+all	ae09	JSR SP,@-(SP)
+all	ef09	JSR PC,@-(PC)
+all	30080080	JSR R0,-100000(R0)
+all	71080180	JSR R1,-77777(R1)
+all	b2089c02	JSR R2,1234(R2)
+all	f308c0ff	JSR R3,-100(R3)
+all	34090600	JSR R4,6(R4)
+all	75090010	JSR R5,10000(R5)
+all	b6090000	JSR SP,0(SP)
+all	f709fcff	JSR PC,007424
+all	38080200	JSR R0,@2(R0)
+all	7908feff	JSR R1,@-2(R1)
+all	ba080100	JSR R2,@1(R2)
+all	fb08ffff	JSR R3,@-1(R3)
+all	3c09ff7f	JSR R4,@77777(R4)
+all	7d090080	JSR R5,@-100000(R5)
+all	be090180	JSR SP,@-77777(SP)
+all	ff090600	JSR PC,@007476
+all	37080000	JSR R0,007474
+all	77080200	JSR R1,007502
+all	b708feff	JSR R2,007502
+all	f7080002	JSR R3,010510
+all	370900fe	JSR R4,006514
+all	77091000	JSR R5,007540
+all	b709fe7f	JSR SP,107522
+all	f7090080	JSR PC,107530
+all	0078	XOR R0,R0
+all	4178	XOR R1,R1
+all	8278	XOR R2,R2
+all	c378	XOR R3,R3
+all	0479	XOR R4,R4
+all	4579	XOR R5,R5
+all	8679	XOR SP,SP
+all	c779	XOR PC,PC
+all	0878	XOR R0,(R0)
+all	4978	XOR R1,(R1)
+all	8a78	XOR R2,(R2)
+all	cb78	XOR R3,(R3)
+all	0c79	XOR R4,(R4)
+all	4d79	XOR R5,(R5)
+all	8e79	XOR SP,(SP)
+all	cf79	XOR PC,(PC)
+all	1078	XOR R0,(R0)+
+all	5178	XOR R1,(R1)+
+all	9278	XOR R2,(R2)+
+all	d378	XOR R3,(R3)+
+all	1479	XOR R4,(R4)+
+all	5579	XOR R5,(R5)+
+all	9679	XOR SP,(SP)+
+all	d7794100	XOR PC,#101
+all	1878	XOR R0,@(R0)+
+all	5978	XOR R1,@(R1)+
+all	9a78	XOR R2,@(R2)+
+all	db78	XOR R3,@(R3)+
+all	1c79	XOR R4,@(R4)+
+all	5d79	XOR R5,@(R5)+
+all	9e79	XOR SP,@(SP)+
+all	df790c02	XOR PC,@#001014
+all	2078	XOR R0,-(R0)
+all	6178	XOR R1,-(R1)
+all	a278	XOR R2,-(R2)
+all	e378	XOR R3,-(R3)
+all	2479	XOR R4,-(R4)
+all	6579	XOR R5,-(R5)
+all	a679	XOR SP,-(SP)
+all	e779	XOR PC,-(PC)
+all	2878	XOR R0,@-(R0)
+all	6978	XOR R1,@-(R1)
+all	aa78	XOR R2,@-(R2)
+all	eb78	XOR R3,@-(R3)
+all	2c79	XOR R4,@-(R4)
+all	6d79	XOR R5,@-(R5)
+all	ae79	XOR SP,@-(SP)
+all	ef79	XOR PC,@-(PC)
+all	30789c02	XOR R0,1234(R0)
+all	7178c0ff	XOR R1,-100(R1)
+all	b2780600	XOR R2,6(R2)
+all	f3780010	XOR R3,10000(R3)
+all	34790000	XOR R4,0(R4)
+all	75790200	XOR R5,2(R5)
+all	b679feff	XOR SP,-2(SP)
+all	f779fcff	XOR PC,007730
+all	38780100	XOR R0,@1(R0)
+all	7978ffff	XOR R1,@-1(R1)
+all	ba78ff7f	XOR R2,@77777(R2)
+all	fb780080	XOR R3,@-100000(R3)
+all	3c790180	XOR R4,@-77777(R4)
+all	7d799c02	XOR R5,@1234(R5)
+all	be79c0ff	XOR SP,@-100(SP)
+all	ff790600	XOR PC,@010002
+all	37780000	XOR R0,010000
+all	77780200	XOR R1,010006
+all	b778feff	XOR R2,010006
+all	f7780002	XOR R3,011014
+all	377900fe	XOR R4,007020
+all	77791000	XOR R5,010044
+all	b779fe7f	XOR SP,110026
+all	f7790080	XOR PC,110034
+all	0070	MUL R0,R0
+all	4170	MUL R1,R1
+all	8270	MUL R2,R2
+all	c370	MUL R3,R3
+all	0471	MUL R4,R4
+all	4571	MUL R5,R5
+all	8671	MUL SP,SP
+all	c771	MUL PC,PC
+all	0870	MUL (R0),R0
+all	4970	MUL (R1),R1
+all	8a70	MUL (R2),R2
+all	cb70	MUL (R3),R3
+all	0c71	MUL (R4),R4
+all	4d71	MUL (R5),R5
+all	8e71	MUL (SP),SP
+all	cf71	MUL (PC),PC
+all	1070	MUL (R0)+,R0
+all	5170	MUL (R1)+,R1
+all	9270	MUL (R2)+,R2
+all	d370	MUL (R3)+,R3
+all	1471	MUL (R4)+,R4
+all	5571	MUL (R5)+,R5
+all	9671	MUL (SP)+,SP
+all	d7710002	MUL #1000,PC
+all	1870	MUL @(R0)+,R0
+all	5970	MUL @(R1)+,R1
+all	9a70	MUL @(R2)+,R2
+all	db70	MUL @(R3)+,R3
+all	1c71	MUL @(R4)+,R4
+all	5d71	MUL @(R5)+,R5
+all	9e71	MUL @(SP)+,SP
+all	df710000	MUL @#000000,PC
+all	2070	MUL -(R0),R0
+all	6170	MUL -(R1),R1
+all	a270	MUL -(R2),R2
+all	e370	MUL -(R3),R3
+all	2471	MUL -(R4),R4
+all	6571	MUL -(R5),R5
+all	a671	MUL -(SP),SP
+all	e771	MUL -(PC),PC
+all	2870	MUL @-(R0),R0
+all	6970	MUL @-(R1),R1
+all	aa70	MUL @-(R2),R2
+all	eb70	MUL @-(R3),R3
+all	2c71	MUL @-(R4),R4
+all	6d71	MUL @-(R5),R5
+all	ae71	MUL @-(SP),SP
+all	ef71	MUL @-(PC),PC
+all	30700600	MUL 6(R0),R0
+all	71700010	MUL 10000(R1),R1
+all	b2700000	MUL 0(R2),R2
+all	f3700200	MUL 2(R3),R3
+all	3471feff	MUL -2(R4),R4
+all	75710100	MUL 1(R5),R5
+all	b671ffff	MUL -1(SP),SP
+all	f771fcff	MUL 010234,PC
+all	3870ff7f	MUL @77777(R0),R0
+all	79700080	MUL @-100000(R1),R1
+all	ba700180	MUL @-77777(R2),R2
+all	fb709c02	MUL @1234(R3),R3
+all	3c71c0ff	MUL @-100(R4),R4
+all	7d710600	MUL @6(R5),R5
+all	be710010	MUL @10000(SP),SP
+all	ff710600	MUL @010306,PC
+all	17708040	MUL #40200,R0
+all	57700700	MUL #7,R1
+all	977000ff	MUL #177400,R2
+all	d7700000	MUL #0,R3
+all	17710100	MUL #1,R4
+all	57710500	MUL #5,R5
+all	9771ffff	MUL #177777,SP
+all	d7710080	MUL #100000,PC
+all	0372	DIV R3,R0
+all	4c72	DIV (R4),R1
+all	9572	DIV (R5)+,R2
+all	de72	DIV @(SP)+,R3
+all	2073	DIV -(R0),R4
+all	6973	DIV @-(R1),R5
+all	b2730000	DIV 0(R2),SP
+all	fb730200	DIV @2(R3),PC
+all	0772	DIV PC,R0
+all	4f72	DIV (PC),R1
+all	9772ff7f	DIV #77777,R2
+all	df720400	DIV @#000004,R3
+all	2773	DIV -(PC),R4
+all	6f73	DIV @-(PC),R5
+all	b7730000	DIV 010410,SP
+all	ff730200	DIV @010416,PC
+all	17720183	DIV #101401,R0
+all	57724100	DIV #101,R1
+all	97720002	DIV #1000,R2
+all	d7728040	DIV #40200,R3
+all	17730700	DIV #7,R4
+all	577300ff	DIV #177400,R5
+all	97730000	DIV #0,SP
+all	d7730100	DIV #1,PC
+all	0374	ASH R3,R0
+all	4c74	ASH (R4),R1
+all	9574	ASH (R5)+,R2
+all	de74	ASH @(SP)+,R3
+all	2075	ASH -(R0),R4
+all	6975	ASH @-(R1),R5
+all	b275feff	ASH -2(R2),SP
+all	fb750100	ASH @1(R3),PC
+all	0774	ASH PC,R0
+all	4f74	ASH (PC),R1
+all	97740500	ASH #5,R2
+all	df740002	ASH @#001000,R3
+all	2775	ASH -(PC),R4
+all	6f75	ASH @-(PC),R5
+all	b775feff	ASH 010522,SP
+all	ff750002	ASH @011530,PC
+all	1774ffff	ASH #177777,R0
+all	57740080	ASH #100000,R1
+all	9774ff7f	ASH #77777,R2
+all	d7740183	ASH #101401,R3
+all	17754100	ASH #101,R4
+all	57750002	ASH #1000,R5
+all	97758040	ASH #40200,SP
+all	d7750700	ASH #7,PC
+all	0476	ASHC R4,R0
+all	4d76	ASHC (R5),R1
+all	9676	ASHC (SP)+,R2
+all	d876	ASHC @(R0)+,R3
+all	2177	ASHC -(R1),R4
+all	6a77	ASHC @-(R2),R5
+all	b377ffff	ASHC -1(R3),SP
+all	fc77ff7f	ASHC @77777(R4),PC
+all	0776	ASHC PC,R0
+all	4f76	ASHC (PC),R1
+all	977600ff	ASHC #177400,R2
+all	df7670ff	ASHC @#177560,R3
+all	2777	ASHC -(PC),R4
+all	6f77	ASHC @-(PC),R5
+all	b77700fe	ASHC 007640,SP
+all	ff771000	ASHC @010664,PC
+all	17760000	ASHC #0,R0
+all	57760100	ASHC #1,R1
+all	97760500	ASHC #5,R2
+all	d776ffff	ASHC #177777,R3
+all	17770080	ASHC #100000,R4
+all	5777ff7f	ASHC #77777,R5
+all	97770183	ASHC #101401,SP
+all	d7774100	ASHC #101,PC
+all	007a	FADD R0
+all	017a	FADD R1
+all	027a	FADD R2
+all	037a	FADD R3
+all	047a	FADD R4
+all	057a	FADD R5
+all	067a	FADD SP
+all	077a	FADD PC
+all	087a	FSUB R0
+all	097a	FSUB R1
+all	0a7a	FSUB R2
+all	0b7a	FSUB R3
+all	0c7a	FSUB R4
+all	0d7a	FSUB R5
+all	0e7a	FSUB SP
+all	0f7a	FSUB PC
+all	107a	FMUL R0
+all	117a	FMUL R1
+all	127a	FMUL R2
+all	137a	FMUL R3
+all	147a	FMUL R4
+all	157a	FMUL R5
+all	167a	FMUL SP
+all	177a	FMUL PC
+all	187a	FDIV R0
+all	197a	FDIV R1
+all	1a7a	FDIV R2
+all	1b7a	FDIV R3
+all	1c7a	FDIV R4
+all	1d7a	FDIV R5
+all	1e7a	FDIV SP
+all	1f7a	FDIV PC
+all	04f1	CLRF AC4
+all	0df1	CLRF (R5)
+all	16f1	CLRF (SP)+
+all	18f1	CLRF @(R0)+
+all	21f1	CLRF -(R1)
+all	2af1	CLRF @-(R2)
+all	33f10080	CLRF -100000(R3)
+all	3cf10180	CLRF @-77777(R4)
+all	07f1	?
+all	0ff1	CLRF (PC)
+all	17f10002	CLRF #^O1000
+all	1ff1feff	CLRF @#177776
+all	27f1	CLRF -(PC)
+all	2ff1	CLRF @-(PC)
+all	37f1fe7f	CLRF 111052
+all	3ff10080	CLRF @111060
+all	00f1	CLRF AC0
+all	05f1	CLRF AC5
+all	06f1	?
+all	44f1	TSTF AC4
+all	4df1	TSTF (R5)
+all	56f1	TSTF (SP)+
+all	58f1	TSTF @(R0)+
+all	61f1	TSTF -(R1)
+all	6af1	TSTF @-(R2)
+all	73f19c02	TSTF 1234(R3)
+all	7cf1c0ff	TSTF @-100(R4)
+all	47f1	?
+all	4ff1	TSTF (PC)
+all	57f18040	TSTF #^O40200
+all	5ff12400	TSTF @#000044
+all	67f1	TSTF -(PC)
+all	6ff1	TSTF @-(PC)
+all	77f1fcff	TSTF 011132
+all	7ff10600	TSTF @011150
+all	40f1	TSTF AC0
+all	45f1	TSTF AC5
+all	46f1	?
+all	84f1	ABSF AC4
+all	8df1	ABSF (R5)
+all	96f1	ABSF (SP)+
+all	98f1	ABSF @(R0)+
+all	a1f1	ABSF -(R1)
+all	aaf1	ABSF @-(R2)
+all	b3f10600	ABSF 6(R3)
+all	bcf10010	ABSF @10000(R4)
+all	87f1	?
+all	8ff1	ABSF (PC)
+all	97f10700	ABSF #^O7
+all	9ff10080	ABSF @#100000
+all	a7f1	ABSF -(PC)
+all	aff1	ABSF @-(PC)
+all	b7f10000	ABSF 011220
+all	bff10200	ABSF @011226
+all	80f1	ABSF AC0
+all	85f1	ABSF AC5
+all	86f1	?
+all	c4f1	NEGF AC4
+all	cdf1	NEGF (R5)
+all	d6f1	NEGF (SP)+
+all	d8f1	NEGF @(R0)+
+all	e1f1	NEGF -(R1)
+all	eaf1	NEGF @-(R2)
+all	f3f10000	NEGF 0(R3)
+all	fcf10200	NEGF @2(R4)
+all	c7f1	?
+all	cff1	NEGF (PC)
+all	d7f100ff	NEGF #^O177400
+all	dff10c02	NEGF @#001014
+all	e7f1	NEGF -(PC)
+all	eff1	NEGF @-(PC)
+all	f7f1feff	NEGF 011300
+all	fff10002	NEGF @012306
+all	c0f1	NEGF AC0
+all	c5f1	NEGF AC5
+all	c6f1	?
+all	45f0	LDFPS R5
+all	4ef0	LDFPS (SP)
+all	50f0	LDFPS (R0)+
+all	59f0	LDFPS @(R1)+
+all	62f0	LDFPS -(R2)
+all	6bf0	LDFPS @-(R3)
+all	74f0feff	LDFPS -2(R4)
+all	7df00100	LDFPS @1(R5)
+all	47f0	LDFPS PC
+all	4ff0	LDFPS (PC)
+all	57f00000	LDFPS #0
+all	5ff00000	LDFPS @#000000
+all	67f0	LDFPS -(PC)
+all	6ff0	LDFPS @-(PC)
+all	77f000fe	LDFPS 010364
+all	7ff01000	LDFPS @011410
+all	40f0	LDFPS R0
+all	45f0	LDFPS R5
+all	46f0	LDFPS SP
+all	85f0	STFPS R5
+all	8ef0	STFPS (SP)
+all	90f0	STFPS (R0)+
+all	99f0	STFPS @(R1)+
+all	a2f0	STFPS -(R2)
+all	abf0	STFPS @-(R3)
+all	b4f0ffff	STFPS -1(R4)
+all	bdf0ff7f	STFPS @77777(R5)
+all	87f0	STFPS PC
+all	8ff0	STFPS (PC)
+all	97f00100	STFPS #1
+all	9ff00400	STFPS @#000004
+all	a7f0	STFPS -(PC)
+all	aff0	STFPS @-(PC)
+all	b7f0fe7f	STFPS 111444
+all	bff00080	STFPS @111452
+all	80f0	STFPS R0
+all	85f0	STFPS R5
+all	86f0	STFPS SP
+all	c4f0	STST R4
+all	cdf0	STST (R5)
+all	d6f0	STST (SP)+
+all	d8f0	STST @(R0)+
+all	e1f0	STST -(R1)
+all	eaf0	STST @-(R2)
+all	f3f00080	STST -100000(R3)
+all	fcf00180	STST @-77777(R4)
+all	c7f0	STST PC
+all	cff0	STST (PC)
+all	d7f00500	STST #5
+all	dff00002	STST @#001000
+all	e7f0	STST -(PC)
+all	eff0	STST @-(PC)
+all	f7f0fcff	STST 011524
+all	fff00600	STST @011542
+all	c0f0	STST R0
+all	c5f0	STST R5
+all	c6f0	STST SP
+all	00f2	MULF AC0,AC0
+all	17f2ffff	MULF #^O177777,AC0
+all	41f2	MULF AC1,AC1
+all	57f20080	MULF #^O100000,AC1
+all	82f2	MULF AC2,AC2
+all	97f2ff7f	MULF #^O77777,AC2
+all	c3f2	MULF AC3,AC3
+all	d7f20183	MULF #^O101401,AC3
+all	09f2	MULF (R1),AC0
+all	12f2	MULF (R2)+,AC0
+all	1bf2	MULF @(R3)+,AC0
+all	24f2	MULF -(R4),AC0
+all	2df2	MULF @-(R5),AC0
+all	36f29c02	MULF 1234(SP),AC0
+all	38f2c0ff	MULF @-100(R0),AC0
+all	1ff270ff	MULF @#177560,AC0
+all	37f20000	MULF 011624,AC0
+all	3ff20200	MULF @011632,AC0
+all	07f2	?
+all	04f2	MULF AC4,AC0
+all	05f2	MULF AC5,AC0
+all	06f2	?
+all	01f3	MODF AC1,AC0
+all	17f34100	MODF #^O101,AC0
+all	42f3	MODF AC2,AC1
+all	57f30002	MODF #^O1000,AC1
+all	83f3	MODF AC3,AC2
+all	97f38040	MODF #^O40200,AC2
+all	c4f3	MODF AC4,AC3
+all	d7f30700	MODF #^O7,AC3
+all	4af3	MODF (R2),AC1
+all	53f3	MODF (R3)+,AC1
+all	5cf3	MODF @(R4)+,AC1
+all	65f3	MODF -(R5),AC1
+all	6ef3	MODF @-(SP),AC1
+all	70f30600	MODF 6(R0),AC1
+all	79f30010	MODF @10000(R1),AC1
+all	5ff3feff	MODF @#177776,AC1
+all	77f3feff	MODF 011720,AC1
+all	7ff30002	MODF @012726,AC1
+all	47f3	?
+all	44f3	MODF AC4,AC1
+all	45f3	MODF AC5,AC1
+all	46f3	?
+all	02f4	ADDF AC2,AC0
+all	17f400ff	ADDF #^O177400,AC0
+all	43f4	ADDF AC3,AC1
+all	57f40000	ADDF #^O0,AC1
+all	84f4	ADDF AC4,AC2
+all	97f40100	ADDF #^O1,AC2
+all	c5f4	ADDF AC5,AC3
+all	d7f40500	ADDF #^O5,AC3
+all	8bf4	ADDF (R3),AC2
+all	94f4	ADDF (R4)+,AC2
+all	9df4	ADDF @(R5)+,AC2
+all	a6f4	ADDF -(SP),AC2
+all	a8f4	ADDF @-(R0),AC2
+all	b1f40000	ADDF 0(R1),AC2
+all	baf40200	ADDF @2(R2),AC2
+all	9ff42400	ADDF @#000044,AC2
+all	b7f400fe	ADDF 011020,AC2
+all	bff41000	ADDF @012044,AC2
+all	87f4	?
+all	84f4	ADDF AC4,AC2
+all	85f4	ADDF AC5,AC2
+all	86f4	?
+all	00f5	LDF AC0,AC0
+all	17f5ffff	LDF #^O177777,AC0
+all	41f5	LDF AC1,AC1
+all	57f50080	LDF #^O100000,AC1
+all	82f5	LDF AC2,AC2
+all	97f5ff7f	LDF #^O77777,AC2
+all	c3f5	LDF AC3,AC3
+all	d7f50183	LDF #^O101401,AC3
+all	ccf5	LDF (R4),AC3
+all	d5f5	LDF (R5)+,AC3
+all	def5	LDF @(SP)+,AC3
+all	e0f5	LDF -(R0),AC3
+all	e9f5	LDF @-(R1),AC3
+all	f2f5feff	LDF -2(R2),AC3
+all	fbf50100	LDF @1(R3),AC3
+all	dff50080	LDF @#100000,AC3
+all	f7f5fe7f	LDF 112114,AC3
+all	fff50080	LDF @112122,AC3
+all	c7f5	?
+all	c4f5	LDF AC4,AC3
+all	c5f5	LDF AC5,AC3
+all	c6f5	?
+all	01f6	SUBF AC1,AC0
+all	17f64100	SUBF #^O101,AC0
+all	42f6	SUBF AC2,AC1
+all	57f60002	SUBF #^O1000,AC1
+all	83f6	SUBF AC3,AC2
+all	97f68040	SUBF #^O40200,AC2
+all	c4f6	SUBF AC4,AC3
+all	d7f60700	SUBF #^O7,AC3
+all	0df6	SUBF (R5),AC0
+all	16f6	SUBF (SP)+,AC0
+all	18f6	SUBF @(R0)+,AC0
+all	21f6	SUBF -(R1),AC0
+all	2af6	SUBF @-(R2),AC0
+all	33f6ffff	SUBF -1(R3),AC0
+all	3cf6ff7f	SUBF @77777(R4),AC0
+all	1ff60c02	SUBF @#001014,AC0
+all	37f6fcff	SUBF 012210,AC0
+all	3ff60600	SUBF @012226,AC0
+all	07f6	?
+all	04f6	SUBF AC4,AC0
+all	05f6	SUBF AC5,AC0
+all	06f6	?
+all	02f7	CMPF AC2,AC0
+all	17f700ff	CMPF #^O177400,AC0
+all	43f7	CMPF AC3,AC1
+all	57f70000	CMPF #^O0,AC1
+all	84f7	CMPF AC4,AC2
+all	97f70100	CMPF #^O1,AC2
+all	c5f7	CMPF AC5,AC3
+all	d7f70500	CMPF #^O5,AC3
+all	4ef7	CMPF (SP),AC1
+all	50f7	CMPF (R0)+,AC1
+all	59f7	CMPF @(R1)+,AC1
+all	62f7	CMPF -(R2),AC1
+all	6bf7	CMPF @-(R3),AC1
+all	74f70080	CMPF -100000(R4),AC1
+all	7df70180	CMPF @-77777(R5),AC1
+all	5ff70000	CMPF @#000000,AC1
+all	77f70000	CMPF 012312,AC1
+all	7ff70200	CMPF @012320,AC1
+all	47f7	?
+all	44f7	CMPF AC4,AC1
+all	45f7	CMPF AC5,AC1
+all	46f7	?
+all	00f9	DIVF AC0,AC0
+all	17f9ffff	DIVF #^O177777,AC0
+all	41f9	DIVF AC1,AC1
+all	57f90080	DIVF #^O100000,AC1
+all	82f9	DIVF AC2,AC2
+all	97f9ff7f	DIVF #^O77777,AC2
+all	c3f9	DIVF AC3,AC3
+all	d7f90183	DIVF #^O101401,AC3
+all	88f9	DIVF (R0),AC2
+all	91f9	DIVF (R1)+,AC2
+all	9af9	DIVF @(R2)+,AC2
+all	a3f9	DIVF -(R3),AC2
+all	acf9	DIVF @-(R4),AC2
+all	b5f99c02	DIVF 1234(R5),AC2
+all	bef9c0ff	DIVF @-100(SP),AC2
+all	9ff90400	DIVF @#000004,AC2
+all	b7f9feff	DIVF 012406,AC2
+all	bff90002	DIVF @013414,AC2
+all	87f9	?
+all	84f9	DIVF AC4,AC2
+all	85f9	DIVF AC5,AC2
+all	86f9	?
+all	01ff	LDCDF AC1,AC0
+all	17ff4100	LDCDF #^O101,AC0
+all	42ff	LDCDF AC2,AC1
+all	57ff0002	LDCDF #^O1000,AC1
+all	83ff	LDCDF AC3,AC2
+all	97ff8040	LDCDF #^O40200,AC2
+all	c4ff	LDCDF AC4,AC3
+all	d7ff0700	LDCDF #^O7,AC3
+all	c9ff	LDCDF (R1),AC3
+all	d2ff	LDCDF (R2)+,AC3
+all	dbff	LDCDF @(R3)+,AC3
+all	e4ff	LDCDF -(R4),AC3
+all	edff	LDCDF @-(R5),AC3
+all	f6ff0600	LDCDF 6(SP),AC3
+all	f8ff0010	LDCDF @10000(R0),AC3
+all	dfff0002	LDCDF @#001000,AC3
+all	f7ff00fe	LDCDF 011506,AC3
+all	ffff1000	LDCDF @012532,AC3
+all	c7ff	?
+all	c4ff	LDCDF AC4,AC3
+all	c5ff	LDCDF AC5,AC3
+all	c6ff	?
+all	02f8	STF AC0,AC2
+all	17f800ff	STF AC0,#^O177400
+all	43f8	STF AC1,AC3
+all	57f80000	STF AC1,#^O0
+all	84f8	STF AC2,AC4
+all	97f80100	STF AC2,#^O1
+all	c5f8	STF AC3,AC5
+all	d7f80500	STF AC3,#^O5
+all	0af8	STF AC0,(R2)
+all	13f8	STF AC0,(R3)+
+all	1cf8	STF AC0,@(R4)+
+all	25f8	STF AC0,-(R5)
+all	2ef8	STF AC0,@-(SP)
+all	30f80000	STF AC0,0(R0)
+all	39f80200	STF AC0,@2(R1)
+all	1ff870ff	STF AC0,@#177560
+all	37f8fe7f	STF AC0,112602
+all	3ff80080	STF AC0,@112610
+all	07f8	?
+all	04f8	STF AC0,AC4
+all	05f8	STF AC0,AC5
+all	06f8	?
+all	00fc	STCFD AC0,AC0
+all	17fcffff	STCFD AC0,#^O177777
+all	41fc	STCFD AC1,AC1
+all	57fc0080	STCFD AC1,#^O100000
+all	82fc	STCFD AC2,AC2
+all	97fcff7f	STCFD AC2,#^O77777
+all	c3fc	STCFD AC3,AC3
+all	d7fc0183	STCFD AC3,#^O101401
+all	4bfc	STCFD AC1,(R3)
+all	54fc	STCFD AC1,(R4)+
+all	5dfc	STCFD AC1,@(R5)+
+all	66fc	STCFD AC1,-(SP)
+all	68fc	STCFD AC1,@-(R0)
+all	71fcfeff	STCFD AC1,-2(R1)
+all	7afc0100	STCFD AC1,@1(R2)
+all	5ffcfeff	STCFD AC1,@#177776
+all	77fcfcff	STCFD AC1,012676
+all	7ffc0600	STCFD AC1,@012714
+all	47fc	?
+all	44fc	STCFD AC1,AC4
+all	45fc	STCFD AC1,AC5
+all	46fc	?
+all	01fa	STEXP AC0,R1
+all	17fa4100	STEXP AC0,#101
+all	42fa	STEXP AC1,R2
+all	57fa0002	STEXP AC1,#1000
+all	83fa	STEXP AC2,R3
+all	97fa8040	STEXP AC2,#40200
+all	c4fa	STEXP AC3,R4
+all	d7fa0700	STEXP AC3,#7
+all	8cfa	STEXP AC2,(R4)
+all	95fa	STEXP AC2,(R5)+
+all	9efa	STEXP AC2,@(SP)+
+all	a0fa	STEXP AC2,-(R0)
+all	a9fa	STEXP AC2,@-(R1)
+all	b2faffff	STEXP AC2,-1(R2)
+all	bbfaff7f	STEXP AC2,@77777(R3)
+all	9ffa2400	STEXP AC2,@#000044
+all	b7fa0000	STEXP AC2,013000
+all	bffa0200	STEXP AC2,@013006
+all	87fa	STEXP AC2,PC
+all	84fa	STEXP AC2,R4
+all	85fa	STEXP AC2,R5
+all	86fa	STEXP AC2,SP
+all	02fb	STCFI AC0,R2
+all	17fb00ff	STCFI AC0,#177400
+all	43fb	STCFI AC1,R3
+all	57fb0000	STCFI AC1,#0
+all	84fb	STCFI AC2,R4
+all	97fb0100	STCFI AC2,#1
+all	c5fb	STCFI AC3,R5
+all	d7fb0500	STCFI AC3,#5
+all	cdfb	STCFI AC3,(R5)
+all	d6fb	STCFI AC3,(SP)+
+all	d8fb	STCFI AC3,@(R0)+
+all	e1fb	STCFI AC3,-(R1)
+all	eafb	STCFI AC3,@-(R2)
+all	f3fb0080	STCFI AC3,-100000(R3)
+all	fcfb0180	STCFI AC3,@-77777(R4)
+all	dffb0080	STCFI AC3,@#100000
+all	f7fbfeff	STCFI AC3,013074
+all	fffb0002	STCFI AC3,@014102
+all	c7fb	STCFI AC3,PC
+all	c4fb	STCFI AC3,R4
+all	c5fb	STCFI AC3,R5
+all	c6fb	STCFI AC3,SP
+all	00fd	LDEXP R0,AC0
+all	17fdffff	LDEXP #177777,AC0
+all	41fd	LDEXP R1,AC1
+all	57fd0080	LDEXP #100000,AC1
+all	82fd	LDEXP R2,AC2
+all	97fdff7f	LDEXP #77777,AC2
+all	c3fd	LDEXP R3,AC3
+all	d7fd0183	LDEXP #101401,AC3
+all	0efd	LDEXP (SP),AC0
+all	10fd	LDEXP (R0)+,AC0
+all	19fd	LDEXP @(R1)+,AC0
+all	22fd	LDEXP -(R2),AC0
+all	2bfd	LDEXP @-(R3),AC0
+all	34fd9c02	LDEXP 1234(R4),AC0
+all	3dfdc0ff	LDEXP @-100(R5),AC0
+all	1ffd0c02	LDEXP @#001014,AC0
+all	37fd00fe	LDEXP 012174,AC0
+all	3ffd1000	LDEXP @013220,AC0
+all	07fd	LDEXP PC,AC0
+all	04fd	LDEXP R4,AC0
+all	05fd	LDEXP R5,AC0
+all	06fd	LDEXP SP,AC0
+all	01fe	LDCIF R1,AC0
+all	17fe4100	LDCIF #101,AC0
+all	42fe	LDCIF R2,AC1
+all	57fe0002	LDCIF #1000,AC1
+all	83fe	LDCIF R3,AC2
+all	97fe8040	LDCIF #40200,AC2
+all	c4fe	LDCIF R4,AC3
+all	d7fe0700	LDCIF #7,AC3
+all	48fe	LDCIF (R0),AC1
+all	51fe	LDCIF (R1)+,AC1
+all	5afe	LDCIF @(R2)+,AC1
+all	63fe	LDCIF -(R3),AC1
+all	6cfe	LDCIF @-(R4),AC1
+all	75fe0600	LDCIF 6(R5),AC1
+all	7efe0010	LDCIF @10000(SP),AC1
+all	5ffe0000	LDCIF @#000000,AC1
+all	77fefe7f	LDCIF 113270,AC1
+all	7ffe0080	LDCIF @113276,AC1
+all	47fe	LDCIF PC,AC1
+all	44fe	LDCIF R4,AC1
+all	45fe	LDCIF R5,AC1
+all	46fe	LDCIF SP,AC1
+all	00f5	LDF AC0,AC0
+all	41f5	LDF AC1,AC1
+all	82f5	LDF AC2,AC2
+all	c3f5	LDF AC3,AC3
+all	04f5	LDF AC4,AC0
+all	45f5	LDF AC5,AC1
+all	86f5	?
+all	c7f5	?
+all	08f5	LDF (R0),AC0
+all	49f5	LDF (R1),AC1
+all	8af5	LDF (R2),AC2
+all	cbf5	LDF (R3),AC3
+all	0cf5	LDF (R4),AC0
+all	4df5	LDF (R5),AC1
+all	8ef5	LDF (SP),AC2
+all	cff5	LDF (PC),AC3
+all	10f5	LDF (R0)+,AC0
+all	51f5	LDF (R1)+,AC1
+all	92f5	LDF (R2)+,AC2
+all	d3f5	LDF (R3)+,AC3
+all	14f5	LDF (R4)+,AC0
+all	55f5	LDF (R5)+,AC1
+all	96f5	LDF (SP)+,AC2
+all	d7f500ff	LDF #^O177400,AC3
+all	18f5	LDF @(R0)+,AC0
+all	59f5	LDF @(R1)+,AC1
+all	9af5	LDF @(R2)+,AC2
+all	dbf5	LDF @(R3)+,AC3
+all	1cf5	LDF @(R4)+,AC0
+all	5df5	LDF @(R5)+,AC1
+all	9ef5	LDF @(SP)+,AC2
+all	dff50400	LDF @#000004,AC3
+all	20f5	LDF -(R0),AC0
+all	61f5	LDF -(R1),AC1
+all	a2f5	LDF -(R2),AC2
+all	e3f5	LDF -(R3),AC3
+all	24f5	LDF -(R4),AC0
+all	65f5	LDF -(R5),AC1
+all	a6f5	LDF -(SP),AC2
+all	e7f5	LDF -(PC),AC3
+all	28f5	LDF @-(R0),AC0
+all	69f5	LDF @-(R1),AC1
+all	aaf5	LDF @-(R2),AC2
+all	ebf5	LDF @-(R3),AC3
+all	2cf5	LDF @-(R4),AC0
+all	6df5	LDF @-(R5),AC1
+all	aef5	LDF @-(SP),AC2
+all	eff5	LDF @-(PC),AC3
+all	30f50000	LDF 0(R0),AC0
+all	71f50200	LDF 2(R1),AC1
+all	b2f5feff	LDF -2(R2),AC2
+all	f3f50100	LDF 1(R3),AC3
+all	34f5ffff	LDF -1(R4),AC0
+all	75f5ff7f	LDF 77777(R5),AC1
+all	b6f50080	LDF -100000(SP),AC2
+all	f7f5fcff	LDF 013506,AC3
+all	38f50180	LDF @-77777(R0),AC0
+all	79f59c02	LDF @1234(R1),AC1
+all	baf5c0ff	LDF @-100(R2),AC2
+all	fbf50600	LDF @6(R3),AC3
+all	3cf50010	LDF @10000(R4),AC0
+all	7df50000	LDF @0(R5),AC1
+all	bef50200	LDF @2(SP),AC2
+all	fff50600	LDF @013560,AC3
+all	00f8	STF AC0,AC0
+all	41f8	STF AC1,AC1
+all	82f8	STF AC2,AC2
+all	c3f8	STF AC3,AC3
+all	04f8	STF AC0,AC4
+all	45f8	STF AC1,AC5
+all	86f8	?
+all	c7f8	?
+all	08f8	STF AC0,(R0)
+all	49f8	STF AC1,(R1)
+all	8af8	STF AC2,(R2)
+all	cbf8	STF AC3,(R3)
+all	0cf8	STF AC0,(R4)
+all	4df8	STF AC1,(R5)
+all	8ef8	STF AC2,(SP)
+all	cff8	STF AC3,(PC)
+all	10f8	STF AC0,(R0)+
+all	51f8	STF AC1,(R1)+
+all	92f8	STF AC2,(R2)+
+all	d3f8	STF AC3,(R3)+
+all	14f8	STF AC0,(R4)+
+all	55f8	STF AC1,(R5)+
+all	96f8	STF AC2,(SP)+
+all	d7f80000	STF AC3,#^O0
+all	18f8	STF AC0,@(R0)+
+all	59f8	STF AC1,@(R1)+
+all	9af8	STF AC2,@(R2)+
+all	dbf8	STF AC3,@(R3)+
+all	1cf8	STF AC0,@(R4)+
+all	5df8	STF AC1,@(R5)+
+all	9ef8	STF AC2,@(SP)+
+all	dff80002	STF AC3,@#001000
+all	20f8	STF AC0,-(R0)
+all	61f8	STF AC1,-(R1)
+all	a2f8	STF AC2,-(R2)
+all	e3f8	STF AC3,-(R3)
+all	24f8	STF AC0,-(R4)
+all	65f8	STF AC1,-(R5)
+all	a6f8	STF AC2,-(SP)
+all	e7f8	STF AC3,-(PC)
+all	28f8	STF AC0,@-(R0)
+all	69f8	STF AC1,@-(R1)
+all	aaf8	STF AC2,@-(R2)
+all	ebf8	STF AC3,@-(R3)
+all	2cf8	STF AC0,@-(R4)
+all	6df8	STF AC1,@-(R5)
+all	aef8	STF AC2,@-(SP)
+all	eff8	STF AC3,@-(PC)
+all	30f8feff	STF AC0,-2(R0)
+all	71f80100	STF AC1,1(R1)
+all	b2f8ffff	STF AC2,-1(R2)
+all	f3f8ff7f	STF AC3,77777(R3)
+all	34f80080	STF AC0,-100000(R4)
+all	75f80180	STF AC1,-77777(R5)
+all	b6f89c02	STF AC2,1234(SP)
+all	f7f80000	STF AC3,013756
+all	38f8c0ff	STF AC0,@-100(R0)
+all	79f80600	STF AC1,@6(R1)
+all	baf80010	STF AC2,@10000(R2)
+all	fbf80000	STF AC3,@0(R3)
+all	3cf80200	STF AC0,@2(R4)
+all	7df8feff	STF AC1,@-2(R5)
+all	bef80100	STF AC2,@1(SP)
+all	fff80200	STF AC3,@014020
+all	00fe	LDCIF R0,AC0
+all	41fe	LDCIF R1,AC1
+all	82fe	LDCIF R2,AC2
+all	c3fe	LDCIF R3,AC3
+all	04fe	LDCIF R4,AC0
+all	45fe	LDCIF R5,AC1
+all	86fe	LDCIF SP,AC2
+all	c7fe	LDCIF PC,AC3
+all	08fe	LDCIF (R0),AC0
+all	49fe	LDCIF (R1),AC1
+all	8afe	LDCIF (R2),AC2
+all	cbfe	LDCIF (R3),AC3
+all	0cfe	LDCIF (R4),AC0
+all	4dfe	LDCIF (R5),AC1
+all	8efe	LDCIF (SP),AC2
+all	cffe	LDCIF (PC),AC3
+all	10fe	LDCIF (R0)+,AC0
+all	51fe	LDCIF (R1)+,AC1
+all	92fe	LDCIF (R2)+,AC2
+all	d3fe	LDCIF (R3)+,AC3
+all	14fe	LDCIF (R4)+,AC0
+all	55fe	LDCIF (R5)+,AC1
+all	96fe	LDCIF (SP)+,AC2
+all	d7fe0100	LDCIF #1,AC3
+all	18fe	LDCIF @(R0)+,AC0
+all	59fe	LDCIF @(R1)+,AC1
+all	9afe	LDCIF @(R2)+,AC2
+all	dbfe	LDCIF @(R3)+,AC3
+all	1cfe	LDCIF @(R4)+,AC0
+all	5dfe	LDCIF @(R5)+,AC1
+all	9efe	LDCIF @(SP)+,AC2
+all	dffe70ff	LDCIF @#177560,AC3
+all	20fe	LDCIF -(R0),AC0
+all	61fe	LDCIF -(R1),AC1
+all	a2fe	LDCIF -(R2),AC2
+all	e3fe	LDCIF -(R3),AC3
+all	24fe	LDCIF -(R4),AC0
+all	65fe	LDCIF -(R5),AC1
+all	a6fe	LDCIF -(SP),AC2
+all	e7fe	LDCIF -(PC),AC3
+all	28fe	LDCIF @-(R0),AC0
+all	69fe	LDCIF @-(R1),AC1
+all	aafe	LDCIF @-(R2),AC2
+all	ebfe	LDCIF @-(R3),AC3
+all	2cfe	LDCIF @-(R4),AC0
+all	6dfe	LDCIF @-(R5),AC1
+all	aefe	LDCIF @-(SP),AC2
+all	effe	LDCIF @-(PC),AC3
+all	30feffff	LDCIF -1(R0),AC0
+all	71feff7f	LDCIF 77777(R1),AC1
+all	b2fe0080	LDCIF -100000(R2),AC2
+all	f3fe0180	LDCIF -77777(R3),AC3
+all	34fe9c02	LDCIF 1234(R4),AC0
+all	75fec0ff	LDCIF -100(R5),AC1
+all	b6fe0600	LDCIF 6(SP),AC2
+all	f7fefeff	LDCIF 014220,AC3
+all	38fe0010	LDCIF @10000(R0),AC0
+all	79fe0000	LDCIF @0(R1),AC1
+all	bafe0200	LDCIF @2(R2),AC2
+all	fbfefeff	LDCIF @-2(R3),AC3
+all	3cfe0100	LDCIF @1(R4),AC0
+all	7dfeffff	LDCIF @-1(R5),AC1
+all	befeff7f	LDCIF @77777(SP),AC2
+all	fffe0002	LDCIF @015262,AC3
+all	00fa	STEXP AC0,R0
+all	41fa	STEXP AC1,R1
+all	82fa	STEXP AC2,R2
+all	c3fa	STEXP AC3,R3
+all	04fa	STEXP AC0,R4
+all	45fa	STEXP AC1,R5
+all	86fa	STEXP AC2,SP
+all	c7fa	STEXP AC3,PC
+all	08fa	STEXP AC0,(R0)
+all	49fa	STEXP AC1,(R1)
+all	8afa	STEXP AC2,(R2)
+all	cbfa	STEXP AC3,(R3)
+all	0cfa	STEXP AC0,(R4)
+all	4dfa	STEXP AC1,(R5)
+all	8efa	STEXP AC2,(SP)
+all	cffa	STEXP AC3,(PC)
+all	10fa	STEXP AC0,(R0)+
+all	51fa	STEXP AC1,(R1)+
+all	92fa	STEXP AC2,(R2)+
+all	d3fa	STEXP AC3,(R3)+
+all	14fa	STEXP AC0,(R4)+
+all	55fa	STEXP AC1,(R5)+
+all	96fa	STEXP AC2,(SP)+
+all	d7fa0500	STEXP AC3,#5
+all	18fa	STEXP AC0,@(R0)+
+all	59fa	STEXP AC1,@(R1)+
+all	9afa	STEXP AC2,@(R2)+
+all	dbfa	STEXP AC3,@(R3)+
+all	1cfa	STEXP AC0,@(R4)+
+all	5dfa	STEXP AC1,@(R5)+
+all	9efa	STEXP AC2,@(SP)+
+all	dffafeff	STEXP AC3,@#177776
+all	20fa	STEXP AC0,-(R0)
+all	61fa	STEXP AC1,-(R1)
+all	a2fa	STEXP AC2,-(R2)
+all	e3fa	STEXP AC3,-(R3)
+all	24fa	STEXP AC0,-(R4)
+all	65fa	STEXP AC1,-(R5)
+all	a6fa	STEXP AC2,-(SP)
+all	e7fa	STEXP AC3,-(PC)
+all	28fa	STEXP AC0,@-(R0)
+all	69fa	STEXP AC1,@-(R1)
+all	aafa	STEXP AC2,@-(R2)
+all	ebfa	STEXP AC3,@-(R3)
+all	2cfa	STEXP AC0,@-(R4)
+all	6dfa	STEXP AC1,@-(R5)
+all	aefa	STEXP AC2,@-(SP)
+all	effa	STEXP AC3,@-(PC)
+all	30fa0080	STEXP AC0,-100000(R0)
+all	71fa0180	STEXP AC1,-77777(R1)
+all	b2fa9c02	STEXP AC2,1234(R2)
+all	f3fac0ff	STEXP AC3,-100(R3)
+all	34fa0600	STEXP AC0,6(R4)
+all	75fa0010	STEXP AC1,10000(R5)
+all	b6fa0000	STEXP AC2,0(SP)
+all	f7fa00fe	STEXP AC3,013466
+all	38fa0200	STEXP AC0,@2(R0)
+all	79fafeff	STEXP AC1,@-2(R1)
+all	bafa0100	STEXP AC2,@1(R2)
+all	fbfaffff	STEXP AC3,@-1(R3)
+all	3cfaff7f	STEXP AC0,@77777(R4)
+all	7dfa0080	STEXP AC1,@-100000(R5)
+all	befa0180	STEXP AC2,@-77777(SP)
+all	fffa1000	STEXP AC3,@014546
+all	310a0000	CLR 0(R1)
+all	be8a0000	INCB @0(SP)
+all	b51d00000080	MOV 0(SP),-100000(R5)
+all	310a0200	CLR 2(R1)
+all	be8a0200	INCB @2(SP)
+all	b51d02000280	MOV 2(SP),-77776(R5)
+all	310afeff	CLR -2(R1)
+all	be8afeff	INCB @-2(SP)
+all	b51dfefffe7f	MOV -2(SP),77776(R5)
+all	310a0100	CLR 1(R1)
+all	be8a0100	INCB @1(SP)
+all	b51d01000180	MOV 1(SP),-77777(R5)
+all	310affff	CLR -1(R1)
+all	be8affff	INCB @-1(SP)
+all	b51dffffff7f	MOV -1(SP),77777(R5)
+all	310aff7f	CLR 77777(R1)
+all	be8aff7f	INCB @77777(SP)
+all	b51dff7fffff	MOV 77777(SP),-1(R5)
+all	310a0080	CLR -100000(R1)
+all	be8a0080	INCB @-100000(SP)
+all	b51d00800000	MOV -100000(SP),0(R5)
+all	310a0180	CLR -77777(R1)
+all	be8a0180	INCB @-77777(SP)
+all	b51d01800100	MOV -77777(SP),1(R5)
+all	310a9c02	CLR 1234(R1)
+all	be8a9c02	INCB @1234(SP)
+all	b51d9c029c82	MOV 1234(SP),-76544(R5)
+all	310ac0ff	CLR -100(R1)
+all	be8ac0ff	INCB @-100(SP)
+all	b51dc0ffc07f	MOV -100(SP),77700(R5)
+all	310a0600	CLR 6(R1)
+all	be8a0600	INCB @6(SP)
+all	b51d06000680	MOV 6(SP),-77772(R5)
+all	310a0010	CLR 10000(R1)
+all	be8a0010	INCB @10000(SP)
+all	b51d00100090	MOV 10000(SP),-70000(R5)
+all	c0150000	MOV #0,R0
+all	c1950000	MOVB #0,R1
+all	17f50000	LDF #^O0,AC0
+all	17fe0000	LDCIF #0,AC0
+all	c0150100	MOV #1,R0
+all	c1950100	MOVB #1,R1
+all	17f50100	LDF #^O1,AC0
+all	17fe0100	LDCIF #1,AC0
+all	c0150500	MOV #5,R0
+all	c1950500	MOVB #5,R1
+all	17f50500	LDF #^O5,AC0
+all	17fe0500	LDCIF #5,AC0
+all	c015ffff	MOV #177777,R0
+all	c195ffff	MOVB #177777,R1
+all	17f5ffff	LDF #^O177777,AC0
+all	17feffff	LDCIF #177777,AC0
+all	c0150080	MOV #100000,R0
+all	c1950080	MOVB #100000,R1
+all	17f50080	LDF #^O100000,AC0
+all	17fe0080	LDCIF #100000,AC0
+all	c015ff7f	MOV #77777,R0
+all	c195ff7f	MOVB #77777,R1
+all	17f5ff7f	LDF #^O77777,AC0
+all	17feff7f	LDCIF #77777,AC0
+all	c0150183	MOV #101401,R0
+all	c1950183	MOVB #101401,R1
+all	17f50183	LDF #^O101401,AC0
+all	17fe0183	LDCIF #101401,AC0
+all	c0154100	MOV #101,R0
+all	c1954100	MOVB #101,R1
+all	17f54100	LDF #^O101,AC0
+all	17fe4100	LDCIF #101,AC0
+all	c0150002	MOV #1000,R0
+all	c1950002	MOVB #1000,R1
+all	17f50002	LDF #^O1000,AC0
+all	17fe0002	LDCIF #1000,AC0
+all	c0158040	MOV #40200,R0
+all	c1958040	MOVB #40200,R1
+all	17f58040	LDF #^O40200,AC0
+all	17fe8040	LDCIF #40200,AC0
+all	c0150700	MOV #7,R0
+all	c1950700	MOVB #7,R1
+all	17f50700	LDF #^O7,AC0
+all	17fe0700	LDCIF #7,AC0
+all	c01500ff	MOV #177400,R0
+all	c19500ff	MOVB #177400,R1
+all	17f500ff	LDF #^O177400,AC0
+all	17fe00ff	LDCIF #177400,AC0
+all	df1700000000	MOV @#000000,@#000000
+all	df1704000400	MOV @#000004,@#000004
+all	df1700020002	MOV @#001000,@#001000
+all	df1770ff70ff	MOV @#177560,@#177560
+all	df17fefffeff	MOV @#177776,@#177776
+all	df1724002400	MOV @#000044,@#000044
+all	df1700800080	MOV @#100000,@#100000
+all	df170c020c02	MOV @#001014,@#001014
+all	c01d0ee5	MOV 000000,R0
+all	7f000ae5	JMP @000000
+all	f70906e5	JSR PC,000000
+all	c01d04e5	MOV 000002,R0
+all	7f0000e5	JMP @000002
+all	f709fce4	JSR PC,000002
+all	c01d36e5	MOV 000100,R0
+all	7f0032e5	JMP @000100
+all	f7092ee5	JSR PC,000100
+all	c01de8e6	MOV 000776,R0
+all	7f00e4e6	JMP @000776
+all	f709e0e6	JSR PC,000776
+all	c01dde64	MOV 100000,R0
+all	7f00da64	JMP @100000
+all	f709d664	JSR PC,100000
+all	c01dd2e2	MOV 177000,R0
+all	7f00cee2	JMP @177000
+all	f709cae2	JSR PC,177000
+all	c01d36e4	MOV 177560,R0
+all	7f0032e4	JMP @177560
+all	f7092ee4	JSR PC,177560
+all	c01db8e4	MOV 177776,R0
+all	7f00b4e4	JMP @177776
+all	f709b0e4	JSR PC,177776
+all	0800	?
+all	0900	?
+all	0a00	?
+all	0b00	?
+all	0c00	?
+all	0d00	?
+all	0e00	?
+all	0f00	?
+all	1000	?
+all	1100	?
+all	1200	?
+all	1300	?
+all	1400	?
+all	1500	?
+all	1600	?
+all	1700	?
+all	1800	?
+all	1900	?
+all	1a00	?
+all	1b00	?
+all	1c00	?
+all	1d00	?
+all	1e00	?
+all	1f00	?
+all	0800	?
+all	0f00	?
+all	2000	?
+all	3f00	?
+all	8800	?
+all	9700	?
+all	400e	?
+all	7f0e	?
+all	000f	?
+all	ff0f	?
+all	207a	?
+all	ff7b	?
+all	007c	?
+all	0f7c	?
+all	807c	?
+all	7f7d	?
+all	817d	?
+all	bf7d	?
+all	008e	?
+all	ff8e	?
+all	ff8f	?
+all	08f0	?
+all	0bf0	?
+all	0ff0	?
+all	20f0	?
+all	3ff0	?
+all	107c	?
+all	477c	?
+all	7f7c	?
+all	807d	?
+all	c07d	?
+all	df7d	?
+all	ff7d	?
+all	03f0	?
+all	05f0	?
+all	07f0	?
+all	4000	?
+all	c009	?
+all	800e	?
+all	c00e	?
+all	4100	?
+all	8109	?
+all	810e	?
+all	c10e	?
+all	4200	?
+all	4209	?
+all	820e	?
+all	c20e	?
+all	4300	?
+all	0309	?
+all	830e	?
+all	c30e	?
+all	4400	?
+all	c408	?
+all	840e	?
+all	c40e	?
+all	4500	?
+all	8508	?
+all	850e	?
+all	c50e	?
+all	4600	?
+all	4608	?
+all	860e	?
+all	c60e	?
+all	4700	?
+all	0708	?
+all	870e	?
+all	c70e	?
+all	06f1	?
+all	07f1	?
+all	46f1	?
+all	47f1	?
+all	86f1	?
+all	87f1	?
+all	c6f1	?
+all	c7f1	?
+all	06f2	?
+all	07f2	?
+all	06f3	?
+all	07f3	?
+all	06f4	?
+all	07f4	?
+all	06f5	?
+all	07f5	?
+all	06f6	?
+all	07f6	?
+all	06f7	?
+all	07f7	?
+all	06f9	?
+all	07f9	?
+all	06ff	?
+all	07ff	?
+all	06f8	?
+all	07f8	?
+all	06fc	?
+all	07fc	?
+base	0000	HALT
+base	0100	WAIT
+base	0200	RTI
+base	0300	BPT
+base	0400	IOT
+base	0500	RESET
+base	0600	RTT
+base	0700	?
+base	00f0	?
+base	01f0	?
+base	02f0	?
+base	09f0	?
+base	0af0	?
+base	5f000002	JMP @#001000
+base	df000002	SWAB @#001000
+base	1f0a0002	CLR @#001000
+base	5f0a0002	COM @#001000
+base	9f0a0002	INC @#001000
+base	df0a0002	DEC @#001000
+base	1f0b0002	NEG @#001000
+base	5f0b0002	ADC @#001000
+base	9f0b0002	SBC @#001000
+base	df0b0002	TST @#001000
+base	1f0c0002	ROR @#001000
+base	5f0c0002	ROL @#001000
+base	9f0c0002	ASR @#001000
+base	df0c0002	ASL @#001000
+base	5f0d0002	?
+base	9f0d0002	?
+base	df0d0002	SXT @#001000
+base	1f0e0002	?
+base	9f0e0002	?
+base	df0e0002	?
+base	1f8a0002	CLRB @#001000
+base	5f8a0002	COMB @#001000
+base	9f8a0002	INCB @#001000
+base	df8a0002	DECB @#001000
+base	1f8b0002	NEGB @#001000
+base	5f8b0002	ADCB @#001000
+base	9f8b0002	SBCB @#001000
+base	df8b0002	TSTB @#001000
+base	1f8c0002	RORB @#001000
+base	5f8c0002	ROLB @#001000
+base	9f8c0002	ASRB @#001000
+base	df8c0002	ASLB @#001000
+base	1f8d0002	?
+base	5f8d0002	?
+base	9f8d0002	?
+base	df8d0002	?
+base	df15018370ff	MOV #101401,@#177560
+base	df25018370ff	CMP #101401,@#177560
+base	df35018370ff	BIT #101401,@#177560
+base	df45018370ff	BIC #101401,@#177560
+base	df55018370ff	BIS #101401,@#177560
+base	df65018370ff	ADD #101401,@#177560
+base	df95018370ff	MOVB #101401,@#177560
+base	dfa5018370ff	CMPB #101401,@#177560
+base	dfb5018370ff	BITB #101401,@#177560
+base	dfc5018370ff	BICB #101401,@#177560
+base	dfd5018370ff	BISB #101401,@#177560
+base	dfe5018370ff	SUB #101401,@#177560
+base	77094000	JSR R5,001466
+base	77794000	XOR R5,001472
+base	97700500	?
+base	97720500	?
+base	97740500	?
+base	97760500	?
+base	fe01	BR 001410
+base	fe02	BNE 001412
+base	fe03	BEQ 001414
+base	fe04	BGE 001416
+base	fe05	BLT 001420
+base	fe06	BGT 001422
+base	fe07	BLE 001424
+base	fe80	BPL 001426
+base	fe81	BMI 001430
+base	fe82	BHI 001432
+base	fe83	BLOS 001434
+base	fe84	BVC 001436
+base	fe85	BVS 001440
+base	fe86	BCC 001442
+base	fe87	BCS 001444
+base	2d88	EMT 55
+base	2d89	TRAP 55
+base	037a	?
+base	0b7a	?
+base	137a	?
+base	1b7a	?
+base	17f18040	?
+base	57f18040	?
+base	97f18040	?
+base	d7f18040	?
+base	17f28040	?
+base	17f38040	?
+base	17f48040	?
+base	17f58040	?
+base	17f68040	?
+base	17f78040	?
+base	17f98040	?
+base	17ff8040	?
+base	17f88040	?
+base	17fc8040	?
+base	17fa8040	?
+base	17fb8040	?
+base	17fd8040	?
+base	17fe8040	?
+base	57f00f00	?
+base	97f00f00	?
+base	d7f00f00	?
+base	020d	MARK 2
+base	417f	SOB R5,001612
+base	8700	RTS PC
+base	9f00	?
+base	a000	NOP
+base	a100	CLC
+base	af00	CCC
+base	b000	.WORD 260
+base	bf00	SCC
+base	3f00	?
+base	8800	?
+base	400e	?
+base	207a	?
+base	08f0	?
+base	107c	?
+base	807d	?
+base	c07d	?
+base	03f0	?
+base	4000	?
+base	c509	?
+base	810e	?
+base	c20e	?
+base	06f1	?
+base	07f5	?
+base	0800	?
+base	0a00	?
+base	0e00	?
+base	1000	?
+base	1100	?
+base	1200	?
+base	1400	?
+base	1900	?
+base	1a00	?
+base	1c00	?
+eis	0000	HALT
+eis	0100	WAIT
+eis	0200	RTI
+eis	0300	BPT
+eis	0400	IOT
+eis	0500	RESET
+eis	0600	RTT
+eis	0700	?
+eis	00f0	?
+eis	01f0	?
+eis	02f0	?
+eis	09f0	?
+eis	0af0	?
+eis	5f000002	JMP @#001000
+eis	df000002	SWAB @#001000
+eis	1f0a0002	CLR @#001000
+eis	5f0a0002	COM @#001000
+eis	9f0a0002	INC @#001000
+eis	df0a0002	DEC @#001000
+eis	1f0b0002	NEG @#001000
+eis	5f0b0002	ADC @#001000
+eis	9f0b0002	SBC @#001000
+eis	df0b0002	TST @#001000
+eis	1f0c0002	ROR @#001000
+eis	5f0c0002	ROL @#001000
+eis	9f0c0002	ASR @#001000
+eis	df0c0002	ASL @#001000
+eis	5f0d0002	?
+eis	9f0d0002	?
+eis	df0d0002	SXT @#001000
+eis	1f0e0002	?
+eis	9f0e0002	?
+eis	df0e0002	?
+eis	1f8a0002	CLRB @#001000
+eis	5f8a0002	COMB @#001000
+eis	9f8a0002	INCB @#001000
+eis	df8a0002	DECB @#001000
+eis	1f8b0002	NEGB @#001000
+eis	5f8b0002	ADCB @#001000
+eis	9f8b0002	SBCB @#001000
+eis	df8b0002	TSTB @#001000
+eis	1f8c0002	RORB @#001000
+eis	5f8c0002	ROLB @#001000
+eis	9f8c0002	ASRB @#001000
+eis	df8c0002	ASLB @#001000
+eis	1f8d0002	?
+eis	5f8d0002	?
+eis	9f8d0002	?
+eis	df8d0002	?
+eis	df15018370ff	MOV #101401,@#177560
+eis	df25018370ff	CMP #101401,@#177560
+eis	df35018370ff	BIT #101401,@#177560
+eis	df45018370ff	BIC #101401,@#177560
+eis	df55018370ff	BIS #101401,@#177560
+eis	df65018370ff	ADD #101401,@#177560
+eis	df95018370ff	MOVB #101401,@#177560
+eis	dfa5018370ff	CMPB #101401,@#177560
+eis	dfb5018370ff	BITB #101401,@#177560
+eis	dfc5018370ff	BICB #101401,@#177560
+eis	dfd5018370ff	BISB #101401,@#177560
+eis	dfe5018370ff	SUB #101401,@#177560
+eis	77094000	JSR R5,001466
+eis	77794000	XOR R5,001472
+eis	97700500	MUL #5,R2
+eis	97720500	DIV #5,R2
+eis	97740500	ASH #5,R2
+eis	97760500	ASHC #5,R2
+eis	fe01	BR 001410
+eis	fe02	BNE 001412
+eis	fe03	BEQ 001414
+eis	fe04	BGE 001416
+eis	fe05	BLT 001420
+eis	fe06	BGT 001422
+eis	fe07	BLE 001424
+eis	fe80	BPL 001426
+eis	fe81	BMI 001430
+eis	fe82	BHI 001432
+eis	fe83	BLOS 001434
+eis	fe84	BVC 001436
+eis	fe85	BVS 001440
+eis	fe86	BCC 001442
+eis	fe87	BCS 001444
+eis	2d88	EMT 55
+eis	2d89	TRAP 55
+eis	037a	?
+eis	0b7a	?
+eis	137a	?
+eis	1b7a	?
+eis	17f18040	?
+eis	57f18040	?
+eis	97f18040	?
+eis	d7f18040	?
+eis	17f28040	?
+eis	17f38040	?
+eis	17f48040	?
+eis	17f58040	?
+eis	17f68040	?
+eis	17f78040	?
+eis	17f98040	?
+eis	17ff8040	?
+eis	17f88040	?
+eis	17fc8040	?
+eis	17fa8040	?
+eis	17fb8040	?
+eis	17fd8040	?
+eis	17fe8040	?
+eis	57f00f00	?
+eis	97f00f00	?
+eis	d7f00f00	?
+eis	020d	MARK 2
+eis	417f	SOB R5,001612
+eis	8700	RTS PC
+eis	9f00	?
+eis	a000	NOP
+eis	a100	CLC
+eis	af00	CCC
+eis	b000	.WORD 260
+eis	bf00	SCC
+eis	3f00	?
+eis	8800	?
+eis	400e	?
+eis	207a	?
+eis	08f0	?
+eis	107c	?
+eis	807d	?
+eis	c07d	?
+eis	03f0	?
+eis	4000	?
+eis	c509	?
+eis	810e	?
+eis	c20e	?
+eis	06f1	?
+eis	07f5	?
+eis	0800	?
+eis	0a00	?
+eis	0e00	?
+eis	1000	?
+eis	1100	?
+eis	1200	?
+eis	1400	?
+eis	1900	?
+eis	1a00	?
+eis	1c00	?
+fis	0000	HALT
+fis	0100	WAIT
+fis	0200	RTI
+fis	0300	BPT
+fis	0400	IOT
+fis	0500	RESET
+fis	0600	RTT
+fis	0700	?
+fis	00f0	?
+fis	01f0	?
+fis	02f0	?
+fis	09f0	?
+fis	0af0	?
+fis	5f000002	JMP @#001000
+fis	df000002	SWAB @#001000
+fis	1f0a0002	CLR @#001000
+fis	5f0a0002	COM @#001000
+fis	9f0a0002	INC @#001000
+fis	df0a0002	DEC @#001000
+fis	1f0b0002	NEG @#001000
+fis	5f0b0002	ADC @#001000
+fis	9f0b0002	SBC @#001000
+fis	df0b0002	TST @#001000
+fis	1f0c0002	ROR @#001000
+fis	5f0c0002	ROL @#001000
+fis	9f0c0002	ASR @#001000
+fis	df0c0002	ASL @#001000
+fis	5f0d0002	?
+fis	9f0d0002	?
+fis	df0d0002	SXT @#001000
+fis	1f0e0002	?
+fis	9f0e0002	?
+fis	df0e0002	?
+fis	1f8a0002	CLRB @#001000
+fis	5f8a0002	COMB @#001000
+fis	9f8a0002	INCB @#001000
+fis	df8a0002	DECB @#001000
+fis	1f8b0002	NEGB @#001000
+fis	5f8b0002	ADCB @#001000
+fis	9f8b0002	SBCB @#001000
+fis	df8b0002	TSTB @#001000
+fis	1f8c0002	RORB @#001000
+fis	5f8c0002	ROLB @#001000
+fis	9f8c0002	ASRB @#001000
+fis	df8c0002	ASLB @#001000
+fis	1f8d0002	?
+fis	5f8d0002	?
+fis	9f8d0002	?
+fis	df8d0002	?
+fis	df15018370ff	MOV #101401,@#177560
+fis	df25018370ff	CMP #101401,@#177560
+fis	df35018370ff	BIT #101401,@#177560
+fis	df45018370ff	BIC #101401,@#177560
+fis	df55018370ff	BIS #101401,@#177560
+fis	df65018370ff	ADD #101401,@#177560
+fis	df95018370ff	MOVB #101401,@#177560
+fis	dfa5018370ff	CMPB #101401,@#177560
+fis	dfb5018370ff	BITB #101401,@#177560
+fis	dfc5018370ff	BICB #101401,@#177560
+fis	dfd5018370ff	BISB #101401,@#177560
+fis	dfe5018370ff	SUB #101401,@#177560
+fis	77094000	JSR R5,001466
+fis	77794000	XOR R5,001472
+fis	97700500	MUL #5,R2
+fis	97720500	DIV #5,R2
+fis	97740500	ASH #5,R2
+fis	97760500	ASHC #5,R2
+fis	fe01	BR 001410
+fis	fe02	BNE 001412
+fis	fe03	BEQ 001414
+fis	fe04	BGE 001416
+fis	fe05	BLT 001420
+fis	fe06	BGT 001422
+fis	fe07	BLE 001424
+fis	fe80	BPL 001426
+fis	fe81	BMI 001430
+fis	fe82	BHI 001432
+fis	fe83	BLOS 001434
+fis	fe84	BVC 001436
+fis	fe85	BVS 001440
+fis	fe86	BCC 001442
+fis	fe87	BCS 001444
+fis	2d88	EMT 55
+fis	2d89	TRAP 55
+fis	037a	FADD R3
+fis	0b7a	FSUB R3
+fis	137a	FMUL R3
+fis	1b7a	FDIV R3
+fis	17f18040	?
+fis	57f18040	?
+fis	97f18040	?
+fis	d7f18040	?
+fis	17f28040	?
+fis	17f38040	?
+fis	17f48040	?
+fis	17f58040	?
+fis	17f68040	?
+fis	17f78040	?
+fis	17f98040	?
+fis	17ff8040	?
+fis	17f88040	?
+fis	17fc8040	?
+fis	17fa8040	?
+fis	17fb8040	?
+fis	17fd8040	?
+fis	17fe8040	?
+fis	57f00f00	?
+fis	97f00f00	?
+fis	d7f00f00	?
+fis	020d	MARK 2
+fis	417f	SOB R5,001612
+fis	8700	RTS PC
+fis	9f00	?
+fis	a000	NOP
+fis	a100	CLC
+fis	af00	CCC
+fis	b000	.WORD 260
+fis	bf00	SCC
+fis	3f00	?
+fis	8800	?
+fis	400e	?
+fis	207a	?
+fis	08f0	?
+fis	107c	?
+fis	807d	?
+fis	c07d	?
+fis	03f0	?
+fis	4000	?
+fis	c509	?
+fis	810e	?
+fis	c20e	?
+fis	06f1	?
+fis	07f5	?
+fis	0800	?
+fis	0a00	?
+fis	0e00	?
+fis	1000	?
+fis	1100	?
+fis	1200	?
+fis	1400	?
+fis	1900	?
+fis	1a00	?
+fis	1c00	?
+fp11	0000	HALT
+fp11	0100	WAIT
+fp11	0200	RTI
+fp11	0300	BPT
+fp11	0400	IOT
+fp11	0500	RESET
+fp11	0600	RTT
+fp11	0700	?
+fp11	00f0	CFCC
+fp11	01f0	SETF
+fp11	02f0	SETI
+fp11	09f0	SETD
+fp11	0af0	SETL
+fp11	5f000002	JMP @#001000
+fp11	df000002	SWAB @#001000
+fp11	1f0a0002	CLR @#001000
+fp11	5f0a0002	COM @#001000
+fp11	9f0a0002	INC @#001000
+fp11	df0a0002	DEC @#001000
+fp11	1f0b0002	NEG @#001000
+fp11	5f0b0002	ADC @#001000
+fp11	9f0b0002	SBC @#001000
+fp11	df0b0002	TST @#001000
+fp11	1f0c0002	ROR @#001000
+fp11	5f0c0002	ROL @#001000
+fp11	9f0c0002	ASR @#001000
+fp11	df0c0002	ASL @#001000
+fp11	5f0d0002	?
+fp11	9f0d0002	?
+fp11	df0d0002	SXT @#001000
+fp11	1f0e0002	?
+fp11	9f0e0002	?
+fp11	df0e0002	?
+fp11	1f8a0002	CLRB @#001000
+fp11	5f8a0002	COMB @#001000
+fp11	9f8a0002	INCB @#001000
+fp11	df8a0002	DECB @#001000
+fp11	1f8b0002	NEGB @#001000
+fp11	5f8b0002	ADCB @#001000
+fp11	9f8b0002	SBCB @#001000
+fp11	df8b0002	TSTB @#001000
+fp11	1f8c0002	RORB @#001000
+fp11	5f8c0002	ROLB @#001000
+fp11	9f8c0002	ASRB @#001000
+fp11	df8c0002	ASLB @#001000
+fp11	1f8d0002	?
+fp11	5f8d0002	?
+fp11	9f8d0002	?
+fp11	df8d0002	?
+fp11	df15018370ff	MOV #101401,@#177560
+fp11	df25018370ff	CMP #101401,@#177560
+fp11	df35018370ff	BIT #101401,@#177560
+fp11	df45018370ff	BIC #101401,@#177560
+fp11	df55018370ff	BIS #101401,@#177560
+fp11	df65018370ff	ADD #101401,@#177560
+fp11	df95018370ff	MOVB #101401,@#177560
+fp11	dfa5018370ff	CMPB #101401,@#177560
+fp11	dfb5018370ff	BITB #101401,@#177560
+fp11	dfc5018370ff	BICB #101401,@#177560
+fp11	dfd5018370ff	BISB #101401,@#177560
+fp11	dfe5018370ff	SUB #101401,@#177560
+fp11	77094000	JSR R5,001466
+fp11	77794000	XOR R5,001472
+fp11	97700500	MUL #5,R2
+fp11	97720500	DIV #5,R2
+fp11	97740500	ASH #5,R2
+fp11	97760500	ASHC #5,R2
+fp11	fe01	BR 001410
+fp11	fe02	BNE 001412
+fp11	fe03	BEQ 001414
+fp11	fe04	BGE 001416
+fp11	fe05	BLT 001420
+fp11	fe06	BGT 001422
+fp11	fe07	BLE 001424
+fp11	fe80	BPL 001426
+fp11	fe81	BMI 001430
+fp11	fe82	BHI 001432
+fp11	fe83	BLOS 001434
+fp11	fe84	BVC 001436
+fp11	fe85	BVS 001440
+fp11	fe86	BCC 001442
+fp11	fe87	BCS 001444
+fp11	2d88	EMT 55
+fp11	2d89	TRAP 55
+fp11	037a	?
+fp11	0b7a	?
+fp11	137a	?
+fp11	1b7a	?
+fp11	17f18040	CLRF #^O40200
+fp11	57f18040	TSTF #^O40200
+fp11	97f18040	ABSF #^O40200
+fp11	d7f18040	NEGF #^O40200
+fp11	17f28040	MULF #^O40200,AC0
+fp11	17f38040	MODF #^O40200,AC0
+fp11	17f48040	ADDF #^O40200,AC0
+fp11	17f58040	LDF #^O40200,AC0
+fp11	17f68040	SUBF #^O40200,AC0
+fp11	17f78040	CMPF #^O40200,AC0
+fp11	17f98040	DIVF #^O40200,AC0
+fp11	17ff8040	LDCDF #^O40200,AC0
+fp11	17f88040	STF AC0,#^O40200
+fp11	17fc8040	STCFD AC0,#^O40200
+fp11	17fa8040	STEXP AC0,#40200
+fp11	17fb8040	STCFI AC0,#40200
+fp11	17fd8040	LDEXP #40200,AC0
+fp11	17fe8040	LDCIF #40200,AC0
+fp11	57f00f00	LDFPS #17
+fp11	97f00f00	STFPS #17
+fp11	d7f00f00	STST #17
+fp11	020d	MARK 2
+fp11	417f	SOB R5,001612
+fp11	8700	RTS PC
+fp11	9f00	?
+fp11	a000	NOP
+fp11	a100	CLC
+fp11	af00	CCC
+fp11	b000	.WORD 260
+fp11	bf00	SCC
+fp11	3f00	?
+fp11	8800	?
+fp11	400e	?
+fp11	207a	?
+fp11	08f0	?
+fp11	107c	?
+fp11	807d	?
+fp11	c07d	?
+fp11	03f0	?
+fp11	4000	?
+fp11	c509	?
+fp11	810e	?
+fp11	c20e	?
+fp11	06f1	?
+fp11	07f5	?
+fp11	0800	?
+fp11	0a00	?
+fp11	0e00	?
+fp11	1000	?
+fp11	1100	?
+fp11	1200	?
+fp11	1400	?
+fp11	1900	?
+fp11	1a00	?
+fp11	1c00	?
+vm1	0000	HALT
+vm1	0100	WAIT
+vm1	0200	RTI
+vm1	0300	BPT
+vm1	0400	IOT
+vm1	0500	RESET
+vm1	0600	RTT
+vm1	0700	?
+vm1	00f0	?
+vm1	01f0	?
+vm1	02f0	?
+vm1	09f0	?
+vm1	0af0	?
+vm1	5f000002	JMP @#001000
+vm1	df000002	SWAB @#001000
+vm1	1f0a0002	CLR @#001000
+vm1	5f0a0002	COM @#001000
+vm1	9f0a0002	INC @#001000
+vm1	df0a0002	DEC @#001000
+vm1	1f0b0002	NEG @#001000
+vm1	5f0b0002	ADC @#001000
+vm1	9f0b0002	SBC @#001000
+vm1	df0b0002	TST @#001000
+vm1	1f0c0002	ROR @#001000
+vm1	5f0c0002	ROL @#001000
+vm1	9f0c0002	ASR @#001000
+vm1	df0c0002	ASL @#001000
+vm1	5f0d0002	?
+vm1	9f0d0002	?
+vm1	df0d0002	SXT @#001000
+vm1	1f0e0002	?
+vm1	9f0e0002	?
+vm1	df0e0002	?
+vm1	1f8a0002	CLRB @#001000
+vm1	5f8a0002	COMB @#001000
+vm1	9f8a0002	INCB @#001000
+vm1	df8a0002	DECB @#001000
+vm1	1f8b0002	NEGB @#001000
+vm1	5f8b0002	ADCB @#001000
+vm1	9f8b0002	SBCB @#001000
+vm1	df8b0002	TSTB @#001000
+vm1	1f8c0002	RORB @#001000
+vm1	5f8c0002	ROLB @#001000
+vm1	9f8c0002	ASRB @#001000
+vm1	df8c0002	ASLB @#001000
+vm1	1f8d0002	MTPS @#001000
+vm1	5f8d0002	?
+vm1	9f8d0002	?
+vm1	df8d0002	MFPS @#001000
+vm1	df15018370ff	MOV #101401,@#177560
+vm1	df25018370ff	CMP #101401,@#177560
+vm1	df35018370ff	BIT #101401,@#177560
+vm1	df45018370ff	BIC #101401,@#177560
+vm1	df55018370ff	BIS #101401,@#177560
+vm1	df65018370ff	ADD #101401,@#177560
+vm1	df95018370ff	MOVB #101401,@#177560
+vm1	dfa5018370ff	CMPB #101401,@#177560
+vm1	dfb5018370ff	BITB #101401,@#177560
+vm1	dfc5018370ff	BICB #101401,@#177560
+vm1	dfd5018370ff	BISB #101401,@#177560
+vm1	dfe5018370ff	SUB #101401,@#177560
+vm1	77094000	JSR R5,001466
+vm1	77794000	XOR R5,001472
+vm1	97700500	?
+vm1	97720500	?
+vm1	97740500	?
+vm1	97760500	?
+vm1	fe01	BR 001410
+vm1	fe02	BNE 001412
+vm1	fe03	BEQ 001414
+vm1	fe04	BGE 001416
+vm1	fe05	BLT 001420
+vm1	fe06	BGT 001422
+vm1	fe07	BLE 001424
+vm1	fe80	BPL 001426
+vm1	fe81	BMI 001430
+vm1	fe82	BHI 001432
+vm1	fe83	BLOS 001434
+vm1	fe84	BVC 001436
+vm1	fe85	BVS 001440
+vm1	fe86	BCC 001442
+vm1	fe87	BCS 001444
+vm1	2d88	EMT 55
+vm1	2d89	TRAP 55
+vm1	037a	?
+vm1	0b7a	?
+vm1	137a	?
+vm1	1b7a	?
+vm1	17f18040	?
+vm1	57f18040	?
+vm1	97f18040	?
+vm1	d7f18040	?
+vm1	17f28040	?
+vm1	17f38040	?
+vm1	17f48040	?
+vm1	17f58040	?
+vm1	17f68040	?
+vm1	17f78040	?
+vm1	17f98040	?
+vm1	17ff8040	?
+vm1	17f88040	?
+vm1	17fc8040	?
+vm1	17fa8040	?
+vm1	17fb8040	?
+vm1	17fd8040	?
+vm1	17fe8040	?
+vm1	57f00f00	?
+vm1	97f00f00	?
+vm1	d7f00f00	?
+vm1	020d	MARK 2
+vm1	417f	SOB R5,001612
+vm1	8700	RTS PC
+vm1	9f00	?
+vm1	a000	NOP
+vm1	a100	CLC
+vm1	af00	CCC
+vm1	b000	.WORD 260
+vm1	bf00	SCC
+vm1	3f00	?
+vm1	8800	?
+vm1	400e	?
+vm1	207a	?
+vm1	08f0	?
+vm1	107c	?
+vm1	807d	?
+vm1	c07d	?
+vm1	03f0	?
+vm1	4000	?
+vm1	c509	?
+vm1	810e	?
+vm1	c20e	?
+vm1	06f1	?
+vm1	07f5	?
+vm1	0800	?
+vm1	0900	?
+vm1	0a00	START
+vm1	0b00	?
+vm1	0c00	?
+vm1	0d00	?
+vm1	0e00	STEP
+vm1	0f00	?
+vm1	1000	?
+vm1	1100	?
+vm1	1200	?
+vm1	1300	?
+vm1	1400	?
+vm1	1500	?
+vm1	1600	?
+vm1	1700	?
+vm1	1800	?
+vm1	1900	?
+vm1	1a00	?
+vm1	1b00	?
+vm1	1c00	?
+vm1	1d00	?
+vm1	1e00	?
+vm1	1f00	?
+vm1	018d	MTPS R1
+vm1	0a8d	MTPS (R2)
+vm1	138d	MTPS (R3)+
+vm1	1c8d	MTPS @(R4)+
+vm1	258d	MTPS -(R5)
+vm1	2e8d	MTPS @-(SP)
+vm1	308d0000	MTPS 0(R0)
+vm1	398d0200	MTPS @2(R1)
+vm1	078d	MTPS PC
+vm1	0f8d	MTPS (PC)
+vm1	178d0000	MTPS #0
+vm1	1f8d0000	MTPS @#000000
+vm1	278d	MTPS -(PC)
+vm1	2f8d	MTPS @-(PC)
+vm1	378d0000	MTPS 002020
+vm1	3f8d0200	MTPS @002026
+vm1	c18d	MFPS R1
+vm1	ca8d	MFPS (R2)
+vm1	d38d	MFPS (R3)+
+vm1	dc8d	MFPS @(R4)+
+vm1	e58d	MFPS -(R5)
+vm1	ee8d	MFPS @-(SP)
+vm1	f08dfeff	MFPS -2(R0)
+vm1	f98d0100	MFPS @1(R1)
+vm1	c78d	MFPS PC
+vm1	cf8d	MFPS (PC)
+vm1	d78d0100	MFPS #1
+vm1	df8d0400	MFPS @#000004
+vm1	e78d	MFPS -(PC)
+vm1	ef8d	MFPS @-(PC)
+vm1	f78dfeff	MFPS 002072
+vm1	ff8d0002	MFPS @003100
+vm1g	0000	HALT
+vm1g	0100	WAIT
+vm1g	0200	RTI
+vm1g	0300	BPT
+vm1g	0400	IOT
+vm1g	0500	RESET
+vm1g	0600	RTT
+vm1g	0700	?
+vm1g	00f0	?
+vm1g	01f0	?
+vm1g	02f0	?
+vm1g	09f0	?
+vm1g	0af0	?
+vm1g	5f000002	JMP @#001000
+vm1g	df000002	SWAB @#001000
+vm1g	1f0a0002	CLR @#001000
+vm1g	5f0a0002	COM @#001000
+vm1g	9f0a0002	INC @#001000
+vm1g	df0a0002	DEC @#001000
+vm1g	1f0b0002	NEG @#001000
+vm1g	5f0b0002	ADC @#001000
+vm1g	9f0b0002	SBC @#001000
+vm1g	df0b0002	TST @#001000
+vm1g	1f0c0002	ROR @#001000
+vm1g	5f0c0002	ROL @#001000
+vm1g	9f0c0002	ASR @#001000
+vm1g	df0c0002	ASL @#001000
+vm1g	5f0d0002	?
+vm1g	9f0d0002	?
+vm1g	df0d0002	SXT @#001000
+vm1g	1f0e0002	?
+vm1g	9f0e0002	?
+vm1g	df0e0002	?
+vm1g	1f8a0002	CLRB @#001000
+vm1g	5f8a0002	COMB @#001000
+vm1g	9f8a0002	INCB @#001000
+vm1g	df8a0002	DECB @#001000
+vm1g	1f8b0002	NEGB @#001000
+vm1g	5f8b0002	ADCB @#001000
+vm1g	9f8b0002	SBCB @#001000
+vm1g	df8b0002	TSTB @#001000
+vm1g	1f8c0002	RORB @#001000
+vm1g	5f8c0002	ROLB @#001000
+vm1g	9f8c0002	ASRB @#001000
+vm1g	df8c0002	ASLB @#001000
+vm1g	1f8d0002	MTPS @#001000
+vm1g	5f8d0002	?
+vm1g	9f8d0002	?
+vm1g	df8d0002	MFPS @#001000
+vm1g	df15018370ff	MOV #101401,@#177560
+vm1g	df25018370ff	CMP #101401,@#177560
+vm1g	df35018370ff	BIT #101401,@#177560
+vm1g	df45018370ff	BIC #101401,@#177560
+vm1g	df55018370ff	BIS #101401,@#177560
+vm1g	df65018370ff	ADD #101401,@#177560
+vm1g	df95018370ff	MOVB #101401,@#177560
+vm1g	dfa5018370ff	CMPB #101401,@#177560
+vm1g	dfb5018370ff	BITB #101401,@#177560
+vm1g	dfc5018370ff	BICB #101401,@#177560
+vm1g	dfd5018370ff	BISB #101401,@#177560
+vm1g	dfe5018370ff	SUB #101401,@#177560
+vm1g	77094000	JSR R5,001466
+vm1g	77794000	XOR R5,001472
+vm1g	97700500	MUL #5,R2
+vm1g	97720500	?
+vm1g	97740500	?
+vm1g	97760500	?
+vm1g	fe01	BR 001410
+vm1g	fe02	BNE 001412
+vm1g	fe03	BEQ 001414
+vm1g	fe04	BGE 001416
+vm1g	fe05	BLT 001420
+vm1g	fe06	BGT 001422
+vm1g	fe07	BLE 001424
+vm1g	fe80	BPL 001426
+vm1g	fe81	BMI 001430
+vm1g	fe82	BHI 001432
+vm1g	fe83	BLOS 001434
+vm1g	fe84	BVC 001436
+vm1g	fe85	BVS 001440
+vm1g	fe86	BCC 001442
+vm1g	fe87	BCS 001444
+vm1g	2d88	EMT 55
+vm1g	2d89	TRAP 55
+vm1g	037a	?
+vm1g	0b7a	?
+vm1g	137a	?
+vm1g	1b7a	?
+vm1g	17f18040	?
+vm1g	57f18040	?
+vm1g	97f18040	?
+vm1g	d7f18040	?
+vm1g	17f28040	?
+vm1g	17f38040	?
+vm1g	17f48040	?
+vm1g	17f58040	?
+vm1g	17f68040	?
+vm1g	17f78040	?
+vm1g	17f98040	?
+vm1g	17ff8040	?
+vm1g	17f88040	?
+vm1g	17fc8040	?
+vm1g	17fa8040	?
+vm1g	17fb8040	?
+vm1g	17fd8040	?
+vm1g	17fe8040	?
+vm1g	57f00f00	?
+vm1g	97f00f00	?
+vm1g	d7f00f00	?
+vm1g	020d	MARK 2
+vm1g	417f	SOB R5,001612
+vm1g	8700	RTS PC
+vm1g	9f00	?
+vm1g	a000	NOP
+vm1g	a100	CLC
+vm1g	af00	CCC
+vm1g	b000	.WORD 260
+vm1g	bf00	SCC
+vm1g	3f00	?
+vm1g	8800	?
+vm1g	400e	?
+vm1g	207a	?
+vm1g	08f0	?
+vm1g	107c	?
+vm1g	807d	?
+vm1g	c07d	?
+vm1g	03f0	?
+vm1g	4000	?
+vm1g	c509	?
+vm1g	810e	?
+vm1g	c20e	?
+vm1g	06f1	?
+vm1g	07f5	?
+vm1g	0800	?
+vm1g	0900	?
+vm1g	0a00	START
+vm1g	0b00	?
+vm1g	0c00	?
+vm1g	0d00	?
+vm1g	0e00	STEP
+vm1g	0f00	?
+vm1g	1000	?
+vm1g	1100	?
+vm1g	1200	?
+vm1g	1300	?
+vm1g	1400	?
+vm1g	1500	?
+vm1g	1600	?
+vm1g	1700	?
+vm1g	1800	?
+vm1g	1900	?
+vm1g	1a00	?
+vm1g	1b00	?
+vm1g	1c00	?
+vm1g	1d00	?
+vm1g	1e00	?
+vm1g	1f00	?
+vm1g	018d	MTPS R1
+vm1g	0a8d	MTPS (R2)
+vm1g	138d	MTPS (R3)+
+vm1g	1c8d	MTPS @(R4)+
+vm1g	258d	MTPS -(R5)
+vm1g	2e8d	MTPS @-(SP)
+vm1g	308d0000	MTPS 0(R0)
+vm1g	398d0200	MTPS @2(R1)
+vm1g	078d	MTPS PC
+vm1g	0f8d	MTPS (PC)
+vm1g	178d0000	MTPS #0
+vm1g	1f8d0000	MTPS @#000000
+vm1g	278d	MTPS -(PC)
+vm1g	2f8d	MTPS @-(PC)
+vm1g	378d0000	MTPS 002020
+vm1g	3f8d0200	MTPS @002026
+vm1g	c18d	MFPS R1
+vm1g	ca8d	MFPS (R2)
+vm1g	d38d	MFPS (R3)+
+vm1g	dc8d	MFPS @(R4)+
+vm1g	e58d	MFPS -(R5)
+vm1g	ee8d	MFPS @-(SP)
+vm1g	f08dfeff	MFPS -2(R0)
+vm1g	f98d0100	MFPS @1(R1)
+vm1g	c78d	MFPS PC
+vm1g	cf8d	MFPS (PC)
+vm1g	d78d0100	MFPS #1
+vm1g	df8d0400	MFPS @#000004
+vm1g	e78d	MFPS -(PC)
+vm1g	ef8d	MFPS @-(PC)
+vm1g	f78dfeff	MFPS 002072
+vm1g	ff8d0002	MFPS @003100
+vm2	0000	HALT
+vm2	0100	WAIT
+vm2	0200	RTI
+vm2	0300	BPT
+vm2	0400	IOT
+vm2	0500	RESET
+vm2	0600	RTT
+vm2	0700	?
+vm2	00f0	?
+vm2	01f0	?
+vm2	02f0	?
+vm2	09f0	?
+vm2	0af0	?
+vm2	5f000002	JMP @#001000
+vm2	df000002	SWAB @#001000
+vm2	1f0a0002	CLR @#001000
+vm2	5f0a0002	COM @#001000
+vm2	9f0a0002	INC @#001000
+vm2	df0a0002	DEC @#001000
+vm2	1f0b0002	NEG @#001000
+vm2	5f0b0002	ADC @#001000
+vm2	9f0b0002	SBC @#001000
+vm2	df0b0002	TST @#001000
+vm2	1f0c0002	ROR @#001000
+vm2	5f0c0002	ROL @#001000
+vm2	9f0c0002	ASR @#001000
+vm2	df0c0002	ASL @#001000
+vm2	5f0d0002	?
+vm2	9f0d0002	?
+vm2	df0d0002	SXT @#001000
+vm2	1f0e0002	?
+vm2	9f0e0002	?
+vm2	df0e0002	?
+vm2	1f8a0002	CLRB @#001000
+vm2	5f8a0002	COMB @#001000
+vm2	9f8a0002	INCB @#001000
+vm2	df8a0002	DECB @#001000
+vm2	1f8b0002	NEGB @#001000
+vm2	5f8b0002	ADCB @#001000
+vm2	9f8b0002	SBCB @#001000
+vm2	df8b0002	TSTB @#001000
+vm2	1f8c0002	RORB @#001000
+vm2	5f8c0002	ROLB @#001000
+vm2	9f8c0002	ASRB @#001000
+vm2	df8c0002	ASLB @#001000
+vm2	1f8d0002	MTPS @#001000
+vm2	5f8d0002	?
+vm2	9f8d0002	?
+vm2	df8d0002	MFPS @#001000
+vm2	df15018370ff	MOV #101401,@#177560
+vm2	df25018370ff	CMP #101401,@#177560
+vm2	df35018370ff	BIT #101401,@#177560
+vm2	df45018370ff	BIC #101401,@#177560
+vm2	df55018370ff	BIS #101401,@#177560
+vm2	df65018370ff	ADD #101401,@#177560
+vm2	df95018370ff	MOVB #101401,@#177560
+vm2	dfa5018370ff	CMPB #101401,@#177560
+vm2	dfb5018370ff	BITB #101401,@#177560
+vm2	dfc5018370ff	BICB #101401,@#177560
+vm2	dfd5018370ff	BISB #101401,@#177560
+vm2	dfe5018370ff	SUB #101401,@#177560
+vm2	77094000	JSR R5,001466
+vm2	77794000	XOR R5,001472
+vm2	97700500	MUL #5,R2
+vm2	97720500	DIV #5,R2
+vm2	97740500	ASH #5,R2
+vm2	97760500	ASHC #5,R2
+vm2	fe01	BR 001410
+vm2	fe02	BNE 001412
+vm2	fe03	BEQ 001414
+vm2	fe04	BGE 001416
+vm2	fe05	BLT 001420
+vm2	fe06	BGT 001422
+vm2	fe07	BLE 001424
+vm2	fe80	BPL 001426
+vm2	fe81	BMI 001430
+vm2	fe82	BHI 001432
+vm2	fe83	BLOS 001434
+vm2	fe84	BVC 001436
+vm2	fe85	BVS 001440
+vm2	fe86	BCC 001442
+vm2	fe87	BCS 001444
+vm2	2d88	EMT 55
+vm2	2d89	TRAP 55
+vm2	037a	FADD R3
+vm2	0b7a	FSUB R3
+vm2	137a	FMUL R3
+vm2	1b7a	FDIV R3
+vm2	17f18040	?
+vm2	57f18040	?
+vm2	97f18040	?
+vm2	d7f18040	?
+vm2	17f28040	?
+vm2	17f38040	?
+vm2	17f48040	?
+vm2	17f58040	?
+vm2	17f68040	?
+vm2	17f78040	?
+vm2	17f98040	?
+vm2	17ff8040	?
+vm2	17f88040	?
+vm2	17fc8040	?
+vm2	17fa8040	?
+vm2	17fb8040	?
+vm2	17fd8040	?
+vm2	17fe8040	?
+vm2	57f00f00	?
+vm2	97f00f00	?
+vm2	d7f00f00	?
+vm2	020d	MARK 2
+vm2	417f	SOB R5,001612
+vm2	8700	RTS PC
+vm2	9f00	?
+vm2	a000	NOP
+vm2	a100	CLC
+vm2	af00	CCC
+vm2	b000	.WORD 260
+vm2	bf00	SCC
+vm2	3f00	?
+vm2	8800	?
+vm2	400e	?
+vm2	207a	?
+vm2	08f0	?
+vm2	107c	?
+vm2	807d	?
+vm2	c07d	?
+vm2	03f0	?
+vm2	4000	?
+vm2	c509	?
+vm2	810e	?
+vm2	c20e	?
+vm2	06f1	?
+vm2	07f5	?
+vm2	0800	?
+vm2	0900	?
+vm2	0a00	START
+vm2	0b00	?
+vm2	0c00	?
+vm2	0d00	?
+vm2	0e00	STEP
+vm2	0f00	?
+vm2	1000	RSEL
+vm2	1100	MFUS
+vm2	1200	RCPC
+vm2	1300	?
+vm2	1400	RCPS
+vm2	1500	?
+vm2	1600	?
+vm2	1700	?
+vm2	1800	?
+vm2	1900	MTUS
+vm2	1a00	WCPC
+vm2	1b00	?
+vm2	1c00	WCPS
+vm2	1d00	?
+vm2	1e00	?
+vm2	1f00	?
+vm2	018d	MTPS R1
+vm2	0a8d	MTPS (R2)
+vm2	138d	MTPS (R3)+
+vm2	1c8d	MTPS @(R4)+
+vm2	258d	MTPS -(R5)
+vm2	2e8d	MTPS @-(SP)
+vm2	308d0000	MTPS 0(R0)
+vm2	398d0200	MTPS @2(R1)
+vm2	078d	MTPS PC
+vm2	0f8d	MTPS (PC)
+vm2	178d0000	MTPS #0
+vm2	1f8d0000	MTPS @#000000
+vm2	278d	MTPS -(PC)
+vm2	2f8d	MTPS @-(PC)
+vm2	378d0000	MTPS 002020
+vm2	3f8d0200	MTPS @002026
+vm2	c18d	MFPS R1
+vm2	ca8d	MFPS (R2)
+vm2	d38d	MFPS (R3)+
+vm2	dc8d	MFPS @(R4)+
+vm2	e58d	MFPS -(R5)
+vm2	ee8d	MFPS @-(SP)
+vm2	f08dfeff	MFPS -2(R0)
+vm2	f98d0100	MFPS @1(R1)
+vm2	c78d	MFPS PC
+vm2	cf8d	MFPS (PC)
+vm2	d78d0100	MFPS #1
+vm2	df8d0400	MFPS @#000004
+vm2	e78d	MFPS -(PC)
+vm2	ef8d	MFPS @-(PC)
+vm2	f78dfeff	MFPS 002072
+vm2	ff8d0002	MFPS @003100
+vm2	0770	MUL PC,R0
+vm2	4f70	MUL (PC),R1
+vm2	97700500	MUL #5,R2
+vm2	df700002	MUL @#001000,R3
+vm2	2771	MUL -(PC),R4
+vm2	6f71	MUL @-(PC),R5
+vm2	377000fe	MUL 001124,R0
+vm2	7f701000	MUL @002150,R1
+vm2	0772	DIV PC,R0
+vm2	4f72	DIV (PC),R1
+vm2	9772ffff	DIV #177777,R2
+vm2	df7270ff	DIV @#177560,R3
+vm2	2773	DIV -(PC),R4
+vm2	6f73	DIV @-(PC),R5
+vm2	3772fe7f	DIV 102152,R0
+vm2	7f720080	DIV @102160,R1
+vm2	0774	ASH PC,R0
+vm2	4f74	ASH (PC),R1
+vm2	97740080	ASH #100000,R2
+vm2	df74feff	ASH @#177776,R3
+vm2	2775	ASH -(PC),R4
+vm2	6f75	ASH @-(PC),R5
+vm2	3774fcff	ASH 002200,R0
+vm2	7f740600	ASH @002216,R1
+vm2	0776	ASHC PC,R0
+vm2	4f76	ASHC (PC),R1
+vm2	9776ff7f	ASHC #77777,R2
+vm2	df762400	ASHC @#000044,R3
+vm2	2777	ASHC -(PC),R4
+vm2	6f77	ASHC @-(PC),R5
+vm2	37760000	ASHC 002234,R0
+vm2	7f760200	ASHC @002242,R1
+vm2	007a	FADD R0
+vm2	017a	FADD R1
+vm2	027a	FADD R2
+vm2	037a	FADD R3
+vm2	047a	FADD R4
+vm2	057a	FADD R5
+vm2	067a	FADD SP
+vm2	077a	FADD PC
+vm2	087a	FSUB R0
+vm2	097a	FSUB R1
+vm2	0a7a	FSUB R2
+vm2	0b7a	FSUB R3
+vm2	0c7a	FSUB R4
+vm2	0d7a	FSUB R5
+vm2	0e7a	FSUB SP
+vm2	0f7a	FSUB PC
+vm2	107a	FMUL R0
+vm2	117a	FMUL R1
+vm2	127a	FMUL R2
+vm2	137a	FMUL R3
+vm2	147a	FMUL R4
+vm2	157a	FMUL R5
+vm2	167a	FMUL SP
+vm2	177a	FMUL PC
+vm2	187a	FDIV R0
+vm2	197a	FDIV R1
+vm2	1a7a	FDIV R2
+vm2	1b7a	FDIV R3
+vm2	1c7a	FDIV R4
+vm2	1d7a	FDIV R5
+vm2	1e7a	FDIV SP
+vm2	1f7a	FDIV PC
+pdphex.all	0000	HALT
+pdphex.all	0100	WAIT
+pdphex.all	0200	RTI
+pdphex.all	0300	BPT
+pdphex.all	0400	IOT
+pdphex.all	0500	RESET
+pdphex.all	0600	RTT
+pdphex.all	0700	MFPT
+pdphex.all	00f0	CFCC
+pdphex.all	01f0	SETF
+pdphex.all	02f0	SETI
+pdphex.all	09f0	SETD
+pdphex.all	0af0	SETL
+pdphex.all	5f000002	JMP @#0x0200
+pdphex.all	df000002	SWAB @#0x0200
+pdphex.all	1f0a0002	CLR @#0x0200
+pdphex.all	5f0a0002	COM @#0x0200
+pdphex.all	9f0a0002	INC @#0x0200
+pdphex.all	df0a0002	DEC @#0x0200
+pdphex.all	1f0b0002	NEG @#0x0200
+pdphex.all	5f0b0002	ADC @#0x0200
+pdphex.all	9f0b0002	SBC @#0x0200
+pdphex.all	df0b0002	TST @#0x0200
+pdphex.all	1f0c0002	ROR @#0x0200
+pdphex.all	5f0c0002	ROL @#0x0200
+pdphex.all	9f0c0002	ASR @#0x0200
+pdphex.all	df0c0002	ASL @#0x0200
+pdphex.all	5f0d0002	MFPI @#0x0200
+pdphex.all	9f0d0002	MTPI @#0x0200
+pdphex.all	df0d0002	SXT @#0x0200
+pdphex.all	1f0e0002	CSM @#0x0200
+pdphex.all	9f0e0002	TSTSET @#0x0200
+pdphex.all	df0e0002	WRTLCK @#0x0200
+pdphex.all	1f8a0002	CLRB @#0x0200
+pdphex.all	5f8a0002	COMB @#0x0200
+pdphex.all	9f8a0002	INCB @#0x0200
+pdphex.all	df8a0002	DECB @#0x0200
+pdphex.all	1f8b0002	NEGB @#0x0200
+pdphex.all	5f8b0002	ADCB @#0x0200
+pdphex.all	9f8b0002	SBCB @#0x0200
+pdphex.all	df8b0002	TSTB @#0x0200
+pdphex.all	1f8c0002	RORB @#0x0200
+pdphex.all	5f8c0002	ROLB @#0x0200
+pdphex.all	9f8c0002	ASRB @#0x0200
+pdphex.all	df8c0002	ASLB @#0x0200
+pdphex.all	1f8d0002	MTPS @#0x0200
+pdphex.all	5f8d0002	MFPD @#0x0200
+pdphex.all	9f8d0002	MTPD @#0x0200
+pdphex.all	df8d0002	MFPS @#0x0200
+pdphex.all	df15018370ff	MOV #0x8301,@#0xFF70
+pdphex.all	df25018370ff	CMP #0x8301,@#0xFF70
+pdphex.all	df35018370ff	BIT #0x8301,@#0xFF70
+pdphex.all	df45018370ff	BIC #0x8301,@#0xFF70
+pdphex.all	df55018370ff	BIS #0x8301,@#0xFF70
+pdphex.all	df65018370ff	ADD #0x8301,@#0xFF70
+pdphex.all	df95018370ff	MOVB #0x8301,@#0xFF70
+pdphex.all	dfa5018370ff	CMPB #0x8301,@#0xFF70
+pdphex.all	dfb5018370ff	BITB #0x8301,@#0xFF70
+pdphex.all	dfc5018370ff	BICB #0x8301,@#0xFF70
+pdphex.all	dfd5018370ff	BISB #0x8301,@#0xFF70
+pdphex.all	dfe5018370ff	SUB #0x8301,@#0xFF70
+pdphex.all	77094000	JSR R5,0x0336
+pdphex.all	77794000	XOR R5,0x033A
+pdphex.all	97700500	MUL #0x0005,R2
+pdphex.all	97720500	DIV #0x0005,R2
+pdphex.all	97740500	ASH #0x0005,R2
+pdphex.all	97760500	ASHC #0x0005,R2
+pdphex.all	fe01	BR 0x0308
+pdphex.all	fe02	BNE 0x030A
+pdphex.all	fe03	BEQ 0x030C
+pdphex.all	fe04	BGE 0x030E
+pdphex.all	fe05	BLT 0x0310
+pdphex.all	fe06	BGT 0x0312
+pdphex.all	fe07	BLE 0x0314
+pdphex.all	fe80	BPL 0x0316
+pdphex.all	fe81	BMI 0x0318
+pdphex.all	fe82	BHI 0x031A
+pdphex.all	fe83	BLOS 0x031C
+pdphex.all	fe84	BVC 0x031E
+pdphex.all	fe85	BVS 0x0320
+pdphex.all	fe86	BCC 0x0322
+pdphex.all	fe87	BCS 0x0324
+pdphex.all	2d88	EMT 0x2D
+pdphex.all	2d89	TRAP 0x2D
+pdphex.all	037a	FADD R3
+pdphex.all	0b7a	FSUB R3
+pdphex.all	137a	FMUL R3
+pdphex.all	1b7a	FDIV R3
+pdphex.all	17f18040	CLRF #0x4080
+pdphex.all	57f18040	TSTF #0x4080
+pdphex.all	97f18040	ABSF #0x4080
+pdphex.all	d7f18040	NEGF #0x4080
+pdphex.all	17f28040	MULF #0x4080,AC0
+pdphex.all	17f38040	MODF #0x4080,AC0
+pdphex.all	17f48040	ADDF #0x4080,AC0
+pdphex.all	17f58040	LDF #0x4080,AC0
+pdphex.all	17f68040	SUBF #0x4080,AC0
+pdphex.all	17f78040	CMPF #0x4080,AC0
+pdphex.all	17f98040	DIVF #0x4080,AC0
+pdphex.all	17ff8040	LDCDF #0x4080,AC0
+pdphex.all	17f88040	STF AC0,#0x4080
+pdphex.all	17fc8040	STCFD AC0,#0x4080
+pdphex.all	17fa8040	STEXP AC0,#0x4080
+pdphex.all	17fb8040	STCFI AC0,#0x4080
+pdphex.all	17fd8040	LDEXP #0x4080,AC0
+pdphex.all	17fe8040	LDCIF #0x4080,AC0
+pdphex.all	57f00f00	LDFPS #0x000F
+pdphex.all	97f00f00	STFPS #0x000F
+pdphex.all	d7f00f00	STST #0x000F
+pdphex.all	020d	MARK 0x02
+pdphex.all	417f	SOB R5,0x038A
+pdphex.all	8700	RTS PC
+pdphex.all	9f00	SPL 0x7
+pdphex.all	a000	NOP
+pdphex.all	a100	CLC
+pdphex.all	af00	CCC
+pdphex.all	b000	.WORD 0x00B0
+pdphex.all	bf00	SCC
+pdphex.all	3f00	?
+pdphex.all	8800	?
+pdphex.all	400e	?
+pdphex.all	207a	?
+pdphex.all	08f0	?
+pdphex.all	107c	?
+pdphex.all	807d	?
+pdphex.all	c07d	?
+pdphex.all	03f0	?
+pdphex.all	4000	?
+pdphex.all	c509	?
+pdphex.all	810e	?
+pdphex.all	c20e	?
+pdphex.all	06f1	?
+pdphex.all	07f5	?
+pdphex.all	0800	?
+pdphex.all	0a00	?
+pdphex.all	0e00	?
+pdphex.all	1000	?
+pdphex.all	1100	?
+pdphex.all	1200	?
+pdphex.all	1400	?
+pdphex.all	1900	?
+pdphex.all	1a00	?
+pdphex.all	1c00	?
+pdphex.all	a200	CLV
+pdphex.all	a300	CLC!CLV
+pdphex.all	ac00	CLZ!CLN
+pdphex.all	ae00	CLV!CLZ!CLN
+pdphex.all	b500	SEC!SEZ
+pdphex.all	bb00	SEC!SEV!SEN
+pdphex.all	be00	SEV!SEZ!SEN
+pdphex.all	000a	CLR R0
+pdphex.all	010a	CLR R1
+pdphex.all	020a	CLR R2
+pdphex.all	030a	CLR R3
+pdphex.all	040a	CLR R4
+pdphex.all	050a	CLR R5
+pdphex.all	060a	CLR SP
+pdphex.all	070a	CLR PC
+pdphex.all	080a	CLR (R0)
+pdphex.all	090a	CLR (R1)
+pdphex.all	0a0a	CLR (R2)
+pdphex.all	0b0a	CLR (R3)
+pdphex.all	0c0a	CLR (R4)
+pdphex.all	0d0a	CLR (R5)
+pdphex.all	0e0a	CLR (SP)
+pdphex.all	0f0a	CLR (PC)
+pdphex.all	100a	CLR (R0)+
+pdphex.all	110a	CLR (R1)+
+pdphex.all	120a	CLR (R2)+
+pdphex.all	130a	CLR (R3)+
+pdphex.all	140a	CLR (R4)+
+pdphex.all	150a	CLR (R5)+
+pdphex.all	160a	CLR (SP)+
+pdphex.all	170a0000	CLR #0x0000
+pdphex.all	180a	CLR @(R0)+
+pdphex.all	190a	CLR @(R1)+
+pdphex.all	1a0a	CLR @(R2)+
+pdphex.all	1b0a	CLR @(R3)+
+pdphex.all	1c0a	CLR @(R4)+
+pdphex.all	1d0a	CLR @(R5)+
+pdphex.all	1e0a	CLR @(SP)+
+pdphex.all	1f0a0000	CLR @#0x0000
+pdphex.all	200a	CLR -(R0)
+pdphex.all	210a	CLR -(R1)
+pdphex.all	220a	CLR -(R2)
+pdphex.all	230a	CLR -(R3)
+pdphex.all	240a	CLR -(R4)
+pdphex.all	250a	CLR -(R5)
+pdphex.all	260a	CLR -(SP)
+pdphex.all	270a	CLR -(PC)
+pdphex.all	280a	CLR @-(R0)
+pdphex.all	290a	CLR @-(R1)
+pdphex.all	2a0a	CLR @-(R2)
+pdphex.all	2b0a	CLR @-(R3)
+pdphex.all	2c0a	CLR @-(R4)
+pdphex.all	2d0a	CLR @-(R5)
+pdphex.all	2e0a	CLR @-(SP)
+pdphex.all	2f0a	CLR @-(PC)
+pdphex.all	300a0000	CLR 0x0000(R0)
+pdphex.all	310a0200	CLR 0x0002(R1)
+pdphex.all	320afeff	CLR -0x0002(R2)
+pdphex.all	330a0100	CLR 0x0001(R3)
+pdphex.all	340affff	CLR -0x0001(R4)
+pdphex.all	350aff7f	CLR 0x7FFF(R5)
+pdphex.all	360a0080	CLR -0x8000(SP)
+pdphex.all	370a0000	CLR 0x045E
+pdphex.all	380a0180	CLR @-0x7FFF(R0)
+pdphex.all	390a9c02	CLR @0x029C(R1)
+pdphex.all	3a0ac0ff	CLR @-0x0040(R2)
+pdphex.all	3b0a0600	CLR @0x0006(R3)
+pdphex.all	3c0a0010	CLR @0x1000(R4)
+pdphex.all	3d0a0000	CLR @0x0000(R5)
+pdphex.all	3e0a0200	CLR @0x0002(SP)
+pdphex.all	3f0a0200	CLR @0x0480
+pdphex.all	c751	BIS PC,PC
+pdphex.all	cf53	BIS (PC),(PC)
+pdphex.all	d75501000500	BIS #0x0001,#0x0005
+pdphex.all	df5704000002	BIS @#0x0004,@#0x0200
+pdphex.all	e759	BIS -(PC),-(PC)
+pdphex.all	ef5b	BIS @-(PC),@-(PC)
+pdphex.all	f75dfeff0002	BIS 0x0494,0x0698
+pdphex.all	ff5f00fe1000	BIS @0x029C,@0x04AE
+pdphex.all	df5170ff	BIS PC,@#0xFF70
+pdphex.all	e753	BIS (PC),-(PC)
+pdphex.all	ef55ffff	BIS #0xFFFF,@-(PC)
+pdphex.all	f757fefffe7f	BIS @#0xFFFE,0x84AC
+pdphex.all	ff590080	BIS -(PC),@0x84B2
+pdphex.all	c75b	BIS @-(PC),PC
+pdphex.all	cf5dfcff	BIS 0x04B4,(PC)
+pdphex.all	d75f06000080	BIS @0x04C2,#0x8000
+pdphex.all	b51d00000080	MOV 0x0000(SP),-0x8000(R5)
+pdphex.all	b51d02000280	MOV 0x0002(SP),-0x7FFE(R5)
+pdphex.all	b51dfefffe7f	MOV -0x0002(SP),0x7FFE(R5)
+pdphex.all	b51d01000180	MOV 0x0001(SP),-0x7FFF(R5)
+pdphex.all	b51dffffff7f	MOV -0x0001(SP),0x7FFF(R5)
+pdphex.all	b51dff7fffff	MOV 0x7FFF(SP),-0x0001(R5)
+pdphex.all	b51d00800000	MOV -0x8000(SP),0x0000(R5)
+pdphex.all	b51d01800100	MOV -0x7FFF(SP),0x0001(R5)
+pdphex.all	b51d9c029c82	MOV 0x029C(SP),-0x7D64(R5)
+pdphex.all	b51dc0ffc07f	MOV -0x0040(SP),0x7FC0(R5)
+pdphex.all	b51d06000680	MOV 0x0006(SP),-0x7FFA(R5)
+pdphex.all	b51d00100090	MOV 0x1000(SP),-0x7000(R5)
+pdphex.all	c2150000	MOV #0x0000,R2
+pdphex.all	17f50000	LDF #0x0000,AC0
+pdphex.all	57ff0000	LDCDF #0x0000,AC1
+pdphex.all	57fe0000	LDCIF #0x0000,AC1
+pdphex.all	c2150100	MOV #0x0001,R2
+pdphex.all	17f50100	LDF #0x0001,AC0
+pdphex.all	57ff0100	LDCDF #0x0001,AC1
+pdphex.all	57fe0100	LDCIF #0x0001,AC1
+pdphex.all	c2150500	MOV #0x0005,R2
+pdphex.all	17f50500	LDF #0x0005,AC0
+pdphex.all	57ff0500	LDCDF #0x0005,AC1
+pdphex.all	57fe0500	LDCIF #0x0005,AC1
+pdphex.all	c215ffff	MOV #0xFFFF,R2
+pdphex.all	17f5ffff	LDF #0xFFFF,AC0
+pdphex.all	57ffffff	LDCDF #0xFFFF,AC1
+pdphex.all	57feffff	LDCIF #0xFFFF,AC1
+pdphex.all	c2150080	MOV #0x8000,R2
+pdphex.all	17f50080	LDF #0x8000,AC0
+pdphex.all	57ff0080	LDCDF #0x8000,AC1
+pdphex.all	57fe0080	LDCIF #0x8000,AC1
+pdphex.all	c215ff7f	MOV #0x7FFF,R2
+pdphex.all	17f5ff7f	LDF #0x7FFF,AC0
+pdphex.all	57ffff7f	LDCDF #0x7FFF,AC1
+pdphex.all	57feff7f	LDCIF #0x7FFF,AC1
+pdphex.all	c2150183	MOV #0x8301,R2
+pdphex.all	17f50183	LDF #0x8301,AC0
+pdphex.all	57ff0183	LDCDF #0x8301,AC1
+pdphex.all	57fe0183	LDCIF #0x8301,AC1
+pdphex.all	c2154100	MOV #0x0041,R2
+pdphex.all	17f54100	LDF #0x0041,AC0
+pdphex.all	57ff4100	LDCDF #0x0041,AC1
+pdphex.all	57fe4100	LDCIF #0x0041,AC1
+pdphex.all	c2150002	MOV #0x0200,R2
+pdphex.all	17f50002	LDF #0x0200,AC0
+pdphex.all	57ff0002	LDCDF #0x0200,AC1
+pdphex.all	57fe0002	LDCIF #0x0200,AC1
+pdphex.all	c2158040	MOV #0x4080,R2
+pdphex.all	17f58040	LDF #0x4080,AC0
+pdphex.all	57ff8040	LDCDF #0x4080,AC1
+pdphex.all	57fe8040	LDCIF #0x4080,AC1
+pdphex.all	c2150700	MOV #0x0007,R2
+pdphex.all	17f50700	LDF #0x0007,AC0
+pdphex.all	57ff0700	LDCDF #0x0007,AC1
+pdphex.all	57fe0700	LDCIF #0x0007,AC1
+pdphex.all	c21500ff	MOV #0xFF00,R2
+pdphex.all	17f500ff	LDF #0xFF00,AC0
+pdphex.all	57ff00ff	LDCDF #0xFF00,AC1
+pdphex.all	57fe00ff	LDCIF #0xFF00,AC1
+pdphex.all	df1700000000	MOV @#0x0000,@#0x0000
+pdphex.all	df1704000400	MOV @#0x0004,@#0x0004
+pdphex.all	df1700020002	MOV @#0x0200,@#0x0200
+pdphex.all	df1770ff70ff	MOV @#0xFF70,@#0xFF70
+pdphex.all	df17fefffeff	MOV @#0xFFFE,@#0xFFFE
+pdphex.all	df1724002400	MOV @#0x0024,@#0x0024
+pdphex.all	df1700800080	MOV @#0x8000,@#0x8000
+pdphex.all	df170c020c02	MOV @#0x020C,@#0x020C
+pdphex.all	0001	BR 0x05F8
+pdphex.all	ff01	BR 0x05F8
+pdphex.all	7f01	BR 0x06FA
+pdphex.all	8001	BR 0x04FE
+pdphex.all	0086	BCC 0x0600
+pdphex.all	ff86	BCC 0x0600
+pdphex.all	7f86	BCC 0x0702
+pdphex.all	8086	BCC 0x0506
+pdphex.all	007e	SOB R0,0x0608
+pdphex.all	9800	SPL 0x0
+pdphex.all	8000	RTS R0
+pdphex.all	417e	SOB R1,0x060C
+pdphex.all	9900	SPL 0x1
+pdphex.all	8100	RTS R1
+pdphex.all	827e	SOB R2,0x0610
+pdphex.all	9a00	SPL 0x2
+pdphex.all	8200	RTS R2
+pdphex.all	c37e	SOB R3,0x0614
+pdphex.all	9b00	SPL 0x3
+pdphex.all	8300	RTS R3
+pdphex.all	047f	SOB R4,0x0618
+pdphex.all	9c00	SPL 0x4
+pdphex.all	8400	RTS R4
+pdphex.all	457f	SOB R5,0x061C
+pdphex.all	9d00	SPL 0x5
+pdphex.all	8500	RTS R5
+pdphex.all	867f	SOB SP,0x0620
+pdphex.all	9e00	SPL 0x6
+pdphex.all	8600	RTS SP
+pdphex.all	c77f	SOB PC,0x0624
+pdphex.all	9f00	SPL 0x7
+pdphex.all	8700	RTS PC
+pdphex.all	0088	EMT 0x00
+pdphex.all	0089	TRAP 0x00
+pdphex.all	0188	EMT 0x01
+pdphex.all	0189	TRAP 0x01
+pdphex.all	0f88	EMT 0x0F
+pdphex.all	0f89	TRAP 0x0F
+pdphex.all	1088	EMT 0x10
+pdphex.all	1089	TRAP 0x10
+pdphex.all	ff88	EMT 0xFF
+pdphex.all	ff89	TRAP 0xFF
+pdphex.all	000d	MARK 0x00
+pdphex.all	0f0d	MARK 0x0F
+pdphex.all	100d	MARK 0x10
+pdphex.all	3f0d	MARK 0x3F
+pdphex.all	c01daaf9	MOV 0x0000,R0
+pdphex.all	ff09a6f9	JSR PC,@0x0000
+pdphex.all	c01de2f9	MOV 0x0040,R0
+pdphex.all	ff09def9	JSR PC,@0x0040
+pdphex.all	c01d98f9	MOV 0xFFFE,R0
+pdphex.all	ff0994f9	JSR PC,@0xFFFE

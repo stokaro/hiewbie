@@ -30,6 +30,7 @@ pub mod formats;
 mod hex_layout;
 pub mod instructions;
 mod jump_table;
+pub mod listing;
 pub mod magic;
 mod navigation;
 mod offset;
@@ -47,8 +48,7 @@ pub mod translation;
 pub mod wildcard;
 
 pub use analysis::{
-    CodeRow, DataPlace, DecodeContext, LoadedValue, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY,
-    OffsetView, PointerKey, written_address,
+    CodeRow, DecodeContext, LoadedValue, MAX_CODE_ROWS, MAX_NAVIGATION_HISTORY, PointerKey,
 };
 pub use block::{
     BlockBoundary, BlockFillProgress, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,

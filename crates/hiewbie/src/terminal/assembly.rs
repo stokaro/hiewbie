@@ -342,7 +342,7 @@ impl<S: ByteSource> Ui<S> {
                 Stage::Review(review)
                     if matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT) =>
                 {
-                    let step = input.mode.alignment();
+                    let step = self.editor.instruction_alignment(input.mode);
                     let span = review.span;
                     let padding = review.padding;
                     match key.code {
