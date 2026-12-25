@@ -2,8 +2,10 @@
 //!
 //! The analysis picks at most one map for the document: the one the user
 //! selected, or else one whose plugin recognizes a file that no built-in
-//! format claims. It calls the plugin once per document revision, map and
-//! bank selection, checks the reply and keeps it. Goto with a dot, F5 Entry,
+//! format claims. A map that was picked this way stays while the document is
+//! edited, also when the bytes that the plugin recognized change. The analysis
+//! calls the plugin once per document revision, map and bank selection, checks
+//! the reply and keeps it. Goto with a dot, F5 Entry,
 //! branch targets and Code addresses then go through the map. A plugin that
 //! fails is stopped for the document, and its map no longer applies.
 
@@ -16,6 +18,7 @@ use crate::address_map::{
     Resolved, check_map,
 };
 use crate::formats::VirtualAddress;
+use crate::instructions::ContributedName;
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
 #[cfg(test)]
@@ -45,6 +48,12 @@ pub(crate) struct ContributedMaps {
     /// Plugins whose map failed for this document, with the reason.
     stopped: Vec<(String, String)>,
     active: Option<ActiveMap>,
+    /// The space that the automatic choice took for this document. An edit
+    /// of the recognized bytes does not turn the file into another one.
+    recognized: Option<ContributedName>,
+    /// The call that found no map for the edited file, so that the plugin is
+    /// not asked again about the same bytes.
+    unmapped: Option<(ContributedName, DocumentRevision, BankSelection)>,
     /// Why the map that the user chose does not apply.
     problem: Option<String>,
 }
@@ -84,9 +93,12 @@ impl ContributedMaps {
         self.problem.as_deref()
     }
 
-    /// Call the plugin again at the next refresh.
+    /// Call the plugin again at the next refresh, and let the automatic
+    /// choice look at the document again.
     pub(crate) fn forget_active(&mut self) {
         self.active = None;
+        self.recognized = None;
+        self.unmapped = None;
     }
 
     fn stopped(&self, plugin: &str) -> Option<&str> {
@@ -116,6 +128,8 @@ impl Analysis {
             })
         };
         state.stopped.retain(|(plugin, _)| loaded(plugin));
+        state.recognized = state.recognized.filter(|name| loaded(name.plugin()));
+        state.unmapped = None;
         state.maps = maps;
         state.active = None;
         state.problem = None;
@@ -125,6 +139,23 @@ impl Analysis {
     /// The map that applies to the document, as of the last refresh.
     pub(crate) fn active_map(&self) -> Option<&ActiveMap> {
         self.maps.active()
+    }
+
+    /// The plugin whose automatically chosen map applies although the
+    /// document no longer has a signature that it was chosen by.
+    pub(crate) fn kept_map_plugin<S: ByteSource>(
+        &self,
+        document: &mut Document<S>,
+    ) -> Option<&str> {
+        if self.interpretation.map != MapChoice::Auto {
+            return None;
+        }
+        let space = &self.active_map()?.space;
+        let recognized = space
+            .signatures
+            .iter()
+            .any(|signature| signature.matches(document));
+        (!recognized).then(|| space.name.plugin())
     }
 
     /// The offsets of the active map in a file of `len` bytes.
@@ -163,6 +194,14 @@ impl Analysis {
                     || self.interpretation.dos_com
                 {
                     return Ok(None);
+                }
+                if let Some(space) = self
+                    .maps
+                    .recognized
+                    .and_then(|name| spaces.iter().find(|space| space.name == name))
+                    && self.maps.stopped(space.name.plugin()).is_none()
+                {
+                    return Ok(Some(space.clone()));
                 }
                 let mut problem = None;
                 for space in spaces {
@@ -208,6 +247,13 @@ impl Analysis {
             self.drop_map(Some("the document cannot be read".into()));
             return;
         };
+        let automatic = self.interpretation.map == MapChoice::Auto;
+        // The bytes that the plugin recognized were edited since.
+        let edited = automatic
+            && !space
+                .signatures
+                .iter()
+                .any(|signature| signature.matches(document));
         let changed_space = self
             .maps
             .active
@@ -218,16 +264,33 @@ impl Analysis {
             && active.revision == revision
             && active.banks == self.map_view.banks
         {
+            // A return in history can bring the automatic choice back
+            // without a new call.
+            if automatic {
+                self.maps.recognized = Some(space.name);
+            }
             return;
         }
         if changed_space {
             self.map_view = MapView::default();
         }
         let banks = self.map_view.banks;
+        if edited
+            && self
+                .maps
+                .unmapped
+                .as_ref()
+                .is_some_and(|(name, at, chosen)| {
+                    *name == space.name && *at == revision && *chosen == banks
+                })
+        {
+            self.drop_map(None);
+            return;
+        }
         let result = self.call_map(document, &space, &banks);
         let plugin = space.name.plugin().to_owned();
         match result {
-            Ok(map) => {
+            Ok(Some(map)) => {
                 // A selection that the new reply has no bank for is gone.
                 for (slot, bank) in self.map_view.banks.iter_mut().enumerate() {
                     if bank.is_some_and(|bank| {
@@ -251,16 +314,30 @@ impl Analysis {
                     banks: self.map_view.banks,
                 });
                 self.maps.problem = None;
-            }
-            Err(reason) => {
-                let problem = format!("the map of {plugin} stopped for this document: {reason}");
-                if self.maps.stopped(&plugin).is_none() {
-                    self.maps.stopped.push((plugin, reason));
+                if automatic {
+                    self.maps.recognized =
+                        self.maps.active.as_ref().map(|active| active.space.name);
                 }
-                self.drop_map(Some(problem));
             }
+            // The plugin has no map for the edited file, which it no longer
+            // recognizes either: that is no fault of the plugin.
+            Ok(None) if edited => {
+                self.maps.unmapped = Some((space.name, revision, banks));
+                self.drop_map(None);
+            }
+            Ok(None) => self.stop_map(plugin, "invalid address map: the map has no range".into()),
+            Err(reason) => self.stop_map(plugin, reason),
         }
         self.reset_code_window();
+    }
+
+    /// The plugin failed: its map does not apply to this document again.
+    fn stop_map(&mut self, plugin: String, reason: String) {
+        let problem = format!("the map of {plugin} stopped for this document: {reason}");
+        if self.maps.stopped(&plugin).is_none() {
+            self.maps.stopped.push((plugin, reason));
+        }
+        self.drop_map(Some(problem));
     }
 
     fn drop_map(&mut self, problem: Option<String>) {
@@ -270,12 +347,14 @@ impl Analysis {
         self.maps.problem = problem;
     }
 
+    /// The checked map of `space`, or `None` when the plugin answers with no
+    /// range for this document.
     fn call_map<S: ByteSource>(
         &self,
         document: &mut Document<S>,
         space: &ContributedAddressSpace,
         banks: &BankSelection,
-    ) -> Result<AddressMap, String> {
+    ) -> Result<Option<AddressMap>, String> {
         let maps = self
             .maps
             .maps
@@ -294,8 +373,11 @@ impl Analysis {
             Err(error) => Err(error.to_string()),
         };
         let map = maps.map(&request, &mut read)?;
+        if map.ranges.is_empty() {
+            return Ok(None);
+        }
         check_map(&request, &map).map_err(|problem| format!("invalid address map: {problem}"))?;
-        Ok(map)
+        Ok(Some(map))
     }
 
     /// The file offset of an address through the active map, or a precise

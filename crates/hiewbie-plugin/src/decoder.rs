@@ -36,10 +36,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use hiewbie_core::instructions::{
-    ContributedArchitecture, ContributedInstruction, ContributedStatus, DecodeRequest,
-    DecoderSetup, Decoders, DelaySlot, MAX_BATCH_INSTRUCTIONS, MAX_CONTRIBUTED_INSTRUCTION_BYTES,
-    MAX_DECODER_CONFIG_BYTES, MAX_DECODER_STATE_BYTES, MAX_OPERAND_SPANS, MAX_STATIC_TARGETS,
-    MachineFacts, OperandRole, OperandSpan, ProfileChoice, StaticTarget, TargetKind, check_batch,
+    AssembleRequest, AssemblyReply, ContributedArchitecture, ContributedInstruction,
+    ContributedStatus, DecodeRequest, DecoderSetup, Decoders, DelaySlot, MAX_BATCH_INSTRUCTIONS,
+    MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_DECODER_CONFIG_BYTES, MAX_DECODER_STATE_BYTES,
+    MAX_OPERAND_SPANS, MAX_STATIC_TARGETS, MachineFacts, OperandRole, OperandSpan, ProfileChoice,
+    StaticTarget, TargetKind, check_batch,
 };
 
 use hiewbie_core::formats::Endian;
@@ -191,8 +192,8 @@ impl Plugin {
         .ok_or(Rejection::Trap)
     }
 
-    /// Run one call of the decoder point in a fresh instance.
-    fn run_decoder(
+    /// Run one call of the decoder or the assembler point in a fresh instance.
+    pub(crate) fn run_decoder(
         &self,
         input: Vec<u8>,
         call: DecoderCall,
@@ -531,6 +532,17 @@ impl Decoders for PluginDecoders {
         let plugin = self.plugin(architecture)?;
         plugin
             .choose_profile(architecture, facts, self.clock)
+            .map_err(|rejection| rejection.to_string())
+    }
+
+    fn assembles(&self, architecture: &ContributedArchitecture) -> bool {
+        self.plugin(architecture)
+            .is_ok_and(|plugin| plugin.assembles)
+    }
+
+    fn assemble(&self, request: &AssembleRequest<'_>) -> Result<AssemblyReply, String> {
+        self.plugin(request.architecture)?
+            .assemble(request, self.clock)
             .map_err(|rejection| rejection.to_string())
     }
 

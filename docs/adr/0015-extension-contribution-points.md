@@ -2,12 +2,13 @@
 
 **Status: Accepted by #874. The `decoder`, `address-map`, `format-view` and
 `pixels` points and their headless use are implemented. #964 added
-`decoder@2`.**
+`decoder@2`, and #836 adds `assembler@1`.**
 
 The owner approved the proposal on 2026-12-17. On 2026-12-18 the owner
 reviewed and accepted the changes made during implementation. On 2026-12-23
 the owner approved version 2 of `format-view` and `address-map`, which the NES
-move (#875) needs.
+move (#875) needs. The owner has not yet reviewed the assembler point that #836
+adds.
 
 ## Context
 
@@ -33,8 +34,9 @@ acceptance tests.
 
 ## Decision
 
-Add four contribution points and a headless form of each. A plugin declares
-each point it implements in its manifest, with the version of that point. The
+Add four contribution points and a headless form of each. #836 adds a fifth,
+`assembler`. A plugin declares each point it implements in its manifest, with the
+version of that point. The
 host keeps everything that is not specific to the platform: rendering, caching,
 stepping, labels, the jump table, the return stack, history, review, undo and
 saving. A plugin returns data records; it never draws, never moves the cursor
@@ -43,6 +45,7 @@ and never writes bytes.
 | Point | What the plugin supplies | What the host does with it |
 | --- | --- | --- |
 | `decoder` | Length, text, operand spans and static targets of instructions at an address | Code rows, stepping, the jump-table keys and labels; `--contribution decoder` without a terminal |
+| `assembler` | Encodings of one typed instruction for its decoder | The assembler field, the checks of the encodings, the patch review, undo and saving; `--contribution assembler` without a terminal |
 | `address-map` | Ranges from addresses to file offsets, switchable banks, mirrors, entry points, names of the unmapped parts | Goto `.address`, F5 Entry, vector lists, branch targets, history |
 | `format-view` | F8 screens: windows in HIEW's forms with their lines, function keys, prompts, proposed bytes | The frames, colors and key bar, the prompts and files, the review, jumps |
 | `pixels` | A grid of palette indices with the byte range of each cell | A resident view drawn by the host, cell selection, reviewed edits |
@@ -58,11 +61,11 @@ contributes=address-map@2
 ```
 
 Each point has its own version, starting at 1. The host implements
-`decoder@1`, `decoder@2`, `address-map@2`, `format-view@2` and `pixels@1`. At
-load it rejects a manifest that names an unknown point or version, an export
-that no declaration asks for, or a declaration whose export is missing, with a
-message that names the line. This is the rule that imports and resident views
-already follow. A later version of one point does not change the others.
+`decoder@1`, `decoder@2`, `assembler@1`, `address-map@2`, `format-view@2` and
+`pixels@1`. At load it rejects a manifest that names an unknown point or version,
+an export that no declaration asks for, or a declaration whose export is missing,
+with a message that names the line. This is the rule that imports and resident
+views already follow. A later version of one point does not change the others.
 
 The plugin ABI stays 2. Each point adds exports that exist only when the point
 is declared; ABI 1 modules cannot declare points.
@@ -452,6 +455,86 @@ with several sizes, need a decoder of their own.
 [`opcode-table`](../../examples/plugins/opcode-table/README.md). The host knows
 neither of the two file formats.
 
+### Assembler
+
+`assembler@1` (#836) turns one typed instruction into bytes for the decoders of
+the same plugin. It needs `contributes=decoder@1` or `decoder@2` and has no line
+of its own. The editor offers it for each decoder of the plugin, except one with
+a `config=` or a `bundle=` line.
+
+```text
+contributes=decoder@2
+contributes=assembler@1
+decoder=avr:AVR:4:2:32
+```
+
+The export is `hiewbie_assemble(length: i32, address: i64, decoder: i32,
+profile: i32, order: i32, destination: i64) -> i32`. The host writes the instruction through
+`hiewbie_input`: 1 to 256 bytes of printable ASCII, without blanks at its ends.
+`address` is where the instruction starts, a multiple of the alignment within
+the address bits. It counts bytes, also for a decoder with a `unit=` line, as for
+`hiewbie_decode`. `decoder`, `profile` and `order` are those of `hiewbie_decode`,
+and the profile and byte order are the ones that Code decodes with. The result is
+the length of the reply, which the host reads with `hiewbie_output`. Every line
+of the reply ends with a line feed. It is one to eight encodings, the preferred
+one first, or one reason why the text is not an instruction, or one number:
+
+```text
+B 0BE2
+```
+
+```text
+E ldi needs a register from r16 to r31
+```
+
+```text
+N 68
+```
+
+An `N` line is for a plain number that the text has as the destination of a jump,
+call or branch. The number means what it means in the rows of the view, as for
+the built-in assemblers ([numbers in the
+assembler](../commands.md#numbers-in-the-assembler)): in Edit a file offset. It
+is 1 to 16 hexadecimal digits, with `-` for a negative one. The host computes the
+address that it stands for and calls again with it in `destination`, which is
+`i64::MIN` in the first call. A second `N` for one instruction is a fault of the
+assembler. An address that the text marks, such as `.68`, needs no question, so
+a module with several destinations in one instruction has to mark all but one.
+
+A `B` line has 2 to 30 hexadecimal digits, two for each byte, and a reason has 1
+to 200 printable ASCII characters. The user reads the reason as the module wrote
+it.
+
+The host does not trust the bytes. A candidate is at most the declared longest
+instruction and 15 bytes, a multiple of the alignment, and differs from the other
+candidates. Then the decoder of the plugin reads each one at the address. It must
+give one `ok` instruction of the same length, or the host refuses the text with
+`the decoder does not read <bytes> back`. Such a refusal stops nothing. A fault
+of the decoder during this read is a fault of the decoder, which stops the plugin
+for the document. A trap of the assembler, a limit of fuel, time or memory, a
+reply of another form and a candidate that breaks the rules above stop the
+assembler of the plugin for the document with the reason. The decoder then keeps
+working, and loading the plugin again starts the assembler again.
+
+The candidates then go through the patch review of the built-in assemblers. The
+field starts with the text of the row without its comment, which begins at the
+first ` ;`, and the stored bytes come first while the text is unchanged. A longer
+instruction also takes bytes of the next one after the question of #1324, which a
+profile can turn off, and one that passes the end of the file is refused. The
+span follows the [rule of address maps](#address-map), so a map with banks or
+mirrors cannot take an instruction across a boundary. NOP padding and the NOP
+command use the `nop` of the assembler, which the host assembles at address 0, so
+the bytes of a plugin's `nop` must not depend on the address. There are no
+symbols or labels, and the instruction search does not use a plugin's assembler.
+A recording keeps the bytes of the instruction, so a replay does not assemble its
+text again. It keeps the choice of NOP padding and not the padding bytes: as for
+a built-in architecture, the replay makes them again, here with the `nop` of the
+loaded assembler, and is refused when there is none.
+
+The call has the budget of a decoder call, 20 million fuel
+(`MAX_DECODE_FUEL`), in a fresh instance and with no host calls. The first
+module with this point is [`plugins/avr`](../../plugins/avr/README.md).
+
 ### Address map
 
 ```text
@@ -536,6 +619,16 @@ raw addressing, and whose first bytes match one of the plugin's `format=`
 signatures. An explicit `<plugin>.<id>` wins over all of these until the user
 chooses `auto` or `none`. `none` turns maps off.
 
+A map that `auto` chose stays while the document is open: an edit of the bytes of
+its signature does not turn the file into another one, and the format view of the
+same plugin stays with it. When the plugin then has no map for the edited file,
+the map is dropped and the plugin is not stopped. Another choice and another
+choice back to `auto` read the signatures again.
+
+Over an extension's map, every assembler, the built-in ones too, the NOP command
+and the replay of a patch refuse a span unless each of its bytes has the address
+that follows from the address of the first.
+
 The core has `address_map::AddressMaps`, a trait that the frontends implement
 over the plugin runtime, and checks every map with `check_map`; it does not
 depend on Wasmi. It caches the map by space, document revision and bank
@@ -562,7 +655,9 @@ signatures of its view.
 The view applies by the rules of an address map. With `auto`, the default,
 F8 opens the plugin's screens only for a file that no built-in format claims,
 without a raw base, a DOS `.COM` choice or forced raw addressing, and whose
-first bytes match one of the plugin's `format=` signatures. The command
+first bytes match one of the plugin's `format=` signatures. The view of a plugin
+whose [automatically chosen map](#address-map) stays through an edit of those
+bytes stays with it. The command
 `analysis.set-format-view` takes `auto`, `none` or a plugin id; a named view
 opens for any file, an executable included, until the user chooses `auto` or
 `none`. A named plugin that is not loaded makes F8 say so and open the built-in
@@ -793,6 +888,7 @@ the module in place of its analysis command:
 
 ```text
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder:chip8 --offset 0 --address 200 --count 16 --json game.ch8
+hiewbie --run-extension avr.hxe --contribution assembler:avr --offset 4 --assemble "ldi r16,0x2b" firmware.bin
 hiewbie --run-extension banked-map.hxe --contribution address-map --bank 0:1 --address 8000 --json game.bnk
 hiewbie --run-extension header-fields.hxe --contribution format-view --extension-key Down --extension-key F3 --json file.hdf
 hiewbie --run-extension tile-pixels.hxe --contribution pixels:grid --json tiles.pxt
@@ -802,7 +898,8 @@ The module goes through the same calls, host checks and limits as in the
 editor: `check_batch` and the decoder budget for each batch, the map checks
 and its budget, `PendingRun` and the screen budget for a screen, a key and a
 grid. The id may be left out when the module declares one
-decoder, one address space or one pixel view. The command line names the
+decoder, one address space or one pixel view. The id of `assembler` is that of
+a `decoder=` line. The command line names the
 module, so its point applies to any file, as a choice by name does in the
 editor, and `format=` lines are not checked. The
 [command guide](../commands.md#contribution-points-on-the-command-line)
@@ -823,6 +920,13 @@ has the options of each point.
   `--extension-argument` gives the file of a `config=` line, and record 0 is at
   the first row. JSON then has `configuration` with the name and the bytes of a
   record.
+- `assembler` assembles the text of `--assemble` as Enter in the editor's field
+  does, at the position of `--offset`, `--entry` or `--end` or at `--address`,
+  but not both. It is not in Edit, so a plain destination is the address of view
+  mode, not a file offset. It prints each encoding in hexadecimal and writes
+  nothing. It
+  does not check whether the bytes fit there, as the review of the editor does.
+  `--arch`, `--cpu`, `--endian`, `--raw` and `--base` apply as for `decoder`.
 - `address-map` selects the module's space by name, applies `--bank SLOT:BANK`
   as Enter on a bank does, and prints the ranges, mirrors, slots, banks and
   vectors. `--address` gives the file offset of an address and a position
@@ -846,7 +950,8 @@ of the module then reads the selected banks with `hiewbie.context(16 + slot)`.
 
 `--json` keeps `schema_version` 1 for existing invocations and uses 3 for a
 contribution, with `extension`, `contribution` (point, version, name and
-title) and then `instructions`, `address_map`, the screen or `pixels`. A
+title) and then `instructions`, the `candidates` of an assembler,
+`address_map`, the screen or `pixels`. A
 screen is `keys`, `windows`, `function_keys`, `message`, `alert`, `prompt`,
 `action`, `notice`, `review` and `proposed_edit`. Offsets, lengths and
 addresses are decimal text.
@@ -887,7 +992,8 @@ that the user searches for.
 Each call runs under the existing fuel, time and memory limits of ADR 0008.
 Decoder calls get a smaller budget, 20 million fuel per batch
 (`MAX_DECODE_FUEL`), because Code calls them while the user scrolls. Each batch
-runs in a fresh instance and cannot call the host.
+runs in a fresh instance and cannot call the host. A call of an assembler has the
+same limits.
 A map call gets 50 million fuel (`MAX_MAP_FUEL`) and may only read the
 document and the context. Each call of a format view and of a pixels view gets
 50 million fuel (`MAX_SCREEN_FUEL`).
@@ -934,6 +1040,7 @@ traps and timeouts.
 7. Decoders that need a file of the user. Done in #745 with
    [`microcode`](../../plugins/microcode/README.md) and
    [`opcode-table`](../../examples/plugins/opcode-table/README.md).
+8. The assembler point. #836 adds it with [`avr`](../../plugins/avr/README.md).
 
 Each step runs its example natively on macOS, Linux, Windows and FreeBSD and in
 the browser, as the existing examples do.

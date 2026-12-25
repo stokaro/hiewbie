@@ -90,7 +90,8 @@ Options:
       --extension-service FILE.hxe   Load a service the extension uses (repeatable)
       --extension-allow NAME         Let it use a server or a program of its manifest (repeatable)
       --contribution POINT[:ID]  Run one contribution point of the extension instead:
-                      decoder[:ID], address-map[:ID], format-view, or pixels[:VIEW]
+                      decoder[:ID], address-map[:ID], format-view, pixels[:VIEW], or
+                      assembler[:ID] with --assemble, which changes no byte
       --address ADDR  Address of the first instruction, or an address to look up in
                       the map (hex, or decimal with suffix t)
       --count N       Decode up to N instructions (1–1024, decimal, default 16)
@@ -127,11 +128,12 @@ Options:
       --mode MODE     Start in text, hex, or decode (also code) when viewing
       /O{h,t,c}=POS   Set startup mode and position together (offset, END, or OEP)
       --arch MODE     auto, x86-16, x86-32, x86-64, arm, thumb, or aarch64;
-                      PLUGIN.DECODER with --contribution decoder
+                      PLUGIN.DECODER with --contribution decoder or assembler
       --cpu PROFILE   Qualify x86 Decode: intel-x87, intel-90672, amd-x87,
                       amd-SIGNATURE, amd-fFAMILY-mMODEL-sSTEPPING, or x86-strict;
                       Arm Decode: cortex-a9, cortex-a53, or cortex-a710 + -rNpM;
-                      PLUGIN.DECODER.PROFILE with --contribution decoder
+                      PLUGIN.DECODER.PROFILE with --contribution decoder or
+                      assembler
       --arm-revision REV  Decode ARM/Thumb as one version: armv4t, armv5t, armv5te,
                           armv5tej, armv6, armv6k, armv6t2, armv7 or armv8
       --endian ORDER  Override instruction order: little or big
@@ -185,6 +187,7 @@ Examples:
   hiewbie --run-extension zip-entries.hxe --json archive.zip
   hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 game.ch8
   hiewbie --run-extension header-fields.hxe --contribution format-view --json file.hdf
+  hiewbie --run-extension avr.hxe --contribution assembler --assemble \"ldi r16, 1\" fw.bin
 
 Start without a file to open the file browser.
 F1 or Ctrl+/ opens contextual editor Help.
@@ -398,6 +401,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut extension_services = Vec::new();
     let mut extension_allowed = Vec::new();
     let mut contribution = None;
+    let mut assemble = None;
     let mut contribution_address = None;
     let mut contribution_count = None;
     let mut contribution_references = false;
@@ -469,7 +473,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         .and_then(|value| value.into_string().ok())
                         .filter(|value| !value.trim().is_empty())
                         .ok_or("--assemble requires an instruction")?;
-                    if output.replace(OutputMode::Assemble(source)).is_some() {
+                    if assemble.replace(source).is_some() {
                         return Err("noninteractive output modes are mutually exclusive".into());
                     }
                     continue;
@@ -1068,6 +1072,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         paths.push(PathBuf::from(arg));
     }
 
+    // `--assemble` is the text for `--contribution assembler`, and otherwise
+    // an output mode of its own.
+    if !matches!(contribution, Some(Point::Assembler(_)))
+        && let Some(source) = assemble.take()
+        && output.replace(OutputMode::Assemble(source)).is_some()
+    {
+        return Err("noninteractive output modes are mutually exclusive".into());
+    }
+
     if replay_start != ReplayStart::default() && startup_macro.is_none() {
         return Err(
             "--replay-offset and --replay-mode require --macro or --replay-commands".into(),
@@ -1247,7 +1260,15 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     "--extension-copy with --contribution format-view needs --extension-key".into(),
                 );
             }
+            let name = point.kind().name();
             let mut selected = contribution::Contribution::new(point);
+            if matches!(selected.point, Point::Assembler(_)) {
+                selected.assemble = Some(
+                    assemble
+                        .take()
+                        .ok_or("--contribution assembler needs --assemble TEXT")?,
+                );
+            }
             selected.address = contribution_address.take();
             selected.positioned = position_requested;
             selected.count = contribution_count.take();
@@ -1258,20 +1279,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 None => None,
                 Some(Some(DecodeMode::Contributed(name))) => Some(name),
                 Some(_) => {
-                    return Err(
-                        "--contribution decoder takes the --arch of an extension's decoder, PLUGIN.DECODER"
-                            .into(),
-                    );
+                    return Err(format!(
+                        "--contribution {name} takes the --arch of an extension's decoder, PLUGIN.DECODER"
+                    ));
                 }
             };
             selected.profile = match cpu.take() {
                 None => None,
                 Some(CpuProfile::Contributed(name)) => Some(name),
                 Some(_) => {
-                    return Err(
-                        "--contribution decoder takes the --cpu of an extension's decoder, PLUGIN.DECODER.PROFILE"
-                            .into(),
-                    );
+                    return Err(format!(
+                        "--contribution {name} takes the --cpu of an extension's decoder, PLUGIN.DECODER.PROFILE"
+                    ));
                 }
             };
             request.contribution = Some(selected);
@@ -1304,17 +1323,23 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 .into(),
         );
     }
+    // What runs an extension's decoder without the editor.
+    let (verb, point) = if matches!(output, Some(OutputMode::Assemble(_))) {
+        ("assemble", "assembler")
+    } else {
+        ("decode", "decoder")
+    };
     if let Some(Some(DecodeMode::Contributed(name))) = architecture {
         return Err(format!(
-            "--arch {name} is the decoder of an extension; decode with --run-extension FILE.hxe \
-             --contribution decoder:{}, or load the extension in the editor and choose it with Ctrl+A",
+            "--arch {name} is the decoder of an extension; {verb} with --run-extension FILE.hxe \
+             --contribution {point}:{}, or load the extension in the editor and choose it with Ctrl+A",
             name.local()
         ));
     }
     if let Some(CpuProfile::Contributed(name)) = cpu {
         return Err(format!(
             "--cpu {name} is a profile of an extension's decoder; give it with --run-extension \
-             FILE.hxe --contribution decoder, or load the extension in the editor and choose it with Ctrl+A"
+             FILE.hxe --contribution {point}, or load the extension in the editor and choose it with Ctrl+A"
         ));
     }
     if preferences.ini.is_some() && preferences.config.is_some() {
@@ -3000,6 +3025,105 @@ mod tests {
                     "file",
                 ],
                 "--contribution pixels does not take --arch",
+            ),
+        ] {
+            let error = args(invalid).unwrap_err();
+            assert!(error.contains(expected), "{invalid:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn cli_assemble_is_the_text_of_the_assembler_point() {
+        let run = [
+            "--run-extension",
+            "avr.hxe",
+            "--contribution",
+            "assembler:avr",
+        ];
+        let rest = [
+            "--assemble",
+            "ldi r16, 1",
+            "--address",
+            "200",
+            "--arch",
+            "avr.avr",
+            "--cpu",
+            "avr.avr.avr5",
+            "--json",
+            "file",
+        ];
+        let Invocation::Run(options) = args(&[&run[..], &rest[..]].concat()).unwrap() else {
+            panic!("expected a run");
+        };
+        let OutputMode::Extension(request) = &options.output else {
+            panic!("expected an extension run");
+        };
+        let contribution = request.contribution.as_ref().unwrap();
+        assert_eq!(contribution.point, Point::Assembler(Some("avr".into())));
+        assert_eq!(contribution.assemble.as_deref(), Some("ldi r16, 1"));
+        assert_eq!(contribution.address, Some(VirtualAddress::new(0x200)));
+        assert_eq!(
+            contribution.profile.map(|name| name.to_string()),
+            Some("avr.avr.avr5".into())
+        );
+        assert_eq!(options.startup.architecture, None);
+        assert_eq!(options.startup.cpu, None);
+        // Without the point, the text is an output mode of its own.
+        let Invocation::Run(options) = args(&["--assemble", "nop", "file"]).unwrap() else {
+            panic!("expected a run");
+        };
+        assert_eq!(options.output, OutputMode::Assemble("nop".into()));
+
+        for (tail, expected) in [
+            (
+                &["file"][..],
+                "--contribution assembler needs --assemble TEXT",
+            ),
+            (
+                &["--assemble", "nop", "--assemble", "ret", "file"],
+                "mutually exclusive",
+            ),
+            (
+                &["--assemble", "nop", "--disassemble", "file"],
+                "mutually exclusive",
+            ),
+            (
+                &["--assemble", "nop", "--count", "2", "file"],
+                "--contribution assembler does not take --count",
+            ),
+            (
+                &["--assemble", "nop", "--extension-argument", "a=b", "file"],
+                "--contribution assembler does not take --extension-argument",
+            ),
+            (
+                &["--assemble", "nop", "--arch", "x86-64", "file"],
+                "--contribution assembler takes the --arch of an extension's decoder",
+            ),
+        ] {
+            let invalid = [&run[..], tail].concat();
+            let error = args(&invalid).unwrap_err();
+            assert!(error.contains(expected), "{invalid:?}: {error}");
+        }
+        for (invalid, expected) in [
+            (
+                &[
+                    "--run-extension",
+                    "a.hxe",
+                    "--contribution",
+                    "decoder",
+                    "--assemble",
+                    "nop",
+                    "file",
+                ][..],
+                "mutually exclusive",
+            ),
+            (
+                &["--assemble", "nop", "--arch", "avr.avr", "file"],
+                "assemble with --run-extension FILE.hxe --contribution assembler:avr",
+            ),
+            (
+                &["--assemble", "nop", "--contribution", "assembler", "file"],
+                "--contribution requires --run-extension",
             ),
         ] {
             let error = args(invalid).unwrap_err();
