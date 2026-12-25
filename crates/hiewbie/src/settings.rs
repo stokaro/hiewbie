@@ -408,6 +408,26 @@ fn alias_command(context: Context, id: &str) -> Option<Command> {
     })
 }
 
+/// What opening an archive shows.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Archives {
+    /// Its members, in the list of files.
+    #[default]
+    List,
+    /// Its bytes, as in HIEW 8.63.
+    Bytes,
+}
+
+impl Archives {
+    pub(crate) const fn purpose(self) -> hiewbie::archive::Purpose {
+        match self {
+            Self::List => hiewbie::archive::Purpose::Browse,
+            Self::Bytes => hiewbie::archive::Purpose::Bytes,
+        }
+    }
+}
+
 /// What opening a file without a revision-matched sidecar does with a
 /// HIEW `.names` file beside it. HIEW 8.63 always loads it.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -494,6 +514,8 @@ pub(crate) struct Profile {
     /// Ask before an instruction that is longer than the old one overwrites
     /// the bytes after it (H20-03).
     pub(crate) confirm_longer_instruction: bool,
+    /// What opening an archive shows (ARC-01).
+    pub(crate) archives: Archives,
     pub(crate) restore_mtime: bool,
     /// The initial Alt+F11 Naked state: Decode shows encoded ARM PC-relative
     /// operands and no PE import names.
@@ -526,6 +548,7 @@ impl Default for Profile {
             autoload_names: AutoloadNames::Ask,
             autoload_map: AutoloadNames::Ask,
             confirm_longer_instruction: true,
+            archives: Archives::List,
             restore_mtime: true,
             naked_operands: false,
             code_colors: CodeColors::default(),
@@ -553,6 +576,7 @@ impl Profile {
                 // HIEW 8.63 reads no map when it opens a file.
                 profile.autoload_map = AutoloadNames::Never;
                 profile.confirm_longer_instruction = false;
+                profile.archives = Archives::Bytes;
                 profile.kbd_flush = true;
                 profile.code_colors.number = 0x1d;
                 profile.code_colors.memory = 0x1a;

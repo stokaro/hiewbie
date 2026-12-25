@@ -51,6 +51,29 @@ const NATIVE_SAVE: Capability<'static> = Capability {
     ],
 };
 
+const NATIVE_ARCHIVES: Capability<'static> = Capability {
+    id: "format.archive",
+    category: Category::Format,
+    status: Status::Limited,
+    backend: Some(Backend {
+        name: "arcforge-core",
+        version: hiewbie_archive::READER_VERSION,
+    }),
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "Lists the members of ZIP, 7z, RAR, TAR, AR, CPIO, XAR and single-file streams and opens one read-only. Nothing writes to an archive.",
+        "Archives open up to 8 levels deep, with up to 500000 members each and 64 GiB per member. The names of an archive can use 512 MiB.",
+        "An encrypted archive needs a terminal to ask for its password.",
+        "The browser build has no archive reader and opens the bytes.",
+    ],
+    evidence: &[
+        "docs/adr/0019-archive-members.md",
+        "crates/hiewbie/tests/archive_cli.rs",
+        "scripts/pty_smoke.py",
+    ],
+};
+
 const NATIVE_ANNOTATIONS: Capability<'static> = Capability {
     id: "raw.native-annotations",
     category: Category::Raw,
@@ -298,6 +321,9 @@ pub(super) fn write(json: bool, output: &mut impl Write) -> io::Result<()> {
     registry.register(NATIVE_SAVE).map_err(io::Error::other)?;
     registry
         .register(NATIVE_ANNOTATIONS)
+        .map_err(io::Error::other)?;
+    registry
+        .register(NATIVE_ARCHIVES)
         .map_err(io::Error::other)?;
     let report = registry.report();
     if json {

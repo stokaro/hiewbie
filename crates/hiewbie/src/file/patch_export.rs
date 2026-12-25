@@ -43,7 +43,7 @@ impl PatchExport {
                     "opening the existing patch output",
                     FileSource::open(&destination),
                 )?;
-                if output.regular()?.handle == document.source().regular()?.handle {
+                if output.is_same_file(document.source())? {
                     return Err(SaveError::Unsupported(
                         "choose a patch output distinct from the open document",
                     ));

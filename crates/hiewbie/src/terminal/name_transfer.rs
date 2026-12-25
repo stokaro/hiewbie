@@ -107,9 +107,8 @@ impl Prompt {
         document: &Path,
         folder: Option<PathBuf>,
     ) -> Self {
-        let proposed = std::path::absolute(document)
-            .unwrap_or_else(|_| document.to_owned())
-            .with_extension(transfer.extension());
+        let document = std::path::absolute(document).unwrap_or_else(|_| document.to_owned());
+        let proposed = hiewbie::archive::beside(&document).with_extension(transfer.extension());
         let field = remembered
             .and_then(|path| TextField::prefilled_path(path).ok())
             .or_else(|| {

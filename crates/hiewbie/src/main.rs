@@ -32,6 +32,7 @@ use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use hiewbie::archive::{Opening, Purpose};
 use hiewbie::file::{DeviceOpenMode, FileSource};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
@@ -49,6 +50,8 @@ use startup::{FileStartup, InitialPosition};
 const HELP: &str = "hiewbie - a HIEW-inspired terminal hex editor and binary inspector
 
 Usage: hiewbie [OPTIONS] [FILE ...]
+
+FILE can lead into an archive, for example games.zip/ROGUE.EXE.
 
 Options:
   -r, --read-only      Inspect without allowing an edit transaction
@@ -1663,9 +1666,29 @@ fn run(mut options: Options) -> Result<(), String> {
             .prepare()
             .map_err(|error| format!("startup macro: {error}"))?;
     }
+    if options.output == OutputMode::Interactive
+        && options.device_access.is_none()
+        && io::stdin().is_terminal()
+        && io::stdout().is_terminal()
+        && let Some(opening) = archive_argument(&options)
+    {
+        return run_terminal(
+            Some(terminal::Start::Archive(Box::new(
+                terminal::ArchiveArgument {
+                    path: &options.path,
+                    opening,
+                    startup: options.startup,
+                },
+            ))),
+            options.read_only,
+            options.additional_paths,
+            options.preferences,
+            startup_macro,
+        );
+    }
     let opened = match options.device_access {
         Some(access) => FileSource::open_device(&options.path, access),
-        None => FileSource::open(&options.path),
+        None => hiewbie::archive::open_source(&options.path),
     };
     let source = match opened {
         Ok(source) => source,
@@ -1823,6 +1846,31 @@ fn run(mut options: Options) -> Result<(), String> {
         options.preferences,
         startup_macro,
     )
+}
+
+/// The path as one that starts with an archive or leads into one. A mode, a
+/// position or another option for the document asks for the bytes.
+fn archive_argument(options: &Options) -> Option<Opening> {
+    let purpose = if options.startup == FileStartup::default() {
+        settings::Settings::resolve(&options.preferences)
+            .profile
+            .archives
+            .purpose()
+    } else {
+        Purpose::Bytes
+    };
+    let metadata = options.path.metadata();
+    let follows = match &metadata {
+        Ok(metadata) => {
+            metadata.is_file()
+                && purpose != Purpose::Bytes
+                && hiewbie::archive::starts_archive(&options.path).unwrap_or(false)
+        }
+        Err(error) => hiewbie::archive::leads_nowhere(error),
+    };
+    follows
+        .then(|| Opening::inside(&options.path, purpose))
+        .flatten()
 }
 
 fn run_terminal(

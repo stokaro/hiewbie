@@ -10,6 +10,7 @@ pub mod annotations;
 mod block_export;
 mod block_import;
 mod checked_rename;
+mod member;
 pub mod multi_search;
 pub mod name_transfer;
 mod patch_export;
@@ -24,6 +25,7 @@ mod transform;
 
 pub use block_export::{BlockExport, BlockPrinter, ExportFormat, ExportOffset, ExportProgress};
 pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousBlockSource};
+pub use member::{MemberBytes, MemberWriter};
 pub use patch_export::PatchExport;
 pub use publication::{Publication, PublicationPhase};
 pub use recovery::pending::PendingJournal;
@@ -52,6 +54,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use hiewbie_archive::Modified;
 use hiewbie_core::{
     ByteSource, Document, FileOffset, MAX_READ_BYTES,
     device::{DeviceCapabilities, DeviceRecovery},
@@ -67,7 +70,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 /// Open a regular source without waiting for a writer if its path is replaced
 /// by a FIFO between the metadata preflight and the open. Unix ignores
 /// `O_NONBLOCK` for ordinary files; the opened handle remains authoritative.
-fn open_regular(path: &Path) -> io::Result<File> {
+pub(crate) fn open_regular(path: &Path) -> io::Result<File> {
     // Avoid opening known devices as well as FIFOs. The handle check below is
     // still required because the path can change after this preflight.
     Fingerprint::read(&fs::metadata(path)?)?;
@@ -210,6 +213,8 @@ pub enum ReplacementRestriction {
     SymbolicLink,
     HardLinked,
     ReadOnly,
+    /// hiewbie reads archives and never writes one.
+    ArchiveMember,
 }
 
 impl ReplacementRestriction {
@@ -220,6 +225,9 @@ impl ReplacementRestriction {
             }
             Self::HardLinked => "replacement saving of a hard-linked file is not supported",
             Self::ReadOnly => "the source file is read-only",
+            Self::ArchiveMember => {
+                "a member of an archive cannot be replaced; save a copy with Alt-S"
+            }
         }
     }
 }
@@ -235,6 +243,10 @@ pub struct FileSource {
 enum Backing {
     Regular(RegularBacking),
     Device(OpenDevice),
+    Member {
+        bytes: MemberBytes,
+        modified: Option<Modified>,
+    },
 }
 
 /// How long a read relies on an earlier check of the path. Windows has to open
@@ -274,10 +286,36 @@ impl FileSource {
         })
     }
 
+    /// The bytes of an archive member. `path` is the path of the archive and
+    /// the path inside it, and names no file.
+    pub fn member(path: PathBuf, bytes: MemberBytes, modified: Option<Modified>) -> Self {
+        Self {
+            path,
+            backing: Backing::Member { bytes, modified },
+        }
+    }
+
+    pub const fn is_member(&self) -> bool {
+        matches!(self.backing, Backing::Member { .. })
+    }
+
+    /// Whether this is a file of the host, which can have files beside it.
+    pub const fn is_regular(&self) -> bool {
+        matches!(self.backing, Backing::Regular(_))
+    }
+
+    /// The time that the archive records for a member.
+    pub const fn member_modified(&self) -> Option<Modified> {
+        match self.backing {
+            Backing::Member { modified, .. } => modified,
+            Backing::Regular(_) | Backing::Device(_) => None,
+        }
+    }
+
     pub fn device_capabilities(&self) -> Option<DeviceCapabilities> {
         match &self.backing {
-            Backing::Regular(_) => None,
             Backing::Device(device) => Some(device.capabilities()),
+            Backing::Regular(_) | Backing::Member { .. } => None,
         }
     }
 
@@ -304,10 +342,19 @@ impl FileSource {
         }))
     }
 
+    /// Whether both have the same file of the host open. The bytes of an
+    /// archive member are a copy of their own.
+    fn is_same_file(&self, other: &Self) -> io::Result<bool> {
+        if self.is_member() || other.is_member() {
+            return Ok(false);
+        }
+        Ok(self.regular()?.handle == other.regular()?.handle)
+    }
+
     fn regular(&self) -> io::Result<&RegularBacking> {
         match &self.backing {
             Backing::Regular(regular) => Ok(regular),
-            Backing::Device(_) => Err(io::Error::new(
+            Backing::Device(_) | Backing::Member { .. } => Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "this operation requires an ordinary file",
             )),
@@ -317,7 +364,7 @@ impl FileSource {
     fn regular_mut(&mut self) -> io::Result<&mut RegularBacking> {
         match &mut self.backing {
             Backing::Regular(regular) => Ok(regular),
-            Backing::Device(_) => Err(io::Error::new(
+            Backing::Device(_) | Backing::Member { .. } => Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "this operation requires an ordinary file",
             )),
@@ -460,7 +507,11 @@ impl FileSource {
     }
 
     /// Check both the open handle and the file currently named by the path.
-    fn check_unchanged(&self) -> io::Result<()> {
+    /// Nothing changes the private copy of an archive member.
+    pub fn check_unchanged(&self) -> io::Result<()> {
+        if self.is_member() {
+            return Ok(());
+        }
         let regular = self.regular()?;
         let current = Handle::from_file(open_regular(&self.path)?)?;
         let change = if current != regular.handle {
@@ -524,6 +575,9 @@ impl FileSource {
 
     /// Report the reason a replacement save would be refused.
     pub fn replacement_restriction(&self) -> Result<Option<ReplacementRestriction>, SaveError> {
+        if self.is_member() {
+            return Ok(Some(ReplacementRestriction::ArchiveMember));
+        }
         self.inspect_save_target()
             .map(|(_, restriction)| restriction)
     }
@@ -564,6 +618,11 @@ impl FileSource {
     }
 
     fn check_save_policy(&self) -> Result<Metadata, SaveError> {
+        if self.is_member() {
+            return Err(SaveError::Unsupported(
+                ReplacementRestriction::ArchiveMember.refusal(),
+            ));
+        }
         let (metadata, restriction) = self.inspect_save_target()?;
         if let Some(restriction) = restriction {
             return Err(SaveError::Unsupported(restriction.refusal()));
@@ -628,12 +687,15 @@ impl ByteSource for FileSource {
         match &self.backing {
             Backing::Regular(regular) => regular.fingerprint.len,
             Backing::Device(device) => device.len(),
+            Backing::Member { bytes, .. } => bytes.len(),
         }
     }
 
     fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
-        if let Backing::Device(device) = &mut self.backing {
-            return device.read_at(offset, out);
+        match &mut self.backing {
+            Backing::Device(device) => return device.read_at(offset, out),
+            Backing::Member { bytes, .. } => return bytes.read_at(offset, out),
+            Backing::Regular(_) => {}
         }
         let count = checked_file_read_len(self.len(), offset, out)?;
         self.check_before_read()?;
@@ -647,7 +709,7 @@ impl ByteSource for FileSource {
     }
 
     fn supports_structural_edits(&self) -> bool {
-        matches!(&self.backing, Backing::Regular(_))
+        !matches!(&self.backing, Backing::Device(_))
     }
 }
 
@@ -663,7 +725,11 @@ fn checked_file_read_len(len: u64, offset: FileOffset, out: &[u8]) -> io::Result
         .min((len - offset.get()).min(MAX_READ_BYTES as u64) as usize))
 }
 
-fn read_file_at(file: &mut File, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+fn read_file_at(
+    file: &mut (impl Read + Seek),
+    offset: FileOffset,
+    out: &mut [u8],
+) -> io::Result<usize> {
     file.seek(SeekFrom::Start(offset.get()))?;
     loop {
         match file.read(out) {

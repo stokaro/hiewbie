@@ -3218,6 +3218,18 @@
     },
     {
      "keys": [
+      "Alt+F7"
+     ],
+     "label": "Archiv"
+    },
+    {
+     "keys": [
+      "Alt+F8"
+     ],
+     "label": "Bytes"
+    },
+    {
+     "keys": [
       "Ctrl+F1"
      ],
      "label": "Store"
@@ -3315,6 +3327,18 @@
       "Alt+F6"
      ],
      "label": "SizeKb"
+    },
+    {
+     "keys": [
+      "Alt+F7"
+     ],
+     "label": "Archiv"
+    },
+    {
+     "keys": [
+      "Alt+F8"
+     ],
+     "label": "Bytes"
     },
     {
      "keys": [

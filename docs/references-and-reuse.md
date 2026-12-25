@@ -449,6 +449,18 @@ and [GetOEMCP](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-win
 The adapter still uses the bundled tables for conversion and single-byte
 glyph decoding. It does not use Win32 best-fit conversions for source edits.
 
+## Archives
+
+[ArcForge](https://github.com/stokaro/arcforge) reads the archives. It is a
+dependency, and no code of it is copied. Its packages and licenses are in the
+[inventory](dependencies.md#archive-members).
+
+[`tests/fixtures/archives`](../tests/fixtures/archives) holds eight small archives.
+[`build.sh`](../tests/fixtures/archives/build.sh) makes them with Info-ZIP 3.0,
+7-Zip 26.06, GNU tar 1.35 and Apple gzip 487, which share no code with ArcForge.
+The members are the generated program
+[`pe.bin`](../tests/fixtures/hiew_names) and short texts written for the test.
+
 ## File type rules
 
 `hiewbie --identify` uses the magic database of

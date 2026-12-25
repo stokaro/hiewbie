@@ -131,7 +131,8 @@ fn empty_root_mask_and_last_match_removed_keep_the_open_file_and_usable_keys() {
     let mut picker = FilePicker::new(fixture.path().into(), Some(&open));
     let refresh = |picker: &mut FilePicker| {
         let files = fs::read_dir(fixture.path()).unwrap().peekable();
-        picker.load_page(std::path::MAIN_SEPARATOR_STR.into(), files, None, false);
+        let root = Place::Directory(std::path::MAIN_SEPARATOR_STR.into());
+        picker.load_page(root, Remaining::Directory(Box::new(files)), None, false);
     };
     refresh(&mut picker);
     for pattern in ["*.missing", "*.bin"] {

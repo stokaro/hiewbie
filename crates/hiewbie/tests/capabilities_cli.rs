@@ -149,6 +149,20 @@ fn capability_json_preserves_core_entries_and_lists_native_adapters() {
     }
     let position = rows
         .iter()
+        .position(|entry| entry["id"] == "format.archive")
+        .unwrap();
+    let archives = rows.remove(position);
+    assert_eq!(archives["status"], "limited");
+    assert_eq!(archives["category"], "format");
+    assert_eq!(archives["backend"]["name"], "arcforge-core");
+    let lock = include_str!("../../../Cargo.lock");
+    let reader = format!(
+        "name = \"arcforge-core\"\nversion = {}\n",
+        archives["backend"]["version"]
+    );
+    assert!(lock.replace("\r\n", "\n").contains(&reader), "{reader}");
+    let position = rows
+        .iter()
         .position(|entry| entry["id"] == "raw.native-annotations")
         .unwrap();
     let annotations = rows.remove(position);

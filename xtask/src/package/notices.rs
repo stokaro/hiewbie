@@ -309,6 +309,48 @@ const UPSTREAM_NOTICES: &[(&str, &str, &str)] = &[
         "0.9.3",
         "data/notices/wasmi-2.0.6/LICENSE-APACHE",
     ),
+    (
+        "alloc-stdlib",
+        "0.3.0",
+        "data/notices/alloc-stdlib-0.3.0/LICENSE",
+    ),
+    (
+        "blake2s_simd",
+        "1.0.5",
+        "data/notices/blake2s_simd-1.0.5/LICENSE",
+    ),
+    ("objc2", "0.6.5", "data/notices/objc2-0.6.5/LICENSE.md"),
+    ("objc2", "0.6.5", "data/notices/objc2-0.6.5/LICENSE-MIT.txt"),
+    (
+        "objc2-core-foundation",
+        "0.3.2",
+        "data/notices/objc2-core-foundation-0.3.2/LICENSE.md",
+    ),
+    (
+        "objc2-core-foundation",
+        "0.3.2",
+        "data/notices/objc2-core-foundation-0.3.2/LICENSE-MIT.txt",
+    ),
+    (
+        "objc2-encode",
+        "4.1.0",
+        "data/notices/objc2-encode-4.1.0/LICENSE.md",
+    ),
+    (
+        "objc2-encode",
+        "4.1.0",
+        "data/notices/objc2-encode-4.1.0/LICENSE-MIT.txt",
+    ),
+    (
+        "objc2-foundation",
+        "0.3.2",
+        "data/notices/objc2-foundation-0.3.2/LICENSE.md",
+    ),
+    (
+        "objc2-foundation",
+        "0.3.2",
+        "data/notices/objc2-foundation-0.3.2/LICENSE-MIT.txt",
+    ),
 ];
 
 fn package_record(
@@ -325,13 +367,7 @@ fn package_record(
         .license
         .as_deref()
         .ok_or("registry package has no declared license")?;
-    let mut notice_files = BTreeSet::new();
-    for entry in fs::read_dir(directory)? {
-        let entry = entry?;
-        if entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_notice) {
-            notice_files.insert(entry.path());
-        }
-    }
+    let mut notice_files = notice_files(directory)?;
     // A Git workspace may declare one license for every member while keeping
     // the license and fork notice only at the repository root. Cargo metadata
     // still reports the inherited expression for each member. Retain those
@@ -344,12 +380,7 @@ fn package_record(
                 package.name
             )
         })?;
-        for entry in fs::read_dir(checkout)? {
-            let entry = entry?;
-            if entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_notice) {
-                notice_files.insert(entry.path());
-            }
-        }
+        notice_files.extend(self::notice_files(checkout)?);
     }
     if let Some(path) = &package.license_file {
         notice_files.insert(directory.join(path));
@@ -373,14 +404,10 @@ fn package_record(
     };
     let prefix = format!("notices/{}-{}", package.name, package.version);
     for path in notice_files {
-        let filename = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or("invalid notice filename")?;
         add_notice(
             &mut record,
             files,
-            format!("{prefix}/{filename}"),
+            format!("{prefix}/{}", notice_name(&path)?),
             read_file(&path, MAX_NOTICE_BYTES)?,
         )?;
     }
@@ -469,25 +496,15 @@ fn vendored_record(root: &Path, package: &Package, files: &mut Files) -> Result<
         notices: Vec::new(),
     };
     let prefix = format!("notices/{}-{}", package.name, package.version);
-    let mut notice_files = BTreeSet::new();
-    for entry in fs::read_dir(directory)? {
-        let entry = entry?;
-        if entry.file_type()?.is_file() && entry.file_name().to_str().is_some_and(is_notice) {
-            notice_files.insert(entry.path());
-        }
-    }
+    let notice_files = notice_files(directory)?;
     if notice_files.is_empty() {
         return Err(format!("unresolved notices for vendored {}", package.name).into());
     }
     for path in notice_files {
-        let filename = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or("invalid notice filename")?;
         add_notice(
             &mut record,
             files,
-            format!("{prefix}/{filename}"),
+            format!("{prefix}/{}", notice_name(&path)?),
             read_file(&path, MAX_NOTICE_BYTES)?,
         )?;
     }
@@ -568,11 +585,57 @@ pub fn verify(files: &Files) -> Result<()> {
     Ok(())
 }
 
+/// The notice files of a package: those in its root, and every file of a
+/// `licenses` folder, where a package keeps the terms of code it adapted.
+fn notice_files(directory: &Path) -> Result<BTreeSet<PathBuf>> {
+    let mut found = BTreeSet::new();
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let name = entry.file_name();
+        if kind.is_file() && name.to_str().is_some_and(is_notice) {
+            found.insert(entry.path());
+        } else if kind.is_dir() && name.to_str().is_some_and(is_license_folder) {
+            for entry in fs::read_dir(entry.path())? {
+                let entry = entry?;
+                if entry.file_type()?.is_file() {
+                    found.insert(entry.path());
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// The name of a notice file in the package: its own, after `licenses/` for a
+/// file of such a folder.
+fn notice_name(path: &Path) -> Result<String> {
+    let name = |path: &Path| path.file_name()?.to_str().map(str::to_owned);
+    let file = name(path).ok_or("invalid notice filename")?;
+    Ok(match path.parent().and_then(name) {
+        Some(folder) if is_license_folder(&folder) => format!("licenses/{file}"),
+        _ => file,
+    })
+}
+
+fn is_license_folder(name: &str) -> bool {
+    name.eq_ignore_ascii_case("licenses")
+}
+
 fn is_notice(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
-    ["license", "copying", "notice", "copyright", "unlicense"]
-        .iter()
-        .any(|prefix| name.starts_with(prefix))
+    [
+        "license",
+        "copying",
+        "notice",
+        "copyright",
+        "unlicense",
+        "third_party",
+        "third-party",
+        "thirdparty",
+    ]
+    .iter()
+    .any(|prefix| name.starts_with(prefix))
 }
 
 fn add_notice(record: &mut Record, files: &mut Files, name: String, bytes: Vec<u8>) -> Result<()> {
@@ -623,6 +686,37 @@ mod tests {
         assert_eq!(upstream_revision("no revision /tree/abc"), None);
         let other = "0123456789abcdef0123456789abcdef01234567";
         assert_eq!(upstream_revision(&format!("{link} /commit/{other}")), None);
+    }
+
+    #[test]
+    fn a_package_retains_its_third_party_notices_and_license_folder() {
+        let temporary = tempfile::tempdir().unwrap();
+        let package = temporary.path().join("package");
+        fs::create_dir_all(package.join("licenses/nested")).unwrap();
+        fs::create_dir(package.join("src")).unwrap();
+        for name in [
+            "COPYING",
+            "THIRD_PARTY_NOTICES.md",
+            "README.md",
+            "licenses/adapted-ISC.txt",
+            "licenses/nested/deeper.txt",
+            "src/license.rs",
+        ] {
+            fs::write(package.join(name), name).unwrap();
+        }
+        let names = notice_files(&package)
+            .unwrap()
+            .iter()
+            .map(|path| notice_name(path).unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            names,
+            [
+                "COPYING",
+                "THIRD_PARTY_NOTICES.md",
+                "licenses/adapted-ISC.txt"
+            ]
+        );
     }
 
     #[test]

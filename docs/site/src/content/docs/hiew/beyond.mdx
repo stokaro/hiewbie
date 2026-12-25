@@ -68,6 +68,11 @@ an MZ header. DOS COM files have a window after the option `--dos-com`, and NES 
 [the plugin `nes-cartridge`](/plugins/gallery/#processors-and-consoles).
 <Decided ids="ELF-01 ELF-02 MACHO-01 TE-01 COM-01 NES-02" />
 
+**Archives open like folders.** HIEW 8.63 shows the bytes of a ZIP file. hiewbie lists its files and opens the one that you choose,
+also in 7z, RAR and TAR archives, in an archive inside another one, and behind a password. The file opens read-only, and
+<kbd>Alt</kbd>+<kbd>S</kbd> saves a changed copy of it. The profile `hiew-8.63` keeps the behavior of HIEW.
+<Decided ids="ARC-01 ARC-02 ARC-03" />
+
 **Code has the decoder of its processor.** HIEW 8.63 reads ARM64 and IA-64 programs as x86. hiewbie decodes AArch64 and Thumb-2 itself,
 and [plugins](/plugins/gallery/#processors-and-consoles) add RISC-V, MIPS, PowerPC, SPARC, the Intel 8051, the Motorola 68000 family,
 AVR, the Xtensa chips of Espressif, Microchip PIC, TI MSP430, PDP-11 and others in the syntax of their own tools. For a PIC, Code counts words of program memory, as the processor does.

@@ -121,8 +121,9 @@ struct Staging {
 #[derive(Debug)]
 pub struct BlockImport {
     source: FileSource,
-    destination_handle: Handle,
-    destination_fingerprint: Fingerprint,
+    /// The file that the import was reviewed for. The bytes of an archive
+    /// member cannot change.
+    destination: Option<(Handle, Fingerprint)>,
     range: FileRange,
     plan: BlockImportPlan,
     copied: u64,
@@ -178,8 +179,7 @@ impl BlockImport {
             "checking the destination before reviewing the import",
             destination.check_unchanged(),
         )?;
-        let destination = destination.regular()?;
-        if source.regular()?.handle == destination.handle {
+        if source.is_same_file(destination)? {
             return Err(SaveError::Unsupported(
                 "Choose an import file distinct from the open document",
             ));
@@ -197,18 +197,23 @@ impl BlockImport {
             ));
         }
         let plan = editor.prepare_block_import(len, placement)?;
-        let handle = save_io(
-            "retaining the reviewed destination identity",
-            destination
-                .handle
-                .as_file()
-                .try_clone()
-                .and_then(Handle::from_file),
-        )?;
+        let destination = if destination.is_member() {
+            None
+        } else {
+            let regular = destination.regular()?;
+            let handle = save_io(
+                "retaining the reviewed destination identity",
+                regular
+                    .handle
+                    .as_file()
+                    .try_clone()
+                    .and_then(Handle::from_file),
+            )?;
+            Some((handle, regular.fingerprint.clone()))
+        };
         Ok(Self {
             source,
-            destination_handle: handle,
-            destination_fingerprint: destination.fingerprint.clone(),
+            destination,
             range: FileRange { offset: start, len },
             plan,
             copied: 0,
@@ -283,10 +288,15 @@ impl BlockImport {
     }
 
     fn check_destination(&self, editor: &Editor<FileSource>) -> Result<(), SaveError> {
-        let destination = editor.document().source().regular()?;
-        if destination.handle != self.destination_handle
-            || destination.fingerprint != self.destination_fingerprint
-        {
+        let source = editor.document().source();
+        let same = match &self.destination {
+            None => source.is_member(),
+            Some((handle, fingerprint)) => {
+                let regular = source.regular()?;
+                regular.handle == *handle && regular.fingerprint == *fingerprint
+            }
+        };
+        if !same {
             return Err(SaveError::Unsupported("The import destination changed"));
         }
         Ok(())

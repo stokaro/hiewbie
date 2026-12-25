@@ -376,6 +376,11 @@ executable it also lists the entry point, libraries, build ID, version strings a
 other facts, as text or JSON.
 See [file types](docs/commands.md#file-types-on-the-command-line).
 
+hiewbie opens a file in an archive without unpacking it first. Press Enter on a
+ZIP, 7z, RAR or TAR archive in Files, or run `hiewbie games.zip/ROGUE.EXE`. The
+member is read-only, and Alt+S saves an edited copy.
+See [archives](docs/commands.md#archives).
+
 `--capabilities` reports the backends compiled into this executable without
 opening a file. Add `--json` for the versioned, machine-readable contract shared
 with headless consumers. Decoding, text assembly, references, symbols, formats,

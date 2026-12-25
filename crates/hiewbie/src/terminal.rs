@@ -3,6 +3,9 @@
 mod address_map;
 mod analysis;
 mod annotations;
+#[cfg(test)]
+mod archive_member_tests;
+mod archive_open;
 mod assembly;
 mod backend;
 mod base;
@@ -105,6 +108,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use hiewbie::archive::{Opened, Opening};
 use hiewbie::file::{
     BlockExport, BlockImport, FileSource, ImportBudget, PatchExport, PreviousBlockSource,
     SaveError, SaveJob, ScreenDestination, TextExportDestination,
@@ -123,12 +127,14 @@ use ratatui::backend::Backend;
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::layout::Rect;
+use ratatui::widgets::Block;
 
 use crate::clipboard::Copied;
 use crate::settings::cursor::CaretMode;
 use crate::startup::{FileStartup, InitialPosition};
 
 use analysis::{AnalysisDialog, AnalysisPage};
+use archive_open::Followed;
 use backend::EditorBackend;
 use block::{BlockExportRequest, BlockWrite};
 use block_read::{BlockRead, ImportRequest, ImportSource};
@@ -230,6 +236,15 @@ pub(crate) enum Start<'a> {
     /// The path is empty because an interrupted save reserved its original.
     /// The session offers to move it back before opening it.
     Restore(Box<RestoreOffer<'a>>),
+    /// The path is an archive or leads into one.
+    Archive(Box<ArchiveArgument<'a>>),
+}
+
+/// A path that the session follows, because an archive can need a password.
+pub(crate) struct ArchiveArgument<'a> {
+    pub(crate) path: &'a Path,
+    pub(crate) opening: Opening,
+    pub(crate) startup: FileStartup,
 }
 
 impl<'a> Start<'a> {
@@ -237,6 +252,7 @@ impl<'a> Start<'a> {
         match self {
             Self::Opened(argument) => argument.path,
             Self::Restore(offer) => offer.path,
+            Self::Archive(archive) => archive.path,
         }
     }
 }
@@ -308,6 +324,108 @@ struct SaveFeedback {
     show_at: Instant,
 }
 
+/// Open the file of the command line once the terminal is ready.
+fn open_at_start(
+    source: FileSource,
+    read_only: bool,
+    mut startup: FileStartup,
+    settings: &crate::settings::Settings,
+) -> io::Result<(Ui<FileSource>, FileStartup)> {
+    let (editor, earlier) = open_document(source, read_only);
+    let label = editor.document().source().path().as_os_str().to_owned();
+    let mut ui = Ui::new_deferred(editor, label);
+    ui.report_open_file_constraints(earlier);
+    ui.extension_directory = crate::settings::extension_directory();
+    ui.load_claiming_extensions();
+    startup.apply_profile(&settings.profile);
+    startup
+        .apply_interactive(&mut ui.editor)
+        .map_err(io::Error::other)?;
+    Ok((ui, startup))
+}
+
+/// Show the list of files before a document is open. `None` ends the session.
+fn open_from_list(
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
+    guard: &mut TerminalGuard,
+    picker: &mut Option<FilePicker>,
+    settings: &crate::settings::Settings,
+    read_only: bool,
+) -> io::Result<Option<(Ui<FileSource>, FileStartup)>> {
+    let preferences = file_picker::Preferences {
+        layout: settings.profile.layout,
+        read_only,
+        archives: settings.profile.archives,
+    };
+    let mut held = input::HeldModifiers::default();
+    let BrowseOutcome::Open { source, restored } =
+        file_picker::browse(terminal, guard, picker, preferences, None, &mut held)?
+    else {
+        return Ok(None);
+    };
+    let mut ui = ui_for_picked_file(*source, read_only);
+    if restored {
+        ui.notice(restore_offer::RESTORED_NOTICE);
+    }
+    let mut startup = FileStartup::default();
+    startup.apply_profile(&settings.profile);
+    startup
+        .apply_interactive(&mut ui.editor)
+        .map_err(io::Error::other)?;
+    Ok(Some((ui, startup)))
+}
+
+/// Open what the command line names, or show the list of files. `None` ends the
+/// session.
+fn open_start(
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
+    guard: &mut TerminalGuard,
+    picker: &mut Option<FilePicker>,
+    start: Option<Start<'_>>,
+    settings: &crate::settings::Settings,
+    read_only: bool,
+) -> io::Result<Option<(Ui<FileSource>, FileStartup)>> {
+    let (source, startup) = match start {
+        None => return open_from_list(terminal, guard, picker, settings, read_only),
+        Some(Start::Opened(argument)) => {
+            let OpenedArgument { ui, startup, .. } = *argument;
+            return Ok(Some((ui, startup)));
+        }
+        Some(Start::Restore(offer)) => {
+            let source = restore_offer::ask(terminal, guard, &offer)?;
+            let (mut ui, startup) = open_at_start(source, read_only, offer.startup, settings)?;
+            ui.notice(restore_offer::RESTORED_NOTICE);
+            return Ok(Some((ui, startup)));
+        }
+        Some(Start::Archive(archive)) => {
+            let mut opening = archive.opening;
+            let followed = archive_open::follow(terminal, guard, &mut opening, |frame| {
+                frame.render_widget(Block::default().style(render::BASE), frame.area());
+            })?;
+            let refusal = |message| io::Error::other(StartupRefusal(message));
+            let source = match followed {
+                Followed::Opened(Opened::Member(source)) => *source,
+                Followed::Opened(Opened::File(file)) => {
+                    FileSource::open(&file).map_err(|error| {
+                        let shown = escaped_native_name(archive.path.as_os_str());
+                        refusal(format!("cannot open {shown}: {error}"))
+                    })?
+                }
+                Followed::Opened(Opened::Folder(shelf)) => {
+                    *picker = Some(FilePicker::listing(shelf)?);
+                    return open_from_list(terminal, guard, picker, settings, read_only);
+                }
+                Followed::Canceled => return Ok(None),
+                Followed::Failed(message) => {
+                    return Err(refusal(format!("cannot open {message}")));
+                }
+            };
+            (source, archive.startup)
+        }
+    };
+    open_at_start(source, read_only, startup, settings).map(Some)
+}
+
 fn run_session(
     start: Option<Start<'_>>,
     read_only: bool,
@@ -335,50 +453,16 @@ fn run_session(
     terminal.backend_mut().clear()?;
     let mut picker = None;
     let first_argument = start.as_ref().map(Start::path);
-    let (mut ui, startup) = match start {
-        Some(Start::Opened(argument)) => {
-            let OpenedArgument { ui, startup, .. } = *argument;
-            (ui, startup)
-        }
-        Some(Start::Restore(offer)) => {
-            let source = restore_offer::ask(&mut terminal, &mut guard, &offer)?;
-            let (editor, earlier) = open_document(source, read_only);
-            let label = editor.document().source().path().as_os_str().to_owned();
-            let mut ui = Ui::new_deferred(editor, label);
-            ui.report_open_file_constraints(earlier);
-            ui.notice(restore_offer::RESTORED_NOTICE);
-            ui.extension_directory = crate::settings::extension_directory();
-            ui.load_claiming_extensions();
-            let mut startup = offer.startup;
-            startup.apply_profile(&settings.profile);
-            startup
-                .apply_interactive(&mut ui.editor)
-                .map_err(io::Error::other)?;
-            (ui, startup)
-        }
-        None => match file_picker::browse(
-            &mut terminal,
-            &mut guard,
-            &mut picker,
-            settings.profile.layout,
-            None,
-            read_only,
-            &mut input::HeldModifiers::default(),
-        )? {
-            BrowseOutcome::Open { source, restored } => {
-                let mut ui = ui_for_picked_file(*source, read_only);
-                if restored {
-                    ui.notice(restore_offer::RESTORED_NOTICE);
-                }
-                let mut startup = FileStartup::default();
-                startup.apply_profile(&settings.profile);
-                startup
-                    .apply_interactive(&mut ui.editor)
-                    .map_err(io::Error::other)?;
-                (ui, startup)
-            }
-            BrowseOutcome::Close | BrowseOutcome::History => return Ok(()),
-        },
+    let Some((mut ui, startup)) = open_start(
+        &mut terminal,
+        &mut guard,
+        &mut picker,
+        start,
+        &settings,
+        read_only,
+    )?
+    else {
+        return Ok(());
     };
     ui.editor.set_jump_table(settings.jump_table);
     ui.control_digits_differ = guard.distinguishes_control_digits();
@@ -418,6 +502,7 @@ fn run_session(
     .then(|| ui.editor.entry_problem())
     .flatten();
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
+    files.set_archives(settings.profile.archives);
     if let Some(directory) = crate::settings::spill_directory() {
         files.configure_spill(&mut ui, directory, settings.spill, settings.pending_journal)?;
     }
@@ -1109,6 +1194,7 @@ fn run_session(
             UiAction::NavigateFile(
                 navigation @ (FileNavigation::Reload | FileNavigation::Reread),
             ) => {
+                files.read_member(&mut terminal, &mut guard, &mut ui, navigation)?;
                 files.refresh(&mut ui, navigation == FileNavigation::Reread);
             }
             UiAction::NavigateFile(FileNavigation::SaveState) | UiAction::SaveStateAs(_) => {
@@ -1151,6 +1237,7 @@ fn run_session(
             }
             UiAction::NavigateFile(FileNavigation::Close) => {
                 ui.clear_held_modifiers();
+                files.read_member(&mut terminal, &mut guard, &mut ui, FileNavigation::Close)?;
                 files.close(&mut ui);
             }
             UiAction::NavigateFile(navigation) => {
@@ -1172,6 +1259,7 @@ fn run_session(
                     )?;
                 } else {
                     files.set_keep_state(picker.as_ref().is_some_and(FilePicker::keeps_state));
+                    files.read_member(&mut terminal, &mut guard, &mut ui, navigation)?;
                     files.advance(&mut ui, navigation);
                 }
             }
@@ -1254,7 +1342,9 @@ fn run_session(
                     let mut draft = prompt.draft();
                     // HIEW 8.63 starts on the document when the typed file
                     // does not exist in the same folder.
-                    let document = std::path::absolute(&ui.source_path).ok();
+                    let document = std::path::absolute(&ui.source_path)
+                        .ok()
+                        .map(|path| hiewbie::archive::beside(&path));
                     if let Some(document) = document
                         && !std::path::absolute(&draft).is_ok_and(|path| path.exists())
                         && std::path::absolute(&draft)
@@ -1470,7 +1560,7 @@ fn run_session(
                         .editor
                         .document()
                         .source()
-                        .display_metadata()
+                        .check_unchanged()
                         .map_err(|error| error.to_string())
                         .and_then(|_| {
                             ui.editor
@@ -1855,9 +1945,12 @@ fn choose_file_from(
                 terminal,
                 guard,
                 picker,
-                ui.profile_layout,
+                file_picker::Preferences {
+                    layout: ui.profile_layout,
+                    read_only: files.is_read_only(),
+                    archives: files.archives(),
+                },
                 Some(ui),
-                files.is_read_only(),
                 held,
             )? {
                 BrowseOutcome::Close => return Ok(()),
@@ -1914,7 +2007,7 @@ impl Ui<FileSource> {
     fn report_open_file_constraints(&mut self, earlier: EarlierSave) {
         if let Some(device) = self.editor.document().source().device_capabilities() {
             self.annotation_visit.checked = true;
-            self.device_label = Some(if self.editor.is_read_only() {
+            self.source_label = Some(if self.editor.is_read_only() {
                 "Device RO"
             } else if device.access == hiewbie_core::device::DeviceAccess::AdvisoryWrite {
                 "Device RW shared"
@@ -1939,6 +2032,16 @@ impl Ui<FileSource> {
             ));
             return;
         }
+        let source = self.editor.document().source();
+        if source.is_member() {
+            // No sidecar or names file can be beside a member.
+            self.annotation_visit.checked = true;
+            self.source_label = Some("Archive RO");
+            self.member_label = hiewbie::archive::beside(source.path())
+                .parent()
+                .and_then(|folder| source.path().strip_prefix(folder).ok())
+                .map(|path| escaped_native_name(path.as_os_str()));
+        }
         self.recovery_on_open = earlier == EarlierSave::Ask;
         self.replacement_notice = match self.editor.document().source().replacement_restriction() {
             Ok(Some(hiewbie::file::ReplacementRestriction::SymbolicLink)) => {
@@ -1950,13 +2053,19 @@ impl Ui<FileSource> {
             Ok(Some(hiewbie::file::ReplacementRestriction::ReadOnly)) => {
                 Some("Read-only file. Alt-S saves a copy. F9 cannot replace this entry.")
             }
+            Ok(Some(hiewbie::file::ReplacementRestriction::ArchiveMember)) => {
+                Some("Archive member. Alt-S saves a copy. F9 cannot replace this entry.")
+            }
             Ok(None) | Err(_) => None,
         };
         if self.recovery_on_open {
             self.notice(unfinished::NOTICE);
         } else if earlier == EarlierSave::ReadOnly {
             self.notice(unfinished::READ_ONLY_NOTICE);
-        } else if let Some(message) = self.replacement_notice {
+        } else if let Some(message) = self.replacement_notice
+            // The title says it for as long as the member is open.
+            && self.member_label.is_none()
+        {
             self.notice(message);
         }
         let alerts = self.editor.open_alerts();
@@ -2295,7 +2404,11 @@ struct Ui<S: ByteSource> {
     source_path: PathBuf,
     label: String,
     short_label: String,
-    device_label: Option<&'static str>,
+    /// The path of an archive member from the name of its archive on.
+    member_label: Option<String>,
+    /// What the title says in place of the version about a document that is no
+    /// ordinary file.
+    source_label: Option<&'static str>,
     top: u64,
     hex_unaligned: bool,
     mode_viewports: mode_view::ModeViewports,
@@ -2480,7 +2593,8 @@ impl<S: ByteSource> Ui<S> {
             source_path: PathBuf::from(&label),
             label: escaped_native_name(&label),
             short_label: escaped_native_name(short_label),
-            device_label: None,
+            member_label: None,
+            source_label: None,
             top: 0,
             hex_unaligned: false,
             mode_viewports: mode_view::ModeViewports::default(),
@@ -3307,6 +3421,10 @@ impl<S: ByteSource> Ui<S> {
                 self.notice(format!(
                     "File saved and verified. Recovery record remains. Esc exits. {error}"
                 ));
+            }
+            // The whole reason fits a narrow screen.
+            SaveError::Unsupported(_) if self.member_label.is_some() => {
+                self.notice(self.replacement_notice.unwrap_or_default());
             }
             error => self.notice(format!("Save failed; pending edits retained: {error}")),
         }

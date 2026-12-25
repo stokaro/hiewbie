@@ -3,11 +3,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use time::{Duration, OffsetDateTime};
 
-pub(super) fn columns(metadata: &Metadata) -> (String, String) {
-    let modified = metadata.modified().ok();
+/// The date and time columns. With `clock` the time is already what the clock
+/// showed, as an archive records it, so it needs no display zone.
+pub(super) fn columns(modified: Option<SystemTime>, clock: bool) -> (String, String) {
     modified
         .and_then(timestamp)
-        .and_then(|utc| dos_columns(utc, display_clock))
+        .and_then(|time| dos_columns(time, if clock { |time| time } else { display_clock }))
         .unwrap_or_else(|| ("----------".into(), "--------".into()))
 }
 

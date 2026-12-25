@@ -35,6 +35,7 @@ export const settingGroups = [
         values: yes,
         does: 'Asks before an instruction that is longer than the old one overwrites the bytes after it',
       },
+      { field: 'archives', values: codes('list', 'bytes'), does: 'Opening an archive shows its files, or its bytes' },
       { field: 'restore_mtime', values: yes, does: `${key('Esc')} gives a saved file its old time back. ${key('F10')} keeps the new one` },
     ],
   },
