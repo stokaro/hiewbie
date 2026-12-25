@@ -1,12 +1,12 @@
 use super::{Arrangement, scalar_register, shaped_as};
+use crate::assembly::Addresses;
 use crate::assembly::aarch64::{AssemblyError, float, is_simd_register, operand_count};
-use crate::formats::VirtualAddress;
 use float::{FloatFormat, conversion::Conversion};
 
 pub(in crate::assembly::aarch64) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Option<Result<u32, AssemblyError>> {
     if let Some((operation, unsigned)) = Conversion::parse(mnemonic) {
         return Some(match operands {
@@ -44,7 +44,7 @@ fn integer(
     rd: &str,
     rn: &str,
     fraction: Option<&str>,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let rd = Arrangement::parse(rd)?;
     let rn = rd.matching(rn)?;

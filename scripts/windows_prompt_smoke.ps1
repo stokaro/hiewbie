@@ -1542,7 +1542,7 @@ try {
 
     Exercise 'asm-rip.bin' ([byte[]](0x8b,5,0xfc,0xff,0xff,0xff,0x90,0xcc)) {
         Send-Key Enter 13; Send-Key F3; Send-Key Tab 9
-        Expect-Screen "$fieldEdge mov          eax,[rip][-4]"
+        Expect-Screen "$fieldEdge mov          eax,[000000002]"
         Send-Key U 21 $control
         [PromptConsole]::Clipboard('mov eax,[rip][+4]')
         Send-Key V 22 $control

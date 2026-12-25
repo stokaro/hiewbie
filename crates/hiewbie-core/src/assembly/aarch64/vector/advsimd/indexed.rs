@@ -1,15 +1,15 @@
 use super::{Arrangement, lane_parts, scalar_register, shaped_as};
+use crate::assembly::Addresses;
 use crate::assembly::aarch64::{
     AssemblyError, is_simd_register, operand_count, reg_index, unsigned,
 };
-use crate::formats::VirtualAddress;
 
 const SCALAR: u32 = 0x5000_0000;
 
 pub(in crate::assembly::aarch64) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Option<Result<u32, AssemblyError>> {
     let [rd, rn, lane, ..] = operands else {
         return None;
@@ -234,7 +234,7 @@ fn complex(
     rn: &str,
     lane: &str,
     rotation: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let rd = Arrangement::parse(rd)?;
     let rn = rd.matching(rn)?;

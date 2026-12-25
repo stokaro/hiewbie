@@ -4,9 +4,12 @@
 mod arm;
 mod columns;
 mod names;
+mod offsets;
 mod text;
 
 pub use columns::{ByteWindow, OpcodeColumn, RowColumns, RowStart, bundle_joint};
+pub(crate) use offsets::{CodeOffsets, FieldSite};
+pub(crate) use text::data_text;
 pub use text::{TextKind, TextPart};
 
 use crate::formats::Executable;
@@ -14,7 +17,7 @@ use crate::instructions::spelling::PROCEDURE_SEPARATOR;
 use crate::instructions::{AddressOperand, BundleRow, DecodeMode};
 use crate::{ByteSource, CodeNames, CodeRow, DecodeContext, DisplayBase, Editor, printable_text};
 use names::{NameView, RowNames};
-use text::{CodeOffsets, OperandLabel, OperandLayout, ends_procedure, instruction_parts};
+use text::{OperandLabel, OperandLayout, ends_procedure, instruction_parts};
 
 fn printable(text: &str) -> String {
     printable_text(text).into_owned()
@@ -122,16 +125,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
         let based = base.delta() != 0;
         let shows_offsets = !editing && editor.shows_file_offsets();
         let image = editor.executable();
-        // HIEW 8.63 shows branch destinations at file offsets in Decode edit,
-        // like the address column.
-        let edit_image = image.filter(|_| editing && !context.raw);
-        let offsets = if based && context.raw {
-            CodeOffsets::Raw(context.base)
-        } else if shows_offsets || based {
-            image.map_or(CodeOffsets::Virtual, CodeOffsets::File)
-        } else {
-            edit_image.map_or(CodeOffsets::Virtual, CodeOffsets::Edit)
-        };
+        let offsets = CodeOffsets::of(editor);
         Self {
             settings,
             names,

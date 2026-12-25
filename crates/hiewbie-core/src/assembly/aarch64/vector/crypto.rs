@@ -1,6 +1,6 @@
 use super::{element, indexed_register, shaped, shaped_as, standalone};
+use crate::assembly::Addresses;
 use crate::assembly::aarch64::{AssemblyError, operand_count, reg_index, split_operands, unsigned};
-use crate::formats::VirtualAddress;
 
 #[derive(Clone, Copy)]
 enum Register {
@@ -22,7 +22,7 @@ const ZQ: Register = Register::Vector('z', "q");
 pub(in crate::assembly::aarch64) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     match operands.first().and_then(|rd| rd.as_bytes().first()) {
         Some(b'{') => grouped(mnemonic, operands),
@@ -49,7 +49,7 @@ fn registers(base: u32, layout: &[Register], operands: &[&str]) -> Result<u32, A
 fn simd(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let (base, layout): (u32, &[Register]) = match mnemonic {
         "aese" => (0x4e28_4800, &[V16B, V16B]),
@@ -89,10 +89,7 @@ fn simd(
     registers(base, layout, operands)
 }
 
-fn xar(
-    operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
-) -> Result<u32, AssemblyError> {
+fn xar(operands: &[&str], resolve: &mut impl Addresses) -> Result<u32, AssemblyError> {
     let [rd, rn, rm, rotation] = operands else {
         return operand_count();
     };
@@ -128,7 +125,7 @@ fn sm3_round(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
 fn scalable(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     match (mnemonic, operands) {
         ("aese" | "aesd" | "sm4e", [rd, first, rn]) => {
@@ -200,7 +197,7 @@ fn scalable_xar(
     first: &str,
     rm: &str,
     rotation: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let (rd, layout) = shaped(rd, 'z', 31)?;
     let width = 8 << element(layout)?;

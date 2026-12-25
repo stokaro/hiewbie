@@ -62,6 +62,71 @@ impl fmt::Display for AssemblyError {
 
 impl std::error::Error for AssemblyError {}
 
+/// A number of the source.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Value {
+    pub number: i128,
+    /// It has no name and no mark of a virtual address.
+    pub plain: bool,
+}
+
+/// The address of a memory operand without registers.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct DataAddress {
+    pub absolute: i128,
+    /// The address for the RIP form, which then comes before the absolute one.
+    pub relative: Option<i128>,
+}
+
+/// What the names and the numbers of a source mean as addresses. A closure
+/// that finds names takes every number as it is.
+pub(crate) trait Addresses {
+    /// The address of a case-sensitive name.
+    fn symbol(&mut self, name: &str) -> Option<VirtualAddress>;
+
+    /// The address of the destination or the literal at a plain number.
+    fn target(&mut self, number: i128) -> Result<i128, AssemblyError> {
+        Ok(number)
+    }
+
+    fn data(&mut self, value: Value) -> Result<DataAddress, AssemblyError> {
+        Ok(DataAddress {
+            absolute: value.number,
+            relative: None,
+        })
+    }
+}
+
+impl<F: FnMut(&str) -> Option<VirtualAddress>> Addresses for F {
+    fn symbol(&mut self, name: &str) -> Option<VirtualAddress> {
+        self(name)
+    }
+}
+
+/// `$` is the address of the instruction. The rest comes from `outer`.
+struct AtInstruction<'a, A> {
+    address: VirtualAddress,
+    outer: &'a mut A,
+}
+
+impl<A: Addresses> Addresses for AtInstruction<'_, A> {
+    fn symbol(&mut self, name: &str) -> Option<VirtualAddress> {
+        if name == "$" {
+            Some(self.address)
+        } else {
+            self.outer.symbol(name)
+        }
+    }
+
+    fn target(&mut self, number: i128) -> Result<i128, AssemblyError> {
+        self.outer.target(number)
+    }
+
+    fn data(&mut self, value: Value) -> Result<DataAddress, AssemblyError> {
+        self.outer.data(value)
+    }
+}
+
 /// One parsed instruction retained for address-aware instruction search.
 ///
 /// x86 operands are parsed once, including resolved symbol values. The ARM
@@ -251,7 +316,7 @@ impl CompiledInstruction {
         match &self.source {
             CompiledSource::X86(source) => x86::encode(source, self.mode, address),
             CompiledSource::Aarch64 { text, symbols } => {
-                aarch64::encode(text, address, |name| symbols.get(name).copied())
+                aarch64::encode(text, address, |name: &str| symbols.get(name).copied())
                     .map(|word| vec![word.to_le_bytes().to_vec()])
             }
             CompiledSource::Arm(pattern) => pattern.encodings_at(address),
@@ -268,6 +333,17 @@ pub fn assemble(
     address: VirtualAddress,
     mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
+    assemble_with(source, mode, endian, address, &mut resolve)
+}
+
+/// Assemble with the meaning that `addresses` gives to numbers.
+pub(crate) fn assemble_with(
+    source: &str,
+    mode: DecodeMode,
+    endian: Endian,
+    address: VirtualAddress,
+    addresses: &mut impl Addresses,
+) -> Result<Vec<Vec<u8>>, AssemblyError> {
     if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
         let site = ArmSite {
             thumb: mode == DecodeMode::Thumb,
@@ -276,7 +352,7 @@ pub fn assemble(
             revision: None,
             it: None,
         };
-        return assemble_arm(source, site, resolve);
+        return assemble_arm(source, site, addresses);
     }
     if endian != Endian::Little {
         return Err(AssemblyError::UnsupportedProfile);
@@ -285,16 +361,11 @@ pub fn assemble(
         if source.len() > MAX_SOURCE_BYTES {
             return Err(AssemblyError::SourceLimit);
         }
-        return aarch64::encode(source, address, |name| {
-            if name == "$" {
-                Some(address)
-            } else {
-                resolve(name)
-            }
-        })
-        .map(|word| vec![word.to_le_bytes().to_vec()]);
+        let outer = addresses;
+        return aarch64::encode(source, address, AtInstruction { address, outer })
+            .map(|word| vec![word.to_le_bytes().to_vec()]);
     }
-    assemble_x86(source, mode, endian, address, resolve)
+    assemble_x86_with(source, mode, endian, address, addresses)
 }
 
 /// Whether text can be assembled for the architecture in this byte order.
@@ -332,18 +403,13 @@ pub(crate) fn no_operation(
 pub(crate) fn assemble_arm(
     source: &str,
     site: ArmSite,
-    mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+    outer: &mut impl Addresses,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err(AssemblyError::SourceLimit);
     }
-    arm::encode(source, site, |name| {
-        if name == "$" {
-            Some(site.address)
-        } else {
-            resolve(name)
-        }
-    })
+    let address = site.address;
+    arm::encode(source, site, AtInstruction { address, outer })
 }
 
 /// Assemble one textual x86 instruction and return distinct byte encodings.
@@ -357,18 +423,22 @@ pub fn assemble_x86(
     address: VirtualAddress,
     mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
+    assemble_x86_with(source, mode, endian, address, &mut resolve)
+}
+
+fn assemble_x86_with(
+    source: &str,
+    mode: DecodeMode,
+    endian: Endian,
+    address: VirtualAddress,
+    outer: &mut impl Addresses,
+) -> Result<Vec<Vec<u8>>, AssemblyError> {
     if !mode.is_x86() || endian != Endian::Little {
         return Err(AssemblyError::UnsupportedProfile);
     }
     if source.len() > MAX_SOURCE_BYTES {
         return Err(AssemblyError::SourceLimit);
     }
-    let instruction = syntax::parse(source, |name| {
-        if name == "$" {
-            Some(address)
-        } else {
-            resolve(name)
-        }
-    })?;
+    let instruction = syntax::parse(source, AtInstruction { address, outer })?;
     x86::encode(&instruction, mode, address)
 }

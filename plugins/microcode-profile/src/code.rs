@@ -44,8 +44,9 @@ impl Profile {
             let role = match part.role {
                 Role::Name => Span::Mnemonic,
                 Role::Symbol => Span::Register,
-                Role::Number => Span::Immediate,
-                Role::Target => Span::Address,
+                // The number or the name of a destination is not an address in
+                // the file, so the editor must not change it.
+                Role::Number | Role::Target => Span::Immediate,
             };
             out.push(&text[at..part.range.start]);
             out.part(role, |out| out.push(&text[part.range.clone()]));
