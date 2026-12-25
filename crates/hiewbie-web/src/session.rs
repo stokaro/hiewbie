@@ -7346,6 +7346,146 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_m68k_with_the_plugin() {
+        use super::isa_images as images;
+        const M68K: &[u8] = include_bytes!("../../../plugins/m68k/m68k.hxe");
+        let header = images::Header {
+            machine: images::EM_68K,
+            wide: false,
+            big: true,
+            flags: images::EF_M68K_M68000,
+        };
+        let mut session = Session::new(MemorySource::new(images::elf(header, &images::M68K)));
+        let shown = |session: &mut Session<MemorySource>| {
+            let text: Vec<String> = session
+                .frame()
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect();
+            text
+        };
+        let choose = r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"m68k.m68k"}}"#;
+        request(&mut session, choose);
+        assert!(session.frame().request_failed);
+        session.request(Request::Goto {
+            input: "100".into(),
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let plain = shown(&mut session);
+        assert!(
+            !plain.iter().any(|line| line.contains("movem")),
+            "{plain:#?}"
+        );
+
+        session.register_extension(M68K);
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.profile, "m68k.m68k m68k.m68k.68000");
+        let text = shown(&mut session);
+        for expected in [
+            "movem.l d0-d2/a0-a1,-(a7)",
+            "lea ($10150,pc),a0",
+            "dbf d0,$10110",
+            "bsr.w $10128",
+            "jsr ($10140).l",
+            "move.w ($10150,pc,d0.w),d3",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+        // Three keys name data, and the calls into memory outside the file
+        // have none.
+        let branches = session.frame().branches;
+        let labelled: Vec<_> = branches
+            .iter()
+            .map(|branch| (branch.label, branch.target.as_deref()))
+            .collect();
+        assert_eq!(
+            labelled,
+            [
+                ('1', None),
+                ('2', Some("0000000000010110 (m68k.m68k)")),
+                ('3', Some("0000000000010128 (m68k.m68k)")),
+                ('4', Some("0000000000010140 (m68k.m68k)")),
+                ('5', None),
+                ('6', Some("0000000000010130 (m68k.m68k)")),
+                ('7', Some("000000000001013E (m68k.m68k)")),
+                ('8', None),
+            ]
+        );
+        for (label, target) in [('3', "0000000000000128"), ('4', "0000000000000140")] {
+            session.request(Request::Follow { label });
+            assert_eq!(session.frame().cursor, target, "{label}");
+            session.request(Request::ReturnBranch);
+            let frame = session.frame();
+            assert_eq!(frame.cursor, "0000000000000100", "{label}");
+            assert_eq!(frame.mode, "Decode");
+        }
+        // A data operand opens the string in Hex.
+        session.request(Request::Follow { label: '1' });
+        let frame = session.frame();
+        assert_eq!(
+            (frame.mode, frame.cursor.as_str()),
+            ("Hex", "0000000000000150")
+        );
+        session.request(Request::ReturnBranch);
+        let frame = session.frame();
+        assert_eq!(
+            (frame.mode, frame.cursor.as_str()),
+            ("Decode", "0000000000000100")
+        );
+
+        // A chosen processor replaces the one of the header: only the newer
+        // ones have `chk.l`.
+        session.request(Request::Goto {
+            input: "154".into(),
+        });
+        let has = |text: Vec<String>, expected: &str| text[0].contains(expected);
+        assert!(has(shown(&mut session), "#UNK"));
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"m68k.m68k.68040"}}"#,
+        );
+        assert!(has(shown(&mut session), "chk.l -(a1),d7"));
+    }
+
+    #[test]
+    fn browser_decodes_a_raw_m68k_image_at_its_base() {
+        use super::isa_images as images;
+        const M68K: &[u8] = include_bytes!("../../../plugins/m68k/m68k.hxe");
+        let mut session = Session::new(MemorySource::new(images::M68K.to_vec()));
+        session.register_extension(M68K);
+        for command in [
+            r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0x10100"}}"#,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"m68k.m68k"}}"#,
+            r#"{"action":"mode","mode":"decode"}"#,
+        ] {
+            request(&mut session, command);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{command}: {}", frame.status);
+        }
+        let frame = session.frame();
+        let text: Vec<String> = frame
+            .lines
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+            .collect();
+        for expected in ["jsr ($10140).l", "bsr.w $10128"] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+        session.request(Request::Follow { label: '4' });
+        assert_eq!(session.frame().cursor, "0000000000000040");
+        session.request(Request::ReturnBranch);
+        assert_eq!(session.frame().cursor, "0000000000000000");
+    }
+
+    #[test]
     fn browser_decodes_superh_with_the_plugin() {
         use super::isa_images as images;
         const SUPERH: &[u8] = include_bytes!("../../../plugins/superh/superh.hxe");

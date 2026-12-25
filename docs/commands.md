@@ -3641,6 +3641,7 @@ command line show the text of the plugin.
 | [`gameboy`](../plugins/gameboy/README.md) | Sharp SM83 of the Game Boy and Game Boy Color |
 | [`gba`](../plugins/gba/README.md) | ARMv4T of the Game Boy Advance, ARM and Thumb |
 | [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
+| [`m68k`](../plugins/m68k/README.md) | Motorola 68000, 68008, 68010, 68020, 68030, 68040 and CPU32 |
 | [`mos6502`](../plugins/mos6502/README.md) | 6502, 6507, 6510, 65C02, R65C02 and W65C02S |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
 | [`pic`](../plugins/pic/README.md) | Microchip PIC10, PIC12, PIC16 and PIC18 |
@@ -3676,6 +3677,21 @@ addresses. The plugin declares this with a `unit=` line
 ([ADR 0015](adr/0015-extension-contribution-points.md#address-units)).
 Without a terminal, `--base` and `--address` count words. The data sheets and
 the tools of the PIC18 write byte addresses, which are twice the word addresses.
+
+An ELF file of machine 4 or a Mach-O file of the 68000 family names its processor,
+so Code uses `m68k.m68k` as soon as the [`m68k` plugin](../plugins/m68k/README.md)
+is loaded. The profile is `68040` unless the header says more: the ELF flags of
+the 68000 select `68000`, those of CPU32 and Fido select `cpu32`, and a Mach-O file
+for the 68030 alone selects `68030`. The GNU tools set the flag of the 68000 for code
+of the 68010 too, so choose `68010` for it with C in Ctrl+A or with
+`--cpu m68k.m68k.68010`. ELF files of ColdFire are not claimed. For a
+ROM or a dump, open the file, press Ctrl+A in Hex or Code, move to `m68k.m68k`,
+press C for the processor (the 68000 without a choice), press F4, type the address
+of the first byte in hexadecimal and press Enter, then Enter again to open Code.
+A Mega Drive ROM starts at 0. Without a terminal, use `--contribution decoder` with
+`--base` and `--arch m68k.m68k` or `--cpu m68k.m68k.68020`; in the browser, set the
+base with `analysis.set-raw-base` and choose the decoder and, under CPU, the
+processor in F8 Header. A target outside the file has no key.
 
 A Game Boy cartridge has a header, so Code uses `gameboy.sm83` with the addresses of
 the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the bank at

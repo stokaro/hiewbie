@@ -19,6 +19,8 @@ mod gba;
 mod ia64;
 #[path = "../../../plugins/loongarch/src/decode.rs"]
 mod loongarch;
+#[path = "../../../plugins/m68k/src/decode.rs"]
+mod m68k;
 #[path = "../../../plugins/mcs51/src/decode.rs"]
 mod mcs51;
 #[path = "../../../plugins/mips/src/decode.rs"]
@@ -50,7 +52,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 24] = [
+const DECODERS: [Decoder; 25] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -198,6 +200,12 @@ const DECODERS: [Decoder; 24] = [
         profile: |_, _, _, _| -1,
         longest: 3,
         profiles: 0,
+    },
+    Decoder {
+        decode: m68k::decode,
+        profile: m68k::profile,
+        longest: 22,
+        profiles: 6,
     },
 ];
 

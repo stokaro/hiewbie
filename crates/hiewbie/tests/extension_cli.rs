@@ -3562,3 +3562,131 @@ fn powerpc_files_decode_headless() {
         }
     }
 }
+
+#[test]
+fn m68k_files_and_raw_images_decode_headless() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/m68k/m68k.hxe");
+    let decode = |file: &str, options: &[&str]| {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder"]);
+        arguments.extend(options);
+        arguments.push(file);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let chk_row = |listing: &str| {
+        let row = listing.lines().find(|line| line.contains("00010154  4F21"));
+        row.unwrap_or_else(|| panic!("{listing}")).to_owned()
+    };
+    let entry = ["--entry", "--count", "29"];
+    for (flags, heading, chk) in [
+        (
+            0,
+            "Profile: 68040 (m68k.m68k.68040), from the file's header\n",
+            "chk.l -(a1),d7",
+        ),
+        (
+            images::EF_M68K_M68000,
+            "Profile: 68000 and 68008 (m68k.m68k.68000), from the file's header\n",
+            "#UNK",
+        ),
+        (
+            images::EF_M68K_CPU32,
+            "Profile: CPU32 (m68k.m68k.cpu32), from the file's header\n",
+            "chk.l -(a1),d7",
+        ),
+        // Nothing claims a ColdFire file. The plugin that the user runs on it
+        // decodes as for a raw file.
+        (
+            images::EF_M68K_CF_ISA_B,
+            "Profile: the decoder's default\n",
+            "#UNK",
+        ),
+    ] {
+        let header = images::Header {
+            machine: images::EM_68K,
+            wide: false,
+            big: true,
+            flags,
+        };
+        let image = images::elf(header, &images::M68K);
+        fs::write(root.join("sample"), image).unwrap();
+        let listing = decode("sample", &entry);
+        for row in [
+            "Decoder: Motorola 680x0 (m68k.m68k), 32-bit addresses\n",
+            heading,
+            "  movem.l d0-d2/a0-a1,-(a7)\n",
+            "  lea ($10150,pc),a0  -> read 00010150\n",
+            "  dbf d0,$10110  -> branch 00010110\n",
+            "  bsr.w $10128  -> call 00010128\n",
+            "  jsr ($10140).l  -> call 00010140\n",
+            "  jsr ($fc0000).l  -> call 00FC0000\n",
+            "FO 0000000000000158 00010158  4EB90001",
+            "  #TRUNC\n",
+        ] {
+            assert!(listing.contains(row), "{row}: {listing}");
+        }
+        assert!(chk_row(&listing).ends_with(chk), "{flags:x}: {listing}");
+        // --cpu replaces the processor of the header.
+        let options = [&entry[..], &["--cpu", "m68k.m68k.68020"]].concat();
+        let listing = decode("sample", &options);
+        assert!(listing.contains("Profile: 68020 with"), "{listing}");
+        assert!(chk_row(&listing).ends_with("chk.l -(a1),d7"), "{listing}");
+    }
+
+    // The kind of each target. A jump through a table has none.
+    fs::write(root.join("targets.bin"), images::M68K_TARGETS).unwrap();
+    let options = ["--base", "1000", "--cpu", "m68k.m68k.68020"];
+    let listing = decode("targets.bin", &options);
+    for row in [
+        "  bra.w $1038  -> jump 00001038\n",
+        "  jmp ($1038).l  -> jump 00001038\n",
+        "  jmp ($1038,pc)  -> jump 00001038\n",
+        "  jmp ($1010,pc,d0.w)\n",
+        "  move.l #$1,($1038).l  -> write 00001038\n",
+        "  lea ($1038).l,a0  -> read 00001038\n",
+        "  jmp ([$1038])  -> vector 00001038\n",
+        "  fbeq.w $1038  -> branch 00001038\n",
+        "  pbbs.w $1038  -> branch 00001038\n",
+        "  jsr ([$1038,pc])  -> vector 00001038\n",
+    ] {
+        assert!(listing.contains(row), "{row}: {listing}");
+    }
+
+    // The three places that name the string.
+    let header = images::Header {
+        machine: images::EM_68K,
+        wide: false,
+        big: true,
+        flags: 0,
+    };
+    fs::write(root.join("sample"), images::elf(header, &images::M68K)).unwrap();
+    let references = decode("sample", &["--address", "10150", "--references"]);
+    assert_eq!(references.matches("  Memory\n").count(), 3, "{references}");
+
+    // A raw image at the base that the user gives, and at 0.
+    fs::write(root.join("demo.bin"), images::M68K).unwrap();
+    for (options, expected) in [
+        (
+            &["--base", "10100", "--arch", "m68k.m68k"][..],
+            "  jsr ($10140).l  -> call 00010140\n",
+        ),
+        (
+            &["--base", "10100", "--cpu", "m68k.m68k.68000"],
+            "  lea ($10150,pc),a0  -> read 00010150\n",
+        ),
+        (
+            &["--arch", "m68k.m68k", "--cpu", "m68k.m68k.cpu32"],
+            "  lea ($50,pc),a0  -> read 00000050\n",
+        ),
+    ] {
+        let options = [options, &["--count", "29"]].concat();
+        let listing = decode("demo.bin", &options);
+        assert!(listing.contains(expected), "{expected}: {listing}");
+    }
+}

@@ -2198,6 +2198,27 @@ plugin nothing changes.
 and `code_of_a_pic18_steps_two_word_instructions_as_one` check it at 80×25 and
 100×35.
 
+## DEC-27
+
+**Pending** for [#985](https://github.com/stokaro/hiewbie/issues/985). Load the
+[`m68k` plugin](../plugins/m68k/README.md), open a raw file with code of a 68000,
+press Ctrl+A in Hex, move to `m68k.m68k`, select the processor with C and the address
+of the first byte with F4, and press Enter twice. An ELF or Mach-O file of the family
+needs no choice. HIEW 8.63 has no decoder for these processors and shows x86 rows
+for such code. Hiewbie shows the instructions in Motorola syntax, as in
+`move.l d0,(a0)+` and `lea ($1016,pc),a0`, with `$` before hexadecimal numbers, small
+counts in decimal and the address that a PC relative operand names. The rows, colors
+and keys are those of the other plugins ([DEC-17](#dec-17)). A key follows a branch, a call or a static
+jump, an absolute or PC relative data address has a key that opens the byte in Hex,
+and Backspace returns. An instruction or addressing mode that only another processor
+of the family has is `#UNK`, and an encoding that none has is `#UD`, with `line A`
+or `line F` for those lines. Users of
+these machines can read their code in the syntax of their tools. The text differs
+in form from HIEW's x86 rows, and the plugin does not name system calls. The entry
+applies to the rows of this plugin. Without the plugin nothing changes.
+[`m68k_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
