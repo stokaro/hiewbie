@@ -2198,6 +2198,21 @@ plugin nothing changes.
 and `code_of_a_pic18_steps_two_word_instructions_as_one` check it at 80×25 and
 100×35.
 
+## DEC-26
+
+**Pending** for [#991](https://github.com/stokaro/hiewbie/issues/991). Load the
+[`msp430` plugin](../plugins/msp430/README.md), open a raw file with code of an
+MSP430, press Ctrl+A in Hex, move to `msp430.msp430`, select the processor with C
+and the address of the first byte with F4, and press Enter twice. An ELF file of
+the MSP430 needs none of these steps. HIEW 8.63 has no decoder for this processor
+and shows x86 rows. Hiewbie shows the instructions in the syntax of TI, as in
+`MOV.B @R5+,R15` and `CALL #0C000h`; it is not checked against TI's user's guide
+SLAU208, which was not at hand. The title shows `MSP4`, the first four characters
+of the decoder's id. The rows, colors and keys are those of the
+[`mos6502` plugin](#dec-18). Without the plugin nothing changes.
+[`code_of_an_msp430_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
