@@ -231,6 +231,19 @@ pub struct MapNote {
     pub name: String,
 }
 
+/// `C <profile>|-`: the processor of the code in the file.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MapCpu {
+    /// Without a `C` record the decoder of the `code=` line uses its default.
+    #[default]
+    Default,
+    /// The `cpu=` line of that decoder, `<plugin>.<decoder>.<profile>`.
+    Profile(ContributedName),
+    /// `-`: the file has code of another decoder, so the `code=` line does not
+    /// apply to it.
+    Other,
+}
+
 /// A checked reply of one map call.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AddressMap {
@@ -243,6 +256,7 @@ pub struct AddressMap {
     pub vectors: Vec<MapVector>,
     /// Sorted by file offset, without overlap.
     pub notes: Vec<MapNote>,
+    pub cpu: MapCpu,
 }
 
 /// Where an address leads.
@@ -475,7 +489,8 @@ pub trait AddressMaps: Send + Sync {
     /// The address spaces of the loaded plugins.
     fn spaces(&self) -> &[ContributedAddressSpace];
 
-    /// Run one call. The caller checks the result with [`check_map`].
+    /// Run one call. The caller checks the result with [`check_map`]. A map
+    /// without ranges says that the plugin cannot map the document.
     fn map(
         &self,
         request: &MapRequest<'_>,
@@ -578,6 +593,14 @@ pub fn check_map(request: &MapRequest<'_>, map: &AddressMap) -> Result<(), &'sta
             != slot.banks
         {
             return Err("a slot does not have a B record for each of its banks");
+        }
+    }
+    match (map.cpu, space.code) {
+        (MapCpu::Default, _) | (MapCpu::Other, Some(_)) => {}
+        (MapCpu::Profile(profile), Some(decoder)) if profile.is_profile_of(decoder) => {}
+        (_, None) => return Err("a C record needs a code= line"),
+        (MapCpu::Profile(_), Some(_)) => {
+            return Err("a C record names a processor of another decoder than the code= line");
         }
     }
     let mut after: Option<u64> = None;

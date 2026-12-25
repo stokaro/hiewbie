@@ -16,7 +16,7 @@ export const manifest = {
   version: { value: 'numbers with dots', does: 'Your own version of the plugin.' },
   input: { value: '`block`, `window`, `document` or `request`', does: 'What the plugin gets: the marked block of up to 64 KiB, 64 KiB from the cursor, access to the whole file, or a request of another plugin. For a larger block use `document`.' },
   provides: { value: '`name:version`', does: 'Offers a service to other plugins. Needs `input=request`.', more: `${abi}#services` },
-  format: { value: '`offset:bytes` in hexadecimal', does: 'F8 opens the plugin for files with these bytes. With `pixels@1` the bytes choose the view of a file, and F8 never opens the plugin.', more: `${abi}#format-signatures` },
+  format: { value: '`offset:bytes` in hexadecimal, `??` for any byte', does: 'F8 opens the plugin for files with these bytes. With `pixels@1` the bytes choose the view of a file, and F8 never opens the plugin.', more: `${abi}#format-signatures` },
   contributes: { value: '`decoder@2`, `assembler@1`, `address-map@2`, `format-view@2`, `pixels@1`', does: 'Adds an instruction set, its assembler, a map of addresses, the screens of F8 or a grid of pixels. Every such line needs interface 2. All but the decoder and the assembler also need `input=document`.', more: points },
   decoder: { value: 'name and properties of the instruction set', does: 'Describes an instruction set of `contributes=decoder@1` or `decoder@2`.', more: `${points}#decoder` },
   cpu: { value: 'name of a processor', does: 'A processor that the user can choose for the instruction set.', more: `${points}#decoder` },

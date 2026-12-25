@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::address_map::{
-    AddressMap, AddressMaps, ContributedAddressSpace, DocumentReader, MapChoice, MapRange,
+    AddressMap, AddressMaps, ContributedAddressSpace, DocumentReader, MapChoice, MapCpu, MapRange,
     MapRequest, RangeAccess,
 };
 use crate::assembly::AssemblyError;
@@ -645,6 +645,7 @@ impl Banks {
             signatures: vec![Signature {
                 offset: FileOffset::new(0),
                 bytes: vec![0, 0],
+                any: 0,
             }],
             code: None,
             label: None,
@@ -681,6 +682,7 @@ impl AddressMaps for Banks {
             mirrors: Vec::new(),
             vectors: Vec::new(),
             notes: Vec::new(),
+            cpu: MapCpu::Default,
         })
     }
 }

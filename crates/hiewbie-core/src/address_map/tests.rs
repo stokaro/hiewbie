@@ -67,6 +67,7 @@ fn toy() -> AddressMap {
             },
         ],
         notes: Vec::new(),
+        cpu: MapCpu::Default,
     }
 }
 
@@ -80,6 +81,34 @@ fn check(map: &AddressMap, banks: &BankSelection) -> Result<(), &'static str> {
         },
         map,
     )
+}
+
+#[test]
+fn the_processor_of_a_map_belongs_to_its_decoder() {
+    let decoder = |name| ContributedName::parse_architecture(name).unwrap();
+    let profile = |name| MapCpu::Profile(ContributedName::parse_profile(name).unwrap());
+    let own = Some(decoder("banked-map.6502"));
+    let without = Err("a C record needs a code= line");
+    let foreign = Err("a C record names a processor of another decoder than the code= line");
+    for (code, cpu, expected) in [
+        (None, MapCpu::Default, Ok(())),
+        (own, MapCpu::Default, Ok(())),
+        (own, MapCpu::Other, Ok(())),
+        (own, profile("banked-map.6502.nmos"), Ok(())),
+        (own, profile("banked-map.z80.nmos"), foreign),
+        (own, profile("other.6502.nmos"), foreign),
+        (None, MapCpu::Other, without),
+        (None, profile("banked-map.6502.nmos"), without),
+    ] {
+        let space = ContributedAddressSpace { code, ..space(16) };
+        let request = MapRequest {
+            space: &space,
+            document_len: 0x3010,
+            banks: &BankSelection::default(),
+        };
+        let map = AddressMap { cpu, ..toy() };
+        assert_eq!(check_map(&request, &map), expected, "{code:?} {cpu:?}");
+    }
 }
 
 #[test]

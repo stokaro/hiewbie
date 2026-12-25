@@ -6258,6 +6258,8 @@ impl<S: ByteSource> Session<S> {
     }
 
     fn byte_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
+        // The address map of an extension that was just loaded, or of an edited file.
+        self.editor.refresh_analysis();
         let width = self.bytes_per_row();
         self.top = self.first_hex_offset(width);
         let address_width = self.hex_address_width();
@@ -6608,6 +6610,11 @@ mod avr_images;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/gameboy_images.rs"]
 mod gameboy_images;
+
+#[cfg(test)]
+#[path = "../../../tests/fixtures/esp_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod esp_images;
 
 #[cfg(test)]
 #[path = "../../../tests/fixtures/gba_images.rs"]
@@ -7159,6 +7166,65 @@ mod tests {
         assert!(!frame.request_failed, "{}", frame.status);
         assert_eq!(frame.cursor, "00000000000000C0");
         assert!(goto(&mut session, ".8000000").request_failed);
+    }
+
+    #[test]
+    fn browser_opens_an_esp_image_at_its_entry_point() {
+        use super::esp_images as images;
+        const XTENSA: &[u8] = include_bytes!("../../../plugins/xtensa/xtensa.hxe");
+        let mut session = Session::new(MemorySource::new(images::esp32()));
+        let named = |session: &mut Session<MemorySource>, id: &str, arguments: &str| {
+            let json = format!(r#"{{"action":"named","id":"{id}","arguments":{{{arguments}}}}}"#);
+            request(session, &json);
+            session.frame()
+        };
+        let choose = ("analysis.set-architecture", r#""mode":"xtensa.xtensa""#);
+        assert!(named(&mut session, choose.0, choose.1).request_failed);
+        session.register_extension(XTENSA);
+        // The first frame behind the load has the addresses.
+        let rows = decode_rows(&session.frame());
+        assert!(rows[2].contains(" 3FFB0000` 05 00 00 00"), "{rows:#?}");
+
+        // The header gives the entry point and the chip, and the segments the
+        // addresses.
+        let frame = named(&mut session, "navigate.entry", "");
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert_eq!(frame.cursor, "0000000000000038");
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        assert_eq!(frame.profile, "xtensa.xtensa xtensa.xtensa.esp32");
+        let rows = decode_rows(&frame);
+        for (row, expected) in [
+            ".40080008: 364100 entry a1,32",
+            ".4008000B: 21FDFF l32r a2,0x40080000 --↑1",
+            ".4008000E: 3802 l32i.n a3,a2,0",
+            ".40080010: A50100 call8 .04008002C --↓2",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            assert!(rows[row].ends_with(expected), "{expected}: {rows:#?}");
+        }
+
+        // The call, the literal and the ways back.
+        for (index, target) in [(2, images::LOCAL_OFFSET), (1, images::LITERAL_OFFSET)] {
+            let follow = format!(r#""index":{index}"#);
+            let frame = named(&mut session, "navigate.follow-branch", &follow);
+            assert!(!frame.request_failed, "{}", frame.status);
+            assert_eq!(frame.cursor, format!("{target:016X}"));
+            let frame = named(&mut session, "navigate.return-branch", "");
+            assert_eq!(frame.cursor, "0000000000000038", "{}", frame.status);
+        }
+
+        // Another chip lacks the registers' window.
+        let cpu = r#""profile":"xtensa.xtensa.esp8266""#;
+        let frame = named(&mut session, "analysis.set-cpu-profile", cpu);
+        assert!(!frame.request_failed, "{}", frame.status);
+        let rows = decode_rows(&frame);
+        assert!(
+            rows[0].ends_with("#UNK ; Windowed Register Option"),
+            "{rows:#?}"
+        );
     }
 
     #[test]

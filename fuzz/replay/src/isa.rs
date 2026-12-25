@@ -49,6 +49,8 @@ mod sparc;
 mod superh;
 #[path = "../../../plugins/w65816/src/decode.rs"]
 mod w65816;
+#[path = "../../../plugins/xtensa/src/decode.rs"]
+mod xtensa;
 #[path = "../../../plugins/z80/src/decode.rs"]
 mod z80;
 
@@ -60,7 +62,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 30] = [
+const DECODERS: [Decoder; 31] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -244,6 +246,12 @@ const DECODERS: [Decoder; 30] = [
         profile: avr::profile,
         longest: 4,
         profiles: 2,
+    },
+    Decoder {
+        decode: xtensa::decode,
+        profile: xtensa::profile,
+        longest: 4,
+        profiles: 4,
     },
 ];
 
