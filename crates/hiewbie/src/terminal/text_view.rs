@@ -7,7 +7,7 @@ use hiewbie_core::encoding::{self, DecodeStatus};
 use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::{
     ByteSource, Command, Document, DocumentRevision, Editor, Error, FileOffset, MAX_READ_BYTES,
-    ViewMode,
+    RowKey, ViewMode,
 };
 use ratatui::Frame;
 use ratatui::buffer::CellWidth;
@@ -109,6 +109,21 @@ pub(crate) fn move_text_rows<S: ByteSource>(
     let next = text.layout(options).move_rows(document, origin, rows)?;
     editor.place_text_row(FileOffset::new(next));
     Ok(())
+}
+
+/// The start of the line that Text selects for a byte of another view, for
+/// the same window as [`move_text_rows`].
+pub(crate) fn text_row_start<S: ByteSource>(
+    editor: &mut Editor<S>,
+    at: FileOffset,
+) -> Result<FileOffset, Error> {
+    let text = TextView::default();
+    let document = editor.document_mut();
+    let automatic = text.encoding.uses_automatic_detection();
+    let options = TextOptions::sample(document, automatic)?;
+    text.layout(options)
+        .goto_context(document, at.get(), None)
+        .map(FileOffset::new)
 }
 
 impl TextOptions {
@@ -1184,22 +1199,15 @@ impl<S: ByteSource> Ui<S> {
         let options = self.text_options();
         let layout = self.text.layout(options);
         let document = self.editor.document_mut();
-        let result = layout
-            .goto_context(document, entry.get(), None)
-            .and_then(|origin| {
-                if origin == self.editor.cursor().get() {
-                    return Ok(());
-                }
-                let position = if origin != 0 && origin == self.editor.document().len() {
-                    Command::GotoTextEof
-                } else {
-                    Command::Goto(FileOffset::new(origin))
-                };
-                self.editor.dispatch(position).map(|_| ())
-            });
+        let result = layout.goto_context(document, entry.get(), None);
         self.text.placed = None;
         match result {
-            Ok(_) => self.mode_viewports.set_text_entry(entry),
+            Ok(origin) => {
+                // The change of the view implies this movement, so it is no
+                // step of a recording.
+                self.editor.place_text_row(FileOffset::new(origin));
+                self.mode_viewports.set_text_entry(entry);
+            }
             Err(error) => self.notice_view_error(format!("Cannot read Text line: {error}")),
         }
     }
@@ -1438,21 +1446,27 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Home if !options.wrap => *column = 0,
             KeyCode::End if !options.wrap => *column = last_column,
             KeyCode::Left | KeyCode::Right | KeyCode::Home | KeyCode::End => {}
-            KeyCode::Up => return Some(self.dispatch(Command::MoveTextRows(-1))),
-            KeyCode::Down => return Some(self.dispatch(Command::MoveTextRows(1))),
-            KeyCode::PageUp | KeyCode::PageDown => {
-                let rows = self.visible_rows as i64;
-                return Some(
-                    self.dispatch(Command::MoveTextRows(if code == KeyCode::PageUp {
-                        -rows
-                    } else {
-                        rows
-                    })),
-                );
-            }
             _ => return None,
         }
         Some(UiAction::Continue)
+    }
+
+    pub(super) fn text_row_key(&mut self, key: RowKey) -> Result<(), Error> {
+        let rows = match key {
+            RowKey::Up => -1,
+            RowKey::Down => 1,
+            RowKey::PageUp => -(self.visible_rows as i64),
+            RowKey::PageDown => self.visible_rows as i64,
+            RowKey::FirstRow | RowKey::LastRow => {
+                self.text_key(if key == RowKey::FirstRow {
+                    KeyCode::Home
+                } else {
+                    KeyCode::End
+                });
+                return Ok(());
+            }
+        };
+        self.dispatch_checked(Command::MoveTextRows(rows)).map(drop)
     }
 
     pub(super) fn text_line_feed_key(&mut self, mut selected: LineFeed, key: KeyEvent) {
@@ -1502,17 +1516,14 @@ impl<S: ByteSource> Ui<S> {
     }
 
     /// Complete [`Command::MoveTextRows`] with the rows of this window.
-    pub(super) fn move_text_rows(&mut self, rows: i64) {
+    pub(super) fn move_text_rows(&mut self, rows: i64) -> Result<(), Error> {
         let options = self.text_options();
         let layout = self.text.layout(options);
         let origin = self.text.top(self.editor.cursor().get());
-        match layout.move_rows(self.editor.document_mut(), origin, rows) {
-            Ok(next) => {
-                self.text.placed = None;
-                self.editor.place_text_row(FileOffset::new(next));
-            }
-            Err(error) => self.notice(format!("Read failed: {error}")),
-        }
+        let next = layout.move_rows(self.editor.document_mut(), origin, rows)?;
+        self.text.placed = None;
+        self.editor.place_text_row(FileOffset::new(next));
+        Ok(())
     }
 
     fn apply_text_position(&mut self, offset: Result<u64, Error>) -> UiAction {

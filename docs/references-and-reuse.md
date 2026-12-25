@@ -217,6 +217,10 @@ frequency lists were counted in code that LLVM compiled. The
 contain no library or startup code. The Debian packages and the macOS files
 that measured the rules are not part of the repository.
 
+[`decode_pages/random.bin`](../tests/fixtures/decode_pages/random.bin) checks the
+pages of Decode against HIEW 8.63. It holds the first 600h bytes that Python's
+`random.Random(1479).randrange(256)` gives.
+
 ## Dependency research references
 
 Dependencies must be evaluated at a pinned revision before inclusion. A Rust

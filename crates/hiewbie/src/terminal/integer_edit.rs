@@ -29,6 +29,7 @@ enum Draft {
 pub(super) struct IntegerPanel {
     kind: IntegerEditor,
     target: IntegerTarget,
+    original: u64,
     draft: Draft,
     cursor: usize,
     error: Option<String>,
@@ -65,6 +66,7 @@ impl IntegerPanel {
             )))
         };
         Self {
+            original: value,
             kind,
             target,
             draft,
@@ -335,29 +337,26 @@ impl<S: ByteSource> Ui<S> {
                 Draft::Value(field) => input.target.width.parse(&field.text()),
             };
             let low = self.hex_caret_on_low_digit();
+            // The same value cannot consume a separate insert draft.
+            let draft = self.editor.is_inserting() && self.pending_nibble.is_some();
+            let IntegerTarget { width, order, .. } = input.target;
             let result = value.and_then(|value| {
-                self.dispatch_checked(Command::WriteInteger {
-                    target: input.target,
+                if draft && value == input.original {
+                    return Ok(false);
+                }
+                // The panel stays at the cursor, and the caret goes behind the
+                // value.
+                self.dispatch_checked(Command::PutInteger {
+                    width,
+                    order,
                     value,
                 })
+                .map(|_| true)
             });
             match result {
-                Ok(_) => {
-                    // Only accepting a panel advances the Hex caret. A direct
-                    // write-integer command has an independent explicit target.
-                    // A no-op overwrite cannot consume a separate insert draft.
-                    if !(self.editor.is_inserting() && self.pending_nibble.is_some()) {
-                        let end = input
-                            .target
-                            .offset
-                            .get()
-                            .saturating_add(input.target.width.bytes() as u64);
+                Ok(written) => {
+                    if written {
                         self.clear_hex_entry();
-                        self.dispatch(if end == self.editor.document().len() {
-                            Command::GotoHexEof
-                        } else {
-                            Command::Goto(hiewbie_core::FileOffset::new(end))
-                        });
                         self.pointed_low_nibble = low && !self.editor.is_inserting();
                     }
                     if let Draft::Value(field) = &input.draft

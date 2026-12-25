@@ -63,12 +63,14 @@ and again until you press <kbd>Esc</kbd>. The changes stay in the edit, so look 
 
 `hiewbie --macro FILE INPUT` plays such a file when it opens the input, and `hiewbie --replay-commands FILE INPUT`
 does it without a screen and prints the result. Both start where the recording started and only play in a file with the
-same length and the same bytes there. The program cannot read macro files of HIEW.
+same length and the same bytes there. They refuse a macro that you began to record in an edit, because it needs that
+edit. Play it from a slot. The program cannot read macro files of HIEW.
 
 ## What a macro repeats
 
-- Movement keys, from the cursor: rows, pages, the start and the end of a row, instructions.
-- Changes of bytes, fills and copies of a block.
+- Movement keys, from the cursor: rows, pages, the start and the end of a row, instructions. A page is a page of the
+  window where the slot plays.
+- Changes of bytes and of integers, fills and copies of a block.
 - <kbd>F5</kbd>, <kbd>Ctrl+Home</kbd> and <kbd>Ctrl+End</kbd>, with their address.
 
 A macro cannot hold a search in the bytes. If you make one, the program says so when you stop the recording, and there

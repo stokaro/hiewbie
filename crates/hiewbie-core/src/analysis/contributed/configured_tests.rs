@@ -308,3 +308,64 @@ fn a_plugin_that_loads_again_reads_the_file_again() {
     );
     assert!(fresh.decoder_setup(name()).is_none());
 }
+
+#[test]
+fn a_macro_does_not_edit_without_the_file_of_its_decoder() {
+    // #1484: the rows had another size, and the edit went to other bytes.
+    use crate::{CommandScript, PlaybackStart, ScriptPlayback};
+
+    let decoders = Words::new("W");
+    let unconfigured = || {
+        let mut editor = Editor::new(Document::new(MemorySource::new(FILE.to_vec())), false);
+        editor.set_decoders(Some(decoders.clone()));
+        editor.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
+        editor
+    };
+    let needs = "The decoder toy.words needs a file";
+
+    // The file is no command, so a recording cannot hold it.
+    let mut writer = unconfigured();
+    writer.begin_recording().unwrap();
+    writer.configure_decoder(name(), b"3 Three").unwrap();
+    let error = writer.finish_recording().unwrap_err();
+    assert!(error.contains("no portable command"), "{error}");
+
+    // A recording that starts with such a decoder plays from a slot, when the
+    // decoder has a file there too.
+    let mut writer = editor(&decoders);
+    writer.begin_recording().unwrap();
+    writer.dispatch(Command::MoveCode(1)).unwrap();
+    let script = writer.finish_recording().unwrap();
+    let encoded = serde_json::to_vec(&script).unwrap();
+    let script = CommandScript::decode(&encoded).unwrap();
+    let mut reader = unconfigured();
+    let error = script
+        .start_commands(&mut reader, PlaybackStart::default())
+        .unwrap_err();
+    assert!(error.contains("a decoder that needs a file"), "{error}");
+    reader.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let words = Some(DecodeMode::Contributed(name()));
+    reader.dispatch(Command::SetDecodeMode(words)).unwrap();
+    let error = script
+        .start_commands(&mut reader, PlaybackStart::Current)
+        .unwrap_err();
+    assert!(error.contains(needs), "{error}");
+    reader.configure_decoder(name(), b"3 Three").unwrap();
+    let slot = script.start_commands(&mut reader, PlaybackStart::Current);
+    assert_eq!(slot.unwrap(), []);
+
+    // The choice of the decoder inside a macro stops it.
+    let mut writer = editor(&decoders);
+    writer
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+        .unwrap();
+    writer.begin_recording().unwrap();
+    writer.dispatch(Command::SetDecodeMode(words)).unwrap();
+    writer.dispatch(Command::BeginEdit).unwrap();
+    let script = writer.finish_recording().unwrap();
+    let mut playback = ScriptPlayback::new(script.prepare().unwrap());
+    let Err(error) = playback.step(&mut unconfigured()) else {
+        panic!("the decoder has no file");
+    };
+    assert!(error.contains(needs), "{error}");
+}

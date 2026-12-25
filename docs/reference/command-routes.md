@@ -69,6 +69,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `edit.discard` | — | editor |
 | `edit.insert-fill` | — | editor |
 | `edit.nop-instruction` | Alt+F2 | editor |
+| `edit.put-integer` | — | editor |
 | `edit.redo` | — | editor |
 | `edit.replay-assembly` | — | editor |
 | `edit.restore-byte` | F3 | editor |
@@ -106,6 +107,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `navigate.row-end` | — | editor |
 | `navigate.row-start` | — | editor |
 | `navigate.rows` | — | editor |
+| `navigate.screen` | — | editor |
 | `navigate.string` | — | editor |
 | `navigate.structure-decode` | — | editor |
 | `navigate.structure-hex` | — | editor |

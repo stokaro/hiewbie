@@ -1005,21 +1005,78 @@ fn press(ui: &mut Ui<MemorySource>, codes: &[KeyCode]) {
     }
 }
 
+/// Play a recording from its own start on a file with these bytes, without a
+/// window. The result is the document, the view and the cursor.
+fn headless(script: &CommandScript, source: &[u8]) -> (Vec<u8>, ViewMode, u64) {
+    let directory = tempfile::tempdir().unwrap();
+    let (macro_path, input) = (
+        directory.path().join("m.json"),
+        directory.path().join("input.bin"),
+    );
+    std::fs::write(&macro_path, serde_json::to_vec(script).unwrap()).unwrap();
+    std::fs::write(&input, source).unwrap();
+    let mut editor = crate::command_output::replay_editor(
+        &macro_path,
+        &input,
+        PlaybackStart::default(),
+        &mut Vec::new(),
+    )
+    .unwrap();
+    let mut document = vec![0; editor.document().len() as usize];
+    editor
+        .document_mut()
+        .read_at(FileOffset::new(0), &mut document)
+        .unwrap();
+    (document, editor.mode(), editor.cursor().get())
+}
+
+fn state(ui: &mut Ui<MemorySource>) -> (Vec<u8>, ViewMode, u64) {
+    (bytes(ui), ui.editor.mode(), ui.editor.cursor().get())
+}
+
+/// Record the keys, and return the recording with the state after it.
+fn recorded(
+    ui: &mut Ui<MemorySource>,
+    keys: &[KeyCode],
+) -> (Option<CommandScript>, (Vec<u8>, ViewMode, u64)) {
+    control(ui, KeyCode::Char('.'));
+    press(ui, keys);
+    control(ui, KeyCode::Char('.'));
+    // `finish` does not wait for the delay of slot 0.
+    ui.macros.set_delay(0, 0);
+    let state = state(ui);
+    (ui.macros.get(0).script.clone(), state)
+}
+
+/// Like the main loop, which draws the screen before each command.
+fn finish_on_screen(ui: &mut Ui<MemorySource>) {
+    screen(ui, 80, 25);
+    while ui.macro_replay.is_some() {
+        ui.advance_macro();
+        screen(ui, 80, 25);
+    }
+}
+
 #[test]
 fn a_recorded_movement_is_the_same_from_another_place() {
-    use KeyCode::{Down, End, F, Home, Left, PageDown, PageUp, Right, Up};
+    use KeyCode::{Down, End, Esc, F, Home, Left, PageDown, PageUp, Right, Up};
     let digit = KeyCode::Char('4');
     let view: &[&[KeyCode]] = &[
         &[Up],
         &[Down],
+        &[Home],
         &[Down, Down, Home],
         &[End],
         &[PageUp],
+        &[PageUp, PageUp],
         &[PageDown],
+        &[PageDown, PageUp],
         &[Down, Down, Right, End],
     ];
     let edit: &[&[KeyCode]] = &[
+        &[Home, F(3), digit, digit],
         &[F(3), Up],
+        &[F(3), Up, digit, digit],
         &[F(3), Down],
         &[F(3), Home],
         &[F(3), End],
@@ -1039,16 +1096,14 @@ fn a_recorded_movement_is_the_same_from_another_place() {
         let edit = if mode == ViewMode::Text { &[] } else { edit };
         for keys in view.iter().chain(edit) {
             let mut writer = opened_at(&source, mode, 0x50a);
-            control(&mut writer, KeyCode::Char('.'));
-            press(&mut writer, keys);
-            control(&mut writer, KeyCode::Char('.'));
-            let steps = writer.macros.get(0).script.clone();
+            let (steps, end) = recorded(&mut writer, keys);
             if writer.editor.is_editing() {
                 key(&mut writer, KeyCode::Esc);
             }
             let Some(steps) = steps else {
-                // End of Text moves only the window to the side.
-                assert_eq!((mode, *keys), (ViewMode::Text, &[End][..]));
+                // Home and End of Text move only the window to the side.
+                assert_eq!(mode, ViewMode::Text);
+                assert!(matches!(*keys, [Home] | [End]), "{keys:?}");
                 continue;
             };
             assert!(
@@ -1059,21 +1114,158 @@ fn a_recorded_movement_is_the_same_from_another_place() {
                     .all(|step| !matches!(step, Command::Goto(_))),
                 "{mode:?} {keys:?}"
             );
-            // `finish` does not wait for the delay of slot 0.
-            writer.macros.set_delay(0, 0);
-            go(&mut writer, 0xb0e);
-            writer.play_slot(0).unwrap();
-            finish(&mut writer);
+            assert_eq!(headless(&steps, &source), end, "{mode:?} {keys:?}");
+            // The recording started in the middle of the screen.
+            for row in [&[][..], &[Down; 5], &[Up; 7]] {
+                // A target on the screen would not move the window.
+                go(&mut writer, 0);
+                go(&mut writer, 0xb0e);
+                press(&mut writer, row);
+                writer.play_slot(0).unwrap();
+                finish_on_screen(&mut writer);
 
-            let mut hand = opened_at(&source, mode, 0xb0e);
+                let mut hand = opened_at(&source, mode, 0xb0e);
+                press(&mut hand, row);
+                press(&mut hand, keys);
+                assert_eq!(
+                    state(&mut writer),
+                    state(&mut hand),
+                    "{mode:?} {keys:?} after {row:?}"
+                );
+                assert_eq!(writer.top, hand.top, "{mode:?} {keys:?} after {row:?}");
+                assert_ne!(hand.editor.cursor(), FileOffset::new(0), "{keys:?}");
+                assert_eq!(writer.editor.is_editing(), hand.editor.is_editing());
+                if writer.editor.is_editing() {
+                    key(&mut writer, Esc);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_page_key_turns_the_page_from_every_row() {
+    // #1479: the recorded key was in the middle of the screen, so its cursor
+    // moved by 11 rows only.
+    let source = [0x33; 0x4000];
+    let mut ui = opened_at(&source, ViewMode::Hex, 0x2005);
+    press(&mut ui, &[KeyCode::Up; 11]);
+    assert_eq!(ui.editor.cursor().get(), 0x1f55);
+    let (steps, (_, _, cursor)) = recorded(&mut ui, &[KeyCode::PageDown]);
+    assert_eq!(cursor, 0x2015);
+    assert_eq!(headless(&steps.unwrap(), &source).2, 0x2015);
+    for expected in [0x2185, 0x22f5] {
+        ui.play_slot(0).unwrap();
+        finish_on_screen(&mut ui);
+        assert_eq!(ui.editor.cursor().get(), expected);
+    }
+}
+
+#[test]
+fn a_key_without_a_row_to_go_to_is_recorded() {
+    let source = [0x33; 0x400];
+    let digits = [KeyCode::F(3), KeyCode::Char('4'), KeyCode::Char('1')];
+    for (start, row, after) in [(0x3f0, KeyCode::Down, 0x120), (0, KeyCode::Up, 0x100)] {
+        let mut ui = opened_at(&source, ViewMode::Hex, start);
+        let keys = [&digits[..], &[row, KeyCode::Home]].concat();
+        let (steps, end) = recorded(&mut ui, &keys);
+        assert_eq!(headless(&steps.unwrap(), &source), end);
+        key(&mut ui, KeyCode::Esc);
+        go(&mut ui, 0x110);
+        ui.play_slot(0).unwrap();
+        finish_on_screen(&mut ui);
+        assert_eq!(bytes(&mut ui)[0x110], 0x41);
+        assert_eq!(ui.editor.cursor().get(), after);
+    }
+}
+
+/// Bytes of UTF-16LE lines, with a word at each even offset.
+fn wide_text() -> Vec<u8> {
+    "wide text 0123456789\r\n"
+        .repeat(100)
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}
+
+#[test]
+fn a_recording_adds_no_offset_that_no_key_asked_for() {
+    // #1498: each of these recordings had an offset, so the steps after it
+    // changed bytes at the place of the recording.
+    use KeyCode::{Char, Down, Enter, Esc, F, Right, Tab};
+    let lines = b"twenty byte line 01\n".repeat(400);
+    let cases = [
+        (
+            "the panel of a byte",
+            vec![0x33; 0x1000],
+            0x100,
+            0x800,
+            &[F(3), F(4), Char('1'), Enter, Down, Char('4'), Char('4')][..],
+        ),
+        (
+            "a change to Text",
+            lines.clone(),
+            0x205,
+            0x1005,
+            &[Enter, Enter, Down, Enter, F(3), Char('4'), Char('1')],
+        ),
+        (
+            "Esc in an edit",
+            lines,
+            0x205,
+            0x1005,
+            &[
+                F(3),
+                Char('4'),
+                Char('1'),
+                Esc,
+                Down,
+                F(3),
+                Char('4'),
+                Char('2'),
+            ],
+        ),
+        (
+            "the character column of words",
+            wide_text(),
+            0x104,
+            0x400,
+            &[F(3), Tab, Char('x'), Right, Char('y')],
+        ),
+    ];
+    for (name, source, start, again, keys) in cases {
+        let open = |cursor| {
+            let mut ui = ui(&source);
+            if name.contains("words") {
+                // The first row of the table window is Unicode OEM/Even.
+                ui.key(KeyEvent::new(F(8), KeyModifiers::ALT));
+                press(&mut ui, &[Down, Enter]);
+            }
+            screen(&mut ui, 80, 25);
+            go(&mut ui, cursor);
+            ui
+        };
+        let mut ui = open(start);
+        let (steps, end) = recorded(&mut ui, keys);
+        let steps = steps.unwrap();
+        let commands = steps.prepare().unwrap();
+        assert!(
+            commands
+                .iter()
+                .all(|step| !matches!(step, Command::Goto(_) | Command::WriteInteger { .. })),
+            "{name}: {commands:?}"
+        );
+        assert_ne!(end.0, source, "{name}");
+        assert_eq!(headless(&steps, &source), end, "{name}");
+        key(&mut ui, Esc);
+        for cursor in [again, again + 0x20] {
+            go(&mut ui, cursor);
+            ui.play_slot(0).unwrap();
+            finish_on_screen(&mut ui);
+            let mut hand = open(cursor);
             press(&mut hand, keys);
-            assert_eq!(
-                writer.editor.cursor(),
-                hand.editor.cursor(),
-                "{mode:?} {keys:?}"
-            );
-            assert_ne!(hand.editor.cursor(), FileOffset::new(0), "{keys:?}");
-            assert_eq!(writer.editor.is_editing(), hand.editor.is_editing());
+            assert_eq!(state(&mut ui), state(&mut hand), "{name} at {cursor:x}");
+            key(&mut ui, Esc);
         }
     }
 }
@@ -1147,4 +1339,132 @@ fn a_loop_changes_the_next_row_in_each_pass() {
     let changed: Vec<_> = (0..source.len()).filter(|&at| source[at] == 0x41).collect();
     // The last row has no row below it, so the macro stays there.
     assert_eq!(changed, (0x100..0x400).step_by(16).collect::<Vec<_>>());
+}
+
+#[test]
+fn page_up_in_decode_shows_the_page_above_the_window_like_hiew() {
+    // #1554. Registered HIEW 8.63 at 80x25 gives these first rows and cursors
+    // from every row of the screen.
+    let code = [0x55, 0x8b, 0xec, 0xb8, 1, 2, 3, 4, 0x5d, 0xc3].repeat(400);
+    let random = include_bytes!("../../../../tests/fixtures/decode_pages/random.bin");
+    for (source, top, pages) in [
+        (
+            &code[..],
+            0x4f7,
+            [(0x4d1, 0x4f6), (0x4ac, 0x4cf), (0x486, 0x4a9)],
+        ),
+        (
+            &random[..],
+            0x4ef,
+            [(0x4b8, 0x4ec), (0x480, 0x4b4), (0x450, 0x47e)],
+        ),
+    ] {
+        for row in [&[][..], &[KeyCode::Up; 4], &[KeyCode::Down; 9]] {
+            let mut ui = ui(source);
+            ui.dispatch(Command::SetMode(ViewMode::Code));
+            ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_16)));
+            screen(&mut ui, 80, 25);
+            press(
+                &mut ui,
+                &[
+                    KeyCode::F(5),
+                    KeyCode::Char('5'),
+                    KeyCode::Char('0'),
+                    KeyCode::Char('A'),
+                    KeyCode::Enter,
+                ],
+            );
+            assert_eq!(ui.top, top);
+            press(&mut ui, row);
+            assert_eq!(ui.top, top, "{row:?} stays on the screen");
+            for page in pages {
+                press(&mut ui, &[KeyCode::PageUp]);
+                assert_eq!((ui.top, ui.editor.cursor().get()), page, "{row:?}");
+            }
+            // Page Down starts with the row after the screen.
+            press(&mut ui, &[KeyCode::PageDown]);
+            assert_eq!((ui.top, ui.editor.cursor().get()), (pages[1].0, pages[1].0));
+        }
+    }
+}
+
+#[test]
+fn a_macro_waits_for_the_second_digit_of_an_inserted_byte() {
+    // #1500: the first digit was lost without a message.
+    let digits = [KeyCode::Char('4'), KeyCode::Char('1')];
+    let mut ui = opened_at(&[0x33; 0x200], ViewMode::Hex, 0x100);
+    key(&mut ui, KeyCode::F(3));
+    let (steps, _) = recorded(&mut ui, &digits);
+    assert_eq!(steps.unwrap().commands.len(), 1);
+    press(&mut ui, &[KeyCode::Insert, KeyCode::Char('7')]);
+    let before = bytes(&mut ui);
+    control(&mut ui, KeyCode::Char('0'));
+    assert!(ui.macro_replay.is_none());
+    assert!(ui.pending_nibble.is_some());
+    assert_eq!(bytes(&mut ui), before);
+    assert!(screen(&mut ui, 80, 25).contains("Finish the current byte before playing a macro"));
+    // The second digit completes the byte, and then the macro plays.
+    key(&mut ui, KeyCode::Char('8'));
+    control(&mut ui, KeyCode::Char('0'));
+    finish(&mut ui);
+    assert_eq!(bytes(&mut ui)[0x100..0x104], [0x41, 0x78, 0x41, 0x33]);
+}
+
+/// A file that stops being readable.
+struct Failing {
+    bytes: MemorySource,
+    fails: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl ByteSource for Failing {
+    fn len(&self) -> u64 {
+        self.bytes.len()
+    }
+
+    fn read_at(&mut self, position: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+        if self.fails.get() {
+            return Err(std::io::Error::other("injected failure"));
+        }
+        self.bytes.read_at(position, out)
+    }
+}
+
+#[test]
+fn a_macro_stops_when_text_cannot_find_the_next_row() {
+    // #1499: the failed movement counted as done, and the next commands
+    // changed a byte of the wrong row.
+    let source = rows_of_text();
+    let steps = script(serde_json::json!([
+        {"id": "navigate.text-rows", "arguments": {"rows": 1}},
+        {"id": "view.set-mode", "arguments": {"mode": "hex"}},
+        {"id": "edit.begin"},
+        {"id": "edit.write-byte", "arguments": {"byte": 0x41}},
+    ]));
+    for broken in [false, true] {
+        let fails = std::rc::Rc::new(std::cell::Cell::new(false));
+        let document = Document::new(Failing {
+            bytes: MemorySource::new(source.clone()),
+            fails: fails.clone(),
+        });
+        let mut ui = Ui::new(Editor::new(document, false), "fixture.bin".into());
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        ui.dispatch(Command::Goto(FileOffset::new(0x500)));
+        let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+        terminal.draw(|frame| ui.render(frame)).unwrap();
+        fails.set(broken);
+        ui.macros.load(0, steps.clone(), String::new());
+        ui.play_slot(0).unwrap();
+        for _ in 0..10 {
+            ui.advance_macro_at(Instant::now() + Duration::from_secs(3600));
+        }
+        assert!(ui.macro_replay.is_none());
+        assert_eq!(ui.editor.document().is_dirty(), !broken);
+        assert_eq!(ui.editor.mode() == ViewMode::Text, broken);
+        if broken {
+            fails.set(false);
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let shown = terminal.backend().to_string();
+            assert!(shown.contains("injected failure"), "{shown}");
+        }
+    }
 }

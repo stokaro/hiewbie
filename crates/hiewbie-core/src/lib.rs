@@ -59,14 +59,14 @@ pub use command::TransformAction;
 pub use command::{
     AnalysisPreparation, ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblyReplay,
     AssemblySpan, BlockImportPlan, COMMAND_SCHEMA_VERSION, COMMANDS, CodeComment, CodeName,
-    CodeNameSource, CodeNames, Command, CommandExecution, CommandInfo, CommandRequest,
+    CodeNameSource, CodeNames, CodePage, Command, CommandExecution, CommandInfo, CommandRequest,
     CommandRequestError, CommandScript, CursorOffsetMenu, CursorOffsetTarget, Editor, Effect,
     EncodedCharacter, ExtensionFindingActions, ExtensionMark, FileLayoutSnapshot, FileName,
     FileNameKind, FileNavigation, FileVisitState, HeaderFieldTarget, IntegerEditor, IntegerTarget,
     IntegerWidth, MAX_SCRIPT_BYTES, NO_REFERENCE_SEARCH, NO_SUCH_NAME, NamedCommandError,
     PausedRecording, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, PlaybackOptions,
-    PlaybackStart, PointerName, PointerNameSource, STALE_NAME, ScriptPlayback, ScriptStep,
-    SearchSeed, ViewControl, ViewMode, command_info, resolve_command,
+    PlaybackStart, PointerName, PointerNameSource, RowKey, STALE_NAME, ScriptPlayback, ScriptStep,
+    SearchSeed, SlotOnly, TextEntry, ViewControl, ViewMode, command_info, resolve_command,
 };
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;

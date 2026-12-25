@@ -4,8 +4,8 @@ use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::listing::{display_address, wide_display_address};
 use hiewbie_core::{
-    BookmarkMark, ByteSource, Command, Editor, FileOffset, MAX_READ_BYTES, ViewControl, ViewMode,
-    hex_row_bytes, hex_row_fits,
+    BookmarkMark, ByteSource, Command, Editor, Error, FileOffset, MAX_READ_BYTES, RowKey,
+    ViewControl, ViewMode, hex_row_bytes, hex_row_fits,
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
@@ -173,7 +173,7 @@ impl<S: ByteSource> Ui<S> {
         (self.top % u64::from(self.row_width().get())) as u8
     }
 
-    pub(super) fn move_hex_row(&mut self, forward: bool) -> UiAction {
+    pub(super) fn move_hex_row(&mut self, forward: bool) -> Result<(), Error> {
         let origin = self.editor.cursor().get();
         let cursor = origin;
         let stride = self.bytes_per_row as u64;
@@ -194,35 +194,41 @@ impl<S: ByteSource> Ui<S> {
         } else {
             cursor.checked_sub(stride)
         };
-        if let Some(target) = target {
-            let low = self.hex_digit_navigation() && self.hex_caret_on_low_digit();
-            // Another row can have the character on the other side of the
-            // pair, so only a movement by whole rows is recorded as rows.
-            self.dispatch(if cursor == origin {
-                Command::MoveRows {
-                    rows: if forward { 1 } else { -1 },
-                    width: self.row_width(),
-                }
-            } else {
-                Command::Move(target.wrapping_sub(origin) as i64)
-            });
-            self.pointed_low_nibble = low;
-        }
-        UiAction::Continue
+        let row = Command::MoveRows {
+            rows: if forward { 1 } else { -1 },
+            width: self.row_width(),
+        };
+        let Some(target) = target else {
+            // There is no row to go to here, but a playback can start at
+            // another place.
+            let recording = self.editor.pause_recording();
+            self.editor.resume_recording(recording, &[row]);
+            return Ok(());
+        };
+        let low = self.hex_digit_navigation() && self.hex_caret_on_low_digit();
+        // Another row can have the character on the other side of the pair, so
+        // only a movement by whole rows is recorded as rows.
+        self.dispatch_checked(if cursor == origin {
+            row
+        } else {
+            Command::Move(target.wrapping_sub(origin) as i64)
+        })?;
+        self.pointed_low_nibble = low;
+        Ok(())
     }
 
-    pub(super) fn hex_row_edge(&mut self, end: bool) -> UiAction {
+    pub(super) fn hex_row_edge(&mut self, end: bool) -> Result<(), Error> {
         let stride = self.bytes_per_row as u64;
         let editing = self.editor.is_editing();
         if !editing && !end && !self.top.is_multiple_of(stride) {
             // Home on a byte-shifted screen restores the normal row grid.
             self.top -= self.top % stride;
             self.hex_unaligned = false;
-            return UiAction::Continue;
+            return Ok(());
         }
         let width = self.row_width();
         let phase = if editing { self.row_phase() } else { 0 };
-        self.dispatch(if end {
+        self.dispatch_checked(if end {
             // In edit mode End can select the blank EOF cell on a short row.
             // A missing high byte on a partial word is only padding (H25-03).
             let padding = self.hex_word_rows(self.bytes_per_row)
@@ -235,15 +241,17 @@ impl<S: ByteSource> Ui<S> {
         } else {
             Command::GotoRowStart { width, phase }
         })
+        .map(drop)
     }
 
-    pub(super) fn page_hex(&mut self, forward: bool) -> UiAction {
+    pub(super) fn page_hex(&mut self, forward: bool) -> Result<(), Error> {
         let length = self.editor.document().len();
-        if self.editor.is_editing()
-            || length == 0
-            || (!forward && length.saturating_sub(self.top) == 1)
-        {
-            return UiAction::Continue;
+        if self.editor.is_editing() || length == 0 {
+            return Ok(());
+        }
+        if !forward && length.saturating_sub(self.top) == 1 {
+            self.record_row_key(RowKey::PageUp, 0, Some(self.row_width()));
+            return Ok(());
         }
 
         let stride = self.bytes_per_row as u64;
@@ -272,14 +280,18 @@ impl<S: ByteSource> Ui<S> {
         };
         self.top = top;
         // The two bytes are in the same column.
-        let rows = (target.abs_diff(cursor) / stride) as i64;
-        if rows == 0 {
-            return UiAction::Continue;
-        }
-        self.dispatch(Command::MoveRows {
+        let rows = (target.abs_diff(cursor) / stride) as i32;
+        self.dispatch_checked(Command::MoveOnScreen {
+            key: if forward {
+                RowKey::PageDown
+            } else {
+                RowKey::PageUp
+            },
             rows: if target < cursor { -rows } else { rows },
-            width: self.row_width(),
+            width: Some(self.row_width()),
+            inside: 0,
         })
+        .map(drop)
     }
 
     pub(super) fn shift_hex_view(&mut self, key: KeyCode) -> UiAction {
@@ -490,7 +502,10 @@ impl<S: ByteSource> Ui<S> {
             Ok(at) if at.get() == self.editor.document().len() => {
                 self.dispatch(Command::GotoHexEof)
             }
-            Ok(at) => self.dispatch(Command::Goto(at)),
+            Ok(at) => {
+                let distance = at.get().wrapping_sub(self.editor.cursor().get());
+                self.dispatch(Command::Move(distance as i64))
+            }
             Err(error) => {
                 self.notice(error.to_string());
                 UiAction::Continue

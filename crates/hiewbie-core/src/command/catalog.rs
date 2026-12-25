@@ -11,7 +11,8 @@ use super::{
     BookmarkCommand, BookmarkViewport, ByteSource, Command, CursorOffsetMenu, CursorOffsetTarget,
     DecodeMode, DisplayBaseRequest, DosAddress, Editor, Effect, EncodedCharacter, Endian, Error,
     FileNavigation, FileOffset, FileRange, HeaderFieldTarget, IntegerEditor, IntegerTarget,
-    IntegerWidth, Operation, SearchSeed, StructureRef, ViewControl, ViewMode, VirtualAddress,
+    IntegerWidth, Operation, RowKey, SearchSeed, StructureRef, ViewControl, ViewMode,
+    VirtualAddress,
 };
 use crate::MAX_BLOCK_PATTERN_BYTES;
 use crate::annotations::{
@@ -585,6 +586,11 @@ choices!(IntegerEditor, "integer-editor", {
     "dword-bits" => IntegerEditor::DwordBits, "dword-value" => IntegerEditor::DwordValue,
     "qword-value" => IntegerEditor::QwordValue,
 });
+choices!(RowKey, "row-key", {
+    "up" => RowKey::Up, "down" => RowKey::Down,
+    "page-up" => RowKey::PageUp, "page-down" => RowKey::PageDown,
+    "first-row" => RowKey::FirstRow, "last-row" => RowKey::LastRow,
+});
 choices!(IntegerWidth, "integer-width", {
     "byte" => IntegerWidth::Byte, "word" => IntegerWidth::Word,
     "dword" => IntegerWidth::Dword, "qword" => IntegerWidth::Qword,
@@ -743,6 +749,8 @@ command_catalog! {
         [editor: IntegerEditor => editor] => Command::OpenIntegerEdit(editor);
     Command::WriteInteger { target, value } => "edit.write-integer", "Overwrite a checked fixed-width integer as one edit", Editor,
         [offset: FileOffset => target.offset, width: IntegerWidth => target.width, order: Endian => target.order, value: u64 => value] => Command::WriteInteger { target: IntegerTarget { offset, width, order }, value };
+    Command::PutInteger { width, order, value } => "edit.put-integer", "Overwrite the fixed-width integer at the cursor as one edit and move behind it", Editor,
+        [width: IntegerWidth => width, order: Endian => order, value: u64 => value] => Command::PutInteger { width, order, value };
     Command::WriteHeaderField { target, value } => "edit.write-header-field", "Apply a revision-bound parsed header value as one pending edit", Editor,
         [index: usize => target.index, offset: FileOffset => target.offset, width: IntegerWidth => target.width, order: Endian => target.order, expected: u64 => target.expected, generation: u64 => target.generation, value: u64 => value] => Command::WriteHeaderField { target: HeaderFieldTarget { index, offset, width, order, expected, generation }, value };
     Command::RestoreByte => "edit.restore-byte", "Restore the source byte under the cursor without moving", Editor,
@@ -815,6 +823,8 @@ command_catalog! {
         [width: NonZeroU8 => width, phase: u8 => phase, eof: bool => eof] => Command::GotoRowEnd { width, phase, eof };
     Command::MoveTextRows(rows) => "navigate.text-rows", "Move by a signed number of rows of the Text view", Editor,
         [rows: i64 => rows] => Command::MoveTextRows(rows);
+    Command::MoveOnScreen { key, rows, width, inside } => "navigate.screen", "Repeat a key that depends on the window: back to the start of the row, then by a signed number of rows of a width in bytes, or of instructions without a width", Editor,
+        [key: RowKey => key, rows: i32 => rows, width: Option<NonZeroU8> => width, inside: u64 => inside] => Command::MoveOnScreen { key, rows, width, inside };
     Command::GotoHexEof => "navigate.hex-eof", "Select the position after the last byte in Hex or Decode edit", Editor,
         [] => Command::GotoHexEof;
     Command::GotoTextEof => "navigate.text-eof", "Select the empty row after the last Text byte", Editor,

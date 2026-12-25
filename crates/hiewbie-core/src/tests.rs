@@ -1033,6 +1033,17 @@ fn every_command() -> Vec<Command> {
             eof: false,
         },
         Command::MoveTextRows(1),
+        Command::MoveOnScreen {
+            key: crate::RowKey::PageUp,
+            rows: -23,
+            width: None,
+            inside: 0,
+        },
+        Command::PutInteger {
+            width: crate::IntegerWidth::Word,
+            order: crate::formats::Endian::Big,
+            value: 0x0102,
+        },
         Command::GotoHexEof,
         Command::GotoTextEof,
         Command::GotoVirtual(crate::formats::VirtualAddress::new(0)),

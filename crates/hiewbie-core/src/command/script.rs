@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::{
-    ByteSource, COMMAND_SCHEMA_VERSION, Command, CommandExecution, CommandRequest, Editor,
-    FileOffset, ViewMode, command_info,
+    ByteSource, COMMAND_SCHEMA_VERSION, Command, CommandExecution, CommandRequest, DecodeMode,
+    Editor, Error, FileOffset, ViewMode, command_info,
 };
 
 pub const MAX_SCRIPT_BYTES: usize = 512 * 1024;
@@ -22,9 +22,13 @@ pub struct CommandScript {
     name: Option<String>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub read_only: bool,
-    /// None for a recording that started in an edit or with a marked block.
+    /// Where the recording started. `slot_only` recordings and scripts
+    /// written by hand have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initial: Option<InitialState>,
+    /// Why no playback can start where the recording did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot_only: Option<SlotOnly>,
     pub commands: Vec<CommandRequest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inspect: Option<ScriptInspection>,
@@ -36,6 +40,35 @@ pub struct CommandScript {
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+/// The state at the start of a recording that commands cannot set up again.
+/// Such a recording plays only from a slot, at the cursor.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SlotOnly {
+    /// An edit with its pending bytes.
+    Edit,
+    /// A block with only its first end marked.
+    OpenBlock,
+    /// A decoder that needs a file from the user.
+    DecoderFile,
+}
+
+impl SlotOnly {
+    fn reason(self) -> &'static str {
+        match self {
+            Self::Edit => {
+                "This recording started in an edit. Load it into a slot and play it there"
+            }
+            Self::OpenBlock => {
+                "This recording started while a block was being marked. Load it into a slot and play it there"
+            }
+            Self::DecoderFile => {
+                "This recording started with a decoder that needs a file. Load it into a slot and play it there"
+            }
+        }
+    }
 }
 
 /// The delay, Loop and FailSr columns of a macro slot.
@@ -155,6 +188,12 @@ impl InitialState {
         if editor.executable().is_some() && editor.show_file_offsets != display_base_active {
             push(Command::ToggleFileOffsets)?;
         }
+        if let Some(block) = editor.block_selection() {
+            push(Command::SelectFileBlock(block.range))?;
+        }
+        if editor.is_inserting() {
+            push(Command::ToggleInsert)?;
+        }
         Ok(Self {
             length: length.to_string(),
             offset: offset.get().to_string(),
@@ -164,9 +203,15 @@ impl InitialState {
         })
     }
 
-    /// Validate the target and return its complete portable initial context.
+    /// Validate the target and return its complete portable initial context,
+    /// with the given mode or offset instead of the recorded one.
     /// No command is applied by this method.
-    pub fn validate<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<Vec<Command>, String> {
+    fn validate<S: ByteSource>(
+        &self,
+        editor: &mut Editor<S>,
+        given_mode: Option<ViewMode>,
+        given_offset: Option<FileOffset>,
+    ) -> Result<Vec<Command>, String> {
         let length: u64 = self
             .length
             .parse()
@@ -179,15 +224,22 @@ impl InitialState {
             return Err("The recording needs an initial view mode".into());
         };
         check_idle(editor)?;
+        // Insert mode has a cell after the last byte.
+        let inserting = self
+            .setup
+            .last()
+            .is_some_and(|request| request.id == Command::ToggleInsert.id());
         if length != editor.document().len()
-            || offset >= length.max(1)
+            || offset.saturating_sub(inserting.into()) >= length.max(1)
             || self.fingerprint != fingerprint(editor, length, offset)?
         {
             return Err(
                 "The input does not match the recorded file length and sampled bytes".into(),
             );
         }
-        let mut commands = Vec::with_capacity(self.setup.len() + 2);
+        let mode = given_mode.unwrap_or(mode);
+        let offset = given_offset.unwrap_or(FileOffset::new(offset));
+        let mut commands = Vec::with_capacity(self.setup.len() + 3);
         let mut previous_rank = None;
         for (index, request) in self.setup.iter().enumerate() {
             let command = request.resolve().map_err(|error| {
@@ -206,6 +258,11 @@ impl InitialState {
                 Command::SetEndian(Some(_)) => 5,
                 Command::SetDisplayBase(_) => 6,
                 Command::ToggleFileOffsets => 7,
+                Command::SelectFileBlock(_) => {
+                    commands.push(Command::SetMode(ViewMode::Hex));
+                    8
+                }
+                Command::ToggleInsert => 9,
                 _ => {
                     return Err(format!(
                         "initial context command {} ({}) is not a setup command",
@@ -222,17 +279,22 @@ impl InitialState {
                 ));
             }
             previous_rank = Some(rank);
-            commands.push(command);
+            if command != Command::ToggleInsert {
+                commands.push(command);
+            }
         }
-        commands.extend([
-            Command::SetMode(mode),
-            Command::Goto(FileOffset::new(offset)),
-        ]);
+        commands.push(Command::SetMode(mode));
+        // A change of the view ends insert mode, and Text inserts only in an
+        // edit.
+        if inserting && mode != ViewMode::Text {
+            commands.push(Command::ToggleInsert);
+        }
+        commands.push(Command::Goto(offset));
         Ok(commands)
     }
 }
 
-/// A recording starts from view mode with nothing pending.
+/// A playback from a recorded start needs a view with nothing pending.
 fn check_idle<S: ByteSource>(editor: &Editor<S>) -> Result<(), String> {
     if editor.is_editing()
         || editor.document().is_dirty()
@@ -278,8 +340,16 @@ impl CommandScript {
         start: PlaybackStart,
     ) -> Result<Vec<Command>, String> {
         let PlaybackStart::Recorded { mode, offset } = start else {
+            if self.slot_only == Some(SlotOnly::DecoderFile)
+                && let Some(mode) = editor.decode_context().mode
+            {
+                editor.check_decoder_file(mode)?;
+            }
             return Ok(Vec::new());
         };
+        if let Some(slot_only) = self.slot_only {
+            return Err(slot_only.reason().into());
+        }
         if let Some(offset) = offset
             && offset.get() >= editor.document().len().max(1)
         {
@@ -292,13 +362,10 @@ impl CommandScript {
                 .chain(offset.map(Command::Goto))
                 .collect());
         };
-        let mut commands = initial.validate(editor)?;
-        // `validate` ends with the recorded mode and offset.
-        for command in commands.iter_mut().rev().take(2) {
-            match command {
-                Command::SetMode(recorded) => *recorded = mode.unwrap_or(*recorded),
-                Command::Goto(recorded) => *recorded = offset.unwrap_or(*recorded),
-                _ => {}
+        let commands = initial.validate(editor, mode, offset)?;
+        for command in &commands {
+            if let Command::SetDecodeMode(Some(mode)) = command {
+                editor.check_decoder_file(*mode)?;
             }
         }
         Ok(commands)
@@ -458,6 +525,11 @@ impl ScriptPlayback {
         };
         self.active = Some(command);
         self.executed += 1;
+        if let Command::SetDecodeMode(Some(mode)) = command {
+            editor
+                .check_decoder_file(mode)
+                .map_err(|error| self.error(error))?;
+        }
         Ok(ScriptStep::Advance(command))
     }
 
@@ -484,6 +556,63 @@ impl ScriptPlayback {
         if editor.block_transfer_position().is_some() {
             editor.cancel_block_transfer();
         }
+    }
+}
+
+/// The byte that Hex or Decode had before a change to Text. Text selects the
+/// start of a line, and without a movement there the other view gets its byte
+/// back. A recording holds only the change of the view, so a playback without
+/// the terminal's window follows its commands with this.
+#[derive(Debug, Default)]
+pub struct TextEntry(Option<(FileOffset, u64)>);
+
+impl TextEntry {
+    /// Complete a command that ran in the view `before`. `row_start` finds the
+    /// line of a byte.
+    pub fn follow<S: ByteSource>(
+        &mut self,
+        editor: &mut Editor<S>,
+        before: (ViewMode, FileOffset),
+        command: Command,
+        row_start: impl FnOnce(&mut Editor<S>, FileOffset) -> Result<FileOffset, Error>,
+    ) -> Result<(), Error> {
+        let (mode, cursor) = before;
+        let generation = editor.document().generation();
+        match (mode, editor.mode()) {
+            (ViewMode::Text, ViewMode::Text) => {
+                let moves = matches!(
+                    command,
+                    Command::Goto(_)
+                        | Command::GotoTextEof
+                        | Command::GotoFileTarget(_)
+                        | Command::Move(_)
+                        | Command::MoveTextRows(_)
+                );
+                if moves || editor.cursor() != cursor {
+                    self.0 = None;
+                }
+            }
+            (ViewMode::Text, _) => {
+                if let Some((entry, unchanged)) = self.0.take()
+                    && unchanged == generation
+                    && !editor.is_editing()
+                {
+                    let entry = if editor.mode() == ViewMode::Hex {
+                        entry
+                    } else {
+                        editor.clamp(entry.get())
+                    };
+                    editor.go_to_cell(entry.get());
+                }
+            }
+            (_, ViewMode::Text) if !editor.is_editing() => {
+                let row = row_start(editor, cursor)?;
+                editor.place_text_row(row);
+                self.0 = Some((cursor, generation));
+            }
+            _ => {}
+        }
+        Ok(())
     }
 }
 
@@ -531,11 +660,10 @@ impl<S: ByteSource> Editor<S> {
         {
             return Err("Finish the search or the block operation before recording".into());
         }
-        // Only a view with nothing pending can be set up again from a file.
-        let initial = if check_idle(self).is_ok() {
-            Some(InitialState::capture(self)?)
-        } else {
-            None
+        let slot_only = self.slot_only();
+        let initial = match slot_only {
+            None => Some(InitialState::capture(self)?),
+            Some(_) => None,
         };
         self.recording = Some(Recording {
             script: CommandScript {
@@ -543,6 +671,7 @@ impl<S: ByteSource> Editor<S> {
                 name: None,
                 read_only: self.is_read_only(),
                 initial,
+                slot_only,
                 commands: Vec::new(),
                 inspect: None,
                 playback: None,
@@ -550,6 +679,37 @@ impl<S: ByteSource> Editor<S> {
             interrupted: None,
         });
         Ok(())
+    }
+
+    fn slot_only(&mut self) -> Option<SlotOnly> {
+        if self.is_editing() || self.document().is_dirty() {
+            return Some(SlotOnly::Edit);
+        }
+        if self.block_selection().is_some_and(|block| block.is_marking) {
+            return Some(SlotOnly::OpenBlock);
+        }
+        self.refresh_analysis();
+        match self.decode_context().mode {
+            Some(DecodeMode::Contributed(name)) if self.decoder_takes_file(name) => {
+                Some(SlotOnly::DecoderFile)
+            }
+            _ => None,
+        }
+    }
+
+    /// Refuse a decoder that needs a file from the user and has none. It would
+    /// show each byte as data, and a playback would edit other bytes.
+    fn check_decoder_file(&self, mode: DecodeMode) -> Result<(), String> {
+        match mode {
+            DecodeMode::Contributed(name)
+                if self.decoder_takes_file(name) && self.decoder_setup(name).is_none() =>
+            {
+                Err(format!(
+                    "The decoder {name} needs a file. Select the decoder and give it the file first"
+                ))
+            }
+            _ => Ok(()),
+        }
     }
 
     #[must_use]
@@ -585,7 +745,7 @@ impl<S: ByteSource> Editor<S> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::{Endian, VirtualAddress};
+    use crate::formats::{Endian, FileRange, VirtualAddress};
     use crate::instructions::{ArmRevision, DecodeMode};
     use crate::{BlockPattern, DisplayBaseRequest, Document, MemorySource, ViewMode};
 
@@ -675,7 +835,7 @@ mod tests {
                 .initial
                 .as_ref()
                 .unwrap()
-                .validate(&mut stale)
+                .validate(&mut stale, None, None)
                 .is_err()
         );
         assert_eq!(stale.cursor(), FileOffset::new(0));
@@ -685,7 +845,7 @@ mod tests {
             .initial
             .as_ref()
             .unwrap()
-            .validate(&mut replay)
+            .validate(&mut replay, None, None)
             .unwrap();
         for command in initial {
             replay.dispatch(command).unwrap();
@@ -861,7 +1021,7 @@ mod tests {
             .initial
             .as_ref()
             .unwrap()
-            .validate(&mut replay)
+            .validate(&mut replay, None, None)
             .unwrap();
         assert_eq!(
             initial.iter().map(Command::id).collect::<Vec<_>>(),
@@ -913,7 +1073,7 @@ mod tests {
             .initial
             .as_ref()
             .unwrap()
-            .validate(&mut replay)
+            .validate(&mut replay, None, None)
             .unwrap_err();
         assert!(error.contains("edit.begin") && error.contains("not a setup command"));
         assert_eq!(replay.cursor(), FileOffset::new(0));
@@ -933,6 +1093,91 @@ mod tests {
         writer.analysis.interpretation.dos_code_segment = Some((0x1234, 1));
         assert!(writer.begin_recording().unwrap_err().contains("DOS branch"));
         assert!(!writer.is_recording());
+    }
+
+    #[test]
+    fn a_marked_block_and_insert_mode_belong_to_the_recorded_start() {
+        // #1478: such a recording played at offset 0 of any file.
+        let block = FileRange {
+            offset: FileOffset::new(4),
+            len: 4,
+        };
+        for insert in [false, true] {
+            let mut writer = editor(b"0123456789abcdef");
+            writer.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            writer.dispatch(Command::SelectFileBlock(block)).unwrap();
+            if insert {
+                writer.dispatch(Command::ToggleInsert).unwrap();
+            }
+            writer.dispatch(Command::Goto(FileOffset::new(9))).unwrap();
+            writer.begin_recording().unwrap();
+            writer.dispatch(Command::BeginEdit).unwrap();
+            writer.dispatch(Command::WriteByte(b'!')).unwrap();
+            let script = writer.finish_recording().unwrap();
+            assert_eq!(script.slot_only, None);
+            let encoded = serde_json::to_vec(&script).unwrap();
+            let script = CommandScript::decode(&encoded).unwrap();
+
+            let mut other = editor(b"another file");
+            let error = script
+                .start_commands(&mut other, PlaybackStart::default())
+                .unwrap_err();
+            assert!(error.contains("does not match"), "{error}");
+
+            let mut reader = editor(b"0123456789abcdef");
+            let start = script
+                .start_commands(&mut reader, PlaybackStart::default())
+                .unwrap();
+            for command in start.into_iter().chain(script.prepare().unwrap()) {
+                reader.dispatch(command).unwrap();
+            }
+            let marked = reader.block_selection().map(|block| block.range);
+            assert_eq!(marked, writer.block_selection().map(|block| block.range));
+            assert_eq!(reader.is_inserting(), insert);
+            assert_eq!(reader.cursor(), writer.cursor());
+            let mut bytes = [0; 17];
+            let count = reader
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut bytes)
+                .unwrap();
+            let expected: &[u8] = if insert {
+                b"012345678!9abcdef"
+            } else {
+                b"012345678!abcdef"
+            };
+            assert_eq!(&bytes[..count], expected);
+        }
+    }
+
+    #[test]
+    fn a_recording_inside_an_edit_or_a_mark_plays_only_from_a_slot() {
+        for (start, reason) in [
+            (Command::BeginEdit, "started in an edit"),
+            (Command::ToggleBlock, "while a block was being marked"),
+        ] {
+            let mut writer = editor(b"0123456789abcdef");
+            writer.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            writer.dispatch(start).unwrap();
+            writer.begin_recording().unwrap();
+            writer.dispatch(Command::Move(1)).unwrap();
+            let script = writer.finish_recording().unwrap();
+            assert!(script.initial.is_none() && script.slot_only.is_some());
+            let encoded = serde_json::to_vec(&script).unwrap();
+            let script = CommandScript::decode(&encoded).unwrap();
+            let mut reader = editor(b"0123456789abcdef");
+            for start in [
+                PlaybackStart::default(),
+                PlaybackStart::Recorded {
+                    mode: Some(ViewMode::Hex),
+                    offset: Some(FileOffset::new(2)),
+                },
+            ] {
+                let error = script.start_commands(&mut reader, start).unwrap_err();
+                assert!(error.contains(reason), "{error}");
+            }
+            let slot = script.start_commands(&mut reader, PlaybackStart::Current);
+            assert_eq!(slot.unwrap(), []);
+        }
     }
 
     #[test]

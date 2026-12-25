@@ -2,14 +2,50 @@
 
 use std::num::NonZeroU8;
 
+use std::collections::VecDeque;
+
 use super::{
-    ByteSource, Command, Editor, Effect, Error, FileOffset, ViewMode, analysis_error,
-    script::Recording,
+    ByteSource, Command, DecodeMode, Editor, Effect, Error, FileOffset, MAX_CODE_ROWS,
+    MAX_INSTRUCTION_BYTES, RowEnd, ViewMode, analysis_error, script::Recording,
 };
+
+/// The rows of HIEW's smallest window. A search for the rows above the cursor
+/// starts at least this many instructions earlier.
+const SCREEN_ROWS: usize = 23;
+
+/// A key whose movement depends on the rows of the window.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RowKey {
+    Up,
+    Down,
+    PageUp,
+    PageDown,
+    FirstRow,
+    LastRow,
+}
+
+/// Where Page Up leads in Decode.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CodePage {
+    /// The first row of the page.
+    pub top: FileOffset,
+    /// The last row of the page, which gets the cursor.
+    pub cursor: FileOffset,
+}
 
 /// A recording that is on hold, see [`Editor::pause_recording`].
 #[must_use = "the recording ends when it is not resumed"]
 pub struct PausedRecording(Option<Recording>);
+
+fn check_code_rows(count: usize) -> Result<(), Error> {
+    if count > MAX_CODE_ROWS {
+        return Err(Error::LimitExceeded {
+            resource: "code navigation steps",
+            limit: MAX_CODE_ROWS,
+        });
+    }
+    Ok(())
+}
 
 impl<S: ByteSource> Editor<S> {
     /// Move by rows of `width` bytes and keep the column. The movement stops
@@ -54,6 +90,197 @@ impl<S: ByteSource> Editor<S> {
         } else {
             self.go_to_cell(self.clamp(end).get());
         }
+    }
+
+    /// Perform [`Command::MoveOnScreen`] without its window.
+    pub(super) fn move_on_screen(
+        &mut self,
+        rows: i32,
+        width: Option<NonZeroU8>,
+        inside: u64,
+    ) -> Result<(), Error> {
+        if let Some(width) = width {
+            self.move_rows(rows.into(), width);
+            return Ok(());
+        }
+        if self.mode != ViewMode::Code {
+            return Err(analysis_error("Rows of instructions need Decode mode"));
+        }
+        let cursor = self.cursor;
+        self.cursor = FileOffset::new(cursor.get().saturating_sub(inside));
+        let count = rows.unsigned_abs() as usize;
+        let moved = if rows < 0 {
+            self.move_code_back(count)
+        } else {
+            self.move_code_down(count)
+        };
+        if moved.is_err() {
+            self.cursor = cursor;
+        }
+        moved
+    }
+
+    /// Go down by rows of the listing, or to its last row.
+    fn move_code_down(&mut self, count: usize) -> Result<(), Error> {
+        check_code_rows(count)?;
+        self.refresh_analysis();
+        let mut left = count;
+        while left > 0 {
+            // The first row of the listing is the one at the cursor.
+            let rows = self.code_listing(self.cursor, left.min(MAX_CODE_ROWS - 1) + 1)?;
+            let below = rows.get(1..).unwrap_or_default();
+            if below.is_empty() {
+                break;
+            }
+            for row in below {
+                self.analysis.remember_step(self.cursor, row.offset);
+                self.cursor = row.offset;
+            }
+            left -= below.len();
+        }
+        Ok(())
+    }
+
+    fn move_code_back(&mut self, count: usize) -> Result<(), Error> {
+        let rows = self.code_rows_above(self.cursor, count)?;
+        if let Some(&first) = rows.front() {
+            while self
+                .analysis
+                .walk
+                .pop_back_if(|&mut (from, _)| from >= first)
+                .is_some()
+            {}
+            self.cursor = first;
+        }
+        Ok(())
+    }
+
+    /// The page of Decode before the row `top`, as HIEW 8.63 shows it: the
+    /// `rows` rows that end at `top`, or the first page of the file when there
+    /// are fewer. The cursor goes to the last row.
+    pub fn code_page_before(
+        &mut self,
+        top: FileOffset,
+        rows: usize,
+    ) -> Result<Option<CodePage>, Error> {
+        let above = self.code_rows_above(top, rows)?;
+        let (Some(&first), Some(&last)) = (above.front(), above.back()) else {
+            return Ok(None);
+        };
+        if above.len() == rows {
+            return Ok(Some(CodePage {
+                top: first,
+                cursor: last,
+            }));
+        }
+        let top = FileOffset::new(0);
+        let page = self.code_listing(top, rows)?;
+        Ok(page.last().map(|row| CodePage {
+            top,
+            cursor: row.offset,
+        }))
+    }
+
+    /// How many rows of the listing that starts at `top` lead from one byte to
+    /// another, negative toward the start of the file.
+    pub fn code_row_distance(
+        &mut self,
+        top: FileOffset,
+        from: FileOffset,
+        to: FileOffset,
+    ) -> Result<i32, Error> {
+        let mut rows = Vec::new();
+        let mut next = top;
+        // Both rows are at most two screens below the first one.
+        for _ in 0..3 {
+            rows.extend(self.code_listing(next, MAX_CODE_ROWS)?);
+            let index = |offset| rows.iter().position(|row| row.contains(offset));
+            if let Some((from, to)) = index(from).zip(index(to)) {
+                return Ok(to as i32 - from as i32);
+            }
+            let Some(last) = rows.last() else {
+                break;
+            };
+            next = FileOffset::new(last.offset.get() + last.instruction.length as u64);
+        }
+        Err(analysis_error("The row is not in this listing"))
+    }
+
+    fn code_listing(&mut self, top: FileOffset, rows: usize) -> Result<Vec<super::CodeRow>, Error> {
+        let file_view = !self.is_editing();
+        self.analysis
+            .rows(&mut self.document, top, rows, true, file_view, None)
+    }
+
+    /// The starts of at most `count` rows that end at `origin`, the nearest one
+    /// last. Rows that the cursor passed on its way down come first. The others
+    /// are found like the row that Up shows above the first one of the screen.
+    fn code_rows_above(
+        &mut self,
+        origin: FileOffset,
+        count: usize,
+    ) -> Result<VecDeque<FileOffset>, Error> {
+        check_code_rows(count)?;
+        self.refresh_analysis();
+        let mut known = VecDeque::with_capacity(count);
+        let mut at = origin;
+        for &(from, to) in self.analysis.walk.iter().rev() {
+            if known.len() == count || to != at {
+                break;
+            }
+            known.push_front(from);
+            at = from;
+        }
+        let missing = count - known.len();
+        if missing == 0 || at.get() == 0 {
+            return Ok(known);
+        }
+        let mut rows = self.decoded_rows_above(at, missing)?;
+        rows.append(&mut known);
+        Ok(rows)
+    }
+
+    fn decoded_rows_above(
+        &mut self,
+        origin: FileOffset,
+        count: usize,
+    ) -> Result<VecDeque<FileOffset>, Error> {
+        let mode = self
+            .decode_context()
+            .mode
+            .ok_or_else(|| analysis_error("select an instruction architecture"))?;
+        let screen = count.max(SCREEN_ROWS) as u64;
+        if mode.is_x86() {
+            let start = origin
+                .get()
+                .saturating_sub(screen * MAX_INSTRUCTION_BYTES as u64);
+            return Ok(self.rows_before(start, RowEnd::at(origin), count)?.0);
+        }
+        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+            // Whole words keep A32 rows on the origin. A Thumb run that ends in
+            // the middle of an instruction gives no rows.
+            let start = origin.get() - (screen * 4).min(origin.get()) / 4 * 4;
+            let (rows, end) = self.rows_before(start, RowEnd::at(origin), count)?;
+            if end == origin.get() {
+                return Ok(rows);
+            }
+        }
+        let mut rows = VecDeque::with_capacity(count);
+        let mut at = origin;
+        while rows.len() < count && at.get() > 0 {
+            let previous = if let DecodeMode::Contributed(name) = mode {
+                self.previous_contributed_row(at, name)?
+            } else {
+                let step = self.analysis.step_alignment(mode) as u64;
+                FileOffset::new(at.get().saturating_sub(step))
+            };
+            if previous == at {
+                break;
+            }
+            rows.push_front(previous);
+            at = previous;
+        }
+        Ok(rows)
     }
 
     pub(super) fn go_to_cell(&mut self, offset: u64) {
@@ -209,5 +436,158 @@ mod tests {
             steps,
             [Command::Move(1), Command::MoveCode(2), Command::Move(1)]
         );
+    }
+
+    /// Ten bytes with four instructions, and random bytes.
+    fn listings() -> [(&'static str, Vec<u8>); 2] {
+        [
+            (
+                "code",
+                [0x55, 0x8b, 0xec, 0xb8, 1, 2, 3, 4, 0x5d, 0xc3].repeat(400),
+            ),
+            (
+                "random",
+                include_bytes!("../../../../tests/fixtures/decode_pages/random.bin").to_vec(),
+            ),
+        ]
+    }
+
+    fn listing(source: Vec<u8>, cursor: u64) -> Editor<MemorySource> {
+        let mut editor =
+            Editor::new(Document::new(MemorySource::new(source)), false).with_hiew_x86_decode();
+        for command in [
+            Command::SetMode(ViewMode::Code),
+            Command::SetDecodeMode(Some(DecodeMode::X86_16)),
+            Command::Goto(FileOffset::new(cursor)),
+        ] {
+            editor.dispatch(command).unwrap();
+        }
+        editor
+    }
+
+    /// Observed in registered HIEW 8.63 at 80x25 with an instruction set of
+    /// 16 bits.
+    struct Pages {
+        /// The first row before the first Page Up.
+        start: u64,
+        /// The first row and the row with the cursor after each Page Up.
+        above: [(u64, u64); 3],
+        /// A first row with less than a page above it, and the row with the
+        /// cursor on the first page of the file.
+        near: (u64, u64),
+    }
+
+    const PAGES_OF_HIEW: [Pages; 2] = [
+        Pages {
+            start: 0x4f7,
+            above: [(0x4d1, 0x4f6), (0x4ac, 0x4cf), (0x486, 0x4a9)],
+            near: (0x1d, 0x26),
+        },
+        Pages {
+            start: 0x4ef,
+            above: [(0x4b8, 0x4ec), (0x480, 0x4b4), (0x450, 0x47e)],
+            near: (0x16, 0x38),
+        },
+    ];
+
+    #[test]
+    fn a_page_of_decode_ends_before_the_window_like_hiew() {
+        for ((name, source), pages) in listings().into_iter().zip(PAGES_OF_HIEW) {
+            let mut editor = listing(source, pages.start);
+            let mut top = FileOffset::new(pages.start);
+            for (first, cursor) in pages.above {
+                let page = editor.code_page_before(top, SCREEN_ROWS).unwrap().unwrap();
+                assert_eq!(
+                    (page.top.get(), page.cursor.get()),
+                    (first, cursor),
+                    "{name} above {top:?}"
+                );
+                top = page.top;
+            }
+            // Less than a page above the window gives the first page.
+            let page = editor
+                .code_page_before(FileOffset::new(pages.near.0), SCREEN_ROWS)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                (page.top.get(), page.cursor.get()),
+                (0, pages.near.1),
+                "{name}"
+            );
+            let none = editor.code_page_before(FileOffset::new(0), SCREEN_ROWS);
+            assert_eq!(none.unwrap(), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_page_without_a_window_is_the_same_number_of_rows() {
+        let step = |key, rows, inside| Command::MoveOnScreen {
+            key,
+            rows,
+            width: None,
+            inside,
+        };
+        for ((name, source), Pages { start, above, .. }) in
+            listings().into_iter().zip(PAGES_OF_HIEW)
+        {
+            let mut editor = listing(source, start);
+            let rows = SCREEN_ROWS as i32;
+            editor.dispatch(step(RowKey::PageUp, -rows, 0)).unwrap();
+            assert_eq!(editor.cursor().get(), above[0].0, "{name}");
+            editor.dispatch(step(RowKey::PageDown, rows, 0)).unwrap();
+            assert_eq!(editor.cursor().get(), start, "{name}");
+            // Up after Down leads back over the same rows.
+            editor.dispatch(step(RowKey::PageUp, -rows, 0)).unwrap();
+            assert_eq!(editor.cursor().get(), above[0].0, "{name}");
+        }
+
+        // The start of the instruction counts, wherever the cursor is in it:
+        // B8 01 02 is at 4F9h.
+        let (_, source) = listings().into_iter().next().unwrap();
+        let mut editor = listing(source, 0x4fb);
+        editor.dispatch(step(RowKey::Down, 1, 2)).unwrap();
+        assert_eq!(editor.cursor().get(), 0x4fc);
+        editor.dispatch(Command::Goto(FileOffset::new(5))).unwrap();
+        editor.dispatch(step(RowKey::Up, -9, 2)).unwrap();
+        assert_eq!(editor.cursor().get(), 0);
+        editor.dispatch(step(RowKey::LastRow, 3, 0)).unwrap();
+        assert_eq!(editor.cursor().get(), 6);
+        assert!(
+            editor
+                .dispatch(step(RowKey::Down, i32::MAX, 0))
+                .unwrap_err()
+                .to_string()
+                .contains("code navigation steps")
+        );
+        assert_eq!(editor.cursor().get(), 6);
+        // Rows of instructions need their view, rows of bytes a width.
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        assert!(editor.dispatch(step(RowKey::Down, 1, 0)).is_err());
+        editor
+            .dispatch(Command::MoveOnScreen {
+                key: RowKey::PageDown,
+                rows: 23,
+                width: NonZeroU8::new(16),
+                inside: 0,
+            })
+            .unwrap();
+        assert_eq!(editor.cursor().get(), 6 + 0x170);
+    }
+
+    #[test]
+    fn a_discarded_edit_returns_to_the_byte_where_it_began() {
+        for mode in [ViewMode::Hex, ViewMode::Code] {
+            let mut editor = editor(0x100, 0x20);
+            editor.dispatch(Command::SetMode(mode)).unwrap();
+            for _ in 0..2 {
+                editor.dispatch(Command::BeginEdit).unwrap();
+                editor
+                    .dispatch(Command::Goto(FileOffset::new(0x80)))
+                    .unwrap();
+                editor.dispatch(Command::WriteByte(1)).unwrap();
+                editor.dispatch(Command::DiscardEdit).unwrap();
+                assert_eq!(editor.cursor().get(), 0x20, "{mode:?}");
+            }
+        }
     }
 }

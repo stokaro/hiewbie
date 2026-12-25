@@ -1,9 +1,11 @@
 use std::fs;
+use std::num::NonZeroU8;
+use std::path::Path;
 use std::process::{Command, Output};
 
 use hiewbie_core::{
     AssemblyPadding, AssemblySpan, Command as EditCommand, Document, Editor, FileOffset,
-    MemorySource, ViewMode, instructions::DecodeMode,
+    MemorySource, RowKey, ViewMode, formats::FileRange, instructions::DecodeMode,
 };
 use serde_json::{Value, json};
 
@@ -208,6 +210,80 @@ fn replay_moves_by_rows_without_a_window() {
         let report: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(report["cursor"], expected.to_string(), "{commands}");
     }
+}
+
+#[test]
+fn replay_turns_recorded_pages_and_checks_where_a_recording_starts() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("rows.bin");
+    let script = directory.path().join("rows.json");
+    let bytes: Vec<u8> = (0..0x400).map(|index| index as u8).collect();
+    fs::write(&source, &bytes).unwrap();
+    let replay = |script: &Path, source: &Path| {
+        hiewbie()
+            .arg("--replay-commands")
+            .arg(script)
+            .arg(source)
+            .output()
+            .unwrap()
+    };
+    let recorded = |start: &[EditCommand], commands: &[EditCommand]| {
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+        for command in start {
+            editor.dispatch(*command).unwrap();
+        }
+        editor.begin_recording().unwrap();
+        for command in commands {
+            editor.dispatch(*command).unwrap();
+        }
+        fs::write(
+            &script,
+            serde_json::to_vec(&editor.finish_recording().unwrap()).unwrap(),
+        )
+        .unwrap();
+    };
+
+    // The block of the start belongs to the recording (#1478), and a page has
+    // the rows of the recorded window.
+    let block = EditCommand::SelectFileBlock(FileRange {
+        offset: FileOffset::new(4),
+        len: 4,
+    });
+    let page = EditCommand::MoveOnScreen {
+        key: RowKey::PageDown,
+        rows: 23,
+        width: NonZeroU8::new(16),
+        inside: 0,
+    };
+    recorded(
+        &[
+            EditCommand::SetMode(ViewMode::Hex),
+            block,
+            EditCommand::Goto(FileOffset::new(0x25)),
+        ],
+        &[page, EditCommand::BeginEdit, EditCommand::WriteByte(0xfe)],
+    );
+    let output = replay(&script, &source);
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{error}");
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["cursor"], (0x25 + 23 * 16 + 1).to_string());
+    assert_eq!(fs::read(&source).unwrap(), bytes);
+
+    let shorter = directory.path().join("shorter.bin");
+    fs::write(&shorter, &bytes[..0x3ff]).unwrap();
+    let output = replay(&script, &shorter);
+    assert!(!output.status.success());
+
+    // An edit cannot be set up again.
+    recorded(
+        &[EditCommand::SetMode(ViewMode::Hex), EditCommand::BeginEdit],
+        &[EditCommand::WriteByte(0xfe)],
+    );
+    let output = replay(&script, &source);
+    assert!(!output.status.success());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("started in an edit"), "{error}");
 }
 
 #[test]

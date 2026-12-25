@@ -4811,6 +4811,10 @@ refused to record or play in an edit
 ([`a_recorded_movement_is_the_same_from_another_place`](../crates/hiewbie/src/terminal/macros_tests.rs),
 [`a_macro_works_in_an_edit_like_hiew`](../crates/hiewbie/src/terminal/macros_tests.rs)).
 
+[#1479](https://github.com/stokaro/hiewbie/issues/1479) records the paging keys
+as keys, so a slot turns a page of its own window from every row, as HIEW does
+([`a_page_key_turns_the_page_from_every_row`](../crates/hiewbie/src/terminal/macros_tests.rs)).
+
 ### MAC-06
 
 **Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW

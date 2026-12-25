@@ -222,9 +222,10 @@ pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 pub use pointer_names::{PointerName, PointerNameSource};
-pub use rows::PausedRecording;
+pub use rows::{CodePage, PausedRecording, RowKey};
 pub use script::{
     CommandScript, MAX_SCRIPT_BYTES, PlaybackOptions, PlaybackStart, ScriptPlayback, ScriptStep,
+    SlotOnly, TextEntry,
 };
 
 enum AssemblyPurpose {
@@ -356,6 +357,12 @@ pub enum Command {
         target: IntegerTarget,
         value: u64,
     },
+    /// Overwrite the integer at the cursor and move behind it.
+    PutInteger {
+        width: IntegerWidth,
+        order: Endian,
+        value: u64,
+    },
     WriteHeaderField {
         target: HeaderFieldTarget,
         value: u64,
@@ -401,6 +408,16 @@ pub enum Command {
     },
     /// Move by rows of the Text view. They depend on its window and encoding.
     MoveTextRows(i64),
+    /// A key that depends on the window, together with what it did there. A
+    /// playback with a window at the cursor presses `key` again. Any other one
+    /// makes the same movement: back by `inside` bytes to the start of the
+    /// instruction, then by `rows`, of `width` bytes each or of instructions.
+    MoveOnScreen {
+        key: RowKey,
+        rows: i32,
+        width: Option<NonZeroU8>,
+        inside: u64,
+    },
     GotoHexEof,
     GotoTextEof,
     GotoVirtual(VirtualAddress),
@@ -611,6 +628,9 @@ pub struct Editor<S: ByteSource> {
     cursor: FileOffset,
     mode: ViewMode,
     edit_session: Option<Arc<()>>,
+    /// The cursor and the instruction set of the listing where a Hex or Decode
+    /// edit began. Discarding the edit returns there.
+    edit_start: Option<(FileOffset, Option<DecodeMode>)>,
     insert_mode: bool,
     read_only: bool,
     analysis: Analysis,
@@ -661,6 +681,7 @@ impl<S: ByteSource> Editor<S> {
             cursor: FileOffset::new(0),
             mode: ViewMode::Hex,
             edit_session: None,
+            edit_start: None,
             insert_mode: false,
             read_only,
             analysis: Analysis::default(),
@@ -1331,7 +1352,16 @@ impl<S: ByteSource> Editor<S> {
         self.analysis
             .configure_decoder(name, file, self.cursor)
             .map_err(Error::Analysis)?;
+        self.interrupt_recording("The file of a decoder has no portable command");
         self.dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))))
+    }
+
+    /// Whether the decoder has a `config=` line.
+    fn decoder_takes_file(&self, name: crate::instructions::ContributedName) -> bool {
+        self.analysis
+            .contributed
+            .architecture(name)
+            .is_some_and(|architecture| architecture.config.is_some())
     }
 
     /// What a configured decoder made of the user's file, and the offset of
@@ -3013,6 +3043,7 @@ impl<S: ByteSource> Editor<S> {
         count: usize,
     ) -> Result<(VecDeque<FileOffset>, u64), Error> {
         let target = end.offset;
+        let file_view = !self.is_editing();
         let mut offsets = VecDeque::with_capacity(count);
         while start < target.get() {
             let limit = ((target.get() - start) as usize).min(MAX_CODE_ROWS);
@@ -3021,7 +3052,7 @@ impl<S: ByteSource> Editor<S> {
                 FileOffset::new(start),
                 limit,
                 true,
-                true,
+                file_view,
                 Some(end),
             )?;
             let Some(last) = rows.last() else {
@@ -3993,8 +4024,19 @@ impl<S: ByteSource> Editor<S> {
         let mut recording = self.recording.take();
         let reference_context = self.analysis.reference_context();
         let listing = self.edited_listing();
+        let edit_start = (command == Command::DiscardEdit)
+            .then(|| self.edit_start.take())
+            .flatten();
         let result = self.dispatch_command(command);
         self.keep_edited_listing(listing);
+        if let Some((cursor, listing)) = edit_start
+            && result.is_ok()
+            && self.mode != ViewMode::Text
+        {
+            self.analysis.walk.clear();
+            self.cursor = FileOffset::new(cursor.get().min(self.document.len()));
+            self.keep_listing_mode(listing);
+        }
         let context_changed = self
             .analysis
             .note_reference_context_change(reference_context);
@@ -4072,6 +4114,8 @@ impl<S: ByteSource> Editor<S> {
                         self.insert_mode = false;
                     }
                     self.edit_session = Some(Arc::new(()));
+                    self.edit_start = (self.mode != ViewMode::Text)
+                        .then_some((self.cursor, self.analysis.symbol_mode));
                 }
             }
             Command::DiscardEdit => {
@@ -4102,6 +4146,11 @@ impl<S: ByteSource> Editor<S> {
                 });
             }
             Command::WriteInteger { target, value } => self.write_integer(target, value)?,
+            Command::PutInteger {
+                width,
+                order,
+                value,
+            } => self.put_integer(width, order, value)?,
             Command::XorPattern {
                 pattern,
                 high_digit,
@@ -4449,6 +4498,12 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::GotoRowEnd { width, phase, eof } => self.go_to_row_end(width, phase, eof),
             Command::MoveTextRows(rows) => return self.request_text_rows(rows),
+            Command::MoveOnScreen {
+                rows,
+                width,
+                inside,
+                ..
+            } => self.move_on_screen(rows, width, inside)?,
             Command::GotoHexEof => {
                 if self.mode != ViewMode::Hex && !(self.mode == ViewMode::Code && self.is_editing())
                 {
@@ -5002,6 +5057,7 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.invalidate();
         self.keep_edited_listing(listing);
         self.edit_session = None;
+        self.edit_start = None;
         self.insert_mode = false;
         self.cursor = self.clamp(self.cursor.get());
     }

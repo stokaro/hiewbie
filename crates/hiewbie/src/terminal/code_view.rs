@@ -1,8 +1,10 @@
+use std::num::NonZeroU8;
+
 use hiewbie_core::listing::{
     CodeRows, OpcodeColumn, RowSettings, TextKind, TextPart, append_cpu_note, display_address,
     incoming_label, read_names, wide_display_address,
 };
-use hiewbie_core::{ByteSource, CodeRow, Command, FileOffset};
+use hiewbie_core::{ByteSource, CodePage, CodeRow, Command, FileOffset, RowKey};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -80,23 +82,95 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    pub(super) fn move_code_edit_row(&mut self, forward: bool) -> UiAction {
+    pub(super) fn move_code_row(&mut self, forward: bool) -> Result<(), hiewbie_core::Error> {
+        let (key, rows) = if forward {
+            (RowKey::Down, 1)
+        } else {
+            (RowKey::Up, -1)
+        };
+        let step = Command::MoveOnScreen {
+            key,
+            rows,
+            width: None,
+            inside: self.code_viewport.inside,
+        };
+        self.record_as(step, Command::MoveCode(rows))
+    }
+
+    /// Dispatch `command`, and record `step` in its place.
+    fn record_as(&mut self, step: Command, command: Command) -> Result<(), hiewbie_core::Error> {
+        let recording = self.editor.pause_recording();
+        let moved = self.dispatch_checked(command);
+        let steps = if moved.is_ok() { &[step][..] } else { &[] };
+        self.editor.resume_recording(recording, steps);
+        moved.map(drop)
+    }
+
+    /// Page Up shows the rows before the first one on the screen, with the
+    /// cursor on the last of them, like HIEW 8.63.
+    pub(super) fn page_code_up(&mut self) -> Result<(), hiewbie_core::Error> {
+        let old = self.editor.cursor();
+        let old_top = FileOffset::new(self.top);
+        let page = self.visible_rows;
+        let selected = self.code_viewport.selected_line.min(page - 1) as i32;
+        let Some(CodePage { top, cursor }) = self.editor.code_page_before(old_top, page)? else {
+            // The first page is on the screen.
+            return self.go_to_code_row(
+                RowKey::PageUp,
+                old_top,
+                self.code_viewport.inside,
+                -selected,
+            );
+        };
+        let rows = if cursor < old_top && top.get() > 0 {
+            -selected - 1
+        } else {
+            self.editor.code_row_distance(top, old, cursor)?
+        };
+        self.go_to_code_row(RowKey::PageUp, cursor, self.code_viewport.inside, rows)?;
+        self.top = top.get();
+        Ok(())
+    }
+
+    pub(super) fn page_code_down(&mut self) -> Result<(), hiewbie_core::Error> {
+        let selected = self.code_viewport.selected_line.min(self.visible_rows - 1) as i32;
+        let old = self.editor.cursor();
+        self.dispatch_checked(Command::MoveOnScreen {
+            key: RowKey::PageDown,
+            rows: self.visible_rows as i32 - selected,
+            width: None,
+            inside: self.code_viewport.inside,
+        })?;
+        if self.editor.cursor() != old && self.code_viewport.end < self.editor.document().len() {
+            self.top = self.editor.cursor().get();
+        }
+        Ok(())
+    }
+
+    /// Select the first or the last row on the screen.
+    pub(super) fn go_to_code_edge(&mut self, last: bool) -> Result<(), hiewbie_core::Error> {
+        let Some((first_row, last_row)) = self.code_viewport.ends else {
+            return Ok(());
+        };
+        let selected = self.code_viewport.selected_line as i32;
+        let inside = self.code_viewport.inside;
+        if last {
+            let last_line = self.code_viewport.rows.saturating_sub(1) as i32;
+            self.go_to_code_row(RowKey::LastRow, last_row, inside, last_line - selected)
+        } else {
+            self.go_to_code_row(RowKey::FirstRow, first_row, inside, -selected)
+        }
+    }
+
+    pub(super) fn move_code_edit_row(&mut self, forward: bool) -> Result<(), hiewbie_core::Error> {
         let cursor = self.editor.cursor();
         let low = self.hex_caret_on_low_digit();
-        if let Err(error) = self.commit_pending_overwrite() {
-            self.notice(error.to_string());
-            return UiAction::Continue;
-        }
+        self.commit_pending_overwrite()?;
         self.pointed_low_nibble = low;
-        let (rows, _) = match self.decode_code_viewport(cursor) {
-            Ok(window) => window,
-            Err(error) => {
-                self.notice(error.to_string());
-                return UiAction::Continue;
-            }
-        };
+        let (rows, _) = self.decode_code_viewport(cursor)?;
+        let key = if forward { RowKey::Down } else { RowKey::Up };
         let Some(index) = rows.iter().position(|row| row.contains(cursor)) else {
-            return UiAction::Continue;
+            return Ok(());
         };
         let target = if forward {
             let row = &rows[index];
@@ -105,36 +179,52 @@ impl<S: ByteSource> Ui<S> {
         } else {
             index.checked_sub(1).map(|previous| rows[previous].offset)
         };
-        if let Some(target) = target {
-            // The edit can have moved the cursor inside its instruction.
-            let inside = cursor.get() - rows[index].offset.get();
-            self.go_to_code_row(target, inside, if forward { 1 } else { -1 });
-            self.pointed_low_nibble = low;
-        }
-        UiAction::Continue
+        let Some(target) = target else {
+            self.record_row_key(key, 0, None);
+            return Ok(());
+        };
+        // The edit can have moved the cursor inside its instruction.
+        let inside = cursor.get() - rows[index].offset.get();
+        self.go_to_code_row(key, target, inside, if forward { 1 } else { -1 })?;
+        self.pointed_low_nibble = low;
+        Ok(())
     }
 
-    /// Select an instruction on the screen, and record the way to it: back by
-    /// `inside` bytes to the start of the current one, then by `rows`.
+    /// Select an instruction on the screen, and record the key with the way
+    /// to it: back by `inside` bytes to the start of the current one, then by
+    /// `rows`.
     pub(super) fn go_to_code_row(
         &mut self,
+        key: RowKey,
         target: FileOffset,
         inside: u64,
         rows: i32,
-    ) -> UiAction {
+    ) -> Result<(), hiewbie_core::Error> {
         // A half-typed byte belongs to the recording.
-        if let Err(error) = self.commit_pending_overwrite() {
-            self.notice(error.to_string());
-            return UiAction::Continue;
-        }
+        self.commit_pending_overwrite()?;
+        let mode = self.editor.listing_mode();
+        let step = Command::MoveOnScreen {
+            key,
+            rows,
+            width: None,
+            inside,
+        };
+        let moved = self.record_as(step, Command::Goto(target));
+        self.editor.keep_listing_mode(mode);
+        moved
+    }
+
+    /// Record a key that has nowhere to go on this screen. At another place
+    /// it can move the cursor.
+    pub(super) fn record_row_key(&mut self, key: RowKey, rows: i32, width: Option<NonZeroU8>) {
         let recording = self.editor.pause_recording();
-        let action = self.goto_on_screen(target);
-        let steps = [Command::Move(-(inside as i64)), Command::MoveCode(rows)];
-        let first = usize::from(inside == 0);
-        let last = steps.len() - usize::from(rows == 0);
-        self.editor
-            .resume_recording(recording, steps.get(first..last).unwrap_or_default());
-        action
+        let step = Command::MoveOnScreen {
+            key,
+            rows,
+            width,
+            inside: 0,
+        };
+        self.editor.resume_recording(recording, &[step]);
     }
 
     /// Move the cursor to a byte that is on the screen. The rows stay, so the
