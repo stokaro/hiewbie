@@ -1037,8 +1037,11 @@ def press(session: PtySession, keys: bytes, label: str, shown: str) -> None:
     session.wait_until(lambda rows, _: any(shown in row for row in rows), f"the screen lacks {shown!r}")
 
 
+ARCHIVE_MENU = "Open the archive itself"
+
+
 def archive_members(binary: Path, directory: Path) -> None:
-    """Open a member of a ZIP archive, save an edit as a new file and return."""
+    """Choose in the menu, open a member, save an edit as a new file and return."""
     directory.mkdir(parents=True)
     archive = directory / "tools.zip"
     shutil.copyfile(ARCHIVES / "tools.zip", archive)
@@ -1047,8 +1050,19 @@ def archive_members(binary: Path, directory: Path) -> None:
         program = reference.read("HELLO.EXE")
     copy = directory / "EDITED.EXE"
 
+    with PtySession(binary, archive, "open the archive itself", editor_options=()) as session:
+        session.settle(require_output=False, output_marker=(0, ARCHIVE_MENU.encode()))
+        press(session, DOWN + b"\r", "Open the archive and not a file from it", "PK")
+        press(session, F4 + F2, "Show the archive in Hex", "50 4B 03 04")
+        press(session, F9, "Open Files over the archive", ">UP---DIR<")
+        press(session, b"\r", "Ask again for the open archive", ARCHIVE_MENU)
+        press(session, DOWN + b"\r", "Return to the open archive", "50 4B 03 04")
+        session.send(ESC, "Leave the archive", expect_exit=True)
+        session.finish()
+
     with PtySession(binary, archive, "open an archive member", editor_options=()) as session:
-        session.settle(require_output=False, output_marker=(0, b"HELLO.EXE"))
+        session.settle(require_output=False, output_marker=(0, ARCHIVE_MENU.encode()))
+        press(session, b"\r", "List the files of the archive", "HELLO.EXE")
         session.send(DOWN * 2, "Select the program in the archive")
         press(session, b"\r", "Open the member", "Archive RO")
         press(session, F4 + F2, "Show the member in Hex", "4D 5A")
@@ -1071,9 +1085,13 @@ def archive_members(binary: Path, directory: Path) -> None:
         raise SmokeFailure("the archive changed")
 
     with PtySession(binary, archive, "walk through nested archives", editor_options=()) as session:
-        session.settle(require_output=False, output_marker=(0, b"inner.zip"))
+        session.settle(require_output=False, output_marker=(0, ARCHIVE_MENU.encode()))
+        press(session, b"\r", "List the files of the archive", "inner.zip")
         session.send(END, "Select the archive in the archive")
-        press(session, b"\r", "List the nested archive", "inner.zip")
+        press(session, b"\r", "Ask for the archive in the archive", ARCHIVE_MENU)
+        session.send(ESC, "Close the menu")
+        press(session, b"\r", "Ask again", ARCHIVE_MENU)
+        press(session, b"\r", "List the nested archive", "tools.zip/inner.zip")
         press(session, HOME + b"\r", "Return to the outer archive", "HELLO.EXE")
         press(session, HOME + b"\r", "Leave the archive", "tools.zip")
         session.send(ESC, "Leave without a document", expect_exit=True)
@@ -1087,7 +1105,8 @@ def archive_password(binary: Path, directory: Path) -> None:
     shutil.copyfile(ARCHIVES / "locked.zip", archive)
 
     with PtySession(binary, archive, "open an encrypted archive member", editor_options=()) as session:
-        session.settle(require_output=False, output_marker=(0, b"--Time--"))
+        session.settle(require_output=False, output_marker=(0, ARCHIVE_MENU.encode()))
+        press(session, b"\r", "List the files of the archive", "--Time--")
         press(session, END + b"\r", "Open an encrypted member", " Password ")
         session.send(b"wrong", "Type a wrong password")
         session.wait_until(

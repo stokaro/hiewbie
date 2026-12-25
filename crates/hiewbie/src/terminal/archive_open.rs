@@ -1,21 +1,25 @@
-//! Follow a path into an archive while the terminal stays responsive, and ask
-//! for a password when an archive needs one.
+//! Follow a path into an archive while the terminal stays responsive. Ask
+//! whether the user wants the archive or a file from it, and for a password when
+//! an archive needs one.
 //!
-//! HIEW opens an archive as any other file, so it has no such prompt. The
-//! window is the one that HIEW uses for a file name.
+//! HIEW opens an archive as any other file, so it has no such prompts. The
+//! windows are its small menu, as for a file that exists already, and the one
+//! that it uses for a file name.
 
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use hiewbie::archive::{Error, Opened, Opening, Purpose, leads_nowhere};
 use hiewbie::file::FileSource;
-use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
+use ratatui::style::Color;
 use ratatui::text::Line;
+use ratatui::widgets::Paragraph;
 use ratatui::{Frame, Terminal};
 
 use super::backend::EditorBackend;
@@ -24,7 +28,11 @@ use super::help::{Help, HelpTopic};
 use super::input::InputEvent;
 use super::lifecycle::TerminalGuard;
 use super::modal_keys::{self, Bar, Binding};
-use super::render::{render_full_function_bar, row, titled_file_prompt_surface};
+use super::mouse::{ListGesture, ListPointer};
+use super::render::{
+    FOCUSED_ROW, HEADER, centered_offset_menu, render_full_function_bar, row,
+    titled_file_prompt_surface, visible_tail,
+};
 use super::save::cancels_worker;
 use super::{clipboard, escaped_native_name, escaped_text, is_control_char};
 
@@ -34,7 +42,7 @@ const POLL: Duration = Duration::from_millis(16);
 
 pub(super) enum Followed {
     Opened(Opened),
-    /// The user pressed Esc in the password window or during the work.
+    /// The user pressed Esc in a window or during the work.
     Canceled,
     /// The message for the user, with the characters of the file escaped.
     Failed(String),
@@ -51,6 +59,14 @@ pub(super) fn follow(
     let mut last = String::new();
     loop {
         let mut prompt = match run(terminal, guard, opening, &mut background)? {
+            Ok(Opened::Archive) => {
+                let mut menu = ArchiveMenu::new(&opening.archive_path());
+                let Some(purpose) = menu.ask(terminal, guard, &mut background)? else {
+                    return Ok(Followed::Canceled);
+                };
+                opening.choose(purpose);
+                continue;
+            }
             Ok(opened) => return Ok(Followed::Opened(opened)),
             Err(Error::Canceled) => return Ok(Followed::Canceled),
             Err(Error::PasswordRequired) => Prompt::new(&opening.archive_path()),
@@ -90,13 +106,140 @@ pub(super) fn member(
     Ok(Some(
         match follow(terminal, guard, &mut opening, background)? {
             Followed::Opened(Opened::Member(source)) => Ok(*source),
-            Followed::Opened(Opened::File(_) | Opened::Folder(_)) => {
-                Err("This is a folder of an archive".into())
-            }
+            Followed::Opened(_) => Err("This is a folder of an archive".into()),
             Followed::Canceled => Err("The archive was not opened".into()),
             Followed::Failed(message) => Err(message),
         },
     ))
+}
+
+/// What the user can do with an archive.
+const ITEMS: [(&str, Purpose); 2] = [
+    ("Open a file from the archive", Purpose::List),
+    ("Open the archive itself", Purpose::Bytes),
+];
+
+enum Choice {
+    Pending,
+    /// Open nothing.
+    Cancel,
+    Open(Purpose),
+}
+
+struct ArchiveMenu {
+    name: String,
+    selected: usize,
+    pointer: ListPointer,
+}
+
+impl ArchiveMenu {
+    fn new(archive: &Path) -> Self {
+        Self {
+            name: escaped_native_name(archive.file_name().unwrap_or(archive.as_os_str())),
+            selected: 0,
+            pointer: ListPointer::default(),
+        }
+    }
+
+    /// Let the user choose. `None` opens nothing.
+    fn ask(
+        &mut self,
+        terminal: &mut Terminal<EditorBackend<impl Write>>,
+        guard: &mut TerminalGuard,
+        background: &mut impl FnMut(&mut Frame<'_>),
+    ) -> io::Result<Option<Purpose>> {
+        guard.set_input_caret(None)?;
+        loop {
+            terminal.draw(|frame| {
+                background(frame);
+                self.render(frame);
+            })?;
+            let choice = match guard.wait_for_input()? {
+                InputEvent::Terminal(Event::Key(key)) => self.key(key),
+                InputEvent::Terminal(Event::Mouse(event)) if guard.mouse_enabled => {
+                    self.mouse(event, Instant::now())
+                }
+                #[cfg(unix)]
+                InputEvent::Resumed => {
+                    super::redraw_terminal(terminal)?;
+                    Choice::Pending
+                }
+                _ => Choice::Pending,
+            };
+            match choice {
+                Choice::Pending => {}
+                Choice::Cancel => return Ok(None),
+                Choice::Open(purpose) => return Ok(Some(purpose)),
+            }
+        }
+    }
+
+    fn key(&mut self, key: KeyEvent) -> Choice {
+        if key.kind == KeyEventKind::Release {
+            return Choice::Pending;
+        }
+        self.pointer.reset();
+        if is_control_char(key, 'c') {
+            return Choice::Cancel;
+        }
+        if !key.modifiers.is_empty() {
+            return Choice::Pending;
+        }
+        match key.code {
+            KeyCode::Esc => return Choice::Cancel,
+            KeyCode::Enter => return Choice::Open(ITEMS[self.selected].1),
+            KeyCode::Up | KeyCode::Home => self.selected = 0,
+            KeyCode::Down | KeyCode::End => self.selected = 1,
+            _ => {}
+        }
+        Choice::Pending
+    }
+
+    fn mouse(&mut self, event: MouseEvent, now: Instant) -> Choice {
+        match self.pointer.gesture(event, now) {
+            Some(ListGesture::Close) => return Choice::Cancel,
+            Some(ListGesture::Activate(row)) => return Choice::Open(ITEMS[row].1),
+            Some(ListGesture::Select(row)) => self.selected = row,
+            Some(ListGesture::Scroll(forward)) => self.selected = usize::from(forward),
+            None => {}
+        }
+        Choice::Pending
+    }
+
+    fn render(&mut self, frame: &mut Frame<'_>) {
+        let area = frame.area();
+        if area.is_empty() {
+            return;
+        }
+        render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
+        let name = visible_tail(&self.name, area.width.saturating_sub(12).min(68));
+        let title = Line::from(format!(" {name} ")).centered();
+        let text = ITEMS.map(|(label, _)| label.len()).into_iter().max();
+        let text = u16::try_from(text.unwrap_or_default()).unwrap_or(u16::MAX);
+        let width = title.width().max(usize::from(text) + 2) as u16 + 6;
+        let surface = centered_offset_menu(frame, area, width, 6, title);
+        let content = surface.content.inner(Margin::new(1, 0));
+        // A window of one row shows the selected item.
+        let first = self
+            .selected
+            .saturating_sub(usize::from(content.height).saturating_sub(1));
+        self.pointer
+            .frame(content, first, ITEMS.len(), surface.close);
+        let indent = usize::from(content.width.saturating_sub(text) / 2);
+        let shown = usize::from(content.height);
+        for (index, (label, _)) in ITEMS.iter().enumerate().skip(first).take(shown) {
+            let style = if index == self.selected {
+                FOCUSED_ROW
+            } else {
+                HEADER.fg(Color::Blue)
+            };
+            let line = row(content, (index - first) as u16);
+            frame.render_widget(
+                Paragraph::new(format!("{:indent$}{label}", "")).style(style),
+                line,
+            );
+        }
+    }
 }
 
 /// Run one step. Input stays unread while the work is quick, so that keys

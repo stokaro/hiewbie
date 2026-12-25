@@ -291,8 +291,9 @@ retains the warning, and headless HEM output includes it in `notes`.
   asks before an instruction that is longer than the old one overwrites the
   bytes after it ([H20-03](ux-deviations.md#h20-03)).
 - `archives` decides what opening an [archive](commands.md#archives) shows:
-  `list`, the default, its members, and `bytes` its bytes. The `hiew-8.63`
-  profile uses `bytes`, because HIEW 8.63 reads no archives
+  `ask`, the default, asks each time, `list` lists the members, and `bytes` shows
+  the bytes of the archive. The `hiew-8.63` profile uses `bytes`, because HIEW
+  8.63 reads no archives
   ([ARC-01](ux-deviations.md#arc-01)).
 - `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional
   `code_colors` sets the DOS-byte values `number`, `memory`, and `name`.

@@ -1493,15 +1493,32 @@ Escape path.
 
 ### Archives
 
-Enter on an archive in Files lists its members, and `..` leaves the archive.
-Folders in the archive work like directories, and so does an archive in an
-archive, up to eight levels. The Mode or Attr column shows the packed size
-instead. Sizes, masks, sorts and stored paths work as in a directory.
-`hiewbie games.zip` starts with the list.
+Enter on an archive in Files asks whether to open a file from it or the archive
+itself:
 
-hiewbie reads ZIP, 7z, RAR, TAR and compressed TAR, AR, CPIO, XAR, and single
-files packed with gzip, XZ, bzip2, Zstandard and others. It never writes to an
-archive. The browser and the native program on FreeBSD have no archive reader
+```text
+╔═════════ games.zip ══════════╗
+║ Open a file from the archive ║
+║ Open the archive itself      ║
+╚══════════════════════════════╝
+```
+
+The first item lists the members. The second one opens the archive for its bytes,
+as any other file. Esc opens nothing. `hiewbie games.zip` starts with the same
+menu. So does a JAR, an office document or another file with the format of an
+archive.
+
+In the list `..` leaves the archive. Folders in the archive work like
+directories, and so does an archive in an archive, up to eight levels. The Mode
+or Attr column shows the packed size instead. Sizes, masks, sorts and stored
+paths work as in a directory.
+
+The menu comes for ZIP, 7z, RAR, TAR and compressed TAR, CAB, LHA, ARJ, AR and
+DEB, CPIO, RPM, XAR, WIM, CHM and ISO 9660, and for a single file packed with
+gzip, bzip2, XZ, Zstandard, LZIP or compress. Alt+F7 `Archiv` also lists
+installers and other disk images that
+[ArcForge](https://github.com/stokaro/arcforge/blob/main/docs/formats.md) reads.
+hiewbie never writes to an archive. The browser and the native program on FreeBSD have no archive reader
 and open the bytes ([ADR 0019](adr/0019-archive-members.md)).
 
 Enter on a member opens it with the path of the archive in front, such as
@@ -1518,12 +1535,14 @@ also works on the command line, for example
 `hiewbie --headers games.zip/ROGUE.EXE`. A file of the host with the same path
 comes first.
 
-A JAR, an office document or another file that only uses an archive format opens
-for its bytes, and so does a program with an archive after it. Alt+F7 `Archiv`
-lists the members of the selected file in any case, and Alt+F8 `Bytes` opens its
-bytes. On the command line an option such as `--mode hex` asks for the bytes.
-The [setting](settings.md) `archives` with the value `bytes` makes Enter and the
-command line open the bytes of every archive, as HIEW does.
+Alt+F7 `Archiv` lists the members of the selected file without the menu, and
+Alt+F8 `Bytes` opens its bytes. A program with an archive after it opens as a
+program, and Alt+F7 lists that archive. On the command line an option such as
+`--mode hex` means the bytes, and a path into the archive means the member.
+
+The [setting](settings.md) `archives` can answer for you. With `list`, Enter and
+the command line list the members, and a JAR or an office document opens for its
+bytes. With `bytes` they open the bytes of every archive, as HIEW does.
 
 An encrypted archive or member asks for the password. The window shows
 asterisks. F2 `Show` shows the password until F2 `Hide` or until the window

@@ -1,5 +1,6 @@
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::crossterm::event::{MouseButton, MouseEventKind};
 
 use super::*;
 
@@ -17,6 +18,86 @@ fn screen(width: u16, height: u16, draw: impl FnOnce(&mut Frame<'_>)) -> Vec<Str
         .chunks(usize::from(width))
         .map(|row| row.iter().map(|cell| cell.symbol()).collect())
         .collect()
+}
+
+#[test]
+fn a_menu_asks_whether_to_open_an_archive_or_a_file_from_it() {
+    let archive = Path::new("games/tools.zip");
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut menu = ArchiveMenu::new(archive);
+        let shown = screen(width, height, |frame| menu.render(frame)).join("\n");
+        for text in [
+            "═ tools.zip ═",
+            "║ Open a file from the archive ║",
+            "║ Open the archive itself      ║",
+            "[x]",
+        ] {
+            assert!(shown.contains(text), "{shown}");
+        }
+    }
+    // The end of a long name has the type of the archive.
+    let long = format!("{}.tar.gz", "long-name-".repeat(20));
+    let mut menu = ArchiveMenu::new(Path::new(&long));
+    let shown = screen(80, 25, |frame| menu.render(frame)).join("\n");
+    assert!(shown.contains("long-name-.tar.gz "), "{shown}");
+    for (width, height) in [(1, 1), (3, 2), (12, 5), (30, 6)] {
+        screen(width, height, |frame| menu.render(frame));
+    }
+}
+
+#[test]
+fn the_menu_opens_the_selected_item_and_escape_opens_nothing() {
+    let answer = |keys: &[(KeyCode, KeyModifiers)]| {
+        let mut menu = ArchiveMenu::new(Path::new("tools.zip"));
+        let (&last, first) = keys.split_last().unwrap();
+        for &(code, modifiers) in first {
+            let choice = menu.key(KeyEvent::new(code, modifiers));
+            assert!(matches!(choice, Choice::Pending));
+        }
+        match menu.key(KeyEvent::new(last.0, last.1)) {
+            Choice::Pending => panic!("the menu stays open"),
+            Choice::Cancel => None,
+            Choice::Open(purpose) => Some(purpose),
+        }
+    };
+    let plain = |code| (code, KeyModifiers::NONE);
+    let [up, down, enter] = [KeyCode::Up, KeyCode::Down, KeyCode::Enter].map(plain);
+    assert_eq!(answer(&[enter]), Some(Purpose::List));
+    assert_eq!(answer(&[down, enter]), Some(Purpose::Bytes));
+    assert_eq!(answer(&[down, down, enter]), Some(Purpose::Bytes));
+    assert_eq!(answer(&[down, up, up, enter]), Some(Purpose::List));
+    assert_eq!(
+        answer(&[plain(KeyCode::Char('n')), enter]),
+        Some(Purpose::List)
+    );
+    assert_eq!(answer(&[down, plain(KeyCode::Esc)]), None);
+    assert_eq!(answer(&[(KeyCode::Char('c'), KeyModifiers::CONTROL)]), None);
+}
+
+#[test]
+fn a_double_click_opens_an_item_of_the_menu() {
+    let mut menu = ArchiveMenu::new(Path::new("tools.zip"));
+    let shown = screen(80, 25, |frame| menu.render(frame));
+    let place = |text: &str| {
+        let row = shown.iter().position(|line| line.contains(text)).unwrap();
+        let column = shown[row].split(text).next().unwrap().chars().count();
+        (column as u16, row as u16)
+    };
+    let now = Instant::now();
+    let mut click = |(column, row)| {
+        let [down, up] = [MouseEventKind::Down, MouseEventKind::Up].map(|kind| MouseEvent {
+            kind: kind(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(matches!(menu.mouse(down, now), Choice::Pending));
+        menu.mouse(up, now)
+    };
+    let bytes = place("Open the archive itself");
+    assert!(matches!(click(bytes), Choice::Pending));
+    assert!(matches!(click(bytes), Choice::Open(Purpose::Bytes)));
+    assert!(matches!(click(place("[x]")), Choice::Cancel));
 }
 
 #[test]

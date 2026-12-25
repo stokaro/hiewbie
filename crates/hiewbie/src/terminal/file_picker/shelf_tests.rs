@@ -19,21 +19,35 @@ fn press(picker: &mut FilePicker, code: KeyCode, modifiers: KeyModifiers) -> Act
     picker.key(KeyEvent::new(code, modifiers))
 }
 
-/// Do what the session does with the answer of a key, without a password.
+/// Do what the session does with the answer of a key, without a password. The
+/// user wants the files of an archive.
 fn settle(picker: &mut FilePicker, action: Action) -> Option<Opened> {
+    settle_with(picker, action, Purpose::List).0
+}
+
+/// The same with another answer, and whether there was a question.
+fn settle_with(picker: &mut FilePicker, action: Action, answer: Purpose) -> (Option<Opened>, bool) {
     let (mut opening, selection) = match action {
         Action::Open(path) => (Opening::file(path, picker.archives.purpose()), None),
         Action::Follow { opening, selection } => (*opening, selection),
-        Action::Continue => return None,
+        Action::Continue => return (None, false),
         _ => panic!("the key opens something else"),
     };
-    match opening.run(&AtomicBool::new(false)).unwrap() {
+    let canceled = AtomicBool::new(false);
+    let mut opened = opening.run(&canceled).unwrap();
+    let asked = matches!(opened, Opened::Archive);
+    if asked {
+        opening.choose(answer);
+        opened = opening.run(&canceled).unwrap();
+    }
+    let opened = match opened {
         Opened::Folder(shelf) => {
             picker.show_shelf(shelf, selection.as_deref());
             None
         }
         opened => Some(opened),
-    }
+    };
+    (opened, asked)
 }
 
 fn enter(picker: &mut FilePicker, name: &str) -> Option<Opened> {
@@ -115,6 +129,49 @@ fn a_member_opens_under_the_path_of_the_archive() {
     assert!(source.is_member());
     // The list stays in the archive for the next member.
     assert!(picker.shelf.is_some());
+}
+
+/// #1560: only the user knows which of the two to open.
+#[test]
+fn enter_asks_whether_to_open_an_archive_or_a_file_from_it() {
+    let archives = ArchiveImages::new();
+    let answer = |picker: &mut FilePicker, name: &str, answer| {
+        select(picker, name);
+        let action = press(picker, KeyCode::Enter, KeyModifiers::NONE);
+        settle_with(picker, action, answer)
+    };
+    let mut list = picker(&archives, "tools.zip");
+    // A JAR too, and an archive with encrypted names, before its password.
+    for name in ["tools.zip", "tools.jar", "sealed.7z"] {
+        let (opened, asked) = answer(&mut list, name, Purpose::Bytes);
+        assert!(asked && matches!(opened, Some(Opened::File(_))), "{name}");
+        assert!(list.shelf.is_none());
+    }
+    // No archive, although one is behind the program.
+    let (opened, asked) = answer(&mut list, "setup.exe", Purpose::List);
+    assert!(!asked && matches!(opened, Some(Opened::File(_))));
+
+    let (opened, asked) = answer(&mut list, "tools.zip", Purpose::List);
+    assert!(asked && opened.is_none() && list.shelf.is_some());
+    let (opened, asked) = answer(&mut list, "HELLO.EXE", Purpose::List);
+    assert!(!asked && matches!(opened, Some(Opened::Member(_))));
+    // The same holds for an archive in the archive.
+    let (opened, asked) = answer(&mut list, "inner.zip", Purpose::Bytes);
+    let Some(Opened::Member(source)) = opened else {
+        panic!("No opens the bytes of the member");
+    };
+    assert!(asked && source.path().ends_with("tools.zip/inner.zip"));
+    let (opened, asked) = answer(&mut list, "inner.zip", Purpose::List);
+    assert!(asked && opened.is_none());
+    assert!(list.location().ends_with("tools.zip/inner.zip"));
+
+    // The profile can answer for the user.
+    let mut chosen = picker(&archives, "tools.zip");
+    chosen.archives = Archives::List;
+    let (opened, asked) = answer(&mut chosen, "tools.jar", Purpose::List);
+    assert!(!asked && matches!(opened, Some(Opened::File(_))));
+    let (opened, asked) = answer(&mut chosen, "tools.zip", Purpose::Bytes);
+    assert!(!asked && opened.is_none() && chosen.shelf.is_some());
 }
 
 #[test]

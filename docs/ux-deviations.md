@@ -4858,10 +4858,20 @@ HIEW 8.63 has no archive support. It opens an archive as any other file.
 ### ARC-01
 
 **Approved by the owner on 2026-12-25** for
-[#995](https://github.com/stokaro/hiewbie/issues/995). Select `tools.zip` in Files
-and press Enter. HIEW 8.63 opens the bytes.
-Hiewbie shows the members in the same list, with the packed size in the attribute
-column:
+[#995](https://github.com/stokaro/hiewbie/issues/995), and with the menu for
+[#1560](https://github.com/stokaro/hiewbie/issues/1560). Select `tools.zip` in Files
+and press Enter. HIEW 8.63 opens the bytes. Hiewbie asks first, in the frame of
+HIEW's small menus:
+
+```text
+╔═════════ tools.zip ══════════╗
+║ Open a file from the archive ║
+║ Open the archive itself      ║
+╚══════════════════════════════╝
+```
+
+The second item opens the bytes, and Esc opens nothing. The first one shows the
+members in the list of Files, with the packed size in the attribute column:
 
 ```text
 ╔═C:\games\tools.zip══════════════════════════════════════╗
@@ -4871,9 +4881,11 @@ column:
 ```
 
 Alt+F7 `Archiv` and Alt+F8 `Bytes`, which HIEW leaves blank in Files, list the
-members or open the bytes of the selected file. The profile key `archives`
-chooses what Enter does. The `hiew-8.63` profile uses `bytes`. The same rules
-hold for an archive inside an archive. Regressions:
+members or open the bytes of the selected file without the menu. The profile
+key `archives` is `ask`, `list` or `bytes`. The `hiew-8.63` profile uses `bytes`.
+The same rules hold for an archive inside an archive and for one on the command
+line. Regressions:
+[`enter_asks_whether_to_open_an_archive_or_a_file_from_it`](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs),
 [`an_archive_is_listed_like_a_directory`](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs),
 [`alt_f7_and_alt_f8_choose_between_members_and_bytes`](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs)
 and `archive_members` in the [PTY suite](../scripts/pty_smoke.py).
