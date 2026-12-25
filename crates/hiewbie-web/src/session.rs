@@ -7274,6 +7274,92 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_and_follows_msp430_code_with_the_plugin() {
+        const MSP430: &[u8] = include_bytes!("../../../plugins/msp430/msp430.hxe");
+        // C000h: a call of the function, a `CALLA` of the MSP430X, a jump to
+        // itself and the function.
+        let image = vec![
+            0xb0, 0x12, 0x0a, 0xc0, 0xb0, 0x13, 0x0a, 0xc0, 0xff, 0x3f, 0x30, 0x41,
+        ];
+        let mut session = Session::new(MemorySource::new(image));
+        let architecture = r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"msp430.msp430"}}"#;
+        // Without the plugin the architecture is not offered.
+        request(&mut session, architecture);
+        assert!(session.frame().request_failed);
+        session.register_extension(MSP430);
+        for command in [
+            r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0xc000"}}"#,
+            architecture,
+            r#"{"action":"mode","mode":"decode"}"#,
+        ] {
+            request(&mut session, command);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{command}: {}", frame.status);
+        }
+        let text = |session: &mut Session<MemorySource>| -> Vec<String> {
+            let frame = session.frame();
+            let lines = frame.lines.iter();
+            lines
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect()
+        };
+        let keys = |session: &mut Session<MemorySource>| -> Vec<(char, String)> {
+            let branches = session.frame().branches;
+            branches
+                .into_iter()
+                .map(|branch| (branch.label, branch.target.unwrap()))
+                .collect()
+        };
+        let target = |address: u64| format!("{address:016X} (msp430.msp430)");
+        let shown = text(&mut session);
+        for expected in ["CALL #0C00Ah", "#UNK ; MSP430X", "JMP 0C008h", "RET"] {
+            assert!(
+                shown.iter().any(|line| line.contains(expected)),
+                "{expected}: {shown:#?}"
+            );
+        }
+        assert_eq!(
+            keys(&mut session),
+            [('1', target(0xc00a)), ('2', target(0xc008))]
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"msp430.msp430.msp430x"}}"#,
+        );
+        assert!(!session.frame().request_failed);
+        let shown = text(&mut session);
+        assert!(
+            shown.iter().any(|line| line.contains("CALLA #0C00Ah")),
+            "{shown:#?}"
+        );
+        // Both calls have the key of the function.
+        assert_eq!(
+            keys(&mut session),
+            [
+                ('1', target(0xc00a)),
+                ('1', target(0xc00a)),
+                ('2', target(0xc008))
+            ]
+        );
+        // The key follows the call, and the return leads back.
+        for (request_json, cursor) in [
+            (r#"{"action":"follow","label":"1"}"#, "000000000000000A"),
+            (r#"{"action":"return_branch"}"#, "0000000000000000"),
+            (r#"{"action":"follow","label":"2"}"#, "0000000000000008"),
+            (r#"{"action":"return_branch"}"#, "0000000000000000"),
+        ] {
+            request(&mut session, request_json);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{request_json}: {}", frame.status);
+            assert_eq!(
+                (frame.mode, frame.cursor.as_str()),
+                ("Decode", cursor),
+                "{request_json}"
+            );
+        }
+    }
+
+    #[test]
     fn browser_decodes_pic_with_addresses_in_words() {
         const PIC: &[u8] = include_bytes!("../../../plugins/pic/pic.hxe");
         // CALL 102h, MOVLW 55h and GOTO 0.
