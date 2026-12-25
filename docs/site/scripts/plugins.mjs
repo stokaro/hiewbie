@@ -94,7 +94,10 @@ export function readyPlugin(id, { manifest, readme, bytes }) {
   const declared = lines(manifest);
   const [, name] = declared.find(([key]) => key === 'name');
   const keys = [...new Set(declared.map(([key]) => key))];
-  return { id, name, summary: summary(readme, `plugins/${id}/`), keys, ...interfaceOf(bytes) };
+  // Without a signature or a machine no file selects the plugin.
+  const claims = ['format', 'machine'].some((key) => keys.includes(key));
+  const start = claims ? 'file' : keys.includes('config') ? 'configured' : 'chosen';
+  return { id, name, start, summary: summary(readme, `plugins/${id}/`), keys, ...interfaceOf(bytes) };
 }
 
 /** The host functions and their types, from the match of the plugin runtime. */
@@ -138,6 +141,14 @@ export function recordLetters(source) {
   return [...new Set([...source.slice(start, end).matchAll(/"([A-Z]) "/g)].map((match) => match[1]))];
 }
 
+/** The letters of the records of a pixels view, from its parser. */
+export function pixelLetters(source) {
+  const start = source.indexOf('fn parse_pixel_reply(');
+  if (start < 0) throw new Error('The plugin runtime has no parser of a pixels view');
+  const end = source.indexOf('\n}\n', start);
+  return [...source.slice(start, end).matchAll(/^\s+"([A-Z]) " =>/gm)].map((match) => match[1]);
+}
+
 /** Fails unless the notes describe exactly what the program has. */
 export function compare(what, notes, found) {
   const described = Object.keys(notes);
@@ -163,14 +174,15 @@ export function signature(name, { args }, { parameters, results }) {
 }
 
 /** The data of the gallery and of the reference. */
-export function pluginData({ plugins, ready, notes, runtime, others, core }) {
+export function pluginData({ plugins, ready, notes, runtime, pixels, others, core }) {
   const functions = hostFunctions(runtime);
   const keys = manifestKeys(core);
   compare('Manifest lines', notes.manifest, keys);
   sameOrder(notes.manifest, keys);
-  compare('Exports', notes.exports, guestFunctions([runtime, ...others]));
+  compare('Exports', notes.exports, guestFunctions([runtime, pixels, ...others]));
   compare('Imports', notes.imports, Object.keys(functions));
   compare('Report records', notes.records, recordLetters(runtime));
+  compare('Pixels records', notes.pixels, pixelLetters(pixels));
   // An example shows a line best. The other plugins come in only where no example has it.
   const used = (list, name) => {
     const having = (entries, folder) =>
@@ -184,7 +196,7 @@ export function pluginData({ plugins, ready, notes, runtime, others, core }) {
       .map(({ id }) => ({ id, plugins: plugins.filter((entry) => entry.group === id).map((entry) => entry.id) }))
       .filter((group) => group.plugins.length > 0),
     plugins: plugins.map(({ keys, imports, exports, group, ...entry }) => entry),
-    ready: ready.map(({ id, name, summary }) => ({ id, name, summary })),
+    ready: ready.map(({ id, name, start, summary }) => ({ id, name, start, summary })),
     manifest: Object.entries(notes.manifest).map(([key, note]) => ({
       key,
       value: inline(note.value),
@@ -206,5 +218,6 @@ export function pluginData({ plugins, ready, notes, runtime, others, core }) {
       usedBy: used('imports', name),
     })),
     records: Object.values(notes.records).map((note) => ({ form: note.form, ...text(note) })),
+    pixels: Object.values(notes.pixels).map((note) => ({ form: note.form, ...text(note) })),
   };
 }

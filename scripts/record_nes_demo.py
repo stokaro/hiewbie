@@ -11,7 +11,7 @@ import tempfile
 from PIL import Image
 
 from pty_smoke import (
-    DOWN, END, ESC, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, HOME, PAGE_DOWN, RIGHT, UP,
+    DOWN, END, ESC, F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, PAGE_DOWN, RIGHT, UP,
     PtySession, bracketed_paste, nes_fixture, nes_switch_carts,
 )
 from record_demo import (
@@ -189,8 +189,8 @@ def homebrew(directory: Path, binary: Path, rom: Path, environment: dict[str, st
         opened = yield from press(b"\r", "Enter  ·  Decode the same bytes in the editor",
                                   ("Enter", "Switch to Code"), 2100, visible="LDX         #$40")
         at(opened, 0x8000, 0)
-        aligned = yield from press(HOME, "Home  ·  Bring RESET to the first line",
-                                   ("Home", "Start at $8000"), 2700, visible="BMI         $801F")
+        aligned = yield from press(b"/", "/  ·  Bring RESET to the first line",
+                                   ("/", "Start at $8000"), 2700, visible="BMI         $801F")
         at(aligned, 0x8000, 0x8000)
 
         frame, press = chapter("Follow a branch and return", "NES  /  Ricoh 2A03  /  Code")

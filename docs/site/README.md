@@ -121,7 +121,7 @@ npm run plugins
 | --- | --- |
 | `examples/plugins/inventory.json` | The examples of the gallery, with their commands and recordings |
 | The manifest, the README and the `.hxe` file of each plugin | Its name, its first sentence, the lines and functions that it uses |
-| `crates/hiewbie-plugin/src`, `crates/hiewbie-core/src/extensions.rs` | The functions, the report records and the manifest lines that the program accepts |
+| `crates/hiewbie-plugin/src`, `crates/hiewbie-core/src/extensions.rs` | The functions, the records of a report and of a pixels view, and the manifest lines that the program accepts |
 | `src/data/plugin-notes.mjs` | What each of them does |
 
 The command fails when the program accepts something without a note, or a note

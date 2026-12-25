@@ -27,7 +27,8 @@ hiewbie calls these functions. A plugin also exports its `memory`.
 ## Functions of hiewbie
 
 A plugin imports these functions from the module `hiewbie`. It can use only those that a line of its manifest allows.
-Otherwise it does not load. `to` and `from` are addresses in the memory of the plugin.
+Otherwise it does not load. `to` and `from` are addresses in the memory of the plugin. In `names` and `image`, `from` is a
+position in the text of the host.
 
 <PluginReference part="imports" />
 
@@ -40,6 +41,11 @@ A report is UTF-8 text with one record in a line. Numbers are decimal. Offsets c
 A report has up to 256 KiB, 4,096 findings and 4,096 rows. A label has up to 64 characters, and a message or a row up
 to 120. When one line is wrong, hiewbie refuses the whole report.
 
+A view of the type `pixels` answers with other lines, and with no line of the table above except `M`. Each answer is the
+whole grid, with up to 256 rows.
+
+<PluginReference part="pixels" />
+
 ## Limits of a run
 
 | | Usual run | With `run=long` |
@@ -47,5 +53,8 @@ to 120. When one line is wrong, hiewbie refuses the whole report.
 | Time | 10 seconds | 10 minutes |
 | Work, in the fuel units of the WebAssembly runtime | 200 million | 200 billion |
 | Memory | 16 MiB | 16 MiB |
+
+Some calls have less work: 50 million units for one call of a pixels view, a map of addresses or a screen of F8, and 20
+million for one batch of instructions of a decoder.
 
 A module has up to 1 MiB of code. <kbd>Esc</kbd> stops a run, and the file stays as it was.

@@ -6,12 +6,15 @@
 // The build fails when an action has no note or a note has no action.
 //
 // The name of a note is the footer label. Two actions with one label are told
-// apart by the text after the colon, which is part of the command's arguments.
+// apart by the text after the colon: the kind of the value, the key, or `native`
+// for an action without a command. The build fails when a note covers two actions.
 //
 //   effect   what changes on the screen or in the file
 //   example  a small case with its result
 //   words    other words a reader may search for
 //   see      notes of related keys
+//   labels   the other labels of the key, and when the key bar shows them
+//   never    the key does nothing in any state
 
 export const notes = {
   Help: {
@@ -23,7 +26,7 @@ export const notes = {
   Unwrap: {
     effect:
       'Switches line wrapping. With wrapping off, a long line leaves the screen on the right and the arrow keys scroll it.',
-    example: 'The label shows the next state: Unwrap while lines wrap, Wrap while they do not.',
+    labels: { Wrap: 'while long lines are not wrapped' },
     words: ['wrap', 'long lines', 'line wrapping'],
   },
   PutBlk: {
@@ -37,7 +40,8 @@ export const notes = {
   Asm: {
     effect:
       'Opens the assembler on the instruction at the cursor. Enter writes the new bytes and goes to the next instruction.',
-    example: 'Type nop and press Enter. The change waits in the edit until F9 saves it.',
+    example:
+      'The field has the current instruction. Page Up clears it. Then type nop and press Enter. The change waits in the edit until F9 saves it.',
     words: ['assemble', 'change instruction', 'patch code', 'assembler'],
     see: ['NOPs', 'Update'],
   },
@@ -49,7 +53,7 @@ export const notes = {
     see: ['Update', 'Undo', 'Asm'],
   },
   Rest: {
-    effect: 'Restores the byte at the cursor to its value in the saved file and goes to the next one.',
+    effect: 'Restores the character at the cursor to its value in the saved file. The cursor stays.',
     words: ['restore', 'undo a byte', 'revert'],
     see: ['Save'],
   },
@@ -109,7 +113,7 @@ export const notes = {
   Search: {
     effect:
       'Opens the search window with a text field and a Hex field. The search starts at the cursor.',
-    example: 'Type 7F 45 4C 46 in the Hex field to find the start of an ELF file.',
+    example: 'Type 7F454C46 without spaces in the Hex field to find the start of an ELF file. Tab goes to the other field.',
     words: ['find', 'pattern', 'find bytes', 'find text'],
     see: ['NextSr', 'Direct', 'Replac', 'Other'],
   },
@@ -121,10 +125,17 @@ export const notes = {
   },
   Table: {
     effect:
-      'Chooses how bytes become characters: As Is, a table of your own, Unicode or UTF-8. The file does not change.',
+      'Chooses how Text turns bytes into characters: As Is, a table of your own, Unicode or UTF-8. The file does not change.',
     example: 'In the list, F2 opens the full catalog. Type 1251 there to find Windows Cyrillic.',
     words: ['encoding', 'code page', 'charset', 'character table', 'UTF-8', 'Unicode'],
     see: ['Encode'],
+  },
+  'Table:native': {
+    effect:
+      'Chooses the characters on the right side of Hex and in the comments of Code. The list has As Is, your own tables, Unicode and UTF-8. In an edit it has only As Is and your own tables, and what you type is written with the selected one.',
+    example: 'The full catalog of encodings is in Text: F8, then F2.',
+    words: ['encoding', 'code page', 'charset', 'character table', 'UTF-8', 'Unicode'],
+    see: ['Table'],
   },
   Header: {
     effect:
@@ -174,12 +185,13 @@ export const notes = {
   Names: {
     effect:
       'Opens the list of names and comments. Enter goes to the selected one, and F9 filters the list.',
-    words: ['symbols', 'comments', 'bookmarks', 'labels'],
+    words: ['symbols', 'comments', 'labels'],
     see: ['AddNam'],
   },
   DisAsm: {
-    effect: 'Switches Decode between x86 and ARM of the same width.',
-    words: ['architecture', 'processor', 'ARM', 'AArch64', 'x86'],
+    effect: 'Switches Decode between x86 and ARM: 16-bit code to Thumb, 32-bit code to ARM, and back.',
+    example: '64-bit x86 code becomes Thumb too. Ctrl+A has the list with AArch64 and the processors of the plugins.',
+    words: ['architecture', 'processor', 'ARM', 'Thumb', 'AArch64', 'x86'],
     see: ['OpSize'],
   },
   DelBlk: {
@@ -237,9 +249,16 @@ export const notes = {
     words: ['label', 'rename', 'symbol', 'comment', 'annotate'],
     see: ['Names', 'Naked'],
   },
+  'AddNam:Alt+F12': {
+    effect: 'Does nothing. The label is here because HIEW 8.63 has it. Shift+F12 adds a name.',
+    words: ['label', 'rename', 'symbol'],
+    see: ['AddNam'],
+    never: true,
+  },
   OpSize: {
-    effect: 'Switches x86 decoding between 16, 32 and 64 bits.',
-    words: ['bitness', '16-bit', '32-bit', '64-bit', 'operand size'],
+    effect:
+      'Switches x86 code between 16, 32 and 64 bits, and ARM code between ARM and Thumb. After the last width it returns to the one that hiewbie finds in the file.',
+    words: ['bitness', '16-bit', '32-bit', '64-bit', 'operand size', 'Thumb'],
     see: ['DisAsm'],
   },
   GetBlk: {
@@ -251,7 +270,8 @@ export const notes = {
   },
   Replac: {
     effect:
-      'Finds a pattern and overwrites it with another. It asks at each match, and All replaces the rest.',
+      'Finds a pattern and overwrites it with another. It asks at each match, and All replaces the rest. When the run ends, it writes the file by itself, without F9.',
+    example: 'Esc stops the run and keeps the replacements made so far. Undo cannot take them back, so work on a copy of a file that matters.',
     words: ['find and replace', 'substitute'],
     see: ['Search'],
   },
@@ -268,6 +288,7 @@ export const notes = {
   },
   TabOff: {
     effect: 'Switches between moving to the next tab stop and showing the tab as one character.',
+    labels: { TabOn: 'while a tab is one character, as at first in a binary file' },
     words: ['tab', 'tab expansion', 'whitespace'],
     see: ['Unwrap', 'LnFeed'],
   },
@@ -304,7 +325,9 @@ export const notes = {
     see: ['PrvFil', 'NxtFil', 'Files'],
   },
   SavSta: {
-    effect: 'Writes the position, the settings of the views and the histories to a state file. It asks for the name.',
+    effect:
+      'Writes the view, the position and the History mark of each visited file to a state file. It asks for the name. Changed names and comments go to a file beside the program.',
+    example: 'Line wrapping, tabs and the search history are not in the state file. The settings have the ones to start with.',
     words: ['save session', 'remember position', 'state', 'workspace'],
   },
   PrvFil: {
@@ -323,6 +346,12 @@ export const notes = {
     example: 'In a PE file, .00401000 becomes the offset of the same byte in the file.',
     words: ['virtual address', 'file offset', 'RVA', 'VA'],
     see: ['Goto', 'Base'],
+  },
+  Banks: {
+    effect: 'Opens the list of the banks and vectors of the address space. Enter goes to the selected one.',
+    example: 'The plugin nes-cartridge has such a map for an NES cartridge.',
+    words: ['bank switching', 'memory map', 'address space', 'NES', 'console'],
+    see: ['Global'],
   },
   FilBlk: {
     effect: 'Fills the marked bytes with a pattern that repeats to the end of the block.',
@@ -359,11 +388,13 @@ export const notes = {
   OrdLdr: {
     effect:
       'Loads names for the ordinals of a 16-bit Windows (NE) program from hiew7.ord, and then switches them on and off.',
+    labels: { OrdOff: 'while the names are shown', OrdOn: 'while the loaded names are hidden' },
     words: ['NE', 'ordinals', '16-bit Windows'],
     see: ['Naked'],
   },
   String: {
-    effect: 'Lists the readable text in the file or in the marked block. Enter goes to the selected string.',
+    effect: 'Lists the readable text in the file or in the marked block. Enter in Text and Hex goes to the selected string.',
+    example: 'In Code, Enter searches for the code that uses the string. G goes to the string in every view.',
     words: ['strings', 'text in a binary', 'extract strings'],
     see: ['Search', 'DatRef'],
   },
@@ -375,6 +406,7 @@ export const notes = {
   '1byte': {
     effect:
       'Chooses where the reference search tries to decode: at the start of each instruction, or at every byte.',
+    labels: { Comand: 'while the search tries every byte' },
     words: ['alignment', 'reference scan', 'misaligned code'],
     see: ['Refer', 'NextRf'],
   },
