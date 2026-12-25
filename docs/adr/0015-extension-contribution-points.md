@@ -922,7 +922,9 @@ has the options of each point.
   record.
 - `assembler` assembles the text of `--assemble` as Enter in the editor's field
   does, at the position of `--offset`, `--entry` or `--end` or at `--address`,
-  but not both. It prints each encoding in hexadecimal and writes nothing. It
+  but not both. It is not in Edit, so a plain destination is the address of view
+  mode, not a file offset. It prints each encoding in hexadecimal and writes
+  nothing. It
   does not check whether the bytes fit there, as the review of the editor does.
   `--arch`, `--cpu`, `--endian`, `--raw` and `--base` apply as for `decoder`.
 - `address-map` selects the module's space by name, applies `--bank SLOT:BANK`

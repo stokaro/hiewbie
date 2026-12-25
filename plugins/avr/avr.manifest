@@ -28,4 +28,6 @@ help=analysis.set-format-view avr.
 help=The vector names do not fit ATtiny or ATmega8 images.
 help=--base gives the address of the first byte of a raw image.
 help=Numbers are hexadecimal; the suffix t marks decimal.
+help=In Edit a plain target is a file offset, as the rows show;
+help=a leading dot marks a Flash address.
 help=Intel HEX is not read: avr-objcopy -I ihex -O binary.

@@ -100,7 +100,7 @@ avr-objcopy -I ihex -O binary firmware.hex firmware.bin
 
 | Address | Meaning | Where it appears |
 | --- | --- | --- |
-| File offset | The place of a byte in the file. In a raw image at base 0 it equals the Flash address | `--offset` |
+| File offset | The place of a byte in the file. In a raw image at base 0 it equals the Flash address | `--offset`, and the rows, targets and plain targets typed in Edit |
 | Flash byte address | Two bytes for each word of the program | Code and Hex in view mode with the map, targets, `.`, `VA` and `$` in input |
 | Word address | Half of the Flash byte address, as the program counter counts | Comment `; word 0x34` |
 | Data address | The place in the data space, with the registers and I/O | `lds`, `sts`, comment `; data 0x24` |

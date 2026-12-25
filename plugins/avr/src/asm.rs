@@ -518,10 +518,10 @@ impl Line<'_> {
                 .ok_or_else(|| bad(text))?;
             return Ok(here + sign * i128::from(offset));
         }
+        // A row writes nine digits and more after the dot.
         if let Some(row) = text.strip_prefix('.') {
-            let digits =
-                (1..=8).contains(&row.len()) && row.bytes().all(|byte| byte.is_ascii_hexdigit());
-            return u32::from_str_radix(row, 16)
+            let digits = row.bytes().all(|byte| byte.is_ascii_hexdigit());
+            return u64::from_str_radix(row, 16)
                 .ok()
                 .filter(|_| digits)
                 .map(i128::from)

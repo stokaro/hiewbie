@@ -2652,13 +2652,21 @@ impl<S: ByteSource> Editor<S> {
             .assemble_contributed(name, site.address, source, None)
             .map_err(refused)?;
         if let AssemblyReply::Number(number) = reply {
-            let destination = site.target(
-                CodeOffsets::of(self),
-                self.display_base(),
-                i128::from(number),
-            );
-            // An address that no decoder can have is refused as it was typed.
-            let destination = i64::try_from(destination).unwrap_or(number);
+            // The rows of a plugin with short addresses keep its own
+            // numbers in every view.
+            let destination = if self.wide_contributed_addresses(Some(site.mode)) {
+                site.target(
+                    CodeOffsets::of(self),
+                    self.display_base(),
+                    i128::from(number),
+                )
+            } else {
+                i128::from(number)
+            };
+            let destination = i64::try_from(destination)
+                .ok()
+                .filter(|destination| *destination != i64::MIN)
+                .ok_or_else(|| refused("The destination does not fit 64 bits".to_owned()))?;
             reply = self
                 .analysis
                 .assemble_contributed(name, site.address, source, Some(destination))

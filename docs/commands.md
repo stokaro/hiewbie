@@ -5032,8 +5032,10 @@ the count, or what it could not check.
 assembler of the module, for the decoder `ID`, for example `assembler:avr`. It
 takes the address from `--offset`, `--entry`, `--end` or `--address`, but not
 from a position and `--address` together. `--arch`, `--cpu`, `--endian`, `--raw`
-and `--base` work as for `decoder`. It prints one line of hexadecimal bytes for
-each encoding, the preferred one first, and writes nothing. It does not check
+and `--base` work as for `decoder`. The command is not in Edit, so a plain
+destination is the address that the rows of view mode show, not a file offset.
+It prints one line of hexadecimal bytes for each encoding, the preferred one
+first, and writes nothing. It does not check
 whether the bytes fit at that place. A refused instruction ends with status 1 and
 the reason of the module. `--json` has `profile`, `profile_from_header` when the
 header of the file selects the profile, `address_bits`, `offset`, `address` and

@@ -31,6 +31,17 @@ fn reply(source: &[u8], address: u64, profile: usize) -> String {
 }
 
 #[test]
+fn a_dotted_address_reads_as_the_rows_write_it() {
+    for source in ["rjmp .68", "rjmp .000000068", "rjmp VA 000000068"] {
+        assert_eq!(
+            assemble(source, 0, ATMEGA328P),
+            Ok(vec![0x33, 0xc0]),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn a_plain_destination_takes_the_address_that_the_editor_gives() {
     let ask = |source: &str| asm::assemble(source, 0x100, ATMEGA328P, None);
     assert_eq!(ask("rjmp 68"), Ok(Outcome::Number(0x68)));
@@ -429,7 +440,7 @@ fn a_refused_instruction_says_why() {
         ("rjmp -2", "Bad number: -2"),
         ("rjmp $2", "Bad number: $2"),
         ("rjmp $+-2", "Bad number: $+-2"),
-        ("rjmp .123456789", "Bad number: .123456789"),
+        ("rjmp .123456788", "Target is beyond the 32 KiB flash"),
         ("rjmp .g", "Bad number: .g"),
         ("ldi r16,100", "Value must be from -0x80 to 0xff"),
         ("ldi r16,-81", "Value must be from -0x80 to 0xff"),

@@ -37,6 +37,8 @@ enum Fault {
     TrapNop,
     /// The assembler asks for the address of a number in every call.
     AsksAgain,
+    /// `ask N` asks for the address of N once and then gives a `nop`.
+    Asks,
     /// The decoder fails on the candidate of `trip` only.
     ReadBack,
 }
@@ -55,6 +57,8 @@ struct Toy {
     fault: Fault,
     asked: Mutex<Vec<Asked>>,
     decoded: Mutex<usize>,
+    /// The destination of every assembler call.
+    destinations: Mutex<Vec<Option<i64>>>,
 }
 
 fn name() -> ContributedName {
@@ -98,6 +102,7 @@ impl Toy {
             fault,
             asked: Mutex::new(Vec::new()),
             decoded: Mutex::new(0),
+            destinations: Mutex::new(Vec::new()),
         })
     }
 
@@ -165,10 +170,17 @@ impl Decoders for Toy {
             request.address.get(),
             request.source.to_owned(),
         ));
+        self.destinations.lock().unwrap().push(request.destination);
         let number = |text: &str| {
             text.strip_prefix("0x")
                 .and_then(|digits| u16::from_str_radix(digits, 16).ok())
         };
+        if let (Fault::Asks, Some(operand)) = (self.fault, request.source.strip_prefix("ask 0x")) {
+            return Ok(match request.destination {
+                None => AssemblyReply::Number(i64::from_str_radix(operand, 16).unwrap()),
+                Some(_) => AssemblyReply::Candidates(vec![NOP.to_vec()]),
+            });
+        }
         let (mnemonic, operand) = request
             .source
             .split_once(' ')
@@ -357,6 +369,29 @@ fn a_fault_stops_the_assembler_and_leaves_the_decoder() {
     }
 }
 
+/// In Edit with a base, a plain destination is a file offset. It is moved to
+/// its address and not cut to 32 bits, unless the decoder has short addresses
+/// and keeps its own numbers in the rows.
+#[test]
+fn a_plain_destination_moves_as_the_rows_show_it() {
+    for (bits, source, address) in [
+        (32, "ask 0x4", 0x1004),
+        (32, "ask 0x100000004", 0x1_0000_1004),
+        (16, "ask 0x4", 4),
+    ] {
+        let mut toy = Toy::new(Fault::Asks);
+        Arc::get_mut(&mut toy).unwrap().architectures[0].address_bits = bits;
+        let mut editor = editor(&[0; 8], &toy, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        editor.assemble_at_cursor(source).unwrap();
+        assert_eq!(
+            *toy.destinations.lock().unwrap(),
+            [None, Some(address)],
+            "{bits} {source}"
+        );
+    }
+}
+
 #[test]
 fn an_assembler_that_asks_for_a_number_twice_stops() {
     let toy = Toy::new(Fault::AsksAgain);
@@ -468,6 +503,7 @@ fn a_decoder_without_an_assembler_offers_none() {
             fault,
             asked: Mutex::new(Vec::new()),
             decoded: Mutex::new(0),
+            destinations: Mutex::new(Vec::new()),
         });
         let mut editor = editor(&[0; 8], &toy, false);
         editor.dispatch(Command::BeginEdit).unwrap();

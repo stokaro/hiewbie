@@ -635,3 +635,22 @@ fn a_plain_destination_of_a_raw_image_with_a_base_is_a_file_offset() {
     key(&mut app, KeyCode::Esc);
     assert_eq!(bytes(&mut app)[..2], [0x02, 0xc0]);
 }
+
+/// A target without bytes in the file keeps its `VA` in the field, so that
+/// the field does not turn it into a file offset.
+#[test]
+fn a_target_outside_the_file_keeps_its_mark_in_the_field() {
+    // `jmp 0` at offset 2 of an image with the base 7E00h.
+    let image = [0x00, 0x00, 0x0c, 0x94, 0x00, 0x00, 0x08, 0x95];
+    let mut app = ui(&image);
+    app.dispatch(Command::SetRawBase(VirtualAddress::new(0x7e00)));
+    choose_avr(&mut app);
+    goto(&mut app, 2);
+    assembler(&mut app);
+    let field = screen(&mut app, 80, 25);
+    assert!(field.contains("jmp VA 0x0"), "{field}");
+    source(&mut app, "jmp VA 0");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(bytes(&mut app), image);
+}

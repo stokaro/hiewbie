@@ -213,7 +213,16 @@ impl<S: ByteSource> Editor<S> {
             .ok_or(Error::Unavailable(
                 "Current instruction has no file-backed address",
             ))?;
-        let source = assembly_source(&mut row, mode, CodeOffsets::of(self), self.display_base());
+        // A plugin with short addresses keeps its own notation in the rows,
+        // and so in the field.
+        let wide = self.wide_contributed_addresses(Some(mode));
+        let source = assembly_source(
+            &mut row,
+            mode,
+            CodeOffsets::of(self),
+            self.display_base(),
+            wide,
+        );
         let mut instruction = row.instruction;
         instruction.text = source;
         Ok((mode, instruction))
@@ -571,6 +580,7 @@ fn assembly_source(
     mode: DecodeMode,
     rows: CodeOffsets<'_>,
     base: DisplayBase,
+    wide: bool,
 ) -> String {
     if row.instruction.status != DecodeStatus::Decoded || !row.instruction.text.is_ascii() {
         return String::new();
@@ -599,15 +609,19 @@ fn assembly_source(
         }
         return vex_source(&row.instruction.text, data_text(row, base, rows));
     }
-    let text = match rows.view() {
-        Some(view) => row.file_offset_operands(view, base).into_owned(),
-        None => row.instruction.text.clone(),
-    };
     if matches!(mode, DecodeMode::Contributed(_)) {
+        let text = match rows.view().filter(|_| wide) {
+            Some(view) => row.extension_operands(view, base),
+            None => row.instruction.text.clone(),
+        };
         // A comment of the decoder is not a part of the instruction.
         let code = text.split_once(" ;").map_or(&text[..], |(code, _)| code);
         return code.trim_end().to_owned();
     }
+    let text = match rows.view() {
+        Some(view) => row.file_offset_operands(view, base).into_owned(),
+        None => row.instruction.text.clone(),
+    };
     if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
         return assembly::arm_source_text(&text);
     }
