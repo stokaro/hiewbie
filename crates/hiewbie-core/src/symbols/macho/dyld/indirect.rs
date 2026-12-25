@@ -322,6 +322,7 @@ fn emit_local<S: ByteSource>(
             slot.address.get(),
         ),
     )?;
+    entry.label = true;
     entry.target = SymbolTarget::File(reader.range(slot.file, slot.width)?.offset);
     reader.push(output, entry)
 }

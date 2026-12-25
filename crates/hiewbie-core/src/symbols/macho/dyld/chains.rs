@@ -133,6 +133,7 @@ impl Import {
     }
 
     fn describe(&self, entry: &mut Symbol) {
+        entry.label = self.name.is_none();
         if let Some(problem) = &self.record_problem {
             entry.detail.push_str(&format!("; {problem}"));
             return;

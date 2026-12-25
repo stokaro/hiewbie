@@ -133,9 +133,18 @@ pub(super) struct NamesView {
     /// The names of the file at the addresses that the user named, by which
     /// F9 and the typed letters find a row too.
     file_names: BTreeMap<FileOffset, Vec<FileName>>,
-    /// The addresses that `file_names` was read for, and the file revision.
-    read: Option<(u64, BTreeSet<FileOffset>)>,
+    /// What `file_names` was read for.
+    read: Option<NamesKey>,
 }
+
+/// The file revision, whether the file is raw, the member of a universal file
+/// and the addresses with a name of the user.
+type NamesKey = (
+    u64,
+    bool,
+    Option<hiewbie_core::formats::FileRange>,
+    BTreeSet<FileOffset>,
+);
 
 pub(super) enum Panel {
     List {
@@ -458,12 +467,16 @@ impl<S: ByteSource> Ui<S> {
             .filter_map(|entry| self.editor.annotation_range(entry.id))
             .map(|range| range.offset)
             .collect();
-        let key = Some((self.editor.document().generation(), wanted));
-        if self.names_view.read != key {
-            if let Some((_, wanted)) = &key {
-                self.names_view.file_names = self.editor.file_names(wanted);
-            }
-            self.names_view.read = key;
+        self.editor.refresh_symbols();
+        let key = (
+            self.editor.document().generation(),
+            self.editor.decode_context().raw,
+            self.editor.executable().map(|image| image.slice),
+            wanted,
+        );
+        if self.names_view.read.as_ref() != Some(&key) {
+            self.names_view.file_names = self.editor.file_names(&key.3);
+            self.names_view.read = Some(key);
         }
     }
 

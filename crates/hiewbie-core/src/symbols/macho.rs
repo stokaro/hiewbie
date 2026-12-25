@@ -236,6 +236,7 @@ fn nlist<S: ByteSource>(
         };
         let mut symbol = Symbol {
             name,
+            label: false,
             kind: SymbolKind::Defined,
             library: None,
             ordinal: None,

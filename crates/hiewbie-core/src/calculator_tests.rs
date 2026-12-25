@@ -745,3 +745,15 @@ fn evaluation_preserves_transaction_history_cursor_and_search_continuation() {
         .unwrap();
     assert_eq!(logical, original);
 }
+
+#[test]
+fn only_the_characters_of_an_address_make_an_address_entry() {
+    for text in [
+        "", "10", "5%", "+", "-5", ".401000", "12:34", "10t", "1Fh", "$",
+    ] {
+        assert!(is_address_text(text), "{text}");
+    }
+    for text in ["_OBJC_CLASS_", "??", "\"", "\"10", "LN3", "Zażółć"] {
+        assert!(!is_address_text(text), "{text}");
+    }
+}

@@ -366,6 +366,7 @@ fn record_symbol(
 ) -> Result<(), FormatError> {
     let symbol = Symbol {
         name: name.to_owned(),
+        label: false,
         kind,
         library: None,
         ordinal: None,

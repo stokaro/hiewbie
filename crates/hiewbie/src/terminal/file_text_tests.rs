@@ -168,3 +168,52 @@ fn goto_by_name_starts_decode_at_the_named_instruction() {
         }
     }
 }
+
+#[test]
+fn goto_takes_a_whole_name_typed_and_pasted() {
+    let long = format!("_ZNK10__cxxabiv117__class_type_info{}", "x".repeat(71));
+    let names = [
+        "_OBJC_CLASS_$_Foo",
+        "??$make@H@@YAHH@Z",
+        "$LN3",
+        "Zażółć",
+        &long,
+        "NoFileBytes",
+    ];
+    let image = named_dll(false, &[0xc3; 16], names);
+    let mut app = ui(&image);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    let _ = screen(&mut app, 100, 25);
+    for name in &names[..5] {
+        for input in [(*name).to_owned(), format!("\"{name}\"")] {
+            let pasted = goto(&mut app, &input);
+            app.dispatch(Command::Goto(FileOffset::new(0)));
+            key(&mut app, KeyCode::F(5));
+            type_text(&mut app, &input);
+            let Some(Dialog::Input(prompt)) = &app.dialog else {
+                panic!("Goto prompt expected")
+            };
+            // A `$` before any other character is the last result.
+            if input == "$LN3" {
+                assert_eq!(prompt.input.text(), "0000000000000000hLN3");
+                key(&mut app, KeyCode::Esc);
+                continue;
+            }
+            assert_eq!(prompt.input.text(), input);
+            key(&mut app, KeyCode::Enter);
+            assert!(app.dialog.is_none(), "{}", screen(&mut app, 100, 25));
+            assert_eq!(app.editor.cursor().get(), pasted, "{input}");
+            assert_ne!(pasted, 0, "{input}");
+        }
+    }
+    // Control characters stay out of the field, and its limit is that of a name.
+    for (input, message) in [
+        ("La\u{1b}st".to_owned(), "Paste contains control characters"),
+        ("x".repeat(GOTO_LIMIT + 1), "Paste exceeds the field limit"),
+    ] {
+        key(&mut app, KeyCode::F(5));
+        app.paste(&input);
+        assert!(screen(&mut app, 100, 25).contains(message), "{message}");
+        key(&mut app, KeyCode::Esc);
+    }
+}

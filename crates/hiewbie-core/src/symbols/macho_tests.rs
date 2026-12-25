@@ -904,8 +904,7 @@ fn fat64_global_symbol_offsets_can_exceed_four_gibibytes() {
     assert!(document.source().bytes_read < 16 * 1024);
 }
 
-#[path = "../../../../tests/fixtures/macho_dyld.rs"]
-mod dyld_fixture;
+use crate::macho_dyld as dyld_fixture;
 
 #[test]
 fn loader_rows_have_exact_records_with_or_without_nlist() {

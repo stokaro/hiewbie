@@ -760,6 +760,7 @@ fn parse_table<S: ByteSource>(
             result,
             Symbol {
                 name,
+                label: false,
                 kind,
                 library: None,
                 ordinal: None,
