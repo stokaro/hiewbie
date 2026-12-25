@@ -637,9 +637,15 @@ impl Record {
             return Ok(missing);
         }
         let current = Fingerprint::read(&file.metadata()?)?;
+        let ranges = self.ranges(&mut file)?;
+        // The clock of a file system has steps, so the times alone do not show a
+        // write that came right behind the original revision.
+        let untouched = ranges
+            .iter()
+            .all(|&(_, _, state)| state == RangeState::Original);
         Ok(InPlaceReport {
-            ranges: Some(self.ranges(&mut file)?),
-            original_revision: current == self.header.source.fingerprint,
+            ranges: Some(ranges),
+            original_revision: untouched && current == self.header.source.fingerprint,
         })
     }
 

@@ -227,6 +227,25 @@ fn a_save_that_stopped_inside_the_file_can_be_copied_and_taken_back() {
     assert_eq!(entries(&directory), 3);
 }
 
+/// The clock of a file system has steps, so a write can leave the file with the
+/// times of the original revision.
+#[test]
+fn a_file_with_new_bytes_is_not_the_original_revision() {
+    for (point, bytes) in [
+        (Fault::InPlaceWrite, pair("Old", "end")),
+        (Fault::InPlaceSync, pair("Old", "END")),
+    ] {
+        let (_directory, path, recovery) = interrupted(point);
+        let super::super::RecoveryRecord::InPlace(mut record) = recovery.0 else {
+            panic!("expected the record of an in-place save");
+        };
+        assert_eq!(self::bytes(&path), bytes);
+        let metadata = fs::metadata(&path).unwrap();
+        record.header.source.fingerprint = Fingerprint::read(&metadata).unwrap();
+        assert!(!record.report().unwrap().original_revision);
+    }
+}
+
 #[test]
 fn a_save_that_stopped_after_its_last_write_is_complete() {
     let (directory, path, recovery) = interrupted(Fault::InPlaceSync);

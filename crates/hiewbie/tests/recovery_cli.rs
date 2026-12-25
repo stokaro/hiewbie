@@ -280,6 +280,10 @@ fn put(path: &Path, offset: u64, bytes: &[u8]) {
     let mut file = fs::File::options().write(true).open(path).unwrap();
     file.seek(SeekFrom::Start(offset)).unwrap();
     file.write_all(bytes).unwrap();
+    // The write can come in the same step of the file system's clock as the
+    // original revision.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(10);
+    file.set_modified(later).unwrap();
 }
 
 #[test]
