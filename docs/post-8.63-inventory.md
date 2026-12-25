@@ -174,14 +174,14 @@ keeps the 98 names in the supplied 8.63 inventory separate from later names.
 | Public source | Implemented scope |
 | --- | --- |
 | [8.71](https://eugenys.blogspot.com/2020/12/871.html) | The author names `ColorCodeComment` and a correction involving LEAVE and PUSHAD. Check the comment attached to either instruction and inline comments on the following rows. |
-| [8.73](https://eugenys.blogspot.com/2021/04/873-30.html) | Recognize `SaveEditUndo` without enabling it. Its behavior is [not published](settings.md#saveeditundo); [#1186](https://github.com/stokaro/hiewbie/issues/1186) tracks the evidence. |
+| [8.73](https://eugenys.blogspot.com/2021/04/873-30.html) | Recognize `SaveEditUndo` without enabling it. The [observed behavior](settings.md#saveeditundo) of 8.80 is recorded; [#1544](https://github.com/stokaro/hiewbie/issues/1544) tracks the feature. |
 | [8.81](https://eugenys.blogspot.com/2024/03/881.html) | Import `tabSize` on request. `Tab` still decides whether expansion is active. |
 | [8.88](https://eugenys.blogspot.com/2025/08/888-88.html) | Import `HexLineWidth` on request as the [fixed Hex row width](#hex-rows-block-shift-and-ruler). |
 
 These announcements establish names and versions. The allowed ranges,
 defaults, duplicate handling, reverse navigation and persistence rules
-for those later versions remain unverified. No later HIEW binary was
-used. The native profile behavior is specified and tested independently.
+for those later versions remain unverified, except for `SaveEditUndo`. The
+native profile behavior is specified and tested independently.
 
 ### Palette decision and overlap order
 

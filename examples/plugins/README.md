@@ -331,7 +331,8 @@ examples/plugins/build.sh
 The script compiles each module and packages it with its adjacent `.manifest`
 into the final `.hxe`. It also packages the data-only key-map examples.
 `examples/plugins/build.sh --check` rebuilds without replacing the checked-in
-artifacts and fails if any complete `.hxe` differs. CI runs this check on Linux.
+artifacts and fails if any complete `.hxe` differs. It also rebuilds the packages of
+[`plugins/`](../../plugins) and runs their tests. CI runs this check on Linux.
 
 For a single plugin, use the same packaging command with its compiled module:
 

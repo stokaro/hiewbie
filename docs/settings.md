@@ -510,11 +510,24 @@ identify what the author documented for each later release.
 #### SaveEditUndo
 
 The author describes this HIEW 8.73 setting in one line: it saves changed
-bytes. Where they are stored, the default, and whether an undo survives
-F9, closing the file or a replaced file is not published, and no licensed
-later version was available to observe. Hiewbie therefore does not claim or
-imitate it. [#1186](https://github.com/stokaro/hiewbie/issues/1186) tracks the
-missing evidence. Four existing mechanisms keep related data:
+bytes. The [observations of HIEW 8.80](evidence/hiew-8.80-save-edit-undo.md) show
+the rest:
+
+- The values are `Off`, `On` and `Ask`. The default is `Off`.
+- On exit HIEW writes the offsets of the saved edits and their original bytes to
+  `NAME.hedu` beside the file. `Ask` first shows the red question
+  `Save undo bytes ?`. F9 alone writes nothing.
+- In a later run F3 in Edit puts the original byte back. When all original
+  bytes are back and saved, HIEW deletes the state file.
+- The state file belongs to the name without the extension. HIEW does not check
+  that the file is the same one, so after a replacement Undo writes bytes of the
+  old file.
+- A damaged state file gives the red alert `Invalid data`, and the next edit
+  replaces it.
+
+Hiewbie does not have this yet.
+[#1544](https://github.com/stokaro/hiewbie/issues/1544) tracks it. Four existing
+mechanisms keep related data:
 
 | Mechanism | What it keeps | How long |
 | --- | --- | --- |

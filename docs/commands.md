@@ -2693,9 +2693,9 @@ available for a read-only source and requires a distinct regular output file.
 
 Shift+F4 PrtBlk, also available as `block.print`, prints a fixed block in Hex
 or Decode view to a separate file. The rows are those of the view: its local
-addresses or file offsets, its base, its names and comments, its keys and the
-width of its opcode column. They have room for every byte and operand, so
-nothing is cut at the edge of the screen. As in HIEW 8.63, a name has its own
+addresses or file offsets, its base, its names and comments and its keys. They
+have all bytes and the complete operands, whatever the width of the terminal or
+of the opcode column is. A hidden opcode column stays hidden. As in HIEW 8.63, a name has its own
 line above the row, the last instruction is whole when the block ends inside it,
 and only rows on the screen have a key. Hex prints rows of 16 bytes, and the
 cells outside the block are blank. The file is UTF-8 text with CRLF

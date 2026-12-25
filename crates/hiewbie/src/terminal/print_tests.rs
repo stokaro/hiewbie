@@ -102,14 +102,22 @@ fn a_printed_block_follows_the_settings_of_the_view() {
     );
     app.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
 
-    // The width of the opcode column, as Ctrl+Left sets it.
-    app.code_opcode_bytes = Some(4);
+    // Ctrl+Left makes the opcode column narrow on the screen only. A hidden
+    // column has no bytes in the text either.
+    let whole = print(&mut app, START, 8);
+    assert!(whole.contains(".00401000: B82A000000 "), "{whole}");
+    for width in [1, 4] {
+        app.code_opcode_bytes = Some(width);
+        screen(&mut app, 80, 25);
+        assert_eq!(print(&mut app, START, 8), whole);
+    }
+    app.code_opcode_bytes = Some(0);
     screen(&mut app, 80, 25);
     assert_eq!(
         print(&mut app, START, 8),
         lines(&[
-            ".00401000: B82A00…  mov          eax,00000002A ;'   *'",
-            ".00401005: 83C007   add          eax,7",
+            ".00401000:  mov          eax,00000002A ;'   *'",
+            ".00401005:  add          eax,7",
         ])
     );
     app.code_opcode_bytes = None;
