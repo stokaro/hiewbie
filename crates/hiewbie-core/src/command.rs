@@ -801,13 +801,37 @@ impl<S: ByteSource> Editor<S> {
         }
         self.document
             .restore_pending(snapshot, base_len, expected_len)?;
+        self.resume_edit();
+        Ok(())
+    }
+
+    /// Begin an edit with the changes of a save that did not finish. They
+    /// are one undoable command, and only a separate save changes the file.
+    pub fn resume_edits(&mut self, edits: &[LiteralReplacement]) -> Result<(), Error> {
+        if self.read_only {
+            return Err(Error::ReadOnly);
+        }
+        if self.is_editing() {
+            return Err(Error::EditingInProgress);
+        }
+        self.document.replace_many_literal(edits)?;
+        self.resume_edit();
+        Ok(())
+    }
+
+    fn resume_edit(&mut self) {
         self.references.cancel();
         self.finish_block();
         self.set_mode(ViewMode::Hex);
         self.insert_mode = false;
         self.edit_session = Some(Arc::new(()));
         self.structure_changed();
-        Ok(())
+    }
+
+    /// Allow or refuse edits from now on, as when a question about an earlier
+    /// edit of the file is settled. An open edit keeps its state.
+    pub const fn set_read_only(&mut self, read_only: bool) {
+        self.read_only = read_only;
     }
 
     /// Stage a reviewed ISO-2022-JP patch. Start an edit transaction when

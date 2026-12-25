@@ -27,11 +27,13 @@ pub(super) mod checkpoint;
 pub(super) mod in_place;
 pub(super) mod pending;
 mod reservation;
+mod unfinished;
 
 pub use reservation::{OriginalPlace, ReservedOriginal};
 pub(super) use reservation::{
     RESERVE_PREFIX, RESERVE_RANDOM_BYTES, RESERVED_ORIGINAL, RESERVED_STAGE,
 };
+pub use unfinished::{UnfinishedEdit, UnfinishedState, set_record_aside, unfinished_files};
 
 pub(super) const STAGE_PREFIX: &str = ".hiewbie-save-";
 /// Unpublished early checkpoints. Only a published record is recoverable.
@@ -875,7 +877,12 @@ impl CompleteRecovery {
     pub fn clear(self) -> Result<RecoveryState, SaveError> {
         let (staged, mut payload) = self.payload()?;
         self.verify_payload(&mut payload, |_, _| Ok(()))?;
-        let state = self.reconciled_state(staged, &payload)?;
+        self.remove(staged, &payload)
+    }
+
+    /// Remove the record and what the save left beside the file.
+    fn remove(self, staged: bool, payload: &FileSource) -> Result<RecoveryState, SaveError> {
+        let state = self.reconciled_state(staged, payload)?;
         let reservation = self.reservation()?;
         let saved = payload.regular()?.handle.as_file();
         let stage = self.journal.with_file_name(&self.record.staged_name);

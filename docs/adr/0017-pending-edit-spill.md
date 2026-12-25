@@ -216,7 +216,10 @@ checkpoint with the changed ranges and then a record with the complete staged
 bytes; both read the logical document, so they copy the bytes from the disk
 tier. A checkpoint with more than 65,536 changed ranges holds the whole
 document, as before. The store is never reopened. An unresolved save record
-keeps the normal read-only restriction and takes priority over a draft.
+keeps the document read-only until its question is answered, and takes
+priority over a draft. A draft of the same bytes is settled with the record.
+A different draft is a question of its own after No. After Yes it is kept, and
+the visit does not journal.
 
 ### Pre-save journal
 

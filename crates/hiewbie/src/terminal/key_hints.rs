@@ -347,9 +347,7 @@ impl<S: ByteSource> Ui<S> {
             }
             3 if !text => {
                 let binding = Binding::new("Edit", "Start editing bytes", BeginEdit);
-                if self.recovery_on_open {
-                    binding.disabled(super::RECOVERY_EDIT_NOTICE)
-                } else if self.editor.is_read_only() {
+                if self.editor.is_read_only() && !self.recovery_on_open {
                     binding.disabled("the document is open read-only")
                 } else {
                     binding

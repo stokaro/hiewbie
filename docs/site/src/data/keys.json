@@ -8417,6 +8417,19 @@
    ]
   },
   {
+   "id": "earlier-edit-question",
+   "name": "Earlier edit question",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    }
+   ]
+  },
+  {
    "id": "device-write-recovery",
    "name": "Device write recovery",
    "keys": [

@@ -465,9 +465,9 @@ fn opened(bytes: &[u8]) -> (Ui<FileSource>, tempfile::TempDir) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("cut.exe");
     std::fs::write(&path, bytes).unwrap();
-    let (editor, pending) = open_document(FileSource::open(&path).unwrap(), true);
+    let (editor, earlier) = open_document(FileSource::open(&path).unwrap(), true);
     let mut app = Ui::new_deferred(editor, "cut.exe".into());
-    app.report_open_file_constraints(pending);
+    app.report_open_file_constraints(earlier);
     (app, directory)
 }
 

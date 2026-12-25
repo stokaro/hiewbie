@@ -51,7 +51,7 @@ pub(super) fn records(path: &Path) -> Vec<PathBuf> {
 }
 
 pub(super) fn review(app: &mut Ui<FileSource>, code: KeyCode) {
-    let UiAction::ReviewPending(choice) = key(app, code) else {
+    let UiAction::SettleReview(choice) = key(app, code) else {
         panic!("no review")
     };
     app.review_pending(choice);
@@ -68,15 +68,18 @@ fn pending_review_requires_a_visible_choice_and_keeps_bytes_unsaved() {
     for code in ['n', 'y'] {
         assert_eq!(key(&mut app, KeyCode::Char(code)), UiAction::Continue);
     }
-    assert!(screen(&mut app, 53, 10).contains("Resize to 54x10"));
+    assert!(screen(&mut app, 53, 13).contains("Resize to 54x13"));
     assert_eq!(key(&mut app, KeyCode::Char('n')), UiAction::Continue);
     assert_eq!(key(&mut app, KeyCode::Char('y')), UiAction::Continue);
-    let prompt = screen(&mut app, 54, 10);
+    let prompt = screen(&mut app, 54, 13);
     for marker in [
-        "Recover pending edits",
-        "4 bytes",
-        "N deletes the draft",
-        "Esc also disables recovery",
+        "An earlier edit of this file was not saved.",
+        "It changed 2 bytes:",
+        "00000000 was 41 42 43 44             ABCD",
+        "now 58 59 43 44             XYCD",
+        "No      start over; the earlier edit is erased",
+        "no crash recovery in this visit",
+        "(Y)es, (N)o or (C)ancel ?",
     ] {
         assert!(prompt.contains(marker), "{prompt}");
     }
@@ -117,10 +120,10 @@ fn a_hidden_recovery_prompt_forgets_the_previous_visible_frame() {
     let path = dir.path().join("draft.bin");
     stage(&path);
     let (mut app, _) = visit(&path, false, true);
-    for (width, height) in [(1, 1), (80, 4), (22, 25), (53, 10), (54, 9)] {
-        assert!(screen(&mut app, 80, 25).contains("N deletes the draft"));
+    for (width, height) in [(1, 1), (80, 4), (22, 25), (53, 13), (54, 12)] {
+        assert!(screen(&mut app, 80, 25).contains("the earlier edit is erased"));
         let hidden = screen(&mut app, width, height);
-        assert!(!hidden.contains("N deletes the draft"));
+        assert!(!hidden.contains("the earlier edit is erased"));
         for choice in ['n', 'y'] {
             assert_eq!(key(&mut app, KeyCode::Char(choice)), UiAction::Continue);
         }
@@ -131,7 +134,7 @@ fn a_hidden_recovery_prompt_forgets_the_previous_visible_frame() {
     screen(&mut app, 80, 25);
     app.held_modifiers = KeyModifiers::NONE;
     assert_eq!(key(&mut app, KeyCode::Char('n')), UiAction::Continue);
-    assert!(screen(&mut app, 54, 10).contains("N deletes the draft"));
+    assert!(screen(&mut app, 54, 13).contains("the earlier edit is erased"));
     review(&mut app, KeyCode::Char('n'));
     assert!(records(&path).is_empty());
 }
@@ -182,7 +185,7 @@ fn another_visit_cannot_replace_the_draft_or_complete_a_partial_digit() {
 
     let (mut next, _) = visit(&path, false, true);
     next.hex_rows.wide = false;
-    assert!(screen(&mut next, 160, 35).contains("Recover pending edits"));
+    assert!(screen(&mut next, 160, 35).contains("An earlier edit of this file was not saved"));
     review(&mut next, KeyCode::Char('y'));
     assert_eq!(next.pending_nibble, None);
     assert_eq!(bytes(&mut next), expected);
@@ -205,7 +208,7 @@ fn a_new_visit_checks_its_own_draft_while_read_only_and_opt_out_ignore_it() {
     assert!(app.save_display.is_none());
     files.advance(&mut app, FileNavigation::NextArgument);
     app.update_pending();
-    assert!(screen(&mut app, 80, 25).contains("Recover pending edits"));
+    assert!(screen(&mut app, 80, 25).contains("An earlier edit of this file was not saved"));
     review(&mut app, KeyCode::Esc);
     assert!(app.pending_journal.is_none());
     files.advance(&mut app, FileNavigation::NextRecent);
@@ -214,7 +217,7 @@ fn a_new_visit_checks_its_own_draft_while_read_only_and_opt_out_ignore_it() {
     assert!(app.save_display.is_none());
     files.advance(&mut app, FileNavigation::NextRecent);
     app.update_pending();
-    assert!(screen(&mut app, 80, 25).contains("Recover pending edits"));
+    assert!(screen(&mut app, 80, 25).contains("An earlier edit of this file was not saved"));
     review(&mut app, KeyCode::Char('N'));
     assert!(records(&next).is_empty());
     assert!(!app.editor.is_editing());

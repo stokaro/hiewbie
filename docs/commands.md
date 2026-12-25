@@ -648,24 +648,51 @@ prevents replacement has a separate save restriction and can use Save Copy As.
 
 ### Recovering unsaved edits
 
-When a previous process stopped before a save, the next writable visit
-to the same file can show **Recover pending edits**. Hiewbie checks the
-file revision and the private draft before asking. Resize to at least
-54×10 for the full question. Press Y or N while the question is visible.
-Keys queued before it appeared cannot answer it. No choice in this
-window writes the file.
+An edit that never reached the file is offered again, with its changes
+([H05-04](ux-deviations.md#h05-04)). There are two kinds:
+
+- A process that stopped before a save leaves a private draft. The question
+  comes when the file is opened.
+- A save that was interrupted or refused leaves its files beside the
+  document. The file opens for reading, and the message line says
+  `An earlier edit was not saved. F3 shows it`. The question comes with F3 or
+  another command that changes bytes. After an F9 that could not finish, it
+  comes at once and starts with the reason.
+
+The window lists the changed rows in Hex: `was` is the file before the edit,
+`now` is the file after it. The arrows, PgUp, PgDn, Home, End and the mouse
+wheel scroll a longer list. No answer writes the edit to the file.
+
+![A red window lists four changed places of program.exe, each with the old and the new bytes, and asks Yes, No or Cancel](assets/unfinished-edit.png)
 
 | Key | Result |
 | --- | --- |
-| Y | Open the draft in Hex edit mode. Ctrl+Z undoes the entire recovered change and Ctrl+Y reapplies it. F9 saves. Esc in edit mode discards. |
-| N | Delete the draft and view the unchanged file. |
-| Esc | Keep the draft for later and disable journaling for this visit. |
+| Y | Open the same changes in Hex edit. Ctrl+Z undoes all of them and Ctrl+Y brings them back. F9 saves. Esc discards. |
+| N | Erase the earlier edit. After F3, a new edit of the unchanged file starts. |
+| C, Esc | Do not edit. The earlier edit is kept. After a draft, this visit has no crash recovery. |
+| F1 | Show the folder and the names of the files, and how to see them. |
 
-The [journal setting](settings.md#pending-edits-on-disk) controls whether
-the native editor retains pending bytes between processes. A damaged,
-busy or mismatched journal is left alone. Its diagnostic explains why
-recovery is unavailable. An interrupted F9 with a save record follows
-the existing read-only save recovery path first.
+![Help of the window: the folder, two file names, and how to see them in a terminal and in Finder](assets/unfinished-edit-help.png)
+
+The answers count only while the complete question is visible. Keys queued
+before it appeared cannot answer it. The question needs 54 columns and
+usually 13 rows; a smaller screen asks for a larger one.
+
+- If the save stopped while it wrote into the file, Y and N first put the old
+  bytes back.
+- If another program changed the file after the edit, there is no Y. N erases
+  the edit. `hiewbie --recover-copy OUTPUT FILE` can write the edited file to
+  a new name when the save had staged a complete copy.
+- If the save reached the file and only its record is left, F3 removes the
+  record and starts the edit.
+- If the record cannot be read, N renames it to `.hiewbie-unreadable-*.json`.
+  It can hold the only copy of the old bytes, so it is not deleted.
+- An edit of more than 1 MiB is not opened here. The window shows the
+  `--recover-copy` command.
+
+With `--read-only` there is no question. The [journal setting](settings.md#pending-edits-on-disk)
+controls whether the native editor keeps drafts. A damaged, busy or
+mismatched draft is left alone, and a message says why.
 
 The draft restores bytes and the boundaries of complete characters typed
 at Hex EOF. The display table comes from the current visit. To resume with
@@ -759,7 +786,8 @@ Changes beyond that draft are lost. Leftover
 `.hiewbie-save-*` and `.hiewbie-checkpoint-*` files are not recovery records
 and can be deleted when no save is running.
 
-After an interrupted F9 save, `hiewbie --recovery FILE` verifies the recovery
+After an interrupted F9 save, F3 [offers the edit again](#recovering-unsaved-edits).
+On the command line, `hiewbie --recovery FILE` verifies the recovery
 record and reports what reached the source path. During staging, an early edit
 checkpoint can reconstruct the intended output when its unchanged source
 ranges are still available from the verified original revision. Once complete

@@ -1680,8 +1680,8 @@ the original bytes on disk. The next open showed the original bytes
 without offering the edit. Hiewbie follows the same path when there
 is no draft.
 
-After an interrupted edit the next writable visit can show
-`Recover pending edits`. Y restores one pending Hex edit, N deletes
+After an interrupted edit the next writable visit can show the question
+of [H05-04](#h05-04). Y restores one pending Hex edit, N deletes
 the draft, and Esc leaves it for another visit. Y and N require a fresh
 keypress while the question is visible. Accepting the draft
 leaves the original file untouched. Only an explicit save writes it.
@@ -4502,6 +4502,26 @@ the [CLI tests](../crates/hiewbie/tests/recovery_cli.rs), the
 [History tests](../crates/hiewbie/src/terminal/file_history/restore_tests.rs),
 the [Files tests](../crates/hiewbie/src/terminal/file_picker/restore_tests.rs)
 and the [lifecycle fault replay](../scripts/pty_lifecycle_faults.py).
+
+### H05-04
+
+**Approved by the owner on 2026-12-25** for
+[#1536](https://github.com/stokaro/hiewbie/issues/1536). HIEW 8.63 keeps
+nothing of an edit that did not reach the file, so there is no reference
+screen. An edit that a save or an earlier visit left behind is offered in one
+window. A save asks with F3 or another command that changes bytes, or right
+after an F9 that could not finish. A draft asks when the file is opened.
+
+The window is a red HIEW question with `(Y)es, (N)o or (C)ancel ?` in its
+lower border. Inside, blue Hex rows show the bytes before and after the edit,
+with the changed ones in another color. Yes opens the same changes in Hex
+edit. No erases the earlier edit and starts over. Cancel does not edit and
+keeps everything. F1 shows the folder and the names of the files and how to
+see them. The owner gave the three answers, the list of changes and the text
+of F1. See the [command guide](commands.md#recovering-unsaved-edits), the
+[window](../crates/hiewbie/src/terminal/unfinished.rs), its
+[tests](../crates/hiewbie/src/terminal/unfinished_tests.rs) and the
+[record tests](../crates/hiewbie/src/file/recovery/unfinished/tests.rs).
 
 ## Decode differences in #1014
 

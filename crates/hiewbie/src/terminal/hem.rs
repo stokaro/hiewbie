@@ -1327,7 +1327,7 @@ impl<S: ByteSource> Ui<S> {
         // raw records to a module would also bypass the typeahead filter.
         if matches!(
             self.save_display,
-            Some(super::SaveDisplay::Pending { .. } | super::SaveDisplay::Damage(_))
+            Some(super::SaveDisplay::Unfinished(_) | super::SaveDisplay::Damage(_))
         ) {
             return false;
         }
@@ -3150,10 +3150,9 @@ mod tests {
             virtual_key: 0x4e,
             ..KeyRecord::default()
         });
-        ui.save_display = Some(super::super::SaveDisplay::Pending {
-            len: 1,
-            shown: false,
-        });
+        ui.save_display = Some(super::super::SaveDisplay::Unfinished(Box::new(
+            super::super::unfinished::Review::draft(None, Vec::new()),
+        )));
         assert!(ui.prepare_recovery_review(&mut Default::default(), &mut Default::default()));
         assert_eq!(ui.take_hem_console_key(), None);
     }

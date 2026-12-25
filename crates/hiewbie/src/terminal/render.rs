@@ -770,20 +770,9 @@ impl<S: ByteSource> Ui<S> {
         if let Some(save) = &mut self.save_display {
             use super::SaveDisplay;
             let lines = match save {
-                SaveDisplay::Pending { len, shown } => {
-                    *shown = area.width >= 54 && area.height >= 10;
-                    let lines = if *shown {
-                        vec![
-                            Line::raw("Found unsaved edits for this file revision."),
-                            Line::raw(format!("Recovered length: {len} bytes")),
-                            Line::raw("Y opens Hex edit mode. F9 saves to disk."),
-                            Line::raw("N deletes the draft. Esc keeps it for later."),
-                            Line::raw("Esc also disables recovery for this visit."),
-                        ]
-                    } else {
-                        vec![Line::raw("Resize to 54x10"), Line::raw("Esc keeps draft")]
-                    };
-                    render_write_notice(frame, area, " Recover pending edits ", lines);
+                SaveDisplay::Unfinished(review) => {
+                    let close = review.render(frame, area);
+                    self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
                     return;
                 }
                 SaveDisplay::Damage(prompt) => {

@@ -9,10 +9,7 @@ use ratatui::widgets::Paragraph;
 
 use super::field::Field;
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
-use super::{
-    Dialog, EntryColumn, RECOVERY_EDIT_NOTICE, Ui, UiAction, escaped_text,
-    unsafe_terminal_character,
-};
+use super::{Dialog, EntryColumn, Ui, UiAction, escaped_text, unsafe_terminal_character};
 use crate::settings::cursor::CaretMode;
 
 const LABELS: [&str; 3] = [
@@ -213,7 +210,7 @@ impl<S: ByteSource> Ui<S> {
             _ => return self.begin_edit(),
         };
         if self.recovery_on_open {
-            self.notice(RECOVERY_EDIT_NOTICE);
+            self.review_requested = Some(super::unfinished::Attempt::Edit);
             return UiAction::Continue;
         }
         if self.editor.is_read_only() {
