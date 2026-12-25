@@ -511,10 +511,9 @@ identify what the author documented for each later release.
 
 The author describes this HIEW 8.73 setting in one line: it saves changed
 bytes. Where they are stored, the default, and whether an undo survives
-F9, closing the file or a replaced file is not published, and no licensed
-later version was available to observe. Hiewbie therefore does not claim or
-imitate it. [#1186](https://github.com/stokaro/hiewbie/issues/1186) tracks the
-missing evidence. Four existing mechanisms keep related data:
+F9, closing the file or a replaced file is not published. Hiewbie does not
+have this yet. [#1544](https://github.com/stokaro/hiewbie/issues/1544) tracks
+it. Four existing mechanisms keep related data:
 
 | Mechanism | What it keeps | How long |
 | --- | --- | --- |
