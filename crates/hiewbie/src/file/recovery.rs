@@ -603,8 +603,7 @@ pub type ChangedRange = (u64, u64, RangeState);
 pub struct InPlaceReport {
     /// `None` when the path names another file or one of another length.
     pub ranges: Option<Vec<ChangedRange>>,
-    /// The metadata of the file is the recorded one and each range has the original
-    /// bytes, so nobody wrote to it.
+    /// The metadata of the file is the recorded one, so nobody wrote to it.
     pub original_revision: bool,
 }
 

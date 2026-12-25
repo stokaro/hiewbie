@@ -2826,6 +2826,66 @@ fn a_microcode_listing_leads_to_its_words() {
     assert!(!ui.editor.document().is_dirty());
 }
 
+/// The red window keeps the 42 inner cells of HIEW 8.63 while the text fits.
+#[test]
+fn an_alert_is_as_wide_as_in_hiew_until_its_text_is_longer() {
+    for (cells, inner) in [(8, 42), (41, 42), (42, 42), (43, 47), (60, 64), (74, 74)] {
+        for (width, height) in [(80, 25), (100, 35)] {
+            let message = "x".repeat(cells);
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            let screen = terminal
+                .draw(|frame| {
+                    super::super::render::render_compact_alert(frame, frame.area(), &message);
+                })
+                .unwrap()
+                .buffer
+                .content()
+                .iter()
+                .map(ratatui::buffer::Cell::symbol)
+                .collect::<String>();
+            let start = screen.find('║').unwrap() + '║'.len_utf8();
+            let row = &screen[start..start + screen[start..].find('║').unwrap()];
+            assert_eq!(row.trim(), message);
+            let inner = if width == 100 && cells == 74 {
+                78
+            } else {
+                inner
+            };
+            assert_eq!(row.chars().count(), inner, "{cells} in {width}");
+        }
+    }
+}
+
+/// #1365: a reason longer than the smallest window widens it.
+#[test]
+fn a_refused_decoder_file_shows_the_whole_reason() {
+    let plugin = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/opcode-table/opcode-table.hxe");
+    let folder = tempfile::tempdir().unwrap();
+    let table = folder.path().join("toy.txt");
+    std::fs::write(
+        &table,
+        "name Toy 16\nrecord 2 big\nF000 1100 ldi r{8:4}, {x0:8}\n",
+    )
+    .unwrap();
+    let reason = "Line 3: the value has bits that are not in the mask";
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = ui(&[0x11, 0x22]);
+        load(&mut ui, &plugin);
+        key(&mut ui, KeyCode::Esc);
+        control(&mut ui, KeyCode::Char('a'));
+        type_text(&mut ui, "7");
+        key(&mut ui, KeyCode::Enter);
+        type_text(&mut ui, table.to_str().unwrap());
+        key(&mut ui, KeyCode::Enter);
+        let refused = screen(&mut ui, width, height);
+        let row = refused.lines().find(|row| row.contains(reason));
+        let row = row.unwrap_or_else(|| panic!("{refused}"));
+        // The frame and two cells of the margin are on both sides.
+        assert!(row.contains(&format!("║  {reason}  ║")), "{refused}");
+    }
+}
+
 #[test]
 fn a_decoder_asks_for_its_file_in_the_file_name_window() {
     use hiewbie_core::instructions::{ContributedName, DecodeMode};

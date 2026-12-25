@@ -2996,15 +2996,19 @@ fn render_open_alert(frame: &mut Frame<'_>, area: Rect, alert: &hiewbie_core::fo
 /// The yellow on green of HIEW's progress windows.
 const PROGRESS_PANEL: Style = Style::new().fg(Color::LightYellow).bg(Color::Green);
 
-/// HIEW 8.63's red window with one line. More lines, or a longer one, widen
-/// it in the same form.
+/// HIEW 8.63's red window with one line of up to 42 cells. A longer line
+/// widens it, with two blank cells on each side.
 pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
     let lines = message.lines().count().max(1);
     let longest = message.lines().map(|line| line.chars().count()).max();
+    let width = match longest.unwrap_or_default() {
+        0..=42 => 48,
+        cells => (cells + 10).min(200) as u16,
+    };
     let surface = draw_dialog(
         frame,
         area,
-        longest.map_or(48, |cells| (cells + 4).clamp(48, 200) as u16),
+        width,
         4 + lines.min(8) as u16,
         Line::default(),
         ERROR_PANEL,
