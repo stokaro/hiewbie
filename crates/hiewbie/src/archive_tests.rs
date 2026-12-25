@@ -12,7 +12,6 @@ use archive_images::Archives;
 const PROGRAM: &[u8] = include_bytes!("../../../tests/fixtures/hiew_names/pe.bin");
 const README: &[u8] = b"A text in a folder.\n";
 const INNER: &[u8] = b"A text in an archive inside an archive.\n";
-const PASSWORD: &str = "open sesame";
 
 fn run(opening: &mut Opening) -> Result<Opened, Error> {
     opening.run(&AtomicBool::new(false))
@@ -29,6 +28,11 @@ fn bytes(source: &mut FileSource) -> Vec<u8> {
         bytes.len()
     );
     bytes
+}
+
+/// The password of the encrypted archives.
+fn password(archives: &Archives) -> String {
+    fs::read_to_string(archives.path("password.txt")).unwrap()
 }
 
 fn member(opened: Result<Opened, Error>) -> (PathBuf, Vec<u8>) {
@@ -260,10 +264,10 @@ fn a_password_opens_data_and_names() {
     .unwrap();
     assert!(matches!(run(&mut opening), Err(Error::PasswordRequired)));
     assert_eq!(opening.archive_path(), archives.path("locked.zip"));
-    opening.set_password("wrong".into());
-    assert!(!format!("{opening:?}").contains("wrong"));
+    opening.set_password(password(&archives).to_uppercase());
+    assert!(!format!("{opening:?}").contains("OPEN"));
     assert!(matches!(run(&mut opening), Err(Error::WrongPassword)));
-    opening.set_password(PASSWORD.into());
+    opening.set_password(password(&archives));
     assert_eq!(member(run(&mut opening)).1, PROGRAM);
 
     // The names of the ZIP are readable, and one password serves the list.
@@ -273,7 +277,7 @@ fn a_password_opens_data_and_names() {
     )));
     let mut first = list.open("HELLO.EXE", Purpose::Browse);
     assert!(matches!(run(&mut first), Err(Error::PasswordRequired)));
-    first.set_password(PASSWORD.into());
+    first.set_password(password(&archives));
     assert_eq!(member(run(&mut first)).1, PROGRAM);
     let mut docs = list.clone();
     docs.enter("docs");
@@ -284,9 +288,9 @@ fn a_password_opens_data_and_names() {
 
     let mut sealed = Opening::file(archives.path("sealed.7z"), Purpose::Browse);
     assert!(matches!(run(&mut sealed), Err(Error::PasswordRequired)));
-    sealed.set_password("wrong".into());
+    sealed.set_password(password(&archives).to_uppercase());
     assert!(matches!(run(&mut sealed), Err(Error::WrongPassword)));
-    sealed.set_password(PASSWORD.into());
+    sealed.set_password(password(&archives));
     let list = shelf(run(&mut sealed));
     assert_eq!(names(&list), [("HELLO.EXE".into(), RowKind::File)]);
     assert_eq!(
@@ -307,7 +311,7 @@ fn a_nested_archive_asks_for_its_own_password() {
     let mut opening = Opening::inside(&path, Purpose::Browse).unwrap();
     assert!(matches!(run(&mut opening), Err(Error::PasswordRequired)));
     assert_eq!(opening.archive_path(), outer.join("locked.zip"));
-    opening.set_password(PASSWORD.into());
+    opening.set_password(password(&archives));
     assert_eq!(member(run(&mut opening)), (path, README.to_vec()));
 }
 

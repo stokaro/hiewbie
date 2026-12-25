@@ -77,5 +77,9 @@ window closes. After an error the field keeps it for a correction.
   second.
 - ArcForge does not build for `wasm32-unknown-unknown`: `errno` has no
   implementation there. The browser opens the bytes of an archive.
+- ArcForge 0.2.0 calls `renameat2`, which FreeBSD has only since 15.1. hiewbie
+  supports 14.5, where a program with that call does not link. The FreeBSD build
+  has no archive reader and opens the bytes, and `--capabilities` says so.
+  [#1556](https://github.com/stokaro/hiewbie/issues/1556) tracks it.
 - ArcForge pins many dependencies to an exact version. An update of a package that
   both use can need a release of ArcForge first.

@@ -3,7 +3,7 @@
 mod address_map;
 mod analysis;
 mod annotations;
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "freebsd")))]
 mod archive_member_tests;
 mod archive_open;
 mod assembly;

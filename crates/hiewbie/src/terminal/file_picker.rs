@@ -1323,7 +1323,7 @@ fn render_entry(
 #[path = "file_picker/path_tests.rs"]
 mod path_tests;
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "freebsd")))]
 #[path = "file_picker/shelf_tests.rs"]
 mod shelf_tests;
 

@@ -462,6 +462,6 @@ pub fn system_time(modified: Modified) -> Option<SystemTime> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "freebsd")))]
 #[path = "archive_tests.rs"]
 mod tests;

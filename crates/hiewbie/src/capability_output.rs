@@ -51,6 +51,7 @@ const NATIVE_SAVE: Capability<'static> = Capability {
     ],
 };
 
+#[cfg(not(target_os = "freebsd"))]
 const NATIVE_ARCHIVES: Capability<'static> = Capability {
     id: "format.archive",
     category: Category::Format,
@@ -65,13 +66,27 @@ const NATIVE_ARCHIVES: Capability<'static> = Capability {
         "Lists the members of ZIP, 7z, RAR, TAR, AR, CPIO, XAR and single-file streams and opens one read-only. Nothing writes to an archive.",
         "Archives open up to 8 levels deep, with up to 500000 members each and 64 GiB per member. The names of an archive can use 512 MiB.",
         "An encrypted archive needs a terminal to ask for its password.",
-        "The browser build has no archive reader and opens the bytes.",
+        "The browser build and the FreeBSD build have no archive reader and open the bytes.",
     ],
     evidence: &[
         "docs/adr/0019-archive-members.md",
         "crates/hiewbie/tests/archive_cli.rs",
         "scripts/pty_smoke.py",
     ],
+};
+
+#[cfg(target_os = "freebsd")]
+const NATIVE_ARCHIVES: Capability<'static> = Capability {
+    id: "format.archive",
+    category: Category::Format,
+    status: Status::Unavailable,
+    backend: None,
+    modes: &[],
+    byte_orders: &[],
+    limitations: &[
+        "The archive reader needs a system call that FreeBSD has only since 15.1. An archive opens for its bytes.",
+    ],
+    evidence: &["docs/adr/0019-archive-members.md"],
 };
 
 const NATIVE_ANNOTATIONS: Capability<'static> = Capability {

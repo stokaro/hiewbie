@@ -1480,8 +1480,8 @@ instead. Sizes, masks, sorts and stored paths work as in a directory.
 
 hiewbie reads ZIP, 7z, RAR, TAR and compressed TAR, AR, CPIO, XAR, and single
 files packed with gzip, XZ, bzip2, Zstandard and others. It never writes to an
-archive. The native program has archives; the browser opens their bytes
-([#995](https://github.com/stokaro/hiewbie/issues/995)).
+archive. The browser and the native program on FreeBSD have no archive reader
+and open the bytes ([ADR 0019](adr/0019-archive-members.md)).
 
 Enter on a member opens it with the path of the archive in front, such as
 `games.zip/ROGUE.EXE`. The title shows this path where it fits, and the name of

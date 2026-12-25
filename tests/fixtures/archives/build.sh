@@ -25,10 +25,11 @@ zip -qrX "$here/tools.zip" HELLO.EXE docs inner.zip
 gtar --owner=0 --group=0 --numeric-owner -cf - HELLO.EXE docs inner.zip | gzip -9n > "$here/tools.tar.gz"
 gzip -9nc docs/readme.txt > "$here/readme.txt.gz"
 
-# The data is encrypted, the names are not. The password is "open sesame".
-7zz a -bso0 -tzip -mem=AES256 "-popen sesame" "$here/locked.zip" HELLO.EXE docs/readme.txt
+# The data is encrypted, the names are not.
+password=$(cat "$here/password.txt")
+7zz a -bso0 -tzip -mem=AES256 "-p$password" "$here/locked.zip" HELLO.EXE docs/readme.txt
 # The names are encrypted too.
-7zz a -bso0 -mhe=on "-popen sesame" "$here/sealed.7z" HELLO.EXE
+7zz a -bso0 -mhe=on "-p$password" "$here/sealed.7z" HELLO.EXE
 
 # A program format on top of ZIP, and a program with an archive after it.
 mkdir META-INF

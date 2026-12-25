@@ -12,6 +12,7 @@ macro_rules! archives {
 
 const ARCHIVES: &[(&str, &[u8])] = archives![
     "locked.zip",
+    "password.txt",
     "readme.txt.gz",
     "sealed.7z",
     "setup.exe",
@@ -21,7 +22,8 @@ const ARCHIVES: &[(&str, &[u8])] = archives![
     "tools.zip",
 ];
 
-/// A folder with all the archives, removed at the end of the test.
+/// A folder with all the archives and the password of the encrypted ones,
+/// removed at the end of the test.
 pub(crate) struct Archives(tempfile::TempDir);
 
 impl Archives {

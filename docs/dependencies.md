@@ -347,7 +347,8 @@ the [research probe](../experiments/assembler/README.md).
 
 `hiewbie-archive` reads archives with
 [ArcForge](https://github.com/stokaro/arcforge) and is part of the native editor
-only. [ADR 0019](adr/0019-archive-members.md) has the reasons. `arcforge-core`
+on macOS, Linux and Windows only.
+[ADR 0019](adr/0019-archive-members.md) has the reasons. `arcforge-core`
 is MIT, from the owner of this repository. With its own packages it brings 207
 packages on all native targets together, 138 on macOS and 182 on Linux, and part
 of them were in the graph before. None of them compiles C code.

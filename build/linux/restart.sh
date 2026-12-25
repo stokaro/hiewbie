@@ -84,7 +84,9 @@ for line in sys.stdin:
         print(message["executable"])
 ')
 test -x "$tests"
-install -m 755 "$tests" "$guest/probe/hiewbie-tests"
+# The guest unpacks its files into half of its memory. The debugging data of
+# the test binary would not fit.
+strip --strip-debug -o "$guest/probe/hiewbie-tests" "$tests"
 # Copy the test binary's glibc runtime from this image into the guest.
 ldd "$tests" | grep -o '/[^ ]*' | while read -r library; do
     mkdir -p "$guest$(dirname -- "$library")"
