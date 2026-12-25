@@ -134,6 +134,10 @@ impl Contributed {
         Some(architecture)
     }
 
+    pub(crate) fn configurations(&self) -> &[Configuration] {
+        &self.configurations
+    }
+
     pub(crate) fn configuration(&self, name: ContributedName) -> Option<&Configuration> {
         self.configurations
             .iter()
@@ -530,6 +534,15 @@ impl Analysis {
         }
     }
 
+    /// Give the decoders the files of an earlier visit of the document.
+    pub(crate) fn restore_configurations(&mut self, configurations: Vec<Configuration>) {
+        let state = &mut self.contributed;
+        state.configurations = configurations;
+        state.key = None;
+        state.cache.clear();
+        self.configure_again();
+    }
+
     /// Give the decoder the user's file, with record 0 at `origin`. When the
     /// plugin does not take the file, the previous one stays.
     pub(crate) fn configure_decoder(
@@ -672,9 +685,7 @@ impl Analysis {
         };
         let end = offset.get().saturating_add(instruction.length as u64);
         let source = (offset.get()..end, address);
-        let mut known = self.object_section.take();
-        let link = self.object_link(document, &mut known, source, encoded)?;
-        self.object_section = known;
+        let link = self.object_link(document, source, encoded)?;
         let mut row = contributed_decoded(bytes, address, instruction);
         row.direct_branch = Some(encoded);
         let link = match link {
@@ -814,10 +825,7 @@ impl Analysis {
                         Some(encoded) => {
                             let end = offset.get().saturating_add(length as u64);
                             let source = (offset.get()..end, address);
-                            let mut known = self.object_section.take();
-                            let link = self.object_link(document, &mut known, source, encoded)?;
-                            self.object_section = known;
-                            link
+                            self.object_link(document, source, encoded)?
                         }
                         None => None,
                     };

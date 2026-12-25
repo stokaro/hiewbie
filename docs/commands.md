@@ -176,7 +176,11 @@ These are later-version additions tracked in the
 In Goto and Base, `$` enters the [last Calculator result](#calculator).
 
 In Hex and Code view, Shift+F9 (OffTbl) lists complete little-endian pointers
-at the cursor stride. Enter follows the selected value in the current view.
+at the cursor stride. Enter follows the selected value in the current view. A
+value counts in the addresses that the view shows: those of the image, or of a
+raw file with a base. An address of `pic.p16` counts words, and one of `pic.p18`
+bytes, as in their programs. Where the view shows file offsets, the value is a
+file offset.
 Backspace goes to the source byte of the selected row. Escape keeps the
 position from before the table opened.
 
@@ -198,7 +202,7 @@ come from the file's tables or the document's names.
 Shift+F10 (GoCurs) lists word and dword values, plus qword where available,
 with separate Hex and Code destinations. On PE, an absolute destination
 uses a checked VA or image-relative RVA in virtual display and a file
-offset in file-offset display. In Hex view, Shift+F11 (Jump) adds
+offset in file-offset display. Other files count as in OffTbl. In Hex view, Shift+F11 (Jump) adds
 the selected unsigned byte, little- or big-endian word, or little- or
 big-endian dword to the source file offset. Escape cancels a chooser.
 The offset chooser shows Help on F1. Ctrl+G opens the same controls on
@@ -3895,6 +3899,8 @@ addresses. The plugin declares this with a `unit=` line
 ([ADR 0015](adr/0015-extension-contribution-points.md#address-units)).
 Without a terminal, `--base` and `--address` count words. The data sheets and
 the tools of the PIC18 write byte addresses, which are twice the word addresses.
+Its programs store byte addresses too, so the reference search and the offset
+table read the pointers of `pic.p18` as bytes.
 
 An ELF file of machine 4 or a Mach-O file of the 68000 family names its processor,
 so Code uses `m68k.m68k` as soon as the [`m68k` plugin](../plugins/m68k/README.md)

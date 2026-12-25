@@ -564,8 +564,11 @@ records current PE/ELF/Mach-O coverage and explicit loader-metadata gaps.
 A branch in an ELF, COFF or Mach-O object file often holds no target yet. Decode,
 the reference scan and `--disassemble` therefore ask one
 [resolver](../crates/hiewbie-core/src/analysis/object_links.rs), whatever
-decoder read the instruction. It reads the relocations of the current section
-once per document revision, at most 262,144 entries, and one symbol per branch.
+decoder read the instruction. It reads the relocations of a section once per
+document revision, at most 262,144 entries over all tables of the section, and one
+symbol per branch. It keeps the last 1,024 sections with up to 1,048,576
+relocations, so a page with many small sections reads no table twice. Above the
+limit of a section its branches are unknown.
 The answer is a target in the file, the name of a symbol from another file, or
 unknown. The document keeps its bytes, and other operands are not resolved.
 The type numbers come from the ABI of each machine. A type that is not in the

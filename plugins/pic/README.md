@@ -67,8 +67,9 @@ and a `0` in front of a letter, as in the data sheets: `MOVLW 55h`, `CALL 123h`,
 - A word without an instruction is `#UNK`, and so is a position at an odd file
   offset, which is inside a word.
 
-The reference search finds calls and jumps to a word, and pointers in data that
-hold its word address. **F6** in Names takes the distance in words while the list
+The reference search finds calls and jumps to a word, and pointers in data. In
+`pic.p16` such a pointer holds the word address. In `pic.p18` it holds the byte
+address, which `TBLPTR` and `TBLRD` use, although the rows show words. **F6** in Names takes the distance in words while the list
 shows word addresses.
 
 The plugin does not assemble text, does not read Intel HEX files and does not

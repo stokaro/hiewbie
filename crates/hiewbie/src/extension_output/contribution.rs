@@ -1010,10 +1010,7 @@ fn decode(
         let (rows, end) = references(editor, (architecture.name, chosen), address, count)?;
         (None, Some(rows), end)
     } else {
-        // A position without an address in an image shows its file offset, as
-        // in Code.
-        let unmapped = !mapped && contribution.address.is_none() && !editor.decode_context().raw;
-        let (mut rows, end) = decode_run(
+        let (rows, end) = decode_run(
             editor,
             module.plugin,
             (architecture, profile, setup.as_ref()),
@@ -1021,12 +1018,6 @@ fn decode(
             context,
             count,
         )?;
-        if unit > 1 && unmapped {
-            for row in &mut rows {
-                row.address.clone_from(&row.offset);
-                row.values.1 = row.values.0;
-            }
-        }
         (Some(rows), None, end)
     };
     let profile = profile.map(|index| &architecture.profiles[index]);
@@ -1179,7 +1170,8 @@ fn references(
 /// the file, of the address space and of the map's range. An instruction
 /// that may continue past a window that was not cut there is decoded again
 /// at the start of the next batch. `context` bytes precede the first
-/// address, for a decoder that looks back.
+/// address, for a decoder that looks back. In an image a window also ends where
+/// the addresses do not go on, and the next one has the address of Code.
 fn decode_run(
     editor: &mut Editor<FileSource>,
     plugin: &Plugin,
@@ -1195,22 +1187,33 @@ fn decode_run(
     let longest = usize::from(architecture.longest);
     let file_end = editor.document().len();
     let endian = editor.decode_context().endian;
-    let first = offset - context as u64;
+    let mut first = offset - context as u64;
     let origin = offset;
     // An address that the options give to a position is not one of the file,
     // so its relocations do not apply.
     let linked = editor.view_address(FileOffset::new(offset)).0 == address;
-    // The rows of an ELF or COFF object have file offsets, which count bytes.
-    let unit = if linked && editor.shows_object_file() {
-        1
-    } else {
-        u64::from(architecture.unit)
-    };
+    let segments = linked && map_end.is_none() && editor.executable().is_some();
     let mut rows = Vec::new();
     let end = loop {
         if rows.len() == count {
             break End::Count;
         }
+        let mut mapped = true;
+        if segments && offset < file_end {
+            let shown = editor.view_address(FileOffset::new(offset));
+            if shown.0 != address {
+                // Nothing in front of the border precedes the new address.
+                (address, first) = (shown.0, offset);
+            }
+            mapped = shown.1;
+        }
+        // Without an address a row has its file offset, which counts bytes. So
+        // do all rows of an ELF or COFF object.
+        let unit = if mapped {
+            u64::from(architecture.unit)
+        } else {
+            1
+        };
         let space_room = match architecture.address_end() {
             Some(end) => Some(end.saturating_sub(address)),
             None => (u64::MAX - address).checked_add(1),
@@ -1228,6 +1231,19 @@ fn decode_run(
         }
         let mut len = MAX_BATCH_INSTRUCTIONS * longest;
         let mut boundary = false;
+        if segments {
+            let follows = |byte: u64| {
+                let (Some(offset), Some(address)) =
+                    (offset.checked_add(byte), address.checked_add(byte))
+                else {
+                    return false;
+                };
+                editor.view_address(FileOffset::new(offset)) == (address, mapped)
+            };
+            let room = (1..len).take_while(|byte| follows(*byte as u64)).count() + 1;
+            boundary = room < len;
+            len = room;
+        }
         for (room, _) in rooms {
             if let Some(room) = room
                 && room <= len as u64

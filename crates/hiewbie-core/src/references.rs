@@ -500,8 +500,10 @@ pub(crate) struct ReferenceScan {
     /// at more than one address.
     target_file: FileOffset,
     pointer_width: usize,
-    /// Bytes of one address in data, as in a `unit=` of a decoder.
+    /// Bytes of one address as the user reads it, and in a pointer of the
+    /// program, from the `unit=` line of a decoder.
     address_unit: u64,
+    pointer_unit: u64,
     pub(crate) netware_file_target: Option<FileOffset>,
     pe_import_slots: Option<Arc<[VirtualAddress]>>,
     thumb_state_relocations: bool,
@@ -708,6 +710,7 @@ impl ReferenceScan {
                 .contributed_pointer_width(mode)
                 .unwrap_or((mode.bitness() / 8) as usize),
             address_unit: analysis.address_unit(),
+            pointer_unit: analysis.pointer_unit(),
             netware_file_target,
             pe_import_slots: None,
             thumb_state_relocations,
@@ -1450,10 +1453,10 @@ impl ReferenceScan {
     ) -> Option<ReferenceHit> {
         let width = self.pointer_width;
         // Data holds the address as the machine counts it.
-        if !self.target.get().is_multiple_of(self.address_unit) {
+        if !self.target.get().is_multiple_of(self.pointer_unit) {
             return None;
         }
-        let value = self.target.get() / self.address_unit;
+        let value = self.target.get() / self.pointer_unit;
         let encoding = match self.endian {
             Endian::Little => value.to_le_bytes(),
             Endian::Big => value.to_be_bytes(),

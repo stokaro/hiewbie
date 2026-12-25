@@ -497,6 +497,7 @@ fn a_plugin_with_short_addresses_keeps_the_text_of_its_rows() {
             context: None,
             config: None,
             unit: 1,
+            pointer_unit: 1,
             even: None,
         }];
         let source = MemorySource::new(vec![0; 16]);

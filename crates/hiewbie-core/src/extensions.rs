@@ -674,6 +674,9 @@ pub struct DecoderDeclaration {
     /// `unit=<decoder>:<bytes>`, version 2: the bytes of one address that the
     /// user reads and types, 1 without the line.
     pub unit: u8,
+    /// The bytes of one address in a pointer that a program stores: the unit,
+    /// or 1 with `unit=<decoder>:<bytes>:1`.
+    pub pointer_unit: u8,
 }
 
 /// An address space: `address-space=<id>:<name>:<address bits>`.
@@ -1369,6 +1372,7 @@ impl AnalysisManifest {
                         .and_then(|index| self.arguments.get(index))
                         .map(|argument| argument.label.clone()),
                     unit: decoder.unit,
+                    pointer_unit: decoder.pointer_unit,
                 })
             })
             .collect()
@@ -2815,6 +2819,7 @@ fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String>
         context: None,
         config: None,
         unit: 1,
+        pointer_unit: 1,
     })
 }
 
@@ -2888,10 +2893,16 @@ fn parse_config(
 }
 
 /// Read `<decoder>:<bytes>` and give the decoder addresses of that many bytes.
+/// With `:1` behind it, the pointers that a program stores count bytes.
 fn parse_unit(text: &str, decoders: &mut [DecoderDeclaration]) -> Result<(), &'static str> {
     let (id, bytes) = text
         .split_once(':')
         .ok_or("expected unit=<decoder>:<bytes>")?;
+    let (bytes, pointers) = match bytes.split_once(':') {
+        Some((bytes, "1")) => (bytes, true),
+        Some(_) => return Err("the pointers of a unit= line count units, or bytes with :1"),
+        None => (bytes, false),
+    };
     let decoder = decoders
         .iter_mut()
         .find(|decoder| decoder.id == id)
@@ -2911,6 +2922,7 @@ fn parse_unit(text: &str, decoders: &mut [DecoderDeclaration]) -> Result<(), &'s
         .filter(|bytes| [2, 4, 8].contains(bytes) && decoder.alignment.is_multiple_of(*bytes))
         .ok_or("an address unit has 2, 4 or 8 bytes, which divide the alignment")?;
     decoder.unit = unit;
+    decoder.pointer_unit = if pointers { 1 } else { unit };
     Ok(())
 }
 
@@ -4763,8 +4775,12 @@ mod tests {
                    decoder=other:Other:4:4:64\n";
         let manifest = parsed(&format!("{toy}unit=toy:2\n")).unwrap();
         let architectures = manifest.architectures();
-        assert_eq!(architectures[0].unit, 2);
-        assert_eq!(architectures[1].unit, 1);
+        let units = |at: usize| (architectures[at].unit, architectures[at].pointer_unit);
+        assert_eq!((units(0), units(1)), ((2, 2), (1, 1)));
+        // The machine can count bytes where its tools count words.
+        let bytes = parsed(&format!("{toy}unit=toy:2:1\n")).unwrap();
+        let architecture = &bytes.architectures()[0];
+        assert_eq!((architecture.unit, architecture.pointer_unit), (2, 1));
         // The address space counts in units too, so its end is in bytes.
         assert_eq!(architectures[0].address_end(), Some(0x2_0000));
 
@@ -4777,6 +4793,8 @@ mod tests {
             ("unit=toy:3", bytes),
             ("unit=toy:4", bytes),
             ("unit=toy:x", bytes),
+            ("unit=toy:2:2", "count units, or bytes with :1"),
+            ("unit=toy:2:1:1", "count units, or bytes with :1"),
             ("unit=other:2", "addresses of less than 32 bits"),
             ("unit=toy:2\nunit=toy:2", "a decoder has one unit= line"),
         ] {

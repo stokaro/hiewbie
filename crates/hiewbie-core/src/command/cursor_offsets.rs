@@ -1,7 +1,7 @@
 //! Bounded reads and navigation for values stored under the cursor.
 
 use super::{Editor, IntegerTarget, IntegerWidth, ViewMode};
-use crate::formats::{AddressError, BinaryFormat, Endian};
+use crate::formats::{AddressError, Endian, NeAddress, VirtualAddress};
 use crate::{ByteSource, Effect, Error, FileOffset, analysis::analysis_error};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -64,12 +64,13 @@ impl<S: ByteSource> Editor<S> {
             width,
             order,
         })?;
-        let (offset, mode) = match target {
+        let (offset, address, mode) = match target {
             CursorOffsetTarget::Absolute { mode, .. } => {
                 if mode == ViewMode::Text {
                     return Err(analysis_error("Offset targets open in Hex or Code"));
                 }
-                (self.absolute_cursor_offset(value)?, mode)
+                let (offset, address) = self.absolute_cursor_offset(source, value)?;
+                (offset, address, mode)
             }
             CursorOffsetTarget::Relative { .. } => (
                 FileOffset::new(
@@ -79,6 +80,7 @@ impl<S: ByteSource> Editor<S> {
                         .ok_or(AddressError::Overflow)
                         .map_err(analysis_error)?,
                 ),
+                None,
                 self.mode,
             ),
         };
@@ -93,22 +95,54 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.symbol_mode = None;
         self.analysis.reset_code_window();
         self.cursor = offset;
+        if let Some(address) = address {
+            // Two mirrors of a map can show the byte.
+            self.analysis.set_map_alias(address);
+        }
         self.reset_search_origin();
         Ok(Effect::None)
     }
 
-    pub(super) fn absolute_cursor_offset(&mut self, value: u64) -> Result<FileOffset, Error> {
+    /// The byte that the value stored at `source` points to, and the byte
+    /// address that the value is. It counts in the addresses that the view
+    /// shows. Where the view shows file offsets, it is a file offset.
+    pub(super) fn absolute_cursor_offset(
+        &mut self,
+        source: FileOffset,
+        value: u64,
+    ) -> Result<(FileOffset, Option<u64>), Error> {
         self.refresh_analysis();
-        let Some(image) = self
-            .executable()
-            .filter(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64))
-        else {
-            return Ok(FileOffset::new(value));
-        };
-        if self.shows_file_offsets() {
-            return Ok(FileOffset::new(value));
+        if !self.view_has_addresses() {
+            return Ok((FileOffset::new(value), None));
         }
-        image.file_view_offset_or_rva(value).map_err(analysis_error)
+        let address = self
+            .segment_address(source, value)?
+            .get()
+            .checked_mul(self.analysis.pointer_unit())
+            .ok_or(AddressError::Overflow)
+            .map_err(analysis_error)?;
+        let offset = self.analysis.dotted_offset(address, self.document.len())?;
+        Ok((offset, Some(address)))
+    }
+
+    /// The address that `value` is at `place`: in an NE image a number of 16
+    /// bits is an offset in the segment there.
+    pub(super) fn segment_address(
+        &self,
+        place: FileOffset,
+        value: u64,
+    ) -> Result<VirtualAddress, Error> {
+        if let Some(image) = self.executable().filter(|image| image.ne.is_some())
+            && let Ok(offset) = u16::try_from(value)
+        {
+            let current = image
+                .file_to_va(place)
+                .ok()
+                .and_then(NeAddress::from_packed)
+                .ok_or_else(|| analysis_error("Current offset has no NE segment"))?;
+            return Ok(NeAddress { offset, ..current }.packed());
+        }
+        Ok(VirtualAddress::new(value))
     }
 }
 

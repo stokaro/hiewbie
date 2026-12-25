@@ -61,6 +61,7 @@ impl Toy {
                 context: None,
                 config: None,
                 unit: 1,
+                pointer_unit: 1,
                 even: None,
             }],
             behavior,

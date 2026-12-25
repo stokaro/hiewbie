@@ -164,6 +164,18 @@ impl Analysis {
         self.reset_code_window();
     }
 
+    /// The banks and the mirror that the user selected, with their map.
+    pub(crate) fn viewed_map(&self) -> Option<(ContributedName, MapView)> {
+        self.maps.viewed.map(|space| (space, self.map_view))
+    }
+
+    /// Select the banks and the mirror of an earlier visit of the document. The
+    /// next refresh drops them if another map applies.
+    pub(crate) fn restore_map_view(&mut self, space: ContributedName, view: MapView) {
+        self.maps.viewed = Some(space);
+        self.map_view = view;
+    }
+
     /// The map that applies to the document, as of the last refresh.
     pub(crate) fn active_map(&self) -> Option<&ActiveMap> {
         self.maps.active()

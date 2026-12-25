@@ -374,6 +374,7 @@ fn a_map_reply_can_name_the_processor_of_the_code_line() {
             context: None,
             config: None,
             unit: 1,
+            pointer_unit: 1,
         }];
         contributions.address_space.as_mut().unwrap().code = code.map(str::to_owned);
         Guest {

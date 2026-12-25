@@ -92,6 +92,7 @@ fn architecture() -> ContributedArchitecture {
         context: None,
         config: None,
         unit: 1,
+        pointer_unit: 1,
     }
 }
 

@@ -829,6 +829,22 @@ function exportRawBlock() {
     postMessage({ kind: "raw_block_download", blob, name: source.name + ".block.bin" });
 }
 
+// Copy a file that the user chose for an extension into the memory of the
+// session. False when the browser cannot read it, as after a change on disk.
+function keepExtensionFile(file) {
+    if (!source || !(file instanceof File)) throw new Error("Choose a file for the extension.");
+    const pointer = file.size <= MAX_LARGE_FILE_BYTES ? wasm.hx_reserve_extension_file(file.size) >>> 0 : 0;
+    if (!pointer) throw new Error(`${file.name} is too large.`);
+    let bytes;
+    try {
+        bytes = new Uint8Array(reader.readAsArrayBuffer(file));
+    } catch {
+        return false;
+    }
+    new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
+    return true;
+}
+
 self.onmessage = async ({ data: message }) => {
     if (message.kind === "module") {
         receiveModule(message);
@@ -986,26 +1002,19 @@ self.onmessage = async ({ data: message }) => {
             unloadHem(message.ticket);
             break;
         case "extension_file": {
-            const { file, index, argument } = message;
-            if (!source || !(file instanceof File)) throw new Error("Choose a file for the extension.");
             // The session checks the limit of this argument.
-            const pointer = file.size <= MAX_LARGE_FILE_BYTES
-                ? wasm.hx_reserve_extension_file(file.size) >>> 0 : 0;
-            if (!pointer) throw new Error(`${file.name} is too large.`);
-            const bytes = new Uint8Array(reader.readAsArrayBuffer(file));
-            new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
-            wasm.hx_set_extension_file(index, argument);
+            const read = keepExtensionFile(message.file);
+            if (read) wasm.hx_set_extension_file(message.index, message.argument);
+            postMessage({ kind: "extension_file_read", requestId: message.requestId, read });
             break;
         }
         case "extension_screen_file": {
-            const { file, ticket } = message;
-            if (!source || !(file instanceof File)) throw new Error("Choose a file for the extension.");
-            const pointer = wasm.hx_reserve_extension_file(file.size) >>> 0;
-            if (!pointer) throw new Error(`${file.name} is too large.`);
-            const bytes = new Uint8Array(reader.readAsArrayBuffer(file));
-            new Uint8Array(wasm.memory.buffer, pointer, bytes.length).set(bytes);
-            wasm.hx_answer_extension_screen(ticket);
-            publish();
+            const read = keepExtensionFile(message.file);
+            if (read) {
+                wasm.hx_answer_extension_screen(message.ticket);
+                publish();
+            }
+            postMessage({ kind: "extension_file_read", requestId: message.requestId, read });
             break;
         }
         case "export":

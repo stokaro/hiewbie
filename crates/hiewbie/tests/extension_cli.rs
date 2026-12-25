@@ -3517,7 +3517,7 @@ fn a_pic_image_decodes_headless_with_addresses_in_words() {
         .unwrap()
         .manifest()
         .replace("unit=p16:2\n", "machine=p16:elf:204\nunit=p16:2\n")
-        .replace("unit=p18:2\n", "");
+        .replace("unit=p18:2:1\n", "");
     fs::write(root.join("mixed.hxe"), repack(&manifest, &artifact)).unwrap();
     let arguments = ["--run-extension", "mixed.hxe", "--contribution"];
     let mut arguments = arguments.to_vec();
@@ -3882,11 +3882,99 @@ fn an_ebpf_object_decodes_headless_with_the_byte_order_of_its_header() {
     }
 }
 
+/// #1492: the listing takes the address of Code at each border of a segment.
+#[test]
+fn the_headless_rows_have_the_addresses_of_each_segment() {
+    use isa_images as images;
+
+    // Pairs of jumps to themselves: in front of the segments, in each of the
+    // two, and behind them.
+    for (machine, plugin, decoder, jump, unit, digits) in [
+        (
+            images::EM_RISCV,
+            "riscv/riscv",
+            "decoder",
+            &[0x6f_u8, 0, 0, 0][..],
+            1,
+            16,
+        ),
+        (204, "pic/pic", "decoder:p18", &[0xff, 0xd7], 2, 5),
+    ] {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let header = images::Header {
+            machine,
+            wide: false,
+            big: false,
+            flags: 0,
+        };
+        let step = jump.len() as u32;
+        let mut image = images::elf(header, &jump.repeat(8));
+        let mut put = |at: usize, value: u32| {
+            image[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        };
+        for (at, offset, address) in [
+            (52, 0x100 + 2 * step, 0x10200),
+            (84, 0x100 + 4 * step, 0x20400),
+        ] {
+            let size = 2 * step;
+            let fields = [1, offset, address, address, size, size, 5, 1];
+            for (index, value) in fields.into_iter().enumerate() {
+                put(at + 4 * index, value);
+            }
+        }
+        // The number of program headers.
+        image[44] = 2;
+        fs::write(root.join("sample"), image).unwrap();
+
+        // A row without an address has its file offset, which counts bytes.
+        let expected: Vec<u32> = [0x100, 0x10200 / unit, 0x20400 / unit, 0x100 + 6 * step]
+            .into_iter()
+            .zip([step, step / unit, step / unit, step])
+            .flat_map(|(first, step)| [first, first + step])
+            .collect();
+        let run = |options: &[&str]| {
+            let mut arguments = vec!["--contribution", decoder];
+            arguments.extend(options);
+            decode_sample(root, plugin, &arguments)
+        };
+        let options = ["--offset", "0x100", "--count", "9", "--json"];
+        let json = report(&run(&options));
+        let shown: Vec<u32> = json["instructions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| {
+                assert_eq!(row["address"], row["targets"][0]["address"], "{row}");
+                row["address"].as_str().unwrap().parse().unwrap()
+            })
+            .collect();
+        assert_eq!(shown, expected, "{plugin}");
+        assert_eq!(json["end"], "file");
+
+        // The text has the same, also from the last row of a segment on.
+        let start = format!("{:#x}", 0x100 + 3 * step);
+        let output = run(&["--offset", &start, "--count", "2"]);
+        assert!(output.status.success(), "{output:?}");
+        let listing = String::from_utf8(output.stdout).unwrap();
+        for address in &expected[3..5] {
+            let target = format!("-> jump {address:0digits$X}\n");
+            assert!(listing.contains(&target), "{target}: {listing}");
+            assert!(
+                listing.contains(&format!(" {address:0digits$X}  ")),
+                "{listing}"
+            );
+        }
+    }
+}
+
 /// The arguments that run the decoder of an official extension on `sample`.
 fn decode_sample(root: &Path, name: &str, options: &[&str]) -> Output {
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../plugins/{name}.hxe"));
     let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
-    arguments.extend(["--contribution", "decoder"]);
+    if !options.contains(&"--contribution") {
+        arguments.extend(["--contribution", "decoder"]);
+    }
     arguments.extend(options);
     arguments.push("sample");
     invoke(root, &arguments)

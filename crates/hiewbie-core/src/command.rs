@@ -33,8 +33,8 @@ use crate::formats::{
     NeAddress, PeSymbolRows, StructureRef, VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, AssemblyReply, BundleLayout, BundleRow, CpuProfile, DecodeMode,
-    MAX_INSTRUCTION_BYTES, ThumbItState,
+    AddressOperand, ArmRevision, AssemblyReply, BundleLayout, BundleRow, Configuration,
+    ContributedName, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES, ThumbItState,
 };
 use crate::listing::{CodeOffsets, FieldSite};
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
@@ -668,6 +668,10 @@ pub struct FileVisitState {
     display_base: DisplayBase,
     show_file_offsets: bool,
     symbol_mode: Option<DecodeMode>,
+    /// The files that the user gave to decoders, with their first record.
+    configurations: Vec<Configuration>,
+    /// The banks and the mirror of an extension's address map.
+    map_view: Option<(ContributedName, MapView)>,
     bookmarks: Bookmarks,
     search: Option<ByteSearchVisit>,
 }
@@ -2065,7 +2069,26 @@ impl<S: ByteSource> Editor<S> {
         {
             return (address.get(), true);
         }
-        if let Some(image) = self.executable().filter(|image| {
+        if let Some(image) = self.addressed_image() {
+            return image
+                .file_view_va(offset)
+                .map_or((offset.get(), false), |va| (va.get(), true));
+        }
+        let context = self.decode_context();
+        if self.mode == ViewMode::Code
+            && context.raw
+            && context.base.get() != 0
+            && let Some(address) = context.base.get().checked_add(offset.get())
+        {
+            return (address, true);
+        }
+        (offset.get(), false)
+    }
+
+    /// The image whose addresses the view shows. Hex shows file offsets for
+    /// the formats that are not in the list.
+    fn addressed_image(&self) -> Option<&Executable> {
+        self.executable().filter(|image| {
             self.mode == ViewMode::Code
                 || matches!(
                     image.format,
@@ -2083,20 +2106,23 @@ impl<S: ByteSource> Editor<S> {
                         | BinaryFormat::Te64
                         | BinaryFormat::TeUnknown
                 )
-        }) {
-            return image
-                .file_view_va(offset)
-                .map_or((offset.get(), false), |va| (va.get(), true));
+        })
+    }
+
+    /// Whether the numbers of the view are addresses of the file and not file
+    /// offsets, apart from places without an address.
+    fn view_has_addresses(&self) -> bool {
+        if self.is_editing() || self.mode == ViewMode::Text || self.shows_file_offsets() {
+            return false;
         }
-        let context = self.decode_context();
-        if self.mode == ViewMode::Code
-            && context.raw
-            && context.base.get() != 0
-            && let Some(address) = context.base.get().checked_add(offset.get())
-        {
-            return (address, true);
+        if self.address_map().is_some() {
+            return true;
         }
-        (offset.get(), false)
+        if self.executable().is_some() {
+            return self.addressed_image().is_some() && !self.shows_object_file();
+        }
+        self.mode == ViewMode::Code
+            && (self.decode_context().base.get() != 0 || self.address_unit() > 1)
     }
 
     /// Return the visible address and whether it is mapped. An active Base
@@ -3208,18 +3234,9 @@ impl<S: ByteSource> Editor<S> {
                 relative,
             )?))?;
         } else if expression.trim().starts_with('.') {
-            let mut address = parse_virtual_address(expression)?;
+            let address = parse_virtual_address(expression)?;
             self.refresh_analysis();
-            if let Some(image) = self.executable().filter(|image| image.ne.is_some())
-                && let Ok(offset) = u16::try_from(address.get())
-            {
-                let current = image
-                    .file_to_va(self.cursor)
-                    .ok()
-                    .and_then(NeAddress::from_packed)
-                    .ok_or_else(|| analysis_error("Current offset has no NE segment"))?;
-                address = NeAddress { offset, ..current }.packed();
-            }
+            let address = self.segment_address(self.cursor, address.get())?;
             self.dispatch(Command::GotoDotted(address.get()))?;
         } else if expression.contains(':') {
             let address = parse_dos_address(expression)?;
@@ -3356,6 +3373,8 @@ impl<S: ByteSource> Editor<S> {
                 .analysis
                 .symbol_mode
                 .filter(|_| self.analysis.is_current(&self.document)),
+            configurations: self.analysis.contributed.configurations().to_vec(),
+            map_view: self.analysis.viewed_map(),
             bookmarks,
             search,
         })
@@ -3372,6 +3391,10 @@ impl<S: ByteSource> Editor<S> {
         interpretation.dos_code_segment = interpretation
             .dos_code_segment
             .map(|(segment, _)| (segment, generation));
+        self.analysis.restore_configurations(visit.configurations);
+        if let Some((space, view)) = visit.map_view {
+            self.analysis.restore_map_view(space, view);
+        }
         if self.analysis.interpretation != interpretation {
             self.analysis.interpretation = interpretation;
             self.analysis.invalidate();

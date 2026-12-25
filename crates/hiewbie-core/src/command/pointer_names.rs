@@ -53,9 +53,10 @@ impl<S: ByteSource> Editor<S> {
         let len = self.document().len();
         let targets: Vec<Option<FileOffset>> = pointers
             .iter()
-            .map(|&(_, value)| {
-                self.absolute_cursor_offset(value)
+            .map(|&(source, value)| {
+                self.absolute_cursor_offset(source, value)
                     .ok()
+                    .map(|(target, _)| target)
                     .filter(|target| value != 0 && target.get() < len)
             })
             .collect();

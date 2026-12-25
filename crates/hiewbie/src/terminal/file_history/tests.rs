@@ -278,6 +278,101 @@ fn extensions_and_their_decisions_stay_loaded_across_files() {
     );
 }
 
+/// Open `first` with the extensions of `packages` and `second` as the next
+/// argument.
+fn with_extensions(
+    root: &Path,
+    packages: &[&str],
+    (first, second): (&Path, &Path),
+) -> (Ui<FileSource>, FileSession) {
+    let installed = root.join("extensions");
+    fs::create_dir(&installed).unwrap();
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/plugins");
+    for package in packages {
+        let file = format!("{package}.hxe");
+        fs::copy(examples.join(package).join(&file), installed.join(&file)).unwrap();
+    }
+    let mut ui = open(first, false);
+    ui.extension_directory = Some(installed);
+    let files = FileSession::new(
+        &ui,
+        Some(first),
+        vec![second.to_path_buf()],
+        false,
+        FileStartup::default(),
+    );
+    (ui, files)
+}
+
+/// #1485: the table of a decoder and the place of record 0 belong to the file.
+#[test]
+fn a_file_keeps_the_table_of_its_decoder_while_another_one_is_open() {
+    let root = tempfile::tempdir().unwrap();
+    // A header of one byte in front of the records.
+    let first = fixture(root.path(), "first.bin", &[0xee, 0x11, 0x22, 0x40, 0x03]);
+    let second = fixture(root.path(), "second.bin", &[0xcc; 16]);
+    let (mut ui, mut files) = with_extensions(root.path(), &["opcode-table"], (&first, &second));
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.discover_extensions_once();
+    let decoder =
+        hiewbie_core::instructions::ContributedName::parse_architecture("opcode-table.table")
+            .unwrap();
+    let table = b"name Toy 16\nrecord 2 big\n\
+        F000 1000 ldi r{8:4}, {x0:8}\nF000 4000 jmp {@0:12}\n";
+    ui.dispatch(Command::Goto(FileOffset::new(1)));
+    ui.editor.configure_decoder(decoder, table).unwrap();
+    ui.dispatch(Command::SetDecodeMode(Some(
+        hiewbie_core::instructions::DecodeMode::Contributed(decoder),
+    )));
+    let rows = |ui: &mut Ui<FileSource>| {
+        let rows = ui.editor.code_viewport(FileOffset::new(1), 2).unwrap();
+        rows.into_iter()
+            .map(|row| (row.offset.get(), row.instruction.text))
+            .collect::<Vec<_>>()
+    };
+    let before = rows(&mut ui);
+    assert_eq!(before[0], (1, "ldi r1, 0x22".to_owned()));
+    assert!(before[1].1.starts_with("jmp "), "{before:?}");
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), second);
+    assert!(ui.editor.decoder_setup(decoder).is_none());
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    assert_eq!(active_path(&ui), first);
+    assert_eq!(ui.editor.mode(), ViewMode::Code);
+    assert_eq!(rows(&mut ui), before);
+}
+
+#[test]
+fn a_file_keeps_the_banks_of_its_map_while_another_one_is_open() {
+    let root = tempfile::tempdir().unwrap();
+    // Two banks of 4 KiB at 8000h behind a header and the fixed bank.
+    let mut cartridge = vec![0xea; 0x3010];
+    cartridge[..5].copy_from_slice(b"BNK1\x02");
+    let first = fixture(root.path(), "first.bnk", &cartridge);
+    let second = fixture(root.path(), "second.bin", &[0xcc; 16]);
+    let (mut ui, mut files) = with_extensions(root.path(), &["banked-map"], (&first, &second));
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.load_claiming_extensions();
+    ui.editor.refresh_analysis();
+    ui.dispatch(Command::SelectBank { slot: 0, bank: 1 });
+    // The mirror of the fixed bank.
+    ui.dispatch(Command::GotoDotted(0xe002));
+    let place = |ui: &mut Ui<FileSource>| {
+        ui.editor.refresh_analysis();
+        let cursor = ui.editor.cursor();
+        (ui.editor.selected_bank(0), ui.editor.view_address(cursor))
+    };
+    assert_eq!(place(&mut ui), (Some(1), (0xe002, true)));
+
+    files.advance(&mut ui, FileNavigation::NextArgument);
+    assert_eq!(active_path(&ui), second);
+    assert_eq!(place(&mut ui).0, None);
+    files.advance(&mut ui, FileNavigation::NextRecent);
+    assert_eq!(active_path(&ui), first);
+    assert_eq!(place(&mut ui), (Some(1), (0xe002, true)));
+}
+
 #[test]
 fn an_extension_follows_the_cursor_into_the_next_file() {
     let root = tempfile::tempdir().unwrap();
