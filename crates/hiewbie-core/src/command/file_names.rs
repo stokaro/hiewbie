@@ -34,10 +34,11 @@ pub struct FileName {
 }
 
 impl<S: ByteSource> Editor<S> {
-    /// Give each name in the tables of the file to `visit`.
+    /// Give each name in the tables of the file to `visit`, with its place and
+    /// the index of its symbol.
     pub(super) fn visit_file_names(
         &mut self,
-        mut visit: impl FnMut(FileOffset, FileNameKind, &str),
+        mut visit: impl FnMut(FileOffset, Option<usize>, FileNameKind, &str),
     ) {
         self.refresh_symbols();
         let Some(image) = self.executable() else {
@@ -49,10 +50,11 @@ impl<S: ByteSource> Editor<S> {
                 && let Some(target) = record.target
                 && let Some((_, name)) = record.name.split_once(' ')
             {
-                visit(target.offset, FileNameKind::Export, name);
+                visit(target.offset, None, FileNameKind::Export, name);
             }
         }
-        for symbol in self.symbols().into_iter().flat_map(|table| &table.entries) {
+        let symbols = self.symbols().into_iter().flat_map(|table| &table.entries);
+        for (index, symbol) in symbols.enumerate() {
             let kind = match symbol.kind {
                 SymbolKind::Export => FileNameKind::Export,
                 SymbolKind::Defined => FileNameKind::Symbol,
@@ -61,7 +63,7 @@ impl<S: ByteSource> Editor<S> {
             if !symbol.name.is_empty()
                 && let Ok(offset) = symbol.target.file_offset(image)
             {
-                visit(offset, kind, &symbol.name);
+                visit(offset, Some(index), kind, &symbol.name);
             }
         }
     }
@@ -81,7 +83,7 @@ impl<S: ByteSource> Editor<S> {
         if self.decode_context().raw {
             return BTreeMap::new();
         }
-        self.visit_file_names(|offset, kind, name| {
+        self.visit_file_names(|offset, _, kind, name| {
             if wanted.contains(&offset) {
                 let text = name.to_owned();
                 found

@@ -107,7 +107,9 @@ Decoder priority is an explicit user profile, then a current symbol-navigation
 hint, then the image's inferred mode. Following mixed ARM/Thumb symbols never
 converts a hint into a persistent explicit override. Absolute/entry/region/record
 navigation, slice changes and logical-generation changes clear the hint;
-incremental movement preserves the selected instruction state. Failed navigation
+incremental movement and a move to a row that is on the screen preserve the
+selected instruction state. So does an overwrite in the listing, its undo, save
+or discard, which leaves the code in place. Failed navigation
 preserves the cursor and context. Branch return restores an automatic hint only
 for the same logical generation, so edited symbol metadata cannot resurrect an
 old inferred mode. Untyped definitions use image inference; relocatable ELF

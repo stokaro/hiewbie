@@ -4,7 +4,7 @@
 use super::*;
 use crate::formats::{self, AddressError};
 use crate::symbols::{MAX_SYMBOL_TEXT_BYTES, PeRawImport, PeRawImportCell, PeRawImportEntry};
-use crate::{Document, FileOffset, MemorySource};
+use crate::{Command, Document, FileOffset, MemorySource};
 
 const OPTIONAL: usize = 0x98;
 
@@ -221,6 +221,23 @@ fn pe_summary_counts_only_file_backed_rows_within_the_declared_tables() {
             let rows = image.inspect_pe_symbol_rows(&mut document, None).unwrap();
             assert!(!rows.imports && !rows.exports);
         }
+    }
+}
+
+#[test]
+fn goto_with_the_name_of_a_forwarded_export_opens_the_forwarder() {
+    for bits in [32, 64] {
+        let source = MemorySource::new(fixture(bits));
+        let mut editor = crate::Editor::new(Document::new(source), false);
+        editor
+            .dispatch(Command::SetMode(crate::ViewMode::Code))
+            .unwrap();
+        editor.goto_expression("Forwarded").unwrap();
+        assert_eq!(editor.mode(), crate::ViewMode::Hex);
+        let mut text = [0; 9];
+        let cursor = editor.cursor();
+        editor.document_mut().read_at(cursor, &mut text).unwrap();
+        assert_eq!(&text, b"other.#12");
     }
 }
 

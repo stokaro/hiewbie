@@ -157,6 +157,7 @@ impl Analysis {
             && mapping.thumb_aligned(offset, address, mapped)
         {
             self.remember_thumb_it(offset, address, ThumbItState::default());
+            self.thumb_function = Some(offset);
         }
     }
 

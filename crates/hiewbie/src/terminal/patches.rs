@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::patch::{PatchPlan, PatchRange, PatchStage};
 use hiewbie_core::{ByteSource, Command, Document, FileOffset, ViewMode};
 use ratatui::Frame;
@@ -61,6 +62,7 @@ pub(super) struct PatchBrowser {
 pub(super) struct PatchReturn {
     browser: Box<PatchBrowser>,
     mode: ViewMode,
+    listing: Option<DecodeMode>,
     cursor: FileOffset,
     top: u64,
     column: u16,
@@ -207,6 +209,7 @@ impl<S: ByteSource> Ui<S> {
                 self.editor.dispatch(Command::ToggleInsert)?;
             }
             self.editor.dispatch(Command::Goto(origin.cursor))?;
+            self.editor.keep_listing_mode(origin.listing);
             Ok::<(), hiewbie_core::Error>(())
         })();
         if restored.is_err() || self.editor.cursor() != origin.cursor {
@@ -330,6 +333,7 @@ impl<S: ByteSource> Ui<S> {
                     match browser.goto_target(self.editor.document_mut()) {
                         Ok(Some(offset)) => {
                             let mode = self.editor.mode();
+                            let listing = self.editor.listing_mode();
                             let cursor = self.editor.cursor();
                             let top = self.top;
                             let column = self.text.horizontal().unwrap_or(0) as u16;
@@ -338,6 +342,7 @@ impl<S: ByteSource> Ui<S> {
                                     self.patch_return = Some(PatchReturn {
                                         browser,
                                         mode,
+                                        listing,
                                         cursor,
                                         top,
                                         column,
