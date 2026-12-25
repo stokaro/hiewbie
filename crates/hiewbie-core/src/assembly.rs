@@ -39,6 +39,8 @@ pub enum AssemblyError {
     RequiresArm(ArmRevision),
     /// The selected ARM version no longer has the instruction.
     RemovedFromArm(ArmRevision),
+    /// Why the assembler of a plugin gave no encoding, shown as it is.
+    Refused(String),
 }
 
 impl fmt::Display for AssemblyError {
@@ -49,6 +51,7 @@ impl fmt::Display for AssemblyError {
             Self::Syntax(reason) | Self::UnsupportedForm(reason) | Self::OutOfRange(reason) => {
                 output.write_str(reason)
             }
+            Self::Refused(reason) => output.write_str(reason),
             Self::UnknownMnemonic(name) => write!(output, "Illegal instruction: {name}"),
             Self::UnresolvedSymbol(name) => {
                 write!(output, "Unresolved or ambiguous symbol: {name}")

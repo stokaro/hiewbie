@@ -27,13 +27,15 @@ pub use configured::{
 };
 pub(crate) use contributed::decoded as contributed_decoded;
 pub use contributed::{
-    BundleLayout, BundleRow, ContributedArchitecture, ContributedInstruction, ContributedName,
-    ContributedProfile, ContributedStatus, DecodeRequest, Decoders, MAX_ADDRESS_BITS,
+    AssembleRequest, AssemblyReply, BundleLayout, BundleRow, ContributedArchitecture,
+    ContributedInstruction, ContributedName, ContributedProfile, ContributedStatus, DecodeRequest,
+    Decoders, MAX_ADDRESS_BITS, MAX_ASSEMBLY_CANDIDATES, MAX_ASSEMBLY_REASON_CHARS,
     MAX_BATCH_INSTRUCTIONS, MAX_BUNDLE_SLOTS, MAX_CONTEXT_BYTES, MAX_CONTRIBUTED_INSTRUCTION_BYTES,
     MAX_CONTRIBUTED_TEXT_CHARS, MAX_DECODER_PROFILES, MAX_DECODER_PROFILES_2, MAX_DECODERS,
     MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS, MAX_OPERAND_SPANS, MAX_STATIC_TARGETS,
     MIN_ADDRESS_BITS, MachineBinding, MachineFacts, MachineFormat, OperandRole, OperandSpan,
-    ProfileChoice, SlotBits, StaticTarget, TargetKind, check_batch, valid_local_id,
+    ProfileChoice, SlotBits, StaticTarget, TargetKind, check_batch, check_candidates,
+    valid_local_id,
 };
 pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;

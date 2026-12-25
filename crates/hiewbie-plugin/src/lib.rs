@@ -92,7 +92,8 @@ use hiewbie_core::extensions::{
 };
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::{
-    ContributedArchitecture, ContributedInstruction, DecodeRequest, MachineFacts, RecordWindow,
+    AssemblyReply, ContributedArchitecture, ContributedInstruction, DecodeRequest, MachineFacts,
+    RecordWindow,
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
@@ -102,6 +103,7 @@ use wasmi::{
 };
 
 mod address_map;
+mod assembler;
 mod decoder;
 mod format_view;
 mod host;
@@ -283,6 +285,8 @@ pub enum Rejection {
     Refused(String),
     /// A decoder's reply broke a rule of the decoder point.
     Decoded(&'static str),
+    /// An assembler's reply broke a rule of the assembler point.
+    Assembled(&'static str),
     /// An address map broke a rule of the address-map point.
     Mapped(&'static str),
     Canceled,
@@ -343,6 +347,7 @@ impl fmt::Display for Rejection {
             Self::Program(reason) => write!(formatter, "cannot run a program: {reason}"),
             Self::Refused(reason) => formatter.write_str(reason),
             Self::Decoded(problem) => write!(formatter, "invalid decoder reply: {problem}"),
+            Self::Assembled(problem) => write!(formatter, "invalid assembler reply: {problem}"),
             Self::Mapped(problem) => write!(formatter, "invalid address map: {problem}"),
             Self::Canceled => formatter.write_str("analysis canceled"),
         }
@@ -802,6 +807,8 @@ pub struct Plugin {
     decoders: Vec<ContributedArchitecture>,
     /// The module exports `hiewbie_profile`.
     chooses_profile: bool,
+    /// The manifest declares `contributes=assembler@1`.
+    assembles: bool,
     /// What the `address-space=` line declares.
     space: Option<ContributedAddressSpace>,
     /// The F8 view of a `contributes=format-view` line.
@@ -866,11 +873,17 @@ struct Exports {
     /// With `machine=` lines: `hiewbie_profile(decoder, format, machine,
     /// subtype, flags, layout)`.
     profile: Option<TypedFunc<ProfileArguments, i32>>,
+    /// With `contributes=assembler`: `hiewbie_assemble(length, address,
+    /// decoder, profile, order)`.
+    assemble: Option<TypedFunc<AssembleArguments, i32>>,
     /// With `contributes=address-map`: `hiewbie_map(document length)`.
     map: Option<TypedFunc<i64, i32>>,
     /// With `contributes=format-view`: `hiewbie_screen(document length)`.
     screen: Option<TypedFunc<i64, i32>>,
 }
+
+/// The arguments of `hiewbie_assemble`.
+type AssembleArguments = (i32, i64, i32, i32, i32);
 
 /// `hiewbie_profile(decoder, format, machine, subtype, flags, layout)`.
 type ProfileArguments = (i32, i32, i32, i32, i32, i32);
@@ -914,7 +927,19 @@ struct ProfileCall {
     facts: MachineFacts,
 }
 
-/// One call of the decoder point.
+/// The arguments of one `hiewbie_assemble` call.
+#[derive(Clone, Copy, Debug)]
+struct AssembleCall {
+    /// Bytes of the source.
+    length: i32,
+    address: i64,
+    decoder: i32,
+    profile: i32,
+    /// 0 for little-endian and 1 for big-endian data.
+    order: i32,
+}
+
+/// One call of the decoder point or of the assembler point.
 #[derive(Clone, Debug)]
 enum DecoderCall {
     /// A batch, and the declaration its reply is checked against.
@@ -922,6 +947,8 @@ enum DecoderCall {
     Profile(ProfileCall),
     /// The user's file for the decoder at this position.
     Configure(i32),
+    /// One instruction for the assembler.
+    Assemble(AssembleCall),
 }
 
 /// One `hiewbie_map` call and what its reply is checked against.
@@ -989,6 +1016,8 @@ pub struct Analysis {
     chosen: Option<i32>,
     /// What a decoder made of the user's file.
     configured: Option<decoder::ConfigureReply>,
+    /// The checked reply of an assembler.
+    assembled: Option<AssemblyReply>,
     /// An address map call.
     map: Option<MapCall>,
     /// The checked reply of an address map call.
@@ -1143,6 +1172,7 @@ enum Phase {
     Profile(ProfileCall),
     /// `hiewbie_configure(length, decoder)`.
     Configure(i32),
+    Assemble(AssembleCall),
     Map,
     /// `hiewbie_screen(document length)`.
     Screen,
@@ -1163,6 +1193,7 @@ fn check_exports(
     module: &Module,
     input: Input,
     decoders: &[ContributedArchitecture],
+    assembles: bool,
     maps: bool,
     draws: bool,
 ) -> Result<(), Rejection> {
@@ -1199,6 +1230,7 @@ fn check_exports(
     signature("hiewbie_update", &[ValType::I32], &[ValType::I32], false)?;
     format_view::check_exports(module, draws)?;
     decoder::check_exports(module, decoders)?;
+    assembler::check_exports(module, assembles)?;
     match module
         .exports()
         .find(|export| export.name() == "hiewbie_map")
@@ -1548,10 +1580,14 @@ impl Plugin {
             .contributions
             .declares(hiewbie_core::extensions::ContributionPoint::Pixels);
         let cells = pixels && manifest.edits == Some(EditCapability::Overwrite);
+        let assembles = manifest
+            .contributions
+            .declares(hiewbie_core::extensions::ContributionPoint::Assembler);
         check_exports(
             &module,
             manifest.input,
             &decoders,
+            assembles,
             space.is_some(),
             view.is_some(),
         )?;
@@ -1595,6 +1631,7 @@ impl Plugin {
             },
             decoders,
             chooses_profile,
+            assembles,
             space,
             view,
         })
@@ -1758,6 +1795,14 @@ impl Plugin {
                 ),
                 _ => None,
             },
+            assemble: match instance.get_export(&store, "hiewbie_assemble") {
+                Some(_) if decoding && self.assembles => Some(
+                    instance
+                        .get_typed_func(&store, "hiewbie_assemble")
+                        .map_err(missing)?,
+                ),
+                _ => None,
+            },
             map: match instance.get_export(&store, "hiewbie_map") {
                 Some(_) => Some(
                     instance
@@ -1818,6 +1863,7 @@ impl Plugin {
             decoded: None,
             chosen: None,
             configured: None,
+            assembled: None,
             map: None,
             mapped: None,
             draws: false,
@@ -2178,6 +2224,19 @@ impl Analysis {
                     ),
                     None => return Err(Rejection::Trap),
                 },
+                Phase::Assemble(call) => match &exports.assemble {
+                    Some(assemble) => assemble.call_resumable(
+                        &mut self.store,
+                        (
+                            call.length,
+                            call.address,
+                            call.decoder,
+                            call.profile,
+                            call.order,
+                        ),
+                    ),
+                    None => return Err(Rejection::Trap),
+                },
                 Phase::Map => match (&exports.map, &self.map) {
                     (Some(map), Some(call)) => map.call_resumable(&mut self.store, call.length),
                     _ => return Err(Rejection::Trap),
@@ -2232,6 +2291,9 @@ impl Analysis {
                 // A decoder sees only its arguments and the bytes of its batch.
                 if matches!(self.phase, Phase::Decode(_) | Phase::Profile(_)) {
                     return Err(Rejection::Manifest("a decoder cannot call the host"));
+                }
+                if matches!(self.phase, Phase::Assemble(_)) {
+                    return Err(Rejection::Manifest("an assembler cannot call the host"));
                 }
                 if matches!(self.phase, Phase::Map) && !matches!(request, HostCall::Read { .. }) {
                     return Err(Rejection::Manifest(
@@ -2837,6 +2899,7 @@ impl Analysis {
                 match &self.decode {
                     Some(DecoderCall::Decode(call, _)) => Phase::Decode(*call),
                     Some(DecoderCall::Configure(decoder)) => Phase::Configure(*decoder),
+                    Some(DecoderCall::Assemble(call)) => Phase::Assemble(*call),
                     _ => Phase::Analyze,
                 }
             }
@@ -2867,6 +2930,7 @@ impl Analysis {
             | Phase::Update(_)
             | Phase::Decode(_)
             | Phase::Configure(_)
+            | Phase::Assemble(_)
             | Phase::Map
             | Phase::Screen
             | Phase::Answer(_)
@@ -2884,6 +2948,11 @@ impl Analysis {
                     .map_err(|_| Rejection::MemoryLimit)?;
                 if let Some(DecoderCall::Configure(_)) = &self.decode {
                     self.configured = Some(decoder::parse_configure_reply(&report)?);
+                    self.phase = Phase::Finished;
+                    return Ok(Some(Report::default()));
+                }
+                if let Some(DecoderCall::Assemble(_)) = &self.decode {
+                    self.assembled = Some(assembler::parse_assemble_reply(&report)?);
                     self.phase = Phase::Finished;
                     return Ok(Some(Report::default()));
                 }

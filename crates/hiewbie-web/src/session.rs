@@ -6568,6 +6568,10 @@ mod elf_compression_fixture;
 mod linear_fixture;
 
 #[cfg(test)]
+#[path = "../../../tests/fixtures/avr_images.rs"]
+mod avr_images;
+
+#[cfg(test)]
 #[path = "../../../tests/fixtures/gameboy_images.rs"]
 mod gameboy_images;
 
@@ -6878,6 +6882,86 @@ mod tests {
                 "{expected}: {text:#?}"
             );
         }
+    }
+
+    #[test]
+    fn browser_reviews_an_avr_instruction_of_the_plugin_assembler() {
+        const AVR: &[u8] = include_bytes!("../../../plugins/avr/avr.hxe");
+        let original = super::avr_images::acceptance();
+        let mut session = Session::new(MemorySource::new(original.clone()));
+        session.register_extension(AVR);
+        for command in [
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"avr.avr"}}"#,
+            r#"{"action":"mode","mode":"decode"}"#,
+            r#"{"action":"goto","input":"4"}"#,
+            r#"{"action":"begin"}"#,
+        ] {
+            request(&mut session, command);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{command}: {}", frame.status);
+        }
+        request(&mut session, r#"{"action":"assembly_seed","ticket":1}"#);
+        assert_eq!(
+            session.frame().assembly_seed.unwrap().source,
+            "ldi r16,0x2a"
+        );
+        let review = |session: &mut Session<MemorySource>, ticket: u32, input: &str, span| {
+            session.request(Request::AssemblyReview {
+                ticket,
+                input: input.into(),
+                candidate: 0,
+                span,
+                pad: false,
+            });
+            session.frame().assembly_review.unwrap()
+        };
+        // A longer instruction names the bytes it takes from the next one, and
+        // the two bytes of the old one are too few for it.
+        let longer = review(&mut session, 1, "jmp 0x0", None);
+        assert_eq!(
+            longer.comparison.as_deref(),
+            Some("Before\n0A E2 08 95\nAfter\n0C 94 00 00")
+        );
+        assert_eq!(longer.following, 2);
+        let refused = review(&mut session, 2, "jmp 0x0", Some(2));
+        assert!(refused.comparison.is_none());
+        assert!(
+            refused.error.as_deref().unwrap().contains("needs 4 bytes"),
+            "{:?}",
+            refused.error
+        );
+        request(&mut session, r#"{"action":"assembly_apply","ticket":2}"#);
+        assert!(!session.frame().dirty);
+
+        let changed = review(&mut session, 3, "ldi r16,2b", None);
+        assert_eq!(
+            changed.comparison.as_deref(),
+            Some("Before\n0A E2\nAfter\n0B E2")
+        );
+        assert_eq!(changed.following, 0);
+        assert!(!session.frame().dirty);
+        let read = |session: &mut Session<MemorySource>| {
+            let mut bytes = vec![0; 8];
+            session
+                .editor
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut bytes)
+                .unwrap();
+            bytes
+        };
+        let mut expected = original.clone();
+        expected[4] = 0x0b;
+        request(&mut session, r#"{"action":"assembly_apply","ticket":3}"#);
+        assert!(session.frame().assembly_review.unwrap().applied);
+        assert_eq!(read(&mut session), expected);
+        request(&mut session, r#"{"action":"undo"}"#);
+        assert!(!session.frame().dirty);
+        assert_eq!(read(&mut session), original);
+        request(&mut session, r#"{"action":"redo"}"#);
+        assert_eq!(read(&mut session), expected);
+        // The download is one patch of one byte at offset 4.
+        let patch = [&4_u64.to_le_bytes()[..], &1_u32.to_le_bytes(), &[0x0b]].concat();
+        assert_eq!(session.export().unwrap(), patch);
     }
 
     #[test]

@@ -60,6 +60,8 @@ impl AssemblyReplay {
         }
         let unit = mode.alignment() as u32;
         let length_exists = match mode {
+            // The assembler's plugin declares the lengths.
+            DecodeMode::Contributed(_) => true,
             DecodeMode::Arm | DecodeMode::Aarch64 => encoding.len() == 4,
             DecodeMode::Thumb => matches!(encoding.len(), 2 | 4),
             mode => mode.is_x86(),
@@ -162,7 +164,10 @@ impl<S: ByteSource> Editor<S> {
             .instruction_window(offset)
             .mode
             .or(self.decode_context().mode)
-            .filter(|mode| !matches!(mode, DecodeMode::Contributed(_)))
+            .filter(|mode| match mode {
+                DecodeMode::Contributed(name) => self.analysis.contributed.assembles(*name),
+                _ => true,
+            })
     }
 
     /// The source of the instruction that does nothing.
@@ -179,7 +184,11 @@ impl<S: ByteSource> Editor<S> {
         self.check_flat_assembly()?;
         let mode = self
             .assembly_mode_at(self.cursor)
-            .filter(|mode| assembly::supports(*mode, self.decode_context().endian))
+            .filter(|mode| {
+                // `assembly_mode_at` keeps only a plugin with an assembler.
+                matches!(mode, DecodeMode::Contributed(_))
+                    || assembly::supports(*mode, self.decode_context().endian)
+            })
             .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
         if self.cursor.get() >= self.document.len() || !self.analysis.address_at(self.cursor)?.1 {
             return Err(Error::Unavailable(
@@ -221,7 +230,8 @@ impl<S: ByteSource> Editor<S> {
     ) -> Result<Vec<Vec<u8>>, Error> {
         let candidates = self.assemble_at_cursor(source);
         // The unchanged text also stands for the stored bytes. Several ARM
-        // words can have the same text, and the stored one comes first. An x86
+        // words can have the same text, and the stored one comes first, as for
+        // the decoder of a plugin, whose assembler may prefer others. An x86
         // row does not show a prefix without effect or name every operand of an
         // instruction, and the stored bytes follow the ordinary encodings.
         if instruction.status != DecodeStatus::Decoded || source != instruction.text {
@@ -229,7 +239,10 @@ impl<S: ByteSource> Editor<S> {
         }
         let stored = instruction.bytes().to_vec();
         let mut candidates = candidates.unwrap_or_default();
-        if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
+        if matches!(
+            mode,
+            DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Contributed(_)
+        ) {
             candidates.retain(|encoding| *encoding != stored);
             candidates.insert(0, stored);
         } else if !candidates.contains(&stored) {
@@ -378,7 +391,7 @@ impl<S: ByteSource> Editor<S> {
 
     /// Fill the rest of the span with the instruction that does nothing.
     fn assembly_replacement(
-        &self,
+        &mut self,
         mut bytes: Vec<u8>,
         mode: DecodeMode,
         span: usize,
@@ -386,15 +399,33 @@ impl<S: ByteSource> Editor<S> {
     ) -> Result<Vec<u8>, Error> {
         if padding == AssemblyPadding::Nop {
             let context = self.decode_context();
-            let nop = assembly::no_operation(mode, context.endian, context.arm_revision)
-                .ok_or_else(|| analysis_error("NOP padding is unavailable in this profile"))?;
-            if !span.is_multiple_of(mode.alignment()) {
-                return Err(analysis_error(match mode {
-                    DecodeMode::Aarch64 => "AArch64 NOP padding requires a four-byte-aligned span",
-                    DecodeMode::Arm => "ARM NOP padding requires a four-byte-aligned span",
-                    _ => "Thumb NOP padding requires a two-byte-aligned span",
-                }));
-            }
+            let unavailable = || analysis_error("NOP padding is unavailable in this profile");
+            let nop = if let DecodeMode::Contributed(name) = mode {
+                // The `nop` of a plugin does not depend on the address.
+                let nop = self
+                    .analysis
+                    .assemble_contributed(name, VirtualAddress::new(0), "nop")
+                    .ok()
+                    .and_then(|candidates| candidates.into_iter().next())
+                    .ok_or_else(unavailable)?;
+                if !(span - bytes.len()).is_multiple_of(nop.len()) {
+                    return Err(analysis_error("NOP padding does not fit the selected span"));
+                }
+                nop
+            } else {
+                let nop = assembly::no_operation(mode, context.endian, context.arm_revision)
+                    .ok_or_else(unavailable)?;
+                if !span.is_multiple_of(mode.alignment()) {
+                    return Err(analysis_error(match mode {
+                        DecodeMode::Aarch64 => {
+                            "AArch64 NOP padding requires a four-byte-aligned span"
+                        }
+                        DecodeMode::Arm => "ARM NOP padding requires a four-byte-aligned span",
+                        _ => "Thumb NOP padding requires a two-byte-aligned span",
+                    }));
+                }
+                nop
+            };
             // A 16-bit Thumb NOP fits any rest. The other lengths are fixed.
             while bytes.len() < span {
                 bytes.extend_from_slice(&nop);
@@ -450,13 +481,15 @@ impl<S: ByteSource> Editor<S> {
         let disjoint =
             || analysis_error("Assembly span lacks a contiguous, unambiguous virtual mapping");
         let Some(image) = &self.analysis.executable else {
-            return if self.analysis.address_at(range.offset)?
-                == (VirtualAddress::new(address), true)
-            {
-                Ok(())
-            } else {
-                Err(disjoint())
-            };
+            // A map of an extension can bank, mirror or reorder, so each byte
+            // of the span needs the address that follows from the first.
+            for step in 0..range.len {
+                let expected = (VirtualAddress::new(address + step), true);
+                if self.analysis.address_at(FileOffset::new(start + step))? != expected {
+                    return Err(disjoint());
+                }
+            }
+            return Ok(());
         };
 
         let mut mapped = Vec::new();
@@ -509,6 +542,12 @@ fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> St
     if instruction.status != DecodeStatus::Decoded || !instruction.text.is_ascii() {
         return String::new();
     }
+    if matches!(mode, DecodeMode::Contributed(_)) {
+        // A comment of the decoder is not a part of the instruction.
+        let text = &instruction.text;
+        let code = text.split_once(" ;").map_or(&text[..], |(code, _)| code);
+        return code.trim_end().to_owned();
+    }
     if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
         return assembly::arm_source_text(&instruction.text);
     }
@@ -550,3 +589,7 @@ mod tests;
 #[cfg(test)]
 #[path = "arm_assembly_tests.rs"]
 mod arm_tests;
+
+#[cfg(test)]
+#[path = "contributed_assembly_tests.rs"]
+mod contributed_tests;

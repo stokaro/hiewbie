@@ -2,8 +2,10 @@
 //!
 //! The analysis picks at most one map for the document: the one the user
 //! selected, or else one whose plugin recognizes a file that no built-in
-//! format claims. It calls the plugin once per document revision, map and
-//! bank selection, checks the reply and keeps it. Goto with a dot, F5 Entry,
+//! format claims. A map that was picked this way stays while the document is
+//! edited, also when the bytes that the plugin recognized change. The analysis
+//! calls the plugin once per document revision, map and bank selection, checks
+//! the reply and keeps it. Goto with a dot, F5 Entry,
 //! branch targets and Code addresses then go through the map. A plugin that
 //! fails is stopped for the document, and its map no longer applies.
 
@@ -16,6 +18,7 @@ use crate::address_map::{
     Resolved, check_map,
 };
 use crate::formats::VirtualAddress;
+use crate::instructions::ContributedName;
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
 #[cfg(test)]
@@ -45,6 +48,9 @@ pub(crate) struct ContributedMaps {
     /// Plugins whose map failed for this document, with the reason.
     stopped: Vec<(String, String)>,
     active: Option<ActiveMap>,
+    /// The space that the automatic choice took for this document. An edit
+    /// of the recognized bytes does not turn the file into another one.
+    recognized: Option<ContributedName>,
     /// Why the map that the user chose does not apply.
     problem: Option<String>,
 }
@@ -84,9 +90,16 @@ impl ContributedMaps {
         self.problem.as_deref()
     }
 
-    /// Call the plugin again at the next refresh.
+    /// Call the plugin again at the next refresh, and let the automatic
+    /// choice look at the document again.
     pub(crate) fn forget_active(&mut self) {
         self.active = None;
+        self.recognized = None;
+    }
+
+    /// The plugin whose map the automatic choice keeps for this document.
+    pub(crate) fn recognized_plugin(&self) -> Option<&str> {
+        self.recognized.as_ref().map(ContributedName::plugin)
     }
 
     fn stopped(&self, plugin: &str) -> Option<&str> {
@@ -116,6 +129,7 @@ impl Analysis {
             })
         };
         state.stopped.retain(|(plugin, _)| loaded(plugin));
+        state.recognized = state.recognized.filter(|name| loaded(name.plugin()));
         state.maps = maps;
         state.active = None;
         state.problem = None;
@@ -154,6 +168,14 @@ impl Analysis {
                     || self.interpretation.dos_com
                 {
                     return Ok(None);
+                }
+                if let Some(space) = self
+                    .maps
+                    .recognized
+                    .and_then(|name| spaces.iter().find(|space| space.name == name))
+                    && self.maps.stopped(space.name.plugin()).is_none()
+                {
+                    return Ok(Some(space.clone()));
                 }
                 let mut problem = None;
                 for space in spaces {
@@ -199,6 +221,13 @@ impl Analysis {
             self.drop_map(Some("the document cannot be read".into()));
             return;
         };
+        let automatic = self.interpretation.map == MapChoice::Auto;
+        // The bytes that the plugin recognized were edited since.
+        let edited = automatic
+            && !space
+                .signatures
+                .iter()
+                .any(|signature| signature.matches(document));
         let changed_space = self
             .maps
             .active
@@ -242,6 +271,16 @@ impl Analysis {
                     banks: self.map_view.banks,
                 });
                 self.maps.problem = None;
+                if automatic {
+                    self.maps.recognized =
+                        self.maps.active.as_ref().map(|active| active.space.name);
+                }
+            }
+            // The plugin has no map for the edited file, which it no longer
+            // recognizes either: that is no fault of the plugin.
+            Err(_) if edited => {
+                self.maps.recognized = None;
+                self.drop_map(None);
             }
             Err(reason) => {
                 let problem = format!("the map of {plugin} stopped for this document: {reason}");

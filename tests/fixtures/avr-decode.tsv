@@ -1,0 +1,576 @@
+# GNU objdump (GNU Binutils) 2.26.20160125 and GNU assembler (GNU Binutils) 2.26.20160125 for AVR
+# checked with llvm-mc, Ubuntu LLVM version 18.1.3
+# scripts/generate_avr_vectors.py; nothing here comes from the decoder or assembler of hiewbie
+# profile	address	bytes	status	text of an ok row, else the reason (none for truncated)
+# Address and bytes are hexadecimal. A row has the bytes of one instruction, or what is left of
+# it; an unknown row takes 1 byte, any other all of them. The plugin must assemble an ok text,
+# with or without its comment, to the bytes of its row.
+atmega328p	0	000c	ok	add r0,r0
+atmega328p	0	ff0f	ok	add r31,r31
+atmega328p	0	010d	ok	add r16,r1
+atmega328p	0	100e	ok	add r1,r16
+atmega328p	0	001c	ok	adc r0,r0
+atmega328p	0	ff1f	ok	adc r31,r31
+atmega328p	0	011d	ok	adc r16,r1
+atmega328p	0	101e	ok	adc r1,r16
+atmega328p	0	0018	ok	sub r0,r0
+atmega328p	0	ff1b	ok	sub r31,r31
+atmega328p	0	0119	ok	sub r16,r1
+atmega328p	0	101a	ok	sub r1,r16
+atmega328p	0	0008	ok	sbc r0,r0
+atmega328p	0	ff0b	ok	sbc r31,r31
+atmega328p	0	0109	ok	sbc r16,r1
+atmega328p	0	100a	ok	sbc r1,r16
+atmega328p	0	0020	ok	and r0,r0
+atmega328p	0	ff23	ok	and r31,r31
+atmega328p	0	0121	ok	and r16,r1
+atmega328p	0	1022	ok	and r1,r16
+atmega328p	0	0028	ok	or r0,r0
+atmega328p	0	ff2b	ok	or r31,r31
+atmega328p	0	0129	ok	or r16,r1
+atmega328p	0	102a	ok	or r1,r16
+atmega328p	0	0024	ok	eor r0,r0
+atmega328p	0	ff27	ok	eor r31,r31
+atmega328p	0	0125	ok	eor r16,r1
+atmega328p	0	1026	ok	eor r1,r16
+atmega328p	0	0014	ok	cp r0,r0
+atmega328p	0	ff17	ok	cp r31,r31
+atmega328p	0	0115	ok	cp r16,r1
+atmega328p	0	1016	ok	cp r1,r16
+atmega328p	0	0004	ok	cpc r0,r0
+atmega328p	0	ff07	ok	cpc r31,r31
+atmega328p	0	0105	ok	cpc r16,r1
+atmega328p	0	1006	ok	cpc r1,r16
+atmega328p	0	0010	ok	cpse r0,r0
+atmega328p	0	ff13	ok	cpse r31,r31
+atmega328p	0	0111	ok	cpse r16,r1
+atmega328p	0	1012	ok	cpse r1,r16
+atmega328p	0	002c	ok	mov r0,r0
+atmega328p	0	ff2f	ok	mov r31,r31
+atmega328p	0	012d	ok	mov r16,r1
+atmega328p	0	102e	ok	mov r1,r16
+atmega328p	0	009c	ok	mul r0,r0
+atmega328p	0	ff9f	ok	mul r31,r31
+atmega328p	0	019d	ok	mul r16,r1
+atmega328p	0	109e	ok	mul r1,r16
+atmega328p	0	0001	ok	movw r0,r0
+atmega328p	0	ff01	ok	movw r30,r30
+atmega328p	0	f101	ok	movw r30,r2
+atmega328p	0	0f01	ok	movw r0,r30
+atmega328p	0	0002	ok	muls r16,r16
+atmega328p	0	ff02	ok	muls r31,r31
+atmega328p	0	1e02	ok	muls r17,r30
+atmega328p	0	0003	ok	mulsu r16,r16
+atmega328p	0	7703	ok	mulsu r23,r23
+atmega328p	0	1603	ok	mulsu r17,r22
+atmega328p	0	0803	ok	fmul r16,r16
+atmega328p	0	7f03	ok	fmul r23,r23
+atmega328p	0	1e03	ok	fmul r17,r22
+atmega328p	0	8003	ok	fmuls r16,r16
+atmega328p	0	f703	ok	fmuls r23,r23
+atmega328p	0	9603	ok	fmuls r17,r22
+atmega328p	0	8803	ok	fmulsu r16,r16
+atmega328p	0	ff03	ok	fmulsu r23,r23
+atmega328p	0	9e03	ok	fmulsu r17,r22
+atmega328p	0	00e0	ok	ldi r16,0x0
+atmega328p	0	ffef	ok	ldi r31,0xff
+atmega328p	0	8ae5	ok	ldi r24,0x5a
+atmega328p	0	0030	ok	cpi r16,0x0
+atmega328p	0	ff3f	ok	cpi r31,0xff
+atmega328p	0	8a35	ok	cpi r24,0x5a
+atmega328p	0	0050	ok	subi r16,0x0
+atmega328p	0	ff5f	ok	subi r31,0xff
+atmega328p	0	8a55	ok	subi r24,0x5a
+atmega328p	0	0040	ok	sbci r16,0x0
+atmega328p	0	ff4f	ok	sbci r31,0xff
+atmega328p	0	8a45	ok	sbci r24,0x5a
+atmega328p	0	0070	ok	andi r16,0x0
+atmega328p	0	ff7f	ok	andi r31,0xff
+atmega328p	0	8a75	ok	andi r24,0x5a
+atmega328p	0	0060	ok	ori r16,0x0
+atmega328p	0	ff6f	ok	ori r31,0xff
+atmega328p	0	8a65	ok	ori r24,0x5a
+atmega328p	0	0096	ok	adiw r24,0x0
+atmega328p	0	1196	ok	adiw r26,0x1
+atmega328p	0	6096	ok	adiw r28,0x10
+atmega328p	0	ff96	ok	adiw r30,0x3f
+atmega328p	0	0097	ok	sbiw r24,0x0
+atmega328p	0	1197	ok	sbiw r26,0x1
+atmega328p	0	6097	ok	sbiw r28,0x10
+atmega328p	0	ff97	ok	sbiw r30,0x3f
+atmega328p	0	0094	ok	com r0
+atmega328p	0	f095	ok	com r31
+atmega328p	0	0194	ok	neg r0
+atmega328p	0	f195	ok	neg r31
+atmega328p	0	0294	ok	swap r0
+atmega328p	0	f295	ok	swap r31
+atmega328p	0	0394	ok	inc r0
+atmega328p	0	f395	ok	inc r31
+atmega328p	0	0594	ok	asr r0
+atmega328p	0	f595	ok	asr r31
+atmega328p	0	0694	ok	lsr r0
+atmega328p	0	f695	ok	lsr r31
+atmega328p	0	0794	ok	ror r0
+atmega328p	0	f795	ok	ror r31
+atmega328p	0	0a94	ok	dec r0
+atmega328p	0	fa95	ok	dec r31
+atmega328p	0	0f92	ok	push r0
+atmega328p	0	ff93	ok	push r31
+atmega328p	0	0f90	ok	pop r0
+atmega328p	0	ff91	ok	pop r31
+atmega328p	0	0c90	ok	ld r0,X
+atmega328p	0	9c91	ok	ld r25,X
+atmega328p	0	0c92	ok	st X,r0
+atmega328p	0	9c93	ok	st X,r25
+atmega328p	0	1d90	ok	ld r1,X+
+atmega328p	0	8d91	ok	ld r24,X+
+atmega328p	0	1d92	ok	st X+,r1
+atmega328p	0	8d93	ok	st X+,r24
+atmega328p	0	2e90	ok	ld r2,-X
+atmega328p	0	7e91	ok	ld r23,-X
+atmega328p	0	2e92	ok	st -X,r2
+atmega328p	0	7e93	ok	st -X,r23
+atmega328p	0	3880	ok	ld r3,Y
+atmega328p	0	6881	ok	ld r22,Y
+atmega328p	0	3882	ok	st Y,r3
+atmega328p	0	6883	ok	st Y,r22
+atmega328p	0	4990	ok	ld r4,Y+
+atmega328p	0	5991	ok	ld r21,Y+
+atmega328p	0	4992	ok	st Y+,r4
+atmega328p	0	5993	ok	st Y+,r21
+atmega328p	0	5a90	ok	ld r5,-Y
+atmega328p	0	4a91	ok	ld r20,-Y
+atmega328p	0	5a92	ok	st -Y,r5
+atmega328p	0	4a93	ok	st -Y,r20
+atmega328p	0	6080	ok	ld r6,Z
+atmega328p	0	3081	ok	ld r19,Z
+atmega328p	0	6082	ok	st Z,r6
+atmega328p	0	3083	ok	st Z,r19
+atmega328p	0	7190	ok	ld r7,Z+
+atmega328p	0	2191	ok	ld r18,Z+
+atmega328p	0	7192	ok	st Z+,r7
+atmega328p	0	2193	ok	st Z+,r18
+atmega328p	0	8290	ok	ld r8,-Z
+atmega328p	0	1291	ok	ld r17,-Z
+atmega328p	0	8292	ok	st -Z,r8
+atmega328p	0	1293	ok	st -Z,r17
+atmega328p	0	ac91	ok	ld r26,X
+atmega328p	0	bc91	ok	ld r27,X
+atmega328p	0	c881	ok	ld r28,Y
+atmega328p	0	d881	ok	ld r29,Y
+atmega328p	0	e081	ok	ld r30,Z
+atmega328p	0	f081	ok	ld r31,Z
+atmega328p	0	a991	ok	ld r26,Y+
+atmega328p	0	ce91	ok	ld r28,-X
+atmega328p	0	ac93	ok	st X,r26
+atmega328p	0	d883	ok	st Y,r29
+atmega328p	0	f083	ok	st Z,r31
+atmega328p	0	aa93	ok	st -Y,r26
+atmega328p	0	c193	ok	st Z+,r28
+atmega328p	0	e491	ok	lpm r30,Z
+atmega328p	0	f491	ok	lpm r31,Z
+atmega328p	0	d591	ok	lpm r29,Z+
+atmega328p	0	1980	ok	ldd r1,Y+0x1
+atmega328p	0	1982	ok	std Y+0x1,r1
+atmega328p	0	2a80	ok	ldd r2,Y+0x2
+atmega328p	0	2a82	ok	std Y+0x2,r2
+atmega328p	0	7f80	ok	ldd r7,Y+0x7
+atmega328p	0	7f82	ok	std Y+0x7,r7
+atmega328p	0	8884	ok	ldd r8,Y+0x8
+atmega328p	0	8886	ok	std Y+0x8,r8
+atmega328p	0	888d	ok	ldd r24,Y+0x18
+atmega328p	0	888f	ok	std Y+0x18,r24
+atmega328p	0	68a0	ok	ldd r6,Y+0x20
+atmega328p	0	68a2	ok	std Y+0x20,r6
+atmega328p	0	bfac	ok	ldd r11,Y+0x3f
+atmega328p	0	bfae	ok	std Y+0x3f,r11
+atmega328p	0	1180	ok	ldd r1,Z+0x1
+atmega328p	0	1182	ok	std Z+0x1,r1
+atmega328p	0	2280	ok	ldd r2,Z+0x2
+atmega328p	0	2282	ok	std Z+0x2,r2
+atmega328p	0	7780	ok	ldd r7,Z+0x7
+atmega328p	0	7782	ok	std Z+0x7,r7
+atmega328p	0	8084	ok	ldd r8,Z+0x8
+atmega328p	0	8086	ok	std Z+0x8,r8
+atmega328p	0	808d	ok	ldd r24,Z+0x18
+atmega328p	0	808f	ok	std Z+0x18,r24
+atmega328p	0	60a0	ok	ldd r6,Z+0x20
+atmega328p	0	60a2	ok	std Z+0x20,r6
+atmega328p	0	b7ac	ok	ldd r11,Z+0x3f
+atmega328p	0	b7ae	ok	std Z+0x3f,r11
+atmega328p	0	00900000	ok	lds r0,0x0
+atmega328p	0	80910001	ok	lds r24,0x100
+atmega328p	0	f091ffff	ok	lds r31,0xffff
+atmega328p	0	1091ff08	ok	lds r17,0x8ff
+atmega328p	0	00920000	ok	sts 0x0,r0
+atmega328p	0	10920001	ok	sts 0x100,r1
+atmega328p	0	f093ffff	ok	sts 0xffff,r31
+atmega328p	0	1093ff08	ok	sts 0x8ff,r17
+atmega328p	0	c895	ok	lpm
+atmega328p	0	0490	ok	lpm r0,Z
+atmega328p	0	0590	ok	lpm r0,Z+
+atmega328p	0	e895	ok	spm
+atmega328p	0	00b0	ok	in r0,0x0 ; data 0x20
+atmega328p	0	ffb7	ok	in r31,0x3f ; data 0x5f
+atmega328p	0	1fb6	ok	in r1,0x3f ; data 0x5f
+atmega328p	0	00b8	ok	out 0x0,r0 ; data 0x20
+atmega328p	0	ffbf	ok	out 0x3f,r31 ; data 0x5f
+atmega328p	0	cdbf	ok	out 0x3d,r28 ; data 0x5d
+atmega328p	0	0098	ok	cbi 0x0,0 ; data 0x20
+atmega328p	0	ff98	ok	cbi 0x1f,7 ; data 0x3f
+atmega328p	0	2598	ok	cbi 0x4,5 ; data 0x24
+atmega328p	0	009a	ok	sbi 0x0,0 ; data 0x20
+atmega328p	0	ff9a	ok	sbi 0x1f,7 ; data 0x3f
+atmega328p	0	259a	ok	sbi 0x4,5 ; data 0x24
+atmega328p	0	0099	ok	sbic 0x0,0 ; data 0x20
+atmega328p	0	ff99	ok	sbic 0x1f,7 ; data 0x3f
+atmega328p	0	2599	ok	sbic 0x4,5 ; data 0x24
+atmega328p	0	009b	ok	sbis 0x0,0 ; data 0x20
+atmega328p	0	ff9b	ok	sbis 0x1f,7 ; data 0x3f
+atmega328p	0	259b	ok	sbis 0x4,5 ; data 0x24
+atmega328p	0	00f8	ok	bld r0,0
+atmega328p	0	f7f9	ok	bld r31,7
+atmega328p	0	87f9	ok	bld r24,7
+atmega328p	0	00fa	ok	bst r0,0
+atmega328p	0	f7fb	ok	bst r31,7
+atmega328p	0	87fb	ok	bst r24,7
+atmega328p	0	00fc	ok	sbrc r0,0
+atmega328p	0	f7fd	ok	sbrc r31,7
+atmega328p	0	87fd	ok	sbrc r24,7
+atmega328p	0	00fe	ok	sbrs r0,0
+atmega328p	0	f7ff	ok	sbrs r31,7
+atmega328p	0	87ff	ok	sbrs r24,7
+atmega328p	0	0894	ok	sec
+atmega328p	0	1894	ok	sez
+atmega328p	0	2894	ok	sen
+atmega328p	0	3894	ok	sev
+atmega328p	0	4894	ok	ses
+atmega328p	0	5894	ok	seh
+atmega328p	0	6894	ok	set
+atmega328p	0	7894	ok	sei
+atmega328p	0	8894	ok	clc
+atmega328p	0	9894	ok	clz
+atmega328p	0	a894	ok	cln
+atmega328p	0	b894	ok	clv
+atmega328p	0	c894	ok	cls
+atmega328p	0	d894	ok	clh
+atmega328p	0	e894	ok	clt
+atmega328p	0	f894	ok	cli
+atmega328p	0	0895	ok	ret
+atmega328p	0	1895	ok	reti
+atmega328p	0	0994	ok	ijmp
+atmega328p	0	0995	ok	icall
+atmega328p	0	8895	ok	sleep
+atmega328p	0	9895	ok	break
+atmega328p	0	a895	ok	wdr
+atmega328p	0	0000	ok	nop
+full	0	d895	ok	elpm
+full	0	0690	ok	elpm r0,Z
+full	0	f691	ok	elpm r31,Z
+full	0	0790	ok	elpm r0,Z+
+full	0	d791	ok	elpm r29,Z+
+full	0	1994	ok	eijmp
+full	0	1995	ok	eicall
+full	0	0b94	ok	des 0x0
+full	0	3b94	ok	des 0x3
+full	0	fb94	ok	des 0xf
+full	0	f895	ok	spm Z+
+full	0	0492	ok	xch Z,r0
+full	0	f493	ok	xch Z,r31
+full	0	0592	ok	las Z,r0
+full	0	f593	ok	las Z,r31
+full	0	0692	ok	lac Z,r0
+full	0	f693	ok	lac Z,r31
+full	0	0792	ok	lat Z,r0
+full	0	f793	ok	lat Z,r31
+atmega328p	0	d895	undefined	not in ATmega328P
+atmega328p	0	0690	undefined	not in ATmega328P
+atmega328p	0	f691	undefined	not in ATmega328P
+atmega328p	0	0790	undefined	not in ATmega328P
+atmega328p	0	d791	undefined	not in ATmega328P
+atmega328p	0	1994	undefined	not in ATmega328P
+atmega328p	0	1995	undefined	not in ATmega328P
+atmega328p	0	0b94	undefined	not in ATmega328P
+atmega328p	0	3b94	undefined	not in ATmega328P
+atmega328p	0	fb94	undefined	not in ATmega328P
+atmega328p	0	f895	undefined	not in ATmega328P
+atmega328p	0	0492	undefined	not in ATmega328P
+atmega328p	0	f493	undefined	not in ATmega328P
+atmega328p	0	0592	undefined	not in ATmega328P
+atmega328p	0	f593	undefined	not in ATmega328P
+atmega328p	0	0692	undefined	not in ATmega328P
+atmega328p	0	f693	undefined	not in ATmega328P
+atmega328p	0	0792	undefined	not in ATmega328P
+atmega328p	0	f793	undefined	not in ATmega328P
+atmega328p	100	00c0	ok	rjmp 0x102 ; word 0x81
+atmega328p	100	ffcf	ok	rjmp 0x100 ; word 0x80
+atmega328p	2000	ffc7	ok	rjmp 0x3000 ; word 0x1800
+atmega328p	2000	00c8	ok	rjmp 0x1002 ; word 0x801
+atmega328p	100	00d0	ok	rcall 0x102 ; word 0x81
+atmega328p	100	ffdf	ok	rcall 0x100 ; word 0x80
+atmega328p	2000	ffd7	ok	rcall 0x3000 ; word 0x1800
+atmega328p	2000	00d8	ok	rcall 0x1002 ; word 0x801
+atmega328p	200	00f0	ok	brcs 0x202 ; word 0x101
+atmega328p	200	00f2	ok	brcs 0x182 ; word 0xc1
+atmega328p	200	f8f1	ok	brcs 0x280 ; word 0x140
+atmega328p	200	00f4	ok	brcc 0x202 ; word 0x101
+atmega328p	200	00f6	ok	brcc 0x182 ; word 0xc1
+atmega328p	200	f8f5	ok	brcc 0x280 ; word 0x140
+atmega328p	200	01f0	ok	breq 0x202 ; word 0x101
+atmega328p	200	01f2	ok	breq 0x182 ; word 0xc1
+atmega328p	200	f9f1	ok	breq 0x280 ; word 0x140
+atmega328p	200	01f4	ok	brne 0x202 ; word 0x101
+atmega328p	200	01f6	ok	brne 0x182 ; word 0xc1
+atmega328p	200	f9f5	ok	brne 0x280 ; word 0x140
+atmega328p	200	02f0	ok	brmi 0x202 ; word 0x101
+atmega328p	200	02f2	ok	brmi 0x182 ; word 0xc1
+atmega328p	200	faf1	ok	brmi 0x280 ; word 0x140
+atmega328p	200	02f4	ok	brpl 0x202 ; word 0x101
+atmega328p	200	02f6	ok	brpl 0x182 ; word 0xc1
+atmega328p	200	faf5	ok	brpl 0x280 ; word 0x140
+atmega328p	200	03f0	ok	brvs 0x202 ; word 0x101
+atmega328p	200	03f2	ok	brvs 0x182 ; word 0xc1
+atmega328p	200	fbf1	ok	brvs 0x280 ; word 0x140
+atmega328p	200	03f4	ok	brvc 0x202 ; word 0x101
+atmega328p	200	03f6	ok	brvc 0x182 ; word 0xc1
+atmega328p	200	fbf5	ok	brvc 0x280 ; word 0x140
+atmega328p	200	04f0	ok	brlt 0x202 ; word 0x101
+atmega328p	200	04f2	ok	brlt 0x182 ; word 0xc1
+atmega328p	200	fcf1	ok	brlt 0x280 ; word 0x140
+atmega328p	200	04f4	ok	brge 0x202 ; word 0x101
+atmega328p	200	04f6	ok	brge 0x182 ; word 0xc1
+atmega328p	200	fcf5	ok	brge 0x280 ; word 0x140
+atmega328p	200	05f0	ok	brhs 0x202 ; word 0x101
+atmega328p	200	05f2	ok	brhs 0x182 ; word 0xc1
+atmega328p	200	fdf1	ok	brhs 0x280 ; word 0x140
+atmega328p	200	05f4	ok	brhc 0x202 ; word 0x101
+atmega328p	200	05f6	ok	brhc 0x182 ; word 0xc1
+atmega328p	200	fdf5	ok	brhc 0x280 ; word 0x140
+atmega328p	200	06f0	ok	brts 0x202 ; word 0x101
+atmega328p	200	06f2	ok	brts 0x182 ; word 0xc1
+atmega328p	200	fef1	ok	brts 0x280 ; word 0x140
+atmega328p	200	06f4	ok	brtc 0x202 ; word 0x101
+atmega328p	200	06f6	ok	brtc 0x182 ; word 0xc1
+atmega328p	200	fef5	ok	brtc 0x280 ; word 0x140
+atmega328p	200	07f0	ok	brie 0x202 ; word 0x101
+atmega328p	200	07f2	ok	brie 0x182 ; word 0xc1
+atmega328p	200	fff1	ok	brie 0x280 ; word 0x140
+atmega328p	200	07f4	ok	brid 0x202 ; word 0x101
+atmega328p	200	07f6	ok	brid 0x182 ; word 0xc1
+atmega328p	200	fff5	ok	brid 0x280 ; word 0x140
+atmega328p	0	fecf	ok	rjmp 0x7ffe ; word 0x3fff
+atmega328p	0	00c8	ok	rjmp 0x7002 ; word 0x3801
+atmega328p	0	fedf	ok	rcall 0x7ffe ; word 0x3fff
+atmega328p	0	f1f3	ok	breq 0x7ffe ; word 0x3fff
+atmega328p	0	01f6	ok	brne 0x7f82 ; word 0x3fc1
+atmega328p	7ffe	00c0	ok	rjmp 0x0 ; word 0x0
+atmega328p	7ffe	ffc7	ok	rjmp 0xffe ; word 0x7ff
+atmega328p	7ffe	01f4	ok	brne 0x0 ; word 0x0
+atmega328p	7ffc	09f4	ok	brne 0x0 ; word 0x0
+atmega328p	7ffc	01d0	ok	rcall 0x0 ; word 0x0
+atmega328p	0	ffc7	ok	rjmp 0x1000 ; word 0x800
+atmega328p	0	f9f1	ok	breq 0x80 ; word 0x40
+full	0	fecf	ok	rjmp 0x7ffffe ; word 0x3fffff
+full	0	00c8	ok	rjmp 0x7ff002 ; word 0x3ff801
+full	0	fedf	ok	rcall 0x7ffffe ; word 0x3fffff
+full	0	f1f3	ok	breq 0x7ffffe ; word 0x3fffff
+full	0	01f6	ok	brne 0x7fff82 ; word 0x3fffc1
+full	7ffffe	00c0	ok	rjmp 0x0 ; word 0x0
+full	7ffffe	ffc7	ok	rjmp 0xffe ; word 0x7ff
+full	7ffffe	01f4	ok	brne 0x0 ; word 0x0
+full	7ffffc	09f4	ok	brne 0x0 ; word 0x0
+full	7ffffc	01d0	ok	rcall 0x0 ; word 0x0
+full	0	ffc7	ok	rjmp 0x1000 ; word 0x800
+full	0	f9f1	ok	breq 0x80 ; word 0x40
+atmega328p	8000	fecf	ok	rjmp 0x7ffe ; word 0x3fff
+atmega328p	8000	00c0	ok	rjmp 0x8002 ; word 0x4001
+atmega328p	8000	f1f3	ok	breq 0x7ffe ; word 0x3fff
+atmega328p	10000	09f0	ok	breq 0x10004 ; word 0x8002
+full	7ffe	00c0	ok	rjmp 0x8000 ; word 0x4000
+full	800000	00c0	ok	rjmp 0x2 ; word 0x1
+atmega328p	800000	00c0	ok	rjmp 0x2 ; word 0x1
+atmega328p	0	0c940000	ok	jmp 0x0 ; word 0x0
+atmega328p	0	0e940000	ok	call 0x0 ; word 0x0
+atmega328p	0	0c943400	ok	jmp 0x68 ; word 0x34
+atmega328p	0	0e943400	ok	call 0x68 ; word 0x34
+atmega328p	0	0c94ff3f	ok	jmp 0x7ffe ; word 0x3fff
+atmega328p	0	0e94ff3f	ok	call 0x7ffe ; word 0x3fff
+full	0	0c940000	ok	jmp 0x0 ; word 0x0
+full	0	0e940000	ok	call 0x0 ; word 0x0
+full	0	0c940040	ok	jmp 0x8000 ; word 0x4000
+full	0	0e940040	ok	call 0x8000 ; word 0x4000
+full	0	0c940080	ok	jmp 0x10000 ; word 0x8000
+full	0	0e940080	ok	call 0x10000 ; word 0x8000
+full	0	0d943412	ok	jmp 0x22468 ; word 0x11234
+full	0	0f943412	ok	call 0x22468 ; word 0x11234
+full	0	0d940000	ok	jmp 0x20000 ; word 0x10000
+full	0	0f940000	ok	call 0x20000 ; word 0x10000
+full	0	fd95ffff	ok	jmp 0x7ffffe ; word 0x3fffff
+full	0	ff95ffff	ok	call 0x7ffffe ; word 0x3fffff
+atmega328p	0	0e941a09	ok	call 0x1234 ; word 0x91a
+atmega328p	8000	0c943400	ok	jmp 0x68 ; word 0x34
+atmega328p	0	0c940040	undefined	the target is beyond the 32 KiB flash
+atmega328p	0	0e940040	undefined	the target is beyond the 32 KiB flash
+atmega328p	0	0e940080	undefined	the target is beyond the 32 KiB flash
+atmega328p	0	0d943412	undefined	the target is beyond the 32 KiB flash
+atmega328p	0	0d940000	undefined	the target is beyond the 32 KiB flash
+atmega328p	0	ff95ffff	undefined	the target is beyond the 32 KiB flash
+atmega328p	0	01c0	ok	rjmp 0x4 ; word 0x2
+atmega328p	2	0000	ok	nop
+atmega328p	4	0ae2	ok	ldi r16,0x2a
+atmega328p	4	0be2	ok	ldi r16,0x2b
+atmega328p	6	0895	ok	ret
+atmega328p	4	0c944600	ok	jmp 0x8c ; word 0x46
+atmega328p	40	0c944900	ok	jmp 0x92 ; word 0x49
+atmega328p	68	1124	ok	eor r1,r1
+atmega328p	6a	1fbe	ok	out 0x3f,r1 ; data 0x5f
+atmega328p	6c	cfef	ok	ldi r28,0xff
+atmega328p	70	debf	ok	out 0x3e,r29 ; data 0x5e
+atmega328p	74	0ae2	ok	ldi r16,0x2a
+atmega328p	76	0cd0	ok	rcall 0x90 ; word 0x48
+atmega328p	78	0e944800	ok	call 0x90 ; word 0x48
+atmega328p	7c	259a	ok	sbi 0x4,5 ; data 0x24
+atmega328p	7e	80910001	ok	lds r24,0x100
+atmega328p	82	80930001	ok	sts 0x100,r24
+atmega328p	86	09f0	ok	breq 0x8a ; word 0x45
+atmega328p	88	9a81	ok	ldd r25,Y+0x2
+atmega328p	8a	eecf	ok	rjmp 0x68 ; word 0x34
+atmega328p	92	1895	ok	reti
+atmega328p	0	0100	undefined	reserved
+atmega328p	0	0200	undefined	reserved
+atmega328p	0	ff00	undefined	reserved
+atmega328p	0	0390	undefined	reserved
+atmega328p	0	0890	undefined	reserved
+atmega328p	0	0b90	undefined	reserved
+atmega328p	0	f891	undefined	reserved
+atmega328p	0	0392	undefined	reserved
+atmega328p	0	0892	undefined	reserved
+atmega328p	0	0b92	undefined	reserved
+atmega328p	0	fb93	undefined	reserved
+atmega328p	0	0494	undefined	reserved
+atmega328p	0	f495	undefined	reserved
+atmega328p	0	2895	undefined	reserved
+atmega328p	0	3895	undefined	reserved
+atmega328p	0	7895	undefined	reserved
+atmega328p	0	b895	undefined	reserved
+atmega328p	0	2994	undefined	reserved
+atmega328p	0	f995	undefined	reserved
+atmega328p	0	0b95	undefined	reserved
+atmega328p	0	fb95	undefined	reserved
+atmega328p	0	08f8	undefined	reserved
+atmega328p	0	08fc	undefined	reserved
+atmega328p	0	f8ff	undefined	reserved
+atmega328p	0	ffff	undefined	reserved
+atmega328p	0	ad91	undefined	the result is undefined
+atmega328p	0	ae91	undefined	the result is undefined
+atmega328p	0	bd91	undefined	the result is undefined
+atmega328p	0	be91	undefined	the result is undefined
+atmega328p	0	c991	undefined	the result is undefined
+atmega328p	0	ca91	undefined	the result is undefined
+atmega328p	0	d991	undefined	the result is undefined
+atmega328p	0	da91	undefined	the result is undefined
+atmega328p	0	e191	undefined	the result is undefined
+atmega328p	0	e291	undefined	the result is undefined
+atmega328p	0	e591	undefined	the result is undefined
+atmega328p	0	e791	undefined	not in ATmega328P
+atmega328p	0	f191	undefined	the result is undefined
+atmega328p	0	f291	undefined	the result is undefined
+atmega328p	0	f591	undefined	the result is undefined
+atmega328p	0	f791	undefined	not in ATmega328P
+atmega328p	0	ad93	undefined	the result is undefined
+atmega328p	0	ae93	undefined	the result is undefined
+atmega328p	0	bd93	undefined	the result is undefined
+atmega328p	0	be93	undefined	the result is undefined
+atmega328p	0	c993	undefined	the result is undefined
+atmega328p	0	ca93	undefined	the result is undefined
+atmega328p	0	d993	undefined	the result is undefined
+atmega328p	0	da93	undefined	the result is undefined
+atmega328p	0	e193	undefined	the result is undefined
+atmega328p	0	e293	undefined	the result is undefined
+atmega328p	0	f193	undefined	the result is undefined
+atmega328p	0	f293	undefined	the result is undefined
+atmega328p	0	11	truncated	
+atmega328p	0	0c	truncated	
+atmega328p	0	ff	truncated	
+atmega328p	0	0c94	truncated	
+atmega328p	0	0c9434	truncated	
+atmega328p	0	0d94	truncated	
+atmega328p	0	0e94	truncated	
+atmega328p	0	0e941a	truncated	
+atmega328p	0	8091	truncated	
+atmega328p	0	809100	truncated	
+atmega328p	0	1092	truncated	
+atmega328p	0	109200	truncated	
+atmega328p	1	0ae2	unknown	AVR instructions start at even addresses
+atmega328p	3	0895	unknown	AVR instructions start at even addresses
+atmega328p	101	0c943400	unknown	AVR instructions start at even addresses
+atmega328p	7fff	01c0	unknown	AVR instructions start at even addresses
+full	0	0100	undefined	reserved
+full	0	0200	undefined	reserved
+full	0	ff00	undefined	reserved
+full	0	0390	undefined	reserved
+full	0	0890	undefined	reserved
+full	0	0b90	undefined	reserved
+full	0	f891	undefined	reserved
+full	0	0392	undefined	reserved
+full	0	0892	undefined	reserved
+full	0	0b92	undefined	reserved
+full	0	fb93	undefined	reserved
+full	0	0494	undefined	reserved
+full	0	f495	undefined	reserved
+full	0	2895	undefined	reserved
+full	0	3895	undefined	reserved
+full	0	7895	undefined	reserved
+full	0	b895	undefined	reserved
+full	0	2994	undefined	reserved
+full	0	f995	undefined	reserved
+full	0	0b95	undefined	reserved
+full	0	fb95	undefined	reserved
+full	0	08f8	undefined	reserved
+full	0	08fc	undefined	reserved
+full	0	f8ff	undefined	reserved
+full	0	ffff	undefined	reserved
+full	0	ad91	undefined	the result is undefined
+full	0	ae91	undefined	the result is undefined
+full	0	bd91	undefined	the result is undefined
+full	0	be91	undefined	the result is undefined
+full	0	c991	undefined	the result is undefined
+full	0	ca91	undefined	the result is undefined
+full	0	d991	undefined	the result is undefined
+full	0	da91	undefined	the result is undefined
+full	0	e191	undefined	the result is undefined
+full	0	e291	undefined	the result is undefined
+full	0	e591	undefined	the result is undefined
+full	0	e791	undefined	the result is undefined
+full	0	f191	undefined	the result is undefined
+full	0	f291	undefined	the result is undefined
+full	0	f591	undefined	the result is undefined
+full	0	f791	undefined	the result is undefined
+full	0	ad93	undefined	the result is undefined
+full	0	ae93	undefined	the result is undefined
+full	0	bd93	undefined	the result is undefined
+full	0	be93	undefined	the result is undefined
+full	0	c993	undefined	the result is undefined
+full	0	ca93	undefined	the result is undefined
+full	0	d993	undefined	the result is undefined
+full	0	da93	undefined	the result is undefined
+full	0	e193	undefined	the result is undefined
+full	0	e293	undefined	the result is undefined
+full	0	f193	undefined	the result is undefined
+full	0	f293	undefined	the result is undefined
+full	0	11	truncated	
+full	0	0c	truncated	
+full	0	ff	truncated	
+full	0	0c94	truncated	
+full	0	0c9434	truncated	
+full	0	0d94	truncated	
+full	0	0e94	truncated	
+full	0	0e941a	truncated	
+full	0	8091	truncated	
+full	0	809100	truncated	
+full	0	1092	truncated	
+full	0	109200	truncated	
+full	1	0ae2	unknown	AVR instructions start at even addresses
+full	3	0895	unknown	AVR instructions start at even addresses
+full	101	0c943400	unknown	AVR instructions start at even addresses
+full	7fff	01c0	unknown	AVR instructions start at even addresses

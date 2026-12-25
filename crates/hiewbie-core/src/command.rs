@@ -1368,6 +1368,13 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.problem(name)
     }
 
+    /// Bytes from one instruction of `mode` to the next one that can start,
+    /// which for a contributed architecture is its declared alignment.
+    #[must_use]
+    pub fn instruction_alignment(&self, mode: DecodeMode) -> usize {
+        self.analysis.step_alignment(mode)
+    }
+
     /// Give the analysis the address maps of the loaded extensions (ADR 0015).
     /// Without them, the document uses its built-in or raw mapping.
     pub fn set_address_maps(
@@ -1488,7 +1495,8 @@ impl<S: ByteSource> Editor<S> {
     /// cannot open. With the automatic choice a view applies by the rule of
     /// address maps: to a file that no built-in format claims, without raw
     /// addressing, a raw base or a DOS `.COM` choice, whose bytes match one of
-    /// the plugin's `format=` signatures.
+    /// the plugin's `format=` signatures. The view of the plugin whose map
+    /// stays through edits of those bytes stays with it.
     pub fn format_view(
         &mut self,
     ) -> Result<Option<crate::format_view::ContributedFormatView>, String> {
@@ -1512,14 +1520,18 @@ impl<S: ByteSource> Editor<S> {
                 {
                     return Ok(None);
                 }
+                let kept = self.analysis.maps.recognized_plugin();
                 let document = &mut self.document;
                 Ok(views
                     .views
                     .iter()
-                    .find(|view| {
-                        view.signatures
-                            .iter()
-                            .any(|signature| signature.matches(document))
+                    .find(|view| kept == Some(view.plugin.plugin()))
+                    .or_else(|| {
+                        views.views.iter().find(|view| {
+                            view.signatures
+                                .iter()
+                                .any(|signature| signature.matches(document))
+                        })
                     })
                     .cloned())
             }
@@ -2588,12 +2600,37 @@ impl<S: ByteSource> Editor<S> {
                 "Instruction address does not map back to the current offset",
             ));
         }
+        if let DecodeMode::Contributed(name) = mode {
+            return self.assemble_contributed(source, name, address);
+        }
         let it = if mode == DecodeMode::Thumb && matches!(purpose, AssemblyPurpose::Instruction) {
             self.analysis.thumb_it_before(&mut self.document, offset)?
         } else {
             None
         };
         self.assemble_source(source, mode, address, it)
+    }
+
+    /// Give one instruction to the assembler of a plugin, which resolves no
+    /// symbol of the file.
+    fn assemble_contributed(
+        &mut self,
+        source: &str,
+        name: crate::instructions::ContributedName,
+        address: VirtualAddress,
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        if source.len() > assembly::MAX_SOURCE_BYTES {
+            return Err(Error::Assembly(AssemblyError::SourceLimit));
+        }
+        let source = source.trim();
+        if source.is_empty() || !source.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
+            return Err(Error::Assembly(AssemblyError::Syntax(
+                "Type one instruction",
+            )));
+        }
+        self.analysis
+            .assemble_contributed(name, address, source)
+            .map_err(|reason| Error::Assembly(AssemblyError::Refused(reason)))
     }
 
     /// Assemble for the selected processor. `it` is the state before a Thumb

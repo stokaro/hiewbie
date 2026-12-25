@@ -124,6 +124,9 @@ impl AddressMaps for Toy {
         let mut header = [0; HEADER];
         read(0, &mut header)?;
         let count = usize::from(header[4]);
+        if count == 0 {
+            return Err("the map has no range".into());
+        }
         let bank = request.banks[0].map_or(0, usize::from).min(count - 1);
         let mut vectors = [0; 6];
         read((FIXED + 0xffa) as u64, &mut vectors)?;
@@ -531,6 +534,43 @@ fn a_broken_map_is_dropped_with_its_reason() {
         editor.set_address_maps(Some(again.clone()));
         editor.refresh_analysis();
         assert!(editor.address_map().is_some());
+    }
+}
+
+#[test]
+fn a_recognized_map_stays_while_the_recognized_bytes_are_edited() {
+    let toy = Toy::new(Behavior::Map);
+    let mut editor = editor(&toy);
+    let write = |editor: &mut Editor<MemorySource>, offset, bytes: &[u8]| {
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(offset), bytes)
+            .unwrap();
+        editor.refresh_analysis();
+    };
+    // The magic is gone, and the map of the file stays.
+    write(&mut editor, 0, b"XXXX");
+    assert!(editor.address_map().is_some());
+    assert_eq!(
+        goto(&mut editor, 0xf000).unwrap(),
+        FileOffset::new(FIXED as u64)
+    );
+    assert_eq!(address(&editor), (0xf000, true));
+
+    // An edit that leaves no map drops it without a fault of the plugin,
+    // and taking the edit back brings it again.
+    write(&mut editor, 4, &[0]);
+    assert!(editor.address_map().is_none());
+    assert_eq!(editor.address_map_problem(), None);
+    write(&mut editor, 0, b"BNK1\x02");
+    assert!(editor.address_map().is_some());
+
+    // The automatic choice that the user makes again reads the edited file.
+    write(&mut editor, 0, b"XXXX");
+    for choice in [MapChoice::Off, MapChoice::Auto] {
+        editor.dispatch(Command::SetAddressMap(choice)).unwrap();
+        editor.refresh_analysis();
+        assert!(editor.address_map().is_none(), "{choice:?}");
     }
 }
 

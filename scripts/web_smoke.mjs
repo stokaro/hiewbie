@@ -6835,6 +6835,62 @@ try {
     assert.deepEqual(await readFile(mcs51Fixture), mcs51Program);
     console.log("PASS: Chromium decoded a raw image as 8051 and 8052 code and followed its jump.");
 
+    // The program of `acceptance` in tests/fixtures/avr_images.rs: the module
+    // decodes it and assembles the instruction that the user types.
+    await writeFile(join(pluginDirectory, "avr.hxe"), await readFile(fileURLToPath(
+        new URL("../plugins/avr/avr.hxe", import.meta.url))));
+    const avrFixture = join(directory, "example.bin");
+    const avrProgram = Buffer.from("01C000000AE20895", "hex");
+    await writeFile(avrFixture, avrProgram);
+    await selectFile("#file", avrFixture);
+    await loadPlugin("avr.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"avr.avr"}'), "completed");
+    await mode("Decode");
+    await poll("the AVR rows", async () => {
+        const rows = await text("#viewport");
+        return /rjmp \S*4 ; word 0x2/.test(rows) && rows.includes("ldi r16,0x2a");
+    });
+    await key("1");
+    await waitPosition("0000000000000004");
+    await key("0");
+    await waitPosition("0000000000000000");
+    await goto("4");
+    await key("F3");
+    await poll("the AVR edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    const avrField = () => evaluate('document.querySelector("#dialog-form input")?.value');
+    await clickLabel("F2 Asm");
+    await poll("the AVR instruction in the field", async () => (await avrField()) === "ldi r16,0x2a");
+    await submit("ldi r16,2b");
+    await poll("the field of the next AVR instruction", async () => (await avrField()) === "ret");
+    await key("Escape");
+    await poll("the closed assembler", () => evaluate('document.querySelector("#popup").hidden'));
+    await poll("the assembled AVR instruction", async () => {
+        const rows = await text("#viewport");
+        return rows.includes("0BE2") && rows.includes("ldi r16,0x2b");
+    });
+    // A longer instruction asks before it takes the bytes of the next one.
+    await key("ArrowUp");
+    await waitPosition("0000000000000004");
+    await clickLabel("F2 Asm");
+    await poll("the changed AVR instruction", async () => (await avrField()) === "ldi r16,0x2b");
+    await submit("jmp 0");
+    await poll("the question about the next AVR instruction", async () =>
+        (await text("#dialog-form")).includes("Overwrite the next 2 bytes?"));
+    await key("n");
+    await poll("the kept AVR instruction", async () => (await avrField()) === "jmp 0");
+    await key("Escape");
+    await poll("the closed question", () => evaluate('document.querySelector("#popup").hidden'));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("example.bin.patched", avrProgram.length),
+        Buffer.from("01C000000BE20895", "hex"));
+    await discardEdits();
+    await poll("the discarded AVR edit", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(avrFixture), avrProgram);
+    console.log("PASS: Chromium decoded AVR code, followed its jump and assembled an instruction with the module.");
+
     // The machine value and flags of an ELF file select the decoder of a
     // module and its CPU profile.
     await writeFile(join(pluginDirectory, "toy-machine.hxe"), await readFile(fileURLToPath(

@@ -941,6 +941,14 @@ overwrites without a question. The profile field
 ([H20-03](ux-deviations.md#h20-03)). An instruction that ends after the last
 byte of the file is refused ([H20-04](ux-deviations.md#h20-04)).
 
+A loaded extension with `contributes=assembler@1`, such as the
+[AVR plugin](../plugins/avr/README.md), assembles for its own decoder in the same
+field. Its manual has the syntax. The field has the text of the row without its
+comment, and a red window shows the reason when the plugin refuses the text. The
+editor has the decoder of the plugin read each encoding back before it offers it.
+Instruction search does not use the assembler of an extension
+([assembler point](adr/0015-extension-contribution-points.md#assembler)).
+
 Every number in the input is a virtual address or a constant, also in Edit,
 where the rows show file offsets. The filled-in text already has virtual
 addresses. `VA` before an address, as in `mov rax,[VA 1`40002300]`, is
@@ -3583,8 +3591,9 @@ the right, from key 7 on, and leave the
 list when their plugin unloads. C cycles the profiles of their `cpu=` lines,
 then off, which leaves the choice to the plugin. On the command line `--arch`
 and `--cpu` accept these names only with
-[`--contribution decoder`](#contribution-points-on-the-command-line), which
-loads the module; `--disassemble` and the other commands refuse them. If the
+[`--contribution decoder` or `assembler`](#contribution-points-on-the-command-line),
+which load the module; `--disassemble`, `--assemble` without `--contribution`
+and the other commands refuse them. If the
 plugin is unloaded or stops for the document, Code shows the bytes as data rows
 with the reason; Hex and the bytes are not affected. The
 [`chip8-decoder` example](../examples/plugins/chip8-decoder/README.md) shows
@@ -3636,6 +3645,7 @@ command line show the text of the plugin.
 | --- | --- |
 | [`loongarch`](../plugins/loongarch/README.md) | LoongArch LA64 and LA32 |
 | [`alpha`](../plugins/alpha/README.md) | DEC Alpha 21064 to 21264A |
+| [`avr`](../plugins/avr/README.md) | AVR of the ATmega328P, or of all classic cores; also assembles |
 | [`ebc`](../plugins/ebc/README.md) | EFI Byte Code, virtual machine 1.0 |
 | [`ebpf`](../plugins/ebpf/README.md) | eBPF versions 1 to 4 |
 | [`gameboy`](../plugins/gameboy/README.md) | Sharp SM83 of the Game Boy and Game Boy Color |
@@ -3702,6 +3712,16 @@ the two decoders and set the address of the first byte with F4. Without a termin
 and `--bank 0:1` for a multiboot image. The decoders know ARMv4T and have no CPU
 profiles.
 
+An AVR firmware image that starts with `jmp` uses `avr.avr` with Flash byte
+addresses as soon as the plugin is loaded, and F8 in Hex or Code lists the vectors
+of the ATmega328P. A chip with one-word `rjmp` vectors, such as the ATtiny85 or
+ATmega8, has other names and addresses. Code for an ELF file of AVR uses
+`avr.avr` too, with the profile of its header; there F8 keeps the ELF header. For
+another raw image choose `avr.avr` in Ctrl+A,
+and name `avr.flash` in `analysis.set-address-map` and `avr` in
+`analysis.set-format-view` for the vectors. In Edit, F2 assembles the typed
+instruction.
+
 IA-64 packs three instructions into a bundle of 16 bytes with one address. Code
 shows the address in the first row of the bundle and joins its rows with a
 bracket. The title and the name prompt show the address of the bundle plus the
@@ -3731,7 +3751,9 @@ plugin, which Code then uses without a choice in Ctrl+A, and a short format
 name, which the title shows in Hex where HIEW shows `PE`. F6 has no address
 rules for such a map and says so. Backspace returns to the previous
 bank and address, and two mirrors of the same bytes stay separate history
-entries. `analysis.select-bank`, `analysis.set-address-map` and
+entries. A map that was chosen by the bytes of the file, and the F8 view of its
+plugin, stay while you edit those bytes. `analysis.select-bank`,
+`analysis.set-address-map` and
 `analysis.open-address-map` are the commands; the browser has the first two.
 Built-in formats keep their own addresses unless a map is chosen by name. The
 [`banked-map` example](../examples/plugins/banked-map/README.md) shows the
@@ -4675,6 +4697,8 @@ lines are optional after `input`, in this order: `format=` lines make F8
 [open the module](#opening-a-format) for matching files, `contributes=decoder@1`
 or `contributes=decoder@2` with its `decoder=` and `cpu=` lines adds an
 [architecture to Code](adr/0015-extension-contribution-points.md#decoder),
+`contributes=assembler@1` lets the module
+[assemble](adr/0015-extension-contribution-points.md#assembler) for it,
 `machine=` lines let the header of a file
 [choose it](adr/0015-extension-contribution-points.md#decoder-version-2),
 `contributes=address-map@2` with its `address-space=`, `code=` and `label=` lines an
@@ -4901,6 +4925,7 @@ hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 game
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder:chip8 --offset 0 --address 200 --count 4 --cpu chip8-decoder.chip8.schip game.ch8
 hiewbie --run-extension chip8-decoder.hxe --contribution decoder --base 200 --address 22A --references game.ch8
 hiewbie --run-extension opcode-table.hxe --contribution decoder --extension-argument table=toy16.txt --offset 4 demo.toy
+hiewbie --run-extension avr.hxe --contribution assembler --offset 74 --assemble "ldi r16,0x2b" firmware.bin
 hiewbie --run-extension banked-map.hxe --contribution address-map --bank 0:1 --address 8000 --offset 2010 game.bnk
 hiewbie --run-extension header-fields.hxe --contribution format-view --json file.hdf
 hiewbie --run-extension header-fields.hxe --contribution format-view --extension-key Down --extension-key Down --extension-key Down --extension-key F3 --extension-key =1234 --extension-copy new.hdf file.hdf
@@ -4949,6 +4974,17 @@ image: the file offset, the address, the bytes and the kind of up to `--count`
 places. The last line says whether the search reached the end of the file or
 the count, or what it could not check.
 
+`assembler[:ID]` assembles the instruction of `--assemble TEXT` with the
+assembler of the module, for the decoder `ID`, for example `assembler:avr`. It
+takes the address from `--offset`, `--entry`, `--end` or `--address`, but not
+from a position and `--address` together. `--arch`, `--cpu`, `--endian`, `--raw`
+and `--base` work as for `decoder`. It prints one line of hexadecimal bytes for
+each encoding, the preferred one first, and writes nothing. It does not check
+whether the bytes fit at that place. A refused instruction ends with status 1 and
+the reason of the module. `--json` has `profile`, `profile_from_header` when the
+header of the file selects the profile, `address_bits`, `offset`, `address` and
+`candidates`.
+
 `address-map[:ID]` prints the ranges, mirrors, slots, banks and vectors of the
 module's map for the file, as Shift+F8 lists them. `--bank SLOT:BANK` selects
 a bank first, as Enter on a bank does, and can be repeated for other slots.
@@ -4981,7 +5017,8 @@ in the editor. Options that a point does not take are refused, and so are
 `--extension-block`, `--extension-output` and `--extension-append`. `--json`
 prints a schema version 3 object: `extension`, `contribution` with the point,
 its version, the full name and the title, and then `instructions` with
-`profile`, `address_bits` and `end`; `address_map` with `address_bits`; the
+`profile`, `address_bits` and `end`; the `candidates` of the assembler;
+`address_map` with `address_bits`; the
 screen as `keys`, `windows`, `function_keys`, `message`, `alert`, `prompt`,
 `action`, `notice`, `review` and `proposed_edit`; or `pixels`. Offsets, lengths
 and addresses are decimal text. A target of an instruction has a `decoder` when
@@ -5631,6 +5668,10 @@ For a Game Boy or Game Boy Color cartridge, install or load the
 checksums, F5 goes to the entry and F6 lists the banks. The
 [Game Boy Advance plugin](../plugins/gba/README.md) does the same for a `.gba` file, and
 F6 selects the address of a multiboot image.
+
+For a raw AVR firmware image that starts with `jmp`, the
+[AVR plugin](../plugins/avr/README.md) shows the vectors of the ATmega328P on F8
+in Hex or Code. Enter opens Code at one, F4 its bytes in Hex, and F5 goes to the reset vector.
 
 F8 in Hex and Decode shows the header of an executable. For another file it can open
 an extension that knows the format. The manifest names the files by their bytes:

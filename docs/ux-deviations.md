@@ -2213,6 +2213,50 @@ of the decoder's id. The rows, colors and keys are those of the
 [`code_of_an_msp430_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+## DEC-27
+
+**Pending** for [#836](https://github.com/stokaro/hiewbie/issues/836) (ISA-008). The
+owner has not decided. Load the [`avr` plugin](../plugins/avr/README.md) and open a
+raw AVR firmware image that starts with `jmp`, such as the generated one of
+[`avr_images.rs`](../tests/fixtures/avr_images.rs), in Hex at 80×25. Press F8, then
+Enter on `RESET`. HIEW 8.63 decodes x86 and ARM and has no decoder or assembler for
+AVR. No AVR file was run in HIEW for this entry. Hiewbie does this:
+
+- The title shows `AVR`, and the offsets are Flash byte addresses, as
+  [MAP-02](#map-02) decided for a file with an address map.
+- F8 opens a window with the 26 vectors of the ATmega328P, their word and byte
+  addresses and the instruction of each, in the forms of [EXT-01](#ext-01) and
+  [NES-02](#nes-02). Enter opens Code at the vector, F4 shows its bytes in Hex and F5
+  goes to the reset vector.
+- Code has the rows, colors and keys of the [`mos6502` plugin](#dec-18). The names
+  are those of `avr-objdump`, a target is a Flash byte address with its word address
+  in a comment, and an I/O operand has its data address in a comment.
+- F3, then F2 or Enter, opens the field of the built-in assembler for one AVR
+  instruction. A longer instruction follows [H20-03](#h20-03) and
+  [H20-04](#h20-04). A red window shows why the plugin refuses a text.
+
+The benefit is that an AVR firmware image can be read and patched in place. One
+trade-off is that another file that starts with the bytes `0C 94` gets the AVR map
+and F8 table while the plugin is loaded; `analysis.set-address-map` and
+`analysis.set-format-view`, each with `none`, turn them off. The map, the decoder
+and the F8 table stay while those first bytes are edited. The vector names and
+addresses fit the ATmega328P and are wrong for a chip with one-word `rjmp`
+vectors.
+
+The scope of this entry is the plugin. Two rules of the
+[host](adr/0015-extension-contribution-points.md#address-map) that the change adds
+also hold without it: over the map of any extension, each byte of a patch needs
+the address that follows from the first, and an automatically chosen map stays,
+with the format view of its plugin, while its signature is edited.
+[`a_firmware_opens_with_its_vectors_and_its_branches_lead_back`](../crates/hiewbie/src/terminal/avr_tests.rs),
+[`the_jump_to_word_2_is_followed_to_byte_4_and_back`](../crates/hiewbie/src/terminal/avr_tests.rs),
+[`a_reviewed_instruction_is_one_edit_that_is_saved_and_read_back`](../crates/hiewbie/src/terminal/avr_tests.rs)
+and
+[`a_longer_instruction_overwrites_the_next_one_only_after_a_question`](../crates/hiewbie/src/terminal/avr_tests.rs)
+check it. `avr_flash` in [`pty_smoke.py`](../scripts/pty_smoke.py) replays it in a
+terminal, and a step of [`web_smoke.mjs`](../scripts/web_smoke.mjs) decodes and
+assembles AVR in Chromium.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
