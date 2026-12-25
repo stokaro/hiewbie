@@ -8,8 +8,8 @@ use std::{
 
 use crate::address_map::{AddressMap, ContributedAddressSpace, MapChoice};
 use crate::analysis::{
-    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapView, OffsetView,
-    PreparedAnalysis, RowEnd, analysis_error,
+    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapView, PreparedAnalysis,
+    RowEnd, analysis_error,
 };
 
 use crate::annotations::{
@@ -1889,39 +1889,6 @@ impl<S: ByteSource> Editor<S> {
     #[must_use]
     pub fn shows_file_offsets(&self) -> bool {
         self.show_file_offsets && self.has_address_mapping()
-    }
-
-    /// The plain text of a Code row. Its addresses follow the address column:
-    /// they are file offsets in Edit, with a Base and in the view with file
-    /// offsets.
-    #[must_use]
-    pub fn code_text<'a>(&self, row: &'a CodeRow) -> Cow<'a, str> {
-        let base = self.display_base();
-        if self.is_editing() || self.shows_file_offsets() || base.delta() != 0 {
-            self.file_offset_text(row, base)
-        } else {
-            row.linked_text()
-        }
-    }
-
-    /// The plain text of a Code row beside file offsets. An architecture with
-    /// a small address space keeps its own addresses.
-    #[must_use]
-    pub fn file_offset_text<'a>(&self, row: &'a CodeRow, base: DisplayBase) -> Cow<'a, str> {
-        let small = matches!(row.mode, Some(DecodeMode::Contributed(_)))
-            && !self.wide_contributed_addresses(row.mode);
-        let context = self.decode_context();
-        let view = if context.raw {
-            OffsetView::Raw(context.base)
-        } else if let Some(image) = self.executable() {
-            OffsetView::Image(image)
-        } else {
-            return row.linked_text();
-        };
-        if small {
-            return row.linked_text();
-        }
-        row.file_offset_text(view, base)
     }
 
     /// Whether `mode` belongs to a loaded architecture with addresses of 32

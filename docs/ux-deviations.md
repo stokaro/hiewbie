@@ -1753,8 +1753,8 @@ extensions. Its x86 and ARM rows have a mnemonic column of 12 cells, colors for
 registers and numbers, and a dotted branch target that a name can replace. The
 rows of a plugin have the same layout, as in
 `jal        .00001010C --↓1`. A plugin with fewer than 32 address bits, such as
-`chip8-decoder`, keeps its own notation of the target. The browser and the
-command line show the plain text.
+`chip8-decoder`, keeps its own notation of the target. The browser has the same
+rows, and the command line shows the plain text.
 [`riscv_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35, with file offsets and with a name.
 

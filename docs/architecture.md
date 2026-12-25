@@ -873,6 +873,12 @@ The terminal already owns a cell buffer for the full window. It keeps Text
 rows bounded at 512 columns, clips Decode to the available cells and uses
 the actual width for the function bar and mouse targets.
 
+`hiewbie_core::listing` builds the rows of Decode for the terminal, printed
+blocks and the browser. It chooses the columns for a width and gives each row as
+parts of text with a kind, such as a number, a name or a label key. A frontend
+gives the kinds their colors and draws the bytes, because the cursor, marks and
+pending edits belong to it.
+
 Only the native session keeps an optional 16-byte ceiling. Files and History
 inherit the same ceiling. A change reflows the current viewport without
 dispatching an editor command or replacing a document, its pending edit,

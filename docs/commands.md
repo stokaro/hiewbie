@@ -4082,6 +4082,9 @@ addresses. Widening the terminal restores the configured columns. Selecting a
 universal Mach-O member in the header panel starts Decode at that member's
 first byte with its inferred architecture or the current explicit override.
 
+The browser editor shows the same rows in the same columns. Its page has no
+control for the width of the opcode column and none for Naked operands.
+
 ### Show names and comments in Decode
 
 As in HIEW 8.63, Decode shows names in place of addresses. Alt+F11 switches
@@ -4172,15 +4175,10 @@ PE import names above. Unlike HIEW, the rows keep their label keys. The
 `naked_operands` profile field and `--naked-operands on` start Decode in
 that state (see [Settings and session state](settings.md)).
 
-hiewbie has no A32 or Thumb assembler (see the
-[ARM profile acceptance report](evidence/arm-profile-acceptance.md)), so no
-operand form can be entered in Decode edit. The resolved text is for display.
-`--disassemble`, instruction search, the browser and the headless frontend
-keep the decoder's UAL text, such as `ldr r2, [pc, 0x10]`. To write a
-resolved row back as an encodable operand, subtract the PC value from the
-address: the instruction address plus 8 in A32, or plus 4 rounded down to a
-multiple of 4 in Thumb. For `ldr r2,[000401018]` at `.00401000` in A32 that
-is `[pc, #0x10]`.
+The [assembler](arm-text-assembly.md) takes both forms: the resolved address,
+as in `ldr r2,[401018]`, and the encoded offset, as in `ldr r2,[pc,#0x10]`.
+`--disassemble`, instruction search and the headless frontend keep the
+decoder's UAL text, such as `ldr r2, [pc, 0x10]`.
 
 ### Configure Decode keys
 

@@ -19,6 +19,10 @@ use hiewbie_core::formats::{
     LinearRangeOrigin, StructureKind,
 };
 use hiewbie_core::instructions::{AddressOperand, DecodeMode};
+use hiewbie_core::listing::{
+    ByteWindow, CodeRows, RowSettings, TextKind, TextPart, append_cpu_note, incoming_label,
+    read_names,
+};
 use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::screen::{MAX_SCREEN_BYTES, encode_body};
 use hiewbie_core::strings::{
@@ -589,7 +593,6 @@ pub(crate) struct FileSetReplacementInput {
 }
 
 /// Bytes of an instruction that a Decode row shows.
-const CODE_BYTES: usize = 8;
 const MAX_FILE_SET_HITS: usize = 4_096;
 const MAX_FILE_SET_REPLACEMENTS: usize = 4_096;
 const MAX_FILE_SET_REPLACEMENT_BYTES: usize = 1024 * 1024;
@@ -662,6 +665,8 @@ enum Style {
     Marked,
     Caret,
     Search,
+    /// A piece of a Decode row.
+    Code(TextKind),
 }
 
 impl Style {
@@ -691,6 +696,18 @@ impl Style {
             Self::Marked => "marked",
             Self::Caret => "caret",
             Self::Search => "search",
+            Self::Code(kind) => match kind {
+                TextKind::Plain => "plain",
+                TextKind::Return => "code_return",
+                TextKind::Register => "code_register",
+                TextKind::Number => "code_number",
+                TextKind::Memory => "code_memory",
+                TextKind::Name => "code_name",
+                TextKind::Comment | TextKind::CommentSign => "code_comment",
+                TextKind::Note => "code_note",
+                TextKind::Key => "code_key",
+                TextKind::Unknown => "code_unknown",
+            },
         })
     }
 }
@@ -6391,37 +6408,49 @@ impl<S: ByteSource> Session<S> {
         }
     }
 
-    /// The bytes of a Decode row during an edit, with the caret on one digit.
-    fn code_byte_cells(&self, row: &CodeRow) -> Vec<Cell> {
+    /// The bytes of a Decode row. An edit has the caret on one digit.
+    fn code_byte_cells(
+        &self,
+        row: &CodeRow,
+        window: ByteWindow,
+        columns: usize,
+        style: Style,
+    ) -> Vec<Cell> {
         let start = row.offset.get();
-        let bytes = row.instruction.bytes();
+        let editing = self.editor.is_editing();
         let cursor = self.editor.cursor().get();
-        let selected = cursor
-            .checked_sub(start)
-            .map(|index| index as usize)
-            .filter(|&index| index < bytes.len());
-        let first = selected.map_or(0, |index| (index + 1).saturating_sub(CODE_BYTES));
-        let mut cells = Vec::with_capacity(CODE_BYTES + 2);
-        let mut shown = 0;
-        for (index, &byte) in bytes.iter().enumerate().skip(first).take(CODE_BYTES) {
-            let offset = start + index as u64;
-            let high = format!("{:X}", byte >> 4);
-            let low = format!("{:X}", byte & 15);
-            shown += 1;
-            if selected == Some(index) {
-                let (left, right) = if self.low_nibble {
-                    (Style::Changed, Style::Caret)
-                } else {
-                    (Style::Caret, Style::Plain)
-                };
-                cells.push(cell(high, left).at(offset, PointerColumn::High));
-                cells.push(cell(low, right).at(offset, PointerColumn::Low));
-            } else {
-                let style = self.byte_style(offset, false);
-                cells.push(cell(format!("{high}{low}"), style).at(offset, PointerColumn::High));
-            }
+        let mut cells = Vec::with_capacity(columns + 3);
+        let mark = |text: String| cell(text, style).at(start, PointerColumn::Byte);
+        if window.cut_start {
+            cells.push(mark(" …".into()));
         }
-        cells.push(cell(" ".repeat(2 * (CODE_BYTES - shown)), Style::Plain));
+        let bytes = &row.instruction.bytes()[window.start..window.end];
+        if editing {
+            for (index, &byte) in bytes.iter().enumerate() {
+                let offset = start + (window.start + index) as u64;
+                let high = format!("{:X}", byte >> 4);
+                let low = format!("{:X}", byte & 15);
+                if offset == cursor {
+                    let (left, right) = if self.low_nibble {
+                        (Style::Changed, Style::Caret)
+                    } else {
+                        (Style::Caret, Style::Plain)
+                    };
+                    cells.push(cell(high, left).at(offset, PointerColumn::High));
+                    cells.push(cell(low, right).at(offset, PointerColumn::Low));
+                } else {
+                    let style = self.byte_style(offset, false);
+                    cells.push(cell(format!("{high}{low}"), style).at(offset, PointerColumn::High));
+                }
+            }
+        } else if !bytes.is_empty() {
+            cells.push(mark(
+                bytes.iter().map(|byte| format!("{byte:02X}")).collect(),
+            ));
+        }
+        let rest = " ".repeat(2 * columns.saturating_sub(window.cells()));
+        let end = if window.cut_end { "… " } else { "" };
+        cells.push(mark(format!("{end}{rest}")));
         cells
     }
 
@@ -6429,6 +6458,7 @@ impl<S: ByteSource> Session<S> {
         &mut self,
     ) -> Result<(Vec<Vec<Cell>>, Vec<BranchActionFrame>), hiewbie_core::Error> {
         let current = self.editor.cursor();
+        self.editor.set_immediate_keys(true);
         let rows = self.code_rows()?;
         let unit = self.editor.address_unit();
         let branches = rows
@@ -6490,55 +6520,51 @@ impl<S: ByteSource> Session<S> {
                 main.into_iter().chain(pointer)
             })
             .collect();
+        let names = read_names(&mut self.editor, true, &rows);
+        let settings = RowSettings {
+            symbolic: true,
+            ordinals: &(),
+        };
+        let view = CodeRows::new(&self.editor, settings, names);
+        let columns = view.columns(&rows, self.columns, None);
         let lines = rows
-            .into_iter()
+            .iter()
             .map(|row| {
-                let instruction = &row.instruction;
-                let (visible_address, _) = self.editor.presentation_address(row.offset);
-                let bundle = self.editor.bundle_row(&row);
-                let address = format_address(visible_address, 8);
-                let address = match bundle {
-                    // Only the first row of a bundle has an address.
-                    Some(bundle) if bundle.slot > 0 => " ".repeat(address.len()),
-                    _ => address,
-                };
-                let joint = bundle.map_or(' ', |bundle| match (bundle.slot, bundle.last) {
-                    (0, _) => '┌',
-                    (_, false) => '│',
-                    (_, true) => '└',
-                });
-                let label = row
-                    .branch_number
-                    .and_then(|index| index.checked_sub(1).and_then(|i| BRANCH_LABELS.get(i)))
-                    .map(|&byte| char::from(byte));
-                // The name of an external destination takes the place of the mark.
-                let outside = row.branch_outside_file && row.external_branch.is_none();
-                let label = label.unwrap_or(if outside { 'X' } else { ' ' });
-                let style = if row.offset == current && !self.editor.is_editing() {
+                let start = row.offset.get();
+                let style = if row.offset == current && !view.editing {
                     Style::Selected
-                } else if self.block_overlaps(row.offset.get(), 1) {
+                } else if self.block_overlaps(start, 1) {
                     Style::Marked
                 } else {
                     self.annotation_style(row.offset).unwrap_or(Style::Plain)
                 };
-                let context = if row.thumb_it_unknown { "IT? " } else { "" };
-                let text = self.editor.code_text(&row);
-                if self.editor.is_editing() {
-                    let start = row.offset.get();
-                    let at = |text: String| cell(text, style).at(start, PointerColumn::Byte);
-                    let mut cells = vec![at(format!(" {address}:{joint}"))];
-                    cells.extend(self.code_byte_cells(&row));
-                    cells.push(at(format!(" {label}  {context}{text}")));
-                    return cells;
+                // A mark of the whole row takes the place of its colors.
+                let piece = |part: TextPart| {
+                    let style = match style {
+                        Style::Plain => Style::Code(part.kind),
+                        style => style,
+                    };
+                    cell(part.text, style).at(start, PointerColumn::Byte)
+                };
+                let head = view.start(row, &columns, current);
+                let mut cells = head.parts.into_iter().map(piece).collect::<Vec<_>>();
+                if !head.covers_bytes {
+                    cells.extend(self.code_byte_cells(
+                        row,
+                        head.bytes,
+                        columns.opcode_bytes,
+                        style,
+                    ));
                 }
-                let bytes = instruction
-                    .bytes()
-                    .iter()
-                    .take(CODE_BYTES)
-                    .map(|byte| format!("{byte:02X}"))
-                    .collect::<String>();
-                let line = format!(" {address}:{joint}{bytes:<16} {label}  {context}{text}");
-                vec![cell(line, style).at(row.offset.get(), PointerColumn::Byte)]
+                let label = incoming_label(&rows, row).filter(|_| !view.editing);
+                cells.push(piece(label.map_or_else(
+                    || TextPart::plain(" "),
+                    |label| TextPart::new(label.to_string(), TextKind::Key),
+                )));
+                let mut text = view.instruction(row, columns.layout);
+                append_cpu_note(row, &mut text, columns.layout.text_width);
+                cells.extend(text.into_iter().map(piece));
+                cells
             })
             .collect();
         Ok((lines, branches))
@@ -6619,6 +6645,16 @@ mod tests {
     use hiewbie_core::formats::VirtualAddress;
     use hiewbie_core::instructions::DecodeMode;
     use hiewbie_core::{DisplayBaseRequest, MemorySource};
+
+    /// The rows of the frame with one space in place of each gap.
+    fn decode_rows(frame: &Frame) -> Vec<String> {
+        let text = |line: &Vec<Cell>| {
+            let cells = line.iter().map(|cell| cell.text.as_str());
+            let row = cells.collect::<String>();
+            row.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        frame.lines.iter().map(text).collect()
+    }
 
     /// HIEW 8.63 opens Search when Shift+F7 has no query to repeat; the
     /// browser frame asks the page to do so once, without a status.
@@ -6788,11 +6824,7 @@ mod tests {
             frame.profile,
             "chip8-decoder.chip8 chip8-decoder.chip8.schip"
         );
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&frame);
         for expected in ["CLS", "LD I, #206", "JP #200"] {
             assert!(
                 text.iter().any(|line| line.contains(expected)),
@@ -6821,12 +6853,7 @@ mod tests {
             let frame = session.frame();
             assert!(!frame.request_failed, "{command}: {}", frame.status);
         }
-        let text: Vec<String> = session
-            .frame()
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&session.frame());
         for expected in ["JSR $0806", "BNE $0803", "NOP", "BRA $0800"] {
             assert!(
                 text.iter().any(|line| line.contains(expected)),
@@ -6870,12 +6897,7 @@ mod tests {
 
         goto(&mut session, ".150");
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
-        let text: Vec<String> = session
-            .frame()
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&session.frame());
         for expected in ["CALL $4000", "LDH ($FF44),A", "LD (HL+),A", "SWAP A"] {
             assert!(
                 text.iter().any(|line| line.contains(expected)),
@@ -6973,15 +6995,7 @@ mod tests {
             request(session, &json);
             session.frame()
         };
-        let text = |session: &mut Session<MemorySource>| -> Vec<String> {
-            let lines = session.frame().lines;
-            let row = |line: &Vec<_>| -> String {
-                line.iter()
-                    .map(|cell: &super::Cell| cell.text.as_str())
-                    .collect()
-            };
-            lines.iter().map(row).collect()
-        };
+        let text = |session: &mut Session<MemorySource>| decode_rows(&session.frame());
         let goto = |session: &mut Session<MemorySource>, input: &str| {
             session.request(Request::Goto {
                 input: input.into(),
@@ -6997,7 +7011,7 @@ mod tests {
         assert!(!frame.request_failed, "{}", frame.status);
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let rows = text(&mut session);
-        assert!(rows[0].contains("b 0080000C0"), "{rows:#?}");
+        assert!(rows[0].contains("b .0080000C0"), "{rows:#?}");
         let follow = r#""index":1"#;
         let frame = named(&mut session, "navigate.follow-branch", follow);
         assert!(!frame.request_failed, "{}", frame.status);
@@ -7041,20 +7055,16 @@ mod tests {
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let frame = session.frame();
         assert_eq!(frame.profile, "riscv.riscv riscv.riscv.rv64gc");
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&frame);
         for expected in [
-            "jal 0x1010c",
-            "beqz a0,0x10100",
+            "jal .00001010C --↓1",
+            "beqz a0,.000010100 --↑2",
             "li a0,5",
             "ret",
             "addi sp,sp,-16",
             "ld a5,8(sp)",
             "ecall",
-            "j 0x10100",
+            "j .000010100 --↑2",
         ] {
             assert!(
                 text.iter().any(|line| line.contains(expected)),
@@ -7077,7 +7087,11 @@ mod tests {
             (
                 images::elf(header(0x7400_1000), &images::MIPS16),
                 "mips.mips mips.mips.mips32r2",
-                ["jalx 0x10110", "nop ; delay slot", "beqz v0,0x10100"],
+                [
+                    "jalx .000010110 --↓1",
+                    "nop ; delay slot",
+                    "beqz v0,.000010100 --↑2",
+                ],
             ),
             (
                 images::elf_at(
@@ -7086,7 +7100,7 @@ mod tests {
                     &images::MICROMIPS,
                 ),
                 "mips.micromips mips.micromips.32",
-                ["addiu sp,sp,-32", "jal 0x10100", "bnezc a0,0x10100"],
+                ["addiu sp,sp,-32", "jal .000010100", "bnezc a0,.000010100"],
             ),
         ] {
             let mut session = Session::new(MemorySource::new(image));
@@ -7097,11 +7111,7 @@ mod tests {
             request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
             let frame = session.frame();
             assert_eq!(frame.profile, profile);
-            let text: Vec<String> = frame
-                .lines
-                .iter()
-                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-                .collect();
+            let text = decode_rows(&frame);
             for expected in expected {
                 assert!(
                     text.iter().any(|line| line.contains(expected)),
@@ -7133,17 +7143,13 @@ mod tests {
             frame.profile,
             "loongarch.loongarch loongarch.loongarch.la64"
         );
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&frame);
         for expected in [
-            "bl 0x10118",
-            "beqz $a0,0x10100",
+            "bl .000010118 --↓1",
+            "beqz $a0,.000010100 --↑2",
             "add.d $a0,$a0,$a1",
             "ret",
-            "b 0x10100",
+            "b .000010100 --↑2",
         ] {
             assert!(
                 text.iter().any(|line| line.contains(expected)),
@@ -7165,22 +7171,18 @@ mod tests {
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let frame = session.frame();
         assert_eq!(frame.profile, "ia64.ia64 ia64.ia64.itanium");
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&frame);
         let call = format!(
-            "B br.call.sptk.many b0={:#x} ;;",
+            "B br.call.sptk.many b0=.{:09X} ;; --↓3",
             images::PE_CODE + images::IA64_FUNCTION
         );
         assert_eq!(frame.address_copy.as_deref(), Some(".00000000`00401000"));
         for expected in [
-            "00401000:┌0100190A80 ",
+            ".00401000:┌0100190A80 ",
             "M alloc r32=ar.pfs,6,5,0",
-            "         :│0510020062 ",
+            ":│0510020062 I ",
             "I adds r12=-16,r12 ;;",
-            "         :└949A785634124000 ",
+            ":└949A78563412400097… X ",
             "X movl r2=0x123456789abcdef0 ;;",
             "M (p06) st8.rel [r15]=r14,-8",
             "F fma.d.s0 f8=f9,f10,f11",
@@ -7206,12 +7208,11 @@ mod tests {
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let frame = session.frame();
         assert_eq!(frame.profile, "ebc.ebc ebc.ebc.vm1");
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
-        let call = format!("CALL32 {:#x}", images::PE_CODE + images::EBC_FUNCTION);
+        let text = decode_rows(&frame);
+        let call = format!(
+            "CALL32 .{:09X} --↓2",
+            images::PE_CODE + images::EBC_FUNCTION
+        );
         let string = format!("MOVRELw R1,{:#x}", images::PE_CODE + images::EBC_STRING);
         for expected in [
             "MOVqw R0,R0(-2,-128)",
@@ -7257,12 +7258,7 @@ mod tests {
                 let frame = session.frame();
                 assert!(!frame.request_failed, "{command}: {}", frame.status);
             }
-            let text: Vec<String> = session
-                .frame()
-                .lines
-                .iter()
-                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-                .collect();
+            let text = decode_rows(&session.frame());
             for expected in expected {
                 assert!(
                     text.iter().any(|line| line.contains(expected)),
@@ -7290,12 +7286,7 @@ mod tests {
             let frame = session.frame();
             assert!(!frame.request_failed, "{command}: {}", frame.status);
         }
-        let text: Vec<String> = session
-            .frame()
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&session.frame());
         for expected in ["LJMP 0030h", "LCALL 1234h", "SETB P1.0", "SJMP 0108h"] {
             assert!(
                 text.iter().any(|line| line.contains(expected)),
@@ -7324,12 +7315,7 @@ mod tests {
             let frame = session.frame();
             assert!(!frame.request_failed, "{command}: {}", frame.status);
         }
-        let text: Vec<String> = session
-            .frame()
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&session.frame());
         for expected in [
             "TAM #$01",
             "TII $2000,$3000,$0010",
@@ -7382,12 +7368,7 @@ mod tests {
                 let frame = session.frame();
                 assert!(!frame.request_failed, "{command}: {}", frame.status);
             }
-            let text: Vec<String> = session
-                .frame()
-                .lines
-                .iter()
-                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-                .collect();
+            let text = decode_rows(&session.frame());
             for expected in expected {
                 assert!(
                     text.iter().any(|line| line.contains(expected)),
@@ -7420,13 +7401,7 @@ mod tests {
             let frame = session.frame();
             assert!(!frame.request_failed, "{command}: {}", frame.status);
         }
-        let text = |session: &mut Session<MemorySource>| -> Vec<String> {
-            let frame = session.frame();
-            let lines = frame.lines.iter();
-            lines
-                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-                .collect()
-        };
+        let text = |session: &mut Session<MemorySource>| decode_rows(&session.frame());
         let keys = |session: &mut Session<MemorySource>| -> Vec<(char, String)> {
             let branches = session.frame().branches;
             branches
@@ -7505,15 +7480,7 @@ mod tests {
             let frame = session.frame();
             assert!(!frame.request_failed, "{command}: {}", frame.status);
         }
-        let shown = |session: &mut Session<MemorySource>| -> Vec<String> {
-            session
-                .frame()
-                .lines
-                .iter()
-                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-                .collect()
-        };
-        let text = shown(&mut session);
+        let text = decode_rows(&session.frame());
         for expected in [
             "00000100",
             "CALL 102h ;PCLATH",
@@ -7566,15 +7533,7 @@ mod tests {
             flags: images::EF_M68K_M68000,
         };
         let mut session = Session::new(MemorySource::new(images::elf(header, &images::M68K)));
-        let shown = |session: &mut Session<MemorySource>| {
-            let text: Vec<String> = session
-                .frame()
-                .lines
-                .iter()
-                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-                .collect();
-            text
-        };
+        let shown = |session: &mut Session<MemorySource>| decode_rows(&session.frame());
         let choose = r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"m68k.m68k"}}"#;
         request(&mut session, choose);
         assert!(session.frame().request_failed);
@@ -7596,9 +7555,9 @@ mod tests {
         for expected in [
             "movem.l d0-d2/a0-a1,-(a7)",
             "lea ($10150,pc),a0",
-            "dbf d0,$10110",
-            "bsr.w $10128",
-            "jsr ($10140).l",
+            "dbf d0,.000010110",
+            "bsr.w .000010128",
+            "jsr (.000010140).l",
             "move.w ($10150,pc,d0.w),d3",
         ] {
             assert!(
@@ -7677,13 +7636,8 @@ mod tests {
             let frame = session.frame();
             assert!(!frame.request_failed, "{command}: {}", frame.status);
         }
-        let frame = session.frame();
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
-        for expected in ["jsr ($10140).l", "bsr.w $10128"] {
+        let text = decode_rows(&session.frame());
+        for expected in ["jsr (.000010140).l", "bsr.w .000010128"] {
             assert!(
                 text.iter().any(|line| line.contains(expected)),
                 "{expected}: {text:#?}"
@@ -7708,12 +7662,8 @@ mod tests {
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let frame = session.frame();
         assert_eq!(frame.profile, "superh.superh superh.superh.sh4");
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
-        let call = format!("bsr {:#x}", images::PE_CODE + images::SUPERH_FUNCTION);
+        let text = decode_rows(&frame);
+        let call = format!("bsr .{:09X}", images::PE_CODE + images::SUPERH_FUNCTION);
         let literal = format!("mov.l {:#x},r1", images::PE_CODE + images::SUPERH_LITERAL);
         for expected in [
             "sts.l pr,@-r15",
@@ -7748,13 +7698,12 @@ mod tests {
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let frame = session.frame();
         assert_eq!(frame.profile, "alpha.alpha alpha.alpha.ev67");
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
-        let call = format!("bsr ra,{:#x}", images::PE_CODE + images::ALPHA_FUNCTION);
-        let branch = format!("beq v0,{:#x}", images::PE_CODE);
+        let text = decode_rows(&frame);
+        let call = format!(
+            "bsr ra,.{:09X} --↓1",
+            images::PE_CODE + images::ALPHA_FUNCTION
+        );
+        let branch = format!("beq v0,.{:09X} --↑2", images::PE_CODE);
         for expected in [
             "lda sp,-16(sp)",
             &call,
@@ -7790,17 +7739,13 @@ mod tests {
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let frame = session.frame();
         assert_eq!(frame.profile, "ebpf.ebpf ebpf.ebpf.v4");
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&frame);
         for expected in [
             "r1 = map_by_fd(0x3)",
             "w2 = *(u32 *)(r6 + 0x4)",
-            "if r2 == 0x0 goto 0x10148",
-            "call 0x10158",
-            "goto 0x10118",
+            "if r2 == 0x0 goto .000010148 --↓1",
+            "call .000010158 --↓2",
+            "goto .000010118 --↑3",
             "r0 = 0x1122334455667788 ll",
             "exit",
         ] {
@@ -7854,11 +7799,11 @@ mod tests {
             request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
             let frame = session.frame();
             let count = |text: &str| {
-                let cells = frame.lines.iter().take(rows).flatten();
-                cells.filter(|cell| cell.text.contains(text)).count()
+                let lines = decode_rows(&frame).into_iter().take(rows);
+                lines.filter(|line| line.contains(text)).count()
             };
             // Only the target of an unknown relocation has a mark.
-            assert_eq!(count(" X  "), usize::from(machine == 62), "{machine}");
+            assert_eq!(count(" --X"), usize::from(machine == 62), "{machine}");
             assert_eq!(count("far\\x01"), 1, "{machine}");
             assert_eq!(frame.branches.len(), keys, "{machine}");
         }
@@ -7917,14 +7862,10 @@ mod tests {
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let frame = session.frame();
         assert_eq!(frame.profile, "s390.s390 s390.s390.z17");
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&frame);
         for expected in [
-            "brasl %r14,0x10124",
-            "je 0x10124",
+            "brasl %r14,.000010124 --↓1",
+            "je .000010124 --↓1",
             "la %r1,8(%r2,%r3)",
             "lg %r4,160(%r15)",
             "mvc 0(16,%r2),8(%r4)",
@@ -7956,15 +7897,11 @@ mod tests {
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let frame = session.frame();
         assert_eq!(frame.profile, "sparc.sparc sparc.sparc.v8plus");
-        let text: Vec<String> = frame
-            .lines
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-            .collect();
+        let text = decode_rows(&frame);
         for expected in [
-            "call 0x10128",
+            "call .000010128",
             "mov 5,%o0 ; delay slot",
-            "bne,a 0x10100",
+            "bne,a .000010100",
             "inc %o0 ; delay slot (conditional)",
             "mulx %i0,%i1,%i0",
             "restore ; delay slot",
@@ -8002,12 +7939,13 @@ mod tests {
             request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
             let frame = session.frame();
             assert_eq!(frame.profile, format!("ppc.ppc {profile}"));
-            let text: Vec<String> = frame
-                .lines
-                .iter()
-                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
-                .collect();
-            for expected in ["bl 0x10114", "beq 0x10100", "stwu r1,-16(r1)", last] {
+            let text = decode_rows(&frame);
+            for expected in [
+                "bl .000010114 --↓1",
+                "beq .000010100 --↑2",
+                "stwu r1,-16(r1)",
+                last,
+            ] {
                 assert!(
                     text.iter().any(|line| line.contains(expected)),
                     "{expected}: {text:#?}"
@@ -12955,11 +12893,7 @@ mod tests {
         );
         let unknown = session.frame();
         assert_eq!(unknown.profile, "thumb");
-        assert!(
-            unknown.lines[0]
-                .iter()
-                .any(|cell| cell.text.contains("IT? adds"))
-        );
+        assert!(decode_rows(&unknown)[0].contains("IT? adds"));
         request(
             &mut session,
             r#"{"action":"named","id":"navigate.goto","arguments":{"offset":"0x400"}}"#,
@@ -12989,20 +12923,19 @@ mod tests {
             r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"intel-x87"}}"#,
         );
         let frame = session.frame();
-        let panel = frame.analysis.unwrap();
+        let panel = frame.analysis.as_ref().unwrap();
         assert_ne!(panel.token, token);
         assert_eq!(frame.profile, "x86-16 intel-x87");
         assert_eq!(panel.cpu_profile.as_deref(), Some("intel-x87"));
+        let rows = decode_rows(&frame);
         assert!(
-            frame.lines[0][1]
-                .text
-                .contains("fcom st(1) ; Intel reserved alias")
+            rows[0].ends_with("fcom st(1) ; Intel reserved alias"),
+            "{rows:#?}"
         );
         // HIEW 8.63 decodes the final byte as if zero bytes followed it.
         assert!(
-            frame.lines[2][1]
-                .text
-                .ends_with(" 00000004: DF                  fild st,word ptr [bx+si]")
+            rows[2].ends_with(" 00000004: DF fild w,[bx][si]"),
+            "{rows:#?}"
         );
         assert!(frame.branches.is_empty());
         request(
@@ -13010,12 +12943,9 @@ mod tests {
             r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"intel-90672"}}"#,
         );
         let frame = session.frame();
-        assert!(
-            frame.lines[0][1]
-                .text
-                .contains("db 0xdc, 0xd1 ; reserved x87")
-        );
-        assert!(frame.lines[1][1].text.contains(" ; real/v86 FDP risk"));
+        let rows = decode_rows(&frame);
+        assert!(rows[0].contains(" ; reserved x87"), "{rows:#?}");
+        assert!(rows[1].ends_with(" ; real/v86 FDP risk"), "{rows:#?}");
         assert!(!frame.dirty);
         for (requested, shown) in [
             ("amd-x87", "amd-x87"),
@@ -13030,13 +12960,10 @@ mod tests {
             );
             let frame = session.frame();
             assert_eq!(frame.profile, format!("x86-16 {shown}"));
+            let rows = decode_rows(&frame);
             assert_eq!(frame.analysis.unwrap().cpu_profile.as_deref(), Some(shown));
-            assert!(
-                frame.lines[0][1]
-                    .text
-                    .contains("db 0xdc, 0xd1 ; AMD reserved x87")
-            );
-            assert!(!frame.lines[1][1].text.contains(" ; "));
+            assert!(rows[0].contains(" ; AMD reserved x87"), "{rows:#?}");
+            assert!(!rows[1].contains(" ; "), "{rows:#?}");
         }
         request(
             &mut session,
@@ -13049,7 +12976,7 @@ mod tests {
         );
         let frame = session.frame();
         assert_eq!(frame.profile, "x86-16");
-        assert!(!frame.lines[0][1].text.contains(" ; "));
+        assert!(!decode_rows(&frame)[0].contains(" ; "));
     }
 
     #[test]
@@ -13074,13 +13001,13 @@ mod tests {
         set(&mut session, r#""cortex-a9-r2p0""#);
         let frame = session.frame();
         assert_eq!(frame.profile, "thumb cortex-a9-r2p0");
+        let rows = decode_rows(&frame);
         assert!(
-            frame.lines[1][1]
-                .text
-                .contains("ldrexeq r0, [r1] ; LDREXcc monitor risk")
+            rows[1].ends_with("ldrexeq r0,[r1] ; LDREXcc monitor risk"),
+            "{rows:#?}"
         );
         set(&mut session, r#""cortex-a9-r3p0""#);
-        assert!(!session.frame().lines[1][1].text.contains(" ; "));
+        assert!(!decode_rows(&session.frame())[1].contains(" ; "));
         // A Cortex-A9 profile does not describe A64 rows.
         request(
             &mut session,
@@ -13088,7 +13015,7 @@ mod tests {
         );
         let frame = session.frame();
         assert_eq!(frame.profile, "aarch64");
-        assert!(frame.lines[2][1].text.contains("paciasp"));
+        assert!(decode_rows(&frame)[2].contains("paciasp"));
         let text: String = frame
             .lines
             .iter()
@@ -13102,11 +13029,7 @@ mod tests {
         set(&mut session, r#""cortex-a53-r0p4""#);
         let frame = session.frame();
         assert_eq!(frame.profile, "aarch64 cortex-a53-r0p4");
-        assert!(
-            frame.lines[2][1]
-                .text
-                .contains("paciasp ; NOP without PAuth")
-        );
+        assert!(decode_rows(&frame)[2].contains("paciasp ; NOP without PAuth"));
         set(&mut session, r#""cortex-a7-r0p0""#);
         assert_eq!(session.frame().profile, "aarch64 cortex-a53-r0p4");
         set(&mut session, "null");
@@ -13136,11 +13059,7 @@ mod tests {
                 .iter()
                 .any(|cell| cell.text.contains("Thumb BL prefix without its suffix"))
         );
-        assert!(
-            frame.lines[2]
-                .iter()
-                .any(|cell| cell.text.contains("movs r0, 0x34"))
-        );
+        assert!(frame.lines[2].iter().any(|cell| cell.text.contains("#034")));
         assert!(frame.lines[2].iter().all(|cell| !cell.text.contains("IT?")));
         assert!(!frame.dirty);
         request(
@@ -13298,14 +13217,15 @@ mod tests {
         );
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         let frame = session.frame();
-        let text = |row: usize| -> String {
-            frame.lines[row]
-                .iter()
-                .map(|cell| cell.text.as_str())
-                .collect()
-        };
-        assert!(text(0).contains(": EB70             X  "), "{:?}", text(0));
-        assert!(text(1).contains(": EB00             1  "), "{:?}", text(1));
+        let rows = decode_rows(&frame);
+        assert!(
+            rows[0].ends_with("00000000: EB70 jmps 000000072 --X"),
+            "{rows:#?}"
+        );
+        assert!(
+            rows[1].ends_with("00000002: EB00 jmps 000000004 --↓1"),
+            "{rows:#?}"
+        );
         assert_eq!(frame.branches.len(), 1);
         assert_eq!(frame.branches[0].source, format!("{:016X}", 2));
     }
@@ -14119,26 +14039,24 @@ mod tests {
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         request(&mut session, r#"{"action":"goto","input":"200"}"#);
         let operands = |session: &mut Session<MemorySource>| {
-            let lines = session.frame().lines;
-            let text = |line: &Vec<Cell>| line.iter().map(|cell| cell.text.as_str()).collect();
-            let rows = lines.iter().map(text);
+            let rows = decode_rows(&session.frame()).into_iter();
             rows.filter_map(|row: String| {
-                let at = row.find("mov ").or(row.find("jmp "))?;
+                let at = row.find("mov ").or(row.find("jmps "))?;
                 Some(row[at..].to_owned())
             })
             .collect::<Vec<_>>()
         };
         let addresses = [
-            "mov ecx,[0x401014]",
-            "mov ecx,[0x401800]",
-            "mov rax,0x401014",
-            "jmp short 0x0000000000401014",
+            "mov ecx,[000401014] --↓1",
+            "mov ecx,[000401800]",
+            "mov rax,000401014 --↓1",
+            "jmps .000401014 --↑2",
         ];
         let offsets = [
-            "mov ecx,[0x214]",
-            "mov ecx,[VA 0x401800]",
-            "mov rax,0x401014",
-            "jmp short 0x0000000000000214",
+            "mov ecx,[000000214] --↓1",
+            "mov ecx,[VA 000401800]",
+            "mov rax,000401014 --↓1",
+            "jmps 000000214 --↑2",
         ];
         assert_eq!(operands(&mut session), addresses);
         let toggle = r#"{"action":"named","id":"view.toggle-file-offsets"}"#;
@@ -14147,7 +14065,14 @@ mod tests {
         request(&mut session, toggle);
         assert_eq!(operands(&mut session), addresses);
         request(&mut session, r#"{"action":"begin"}"#);
-        assert_eq!(operands(&mut session), offsets);
+        // Edit has no keys, so the characters of the immediate stay.
+        let edit = [
+            "mov ecx,[000000214]",
+            "mov ecx,[VA 000401800]",
+            "mov rax,000401014 ;' @►¶'",
+            "jmps 000000214",
+        ];
+        assert_eq!(operands(&mut session), edit);
     }
 
     #[test]

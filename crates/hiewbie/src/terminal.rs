@@ -3,15 +3,12 @@
 mod address_map;
 mod analysis;
 mod annotations;
-mod arm_listing;
 mod assembly;
 mod backend;
 mod base;
 mod block;
 mod block_read;
 mod calculator;
-mod code_names;
-mod code_rows;
 mod code_view;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/elf_compression.rs"]

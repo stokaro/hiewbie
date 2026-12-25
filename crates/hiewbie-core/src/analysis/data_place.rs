@@ -74,14 +74,9 @@ impl CodeRow {
         Some(self.address_place(view, operand.address()))
     }
 
-    /// The plain text of the row for a view with file offsets: the addresses
-    /// that the decoder reports become the file offsets of their bytes.
-    #[must_use]
-    pub fn file_offset_text(&self, view: OffsetView<'_>, base: DisplayBase) -> Cow<'_, str> {
-        self.with_file_offsets(self.instruction.display_text(), view, base)
-    }
-
-    /// The same without the comments of the row.
+    /// The operands of the row for a view with file offsets, without comments:
+    /// the addresses that the decoder reports become the file offsets of their
+    /// bytes.
     #[must_use]
     pub fn file_offset_operands(&self, view: OffsetView<'_>, base: DisplayBase) -> Cow<'_, str> {
         self.with_file_offsets(self.instruction.text.as_str().into(), view, base)
