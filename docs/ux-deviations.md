@@ -2028,8 +2028,9 @@ column at every width and cuts a long row at the right edge. At 80 columns
 hiewbie shows 11 bytes for x86 with 32-bit addresses, 10 for ARM, Thumb and
 plugins, and 9 or 8 with 64-bit addresses, so that the operands and a key fit.
 From 100 columns it shows the 15 bytes of HIEW. Edit keeps HIEW's column.
-When a row is still too long, its value, its operand or its name ends with `…`
-and the key stays.
+When a row is still too long, the comment with the characters of a number is left
+out, and in a row without a name the gap behind the mnemonic shrinks. Then its
+value, its operand or its name ends with `…`, and the key stays.
 [`the_columns_stay_in_place_when_keys_scroll_into_view`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
 and
 [`long_opcodes_end_with_a_mark_and_leave_room_for_operands_and_keys`](../crates/hiewbie/src/terminal/code_columns_tests.rs)

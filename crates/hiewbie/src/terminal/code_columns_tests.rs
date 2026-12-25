@@ -339,3 +339,174 @@ fn long_opcodes_end_with_a_mark_and_leave_room_for_operands_and_keys() {
         }
     }
 }
+
+/// #1355: a DOS call through a CS cell tells code from the cell like the calls of
+/// other formats.
+#[test]
+fn a_dos_call_through_a_cell_has_the_mark_only_without_a_known_destination() {
+    // call w,cs:[0108]; three times nop; the cell; four zeros and nops; retn
+    let mut image = [
+        0x2e, 0xff, 0x16, 0x08, 0x01, 0x90, 0x90, 0x90, 0x10, 0x01, 0, 0, 0x90, 0x90, 0x90, 0x90,
+        0xc3,
+    ];
+    for (address, mark, destination, mode) in [
+        (0x0110_u16, "", 0x10, ViewMode::Code),
+        // Address F000h is not in the file.
+        (0xf000, "*", 8, ViewMode::Hex),
+    ] {
+        image[8..10].copy_from_slice(&address.to_le_bytes());
+        let mut app = ui(&image);
+        app.dispatch(Command::SetDosCom(true));
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.dispatch(Command::Goto(FileOffset::new(0)));
+        let row = rows(&mut app, (80, 25), 1).remove(0);
+        assert!(row.ends_with(&format!("w,cs:[00108] --↓1{mark}")), "{row}");
+        follow(&mut app, &[('1', 0, destination, mode)]);
+    }
+}
+
+/// #1356 and #1357: the comment of a number and the gap behind the mnemonic give
+/// way before the digits, and the other rows keep the columns of HIEW.
+#[test]
+fn long_operands_keep_their_digits() {
+    let with = |mut image: Vec<u8>, code: &[u8]| {
+        image[0x400..0x400 + code.len()].copy_from_slice(code);
+        image
+    };
+    // Both addresses of the first row are in the file.
+    let x86 = with(
+        pe::image(32, 0x014c),
+        &[0xc7, 5, 0, 0x20, 0x40, 0, 0x10, 0x20, 0x40, 0],
+    );
+    let mut arm = with(pe::image(32, 0x01c0), &[0x10, 0xc0, 0x9f, 0xe5]);
+    arm[0x418..0x41c].copy_from_slice(&0x0040_2000_u32.to_le_bytes());
+    let x64 = with(
+        pe::image(64, 0x8664),
+        &[
+            0x81, 0x3d, 0xf6, 0x0f, 0, 0, 0x10, 0x10, 0x10, 0x10, // cmp [140002000],10101010
+            0xc7, 0x05, 0xec, 0x0f, 0, 0, 0x40, 0, 0, 0, // mov [140002000],40
+            0xc7, 0x05, 0xe2, 0x0f, 0, 0, 0x10, 0, 0, 0, // mov [140002000],10
+        ],
+    );
+    for (image, size, expected) in [
+        (
+            &x86,
+            (80, 25),
+            &[".00401000: C7050020400010204000   mov         d,[000402000],000402010 --↓1 --↓2"][..],
+        ),
+        (
+            &arm,
+            (80, 25),
+            &[".00401000: 10C09FE5             ldr        r12,[000401018] --↓1 ;=00402000 --↓2"],
+        ),
+        (
+            &x64,
+            (100, 35),
+            &[
+                ".00000001`40001000: 813DF60F000010101010           cmp         d,[00000001`40002000],010101010 --↓1",
+                ".00000001`4000100A: C705EC0F000040000000           mov         d,[00000001`40002000],000000040 --↓1",
+                ".00000001`40001014: C705E20F000010000000           mov         d,[00000001`40002000],000000010 --↓1",
+            ],
+        ),
+        (
+            &x64,
+            (80, 25),
+            &[
+                ".40001000: 813DF60F00001010…  cmp          d,[00000001`40002000],010101010 --↓1",
+                ".4000100A: C705EC0F00004000…  mov          d,[00000001`40002000],000000040 --↓1",
+                ".40001014: C705E20F00001000…  mov          d,[00000001`40002000],000000010 --↓1",
+            ],
+        ),
+    ] {
+        let mut app = decode(image, 0x400);
+        let shown = rows(&mut app, size, expected.len());
+        // The key of the same cell can have the number of the first row.
+        assert_eq!(shown, expected, "{size:?}");
+    }
+    // With room for the comment it is back.
+    let mut app = decode(&x64, 0x400);
+    let wide = rows(&mut app, (120, 35), 2);
+    assert!(wide[1].ends_with("],000000040 ;'   @' --↓1"), "{wide:?}");
+    let narrow = rows(&mut app, (102, 35), 2);
+    assert!(narrow[1].ends_with("],000000040 --↓1"), "{narrow:?}");
+}
+
+/// #1383: a literal load can read the address of a string.
+#[test]
+fn the_second_key_of_a_literal_load_opens_data_in_hex() {
+    let image = |load: &[u8], cell: u64, value: u64, width: usize| {
+        let mut image = vec![0; 0x20];
+        image[..load.len()].copy_from_slice(load);
+        let cell = cell as usize;
+        image[cell..cell + width].copy_from_slice(&value.to_le_bytes()[..width]);
+        image[0x11..0x16].copy_from_slice(b"Hello");
+        image
+    };
+    for (mode, load, width) in [
+        // ldr x0,8
+        (DecodeMode::Aarch64, &[0x40, 0, 0, 0x58][..], 8),
+        // ldr r0,[pc]
+        (DecodeMode::Arm, &[0, 0, 0x9f, 0xe5], 4),
+        // ldr r0,[pc,#4]
+        (DecodeMode::Thumb, &[1, 0x48], 4),
+    ] {
+        for (target, view) in [(0x11, ViewMode::Hex), (0x18, ViewMode::Code)] {
+            let mut app = ui(&image(load, 8, 0x40_0000 + target, width));
+            app.dispatch(Command::SetDecodeMode(Some(mode)));
+            app.dispatch(Command::SetRawBase(VirtualAddress::new(0x40_0000)));
+            app.dispatch(Command::SetMode(ViewMode::Code));
+            app.dispatch(Command::Goto(FileOffset::new(0)));
+            let row = rows(&mut app, (100, 35), 1).remove(0);
+            assert!(row.ends_with(" --↓2"), "{mode:?} {row}");
+            follow(
+                &mut app,
+                &[('1', 0, 8, ViewMode::Hex), ('2', 0, target as usize, view)],
+            );
+        }
+    }
+}
+
+/// #1384: a row without a key marks a cut operand too, and edit marks none.
+#[test]
+fn a_cut_operand_has_a_mark_in_view_and_none_in_edit() {
+    // ld1 {v0.16b-v3.16b},[x1],#40h and the same without the last operand
+    let mut app = ui(&[0x20, 0x20, 0xdf, 0x4c, 0x20, 0x20, 0x40, 0x4c]);
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)));
+    app.dispatch(Command::SetRawBase(VirtualAddress::new(0x1_0000_0000)));
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    let registers = "ld1 {v0.16b, v1.16b, v2.16b, v3.16b}, [x1";
+    for (size, ends) in [((80, 25), ["…", "]"]), ((100, 35), ["], #0x…", "]"])] {
+        let shown = rows(&mut app, size, 2);
+        for (row, end) in shown.iter().zip(ends) {
+            assert!(row.ends_with(&format!("{registers}{end}")), "{row}");
+        }
+    }
+
+    // cmp q,[rsp+rbx*4+12345678h],12345678h
+    let code = [
+        0x48, 0x81, 0xbc, 0x9c, 0x78, 0x56, 0x34, 0x12, 0x78, 0x56, 0x34, 0x12,
+    ];
+    let mut app = ui(&code);
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)));
+    app.dispatch(Command::SetRawBase(VirtualAddress::new(0x1_0000_0000)));
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    let row = rows(&mut app, (80, 25), 1).remove(0);
+    assert!(
+        row.contains(" cmp ") && row.ends_with("[012345678],012345678"),
+        "{row}"
+    );
+
+    // ldr r12,[pc,#10h], and a value of eight digits at 18h
+    let mut bytes = vec![0; 0x20];
+    bytes[..4].copy_from_slice(&[0x10, 0xc0, 0x9f, 0xe5]);
+    bytes[0x18..0x1c].copy_from_slice(&0xe1a0_0000_u32.to_le_bytes());
+    let mut app = ui(&bytes);
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::Arm)));
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    key(&mut app, KeyCode::F(3));
+    let row = rows(&mut app, (80, 25), 1).remove(0);
+    assert!(
+        row.ends_with("ldr         r12,[000000018] ;=E1A0000"),
+        "{row}"
+    );
+}

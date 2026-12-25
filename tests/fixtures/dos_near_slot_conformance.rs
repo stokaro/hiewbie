@@ -24,6 +24,7 @@ pub fn check() -> usize {
         let row = &editor.code_viewport(entry, 1).unwrap()[0];
         assert_eq!(row.branch_number, Some(1));
         assert_eq!(row.branch_target().unwrap().address.get(), 0x60);
+        assert!(!row.opens_address_cell());
         assert_eq!(
             row.operand,
             Some(AddressOperand::Indirect {
