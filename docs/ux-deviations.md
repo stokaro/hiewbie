@@ -2336,8 +2336,11 @@ checks it at 80×25 and 100×35.
 
 ## DEC-30
 
-**Pending** for [#836](https://github.com/stokaro/hiewbie/issues/836) (ISA-008). The
-owner has not decided. Load the [`avr` plugin](../plugins/avr/README.md) and open a
+**Approved by the owner on 2026-12-25** for [#836](https://github.com/stokaro/hiewbie/issues/836)
+(ISA-008). The owner saw text of the screens at 80×25: Code of one raw image with the
+plugin beside the x86 rows of the same bytes without it, a part of the F8 table, the
+question before a longer instruction and a part of the patch preview. Load the
+[`avr` plugin](../plugins/avr/README.md) and open a
 raw AVR firmware image that starts with `jmp`, such as the generated one of
 [`avr_images.rs`](../tests/fixtures/avr_images.rs), in Hex at 80×25. Press F8, then
 Enter on `RESET`. HIEW 8.63 decodes x86 and ARM and has no decoder or assembler for
@@ -2351,7 +2354,9 @@ AVR. No AVR file was run in HIEW for this entry. Hiewbie does this:
   goes to the reset vector.
 - Code has the rows, colors and keys of the [`mos6502` plugin](#dec-18). The names
   are those of `avr-objdump`, a target is a Flash byte address with its word address
-  in a comment, and an I/O operand has its data address in a comment.
+  in a comment, and an I/O operand has its data address in a comment. In Edit a
+  target is a file offset, as for every architecture, and so is a plain target typed
+  in the field.
 - F3, then F2 or Enter, opens the field of the built-in assembler for one AVR
   instruction. A longer instruction follows [H20-03](#h20-03) and
   [H20-04](#h20-04). A red window shows why the plugin refuses a text.
