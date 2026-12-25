@@ -3150,6 +3150,223 @@ fn raw_65816_and_spc700_images_decode_headless() {
 }
 
 #[test]
+fn msp430_images_and_elf_files_decode_headless_with_the_processor() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    // At C000h: a call, a `CALLA` of the MSP430X, a jump to itself, a return,
+    // a read and a write of the RAM and a cut instruction.
+    let image = [
+        0xb0, 0x12, 0x0a, 0xc0, 0xb0, 0x13, 0x0a, 0xc0, 0xff, 0x3f, 0x30, 0x41, 0x15, 0x42, 0, 2,
+        0x82, 0x43, 0x1e, 2, 0xb0,
+    ];
+    fs::write(root.join("fw.bin"), image).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/msp430/msp430.hxe");
+    let plugin = plugin.to_str().unwrap();
+    let decode = |options: &[&str], file: &str| {
+        let mut arguments = vec!["--run-extension", plugin, "--contribution", "decoder"];
+        arguments.extend(options);
+        arguments.push(file);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let rows = |calla: &str| {
+        format!(
+            "FO 0000000000000000 0C000  B0120AC0          CALL #0C00Ah  -> call 0C00A\n\
+             FO 0000000000000004 0C004  B0130AC0          {calla}\n\
+             FO 0000000000000008 0C008  FF3F              JMP 0C008h  -> jump 0C008\n\
+             FO 000000000000000A 0C00A  3041              RET\n\
+             FO 000000000000000C 0C00C  15420002          MOV &0200h,R5  -> read 00200\n\
+             FO 0000000000000010 0C010  82431E02          CLR &021Eh  -> write 0021E\n\
+             FO 0000000000000014 0C014  B0                #TRUNC\n"
+        )
+    };
+    let base = rows("#UNK ; MSP430X");
+    let extended = rows("CALLA #0C00Ah  -> call 0C00A");
+    for (options, profile, expected) in [
+        (
+            &["--base", "C000", "--arch", "msp430.msp430"][..],
+            "Profile: the decoder's default\n",
+            &base,
+        ),
+        (
+            &["--base", "C000", "--cpu", "msp430.msp430.msp430"],
+            "(msp430.msp430.msp430)\n",
+            &base,
+        ),
+        (
+            &["--base", "C000", "--cpu", "msp430.msp430.msp430x"],
+            "(msp430.msp430.msp430x)\n",
+            &extended,
+        ),
+    ] {
+        let listing = decode(options, "fw.bin");
+        let decoder = "Decoder: TI MSP430 (msp430.msp430), 20-bit addresses\n";
+        assert!(listing.contains(decoder), "{listing}");
+        let expected = format!("{profile}{expected}");
+        assert!(listing.contains(&expected), "{expected}\n{listing}");
+    }
+    // An ELF file of the machine 105 chooses the decoder itself, and its flags
+    // the processor: a `CALLA` and two returns.
+    let code = [0xb1, 0x13, 0x06, 0x01, 0x30, 0x41, 0x30, 0x41];
+    for (flags, profile, calla) in [
+        (11, "Profile: the decoder's default\n", "  #UNK ; MSP430X\n"),
+        (
+            45,
+            "(msp430.msp430.msp430x), from the file's header\n",
+            "  CALLA #10106h  -> call 10106\n",
+        ),
+    ] {
+        let header = images::Header {
+            machine: 105,
+            wide: false,
+            big: false,
+            flags,
+        };
+        fs::write(root.join("app.elf"), images::elf(header, &code)).unwrap();
+        let listing = decode(&["--entry", "--count", "3"], "app.elf");
+        for expected in [profile, calla, "  RET\n"] {
+            assert!(listing.contains(expected), "{expected}\n{listing}");
+        }
+    }
+}
+
+#[test]
+fn a_pic_image_decodes_headless_with_addresses_in_words() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let words =
+        |words: &[u16]| -> Vec<u8> { words.iter().flat_map(|word| word.to_le_bytes()).collect() };
+    // CALL 123h, GOTO 0 and GOTO 2, the last one also read as data.
+    fs::write(root.join("mid.hex"), words(&[0x2123, 0x2800, 0x2802, 2])).unwrap();
+    // A two-word GOTO, a two-word CALL, BRA and a GOTO without its second word.
+    let pic18 = [0xef03, 0xf000, 0x0000, 0xec00, 0xf001, 0xd7fa, 0xef03];
+    fs::write(root.join("p18.bin"), words(&pic18)).unwrap();
+    // A skip as the last instruction of 256 bytes, in front of a two-word one:
+    // 63 MOVFF, BTFSS and GOTO.
+    let mut skip = [0xc123, 0xf456].repeat(63);
+    skip.extend([0xa080, 0xef00, 0xf000]);
+    fs::write(root.join("skip.bin"), words(&skip)).unwrap();
+    // An image of code at 10100h, which its header does not cover.
+    let header = isa_images::Header {
+        machine: 204,
+        wide: false,
+        big: false,
+        flags: 0,
+    };
+    let mut image = isa_images::elf(header, &[0; 16]);
+    image.extend([0; 8]);
+    fs::write(root.join("pic.elf"), image).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/pic/pic.hxe");
+    // A copy that claims the image for p16, and whose p18 counts bytes.
+    let artifact = fs::read(&plugin).unwrap();
+    let manifest = Artifact::parse(&artifact)
+        .unwrap()
+        .manifest()
+        .replace("unit=p16:2\n", "machine=p16:elf:204\nunit=p16:2\n")
+        .replace("unit=p18:2\n", "");
+    fs::write(root.join("mixed.hxe"), repack(&manifest, &artifact)).unwrap();
+    let arguments = ["--run-extension", "mixed.hxe", "--contribution"];
+    let mut arguments = arguments.to_vec();
+    arguments.extend([
+        "decoder:p18",
+        "--offset",
+        ".10104",
+        "--count",
+        "1",
+        "pic.elf",
+    ]);
+    let output = invoke(root, &arguments);
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("FO 0000000000000104 10104  "), "{text}");
+    for (options, file, expected) in [
+        // Bytes without an address show their offset, and code shows words.
+        (
+            &["--arch", "pic.p18", "--offset", "110", "--count", "2"][..],
+            "pic.elf",
+            "FO 0000000000000112 00112  ",
+        ),
+        (
+            &["--arch", "pic.p18", "--offset", ".8082", "--count", "1"],
+            "pic.elf",
+            "FO 0000000000000104 08082  ",
+        ),
+        (
+            &["--arch", "pic.p16"][..],
+            "mid.hex",
+            "Decoder: PIC10/12/16 (pic.p16), 15-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 0000  2321  CALL 123h ;PCLATH  -> call 0123\n\
+             FO 0000000000000002 0001  0028  GOTO 0 ;PCLATH  -> jump 0000\n\
+             FO 0000000000000004 0002  0228  GOTO 2 ;PCLATH  -> jump 0002\n",
+        ),
+        // The base and the address count words.
+        (
+            &["--arch", "pic.p16", "--base", "800", "--address", "801"],
+            "mid.hex",
+            "FO 0000000000000002 0801  0028  GOTO 800h ;PCLATH  -> jump 0800\n\
+             FO 0000000000000004 0802  0228  GOTO 802h ;PCLATH  -> jump 0802\n",
+        ),
+        (
+            &["--arch", "pic.p16", "--address", "2", "--references"],
+            "mid.hex",
+            "References to 0002:\n\
+             FO 0000000000000004 0002  0228  Branch\n\
+             End: the end of the file\n",
+        ),
+        (
+            &["--arch", "pic.p18"],
+            "p18.bin",
+            "Decoder: PIC18 (pic.p18), 20-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 00000  03EF00F0      GOTO 3  -> jump 00003\n\
+             FO 0000000000000004 00002  0000          NOP\n\
+             FO 0000000000000006 00003  00EC01F0      CALL 100h  -> call 00100\n\
+             FO 000000000000000A 00005  FAD7          BRA 0  -> jump 00000\n\
+             FO 000000000000000C 00006  03EF          #TRUNC\n\
+             End: the end of the file\n",
+        ),
+        // A skip sees both words behind it at the end of a batch.
+        (
+            &["--arch", "pic.p18", "--count", "66"],
+            "skip.bin",
+            "BTFSS 80h,0,ACCESS  -> branch 00081\n",
+        ),
+        // A dotted --offset counts words.
+        (
+            &["--arch", "pic.p16", "--offset", ".2", "--count", "1"],
+            "mid.hex",
+            "FO 0000000000000004 0002  0228  GOTO 2 ;PCLATH  -> jump 0002\n",
+        ),
+        // The name of a profile has the name of its decoder.
+        (
+            &["--cpu", "pic.p18.extended", "--offset", "2", "--count", "1"],
+            "p18.bin",
+            "FO 0000000000000002 00001  00F0          NOP\n",
+        ),
+    ] {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder"]);
+        arguments.extend(options);
+        arguments.push(file);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{options:?}: {output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+    // Without a name both decoders are possible.
+    let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+    arguments.extend(["--contribution", "decoder", "p18.bin"]);
+    let output = invoke(root, &arguments);
+    assert!(!output.status.success());
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(text.contains("declares the decoders p16, p18"), "{text}");
+}
+
+#[test]
 fn superh_files_decode_headless_with_the_processor_of_the_header() {
     use isa_images as images;
 

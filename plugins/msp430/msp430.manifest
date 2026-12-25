@@ -1,0 +1,15 @@
+hiewbie-extension 4
+kind=plugin
+id=msp430
+name=TI MSP430
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=msp430:TI MSP430:8:2:20
+cpu=msp430:msp430:MSP430, 16-bit
+cpu=msp430:msp430x:MSP430X, 20-bit
+machine=msp430:elf:105
+help=Code decodes the MSP430 and MSP430X. An ELF file chooses
+help=the decoder itself. For other files choose msp430.msp430
+help=with Ctrl+A, C for the processor and F4 for the address of
+help=the first byte, for example C000.

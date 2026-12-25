@@ -6430,6 +6430,7 @@ impl<S: ByteSource> Session<S> {
     ) -> Result<(Vec<Vec<Cell>>, Vec<BranchActionFrame>), hiewbie_core::Error> {
         let current = self.editor.cursor();
         let rows = self.code_rows()?;
+        let unit = self.editor.address_unit();
         let branches = rows
             .iter()
             .flat_map(|row| {
@@ -6447,12 +6448,13 @@ impl<S: ByteSource> Session<S> {
                     // follows the destination.
                     let target = row
                         .branch_target()
-                        .map(|branch| format!("{:016X} ({})", branch.address.get(), branch.mode))
+                        .map(|branch| {
+                            format!("{:016X} ({})", branch.address.get() / unit, branch.mode)
+                        })
                         .or_else(|| {
-                            row.indirect_target
-                                .zip(row.mode)
-                                .filter(|_| !arm)
-                                .map(|(address, mode)| format!("{:016X} ({mode})", address.get()))
+                            row.indirect_target.zip(row.mode).filter(|_| !arm).map(
+                                |(address, mode)| format!("{:016X} ({mode})", address.get() / unit),
+                            )
                         });
                     let slot = match row.operand {
                         Some(AddressOperand::Indirect { slot, width }) => {
@@ -6478,7 +6480,7 @@ impl<S: ByteSource> Session<S> {
                         instruction: row.instruction.text.clone(),
                         target: Some(format!(
                             "{:016X} ({})",
-                            pointer.target.address.get(),
+                            pointer.target.address.get() / unit,
                             pointer.target.mode
                         )),
                         slot: None,
@@ -7309,6 +7311,164 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn browser_decodes_and_follows_msp430_code_with_the_plugin() {
+        const MSP430: &[u8] = include_bytes!("../../../plugins/msp430/msp430.hxe");
+        // C000h: a call of the function, a `CALLA` of the MSP430X, a jump to
+        // itself and the function.
+        let image = vec![
+            0xb0, 0x12, 0x0a, 0xc0, 0xb0, 0x13, 0x0a, 0xc0, 0xff, 0x3f, 0x30, 0x41,
+        ];
+        let mut session = Session::new(MemorySource::new(image));
+        let architecture = r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"msp430.msp430"}}"#;
+        // Without the plugin the architecture is not offered.
+        request(&mut session, architecture);
+        assert!(session.frame().request_failed);
+        session.register_extension(MSP430);
+        for command in [
+            r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0xc000"}}"#,
+            architecture,
+            r#"{"action":"mode","mode":"decode"}"#,
+        ] {
+            request(&mut session, command);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{command}: {}", frame.status);
+        }
+        let text = |session: &mut Session<MemorySource>| -> Vec<String> {
+            let frame = session.frame();
+            let lines = frame.lines.iter();
+            lines
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect()
+        };
+        let keys = |session: &mut Session<MemorySource>| -> Vec<(char, String)> {
+            let branches = session.frame().branches;
+            branches
+                .into_iter()
+                .map(|branch| (branch.label, branch.target.unwrap()))
+                .collect()
+        };
+        let target = |address: u64| format!("{address:016X} (msp430.msp430)");
+        let shown = text(&mut session);
+        for expected in ["CALL #0C00Ah", "#UNK ; MSP430X", "JMP 0C008h", "RET"] {
+            assert!(
+                shown.iter().any(|line| line.contains(expected)),
+                "{expected}: {shown:#?}"
+            );
+        }
+        assert_eq!(
+            keys(&mut session),
+            [('1', target(0xc00a)), ('2', target(0xc008))]
+        );
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-cpu-profile","arguments":{"profile":"msp430.msp430.msp430x"}}"#,
+        );
+        assert!(!session.frame().request_failed);
+        let shown = text(&mut session);
+        assert!(
+            shown.iter().any(|line| line.contains("CALLA #0C00Ah")),
+            "{shown:#?}"
+        );
+        // Both calls have the key of the function.
+        assert_eq!(
+            keys(&mut session),
+            [
+                ('1', target(0xc00a)),
+                ('1', target(0xc00a)),
+                ('2', target(0xc008))
+            ]
+        );
+        // The key follows the call, and the return leads back.
+        for (request_json, cursor) in [
+            (r#"{"action":"follow","label":"1"}"#, "000000000000000A"),
+            (r#"{"action":"return_branch"}"#, "0000000000000000"),
+            (r#"{"action":"follow","label":"2"}"#, "0000000000000008"),
+            (r#"{"action":"return_branch"}"#, "0000000000000000"),
+        ] {
+            request(&mut session, request_json);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{request_json}: {}", frame.status);
+            assert_eq!(
+                (frame.mode, frame.cursor.as_str()),
+                ("Decode", cursor),
+                "{request_json}"
+            );
+        }
+    }
+
+    #[test]
+    fn browser_decodes_pic_with_addresses_in_words() {
+        const PIC: &[u8] = include_bytes!("../../../plugins/pic/pic.hxe");
+        // CALL 102h, MOVLW 55h and GOTO 0.
+        let image = vec![2, 0x21, 0x55, 0x30, 0, 0x28];
+        let mut session = Session::new(MemorySource::new(image));
+        let named = |id: &str, arguments: &str| {
+            format!(r#"{{"action":"named","id":"{id}","arguments":{arguments}}}"#)
+        };
+        let architecture = named("analysis.set-architecture", r#"{"mode":"pic.p16"}"#);
+        request(&mut session, &architecture);
+        assert!(session.frame().request_failed);
+        session.register_extension(PIC);
+        for command in [
+            &named("analysis.set-raw-base", r#"{"address":"0x100"}"#),
+            &architecture,
+            r#"{"action":"mode","mode":"decode"}"#,
+        ] {
+            request(&mut session, command);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{command}: {}", frame.status);
+        }
+        let shown = |session: &mut Session<MemorySource>| -> Vec<String> {
+            session
+                .frame()
+                .lines
+                .iter()
+                .map(|line| line.iter().map(|cell| cell.text.as_str()).collect())
+                .collect()
+        };
+        let text = shown(&mut session);
+        for expected in [
+            "00000100",
+            "CALL 102h ;PCLATH",
+            "00000102",
+            "GOTO 0 ;PCLATH",
+        ] {
+            assert!(
+                text.iter().any(|line| line.contains(expected)),
+                "{expected}: {text:#?}"
+            );
+        }
+        // The destinations are words too.
+        let targets: Vec<_> = session
+            .frame()
+            .branches
+            .iter()
+            .filter_map(|branch| branch.target.clone())
+            .collect();
+        // GOTO 0 is below the base, so it has no key.
+        assert_eq!(targets, ["0000000000000102 (pic.p16)"]);
+        // Goto takes a word address, and the call follows to its word.
+        session.request(Request::Goto {
+            input: ".101".into(),
+        });
+        assert_eq!(session.editor.cursor().get(), 2);
+        request(&mut session, &named("navigate.return", "{}"));
+        assert_eq!(session.editor.cursor().get(), 0);
+        request(
+            &mut session,
+            &named("navigate.follow-branch", r#"{"index":1}"#),
+        );
+        assert_eq!(
+            session.editor.cursor().get(),
+            4,
+            "{}",
+            session.frame().status
+        );
+        request(&mut session, &named("navigate.return-branch", "{}"));
+        assert_eq!(session.editor.cursor().get(), 0);
     }
 
     #[test]

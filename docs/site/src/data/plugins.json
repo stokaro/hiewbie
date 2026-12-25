@@ -835,6 +835,19 @@
    ]
   },
   {
+   "id": "msp430",
+   "name": "TI MSP430",
+   "summary": [
+    {
+     "text": "msp430.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/msp430/msp430.hxe"
+    },
+    {
+     "text": " decodes code of the TI MSP430 and MSP430X in hiewbie, for example of LaunchPad boards, sensors and other low-power devices."
+    }
+   ]
+  },
+  {
    "id": "nes-cartridge",
    "name": "NES cartridge",
    "summary": [
@@ -844,6 +857,19 @@
     },
     {
      "text": " opens NES cartridges with their banks, CPU addresses, 2A03 code, header screens and tiles."
+    }
+   ]
+  },
+  {
+   "id": "pic",
+   "name": "Microchip PIC",
+   "summary": [
+    {
+     "text": "pic.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/pic/pic.hxe"
+    },
+    {
+     "text": " decodes firmware of the Microchip PIC10, PIC12, PIC16 and PIC18 in hiewbie, with the word addresses of program memory."
     }
    ]
   },
@@ -1712,6 +1738,10 @@
      "path": "plugins/mips"
     },
     {
+     "id": "msp430",
+     "path": "plugins/msp430"
+    },
+    {
      "id": "ppc",
      "path": "plugins/ppc"
     },
@@ -1794,6 +1824,26 @@
     {
      "id": "w65816",
      "path": "plugins/w65816"
+    }
+   ]
+  },
+  {
+   "key": "unit",
+   "value": [
+    {
+     "text": "bytes of one address"
+    }
+   ],
+   "does": [
+    {
+     "text": "Code, Goto and the raw base count addresses in units, as in words of a PIC."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#address-units",
+   "usedBy": [
+    {
+     "id": "pic",
+     "path": "plugins/pic"
     }
    ]
   },
@@ -3573,6 +3623,10 @@
     {
      "id": "mips",
      "path": "plugins/mips"
+    },
+    {
+     "id": "msp430",
+     "path": "plugins/msp430"
     },
     {
      "id": "ppc",

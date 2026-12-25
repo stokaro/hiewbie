@@ -1192,11 +1192,16 @@ impl Analysis {
             }
             context
         } else {
-            Self {
+            let mut context = Self {
                 interpretation: self.interpretation,
                 ..Self::default()
             }
-            .context()
+            .context();
+            // The fresh analysis knows no extension, and so no unit of address.
+            if let Some(base) = self.raw_base() {
+                context.base = base;
+            }
+            context
         }
     }
 
@@ -1330,6 +1335,29 @@ impl Analysis {
         })
     }
 
+    /// Bytes of one address of the current decoder as the user reads and
+    /// types it: the `unit=` of a contributed one, and 1 for every other one.
+    pub(crate) fn address_unit(&self) -> u64 {
+        let mode = self.interpretation.mode.or_else(|| self.inferred_mode());
+        match mode {
+            Some(DecodeMode::Contributed(name)) => self
+                .contributed
+                .architecture(name)
+                .map_or(1, |architecture| u64::from(architecture.unit)),
+            _ => 1,
+        }
+    }
+
+    /// The byte address of the first byte under the raw base, which the user
+    /// gave in the addresses of the decoder.
+    fn raw_base(&self) -> Option<VirtualAddress> {
+        let base = self.interpretation.base?;
+        // A product past the last address leaves no address for any byte.
+        Some(VirtualAddress::new(
+            base.get().saturating_mul(self.address_unit()),
+        ))
+    }
+
     pub fn context(&self) -> DecodeContext {
         let parsed = self.executable.as_ref();
         let mode = self.interpretation.mode.or_else(|| self.inferred_mode());
@@ -1351,8 +1379,7 @@ impl Analysis {
             cpu: mode.and_then(|mode| self.cpu_for(mode)),
             arm_revision: mode.and_then(|mode| self.arm_revision_for(mode)),
             base: self
-                .interpretation
-                .base
+                .raw_base()
                 .or(parsed.and_then(|image| image.image_base))
                 .unwrap_or_default(),
             overridden: self.interpretation.mode.is_some()
@@ -1368,7 +1395,7 @@ impl Analysis {
 
     /// Exclusive file-offset bound for addresses representable with a raw base.
     pub(crate) fn raw_addressable_end(&self) -> u64 {
-        (u64::MAX - self.interpretation.base.unwrap_or_default().get()).saturating_add(1)
+        (u64::MAX - self.raw_base().unwrap_or_default().get()).saturating_add(1)
     }
 
     pub fn address_at(&self, offset: FileOffset) -> Result<(VirtualAddress, bool), Error> {
@@ -1393,8 +1420,7 @@ impl Analysis {
             });
         }
         let address = self
-            .interpretation
-            .base
+            .raw_base()
             .unwrap_or_default()
             .get()
             .checked_add(offset.get())

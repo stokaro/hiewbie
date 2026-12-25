@@ -1,0 +1,1755 @@
+# gpdasm-1.4.0 #1107 (Jan  1 2021) of gputils, with the rules of
+# scripts/generate_pic_vectors.py
+# profile	bytes	text, or ? for an encoding without an instruction	targets in words
+p16.midrange	0000	NOP	
+p16.midrange	0800	RETURN	
+p16.midrange	0900	RETFIE	
+p16.midrange	6200	OPTION	
+p16.midrange	6300	SLEEP	
+p16.midrange	6400	CLRWDT	
+p16.midrange	6500	TRIS 5	
+p16.midrange	6600	TRIS 6	
+p16.midrange	6700	TRIS 7	
+p16.midrange	0001	CLRW	
+p16.midrange	0301	CLRW	
+p16.midrange	8000	MOVWF 0	
+p16.midrange	c500	MOVWF 45h	
+p16.midrange	ff00	MOVWF 7Fh	
+p16.midrange	8001	CLRF 0	
+p16.midrange	c501	CLRF 45h	
+p16.midrange	ff01	CLRF 7Fh	
+p16.midrange	0002	SUBWF 0,W	
+p16.midrange	4502	SUBWF 45h,W	
+p16.midrange	7f02	SUBWF 7Fh,W	
+p16.midrange	8002	SUBWF 0,F	
+p16.midrange	c502	SUBWF 45h,F	
+p16.midrange	ff02	SUBWF 7Fh,F	
+p16.midrange	0003	DECF 0,W	
+p16.midrange	4503	DECF 45h,W	
+p16.midrange	7f03	DECF 7Fh,W	
+p16.midrange	8003	DECF 0,F	
+p16.midrange	c503	DECF 45h,F	
+p16.midrange	ff03	DECF 7Fh,F	
+p16.midrange	0004	IORWF 0,W	
+p16.midrange	4504	IORWF 45h,W	
+p16.midrange	7f04	IORWF 7Fh,W	
+p16.midrange	8004	IORWF 0,F	
+p16.midrange	c504	IORWF 45h,F	
+p16.midrange	ff04	IORWF 7Fh,F	
+p16.midrange	0005	ANDWF 0,W	
+p16.midrange	4505	ANDWF 45h,W	
+p16.midrange	7f05	ANDWF 7Fh,W	
+p16.midrange	8005	ANDWF 0,F	
+p16.midrange	c505	ANDWF 45h,F	
+p16.midrange	ff05	ANDWF 7Fh,F	
+p16.midrange	0006	XORWF 0,W	
+p16.midrange	4506	XORWF 45h,W	
+p16.midrange	7f06	XORWF 7Fh,W	
+p16.midrange	8006	XORWF 0,F	
+p16.midrange	c506	XORWF 45h,F	
+p16.midrange	ff06	XORWF 7Fh,F	
+p16.midrange	0007	ADDWF 0,W	
+p16.midrange	4507	ADDWF 45h,W	
+p16.midrange	7f07	ADDWF 7Fh,W	
+p16.midrange	8007	ADDWF 0,F	
+p16.midrange	c507	ADDWF 45h,F	
+p16.midrange	ff07	ADDWF 7Fh,F	
+p16.midrange	0008	MOVF 0,W	
+p16.midrange	4508	MOVF 45h,W	
+p16.midrange	7f08	MOVF 7Fh,W	
+p16.midrange	8008	MOVF 0,F	
+p16.midrange	c508	MOVF 45h,F	
+p16.midrange	ff08	MOVF 7Fh,F	
+p16.midrange	0009	COMF 0,W	
+p16.midrange	4509	COMF 45h,W	
+p16.midrange	7f09	COMF 7Fh,W	
+p16.midrange	8009	COMF 0,F	
+p16.midrange	c509	COMF 45h,F	
+p16.midrange	ff09	COMF 7Fh,F	
+p16.midrange	000a	INCF 0,W	
+p16.midrange	450a	INCF 45h,W	
+p16.midrange	7f0a	INCF 7Fh,W	
+p16.midrange	800a	INCF 0,F	
+p16.midrange	c50a	INCF 45h,F	
+p16.midrange	ff0a	INCF 7Fh,F	
+p16.midrange	000b	DECFSZ 0,W	branch:73
+p16.midrange	450b	DECFSZ 45h,W	branch:74
+p16.midrange	7f0b	DECFSZ 7Fh,W	branch:75
+p16.midrange	800b	DECFSZ 0,F	branch:76
+p16.midrange	c50b	DECFSZ 45h,F	branch:77
+p16.midrange	ff0b	DECFSZ 7Fh,F	branch:78
+p16.midrange	000c	RRF 0,W	
+p16.midrange	450c	RRF 45h,W	
+p16.midrange	7f0c	RRF 7Fh,W	
+p16.midrange	800c	RRF 0,F	
+p16.midrange	c50c	RRF 45h,F	
+p16.midrange	ff0c	RRF 7Fh,F	
+p16.midrange	000d	RLF 0,W	
+p16.midrange	450d	RLF 45h,W	
+p16.midrange	7f0d	RLF 7Fh,W	
+p16.midrange	800d	RLF 0,F	
+p16.midrange	c50d	RLF 45h,F	
+p16.midrange	ff0d	RLF 7Fh,F	
+p16.midrange	000e	SWAPF 0,W	
+p16.midrange	450e	SWAPF 45h,W	
+p16.midrange	7f0e	SWAPF 7Fh,W	
+p16.midrange	800e	SWAPF 0,F	
+p16.midrange	c50e	SWAPF 45h,F	
+p16.midrange	ff0e	SWAPF 7Fh,F	
+p16.midrange	000f	INCFSZ 0,W	branch:97
+p16.midrange	450f	INCFSZ 45h,W	branch:98
+p16.midrange	7f0f	INCFSZ 7Fh,W	branch:99
+p16.midrange	800f	INCFSZ 0,F	branch:100
+p16.midrange	c50f	INCFSZ 45h,F	branch:101
+p16.midrange	ff0f	INCFSZ 7Fh,F	branch:102
+p16.midrange	0010	BCF 0,0	
+p16.midrange	4510	BCF 45h,0	
+p16.midrange	7f10	BCF 7Fh,0	
+p16.midrange	0010	BCF 0,0	
+p16.midrange	8011	BCF 0,3	
+p16.midrange	8013	BCF 0,7	
+p16.midrange	0014	BSF 0,0	
+p16.midrange	4514	BSF 45h,0	
+p16.midrange	7f14	BSF 7Fh,0	
+p16.midrange	0014	BSF 0,0	
+p16.midrange	8015	BSF 0,3	
+p16.midrange	8017	BSF 0,7	
+p16.midrange	0018	BTFSC 0,0	branch:115
+p16.midrange	4518	BTFSC 45h,0	branch:116
+p16.midrange	7f18	BTFSC 7Fh,0	branch:117
+p16.midrange	0018	BTFSC 0,0	branch:118
+p16.midrange	8019	BTFSC 0,3	branch:119
+p16.midrange	801b	BTFSC 0,7	branch:120
+p16.midrange	001c	BTFSS 0,0	branch:121
+p16.midrange	451c	BTFSS 45h,0	branch:122
+p16.midrange	7f1c	BTFSS 7Fh,0	branch:123
+p16.midrange	001c	BTFSS 0,0	branch:124
+p16.midrange	801d	BTFSS 0,3	branch:125
+p16.midrange	801f	BTFSS 0,7	branch:126
+p16.midrange	0020	CALL 0 ;PCLATH	call:0
+p16.midrange	2321	CALL 123h ;PCLATH	call:291
+p16.midrange	ff27	CALL 7FFh ;PCLATH	call:2047
+p16.midrange	0028	GOTO 0 ;PCLATH	jump:0
+p16.midrange	2329	GOTO 123h ;PCLATH	jump:291
+p16.midrange	ff2f	GOTO 7FFh ;PCLATH	jump:2047
+p16.midrange	0030	MOVLW 0	
+p16.midrange	9a30	MOVLW 9Ah	
+p16.midrange	ff30	MOVLW 0FFh	
+p16.midrange	0031	MOVLW 0	
+p16.midrange	9a31	MOVLW 9Ah	
+p16.midrange	ff31	MOVLW 0FFh	
+p16.midrange	0032	MOVLW 0	
+p16.midrange	9a32	MOVLW 9Ah	
+p16.midrange	ff32	MOVLW 0FFh	
+p16.midrange	0033	MOVLW 0	
+p16.midrange	9a33	MOVLW 9Ah	
+p16.midrange	ff33	MOVLW 0FFh	
+p16.midrange	0034	RETLW 0	
+p16.midrange	9a34	RETLW 9Ah	
+p16.midrange	ff34	RETLW 0FFh	
+p16.midrange	0035	RETLW 0	
+p16.midrange	9a35	RETLW 9Ah	
+p16.midrange	ff35	RETLW 0FFh	
+p16.midrange	0038	IORLW 0	
+p16.midrange	9a38	IORLW 9Ah	
+p16.midrange	ff38	IORLW 0FFh	
+p16.midrange	0039	ANDLW 0	
+p16.midrange	9a39	ANDLW 9Ah	
+p16.midrange	ff39	ANDLW 0FFh	
+p16.midrange	003a	XORLW 0	
+p16.midrange	9a3a	XORLW 9Ah	
+p16.midrange	ff3a	XORLW 0FFh	
+p16.midrange	003c	SUBLW 0	
+p16.midrange	9a3c	SUBLW 9Ah	
+p16.midrange	ff3c	SUBLW 0FFh	
+p16.midrange	003d	SUBLW 0	
+p16.midrange	9a3d	SUBLW 9Ah	
+p16.midrange	ff3d	SUBLW 0FFh	
+p16.midrange	003e	ADDLW 0	
+p16.midrange	9a3e	ADDLW 9Ah	
+p16.midrange	ff3e	ADDLW 0FFh	
+p16.midrange	003f	ADDLW 0	
+p16.midrange	9a3f	ADDLW 9Ah	
+p16.midrange	ff3f	ADDLW 0FFh	
+p16.midrange	2000	NOP	
+p16.midrange	4000	NOP	
+p16.midrange	6000	NOP	
+p16.midrange	0101	CLRW	
+p16.midrange	7f01	CLRW	
+p16.midrange	0100	?	
+p16.midrange	0200	?	
+p16.midrange	0a00	?	
+p16.midrange	0b00	?	
+p16.midrange	0f00	?	
+p16.midrange	1000	?	
+p16.midrange	1f00	?	
+p16.midrange	2100	?	
+p16.midrange	6100	?	
+p16.midrange	6800	?	
+p16.midrange	7f00	?	
+p16.midrange	003b	?	
+p16.midrange	ff3b	?	
+p16.midrange	0040	?	
+p16.midrange	0080	?	
+p16.midrange	ffff	?	
+p16.baseline	0000	NOP	
+p16.baseline	0200	OPTION	
+p16.baseline	0300	SLEEP	
+p16.baseline	0400	CLRWDT	
+p16.baseline	0500	TRIS 5	
+p16.baseline	0600	TRIS 6	
+p16.baseline	0700	TRIS 7	
+p16.baseline	4000	CLRW	
+p16.baseline	2000	MOVWF 0	
+p16.baseline	2c00	MOVWF 0Ch	
+p16.baseline	3f00	MOVWF 1Fh	
+p16.baseline	6000	CLRF 0	
+p16.baseline	6c00	CLRF 0Ch	
+p16.baseline	7f00	CLRF 1Fh	
+p16.baseline	8000	SUBWF 0,W	
+p16.baseline	8c00	SUBWF 0Ch,W	
+p16.baseline	9f00	SUBWF 1Fh,W	
+p16.baseline	a000	SUBWF 0,F	
+p16.baseline	ac00	SUBWF 0Ch,F	
+p16.baseline	bf00	SUBWF 1Fh,F	
+p16.baseline	c000	DECF 0,W	
+p16.baseline	cc00	DECF 0Ch,W	
+p16.baseline	df00	DECF 1Fh,W	
+p16.baseline	e000	DECF 0,F	
+p16.baseline	ec00	DECF 0Ch,F	
+p16.baseline	ff00	DECF 1Fh,F	
+p16.baseline	0001	IORWF 0,W	
+p16.baseline	0c01	IORWF 0Ch,W	
+p16.baseline	1f01	IORWF 1Fh,W	
+p16.baseline	2001	IORWF 0,F	
+p16.baseline	2c01	IORWF 0Ch,F	
+p16.baseline	3f01	IORWF 1Fh,F	
+p16.baseline	4001	ANDWF 0,W	
+p16.baseline	4c01	ANDWF 0Ch,W	
+p16.baseline	5f01	ANDWF 1Fh,W	
+p16.baseline	6001	ANDWF 0,F	
+p16.baseline	6c01	ANDWF 0Ch,F	
+p16.baseline	7f01	ANDWF 1Fh,F	
+p16.baseline	8001	XORWF 0,W	
+p16.baseline	8c01	XORWF 0Ch,W	
+p16.baseline	9f01	XORWF 1Fh,W	
+p16.baseline	a001	XORWF 0,F	
+p16.baseline	ac01	XORWF 0Ch,F	
+p16.baseline	bf01	XORWF 1Fh,F	
+p16.baseline	c001	ADDWF 0,W	
+p16.baseline	cc01	ADDWF 0Ch,W	
+p16.baseline	df01	ADDWF 1Fh,W	
+p16.baseline	e001	ADDWF 0,F	
+p16.baseline	ec01	ADDWF 0Ch,F	
+p16.baseline	ff01	ADDWF 1Fh,F	
+p16.baseline	0002	MOVF 0,W	
+p16.baseline	0c02	MOVF 0Ch,W	
+p16.baseline	1f02	MOVF 1Fh,W	
+p16.baseline	2002	MOVF 0,F	
+p16.baseline	2c02	MOVF 0Ch,F	
+p16.baseline	3f02	MOVF 1Fh,F	
+p16.baseline	4002	COMF 0,W	
+p16.baseline	4c02	COMF 0Ch,W	
+p16.baseline	5f02	COMF 1Fh,W	
+p16.baseline	6002	COMF 0,F	
+p16.baseline	6c02	COMF 0Ch,F	
+p16.baseline	7f02	COMF 1Fh,F	
+p16.baseline	8002	INCF 0,W	
+p16.baseline	8c02	INCF 0Ch,W	
+p16.baseline	9f02	INCF 1Fh,W	
+p16.baseline	a002	INCF 0,F	
+p16.baseline	ac02	INCF 0Ch,F	
+p16.baseline	bf02	INCF 1Fh,F	
+p16.baseline	c002	DECFSZ 0,W	branch:70
+p16.baseline	cc02	DECFSZ 0Ch,W	branch:71
+p16.baseline	df02	DECFSZ 1Fh,W	branch:72
+p16.baseline	e002	DECFSZ 0,F	branch:73
+p16.baseline	ec02	DECFSZ 0Ch,F	branch:74
+p16.baseline	ff02	DECFSZ 1Fh,F	branch:75
+p16.baseline	0003	RRF 0,W	
+p16.baseline	0c03	RRF 0Ch,W	
+p16.baseline	1f03	RRF 1Fh,W	
+p16.baseline	2003	RRF 0,F	
+p16.baseline	2c03	RRF 0Ch,F	
+p16.baseline	3f03	RRF 1Fh,F	
+p16.baseline	4003	RLF 0,W	
+p16.baseline	4c03	RLF 0Ch,W	
+p16.baseline	5f03	RLF 1Fh,W	
+p16.baseline	6003	RLF 0,F	
+p16.baseline	6c03	RLF 0Ch,F	
+p16.baseline	7f03	RLF 1Fh,F	
+p16.baseline	8003	SWAPF 0,W	
+p16.baseline	8c03	SWAPF 0Ch,W	
+p16.baseline	9f03	SWAPF 1Fh,W	
+p16.baseline	a003	SWAPF 0,F	
+p16.baseline	ac03	SWAPF 0Ch,F	
+p16.baseline	bf03	SWAPF 1Fh,F	
+p16.baseline	c003	INCFSZ 0,W	branch:94
+p16.baseline	cc03	INCFSZ 0Ch,W	branch:95
+p16.baseline	df03	INCFSZ 1Fh,W	branch:96
+p16.baseline	e003	INCFSZ 0,F	branch:97
+p16.baseline	ec03	INCFSZ 0Ch,F	branch:98
+p16.baseline	ff03	INCFSZ 1Fh,F	branch:99
+p16.baseline	0004	BCF 0,0	
+p16.baseline	0c04	BCF 0Ch,0	
+p16.baseline	1f04	BCF 1Fh,0	
+p16.baseline	0004	BCF 0,0	
+p16.baseline	6004	BCF 0,3	
+p16.baseline	e004	BCF 0,7	
+p16.baseline	0005	BSF 0,0	
+p16.baseline	0c05	BSF 0Ch,0	
+p16.baseline	1f05	BSF 1Fh,0	
+p16.baseline	0005	BSF 0,0	
+p16.baseline	6005	BSF 0,3	
+p16.baseline	e005	BSF 0,7	
+p16.baseline	0006	BTFSC 0,0	branch:112
+p16.baseline	0c06	BTFSC 0Ch,0	branch:113
+p16.baseline	1f06	BTFSC 1Fh,0	branch:114
+p16.baseline	0006	BTFSC 0,0	branch:115
+p16.baseline	6006	BTFSC 0,3	branch:116
+p16.baseline	e006	BTFSC 0,7	branch:117
+p16.baseline	0007	BTFSS 0,0	branch:118
+p16.baseline	0c07	BTFSS 0Ch,0	branch:119
+p16.baseline	1f07	BTFSS 1Fh,0	branch:120
+p16.baseline	0007	BTFSS 0,0	branch:121
+p16.baseline	6007	BTFSS 0,3	branch:122
+p16.baseline	e007	BTFSS 0,7	branch:123
+p16.baseline	0008	RETLW 0	
+p16.baseline	9a08	RETLW 9Ah	
+p16.baseline	ff08	RETLW 0FFh	
+p16.baseline	0009	CALL 0 ;STATUS	call:0
+p16.baseline	9a09	CALL 9Ah ;STATUS	call:154
+p16.baseline	ff09	CALL 0FFh ;STATUS	call:255
+p16.baseline	000c	MOVLW 0	
+p16.baseline	9a0c	MOVLW 9Ah	
+p16.baseline	ff0c	MOVLW 0FFh	
+p16.baseline	000d	IORLW 0	
+p16.baseline	9a0d	IORLW 9Ah	
+p16.baseline	ff0d	IORLW 0FFh	
+p16.baseline	000e	ANDLW 0	
+p16.baseline	9a0e	ANDLW 9Ah	
+p16.baseline	ff0e	ANDLW 0FFh	
+p16.baseline	000f	XORLW 0	
+p16.baseline	9a0f	XORLW 9Ah	
+p16.baseline	ff0f	XORLW 0FFh	
+p16.baseline	000a	GOTO 0 ;STATUS	jump:0
+p16.baseline	450b	GOTO 145h ;STATUS	jump:325
+p16.baseline	ff0b	GOTO 1FFh ;STATUS	jump:511
+p16.baseline	1000	MOVLB 0	
+p16.baseline	1300	MOVLB 3	
+p16.baseline	1700	MOVLB 7	
+p16.baseline	1e00	RETURN	
+p16.baseline	1f00	RETFIE	
+p16.baseline	0100	?	
+p16.baseline	0800	?	
+p16.baseline	1800	?	
+p16.baseline	1d00	?	
+p16.baseline	4100	?	
+p16.baseline	5f00	?	
+p16.baseline	0010	?	
+p16.baseline	0020	?	
+p16.baseline	ffff	?	
+p16.enhanced	0000	NOP	
+p16.enhanced	0800	RETURN	
+p16.enhanced	0900	RETFIE	
+p16.enhanced	6200	OPTION	
+p16.enhanced	6300	SLEEP	
+p16.enhanced	6400	CLRWDT	
+p16.enhanced	6500	TRIS 5	
+p16.enhanced	6600	TRIS 6	
+p16.enhanced	6700	TRIS 7	
+p16.enhanced	0001	CLRW	
+p16.enhanced	0301	CLRW	
+p16.enhanced	8000	MOVWF 0	
+p16.enhanced	c500	MOVWF 45h	
+p16.enhanced	ff00	MOVWF 7Fh	
+p16.enhanced	8001	CLRF 0	
+p16.enhanced	c501	CLRF 45h	
+p16.enhanced	ff01	CLRF 7Fh	
+p16.enhanced	0002	SUBWF 0,W	
+p16.enhanced	4502	SUBWF 45h,W	
+p16.enhanced	7f02	SUBWF 7Fh,W	
+p16.enhanced	8002	SUBWF 0,F	
+p16.enhanced	c502	SUBWF 45h,F	
+p16.enhanced	ff02	SUBWF 7Fh,F	
+p16.enhanced	0003	DECF 0,W	
+p16.enhanced	4503	DECF 45h,W	
+p16.enhanced	7f03	DECF 7Fh,W	
+p16.enhanced	8003	DECF 0,F	
+p16.enhanced	c503	DECF 45h,F	
+p16.enhanced	ff03	DECF 7Fh,F	
+p16.enhanced	0004	IORWF 0,W	
+p16.enhanced	4504	IORWF 45h,W	
+p16.enhanced	7f04	IORWF 7Fh,W	
+p16.enhanced	8004	IORWF 0,F	
+p16.enhanced	c504	IORWF 45h,F	
+p16.enhanced	ff04	IORWF 7Fh,F	
+p16.enhanced	0005	ANDWF 0,W	
+p16.enhanced	4505	ANDWF 45h,W	
+p16.enhanced	7f05	ANDWF 7Fh,W	
+p16.enhanced	8005	ANDWF 0,F	
+p16.enhanced	c505	ANDWF 45h,F	
+p16.enhanced	ff05	ANDWF 7Fh,F	
+p16.enhanced	0006	XORWF 0,W	
+p16.enhanced	4506	XORWF 45h,W	
+p16.enhanced	7f06	XORWF 7Fh,W	
+p16.enhanced	8006	XORWF 0,F	
+p16.enhanced	c506	XORWF 45h,F	
+p16.enhanced	ff06	XORWF 7Fh,F	
+p16.enhanced	0007	ADDWF 0,W	
+p16.enhanced	4507	ADDWF 45h,W	
+p16.enhanced	7f07	ADDWF 7Fh,W	
+p16.enhanced	8007	ADDWF 0,F	
+p16.enhanced	c507	ADDWF 45h,F	
+p16.enhanced	ff07	ADDWF 7Fh,F	
+p16.enhanced	0008	MOVF 0,W	
+p16.enhanced	4508	MOVF 45h,W	
+p16.enhanced	7f08	MOVF 7Fh,W	
+p16.enhanced	8008	MOVF 0,F	
+p16.enhanced	c508	MOVF 45h,F	
+p16.enhanced	ff08	MOVF 7Fh,F	
+p16.enhanced	0009	COMF 0,W	
+p16.enhanced	4509	COMF 45h,W	
+p16.enhanced	7f09	COMF 7Fh,W	
+p16.enhanced	8009	COMF 0,F	
+p16.enhanced	c509	COMF 45h,F	
+p16.enhanced	ff09	COMF 7Fh,F	
+p16.enhanced	000a	INCF 0,W	
+p16.enhanced	450a	INCF 45h,W	
+p16.enhanced	7f0a	INCF 7Fh,W	
+p16.enhanced	800a	INCF 0,F	
+p16.enhanced	c50a	INCF 45h,F	
+p16.enhanced	ff0a	INCF 7Fh,F	
+p16.enhanced	000b	DECFSZ 0,W	branch:73
+p16.enhanced	450b	DECFSZ 45h,W	branch:74
+p16.enhanced	7f0b	DECFSZ 7Fh,W	branch:75
+p16.enhanced	800b	DECFSZ 0,F	branch:76
+p16.enhanced	c50b	DECFSZ 45h,F	branch:77
+p16.enhanced	ff0b	DECFSZ 7Fh,F	branch:78
+p16.enhanced	000c	RRF 0,W	
+p16.enhanced	450c	RRF 45h,W	
+p16.enhanced	7f0c	RRF 7Fh,W	
+p16.enhanced	800c	RRF 0,F	
+p16.enhanced	c50c	RRF 45h,F	
+p16.enhanced	ff0c	RRF 7Fh,F	
+p16.enhanced	000d	RLF 0,W	
+p16.enhanced	450d	RLF 45h,W	
+p16.enhanced	7f0d	RLF 7Fh,W	
+p16.enhanced	800d	RLF 0,F	
+p16.enhanced	c50d	RLF 45h,F	
+p16.enhanced	ff0d	RLF 7Fh,F	
+p16.enhanced	000e	SWAPF 0,W	
+p16.enhanced	450e	SWAPF 45h,W	
+p16.enhanced	7f0e	SWAPF 7Fh,W	
+p16.enhanced	800e	SWAPF 0,F	
+p16.enhanced	c50e	SWAPF 45h,F	
+p16.enhanced	ff0e	SWAPF 7Fh,F	
+p16.enhanced	000f	INCFSZ 0,W	branch:97
+p16.enhanced	450f	INCFSZ 45h,W	branch:98
+p16.enhanced	7f0f	INCFSZ 7Fh,W	branch:99
+p16.enhanced	800f	INCFSZ 0,F	branch:100
+p16.enhanced	c50f	INCFSZ 45h,F	branch:101
+p16.enhanced	ff0f	INCFSZ 7Fh,F	branch:102
+p16.enhanced	0010	BCF 0,0	
+p16.enhanced	4510	BCF 45h,0	
+p16.enhanced	7f10	BCF 7Fh,0	
+p16.enhanced	0010	BCF 0,0	
+p16.enhanced	8011	BCF 0,3	
+p16.enhanced	8013	BCF 0,7	
+p16.enhanced	0014	BSF 0,0	
+p16.enhanced	4514	BSF 45h,0	
+p16.enhanced	7f14	BSF 7Fh,0	
+p16.enhanced	0014	BSF 0,0	
+p16.enhanced	8015	BSF 0,3	
+p16.enhanced	8017	BSF 0,7	
+p16.enhanced	0018	BTFSC 0,0	branch:115
+p16.enhanced	4518	BTFSC 45h,0	branch:116
+p16.enhanced	7f18	BTFSC 7Fh,0	branch:117
+p16.enhanced	0018	BTFSC 0,0	branch:118
+p16.enhanced	8019	BTFSC 0,3	branch:119
+p16.enhanced	801b	BTFSC 0,7	branch:120
+p16.enhanced	001c	BTFSS 0,0	branch:121
+p16.enhanced	451c	BTFSS 45h,0	branch:122
+p16.enhanced	7f1c	BTFSS 7Fh,0	branch:123
+p16.enhanced	001c	BTFSS 0,0	branch:124
+p16.enhanced	801d	BTFSS 0,3	branch:125
+p16.enhanced	801f	BTFSS 0,7	branch:126
+p16.enhanced	0020	CALL 0 ;PCLATH	call:0
+p16.enhanced	2321	CALL 123h ;PCLATH	call:291
+p16.enhanced	ff27	CALL 7FFh ;PCLATH	call:2047
+p16.enhanced	0028	GOTO 0 ;PCLATH	jump:0
+p16.enhanced	2329	GOTO 123h ;PCLATH	jump:291
+p16.enhanced	ff2f	GOTO 7FFh ;PCLATH	jump:2047
+p16.enhanced	0100	RESET	
+p16.enhanced	0a00	CALLW	
+p16.enhanced	0b00	BRW	
+p16.enhanced	1000	MOVIW ++FSR0	
+p16.enhanced	1100	MOVIW --FSR0	
+p16.enhanced	1200	MOVIW FSR0++	
+p16.enhanced	1300	MOVIW FSR0--	
+p16.enhanced	1400	MOVIW ++FSR1	
+p16.enhanced	1500	MOVIW --FSR1	
+p16.enhanced	1600	MOVIW FSR1++	
+p16.enhanced	1700	MOVIW FSR1--	
+p16.enhanced	1800	MOVWI ++FSR0	
+p16.enhanced	1900	MOVWI --FSR0	
+p16.enhanced	1a00	MOVWI FSR0++	
+p16.enhanced	1b00	MOVWI FSR0--	
+p16.enhanced	1c00	MOVWI ++FSR1	
+p16.enhanced	1d00	MOVWI --FSR1	
+p16.enhanced	1e00	MOVWI FSR1++	
+p16.enhanced	1f00	MOVWI FSR1--	
+p16.enhanced	2000	MOVLB 0	
+p16.enhanced	2a00	MOVLB 0Ah	
+p16.enhanced	3f00	MOVLB 1Fh	
+p16.enhanced	4001	MOVLB 0	
+p16.enhanced	6501	MOVLB 25h	
+p16.enhanced	7f01	MOVLB 3Fh	
+p16.enhanced	0030	MOVLW 0	
+p16.enhanced	9a30	MOVLW 9Ah	
+p16.enhanced	ff30	MOVLW 0FFh	
+p16.enhanced	0034	RETLW 0	
+p16.enhanced	9a34	RETLW 9Ah	
+p16.enhanced	ff34	RETLW 0FFh	
+p16.enhanced	0038	IORLW 0	
+p16.enhanced	9a38	IORLW 9Ah	
+p16.enhanced	ff38	IORLW 0FFh	
+p16.enhanced	0039	ANDLW 0	
+p16.enhanced	9a39	ANDLW 9Ah	
+p16.enhanced	ff39	ANDLW 0FFh	
+p16.enhanced	003a	XORLW 0	
+p16.enhanced	9a3a	XORLW 9Ah	
+p16.enhanced	ff3a	XORLW 0FFh	
+p16.enhanced	003c	SUBLW 0	
+p16.enhanced	9a3c	SUBLW 9Ah	
+p16.enhanced	ff3c	SUBLW 0FFh	
+p16.enhanced	003e	ADDLW 0	
+p16.enhanced	9a3e	ADDLW 9Ah	
+p16.enhanced	ff3e	ADDLW 0FFh	
+p16.enhanced	0035	LSLF 0,W	
+p16.enhanced	4535	LSLF 45h,W	
+p16.enhanced	7f35	LSLF 7Fh,W	
+p16.enhanced	8035	LSLF 0,F	
+p16.enhanced	c535	LSLF 45h,F	
+p16.enhanced	ff35	LSLF 7Fh,F	
+p16.enhanced	0036	LSRF 0,W	
+p16.enhanced	4536	LSRF 45h,W	
+p16.enhanced	7f36	LSRF 7Fh,W	
+p16.enhanced	8036	LSRF 0,F	
+p16.enhanced	c536	LSRF 45h,F	
+p16.enhanced	ff36	LSRF 7Fh,F	
+p16.enhanced	0037	ASRF 0,W	
+p16.enhanced	4537	ASRF 45h,W	
+p16.enhanced	7f37	ASRF 7Fh,W	
+p16.enhanced	8037	ASRF 0,F	
+p16.enhanced	c537	ASRF 45h,F	
+p16.enhanced	ff37	ASRF 7Fh,F	
+p16.enhanced	003b	SUBWFB 0,W	
+p16.enhanced	453b	SUBWFB 45h,W	
+p16.enhanced	7f3b	SUBWFB 7Fh,W	
+p16.enhanced	803b	SUBWFB 0,F	
+p16.enhanced	c53b	SUBWFB 45h,F	
+p16.enhanced	ff3b	SUBWFB 7Fh,F	
+p16.enhanced	003d	ADDWFC 0,W	
+p16.enhanced	453d	ADDWFC 45h,W	
+p16.enhanced	7f3d	ADDWFC 7Fh,W	
+p16.enhanced	803d	ADDWFC 0,F	
+p16.enhanced	c53d	ADDWFC 45h,F	
+p16.enhanced	ff3d	ADDWFC 7Fh,F	
+p16.enhanced	0031	ADDFSR FSR0,0	
+p16.enhanced	2531	ADDFSR FSR0,-1Bh	
+p16.enhanced	3f31	ADDFSR FSR0,-1	
+p16.enhanced	4031	ADDFSR FSR1,0	
+p16.enhanced	6531	ADDFSR FSR1,-1Bh	
+p16.enhanced	7f31	ADDFSR FSR1,-1	
+p16.enhanced	8031	MOVLP 0	
+p16.enhanced	c531	MOVLP 45h	
+p16.enhanced	ff31	MOVLP 7Fh	
+p16.enhanced	0032	BRA 0D9h	jump:217
+p16.enhanced	ff32	BRA 1D9h	jump:473
+p16.enhanced	0033	BRA 7FDBh	jump:32731
+p16.enhanced	ff33	BRA 0DBh	jump:219
+p16.enhanced	4532	BRA 122h	jump:290
+p16.enhanced	003f	MOVIW 0[FSR0]	
+p16.enhanced	253f	MOVIW -1Bh[FSR0]	
+p16.enhanced	3f3f	MOVIW -1[FSR0]	
+p16.enhanced	403f	MOVIW 0[FSR1]	
+p16.enhanced	653f	MOVIW -1Bh[FSR1]	
+p16.enhanced	7f3f	MOVIW -1[FSR1]	
+p16.enhanced	803f	MOVWI 0[FSR0]	
+p16.enhanced	a53f	MOVWI -1Bh[FSR0]	
+p16.enhanced	bf3f	MOVWI -1[FSR0]	
+p16.enhanced	c03f	MOVWI 0[FSR1]	
+p16.enhanced	e53f	MOVWI -1Bh[FSR1]	
+p16.enhanced	ff3f	MOVWI -1[FSR1]	
+p16.enhanced	0200	?	
+p16.enhanced	0700	?	
+p16.enhanced	0c00	?	
+p16.enhanced	0f00	?	
+p16.enhanced	4000	?	
+p16.enhanced	6000	?	
+p16.enhanced	6100	?	
+p16.enhanced	6800	?	
+p16.enhanced	7f00	?	
+p16.enhanced	0401	?	
+p16.enhanced	3f01	?	
+p16.enhanced	0040	?	
+p16.enhanced	0080	?	
+p16.enhanced	ffff	?	
+p18.standard	0000	NOP	
+p18.standard	0300	SLEEP	
+p18.standard	0400	CLRWDT	
+p18.standard	0500	PUSH	
+p18.standard	0600	POP	
+p18.standard	0700	DAW	
+p18.standard	0800	TBLRD*	
+p18.standard	0900	TBLRD*+	
+p18.standard	0a00	TBLRD*-	
+p18.standard	0b00	TBLRD+*	
+p18.standard	0c00	TBLWT*	
+p18.standard	0d00	TBLWT*+	
+p18.standard	0e00	TBLWT*-	
+p18.standard	0f00	TBLWT+*	
+p18.standard	1000	RETFIE	
+p18.standard	1100	RETFIE FAST	
+p18.standard	1200	RETURN	
+p18.standard	1300	RETURN FAST	
+p18.standard	ff00	RESET	
+p18.standard	0001	MOVLB 0	
+p18.standard	0a01	MOVLB 0Ah	
+p18.standard	0f01	MOVLB 0Fh	
+p18.standard	0002	MULWF 0,ACCESS	
+p18.standard	9a02	MULWF 9Ah,ACCESS	
+p18.standard	ff02	MULWF 0FFh,ACCESS	
+p18.standard	0003	MULWF 0,BANKED	
+p18.standard	9a03	MULWF 9Ah,BANKED	
+p18.standard	ff03	MULWF 0FFh,BANKED	
+p18.standard	5f02	MULWF 5Fh,ACCESS	
+p18.standard	6002	MULWF 60h,ACCESS	
+p18.standard	0004	DECF 0,W,ACCESS	
+p18.standard	9a04	DECF 9Ah,W,ACCESS	
+p18.standard	ff04	DECF 0FFh,W,ACCESS	
+p18.standard	0005	DECF 0,W,BANKED	
+p18.standard	9a05	DECF 9Ah,W,BANKED	
+p18.standard	ff05	DECF 0FFh,W,BANKED	
+p18.standard	0006	DECF 0,F,ACCESS	
+p18.standard	9a06	DECF 9Ah,F,ACCESS	
+p18.standard	ff06	DECF 0FFh,F,ACCESS	
+p18.standard	0007	DECF 0,F,BANKED	
+p18.standard	9a07	DECF 9Ah,F,BANKED	
+p18.standard	ff07	DECF 0FFh,F,BANKED	
+p18.standard	5f04	DECF 5Fh,W,ACCESS	
+p18.standard	6004	DECF 60h,W,ACCESS	
+p18.standard	0010	IORWF 0,W,ACCESS	
+p18.standard	9a10	IORWF 9Ah,W,ACCESS	
+p18.standard	ff10	IORWF 0FFh,W,ACCESS	
+p18.standard	0011	IORWF 0,W,BANKED	
+p18.standard	9a11	IORWF 9Ah,W,BANKED	
+p18.standard	ff11	IORWF 0FFh,W,BANKED	
+p18.standard	0012	IORWF 0,F,ACCESS	
+p18.standard	9a12	IORWF 9Ah,F,ACCESS	
+p18.standard	ff12	IORWF 0FFh,F,ACCESS	
+p18.standard	0013	IORWF 0,F,BANKED	
+p18.standard	9a13	IORWF 9Ah,F,BANKED	
+p18.standard	ff13	IORWF 0FFh,F,BANKED	
+p18.standard	5f10	IORWF 5Fh,W,ACCESS	
+p18.standard	6010	IORWF 60h,W,ACCESS	
+p18.standard	0014	ANDWF 0,W,ACCESS	
+p18.standard	9a14	ANDWF 9Ah,W,ACCESS	
+p18.standard	ff14	ANDWF 0FFh,W,ACCESS	
+p18.standard	0015	ANDWF 0,W,BANKED	
+p18.standard	9a15	ANDWF 9Ah,W,BANKED	
+p18.standard	ff15	ANDWF 0FFh,W,BANKED	
+p18.standard	0016	ANDWF 0,F,ACCESS	
+p18.standard	9a16	ANDWF 9Ah,F,ACCESS	
+p18.standard	ff16	ANDWF 0FFh,F,ACCESS	
+p18.standard	0017	ANDWF 0,F,BANKED	
+p18.standard	9a17	ANDWF 9Ah,F,BANKED	
+p18.standard	ff17	ANDWF 0FFh,F,BANKED	
+p18.standard	5f14	ANDWF 5Fh,W,ACCESS	
+p18.standard	6014	ANDWF 60h,W,ACCESS	
+p18.standard	0018	XORWF 0,W,ACCESS	
+p18.standard	9a18	XORWF 9Ah,W,ACCESS	
+p18.standard	ff18	XORWF 0FFh,W,ACCESS	
+p18.standard	0019	XORWF 0,W,BANKED	
+p18.standard	9a19	XORWF 9Ah,W,BANKED	
+p18.standard	ff19	XORWF 0FFh,W,BANKED	
+p18.standard	001a	XORWF 0,F,ACCESS	
+p18.standard	9a1a	XORWF 9Ah,F,ACCESS	
+p18.standard	ff1a	XORWF 0FFh,F,ACCESS	
+p18.standard	001b	XORWF 0,F,BANKED	
+p18.standard	9a1b	XORWF 9Ah,F,BANKED	
+p18.standard	ff1b	XORWF 0FFh,F,BANKED	
+p18.standard	5f18	XORWF 5Fh,W,ACCESS	
+p18.standard	6018	XORWF 60h,W,ACCESS	
+p18.standard	001c	COMF 0,W,ACCESS	
+p18.standard	9a1c	COMF 9Ah,W,ACCESS	
+p18.standard	ff1c	COMF 0FFh,W,ACCESS	
+p18.standard	001d	COMF 0,W,BANKED	
+p18.standard	9a1d	COMF 9Ah,W,BANKED	
+p18.standard	ff1d	COMF 0FFh,W,BANKED	
+p18.standard	001e	COMF 0,F,ACCESS	
+p18.standard	9a1e	COMF 9Ah,F,ACCESS	
+p18.standard	ff1e	COMF 0FFh,F,ACCESS	
+p18.standard	001f	COMF 0,F,BANKED	
+p18.standard	9a1f	COMF 9Ah,F,BANKED	
+p18.standard	ff1f	COMF 0FFh,F,BANKED	
+p18.standard	5f1c	COMF 5Fh,W,ACCESS	
+p18.standard	601c	COMF 60h,W,ACCESS	
+p18.standard	0020	ADDWFC 0,W,ACCESS	
+p18.standard	9a20	ADDWFC 9Ah,W,ACCESS	
+p18.standard	ff20	ADDWFC 0FFh,W,ACCESS	
+p18.standard	0021	ADDWFC 0,W,BANKED	
+p18.standard	9a21	ADDWFC 9Ah,W,BANKED	
+p18.standard	ff21	ADDWFC 0FFh,W,BANKED	
+p18.standard	0022	ADDWFC 0,F,ACCESS	
+p18.standard	9a22	ADDWFC 9Ah,F,ACCESS	
+p18.standard	ff22	ADDWFC 0FFh,F,ACCESS	
+p18.standard	0023	ADDWFC 0,F,BANKED	
+p18.standard	9a23	ADDWFC 9Ah,F,BANKED	
+p18.standard	ff23	ADDWFC 0FFh,F,BANKED	
+p18.standard	5f20	ADDWFC 5Fh,W,ACCESS	
+p18.standard	6020	ADDWFC 60h,W,ACCESS	
+p18.standard	0024	ADDWF 0,W,ACCESS	
+p18.standard	9a24	ADDWF 9Ah,W,ACCESS	
+p18.standard	ff24	ADDWF 0FFh,W,ACCESS	
+p18.standard	0025	ADDWF 0,W,BANKED	
+p18.standard	9a25	ADDWF 9Ah,W,BANKED	
+p18.standard	ff25	ADDWF 0FFh,W,BANKED	
+p18.standard	0026	ADDWF 0,F,ACCESS	
+p18.standard	9a26	ADDWF 9Ah,F,ACCESS	
+p18.standard	ff26	ADDWF 0FFh,F,ACCESS	
+p18.standard	0027	ADDWF 0,F,BANKED	
+p18.standard	9a27	ADDWF 9Ah,F,BANKED	
+p18.standard	ff27	ADDWF 0FFh,F,BANKED	
+p18.standard	5f24	ADDWF 5Fh,W,ACCESS	
+p18.standard	6024	ADDWF 60h,W,ACCESS	
+p18.standard	0028	INCF 0,W,ACCESS	
+p18.standard	9a28	INCF 9Ah,W,ACCESS	
+p18.standard	ff28	INCF 0FFh,W,ACCESS	
+p18.standard	0029	INCF 0,W,BANKED	
+p18.standard	9a29	INCF 9Ah,W,BANKED	
+p18.standard	ff29	INCF 0FFh,W,BANKED	
+p18.standard	002a	INCF 0,F,ACCESS	
+p18.standard	9a2a	INCF 9Ah,F,ACCESS	
+p18.standard	ff2a	INCF 0FFh,F,ACCESS	
+p18.standard	002b	INCF 0,F,BANKED	
+p18.standard	9a2b	INCF 9Ah,F,BANKED	
+p18.standard	ff2b	INCF 0FFh,F,BANKED	
+p18.standard	5f28	INCF 5Fh,W,ACCESS	
+p18.standard	6028	INCF 60h,W,ACCESS	
+p18.standard	002c	DECFSZ 0,W,ACCESS	branch:144
+p18.standard	9a2c	DECFSZ 9Ah,W,ACCESS	branch:145
+p18.standard	ff2c	DECFSZ 0FFh,W,ACCESS	branch:146
+p18.standard	002d	DECFSZ 0,W,BANKED	branch:147
+p18.standard	9a2d	DECFSZ 9Ah,W,BANKED	branch:148
+p18.standard	ff2d	DECFSZ 0FFh,W,BANKED	branch:149
+p18.standard	002e	DECFSZ 0,F,ACCESS	branch:150
+p18.standard	9a2e	DECFSZ 9Ah,F,ACCESS	branch:151
+p18.standard	ff2e	DECFSZ 0FFh,F,ACCESS	branch:152
+p18.standard	002f	DECFSZ 0,F,BANKED	branch:153
+p18.standard	9a2f	DECFSZ 9Ah,F,BANKED	branch:154
+p18.standard	ff2f	DECFSZ 0FFh,F,BANKED	branch:155
+p18.standard	5f2c	DECFSZ 5Fh,W,ACCESS	branch:156
+p18.standard	602c	DECFSZ 60h,W,ACCESS	branch:157
+p18.standard	0030	RRCF 0,W,ACCESS	
+p18.standard	9a30	RRCF 9Ah,W,ACCESS	
+p18.standard	ff30	RRCF 0FFh,W,ACCESS	
+p18.standard	0031	RRCF 0,W,BANKED	
+p18.standard	9a31	RRCF 9Ah,W,BANKED	
+p18.standard	ff31	RRCF 0FFh,W,BANKED	
+p18.standard	0032	RRCF 0,F,ACCESS	
+p18.standard	9a32	RRCF 9Ah,F,ACCESS	
+p18.standard	ff32	RRCF 0FFh,F,ACCESS	
+p18.standard	0033	RRCF 0,F,BANKED	
+p18.standard	9a33	RRCF 9Ah,F,BANKED	
+p18.standard	ff33	RRCF 0FFh,F,BANKED	
+p18.standard	5f30	RRCF 5Fh,W,ACCESS	
+p18.standard	6030	RRCF 60h,W,ACCESS	
+p18.standard	0034	RLCF 0,W,ACCESS	
+p18.standard	9a34	RLCF 9Ah,W,ACCESS	
+p18.standard	ff34	RLCF 0FFh,W,ACCESS	
+p18.standard	0035	RLCF 0,W,BANKED	
+p18.standard	9a35	RLCF 9Ah,W,BANKED	
+p18.standard	ff35	RLCF 0FFh,W,BANKED	
+p18.standard	0036	RLCF 0,F,ACCESS	
+p18.standard	9a36	RLCF 9Ah,F,ACCESS	
+p18.standard	ff36	RLCF 0FFh,F,ACCESS	
+p18.standard	0037	RLCF 0,F,BANKED	
+p18.standard	9a37	RLCF 9Ah,F,BANKED	
+p18.standard	ff37	RLCF 0FFh,F,BANKED	
+p18.standard	5f34	RLCF 5Fh,W,ACCESS	
+p18.standard	6034	RLCF 60h,W,ACCESS	
+p18.standard	0038	SWAPF 0,W,ACCESS	
+p18.standard	9a38	SWAPF 9Ah,W,ACCESS	
+p18.standard	ff38	SWAPF 0FFh,W,ACCESS	
+p18.standard	0039	SWAPF 0,W,BANKED	
+p18.standard	9a39	SWAPF 9Ah,W,BANKED	
+p18.standard	ff39	SWAPF 0FFh,W,BANKED	
+p18.standard	003a	SWAPF 0,F,ACCESS	
+p18.standard	9a3a	SWAPF 9Ah,F,ACCESS	
+p18.standard	ff3a	SWAPF 0FFh,F,ACCESS	
+p18.standard	003b	SWAPF 0,F,BANKED	
+p18.standard	9a3b	SWAPF 9Ah,F,BANKED	
+p18.standard	ff3b	SWAPF 0FFh,F,BANKED	
+p18.standard	5f38	SWAPF 5Fh,W,ACCESS	
+p18.standard	6038	SWAPF 60h,W,ACCESS	
+p18.standard	003c	INCFSZ 0,W,ACCESS	branch:200
+p18.standard	9a3c	INCFSZ 9Ah,W,ACCESS	branch:201
+p18.standard	ff3c	INCFSZ 0FFh,W,ACCESS	branch:202
+p18.standard	003d	INCFSZ 0,W,BANKED	branch:203
+p18.standard	9a3d	INCFSZ 9Ah,W,BANKED	branch:204
+p18.standard	ff3d	INCFSZ 0FFh,W,BANKED	branch:205
+p18.standard	003e	INCFSZ 0,F,ACCESS	branch:206
+p18.standard	9a3e	INCFSZ 9Ah,F,ACCESS	branch:207
+p18.standard	ff3e	INCFSZ 0FFh,F,ACCESS	branch:208
+p18.standard	003f	INCFSZ 0,F,BANKED	branch:209
+p18.standard	9a3f	INCFSZ 9Ah,F,BANKED	branch:210
+p18.standard	ff3f	INCFSZ 0FFh,F,BANKED	branch:211
+p18.standard	5f3c	INCFSZ 5Fh,W,ACCESS	branch:212
+p18.standard	603c	INCFSZ 60h,W,ACCESS	branch:213
+p18.standard	0040	RRNCF 0,W,ACCESS	
+p18.standard	9a40	RRNCF 9Ah,W,ACCESS	
+p18.standard	ff40	RRNCF 0FFh,W,ACCESS	
+p18.standard	0041	RRNCF 0,W,BANKED	
+p18.standard	9a41	RRNCF 9Ah,W,BANKED	
+p18.standard	ff41	RRNCF 0FFh,W,BANKED	
+p18.standard	0042	RRNCF 0,F,ACCESS	
+p18.standard	9a42	RRNCF 9Ah,F,ACCESS	
+p18.standard	ff42	RRNCF 0FFh,F,ACCESS	
+p18.standard	0043	RRNCF 0,F,BANKED	
+p18.standard	9a43	RRNCF 9Ah,F,BANKED	
+p18.standard	ff43	RRNCF 0FFh,F,BANKED	
+p18.standard	5f40	RRNCF 5Fh,W,ACCESS	
+p18.standard	6040	RRNCF 60h,W,ACCESS	
+p18.standard	0044	RLNCF 0,W,ACCESS	
+p18.standard	9a44	RLNCF 9Ah,W,ACCESS	
+p18.standard	ff44	RLNCF 0FFh,W,ACCESS	
+p18.standard	0045	RLNCF 0,W,BANKED	
+p18.standard	9a45	RLNCF 9Ah,W,BANKED	
+p18.standard	ff45	RLNCF 0FFh,W,BANKED	
+p18.standard	0046	RLNCF 0,F,ACCESS	
+p18.standard	9a46	RLNCF 9Ah,F,ACCESS	
+p18.standard	ff46	RLNCF 0FFh,F,ACCESS	
+p18.standard	0047	RLNCF 0,F,BANKED	
+p18.standard	9a47	RLNCF 9Ah,F,BANKED	
+p18.standard	ff47	RLNCF 0FFh,F,BANKED	
+p18.standard	5f44	RLNCF 5Fh,W,ACCESS	
+p18.standard	6044	RLNCF 60h,W,ACCESS	
+p18.standard	0048	INFSNZ 0,W,ACCESS	branch:242
+p18.standard	9a48	INFSNZ 9Ah,W,ACCESS	branch:243
+p18.standard	ff48	INFSNZ 0FFh,W,ACCESS	branch:244
+p18.standard	0049	INFSNZ 0,W,BANKED	branch:245
+p18.standard	9a49	INFSNZ 9Ah,W,BANKED	branch:246
+p18.standard	ff49	INFSNZ 0FFh,W,BANKED	branch:247
+p18.standard	004a	INFSNZ 0,F,ACCESS	branch:248
+p18.standard	9a4a	INFSNZ 9Ah,F,ACCESS	branch:249
+p18.standard	ff4a	INFSNZ 0FFh,F,ACCESS	branch:250
+p18.standard	004b	INFSNZ 0,F,BANKED	branch:251
+p18.standard	9a4b	INFSNZ 9Ah,F,BANKED	branch:252
+p18.standard	ff4b	INFSNZ 0FFh,F,BANKED	branch:253
+p18.standard	5f48	INFSNZ 5Fh,W,ACCESS	branch:254
+p18.standard	6048	INFSNZ 60h,W,ACCESS	branch:255
+p18.standard	004c	DCFSNZ 0,W,ACCESS	branch:256
+p18.standard	9a4c	DCFSNZ 9Ah,W,ACCESS	branch:257
+p18.standard	ff4c	DCFSNZ 0FFh,W,ACCESS	branch:258
+p18.standard	004d	DCFSNZ 0,W,BANKED	branch:259
+p18.standard	9a4d	DCFSNZ 9Ah,W,BANKED	branch:260
+p18.standard	ff4d	DCFSNZ 0FFh,W,BANKED	branch:261
+p18.standard	004e	DCFSNZ 0,F,ACCESS	branch:262
+p18.standard	9a4e	DCFSNZ 9Ah,F,ACCESS	branch:263
+p18.standard	ff4e	DCFSNZ 0FFh,F,ACCESS	branch:264
+p18.standard	004f	DCFSNZ 0,F,BANKED	branch:265
+p18.standard	9a4f	DCFSNZ 9Ah,F,BANKED	branch:266
+p18.standard	ff4f	DCFSNZ 0FFh,F,BANKED	branch:267
+p18.standard	5f4c	DCFSNZ 5Fh,W,ACCESS	branch:268
+p18.standard	604c	DCFSNZ 60h,W,ACCESS	branch:269
+p18.standard	0050	MOVF 0,W,ACCESS	
+p18.standard	9a50	MOVF 9Ah,W,ACCESS	
+p18.standard	ff50	MOVF 0FFh,W,ACCESS	
+p18.standard	0051	MOVF 0,W,BANKED	
+p18.standard	9a51	MOVF 9Ah,W,BANKED	
+p18.standard	ff51	MOVF 0FFh,W,BANKED	
+p18.standard	0052	MOVF 0,F,ACCESS	
+p18.standard	9a52	MOVF 9Ah,F,ACCESS	
+p18.standard	ff52	MOVF 0FFh,F,ACCESS	
+p18.standard	0053	MOVF 0,F,BANKED	
+p18.standard	9a53	MOVF 9Ah,F,BANKED	
+p18.standard	ff53	MOVF 0FFh,F,BANKED	
+p18.standard	5f50	MOVF 5Fh,W,ACCESS	
+p18.standard	6050	MOVF 60h,W,ACCESS	
+p18.standard	0054	SUBFWB 0,W,ACCESS	
+p18.standard	9a54	SUBFWB 9Ah,W,ACCESS	
+p18.standard	ff54	SUBFWB 0FFh,W,ACCESS	
+p18.standard	0055	SUBFWB 0,W,BANKED	
+p18.standard	9a55	SUBFWB 9Ah,W,BANKED	
+p18.standard	ff55	SUBFWB 0FFh,W,BANKED	
+p18.standard	0056	SUBFWB 0,F,ACCESS	
+p18.standard	9a56	SUBFWB 9Ah,F,ACCESS	
+p18.standard	ff56	SUBFWB 0FFh,F,ACCESS	
+p18.standard	0057	SUBFWB 0,F,BANKED	
+p18.standard	9a57	SUBFWB 9Ah,F,BANKED	
+p18.standard	ff57	SUBFWB 0FFh,F,BANKED	
+p18.standard	5f54	SUBFWB 5Fh,W,ACCESS	
+p18.standard	6054	SUBFWB 60h,W,ACCESS	
+p18.standard	0058	SUBWFB 0,W,ACCESS	
+p18.standard	9a58	SUBWFB 9Ah,W,ACCESS	
+p18.standard	ff58	SUBWFB 0FFh,W,ACCESS	
+p18.standard	0059	SUBWFB 0,W,BANKED	
+p18.standard	9a59	SUBWFB 9Ah,W,BANKED	
+p18.standard	ff59	SUBWFB 0FFh,W,BANKED	
+p18.standard	005a	SUBWFB 0,F,ACCESS	
+p18.standard	9a5a	SUBWFB 9Ah,F,ACCESS	
+p18.standard	ff5a	SUBWFB 0FFh,F,ACCESS	
+p18.standard	005b	SUBWFB 0,F,BANKED	
+p18.standard	9a5b	SUBWFB 9Ah,F,BANKED	
+p18.standard	ff5b	SUBWFB 0FFh,F,BANKED	
+p18.standard	5f58	SUBWFB 5Fh,W,ACCESS	
+p18.standard	6058	SUBWFB 60h,W,ACCESS	
+p18.standard	005c	SUBWF 0,W,ACCESS	
+p18.standard	9a5c	SUBWF 9Ah,W,ACCESS	
+p18.standard	ff5c	SUBWF 0FFh,W,ACCESS	
+p18.standard	005d	SUBWF 0,W,BANKED	
+p18.standard	9a5d	SUBWF 9Ah,W,BANKED	
+p18.standard	ff5d	SUBWF 0FFh,W,BANKED	
+p18.standard	005e	SUBWF 0,F,ACCESS	
+p18.standard	9a5e	SUBWF 9Ah,F,ACCESS	
+p18.standard	ff5e	SUBWF 0FFh,F,ACCESS	
+p18.standard	005f	SUBWF 0,F,BANKED	
+p18.standard	9a5f	SUBWF 9Ah,F,BANKED	
+p18.standard	ff5f	SUBWF 0FFh,F,BANKED	
+p18.standard	5f5c	SUBWF 5Fh,W,ACCESS	
+p18.standard	605c	SUBWF 60h,W,ACCESS	
+p18.standard	0060	CPFSLT 0,ACCESS	branch:326
+p18.standard	9a60	CPFSLT 9Ah,ACCESS	branch:327
+p18.standard	ff60	CPFSLT 0FFh,ACCESS	branch:328
+p18.standard	0061	CPFSLT 0,BANKED	branch:329
+p18.standard	9a61	CPFSLT 9Ah,BANKED	branch:330
+p18.standard	ff61	CPFSLT 0FFh,BANKED	branch:331
+p18.standard	5f60	CPFSLT 5Fh,ACCESS	branch:332
+p18.standard	6060	CPFSLT 60h,ACCESS	branch:333
+p18.standard	0062	CPFSEQ 0,ACCESS	branch:334
+p18.standard	9a62	CPFSEQ 9Ah,ACCESS	branch:335
+p18.standard	ff62	CPFSEQ 0FFh,ACCESS	branch:336
+p18.standard	0063	CPFSEQ 0,BANKED	branch:337
+p18.standard	9a63	CPFSEQ 9Ah,BANKED	branch:338
+p18.standard	ff63	CPFSEQ 0FFh,BANKED	branch:339
+p18.standard	5f62	CPFSEQ 5Fh,ACCESS	branch:340
+p18.standard	6062	CPFSEQ 60h,ACCESS	branch:341
+p18.standard	0064	CPFSGT 0,ACCESS	branch:342
+p18.standard	9a64	CPFSGT 9Ah,ACCESS	branch:343
+p18.standard	ff64	CPFSGT 0FFh,ACCESS	branch:344
+p18.standard	0065	CPFSGT 0,BANKED	branch:345
+p18.standard	9a65	CPFSGT 9Ah,BANKED	branch:346
+p18.standard	ff65	CPFSGT 0FFh,BANKED	branch:347
+p18.standard	5f64	CPFSGT 5Fh,ACCESS	branch:348
+p18.standard	6064	CPFSGT 60h,ACCESS	branch:349
+p18.standard	0066	TSTFSZ 0,ACCESS	branch:350
+p18.standard	9a66	TSTFSZ 9Ah,ACCESS	branch:351
+p18.standard	ff66	TSTFSZ 0FFh,ACCESS	branch:352
+p18.standard	0067	TSTFSZ 0,BANKED	branch:353
+p18.standard	9a67	TSTFSZ 9Ah,BANKED	branch:354
+p18.standard	ff67	TSTFSZ 0FFh,BANKED	branch:355
+p18.standard	5f66	TSTFSZ 5Fh,ACCESS	branch:356
+p18.standard	6066	TSTFSZ 60h,ACCESS	branch:357
+p18.standard	0068	SETF 0,ACCESS	
+p18.standard	9a68	SETF 9Ah,ACCESS	
+p18.standard	ff68	SETF 0FFh,ACCESS	
+p18.standard	0069	SETF 0,BANKED	
+p18.standard	9a69	SETF 9Ah,BANKED	
+p18.standard	ff69	SETF 0FFh,BANKED	
+p18.standard	5f68	SETF 5Fh,ACCESS	
+p18.standard	6068	SETF 60h,ACCESS	
+p18.standard	006a	CLRF 0,ACCESS	
+p18.standard	9a6a	CLRF 9Ah,ACCESS	
+p18.standard	ff6a	CLRF 0FFh,ACCESS	
+p18.standard	006b	CLRF 0,BANKED	
+p18.standard	9a6b	CLRF 9Ah,BANKED	
+p18.standard	ff6b	CLRF 0FFh,BANKED	
+p18.standard	5f6a	CLRF 5Fh,ACCESS	
+p18.standard	606a	CLRF 60h,ACCESS	
+p18.standard	006c	NEGF 0,ACCESS	
+p18.standard	9a6c	NEGF 9Ah,ACCESS	
+p18.standard	ff6c	NEGF 0FFh,ACCESS	
+p18.standard	006d	NEGF 0,BANKED	
+p18.standard	9a6d	NEGF 9Ah,BANKED	
+p18.standard	ff6d	NEGF 0FFh,BANKED	
+p18.standard	5f6c	NEGF 5Fh,ACCESS	
+p18.standard	606c	NEGF 60h,ACCESS	
+p18.standard	006e	MOVWF 0,ACCESS	
+p18.standard	9a6e	MOVWF 9Ah,ACCESS	
+p18.standard	ff6e	MOVWF 0FFh,ACCESS	
+p18.standard	006f	MOVWF 0,BANKED	
+p18.standard	9a6f	MOVWF 9Ah,BANKED	
+p18.standard	ff6f	MOVWF 0FFh,BANKED	
+p18.standard	5f6e	MOVWF 5Fh,ACCESS	
+p18.standard	606e	MOVWF 60h,ACCESS	
+p18.standard	0070	BTG 0,0,ACCESS	
+p18.standard	9a70	BTG 9Ah,0,ACCESS	
+p18.standard	ff70	BTG 0FFh,0,ACCESS	
+p18.standard	0071	BTG 0,0,BANKED	
+p18.standard	9a71	BTG 9Ah,0,BANKED	
+p18.standard	ff71	BTG 0FFh,0,BANKED	
+p18.standard	0070	BTG 0,0,ACCESS	
+p18.standard	0076	BTG 0,3,ACCESS	
+p18.standard	007e	BTG 0,7,ACCESS	
+p18.standard	5f70	BTG 5Fh,0,ACCESS	
+p18.standard	6070	BTG 60h,0,ACCESS	
+p18.standard	0080	BSF 0,0,ACCESS	
+p18.standard	9a80	BSF 9Ah,0,ACCESS	
+p18.standard	ff80	BSF 0FFh,0,ACCESS	
+p18.standard	0081	BSF 0,0,BANKED	
+p18.standard	9a81	BSF 9Ah,0,BANKED	
+p18.standard	ff81	BSF 0FFh,0,BANKED	
+p18.standard	0080	BSF 0,0,ACCESS	
+p18.standard	0086	BSF 0,3,ACCESS	
+p18.standard	008e	BSF 0,7,ACCESS	
+p18.standard	5f80	BSF 5Fh,0,ACCESS	
+p18.standard	6080	BSF 60h,0,ACCESS	
+p18.standard	0090	BCF 0,0,ACCESS	
+p18.standard	9a90	BCF 9Ah,0,ACCESS	
+p18.standard	ff90	BCF 0FFh,0,ACCESS	
+p18.standard	0091	BCF 0,0,BANKED	
+p18.standard	9a91	BCF 9Ah,0,BANKED	
+p18.standard	ff91	BCF 0FFh,0,BANKED	
+p18.standard	0090	BCF 0,0,ACCESS	
+p18.standard	0096	BCF 0,3,ACCESS	
+p18.standard	009e	BCF 0,7,ACCESS	
+p18.standard	5f90	BCF 5Fh,0,ACCESS	
+p18.standard	6090	BCF 60h,0,ACCESS	
+p18.standard	00a0	BTFSS 0,0,ACCESS	branch:423
+p18.standard	9aa0	BTFSS 9Ah,0,ACCESS	branch:424
+p18.standard	ffa0	BTFSS 0FFh,0,ACCESS	branch:425
+p18.standard	00a1	BTFSS 0,0,BANKED	branch:426
+p18.standard	9aa1	BTFSS 9Ah,0,BANKED	branch:427
+p18.standard	ffa1	BTFSS 0FFh,0,BANKED	branch:428
+p18.standard	00a0	BTFSS 0,0,ACCESS	branch:429
+p18.standard	00a6	BTFSS 0,3,ACCESS	branch:430
+p18.standard	00ae	BTFSS 0,7,ACCESS	branch:431
+p18.standard	5fa0	BTFSS 5Fh,0,ACCESS	branch:432
+p18.standard	60a0	BTFSS 60h,0,ACCESS	branch:433
+p18.standard	00b0	BTFSC 0,0,ACCESS	branch:434
+p18.standard	9ab0	BTFSC 9Ah,0,ACCESS	branch:435
+p18.standard	ffb0	BTFSC 0FFh,0,ACCESS	branch:436
+p18.standard	00b1	BTFSC 0,0,BANKED	branch:437
+p18.standard	9ab1	BTFSC 9Ah,0,BANKED	branch:438
+p18.standard	ffb1	BTFSC 0FFh,0,BANKED	branch:439
+p18.standard	00b0	BTFSC 0,0,ACCESS	branch:440
+p18.standard	00b6	BTFSC 0,3,ACCESS	branch:441
+p18.standard	00be	BTFSC 0,7,ACCESS	branch:442
+p18.standard	5fb0	BTFSC 5Fh,0,ACCESS	branch:443
+p18.standard	60b0	BTFSC 60h,0,ACCESS	branch:444
+p18.standard	0008	SUBLW 0	
+p18.standard	9a08	SUBLW 9Ah	
+p18.standard	ff08	SUBLW 0FFh	
+p18.standard	0009	IORLW 0	
+p18.standard	9a09	IORLW 9Ah	
+p18.standard	ff09	IORLW 0FFh	
+p18.standard	000a	XORLW 0	
+p18.standard	9a0a	XORLW 9Ah	
+p18.standard	ff0a	XORLW 0FFh	
+p18.standard	000b	ANDLW 0	
+p18.standard	9a0b	ANDLW 9Ah	
+p18.standard	ff0b	ANDLW 0FFh	
+p18.standard	000c	RETLW 0	
+p18.standard	9a0c	RETLW 9Ah	
+p18.standard	ff0c	RETLW 0FFh	
+p18.standard	000d	MULLW 0	
+p18.standard	9a0d	MULLW 9Ah	
+p18.standard	ff0d	MULLW 0FFh	
+p18.standard	000e	MOVLW 0	
+p18.standard	9a0e	MOVLW 9Ah	
+p18.standard	ff0e	MOVLW 0FFh	
+p18.standard	000f	ADDLW 0	
+p18.standard	9a0f	ADDLW 9Ah	
+p18.standard	ff0f	ADDLW 0FFh	
+p18.standard	00d0	BRA 1D4h	jump:468
+p18.standard	ffd3	BRA 5D4h	jump:1492
+p18.standard	00d4	BRA 0FFDD6h	jump:1048022
+p18.standard	ffd7	BRA 1D6h	jump:470
+p18.standard	00d8	RCALL 1D8h	call:472
+p18.standard	ffdb	RCALL 5D8h	call:1496
+p18.standard	00dc	RCALL 0FFDDAh	call:1048026
+p18.standard	ffdf	RCALL 1DAh	call:474
+p18.standard	00e0	BZ 1DCh	branch:476
+p18.standard	7fe0	BZ 25Ch	branch:604
+p18.standard	80e0	BZ 15Eh	branch:350
+p18.standard	ffe0	BZ 1DEh	branch:478
+p18.standard	00e1	BNZ 1E0h	branch:480
+p18.standard	7fe1	BNZ 260h	branch:608
+p18.standard	80e1	BNZ 162h	branch:354
+p18.standard	ffe1	BNZ 1E2h	branch:482
+p18.standard	00e2	BC 1E4h	branch:484
+p18.standard	7fe2	BC 264h	branch:612
+p18.standard	80e2	BC 166h	branch:358
+p18.standard	ffe2	BC 1E6h	branch:486
+p18.standard	00e3	BNC 1E8h	branch:488
+p18.standard	7fe3	BNC 268h	branch:616
+p18.standard	80e3	BNC 16Ah	branch:362
+p18.standard	ffe3	BNC 1EAh	branch:490
+p18.standard	00e4	BOV 1ECh	branch:492
+p18.standard	7fe4	BOV 26Ch	branch:620
+p18.standard	80e4	BOV 16Eh	branch:366
+p18.standard	ffe4	BOV 1EEh	branch:494
+p18.standard	00e5	BNOV 1F0h	branch:496
+p18.standard	7fe5	BNOV 270h	branch:624
+p18.standard	80e5	BNOV 172h	branch:370
+p18.standard	ffe5	BNOV 1F2h	branch:498
+p18.standard	00e6	BN 1F4h	branch:500
+p18.standard	7fe6	BN 274h	branch:628
+p18.standard	80e6	BN 176h	branch:374
+p18.standard	ffe6	BN 1F6h	branch:502
+p18.standard	00e7	BNN 1F8h	branch:504
+p18.standard	7fe7	BNN 278h	branch:632
+p18.standard	80e7	BNN 17Ah	branch:378
+p18.standard	ffe7	BNN 1FAh	branch:506
+p18.standard	00c000f0	MOVFF 0,0	
+p18.standard	00c056f4	MOVFF 0,456h	
+p18.standard	00c0ffff	MOVFF 0,0FFFh	
+p18.standard	23c100f0	MOVFF 123h,0	
+p18.standard	23c156f4	MOVFF 123h,456h	
+p18.standard	23c1ffff	MOVFF 123h,0FFFh	
+p18.standard	ffcf00f0	MOVFF 0FFFh,0	
+p18.standard	ffcf56f4	MOVFF 0FFFh,456h	
+p18.standard	ffcfffff	MOVFF 0FFFh,0FFFh	
+p18.standard	00ec00f0	CALL 0	call:0
+p18.standard	00ec12f0	CALL 1200h	call:4608
+p18.standard	34ec00f0	CALL 34h	call:52
+p18.standard	34ec12f0	CALL 1234h	call:4660
+p18.standard	34ed00f0	CALL 34h,FAST	call:52
+p18.standard	34ed12f0	CALL 1234h,FAST	call:4660
+p18.standard	ffec00f0	CALL 0FFh	call:255
+p18.standard	ffec12f0	CALL 12FFh	call:4863
+p18.standard	00ef00f0	GOTO 0	jump:0
+p18.standard	00ef12f0	GOTO 1200h	jump:4608
+p18.standard	34ef00f0	GOTO 34h	jump:52
+p18.standard	34ef12f0	GOTO 1234h	jump:4660
+p18.standard	ffef00f0	GOTO 0FFh	jump:255
+p18.standard	ffef12f0	GOTO 12FFh	jump:4863
+p18.standard	00ee00f0	LFSR FSR0,0	
+p18.standard	00ee45f0	LFSR FSR0,45h	
+p18.standard	00eefff0	LFSR FSR0,0FFh	
+p18.standard	1aee00f0	LFSR FSR1,0A00h	
+p18.standard	1aee45f0	LFSR FSR1,0A45h	
+p18.standard	1aeefff0	LFSR FSR1,0AFFh	
+p18.standard	2fee00f0	LFSR FSR2,0F00h	
+p18.standard	2fee45f0	LFSR FSR2,0F45h	
+p18.standard	2feefff0	LFSR FSR2,0FFFh	
+p18.standard	0066	TSTFSZ 0,ACCESS	branch:574
+p18.standard	23c156f4	MOVFF 123h,456h	
+p18.standard	00a0	BTFSS 0,0,ACCESS	branch:577
+p18.standard	34ef12f0	GOTO 1234h	jump:4660
+p18.standard	002c	DECFSZ 0,W,ACCESS	branch:580
+p18.standard	00ee45f0	LFSR FSR0,45h	
+p18.standard	0100	?	
+p18.standard	0200	?	
+p18.standard	1500	?	
+p18.standard	fe00	?	
+p18.standard	1001	?	
+p18.standard	ff01	?	
+p18.standard	00e8	?	
+p18.standard	c3e8	?	
+p18.standard	00e9	?	
+p18.standard	ffe9	?	
+p18.standard	05ea	?	
+p18.standard	12eb	?	
+p18.standard	92eb	?	
+p18.standard	30ee	?	
+p18.standard	40ee	?	
+p18.standard	ffee	?	
+p18.standard	1400	?	
+p18.standard	00f0	NOP	
+p18.standard	56f4	NOP	
+p18.standard	ffff	NOP	
+p18.standard	23c1	?	
+p18.standard	0000	NOP	
+p18.standard	34ec	?	
+p18.standard	3412	IORWF 34h,F,ACCESS	
+p18.standard	34ef	?	
+p18.standard	12e0	BZ 270h	branch:624
+p18.standard	00ee	?	
+p18.standard	00f1	NOP	
+p18.extended	0000	NOP	
+p18.extended	0300	SLEEP	
+p18.extended	0400	CLRWDT	
+p18.extended	0500	PUSH	
+p18.extended	0600	POP	
+p18.extended	0700	DAW	
+p18.extended	0800	TBLRD*	
+p18.extended	0900	TBLRD*+	
+p18.extended	0a00	TBLRD*-	
+p18.extended	0b00	TBLRD+*	
+p18.extended	0c00	TBLWT*	
+p18.extended	0d00	TBLWT*+	
+p18.extended	0e00	TBLWT*-	
+p18.extended	0f00	TBLWT+*	
+p18.extended	1000	RETFIE	
+p18.extended	1100	RETFIE FAST	
+p18.extended	1200	RETURN	
+p18.extended	1300	RETURN FAST	
+p18.extended	ff00	RESET	
+p18.extended	0001	MOVLB 0	
+p18.extended	0a01	MOVLB 0Ah	
+p18.extended	0f01	MOVLB 0Fh	
+p18.extended	0002	MULWF [0]	
+p18.extended	9a02	MULWF 9Ah,ACCESS	
+p18.extended	ff02	MULWF 0FFh,ACCESS	
+p18.extended	0003	MULWF 0,BANKED	
+p18.extended	9a03	MULWF 9Ah,BANKED	
+p18.extended	ff03	MULWF 0FFh,BANKED	
+p18.extended	5f02	MULWF [5Fh]	
+p18.extended	6002	MULWF 60h,ACCESS	
+p18.extended	0004	DECF [0],W	
+p18.extended	9a04	DECF 9Ah,W,ACCESS	
+p18.extended	ff04	DECF 0FFh,W,ACCESS	
+p18.extended	0005	DECF 0,W,BANKED	
+p18.extended	9a05	DECF 9Ah,W,BANKED	
+p18.extended	ff05	DECF 0FFh,W,BANKED	
+p18.extended	0006	DECF [0],F	
+p18.extended	9a06	DECF 9Ah,F,ACCESS	
+p18.extended	ff06	DECF 0FFh,F,ACCESS	
+p18.extended	0007	DECF 0,F,BANKED	
+p18.extended	9a07	DECF 9Ah,F,BANKED	
+p18.extended	ff07	DECF 0FFh,F,BANKED	
+p18.extended	5f04	DECF [5Fh],W	
+p18.extended	6004	DECF 60h,W,ACCESS	
+p18.extended	0010	IORWF [0],W	
+p18.extended	9a10	IORWF 9Ah,W,ACCESS	
+p18.extended	ff10	IORWF 0FFh,W,ACCESS	
+p18.extended	0011	IORWF 0,W,BANKED	
+p18.extended	9a11	IORWF 9Ah,W,BANKED	
+p18.extended	ff11	IORWF 0FFh,W,BANKED	
+p18.extended	0012	IORWF [0],F	
+p18.extended	9a12	IORWF 9Ah,F,ACCESS	
+p18.extended	ff12	IORWF 0FFh,F,ACCESS	
+p18.extended	0013	IORWF 0,F,BANKED	
+p18.extended	9a13	IORWF 9Ah,F,BANKED	
+p18.extended	ff13	IORWF 0FFh,F,BANKED	
+p18.extended	5f10	IORWF [5Fh],W	
+p18.extended	6010	IORWF 60h,W,ACCESS	
+p18.extended	0014	ANDWF [0],W	
+p18.extended	9a14	ANDWF 9Ah,W,ACCESS	
+p18.extended	ff14	ANDWF 0FFh,W,ACCESS	
+p18.extended	0015	ANDWF 0,W,BANKED	
+p18.extended	9a15	ANDWF 9Ah,W,BANKED	
+p18.extended	ff15	ANDWF 0FFh,W,BANKED	
+p18.extended	0016	ANDWF [0],F	
+p18.extended	9a16	ANDWF 9Ah,F,ACCESS	
+p18.extended	ff16	ANDWF 0FFh,F,ACCESS	
+p18.extended	0017	ANDWF 0,F,BANKED	
+p18.extended	9a17	ANDWF 9Ah,F,BANKED	
+p18.extended	ff17	ANDWF 0FFh,F,BANKED	
+p18.extended	5f14	ANDWF [5Fh],W	
+p18.extended	6014	ANDWF 60h,W,ACCESS	
+p18.extended	0018	XORWF [0],W	
+p18.extended	9a18	XORWF 9Ah,W,ACCESS	
+p18.extended	ff18	XORWF 0FFh,W,ACCESS	
+p18.extended	0019	XORWF 0,W,BANKED	
+p18.extended	9a19	XORWF 9Ah,W,BANKED	
+p18.extended	ff19	XORWF 0FFh,W,BANKED	
+p18.extended	001a	XORWF [0],F	
+p18.extended	9a1a	XORWF 9Ah,F,ACCESS	
+p18.extended	ff1a	XORWF 0FFh,F,ACCESS	
+p18.extended	001b	XORWF 0,F,BANKED	
+p18.extended	9a1b	XORWF 9Ah,F,BANKED	
+p18.extended	ff1b	XORWF 0FFh,F,BANKED	
+p18.extended	5f18	XORWF [5Fh],W	
+p18.extended	6018	XORWF 60h,W,ACCESS	
+p18.extended	001c	COMF [0],W	
+p18.extended	9a1c	COMF 9Ah,W,ACCESS	
+p18.extended	ff1c	COMF 0FFh,W,ACCESS	
+p18.extended	001d	COMF 0,W,BANKED	
+p18.extended	9a1d	COMF 9Ah,W,BANKED	
+p18.extended	ff1d	COMF 0FFh,W,BANKED	
+p18.extended	001e	COMF [0],F	
+p18.extended	9a1e	COMF 9Ah,F,ACCESS	
+p18.extended	ff1e	COMF 0FFh,F,ACCESS	
+p18.extended	001f	COMF 0,F,BANKED	
+p18.extended	9a1f	COMF 9Ah,F,BANKED	
+p18.extended	ff1f	COMF 0FFh,F,BANKED	
+p18.extended	5f1c	COMF [5Fh],W	
+p18.extended	601c	COMF 60h,W,ACCESS	
+p18.extended	0020	ADDWFC [0],W	
+p18.extended	9a20	ADDWFC 9Ah,W,ACCESS	
+p18.extended	ff20	ADDWFC 0FFh,W,ACCESS	
+p18.extended	0021	ADDWFC 0,W,BANKED	
+p18.extended	9a21	ADDWFC 9Ah,W,BANKED	
+p18.extended	ff21	ADDWFC 0FFh,W,BANKED	
+p18.extended	0022	ADDWFC [0],F	
+p18.extended	9a22	ADDWFC 9Ah,F,ACCESS	
+p18.extended	ff22	ADDWFC 0FFh,F,ACCESS	
+p18.extended	0023	ADDWFC 0,F,BANKED	
+p18.extended	9a23	ADDWFC 9Ah,F,BANKED	
+p18.extended	ff23	ADDWFC 0FFh,F,BANKED	
+p18.extended	5f20	ADDWFC [5Fh],W	
+p18.extended	6020	ADDWFC 60h,W,ACCESS	
+p18.extended	0024	ADDWF [0],W	
+p18.extended	9a24	ADDWF 9Ah,W,ACCESS	
+p18.extended	ff24	ADDWF 0FFh,W,ACCESS	
+p18.extended	0025	ADDWF 0,W,BANKED	
+p18.extended	9a25	ADDWF 9Ah,W,BANKED	
+p18.extended	ff25	ADDWF 0FFh,W,BANKED	
+p18.extended	0026	ADDWF [0],F	
+p18.extended	9a26	ADDWF 9Ah,F,ACCESS	
+p18.extended	ff26	ADDWF 0FFh,F,ACCESS	
+p18.extended	0027	ADDWF 0,F,BANKED	
+p18.extended	9a27	ADDWF 9Ah,F,BANKED	
+p18.extended	ff27	ADDWF 0FFh,F,BANKED	
+p18.extended	5f24	ADDWF [5Fh],W	
+p18.extended	6024	ADDWF 60h,W,ACCESS	
+p18.extended	0028	INCF [0],W	
+p18.extended	9a28	INCF 9Ah,W,ACCESS	
+p18.extended	ff28	INCF 0FFh,W,ACCESS	
+p18.extended	0029	INCF 0,W,BANKED	
+p18.extended	9a29	INCF 9Ah,W,BANKED	
+p18.extended	ff29	INCF 0FFh,W,BANKED	
+p18.extended	002a	INCF [0],F	
+p18.extended	9a2a	INCF 9Ah,F,ACCESS	
+p18.extended	ff2a	INCF 0FFh,F,ACCESS	
+p18.extended	002b	INCF 0,F,BANKED	
+p18.extended	9a2b	INCF 9Ah,F,BANKED	
+p18.extended	ff2b	INCF 0FFh,F,BANKED	
+p18.extended	5f28	INCF [5Fh],W	
+p18.extended	6028	INCF 60h,W,ACCESS	
+p18.extended	002c	DECFSZ [0],W	branch:144
+p18.extended	9a2c	DECFSZ 9Ah,W,ACCESS	branch:145
+p18.extended	ff2c	DECFSZ 0FFh,W,ACCESS	branch:146
+p18.extended	002d	DECFSZ 0,W,BANKED	branch:147
+p18.extended	9a2d	DECFSZ 9Ah,W,BANKED	branch:148
+p18.extended	ff2d	DECFSZ 0FFh,W,BANKED	branch:149
+p18.extended	002e	DECFSZ [0],F	branch:150
+p18.extended	9a2e	DECFSZ 9Ah,F,ACCESS	branch:151
+p18.extended	ff2e	DECFSZ 0FFh,F,ACCESS	branch:152
+p18.extended	002f	DECFSZ 0,F,BANKED	branch:153
+p18.extended	9a2f	DECFSZ 9Ah,F,BANKED	branch:154
+p18.extended	ff2f	DECFSZ 0FFh,F,BANKED	branch:155
+p18.extended	5f2c	DECFSZ [5Fh],W	branch:156
+p18.extended	602c	DECFSZ 60h,W,ACCESS	branch:157
+p18.extended	0030	RRCF [0],W	
+p18.extended	9a30	RRCF 9Ah,W,ACCESS	
+p18.extended	ff30	RRCF 0FFh,W,ACCESS	
+p18.extended	0031	RRCF 0,W,BANKED	
+p18.extended	9a31	RRCF 9Ah,W,BANKED	
+p18.extended	ff31	RRCF 0FFh,W,BANKED	
+p18.extended	0032	RRCF [0],F	
+p18.extended	9a32	RRCF 9Ah,F,ACCESS	
+p18.extended	ff32	RRCF 0FFh,F,ACCESS	
+p18.extended	0033	RRCF 0,F,BANKED	
+p18.extended	9a33	RRCF 9Ah,F,BANKED	
+p18.extended	ff33	RRCF 0FFh,F,BANKED	
+p18.extended	5f30	RRCF [5Fh],W	
+p18.extended	6030	RRCF 60h,W,ACCESS	
+p18.extended	0034	RLCF [0],W	
+p18.extended	9a34	RLCF 9Ah,W,ACCESS	
+p18.extended	ff34	RLCF 0FFh,W,ACCESS	
+p18.extended	0035	RLCF 0,W,BANKED	
+p18.extended	9a35	RLCF 9Ah,W,BANKED	
+p18.extended	ff35	RLCF 0FFh,W,BANKED	
+p18.extended	0036	RLCF [0],F	
+p18.extended	9a36	RLCF 9Ah,F,ACCESS	
+p18.extended	ff36	RLCF 0FFh,F,ACCESS	
+p18.extended	0037	RLCF 0,F,BANKED	
+p18.extended	9a37	RLCF 9Ah,F,BANKED	
+p18.extended	ff37	RLCF 0FFh,F,BANKED	
+p18.extended	5f34	RLCF [5Fh],W	
+p18.extended	6034	RLCF 60h,W,ACCESS	
+p18.extended	0038	SWAPF [0],W	
+p18.extended	9a38	SWAPF 9Ah,W,ACCESS	
+p18.extended	ff38	SWAPF 0FFh,W,ACCESS	
+p18.extended	0039	SWAPF 0,W,BANKED	
+p18.extended	9a39	SWAPF 9Ah,W,BANKED	
+p18.extended	ff39	SWAPF 0FFh,W,BANKED	
+p18.extended	003a	SWAPF [0],F	
+p18.extended	9a3a	SWAPF 9Ah,F,ACCESS	
+p18.extended	ff3a	SWAPF 0FFh,F,ACCESS	
+p18.extended	003b	SWAPF 0,F,BANKED	
+p18.extended	9a3b	SWAPF 9Ah,F,BANKED	
+p18.extended	ff3b	SWAPF 0FFh,F,BANKED	
+p18.extended	5f38	SWAPF [5Fh],W	
+p18.extended	6038	SWAPF 60h,W,ACCESS	
+p18.extended	003c	INCFSZ [0],W	branch:200
+p18.extended	9a3c	INCFSZ 9Ah,W,ACCESS	branch:201
+p18.extended	ff3c	INCFSZ 0FFh,W,ACCESS	branch:202
+p18.extended	003d	INCFSZ 0,W,BANKED	branch:203
+p18.extended	9a3d	INCFSZ 9Ah,W,BANKED	branch:204
+p18.extended	ff3d	INCFSZ 0FFh,W,BANKED	branch:205
+p18.extended	003e	INCFSZ [0],F	branch:206
+p18.extended	9a3e	INCFSZ 9Ah,F,ACCESS	branch:207
+p18.extended	ff3e	INCFSZ 0FFh,F,ACCESS	branch:208
+p18.extended	003f	INCFSZ 0,F,BANKED	branch:209
+p18.extended	9a3f	INCFSZ 9Ah,F,BANKED	branch:210
+p18.extended	ff3f	INCFSZ 0FFh,F,BANKED	branch:211
+p18.extended	5f3c	INCFSZ [5Fh],W	branch:212
+p18.extended	603c	INCFSZ 60h,W,ACCESS	branch:213
+p18.extended	0040	RRNCF [0],W	
+p18.extended	9a40	RRNCF 9Ah,W,ACCESS	
+p18.extended	ff40	RRNCF 0FFh,W,ACCESS	
+p18.extended	0041	RRNCF 0,W,BANKED	
+p18.extended	9a41	RRNCF 9Ah,W,BANKED	
+p18.extended	ff41	RRNCF 0FFh,W,BANKED	
+p18.extended	0042	RRNCF [0],F	
+p18.extended	9a42	RRNCF 9Ah,F,ACCESS	
+p18.extended	ff42	RRNCF 0FFh,F,ACCESS	
+p18.extended	0043	RRNCF 0,F,BANKED	
+p18.extended	9a43	RRNCF 9Ah,F,BANKED	
+p18.extended	ff43	RRNCF 0FFh,F,BANKED	
+p18.extended	5f40	RRNCF [5Fh],W	
+p18.extended	6040	RRNCF 60h,W,ACCESS	
+p18.extended	0044	RLNCF [0],W	
+p18.extended	9a44	RLNCF 9Ah,W,ACCESS	
+p18.extended	ff44	RLNCF 0FFh,W,ACCESS	
+p18.extended	0045	RLNCF 0,W,BANKED	
+p18.extended	9a45	RLNCF 9Ah,W,BANKED	
+p18.extended	ff45	RLNCF 0FFh,W,BANKED	
+p18.extended	0046	RLNCF [0],F	
+p18.extended	9a46	RLNCF 9Ah,F,ACCESS	
+p18.extended	ff46	RLNCF 0FFh,F,ACCESS	
+p18.extended	0047	RLNCF 0,F,BANKED	
+p18.extended	9a47	RLNCF 9Ah,F,BANKED	
+p18.extended	ff47	RLNCF 0FFh,F,BANKED	
+p18.extended	5f44	RLNCF [5Fh],W	
+p18.extended	6044	RLNCF 60h,W,ACCESS	
+p18.extended	0048	INFSNZ [0],W	branch:242
+p18.extended	9a48	INFSNZ 9Ah,W,ACCESS	branch:243
+p18.extended	ff48	INFSNZ 0FFh,W,ACCESS	branch:244
+p18.extended	0049	INFSNZ 0,W,BANKED	branch:245
+p18.extended	9a49	INFSNZ 9Ah,W,BANKED	branch:246
+p18.extended	ff49	INFSNZ 0FFh,W,BANKED	branch:247
+p18.extended	004a	INFSNZ [0],F	branch:248
+p18.extended	9a4a	INFSNZ 9Ah,F,ACCESS	branch:249
+p18.extended	ff4a	INFSNZ 0FFh,F,ACCESS	branch:250
+p18.extended	004b	INFSNZ 0,F,BANKED	branch:251
+p18.extended	9a4b	INFSNZ 9Ah,F,BANKED	branch:252
+p18.extended	ff4b	INFSNZ 0FFh,F,BANKED	branch:253
+p18.extended	5f48	INFSNZ [5Fh],W	branch:254
+p18.extended	6048	INFSNZ 60h,W,ACCESS	branch:255
+p18.extended	004c	DCFSNZ [0],W	branch:256
+p18.extended	9a4c	DCFSNZ 9Ah,W,ACCESS	branch:257
+p18.extended	ff4c	DCFSNZ 0FFh,W,ACCESS	branch:258
+p18.extended	004d	DCFSNZ 0,W,BANKED	branch:259
+p18.extended	9a4d	DCFSNZ 9Ah,W,BANKED	branch:260
+p18.extended	ff4d	DCFSNZ 0FFh,W,BANKED	branch:261
+p18.extended	004e	DCFSNZ [0],F	branch:262
+p18.extended	9a4e	DCFSNZ 9Ah,F,ACCESS	branch:263
+p18.extended	ff4e	DCFSNZ 0FFh,F,ACCESS	branch:264
+p18.extended	004f	DCFSNZ 0,F,BANKED	branch:265
+p18.extended	9a4f	DCFSNZ 9Ah,F,BANKED	branch:266
+p18.extended	ff4f	DCFSNZ 0FFh,F,BANKED	branch:267
+p18.extended	5f4c	DCFSNZ [5Fh],W	branch:268
+p18.extended	604c	DCFSNZ 60h,W,ACCESS	branch:269
+p18.extended	0050	MOVF [0],W	
+p18.extended	9a50	MOVF 9Ah,W,ACCESS	
+p18.extended	ff50	MOVF 0FFh,W,ACCESS	
+p18.extended	0051	MOVF 0,W,BANKED	
+p18.extended	9a51	MOVF 9Ah,W,BANKED	
+p18.extended	ff51	MOVF 0FFh,W,BANKED	
+p18.extended	0052	MOVF [0],F	
+p18.extended	9a52	MOVF 9Ah,F,ACCESS	
+p18.extended	ff52	MOVF 0FFh,F,ACCESS	
+p18.extended	0053	MOVF 0,F,BANKED	
+p18.extended	9a53	MOVF 9Ah,F,BANKED	
+p18.extended	ff53	MOVF 0FFh,F,BANKED	
+p18.extended	5f50	MOVF [5Fh],W	
+p18.extended	6050	MOVF 60h,W,ACCESS	
+p18.extended	0054	SUBFWB [0],W	
+p18.extended	9a54	SUBFWB 9Ah,W,ACCESS	
+p18.extended	ff54	SUBFWB 0FFh,W,ACCESS	
+p18.extended	0055	SUBFWB 0,W,BANKED	
+p18.extended	9a55	SUBFWB 9Ah,W,BANKED	
+p18.extended	ff55	SUBFWB 0FFh,W,BANKED	
+p18.extended	0056	SUBFWB [0],F	
+p18.extended	9a56	SUBFWB 9Ah,F,ACCESS	
+p18.extended	ff56	SUBFWB 0FFh,F,ACCESS	
+p18.extended	0057	SUBFWB 0,F,BANKED	
+p18.extended	9a57	SUBFWB 9Ah,F,BANKED	
+p18.extended	ff57	SUBFWB 0FFh,F,BANKED	
+p18.extended	5f54	SUBFWB [5Fh],W	
+p18.extended	6054	SUBFWB 60h,W,ACCESS	
+p18.extended	0058	SUBWFB [0],W	
+p18.extended	9a58	SUBWFB 9Ah,W,ACCESS	
+p18.extended	ff58	SUBWFB 0FFh,W,ACCESS	
+p18.extended	0059	SUBWFB 0,W,BANKED	
+p18.extended	9a59	SUBWFB 9Ah,W,BANKED	
+p18.extended	ff59	SUBWFB 0FFh,W,BANKED	
+p18.extended	005a	SUBWFB [0],F	
+p18.extended	9a5a	SUBWFB 9Ah,F,ACCESS	
+p18.extended	ff5a	SUBWFB 0FFh,F,ACCESS	
+p18.extended	005b	SUBWFB 0,F,BANKED	
+p18.extended	9a5b	SUBWFB 9Ah,F,BANKED	
+p18.extended	ff5b	SUBWFB 0FFh,F,BANKED	
+p18.extended	5f58	SUBWFB [5Fh],W	
+p18.extended	6058	SUBWFB 60h,W,ACCESS	
+p18.extended	005c	SUBWF [0],W	
+p18.extended	9a5c	SUBWF 9Ah,W,ACCESS	
+p18.extended	ff5c	SUBWF 0FFh,W,ACCESS	
+p18.extended	005d	SUBWF 0,W,BANKED	
+p18.extended	9a5d	SUBWF 9Ah,W,BANKED	
+p18.extended	ff5d	SUBWF 0FFh,W,BANKED	
+p18.extended	005e	SUBWF [0],F	
+p18.extended	9a5e	SUBWF 9Ah,F,ACCESS	
+p18.extended	ff5e	SUBWF 0FFh,F,ACCESS	
+p18.extended	005f	SUBWF 0,F,BANKED	
+p18.extended	9a5f	SUBWF 9Ah,F,BANKED	
+p18.extended	ff5f	SUBWF 0FFh,F,BANKED	
+p18.extended	5f5c	SUBWF [5Fh],W	
+p18.extended	605c	SUBWF 60h,W,ACCESS	
+p18.extended	0060	CPFSLT [0]	branch:326
+p18.extended	9a60	CPFSLT 9Ah,ACCESS	branch:327
+p18.extended	ff60	CPFSLT 0FFh,ACCESS	branch:328
+p18.extended	0061	CPFSLT 0,BANKED	branch:329
+p18.extended	9a61	CPFSLT 9Ah,BANKED	branch:330
+p18.extended	ff61	CPFSLT 0FFh,BANKED	branch:331
+p18.extended	5f60	CPFSLT [5Fh]	branch:332
+p18.extended	6060	CPFSLT 60h,ACCESS	branch:333
+p18.extended	0062	CPFSEQ [0]	branch:334
+p18.extended	9a62	CPFSEQ 9Ah,ACCESS	branch:335
+p18.extended	ff62	CPFSEQ 0FFh,ACCESS	branch:336
+p18.extended	0063	CPFSEQ 0,BANKED	branch:337
+p18.extended	9a63	CPFSEQ 9Ah,BANKED	branch:338
+p18.extended	ff63	CPFSEQ 0FFh,BANKED	branch:339
+p18.extended	5f62	CPFSEQ [5Fh]	branch:340
+p18.extended	6062	CPFSEQ 60h,ACCESS	branch:341
+p18.extended	0064	CPFSGT [0]	branch:342
+p18.extended	9a64	CPFSGT 9Ah,ACCESS	branch:343
+p18.extended	ff64	CPFSGT 0FFh,ACCESS	branch:344
+p18.extended	0065	CPFSGT 0,BANKED	branch:345
+p18.extended	9a65	CPFSGT 9Ah,BANKED	branch:346
+p18.extended	ff65	CPFSGT 0FFh,BANKED	branch:347
+p18.extended	5f64	CPFSGT [5Fh]	branch:348
+p18.extended	6064	CPFSGT 60h,ACCESS	branch:349
+p18.extended	0066	TSTFSZ [0]	branch:350
+p18.extended	9a66	TSTFSZ 9Ah,ACCESS	branch:351
+p18.extended	ff66	TSTFSZ 0FFh,ACCESS	branch:352
+p18.extended	0067	TSTFSZ 0,BANKED	branch:353
+p18.extended	9a67	TSTFSZ 9Ah,BANKED	branch:354
+p18.extended	ff67	TSTFSZ 0FFh,BANKED	branch:355
+p18.extended	5f66	TSTFSZ [5Fh]	branch:356
+p18.extended	6066	TSTFSZ 60h,ACCESS	branch:357
+p18.extended	0068	SETF [0]	
+p18.extended	9a68	SETF 9Ah,ACCESS	
+p18.extended	ff68	SETF 0FFh,ACCESS	
+p18.extended	0069	SETF 0,BANKED	
+p18.extended	9a69	SETF 9Ah,BANKED	
+p18.extended	ff69	SETF 0FFh,BANKED	
+p18.extended	5f68	SETF [5Fh]	
+p18.extended	6068	SETF 60h,ACCESS	
+p18.extended	006a	CLRF [0]	
+p18.extended	9a6a	CLRF 9Ah,ACCESS	
+p18.extended	ff6a	CLRF 0FFh,ACCESS	
+p18.extended	006b	CLRF 0,BANKED	
+p18.extended	9a6b	CLRF 9Ah,BANKED	
+p18.extended	ff6b	CLRF 0FFh,BANKED	
+p18.extended	5f6a	CLRF [5Fh]	
+p18.extended	606a	CLRF 60h,ACCESS	
+p18.extended	006c	NEGF [0]	
+p18.extended	9a6c	NEGF 9Ah,ACCESS	
+p18.extended	ff6c	NEGF 0FFh,ACCESS	
+p18.extended	006d	NEGF 0,BANKED	
+p18.extended	9a6d	NEGF 9Ah,BANKED	
+p18.extended	ff6d	NEGF 0FFh,BANKED	
+p18.extended	5f6c	NEGF [5Fh]	
+p18.extended	606c	NEGF 60h,ACCESS	
+p18.extended	006e	MOVWF [0]	
+p18.extended	9a6e	MOVWF 9Ah,ACCESS	
+p18.extended	ff6e	MOVWF 0FFh,ACCESS	
+p18.extended	006f	MOVWF 0,BANKED	
+p18.extended	9a6f	MOVWF 9Ah,BANKED	
+p18.extended	ff6f	MOVWF 0FFh,BANKED	
+p18.extended	5f6e	MOVWF [5Fh]	
+p18.extended	606e	MOVWF 60h,ACCESS	
+p18.extended	0070	BTG [0],0	
+p18.extended	9a70	BTG 9Ah,0,ACCESS	
+p18.extended	ff70	BTG 0FFh,0,ACCESS	
+p18.extended	0071	BTG 0,0,BANKED	
+p18.extended	9a71	BTG 9Ah,0,BANKED	
+p18.extended	ff71	BTG 0FFh,0,BANKED	
+p18.extended	0070	BTG [0],0	
+p18.extended	0076	BTG [0],3	
+p18.extended	007e	BTG [0],7	
+p18.extended	5f70	BTG [5Fh],0	
+p18.extended	6070	BTG 60h,0,ACCESS	
+p18.extended	0080	BSF [0],0	
+p18.extended	9a80	BSF 9Ah,0,ACCESS	
+p18.extended	ff80	BSF 0FFh,0,ACCESS	
+p18.extended	0081	BSF 0,0,BANKED	
+p18.extended	9a81	BSF 9Ah,0,BANKED	
+p18.extended	ff81	BSF 0FFh,0,BANKED	
+p18.extended	0080	BSF [0],0	
+p18.extended	0086	BSF [0],3	
+p18.extended	008e	BSF [0],7	
+p18.extended	5f80	BSF [5Fh],0	
+p18.extended	6080	BSF 60h,0,ACCESS	
+p18.extended	0090	BCF [0],0	
+p18.extended	9a90	BCF 9Ah,0,ACCESS	
+p18.extended	ff90	BCF 0FFh,0,ACCESS	
+p18.extended	0091	BCF 0,0,BANKED	
+p18.extended	9a91	BCF 9Ah,0,BANKED	
+p18.extended	ff91	BCF 0FFh,0,BANKED	
+p18.extended	0090	BCF [0],0	
+p18.extended	0096	BCF [0],3	
+p18.extended	009e	BCF [0],7	
+p18.extended	5f90	BCF [5Fh],0	
+p18.extended	6090	BCF 60h,0,ACCESS	
+p18.extended	00a0	BTFSS [0],0	branch:423
+p18.extended	9aa0	BTFSS 9Ah,0,ACCESS	branch:424
+p18.extended	ffa0	BTFSS 0FFh,0,ACCESS	branch:425
+p18.extended	00a1	BTFSS 0,0,BANKED	branch:426
+p18.extended	9aa1	BTFSS 9Ah,0,BANKED	branch:427
+p18.extended	ffa1	BTFSS 0FFh,0,BANKED	branch:428
+p18.extended	00a0	BTFSS [0],0	branch:429
+p18.extended	00a6	BTFSS [0],3	branch:430
+p18.extended	00ae	BTFSS [0],7	branch:431
+p18.extended	5fa0	BTFSS [5Fh],0	branch:432
+p18.extended	60a0	BTFSS 60h,0,ACCESS	branch:433
+p18.extended	00b0	BTFSC [0],0	branch:434
+p18.extended	9ab0	BTFSC 9Ah,0,ACCESS	branch:435
+p18.extended	ffb0	BTFSC 0FFh,0,ACCESS	branch:436
+p18.extended	00b1	BTFSC 0,0,BANKED	branch:437
+p18.extended	9ab1	BTFSC 9Ah,0,BANKED	branch:438
+p18.extended	ffb1	BTFSC 0FFh,0,BANKED	branch:439
+p18.extended	00b0	BTFSC [0],0	branch:440
+p18.extended	00b6	BTFSC [0],3	branch:441
+p18.extended	00be	BTFSC [0],7	branch:442
+p18.extended	5fb0	BTFSC [5Fh],0	branch:443
+p18.extended	60b0	BTFSC 60h,0,ACCESS	branch:444
+p18.extended	0008	SUBLW 0	
+p18.extended	9a08	SUBLW 9Ah	
+p18.extended	ff08	SUBLW 0FFh	
+p18.extended	0009	IORLW 0	
+p18.extended	9a09	IORLW 9Ah	
+p18.extended	ff09	IORLW 0FFh	
+p18.extended	000a	XORLW 0	
+p18.extended	9a0a	XORLW 9Ah	
+p18.extended	ff0a	XORLW 0FFh	
+p18.extended	000b	ANDLW 0	
+p18.extended	9a0b	ANDLW 9Ah	
+p18.extended	ff0b	ANDLW 0FFh	
+p18.extended	000c	RETLW 0	
+p18.extended	9a0c	RETLW 9Ah	
+p18.extended	ff0c	RETLW 0FFh	
+p18.extended	000d	MULLW 0	
+p18.extended	9a0d	MULLW 9Ah	
+p18.extended	ff0d	MULLW 0FFh	
+p18.extended	000e	MOVLW 0	
+p18.extended	9a0e	MOVLW 9Ah	
+p18.extended	ff0e	MOVLW 0FFh	
+p18.extended	000f	ADDLW 0	
+p18.extended	9a0f	ADDLW 9Ah	
+p18.extended	ff0f	ADDLW 0FFh	
+p18.extended	00d0	BRA 1D4h	jump:468
+p18.extended	ffd3	BRA 5D4h	jump:1492
+p18.extended	00d4	BRA 0FFDD6h	jump:1048022
+p18.extended	ffd7	BRA 1D6h	jump:470
+p18.extended	00d8	RCALL 1D8h	call:472
+p18.extended	ffdb	RCALL 5D8h	call:1496
+p18.extended	00dc	RCALL 0FFDDAh	call:1048026
+p18.extended	ffdf	RCALL 1DAh	call:474
+p18.extended	00e0	BZ 1DCh	branch:476
+p18.extended	7fe0	BZ 25Ch	branch:604
+p18.extended	80e0	BZ 15Eh	branch:350
+p18.extended	ffe0	BZ 1DEh	branch:478
+p18.extended	00e1	BNZ 1E0h	branch:480
+p18.extended	7fe1	BNZ 260h	branch:608
+p18.extended	80e1	BNZ 162h	branch:354
+p18.extended	ffe1	BNZ 1E2h	branch:482
+p18.extended	00e2	BC 1E4h	branch:484
+p18.extended	7fe2	BC 264h	branch:612
+p18.extended	80e2	BC 166h	branch:358
+p18.extended	ffe2	BC 1E6h	branch:486
+p18.extended	00e3	BNC 1E8h	branch:488
+p18.extended	7fe3	BNC 268h	branch:616
+p18.extended	80e3	BNC 16Ah	branch:362
+p18.extended	ffe3	BNC 1EAh	branch:490
+p18.extended	00e4	BOV 1ECh	branch:492
+p18.extended	7fe4	BOV 26Ch	branch:620
+p18.extended	80e4	BOV 16Eh	branch:366
+p18.extended	ffe4	BOV 1EEh	branch:494
+p18.extended	00e5	BNOV 1F0h	branch:496
+p18.extended	7fe5	BNOV 270h	branch:624
+p18.extended	80e5	BNOV 172h	branch:370
+p18.extended	ffe5	BNOV 1F2h	branch:498
+p18.extended	00e6	BN 1F4h	branch:500
+p18.extended	7fe6	BN 274h	branch:628
+p18.extended	80e6	BN 176h	branch:374
+p18.extended	ffe6	BN 1F6h	branch:502
+p18.extended	00e7	BNN 1F8h	branch:504
+p18.extended	7fe7	BNN 278h	branch:632
+p18.extended	80e7	BNN 17Ah	branch:378
+p18.extended	ffe7	BNN 1FAh	branch:506
+p18.extended	00c000f0	MOVFF 0,0	
+p18.extended	00c056f4	MOVFF 0,456h	
+p18.extended	00c0ffff	MOVFF 0,0FFFh	
+p18.extended	23c100f0	MOVFF 123h,0	
+p18.extended	23c156f4	MOVFF 123h,456h	
+p18.extended	23c1ffff	MOVFF 123h,0FFFh	
+p18.extended	ffcf00f0	MOVFF 0FFFh,0	
+p18.extended	ffcf56f4	MOVFF 0FFFh,456h	
+p18.extended	ffcfffff	MOVFF 0FFFh,0FFFh	
+p18.extended	00ec00f0	CALL 0	call:0
+p18.extended	00ec12f0	CALL 1200h	call:4608
+p18.extended	34ec00f0	CALL 34h	call:52
+p18.extended	34ec12f0	CALL 1234h	call:4660
+p18.extended	34ed00f0	CALL 34h,FAST	call:52
+p18.extended	34ed12f0	CALL 1234h,FAST	call:4660
+p18.extended	ffec00f0	CALL 0FFh	call:255
+p18.extended	ffec12f0	CALL 12FFh	call:4863
+p18.extended	00ef00f0	GOTO 0	jump:0
+p18.extended	00ef12f0	GOTO 1200h	jump:4608
+p18.extended	34ef00f0	GOTO 34h	jump:52
+p18.extended	34ef12f0	GOTO 1234h	jump:4660
+p18.extended	ffef00f0	GOTO 0FFh	jump:255
+p18.extended	ffef12f0	GOTO 12FFh	jump:4863
+p18.extended	00ee00f0	LFSR FSR0,0	
+p18.extended	00ee45f0	LFSR FSR0,45h	
+p18.extended	00eefff0	LFSR FSR0,0FFh	
+p18.extended	1aee00f0	LFSR FSR1,0A00h	
+p18.extended	1aee45f0	LFSR FSR1,0A45h	
+p18.extended	1aeefff0	LFSR FSR1,0AFFh	
+p18.extended	2fee00f0	LFSR FSR2,0F00h	
+p18.extended	2fee45f0	LFSR FSR2,0F45h	
+p18.extended	2feefff0	LFSR FSR2,0FFFh	
+p18.extended	0066	TSTFSZ [0]	branch:574
+p18.extended	23c156f4	MOVFF 123h,456h	
+p18.extended	00a0	BTFSS [0],0	branch:577
+p18.extended	34ef12f0	GOTO 1234h	jump:4660
+p18.extended	002c	DECFSZ [0],W	branch:580
+p18.extended	00ee45f0	LFSR FSR0,45h	
+p18.extended	1400	CALLW	
+p18.extended	00e8	ADDFSR FSR0,0	
+p18.extended	3fe8	ADDFSR FSR0,3Fh	
+p18.extended	40e8	ADDFSR FSR1,0	
+p18.extended	bfe8	ADDFSR FSR2,3Fh	
+p18.extended	c0e8	ADDULNK 0	
+p18.extended	ffe8	ADDULNK 3Fh	
+p18.extended	00e9	SUBFSR FSR0,0	
+p18.extended	bfe9	SUBFSR FSR2,3Fh	
+p18.extended	ffe9	SUBULNK 3Fh	
+p18.extended	00ea	PUSHL 0	
+p18.extended	9aea	PUSHL 9Ah	
+p18.extended	ffea	PUSHL 0FFh	
+p18.extended	00eb00f0	MOVSF [0],0	
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	7febffff	MOVSF [7Fh],0FFFh	
+p18.extended	80eb00f0	MOVSS [0],[0]	
+p18.extended	92eb12f0	MOVSS [12h],[12h]	
+p18.extended	ffeb7ff0	MOVSS [7Fh],[7Fh]	
+p18.extended	0100	?	
+p18.extended	0200	?	
+p18.extended	1500	?	
+p18.extended	fe00	?	
+p18.extended	1001	?	
+p18.extended	ff01	?	
+p18.extended	30ee	?	
+p18.extended	40ee	?	
+p18.extended	ffee	?	
+p18.extended	00f0	NOP	
+p18.extended	56f4	NOP	
+p18.extended	ffff	NOP	
+p18.extended	23c1	?	
+p18.extended	0000	NOP	
+p18.extended	34ec	?	
+p18.extended	3412	IORWF [34h],F	
+p18.extended	34ef	?	
+p18.extended	12e0	BZ 281h	branch:641
+p18.extended	00ee	?	
+p18.extended	00f1	NOP	

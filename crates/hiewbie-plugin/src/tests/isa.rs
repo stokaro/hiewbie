@@ -11,7 +11,9 @@ use hiewbie_core::instructions::{
     DecodeStatus, DelaySlot,
 };
 use hiewbie_core::raw_detection::RawDetection;
-use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource, ViewMode};
+use hiewbie_core::{
+    Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, ViewMode,
+};
 
 use super::machine::{load, open, profile, references, texts};
 use super::*;
@@ -22,6 +24,10 @@ mod images;
 mod macho;
 #[path = "../../../../tests/fixtures/object_images.rs"]
 mod objects;
+/// The decoder of `plugins/pic`, compiled for the host so that the test of
+/// every word needs no module call for each.
+#[path = "../../../../plugins/pic/src/decode.rs"]
+mod pic_decode;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
 
@@ -40,7 +46,9 @@ const IA64: &[u8] = include_bytes!("../../../../plugins/ia64/ia64.hxe");
 const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
 const W65816: &[u8] = include_bytes!("../../../../plugins/w65816/w65816.hxe");
 const Z80: &[u8] = include_bytes!("../../../../plugins/z80/z80.hxe");
+const MSP430: &[u8] = include_bytes!("../../../../plugins/msp430/msp430.hxe");
 const MCS51: &[u8] = include_bytes!("../../../../plugins/mcs51/mcs51.hxe");
+const PIC: &[u8] = include_bytes!("../../../../plugins/pic/pic.hxe");
 const HUC6280: &[u8] = include_bytes!("../../../../plugins/huc6280/huc6280.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
 
@@ -2629,6 +2637,43 @@ fn keys_of_huc6280_rows_follow_code_and_open_data() {
 }
 
 #[test]
+fn a_huc6280_row_keys_the_address_that_has_bytes_in_the_file() {
+    // TII $3000,$E000,$0001: only the destination is in the image.
+    let code = [0x73, 0x00, 0x30, 0x00, 0xe0, 0x01, 0x00];
+    let mut editor = raw(&plugin(HUC6280), code.to_vec(), 0xe000, "huc6280");
+    let row = editor.code_rows(1).unwrap().remove(0);
+    assert_eq!(
+        (row.branch_number, row.pointer.map(|pointer| pointer.number)),
+        (Some(1), None)
+    );
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!((editor.cursor().get(), editor.mode()), (0, ViewMode::Hex));
+}
+
+#[test]
+fn both_addresses_of_data_of_an_msp430_move_have_a_key() {
+    // MOV &0200h,&0202h, and two words of data further on.
+    let mut image = vec![0x92, 0x42, 0x00, 0x02, 0x02, 0x02];
+    image.resize(0x204, 0);
+    let mut editor = raw(&plugin(MSP430), image, 0, "msp430");
+    let row = editor.code_rows(1).unwrap().remove(0);
+    assert_eq!(row.instruction.text, "MOV &0200h,&0202h");
+    assert_eq!(
+        (row.branch_number, row.pointer.map(|pointer| pointer.number)),
+        (Some(1), Some(2))
+    );
+    for (key, target) in [(1, 0x200), (2, 0x202)] {
+        editor.dispatch(Command::FollowBranch(key)).unwrap();
+        assert_eq!(
+            (editor.cursor().get(), editor.mode()),
+            (target, ViewMode::Hex)
+        );
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        let _ = editor.code_rows(1).unwrap();
+    }
+}
+
+#[test]
 fn a_reference_search_finds_huc6280_calls_and_both_ends_of_a_block_transfer() {
     // BSR, JSR and BRA to the last RTS.
     let code = vec![0x44, 6, 0x20, 8, 0xe0, 0x80, 1, 0x60, 0x60];
@@ -2675,6 +2720,346 @@ fn a_reference_search_finds_z80_calls_branches_and_data() {
         hit(14, "Branch", 2),
     ];
     assert_eq!(references(&mut editor, 4096), found);
+}
+
+/// `e_machine` of the MSP430.
+const EM_MSP430: u16 = 105;
+
+/// Where the flash of a small MSP430 starts.
+const MSP430_FLASH: u64 = 0xc000;
+
+/// A 32-bit little-endian ELF file of the MSP430 whose code is in the flash.
+/// Its flags name the processor.
+fn msp430_elf(flags: u32, code: &[u8]) -> Vec<u8> {
+    let header = Header {
+        machine: EM_MSP430,
+        wide: false,
+        big: false,
+        flags,
+    };
+    let mut image = images::elf_at(header, MSP430_FLASH, code);
+    // The program header: the segment is the code alone, at the address of the
+    // flash and on a word.
+    let (offset, length) = (ELF_OFFSET as u32, code.len() as u32);
+    let flash = MSP430_FLASH as u32;
+    for (at, value) in [
+        (56, offset),
+        (60, flash),
+        (64, flash),
+        (68, length),
+        (72, length),
+        (80, 2),
+    ] {
+        image[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    image
+}
+
+/// Where the key of the row at `from` leads, or `None` for a row without one.
+/// The return leads back.
+fn followed(editor: &mut Editor<MemorySource>, from: u64) -> Option<u64> {
+    editor
+        .dispatch(Command::Goto(FileOffset::new(from)))
+        .unwrap();
+    let _ = editor.code_rows(1).unwrap();
+    let followed = editor.dispatch(Command::FollowBranch(1)).is_ok();
+    let target = editor.cursor().get();
+    if followed {
+        editor.dispatch(Command::ReturnBranch).unwrap();
+    }
+    assert_eq!(editor.cursor().get(), from);
+    followed.then_some(target)
+}
+
+/// The rows of a listing with the address of each.
+fn listing(rows: &[(u64, &str)]) -> Vec<(u64, String)> {
+    rows.iter()
+        .map(|&(address, text)| (address, text.to_owned()))
+        .collect()
+}
+
+#[test]
+fn msp430_instructions_have_the_text_of_the_reference_table() {
+    let table = include_str!("../../../../tests/fixtures/msp430-decode.tsv");
+    assert_eq!(vectors_at(0x1000, MSP430, table), 6109);
+}
+
+#[test]
+fn a_return_a_call_and_a_jump_to_itself_of_the_msp430() {
+    let code = [0x30, 0x41, 0xb0, 0x12, 0x00, 0xc0, 0xff, 0x3f];
+    let plugin = plugin(MSP430);
+    for cpu in ["msp430", "msp430x"] {
+        let mut editor = raw(&plugin, code.to_vec(), MSP430_FLASH, cpu);
+        let expected = [
+            (0xc000, "RET"),
+            (0xc002, "CALL #0C000h"),
+            (0xc006, "JMP 0C006h"),
+        ];
+        assert_eq!(texts(&mut editor, 3), listing(&expected), "{cpu}");
+        for (from, target) in [(0, None), (2, Some(0)), (6, Some(6))] {
+            assert_eq!(followed(&mut editor, from), target, "{cpu} {from}");
+        }
+    }
+}
+
+#[test]
+fn an_msp430x_instruction_is_unknown_to_the_msp430() {
+    let plugin = plugin(MSP430);
+    for (bytes, text) in [
+        (&[0xb0, 0x13, 0x20, 0xc0][..], "CALLA #0C020h"),
+        (&[0x85, 0x01, 0x45, 0x23], "MOVA #12345h,R5"),
+        (&[0x10, 0x01], "RETA"),
+        (&[0x2f, 0x14], "PUSHM.A #3,R15"),
+        (&[0x2d, 0x16], "POPM.A #3,R15"),
+        (&[0x55, 0x01], "RRAM #1,R5"),
+        (&[0x43, 0x18, 0x05, 0x11], "RPT #4 { RRAX R5"),
+        (
+            &[0x40, 0x18, 0x92, 0x42, 0x00, 0x02, 0x02, 0x02],
+            "MOVX &0200h,&0202h",
+        ),
+    ] {
+        let row = |cpu: &str| {
+            let mut editor = raw(&plugin, bytes.to_vec(), MSP430_FLASH, cpu);
+            let mut rows = editor.code_rows(2).unwrap();
+            assert_eq!(rows.len(), 1, "{cpu} {bytes:x?}");
+            rows.remove(0).instruction
+        };
+        let extended = row("msp430x");
+        assert_eq!(extended.status, DecodeStatus::Decoded, "{text}");
+        assert_eq!(extended.display_text(), text);
+        assert_eq!(extended.length, bytes.len(), "{text}");
+        // The MSP430 has the same length for it, so the code behind it stays
+        // in step.
+        let base = row("msp430");
+        assert_eq!(base.status, DecodeStatus::Unknown, "{text}");
+        assert_eq!(base.display_text(), "#UNK ; MSP430X", "{text}");
+        assert_eq!(base.length, bytes.len(), "{text}");
+    }
+    // Without a selected processor the plugin has the MSP430.
+    let mut editor = raw(&plugin, vec![0x10, 0x01], MSP430_FLASH, "msp430x");
+    editor.dispatch(Command::SetCpuProfile(None)).unwrap();
+    assert_eq!(texts(&mut editor, 1)[0].1, "#UNK ; MSP430X");
+}
+
+#[test]
+fn a_raw_msp430_image_has_the_addresses_of_its_base() {
+    // A call, a loop, a call of code which is outside the image, a branch, a
+    // call through the last vector, a call through a register, the function
+    // and a jump to itself.
+    let code = [
+        0xb0, 0x12, 0x16, 0xc0, 0x1f, 0x83, 0xfe, 0x23, 0xb0, 0x12, 0x00, 0xf0, 0x30, 0x40, 0x18,
+        0xc0, 0x92, 0x12, 0xfe, 0xff, 0x8c, 0x12, 0x30, 0x41, 0xff, 0x3f,
+    ];
+    let mut editor = raw(&plugin(MSP430), code.to_vec(), MSP430_FLASH, "msp430");
+    let expected = [
+        (0xc000, "CALL #0C016h"),
+        (0xc004, "DEC R15"),
+        (0xc006, "JNZ 0C004h"),
+        (0xc008, "CALL #0F000h"),
+        (0xc00c, "BR #0C018h"),
+        (0xc010, "CALL &0FFFEh"),
+        (0xc014, "CALL R12"),
+        (0xc016, "RET"),
+        (0xc018, "JMP 0C018h"),
+    ];
+    assert_eq!(texts(&mut editor, 9), listing(&expected));
+    // Only a row whose target is in the image has a key. The same target has
+    // the same key.
+    let rows = editor.code_rows(9).unwrap();
+    let keys: Vec<Option<usize>> = rows.iter().map(|row| row.branch_number).collect();
+    let (first, second, third) = (Some(1), Some(2), Some(3));
+    assert_eq!(
+        keys,
+        [first, None, second, None, third, None, None, None, third]
+    );
+    for (from, target) in [
+        (0x00, Some(0x16)),
+        (0x06, Some(0x04)),
+        (0x08, None),
+        (0x0c, Some(0x18)),
+        (0x10, None),
+        (0x14, None),
+        (0x18, Some(0x18)),
+    ] {
+        assert_eq!(followed(&mut editor, from), target, "{from:x}");
+    }
+}
+
+#[test]
+fn msp430x_calls_and_branches_reach_addresses_of_20_bits() {
+    // Above 64 KiB: `CALLA`, a jump, `BRA`, a `CALLA` out of the image and
+    // `RETA`.
+    let code = [
+        0xb1, 0x13, 0x0e, 0x00, 0xfd, 0x3f, 0x80, 0x01, 0x0e, 0x00, 0xb0, 0x13, 0x00, 0x20, 0x10,
+        0x01,
+    ];
+    let mut editor = raw(&plugin(MSP430), code.to_vec(), 0x1_0000, "msp430x");
+    let expected = [
+        (0x1_0000, "CALLA #1000Eh"),
+        (0x1_0004, "JMP 10000h"),
+        (0x1_0006, "BRA #1000Eh"),
+        (0x1_000a, "CALLA #2000h"),
+        (0x1_000e, "RETA"),
+    ];
+    assert_eq!(texts(&mut editor, 5), listing(&expected));
+    for (from, target) in [
+        (0x0, Some(0xe)),
+        (0x4, Some(0x0)),
+        (0x6, Some(0xe)),
+        (0xa, None),
+        (0xe, None),
+    ] {
+        assert_eq!(followed(&mut editor, from), target, "{from:x}");
+    }
+}
+
+#[test]
+fn a_cut_msp430_instruction_shows_as_bytes() {
+    let plugin = plugin(MSP430);
+    for bytes in [
+        // `RET`, `CALL #`, `MOV` with two addresses and `JMP`.
+        &[0x30, 0x41][..],
+        &[0xb0, 0x12, 0x00, 0xc0],
+        &[0x92, 0x42, 0x00, 0x02, 0x02, 0x02],
+        &[0xff, 0x3f],
+        // `CALLA #`, `MOVA #` and the longest, `MOVX` with two addresses.
+        &[0xb0, 0x13, 0x00, 0xc0],
+        &[0x85, 0x01, 0x45, 0x23],
+        &[0x40, 0x18, 0x92, 0x42, 0x00, 0x02, 0x02, 0x02],
+    ] {
+        for length in 1..bytes.len() {
+            for cpu in ["msp430", "msp430x"] {
+                // A complete `RET` in front of the cut instruction.
+                let file = [&[0x30, 0x41][..], &bytes[..length]].concat();
+                let mut editor = raw(&plugin, file, MSP430_FLASH, cpu);
+                let rows = editor.code_rows(3).unwrap();
+                let place = format!("{cpu} {:x?}", &bytes[..length]);
+                assert_eq!(rows.len(), 2, "{place}");
+                assert_eq!(rows[0].instruction.text, "RET", "{place}");
+                let cut = &rows[1].instruction;
+                assert_eq!(cut.status, DecodeStatus::Truncated, "{place}");
+                assert_eq!(cut.length, length, "{place}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_reference_search_finds_msp430_calls_branches_and_data() {
+    let hit = |at: u64, kind: &str, length| (at, kind.to_owned(), length);
+    // All of them name C016h: `CALL`, `JMP`, `BR`, a read and a write with an
+    // absolute address and a read with an address relative to the program
+    // counter.
+    let code = vec![
+        0xb0, 0x12, 0x16, 0xc0, 0x08, 0x3c, 0x30, 0x40, 0x16, 0xc0, 0x15, 0x42, 0x16, 0xc0, 0x82,
+        0x45, 0x16, 0xc0, 0x16, 0x40, 0x02, 0x00, 0x30, 0x41,
+    ];
+    let mut editor = raw(&plugin(MSP430), code, MSP430_FLASH, "msp430");
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x16)))
+        .unwrap();
+    let found = vec![
+        hit(0x00, "Branch", 4),
+        hit(0x04, "Branch", 2),
+        hit(0x06, "Branch", 4),
+        hit(0x0a, "Memory", 4),
+        hit(0x0e, "Memory", 4),
+        hit(0x12, "Memory", 4),
+    ];
+    assert_eq!(references(&mut editor, 4096), found);
+    // `CALLA`, `BRA` and `MOVA` with addresses of 20 bits.
+    let code = vec![
+        0xb1, 0x13, 0x0c, 0x00, 0x80, 0x01, 0x0c, 0x00, 0x25, 0x01, 0x0c, 0x00, 0x10, 0x01,
+    ];
+    let mut editor = raw(&plugin(MSP430), code, 0x1_0000, "msp430x");
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x0c)))
+        .unwrap();
+    let found = vec![
+        hit(0x00, "Branch", 4),
+        hit(0x04, "Branch", 4),
+        hit(0x08, "Memory", 4),
+    ];
+    assert_eq!(references(&mut editor, 4096), found);
+}
+
+#[test]
+fn an_msp430_header_selects_the_processor() {
+    // `CALL` and `CALLA` of the function, a jump back, `NOP` and `RET`.
+    let code = [
+        0xb0, 0x12, 0x0c, 0xc0, 0xb0, 0x13, 0x0c, 0xc0, 0xfb, 0x3f, 0x03, 0x43, 0x30, 0x41,
+    ];
+    // The flags that GNU tools write for the MSP430x11 and for the MSP430X. A
+    // file of the MSP430 has the default of the plugin.
+    for (flags, cpu, calla) in [
+        (11, None, "#UNK ; MSP430X"),
+        (45, Some("msp430x"), "CALLA #0C00Ch"),
+    ] {
+        let image = msp430_elf(flags, &code);
+        let mut editor = open(image.clone(), vec![plugin(MSP430)], 0);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET, "{flags}");
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(decoder(&editor), "msp430", "{flags}");
+        assert_eq!(profile(&editor), cpu, "{flags}");
+        assert_eq!(editor.cpu_profile_override(), None);
+        let expected = [
+            (0xc000, "CALL #0C00Ch"),
+            (0xc004, calla),
+            (0xc008, "JMP 0C000h"),
+            (0xc00a, "NOP"),
+            (0xc00c, "RET"),
+        ];
+        assert_eq!(texts(&mut editor, 5), listing(&expected), "{flags}");
+        let calla = (flags == 45).then_some(ELF_OFFSET + 0x0c);
+        for (from, target) in [
+            (0x00, Some(ELF_OFFSET + 0x0c)),
+            (0x04, calla),
+            (0x08, Some(ELF_OFFSET)),
+        ] {
+            let from = ELF_OFFSET + from;
+            assert_eq!(followed(&mut editor, from), target, "{flags} {from:x}");
+        }
+        // Without the plugin the file shows its raw bytes.
+        let mut plain = open(image, Vec::new(), ELF_OFFSET);
+        assert!(plain.contributed_architectures().is_empty());
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
+    // The families with the same processor, and others without it.
+    let x = Some("msp430x");
+    for (flags, cpu) in [(46, x), (47, x), (54, x), (0, None), (44, None)] {
+        let editor = open(msp430_elf(flags, &code), vec![plugin(MSP430)], ELF_OFFSET);
+        assert_eq!(profile(&editor), cpu, "{flags}");
+    }
+}
+
+#[test]
+fn without_its_plugin_the_msp430_is_not_an_architecture() {
+    let name = ContributedName::parse_architecture("msp430.msp430").unwrap();
+    let mode = Some(DecodeMode::Contributed(name));
+    let bytes = vec![0x30, 0x41];
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes.clone())), false);
+    assert!(editor.contributed_architectures().is_empty());
+    assert!(editor.dispatch(Command::SetDecodeMode(mode)).is_err());
+    assert_eq!(editor.decode_mode_override(), None);
+    // The package offers it, with both processors.
+    load(&mut editor, vec![plugin(MSP430)]);
+    let architectures = editor.contributed_architectures();
+    let offered: Vec<_> = architectures
+        .iter()
+        .map(|architecture| {
+            let profiles = architecture.profiles.iter();
+            (
+                architecture.name,
+                profiles.map(|cpu| cpu.name.local()).collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    assert_eq!(offered, [(name, vec!["msp430", "msp430x"])]);
+    editor.dispatch(Command::SetDecodeMode(mode)).unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    assert_eq!(texts(&mut editor, 1), [(0, "RET".to_owned())]);
 }
 
 #[test]
@@ -3557,4 +3942,105 @@ fn an_unknown_or_cut_ia64_bundle_shows_as_bytes() {
     ] {
         assert_eq!(status(bytes, base, at), expected, "{base:x} {at:x}");
     }
+}
+
+#[test]
+fn pic_instructions_have_the_text_of_the_table() {
+    // gpdasm of gputils with the rules of scripts/generate_pic_vectors.py:
+    // the corners of the fields of each documented instruction.
+    let table = include_str!("../../../../tests/fixtures/pic-decode.tsv");
+    assert_eq!(vectors_at(0, PIC, table), 1752);
+}
+
+#[test]
+fn every_pic_word_decodes_as_the_reference_digests_say() {
+    use hiewbie_decoder_guest::{Code, Instruction, Status};
+
+    type Decode = fn(&Code<'_>, &mut Instruction);
+    // FNV-1a of the rows of each 256 words, from the same tool and rules.
+    let table = include_str!("../../../../tests/fixtures/pic-digests.tsv");
+    let mut checked = 0;
+    for line in table.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [name, block, expected] = fields[..] else {
+            panic!("{line}");
+        };
+        let (decode, profile, address): (Decode, usize, u64) = match name {
+            "p16.midrange" => (pic_decode::pic16, 0, 0x1a80),
+            "p16.baseline" => (pic_decode::pic16, 1, 0x1a80),
+            "p16.enhanced" => (pic_decode::pic16, 2, 0x1a80),
+            "p18.standard" => (pic_decode::pic18, 0, 0x12340),
+            "p18.extended" => (pic_decode::pic18, 1, 0x12340),
+            _ => panic!("{line}"),
+        };
+        let block = u16::from_str_radix(block, 16).unwrap() << 8;
+        let mut rows = String::new();
+        for word in block..=block | 0xff {
+            let mut bytes = word.to_le_bytes().to_vec();
+            // The second word behind every PIC18 word.
+            if name.starts_with("p18") {
+                bytes.extend(0xf012u16.to_le_bytes());
+            }
+            let code = Code {
+                bytes: &bytes,
+                before: &[],
+                previous: None,
+                address: address * 2,
+                profile: Some(profile),
+                big_endian: false,
+            };
+            let mut out = Instruction::new();
+            decode(&code, &mut out);
+            let row = if out.status() == Status::Ok {
+                let targets: Vec<_> = out
+                    .targets()
+                    .iter()
+                    .map(|(kind, byte)| format!("{}:{}", kind.name(), byte / 2))
+                    .collect();
+                format!("{}|{}|{}", out.length(), out.text(), targets.join(","))
+            } else {
+                format!("{}|?", out.length())
+            };
+            rows.push_str(&row);
+            rows.push('\n');
+        }
+        let digest = rows.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |sum, byte| {
+            (sum ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(format!("{digest:016x}"), expected, "{name} {block:04x}");
+        checked += 1;
+    }
+    assert_eq!(checked, 5 * 256);
+}
+
+#[test]
+fn a_pointer_in_data_of_a_pic_names_the_word() {
+    // GOTO 3, the data words 3 and 6, which is the byte of word 3, and NOP.
+    let code: Vec<u8> = [0x2803_u16, 3, 6, 0]
+        .iter()
+        .flat_map(|word| word.to_le_bytes())
+        .collect();
+    let mut editor = raw(&plugin(PIC), code, 0, "p16.midrange");
+    editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+    editor
+        .dispatch(Command::OpenReferenceList {
+            scope: None,
+            raw_pointers: Some(true),
+        })
+        .unwrap();
+    while editor.step_reference_list(1024).unwrap() == ReferenceListProgress::Scanning {}
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.query().destination_label(), "raw VA 3");
+    let hits: Vec<_> = list
+        .hits()
+        .iter()
+        .map(|hit| (hit.source.offset.get(), hit.kind.to_string()))
+        .collect();
+    assert_eq!(
+        hits,
+        [
+            (0, "Branch".to_owned()),
+            (2, "Raw pointer candidate".to_owned())
+        ]
+    );
 }
