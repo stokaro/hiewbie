@@ -1009,6 +1009,14 @@ impl Executable {
         Ok(offset)
     }
 
+    /// The address that a view with file offsets shows as `offset`.
+    pub(crate) fn file_view_address(
+        &self,
+        offset: FileOffset,
+    ) -> Result<VirtualAddress, AddressError> {
+        self.file_to_va_with(offset, |region| self.file_view_size(region))
+    }
+
     pub(crate) fn file_view_offset_or_rva(&self, value: u64) -> Result<FileOffset, AddressError> {
         let is_rva = self
             .pe_image_end

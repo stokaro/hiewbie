@@ -874,7 +874,7 @@ struct Exports {
     /// subtype, flags, layout)`.
     profile: Option<TypedFunc<ProfileArguments, i32>>,
     /// With `contributes=assembler`: `hiewbie_assemble(length, address,
-    /// decoder, profile, order)`.
+    /// decoder, profile, order, destination)`.
     assemble: Option<TypedFunc<AssembleArguments, i32>>,
     /// With `contributes=address-map`: `hiewbie_map(document length)`.
     map: Option<TypedFunc<i64, i32>>,
@@ -883,7 +883,7 @@ struct Exports {
 }
 
 /// The arguments of `hiewbie_assemble`.
-type AssembleArguments = (i32, i64, i32, i32, i32);
+type AssembleArguments = (i32, i64, i32, i32, i32, i64);
 
 /// `hiewbie_profile(decoder, format, machine, subtype, flags, layout)`.
 type ProfileArguments = (i32, i32, i32, i32, i32, i32);
@@ -937,6 +937,8 @@ struct AssembleCall {
     profile: i32,
     /// 0 for little-endian and 1 for big-endian data.
     order: i32,
+    /// The address of the number that the guest asked for, or `i64::MIN`.
+    destination: i64,
 }
 
 /// One call of the decoder point or of the assembler point.
@@ -2233,6 +2235,7 @@ impl Analysis {
                             call.decoder,
                             call.profile,
                             call.order,
+                            call.destination,
                         ),
                     ),
                     None => return Err(Rejection::Trap),

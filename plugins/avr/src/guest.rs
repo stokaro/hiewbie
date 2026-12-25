@@ -132,12 +132,14 @@ pub extern "C" fn hiewbie_assemble(
     _decoder: i32,
     profile: i32,
     _order: i32,
+    destination: i64,
 ) -> i32 {
     with(|guest| {
         let length = usize::try_from(length).unwrap_or(0);
         let source = guest.input.get(..length).unwrap_or(&guest.input);
         let profile = usize::try_from(profile).unwrap_or(decode::ATMEGA328P);
-        let reply = asm::reply(source, address as u64, profile);
+        let destination = (destination != i64::MIN).then_some(destination);
+        let reply = asm::reply(source, address as u64, profile, destination);
         guest.answer(reply)
     })
 }

@@ -134,7 +134,7 @@ struct Guest {
     /// The body of `hiewbie_screen(length)`, when exported.
     screen: Option<Vec<u8>>,
     /// The body of `hiewbie_assemble(length, address, decoder, profile,
-    /// order)`, when exported.
+    /// order, destination)`, when exported.
     assemble: Option<Vec<u8>>,
     manifest_contributions: hiewbie_core::extensions::Contributions,
     manifest_formats: Vec<hiewbie_core::extensions::Signature>,
@@ -238,8 +238,9 @@ impl Guest {
         // (i32, i32, i32) -> i32, (i64, i64, i32, i32) -> (),
         // (i32, i64, i32, i32) -> i32, (i32) -> i64,
         // (i32, i64, i32, i32, i32) -> i32, (i64) -> i32,
-        // (i32, i64, i32 x 5) -> i32, (i32 x 6) -> i32.
-        let mut types = vec![16, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
+        // (i32, i64, i32 x 5) -> i32, (i32 x 6) -> i32,
+        // (i32, i64, i32, i32, i32, i64) -> i32.
+        let mut types = vec![17, 0x60, 0, 1, 0x7f, 0x60, 1, 0x7f, 1, 0x7f, 0x60, 0, 0];
         types.extend([0x60, 2, 0x7f, 0x7f, 1, 0x7f, 0x60, 0, 1, 0x7e]);
         types.extend([0x60, 3, 0x7e, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 2, 0x7f, 0x7f, 0]);
@@ -253,6 +254,7 @@ impl Guest {
         types.extend([0x60, 6, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 1, 0x7f]);
         types.extend([0x60, 9, 0x7f, 0x7e, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f]);
         types.extend([0x7e, 1, 0x7f]);
+        types.extend([0x60, 6, 0x7f, 0x7e, 0x7f, 0x7f, 0x7f, 0x7e, 1, 0x7f]);
         section(1, &types, &mut module);
         let base = self.imports.len() as u8;
         if !self.imports.is_empty() {
@@ -302,7 +304,7 @@ impl Guest {
         }
         let assemble = base + functions.len() as u8;
         if self.assemble.is_some() {
-            functions.push(11);
+            functions.push(16);
         }
         let mut declared = vec![functions.len() as u8];
         declared.extend(functions);

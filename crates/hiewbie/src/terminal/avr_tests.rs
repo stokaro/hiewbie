@@ -579,3 +579,59 @@ fn a_read_only_document_opens_no_assembler() {
     app.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::ALT));
     assert_unchanged_bytes(&mut app, &original);
 }
+
+/// In Edit the rows of an ELF file show file offsets, so a plain destination
+/// in the field is one. `.` marks a Flash address.
+#[test]
+fn a_plain_destination_in_an_elf_file_is_a_file_offset_of_the_rows() {
+    let code = avr_images::ELF_OFFSET;
+    let at = code as usize;
+    let mut app = ui(&avr_images::elf());
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    goto(&mut app, code);
+    assembler(&mut app);
+    let field = screen(&mut app, 80, 25);
+    assert!(field.contains("rjmp 0x104"), "{field}");
+    // The unchanged text keeps the bytes.
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(bytes(&mut app), avr_images::elf());
+
+    for (text, expected) in [("rjmp 106", [0x02, 0xc0]), ("rjmp .4", [0x01, 0xc0])] {
+        goto(&mut app, code);
+        key(&mut app, KeyCode::F(2));
+        source(&mut app, text);
+        key(&mut app, KeyCode::Enter);
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(bytes(&mut app)[at..at + 2], expected, "{text}");
+    }
+    let rows = screen(&mut app, 80, 25);
+    assert!(
+        row(&rows, code).contains("rjmp        000000104 ; word 0x2"),
+        "{rows}"
+    );
+
+    // A `jmp` holds the Flash address itself, not the file offset.
+    goto(&mut app, code);
+    key(&mut app, KeyCode::F(2));
+    source(&mut app, "jmp 106");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut app)[at..at + 4], [0x0c, 0x94, 0x03, 0x00]);
+}
+
+/// With a raw base the rows show file offsets in Edit, as for x86.
+#[test]
+fn a_plain_destination_of_a_raw_image_with_a_base_is_a_file_offset() {
+    let mut app = ui(&avr_images::acceptance());
+    app.dispatch(Command::SetRawBase(VirtualAddress::new(0x1000)));
+    choose_avr(&mut app);
+    goto(&mut app, 0);
+    assembler(&mut app);
+    let field = screen(&mut app, 80, 25);
+    assert!(field.contains("rjmp 0x4"), "{field}");
+    source(&mut app, "rjmp 6");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(bytes(&mut app)[..2], [0x02, 0xc0]);
+}

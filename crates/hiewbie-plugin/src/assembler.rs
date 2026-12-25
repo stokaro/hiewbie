@@ -2,15 +2,19 @@
 //!
 //! The host writes one instruction with `hiewbie_input`, printable ASCII of 1
 //! to 256 bytes, calls `hiewbie_assemble(length, address, decoder, profile,
-//! order)` and reads the reply with `hiewbie_output`. `decoder` is the index
+//! order, destination)` and reads the reply with `hiewbie_output`. `decoder` is the index
 //! of the `decoder=` line, `profile` that of the `cpu=` line or -1, and `order`
-//! is 0 for little-endian and 1 for big-endian data. Every line of the reply
-//! ends with a line feed. It has one to eight encodings, the preferred one
-//! first, or the one reason why the text is not an instruction:
+//! is 0 for little-endian and 1 for big-endian data. `destination` is
+//! `i64::MIN` in the first call. Every line of the reply ends with a line feed.
+//! It has one to eight encodings, the preferred one first, or the one reason
+//! why the text is not an instruction, or the one plain number that the text
+//! has as a destination. The host then calls again with the address that the
+//! number stands for in `destination`:
 //!
 //! ```text
 //! B <hex>
 //! E <reason>
+//! N <hex, with - for a negative number>
 //! ```
 //!
 //! A call has the budget of a decoder call, [`crate::MAX_DECODE_FUEL`] and
@@ -52,6 +56,7 @@ impl Plugin {
             || request
                 .profile
                 .is_some_and(|profile| profile >= declared.profiles.len())
+            || request.destination == Some(i64::MIN)
         {
             return Err(Rejection::InputSize);
         }
@@ -63,6 +68,7 @@ impl Plugin {
             decoder: request.architecture.index as i32,
             profile: request.profile.map_or(-1, |profile| profile as i32),
             order: i32::from(request.endian == Endian::Big),
+            destination: request.destination.unwrap_or(i64::MIN),
         };
         self.run_decoder(source.to_vec(), DecoderCall::Assemble(call), clock)?
             .assembled
@@ -84,12 +90,12 @@ pub(crate) fn check_exports(module: &wasmi::Module, assembles: bool) -> Result<(
         )),
         Some(export) => match export.ty() {
             wasmi::ExternType::Func(ty)
-                if ty.params() == [I32, I64, I32, I32, I32] && ty.results() == [I32] =>
+                if ty.params() == [I32, I64, I32, I32, I32, I64] && ty.results() == [I32] =>
             {
                 Ok(())
             }
             _ => Err(Rejection::Manifest(
-                "hiewbie_assemble takes (i32, i64, i32, i32, i32) and returns i32",
+                "hiewbie_assemble takes (i32, i64, i32, i32, i32, i64) and returns i32",
             )),
         },
         None if assembles => Err(Rejection::Manifest(
@@ -113,11 +119,26 @@ fn encoding(digits: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+/// The number of an `N` record. `i64::MIN` is not one, as it stands for no
+/// destination.
+fn number(text: &str) -> Option<i64> {
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(digits) => (true, digits),
+        None => (false, text),
+    };
+    if !(1..=16).contains(&digits.len()) || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let magnitude = i64::from_str_radix(digits, 16).ok()?;
+    Some(if negative { -magnitude } else { magnitude })
+}
+
 /// Read the reply of `hiewbie_assemble`. The caller checks the encodings
 /// against the declaration and the decoder.
 pub(crate) fn parse_assemble_reply(reply: &[u8]) -> Result<AssemblyReply, Rejection> {
     const FORM: Rejection = Rejection::Assembled(
-        "an assembler reply is B <hex> lines or one E <reason> line, each with a line feed",
+        "an assembler reply is B <hex> lines, one E <reason> line or one N <hex> line, \
+         each with a line feed",
     );
     let text =
         std::str::from_utf8(reply).map_err(|_| Rejection::Assembled("the reply is not UTF-8"))?;
@@ -132,6 +153,13 @@ pub(crate) fn parse_assemble_reply(reply: &[u8]) -> Result<AssemblyReply, Reject
             ));
         }
         return Ok(AssemblyReply::Refused(reason.to_owned()));
+    }
+    if let Some(digits) = text.strip_prefix("N ") {
+        return number(digits)
+            .map(AssemblyReply::Number)
+            .ok_or(Rejection::Assembled(
+                "a number is 1 to 16 hexadecimal digits, with - for a negative one",
+            ));
     }
     let mut candidates = Vec::new();
     for line in text.split('\n') {

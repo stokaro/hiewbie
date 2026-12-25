@@ -133,7 +133,31 @@ impl BranchDisplacement {
     }
 }
 
+/// Alternatives are ordered by length and then by their bytes. The forms with a
+/// RIP operand come first when the source has one address for both forms.
 pub(super) fn encode(
+    source: &Source,
+    mode: DecodeMode,
+    address: VirtualAddress,
+) -> Result<Vec<Vec<u8>>, AssemblyError> {
+    let absolute = encode_form(source, mode, address);
+    let relative = source.rip_form();
+    match relative.map(|source| encode_form(&source, mode, address)) {
+        Some(Ok(mut encodings)) => {
+            let absolute = absolute.unwrap_or_default().into_iter();
+            for encoding in absolute {
+                if !encodings.contains(&encoding) {
+                    encodings.push(encoding);
+                }
+            }
+            Ok(encodings)
+        }
+        Some(Err(error @ AssemblyError::OutOfRange(_))) => absolute.map_err(|_| error),
+        Some(Err(_)) | None => absolute,
+    }
+}
+
+fn encode_form(
     source: &Source,
     mode: DecodeMode,
     address: VirtualAddress,
@@ -150,6 +174,10 @@ pub(super) fn encode(
     }
     let mut supported_opcode = false;
     let mut memory_width = None;
+    let rip_address = source
+        .operands
+        .iter()
+        .any(|operand| matches!(operand, Operand::Memory(memory) if memory.rip_address));
     for code in Code::values().filter(|code| code.mnemonic() == source.mnemonic) {
         let info = code.op_code();
         if !info.is_instruction()
@@ -195,7 +223,7 @@ pub(super) fn encode(
             let mut encoder = Encoder::new(bitness);
             encoder.set_prevent_vex2(prevent_vex2);
             encoder.set_vex_wig(ignored_w);
-            let (bytes, end) = match encode_candidate(instruction, ip, encoder) {
+            let (bytes, end) = match encode_candidate(instruction, ip, encoder, rip_address) {
                 Ok(encoded) => encoded,
                 Err(BindError::Mismatch) => {
                     if branch.is_some() {
@@ -254,6 +282,7 @@ fn encode_candidate(
     mut instruction: Instruction,
     ip: u64,
     mut encoder: Encoder,
+    rip_address: bool,
 ) -> Result<(Vec<u8>, u64), BindError> {
     let eip_relative = instruction.memory_base() == Register::EIP;
     // `bind` leaves a displacement here, or an address that has no signed
@@ -276,7 +305,8 @@ fn encode_candidate(
     ))?;
     let mut bytes = encoder.take_buffer();
     if let Some(operand) = ip_operand {
-        let Ok(displacement) = i32::try_from(operand as i64) else {
+        let distance = i32::try_from(operand as i64).ok();
+        let Some(displacement) = distance.filter(|_| !rip_address) else {
             instruction.set_memory_displacement64(operand);
             encoder
                 .encode(&instruction, ip)
@@ -664,7 +694,7 @@ fn set_memory(
         if bitness != 64 || kind == mem_offs || memory.index != Register::None {
             return Err(BindError::Mismatch);
         }
-        if !fits_signed(memory.displacement, 32) {
+        if !memory.rip_address && !fits_signed(memory.displacement, 32) {
             return Err(BindError::Range(
                 "Instruction-pointer-relative displacement does not fit 32 bits",
             ));

@@ -205,9 +205,9 @@ fn avx_packed_spelling_does_not_change_assembly_input() {
 }
 
 #[test]
-fn assembly_prefill_preserves_ip_relative_addressing() {
+fn assembly_prefill_keeps_the_bytes_of_an_ip_relative_operand() {
     for (original, operand) in [
-        (&[0x8b, 5, 0xfc, 0xff, 0xff, 0xff, 0x90][..], "[rip][-4]"),
+        (&[0x8b, 5, 0xfc, 0xff, 0xff, 0xff, 0x90][..], "[000000002]"),
         (
             &[0x67, 0x8b, 5, 0xf8, 0xff, 0xff, 0xff, 0x90][..],
             "[eip][-8]",
@@ -406,7 +406,8 @@ fn assembler_uses_aarch64_actual_address_and_alt_f2_preserves_marked_block() {
         .unwrap();
     key(&mut ui, KeyCode::F(3));
     key(&mut ui, KeyCode::F(2));
-    source(&mut ui, "b 1010");
+    // Edit has file offsets, so this is the address 1010h.
+    source(&mut ui, "b 10");
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), [4, 0, 0, 0x14, 0xc0, 3, 0x5f, 0xd6]);
@@ -524,7 +525,7 @@ fn explicit_padding_reviews_the_same_patch_with_or_without_a_mark() {
         (
             DecodeMode::Aarch64,
             &[0xc0, 3, 0x5f, 0xd6],
-            "b 1010",
+            "b 10",
             &[4, 0, 0, 0x14, 0x1f, 0x20, 3, 0xd5],
         ),
     ] {

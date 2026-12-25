@@ -3,13 +3,15 @@ use std::sync::Arc;
 use sha2::{Digest, Sha256};
 
 use super::{ByteSource, Command, Editor, Error, FileOffset, FileRange, ViewMode, VirtualAddress};
-use crate::analysis::{DecodeContext, Interpretation, analysis_error};
+use crate::analysis::{DecodeContext, Interpretation, LoaderOperand, analysis_error};
 use crate::assembly::{self, AssemblyError};
 use crate::document::MAX_EDIT_BYTES;
 use crate::instructions::{
-    DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, X86Source,
+    AssemblyReply, DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, X86Source,
     x86_assembly_source,
 };
+use crate::listing::{CodeOffsets, data_text};
+use crate::{CodeRow, DisplayBase};
 
 /// The maximum replacement span selected by the caller.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -203,7 +205,7 @@ impl<S: ByteSource> Editor<S> {
         self.require_code_edit()?;
         self.refresh_analysis();
         let mode = self.check_assembly_site()?;
-        let row = self
+        let mut row = self
             .analysis
             .rows(&mut self.document, self.cursor, 1, false, false, None)?
             .pop()
@@ -211,8 +213,9 @@ impl<S: ByteSource> Editor<S> {
             .ok_or(Error::Unavailable(
                 "Current instruction has no file-backed address",
             ))?;
+        let source = assembly_source(&mut row, mode, CodeOffsets::of(self), self.display_base());
         let mut instruction = row.instruction;
-        instruction.text = assembly_source(mode, &mut instruction);
+        instruction.text = source;
         Ok((mode, instruction))
     }
 
@@ -402,18 +405,23 @@ impl<S: ByteSource> Editor<S> {
             let unavailable = || analysis_error("NOP padding is unavailable in this profile");
             let nop = if let DecodeMode::Contributed(name) = mode {
                 // The `nop` of a plugin does not depend on the address.
-                let nop =
-                    match self
-                        .analysis
-                        .assemble_contributed(name, VirtualAddress::new(0), "nop")
-                    {
-                        Ok(candidates) => candidates.into_iter().next().ok_or_else(unavailable)?,
-                        // After a fault its reason says more than the padding does.
-                        Err(reason) if self.analysis.contributed.assembler_stopped(name) => {
-                            return Err(analysis_error(reason));
-                        }
-                        Err(_) => return Err(unavailable()),
-                    };
+                let nop = match self.analysis.assemble_contributed(
+                    name,
+                    VirtualAddress::new(0),
+                    "nop",
+                    None,
+                ) {
+                    Ok(AssemblyReply::Candidates(candidates)) => {
+                        candidates.into_iter().next().ok_or_else(unavailable)?
+                    }
+                    // A `nop` has no destination to ask about.
+                    Ok(_) => return Err(unavailable()),
+                    // After a fault its reason says more than the padding does.
+                    Err(reason) if self.analysis.contributed.assembler_stopped(name) => {
+                        return Err(analysis_error(reason));
+                    }
+                    Err(_) => return Err(unavailable()),
+                };
                 if !(span - bytes.len()).is_multiple_of(nop.len()) {
                     return Err(analysis_error("NOP padding does not fit the selected span"));
                 }
@@ -544,23 +552,68 @@ impl<S: ByteSource> Editor<S> {
     }
 }
 
-fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> String {
-    if instruction.status != DecodeStatus::Decoded || !instruction.text.is_ascii() {
+/// The source of a VEX instruction with the `address` that its row shows.
+fn vex_source(source: &str, address: Option<String>) -> String {
+    if let Some(address) = address
+        && let Some((before, memory)) = source.split_once('[')
+        && let Some((register, after)) = memory.split_once(']')
+        && !register.starts_with("eip")
+    {
+        return format!("{before}[{address}]{after}");
+    }
+    source.to_owned()
+}
+
+/// The text of a row in the assembler field: the numbers that the row shows,
+/// without its names, comments and keys.
+fn assembly_source(
+    row: &mut CodeRow,
+    mode: DecodeMode,
+    rows: CodeOffsets<'_>,
+    base: DisplayBase,
+) -> String {
+    if row.instruction.status != DecodeStatus::Decoded || !row.instruction.text.is_ascii() {
         return String::new();
     }
+    // The source has the stored number, also when the loader replaces it.
+    if row.loader_operand != LoaderOperand::Stored {
+        row.loader_operand = LoaderOperand::Unknown;
+    }
+    // The row names some VEX instructions after another one.
+    let mut vex = false;
+    if mode.is_x86() {
+        if let Some(source) = x86_assembly_source(mode, &row.instruction) {
+            vex = matches!(source, X86Source::Vex(_));
+            let (X86Source::Vex(text) | X86Source::Legacy(text)) = source;
+            row.instruction.text = text;
+        }
+        if !vex {
+            let target = row
+                .instruction
+                .direct_branch
+                .map(|target| rows.field_target(row, target.address, base));
+            let address = data_text(row, base, rows);
+            return row
+                .instruction
+                .assembly_text(mode, target.as_deref(), address.as_deref());
+        }
+        return vex_source(&row.instruction.text, data_text(row, base, rows));
+    }
+    let text = match rows.view() {
+        Some(view) => row.file_offset_operands(view, base).into_owned(),
+        None => row.instruction.text.clone(),
+    };
     if matches!(mode, DecodeMode::Contributed(_)) {
         // A comment of the decoder is not a part of the instruction.
-        let text = &instruction.text;
         let code = text.split_once(" ;").map_or(&text[..], |(code, _)| code);
         return code.trim_end().to_owned();
     }
     if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
-        return assembly::arm_source_text(&instruction.text);
+        return assembly::arm_source_text(&text);
     }
     if mode == DecodeMode::Aarch64 {
         // These rendered operands use decimal, while assembly defaults to hexadecimal.
-        if let Some((hint, operands)) = instruction
-            .text
+        if let Some((hint, operands)) = text
             .strip_prefix("rprfm #")
             .and_then(|text| text.split_once(','))
             && hint.parse::<u8>().is_ok()
@@ -568,29 +621,24 @@ fn assembly_source(mode: DecodeMode, instruction: &mut DecodedInstruction) -> St
             return format!("rprfm #{hint}t,{operands}");
         }
         if matches!(
-            instruction.text.split_ascii_whitespace().next(),
+            text.split_ascii_whitespace().next(),
             Some("smax" | "smin" | "umax" | "umin" | "msr")
-        ) && let Some((registers, immediate)) = instruction.text.rsplit_once(", #")
+        ) && let Some((registers, immediate)) = text.rsplit_once(", #")
             && immediate.parse::<i16>().is_ok()
         {
             return format!("{registers}, #{immediate}t");
         }
     }
-    if mode.is_x86() {
-        match x86_assembly_source(mode, instruction) {
-            // The row names some VEX instructions after another one.
-            Some(X86Source::Vex(source)) => return source,
-            Some(X86Source::Legacy(source)) => instruction.text = source,
-            None => {}
-        }
-        return instruction.assembly_text(mode);
-    }
-    std::mem::take(&mut instruction.text)
+    text
 }
 
 #[cfg(test)]
 #[path = "assembly_patch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "assembly_number_tests.rs"]
+mod number_tests;
 
 #[cfg(test)]
 #[path = "arm_assembly_tests.rs"]

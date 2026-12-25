@@ -743,6 +743,9 @@ pub struct AssembleRequest<'a> {
     pub endian: Endian,
     /// One instruction in printable ASCII, 1 to 256 bytes.
     pub source: &'a str,
+    /// The address that the number of [`AssemblyReply::Number`] stands for,
+    /// in the second call for one instruction.
+    pub destination: Option<i64>,
 }
 
 /// What an assembler answers for one instruction.
@@ -753,6 +756,9 @@ pub enum AssemblyReply {
     Candidates(Vec<Vec<u8>>),
     /// Why the text is not an instruction, which the user reads.
     Refused(String),
+    /// The destination is this plain number. It means what the number means in
+    /// the rows of the view, so the editor passes its address in a second call.
+    Number(i64),
 }
 
 /// Decoders of the loaded plugins, and the assemblers of those that declare

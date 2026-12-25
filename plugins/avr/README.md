@@ -101,7 +101,7 @@ avr-objcopy -I ihex -O binary firmware.hex firmware.bin
 | Address | Meaning | Where it appears |
 | --- | --- | --- |
 | File offset | The place of a byte in the file. In a raw image at base 0 it equals the Flash address | `--offset` |
-| Flash byte address | Two bytes for each word of the program | Code, Hex with the map, targets, typed targets |
+| Flash byte address | Two bytes for each word of the program | Code and Hex in view mode with the map, targets, `.`, `VA` and `$` in input |
 | Word address | Half of the Flash byte address, as the program counter counts | Comment `; word 0x34` |
 | Data address | The place in the data space, with the registers and I/O | `lds`, `sts`, comment `; data 0x24` |
 | I/O address | The data address minus 20h | `in`, `out`, `sbi`, `cbi`, `sbic`, `sbis` |
@@ -109,7 +109,8 @@ avr-objcopy -I ihex -O binary firmware.hex firmware.bin
 ## Rows and input
 
 Code writes the instructions with the names of `avr-objdump`, addresses and values
-with `0x`, and every target as a Flash byte address: `rjmp 0x68 ; word 0x34`. Aliases such as
+with `0x`. A target is a Flash byte address, as in `rjmp .000000068 ; word 0x34`,
+and in Edit it is the file offset of that byte, as for every architecture. Aliases such as
 `clr` and `lsl` show under their base instruction, here `eor` and `add`. A word
 that is not an instruction is `#UD` with its reason: `reserved`,
 `not in ATmega328P`, `the result is undefined` or
@@ -125,8 +126,12 @@ after `;`. It reads the text of a row back to the bytes of the row.
   `adiw` and `sbiw` also take a pair as `r25:r24`, or `X`, `Y` or `Z`.
 - Pointers are `X`, `Y` and `Z` with `-` in front or `+` behind, and `Y+q` or `Z+q`
   in `ldd` and `std`, with `q` up to 3Fh.
-- A target is a Flash byte address as a number, the address of a row with its `.`,
-  or `$` for this instruction with `+n` or `-n`. It must be even. `.+n` is refused.
+- A plain number as a target means what it means in the rows
+  ([numbers in the assembler](../../docs/commands.md#numbers-in-the-assembler)):
+  in Edit it is a file offset. `.` or `VA` in front makes it a Flash byte address,
+  and `$` is this instruction, with `+n` or `-n`. The address must be even. `.+n`
+  is refused. In a raw image at the address 0 both numbers are the same; they
+  differ in an ELF file and with `--base`.
 - `rjmp` and `rcall` reach 4 KiB in each direction, and a branch reaches 128 bytes.
 - The aliases `clr`, `tst`, `lsl`, `rol`, `sbr`, `cbr`, `ser`, `brlo`, `brsh`,
   `brbs`, `brbc`, `bset` and `bclr` are accepted.

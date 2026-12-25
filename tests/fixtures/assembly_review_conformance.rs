@@ -72,9 +72,9 @@ pub fn check() -> usize {
             editor.dispatch(Command::Goto(at)).unwrap();
             editor.dispatch(Command::BeginEdit).unwrap();
             let (source, expected) = if mode.is_x86() {
-                ("jmps 1138", short.as_slice())
+                ("jmps .1138", short.as_slice())
             } else {
-                ("b 1138", word.as_slice())
+                ("b .1138", word.as_slice())
             };
             assert_eq!(editor.assembly_site().unwrap().0, mode);
             let preview = editor

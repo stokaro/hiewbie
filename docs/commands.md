@@ -138,11 +138,23 @@ address presentation. Dotted Goto keeps the same address semantics in
 either display state.
 
 <a id="operands-beside-file-offsets"></a>
-With file offsets, an operand of Decode that addresses data shows the file
-offset of that data, for every architecture. When the file does not store the
-data, for example in the zero-filled end of a section, the operand keeps its
-virtual address with the mark `VA`: `mov rax,[VA 1`40002300]`. An immediate
+Decode has file offsets after Alt+F1, with a Base and in Edit. An operand that
+addresses data then shows the file offset of that data, and a branch shows the
+file offset of its destination. When the file does not store the data, for
+example in the zero-filled end of a section, the operand keeps its virtual
+address with the mark `VA`: ``mov rax,[VA 1`40002300]``. A branch to such a
+place has a leading dot in x86, ARM and Thumb code, ``jmp .00000001`40002300``,
+and the mark `VA` in AArch64 code and in the rows of a plugin. An immediate
 number stays as it is, also when it has the value of an address.
+
+The rule covers raw code with an address of its own. There an address in front
+of the file or behind its last byte has the mark. In a file with an [address
+map](adr/0015-extension-contribution-points.md), such as a cartridge, the map tells the file
+offset. In an LE or LX program the loader replaces some addresses, and the row
+shows the place that the loader writes. Two kinds of rows keep their addresses
+without a mark. An operand of 16-bit x86 code counts from a segment that the
+row does not tell. A plugin whose architecture has addresses of less than 32
+bits, such as `z80` or `mos6502`, has its own notation.
 The [design entry](ux-deviations.md#dec-17) compares this with HIEW 8.63.
 
 The shared `parse_virtual_address` parses full-width absolute values for
@@ -941,18 +953,38 @@ overwrites without a question. The profile field
 ([H20-03](ux-deviations.md#h20-03)). An instruction that ends after the last
 byte of the file is refused ([H20-04](ux-deviations.md#h20-04)).
 
+<a id="numbers-in-the-assembler"></a>
+A number in the input means what the same number means in the rows. Edit shows
+file offsets, so a plain number in the place of an address is a file offset:
+`jmp 230` jumps to the byte at 230h, and `mov rax,[240]` reads the data at
+240h. The filled-in text has the numbers of the row. A leading dot or the mark
+`VA` makes the number a virtual address, as in `jmp .140001030` and
+`mov rax,[VA 1`40002300]`. A name and `$` are virtual addresses too. This
+applies to the destination of a branch, to the address of a literal in ARM code
+and to a memory operand without registers. Other numbers are constants: an
+immediate, a displacement beside a register, and an operand with the segment
+FS or GS.
+
+In x86 code, a destination that is not a file offset of the image counts from
+the instruction, as in HIEW 8.63. A memory operand and an address in ARM code
+keep such a number as the address. In 16-bit x86 code, and in raw x86 code
+without an address of its own, a memory operand is a plain number in the rows
+and also in the input. When the loader of an LE or LX program replaces the
+address of an operand, the input has the stored number with the mark `VA`, so
+that it gives the same bytes. In 64-bit code the encoding relative
+to RIP comes first, and the one with the whole address follows it in the list
+of encodings. HIEW reads a plain number of a 32-bit memory operand as an address
+([H20-05](ux-deviations.md#h20-05)).
+
 A loaded extension with `contributes=assembler@1`, such as the
 [AVR plugin](../plugins/avr/README.md), assembles for its own decoder in the same
 field. Its manual has the syntax. The field has the text of the row without its
 comment, and a red window shows the reason when the plugin refuses the text. The
 editor has the decoder of the plugin read each encoding back before it offers it.
+A plain destination of a jump, call or branch means the same as for the built-in
+assemblers above, a file offset in Edit.
 Instruction search does not use the assembler of an extension
 ([assembler point](adr/0015-extension-contribution-points.md#assembler)).
-
-Every number in the input is a virtual address or a constant, also in Edit,
-where the rows show file offsets. The filled-in text already has virtual
-addresses. `VA` before an address, as in `mov rax,[VA 1`40002300]`, is
-accepted and changes nothing.
 
 In x86 input, `mov eax,"sign"` writes `B8 6E 67 69 73`. Use single quotes
 to keep the earlier hiewbie byte order `B8 73 69 67 6E`. SAL and SHL also
@@ -3638,8 +3670,8 @@ back, as between ARM and Thumb.
 The rows of an extension have the columns and colors of the x86 and ARM rows
 when the plugin says where the mnemonic, the registers and the numbers are.
 With addresses of 32 bits or more, a branch target is written as in those rows:
-in the current address mode, or as the name of the target. The browser and the
-command line show the text of the plugin.
+in the current address mode, or as the name of the target. The browser shows the
+same rows. The command line shows the text of the plugin.
 
 | Plugin | Instruction set |
 | --- | --- |

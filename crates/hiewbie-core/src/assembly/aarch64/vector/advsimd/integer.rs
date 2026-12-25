@@ -1,6 +1,6 @@
 use super::{Arrangement, scalar_register};
+use crate::assembly::Addresses;
 use crate::assembly::aarch64::{AssemblyError, operand_count, unsigned};
-use crate::formats::VirtualAddress;
 
 const BYTE: u8 = 1 << 0;
 const HALF: u8 = 1 << 1;
@@ -13,7 +13,7 @@ const BHSD: u8 = BHS | DOUBLE;
 pub(in crate::assembly::aarch64) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     match (mnemonic, operands) {
         (

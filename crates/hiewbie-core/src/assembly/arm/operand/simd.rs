@@ -1,8 +1,7 @@
 //! Extension registers, their lists and the constants of the SIMD encodings.
 
 use super::{
-    AssemblyError, Fit, Outcome, RANGE, UNFIT, VirtualAddress, core_register, letter, numbered,
-    split,
+    Addresses, AssemblyError, Fit, Outcome, RANGE, UNFIT, core_register, letter, numbered, split,
 };
 use crate::assembly::aarch64::float::modified_immediate;
 
@@ -77,7 +76,7 @@ fn registers(source: &str) -> Result<(char, Vec<u32>, u32, Lane<'_>), AssemblyEr
     Ok((if kind == 'Q' { 'D' } else { kind }, list, distance, lane))
 }
 
-impl<F: FnMut(&str) -> Option<VirtualAddress>> Fit<'_, F> {
+impl<F: Addresses> Fit<'_, F> {
     /// `Sd`, `Dd`, `Qd`, `Vd`, `Sm+1` or `Dm[i]`.
     pub(super) fn extension_register(
         &mut self,

@@ -1,10 +1,10 @@
 use super::{AssemblyError, Gpr, bitfield, gpr, number, operand_count, signed_field, unsigned};
-use crate::formats::VirtualAddress;
+use crate::assembly::Addresses;
 
 pub(super) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     match mnemonic {
         "add" | "adds" | "sub" | "subs" | "cmp" | "cmn" => add_sub(mnemonic, operands, resolve),
@@ -89,7 +89,7 @@ fn wreg(text: &str) -> Result<u32, AssemblyError> {
 fn add_sub(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let compare = matches!(mnemonic, "cmp" | "cmn");
     let len = if compare { 2 } else { 3 };
@@ -200,7 +200,7 @@ fn check_add_sub_sp(rd: Gpr, rn: Gpr, flags: bool) -> Result<(), AssemblyError> 
 fn move_value(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let ([dest, source] | [dest, source, _]) = operands else {
         return operand_count();
@@ -251,7 +251,7 @@ fn move_value(
 fn negate(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let ([rd, rm] | [rd, rm, _]) = operands else {
         return operand_count();
@@ -275,7 +275,7 @@ fn negate(
 fn logical(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let test = mnemonic == "tst";
     let len = if test { 2 } else { 3 };
@@ -329,7 +329,7 @@ fn shifted_source(
     modifier: Option<&str>,
     width: u32,
     allow_ror: bool,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let Some(modifier) = modifier else {
         return Ok(0);
@@ -398,11 +398,7 @@ fn logical_mask(value: u64, width: u32) -> Result<u32, AssemblyError> {
     ))
 }
 
-fn width_value(
-    text: &str,
-    bits: u32,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
-) -> Result<u64, AssemblyError> {
+fn width_value(text: &str, bits: u32, resolve: &mut impl Addresses) -> Result<u64, AssemblyError> {
     let value = number(text, resolve)?;
     if !(-(1_i128 << (bits - 1))..1_i128 << bits).contains(&value) {
         return Err(AssemblyError::OutOfRange(
@@ -415,7 +411,7 @@ fn width_value(
 fn shift(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let [rd, rn, amount] = operands else {
         return operand_count();
@@ -494,7 +490,7 @@ fn unary_integer(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError
 fn min_max(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let [rd, rn, other] = operands else {
         return operand_count();
@@ -590,7 +586,7 @@ fn crc(mnemonic: &str, operands: &[&str]) -> Result<u32, AssemblyError> {
 
 fn modifier_parts(
     modifier: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<(String, u32), AssemblyError> {
     let (operation, value) = modifier
         .split_once(char::is_whitespace)

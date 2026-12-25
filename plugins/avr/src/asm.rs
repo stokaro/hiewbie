@@ -4,7 +4,12 @@
 //! The text of a row of the decoder assembles back to the bytes of the row. A
 //! number without a mark is hexadecimal, as everywhere in hiewbie, so
 //! `ldi r16,10` loads 16. There are no labels, symbols or expressions.
+//!
+//! A plain number of a jump, call or branch means what it means in the rows of
+//! the editor, which are file offsets in Edit. The assembler asks the editor
+//! for its address. `.`, `VA` and `$` mark Flash byte addresses.
 
+use std::cell::Cell;
 use std::fmt::Write;
 
 use crate::decode::{
@@ -16,13 +21,26 @@ use crate::decode::{
 /// The most characters of the user's text in a reason.
 const QUOTED: usize = 40;
 
-/// The reply to `hiewbie_assemble`: `B` and the bytes, or `E` and the reason.
-pub fn reply(source: &[u8], address: u64, profile: usize) -> String {
-    let bytes = core::str::from_utf8(source)
+/// What one instruction becomes.
+#[derive(Debug, Eq, PartialEq)]
+pub enum Outcome {
+    Bytes(Vec<u8>),
+    /// The destination is this plain number, and the editor has its address.
+    Number(i64),
+}
+
+/// The reply to `hiewbie_assemble`: `B` and the bytes, `N` and a number that
+/// needs its address, or `E` and the reason.
+pub fn reply(source: &[u8], address: u64, profile: usize, destination: Option<i64>) -> String {
+    let outcome = core::str::from_utf8(source)
         .map_err(|_| "Type one instruction".into())
-        .and_then(|source| assemble(source, address, profile));
-    match bytes {
-        Ok(bytes) => {
+        .and_then(|source| assemble(source, address, profile, destination));
+    match outcome {
+        Ok(Outcome::Number(number)) => {
+            let sign = if number < 0 { "-" } else { "" };
+            format!("N {sign}{:x}\n", number.unsigned_abs())
+        }
+        Ok(Outcome::Bytes(bytes)) => {
             let mut out = String::from("B ");
             for byte in bytes {
                 let _ = write!(out, "{byte:02X}");
@@ -35,8 +53,14 @@ pub fn reply(source: &[u8], address: u64, profile: usize) -> String {
 }
 
 /// The bytes of the instruction in `source` at the Flash byte address
-/// `address`.
-pub fn assemble(source: &str, address: u64, profile: usize) -> Result<Vec<u8>, String> {
+/// `address`. `destination` is the address of the plain number that an earlier
+/// call asked about.
+pub fn assemble(
+    source: &str,
+    address: u64,
+    profile: usize,
+    destination: Option<i64>,
+) -> Result<Outcome, String> {
     if !address.is_multiple_of(2) {
         return Err("AVR instructions start at even addresses".into());
     }
@@ -64,8 +88,14 @@ pub fn assemble(source: &str, address: u64, profile: usize) -> Result<Vec<u8>, S
         count,
         address,
         profile,
+        destination,
+        asked: Cell::new(None),
     };
-    let (word, second) = line.encode()?;
+    let encoded = line.encode();
+    if let Some(number) = line.asked.get() {
+        return Ok(Outcome::Number(number));
+    }
+    let (word, second) = encoded?;
     if decode::undefined_result(word) {
         return Err("The result of this form is undefined".into());
     }
@@ -73,7 +103,7 @@ pub fn assemble(source: &str, address: u64, profile: usize) -> Result<Vec<u8>, S
     if let Some(second) = second {
         bytes.extend(second.to_le_bytes());
     }
-    Ok(bytes)
+    Ok(Outcome::Bytes(bytes))
 }
 
 /// `text` for a reason: printable ASCII, and short.
@@ -192,6 +222,10 @@ struct Line<'a> {
     count: usize,
     address: u64,
     profile: usize,
+    /// The address of the plain destination, once the editor said it.
+    destination: Option<i64>,
+    /// The plain destination that the editor has to say the address of.
+    asked: Cell<Option<i64>>,
 }
 
 type Words = Result<(u16, Option<u16>), String>;
@@ -460,8 +494,9 @@ impl Line<'_> {
         Ok((word, None))
     }
 
-    /// The Flash byte address that `text` names: a number, the address of a
-    /// row with its `.`, or `$` for this instruction with `+n` or `-n`.
+    /// The Flash byte address that `text` names: a plain number as the rows
+    /// of the editor show it, an address with `.` or `VA`, or `$` for this
+    /// instruction with `+n` or `-n`.
     fn target(&self, text: &str) -> Result<i128, String> {
         if text.starts_with(".+") || text.starts_with(".-") {
             return Err("Write $+n or a Flash byte address, not .+n".into());
@@ -492,10 +527,26 @@ impl Line<'_> {
                 .map(i128::from)
                 .ok_or_else(|| bad(text));
         }
-        number(text)
-            .filter(|_| !text.starts_with('-'))
-            .map(i128::from)
-            .ok_or_else(|| bad(text))
+        if let Some((mark, address)) = text.split_at_checked(3)
+            && mark.eq_ignore_ascii_case("va ")
+        {
+            return number(address.trim())
+                .filter(|_| !address.trim().starts_with('-'))
+                .map(i128::from)
+                .ok_or_else(|| bad(text));
+        }
+        let plain = number(text).ok_or_else(|| bad(text))?;
+        match self.destination {
+            // Also a number that the editor moves in front of the file.
+            Some(address) => u64::try_from(address)
+                .map(i128::from)
+                .map_err(|_| bad(text)),
+            None => {
+                self.asked.set(Some(plain));
+                // Stands in until the editor says which address it is.
+                Ok(self.address.into())
+            }
+        }
     }
 
     fn beyond(&self) -> String {

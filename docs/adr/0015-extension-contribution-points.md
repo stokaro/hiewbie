@@ -136,10 +136,14 @@ without a code target gets a second key for its second data address, as a
 block transfer has a source and a destination (#979). Only the first code
 target is used; the other targets are checked but not shown yet.
 Code lays out a row with operand spans as an x86 or ARM row (#1209): the
-mnemonic gets HIEW's column of 12 cells and each role its color. An address
-that is the target of the row takes the form of the address mode, or a name,
-when the decoder has 32 address bits or more. A row without spans is one piece
-of text.
+mnemonic gets HIEW's column of 12 cells and each role its color. When the
+decoder has 32 address bits or more, the editor writes every span with the role
+`address` in the form of the address mode, also one that is not a target, such
+as the operand of `larl`. The target of a branch can become a name. Such a span
+must hold only the byte address in hexadecimal, with an optional `#`, `$` or
+`0x` in front. A number or a name of another kind, such as the destination in a
+microprogram, has the role `immediate` (#1510). A row without spans is one piece
+of text, in which the editor replaces the address of the target.
 
 The core has `DecodeMode::Contributed` and `CpuProfile::Contributed`, both
 holding a `ContributedName`, and a `Decoders` trait that the frontends
@@ -465,7 +469,7 @@ decoder=avr:AVR:4:2:32
 ```
 
 The export is `hiewbie_assemble(length: i32, address: i64, decoder: i32,
-profile: i32, order: i32) -> i32`. The host writes the instruction through
+profile: i32, order: i32, destination: i64) -> i32`. The host writes the instruction through
 `hiewbie_input`: 1 to 256 bytes of printable ASCII, without blanks at its ends.
 `address` is where the instruction starts, a multiple of the alignment within
 the address bits. It counts bytes, also for a decoder with a `unit=` line, as for
@@ -473,7 +477,7 @@ the address bits. It counts bytes, also for a decoder with a `unit=` line, as fo
 and the profile and byte order are the ones that Code decodes with. The result is
 the length of the reply, which the host reads with `hiewbie_output`. Every line
 of the reply ends with a line feed. It is one to eight encodings, the preferred
-one first, or one reason why the text is not an instruction:
+one first, or one reason why the text is not an instruction, or one number:
 
 ```text
 B 0BE2
@@ -482,6 +486,20 @@ B 0BE2
 ```text
 E ldi needs a register from r16 to r31
 ```
+
+```text
+N 68
+```
+
+An `N` line is for a plain number that the text has as the destination of a jump,
+call or branch. The number means what it means in the rows of the view, as for
+the built-in assemblers ([numbers in the
+assembler](../commands.md#numbers-in-the-assembler)): in Edit a file offset. It
+is 1 to 16 hexadecimal digits, with `-` for a negative one. The host computes the
+address that it stands for and calls again with it in `destination`, which is
+`i64::MIN` in the first call. A second `N` for one instruction is a fault of the
+assembler. An address that the text marks, such as `.68`, needs no question, so
+a module with several destinations in one instruction has to mark all but one.
 
 A `B` line has 2 to 30 hexadecimal digits, two for each byte, and a reason has 1
 to 200 printable ASCII characters. The user reads the reason as the module wrote

@@ -77,14 +77,8 @@ fn a_patch_writes_one_instruction_and_has_one_undo_step() {
     use Endian::{Big, Little};
 
     for (mode, endian, before, source, after) in [
-        (
-            Arm,
-            Little,
-            "0100a0e1feffffea",
-            "bl 1010",
-            "020000ebfeffffea",
-        ),
-        (Arm, Big, "e1a00001eafffffe", "bl 1010", "eb000002eafffffe"),
+        (Arm, Little, "0100a0e1feffffea", "bl 10", "020000ebfeffffea"),
+        (Arm, Big, "e1a00001eafffffe", "bl 10", "eb000002eafffffe"),
         (Thumb, Little, "0846fee7", "adds r0, 5", "0530fee7"),
         (Thumb, Big, "4608e7fe", "adds r0, 5", "3005e7fe"),
         (Thumb, Little, "00f000f8fee7", "nop.w", "aff30080fee7"),

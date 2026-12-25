@@ -8,15 +8,15 @@ use std::{
 
 use crate::address_map::{AddressMap, ContributedAddressSpace, MapChoice};
 use crate::analysis::{
-    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapView, PreparedAnalysis,
-    RowEnd, analysis_error,
+    Analysis, CodeWindow, Interpretation, Location, LocationKind, MapOffsets, MapView,
+    PreparedAnalysis, RowEnd, analysis_error,
 };
 
 use crate::annotations::{
     AnnotationDialog, AnnotationDomain, AnnotationText, Annotations, MarkColor, SavedColor,
     TextAnnotation,
 };
-use crate::assembly::{self, AssemblyError, CompiledInstruction};
+use crate::assembly::{self, Addresses, AssemblyError, CompiledInstruction, DataAddress, Value};
 use crate::block::{
     BlockBoundary, BlockMark, BlockPattern, BlockPlacement, BlockSelection, BlockTransfer,
 };
@@ -33,9 +33,10 @@ use crate::formats::{
     NeAddress, PeSymbolRows, StructureRef, VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, BundleLayout, BundleRow, CpuProfile, DecodeMode,
+    AddressOperand, ArmRevision, AssemblyReply, BundleLayout, BundleRow, CpuProfile, DecodeMode,
     MAX_INSTRUCTION_BYTES, ThumbItState,
 };
+use crate::listing::{CodeOffsets, FieldSite};
 use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
 use crate::raw_detection::RawDetection;
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
@@ -229,6 +230,40 @@ enum AssemblyPurpose {
     Instruction,
     FillPattern,
     XorPattern,
+}
+
+/// The names of the file and the numbers of the rows in an assembler source.
+struct RowNumbers<'a, S: ByteSource> {
+    editor: &'a mut Editor<S>,
+    mode: DecodeMode,
+    site: Option<FieldSite>,
+}
+
+impl<S: ByteSource> Addresses for RowNumbers<'_, S> {
+    fn symbol(&mut self, name: &str) -> Option<VirtualAddress> {
+        self.editor.resolve_assembly_symbol(name)
+    }
+
+    fn target(&mut self, number: i128) -> Result<i128, AssemblyError> {
+        Ok(self.site.map_or(number, |site| {
+            let rows = CodeOffsets::of(self.editor);
+            site.target(rows, self.editor.display_base(), number)
+        }))
+    }
+
+    fn data(&mut self, value: Value) -> Result<DataAddress, AssemblyError> {
+        let number = value.number;
+        Ok(match self.site {
+            Some(site) if value.plain => {
+                let rows = CodeOffsets::of(self.editor);
+                site.data(rows, self.editor.display_base(), number)
+            }
+            _ => DataAddress {
+                absolute: number,
+                relative: (self.mode == DecodeMode::X86_64).then_some(number),
+            },
+        })
+    }
 }
 
 /// One source-encoded character, at most four bytes in the supported profiles.
@@ -1413,6 +1448,11 @@ impl<S: ByteSource> Editor<S> {
             .map(|active| (&active.space, active.map.as_ref()))
     }
 
+    /// The active address map as a view with file offsets needs it.
+    pub(crate) fn map_offsets(&self) -> Option<MapOffsets<'_>> {
+        self.analysis.map_offsets(self.document.len())
+    }
+
     /// The bank the user selected for a slot, `None` for the plugin's choice.
     #[must_use]
     pub fn selected_bank(&self, slot: usize) -> Option<usize> {
@@ -2164,7 +2204,7 @@ impl<S: ByteSource> Editor<S> {
         self.refresh_flat_assembly()?;
         let address =
             self.search_template_address(mode, false, &self.instruction_search_mappings())?;
-        self.assemble_source(source, mode, address, None)
+        self.assemble_source(source, mode, address, None, None)
     }
 
     /// Enumerate encodings at the address after the selected search prefix.
@@ -2207,7 +2247,7 @@ impl<S: ByteSource> Editor<S> {
         }
         let (_, _, address) =
             self.compile_instruction_search(prefix, mode, InstructionSearchStep::Command, false)?;
-        self.assemble_source(source, mode, address, None)
+        self.assemble_source(source, mode, address, None, None)
     }
 
     /// Search the H19 spelling of decoded instructions without assembling a
@@ -2568,23 +2608,34 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
         if let DecodeMode::Contributed(name) = mode {
-            return self.assemble_contributed(source, name, address);
+            let site = FieldSite {
+                mode,
+                offset,
+                address,
+            };
+            return self.assemble_contributed(source, name, site);
         }
         let it = if mode == DecodeMode::Thumb && matches!(purpose, AssemblyPurpose::Instruction) {
             self.analysis.thumb_it_before(&mut self.document, offset)?
         } else {
             None
         };
-        self.assemble_source(source, mode, address, it)
+        let site = FieldSite {
+            mode,
+            offset,
+            address,
+        };
+        self.assemble_source(source, mode, address, it, Some(site))
     }
 
     /// Give one instruction to the assembler of a plugin, which resolves no
-    /// symbol of the file.
+    /// symbol of the file. A plain number of a destination means what it means
+    /// in the rows, as for the built-in assemblers.
     fn assemble_contributed(
         &mut self,
         source: &str,
         name: crate::instructions::ContributedName,
-        address: VirtualAddress,
+        site: FieldSite,
     ) -> Result<Vec<Vec<u8>>, Error> {
         if source.len() > assembly::MAX_SOURCE_BYTES {
             return Err(Error::Assembly(AssemblyError::SourceLimit));
@@ -2595,22 +2646,50 @@ impl<S: ByteSource> Editor<S> {
                 "Type one instruction",
             )));
         }
-        self.analysis
-            .assemble_contributed(name, address, source)
-            .map_err(|reason| Error::Assembly(AssemblyError::Refused(reason)))
+        let refused = |reason| Error::Assembly(AssemblyError::Refused(reason));
+        let mut reply = self
+            .analysis
+            .assemble_contributed(name, site.address, source, None)
+            .map_err(refused)?;
+        if let AssemblyReply::Number(number) = reply {
+            let destination = site.target(
+                CodeOffsets::of(self),
+                self.display_base(),
+                i128::from(number),
+            );
+            // An address that no decoder can have is refused as it was typed.
+            let destination = i64::try_from(destination).unwrap_or(number);
+            reply = self
+                .analysis
+                .assemble_contributed(name, site.address, source, Some(destination))
+                .map_err(refused)?;
+        }
+        match reply {
+            AssemblyReply::Candidates(candidates) => Ok(candidates),
+            // The analysis refuses a second question and a refusal.
+            AssemblyReply::Number(_) | AssemblyReply::Refused(_) => Err(Error::Assembly(
+                AssemblyError::Syntax("Type one instruction"),
+            )),
+        }
     }
 
     /// Assemble for the selected processor. `it` is the state before a Thumb
-    /// instruction, if it is known.
+    /// instruction, if it is known. With a `site` in the file, a plain number
+    /// means what the rows of the view show there.
     fn assemble_source(
         &mut self,
         source: &str,
         mode: DecodeMode,
         address: VirtualAddress,
         it: Option<ThumbItState>,
+        site: Option<FieldSite>,
     ) -> Result<Vec<Vec<u8>>, Error> {
         let context = self.decode_context();
-        let resolve = |name: &str| self.resolve_assembly_symbol(name);
+        let mut resolve = RowNumbers {
+            editor: self,
+            mode,
+            site,
+        };
         if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
             let site = assembly::ArmSite {
                 thumb: mode == DecodeMode::Thumb,
@@ -2619,9 +2698,9 @@ impl<S: ByteSource> Editor<S> {
                 revision: context.arm_revision,
                 it,
             };
-            assembly::assemble_arm(source, site, resolve)
+            assembly::assemble_arm(source, site, &mut resolve)
         } else {
-            assembly::assemble(source, mode, context.endian, address, resolve)
+            assembly::assemble_with(source, mode, context.endian, address, &mut resolve)
         }
         .map_err(Error::Assembly)
     }

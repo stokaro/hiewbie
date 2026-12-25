@@ -85,6 +85,7 @@ fn assemble_with(
             address: VirtualAddress::new(0x200),
             endian: Endian::Little,
             source,
+            destination: None,
         },
         clock,
     )
@@ -123,6 +124,12 @@ fn an_assembler_reply_has_encodings_or_a_reason() {
             Ok(AssemblyReply::Refused(reason.to_owned()))
         );
     }
+    for (reply, number) in [("N 1c\n", 0x1c), ("N -2\n", -2), ("N 0\n", 0)] {
+        assert_eq!(
+            assemble(&replying(reply.as_bytes())),
+            Ok(AssemblyReply::Number(number))
+        );
+    }
 }
 
 #[test]
@@ -133,6 +140,7 @@ fn every_wrong_form_of_an_assembler_reply_is_rejected() {
     let form = "each with a line feed";
     let hex = "2 to 30 hexadecimal digits";
     let refusal = "1 to 200 printable ASCII";
+    let number = "1 to 16 hexadecimal digits";
     for (reply, expected) in [
         (&b""[..], form),
         (b"B 0000", form),
@@ -159,6 +167,15 @@ fn every_wrong_form_of_an_assembler_reply_is_rejected() {
         (b"E bell\x07\n", refusal),
         (reason.as_bytes(), refusal),
         (b"B \xff\n", "not UTF-8"),
+        (b"N\n", form),
+        (b"N 1", form),
+        (b"N \n", number),
+        (b"N 0x1\n", number),
+        (b"N +1\n", number),
+        (b"N --1\n", number),
+        (b"N 11112222333344445\n", number),
+        (b"N ffffffffffffffff\n", number),
+        (b"N 1\nN 2\n", number),
     ] {
         let rejection = assemble(&replying(reply)).unwrap_err();
         assert!(
@@ -280,7 +297,7 @@ fn assembler_exports_and_declarations_match_both_ways() {
     assert_eq!(
         Plugin::load_validated(&module, &manifest).err(),
         Some(Rejection::Manifest(
-            "hiewbie_assemble takes (i32, i64, i32, i32, i32) and returns i32"
+            "hiewbie_assemble takes (i32, i64, i32, i32, i32, i64) and returns i32"
         ))
     );
     // A contribution needs ABI 2.
@@ -309,6 +326,7 @@ fn plugin_decoders_offer_the_assembler_of_their_plugin() {
         address: VirtualAddress::new(0),
         endian: Endian::Big,
         source: "nop",
+        destination: None,
     };
     assert_eq!(
         good.assemble(&request),

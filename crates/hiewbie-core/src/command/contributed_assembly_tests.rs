@@ -35,6 +35,8 @@ enum Fault {
     NoNop,
     /// The assembler fails on `nop`.
     TrapNop,
+    /// The assembler asks for the address of a number in every call.
+    AsksAgain,
     /// The decoder fails on the candidate of `trip` only.
     ReadBack,
 }
@@ -172,6 +174,7 @@ impl Decoders for Toy {
             .split_once(' ')
             .unwrap_or((request.source, ""));
         let candidates = match (mnemonic, number(operand)) {
+            _ if self.fault == Fault::AsksAgain => return Ok(AssemblyReply::Number(0x10)),
             ("nop", None) if self.fault == Fault::TrapNop => return Err("module trapped".into()),
             ("nop", None) if self.fault != Fault::NoNop => vec![NOP.to_vec()],
             ("ldi", Some(value)) => vec![vec![1, value as u8]],
@@ -352,6 +355,24 @@ fn a_fault_stops_the_assembler_and_leaves_the_decoder() {
         editor.set_decoders(Some(toy.clone()));
         assert_eq!(refused(&mut editor, "nop"), stopped);
     }
+}
+
+#[test]
+fn an_assembler_that_asks_for_a_number_twice_stops() {
+    let toy = Toy::new(Fault::AsksAgain);
+    let original = [1, 0x2a, 0, 0];
+    let mut editor = editor(&original, &toy, false);
+    let reason = "invalid assembler reply: it asks for a number twice";
+    assert_eq!(
+        refused(&mut editor, "jmp 0x10"),
+        format!("The assembler of toy failed: {reason}")
+    );
+    assert_eq!(toy.asked(), ["jmp 0x10", "jmp 0x10"]);
+    assert_eq!(
+        refused(&mut editor, "nop"),
+        format!("The assembler of toy stopped for this document: {reason}")
+    );
+    untouched(&mut editor, &original);
 }
 
 #[test]

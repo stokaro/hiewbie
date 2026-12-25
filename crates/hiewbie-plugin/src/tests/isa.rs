@@ -4313,15 +4313,23 @@ fn the_packed_avr_module_decodes_and_assembles_the_binutils_vectors() {
     let number = |digits: &str| VirtualAddress::new(u64::from_str_radix(digits, 16).unwrap());
     let vectors = |table: &'static str| table.lines().filter(|line| !line.starts_with('#'));
     let assemble = |cpu: &str, address: &str, source: &str| {
-        decoders
-            .assemble(&AssembleRequest {
-                architecture: &architecture,
-                profile: profile(cpu),
-                address: number(address),
-                endian: Endian::Little,
-                source,
-            })
-            .unwrap()
+        let call = |destination| {
+            decoders
+                .assemble(&AssembleRequest {
+                    architecture: &architecture,
+                    profile: profile(cpu),
+                    address: number(address),
+                    endian: Endian::Little,
+                    source,
+                    destination,
+                })
+                .unwrap()
+        };
+        // In a view with addresses a plain number is the address.
+        match call(None) {
+            AssemblyReply::Number(plain) => call(Some(plain)),
+            reply => reply,
+        }
     };
 
     let mut decoded = 0;

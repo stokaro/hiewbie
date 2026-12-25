@@ -1,7 +1,7 @@
 use hiewbie_decoder_guest::{Code, Instruction, Kind, Status};
 
 use crate::Source;
-use crate::asm::{assemble, reply};
+use crate::asm::{self, Outcome};
 use crate::decode::{self, ATMEGA328P, FULL, NOT_IN_ATMEGA328P, SPM_INCREMENT};
 use crate::map;
 use crate::panel::{Key, Panel, View};
@@ -13,6 +13,58 @@ mod images;
 /// ATmega328P and a place behind it.
 const ADDRESSES: [u64; 3] = [0, 0x7ffe, 0x10000];
 const VIEW: View = View { rows: 25 };
+
+/// Assemble as the editor does in a view that shows addresses: the address of
+/// a plain number is the number.
+fn assemble(source: &str, address: u64, profile: usize) -> Result<Vec<u8>, String> {
+    match asm::assemble(source, address, profile, None)? {
+        Outcome::Bytes(bytes) => Ok(bytes),
+        Outcome::Number(number) => match asm::assemble(source, address, profile, Some(number))? {
+            Outcome::Bytes(bytes) => Ok(bytes),
+            Outcome::Number(_) => Err("asked twice".into()),
+        },
+    }
+}
+
+fn reply(source: &[u8], address: u64, profile: usize) -> String {
+    asm::reply(source, address, profile, None)
+}
+
+#[test]
+fn a_plain_destination_takes_the_address_that_the_editor_gives() {
+    let ask = |source: &str| asm::assemble(source, 0x100, ATMEGA328P, None);
+    assert_eq!(ask("rjmp 68"), Ok(Outcome::Number(0x68)));
+    assert_eq!(ask("brbs 1,0x68"), Ok(Outcome::Number(0x68)));
+    assert_eq!(ask("jmp -10"), Ok(Outcome::Number(-0x10)));
+    assert_eq!(asm::reply(b"call 1c", 0, ATMEGA328P, None), "N 1c\n");
+    assert_eq!(asm::reply(b"rjmp -2", 0, ATMEGA328P, None), "N -2\n");
+    // The editor moved the number: the row of the file offset 68h has 1000h.
+    assert_eq!(
+        asm::assemble("jmp 68", 0x100, ATMEGA328P, Some(0x1000)),
+        Ok(Outcome::Bytes(vec![0x0c, 0x94, 0x00, 0x08]))
+    );
+    assert_eq!(
+        asm::assemble("jmp 68", 0x100, ATMEGA328P, Some(-1)),
+        Err("Bad number: 68".into())
+    );
+    // Marked addresses and `$` need no question, and no other operand does.
+    for source in [
+        "jmp .68",
+        "jmp VA 0x68",
+        "jmp va 68",
+        "rjmp $+2",
+        "ldi r16,68",
+        "lds r0,100",
+    ] {
+        assert!(
+            matches!(
+                asm::assemble(source, 0x100, ATMEGA328P, None),
+                Ok(Outcome::Bytes(_))
+            ),
+            "{source}"
+        );
+    }
+}
 
 struct Bytes(Vec<u8>);
 
@@ -523,7 +575,8 @@ fn the_syntax_takes_the_forms_of_hiewbie() {
 #[test]
 fn the_reply_is_one_candidate_or_one_reason() {
     assert_eq!(reply(b"ldi r16,2a", 0, ATMEGA328P), "B 0AE2\n");
-    assert_eq!(reply(b"call 1234", 0, ATMEGA328P), "B 0E941A09\n");
+    assert_eq!(reply(b"call .1234", 0, ATMEGA328P), "B 0E941A09\n");
+    assert_eq!(reply(b"call 1234", 0, ATMEGA328P), "N 1234\n");
     assert_eq!(
         reply(b"ldi r15,1", 0, ATMEGA328P),
         "E ldi needs a register from r16 to r31\n"

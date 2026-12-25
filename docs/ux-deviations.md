@@ -71,6 +71,26 @@ bytes, and the file has 18 bytes after that. Hiewbie refuses the instruction
 with `The instruction needs 4 bytes. The file ends after 2.` and keeps the
 length of the file. Everywhere else both editors only overwrite.
 
+### H20-05
+
+**Pending** for [#1320](https://github.com/stokaro/hiewbie/issues/1320). A PE32
+file has its code at file offset 200h and address 401000h. In Decode edit, enter
+`mov eax,[230]`. HIEW 8.63 writes `A1 30 02 00 00`, the address 230h, and
+shows it as `[000000230]`. Its rows show the stored address of a 32-bit operand
+also in edit. The rows of hiewbie show the file offset of the data
+([DEC-17](#dec-17)), so hiewbie reads 230h as a file offset and writes
+`A1 30 10 40 00`. `mov eax,[.401030]` and `mov eax,[401030]` give the same bytes
+in both editors. In a PE32+ file both read `[230]` as a file offset, and both
+read the plain number of a branch as one.
+
+A plain number that is no file offset of the image can differ in 64-bit code.
+HIEW writes `mov ecx,[401040]` relative to RIP as if the number were an offset.
+Hiewbie keeps 401040h as the address. For `mov eax,[140001040]` HIEW writes
+`A1 40 10 00 40 01 00 00 00`. Hiewbie lists the shorter form relative to RIP
+first, which reads the same address, and the form of HIEW after it. The
+regressions are in
+[`assembly_number_tests.rs`](../crates/hiewbie-core/src/command/assembly_number_tests.rs).
+
 ## H22 annotation controls
 
 The owner decided H22-01 to H22-05 on 2026-12-18 in
@@ -1956,7 +1976,9 @@ for every architecture. HIEW 8.63 differs in each of them.
 | Columns at 80 cells | Fixed, without room for some keys | Fixed for a terminal width, with room for a key; cut bytes end with `…` | Done in [#1247](https://github.com/stokaro/hiewbie/issues/1247); see below |
 | Call through memory, call of an import | A key only when the cell holds the address of code in the file | Also a key to the cell with the address, with its own mark | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252); see below. The mark `*` is **Pending** |
 | Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file; each key stands next to its address | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
-| x64 operand with file offsets | Offset of the instruction plus the displacement | File offset of the data, or the virtual address with `VA` | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
+| x64 operand with file offsets | Offset of the next instruction plus the displacement | File offset of the data, or the virtual address with `VA` | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
+| Absolute x86-32 operand with file offsets | The stored address | The same as for x64 | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
+| Branch to memory without file bytes, with file offsets | Offset of the next instruction plus the displacement | The virtual address with a dot | **Pending** for [#1424](https://github.com/stokaro/hiewbie/issues/1424); see below |
 | Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | Done in [#1254](https://github.com/stokaro/hiewbie/issues/1254); see [H22-21](#h22-21) |
 | Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | Done in [#1255](https://github.com/stokaro/hiewbie/issues/1255); see below |
 | Several export names for one address | The last name in the table, or the name of another function | The first name in lexical order | Done |
@@ -2000,15 +2022,25 @@ and
 check it.
 
 Beside file offsets, which are the view after Alt+F1, a Base and Edit, an
-operand shows the file offset of its data for every architecture. HIEW 8.63
-adds the displacement of a RIP operand to the file offset of the instruction,
-and shows `call q,[0000013D0]` for a cell at file offset 5D0h. It keeps the
-virtual address of an absolute x86-32 operand. Hiewbie maps both through the sections. When the file does not
-store the data, the operand has the virtual address with a mark:
-`mov rax,[VA 1`40002300]`. The rule is for addresses that the decoder reports,
+operand shows the file offset of its data for every architecture. HIEW 8.63 adds
+the displacement of a RIP operand to the file offset of the next instruction. In
+a [generated PE32+ file](reference/hiew-8.63.md#operands-beside-file-offsets)
+the row `FF15CA110000` at 200h reads `call q,[0000013D0]`, which is 206h plus
+11CAh, and the cell is at file offset 5D0h. HIEW keeps the stored address of an
+absolute x86-32 operand. Hiewbie maps both through the sections. When the file
+does not store the data, the operand has the virtual address with a mark:
+``mov rax,[VA 1`40002300]``. The rule is for addresses that the decoder reports,
 so an immediate keeps its value, and an operand that counts from a 16-bit
-segment does too. A plugin whose architecture has addresses of less than 32 bits
-keeps its own notation. The browser and printed blocks follow the same rule.
+segment does too. In raw code with an address of its own the mark stands at each
+address outside the file. In a file with an address map the map tells the offset
+([#1432](https://github.com/stokaro/hiewbie/issues/1432)). In an LE or LX
+program the row shows the address that the loader writes
+([#1507](https://github.com/stokaro/hiewbie/issues/1507)). A plugin whose
+architecture has addresses of less than 32 bits keeps its own notation. For the
+target of a branch the owner approved that in [DEC-04](#dec-04). For data
+operands it is **Pending** in
+[#1512](https://github.com/stokaro/hiewbie/issues/1512). The browser and printed
+blocks follow the same rule.
 `--disassemble` prints the file offset and the virtual address of each row, and
 its operands are virtual addresses.
 [ARM-08](#arm-08) has the ARM row.
@@ -2016,6 +2048,15 @@ its operands are virtual addresses.
 and
 [`a_plugin_operand_shows_the_file_offset_of_its_data`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
 check it.
+
+A branch follows the rule too. When the file has no bytes at the destination, as
+at the entry of a packed program, HIEW 8.63 shows the file offset of the next
+instruction plus the displacement in Edit. That number can also be the offset of
+other bytes. Hiewbie shows the whole virtual address with a dot, such as
+``jmp .00000001`40002300``, and the rows of AArch64 code and of plugins have
+`VA`. The assembler field has the text of the row.
+[`a_branch_without_file_bytes_keeps_its_whole_address_and_a_mark`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
+checks it.
 
 A name or another string from a file has one text in every list, header window,
 prompt and command-line output, and in the browser. Printable UTF-8 stays as it

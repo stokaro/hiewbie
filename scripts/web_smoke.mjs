@@ -7555,7 +7555,7 @@ try {
     await key("F3");
     await poll("the relative assembly edit", async () => (await text("#position")).includes("EDITMODE"));
     await key("Tab");
-    await poll("the current relative input", () => evaluate('document.querySelector("#dialog-form input")?.value === "mov          eax,[rip][-4]"'));
+    await poll("the current relative input", () => evaluate('document.querySelector("#dialog-form input")?.value === "mov          eax,[000000002]"'));
     await previewInstruction();
     await poll("the unchanged relative encoding", async () =>
         (await text(".assembly-comparison")) === "Before\n8B 05 FC FF FF FF\nAfter\n8B 05 FC FF FF FF");
@@ -7565,7 +7565,7 @@ try {
 
     await key("Tab");
     await poll("the relative VEX source", () => evaluate(
-        'document.querySelector("#dialog-form input")?.value === "vaddps xmm1,xmm2,[rip-0x8]"'));
+        'document.querySelector("#dialog-form input")?.value === "vaddps xmm1,xmm2,[000000007]"'));
     await previewInstruction("vaddps xmm1,xmm2,[rip-8] ; 'ü'");
     const originalVex = "C4 E1 E8 58 0D F8 FF FF FF";
     await poll("both VEX prefix lengths in the encoding chooser", () => evaluate(`

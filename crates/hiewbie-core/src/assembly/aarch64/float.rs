@@ -1,5 +1,5 @@
 use super::{AssemblyError, condition, reg_index, unsigned};
-use crate::formats::VirtualAddress;
+use crate::assembly::Addresses;
 
 pub(super) mod conversion;
 
@@ -8,7 +8,7 @@ const SCALAR_FP: u32 = 0x1e20_0000;
 pub(super) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     match (mnemonic, operands) {
         ("fmov", [rd, immediate]) if immediate.starts_with('#') => {
