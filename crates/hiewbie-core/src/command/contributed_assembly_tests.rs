@@ -33,6 +33,8 @@ enum Fault {
     NoAssembler,
     /// The assembler refuses `nop`.
     NoNop,
+    /// The assembler fails on `nop`.
+    TrapNop,
     /// The decoder fails on the candidate of `trip` only.
     ReadBack,
 }
@@ -170,6 +172,7 @@ impl Decoders for Toy {
             .split_once(' ')
             .unwrap_or((request.source, ""));
         let candidates = match (mnemonic, number(operand)) {
+            ("nop", None) if self.fault == Fault::TrapNop => return Err("module trapped".into()),
             ("nop", None) if self.fault != Fault::NoNop => vec![NOP.to_vec()],
             ("ldi", Some(value)) => vec![vec![1, value as u8]],
             ("jmp", Some(target)) => {
@@ -754,6 +757,19 @@ fn the_rest_of_a_span_takes_the_nop_of_the_plugin() {
         error
             .to_string()
             .contains("NOP padding is unavailable in this profile"),
+        "{error}"
+    );
+    untouched(&mut editor, &original);
+
+    // A fault of the assembler says why.
+    let toy = Toy::new(Fault::TrapNop);
+    let mut editor = self::editor(&original, &toy, false);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let error = nop(&mut editor, AssemblySpan::CurrentInstruction).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("The assembler of toy failed: module trapped"),
         "{error}"
     );
     untouched(&mut editor, &original);

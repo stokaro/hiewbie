@@ -1495,8 +1495,8 @@ impl<S: ByteSource> Editor<S> {
     /// cannot open. With the automatic choice a view applies by the rule of
     /// address maps: to a file that no built-in format claims, without raw
     /// addressing, a raw base or a DOS `.COM` choice, whose bytes match one of
-    /// the plugin's `format=` signatures. The view of the plugin whose map
-    /// stays through edits of those bytes stays with it.
+    /// the plugin's `format=` signatures. While the automatically chosen map
+    /// of a plugin stays through edits of those bytes, its view stays with it.
     pub fn format_view(
         &mut self,
     ) -> Result<Option<crate::format_view::ContributedFormatView>, String> {
@@ -1520,7 +1520,7 @@ impl<S: ByteSource> Editor<S> {
                 {
                     return Ok(None);
                 }
-                let kept = self.analysis.maps.recognized_plugin();
+                let kept = self.analysis.kept_map_plugin(&mut self.document);
                 let document = &mut self.document;
                 Ok(views
                     .views

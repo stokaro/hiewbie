@@ -402,12 +402,18 @@ impl<S: ByteSource> Editor<S> {
             let unavailable = || analysis_error("NOP padding is unavailable in this profile");
             let nop = if let DecodeMode::Contributed(name) = mode {
                 // The `nop` of a plugin does not depend on the address.
-                let nop = self
-                    .analysis
-                    .assemble_contributed(name, VirtualAddress::new(0), "nop")
-                    .ok()
-                    .and_then(|candidates| candidates.into_iter().next())
-                    .ok_or_else(unavailable)?;
+                let nop =
+                    match self
+                        .analysis
+                        .assemble_contributed(name, VirtualAddress::new(0), "nop")
+                    {
+                        Ok(candidates) => candidates.into_iter().next().ok_or_else(unavailable)?,
+                        // After a fault its reason says more than the padding does.
+                        Err(reason) if self.analysis.contributed.assembler_stopped(name) => {
+                            return Err(analysis_error(reason));
+                        }
+                        Err(_) => return Err(unavailable()),
+                    };
                 if !(span - bytes.len()).is_multiple_of(nop.len()) {
                     return Err(analysis_error("NOP padding does not fit the selected span"));
                 }

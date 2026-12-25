@@ -343,6 +343,16 @@ impl Contributed {
         Ok(batch)
     }
 
+    /// Whether a fault stopped the plugin of `name` or its assembler.
+    pub(crate) fn assembler_stopped(&self, name: ContributedName) -> bool {
+        let plugin = name.plugin();
+        self.stopped(plugin).is_some()
+            || self
+                .stopped_assemblers
+                .iter()
+                .any(|(stopped, _)| stopped == plugin)
+    }
+
     pub(crate) fn stop(&mut self, plugin: &str, reason: String) {
         if self.stopped(plugin).is_none() {
             self.stopped.push((plugin.to_owned(), reason));

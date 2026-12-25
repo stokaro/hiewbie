@@ -9,6 +9,7 @@ use crate::address_map::{
     MapChoice, MapMirror, MapRange, MapRequest, MapSlot, MapVector, RangeAccess,
 };
 use crate::extensions::Signature;
+use crate::format_view::{ContributedFormatView, ViewChoice};
 use crate::formats::VirtualAddress;
 use crate::instructions::{
     ContributedArchitecture, ContributedInstruction, ContributedName, ContributedStatus,
@@ -124,8 +125,12 @@ impl AddressMaps for Toy {
         let mut header = [0; HEADER];
         read(0, &mut header)?;
         let count = usize::from(header[4]);
-        if count == 0 {
-            return Err("the map has no range".into());
+        // No range, as the plugins answer for a file that they do not know,
+        // or a fault.
+        match count {
+            0 => return Ok(AddressMap::default()),
+            0xff => return Err("module trapped".into()),
+            _ => {}
         }
         let bank = request.banks[0].map_or(0, usize::from).min(count - 1);
         let mut vectors = [0; 6];
@@ -558,11 +563,15 @@ fn a_recognized_map_stays_while_the_recognized_bytes_are_edited() {
     assert_eq!(address(&editor), (0xf000, true));
 
     // An edit that leaves no map drops it without a fault of the plugin,
-    // and taking the edit back brings it again.
+    // which is asked once, and undoing that edit alone brings it again.
     write(&mut editor, 4, &[0]);
     assert!(editor.address_map().is_none());
     assert_eq!(editor.address_map_problem(), None);
-    write(&mut editor, 0, b"BNK1\x02");
+    let calls = toy.calls().len();
+    editor.refresh_analysis();
+    editor.refresh_analysis();
+    assert_eq!(toy.calls().len(), calls);
+    write(&mut editor, 4, &[2]);
     assert!(editor.address_map().is_some());
 
     // The automatic choice that the user makes again reads the edited file.
@@ -572,6 +581,77 @@ fn a_recognized_map_stays_while_the_recognized_bytes_are_edited() {
         editor.refresh_analysis();
         assert!(editor.address_map().is_none(), "{choice:?}");
     }
+}
+
+#[test]
+fn a_fault_of_a_kept_map_stops_the_plugin_with_its_reason() {
+    let toy = Toy::new(Behavior::Map);
+    let mut editor = editor(&toy);
+    for (offset, bytes) in [(0, &b"XXXX"[..]), (4, &[0xff][..])] {
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(offset), bytes)
+            .unwrap();
+        editor.refresh_analysis();
+    }
+    assert!(editor.address_map().is_none());
+    assert_eq!(
+        editor.address_map_problem(),
+        Some("the map of banked-map stopped for this document: module trapped")
+    );
+}
+
+#[test]
+fn a_return_to_the_automatic_choice_keeps_the_map_through_edits() {
+    let toy = Toy::new(Behavior::Map);
+    let mut editor = editor(&toy);
+    goto(&mut editor, 0xf000).unwrap();
+    goto(&mut editor, 0xf008).unwrap();
+    editor
+        .dispatch(Command::SetAddressMap(MapChoice::Selected(name())))
+        .unwrap();
+    editor.refresh_analysis();
+    // The history entry brings the automatic choice back.
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    editor.refresh_analysis();
+    assert_eq!(editor.address_map_choice(), MapChoice::Auto);
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(0), b"XXXX")
+        .unwrap();
+    editor.refresh_analysis();
+    assert!(editor.address_map().is_some());
+}
+
+#[test]
+fn the_view_of_a_kept_map_stays_only_while_that_map_applies() {
+    let toy = Toy::new(Behavior::Map);
+    let mut editor = editor(&toy);
+    let Ok(ViewChoice::Selected(plugin)) = "banked-map".parse() else {
+        panic!("a plugin id");
+    };
+    editor.set_format_views(vec![ContributedFormatView {
+        plugin,
+        title: "Toy".into(),
+        signatures: vec![Signature {
+            offset: FileOffset::new(0),
+            bytes: b"BNK1".to_vec(),
+        }],
+    }]);
+    let write = |editor: &mut Editor<MemorySource>, offset, bytes: &[u8]| {
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(offset), bytes)
+            .unwrap();
+        editor.refresh_analysis();
+    };
+    assert!(editor.format_view().unwrap().is_some());
+    write(&mut editor, 0, b"XXXX");
+    assert!(editor.format_view().unwrap().is_some());
+    // The map stops: its view does not stay without it.
+    write(&mut editor, 4, &[0xff]);
+    assert!(editor.address_map().is_none());
+    assert_eq!(editor.format_view(), Ok(None));
 }
 
 #[test]

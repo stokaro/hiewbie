@@ -637,7 +637,9 @@ signatures of its view.
 The view applies by the rules of an address map. With `auto`, the default,
 F8 opens the plugin's screens only for a file that no built-in format claims,
 without a raw base, a DOS `.COM` choice or forced raw addressing, and whose
-first bytes match one of the plugin's `format=` signatures. The command
+first bytes match one of the plugin's `format=` signatures. The view of a plugin
+whose [automatically chosen map](#address-map) stays through an edit of those
+bytes stays with it. The command
 `analysis.set-format-view` takes `auto`, `none` or a plugin id; a named view
 opens for any file, an executable included, until the user chooses `auto` or
 `none`. A named plugin that is not loaded makes F8 say so and open the built-in
