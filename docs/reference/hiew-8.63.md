@@ -819,8 +819,9 @@ the window together with the field and did nothing else, and the next F5 showed
 the entry again. In a file without a known format `.20` went to offset 20h. An
 empty field went to offset 0, and `-` alone kept the position. Hiewbie does the
 same (`goto_answers_an_address_outside_the_file_like_hiew`,
-`goto_reads_a_missing_number_as_zero_like_hiew`) and adds a reason to the second
-window ([H01-06](../ux-deviations.md#h01-06)).
+`goto_reads_a_missing_number_as_zero_like_hiew`), with two differences: the second
+window also has the reason, and the field stays open under both windows
+([H01-06](../ux-deviations.md#h01-06)).
 
 Hex, Text and Decode place the target as for a Goto address. In Text a signed
 share counts from the top of the page, so three times `+10%` at 80×25 leads to

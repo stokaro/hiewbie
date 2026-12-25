@@ -1138,13 +1138,18 @@ that is stale for another reason, leads nowhere, and a name of the file with
 the same text comes in its place. During an edit a name leads to the byte that
 it was given to, also after bytes were inserted before it. The name must be complete, and upper and lower case differ.
 Input that can be an address is an address. Put a name such as `Add` in double
-quotes to keep it a name: `"Add"`. The first name read in a large file takes
+quotes to keep it a name: `"Add"`. A `$` enters the
+[last Calculator result](#calculator) only while the entry has nothing but
+characters of an address. In `_OBJC_CLASS_$_Foo` it is a part of the name, and a
+name that starts like an address needs the quotes: `"$LN3"`. A name can have up to
+4,096 bytes in any script, typed or pasted. The first name read in a large file takes
 longer, because hiewbie reads the symbol tables then. In Decode the named
 instruction becomes the first row.
 
 An entry that leads nowhere opens HIEW's red window: `Jump out of file` for an
 offset, and `Offset is out of file` with the reason for an address. Any key closes
-it together with the field. The next F5 shows the entry again. In a file without
+it. The field stays open with the entry, so that you can correct it, and Esc then
+leaves Goto ([H01-06](ux-deviations.md#h01-06)). In a file without
 addresses a dotted number is a file offset.
 
 <a id="file-text"></a>
@@ -1681,7 +1686,7 @@ save that high digit with the original low digit.
 
 | Prompt | History and input | Reference evidence and scope |
 | --- | --- | --- |
-| Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |
+| Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes, and in Goto a name of up to 4,096 bytes in any script. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |
 | Search | History records accepted queries with their text, hex, or translation-table representation. Tab converts the one query and maps the caret to the corresponding byte position. Hex paste accepts digits and spaces. Text paste follows the active encoding and case map. Mapped entries require a compatible translation table. | [H10 Search](reference/hiew-8.63.md#differential-scenario-inventory) covers paired fields, Tab, insertion, and trim. |
 | Calculator | History records successful expressions, without reevaluating on recall. Ctrl+E still evaluates with overflow checks. Paste accepts up to 512 ASCII bytes. | [Windows Calculator](reference/hiew-8.63.md#calculator) covers clearing, insertion, retained results, and Help. |
 | Files mask | F10 opens the current mask. History records accepted masks. Paste accepts up to 40 ASCII bytes. | [Windows Files](reference/hiew-8.63.md#file-listing) covers F10, the initial field, and applying a mask. |
@@ -1789,7 +1794,8 @@ In the address entries of Goto, `$` enters the last Calculator result as 16
 hexadecimal digits, as in HIEW 8.63. It replaces what was typed. A `+`, a `-`
 or a dot at the start stays, so `+$` moves forward by the result and `.$` goes
 to it as a mapped address. The result is 0 before the first calculation, and an
-error keeps the last good one. Enter then goes to the entered address by the
+error keeps the last good one. In a [name](#goto-name) `$` is an ordinary
+character. Enter then goes to the entered address by the
 ordinary raw, Base or mapped rules. `$` works the same in the Goto of Strings
 and in the Base window, where the result has eight digits. A number in these
 entries may end with `h`.

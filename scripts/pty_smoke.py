@@ -1335,6 +1335,7 @@ def settings_profiles(binary: Path, directory: Path) -> None:
             if theme != "classic" and b"READONLY" not in session.output:
                 session.fail("the accessible title did not identify read-only access")
             session.send(F5 + b"FFFF\r", "Reject the same invalid offset", expect_output=b"Jump out of file")
+            session.send(ESC, "Close the message and keep the entry")
             session.send(ESC, "Cancel the failed prompt")
             session.send(F10, "Exit the read-only editor", expect_exit=True)
             session.finish()
@@ -8604,7 +8605,7 @@ def prompt_fields(binary: Path, directory: Path) -> None:
         session.send(b"\x1bOP", "Open field Help", expect_output=b"[StringEdit]")
         session.send(ESC, "Return to the same draft")
         session.send(paste(b"\r\x1b[21~"), "Reject control bytes in the Goto field", expect_output=b"control")
-        session.send(paste(b"1" * 65), "Reject an oversized Goto paste", expect_output=b"exceeds")
+        session.send(paste(b"1" * 4099), "Reject an oversized Goto paste", expect_output=b"exceeds")
         session.send(b"\x1bp", "Capture the unchanged draft and caret row")
         session.send(b"field.txt\r", "Export the Goto field", commit_path=completed)
         if not completed.read_bytes().startswith(b"12A"):
@@ -11229,6 +11230,7 @@ def pe_section_goto(binary: Path, directory: Path, *, record: bool) -> list[list
         session.send(F5 + b"..20\r", "A header byte supplies no current PE section")
         if b"outside a backed PE section" not in session.output:
             session.fail("Goto did not report the missing current section")
+        session.send(ESC, "Close the message and keep the entry")
         session.send(ESC, "Cancel the rejected jump without moving")
         session.send(F5 + b"201\r", "Select an existing .text byte by file offset")
         session.send(F5 + b"..20\r", "Use a current-section offset to reach file offset 220")
@@ -11239,6 +11241,7 @@ def pe_section_goto(binary: Path, directory: Path, *, record: bool) -> list[list
         session.send(F5 + b"..200\r", "Reject the section's first zero-fill address")
         if b"zero-fill memory" not in session.output:
             session.fail("Goto did not report the unbacked destination")
+        session.send(ESC, "Close the message and keep the entry")
         session.send(ESC, "Close the rejected Goto")
         session.send(F5 + b".140001020\r", "The full mapped address reaches the same file byte")
         session.send(ESC, "Exit the read-only view", expect_exit=True)
@@ -11301,7 +11304,8 @@ def pe_alignment_goto(binary: Path, directory: Path) -> None:
                 viewport = expect_offset(offset)
                 session.send(F5 + target + b"\r", "Reject the unbacked coordinate", expect_output=diagnostic)
                 expect_offset(offset)
-                session.send(ESC, "Dismiss the failed Goto")
+                session.send(ESC, "Close the message and keep the entry")
+                session.send(ESC, "Leave the field")
                 if expect_offset(offset) != viewport:
                     session.fail("rejected Goto changed the visible byte rows")
             session.send(F10, "Exit without changing the PE fixture", expect_exit=True)

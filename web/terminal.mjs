@@ -1842,6 +1842,8 @@ const unsafePromptInput = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\
 const isPrintableAscii = (value) => /^[ -~]*$/.test(value);
 const isUnicodeScalar = (value) => /^[^\uD800-\uDFFF]$/u.test(value);
 const isHexSearchText = (value) => /^[0-9a-f? ]*$/i.test(value);
+const maxSymbolBytes = 4096;
+const isAddressText = (value) => /^[0-9a-fht.:+%$` -]*$/i.test(value);
 const normalizeNumericPaste = (value) => value.replace(/^([+-]?)0[xX]([0-9a-f]+)$/i, "$1$2");
 
 function bindDataOnlyPaste(field, error, { validate = () => true, byteLimit = field.maxLength,
@@ -1875,11 +1877,11 @@ function bindDataOnlyPaste(field, error, { validate = () => true, byteLimit = fi
 
 // `$` in an address entry becomes the last Calculator result, as in HIEW 8.63.
 // A sign or a dot at the start stays, so the result can also be a distance or
-// a mapped address.
-function bindCalculatorResult(field, digits) {
+// a mapped address. `accepts` tells such an entry from a name with a `$`.
+function bindCalculatorResult(field, digits, accepts = () => true) {
     field.addEventListener("input", () => {
         const { value, selectionEnd } = field;
-        if (!value.includes("$")) return;
+        if (!value.includes("$") || !accepts(value)) return;
         const start = /^[-+.]/.exec(value)?.[0] ?? "";
         const result = frame.calculator_last.padStart(digits, "0");
         const rest = value.slice(value.lastIndexOf("$") + 1, selectionEnd);
@@ -2061,10 +2063,9 @@ function renderTextPatch(patch) {
 
 function goto() {
     if (frame && !frame.searching) {
-        const field = inputPanel("Goto", "Offset", frame.cursor, (input) => send("goto", { input }),
-            { validatePaste: isPrintableAscii,
-                normalizePaste: normalizeNumericPaste });
-        bindCalculatorResult(field, 16);
+        const field = inputPanel("Goto", "Offset or name", frame.cursor, (input) => send("goto", { input }),
+            { normalizePaste: normalizeNumericPaste, maxLength: maxSymbolBytes + 2 });
+        bindCalculatorResult(field, 16, isAddressText);
     }
 }
 
