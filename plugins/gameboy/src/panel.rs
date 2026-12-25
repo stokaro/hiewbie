@@ -16,6 +16,13 @@ const HEADER_COLUMNS: u16 = 74;
 const BANKS_COLUMNS: u16 = 62;
 /// The rows that the frame of a window and its margin take.
 const FRAME: u16 = 4;
+/// The columns that the frame of a window and its margin take: of the header,
+/// and of the table, whose rows have a space on both sides.
+const HEADER_FRAME: u16 = 6;
+const BANKS_FRAME: u16 = 8;
+/// The columns in front of the value of a header field, and those for it.
+const LABEL: u16 = 37;
+const VALUE: u16 = HEADER_COLUMNS - HEADER_FRAME - LABEL;
 /// The bank table shows at most this many rows.
 const BANK_ROWS: u16 = 12;
 
@@ -40,6 +47,7 @@ pub enum Key {
 /// What the editor shows around the screen.
 #[derive(Clone, Copy, Debug)]
 pub struct View {
+    pub columns: u16,
     pub rows: u16,
     /// Changes with every edit of the document.
     pub revision: u64,
@@ -136,7 +144,7 @@ impl Panel {
         .min(last);
         self.banks = Some(selected);
         match key {
-            Key::Enter | Key::Open(_) if cartridge.mapper.reaches(selected) => {
+            Key::Enter | Key::Open(_) if cartridge.reaches(selected) => {
                 format!("A bank {} {selected}\n", map::SLOT)
             }
             Key::Enter | Key::Open(_) => {
@@ -174,6 +182,18 @@ fn body(rows: u16, view: View) -> usize {
     height.saturating_sub(if height >= 5 { 4 } else { 2 })
 }
 
+/// `text` for a window of `columns` columns. A cut row ends in an arrow. The
+/// text is ASCII.
+fn fit(text: &str, columns: u16, frame: u16, view: View) -> String {
+    let width = usize::from(columns.min(view.columns).saturating_sub(frame));
+    let text = text.trim_end();
+    if text.len() <= width {
+        return text.into();
+    }
+    let kept = width.checked_sub(1).and_then(|end| text.get(..end));
+    kept.map_or_else(String::new, |kept| format!("{kept}→"))
+}
+
 /// `text` as printable ASCII.
 fn printable(text: &[u8]) -> String {
     let end = text
@@ -197,7 +217,7 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// The instructions in the four bytes at 0100h.
+/// The instructions in the four bytes at 0100h, up to the last one that fits.
 fn entry(cartridge: &Cartridge) -> String {
     let bytes = cartridge.field(ENTRY as usize, 4);
     let mut text = String::new();
@@ -216,9 +236,11 @@ fn entry(cartridge: &Cartridge) -> String {
         if row.status() != Status::Ok {
             break;
         }
-        if at > 0 {
-            text.push_str(", ");
+        let comma = if at > 0 { ", " } else { "" };
+        if text.len() + comma.len() + row.text().len() > usize::from(VALUE) {
+            break;
         }
+        text.push_str(comma);
         text.push_str(row.text());
         at += row.length().max(1);
     }
@@ -238,7 +260,7 @@ fn check<T: PartialEq + Display>(expected: Option<(bool, T)>) -> (char, String) 
     match expected {
         Some((true, _)) => (' ', "correct".into()),
         Some((false, expected)) => ('!', format!("WRONG, the bytes give {expected}")),
-        None => (' ', "not checked, no cartridge has more than 8 MiB".into()),
+        None => (' ', "not checked, larger than 8 MiB".into()),
     }
 }
 
@@ -247,13 +269,13 @@ fn header(out: &mut String, cartridge: &Cartridge, sum: Option<u16>, view: View)
     let color = match byte(0x143) {
         0x80 => "Game Boy and Game Boy Color",
         0xc0 => "Game Boy Color only",
-        flag if flag & 0x80 != 0 => "Game Boy Color, not a usual value",
+        flag if flag & 0x80 != 0 => "Game Boy Color, unusual value",
         _ => "Game Boy",
     };
     let old_licensee = byte(0x14b);
     let super_game_boy = match (byte(0x146), old_licensee) {
         (3, 0x33) => "uses its functions",
-        (3, _) => "ignored, the old licensee is not 33",
+        (3, _) => "ignored, old licensee is not 33",
         _ => "no functions",
     };
     let licensee = if old_licensee == 0x33 {
@@ -300,7 +322,7 @@ fn header(out: &mut String, cartridge: &Cartridge, sum: Option<u16>, view: View)
         (Mapper::None, _) => "bank 1, fixed".into(),
         (Mapper::Other, _) => "the banks of this type are not supported".into(),
         (_, None) => "no bank selected".into(),
-        (mapper, Some(bank)) if mapper.reaches(bank) => format!("bank {bank}"),
+        (_, Some(bank)) if cartridge.reaches(bank) => format!("bank {bank}"),
         (_, Some(bank)) => format!("nothing, bank {bank} is never here"),
     };
     let title = printable(cartridge.title());
@@ -335,7 +357,8 @@ fn header(out: &mut String, cartridge: &Cartridge, sum: Option<u16>, view: View)
         "W dialog {HEADER_COLUMNS} {height}  Game Boy cartridge "
     );
     for row in rows.iter().take(body(height, view)) {
-        let _ = writeln!(out, "T plain {}", row.trim_end());
+        let row = fit(row, HEADER_COLUMNS, HEADER_FRAME, view);
+        let _ = writeln!(out, "T plain {row}");
     }
 }
 
@@ -366,7 +389,7 @@ fn banks(out: &mut String, cartridge: &Cartridge, selected: u64, view: View) {
         } else {
             "plain"
         };
-        let state = if !cartridge.mapper.reaches(bank) {
+        let state = if !cartridge.reaches(bank) {
             "never here"
         } else if view.bank == Some(bank) {
             "selected"
@@ -378,6 +401,7 @@ fn banks(out: &mut String, cartridge: &Cartridge, selected: u64, view: View) {
             part.start,
             size(part.len)
         );
-        let _ = writeln!(out, "R {bank} {role} {}", row.trim_end());
+        let row = fit(&row, BANKS_COLUMNS, BANKS_FRAME, view);
+        let _ = writeln!(out, "R {bank} {role} {row}");
     }
 }
