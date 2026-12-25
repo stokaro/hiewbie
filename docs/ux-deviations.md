@@ -2257,6 +2257,36 @@ and `a_m68k_row_with_two_data_addresses_has_a_key_for_each` check it at 80×25 a
 
 ## DEC-29
 
+**Approved by the owner on 2026-12-25** for [#986](https://github.com/stokaro/hiewbie/issues/986), requirement
+ISA-008. Load the [`pdp11` plugin](../plugins/pdp11/README.md), open a raw file with
+code of a PDP-11 or a K1801, press Ctrl+A in Hex, move to `pdp11.pdp` or
+`pdp11.pdphex`, select the processor with C and the address of the first byte with F4,
+and press Enter twice. HIEW 8.63 has no PDP-11 decoder and shows x86 rows for a raw
+file, as in the [observations on Windows x64](reference/hiew-8.63.md) of raw files; no
+HIEW ran for this entry. Hiewbie shows the instructions in the syntax of MACRO-11, as
+in `MOV #1000,SP` and `JSR PC,@#001012`. The numbers are octal with `pdp11.pdp`, which
+is first in the list, and hexadecimal with `pdp11.pdphex`, as in `MOV #0x0200,SP`. The
+owner compared the Code views of both at 80×25 in a Linux terminal, approved the entry
+and chose octal as the default, so `pdp11.pdp` stays first.
+
+The Code title has the first four characters of the decoder id, so the ids are `pdp`
+and `pdphex`, with the titles `PDP` and `PDPH`: an id `pdp11` would give `PDP1`, which
+names another DEC computer. The rows, colors and keys are those of the other plugins
+([DEC-17](#dec-17), [DEC-18](#dec-18)). The issue says that Enter follows the `JSR`.
+Enter in Code changes the view mode, as in HIEW, so the call is followed with its row
+key, 1, as with the other decoder plugins.
+
+The benefit is that code of these processors is readable and its branches and calls can
+be followed. The trade-offs: the address column and the F4 base stay hexadecimal while
+the operands of `pdp` are octal, MACRO-11 does not read the `0x` of `pdphex`, and Enter
+does not follow. The entry is about a file for which a decoder of this plugin is chosen.
+Without the plugin nothing changes. The decoder is in
+[`decode.rs`](../plugins/pdp11/src/decode.rs), and
+[`code_of_a_pdp11_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
+## DEC-30
+
 **Pending** for [#836](https://github.com/stokaro/hiewbie/issues/836) (ISA-008). The
 owner has not decided. Load the [`avr` plugin](../plugins/avr/README.md) and open a
 raw AVR firmware image that starts with `jmp`, such as the generated one of

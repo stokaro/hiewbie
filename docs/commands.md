@@ -3657,6 +3657,7 @@ command line show the text of the plugin.
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
 | [`msp430`](../plugins/msp430/README.md) | TI MSP430 and MSP430X |
 | [`pic`](../plugins/pic/README.md) | Microchip PIC10, PIC12, PIC16 and PIC18 |
+| [`pdp11`](../plugins/pdp11/README.md) | PDP-11 with EIS, FIS and FP11, K1801VM1 and K1801VM2 |
 | [`ppc`](../plugins/ppc/README.md) | PowerPC 601 to 750, G4 and 970, Power ISA 2.07 to 3.1 |
 | [`riscv`](../plugins/riscv/README.md) | RISC-V RV32GC and RV64GC |
 | [`s390`](../plugins/s390/README.md) | ESA/390 and z/Architecture up to the z17 |
@@ -3666,14 +3667,17 @@ command line show the text of the plugin.
 | [`z80`](../plugins/z80/README.md) | Zilog Z80, Intel 8080 and 8085 |
 | [`mcs51`](../plugins/mcs51/README.md) | Intel 8051 and 8052 (MCS-51) |
 
-The `mos6502`, `z80`, `w65816`, `mcs51` and `huc6280` plugins read no file header, so
-their decoders never start by themselves. Choose `mos6502.mos6502`, `huc6280.huc6280`,
-`z80.z80`, `z80.8080`, `w65816.w65816`, `w65816.spc700` or `mcs51.8051` in Ctrl+A, the
-processor with C and the address of the first byte with F4. A ROM of a Z80 and an 8051
-image usually start at 0, a CP/M `.COM` program at 100, and the first bank of a PC Engine
-card at E000 after reset. Without a terminal, use `--contribution decoder` with `--base`
-and `--arch` or `--cpu`. A target outside the address space or outside the file has no
-key.
+The `mos6502`, `z80`, `w65816`, `mcs51`, `huc6280` and `pdp11` plugins read no file
+header, so their decoders never start by themselves. Choose `mos6502.mos6502`,
+`huc6280.huc6280`, `z80.z80`, `z80.8080`, `w65816.w65816`, `w65816.spc700`,
+`mcs51.8051`, `pdp11.pdp` or `pdp11.pdphex` in Ctrl+A, the processor with C and the
+address of the first byte with F4. A ROM of a Z80 and an 8051 image usually start at 0,
+a CP/M `.COM` program at 100, and the first bank of a PC Engine card at E000 after reset.
+Without a terminal, use `--contribution decoder` with `--base` and `--arch` or `--cpu`. A
+target outside the address space or outside the file has no key.
+
+`pdp11.pdp` writes octal numbers and `pdp11.pdphex` hexadecimal ones. The base is
+hexadecimal for both, so octal 1000 is 200.
 
 An address of the 65C816 has 24 bits: `18000` is 8000h in bank 1. Its flags M and X
 give immediate operands 8 or 16 bits, so C selects these widths: M8 X8, M8 X16, M16 X8
