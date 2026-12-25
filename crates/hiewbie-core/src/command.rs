@@ -5579,13 +5579,17 @@ impl<S: ByteSource> Editor<S> {
             Err(error) => return Err(self.literal_destination_problem().unwrap_or(error)),
         };
         let second = row.pointer.filter(|pointer| pointer.number == number);
+        // The second key of an x86 row and of an extension's row is a data
+        // address, which opens its bytes.
         if row.branch_number != Some(number)
-            && row.mode.is_some_and(DecodeMode::is_x86)
-            && let Some(immediate) = second
+            && row
+                .mode
+                .is_some_and(|mode| mode.is_x86() || matches!(mode, DecodeMode::Contributed(_)))
+            && let Some(data) = second
         {
             let offset = self
                 .analysis
-                .operand_offset(immediate.target.address, self.document.len())?;
+                .operand_offset(data.target.address, self.document.len())?;
             return Ok(self.open_code_operand(offset, top));
         }
         let pointer = second.is_some();

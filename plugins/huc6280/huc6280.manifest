@@ -1,0 +1,13 @@
+hiewbie-extension 4
+kind=plugin
+id=huc6280
+name=Hudson HuC6280
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=huc6280:HuC6280:7:1:16
+cpu=huc6280:huc6280:HuC6280 of the PC Engine
+cpu=huc6280:65c02:65C02 and 65SC02
+help=Code decodes the HuC6280 of the PC Engine and TurboGrafx-16.
+help=Choose huc6280.huc6280 with Ctrl+A, C for the processor and
+help=F4 for the address of the first byte. Addresses have 16 bits.

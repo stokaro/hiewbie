@@ -6,7 +6,7 @@ license.workspace = true
 publish = false
 repository.workspace = true
 rust-version.workspace = true
-description = "Decoder of the 6502 family for the mos6502 and nes-cartridge plugins"
+description = "Decoder of the 6502 family for the mos6502, nes-cartridge and huc6280 plugins"
 
 [dependencies]
 hiewbie-decoder-guest = { path = "../../crates/hiewbie-decoder-guest" }

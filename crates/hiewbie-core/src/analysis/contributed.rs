@@ -11,7 +11,7 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::{Analysis, CodeRow, ObjectLink, RAW_ADDRESS_OVERFLOW, retarget};
+use super::{Analysis, CodeRow, ObjectLink, PointerKey, RAW_ADDRESS_OVERFLOW, retarget};
 use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
     AddressOperand, BranchTarget, BundleLayout, Configuration, ContributedArchitecture,
@@ -632,13 +632,17 @@ impl Analysis {
                     let code = branch.filter(|_| linked);
                     let unmapped_branch =
                         branch.filter(|_| !linked && !mapped && self.shows_unmapped_branches());
-                    let data = contributed
-                        .targets
-                        .iter()
-                        .find(|target| !target.kind.is_code())
-                        .filter(|target| {
-                            mapped && self.operand_offset(target.address, document.len()).is_ok()
-                        });
+                    // The first two data targets that have bytes in the file
+                    // get a key each, as the source and the destination of a
+                    // block transfer do.
+                    let mut readable = contributed.targets.iter().filter(|target| {
+                        !target.kind.is_code()
+                            && mapped
+                            && self.operand_offset(target.address, document.len()).is_ok()
+                    });
+                    let data = readable.next();
+                    let second = data
+                        .and_then(|first| readable.find(|target| target.address != first.address));
                     let operand = data.map(|target| AddressOperand::Memory(target.address));
                     let vector = code.is_none()
                         && data.is_some_and(|target| target.kind == TargetKind::Vector);
@@ -658,6 +662,26 @@ impl Analysis {
                                     destinations.push(code);
                                     destinations.len()
                                 })
+                        });
+                    // A row with a code target has the one key for it.
+                    let pointer = second
+                        .filter(|_| {
+                            code.is_none()
+                                && numbered.is_some()
+                                && destinations.len() < target_count
+                        })
+                        .map(|target| {
+                            destinations.push(None);
+                            let number = destinations.len();
+                            PointerKey {
+                                number,
+                                label: self.jump_table.label(number),
+                                target: BranchTarget {
+                                    address: target.address,
+                                    mode,
+                                },
+                                checked: false,
+                            }
                         });
                     CodeRow {
                         offset,
@@ -679,7 +703,7 @@ impl Analysis {
                         branch_problem: None,
                         cell_problem: None,
                         address_cell: vector,
-                        pointer: None,
+                        pointer,
                     }
                 }
                 Err(reason) => {
