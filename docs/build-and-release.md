@@ -1432,14 +1432,15 @@ optimizers/stripping before this packaging step; post-package tooling must
 explicitly preserve `hiewbie.manifest` and the final
 artifact must be validated again. Install, publish, and copy only `.hxe` files.
 
-The Wasm compile job also rebuilds the [instruction set plugins](../plugins/riscv/README.md)
-and compares their packages byte for byte.
-It tests and rebuilds the [NES cartridge plugin](../plugins/nes-cartridge/README.md)
-and compares its complete package with `pack --check`. The native NES CLI,
-terminal and browser tests exercise the packaged plugin on generated
-cartridges. The plugin is distributed separately from the 30 example extensions.
+The check also rebuilds every package of `plugins/`, such as the
+[instruction set plugins](../plugins/riscv/README.md), and compares each byte for byte.
+The Wasm compile job runs the check. The job also tests and rebuilds the
+[NES cartridge plugin](../plugins/nes-cartridge/README.md) and compares its complete
+package with `pack --check`. The native NES CLI, terminal and browser tests exercise
+the packaged plugin on generated cartridges. The plugin is distributed separately
+from the 30 example extensions.
 The job also rebuilds the [microcode plugin](../plugins/microcode/README.md) and
-compares its package. `sh plugins/build.sh NAME [--check]` does this for both plugins.
+compares its package. `sh plugins/build.sh NAME [--check]` does this for one plugin.
 It calls the compiler through `plugins/stable-rustc.sh`, because Cargo puts the
 absolute path of a crate that several plugins share into the hash of its symbols.
 Without that the folder of the checkout would change the bytes of the package.

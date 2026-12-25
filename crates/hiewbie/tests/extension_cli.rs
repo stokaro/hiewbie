@@ -3212,7 +3212,11 @@ fn msp430_images_and_elf_files_decode_headless_with_the_processor() {
     // the processor: a `CALLA` and two returns.
     let code = [0xb1, 0x13, 0x06, 0x01, 0x30, 0x41, 0x30, 0x41];
     for (flags, profile, calla) in [
-        (11, "Profile: the decoder's default\n", "  #UNK ; MSP430X\n"),
+        (
+            11,
+            "(msp430.msp430.msp430), from the file's header\n",
+            "  #UNK ; MSP430X\n",
+        ),
         (
             45,
             "(msp430.msp430.msp430x), from the file's header\n",
