@@ -45,7 +45,3 @@ byte, in the order of the offsets:
 | `F0 00 00 00 00 00 00 F0` | A record: offset F0h, little-endian, and the original byte F0h |
 
 Only offsets below 100h were written, so the width of the offset field is not proved.
-
-Not established: which byte comes back after the same offset was changed in two runs.
-The second edit, `CC` at 0, was on the screen after F9, but the file still had `AA`
-after the exit. The same happened with `Off`, so it does not come from this setting.
