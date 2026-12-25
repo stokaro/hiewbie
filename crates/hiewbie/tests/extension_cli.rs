@@ -3234,7 +3234,7 @@ fn an_esp_image_has_its_segments_code_and_header_headless() {
 }
 
 /// The signature of the plugin matches these files, and none of them has a map. That
-/// ends only a command that needs one.
+/// ends a command that shows addresses, unless the user gives them.
 #[test]
 fn a_file_without_a_map_keeps_its_screens_and_its_code() {
     let directory = tempfile::tempdir().unwrap();
@@ -3276,8 +3276,12 @@ fn a_file_without_a_map_keeps_its_screens_and_its_code() {
     }
     for options in [
         "address-map damaged.bin",
-        "decoder --bank 0:0 damaged.bin",
+        "decoder damaged.bin",
+        "decoder --entry damaged.bin",
+        "decoder --offset 38 damaged.bin",
         "decoder --address 40080008 damaged.bin",
+        "decoder --bank 0:0 damaged.bin",
+        "format-view --bank 0:0 damaged.bin",
     ] {
         let output = run(options);
         assert!(!output.status.success(), "{options}: {output:?}");

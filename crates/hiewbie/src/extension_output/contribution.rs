@@ -339,7 +339,8 @@ struct Module<'a> {
 impl Module<'_> {
     /// Give the editor the module's address map, as when the module is
     /// loaded, with `choice` and the banks of `--bank`. A map that fails
-    /// ends the command. So does a file without one, when the command needs it.
+    /// ends the command. A file without one does so only for `--bank`: the
+    /// caller knows whether it needs the map.
     fn install_map(
         &self,
         editor: &mut Editor<FileSource>,
@@ -358,12 +359,11 @@ impl Module<'_> {
         let maps = PluginAddressMaps::new([Arc::clone(self.plugin)], monotonic)
             .map(|maps| Arc::new(maps) as Arc<dyn AddressMaps>);
         editor.set_address_maps(maps);
-        let choice = choice(&space);
         editor
-            .dispatch(Command::SetAddressMap(choice))
+            .dispatch(Command::SetAddressMap(choice(&space)))
             .map_err(|error| error.to_string())?;
         editor.refresh_analysis();
-        if choice != MapChoice::Auto || !banks.is_empty() || editor.address_map_failed() {
+        if !banks.is_empty() || editor.address_map_failed() {
             map_problem(editor)?;
         }
         for &(slot, bank) in banks {
@@ -795,7 +795,12 @@ fn enter_code(
             .dispatch(Command::SetDecodeMode(Some(mode)))
             .map_err(|error| error.to_string())?;
     }
-    startup.apply(editor)?;
+    let applied = startup.apply(editor);
+    // File offsets would look like addresses in the report. With raw addressing
+    // or a base the map does not apply, and nothing is wrong with it.
+    editor.refresh_analysis();
+    map_problem(editor)?;
+    applied?;
     if architecture.version == 1 && editor.endian_override().is_some() {
         return Err(format!(
             "--endian needs a decoder of decoder@2; {} does not receive the byte order",

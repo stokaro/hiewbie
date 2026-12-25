@@ -5142,10 +5142,10 @@ the host refuses, and a copy that cannot be written all end with status 1 and
 one line on standard error that names the point and the reason, for example
 `hiewbie: the decoder chip8-decoder.chip8 stopped: module trapped`. Nothing is
 printed on standard output then, and no byte of any file changes. A file for which
-the module has no map ends `address-map` and a command with `--bank` in the same way,
-as in `hiewbie: the map of banked-map has no range for this file`; the other points go
-on without its addresses. An address that the map does not have is a result of
-`address-map`, not an error.
+the module has no map ends a command that shows or takes its addresses in the same way,
+as in `hiewbie: the map of banked-map has no range for this file`. `format-view` still
+shows its screen, and `decoder` reads such a file with `--raw` or `--base`. An address
+that the map does not have is a result of `address-map`, not an error.
 
 ### Services of other modules
 
