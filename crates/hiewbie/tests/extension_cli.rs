@@ -3113,6 +3113,90 @@ fn raw_65816_and_spc700_images_decode_headless() {
 }
 
 #[test]
+fn msp430_images_and_elf_files_decode_headless_with_the_processor() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    // At C000h: a call, a `CALLA` of the MSP430X, a jump to itself, a return,
+    // a read and a write of the RAM and a cut instruction.
+    let image = [
+        0xb0, 0x12, 0x0a, 0xc0, 0xb0, 0x13, 0x0a, 0xc0, 0xff, 0x3f, 0x30, 0x41, 0x15, 0x42, 0, 2,
+        0x82, 0x43, 0x1e, 2, 0xb0,
+    ];
+    fs::write(root.join("fw.bin"), image).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/msp430/msp430.hxe");
+    let plugin = plugin.to_str().unwrap();
+    let decode = |options: &[&str], file: &str| {
+        let mut arguments = vec!["--run-extension", plugin, "--contribution", "decoder"];
+        arguments.extend(options);
+        arguments.push(file);
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let rows = |calla: &str| {
+        format!(
+            "FO 0000000000000000 0C000  B0120AC0          CALL #0C00Ah  -> call 0C00A\n\
+             FO 0000000000000004 0C004  B0130AC0          {calla}\n\
+             FO 0000000000000008 0C008  FF3F              JMP 0C008h  -> jump 0C008\n\
+             FO 000000000000000A 0C00A  3041              RET\n\
+             FO 000000000000000C 0C00C  15420002          MOV &0200h,R5  -> read 00200\n\
+             FO 0000000000000010 0C010  82431E02          CLR &021Eh  -> write 0021E\n\
+             FO 0000000000000014 0C014  B0                #TRUNC\n"
+        )
+    };
+    let base = rows("#UNK ; MSP430X");
+    let extended = rows("CALLA #0C00Ah  -> call 0C00A");
+    for (options, profile, expected) in [
+        (
+            &["--base", "C000", "--arch", "msp430.msp430"][..],
+            "Profile: the decoder's default\n",
+            &base,
+        ),
+        (
+            &["--base", "C000", "--cpu", "msp430.msp430.msp430"],
+            "(msp430.msp430.msp430)\n",
+            &base,
+        ),
+        (
+            &["--base", "C000", "--cpu", "msp430.msp430.msp430x"],
+            "(msp430.msp430.msp430x)\n",
+            &extended,
+        ),
+    ] {
+        let listing = decode(options, "fw.bin");
+        let decoder = "Decoder: TI MSP430 (msp430.msp430), 20-bit addresses\n";
+        assert!(listing.contains(decoder), "{listing}");
+        let expected = format!("{profile}{expected}");
+        assert!(listing.contains(&expected), "{expected}\n{listing}");
+    }
+    // An ELF file of the machine 105 chooses the decoder itself, and its flags
+    // the processor: a `CALLA` and two returns.
+    let code = [0xb1, 0x13, 0x06, 0x01, 0x30, 0x41, 0x30, 0x41];
+    for (flags, profile, calla) in [
+        (11, "Profile: the decoder's default\n", "  #UNK ; MSP430X\n"),
+        (
+            45,
+            "(msp430.msp430.msp430x), from the file's header\n",
+            "  CALLA #10106h  -> call 10106\n",
+        ),
+    ] {
+        let header = images::Header {
+            machine: 105,
+            wide: false,
+            big: false,
+            flags,
+        };
+        fs::write(root.join("app.elf"), images::elf(header, &code)).unwrap();
+        let listing = decode(&["--entry", "--count", "3"], "app.elf");
+        for expected in [profile, calla, "  RET\n"] {
+            assert!(listing.contains(expected), "{expected}\n{listing}");
+        }
+    }
+}
+
+#[test]
 fn a_pic_image_decodes_headless_with_addresses_in_words() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

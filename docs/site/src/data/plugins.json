@@ -835,6 +835,19 @@
    ]
   },
   {
+   "id": "msp430",
+   "name": "TI MSP430",
+   "summary": [
+    {
+     "text": "msp430.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/msp430/msp430.hxe"
+    },
+    {
+     "text": " decodes code of the TI MSP430 and MSP430X in hiewbie, for example of LaunchPad boards, sensors and other low-power devices."
+    }
+   ]
+  },
+  {
    "id": "nes-cartridge",
    "name": "NES cartridge",
    "summary": [
@@ -1727,6 +1740,10 @@
     {
      "id": "mips",
      "path": "plugins/mips"
+    },
+    {
+     "id": "msp430",
+     "path": "plugins/msp430"
     },
     {
      "id": "ppc",
@@ -3614,6 +3631,10 @@
     {
      "id": "mips",
      "path": "plugins/mips"
+    },
+    {
+     "id": "msp430",
+     "path": "plugins/msp430"
     },
     {
      "id": "ppc",

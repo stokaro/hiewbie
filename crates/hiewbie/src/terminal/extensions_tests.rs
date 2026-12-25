@@ -5534,6 +5534,93 @@ fn code_of_an_spc700_follows_calls_and_shows_the_table_of_tcall() {
 }
 
 #[test]
+fn code_of_an_msp430_shows_its_rows_and_follows_calls_and_branches() {
+    // C000h, the flash of an MSP430: a call of a function, a loop, a call of
+    // code which is outside the file, a `CALLA` of the MSP430X, a jump to
+    // itself, a read of a word of the file, a return and that word.
+    let image = [
+        0xb0, 0x12, 0x16, 0xc0, 0x3f, 0x40, 0x05, 0x00, 0x1f, 0x83, 0xfe, 0x23, 0xb0, 0x12, 0x00,
+        0xf0, 0xb0, 0x13, 0x16, 0xc0, 0xff, 0x3f, 0x5f, 0x42, 0x1e, 0xc0, 0x04, 0x12, 0x30, 0x41,
+        0x34, 0x12,
+    ];
+    let shows = |code: &str, rows: &[&str]| {
+        for row in rows {
+            let mut lines = code.lines().map(str::trim_end);
+            assert!(lines.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+    };
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&image, "plugins/msp430/msp430.hxe", 0);
+        // The decoder window: the plugin is behind the built-in decoders and
+        // F4 has the address of the first byte.
+        control(&mut ui, KeyCode::Char('a'));
+        let picker = screen(&mut ui, width, height);
+        assert!(picker.contains("msp430.msp430"), "{picker}");
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::F(4));
+        for digit in "C000".chars() {
+            key(&mut ui, KeyCode::Char(digit));
+        }
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        // Without a selected processor the plugin has the MSP430.
+        let code = screen(&mut ui, width, height);
+        assert!(code.contains(".0000C000: B01216C0 "), "{code}");
+        shows(&code, &["CALL        #0C016h --↓1", " #UNK ; MSP430X"]);
+        // C selects the MSP430, then the MSP430X.
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::Char('c'));
+        key(&mut ui, KeyCode::Char('c'));
+        let picker = screen(&mut ui, width, height);
+        let processor = picker.lines().find(|line| line.contains("║ CPU ")).unwrap();
+        assert!(processor.contains("MSP430X, 20-bit"), "{picker}");
+        key(&mut ui, KeyCode::Enter);
+        let code = screen(&mut ui, width, height);
+        let title = code.lines().next().unwrap();
+        assert!(title.contains("CPU msp430x"), "{code}");
+        assert!(title.contains(".0000C000"), "{code}");
+        shows(
+            &code,
+            &[
+                "CALL        #0C016h --↓1",
+                " MOV         #0005h,R15",
+                "2DEC         R15",
+                " JNZ         0C008h --↑2",
+                // The file has no byte at F000h, so the row has no key.
+                " CALL        #0F000h",
+                " CALLA       #0C016h --↓1",
+                "3JMP         0C014h --↑3",
+                "1MOV.B       &0C01Eh,R15 --↓4",
+                " PUSH        R4",
+                " RET",
+                "4PUSH        @R4+",
+            ],
+        );
+        // The keys follow the call and the jumps, and Backspace returns.
+        for (label, target) in [('1', 0x16), ('2', 0x08), ('3', 0x14)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), target, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0, "{label}");
+        }
+        // The key of a data address opens the word in Hex.
+        key(&mut ui, KeyCode::Char('4'));
+        assert_eq!(ui.editor.cursor().get(), 0x1e);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert_eq!(ui.editor.cursor().get(), 0);
+        // No fifth key: the call out of the file has none.
+        key(&mut ui, KeyCode::Char('5'));
+        assert_eq!(ui.editor.cursor().get(), 0);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+    }
+}
+
+#[test]
 fn code_of_a_pic_shows_word_addresses_and_follows_calls_and_branches() {
     // Mid-range words: CALL 4, MOVLW 55h, GOTO 1, BTFSC 3,2, CALL 123h,
     // GOTO 0, RETURN and one byte of a last word.
