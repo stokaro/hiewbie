@@ -18,8 +18,8 @@
 //! - `[...]` and `{...}` hold a memory operand and a register list.
 //! - `=sp` is a fixed word and `%psr` a name from a table.
 
-use super::{ArmSite, AssemblyError, expression};
-use crate::formats::VirtualAddress;
+use super::{ArmSite, AssemblyError, expression, target};
+use crate::assembly::Addresses;
 use crate::instructions::BARRIER_OPTIONS;
 
 mod simd;
@@ -119,7 +119,7 @@ pub(super) fn split(source: &str) -> Result<Vec<&str>, AssemblyError> {
 }
 
 /// Match the operands of a form. An error carries how many operands fit.
-pub(super) fn fit<F: FnMut(&str) -> Option<VirtualAddress>>(
+pub(super) fn fit<F: Addresses>(
     specification: &'static str,
     operands: &[&str],
     fields: Fields,
@@ -145,7 +145,7 @@ struct Fit<'a, F> {
 
 type Outcome = Result<(), AssemblyError>;
 
-impl<F: FnMut(&str) -> Option<VirtualAddress>> Fit<'_, F> {
+impl<F: Addresses> Fit<'_, F> {
     fn set(&mut self, letter: char, value: u32) -> Outcome {
         self.fields.set(letter, value)
     }
@@ -340,11 +340,7 @@ impl<F: FnMut(&str) -> Option<VirtualAddress>> Fit<'_, F> {
     }
 
     fn number(&mut self, source: &str) -> Result<i128, AssemblyError> {
-        let source = source.strip_prefix('#').unwrap_or(source).trim();
-        if is_operand_name(source) || source.starts_with(['[', '{']) {
-            return Err(UNFIT);
-        }
-        expression(source, self.resolve)
+        expression(number_text(source)?, self.resolve)
     }
 
     /// `i`, `i*4`, `i-1`, or `i:name` with an encoding:
@@ -427,7 +423,7 @@ impl<F: FnMut(&str) -> Option<VirtualAddress>> Fit<'_, F> {
             .then_some(source)
             .and_then(|source| source.strip_prefix('[')?.strip_suffix(']'))
             .map_or(source, str::trim);
-        let target = self.number(source)?;
+        let target = target(number_text(source)?, self.resolve)?;
         if !(0..=i128::from(u32::MAX)).contains(&target) {
             return Err(AssemblyError::OutOfRange(
                 "The target is outside the 32-bit address space",
@@ -676,6 +672,15 @@ fn numbered(source: &str, prefix: &str, last: u32) -> Result<u32, AssemblyError>
         .and_then(|digits| digits.parse().ok())
         .filter(|number| *number <= last)
         .ok_or(UNFIT)
+}
+
+/// The text of a number, which can have a `#`.
+fn number_text(source: &str) -> Result<&str, AssemblyError> {
+    let source = source.strip_prefix('#').unwrap_or(source).trim();
+    if is_operand_name(source) || source.starts_with(['[', '{']) {
+        return Err(UNFIT);
+    }
+    Ok(source)
 }
 
 fn is_operand_name(source: &str) -> bool {

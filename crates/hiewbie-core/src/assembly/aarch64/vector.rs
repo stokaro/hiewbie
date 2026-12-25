@@ -4,12 +4,12 @@ pub(super) mod crypto;
 use super::{
     AssemblyError, gpr, number, operand_count, reg_index, signed_field, split_operands, unsigned,
 };
-use crate::formats::VirtualAddress;
+use crate::assembly::Addresses;
 
 pub(super) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     match (mnemonic, operands) {
         ("ptrue", [pd] | [pd, _]) => {
@@ -210,7 +210,7 @@ fn transfer(
     zt: &str,
     pg: &str,
     memory: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let load = mnemonic.starts_with('l');
     let (lane, kind) = match mnemonic.as_bytes()[3] {

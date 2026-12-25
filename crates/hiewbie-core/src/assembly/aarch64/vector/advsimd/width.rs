@@ -1,6 +1,6 @@
 use super::{Arrangement, scalar_register, shaped_as};
+use crate::assembly::Addresses;
 use crate::assembly::aarch64::{AssemblyError, operand_count, unsigned};
-use crate::formats::VirtualAddress;
 
 const UNSIGNED: u32 = 1 << 29;
 const SCALAR: u32 = 0x5000_0000;
@@ -8,7 +8,7 @@ const SCALAR: u32 = 0x5000_0000;
 pub(in crate::assembly::aarch64) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Option<Result<u32, AssemblyError>> {
     let (mnemonic, upper) = match mnemonic.strip_suffix('2') {
         Some(base) => (base, true),
@@ -234,7 +234,7 @@ fn widen(
     mnemonic: &str,
     upper: bool,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let (rd, rn, shift) = match (mnemonic, operands) {
         ("sxtl" | "uxtl", [rd, rn]) => (rd, rn, 0),
@@ -268,7 +268,7 @@ fn narrow_shift(
     rd: &str,
     rn: &str,
     shift: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let (opcode, scalar) = match mnemonic {
         "shrn" => (0x0f00_8400, false),
@@ -290,7 +290,7 @@ fn same_shift(
     rd: &str,
     rn: &str,
     shift: &str,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     let saturating = matches!(mnemonic, "sqshl" | "uqshl" | "sqshlu");
     let pair = if rd.contains('.') {

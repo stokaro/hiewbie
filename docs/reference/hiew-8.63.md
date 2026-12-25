@@ -986,6 +986,30 @@ from 16 to 18 bytes. The window was 72 columns wide and centered at 80, 100,
 160 and 200 columns. A number without a dot was a file offset, and a number
 after a dot was a virtual address.
 
+Registered Windows runs on 2026-12-25 entered memory operands in generated PE
+files at 80×25, at file offset 200h of a section at 401000h or 140001000h. In
+the PE32+ file `mov eax,[230]` gave `8B052A000000` and the row `[000000230]`,
+and `mov eax,[.140001040]` gave `8B053A000000`. `mov eax,[140001040]` gave
+`A14010004001000000`. With the image at 400000h, `mov ecx,[401040]` in 64-bit
+code gave `8B0D3A0E4000`, and `[.401040]` was refused. In the PE32 file
+`mov eax,[230]` gave `A130020000` and the row `[000000230]`, and both
+`[401030]` and `[.401030]` gave `A130104000`. A branch to a number outside the
+file, `jmp 401030`, gave `E92B0E4000` and the row `jmp 000401030`.
+
+<a id="operands-beside-file-offsets"></a>
+A registered Windows run on 2026-12-23 at 80×25 opened Decode edit in a generated
+PE32+ file. Its code is at file offset 200h and address 140001000h, and its
+second section at file offset 400h and address 140002000h. In edit the operands
+were the sum of the displacement and the file offset of the next instruction:
+
+| Offset | Bytes | Row in view | Row in edit |
+| --- | --- | --- | --- |
+| 200h | `FF15CA110000` | ``call q,[00000001`400021D0]`` | `call q,[0000013D0]` |
+| 206h | `FF1594120000` | ``call q,[00000001`400022A0]`` | `call q,[0000014A0]` |
+
+An absolute operand of 32-bit code kept the stored address in edit, as in the
+PE32 file above: the row `A130104000` at 200h read `mov eax,[000401030]`.
+
 Registered Windows observations at 80×25 showed that ordinary Home, End,
 Page Up, and Page Down kept the current edit cell. From the middle byte of a
 three-byte instruction, Down selected the beginning of the next row and Up

@@ -7,15 +7,15 @@ pub(in crate::assembly::aarch64) mod structure;
 pub(in crate::assembly::aarch64) mod width;
 
 use super::{element, indexed_register, shaped, shaped_as, standalone, vector};
+use crate::assembly::Addresses;
 use crate::assembly::aarch64::{
     AssemblyError, gpr, operand_count, reg_index, split_operands, unsigned,
 };
-use crate::formats::VirtualAddress;
 
 pub(in crate::assembly::aarch64) fn encode(
     mnemonic: &str,
     operands: &[&str],
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     match (mnemonic, operands) {
         ("mov", [rd, rn]) => move_register(rd, rn),

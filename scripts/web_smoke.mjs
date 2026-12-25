@@ -592,6 +592,8 @@ try {
         return result.result.value;
     }
     const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
+    // The rows of Decode with one space in place of each gap between columns.
+    const decodeRows = async () => (await text("#viewport")).replace(/ +/g, " ");
     const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
     const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
     const renderedViewport = (frameName) => evaluate(`(() => {
@@ -6227,7 +6229,7 @@ try {
         `${architecture}?.selectedOptions[0].textContent === "Opcode table: Toy 16 (opcode-table.table)"`));
     await key("Escape");
     await poll("the instructions of the table", async () => {
-        const rows = await text("#viewport");
+        const rows = await decodeRows();
         return ["ldi r0, 0x0", "add r0, r1", "halt", "#UNK"].every((row) => rows.includes(row));
     });
     await key("1");
@@ -6765,7 +6767,7 @@ try {
     await key("Escape");
     await mode("Decode");
     await poll("the CHIP-8 rows", async () => {
-        const rows = await text("#viewport");
+        const rows = await decodeRows();
         return rows.includes("LD I, #20C") && rows.includes("JP #20A");
     });
     assert.deepEqual(await readFile(chip8Fixture), chip8Program);
@@ -6789,8 +6791,8 @@ try {
     await mode("Decode");
     // The call has no key, because the file has no byte at 1234h.
     await poll("the Z80 rows", async () => {
-        const rows = await text("#viewport");
-        return /00000100: C30501 +1 +JP 0105h/.test(rows) && /00000105: CD3412 +CALL 1234h/.test(rows)
+        const rows = await decodeRows();
+        return /00000100: C30501 +JP 0105h +--↓1/.test(rows) && /00000105: CD3412 +1?CALL 1234h/.test(rows)
             && rows.includes("LD A,(IX-05h)") && rows.includes("#TRUNC");
     });
     assert.equal(await runNamed("navigate.follow-branch", '{"index":1}'), "completed");
@@ -6799,7 +6801,7 @@ try {
     await waitPosition("0000000000000000");
     assert.equal(await runNamed("analysis.set-architecture", '{"mode":"z80.8080"}'), "completed");
     await poll("the 8080 rows", async () => {
-        const rows = await text("#viewport");
+        const rows = await decodeRows();
         return rows.includes("JMP 0105h") && rows.includes("LDA 0103h") && !rows.includes("LD A,");
     });
     assert.deepEqual(await readFile(z80Fixture), z80Program);
@@ -6822,8 +6824,8 @@ try {
     await mode("Decode");
     // The call has no key, because the file has no byte at 0030h.
     await poll("the 8051 rows", async () => {
-        const rows = await text("#viewport");
-        return /00002000: 022008 +1 +LJMP 2008h/.test(rows) && /00002003: 120030 +LCALL 0030h/.test(rows)
+        const rows = await decodeRows();
+        return /00002000: 022008 +LJMP 2008h +--↓1/.test(rows) && /00002003: 120030 +LCALL 0030h/.test(rows)
             && rows.includes("SETB P1.0") && rows.includes("SETB 0C8h.0") && rows.includes("#TRUNC");
     });
     assert.equal(await runNamed("navigate.follow-branch", '{"index":1}'), "completed");
@@ -6831,9 +6833,65 @@ try {
     assert.equal(await runNamed("navigate.return-branch"), "completed");
     await waitPosition("0000000000000000");
     assert.equal(await runNamed("analysis.set-cpu-profile", '{"profile":"mcs51.8051.8052"}'), "completed");
-    await poll("the 8052 rows", async () => (await text("#viewport")).includes("SETB CPRL2"));
+    await poll("the 8052 rows", async () => (await decodeRows()).includes("SETB CPRL2"));
     assert.deepEqual(await readFile(mcs51Fixture), mcs51Program);
     console.log("PASS: Chromium decoded a raw image as 8051 and 8052 code and followed its jump.");
+
+    // The program of `acceptance` in tests/fixtures/avr_images.rs: the module
+    // decodes it and assembles the instruction that the user types.
+    await writeFile(join(pluginDirectory, "avr.hxe"), await readFile(fileURLToPath(
+        new URL("../plugins/avr/avr.hxe", import.meta.url))));
+    const avrFixture = join(directory, "example.bin");
+    const avrProgram = Buffer.from("01C000000AE20895", "hex");
+    await writeFile(avrFixture, avrProgram);
+    await selectFile("#file", avrFixture);
+    await loadPlugin("avr.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"avr.avr"}'), "completed");
+    await mode("Decode");
+    await poll("the AVR rows", async () => {
+        const rows = await decodeRows();
+        return /rjmp \S*4 ; word 0x2/.test(rows) && rows.includes("ldi r16,0x2a");
+    });
+    await key("1");
+    await waitPosition("0000000000000004");
+    await key("0");
+    await waitPosition("0000000000000000");
+    await goto("4");
+    await key("F3");
+    await poll("the AVR edit transaction", async () => (await text("#position")).includes("EDITMODE"));
+    const avrField = () => evaluate('document.querySelector("#dialog-form input")?.value');
+    await clickLabel("F2 Asm");
+    await poll("the AVR instruction in the field", async () => (await avrField()) === "ldi r16,0x2a");
+    await submit("ldi r16,2b");
+    await poll("the field of the next AVR instruction", async () => (await avrField()) === "ret");
+    await key("Escape");
+    await poll("the closed assembler", () => evaluate('document.querySelector("#popup").hidden'));
+    await poll("the assembled AVR instruction", async () => {
+        const rows = await decodeRows();
+        return rows.includes("0BE2") && rows.includes("ldi r16,0x2b");
+    });
+    // A longer instruction asks before it takes the bytes of the next one.
+    await key("ArrowUp");
+    await waitPosition("0000000000000004");
+    await clickLabel("F2 Asm");
+    await poll("the changed AVR instruction", async () => (await avrField()) === "ldi r16,0x2b");
+    await submit("jmp 0");
+    await poll("the question about the next AVR instruction", async () =>
+        (await text("#dialog-form")).includes("Overwrite the next 2 bytes?"));
+    await key("n");
+    await poll("the kept AVR instruction", async () => (await avrField()) === "jmp 0");
+    await key("Escape");
+    await poll("the closed question", () => evaluate('document.querySelector("#popup").hidden'));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    assert.deepEqual(await downloadBytes("example.bin.patched", avrProgram.length),
+        Buffer.from("01C000000BE20895", "hex"));
+    await discardEdits();
+    await poll("the discarded AVR edit", async () => !(await text("#position")).includes("EDITMODE"));
+    assert.deepEqual(await readFile(avrFixture), avrProgram);
+    console.log("PASS: Chromium decoded AVR code, followed its jump and assembled an instruction with the module.");
 
     // The machine value and flags of an ELF file select the decoder of a
     // module and its CPU profile.
@@ -7054,14 +7112,14 @@ try {
     await waitPosition("0000000000004110");
     await cdpKey("Enter", "Enter");
     await poll("the code at RESET", async () => {
-        const rows = await text("#viewport");
-        return /0000C100: 78 +SEI/.test(rows) && /0000C102: 4C00C1 +1 +JMP \$C100/.test(rows)
+        const rows = await decodeRows();
+        return /0000C100: 78 +1SEI/.test(rows) && /0000C102: 4C00C1 +JMP \$C100 +--↑1/.test(rows)
             && /0000C105: A7 +#UD ; undocumented/.test(rows);
     });
     await runNamed("analysis.set-cpu-profile", '{"profile":"nes-cartridge.2a03.undocumented"}');
     await poll("the undocumented opcode", async () => {
-        const rows = await text("#viewport");
-        return /0000C105: A712 +LAX \$12 ; LDA\+TAX/.test(rows) && /0000C102: 4C00C1 +1 +JMP \$C100/.test(rows);
+        const rows = await decodeRows();
+        return /0000C105: A712 +LAX \$12 ; LDA\+TAX/.test(rows) && /0000C102: 4C00C1 +JMP \$C100 +--↑1/.test(rows);
     });
     await runNamed("analysis.set-cpu-profile", '{"profile":null}');
     await openGoto();
@@ -7497,7 +7555,7 @@ try {
     await key("F3");
     await poll("the relative assembly edit", async () => (await text("#position")).includes("EDITMODE"));
     await key("Tab");
-    await poll("the current relative input", () => evaluate('document.querySelector("#dialog-form input")?.value === "mov          eax,[rip][-4]"'));
+    await poll("the current relative input", () => evaluate('document.querySelector("#dialog-form input")?.value === "mov          eax,[000000002]"'));
     await previewInstruction();
     await poll("the unchanged relative encoding", async () =>
         (await text(".assembly-comparison")) === "Before\n8B 05 FC FF FF FF\nAfter\n8B 05 FC FF FF FF");
@@ -7507,7 +7565,7 @@ try {
 
     await key("Tab");
     await poll("the relative VEX source", () => evaluate(
-        'document.querySelector("#dialog-form input")?.value === "vaddps xmm1,xmm2,[rip-0x8]"'));
+        'document.querySelector("#dialog-form input")?.value === "vaddps xmm1,xmm2,[000000007]"'));
     await previewInstruction("vaddps xmm1,xmm2,[rip-8] ; 'ü'");
     const originalVex = "C4 E1 E8 58 0D F8 FF FF FF";
     await poll("both VEX prefix lengths in the encoding chooser", () => evaluate(`
@@ -8935,8 +8993,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"arm"}');
     await mode("Decode");
     await poll("A32 Advanced SIMD", async () => {
-        const viewport = await text("#viewport");
-        return ["vadd.i8 d0, d1, d2", "vfma.f16 q0, q1, q2", "sha256h.32 q0, q1, q2"]
+        const viewport = await decodeRows();
+        return ["vadd.i8 d0,d1,d2", "vfma.f16 q0,q1,q2", "sha256h.32 q0,q1,q2"]
             .every((row) => viewport.includes(row));
     });
     await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
@@ -8952,8 +9010,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
     await mode("Decode");
     await poll("T32 Advanced SIMD in an IT block", async () => {
-        const viewport = await text("#viewport");
-        return ["vaddeq.i8 d0, d1, d2", "vandne q0, q1, q2", "movs r0, 0x9"]
+        const viewport = await decodeRows();
+        return ["vaddeq.i8 d0,d1,d2", "vandne q0,q1,q2", "movs r0,#9"]
             .every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(neonThumb), neonThumbBytes);
@@ -8968,11 +9026,11 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"arm"}');
     await mode("Decode");
     await poll("A32 Advanced SIMD structure transfers", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
-            "vld2.16 {d30, d31}, [sp], r2",
-            "vld3.32 {d10, d12, d14}, [r6]!",
-            "vst1.64 {d0, d1}, [r4:128]!",
+            "vld2.16 {d30,d31},[sp],r2",
+            "vld3.32 {d10,d12,d14},[r6]!",
+            "vst1.64 {d0,d1},[r4:128]!",
         ].every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(structureArm), structureArmBytes);
@@ -8987,11 +9045,11 @@ try {
     await runNamed("analysis.set-endian", '{"order":"big"}');
     await mode("Decode");
     await poll("T32 BE32 Advanced SIMD structure transfers in IT", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
-            "vld4eq.32 {d24[], d25[], d26[], d27[]}, [r7:128]!",
-            "vst2ne.16 {d8[3], d9[3]}, [r5:32], r6",
-            "movs r0, 0x9",
+            "vld4eq.32 {d24[],d25[],d26[],d27[]},[r7:128]!",
+            "vst2ne.16 {d8[3],d9[3]},[r5:32],r6",
+            "movs r0,#9",
         ].every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(structureThumb), structureThumbBytes);
@@ -9006,8 +9064,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"arm"}');
     await mode("Decode");
     await poll("A32 two-register Advanced SIMD", async () => {
-        const viewport = await text("#viewport");
-        return ["vcvt.bf16.f32 d16, q15", "vshll.i8 q15, d31, #8", "aese.8 q8, q15"]
+        const viewport = await decodeRows();
+        return ["vcvt.bf16.f32 d16,q15", "vshll.i8 q15,d31,#8", "aese.8 q8,q15"]
             .every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(miscArm), miscArmBytes);
@@ -9022,12 +9080,12 @@ try {
     await runNamed("analysis.set-endian", '{"order":"big"}');
     await mode("Decode");
     await poll("T32 two-register SIMD and forbidden SHA in IT", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
-            "vrev64eq.8 q8, q9",
-            "vmovnne.i32 d0, q9",
+            "vrev64eq.8 q8,q9",
+            "vmovnne.i32 d0,q9",
             "not permitted in a Thumb IT block",
-            "movs r1, 0x9",
+            "movs r1,#9",
         ].every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(miscThumb), miscThumbBytes);
@@ -9042,8 +9100,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"arm"}');
     await mode("Decode");
     await poll("A32 Advanced SIMD modified immediates", async () => {
-        const viewport = await text("#viewport");
-        return ["vmov.i64 q8, #0xff00ff00ff00ff00", "vmov.f32 q8, #1.0"]
+        const viewport = await decodeRows();
+        return ["vmov.i64 q8,#0FF00FF00FF00FF00", "vmov.f32 q8,#1.0"]
             .every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(immediateArm), immediateArmBytes);
@@ -9058,8 +9116,8 @@ try {
     await runNamed("analysis.set-endian", '{"order":"big"}');
     await mode("Decode");
     await poll("T32 Advanced SIMD immediate shifts and fixed-point conversion in IT", async () => {
-        const viewport = await text("#viewport");
-        return ["vshreq.s64 q8, q9, #64", "vcvtne.u16.f16 q8, q9, #16", "movs r0, 0x9"]
+        const viewport = await decodeRows();
+        return ["vshreq.s64 q8,q9,#040", "vcvtne.u16.f16 q8,q9,#010", "movs r0,#9"]
             .every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(immediateThumb), immediateThumbBytes);
@@ -9074,11 +9132,11 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"arm"}');
     await mode("Decode");
     await poll("A32 mixed-width arithmetic and register tables", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
-            "vaddw.u16 q8, q12, d30",
-            "vmull.p64 q8, d24, d30",
-            "vtbl.8 d31, {d28, d29, d30, d31}, d31",
+            "vaddw.u16 q8,q12,d30",
+            "vmull.p64 q8,d24,d30",
+            "vtbl.8 d31,{d28,d29,d30,d31},d31",
         ].every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(mixedArm), mixedArmBytes);
@@ -9093,14 +9151,14 @@ try {
     await runNamed("analysis.set-endian", '{"order":"big"}');
     await mode("Decode");
     await poll("T32 lane decode, permitted IT and forbidden polynomial multiply", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
-            "vaddweq.u16 q8, q12, d30",
-            "vmlalne.s32 q8, d24, d14[1]",
-            "vexteq.64 q8, q12, q15, #1",
-            "vdupne.16 q8, d30[3]",
+            "vaddweq.u16 q8,q12,d30",
+            "vmlalne.s32 q8,d24,d14[1]",
+            "vexteq.64 q8,q12,q15,#1",
+            "vdupne.16 q8,d30[3]",
             "not permitted in a Thumb IT block",
-            "movs r0, 0x9",
+            "movs r0,#9",
         ].every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(mixedThumb), mixedThumbBytes);
@@ -9115,11 +9173,11 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"arm"}');
     await mode("Decode");
     await poll("A32 conditional lane, pair, and flag transfers", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
-            "vmovne.8 d31[7], r12",
-            "vmov d31, r2, r3",
-            "vmrs apsr_nzcv, fpscr",
+            "vmovne.8 d31[7],r12",
+            "vmov d31,r2,r3",
+            "vmrs apsr_nzcv,fpscr",
         ].every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(armRegisterTransfer), armRegisterBytes);
@@ -9134,12 +9192,12 @@ try {
     await runNamed("analysis.set-endian", '{"order":"big"}');
     await mode("Decode");
     await poll("T32 register moves with permitted and forbidden IT conditions", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
-            "vmoveq.8 d31[7], r12",
-            "vdupne.16 d31, r12",
+            "vmoveq.8 d31[7],r12",
+            "vdupne.16 d31,r12",
             "not permitted in a Thumb IT block",
-            "movs r0, 0x9",
+            "movs r0,#9",
         ].every((row) => viewport.includes(row));
     });
     assert.deepEqual(await readFile(thumbRegisterTransfer), thumbRegisterBytes);
@@ -9289,11 +9347,11 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"thumb"}');
     await mode("Decode");
     await poll("Thumb IT branch restrictions in WASM", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
             "branch before the final instruction of a Thumb IT block",
             "IT? adds r7",
-            "tbbeq [pc, r2]",
+            "tbbeq [pc,r2]",
             "not permitted in a Thumb IT block",
         ].every((instruction) => viewport.includes(instruction));
     });
@@ -9323,7 +9381,7 @@ try {
         await runNamed("analysis.resynchronize");
         await waitPosition("0000000000000001");
         await poll("invalid IT at an odd offset", async () => {
-            const viewport = await text("#viewport");
+            const viewport = await decodeRows();
             return [stored, "invalid Thumb IT condition or mask", "IT? adds r0"]
                 .every((part) => viewport.includes(part));
         });
@@ -9341,16 +9399,16 @@ try {
     await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
     await mode("Decode");
     await poll("Thumb register lists, system fields, and historical hints", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
             "empty Thumb multiple transfer register list",
             "setend le",
             "invalid Thumb SETEND fixed bits",
             "invalid Thumb CPS interrupt mask or fixed bits",
             "nopeq",
-            "movne r0, 0x1",
+            "movne r0,#1",
             "invalid wide Thumb multiple transfer operands",
-            "pop.w {r4, pc}",
+            "pop.w {r4,pc}",
         ].every((instruction) => viewport.includes(instruction));
     });
     assert.deepEqual(await readFile(thumbMultipleFixture), thumbMultipleBytes);
@@ -9371,12 +9429,12 @@ try {
         await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
         await mode("Decode");
         await poll("Thumb CPS raw bytes, breakpoint, and wide historical hint", async () => {
-            const viewport = await text("#viewport");
+            const viewport = await decodeRows();
             return [
-                "bkpt 0x34",
-                "movne r0, 0x1",
+                "bkpt 034",
+                "movne r0,#1",
                 "not permitted in a Thumb IT block",
-                "IT? movs r0, 0x1",
+                "IT? movs r0,#1",
                 hint,
                 "nop.w",
                 rejected,
@@ -9400,19 +9458,19 @@ try {
         await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
         await mode("Decode");
         await poll("exclusive register validation and preserved Thumb instruction boundaries", async () => {
-            const viewport = await text("#viewport");
+            const viewport = await decodeRows();
             return [
-                "ldrexeq r2, [r3, 0x3fc]",
-                "strexne r4, r5, [r6, 0xc]",
+                "ldrexeq r2,[r3,#03FC]",
+                "strexne r4,r5,[r6,#0C]",
                 order === "little" ? "53E8FF2E" : "E8532EFF",
                 "invalid exclusive or ordered transfer fixed bits",
-                "IT? movs r0, 0x1",
+                "IT? movs r0,#1",
                 "requires ARMv8",
             ].every((part) => viewport.includes(part));
         });
         await runNamed("analysis.set-arm-revision", '{"revision":null}');
         await poll("exclusive acquire rendered with operands", async () =>
-            (await text("#viewport")).includes("ldaexb r2, [r3]"));
+            (await decodeRows()).includes("ldaexb r2,[r3]"));
         assert.deepEqual(await readFile(fixture), bytes);
     }
     console.log("PASS: Chromium preserved Thumb exclusive instruction boundaries and distinguished acquire/release.");
@@ -9427,8 +9485,8 @@ try {
     await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
     await mode("Decode");
     await poll("historical Thumb exception returns and reserved RFE fields", async () => {
-        const viewport = await text("#viewport");
-        return ["subs.w pc, lr, 0x0", "rfedb.w r0!", "invalid Thumb RFE base register or fixed bits"]
+        const viewport = await decodeRows();
+        return ["subs.w pc,lr,#0", "rfedb.w r0!", "invalid Thumb RFE base register or fixed bits"]
             .every((instruction) => viewport.includes(instruction));
     });
     await runNamed("navigate.follow-branch", '{"index":1}');
@@ -9506,8 +9564,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
     await mode("Decode");
     await poll("HIEW AVX arithmetic boundaries in WASM", async () => {
-        const viewport = await text("#viewport");
-        return ["C4E26DDC", "#UD(vex.L)", "C4E371DFCA1B", "vaeskeygenassist", "vpaddb"]
+        const viewport = await decodeRows();
+        return ["C4E26DDC", "#UD(vex.L)", "C4E371DFCA1B", "vaeskeygenassist", "vpsubq"]
             .every((part) => viewport.includes(part));
     });
     await runNamed("navigate.goto", '{"offset":8}');
@@ -9548,8 +9606,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
     await mode("Decode");
     await poll("HIEW lane operand boundaries in WASM", async () => {
-        const viewport = await text("#viewport");
-        return ["C4E179C54CB3", "vpextrw ecx,xmm4,0xb3", "C4E37D14", "#UD(vex.L)"]
+        const viewport = await decodeRows();
+        return ["C4E179C54CB3", "vpextrw ecx,xmm4,0B3", "C4E37D14", "#UD(vex.L)"]
             .every((part) => viewport.includes(part));
     });
     await runNamed("navigate.goto", '{"offset":10}');
@@ -9567,7 +9625,7 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
     await mode("Decode");
     await poll("HIEW Group 9 boundaries in WASM", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return ["0FC7", "#UD", "F3660FC7F8", "rdseed ax"]
             .every((part) => viewport.includes(part));
     });
@@ -9626,8 +9684,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
     await mode("Decode");
     await poll("HIEW packed shift boundaries in WASM", async () => {
-        const viewport = await text("#viewport");
-        return ["C5EDD1", "#UD(vex.L)", "660F71D380", "psrlw xmm3,0x80"]
+        const viewport = await decodeRows();
+        return ["C5EDD1", "#UD(vex.L)", "660F71D380", "psrlw xmm3,080"]
             .every((part) => viewport.includes(part));
     });
     await runNamed("navigate.goto", '{"offset":9}');
@@ -9647,8 +9705,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"x86-32"}');
     await mode("Decode");
     await poll("HIEW scalar shift names and byte spans", async () => {
-        const viewport = await text("#viewport");
-        return ["C173EB11", "sal dword ptr [ebx-0x15],0x11", "shl eax,0x1", "sal eax,0x1"]
+        const viewport = await decodeRows();
+        return ["C173EB11", "sal d,[ebx][-015],011", "shl eax,1", "sal eax,1"]
             .every((part) => viewport.includes(part));
     });
     await runNamed("navigate.goto", '{"offset":21}');
@@ -9691,8 +9749,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
     await mode("Decode");
     await poll("legacy SIMD register forms and rejection boundaries in WASM", async () => {
-        const viewport = await text("#viewport");
-        return ["660F382ACA", "movntdqa xmm1,xmm2", "pmovsxbw xmm1,[rax+0x20]", "0F3817", "#UD"]
+        const viewport = await decodeRows();
+        return ["660F382ACA", "movntdqa xmm1,xmm2", "pmovsxbw xmm1,[rax][020]", "0F3817", "#UD"]
             .every((part) => viewport.includes(part));
     });
     await runNamed("navigate.goto", '{"offset":19}');
@@ -9710,8 +9768,8 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
     await mode("Decode");
     await poll("HIEW SSE4.2 string boundaries in WASM", async () => {
-        const viewport = await text("#viewport");
-        return ["C4E37560", "#UD(vex.vvvv)", "660F3A63D6FF", "pcmpistri xmm2,xmm6,0xff"]
+        const viewport = await decodeRows();
+        return ["C4E37560", "#UD(vex.vvvv)", "660F3A63D6FF", "pcmpistri xmm2,xmm6,-1"]
             .every((part) => viewport.includes(part));
     });
     await runNamed("navigate.goto", '{"offset":8}');
@@ -9729,7 +9787,7 @@ try {
     await runNamed("analysis.set-architecture", '{"mode":"x86-64"}');
     await mode("Decode");
     await poll("HIEW BMI rejection boundaries in WASM", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return ["C4E273F7", "F20FBD", "#UD", "F30FB8C3", "popcnt eax,ebx"]
             .every((part) => viewport.includes(part));
     });
@@ -10259,9 +10317,9 @@ try {
     await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
     await mode("Decode");
     await poll("the reserved CP15 operation and negative-zero CP6 literal", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return viewport.includes("undefined CP15 operation") &&
-            viewport.includes("ldc p6, c4, [pc, -0x0]");
+            viewport.includes("ldc p6,c4,[000000008]");
     });
     await goto("8");
     await runNamed("analysis.reference-list");
@@ -10293,9 +10351,9 @@ try {
     });
     await runNamed("analysis.set-arm-revision", '{"revision":null}');
     await poll("the Armv8-A Thumb system SP operands", async () => {
-        const viewport = await text("#viewport");
-        return /mcreq\s+p15, 0, sp, c13, c0, 2/.test(viewport) &&
-            /mrrcne\s+p15, 0, r1, sp, c2/.test(viewport);
+        const viewport = await decodeRows();
+        return viewport.includes("mcreq p15,0,sp,c13,c0,2") &&
+            viewport.includes("mrrcne p15,0,r1,sp,c2");
     });
     await goto("10");
     await runNamed("analysis.reference-list");
@@ -10320,10 +10378,10 @@ try {
     await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
     await mode("Decode");
     await poll("the A32 bit fields and rejected wide move", async () => {
-        const viewport = await text("#viewport");
-        return /bfine\s+r2, r3, 0x1c, 0x4/.test(viewport) &&
+        const viewport = await decodeRows();
+        return viewport.includes("bfine r2,r3,#01C,#4") &&
             viewport.includes("PC is invalid as the A32 wide move destination") &&
-            /ubfx\s+r2, r3, 0x0, 0x20/.test(viewport);
+            viewport.includes("ubfx r2,r3,#0,#020");
     });
     await goto("14");
     await runNamed("analysis.reference-list");
@@ -10378,11 +10436,11 @@ try {
         await runNamed("analysis.set-arm-revision", '{"revision":"armv6t2"}');
         await mode("Decode");
         await poll("valid, malformed and negative-zero Thumb dual transfers", async () => {
-            const viewport = await text("#viewport");
+            const viewport = await decodeRows();
             return [
-                "ldrd r2, r3, [pc, 0xc]",
+                "ldrd r2,r3,[000000010] --↓1",
                 "invalid Thumb dual transfer register pair",
-                "strd r2, r3, [r4, -0x0]",
+                "strd r2,r3,[r4,#-0]",
             ].every((part) => viewport.includes(part));
         });
         await goto("10");
@@ -10412,19 +10470,19 @@ try {
     await runNamed("analysis.set-arm-revision", '{"revision":null}');
     await mode("Decode");
     await poll("A32 addressing modes and overlapping writeback diagnostics", async () => {
-        const viewport = await text("#viewport");
+        const viewport = await decodeRows();
         return [
-            "ldmib r3!, {r4}",
-            "stmib r3!, {r2, r3}",
+            "ldmib r3!,{r4}",
+            "stmib r3!,{r2,r3}",
             "invalid A32 load-multiple writeback",
         ].every((part) => viewport.includes(part)) &&
             ["1800B3E9", "1880F3E9"].every((bytes) => viewport.includes(bytes));
     });
     await runNamed("analysis.set-arm-revision", '{"revision":"armv6"}');
     await poll("the ARMv6 load and exception return", async () => {
-        const viewport = await text("#viewport");
-        return viewport.includes("ldmib r3!, {r3, r4}") &&
-            viewport.includes("ldmib r3!, {r3, r4, pc}^");
+        const viewport = await decodeRows();
+        return viewport.includes("ldmib r3!,{r3,r4}") &&
+            viewport.includes("ldmib r3!,{r3,r4,pc}^");
     });
     await goto("1C");
     for (const revision of ["armv6", null]) {
@@ -10504,7 +10562,7 @@ try {
     await mode("Decode");
     await runNamed("navigate.entry");
     await waitPosition("0000000000000000");
-    await poll("DOS COM entry branch", async () => (await text("#viewport")).includes("jmp short 0x0104"));
+    await poll("DOS COM entry branch", async () => (await decodeRows()).includes("jmps .000000104 --↓1"));
     await runNamed("navigate.follow-branch", '{"index":1}');
     await waitPosition("0000000000000004");
     await runNamed("analysis.reference-list");
@@ -10533,7 +10591,7 @@ try {
     await runNamed("navigate.dos", '{"segment":0,"offset":256}');
     await waitPosition("0000000000000000");
     await runNamed("analysis.set-dos-com", '{"enabled":false}');
-    await poll("return to raw x86-32", async () => (await text("#viewport")).includes("jmp short 0x00000004"));
+    await poll("return to raw x86-32", async () => (await decodeRows()).includes("jmps 000000004 --↓1"));
     assert.deepEqual(await readFile(comFixture), comBytes);
     console.log("PASS: Chromium followed DOS COM's direct branch, CS-relative pointer and slot, found their sources, and restored raw Decode.");
 

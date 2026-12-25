@@ -3,6 +3,7 @@
 use super::code_columns::{decode, rows};
 use super::{isa_images as images, pe_header_edits as pe, *};
 use hiewbie_core::DisplayBaseRequest;
+use hiewbie_core::instructions::ContributedName;
 
 const CODE: usize = 0x400;
 const SIZE: (u16, u16) = (80, 25);
@@ -187,20 +188,310 @@ fn operands_show_the_file_offset_of_their_data_beside_file_offsets() {
     }
 }
 
+/// The file has 80h bytes for the 1000h bytes of the second section, as in a
+/// packed program whose code unpacks there (#1424).
 #[test]
-fn raw_code_with_a_base_shows_the_place_of_relative_operands() {
-    let mut code = vec![0x48, 0x8b, 0x05, 0x19, 0, 0, 0]; // mov rax,[rip+19h]
-    code.extend([0x48, 0x8b, 0x04, 0x25, 0x10, 0, 0x40, 0]); // mov rax,[400010h]
-    code.resize(0x40, 0x90);
+fn a_branch_without_file_bytes_keeps_its_whole_address_and_a_mark() {
+    // jmp and jz to RVA 2300h, and call to RVA 1040h.
+    let code = |next: u32| {
+        let mut code = vec![0xe9];
+        code.extend((0x2300 - next - 5).to_le_bytes());
+        code.extend([0x0f, 0x84]);
+        code.extend((0x2300 - next - 11).to_le_bytes());
+        code.push(0xe8);
+        code.extend((0x1040 - next - 16).to_le_bytes());
+        code
+    };
+    for (bits, machine, plain, marked) in [
+        (32, 0x14c, "000402300", ".00402300"),
+        (64, 0x8664, "00000001`40002300", ".00000001`40002300"),
+    ] {
+        let mut app = decode(&image(bits, machine, &code(0x1000)), CODE);
+        let shown = operands(&mut app, 3);
+        assert!(shown[0].contains(plain), "{shown:?}");
+        alt(&mut app, KeyCode::F(1));
+        for (base, call) in [(0, "000000440"), (0x1000, "000001440")] {
+            app.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(base)));
+            for editing in [false, true] {
+                if editing {
+                    key(&mut app, KeyCode::F(3));
+                }
+                assert_eq!(app.editor.is_editing(), editing);
+                let shown = operands(&mut app, 3);
+                for (row, text) in shown.iter().zip([
+                    format!("jmp {marked}"),
+                    format!("jz {marked}"),
+                    format!("call {call}"),
+                ]) {
+                    assert!(row.starts_with(&text), "{text}: {shown:?}");
+                }
+                if editing {
+                    key(&mut app, KeyCode::Esc);
+                }
+            }
+        }
+    }
+}
+
+/// Code in the stored bytes behind VirtualSize reads the same in Edit and in
+/// the view with file offsets (#1506).
+#[test]
+fn edit_and_the_view_agree_on_code_in_the_unused_end_of_a_section() {
+    const CAVE: usize = 0x500;
+    let x64 = [
+        0x48, 0x8b, 0x05, 0x09, 0x0f, 0, 0, // mov rax,[.140002010]
+        0x48, 0x8b, 0x05, 0xf2, 0x11, 0, 0, // mov rax,[.140002300]
+        0xe9, 0xed, 0xfe, 0xff, 0xff, // jmp .140001000
+    ];
+    let x86 = [
+        0xa1, 0x10, 0x20, 0x40, 0, // mov eax,[.402010]
+        0xa1, 0x00, 0x23, 0x40, 0, // mov eax,[.402300]
+        0xe9, 0xf1, 0xfe, 0xff, 0xff, // jmp .401000
+    ];
+    let arm = words(&[
+        0xe59f_0f08, // ldr r0,[.402010]
+        0xe51f_100c, // ldr r1,[.401100]
+        0xeaff_ffbc, // b .401000
+    ]);
+    for (bits, machine, code, expected) in [
+        (
+            64,
+            0x8664,
+            &x64[..],
+            [
+                "mov rax,[000000610]",
+                "mov rax,[VA 1`40002300]",
+                "jmp 000000400",
+            ],
+        ),
+        (
+            32,
+            0x14c,
+            &x86[..],
+            [
+                "mov eax,[000000610]",
+                "mov eax,[VA 000402300]",
+                "jmp 000000400",
+            ],
+        ),
+        (
+            32,
+            0x1c0,
+            &arm[..],
+            ["ldr r0,[000000610]", "ldr r1,[000000500]", "b 000000400"],
+        ),
+    ] {
+        let mut image = image(bits, machine, &[]);
+        let table = pe::section_table(bits);
+        image[table + 8..][..4].copy_from_slice(&0x90_u32.to_le_bytes());
+        image[CAVE..CAVE + code.len()].copy_from_slice(code);
+        let mut app = decode(&image, CAVE);
+        alt(&mut app, KeyCode::F(1));
+        let view = operands(&mut app, 3);
+        key(&mut app, KeyCode::F(3));
+        assert!(app.editor.is_editing());
+        for shown in [view, operands(&mut app, 3)] {
+            for (row, text) in shown.iter().zip(expected) {
+                assert!(row.starts_with(text), "{text}: {shown:?}");
+            }
+        }
+    }
+}
+
+/// The rows of raw code at 400000h with file offsets (#1508). The file has 60h
+/// bytes.
+#[test]
+fn raw_code_with_an_address_shows_the_place_of_its_operands() {
+    let x64 = [
+        0x48, 0x8b, 0x05, 0x58, 0, 0, 0, // mov rax,[.40005F]
+        0x48, 0x8b, 0x05, 0x52, 0, 0, 0, // mov rax,[.400060]
+        0x48, 0x8b, 0x05, 0xeb, 0xff, 0xff, 0xff, // mov rax,[.400000]
+        0x48, 0x8b, 0x05, 0xe3, 0xff, 0xff, 0xff, // mov rax,[.3FFFFF]
+        0xe8, 0x0f, 0, 0, 0, // call .400030
+    ];
+    let x86 = [
+        0xff, 0x15, 0x30, 0, 0x40, 0, // call d,[.400030]
+        0xa1, 0x5f, 0, 0x40, 0, // mov eax,[.40005F]
+        0xa1, 0, 0, 0x50, 0, // mov eax,[.500000]
+        0xa1, 0x30, 0, 0, 0, // mov eax,[.30]
+        0xe8, 0x16, 0, 0, 0, // call .400030
+    ];
+    let arm = words(&[
+        0xe59f_0028, // ldr r0,[.400030]
+        0xe59f_1054, // ldr r1,[.400060]
+        0xe51f_2018, // ldr r2,[.3FFFF8]
+        0xe28f_3f1f, // adr r3,.400090
+        0xea00_0006, // b .400030
+    ]);
+    let aarch64 = words(&[
+        0x5800_0180, // ldr x0,.400030
+        0x5800_02e1, // ldr x1,.400060
+        0x58ff_ff82, // ldr x2,.3FFFF8
+        0x1000_0420, // adr x0,.400090
+        0x1400_0008, // b .400030
+    ]);
+    for (mode, code, base, offsets, based) in [
+        (
+            DecodeMode::X86_64,
+            &x64[..],
+            0x40_0000,
+            [
+                "mov rax,[00000005F]",
+                "mov rax,[VA 000400060]",
+                "mov rax,[000000000]",
+                "mov rax,[VA 0003FFFFF]",
+                "call 000000030",
+            ],
+            [
+                "mov rax,[00000015F]",
+                "mov rax,[VA 000400060]",
+                "mov rax,[000000100]",
+                "mov rax,[VA 0003FFFFF]",
+                "call 000000130",
+            ],
+        ),
+        (
+            DecodeMode::X86_32,
+            &x86[..],
+            0x40_0000,
+            [
+                "call d,[000000030]",
+                "mov eax,[00000005F]",
+                "mov eax,[VA 000500000]",
+                "mov eax,[VA 000000030]",
+                "call 000000030",
+            ],
+            [
+                "call d,[000000130]",
+                "mov eax,[00000015F]",
+                "mov eax,[VA 000500000]",
+                "mov eax,[VA 000000030]",
+                "call 000000130",
+            ],
+        ),
+        (
+            DecodeMode::Arm,
+            &arm[..],
+            0x40_0000,
+            [
+                "ldr r0,[000000030]",
+                "ldr r1,[VA 000400060]",
+                "ldr r2,[VA 0003FFFF8]",
+                "adr r3,VA 000400090",
+                "b 000000030",
+            ],
+            [
+                "ldr r0,[000000130]",
+                "ldr r1,[VA 000400060]",
+                "ldr r2,[VA 0003FFFF8]",
+                "adr r3,VA 000400090",
+                "b 000000130",
+            ],
+        ),
+        (
+            DecodeMode::Aarch64,
+            &aarch64[..],
+            0x40_0000,
+            [
+                "ldr x0, 0x30",
+                "ldr x1, VA 0x400060",
+                "ldr x2, VA 0x3ffff8",
+                "adr x0, VA 0x400090",
+                "b 0x30",
+            ],
+            [
+                "ldr x0, 0x130",
+                "ldr x1, VA 0x400060",
+                "ldr x2, VA 0x3ffff8",
+                "adr x0, VA 0x400090",
+                "b 0x130",
+            ],
+        ),
+    ] {
+        let mut bytes = code.to_vec();
+        bytes.resize(0x60, 0);
+        let mut app = ui(&bytes);
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.dispatch(Command::SetDecodeMode(Some(mode)));
+        app.dispatch(Command::SetRawBase(VirtualAddress::new(base)));
+        let check = |app: &mut Ui<MemorySource>, expected: [&str; 5]| {
+            let shown = operands(app, 5);
+            for (row, text) in shown.iter().zip(expected) {
+                assert!(row.starts_with(text), "{text}: {shown:?}");
+            }
+        };
+        key(&mut app, KeyCode::F(3));
+        assert!(app.editor.is_editing());
+        check(&mut app, offsets);
+        key(&mut app, KeyCode::Esc);
+        app.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x100)));
+        check(&mut app, based);
+    }
+}
+
+/// The value of a field and a name from the profile are no addresses in the
+/// file (#1510).
+#[test]
+fn a_microcode_destination_keeps_its_text_beside_file_offsets() {
+    const PROFILE: &[u8] = br#"{"schema":1,"id":"jumps","revision":"1",
+        "record":{"bytes":1,"endian":"little","bits":8},
+        "fields":{"to":[3,2,1,0]},
+        "tables":{"names":{"10":"FADE"}},
+        "rules":[
+          {"mask":"0xF0","value":"0x10","ops":[{"name":"JUMP","args":[{"field":"to"}],
+            "target":{"kind":"jump","low":"to"}}]},
+          {"mask":"0xF0","value":"0x20","ops":[{"name":"GOTO",
+            "args":[{"field":"to","table":"names"}],
+            "target":{"kind":"jump","low":"to"}}]}
+        ],
+        "addresses":{"bits":8,"map":[{"record":0,"count":16,"address":"0x0"}]}}"#;
+    let mut code = vec![0x15, 0x2a];
+    code.resize(16, 0x15);
     let mut app = ui(&code);
+    let plugin = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins/microcode/microcode.hxe");
+    super::extensions_tests::load(&mut app, &plugin);
+    key(&mut app, KeyCode::Esc);
+    let name = ContributedName::parse_architecture("microcode.microcode").unwrap();
+    app.editor.configure_decoder(name, PROFILE).unwrap();
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))));
     app.dispatch(Command::SetMode(ViewMode::Code));
-    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)));
-    app.dispatch(Command::SetRawBase(VirtualAddress::new(0x40_0000)));
-    assert_eq!(operands(&mut app, 1), ["mov rax,[000400020]"]);
-    app.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x100)));
-    let shown = operands(&mut app, 2);
-    assert!(shown[0].starts_with("mov rax,[000000120]"), "{shown:?}");
-    assert!(shown[1].starts_with("mov rax,[000400010]"), "{shown:?}");
+    let check = |app: &mut Ui<MemorySource>| {
+        let shown = operands(app, 2);
+        assert!(
+            shown[0].starts_with("JUMP 0x5 ; 00 --\u{2193}1"),
+            "{shown:?}"
+        );
+        assert!(
+            shown[1].starts_with("GOTO FADE ; 01 --\u{2193}2"),
+            "{shown:?}"
+        );
+    };
+    check(&mut app);
+    app.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(0x1000)));
+    check(&mut app);
+    app.dispatch(Command::SetRawBase(VirtualAddress::new(0x200)));
+    check(&mut app);
+}
+
+/// A sum that needs more than 64 bits has no digits, as in the address column
+/// and in a branch (#1510).
+#[test]
+fn an_operand_with_a_base_beyond_64_bits_has_no_digits() {
+    for (image, data, branch) in [
+        (x64(), "mov rax,[!????????`????????]", false),
+        (x86(), "mov eax,[!????????`????????]", false),
+        (arm(), "ldr r0,[!????????`????????]", false),
+        (aarch64(), "ldr x0, !????????`????????", true),
+    ] {
+        let mut app = decode(&image, CODE);
+        app.dispatch(Command::SetDisplayBase(DisplayBaseRequest::Add(u64::MAX)));
+        let shown = operands(&mut app, 4);
+        assert!(shown[0].starts_with(data), "{shown:?}");
+        if branch {
+            assert!(shown[3].starts_with("bl !????????`????????"), "{shown:?}");
+        }
+    }
 }
 
 #[test]
@@ -216,6 +507,7 @@ fn a_plugin_operand_shows_the_file_offset_of_its_data() {
         0xc4, 0x28, 0, 0, 0, 0x10, // lgrl %r2
         0xc0, 0x30, 0, 0, 8, 0, // larl %r3
         0xa7, 0x49, 0x01, 0x20, // lghi %r4,288
+        0xc0, 0xe5, 0, 0, 8, 0, // brasl %r14
     ];
     let mut image = images::elf(header, &[code.as_slice(), &[0; 0x40]].concat());
     // The segment has 2000h bytes in memory.
@@ -228,22 +520,24 @@ fn a_plugin_operand_shows_the_file_offset_of_its_data() {
     app.dispatch(Command::SetMode(ViewMode::Code));
     app.dispatch(Command::Goto(FileOffset::new(images::ELF_OFFSET)));
     assert_eq!(
-        operands(&mut app, 4),
+        operands(&mut app, 5),
         [
             "larl %r1,0x10120",
             "lgrl %r2,0x10126 --↓1",
             "larl %r3,0x1110c",
             "lghi %r4,288",
+            "brasl %r14,0x11116",
         ]
     );
     alt(&mut app, KeyCode::F(1));
     assert_eq!(
-        operands(&mut app, 4),
+        operands(&mut app, 5),
         [
             "larl %r1,000000120",
             "lgrl %r2,000000126 --↓1",
             "larl %r3,VA 00001110C",
             "lghi %r4,288",
+            "brasl %r14,VA 000011116",
         ]
     );
 }

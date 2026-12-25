@@ -33,7 +33,8 @@ pub struct ContributedFormatView {
 pub enum ViewChoice {
     /// The view of a loaded plugin whose `format=` signature matches a file
     /// that no built-in format claims, unless the user set raw addressing or
-    /// a raw base: the same rule as for address maps.
+    /// a raw base: the same rule as for address maps. It stays while the
+    /// plugin's automatically chosen map stays through edits of those bytes.
     #[default]
     Auto,
     /// No extension's view; F8 shows the editor's own page.

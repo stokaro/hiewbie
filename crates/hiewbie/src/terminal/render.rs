@@ -11,7 +11,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 
 use super::calculator::render_calculator;
-use super::hex_view::{BYTE_BODY, wide_display_address};
+use super::hex_view::BYTE_BODY;
 use super::modal_keys::{self, Bar};
 use super::save::FileWrite;
 use super::search::{SearchDialog, SearchField};
@@ -19,6 +19,7 @@ use super::{
     Dialog, EntryColumn, InputDialog, ModeChoice, ModePicker, PromptKind, SaveFeedback, Ui,
     escaped_text, printable,
 };
+use hiewbie_core::listing::wide_display_address;
 
 pub(super) const BASE: Style = Style::new().fg(Color::Gray).bg(Color::Blue);
 const ADDRESS: Style = Style::new().fg(Color::Cyan).bg(Color::Blue);

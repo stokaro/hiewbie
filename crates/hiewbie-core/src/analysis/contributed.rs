@@ -11,14 +11,17 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 
-use super::{Analysis, CodeRow, ObjectLink, PointerKey, RAW_ADDRESS_OVERFLOW, retarget};
+use super::{
+    Analysis, CodeRow, LoaderOperand, ObjectLink, PointerKey, RAW_ADDRESS_OVERFLOW, retarget,
+};
 use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
-    AddressOperand, BranchTarget, BundleLayout, Configuration, ContributedArchitecture,
-    ContributedInstruction, ContributedName, CpuProfile, DecodeMode, DecodeRequest, DecoderSetup,
-    Decoders, MAX_BATCH_INSTRUCTIONS, MAX_DECODER_CONFIG_BYTES, MAX_ROW_BYTES, MachineFacts,
-    ProfileChoice, RecordWindow, StaticTarget, TargetKind, check_batch, check_setup,
-    contributed_decoded, mapped_data,
+    AddressOperand, AssembleRequest, AssemblyReply, BranchTarget, BundleLayout, Configuration,
+    ContributedArchitecture, ContributedInstruction, ContributedName, ContributedStatus,
+    CpuProfile, DecodeMode, DecodeRequest, DecoderSetup, Decoders, MAX_BATCH_INSTRUCTIONS,
+    MAX_DECODER_CONFIG_BYTES, MAX_ROW_BYTES, MachineFacts, ProfileChoice, RecordWindow,
+    StaticTarget, TargetKind, check_batch, check_candidates, check_setup, contributed_decoded,
+    mapped_data,
 };
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
@@ -73,6 +76,9 @@ pub(crate) struct Contributed {
     decoders: Option<Arc<dyn Decoders>>,
     /// Plugins that failed for this document, with the reason.
     stopped: Vec<(String, String)>,
+    /// Plugins whose assembler failed for this document, with the reason.
+    /// Their decoders keep working.
+    stopped_assemblers: Vec<(String, String)>,
     /// What the cached instructions were decoded for.
     key: Option<Key>,
     /// Instructions by file offset and address.
@@ -339,11 +345,145 @@ impl Contributed {
         Ok(batch)
     }
 
+    /// Whether a fault stopped the plugin of `name` or its assembler.
+    pub(crate) fn assembler_stopped(&self, name: ContributedName) -> bool {
+        let plugin = name.plugin();
+        self.stopped(plugin).is_some()
+            || self
+                .stopped_assemblers
+                .iter()
+                .any(|(stopped, _)| stopped == plugin)
+    }
+
     pub(crate) fn stop(&mut self, plugin: &str, reason: String) {
         if self.stopped(plugin).is_none() {
             self.stopped.push((plugin.to_owned(), reason));
         }
         self.cache.clear();
+    }
+
+    /// Whether `name` has an assembler. A stopped plugin still has one, so
+    /// that the user reads why it stopped. A configured decoder and one of
+    /// bundles have none.
+    pub(crate) fn assembles(&self, name: ContributedName) -> bool {
+        let Some(architecture) = self.effective(name) else {
+            return false;
+        };
+        architecture.config.is_none()
+            && architecture.bundle.is_none()
+            && self
+                .decoders
+                .as_deref()
+                .is_some_and(|decoders| decoders.assembles(&architecture))
+    }
+
+    /// The encodings of one instruction that the decoder of `name` reads back.
+    /// An error is what the user reads. A fault of the assembler, or a reply of
+    /// an invalid form, stops it for this document.
+    fn assemble(
+        &mut self,
+        name: ContributedName,
+        profile: Option<usize>,
+        endian: Endian,
+        address: VirtualAddress,
+        source: &str,
+        destination: Option<i64>,
+    ) -> Result<AssemblyReply, String> {
+        let plugin = name.plugin();
+        if let Some(reason) = self.stopped(plugin) {
+            return Err(format!("{plugin} stopped for this document: {reason}"));
+        }
+        if let Some((_, reason)) = self
+            .stopped_assemblers
+            .iter()
+            .find(|(stopped, _)| stopped == plugin)
+        {
+            return Err(format!(
+                "The assembler of {plugin} stopped for this document: {reason}"
+            ));
+        }
+        let (Some(decoders), Some(architecture)) = (self.decoders.clone(), self.effective(name))
+        else {
+            return Err(format!("no loaded extension decodes {name}"));
+        };
+        let alignment = u64::from(architecture.alignment.max(1));
+        if !address.get().is_multiple_of(alignment) {
+            return Err(format!(
+                "The address is not a multiple of {alignment} bytes"
+            ));
+        }
+        if !architecture.contains(address.get()) {
+            return Err(format!(
+                "address does not fit the {}-bit addresses of {}",
+                architecture.address_bits, architecture.title
+            ));
+        }
+        let reply = decoders.assemble(&AssembleRequest {
+            architecture: &architecture,
+            profile,
+            address,
+            endian,
+            source,
+            destination,
+        });
+        let checked = match reply {
+            Ok(AssemblyReply::Refused(reason)) => return Err(reason),
+            Ok(AssemblyReply::Number(number)) if destination.is_none() => {
+                return Ok(AssemblyReply::Number(number));
+            }
+            Ok(AssemblyReply::Number(_)) => {
+                Err("invalid assembler reply: it asks for a number twice".to_owned())
+            }
+            Ok(AssemblyReply::Candidates(candidates)) => {
+                check_candidates(&architecture, &candidates)
+                    .map(|()| candidates)
+                    .map_err(|problem| format!("invalid assembler reply: {problem}"))
+            }
+            Err(reason) => Err(reason),
+        };
+        let candidates = match checked {
+            Ok(candidates) => candidates,
+            Err(reason) => {
+                let message = format!("The assembler of {plugin} failed: {reason}");
+                self.stopped_assemblers.push((plugin.to_owned(), reason));
+                return Err(message);
+            }
+        };
+        for candidate in &candidates {
+            let read = self.batch(&DecodeRequest {
+                architecture: &architecture,
+                profile,
+                address,
+                before: &[],
+                bytes: candidate,
+                endian,
+                count: 1,
+                records: None,
+            });
+            let read = match read {
+                Ok(read) => read,
+                // A fault of the decoder, as in Code.
+                Err(reason) => {
+                    let message = format!("{plugin} stopped for this document: {reason}");
+                    self.stop(plugin, reason);
+                    return Err(message);
+                }
+            };
+            // A disagreement with the decoder refuses this text only.
+            let same = matches!(
+                &read[..],
+                [instruction]
+                    if instruction.status == ContributedStatus::Decoded
+                        && instruction.length == candidate.len()
+            );
+            if !same {
+                let hex: String = candidate.iter().map(|byte| format!("{byte:02X}")).collect();
+                return Err(format!(
+                    "The assembler of {plugin} failed: the decoder does not read {hex} back"
+                ));
+            }
+        }
+        Ok(AssemblyReply::Candidates(candidates))
     }
 }
 
@@ -361,6 +501,9 @@ impl Analysis {
             })
         };
         state.stopped.retain(|(plugin, _)| loaded(plugin));
+        state
+            .stopped_assemblers
+            .retain(|(plugin, _)| loaded(plugin));
         state.decoders = decoders;
         state.key = None;
         state.cache.clear();
@@ -483,13 +626,29 @@ impl Analysis {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// Assemble one instruction with the assembler of `name`, for the profile
+    /// and the byte order that Code decodes with.
+    pub(crate) fn assemble_contributed(
+        &mut self,
+        name: ContributedName,
+        address: VirtualAddress,
+        source: &str,
+        destination: Option<i64>,
+    ) -> Result<AssemblyReply, String> {
+        let profile = self
+            .contributed
+            .architecture(name)
+            .and_then(|architecture| self.contributed_profile(architecture));
+        let endian = self.context().endian;
+        self.contributed
+            .assemble(name, profile, endian, address, source, destination)
+    }
+
     pub(super) fn contributed_rows<S: ByteSource>(
         &mut self,
         document: &mut Document<S>,
         start: FileOffset,
         limit: usize,
-        file_view: bool,
         stop_before: Option<FileOffset>,
         name: ContributedName,
     ) -> Result<Vec<CodeRow>, Error> {
@@ -504,11 +663,7 @@ impl Analysis {
             self.contributed.cache.clear();
             self.contributed.key = Some(key);
         }
-        let map_address: MapAddress = if file_view {
-            Executable::file_view_va
-        } else {
-            Executable::unique_file_to_va
-        };
+        let map_address: MapAddress = Executable::file_view_va;
         let raw_end = (self.executable.is_none() && self.active_map().is_none())
             .then(|| self.raw_addressable_end());
         let alignment = self.step_alignment(mode);
@@ -691,6 +846,8 @@ impl Analysis {
                         branch_number: numbered,
                         branch_label: numbered.and_then(|number| self.jump_table.label(number)),
                         operand,
+                        loader_operand: LoaderOperand::Stored,
+                        map_branch: None,
                         indirect_target: None,
                         thumb_it_unknown: false,
                         loaded_value: None,
@@ -725,6 +882,8 @@ impl Analysis {
                         branch_number: None,
                         branch_label: None,
                         operand: None,
+                        loader_operand: LoaderOperand::Stored,
+                        map_branch: None,
                         indirect_target: None,
                         thumb_it_unknown: false,
                         loaded_value: None,

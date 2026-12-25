@@ -1,13 +1,13 @@
 use super::{
     AssemblyError, condition, gpr, memory::prefetch_hint, operand_count, sized_field, unsigned,
 };
-use crate::formats::VirtualAddress;
+use crate::assembly::{Addresses, syntax::target};
 
 pub(super) fn encode(
     mnemonic: &str,
     operands: &[&str],
     pc: u64,
-    resolve: &mut impl FnMut(&str) -> Option<VirtualAddress>,
+    resolve: &mut impl Addresses,
 ) -> Result<u32, AssemblyError> {
     match (mnemonic, operands) {
         ("adr" | "adrp", [rd, target]) => {
@@ -17,7 +17,7 @@ pub(super) fn encode(
                     "ADR and ADRP require an X register",
                 ));
             }
-            let target = unsigned(target, 64, resolve)?;
+            let target = address(target, resolve)?;
             let page = mnemonic == "adrp";
             let (base, scale, pc, target) = if page {
                 (0x9000_0000, 4096, pc & !0xfff, target & !0xfff)
@@ -28,7 +28,7 @@ pub(super) fn encode(
             Ok(base | ((field & 3) << 29) | ((field >> 2) << 5) | rd.index)
         }
         ("b" | "bl", [target]) => {
-            let field = sized_field(displacement(pc, unsigned(target, 64, resolve)?), 26, 4)?;
+            let field = sized_field(displacement(pc, address(target, resolve)?), 26, 4)?;
             let base = if mnemonic == "bl" {
                 0x9400_0000
             } else {
@@ -38,7 +38,7 @@ pub(super) fn encode(
         }
         ("cbz" | "cbnz", [rt, target]) => {
             let rt = gpr(rt)?.plain()?;
-            let field = sized_field(displacement(pc, unsigned(target, 64, resolve)?), 19, 4)?;
+            let field = sized_field(displacement(pc, address(target, resolve)?), 19, 4)?;
             let nz = u32::from(mnemonic == "cbnz") << 24;
             Ok(0x3400_0000 | rt.sf() | nz | (field << 5) | rt.index)
         }
@@ -50,7 +50,7 @@ pub(super) fn encode(
                     "Bit index exceeds the selected register width",
                 ));
             }
-            let field = sized_field(displacement(pc, unsigned(target, 64, resolve)?), 14, 4)?;
+            let field = sized_field(displacement(pc, address(target, resolve)?), 14, 4)?;
             let nz = u32::from(mnemonic == "tbnz") << 24;
             Ok(
                 0x3600_0000
@@ -63,7 +63,7 @@ pub(super) fn encode(
         }
         ("ldr" | "ldrsw" | "prfm", [rt, target]) => {
             let (opcode, register) = literal_form(mnemonic, rt)?;
-            let field = sized_field(displacement(pc, unsigned(target, 64, resolve)?), 19, 4)?;
+            let field = sized_field(displacement(pc, address(target, resolve)?), 19, 4)?;
             Ok(opcode | (field << 5) | register)
         }
         (name, [target]) if name.starts_with("b.") || name.starts_with("bc.") => {
@@ -72,11 +72,16 @@ pub(super) fn encode(
                 .map_or((false, &name[2..]), |suffix| (true, suffix));
             let cond = condition(suffix)
                 .ok_or(AssemblyError::Syntax("Unknown AArch64 branch condition"))?;
-            let field = sized_field(displacement(pc, unsigned(target, 64, resolve)?), 19, 4)?;
+            let field = sized_field(displacement(pc, address(target, resolve)?), 19, 4)?;
             Ok(0x5400_0000 | (field << 5) | (u32::from(consistent) << 4) | cond)
         }
         _ => operand_count(),
     }
+}
+
+fn address(source: &str, resolve: &mut impl Addresses) -> Result<u64, AssemblyError> {
+    u64::try_from(target(source, resolve)?)
+        .map_err(|_| AssemblyError::OutOfRange("The address does not fit 64 bits"))
 }
 
 fn displacement(pc: u64, target: u64) -> i128 {

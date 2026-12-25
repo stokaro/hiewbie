@@ -12242,6 +12242,99 @@ def mcs51_program(binary: Path, directory: Path) -> None:
         session.expect_file(program)
 
 
+def avr_firmware() -> bytes:
+    """An ATmega328P image of 148 bytes that avr-gcc's binutils built.
+
+    The 26 `jmp` vectors lead to main at 68h, TIMER0_OVF at 92h and a handler
+    at 8Ch. The source is in tests/fixtures/avr_images.rs.
+    """
+    vectors = [0x46] * 26
+    vectors[0], vectors[16] = 0x34, 0x49
+    return b"".join(bytes([0x0C, 0x94, word, 0]) for word in vectors) + bytes.fromhex(
+        "11241FBECFEFD8E0DEBFCDBF0AE20CD00E944800259A809100018093"
+        "000109F09A81EECF0C94000008951895"
+    )
+
+
+def avr_flash(binary: Path, directory: Path) -> None:
+    """Follow an AVR image, then review, undo, save and reopen one instruction."""
+    directory.mkdir()
+    extensions = directory / "config" / "hiewbie" / "extensions"
+    extensions.mkdir(parents=True)
+    package = Path(__file__).resolve().parents[1] / "plugins" / "avr" / "avr.hxe"
+    (extensions / "avr.hxe").write_bytes(package.read_bytes())
+    environment = {"XDG_CONFIG_HOME": str(directory / "config")}
+
+    # The signature of the plugin claims an image that starts with a jmp.
+    firmware = directory / "firmware.bin"
+    firmware.write_bytes(avr_firmware())
+    with PtySession(binary, firmware, "AVR vectors of a claimed image",
+                    editor_environment=environment, editor_options=()) as session:
+        # The file opens in Text, as every file does, and Enter shows Hex.
+        session.send(b"\r", "Show Hex")
+        session.wait_for_screen("0C 94 34 00", "Enter did not show Hex")
+        session.send(F8, "Open the AVR vector table")
+        session.wait_for_screen("TIMER0_COMPA  001C  0038  jmp 0x8c", "The vector table did not open")
+        session.send(b"\r", "Open the code of the reset vector")
+        session.wait_for_screen("jmp        .000000068 ; word 0x34 --↓1", "The reset vector has no key")
+        session.send(b"1", "Follow the reset vector")
+        session.wait_for_screen("↑.00000068: 1124", "The jump did not land at main")
+        session.send(BACKSPACE, "Return to the reset vector")
+        session.wait_for_screen("↑.00000000: 0C943400", "Backspace did not return")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+        session.expect_file(avr_firmware())
+
+    # `rjmp 0x4`, `nop`, `ldi r16,0x2a` and `ret`: no signature, so AVR is chosen.
+    original = bytes.fromhex("01C000000AE20895")
+    expected = bytes.fromhex("01C000000BE20895")
+    path = directory / "example.bin"
+    path.write_bytes(original)
+    with PtySession(binary, path, "AVR jump, reviewed assembly, undo and save",
+                    editor_environment=environment) as session:
+        session.send(b"\x01", "Open the decoder window")
+        session.wait_for_screen("avr.avr", "The decoder window has no AVR")
+        session.send(b"7", "Select AVR")
+        session.send(b"\r", "Open Code")
+        session.wait_for_screen("000000004 ; word 0x2 --↓1", "The jump to word 2 has no key")
+        session.send(b"1", "Follow the jump")
+        session.wait_for_screen("↑ 00000004: 0AE2", "The jump did not land at byte 4")
+        session.send(BACKSPACE, "Return to the jump")
+        session.wait_for_screen("↑ 00000000: 01C0", "Backspace did not return")
+        session.send(F5 + b"4\r", "Go to the ldi")
+        session.send(F3 + F2, "Open the assembler")
+        session.wait_for_screen("ldi r16,0x2a", "The field does not have the text of the row")
+        session.send(CTRL_U + b"jmp 0x0\r", "Type a longer instruction")
+        session.wait_for_screen("Overwrite the next 2 bytes ?", "No question before the overwrite")
+        session.send(b"n", "Keep the next instruction")
+        session.send(CTRL_U + b"ldi r16,2b", "Type the new instruction")
+        session.send(b"\x10", "Preview the bytes")
+        session.wait_for_screen("Before  0A E2", "The preview has no old bytes")
+        session.wait_for_screen("After   0B E2", "The preview has no new bytes")
+        session.expect_file(original)
+        # The assembler of the next instruction opens, and Esc closes it.
+        session.send(b"\r", "Apply the reviewed bytes")
+        session.wait_for_screen("ret░", "The next instruction did not open")
+        session.send(ESC, "Close the assembler")
+        session.send(b"\x1a", "Undo the instruction")
+        session.wait_for_screen("ldi         r16,0x2a", "Undo did not restore the instruction")
+        session.send(b"\x19", "Redo the instruction")
+        session.wait_for_screen("ldi         r16,0x2b", "Redo did not restore the edit")
+        session.expect_file(original)
+        session.send(F9, "Save the instruction", commit_path=path)
+        session.expect_file(expected)
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish(check_shell=True)
+
+    with PtySession(binary, path, "AVR reopen of the saved bytes", editor_environment=environment,
+                    read_only=True) as session:
+        session.send(b"\x01" + b"7\r", "Select AVR and open Code")
+        session.wait_for_screen("ldi         r16,0x2b", "The saved instruction did not decode")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(expected)
+
+
 def nes_cartridge(binary: Path, directory: Path) -> None:
     """Exercise the NES header, bank contexts, native Code, assets and byte publication."""
     directory.mkdir()
@@ -13194,6 +13287,7 @@ def main() -> int:
     parser.add_argument("--only-name-transfer", action="store_true", help="run only the native HIEW Names transfer scenario")
     parser.add_argument("--only-annotations", action="store_true", help="run revision-bound annotation scenarios only")
     parser.add_argument("--only-nes-cartridge", action="store_true", help="run only NES bank, Code, tile, asset and publication scenarios")
+    parser.add_argument("--only-avr", action="store_true", help="run only the AVR jump, assembly, undo and save scenario")
     parser.add_argument("--binary", type=Path, required=True, help="built native hiewbie executable")
     parser.add_argument(
         "--high-offset-transfers", action="store_true",
@@ -13304,6 +13398,10 @@ def main() -> int:
             if options.only_nes_cartridge:
                 nes_cartridge(binary, root / "nes-cartridge")
                 print("PASS: NES banks, Code branches, tiles, pointer targets, exact saves and read-only refusal")
+                return 0
+            if options.only_avr:
+                avr_flash(binary, root / "avr")
+                print("PASS: AVR vectors, jumps, reviewed assembly, undo, redo and exact save")
                 return 0
             if options.high_offset_transfers:
                 save_high_offset_block_transfers(binary, root / "block-transfer-high-offset")
@@ -13675,6 +13773,8 @@ def main() -> int:
             print("PASS: 8051 and 8052 rows of a raw image at its base, the jump, return and a target outside the file")
             nes_cartridge(binary, root / "nes-cartridge")
             print("PASS: NES header, bank selection, Code branches, CHR, pointer and exact asset saves")
+            avr_flash(binary, root / "avr")
+            print("PASS: AVR vectors, jumps, reviewed assembly, undo, redo and exact save")
             dos_far_navigation(binary, root / "dos-far")
             print("PASS: DOS relocation-backed far jump, near jump in the new segment, and return")
             dos_far_slot_navigation(binary, root / "dos-far-slot")

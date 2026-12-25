@@ -224,7 +224,7 @@ as exclusively MIT. Native dependency versions are exact manifest pins.
 | Package and API reference | Locked version | Purpose in hiewbie | Declared license and inspected package files |
 | --- | --- | --- | --- |
 | [ratatui](https://docs.rs/ratatui/0.30.2/ratatui/) | `0.30.2` | Terminal cells, widgets, bounded viewport rendering, and deterministic `TestBackend` tests | `MIT`; `LICENSE`, including Florian Dehau and The Ratatui Developers notices |
-| [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation/tree/35ee5c10a5ff119d9e9197a475bd27fbe260978f) | `=1.14.0` | Native Text grapheme boundaries and byte mapping. Already locked as a Ratatui dependency. | `MIT OR Apache-2.0`; inspected the registry archive's `LICENSE-MIT`, `LICENSE-APACHE`, and recorded revision. |
+| [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation/tree/35ee5c10a5ff119d9e9197a475bd27fbe260978f) | `=1.14.0` | Text grapheme boundaries, byte mapping and the cut of a long Decode row in the shared core. Already locked as a Ratatui dependency. | `MIT OR Apache-2.0`; inspected the registry archive's `LICENSE-MIT`, `LICENSE-APACHE`, and recorded revision. |
 | [tempfile](https://docs.rs/tempfile/3.27.0/tempfile/) | `3.27.0` | Sibling temporary files, replacement persistence, and generated test fixtures | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names Steven Allen |
 | [same-file](https://docs.rs/same-file/1.0.6/same_file/) | `1.0.6` | Compare opened-file identity with path identity before reads and replacement | Manifest spells the choice `Unlicense/MIT`; `COPYING` explicitly permits either license. Inspected `LICENSE-MIT` and `UNLICENSE`; MIT notice names Andrew Gallant |
 | [time](https://docs.rs/time/0.3.55/time/) | `0.3.55` | Checked date conversion for Files timestamps. Uses `std` and enables `local-offset` on Windows. | `MIT OR Apache-2.0`. Inspected `LICENSE-MIT` and `LICENSE-Apache`. |
@@ -306,7 +306,7 @@ Neither dependency introduces a native engine or a new package in Cargo.lock.
 | Package and revision | Version | Role |
 | --- | --- | --- |
 | [unicode-segmentation](https://github.com/unicode-rs/unicode-segmentation/tree/35ee5c10a5ff119d9e9197a475bd27fbe260978f) | `=1.14.0` | Extended grapheme boundaries across consecutive valid source units |
-| [unicode-width](https://github.com/unicode-rs/unicode-width/tree/79eab0d9fc2060783b43046f9611648dcd35172f) | `=0.2.0` | Column widths including double-width glyphs |
+| [unicode-width](https://github.com/unicode-rs/unicode-width/tree/f8c8b20d0ef0102dc4c136bcd5a1b39d2aef8a69) | `=0.2.3` | Column widths including double-width glyphs. The shared core uses it for the columns of a Decode row |
 
 Both declare `MIT OR Apache-2.0`. The registry archives identify the revisions
 above. The browser ZIP includes each package's `COPYRIGHT`, `LICENSE-MIT` and

@@ -3371,6 +3371,120 @@ fn a_pic_image_decodes_headless_with_addresses_in_words() {
 }
 
 #[test]
+fn a_raw_pdp11_image_decodes_headless_with_the_chosen_processor() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    // 001000: a call of 001014, two instructions of the HALT mode, a
+    // multiplication, the return and half a word.
+    let image = [
+        0xf7, 9, 8, 0, 0x0a, 0, 0x10, 0, 0x17, 0x70, 2, 0, 0x87, 0, 0x87,
+    ];
+    fs::write(root.join("demo.bin"), image).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/pdp11/pdp11.hxe");
+    for (options, expected) in [
+        (
+            &["--arch", "pdp11.pdp"][..],
+            "Decoder: DEC PDP-11 (pdp11.pdp), 16-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 0200  F7090800      JSR PC,001014  -> call 020C\n\
+             FO 0000000000000004 0204  0A00          #UD ; START is not in this profile\n\
+             FO 0000000000000006 0206  1000          #UD ; RSEL is not in this profile\n\
+             FO 0000000000000008 0208  17700200      MUL #2,R0\n\
+             FO 000000000000000C 020C  8700          RTS PC\n\
+             FO 000000000000000E 020E  87            #TRUNC\n",
+        ),
+        (
+            &["--arch", "pdp11.pdp", "--cpu", "pdp11.pdp.vm2"],
+            "Profile: K1801VM2 (pdp11.pdp.vm2)\n\
+             FO 0000000000000000 0200  F7090800      JSR PC,001014  -> call 020C\n\
+             FO 0000000000000004 0204  0A00          START\n\
+             FO 0000000000000006 0206  1000          RSEL\n\
+             FO 0000000000000008 0208  17700200      MUL #2,R0\n",
+        ),
+        // The name of a profile has the name of its decoder.
+        (
+            &["--cpu", "pdp11.pdp.vm1"],
+            "Profile: K1801VM1 (pdp11.pdp.vm1)\n\
+             FO 0000000000000000 0200  F7090800      JSR PC,001014  -> call 020C\n\
+             FO 0000000000000004 0204  0A00          START\n\
+             FO 0000000000000006 0206  1000          #UD ; RSEL is not in this profile\n\
+             FO 0000000000000008 0208  17700200      #UD ; MUL is not in this profile\n",
+        ),
+        (
+            &["--arch", "pdp11.pdphex"],
+            "FO 0000000000000000 0200  F7090800      JSR PC,0x020C  -> call 020C\n",
+        ),
+    ] {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder", "--base", "200"]);
+        arguments.extend(options);
+        arguments.push("demo.bin");
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+    // The kind of each target and its address, in hexadecimal.
+    let words = [
+        0x0101_u16, 0x02ff, 0x87ff, 0x7e01, 0x005f, 0x0200, // BR BNE BCS SOB JMP
+        0x17df, 0x0200, 0x0200, 0x0a37, 0xffea, 0x0bf7, 0xffe6, // MOV CLR TST
+        0x007f, 0xffe2, 0x1fc0, 0xffde, 0x1c40, 0x0200, // JMP MOV MOV
+        0x0073, 0x0200, 0x0a17, 0x0200, 0x0a1f, 0x0200, // JMP CLR CLR
+        0xf51f, 0x0200, 0xf11f, 0x0200, // LDF CLRF
+        0xf15f, 0x0200, // TSTF
+    ];
+    let code: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    fs::write(root.join("targets.bin"), code).unwrap();
+    let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+    arguments.extend(["--contribution", "decoder", "--base", "200"]);
+    arguments.extend(["--arch", "pdp11.pdp", "--count", "17", "targets.bin"]);
+    let output = invoke(root, &arguments);
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    let rows: Vec<String> = text
+        .lines()
+        .filter(|line| line.starts_with("FO "))
+        // Behind the offset, the address and the bytes.
+        .map(|line| {
+            line.split_whitespace()
+                .skip(4)
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            "BR 001004 -> jump 0204",
+            "BNE 001002 -> branch 0202",
+            "BCS 001004 -> branch 0204",
+            "SOB R0,001006 -> branch 0206",
+            "JMP @#001000 -> jump 0200",
+            "MOV @#001000,@#001000 -> read 0200, write 0200",
+            "CLR 001000 -> write 0200",
+            "TST 001000 -> read 0200",
+            "JMP @001000 -> vector 0200",
+            "MOV @001000,R0 -> read 0200",
+            "MOV 1000(R1),R0",
+            "JMP 1000(R3)",
+            "CLR #1000",
+            "CLR @#001000 -> write 0200",
+            "LDF @#001000,AC0 -> read 0200",
+            "CLRF @#001000 -> write 0200",
+            "TSTF @#001000 -> read 0200",
+        ],
+        "{text}"
+    );
+    // Without a name both decoders are possible.
+    let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+    arguments.extend(["--contribution", "decoder", "--base", "200", "demo.bin"]);
+    let output = invoke(root, &arguments);
+    assert!(!output.status.success());
+    let text = String::from_utf8(output.stderr).unwrap();
+    assert!(text.contains("declares the decoders pdp, pdphex"), "{text}");
+}
+
+#[test]
 fn superh_files_decode_headless_with_the_processor_of_the_header() {
     use isa_images as images;
 
