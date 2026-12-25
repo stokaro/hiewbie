@@ -2206,9 +2206,13 @@ try {
         $interior = '{0},{1}' -f ($end - 1), $start[1]
         Send-Key LeftArrow
         Expect-Caret $interior
-        Send-Key Enter 13 $shift
-        Expect-Screen ' Store ' 'distinct from the open'
-        Expect-Caret $interior
+        # Other consoles report Shift+Enter as Enter while VT input is on.
+        if ($TerminalBackend -eq 'WindowsTerminal') {
+            Send-Key Enter 13 $shift
+            Start-Sleep -Milliseconds 500
+            Expect-Screen ' Store ' 'distinct from the open'
+            Expect-Caret $interior
+        }
         Send-Key Enter 13
         Expect-Screen 'distinct from the open'
         Expect-Caret $interior
