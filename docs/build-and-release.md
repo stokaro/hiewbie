@@ -997,7 +997,9 @@ npm run check:online
 1.101.0) with `wasm32-unknown-unknown`, then builds and stages the archive. On the
 Cloudflare Linux x86_64 image it can bootstrap rustup using the same pinned
 installer and SHA-256 as the native cross-build recipes. On other local hosts,
-install rustup first. No Cloudflare credentials are needed to build or check.
+install rustup first. It also fetches the release tags for the versions of the
+documentation, and in a full clone it leaves the history as it is. No Cloudflare
+credentials are needed to build or check.
 
 `check:online` verifies archive staging, source identity, static asset references,
 the actual compiled WASM command catalog, and the hosting Worker contract for both

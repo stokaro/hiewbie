@@ -774,10 +774,10 @@ fn arm_pc_relative_operands_name_the_address_and_the_loaded_value_like_hiew() {
     for (y, row) in [(1, rows[0]), (16, rows[15])] {
         assert_eq!(cells_text(&cells, 32, y, 48).trim_end(), row);
     }
-    // A value of eight bytes is cut before the operand and the key.
+    // The gap behind the mnemonic gives way to a value of eight bytes.
     assert_eq!(
         cells_text(&cells, 32, 6, 48).trim_end(),
-        " ldrd        r2,r3,[00040102C] --↓6 ;=E59F2FFCE…"
+        " ldrd  r2,r3,[00040102C] --↓6 ;=E59F2FFCE51FF004"
     );
     assert_unchanged(&mut ui, &image);
 }

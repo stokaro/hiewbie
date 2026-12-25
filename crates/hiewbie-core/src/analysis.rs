@@ -1668,6 +1668,15 @@ impl Analysis {
         Ok(offset)
     }
 
+    /// The byte order of the words that code loads. The instructions of
+    /// AArch64 and of a BE8 image are little-endian in a big-endian file too.
+    fn data_endian(&self, code: Endian) -> Endian {
+        if self.interpretation.endian.is_some() || self.interpretation.raw {
+            return code;
+        }
+        self.executable.as_ref().map_or(code, |image| image.endian)
+    }
+
     /// `width` bytes at `address` in the data byte order, when each one has
     /// a checked file offset directly after the previous one.
     fn loaded_value<S: ByteSource>(
@@ -3104,7 +3113,10 @@ impl Analysis {
                     AddressOperand::Memory(address)
                     | AddressOperand::Indirect { slot: address, .. },
                 ) if !data => literal_load_width(instruction.bytes(), mode, context.endian)
-                    .and_then(|width| self.loaded_value(document, address, width, context.endian)),
+                    .and_then(|width| {
+                        let endian = self.data_endian(context.endian);
+                        self.loaded_value(document, address, width, endian)
+                    }),
                 _ => None,
             };
             // HIEW 8.63 gives the word a second key when it is an address in
@@ -3186,7 +3198,8 @@ impl Analysis {
                     && mode.is_x86()
                     && indirect
                     && shared_branch.is_none()
-                    && resolved_indirect.is_none(),
+                    && resolved_indirect.is_none()
+                    && dos_target.is_none(),
                 pointer,
             });
             if next >= document.len() || stop_before.is_some_and(|stop| next >= stop.get()) {

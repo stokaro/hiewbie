@@ -2798,19 +2798,21 @@ F2 inverts a bit, and Machine and Subsystem open a name list. F3 on Checksum
 calculates it. F4 restores the stored value of the row, F5 switches between
 file and header-relative offsets, and Alt+F3 edits any row as a hexadecimal
 number. In the summary, Alt+F5 ImBase opens the same list with the image base
-ready to edit ([HDR-24](ux-deviations.md#hdr-24)). It changes only the header
+ready to edit ([HDR-24](ux-deviations.md#hdr-24)). F10 Dir in the summary opens the
+[data directories](#pe-data-directories), whose RVA and size change in the same
+way. ImBase changes only the header
 field, four bytes in PE32 and eight in PE32+. Hiewbie applies no relocations
 and updates neither the checksum nor a signature. After F9 Update the addresses
 in the view follow the new base, and Ctrl+Z restores the old one. The Base
 command (Ctrl+F5) changes only how addresses are shown. In ObjTbl, F2 shows the
 section's attribute bits, F3 edits the selected header, F4 adds one after the
 last section, F5 and F6 shift the RVA or file offset of this and later rows, F7
-clears a row and F8 deletes it; F11 and F12 move it up or down. F10 Dir opens
-the [data directories](#pe-data-directories), whose RVA and size change in the
-same way. When the table
+clears a row and F8 deletes it; F11 and F12 move it up or down. When the table
 is full and the header area has room to grow by one FileAlignment unit, F4
-offers to expand it. F9 Update stages the list or table as one undoable edit
-and returns to the view or the summary; F9 there saves it as for any byte edit
+offers to expand it. F9 Update stages the list or table as one undoable edit.
+From the list of header fields it returns to the view, where F9 saves it as for
+any byte edit. From the section table it returns to the summary. Close the
+summary with Escape first: F9 in it opens the exports
 ([H21-12](ux-deviations.md#h21-12)). Escape or Enter on a changed table asks
 whether to keep it ([H21-14](ux-deviations.md#h21-14)). These actions need a
 writable document.
@@ -4156,7 +4158,9 @@ hidden.
 
 An operand or a name that is too long for its row ends with `…`, and the keys
 behind it stay visible. The key still follows the full address. The value of a
-literal load is cut before its operand.
+literal load is cut before its operand. Before anything is cut, the comment with
+the characters of a number is left out, and in a row without a name the gap
+behind the mnemonic shrinks.
 
 F3 opens editing with a 15-byte column where it fits. As in HIEW 8.63, the
 rows drop their branch arrows and keys such as `--↓1` while editing and show
@@ -4225,7 +4229,7 @@ address and stays as encoded.
 
 Decode edit keeps the resolved operands, at file offsets like its address
 column and without label keys: `ldr r2,[000000418] ;=E58F2010`. A long row
-is cut at the right edge there, as in HIEW.
+is cut at the right edge there without a mark, as in HIEW.
 
 AArch64 rows show the value of `ldr` and `ldrsw` with a literal in the same
 way: `ldr x0, 0x140001018 --↓1 ;=0000000140002000 --↓2`.
@@ -4251,7 +4255,9 @@ Thumb or AArch64 literal load that reads an address in the file gets a second
 key for it, and each key stands next to its address:
 `ldr pc,[000401020] --↓1 ;=00401040 --↓2`. The first key opens the slot
 in Hex; the second follows the checked destination of `LDR PC`, or opens the
-loaded address of another load in Decode. In an ELF image with dynamic
+loaded address of another load in Decode. An address that cannot be code opens
+in Hex: a string at an unaligned address, or bytes that a mapping symbol marks
+as data. In an ELF image with dynamic
 relocations or a Mach-O image with pointer fixups, `LDR PC` keeps the second
 key even when the stored word is not an address, because the loader record
 supplies the destination; HIEW reads no loader records and shows only the
@@ -4797,10 +4803,10 @@ not alter its identity. Source manifest version 4 is independent of plugin
 version and guest ABI 1 or 2.
 
 The lines must appear in this order. `version` is a dotted number of up to 16
-characters. `input=block` analyzes the finished marked
-block in Hex or Decode. `input=window` analyzes up to 64 KiB from the cursor.
-`input=document` lets the module read any part of the open file, whatever its
-size. All three use the current logical bytes, including staged changes. More
+characters. `input=block` analyzes the finished marked block in Hex or Decode,
+which can have up to 64 KiB. `input=window` analyzes up to 64 KiB from the
+cursor. `input=document` lets the module read any part of the open file,
+whatever its size, so use it for longer blocks too. All three use the current logical bytes, including staged changes. More
 lines are optional after `input`, in this order: `format=` lines make F8
 [open the module](#opening-a-format) for matching files, `contributes=decoder@1`
 or `contributes=decoder@2` with its `decoder=` and `cpu=` lines adds an
@@ -5766,7 +5772,7 @@ For an [NES or Famicom cartridge](nes-cartridges.md), install or load the
 [NES plugin](../plugins/nes-cartridge/README.md); without it the editor shows
 the file as ordinary bytes. Then choose F4, F2 for
 Hex, then F8 for the cartridge header. F5 follows RESET in the current mode.
-In Hex, press Enter to decode the same bytes in the editor. Home places the
+In Hex, press Enter to decode the same bytes in the editor. `/` places the
 selected instruction at the top. F2 shows flags, F3 opens the field editor,
 F4 goes to the header bytes and F6 selects banks. F7 browses CHR tiles,
 F9 or F12 opens profile assets and F10 lists the cartridge records. The index

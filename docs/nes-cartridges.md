@@ -12,13 +12,15 @@ The plugin recognizes the header by its signature. From the extension
 directory it loads with the cartridge, so the first screen has the name `NES`
 and the CPU addresses. **F5 Entry** goes to
 RESET in the current mode. From Hex, press **Enter** to disassemble the
-same byte in the main editor. **Home** puts it on the first line. Press
+same byte in the main editor. **/** puts it on the first line. Press
 **F8 → F7** for CHR tiles or **F8 → F9** for game resources.
 
 [Watch the 4:52 color walkthrough with 14 chapters](assets/nes-void-lancer-demo.mp4)
 or [jump to the keyboard guide](#keyboard-guide). The recording starts in
 Files and ends on the first stage map. Each key appears over the previous
-screen before the editor responds.
+screen before the editor responds. The recording shows **Home** for the step
+that **/** does now, because Home goes to the first instruction of the screen
+since [#1260](https://github.com/stokaro/hiewbie/pull/1260).
 
 The cartridge workflow extends the editor for [#263](https://github.com/stokaro/hiewbie/issues/263).
 Since [#875](https://github.com/stokaro/hiewbie/issues/875) it is a plugin that
@@ -70,7 +72,7 @@ a click inside the window changes nothing: use the keyboard or the key bar.
 
 In Hex, **Enter** uses the [ordinary Code viewport](reference/hiew-8.63.md).
 A RESET near the start of the file can share the first page with header
-bytes. **Home** starts decoding at the selected byte without changing the
+bytes. **/** starts decoding at the selected byte without changing the
 address. A RESET beyond that page already appears on the first line.
 
 A review is the one of every extension edit. **Esc** or **F8** cancels.
@@ -248,7 +250,7 @@ The recording uses real 80×25 PTY sessions. Its chapter frame, key overlay,
 fade and fonts are shared with [the README GIF](../scripts/record_demo.py).
 Generated cartridges demonstrate bank switching and RLE. The other chapters
 use a disposable homebrew copy. The recorder checks branch positions,
-the Hex and Code positions before and after Home, the exported tile,
+the Hex and Code positions before and after **/**, the exported tile,
 the decoded bytes, every saved byte and the unchanged
 source ROM. The [MIT notice](assets/nes-void-lancer-LICENSE.txt) accompanies
 the video. No game ROM is distributed here. The recorder installs the

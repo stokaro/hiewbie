@@ -9244,6 +9244,22 @@ fn hiew_opcode_column(ui: &mut Ui<MemorySource>) {
     ui.code_opcode_bytes = Some(15);
 }
 
+/// The Decode rows of HIEW at 80 columns, without the first two cells. The
+/// right edge cuts a long row there, and hiewbie marks the cut. So the rows
+/// come from a wide screen.
+fn hiew_code_rows(ui: &mut Ui<MemorySource>) -> Vec<String> {
+    hiew_opcode_column(ui);
+    screen(ui, 120, 25)
+        .lines()
+        .skip(1)
+        .take(23)
+        .map(|line| {
+            let row: String = line.chars().take(80).skip(2).collect();
+            row.trim_end().to_owned()
+        })
+        .collect()
+}
+
 fn code_at_entry() -> Ui<MemorySource> {
     let mut ui = ui(&pe_fixture());
     key(&mut ui, KeyCode::F(8));
@@ -10132,11 +10148,48 @@ fn decode_follows_the_intel_sdm_where_hiew_8_63_differs() {
         ui.editor
             .dispatch(Command::SetMode(ViewMode::Code))
             .unwrap();
-        hiew_opcode_column(&mut ui);
-        let output = screen(&mut ui, 80, 25);
-        let row: String = output.lines().nth(1).unwrap().chars().skip(2).collect();
-        assert_eq!(row.trim_end(), expected, "x86-{bits} {input:02X?}");
+        let row = hiew_code_rows(&mut ui).remove(0);
+        assert_eq!(row, expected, "x86-{bits} {input:02X?}");
         assert_unchanged(&mut ui, &bytes);
+    }
+}
+
+#[test]
+fn a_prefix_that_changes_nothing_does_not_hide_a_branch() {
+    let records = include_str!("../../../../tests/fixtures/x86-prefixed-branches-hiew-8.63.tsv");
+    for record in records.lines().filter(|record| !record.starts_with('#')) {
+        let fields: Vec<_> = record.split('\t').collect();
+        let [bits, input, name, end] = fields[..] else {
+            panic!("malformed fixture row: {record}");
+        };
+        let mut bytes: Vec<u8> = (0..input.len() / 2)
+            .map(|index| u8::from_str_radix(&input[index * 2..index * 2 + 2], 16).unwrap())
+            .collect();
+        bytes.extend([0x90; 8]);
+        // The same prefixes are idle in 16-bit code, where JECXZ is JCXZ and
+        // an address size changes the counter.
+        let modes: &[(&str, &str)] = match (bits, name) {
+            ("32", "jecxz") => &[("x86-32", "jecxz"), ("x86-16", "jcxz")],
+            ("32", _) => &[("x86-32", name), ("x86-16", name)],
+            _ => &[("x86-64", name)],
+        };
+        for &(mode, name) in modes {
+            let mut ui = ui(&bytes);
+            ui.dispatch(Command::SetDecodeMode(Some(mode.parse().unwrap())));
+            ui.dispatch(Command::SetMode(ViewMode::Code));
+            let output = screen(&mut ui, 100, 25);
+            let row: Vec<_> = output.lines().nth(1).unwrap().split_whitespace().collect();
+            let opcode = row
+                .iter()
+                .position(|word| input.starts_with(word) && word.len() >= 4)
+                .unwrap_or_else(|| panic!("{mode} {record}: {row:?}"));
+            assert_eq!(row[opcode + 1], name, "{mode} {record}");
+            assert_eq!(
+                row.last().is_some_and(|word| word.starts_with("-^-^")),
+                end == "separator",
+                "{mode} {record}"
+            );
+        }
     }
 }
 
@@ -10225,21 +10278,8 @@ fn decode_raw_rows_match_windows_reference_screens() {
         ui.editor
             .dispatch(Command::SetMode(ViewMode::Code))
             .unwrap();
-        hiew_opcode_column(&mut ui);
-        let output = screen(&mut ui, 80, 25);
-        let actual: Vec<String> = output
-            .lines()
-            .skip(1)
-            .take(23)
-            .map(|line| {
-                line.chars()
-                    .skip(2)
-                    .collect::<String>()
-                    .trim_end()
-                    .to_owned()
-            })
-            .filter(|line| !line.is_empty())
-            .collect();
+        let mut actual = hiew_code_rows(&mut ui);
+        actual.retain(|row| !row.is_empty());
         assert_unchanged(&mut ui, &bytes);
         if actual != expected {
             differences.push(format!(
@@ -14425,6 +14465,20 @@ mod strings_tests;
 
 #[path = "extensions_tests.rs"]
 mod extensions_tests;
+
+/// A cartridge whose plugin maps its addresses, in one of the views.
+pub(super) fn mapped_cartridge(mode: ViewMode) -> Ui<MemorySource> {
+    let mut app = ui(&nes_images::homebrew());
+    extensions_tests::load(
+        &mut app,
+        &Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../plugins/nes-cartridge/nes-cartridge.hxe"),
+    );
+    key(&mut app, KeyCode::Esc);
+    app.dispatch(Command::SetMode(mode));
+    app.editor.refresh_analysis();
+    app
+}
 
 #[path = "hem_tests.rs"]
 mod hem_tests;

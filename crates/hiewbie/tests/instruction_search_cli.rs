@@ -66,6 +66,20 @@ fn h19_instruction_masks_report_physical_spans_and_honor_both_range_edges() {
     assert_eq!(fs::read(&source).unwrap(), bytes);
     assert_eq!(fs::metadata(&source).unwrap().modified().unwrap(), stamp);
 
+    // A branch hint and the operand size have no name in the row.
+    fs::write(
+        &source,
+        [0x2e, 0x74, 0x05, 0x3e, 0x75, 0x05, 0x66, 0xf3, 0xc3],
+    )
+    .unwrap();
+    for (query, expected) in [
+        ("jz*", "Match FO 0000000000000000+3\n"),
+        ("jnz*/retn*", "Match FO 0000000000000003+6\n"),
+    ] {
+        let args = ["--raw", "--arch", "x86-32", "--search-instructions", query];
+        assert_eq!(matches(&source, &args), expected, "{query}");
+    }
+
     // it ne; movne r0, 1; push {r4, lr}; movs r0, 1
     let thumb = vec![0x18, 0xbf, 0x01, 0x20, 0x10, 0xb5, 0x01, 0x20];
     fs::write(&source, thumb).unwrap();

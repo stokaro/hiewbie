@@ -51,16 +51,32 @@ export function binding(cell) {
   return { label, command, argument, native, state, reason };
 }
 
-/** The note of a binding: its label, or `Dword:value` where a label has two actions. */
-export function noteName(notes, { label, argument }) {
-  if (Object.hasOwn(notes, label)) return label;
+/**
+ * The note of a binding: its label, or the label with a part that tells two actions apart.
+ * The part is the kind of a value (`Dword:value`), the key (`AddNam:Alt+F12`), or `native`
+ * for an action without a command (`Table:native`).
+ */
+export function noteName(notes, { label, command, argument }, key = '') {
   const kind = /-(bits|value)"/.exec(argument)?.[1];
-  const name = kind ? `${label}:${kind}` : label;
-  return Object.hasOwn(notes, name) ? name : null;
+  const names = [`${label}:${key}`, ...(kind ? [`${label}:${kind}`] : []), ...(command ? [] : [`${label}:native`]), label];
+  return names.find((name) => Object.hasOwn(notes, name)) ?? null;
 }
 
 export function slug(text) {
   return text.toLowerCase().replaceAll('+', '-').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+/** What the rows of the context table change, by key and view: another label, and the keys that a read-only file blocks. */
+function contexts(text) {
+  return table(text, '## Context-dependent differences').rows.flatMap(([context, key, cell]) => {
+    const bound = key === '—' ? null : binding(cell);
+    if (!bound) return [];
+    const [name, column] = context.split(/, (?=[^,]+$)/);
+    const editing = name.startsWith('Editing');
+    const view = views.find((entry) => entry.name === `${column}${editing ? ' edit' : ''}`);
+    if (!view) throw new Error(`The context "${context}" has an unknown view`);
+    return [{ name, key, view: view.id, bound }];
+  });
 }
 
 /** The keys of the six views, each with one entry per action. */
@@ -70,16 +86,24 @@ export function documentKeys(text, notes) {
   if (header.join() !== expected.join()) {
     throw new Error(`The columns are "${header.join(', ')}", not "${expected.join(', ')}"`);
   }
-  const used = new Set();
+  const used = new Map();
+  const changes = contexts(text);
+  // One note describes one action. Its label can change with the state.
+  const find = (key, bound) => {
+    const name = noteName(notes, bound, key);
+    if (!name) throw new Error(`${key} ${bound.label} has no note in src/data/key-notes.mjs`);
+    const action = bound.command ? `${bound.command} ${bound.argument}` : bound.native;
+    if (action && used.get(name) && used.get(name) !== action) {
+      throw new Error(`The note "${name}" covers two actions: ${used.get(name)} and ${action}`);
+    }
+    used.set(name, action || used.get(name) || '');
+    return name;
+  };
   const keys = rows.map(([key, ...columns]) => {
     const id = slug(key);
     const actions = [];
-    columns.forEach((cell, index) => {
-      const bound = binding(cell);
-      if (!bound) return;
-      const name = noteName(notes, bound);
-      if (!name) throw new Error(`${key} ${bound.label} has no note in src/data/key-notes.mjs`);
-      used.add(name);
+    const add = (bound, index) => {
+      const name = find(key, bound);
       let action = actions.find((entry) => entry.note === name);
       if (!action) {
         action = { note: name, label: bound.label, command: bound.command, places: [] };
@@ -90,7 +114,32 @@ export function documentKeys(text, notes) {
       const place = { view, anchor: `${id}-${view}`, state: bound.state };
       if (bound.reason) place.reason = bound.reason;
       action.places.push(place);
+    };
+    columns.forEach((cell, index) => {
+      const bound = binding(cell);
+      if (bound) add(bound, index);
+      for (const change of changes.filter((entry) => entry.key === key && entry.view === views[index].id)) {
+        // A key that only this state has.
+        if (!bound) {
+          add({ ...change.bound, state: 'other', reason: change.name }, index);
+          continue;
+        }
+        const action = actions.find((entry) => entry.note === noteName(notes, bound, key));
+        if (change.bound.label !== bound.label) {
+          const labels = notes[action.note].labels ?? {};
+          if (!Object.hasOwn(labels, change.bound.label)) {
+            throw new Error(`The note "${action.note}" does not have the label ${change.bound.label} of "${change.name}"`);
+          }
+          action.labels = [...new Set([...(action.labels ?? []), change.bound.label])];
+        } else if (change.name === 'Read-only' && change.bound.state === 'unavailable') {
+          action.writes = true;
+        }
+      }
     });
+    for (const { note, labels = [] } of actions) {
+      const gone = Object.keys(notes[note].labels ?? {}).find((label) => !labels.includes(label));
+      if (gone) throw new Error(`The note "${note}" has the label ${gone}, and the program does not`);
+    }
     const modifier = key.includes('+') ? key.split('+')[0] : 'Plain';
     return { id, key, layer: modifier, slot: Number(/F(\d+)$/.exec(key)[1]), actions };
   });
@@ -141,13 +190,37 @@ export function inline(text, directory = '') {
   return parts;
 }
 
+/** The single keys of a cell such as `Ctrl-* / Ctrl-K` or "Alt+1 to Alt+8", in the spelling of the README. */
+export function singleKeys(text) {
+  const names = { Escape: 'Esc', Semicolon: ';', Minus: '-' };
+  return text
+    .replace(/<br>/g, ' / ')
+    .replaceAll('`', '')
+    .replace(/, \S+ in Help/g, '')
+    .replaceAll('..', '–')
+    .replaceAll('–.', '...')
+    .split(/ (?:\/|to|or|\.\.\.) |, |(?<=[a-z])\/(?=[A-Z])/)
+    .map((key) => key.trim().replace(/^(Ctrl|Alt|Shift)-(?=.)/, '$1+'))
+    .map((key) => key.replace(/^((?:(?:Ctrl|Alt|Shift)\+)?)(.+)$/, (_, held, name) => held + (names[name] ?? name)))
+    .filter((key) => key !== '');
+}
+
 /** The key table of the README, which also has the keys without an F number. */
-export function otherKeys(text) {
-  return table(text, '## Current controls').rows.map(([where, keys, effect]) => ({
-    where: inline(where),
-    keys: inline(keys),
-    effect: inline(effect),
-  }));
+export function otherKeys(text, functions) {
+  const { rows } = table(text, '## Current controls');
+  const known = new Set(rows.flatMap(([, keys]) => singleKeys(keys)));
+  for (const [view, keys] of table(functions, '## Other keys in Help').rows) {
+    const missing = singleKeys(keys).filter((key) => !known.has(key));
+    if (missing.length > 0) throw new Error(`Help of ${view} has keys that the README does not: ${missing.join('  ')}`);
+  }
+  const ids = new Set();
+  return rows.map(([where, keys, effect]) => {
+    const words = (text, count) => text.replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').split(' ').slice(0, count);
+    const id = slug([...words(where, 3), ...words(effect, 5)].join(' '));
+    if (ids.has(id)) throw new Error(`Two rows of the README table have the place "${id}"`);
+    ids.add(id);
+    return { id, where: inline(where), keys: inline(keys), effect: inline(effect) };
+  });
 }
 
 /** What Enter, Escape and Backspace do in each state. */

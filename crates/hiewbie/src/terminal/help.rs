@@ -824,6 +824,30 @@ enum Entry {
     Named(usize),
 }
 
+/// The keys without a function number that Help of a view lists, with the
+/// chords of a keyboard that has all of them.
+#[cfg(test)]
+pub(super) fn view_keys(mode: ViewMode) -> Vec<&'static str> {
+    HelpTopic::View(mode)
+        .sections()
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| match *entry {
+            Entry::Key(binding, _) => Some(binding),
+            Entry::JumpTargets => Some("1..9, A..Z"),
+            Entry::JumpReturn => Some("0"),
+            _ => None,
+        })
+        // A mark of a row is not a key.
+        .filter(|binding| !binding.is_empty() && !binding.starts_with("--"))
+        .map(|binding| match binding {
+            FIRST_FILE_KEY => "Ctrl-Home",
+            LAST_FILE_KEY => "Ctrl-End",
+            _ => binding,
+        })
+        .collect()
+}
+
 const fn key(binding: &'static str, description: &'static str) -> Entry {
     Entry::Key(binding, description)
 }

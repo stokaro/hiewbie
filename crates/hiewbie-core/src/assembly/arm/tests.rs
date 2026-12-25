@@ -544,3 +544,66 @@ fn a_literal_address_has_optional_brackets() {
         assert!(at("ldr r0,[]").is_err());
     }
 }
+
+/// Decode shows the address of every operand with an offset from PC, so the
+/// text of such a row works as input. In Thumb code a store cannot use PC.
+#[test]
+fn every_instruction_with_a_pc_offset_takes_its_address() {
+    let encodings = |source: &str, thumb| assembled(source, site(thumb, None));
+    // The PC of an ARM instruction is 8 bytes after it and of a Thumb
+    // instruction 4.
+    for (name, arm, thumb) in [
+        ("str r0,", true, false),
+        ("strb r0,", true, false),
+        ("strh r0,", true, false),
+        ("strd r2,r3,", true, false),
+        ("ldr r0,", true, true),
+        ("ldrb r0,", true, true),
+        ("ldrh r0,", true, true),
+        ("ldrsb r0,", true, true),
+        ("ldrsh r0,", true, true),
+        ("ldrd r2,r3,", true, true),
+        ("vstr s0,", true, false),
+        ("vstr d0,", true, false),
+        ("vstr.16 s0,", true, false),
+        ("vldr s0,", true, true),
+        ("vldr d0,", true, true),
+        ("pld", true, true),
+        ("pli", true, true),
+        ("ldc p5,c1,", true, true),
+        ("ldcl p5,c1,", true, true),
+        ("ldc2 p5,c1,", true, true),
+        ("ldc2l p5,c1,", true, true),
+        ("stc p5,c1,", true, false),
+        ("stcl p5,c1,", true, false),
+        ("stc2 p5,c1,", true, false),
+        ("stc2l p5,c1,", true, false),
+    ] {
+        for (is_thumb, valid, pc) in [(false, arm, 8), (true, thumb, 4)] {
+            let start = site(is_thumb, None).address.get();
+            for (offset, sign) in [(0x14, ""), (-0x10, "-")] {
+                let address = (start + pc).strict_add_signed(offset);
+                let magnitude = offset.unsigned_abs();
+                let relative = encodings(&format!("{name} [pc,{sign}{magnitude:X}]"), is_thumb);
+                for source in [
+                    format!("{name} [0{address:08X}]"),
+                    format!("{name} 0{address:08X}"),
+                ] {
+                    let encoded = encodings(&source, is_thumb);
+                    assert_eq!(encoded.is_ok(), valid, "{source} {is_thumb} {encoded:?}");
+                    if valid {
+                        assert_eq!(
+                            encoded.unwrap()[0],
+                            relative.as_ref().unwrap()[0],
+                            "{source}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    // PLDW has no form with PC.
+    for thumb in [false, true] {
+        assert!(encodings("pldw [10000020]", thumb).is_err());
+    }
+}

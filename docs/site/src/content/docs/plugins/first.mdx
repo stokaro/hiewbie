@@ -56,7 +56,8 @@ The manifest tells hiewbie what the plugin is, before any code runs. The lines m
 
 <Code code={manifest} lang="ini" title="selected-bytes.manifest" />
 
-`input=block` means that the plugin gets the bytes of the marked block. The three lines from `command=` on add the command
+`input=block` means that the plugin gets the bytes of the marked block, up to 64 KiB. A plugin for larger ranges has
+`input=document` and reads the file itself. The three lines from `command=` on add the command
 `extension.selected-bytes.count`, which is available when a file is open and a block is marked.
 
 The code has four functions, and hiewbie calls them in this order:

@@ -5802,8 +5802,21 @@ impl<S: ByteSource> Editor<S> {
         // address; its pointer key follows the destination.
         let arm_slot = !pointer && matches!(row.mode, Some(DecodeMode::Arm | DecodeMode::Thumb));
         let (offset, target_mode) = if let Some(branch) = row.branch_target() {
-            let offset = self.analysis.branch_offset(&mut self.document, branch)?;
-            (offset, Some(branch.mode))
+            match self.analysis.branch_offset(&mut self.document, branch) {
+                Ok(offset) => (offset, Some(branch.mode)),
+                Err(error @ Error::Io(_)) => return Err(error),
+                // A load can read the address of a string or of other data,
+                // which is no code to show.
+                Err(error)
+                    if pointer && !matches!(row.operand, Some(AddressOperand::Indirect { .. })) =>
+                {
+                    let data = self
+                        .analysis
+                        .operand_offset(branch.address, self.document.len());
+                    return Ok(self.open_code_operand(data.map_err(|_| error)?, top));
+                }
+                Err(error) => return Err(error),
+            }
         } else if let Some(AddressOperand::Indirect { slot, width }) = row.operand
             && let Some(mode) = row.mode.filter(|_| !arm_slot)
         {

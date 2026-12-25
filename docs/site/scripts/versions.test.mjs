@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { home, index, releases, versioned } from './versions.mjs';
 
 const refs = 'v0.9.0 2027-02-01\nv0.10.0 2027-03-01\nv0.1.0 2026-12-21\nv0.11.0-rc.1 2027-04-01\n';
@@ -59,4 +64,36 @@ test('the home page has the versions of the index', () => {
   );
   assert.match(html, /<ul><li>other<\/li><\/ul>$/);
   assert.throws(() => home('<ul></ul>', versions), /no place for the versions/);
+});
+
+test('the release tags do not cut the history of a full clone', async (context) => {
+  const folder = await mkdtemp(join(tmpdir(), 'hiewbie-tags-'));
+  context.after(() => rm(folder, { recursive: true, force: true }));
+  const script = fileURLToPath(new URL('../../../scripts/fetch_release_tags.sh', import.meta.url));
+  const git = (directory, ...options) =>
+    execFileSync('git', ['-C', join(folder, directory), ...options], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  const identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false'];
+  const commit = (count) => {
+    for (let index = 0; index < count; index += 1) {
+      git('origin', ...identity, 'commit', '--quiet', '--allow-empty', '--message', 'Test');
+    }
+  };
+  git('', 'init', '--quiet', 'origin');
+  commit(3);
+  const address = pathToFileURL(join(folder, 'origin')).href;
+  git('', 'clone', '--quiet', address, 'full');
+  git('', 'clone', '--quiet', '--depth', '1', address, 'shallow');
+  git('origin', '-c', 'tag.gpgsign=false', 'tag', 'v0.1.0');
+  commit(1);
+
+  const state = (directory) => {
+    execFileSync('bash', [script], { cwd: join(folder, directory), stdio: 'pipe' });
+    return [
+      git(directory, 'rev-list', '--count', 'HEAD'),
+      git(directory, 'rev-parse', '--is-shallow-repository'),
+      git(directory, 'tag', '--list'),
+    ];
+  };
+  assert.deepEqual(state('full'), ['3', 'false', 'v0.1.0']);
+  assert.deepEqual(state('shallow'), ['1', 'true', 'v0.1.0']);
 });

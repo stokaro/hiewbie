@@ -185,9 +185,9 @@ ordinary History state file remains independently configurable.
   per name or comment.
 - A revision mismatch quarantines entries and withholds saved bookmarks
   and the Names file path.
-  F4 and Y authorize saving the reviewed data for the current revision.
-  Entries stay stale until individually reattached with R or removed.
-  Choosing F4 never changes the binary or guesses a replacement address.
+  Ctrl+F4 and Y authorize saving the reviewed data for the current revision.
+  Entries stay stale until individually reattached with Ctrl+F5 or removed.
+  Choosing Ctrl+F4 never changes the binary or guesses a replacement address.
 - F9 on a staged byte transaction adopts the new verified binary first.
   Physical anchors follow the retained source-byte provenance. Deleted,
   split, and partially removed ranges become stale. Mapped points retain their

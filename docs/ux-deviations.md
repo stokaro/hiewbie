@@ -2028,8 +2028,9 @@ column at every width and cuts a long row at the right edge. At 80 columns
 hiewbie shows 11 bytes for x86 with 32-bit addresses, 10 for ARM, Thumb and
 plugins, and 9 or 8 with 64-bit addresses, so that the operands and a key fit.
 From 100 columns it shows the 15 bytes of HIEW. Edit keeps HIEW's column.
-When a row is still too long, its value, its operand or its name ends with `…`
-and the key stays.
+When a row is still too long, the comment with the characters of a number is left
+out, and in a row without a name the gap behind the mnemonic shrinks. Then its
+value, its operand or its name ends with `…`, and the key stays.
 [`the_columns_stay_in_place_when_keys_scroll_into_view`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
 and
 [`long_opcodes_end_with_a_mark_and_leave_room_for_operands_and_keys`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
@@ -2366,8 +2367,11 @@ checks it at 80×25 and 100×35.
 
 ## DEC-30
 
-**Pending** for [#836](https://github.com/stokaro/hiewbie/issues/836) (ISA-008). The
-owner has not decided. Load the [`avr` plugin](../plugins/avr/README.md) and open a
+**Approved by the owner on 2026-12-25** for [#836](https://github.com/stokaro/hiewbie/issues/836)
+(ISA-008). The owner saw text of the screens at 80×25: Code of one raw image with the
+plugin beside the x86 rows of the same bytes without it, a part of the F8 table, the
+question before a longer instruction and a part of the patch preview. Load the
+[`avr` plugin](../plugins/avr/README.md) and open a
 raw AVR firmware image that starts with `jmp`, such as the generated one of
 [`avr_images.rs`](../tests/fixtures/avr_images.rs), in Hex at 80×25. Press F8, then
 Enter on `RESET`. HIEW 8.63 decodes x86 and ARM and has no decoder or assembler for
@@ -2381,7 +2385,9 @@ AVR. No AVR file was run in HIEW for this entry. Hiewbie does this:
   goes to the reset vector.
 - Code has the rows, colors and keys of the [`mos6502` plugin](#dec-18). The names
   are those of `avr-objdump`, a target is a Flash byte address with its word address
-  in a comment, and an I/O operand has its data address in a comment.
+  in a comment, and an I/O operand has its data address in a comment. In Edit a
+  target is a file offset, as for every architecture, and so is a plain target typed
+  in the field.
 - F3, then F2 or Enter, opens the field of the built-in assembler for one AVR
   instruction. A longer instruction follows [H20-03](#h20-03) and
   [H20-04](#h20-04). A red window shows why the plugin refuses a text.
@@ -2410,10 +2416,14 @@ assembles AVR in Chromium.
 
 ## DEC-31
 
-**Pending** for [#989](https://github.com/stokaro/hiewbie/issues/989) (ISA-008, FMT-010).
-The owner has not decided. Load the [`xtensa` plugin](../plugins/xtensa/README.md) and
-open an application image for an ESP32 or ESP8266 in Hex at 80×25, such as the generated
-ones of [`esp_images.rs`](../tests/fixtures/esp_images.rs). HIEW 8.63 knows neither the
+**Approved by the owner on 2026-12-25** for [#989](https://github.com/stokaro/hiewbie/issues/989)
+(ISA-008, FMT-010). The owner saw pictures of the screens at 80×25: Hex, Code and F8 of an
+ESP32 image with the plugin beside those without it, the tables of the segments and of the
+images, and Code of an ESP8266 image with an instruction that the chip lacks. The owner
+was also told the two trade-offs below. Load the
+[`xtensa` plugin](../plugins/xtensa/README.md) and open an application image for an ESP32
+or ESP8266 in Hex at 80×25, such as the generated ones of
+[`esp_images.rs`](../tests/fixtures/esp_images.rs). HIEW 8.63 knows neither the
 format nor the processor. No ESP image was run in HIEW for this entry; for another raw
 file it shows file offsets and x86 rows, as in the
 [observations on Windows x64](reference/hiew-8.63.md). Hiewbie shows `ESP` in the title and

@@ -99,6 +99,9 @@
        "anchor": "f2-text",
        "state": "available"
       }
+     ],
+     "labels": [
+      "Wrap"
      ]
     },
     {
@@ -155,7 +158,8 @@
        "anchor": "f3-code",
        "state": "available"
       }
-     ]
+     ],
+     "writes": true
     },
     {
      "note": "Rest",
@@ -648,7 +652,8 @@
        "state": "unavailable",
        "reason": "Finish marking a block first"
       }
-     ]
+     ],
+     "writes": true
     }
    ]
   },
@@ -683,7 +688,8 @@
        "anchor": "shift-f3-code-edit",
        "state": "available"
       }
-     ]
+     ],
+     "writes": true
     }
    ]
   },
@@ -737,7 +743,8 @@
        "state": "unavailable",
        "reason": "Finish marking a block first"
       }
-     ]
+     ],
+     "writes": true
     }
    ]
   },
@@ -764,7 +771,8 @@
        "state": "unavailable",
        "reason": "Finish marking a block first"
       }
-     ]
+     ],
+     "writes": true
     }
    ]
   },
@@ -803,7 +811,27 @@
    "key": "Shift+F8",
    "layer": "Shift",
    "slot": 8,
-   "actions": []
+   "actions": [
+    {
+     "note": "Banks",
+     "label": "Banks",
+     "command": "analysis.open-address-map",
+     "places": [
+      {
+       "view": "hex",
+       "anchor": "shift-f8-hex",
+       "state": "other",
+       "reason": "Address map of a plugin"
+      },
+      {
+       "view": "code",
+       "anchor": "shift-f8-code",
+       "state": "other",
+       "reason": "Address map of a plugin"
+      }
+     ]
+    }
+   ]
   },
   {
    "id": "shift-f9",
@@ -979,7 +1007,8 @@
        "state": "blank",
        "reason": "Save with F9 or discard with Esc before reading a block"
       }
-     ]
+     ],
+     "writes": true
     }
    ]
   },
@@ -1126,6 +1155,9 @@
        "anchor": "ctrl-f6-text",
        "state": "available"
       }
+     ],
+     "labels": [
+      "TabOn"
      ]
     },
     {
@@ -1405,7 +1437,8 @@
        "state": "unavailable",
        "reason": "Finish marking a block first"
       }
-     ]
+     ],
+     "writes": true
     },
     {
      "note": "NOPs",
@@ -1530,6 +1563,10 @@
        "anchor": "alt-f5-code",
        "state": "available"
       }
+     ],
+     "labels": [
+      "OrdOff",
+      "OrdOn"
      ]
     }
    ]
@@ -1609,7 +1646,14 @@
        "view": "text",
        "anchor": "alt-f8-text",
        "state": "available"
-      },
+      }
+     ]
+    },
+    {
+     "note": "Table:native",
+     "label": "Table",
+     "command": "",
+     "places": [
       {
        "view": "hex",
        "anchor": "alt-f8-hex",
@@ -1650,6 +1694,9 @@
        "anchor": "alt-f9-code",
        "state": "available"
       }
+     ],
+     "labels": [
+      "Comand"
      ]
     }
    ]
@@ -1732,7 +1779,7 @@
    "slot": 12,
    "actions": [
     {
-     "note": "AddNam",
+     "note": "AddNam:Alt+F12",
      "label": "AddNam",
      "command": "annotations.open-text",
      "places": [
@@ -9239,6 +9286,7 @@
  ],
  "other": [
   {
+   "id": "view-cycle-text-hex",
    "where": [
     {
      "text": "View"
@@ -9256,6 +9304,7 @@
    ]
   },
   {
+   "id": "view-choose-text-hex-or-code",
    "where": [
     {
      "text": "View"
@@ -9273,6 +9322,7 @@
    ]
   },
   {
+   "id": "view-begin-a-pending-overwrite-transaction",
    "where": [
     {
      "text": "View"
@@ -9290,6 +9340,25 @@
    ]
   },
   {
+   "id": "view-edit-save-copy-as-write-the",
+   "where": [
+    {
+     "text": "View / edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+S"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Save Copy As: write the file with its pending changes to a new path"
+    }
+   ]
+  },
+  {
+   "id": "editor-export-the-visible-body-in",
    "where": [
     {
      "text": "Editor"
@@ -9307,6 +9376,7 @@
    ]
   },
   {
+   "id": "view-goto-a-hex-decimal-t",
    "where": [
     {
      "text": "View"
@@ -9330,6 +9400,7 @@
    ]
   },
   {
+   "id": "hex-decode-toggle-virtual-addresses-and-file",
    "where": [
     {
      "text": "Hex / Decode view"
@@ -9347,6 +9418,25 @@
    ]
   },
   {
+   "id": "view-copy-the-displayed-address-in",
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "code": "$"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Copy the displayed address, in Code the address of the current instruction"
+    }
+   ]
+  },
+  {
+   "id": "view-return-after-goto-search-or",
    "where": [
     {
      "text": "View"
@@ -9364,6 +9454,7 @@
    ]
   },
   {
+   "id": "hex-code-set-a-signed-display-base",
    "where": [
     {
      "text": "Hex / Code view"
@@ -9384,6 +9475,7 @@
    ]
   },
   {
+   "id": "view-search-exact-hex-bytes-or",
    "where": [
     {
      "text": "View"
@@ -9401,6 +9493,7 @@
    ]
   },
   {
+   "id": "view-collect-strings-with-an-encoding",
    "where": [
     {
      "text": "View"
@@ -9418,6 +9511,7 @@
    ]
   },
   {
+   "id": "strings-choose-encoding-or-scope",
    "where": [
     {
      "text": "Strings"
@@ -9435,6 +9529,7 @@
    ]
   },
   {
+   "id": "search-switch-field-reverse-direction",
    "where": [
     {
      "text": "Search"
@@ -9452,6 +9547,7 @@
    ]
   },
   {
+   "id": "view-repeat-in-the-same-direction",
    "where": [
     {
      "text": "View"
@@ -9469,6 +9565,7 @@
    ]
   },
   {
+   "id": "hex-code-start-finish-or-clear-a",
    "where": [
     {
      "text": "Hex / Code view"
@@ -9498,6 +9595,7 @@
    ]
   },
   {
+   "id": "hex-code-move-the-marked-endpoint",
    "where": [
     {
      "text": "Hex / Code view"
@@ -9527,6 +9625,7 @@
    ]
   },
   {
+   "id": "hex-edit-edit-bits-in-one-byte",
    "where": [
     {
      "text": "Hex edit"
@@ -9544,6 +9643,7 @@
    ]
   },
   {
+   "id": "hex-edit-enter-a-dword-or-qword",
    "where": [
     {
      "text": "Hex edit"
@@ -9561,6 +9661,7 @@
    ]
   },
   {
+   "id": "integer-editor-stage-the-complete-field",
    "where": [
     {
      "text": "Integer editor"
@@ -9578,6 +9679,7 @@
    ]
   },
   {
+   "id": "view-edit-review-pending-patches-with-original-current",
    "where": [
     {
      "text": "View / edit"
@@ -9595,6 +9697,7 @@
    ]
   },
   {
+   "id": "pending-patches-visit-the-selected-range",
    "where": [
     {
      "text": "Pending patches"
@@ -9612,6 +9715,43 @@
    ]
   },
   {
+   "id": "hex-code-color-the-completed-block-or",
+   "where": [
+    {
+     "text": "Hex / Code view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+M / Alt+N"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Color the completed block or the current byte / go to the next color mark"
+    }
+   ]
+  },
+  {
+   "id": "hex-code-write-or-edit-a-comment",
+   "where": [
+    {
+     "text": "Hex / Code view"
+    }
+   ],
+   "keys": [
+    {
+     "code": ";"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Write or edit a comment at the current byte"
+    }
+   ]
+  },
+  {
+   "id": "completed-block-repeat-a-hex-or-ascii",
    "where": [
     {
      "text": "Completed block"
@@ -9629,6 +9769,7 @@
    ]
   },
   {
+   "id": "completed-block-write-raw-bytes-to-a",
    "where": [
     {
      "text": "Completed block"
@@ -9652,6 +9793,7 @@
    ]
   },
   {
+   "id": "completed-block-copy-or-move-to-the",
    "where": [
     {
      "text": "Completed block"
@@ -9669,6 +9811,7 @@
    ]
   },
   {
+   "id": "decode-edit-open-the-assembler-at-the",
    "where": [
     {
      "text": "Decode edit"
@@ -9686,6 +9829,7 @@
    ]
   },
   {
+   "id": "assembler-toggle-commandselect-preview-the",
    "where": [
     {
      "text": "Assembler"
@@ -9703,6 +9847,7 @@
    ]
   },
   {
+   "id": "decode-edit-no-replace-the-current-instruction-with",
    "where": [
     {
      "text": "Decode edit, no block"
@@ -9720,6 +9865,7 @@
    ]
   },
   {
+   "id": "view-browse-and-open-a-file",
    "where": [
     {
      "text": "View"
@@ -9737,6 +9883,7 @@
    ]
   },
   {
+   "id": "view-quit-and-restore-the-opening",
    "where": [
     {
      "text": "View"
@@ -9754,6 +9901,7 @@
    ]
   },
   {
+   "id": "view-open-session-history-cycle",
    "where": [
     {
      "text": "View"
@@ -9771,6 +9919,85 @@
    ]
   },
   {
+   "id": "view-store-the-screen-as-a",
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "code": "+"
+    },
+    {
+     "text": " / "
+    },
+    {
+     "code": "-"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Store the screen as a bookmark / go back to the active bookmark"
+    }
+   ]
+  },
+  {
+   "id": "view-go-back-to-a-numbered",
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+1 to Alt+8 / Alt+- / Alt+0"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Go back to a numbered bookmark / remove the active one / clear the bookmarks of all views"
+    }
+   ]
+  },
+  {
+   "id": "view-edit-start-or-stop-recording-a",
+   "where": [
+    {
+     "text": "View / edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+. / Ctrl+-"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Start or stop recording a macro / list the nine macro slots"
+    }
+   ]
+  },
+  {
+   "id": "view-edit-play-a-macro-slot-at",
+   "where": [
+    {
+     "text": "View / edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+0 to Ctrl+8"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Play a macro slot at the cursor"
+    }
+   ]
+  },
+  {
+   "id": "view-select-previous-next",
    "where": [
     {
      "text": "View"
@@ -9788,6 +10015,7 @@
    ]
   },
   {
+   "id": "editor-viewport-select-a-displayed-byte-or",
    "where": [
     {
      "text": "Editor viewport"
@@ -9805,6 +10033,25 @@
    ]
   },
   {
+   "id": "text-view-return-to-the-former-position",
+   "where": [
+    {
+     "text": "Text view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Wheel click"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Return to the former position"
+    }
+   ]
+  },
+  {
+   "id": "files-history-switch-between-the-directory-and",
    "where": [
     {
      "text": "Files / History"
@@ -9822,6 +10069,7 @@
    ]
   },
   {
+   "id": "history-toggle-full-paths-mark",
    "where": [
     {
      "text": "History"
@@ -9839,6 +10087,7 @@
    ]
   },
   {
+   "id": "files-select-open-a-directory",
    "where": [
     {
      "text": "Files"
@@ -9856,6 +10105,7 @@
    ]
   },
   {
+   "id": "files-toggle-hidden-entries-sort",
    "where": [
     {
      "text": "Files"
@@ -9873,6 +10123,7 @@
    ]
   },
   {
+   "id": "view-executable-header-window-with-the",
    "where": [
     {
      "text": "View"
@@ -9890,6 +10141,7 @@
    ]
   },
   {
+   "id": "nes-cartridge-with-go-to-reset-enter-in",
    "where": [
     {
      "text": "NES cartridge",
@@ -9915,6 +10167,7 @@
    ]
   },
   {
+   "id": "game-boy-cartridge-go-to-the-entry-enter",
    "where": [
     {
      "text": "Game Boy cartridge, with the "
@@ -9936,6 +10189,7 @@
    ]
   },
   {
+   "id": "game-boy-advance-go-to-the-entry-enter",
    "where": [
     {
      "text": "Game Boy Advance cartridge, with the "
@@ -9957,6 +10211,7 @@
    ]
   },
   {
+   "id": "avr-firmware-with-decode-the-selected-vector",
    "where": [
     {
      "text": "AVR firmware, with the "
@@ -9978,6 +10233,7 @@
    ]
   },
   {
+   "id": "esp8266-or-esp32-go-to-the-entry-point",
    "where": [
     {
      "text": "ESP8266 or ESP32 firmware, with the "
@@ -9999,6 +10255,7 @@
    ]
   },
   {
+   "id": "headers-parsed-imports-exports",
    "where": [
     {
      "text": "Headers"
@@ -10016,6 +10273,7 @@
    ]
   },
   {
+   "id": "symbols-follow-target-bytes-the",
    "where": [
     {
      "text": "Symbols"
@@ -10033,6 +10291,7 @@
    ]
   },
   {
+   "id": "view-edit-open-the-64-bit-calculator",
    "where": [
     {
      "text": "View / Edit"
@@ -10050,6 +10309,7 @@
    ]
   },
   {
+   "id": "calculator-evaluate-toggle-insertion",
    "where": [
     {
      "text": "Calculator"
@@ -10067,6 +10327,7 @@
    ]
   },
   {
+   "id": "calculator-evaluate-with-checked-signed-64-bit",
    "where": [
     {
      "text": "Calculator"
@@ -10084,6 +10345,7 @@
    ]
   },
   {
+   "id": "view-decoder-profile-byte-order-and",
    "where": [
     {
      "text": "View"
@@ -10101,6 +10363,7 @@
    ]
   },
   {
+   "id": "code-switch-between-x86-and-arm",
    "where": [
     {
      "text": "Code"
@@ -10113,11 +10376,12 @@
    ],
    "effect": [
     {
-     "text": "Switch between x86 and ARM at the same width"
+     "text": "Switch between x86 and ARM; 64-bit x86 changes to Thumb"
     }
    ]
   },
   {
+   "id": "code-cycle-the-width-x86-16-32-64",
    "where": [
     {
      "text": "Code"
@@ -10135,6 +10399,7 @@
    ]
   },
   {
+   "id": "hex-decode-find-the-first-x86-reference",
    "where": [
     {
      "text": "Hex / Decode view"
@@ -10152,6 +10417,7 @@
    ]
   },
   {
+   "id": "decode-viewing-find-the-next-x86-reference",
    "where": [
     {
      "text": "Decode, viewing"
@@ -10169,6 +10435,7 @@
    ]
   },
   {
+   "id": "decode-viewing-toggle-instruction-aligned-and-byte-by-byte-reference",
    "where": [
     {
      "text": "Decode, viewing"
@@ -10186,6 +10453,7 @@
    ]
   },
   {
+   "id": "decode-viewing-follow-a-displayed-destination-return",
    "where": [
     {
      "text": "Decode, viewing"
@@ -10209,6 +10477,7 @@
    ]
   },
   {
+   "id": "code-viewing-restart-decoding-at-the-current",
    "where": [
     {
      "text": "Code, viewing"
@@ -10226,6 +10495,7 @@
    ]
   },
   {
+   "id": "hex-edit-select-either-hex-digit",
    "where": [
     {
      "text": "Hex edit"
@@ -10243,6 +10513,7 @@
    ]
   },
   {
+   "id": "decode-edit-edit-the-selected-instruction-as",
    "where": [
     {
      "text": "Decode edit"
@@ -10260,6 +10531,7 @@
    ]
   },
   {
+   "id": "hex-edit-toggle-between-overwrite-and-insertion",
    "where": [
     {
      "text": "Hex edit"
@@ -10277,6 +10549,7 @@
    ]
   },
   {
+   "id": "input-fields-toggle-between-overwrite-and-insertion",
    "where": [
     {
      "text": "Input fields"
@@ -10294,6 +10567,7 @@
    ]
   },
   {
+   "id": "code-viewing-go-to-the-first",
    "where": [
     {
      "text": "Code, viewing"
@@ -10311,6 +10585,7 @@
    ]
   },
   {
+   "id": "hex-insert-delete-the-current-byte",
    "where": [
     {
      "text": "Hex insert"
@@ -10328,6 +10603,7 @@
    ]
   },
   {
+   "id": "hex-code-insert-repeated-bytes-confirm",
    "where": [
     {
      "text": "Hex / Code"
@@ -10345,6 +10621,7 @@
    ]
   },
   {
+   "id": "hex-code-confirm-pending-truncation-at-the",
    "where": [
     {
      "text": "Hex / Code edit"
@@ -10362,6 +10639,7 @@
    ]
   },
   {
+   "id": "edit-restore-the-original-current",
    "where": [
     {
      "text": "Edit"
@@ -10379,6 +10657,7 @@
    ]
   },
   {
+   "id": "edit-undo-redo-pending-byte",
    "where": [
     {
      "text": "Edit"
@@ -10396,6 +10675,7 @@
    ]
   },
   {
+   "id": "edit-save-and-complete-the-transaction",
    "where": [
     {
      "text": "Edit"
@@ -10413,6 +10693,7 @@
    ]
   },
   {
+   "id": "edit-discard-the-transaction-without-writing",
    "where": [
     {
      "text": "Edit"
@@ -10430,6 +10711,7 @@
    ]
   },
   {
+   "id": "hex-text-move-by-byte-row-page",
    "where": [
     {
      "text": "Hex/Text"
@@ -10447,6 +10729,7 @@
    ]
   },
   {
+   "id": "code-viewing-traverse-instruction-rows-reverse-movement",
    "where": [
     {
      "text": "Code, viewing"
@@ -10464,6 +10747,7 @@
    ]
   },
   {
+   "id": "code-move-by-byte-for-explicit",
    "where": [
     {
      "text": "Code"
@@ -10481,6 +10765,79 @@
    ]
   },
   {
+   "id": "text-hex-move-the-screen-by-one",
+   "where": [
+    {
+     "text": "Text / Hex view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+PgUp / Ctrl+PgDn"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Move the screen by one row"
+    }
+   ]
+  },
+  {
+   "id": "hex-view-move-the-screen-by-one",
+   "where": [
+    {
+     "text": "Hex view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+Left / Ctrl+Right"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Move the screen by one byte"
+    }
+   ]
+  },
+  {
+   "id": "text-view-scroll-by-20-columns-with",
+   "where": [
+    {
+     "text": "Text view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+Left / Ctrl+Right"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Scroll by 20 columns with wrapping off, move the first byte of the screen with wrapping on"
+    }
+   ]
+  },
+  {
+   "id": "code-view-show-one-byte-less",
+   "where": [
+    {
+     "text": "Code view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+Left / Ctrl+Right"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Show one byte less / more in the opcode column"
+    }
+   ]
+  },
+  {
+   "id": "any-view-move-to-the-first",
    "where": [
     {
      "text": "Any view"
@@ -10498,6 +10855,43 @@
    ]
   },
   {
+   "id": "view-while-both-are-held-the",
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+Alt"
+    }
+   ],
+   "effect": [
+    {
+     "text": "While both are held: the license panel, and in Text a ruler of the columns"
+    }
+   ]
+  },
+  {
+   "id": "view-cancel-the-active-operation-or",
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Ctrl+C"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Cancel the active operation or exit"
+    }
+   ]
+  },
+  {
+   "id": "context-help-cancel-the-active",
    "where": [
     {
      "text": "Context"

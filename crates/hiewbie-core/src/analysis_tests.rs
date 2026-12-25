@@ -2158,9 +2158,9 @@ fn arm_literal_to_thumb_wide_destination_rejects_zero_fill_overlap_or_data() {
         editor.dispatch(Command::ReturnBranch).unwrap();
         match failure {
             Some(reason) => {
-                // Without a destination the row has no second key, and asking
-                // for one reports why.
-                assert!(editor.code_rows(1).unwrap()[0].pointer.is_none());
+                // The word is an address in the file, so the row has a second
+                // key. The key answers why there is no instruction.
+                assert!(editor.code_rows(1).unwrap()[0].pointer.is_some());
                 let error = editor.dispatch(Command::FollowBranch(2)).unwrap_err();
                 assert!(error.to_string().contains(reason), "{error}");
                 assert!(editor.dispatch(Command::ReturnBranch).is_err());
@@ -2209,6 +2209,8 @@ fn arm_be8_literal_pc_follow_uses_data_order_and_restores_context() {
         row.code_destination().unwrap().address,
         VirtualAddress::new(0x1001e)
     );
+    // The row shows the word as the program reads it.
+    assert_eq!(row.loaded_value.unwrap().value, 0x1001f);
     assert_eq!(row.code_destination().unwrap().mode, DecodeMode::Thumb);
     assert_eq!(
         editor.dispatch(Command::OpenBranchSlot(1)).unwrap(),

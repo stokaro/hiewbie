@@ -4,7 +4,7 @@ import data from '../data/plugins.json';
 import Inline from './Inline.astro';
 
 interface Props {
-  part: 'manifest' | 'exports' | 'imports' | 'records';
+  part: 'manifest' | 'exports' | 'imports' | 'records' | 'pixels';
 }
 const { part } = Astro.props;
 const repository = 'https://github.com/stokaro/hiewbie/blob/main/';
@@ -25,6 +25,7 @@ const tables: Record<Props['part'], { head: string[]; rows: Row[] }> = {
     rows: data.imports.map(({ name, signature, needs, ...rest }) => ({ term: signature, id: id(name), second: needs, ...rest })),
   },
   records: { head: ['Line', 'Meaning'], rows: data.records.map(({ form, ...rest }) => ({ term: form, ...rest })) },
+  pixels: { head: ['Line', 'Meaning'], rows: data.pixels.map(({ form, ...rest }) => ({ term: form, ...rest })) },
 };
 // Every plugin has the first lines of a manifest and three of the functions.
 const common = data.plugins.length;

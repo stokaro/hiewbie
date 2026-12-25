@@ -176,9 +176,11 @@ protection, reproducible build checks, ABI probing and JSON output.
 | View | Enter | Cycle Text / Hex / Code, keeping the file offset |
 | View | F4 | Choose Text, Hex or Code; arrows select, Enter applies, Esc cancels |
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
+| View / edit | Alt+S | Save Copy As: write the file with its pending changes to a new path |
 | Editor | Alt+P / Ctrl+P | Export the visible body in HIEW format. F2 in the prompt selects the full UTF-8 frame |
 | View | F5 / Ctrl+G | Goto a hex, decimal `t`, or relative file offset. Use a dot for a mapped VA or PE RVA, and two dots for a current-section offset |
 | Hex / Decode view | Alt+F1 | Toggle virtual addresses and file offsets |
+| View | `$` | Copy the displayed address, in Code the address of the current instruction |
 | View | Backspace | Return after Goto, Search, or an executable target jump |
 | Hex / Code view | Ctrl+F5 / Ctrl+X | Set a signed display base or anchor the cursor to `*address` |
 | View | F7 / Ctrl+F | Search exact hex bytes or UTF-8 text with ASCII case folding |
@@ -193,6 +195,8 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Integer editor | F9 / Esc | Stage the complete field / cancel this field |
 | View / edit | Ctrl+U / Alt+J | Review pending patches, with original/current ranges and byte previews |
 | Pending patches | Enter / Ctrl+U / F2 | Visit the selected range / return to review / export a reproducible patch without saving the source |
+| Hex / Code view | Alt+M / Alt+N | Color the completed block or the current byte / go to the next color mark |
+| Hex / Code view | `;` | Write or edit a comment at the current byte |
 | Completed block | Alt+F2 | Repeat a Hex or ASCII pattern across the mark. F7 assembles pattern bytes. F9 saves the staged fill |
 | Completed block | F2 | Write raw bytes to a file. Confirm its path, offset, and format. Use `*` as the offset to append |
 | Completed block | Shift+F5 / Shift+F6 | Copy or move to the cursor. In the confirmation Insert or Ctrl+B switches placement and Y stages the transfer |
@@ -202,8 +206,13 @@ protection, reproducible build checks, ABI probing and JSON output.
 | View | F9 | Browse and open a file |
 | View | Esc / F10 | Quit and restore the opening modification time / quit with the current time |
 | View | Ctrl+Backspace / Tab | Open session history / cycle its files |
+| View | `+` / `-` | Store the screen as a bookmark / go back to the active bookmark |
+| View | Alt+1 to Alt+8 / Alt+- / Alt+0 | Go back to a numbered bookmark / remove the active one / clear the bookmarks of all views |
+| View / edit | Ctrl+. / Ctrl+- | Start or stop recording a macro / list the nine macro slots |
+| View / edit | Ctrl+0 to Ctrl+8 | Play a macro slot at the cursor |
 | View | Ctrl+F9 / Ctrl+F11 / Ctrl+F12 | Select / previous / next command-line file |
 | Editor viewport | Left click / wheel | Select a displayed byte or instruction / scroll rows or pages |
+| Text view | Wheel click | Return to the former position |
 | Files / History | F9 | Switch between the directory and history lists |
 | History | F2 / F5 / F8 | Toggle full paths / mark for Tab / remove a history entry |
 | Files | Arrows / Enter / Esc | Select / open a directory or file / cancel |
@@ -220,7 +229,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Calculator | Enter / Insert / Page Up | Evaluate / toggle insertion / clear the expression |
 | Calculator | Ctrl+E | Evaluate with checked signed 64-bit arithmetic |
 | View | Ctrl+A | Decoder profile, byte order and explicit raw base |
-| Code | Shift+F1 | Switch between x86 and ARM at the same width |
+| Code | Shift+F1 | Switch between x86 and ARM; 64-bit x86 changes to Thumb |
 | Code | Ctrl+F1 / Ctrl+B | Cycle the width (x86 16/32/64, ARM 16/32), then automatic |
 | Hex / Decode view | F6 / Ctrl+D | Find the first x86 reference to the current address |
 | Decode, viewing | Ctrl+F6 / Ctrl+T | Find the next x86 reference |
@@ -242,7 +251,13 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Hex/Text | Arrows, PgUp/PgDn, Home/End | Move by byte, row, page, or row edge |
 | Code, viewing | Up/Down, PgUp/PgDn | Traverse instruction rows; reverse movement uses known boundaries or the documented byte/alignment fallback |
 | Code | Left/Right | Move by byte for explicit resynchronization |
+| Text / Hex view | Ctrl+PgUp / Ctrl+PgDn | Move the screen by one row |
+| Hex view | Ctrl+Left / Ctrl+Right | Move the screen by one byte |
+| Text view | Ctrl+Left / Ctrl+Right | Scroll by 20 columns with wrapping off, move the first byte of the screen with wrapping on |
+| Code view | Ctrl+Left / Ctrl+Right | Show one byte less / more in the opcode column |
 | Any view | Ctrl+Home / Ctrl+End | Move to the first / last byte |
+| View | Ctrl+Alt | While both are held: the license panel, and in Text a ruler of the columns |
+| View | Ctrl+C | Cancel the active operation or exit |
 | Context | F1 / Esc | Help / cancel the active operation before exiting |
 
 Calculator value tags accept explicit byte order: `@W:be` reads an unsigned
