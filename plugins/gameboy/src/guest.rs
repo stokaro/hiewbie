@@ -16,6 +16,7 @@ unsafe extern "C" {
 
 const ABI: i32 = 2;
 const CONTEXT_REVISION: i32 = 1;
+const CONTEXT_COLUMNS: i32 = 7;
 const CONTEXT_ROWS: i32 = 8;
 const CONTEXT_BANK: i32 = 16;
 
@@ -67,10 +68,14 @@ fn selected_bank() -> Option<u64> {
 }
 
 fn view() -> View {
+    let size = |kind| {
+        value(kind)
+            .and_then(|size| u16::try_from(size).ok())
+            .unwrap_or(0)
+    };
     View {
-        rows: value(CONTEXT_ROWS)
-            .and_then(|rows| u16::try_from(rows).ok())
-            .unwrap_or(0),
+        columns: size(CONTEXT_COLUMNS),
+        rows: size(CONTEXT_ROWS),
         revision: value(CONTEXT_REVISION).unwrap_or(0),
         bank: selected_bank(),
     }

@@ -36,6 +36,7 @@ impl Source for Bytes {
 }
 
 const VIEW: View = View {
+    columns: 80,
     rows: 25,
     revision: 1,
     bank: None,
@@ -134,12 +135,15 @@ fn a_map_shows_the_selected_bank() {
     let image = cartridge(1, 8);
     let map = map_of(image.clone(), None);
     assert!(map.contains("R 0 16383 - 0 rx\nR 16384 32767 - - rx\n"));
-    assert!(map.contains("\nS 0 ROM 8\nB 0 0 0 16384 ROM bank 0, never at 4000h\n"));
+    assert!(map.contains("\nS 0 ROM 8\nB 0 0 0 16384 ROM bank 0\n"));
     assert!(map.contains("\nB 0 7 114688 16384 ROM bank 7\nE 256 Entry entry\nE 64 VBlank\n"));
     let map = map_of(image.clone(), Some(3));
     assert!(map.contains("\nR 16384 32767 0 49152 rx\n"), "{map}");
-    // The chip reads bank 0 as bank 1.
-    assert!(map_of(image, Some(0)).contains("\nR 16384 32767 - - rx\n"));
+    // A small ROM shows bank 0 there too, and a larger one does not.
+    assert!(map_of(image, Some(0)).contains("\nR 16384 32767 0 0 rx\n"));
+    let map = map_of(cartridge(1, 32), Some(0));
+    assert!(map.contains("\nR 16384 32767 - - rx\n"), "{map}");
+    assert!(map.contains("\nB 0 0 0 16384 ROM bank 0, never at 4000h\n"));
 
     let map = map_of(cartridge(0, 2), None);
     assert!(map.contains("\nR 16384 32767 - 16384 rx\n"), "{map}");
@@ -162,13 +166,105 @@ fn a_mapper_has_the_banks_of_its_register() {
         let cartridge = Cartridge::read(&mut source).unwrap();
         assert_eq!(cartridge.banks(), banks, "{kind:x}");
         let unreachable: Vec<u64> = (0..banks)
-            .filter(|bank| !cartridge.mapper.reaches(*bank))
+            .filter(|bank| !cartridge.reaches(*bank))
             .collect();
         assert_eq!(unreachable, never, "{kind:x}");
         let rest = cartridge.rest().map_or(0, |rest| rest.len);
         assert_eq!(rest, (512 - banks) * BANK as u64, "{kind:x}");
     }
     assert!(!Mapper::Other.switches() && !Mapper::None.switches());
+}
+
+#[test]
+fn a_small_rom_shows_bank_0_in_the_switchable_window() {
+    // The sizes up to which SameBoy 0.16.6 reads bank 0 at 4000h.
+    for (kind, largest) in [(1, 16), (3, 16), (5, 8), (0x11, 64), (0x19, 512)] {
+        for banks in [2, 4, 8, 16, 32, 64, 128, 256, 512] {
+            let image = cartridge(kind, banks);
+            let mut source = Bytes::new(image);
+            let cartridge = Cartridge::read(&mut source).unwrap();
+            let shown = cartridge.window(Some(0)).map(|part| part.start);
+            let expected = (banks <= largest).then_some(0);
+            assert_eq!(shown, expected, "{kind:x} {banks}");
+            assert!(cartridge.reaches(1), "{kind:x} {banks}");
+        }
+    }
+    // One byte more needs another bit of the bank number.
+    let mut image = cartridge(1, 32);
+    for (len, shown) in [(16 * BANK + 1, false), (16 * BANK, true)] {
+        image.truncate(len);
+        let mut source = Bytes::new(image.clone());
+        assert_eq!(Cartridge::read(&mut source).unwrap().reaches(0), shown);
+    }
+}
+
+#[test]
+fn a_header_row_fits_or_says_that_it_is_cut() {
+    const WIDTH: usize = 68;
+    let rows = |image: &[u8], view| {
+        let text = screen(image.to_vec(), view);
+        let rows = text.lines().filter_map(|line| line.strip_prefix("T plain"));
+        let rows = rows.map(|row| row.strip_prefix(' ').unwrap_or(row).to_owned());
+        rows.collect::<Vec<_>>()
+    };
+    // At 80 columns no value of a byte makes a row too long.
+    for value in 0..=255 {
+        let mut image = cartridge(1, 2);
+        image[0x134..0x150].fill(value);
+        for (at, byte) in image[0x100..0x104].iter_mut().enumerate() {
+            *byte = value.wrapping_add(at as u8);
+        }
+        for bank in [None, Some(0), Some(u64::MAX)] {
+            for row in rows(&image, View { bank, ..VIEW }) {
+                assert!(row.is_ascii() && row.len() <= WIDTH, "{row}");
+            }
+        }
+    }
+    let mut image = cartridge(0x19, 512);
+    image[0x100..0x104].fill(0x86);
+    image[0x143] = 0x84;
+    image[0x14b] = 0;
+    image.push(0);
+    let shown = rows(&image, VIEW);
+    for end in [
+        " 86 86 86 86  ADD A,(HL), ADD A,(HL)",
+        " Game Boy Color, unusual value",
+        " ignored, old licensee is not 33",
+        " not checked, larger than 8 MiB",
+    ] {
+        assert!(
+            shown.iter().any(|row| row.ends_with(end)),
+            "{end}: {shown:?}"
+        );
+    }
+    let narrow = rows(
+        &image,
+        View {
+            columns: 60,
+            ..VIEW
+        },
+    );
+    assert_eq!(narrow.len(), shown.len());
+    for (cut, whole) in narrow.iter().zip(&shown) {
+        if whole.len() <= WIDTH - 14 {
+            assert_eq!(cut, whole);
+        } else {
+            assert_eq!(*cut, format!("{}→", &whole[..WIDTH - 15]));
+        }
+    }
+    assert!(narrow.iter().any(|row| row.ends_with('→')));
+    // The bank table has the same sign.
+    let mut panel = Panel::default();
+    let view = View {
+        columns: 40,
+        bank: Some(1),
+        ..VIEW
+    };
+    let table = panel.press(&mut Bytes::new(image), view, Key::Function(6));
+    assert!(
+        table.contains("R 1 selected     1  00004000  16 KiB     sel→\n"),
+        "{table}"
+    );
 }
 
 #[test]
@@ -307,6 +403,7 @@ fn a_hostile_header_and_a_small_screen_stay_in_bounds() {
         }
         image.truncate(0x150 + usize::from(round) * 73);
         let view = View {
+            columns: round % 90,
             rows: round % 40,
             revision: 0,
             bank: Some(u64::from(round) * 3),
@@ -324,7 +421,7 @@ fn a_hostile_header_and_a_small_screen_stay_in_bounds() {
             Key::Escape,
         ] {
             let text = panel.press(&mut source, view, key);
-            assert!(text.is_ascii(), "{text}");
+            assert!(text.replace('→', "").is_ascii(), "{text}");
             assert!(text.lines().all(|line| line.len() < 200), "{text}");
         }
     }

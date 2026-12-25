@@ -66,12 +66,16 @@ None of this blocks Code. The global checksum is the sum of the whole file.
 | Cartridge | Bank at 4000h |
 | --- | --- |
 | ROM only | Bank 1, always |
-| MBC1 | 128 banks. The chip cannot show 0, 20h, 40h and 60h there |
-| MBC2 | 16 banks without 0 |
-| MBC3, MBC30 | 256 banks without 0 |
+| MBC1 | 128 banks. With more than 16 (256 KiB) the chip cannot show 0, 20h, 40h and 60h there |
+| MBC2 | 16 banks. With more than 8 (128 KiB) it cannot show 0 |
+| MBC3, MBC30 | 256 banks. With more than 64 (1 MiB) it cannot show 0 |
 | MBC5 | 512 banks |
 
-The number of banks comes from the size of the file. The bank that a chip cannot show
+The first three chips read a bank number of 0 as 1, but they compare the whole
+register, and a small ROM uses only its lower bits. A program can therefore select
+bank 0 on it with another value, for example 10h on an MBC1 with 256 KiB.
+
+The number of banks comes from the size of the file. A bank that a chip cannot show
 stays in the list with the text `never here`. The map always has bank 0 at 0000h: an
 MBC1 in its second mode can show 20h, 40h or 60h there, which the plugin does not
 model. For MMM01, MBC6, MBC7, HuC1, HuC3, TAMA5 and the Pocket Camera only bank 0 has
