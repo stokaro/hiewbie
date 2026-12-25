@@ -2233,7 +2233,10 @@ checks it at 80×25 and 100×35.
 
 ## DEC-28
 
-**Pending** for [#985](https://github.com/stokaro/hiewbie/issues/985). Load the
+**Approved by the owner on 2026-12-25** for [#985](https://github.com/stokaro/hiewbie/issues/985).
+The owner saw rows of the plugin beside the x86 rows of the same bytes without it,
+and a part of Code of an ELF file. The owner was also told that a digit follows a
+target and Backspace returns, where #985 says Enter and return. Load the
 [`m68k` plugin](../plugins/m68k/README.md), open a raw file with code of a 68000,
 press Ctrl+A in Hex, move to `m68k.m68k`, select the processor with C and the address
 of the first byte with F4, and press Enter twice. An ELF or Mach-O file of the family
