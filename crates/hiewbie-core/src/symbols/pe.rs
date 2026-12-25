@@ -203,7 +203,7 @@ pub(super) fn code_imports<S: ByteSource>(
         if let SymbolTarget::ImportSlot(slot) = symbol.target {
             match slots.entry(slot) {
                 std::collections::btree_map::Entry::Vacant(entry) => {
-                    entry.insert((symbol.name != UNREADABLE_IMPORT).then_some(symbol));
+                    entry.insert((!symbol.label).then_some(symbol));
                 }
                 std::collections::btree_map::Entry::Occupied(mut entry) => {
                     entry.insert(None);
@@ -598,7 +598,9 @@ fn push_export<S: ByteSource>(
     reader.push(
         table,
         Symbol {
+            // The ordinal is how a program and Decode name such an export.
             name: export_name.unwrap_or_else(|| format!("#{ordinal}")),
+            label: false,
             kind: SymbolKind::Export,
             library: exports.library.clone(),
             ordinal: Some(ordinal),
@@ -938,6 +940,7 @@ fn parse_thunks<S: ByteSource>(
         reader.push(
             table,
             Symbol {
+                label: import_name == UNREADABLE_IMPORT,
                 name: import_name,
                 kind: SymbolKind::Import,
                 library: Some(library.to_owned()),

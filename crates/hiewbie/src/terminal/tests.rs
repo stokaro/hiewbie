@@ -2410,7 +2410,7 @@ fn modes_share_cursor_and_read_only_cannot_begin_editing() {
     assert_eq!(bytes(&mut read_only), b"ABC");
     read_only.recovery_on_open = true;
     key(&mut read_only, KeyCode::F(3));
-    assert!(screen(&mut read_only, 80, 25).contains(RECOVERY_EDIT_NOTICE));
+    assert_eq!(read_only.review_requested, Some(unfinished::Attempt::Edit));
     assert!(!read_only.editor.is_editing());
     assert_eq!(bytes(&mut read_only), b"ABC");
 }
@@ -3310,7 +3310,7 @@ fn clipboard_routes_text_only_to_the_active_field_and_preserves_pending_input() 
     assert!(!ui.clipboard_key(paste, no_read));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.clipboard_key(paste, |limit| {
-        assert_eq!(limit, PROMPT_LIMIT);
+        assert_eq!(limit, GOTO_LIMIT);
         Ok("\x1b[21~\r3".into())
     }));
     assert!(matches!(&ui.dialog, Some(Dialog::Input(input))
@@ -3885,6 +3885,9 @@ fn goto_dialog_validates_and_preserves_context_on_error() {
     key(&mut ui, KeyCode::Enter);
     assert!(screen(&mut ui, 80, 25).contains("Jump out of file"));
     assert_eq!(ui.editor.cursor(), FileOffset::new(36));
+    // The first key closes the window, and Esc then leaves the field.
+    assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
+    assert!(ui.dialog.is_some());
     assert_eq!(key(&mut ui, KeyCode::Esc), UiAction::Continue);
     assert!(ui.dialog.is_none());
 }
@@ -15228,6 +15231,8 @@ fn pe_section_goto_keeps_the_viewport_on_rejection() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert!(screen(&mut ui, 80, 25).contains("outside a backed PE section"));
     key(&mut ui, KeyCode::Esc);
+    assert!(ui.has_input_caret());
+    key(&mut ui, KeyCode::Esc);
     assert_eq!(screen(&mut ui, 80, 25), start);
 
     key(&mut ui, KeyCode::F(5));
@@ -15255,7 +15260,7 @@ fn pe_section_goto_keeps_the_viewport_on_rejection() {
     assert_eq!(ui.editor.cursor().get(), 0x220);
     assert!(screen(&mut ui, 80, 25).contains("zero-fill memory"));
     key(&mut ui, KeyCode::Esc);
-    key(&mut ui, KeyCode::F(5));
+    key(&mut ui, KeyCode::PageUp);
     type_text(&mut ui, ".402010");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0x410);
@@ -18831,3 +18836,5 @@ fn home_and_end_in_code_stay_on_the_screen() {
         assert_unchanged(&mut app, &fixture);
     }
 }
+#[path = "unfinished_tests.rs"]
+mod unfinished_tests;

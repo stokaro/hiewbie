@@ -506,8 +506,17 @@ ordered source and target ranges. Larger lists retain the full replacement
 extent. The reader limits the record to 64 KiB and validates version, phase,
 identity, generated filename, and range coordinates before examining the bytes.
 
-On reopen, the terminal reports the record and requires a review before
-starting another edit. `hiewbie --recovery FILE` checks the persisted state.
+On reopen, the terminal reports the record. The first command that changes
+bytes asks what to do with the edit in it, and shows its changes. To go on,
+the editor reads the recorded ranges, checks the complete staged file or the
+checkpoint against its digest, and stages the same changes in memory. A
+refused save can take its exchange back, which moves only the change time of
+the original. Then every byte outside the ranges is compared as well. The
+pre-save journal takes the changes over before the record is removed. A save
+in place that stopped halfway first gets its original bytes back. A record
+that cannot be read is renamed, never deleted.
+
+`hiewbie --recovery FILE` checks the persisted state.
 A verified original revision and stage mean replacement did not reach the
 source path. A source entry with the staged identity and digest verifies that
 the replacement completed. A changed or missing source with intact staged

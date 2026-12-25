@@ -603,6 +603,24 @@ impl Record {
         Ok(ranges)
     }
 
+    /// The changes as offset, removed length and new bytes.
+    pub(super) fn changes(&self) -> Vec<(u64, u64, Vec<u8>)> {
+        self.changes
+            .iter()
+            .map(|change| {
+                let length = change.original.len() as u64;
+                (change.offset, length, change.intended.clone())
+            })
+            .collect()
+    }
+
+    pub(super) fn originals(&self) -> Vec<(u64, Vec<u8>)> {
+        self.changes
+            .iter()
+            .map(|change| (change.offset, change.original.clone()))
+            .collect()
+    }
+
     /// Every byte of a changed range has to be the original or the intended
     /// one. Another program wrote anything else.
     fn placed(&self, file: &mut File) -> io::Result<RecoveryState> {

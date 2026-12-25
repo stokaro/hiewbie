@@ -159,6 +159,15 @@ pub fn result_entry(entry: &str, last: u64, digits: usize) -> String {
     result
 }
 
+/// Whether `text` has only characters of an address: digits, signs, suffixes and
+/// the marks of a mapped, segmented or relative one. `$` is the last result in
+/// such a Goto entry and a character in any other, which is a name.
+#[must_use]
+pub fn is_address_text(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_ascii_hexdigit() || "hHtT.:+-%$` ".contains(c))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Arithmetic {
     Wrapping,

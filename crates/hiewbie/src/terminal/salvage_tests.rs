@@ -243,7 +243,7 @@ fn only_replacing_the_original_retires_a_complete_draft_after_spill_damage() {
             assert_eq!(std::fs::read(&path).unwrap(), recovered());
         } else {
             assert_eq!(std::fs::read(&copy).unwrap(), recovered());
-            assert!(screen(&mut reopened, 80, 25).contains("Recover pending edits"));
+            assert!(screen(&mut reopened, 80, 25).contains("An earlier edit of this file"));
             review(&mut reopened, KeyCode::Char('Y'));
             // The journal still includes all 27 bytes missing in the copy.
             assert_eq!(logical(&mut reopened), complete());

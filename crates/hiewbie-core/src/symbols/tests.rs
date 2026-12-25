@@ -96,6 +96,7 @@ fn symbol_records_and_notes_are_bounded_without_inventing_targets() {
     let mut table = SymbolTable::new(&image);
     let mut symbol = Symbol {
         name: "name".into(),
+        label: false,
         kind: SymbolKind::Defined,
         library: None,
         ordinal: None,

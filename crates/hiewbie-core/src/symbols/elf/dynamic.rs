@@ -442,6 +442,7 @@ pub(super) fn parse<S: ByteSource>(
             result,
             Symbol {
                 name: symbol_name,
+                label: false,
                 kind,
                 library: None,
                 ordinal: None,

@@ -5,8 +5,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use hiewbie::file::{FileSource, PendingJournal};
-use hiewbie_core::DocumentRevision;
+use hiewbie_core::{Document, DocumentRevision};
 
+use super::unfinished::{ChangeList, Review, is_same_edit};
 use super::{SaveDisplay, Ui};
 
 #[derive(Debug, Eq, PartialEq)]
@@ -54,17 +55,35 @@ impl Ui<FileSource> {
 
     /// Look for the draft of an earlier visit before the first screen.
     pub(super) fn open_pending(&mut self) {
+        self.offer_draft(None);
+    }
+
+    /// Offer the draft, unless it is the edit in `erased`, which the user
+    /// has just answered for.
+    pub(super) fn offer_draft(&mut self, erased: Option<&mut Document<FileSource>>) {
         let Some(session) = self.pending_journal.as_mut() else {
             return;
         };
         if !matches!(session.phase, Phase::Opening) {
             return;
         }
-        match session.journal.inspect(self.editor.document().source()) {
-            Ok(Some(len)) => {
+        let source = self.editor.document().source();
+        match session.journal.inspect(source) {
+            Ok(Some(_)) => {
+                let mut draft = session.journal.preview(source.path()).ok().flatten();
+                if let (Some(draft), Some(erased)) = (&mut draft, erased)
+                    && is_same_edit(draft.document_mut(), erased)
+                    && session.journal.discard_offered(source).is_ok()
+                {
+                    session.phase = Phase::Active;
+                    return;
+                }
                 session.phase = Phase::Waiting;
+                let changes =
+                    draft.and_then(|mut draft| ChangeList::read(draft.document_mut(), &[]).ok());
+                let review = Review::draft(changes, session.journal.files());
                 self.cancel_macro();
-                self.save_display = Some(SaveDisplay::Pending { len, shown: false });
+                self.save_display = Some(SaveDisplay::Unfinished(Box::new(review)));
             }
             Ok(None) => session.phase = Phase::Active,
             Err(error) => {
@@ -72,6 +91,29 @@ impl Ui<FileSource> {
                 self.notice(format!("{error}. Draft recovery disabled for this visit"));
             }
         }
+    }
+
+    /// Take over the draft when the changes of a save are open again. A draft
+    /// of other changes stays, with a message, and this visit keeps none.
+    pub(super) fn replace_draft(&mut self) -> Option<&'static str> {
+        let session = self.pending_journal.as_mut()?;
+        let document = self.editor.document_mut();
+        let settled = match session.journal.inspect(document.source()) {
+            Ok(None) => true,
+            Ok(Some(_)) => {
+                let path = document.source().path().to_path_buf();
+                let draft = session.journal.preview(&path).ok().flatten();
+                draft.is_some_and(|mut draft| is_same_edit(draft.document_mut(), document))
+                    && session.journal.discard_offered(document.source()).is_ok()
+            }
+            Err(_) => false,
+        };
+        if settled {
+            session.phase = Phase::Active;
+            return None;
+        }
+        self.pending_journal = None;
+        Some("Earlier edit is open again. Another draft is kept; this visit has no crash recovery")
     }
 
     /// Whether the journal misses a change of the document.

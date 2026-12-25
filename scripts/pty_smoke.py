@@ -1335,6 +1335,7 @@ def settings_profiles(binary: Path, directory: Path) -> None:
             if theme != "classic" and b"READONLY" not in session.output:
                 session.fail("the accessible title did not identify read-only access")
             session.send(F5 + b"FFFF\r", "Reject the same invalid offset", expect_output=b"Jump out of file")
+            session.send(ESC, "Close the message and keep the entry")
             session.send(ESC, "Cancel the failed prompt")
             session.send(F10, "Exit the read-only editor", expect_exit=True)
             session.finish()
@@ -2760,11 +2761,20 @@ def recover_interrupted_save(binary: Path, directory: Path) -> None:
     with PtySession(binary, source, "startup recognizes the interrupted save") as session:
         # The first quiet startup frame may still be Analyze.
         session.wait_for_screen(
-            "Save recovery record found", "restart did not report the recovery record"
+            "An earlier edit was not saved", "restart did not report the earlier edit"
         )
-        session.send(F3, "Refuse editing the unresolved source", expect_output=b"reopen.")
+        session.send(F4 + F2, "Select Hex")
+        session.send(F3, "Ask before editing the unresolved source")
+        session.wait_for_screen("1 byte inserted at 00000002", "the question does not show the edit")
+        session.send(F1, "Show the files of the earlier edit")
+        session.wait_for_screen(stage.name, "Help does not name the unfinished copy")
+        session.send(ESC, "Return to the question")
+        session.wait_for_screen("(Y)es, (N)o or (C)ancel ?", "missing question after Help")
+        session.send(ESC, "Keep the earlier edit and do not edit")
         session.send(ESC, "Leave the source unchanged", expect_exit=True)
         session.finish()
+    if not journal.exists() or not stage.exists():
+        raise SmokeFailure("cancel removed the files of the earlier edit")
 
     recovery_command("--recover-copy", source.name, message=b"separate recovery output", succeeds=False)
     recovery_command("--recover-copy", output.name, message=b"Recovery copy published")
@@ -2775,6 +2785,27 @@ def recover_interrupted_save(binary: Path, directory: Path) -> None:
     recovery_command("--clear-recovery", message=b"Recovery record cleared")
     if journal.exists() or stage.exists():
         raise SmokeFailure("clearing recovery left the checkpoint or partial stage")
+
+    # The same files can be answered for in the editor.
+    for answer in (b"n", b"y"):
+        journal.write_bytes(record)
+        with PtySession(binary, source, "settle the interrupted save in the editor") as session:
+            session.wait_for_screen("An earlier edit was not saved", "missing earlier edit")
+            session.send(F4 + F2, "Select Hex")
+            session.send(F3, "Ask before editing")
+            session.wait_for_screen("1 byte inserted at 00000002", "the question does not show the edit")
+            session.send(answer, "Answer the question")
+            session.wait_for_screen(
+                "41 42 58 43-44" if answer == b"y" else "41 42 43 44-00",
+                "the answer opened other bytes",
+            )
+            if journal.exists():
+                session.fail("the settled record is still there")
+            session.send(ESC, "Discard the edit")
+            session.send(ESC, "Leave the source unchanged", expect_exit=True)
+            session.finish()
+        if file_digest(source) != expected_digest(prefix):
+            raise SmokeFailure("settling the earlier edit changed the source")
 
     with PtySession(binary, output, "adopt the recovered file as a new source") as session:
         session.send(F4 + F2 + F5 + b"2\r", "Go to the recovered inserted byte")
@@ -8604,7 +8635,7 @@ def prompt_fields(binary: Path, directory: Path) -> None:
         session.send(b"\x1bOP", "Open field Help", expect_output=b"[StringEdit]")
         session.send(ESC, "Return to the same draft")
         session.send(paste(b"\r\x1b[21~"), "Reject control bytes in the Goto field", expect_output=b"control")
-        session.send(paste(b"1" * 65), "Reject an oversized Goto paste", expect_output=b"exceeds")
+        session.send(paste(b"1" * 4099), "Reject an oversized Goto paste", expect_output=b"exceeds")
         session.send(b"\x1bp", "Capture the unchanged draft and caret row")
         session.send(b"field.txt\r", "Export the Goto field", commit_path=completed)
         if not completed.read_bytes().startswith(b"12A"):
@@ -9762,7 +9793,7 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
         with visit("typeahead before recovery", "--kbd-flush", "off", startup_input=early) as session:
             if not session.keyboard_query_answered:
                 session.fail("the terminal did not receive the startup query")
-            session.wait_for_screen("Recover pending edits", "queued input answered the recovery question")
+            session.wait_for_screen("An earlier edit of this file was not saved", "queued input answered the recovery question")
             session.expect_file(original, mtime_ns=stamp)
             session.send(ESC, "Keep the pending edit")
             session.send(F10, "Exit after a fresh Esc", expect_exit=True)
@@ -9771,18 +9802,18 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
         if {item.name: item.read_bytes() for item in records.iterdir()} != before:
             raise SmokeFailure("queued input changed the draft")
     with visit("skip the draft") as session:
-        session.wait_for_screen("Recover pending edits", "missing recovery prompt")
+        session.wait_for_screen("An earlier edit of this file was not saved", "missing recovery prompt")
         session.resize(22, 4)
         session.send(b"n", "No discard while the question is hidden", require_output=False)
         session.resize(WIDTH, HEIGHT)
-        session.wait_for_screen("N deletes the draft", "missing review after resize")
+        session.wait_for_screen("the earlier edit is erased", "missing review after resize")
         session.send(ESC, "Keep the draft for later")
         session.send(F3 + b"FE" + ESC, "Discard an unrelated edit in this visit")
         session.send(F10, "Exit after skipping", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=stamp)
     with visit("discard a recovered edit") as session:
-        session.wait_for_screen("Recovered length: 5 bytes", "missing draft length")
+        session.wait_for_screen("length 4 \u2192 5h", "missing draft length")
         session.send(b"y", "Open the saved draft as pending Hex bytes")
         session.wait_for_screen("58 71 42 43-44", "wrong restored bytes")
         session.expect_file(original, mtime_ns=stamp)
@@ -9794,7 +9825,7 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
 
     kill_before_save()
     with visit("decline crash recovery") as session:
-        session.wait_for_screen("N deletes the draft", "missing explicit discard")
+        session.wait_for_screen("the earlier edit is erased", "missing explicit discard")
         session.send(b"n", "Delete only the draft")
         session.send(F10, "Exit after discard", expect_exit=True)
         session.finish()
@@ -9812,7 +9843,7 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
 
     kill_before_save()
     with visit("save a recovered edit") as session:
-        session.wait_for_screen("Recover pending edits", "missing prompt after second kill")
+        session.wait_for_screen("An earlier edit of this file was not saved", "missing prompt after second kill")
         session.send(b"Y", "Recover the exact changed layout")
         session.wait_for_screen("58 71 42 43-44", "recovered layout differs")
         session.expect_file(original, mtime_ns=stamp)
@@ -9842,13 +9873,13 @@ def pending_edits_after_kill(binary: Path, directory: Path) -> None:
     other = directory / "other.bin"
     other.write_bytes(b"XX")
     with visit("recover an appended word", additional_files=(other.name,)) as session:
-        session.wait_for_screen("Recover pending edits", "missing append recovery offer")
+        session.wait_for_screen("An earlier edit of this file was not saved", "missing append recovery offer")
         session.send(ESC, "Keep the draft for the next visit")
         session.send(words, "Select Unicode OEM on the unchanged file")
         session.wait_for_screen("7158 4342 0044", "the source word changed before recovery")
         session.open_file(b"\x1b[24;5~", "Visit the second file", "other.bin")
         session.send(b"\x1b[23;5~", "Return to the first file through History")
-        session.wait_for_screen("Recover pending edits", "missing return offer")
+        session.wait_for_screen("An earlier edit of this file was not saved", "missing return offer")
         session.send(b"Y", "Recover the overwritten byte and the new word")
         session.wait_for_screen("7158 4342 0058 0059", "recovered word bytes differ")
         session.send(b"\t" + END + BACKSPACE, "Retract only the appended word and alignment")
@@ -11229,6 +11260,7 @@ def pe_section_goto(binary: Path, directory: Path, *, record: bool) -> list[list
         session.send(F5 + b"..20\r", "A header byte supplies no current PE section")
         if b"outside a backed PE section" not in session.output:
             session.fail("Goto did not report the missing current section")
+        session.send(ESC, "Close the message and keep the entry")
         session.send(ESC, "Cancel the rejected jump without moving")
         session.send(F5 + b"201\r", "Select an existing .text byte by file offset")
         session.send(F5 + b"..20\r", "Use a current-section offset to reach file offset 220")
@@ -11239,6 +11271,7 @@ def pe_section_goto(binary: Path, directory: Path, *, record: bool) -> list[list
         session.send(F5 + b"..200\r", "Reject the section's first zero-fill address")
         if b"zero-fill memory" not in session.output:
             session.fail("Goto did not report the unbacked destination")
+        session.send(ESC, "Close the message and keep the entry")
         session.send(ESC, "Close the rejected Goto")
         session.send(F5 + b".140001020\r", "The full mapped address reaches the same file byte")
         session.send(ESC, "Exit the read-only view", expect_exit=True)
@@ -11301,7 +11334,8 @@ def pe_alignment_goto(binary: Path, directory: Path) -> None:
                 viewport = expect_offset(offset)
                 session.send(F5 + target + b"\r", "Reject the unbacked coordinate", expect_output=diagnostic)
                 expect_offset(offset)
-                session.send(ESC, "Dismiss the failed Goto")
+                session.send(ESC, "Close the message and keep the entry")
+                session.send(ESC, "Leave the field")
                 if expect_offset(offset) != viewport:
                     session.fail("rejected Goto changed the visible byte rows")
             session.send(F10, "Exit without changing the PE fixture", expect_exit=True)

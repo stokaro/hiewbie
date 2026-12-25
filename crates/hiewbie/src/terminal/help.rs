@@ -21,6 +21,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(save) = &mut self.save_display {
             return match save {
                 super::SaveDisplay::CopyPath(prompt) => prompt.help.as_mut(),
+                super::SaveDisplay::Unfinished(review) => review.help.as_mut(),
                 _ => None,
             };
         }
@@ -174,6 +175,7 @@ pub(super) enum HelpTopic {
     ScreenReplace,
     Calculator,
     MacroList,
+    UnfinishedEdit,
     MacroSteps,
 }
 
@@ -281,6 +283,7 @@ impl HelpTopic {
             Self::ScreenReplace => "[Replace screen file]",
             Self::Calculator => "[Calculator]",
             Self::MacroList => "[Macro list]",
+            Self::UnfinishedEdit => "[Earlier edit]",
             Self::MacroSteps => "[Macro steps]",
         }
     }
@@ -428,6 +431,7 @@ impl HelpTopic {
             Self::ScreenReplace => [SCREEN_REPLACE, &[], &[]],
             Self::Calculator => [CALCULATOR_HELP, &[], &[]],
             Self::MacroList => [MACRO_LIST, &[], &[]],
+            Self::UnfinishedEdit => [UNFINISHED_EDIT, &[], &[]],
             Self::MacroSteps => [MACRO_STEPS, &[], &[]],
         }
     }
@@ -1959,10 +1963,7 @@ const GOTO_INPUT: &[Entry] = &[
         "50%",
         "Go to this share of the file. + and - count from the cursor",
     ),
-    key(
-        "Name",
-        "Go to a name of the file or your own. Quote \"Add\"",
-    ),
+    key("Name", "Go to a name. Quote one like \"Add\" or \"$LN3\""),
     key("Escape", "Keep the current position"),
 ];
 
@@ -2107,6 +2108,15 @@ const MACRO_LIST: &[Entry] = &[
     key("Ctrl-.", "Start or stop recording into slot 0"),
     key("I", "Show and reorder the commands of the slot"),
     key("Escape", "Return to the editor"),
+];
+
+const UNFINISHED_EDIT: &[Entry] = &[
+    key("Y", "Go on with the changes; F9 saves them"),
+    key("N", "Start over; the earlier edit is erased"),
+    key("C / Escape", "Do not edit; the earlier edit is kept"),
+    key("Up / Down", "Scroll the changes by a row"),
+    key("Page Up / Down", "Scroll the changes by a page"),
+    key("Home / End", "Show the first or last changes"),
 ];
 
 const MACRO_STEPS: &[Entry] = &[

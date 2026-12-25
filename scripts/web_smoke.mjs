@@ -11605,6 +11605,48 @@ try {
     assert.deepEqual(await readFile(mixedArmFixture), mixedArmElfBytes);
     console.log("PASS: Chromium reported mixed ARM ELF reference profiles and excluded marked data.");
 
+    // The same image with global functions, whose names Goto takes whole.
+    const gotoNames = ["_OBJC_CLASS_$_Foo", `_ZNK10__cxxabiv1${"x".repeat(90)}`, "Zażółć"];
+    const gotoNameTable = Buffer.from(`\0${gotoNames.join("\0")}\0`);
+    const namedElfBytes = Buffer.concat([mixedArmElfBytes, gotoNameTable]);
+    namedElfBytes.writeUInt32LE(1, 0x200 + 2 * 40 + 28); // The first global symbol.
+    namedElfBytes.writeUInt32LE(mixedArmElfBytes.length, 0x200 + 3 * 40 + 16);
+    namedElfBytes.writeUInt32LE(gotoNameTable.length, 0x200 + 3 * 40 + 20);
+    for (const [index, name] of gotoNames.entries()) {
+        const at = 0x140 + index * 16;
+        namedElfBytes.writeUInt32LE(gotoNameTable.indexOf(`\0${name}\0`) + 1, at);
+        namedElfBytes[at + 12] = 0x12;
+    }
+    const namedElfFixture = join(directory, "goto-names.elf");
+    await writeFile(namedElfFixture, namedElfBytes);
+    await selectFile("#file", namedElfFixture);
+    await poll("the ELF fixture with long names", async () => (await text("#filename")) === "goto-names.elf");
+    await mode("Hex");
+    for (const [index, name] of gotoNames.entries()) {
+        for (const entry of [name, `"${name}"`]) {
+            for (const typed of [true, false]) {
+                await goto("0");
+                await openGoto();
+                if (typed) {
+                    assert.equal(await typeEntry(entry), entry);
+                } else {
+                    await selectDialogText(0, 0, (await dialogEntry()).length);
+                    const [value, , , , , alert] = await pasteActiveDialogText(entry);
+                    assert.deepEqual([value, alert], [entry, ""]);
+                }
+                await clickFormButton("Enter");
+                await waitPosition((0x100 + 8 * index).toString(16).toUpperCase().padStart(16, "0"));
+                await poll("closed Goto by name", () => evaluate('document.querySelector("#popup").hidden'));
+            }
+        }
+    }
+    await openGoto();
+    await selectDialogText(0, 0, (await dialogEntry()).length);
+    assert.equal((await pasteActiveDialogText("x".repeat(4099)))[5], "Paste exceeds the field limit");
+    assert.equal((await pasteActiveDialogText("La\u001bst"))[5], "Paste contains control characters");
+    await dismissPanels();
+    console.log("PASS: Chromium went to names with $, over 64 bytes and outside ASCII, typed and pasted.");
+
     const mappedA64ElfBytes = Buffer.alloc(0x340);
     const a64Symbols = Buffer.from("\0$x\0$d.literal\0$x.resume\0");
     const a64Base = 0x10000;

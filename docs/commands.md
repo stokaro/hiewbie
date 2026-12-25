@@ -648,24 +648,51 @@ prevents replacement has a separate save restriction and can use Save Copy As.
 
 ### Recovering unsaved edits
 
-When a previous process stopped before a save, the next writable visit
-to the same file can show **Recover pending edits**. Hiewbie checks the
-file revision and the private draft before asking. Resize to at least
-54×10 for the full question. Press Y or N while the question is visible.
-Keys queued before it appeared cannot answer it. No choice in this
-window writes the file.
+An edit that never reached the file is offered again, with its changes
+([H05-04](ux-deviations.md#h05-04)). There are two kinds:
+
+- A process that stopped before a save leaves a private draft. The question
+  comes when the file is opened.
+- A save that was interrupted or refused leaves its files beside the
+  document. The file opens for reading, and the message line says
+  `An earlier edit was not saved. F3 shows it`. The question comes with F3 or
+  another command that changes bytes. After an F9 that could not finish, it
+  comes at once and starts with the reason.
+
+The window lists the changed rows in Hex: `was` is the file before the edit,
+`now` is the file after it. The arrows, PgUp, PgDn, Home, End and the mouse
+wheel scroll a longer list. No answer writes the edit to the file.
+
+![A red window lists four changed places of program.exe, each with the old and the new bytes, and asks Yes, No or Cancel](assets/unfinished-edit.png)
 
 | Key | Result |
 | --- | --- |
-| Y | Open the draft in Hex edit mode. Ctrl+Z undoes the entire recovered change and Ctrl+Y reapplies it. F9 saves. Esc in edit mode discards. |
-| N | Delete the draft and view the unchanged file. |
-| Esc | Keep the draft for later and disable journaling for this visit. |
+| Y | Open the same changes in Hex edit. Ctrl+Z undoes all of them and Ctrl+Y brings them back. F9 saves. Esc discards. |
+| N | Erase the earlier edit. After F3, a new edit of the unchanged file starts. |
+| C, Esc | Do not edit. The earlier edit is kept. After a draft, this visit has no crash recovery. |
+| F1 | Show the folder and the names of the files, and how to see them. |
 
-The [journal setting](settings.md#pending-edits-on-disk) controls whether
-the native editor retains pending bytes between processes. A damaged,
-busy or mismatched journal is left alone. Its diagnostic explains why
-recovery is unavailable. An interrupted F9 with a save record follows
-the existing read-only save recovery path first.
+![Help of the window: the folder, two file names, and how to see them in a terminal and in Finder](assets/unfinished-edit-help.png)
+
+The answers count only while the complete question is visible. Keys queued
+before it appeared cannot answer it. The question needs 54 columns and
+usually 13 rows; a smaller screen asks for a larger one.
+
+- If the save stopped while it wrote into the file, Y and N first put the old
+  bytes back.
+- If another program changed the file after the edit, there is no Y. N erases
+  the edit. `hiewbie --recover-copy OUTPUT FILE` can write the edited file to
+  a new name when the save had staged a complete copy.
+- If the save reached the file and only its record is left, F3 removes the
+  record and starts the edit.
+- If the record cannot be read, N renames it to `.hiewbie-unreadable-*.json`.
+  It can hold the only copy of the old bytes, so it is not deleted.
+- An edit of more than 1 MiB is not opened here. The window shows the
+  `--recover-copy` command.
+
+With `--read-only` there is no question. The [journal setting](settings.md#pending-edits-on-disk)
+controls whether the native editor keeps drafts. A damaged, busy or
+mismatched draft is left alone, and a message says why.
 
 The draft restores bytes and the boundaries of complete characters typed
 at Hex EOF. The display table comes from the current visit. To resume with
@@ -759,7 +786,8 @@ Changes beyond that draft are lost. Leftover
 `.hiewbie-save-*` and `.hiewbie-checkpoint-*` files are not recovery records
 and can be deleted when no save is running.
 
-After an interrupted F9 save, `hiewbie --recovery FILE` verifies the recovery
+After an interrupted F9 save, F3 [offers the edit again](#recovering-unsaved-edits).
+On the command line, `hiewbie --recovery FILE` verifies the recovery
 record and reports what reached the source path. During staging, an early edit
 checkpoint can reconstruct the intended output when its unchanged source
 ranges are still available from the verified original revision. Once complete
@@ -1138,13 +1166,18 @@ that is stale for another reason, leads nowhere, and a name of the file with
 the same text comes in its place. During an edit a name leads to the byte that
 it was given to, also after bytes were inserted before it. The name must be complete, and upper and lower case differ.
 Input that can be an address is an address. Put a name such as `Add` in double
-quotes to keep it a name: `"Add"`. The first name read in a large file takes
+quotes to keep it a name: `"Add"`. A `$` enters the
+[last Calculator result](#calculator) only while the entry has nothing but
+characters of an address. In `_OBJC_CLASS_$_Foo` it is a part of the name, and a
+name that starts like an address needs the quotes: `"$LN3"`. A name can have up to
+4,096 bytes in any script, typed or pasted. The first name read in a large file takes
 longer, because hiewbie reads the symbol tables then. In Decode the named
 instruction becomes the first row.
 
 An entry that leads nowhere opens HIEW's red window: `Jump out of file` for an
 offset, and `Offset is out of file` with the reason for an address. Any key closes
-it together with the field. The next F5 shows the entry again. In a file without
+it. The field stays open with the entry, so that you can correct it, and Esc then
+leaves Goto ([H01-06](ux-deviations.md#h01-06)). In a file without
 addresses a dotted number is a file offset.
 
 <a id="file-text"></a>
@@ -1681,7 +1714,7 @@ save that high digit with the original low digit.
 
 | Prompt | History and input | Reference evidence and scope |
 | --- | --- | --- |
-| Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |
+| Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes, and in Goto a name of up to 4,096 bytes in any script. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |
 | Search | History records accepted queries with their text, hex, or translation-table representation. Tab converts the one query and maps the caret to the corresponding byte position. Hex paste accepts digits and spaces. Text paste follows the active encoding and case map. Mapped entries require a compatible translation table. | [H10 Search](reference/hiew-8.63.md#differential-scenario-inventory) covers paired fields, Tab, insertion, and trim. |
 | Calculator | History records successful expressions, without reevaluating on recall. Ctrl+E still evaluates with overflow checks. Paste accepts up to 512 ASCII bytes. | [Windows Calculator](reference/hiew-8.63.md#calculator) covers clearing, insertion, retained results, and Help. |
 | Files mask | F10 opens the current mask. History records accepted masks. Paste accepts up to 40 ASCII bytes. | [Windows Files](reference/hiew-8.63.md#file-listing) covers F10, the initial field, and applying a mask. |
@@ -1789,7 +1822,8 @@ In the address entries of Goto, `$` enters the last Calculator result as 16
 hexadecimal digits, as in HIEW 8.63. It replaces what was typed. A `+`, a `-`
 or a dot at the start stays, so `+$` moves forward by the result and `.$` goes
 to it as a mapped address. The result is 0 before the first calculation, and an
-error keeps the last good one. Enter then goes to the entered address by the
+error keeps the last good one. In a [name](#goto-name) `$` is an ordinary
+character. Enter then goes to the entered address by the
 ordinary raw, Base or mapped rules. `$` works the same in the Goto of Strings
 and in the Base window, where the result has eight digits. A number in these
 entries may end with `h`.

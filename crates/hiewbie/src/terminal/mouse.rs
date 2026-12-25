@@ -10,7 +10,7 @@ use ratatui::crossterm::event::{
 use ratatui::layout::{Position, Rect};
 
 use super::render::FunctionSlots;
-use super::{Command, Dialog, EntryColumn, ModeChoice, Ui, UiAction};
+use super::{Command, Dialog, EntryColumn, ModeChoice, SaveDisplay, Ui, UiAction};
 
 #[derive(Default)]
 pub(super) struct MouseMap {
@@ -363,6 +363,12 @@ impl<S: ByteSource> Ui<S> {
             self.mouse_map.block_clicks.dragged_to = None;
         }
         let position = Position::new(event.column, event.row);
+        if self.screen_export.is_none()
+            && matches!(self.save_display, Some(SaveDisplay::Unfinished(_)))
+        {
+            self.mouse_map.reset_gestures();
+            return self.unfinished_mouse(event, now);
+        }
         if self.screen_export.is_some()
             || self.save_display.is_some()
             || self.reopen_required
@@ -564,6 +570,24 @@ impl<S: ByteSource> Ui<S> {
         if let Some(help) = self.active_help() {
             help.clear_pointer();
         }
+    }
+
+    /// The close box and the wheel of the question about an earlier edit.
+    fn unfinished_mouse(&mut self, event: MouseEvent, now: std::time::Instant) -> Option<UiAction> {
+        let code = if let Some(help) = self.active_help() {
+            if !help.mouse(event, now)? {
+                return Some(UiAction::Continue);
+            }
+            KeyCode::Esc
+        } else {
+            match self.shortcut_pointer.gesture(event, now)? {
+                ListGesture::Close => KeyCode::Esc,
+                ListGesture::Scroll(true) => KeyCode::Down,
+                ListGesture::Scroll(false) => KeyCode::Up,
+                ListGesture::Select(_) | ListGesture::Activate(_) => return None,
+            }
+        };
+        Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)))
     }
 
     fn dialog_mouse(&mut self, event: MouseEvent, now: std::time::Instant) -> Option<UiAction> {

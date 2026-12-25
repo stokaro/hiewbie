@@ -337,6 +337,7 @@ pub(super) fn dependency<S: ByteSource>(
         output,
         Symbol {
             name,
+            label: false,
             kind: SymbolKind::Dependency,
             library: None,
             ordinal: None,

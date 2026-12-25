@@ -126,9 +126,15 @@ mod coff_objects;
 #[path = "../../../tests/fixtures/isa_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod isa_images;
+#[path = "../../../tests/fixtures/macho_dyld.rs"]
+mod macho_dyld;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/macho_images.rs"]
 mod macho_fixtures;
+#[cfg(test)]
+#[path = "../../../tests/fixtures/netware_images.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod netware_images;
 #[cfg(test)]
 #[path = "../../../tests/fixtures/object_images.rs"]
 mod object_images;

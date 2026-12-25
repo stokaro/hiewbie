@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::formats::StructureKind;
+use crate::formats::{BinaryFormat, StructureKind};
 use crate::symbols::SymbolKind;
 use crate::{ByteSource, Editor, FileOffset};
 
@@ -35,7 +35,7 @@ pub struct FileName {
 
 impl<S: ByteSource> Editor<S> {
     /// Give each name in the tables of the file to `visit`, with its place and
-    /// the index of its symbol.
+    /// the index of its symbol. A label of a record without a name is no name.
     pub(super) fn visit_file_names(
         &mut self,
         mut visit: impl FnMut(FileOffset, Option<usize>, FileNameKind, &str),
@@ -45,7 +45,11 @@ impl<S: ByteSource> Editor<S> {
             return;
         };
         // NE, LE and LX keep each name of an ordinal as a record.
-        for record in &image.records {
+        let ordinals = matches!(
+            image.format,
+            BinaryFormat::Ne | BinaryFormat::Le | BinaryFormat::Lx
+        );
+        for record in image.records.iter().filter(|_| ordinals) {
             if record.kind == StructureKind::Name
                 && let Some(target) = record.target
                 && let Some((_, name)) = record.name.split_once(' ')
@@ -60,7 +64,8 @@ impl<S: ByteSource> Editor<S> {
                 SymbolKind::Defined => FileNameKind::Symbol,
                 _ => FileNameKind::Import,
             };
-            if !symbol.name.is_empty()
+            if !symbol.label
+                && !symbol.name.is_empty()
                 && let Ok(offset) = symbol.target.file_offset(image)
             {
                 visit(offset, Some(index), kind, &symbol.name);
@@ -106,8 +111,8 @@ mod tests {
     use crate::annotations::{AnnotationDomain, AnnotationText, AnnotationValue, TextAnnotation};
     use crate::object_images::{Object, Section, Symbol, linked_object};
     use crate::{
-        Command, Document, Editor, FileNameKind, FileOffset, MemorySource, ViewMode,
-        symbol_fixtures,
+        Command, Document, Editor, FileNameKind, FileOffset, MemorySource, NO_SUCH_NAME, ViewMode,
+        macho_dyld, netware_images, symbol_fixtures,
     };
 
     /// An object file with the function `helper` at 41h.
@@ -199,5 +204,48 @@ mod tests {
                 .file_names(&BTreeSet::from([FileOffset::new(0x200)]))
                 .is_empty()
         );
+    }
+
+    /// Rebase records, markers of local pointers and headings of tables have
+    /// a text in the lists, which names nothing in the file.
+    #[test]
+    fn a_label_of_a_record_is_no_name_of_its_target() {
+        for (image, known, labels) in [
+            (macho_dyld::modern(6), "_target", &["Rebase"][..]),
+            (macho_dyld::classic(), "_normal", &["Rebase", "LOCAL|ABS"]),
+            (
+                netware_images::with_shared(0, true).0,
+                "",
+                &["Shared public table"],
+            ),
+        ] {
+            let all = (0..image.len() as u64).map(FileOffset::new).collect();
+            let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+            let names = editor.file_names(&all);
+            let names: BTreeSet<_> = names
+                .values()
+                .flatten()
+                .map(|name| &name.text[..])
+                .collect();
+            assert!(known.is_empty() || names.contains(known), "{names:?}");
+            let symbols = &editor.symbols().unwrap().entries;
+            let records = &editor.executable().unwrap().records;
+            let shown: BTreeSet<String> = symbols
+                .iter()
+                .filter(|symbol| symbol.label)
+                .map(|symbol| symbol.name.clone())
+                .chain(records.iter().map(|record| record.name.to_string()))
+                .collect();
+            for &label in labels {
+                assert!(shown.contains(label), "{label}: {shown:?}");
+                // The first word of a record is its ordinal in an NE file.
+                let tail = label.split_once(' ').map_or(label, |(_, tail)| tail);
+                for text in [label, tail] {
+                    assert!(!names.contains(text), "{text}: {names:?}");
+                    let error = editor.goto_expression(text).unwrap_err().to_string();
+                    assert!(error.contains(NO_SUCH_NAME), "{text}: {error}");
+                }
+            }
+        }
     }
 }

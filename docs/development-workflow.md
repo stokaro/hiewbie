@@ -846,7 +846,7 @@ and linking the edit.
 | Documentation site | `npm test`, `npm run check:keys`, `npm run check:plugins`, `npm run build`, `npm run check:links` and `npm run check:browser` in [`docs/site`](site/README.md). A changed key binding or a changed key table of the README also needs `npm run keys`, and a changed example plugin or plugin interface `npm run plugins`. The [README](site/README.md) of the site has the checks that run the program |
 | Browser adapter | Actual browser import, navigation, edit, export, and key translation |
 | Dependencies or toolchains | Affected consumers, supported feature combinations, license review, implicated target checks |
-| Wasm plugin runtime or ABI | `cargo test -p hiewbie-plugin` with hand-encoded rejection cases; `examples/plugins/build.sh --check` after changing an example; notices in `data/notices` for any crate archive without a license file |
+| Wasm plugin runtime or ABI | `cargo test -p hiewbie-plugin` with hand-encoded rejection cases; `examples/plugins/build.sh --check` after changing an example; `sh plugins/test.sh` after changing a crate that plugins share; notices in `data/notices` for any crate archive without a license file |
 | Packaging or release | Artifact inspection and launch/edit/save evidence; mandatory release gates |
 
 Select concrete scenarios from `compatibility.md`. Mode/keymap changes need

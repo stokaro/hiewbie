@@ -328,6 +328,7 @@ fn row(
 ) -> Result<Symbol, FormatError> {
     Ok(Symbol {
         name,
+        label: kind == SymbolKind::Fixup,
         kind,
         library: None,
         ordinal: None,
