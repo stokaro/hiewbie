@@ -33,6 +33,7 @@ const SHT_REL: u32 = 9;
 /// Packed tables: `SHT_CREL`, `SHT_ANDROID_REL` and `SHT_ANDROID_RELA`.
 const PACKED_TABLES: [u32; 3] = [0x4000_0014, 0x6000_0001, 0x6000_0002];
 const I386: u64 = 3;
+const M68K: u64 = 4;
 const MIPS: u64 = 8;
 const PPC: u64 = 20;
 const PPC64: u64 = 21;
@@ -52,6 +53,7 @@ const BPF: u64 = 247;
 const LOONGARCH: u64 = 258;
 const PPC_PLTREL24: u32 = 18;
 const ALPHA_BRSGP: u32 = 28;
+const R_68K_8: u32 = 3;
 const SHF_EXECINSTR: u64 = 4;
 const SHF_COMPRESSED: u64 = 0x800;
 const STT_FUNC: u8 = 2;
@@ -402,6 +404,9 @@ fn elf_encoding(machine: u64, wide: bool, kind: u32) -> Option<Encoding> {
         // R_AARCH64_NONE had the number 256 first.
         (_, 0) | (AARCH64, 256) => return None,
         (I386, 2 | 4 | 21 | 23) | (X86_64, 2 | 4 | 13 | 15) => Distance,
+        // R_68K_32 to R_68K_8 of an absolute jump or call, R_68K_PC32 to
+        // R_68K_PC8 and R_68K_PLT32 to R_68K_PLT8.
+        (M68K, 1..=6 | 13..=15) => Distance,
         // R_ARM_V4BX
         (ARM, 40) => return None,
         (ARM, 1 | 10 | 27..=30 | 51 | 52 | 102 | 103) => Distance,
@@ -461,6 +466,11 @@ fn elf_distance(
         (Some(addend), _) => {
             let base = match machine {
                 I386 | X86_64 => instruction.end - site,
+                // An absolute address needs none. The others count from the
+                // word behind the opcode, or from the displacement of `fdbcc`,
+                // which the bytes of a zero displacement show.
+                M68K if relocation.kind <= R_68K_8 || target == site => 0,
+                M68K => (instruction.start + 2).wrapping_sub(site),
                 MIPS => 4,
                 S390 => instruction.start.wrapping_sub(site),
                 SH => 4,

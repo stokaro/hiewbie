@@ -56,6 +56,7 @@ const MCS51: &[u8] = include_bytes!("../../../../plugins/mcs51/mcs51.hxe");
 const PIC: &[u8] = include_bytes!("../../../../plugins/pic/pic.hxe");
 const HUC6280: &[u8] = include_bytes!("../../../../plugins/huc6280/huc6280.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
+const M68K: &[u8] = include_bytes!("../../../../plugins/m68k/m68k.hxe");
 
 fn plugin(bytes: &[u8]) -> Arc<Plugin> {
     let Descriptor::Analysis(manifest) = Artifact::parse(bytes).unwrap().descriptor else {
@@ -237,6 +238,8 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (EBPF, "v4", &lddw, "#UD", 8),
         (MIPS, "mips64r6", &[0, 0, 0, 0x74], "#UD", 4),
         (GAMEBOY, "-", &[0xd3, 2], "#UD", 1),
+        (M68K, "68000", &[0xa0, 0], "#UD", 2),
+        (M68K, "68040", &[0xfe, 0], "#UD", 2),
         // BLX of ARMv5T in A32 and Thumb code.
         (GBA, "arm.-", &[0x33, 0xff, 0x2f, 0xe1], "#UD", 4),
         (GBA, "thumb.-", &[0x98, 0x47], "#UD", 2),
@@ -254,6 +257,7 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (ALPHA, "ev6", &[0, 0, 0, 4], "#UNK", 4),
         (EBPF, "v4", &[0xff, 0, 0, 0, 0, 0, 0, 0], "#UNK", 8),
         (EBC, "vm1", &[0x27, 0], "#UNK", 2),
+        (M68K, "68000", &[0x49, 0xc0], "#UNK", 2),
         // An instruction without all of its bytes.
         (PPC, "ppc32", &[0x38, 0x60, 0], "#TRUNC", 3),
         (S390, "z15", &[0xe3], "#TRUNC", 1),
@@ -279,6 +283,8 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
             6,
         ),
         (IA64, "ia64.itanium", &[0, 0, 0], "#TRUNC", 3),
+        (M68K, "68000", &[0x4e], "#TRUNC", 1),
+        (M68K, "68000", &[0x4e, 0xb9, 0], "#TRUNC", 3),
     ] {
         let mut editor = raw(&plugin(module), bytes.to_vec(), 0, cpu);
         let row = editor.code_rows(1).unwrap().remove(0).instruction;
@@ -1453,9 +1459,10 @@ struct Linked {
     branches: &'static [Result<u64, &'static str>],
 }
 
-/// The code comes from LLVM 23 and GNU as 2.44 for a call of another file and
-/// calls of a second section. `ld.lld` and GNU ld give the same targets.
-const LINKED: [Linked; 11] = [
+/// The code comes from LLVM 23, GNU as 2.44 and, for the 68000 family, GNU as
+/// 2.42 for a call of another file and calls of a second section. `ld.lld` and
+/// GNU ld give the same targets.
+const LINKED: [Linked; 12] = [
     Linked {
         plugin: RISCV,
         machine: images::EM_RISCV,
@@ -1624,6 +1631,49 @@ const LINKED: [Linked; 11] = [
         ],
         branches: &[Err("far"), Ok(0), Ok(0x10), Ok(0)],
     },
+    Linked {
+        plugin: M68K,
+        machine: images::EM_68K,
+        wide: false,
+        big: true,
+        flags: 0,
+        // jsr far; jsr near+4; bsr.w far; bsr.w near; jsr (near,pc);
+        // jsr (near,pc) with 32 bits; bra.l near; bne.w near; jsr near.w;
+        // fdbeq d0,near; jmp to 4 bytes into its own section
+        code: &[
+            0x4e, 0xb9, 0, 0, 0, 0, 0x4e, 0xb9, 0, 0, 0, 0, 0x61, 0, 0, 0, 0x61, 0, 0, 0, 0x4e,
+            0xba, 0, 0, 0x4e, 0xbb, 0x01, 0x70, 0, 0, 0, 0, 0x60, 0xff, 0, 0, 0, 0, 0x66, 0, 0, 0,
+            0x4e, 0xb8, 0, 0, 0xf2, 0x48, 0, 1, 0, 0, 0x4e, 0xf9, 0, 0, 0, 0,
+        ],
+        other: 0,
+        relocations: &[
+            (2, 1, 1, Some(0)),
+            (8, 1, 2, Some(4)),
+            (14, 5, 1, Some(0)),
+            (18, 5, 2, Some(0)),
+            (22, 5, 2, Some(0)),
+            // The addend of a displacement behind an extension word.
+            (28, 4, 2, Some(2)),
+            (34, 4, 2, Some(0)),
+            (40, 5, 2, Some(0)),
+            (44, 2, 2, Some(0)),
+            (50, 5, 2, Some(0)),
+            (54, 1, 3, Some(4)),
+        ],
+        branches: &[
+            Err("far"),
+            Ok(4),
+            Err("far"),
+            Ok(0),
+            Ok(0),
+            Ok(0),
+            Ok(0),
+            Ok(0),
+            Ok(0),
+            Ok(0),
+            Err("first+4"),
+        ],
+    },
 ];
 
 #[test]
@@ -1683,7 +1733,9 @@ fn branches_of_every_machine_follow_the_relocations_of_an_object_file() {
                     Err(name.to_string())
                 }
                 (None, Some(_)) => {
-                    assert!(text.contains(&format!("{target:#x}")), "{text}");
+                    // Motorola syntax has `$` where the others have `0x`.
+                    let written = [format!("{target:#x}"), format!("${target:x}")];
+                    assert!(written.iter().any(|hex| text.contains(hex)), "{text}");
                     target
                         .checked_sub(second)
                         .ok_or(format!("first+{:X}", target - start))
@@ -4250,4 +4302,463 @@ fn a_pointer_in_data_of_a_pic_names_the_word() {
             (2, "Raw pointer candidate".to_owned())
         ]
     );
+}
+
+#[test]
+fn m68k_instructions_have_the_text_of_other_disassemblers() {
+    let table = include_str!("../../../../tests/fixtures/m68k-decode.tsv");
+    assert_eq!(vectors(M68K, table), 17_230);
+}
+
+/// The instructions of [`images::M68K`] at 10100h, without the string and the
+/// cut call.
+const M68K_ROWS: [(u64, &str); 24] = [
+    (0x00, "movem.l d0-d2/a0-a1,-(a7)"),
+    (0x04, "lea ($10150,pc),a0"),
+    (0x08, "lea ($ff0000).l,a1"),
+    (0x0e, "moveq #$7,d0"),
+    (0x10, "move.b (a0)+,(a1)+"),
+    (0x12, "dbf d0,$10110"),
+    (0x16, "bsr.w $10128"),
+    (0x1a, "jsr ($10140).l"),
+    (0x20, "movem.l (a7)+,d0-d2/a0-a1"),
+    (0x24, "rts"),
+    (0x26, "nop"),
+    (0x28, "lea ($10150,pc),a0"),
+    (0x2c, "moveq #$0,d1"),
+    (0x2e, "moveq #$7,d2"),
+    (0x30, "add.b (a0)+,d1"),
+    (0x32, "dbf d2,$10130"),
+    (0x36, "cmpi.b #$b6,d1"),
+    (0x3a, "beq.s $1013e"),
+    (0x3c, "neg.b d1"),
+    (0x3e, "rts"),
+    (0x40, "move.w #$2700,sr"),
+    (0x44, "move.w ($10150,pc,d0.w),d3"),
+    (0x48, "jsr ($fc0000).l"),
+    (0x4e, "jmp (a0)"),
+];
+
+/// The names of the `cpu=` lines.
+const M68K_PROFILES: [&str; 6] = ["68000", "68010", "68020", "68030", "68040", "cpu32"];
+
+/// `move.l` with two memory indirect operands of 32-bit displacements, 22
+/// bytes.
+#[rustfmt::skip]
+const M68K_LONG: [u8; 22] = [
+    0x23, 0xb0,
+    0x09, 0x33, 0x00, 0x01, 0x20, 0x00, 0x00, 0x00, 0x00, 0x40,
+    0x19, 0x37, 0x00, 0x02, 0x30, 0x00, 0x00, 0x00, 0x00, 0x80,
+];
+
+/// A big-endian ELF file for the 68000 family with [`images::M68K`].
+fn m68k_elf(flags: u32) -> Vec<u8> {
+    let header = Header {
+        machine: images::EM_68K,
+        wide: false,
+        big: true,
+        flags,
+    };
+    images::elf(header, &images::M68K)
+}
+
+/// Follow the target of the instruction at `from` and return. `None` when the
+/// instruction has no target in the file.
+fn m68k_follow(editor: &mut Editor<MemorySource>, from: u64) -> Option<(u64, ViewMode)> {
+    editor
+        .dispatch(Command::Goto(FileOffset::new(from)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    let _ = editor.code_rows(1).unwrap();
+    let followed = editor.dispatch(Command::FollowBranch(1)).is_ok();
+    let target = (editor.cursor().get(), editor.mode());
+    if followed {
+        editor.dispatch(Command::ReturnBranch).unwrap();
+    }
+    assert_eq!(editor.cursor().get(), from);
+    assert_eq!(editor.mode(), ViewMode::Code);
+    followed.then_some(target)
+}
+
+#[test]
+fn the_m68k_decoder_is_offered_only_with_its_plugin() {
+    let mut plain = open(m68k_elf(0), Vec::new(), ELF_OFFSET);
+    assert!(plain.contributed_architectures().is_empty());
+    assert!(plain.machine_decoder().is_none());
+    assert_eq!(plain.decode_context().mode, None);
+    assert!(plain.code_rows(4).is_err());
+
+    let editor = open(m68k_elf(0), vec![plugin(M68K)], ELF_OFFSET);
+    let architectures = editor.contributed_architectures();
+    let offered: Vec<_> = architectures
+        .iter()
+        .map(|architecture| {
+            let profiles: Vec<_> = architecture
+                .profiles
+                .iter()
+                .map(|profile| profile.name.local())
+                .collect();
+            (architecture.name.as_str(), architecture.longest, profiles)
+        })
+        .collect();
+    assert_eq!(offered, [("m68k.m68k", 22, M68K_PROFILES.to_vec())]);
+}
+
+#[test]
+fn a_m68k_header_selects_the_processor() {
+    // The row at 10154h is `chk.l`, which the 68000 lacks.
+    let rows = |cpu| {
+        let mut rows: Vec<(u64, String)> = M68K_ROWS
+            .map(|(at, text)| (ELF_CODE + at, text.to_owned()))
+            .into();
+        let chk = if cpu == "68000" {
+            "#UNK"
+        } else {
+            "chk.l -(a1),d7"
+        };
+        for (at, text) in [
+            (0x50, "swap d5"),
+            (0x52, "#UD"),
+            (0x54, chk),
+            (0x56, "move.l d0,-(a0)"),
+            (images::M68K_CUT, "#TRUNC"),
+        ] {
+            rows.push((ELF_CODE + at, text.to_owned()));
+        }
+        rows
+    };
+    for (flags, cpu) in [
+        // Flags that say nothing, as of the GNU tools for Linux.
+        (0, "68040"),
+        (images::EF_M68K_M68000, "68000"),
+        (images::EF_M68K_CPU32, "cpu32"),
+        (images::EF_M68K_FIDO, "cpu32"),
+    ] {
+        let mut editor = open(m68k_elf(flags), vec![plugin(M68K)], ELF_OFFSET);
+        assert_eq!(decoder(&editor), "m68k", "{flags:x}");
+        assert_eq!(profile(&editor), Some(cpu), "{flags:x}");
+        assert_eq!(texts(&mut editor, 29), rows(cpu), "{flags:x}");
+        // The entry point is the first instruction.
+        editor.dispatch(Command::GotoEntry).unwrap();
+        assert_eq!(editor.cursor().get(), ELF_OFFSET);
+    }
+    // ColdFire is another instruction set: ISA B, a V4e core and both.
+    for flags in [images::EF_M68K_CF_ISA_B, 0x8000, 0x8065] {
+        let mut editor = open(m68k_elf(flags), vec![plugin(M68K)], ELF_OFFSET);
+        assert!(editor.machine_decoder().is_none(), "{flags:x}");
+        assert_eq!(editor.decode_context().mode, None, "{flags:x}");
+        assert!(editor.code_rows(4).is_err(), "{flags:x}");
+    }
+    // Mach-O has a subtype for code of the 68030 alone.
+    for (subtype, cpu) in [(1u32, "68040"), (2, "68040"), (3, "68030")] {
+        let mut image = macho::object(images::CPU_TYPE_MC680X0, true, &[]);
+        image[8..12].copy_from_slice(&subtype.to_be_bytes());
+        image[macho::CONTENT..][..images::M68K.len()].copy_from_slice(&images::M68K);
+        let mut plain = open(image.clone(), Vec::new(), macho::CONTENT as u64);
+        assert!(plain.code_rows(4).is_err(), "{subtype}");
+        let mut editor = open(image, vec![plugin(M68K)], macho::CONTENT as u64);
+        assert_eq!(decoder(&editor), "m68k", "{subtype}");
+        assert_eq!(profile(&editor), Some(cpu), "{subtype}");
+        let shown = texts(&mut editor, 7);
+        let expected = [
+            (0x1000, "movem.l d0-d2/a0-a1,-(a7)"),
+            (0x1004, "lea ($1050,pc),a0"),
+            (0x1008, "lea ($ff0000).l,a1"),
+            (0x100e, "moveq #$7,d0"),
+            (0x1010, "move.b (a0)+,(a1)+"),
+            (0x1012, "dbf d0,$1010"),
+            (0x1016, "bsr.w $1028"),
+        ];
+        assert_eq!(
+            shown,
+            expected.map(|(address, text)| (address, text.to_owned()))
+        );
+    }
+}
+
+#[test]
+fn a_chosen_decoder_or_processor_replaces_the_one_of_a_m68k_header() {
+    let mut editor = open(m68k_elf(0), vec![plugin(M68K)], ELF_OFFSET + 0x54);
+    let text = |editor: &mut Editor<MemorySource>| texts(editor, 1)[0].1.clone();
+    assert_eq!(text(&mut editor), "chk.l -(a1),d7");
+    let architecture = editor.contributed_architectures()[0].clone();
+    let m68000 = CpuProfile::Contributed(architecture.profiles[0].name);
+    editor
+        .dispatch(Command::SetCpuProfile(Some(m68000)))
+        .unwrap();
+    assert_eq!(text(&mut editor), "#UNK");
+    editor.dispatch(Command::SetCpuProfile(None)).unwrap();
+    assert_eq!(text(&mut editor), "chk.l -(a1),d7");
+
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+        .unwrap();
+    assert_eq!(editor.decode_context().mode, Some(DecodeMode::X86_32));
+    assert_ne!(text(&mut editor), "chk.l -(a1),d7");
+    // Auto returns to the decoder of the header.
+    editor.dispatch(Command::SetDecodeMode(None)).unwrap();
+    assert_eq!(
+        editor.decode_context().mode,
+        Some(DecodeMode::Contributed(architecture.name))
+    );
+    assert_eq!(text(&mut editor), "chk.l -(a1),d7");
+}
+
+#[test]
+fn m68k_rts_jsr_and_bsr_have_their_text_and_targets() {
+    // At 10000h: a return, a call of 10000h and a relative call whose
+    // displacement of 10h counts from the word behind the opcode, to 1001Ah.
+    let mut code = vec![0x4e, 0x75, 0x4e, 0xb9, 0, 1, 0, 0, 0x61, 0, 0, 0x10];
+    code.extend([0x4e, 0x71].repeat(7));
+    code.extend([0x4e, 0x75]);
+    let plugin = plugin(M68K);
+    let expected = [
+        (0x1_0000, "rts"),
+        (0x1_0002, "jsr ($10000).l"),
+        (0x1_0008, "bsr.w $1001a"),
+        (0x1_000c, "nop"),
+    ];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    for cpu in M68K_PROFILES {
+        let mut editor = raw(&plugin, code.clone(), 0x1_0000, cpu);
+        assert_eq!(texts(&mut editor, 4), expected, "{cpu}");
+    }
+    let mut editor = raw(&plugin, code.clone(), 0x1_0000, "68000");
+    let code_at = |at| Some((at, ViewMode::Code));
+    assert_eq!(m68k_follow(&mut editor, 0), None);
+    assert_eq!(m68k_follow(&mut editor, 2), code_at(0));
+    assert_eq!(m68k_follow(&mut editor, 8), code_at(0x1a));
+    // At the base 0 the file has no byte at 10000h, and the relative call
+    // keeps its target.
+    let mut editor = raw(&plugin, code, 0, "68000");
+    assert_eq!(m68k_follow(&mut editor, 2), None);
+    assert_eq!(m68k_follow(&mut editor, 8), code_at(0x1a));
+}
+
+#[test]
+fn a_raw_m68k_image_has_the_addresses_of_its_base() {
+    let plugin = plugin(M68K);
+    let code = |at| Some((at, ViewMode::Code));
+    let string = Some((images::M68K_STRING, ViewMode::Hex));
+    for (base, call) in [(ELF_CODE, code(images::M68K_SETUP)), (0, None)] {
+        let mut editor = raw(&plugin, images::M68K.to_vec(), base, "68000");
+        for (from, target) in [
+            (0x04, string),
+            // Work memory and a ROM outside the file.
+            (0x08, None),
+            (0x48, None),
+            (0x12, code(0x10)),
+            (0x16, code(images::M68K_SUM)),
+            // An absolute address needs the base.
+            (0x1a, call),
+            (0x3a, code(0x3e)),
+            (0x44, string),
+            // A jump through a register has no target.
+            (0x4e, None),
+        ] {
+            assert_eq!(m68k_follow(&mut editor, from), target, "{base:x} {from:x}");
+        }
+    }
+    let mut editor = raw(&plugin, images::M68K.to_vec(), 0, "68000");
+    let shown = texts(&mut editor, 8);
+    assert_eq!(shown[1], (4, "lea ($50,pc),a0".to_owned()));
+    assert_eq!(shown[7], (0x1a, "jsr ($10140).l".to_owned()));
+}
+
+#[test]
+fn a_68020_addressing_mode_is_unknown_to_the_68000() {
+    let plugin = plugin(M68K);
+    for (bytes, text, on_cpu32) in [
+        // A scaled index, a full extension word and memory indirection.
+        (
+            &[0x22, 0x30, 0x04, 0x00][..],
+            "move.l ($0,a0,d0.w*4),d1",
+            true,
+        ),
+        (
+            &[0x22, 0x30, 0x01, 0x30, 0, 1, 0x20, 0],
+            "move.l ($12000,a0,d0.w),d1",
+            true,
+        ),
+        (
+            &[0x22, 0x30, 0x01, 0x16, 0, 4],
+            "move.l ([a0],d0.w,$4),d1",
+            false,
+        ),
+    ] {
+        for cpu in M68K_PROFILES {
+            let known = match cpu {
+                "68000" | "68010" => false,
+                "cpu32" => on_cpu32,
+                _ => true,
+            };
+            let mut editor = raw(&plugin, bytes.to_vec(), 0, cpu);
+            let row = editor.code_rows(1).unwrap().remove(0).instruction;
+            let expected = if known {
+                (text, bytes.len())
+            } else {
+                (UNKNOWN, 2)
+            };
+            assert_eq!((row.text.as_str(), row.length), expected, "{cpu} {text}");
+        }
+    }
+}
+
+#[test]
+fn a_m68k_instruction_of_22_bytes_steps_as_one() {
+    let plugin = plugin(M68K);
+    let code = [&[0x4e, 0x71][..], &M68K_LONG, &[0x4e, 0x75]].concat();
+    for cpu in ["68020", "68030", "68040"] {
+        let mut editor = raw(&plugin, code.clone(), 0, cpu);
+        let rows = editor.code_rows(3).unwrap();
+        let shown: Vec<_> = rows
+            .iter()
+            .map(|row| {
+                (
+                    row.instruction.text.as_str(),
+                    row.instruction.length,
+                    row.instruction.status,
+                )
+            })
+            .collect();
+        let decoded = DecodeStatus::Decoded;
+        assert_eq!(
+            shown,
+            [
+                ("nop", 2, decoded),
+                (
+                    "move.l ([$12000,a0,d0.l],$40),([$23000,a1],d1.l,$80)",
+                    22,
+                    decoded
+                ),
+                ("rts", 2, decoded),
+            ],
+            "{cpu}"
+        );
+        for (step, at) in [(1, 2), (1, 24), (-1, 2), (-1, 0)] {
+            editor.dispatch(Command::MoveCode(step)).unwrap();
+            assert_eq!(editor.cursor().get(), at, "{cpu} {step}");
+        }
+    }
+    // CPU32 has no memory indirection.
+    for cpu in ["68000", "cpu32"] {
+        let mut editor = raw(&plugin, code.clone(), 0, cpu);
+        editor.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        assert_eq!((row.text.as_str(), row.length), (UNKNOWN, 2), "{cpu}");
+    }
+}
+
+#[test]
+fn a_cut_m68k_instruction_shows_as_bytes() {
+    let plugin = plugin(M68K);
+    for (cpu, bytes) in [
+        ("68000", &[0x4e][..]),
+        ("68000", &[0x4e, 0xb9, 0x00, 0x01, 0x00]),
+        ("68000", &[0x61, 0x00, 0x00]),
+        ("68000", &[0x30, 0x3c, 0x00]),
+        ("68020", &M68K_LONG[..21]),
+        ("68020", &M68K_LONG[..12]),
+        ("68040", &[0xf2, 0x00]),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, cpu);
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1, "{cpu} {bytes:x?}");
+        let row = &rows[0].instruction;
+        assert_eq!(row.status, DecodeStatus::Truncated, "{cpu} {bytes:x?}");
+        assert_eq!(row.length, bytes.len(), "{cpu} {bytes:x?}");
+        assert_eq!(row.text, "#TRUNC", "{cpu} {bytes:x?}");
+    }
+}
+
+#[test]
+fn m68k_jumps_branches_and_data_operands_have_their_targets() {
+    let code = Some((images::M68K_TARGET, ViewMode::Code));
+    let hex = Some((images::M68K_TARGET, ViewMode::Hex));
+    let targets = images::M68K_TARGETS.to_vec();
+    let mut editor = raw(&plugin(M68K), targets, 0x1000, "68020");
+    for (from, target) in [
+        // `bra` and `jmp` to an absolute and to a PC relative address.
+        (0x00, code),
+        (0x04, code),
+        (0x0a, code),
+        // Where a jump through a table goes is not known.
+        (0x0e, None),
+        // A written operand, the address that `lea` takes and the pointer of
+        // a jump.
+        (0x12, hex),
+        (0x1c, hex),
+        (0x22, hex),
+        // A branch of the FPU and one of the PMMU.
+        (0x2a, code),
+        (0x2e, code),
+        // The pointer of a call.
+        (0x32, hex),
+    ] {
+        assert_eq!(m68k_follow(&mut editor, from), target, "{from:x}");
+    }
+}
+
+#[test]
+fn m68k_encodings_that_no_processor_has_are_undefined_on_every_processor() {
+    let plugin = plugin(M68K);
+    let row = |cpu: &str, bytes: &[u8]| {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        (row.display_text().into_owned(), row.length)
+    };
+    let line = |line: &str| format!("#UD ; line {line}");
+    for (bytes, text) in [
+        (&[0xa0, 0x00][..], line("A")),
+        (&[0xfe, 0x00], line("F")),
+        // A predicate of FScc, FTRAPcc and PScc that no unit has.
+        (&[0xf2, 0x40, 0x00, 0x20], line("F")),
+        (&[0xf2, 0x7c, 0x00, 0x20], line("F")),
+        (&[0xf0, 0x40, 0x00, 0x10], line("F")),
+        // An opmode that no FPU has, and `fsmove.x` from a data register.
+        (&[0xf2, 0x00, 0x00, 0x05], line("F")),
+        (&[0xf2, 0x00, 0x48, 0x40], line("F")),
+        // `tblu.b` through a memory indirect: CPU32 has the instruction and
+        // not the mode, and the 68020 the mode and not the instruction.
+        (&[0xf8, 0x30, 0x01, 0x00, 0x01, 0x11], line("F")),
+        // A reserved bit behind `mulu.l` and `cmp2.b`, and a control register
+        // that no processor has.
+        (&[0x4c, 0x00, 0x80, 0x00], "#UD".to_owned()),
+        (&[0x00, 0xd0, 0x00, 0x01], "#UD".to_owned()),
+        (&[0x4e, 0x7a, 0x02, 0x00], "#UD".to_owned()),
+    ] {
+        for cpu in M68K_PROFILES {
+            assert_eq!(row(cpu, bytes), (text.clone(), 2), "{cpu} {bytes:x?}");
+        }
+    }
+    // A processor that lacks the unit knows that from the first word, also
+    // when the file cuts the rest. `callm` is of the 68020 alone.
+    for (cpu, bytes, text, length) in [
+        ("68000", &[0xf2, 0x00][..], "#UNK", 2),
+        ("68020", &[0xf2, 0x00], "#TRUNC", 2),
+        ("68040", &[0x06, 0xd0, 0x00], "#UNK", 2),
+    ] {
+        assert_eq!(row(cpu, bytes), (text.to_owned(), length), "{cpu}");
+    }
+}
+
+#[test]
+fn a_reference_search_finds_m68k_calls_branches_and_data() {
+    let hit = |at: u64, kind: &str, length| (ELF_OFFSET + at, kind.to_owned(), length);
+    for (target, expected) in [
+        (0x10, vec![hit(0x12, "Branch", 4)]),
+        (images::M68K_SUM, vec![hit(0x16, "Branch", 4)]),
+        (images::M68K_SETUP, vec![hit(0x1a, "Branch", 6)]),
+        (
+            images::M68K_STRING,
+            vec![
+                hit(0x04, "Memory", 4),
+                hit(0x28, "Memory", 4),
+                hit(0x44, "Memory", 4),
+            ],
+        ),
+    ] {
+        let mut editor = open(m68k_elf(0), vec![plugin(M68K)], ELF_OFFSET + target);
+        assert_eq!(references(&mut editor, 4096), expected, "{target:x}");
+    }
 }
