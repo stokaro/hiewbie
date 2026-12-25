@@ -108,6 +108,11 @@ offset, which can lead past the end of the file. hiewbie translates the address 
 edit. hiewbie keeps a private draft and asks when you open the file again: <kbd>Y</kbd> brings the edit back, <kbd>N</kbd> deletes the
 draft. The file itself does not change before you save. You can [turn the draft off](/reference/settings/#unsaved-changes). <Decided ids="SPILL-02" />
 
+**The assembler changes only what you change.** <kbd>F3</kbd> and <kbd>F2</kbd> in Code open the instruction at the cursor as text. When you only
+press <kbd>Enter</kbd>, HIEW 8.63 can write another instruction: `and rsp,-10h` becomes `and rsp,0F0h`, which is three bytes longer and
+overwrites the next ones. hiewbie keeps the bytes. Its field also shows the number as `-010` and not as `0F0`, so the number stays the
+same when you change only the register. <Decided ids="H20-06 H20-07" />
+
 **A change of a header is an edit like any other.** <kbd>F9</kbd> in the list of PE fields or sections puts the values into the edit, where
 you can look at the bytes, undo, and save with <kbd>F9</kbd>. HIEW 8.63 writes the file at once. <Decided ids="H21-12 H21-13 H21-14" />
 
