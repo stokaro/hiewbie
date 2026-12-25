@@ -6,12 +6,14 @@ use std::io::Write as _;
 
 use hiewbie::file::{BlockPrinter, FileSource};
 use hiewbie_core::formats::{BinaryFormat, FileRange};
+use hiewbie_core::listing::{
+    CodeRows, InstructionLayout, RowSettings, bundle_joint, display_address, read_names,
+    wide_display_address,
+};
 use hiewbie_core::{ByteSource, Editor, Error, FileOffset, ViewMode};
-use ratatui::text::Span;
 
 use super::Ui;
-use super::code_rows::{CodeRows, InstructionLayout, RowSettings, bundle_joint, read_names};
-use super::hex_view::{display_address, hex_address, wide_display_address};
+use super::hex_view::hex_address;
 use super::text_encoding::{HexTable, utf8_hex_glyphs};
 
 const ROWS: usize = 64;
@@ -40,7 +42,6 @@ impl<S: ByteSource> Ui<S> {
         let printer = ViewPrinter {
             settings: RowSettings {
                 symbolic: self.symbolic_operands,
-                colors: self.code_colors,
                 ordinals: &self.ne_ordinals,
             },
             opcode_bytes: self.code_opcode_bytes,
@@ -161,7 +162,7 @@ impl ViewPrinter<'_> {
             let mut text = view
                 .instruction(row, layout)
                 .iter()
-                .map(|span: &Span<'_>| span.content.as_ref())
+                .map(|part| part.text.as_ref())
                 .collect::<String>();
             if let Some(note) = row.instruction.cpu_note {
                 text = format!("{text} ; {}", note.comment);

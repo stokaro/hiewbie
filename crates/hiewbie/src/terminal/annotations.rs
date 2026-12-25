@@ -17,7 +17,6 @@ use ratatui::{Frame, widgets::Paragraph};
 
 use super::field::{Field, check_paste};
 use super::help::{Help, HelpTopic};
-use super::hex_view::display_address;
 use super::modal_keys::{self, Bar, Binding, HELP_KEYS};
 use super::name_transfer::{Prompt, PromptAction, Request, Transfer};
 use super::render::{
@@ -29,6 +28,7 @@ use super::symbol_info::SymbolInfo;
 use super::text_encoding::HexTable;
 use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
 use crate::settings::cursor::CaretMode;
+use hiewbie_core::listing::display_address;
 
 /// The two cells before the color name of a color mark in Names.
 const SWATCH: &str = "■■";

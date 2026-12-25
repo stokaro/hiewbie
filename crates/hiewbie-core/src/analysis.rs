@@ -179,6 +179,13 @@ pub struct LoadedValue {
 }
 
 impl CodeRow {
+    /// Whether the byte at `offset` belongs to the instruction.
+    #[must_use]
+    pub fn contains(&self, offset: FileOffset) -> bool {
+        let start = self.offset.get();
+        (start..start + self.instruction.length as u64).contains(&offset.get())
+    }
+
     /// Why a numbered destination cannot be resolved in the selected interpretation.
     #[must_use]
     pub fn branch_problem(&self) -> Option<&str> {

@@ -9,12 +9,12 @@ use ratatui::widgets::Paragraph;
 
 use super::field::{Field, check_paste, normalize_numeric_paste};
 use super::help::{Help, HelpTopic};
-use super::hex_view::{display_address, wide_display_address};
 use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{FOCUSED_ROW, HEADER, base_surface, render_edit_field};
 use super::{Dialog, PROMPT_LIMIT, Ui, UiAction, escaped_text, is_control_char};
 use crate::settings::cursor::CaretMode;
+use hiewbie_core::listing::{display_address, wide_display_address};
 
 const PRESET_COUNT: usize = 8;
 /// HIEW 8.63 puts a Calculator result into this field with eight digits.

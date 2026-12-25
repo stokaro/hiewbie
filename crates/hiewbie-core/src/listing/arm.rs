@@ -3,27 +3,15 @@
 //! number style, and one color for each kind of operand. The decoder text
 //! and the assembler input keep hiewbie's own spelling.
 
-use hiewbie_core::LoadedValue;
-use hiewbie_core::instructions::AddressOperand;
-
-/// The color slot of one piece of a row.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum Part {
-    /// The mnemonic, commas, braces and shift names.
-    Plain,
-    Register,
-    Number,
-    /// A bracketed address, which HIEW colors as one piece.
-    Memory,
-    /// A program status register.
-    Status,
-}
+use super::text::TextKind;
+use crate::LoadedValue;
+use crate::instructions::AddressOperand;
 
 /// One row in HIEW's spelling.
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct Listing {
     pub mnemonic: String,
-    pub parts: Vec<(String, Part)>,
+    pub parts: Vec<(String, TextKind)>,
     /// hiewbie's own note after ` ; `, kept as it is.
     pub note: Option<String>,
     /// The operands start with a `.` address that hangs one cell left of
@@ -214,7 +202,7 @@ fn memory(inner: &str) -> String {
 }
 
 /// Registers of one bank in a list; runs of three or more become `r1-r3`.
-fn register_list(inner: &str, parts: &mut Vec<(String, Part)>) {
+fn register_list(inner: &str, parts: &mut Vec<(String, TextKind)>) {
     let registers = operands(inner);
     let number = |name: &str| {
         register_name(name)
@@ -235,16 +223,22 @@ fn register_list(inner: &str, parts: &mut Vec<(String, Part)>) {
             }
         }
         if !first {
-            parts.push((",".into(), Part::Plain));
+            parts.push((",".into(), TextKind::Plain));
         }
         first = false;
         if end - index >= 2 {
-            parts.push((register_name(registers[index]).to_owned(), Part::Register));
-            parts.push(("-".into(), Part::Plain));
-            parts.push((register_name(registers[end]).to_owned(), Part::Register));
+            parts.push((
+                register_name(registers[index]).to_owned(),
+                TextKind::Register,
+            ));
+            parts.push(("-".into(), TextKind::Plain));
+            parts.push((register_name(registers[end]).to_owned(), TextKind::Register));
             index = end + 1;
         } else {
-            parts.push((register_name(registers[index]).to_owned(), Part::Register));
+            parts.push((
+                register_name(registers[index]).to_owned(),
+                TextKind::Register,
+            ));
             index += 1;
         }
     }
@@ -287,7 +281,7 @@ pub(super) fn listing(text: &str, thumb: bool, target: Option<(u64, &str)>) -> L
     let mut hangs = false;
     for (index, operand) in list.iter().enumerate() {
         if index > 0 {
-            parts.push((",".into(), Part::Plain));
+            parts.push((",".into(), TextKind::Plain));
         }
         if let Some(inner) = operand.strip_prefix('[')
             && let Some(close) = inner.rfind(']')
@@ -295,40 +289,40 @@ pub(super) fn listing(text: &str, thumb: bool, target: Option<(u64, &str)>) -> L
             let suffix = &inner[close + 1..];
             parts.push((
                 format!("[{}]{suffix}", memory(&inner[..close])),
-                Part::Memory,
+                TextKind::Memory,
             ));
         } else if let Some(inner) = operand.strip_prefix('{')
             && let Some(close) = inner.rfind('}')
         {
-            parts.push(("{".into(), Part::Plain));
+            parts.push(("{".into(), TextKind::Plain));
             register_list(&inner[..close], &mut parts);
-            parts.push((format!("}}{}", &inner[close + 1..]), Part::Plain));
+            parts.push((format!("}}{}", &inner[close + 1..]), TextKind::Plain));
         } else if let Some((name, amount)) = shift(operand) {
-            parts.push((name.to_owned(), Part::Plain));
+            parts.push((name.to_owned(), TextKind::Plain));
             match amount {
                 Some(amount) if is_register(amount) => {
-                    parts.push((" ".into(), Part::Plain));
-                    parts.push((register_name(amount).to_owned(), Part::Register));
+                    parts.push((" ".into(), TextKind::Plain));
+                    parts.push((register_name(amount).to_owned(), TextKind::Register));
                 }
                 Some(amount) => {
-                    parts.push((" ".into(), Part::Plain));
+                    parts.push((" ".into(), TextKind::Plain));
                     let value = parse_number(amount)
                         .map_or_else(|| amount.to_owned(), |(_, value)| format!("#{value}"));
-                    parts.push((value, Part::Number));
+                    parts.push((value, TextKind::Number));
                 }
                 None => {}
             }
         } else if let Some(status) = status_register(operand) {
-            parts.push((status, Part::Status));
+            parts.push((status, TextKind::Name));
         } else if let Some((register, writeback)) = operand
             .strip_suffix('!')
             .map_or((*operand, ""), |register| (register, "!"))
             .into()
             && is_register(register)
         {
-            parts.push((register_name(register).to_owned(), Part::Register));
+            parts.push((register_name(register).to_owned(), TextKind::Register));
             if !writeback.is_empty() {
-                parts.push((writeback.into(), Part::Plain));
+                parts.push((writeback.into(), TextKind::Plain));
             }
         } else if let Some((negative, value)) = parse_number(operand) {
             let shown = match target {
@@ -344,9 +338,9 @@ pub(super) fn listing(text: &str, thumb: bool, target: Option<(u64, &str)>) -> L
                     hiew_number(value, wide && index + 1 == list.len())
                 ),
             };
-            parts.push((shown, Part::Number));
+            parts.push((shown, TextKind::Number));
         } else {
-            parts.push(((*operand).to_owned(), Part::Plain));
+            parts.push(((*operand).to_owned(), TextKind::Plain));
         }
     }
     Listing {
@@ -384,7 +378,7 @@ pub(super) fn resolve_pc_relative(
                 .filter(|suffix| is_condition(suffix))?;
             listing.mnemonic = format!("adr{suffix}");
             listing.parts.truncate(comma + 1);
-            listing.parts.push((shown.to_owned(), Part::Number));
+            listing.parts.push((shown.to_owned(), TextKind::Number));
             listing.hangs = false;
             None
         }
@@ -392,7 +386,7 @@ pub(super) fn resolve_pc_relative(
             let part = listing
                 .parts
                 .iter_mut()
-                .find(|(text, part)| *part == Part::Memory && text.starts_with("[pc"))?;
+                .find(|(text, part)| *part == TextKind::Memory && text.starts_with("[pc"))?;
             if part.0 != "[pc]" && !part.0.starts_with("[pc,#") {
                 return None;
             }
@@ -414,7 +408,7 @@ pub(super) fn encoded_pc_relative(
 ) {
     if thumb
         && width == 2
-        && let Some((text, Part::Memory)) = listing.parts.get_mut(2)
+        && let Some((text, TextKind::Memory)) = listing.parts.get_mut(2)
         && let Some(digits) = text
             .strip_prefix("[pc,#0")
             .and_then(|rest| rest.strip_suffix(']'))
@@ -465,7 +459,7 @@ fn is_condition(suffix: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Listing, Part, hiew_number, listing};
+    use super::{Listing, TextKind, hiew_number, listing};
 
     fn text(listing: &Listing) -> String {
         let operands: String = listing
@@ -519,7 +513,7 @@ mod tests {
         let row = listing("bne 0x401108", false, Some((0x0040_1108, ".000401108")));
         assert_eq!(text(&row), "bne .000401108");
         assert!(row.hangs);
-        assert_eq!(row.parts, [(".000401108".to_owned(), Part::Number)]);
+        assert_eq!(row.parts, [(".000401108".to_owned(), TextKind::Number)]);
         let row = listing("movw r1, 0x234 ; ARMv6T2", false, None);
         assert_eq!(text(&row), "movw r1,#0234");
         assert_eq!(row.note.as_deref(), Some("ARMv6T2"));
@@ -534,9 +528,9 @@ mod tests {
 
     #[test]
     fn pc_relative_operands_take_the_shown_address() {
-        use hiewbie_core::LoadedValue;
-        use hiewbie_core::formats::VirtualAddress;
-        use hiewbie_core::instructions::AddressOperand;
+        use crate::LoadedValue;
+        use crate::formats::VirtualAddress;
+        use crate::instructions::AddressOperand;
 
         use super::{encoded_pc_relative, resolve_pc_relative};
 
