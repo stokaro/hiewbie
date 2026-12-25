@@ -2,8 +2,8 @@
 # Rebuild the example plugins and the test plugins, and package their embedded
 # metadata into HXE.
 # Usage: examples/plugins/build.sh [--check]
-# With --check, compare complete artifacts, those of plugins/ as well, and verify
-# the example inventory.
+# With --check, compare complete artifacts, those of plugins/ as well, run the
+# tests of plugins/, and verify the example inventory.
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -45,5 +45,7 @@ if $check; then
     for manifest in "$root"/plugins/*/*.manifest; do
         sh "$root/plugins/build.sh" "$(basename "$manifest" .manifest)" --check
     done
+    # The workspace tests do not include these plugins.
+    sh "$root/plugins/test.sh"
     python3 "$root/scripts/check_plugin_examples.py"
 fi
