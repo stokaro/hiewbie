@@ -476,6 +476,71 @@ fn a_target_in_the_file_is_a_part_of_the_row() {
     );
 }
 
+/// #1504: the text behind a target belongs to the word again.
+#[test]
+fn operations_behind_a_target_are_a_part_of_their_own() {
+    let row = |last: &str| {
+        let text = format!(
+            r#"{{"schema":1,"id":"t","revision":"1","record":{{"bytes":1,"bits":8}},
+            "fields":{{"to":[3,2,1,0]}},
+            "rules":[{{"mask":"0x0","value":"0x0","ops":[
+              {{"name":"GOTO","args":[{{"field":"to"}}],"target":{{"kind":"jump","low":"to"}}}}{last}]}}],
+            "addresses":{{"bits":8,"map":[{{"record":0,"count":16,"address":"0x0"}}]}}}}"#
+        );
+        let report = page(&profile(&text), &mut Bytes(vec![5; 16]), 0, 0).unwrap();
+        let rows: Vec<_> = report.lines().skip(2).map(str::to_owned).collect();
+        rows.into_iter()
+            .take_while(|row| !row.starts_with("G 1 "))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        row(""),
+        [" 0  00  05  GOTO 0x5", "L 0 17 0 1", "L 17 3 5 1"].map(|row| {
+            if row.starts_with('L') {
+                row.to_owned()
+            } else {
+                format!("G 0 1 {row}")
+            }
+        })
+    );
+    assert_eq!(
+        row(r#",{"name":"READ"},{"name":"ALU"}"#),
+        [
+            "G 0 1  0  00  05  GOTO 0x5 | READ | ALU",
+            "L 0 17 0 1",
+            "L 17 3 5 1",
+            "L 20 13 0 1"
+        ]
+    );
+    // The row is cut at 120 characters, and so is its last part.
+    let long = format!(r#",{{"name":"{}"}}"#, "x".repeat(24)).repeat(5);
+    let cut = row(&long);
+    assert_eq!(cut[0].len(), "G 0 1 ".len() + 120);
+    assert_eq!(cut[3], "L 20 100 0 1");
+}
+
+#[test]
+fn words_that_differ_in_a_high_bit_have_their_own_rules() {
+    let text = r#"{"schema":1,"id":"w","revision":"1",
+        "record":{"bytes":8,"bits":64,"endian":"big"},"fields":{"top":[63,62]},
+        "rules":[
+          {"mask":"0xffffffffffffffff","value":"0x8000000000000001","ops":[{"name":"HIGH"}]},
+          {"mask":"0xffffffffffffffff","value":"0x4000000000000001","ops":[{"name":"LOW"}]},
+          {"mask":"0xc000000000000000","value":"0xc000000000000000",
+           "ops":[{"name":"BOTH","args":[{"field":"top"}]}]}]}"#;
+    let mut words = Vec::new();
+    for top in [0x80, 0x40, 0xc0, 0] {
+        words.extend([top, 0, 0, 0, 0, 0, 0, 1]);
+    }
+    let report = page(&profile(text), &mut Bytes(words), 0, 0).unwrap();
+    let rows: Vec<_> = report
+        .lines()
+        .filter(|row| row.starts_with("G "))
+        .map(|row| row.rsplit("01  ").next().unwrap())
+        .collect();
+    assert_eq!(rows, ["HIGH", "LOW", "BOTH 0x3", "#UNK ; word 0x1"]);
+}
+
 #[test]
 fn a_long_stream_has_pages() {
     let demo = profile(DEMO);
@@ -557,11 +622,11 @@ fn field_names(value: &Value, in_schema: bool, names: &mut BTreeSet<String>) {
         }
         Value::Object(fields) => {
             for (name, value) in fields {
-                match (name.as_str(), value) {
+                match (&**name, value) {
                     ("properties", Value::Object(listed)) if in_schema => {
-                        names.extend(listed.iter().map(|(name, _)| name.clone()));
+                        names.extend(listed.iter().map(|(name, _)| name.to_string()));
                     }
-                    _ if !in_schema => _ = names.insert(name.clone()),
+                    _ if !in_schema => _ = names.insert(name.to_string()),
                     _ => {}
                 }
                 field_names(value, in_schema, names);

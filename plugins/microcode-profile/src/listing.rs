@@ -10,6 +10,8 @@ use crate::profile::Profile;
 pub const PAGE: u64 = 256;
 /// Characters of a row that the editor accepts.
 const MAX_ROW: usize = 120;
+/// What stands behind a row that is cut.
+const CUT: &str = "...";
 
 /// The bytes under the control words.
 pub trait Source {
@@ -136,7 +138,7 @@ pub fn page(
             &mut out,
             stream,
             (offset, record.length),
-            head.len(),
+            (head.len(), head.len() + text.len()),
             &parts,
         );
     }
@@ -150,20 +152,26 @@ pub fn page(
     Ok(out)
 }
 
-/// The row goes to its own bytes, except for the operands with a target.
+/// The row goes to its own bytes, except for the operands with a target. The
+/// text of the operations is at `head..end` of the row.
 fn links(
     out: &mut String,
     stream: Stream,
     (offset, length): (u64, usize),
-    head: usize,
+    (head, end): (usize, usize),
     parts: &[Part],
 ) {
+    let shown = if end <= MAX_ROW {
+        end
+    } else {
+        MAX_ROW - CUT.len()
+    };
     let found: Vec<_> = parts
         .iter()
         .filter_map(|part| {
             let Target { record, .. } = part.target?;
             let end = head + part.range.end;
-            (end <= MAX_ROW).then_some((head + part.range.start, end, stream.complete(record)?))
+            (end <= shown).then_some((head + part.range.start, end, stream.complete(record)?))
         })
         .collect();
     if found.is_empty() {
@@ -176,6 +184,10 @@ fn links(
         }
         let _ = writeln!(out, "L {start} {} {target} {}", end - start, stream.stride);
         at = end;
+    }
+    let end = end.min(MAX_ROW);
+    if at < end {
+        let _ = writeln!(out, "L {at} {} {offset} {length}", end - at);
     }
 }
 
@@ -203,11 +215,11 @@ fn clipped(text: &str) -> String {
     if text.len() <= MAX_ROW {
         return text.to_owned();
     }
-    let mut end = MAX_ROW - 3;
+    let mut end = MAX_ROW - CUT.len();
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    format!("{}...", &text[..end])
+    format!("{}{CUT}", &text[..end])
 }
 
 /// A reason that a report can carry.

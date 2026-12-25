@@ -2,10 +2,11 @@ hiewbie-extension 4
 kind=plugin
 id=microcode
 name=Microcode
-version=1.1.0
+version=1.1.1
 input=document
 contributes=decoder@2
 decoder=microcode:Microcode:8:1:64
+run=long
 argument=profile:file:Microcode profile:
 config=microcode:profile
 key=F5:Next:Show the next records

@@ -5072,7 +5072,7 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         session.send(F11 + F2, "Open the manifest path from the catalog", expect_output=b"Path:")
         session.send(bracketed_paste(str(directory / "microcode.hxe").encode()) + b"\r",
                      "Load and verify the microcode plugin")
-        on_screen(session, "has values", "The microcode plugin did not load")
+        on_screen(session, "can take minutes", "The microcode plugin did not load")
         session.send(b"\r", "Open the field of the profile")
         on_screen(session, "Enter the path of a file, at most 1 MiB", "The form does not ask for a profile")
         session.send(bracketed_paste(str(profile).encode()) + b"\r", "Name the profile")

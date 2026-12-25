@@ -204,7 +204,6 @@ impl Profile {
         // An unknown schema can have any fields, so look at its number first.
         let version = root
             .members(usize::MAX)?
-            .into_iter()
             .find(|(name, _)| *name == "schema");
         let (_, version) = version.map_or_else(|| root.fail("it has no field \"schema\""), Ok)?;
         if version.number(0, u64::MAX)? != 1 {
@@ -255,11 +254,15 @@ impl Profile {
         }
         let layout = layout(&root.need(record, "record")?)?;
         let addresses = addresses.map(|node| read_addresses(&node)).transpose()?;
-        let mut reader = Reader {
+        let fields = read_fields(&root.need(fields, "fields")?, layout.bits)?;
+        let tables = tables.map_or(Ok(Vec::new()), |node| read_tables(&node))?;
+        let reader = Reader {
             bits: layout.bits,
-            fields: read_fields(&root.need(fields, "fields")?, layout.bits)?,
-            tables: tables.map_or(Ok(Vec::new()), |node| read_tables(&node))?,
-            addresses,
+            fields: places(fields.iter().map(|field| field.name.as_str())),
+            tables: places(tables.iter().map(|(name, _)| name.as_str())),
+            addresses: addresses
+                .as_ref()
+                .map(|addresses| places(addresses.tables.iter().map(|(name, _)| name.as_str()))),
         };
         let rules = reader.rules(&root.need(rules, "rules")?)?;
         Ok(Self {
@@ -267,10 +270,10 @@ impl Profile {
             revision: revision.to_owned(),
             name: name.to_owned(),
             layout,
-            fields: reader.fields,
-            tables: reader.tables,
+            fields,
+            tables,
             rules,
-            addresses: reader.addresses.take(),
+            addresses,
         })
     }
 }
@@ -376,7 +379,8 @@ fn read_addresses(node: &Node<'_>) -> Result<Addresses> {
     let [bits, map, tables] = node.object(["bits", "map", "tables"])?;
     let bits = u32::try_from(node.need(bits, "bits")?.number(1, 63)?).unwrap_or(63);
     let mut ranges = Vec::new();
-    for item in map.map_or(Ok(Vec::new()), |map| map.list(0, MAX_RANGES))? {
+    let map = map.map(|map| map.list(0, MAX_RANGES)).transpose()?;
+    for item in map.into_iter().flatten() {
         let [record, count, address] = item.object(["record", "count", "address"])?;
         let record = item
             .need(record, "record")?
@@ -394,7 +398,10 @@ fn read_addresses(node: &Node<'_>) -> Result<Addresses> {
     }
     let mut named = Vec::new();
     let mut left = MAX_ENTRIES;
-    for (name, node) in tables.map_or(Ok(Vec::new()), |tables| tables.members(MAX_TABLES))? {
+    let tables = tables
+        .map(|tables| tables.members(MAX_TABLES))
+        .transpose()?;
+    for (name, node) in tables.into_iter().flatten() {
         check_name(&node, name)?;
         let mut entries = BTreeMap::new();
         for (number, node) in node.members(left)? {
@@ -415,18 +422,26 @@ fn read_addresses(node: &Node<'_>) -> Result<Addresses> {
     })
 }
 
-/// The parts of a profile that its rules refer to.
-struct Reader {
-    bits: u32,
-    fields: Vec<Field>,
-    tables: Vec<(String, BTreeMap<u64, String>)>,
-    addresses: Option<Addresses>,
+/// Where each name is in its list. Thousands of operands look up a name.
+type Places<'a> = BTreeMap<&'a str, usize>;
+
+fn places<'a>(names: impl Iterator<Item = &'a str>) -> Places<'a> {
+    names.enumerate().map(|(at, name)| (name, at)).collect()
 }
 
-impl Reader {
+/// The names that the rules of a profile refer to.
+struct Reader<'a> {
+    bits: u32,
+    fields: Places<'a>,
+    tables: Places<'a>,
+    /// The tables of the addresses, if the profile has addresses.
+    addresses: Option<Places<'a>>,
+}
+
+impl Reader<'_> {
     fn field(&self, node: &Node<'_>) -> Result<usize> {
         let name = node.text()?;
-        let found = self.fields.iter().position(|field| field.name == name);
+        let found = self.fields.get(name).copied();
         found.map_or_else(
             || node.fail(format!("there is no field {}", shown(name))),
             Ok,
@@ -435,7 +450,7 @@ impl Reader {
 
     fn table(&self, node: &Node<'_>) -> Result<usize> {
         let name = node.text()?;
-        let found = self.tables.iter().position(|(table, _)| table == name);
+        let found = self.tables.get(name).copied();
         found.map_or_else(
             || node.fail(format!("there is no table {}", shown(name))),
             Ok,
@@ -457,7 +472,7 @@ impl Reader {
         Ok(Pattern { mask, value })
     }
 
-    fn rules(&mut self, node: &Node<'_>) -> Result<Vec<Rule>> {
+    fn rules(&self, node: &Node<'_>) -> Result<Vec<Rule>> {
         let mut rules: Vec<Rule> = Vec::new();
         for item in node.list(1, MAX_RULES)? {
             let [mask, value, operations, flags] =
@@ -474,7 +489,8 @@ impl Reader {
             for operation in item.need(operations, "ops")?.list(1, MAX_PARTS)? {
                 rule.operations.push(self.operation(&operation)?);
             }
-            for flag in flags.map_or(Ok(Vec::new()), |flags| flags.list(0, MAX_PARTS))? {
+            let flags = flags.map(|flags| flags.list(0, MAX_PARTS)).transpose()?;
+            for flag in flags.into_iter().flatten() {
                 let [bit, name] = flag.object(["bit", "name"])?;
                 let bit = flag.need(bit, "bit")?.number(0, u64::from(self.bits) - 1)?;
                 let name = flag.need(name, "name")?.label(MAX_NAME)?;
@@ -526,7 +542,10 @@ impl Reader {
             unless: None,
             target: None,
         };
-        for argument in arguments.map_or(Ok(Vec::new()), |args| args.list(0, MAX_PARTS))? {
+        let given = arguments
+            .map(|given| given.list(0, MAX_PARTS))
+            .transpose()?;
+        for argument in given.into_iter().flatten() {
             operation.arguments.push(self.argument(&argument)?);
         }
         if operation.infix && operation.arguments.len() != 2 {
@@ -558,11 +577,8 @@ impl Reader {
             },
             (None, Some(field), Some(table)) => {
                 let name = table.text()?;
-                let tables = self.addresses.iter().flat_map(|known| &known.tables);
-                let Some(index) = tables
-                    .map(|(table, _)| table)
-                    .position(|known| known == name)
-                else {
+                let known = self.addresses.as_ref();
+                let Some(index) = known.and_then(|known| known.get(name)).copied() else {
                     return table.fail(format!("addresses has no table {}", shown(name)));
                 };
                 TargetRule::Table {

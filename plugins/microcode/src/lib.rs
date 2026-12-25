@@ -21,6 +21,7 @@ unsafe extern "C" {
     fn cursor() -> i64;
     fn read(offset: i64, to: *mut u8, len: i32) -> i32;
     fn argument(index: i32, to: *mut u8, len: i32) -> i32;
+    fn progress(from: *const u8, len: i32);
 }
 
 const ABI: i32 = 2;
@@ -66,6 +67,13 @@ impl Source for Document {
     }
 }
 
+/// Say what the module does. A profile at the limits needs more than one
+/// short run, so the listing is a long one, which has to report.
+fn say(text: &str) {
+    // SAFETY: the editor reads `len` bytes of the text.
+    unsafe { progress(text.as_ptr(), text.len() as i32) };
+}
+
 fn profile_file() -> Vec<u8> {
     // SAFETY: a zero length asks only for the size.
     let len = unsafe { argument(0, std::ptr::null_mut(), 0) };
@@ -107,8 +115,10 @@ pub extern "C" fn hiewbie_output() -> *const u8 {
 pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
     GUEST.with_borrow_mut(|guest| {
         *guest = Guest::default();
+        say("Reading the profile");
         match Profile::parse(&profile_file()) {
             Ok(profile) => {
+                say("Listing the records");
                 // SAFETY: an import without memory arguments.
                 let origin = u64::try_from(unsafe { cursor() }).unwrap_or(0);
                 guest.listing = Some((profile, origin));

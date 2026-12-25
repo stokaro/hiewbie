@@ -2819,6 +2819,103 @@ fn a_microcode_listing_leads_to_its_words() {
     assert!(!ui.editor.document().is_dirty());
 }
 
+/// #1504: operations behind a jump whose target is known.
+#[test]
+fn the_operations_behind_a_microcode_jump_lead_to_their_word() {
+    use ratatui::crossterm::event::{MouseButton::Left, MouseEvent, MouseEventKind};
+    let profile = r#"{"schema": 1, "id": "wide", "revision": "1",
+        "record": {"bytes": 1, "bits": 8}, "fields": {"to": [7, 6, 5, 4, 3, 2, 1, 0]},
+        "rules": [{"mask": "0x0", "value": "0x0", "ops": [
+          {"name": "GOTO", "args": [{"field": "to"}], "target": {"kind": "jump", "low": "to"}},
+          {"name": "MEMORY_READ"}, {"name": "SELECT_ALU"}, {"name": "LATCH_RESULT"},
+          {"name": "LAST_OPERATION"}]}],
+        "addresses": {"bits": 8, "map": [{"record": 0, "count": 64, "address": "0x0"}]}}"#;
+    let text = "30  1E  05  GOTO 0x5 | MEMORY_READ | SELECT_ALU | LATCH_RESULT | LAST_OPERATION";
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("wide.ucode.json");
+    std::fs::write(&file, profile).unwrap();
+    let open = || {
+        let mut ui = ui(&[5; 64]);
+        microcode(&mut ui, file.to_str().unwrap());
+        // Two rows of heading are in front of record 0.
+        for _ in 0..2 + 30 {
+            key(&mut ui, KeyCode::Down);
+        }
+        ui
+    };
+    for (width, height) in [(80, 25), (60, 25), (40, 20)] {
+        let mut ui = open();
+        let row = |ui: &mut Ui<MemorySource>| {
+            let view = screen(ui, width, height);
+            // The selected row starts with the offset of its selected part.
+            // Record 30 is at 1Eh, and its jump leads to 5.
+            let line = view.lines().find_map(|line| {
+                let at = line.find("0000001E ").or_else(|| line.find("00000005 "))?;
+                Some(
+                    line[at + 9..]
+                        .split('║')
+                        .next()
+                        .unwrap()
+                        .trim_end()
+                        .to_owned(),
+                )
+            });
+            line.unwrap_or_else(|| panic!("no selected row: {view}"))
+        };
+        let mut seen = vec![row(&mut ui)];
+        assert!(text.starts_with(&seen[0]), "{seen:?}");
+        for _ in 0..40 {
+            key(&mut ui, KeyCode::Right);
+            seen.push(row(&mut ui));
+        }
+        assert!(text.ends_with(seen.last().unwrap()), "{seen:?}");
+        for word in text.split_whitespace() {
+            assert!(
+                seen.iter().any(|row| row.contains(word)),
+                "{width}: {word:?} in {seen:?}"
+            );
+        }
+        for _ in 0..40 {
+            key(&mut ui, KeyCode::Left);
+        }
+        assert_eq!(row(&mut ui), seen[0]);
+        for _ in 0..40 {
+            key(&mut ui, KeyCode::Right);
+        }
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.cursor().get(), 30);
+    }
+
+    // The operand alone goes to the target.
+    let mut ui = open();
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::Right);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 5);
+
+    let mut ui = open();
+    let view = screen(&mut ui, 80, 25);
+    let (column, row) = view
+        .lines()
+        .enumerate()
+        .find_map(|(y, line)| {
+            let at = line.find("30  1E").and_then(|_| line.find("MEMORY_READ"))?;
+            Some((line[..at].chars().count() as u16, y as u16))
+        })
+        .unwrap();
+    for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+        let event = MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        };
+        ui.mouse_at(event, Instant::now());
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.cursor().get(), 30);
+}
+
 /// The red window keeps the 42 inner cells of HIEW 8.63 while the text fits.
 #[test]
 fn an_alert_is_as_wide_as_in_hiew_until_its_text_is_longer() {
