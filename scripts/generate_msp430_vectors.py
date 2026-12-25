@@ -22,9 +22,10 @@ of that class, repair the text of objdump. The functions `mspdebug_...` say how
 MSPDebug differs from it. `RESERVED` names each kind of bytes that has no
 instruction. The script fails when one of the rules is no longer used.
 
-The guide was not at hand while the script was written. What it says here about
-SLAU208 is not checked against the guide, and the rows of `RESERVED` are not
-compared with the tools.
+The guide could only be read in quotes of a web search. The rows of `RESERVED` are
+not compared with the tools. Behind an extension word the tools show 20 bits for the
+immediate of a word or byte instruction, and `immediate` keeps the 16 bits that the
+instruction uses.
 
 The profile msp430 has the same instructions of the 16-bit CPU, and the mark ?
 with the full length for those of the CPUX.
@@ -347,6 +348,7 @@ def slots_of(code, name, count):
 
 
 def immediate(code, slot, value):
+    """The number behind #. A word or byte instruction uses 16 bits of it."""
     if slot["mode"] == "cg":
         return ("cg", slot["value"])
     if slot["mode"] == "count":

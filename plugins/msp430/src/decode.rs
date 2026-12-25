@@ -1,8 +1,8 @@
 //! The instructions of the MSP430 and of its extension MSP430X in the syntax of
 //! TI. The formats are those that TI's MSP430x5xx and MSP430x6xx Family User's
-//! Guide (SLAU208) names, as GNU objdump and MSPDebug read them; the guide was
-//! not at hand. This file has the instructions of both, and `extended.rs` those
-//! of the MSP430X alone.
+//! Guide (SLAU208) names, as GNU objdump and MSPDebug read them; README.md says
+//! how far the guide could be read. This file has the instructions of both, and
+//! `extended.rs` those of the MSP430X alone.
 
 use hiewbie_decoder_guest::{Code, Instruction, Kind};
 
