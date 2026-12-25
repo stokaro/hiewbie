@@ -29,7 +29,7 @@ pub use publication::{Publication, PublicationPhase};
 pub use recovery::pending::PendingJournal;
 pub use recovery::{
     InPlaceReport, OriginalPlace, RangeState, Recovery, RecoveryState, ReservedOriginal,
-    recovery_pending,
+    UnfinishedEdit, UnfinishedState, recovery_pending, set_record_aside, unfinished_files,
 };
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination, TextExportDestination};

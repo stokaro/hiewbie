@@ -83,6 +83,7 @@ mod text_ruler;
 mod text_view;
 mod transform;
 mod typeahead;
+mod unfinished;
 mod wildcard_filter;
 #[cfg(windows)]
 mod windows_cursor;
@@ -199,12 +200,12 @@ impl<'a> OpenedArgument<'a> {
     pub(crate) fn new(
         editor: Editor<FileSource>,
         path: &'a Path,
-        recovery_pending: bool,
+        earlier: EarlierSave,
         startup: FileStartup,
     ) -> Self {
         let label = editor.document().source().path().as_os_str().to_owned();
         let mut ui = Ui::new_deferred(editor, label);
-        ui.report_open_file_constraints(recovery_pending);
+        ui.report_open_file_constraints(earlier);
         Self { ui, path, startup }
     }
 
@@ -280,8 +281,6 @@ pub(crate) struct StartupMacro {
     pub(crate) start: hiewbie_core::PlaybackStart,
 }
 
-const RECOVERY_EDIT_NOTICE: &str = "Review the save with hiewbie --recovery FILE, then reopen.";
-
 struct SessionIo<Writer, Poll> {
     writer: Writer,
     poll: Poll,
@@ -342,10 +341,10 @@ fn run_session(
         }
         Some(Start::Restore(offer)) => {
             let source = restore_offer::ask(&mut terminal, &mut guard, &offer)?;
-            let (editor, recovery_pending) = open_document(source, read_only);
+            let (editor, earlier) = open_document(source, read_only);
             let label = editor.document().source().path().as_os_str().to_owned();
             let mut ui = Ui::new_deferred(editor, label);
-            ui.report_open_file_constraints(recovery_pending);
+            ui.report_open_file_constraints(earlier);
             ui.notice(restore_offer::RESTORED_NOTICE);
             ui.extension_directory = crate::settings::extension_directory();
             ui.load_claiming_extensions();
@@ -470,7 +469,7 @@ fn run_session(
             return Err(io::Error::other(format!("startup macro: {error}")));
         }
         ui.file_choices = files.choices(&ui);
-        ui.open_pending();
+        ui.open_reviews(&files);
         ui.load_claiming_extensions();
         if !ui.annotation_visit.checked {
             annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
@@ -1227,7 +1226,7 @@ fn run_session(
                 )?;
             }
             UiAction::CancelSave => ui.cancel_save(&mut save),
-            UiAction::ReviewPending(choice) => ui.review_pending(choice),
+            UiAction::SettleReview(choice) => ui.settle_review(choice, &files),
             UiAction::BrowseMacroFile => {
                 if let Some(Dialog::Macro(panel)) = &ui.dialog
                     && let Some(draft) = panel.path_draft()
@@ -1873,21 +1872,42 @@ fn choose_file_from(
     }
 }
 
-pub(crate) fn open_document(source: FileSource, read_only: bool) -> (Editor<FileSource>, bool) {
+/// What an interrupted or refused save means for the session of its file.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(crate) enum EarlierSave {
+    #[default]
+    None,
+    /// The first attempt to edit asks about it.
+    Ask,
+    /// The session is read-only, so there is nothing to ask.
+    ReadOnly,
+}
+
+pub(crate) fn open_document(
+    source: FileSource,
+    read_only: bool,
+) -> (Editor<FileSource>, EarlierSave) {
     if let Some(device) = source.device_capabilities() {
         let write_granted = device.access.writable();
         return (
             Editor::new(Document::new(source), read_only || !write_granted),
-            false,
+            EarlierSave::None,
         );
     }
-    let pending = hiewbie::file::recovery_pending(source.path()).unwrap_or(false);
-    let document = Document::new(source);
-    (Editor::new(document, read_only || pending), pending)
+    let earlier = match hiewbie::file::recovery_pending(source.path()) {
+        Ok(true) if read_only => EarlierSave::ReadOnly,
+        Ok(true) => EarlierSave::Ask,
+        Ok(false) | Err(_) => EarlierSave::None,
+    };
+    let editor = Editor::new(
+        Document::new(source),
+        read_only || earlier != EarlierSave::None,
+    );
+    (editor, earlier)
 }
 
 impl Ui<FileSource> {
-    fn report_open_file_constraints(&mut self, pending: bool) {
+    fn report_open_file_constraints(&mut self, earlier: EarlierSave) {
         if let Some(device) = self.editor.document().source().device_capabilities() {
             self.annotation_visit.checked = true;
             self.device_label = Some(if self.editor.is_read_only() {
@@ -1915,7 +1935,7 @@ impl Ui<FileSource> {
             ));
             return;
         }
-        self.recovery_on_open = pending;
+        self.recovery_on_open = earlier == EarlierSave::Ask;
         self.replacement_notice = match self.editor.document().source().replacement_restriction() {
             Ok(Some(hiewbie::file::ReplacementRestriction::SymbolicLink)) => {
                 Some("Symbolic link. Alt-S saves a copy. F9 cannot replace this entry.")
@@ -1929,7 +1949,9 @@ impl Ui<FileSource> {
             Ok(None) | Err(_) => None,
         };
         if self.recovery_on_open {
-            self.notice("Save recovery record found. Run hiewbie --recovery FILE.");
+            self.notice(unfinished::NOTICE);
+        } else if earlier == EarlierSave::ReadOnly {
+            self.notice(unfinished::READ_ONLY_NOTICE);
         } else if let Some(message) = self.replacement_notice {
             self.notice(message);
         }
@@ -1960,10 +1982,10 @@ impl Ui<FileSource> {
 
 fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
     let label = source.path().as_os_str().to_owned();
-    let (editor, recovery_pending) = open_document(source, read_only);
+    let (editor, earlier) = open_document(source, read_only);
     let mut ui = Ui::new_deferred(editor, label);
     ui.dispatch(Command::SetMode(ViewMode::Text));
-    ui.report_open_file_constraints(recovery_pending);
+    ui.report_open_file_constraints(earlier);
     ui
 }
 
@@ -2004,7 +2026,7 @@ enum UiAction {
     ApproveMetadata(hiewbie::file::UnverifiedMetadata),
     SaveDense(SaveDestination),
     SaveIntact(SaveDestination),
-    ReviewPending(pending::Choice),
+    SettleReview(pending::Choice),
     CancelSave,
     BrowseBlockOutput,
     BrowseFileName,
@@ -2384,6 +2406,10 @@ struct Ui<S: ByteSource> {
     dialog: Option<Dialog>,
     reopen_required: bool,
     recovery_on_open: bool,
+    /// An edit was refused because of the earlier one. The main loop asks.
+    review_requested: Option<unfinished::Attempt>,
+    /// Why the last save left its files beside the document.
+    stopped_save: Option<String>,
     replacement_notice: Option<&'static str>,
     save_display: Option<SaveDisplay>,
     pending_journal: Option<pending::Session>,
@@ -2541,6 +2567,8 @@ impl<S: ByteSource> Ui<S> {
             dialog: None,
             reopen_required: false,
             recovery_on_open: false,
+            review_requested: None,
+            stopped_save: None,
             replacement_notice: None,
             save_display: None,
             pending_journal: None,
@@ -2556,6 +2584,13 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn notice(&mut self, text: impl AsRef<str>) {
+        // While an earlier edit waits for an answer, the question takes the
+        // place of every refusal to change the document.
+        if self.recovery_on_open && unfinished::is_read_only_refusal(text.as_ref()) {
+            self.review_requested
+                .get_or_insert(unfinished::Attempt::Command);
+            return;
+        }
         self.message = escaped_text(text.as_ref());
         self.show_hex_message = true;
     }
@@ -2587,7 +2622,7 @@ impl<S: ByteSource> Ui<S> {
 
     fn dispatch(&mut self, command: Command) -> UiAction {
         if self.recovery_on_open && command == Command::BeginEdit {
-            self.notice(RECOVERY_EDIT_NOTICE);
+            self.review_requested = Some(unfinished::Attempt::Edit);
             return UiAction::Continue;
         }
         match self.dispatch_checked(command) {
@@ -3233,9 +3268,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         match error {
-            SaveError::RecoveryRetained(error) => self.notice(format!(
-                "Save needs review. Run hiewbie --recovery FILE. {error}"
-            )),
+            SaveError::RecoveryRetained(error) => {
+                self.notice(format!(
+                    "Save needs review. Run hiewbie --recovery FILE. {error}"
+                ));
+                self.stopped_save = Some(error.to_string());
+            }
             SaveError::ReplacedButRefreshFailed(error) => {
                 // The replacement happened. Stop writes through the stale source.
                 self.reopen_required = true;

@@ -187,7 +187,6 @@ struct SpillStorage {
 
 impl SpillStorage {
     fn attach(&self, ui: &mut Ui<FileSource>) -> io::Result<()> {
-        let journal = self.journal && !ui.editor.is_read_only();
         let document = ui.editor.document_mut();
         if document.source().device_capabilities().is_none() {
             // Each document gets a private store, opened lazily on the first move.
@@ -195,14 +194,18 @@ impl SpillStorage {
             document
                 .attach_spill(Box::new(store), self.limits)
                 .map_err(io::Error::other)?;
-            if journal {
-                ui.pending_journal = Some(super::pending::Session::new(
-                    self.directory.with_file_name("pending"),
-                    document.source(),
-                ));
-            }
+            self.attach_journal(ui);
         }
         Ok(())
+    }
+
+    fn attach_journal(&self, ui: &mut Ui<FileSource>) {
+        if self.journal && !ui.editor.is_read_only() {
+            ui.pending_journal = Some(super::pending::Session::new(
+                self.directory.with_file_name("pending"),
+                ui.editor.document().source(),
+            ));
+        }
     }
 }
 
@@ -222,6 +225,13 @@ impl FileSession {
         storage.attach(ui)?;
         self.spill = Some(storage);
         Ok(())
+    }
+
+    /// Keep drafts from now on, once an earlier edit is settled.
+    pub(super) fn attach_journal(&self, ui: &mut Ui<FileSource>) {
+        if let Some(storage) = &self.spill {
+            storage.attach_journal(ui);
+        }
     }
 
     pub(super) fn is_read_only(&self) -> bool {

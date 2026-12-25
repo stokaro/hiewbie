@@ -1702,7 +1702,7 @@ fn run(mut options: Options) -> Result<(), String> {
             ));
         }
     };
-    let (mut editor, recovery_pending) = if options.output == OutputMode::Interactive {
+    let (mut editor, earlier) = if options.output == OutputMode::Interactive {
         terminal::open_document(source, options.read_only)
     } else {
         (
@@ -1710,7 +1710,7 @@ fn run(mut options: Options) -> Result<(), String> {
                 Document::new(source),
                 options.read_only || options.device_access.is_some(),
             ),
-            false,
+            terminal::EarlierSave::None,
         )
     };
     if options.output != OutputMode::Interactive {
@@ -1816,7 +1816,7 @@ fn run(mut options: Options) -> Result<(), String> {
     }
     run_terminal(
         Some(terminal::Start::Opened(Box::new(
-            terminal::OpenedArgument::new(editor, &options.path, recovery_pending, options.startup),
+            terminal::OpenedArgument::new(editor, &options.path, earlier, options.startup),
         ))),
         options.read_only,
         options.additional_paths,

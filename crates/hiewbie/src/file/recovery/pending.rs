@@ -4,7 +4,7 @@
 
 use super::{FileId, FileSource, RecordLock, Revision, check_entry, hex, invalid, sync_directory};
 use crate::file::{Fingerprint, SpillFile};
-use hiewbie_core::{Document, DocumentRevision, Editor, MAX_PENDING_DELTA_BYTES};
+use hiewbie_core::{Document, DocumentRevision, Editor, MAX_PENDING_DELTA_BYTES, SpillLimits};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -21,6 +21,8 @@ use storage::{BodyWriter, Image, check_file, open_private, private_file};
 
 const MAX_IMAGE: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_MANIFEST: u64 = 8192;
+/// A larger draft is offered without its changes.
+const MAX_PREVIEW: u64 = 8 * 1024 * 1024;
 const FORMAT: u32 = 1;
 const FOREIGN: &str = "Pending journal belongs to another file revision";
 const DAMAGED: &str = "Pending journal is damaged";
@@ -157,6 +159,45 @@ impl PendingJournal {
     /// check. Imported spans refer to an unnamed private snapshot, so changing
     /// or deleting a journal cannot alter the new transaction.
     pub fn restore(&mut self, editor: &mut Editor<FileSource>) -> io::Result<()> {
+        self.load(editor)?;
+        self.recorded = Some(editor.document().revision().map_err(io::Error::other)?);
+        Ok(())
+    }
+
+    /// The offered edit on its own copy of the document, to show what it
+    /// changed. `None` when it is too large for that.
+    pub fn preview(&self, path: &Path) -> io::Result<Option<Editor<FileSource>>> {
+        if self
+            .active
+            .as_ref()
+            .is_none_or(|active| active.header.committed > MAX_PREVIEW)
+        {
+            return Ok(None);
+        }
+        let mut document = Document::new(FileSource::open(path)?);
+        // The edit opens as moved bytes, which need a store of their own.
+        document
+            .attach_spill(
+                Box::new(SpillFile::new(self.directory.clone())),
+                SpillLimits::default(),
+            )
+            .map_err(io::Error::other)?;
+        let mut editor = Editor::new(document, false);
+        self.load(&mut editor)?;
+        Ok(Some(editor))
+    }
+
+    /// The files of the offered draft, the manifest first.
+    #[must_use]
+    pub fn files(&self) -> Vec<PathBuf> {
+        let body = self
+            .active
+            .as_ref()
+            .and_then(|active| self.body_path(&active.header).ok());
+        std::iter::once(self.path.clone()).chain(body).collect()
+    }
+
+    fn load(&self, editor: &mut Editor<FileSource>) -> io::Result<()> {
         self.check_current()?;
         let active = self.active.as_ref().ok_or_else(|| invalid(CHANGED))?;
         self.verify_source(&active.header, editor.document().source())?;
@@ -174,9 +215,7 @@ impl PendingJournal {
                 active.header.base,
                 active.header.target_len,
             )
-            .map_err(io::Error::other)?;
-        self.recorded = Some(editor.document().revision().map_err(io::Error::other)?);
-        Ok(())
+            .map_err(io::Error::other)
     }
 
     /// Whether [`Self::record`] has nothing to do for this document.
