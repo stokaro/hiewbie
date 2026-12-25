@@ -49,6 +49,9 @@ pub(crate) struct ContributedMaps {
     /// Plugins whose map failed for this document, with the reason.
     stopped: Vec<(String, String)>,
     active: Option<ActiveMap>,
+    /// The space whose banks and mirror the user selected. It stays while the
+    /// extensions change around it.
+    viewed: Option<ContributedName>,
     /// The space that the automatic choice took for this document. An edit
     /// of the recognized bytes does not turn the file into another one.
     recognized: Option<ContributedName>,
@@ -98,6 +101,7 @@ impl ContributedMaps {
     /// choice look at the document again.
     pub(crate) fn forget_active(&mut self) {
         self.active = None;
+        self.viewed = None;
         self.recognized = None;
         self.unmapped.clear();
     }
@@ -152,6 +156,7 @@ impl Analysis {
         };
         state.stopped.retain(|(plugin, _)| loaded(plugin));
         state.recognized = state.recognized.filter(|name| loaded(name.plugin()));
+        state.viewed = state.viewed.filter(|name| loaded(name.plugin()));
         state.unmapped.clear();
         state.maps = maps;
         state.active = None;
@@ -265,6 +270,7 @@ impl Analysis {
     pub(crate) fn refresh_map<S: ByteSource>(&mut self, document: &mut Document<S>) {
         if self.maps.maps.is_none() {
             self.maps.active = None;
+            self.maps.viewed = None;
             self.maps.problem = None;
             return;
         }
@@ -288,13 +294,8 @@ impl Analysis {
             return;
         };
         let automatic = self.interpretation.map == MapChoice::Auto;
-        let changed_space = self
-            .maps
-            .active
-            .as_ref()
-            .is_none_or(|active| active.space.name != space.name);
-        if !changed_space
-            && let Some(active) = &self.maps.active
+        if let Some(active) = &self.maps.active
+            && active.space.name == space.name
             && active.revision == revision
             && active.banks == self.map_view.banks
         {
@@ -305,7 +306,7 @@ impl Analysis {
             }
             return;
         }
-        if changed_space {
+        if self.maps.viewed != Some(space.name) {
             self.map_view = MapView::default();
         }
         let banks = self.map_view.banks;
@@ -329,6 +330,7 @@ impl Analysis {
                 {
                     self.map_view.alias = None;
                 }
+                self.maps.viewed = Some(space.name);
                 self.maps.active = Some(ActiveMap {
                     space,
                     map: Arc::new(map),
@@ -365,6 +367,7 @@ impl Analysis {
         if self.maps.active.take().is_some() {
             self.reset_code_window();
         }
+        self.maps.viewed = None;
         self.maps.problem = problem;
     }
 

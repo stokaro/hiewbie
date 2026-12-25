@@ -12,7 +12,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::{
-    Analysis, CodeRow, LoaderOperand, ObjectLink, PointerKey, RAW_ADDRESS_OVERFLOW, retarget,
+    Analysis, BranchLink, CodeRow, LoaderOperand, ObjectLink, PointerKey, RAW_ADDRESS_OVERFLOW,
+    replace_text, retarget,
 };
 use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
@@ -385,7 +386,7 @@ impl Contributed {
         name: ContributedName,
         profile: Option<usize>,
         endian: Endian,
-        address: VirtualAddress,
+        (address, origin): (VirtualAddress, u64),
         source: &str,
         destination: Option<i64>,
     ) -> Result<AssemblyReply, String> {
@@ -407,7 +408,7 @@ impl Contributed {
             return Err(format!("no loaded extension decodes {name}"));
         };
         let alignment = u64::from(architecture.alignment.max(1));
-        if !address.get().is_multiple_of(alignment) {
+        if !(address.get() - origin).is_multiple_of(alignment) {
             return Err(format!(
                 "The address is not a multiple of {alignment} bytes"
             ));
@@ -640,8 +641,64 @@ impl Analysis {
             .architecture(name)
             .and_then(|architecture| self.contributed_profile(architecture));
         let endian = self.context().endian;
+        // The alignment in an object file counts from the section.
+        let place = (address, self.code_origin(address));
         self.contributed
-            .assemble(name, profile, endian, address, source, destination)
+            .assemble(name, profile, endian, place, source, destination)
+    }
+
+    /// Give an instruction that the decoder `name` read from `bytes` at
+    /// `offset` the branch target of its row in Code. In an object file a
+    /// relocation can change the one that the bytes hold.
+    pub(crate) fn link_contributed<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        name: ContributedName,
+        (offset, address): (FileOffset, VirtualAddress),
+        bytes: &[u8],
+        instruction: &mut ContributedInstruction,
+    ) -> Result<BranchLink, Error> {
+        let branch = instruction
+            .targets
+            .iter()
+            .position(|target| target.kind.is_code())
+            .filter(|_| instruction.status == ContributedStatus::Decoded);
+        let Some(branch) = branch else {
+            return Ok(BranchLink::Stored);
+        };
+        let encoded = BranchTarget {
+            address: instruction.targets[branch].address,
+            mode: DecodeMode::Contributed(name),
+        };
+        let end = offset.get().saturating_add(instruction.length as u64);
+        let source = (offset.get()..end, address);
+        let mut known = self.object_section.take();
+        let link = self.object_link(document, &mut known, source, encoded)?;
+        self.object_section = known;
+        let mut row = contributed_decoded(bytes, address, instruction);
+        row.direct_branch = Some(encoded);
+        let link = match link {
+            None => return Ok(BranchLink::Stored),
+            Some(ObjectLink::Target(target)) => {
+                retarget(&mut row, target);
+                instruction.targets[branch].address = target.address;
+                BranchLink::Linked
+            }
+            Some(ObjectLink::External(symbol)) => {
+                if let Some(at) = row.branch_text(encoded.address) {
+                    replace_text(&mut row, at, &symbol);
+                }
+                instruction.targets.remove(branch);
+                BranchLink::External(symbol)
+            }
+            Some(ObjectLink::Unknown) => {
+                instruction.targets.remove(branch);
+                BranchLink::Unknown
+            }
+        };
+        instruction.text = row.text;
+        instruction.operands = row.operand_spans;
+        Ok(link)
     }
 
     pub(super) fn contributed_rows<S: ByteSource>(
@@ -1053,6 +1110,8 @@ impl Analysis {
         } else {
             u64::from(architecture.alignment)
         };
+        // A section of an object file can start at any file offset.
+        let origin = self.code_origin(window.address);
         let longest = usize::from(architecture.longest);
         // One batch can hold later starts of a bytewise scan too.
         let mut decoded: HashMap<usize, (usize, Option<TargetKind>)> = HashMap::new();
@@ -1070,7 +1129,7 @@ impl Analysis {
             };
             let start = match &architecture.bundle {
                 Some(bundle) if !bytewise => bundle.next_row(address),
-                _ => address.next_multiple_of(step),
+                _ => origin + (address - origin).next_multiple_of(step),
             };
             if start != address {
                 at += (start - address) as usize;

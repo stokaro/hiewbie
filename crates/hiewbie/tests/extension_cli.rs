@@ -3882,6 +3882,187 @@ fn an_ebpf_object_decodes_headless_with_the_byte_order_of_its_header() {
     }
 }
 
+/// The arguments that run the decoder of an official extension on `sample`.
+fn decode_sample(root: &Path, name: &str, options: &[&str]) -> Output {
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../plugins/{name}.hxe"));
+    let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+    arguments.extend(["--contribution", "decoder"]);
+    arguments.extend(options);
+    arguments.push("sample");
+    invoke(root, &arguments)
+}
+
+#[test]
+fn the_rows_of_an_object_file_have_the_targets_of_its_relocations() {
+    use object_images::{Object, Relocation, Section, Symbol, linked_object};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let function = [
+        0xb7, 0, 0, 0, 0, 0, 0, 0, // r0 = 0x0
+        0x95, 0, 0, 0, 0, 0, 0, 0, // exit
+    ];
+    // Three calls whose bytes lead to themselves, and one without a
+    // relocation.
+    let mut program = [0x85, 0x10, 0, 0, 0xff, 0xff, 0xff, 0xff].repeat(3);
+    program.extend([0x85, 0x10, 0, 0, 0, 0, 0, 0]);
+    program.extend([0x95, 0, 0, 0, 0, 0, 0, 0]);
+    let object = Object {
+        machine: isa_images::EM_BPF,
+        wide: true,
+        big: false,
+        flags: 0,
+    };
+    let link = |site, kind, symbol| Relocation {
+        section: 1,
+        site,
+        kind,
+        symbol,
+        addend: None,
+    };
+    let symbol = |name, kind, section| Symbol {
+        name,
+        kind,
+        other: 0,
+        section,
+        value: 0,
+    };
+    let section = |name, code| Section {
+        name,
+        code,
+        relocated: &[],
+    };
+    let image = linked_object(
+        object,
+        &[section(".text", &function), section("prog", &program)],
+        // The last type is unknown.
+        &[link(0, 10, 1), link(8, 10, 2), link(16, 0x70, 1)],
+        &[symbol(b"f", 0x12, 1), symbol(b"ext", 0x10, 0)],
+    );
+    fs::write(root.join("sample"), image).unwrap();
+
+    let options = ["--offset", "0x50", "--count", "4"];
+    let output = decode_sample(root, "ebpf/ebpf", &options);
+    assert!(output.status.success(), "{output:?}");
+    let listing = String::from_utf8(output.stdout).unwrap();
+    let rows: Vec<&str> = listing
+        .lines()
+        .filter_map(|line| line.strip_prefix("FO "))
+        .map(|line| line.rsplit_once("FFFFFFFF").map_or(line, |(_, text)| text))
+        .map(str::trim)
+        .collect();
+    assert_eq!(
+        rows[..3],
+        [
+            "call 0x40  -> call 0000000000000040",
+            "call ext",
+            "call 0x60",
+        ]
+    );
+    assert!(rows[3].ends_with("call 0x70  -> call 0000000000000070"));
+    let json = report(&decode_sample(
+        root,
+        "ebpf/ebpf",
+        &["--offset", "0x50", "--count", "3", "--json"],
+    ));
+    let rows = &json["instructions"];
+    assert_eq!(
+        rows[0]["targets"],
+        serde_json::json!([{ "kind": "call", "address": "64" }])
+    );
+    assert_eq!(rows[0].get("external"), None);
+    assert_eq!(rows[1]["text"], "call ext");
+    assert_eq!(rows[1]["external"], "ext");
+    for row in [&rows[1], &rows[2]] {
+        assert_eq!(row["targets"], serde_json::json!([]));
+    }
+    // The operand still covers the target in the text.
+    let operand = &rows[0]["operands"][1];
+    assert_eq!((&operand["start"], &operand["end"]), (&5.into(), &9.into()));
+
+    // The search takes a file offset and finds what F6 finds.
+    let output = decode_sample(root, "ebpf/ebpf", &["--offset", "0x40", "--references"]);
+    assert!(output.status.success(), "{output:?}");
+    let listing = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        listing.ends_with(
+            "References to 0000000000000040:\n\
+             FO 0000000000000050 0000000000000050  85100000FFFFFFFF  Branch\n\
+             End: the end of the file\n"
+        ),
+        "{listing}"
+    );
+    // An address of its own is not the one that the relocations count from.
+    let given = ["--offset", "0x50", "--address", "0x1000", "--count", "1"];
+    let output = decode_sample(root, "ebpf/ebpf", &given);
+    let listing = String::from_utf8(output.stdout).unwrap();
+    assert!(listing.contains("call 0x1000  -> call"), "{listing}");
+    let given = ["--offset", "0x50", "--address", "0x1000", "--references"];
+    let refused = refusal(&decode_sample(root, "ebpf/ebpf", &given));
+    assert!(
+        refused.contains("--references needs an address that the file or its map has"),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_reference_in_the_data_of_an_ia64_image_has_its_own_address() {
+    use isa_images as images;
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    // Pointers at bytes 8 of two blocks of 16, and their relocations.
+    let mut code = images::IA64.to_vec();
+    let function = images::PE_CODE + images::IA64_FUNCTION;
+    let (first, second) = (0xa8, 0xb8);
+    code.resize(0xc0, 0);
+    code[first..first + 8].copy_from_slice(&function.to_le_bytes());
+    let place = images::PE_CODE + first as u64;
+    code[second..second + 8].copy_from_slice(&place.to_le_bytes());
+    for value in [0x1000_u32, 12] {
+        code.extend(value.to_le_bytes());
+    }
+    for at in [first, second] {
+        code.extend((0xa000 | at as u16).to_le_bytes());
+    }
+    let mut image = images::pe(images::PE_IA64, true, &code);
+    // The directory of base relocations.
+    image[0xf0..0xf4].copy_from_slice(&0x10c0_u32.to_le_bytes());
+    image[0xf4..0xf8].copy_from_slice(&12_u32.to_le_bytes());
+    fs::write(root.join("sample"), image).unwrap();
+
+    let text = |address: u64| {
+        let address = format!("{address:x}");
+        let options = ["--address", &address, "--references"];
+        let output = decode_sample(root, "ia64/ia64", &options);
+        assert!(output.status.success(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let listing = text(function);
+    // The call is in the last slot of its bundle.
+    assert!(listing.contains("  Branch\n"), "{listing}");
+    assert!(
+        listing.contains(
+            "FO 00000000000002A8 00000000004010A8  6010400000000000  Relocated pointer\n"
+        ),
+        "{listing}"
+    );
+    let listing = text(place);
+    assert!(
+        listing.ends_with(
+            "References to 00000000004010A8:\n\
+             FO 00000000000002B8 00000000004010B8  A810400000000000  Relocated pointer\n\
+             End: the end of the file\n"
+        ),
+        "{listing}"
+    );
+    let address = format!("{place:x}");
+    let options = ["--address", &address, "--references", "--json"];
+    let json = report(&decode_sample(root, "ia64/ia64", &options));
+    let row = &json["references"]["rows"][0];
+    assert_eq!(row["address"], (images::PE_CODE + 0xb8).to_string());
+}
+
 #[test]
 fn s390_files_decode_headless_with_the_profile_of_their_header() {
     use isa_images as images;

@@ -3,8 +3,8 @@
 //! the file offsets of its sections as addresses.
 
 use crate::coff_objects::{
-    CoffRelocation, CoffSection, CoffSymbol, ZERO_DATA, code_section, coff_object, external_symbol,
-    first_section,
+    CODE, CoffRelocation, CoffSection, CoffSymbol, DATA, ZERO_DATA, code_section, coff_object,
+    external_symbol, first_section,
 };
 use crate::formats::VirtualAddress;
 use crate::instructions::DecodeMode;
@@ -231,6 +231,13 @@ fn a_relocation_gives_the_target_of_a_branch() {
 
 /// The file offsets of the instructions that F6 lists for `target`.
 fn found(editor: &mut Editor<MemorySource>, target: u64) -> Vec<u64> {
+    let (hits, complete) = search(editor, target);
+    assert!(complete);
+    hits
+}
+
+/// The same, and whether the search says that it checked everything.
+fn search(editor: &mut Editor<MemorySource>, target: u64) -> (Vec<u64>, bool) {
     editor
         .dispatch(Command::Goto(FileOffset::new(target)))
         .unwrap();
@@ -242,9 +249,11 @@ fn found(editor: &mut Editor<MemorySource>, target: u64) -> Vec<u64> {
         .unwrap();
     while editor.step_reference_list(16).unwrap() == ReferenceListProgress::Scanning {}
     let list = editor.reference_list().unwrap();
-    assert_eq!(list.incomplete_reason(), None);
     let hits = list.hits().iter();
-    hits.map(|hit| hit.source.offset.get()).collect()
+    (
+        hits.map(|hit| hit.source.offset.get()).collect(),
+        list.incomplete_reason().is_none(),
+    )
 }
 
 #[test]
@@ -747,6 +756,113 @@ fn a_damaged_coff_table_marks_the_branches() {
         .dispatch(Command::Goto(FileOffset::new(start + 6)))
         .unwrap();
     assert_eq!(branches(&mut editor, 1), [Key(1, start)]);
+}
+
+#[test]
+fn a_reference_search_starts_where_the_section_starts() {
+    // A branch over one word to a return, as AArch64 and as Thumb code.
+    let aarch64 = words(&[0x9400_0002, 0xd65f_03c0, 0xd65f_03c0]);
+    let thumb = [
+        0x00, 0xf0, 0x02, 0xf8, 0x70, 0x47, 0x70, 0x47, 0x70, 0x47, 0x70, 0x47,
+    ];
+    for (machine, code, filled) in [
+        (0xaa64, &aarch64[..], 2),
+        (0xaa64, &aarch64[..], 1),
+        (0x1c4, &thumb[..], 1),
+        (0x1c4, &thumb[..], 3),
+        (0x1c4, &thumb[..], 0),
+    ] {
+        let data = CoffSection {
+            flags: DATA,
+            ..code_section(b".data", &[0; 3][..filled], &[])
+        };
+        let image = coff_object(
+            machine,
+            false,
+            &[data, code_section(b".text", code, &[])],
+            &[external_symbol(b"Start", 2, 0)],
+        );
+        let start = first_section(false, 2) + filled as u64;
+        let mut editor = open(image, start);
+        assert_eq!(branches(&mut editor, 1), [Key(1, start + 8)]);
+        assert_eq!(
+            found(&mut editor, start + 8),
+            [start],
+            "{machine:X} {start:X}"
+        );
+    }
+}
+
+#[test]
+fn a_search_is_complete_when_the_relocations_of_the_code_were_read() {
+    // The structure list of the file cannot hold so many relocations.
+    let sites: Vec<u64> = (0..3000).map(|index| 8 * index).collect();
+    let data = vec![0x90; 8 * sites.len()];
+    // call 40h, ret
+    let code = [0xc3, 0xe8, 0xfa, 0xff, 0xff, 0xff, 0xc3];
+    let sections = [
+        section(".text", &code),
+        Section {
+            relocated: &sites,
+            ..section(".data", &data)
+        },
+    ];
+    let mut editor = open(elf_object(object(62, true), &sections), FIRST_SECTION);
+    assert_eq!(
+        search(&mut editor, FIRST_SECTION),
+        (vec![FIRST_SECTION + 1], true)
+    );
+}
+
+#[test]
+fn a_search_is_incomplete_when_the_relocations_of_the_code_are_unreadable() {
+    let image = x86_object(true, true);
+    let table = u64::from_le_bytes(image[40..48].try_into().unwrap()) as usize;
+    let field = |section: usize, at: usize| table + section * 64 + at;
+    let second = FIRST_SECTION + 27;
+    // A table past the file, and one that is packed.
+    for (at, value) in [
+        (field(3, 24), vec![0xff, 0xff, 0xff, 0x7f]),
+        (field(3, 4), vec![0x14, 0, 0, 0x40]),
+    ] {
+        let mut damaged = image.clone();
+        damaged[at..at + 4].copy_from_slice(&value);
+        let mut editor = open(damaged, FIRST_SECTION);
+        assert_eq!(search(&mut editor, second), (vec![], false));
+        let mut editor = open(image.clone(), FIRST_SECTION);
+        assert_eq!(search(&mut editor, second), (vec![FIRST_SECTION + 6], true));
+    }
+
+    // The relocations of the first section of a COFF object lead past the
+    // file. They matter when it has code.
+    let code = [0xe8, 0, 0, 0, 0, 0xc3];
+    let (coff, start) = coff_links(0x8664, true, &code, &[(1, 1, 4)], (&code[..5], 4));
+    for (flags, complete) in [(CODE, false), (DATA, true)] {
+        let mut damaged = coff.clone();
+        damaged[56 + 24..56 + 28].copy_from_slice(&0x7fff_fff0_u32.to_le_bytes());
+        damaged[56 + 36..56 + 40].copy_from_slice(&flags.to_le_bytes());
+        let mut editor = open(damaged, start + 6);
+        assert_eq!(search(&mut editor, start), (vec![start + 6], complete));
+    }
+
+    // So does a Mach-O object with more relocations than the file can hold.
+    let code = [0xe8, 0, 0, 0, 0, 0xc3];
+    let image = macho::macho_object(
+        0x0100_0007,
+        [&code, &[0xc3]],
+        [&[[1, 0x2d00_0001]], &[]],
+        &[(b"_start", 0x0f, 1, 0), (b"_other", 0x0f, 2, 6)],
+    );
+    let start = 32 + 72 + 2 * 80 + 24;
+    let mut editor = open(image.clone(), start);
+    assert_eq!(search(&mut editor, start + 6), (vec![start], true));
+    // The header of the first section starts behind the segment command.
+    let count = 32 + 72 + 60;
+    let mut damaged = image;
+    assert_eq!(damaged[count..count + 4], [1, 0, 0, 0]);
+    damaged[count..count + 4].copy_from_slice(&0x0010_0000_u32.to_le_bytes());
+    let mut editor = open(damaged, start);
+    assert_eq!(search(&mut editor, start + 6), (vec![], false));
 }
 
 /// Type `source` at `at` and return the first encoding or the reason of the

@@ -25,8 +25,9 @@ mod object_links;
 mod thumb_it;
 
 pub(crate) use data_place::{DataPlace, MapOffsets, OffsetView, RawView, written_address};
-use object_links::retarget;
+pub use object_links::BranchLink;
 pub(crate) use object_links::{FieldRelocation, ObjectLink, ObjectSection};
+use object_links::{replace_text, retarget};
 
 pub(crate) use address_map::MapView;
 pub(crate) use contributed::ScanWindow;

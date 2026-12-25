@@ -482,6 +482,34 @@ fn bank_selection_moves_the_window_and_history_restores_it() {
     assert!(!editor.document().is_dirty());
 }
 
+/// #1474: the list of extensions loads more of them and sets the maps again.
+#[test]
+fn the_banks_and_the_mirror_stay_while_the_same_map_applies() {
+    let toy = Toy::new(Behavior::Map);
+    let mut editor = editor(&toy);
+    editor
+        .dispatch(Command::SelectBank { slot: 0, bank: 1 })
+        .unwrap();
+    goto(&mut editor, 0xe004).unwrap();
+    // The maps are set twice before the next refresh, as two extensions do.
+    editor.set_address_maps(Some(toy.clone()));
+    editor.set_address_maps(Some(toy.clone()));
+    editor.refresh_analysis();
+    assert_eq!(editor.selected_bank(0), Some(1));
+    assert_eq!(address(&editor), (0xe004, true));
+    assert_eq!(
+        goto(&mut editor, 0x8000).unwrap(),
+        FileOffset::new((SWITCHABLE + BANK) as u64)
+    );
+
+    // A map that is gone for a time starts from its first banks.
+    editor.set_address_maps(None);
+    editor.refresh_analysis();
+    editor.set_address_maps(Some(toy));
+    editor.refresh_analysis();
+    assert_eq!(editor.selected_bank(0), None);
+}
+
 #[test]
 fn a_mirror_keeps_its_own_addresses_in_history() {
     let toy = Toy::new(Behavior::Map);

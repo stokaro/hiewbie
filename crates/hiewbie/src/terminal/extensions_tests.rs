@@ -6691,6 +6691,48 @@ fn a_plugin_address_map_drives_goto_entry_branches_and_the_bank_list() {
     assert!(!ui.editor.document().is_dirty());
 }
 
+/// #1474: the first Ctrl+A of a session loads the other extensions of the
+/// directory. The selected bank and the mirror on the screen stay.
+#[test]
+fn the_first_list_of_architectures_keeps_the_bank_and_the_mirror() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let directory = tempfile::tempdir().unwrap();
+    for plugin in [
+        "examples/plugins/banked-map/banked-map.hxe",
+        "examples/plugins/chip8-decoder/chip8-decoder.hxe",
+    ] {
+        let plugin = root.join(plugin);
+        let copy = directory.path().join(plugin.file_name().unwrap());
+        std::fs::copy(plugin, copy).unwrap();
+    }
+    let mut ui = ui(&banked_cartridge());
+    ui.extension_directory = Some(directory.path().to_owned());
+    ui.load_claiming_extensions();
+    ui.editor.refresh_analysis();
+    let loaded = |ui: &Ui<MemorySource>| {
+        ["banked-map", "chip8-decoder"].map(|id| ui.extensions.position(id).is_some())
+    };
+
+    ui.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::SHIFT));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.selected_bank(0), Some(1));
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, ".E002");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(ui.editor.view_address(ui.editor.cursor()), (0xe002, true));
+    let before = loaded(&ui);
+
+    control(&mut ui, KeyCode::Char('a'));
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!((before, loaded(&ui)), ([true, false], [true, true]));
+    assert_eq!(ui.editor.selected_bank(0), Some(1));
+    assert_eq!(ui.editor.view_address(ui.editor.cursor()), (0xe002, true));
+    assert!(screen(&mut ui, 80, 25).contains("E002"));
+    ui.dispatch(Command::GotoDotted(0x8000));
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0x2010));
+}
+
 /// An HDF1 file of the header-fields example: version 1, flags 101b, load
 /// address 8000, title DEMO, region Europe and a 32-byte payload.
 fn hdf1() -> Vec<u8> {
