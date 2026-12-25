@@ -91,6 +91,31 @@ first, which reads the same address, and the form of HIEW after it. The
 regressions are in
 [`assembly_number_tests.rs`](../crates/hiewbie-core/src/command/assembly_number_tests.rs).
 
+### H20-06
+
+**Pending** for [#1334](https://github.com/stokaro/hiewbie/issues/1334). In 64-bit
+Decode edit, open F2 on `48 83 E4 F0` and press Enter without typing. HIEW 8.63
+writes `48 81 E4 F0 00 00 00`: the constant -10h becomes 0F0h, and the next three
+bytes of the code are lost. It also shortens `endbr64` and drops prefixes.
+Hiewbie keeps the stored bytes of every instruction and moves on. With
+CommandSelect on, the stored bytes are the first row of the list. The other
+encodings follow in the order of [H20-01](#h20-01). The regressions are
+[`assembler_keeps_the_stored_bytes_of_an_unchanged_text`](../crates/hiewbie/src/terminal/assembly_tests.rs)
+and `the_text_of_every_instruction_gives_its_stored_bytes` in the
+[core tests](../crates/hiewbie-core/src/command/assembly_patch_tests.rs).
+
+### H20-07
+
+**Pending** for [#1342](https://github.com/stokaro/hiewbie/issues/1342). In 64-bit
+Decode edit, open F2 on `48 83 E4 F0`. Both editors show the row as
+`and rsp,0F0`. The field of HIEW 8.63 has the same text, and the assembler reads
+`0F0` as 240. After a change of `rsp` to `rbx` HIEW writes
+`48 81 E3 F0 00 00 00`, so the constant has changed too. The field of hiewbie has
+`and rsp,-010`, and the change gives `48 83 E3 F0`. The row keeps the text of
+HIEW. A typed `0F0` means 240 in both editors. The regression is
+`the_text_of_every_instruction_gives_its_stored_bytes` in the
+[core tests](../crates/hiewbie-core/src/command/assembly_patch_tests.rs).
+
 ## H22 annotation controls
 
 The owner decided H22-01 to H22-05 on 2026-12-18 in
@@ -644,7 +669,9 @@ in a DLL with the export `Zeta` and type its name. The field of HIEW 8.63 takes
 only the characters of an address, so it shows `ea` and Enter goes to EAh.
 Hiewbie goes to the address of the name. An address wins over a name, so `Add`
 is offset ADDh and `"Add"` in double quotes is the name. A name of the user
-comes first, then an export, another symbol and an import. In Decode the named
+comes first, then one of an extension, an export, another symbol and an import.
+A stale name is not an address, so the window says
+`The name is stale: the file has changed`. In Decode the named
 instruction is the first row, as after Enter in Names
 ([#1283](https://github.com/stokaro/hiewbie/issues/1283)); an address stays in
 the middle of the screen, as in HIEW. The use of F5 and of the quotes is what
@@ -2107,7 +2134,12 @@ checks it at 80×25.
 
 ## DEC-20
 
-**Pending** for [#981](https://github.com/stokaro/hiewbie/issues/981). Load the
+**Approved by the owner on 2026-12-25** for [#981](https://github.com/stokaro/hiewbie/issues/981),
+from a written description. The owner was told that a digit follows a target, where
+#981 says Enter, and that there was no side-by-side with HIEW 8.63. The defects
+[#1358](https://github.com/stokaro/hiewbie/issues/1358) (header rows cut without a sign)
+and [#1359](https://github.com/stokaro/hiewbie/issues/1359) (bank 0 at 4000h on small
+cartridges) are not part of the approval. Load the
 [`gameboy` plugin](../plugins/gameboy/README.md) and open a Game Boy cartridge in Hex
 at 80×25. HIEW 8.63 has no SM83 decoder and shows such a file as bytes with file
 offsets. Hiewbie shows `GB` in the title and the CPU addresses, as
@@ -2241,18 +2273,21 @@ and `code_of_a_pic18_steps_two_word_instructions_as_one` check it at 80×25 and
 
 ## DEC-26
 
-**Pending** for [#991](https://github.com/stokaro/hiewbie/issues/991). Load the
+**Approved by the owner on 2026-12-25** for [#991](https://github.com/stokaro/hiewbie/issues/991),
+from the views of Code with and without the plugin. Load the
 [`msp430` plugin](../plugins/msp430/README.md), open a raw file with code of an
 MSP430, press Ctrl+A in Hex, move to `msp430.msp430`, select the processor with C
 and the address of the first byte with F4, and press Enter twice. An ELF file of
-the MSP430 needs none of these steps. HIEW 8.63 has no decoder for this processor
-and shows x86 rows. Hiewbie shows the instructions in the syntax of TI, as in
-`MOV.B @R5+,R15` and `CALL #0C000h`; it is not checked against TI's user's guide
-SLAU208, which was not at hand. The title shows `MSP4`, the first four characters
-of the decoder's id. The rows, colors and keys are those of the
-[`mos6502` plugin](#dec-18). A row with two addresses of data in
-the file, as `MOV &0200h,&0202h` of an image that starts at 0, has a key for each
-([DEC-27](#dec-27)). Without the plugin nothing changes.
+the MSP430 needs none of these steps: the flags of its header choose the
+processor, and a file whose flags name none, as the compiler of TI writes it,
+opens as an MSP430X. HIEW 8.63 has no decoder for this processor and shows x86
+rows. Hiewbie shows the instructions in the syntax of TI, as in `MOV.B @R5+,R15`
+and `CALL #0C000h`, and a repetition in the notation of GNU as, as in
+`RPT #4 { RRAX R5`. TI's guide SLAU208 could only be read in quotes of a web
+search. The title shows `MSP4`, the first four characters of the decoder's id. The
+rows, colors and keys are those of the [`mos6502` plugin](#dec-18). A row with two
+addresses of data in the file, as `MOV &0200h,&0202h` of an image that starts at 0,
+has a key for each ([DEC-27](#dec-27)). Without the plugin nothing changes.
 [`code_of_an_msp430_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
@@ -2274,7 +2309,10 @@ checks it at 80×25 and 100×35.
 
 ## DEC-28
 
-**Pending** for [#985](https://github.com/stokaro/hiewbie/issues/985). Load the
+**Approved by the owner on 2026-12-25** for [#985](https://github.com/stokaro/hiewbie/issues/985).
+The owner saw rows of the plugin beside the x86 rows of the same bytes without it,
+and a part of Code of an ELF file. The owner was also told that a digit follows a
+target and Backspace returns, where #985 says Enter and return. Load the
 [`m68k` plugin](../plugins/m68k/README.md), open a raw file with code of a 68000,
 press Ctrl+A in Hex, move to `m68k.m68k`, select the processor with C and the address
 of the first byte with F4, and press Enter twice. An ELF or Mach-O file of the family

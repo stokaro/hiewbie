@@ -2595,6 +2595,7 @@ fn instruction_search_template_skips_file_and_address_aliases() {
         },
         address: VirtualAddress::new(address),
         executable,
+        origin: 0,
     };
     let executable = mapping(0x100, 24, 0x1001, true);
     let file_alias = mapping(0x100, 4, 0x3000, false);
@@ -2647,6 +2648,7 @@ fn instruction_search_respects_complete_mapped_instruction_spans() {
         },
         address: VirtualAddress::new(address),
         executable: true,
+        origin: 0,
     };
     let run = |sources: &[&str], mappings, bytes: &[u8]| {
         let parts = sources
@@ -2794,6 +2796,7 @@ fn instruction_search_crosses_sparse_gaps_and_aliases_within_its_budget() {
         file: range(start, len),
         address: VirtualAddress::new(address),
         executable,
+        origin: 0,
     };
     let gap = FAR - 4;
     for (middle, inline_data) in [

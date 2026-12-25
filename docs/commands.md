@@ -944,9 +944,14 @@ editor state without applying the draft. The browser download remains a separate
 ### Decode assembler
 
 In Decode, press F3 to enter edit mode, then Tab, F2, or Enter. The input is seeded
-from the current instruction, in the text of its row. Enter on the unchanged
-text always keeps the stored bytes. F4 toggles CommandSelect. With CommandSelect
-off, Enter accepts the default encoding. With CommandSelect on,
+from the current instruction, in the text of its row. Two kinds of numbers
+differ from the row, so that the assembler reads the value of the instruction:
+an x86 constant that the processor extends with its sign is negative, as in
+`and rsp,-010`, and the decimal shift counts of ARM code end with `t`, as in
+`lsl #12t`.
+Enter on the unchanged text always keeps the stored bytes
+([H20-06](ux-deviations.md#h20-06), [H20-07](ux-deviations.md#h20-07)). F4
+toggles CommandSelect. With CommandSelect off, Enter accepts the default encoding. With CommandSelect on,
 Enter opens a list when multiple encodings are available. Move through the
 list to inspect each candidate and press Enter to accept it. After acceptance
 the editor advances by the bytes written and seeds the next instruction when
@@ -990,9 +995,22 @@ field. Its manual has the syntax. The field has the text of the row without its
 comment, and a red window shows the reason when the plugin refuses the text. The
 editor has the decoder of the plugin read each encoding back before it offers it.
 A plain destination of a jump, call or branch means the same as for the built-in
-assemblers above, a file offset in Edit.
+assemblers above, a file offset in Edit. Over a relocation of an object file
+such a destination is refused, because the plugin does not know the relocation.
 Instruction search does not use the assembler of an extension
 ([assembler point](adr/0015-extension-contribution-points.md#assembler)).
+
+The assembler, Alt+F2 and the instruction search also work in the code sections
+of an ELF or COFF object file, where file offsets are the addresses. The
+alignment of ARM and AArch64 instructions counts from the start of the section.
+A linker adds the address of a symbol to the bytes of a relocated branch, so a
+branch over such bytes gets the distance that leads to the typed address after
+linking. When no distance does, the assembler refuses the branch with a reason,
+for example `The linker sets the target of this branch: print`. That is so for a
+call of another file and for a table that holds the whole distance, as in ELF
+files for x86-64. An unchanged target stays possible, as when `call` becomes
+`jmp`. The relocation stays in the file. An instruction other than a branch over
+the same bytes is written as it is, and the linker changes it later.
 
 In x86 input, `mov eax,"sign"` writes `B8 6E 67 69 73`. Use single quotes
 to keep the earlier hiewbie byte order `B8 73 69 67 6E`. SAL and SHL also
@@ -1113,9 +1131,12 @@ displacement lasts for the open document, including view changes and saves.
 Each newly opened document starts with zero and an empty set of presets.
 
 <a id="goto-name"></a>
-Goto also accepts a name: one that the user gave, an export, another symbol or
-an import, in this order. Every name of an address works, also one that Decode
-does not show. The name must be complete, and upper and lower case differ.
+Goto also accepts a name: one that the user gave, one from an extension, an
+export, another symbol or an import, in this order. Every name of an address
+works, also one that Decode does not show. A name whose byte was deleted, or
+that is stale for another reason, leads nowhere, and a name of the file with
+the same text comes in its place. During an edit a name leads to the byte that
+it was given to, also after bytes were inserted before it. The name must be complete, and upper and lower case differ.
 Input that can be an address is an address. Put a name such as `Add` in double
 quotes to keep it a name: `"Add"`. The first name read in a large file takes
 longer, because hiewbie reads the symbol tables then. In Decode the named
@@ -3535,6 +3556,9 @@ checks use the logical bytes and preferred virtual addresses.
 ARM/Thumb symbol metadata supplies an advisory decoder hint below an explicit
 user profile. Successful absolute/entry/region/record navigation, byte-generation
 changes and slice selection clear it; failure leaves the context unchanged.
+Moves to a row on the screen (Home, End, a click, the wheel) and bytes
+overwritten in the listing keep it. Goto with a name selects it as Enter in
+Names does.
 Branch return restores such a hint only when the logical generation is unchanged.
 This keeps mixed ARM/Thumb navigation separate from persistent user overrides.
 
@@ -3726,7 +3750,8 @@ or M16 X16. In a straight run of code the decoder follows `REP` and `SEP`. Each 
 says which width it has: `LDA #$1234 ; M16 by REP`, or `; M16` for the profile.
 
 An ELF file of the MSP430 chooses `msp430.msp430` by itself, and the flags of its
-header choose the MSP430 or the MSP430X. For another file choose the decoder in
+header choose the MSP430 or the MSP430X. The compiler of TI writes 0 there, which
+names no processor and chooses the MSP430X. For another file choose the decoder in
 Ctrl+A, the processor with C and the address of the first byte with F4. Without a
 terminal, use `--contribution decoder` with `--entry` for an ELF file, and with
 `--base` and `--arch` or `--cpu` for a raw one

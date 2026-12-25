@@ -76,6 +76,16 @@ pub(crate) enum ObjectLink {
     Unknown,
 }
 
+/// The relocation that changes the bytes of an instruction.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum FieldRelocation {
+    None,
+    /// The file offset of the changed bytes.
+    Site(u64),
+    /// There are several, or the tables were not read in full.
+    Unclear,
+}
+
 /// How a relocation gives the target of a branch.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Encoding {
@@ -193,7 +203,7 @@ impl Analysis {
     /// `address` is the one of the instruction, and `encoded` is the target
     /// that the bytes alone give. `None` for a file of another kind. `known`
     /// keeps the section for the next row.
-    pub(super) fn object_link<S: ByteSource>(
+    pub(crate) fn object_link<S: ByteSource>(
         &self,
         document: &mut Document<S>,
         known: &mut Option<Arc<ObjectSection>>,
@@ -267,25 +277,52 @@ impl Analysis {
         })
     }
 
+    /// The bytes of the code sections in an ELF or COFF object.
+    pub(crate) fn object_code(&self) -> impl Iterator<Item = Range<u64>> {
+        let image = self
+            .executable
+            .as_ref()
+            .filter(|_| self.shows_object_file());
+        let elf = image.into_iter().flat_map(|image| {
+            image
+                .elf_sections()
+                .iter()
+                .filter(|section| section.flags & SHF_EXECINSTR != 0)
+                .filter_map(|section| elf_bytes(image, section))
+        });
+        let coff = image.into_iter().flat_map(|image| {
+            image
+                .pe_sections()
+                .iter()
+                .enumerate()
+                .filter(|(_, section)| section.characteristics & COFF_CODE != 0)
+                .filter_map(|(index, _)| coff_bytes(image, index))
+        });
+        elf.chain(coff)
+    }
+
+    /// The address that the assembler has for the bytes at `offset`, if any.
+    /// The sections of an ELF or COFF object have only file offsets.
+    pub(crate) fn assembly_address(
+        &self,
+        offset: FileOffset,
+    ) -> Result<Option<VirtualAddress>, Error> {
+        let (address, mapped) = self.address_at(offset)?;
+        Ok((mapped || self.shows_object_file()).then_some(address))
+    }
+
+    /// The address from which the alignment of the code at `address` counts.
+    pub(crate) fn code_origin(&self, address: VirtualAddress) -> u64 {
+        self.object_code()
+            .find(|file| file.contains(&address.get()))
+            .map_or(0, |file| file.start)
+    }
+
     /// Whether the bytes at `offset` belong to a section of code in an ELF or
     /// COFF object, and where that ends.
     pub(crate) fn object_code_run(&self, offset: u64, end: u64) -> (bool, u64) {
-        let Some(image) = &self.executable else {
-            return (false, end);
-        };
         let mut next = end;
-        let elf = image
-            .elf_sections()
-            .iter()
-            .filter(|section| section.flags & SHF_EXECINSTR != 0)
-            .filter_map(|section| elf_bytes(image, section));
-        let coff = image
-            .pe_sections()
-            .iter()
-            .enumerate()
-            .filter(|(_, section)| section.characteristics & COFF_CODE != 0)
-            .filter_map(|(index, _)| coff_bytes(image, index));
-        for file in elf.chain(coff) {
+        for file in self.object_code() {
             if file.contains(&offset) {
                 return (true, file.end.min(end));
             }
@@ -298,6 +335,22 @@ impl Analysis {
 }
 
 impl ObjectSection {
+    /// The relocation that changes the bytes in `span`.
+    pub(crate) fn relocation_in(&self, span: Range<u64>) -> FieldRelocation {
+        let Some(relocations) = &self.relocations else {
+            return FieldRelocation::Unclear;
+        };
+        let first = relocations.partition_point(|entry| entry.site < span.start);
+        let mut inside = relocations[first..]
+            .iter()
+            .take_while(|entry| entry.site < span.end);
+        match (inside.next(), inside.next()) {
+            (None, _) => FieldRelocation::None,
+            (Some(relocation), None) => FieldRelocation::Site(relocation.site),
+            _ => FieldRelocation::Unclear,
+        }
+    }
+
     fn link<S: ByteSource>(
         &self,
         document: &mut Document<S>,

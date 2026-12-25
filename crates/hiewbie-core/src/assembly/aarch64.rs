@@ -17,11 +17,6 @@ pub(super) fn encode(
     address: VirtualAddress,
     mut resolve: impl Addresses,
 ) -> Result<u32, AssemblyError> {
-    if !address.get().is_multiple_of(4) {
-        return Err(AssemblyError::OutOfRange(
-            "AArch64 instruction addresses must be four-byte aligned",
-        ));
-    }
     if !source
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || b" \t.,#[]!+_@$?`-{} /;".contains(&byte))

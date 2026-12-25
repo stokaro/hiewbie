@@ -630,6 +630,11 @@ fn powerpc64_function_descriptors_open_in_hex() {
             follow_symbol(&mut editor, "start");
             assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64 + 8));
             assert_eq!(editor.mode(), mode);
+            // Goto with the name leads to the same place.
+            open_code(&mut editor);
+            editor.goto_expression("start").unwrap();
+            assert_eq!(editor.cursor(), FileOffset::new(TEXT as u64 + 8));
+            assert_eq!(editor.mode(), mode);
             editor.dispatch(Command::ReturnNavigation).unwrap();
             assert_eq!(editor.cursor(), FileOffset::new(0));
             assert_eq!(editor.mode(), ViewMode::Code);

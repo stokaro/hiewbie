@@ -128,12 +128,21 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         let recording = self.editor.pause_recording();
-        let action = self.dispatch(Command::Goto(target));
+        let action = self.goto_on_screen(target);
         let steps = [Command::Move(-(inside as i64)), Command::MoveCode(rows)];
         let first = usize::from(inside == 0);
         let last = steps.len() - usize::from(rows == 0);
         self.editor
             .resume_recording(recording, steps.get(first..last).unwrap_or_default());
+        action
+    }
+
+    /// Move the cursor to a byte that is on the screen. The rows stay, so the
+    /// instruction set that a symbol or a branch chose for them stays too.
+    pub(super) fn goto_on_screen(&mut self, target: FileOffset) -> UiAction {
+        let mode = self.editor.listing_mode();
+        let action = self.dispatch(Command::Goto(target));
+        self.editor.keep_listing_mode(mode);
         action
     }
 

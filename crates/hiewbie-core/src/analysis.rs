@@ -26,7 +26,7 @@ mod thumb_it;
 
 pub(crate) use data_place::{DataPlace, MapOffsets, OffsetView, RawView, written_address};
 use object_links::retarget;
-pub(crate) use object_links::{ObjectLink, ObjectSection};
+pub(crate) use object_links::{FieldRelocation, ObjectLink, ObjectSection};
 
 pub(crate) use address_map::MapView;
 pub(crate) use contributed::ScanWindow;
@@ -359,13 +359,17 @@ pub(crate) struct InstructionWindow {
 }
 
 impl InstructionWindow {
+    /// Whether a Thumb instruction can start here. An object file without
+    /// mapping symbols has only file offsets, and its sections of code start
+    /// at even ones.
     fn thumb_aligned(self, offset: FileOffset, address: VirtualAddress, mapped: bool) -> bool {
-        if mapped {
-            address.get().is_multiple_of(2)
-        } else {
-            self.mode == Some(DecodeMode::Thumb)
-                && (offset.get() - self.start.get()).is_multiple_of(2)
-        }
+        let position = match self.mode {
+            _ if mapped => address.get(),
+            Some(DecodeMode::Thumb) => offset.get() - self.start.get(),
+            None => offset.get(),
+            Some(_) => return false,
+        };
+        position.is_multiple_of(2)
     }
 }
 
@@ -414,6 +418,8 @@ pub(crate) struct Analysis {
     pub history: VecDeque<Location>,
     pub walk: VecDeque<(FileOffset, FileOffset)>,
     thumb_boundaries: BTreeMap<FileOffset, (VirtualAddress, ThumbItState)>,
+    /// The last function that a symbol or a branch opened.
+    pub(crate) thumb_function: Option<FileOffset>,
     /// Decoders that extensions contribute, and what they decoded.
     pub(crate) contributed: contributed::Contributed,
     /// The section of an object file that the last extension rows are in.
@@ -550,6 +556,7 @@ impl Analysis {
 
     pub fn invalidate(&mut self) {
         self.symbol_mode = None;
+        self.thumb_function = None;
         self.revision = None;
         self.executable = None;
         self.raw_dos = None;

@@ -92,7 +92,7 @@ fn normalize_goto_address(input: &str) -> Result<Cow<'_, str>, Error> {
 /// A range map captured for one open document revision and image selection.
 #[derive(Debug)]
 pub struct FileLayoutSnapshot {
-    revision: DocumentRevision,
+    revision: crate::DocumentRevision,
     layout: FileLayout,
 }
 
@@ -167,6 +167,7 @@ mod header_field_edit;
 mod hex_word;
 mod image_lines;
 mod integer_edit;
+mod object_branch;
 mod pe_checksum;
 mod pe_edit;
 mod pointer_names;
@@ -216,7 +217,7 @@ pub use catalog::{
 pub use code_names::{CodeComment, CodeName, CodeNameSource, CodeNames};
 pub use cursor_offsets::{CursorOffsetMenu, CursorOffsetTarget};
 pub use file_names::{FileName, FileNameKind};
-pub use goto_name::NO_SUCH_NAME;
+pub use goto_name::{NO_SUCH_NAME, STALE_NAME};
 pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
@@ -590,6 +591,15 @@ pub enum Effect {
 /// The refusal of Ctrl+F6 NextRf before an F6 reference search. Native
 /// Decode reports it as HIEW 8.63's "No target" window.
 pub const NO_REFERENCE_SEARCH: &str = "No current reference search; use F6 first";
+
+/// See `Editor::edited_listing`.
+struct EditedListing {
+    mode: DecodeMode,
+    /// No IT block is open here, whatever the bytes before it are.
+    function: Option<FileOffset>,
+    revision: DocumentRevision,
+    len: u64,
+}
 
 /// Shared view, cursor, and edit-state semantics around a document.
 #[derive(Debug)]
@@ -2442,6 +2452,8 @@ impl<S: ByteSource> Editor<S> {
         let mut preview = Vec::new();
         for (part, branch) in parts {
             let source = part.source.trim();
+            assembly::check_alignment(mode, address, self.analysis.code_origin(address))
+                .map_err(Error::Assembly)?;
             let mut resolve = |name: &str| self.resolve_assembly_symbol(name);
             let encoding = if let Some(template) = branch {
                 assembly::SelectedInstructionEncoding::bind_x86_branch(
@@ -2540,6 +2552,22 @@ impl<S: ByteSource> Editor<S> {
 
     fn instruction_search_mappings(&self) -> Vec<InstructionSearchMapping> {
         let document_len = self.document.len();
+        if self.analysis.shows_object_file() {
+            return self
+                .analysis
+                .object_code()
+                .map(|file| InstructionSearchMapping {
+                    file: FileRange {
+                        offset: FileOffset::new(file.start),
+                        len: file.end.min(document_len).saturating_sub(file.start),
+                    },
+                    address: VirtualAddress::new(file.start),
+                    executable: true,
+                    origin: file.start,
+                })
+                .filter(|mapping| mapping.file.len != 0)
+                .collect();
+        }
         self.executable()
             .into_iter()
             .flat_map(|image| &image.regions)
@@ -2553,6 +2581,7 @@ impl<S: ByteSource> Editor<S> {
                     },
                     address: region.address,
                     executable: region.executable,
+                    origin: 0,
                 })
             })
             .collect()
@@ -2564,7 +2593,11 @@ impl<S: ByteSource> Editor<S> {
         align_template: bool,
         mappings: &[InstructionSearchMapping],
     ) -> Result<VirtualAddress, Error> {
-        let address = if let Some(image) = self.executable() {
+        let address = if self.analysis.shows_object_file() {
+            // Another section of the object has no code to search.
+            let cursor = VirtualAddress::new(self.cursor.get());
+            Some(cursor).filter(|cursor| self.analysis.code_origin(*cursor) != 0)
+        } else if let Some(image) = self.executable() {
             image.unique_file_to_va(self.cursor).ok()
         } else {
             Some(self.analysis.address_at(self.cursor)?.0)
@@ -2574,8 +2607,10 @@ impl<S: ByteSource> Editor<S> {
         {
             // A reverse scan may start at the last byte of an instruction. Align
             // the assembly template without changing that physical scan origin.
+            let origin = self.analysis.code_origin(address);
+            let distance = address.get().wrapping_sub(origin) % mode.alignment() as u64;
             return Ok(if align_template {
-                VirtualAddress::new(address.get() & !(mode.alignment() as u64 - 1))
+                VirtualAddress::new(address.get() - distance)
             } else {
                 address
             });
@@ -2599,15 +2634,18 @@ impl<S: ByteSource> Editor<S> {
             AssemblyPurpose::XorPattern => self.xor_assembly_mode(),
         }
         .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
-        let (address, mapped) = self.analysis.address_at(offset)?;
-        let raw_pattern = context.raw && !matches!(purpose, AssemblyPurpose::Instruction);
-        if !mapped || (offset.get() >= self.document.len() && !raw_pattern) {
-            return Err(analysis_error(
-                "Current offset has no file-backed instruction address",
-            ));
-        }
+        let instruction = matches!(purpose, AssemblyPurpose::Instruction);
+        let raw_pattern = context.raw && !instruction;
+        let address = self
+            .analysis
+            .assembly_address(offset)?
+            .filter(|_| offset.get() < self.document.len() || raw_pattern)
+            .ok_or_else(|| {
+                analysis_error("Current offset has no file-backed instruction address")
+            })?;
         // Object sections can share a virtual range while owning distinct file bytes.
         if self.analysis.executable.is_some()
+            && !self.analysis.shows_object_file()
             && self.analysis.operand_offset(address, self.document.len())? != offset
         {
             return Err(analysis_error(
@@ -2622,7 +2660,7 @@ impl<S: ByteSource> Editor<S> {
             };
             return self.assemble_contributed(source, name, site);
         }
-        let it = if mode == DecodeMode::Thumb && matches!(purpose, AssemblyPurpose::Instruction) {
+        let it = if mode == DecodeMode::Thumb && instruction {
             self.analysis.thumb_it_before(&mut self.document, offset)?
         } else {
             None
@@ -2632,7 +2670,12 @@ impl<S: ByteSource> Editor<S> {
             offset,
             address,
         };
-        self.assemble_source(source, mode, address, it, Some(site))
+        let encodings = self.assemble_source(source, mode, address, it, Some(site))?;
+        if instruction {
+            self.linked_encodings(mode, (offset, address), encodings)
+        } else {
+            Ok(encodings)
+        }
     }
 
     /// Give one instruction to the assembler of a plugin, which resolves no
@@ -2678,6 +2721,9 @@ impl<S: ByteSource> Editor<S> {
                 .analysis
                 .assemble_contributed(name, site.address, source, Some(destination))
                 .map_err(refused)?;
+            if let AssemblyReply::Candidates(candidates) = &mut reply {
+                self.keep_unlinked(site.offset, candidates)?;
+            }
         }
         match reply {
             AssemblyReply::Candidates(candidates) => Ok(candidates),
@@ -2700,6 +2746,8 @@ impl<S: ByteSource> Editor<S> {
         site: Option<FieldSite>,
     ) -> Result<Vec<Vec<u8>>, Error> {
         let context = self.decode_context();
+        assembly::check_alignment(mode, address, self.analysis.code_origin(address))
+            .map_err(Error::Assembly)?;
         let mut resolve = RowNumbers {
             editor: self,
             mode,
@@ -2737,14 +2785,15 @@ impl<S: ByteSource> Editor<S> {
                 | SymbolTarget::StateFile { offset, .. }
                 | SymbolTarget::ArmFile(offset)
                 | SymbolTarget::ThumbFile(offset) => {
-                    let (address, true) = self.analysis.address_at(offset).ok()? else {
+                    let Some(address) = self.analysis.assembly_address(offset).ok()? else {
                         continue;
                     };
-                    if self
-                        .analysis
-                        .operand_offset(address, self.document.len())
-                        .ok()
-                        != Some(offset)
+                    if !self.analysis.shows_object_file()
+                        && self
+                            .analysis
+                            .operand_offset(address, self.document.len())
+                            .ok()
+                            != Some(offset)
                     {
                         return None;
                     }
@@ -3912,7 +3961,9 @@ impl<S: ByteSource> Editor<S> {
         // file offset) represent the outer command's implementation detail.
         let mut recording = self.recording.take();
         let reference_context = self.analysis.reference_context();
+        let listing = self.edited_listing();
         let result = self.dispatch_command(command);
+        self.keep_edited_listing(listing);
         let context_changed = self
             .analysis
             .note_reference_context_change(reference_context);
@@ -4034,12 +4085,7 @@ impl<S: ByteSource> Editor<S> {
             Command::ReplayAssembly(patch) => self.replay_assembly_patch(patch)?,
             Command::NopInstruction => {
                 self.check_nop_block()?;
-                let patch = self.preview_assembly_patch(
-                    self.nop_source(),
-                    0,
-                    AssemblySpan::CurrentInstruction,
-                    AssemblyPadding::Nop,
-                )?;
+                let patch = self.preview_nop_patch()?;
                 let cursor = self.cursor;
                 self.apply_assembly_patch(&patch)?;
                 // HIEW 8.63 leaves the cursor on the NOPs it wrote.
@@ -4919,9 +4965,11 @@ impl<S: ByteSource> Editor<S> {
                     .rebase(&self.document.source_provenance(), old_len, new_len);
             }
         }
+        let listing = self.edited_listing();
         self.document.rebase(source);
         self.clear_navigation_history();
         self.analysis.invalidate();
+        self.keep_edited_listing(listing);
         self.edit_session = None;
         self.insert_mode = false;
         self.cursor = self.clamp(self.cursor.get());
@@ -5588,6 +5636,53 @@ impl<S: ByteSource> Editor<S> {
     fn is_function_descriptor(&self, offset: FileOffset) -> bool {
         self.executable()
             .is_some_and(|image| image.is_function_descriptor(offset))
+    }
+
+    /// The instruction set that a symbol or a branch chose for the listing.
+    #[must_use]
+    pub fn listing_mode(&self) -> Option<DecodeMode> {
+        self.analysis.symbol_mode
+    }
+
+    /// Keep the instruction set of the listing after a [`Command::Goto`] to a
+    /// place that is on the screen. The command alone forgets it, because it
+    /// can lead anywhere.
+    pub fn keep_listing_mode(&mut self, mode: Option<DecodeMode>) {
+        if self.mode == ViewMode::Code && self.analysis.symbol_mode != mode {
+            // Changed bytes are read again first, which forgets it too.
+            self.refresh_analysis();
+            self.analysis.symbol_mode = mode;
+        }
+    }
+
+    /// The instruction set of the listing, with the state of the bytes that it
+    /// belongs to.
+    fn edited_listing(&self) -> Option<EditedListing> {
+        Some(EditedListing {
+            mode: self
+                .analysis
+                .symbol_mode
+                .filter(|_| self.mode == ViewMode::Code)?,
+            function: self.analysis.thumb_function,
+            revision: self.document.revision().ok()?,
+            len: self.document.len(),
+        })
+    }
+
+    /// Changed bytes do not end the function that is on the screen, so its
+    /// instruction set stays. Inserted and deleted bytes move the code.
+    fn keep_edited_listing(&mut self, before: Option<EditedListing>) {
+        if let Some(listing) = before
+            && !listing.revision.matches(&self.document)
+            && self.document.len() == listing.len
+            && self.mode == ViewMode::Code
+        {
+            self.refresh_analysis();
+            self.analysis.symbol_mode = Some(listing.mode);
+            if let Some(function) = listing.function {
+                self.analysis.anchor_thumb_symbol(function);
+            }
+        }
     }
 
     /// A function descriptor is data, so a jump to it leaves Code for Hex.

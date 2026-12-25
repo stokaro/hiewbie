@@ -1071,6 +1071,7 @@ struct StringsReview {
 struct StringsReturn {
     cursor: FileOffset,
     mode: ViewMode,
+    listing: Option<DecodeMode>,
     top: u64,
     horizontal: usize,
     navigation_order: u64,
@@ -3330,6 +3331,7 @@ impl<S: ByteSource> Session<S> {
                 let mut origin = StringsReturn {
                     cursor: self.editor.cursor(),
                     mode: self.editor.mode(),
+                    listing: self.editor.listing_mode(),
                     top: self.top,
                     horizontal: self.text_horizontal,
                     navigation_order: self.editor.navigation_order(),
@@ -3368,6 +3370,7 @@ impl<S: ByteSource> Session<S> {
                 let mut origin = StringsReturn {
                     cursor: self.editor.cursor(),
                     mode: self.editor.mode(),
+                    listing: self.editor.listing_mode(),
                     top: self.top,
                     horizontal: self.text_horizontal,
                     navigation_order: self.editor.navigation_order(),
@@ -5494,7 +5497,11 @@ impl<S: ByteSource> Session<S> {
         }
         let offset = FileOffset::new(hit.offset);
         if self.editor.cursor() != offset {
+            // The rows stay, and so does the instruction set that a symbol or a
+            // branch chose for them.
+            let mode = self.editor.listing_mode();
             self.dispatch(Command::GotoFileTarget(offset))?;
+            self.editor.keep_listing_mode(mode);
         }
         if let Some(anchor) = anchor {
             let start = hit.offset.min(anchor);
@@ -5750,6 +5757,7 @@ impl<S: ByteSource> Session<S> {
                 ))?;
             self.editor.dispatch(Command::SetMode(origin.mode))?;
             self.editor.dispatch(Command::Goto(origin.cursor))?;
+            self.editor.keep_listing_mode(origin.listing);
             self.top = origin.top;
             self.text_horizontal = origin.horizontal;
             if let Some(review) = &mut self.strings_review {
@@ -12549,6 +12557,59 @@ mod tests {
         }
     }
 
+    /// #1395 and #1426: a name opens Thumb code, and a click keeps it.
+    #[test]
+    fn browser_click_keeps_the_instruction_set_that_a_name_chose() {
+        use object_images::{FIRST_SECTION, Object, Section, Symbol, linked_object};
+        let object = Object {
+            machine: 40,
+            wide: false,
+            big: false,
+            flags: 0x0500_0000,
+        };
+        let section = Section {
+            name: ".text",
+            // add.w r0,r0,r0,lsl #1; movs r0,#1
+            code: &[0x00, 0xeb, 0x40, 0x00, 0x01, 0x20].repeat(0x40),
+            relocated: &[],
+        };
+        let function = Symbol {
+            name: b"thumb_fn",
+            kind: 0x12,
+            other: 0,
+            section: 1,
+            value: 7,
+        };
+        let image = linked_object(object, &[section], &[], &[function]);
+        let mut session = Session::new(MemorySource::new(image));
+        session.request(Request::Mode {
+            mode: "decode".into(),
+        });
+        session.request(Request::Goto {
+            input: "thumb_fn".into(),
+        });
+        // The first cell belongs to the bar at the edge.
+        let rows = |session: &mut Session<MemorySource>| {
+            let rows = decode_rows(&session.frame()).into_iter();
+            rows.map(|row| row.chars().skip(1).collect::<String>())
+                .collect::<Vec<_>>()
+        };
+        let before = rows(&mut session);
+        assert!(before[1].contains("movs r0,#1"), "{before:?}");
+        session.request(Request::Point {
+            hit: PointerHit {
+                offset: FIRST_SECTION + 6 + 4,
+                column: PointerColumn::High,
+            },
+            anchor: None,
+        });
+        let row = session.editor.code_rows(1).unwrap().remove(0);
+        assert_eq!(row.offset.get(), FIRST_SECTION + 6 + 4);
+        assert_eq!(row.mode, Some(DecodeMode::Thumb));
+        // The row at the cursor becomes the first one.
+        assert_eq!(rows(&mut session)[..20], before[1..21]);
+    }
+
     #[test]
     fn browser_hex_resize_preserves_selection_pending_nibble_and_export_bytes() {
         let original: Vec<u8> = (0..512).map(|offset| offset as u8).collect();
@@ -13546,6 +13607,52 @@ mod tests {
         assert_eq!(bytes, [0x90, 0x03, 0x90, 0x90, 0x90, 0xc3]);
         request(&mut session, r#"{"action":"undo"}"#);
         assert!(!session.frame().dirty);
+    }
+
+    #[test]
+    fn browser_keeps_the_stored_bytes_of_an_unchanged_assembler_text() {
+        for (mode, original) in [
+            ("x86-64", &[0x66, 0x83, 0xc0, 0xf0, 0xc3][..]),
+            ("x86-64", &[0xf2, 0xe8, 0, 1, 0, 0, 0x48, 0x89, 0xc3, 0xc3]),
+            ("x86-64", &[0x0f, 0x1f, 0x44, 0, 0, 0xc3]),
+            ("x86-64", &[0xf3, 0x0f, 0x1e, 0xfa, 0xc3]),
+            ("aarch64", &[0x20, 0x30, 0x02, 0x8b]),
+            ("x86-64", &[0x48, 0x83, 0xe4, 0xf0, 0xc3, 0x90, 0x90]),
+            ("x86-32", &[0xcc, 0x55, 0x8b, 0xec]),
+            ("x86-32", &[0x6a, 0xf0, 0xe8, 0, 0, 0, 0]),
+        ] {
+            let mut session = Session::new(MemorySource::new(original.to_vec()));
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            let architecture = serde_json::json!({
+                "action": "named",
+                "id": "analysis.set-architecture",
+                "arguments": {"mode": mode},
+            });
+            request(&mut session, &architecture.to_string());
+            request(&mut session, r#"{"action":"begin"}"#);
+            request(&mut session, r#"{"action":"assembly_seed","ticket":1}"#);
+            let source = session.frame().assembly_seed.unwrap().source;
+            let review = serde_json::json!({
+                "action": "assembly_review",
+                "ticket": 2,
+                "input": source,
+                "candidate": 0,
+                "pad": false,
+            });
+            request(&mut session, &review.to_string());
+            let review = session.frame().assembly_review.unwrap();
+            assert_eq!(review.following, 0, "{source}");
+            request(&mut session, r#"{"action":"assembly_apply","ticket":2}"#);
+            assert!(!session.frame().dirty, "{source}");
+            let mut bytes = vec![0; original.len()];
+            session
+                .editor
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut bytes)
+                .unwrap();
+            assert_eq!(bytes, original, "{source}");
+            assert_ne!(session.editor.cursor(), FileOffset::new(0), "{source}");
+        }
     }
 
     #[test]

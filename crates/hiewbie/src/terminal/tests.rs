@@ -60,6 +60,8 @@ mod header_table;
 mod later_settings;
 #[path = "linear_inspection_tests.rs"]
 mod linear_inspection;
+#[path = "listing_mode_tests.rs"]
+mod listing_mode;
 #[path = "logical_section_tests.rs"]
 mod logical_sections;
 #[path = "macho_header_tests.rs"]
@@ -122,6 +124,9 @@ mod dyld;
 
 #[path = "../../../../tests/fixtures/avr_images.rs"]
 mod avr_images;
+#[path = "../../../../tests/fixtures/coff_objects.rs"]
+#[allow(dead_code, reason = "shared fixtures")]
+mod coff_objects;
 #[path = "../../../../tests/fixtures/esp_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod esp_images;

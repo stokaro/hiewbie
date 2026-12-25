@@ -1,8 +1,8 @@
 //! The instructions of the MSP430 and of its extension MSP430X in the syntax of
 //! TI. The formats are those that TI's MSP430x5xx and MSP430x6xx Family User's
-//! Guide (SLAU208) names, as GNU objdump and MSPDebug read them; the guide was
-//! not at hand. This file has the instructions of both, and `extended.rs` those
-//! of the MSP430X alone.
+//! Guide (SLAU208) names, as GNU objdump and MSPDebug read them; README.md says
+//! how far the guide could be read. This file has the instructions of both, and
+//! `extended.rs` those of the MSP430X alone.
 
 use hiewbie_decoder_guest::{Code, Instruction, Kind};
 
@@ -25,15 +25,29 @@ const SR: u8 = 2;
 /// The second constant generator.
 const CG: u8 = 3;
 
-/// The profile for an ELF file of the MSP430. Its flags name the processor:
-/// GNU tools write 45 for the MSP430X, and older ones 46, 47 and 54 for the
-/// families with the same processor.
+/// The addressing mode of a register, and of the constant 0. An extension word
+/// has a repetition when all operands are in this mode, and bits 19 to 16 of the
+/// addresses otherwise. The other constants have another mode, so the processor
+/// does not repeat an instruction with one.
+const REGISTER: u16 = 0;
+
+/// The profile for an ELF file of the MSP430, from the flags of its header. GNU
+/// tools write the number of a family in the low byte: 45 is the MSP430X, and
+/// they have 26, 46, 47 and 54 for devices with that processor. mspgcc sets a
+/// bit of its own and writes 1 for the MSP430X and 0 for the MSP430. The compiler
+/// of TI and clang write 0 alone, which names no processor. The MSP430X decodes
+/// the code of both.
 pub fn profile(format: i32, _subtype: i32, flags: u32, _layout: i32) -> i32 {
-    if format == ELF && matches!(flags & 0xff, 45..=47 | 54) {
-        MSP430X as i32
-    } else {
-        -1
+    const MSPGCC: u32 = 0x1000_0000;
+    if format != ELF {
+        return -1;
     }
+    let extended = match flags & 0xff {
+        0 => flags & MSPGCC == 0,
+        1 => flags & MSPGCC != 0,
+        family => matches!(family, 26 | 45..=47 | 54),
+    };
+    if extended { MSP430X as i32 } else { 0 }
 }
 
 /// Decode the instruction at the start of `code`.
@@ -335,7 +349,7 @@ fn single(word: u16, extension: Option<u16>, reader: &mut Reader<'_>) -> Option<
             let Some(size) = size else {
                 return Some(Err("extension word"));
             };
-            if constant || mode == 0 {
+            if mode == REGISTER {
                 match extended::Repeat::of(extension) {
                     Ok(repeat) => (size, Some(repeat), None),
                     Err(reason) => return Some(Err(reason)),
@@ -378,9 +392,7 @@ fn double(word: u16, extension: Option<u16>, reader: &mut Reader<'_>) -> Option<
             let Some(size) = extended::size(extension, byte) else {
                 return Some(Err("extension word"));
             };
-            // Registers and constants have no address bits to extend, so the
-            // extension word has the repetition there.
-            if !to_memory && (mode == 0 || operand::constant(mode, from).is_some()) {
+            if !to_memory && mode == REGISTER {
                 match extended::Repeat::of(extension) {
                     Ok(repeat) => (size, Some(repeat), None, None),
                     Err(reason) => return Some(Err(reason)),
@@ -511,7 +523,12 @@ fn two_operands(
             _ => None,
         };
         if let Some(names) = names {
-            return one(names);
+            let mut row = one(names);
+            // `CLRX PC` is a jump to 0.
+            if branches {
+                add(&mut row.targets, (Kind::Jump, 0));
+            }
+            return row;
         }
     }
     // A shift to the left adds an operand to itself. `@Rn+` changes its
