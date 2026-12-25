@@ -874,6 +874,19 @@
    ]
   },
   {
+   "id": "pdp11",
+   "name": "DEC PDP-11 and K1801",
+   "summary": [
+    {
+     "text": "pdp11.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/pdp11/pdp11.hxe"
+    },
+    {
+     "text": " decodes code of the PDP-11 and the K1801VM1 and VM2 in hiewbie, for example of the BK-0010, the DVK, the UKNC and machines that ran RT-11 or UNIX."
+    }
+   ]
+  },
+  {
    "id": "pic",
    "name": "Microchip PIC",
    "summary": [

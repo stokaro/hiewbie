@@ -31,6 +31,8 @@ mod mips;
 mod mos6502;
 #[path = "../../../plugins/msp430/src/decode.rs"]
 mod msp430;
+#[path = "../../../plugins/pdp11/src/decode.rs"]
+mod pdp11;
 #[path = "../../../plugins/pic/src/decode.rs"]
 mod pic;
 #[path = "../../../plugins/ppc/src/decode.rs"]
@@ -56,7 +58,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 27] = [
+const DECODERS: [Decoder; 29] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -222,6 +224,18 @@ const DECODERS: [Decoder; 27] = [
         profile: m68k::profile,
         longest: 22,
         profiles: 6,
+    },
+    Decoder {
+        decode: pdp11::octal,
+        profile: |_, _, _, _| -1,
+        longest: 6,
+        profiles: 8,
+    },
+    Decoder {
+        decode: pdp11::hex,
+        profile: |_, _, _, _| -1,
+        longest: 6,
+        profiles: 8,
     },
 ];
 
