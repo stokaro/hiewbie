@@ -677,7 +677,7 @@ impl<S: ByteSource> Ui<S> {
             && !self.editor.is_inserting();
         if hit.offset != self.editor.cursor() || focus_changed {
             self.show_hex_message = false;
-            self.dispatch(Command::Goto(hit.offset));
+            self.goto_on_screen(hit.offset);
         }
         if let Some(entry) = entry {
             self.entry_column = entry;

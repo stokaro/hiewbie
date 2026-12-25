@@ -1,4 +1,5 @@
 use hiewbie::file::TextExportDestination;
+use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::strings::{
     HiewStringType, MIN_STRING_CHARS, StringEncoding, StringPolicy, StringProgress, StringRequest,
     StringScan, StringScope,
@@ -84,6 +85,7 @@ pub(super) struct StringBrowser {
 pub(super) struct StringReturn {
     browser: Box<StringBrowser>,
     mode: ViewMode,
+    listing: Option<DecodeMode>,
     cursor: FileOffset,
     top: u64,
     column: u16,
@@ -191,6 +193,7 @@ impl<S: ByteSource> Ui<S> {
         }
         let _ = self.editor.dispatch(Command::SetMode(origin.mode));
         let _ = self.editor.dispatch(Command::Goto(origin.cursor));
+        self.editor.keep_listing_mode(origin.listing);
         self.top = origin.top;
         if origin.mode == ViewMode::Text {
             self.text.restore_horizontal(origin.column);
@@ -287,6 +290,7 @@ impl<S: ByteSource> Ui<S> {
             if (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE) {
                 let expression = input.text();
                 let mode = self.editor.mode();
+                let listing = self.editor.listing_mode();
                 let cursor = self.editor.cursor();
                 let top = self.top;
                 let column = self.text.horizontal().unwrap_or(0) as u16;
@@ -301,6 +305,7 @@ impl<S: ByteSource> Ui<S> {
                         self.string_return = Some(StringReturn {
                             browser,
                             mode,
+                            listing,
                             cursor,
                             top,
                             column,
@@ -407,6 +412,7 @@ impl<S: ByteSource> Ui<S> {
                         Command::GotoString(browser.selected)
                     };
                     let mode = self.editor.mode();
+                    let listing = self.editor.listing_mode();
                     let cursor = self.editor.cursor();
                     let top = self.top;
                     let column = self.text.horizontal().unwrap_or(0) as u16;
@@ -422,6 +428,7 @@ impl<S: ByteSource> Ui<S> {
                             self.string_return = Some(StringReturn {
                                 browser,
                                 mode,
+                                listing,
                                 cursor,
                                 top,
                                 column,
