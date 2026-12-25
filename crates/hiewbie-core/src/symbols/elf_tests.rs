@@ -472,6 +472,7 @@ impl States {
             context: None,
             config: None,
             unit: 1,
+            pointer_unit: 1,
             even: None,
         };
         let mut wide = architecture(0, "mips.mips", 4);

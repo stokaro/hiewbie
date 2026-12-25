@@ -291,12 +291,17 @@ its `T` records name byte addresses, so a plugin converts both in its text. The
 host divides only what the user reads and multiplies what the user types: the
 address column and the title of Code, the addresses of the headless listing and
 of its JSON, the target of the reference list, the destinations of the browser,
-the raw base and Goto `.ADDR`. A data pointer that the reference search looks for
-holds the address in units, as the program does. File offsets, the Hex and Text
+the raw base and Goto `.ADDR`. The data pointers that the reference search looks
+for and that Shift+F9 and Shift+F10 read hold the address in units, as the program
+does. The PIC18 is different: its tools count words, but the program reads tables
+by byte address (#1491). `unit=p18:2:1` says that: `:1` behind the bytes makes the
+pointers count bytes. File offsets, the Hex and Text
 views and the addresses of extension screens and of maps stay bytes. Hex and Text
 of an image show its byte addresses, so there Goto `.ADDR` reads bytes; a raw
 file has no other addresses, so it reads units in every view. A position of an
-image without an address shows its file offset, also in the headless listing.
+image without an address shows its file offset, also in the headless listing. Its
+targets are file offsets too, and the listing takes the new address at each
+border of a segment (#1492).
 The distance of a Names shift counts what the list shows. The lists of an address
 map stay in bytes, while Code with a unit decoder that the user chose over a map
 shows and takes units, as for an image.

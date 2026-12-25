@@ -1,4 +1,5 @@
 use super::*;
+use crate::formats::VirtualAddress;
 use crate::pe_directory_fixture as fixture;
 use crate::{Command, Document, MemorySource};
 
@@ -46,6 +47,81 @@ fn string_table_entries_are_named_at_their_length_and_first_character() {
         // Raw bytes have no string tables.
         editor.dispatch(Command::SetRaw(true)).unwrap();
         assert_eq!(names(&mut editor, &[0x500, at(0x500)]), [None, None]);
+    }
+}
+
+/// #1493: a pointer counts in the addresses that the view shows.
+#[test]
+fn a_pointer_leads_to_the_address_that_the_view_shows() {
+    use crate::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+    use crate::isa_images::{Header, elf};
+    use crate::{CursorOffsetTarget, IntegerWidth, ViewMode};
+
+    let raw = |len: usize, value: u32| {
+        let mut bytes = vec![0x90; len];
+        bytes[4..8].copy_from_slice(&value.to_le_bytes());
+        bytes
+    };
+    let x86 = Header {
+        machine: 3,
+        wide: false,
+        big: false,
+        flags: 0,
+    };
+    for (bytes, base, source, value, target) in [
+        // The address is also a place in the file, which it does not mean.
+        (raw(0x200, 0x110), Some(0x100), 4, 0x110, 0x10),
+        (
+            raw(0x40, 0x0800_0010),
+            Some(0x0800_0000),
+            4,
+            0x0800_0010,
+            0x10,
+        ),
+        (elf(x86, &raw(0x20, 0x10110)), None, 0x104, 0x10110, 0x110),
+        // Without a base a raw file has file offsets.
+        (raw(0x40, 0x10), None, 4, 0x10, 0x10),
+    ] {
+        let mut editor = editor(bytes);
+        if let Some(base) = base {
+            let base = Command::SetRawBase(VirtualAddress::new(base));
+            editor.dispatch(base).unwrap();
+        }
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(target)))
+            .unwrap();
+        editor
+            .dispatch(Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("Right").unwrap(),
+                id: None,
+            })
+            .unwrap();
+        let source = FileOffset::new(source);
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let shown = editor.pointer_names(&[(source, value)]);
+        let name = shown[0].as_ref().map(|name| name.text.as_str());
+        assert_eq!(name, Some("Right"), "{value:X}");
+        let follow = Command::FollowCursorOffset {
+            source,
+            target: CursorOffsetTarget::Absolute {
+                width: IntegerWidth::Dword,
+                mode: ViewMode::Code,
+            },
+        };
+        editor.dispatch(follow).unwrap();
+        assert_eq!(editor.cursor().get(), target, "{value:X}");
+
+        // Beside file offsets the value is a file offset too, here behind the
+        // end of the file. A raw file with a base has no such view.
+        if editor.executable().is_some() {
+            editor.dispatch(Command::Goto(source)).unwrap();
+            editor.dispatch(Command::ToggleFileOffsets).unwrap();
+            assert!(editor.dispatch(follow).is_err());
+            assert_eq!(editor.cursor(), source);
+        }
     }
 }
 

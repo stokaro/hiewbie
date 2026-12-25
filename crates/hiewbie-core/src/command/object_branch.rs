@@ -154,13 +154,10 @@ impl<S: ByteSource> Editor<S> {
             return Ok(None);
         };
         let span = instruction_span(offset, instruction.length);
-        let mut section = None;
-        let link = self.analysis.object_link(
-            &mut self.document,
-            &mut section,
-            (span, address),
-            encoded,
-        )?;
+        let source = (span, address);
+        let link = self
+            .analysis
+            .object_link(&mut self.document, source, encoded)?;
         Ok(Some(Branch {
             field: BranchField::of(mode, endian, instruction.bytes()),
             encoded,

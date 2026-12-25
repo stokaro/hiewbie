@@ -2,6 +2,11 @@
 //! processed. The targets are those of `ld.lld` for the same code, linked with
 //! the file offsets of its sections as addresses.
 
+use std::cell::Cell;
+use std::io;
+use std::ops::Range;
+use std::rc::Rc;
+
 use crate::coff_objects::{
     CODE, CoffRelocation, CoffSection, CoffSymbol, DATA, ZERO_DATA, code_section, coff_object,
     external_symbol, first_section,
@@ -13,7 +18,7 @@ use crate::object_images::{
     FIRST_SECTION, Object, Relocation, Section, Symbol, elf_object, linked_object,
 };
 use crate::{
-    AssemblyPadding, AssemblySpan, Command, Document, Editor, FileOffset, MemorySource,
+    AssemblyPadding, AssemblySpan, ByteSource, Command, Document, Editor, FileOffset, MemorySource,
     ReferenceListProgress, ViewMode,
 };
 
@@ -790,6 +795,115 @@ fn a_reference_search_starts_where_the_section_starts() {
             [start],
             "{machine:X} {start:X}"
         );
+    }
+}
+
+/// The bytes read from the relocation table of the file.
+struct TableReads {
+    bytes: MemorySource,
+    table: Range<u64>,
+    read: Rc<Cell<u64>>,
+}
+
+impl ByteSource for TableReads {
+    fn len(&self) -> u64 {
+        self.bytes.len()
+    }
+
+    fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+        let start = offset.get().max(self.table.start);
+        let end = (offset.get() + out.len() as u64).min(self.table.end);
+        self.read.set(self.read.get() + end.saturating_sub(start));
+        self.bytes.read_at(offset, out)
+    }
+}
+
+/// An x86-64 object with two sections of code, `jmp` over one byte at the start
+/// of each. `headers` section headers for each of them name one table with
+/// `entries` relocations of type 0.
+fn shared_table(entries: usize, headers: usize) -> (Vec<u8>, Range<u64>) {
+    const CODE: u64 = 0x40;
+    let table = CODE + 32..CODE + 32 + 24 * entries as u64;
+    let mut file = vec![0; table.end as usize];
+    file[..20].copy_from_slice(b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x01\0\x3e\0");
+    file[0x14] = 1;
+    file[0x28..0x30].copy_from_slice(&table.end.to_le_bytes());
+    let count = 3 + 2 * headers as u16;
+    file[0x34..0x3e].copy_from_slice(&[64, 0, 0, 0, 0, 0, 64, 0, 0, 0]);
+    file[0x3c..0x3e].copy_from_slice(&count.to_le_bytes());
+    for code in [CODE, CODE + 16] {
+        file[code as usize..][..4].copy_from_slice(&[0xeb, 1, 0x90, 0xc3]);
+    }
+    let mut header = |kind: u32, flags: u64, place: (u64, u64), info: u32, entry: u64| {
+        file.extend([0; 4]);
+        file.extend(kind.to_le_bytes());
+        for value in [flags, 0, place.0, place.1] {
+            file.extend(value.to_le_bytes());
+        }
+        file.extend(0_u32.to_le_bytes());
+        file.extend(info.to_le_bytes());
+        file.extend(1_u64.to_le_bytes());
+        file.extend(entry.to_le_bytes());
+    };
+    header(0, 0, (0, 0), 0, 0);
+    header(1, 6, (CODE, 16), 0, 0);
+    header(1, 6, (CODE + 16, 16), 0, 0);
+    for section in [1, 2] {
+        for _ in 0..headers {
+            header(4, 0, (table.start, table.end - table.start), section, 24);
+        }
+    }
+    (file, table)
+}
+
+/// #1449: many headers can name one table, and a page can show many sections.
+#[test]
+fn the_relocations_of_a_section_have_one_limit_and_are_read_once() {
+    const LIMIT: usize = 1 << 18;
+    // Decode reads ahead into the bytes behind the code, the start of the table.
+    const AHEAD: u64 = 1024;
+    for (entries, headers, linked) in [
+        (1000, 1, true),
+        (1000, 50, true),
+        (LIMIT / 2, 2, true),
+        (LIMIT, 1, true),
+        (LIMIT + 1, 1, false),
+        (LIMIT / 2 + 1, 2, false),
+        (LIMIT / 4, 100, false),
+    ] {
+        let (file, table) = shared_table(entries, headers);
+        let read = Rc::new(Cell::new(0));
+        let source = TableReads {
+            bytes: MemorySource::new(file),
+            table,
+            read: Rc::clone(&read),
+        };
+        let mut editor = Editor::new(Document::new(source), true);
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x40)))
+            .unwrap();
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.refresh_analysis();
+        read.set(0);
+        let mut page = |start| {
+            let rows = editor.code_viewport(FileOffset::new(start), 20).unwrap();
+            let marks = rows
+                .iter()
+                .filter(|row| row.instruction.direct_branch.is_some())
+                .map(|row| row.branch_outside_file)
+                .collect::<Vec<_>>();
+            (marks, read.replace(0))
+        };
+        let (marks, bytes) = page(0x40);
+        assert_eq!(marks, [!linked; 2], "{entries} {headers}");
+        assert!(
+            bytes <= 2 * 24 * LIMIT as u64 + AHEAD,
+            "{entries} {headers}: {bytes}"
+        );
+        // The next page has the same sections.
+        let (marks, bytes) = page(0x40);
+        assert_eq!(marks, [!linked; 2], "{entries} {headers}");
+        assert!(bytes < AHEAD, "{entries} {headers}: {bytes}");
     }
 }
 

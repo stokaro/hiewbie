@@ -58,8 +58,11 @@ const SHF_EXECINSTR: u64 = 4;
 const SHF_COMPRESSED: u64 = 0x800;
 const STT_FUNC: u8 = 2;
 const STT_GNU_IFUNC: u8 = 10;
-/// The most relocation entries read for one section.
+/// The most relocation entries read for one section, over all its tables.
 const MAX_ENTRIES: u64 = 1 << 18;
+/// The most sections and relocations that stay in memory for the next row.
+const KEPT_SECTIONS: usize = 1024;
+const KEPT_RELOCATIONS: usize = 4 << 18;
 /// A multiple of every entry size: 8, 10, 12, 16 and 24 bytes.
 const CHUNK: usize = 240 * 200;
 /// `IMAGE_SCN_CNT_CODE` and `IMAGE_SCN_MEM_EXECUTE`.
@@ -155,6 +158,36 @@ pub(crate) struct ObjectSection {
     symbols: usize,
 }
 
+/// The sections that the last rows were in, the newest one at the end. A page
+/// can show many small ones, and each has a table to read.
+#[derive(Debug, Default)]
+pub(crate) struct ObjectSections(Vec<Arc<ObjectSection>>);
+
+impl ObjectSections {
+    fn at<S: ByteSource>(
+        &self,
+        document: &Document<S>,
+        offset: u64,
+    ) -> Option<&Arc<ObjectSection>> {
+        let mut newest = self.0.iter().rev();
+        newest
+            .find(|section| section.file.contains(&offset))
+            .filter(|section| section.revision.matches(document))
+    }
+
+    fn keep<S: ByteSource>(&mut self, document: &Document<S>, section: Arc<ObjectSection>) {
+        self.0.retain(|known| known.revision.matches(document));
+        self.0.push(section);
+        let mut relocations = 0;
+        let kept = self.0.iter().rev().take(KEPT_SECTIONS).take_while(|known| {
+            relocations += known.relocations.as_ref().map_or(0, Vec::len);
+            relocations <= KEPT_RELOCATIONS
+        });
+        let kept = kept.count();
+        self.0.drain(..self.0.len() - kept);
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ObjectFormat {
     Elf,
@@ -219,17 +252,26 @@ impl Analysis {
 
     /// Where the branch in the bytes at `instruction` of an object file leads.
     /// `address` is the one of the instruction, and `encoded` is the target
-    /// that the bytes alone give. `None` for a file of another kind. `known`
-    /// keeps the section for the next row.
+    /// that the bytes alone give. `None` for a file of another kind. The section
+    /// stays in memory for the next rows.
     pub(crate) fn object_link<S: ByteSource>(
-        &self,
+        &mut self,
         document: &mut Document<S>,
-        known: &mut Option<Arc<ObjectSection>>,
         (instruction, address): (Range<u64>, VirtualAddress),
         encoded: BranchTarget,
     ) -> Result<Option<ObjectLink>, Error> {
-        *known = self.object_section(document, instruction.start, known.take())?;
-        self.link_in_section(document, known.as_deref(), (instruction, address), encoded)
+        let section = match self.object_sections.at(document, instruction.start) {
+            Some(section) => Some(Arc::clone(section)),
+            None => {
+                let section = self.object_section(document, instruction.start, None)?;
+                if let Some(section) = &section {
+                    self.object_sections.keep(document, Arc::clone(section));
+                }
+                section
+            }
+        };
+        let source = (instruction, address);
+        self.link_in_section(document, section.as_deref(), source, encoded)
     }
 
     /// The section around `offset`: `known`, when it still is that section.
@@ -774,7 +816,7 @@ fn read_coff_section<S: ByteSource>(
         .start
         .wrapping_sub(image.pe_sections()[index].rva.get());
     let mut relocations = Vec::new();
-    let whole = read_table(document, table, 10, |entry| {
+    let whole = read_table(document, table, 10, &mut { MAX_ENTRIES }, |entry| {
         let long = |at: usize| word(entry, at, 4, Endian::Little);
         let kind = u16::from_le_bytes([entry[8], entry[9]]).into();
         if let Some(encoding) = coff_encoding(image.machine, kind) {
@@ -786,7 +828,6 @@ fn read_coff_section<S: ByteSource>(
                 kind,
             });
         }
-        true
     })?;
     if whole {
         relocations.sort_by_key(|entry| entry.site);
@@ -878,6 +919,7 @@ fn read_elf_section<S: ByteSource>(
             && (matches!(table.kind, SHT_REL | SHT_RELA) || PACKED_TABLES.contains(&table.kind))
     });
     let (width, endian) = (usize::from(image.bitness / 8), image.endian);
+    let mut left = MAX_ENTRIES;
     for table in tables {
         let explicit = table.kind == SHT_RELA;
         let size = width * if explicit { 3 } else { 2 };
@@ -926,9 +968,9 @@ fn read_elf_section<S: ByteSource>(
                 kind,
             })
         };
-        if !read_table(document, elf_bytes(image, table), size, |entry| {
+        let bytes = elf_bytes(image, table);
+        if !read_table(document, bytes, size, &mut left, |entry| {
             relocations.extend(decode(entry));
-            relocations.len() as u64 <= MAX_ENTRIES
         })? {
             return Ok(Some(found));
         }
@@ -939,18 +981,22 @@ fn read_elf_section<S: ByteSource>(
 }
 
 /// Give each entry of a table to `keep`. False when the file does not have the
-/// whole table, or `keep` wants no more.
+/// whole table, or it has more entries than `left`, which counts down.
 fn read_table<S: ByteSource>(
     document: &mut Document<S>,
     table: Option<Range<u64>>,
     size: usize,
-    mut keep: impl FnMut(&[u8]) -> bool,
+    left: &mut u64,
+    mut keep: impl FnMut(&[u8]),
 ) -> Result<bool, Error> {
-    let Some(table) = table.filter(|table| {
-        table.end <= document.len() && table.end - table.start <= MAX_ENTRIES * size as u64
-    }) else {
+    let Some(table) = table.filter(|table| table.end <= document.len()) else {
         return Ok(false);
     };
+    let entries = (table.end - table.start) / size as u64;
+    let Some(rest) = left.checked_sub(entries) else {
+        return Ok(false);
+    };
+    *left = rest;
     let mut buffer = vec![0; CHUNK];
     let mut at = table.start;
     while at < table.end {
@@ -958,9 +1004,7 @@ fn read_table<S: ByteSource>(
         if document.read_at(FileOffset::new(at), &mut buffer[..length])? != length {
             return Ok(false);
         }
-        if !buffer[..length].chunks_exact(size).all(&mut keep) {
-            return Ok(false);
-        }
+        buffer[..length].chunks_exact(size).for_each(&mut keep);
         at += length as u64;
     }
     Ok(true)
@@ -1010,7 +1054,7 @@ fn read_macho_section<S: ByteSource>(
     let mut relocations = Vec::new();
     // ARM64_RELOC_ADDEND belongs to the entry behind it.
     let mut addend = None;
-    let whole = read_table(document, Some(table), 8, |entry| {
+    let whole = read_table(document, Some(table), 8, &mut { MAX_ENTRIES }, |entry| {
         let place = word(entry, 0, 4, image.endian) as u32;
         let info = word(entry, 4, 4, image.endian) as u32;
         let bit = |at: u32| info & 1 << at != 0;
@@ -1021,7 +1065,7 @@ fn read_macho_section<S: ByteSource>(
         };
         if image.machine == Machine::Aarch64 && kind == 10 {
             addend = Some(i64::from((symbol << 8) as i32 >> 8));
-            return true;
+            return;
         }
         // The other form of an entry has an address in place of the symbol.
         let scattered = image.bitness == 32 && place & 1 << 31 != 0;
@@ -1049,7 +1093,6 @@ fn read_macho_section<S: ByteSource>(
             addend: addend.take(),
             kind,
         });
-        true
     })?;
     if whole {
         relocations.sort_by_key(|entry| entry.site);

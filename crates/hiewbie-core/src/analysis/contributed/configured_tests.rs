@@ -41,6 +41,7 @@ impl Words {
                 context: None,
                 config: Some("Word size".into()),
                 unit: 1,
+                pointer_unit: 1,
                 even: None,
             }],
             prefix,

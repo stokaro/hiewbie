@@ -4801,6 +4801,85 @@ fn m68k_instructions_have_the_text_of_other_disassemblers() {
     assert_eq!(vectors(M68K, table), 17_230);
 }
 
+/// #1491: the PIC18 reads program memory by byte addresses, although its tools
+/// and the rows count words.
+#[test]
+fn a_pointer_in_data_of_a_pic18_names_the_byte() {
+    let mut code = vec![0; 0x70];
+    code[0x20..0x24].copy_from_slice(&[1, 0x0e, 0x12, 0]);
+    code[0x40] = 0x20;
+    code[0x48] = 0x10;
+    // CALL 10h, which is the byte at 20h.
+    code[0x60..0x64].copy_from_slice(&[0x10, 0xec, 0x00, 0xf0]);
+    let mut editor = raw(&plugin(PIC), code, 0, "p18.standard");
+    editor
+        .dispatch(Command::Goto(FileOffset::new(0x20)))
+        .unwrap();
+    let references = Command::OpenReferenceList {
+        scope: None,
+        raw_pointers: Some(true),
+    };
+    editor.dispatch(references).unwrap();
+    while editor.step_reference_list(1024).unwrap() == ReferenceListProgress::Scanning {}
+    let list = editor.reference_list().unwrap();
+    assert_eq!(list.query().destination_label(), "raw VA 10");
+    let hits: Vec<_> = list
+        .hits()
+        .iter()
+        .map(|hit| (hit.source.offset.get(), hit.kind.to_string()))
+        .collect();
+    assert_eq!(
+        hits,
+        [
+            (0x40, "Raw pointer candidate".to_owned()),
+            (0x60, "Branch".to_owned())
+        ]
+    );
+}
+
+/// #1493: a value under the cursor counts as the pointers of the program do.
+#[test]
+fn the_offset_table_reads_the_pointers_of_a_pic() {
+    use hiewbie_core::annotations::{AnnotationDomain, AnnotationText, TextAnnotation};
+    use hiewbie_core::{CursorOffsetTarget, IntegerWidth};
+
+    for (cpu, base, value, target) in [
+        ("p16.midrange", 0, 5, 0xa),
+        ("p16.midrange", 0x800, 0x805, 0xa),
+        ("p18.standard", 0, 0xa, 0xa),
+    ] {
+        let mut code = vec![0; 0x20];
+        code[4..6].copy_from_slice(&u16::to_le_bytes(value));
+        let mut editor = raw(&plugin(PIC), code, base, cpu);
+        editor
+            .dispatch(Command::Goto(FileOffset::new(target)))
+            .unwrap();
+        editor
+            .dispatch(Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::File,
+                text: AnnotationText::new("Right").unwrap(),
+                id: None,
+            })
+            .unwrap();
+        let source = FileOffset::new(4);
+        editor.dispatch(Command::Goto(source)).unwrap();
+        let names = editor.pointer_names(&[(source, value.into())]);
+        let name = names[0].as_ref().map(|name| name.text.as_str());
+        assert_eq!(name, Some("Right"), "{cpu}");
+        editor
+            .dispatch(Command::FollowCursorOffset {
+                source,
+                target: CursorOffsetTarget::Absolute {
+                    width: IntegerWidth::Word,
+                    mode: ViewMode::Code,
+                },
+            })
+            .unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(target), "{cpu}");
+    }
+}
+
 /// The instructions of [`images::M68K`] at 10100h, without the string and the
 /// cut call.
 const M68K_ROWS: [(u64, &str); 24] = [

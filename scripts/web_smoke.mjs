@@ -6251,9 +6251,10 @@ try {
     const tableProgram = Buffer.from("TOY1\x10\x00\x11\x0a\x20\x01\x21\x01\x31\x02\xff\xff\x50\x00", "latin1");
     const table = join(directory, "toy16.txt");
     await writeFile(tableFixture, tableProgram);
-    await writeFile(table, ["name Toy 16", "record 2 big", "F000 1000 ldi r{8:4}, {x0:8}",
+    const tableText = ["name Toy 16", "record 2 big", "F000 1000 ldi r{8:4}, {x0:8}",
         "FF00 2000 add r{4:4}, r{0:4}", "FFF0 2100 dec r{0:4}", "F000 3000 jnz r{8:4}, {@0:8}",
-        "FFFF FFFF halt", ""].join("\n"));
+        "FFFF FFFF halt", ""].join("\n");
+    await writeFile(table, tableText);
     await selectFile("#file", tableFixture);
     await loadPlugin("opcode-table.hxe");
     await waitStatus("Extension registered");
@@ -6278,6 +6279,31 @@ try {
     await waitPosition("0000000000000008");
     assert.deepEqual(await readFile(tableFixture), tableProgram);
     console.log("PASS: Chromium decoded a toy machine with the table of its instructions.");
+
+    // The browser does not read a file that changed after it was chosen. The
+    // form says so, and the decoder, its table and record 0 stay (#1366).
+    const tableRows = await decodeRows();
+    await clickLabel("F8 Header");
+    await poll("the button for the table", () => evaluate(
+        `[...document.querySelectorAll("#dialog-form button")].some((item) => item.textContent === "Opcode table...")`));
+    await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((item) => item.textContent === "Opcode table...").click()`);
+    await poll("the form for the table", async () => (await text("#dialog-title")) === "Opcode table");
+    await setFileInput("#dialog-form label input", [table]);
+    await writeFile(table, `${tableText}FFFF 7000 ret\n`);
+    await submitForm();
+    await poll("the reason of the browser", async () => (await text('#dialog-form [role="alert"]'))
+        .startsWith("toy16.txt cannot be read."));
+    assert.equal(await text("#dialog-title"), "Opcode table");
+    await submitForm();
+    await poll("a new choice", async () => (await text('#dialog-form [role="alert"]')) === "Choose a file.");
+    await key("Escape");
+    await poll("the inspector", async () => (await text("#dialog-title")) === "Executable inspection");
+    assert.equal(await evaluate(`${architecture}.selectedOptions[0].textContent`),
+        "Opcode table: Toy 16 (opcode-table.table)");
+    await key("Escape");
+    assert.equal(await decodeRows(), tableRows);
+    console.log("PASS: Chromium kept the decoder's table when the chosen file could not be read.");
 
     // A larger file is read in parts. This one has the highest size there is.
     const diffExample = fileURLToPath(new URL("../examples/plugins/file-diff/", import.meta.url));

@@ -1293,6 +1293,10 @@ function handleWorkerMessage(session, data) {
         updateKeys();
         break;
     }
+    case "extension_file_read":
+        session.callbacks.get(data.requestId)?.(data.read);
+        session.callbacks.delete(data.requestId);
+        break;
     case "crypt_preview_download":
     case "crypt_export_error":
         if (cryptPanel?.session === session && session === activeSession
@@ -4670,6 +4674,18 @@ function askExtensionValue(data, { key, label, description, asks }, index) {
     };
 }
 
+// Give the worker the file in `field` with a message for an extension. When the
+// browser cannot read the file, `note` says so and the answer is false.
+async function sendExtensionFile(field, note, message) {
+    const [file] = field.files;
+    if (await requestSession(activeSession, { ...message, file })) return true;
+    // Every later read of this choice fails too.
+    field.value = "";
+    note.textContent = `${file.name} cannot be read. If it changed after you chose it, choose it again.`;
+    note.hidden = false;
+    return false;
+}
+
 // The file that a decoder of an extension needs, if it does.
 function decoderFile(analysis, mode) {
     return analysis?.architectures?.find((architecture) => architecture.mode === mode)?.file ?? null;
@@ -4695,9 +4711,13 @@ function showDecoderFile(decoder, needed) {
             return;
         }
         apply.disabled = true;
-        activeSession.worker.postMessage({
-            kind: "extension_file", file: chosen, index: needed.extension, argument: needed.argument,
-        });
+        const read = await sendExtensionFile(field, note,
+            { kind: "extension_file", index: needed.extension, argument: needed.argument });
+        if (!dialogForm.contains(apply)) return;
+        if (!read) {
+            apply.disabled = false;
+            return;
+        }
         const next = await send("configure_decoder", { decoder });
         if (!dialogForm.contains(apply)) return;
         if (next && !next.request_failed) {
@@ -4730,13 +4750,18 @@ function showExtensionArguments(extension, index, commandId = null) {
             return;
         }
         run.disabled = true;
-        const values = fields.map(({ field, limit, last }, argument) => {
-            if (!limit) return field.value;
-            const [chosen] = field.files;
-            if (!chosen) return last;
-            activeSession.worker.postMessage({ kind: "extension_file", file: chosen, index, argument });
-            return chosen.name;
-        });
+        const values = [];
+        for (const [argument, { field, limit, last }] of fields.entries()) {
+            const [chosen] = limit ? field.files : [];
+            values.push(!limit ? field.value : chosen?.name ?? last);
+            if (!chosen) continue;
+            const read = await sendExtensionFile(field, note, { kind: "extension_file", index, argument });
+            if (!dialogForm.contains(run)) return;
+            if (!read) {
+                run.disabled = false;
+                return;
+            }
+        }
         const next = await runExtension(extension, index, values, commandId);
         if (!dialogForm.contains(run)) return;
         if (next && !next.request_failed) {
@@ -5025,7 +5050,7 @@ function screenOverlay(data, note) {
         } else if (!file || file.size > length) {
             note.textContent = file ? `${file.name} has more than ${length / 2 ** 20} MiB.` : "Choose a file.";
             note.hidden = false;
-        } else worker.postMessage({ kind: "extension_screen_file", ticket: data.ticket, file });
+        } else sendExtensionFile(entry.field, note, { kind: "extension_screen_file", ticket: data.ticket });
     } };
 }
 

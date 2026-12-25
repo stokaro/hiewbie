@@ -319,6 +319,8 @@ pub struct ContributedArchitecture {
     /// Bytes of one address as the user reads and types it, 1 without a
     /// `unit=` line. The decoder and everything else count in bytes.
     pub unit: u8,
+    /// Bytes of one address in a pointer that a program stores, 1 or `unit`.
+    pub pointer_unit: u8,
 }
 
 /// The bits of one instruction slot in a bundle, counted from bit 0 of its
@@ -976,6 +978,7 @@ mod tests {
             context: None,
             config: None,
             unit: 1,
+            pointer_unit: 1,
         }
     }
 

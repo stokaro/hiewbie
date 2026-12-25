@@ -1,7 +1,6 @@
 //! Shared, bounded interpretation state. No terminal or host-CPU assumptions.
 
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::formats::{
@@ -26,6 +25,7 @@ mod thumb_it;
 
 pub(crate) use data_place::{DataPlace, MapOffsets, OffsetView, RawView, written_address};
 pub use object_links::BranchLink;
+use object_links::ObjectSections;
 pub(crate) use object_links::{FieldRelocation, ObjectLink, ObjectSection};
 use object_links::{replace_text, retarget};
 
@@ -423,8 +423,8 @@ pub(crate) struct Analysis {
     pub(crate) thumb_function: Option<FileOffset>,
     /// Decoders that extensions contribute, and what they decoded.
     pub(crate) contributed: contributed::Contributed,
-    /// The section of an object file that the last extension rows are in.
-    object_section: Option<Arc<ObjectSection>>,
+    /// The sections of an object file that the last rows are in.
+    object_sections: ObjectSections,
     /// Address maps that extensions contribute, and the one that applies.
     pub(crate) maps: address_map::ContributedMaps,
     /// The banks and the mirror the user looks through in that map.
@@ -1372,14 +1372,22 @@ impl Analysis {
     /// Bytes of one address of the current decoder as the user reads and
     /// types it: the `unit=` of a contributed one, and 1 for every other one.
     pub(crate) fn address_unit(&self) -> u64 {
+        self.contributed_mode().map_or(1, |known| known.unit.into())
+    }
+
+    /// Bytes of one address in a pointer that the program stores.
+    pub(crate) fn pointer_unit(&self) -> u64 {
+        self.contributed_mode()
+            .map_or(1, |known| known.pointer_unit.into())
+    }
+
+    /// The current decoder, if an extension has it.
+    fn contributed_mode(&self) -> Option<&crate::instructions::ContributedArchitecture> {
         let mode = self.interpretation.mode.or_else(|| self.inferred_mode());
-        match mode {
-            Some(DecodeMode::Contributed(name)) => self
-                .contributed
-                .architecture(name)
-                .map_or(1, |architecture| u64::from(architecture.unit)),
-            _ => 1,
-        }
+        let Some(DecodeMode::Contributed(name)) = mode else {
+            return None;
+        };
+        self.contributed.architecture(name)
     }
 
     /// The byte address of the first byte under the raw base, which the user
@@ -2643,6 +2651,7 @@ impl Analysis {
                     || image.ne.is_some()
                     || image.format == BinaryFormat::Com && mode == DecodeMode::X86_16
             });
+            let is_segmented = segmented.is_some();
             let dos_segment = self.active_dos_code_segment(document.generation());
             let segment_ip = segmented
                 .filter(|_| mapped && mode == DecodeMode::X86_16)
@@ -2771,7 +2780,7 @@ impl Analysis {
             let mut unmapped_branch = false;
             let mut unlinked_branch = false;
             let mut external_branch = None;
-            if segmented.is_some() {
+            if is_segmented {
                 instruction.address = address;
                 instruction.clear_flat_addresses();
                 instruction.direct_branch = instruction.direct_branch.and_then(|mut target| {
@@ -2795,10 +2804,7 @@ impl Analysis {
                 && let Some(link) = {
                     let end = offset.get().saturating_add(instruction.length as u64);
                     let source = (offset.get()..end, address);
-                    let mut known = self.object_section.take();
-                    let link = self.object_link(document, &mut known, source, encoded)?;
-                    self.object_section = known;
-                    link
+                    self.object_link(document, source, encoded)?
                 }
             {
                 match link {
@@ -2816,7 +2822,7 @@ impl Analysis {
                     instruction.direct_branch = None;
                 }
             }
-            if self.interpretation.dos_com && mode.is_x86() && segmented.is_none() {
+            if self.interpretation.dos_com && mode.is_x86() && !is_segmented {
                 // The program segment supplies an instruction address.
                 // Other segment registers may depend on executed code.
                 instruction.clear_flat_addresses();
