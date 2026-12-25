@@ -27,8 +27,9 @@ type RowKeys = (Option<char>, Option<char>);
 
 pub(super) struct ViewPrinter<'a> {
     settings: RowSettings<'a>,
-    /// The width of the opcode column that the user set, in bytes.
-    opcode_bytes: Option<usize>,
+    /// The user hid the opcode column. Another width does not matter here: the
+    /// text has all bytes.
+    hides_opcodes: bool,
     table: HexTable<'a>,
     /// The first row on the screen, and how many rows it has.
     screen: (FileOffset, usize),
@@ -44,7 +45,7 @@ impl<S: ByteSource> Ui<S> {
                 symbolic: self.symbolic_operands,
                 ordinals: &self.ne_ordinals,
             },
-            opcode_bytes: self.code_opcode_bytes,
+            hides_opcodes: self.code_opcode_bytes == Some(0),
             table: self.text.encoding.hex_table(),
             screen: (FileOffset::new(self.top), self.visible_rows),
             keys: None,
@@ -122,7 +123,7 @@ impl ViewPrinter<'_> {
             .image
             .is_some_and(|image| image.format == BinaryFormat::Pe64);
         let wide = wide_ends || view.long_image() || (pe64 && !view.context.raw);
-        let column = view.opcode_column(self.opcode_bytes, wide, usize::MAX);
+        let column = view.opcode_column(self.hides_opcodes.then_some(0), wide, usize::MAX);
         let layout = InstructionLayout {
             wide_address: wide,
             compact: false,
@@ -145,20 +146,15 @@ impl ViewPrinter<'_> {
                 _ => address,
             };
             write!(output, "{address}:{}", bundle_joint(bundle)).map_err(printing)?;
-            let bytes = row.instruction.bytes();
-            let cut = bytes.len() > column.shown;
-            let shown = if cut {
-                column.shown.saturating_sub(1)
-            } else {
-                bytes.len()
+            let bytes = match row.instruction.bytes() {
+                _ if self.hides_opcodes => &[],
+                bytes => bytes,
             };
-            for byte in &bytes[..shown] {
+            for byte in bytes {
                 write!(output, "{byte:02X}").map_err(printing)?;
             }
-            let rest = if cut && column.shown != 0 { "… " } else { "" };
-            let used = shown + usize::from(!rest.is_empty());
-            let gap = " ".repeat(2 * (column.shown - used) + 1);
-            write!(output, "{rest}{gap}").map_err(printing)?;
+            let gap = " ".repeat(2 * column.shown.saturating_sub(bytes.len()) + 1);
+            output.extend_from_slice(gap.as_bytes());
             let mut text = view
                 .instruction(row, layout)
                 .iter()
