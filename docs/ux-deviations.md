@@ -2243,18 +2243,21 @@ and `code_of_a_pic18_steps_two_word_instructions_as_one` check it at 80×25 and
 
 ## DEC-26
 
-**Pending** for [#991](https://github.com/stokaro/hiewbie/issues/991). Load the
+**Approved by the owner on 2026-12-25** for [#991](https://github.com/stokaro/hiewbie/issues/991),
+from the views of Code with and without the plugin. Load the
 [`msp430` plugin](../plugins/msp430/README.md), open a raw file with code of an
 MSP430, press Ctrl+A in Hex, move to `msp430.msp430`, select the processor with C
 and the address of the first byte with F4, and press Enter twice. An ELF file of
-the MSP430 needs none of these steps. HIEW 8.63 has no decoder for this processor
-and shows x86 rows. Hiewbie shows the instructions in the syntax of TI, as in
-`MOV.B @R5+,R15` and `CALL #0C000h`; it is not checked against TI's user's guide
-SLAU208, which was not at hand. The title shows `MSP4`, the first four characters
-of the decoder's id. The rows, colors and keys are those of the
-[`mos6502` plugin](#dec-18). A row with two addresses of data in
-the file, as `MOV &0200h,&0202h` of an image that starts at 0, has a key for each
-([DEC-27](#dec-27)). Without the plugin nothing changes.
+the MSP430 needs none of these steps: the flags of its header choose the
+processor, and a file whose flags name none, as the compiler of TI writes it,
+opens as an MSP430X. HIEW 8.63 has no decoder for this processor and shows x86
+rows. Hiewbie shows the instructions in the syntax of TI, as in `MOV.B @R5+,R15`
+and `CALL #0C000h`, and a repetition in the notation of GNU as, as in
+`RPT #4 { RRAX R5`. TI's guide SLAU208 could only be read in quotes of a web
+search. The title shows `MSP4`, the first four characters of the decoder's id. The
+rows, colors and keys are those of the [`mos6502` plugin](#dec-18). A row with two
+addresses of data in the file, as `MOV &0200h,&0202h` of an image that starts at 0,
+has a key for each ([DEC-27](#dec-27)). Without the plugin nothing changes.
 [`code_of_an_msp430_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
@@ -2276,7 +2279,10 @@ checks it at 80×25 and 100×35.
 
 ## DEC-28
 
-**Pending** for [#985](https://github.com/stokaro/hiewbie/issues/985). Load the
+**Approved by the owner on 2026-12-25** for [#985](https://github.com/stokaro/hiewbie/issues/985).
+The owner saw rows of the plugin beside the x86 rows of the same bytes without it,
+and a part of Code of an ELF file. The owner was also told that a digit follows a
+target and Backspace returns, where #985 says Enter and return. Load the
 [`m68k` plugin](../plugins/m68k/README.md), open a raw file with code of a 68000,
 press Ctrl+A in Hex, move to `m68k.m68k`, select the processor with C and the address
 of the first byte with F4, and press Enter twice. An ELF or Mach-O file of the family

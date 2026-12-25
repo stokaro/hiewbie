@@ -27,7 +27,10 @@ pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousB
 pub use patch_export::PatchExport;
 pub use publication::{Publication, PublicationPhase};
 pub use recovery::pending::PendingJournal;
-pub use recovery::{OriginalPlace, Recovery, RecoveryState, ReservedOriginal, recovery_pending};
+pub use recovery::{
+    InPlaceReport, OriginalPlace, RangeState, Recovery, RecoveryState, ReservedOriginal,
+    recovery_pending,
+};
 pub use save::{SaveCommit, SaveJob, SaveStart};
 pub use screen_export::{MAX_SCREEN_BYTES, ScreenDestination, TextExportDestination};
 pub use spill::SpillFile;

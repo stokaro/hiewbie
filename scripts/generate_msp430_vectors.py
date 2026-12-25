@@ -22,9 +22,10 @@ of that class, repair the text of objdump. The functions `mspdebug_...` say how
 MSPDebug differs from it. `RESERVED` names each kind of bytes that has no
 instruction. The script fails when one of the rules is no longer used.
 
-The guide was not at hand while the script was written. What it says here about
-SLAU208 is not checked against the guide, and the rows of `RESERVED` are not
-compared with the tools.
+The guide could only be read in quotes of a web search. The rows of `RESERVED` are
+not compared with the tools. Behind an extension word the tools show 20 bits for the
+immediate of a word or byte instruction, and `immediate` keeps the 16 bits that the
+instruction uses.
 
 The profile msp430 has the same instructions of the 16-bit CPU, and the mark ?
 with the full length for those of the CPUX.
@@ -265,7 +266,10 @@ class Code:
 
     @property
     def on_registers(self):
-        return self.extension is not None and all(slot["mode"] in ("reg", "cg") for slot in self.slots)
+        """Whether the extension word has a repetition: As, and Ad of format I, are 0.
+        The operands are registers then, or the constant 0."""
+        written = 0xB0 if self.kind == "double" else 0x30
+        return self.extension is not None and not self.word & written
 
     @property
     def suffix(self):
@@ -344,6 +348,7 @@ def slots_of(code, name, count):
 
 
 def immediate(code, slot, value):
+    """The number behind #. A word or byte instruction uses 16 bits of it."""
     if slot["mode"] == "cg":
         return ("cg", slot["value"])
     if slot["mode"] == "count":
@@ -487,6 +492,18 @@ def symbolic_calla(code, text):
 
 
 @rule
+def repeated_constant(code, text):
+    """objdump and GNU as repeat an instruction with a constant from As=01, 10 or 11.
+    MSPDebug has a repetition only for As=00, the register mode, and an MSP430F5359
+    ran such an instruction once: https://e2e.ti.com/support/microcontrollers/
+    msp-low-power-microcontrollers-group/msp430/f/
+    msp-low-power-microcontroller-forum/758996/"""
+    if text.repeat and not code.on_registers:
+        return text.change(repeat="")
+    return None
+
+
+@rule
 def zero_carry(code, text):
     """objdump drops the bit ZC of the extension word. The repetition is then
     RPTZ, once as well. RRC has the name RRUX instead."""
@@ -500,15 +517,22 @@ def zero_carry(code, text):
 @rule
 def address_emulations(code, text):
     """objdump does not have all of BRA, CLRA, TSTA, INCDA and DECDA. MOVA to PC
-    is BRA with any source."""
+    is BRA with any source. R3 as the source is the constant 2 for ADDA and SUBA,
+    and 0 for MOVA and CMPA: the assembler of mspgcc writes INCDA and the others
+    so, and an MSP430FR5969 adds 2. objdump shows the register: https://e2e.ti.com/
+    support/microcontrollers/msp-low-power-microcontrollers-group/msp430/f/
+    msp-low-power-microcontroller-forum/1489338/"""
     if code.kind != "address" or len(text.operands) != 2:
         return None
     source, destination = text.operands
     if text.name == "MOVA" and destination == ("reg", PC):
         return text.change(name="BRA", operands=[source])
     names = {("MOVA", 0): "CLRA", ("CMPA", 0): "TSTA", ("ADDA", 2): "INCDA", ("SUBA", 2): "DECDA"}
-    if source[0] == "imm" and (text.name, source[1]) in names:
-        return text.change(name=names[text.name, source[1]], operands=[destination])
+    value = source[1] if source[0] == "imm" else None
+    if source == ("reg", CG):
+        value = 2 if text.name in ("ADDA", "SUBA") else 0
+    if (text.name, value) in names:
+        return text.change(name=names[text.name, value], operands=[destination])
     return None
 
 
@@ -585,7 +609,7 @@ class Objdump:
             return self.no_extended_branch(code)
         text = parse_objdump(code, body)
         for repair in (symbolic_without_a_target, twenty_bits_of_a_written_operand, symbolic_calla,
-                       zero_carry, address_emulations, no_extended_emulations_of_these,
+                       repeated_constant, zero_carry, address_emulations, no_extended_emulations_of_these,
                        clear_test_and_invert, branch_before_clear, no_byte_branch):
             text = repair(code, text) or text
         return self.two_memory_operands(code, text) or text
@@ -757,16 +781,6 @@ def mspdebug_low_byte(code, text, expected):
 
 
 @rule
-def mspdebug_repeated_constant(code, text, expected):
-    """MSPDebug repeats an instruction with a constant only for As=00. GNU as and
-    objdump take the extension word of registers for every constant."""
-    constant_mode = any(slot["mode"] == "cg" for slot in code.slots) and code.word >> 4 & 3
-    if code.on_registers and constant_mode and expected.repeat and not text.repeat:
-        return text.change(repeat=expected.repeat)
-    return None
-
-
-@rule
 def mspdebug_symbolic_format_two(code, text, expected):
     """MSPDebug adds 2 to the symbolic address of format II."""
     if code.kind != "single" or not code.slots or code.slots[0]["mode"] != "sym":
@@ -823,8 +837,9 @@ def mspdebug_address_names(code, text, expected):
 @rule
 def mspdebug_address_constant(code, text, expected):
     """MSPDebug reads R2 and R3, and bits 19:16 of an address that are 3, as the
-    constant generator in the address instructions and CALLA, which name the
-    registers. Only the other operand is compared."""
+    constant generator in the address instructions and CALLA. They name the
+    registers there, and R3 in ADDA and SUBA is 2, where MSPDebug has 0. Only the
+    other operand is compared."""
     if code.kind not in ("address", "calla") or not code.slots:
         return None
     first = code.slots[0]
@@ -832,7 +847,8 @@ def mspdebug_address_constant(code, text, expected):
     high = first["mode"] == "abs" and first["high"] == CG
     if not (registers or high) or str(text) == str(expected):
         return None
-    if len(expected.operands) > 1 and text.operands and text.operands[-1] != expected.operands[-1]:
+    other = len(expected.operands) > 1 or expected.name in ("INCDA", "DECDA")
+    if other and text.operands and text.operands[-1] != expected.operands[-1]:
         return None
     return expected
 
@@ -1196,6 +1212,14 @@ def repetitions():
                 yield for_registers(al, 0, by_register, count) + single(name, (0, 5), byte)
     for name in ("RRA", "PUSH"):
         yield for_registers(1, 1, 0, 2) + single(name, (0, 9))
+    # The constants: the same bits in front of #0 are a repetition, and in front of
+    # the others they are bits 19:16 of addresses that the instruction does not have.
+    for value in (0, 1, 2, 4, 8, -1):
+        for prefix in (for_registers(1, 0, 0, 3), for_registers(1, 0, 1, 6), for_registers(1, 1, 0, 3)):
+            yield prefix + double("ADD", CONSTANTS[value], (0, 5))
+            yield prefix + single("PUSH", CONSTANTS[value])
+        if value:
+            yield for_memory(1, 15, 3) + double("ADD", CONSTANTS[value], (0, 5))
 
 
 def extended_emulations():

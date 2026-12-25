@@ -350,6 +350,13 @@ internal disk. HIEW writes the bytes into the file too.
 limit of a patch. The editor can open the file for writing and gets the same file
 object. The file has no set-user-ID or set-group-ID bit and, on Linux, no file
 capabilities, IMA or EVM attribute, because a write removes or invalidates them.
+On Linux the file is on ext2 to ext4, XFS, Btrfs, F2FS, ZFS, bcachefs, tmpfs, FAT,
+exFAT, NTFS3, NFS or SMB. Another file system can copy the file when it is only
+opened for writing. Overlayfs does that with a file from a lower layer, as in a
+container image: the copy has a new creation and change time, so the editor took
+it for the file of another program and could not save the edits any more
+([#1335](https://github.com/stokaro/hiewbie/issues/1335)). A Windows Server 2022
+container changed none of these times for a file of its image.
 Every other save is a replacement. Linux and Windows refuse to open a running
 program for writing, so it gets a new file as before. A shared library in use is
 written in place, and its processes see the new bytes.
@@ -378,7 +385,8 @@ reader of the path never sees a partly written file.
 
 The [in-place tests](../../crates/hiewbie/src/file/recovery/in_place/tests.rs) stop
 the save at the write and at the sync, restore, copy and clear each state, and
-check every case that must fall back to a replacement.
+check every case that must fall back to a replacement. The Linux workflow mounts
+an overlay and saves a file of its lower layer twice.
 
 ## Recovery copy
 

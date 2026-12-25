@@ -67,9 +67,9 @@ others, TE images, COM files and NES cartridges have their own window on <kbd>F8
 fields of an MZ header. <Decided ids="ELF-01 ELF-02 MACHO-01 TE-01 COM-01 NES-02" />
 
 **Code has the decoder of its processor.** HIEW 8.63 reads ARM64 and IA-64 programs as x86. hiewbie decodes AArch64 and Thumb-2 itself,
-and [plugins](/plugins/gallery/#processors-and-consoles) add RISC-V, MIPS, PowerPC, SPARC, the Intel 8051, Microchip PIC,
-PDP-11 and others in the syntax of their own tools. For a PIC, Code counts words of program memory, as the processor does.
-<Decided ids="H21-10 H21-11 SHIFT-03 DEC-05 DEC-06 DEC-07 DEC-24 DEC-25 DEC-27 DEC-29" />
+and [plugins](/plugins/gallery/#processors-and-consoles) add RISC-V, MIPS, PowerPC, SPARC, the Intel 8051, the Motorola 68000 family,
+Microchip PIC, TI MSP430, PDP-11 and others in the syntax of their own tools. For a PIC, Code counts words of program memory, as the processor does.
+<Decided ids="H21-10 H21-11 SHIFT-03 DEC-05 DEC-06 DEC-07 DEC-24 DEC-25 DEC-26 DEC-27 DEC-28 DEC-29" />
 
 **A damaged header shows what is missing.** HIEW 8.63 reads bytes after the end of the file as zero. hiewbie writes `??` for them,
 and a value that fails its check is red. <Decided ids="HDR-05 HDR-07" />

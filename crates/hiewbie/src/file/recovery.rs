@@ -584,6 +584,29 @@ pub enum RecoveryState {
     PartlyWritten,
 }
 
+/// What a changed range of an interrupted in-place save holds.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RangeState {
+    Original,
+    New,
+    /// Some bytes are the original ones and some the new ones.
+    Mixed,
+    /// Another program wrote a byte that is neither.
+    Foreign,
+}
+
+/// A changed range, as the start and the end, and its state.
+pub type ChangedRange = (u64, u64, RangeState);
+
+/// What the file of an interrupted in-place save holds.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InPlaceReport {
+    /// `None` when the path names another file or one of another length.
+    pub ranges: Option<Vec<ChangedRange>>,
+    /// The metadata of the file is the recorded one, so nobody wrote to it.
+    pub original_revision: bool,
+}
+
 enum RecoveryRecord {
     Complete(CompleteRecovery),
     Checkpoint(checkpoint::Checkpoint),
@@ -679,6 +702,14 @@ impl Recovery {
         match &self.0 {
             RecoveryRecord::Complete(record) => record.reserved_original(),
             RecoveryRecord::Checkpoint(_) | RecoveryRecord::InPlace(_) => Ok(None),
+        }
+    }
+
+    /// The state of each changed range, if the save wrote into the file itself.
+    pub fn in_place_report(&self) -> Result<Option<InPlaceReport>, SaveError> {
+        match &self.0 {
+            RecoveryRecord::Complete(_) | RecoveryRecord::Checkpoint(_) => Ok(None),
+            RecoveryRecord::InPlace(record) => record.report().map(Some),
         }
     }
 
