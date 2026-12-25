@@ -3640,6 +3640,7 @@ command line show the text of the plugin.
 | [`ebpf`](../plugins/ebpf/README.md) | eBPF versions 1 to 4 |
 | [`gameboy`](../plugins/gameboy/README.md) | Sharp SM83 of the Game Boy and Game Boy Color |
 | [`gba`](../plugins/gba/README.md) | ARMv4T of the Game Boy Advance, ARM and Thumb |
+| [`huc6280`](../plugins/huc6280/README.md) | Hudson HuC6280 of the PC Engine, and 65C02 |
 | [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
 | [`m68k`](../plugins/m68k/README.md) | Motorola 68000, 68008, 68010, 68020, 68030, 68040 and CPU32 |
 | [`mos6502`](../plugins/mos6502/README.md) | 6502, 6507, 6510, 65C02, R65C02 and W65C02S |
@@ -3655,13 +3656,14 @@ command line show the text of the plugin.
 | [`z80`](../plugins/z80/README.md) | Zilog Z80, Intel 8080 and 8085 |
 | [`mcs51`](../plugins/mcs51/README.md) | Intel 8051 and 8052 (MCS-51) |
 
-The `mos6502`, `z80`, `w65816` and `mcs51` plugins read no file header, so their
-decoders never start by themselves. Choose `mos6502.mos6502`, `z80.z80`,
-`z80.8080`, `w65816.w65816`, `w65816.spc700` or `mcs51.8051` in Ctrl+A, the processor
-with C and the address of the first byte with F4. A ROM of a Z80 and an 8051 image
-usually start at 0, and a CP/M `.COM` program at 100. Without a terminal, use
-`--contribution decoder` with `--base` and `--arch` or `--cpu`. A target outside the
-address space or outside the file has no key.
+The `mos6502`, `z80`, `w65816`, `mcs51` and `huc6280` plugins read no file header, so
+their decoders never start by themselves. Choose `mos6502.mos6502`, `huc6280.huc6280`,
+`z80.z80`, `z80.8080`, `w65816.w65816`, `w65816.spc700` or `mcs51.8051` in Ctrl+A, the
+processor with C and the address of the first byte with F4. A ROM of a Z80 and an 8051
+image usually start at 0, a CP/M `.COM` program at 100, and the first bank of a PC Engine
+card at E000 after reset. Without a terminal, use `--contribution decoder` with `--base`
+and `--arch` or `--cpu`. A target outside the address space or outside the file has no
+key.
 
 An address of the 65C816 has 24 bits: `18000` is 8000h in bank 1. Its flags M and X
 give immediate operands 8 or 16 bits, so C selects these widths: M8 X8, M8 X16, M16 X8
@@ -4121,7 +4123,9 @@ call or jump through memory follows its pointer and shares the key of its
 destination. When the file does not tell the destination, as for an import,
 the key opens the cell that holds the address in Hex, and `*` behind the key
 says so: `call CreateFileW --↓2*`. A plugin row whose only target is a `vector`
-has the same mark. An x86 immediate that is
+has the same mark. A plugin row without a code target that names two different
+data addresses with bytes in the file, as a HuC6280 block transfer does, has a
+key for each, and each opens its bytes in Hex. An x86 immediate that is
 as wide as an address and leads to a byte of the file is a data operand too:
 `push 000402008 --↓1`. An instruction with a memory address and such an
 immediate has two keys, the memory address first:
