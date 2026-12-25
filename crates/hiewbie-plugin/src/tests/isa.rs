@@ -50,6 +50,7 @@ const MSP430: &[u8] = include_bytes!("../../../../plugins/msp430/msp430.hxe");
 const MCS51: &[u8] = include_bytes!("../../../../plugins/mcs51/mcs51.hxe");
 const PIC: &[u8] = include_bytes!("../../../../plugins/pic/pic.hxe");
 const HUC6280: &[u8] = include_bytes!("../../../../plugins/huc6280/huc6280.hxe");
+const PDP11: &[u8] = include_bytes!("../../../../plugins/pdp11/pdp11.hxe");
 const ALPHA: &[u8] = include_bytes!("../../../../plugins/alpha/alpha.hxe");
 const M68K: &[u8] = include_bytes!("../../../../plugins/m68k/m68k.hxe");
 
@@ -280,6 +281,17 @@ fn bytes_that_are_not_an_instruction_have_the_mark_of_their_reason() {
         (IA64, "ia64.itanium", &[0, 0, 0], "#TRUNC", 3),
         (M68K, "68000", &[0x4e], "#TRUNC", 1),
         (M68K, "68000", &[0x4e, 0xb9, 0], "#TRUNC", 3),
+        // JMP R0, MUL outside the profile, which keeps its length, and CIS.
+        (PDP11, "all", &[0x40, 0], "#UD", 2),
+        (PDP11, "base", &[0x17, 0x70, 2, 0], "#UD", 4),
+        (PDP11, "all", &[0x10, 0x7c], "#UNK", 2),
+        // MED and XFC of the 11/60, FP11 maintenance, and a reserved word.
+        (PDP11, "all", &[0x80, 0x7d], "#UNK", 2),
+        (PDP11, "all", &[0xc0, 0x7d], "#UNK", 2),
+        (PDP11, "all", &[0x03, 0xf0], "#UNK", 2),
+        (PDP11, "all", &[0x00, 0x7c], "#UD", 2),
+        (PDP11, "all", &[0x87], "#TRUNC", 1),
+        (PDP11, "all", &[0xc0, 0x15], "#TRUNC", 2),
     ] {
         let mut editor = raw(&plugin(module), bytes.to_vec(), 0, cpu);
         let row = editor.code_rows(1).unwrap().remove(0).instruction;
@@ -3301,6 +3313,283 @@ fn a_reference_search_finds_8051_jumps_and_calls() {
         hit(0, "Branch", 3),
         hit(11, "Branch", 2),
         hit(13, "Branch", 2),
+    ];
+    assert_eq!(references(&mut editor, 4096), found);
+}
+
+#[test]
+fn pdp11_instructions_have_the_text_of_other_disassemblers() {
+    let table = include_str!("../../../../tests/fixtures/pdp11-decode.tsv");
+    assert_eq!(vectors_at(0x200, PDP11, table), 3978);
+}
+
+#[test]
+fn a_pdp11_row_with_two_operands_in_the_file_has_a_key_for_each() {
+    // MOV @#001000,@#001002
+    let image = vec![0xdf, 0x17, 0, 2, 2, 2];
+    let mut editor = raw(&plugin(PDP11), image, 0x200, "all");
+    let row = editor.code_rows(1).unwrap().remove(0);
+    assert_eq!(row.branch_number, Some(1));
+    assert_eq!(row.pointer.map(|key| key.number), Some(2));
+    editor.dispatch(Command::FollowBranch(2)).unwrap();
+    assert_eq!((editor.cursor().get(), editor.mode()), (2, ViewMode::Hex));
+}
+
+#[test]
+fn pdp11_words_are_little_endian_with_either_byte_order_of_the_data() {
+    let mut editor = raw(&plugin(PDP11), vec![0x87, 0], 0x200, "all");
+    editor
+        .dispatch(Command::SetEndian(Some(Endian::Big)))
+        .unwrap();
+    assert_eq!(texts(&mut editor, 1), [(0x200, "RTS PC".to_owned())]);
+}
+
+#[test]
+fn a_raw_pdp11_image_has_octal_or_hexadecimal_addresses() {
+    let plugin = plugin(PDP11);
+    // 001000, which is 200h: JSR PC, a branch to itself and RTS PC, and at
+    // 001014 the RTS PC of the subroutine.
+    let image = [0xf7, 9, 8, 0, 0xff, 1, 0x87, 0, 0, 0, 0, 0, 0x87, 0];
+    for (cpu, call, branch) in [
+        ("all", "JSR PC,001014", "BR 001004"),
+        ("pdphex.all", "JSR PC,0x020C", "BR 0x0204"),
+    ] {
+        let mut editor = raw(&plugin, image.to_vec(), 0x200, cpu);
+        let expected = [
+            (0x200, call),
+            (0x204, branch),
+            (0x206, "RTS PC"),
+            (0x208, "HALT"),
+            (0x20a, "HALT"),
+            (0x20c, "RTS PC"),
+        ];
+        let expected = expected.map(|(address, text)| (address, text.to_owned()));
+        assert_eq!(texts(&mut editor, 6), expected);
+        let rows = editor.code_rows(6).unwrap();
+        let target = rows[1].instruction.direct_branch.unwrap().address;
+        assert_eq!(target, rows[1].instruction.address, "{cpu}");
+        // The key of the call goes to the file offset 0Ch.
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), 0x0c);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor().get(), 0);
+    }
+    // Branches and SOB count in the 16 bits of an address.
+    for (base, bytes, text) in [
+        (0, [0x80, 1], "BR 177402"),
+        (0, [0x3f, 0x7e], "SOB R0,177604"),
+        (0xff00, [0x7f, 1], "BR 000000"),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), base, "all");
+        assert_eq!(texts(&mut editor, 1), [(base, text.to_owned())]);
+    }
+}
+
+#[test]
+fn pdp11_code_follows_branches_jumps_and_calls_with_a_static_target() {
+    use ViewMode::{Code, Hex};
+    // 001000: the RTS PC that the other instructions name.
+    let image = vec![
+        0x87, 0, // RTS PC
+        0xfe, 1, // BR 001000
+        0xfd, 2, // BNE 001000
+        0x44, 0x7e, // SOB R1,001000
+        0x77, 0, 0xf4, 0xff, // JMP 001000
+        0x5f, 0, 0, 2, // JMP @#001000
+        0xf7, 9, 0xec, 0xff, // JSR PC,001000
+        0x5f, 9, 0, 2, // JSR R5,@#001000
+        0x49, 0, // JMP (R1)
+        0xda, 9, // JSR PC,@(R2)+
+        0x7f, 0, 0xe0, 0xff, // JMP @001000
+        0xff, 9, 0xdc, 0xff, // JSR PC,@001000
+        0x5f, 0, 0, 0xe0, // JMP @#160000
+        0xea, 1, // BR 000776
+        0x7f, 1, // BR 001452
+        0xc0, 0x17, 0, 2, // MOV @#001000,R0
+        0x37, 0x0a, 0xcc, 0xff, // CLR 001000
+        0xc0, 0x15, 0, 2, // MOV #1000,R0
+        0x73, 0, 0, 2, // JMP 1000(R3)
+        0x40, 0x1c, 0, 2, // MOV 1000(R1),R0
+        0x17, 0x0a, 0, 2, // CLR #1000
+        0x1f, 0x0a, 0, 2, // CLR @#001000
+        0xdf, 0x17, 0x70, 0xff, 0, 2, // MOV @#177560,@#001000
+    ];
+    let mut editor = raw(&plugin(PDP11), image, 0x200, "all");
+    for (from, text, followed) in [
+        (0x02, "BR 001000", Some(Code)),
+        (0x04, "BNE 001000", Some(Code)),
+        (0x06, "SOB R1,001000", Some(Code)),
+        (0x08, "JMP 001000", Some(Code)),
+        (0x0c, "JMP @#001000", Some(Code)),
+        (0x10, "JSR PC,001000", Some(Code)),
+        (0x14, "JSR R5,@#001000", Some(Code)),
+        // A register has no static target.
+        (0x18, "JMP (R1)", None),
+        (0x1a, "JSR PC,@(R2)+", None),
+        // The word at A has the address of the code, so the key opens it.
+        (0x1c, "JMP @001000", Some(Hex)),
+        (0x20, "JSR PC,@001000", Some(Hex)),
+        // Behind the image and in front of it.
+        (0x24, "JMP @#160000", None),
+        (0x28, "BR 000776", None),
+        (0x2a, "BR 001452", None),
+        (0x2c, "MOV @#001000,R0", Some(Hex)),
+        (0x30, "CLR 001000", Some(Hex)),
+        // An immediate is a number and not an address.
+        (0x34, "MOV #1000,R0", None),
+        // Nor is an index through a register other than PC.
+        (0x38, "JMP 1000(R3)", None),
+        (0x3c, "MOV 1000(R1),R0", None),
+        (0x40, "CLR #1000", None),
+        (0x44, "CLR @#001000", Some(Hex)),
+        // The first operand is a device register outside the image.
+        (0x48, "MOV @#177560,@#001000", Some(Hex)),
+    ] {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(from)))
+            .unwrap();
+        let row = editor.code_rows(1).unwrap().remove(0);
+        assert_eq!(row.instruction.text, text);
+        let code = followed == Some(Code);
+        assert_eq!(row.instruction.direct_branch.is_some(), code, "{text}");
+        assert_eq!(row.branch_number.is_some(), followed.is_some(), "{text}");
+        let result = editor.dispatch(Command::FollowBranch(1));
+        assert_eq!(result.is_ok(), followed.is_some(), "{text}");
+        if let Some(mode) = followed {
+            assert_eq!((editor.cursor().get(), editor.mode()), (0, mode), "{text}");
+            editor.dispatch(Command::ReturnBranch).unwrap();
+        }
+        assert_eq!((editor.cursor().get(), editor.mode()), (from, Code));
+    }
+}
+
+#[test]
+fn an_instruction_of_the_pdp11_depends_on_the_profile() {
+    let plugin = plugin(PDP11);
+    // Both decoders list the same profiles in the same order.
+    let editor = raw(&plugin, vec![0, 0], 0x200, "all");
+    let lists: Vec<Vec<&str>> = editor
+        .contributed_architectures()
+        .iter()
+        .map(|one| one.profiles.iter().map(|one| one.name.local()).collect())
+        .collect();
+    assert_eq!(lists.len(), 2);
+    assert_eq!(lists[0], lists[1]);
+    for (cpu, bytes, text) in [
+        // The K1801VM1G has MUL without the rest of EIS.
+        ("all", &[0x01, 0x70][..], "MUL R1,R0"),
+        ("base", &[0x01, 0x70], "#UD ; MUL is not in this profile"),
+        ("eis", &[0x01, 0x70], "MUL R1,R0"),
+        ("vm1", &[0x01, 0x70], "#UD ; MUL is not in this profile"),
+        ("vm1g", &[0x01, 0x70], "MUL R1,R0"),
+        ("vm2", &[0x01, 0x70], "MUL R1,R0"),
+        ("vm1g", &[0x01, 0x72], "#UD ; DIV is not in this profile"),
+        // An instruction outside the profile keeps its words.
+        (
+            "base",
+            &[0x17, 0x70, 2, 0],
+            "#UD ; MUL is not in this profile",
+        ),
+        (
+            "base",
+            &[0x17, 0x8d, 0xe0, 0],
+            "#UD ; MTPS is not in this profile",
+        ),
+        ("vm1", &[0x17, 0x8d, 0xe0, 0], "MTPS #340"),
+        ("fis", &[0x00, 0x7a], "FADD R0"),
+        ("vm2", &[0x00, 0x7a], "FADD R0"),
+        ("eis", &[0x00, 0x7a], "#UD ; FADD is not in this profile"),
+        ("fp11", &[0x00, 0x7a], "#UD ; FADD is not in this profile"),
+        ("fp11", &[0x00, 0xf0], "CFCC"),
+        ("fis", &[0x00, 0xf0], "#UD ; CFCC is not in this profile"),
+        ("vm2", &[0x00, 0xf0], "#UD ; CFCC is not in this profile"),
+        ("all", &[0x9f, 0], "SPL 7"),
+        ("vm2", &[0x9f, 0], "#UD ; SPL is not in this profile"),
+        // The HALT mode of the K1801, and its undocumented repeats.
+        ("vm1", &[0x0a, 0], "START"),
+        ("vm2", &[0x0e, 0], "STEP"),
+        ("all", &[0x0a, 0], "#UD ; START is not in this profile"),
+        ("vm1", &[0x08, 0], "#UD ; acts as START"),
+        ("vm1", &[0x0c, 0], "#UD ; acts as STEP"),
+        ("vm2", &[0x10, 0], "RSEL"),
+        ("vm1", &[0x10, 0], "#UD ; RSEL is not in this profile"),
+        ("vm2", &[0x13, 0], "#UD ; acts as RCPC"),
+        // A DEC processor has no words that act as an instruction of the K1801.
+        ("all", &[0x08, 0], "#UD"),
+        ("all", &[0x13, 0], "#UD"),
+        ("all", &[0xb0, 0], ".WORD 260 ; no-op"),
+        // The hexadecimal decoder has the same profiles.
+        (
+            "pdphex.base",
+            &[0x01, 0x70],
+            "#UD ; MUL is not in this profile",
+        ),
+        ("pdphex.vm1", &[0x17, 0x8d, 0xe0, 0], "MTPS #0x00E0"),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0x200, cpu);
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1, "{cpu} {bytes:x?}");
+        let row = &rows[0].instruction;
+        assert_eq!(row.display_text(), text, "{cpu} {bytes:x?}");
+        assert_eq!(row.length, bytes.len(), "{cpu} {bytes:x?}");
+    }
+}
+
+#[test]
+fn a_cut_pdp11_instruction_shows_as_bytes() {
+    let plugin = plugin(PDP11);
+    for (cpu, bytes) in [
+        // A lone byte, the first of a word.
+        ("all", &[0x87][..]),
+        // MOV #n,R0 and JSR PC,A without their words.
+        ("all", &[0xc0, 0x15]),
+        ("all", &[0xc0, 0x15, 1]),
+        ("all", &[0xf7, 9]),
+        // MOV 2(R1),4(R2) with one word of two, and with half of the second.
+        ("all", &[0x72, 0x1c, 2, 0]),
+        ("all", &[0x72, 0x1c, 2, 0, 4]),
+        // Also an instruction outside the profile.
+        ("base", &[0x17, 0x70]),
+        ("pdphex.vm2", &[0x17, 0x70, 2]),
+    ] {
+        let mut editor = raw(&plugin, bytes.to_vec(), 0x200, cpu);
+        let rows = editor.code_rows(2).unwrap();
+        assert_eq!(rows.len(), 1, "{cpu} {bytes:x?}");
+        let row = &rows[0].instruction;
+        assert_eq!(row.status, DecodeStatus::Truncated, "{cpu} {bytes:x?}");
+        assert_eq!(row.length, bytes.len(), "{cpu} {bytes:x?}");
+        assert_eq!(row.direct_branch, None, "{cpu} {bytes:x?}");
+    }
+    // The last byte of an image of an odd length.
+    let mut editor = raw(&plugin, vec![0x87, 0, 0x87], 0x200, "all");
+    let expected = [(0x200, "RTS PC"), (0x202, "#TRUNC")];
+    let expected = expected.map(|(address, text)| (address, text.to_owned()));
+    assert_eq!(texts(&mut editor, 3), expected);
+}
+
+#[test]
+fn a_reference_search_finds_pdp11_calls_branches_and_data() {
+    let hit = |at: u64, kind: &str, length| (at, kind.to_owned(), length);
+    let code = vec![
+        0xf7, 9, 2, 0, // JSR PC,001006
+        0, 1, // BR 001006
+        0x87, 0, // RTS PC, at 001006
+        0x5f, 0, 6, 2, // JMP @#001006
+        0xc0, 0x17, 6, 2, // MOV @#001006,R0
+        0x37, 0x0a, 0xf2, 0xff, // CLR 001006
+        0x08, 0x7e, // SOB R0,001006
+        0xc0, 0x15, 6, 2, // MOV #1006,R0
+    ];
+    let mut editor = raw(&plugin(PDP11), code, 0x200, "all");
+    editor.dispatch(Command::Goto(FileOffset::new(6))).unwrap();
+    let found = vec![
+        hit(0, "Branch", 4),
+        hit(4, "Branch", 2),
+        hit(8, "Branch", 4),
+        hit(12, "Memory", 4),
+        hit(16, "Memory", 4),
+        hit(20, "Branch", 2),
     ];
     assert_eq!(references(&mut editor, 4096), found);
 }
