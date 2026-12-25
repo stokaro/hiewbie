@@ -60,6 +60,10 @@ pub struct VnodeChanges {
     /// file by rename reports only `NOTE_DELETE`, and on APFS shrinking it
     /// reports only `NOTE_ATTRIB`.
     pub modified: bool,
+    /// Every reported change was an attribute change. macOS moves
+    /// `com.apple.macl` between the entries of [`exchange`] and reports it
+    /// this way, so a caller must compare the attributes to find the cause.
+    pub attributes_only: bool,
     /// The file itself was renamed. Replacing it by rename does not report
     /// this, so after an ordinary rename over the file it means another
     /// process moved the file away first.
@@ -129,6 +133,7 @@ impl VnodeWatch {
         Ok(VnodeChanges {
             changed: failed || event.fflags & Self::CHANGES != 0,
             modified: failed || event.fflags & Self::MODIFICATIONS != 0,
+            attributes_only: !failed && event.fflags & Self::CHANGES == libc::NOTE_ATTRIB,
             moved: !failed && event.fflags & libc::NOTE_RENAME != 0,
         })
     }
@@ -170,15 +175,19 @@ mod tests {
             .unwrap()
             .write_all(b"O")
             .unwrap();
-        let both = VnodeChanges {
+        let written = VnodeChanges {
             changed: true,
             modified: true,
-            moved: false,
+            ..VnodeChanges::default()
         };
-        assert_eq!(watch.take().unwrap(), both);
+        assert_eq!(watch.take().unwrap(), written);
         assert_eq!(watch.take().unwrap(), VnodeChanges::default());
         fs::set_permissions(directory.join("moved"), fs::Permissions::from_mode(0o600)).unwrap();
-        assert_eq!(watch.take().unwrap(), both);
+        let attributes = VnodeChanges {
+            attributes_only: true,
+            ..written
+        };
+        assert_eq!(watch.take().unwrap(), attributes);
         fs::remove_dir_all(directory).unwrap();
     }
 

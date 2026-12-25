@@ -7,6 +7,8 @@
 //! truncation, link, or attribute change after the final check. Otherwise it
 //! exchanges the entries back, so the original path keeps whatever another
 //! process wrote, and the save fails with its recovery record retained.
+//! macOS itself moves `com.apple.macl` between the exchanged files and reports
+//! an attribute change; the source is then compared with its earlier state.
 //!
 //! Without exchange, reserve the displaced entry, verify its identity,
 //! then link the stage into the vacant name without overwriting it.
@@ -21,6 +23,8 @@ use std::{fmt, fs::File, io, path::Path};
 
 #[cfg(test)]
 use super::save_faults::{Fault, fail_at};
+#[cfg(target_os = "macos")]
+use super::save_metadata::SourceState;
 
 /// Changes to the opened source reported by the host after the watch is armed.
 pub(super) struct SourceWatch<'a> {
@@ -86,6 +90,17 @@ impl<'a> SourceWatch<'a> {
             .as_ref()
             .map_or(Ok(false), platform::Watch::changed)
     }
+
+    /// Whether anything but the exchange changed `source` since the previous
+    /// call. `before` is its state at that call.
+    #[cfg(target_os = "macos")]
+    fn changed_around_exchange(&self, source: &File, before: &SourceState) -> io::Result<bool> {
+        let Some(watch) = &self.watch else {
+            return Ok(false);
+        };
+        let changes = watch.take()?;
+        Ok(changes.changed && !(changes.attributes_only && before.matches(source)?))
+    }
 }
 
 #[cfg(windows)]
@@ -95,7 +110,10 @@ impl Drop for SourceWatch<'_> {
     }
 }
 
-/// The save was refused after the exchange and the original entry restored.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const CHANGED: &str = "the original changed before publication";
+
+/// The save was refused and the original entry is at its path.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 #[derive(Debug)]
 struct ConcurrentChange(&'static str);
@@ -147,6 +165,14 @@ pub(super) fn replace(
     source: &File,
     watch: &SourceWatch,
 ) -> io::Result<()> {
+    #[cfg(target_os = "macos")]
+    let before = SourceState::read(source)?;
+    // The state above belongs to the checked source only if nothing changed
+    // since the final check. A change found here needs no exchange at all.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if watch.changed()? {
+        return Err(io::Error::other(ConcurrentChange(CHANGED)));
+    }
     #[cfg(test)]
     fail_at(Fault::BeforePublication)?;
     #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -158,7 +184,14 @@ pub(super) fn replace(
         #[cfg(not(test))]
         let exchanged = platform::exchange(from, to);
         match exchanged {
-            Ok(()) => return verify_exchange(from, to, staged, source, watch),
+            Ok(()) => {
+                return verify_exchange(from, to, staged, source, || {
+                    #[cfg(target_os = "macos")]
+                    return watch.changed_around_exchange(source, &before);
+                    #[cfg(target_os = "linux")]
+                    watch.changed()
+                });
+            }
             Err(error) if platform::exchange_unsupported(&error) => {}
             Err(error) => return Err(error),
         }
@@ -172,7 +205,7 @@ fn verify_exchange(
     to: &Path,
     staged: &File,
     source: &File,
-    watch: &SourceWatch,
+    changed: impl FnOnce() -> io::Result<bool>,
 ) -> io::Result<()> {
     use std::os::unix::fs::MetadataExt;
 
@@ -193,8 +226,8 @@ fn verify_exchange(
                 "another file replaced the staged save before publication",
             ));
         }
-        if watch.changed()? {
-            return Ok(Some("the original changed before publication"));
+        if changed()? {
+            return Ok(Some(CHANGED));
         }
         Ok(None)
     })();
@@ -298,6 +331,11 @@ mod platform {
 
         pub(super) fn changed(&self) -> std::io::Result<bool> {
             Ok(self.0.take()?.changed)
+        }
+
+        #[cfg(target_os = "macos")]
+        pub(super) fn take(&self) -> std::io::Result<hiewbie_unix_publish::VnodeChanges> {
+            self.0.take()
         }
     }
 }
