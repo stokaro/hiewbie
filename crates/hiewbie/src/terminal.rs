@@ -2379,6 +2379,8 @@ enum Dialog {
     Macro(macros::MacroPanel),
     License(key_hints::LicenseReturn),
     FileInformation(Box<file_picker::FileInformation>),
+    /// The complete text of the current Decode row.
+    CodeRow(Box<symbol_info::SymbolInfo>),
     Mode(ModePicker),
     LineFeed(text_view::LineFeed),
     TextEncoding(text_encoding::EncodingPicker),
@@ -4116,6 +4118,11 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Char('/') if self.later_keys && self.editor.mode() == ViewMode::Hex => {
                 self.dispatch(Command::ViewControl(ViewControl::AlignHexRow))
             }
+            KeyCode::Char(' ')
+                if self.code_navigation() && self.editor.jump_table().command(' ').is_none() =>
+            {
+                self.dispatch(Command::ViewControl(ViewControl::CodeRow))
+            }
             KeyCode::Char(label) => match self.editor.jump_table().command(label) {
                 Some(command) if self.code_navigation() => self.dispatch(command),
                 Some(Command::ReturnBranch)
@@ -4654,6 +4661,10 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     Some(Dialog::FileInformation(information))
                 };
+                UiAction::Continue
+            }
+            Dialog::CodeRow(row) => {
+                self.dialog = row.key(key).map(|row| Dialog::CodeRow(Box::new(row)));
                 UiAction::Continue
             }
             Dialog::ReferenceMiss if self.return_from_string_reference() => UiAction::Continue,

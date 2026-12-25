@@ -987,7 +987,8 @@ fn follow_key(image: &[u8], label: char) -> (ViewMode, u64) {
 #[test]
 fn repeated_addresses_reuse_one_label_key_like_hiew() {
     // HIEW 8.63 at 100×35 gives one key to each branch target and one to
-    // each data address. A row that keys of both kinds reach shows `*`.
+    // each data address. A row that keys of both kinds reach shows `*`. The
+    // key of the slot of a jump is an addition and keeps the other numbers.
     let address = |offset: u32| (0x0040_1000 + offset).to_le_bytes();
     let mut x86 = vec![0xc3; 0x80];
     let mut put = |at: usize, bytes: &[u8]| x86[at..at + bytes.len()].copy_from_slice(bytes);
@@ -1021,7 +1022,7 @@ fn repeated_addresses_reuse_one_label_key_like_hiew() {
         (0x14, ' ', "↓3"),
         (0x1a, ' ', "↓4"),
         (0x1f, ' ', "↓4"),
-        (0x24, ' ', "↓5"),
+        (0x24, ' ', "↓5 ↓6*"),
         (0x2a, ' ', "↓6"),
         (0x30, '*', ""),
         (0x32, '3', ""),

@@ -127,7 +127,8 @@ pub struct CodeRow {
     pub(crate) address_cell: bool,
     /// The second key of the row: the address that an ARM or Thumb literal
     /// load reads, the immediate address of an x86 row that also names a
-    /// memory address, or the second data address of an extension's row.
+    /// memory address, the slot of an x86 branch with a known destination, or
+    /// the second data address of an extension's row.
     pub pointer: Option<PointerKey>,
 }
 
@@ -242,6 +243,15 @@ impl CodeRow {
     #[must_use]
     pub const fn opens_address_cell(&self) -> bool {
         self.address_cell && self.branch_number.is_some()
+    }
+
+    /// Whether the second key of this row opens the cell that holds the
+    /// address of its first key.
+    #[must_use]
+    pub fn pointer_opens_address_cell(&self) -> bool {
+        self.pointer.is_some()
+            && self.mode.is_some_and(DecodeMode::is_x86)
+            && matches!(self.operand, Some(AddressOperand::Indirect { .. }))
     }
 
     /// Where execution continues: a branch target, or the checked
@@ -2561,6 +2571,8 @@ impl Analysis {
         let mut offset = start;
         let target_count = self.jump_table.target_keys().len();
         let mut keys = Vec::with_capacity(target_count);
+        // The rows of x86 branches with a known destination, with their slots.
+        let mut slots = Vec::new();
         let map_address = Executable::file_view_va;
         let raw_end = (self.executable.is_none() && self.active_map().is_none())
             .then(|| self.raw_addressable_end());
@@ -3165,6 +3177,17 @@ impl Analysis {
                 })
                 .filter(|&(address, _)| self.operand_offset(address, document.len()).is_ok())
                 .map(|(address, mode)| BranchTarget { address, mode });
+            // The key of an x86 branch through a slot leads to the code when it
+            // is known, and a second one to the slot.
+            let known_branch = branch.is_some() || resolved_indirect.is_some();
+            if let Some(AddressOperand::Indirect { slot: address, .. }) = operand
+                && file_view
+                && mode.is_x86()
+                && known_branch
+                && numbered.is_some()
+            {
+                slots.push((rows.len(), BranchTarget { address, mode }));
+            }
             let second = checked
                 .or(raw)
                 .map(|target| (target, LabelKey::Pointer(target.address)))
@@ -3213,6 +3236,19 @@ impl Analysis {
                 break;
             }
             offset = FileOffset::new(next);
+        }
+        // HIEW 8.63 has no key for these slots. They get their numbers last, so
+        // they do not move the numbers of the other keys.
+        for (row, target) in slots {
+            let key = LabelKey::Data(target.address);
+            if let Some(number) = label_number(&mut keys, key, target_count) {
+                rows[row].pointer = Some(PointerKey {
+                    number,
+                    label: self.jump_table.label(number),
+                    target,
+                    checked: false,
+                });
+            }
         }
         Ok(rows)
     }

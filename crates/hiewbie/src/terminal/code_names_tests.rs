@@ -356,8 +356,8 @@ fn immediates_and_slots_share_the_keys_of_their_addresses() {
     for (y, expected) in [
         (7, " push         000402008 --↓6"),
         (8, " mov          d,[gCounter],000402008 --↓5 --↓6"),
-        // The slot holds the address of the first function.
-        (9, " call         d,[000402010] --↓1"),
+        // The slot holds the address of the first function and has a key too.
+        (9, " call         d,[000402010] --↓1 --↓7*"),
     ] {
         assert_eq!(text(&shown[y]), expected);
     }
@@ -377,7 +377,7 @@ fn immediates_and_slots_share_the_keys_of_their_addresses() {
     let mut slots = decode(&dll(false, &code), 0x200);
     let shown = rows(&mut slots, 100, 35);
     for (y, expected) in [
-        (1, " call         d,[000402010] --↓1"),
+        (1, " call         d,[000402010] --↓1 --↓4*"),
         (2, " call         ExportedFunc --↓1"),
         (3, " call         d,[000402020] --↓2*"),
         (4, " call         d,[000402020] --↓3*"),

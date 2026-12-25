@@ -1240,6 +1240,18 @@
      ]
     },
     {
+     "note": "Row",
+     "label": "Row",
+     "command": "analysis.show-row",
+     "places": [
+      {
+       "view": "code",
+       "anchor": "ctrl-f8-code",
+       "state": "available"
+      }
+     ]
+    },
+    {
      "note": "XorSet",
      "label": "XorSet",
      "command": "",

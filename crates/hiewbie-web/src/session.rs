@@ -1437,6 +1437,24 @@ fn format_address(value: i128, width: usize) -> String {
     }
 }
 
+/// The rows of the current mode. Only Decode has destinations and the text of
+/// the current row.
+#[derive(Default)]
+struct ViewLines {
+    lines: Vec<Vec<Cell>>,
+    branches: Vec<BranchActionFrame>,
+    code_row: Vec<(&'static str, String)>,
+}
+
+impl From<Vec<Vec<Cell>>> for ViewLines {
+    fn from(lines: Vec<Vec<Cell>>) -> Self {
+        Self {
+            lines,
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub(crate) struct Frame {
     mode: &'static str,
@@ -1467,6 +1485,9 @@ pub(crate) struct Frame {
     reference_query: ReferenceQueryFrame,
     reference_page: Option<ReferencePage>,
     branches: Vec<BranchActionFrame>,
+    /// The complete parts of the current Decode row with their labels.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    code_row: Vec<(&'static str, String)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     assembly_seed: Option<AssemblySeed>,
     assembly_review: Option<AssemblyReviewFrame>,
@@ -5937,17 +5958,19 @@ impl<S: ByteSource> Session<S> {
         let cursor = self.editor.cursor().get();
         let result = match mode {
             ViewMode::Code => self.code_lines(),
-            ViewMode::Text if self.text_index.is_none() => {
-                self.text_lines().map(|lines| (lines, Vec::new()))
-            }
-            ViewMode::Text => Ok((Vec::new(), Vec::new())),
-            ViewMode::Hex => self.byte_lines().map(|lines| (lines, Vec::new())),
+            ViewMode::Text if self.text_index.is_none() => self.text_lines().map(ViewLines::from),
+            ViewMode::Text => Ok(ViewLines::default()),
+            ViewMode::Hex => self.byte_lines().map(ViewLines::from),
         };
-        let (lines, branches) = match result {
-            Ok(frame) => frame,
+        let ViewLines {
+            lines,
+            branches,
+            code_row,
+        } = match result {
+            Ok(view) => view,
             Err(error) => {
                 self.handle_text_index_error(error);
-                (Vec::new(), Vec::new())
+                ViewLines::default()
             }
         };
         let context = self.editor.decode_context();
@@ -6030,6 +6053,7 @@ impl<S: ByteSource> Session<S> {
                     )
                 }),
             branches,
+            code_row,
             assembly_seed: self.assembly_seed.take(),
             assembly_review: self
                 .assembly_review
@@ -6488,9 +6512,7 @@ impl<S: ByteSource> Session<S> {
         cells
     }
 
-    fn code_lines(
-        &mut self,
-    ) -> Result<(Vec<Vec<Cell>>, Vec<BranchActionFrame>), hiewbie_core::Error> {
+    fn code_lines(&mut self) -> Result<ViewLines, hiewbie_core::Error> {
         let current = self.editor.cursor();
         self.editor.set_immediate_keys(true);
         let rows = self.code_rows()?;
@@ -6536,7 +6558,9 @@ impl<S: ByteSource> Session<S> {
                         problem: row.branch_problem().map(str::to_owned),
                     })
                 });
-                let pointer = row.pointer.and_then(|pointer| {
+                // The entry of a branch through a cell already names the cell.
+                let second = row.pointer.filter(|_| !row.pointer_opens_address_cell());
+                let pointer = second.and_then(|pointer| {
                     Some(BranchActionFrame {
                         number: pointer.number,
                         label: pointer.label.or_else(|| default_label(pointer.number))?,
@@ -6561,6 +6585,11 @@ impl<S: ByteSource> Session<S> {
         };
         let view = CodeRows::new(&self.editor, settings, names);
         let columns = view.columns(&rows, self.columns, None);
+        let code_row = rows
+            .iter()
+            .find(|row| row.contains(current) && !view.editing)
+            .map(|row| view.details(row))
+            .unwrap_or_default();
         let lines = rows
             .iter()
             .map(|row| {
@@ -6601,7 +6630,11 @@ impl<S: ByteSource> Session<S> {
                 cells
             })
             .collect();
-        Ok((lines, branches))
+        Ok(ViewLines {
+            lines,
+            branches,
+            code_row,
+        })
     }
 }
 
@@ -13765,6 +13798,30 @@ mod tests {
         assert_eq!(branch.slot.as_deref(), Some("0000000100000010 (8 bytes)"));
         assert_eq!(branch.target.as_deref(), Some("0000000100000020 (x86-64)"));
         assert!(branch.problem.is_none());
+        // The row has a key for the code and one for the cell, and both are
+        // actions of one entry.
+        assert_eq!(frame.branches.len(), 1);
+        let text = decode_rows(&frame);
+        assert!(
+            text.iter().any(|row| row.ends_with("--↓1 --↓2*")),
+            "{text:#?}"
+        );
+        let code = |frame: &Frame| {
+            let part = frame.code_row.iter().find(|(label, _)| *label == "Code");
+            part.map(|(_, text)| text.clone())
+        };
+        let complete = code(&frame).unwrap();
+        assert!(complete.starts_with("call q,["), "{complete}");
+        assert!(complete.ends_with("--↓1 --↓2*"), "{complete}");
+        session.request(Request::Follow { label: '2' });
+        let cell = session.frame();
+        assert_eq!(
+            (cell.mode, cell.cursor.as_str()),
+            ("Hex", "0000000000000010")
+        );
+        assert!(cell.code_row.is_empty());
+        session.request(Request::ReturnBranch);
+        assert_eq!(session.frame().cursor, "0000000000000004");
 
         request(
             &mut session,

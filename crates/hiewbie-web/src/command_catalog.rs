@@ -20,6 +20,7 @@ pub(crate) enum Support {
     BlockExport,
     Patches,
     Checksum,
+    CodeRow,
     Strings,
     Extensions,
     Help,
@@ -99,6 +100,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "analysis.choose-profile"
         | "analysis.cycle-x86-width"
         | "analysis.toggle-x86-arm" => Analysis,
+        "analysis.show-row" => CodeRow,
         "analysis.narrow-opcode-column"
         | "analysis.widen-opcode-column"
         | "analysis.toggle-import-names"

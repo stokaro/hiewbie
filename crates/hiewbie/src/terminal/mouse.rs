@@ -634,6 +634,7 @@ impl<S: ByteSource> Ui<S> {
                     | Dialog::Macro(_)
                     | Dialog::License(_)
                     | Dialog::FileInformation(_)
+                    | Dialog::CodeRow(_)
                     | Dialog::Input(_)
                     | Dialog::TextPatch(_)
                     | Dialog::Annotations(_)

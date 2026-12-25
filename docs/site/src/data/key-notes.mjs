@@ -297,6 +297,13 @@ export const notes = {
     words: ['next xref', 'next reference', 'next caller'],
     see: ['Refer'],
   },
+  Row: {
+    effect:
+      'Shows the complete current row of Code: the address, all bytes, the full names, the operands and the comment. Space does the same.',
+    example: 'When a name ends with …, press Ctrl+F8 on its row to read all of it.',
+    words: ['long name', 'cut text', 'full instruction', 'ellipsis', 'truncated'],
+    see: ['Naked', 'Names'],
+  },
   Other: {
     effect: 'Goes to the first byte that differs from the byte at the cursor.',
     example: 'On a run of zeros it goes to the end of the run.',

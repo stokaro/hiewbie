@@ -18,8 +18,9 @@ use crate::instructions::{
 use crate::symbols::Symbol;
 use crate::{CodeRow, DisplayBase};
 
-/// Follows the key of a call or a jump through memory that opens the cell with
-/// the address in Hex, because the address itself is not known.
+/// Follows a key of a call or a jump through memory that opens the cell with
+/// the address in Hex: the only key when the address is not known, and the
+/// second one otherwise.
 const ADDRESS_CELL: &str = "*";
 
 /// What a piece of a row is. The frontend gives each kind its color.
@@ -311,6 +312,7 @@ pub(super) fn instruction_parts(
         let literal = match row.operand {
             _ if !layout.branch_indicators => None,
             Some(AddressOperand::Literal(address)) => Some(address.get()),
+            Some(AddressOperand::Indirect { .. }) => None,
             _ => row.pointer.map(|pointer| pointer.target.address.get()),
         };
         let address = data_text(row, base, offsets);
@@ -705,11 +707,15 @@ fn append_keys(
             if row.opens_address_cell() {
                 first.push(TextPart::plain(ADDRESS_CELL));
             }
-            // A load that reads an address has a second key for it.
+            // A load that reads an address has a second key for it, and a
+            // branch through a cell has one for the cell.
             if let Some(pointer) = row.pointer
                 && let Some(label) = pointer.label
             {
                 second.extend(indicator(label, pointer.target.address));
+                if row.pointer_opens_address_cell() {
+                    second.push(TextPart::plain(ADDRESS_CELL));
+                }
             }
         } else if row.branch_label.is_none() && row.branch_outside_file && !layout.external_name {
             first.push(TextPart::plain(" --X"));

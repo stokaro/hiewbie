@@ -1128,6 +1128,7 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::ToggleDisassembler),
         Command::ViewControl(ViewControl::NarrowOpcodeColumn),
         Command::ViewControl(ViewControl::WidenOpcodeColumn),
+        Command::ViewControl(ViewControl::CodeRow),
         Command::ViewControl(ViewControl::ToggleCodeImportNames),
         Command::ViewControl(ViewControl::ToggleNeOrdinalNames),
         Command::ViewControl(ViewControl::Insert),
