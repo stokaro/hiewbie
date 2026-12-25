@@ -8,9 +8,20 @@ const LEN: u64 = MIN_FILE_BYTES + 5;
 const FIRST: u64 = 0x1000;
 const LAST: u64 = LEN - 3;
 
+/// A directory on a file system that takes in-place saves. In a container the
+/// temporary directory is on overlayfs, but `/dev/shm` is a tmpfs.
+fn directory() -> TempDir {
+    let directory = tempfile::tempdir().unwrap();
+    #[cfg(target_os = "linux")]
+    if !survives_opening(&File::open(directory.path()).unwrap()) {
+        return tempfile::tempdir_in("/dev/shm").unwrap();
+    }
+    directory
+}
+
 /// A large file with one byte changed near its start and three at its end.
 fn fixture() -> (TempDir, PathBuf, Document<FileSource>) {
-    let directory = tempfile::tempdir().unwrap();
+    let directory = directory();
     let path = directory.path().join("large.bin");
     let mut file = File::create(&path).unwrap();
     file.set_len(LEN).unwrap();
@@ -122,6 +133,27 @@ fn a_set_user_id_program_is_replaced() {
         fs::metadata(&path).unwrap().permissions().mode() & 0o7777,
         0o4755
     );
+}
+
+/// Overlayfs copies such a file when it is opened for writing (#1335). The
+/// workflow mounts one and names a file that only the lower layer has.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs HIEWBIE_OVERLAY_FILE, a large file of a lower overlay layer"]
+fn a_large_file_of_a_lower_overlay_layer_is_saved() {
+    let path = PathBuf::from(std::env::var_os("HIEWBIE_OVERLAY_FILE").unwrap());
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    assert!(document.source().len() >= MIN_FILE_BYTES);
+    for byte in [b"Y", b"Z"] {
+        document.overwrite(FileOffset::new(FIRST), byte).unwrap();
+        let saved = save_document(&mut document).unwrap();
+        document.rebase(saved);
+        assert!(!document.is_dirty());
+        let mut stored = [0];
+        read_exact_at(&mut File::open(&path).unwrap(), FIRST, &mut stored).unwrap();
+        assert_eq!(&stored, byte);
+        assert!(!recovery_pending(&path).unwrap());
+    }
 }
 
 #[test]

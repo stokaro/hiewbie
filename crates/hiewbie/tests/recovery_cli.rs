@@ -232,3 +232,167 @@ fn cli_keeps_a_reserved_original_when_another_file_took_its_path() {
         "only the original stays in the reservation"
     );
 }
+
+/// A directory for a save into the file itself. In a container the temporary
+/// directory is on overlayfs, where such a save is a replacement.
+fn in_place_directory() -> tempfile::TempDir {
+    let directory = tempfile::tempdir().unwrap();
+    #[cfg(target_os = "linux")]
+    if rustix::fs::statfs(directory.path()).unwrap().f_type as u32 == 0x794c_7630 {
+        return tempfile::tempdir_in("/dev/shm").unwrap();
+    }
+    directory
+}
+
+/// A record of an in-place save that stopped before its first write, so that a
+/// test can set up any state of the file.
+fn in_place_record(directory: &Path) -> std::path::PathBuf {
+    const LEN: u64 = 40 * 1024 * 1024;
+    let source = directory.join("large.bin");
+    let file = fs::File::create(&source).unwrap();
+    file.set_len(LEN).unwrap();
+    drop(file);
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    document.overwrite(FileOffset::new(0), b"OLD").unwrap();
+    document
+        .overwrite(FileOffset::new(0x0250_0000), b"END")
+        .unwrap();
+    let SaveStart::Staging(mut job) = SaveJob::begin(&document, false).unwrap() else {
+        panic!("expected a staged save");
+    };
+    while !job.is_staged() {
+        job.step(&mut document).unwrap();
+    }
+    // A canceled save removes its record, so keep a copy of it.
+    let record = fs::read_dir(directory)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| *path != source)
+        .unwrap();
+    fs::hard_link(&record, directory.join("kept")).unwrap();
+    drop(job);
+    fs::rename(directory.join("kept"), &record).unwrap();
+    source
+}
+
+fn put(path: &Path, offset: u64, bytes: &[u8]) {
+    use std::io::{Seek, SeekFrom, Write};
+    let mut file = fs::File::options().write(true).open(path).unwrap();
+    file.seek(SeekFrom::Start(offset)).unwrap();
+    file.write_all(bytes).unwrap();
+}
+
+#[test]
+fn cli_reports_each_range_of_an_interrupted_save_into_a_large_file() {
+    const LAST: u64 = 0x0250_0000;
+    const REST: &str =
+        "The other bytes of the file were not compared. Another program can have changed them.";
+    const NEXT: &str = "Use --recover-copy OUTPUT to save the bytes";
+    const DISCARD: &str = "Use --clear-recovery to discard the record.";
+    // What the file has at both ranges and elsewhere, and the report.
+    for (first, last, elsewhere, lines, next, copies) in [
+        (
+            None,
+            None,
+            None,
+            [
+                "The save wrote nothing. The file has the original bytes.",
+                "  [0, 3): original bytes",
+                "  [38797312, 38797315): original bytes",
+                "The complete file is the original revision.",
+            ],
+            NEXT,
+            true,
+        ),
+        (
+            None,
+            None,
+            Some(&[1_u8; 4096]),
+            [
+                "The save wrote nothing. The file has the original bytes.",
+                "  [0, 3): original bytes",
+                "  [38797312, 38797315): original bytes",
+                REST,
+            ],
+            NEXT,
+            true,
+        ),
+        (
+            Some(b"OLD"),
+            None,
+            None,
+            [
+                "The save stopped while it wrote the changed bytes into the file. The record holds the original and the new bytes.",
+                "  [0, 3): new bytes",
+                "  [38797312, 38797315): original bytes",
+                REST,
+            ],
+            "Use --restore-original to put the original bytes back",
+            true,
+        ),
+        (
+            Some(b"OLD"),
+            Some(b"E\0\0"),
+            None,
+            [
+                "The save stopped while it wrote the changed bytes into the file. The record holds the original and the new bytes.",
+                "  [0, 3): new bytes",
+                "  [38797312, 38797315): partly original and partly new bytes",
+                REST,
+            ],
+            "Use --restore-original to put the original bytes back",
+            true,
+        ),
+        (
+            Some(b"OLD"),
+            Some(b"END"),
+            None,
+            [
+                "The save wrote all changed bytes into the file.",
+                "  [0, 3): new bytes",
+                "  [38797312, 38797315): new bytes",
+                REST,
+            ],
+            NEXT,
+            true,
+        ),
+        (
+            Some(b"OLD"),
+            Some(b"EN!"),
+            None,
+            [
+                "Another program changed bytes that the save had to write.",
+                "  [0, 3): new bytes",
+                "  [38797312, 38797315): changed by another program",
+                REST,
+            ],
+            DISCARD,
+            false,
+        ),
+    ] {
+        let directory = in_place_directory();
+        let source = in_place_record(directory.path());
+        for (offset, bytes) in [
+            (0, first.map(|bytes: &[u8; 3]| &bytes[..])),
+            (LAST, last.map(|bytes: &[u8; 3]| &bytes[..])),
+            (0x10_0000, elsewhere.map(|bytes| &bytes[..])),
+        ] {
+            if let Some(bytes) = bytes {
+                put(&source, offset, bytes);
+            }
+        }
+        let report = run(&["--recovery", "large.bin"], directory.path());
+        assert!(report.status.success(), "{report:?}");
+        let stdout = String::from_utf8(report.stdout).unwrap();
+        let shown: Vec<_> = stdout.lines().collect();
+        assert_eq!(shown[..4], lines);
+        assert!(shown[4].starts_with(next), "{stdout}");
+        assert_eq!(shown.len(), 5, "{stdout}");
+        assert_eq!(stdout.contains("--recover-copy"), copies, "{stdout}");
+        let copy = run(
+            &["--recover-copy", "out.bin", "large.bin"],
+            directory.path(),
+        );
+        assert_eq!(copy.status.success(), copies, "{copy:?}");
+    }
+}

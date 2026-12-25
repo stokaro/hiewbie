@@ -4,7 +4,7 @@
 use hiewbie_decoder_guest::Kind;
 
 use super::{
-    Found, Operand, PC, Reader, Row, SP, Size, add, double, indexed, name, register, single,
+    CG, Found, Operand, PC, Reader, Row, SP, Size, add, double, indexed, name, register, single,
 };
 
 /// The bit of an extension word that selects words and bytes over 20 bits.
@@ -159,16 +159,23 @@ fn arithmetic(form: u16, source: Operand, to: u8) -> Row {
     const NAMES: [&str; 4] = ["MOVA", "CMPA", "ADDA", "SUBA"];
     let operation = form & 3;
     let destination = Operand::Register(to);
+    // R3 stands for 2 in `ADDA` and `SUBA` and for 0 in the others. The compiler
+    // of TI writes `INCDA` and `DECDA` with it, in one word.
+    let value = match source {
+        Operand::Immediate(value) => Some(value),
+        Operand::Register(CG) => Some(if operation >= ADDA { 2 } else { 0 }),
+        _ => None,
+    };
     if operation == MOVA {
-        return match source {
-            Operand::Immediate(0) if to != PC => Row::new("CLRA").with(destination),
+        return match value {
+            Some(0) if to != PC => Row::new("CLRA").with(destination),
             _ => moved(source, destination),
         };
     }
-    let alias = match (operation, source) {
-        (CMPA, Operand::Immediate(0)) => Some("TSTA"),
-        (ADDA, Operand::Immediate(2)) => Some("INCDA"),
-        (SUBA, Operand::Immediate(2)) => Some("DECDA"),
+    let alias = match (operation, value) {
+        (CMPA, Some(0)) => Some("TSTA"),
+        (ADDA, Some(2)) => Some("INCDA"),
+        (SUBA, Some(2)) => Some("DECDA"),
         _ => None,
     };
     match alias {

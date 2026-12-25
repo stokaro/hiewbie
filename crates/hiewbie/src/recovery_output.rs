@@ -4,7 +4,9 @@
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::path::Path;
 
-use hiewbie::file::{OriginalPlace, Recovery, RecoveryState, ReservedOriginal, SaveError};
+use hiewbie::file::{
+    InPlaceReport, OriginalPlace, RangeState, Recovery, RecoveryState, ReservedOriginal, SaveError,
+};
 
 use crate::{RecoveryAction, terminal};
 
@@ -12,6 +14,9 @@ const NEXT: &str =
     "Use --recover-copy OUTPUT to save the bytes or --clear-recovery to discard the record.";
 const RESTORE_FIRST: &str = "Use --restore-original to move it back, then --recover-copy OUTPUT to save the bytes or --clear-recovery to discard the record.";
 const TAKE_BACK_FIRST: &str = "Use --restore-original to put the original bytes back or --recover-copy OUTPUT to save the new file. --clear-recovery works after the original bytes are back.";
+const DISCARD: &str = "Use --clear-recovery to discard the record.";
+/// A record can have thousands of ranges.
+const MAX_LISTED_RANGES: usize = 64;
 /// A longer answer than this is not a yes.
 const MAX_ANSWER_BYTES: u64 = 64;
 
@@ -35,15 +40,24 @@ pub(crate) fn run(action: RecoveryAction, source: &Path) -> Result<(), String> {
         let recovery = Recovery::open(source)?;
         let mut output = io::stdout().lock();
         let (original, staged) = recovery.lengths();
+        let in_place = recovery.in_place_report()?;
+        let write_state = |output: &mut io::StdoutLock<'_>, state| match &in_place {
+            Some(report) => write_in_place(output, state, report, original),
+            None => write_state(output, state, original, staged),
+        };
         match action {
             RecoveryAction::Inspect => {
                 let state = recovery.state()?;
-                write_state(&mut output, state, original, staged)?;
-                inspect_reservation(&mut output, &recovery, state, source)?;
+                write_state(&mut output, state)?;
+                if in_place.is_some() && state == RecoveryState::SourceChanged {
+                    writeln!(output, "{DISCARD}")?;
+                } else {
+                    inspect_reservation(&mut output, &recovery, state, source)?;
+                }
             }
             RecoveryAction::Copy(ref destination) => {
                 let state = recovery.copy(destination)?;
-                write_state(&mut output, state, original, staged)?;
+                write_state(&mut output, state)?;
                 writeln!(output, "Recovery copy published.")?;
             }
             RecoveryAction::Restore => {
@@ -55,7 +69,7 @@ pub(crate) fn run(action: RecoveryAction, source: &Path) -> Result<(), String> {
                 // Clear removes the reservation, so describe it first.
                 let reserved = recovery.reserved_original()?;
                 let state = recovery.clear()?;
-                write_state(&mut output, state, original, staged)?;
+                write_state(&mut output, state)?;
                 writeln!(output, "Recovery record cleared.")?;
                 match reserved {
                     Some(reserved) if state == RecoveryState::Committed => writeln!(
@@ -129,6 +143,50 @@ fn write_state(
     }
 }
 
+/// Report an in-place save. Only the bytes of its ranges are compared.
+fn write_in_place(
+    output: &mut impl Write,
+    state: RecoveryState,
+    report: &InPlaceReport,
+    length: u64,
+) -> io::Result<()> {
+    let Some(ranges) = &report.ranges else {
+        return writeln!(
+            output,
+            "The path names another file, or the length is no longer {length}. The state of the save is unknown."
+        );
+    };
+    let summary = match state {
+        RecoveryState::Prepared => "The save wrote nothing. The file has the original bytes.",
+        RecoveryState::Committed => "The save wrote all changed bytes into the file.",
+        RecoveryState::PartlyWritten => {
+            "The save stopped while it wrote the changed bytes into the file. The record holds the original and the new bytes."
+        }
+        _ => "Another program changed bytes that the save had to write.",
+    };
+    writeln!(output, "{summary}")?;
+    for &(start, end, state) in ranges.iter().take(MAX_LISTED_RANGES) {
+        let state = match state {
+            RangeState::Original => "original bytes",
+            RangeState::New => "new bytes",
+            RangeState::Mixed => "partly original and partly new bytes",
+            RangeState::Foreign => "changed by another program",
+        };
+        writeln!(output, "  [{start}, {end}): {state}")?;
+    }
+    if let Some(more) = ranges.len().checked_sub(MAX_LISTED_RANGES + 1) {
+        writeln!(output, "  and {} more", more + 1)?;
+    }
+    if report.original_revision {
+        writeln!(output, "The complete file is the original revision.")
+    } else {
+        writeln!(
+            output,
+            "The other bytes of the file were not compared. Another program can have changed them."
+        )
+    }
+}
+
 /// Report what an interrupted fallback publication left, and offer to move
 /// a reserved original back to its empty path.
 fn inspect_reservation(
@@ -138,7 +196,7 @@ fn inspect_reservation(
     source: &Path,
 ) -> Result<(), SaveError> {
     if state == RecoveryState::CheckpointSourceChanged {
-        writeln!(output, "Use --clear-recovery to discard the record.")?;
+        writeln!(output, "{DISCARD}")?;
         return Ok(());
     }
     if state == RecoveryState::PartlyWritten {
