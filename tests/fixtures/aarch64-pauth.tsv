@@ -82,7 +82,7 @@ pauth-boundaries	FE0B5FD6	retaasppcr x30	retaasppcr x30
 pauth-boundaries	E80F5FD6	retabsppcr x8	retabsppcr x8
 pauth-boundaries	FE0F5FD6	retabsppcr x30	retabsppcr x30
 # Reserved neighboring encodings checked using LLVM objdump 23.1.6 with +pauth-lr,+pauth.
-pauth-boundaries	000080F3	AUTIASPPC with reserved low field	-
-pauth-boundaries	3E00A0F3	AUTIBSPPC with reserved low field	-
+pauth-boundaries	000080F3	AUTIASPPC with reserved low field	invalid
+pauth-boundaries	3E00A0F3	AUTIBSPPC with reserved low field	invalid
 pauth-boundaries	FEFF1F55	RETAASPPC with reserved low field	-
 pauth-boundaries	1E002055	RETABSPPC with reserved low field	-

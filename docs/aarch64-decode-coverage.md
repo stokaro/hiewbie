@@ -136,7 +136,11 @@ form without a qualification claim.
 | SME2, SME2.1, and SME_LUTv2 lookup tables | `LUTI2` and `LUTI4` using ZT0, including consecutive and strided destinations, plus `LDR`, `STR`, `MOVT`, and `ZERO` for ZT0 | Execution depends on streaming, ZA, and debug state |
 | FEAT_LUT vector lookup tables | Advanced SIMD and SVE `LUTI2` and `LUTI4` using one or two vector table registers | SVE availability depends on the processor feature set and selected execution mode. The halfword `LUTI4` single-table form additionally needs a vector length of at least 256 bits |
 
-Unknown/reserved words preserve bytes and advance by four. Code shows them as
+Unknown/reserved words preserve bytes and advance by four. Code shows a word as
+`#UD` with the reason when a rule of hiewbie names the reserved field: for example
+the MOPS operand size, the operands of LSE128 and the LSUI compare-and-swap
+instructions, the condition of a compare-and-branch, bit 21 of a multiple-structure
+transfer, and the register field of the PAuth_LR instructions. Every other word is
 `#UNK`, also for an encoding class that the backend does not implement, because
 the backend does not tell a reserved word from one that it lacks. Incomplete
 words preserve one to three bytes and show `#TRUNC`. The existing repository decoder and the in-tree paths

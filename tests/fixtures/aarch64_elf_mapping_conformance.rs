@@ -251,6 +251,35 @@ pub(super) fn check_mapping_symbols() -> usize {
             (ViewMode::Code, FileOffset::new(ADR))
         );
 
+        // A load of the address of the marked data has a second key for it.
+        let mut bytes = file(big, 2);
+        let cell = CODE + 0x20;
+        put(&mut bytes, ADR as usize, 0x5800_0040, 4, false); // ldr x0, #8
+        put(&mut bytes, cell as usize, ARM64_BASE + DATA - CODE, 8, big);
+        let mut load = self::editor(bytes);
+        load.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        go(&mut load, ADR);
+        let row = load.code_rows(1).unwrap().remove(0);
+        assert_eq!(row.branch_number, Some(1));
+        // The word is in the byte order of the data.
+        assert_eq!(
+            row.loaded_value.unwrap().value,
+            ARM64_BASE + DATA - CODE,
+            "big={big}"
+        );
+        for (key, destination) in [(1, cell), (2, DATA)] {
+            load.dispatch(Command::FollowBranch(key)).unwrap();
+            assert_eq!(
+                (load.mode(), load.cursor()),
+                (ViewMode::Hex, FileOffset::new(destination))
+            );
+            load.dispatch(Command::ReturnBranch).unwrap();
+            assert_eq!(
+                (load.mode(), load.cursor()),
+                (ViewMode::Code, FileOffset::new(ADR))
+            );
+        }
+
         for bytewise in [false, true] {
             if bytewise {
                 editor.dispatch(Command::ToggleReferenceAlignment).unwrap();

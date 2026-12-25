@@ -4135,7 +4135,9 @@ hidden.
 
 An operand or a name that is too long for its row ends with `…`, and the keys
 behind it stay visible. The key still follows the full address. The value of a
-literal load is cut before its operand.
+literal load is cut before its operand. Before anything is cut, the comment with
+the characters of a number is left out, and in a row without a name the gap
+behind the mnemonic shrinks.
 
 F3 opens editing with a 15-byte column where it fits. As in HIEW 8.63, the
 rows drop their branch arrows and keys such as `--↓1` while editing and show
@@ -4204,7 +4206,7 @@ address and stays as encoded.
 
 Decode edit keeps the resolved operands, at file offsets like its address
 column and without label keys: `ldr r2,[000000418] ;=E58F2010`. A long row
-is cut at the right edge there, as in HIEW.
+is cut at the right edge there without a mark, as in HIEW.
 
 AArch64 rows show the value of `ldr` and `ldrsw` with a literal in the same
 way: `ldr x0, 0x140001018 --↓1 ;=0000000140002000 --↓2`.
@@ -4230,7 +4232,9 @@ Thumb or AArch64 literal load that reads an address in the file gets a second
 key for it, and each key stands next to its address:
 `ldr pc,[000401020] --↓1 ;=00401040 --↓2`. The first key opens the slot
 in Hex; the second follows the checked destination of `LDR PC`, or opens the
-loaded address of another load in Decode. In an ELF image with dynamic
+loaded address of another load in Decode. An address that cannot be code opens
+in Hex: a string at an unaligned address, or bytes that a mapping symbol marks
+as data. In an ELF image with dynamic
 relocations or a Mach-O image with pointer fixups, `LDR PC` keeps the second
 key even when the stored word is not an address, because the loader record
 supplies the destination; HIEW reads no loader records and shows only the

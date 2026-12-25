@@ -901,7 +901,7 @@ fn thumb_it_condition_and_mask_are_validated_with_or_without_context() {
                         assert_eq!(row.direct_branch, None);
                         assert_eq!(row.address_operand, None);
                         if expected_status == DecodeStatus::InvalidEncoding {
-                            assert_eq!(row.text, "invalid Thumb IT condition or mask");
+                            assert_eq!(row.text, "#UD ; invalid Thumb IT condition or mask");
                         }
                     }
                     if expected_status != DecodeStatus::Decoded {
@@ -2704,4 +2704,89 @@ fn cpu_catalog_a53_843419_marks_adrp_in_the_last_two_page_words() {
     .unwrap();
     assert_eq!(short.status, DecodeStatus::Truncated);
     assert!(short.cpu_note.is_none());
+}
+
+/// Every row that is not an instruction starts with the mark of its status, or
+/// a listing shows the same fact in two forms.
+#[test]
+fn every_rejected_arm_row_starts_with_its_mark() {
+    let address = VirtualAddress::new(0x1000);
+    for (mode, bytes, text) in [
+        (
+            DecodeMode::Thumb,
+            &[0xf1, 0xbf][..],
+            "#UD ; invalid Thumb IT condition or mask",
+        ),
+        (
+            DecodeMode::Thumb,
+            &[0x35, 0xfb, 0xb5, 0xa1],
+            "#UD ; unallocated Thumb multiply or divide encoding",
+        ),
+        (
+            DecodeMode::Arm,
+            &[0x40, 0x00, 0x00, 0x01],
+            "#UD ; invalid ARM CRC condition",
+        ),
+        (
+            DecodeMode::Aarch64,
+            &[0x00, 0x04, 0x00, 0x59],
+            "#UD ; unallocated AArch64 MOPS operand size",
+        ),
+        (
+            DecodeMode::Aarch64,
+            &[0x00, 0x00, 0x80, 0xf3],
+            "#UD ; reserved PAuth_LR operand field",
+        ),
+    ] {
+        let row = decode_one(bytes, address, mode, Endian::Little).unwrap();
+        assert_eq!(row.text, text);
+    }
+
+    let mut word = 0x1234_5678_u32;
+    let mut rejected = [0_usize; 3];
+    for _ in 0..200_000 {
+        // Marsaglia's xorshift32 reaches every word except zero.
+        word ^= word << 13;
+        word ^= word >> 17;
+        word ^= word << 5;
+        for (mode, rejected) in [DecodeMode::Arm, DecodeMode::Thumb, DecodeMode::Aarch64]
+            .into_iter()
+            .zip(&mut rejected)
+        {
+            let row = decode_one(&word.to_le_bytes(), address, mode, Endian::Little).unwrap();
+            if row.status == DecodeStatus::InvalidEncoding {
+                *rejected += 1;
+            }
+            if let Some(mark) = row.status.mark() {
+                assert!(
+                    row.text == mark || row.text.starts_with(&format!("{mark} ; ")),
+                    "{word:08X} {mode:?} {:?} {}",
+                    row.status,
+                    row.text
+                );
+            }
+        }
+    }
+    assert!(rejected.iter().all(|&count| count > 1_000), "{rejected:?}");
+}
+
+#[test]
+fn a_thumb_it_block_marks_every_forbidden_instruction() {
+    let address = VirtualAddress::new(0x1000);
+    for forbidden in [
+        &[0x50, 0xb6][..],         // setend
+        &[0x10, 0xb6],             // setpan
+        &[0xc0, 0xfa, 0x80, 0xf0], // crc32b
+        &[0xd1, 0xe7],             // b
+        &[0xdf, 0xe8, 0x00, 0xf0], // tbb
+    ] {
+        let mut state = Some(ThumbItState::default());
+        for (bytes, last) in [(&[0x04, 0xbf][..], false), (forbidden, true)] {
+            let row = decode_thumb_with_it(bytes, address, Endian::Little, None, None, &mut state);
+            if last {
+                assert_eq!(row.status, DecodeStatus::InvalidEncoding, "{}", row.text);
+                assert!(row.text.starts_with("#UD ; "), "{}", row.text);
+            }
+        }
+    }
 }

@@ -673,8 +673,11 @@ fn append_delay_slot(parts: &mut Vec<TextPart>, instruction: &DecodedInstruction
 
 /// Add the keys of the row, each behind its own address: the key of the operand
 /// and, behind the value that a literal load reads, the key of that value. In a
-/// row that is too long the value is cut first and then the operand, and the
-/// keys stay. HIEW 8.63 has no keys in edit.
+/// row that is too long the character comment is left out, the gap behind the
+/// mnemonic shrinks for a number, the value is cut and then the operand, and the
+/// keys stay.
+/// HIEW 8.63 has no keys in edit, and there the right edge cuts the row without
+/// a mark.
 fn append_keys(
     parts: &mut Vec<TextPart>,
     row: &CodeRow,
@@ -712,23 +715,54 @@ fn append_keys(
             first.push(TextPart::plain(" --X"));
         }
     }
-    let cells = |parts: &[TextPart]| parts.iter().map(TextPart::width).sum::<usize>();
-    let keys = cells(&first) + cells(&second);
-    let room = layout.text_width.saturating_sub(cells(parts) + keys);
     let mut value = loaded.map(TextPart::plain).into_iter().collect::<Vec<_>>();
-    if room < cells(&value) {
-        // A few digits say nothing.
-        if room < 6 {
-            value.clear();
+    // The right edge cuts a row in edit, as in HIEW.
+    if layout.branch_indicators {
+        let cells = |parts: &[TextPart]| parts.iter().map(TextPart::width).sum::<usize>();
+        let width = layout
+            .text_width
+            .saturating_sub(cells(&first) + cells(&second));
+        // The comment about the characters of a number gives way first. A `…`
+        // in its place would look like missing digits.
+        if cells(parts) > width
+            && let [.., sign, comment] = &parts[..]
+            && sign.text == " ;"
+            && comment.kind == TextKind::Comment
+        {
+            parts.truncate(parts.len() - 2);
         }
-        fit_operand(&mut value, room);
-    }
-    if keys != 0 {
-        fit_operand(parts, layout.text_width.saturating_sub(keys));
+        // A shorter name still says what it is. A shorter number does not.
+        if !parts.iter().any(|part| part.kind == TextKind::Name) {
+            let excess = (cells(parts) + cells(&value)).saturating_sub(width);
+            shrink_gap(parts, excess);
+        }
+        let room = width.saturating_sub(cells(parts));
+        if room < cells(&value) {
+            // A few digits say nothing.
+            if room < 6 {
+                value.clear();
+            }
+            fit_operand(&mut value, room);
+        }
+        fit_operand(parts, width);
     }
     parts.extend(first);
     parts.extend(value);
     parts.extend(second);
+}
+
+/// Take up to `excess` spaces from the gap behind the mnemonic and leave one.
+/// The other rows keep their columns.
+fn shrink_gap(parts: &mut [TextPart], excess: usize) {
+    for part in parts {
+        let Some(gap) = part.text.find("  ") else {
+            continue;
+        };
+        let spaces = part.text[gap..].bytes().take_while(|&byte| byte == b' ');
+        let removed = excess.min(spaces.count() - 1);
+        part.text.to_mut().drain(gap..gap + removed);
+        return;
+    }
 }
 
 /// Cut the text to `width` cells and mark the cut. Never split a wide or
