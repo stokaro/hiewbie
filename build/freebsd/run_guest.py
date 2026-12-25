@@ -15,6 +15,13 @@ from terminal_screen import TerminalScreen
 MAX_CONSOLE_BYTES = 2 * 1024 * 1024
 TERM_RESTORED = rb"HIEWBIE_TERM_RESTORED"
 GUEST_FAILURE = rb"(?:^|\n)HIEWBIE_GUEST_FAILED=([0-9]+)\r?\n"
+# From the device scenario to the first editor session the guest checks file
+# metadata and runs the test suites and every example plugin.
+SUITE_TIMEOUT_SECONDS = {
+    "amd64": 120,
+    # Full-system AArch64 TCG needs about two minutes for them.
+    "arm64": 420,
+}
 SHUTDOWN_TIMEOUT_SECONDS = {
     "amd64": 30,
     # Full-system AArch64 TCG can take more than 30 seconds to finish an
@@ -150,7 +157,14 @@ def exercise_geom_device(machine):
         expect_restoration(machine)
 
 
-def qualify(machine, shutdown_timeout):
+def expect_suites(machine, timeout):
+    """Wait until the suites end, and print how much of the limit they took."""
+    start = time.monotonic()
+    machine.expect(rb"HIEWBIE_DECODE", timeout=timeout)
+    print(f"Guest suites took {time.monotonic() - start:.0f} of {timeout} seconds.", flush=True)
+
+
+def qualify(machine, suite_timeout, shutdown_timeout):
     machine.expect(rb"login: ", timeout=120)
     machine.send(b"root\r")
     machine.expect(rb"root@[^\r\n]*# ", timeout=20)
@@ -162,7 +176,7 @@ def qualify(machine, shutdown_timeout):
     )
 
     exercise_geom_device(machine)
-    machine.expect(rb"HIEWBIE_DECODE", timeout=120)
+    expect_suites(machine, suite_timeout)
     machine.expect_screen("EB 00 C3")
     machine.send(b"\r")
     machine.expect(rb"jmps")
@@ -249,7 +263,7 @@ def main():
         )
         machine = Console(process, evidence)
         try:
-            qualify(machine, SHUTDOWN_TIMEOUT_SECONDS[guest])
+            qualify(machine, SUITE_TIMEOUT_SECONDS[guest], SHUTDOWN_TIMEOUT_SECONDS[guest])
         finally:
             machine.close()
 
