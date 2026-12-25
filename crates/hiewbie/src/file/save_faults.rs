@@ -164,10 +164,15 @@ fn fixture() -> (tempfile::TempDir, PathBuf, Document<FileSource>) {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("source.bin");
     fs::write(&path, SOURCE).unwrap();
-    let mut document = Document::new(FileSource::open(&path).unwrap());
+    let document = edited(&path);
+    (directory, path, document)
+}
+
+fn edited(path: &std::path::Path) -> Document<FileSource> {
+    let mut document = Document::new(FileSource::open(path).unwrap());
     document.insert_fill(FileOffset::new(4), 3, 0xa5).unwrap();
     document.overwrite(FileOffset::new(7), b"T").unwrap();
-    (directory, path, document)
+    document
 }
 
 fn assert_logical<S: ByteSource>(document: &mut Document<S>, expected: &[u8]) {
@@ -409,6 +414,125 @@ fn a_write_after_the_final_check_is_refused_and_left_in_place() {
     assert!(document.is_dirty());
     assert!(save_document(&mut document).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"HEADTAIL");
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[test]
+fn a_write_before_the_exchange_is_refused_without_moving_the_files() {
+    use std::os::unix::fs::MetadataExt;
+
+    let (directory, path, mut document) = fixture();
+    let written = path.clone();
+    let change_time = std::rc::Rc::new(std::cell::Cell::new((0, 0)));
+    let seen = std::rc::Rc::clone(&change_time);
+    let error = with_action(
+        Fault::Replace,
+        move || {
+            same_length_write_with_restored_mtime(written.clone())();
+            let metadata = fs::metadata(&written).unwrap();
+            seen.set((metadata.ctime(), metadata.ctime_nsec()));
+        },
+        || save_document(&mut document).unwrap_err(),
+    );
+    assert!(matches!(error, SaveError::RecoveryRetained(_)), "{error:?}");
+    assert!(
+        error
+            .to_string()
+            .contains("the original changed before publication"),
+        "{error}"
+    );
+    let metadata = fs::metadata(&path).unwrap();
+    assert_eq!((metadata.ctime(), metadata.ctime_nsec()), change_time.get());
+    assert_eq!(fs::read(&path).unwrap(), b"HEADTAIL");
+    assert_eq!(fs::read(stage_entry(directory.path())).unwrap(), TARGET);
+}
+
+/// macOS moves `com.apple.macl` between the files that an exchange swaps.
+#[cfg(target_os = "macos")]
+mod access_list_attribute {
+    use super::*;
+    use rustix::fs::{XattrFlags, getxattr, setxattr};
+    use std::os::unix::fs::PermissionsExt;
+
+    const NAME: &str = "com.apple.macl";
+
+    fn listed() -> (tempfile::TempDir, PathBuf, Document<FileSource>, Vec<u8>) {
+        let (directory, path, _) = fixture();
+        // One entry: flags, then the identifier of a program.
+        let mut value = vec![0; 72];
+        value[1] = 0xc1;
+        value[2..18].copy_from_slice(b"hiewbie test uid");
+        setxattr(&path, NAME, &value, XattrFlags::empty()).unwrap();
+        let document = edited(&path);
+        (directory, path, document, value)
+    }
+
+    fn attribute(path: &std::path::Path) -> Vec<u8> {
+        let mut value = vec![0; 256];
+        let length = getxattr(path, NAME, value.as_mut_slice()).unwrap();
+        value.truncate(length);
+        value
+    }
+
+    #[test]
+    fn does_not_stop_a_save_and_stays_at_the_path() {
+        let (directory, path, mut document, value) = listed();
+        save_document(&mut document).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), TARGET);
+        assert_eq!(attribute(&path), value);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+        assert!(!recovery_pending(&path).unwrap());
+
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(0), b"H").unwrap();
+        save_document(&mut document).unwrap();
+        assert_eq!(fs::read(&path).unwrap()[0], b'H');
+        assert_eq!(attribute(&path), value);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn hides_no_change_by_another_program() {
+        type Change = fn(&std::path::Path);
+        let changes: [(&str, Change); 4] = [
+            ("write", |path| {
+                same_length_write_with_restored_mtime(path.to_path_buf())();
+            }),
+            ("truncation", |path| {
+                let file = fs::OpenOptions::new().write(true).open(path).unwrap();
+                let modified = file.metadata().unwrap().modified().unwrap();
+                file.set_len(3).unwrap();
+                file.set_modified(modified).unwrap();
+            }),
+            ("mode", |path| {
+                fs::set_permissions(path, fs::Permissions::from_mode(0o600)).unwrap();
+            }),
+            ("attribute", |path| {
+                setxattr(path, "user.hiewbie", b"late", XattrFlags::empty()).unwrap();
+            }),
+        ];
+        for (name, change) in changes {
+            let (directory, path, mut document, _) = listed();
+            let target = path.clone();
+            let error = with_action(
+                Fault::BeforePublication,
+                move || change(&target),
+                || save_document(&mut document).unwrap_err(),
+            );
+            assert!(
+                error
+                    .to_string()
+                    .contains("the original changed before publication"),
+                "{name}: {error}"
+            );
+            assert_ne!(fs::read(&path).unwrap(), TARGET, "{name}");
+            assert_eq!(
+                fs::read(stage_entry(directory.path())).unwrap(),
+                TARGET,
+                "{name}"
+            );
+        }
+    }
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]

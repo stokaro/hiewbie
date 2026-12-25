@@ -19,6 +19,12 @@ information specific to the format, drawn with HIEW's windows, colors and
 keys. Hiewbie does not show HIEW's MZ reading of such a file only to match
 HIEW. Each such window still needs its own entry.
 
+A second rule is from 2026-12-25: keep what users of HIEW are used to, and do not
+copy its errors, its loss of data or the limits of DOS and Windows. For a processor
+that HIEW does not know, its way to draw rows is not a limit either. Such
+differences still get an entry. The color of a window has a meaning: red is for
+warnings and for actions that cannot be taken back.
+
 ## H20 x86 assembly
 
 The [paired source and selection tables](evidence/x86-8.63-family-matrix.md)
@@ -373,15 +379,16 @@ for SEARCH-003 and [#804](https://github.com/stokaro/hiewbie/pull/804).
 
 ### H22-21
 
-**Pending.** The owner decided on 2026-12-24 that a name at an exported address
+**Approved by the owner on 2026-12-25**. The owner decided on 2026-12-24 that a name at an exported address
 is an alias ([DEC-17](#dec-17)). In a file with exports press Shift+F12 on one of
 them in Decode. HIEW 8.63 puts the export name into the field and answers Enter
 with `Error 422`. Hiewbie adds lines above the field, `Export: Alpha` and
 `User-defined name:`, and leaves the field empty or shows the alias. An address
 without a name in the file has HIEW's window. In Names, Ctrl+F6 `Info`, which
 HIEW leaves blank, shows the alias together with the names of the file, and F9
-and the typed letters find the entry by both. The look of the two windows is
-open. Regressions:
+and the typed letters find the entry by both. Removing the alias brings the name of
+the file back. [#1543](https://github.com/stokaro/hiewbie/issues/1543) adds the
+source of a name to Info. Regressions:
 [`a_name_at_an_exported_address_is_an_alias`](../crates/hiewbie/src/terminal/names_list_tests.rs),
 [`names_find_an_alias_by_the_name_of_the_file`](../crates/hiewbie/src/terminal/names_list_tests.rs) and
 [`a_name_of_the_user_keeps_the_names_of_the_file`](../crates/hiewbie-core/src/command/file_names.rs).
@@ -667,8 +674,8 @@ the cursor in both. The regression is
 
 ### H01-05
 
-**Pending.** For [#1255](https://github.com/stokaro/hiewbie/issues/1255) the
-owner asked on 2026-12-24 for navigation by every name of an address. Press F5
+**Approved by the owner on 2026-12-25**. For
+[#1255](https://github.com/stokaro/hiewbie/issues/1255) the owner asked on 2026-12-24 for navigation by every name of an address. Press F5
 in a DLL with the export `Zeta` and type its name. The field of HIEW 8.63 takes
 only the characters of an address, so it shows `ea` and Enter goes to EAh.
 Hiewbie goes to the address of the name. An address wins over a name, so `Add`
@@ -678,16 +685,18 @@ A stale name is not an address, so the window says
 `The name is stale: the file has changed`. In Decode the named
 instruction is the first row, as after Enter in Names
 ([#1283](https://github.com/stokaro/hiewbie/issues/1283)); an address stays in
-the middle of the screen, as in HIEW. The use of F5 and of the quotes is what
-needs a decision. The regressions are
+the middle of the screen, as in HIEW. The approval covers the use of F5 and of the
+quotes. The regressions are
 [`goto_finds_every_name_of_an_address_and_names_of_the_user_first`](../crates/hiewbie/src/terminal/file_text_tests.rs)
 and
 [`goto_by_name_starts_decode_at_the_named_instruction`](../crates/hiewbie/src/terminal/file_text_tests.rs).
 
 ### H01-06
 
-**Pending.** For [#1271](https://github.com/stokaro/hiewbie/issues/1271) press F5
-in a PE file and enter `.FFFF0000`. HIEW 8.63 answers with its red window
+**Approved by the owner on 2026-12-25**, with one change that is not done yet: after the
+message closes, the field stays open with the typed value
+([#1540](https://github.com/stokaro/hiewbie/issues/1540)). For
+[#1271](https://github.com/stokaro/hiewbie/issues/1271) press F5 in a PE file and enter `.FFFF0000`. HIEW 8.63 answers with its red window
 `Offset is out of file`. Hiewbie shows the same window with a second line that
 says why, for example `address has no file-backed mapping`. An offset outside
 the file has only HIEW's line, `Jump out of file`. HIEW's field drops the letters of
@@ -1432,7 +1441,8 @@ the review. Without a block both gray `GetBlk` ([FK-09](#fk-09)).
 
 ### BLK-02
 
-**Pending** for [#1282](https://github.com/stokaro/hiewbie/issues/1282). Mark a
+**Approved by the owner on 2026-12-25** for
+[#1282](https://github.com/stokaro/hiewbie/issues/1282). Mark a
 block in Decode or Hex and press Shift+F4. Both programs print the rows of the
 view: addresses, bytes, instructions, names, comments and the keys that are on
 the screen. HIEW 8.63 differs in three places, and hiewbie loses nothing there:
@@ -1444,7 +1454,10 @@ the screen. HIEW 8.63 differs in three places, and hiewbie loses nothing there:
 | Arrow of a key, and characters below 20h | A blank | As on the screen: `--↓1`, `⌂ELF☻☺☺` |
 
 HIEW writes characters above 7Fh as bytes of the console code page. Hiewbie
-writes UTF-8, so names in any script keep their letters.
+writes UTF-8, so names in any script keep their letters. The text does not depend on
+the width of the terminal: it has the full addresses, bytes, names, operands and
+comments, also when Ctrl+Left made the opcode column narrow. A hidden opcode column
+stays hidden.
 [`a_printed_block_has_the_rows_of_decode`](../crates/hiewbie/src/terminal/print_tests.rs),
 [`a_long_address_stays_beside_the_printed_bytes`](../crates/hiewbie/src/terminal/print_tests.rs)
 and
@@ -1723,8 +1736,8 @@ check it.
 
 ## CRY-02
 
-**Pending** from [#1258](https://github.com/stokaro/hiewbie/issues/1258). A Mac
-keyboard has no Insert key.
+**Approved by the owner on 2026-12-25** for
+[#1258](https://github.com/stokaro/hiewbie/issues/1258). A Mac keyboard has no Insert key.
 Open Crypt in edit with Ctrl+F7 and press Ctrl+B in the program list. HIEW 8.63
 does nothing. Hiewbie adds an empty line after the selected one, as Insert does.
 Ctrl+B already stands in for Insert in Hex edit, in a block transfer and in Read
@@ -1972,9 +1985,9 @@ The owner approved a row for each instruction and asked for a visible bundle
 has an address, the bundles are apart, and the bytes do not look as if they
 belonged to one instruction.
 
-**Pending** is the way to draw it. A bracket in the cell in front of the bytes
-joins the rows of a bundle, so all rows of the screen show instructions. The
-owner's sketch had an empty row between two bundles. Each row starts at the
+The owner approved the way to draw it on 2026-12-25. A bracket in the cell in front
+of the bytes joins the rows of a bundle, so all rows of the screen show
+instructions. An empty row between two bundles was the alternative. Each row starts at the
 byte with the first bit of its slot, 0, 5 and 10 bytes from the start of the
 bundle. The title, Goto and the name prompt use the address of the bundle plus
 the slot, such as `.00401002`, as GDB and ELF relocations do.
@@ -2005,7 +2018,7 @@ for every architecture. HIEW 8.63 differs in each of them.
 | --- | --- | --- | --- |
 | Bytes that are not an instruction | `#UD` | `#UD` when the architecture forbids it, `#UNK` when the decoder does not know it, `#TRUNC` when bytes are missing | Done in [#1246](https://github.com/stokaro/hiewbie/issues/1246); see below |
 | Columns at 80 cells | Fixed, without room for some keys | Fixed for a terminal width, with room for a key; cut bytes end with `…` | Done in [#1247](https://github.com/stokaro/hiewbie/issues/1247); see below |
-| Call through memory, call of an import | A key only when the cell holds the address of code in the file | Also a key to the cell with the address, with its own mark | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252); see below. The mark `*` is **Pending** |
+| Call through memory, call of an import | A key only when the cell holds the address of code in the file | Also a key to the cell with the address, with its own mark | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252); see below. The owner approved the mark `*` on 2026-12-25 and asked for a way to the cell of a known target too ([#1541](https://github.com/stokaro/hiewbie/issues/1541)) |
 | Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file; each key stands next to its address | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
 | x64 operand with file offsets | Offset of the next instruction plus the displacement | File offset of the data, or the virtual address with `VA` | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
 | Absolute x86-32 operand with file offsets | The stored address | The same as for x64 | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
@@ -2031,7 +2044,9 @@ of the addresses, not on the rows of the page. HIEW 8.63 has a 15-byte opcode
 column at every width and cuts a long row at the right edge. At 80 columns
 hiewbie shows 11 bytes for x86 with 32-bit addresses, 10 for ARM, Thumb and
 plugins, and 9 or 8 with 64-bit addresses, so that the operands and a key fit.
-From 100 columns it shows the 15 bytes of HIEW. Edit keeps HIEW's column.
+From 100 columns it shows the 15 bytes of HIEW. Edit keeps HIEW's column. The owner
+approved these widths on 2026-12-25 and asked that the full text of a cut row can be
+reached ([#1542](https://github.com/stokaro/hiewbie/issues/1542)).
 When a row is still too long, the comment with the characters of a number is left
 out, and in a row without a name the gap behind the mnemonic shrinks. Then its
 value, its operand or its name ends with `…`, and the key stays.
@@ -2122,7 +2137,8 @@ checks it at 80×25 and 100×35.
 
 ## DEC-19
 
-**Pending** for [#745](https://github.com/stokaro/hiewbie/issues/745). Load the
+**Approved by the owner on 2026-12-25** for
+[#745](https://github.com/stokaro/hiewbie/issues/745). Load the
 [`microcode` plugin](../plugins/microcode/README.md), open a file with control
 words, go to the first one, press Ctrl+A in Hex, choose `microcode.microcode` and
 press Enter. HIEW 8.63 has no decoder for such code and no decoder that needs a
@@ -2132,7 +2148,8 @@ title, the folder in the lower border and F9 Files. After Enter Decode shows a r
 for each record from the cursor on, with the marks, colors and keys of the other
 plugins ([DEC-17](#dec-17)). Bytes in front of the first record are data rows, as
 is a file without its profile. A file that the plugin does not take gives a red
-window with the reason, and nothing changes. C in the Decoder window enters another
+window with the reason. The decoder and the file that were active before stay
+active. C in the Decoder window enters another
 file. Without a plugin nothing changes.
 [`a_decoder_asks_for_its_file_in_the_file_name_window`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25.
@@ -4138,7 +4155,8 @@ names](../crates/hiewbie/src/terminal/code_names_tests.rs).
 
 ### HDR-33
 
-**Pending** ([#1269](https://github.com/stokaro/hiewbie/issues/1269)). Open an
+**Approved by the owner on 2026-12-25** for
+[#1269](https://github.com/stokaro/hiewbie/issues/1269). Open an
 object file of MSVC, clang-cl or MinGW, with the extension `.obj` or `.o`. HIEW
 8.63 does not recognize it
 ([observation](reference/hiew-8.63.md#coff-object-files)). It shows raw bytes,
@@ -4184,7 +4202,8 @@ hiewbie names it `[eax]`. Outside 64-bit mode the processor ignores VEX.B
 
 ### X86-SDM-3
 
-**Pending** for [#1256](https://github.com/stokaro/hiewbie/issues/1256). Decode
+**Approved by the owner on 2026-12-25** for
+[#1256](https://github.com/stokaro/hiewbie/issues/1256). Decode
 these bytes in x86-64:
 
 | Bytes | HIEW 8.63 | hiewbie |
