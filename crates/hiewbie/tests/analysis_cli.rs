@@ -857,7 +857,9 @@ fn cli_thumb_resynchronization_validates_it_even_with_unknown_context() {
                 ],
             ));
             assert!(
-                report.contains(&format!("{invalid}  invalid Thumb IT condition or mask")),
+                report.contains(&format!(
+                    "{invalid}  #UD ; invalid Thumb IT condition or mask"
+                )),
                 "{report}"
             );
             assert!(report.contains("adds r0, r0, 0x1"), "{report}");

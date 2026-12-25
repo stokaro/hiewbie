@@ -59,29 +59,7 @@ impl<'a> X86Spelling<'a> {
         let lock = if mnemonic == text { "" } else { "lock " };
         let relative = relative_branch(instruction.bytes(), mode);
         let far = instruction.x86_far_branch;
-        // HIEW 8.63 does not name a prefix that changes nothing in the row: the
-        // operand size of a stack operation, a return or a branch, and BND or
-        // a repeat before a branch.
-        let mnemonic = ["data16 ", "data32 ", "data64 ", "addr16 ", "addr32 "]
-            .into_iter()
-            .find_map(|prefix| {
-                mnemonic.strip_prefix(prefix).filter(|text| {
-                    let operation = text.split(' ').next().unwrap_or_default();
-                    matches!(operation, "push" | "pop" | "enter" | "leave" | "ret")
-                        || relative.is_some()
-                        || far.is_some()
-                })
-            })
-            .unwrap_or(mnemonic);
-        let mnemonic = mnemonic.strip_prefix("bnd ").unwrap_or(mnemonic);
-        let mnemonic = ["rep ", "repne "]
-            .into_iter()
-            .find_map(|prefix| {
-                mnemonic
-                    .strip_prefix(prefix)
-                    .filter(|text| text.split(' ').next() == Some("ret"))
-            })
-            .unwrap_or(mnemonic);
+        let mnemonic = without_idle_prefixes(mnemonic, relative.is_some(), far.is_some());
         let (name, mut operands) = mnemonic.split_once(' ').unwrap_or((mnemonic, ""));
         let name = match name {
             "pcmpestrm64" => "pcmpestrm",
@@ -543,6 +521,39 @@ fn opcode_bytes(bytes: &[u8], mode: Option<DecodeMode>) -> &[u8] {
         [0x40..=0x4F, rest @ ..] if mode == Some(DecodeMode::X86_64) => rest,
         rest => rest,
     }
+}
+
+/// The text without the prefixes that change nothing in the row. HIEW 8.63 does
+/// not name them: the operand size of a stack operation, a return or a branch,
+/// BND or a repeat before a branch or a return, and the hint of a conditional
+/// branch. An instruction can have several.
+fn without_idle_prefixes(mut text: &str, relative: bool, far: bool) -> &str {
+    while let Some((prefix, rest)) = text.split_once(' ') {
+        // Another prefix can stand before the operation.
+        let operation = rest
+            .split(' ')
+            .find(|word| {
+                !matches!(
+                    *word,
+                    "bnd" | "rep" | "repne" | "data16" | "data32" | "data64"
+                )
+            })
+            .unwrap_or_default();
+        let idle = match prefix {
+            "bnd" => true,
+            "hint-taken" | "hint-not-taken" => relative,
+            "data16" | "data32" | "data64" | "addr16" | "addr32" => {
+                relative || far || matches!(operation, "push" | "pop" | "enter" | "leave" | "ret")
+            }
+            "rep" | "repne" => operation == "ret",
+            _ => false,
+        };
+        if !idle {
+            break;
+        }
+        text = rest;
+    }
+    text
 }
 
 /// The last opcode byte of a branch whose target counts from the instruction.

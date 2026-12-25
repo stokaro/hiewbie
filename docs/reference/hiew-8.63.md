@@ -846,6 +846,14 @@ operand-size prefix or REX does not add any, and `67 D7` is `xlatb`. The
 [string instruction rows](../../tests/fixtures/x86-string-hiew-8.63.tsv) list
 the mnemonics with their prefixes.
 
+A registered Windows run on 2026-12-25 at 100×45 opened Decode at the entry point
+of generated PE32 and PE32+ files. The
+[prefixed branch rows](../../tests/fixtures/x86-prefixed-branches-hiew-8.63.tsv)
+list 26 sequences for each. No row names a prefix: `2E`, `3E`, `64`, `66`, `67`,
+`F2` or `F3`, alone or two of them, before a conditional branch, `loop`, `jecxz`,
+`jmp`, `call` or `retn`. In PE32 a branch with `66` goes to the target of its 16-bit
+form, shown as eight digits without a dot and a key.
+
 The Windows console comparison used a raw 8,960-byte fixture and short
 prefixes around page boundaries. Each 16-byte row begins with its
 little-endian index followed by 14 successive byte values starting with the

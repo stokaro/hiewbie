@@ -347,12 +347,11 @@ fn decode_arm_inner(
     {
         let condition = it >> 4;
         if condition == 15 || (condition == 14 && (it & 0x0f).count_ones() != 1) {
-            return instruction(
+            return refusal(
                 &bytes[..2],
                 address,
-                "invalid Thumb IT condition or mask".to_owned(),
                 DecodeStatus::InvalidEncoding,
-                None,
+                "invalid Thumb IT condition or mask",
             );
         }
     }
@@ -388,13 +387,7 @@ fn decode_arm_inner(
         let neon = match neon {
             Ok(neon) => neon,
             Err(reason) => {
-                return instruction(
-                    bytes,
-                    address,
-                    reason.into(),
-                    DecodeStatus::InvalidEncoding,
-                    None,
-                );
+                return refusal(bytes, address, DecodeStatus::InvalidEncoding, reason);
             }
         };
         if ArmRevision::lacks(revision, neon.since()) {
@@ -440,26 +433,28 @@ fn decode_arm_inner(
         return refusal(&bytes[..2], address, status, reason);
     }
     if let Some(crc) = arm_crc::decode(input, thumb, render_text) {
-        let (text, status) = match crc {
-            Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
+        let text = match crc {
+            Err(reason) => return refusal(bytes, address, DecodeStatus::InvalidEncoding, reason),
             Ok(_)
                 if thumb_it
                     .as_deref()
                     .is_some_and(|state| state.is_some_and(ThumbItState::active)) =>
             {
-                (
-                    "CRC instruction is not permitted in a Thumb IT block".into(),
+                return refusal(
+                    bytes,
+                    address,
                     DecodeStatus::InvalidEncoding,
-                )
+                    "CRC instruction is not permitted in a Thumb IT block",
+                );
             }
             Ok(text) => {
                 if ArmRevision::lacks(revision, ArmRevision::V8) {
                     return requires(bytes, address, ArmRevision::V8);
                 }
-                (text, DecodeStatus::Decoded)
+                text
             }
         };
-        return instruction(bytes, address, text, status, None);
+        return instruction(bytes, address, text, DecodeStatus::Decoded, None);
     }
     if thumb && let Some(system) = a32_system::decode_thumb(input) {
         let system = match system {
@@ -550,13 +545,7 @@ fn decode_arm_inner(
     let literal = match arm_literal::decode(input, thumb) {
         Some(Ok(literal)) => Some(literal),
         Some(Err(reason)) => {
-            return instruction(
-                bytes,
-                address,
-                reason.into(),
-                DecodeStatus::InvalidEncoding,
-                None,
-            );
+            return refusal(bytes, address, DecodeStatus::InvalidEncoding, reason);
         }
         None => None,
     };
@@ -584,13 +573,7 @@ fn decode_arm_inner(
     let mut decoded = match supplement {
         Some(Ok(value)) => value,
         Some(Err(reason)) => {
-            return instruction(
-                bytes,
-                address,
-                reason.into(),
-                DecodeStatus::InvalidEncoding,
-                None,
-            );
+            return refusal(bytes, address, DecodeStatus::InvalidEncoding, reason);
         }
         None => match decoder.decode(&mut U8Reader::new(input)) {
             Ok(value) => value,
@@ -631,23 +614,21 @@ fn decode_arm_inner(
         && length == 4
         && let Err(reason) = thumb_integer::normalize(&mut decoded, input)
     {
-        return instruction(
+        return refusal(
             &bytes[..length],
             address,
-            reason.into(),
             DecodeStatus::InvalidEncoding,
-            None,
+            reason,
         );
     }
     if matches!(decoded.opcode, armv7::Opcode::TBB | armv7::Opcode::TBH)
         && !valid_thumb_table_branch(&input[..length])
     {
-        return instruction(
+        return refusal(
             &bytes[..length],
             address,
-            "invalid Thumb table branch encoding or operands".into(),
             DecodeStatus::InvalidEncoding,
-            None,
+            "invalid Thumb table branch encoding or operands",
         );
     }
     let alu_pc_write = a32_data.and_then(|alu| alu.pc_write(address, revision));
@@ -677,12 +658,11 @@ fn decode_arm_inner(
             branch.is_some() || indirect,
         )
     {
-        return instruction(
+        return refusal(
             &bytes[..length],
             address,
-            reason.to_owned(),
             DecodeStatus::InvalidEncoding,
-            None,
+            reason,
         );
     }
     let text = if render_text {
@@ -1324,11 +1304,10 @@ fn decode_aarch64_inner(
         .or_else(|| a64_vector_lookup::decode(word, render_text))
         .or_else(|| a64_system::decode(word, render_text))
     {
-        let (text, status) = match supplement {
-            Ok(text) => (text, DecodeStatus::Decoded),
-            Err(reason) => (reason.into(), DecodeStatus::InvalidEncoding),
+        return match supplement {
+            Ok(text) => instruction(bytes, address, text, DecodeStatus::Decoded, None),
+            Err(reason) => refusal(bytes, address, DecodeStatus::InvalidEncoding, reason),
         };
-        return instruction(bytes, address, text, status, None);
     }
     if let Some(text) =
         a64_mte::decode(word, render_text).or_else(|| a64_sme_lookup::decode(word, render_text))
@@ -1370,7 +1349,7 @@ fn decode_aarch64_inner(
                 return fallback_with_reason(
                     bytes,
                     address,
-                    DecodeStatus::Unknown,
+                    DecodeStatus::InvalidEncoding,
                     "reserved PAuth_LR operand field",
                 );
             }

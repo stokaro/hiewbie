@@ -149,8 +149,9 @@ The interactive profile follows these observations:
   the place of a required memory operand is `#UD(mod)`, and an opcode that
   64-bit mode removed is `#UD(64)`.
 - A prefix that changes nothing has no name in the row: the operand size of a
-  stack operation or a return, and BND or a repeat before a branch or a
-  return. `66 90` and `F2 90` are `nop`, and `F3 0F 09` is `wbinvd`.
+  stack operation or a return, BND or a repeat before a branch or a return, and
+  the hints `2E` and `3E` of a conditional branch. The same is true for several
+  of them before one instruction. `66 90` and `F2 90` are `nop`, and `F3 0F 09` is `wbinvd`.
 - GETSEC, EMMS and MOVNTI ignore `66`, `F2` and `F3`. PMOVMSKB, MASKMOVQ,
   MOVDQ2Q and MOVQ2DQ read a memory ModR/M as a register.
 - LAR and LSL show a 16-bit selector register. A move to a segment register
