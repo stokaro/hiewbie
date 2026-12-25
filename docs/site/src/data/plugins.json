@@ -757,6 +757,19 @@
    ]
   },
   {
+   "id": "huc6280",
+   "name": "Hudson HuC6280",
+   "summary": [
+    {
+     "text": "huc6280.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/huc6280/huc6280.hxe"
+    },
+    {
+     "text": " decodes the HuC6280 code of the PC Engine and TurboGrafx-16 in hiewbie."
+    }
+   ]
+  },
+  {
    "id": "ia64",
    "name": "IA-64",
    "summary": [

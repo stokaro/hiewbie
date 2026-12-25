@@ -2209,11 +2209,29 @@ and shows x86 rows. Hiewbie shows the instructions in the syntax of TI, as in
 `MOV.B @R5+,R15` and `CALL #0C000h`; it is not checked against TI's user's guide
 SLAU208, which was not at hand. The title shows `MSP4`, the first four characters
 of the decoder's id. The rows, colors and keys are those of the
-[`mos6502` plugin](#dec-18). Without the plugin nothing changes.
+[`mos6502` plugin](#dec-18). A row with two addresses of data in
+the file, as `MOV &0200h,&0202h` of an image that starts at 0, has a key for each
+([DEC-27](#dec-27)). Without the plugin nothing changes.
 [`code_of_an_msp430_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
 ## DEC-27
+
+**Approved by the owner on 2026-12-24** for [#979](https://github.com/stokaro/hiewbie/issues/979).
+The owner saw Code with and without the plugin side by side. Load the
+[`huc6280` plugin](../plugins/huc6280/README.md), open a raw file with code of the
+PC Engine, press Ctrl+A in Hex, move to `huc6280.huc6280`, press F4, type `E000`
+and press Enter twice. HIEW 8.63 has no decoder for the HuC6280 and shows x86
+rows. Hiewbie shows the HuC6280 instructions, as in `TAM #$01` and
+`TII $2000,$3000,$0010`. The rows, colors and keys are those of the
+[`mos6502` plugin](#dec-18). A block transfer has a key for its source and a
+second one for its destination, and each opens the byte in Hex. The second key of
+a data address is new for the rows of plugins. Without the plugin nothing
+changes.
+[`code_of_a_huc6280_shows_its_rows_and_opens_both_ends_of_a_block_transfer`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
+## DEC-28
 
 **Pending** for [#836](https://github.com/stokaro/hiewbie/issues/836) (ISA-008). The
 owner has not decided. Load the [`avr` plugin](../plugins/avr/README.md) and open a

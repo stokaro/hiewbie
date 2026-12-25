@@ -131,9 +131,10 @@ The first invalid reply stops the plugin for the document.
 A `jump`, `branch` or `call` target numbers the row in the jump table, and its
 key follows the target in Code. A `read`, `write` or `vector` target becomes
 the memory operand of the row, and its key opens the data in Hex. The key of a
-`vector` in a row without a code target has the mark `*` (#1252). Only the
-first code target and the first data target are used; the others are
-checked but not shown yet.
+`vector` in a row without a code target has the mark `*` (#1252). A row
+without a code target gets a second key for its second data address, as a
+block transfer has a source and a destination (#979). Only the first code
+target is used; the other targets are checked but not shown yet.
 Code lays out a row with operand spans as an x86 or ARM row (#1209): the
 mnemonic gets HIEW's column of 12 cells and each role its color. An address
 that is the target of the row takes the form of the address mode, or a name,
