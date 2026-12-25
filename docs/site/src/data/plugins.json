@@ -783,6 +783,19 @@
    ]
   },
   {
+   "id": "m68k",
+   "name": "Motorola 68000 family",
+   "summary": [
+    {
+     "text": "m68k.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/m68k/m68k.hxe"
+    },
+    {
+     "text": " decodes code of the Motorola 68000 family in hiewbie, for example of the Amiga, the Atari ST, the Sega Mega Drive, the Neo Geo, the classic Macintosh and many arcade boards."
+    }
+   ]
+  },
+  {
    "id": "mcs51",
    "name": "Intel 8051",
    "summary": [
@@ -1732,6 +1745,10 @@
     {
      "id": "loongarch",
      "path": "plugins/loongarch"
+    },
+    {
+     "id": "m68k",
+     "path": "plugins/m68k"
     },
     {
      "id": "mips",
@@ -3619,6 +3636,10 @@
     {
      "id": "loongarch",
      "path": "plugins/loongarch"
+    },
+    {
+     "id": "m68k",
+     "path": "plugins/m68k"
     },
     {
      "id": "mips",
