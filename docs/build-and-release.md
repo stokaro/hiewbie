@@ -1436,7 +1436,9 @@ artifact must be validated again. Install, publish, and copy only `.hxe` files.
 
 The check also rebuilds every package of `plugins/`, such as the
 [instruction set plugins](../plugins/riscv/README.md), and compares each byte for byte.
-The Wasm compile job runs the check. The job also tests and rebuilds the
+Then it runs `sh plugins/test.sh`, the tests of every plugin that is not a member of
+the workspace and so has its own lockfile. A new plugin needs no change of the
+workflow for either. The Wasm compile job runs the check. The job also tests and rebuilds the
 [NES cartridge plugin](../plugins/nes-cartridge/README.md) and compares its complete
 package with `pack --check`. The native NES CLI, terminal and browser tests exercise
 the packaged plugin on generated cartridges. The plugin is distributed separately
