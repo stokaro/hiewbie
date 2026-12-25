@@ -25,9 +25,9 @@ const SR: u8 = 2;
 /// The second constant generator.
 const CG: u8 = 3;
 
-/// The addressing mode of a register, and of the constant 0. With operands in
-/// this mode alone an extension word has a repetition in place of bits 19 to 16
-/// of the addresses. The other constants have another mode, and the processor
+/// The addressing mode of a register, and of the constant 0. An extension word
+/// has a repetition when all operands are in this mode, and bits 19 to 16 of the
+/// addresses otherwise. The other constants have another mode, so the processor
 /// does not repeat an instruction with one.
 const REGISTER: u16 = 0;
 
