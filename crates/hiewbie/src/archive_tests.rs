@@ -254,6 +254,131 @@ fn a_document_and_a_program_open_for_their_bytes_unless_asked() {
     assert_eq!(jar.path(), outer.join("lib/tools.jar"));
 }
 
+/// `image` with `tail` behind it, and a certificate table when `signed`.
+fn attached(image: &[u8], tail: &[u8], signed: bool) -> Vec<u8> {
+    let mut file = [image, tail].concat();
+    if signed {
+        file.resize(file.len().next_multiple_of(8), 0);
+        let at = file.len() as u32;
+        file.extend_from_slice(&[16, 0, 0, 0, 0, 2, 2, 0]);
+        file.extend_from_slice(&[0x30, 0x82, 0, 0, 0, 0, 0, 0]);
+        let header = u32::from_le_bytes(file[0x3c..0x40].try_into().unwrap()) as usize;
+        let wide = file[header + 24..header + 26] == [0x0b, 0x02];
+        let directory = header + 24 + if wide { 112 } else { 96 } + 4 * 8;
+        file[directory..directory + 4].copy_from_slice(&at.to_le_bytes());
+        file[directory + 4..directory + 8].copy_from_slice(&16u32.to_le_bytes());
+    }
+    file
+}
+
+/// An ELF program for x86-64 with one segment that holds the whole file.
+fn elf() -> Vec<u8> {
+    const SIZE: u64 = 0x80;
+    let mut file = b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0".to_vec();
+    file.extend_from_slice(&[2, 0, 62, 0, 1, 0, 0, 0]);
+    // The entry, the offsets of the program and section headers, the flags.
+    for value in [0x40_0078u64, 0x40, 0] {
+        file.extend_from_slice(&value.to_le_bytes());
+    }
+    file.extend_from_slice(&[0; 4]);
+    for value in [0x40u16, 0x38, 1, 0x40, 0, 0] {
+        file.extend_from_slice(&value.to_le_bytes());
+    }
+    // PT_LOAD, readable and executable.
+    file.extend_from_slice(&[1, 0, 0, 0, 5, 0, 0, 0]);
+    for value in [0, 0x40_0000, 0x40_0000, SIZE, SIZE, 0x1000] {
+        file.extend_from_slice(&value.to_le_bytes());
+    }
+    file.resize(SIZE as usize, 0xc3);
+    file
+}
+
+/// #1563: a program with an archive behind it leaves the choice to the user, and
+/// other bytes there do not.
+#[test]
+fn a_program_with_an_archive_behind_it_is_recognized() {
+    let archives = Archives::new();
+    let directory = tempfile::tempdir().unwrap();
+    let zip = stored(&[("readme.txt", README)]);
+    let seven = fs::read(archives.path("tools.7z")).unwrap();
+    let settings = b";!@Install@!UTF-8!\r\nTitle=\"Tools\"\r\n;!@InstallEnd@!\r\n";
+    let configured = [&settings[..], &seven].concat();
+    for (name, tail, signed, member) in [
+        ("zip.exe", &zip, false, "readme.txt"),
+        ("7z.exe", &seven, false, "HELLO.EXE"),
+        ("signed.exe", &seven, true, "HELLO.EXE"),
+        ("configured.exe", &configured, false, "HELLO.EXE"),
+    ] {
+        let path = write(&directory, name, &attached(PROGRAM, tail, signed));
+        assert_eq!(holder_at(&path).unwrap(), Some(Holder::Program), "{name}");
+        let mut opening = Opening::file(path.clone(), Purpose::Ask);
+        assert!(matches!(
+            run(&mut opening),
+            Ok(Opened::Archive(Holder::Program))
+        ));
+        // Both answers lead on from the question.
+        opening.choose(Purpose::Bytes);
+        assert!(matches!(run(&mut opening), Ok(Opened::File(file)) if file == path));
+        opening.choose(Purpose::List);
+        let list = shelf(run(&mut opening));
+        assert!(names(&list).iter().any(|row| row.0 == member), "{name}");
+        // The setting `list` keeps a program a program.
+        assert!(matches!(
+            run(&mut Opening::file(path, Purpose::Browse)),
+            Ok(Opened::File(_))
+        ));
+    }
+    for (name, tail, signed) in [
+        ("plain.exe", &b""[..], false),
+        (
+            "data.exe",
+            b"settings of the program, no PK\x03\x04 at the start",
+            false,
+        ),
+        ("certificate.exe", b"", true),
+        // ArcForge finds a ZIP only where it ends the file.
+        ("signed-zip.exe", &zip, true),
+    ] {
+        let path = write(&directory, name, &attached(PROGRAM, tail, signed));
+        assert_eq!(holder_at(&path).unwrap(), None, "{name}");
+        assert!(matches!(
+            run(&mut Opening::file(path, Purpose::Ask)),
+            Ok(Opened::File(_))
+        ));
+    }
+    // ArcForge finds a RAR and a ZIP behind any program, and a 7z only behind one
+    // for DOS or Windows.
+    let rar = b"Rar!\x1a\x07\x01\0";
+    for (name, image, tail, holder) in [
+        ("rar.exe", PROGRAM, &rar[..], Some(Holder::Program)),
+        ("rar", &elf(), rar, Some(Holder::Program)),
+        ("zip", &elf(), &zip, Some(Holder::Program)),
+        ("7z", &elf(), &seven, None),
+    ] {
+        let path = write(&directory, name, &attached(image, tail, false));
+        assert_eq!(holder_at(&path).unwrap(), holder, "{name}");
+    }
+    let list = shelf(run(&mut Opening::file(
+        directory.path().join("zip"),
+        Purpose::List,
+    )));
+    assert_eq!(names(&list)[0].0, "readme.txt");
+    // The mark of a program without a readable header is no program.
+    let broken = write(&directory, "broken.exe", &[b"MZ", &zip[..]].concat());
+    assert_eq!(holder_at(&broken).unwrap(), None);
+
+    // The question comes for a member too, and its bytes stay readable.
+    let setup = attached(PROGRAM, &zip, false);
+    let outer = write(&directory, "outer.zip", &stored(&[("setup.exe", &setup)]));
+    let mut opening = Opening::inside(&outer.join("setup.exe"), Purpose::Ask).unwrap();
+    assert!(matches!(
+        run(&mut opening),
+        Ok(Opened::Archive(Holder::Program))
+    ));
+    opening.choose(Purpose::Bytes);
+    assert_eq!(member(run(&mut opening)).1, setup);
+}
+
 #[test]
 fn a_password_opens_data_and_names() {
     let archives = Archives::new();

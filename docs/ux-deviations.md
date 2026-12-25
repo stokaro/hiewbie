@@ -4919,3 +4919,24 @@ place of the version, as `Device RO` does for a device:
 
 Regression:
 [`the_title_names_the_archive_where_it_fits_and_always_says_archive`](../crates/hiewbie/src/terminal/archive_member_tests.rs).
+
+### ARC-04
+
+**Pending** for [#1563](https://github.com/stokaro/hiewbie/issues/1563). Select a
+self-extracting program in Files and press Enter. HIEW 8.63 opens the program.
+Hiewbie sees the archive behind its image and asks, in the menu of
+[ARC-01](#arc-01). The program is the first item, so Enter twice does what HIEW does:
+
+```text
+╔═════════ setup.exe ══════════╗
+║ Open the program itself      ║
+║ Open a file from the archive ║
+╚══════════════════════════════╝
+```
+
+A program without an archive opens at once. With the setting `archives` at `list` or
+`bytes` there is no question and the program opens. Regressions:
+[`a_program_with_an_archive_behind_it_is_recognized`](../crates/hiewbie/src/archive_tests.rs),
+[`the_menu_of_a_self_extracting_program_offers_the_program_first`](../crates/hiewbie/src/terminal/archive_open_tests.rs)
+and
+[`enter_asks_whether_to_open_an_archive_or_a_file_from_it`](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs).

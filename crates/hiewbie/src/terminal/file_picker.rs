@@ -765,7 +765,7 @@ impl FilePicker {
                 .disabled_if(self.output_selection, "Select an ordinary output file"),
             Binding::new(8, "Bytes", OpenAs(Purpose::Bytes))
                 .modified(KeyModifiers::ALT)
-                .documented("Open the bytes of the selected archive")
+                .documented("Open the bytes of the selected file")
                 .disabled_if(self.output_selection, "Select an ordinary output file"),
             store(0),
             recall(0, "recal0"),
