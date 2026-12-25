@@ -182,15 +182,14 @@ fn code_of_the_esp32_s3_shows_its_vector_instructions() {
         assert_eq!(app.editor.cursor().get(), 0x1_0028);
         let rows = screen(&mut app, width, height);
         // The longest instruction needs more than 80 columns.
-        let long = "ee.vmulas.s16.qacc.ldbc.incp.qup q3,a2,q0,q1,q4";
         let long = if width == 80 {
-            long.to_owned()
+            "ee.vmulas.s16.qacc.ldbc.incp.qup q3,a2,q0,q1,q…"
         } else {
-            format!("{long},q5")
+            "ee.vmulas.s16.qacc.ldbc.incp.qup q3,a2,q0,q1,q4,q5"
         };
         for row in [
             "ee.vld.128.ip q0,a2,16",
-            &long,
+            long,
             "ee.set_bit_gpio_out 3",
             "l32r        a8,0x40374004 --↑2",
             "salt        a2,a2,a3",
