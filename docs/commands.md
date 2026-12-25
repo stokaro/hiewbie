@@ -3821,8 +3821,8 @@ or Shift+F8, or `analysis.select-bank 0 0` selects another one. An image for a c
 a RISC-V processor, such as the ESP32-C3, has its addresses but no decoder: choose
 `riscv.riscv` of the [`riscv` plugin](../plugins/riscv/README.md) in Ctrl+A, and `RV32GC`
 with C, because these processors have 32 bits. For code without a header choose
-`xtensa.xtensa` there, the chip with C and the address of the first byte with F4. An ELF
-file chooses the decoder but does not name the chip. Without a choice Code knows the
+`xtensa.xtensa` there, the chip with C and the address of the first byte with F4. A
+little-endian ELF file chooses the decoder but does not name the chip. Without a choice Code knows the
 instructions of all four chips but the GPIO instructions of the ESP32-S2, whose places
 the ESP32-S3 uses for others. Without a terminal, use `--contribution decoder` with
 `--entry`, `--address` or `--base`, `--cpu xtensa.xtensa.esp32` for the chip and
@@ -3858,7 +3858,9 @@ is for, and a short format name, which the title shows in Hex where HIEW shows `
 F6 has no address rules for such a map and says so. Backspace returns to the previous
 bank and address, and two mirrors of the same bytes stay separate history
 entries. A map that was chosen by the bytes of the file, and the F8 view of its
-plugin, stay while you edit those bytes. `analysis.select-bank`,
+plugin, stay while you edit those bytes. If the plugin has no map for the edited file,
+for example without the magic number of an ESP image, the file has no addresses until
+an edit or an undo makes it whole again. `analysis.select-bank`,
 `analysis.set-address-map` and
 `analysis.open-address-map` are the commands; the browser has the first two.
 Built-in formats keep their own addresses unless a map is chosen by name. The
@@ -5138,11 +5140,12 @@ for any error, as the other commands do. An invalid option, a module without
 the point, a module that traps, runs out of fuel or time or gives a reply that
 the host refuses, and a copy that cannot be written all end with status 1 and
 one line on standard error that names the point and the reason, for example
-`hiewbie: the decoder chip8-decoder.chip8 stopped: module trapped` or
-`hiewbie: the map of banked-map stopped for this document: invalid address
-map: the map has no range`. Nothing is printed on standard output then, and
-no byte of any file changes. An address that the map does not have is a
-result of `address-map`, not an error.
+`hiewbie: the decoder chip8-decoder.chip8 stopped: module trapped`. Nothing is
+printed on standard output then, and no byte of any file changes. A file for which
+the module has no map ends `address-map` and a command with `--bank` in the same way,
+as in `hiewbie: the map of banked-map has no range for this file`; the other points go
+on without its addresses. An address that the map does not have is a result of
+`address-map`, not an error.
 
 ### Services of other modules
 

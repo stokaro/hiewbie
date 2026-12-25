@@ -249,8 +249,7 @@ const DECODERS: [Decoder; 31] = [
     },
     Decoder {
         decode: xtensa::decode,
-        // An ELF header does not name the chip.
-        profile: |_, _, _, _| -1,
+        profile: xtensa::profile,
         longest: 4,
         profiles: 4,
     },

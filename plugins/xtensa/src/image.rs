@@ -64,12 +64,13 @@ impl Chip {
         })
     }
 
-    /// The high byte of the addresses where the chip runs code.
-    const fn code(self) -> u32 {
+    /// Whether the chip runs code at addresses with this high byte.
+    const fn runs_code_at(self, high: u32) -> bool {
         match self {
-            Self::Id(18) => 0x4f,
-            Self::Id(32) => 0x2f,
-            _ => 0x40,
+            Self::Id(18) => high == 0x4f,
+            Self::Id(31) => matches!(high, 0x30 | 0x31),
+            Self::Id(32) => high == 0x2f,
+            _ => high == 0x40,
         }
     }
 
@@ -311,10 +312,15 @@ impl Image {
     /// Whether the fields have values that an image can have. The magic number
     /// alone is too weak for a place that no signature chose.
     fn is_plausible(&self) -> bool {
+        self.has_possible_counts()
+            && self.chip.runs_code_at(self.entry() >> 24)
+            && self.chip.name().is_some()
+    }
+
+    /// Whether the fields that are the same for every chip have possible values.
+    pub fn has_possible_counts(&self) -> bool {
         (1..=MAX_SEGMENTS).contains(&self.segment_count())
             && self.byte(2) < FLASH_MODES
-            && self.entry() >> 24 == self.chip.code()
-            && self.chip.name().is_some()
             && self.byte(23) < 2
     }
 
@@ -323,10 +329,10 @@ impl Image {
     fn is_whole(&self) -> bool {
         self.is_plausible()
             && self.checksum.is_some()
-            && self
-                .segments
-                .iter()
-                .all(|segment| segment.length % 4 == 0 && segment.length < MAX_SEGMENT)
+            && self.segments.iter().all(|segment| {
+                (self.chip == Chip::Esp8266 || segment.length % 4 == 0)
+                    && segment.length < MAX_SEGMENT
+            })
     }
 
     /// Whether a byte of the file has an address.

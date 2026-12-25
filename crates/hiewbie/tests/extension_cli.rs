@@ -2131,7 +2131,7 @@ fn the_banked_map_runs_headless_as_a_contribution() {
     }
     assert_eq!(fs::read(root.join("demo.bnk")).unwrap(), cartridge);
 
-    // A map that the host refuses stops the command.
+    // The module has no map for a cartridge that is not complete.
     fs::write(root.join("short.bnk"), &cartridge[..0x2000]).unwrap();
     let error = refusal(&invoke(
         root,
@@ -2144,7 +2144,7 @@ fn the_banked_map_runs_headless_as_a_contribution() {
         ],
     ));
     assert!(
-        error.contains("the map of banked-map stopped for this document"),
+        error.contains("the map of banked-map has no range for this file"),
         "{error}"
     );
 }
@@ -3230,6 +3230,62 @@ fn an_esp_image_has_its_segments_code_and_header_headless() {
         let reason = String::from_utf8(output.stderr).unwrap();
         let expected = format!("address {address} is not in the address map of ESP memory");
         assert!(reason.contains(&expected), "{reason}");
+    }
+}
+
+/// The signature of the plugin matches these files, and none of them has a map. That
+/// ends only a command that needs one.
+#[test]
+fn a_file_without_a_map_keeps_its_screens_and_its_code() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    // The header says that there is no segment.
+    let mut damaged = esp_images::esp32();
+    damaged[1] = 0;
+    fs::write(root.join("damaged.bin"), damaged).unwrap();
+    let code = [
+        0xe9, 0x31, 0x21, 0xfc, 0xff, 0xc5, 0x00, 0x40, 0x36, 0x41, 0x00, 0x1d, 0xf0,
+    ];
+    fs::write(root.join("code.bin"), code).unwrap();
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/xtensa/xtensa.hxe");
+    let run = |options: &str| {
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.push("--contribution");
+        arguments.extend(options.split(' '));
+        invoke(root, &arguments)
+    };
+    for (options, expected) in [
+        (
+            "format-view damaged.bin",
+            "!00000001  Segments         00           0, an image has 1 to 16\n",
+        ),
+        (
+            "decoder --base 40080000 --cpu xtensa.xtensa.esp32 --count 2 code.bin",
+            "FO 0000000000000000 40080000  E931      s32i.n a14,a1,12\n\
+             FO 0000000000000002 40080002  21FCFF    l32r a2,0x4007fff4  -> read 4007FFF4\n",
+        ),
+        (
+            "decoder --raw --count 1 code.bin",
+            "FO 0000000000000000 00000000  E931      s32i.n a14,a1,12\n",
+        ),
+    ] {
+        let output = run(options);
+        assert!(output.status.success(), "{options}: {output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{options}: {expected}\n{text}");
+    }
+    for options in [
+        "address-map damaged.bin",
+        "decoder --bank 0:0 damaged.bin",
+        "decoder --address 40080008 damaged.bin",
+    ] {
+        let output = run(options);
+        assert!(!output.status.success(), "{options}: {output:?}");
+        let reason = String::from_utf8(output.stderr).unwrap();
+        assert!(
+            reason.ends_with("the map of xtensa has no range for this file\n"),
+            "{options}: {reason}"
+        );
     }
 }
 

@@ -1609,7 +1609,13 @@
      "code": "offset:bytes"
     },
     {
-     "text": " in hexadecimal"
+     "text": " in hexadecimal, "
+    },
+    {
+     "code": "??"
+    },
+    {
+     "text": " for any byte"
     }
    ],
    "does": [
@@ -3741,6 +3747,10 @@
     {
      "id": "superh",
      "path": "plugins/superh"
+    },
+    {
+     "id": "xtensa",
+     "path": "plugins/xtensa"
     }
    ]
   },

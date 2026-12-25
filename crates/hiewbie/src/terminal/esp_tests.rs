@@ -401,12 +401,14 @@ fn an_edited_header_can_take_the_addresses_and_give_them_back() {
     };
     let start = screen(&mut app, 80, 25);
     assert!(start.contains(".40080000:  00 00 FB 3F"), "{start}");
-    // The magic number, and the number of the segments.
-    for (offset, wrong, right) in [(0, 0, 0xe9), (1, 0, 4)] {
+    // Without the magic number the file is only bytes. With a wrong number of segments
+    // it is an image without addresses.
+    let reason = "the map of xtensa has no range for this file";
+    for (offset, wrong, right, reason) in [(0, 0, 0xe9, None), (1, 0, 4, Some(reason))] {
         let rows = write(&mut app, offset, wrong);
         assert!(!title(&rows).contains(" ESP "), "{rows}");
         assert!(rows.contains(" 00000030:  00 00 FB 3F"), "{rows}");
-        assert_eq!(app.editor.address_map_problem(), None);
+        assert_eq!(app.editor.address_map_problem(), reason);
         let rows = write(&mut app, offset, right);
         assert!(title(&rows).contains(" ESP "), "{rows}");
         assert!(rows.contains(".40080000:  00 00 FB 3F"), "{rows}");

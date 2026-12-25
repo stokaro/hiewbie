@@ -1,4 +1,4 @@
-# GNU objdump (crosstool-NG esp-15.2.0_20251204) 2.45, Capstone 6.0.0a11
+# GNU objdump (crosstool-NG esp-15.2.0_20251204) 2.45
 # scripts/generate_xtensa_vectors.py
 # profile	`words` for 2048 words over all encodings, or `bits` for 100 rows of the table with each bit changed	block	FNV-1a
 esp8266	words	0	ffc02aaed96d1e2f
@@ -35,12 +35,12 @@ esp8266	words	30	906697248061aa2a
 esp8266	words	31	08102502222ff3e9
 esp8266	bits	0	334d9c7601ffe3ec
 esp8266	bits	1	4560febfd21d20b3
-esp8266	bits	2	ad3b871b4c4bba57
+esp8266	bits	2	2f02db88c6c4f959
 esp8266	bits	3	ae6c646382987680
 esp8266	bits	4	b0c31b4b8093603c
-esp8266	bits	5	45b515f679702a3c
+esp8266	bits	5	1e266018a494d047
 esp8266	bits	6	5fa6d03cfc6415ac
-esp8266	bits	7	ce66e22acbcd610a
+esp8266	bits	7	7fd1f513b9ad4862
 esp8266	bits	8	560cda6ee5daead4
 esp8266	bits	9	13b673f0ffe8529c
 esp8266	bits	10	bbadf5b6589f97e9
@@ -78,14 +78,14 @@ esp32	words	30	6d87eec1714adc56
 esp32	words	31	b2384c75e41d9590
 esp32	bits	0	c384ab19e10eec7d
 esp32	bits	1	a4671143223c37a5
-esp32	bits	2	539d1c60562c6acb
-esp32	bits	3	2a4855b07871f59c
+esp32	bits	2	550afd86b4e44199
+esp32	bits	3	aa8706744352d8fc
 esp32	bits	4	880f196d7572826b
 esp32	bits	5	d5fcae2e876fbaf6
 esp32	bits	6	80136f7b78626b49
 esp32	bits	7	b577a403b766b7c3
 esp32	bits	8	36e1ad9521b51991
-esp32	bits	9	327abba0cc60d800
+esp32	bits	9	6452fe957ffcfa8d
 esp32	bits	10	66fe4d9bf8366097
 esp32	bits	11	d1d94a1264373acc
 esp32	bits	12	d8a57df9dfda2878
@@ -95,7 +95,7 @@ esp32	bits	15	cac11edc7b813370
 esp32	bits	16	46fa98a425eeb42b
 esp32	bits	17	925193fae4f27afb
 esp32	bits	18	2bd2b9022c01541f
-esp32	bits	19	f44fc2e83b32e82d
+esp32	bits	19	696842894553e8f0
 esp32	bits	20	4e20987c32c717f1
 esp32	bits	21	0f322f8aee63e64a
 esp32	bits	22	1b13272e43162c0c
@@ -135,15 +135,15 @@ esp32s2	words	30	d8d0669f694faddb
 esp32s2	words	31	ba03ff3011f4aefc
 esp32s2	bits	0	1c5611829d68afac
 esp32s2	bits	1	e49938b367613376
-esp32s2	bits	2	976edd8dd879121d
+esp32s2	bits	2	616187e652a867af
 esp32s2	bits	3	11bb472381a830eb
 esp32s2	bits	4	bb9548f20ebb943c
 esp32s2	bits	5	fb6411c4bc23ac72
-esp32s2	bits	6	4563625398f53237
+esp32s2	bits	6	ac06e60d5b628ecb
 esp32s2	bits	7	2b844ec7a22fab88
 esp32s2	bits	8	a92d6565032434f0
 esp32s2	bits	9	08c453da8bcbc5c8
-esp32s2	bits	10	1087bf0119d3ded4
+esp32s2	bits	10	fd3d595be3484578
 esp32s2	bits	11	47a7dd151ad7156c
 esp32s2	bits	12	a7493c8fa1880186
 esp32s2	bits	13	0b5d0d6e40eff236
@@ -182,8 +182,8 @@ esp32s3	words	30	ce2aa280976aa02a
 esp32s3	words	31	70335e7e9d0e570e
 esp32s3	bits	0	7740a2c8e3175368
 esp32s3	bits	1	4249cd01d6f327d2
-esp32s3	bits	2	ebfb12f0dc26de55
-esp32s3	bits	3	1591ab7da9fa4121
+esp32s3	bits	2	d3391973afe95023
+esp32s3	bits	3	ab1bea2f6396796d
 esp32s3	bits	4	c87d251d6a1b1a7b
 esp32s3	bits	5	6c0740726effc24d
 esp32s3	bits	6	87456e4aafe1a483
@@ -208,7 +208,7 @@ esp32s3	bits	24	904b74fcbbc36f91
 esp32s3	bits	25	b4d4196882e1d866
 esp32s3	bits	26	1650a38bce6654be
 esp32s3	bits	27	d0ff118bb752c862
-esp32s3	bits	28	92bd35fc0c6695bf
+esp32s3	bits	28	8f0c6fdbdf2c5a6a
 esp32s3	bits	29	1e7e524205a5a279
 esp32s3	bits	30	840cdb70010e8651
 esp32s3	bits	31	97b2ed975c00aaf8
@@ -218,7 +218,7 @@ esp32s3	bits	34	0b448843f893b419
 esp32s3	bits	35	d72d63c6f7d06eda
 esp32s3	bits	36	a3aba8d2ffc228b7
 esp32s3	bits	37	13564a4dbad2ab85
-esp32s3	bits	38	c4ccc149a55f9950
+esp32s3	bits	38	bb6f692340b91db3
 esp32s3	bits	39	98b2e05ec442658b
 esp32s3	bits	40	2539ab42ca662889
 esp32s3	bits	41	11420ae2a0b0f436

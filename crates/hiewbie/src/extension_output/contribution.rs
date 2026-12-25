@@ -339,7 +339,7 @@ struct Module<'a> {
 impl Module<'_> {
     /// Give the editor the module's address map, as when the module is
     /// loaded, with `choice` and the banks of `--bank`. A map that fails
-    /// ends the command.
+    /// ends the command. So does a file without one, when the command needs it.
     fn install_map(
         &self,
         editor: &mut Editor<FileSource>,
@@ -358,11 +358,14 @@ impl Module<'_> {
         let maps = PluginAddressMaps::new([Arc::clone(self.plugin)], monotonic)
             .map(|maps| Arc::new(maps) as Arc<dyn AddressMaps>);
         editor.set_address_maps(maps);
+        let choice = choice(&space);
         editor
-            .dispatch(Command::SetAddressMap(choice(&space)))
+            .dispatch(Command::SetAddressMap(choice))
             .map_err(|error| error.to_string())?;
         editor.refresh_analysis();
-        map_problem(editor)?;
+        if choice != MapChoice::Auto || !banks.is_empty() || editor.address_map_failed() {
+            map_problem(editor)?;
+        }
         for &(slot, bank) in banks {
             editor
                 .dispatch(Command::SelectBank { slot, bank })
@@ -424,7 +427,7 @@ pub(super) fn select_banks(
         .map(|_| ())
 }
 
-/// Why the address map that applies failed for the document.
+/// Why no address map applies to the document.
 fn map_problem(editor: &Editor<FileSource>) -> Result<(), String> {
     match editor.address_map_problem() {
         Some(problem) => Err(problem.to_owned()),

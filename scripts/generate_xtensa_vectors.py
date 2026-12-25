@@ -10,22 +10,26 @@ The text comes from GNU objdump of Espressif's toolchain (a release of
 espressif/crosstool-NG) and not from the hiewbie decoder. One objdump knows all
 four chips, because the toolchain has a library with the instruction set of each one.
 Capstone, whose Xtensa decoder comes from LLVM, reads the same bytes and has to agree
-on every instruction of a chip that it knows. It also reads instructions of options
-that the chip lacks, so only objdump says which instructions a chip has. A word that
-the chip lacks and Capstone reads has to be an instruction of another chip.
+on every instruction of a chip that it knows. The exception is a return whose field s,
+which it does not use, is not 0: Capstone refuses it, and the table follows objdump.
+Capstone also reads instructions of options that the chip lacks, so only objdump says
+which instructions a chip has. A word that the chip lacks and Capstone reads has to be
+an instruction of another chip.
 
 The script does not list the encodings itself. It gives objdump every word of 2 and
 3 bytes, and random words of 4 bytes for the ESP32-S3, which alone has them. For each
 instruction that a chip has, the table has the word with all operand bits 0, with all
 of them 1, with one field of 4 bits at its largest value, two random ones, and those
-with the smallest and the largest value of each number. Then it has a word of each
+with the smallest and the largest value of each number. A special or user register is a
+part of the name and has only the first two words. Then the table has a word of each
 instruction that only another chip has, and words without an instruction, all with the
 text `?`. `DOCUMENTED` and the library of the chip name the instructions that the
 script has to find.
 
 The digests cover more words with fewer bytes: FNV-1a hashes of the rows of 2048 words
-spread over all encodings, and of 100 rows of the table with each of their bits
-changed, which includes the bits that an instruction requires to be 0.
+spread over all encodings, and of 100 rows of the table with each of their bits but the
+first four changed, which includes the bits that an instruction requires to be 0. The
+first four bits give the length. Only objdump reads these words.
 
 Where the text of the table differs from objdump, a rule below says why:
 
@@ -114,9 +118,9 @@ WITH_TARGET = re.compile(r"l32r|j|call\d+|b(?!reak).*|loop.*")
 # What Capstone 6.0.0 does not know, besides registers. Of `nop` it is only the form of
 # 4 bytes.
 NOT_IN_CAPSTONE = set("""break.n beqz.n bnez.n idtlb iitlb l32ai ld.qr lddr32.p nop nop.n
-    pdtlb pitlb rdtlb0 rdtlb1 ret ret.n retw retw.n rfdd rfdo ritlb0 ritlb1 s32nb s32ri salt
-    saltu sddr32.p ssa8b st.qr clrb_expstate read_impwire setb_expstate wrmsk_expstate f64addc f64cmph
-    f64cmpl f64iter f64norm f64rnd f64sexp f64sig f64subc rf64r wf64r""".split())
+    pdtlb pitlb rdtlb0 rdtlb1 rfdd rfdo ritlb0 ritlb1 s32nb s32ri salt saltu sddr32.p ssa8b
+    st.qr clrb_expstate read_impwire setb_expstate wrmsk_expstate f64addc f64cmph f64cmpl
+    f64iter f64norm f64rnd f64sexp f64sig f64subc rf64r wf64r""".split())
 
 
 def length(word, chip):
@@ -262,13 +266,15 @@ def corners(objdump, chip, found, choose):
         free = ever & ~always
         picked = [0, free]
         # A special or user register is part of the name, and there are many of them.
-        if name == "l32r" or not re.match(r"[rwx]sr\.|[rw]ur\.", name):
+        if not re.match(r"[rwx]sr\.|[rw]ur\.", name):
             picked += [free & 15 << low for low in range(0, 8 * size, 4)]
             picked += [choose.getrandbits(8 * size) & free for _ in range(2)]
-            # A signed number ends where its highest bit differs from all the others.
+            # A signed number ends where its highest bit differs from all the others. The
+            # smallest one of MOVI.N, from -32 to 95, has the two highest bits.
             bits = [1 << bit for bit in range(8 * size) if free >> bit & 1]
             single += [(name, (always | word).to_bytes(size, "little"))
-                       for word in [*bits, *(free & ~bit for bit in bits)]]
+                       for word in [*bits, *(free & ~bit for bit in bits),
+                                    *(a | b for a, b in itertools.combinations(bits, 2))]]
         plain[name, size] = [(always | word).to_bytes(size, "little") for word in picked]
     ends = {}
     for index, ((name, code), text) in enumerate(
@@ -335,7 +341,9 @@ def compare(chip, rows):
         name, expected = operands(text)
         other = next(engine.disasm(code, address), None)
         if other is None or other.size != len(code):
-            unknown[name] += 1
+            # It reads a return only with 0 in the field s, which the return does not use.
+            if name not in ("ret", "ret.n", "retw", "retw.n") or not code[1] & 15:
+                unknown[name] += 1
             continue
         # Capstone 6.0.0 reads 2C F? as BREAK.N, whose first byte is 2D, and words of
         # the ESP32-S3 as the GPIO instructions that only the ESP32-S2 has.
@@ -445,8 +453,8 @@ def main():
     parser.add_argument("--digests", required=True, type=pathlib.Path)
     arguments = parser.parse_args()
     objdump = Objdump(arguments.toolchain.resolve())
-    source = (f"# {objdump.version()}, Capstone {importlib.metadata.version('capstone')}\n"
-              f"# scripts/generate_xtensa_vectors.py")
+    script = "# scripts/generate_xtensa_vectors.py"
+    checker = f"checked with Capstone {importlib.metadata.version('capstone')}"
     with concurrent.futures.ProcessPoolExecutor() as pool:
         found = {chip: [pool.submit(survey, objdump, chip, part) for part in range(16)]
                  for chip in CHIPS}
@@ -474,13 +482,15 @@ def main():
     only = {name for name in unknown if not re.match(r"([rwx]sr|[rw]ur)\.", name)}
     if only != NOT_IN_CAPSTONE:
         raise SystemExit(f"Capstone knows other instructions now: {sorted(only ^ NOT_IN_CAPSTONE)}")
-    lines = [f"{source}; the first address of a profile is {BASE:#x}",
+    lines = [f"# {objdump.version()}, {checker}",
+             f"{script}; the first address of a profile is {BASE:#x}",
              "# profile\tbytes\ttext, or ? for an encoding without an instruction"]
     for chip, (rows, missing, *_) in tables.items():
         lines += [f"{chip}\t{code.hex()}\t{text}" for _, code, text in rows]
         lines += [f"{chip}\t{code.hex()}\t?" for code in missing]
     arguments.table.write_text("\n".join(lines) + "\n")
-    lines = [source, f"# profile\t`words` for {WORDS_PER_DIGEST} words over all encodings, or `bits` "
+    lines = [f"# {objdump.version()}", script,
+             f"# profile\t`words` for {WORDS_PER_DIGEST} words over all encodings, or `bits` "
              f"for {ROWS_PER_DIGEST} rows of the table with each bit changed\tblock\tFNV-1a"]
     for chip in CHIPS:
         for kind, hashes in (("words", words[chip]), ("bits", bits[chip])):

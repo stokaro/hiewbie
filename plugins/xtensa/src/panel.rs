@@ -75,7 +75,7 @@ impl Panel {
 
     pub fn press(&mut self, source: &mut dyn Source, view: View, key: Key) -> String {
         self.answer(source, view, key)
-            .unwrap_or_else(|error| format!("A close\nN {error}\n"))
+            .unwrap_or_else(|error| format!("A header\nN {error}\n"))
     }
 
     fn answer(&mut self, source: &mut dyn Source, view: View, key: Key) -> Result<String, String> {
@@ -83,7 +83,7 @@ impl Panel {
         let shown = images.shown(view.selected);
         let image = images.0.get(shown).ok_or("The file has no such image")?;
         let checksum = self.checksum(source, image, view.revision)?;
-        let action = self.handle(&images, shown, image, key);
+        let action = self.handle(&images, shown, image, view, key);
         let mut out = String::new();
         header(&mut out, &images, shown, image, checksum, view);
         match self.table {
@@ -115,7 +115,14 @@ impl Panel {
     }
 
     /// Change the state. Returns the record of what the editor does, if any.
-    fn handle(&mut self, images: &Images, shown: usize, image: &Image, key: Key) -> String {
+    fn handle(
+        &mut self,
+        images: &Images,
+        shown: usize,
+        image: &Image,
+        view: View,
+        key: Key,
+    ) -> String {
         let (row, count) = match self.table {
             Table::None => {
                 match key {
@@ -134,7 +141,7 @@ impl Panel {
             Table::Images(row) => (row, images.0.len()),
         };
         let last = count.saturating_sub(1);
-        let page = usize::from(TABLE_ROWS);
+        let page = body(TABLE_ROWS.min(count as u16) + FRAME, view).max(1);
         let row = match key {
             Key::Escape | Key::Function(8) => {
                 self.table = Table::None;
@@ -171,7 +178,7 @@ impl Panel {
             (_, Some(segment)) if take && segment.present > 0 => {
                 format!("A offset {} keep\n", segment.start)
             }
-            (_, Some(_)) if take => "X The file has no bytes of this segment\n".into(),
+            (_, Some(_)) if take => "X The image has no bytes of this segment\n".into(),
             (Key::Function(4), Some(segment)) => format!("A offset {} hex\n", segment.header),
             (Key::Function(5), _) => entry(image, "keep"),
             _ => String::new(),
@@ -182,14 +189,14 @@ impl Panel {
         let entry = if image.entry_offset().is_some() {
             "K 5 Entry|Go to the entry point in the current mode\n"
         } else {
-            "U 5 Entry|No segment of the file has the entry point\n"
+            "U 5 Entry|No segment of the image has the entry point\n"
         };
         match self.table {
             Table::None => {
                 out.push_str("K 4 GoHdr|Go to the image header in the current mode\n");
                 out.push_str(entry);
                 out.push_str(if image.segments.is_empty() {
-                    "U 6 SegTbl|The file ends in front of the first segment\n"
+                    "U 6 SegTbl|The image has no segment in the file\n"
                 } else {
                     "K 6 SegTbl|List the segments with their addresses\n"
                 });
@@ -259,8 +266,8 @@ fn mode(value: u8) -> &'static str {
 }
 
 /// The size and the clock of the flash memory in the byte 3. Two sizes of the
-/// ESP8266 have the names of esptool: these layouts have room for programs of 1 MB,
-/// and the others of 512 KB.
+/// ESP8266 have the names of esptool: a program can have 1 MB in these layouts, and
+/// 512 KB with the plain `2 MB` and `4 MB`.
 fn flash(chip: Chip, value: u8) -> String {
     const SIZES: [&str; 8] = [
         "1 MB", "2 MB", "4 MB", "8 MB", "16 MB", "32 MB", "64 MB", "128 MB",
@@ -276,7 +283,7 @@ fn flash(chip: Chip, value: u8) -> String {
     };
     let size = sizes.get(size).filter(|size| !size.is_empty());
     let size = size.copied().unwrap_or("unknown size");
-    // The clock of the other chips has another meaning.
+    // Some of the other chips read the clock in another way.
     if chip.profile().is_none() {
         return size.into();
     }
@@ -299,15 +306,13 @@ fn revisions(image: &Image) -> [(usize, usize, &'static str, String); 2] {
     // Older tools write 0 in both fields and know only the byte in front of them. It
     // has the minor number of the ESP32-C3 and the major one of the other chips.
     let older = image.byte(14);
-    let first = if (oldest, newest) == (0, 0) && older > 0 {
+    let first = if oldest == 0 && older > 0 && matches!(newest, 0 | u16::MAX) {
         let text = if image.chip == Chip::Id(5) {
             format!("0.{older}")
         } else {
             format!("{older}.0")
         };
         (14, 1, "Oldest revision", text)
-    } else if oldest == u16::MAX {
-        (15, 2, "Oldest revision", "any".into())
     } else {
         (15, 2, "Oldest revision", text(oldest))
     };
@@ -330,6 +335,11 @@ fn header(
 ) {
     let field = |mark: char, at: usize, length: usize, name: &str, value: &str| {
         let bytes = hex(image.field(at, length));
+        let (mark, value) = if bytes.is_empty() {
+            ('!', "the image ends before it")
+        } else {
+            (mark, value)
+        };
         let place = image.start + at as u64;
         format!("{mark}{place:08X}  {name:<16} {bytes:<12} {value}")
     };
@@ -339,7 +349,7 @@ fn header(
     } else {
         ('!', format!("{count}, an image has 1 to {MAX_SEGMENTS}"))
     };
-    let entry = u32::from_le_bytes(*image.field(4, 4).first_chunk().unwrap_or(&[0; 4]));
+    let entry = image.entry();
     let (entry_mark, place) = match image.entry_offset() {
         Some(_) => (' ', ""),
         None => ('!', ", in no segment"),
@@ -365,7 +375,7 @@ fn header(
         } else if image.digest_is_whole() {
             (' ', "at the end, not checked")
         } else {
-            ('!', "the file ends too early")
+            ('!', "the image ends too early")
         };
         let chip = if image.chip.profile().is_some() || image.chip.name().is_none() {
             name.into()
@@ -393,7 +403,7 @@ fn header(
         (Checksum::TooLarge, Some(at)) => {
             format!(" {at:08X}  {:<29} not checked, above 16 MB", "Checksum")
         }
-        _ => format!("!          {:<29} the file ends before it", "Checksum"),
+        _ => format!("!          {:<29} the image ends before it", "Checksum"),
     });
     rows.push(String::new());
     let length = image.end - image.start;
@@ -419,14 +429,14 @@ fn remark(image: &Image, segment: &Segment) -> (char, String) {
         .chip
         .memory(segment.address)
         .map_or("", |memory| memory.name);
+    let cut = segment.present < segment.length.into();
     match segment.place {
+        Place::Padding if cut => ('!', "padding cut".into()),
         Place::Padding => (' ', "padding".into()),
         Place::Empty => (' ', "no bytes".into()),
         Place::Taken => ('!', "addresses in use".into()),
         Place::Outside => ('!', "above 32 bits".into()),
-        Place::Mapped if segment.present < segment.length.into() => {
-            ('!', format!("{memory} cut").trim().into())
-        }
+        Place::Mapped if cut => ('!', format!("{memory} cut").trim().into()),
         Place::Mapped => (' ', memory.into()),
     }
 }

@@ -20,6 +20,11 @@ pub fn reply(source: &mut dyn Source, selected: Option<u64>) -> String {
     };
     // A file with one image has nothing to select.
     let slot = (images.0.len() > 1).then_some(SLOT);
+    // Another file can start with the two bytes of the signature, such as a DOS
+    // program with a jump. An image that the user can select keeps its map.
+    if slot.is_none() && !image.has_possible_counts() {
+        return String::new();
+    }
     let mut out = String::new();
     ranges(&mut out, image, slot);
     if out.is_empty() {

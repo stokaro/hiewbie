@@ -567,10 +567,26 @@ fn a_cut_file_shows_what_is_left() {
     let mut panel = Panel::default();
     let text = panel.open(&mut source, VIEW);
     assert!(
-        text.contains("T plain !          Checksum                      the file ends before it\n")
+        text.contains(
+            "T plain !          Checksum                      the image ends before it\n"
+        )
     );
     let text = panel.press(&mut source, VIEW, Key::Function(6));
     assert!(text.contains("R 3 plain !  3  00000090  00000010  400D0020-400D002F  IROM cut\n"));
+    // It ends inside the padding.
+    let mut source = Bytes::new(whole[..0x78].to_vec());
+    let text = Panel::default().press(&mut source, VIEW, Key::Function(6));
+    assert!(text.contains("R 2 plain !  2  00000070  00000018  00000000-00000017  padding cut\n"));
+    // It ends inside the header, which has the chip at 0Ch.
+    let text = screen(whole[..12].to_vec(), VIEW);
+    for row in [
+        "!0000000C  Chip                          the image ends before it\n",
+        "!0000000F  Oldest revision               the image ends before it\n",
+        "!00000011  Newest revision               the image ends before it\n",
+        "!00000017  SHA-256                       the image ends before it\n",
+    ] {
+        assert!(text.contains(row), "{row}{text}");
+    }
     // Every other length has a map or a reason, and no read outside the file.
     for length in 0..whole.len() {
         let mut source = Bytes::new(whole[..length].to_vec());
@@ -578,7 +594,7 @@ fn a_cut_file_shows_what_is_left() {
         // The header of the first segment ends at 20h.
         assert_eq!(map.is_empty(), length < 0x20, "{length:x}");
         let text = panel.open(&mut source, VIEW);
-        assert_eq!(text.starts_with("A close\nN "), length < 8, "{length:x}");
+        assert_eq!(text.starts_with("A header\nN "), length < 8, "{length:x}");
         let _ = panel.press(&mut source, VIEW, Key::Function(6));
     }
 }
@@ -639,11 +655,11 @@ fn the_header_shows_each_field_and_its_checks() {
         " 00000003  Flash memory     93           unknown size, unknown clock",
         "!00000004  Entry point      FF 00 08 40  400800FF, in no segment",
         " 00000011  Newest revision  FF FF        any",
-        "!00000017  SHA-256          01           the file ends too early",
+        "!00000017  SHA-256          01           the image ends too early",
     ] {
         assert!(text.contains(&format!("T plain {row}\n")), "{row}\n{text}");
     }
-    assert!(text.contains("U 5 Entry|No segment of the file has the entry point\n"));
+    assert!(text.contains("U 5 Entry|No segment of the image has the entry point\n"));
 }
 
 #[test]
@@ -657,7 +673,7 @@ fn the_header_says_when_the_file_cuts_the_digest() {
     assert!(text.contains(row) && text.contains(end), "{text}");
     for length in [0xaf, 0xb0, 0xcf] {
         let text = screen(bytes[..length].to_vec(), VIEW);
-        let row = "!00000017  SHA-256          01           the file ends too early\n";
+        let row = "!00000017  SHA-256          01           the image ends too early\n";
         assert!(text.contains(row), "{length:x}: {text}");
     }
 }
@@ -700,7 +716,17 @@ fn a_revision_that_is_not_set_is_no_limit() {
             ESP32,
             [0xffff, 0xffff],
             0,
-            ["F  Oldest revision  FF FF        any", "FF FF        any"],
+            [
+                "F  Oldest revision  FF FF        655.35",
+                "FF FF        any",
+            ],
+        ),
+        // What esptool writes for `--min-rev 3` alone.
+        (
+            ESP32,
+            [0, 0xffff],
+            3,
+            ["E  Oldest revision  03           3.0", "FF FF        any"],
         ),
     ] {
         let mut bytes = image(Some(chip), ENTRY, &[(ENTRY, &[1; 4])]);
@@ -731,7 +757,7 @@ fn the_flash_memory_has_the_size_and_the_clock_of_its_chip() {
         (Some(ESP32), 0x00, "1 MB, 40 MHz"),
         (Some(ESP32S3), 0x7f, "128 MB, 80 MHz"),
         (Some(ESP32), 0x80, "unknown size, 40 MHz"),
-        // The clock of the other chips has another meaning.
+        // Some of the other chips read the clock in another way.
         (Some(ESP32C3), 0x2f, "4 MB"),
     ] {
         let mut bytes = image(chip, ENTRY, &[(ENTRY, &[1; 4])]);
@@ -878,7 +904,7 @@ fn the_segment_table_leads_to_the_bytes() {
     panel.press(&mut source, VIEW, Key::Function(6));
     let text = panel.press(&mut source, VIEW, Key::Open(1));
     assert!(
-        text.ends_with("\nX The file has no bytes of this segment\n"),
+        text.ends_with("\nX The image has no bytes of this segment\n"),
         "{text}"
     );
 }
@@ -979,6 +1005,11 @@ fn a_copy_of_the_flash_memory_can_start_without_an_image() {
     bytes[at..at + inner.len()].copy_from_slice(&inner);
     let mut source = Bytes::new(image(Some(ESP32), 0x400d_0020, &[(0x400d_0020, &bytes)]));
     assert_eq!(starts(&mut source), [0]);
+    // A segment of the ESP8266 can have any length.
+    bytes.rotate_right(16);
+    bytes.push(0);
+    let mut source = Bytes::new(image(None, 0x4020_1010, &[(0x4020_1010, &bytes)]));
+    assert_eq!(starts(&mut source), [0]);
     // More images than the list takes.
     let mut file = Vec::new();
     for at in 0..MAX_IMAGES + 4 {
@@ -1006,7 +1037,7 @@ fn flash_copy() -> Vec<u8> {
 }
 
 #[test]
-fn a_damaged_image_does_not_hide_the_ones_behind_it() {
+fn an_image_with_impossible_lengths_does_not_hide_the_ones_behind_it() {
     let places = |file: &[u8]| -> Vec<(u64, u64)> {
         let images = Images::read(&mut Bytes::new(file.to_vec())).unwrap();
         images
@@ -1132,7 +1163,7 @@ fn a_copy_of_the_flash_memory_can_be_from_a_risc_v_chip() {
     for (chip, name, entry) in [
         (18, "ESP32-P4", 0x4ff0_0000),
         (32, "ESP32-S31", 0x2f00_0000),
-        (31, "ESP32-E22", 0x4080_0000),
+        (31, "ESP32-E22", 0x3101_0000),
     ] {
         let one = image(Some(chip), entry, &[(entry, &[1; 8])]);
         let mut file = vec![0xff; 0x2000];
@@ -1157,7 +1188,7 @@ fn a_file_without_an_image_has_no_map_and_a_reason() {
         assert_eq!(map_of(bytes.clone(), None), "");
         assert_eq!(
             screen(bytes, VIEW),
-            "A close\nN The file has no ESP application image\n"
+            "A header\nN The file has no ESP application image\n"
         );
     }
     // The header alone has no address.
@@ -1165,7 +1196,50 @@ fn a_file_without_an_image_has_no_map_and_a_reason() {
     assert_eq!(map_of(header.clone(), None), "");
     let text = screen(header, VIEW);
     assert!(text.contains("!00000001  Segments         00           0, an image has 1 to 16\n"));
-    assert!(text.contains("U 6 SegTbl|The file ends in front of the first segment\n"));
+    assert!(text.contains("U 6 SegTbl|The image has no segment in the file\n"));
+}
+
+#[test]
+fn a_program_that_starts_with_a_jump_has_no_map() {
+    // A DOS program has the two bytes of the signature, 40h segments and the mode 0.
+    let mut program = b"\xe9\x40\x00Copy@(c) 1990 Somebody".to_vec();
+    program.resize(67, 0);
+    program.extend(*b"\xb4\x09\xba\x03\x01\xcd\x21\xb8\x00\x4c\xcd\x21");
+    assert_eq!(map_of(program.clone(), None), "");
+    // The header of an image can be damaged like this, so F8 still shows it.
+    let text = screen(program, VIEW);
+    assert!(text.contains("!00000001  Segments         40           64, an image has 1 to 16\n"));
+    // The user can select a damaged image in front of another one.
+    let mut file = images::esp32();
+    file[2] = 7;
+    assert_eq!(map_of(file.clone(), None), "");
+    file.resize(0x1_0000, 0xff);
+    file.extend(images::esp32());
+    for bank in [0, 1] {
+        let map = map_of(file.clone(), Some(bank));
+        assert!(
+            map.starts_with("R ") && map.contains("S 0 Image 2\n"),
+            "{map}"
+        );
+    }
+}
+
+#[test]
+fn a_page_of_a_low_table_shows_every_row() {
+    let segments: Vec<(u32, &[u8])> = (0..16).map(|at| (ENTRY + 16 * at, &[1; 16][..])).collect();
+    let file = image(Some(ESP32), ENTRY, &segments);
+    for rows in 4..30 {
+        let view = View { rows, ..VIEW };
+        let mut source = Bytes::new(file.clone());
+        let mut panel = Panel::default();
+        let mut shown = std::collections::BTreeSet::new();
+        for key in [Key::Function(6)].into_iter().chain([Key::PageDown; 16]) {
+            let text = panel.press(&mut source, view, key);
+            let items = text.lines().filter_map(|line| line.strip_prefix("R "));
+            shown.extend(items.map(|row| row.split(' ').next().unwrap().to_owned()));
+        }
+        assert_eq!(shown.len(), segments.len(), "{rows}: {shown:?}");
+    }
 }
 
 #[test]
@@ -1248,12 +1322,14 @@ fn a_hostile_image_stays_in_bounds() {
         ] {
             let text = panel.press(&mut source, view, key);
             assert!(text.is_ascii(), "{text}");
-            // The frames and margins of the windows take six columns.
+            // The frame and the margins take six columns of a dialog and eight of a
+            // table.
             let mut width = 0;
             for line in text.lines() {
                 if let Some(window) = line.strip_prefix("W ") {
                     let columns = window.split(' ').nth(1).unwrap();
-                    width = columns.parse::<usize>().unwrap() - 6;
+                    let frame = if window.starts_with("table ") { 8 } else { 6 };
+                    width = columns.parse::<usize>().unwrap() - frame;
                 } else if let Some(row) = line.strip_prefix("T plain ") {
                     assert!(row.len() <= width, "{row}");
                 } else if let Some(row) = line.strip_prefix("R ") {

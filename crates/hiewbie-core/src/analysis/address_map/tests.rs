@@ -126,6 +126,9 @@ impl AddressMaps for Toy {
         read: &mut DocumentReader<'_>,
     ) -> Result<AddressMap, String> {
         self.calls.lock().unwrap().push(*request.banks);
+        if request.space.name != name() {
+            return Ok(AddressMap::default());
+        }
         if self.behavior == Behavior::Trap {
             return Err("module trapped".into());
         }
@@ -593,13 +596,18 @@ fn a_recognized_map_stays_while_the_recognized_bytes_are_edited() {
     write(&mut editor, 4, &[2]);
     assert!(editor.address_map().is_some());
 
-    // The same with the magic in its place.
+    // With the magic in its place the plugin still knows the file, so an address
+    // gives the reason and is no file offset.
     write(&mut editor, 0, b"BNK1");
     write(&mut editor, 4, &[0]);
     assert!(editor.address_map().is_none());
-    assert_eq!(editor.address_map_problem(), None);
+    assert_eq!(editor.address_map_problem(), Some(NO_MAP));
+    let cursor = editor.cursor();
+    assert_eq!(goto(&mut editor, 0x2000).unwrap_err().to_string(), NO_MAP);
+    assert_eq!(editor.cursor(), cursor);
     write(&mut editor, 4, &[2]);
     assert!(editor.address_map().is_some());
+    assert_eq!(editor.address_map_problem(), None);
 
     // The automatic choice that the user makes again reads the edited file.
     write(&mut editor, 0, b"XXXX");
@@ -610,18 +618,65 @@ fn a_recognized_map_stays_while_the_recognized_bytes_are_edited() {
     }
 }
 
+/// Why a file that the plugin knows has no map.
+const NO_MAP: &str = "the map of banked-map has no range for this file";
+
 #[test]
-fn a_recognized_file_without_a_map_gives_the_reason() {
-    let mut bytes = cartridge();
-    bytes[4] = 0;
-    let editor = editor_for(bytes, &Toy::new(Behavior::Map));
-    assert!(editor.address_map().is_none());
-    assert_eq!(
-        editor.address_map_problem(),
-        Some(
-            "the map of banked-map stopped for this document: invalid address map: the map has no range"
-        )
-    );
+fn a_file_without_a_map_gets_one_when_an_edit_repairs_it() {
+    let mut damaged = cartridge();
+    damaged[4] = 0;
+    let write = |editor: &mut Editor<MemorySource>, byte| {
+        editor
+            .document_mut()
+            .overwrite(FileOffset::new(4), &[byte])
+            .unwrap();
+        editor.refresh_analysis();
+    };
+    for choice in [MapChoice::Auto, MapChoice::Selected(name())] {
+        let toy = Toy::new(Behavior::Map);
+        let mut editor = editor_for(damaged.clone(), &toy);
+        editor.dispatch(Command::SetAddressMap(choice)).unwrap();
+        editor.refresh_analysis();
+        assert!(editor.address_map().is_none());
+        assert_eq!(editor.address_map_problem(), Some(NO_MAP), "{choice:?}");
+        assert!(!editor.address_map_failed());
+        assert_eq!(goto(&mut editor, 0xf000).unwrap_err().to_string(), NO_MAP);
+        // The plugin is not asked again about the same bytes.
+        let calls = toy.calls().len();
+        editor.refresh_analysis();
+        assert_eq!(toy.calls().len(), calls);
+
+        write(&mut editor, 2);
+        assert!(editor.address_map().is_some(), "{choice:?}");
+        assert_eq!(
+            goto(&mut editor, 0xf000).unwrap(),
+            FileOffset::new(FIXED as u64)
+        );
+        write(&mut editor, 0);
+        assert!(editor.address_map().is_none());
+        assert_eq!(editor.address_map_problem(), Some(NO_MAP));
+        write(&mut editor, 2);
+        assert!(editor.address_map().is_some(), "{choice:?}");
+    }
+}
+
+#[test]
+fn a_plugin_without_a_map_leaves_the_file_to_another_one() {
+    let toy = Toy::new(Behavior::Map);
+    let mut other = toy.spaces[0].clone();
+    other.name = ContributedName::parse_architecture("other.cpu").unwrap();
+    let toy = Arc::new(Toy {
+        spaces: vec![other, toy.spaces[0].clone()],
+        behavior: Behavior::Map,
+        calls: Mutex::new(Vec::new()),
+    });
+    let mut editor = editor_for(cartridge(), &toy);
+    let (space, _) = editor.address_map().unwrap();
+    assert_eq!(space.name, name());
+    assert_eq!(editor.address_map_problem(), None);
+    assert_eq!(toy.calls().len(), 2);
+    editor.refresh_analysis();
+    assert_eq!(toy.calls().len(), 2);
 }
 
 #[test]

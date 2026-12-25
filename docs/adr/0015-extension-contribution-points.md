@@ -593,8 +593,10 @@ Limits: 256 ranges and mirrors together, 16 slots, 1,024 banks, 64 vectors, 64
 named parts and a 256 KiB reply. A call runs in a fresh instance with
 50 million fuel (`MAX_MAP_FUEL`), and can call only the host functions that
 read the document and the context. A plugin answers with an empty reply for a file
-that it cannot map. The map then stops for the document ("the map has no range"),
-unless an edit is the reason, as described below.
+that it cannot map, which is no fault. The file then has no addresses, a Goto to one
+gives the reason (`the map of banked-map has no range for this file`), and another
+plugin that recognizes the file gets its turn. The host calls the plugin again after the
+next edit. A trap, a limit or an invalid reply stops the map for the document instead.
 
 The `C` record (#989) needs a `code=` line and comes at most once. The header of a
 firmware image can name the chip, and `hiewbie_profile` does not see such a header.
@@ -634,10 +636,11 @@ chooses `auto` or `none`. `none` turns maps off.
 
 A map that `auto` chose stays while the document is open: an edit of the bytes of
 its signature does not turn the file into another one, and the format view of the
-same plugin stays with it. When the plugin has an empty reply for the edited file,
-whichever bytes were edited, the map is dropped and the plugin is not stopped, so
-undoing the edit brings the map back. Another choice and another choice back to
-`auto` read the signatures again.
+same plugin stays with it. After an empty reply for the edited file it has no map until
+an edit or an undo gives the plugin a file that it can map. A bank that the user had
+selected is then not selected any more. Without the bytes of a signature such a file is
+only bytes, so a Goto with a leading dot goes to a file offset. Another choice and another
+choice back to `auto` read the signatures again.
 
 Over an extension's map, every assembler, the built-in ones too, the NOP command
 and the replay of a patch refuse a span unless each of its bytes has the address

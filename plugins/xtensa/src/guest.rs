@@ -141,6 +141,18 @@ pub extern "C" fn hiewbie_decode(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn hiewbie_profile(
+    _decoder: i32,
+    format: i32,
+    _machine: i32,
+    subtype: i32,
+    flags: i32,
+    layout: i32,
+) -> i32 {
+    decode::profile(format, subtype, flags as u32, layout)
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_screen(_len: i64) -> i32 {
     with(|guest| {
         let reply = guest.panel.open(&mut Document, view());

@@ -1,4 +1,4 @@
-# GNU objdump (crosstool-NG esp-15.2.0_20251204) 2.45, Capstone 6.0.0a11
+# GNU objdump (crosstool-NG esp-15.2.0_20251204) 2.45, checked with Capstone 6.0.0a11
 # scripts/generate_xtensa_vectors.py; the first address of a profile is 0x400d0000
 # profile	bytes	text, or ? for an encoding without an instruction
 esp8266	000160	abs a0,a0
@@ -226,7 +226,7 @@ esp8266	f600f0	bgeui a0,0x8000,0x400d0272
 esp8266	f6b353	bgeui a3,16,0x400d02d8
 esp8266	f6f8ea	bgeui a8,0x100,0x400d0272
 esp8266	f62000	bgeui a0,2,0x400d028b
-esp8266	f61000	bgeui a0,0x10000,0x400d028e
+esp8266	f61800	bgeui a8,0x10000,0x400d028e
 esp8266	f60080	bgeui a0,0x8000,0x400d0211
 esp8266	f6ff7f	bgeui a15,0x100,0x400d0313
 esp8266	d60000	bgez a0,0x400d0297
@@ -280,7 +280,7 @@ esp8266	b600f0	bltui a0,0x8000,0x400d0314
 esp8266	b6cacd	bltui a10,32,0x400d02f4
 esp8266	b6a4f7	bltui a4,12,0x400d0321
 esp8266	b62000	bltui a0,2,0x400d032d
-esp8266	b61000	bltui a0,0x10000,0x400d0330
+esp8266	b61800	bltui a8,0x10000,0x400d0330
 esp8266	b60080	bltui a0,0x8000,0x400d02b3
 esp8266	b6ff7f	bltui a15,0x100,0x400d03b5
 esp8266	960000	bltz a0,0x400d0339
@@ -523,7 +523,7 @@ esp8266	0c0f	movi.n a15,0
 esp8266	0cf0	movi.n a0,15
 esp8266	6c6f	movi.n a15,-26
 esp8266	0cdb	movi.n a11,13
-esp8266	6cff	movi.n a15,-17
+esp8266	6c00	movi.n a0,-32
 esp8266	5cff	movi.n a15,95
 esp8266	0000a3	movltz a0,a0,a0
 esp8266	f0ffa3	movltz a15,a15,a15
@@ -777,7 +777,7 @@ esp8266	000011	slli a0,a0,16
 esp8266	d0b001	slli a11,a0,19
 esp8266	308001	slli a8,a0,29
 esp8266	f07f11	slli a7,a15,1
-esp8266	008001	slli a8,a0,32
+esp8266	00c001	slli a12,a0,32
 esp8266	0000b1	sra a0,a0
 esp8266	f0f0b1	sra a15,a15
 esp8266	f000b1	sra a0,a15
@@ -1884,7 +1884,7 @@ esp32	f600f0	bgeui a0,0x8000,0x400d034a
 esp32	f6b5a1	bgeui a5,16,0x400d02fe
 esp32	f64a5e	bgeui a10,4,0x400d03be
 esp32	f62000	bgeui a0,2,0x400d0363
-esp32	f61000	bgeui a0,0x10000,0x400d0366
+esp32	f61800	bgeui a8,0x10000,0x400d0366
 esp32	f60080	bgeui a0,0x8000,0x400d02e9
 esp32	f6ff7f	bgeui a15,0x100,0x400d03eb
 esp32	d60000	bgez a0,0x400d036f
@@ -1938,7 +1938,7 @@ esp32	b600f0	bltui a0,0x8000,0x400d03ec
 esp32	b6d8f3	bltui a8,64,0x400d03f2
 esp32	b64370	bltui a3,4,0x400d0472
 esp32	b62000	bltui a0,2,0x400d0405
-esp32	b61000	bltui a0,0x10000,0x400d0408
+esp32	b61800	bltui a8,0x10000,0x400d0408
 esp32	b60080	bltui a0,0x8000,0x400d038b
 esp32	b6ff7f	bltui a15,0x100,0x400d048d
 esp32	960000	bltz a0,0x400d0411
@@ -2573,7 +2573,7 @@ esp32	0c0f	movi.n a15,0
 esp32	0cf0	movi.n a0,15
 esp32	6cb1	movi.n a1,-21
 esp32	3c0f	movi.n a15,48
-esp32	6cff	movi.n a15,-17
+esp32	6c00	movi.n a0,-32
 esp32	5cff	movi.n a15,95
 esp32	0000a3	movltz a0,a0,a0
 esp32	f0ffa3	movltz a15,a15,a15
@@ -3531,7 +3531,7 @@ esp32	000011	slli a0,a0,16
 esp32	e01511	slli a1,a5,2
 esp32	e0ba11	slli a11,a10,2
 esp32	f07f11	slli a7,a15,1
-esp32	008001	slli a8,a0,32
+esp32	00c001	slli a12,a0,32
 esp32	9000fa	sqrt0.s f0,f0
 esp32	90fffa	sqrt0.s f15,f15
 esp32	900ffa	sqrt0.s f0,f15
@@ -4622,7 +4622,7 @@ esp32s2	f600f0	bgeui a0,0x8000,0x400d0272
 esp32s2	f6283a	bgeui a8,2,0x400d02bf
 esp32s2	f6b946	bgeui a9,16,0x400d02ce
 esp32s2	f62000	bgeui a0,2,0x400d028b
-esp32s2	f61000	bgeui a0,0x10000,0x400d028e
+esp32s2	f61800	bgeui a8,0x10000,0x400d028e
 esp32s2	f60080	bgeui a0,0x8000,0x400d0211
 esp32s2	f6ff7f	bgeui a15,0x100,0x400d0313
 esp32s2	d60000	bgez a0,0x400d0297
@@ -4676,7 +4676,7 @@ esp32s2	b600f0	bltui a0,0x8000,0x400d0314
 esp32s2	b620f7	bltui a0,2,0x400d031e
 esp32s2	b6a5dc	bltui a5,12,0x400d0306
 esp32s2	b62000	bltui a0,2,0x400d032d
-esp32s2	b61000	bltui a0,0x10000,0x400d0330
+esp32s2	b61800	bltui a8,0x10000,0x400d0330
 esp32s2	b60080	bltui a0,0x8000,0x400d02b3
 esp32s2	b6ff7f	bltui a15,0x100,0x400d03b5
 esp32s2	960000	bltz a0,0x400d0339
@@ -5042,7 +5042,7 @@ esp32s2	0c0f	movi.n a15,0
 esp32s2	0cf0	movi.n a0,15
 esp32s2	2cec	movi.n a12,46
 esp32s2	5c49	movi.n a9,84
-esp32s2	6cff	movi.n a15,-17
+esp32s2	6c00	movi.n a0,-32
 esp32s2	5cff	movi.n a15,95
 esp32s2	0000a3	movltz a0,a0,a0
 esp32s2	f0ffa3	movltz a15,a15,a15
@@ -5479,7 +5479,7 @@ esp32s2	000011	slli a0,a0,16
 esp32s2	b01411	slli a1,a4,5
 esp32s2	c01c01	slli a1,a12,20
 esp32s2	f07f11	slli a7,a15,1
-esp32s2	008001	slli a8,a0,32
+esp32s2	00c001	slli a12,a0,32
 esp32s2	0000b1	sra a0,a0
 esp32s2	f0f0b1	sra a15,a15
 esp32s2	f000b1	sra a0,a15
@@ -6576,7 +6576,7 @@ esp32s3	f600f0	bgeui a0,0x8000,0x400d034a
 esp32s3	f6efe4	bgeui a15,128,0x400d0341
 esp32s3	f66198	bgeui a1,6,0x400d02f8
 esp32s3	f62000	bgeui a0,2,0x400d0363
-esp32s3	f61000	bgeui a0,0x10000,0x400d0366
+esp32s3	f61800	bgeui a8,0x10000,0x400d0366
 esp32s3	f60080	bgeui a0,0x8000,0x400d02e9
 esp32s3	f6ff7f	bgeui a15,0x100,0x400d03eb
 esp32s3	d60000	bgez a0,0x400d036f
@@ -6630,7 +6630,7 @@ esp32s3	b600f0	bltui a0,0x8000,0x400d03ec
 esp32s3	b69777	bltui a7,10,0x400d0476
 esp32s3	b63610	bltui a6,3,0x400d0412
 esp32s3	b62000	bltui a0,2,0x400d0405
-esp32s3	b61000	bltui a0,0x10000,0x400d0408
+esp32s3	b61800	bltui a8,0x10000,0x400d0408
 esp32s3	b60080	bltui a0,0x8000,0x400d038b
 esp32s3	b6ff7f	bltui a15,0x100,0x400d048d
 esp32s3	960000	bltz a0,0x400d0411
@@ -9144,7 +9144,7 @@ esp32s3	0c0f	movi.n a15,0
 esp32s3	0cf0	movi.n a0,15
 esp32s3	2cc5	movi.n a5,44
 esp32s3	6c76	movi.n a6,-25
-esp32s3	6cff	movi.n a15,-17
+esp32s3	6c00	movi.n a0,-32
 esp32s3	5cff	movi.n a15,95
 esp32s3	0000a3	movltz a0,a0,a0
 esp32s3	f0ffa3	movltz a15,a15,a15
@@ -10144,7 +10144,7 @@ esp32s3	000011	slli a0,a0,16
 esp32s3	e08b01	slli a8,a11,18
 esp32s3	a02101	slli a2,a1,22
 esp32s3	f07f11	slli a7,a15,1
-esp32s3	008001	slli a8,a0,32
+esp32s3	00c001	slli a12,a0,32
 esp32s3	9000fa	sqrt0.s f0,f0
 esp32s3	90fffa	sqrt0.s f15,f15
 esp32s3	900ffa	sqrt0.s f0,f15

@@ -135,13 +135,12 @@ pub(crate) fn parse_map_reply(
     let text = text.strip_suffix('\n').unwrap_or(text);
     let mut map = AddressMap::default();
     if text.is_empty() {
-        // The plugin cannot map the file. The editor knows whether an edit is the
-        // reason.
+        // The plugin has no map for the file.
         return Ok(map);
     }
     for line in text.split('\n') {
         let (kind, rest) = line.split_once(' ').ok_or(Rejection::Mapped(
-            "a record is not R, S, B, M, E or N with its fields, or C",
+            "a record is not R, S, B, M, E, N or C with its fields",
         ))?;
         match kind {
             "R" | "M" if map.ranges.len() + map.mirrors.len() == MAX_MAP_RANGES => {
@@ -263,7 +262,7 @@ pub(crate) fn parse_map_reply(
             }
             _ => {
                 return Err(Rejection::Mapped(
-                    "a record is not R, S, B, M, E or N with its fields, or C",
+                    "a record is not R, S, B, M, E, N or C with its fields",
                 ));
             }
         }

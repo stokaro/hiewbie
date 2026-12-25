@@ -134,6 +134,13 @@ fn length(first: u8, profile: Option<usize>) -> usize {
     }
 }
 
+/// What the header of an ELF file says: it does not name the chip, and all chips are
+/// little-endian. A big-endian processor has other encodings.
+pub const fn profile(_format: i32, _subtype: i32, _flags: u32, layout: i32) -> i32 {
+    const BIG_ENDIAN: i32 = 2;
+    if layout & BIG_ENDIAN == 0 { -1 } else { -2 }
+}
+
 /// Decode the instruction at the start of `code`. Instructions are
 /// little-endian in every chip.
 pub fn decode(code: &Code<'_>, out: &mut Instruction) {

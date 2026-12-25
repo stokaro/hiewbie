@@ -1523,6 +1523,13 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.maps.problem()
     }
 
+    /// Whether the map of a plugin failed for the document. A plugin without a
+    /// map for the file did not.
+    #[must_use]
+    pub fn address_map_failed(&self) -> bool {
+        self.analysis.maps.failed()
+    }
+
     /// Give the editor the format views of the loaded extensions (ADR 0015).
     /// A choice of a view that is no longer loaded stays, and F8 says why it
     /// does not apply.

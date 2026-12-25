@@ -34,6 +34,7 @@ mod objects;
 mod pic_decode;
 /// The same for `plugins/xtensa`.
 #[path = "../../../../plugins/xtensa/src/decode.rs"]
+#[allow(dead_code, reason = "the module exports the rest")]
 mod xtensa_decode;
 
 use images::{ELF_CODE, ELF_OFFSET, Header, PE_CODE, PE_OFFSET, TE_CODE, TE_OFFSET};
@@ -5255,7 +5256,7 @@ fn a_reference_search_finds_m68k_calls_branches_and_data() {
 
 /// objdump of Espressif's toolchain with the rules of
 /// scripts/generate_xtensa_vectors.py: the ends of the operands of each instruction
-/// that a chip has, and words that only another chip knows.
+/// that a chip has, and words that the chip lacks.
 const XTENSA_TABLE: &str = include_str!("../../../../tests/fixtures/xtensa-decode.tsv");
 
 #[test]
@@ -5482,10 +5483,20 @@ fn an_xtensa_header_opens_the_file_in_code() {
         followed(&mut editor, ELF_OFFSET + 8),
         Some(ELF_OFFSET + 0x24)
     );
-    // Without the plugin the file shows its raw bytes.
-    let mut plain = open(image, Vec::new(), ELF_OFFSET);
-    assert_eq!(plain.decode_context().mode, None);
-    assert!(plain.code_rows(4).is_err());
+    // Without the plugin the file shows its raw bytes. So does a big-endian one, whose
+    // encodings no chip has.
+    let big = images::elf(
+        Header {
+            big: true,
+            ..header
+        },
+        &XTENSA_CODE[8..],
+    );
+    for (image, plugins) in [(image, Vec::new()), (big, vec![plugin(XTENSA)])] {
+        let mut plain = open(image, plugins, ELF_OFFSET);
+        assert_eq!(plain.decode_context().mode, None);
+        assert!(plain.code_rows(4).is_err());
+    }
 }
 
 #[test]

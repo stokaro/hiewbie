@@ -263,9 +263,9 @@ fn every_rule_of_a_map_reply_has_its_own_rejection() {
         (many_banks, "more than 1,024 banks"),
         (many_vectors, "more than 64 vectors"),
         // Records.
-        (" \n".into(), "not R, S, B, M, E or N"),
-        ("R 0 255 - - r\n\n".into(), "not R, S, B, M, E or N"),
-        ("X 0 255\n".into(), "not R, S, B, M, E or N"),
+        (" \n".into(), "not R, S, B, M, E, N or C"),
+        ("R 0 255 - - r\n\n".into(), "not R, S, B, M, E, N or C"),
+        ("X 0 255\n".into(), "not R, S, B, M, E, N or C"),
         ("R 0 255 - r\n".into(), "expected R <start> <end>"),
         ("R 0 0xff - - r\n".into(), "not decimal"),
         ("R 00 255 - - r\n".into(), "not decimal"),

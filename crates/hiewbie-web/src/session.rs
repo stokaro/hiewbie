@@ -6258,6 +6258,8 @@ impl<S: ByteSource> Session<S> {
     }
 
     fn byte_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
+        // The address map of an extension that was just loaded, or of an edited file.
+        self.editor.refresh_analysis();
         let width = self.bytes_per_row();
         self.top = self.first_hex_offset(width);
         let address_width = self.hex_address_width();
@@ -7179,6 +7181,9 @@ mod tests {
         let choose = ("analysis.set-architecture", r#""mode":"xtensa.xtensa""#);
         assert!(named(&mut session, choose.0, choose.1).request_failed);
         session.register_extension(XTENSA);
+        // The first frame behind the load has the addresses.
+        let rows = decode_rows(&session.frame());
+        assert!(rows[2].contains(" 3FFB0000` 05 00 00 00"), "{rows:#?}");
 
         // The header gives the entry point and the chip, and the segments the
         // addresses.
