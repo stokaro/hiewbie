@@ -6028,6 +6028,91 @@ fn code_of_a_huc6280_shows_its_rows_and_opens_both_ends_of_a_block_transfer() {
 }
 
 #[test]
+fn code_of_a_pdp11_shows_its_rows_and_follows_calls_and_branches() {
+    // 001000: a call of the subroutine at 001024, a loop with SOB, a load of
+    // the word at 001032, a call into the I/O page, which is outside the file,
+    // and a branch to itself. The subroutine jumps through that word. The last
+    // byte is half a word.
+    let image = [
+        0xf7, 9, 0x10, 0, 0xc1, 0x15, 5, 0, 0x41, 0x7e, 0xc0, 0x17, 0x1a, 2, 0xdf, 9, 0, 0xe0,
+        0xff, 1, 0, 0x0a, 0x7f, 0, 0, 0, 0x14, 2, 0x87,
+    ];
+    for (width, height) in [(80, 25), (100, 35)] {
+        // Without the plugin the picker has no PDP-11.
+        let mut plain = ui(&image);
+        control(&mut plain, KeyCode::Char('a'));
+        let picker = screen(&mut plain, width, height);
+        assert!(picker.contains("x86"), "{picker}");
+        assert!(!picker.contains("pdp11"), "{picker}");
+
+        let mut ui = with_decoder(&image, "plugins/pdp11/pdp11.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        let picker = screen(&mut ui, width, height);
+        assert!(picker.contains("pdp11.pdp "), "{picker}");
+        assert!(picker.contains("pdp11.pdphex"), "{picker}");
+        // F4 takes the address in hexadecimal: 200h is 001000.
+        key(&mut ui, KeyCode::Char('7'));
+        key(&mut ui, KeyCode::F(4));
+        for digit in "200".chars() {
+            key(&mut ui, KeyCode::Char(digit));
+        }
+        key(&mut ui, KeyCode::Enter);
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        let code = screen(&mut ui, width, height);
+        for row in [
+            " JSR         PC,001024 --↓1",
+            " MOV         #5,R1",
+            "2SOB         R1,001010 --↑2",
+            " MOV         @#001032,R0 --↓3",
+            // The file has no byte in the I/O page, so the call has no key.
+            " JSR         PC,@#160000",
+            "4BR          001022 --↑4",
+            "1CLR         R0",
+            // The jump through the word at 001032 opens the word, and the
+            // word has two keys.
+            " JMP         @001032 --↓5*",
+            "*BNE         001104",
+            " #TRUNC",
+        ] {
+            let mut rows = code.lines().map(str::trim_end);
+            assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
+        }
+        // The call, the loop and the branch go to code.
+        for (label, target) in [('1', 0x14), ('2', 8), ('4', 0x12)] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), target, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+        // The keys of a data address and of a pointer open the word in Hex.
+        for label in ['3', '5'] {
+            key(&mut ui, KeyCode::Char(label));
+            assert_eq!(ui.editor.cursor().get(), 0x1a, "{label}");
+            assert_eq!(ui.editor.mode(), ViewMode::Hex);
+            key(&mut ui, KeyCode::Backspace);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            assert_eq!(ui.editor.cursor().get(), 0);
+        }
+        // The other decoder of the plugin writes hexadecimal numbers.
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('8'));
+        key(&mut ui, KeyCode::Enter);
+        let code = screen(&mut ui, width, height);
+        for row in [
+            "JSR         PC,0x0214",
+            "MOV         #0x0005,R1",
+            "SOB         R1,0x0208",
+            "MOV         @#0x021A,R0",
+            "JSR         PC,@#0xE000",
+        ] {
+            assert!(code.contains(row), "{row}: {code}");
+        }
+    }
+}
+
+#[test]
 fn superh_code_shows_its_rows_and_follows_calls_and_branches() {
     use isa_images as images;
 

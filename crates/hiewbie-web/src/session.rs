@@ -7295,6 +7295,43 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_a_raw_pdp11_image_with_the_plugin() {
+        const PDP11: &[u8] = include_bytes!("../../../plugins/pdp11/pdp11.hxe");
+        // 001000: a call of 001014, a branch to itself and a return.
+        let image = vec![0xf7, 9, 8, 0, 0xff, 1, 0x87, 0];
+        let mut session = Session::new(MemorySource::new(image));
+        let architecture = |name: &str| {
+            format!(
+                r#"{{"action":"named","id":"analysis.set-architecture","arguments":{{"mode":"{name}"}}}}"#
+            )
+        };
+        request(&mut session, &architecture("pdp11.pdp"));
+        assert!(session.frame().request_failed);
+        session.register_extension(PDP11);
+        for (name, expected) in [
+            ("pdp11.pdp", ["JSR PC,001014", "BR 001004", "RTS PC"]),
+            ("pdp11.pdphex", ["JSR PC,0x020C", "BR 0x0204", "RTS PC"]),
+        ] {
+            for command in [
+                r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0x200"}}"#,
+                &architecture(name),
+                r#"{"action":"mode","mode":"decode"}"#,
+            ] {
+                request(&mut session, command);
+                let frame = session.frame();
+                assert!(!frame.request_failed, "{command}: {}", frame.status);
+            }
+            let text = decode_rows(&session.frame());
+            for expected in expected {
+                assert!(
+                    text.iter().any(|line| line.contains(expected)),
+                    "{expected}: {text:#?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn browser_decodes_and_follows_msp430_code_with_the_plugin() {
         const MSP430: &[u8] = include_bytes!("../../../plugins/msp430/msp430.hxe");
         // C000h: a call of the function, a `CALLA` of the MSP430X, a jump to
