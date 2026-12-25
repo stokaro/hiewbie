@@ -13549,6 +13549,52 @@ mod tests {
     }
 
     #[test]
+    fn browser_keeps_the_stored_bytes_of_an_unchanged_assembler_text() {
+        for (mode, original) in [
+            ("x86-64", &[0x66, 0x83, 0xc0, 0xf0, 0xc3][..]),
+            ("x86-64", &[0xf2, 0xe8, 0, 1, 0, 0, 0x48, 0x89, 0xc3, 0xc3]),
+            ("x86-64", &[0x0f, 0x1f, 0x44, 0, 0, 0xc3]),
+            ("x86-64", &[0xf3, 0x0f, 0x1e, 0xfa, 0xc3]),
+            ("aarch64", &[0x20, 0x30, 0x02, 0x8b]),
+            ("x86-64", &[0x48, 0x83, 0xe4, 0xf0, 0xc3, 0x90, 0x90]),
+            ("x86-32", &[0xcc, 0x55, 0x8b, 0xec]),
+            ("x86-32", &[0x6a, 0xf0, 0xe8, 0, 0, 0, 0]),
+        ] {
+            let mut session = Session::new(MemorySource::new(original.to_vec()));
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            let architecture = serde_json::json!({
+                "action": "named",
+                "id": "analysis.set-architecture",
+                "arguments": {"mode": mode},
+            });
+            request(&mut session, &architecture.to_string());
+            request(&mut session, r#"{"action":"begin"}"#);
+            request(&mut session, r#"{"action":"assembly_seed","ticket":1}"#);
+            let source = session.frame().assembly_seed.unwrap().source;
+            let review = serde_json::json!({
+                "action": "assembly_review",
+                "ticket": 2,
+                "input": source,
+                "candidate": 0,
+                "pad": false,
+            });
+            request(&mut session, &review.to_string());
+            let review = session.frame().assembly_review.unwrap();
+            assert_eq!(review.following, 0, "{source}");
+            request(&mut session, r#"{"action":"assembly_apply","ticket":2}"#);
+            assert!(!session.frame().dirty, "{source}");
+            let mut bytes = vec![0; original.len()];
+            session
+                .editor
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut bytes)
+                .unwrap();
+            assert_eq!(bytes, original, "{source}");
+            assert_ne!(session.editor.cursor(), FileOffset::new(0), "{source}");
+        }
+    }
+
+    #[test]
     fn browser_reviews_exact_bytes_before_one_confirmed_overwrite() {
         let original = [0xeb, 0x03, 0xcc, 0xc3, 0x90, 0xc3];
         let mut session = Session::new(MemorySource::new(original.to_vec()));

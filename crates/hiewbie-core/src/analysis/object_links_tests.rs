@@ -11,7 +11,10 @@ use crate::instructions::DecodeMode;
 use crate::object_images::{
     FIRST_SECTION, Object, Relocation, Section, Symbol, elf_object, linked_object,
 };
-use crate::{Command, Document, Editor, FileOffset, MemorySource, ReferenceListProgress, ViewMode};
+use crate::{
+    AssemblyPadding, AssemblySpan, Command, Document, Editor, FileOffset, MemorySource,
+    ReferenceListProgress, ViewMode,
+};
 
 #[path = "../../../../tests/fixtures/isa_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
@@ -746,4 +749,282 @@ fn a_damaged_coff_table_marks_the_branches() {
         .dispatch(Command::Goto(FileOffset::new(start + 6)))
         .unwrap();
     assert_eq!(branches(&mut editor, 1), [Key(1, start)]);
+}
+
+/// Type `source` at `at` and return the first encoding or the reason of the
+/// refusal. The bytes that are written lead where the text says.
+fn typed(editor: &mut Editor<MemorySource>, at: u64, source: &str) -> Result<Vec<u8>, String> {
+    editor.dispatch(Command::Goto(FileOffset::new(at))).unwrap();
+    let encodings = editor
+        .assemble_patch_candidates(source)
+        .map_err(|error| error.to_string())?;
+    let patch = editor
+        .preview_assembly_patch(
+            source,
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Nop,
+        )
+        .map_err(|error| error.to_string())?;
+    assert_eq!(&patch.replacement()[..encodings[0].len()], encodings[0]);
+    Ok(encodings[0].clone())
+}
+
+/// The text that the assembler field shows at `at`.
+fn field(editor: &mut Editor<MemorySource>, at: u64) -> String {
+    editor.dispatch(Command::Goto(FileOffset::new(at))).unwrap();
+    editor.assembly_site().unwrap().1.text
+}
+
+#[test]
+fn an_object_file_takes_typed_instructions() {
+    let x86 = [0x90, 0x31, 0xc0, 0xc3];
+    let a64 = words(&[0xd503_201f, 0xd65f_03c0]);
+    let arm = words(&[0xe1a0_0000, 0xe12f_ff1e]);
+    let ret = 0xd65f_03c0_u32.to_le_bytes();
+    let nop = 0xd503_201f_u32.to_le_bytes();
+    let arm_nop = 0xe320_f000_u32.to_le_bytes();
+    // The code starts at an odd file offset. A linker aligns the section.
+    let coff = |machine, code: &[u8]| {
+        let data = CoffSection {
+            flags: crate::coff_objects::DATA,
+            ..code_section(b".data", b"x", &[])
+        };
+        let image = coff_object(
+            machine,
+            false,
+            &[data, code_section(b".text", code, &[])],
+            &[],
+        );
+        (image, first_section(false, 2) + 1)
+    };
+    let elf = |machine, wide, code: &[u8]| {
+        let image = elf_object(object(machine, wide), &[section(".text", code)]);
+        (image, FIRST_SECTION)
+    };
+    for ((image, start), source, expected) in [
+        (coff(0x8664, &x86), "nop", &[0x90][..]),
+        (coff(0x14c, &x86), "xor ecx,ecx", &[0x31, 0xc9]),
+        (coff(0xaa64, &a64), "ret", &ret),
+        (coff(0x1c0, &arm), "nop", &arm_nop),
+        (elf(62, true, &x86), "nop", &[0x90]),
+        (elf(3, false, &x86), "nop", &[0x90]),
+        (elf(183, true, &a64), "nop", &nop),
+        (elf(40, false, &arm), "nop", &arm_nop),
+    ] {
+        let mut editor = open(image, start);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let at = start + if source.contains("ecx") { 1 } else { 0 };
+        let text = field(&mut editor, at);
+        assert!(!text.is_empty());
+        assert_eq!(typed(&mut editor, at, source).unwrap(), expected);
+        let patch = editor
+            .preview_assembly_patch(
+                source,
+                0,
+                AssemblySpan::CurrentInstruction,
+                AssemblyPadding::Preserve,
+            )
+            .unwrap();
+        editor.apply_assembly_patch(&patch).unwrap();
+        assert_eq!(editor.cursor().get(), at + expected.len() as u64);
+        editor.dispatch(Command::Undo).unwrap();
+        assert!(!editor.document().is_dirty());
+    }
+    // An instruction of four bytes does not start between two others.
+    let (image, start) = coff(0xaa64, &a64);
+    let mut editor = open(image, start);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    assert_eq!(
+        typed(&mut editor, start + 2, "nop"),
+        Err("AArch64 instruction addresses must be four-byte aligned".to_owned())
+    );
+}
+
+#[test]
+fn a_typed_branch_leads_to_the_typed_address_after_linking() {
+    let second = FIRST_SECTION + 27;
+    // Without addends in the table the bytes of the branch hold them.
+    for wide in [true, false] {
+        let mut editor = open(x86_object(wide, false), FIRST_SECTION);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let at = FIRST_SECTION + 6;
+        // The stored branch leads to the start of the second section, and one
+        // byte further with one more in the field.
+        assert_eq!(
+            typed(&mut editor, at, &format!("call {:X}", second + 1)),
+            Ok(vec![0xe8, 0xfd, 0xff, 0xff, 0xff])
+        );
+        assert_eq!(
+            typed(&mut editor, at, &format!("jmp {second:X}")),
+            Ok(vec![0xe9, 0xfc, 0xff, 0xff, 0xff])
+        );
+        // The unchanged text keeps the bytes.
+        let text = field(&mut editor, FIRST_SECTION + 1);
+        assert_eq!(
+            typed(&mut editor, FIRST_SECTION + 1, &text),
+            Ok(vec![0xe8, 0xfc, 0xff, 0xff, 0xff])
+        );
+        // A branch to another file can become a jump there, but no other.
+        let jump = text.replace("call", "jmp");
+        assert_eq!(
+            typed(&mut editor, FIRST_SECTION + 1, &jump),
+            Ok(vec![0xe9, 0xfc, 0xff, 0xff, 0xff])
+        );
+        assert_eq!(
+            typed(&mut editor, FIRST_SECTION + 1, &format!("call {second:X}")),
+            Err("The linker sets the target of this branch: print\\x01f".to_owned())
+        );
+        // The relocation changes four bytes and would damage these.
+        assert_eq!(
+            typed(&mut editor, FIRST_SECTION + 1, &format!("jnz {second:X}")),
+            Err("A relocation of the object file changes this branch".to_owned())
+        );
+        // Nothing changes the short form. The long one covers the next field.
+        assert_eq!(
+            typed(
+                &mut editor,
+                FIRST_SECTION,
+                &format!("jmps {FIRST_SECTION:X}")
+            ),
+            Ok(vec![0xeb, 0xfe])
+        );
+    }
+    // The table holds the whole distance, so the bytes cannot change it.
+    let mut editor = open(x86_object(true, true), FIRST_SECTION);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    assert_eq!(
+        typed(
+            &mut editor,
+            FIRST_SECTION + 6,
+            &format!("call {:X}", second + 1)
+        ),
+        Err("A relocation of the object file changes this branch".to_owned())
+    );
+    assert_eq!(
+        typed(&mut editor, FIRST_SECTION + 6, &format!("jmp {second:X}")),
+        Ok(vec![0xe9, 0, 0, 0, 0])
+    );
+}
+
+#[test]
+fn a_typed_branch_in_a_coff_or_macho_object_keeps_its_relocation() {
+    // call External, call Start, ret
+    let x86 = [
+        0xe8, 0, 0, 0, 0, 0xe8, 5, 0, 0, 0, 0xc3, 0x90, 0x90, 0x90, 0x90, 0xc3,
+    ];
+    let a64 = words(&[
+        0x9400_0000,
+        0x9400_0003,
+        0xd65f_03c0,
+        0xd503_201f,
+        0xd65f_03c0,
+    ]);
+    let jump = [0xe9, 0, 0, 0, 0];
+    let a64_jump = 0x1400_0000_u32.to_le_bytes();
+    let word = |word: u32| word.to_le_bytes().to_vec();
+    for (machine, code, sites, second, call, near, far) in [
+        (
+            0x8664,
+            &x86[..],
+            [(1, 2, 4), (6, 0, 4)],
+            (&jump[..], 4),
+            5,
+            vec![0xe8, 0x0a, 0, 0, 0],
+            vec![0xe9, 0, 0, 0, 0],
+        ),
+        (
+            0x14c,
+            &x86,
+            [(1, 2, 0x14), (6, 0, 0x14)],
+            (&jump, 0x14),
+            5,
+            vec![0xe8, 0x0a, 0, 0, 0],
+            vec![0xe9, 0, 0, 0, 0],
+        ),
+        (
+            0xaa64,
+            &a64,
+            [(0, 2, 3), (4, 0, 3)],
+            (&a64_jump, 3),
+            4,
+            word(0x9400_0002),
+            word(0x1400_0000),
+        ),
+    ] {
+        let (image, start) = coff_links(machine, false, code, &sites, second);
+        let mut editor = open(image, start);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let at = start + call;
+        let target = start + if machine == 0xaa64 { 8 } else { 10 };
+        let (call, jump) = if machine == 0xaa64 {
+            ("bl", "b")
+        } else {
+            ("call", "jmp")
+        };
+        assert_eq!(
+            typed(&mut editor, at, &format!("{call} {target:X}")),
+            Ok(near),
+            "{machine:X}"
+        );
+        assert_eq!(
+            typed(&mut editor, at, &format!("{jump} {start:X}")),
+            Ok(far),
+            "{machine:X}"
+        );
+        let refused = typed(&mut editor, start, &format!("{jump} {target:X}"));
+        assert_eq!(
+            refused,
+            Err("The linker sets the target of this branch: External\\x01name".to_owned()),
+            "{machine:X}"
+        );
+    }
+}
+
+#[test]
+fn a_typed_branch_in_a_macho_object_uses_its_addresses() {
+    let branch = |index: u32| 0x2d00_0000 | index;
+    let symbols: [(&[u8], u8, u8, u64); 2] = [(b"_print", 0x01, 0, 0), (b"_other", 0x0f, 2, 12)];
+    let start = 32 + 72 + 2 * 80 + 24;
+    // nop; call _print; call _other; ret
+    let x86 = [0x90, 0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xc3];
+    let image = macho::macho_object(
+        0x0100_0007,
+        [&x86, &[0xc3]],
+        [&[[7, branch(1)], [2, branch(0)]], &[]],
+        &symbols,
+    );
+    let mut editor = open(image, start);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    // The linker adds the address of the symbol to the bytes: C - B.
+    assert_eq!(
+        typed(&mut editor, start + 6, "call .0"),
+        Ok(vec![0xe8, 0xf4, 0xff, 0xff, 0xff])
+    );
+    assert_eq!(
+        typed(&mut editor, start + 6, "jmp .C"),
+        Ok(vec![0xe9, 0, 0, 0, 0])
+    );
+    assert_eq!(
+        typed(&mut editor, start + 1, "call .C"),
+        Err("The linker sets the target of this branch: _print".to_owned())
+    );
+    // bl _print; bl _other; ret. The bytes of these have no part in the target.
+    let arm = words(&[0x9400_0000, 0x9400_0000, 0xd65f_03c0]);
+    let image = macho::macho_object(
+        0x0100_000c,
+        [&arm, &words(&[0xd65f_03c0])],
+        [&[[4, branch(1)], [0, branch(0)]], &[]],
+        &symbols,
+    );
+    let mut editor = open(image, start);
+    editor.dispatch(Command::BeginEdit).unwrap();
+    assert_eq!(
+        typed(&mut editor, start + 4, "b .C"),
+        Ok(0x1400_0000_u32.to_le_bytes().to_vec())
+    );
+    assert_eq!(
+        typed(&mut editor, start + 4, "bl .8"),
+        Err("A relocation of the object file changes this branch".to_owned())
+    );
 }

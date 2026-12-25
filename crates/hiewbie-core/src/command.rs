@@ -167,6 +167,7 @@ mod header_field_edit;
 mod hex_word;
 mod image_lines;
 mod integer_edit;
+mod object_branch;
 mod pe_checksum;
 mod pe_edit;
 mod pointer_names;
@@ -2444,6 +2445,8 @@ impl<S: ByteSource> Editor<S> {
         let mut preview = Vec::new();
         for (part, branch) in parts {
             let source = part.source.trim();
+            assembly::check_alignment(mode, address, self.analysis.code_origin(address))
+                .map_err(Error::Assembly)?;
             let mut resolve = |name: &str| self.resolve_assembly_symbol(name);
             let encoding = if let Some(template) = branch {
                 assembly::SelectedInstructionEncoding::bind_x86_branch(
@@ -2542,6 +2545,22 @@ impl<S: ByteSource> Editor<S> {
 
     fn instruction_search_mappings(&self) -> Vec<InstructionSearchMapping> {
         let document_len = self.document.len();
+        if self.analysis.shows_object_file() {
+            return self
+                .analysis
+                .object_code()
+                .map(|file| InstructionSearchMapping {
+                    file: FileRange {
+                        offset: FileOffset::new(file.start),
+                        len: file.end.min(document_len).saturating_sub(file.start),
+                    },
+                    address: VirtualAddress::new(file.start),
+                    executable: true,
+                    origin: file.start,
+                })
+                .filter(|mapping| mapping.file.len != 0)
+                .collect();
+        }
         self.executable()
             .into_iter()
             .flat_map(|image| &image.regions)
@@ -2555,6 +2574,7 @@ impl<S: ByteSource> Editor<S> {
                     },
                     address: region.address,
                     executable: region.executable,
+                    origin: 0,
                 })
             })
             .collect()
@@ -2566,7 +2586,11 @@ impl<S: ByteSource> Editor<S> {
         align_template: bool,
         mappings: &[InstructionSearchMapping],
     ) -> Result<VirtualAddress, Error> {
-        let address = if let Some(image) = self.executable() {
+        let address = if self.analysis.shows_object_file() {
+            // Another section of the object has no code to search.
+            let cursor = VirtualAddress::new(self.cursor.get());
+            Some(cursor).filter(|cursor| self.analysis.code_origin(*cursor) != 0)
+        } else if let Some(image) = self.executable() {
             image.unique_file_to_va(self.cursor).ok()
         } else {
             Some(self.analysis.address_at(self.cursor)?.0)
@@ -2576,8 +2600,10 @@ impl<S: ByteSource> Editor<S> {
         {
             // A reverse scan may start at the last byte of an instruction. Align
             // the assembly template without changing that physical scan origin.
+            let origin = self.analysis.code_origin(address);
+            let distance = address.get().wrapping_sub(origin) % mode.alignment() as u64;
             return Ok(if align_template {
-                VirtualAddress::new(address.get() & !(mode.alignment() as u64 - 1))
+                VirtualAddress::new(address.get() - distance)
             } else {
                 address
             });
@@ -2601,15 +2627,18 @@ impl<S: ByteSource> Editor<S> {
             AssemblyPurpose::XorPattern => self.xor_assembly_mode(),
         }
         .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
-        let (address, mapped) = self.analysis.address_at(offset)?;
-        let raw_pattern = context.raw && !matches!(purpose, AssemblyPurpose::Instruction);
-        if !mapped || (offset.get() >= self.document.len() && !raw_pattern) {
-            return Err(analysis_error(
-                "Current offset has no file-backed instruction address",
-            ));
-        }
+        let instruction = matches!(purpose, AssemblyPurpose::Instruction);
+        let raw_pattern = context.raw && !instruction;
+        let address = self
+            .analysis
+            .assembly_address(offset)?
+            .filter(|_| offset.get() < self.document.len() || raw_pattern)
+            .ok_or_else(|| {
+                analysis_error("Current offset has no file-backed instruction address")
+            })?;
         // Object sections can share a virtual range while owning distinct file bytes.
         if self.analysis.executable.is_some()
+            && !self.analysis.shows_object_file()
             && self.analysis.operand_offset(address, self.document.len())? != offset
         {
             return Err(analysis_error(
@@ -2624,7 +2653,7 @@ impl<S: ByteSource> Editor<S> {
             };
             return self.assemble_contributed(source, name, site);
         }
-        let it = if mode == DecodeMode::Thumb && matches!(purpose, AssemblyPurpose::Instruction) {
+        let it = if mode == DecodeMode::Thumb && instruction {
             self.analysis.thumb_it_before(&mut self.document, offset)?
         } else {
             None
@@ -2634,7 +2663,12 @@ impl<S: ByteSource> Editor<S> {
             offset,
             address,
         };
-        self.assemble_source(source, mode, address, it, Some(site))
+        let encodings = self.assemble_source(source, mode, address, it, Some(site))?;
+        if instruction {
+            self.linked_encodings(mode, (offset, address), encodings)
+        } else {
+            Ok(encodings)
+        }
     }
 
     /// Give one instruction to the assembler of a plugin, which resolves no
@@ -2680,6 +2714,9 @@ impl<S: ByteSource> Editor<S> {
                 .analysis
                 .assemble_contributed(name, site.address, source, Some(destination))
                 .map_err(refused)?;
+            if let AssemblyReply::Candidates(candidates) = &mut reply {
+                self.keep_unlinked(site.offset, candidates)?;
+            }
         }
         match reply {
             AssemblyReply::Candidates(candidates) => Ok(candidates),
@@ -2702,6 +2739,8 @@ impl<S: ByteSource> Editor<S> {
         site: Option<FieldSite>,
     ) -> Result<Vec<Vec<u8>>, Error> {
         let context = self.decode_context();
+        assembly::check_alignment(mode, address, self.analysis.code_origin(address))
+            .map_err(Error::Assembly)?;
         let mut resolve = RowNumbers {
             editor: self,
             mode,
@@ -2739,14 +2778,15 @@ impl<S: ByteSource> Editor<S> {
                 | SymbolTarget::StateFile { offset, .. }
                 | SymbolTarget::ArmFile(offset)
                 | SymbolTarget::ThumbFile(offset) => {
-                    let (address, true) = self.analysis.address_at(offset).ok()? else {
+                    let Some(address) = self.analysis.assembly_address(offset).ok()? else {
                         continue;
                     };
-                    if self
-                        .analysis
-                        .operand_offset(address, self.document.len())
-                        .ok()
-                        != Some(offset)
+                    if !self.analysis.shows_object_file()
+                        && self
+                            .analysis
+                            .operand_offset(address, self.document.len())
+                            .ok()
+                            != Some(offset)
                     {
                         return None;
                     }
@@ -4038,12 +4078,7 @@ impl<S: ByteSource> Editor<S> {
             Command::ReplayAssembly(patch) => self.replay_assembly_patch(patch)?,
             Command::NopInstruction => {
                 self.check_nop_block()?;
-                let patch = self.preview_assembly_patch(
-                    self.nop_source(),
-                    0,
-                    AssemblySpan::CurrentInstruction,
-                    AssemblyPadding::Nop,
-                )?;
+                let patch = self.preview_nop_patch()?;
                 let cursor = self.cursor;
                 self.apply_assembly_patch(&patch)?;
                 // HIEW 8.63 leaves the cursor on the NOPs it wrote.

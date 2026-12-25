@@ -620,6 +620,59 @@ fn a_plain_destination_in_an_elf_file_is_a_file_offset_of_the_rows() {
     assert_eq!(bytes(&mut app)[at..at + 4], [0x0c, 0x94, 0x03, 0x00]);
 }
 
+/// The plugin does not know the relocations of an object file, so a typed
+/// destination over one would be lost after linking.
+#[test]
+fn a_destination_over_a_relocation_of_an_object_file_is_refused() {
+    let object = objects::Object {
+        machine: 83,
+        wide: false,
+        big: false,
+        flags: 5,
+    };
+    let image = objects::elf_object(
+        object,
+        &[objects::Section {
+            name: ".text",
+            code: &[0x00, 0xc0, 0x00, 0xc0, 0x00, 0x00],
+            relocated: &[0],
+        }],
+    );
+    let start = objects::FIRST_SECTION;
+    let mut app = ui(&image);
+    choose_avr(&mut app);
+    goto(&mut app, start);
+    assembler(&mut app);
+    // The unchanged text keeps the bytes.
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(bytes(&mut app), image);
+
+    goto(&mut app, start);
+    key(&mut app, KeyCode::F(2));
+    source(&mut app, "rjmp 44");
+    key(&mut app, KeyCode::Enter);
+    let refused = screen(&mut app, 100, 35);
+    assert!(
+        refused.contains("A relocation of the object file"),
+        "{refused}"
+    );
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(bytes(&mut app), image);
+
+    // The next jump has no relocation.
+    goto(&mut app, start + 2);
+    key(&mut app, KeyCode::F(2));
+    source(&mut app, "rjmp 40");
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Esc);
+    let mut expected = image;
+    let at = start as usize + 2;
+    expected[at..at + 2].copy_from_slice(&[0xfe, 0xcf]);
+    assert_eq!(bytes(&mut app), expected);
+}
+
 /// With a raw base the rows show file offsets in Edit, as for x86.
 #[test]
 fn a_plain_destination_of_a_raw_image_with_a_base_is_a_file_offset() {

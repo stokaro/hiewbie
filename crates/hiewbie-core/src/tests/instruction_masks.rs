@@ -487,6 +487,7 @@ fn h19_mask_sequences_require_unique_address_and_file_backing_without_data() {
         },
         address: VirtualAddress::new(address),
         executable: true,
+        origin: 0,
     };
     let scan = |mappings, data| {
         let mut document = memory(&[0x90, 0xc2, 3, 0]);

@@ -4,7 +4,8 @@ The portable [assembly API](../crates/hiewbie-core/src/assembly.rs) takes a
 source line, instruction mode, instruction byte order, actual instruction
 address, and symbol resolver. For AArch64 it returns a single candidate of
 four bytes in little-endian A64 instruction order. The address must be a
-multiple of four. An explicit big-endian instruction profile is unsupported.
+multiple of four. In an object file the distance from the start of the section
+must be one. An explicit big-endian instruction profile is unsupported.
 An ELF image may store its headers and data in either byte order.
 See section B2.9.2 of the [Arm Architecture Reference Manual](https://developer.arm.com/documentation/ddi0487/latest).
 

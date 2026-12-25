@@ -248,7 +248,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             branch_indicators: !self.editing,
             resolve_pc_relative: self.settings.symbolic,
             extension_targets: self.editor.wide_contributed_addresses(self.context.mode),
-            external_name: row.external_branch.is_some() && names.branch.is_some(),
+            external_name: row.external_text().is_some() && names.branch.is_some(),
         };
         let mut parts = instruction_parts(
             row,

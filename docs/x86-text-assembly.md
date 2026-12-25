@@ -125,15 +125,23 @@ The Decode listing retains its HIEW-compatible display.
 
 The assembler field starts with the text of the row in HIEW's spelling, such as
 `jmps         000000005` or `mov          eax,[rip][-4]`. It accepts that text
-for every decoded instruction. When the text is unchanged and the encoder
-builds other bytes, the stored bytes are the last entry of the encoding
-chooser (F4 in the terminal, **Preview** in the browser). This also covers
-forms that the encoder does not know. `xlat`, `fwait` and the register names
+for every decoded instruction. While the text is unchanged, the stored bytes
+are the first entry of the encoding chooser (F4 in the terminal, **Preview** in
+the browser), so Enter keeps them ([H20-06](ux-deviations.md#h20-06)). The
+other encodings follow. This also covers forms that the encoder does not know
+and prefixes that the text does not name. `xlat`, `fwait` and the register names
 `r8b` to `r15b` are read as `xlatb`, `wait` and `r8l` to `r15l`.
 
-A stored `VEX.L=1` bit on a decoded length-ignored form is one example.
-The default choice, newly entered assembly, and instruction-search candidates
-continue to use the ordinary encoder. Intel advises using `VEX.L=0` for newly
+A byte that the processor extends with its sign has a sign in the field:
+`and rsp,-010` for `48 83 E4 F0`, where the row has `and rsp,0F0`. The
+assembler reads `0F0` as 240, so with the text of the row a change of the
+register would also change the constant ([H20-07](ux-deviations.md#h20-07)).
+The two-operand `imul edx,064` means `imul edx,edx,064`, and `int 3` gives `CC`
+first and `CD 03` after it.
+
+A stored `VEX.L=1` bit on a decoded length-ignored form is one example of an
+encoding that only the unchanged text offers. Newly entered assembly and
+instruction-search candidates use the ordinary encoder. Intel advises using `VEX.L=0` for newly
 assembled VADDSS because `VEX.L=1` can behave differently across processors.
 [Intel VADDSS encoding guidance](https://cdrdv2-public.intel.com/843847/253666-sdm-vol-2a-dec-24.pdf#page=144)
 

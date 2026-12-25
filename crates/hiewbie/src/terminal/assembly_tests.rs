@@ -830,3 +830,35 @@ fn assembler_names_the_version_that_an_arm_instruction_needs() {
     key(&mut ui, KeyCode::Enter);
     assert_eq!(bytes(&mut ui), [4, 0, 0x1f, 0xe5, 0, 0, 0xa0, 0xe1]);
 }
+
+#[test]
+fn assembler_keeps_the_stored_bytes_of_an_unchanged_text() {
+    // These instructions have another encoding that the assembler finds first.
+    for (mode, bytes, length) in [
+        (DecodeMode::X86_64, "66 83 C0 F0 C3", 4),
+        (DecodeMode::X86_64, "F2 E8 00 01 00 00 48 89 C3 C3", 6),
+        (DecodeMode::X86_64, "0F 1F 44 00 00 C3", 5),
+        (DecodeMode::X86_64, "F3 0F 1E FA C3", 4),
+        (DecodeMode::Aarch64, "20 30 02 8B C0 03 5F D6", 4),
+        (DecodeMode::X86_64, "48 83 E4 F0 C3 90 90", 4),
+        (DecodeMode::X86_32, "CC 55 8B EC", 1),
+        (DecodeMode::X86_32, "6A F0 E8 00 00 00 00", 2),
+    ] {
+        let original: Vec<u8> = bytes
+            .split(' ')
+            .map(|byte| u8::from_str_radix(byte, 16).unwrap())
+            .collect();
+        for confirm in [true, false] {
+            let mut ui = code_editor(&original, mode);
+            ui.confirm_longer_instruction = confirm;
+            key(&mut ui, KeyCode::F(3));
+            key(&mut ui, KeyCode::F(2));
+            key(&mut ui, KeyCode::Enter);
+            let shown = screen(&mut ui, 80, 25);
+            assert!(!shown.contains("Overwrite"), "{bytes}\n{shown}");
+            assert_eq!(ui.editor.cursor().get(), length, "{bytes}");
+            assert!(!ui.editor.document().is_dirty(), "{bytes}");
+            assert_eq!(super::bytes(&mut ui), original, "{bytes}");
+        }
+    }
+}

@@ -273,6 +273,10 @@ fn encode_form(
             AssemblyError::UnsupportedForm("Instruction family is unavailable in this mode")
         });
     }
+    if source.mnemonic == Mnemonic::Int && matches!(source.operands[..], [Operand::Number(3)]) {
+        // Decode shows the breakpoint opcode as `int 3`.
+        encodings.push(vec![0xCC]);
+    }
     encodings.sort_by(|a, b| (a.len(), a).cmp(&(b.len(), b)));
     encodings.dedup();
     Ok(encodings)
@@ -452,7 +456,7 @@ fn bind(
         Prefix::Repne if info.can_use_repne_prefix() => instruction.set_has_repne_prefix(true),
         _ => return Err(BindError::Mismatch),
     }
-    let implied = implied_x87_operands(source);
+    let implied = implied_operands(source);
     let operands = implied.as_deref().unwrap_or(&source.operands);
     if operands.is_empty() && !kinds.is_empty() {
         let address_size = info.address_size();
@@ -571,6 +575,8 @@ fn bind(
                 if memory.size.is_none() {
                     memory.size = match source.mnemonic {
                         Mnemonic::Nop => Some(if bitness == 16 { 2 } else { 4 }),
+                        // Decode names the size of the two longer forms.
+                        Mnemonic::Fisttp => Some(2),
                         // The size of the x87 state has no name in the source.
                         Mnemonic::Fldenv | Mnemonic::Fnstenv => {
                             Some(if bitness == 16 { 14 } else { 28 })
@@ -600,9 +606,15 @@ fn bind(
 }
 
 /// The operands that the manuals and Decode leave out: ST(0) of a comparison
-/// or an exchange, and both registers of an operation that pops.
-fn implied_x87_operands(source: &Source) -> Option<Vec<Operand>> {
+/// or an exchange, both registers of an operation that pops, and the source of
+/// a multiplication by a constant when it is the destination too.
+fn implied_operands(source: &Source) -> Option<Vec<Operand>> {
     use Mnemonic::{Faddp, Fcom, Fcomp, Fdivp, Fdivrp, Fmulp, Fsubp, Fsubrp, Fucom, Fucomp, Fxch};
+    if let (Mnemonic::Imul, &[target @ Operand::Register(_), factor @ Operand::Number(_)]) =
+        (source.mnemonic, source.operands.as_slice())
+    {
+        return Some(vec![target, target, factor]);
+    }
     let [first, second] = match (source.mnemonic, source.operands.as_slice()) {
         (Fcom | Fcomp | Fucom | Fucomp | Fxch, []) => [Register::ST0, Register::ST1],
         (Fcom | Fcomp | Fucom | Fucomp | Fxch, &[Operand::Register(other)]) if other.is_st() => {
@@ -839,7 +851,7 @@ fn immediate(
         .map_err(|_| BindError::Mismatch)
 }
 
-fn fits_signed(value: i128, bits: u32) -> bool {
+pub(super) fn fits_signed(value: i128, bits: u32) -> bool {
     let sign = 1_i128 << (bits - 1);
     (-sign..sign).contains(&value)
 }
