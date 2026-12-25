@@ -2241,7 +2241,8 @@ and `code_of_a_pic18_steps_two_word_instructions_as_one` check it at 80×25 and
 
 ## DEC-26
 
-**Pending** for [#991](https://github.com/stokaro/hiewbie/issues/991). Load the
+**Approved by the owner on 2026-12-25** for [#991](https://github.com/stokaro/hiewbie/issues/991),
+from the views of Code with and without the plugin. Load the
 [`msp430` plugin](../plugins/msp430/README.md), open a raw file with code of an
 MSP430, press Ctrl+A in Hex, move to `msp430.msp430`, select the processor with C
 and the address of the first byte with F4, and press Enter twice. An ELF file of
