@@ -97,7 +97,7 @@ use hiewbie_core::instructions::{
 };
 use hiewbie_core::{FileOffset, LiteralReplacement, MAX_EDIT_BYTES};
 use wasmi::{
-    Caller, Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
+    Caller, Config, EnforcedLimits, Engine, Instance, Linker, Memory, Module, Store,
     StoreLimitsBuilder, TrapCode, TypedFunc, TypedResumableCall, TypedResumableCallHostTrap,
     TypedResumableCallOutOfFuel, Val, ValType,
 };
@@ -107,6 +107,7 @@ mod assembler;
 mod decoder;
 mod format_view;
 mod host;
+mod limits;
 mod network;
 mod pixels;
 mod probe;
@@ -1079,7 +1080,7 @@ impl Exchange {
 
 /// Store data: the guest's limits and what its imports return.
 struct Host {
-    limits: StoreLimits,
+    limits: limits::GrowthLimits,
     document: DocumentInfo,
     view: ViewSize,
     context: ContextSnapshot,
@@ -1704,7 +1705,7 @@ impl Plugin {
         let mut store = Store::new(
             &self.engine,
             Host {
-                limits,
+                limits: limits::GrowthLimits(limits),
                 document,
                 view: ViewSize::default(),
                 context: ContextSnapshot {

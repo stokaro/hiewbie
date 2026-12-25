@@ -2,6 +2,7 @@
 //! users, and the escaping of written values. A dependency would add its own
 //! notices to a package of one file.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
@@ -9,21 +10,25 @@ const MAX_DEPTH: usize = 16;
 /// Values of one document. A list of single digits would otherwise need
 /// sixteen times the memory of its text, more than a plugin has.
 const MAX_VALUES: usize = 65_536;
+/// Fields of an object among which a search in order is faster than a set.
+const FEW_FIELDS: usize = 16;
 
+/// A value of a document. Text without an escape is a part of the document,
+/// because a plugin pays for each small allocation.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Value {
+pub enum Value<'a> {
     Null,
     Bool(bool),
     /// A number without a sign, a fraction or an exponent.
     Integer(u64),
     /// Any other number. No profile takes one.
     Number,
-    Text(String),
-    List(Vec<Value>),
-    Object(Vec<(String, Value)>),
+    Text(Cow<'a, str>),
+    List(Vec<Self>),
+    Object(Vec<(Cow<'a, str>, Self)>),
 }
 
-impl Value {
+impl Value<'_> {
     /// What the value is, for a message.
     #[must_use]
     pub const fn kind(&self) -> &'static str {
@@ -43,7 +48,7 @@ impl Value {
 /// # Errors
 ///
 /// What is wrong and in which line.
-pub fn parse(bytes: &[u8]) -> Result<Value, String> {
+pub fn parse(bytes: &[u8]) -> Result<Value<'_>, String> {
     let text = std::str::from_utf8(bytes).map_err(|_| "it is not UTF-8".to_owned())?;
     let mut reader = Reader {
         text,
@@ -64,7 +69,7 @@ struct Reader<'a> {
     values: usize,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
     fn fail(&self, what: &str) -> String {
         let line = self.text[..self.at].matches('\n').count() + 1;
         format!("{what} at line {line}")
@@ -87,7 +92,7 @@ impl Reader<'_> {
         found
     }
 
-    fn value(&mut self, depth: usize) -> Result<Value, String> {
+    fn value(&mut self, depth: usize) -> Result<Value<'a>, String> {
         if depth > MAX_DEPTH {
             return Err(self.fail("too many nested values"));
         }
@@ -123,7 +128,7 @@ impl Reader<'_> {
         }
     }
 
-    fn list(&mut self, depth: usize) -> Result<Value, String> {
+    fn list(&mut self, depth: usize) -> Result<Value<'a>, String> {
         let mut items = Vec::new();
         if self.take(b']') {
             return Ok(Value::List(items));
@@ -139,8 +144,8 @@ impl Reader<'_> {
         }
     }
 
-    fn object(&mut self, depth: usize) -> Result<Value, String> {
-        let mut fields: Vec<(String, Value)> = Vec::new();
+    fn object(&mut self, depth: usize) -> Result<Value<'a>, String> {
+        let mut fields: Vec<(Cow<'a, str>, Value<'a>)> = Vec::new();
         let mut names = BTreeSet::new();
         if self.take(b'}') {
             return Ok(Value::Object(fields));
@@ -148,7 +153,17 @@ impl Reader<'_> {
         loop {
             self.space();
             let name = self.string()?;
-            if !names.insert(name.clone()) {
+            // Most objects have a few fields, and a set costs more than the
+            // comparisons.
+            let known = if fields.len() < FEW_FIELDS {
+                fields.iter().any(|(known, _)| *known == name)
+            } else {
+                if names.is_empty() {
+                    names.extend(fields.iter().map(|(known, _)| known.clone()));
+                }
+                !names.insert(name.clone())
+            };
+            if known {
                 return Err(self.fail(&format!("the field {} appears twice", quoted(&name))));
             }
             if !self.take(b':') {
@@ -172,7 +187,7 @@ impl Reader<'_> {
         self.at - start
     }
 
-    fn number(&mut self) -> Result<Value, String> {
+    fn number(&mut self) -> Result<Value<'a>, String> {
         let start = self.at;
         let negative = self.peek() == Some(b'-');
         self.at += usize::from(negative);
@@ -206,22 +221,30 @@ impl Reader<'_> {
         })
     }
 
-    fn string(&mut self) -> Result<String, String> {
+    fn string(&mut self) -> Result<Cow<'a, str>, String> {
         if self.peek() != Some(b'"') {
             return Err(self.fail("expected text in quotes"));
         }
         self.at += 1;
-        let mut value = String::new();
+        let mut value = Cow::Borrowed("");
         loop {
-            let Some(character) = self.text[self.at..].chars().next() else {
-                return Err(self.fail("text without its closing quote"));
-            };
-            self.at += character.len_utf8();
-            match character {
-                '"' => return Ok(value),
-                '\\' => value.push(self.escape()?),
-                '\0'..='\u{1f}' => return Err(self.fail("a control character in text")),
-                _ => value.push(character),
+            // The bytes of a character that has more than one are above 7Fh,
+            // so a part always ends between characters.
+            let start = self.at;
+            let part = self.text.as_bytes()[start..]
+                .iter()
+                .take_while(|byte| !matches!(byte, b'"' | b'\\' | 0..=0x1f))
+                .count();
+            self.at += part;
+            // The first part, which is most often the only one, is no copy.
+            value += &self.text[start..self.at];
+            let end = self.peek();
+            self.at += usize::from(end.is_some());
+            match end {
+                Some(b'"') => return Ok(value),
+                Some(b'\\') => value.to_mut().push(self.escape()?),
+                Some(_) => return Err(self.fail("a control character in text")),
+                None => return Err(self.fail("text without its closing quote")),
             }
         }
     }
@@ -269,13 +292,13 @@ impl Reader<'_> {
 
 /// The fields of an object. Each is taken once, and [`Fields::finish`]
 /// refuses those that nobody asked for.
-pub struct Fields {
+pub struct Fields<'a> {
     owner: String,
-    fields: Vec<(String, Value)>,
+    fields: Vec<(Cow<'a, str>, Value<'a>)>,
 }
 
-impl Fields {
-    pub fn new(value: Value, owner: &str) -> Result<Self, String> {
+impl<'a> Fields<'a> {
+    pub fn new(value: Value<'a>, owner: &str) -> Result<Self, String> {
         match value {
             Value::Object(fields) => Ok(Self {
                 owner: owner.to_owned(),
@@ -286,19 +309,19 @@ impl Fields {
     }
 
     /// A field that may be missing. `null` counts as missing.
-    pub fn optional(&mut self, name: &str) -> Option<Value> {
+    pub fn optional(&mut self, name: &str) -> Option<Value<'a>> {
         let at = self.fields.iter().position(|(known, _)| known == name)?;
         Some(self.fields.remove(at).1).filter(|value| *value != Value::Null)
     }
 
-    pub fn take(&mut self, name: &str) -> Result<Value, String> {
+    pub fn take(&mut self, name: &str) -> Result<Value<'a>, String> {
         self.optional(name)
             .ok_or_else(|| format!("{} has no {name}", self.owner))
     }
 
     pub fn text(&mut self, name: &str) -> Result<String, String> {
         match self.take(name)? {
-            Value::Text(text) => Ok(text),
+            Value::Text(text) => Ok(text.into_owned()),
             other => Err(self.wrong(name, &other, "text")),
         }
     }
@@ -308,14 +331,14 @@ impl Fields {
         number(&value).ok_or_else(|| self.wrong(name, &value, "a whole number in its range"))
     }
 
-    pub fn list(&mut self, name: &str) -> Result<Vec<Value>, String> {
+    pub fn list(&mut self, name: &str) -> Result<Vec<Value<'a>>, String> {
         match self.take(name)? {
             Value::List(items) => Ok(items),
             other => Err(self.wrong(name, &other, "a list")),
         }
     }
 
-    fn wrong(&self, name: &str, found: &Value, wanted: &str) -> String {
+    fn wrong(&self, name: &str, found: &Value<'_>, wanted: &str) -> String {
         format!("{name} of {} is {}, not {wanted}", self.owner, found.kind())
     }
 
@@ -327,7 +350,7 @@ impl Fields {
     }
 }
 
-pub fn number<T: TryFrom<u64>>(value: &Value) -> Option<T> {
+pub fn number<T: TryFrom<u64>>(value: &Value<'_>) -> Option<T> {
     match value {
         Value::Integer(number) => T::try_from(*number).ok(),
         _ => None,
@@ -335,7 +358,7 @@ pub fn number<T: TryFrom<u64>>(value: &Value) -> Option<T> {
 }
 
 /// A list of `N` numbers, such as the parts of a color.
-pub fn numbers<const N: usize>(value: &Value) -> Option<[u8; N]> {
+pub fn numbers<const N: usize>(value: &Value<'_>) -> Option<[u8; N]> {
     let Value::List(items) = value else {
         return None;
     };
@@ -443,6 +466,24 @@ mod tests {
         let many = |count: usize| format!("[{}0]", "0,".repeat(count - 2));
         assert!(parse(many(65_536).as_bytes()).is_ok());
         assert!(parse(many(65_537).as_bytes()).is_err());
+    }
+
+    #[test]
+    fn a_field_that_appears_twice_is_found_among_few_and_many() {
+        for count in [2, FEW_FIELDS, FEW_FIELDS + 1, 100] {
+            for (first, second) in [(0, 1), (0, count - 1), (count - 2, count - 1)] {
+                let fields: Vec<_> = (0..count)
+                    .map(|at| format!("\"{}\":0", if at == second { first } else { at }))
+                    .collect();
+                assert_eq!(
+                    parse(format!("{{{}}}", fields.join(",")).as_bytes()).unwrap_err(),
+                    format!("the field \"{first}\" appears twice at line 1"),
+                    "{count}"
+                );
+            }
+            let fields: Vec<_> = (0..count).map(|at| format!("\"{at}\":0")).collect();
+            assert!(parse(format!("{{{}}}", fields.join(",")).as_bytes()).is_ok());
+        }
     }
 
     #[test]

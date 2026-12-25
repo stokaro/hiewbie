@@ -6177,6 +6177,48 @@ try {
     }
     console.log("PASS: Chromium listed microcode with two profiles the user chose.");
 
+    // The operations behind a jump lead to their word, and the arrow keys reach the end of a row wider than the view.
+    const wideProfile = join(directory, "wide.ucode.json");
+    await writeFile(wideProfile, JSON.stringify({
+        schema: 1, id: "wide", revision: "1", record: { bytes: 1, bits: 8 }, fields: { to: [1, 0] },
+        rules: [{ mask: "0x0", value: "0x0", ops: [
+            { name: "GOTO", args: [{ field: "to" }], target: { kind: "jump", low: "to" } },
+            { name: "MEMORY_READ" }, { name: "SELECT_ALU" }, { name: "LATCH_RESULT" }, { name: "LAST_OPERATION" }] }],
+        addresses: { bits: 8, map: [{ record: 0, count: 6, address: "0x0" }] },
+    }));
+    assert.equal(await runNamed("extension.microcode.inspect"), "completed");
+    await poll("the field of the wide profile", () => evaluate(
+        'document.querySelector("#dialog-form label input")?.type === "file"'));
+    await setFileInput("#dialog-form label input", [wideProfile]);
+    await submitForm();
+    const jumpRow = `[...document.querySelectorAll("#dialog-form .extension-view > button")]
+        .filter((row) => row.textContent.includes("LAST_OPERATION"))[1]`;
+    await poll("the listing with the wide profile", () => evaluate(`Boolean(${jumpRow})`));
+    await resizePage(420, 620);
+    await evaluate("new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+    await evaluate(`${jumpRow}.focus()`);
+    const lastOperation = () => evaluate(`(() => {
+        const view = document.querySelector("#dialog-form .extension-view");
+        const last = [...${jumpRow}.querySelectorAll("[data-column]")].at(-1);
+        const hidden = last.getBoundingClientRect().right - view.getBoundingClientRect().left - view.clientWidth;
+        return { selected: last.classList.contains("row-selected"), shown: hidden <= 1, hidden,
+            scrolled: view.scrollLeft, focused: document.activeElement === ${jumpRow} };
+    })()`);
+    let state = await lastOperation();
+    assert(!state.selected && !state.shown, JSON.stringify(state));
+    let steps = 0;
+    for (; steps < 20 && !state.shown; steps++) {
+        await cdpKey("ArrowRight", "ArrowRight");
+        state = await lastOperation();
+    }
+    assert(state.selected && state.shown && steps > 2, `after ${steps} steps: ${JSON.stringify(state)}`);
+    await cdpKey("Enter", "Enter", 0, "\r");
+    await waitPosition("0000000000000001");
+    await restorePage();
+    assert.equal(await runNamed("navigate.goto", '{"offset":0}'), "completed");
+    await waitPosition("0000000000000000");
+    console.log("PASS: Chromium reached the last operation behind a jump and went to its word.");
+
     // The same plugin decodes in Decode. Its architecture asks for the profile, and a wrong file changes nothing.
     await mode("Hex");
     await clickLabel("F8 Header");

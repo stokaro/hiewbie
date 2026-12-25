@@ -296,6 +296,124 @@ fn decode_refuses_a_wrong_profile_with_its_reason() {
     assert!(!reason.is_empty());
 }
 
+/// Profiles of a megabyte at the limits of `PROFILES.md`, with the text that
+/// they give for a word of zeros. The JSON has indentation where the size
+/// allows it.
+fn largest_profiles() -> Vec<(&'static str, String)> {
+    let profile = |fields: &str, tables: &str, rules: &str, addresses: &str| {
+        format!(
+            r#"{{"schema":1,"id":"big","revision":"1",
+            "record":{{"bytes":4,"bits":32,"endian":"little"}},
+            "fields":{{{fields}}},"tables":{{{tables}}},"rules":[{rules}]{addresses}}}"#
+        )
+    };
+    // 64 fields with names of 24 characters that differ at the end.
+    let field = |index: usize| format!("field_{index:018}");
+    let fields = |bits: usize| {
+        let bits: Vec<_> = (0..bits).map(|bit| bit.to_string()).collect();
+        let fields: Vec<_> = (0..64)
+            .map(|index| format!(r#""{}":[{}]"#, field(index), bits.join(",")))
+            .collect();
+        fields.join(",")
+    };
+    let rules = |operations: &dyn Fn(usize) -> String| {
+        let rules: Vec<_> = (0..1024)
+            .map(|index| {
+                format!(
+                    r#"{{"mask":"0xffff0000","value":"0x{:x}","ops":[{}]}}"#,
+                    index << 16,
+                    operations(index)
+                )
+            })
+            .collect();
+        rules.join(",")
+    };
+    // The last field takes the longest to find.
+    let operation = format!(
+        r#"{{"name":"{}","args":[{{"field":"{}"}}]}}"#,
+        "O".repeat(24),
+        field(63)
+    );
+    let operations = [operation.as_str(); 8].join(",");
+    let entries = |value: &dyn Fn(usize) -> String| {
+        let entries: Vec<_> = (0..4096)
+            .map(|index| format!(r#""{index}":"{}""#, value(index)))
+            .collect();
+        entries.join(",")
+    };
+    let map: Vec<_> = (0..1024)
+        .map(|index| format!(r#"{{"record":{index},"count":1,"address":"0x{index:x}"}}"#))
+        .collect();
+    let values = profile(&fields(32), "", &rules(&|_| operations.clone()), "");
+    let tables = profile(
+        &fields(32),
+        &format!(r#""names":{{{}}}"#, entries(&|_| "N".repeat(24))),
+        &rules(&|_| {
+            let part = format!(
+                r#"{{"name":{{"field":"{0}","table":"names"}},
+                "target":{{"kind":"jump","field":"{0}","table":"entries"}}}}"#,
+                field(63)
+            );
+            [part.as_str(), part.as_str()].join(",")
+        }),
+        &format!(
+            r#","addresses":{{"bits":32,"map":[{}],"tables":{{"entries":{{{}}}}}}}"#,
+            map.join(","),
+            entries(&|index| format!("0x{:x}", index % 1024))
+        ),
+    );
+    vec![("operations", values), ("tables", tables)]
+}
+
+/// #1505: a profile at the limits has a page of 256 rows, and a mistake at its
+/// end is named with its place. The next page is a short run again.
+#[test]
+fn a_profile_at_the_limits_lists_its_pages_within_the_budget() {
+    let bytes: Vec<u8> = (0..512_u32)
+        .flat_map(|index| ((1023 - index) << 16 | index).to_le_bytes())
+        .collect();
+    for (name, profile) in largest_profiles() {
+        assert!(profile.len() <= 1024 * 1024, "{name}: {}", profile.len());
+        let mut listing = Listing::start(&profile, &bytes, 0);
+        let report = listing.run();
+        assert_eq!(records(&report.unwrap()).len(), 256, "{name}");
+        assert_eq!(records(&listing.key("F5")).len(), 256, "{name}");
+        assert!(listing.analysis.used < MAX_FUEL / 2, "{name}");
+        let wrong = profile.replace("\"value\":\"0x3ff0000\"", "\"value\":\"0x3ff0001\"");
+        assert_ne!(wrong, profile);
+        let refused = Listing::start(&wrong, &bytes, 0).run();
+        assert_eq!(
+            refused.err(),
+            Some(Rejection::Refused(
+                "$.rules[1023].value: it has bits outside the mask".into()
+            )),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn words_that_differ_in_a_high_bit_decode_apart() {
+    let profile = r#"{"schema":1,"id":"w","revision":"1",
+        "record":{"bytes":8,"bits":64,"endian":"big"},"fields":{},
+        "rules":[
+          {"mask":"0xffffffffffffffff","value":"0x8000000000000001","ops":[{"name":"HIGH"}]},
+          {"mask":"0xffffffffffffffff","value":"0x4000000000000001","ops":[{"name":"LOW"}]}]}"#;
+    let bytes: Vec<u8> = [0x8000_0000_0000_0001_u64, 0x4000_0000_0000_0001, 1]
+        .into_iter()
+        .flat_map(u64::to_be_bytes)
+        .collect();
+    let expected = ["HIGH", "LOW", "#UNK ; word 0x1"];
+    let plugin = plugin();
+    let setup = configure(&plugin, profile).unwrap();
+    let rows = decode(&plugin, &setup, &bytes, 0);
+    assert_eq!(rows.iter().map(listed).collect::<Vec<_>>(), expected);
+    let (_, report) = Listing::open(profile, &bytes, 0);
+    for ((row, _), expected) in records(&report).iter().zip(expected) {
+        assert!(row.ends_with(expected), "{row}");
+    }
+}
+
 #[test]
 fn a_profile_of_the_largest_size_decodes_within_the_budget() {
     // A rule for every word. The file is read once, and a batch reads its

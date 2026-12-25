@@ -455,6 +455,8 @@ struct Results {
     /// The selected column of the view. In a row with linked parts it selects
     /// one, so that Up and Down stay in the same place of a map.
     view_column: usize,
+    /// Characters of a view row that the last frame had room for.
+    view_columns: usize,
     /// What the guest knows about the size of the view.
     size: ViewSize,
     /// Bytes the extension proposes. While present, the dialog asks for
@@ -592,6 +594,7 @@ impl Results {
             image_index: false,
             column: 0,
             view_column: 0,
+            view_columns: 0,
             size: ViewSize::default(),
             proposal: Some(proposal),
             effect: None,
@@ -737,9 +740,23 @@ impl Results {
         }
     }
 
-    /// Select the next linked part of the row, or the one before it. Returns
-    /// false if the row has none.
+    /// Select the next linked part of the row, or the one before it. A part
+    /// wider than the view scrolls to its end first. Returns false if the row
+    /// has no parts.
     fn step_part(&mut self, forward: bool) -> bool {
+        if let Some(part) = self.selected_part()
+            && self.view_columns > 0
+        {
+            let last = (part.start + part.len).saturating_sub(self.view_columns);
+            if forward && self.column < last {
+                self.column = (self.column + VIEW_SCROLL).min(last);
+                return true;
+            }
+            if !forward && self.column > part.start {
+                self.column = self.column.saturating_sub(VIEW_SCROLL).max(part.start);
+                return true;
+            }
+        }
         let Some(row) = self.view.get(self.view_selected) else {
             return false;
         };
@@ -755,11 +772,13 @@ impl Results {
         true
     }
 
-    /// Scroll sideways until the selected part is inside `columns`.
+    /// Scroll sideways until the selected part is inside `columns`, or fills
+    /// them if it is wider.
     fn show_part(&mut self, columns: usize) {
+        self.view_columns = columns;
         if let Some(part) = self.selected_part() {
-            let (start, end) = (part.start, part.start + part.len);
-            self.column = self.column.max(end.saturating_sub(columns)).min(start);
+            let (start, last) = (part.start, (part.start + part.len).saturating_sub(columns));
+            self.column = self.column.clamp(start.min(last), start.max(last));
         }
     }
 
@@ -2880,6 +2899,7 @@ impl<S: ByteSource> Ui<S> {
                     image_index: false,
                     column: 0,
                     view_column: 0,
+                    view_columns: 0,
                     size: source.view,
                     proposal: None,
                     effect: None,
@@ -3063,6 +3083,7 @@ impl<S: ByteSource> Ui<S> {
                     image_index: first_link.is_some(),
                     column: 0,
                     view_column: 0,
+                    view_columns: 0,
                     size: run.view,
                     proposal,
                     effect: None,

@@ -51,7 +51,8 @@ Record 0 is at offset 0h, 3 bytes each, 21 bits
 ```
 
 **Enter** goes to the bytes of the row. If the profile knows where a jump leads,
-**Left** and **Right** select its target. **F5** and **F6** show the next and the
+**Left** and **Right** select its target, and **Enter** goes there. The operations
+behind the jump belong to the row again. **F5** and **F6** show the next and the
 previous 256 records.
 
 | Mark | Meaning |

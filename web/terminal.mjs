@@ -5308,6 +5308,16 @@ function renderExtensionResults(data) {
                 if (!step || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
                 event.preventDefault();
                 event.stopPropagation();
+                // A part wider than the view scrolls to its end first.
+                const view = list.getBoundingClientRect();
+                const pieces = [...entry.querySelectorAll(".row-selected")].map((piece) => piece.getBoundingClientRect());
+                const hidden = step > 0
+                    ? Math.max(...pieces.map(({ right }) => right)) - (view.left + list.clientWidth)
+                    : view.left - Math.min(...pieces.map(({ left }) => left));
+                if (hidden > 1) {
+                    list.scrollLeft += step * Math.min(hidden, list.clientWidth / 2);
+                    return;
+                }
                 const part = Math.min(row.parts.length - 1, Math.max(0, partAt(row) + step));
                 [extensionViewColumn] = row.parts[part];
                 showPart(entry, row, true);

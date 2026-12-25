@@ -1458,6 +1458,74 @@ fn the_instruction_budget_stops_a_spinning_guest() {
     );
 }
 
+/// `memory.grow` by `pages`.
+fn grow_memory(pages: i32) -> Vec<u8> {
+    let mut body = i32_const(pages);
+    body.extend([0x40, 0]);
+    body
+}
+
+/// `table.grow` by `elements` null functions.
+fn grow_table(elements: i32) -> Vec<u8> {
+    let mut body = vec![0xd0, 0x70];
+    body.extend(i32_const(elements));
+    body.extend([0xfc, 15, 0]);
+    body
+}
+
+/// Count down from `turns`, then run `growth`.
+fn growing_after(turns: i32, growth: &[u8]) -> Guest {
+    let mut body = i32_const(turns);
+    body.extend([0x21, 1, 0x03, 0x40, 0x20, 1]);
+    body.extend(i32_const(1));
+    body.extend([0x6b, 0x22, 1, 0x0d, 0, 0x0b]);
+    body.extend(growth);
+    body.push(0x1a);
+    body.extend(i32_const(0));
+    Guest {
+        analyze_locals: 1,
+        memory: (1, None),
+        tables: vec![1],
+        ..Guest::analyze(&body)
+    }
+}
+
+#[test]
+fn memory_and_tables_grow_at_every_place_in_a_fuel_slice() {
+    // Each growth costs more than a sixteenth of a slice, and one step of the
+    // loop here is less, so some of these growths lack only fuel.
+    for growth in [grow_memory(64), grow_table(800_000)] {
+        let mut slices = std::collections::BTreeSet::new();
+        for turns in (1..=400_000).step_by(10_000) {
+            let plugin = growing_after(turns, &growth).load().unwrap();
+            let mut analysis = plugin.start(&[0], Access::Read).unwrap();
+            let mut steps = 0;
+            let result = loop {
+                steps += 1;
+                if let Some(result) = analysis.step(Duration::ZERO, &mut no_document) {
+                    break result;
+                }
+            };
+            assert!(result.is_ok(), "{turns} turns, {growth:x?}: {result:?}");
+            slices.insert(steps);
+        }
+        assert!(slices.len() > 1, "the loop has to leave the first slice");
+    }
+}
+
+#[test]
+fn memory_past_the_limit_is_refused_at_every_place_in_a_fuel_slice() {
+    let pages = (MAX_MEMORY_BYTES / 65536) as i32;
+    for turns in (1..=400_000).step_by(50_000) {
+        let guest = growing_after(turns, &grow_memory(pages));
+        assert_eq!(
+            guest.run(&[0]),
+            Err(Rejection::MemoryLimit),
+            "{turns} turns"
+        );
+    }
+}
+
 #[test]
 fn the_wall_clock_deadline_stops_a_guest_between_fuel_slices() {
     let mut plugin = Guest::spin().load().unwrap();

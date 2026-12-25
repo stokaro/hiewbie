@@ -2,9 +2,10 @@
 
 use std::{collections::BTreeSet, fmt};
 
-use wasmi::errors::{ErrorKind, InstantiationError, LimiterError, MemoryError, TableError};
-use wasmi::{Linker, ResourceLimiter, Store, StoreLimits, StoreLimitsBuilder, TrapCode};
+use wasmi::errors::{ErrorKind, InstantiationError, MemoryError, TableError};
+use wasmi::{Linker, Store, StoreLimitsBuilder, TrapCode};
 
+use super::limits::GrowthLimits;
 use super::{ABI, INTEGRATED_ABI, LOAD_FUEL, MAX_MEMORY_BYTES, Plugin, Rejection};
 
 /// Maximum table entries in an explicit ABI probe, including initial allocation.
@@ -103,57 +104,6 @@ impl std::error::Error for AbiProbeError {}
 
 impl wasmi::errors::HostError for AbiProbeError {}
 
-/// Keep Wasmi's allocation limits while preserving the original cause of a
-/// fuel-limited grow. StoreLimits alone turns every failed grow into a resource
-/// refusal, including a request that fits the memory/table bounds but lacks fuel.
-struct ProbeLimits(StoreLimits);
-
-impl ResourceLimiter for ProbeLimits {
-    fn memory_growing(
-        &mut self,
-        current: usize,
-        desired: usize,
-        maximum: Option<usize>,
-    ) -> Result<bool, LimiterError> {
-        self.0.memory_growing(current, desired, maximum)
-    }
-
-    fn table_growing(
-        &mut self,
-        current: usize,
-        desired: usize,
-        maximum: Option<usize>,
-    ) -> Result<bool, LimiterError> {
-        self.0.table_growing(current, desired, maximum)
-    }
-
-    fn memory_grow_failed(&mut self, error: &MemoryError) -> Result<(), LimiterError> {
-        if matches!(error, MemoryError::OutOfFuel { .. }) {
-            return Ok(());
-        }
-        self.0.memory_grow_failed(error)
-    }
-
-    fn table_grow_failed(&mut self, error: &TableError) -> Result<(), LimiterError> {
-        if matches!(error, TableError::OutOfFuel { .. }) {
-            return Ok(());
-        }
-        self.0.table_grow_failed(error)
-    }
-
-    fn instances(&self) -> usize {
-        self.0.instances()
-    }
-
-    fn tables(&self) -> usize {
-        self.0.tables()
-    }
-
-    fn memories(&self) -> usize {
-        self.0.memories()
-    }
-}
-
 impl Plugin {
     /// Explicitly execute only the `hiewbie_abi` entry point and check the
     /// returned version against the same contract as a normal invocation.
@@ -179,7 +129,7 @@ impl Plugin {
             .build();
         // The store contains only its resource limiter. It cannot reach the
         // normal host's document, services, network, or extension state.
-        let mut store = Store::new(&self.engine, ProbeLimits(limits));
+        let mut store = Store::new(&self.engine, GrowthLimits(limits));
         store.limiter(|limits| limits);
         store
             .set_fuel(LOAD_FUEL)
@@ -264,7 +214,7 @@ mod tests {
                     .table_elements(MAX_ABI_PROBE_TABLE_ELEMENTS)
                     .trap_on_grow_failure(true)
                     .build();
-                let mut store = Store::new(&engine, ProbeLimits(limits));
+                let mut store = Store::new(&engine, GrowthLimits(limits));
                 store.limiter(|limits| limits);
                 store.set_fuel(LOAD_FUEL).unwrap();
                 let instance = Linker::new(&engine)

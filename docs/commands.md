@@ -4920,6 +4920,7 @@ Left and Right scroll long rows by eight columns. **Tab** switches between
 the view and the findings when the module reports both.
 A row can also have several addresses, one for each part of its text, like a map of the
 file. Then Left and Right, or a click, select a part, and the row shows its file offset.
+A part wider than the window scrolls to its end before the next one is selected.
 Enter or a double click goes there. Up and Down stay in the same column. The
 [byte-map example](../examples/plugins/README.md) shows the whole file this way; **+** and
 **-** change how much of it the map covers.

@@ -7,9 +7,29 @@ const MAX_QUOTED: usize = 32;
 
 pub type Result<T> = std::result::Result<T, String>;
 
+#[derive(Clone, Copy)]
 pub struct Node<'a> {
-    value: &'a Value,
-    path: String,
+    root: &'a Value<'a>,
+    value: &'a Value<'a>,
+}
+
+/// The way from `at` to `value` inside it. A profile has thousands of values
+/// and at most one mistake, so only a mistake pays for its place.
+fn way(at: &Value<'_>, value: &Value<'_>) -> Option<String> {
+    if std::ptr::eq(at, value) {
+        return Some(String::new());
+    }
+    match at {
+        Value::List(items) => items.iter().enumerate().find_map(|(index, item)| {
+            let rest = way(item, value)?;
+            Some(format!("[{index}]{rest}"))
+        }),
+        Value::Object(fields) => fields.iter().find_map(|(name, item)| {
+            let rest = way(item, value)?;
+            Some(format!(".{}{rest}", shown(name)))
+        }),
+        _ => None,
+    }
 }
 
 /// `text` as a message can show it.
@@ -36,15 +56,20 @@ pub fn hex(text: &str) -> Option<u64> {
 }
 
 impl<'a> Node<'a> {
-    pub fn root(value: &'a Value) -> Self {
-        Self {
-            value,
-            path: "$".into(),
-        }
+    pub fn root(value: &'a Value<'a>) -> Self {
+        Self { root: value, value }
     }
 
     pub fn fail<T>(&self, reason: impl AsRef<str>) -> Result<T> {
-        Err(format!("{}: {}", self.path, reason.as_ref()))
+        let way = way(self.root, self.value).unwrap_or_default();
+        Err(format!("${way}: {}", reason.as_ref()))
+    }
+
+    const fn inside(&self, value: &'a Value<'a>) -> Self {
+        Self {
+            root: self.root,
+            value,
+        }
     }
 
     fn wrong<T>(&self, wanted: &str) -> Result<T> {
@@ -56,20 +81,17 @@ impl<'a> Node<'a> {
     }
 
     /// The members of an object with any names, at most `most`.
-    pub fn members(&self, most: usize) -> Result<Vec<(&'a str, Self)>> {
+    pub fn members(&self, most: usize) -> Result<impl Iterator<Item = (&'a str, Self)> + use<'a>> {
         let Value::Object(fields) = self.value else {
             return self.wrong("an object");
         };
         if fields.len() > most {
             return self.fail(format!("more than {most} entries"));
         }
+        let node = *self;
         Ok(fields
             .iter()
-            .map(|(name, value)| {
-                let path = format!("{}.{}", self.path, shown(name));
-                (name.as_str(), Node { value, path })
-            })
-            .collect())
+            .map(move |(name, value)| (&**name, node.inside(value))))
     }
 
     /// The members of an object, which can only have these names.
@@ -89,7 +111,7 @@ impl<'a> Node<'a> {
         member.map_or_else(|| self.fail(format!("it has no field \"{name}\"")), Ok)
     }
 
-    pub fn list(&self, least: usize, most: usize) -> Result<Vec<Self>> {
+    pub fn list(&self, least: usize, most: usize) -> Result<impl Iterator<Item = Self> + use<'a>> {
         let Value::List(items) = self.value else {
             return self.wrong("a list");
         };
@@ -99,14 +121,8 @@ impl<'a> Node<'a> {
         if items.len() > most {
             return self.fail(format!("more than {most} items"));
         }
-        Ok(items
-            .iter()
-            .enumerate()
-            .map(|(index, value)| Node {
-                value,
-                path: format!("{}[{index}]", self.path),
-            })
-            .collect())
+        let node = *self;
+        Ok(items.iter().map(move |value| node.inside(value)))
     }
 
     pub fn text(&self) -> Result<&'a str> {

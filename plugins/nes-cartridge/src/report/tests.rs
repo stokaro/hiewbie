@@ -165,7 +165,7 @@ fn a_long_index_is_short_and_says_so() {
 }
 
 /// A field of a JSON object by its path, `0` for the first item of a list.
-fn at(value: &Value, path: &str) -> Value {
+fn at<'a>(value: &Value<'a>, path: &str) -> Value<'a> {
     path.split('.')
         .fold(value.clone(), |value, name| match value {
             Value::List(items) => items[name.parse::<usize>().unwrap()].clone(),
