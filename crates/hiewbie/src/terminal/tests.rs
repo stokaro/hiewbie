@@ -10864,6 +10864,64 @@ fn decode_opcode_column_wraps_and_restores_after_editing() {
 }
 
 #[test]
+fn a_narrow_opcode_column_wraps_at_its_widest_one() {
+    let mut ui = ui(&[0x8d, 0x80, 0x78, 0x56, 0x34, 0x12]);
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    let bytes = |ui: &mut Ui<MemorySource>| {
+        let output = screen(ui, 50, 25);
+        let row = output.lines().nth(1).unwrap();
+        let mnemonic = row.chars().position(|cell| cell == 'l').unwrap();
+        (mnemonic - 13) / 2
+    };
+    let widest = 12;
+    assert_eq!(bytes(&mut ui), 5);
+    for expected in (6..=widest).chain(0..=5) {
+        ui.key(KeyEvent::new(KeyCode::Right, KeyModifiers::CONTROL));
+        assert_eq!(bytes(&mut ui), expected);
+    }
+    for expected in (0..5).rev().chain([widest, widest - 1]) {
+        ui.key(KeyEvent::new(KeyCode::Left, KeyModifiers::CONTROL));
+        assert_eq!(bytes(&mut ui), expected);
+    }
+}
+
+#[test]
+fn code_columns_stay_in_place_where_raw_addresses_pass_four_gib() {
+    // The file passes 4 GiB, ends one byte before it, or lies behind it.
+    for (base, wide) in [
+        (0xffff_ff00, true),
+        (0xffff_fda8, false),
+        (0x1_0000_0000, true),
+    ] {
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut app = ui(&[0x48, 0x89, 0xc8].repeat(200));
+            app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)));
+            app.dispatch(Command::SetRawBase(VirtualAddress::new(base)));
+            app.dispatch(Command::SetMode(ViewMode::Code));
+            let mut columns = Vec::new();
+            for _ in 0..12 {
+                let output = screen(&mut app, width, height);
+                for row in output.lines().filter(|row| row.contains("rax,rcx")) {
+                    assert_eq!(row.contains('`'), wide, "{row}");
+                    let cells: Vec<char> = row.chars().collect();
+                    let at = |text: &str| {
+                        let text: Vec<char> = text.chars().collect();
+                        cells.windows(text.len()).position(|cells| cells == text)
+                    };
+                    columns.push((at("4889C8"), at("mov"), at("rax,rcx")));
+                }
+                key(&mut app, KeyCode::PageDown);
+            }
+            assert_eq!(app.editor.cursor().get(), 597);
+            assert!(columns.len() > 200);
+            columns.dedup();
+            assert_eq!(columns.len(), 1, "{base:X} {width}: {columns:?}");
+        }
+    }
+}
+
+#[test]
 fn pe32_decode_writes_mapped_branch_targets_with_nine_digits_like_hiew() {
     // HIEW 8.63 writes `jmps .000401030` and `call .000401034` in a PE32
     // image at 100×35: a dot and nine digits, like a raw target.

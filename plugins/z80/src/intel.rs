@@ -110,7 +110,7 @@ fn undocumented(i8085: bool, opcode: u8, reader: &mut Reader<'_>) -> Option<Row>
             0x28 => Row::new("LDHI").with(Byte(reader.byte()?)).does("DE=HL+n"),
             0x38 => Row::new("LDSI").with(Byte(reader.byte()?)).does("DE=SP+n"),
             0xcb => {
-                let mut row = Row::new("RSTV").does("call 0040h if V=1");
+                let mut row = Row::new("RSTV").does("0040h if V=1");
                 row.target = Some((Kind::Call, OVERFLOW));
                 row
             }

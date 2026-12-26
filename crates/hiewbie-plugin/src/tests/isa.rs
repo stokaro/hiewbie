@@ -2658,7 +2658,7 @@ fn an_undocumented_8085_instruction_says_what_it_does() {
         (&[0x18], "RDEL", "rotate CY:DE left"),
         (&[0x28, 5], "LDHI 05h", "DE=HL+n"),
         (&[0x38, 5], "LDSI 05h", "DE=SP+n"),
-        (&[0xcb], "RSTV", "call 0040h if V=1"),
+        (&[0xcb], "RSTV", "0040h if V=1"),
         (&[0xd9], "SHLX", "(DE)=HL"),
         (&[0xdd, 5, 8], "JNK 0805h", "if K=0"),
         (&[0xed], "LHLX", "HL=(DE)"),

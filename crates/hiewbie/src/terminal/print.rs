@@ -7,13 +7,13 @@ use std::io::Write as _;
 use hiewbie::file::{BlockPrinter, FileSource};
 use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::listing::{
-    CodeRows, InstructionLayout, RowSettings, bundle_joint, display_address, read_names,
-    wide_display_address,
+    CodeRows, InstructionLayout, RowSettings, append_cpu_note, bundle_joint, display_address,
+    read_names, wide_display_address,
 };
 use hiewbie_core::{ByteSource, Editor, Error, FileOffset, ViewMode};
 
 use super::Ui;
-use super::hex_view::hex_address;
+use super::hex_view::{hex_address, wide_title_format};
 use super::text_encoding::{HexTable, utf8_hex_glyphs};
 
 const ROWS: usize = 64;
@@ -88,7 +88,7 @@ impl ViewPrinter<'_> {
     ) -> Result<FileOffset, Error> {
         let end = FileOffset::new(block.offset.get().saturating_add(block.len));
         if editor.mode() == ViewMode::Code {
-            self.print_code(editor, block.offset, start, end, output)
+            self.print_code(editor, start, end, output)
         } else {
             self.print_hex(editor, block.offset, start, end, output)
         }
@@ -99,7 +99,6 @@ impl ViewPrinter<'_> {
     fn print_code<S: ByteSource>(
         &mut self,
         editor: &mut Editor<S>,
-        first: FileOffset,
         start: FileOffset,
         end: FileOffset,
         output: &mut Vec<u8>,
@@ -116,13 +115,12 @@ impl ViewPrinter<'_> {
                 pointer.label = value_key;
             }
         }
-        let wide_ends = wide_block(editor, first, end);
         let names = read_names(editor, self.settings.symbolic, &rows);
         let view = CodeRows::new(editor, self.settings, names);
         let pe64 = view
             .image
             .is_some_and(|image| image.format == BinaryFormat::Pe64);
-        let wide = wide_ends || view.long_image() || (pe64 && !view.context.raw);
+        let wide = view.long_file() || view.long_image() || (pe64 && !view.context.raw);
         let column = view.opcode_column(self.hides_opcodes.then_some(0), wide, usize::MAX);
         let layout = InstructionLayout {
             wide_address: wide,
@@ -155,14 +153,9 @@ impl ViewPrinter<'_> {
             }
             let gap = " ".repeat(2 * column.shown.saturating_sub(bytes.len()) + 1);
             output.extend_from_slice(gap.as_bytes());
-            let mut text = view
-                .instruction(row, layout)
-                .iter()
-                .map(|part| part.text.as_ref())
-                .collect::<String>();
-            if let Some(note) = row.instruction.cpu_note {
-                text = format!("{text} ; {}", note.comment);
-            }
+            let mut parts = view.instruction(row, layout);
+            append_cpu_note(row, &mut parts, usize::MAX);
+            let text: String = parts.iter().map(|part| part.text.as_ref()).collect();
             write!(output, "{}\r\n", text.trim_end()).map_err(printing)?;
             next = FileOffset::new(next.get() + row.instruction.length as u64);
         }
@@ -177,10 +170,20 @@ impl ViewPrinter<'_> {
         end: FileOffset,
         output: &mut Vec<u8>,
     ) -> Result<FileOffset, Error> {
-        let row_start = start.get() - start.get() % HEX_ROW as u64;
-        let stop = end
-            .get()
-            .min(row_start.saturating_add((ROWS * HEX_ROW) as u64));
+        // The words of a Unicode table can start at an odd byte. The byte in
+        // front of the first word has a row of its own.
+        let phase = match self.table {
+            HexTable::Unicode { odd, .. } => u64::from(odd),
+            _ => 0,
+        };
+        let lone = start.get() < phase;
+        let words = matches!(self.table, HexTable::Unicode { .. }) && !lone;
+        let row_start = start.get() - (start.get() - phase.min(start.get())) % HEX_ROW as u64;
+        let stop = end.get().min(if lone {
+            phase
+        } else {
+            row_start.saturating_add((ROWS * HEX_ROW) as u64)
+        });
         let before = (start.get().min(CONTEXT as u64)) as usize;
         let read = FileOffset::new(start.get() - before as u64);
         let count = (stop - start.get()) as usize;
@@ -194,7 +197,11 @@ impl ViewPrinter<'_> {
             HexTable::Utf8 => utf8_hex_glyphs(&bytes),
             table => bytes.iter().map(|&byte| table.byte_glyph(byte)).collect(),
         };
-        let wide = wide_block(editor, first, end);
+        let wide = editor
+            .executable()
+            .is_some_and(|image| wide_title_format(image.format))
+            || wide_block(editor, first, end);
+        let length = editor.document().len();
         let cell = |offset: u64| {
             (start.get()..stop)
                 .contains(&offset)
@@ -205,7 +212,32 @@ impl ViewPrinter<'_> {
             let address = display_address(address, if mapped { '.' } else { ' ' }, wide);
             let mut digits = String::new();
             let mut characters = String::new();
-            for index in 0..HEX_ROW {
+            for unit in 0..if words { HEX_ROW / 2 } else { 0 } {
+                let low_at = row.checked_add(2 * unit as u64);
+                let low = low_at.and_then(cell).map(|at| bytes[at]);
+                let high = low_at
+                    .and_then(|at| at.checked_add(1))
+                    .and_then(cell)
+                    .map(|at| bytes[at]);
+                // As in Hex, half a word at the end of the file has zeros and
+                // no character.
+                let half = high.is_none() && low.is_some() && low_at == Some(length - 1);
+                for byte in [high.or(half.then_some(0)), low] {
+                    match byte {
+                        Some(byte) => digits.push_str(&format!("{byte:02X}")),
+                        None => digits.push_str("  "),
+                    }
+                }
+                characters.push(match (low, high) {
+                    (Some(low), Some(high)) => {
+                        self.table.word_glyph(u16::from_le_bytes([low, high]))
+                    }
+                    _ if half => '?',
+                    _ => ' ',
+                });
+                digits.push(if unit == 3 { '-' } else { ' ' });
+            }
+            for index in 0..if words { 0 } else { HEX_ROW } {
                 // The last row of a 64-bit file ends at its last byte.
                 let at = row.checked_add(index as u64).and_then(cell);
                 match at {
