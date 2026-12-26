@@ -649,17 +649,27 @@ fn a_destination_over_a_relocation_of_an_object_file_is_refused() {
     assert_eq!(bytes(&mut app), image);
 
     goto(&mut app, start);
+    for text in ["rjmp 44", "rjmp .44"] {
+        key(&mut app, KeyCode::F(2));
+        source(&mut app, text);
+        key(&mut app, KeyCode::Enter);
+        let refused = screen(&mut app, 100, 35);
+        assert!(
+            refused.contains("A relocation of the object file"),
+            "{text}: {refused}"
+        );
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(bytes(&mut app), image, "{text}");
+    }
+    // Another instruction does not lose an address.
     key(&mut app, KeyCode::F(2));
-    source(&mut app, "rjmp 44");
+    source(&mut app, "ret");
     key(&mut app, KeyCode::Enter);
-    let refused = screen(&mut app, 100, 35);
-    assert!(
-        refused.contains("A relocation of the object file"),
-        "{refused}"
-    );
     key(&mut app, KeyCode::Esc);
-    key(&mut app, KeyCode::Esc);
-    assert_eq!(bytes(&mut app), image);
+    let mut returned = image.clone();
+    returned[start as usize..start as usize + 2].copy_from_slice(&[0x08, 0x95]);
+    assert_eq!(bytes(&mut app), returned);
 
     // The next jump has no relocation.
     goto(&mut app, start + 2);
@@ -667,7 +677,7 @@ fn a_destination_over_a_relocation_of_an_object_file_is_refused() {
     source(&mut app, "rjmp 40");
     key(&mut app, KeyCode::Enter);
     key(&mut app, KeyCode::Esc);
-    let mut expected = image;
+    let mut expected = returned;
     let at = start as usize + 2;
     expected[at..at + 2].copy_from_slice(&[0xfe, 0xcf]);
     assert_eq!(bytes(&mut app), expected);

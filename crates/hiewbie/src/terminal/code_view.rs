@@ -1,4 +1,4 @@
-use std::num::NonZeroU8;
+use std::num::NonZeroU16;
 
 use hiewbie_core::listing::{
     CodeRows, OpcodeColumn, RowSettings, TextKind, TextPart, append_cpu_note, display_address,
@@ -103,6 +103,15 @@ impl<S: ByteSource> Ui<S> {
             self.top = origin.get();
         } else if self.editor.has_fixed_rows() {
             self.top = self.editor.bundle_start(self.editor.cursor()).get();
+        }
+    }
+
+    /// Show the last page of Code with the cursor on the last byte.
+    pub(super) fn place_code_end(&mut self) {
+        self.mode_viewports.reference_cursor = None;
+        match self.editor.code_end_origin(self.visible_rows) {
+            Ok(Some(origin)) => self.top = origin.get(),
+            _ => self.place_code_context(self.visible_rows - 1),
         }
     }
 
@@ -240,7 +249,7 @@ impl<S: ByteSource> Ui<S> {
 
     /// Record a key that has nowhere to go on this screen. At another place
     /// it can move the cursor.
-    pub(super) fn record_row_key(&mut self, key: RowKey, rows: i32, width: Option<NonZeroU8>) {
+    pub(super) fn record_row_key(&mut self, key: RowKey, rows: i32, width: Option<NonZeroU16>) {
         let recording = self.editor.pause_recording();
         let step = Command::MoveOnScreen {
             key,

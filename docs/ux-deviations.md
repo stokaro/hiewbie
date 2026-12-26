@@ -2581,6 +2581,20 @@ The browser opens the same parts in a panel with the same keys.
 [`a_window_shows_the_complete_text_of_a_row`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
 checks it at 80×25.
 
+## DEC-33
+
+**Pending** for [#1530](https://github.com/stokaro/hiewbie/issues/1530). Open code of a
+plugin whose instructions are aligned, such as `msp430`, `riscv` or `sparc`, and press
+Ctrl+End. HIEW 8.63 has no decoders of plugins. In ARM and Thumb code it puts the last
+byte of the file in a row of its own with whole words above it, and hiewbie does the same
+there. In the code of these plugins the last page has the rows of a walk from the start:
+each row starts at a place where an instruction can start, the last row is the last
+instruction with the cursor on its last byte, and the rest of a cut instruction shows
+`#TRUNC` at such a place. Up from a byte between two such places goes to the place before
+it. Decoders with bundles, records or addresses of several bytes keep their own rules.
+[`the_last_page_of_aligned_plugin_code_has_the_rows_of_a_walk_from_the_start`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks it at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

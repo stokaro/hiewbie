@@ -54,7 +54,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.row-start` | Row width, phase | Select the first byte of the row. A row starts at the phase plus a multiple of the width |
 | `navigate.row-end` | Row width, phase, end of file | Select the last byte of the row. In an edit of a short last row, `eof` selects the position after the file |
 | `navigate.screen` | Key, signed `i32` rows, optional row width, bytes from the start of the instruction | A movement key together with what it did in its window. A macro slot presses the key again; any other playback moves by the rows |
-| `navigate.text-rows` | Signed `i64` rows | Move by rows of the Text view, with the width and the encoding of the frontend |
+| `navigate.text-rows` | Signed `i64` rows, at most 4096 | Move by rows of the Text view, with the width and the encoding of the frontend |
 | `navigate.copy-address` | None | Ask the frontend to copy the current displayed address |
 | `navigate.hex-eof` | None | Select the empty position immediately after the last byte in Hex |
 | `navigate.text-eof` | None | Select the empty row after the last byte in Text view |
@@ -1077,7 +1077,8 @@ comment, and a red window shows the reason when the plugin refuses the text. The
 editor has the decoder of the plugin read each encoding back before it offers it.
 A plain destination of a jump, call or branch means the same as for the built-in
 assemblers above, a file offset in Edit. Over a relocation of an object file
-such a destination is refused, because the plugin does not know the relocation.
+every destination is refused, a marked address too, because the plugin does not
+know the relocation.
 Instruction search does not use the assembler of an extension
 ([assembler point](adr/0015-extension-contribution-points.md#assembler)).
 
@@ -1712,7 +1713,8 @@ starts at zero with `/Ot=END`. Numeric offsets use the existing address grammar.
 Hex keeps the first page when it contains a numeric startup offset. Otherwise
 it puts the row containing that byte at the top, even near EOF. `/Oh=END`
 shows the last page and selects its final byte. `/Oc=END` and Ctrl+End
-show the last page in x86, ARM and Thumb Decode. In those modes Goto and
+show the last page in x86, ARM and Thumb Decode, and in the code of a plugin
+whose instructions are aligned. In x86, ARM and Thumb Decode, Goto and
 byte-search results put the target after half the body rows, rounded down,
 or as far down as the start of the file allows. An x86 target can select a
 later byte of its row. ARM rows step back from the target in whole words, so

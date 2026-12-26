@@ -2,7 +2,7 @@ use std::{
     borrow::Cow,
     collections::VecDeque,
     fmt,
-    num::NonZeroU8,
+    num::NonZeroU16,
     sync::{Arc, atomic::AtomicBool},
 };
 
@@ -403,16 +403,16 @@ pub enum Command {
     /// Move by rows of a width in bytes and keep the column.
     MoveRows {
         rows: i64,
-        width: NonZeroU8,
+        width: NonZeroU16,
     },
     /// The first byte of a row that starts at `phase` plus a multiple of `width`.
     GotoRowStart {
-        width: NonZeroU8,
+        width: NonZeroU16,
         phase: u8,
     },
     /// The last byte of such a row, or with `eof` the empty cell after the file.
     GotoRowEnd {
-        width: NonZeroU8,
+        width: NonZeroU16,
         phase: u8,
         eof: bool,
     },
@@ -425,7 +425,7 @@ pub enum Command {
     MoveOnScreen {
         key: RowKey,
         rows: i32,
-        width: Option<NonZeroU8>,
+        width: Option<NonZeroU16>,
         inside: u64,
     },
     GotoHexEof,
@@ -2823,6 +2823,7 @@ impl<S: ByteSource> Editor<S> {
             .analysis
             .assemble_contributed(name, site.address, source, None)
             .map_err(refused)?;
+        let plain = matches!(reply, AssemblyReply::Number(_));
         if let AssemblyReply::Number(number) = reply {
             // The rows of a plugin with short addresses keep its own
             // numbers in every view.
@@ -2843,9 +2844,10 @@ impl<S: ByteSource> Editor<S> {
                 .analysis
                 .assemble_contributed(name, site.address, source, Some(destination))
                 .map_err(refused)?;
-            if let AssemblyReply::Candidates(candidates) = &mut reply {
-                self.keep_unlinked(site.offset, candidates)?;
-            }
+        }
+        if let AssemblyReply::Candidates(candidates) = &mut reply {
+            let place = (site.offset, site.address);
+            self.keep_unlinked(name, place, plain, candidates)?;
         }
         match reply {
             AssemblyReply::Candidates(candidates) => Ok(candidates),
@@ -3065,22 +3067,15 @@ impl<S: ByteSource> Editor<S> {
                 }
             }
         }
-        // A position inside a unit of address steps back to its start.
-        let unit = self.analysis.address_unit();
-        if unit > 1
-            && let Ok((address, _)) = self.analysis.address_at(origin)
-            && let past @ 1.. = address.get() % unit
-        {
-            return Ok(FileOffset::new(origin.get().saturating_sub(past)));
-        }
         let mode = DecodeMode::Contributed(name);
         let alignment = self.analysis.step_alignment(mode) as u64;
-        let longest = self
-            .analysis
-            .contributed
-            .architecture(name)
-            .filter(|architecture| architecture.version >= 2 && architecture.config.is_none())
-            .map_or(alignment, |architecture| u64::from(architecture.longest));
+        // A position inside a unit of address, or between two places where an
+        // instruction can start, steps back to the place before it.
+        let start = self.aligned_start(origin, alignment.max(self.analysis.address_unit()));
+        if start < origin {
+            return Ok(start);
+        }
+        let longest = self.longest_contributed(name, alignment);
         let previous = origin.get().saturating_sub(alignment);
         if longest > alignment {
             let room = origin.get().min(LOOKBEHIND_ROWS * longest);

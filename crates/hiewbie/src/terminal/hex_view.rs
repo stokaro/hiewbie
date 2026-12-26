@@ -1,4 +1,4 @@
-use std::num::NonZeroU8;
+use std::num::NonZeroU16;
 
 use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::DecodeMode;
@@ -160,12 +160,10 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    /// The width of a Hex row in the form that a command takes.
-    pub(super) fn row_width(&self) -> NonZeroU8 {
-        u8::try_from(self.bytes_per_row)
-            .ok()
-            .and_then(NonZeroU8::new)
-            .unwrap_or(NonZeroU8::MIN)
+    /// The width of a row of bytes in the form that a command takes.
+    pub(super) fn row_width(&self) -> NonZeroU16 {
+        let width = u16::try_from(self.bytes_per_row).unwrap_or(u16::MAX);
+        NonZeroU16::new(width).unwrap_or(NonZeroU16::MIN)
     }
 
     /// Where the rows on the screen start inside the normal row grid.

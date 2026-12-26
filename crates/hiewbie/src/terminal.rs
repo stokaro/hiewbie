@@ -4500,7 +4500,7 @@ impl<S: ByteSource> Ui<S> {
                 }
                 let action = self.dispatch(Command::Goto(FileOffset::new(offset)));
                 if key.code == KeyCode::End && self.code_navigation() {
-                    self.place_code_context(self.visible_rows - 1);
+                    self.place_code_end();
                 }
                 self.editor.restart_search_at_boundary();
                 action

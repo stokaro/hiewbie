@@ -123,6 +123,25 @@ fn end_shows_the_last_text_column() {
 }
 
 #[test]
+fn home_and_end_find_the_ends_of_the_widest_row_of_a_text_edit() {
+    for (width, row) in [(80, 62), (273, 255), (274, 256), (400, 256)] {
+        let mut ui = ui(&[b'a'; 1000]);
+        ui.dispatch(Command::SetMode(ViewMode::Text));
+        control(&mut ui, KeyCode::Char('e'));
+        screen(&mut ui, width, 25);
+        assert_eq!(ui.bytes_per_row, row);
+        key(&mut ui, KeyCode::Down);
+        for _ in 0..5 {
+            key(&mut ui, KeyCode::Right);
+        }
+        key(&mut ui, KeyCode::Home);
+        assert_eq!(ui.editor.cursor().get(), row as u64, "{width}");
+        key(&mut ui, KeyCode::End);
+        assert_eq!(ui.editor.cursor().get(), 2 * row as u64 - 1, "{width}");
+    }
+}
+
+#[test]
 fn the_held_panel_numbers_the_text_columns() {
     use crate::settings::PositionBar::{Left, Percent, Right};
     for (bar, x, start, end) in [

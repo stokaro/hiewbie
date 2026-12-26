@@ -1021,14 +1021,14 @@ fn every_command() -> Vec<Command> {
         Command::Goto(offset(0)),
         Command::MoveRows {
             rows: 1,
-            width: std::num::NonZeroU8::MIN,
+            width: std::num::NonZeroU16::MIN,
         },
         Command::GotoRowStart {
-            width: std::num::NonZeroU8::MIN,
+            width: std::num::NonZeroU16::MIN,
             phase: 0,
         },
         Command::GotoRowEnd {
-            width: std::num::NonZeroU8::MIN,
+            width: std::num::NonZeroU16::MIN,
             phase: 0,
             eof: false,
         },

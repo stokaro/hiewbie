@@ -1,6 +1,6 @@
 //! Movements that a recording repeats from another cursor position.
 
-use std::num::NonZeroU8;
+use std::num::NonZeroU16;
 
 use std::collections::VecDeque;
 
@@ -8,10 +8,15 @@ use super::{
     ByteSource, Command, DecodeMode, Editor, Effect, Error, FileOffset, MAX_CODE_ROWS,
     MAX_INSTRUCTION_BYTES, RowEnd, ViewMode, analysis_error, script::Recording,
 };
+use crate::instructions::ContributedName;
 
 /// The rows of HIEW's smallest window. A search for the rows above the cursor
 /// starts at least this many instructions earlier.
 const SCREEN_ROWS: usize = 23;
+
+/// Text rows of one [`Command::MoveTextRows`]. Each row is read from the file,
+/// so the count bounds the work of a script step.
+const MAX_TEXT_ROWS: usize = 4096;
 
 /// A key whose movement depends on the rows of the window.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -50,7 +55,7 @@ fn check_code_rows(count: usize) -> Result<(), Error> {
 impl<S: ByteSource> Editor<S> {
     /// Move by rows of `width` bytes and keep the column. The movement stops
     /// at the last row that has the column.
-    pub(super) fn move_rows(&mut self, rows: i64, width: NonZeroU8) {
+    pub(super) fn move_rows(&mut self, rows: i64, width: NonZeroU16) {
         let width = u64::from(width.get());
         let cursor = self.cursor.get();
         let target = if rows < 0 {
@@ -66,7 +71,7 @@ impl<S: ByteSource> Editor<S> {
     /// The first byte of the row at the cursor. `phase` is the first byte of
     /// a whole row in the file, for rows that do not start at a multiple of
     /// `width`.
-    pub(super) fn row_start(&self, width: NonZeroU8, phase: u8) -> u64 {
+    pub(super) fn row_start(&self, width: NonZeroU16, phase: u8) -> u64 {
         let cursor = self.cursor.get();
         match cursor.checked_sub(phase.into()) {
             Some(distance) => cursor - distance % u64::from(width.get()),
@@ -76,7 +81,7 @@ impl<S: ByteSource> Editor<S> {
 
     /// Select the last byte of the row at the cursor. With `eof`, an edit of
     /// a short last row selects the empty cell after the last byte.
-    pub(super) fn go_to_row_end(&mut self, width: NonZeroU8, phase: u8, eof: bool) {
+    pub(super) fn go_to_row_end(&mut self, width: NonZeroU16, phase: u8, eof: bool) {
         let end = if self.cursor.get() < phase.into() {
             u64::from(phase) - 1
         } else {
@@ -96,7 +101,7 @@ impl<S: ByteSource> Editor<S> {
     pub(super) fn move_on_screen(
         &mut self,
         rows: i32,
-        width: Option<NonZeroU8>,
+        width: Option<NonZeroU16>,
         inside: u64,
     ) -> Result<(), Error> {
         if let Some(width) = width {
@@ -283,6 +288,87 @@ impl<S: ByteSource> Editor<S> {
         Ok(rows)
     }
 
+    /// The first row of the last page, with the cursor on the last byte of the
+    /// file. `None` leaves the byte at the top, for a decoder whose rows before
+    /// it are not known.
+    pub fn code_end_origin(&mut self, viewport_rows: usize) -> Result<Option<FileOffset>, Error> {
+        check_code_rows(viewport_rows)?;
+        self.refresh_analysis();
+        let preceding = viewport_rows.saturating_sub(1);
+        match self.aligned_rows_to(self.cursor, preceding)? {
+            Some((rows, _)) => Ok(Some(rows.front().copied().unwrap_or(self.cursor))),
+            None => self.code_context_origin(preceding, viewport_rows),
+        }
+    }
+
+    /// Where the row with `offset` starts, for a page that begins there. A
+    /// byte at which no instruction can start belongs to the row before it.
+    pub fn code_row_start(&mut self, offset: FileOffset) -> Result<FileOffset, Error> {
+        self.refresh_analysis();
+        let aligned = self
+            .plugin_alignment()
+            .is_none_or(|(_, alignment)| self.aligned_start(offset, alignment) == offset);
+        if !aligned
+            && let Some((rows, end)) = self.aligned_rows_to(offset, 1)?
+            && end > offset.get()
+            && let Some(row) = rows.back()
+        {
+            return Ok(*row);
+        }
+        Ok(self.bundle_start(offset))
+    }
+
+    /// The decoder of a plugin whose instructions start at each multiple of
+    /// more than one byte, and that number. `None` with bundles, records or
+    /// addresses of several bytes, which have rules of their own.
+    fn plugin_alignment(&self) -> Option<(ContributedName, u64)> {
+        let mode = self.decode_context().mode?;
+        let DecodeMode::Contributed(name) = mode else {
+            return None;
+        };
+        let alignment = self.analysis.step_alignment(mode) as u64;
+        let own_rules = self.has_fixed_rows() || self.analysis.address_unit() > 1;
+        (alignment > 1 && !own_rules).then_some((name, alignment))
+    }
+
+    /// The last place at or before `offset` where an instruction can start.
+    pub(super) fn aligned_start(&self, offset: FileOffset, alignment: u64) -> FileOffset {
+        let Ok((address, _)) = self.analysis.address_at(offset) else {
+            return offset;
+        };
+        let past = (address.get() - self.analysis.code_origin(address)) % alignment;
+        FileOffset::new(offset.get().saturating_sub(past))
+    }
+
+    /// The bytes of the longest instruction of a plugin, or one step for a
+    /// decoder that does not give it.
+    pub(super) fn longest_contributed(&self, name: ContributedName, alignment: u64) -> u64 {
+        self.analysis
+            .contributed
+            .architecture(name)
+            .filter(|architecture| architecture.version >= 2 && architecture.config.is_none())
+            .map_or(alignment, |architecture| u64::from(architecture.longest))
+    }
+
+    /// The last `count` rows of a plugin with aligned instructions that start
+    /// before `target`, and the end of the last one. The rows of a few more
+    /// instructions before them lead to the ones that a walk from the start of
+    /// the code shows.
+    fn aligned_rows_to(
+        &mut self,
+        target: FileOffset,
+        count: usize,
+    ) -> Result<Option<(VecDeque<FileOffset>, u64)>, Error> {
+        let Some((name, alignment)) = self.plugin_alignment() else {
+            return Ok(None);
+        };
+        let row = self.aligned_start(target, alignment).get();
+        let screen = count.max(SCREEN_ROWS) as u64;
+        let room = row.min(screen * self.longest_contributed(name, alignment));
+        let start = row - room / alignment * alignment;
+        self.rows_before(start, RowEnd::at(target), count).map(Some)
+    }
+
     pub(super) fn go_to_cell(&mut self, offset: u64) {
         self.analysis.symbol_mode = None;
         self.analysis.walk.clear();
@@ -294,6 +380,12 @@ impl<S: ByteSource> Editor<S> {
     pub(super) fn request_text_rows(&self, rows: i64) -> Result<Effect, Error> {
         if self.mode != ViewMode::Text {
             return Err(analysis_error("Text rows are available in Text mode"));
+        }
+        if rows.unsigned_abs() > MAX_TEXT_ROWS as u64 {
+            return Err(Error::LimitExceeded {
+                resource: "Text navigation rows",
+                limit: MAX_TEXT_ROWS,
+            });
         }
         Ok(Effect::MoveTextRows(rows))
     }
@@ -350,7 +442,7 @@ mod tests {
 
     #[test]
     fn rows_keep_the_column_and_stop_at_the_last_row_that_has_it() {
-        let width = NonZeroU8::new(16).unwrap();
+        let width = NonZeroU16::new(16).unwrap();
         for (cursor, rows, expected) in [
             (3, 1, 19),
             (19, -1, 3),
@@ -375,7 +467,7 @@ mod tests {
 
     #[test]
     fn row_edges_follow_the_width_and_the_shift_of_the_rows() {
-        let width = NonZeroU8::new(16).unwrap();
+        let width = NonZeroU16::new(16).unwrap();
         for (cursor, phase, start, end) in [
             (0, 0, 0, 15),
             (15, 0, 0, 15),
@@ -420,6 +512,40 @@ mod tests {
         assert_eq!(editor.cursor(), FileOffset::new(40));
         let steps = editor.finish_recording().unwrap().prepare().unwrap();
         assert_eq!(steps, [Command::MoveTextRows(1)]);
+    }
+
+    #[test]
+    fn text_rows_have_a_limit() {
+        let mut editor = editor(40, 0);
+        editor.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
+        let limit = MAX_TEXT_ROWS as i64;
+        for rows in [limit, -limit] {
+            let effect = editor.dispatch(Command::MoveTextRows(rows)).unwrap();
+            assert_eq!(effect, Effect::MoveTextRows(rows));
+        }
+        for rows in [limit + 1, -limit - 1, i64::MAX, i64::MIN] {
+            let error = editor.dispatch(Command::MoveTextRows(rows)).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "Text navigation rows exceeds the configured limit of 4096"
+            );
+        }
+    }
+
+    #[test]
+    fn a_row_of_256_bytes_has_both_edges() {
+        let width = NonZeroU16::new(256).unwrap();
+        for (cursor, phase, start, end) in [(5, 0, 0, 255), (300, 0, 256, 511), (300, 7, 263, 518)]
+        {
+            let command = Command::GotoRowStart { width, phase };
+            assert_eq!(after(600, cursor, true, command), start, "{cursor} {phase}");
+            let command = Command::GotoRowEnd {
+                width,
+                phase,
+                eof: false,
+            };
+            assert_eq!(after(600, cursor, true, command), end, "{cursor} {phase}");
+        }
     }
 
     #[test]
@@ -567,7 +693,7 @@ mod tests {
             .dispatch(Command::MoveOnScreen {
                 key: RowKey::PageDown,
                 rows: 23,
-                width: NonZeroU8::new(16),
+                width: NonZeroU16::new(16),
                 inside: 0,
             })
             .unwrap();

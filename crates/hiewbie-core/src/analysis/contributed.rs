@@ -660,6 +660,34 @@ impl Analysis {
             .assemble(name, profile, endian, place, source, destination)
     }
 
+    /// Whether the decoder `name` reads `bytes` at `address` as an instruction
+    /// that leads to other code.
+    pub(crate) fn is_contributed_branch(
+        &self,
+        name: ContributedName,
+        address: VirtualAddress,
+        bytes: &[u8],
+    ) -> bool {
+        let Some(architecture) = self.contributed.effective(name) else {
+            return false;
+        };
+        let request = DecodeRequest {
+            architecture: &architecture,
+            profile: self.contributed_profile(&architecture),
+            address,
+            before: &[],
+            bytes,
+            endian: self.context().endian,
+            count: 1,
+            records: None,
+        };
+        self.contributed.batch(&request).is_ok_and(|read| {
+            read.iter()
+                .flat_map(|instruction| &instruction.targets)
+                .any(|target| target.kind.is_code())
+        })
+    }
+
     /// Give an instruction that the decoder `name` read from `bytes` at
     /// `offset` the branch target of its row in Code. In an object file a
     /// relocation can change the one that the bytes hold.

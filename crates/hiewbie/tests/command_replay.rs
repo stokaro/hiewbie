@@ -1,5 +1,5 @@
 use std::fs;
-use std::num::NonZeroU8;
+use std::num::NonZeroU16;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -213,6 +213,33 @@ fn replay_moves_by_rows_without_a_window() {
 }
 
 #[test]
+fn replay_refuses_more_text_rows_than_the_limit() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("rows.txt");
+    let script = directory.path().join("rows.json");
+    fs::write(&source, "one\ntwo\n").unwrap();
+    for rows in [i64::MAX, i64::MIN, 1_000_000_000_000] {
+        let commands = json!({"schema_version": 1, "commands": [
+            {"id": "view.set-mode", "arguments": {"mode": "text"}},
+            {"id": "navigate.text-rows", "arguments": {"rows": rows.to_string()}}
+        ]});
+        fs::write(&script, commands.to_string()).unwrap();
+        let output = hiewbie()
+            .arg("--replay-commands")
+            .arg(&script)
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            error.contains("Text navigation rows exceeds the configured limit of 4096"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn replay_turns_recorded_pages_and_checks_where_a_recording_starts() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("rows.bin");
@@ -252,7 +279,7 @@ fn replay_turns_recorded_pages_and_checks_where_a_recording_starts() {
     let page = EditCommand::MoveOnScreen {
         key: RowKey::PageDown,
         rows: 23,
-        width: NonZeroU8::new(16),
+        width: NonZeroU16::new(16),
         inside: 0,
     };
     recorded(
