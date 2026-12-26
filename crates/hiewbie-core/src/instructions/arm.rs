@@ -29,6 +29,7 @@ mod a64_pair;
 mod a64_scalar;
 mod a64_sme;
 mod a64_sme_lookup;
+mod a64_special_memory;
 mod a64_sve2_integer;
 mod a64_sve_arithmetic;
 mod a64_sve_compare;
@@ -46,6 +47,7 @@ mod a64_sve_shift;
 mod a64_sve_vector_multiply;
 mod a64_system;
 mod a64_vector_lookup;
+mod a64_vector_products;
 mod arm_banked;
 mod arm_crc;
 mod arm_exclusive;
@@ -1285,6 +1287,7 @@ fn decode_aarch64_inner(
     }
     if let Some(supplement) = a64_ordered_memory::decode(word, render_text)
         .or_else(|| a64_lsui_atomic::decode(word, render_text))
+        .or_else(|| a64_special_memory::decode(word, render_text))
         .or_else(|| a64_mops::decode(word, render_text))
         .or_else(|| a64_fp8_conversion::decode(word, render_text))
         .or_else(|| a64_sve_control::decode(word, render_text))
@@ -1313,6 +1316,7 @@ fn decode_aarch64_inner(
         .or_else(|| a64_pair::decode_unprivileged(word, render_text))
         .or_else(|| a64_advsimd::decode(word, render_text))
         .or_else(|| a64_matrix_multiply::decode(word, render_text))
+        .or_else(|| a64_vector_products::decode(word, render_text))
         .or_else(|| a64_sve_vector_multiply::decode(word, render_text))
         .or_else(|| render_text.then(|| a64_extensions::decode(word)).flatten())
     {

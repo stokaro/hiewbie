@@ -255,6 +255,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-advsimd-multiply.tsv").lines())
         .chain(include_str!("aarch64-lsui-pairs.tsv").lines())
         .chain(include_str!("aarch64-lsui-atomics.tsv").lines())
+        .chain(include_str!("aarch64-fixed-fields.tsv").lines())
         .chain(include_str!("aarch64-system.tsv").lines())
         .chain(include_str!("aarch64-pmu-gic.tsv").lines())
         .chain(include_str!("aarch64-pstate.tsv").lines())
@@ -387,6 +388,9 @@ pub fn check_versioned_corpus() -> usize {
             || family.starts_with("a64-advsimd-multiply-")
             || family.starts_with("a64-sve-compare-reduce-")
             || family.starts_with("a64-lsui-")
+            || family.starts_with("a64-fixed-")
+            || family == "a64-vector-product"
+            || family == "a64-special-memory"
             || family.starts_with("a64-control-")
         {
             for length in 1..4 {

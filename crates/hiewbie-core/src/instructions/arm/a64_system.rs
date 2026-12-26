@@ -36,6 +36,13 @@ pub(super) fn decode(word: u32, render: bool) -> Option<Result<String, &'static 
             String::new()
         }));
     }
+    if word & 0xffe0_001f == 0xd460_0000 {
+        return Some(Ok(if render {
+            format!("tcancel #{:#x}", (word >> 5) & 0xffff)
+        } else {
+            String::new()
+        }));
+    }
     if word & 0xffff_ffc0 == 0xd503_1000 {
         return Some(Ok(if render {
             let mnemonic = if word & 32 == 0 { "wfet" } else { "wfit" };

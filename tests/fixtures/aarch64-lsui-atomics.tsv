@@ -164,7 +164,7 @@ a64-lsui-control	a3c73559	.inst 0x5935c7a3: unallocated LSUI atomic selector 0xc
 a64-lsui-control	a3d73559	.inst 0x5935d7a3: unallocated LSUI atomic selector 0xd	invalid
 a64-lsui-control	a3e73559	.inst 0x5935e7a3: unallocated LSUI atomic selector 0xe	invalid
 a64-lsui-control	a3f73559	.inst 0x5935f7a3: unallocated LSUI atomic selector 0xf	invalid
-a64-lsui-neighbor	a30b3519	rcwcas x21, x3, [x29]	-
+a64-lsui-neighbor	a30b3519	rcwcas x21, x3, [x29]	rcwcas x21, x3, [x29]
 a64-lsui-neighbor	e37f00c8	stxr w0, x3, [sp]	stxr w0, x3, [sp]
 a64-lsui-neighbor	83fc0288	stlxr w2, w3, [x4]	stlxr w2, w3, [x4]
 a64-lsui-neighbor	fe7f5fc8	ldxr x30, [sp]	ldxr x30, [sp]

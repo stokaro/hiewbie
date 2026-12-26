@@ -464,7 +464,7 @@ a64-register-reserved	A303C00B	unallocated neighbor 0bc003a3	-
 a64-register-reserved	A383000B	unallocated neighbor 0b0083a3	-
 a64-register-reserved	A37BC01A	unallocated neighbor 1ac07ba3	-
 a64-register-reserved	A327C05A	unallocated neighbor 5ac027a3	-
-a64-register-reserved	A31BE05A	unallocated neighbor 5ae01ba3	-
+a64-register-reserved	A31BE05A	unallocated neighbor 5ae01ba3	invalid
 a64-register-reserved	0020001A	unallocated neighbor 1a002000	-
 a64-register-reserved	002000BA	unallocated neighbor ba002000	-
 a64-register-reserved	0000601B	unallocated neighbor 1b600000	-

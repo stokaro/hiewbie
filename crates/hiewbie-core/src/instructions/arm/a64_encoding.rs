@@ -16,6 +16,17 @@ pub(super) fn logical_mask_width(n: u32, imms: u32) -> Option<u32> {
 }
 
 pub(super) fn problem(word: u32) -> Option<&'static str> {
+    // Bit 21 is zero in all of ADC, CCMP, CSEL and the classes with one and two
+    // source registers.
+    if word & 0x1f20_0000 == 0x1a20_0000 {
+        return Some("unallocated AArch64 register data-processing word");
+    }
+    if word & 0xbe00_0000 == 0x8c00_0000 {
+        return Some("unallocated AArch64 vector structure load or store");
+    }
+    if word & 0x3fe0_fc00 == 0x38a0_c000 && (word >> 16) & 31 != 31 {
+        return Some("reserved register field in AArch64 LDAPR");
+    }
     let wide = word >> 31 != 0;
     if word & 0x1f80_0000 == 0x1200_0000 {
         let n = (word >> 22) & 1;

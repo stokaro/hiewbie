@@ -10,6 +10,14 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
             return Some("reserved AArch64 Advanced SIMD copy width");
         }
     }
+    // The copy space has zeros in bits 23 to 21. With bit 22 the same places
+    // belong to FP16 instructions, which have zero in bit 14.
+    if word & 0x9f20_8400 == 0x0e00_0400
+        && (word >> 22) & 3 != 0
+        && (word & (1 << 22) == 0 || word & (1 << 14) != 0)
+    {
+        return Some("unallocated AArch64 Advanced SIMD copy");
+    }
     let size = (word >> 22) & 3;
     let q = word & (1 << 30) != 0;
     let unsigned = word & (1 << 29) != 0;
@@ -20,6 +28,14 @@ pub(super) fn problem(word: u32) -> Option<&'static str> {
         vector_indexed_problem(word, size, q, unsigned)
     } else if word & 0xdf00_0400 == 0x5f00_0000 {
         scalar_indexed_problem(word, size, unsigned)
+    } else if word & 0x9f20_fc00 == 0x0e00_9400 {
+        size != 2 // SDOT and UDOT add bytes to S elements.
+    } else if word & 0xbf20_e400 == 0x2e00_c400 || word & 0xbf20_ec00 == 0x2e00_e400 {
+        size == 0 // FCMLA and FCADD have no byte elements.
+    } else if word & 0xff7f_0c00 == 0x5e70_0800 || word & 0xbf7f_0c00 == 0x0e70_0800 {
+        // FP16 pairwise and across lanes have a fixed zero in bit 22. The other
+        // operations in this place are the integer ones, such as SADDLV.
+        matches!((word >> 12) & 15, 12 | 13 | 15)
     } else if word & 0x9f20_0c00 == 0x0e20_0000 {
         // SQDMLAL, SQDMLSL, and SQDMULL widen H or S elements.
         !unsigned && matches!((word >> 12) & 15, 9 | 11 | 13) && !matches!(size, 1 | 2)

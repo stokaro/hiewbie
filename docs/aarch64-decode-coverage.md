@@ -95,6 +95,8 @@ form without a qualification claim.
 | Floating point and Advanced SIMD | Scalar unary, binary, and fused arithmetic, compare and conditional select, immediate moves, scalar fixed-point conversions, and SIMD register-offset loads and stores. The three-same, three-different, two-register miscellaneous, indexed-element, modified-immediate, and immediate-shift groups have arrangement and operand checks. Structure transfers cover vector lists, lane transfers, and replicate loads | Other arithmetic and memory encoding groups and optional revisions need qualification |
 | FEAT_BF16 and FEAT_FRINTTS | Scalar BFCVT, vector BFCVTN and BFCVTN2, and scalar and vector FRINT32Z/X and FRINT64Z/X in S and D precision | The instruction text does not imply the execution feature is available |
 | Advanced SIMD indexed multiply and dot products | FMLAL/FMLSL and their second-half forms, I8MM SUDOT and USDOT, FP16/FP8 FDOT, BFDOT and BFMLALB/T, and FP8 FMLALB/T and FMLALL half selectors | Processor feature and floating-point mode state remain separate |
+| Advanced SIMD vector products | FMLAL/FMLSL and their second-half forms (FEAT_FHM), USDOT (FEAT_I8MM), BFDOT and BFMLALB/T (FEAT_BF16), FP8 FDOT, FMLALB/T, FMLALL half selectors and FSCALE, all with vectors | The forms with an element are in the row above. FDOT from FP16 with vectors is open |
+| FEAT_LS64, FEAT_THE, FEAT_GCS, and FEAT_TME | LD64B, ST64B, ST64BV, and ST64BV0 with their register limits. RCWCAS, RCWCLR, RCWSET, RCWSWP, their pair and state-checking forms, and every ordering. GCSSTR, GCSSTTR, and TCANCEL | Execution depends on the processor and the exception level |
 | Advanced SIMD FEAT_FAMINMAX | FAMAX and FAMIN in each FP16, FP32, and FP64 vector arrangement | Merging SVE forms use the separate floating-point operand corpus. SME forms need qualification |
 | FEAT_FPRCVT | Twelve mixed-width scalar integer and floating-point conversion mnemonics that use SIMD&FP registers for both operands | Other forms of the extension remain unqualified |
 | Advanced SIMD crypto and CRC32 | AES, polynomial multiplication, SHA1, SHA256, SHA512, SHA3, SM3, SM4, and all eight CRC32/CRC32C forms | The instructions' availability depends on the processor feature set |
@@ -593,6 +595,33 @@ addresses. The corpus checks 42 of these words and six unallocated neighbors,
 with truncated tails for each boundary word. Reassemble the positive source
 column with LLVM MC 23.1.6 using `-triple=aarch64 -mattr=+neon -show-encoding`.
 [Arm LD2 encoding and arrangements](https://support.arm.com/documentation/ddi0602/2021-12/SIMD-FP-Instructions/LD2--multiple-structures---Load-multiple-2-element-structures-to-two-registers-)
+
+## Fixed fields and unallocated words
+
+The [fixed-field corpus](../tests/fixtures/aarch64-fixed-fields.tsv) has 881 words
+from LLVM MC 19.1.7. The
+[generator](../scripts/generate_a64_fixed_fields.py) puts an allocated word of each
+class beside a neighbor with one fixed bit changed, and stops if LLVM takes the
+neighbor. The checked bits are bit 21 in the register data-processing classes, bit
+31 in the vector structure transfers, bits 23 to 21 in the vector copy class, the
+sizes of SDOT, UDOT, FCMLA, and FCADD, bit 22 of the half-precision pairwise and
+across-lanes forms, and the unused register of LDAPR. The corpus also has the
+vector products and the memory instructions of FEAT_LS64, FEAT_THE, and FEAT_GCS
+with their reserved registers.
+
+A comparison went through all 4,194,304 values of bits 31 to 10, with random
+values in the lowest ten bits. Outside SVE and SME Decode agrees with objdump 2.44
+and LLVM MC 19.1.7 on which words are instructions, and with LLVM on their text.
+These differences remain, and Decode follows the Arm description in them:
+
+- LSUI, FEAT_CMPBR, FEAT_FPRCVT, PAuth_LR, and FDOT from FP16 are newer than one or
+  both references.
+- An exclusive or ordered transfer and SMULH ignore their unused register fields.
+  The manual asks for ones there. LLVM warns, and objdump refuses some of them.
+- MRS, MSR, MRRS, and MSRR have the number 2 or 3 as their first field. The
+  references also print 0 and 1.
+- objdump prints LDIAPP, STILP, FMLAL, and FMLSL with sizes that are not allocated,
+  and the LSE128 and RCW pairs with XZR, which the manual reserves.
 
 ## Memory copy and set
 

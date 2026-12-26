@@ -525,7 +525,7 @@ ordered-neighbor	FE03813C	stur q30, [sp, #16]	stur q30, [sp, #0x10]
 # Directly encoded boundary cases and nearby FEAT_THE allocation.
 lse	727D2308	CASP with odd compare register	-
 lse	737D2208	CASP with odd replacement register	-
-unordered	41082019	Arm FEAT_THE RCWCAS x0, x1, [x2]	-
+unordered	41082019	Arm FEAT_THE RCWCAS x0, x1, [x2]	rcwcas x0, x1, [x2]
 lse128	5F102119	LDCLRP with XZR in the first register	invalid
 lse128	40103F19	LDCLRP with XZR in the second register	invalid
 lse128	40302019	LDSETP with equal registers	ldsetp x0, x0, [x2] ; constrained-unpredictable register overlap
