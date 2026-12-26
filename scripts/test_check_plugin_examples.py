@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 
@@ -95,6 +96,24 @@ class PluginExampleInventoryTests(unittest.TestCase):
             checker.caption_errors("![X](zip-entries/native-demo.gif)\n", recorded),
             ["index: zip-entries recording has no metadata"],
         )
+
+    def test_a_module_of_the_plugins_directory_is_compared_too(self):
+        plugin = checker.ROOT / "examples/plugins/banked-map"
+        recorded = json.loads((plugin / "native-demo.json").read_text(encoding="utf-8"))
+        self.assertIn("nes-cartridge", recorded["modules"])
+        # The same check over a copy whose NES plugin has another byte.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("examples/plugins", "plugins/nes-cartridge"):
+                shutil.copytree(checker.ROOT / name, root / name)
+            shutil.copytree(checker.ROOT / "scripts", root / "scripts")
+            module = root / "plugins/nes-cartridge/nes-cartridge.hxe"
+            module.write_bytes(module.read_bytes() + b"\0")
+            errors = checker.validate(root, checker.scenarios())
+            self.assertIn("banked-map: recorded nes-cartridge bytes are stale", errors)
+            module.unlink()
+            errors = checker.validate(root, checker.scenarios())
+            self.assertIn("banked-map: recorded nes-cartridge has no file", errors)
 
     def test_checked_in_inventory_matches_the_modules_and_recordings(self):
         self.assertEqual(checker.validate(checker.ROOT, checker.scenarios()), [])

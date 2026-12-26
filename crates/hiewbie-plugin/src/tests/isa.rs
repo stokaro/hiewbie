@@ -4784,7 +4784,69 @@ fn pic_instructions_have_the_text_of_the_table() {
     // gpdasm of gputils with the rules of scripts/generate_pic_vectors.py:
     // the corners of the fields of each documented instruction.
     let table = include_str!("../../../../tests/fixtures/pic-decode.tsv");
-    assert_eq!(vectors_at(0, PIC, table), 1752);
+    assert_eq!(vectors_at(0, PIC, table), 1776);
+}
+
+/// The branches, calls and skips of the packed module, from the last column of
+/// the table. A skip looks at the instruction behind it.
+#[test]
+fn pic_instructions_have_the_targets_of_the_table() {
+    let plugin = plugin(PIC);
+    let table = include_str!("../../../../tests/fixtures/pic-decode.tsv");
+    // The words of a profile, and the place and the targets of each row.
+    let mut profiles: Vec<(&str, Vec<u8>, Vec<_>)> = Vec::new();
+    for line in table.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [profile, hex, _, targets] = fields[..] else {
+            panic!("{line}");
+        };
+        if profiles.last().is_none_or(|(last, ..)| *last != profile) {
+            profiles.push((profile, Vec::new(), Vec::new()));
+        }
+        let (_, bytes, rows) = profiles.last_mut().unwrap();
+        rows.push((bytes.len() as u64, targets));
+        for at in (0..hex.len()).step_by(2) {
+            bytes.push(u8::from_str_radix(&hex[at..at + 2], 16).unwrap());
+        }
+    }
+    let mut checked = 0;
+    for (profile, bytes, rows) in profiles {
+        let (decoder, cpu) = profile.split_once('.').unwrap();
+        let architecture = plugin
+            .architectures()
+            .iter()
+            .find(|loaded| loaded.name.local() == decoder)
+            .unwrap();
+        let cpu = architecture
+            .profiles
+            .iter()
+            .position(|declared| declared.name.local() == cpu);
+        assert!(cpu.is_some(), "{profile}");
+        for (at, expected) in rows {
+            let request = DecodeRequest {
+                architecture,
+                profile: cpu,
+                address: VirtualAddress::new(at),
+                before: &[],
+                bytes: &bytes[at as usize..bytes.len().min(at as usize + 16)],
+                endian: Endian::Little,
+                count: 1,
+                records: None,
+            };
+            let instruction = plugin
+                .decode(&request, || Duration::ZERO)
+                .unwrap()
+                .remove(0);
+            let targets: Vec<_> = instruction
+                .targets
+                .iter()
+                .map(|target| format!("{}:{}", target.kind.name(), target.address.get() / 2))
+                .collect();
+            assert_eq!(targets.join(","), expected, "{profile} {at:x}");
+            checked += targets.len();
+        }
+    }
+    assert_eq!(checked, 444);
 }
 
 #[test]

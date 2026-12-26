@@ -2878,6 +2878,46 @@ fn every_rejected_arm_row_starts_with_its_mark() {
     assert!(rejected.iter().all(|&count| count > 1_000), "{rejected:?}");
 }
 
+/// Before ARMv6 a transfer that changes its base register cannot take the same
+/// register for the offset (Arm DDI 0406C.d, `LDR (register, ARM)`).
+#[test]
+fn a_changed_base_register_is_no_offset_register_before_armv6() {
+    for (word, changes) in [
+        (0xe691_0001_u32, true), // ldr r0,[r1],r1
+        (0xe7b1_0001, true),     // ldr r0,[r1,r1]!
+        (0xe681_0001, true),     // str r0,[r1],r1
+        (0xe6d1_0001, true),     // ldrb r0,[r1],r1
+        (0xe1b1_00b1, true),     // ldrh r0,[r1,r1]!
+        (0xe091_00d1, true),     // ldrsb r0,[r1],r1
+        (0xe791_0001, false),    // ldr r0,[r1,r1]
+        (0xe191_00b1, false),    // ldrh r0,[r1,r1]
+        (0xe691_0002, false),    // ldr r0,[r1],r2
+        (0xe1f1_00b1, false),    // ldrh r0,[r1,#1]!
+    ] {
+        for revision in ArmRevision::ALL.map(Some).into_iter().chain([None]) {
+            let row = decode_in_profile(
+                &word.to_le_bytes(),
+                VirtualAddress::new(0),
+                InstructionProfile {
+                    mode: DecodeMode::Arm,
+                    hiew_x86: false,
+                    cpu: None,
+                    arm_revision: revision,
+                },
+                Endian::Little,
+            )
+            .unwrap();
+            let refused = changes && ArmRevision::lacks(revision, ArmRevision::V6);
+            assert_eq!(
+                row.status == DecodeStatus::InvalidEncoding,
+                refused,
+                "{word:08x} {revision:?}: {}",
+                row.text
+            );
+        }
+    }
+}
+
 #[test]
 fn a_thumb_it_block_marks_every_forbidden_instruction() {
     let address = VirtualAddress::new(0x1000);

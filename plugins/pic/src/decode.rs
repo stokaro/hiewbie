@@ -71,9 +71,10 @@ fn baseline(word: u16, address: u32, out: &mut Instruction) {
             0x002 => out.start(2, "OPTION"),
             0x003 => out.start(2, "SLEEP"),
             0x004 => out.start(2, "CLRWDT"),
-            0x005..=0x007 => {
+            // The PIC16F59 has the ports D and E at 08h and 09h.
+            0x005..=0x009 => {
                 out.start(2, "TRIS");
-                number_operand(out, Role::Register, word & 7);
+                number_operand(out, Role::Register, word);
             }
             // The PIC16F527, PIC16F570 and PIC12F529 add these.
             0x010..=0x017 => literal_only(out, "MOVLB", word & 7),

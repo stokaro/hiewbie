@@ -234,8 +234,7 @@ fn legacy_path_is_absolute(path: &Path) -> bool {
     }
     let text = path.as_os_str().to_string_lossy();
     let bytes = text.as_bytes();
-    text.starts_with('\\')
-        || text.starts_with("//")
+    text.starts_with(['\\', '/'])
         || (bytes.len() >= 3
             && bytes[0].is_ascii_alphabetic()
             && bytes[1] == b':'
@@ -833,7 +832,13 @@ mod tests {
 
     #[test]
     fn windows_absolute_hem_paths_remain_absolute_on_every_build_host() {
-        for path in [r"C:\reference\Hem", r"\\server\share\Hem", r"\Hem"] {
+        for path in [
+            r"C:\reference\Hem",
+            r"\\server\share\Hem",
+            r"\Hem",
+            "/Hem",
+            "//server/share/Hem",
+        ] {
             assert!(legacy_path_is_absolute(Path::new(path)), "{path}");
         }
         assert!(!legacy_path_is_absolute(Path::new("Hem")));
