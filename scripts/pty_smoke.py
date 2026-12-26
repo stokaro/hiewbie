@@ -626,7 +626,13 @@ class PtySession:
                         self.fail(f"editor exited before {failure(marker)}")
 
     def wait_for_screen(
-        self, text: str, failure: str, *, width: int = WIDTH, height: int = HEIGHT
+        self,
+        text: str,
+        failure: str,
+        *,
+        width: int = WIDTH,
+        height: int = HEIGHT,
+        action_seconds: float = ACTION_SECONDS,
     ) -> TerminalScreen:
         """Wait within one action deadline until a rendered row contains `text`.
 
@@ -637,7 +643,7 @@ class PtySession:
 
         screen = TerminalScreen(width, height)
         fed = 0
-        deadline = min(self.deadline, time.monotonic() + ACTION_SECONDS)
+        deadline = min(self.deadline, time.monotonic() + action_seconds)
         while True:
             screen.feed(bytes(self.output[fed:]))
             fed = len(self.output)
@@ -12019,8 +12025,10 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
             session.send(keys, "Ask for a name of the file", require_output=False)
             session.wait_for_screen("Inspecting symbol metadata", "the names showed no window")
             session.send(ESC, "Cancel in the window", expect_output=b"retained")
-            session.send(retry, "Ask again", require_output=False, action_seconds=COMMIT_SECONDS)
-            session.wait_for_screen(opened, "the names were not read")
+            session.send(retry, "Ask again", require_output=False)
+            session.wait_for_screen(
+                opened, "the names were not read", action_seconds=COMMIT_SECONDS
+            )
             for _ in range(closing):
                 session.send(ESC, "Close what opened")
             session.send(F10, "Exit the unchanged file", expect_exit=True)
