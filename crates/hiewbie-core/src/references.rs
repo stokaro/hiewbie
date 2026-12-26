@@ -1261,12 +1261,11 @@ impl ReferenceScan {
                             X86Branch::Direct(target, word) => {
                                 let source = VirtualAddress::new(address.get() + relative);
                                 let end = source.get().wrapping_add(length as u64);
-                                let word = word && profile.mode == DecodeMode::X86_16;
-                                let target = if word {
-                                    analysis.object_word_target(target, end)
-                                } else {
-                                    target
-                                };
+                                let target = word
+                                    .filter(|_| profile.mode == DecodeMode::X86_16)
+                                    .map_or(target, |form| {
+                                        analysis.word_target(target, source.get()..end, form)
+                                    });
                                 let encoded = BranchTarget {
                                     address: target,
                                     mode: profile.mode,

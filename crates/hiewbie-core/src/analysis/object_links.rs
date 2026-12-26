@@ -19,7 +19,7 @@ use crate::formats::{
     BinaryFormat, CoffObject, ElfSection, Endian, Executable, FileRange, Machine, VirtualAddress,
     coff_symbol_section, elf::dynamic::word,
 };
-use crate::instructions::{BranchTarget, DecodeMode, DecodedInstruction};
+use crate::instructions::{BranchTarget, DecodeMode, DecodedInstruction, WordBranch};
 use crate::symbols::MAX_SYMBOL_NAME_BYTES;
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
@@ -365,31 +365,58 @@ impl Analysis {
         Ok(link)
     }
 
-    /// The branch target that the bytes of a row give. A branch of 16-bit code
-    /// wraps inside a segment of 64 KiB, but the rows of an ELF or COFF object
-    /// have file offsets, so there it is a distance from the next instruction.
+    /// The branch target that the bytes of a row give, with all its digits in
+    /// 16-bit code.
     pub(crate) fn object_branch(
         &self,
         instruction: &mut DecodedInstruction,
     ) -> Option<BranchTarget> {
         let encoded = instruction.direct_branch?;
-        if instruction.x86_word_branch {
-            let end = instruction.address.get();
-            let end = end.wrapping_add(instruction.length as u64);
-            let address = self.object_word_target(encoded.address, end);
+        if let Some(form) = instruction.x86_word_branch {
+            let start = instruction.address.get();
+            let end = start.wrapping_add(instruction.length as u64);
+            let address = self.word_target(encoded.address, start..end, form);
             retarget(instruction, BranchTarget { address, ..encoded });
         }
         instruction.direct_branch
     }
 
-    /// The target of a branch in 16-bit code that ends at `end` and gives only
-    /// the low 16 bits of its target.
-    pub(crate) fn object_word_target(&self, target: VirtualAddress, end: u64) -> VirtualAddress {
-        if !self.shows_object_file() {
-            return target;
+    /// The target of a branch in 16-bit code at `source` that gives only the low
+    /// 16 bits of its target. The branch wraps inside a segment of 64 KiB. The
+    /// segments of a flat file are not known, and HIEW 8.63 keeps a 16-bit
+    /// displacement inside the 64 KiB that the instruction is in. It counts one
+    /// of 8 bits from the next instruction. The rows of an ELF or COFF object
+    /// have file offsets, so there each one is a distance.
+    pub(crate) fn word_target(
+        &self,
+        target: VirtualAddress,
+        source: Range<u64>,
+        form: WordBranch,
+    ) -> VirtualAddress {
+        if self.shows_object_file() || (form == WordBranch::Short && self.has_flat_words()) {
+            let end = source.end;
+            let distance = (target.get() as u16).wrapping_sub(end as u16) as i16;
+            return VirtualAddress::new(end.wrapping_add_signed(distance.into()));
         }
-        let distance = (target.get() as u16).wrapping_sub(end as u16) as i16;
-        VirtualAddress::new(end.wrapping_add_signed(distance.into()))
+        if self.has_flat_words() {
+            return VirtualAddress::new(source.start & !0xffff | target.get() & 0xffff);
+        }
+        target
+    }
+
+    /// Whether 16-bit code has addresses of the whole file and no segments.
+    pub(crate) fn has_flat_words(&self) -> bool {
+        !self.interpretation.dos_com
+            && (self.interpretation.raw
+                || self.executable.as_ref().is_none_or(|image| {
+                    image.dos.is_none()
+                        && image.ne.is_none()
+                        && image.netware.is_none()
+                        && !matches!(
+                            image.format,
+                            BinaryFormat::Com | BinaryFormat::Le | BinaryFormat::Lx
+                        )
+                }))
     }
 
     /// The target of a branch during a scan, which keeps the section itself.

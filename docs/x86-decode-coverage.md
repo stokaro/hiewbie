@@ -17,6 +17,10 @@ assert the complete operand text,
 opcode length, preserved bytes, absence of direct branch metadata, and
 one-byte recovery when the final byte of a multi-byte encoding is missing.
 Separate branch tests check architectural PC wrap and file-offset validation.
+In 16-bit code of a flat file the segments are not known. As in HIEW 8.63, a 16-bit
+displacement stays inside the 64 KiB that the instruction is in, and an 8-bit one counts
+from the next instruction
+([observation](reference/hiew-8.63.md#branches-in-16-bit-code-behind-64-kib)).
 Flat 32- and 64-bit sources require each byte of a complete instruction to
 fit in the selected address space. A source that crosses the limit keeps
 its stored bytes with a diagnostic. Its branch and operand addresses are

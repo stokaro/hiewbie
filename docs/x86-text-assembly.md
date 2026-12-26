@@ -25,7 +25,7 @@ numeric notation, label lookup and rejected operators.
 | Memory | Brackets with an absolute address or a base, optional index, scale of 1, 2, 4 or 8, and displacement. The base, index and displacement can also use HIEW-style groups, as in `[rdi][rcx]*2[053]` or `[bp][si][-8]`. The external scale applies to a single register. 16-bit index forms use scale 1. |
 | Memory width | Short and long qualifiers including `b`/`byte`, `w`/`word`, `d`/`dword`, `fword`, `q`/`qword`, `tbyte`, `oword`/`xmmword`, and `yword`/`ymmword`. HIEW also writes a separate size before the bracket, as in `lock add w,[bx],1`. Optional `ptr` suffix and segment before the bracket. An ambiguous width requires a qualifier. |
 | Names | Case-sensitive names resolved by the caller. Use `@name` to force lookup of names that also parse as hexadecimal or a register. The editor resolves mapped definitions, section-relative file targets, and import slots. |
-| Prefixes | `lock` on a supported memory destination, and `rep`, `repe` or `repne` on compatible string instructions. |
+| Prefixes | `lock` on a supported memory destination, and `rep`, `repe` or `repne` on string instructions. |
 | Aliases | `jmps`, `jmpf`, `callf`, `loopz`, `loopnz`, `retn` and the J, CMOV and SET suffixes `c`, `nae`, `nc`, `nb`, `z`, `nz`, `na`, `nbe`, `pe`, `po`, `nge`, `nl`, `ng`, `nle`. SAL encodes /6 and SHL encodes /4. |
 | Comparison aliases | Eight SSE predicate names and 32 AVX predicate names for each of the PS, PD, SS, and SD forms. The mnemonic supplies the immediate. |
 
@@ -215,9 +215,25 @@ family policy. The golden tests exercise the stated representative forms.
 | Control transfer | Checked near relative, conditional, segmented far and sizes for indirect memory | `jmp`, `jmps`, `jz`, `jmpf` |
 | x87, MMX, SSE through SSE4.2 | Typed registers, sized memory, and supported immediates in allowed legacy opcode forms | `fadd st(0),st(1)`, `paddb mm1,mm2`, `addps xmm1,xmm2` |
 | AES, PCLMULQDQ and selected system extensions | Legacy forms selected by the explicit CPUID-family filter and supported operands | Legacy vector forms and integer/system forms with supported operands |
+| Virtualization, model-specific registers and SSE4a | `vmread`, `vmwrite`, `vmcall` and the other VMX instructions, `getsec`, `rsm`, `rdmsr`, `wrmsr`, `rdpmc`, `extrq`, `insertq`, `movntsd`, `movntss`, `tzcnt`, `prefetchw`, `cldemote`, `femms` | `vmread [rbx],rax`, `extrq xmm1,4,8` |
 | Baseline AVX | VEX instructions tagged AVX by iced-x86 with supported XMM/YMM, memory and immediate operands in x86-16/32/64 | `vaddps`, `vblendps` |
 | VEX.128 AES and carry-less multiply | XMM or 128-bit memory forms in x86-16/32/64 with AES and AVX, or PCLMULQDQ and AVX | `vaesenc`, `vaeskeygenassist`, `vpclmulqdq` |
 | FMA3 | VEX instructions tagged FMA by iced-x86 in x86-16/32/64, including XMM/YMM registers and sized memory | `vfmadd132ps`, `vfmsub213sd`, `vfnmadd231pd` |
+
+In 16-bit code an address without registers, a pushed number or a far offset of more
+than 16 bits gets the form with the size prefix, such as `67 A0 24 10 20 00` for
+`mov al,[201024]`. A branch target out of reach of a 16-bit displacement is refused.
+`retf` in 64-bit code gives `CB` and, as the second choice, `48 CB`.
+
+A row of Decode can be typed as it is shown, with these exceptions. HIEW's words
+`#ICE1`, `addr16`, `addr32`, `xacquire` and `xrelease` are no instructions of the
+assembler. The listing calls PREFETCHW `prefetch` and PREFETCH `prefetch_exclusive`, and
+the assembler takes only `prefetchw`. `nop` takes no register behind an address. A row
+does not show a prefix that changes nothing in its text, or that changes the size of the
+instruction pointer of a branch, so its text can give another encoding. The unchanged
+text of a row always keeps its bytes. `the_assembler_reads_the_text_of_the_listing` in the
+[patch tests](../crates/hiewbie-core/src/command/assembly_patch_tests.rs) checks more than
+30,000 rows of the three modes.
 
 The family filter omits AVX2, FMA4, VEX.256 VAES and VPCLMULQDQ,
 EVEX/AVX-512, XOP, MVEX, and other unqualified extensions. In 16-bit mode

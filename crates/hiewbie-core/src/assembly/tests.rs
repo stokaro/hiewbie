@@ -44,6 +44,81 @@ fn a_high_address_without_registers_is_relative_to_rip() {
     assert!(at("mov ecx,[1`40002010]", X86_32, 0x1000).is_err());
 }
 
+/// A number of more than 16 bits has only an encoding with a prefix.
+#[test]
+fn sixteen_bit_code_takes_numbers_of_32_bits() {
+    for (source, expected) in [
+        ("mov al,[201024]", "67 A0 24 10 20 00"),
+        ("mov [201024],bl", "67 88 1D 24 10 20 00"),
+        ("mov ax,es:[201024]", "26 67 A1 24 10 20 00"),
+        ("inc b,[201024]", "67 FE 05 24 10 20 00"),
+        ("push 20102405", "66 68 05 24 10 20"),
+        ("jmpf 0008:00100000", "66 EA 00 00 10 00 08 00"),
+        ("callf 0008:00100000", "66 9A 00 00 10 00 08 00"),
+        // The usual sizes for shorter numbers.
+        ("mov al,[1024]", "A0 24 10"),
+        ("push 2405", "68 05 24"),
+        ("jmpf 0008:1000", "EA 00 10 08 00"),
+    ] {
+        assert_eq!(
+            at(source, X86_16, 0x100).unwrap()[0],
+            bytes(expected),
+            "{source}"
+        );
+    }
+    for source in ["mov al,[100000000]", "push 100000000", "jmp 100000"] {
+        let result = at(source, X86_16, 0x100);
+        assert!(
+            matches!(result, Err(AssemblyError::OutOfRange(_))),
+            "{source} {result:?}"
+        );
+    }
+}
+
+/// Expected bytes from the Intel and AMD instruction references.
+#[test]
+fn system_and_sse4a_instructions_have_their_encodings() {
+    for (source, expected) in [
+        ("wrmsr", "0F 30"),
+        ("rdmsr", "0F 32"),
+        ("rdpmc", "0F 33"),
+        ("rsm", "0F AA"),
+        ("getsec", "0F 37"),
+        ("femms", "0F 0E"),
+        ("vmcall", "0F 01 C1"),
+        ("vmlaunch", "0F 01 C2"),
+        ("vmread [rbx],rax", "0F 78 03"),
+        ("vmwrite rax,[rbx]", "0F 79 03"),
+        ("cldemote [rax]", "0F 1C 00"),
+        ("prefetchw [rax]", "0F 0D 08"),
+        ("tzcnt eax,ecx", "F3 0F BC C1"),
+        ("extrq xmm1,4,8", "66 0F 78 C1 04 08"),
+        ("extrq xmm1,xmm2", "66 0F 79 CA"),
+        ("insertq xmm1,xmm2,4,8", "F2 0F 78 CA 04 08"),
+        ("movntss [rax],xmm1", "F3 0F 2B 08"),
+        ("movntsd [rax],xmm1", "F2 0F 2B 08"),
+        ("maskmovq mm0,mm1", "0F F7 C1"),
+        ("maskmovdqu xmm1,xmm2", "66 0F F7 CA"),
+        ("repne movsb", "F2 A4"),
+        ("repne stosd", "F2 AB"),
+    ] {
+        assert_eq!(
+            at(source, X86_64, 0x1000).unwrap()[0],
+            bytes(expected),
+            "{source}"
+        );
+    }
+    // Both far returns of 64-bit code have the same name.
+    assert_eq!(
+        at("retf", X86_64, 0x1000).unwrap(),
+        [bytes("CB"), bytes("48 CB")]
+    );
+    assert_eq!(
+        at("retf 10", X86_64, 0x1000).unwrap(),
+        [bytes("CA 10 00"), bytes("48 CA 10 00")]
+    );
+}
+
 /// #1582: Decode shows every segment prefix, so its rows can be typed again.
 #[test]
 fn a_typed_segment_gives_the_prefix_that_decode_shows() {
@@ -54,9 +129,7 @@ fn a_typed_segment_gives_the_prefix_that_decode_shows() {
     {
         let [bits, address, hex, text]: [&str; 4] =
             row.split('\t').collect::<Vec<_>>().try_into().unwrap();
-        // 16-bit code takes no typed 32-bit address without registers.
-        let wide = bits == "16" && text.contains("[000402010]");
-        if !text.contains("s:[") || wide {
+        if !text.contains("s:[") {
             continue;
         }
         let mode: DecodeMode = format!("x86-{bits}").parse().unwrap();

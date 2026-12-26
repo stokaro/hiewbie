@@ -77,6 +77,70 @@ fn raw(bytes: Vec<u8>, mode: DecodeMode) -> Editor<MemorySource> {
     editor
 }
 
+/// The destinations that HIEW 8.63 shows for a raw file of 128 KiB.
+#[test]
+fn sixteen_bit_branches_stay_in_their_64_kib_of_a_flat_file() {
+    let rows: [(u64, &[u8], u64); 11] = [
+        (0x1f000, &[0xe9, 0x10, 0x00], 0x1f013),
+        (0x1f003, &[0x75, 0x10], 0x1f015),
+        (0x1f005, &[0xe8, 0x00, 0x10], 0x10008),
+        (0x1f008, &[0xe8, 0x00, 0x30], 0x1200b),
+        (0x1f00b, &[0xe2, 0xf0], 0x1effd),
+        (0x1f00d, &[0x66, 0xe9, 0x10, 0, 0, 0], 0x1f023),
+        (0x1f013, &[0xe9, 0x00, 0x80], 0x17016),
+        // Beside the border an 8-bit displacement leaves the 64 KiB.
+        (0xfffa, &[0xe9, 0x10, 0x00], 0x0000d),
+        (0xfffd, &[0xeb, 0x10], 0x1000f),
+        (0xffff, &[0x74, 0x05], 0x10006),
+        (0x10001, &[0xe8, 0xf0, 0xff], 0x1fff4),
+    ];
+    let mut image = vec![0x90; 0x20000];
+    for (offset, bytes, _) in rows {
+        image[offset as usize..][..bytes.len()].copy_from_slice(bytes);
+    }
+    let mut editor = raw(image, DecodeMode::X86_16);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    for (offset, bytes, destination) in rows {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(offset)))
+            .unwrap();
+        let row = editor.code_rows(1).unwrap().remove(0);
+        assert_eq!(row.instruction.bytes(), bytes);
+        let target = row.instruction.direct_branch.unwrap().address;
+        assert_eq!(target.get(), destination, "{offset:X}");
+        assert!(
+            row.instruction.text.ends_with(&format!("{destination:x}")),
+            "{}",
+            row.instruction.text
+        );
+        editor.dispatch(Command::FollowBranch(1)).unwrap();
+        assert_eq!(editor.cursor().get(), destination);
+
+        // F6 finds the branch from its destination.
+        editor.dispatch(Command::FindReferences).unwrap();
+        assert_eq!(
+            complete_reference_search(&mut editor, 4096),
+            SearchProgress::Found(FileOffset::new(offset)),
+            "{destination:X}"
+        );
+    }
+
+    // The assembler takes the destination that the row shows. It does not write
+    // the prefix 66, because the 16-bit form gets there too.
+    editor.dispatch(Command::BeginEdit).unwrap();
+    for (offset, bytes, _) in rows.into_iter().filter(|(_, bytes, _)| bytes[0] != 0x66) {
+        editor
+            .dispatch(Command::Goto(FileOffset::new(offset)))
+            .unwrap();
+        let text = editor.assembly_site().unwrap().1.text.as_str().to_owned();
+        let encodings = editor.assemble_at_cursor(&text).unwrap();
+        assert!(
+            encodings.iter().any(|encoding| encoding == bytes),
+            "{text}: {encodings:02X?}"
+        );
+    }
+}
+
 #[test]
 fn identical_pe_and_arm64_macho_workflows_are_independent_of_host_cpu() {
     for (bytes, mode, entry, destination) in [
@@ -1700,10 +1764,11 @@ fn profile_changes_and_resync_drop_numbered_windows() {
 
 #[test]
 fn architectural_x86_wrap_never_wraps_the_raw_file_offset() {
-    for (mode, limit) in [
-        (DecodeMode::X86_16, u64::from(u16::MAX)),
-        (DecodeMode::X86_32, u64::from(u32::MAX)),
-        (DecodeMode::X86_64, u64::MAX),
+    for (mode, limit, target) in [
+        // As in HIEW, an 8-bit displacement in a flat file does not wrap.
+        (DecodeMode::X86_16, u64::from(u16::MAX), 0x1_0000),
+        (DecodeMode::X86_32, u64::from(u32::MAX), 0),
+        (DecodeMode::X86_64, u64::MAX, 0),
     ] {
         let mut editor = raw(vec![0xeb, 0], mode);
         editor
@@ -1712,8 +1777,9 @@ fn architectural_x86_wrap_never_wraps_the_raw_file_offset() {
         let rows = editor.code_viewport(FileOffset::new(0), 1).unwrap();
         let row = &rows[0];
         assert_eq!(row.instruction.bytes(), &[0xeb, 0]);
-        assert_eq!(row.instruction.direct_branch.unwrap().address.get(), 0);
-        // The wrapped destination is outside the based file: no key, marked X.
+        let branch = row.instruction.direct_branch.unwrap();
+        assert_eq!(branch.address.get(), target);
+        // The destination is outside the based file: no key, marked X.
         assert_eq!(row.branch_number, None);
         assert!(row.branch_outside_file);
         assert!(editor.dispatch(Command::FollowBranch(1)).is_err());

@@ -212,8 +212,9 @@ jobs:
     # the additional stable Rust check on Apple Silicon, and native ConPTY on
     # Windows. Intel macOS can spend 44 minutes on workspace checks. The PTY
     # suite took 23 minutes there and 14 on Linux before it ran in two
-    # processes. HEM qualification runs on a separate ARM64 job.
-    timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 80 || 45 }}
+    # processes. HEM qualification runs on a separate ARM64 job. A Windows job
+    # took 30 to 44 minutes on December 26, 2026.
+    timeout-minutes: ${{ matrix.target == 'x86_64-apple-darwin' && 80 || endsWith(matrix.target, '-pc-windows-msvc') && 60 || 45 }}
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.host }}
       EXPECTED_HOST: ${{ matrix.host }}

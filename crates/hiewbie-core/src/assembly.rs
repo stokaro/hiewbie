@@ -100,6 +100,12 @@ pub(crate) trait Addresses {
             relative: None,
         })
     }
+
+    /// Whether a 16-bit displacement reaches every place in the 64 KiB that the
+    /// instruction is in, because it wraps there.
+    fn wraps_words(&self) -> bool {
+        false
+    }
 }
 
 impl<F: FnMut(&str) -> Option<VirtualAddress>> Addresses for F {
@@ -324,7 +330,7 @@ impl CompiledInstruction {
     fn encodings_at(&self, place: CodePlace) -> Result<Vec<Vec<u8>>, AssemblyError> {
         let address = place.address;
         match &self.source {
-            CompiledSource::X86(source) => x86::encode(source, self.mode, address),
+            CompiledSource::X86(source) => x86::encode(source, self.mode, address, false),
             CompiledSource::Aarch64 { text, symbols } => {
                 aarch64::encode(text, address, |name: &str| symbols.get(name).copied())
                     .map(|word| vec![word.to_le_bytes().to_vec()])
@@ -469,6 +475,7 @@ fn assemble_x86_with(
     if source.len() > MAX_SOURCE_BYTES {
         return Err(AssemblyError::SourceLimit);
     }
+    let wraps = mode == DecodeMode::X86_16 && outer.wraps_words();
     let instruction = syntax::parse(source, AtInstruction { address, outer })?;
-    x86::encode(&instruction, mode, address)
+    x86::encode(&instruction, mode, address, wraps)
 }

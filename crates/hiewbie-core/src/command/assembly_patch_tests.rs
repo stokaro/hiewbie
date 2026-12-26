@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
 use crate::formats::{Endian, VirtualAddress};
-use crate::instructions::{DecodeMode, DecodeStatus, DecodedInstruction, decode_one};
+use crate::instructions::{
+    DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile, decode_in_profile, decode_one,
+};
 use crate::{
     AssemblyPadding, AssemblySpan, Command, CommandScript, Document, Editor, Error, FileOffset,
     MemorySource, ViewMode,
@@ -1088,6 +1090,18 @@ fn instruction_samples() -> Vec<u8> {
             }
         }
     }
+    // Negative numbers, such as `and rsp,-10` and `cmp rax,-1000`.
+    for prefix in [&[][..], &[0x66], &[0x48]] {
+        for opcode in 0..=255 {
+            for modrm in [0xe4, 0x4d] {
+                let mut bytes = [prefix, &[opcode, modrm, 0xf0]].concat();
+                bytes.resize(SAMPLE, 0xff);
+                data.extend(bytes);
+            }
+        }
+    }
+    data.extend([0x48, 0x3d, 0x00, 0xf0]);
+    data.resize(data.len().next_multiple_of(SAMPLE), 0xff);
     data
 }
 
@@ -1142,6 +1156,127 @@ fn the_text_of_every_instruction_gives_its_stored_bytes() {
         assert!(decoded > 5000, "{mode} {decoded}");
         assert!(constants > 500, "{mode} {constants}");
     }
+}
+
+/// The instruction of `bytes` for the processor and in the listing. The first
+/// one is without prefixes that change nothing else.
+fn readings(bytes: &[u8], address: VirtualAddress, mode: DecodeMode) -> [String; 2] {
+    const NO_EFFECT: [&str; 7] = [
+        "data16",
+        "data32",
+        "data64",
+        "addr16",
+        "addr32",
+        "bnd",
+        "hint-taken",
+    ];
+    let [processor, listing] = [false, true].map(|hiew_x86| {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86,
+            cpu: None,
+            arm_revision: None,
+        };
+        decode_in_profile(bytes, address, profile, Endian::Little)
+            .map_or_else(String::new, |instruction| {
+                instruction.text.as_str().to_owned()
+            })
+    });
+    let words = processor
+        .split(' ')
+        .skip_while(|word| NO_EFFECT.contains(word));
+    // Both names of the top of the x87 stack.
+    let processor = words.collect::<Vec<_>>().join(" ");
+    [processor.replace("st(0)", "st"), listing]
+}
+
+/// Texts of the listing that the assembler does not take.
+const REFUSED: &[&str] = &[
+    // HIEW's name of `int1`, and its words for a prefix.
+    "#ICE1",
+    "addr16",
+    "addr32",
+    "xacquire",
+    "xrelease",
+    // The listing calls PREFETCHW `prefetch`, and the manuals give this name
+    // to another instruction, the `prefetch_exclusive` of the listing.
+    "prefetch",
+    "prefetch_exclusive",
+    // `nop [address],eax`, a reserved opcode.
+    "nop",
+];
+
+/// Branches and `push` of a number. The prefix 66 or 67 changes the size of the
+/// instruction pointer or of the stack slot, and the listing shows only the
+/// number, so another encoding has the same text, or none does.
+const HIDDEN_SIZE: &[&str] = &[
+    "call", "callf", "ja", "jbe", "jc", "jcxz", "jecxz", "jg", "jge", "jl", "jle", "jmp", "jmpf",
+    "jmps", "jnc", "jno", "jnp", "jns", "jnz", "jo", "jp", "js", "jz", "loop", "loope", "loopne",
+    "push",
+];
+
+/// The assembler without the rule that an unchanged text keeps its bytes.
+#[test]
+fn the_assembler_reads_the_text_of_the_listing() {
+    let mut refused = BTreeSet::new();
+    let mut different = Vec::new();
+    let mut texts = 0;
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        let data = instruction_samples();
+        let mut editor = raw(&data, mode, false).with_hiew_x86_decode();
+        editor.dispatch(Command::BeginEdit).unwrap();
+        for at in (0..data.len()).step_by(SAMPLE) {
+            editor
+                .dispatch(Command::Goto(FileOffset::new(at as u64)))
+                .unwrap();
+            let (_, site) = editor.assembly_site().unwrap();
+            let stored = readings(site.bytes(), site.address, mode);
+            // The listing also has a text for bytes that no processor takes.
+            let Some(name) = site.text.split_whitespace().next() else {
+                continue;
+            };
+            if stored[0].starts_with('#') {
+                continue;
+            }
+            texts += 1;
+            let hidden_size = HIDDEN_SIZE.contains(&name)
+                && site.bytes().iter().any(|byte| matches!(byte, 0x66 | 0x67));
+            match editor.assemble_at_cursor(&site.text) {
+                _ if hidden_size => {}
+                Err(_) => {
+                    refused.insert(name.to_owned());
+                }
+                Ok(encodings) => {
+                    let read = readings(&encodings[0], site.address, mode);
+                    // The listing also leaves out some prefixes, as in `rep ret`
+                    // or in a string instruction with the prefix 67.
+                    let prefixes = site
+                        .bytes()
+                        .iter()
+                        .take_while(|byte| matches!(byte, 0x66 | 0x67 | 0xf0 | 0xf2 | 0xf3 | 0x3e));
+                    let bare = &site.bytes()[prefixes.count()..];
+                    if stored[0] != read[0]
+                        && stored[1] != read[1]
+                        && readings(bare, site.address, mode)[0] != read[0]
+                    {
+                        different.push(format!(
+                            "{mode} {:02X?} {}: {:02X?} is {}",
+                            site.bytes(),
+                            site.text,
+                            encodings[0],
+                            read[0]
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(different.is_empty(), "{different:#?}");
+    assert!(texts > 30_000, "{texts}");
+    assert_eq!(
+        refused,
+        REFUSED.iter().map(|name| (*name).to_owned()).collect()
+    );
 }
 
 fn last_operand(instruction: &DecodedInstruction) -> &str {
