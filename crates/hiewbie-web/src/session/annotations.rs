@@ -229,7 +229,8 @@ mod tests {
         source.start_annotation_transfer(None).unwrap();
         let portable = finish(&mut source).unwrap();
         let json: serde_json::Value = serde_json::from_slice(&portable).unwrap();
-        assert_eq!(json["version"], 5);
+        // An imported name keeps its source.
+        assert_eq!(json["version"], 7);
         assert!(json["source"].get("id").is_none());
         let mut session = Session::new(MemorySource::new(bytes));
         session.start_annotation_transfer(Some(&portable)).unwrap();

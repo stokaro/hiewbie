@@ -17,7 +17,9 @@ const ATTRIBUTE_VERSION: u32 = 4;
 const VIRTUAL_ONLY_VERSION: u32 = 5;
 /// Version 6 adds the path of the external Names file.
 const NAMES_FILE_VERSION: u32 = 6;
-const LATEST_VERSION: u32 = NAMES_FILE_VERSION;
+/// Version 7 adds the kind of file that a name or comment came from.
+const IMPORTED_VERSION: u32 = 7;
+const LATEST_VERSION: u32 = IMPORTED_VERSION;
 pub const MAX_SIDECAR_BYTES: usize = 8 * 1024 * 1024;
 const MAX_NAMES_PATH_BYTES: usize = 4096;
 
@@ -203,7 +205,10 @@ impl Sidecar {
             }
             (NATIVE_VERSION, Some(_))
             | (PORTABLE_VERSION, None)
-            | (ATTRIBUTE_VERSION | VIRTUAL_ONLY_VERSION | NAMES_FILE_VERSION, _) => {}
+            | (
+                ATTRIBUTE_VERSION | VIRTUAL_ONLY_VERSION | NAMES_FILE_VERSION | IMPORTED_VERSION,
+                _,
+            ) => {}
             _ => return Err(invalid("unsupported annotation sidecar format or version")),
         }
         if envelope.version < ATTRIBUTE_VERSION && uses_attributes(&envelope.metadata.annotations) {
@@ -222,6 +227,11 @@ impl Sidecar {
         if envelope.version < NAMES_FILE_VERSION && envelope.metadata.names_file.is_some() {
             return Err(invalid("A Names file path requires sidecar version 6"));
         }
+        if envelope.version < IMPORTED_VERSION && uses_sources(&envelope.metadata.annotations) {
+            return Err(invalid(
+                "The source of an imported name requires sidecar version 7",
+            ));
+        }
         envelope.metadata.annotations.canonicalize_colors();
         validate(&envelope.metadata, envelope.source.len)?;
         Ok(Self {
@@ -234,7 +244,9 @@ impl Sidecar {
     /// named colors stays readable by versions before attribute colors.
     pub fn encode(source: SourceRevision, metadata: &Metadata) -> io::Result<Vec<u8>> {
         validate(metadata, source.len)?;
-        let version = if metadata.names_file.is_some() {
+        let version = if uses_sources(&metadata.annotations) {
+            IMPORTED_VERSION
+        } else if metadata.names_file.is_some() {
             NAMES_FILE_VERSION
         } else if uses_virtual_only(&metadata.annotations) {
             VIRTUAL_ONLY_VERSION
@@ -262,6 +274,11 @@ fn uses_virtual_only(annotations: &Annotations) -> bool {
         .entries()
         .iter()
         .any(|entry| entry.anchor.offset.is_none())
+}
+
+fn uses_sources(annotations: &Annotations) -> bool {
+    let mut entries = annotations.entries().iter();
+    entries.any(|entry| entry.imported.is_some())
 }
 
 fn uses_attributes(annotations: &Annotations) -> bool {
@@ -536,15 +553,58 @@ mod tests {
     }
 
     #[test]
+    fn the_source_of_an_imported_name_takes_version_7() {
+        let with = |version: u32, value: Value, imported: Value| {
+            let mut file: Value =
+                serde_json::from_slice(&color_file(version, true, json!("cyan"))).unwrap();
+            let entry = &mut file["metadata"]["annotations"][0];
+            if value["kind"] == "name" {
+                entry["anchor"]["length"] = json!(1);
+            }
+            entry["value"] = value;
+            entry["imported"] = imported;
+            serde_json::to_vec(&file).unwrap()
+        };
+        let name = json!({"kind": "name", "value": "start"});
+        for (source, label) in [("map", "Map file"), ("names", "Names file")] {
+            let sidecar = Sidecar::decode(&with(7, name.clone(), json!(source))).unwrap();
+            assert_eq!(sidecar.metadata.annotations.entries()[0].source(), label);
+            let mut file = written(&sidecar);
+            assert_eq!(file["version"], 7);
+            assert_eq!(file["metadata"]["annotations"][0]["imported"], source);
+            // Without the source the file goes back to the oldest version.
+            file["metadata"]["annotations"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("imported");
+            let sidecar = Sidecar::decode(&serde_json::to_vec(&file).unwrap()).unwrap();
+            assert_eq!(sidecar.metadata.annotations.entries()[0].source(), "User");
+            assert_eq!(written(&sidecar)["version"], 2);
+            for older in [2, 4, 5, 6] {
+                let error = refused(&with(older, name.clone(), json!(source))).to_string();
+                assert_eq!(
+                    error,
+                    "The source of an imported name requires sidecar version 7"
+                );
+            }
+        }
+        // Only names and comments come from a file, and from a known kind.
+        let color = json!({"kind": "color", "value": "cyan"});
+        for file in [with(7, color, json!("map")), with(7, name, json!("other"))] {
+            assert_eq!(refused(&file).kind(), io::ErrorKind::InvalidData);
+        }
+    }
+
+    #[test]
     fn a_newer_version_is_refused_by_its_number_before_its_fields() {
         let mut file: Value = serde_json::from_slice(&color_file(4, true, json!(0x4F))).unwrap();
-        file["version"] = json!(7);
+        file["version"] = json!(8);
         file["metadata"]["future"] = json!(true);
         let error = refused(&serde_json::to_vec(&file).unwrap());
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert_eq!(
             error.to_string(),
-            "annotation sidecar version 7 is newer than this hiewbie reads (up to 6)"
+            "annotation sidecar version 8 is newer than this hiewbie reads (up to 7)"
         );
         file["format"] = json!("other-annotations");
         let error = refused(&serde_json::to_vec(&file).unwrap());

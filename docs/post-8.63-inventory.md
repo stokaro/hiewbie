@@ -311,7 +311,7 @@ file.
 | [Hiewix 1.21](https://www.hiew.ru/#hiewix): AltGr | Covered by the [console input tests](../crates/hiewbie-windows-input/src/tests.rs). |
 | Hiewix 1.21: Alt+? in the search field | Covered on the terminal event level by `hex_search_marks_only_the_selected_byte_but_repeats_the_entire_match` in [the terminal tests](../crates/hiewbie/src/terminal/tests.rs). |
 | Hiewix 1.21: garbage in the printed Code block | Covered: `printed_decode_uses_active_profile_and_stops_at_the_selected_final_byte` in [the block tests](../crates/hiewbie/tests/block_export.rs). |
-| Hiewix 1.21: some technical strings in a wrong encoding | The history does not say which strings. Export and import names with bytes that are not UTF-8 show replacement characters, and the Strings list has its own [encoding tests](../crates/hiewbie-core/src/strings_tests.rs). |
+| Hiewix 1.21: some technical strings in a wrong encoding | The history does not say which strings. Export and import names show each byte that is not UTF-8 as `\x` and two hex digits ([file text](commands.md#file-text)), and the Strings list has its own [encoding tests](../crates/hiewbie-core/src/strings_tests.rs). |
 | Hiewix 1.21: double extensions in a `.pal` file | Does not apply. Hiewbie has no palette rules for file extensions. |
 
 [#652](https://github.com/stokaro/hiewbie/issues/652) (Alt+F9 in Files) and

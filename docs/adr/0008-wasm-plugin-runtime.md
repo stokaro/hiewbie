@@ -305,7 +305,10 @@ section 512 512 5368713216 768 .text
 Numbers are decimal and all offsets are offsets in the whole file, also in a member
 of a universal Mach-O file. A line is left out when the editor does not know its value,
 for example everything after `decoder` for a file that is no executable. The name is
-the last field because it may contain spaces; control characters in it become `?`.
+the last field because it may contain spaces. A name from the file has the form that
+the editor shows ([file text](../commands.md#file-text)): the bytes `01 02` arrive as
+`\x01\x02`, and a backslash is doubled. A control character in the name of the file
+itself becomes `?`.
 Later versions may add lines, so a module skips the ones it does not know.
 
 The host reads the headers once, when the run starts, with the limits of the built-in

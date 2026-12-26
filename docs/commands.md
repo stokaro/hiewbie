@@ -58,7 +58,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `navigate.copy-address` | None | Ask the frontend to copy the current displayed address |
 | `navigate.hex-eof` | None | Select the empty position immediately after the last byte in Hex |
 | `navigate.text-eof` | None | Select the empty row after the last byte in Text view |
-| `navigate.dotted` | Unsigned numeric value | Resolve a mapped VA or PE RVA |
+| `navigate.dotted` | Unsigned numeric value | Resolve a mapped VA or PE RVA, or a file offset in a file without addresses |
 | `navigate.pe-section-offset` | Unsigned numeric value | Resolve an explicit offset within the current PE section |
 | `view.toggle-file-offsets` | None | Toggle virtual addresses and file offsets in Hex or Decode view |
 | `navigate.virtual` | `VirtualAddress` | Map an absolute VA to a file-backed byte; reject missing, ambiguous, or zero-fill mappings |
@@ -371,7 +371,7 @@ sample.exe: PE32 executable for MS Windows 6.01 (console), Intel i386 Mono/.Net 
   Sections         2
   New header       0x80
   Time stamp       2023-11-14 22:13:20 UTC
-  Debug            PDB C:\build\sample.pdb
+  Debug            PDB C:\\build\\sample.pdb
   Build ID         04030201-0605-0807-090A-0B0C0D0E0F10, age 3
   Imports          2
   Libraries        KERNEL32.dll
@@ -1849,7 +1849,7 @@ save that high digit with the original low digit.
 
 | Prompt | History and input | Reference evidence and scope |
 | --- | --- | --- |
-| Goto, Raw Base, Base, Insert | Separate histories for accepted values. Goto starts with its last accepted expression and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes, and in Goto a name of up to 4,096 bytes in any script. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |
+| Goto, Raw Base, Base, Insert | Separate histories. Raw Base, Base and Insert keep accepted values, and Goto also the entries that its red window refused. Goto starts with its last entry and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes, and in Goto a name of up to 4,096 bytes in any script. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |
 | Search | History records accepted queries with their text, hex, or translation-table representation. Tab converts the one query and maps the caret to the corresponding byte position. Hex paste accepts digits and spaces. Text paste follows the active encoding and case map. Mapped entries require a compatible translation table. | [H10 Search](reference/hiew-8.63.md#differential-scenario-inventory) covers paired fields, Tab, insertion, and trim. |
 | Calculator | History records successful expressions, without reevaluating on recall. Ctrl+E still evaluates with overflow checks. Paste accepts up to 512 ASCII bytes. | [Windows Calculator](reference/hiew-8.63.md#calculator) covers clearing, insertion, retained results, and Help. |
 | Files mask | F10 opens the current mask. History records accepted masks. Paste accepts up to 40 ASCII bytes. | [Windows Files](reference/hiew-8.63.md#file-listing) covers F10, the initial field, and applying a mask. |
@@ -1867,8 +1867,8 @@ save that high digit with the original low digit.
 | Dword and Qword values | Separate histories for applied values. Paste accepts up to 32 ASCII bytes. The usual width and value validation runs on Enter. | Candidate field editing and history. Original clipboard behavior is unmeasured. |
 | Macro load, store, and rename | Separate histories record successful loads, stores, and names. F1 opens field Help. Paths accept up to 4,096 UTF-8 bytes, and names accept up to 128. Recalling a path fills the field. Store still requires a new destination, and loading still requires a second Enter. | [H24 macro files](reference/hiew-8.63.md#h24-macro-files) establishes the original file workflow. The field editing and history described here are candidate behavior. |
 
-The native editor keeps at most 32 distinct accepted values per history in the
-current session. HIEW 8.63 also lists the newest 32 Search patterns, whatever
+The native editor keeps at most 32 distinct values per history in the current
+session. HIEW 8.63 also lists the newest 32 Search patterns, whatever
 their length. The Search history shows up to the screen height minus 8 rows,
 17 at 80×25, as in HIEW 8.63: Page Down shows the next page and selects its
 last row, and Page Up the previous page and its first row. Other histories
@@ -2931,11 +2931,13 @@ entry, names and comments only, or color marks only. Ctrl+F3 explicitly
 opts the current file into persisting its eight screen slots per view, Ctrl+F4
 keeps the entries of a sidecar for another revision and Ctrl+F5 moves the
 selected entry to the cursor. Ctrl+F6 opens a window with the selected entry,
-its address and file offset, and the names that the file has there.
+its source, its address and its file offset. For a name it adds the names that the
+file has there.
 
 A name is an alias. It changes neither the file nor its export and symbol
-tables. Decode and Hex show it before the export name, and the export name is
-back after the alias is removed. When the file has names for the address,
+tables. Decode and Hex show it before the export name. After the alias is removed,
+they show the export name of a PE, NE, LE or LX file again. Imports and symbols have
+no name of their own there. When the file has names for the address,
 Shift+F12 shows up to three of them above the field:
 
 ```text
@@ -2947,8 +2949,10 @@ Shift+F12 shows up to three of them above the field:
 ╚════════════════════════════════════════════════════════╝
 ```
 
-These are exports, imports and debug symbols. F9 and the typed letters in
-Names find an entry by them too, and Goto accepts each of them.
+These are exports, imports and debug symbols. In a terminal with fewer than ten
+rows the names give way to the field. F9 and the typed letters in Names find the
+entry of a name by them too, and Goto accepts each of them. A comment or a color
+mark has no names of the file.
 Use F1 and Space to run the selected enabled action in Names or in a linker
 map review. The name and comment prompts follow HIEW: the title shows the
 address as the title of the view does, and they have no Help or other function

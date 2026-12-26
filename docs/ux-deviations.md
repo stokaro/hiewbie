@@ -411,27 +411,31 @@ regressions are
 [`a_linker_map_beside_a_pe_file_is_offered`](../crates/hiewbie/src/terminal/names_file_tests.rs)
 and `names_association` in the [PTY suite](../scripts/pty_smoke.py).
 
+### H22-21
+
+**Approved by the owner on 2026-12-25.** The owner decided on 2026-12-24 that a name
+at an exported address is an alias ([DEC-17](#dec-17)). In a file with exports press
+Shift+F12 on one of them in Decode. HIEW 8.63 puts the export name into the field and answers Enter
+with `Error 422`. Hiewbie adds lines above the field, `Export: Alpha` and
+`User-defined name:`, and leaves the field empty or shows the alias. An address
+without a name in the file has HIEW's window. In Names, Ctrl+F6 `Info`, which
+HIEW leaves blank, shows the alias together with the names of the file, and F9
+and the typed letters find the entry by both. Removing the alias brings the export
+name back. Info also says where the entry comes from: the user, an extension, a map
+file or a names file, as the owner asked
+([#1543](https://github.com/stokaro/hiewbie/issues/1543)). The
+[observation](reference/hiew-8.63.md#names-comments-and-keys-in-decode) has HIEW's side.
+Regressions:
+[`a_name_at_an_exported_address_is_an_alias`](../crates/hiewbie/src/terminal/names_list_tests.rs),
+[`names_find_an_alias_by_the_name_of_the_file`](../crates/hiewbie/src/terminal/names_list_tests.rs),
+[`info_names_the_source_of_each_entry`](../crates/hiewbie/src/terminal/names_list_tests.rs) and
+[`a_name_of_the_user_keeps_the_names_of_the_file`](../crates/hiewbie-core/src/command/file_names.rs).
+
 ## H22 Strings
 
 The following Strings comparisons use registered 8.63 on Windows x64
 at 80×25 and 100×35. See [the fixtures and results](evidence/strings-boundaries.md)
 for SEARCH-003 and [#804](https://github.com/stokaro/hiewbie/pull/804).
-
-### H22-21
-
-**Approved by the owner on 2026-12-25**. The owner decided on 2026-12-24 that a name at an exported address
-is an alias ([DEC-17](#dec-17)). In a file with exports press Shift+F12 on one of
-them in Decode. HIEW 8.63 puts the export name into the field and answers Enter
-with `Error 422`. Hiewbie adds lines above the field, `Export: Alpha` and
-`User-defined name:`, and leaves the field empty or shows the alias. An address
-without a name in the file has HIEW's window. In Names, Ctrl+F6 `Info`, which
-HIEW leaves blank, shows the alias together with the names of the file, and F9
-and the typed letters find the entry by both. Removing the alias brings the name of
-the file back. [#1543](https://github.com/stokaro/hiewbie/issues/1543) adds the
-source of a name to Info. Regressions:
-[`a_name_at_an_exported_address_is_an_alias`](../crates/hiewbie/src/terminal/names_list_tests.rs),
-[`names_find_an_alias_by_the_name_of_the_file`](../crates/hiewbie/src/terminal/names_list_tests.rs) and
-[`a_name_of_the_user_keeps_the_names_of_the_file`](../crates/hiewbie-core/src/command/file_names.rs).
 
 ### H22-06
 
@@ -737,8 +741,8 @@ and
 [#1271](https://github.com/stokaro/hiewbie/issues/1271) and
 [#1540](https://github.com/stokaro/hiewbie/issues/1540). Press F5 in a PE file and
 enter `.FFFF0000`. HIEW 8.63 answers with its red window `Offset is out of file`,
-and the next key closes the window and the field. Hiewbie shows the same window with a second line that
-says why, for example `address has no file-backed mapping`. An offset outside
+and the next key closes the window and the field (recorded at 80×25). Hiewbie shows
+the same window with a second line that says why, for example `address has no file-backed mapping`. An offset outside
 the file has only HIEW's line, `Jump out of file`. HIEW's field drops the letters of
 a name and the colons of an address in an ordinary file, so it has no answer to
 them. Hiewbie uses the window for these too, with `The file has no such name` and
@@ -2188,7 +2192,8 @@ strings of PE resources are UTF-16, so such a character shows its two bytes in
 the order of the file. The list of resource strings also shows `?` for a character
 outside Windows-1252, as HIEW does. `--structures` prints the character.
 
-A PE, TE or Mach-O name that needs more cells than its column has ends in `►`.
+A PE, TE or Mach-O name that needs more cells than its column has ends in `►`
+([HDR-34](#hdr-34)).
 The field for the name of a PE section keeps the characters of HIEW: each byte
 has one cell with its glyph in Hex. The labels of opened files follow the rule for
 names, but a Windows path keeps its single backslashes.
@@ -4274,6 +4279,16 @@ has no entry point. Branches follow the relocation table
 An object has no signature. A file is read as one only when its header, section
 table and symbol table agree, so other files stay raw. Tests: [COFF
 objects](../crates/hiewbie/src/terminal/coff_object_tests.rs).
+
+### HDR-34
+
+**Pending** for [#1473](https://github.com/stokaro/hiewbie/issues/1473). Open an
+object file with the section `.text$ordinary` and press F8 and F6. The column of a
+section name has eight cells, as in HIEW 8.63. There each byte of a PE name takes one
+cell, so a name always fits. In hiewbie a name can need more cells: a long name of an
+object file, a character with two cells, or a byte that is written as `\x80`
+([DEC-17](#dec-17)). Such a name ends in `►`, for example `.text$o►`. Regression:
+[`wide_and_long_names_keep_the_columns_of_the_tables`](../crates/hiewbie/src/terminal/file_text_tests.rs).
 
 ## x86 Decode against the Intel SDM
 
