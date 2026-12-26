@@ -21,8 +21,8 @@ The plugin reads no file header, so choose the decoder yourself:
 
 In the browser, load the package with **Extensions → Load extension**, set the base
 with `analysis.set-raw-base` in **Commands → Advanced commands** and choose the
-decoder in **F8 Header**. There `analysis.set-cpu-profile` with
-`mcs51.8051.8052` selects the 8052. Without a terminal:
+decoder in **Headers** on the toolbar. The **CPU** list there has the 8052. Without a
+terminal:
 
 ```sh
 hiewbie --run-extension plugins/mcs51/mcs51.hxe --contribution decoder \

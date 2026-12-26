@@ -95,8 +95,8 @@ line, for example `Line 5: the value has bits that are not in the mask`.
 1. Open `demo.toy` in [online.hiewbie.com](https://online.hiewbie.com/).
 2. Choose **Extensions → Load extension**, select `opcode-table.hxe` and wait
    for *Extension registered*.
-3. Click the byte at offset 4 in Hex. The record at the cursor is number 0.
-4. Click **F8 Header** and choose `Opcode table (opcode-table.table)` in the
+3. Switch to **Hex** with **F4 Mode** and click the byte at offset 4. The record at the cursor is number 0.
+4. Click **Headers** on the toolbar and choose `Opcode table (opcode-table.table)` in the
    **Decode architecture** list. Choose `toy16.txt` in the form that opens and
    click **Decode**. The button **Opcode table...** beside the list chooses
    another file later.

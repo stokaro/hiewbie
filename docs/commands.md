@@ -3077,9 +3077,9 @@ fails its checks keeps the PE window in the same way, whether or not its DOS
 header passes its checks. Behind a valid DOS stub the file stays a DOS program
 for addresses, Decode and edits; F8 opens the PE window and its status row
 gives the PE parser's message, and H, T, N and G open the DOS program's own
-pages. The window ends with HIEW's Overlay row, `????????[????????]` when a
+pages. The window has HIEW's Overlay row, `????????[????????]` when a
 section header it needs is not stored
-([HDR-07](ux-deviations.md#hdr-07)). F2 Flags explains the
+([HDR-07](ux-deviations.md#hdr-07)), above the `Decoder` row. F2 Flags explains the
 header flags when all three are valid, F4 GoHdr goes to the signature, F5
 follows an entry point that falls in the stored headers or in a section whose
 data the file stores, and F8 OldHdr opens HIEW's stub panel over the stored
@@ -3909,7 +3909,7 @@ and the bytes in front of record 0 stay data. C or F6 in the Decoder window
 enters another file and makes the cursor record 0 again. The file belongs to the
 open document: other decoders and Hex do not change it, and hiewbie does not
 read it again. F6 does not search references in such code. The browser asks for
-the file when you choose the decoder in F8 Header, and the button beside the
+the file when you choose the decoder in **Headers** on the toolbar, and the button beside the
 list takes another one.
 
 Some instruction sets have a second mode for compact code, such as MIPS16e and
@@ -4004,7 +4004,7 @@ of the first byte in hexadecimal and press Enter, then Enter again to open Code.
 A Mega Drive ROM starts at 0. Without a terminal, use `--contribution decoder` with
 `--base` and `--arch m68k.m68k` or `--cpu m68k.m68k.68020`; in the browser, set the
 base with `analysis.set-raw-base` and choose the decoder and, under CPU, the
-processor in F8 Header. A target outside the file has no key.
+processor in **Headers** on the toolbar. A target outside the file has no key.
 
 A Game Boy cartridge has a header, so Code uses `gameboy.sm83` with the addresses of
 the cartridge as soon as the plugin is loaded. Bank 0 is at 0000h. Select the bank at

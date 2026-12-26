@@ -2651,7 +2651,8 @@ nothing, and Escape returns to the window. The console caret stays hidden in
 the window and in the list at both sizes, as it does in the Alt+F3 Devices
 list of Files.
 
-Hiewbie draws the same window, footer captions and field list. It grays a
+Hiewbie draws the same window, footer captions and field list, with the row `Decoder` of
+[DEC-02](../ux-deviations.md#dec-02) below them. It grays a
 jump whose target lies past the end of the file, as the owner decided for
 [FK-19](../ux-deviations.md#fk-19). Its field list is the OldHdr list of
 [H21-20](../ux-deviations.md#h21-20) at offset 0: F9 stages the words, and a

@@ -883,6 +883,49 @@ fn search(output: &mut String) {
         panel,
     ))));
     observe(output, &mut app, "Replace Files input", "H08", 1);
+    file_set_results(output);
+}
+
+/// The review of a file set, its results, and the review of the replacements.
+fn file_set_results(output: &mut String) {
+    // Each replay of this walk shows the same path.
+    let name = format!("hiewbie-inventory-{:?}", std::thread::current().id());
+    let directory = tempfile::Builder::new()
+        .prefix(&name)
+        .rand_bytes(0)
+        .tempdir()
+        .unwrap();
+    let path = directory.path().join("fixture.bin");
+    std::fs::write(&path, b"ABCDABCD").unwrap();
+
+    let mut app = ui(b"ABC\nDEF\n");
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut app, KeyCode::F(7));
+    key(&mut app, KeyCode::F(10));
+    type_text(&mut app, "41");
+    let Some(Dialog::MultiSearch(panel)) = &mut app.dialog else {
+        unreachable!();
+    };
+    let query = panel.query().unwrap();
+    let set = hiewbie::file::FileSet::prepare(vec![path], None, || false).unwrap();
+    panel.reviewed(Ok((set, query)));
+    observe(output, &mut app, "Search Files review", "H08", 1);
+
+    key(&mut app, KeyCode::Enter);
+    let Some(Dialog::MultiSearch(panel)) = &mut app.dialog else {
+        unreachable!();
+    };
+    panel.scan_slice(&std::sync::atomic::AtomicBool::new(false));
+    assert!(observe(output, &mut app, "Search Files results", "H08", 1).contains("9Replac"));
+
+    key(&mut app, KeyCode::F(9));
+    app.paste("58");
+    let Some(Dialog::Replacement(panel)) = &mut app.dialog else {
+        unreachable!();
+    };
+    let batch = panel.prepare(None, false);
+    panel.reviewed(batch);
+    assert!(observe(output, &mut app, "Review replacements", "H08", 1).contains("9Apply"));
 }
 
 fn editing(output: &mut String) {
@@ -1090,6 +1133,9 @@ fn utilities(output: &mut String) {
     assert!(matches!(app.dialog, Some(Dialog::Strings(_))));
     app.advance_strings();
     observe(output, &mut app, "Strings list", "H22", 1);
+    app.update_held_modifiers(KeyModifiers::SHIFT, true);
+    observe(output, &mut app, "Strings list with Shift held", "H22", 1);
+    app.update_held_modifiers(KeyModifiers::NONE, false);
     key(&mut app, KeyCode::F(5));
     assert!(app.has_input_caret());
     observe(output, &mut app, "Strings Goto", "H10, H22", 1);

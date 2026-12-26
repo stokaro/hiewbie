@@ -26,7 +26,7 @@ If the profile knows where a jump leads, the row has a jump key, and the comment
 has the logical address of the word if the profile knows it. **C** in the Decoder
 window enters another profile and makes the word at the cursor record 0 again. A
 wrong profile changes nothing, and the window says what is wrong. The browser asks
-for the profile when you choose the decoder in **F8 Header**.
+for the profile when you choose the decoder in **Headers** on the toolbar.
 
 Without a terminal, record 0 is at `--offset`:
 

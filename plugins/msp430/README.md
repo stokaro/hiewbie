@@ -43,7 +43,8 @@ In the browser, open the file, switch to **Hex** and load the package with
 **Extensions → Load extension**. Each file needs it again. An ELF file then chooses
 the decoder itself. For a raw file, run `analysis.set-raw-base` with
 `{"address":"0xC000"}` in **Commands → Advanced commands**; a number without `0x` is
-decimal. Choose the decoder and the processor in **F8 Header** and switch to **Code**.
+decimal. Choose the decoder and the processor in **Headers** on the toolbar and switch to
+**Code**.
 
 Without a terminal:
 

@@ -310,7 +310,7 @@ file.
 | 8.89: a wrong Windows version in Info | Does not apply. No hiewbie window shows the version of the system. |
 | [Hiewix 1.21](https://www.hiew.ru/#hiewix): AltGr | Covered by the [console input tests](../crates/hiewbie-windows-input/src/tests.rs). |
 | Hiewix 1.21: Alt+? in the search field | Covered on the terminal event level by `hex_search_marks_only_the_selected_byte_but_repeats_the_entire_match` in [the terminal tests](../crates/hiewbie/src/terminal/tests.rs). |
-| Hiewix 1.21: garbage in the printed Code block | Covered: `printed_decode_uses_active_profile_and_stops_at_the_selected_final_byte` in [the block tests](../crates/hiewbie/tests/block_export.rs). |
+| Hiewix 1.21: garbage in the printed Code block | Covered: `a_printed_block_has_the_rows_of_decode` in [the print tests](../crates/hiewbie/src/terminal/print_tests.rs). |
 | Hiewix 1.21: some technical strings in a wrong encoding | The history does not say which strings. Export and import names show each byte that is not UTF-8 as `\x` and two hex digits ([file text](commands.md#file-text)), and the Strings list has its own [encoding tests](../crates/hiewbie-core/src/strings_tests.rs). |
 | Hiewix 1.21: double extensions in a `.pal` file | Does not apply. Hiewbie has no palette rules for file extensions. |
 
@@ -331,10 +331,10 @@ Focused regressions include
 `copied_addresses_keep_mapped_and_based_forms_without_leading_space`,
 `code_address_copy_uses_the_rendered_instruction_start`,
 `grouped_high_address_copies_and_goto_remain_exact`,
-`calculator_goto_uses_existing_address_domains_without_failed_jumps`,
+`a_calculator_result_in_goto_uses_the_address_domains`,
 `dollar_in_assembly_is_the_current_instruction_address`,
 `later_big_endian_aliases_reuse_signed_typed_reads`,
-`goto_uses_only_a_valid_calculator_result_and_keeps_navigation_return`,
+`a_dollar_sign_in_goto_enters_the_last_calculator_result`,
 `address_copy_uses_the_mapped_label_and_exposes_clipboard_failure`,
 `goto_paste_normalizes_only_hex_prefix_and_keeps_dotted_addresses`,
 `strings_f5_goto_keeps_the_list_for_return_and_rejects_bad_addresses`, and
