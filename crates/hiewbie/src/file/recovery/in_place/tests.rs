@@ -241,6 +241,12 @@ fn a_running_program_is_not_written_in_place() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join(program.file_name().unwrap());
     fs::copy(&program, &path).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // FreeBSD installs its programs without write access.
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
     File::options()
         .write(true)
         .open(&path)
