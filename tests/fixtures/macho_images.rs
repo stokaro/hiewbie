@@ -300,6 +300,7 @@ fn segment(bytes: &mut [u8], cpu: u32, big: bool, sections: u32) {
 
 pub fn unix_thread(cpu: u32, big: bool, thumb: bool) -> Vec<u8> {
     let (flavor, count, pc_offset) = match cpu {
+        6 => (1, 18, 68),
         7 => (1, 16, 40),
         0x0100_0007 => (4, 42, 128),
         12 => (1, 17, 60),

@@ -22,7 +22,7 @@ const BREAKPOINT_CONTROL: [&str; 8] = [
 ];
 
 /// The 68020 profile has the 68851 and the 68030 has its own MMU.
-const BOTH: u8 = M68020 | M68030;
+const BOTH: u16 = M68020 | M68030;
 
 /// The addresses that the MMU instructions translate.
 const TRANSLATED: u16 = CONTROL & ALTERABLE;
@@ -75,7 +75,7 @@ fn general(s: &mut Stream<'_>, op: u16) -> Decoded {
 
 /// The function code of `pflush`, `pload` and `ptest`, and the processors that
 /// have it.
-fn function_code(bits: u16) -> Result<(Operand, u8), Fail> {
+fn function_code(bits: u16) -> Result<(Operand, u16), Fail> {
     Ok(match bits & 31 {
         0 => (Operand::Register("sfc"), BOTH),
         1 => (Operand::Register("dfc"), BOTH),

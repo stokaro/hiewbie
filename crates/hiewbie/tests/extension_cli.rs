@@ -4513,13 +4513,6 @@ fn m68k_files_and_raw_images_decode_headless() {
             "Profile: CPU32 (m68k.m68k.cpu32), from the file's header\n",
             "chk.l -(a1),d7",
         ),
-        // Nothing claims a ColdFire file. The plugin that the user runs on it
-        // decodes as for a raw file.
-        (
-            images::EF_M68K_CF_ISA_B,
-            "Profile: the decoder's default\n",
-            "#UNK",
-        ),
     ] {
         let header = images::Header {
             machine: images::EM_68K,
@@ -4550,6 +4543,24 @@ fn m68k_files_and_raw_images_decode_headless() {
         let listing = decode("sample", &options);
         assert!(listing.contains("Profile: 68020 with"), "{listing}");
         assert!(chk_row(&listing).ends_with("chk.l -(a1),d7"), "{listing}");
+    }
+
+    // The flags of a ColdFire file name the instruction set.
+    let header = images::Header {
+        machine: images::EM_68K,
+        wide: false,
+        big: true,
+        flags: images::EF_M68K_CF_ISA_B,
+    };
+    let image = images::elf(header, &[0x71, 0x01, 0x61, 0x00, 0xff, 0xfc]);
+    fs::write(root.join("sample"), image).unwrap();
+    let listing = decode("sample", &["--entry", "--count", "2"]);
+    for row in [
+        "Profile: ColdFire ISA_B with MAC (m68k.m68k.isa-b), from the file's header\n",
+        "  mvs.b d1,d0\n",
+        "  bsr.w $10100  -> call 00010100\n",
+    ] {
+        assert!(listing.contains(row), "{row}: {listing}");
     }
 
     // The kind of each target. A jump through a table has none.

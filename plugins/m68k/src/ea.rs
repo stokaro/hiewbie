@@ -4,20 +4,20 @@
 use hiewbie_decoder_guest::{Instruction, Kind, Role};
 
 use super::text::{self, Operand};
-use super::{FROM_68020, Fail, LONG, Stream};
+use super::{EVERY, FROM_68020, Fail, LONG, Stream, coldfire};
 
 // The categories of the manual are sets of these modes.
 pub(super) const DN: u16 = 1;
 pub(super) const AN: u16 = 1 << 1;
-const INDIRECT: u16 = 1 << 2;
+pub(super) const INDIRECT: u16 = 1 << 2;
 pub(super) const POST: u16 = 1 << 3;
 pub(super) const PRE: u16 = 1 << 4;
-const DISPLACEMENT: u16 = 1 << 5;
-const INDEXED: u16 = 1 << 6;
-const SHORT: u16 = 1 << 7;
-const ABSOLUTE: u16 = 1 << 8;
-const PC_DISPLACEMENT: u16 = 1 << 9;
-const PC_INDEXED: u16 = 1 << 10;
+pub(super) const DISPLACEMENT: u16 = 1 << 5;
+pub(super) const INDEXED: u16 = 1 << 6;
+pub(super) const SHORT: u16 = 1 << 7;
+pub(super) const ABSOLUTE: u16 = 1 << 8;
+pub(super) const PC_DISPLACEMENT: u16 = 1 << 9;
+pub(super) const PC_INDEXED: u16 = 1 << 10;
 pub(super) const IMMEDIATE: u16 = 1 << 11;
 
 pub(super) const PC: u16 = PC_DISPLACEMENT | PC_INDEXED;
@@ -164,8 +164,14 @@ impl Stream<'_> {
             scale: 1 << (word >> 9 & 3),
         };
         if word & 0x100 == 0 {
-            if index.scale != 1 {
-                self.need(LONG)?;
+            // ColdFire has no index of 16 bits, and only its FPU a scale of 8.
+            if !index.long {
+                self.need(EVERY)?;
+            }
+            match index.scale {
+                1 => {}
+                8 => self.need(LONG | coldfire::FPU)?,
+                _ => self.need(LONG | coldfire::EVERY)?,
             }
             let displacement = word as u8 as i8;
             return Ok(match base {

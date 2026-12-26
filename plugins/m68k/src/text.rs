@@ -42,20 +42,27 @@ pub(super) enum Operand {
     Field(Amount, Amount),
     /// `{#-4}`, behind the operand in front of it.
     Factor(Amount),
+    /// `d1.u<<1`: a register, the half that takes part and the shift of the
+    /// product.
+    Half(&'static str, &'static str, &'static str),
+    /// `(a0)+&`: an address that the mask register of the MAC limits.
+    Masked(Ea),
+    /// The number of a control register without a name.
+    Space(u16),
 }
 
-/// An instruction with up to four operands. The mnemonic has up to three
+/// An instruction with up to five operands. The mnemonic has up to three
 /// parts, for example `fb`, `eq` and `.w`.
 pub(super) struct Insn {
     name: [&'static str; 3],
-    operands: [Option<Operand>; 4],
+    operands: [Option<Operand>; 5],
 }
 
 impl Insn {
     pub(super) fn parts(name: [&'static str; 3]) -> Self {
         Self {
             name,
-            operands: [None; 4],
+            operands: [None; 5],
         }
     }
 
@@ -180,6 +187,20 @@ impl Operand {
                 out.push("):(");
                 register(out, second);
                 out.push(")");
+            }
+            Self::Half(name, half, shift) => {
+                out.part(Role::Register, |out| {
+                    out.push(name);
+                    out.push(half);
+                });
+                out.push(shift);
+            }
+            Self::Masked(ea) => {
+                ea.write(Kind::Read, out);
+                out.push("&");
+            }
+            Self::Space(number) => {
+                out.part(Role::Register, |out| hex(out, number.into()));
             }
             Self::Ea(ea, kind) => ea.write(kind, out),
             Self::Immediate(value) => out.part(Role::Immediate, |out| {

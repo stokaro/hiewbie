@@ -7,7 +7,9 @@ use super::ea::{
     category, data_register, register,
 };
 use super::text::{Amount, Insn, Operand};
-use super::{CPU32, Decoded, FROM_68010, FROM_68020, Fail, LONG, M68020, M68030, M68040, Stream};
+use super::{
+    CPU32, Decoded, FROM_68010, FROM_68020, Fail, LONG, M68020, M68030, M68040, Stream, coldfire,
+};
 
 const CONDITIONS: [&str; 16] = [
     "t", "f", "hi", "ls", "cc", "cs", "ne", "eq", "vc", "vs", "pl", "mi", "ge", "lt", "gt", "le",
@@ -19,7 +21,7 @@ fn condition(op: u16) -> &'static str {
 }
 
 /// The suffix and the bytes of the size in the low two bits of `field`.
-fn size(field: u16) -> (&'static str, u32) {
+pub(super) fn size(field: u16) -> (&'static str, u32) {
     match field & 3 {
         0 => (".b", 1),
         1 => (".w", 2),
@@ -28,11 +30,11 @@ fn size(field: u16) -> (&'static str, u32) {
 }
 
 /// The data register of the low three bits of `number`.
-fn dn(number: u16) -> Operand {
+pub(super) fn dn(number: u16) -> Operand {
     Operand::Register(data_register(number))
 }
 
-fn an(number: u16) -> Operand {
+pub(super) fn an(number: u16) -> Operand {
     Operand::Register(address_register(number))
 }
 
@@ -376,7 +378,7 @@ fn test(s: &mut Stream<'_>, op: u16) -> Decoded {
 }
 
 /// `trap`, `link.w`, `unlk` and the moves of the user stack pointer.
-fn system_control(s: &mut Stream<'_>, op: u16) -> Decoded {
+pub(super) fn system_control(s: &mut Stream<'_>, op: u16) -> Decoded {
     let usp = Operand::Register("usp");
     Ok(match op & 0x3f {
         0x00..=0x0f => Insn::new("trap").with(Operand::Count((op & 15).into())),
@@ -425,7 +427,7 @@ fn control_register(s: &mut Stream<'_>, op: u16) -> Decoded {
 }
 
 /// `movem`.
-fn multiple(s: &mut Stream<'_>, op: u16, to_memory: bool) -> Decoded {
+pub(super) fn multiple(s: &mut Stream<'_>, op: u16, to_memory: bool) -> Decoded {
     let (suffix, bytes) = if op & 0x40 == 0 { (".w", 2) } else { (".l", 4) };
     let allowed = if to_memory {
         (CONTROL & ALTERABLE) | PRE
@@ -539,7 +541,7 @@ pub(super) fn branch(s: &mut Stream<'_>, op: u16) -> Decoded {
     let (suffix, displacement) = match op & 0xff {
         0 => (".w", s.word()? as i16 as u32),
         0xff => {
-            s.need(LONG)?;
+            s.need(LONG | coldfire::FROM_B)?;
             (".l", s.long()?)
         }
         byte => (".s", byte as u8 as i8 as u32),
@@ -696,29 +698,34 @@ pub(super) fn compare(s: &mut Stream<'_>, op: u16) -> Decoded {
     })
 }
 
+const SHIFTS: [[&str; 2]; 4] = [
+    ["asr", "asl"],
+    ["lsr", "lsl"],
+    ["roxr", "roxl"],
+    ["ror", "rol"],
+];
+
+/// A shift or rotate of a data register.
+pub(super) fn shift_register(op: u16) -> Insn {
+    let name = SHIFTS[usize::from(op >> 3 & 3)][usize::from(op >> 8 & 1)];
+    let (suffix, _) = size(op >> 6);
+    let count = if op & 0x20 != 0 {
+        dn(op >> 9)
+    } else {
+        Operand::Count(match op >> 9 & 7 {
+            0 => 8,
+            count => count.into(),
+        })
+    };
+    Insn::sized(name, suffix).with(count).with(dn(op))
+}
+
 /// Line E: shifts, rotates and bit fields.
 pub(super) fn shift(s: &mut Stream<'_>, op: u16) -> Decoded {
-    const NAMES: [[&str; 2]; 4] = [
-        ["asr", "asl"],
-        ["lsr", "lsl"],
-        ["roxr", "roxl"],
-        ["ror", "rol"],
-    ];
-    let left = usize::from(op >> 8 & 1);
     if op & 0xc0 != 0xc0 {
-        let name = NAMES[usize::from(op >> 3 & 3)][left];
-        let (suffix, _) = size(op >> 6);
-        let count = if op & 0x20 != 0 {
-            dn(op >> 9)
-        } else {
-            Operand::Count(match op >> 9 & 7 {
-                0 => 8,
-                count => count.into(),
-            })
-        };
-        Ok(Insn::sized(name, suffix).with(count).with(dn(op)))
+        Ok(shift_register(op))
     } else if op & 0x800 == 0 {
-        let name = NAMES[usize::from(op >> 9 & 3)][left];
+        let name = SHIFTS[usize::from(op >> 9 & 3)][usize::from(op >> 8 & 1)];
         Ok(Insn::sized(name, ".w").with(s.operand(op, 2, MEMORY & ALTERABLE, Kind::Write)?))
     } else {
         bit_field(s, op)

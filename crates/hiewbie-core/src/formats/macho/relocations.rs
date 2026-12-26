@@ -8,6 +8,8 @@ use super::super::{
 use super::commands::{DynamicRelocations, Section, SectionInventory, Symtab};
 use crate::{ByteSource, FileOffset};
 
+const CPU_TYPE_MC680X0: u32 = 6;
+
 /// A note on every image with relocations. It reports no problem.
 pub(crate) const SCOPE_NOTE: &str = "Mach-O relocation values and references are inspected without applying relocations or resolving runtime addresses.";
 
@@ -66,7 +68,10 @@ impl Relocation {
     }
 
     fn is_pair(self, machine: Machine) -> bool {
-        matches!(machine, Machine::X86 | Machine::Arm) && self.kind == 1
+        matches!(
+            machine,
+            Machine::X86 | Machine::Arm | Machine::Other(CPU_TYPE_MC680X0)
+        ) && self.kind == 1
     }
 
     fn is_addend(self, machine: Machine) -> bool {
@@ -90,6 +95,13 @@ impl Relocation {
                 "GENERIC_RELOC_PB_LA_PTR",
                 "GENERIC_RELOC_LOCAL_SECTDIFF",
                 "GENERIC_RELOC_TLV",
+            ],
+            Machine::Other(CPU_TYPE_MC680X0) => &[
+                "GENERIC_RELOC_VANILLA",
+                "GENERIC_RELOC_PAIR",
+                "GENERIC_RELOC_SECTDIFF",
+                "GENERIC_RELOC_PB_LA_PTR",
+                "GENERIC_RELOC_LOCAL_SECTDIFF",
             ],
             Machine::X86_64 => &[
                 "X86_64_RELOC_UNSIGNED",

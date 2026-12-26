@@ -227,7 +227,7 @@ const DECODERS: [Decoder; 31] = [
         decode: m68k::decode,
         profile: m68k::profile,
         longest: 22,
-        profiles: 6,
+        profiles: 14,
     },
     Decoder {
         decode: pdp11::octal,

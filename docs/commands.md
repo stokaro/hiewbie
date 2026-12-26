@@ -4005,7 +4005,8 @@ is loaded. The profile is `68040` unless the header says more: the ELF flags of
 the 68000 select `68000`, those of CPU32 and Fido select `cpu32`, and a Mach-O file
 for the 68030 alone selects `68030`. The GNU tools set the flag of the 68000 for code
 of the 68010 too, so choose `68010` for it with C in Ctrl+A or with
-`--cpu m68k.m68k.68010`. ELF files of ColdFire are not claimed. For a
+`--cpu m68k.m68k.68010`. The ELF flags of ColdFire select its instruction set and
+its multiply-accumulate unit, for example `isa-b-emac`. For a
 ROM or a dump, open the file, press Ctrl+A in Hex or Code, move to `m68k.m68k`,
 press C for the processor (the 68000 without a choice), press F4, type the address
 of the first byte in hexadecimal and press Enter, then Enter again to open Code.

@@ -5,7 +5,7 @@ use hiewbie_decoder_guest::Kind;
 
 use super::ea::{ALL, ALTERABLE, AN, CONTROL, DATA, DN, POST, PRE, category, data_register};
 use super::text::{Amount, FLOAT_REGISTERS, Insn, Operand};
-use super::{Decoded, FROM_68020, Fail, M68040, Stream};
+use super::{Decoded, FROM_68020, Fail, M68040, Stream, coldfire};
 
 const CONDITIONS: [&str; 32] = [
     "f", "eq", "ogt", "oge", "olt", "ole", "ogl", "or", "un", "ueq", "ugt", "uge", "ult", "ule",
@@ -26,16 +26,16 @@ const FORMATS: [(&str, u32); 8] = [
     (".p", 12),
 ];
 
-fn fp(number: u16) -> &'static str {
+pub(super) fn fp(number: u16) -> &'static str {
     FLOAT_REGISTERS[usize::from(number & 7)]
 }
 
-fn format(code: u16) -> (&'static str, u32) {
+pub(super) fn format(code: u16) -> (&'static str, u32) {
     FORMATS[usize::from(code & 7)]
 }
 
 /// Whether the format fits in a data register: `.l`, `.s`, `.w` and `.b`.
-fn fits_register(code: u16) -> bool {
+pub(super) fn fits_register(code: u16) -> bool {
     matches!(code, 0 | 1 | 4 | 6)
 }
 
@@ -137,7 +137,19 @@ fn operation(s: &mut Stream<'_>, extension: u16) -> Result<&'static str, Fail> {
         0x30..=0x37 => "fsincos",
         0x38 => "fcmp",
         0x3a => "ftst",
-        // The 68040 adds the forms that round to single or double precision.
+        opmode => {
+            let name = rounded(opmode).ok_or(Fail::Undefined)?;
+            s.need(M68040)?;
+            name
+        }
+    };
+    Ok(name)
+}
+
+/// The operations that round to single or double precision, which the 68040
+/// and ColdFire have.
+pub(super) fn rounded(opmode: u16) -> Option<&'static str> {
+    Some(match opmode {
         0x40 => "fsmove",
         0x41 => "fssqrt",
         0x44 => "fdmove",
@@ -154,16 +166,17 @@ fn operation(s: &mut Stream<'_>, extension: u16) -> Result<&'static str, Fail> {
         0x67 => "fdmul",
         0x68 => "fssub",
         0x6c => "fdsub",
-        _ => return Err(Fail::Undefined),
-    };
-    if extension & 0x40 != 0 {
-        s.need(M68040)?;
-    }
-    Ok(name)
+        _ => return None,
+    })
 }
 
 /// Put the destination of the operation behind its source.
-fn finish(name: &'static str, size: &'static str, source: Operand, extension: u16) -> Insn {
+pub(super) fn finish(
+    name: &'static str,
+    size: &'static str,
+    source: Operand,
+    extension: u16,
+) -> Insn {
     let destination = fp(extension >> 7);
     let insn = Insn::sized(name, size).with(source);
     match extension & 0x7f {
@@ -292,9 +305,9 @@ fn conditional(s: &mut Stream<'_>, op: u16) -> Decoded {
 }
 
 /// `fbcc` and `fnop`.
-fn branch(s: &mut Stream<'_>, op: u16) -> Decoded {
+pub(super) fn branch(s: &mut Stream<'_>, op: u16) -> Decoded {
     let condition = condition(op & 0x3f)?;
-    s.need(FROM_68020)?;
+    s.need(FROM_68020 | coldfire::FPU)?;
     let base = s.here();
     let (suffix, displacement) = if op & 0x40 == 0 {
         (".w", s.word()? as i16 as u32)

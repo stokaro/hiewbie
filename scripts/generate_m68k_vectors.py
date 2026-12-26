@@ -43,8 +43,6 @@ import subprocess
 import sys
 import tempfile
 
-import capstone
-
 BASE = 0x10000
 PROFILES = ("68000", "68010", "68020", "68030", "68040", "cpu32")
 ADDRESS = 0xFFFFFFFF
@@ -2014,14 +2012,13 @@ def gas_line(ins):
     return f"{name} {operands}".rstrip()
 
 
-def assemble(program, profile, rows):
-    """The bytes that GNU as writes for each instruction, or its message."""
-    lines = [gas_line(row) for row in rows]
+def assemble(program, options, lines):
+    """The bytes that GNU as writes for each line, or its message."""
     refused = {}
     with tempfile.TemporaryDirectory() as directory:
         source = pathlib.Path(directory, "rows.s")
         target = pathlib.Path(directory, "rows.o")
-        command = [program, *GAS_CPUS[profile], "--register-prefix-optional", "-o", str(target), str(source)]
+        command = [program, *options, "--register-prefix-optional", "-o", str(target), str(source)]
         while True:
             text, numbers = [], {}
             for at, line in enumerate(lines):
@@ -2045,7 +2042,7 @@ def assemble(program, profile, rows):
         symbols = subprocess.run([prefix + "nm", str(target)], check=True, capture_output=True, text=True).stdout
         data = binary.read_bytes()
     ends = {int(name[1:]): int(value, 16) for value, name in re.findall(r"(\w+) \w (e\d+)", symbols)}
-    return [refused.get(at) or data[64 * at : ends[at]] for at in range(len(rows))]
+    return [refused.get(at) or data[64 * at : ends[at]] for at in range(len(lines))]
 
 
 def exception(table, profile, ins, detail):
@@ -2058,7 +2055,7 @@ def exception(table, profile, ins, detail):
 
 def check_gas(arguments, profile, rows, texts, report):
     instructions = [(row, text) for row, text in zip(rows, texts) if isinstance(row, Ins)]
-    written = assemble(arguments.assembler, profile, [row for row, _ in instructions])
+    written = assemble(arguments.assembler, GAS_CPUS[profile], [gas_line(row) for row, _ in instructions])
     for (row, found), output in zip(instructions, written):
         if output == row.data:
             continue
@@ -2093,6 +2090,10 @@ def same_mnemonic(expected, other):
 
 
 def check_second(arguments, profile, rows, report):
+    # Only this check needs the package, and generate_coldfire_vectors.py uses
+    # the rest of this file.
+    import capstone
+
     instructions = [row for row in rows if isinstance(row, Ins)]
     modes = {
         "68000": capstone.CS_MODE_M68K_000, "68010": capstone.CS_MODE_M68K_010, "68020": capstone.CS_MODE_M68K_020,

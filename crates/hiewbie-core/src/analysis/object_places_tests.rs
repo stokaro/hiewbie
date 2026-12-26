@@ -321,44 +321,15 @@ fn a_macho_branch_without_a_byte_in_the_file_is_marked() {
     assert!(editor.dispatch(Command::FollowBranch(2)).is_err());
 }
 
-/// A 32-bit Mach-O object with one section at address 0. A symbol has a name,
-/// a type, a section and a value.
+/// A little-endian file of [`macho32_object`] and where its code starts.
 fn macho32(
     machine: u32,
     code: &[u8],
     relocations: &[[u32; 2]],
     symbols: &[(&[u8], u8, u8, u32)],
 ) -> (Vec<u8>, u64) {
-    const COMMANDS: u32 = 56 + 68 + 24;
-    let start = 28 + COMMANDS;
-    let size = code.len() as u32;
-    let table = start + size;
-    let symbol_table = table + 8 * relocations.len() as u32;
-    let strings = symbol_table + 12 * symbols.len() as u32;
-    let mut text = vec![0];
-    let mut entries = Vec::new();
-    for &(name, kind, section, value) in symbols {
-        entries.extend((text.len() as u32).to_le_bytes());
-        entries.extend([kind, section, 0, 0]);
-        entries.extend(value.to_le_bytes());
-        text.extend(name);
-        text.push(0);
-    }
-    let mut image = words(&[0xfeed_face, machine, 0, 1, 2, COMMANDS, 0]);
-    image.extend(words(&[1, 56 + 68]));
-    image.extend([0; 16]);
-    image.extend(words(&[0, size, start, size, 7, 7, 1, 0]));
-    image.extend(b"__text\0\0\0\0\0\0\0\0\0\0__TEXT\0\0\0\0\0\0\0\0\0\0");
-    let count = relocations.len() as u32;
-    image.extend(words(&[0, size, start, 0, table, count, 0x8000_0400, 0, 0]));
-    let length = text.len() as u32;
-    let count = symbols.len() as u32;
-    image.extend(words(&[2, 24, symbol_table, count, strings, length]));
-    image.extend(code);
-    image.extend(words(&relocations.concat()));
-    image.extend(entries);
-    image.extend(text);
-    (image, start.into())
+    let image = macho::macho32_object(machine, false, code, relocations, symbols);
+    (image, macho::MACHO32_CODE)
 }
 
 /// #1452: the second half of a pair holds a part of the value in place of an

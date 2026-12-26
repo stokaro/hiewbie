@@ -65,6 +65,8 @@ const KEPT_SECTIONS: usize = 1024;
 const KEPT_RELOCATIONS: usize = 4 << 18;
 /// A multiple of every entry size: 8, 10, 12, 16 and 24 bytes.
 const CHUNK: usize = 240 * 200;
+/// `CPU_TYPE_MC680x0` of a Mach-O file.
+const MACHO_M68K: u32 = 6;
 /// `IMAGE_SCN_CNT_CODE` and `IMAGE_SCN_MEM_EXECUTE`.
 const COFF_CODE: u32 = 0x2000_0020;
 /// `IMAGE_SCN_MEM_EXECUTE`, `IMAGE_SCN_MEM_READ` and `IMAGE_SCN_MEM_WRITE`. No
@@ -1189,9 +1191,15 @@ fn read_macho_section<S: ByteSource>(
         let info = word(entry, 4, 4, image.endian) as u32;
         let bit = |at: u32| info & 1 << at != 0;
         // The compiler that wrote the file laid out the bit fields.
-        let (symbol, relative, named, kind) = match image.endian {
-            Endian::Little => (info & 0x00ff_ffff, bit(24), bit(27), info >> 28),
-            Endian::Big => (info >> 8, bit(7), bit(4), info & 15),
+        let (symbol, relative, length, named, kind) = match image.endian {
+            Endian::Little => (
+                info & 0x00ff_ffff,
+                bit(24),
+                info >> 25 & 3,
+                bit(27),
+                info >> 28,
+            ),
+            Endian::Big => (info >> 8, bit(7), info >> 5 & 3, bit(4), info & 15),
         };
         if image.machine == Machine::Aarch64 && kind == 10 {
             addend = Some(i64::from((symbol << 8) as i32 >> 8));
@@ -1205,12 +1213,15 @@ fn read_macho_section<S: ByteSource>(
         if kind == 1 && !matches!(image.machine, Machine::X86_64 | Machine::Aarch64) {
             return;
         }
-        let branch = relative
-            && !scattered
+        let branch = !scattered
             && match image.machine {
-                Machine::X86_64 | Machine::Aarch64 => kind == 2,
-                Machine::X86 => kind == 0,
-                Machine::Arm => matches!(kind, 5 | 6),
+                Machine::X86_64 | Machine::Aarch64 => relative && kind == 2,
+                Machine::X86 => relative && kind == 0,
+                Machine::Arm => relative && matches!(kind, 5 | 6),
+                // A jump or a call also takes an absolute address. The linker
+                // counts a displacement from its own place, and the processor
+                // counts one of a byte from the next one.
+                Machine::Other(MACHO_M68K) => kind == 0 && (!relative || length != 0),
                 _ => false,
             };
         relocations.push(Relocation {

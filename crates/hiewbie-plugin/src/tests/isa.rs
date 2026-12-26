@@ -26,6 +26,8 @@ mod avr_images;
 mod images;
 #[path = "../../../../tests/fixtures/macho_images.rs"]
 mod macho;
+#[path = "../../../../tests/fixtures/macho_objects.rs"]
+mod macho_objects;
 #[path = "../../../../tests/fixtures/object_images.rs"]
 mod objects;
 /// The decoder of `plugins/pic`, compiled for the host so that the test of
@@ -1873,6 +1875,71 @@ fn a_macho_branch_without_a_known_target_is_marked() {
     );
     assert!(rows.iter().all(|row| row.branch_virtual_address.is_none()));
     assert!(editor.dispatch(Command::FollowBranch(2)).is_err());
+}
+
+/// #1351: the relocations of a big-endian Mach-O object of the 68000 family.
+#[test]
+fn a_m68k_macho_object_uses_its_relocations() {
+    #[rustfmt::skip]
+    let code = [
+        0x4e, 0xb9, 0, 0, 0, 0,       // 00 jsr _far
+        0x61, 0xff, 0, 0, 0, 0,       // 06 bsr.l _far+8, whose field holds 8-8
+        0x61, 0x00, 0xff, 0xf2,       // 0c bsr.w _near, whose field holds 0-14
+        0x4e, 0xb9, 0, 0, 0, 0x22,    // 10 jsr to the section
+        0x4e, 0xf9, 0, 0, 0, 0,       // 16 jmp with a difference of sections
+        0x61, 0, 0, 0,                // 1c bsr.w with an unknown relocation
+        0x4e, 0x71,                   // 20 nop
+        0x4e, 0x75,                   // 22 rts
+    ];
+    // The symbol, whether the field is relative, its length and whether the
+    // symbol has a name. The type is GENERIC_RELOC_VANILLA.
+    let link = |symbol: u32, relative: u32, length: u32, named: u32| {
+        symbol << 8 | relative << 7 | length << 5 | named << 4
+    };
+    let relocations = [
+        [0x1e, link(0, 1, 1, 1) | 9],
+        // A scattered GENERIC_RELOC_SECTDIFF and its pair.
+        [0xa200_0018, 0x22],
+        [0xa100_0000, 0],
+        [0x12, link(1, 0, 2, 0)],
+        [0x0e, link(1, 1, 1, 1)],
+        [0x08, link(0, 1, 2, 1)],
+        [0x02, link(0, 0, 2, 1)],
+    ];
+    let symbols: [(&[u8], u8, u8, u32); 2] = [(b"_far", 1, 0, 0), (b"_near", 0x0f, 1, 0x22)];
+    let image = macho_objects::macho32_object(
+        images::CPU_TYPE_MC680X0,
+        true,
+        &code,
+        &relocations,
+        &symbols,
+    );
+    let start = macho_objects::MACHO32_CODE;
+    let mut editor = open(image, vec![plugin(M68K)], start);
+    assert_eq!(profile(&editor), Some("68040"));
+    let rows = editor.code_rows(8).unwrap();
+    let shown: Vec<_> = rows
+        .iter()
+        .filter(|row| row.instruction.direct_branch.is_some())
+        .map(|row| {
+            let target = row.instruction.direct_branch.unwrap().address.get();
+            let key = row.branch_number.map(|key| (key, target));
+            (row.offset.get() - start, key, row.external_branch.clone())
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (0x00, None, Some("_far".into())),
+            (0x06, None, Some("_far+8".into())),
+            (0x0c, Some((1, 0x22)), None),
+            (0x10, Some((1, 0x22)), None),
+            (0x16, None, None),
+            (0x1c, None, None),
+        ]
+    );
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor().get(), start + 0x22);
 }
 
 #[test]
@@ -4964,6 +5031,12 @@ fn m68k_instructions_have_the_text_of_other_disassemblers() {
     assert_eq!(vectors(M68K, table), 17_230);
 }
 
+#[test]
+fn coldfire_instructions_have_the_text_of_the_table() {
+    let table = include_str!("../../../../tests/fixtures/coldfire-decode.tsv");
+    assert_eq!(vectors(M68K, table), 9154);
+}
+
 /// #1491: the PIC18 reads program memory by byte addresses, although its tools
 /// and the rows count words.
 #[test]
@@ -5072,8 +5145,18 @@ const M68K_ROWS: [(u64, &str); 24] = [
     (0x4e, "jmp (a0)"),
 ];
 
-/// The names of the `cpu=` lines.
+/// The names of the `cpu=` lines: the 68000 family and then ColdFire.
 const M68K_PROFILES: [&str; 6] = ["68000", "68010", "68020", "68030", "68040", "cpu32"];
+const COLDFIRE_PROFILES: [&str; 8] = [
+    "isa-a",
+    "isa-a-emac",
+    "isa-aplus",
+    "isa-aplus-emac",
+    "isa-b",
+    "isa-b-emac",
+    "isa-c",
+    "isa-c-emac",
+];
 
 /// `move.l` with two memory indirect operands of 32-bit displacements, 22
 /// bytes.
@@ -5134,7 +5217,8 @@ fn the_m68k_decoder_is_offered_only_with_its_plugin() {
             (architecture.name.as_str(), architecture.longest, profiles)
         })
         .collect();
-    assert_eq!(offered, [("m68k.m68k", 22, M68K_PROFILES.to_vec())]);
+    let profiles = [&M68K_PROFILES[..], &COLDFIRE_PROFILES].concat();
+    assert_eq!(offered, [("m68k.m68k", 22, profiles)]);
 }
 
 #[test]
@@ -5175,8 +5259,37 @@ fn a_m68k_header_selects_the_processor() {
         editor.dispatch(Command::GotoEntry).unwrap();
         assert_eq!(editor.cursor().get(), ELF_OFFSET);
     }
-    // ColdFire is another instruction set: ISA B, a V4e core and both.
-    for flags in [images::EF_M68K_CF_ISA_B, 0x8000, 0x8065] {
+    // The flags of ColdFire: the instruction set, the MAC, the FPU and V4e.
+    for (flags, cpu) in [
+        (0x01, "isa-a"),
+        (0x02, "isa-a"),
+        (0x12, "isa-a"),
+        (0x22, "isa-a-emac"),
+        (0x03, "isa-aplus"),
+        (0x23, "isa-aplus-emac"),
+        (0x04, "isa-b"),
+        (images::EF_M68K_CF_ISA_B, "isa-b"),
+        (0x15, "isa-b"),
+        (0x25, "isa-b-emac"),
+        (0x45, "isa-b-emac"),
+        (0x8000, "isa-b-emac"),
+        (0x8065, "isa-b-emac"),
+        (0x06, "isa-c"),
+        (0x07, "isa-c"),
+        (0x36, "isa-c-emac"),
+    ] {
+        let mut editor = open(m68k_elf(flags), vec![plugin(M68K)], ELF_OFFSET);
+        assert_eq!(decoder(&editor), "m68k", "{flags:x}");
+        assert_eq!(profile(&editor), Some(cpu), "{flags:x}");
+        // `movem.l` with a predecrement, which ColdFire lacks.
+        assert_eq!(
+            texts(&mut editor, 1),
+            [(ELF_CODE, "#UD".to_owned())],
+            "{flags:x}"
+        );
+    }
+    // An instruction set without a number yet.
+    for flags in [0x08, 0x0f] {
         let mut editor = open(m68k_elf(flags), vec![plugin(M68K)], ELF_OFFSET);
         assert!(editor.machine_decoder().is_none(), "{flags:x}");
         assert_eq!(editor.decode_context().mode, None, "{flags:x}");
@@ -5252,7 +5365,7 @@ fn m68k_rts_jsr_and_bsr_have_their_text_and_targets() {
         (0x1_000c, "nop"),
     ];
     let expected = expected.map(|(address, text)| (address, text.to_owned()));
-    for cpu in M68K_PROFILES {
+    for cpu in M68K_PROFILES.into_iter().chain(COLDFIRE_PROFILES) {
         let mut editor = raw(&plugin, code.clone(), 0x1_0000, cpu);
         assert_eq!(texts(&mut editor, 4), expected, "{cpu}");
     }
@@ -5463,6 +5576,21 @@ fn m68k_encodings_that_no_processor_has_are_undefined_on_every_processor() {
         for cpu in M68K_PROFILES {
             assert_eq!(row(cpu, bytes), (text.clone(), 2), "{cpu} {bytes:x?}");
         }
+    }
+    // ColdFire is a family of its own: `mvs.b` is undefined on the 68000 and
+    // `dbf` on ColdFire, and `mvs.b` is unknown to a processor that lacks it.
+    for (cpu, bytes, text) in [
+        ("68000", &[0x71, 0x01][..], "#UD"),
+        ("isa-b", &[0x71, 0x01], "mvs.b d1,d0"),
+        ("isa-a", &[0x71, 0x01], "#UNK"),
+        ("isa-c", &[0x51, 0xc8, 0xff, 0xfe], "#UD"),
+        ("isa-a", &[0xf2, 0x00], "#UNK"),
+        // The interface of a coprocessor, which the manual does not describe.
+        ("isa-aplus-emac", &[0xfc, 0x80, 0x00, 0x01], "#UNK"),
+        ("isa-c", &[0xa0, 0x00, 0x04, 0x00], "#UD ; line A"),
+        ("isa-c", &[0xf0, 0x00], "#UD ; line F"),
+    ] {
+        assert_eq!(row(cpu, bytes).0, text, "{cpu} {bytes:x?}");
     }
     // A processor that lacks the unit knows that from the first word, also
     // when the file cuts the rest. `callm` is of the 68020 alone.

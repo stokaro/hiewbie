@@ -814,7 +814,7 @@
      "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/m68k/m68k.hxe"
     },
     {
-     "text": " decodes code of the Motorola 68000 family in hiewbie, for example of the Amiga, the Atari ST, the Sega Mega Drive, the Neo Geo, the classic Macintosh and many arcade boards."
+     "text": " decodes code of the Motorola 68000 family in hiewbie, for example of the Amiga, the Atari ST, the Sega Mega Drive, the Neo Geo, the classic Macintosh and many arcade boards, and code of the ColdFire processors in routers and other devices."
     }
    ]
   },
