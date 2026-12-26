@@ -287,19 +287,25 @@ fn named_row(row: &str, name: &PointerName, width: usize) -> String {
 
 /// Cut or fill a text to a number of cells. A wide character takes two.
 pub(super) fn fitted(text: &str, cells: usize) -> String {
+    column(text, cells, "→")
+}
+
+/// Cut or fill a text to a number of cells. A cut text ends in `mark`, which is
+/// empty or takes one cell.
+pub(super) fn column(text: &str, cells: usize, mark: &str) -> String {
     let mut shown = String::new();
     let mut used = 0;
     for character in text.chars() {
         shown.push(character);
         used = Span::raw(&shown).width();
         if used > cells {
-            while used >= cells && shown.pop().is_some() {
+            let mark = if cells == 0 { "" } else { mark };
+            let room = cells - Span::raw(mark).width();
+            while used > room && shown.pop().is_some() {
                 used = Span::raw(&shown).width();
             }
-            if cells > 0 {
-                shown.push('→');
-                used += 1;
-            }
+            shown.push_str(mark);
+            used += Span::raw(mark).width();
             break;
         }
     }

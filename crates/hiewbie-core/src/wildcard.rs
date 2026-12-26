@@ -1,16 +1,17 @@
 //! HIEW wildcard matching for lists, file names, and decoded instructions.
 //! The caller decides which characters count as one position in the mask.
 
-/// Match a simple ASCII pattern without sets or exclusions.
+/// Match a simple pattern without sets or exclusions. The case of ASCII letters
+/// does not count.
 pub fn matches(pattern: &str, name: &str) -> bool {
-    let pattern = pattern.as_bytes();
+    let pattern: Vec<char> = pattern.chars().collect();
     match_whole(
         name.chars(),
         pattern.len(),
-        |index| pattern.get(index) == Some(&b'*'),
+        |index| pattern.get(index) == Some(&'*'),
         |index, character| match pattern.get(index) {
-            Some(b'?') => true,
-            Some(byte) => char::from(*byte).eq_ignore_ascii_case(&character),
+            Some('?') => true,
+            Some(expected) => expected.eq_ignore_ascii_case(&character),
             None => false,
         },
     )

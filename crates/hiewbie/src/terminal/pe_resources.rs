@@ -5,7 +5,9 @@ use std::cmp::Reverse;
 
 use hiewbie_core::formats::{Executable, PeResource, PeResourceId};
 
-use super::{AnalysisDialog, escaped_text};
+use hiewbie_core::encoding::is_display_control;
+
+use super::AnalysisDialog;
 
 #[derive(Clone, Copy)]
 pub(super) enum Sort {
@@ -51,9 +53,9 @@ impl AnalysisDialog {
     }
 }
 
-pub(super) fn type_label(kind: &PeResourceId) -> Cow<'_, str> {
-    let label = match kind {
-        PeResourceId::Name(name) => return Cow::Borrowed(name),
+/// The name of a standard type.
+fn standard_type(kind: &PeResourceId) -> Option<&'static str> {
+    Some(match kind {
         PeResourceId::Number(1) => "Cursor",
         PeResourceId::Number(2) => "Bitmap",
         PeResourceId::Number(3) => "Icon",
@@ -67,38 +69,41 @@ pub(super) fn type_label(kind: &PeResourceId) -> Cow<'_, str> {
         PeResourceId::Number(14) => "GroupIcon",
         PeResourceId::Number(16) => "Version",
         PeResourceId::Number(24) => "Manifest",
-        PeResourceId::Number(id) => return Cow::Owned(id.to_string()),
-    };
-    Cow::Borrowed(label)
+        _ => return None,
+    })
 }
 
-pub(super) fn identity(id: Option<&PeResourceId>) -> Cow<'_, str> {
-    match id {
-        Some(PeResourceId::Name(name)) => Cow::Borrowed(name),
-        Some(PeResourceId::Number(id)) => Cow::Owned(id.to_string()),
-        None => Cow::Borrowed(""),
-    }
+pub(super) fn type_label(kind: &PeResourceId) -> Cow<'static, str> {
+    standard_type(kind).map_or_else(|| kind.text().into(), Cow::Borrowed)
+}
+
+pub(super) fn identity(id: Option<&PeResourceId>) -> String {
+    id.map(PeResourceId::text).unwrap_or_default()
 }
 
 pub(super) fn row(resource: &PeResource) -> String {
     format!(
         "{:<15} {:>10}  {:>8}  {}",
-        escaped_text(&type_label(&resource.kind)),
+        type_label(&resource.kind),
         resource.size,
-        escaped_text(&identity(resource.language.as_ref())),
-        escaped_text(&identity(resource.name.as_ref())),
+        identity(resource.language.as_ref()),
+        identity(resource.name.as_ref()),
     )
 }
 
 /// Use one portable filename component even when a stored name contains separators.
 pub(super) fn filename(resource: &PeResource) -> String {
-    let kind = type_label(&resource.kind);
-    let name = identity(resource.name.as_ref());
+    let stored = |id: &PeResourceId| match id {
+        PeResourceId::Name(name) => name.clone(),
+        PeResourceId::Number(id) => id.to_string(),
+    };
+    let kind = standard_type(&resource.kind).map_or_else(|| stored(&resource.kind), str::to_owned);
+    let name = resource.name.as_ref().map(stored).unwrap_or_default();
     let mut filename = format!("{kind}_{name}");
     filename = filename
         .chars()
         .map(|value| {
-            if value.is_control()
+            if is_display_control(value)
                 || matches!(value, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
             {
                 '_'

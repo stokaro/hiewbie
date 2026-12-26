@@ -367,7 +367,7 @@ fn assert_symbol_mask_prompt(original: &[u8], list_slot: u8, filter_slot: u8, he
     key(&mut app, KeyCode::F(filter_slot));
     let paste_key = KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT);
     assert!(app.clipboard_key(paste_key, |limit| {
-        assert_eq!(limit, 40);
+        assert_eq!(limit, 160);
         Ok("Ab*".to_owned())
     }));
     key(&mut app, KeyCode::Left);
@@ -398,7 +398,8 @@ fn assert_symbol_mask_prompt(original: &[u8], list_slot: u8, filter_slot: u8, he
     for (paste, error) in [
         ("\r\x1b[20~".into(), "control"),
         ("?".repeat(41), "exceeds"),
-        ("é".into(), "ASCII wildcard"),
+        ("é".repeat(41), "exceeds"),
+        ("a\u{200b}".into(), "invisible"),
     ] {
         app.paste(&paste);
         assert!(screen(&mut app, 100, 25).contains(error));

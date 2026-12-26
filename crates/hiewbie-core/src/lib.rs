@@ -79,7 +79,9 @@ pub use document::{
     SpillReview, SpillStore,
 };
 pub use error::Error;
-pub use file_text::{file_text, file_text_utf16, partial_file_text, printable_text};
+pub use file_text::{
+    counted_file_text, file_text, file_text_utf16, partial_file_text, printable_text,
+};
 pub use hex_layout::{hex_row_bytes, hex_row_fits};
 pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};

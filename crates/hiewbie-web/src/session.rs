@@ -16126,6 +16126,41 @@ mod tests {
     }
 
     #[test]
+    fn browser_lists_show_the_bytes_of_a_name() {
+        // The name of a resource and two characters of a resource string.
+        const NAME: usize = 0x400 + 0x140;
+        let mut bytes = pe_checksum_fixture::resource_store_sample(0x14c);
+        pe_checksum_fixture::word(&mut bytes, 0x470 + 12, 1);
+        pe_checksum_fixture::word(&mut bytes, 0x470 + 14, 0);
+        pe_checksum_fixture::dword(&mut bytes, 0x470 + 16, 0x8000_0140);
+        for (index, unit) in [3, 0x61, 1, 0x200b].into_iter().enumerate() {
+            pe_checksum_fixture::word(&mut bytes, NAME + 2 * index, unit);
+        }
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(&mut session, r#"{"action":"inspect","visible":true}"#);
+        let inspection = session.frame().analysis.unwrap();
+        let shown: Vec<_> = inspection
+            .records
+            .iter()
+            .map(|record| format!("{} {}", record.name, record.detail))
+            .collect();
+        let text = r#"name "a\x01\x00\x0B\x20""#;
+        assert!(shown.iter().any(|row| row.contains(text)), "{shown:#?}");
+
+        let mut bytes = pe_checksum_fixture::string_table_sample(0x14c);
+        pe_checksum_fixture::word(&mut bytes, 0x502, 1);
+        pe_checksum_fixture::word(&mut bytes, 0x504, 0x5c);
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(&mut session, r#"{"action":"inspect","visible":true}"#);
+        request(
+            &mut session,
+            r#"{"action":"inspect_resources","visible":true,"page":0}"#,
+        );
+        let strings = session.frame().analysis.unwrap().resource_strings;
+        assert_eq!(strings.rows[0].value, r"\x01\x00\\pha");
+    }
+
+    #[test]
     fn browser_pe_resource_strings_keep_record_and_value_targets_distinct() {
         let bytes = pe_checksum_fixture::string_table_sample(0x14c);
         let mut session = Session::new(MemorySource::new(bytes.clone()));

@@ -1697,7 +1697,7 @@ const LEGACY_EXPORT_BINDINGS: &[Binding<AnalysisAction>] = &[
     )
     .documented("Sort exports by name"),
     Binding::new(9, "Filter", AnalysisAction::FilterLegacyExports)
-        .documented("Filter export names with an ASCII wildcard"),
+        .documented("Filter export names with a wildcard mask"),
 ];
 
 const NE_SEGMENT_BINDINGS: &[Binding<AnalysisAction>] = &[

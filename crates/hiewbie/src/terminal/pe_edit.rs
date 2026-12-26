@@ -9,7 +9,7 @@ use hiewbie_core::formats::pe_edit::{
     self as core_edit, Choice, FieldValues, PeField, PeFieldKind, PeReview, SectionTable,
 };
 use hiewbie_core::formats::{BinaryFormat, Executable, HeaderFieldValue, HeaderFieldView};
-use hiewbie_core::{ByteSource, Error, file_text};
+use hiewbie_core::{ByteSource, Error, codepage, file_text};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -517,7 +517,7 @@ impl FieldList {
                     Some(Editor::Name { input, .. }) => {
                         input.reset(Vec::new(), 0);
                         if is_name_char(character) {
-                            let _ = input.type_char(character, NAME_LIMIT);
+                            type_byte(input, character, NAME_LIMIT);
                         }
                     }
                     _ => {}
@@ -860,15 +860,21 @@ fn edit_text(
         && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
         && let Some(character) = accept(character)
     {
-        let _ = input.type_char(character, limit);
+        type_byte(input, character, limit);
     }
+}
+
+/// Type a character of a field that has one character for each byte.
+fn type_byte(input: &mut Field<char>, character: char, limit: usize) {
+    let _ = input.put(vec![character], limit, |_| 1);
 }
 
 fn is_name_char(character: char) -> bool {
     character.is_ascii_graphic() || character == ' '
 }
 
-/// Section names as Latin-1 characters up to the first zero byte.
+/// The bytes of a section name up to the first zero, each as the character with
+/// its number. [`render_field`] draws them.
 fn name_chars(bytes: &[u8]) -> Vec<char> {
     bytes
         .iter()
@@ -1013,15 +1019,19 @@ fn editor_y(area: Rect, selected_y: u16) -> u16 {
     }
 }
 
+/// Draw a field with one cell for each byte, with the glyph of Hex.
 fn render_field(frame: &mut Frame<'_>, field: Rect, input: &Field<char>) {
-    let text: String = input.values().iter().collect();
-    let shown = escaped_text(&text);
-    let used = shown.chars().count().min(usize::from(field.width));
-    let line = format!(
-        "{}{}",
-        shown.chars().take(used).collect::<String>(),
-        "░".repeat(usize::from(field.width) - used)
-    );
+    let glyph = |&character: &char| {
+        u8::try_from(u32::from(character)).map_or(character, codepage::pc_glyph)
+    };
+    let width = usize::from(field.width);
+    let line: String = input
+        .values()
+        .iter()
+        .map(glyph)
+        .chain(std::iter::repeat('░'))
+        .take(width)
+        .collect();
     frame.render_widget(Paragraph::new(line).style(ACTIVE_SEARCH_FIELD), field);
     let caret = u16::try_from(input.caret()).unwrap_or(u16::MAX);
     frame.set_cursor_position((field.x.saturating_add(caret.min(field.width)), field.y));

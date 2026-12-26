@@ -7,10 +7,11 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use crate::encoding::is_character_entry_control;
+use crate::encoding::is_display_control;
 
 /// The text of a string from a file. Printable UTF-8 stays as it is, a
-/// backslash is doubled, and each byte of anything else becomes `\x80`.
+/// backslash is doubled, and each byte of anything else becomes `\x80`. A
+/// character without a visible form, such as a zero-width space, is not printable.
 #[must_use]
 pub fn file_text(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len());
@@ -31,10 +32,15 @@ pub fn file_text(bytes: &[u8]) -> String {
 /// missing byte. It ends at the first zero byte.
 #[must_use]
 pub fn partial_file_text(bytes: &[Option<u8>]) -> String {
+    let end = bytes.iter().position(|byte| *byte == Some(0));
+    counted_file_text(&bytes[..end.unwrap_or(bytes.len())])
+}
+
+/// [`partial_file_text`] for a string whose length the file stores. A zero byte
+/// belongs to it.
+#[must_use]
+pub fn counted_file_text(bytes: &[Option<u8>]) -> String {
     bytes
-        .split(|byte| *byte == Some(0))
-        .next()
-        .unwrap_or_default()
         .chunk_by(|a, b| a.is_some() == b.is_some())
         .map(
             |part| match part.iter().copied().collect::<Option<Vec<_>>>() {
@@ -53,7 +59,7 @@ pub fn file_text_utf16(units: impl IntoIterator<Item = u16>) -> String {
     for character in char::decode_utf16(units) {
         match character {
             Ok('\\') => text.push_str("\\\\"),
-            Ok(character) if !is_character_entry_control(character) => text.push(character),
+            Ok(character) if !is_display_control(character) => text.push(character),
             Ok(character) => {
                 for unit in character.encode_utf16(&mut [0; 2]) {
                     push_bytes(&mut text, &unit.to_le_bytes());
@@ -65,11 +71,11 @@ pub fn file_text_utf16(units: impl IntoIterator<Item = u16>) -> String {
     text
 }
 
-/// Text that can come from a file, with its control characters as bytes. The
-/// result of [`file_text`] does not change.
+/// Text that can come from a file, with its control and invisible characters as
+/// bytes. The result of [`file_text`] does not change.
 #[must_use]
 pub fn printable_text(text: &str) -> Cow<'_, str> {
-    if !text.contains(is_character_entry_control) {
+    if !text.contains(is_display_control) {
         return Cow::Borrowed(text);
     }
     let mut printable = String::with_capacity(text.len());
@@ -80,7 +86,7 @@ pub fn printable_text(text: &str) -> Cow<'_, str> {
 }
 
 fn push_printable(text: &mut String, character: char) {
-    if is_character_entry_control(character) {
+    if is_display_control(character) {
         push_bytes(text, character.encode_utf8(&mut [0; 4]).as_bytes());
     } else {
         text.push(character);
@@ -108,6 +114,10 @@ mod tests {
             (b"a\xc2\x85b", r"a\xC2\x85b"),
             (b"a\xe2\x80\xaeb", r"a\xE2\x80\xAEb"),
             (b"a\xe5\x90", r"a\xE5\x90"),
+            // Zero-width space, soft hyphen and byte order mark.
+            (b"foo\xe2\x80\x8bbar", r"foo\xE2\x80\x8Bbar"),
+            (b"a\xc2\xadb", r"a\xC2\xADb"),
+            (b"\xef\xbb\xbfa", r"\xEF\xBB\xBFa"),
             (b"a\0b\n", r"a\x00b\x0A"),
             (b"", ""),
         ] {
@@ -119,9 +129,14 @@ mod tests {
             r"a\xFF??"
         );
         assert_eq!(partial_file_text(&[Some(b'a'), Some(0), None]), "a");
+        assert_eq!(
+            counted_file_text(&[Some(b'a'), Some(0), None, Some(b'\\')]),
+            r"a\x00?\\"
+        );
         for (units, text) in [
             (&[0x41, 0x1b, 0x5c, 0x540d][..], "A\\x1B\\x00\\\\名"),
             (&[0xd800, 0x42, 0x202e], r"\x00\xD8B\x2E\x20"),
+            (&[0x200b, 0xad, 0xfeff], r"\x0B\x20\xAD\x00\xFF\xFE"),
         ] {
             assert_eq!(file_text_utf16(units.iter().copied()), text);
         }
