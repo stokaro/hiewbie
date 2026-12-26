@@ -243,6 +243,7 @@ impl<S: ByteSource> Ui<S> {
         if matches!(command, Some(Ok(ListCommand::Help))) {
             let help = match &browser.pane {
                 Pane::Filter(_) => Help::new(HelpTopic::StringInput),
+                Pane::Goto(_) => Help::new(HelpTopic::StringsGoto),
                 Pane::Store(_, destination) => Help::new(HelpTopic::StringsStore {
                     confirming: destination.is_some(),
                 }),

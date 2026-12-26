@@ -712,3 +712,28 @@ fn strings_starts_in_a01_and_cycles_types_in_all_default_modes() {
         assert!(!ui.editor.document().is_dirty());
     }
 }
+
+#[test]
+fn f1_in_the_goto_field_describes_the_field() {
+    let mut ui = ui(b"xx\0first-name\0noise");
+    open(&mut ui);
+    finish(&mut ui);
+    key(&mut ui, KeyCode::F(5));
+    type_text(&mut ui, "1");
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 25);
+    super::assert_field_keys(&help);
+    for row in [
+        "[StringEdit]",
+        "Return to the list",
+        "last Calculator result",
+    ] {
+        assert!(help.contains(row), "{row}: {help}");
+    }
+    assert!(!help.contains("9Filter"), "{help}");
+    // The field is still open with its text, and `$` works in it.
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    assert_eq!(ui.editor.cursor().get(), 1);
+}

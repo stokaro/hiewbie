@@ -3688,6 +3688,20 @@ fn file_set_and_replacement_help_keep_clipboard_input_in_the_active_field() {
     }
 }
 
+/// Help names the keys that every input field has. A Mac keyboard has no
+/// Insert key, so the other chord comes first there.
+pub(super) fn assert_field_keys(help: &str) {
+    let insert = if cfg!(target_os = "macos") {
+        "Ctrl-T / Insert"
+    } else {
+        "Insert / Ctrl-T"
+    };
+    for row in [insert, "Ctrl-U / PgUp", "Ctrl-End / Alt-X"] {
+        assert!(help.contains(row), "{row}: {help}");
+    }
+    assert!(help.to_lowercase().contains("paste"), "{help}");
+}
+
 #[test]
 fn search_assembler_help_uses_its_own_scope_without_changing_the_pattern() {
     let fixture = b"ABCD";
@@ -3705,6 +3719,7 @@ fn search_assembler_help_uses_its_own_scope_without_changing_the_pattern() {
     assert!(help.contains("F2       - OpSize"));
     assert!(help.contains("F4       - Select"));
     assert!(help.contains("F6       - ByCmd"));
+    assert_field_keys(&help);
     assert!(!help.contains("Open file-set search"));
     key(&mut fallback, KeyCode::Char(' '));
     key(&mut direct, KeyCode::F(2));
@@ -4421,7 +4436,12 @@ fn crypt_help_preserves_focus_and_blocks_paste_in_program_preview_and_file() {
     let field = screen(&mut ui, 80, 25);
     assert!(field.contains("║ 0░"), "{field}");
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("[Crypt instruction]"));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("[Crypt instruction]"));
+    assert!(
+        help.contains("In a line just inserted, Enter stores it and closes the field."),
+        "{help}"
+    );
     assert!(!ui.has_input_caret());
     ui.paste("1");
     key(&mut ui, KeyCode::Esc);

@@ -1525,6 +1525,14 @@ enum Then {
     Window,
 }
 
+fn staged_message(what: &str, then: Then) -> String {
+    match then {
+        Then::View => format!("{what} staged | F9 saves | Esc discards"),
+        // F9 has its own function in a header window, or none.
+        Then::Window => format!("{what} staged | Close the header, then F9 saves"),
+    }
+}
+
 /// How the analysis key handler continues after a PE editor saw a key.
 pub(super) enum Flow {
     /// The page handles the key.
@@ -1925,6 +1933,11 @@ impl<S: ByteSource> Ui<S> {
                         dialog.show_page(AnalysisPage::Overview, self.editor.executable());
                     }
                     if follow && self.follow_section_row(target) {
+                        // The window is closed, so no page has to come back.
+                        self.analysis_preparation = None;
+                        if matches!(key.code, KeyCode::Char('y' | 'Y')) {
+                            self.notice(staged_message("Section table", Then::View));
+                        }
                         return Flow::Close;
                     }
                     return Flow::Keep;
@@ -2100,11 +2113,7 @@ impl<S: ByteSource> Ui<S> {
                 ViewMode::Hex | ViewMode::Code => EntryColumn::Hex,
             };
             self.file_access = FileAccess::Write;
-            self.notice(match then {
-                Then::View => format!("{what} staged | F9 saves | Esc discards"),
-                // F9 has its own function in a header window, or none.
-                Then::Window => format!("{what} staged | Close the header, then F9 saves"),
-            });
+            self.notice(staged_message(what, then));
         }
         Ok(changed)
     }

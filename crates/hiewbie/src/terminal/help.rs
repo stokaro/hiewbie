@@ -72,6 +72,7 @@ pub(super) enum HelpTopic {
     DevicePath,
     DeviceReview,
     StringInput,
+    StringsGoto,
     GotoInput,
     RawBaseInput,
     HeaderFieldInput,
@@ -190,9 +191,11 @@ impl HelpTopic {
             Self::ArchivePassword => "[Password]",
             Self::DevicePath => "[Device path]",
             Self::DeviceReview => "[Device review]",
-            Self::StringInput | Self::GotoInput | Self::RawBaseInput | Self::CodePage => {
-                "[StringEdit]"
-            }
+            Self::StringInput
+            | Self::StringsGoto
+            | Self::GotoInput
+            | Self::RawBaseInput
+            | Self::CodePage => "[StringEdit]",
             Self::HeaderFieldInput => "[Header field]",
             Self::DisplayBase => "[Base]",
             Self::Names => "[Names]",
@@ -301,6 +304,7 @@ impl HelpTopic {
             Self::DevicePath => [DEVICE_PATH, FIELD_EDITING, &[]],
             Self::DeviceReview => [DEVICE_REVIEW, &[], &[]],
             Self::StringInput => [FIELD_KEYS, FIELD_HISTORY, FIELD_EDITING],
+            Self::StringsGoto => [STRINGS_GOTO, NUMERIC_FIELD_EDITING, &[]],
             Self::GotoInput => [GOTO_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
             Self::RawBaseInput => [RAW_BASE_INPUT, FIELD_HISTORY, NUMERIC_FIELD_EDITING],
             Self::HeaderFieldInput => [HEADER_FIELD_INPUT, NUMERIC_FIELD_EDITING, &[]],
@@ -345,7 +349,7 @@ impl HelpTopic {
             Self::CryptInstruction => [CRYPT_INSTRUCTION, FIELD_EDITING, &[]],
             Self::CryptPreview => [CRYPT_PREVIEW, &[], &[]],
             Self::CryptPath => [CRYPT_PATH, FIELD_EDITING, &[]],
-            Self::SearchAssembly => [SEARCH_ASSEMBLY, &[], &[]],
+            Self::SearchAssembly => [SEARCH_ASSEMBLY, FIELD_EDITING, &[]],
             Self::ExtensionScreen => [EXTENSION_SCREEN, &[], &[]],
             Self::ExecutableMetadata(page) | Self::PeMetadata(page) => {
                 let selection = match page {
@@ -1705,7 +1709,7 @@ const CRYPT_RANGE: &[Entry] = &[
 const CRYPT_INSTRUCTION: &[Entry] = &[
     key("Enter", "Check and store the line, then edit the next one"),
     key("Escape", "Close the field and keep the program"),
-    Entry::Text("Enter in a line of its own stores it and closes the field."),
+    Entry::Text("In a line just inserted, Enter stores it and closes the field."),
     Entry::Text("Comment and blank lines have no instruction number."),
 ];
 const CRYPT_PREVIEW: &[Entry] = &[
@@ -1925,7 +1929,8 @@ const SEARCH_ASSEMBLY: &[Entry] = &[
     key("Enter", "Append bytes or run a Decode mask such as *ret*"),
     key("Ctrl+Enter", "Force assembly of a scaled operand"),
     key("Escape", "Return to Search without changing the query"),
-    key("PageDown", "Recall a search instruction"),
+    key("Ctrl-U / PgUp", "Clear the instruction"),
+    key("PgDn", "Recall a search instruction"),
 ];
 
 const FILL_ASSEMBLY: &[Entry] = &[
@@ -1972,6 +1977,12 @@ const FIELD_KEYS: &[Entry] = &[
 ];
 
 const FIELD_HISTORY: &[Entry] = &[key("PgDn", "Recall a previous input")];
+
+const STRINGS_GOTO: &[Entry] = &[
+    key("Enter", "Go to the address and leave the list"),
+    key("$", "Enter the last Calculator result"),
+    key("Escape", "Return to the list"),
+];
 
 const GOTO_INPUT: &[Entry] = &[
     key("Enter", "Resolve the address and move the cursor"),

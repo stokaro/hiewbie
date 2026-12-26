@@ -298,6 +298,8 @@ impl<S: ByteSource> Ui<S> {
         let (rows, end) = match self.decode_code_viewport(cursor) {
             Ok(result) => result,
             Err(error) => {
+                // Home and End have no instruction to select here.
+                self.code_viewport.ends = None;
                 self.notice_view_error(format!("Code unavailable; raw bytes: {error}"));
                 if cursor.get() - self.top >= self.visible_rows as u64 {
                     self.top = cursor.get();
