@@ -15,8 +15,8 @@ The pictures show [hello-x86_64.elf](/start/first-session/#get-the-sample) in He
 </Step>
 
 <Step tour="search" at="hit" label="The cursor on the word Hex">
-  The search finds `Hex`, because upper and lower case are the same by default. <kbd>F3</kbd> in the Search window
-  makes them different.
+  The search finds `Hex`, because upper and lower case are the same by default. <kbd>F3</kbd> in the field `ASCII`
+  of the Search window makes them different.
 </Step>
 
 ## Find the next one
@@ -32,7 +32,7 @@ These keys work in the Search window:
 | Key | Effect |
 | --- | --- |
 | <kbd>F2</kbd> | Searches backward or forward. The arrow in the title shows the direction |
-| <kbd>F3</kbd> | Upper and lower case are the same or different |
+| <kbd>F3</kbd> | In the field `ASCII`: upper and lower case are the same or different |
 | <kbd>F4</kbd> | Chooses where to search, such as the marked block |
 | <kbd>F5</kbd> | Goes back to the last hit |
 | <kbd>F9</kbd> | Takes the 16 bytes at the cursor as the pattern |
@@ -46,6 +46,9 @@ characters and `?` for one. The
 [command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#search) describes the masks.
 
 ## List the strings
+
+Terminal.app on macOS [does not send](/reference/systems/#keys-that-do-not-arrive) <kbd>Alt+F6</kbd>.
+<kbd>Ctrl+W</kbd> does the same.
 
 <Step tour="strings" at="list" label="The Strings window with three strings">
   Each row has the offset, the length, the encoding and the text. The list has strings of four or more characters.

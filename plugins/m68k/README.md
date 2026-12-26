@@ -49,7 +49,8 @@ address of its first instruction.
 
 In the browser, load the package with **Extensions → Load extension**, set the base
 with `analysis.set-raw-base` in **Commands → Advanced commands**, and choose the
-decoder and, under **CPU**, the processor in **F8 Header**. Without a terminal:
+decoder and, under **CPU**, the processor in **Headers** on the toolbar. Without a
+terminal:
 
 ```sh
 hiewbie --run-extension plugins/m68k/m68k.hxe --contribution decoder \

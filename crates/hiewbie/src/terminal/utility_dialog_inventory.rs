@@ -145,8 +145,47 @@ fn extension_prompts(output: &mut String) {
     assert!(
         observe(output, &mut app, "Extension edit review", "H24", 1).contains("proposes changes")
     );
+    app.update_held_modifiers(KeyModifiers::ALT, true);
+    observe(
+        output,
+        &mut app,
+        "Extension edit review with Alt held",
+        "H24",
+        1,
+    );
+    app.update_held_modifiers(KeyModifiers::NONE, false);
     key(&mut app, KeyCode::Esc);
     assert!(observe(output, &mut app, "Extension findings", "H24", 1).contains("3Mark"));
+    // Its Info can forget the saved decisions.
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::F(6));
+    assert!(observe(output, &mut app, "Info of a loaded extension", "H24", 1).contains("8Forget"));
+
+    // A module asks before it sends a request. Nothing answers it here.
+    std::fs::write(
+        directory.path().join("known-file.hxe"),
+        include_bytes!("../../../../examples/plugins/known-file/known-file.hxe"),
+    )
+    .unwrap();
+    let mut app = ui(b"abc");
+    control(&mut app, KeyCode::Char('n'));
+    key(&mut app, KeyCode::F(2));
+    app.paste(directory.path().join("known-file.hxe").to_str().unwrap());
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::End);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.run_pending_extension());
+    assert!(observe(output, &mut app, "Extension request", "H24", 1).contains("5Allow"));
+    app.update_held_modifiers(KeyModifiers::ALT, true);
+    observe(
+        output,
+        &mut app,
+        "Extension request with Alt held",
+        "H24",
+        1,
+    );
+    app.update_held_modifiers(KeyModifiers::NONE, false);
 
     // An analysis module's own view opens before its findings.
     std::fs::write(

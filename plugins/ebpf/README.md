@@ -22,8 +22,10 @@ An instruction of a later version is unknown in the profile of an earlier one.
 Compilers write eBPF programs as relocatable object files with a section for
 each program. The section table of **F8 → F6** opens them. Such a file has no
 virtual addresses, so Code shows file offsets. Jumps and calls inside a section
-have keys there. A call that a relocation completes and a jump out of the
-section show `--X` and have none.
+have keys there. A call with a relocation leads to its function and has a key
+when the file defines the function, also in another section. A call of a function
+of another file shows its name and has no key. A jump out of the section without a
+relocation, and a relocation of an unknown type, show `--X`.
 
 Instructions have 8 bytes, and the load of a 64-bit number has 16. Classic BPF
 is a different instruction set and is not decoded.

@@ -106,8 +106,8 @@ do the same as the list and choose another map or none; see
 4. Open **Commands → Advanced commands**, select `analysis.select-bank` and
    run it with `{"slot":0,"bank":1}`. The cursor stays at 8000 and now shows
    the bytes of bank 1.
-5. Click **F8 Header**, choose `nes-cartridge.2a03` in **Decode architecture** and close the
-   panel with **Esc**. Switch to **Code** with **F4 Mode** and double-click a
+5. Click **Headers** on the toolbar, choose `nes-cartridge.2a03` in **Decode architecture**
+   and close the panel with **Esc**. Switch to **Code** with **F4 Mode** and double-click a
    row to follow it.
 6. For the layout rows, select `extension.banked-map.layout` in **Advanced
    commands** and click **Run**. Double-click a row to go to its bytes; **Esc**

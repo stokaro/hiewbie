@@ -16,6 +16,15 @@ docs/reference/native-dialog-functions.md text eol=lf
 docs/reference/native-dialog-ordinary-keys.md text eol=lf
 docs/reference/native-contract-bindings.md text eol=lf
 
+# A POSIX shell runs these on Windows too.
+*.sh text eol=lf
+
+# The documentation site reads the documents and the web editor, and compares
+# what it generates from them.
+*.md text eol=lf
+*.mjs text eol=lf
+docs/site/src/** text eol=lf
+
 # The stored answers of --identify are compared byte for byte with its output.
 crates/hiewbie/tests/identify/* text eol=lf
 

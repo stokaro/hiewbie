@@ -26,7 +26,7 @@ number for the 8-bit PIC and does not name the family:
 
 In the browser, load the package with **Extensions → Load extension**, set the base
 with `analysis.set-raw-base` in **Commands → Advanced commands** and choose the
-decoder in **F8 Header**. Without a terminal:
+decoder in **Headers** on the toolbar. Without a terminal:
 
 ```sh
 hiewbie --run-extension plugins/pic/pic.hxe --contribution decoder \

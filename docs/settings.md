@@ -11,7 +11,7 @@ offline. hiewbie leaves terminal and operating system settings alone.
 | `classic` | Existing blue and cyan palette, Text on ordinary startup, automatic executable detection, x86-32 for unrecognized bytes, automatic Text display settings, and typeahead preserved. |
 | `high-contrast` | Classic startup and key behavior, with an explicit high-contrast RGB palette. |
 | `monochrome` | Classic startup and key behavior, with a black and white palette. |
-| `hiew-8.63` | Uses the observed HIEW 8.63 distribution settings for Text startup, x86-16 on unrecognized bytes, HIEW's ARM detection for unrecognized bytes, automatic Text layout, Decode numeric and memory colors, keyboard flushing, and loading `<file>.names` on open. |
+| `hiew-8.63` | Uses the observed HIEW 8.63 distribution settings for Text startup, x86-16 on unrecognized bytes, HIEW's ARM detection for unrecognized bytes, automatic Text layout, Decode numeric and memory colors, keyboard flushing, loading `<file>.names` on open, and no question before a longer instruction overwrites the next bytes. |
 
 The accessibility profiles use the existing cell geometry, dialogs, bindings,
 and editing commands. They add bold or underlined roles for focus, selection,

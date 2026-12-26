@@ -98,7 +98,7 @@ the plugin, or with `none`, F8 is the editor's own header view.
 1. Open `demo.hdf` in [online.hiewbie.com](https://online.hiewbie.com/).
 2. Choose **Extensions → Load extension**, select `header-fields.hxe` and wait
    for *Extension registered*.
-3. Click **F8 Header**. The panel shows the same screen as the native editor,
+3. Switch to **Hex** with **F4 Mode** and click **F8 Header**. The panel shows the same screen as the native editor,
    and the same keys work. Double-click *Flag bits* to open that page; **Esc**
    returns.
 4. Click the *Load address* row and press **F3** or click **Edit** on the key

@@ -178,7 +178,7 @@ machine=toy:macho:16777312
 The longest instruction is 1 to 32 bytes and a decoder has up to 16 profiles.
 `machine=<decoder>:<format>:<value>[:<profile>]` claims a machine value of a
 file format, in decimal: `elf` for `e_machine`, `pe` for the `Machine` field
-of PE and TE images, `macho` for `cputype`. The lines follow `cpu=` and come
+of PE and TE images and COFF object files, `macho` for `cputype`. The lines follow `cpu=` and come
 before `address-space=`. A module has at most 32, and each format and value
 once.
 
@@ -188,15 +188,15 @@ Code, stepping and the jump table then use the claiming decoder. If several
 loaded plugins claim the value, the first loaded one decodes the file, and the
 F8 header window names it. An explicit architecture, profile or byte order wins
 and stays when the plugin is loaded again. Without the plugin the file behaves
-as before. COFF object files are not a format that hiewbie opens, so `pe` does
-not cover them.
+as before.
 
 A module may also export
 `hiewbie_profile(decoder: i32, format: i32, machine: i32, subtype: i32, flags: i32, layout: i32) -> i32`
 to choose the profile from the header. The host calls it once for a file that
-a `machine=` line claims. `format` is 1 for ELF, 2 for PE and TE and 3 for
-Mach-O. `subtype` is the Mach-O `cpusubtype`, otherwise 0. `flags` is
-`e_flags`, the COFF characteristics or the Mach-O flags. Bit 0 of `layout` is
+a `machine=` line claims. `format` is 1 for ELF, 2 for PE, TE and COFF object
+files and 3 for Mach-O. `subtype` is the Mach-O `cpusubtype`, otherwise 0. `flags`
+is `e_flags`, the COFF characteristics or the Mach-O flags. A `/bigobj` file has no
+characteristics, so `flags` is 0 there. Bit 0 of `layout` is
 set for a 64-bit format and bit 1 for a big-endian one. The result is the
 position of a `cpu=` line of the decoder, -1 for the profile of the
 `machine=` line, or -2 when the file has no code of the decoder. After -2 the

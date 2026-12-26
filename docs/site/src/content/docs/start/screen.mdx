@@ -21,8 +21,8 @@ From left to right, the title of the picture above says:
 | --- | --- |
 | `hello-x86_64.e►` | The file name. The arrow says that the name is longer than its place |
 | `↓` | The direction of the search. `↑` means that F7 searches backward |
-| `FRO` | The state of the file, see [below](#the-state-of-the-file) |
-| `--------` | Eight places for bookmarks. A digit replaces a dash when you press `+` |
+| `FRO` | The search, the file and the typing, see [below](#three-letters) |
+| `--------` | Eight places for bookmarks. `♦` is the last one that you set or went to with `+` or a number, and a digit is another one in use |
 | `E64` | The format of the file, here a 64-bit ELF |
 | ``.00000000`00400000`` | The address of the cursor |
 
@@ -67,18 +67,19 @@ shows the keys for the block.
   The first four bytes are marked. F2 can now write them to a file.
 </Screen>
 
-## The state of the file
+## Three letters
 
-Three letters in the title say what happened to the file since you opened it:
+The three letters in the title, such as `FRO`, have a meaning each:
 
-| Letters | Meaning |
-| --- | --- |
-| `FRO` | You have only looked at the file |
-| `FWO` | You started an edit |
-| `FUO` | An edit was saved |
+| Place | Letters | Meaning |
+| --- | --- | --- |
+| First | `F`, `B` | <kbd>F7</kbd> searches the whole file, or only the marked block |
+| Second | `R`, `W`, `U` | You have only looked at the file, you started an edit, or an edit was saved |
+| Third | `O`, `I` | What you type or copy goes over the bytes at the cursor, or is inserted before them |
 
-The last letter is `I` instead of `O` when typed bytes are inserted. In Hex edit, <kbd>Insert</kbd> or
-<kbd>Ctrl+B</kbd> switches between inserting and overwriting.
+<kbd>Insert</kbd> in Hex changes the third letter. In an edit the third letter stays `O`, and the word `EDITMODE`
+takes the place of the bookmarks. It becomes `INSERT` when typed bytes are inserted. <kbd>Insert</kbd> or
+<kbd>Ctrl+B</kbd> switches between the two.
 
 An edit does not touch the file until you press <kbd>F9</kbd>. <kbd>Esc</kbd> drops the edit and restores the
 bytes. Replace (<kbd>Ctrl+F3</kbd>) is an exception: when its run ends, it writes the file by itself.

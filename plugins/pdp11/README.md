@@ -84,7 +84,7 @@ The text is that of MACRO-11 in uppercase, as in `MOV #1000,SP`,
 
 In the browser, load the package with **Extensions → Load extension**, set the base
 with `analysis.set-raw-base` in **Commands → Advanced commands** (octal 1000 is
-`0x200`) and choose the decoder in **F8 Header**. Without a terminal:
+`0x200`) and choose the decoder in **Headers** on the toolbar. Without a terminal:
 
 ```sh
 hiewbie --run-extension plugins/pdp11/pdp11.hxe --contribution decoder \

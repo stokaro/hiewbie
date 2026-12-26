@@ -140,8 +140,8 @@ have independent mapped spans and matching terminators. The bound-import
 directory records each DLL, forwarder, and timestamp with exact descriptor
 bytes. Bound addresses do not supply symbol names or runtime destinations.
 
-The on-demand COFF reader validates 18-byte symbols, auxiliary counts, the
-separate string-table extent, and section-relative values. Named local and
+The on-demand COFF reader validates symbols of 18 bytes, or 20 in a `/bigobj`
+file, auxiliary counts, the separate string-table extent, and section-relative values. Named local and
 external definitions follow uniquely backed bytes. A symbol's section number
 refers to the stored PE section order. If a damaged section lacks a mapping, its
 symbols retain their metadata without acquiring a destination. Symbols in

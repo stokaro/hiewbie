@@ -866,8 +866,8 @@ row with the HIEW key.
 11,7 66×3. HIEW titles it with the offset, shades the input field and leaves
 the footer blank. Hiewbie titled it with column names, listed Enter, F1 and Esc
 in the lower frame and offered F1 Help and F2 Domain on the footer.
-The name prompt no longer has Help or F2 Domain; a new name uses the file
-offset domain, and the comment prompt keeps both.
+Neither the name prompt nor the comment prompt has function keys, and a new name or
+comment uses the file offset domain.
 
 ### FK-14
 
@@ -922,7 +922,8 @@ signature, and bytes past the end of a shorter file as zero. It draws NewExe
 and NewHdr gray, also when 3Ch points into the file, and F3 Edit opens its
 15-row field list from `00000000: Signature` to `0000003C: NewExe offset`
 ([measurements](evidence/hiew-8.63-windows-raw-mz-window.json)). Hiewbie
-draws the same window, footer and field list. As the owner decided on
+draws the same window, footer and field list, and adds the row `Decoder` below
+the header ([DEC-02](#dec-02)). As the owner decided on
 2026-12-18, GoOvr, Image and Entry are gray with a message when the target
 lies past the end of the file, as in [H21-18](#h21-18); HIEW moves to the
 end of the file instead. F3 opens the DOS header list of
@@ -1833,10 +1834,13 @@ extension's name on the right, and Help names the engine as an extension.
 
 **Approved by the owner on 2026-12-24** for
 [#964](https://github.com/stokaro/hiewbie/issues/964) and
-[#1259](https://github.com/stokaro/hiewbie/issues/1259). Open a file with an
-executable header and press F8. HIEW 8.63 shows only the values of the header
+[#1259](https://github.com/stokaro/hiewbie/issues/1259). Press F8 in a file with an
+executable header, or in Hex or Code of a file without one. HIEW 8.63 shows only the
+values of the header
 and has no decoders from extensions. Hiewbie adds a rule across the frame and
-one more row below it, `Decoder`, to the header window of each format:
+one more row below it, `Decoder`, to the header window of each format and to the window
+of a raw file ([FK-19](#fk-19)). At 80×25 that window is 44×18 at 4,18, where HIEW's is
+44×16 at 5,18:
 
 - `<plugin>.<decoder>`, such as `riscv.riscv`, for a decoder of a plugin
 - the built-in decoder, such as `x86-64 (built-in)` or `Thumb (built-in)`
@@ -2106,8 +2110,11 @@ checks it.
 
 ## DEC-17
 
-The owner decided the entries of this section on 2026-12-24 for [#1177](https://github.com/stokaro/hiewbie/issues/1177),
-for every architecture. HIEW 8.63 differs in each of them.
+**Approved by the owner on 2026-12-24** for
+[#1177](https://github.com/stokaro/hiewbie/issues/1177), for every architecture. HIEW 8.63
+differs in each case of the table. Two later cases are not decided and have entries of
+their own: a branch to memory without file bytes ([DEC-35](#dec-35)) and the data operands
+of architectures with short addresses ([DEC-36](#dec-36)).
 
 | Case | HIEW 8.63 | Decision | State |
 | --- | --- | --- | --- |
@@ -2117,10 +2124,9 @@ for every architecture. HIEW 8.63 differs in each of them.
 | Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file; each key stands next to its address | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
 | x64 operand with file offsets | Offset of the next instruction plus the displacement | File offset of the data, or the virtual address with `VA` | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
 | Absolute x86-32 operand with file offsets | The stored address | The same as for x64 | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
-| Branch to memory without file bytes, with file offsets | Offset of the next instruction plus the displacement | The virtual address with a dot | **Pending** for [#1424](https://github.com/stokaro/hiewbie/issues/1424); see below |
 | Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | Done in [#1254](https://github.com/stokaro/hiewbie/issues/1254); see [H22-21](#h22-21) |
 | Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | Done in [#1255](https://github.com/stokaro/hiewbie/issues/1255); see below |
-| Several export names for one address | The last name in the table, or the name of another function | The first name in lexical order | Done |
+| Several export names for one address | The last name in the table, or the name of another function | The first name in lexical order | Done; [`exports_name_their_rows_and_near_branches`](../crates/hiewbie/src/terminal/code_names_tests.rs) checks it |
 
 The marks for bytes that are not an instruction are the same for every decoder,
 built-in or from a plugin, in Code, in the browser, in copied text and in
@@ -2187,11 +2193,9 @@ address outside the file. In a file with an address map the map tells the offset
 ([#1432](https://github.com/stokaro/hiewbie/issues/1432)). In an LE or LX
 program the row shows the address that the loader writes
 ([#1507](https://github.com/stokaro/hiewbie/issues/1507)). A plugin whose
-architecture has addresses of less than 32 bits keeps its own notation. For the
-target of a branch the owner approved that in [DEC-04](#dec-04). For data
-operands it is **Pending** in
-[#1512](https://github.com/stokaro/hiewbie/issues/1512). The browser and printed
-blocks follow the same rule.
+architecture has addresses of less than 32 bits keeps its own notation: for the
+target of a branch see [DEC-04](#dec-04), for data operands [DEC-36](#dec-36). The
+browser and printed blocks follow the same rule.
 `--disassemble` prints the file offset and the virtual address of each row, and
 its operands are virtual addresses.
 [ARM-08](#arm-08) has the ARM row.
@@ -2199,15 +2203,6 @@ its operands are virtual addresses.
 and
 [`a_plugin_operand_shows_the_file_offset_of_its_data`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
 check it.
-
-A branch follows the rule too. When the file has no bytes at the destination, as
-at the entry of a packed program, HIEW 8.63 shows the file offset of the next
-instruction plus the displacement in Edit. That number can also be the offset of
-other bytes. Hiewbie shows the whole virtual address with a dot, such as
-``jmp .00000001`40002300``, and the rows of AArch64 code and of plugins have
-`VA`. The assembler field has the text of the row.
-[`a_branch_without_file_bytes_keeps_its_whole_address_and_a_mark`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
-checks it.
 
 A name or another string from a file has one text in every list, header window,
 prompt and command-line output, and in the browser. Printable UTF-8 stays as it
@@ -2653,6 +2648,28 @@ the assembler refuses it.
 and
 [`symbols_of_a_macho_object_name_what_its_operands_hold`](../crates/hiewbie/src/terminal/code_names_tests.rs)
 check the rows.
+
+## DEC-35
+
+**Pending** for [#1424](https://github.com/stokaro/hiewbie/issues/1424). Show file offsets
+in Code, for example with Alt+F1, and move to a branch into memory that the file does not
+store. When the file has no bytes at the destination, as
+at the entry of a packed program, HIEW 8.63 shows the file offset of the next
+instruction plus the displacement in Edit. That number can also be the offset of
+other bytes. Hiewbie shows the whole virtual address with a dot, such as
+``jmp .00000001`40002300``, and the rows of AArch64 code and of plugins have
+`VA`. The assembler field has the text of the row.
+[`a_branch_without_file_bytes_keeps_its_whole_address_and_a_mark`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
+checks it.
+
+## DEC-36
+
+**Pending** for [#1512](https://github.com/stokaro/hiewbie/issues/1512). Show file offsets
+in Code of a plugin whose architecture has addresses of less than 32 bits, such as
+`mos6502`. HIEW 8.63 has no decoders of plugins. For its own decoders hiewbie shows the
+file offset of the data of an operand ([DEC-17](#dec-17)). The operands of such a plugin
+keep the notation and the addresses of the architecture, as the targets of its branches
+do ([DEC-04](#dec-04)).
 
 ## EXT-01
 
@@ -3799,7 +3816,8 @@ the stored headers or in a section whose data the file stores, and F6 ObjTbl
 a stored section header; F2 in ObjTbl needs the selected section's valid
 characteristics. F8 OldHdr opens the stored DOS header in HIEW's stub panel,
 with the PE parser's message on the status row ([HDR-06](#hdr-06)), and the
-window ends with HIEW's Overlay row ([HDR-07](#hdr-07)). F3 Edit and the
+window has HIEW's Overlay row ([HDR-07](#hdr-07)) above the `Decoder` row
+([DEC-02](#dec-02)). F3 Edit and the
 directory pages (F7 Import, F9 Export, F10 Dir, F11 Tls, F12 Resour,
 Alt+F6 StrRes) need the checked image and stay gray. A PE is recognized by a
 stored `PE\0\0` at `e_lfanew`; an `e_lfanew` past the end of the file names

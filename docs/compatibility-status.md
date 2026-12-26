@@ -526,8 +526,8 @@ failing values in red and the parser's message on the status row
 and no field of such a reading reaches an editor or a save
 ([`tolerant_header_tests.rs`](../crates/hiewbie/src/terminal/tolerant_header_tests.rs)).
 A PE, NE, LE or LX keeps its window behind a valid DOS stub too, OldHdr opens HIEW's
-stub panel with the parse message on the status row, and the PE window ends with
-HIEW's Overlay row.
+stub panel with the parse message on the status row, and the PE window has HIEW's
+Overlay row above the `Decoder` row.
 Opening a damaged PE, ELF, NE or Mach-O shows HIEW's alerts under HIEW's measured
 conditions, one after another with HIEW's progress windows, again after ReLoad and not
 after ReRead, with the parser's message on the status row after the last
@@ -773,8 +773,9 @@ for it, as HIEW does on x86 and ARM at 100×35
 Decode shows the names of the user, extensions and PE exports in rows and operands,
 comments at the end of their rows, and keys for x86 immediates and pointer slots, as
 [measured in HIEW](reference/hiew-8.63.md#names-comments-and-keys-in-decode)
-(`code_names_tests.rs`). The keys and addresses that show more than HIEW does wait for
-the owner in [#1177](https://github.com/stokaro/hiewbie/issues/1177).
+(`code_names_tests.rs`). The owner approved the keys and addresses that show more than
+HIEW does ([DEC-17](ux-deviations.md#dec-17)); [DEC-35](ux-deviations.md#dec-35) and
+[DEC-36](ux-deviations.md#dec-36) are pending.
 The owner approved the Naked keys, edit offsets and the second loader-checked `LDR PC`
 key as improvements (ARM-07, ARM-08, ARM-09).
 Thumb rows at the file or a section start, the entry point and a followed branch

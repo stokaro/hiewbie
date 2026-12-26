@@ -6,7 +6,8 @@ description: Mark bytes, then export, fill, copy, move, delete or print them.
 import Step from '../../../components/Step.astro';
 
 A block is a range of bytes that you mark in Hex or Code. The pictures show
-[hello-x86_64.elf](/start/first-session/#get-the-sample).
+[hello-x86_64.elf](/start/first-session/#get-the-sample). Some keys of this page, such as <kbd>Alt+F2</kbd> and
+<kbd>Shift+F2</kbd>, [need another way](/reference/systems/#keys-that-do-not-arrive) in Terminal.app on macOS.
 
 ## Mark a block
 
@@ -51,7 +52,8 @@ The code of the sample ends at `110`, and zeros follow. This fills seven of them
 | <kbd>Shift+F2</kbd> | Deletes it, which makes the file shorter |
 
 For a copy or a move, mark the block first and then move the cursor to the new place. The program asks before each
-of the three, and <kbd>F9</kbd> writes the result to the file. <kbd>Ctrl+B</kbd> switches between writing over the bytes at the cursor and inserting before them.
+of the three, and <kbd>F9</kbd> writes the result to the file. While the question of a copy or a move is open,
+<kbd>Ctrl+B</kbd> switches between writing over the bytes at the cursor and inserting before them.
 
 ## Print it as text
 

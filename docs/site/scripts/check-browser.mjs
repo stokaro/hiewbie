@@ -167,9 +167,34 @@ try {
     assert.equal(await page.inputValue('#key-query'), '');
   });
 
+  // Back and Forward bring the search and the view of each address back.
+  await visit(desktop, async (page) => {
+    await page.goto(`${origin}/reference/keys/?q=putblk`);
+    const windows = await page.locator('.lookup .windows').innerText();
+    assert.match(windows, /of its own: function keys in windows/);
+    await page.locator('.action:visible .more a[href="#ctrl-f2-hex"]').first().click();
+    await page.locator('#ctrl-f2-hex').waitFor({ state: 'visible', timeout: 5_000 });
+    assert.equal(await page.inputValue('#key-query'), '');
+    await page.goBack();
+    assert.equal(await page.inputValue('#key-query'), 'putblk');
+    assert.deepEqual(await visible(page, '.action h3'), ['f2-hex']);
+    await page.goForward();
+    assert.equal(await page.inputValue('#key-query'), '');
+    assert.ok((await visible(page, '.action h3')).length > 60);
+    await page.goto(`${origin}/reference/keys/?view=text`);
+    await page.locator('.layers button[data-layer="Ctrl"]').click();
+    await page.locator('a.slot[href="#ctrl-f2-hex"]').click();
+    await page.goBack();
+    assert.equal(await page.locator('button.view[data-view="text"]').first().getAttribute('aria-pressed'), 'true');
+  });
+
   await visit(desktop, async (page) => {
     await page.goto(`${origin}/reference/window-keys/?q=ObjTbl`);
     assert.ok((await visible(page, '#windows section')).includes('pe-header-without-tls-callback'));
+    for (const [query, id] of [['Apply', 'review-replacements'], ['Always', 'extension-request-with-alt-held'], ['Forget', 'info-of-a-loaded-extension']]) {
+      await page.fill('#window-query', query);
+      assert.ok((await visible(page, '#windows section')).includes(id), `the answer to "${query}"`);
+    }
     assert.ok(!(await visible(page, '#windows section')).includes('goto-address'));
     await page.fill('#window-query', 'Ctrl+F5');
     const windows = await visible(page, '#windows section');
@@ -204,6 +229,7 @@ try {
       await page.locator('dialog input').fill(query);
       const answer = page.locator('dialog a[href*="/reference/keys/#f2-hex"]');
       await answer.first().waitFor({ timeout: 10_000 });
+      assert.doesNotMatch(await answer.first().innerText(), /#/, 'the title of the answer has the sign of the link');
     });
   }
 
@@ -242,6 +268,35 @@ try {
     await dialog.waitFor({ state: 'hidden' });
     assert.ok(await button.evaluate((element) => element === document.activeElement), 'the focus did not return');
   });
+
+  // A phone held upright and a zoom of 400% have no room for larger text, so the button is hidden. On
+  // its side a phone shows larger text, scrolls it to the end and keeps Close in the window.
+  for (const [width, height, room] of [[360, 800, false], [320, 225, false], [844, 390, true]]) {
+    const place = `${width}x${height}`;
+    await visit({ viewport: { width, height } }, async (page) => {
+      await page.goto(`${origin}/start/first-session/`);
+      const button = page.locator('.screen .enlarge').first();
+      assert.equal(await button.isVisible(), room, place);
+      if (!room) return;
+      const textSize = (selector) => page.locator(selector).first().evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+      await button.click();
+      await page.locator('dialog.screen-dialog').waitFor({ state: 'visible' });
+      assert.ok(await textSize('dialog.screen-dialog pre') > await textSize('.screen pre'), `${place}: the full size is not larger`);
+      const inside = async (selector) => {
+        const { x, y, width: wide, height: high } = await page.locator(selector).boundingBox();
+        assert.ok(x >= 0 && y >= 0 && x + wide <= width && y + high <= height, `${place}: ${selector} is outside the window`);
+      };
+      await inside('dialog.screen-dialog > button');
+      await inside('dialog.screen-dialog > .frame');
+      const end = await page.locator('dialog.screen-dialog > .frame').evaluate((frame) => {
+        frame.scrollTo(frame.scrollWidth, frame.scrollHeight);
+        const { right, bottom } = frame.querySelector('pre').getBoundingClientRect();
+        const box = frame.getBoundingClientRect();
+        return [right - box.right, bottom - box.bottom];
+      });
+      assert.ok(end.every((rest) => rest <= 1), `${place}: the end of the screen cannot be reached: ${end}`);
+    });
+  }
 
   // The home page leads into each version, and the title of every page leads back to it.
   await visit(desktop, async (page) => {
@@ -381,13 +436,18 @@ try {
           await page.waitForTimeout(400);
           await page.evaluate(axe);
           const { violations } = await page.evaluate(() =>
-            globalThis.axe.run(document, {
-              runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
-              rules: { 'label-content-name-mismatch': { enabled: false } },
-            }),
+            globalThis.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }),
           );
           for (const { id, nodes } of violations) {
-            for (const node of nodes.slice(0, 5)) problems.push(`${place}: ${id} at ${node.target}\n  ${node.failureSummary}`);
+            // The button of Starlight's search shows its key beside its name. The home page has a
+            // picture of the program, where a link shows bytes, or `5` and `Goto`. Its name says which
+            // part of the screen it is, or `F5 Goto`.
+            const known = 'site-search button, .program > .title, .program > .view > a, .program > .bar > a';
+            const found = id !== 'label-content-name-mismatch' ? nodes : await page.evaluate(
+              ({ nodes, known }) => nodes.filter(({ target }) => !document.querySelector(target[0])?.matches(known)),
+              { nodes: nodes.map(({ target, failureSummary }) => ({ target, failureSummary })), known },
+            );
+            for (const node of found.slice(0, 5)) problems.push(`${place}: ${id} at ${node.target}\n  ${node.failureSummary}`);
           }
         });
       }

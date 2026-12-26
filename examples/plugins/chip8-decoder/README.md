@@ -64,9 +64,9 @@ target, 212h, is past the end of the file.
    *Extension registered*.
 3. Open **Commands → Advanced commands**, select `analysis.set-raw-base` and
    run it with `{"address":"0x200"}`.
-4. Click **F8 Header**. The **Decode architecture** list now ends with an
-   *Extensions* group that has `CHIP-8 (chip8-decoder.chip8)`, and the **CPU
-   profile** list has its two profiles. Choose the architecture and close the
+4. Click **Headers** on the toolbar. The **Decode architecture** list now ends with an
+   *Extensions* group that has `CHIP-8 (chip8-decoder.chip8)`, and the **CPU**
+   list has its two profiles. Choose the architecture and close the
    panel with **Esc**.
 5. Switch to **Code** with **F4 Mode**. The rows show the CHIP-8
    instructions. Press the jump-table key at the right of a row, such as **1**

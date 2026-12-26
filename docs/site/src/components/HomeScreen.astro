@@ -98,13 +98,20 @@ const idle = 'Choose a part of the screen to read about it';
     background: var(--ink);
     color: var(--cyan);
   }
-  /* 80 columns of 0.6 em. Whole pixels keep the rows of the background together. */
+  /* 80 columns of 0.6 em. */
   .program > * {
-    --row: round(1.25em, 1px);
+    --row: 1.25em;
     width: 80ch;
     max-width: 100%;
     margin-inline: auto;
-    font: 400 min(18px, 100cqi / 48) / var(--row) var(--sl-font-mono);
+    font: 400 min(18px, 100cqi / 48) / 1.25 var(--sl-font-mono);
+  }
+  /* Whole pixels keep the rows of the background together. Older browsers have no round(). */
+  @supports (height: round(1.25em, 1px)) {
+    .program > * {
+      --row: round(1.25em, 1px);
+      line-height: var(--row);
+    }
   }
   pre {
     margin: 0;
