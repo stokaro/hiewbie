@@ -249,7 +249,11 @@ impl<S: ByteSource> Ui<S> {
                         .and_then(|architecture| architecture.next_profile(current)),
                     _ => CpuProfile::next_for(current, mode),
                 };
-                self.analysis_dispatch(Command::SetCpuProfile(profile), "CPU profile updated");
+                if profile == current {
+                    self.notice("This decoder has no CPU profile to choose");
+                } else {
+                    self.analysis_dispatch(Command::SetCpuProfile(profile), "CPU profile updated");
+                }
             }
         }
     }
@@ -305,9 +309,11 @@ impl<S: ByteSource> Ui<S> {
             .as_deref()
     }
 
-    /// The selected decoder, when it decodes with a file of the user.
+    /// The decoder of the selected row, or on Auto the one in use, when it
+    /// decodes with a file of the user.
     fn configurable(&self, dialog: &AnalysisDialog) -> Option<ContributedName> {
-        match self.decode_profiles().get(dialog.selected).copied()?? {
+        let selected = self.decode_profiles().get(dialog.selected).copied()?;
+        match selected.or_else(|| self.editor.decode_mode_override())? {
             DecodeMode::Contributed(name) if self.decoder_file_label(name).is_some() => Some(name),
             _ => None,
         }

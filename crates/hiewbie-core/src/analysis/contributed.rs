@@ -15,6 +15,7 @@ use super::{
     Analysis, BranchLink, CodeRow, LoaderOperand, ObjectLink, PointerKey, RAW_ADDRESS_OVERFLOW,
     replace_text, retarget,
 };
+use crate::extensions::file_too_large;
 use crate::formats::{self, Endian, Executable, VirtualAddress};
 use crate::instructions::{
     AddressOperand, AssembleRequest, AssemblyReply, BranchTarget, BundleLayout, Configuration,
@@ -163,7 +164,7 @@ impl Contributed {
             return Err(format!("{name} takes no file"));
         }
         if file.len() > MAX_DECODER_CONFIG_BYTES {
-            return Err("the file has more than 60 KiB".into());
+            return Err(file_too_large(MAX_DECODER_CONFIG_BYTES));
         }
         let decoders = self
             .decoders

@@ -2958,8 +2958,21 @@ fn a_refused_decoder_file_shows_the_whole_reason() {
         "name Toy 16\nrecord 2 big\nF000 1100 ldi r{8:4}, {x0:8}\n",
     )
     .unwrap();
-    let reason = "Line 3: the value has bits that are not in the mask";
-    for (width, height) in [(80, 25), (100, 35)] {
+    let large = folder.path().join("large.txt");
+    std::fs::write(&large, "#".repeat(70_000)).unwrap();
+    for (table, reason, (width, height)) in [
+        (
+            &table,
+            "Line 3: the value has bits that are not in the mask",
+            (80, 25),
+        ),
+        (
+            &table,
+            "Line 3: the value has bits that are not in the mask",
+            (100, 35),
+        ),
+        (&large, "the file has more than 60 KiB", (80, 25)),
+    ] {
         let mut ui = ui(&[0x11, 0x22]);
         load(&mut ui, &plugin);
         key(&mut ui, KeyCode::Esc);
@@ -2971,9 +2984,62 @@ fn a_refused_decoder_file_shows_the_whole_reason() {
         let refused = screen(&mut ui, width, height);
         let row = refused.lines().find(|row| row.contains(reason));
         let row = row.unwrap_or_else(|| panic!("{refused}"));
-        // The frame and two cells of the margin are on both sides.
-        assert!(row.contains(&format!("║  {reason}  ║")), "{refused}");
+        // The frame and two cells of the margin are on both sides of a long
+        // reason, and a short one is in the middle.
+        let inner = reason.len().max(38) + 4;
+        assert!(row.contains(&format!("║{reason:^inner$}║")), "{refused}");
     }
+}
+
+/// #1369: C on the Auto row changed nothing and reported a change.
+#[test]
+fn c_reads_the_table_of_the_decoder_in_use_again() {
+    use hiewbie_core::instructions::DecodeMode;
+
+    let plugin = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/opcode-table/opcode-table.hxe");
+    let folder = tempfile::tempdir().unwrap();
+    let table = folder.path().join("toy.txt");
+    let write = |text: &str| {
+        let table_text = format!("name Toy 16\nrecord 2 big\nF000 1000 {text} r{{8:4}}\n");
+        std::fs::write(&table, table_text).unwrap();
+    };
+    write("wrong");
+    let mut ui = ui(&[0x11, 0x22]);
+    load(&mut ui, &plugin);
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('a'));
+    type_text(&mut ui, "7");
+    key(&mut ui, KeyCode::Enter);
+    type_text(&mut ui, table.to_str().unwrap());
+    key(&mut ui, KeyCode::Enter);
+    let shown = screen(&mut ui, 80, 25);
+    assert!(shown.contains("wrong       r1"), "{shown}");
+
+    for (again, text) in [(KeyCode::Char('c'), "ldi"), (KeyCode::F(6), "load")] {
+        write(text);
+        control(&mut ui, KeyCode::Char('a'));
+        let listed = screen(&mut ui, 80, 25);
+        assert!(
+            listed.contains("║ CPU                 Toy 16 ║"),
+            "{listed}"
+        );
+        key(&mut ui, again);
+        let asked = screen(&mut ui, 80, 25);
+        assert!(asked.contains("Opcode table"), "{asked}");
+        // The window offers the path of the last file.
+        key(&mut ui, KeyCode::Enter);
+        let shown = screen(&mut ui, 80, 25);
+        assert!(shown.contains(&format!("{text:<12}r1")), "{shown}");
+    }
+
+    // A decoder without profiles and without a file has nothing to change.
+    let mut ui = with_decoder(&[0; 16], "plugins/gameboy/gameboy.hxe", 0);
+    let name = ui.editor.contributed_architectures()[0].name;
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))));
+    control(&mut ui, KeyCode::Char('a'));
+    key(&mut ui, KeyCode::Char('c'));
+    assert_eq!(ui.message, "This decoder has no CPU profile to choose");
 }
 
 #[test]

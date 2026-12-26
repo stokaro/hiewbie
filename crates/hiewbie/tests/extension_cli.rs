@@ -799,6 +799,9 @@ fn a_contributed_decoder_reads_the_file_that_it_needs() {
 
     let wrong = argument("intel-8086.bin");
     let missing = argument("missing.json");
+    let large = root.join("large.json");
+    fs::write(&large, " ".repeat(70_000)).unwrap();
+    let large = format!("profile={}", large.to_str().unwrap());
     for (options, reason) in [
         (
             &[][..],
@@ -813,6 +816,10 @@ fn a_contributed_decoder_reads_the_file_that_it_needs() {
         (
             &["--extension-argument", &missing][..],
             "Microcode profile: ",
+        ),
+        (
+            &["--extension-argument", &large][..],
+            "Microcode profile: the file has more than 60 KiB",
         ),
         (
             &[
@@ -3335,6 +3342,125 @@ fn a_program_of_16_mib_in_a_flash_copy_of_128_mib_has_a_checked_checksum() {
     assert!(
         text.contains("0101002F  Checksum         EF           correct\n"),
         "{text}"
+    );
+}
+
+/// One IA-64 bundle with a `movl` in its second and third slots.
+const MOVL_BUNDLE: [u8; 16] = [
+    0x05, 0x70, 0x20, 0x18, 0x18, 0x94, 0x9a, 0x78, 0x56, 0x34, 0x12, 0x40, 0x00, 0x97, 0xf7, 0x66,
+];
+
+/// The rows of a listing without its heading.
+fn listed_rows(output: Output) -> Vec<String> {
+    assert!(output.status.success(), "{output:?}");
+    let text = String::from_utf8(output.stdout).unwrap();
+    let rows = text.lines().filter(|line| line.starts_with("FO "));
+    rows.map(str::to_owned).collect()
+}
+
+/// #1347: without a base the decoder did not get the bytes before `--address`.
+#[test]
+fn an_address_and_an_offset_of_a_raw_file_give_the_same_rows() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let wide = [0xc2, 0x20, 0xa9, 0x34, 0x12, 0xea];
+    for (image, plugin, given, offset, expected) in [
+        (
+            &MOVL_BUNDLE[..],
+            "ia64/ia64",
+            "1",
+            "5",
+            "X movl r2=0x123456789abcdef0 ;;",
+        ),
+        (&wide, "w65816/w65816", "2", "2", "LDA #$1234 ; M16 by REP"),
+    ] {
+        fs::write(root.join("sample"), image).unwrap();
+        for base in [&[][..], &["--base", "0"]] {
+            let rows = |position: [&str; 2]| {
+                let mut options = position.to_vec();
+                options.extend(["--contribution", "decoder"]);
+                options.extend(base);
+                if plugin.starts_with("w65816") {
+                    options.extend(["--arch", "w65816.w65816"]);
+                }
+                listed_rows(decode_sample(root, plugin, &options))
+            };
+            let by_address = rows(["--address", given]);
+            assert!(by_address[0].contains(expected), "{by_address:#?}");
+            assert_eq!(by_address, rows(["--offset", offset]));
+        }
+    }
+}
+
+/// #1377: the address of a slot was read as the address of a byte.
+#[test]
+fn the_offset_and_the_address_of_a_slot_give_its_row_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    // Three instructions, and two with a `movl`.
+    let three = isa_images::IA64[..16].to_vec();
+    for image in [three, MOVL_BUNDLE.to_vec()] {
+        fs::write(root.join("sample"), image).unwrap();
+        let run = |offset: &str, address: &str| {
+            let options = ["--offset", offset, "--address", address, "--json"];
+            let json = report(&decode_sample(root, "ia64/ia64", &options));
+            json["instructions"].as_array().unwrap().clone()
+        };
+        let rows = run("0", "401010");
+        assert!(rows.len() >= 2, "{rows:?}");
+        for (index, row) in rows.iter().enumerate() {
+            let number = |field: &str| -> u64 { row[field].as_str().unwrap().parse().unwrap() };
+            assert_eq!(number("address"), 0x40_1010 + index as u64);
+            let again = run(
+                &format!("{:x}", number("offset")),
+                &format!("{:x}", number("address")),
+            );
+            assert_eq!(again, rows[index..], "{row}");
+        }
+    }
+}
+
+/// #1378: the message asked for a decoder that the value names.
+#[test]
+fn an_unknown_profile_names_the_profiles_of_its_decoder() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    fs::write(root.join("sample"), [0; 16]).unwrap();
+    for (plugin, profile, expected) in [
+        (
+            "mips/mips",
+            "mips.mips16.mips32r2",
+            "--cpu mips.mips16.mips32r2 is not a profile of mips.mips16; \
+             its profiles are mips.mips16.32, mips.mips16.64",
+        ),
+        (
+            "z80/z80",
+            "z80.z80.z80y",
+            "--cpu z80.z80.z80y is not a profile of z80.z80; its profiles are z80.z80.",
+        ),
+        (
+            "mips/mips",
+            "mips.none.32",
+            "MIPS declares the decoders mips, mips16, micromips; \
+             name one with --contribution decoder:ID",
+        ),
+    ] {
+        let refused = refusal(&decode_sample(root, plugin, &["--cpu", profile]));
+        assert!(refused.contains(expected), "{refused}");
+    }
+    // The name wins over the decoder that the header of the file selects.
+    let header = isa_images::Header {
+        machine: 8,
+        wide: false,
+        big: true,
+        flags: 0,
+    };
+    fs::write(root.join("sample"), isa_images::elf(header, &[0; 16])).unwrap();
+    let options = ["--cpu", "mips.mips16.mips32r2"];
+    let refused = refusal(&decode_sample(root, "mips/mips", &options));
+    assert!(
+        refused.contains("is not a profile of mips.mips16;"),
+        "{refused}"
     );
 }
 

@@ -650,10 +650,12 @@ fn architecture<'a>(
     claimed: Option<ContributedName>,
 ) -> Result<&'a ContributedArchitecture, String> {
     let declared = plugin.architectures();
+    // The name of a profile has the name of its decoder in front, so an unknown
+    // profile chooses the decoder too.
     let profiled = profile.and_then(|profile| {
         declared
             .iter()
-            .find(|architecture| architecture.profile_index(profile).is_some())
+            .find(|architecture| profile.is_profile_of(architecture.name))
     });
     let list = || {
         declared
@@ -812,16 +814,19 @@ fn enter_code(
             architecture.name
         ));
     }
-    let given = contribution.address.filter(|_| !contribution.positioned);
     // An address of a bundle can name a slot, as in Code. A search is for the
     // address itself, which can be one of data.
-    let named = given.map(|address| match &architecture.bundle {
-        Some(bundle) if !contribution.references => {
-            VirtualAddress::new(bundle.row_address(address.get()))
-        }
-        _ => address,
-    });
-    if let (Some(given), Some(named)) = (given, named) {
+    let named = contribution
+        .address
+        .map(|address| match &architecture.bundle {
+            Some(bundle) if !contribution.references => {
+                VirtualAddress::new(bundle.row_address(address.get()))
+            }
+            _ => address,
+        });
+    if let (Some(given), Some(named)) = (contribution.address, named)
+        && !contribution.positioned
+    {
         // Goto reads the slot itself when Code uses this decoder.
         let slots = editor.bundle_layout().is_some();
         let address = if slots { given } else { named };
@@ -936,7 +941,7 @@ fn decode(
     }
     let architecture = &architecture;
     let map = editor.address_map();
-    let (address, mapped) = match named.or(contribution.address) {
+    let (address, mapped) = match named {
         Some(address) => (
             // From here on addresses count bytes, as the decoder does.
             address
@@ -987,7 +992,9 @@ fn decode(
         };
         match map_start {
             Some(first) => expected >= first,
-            None if mapped || contribution.address.is_none() => {
+            None if !contribution.positioned => {
+                // A raw file without a base has no mapped addresses.
+                let (_, mapped) = editor.view_address(start);
                 editor.view_address(FileOffset::new(file)) == (expected, mapped)
             }
             None => true,

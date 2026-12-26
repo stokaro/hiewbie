@@ -65,6 +65,39 @@ fn the_first_line_that_describes_a_record_gives_its_text() {
     assert_eq!(rows[0].text, "mov 1152921504606846975, 0xfffffffffffffff");
 }
 
+/// #1368: one such record stopped the decoder for the whole file.
+#[test]
+fn a_jump_that_leaves_the_address_space_has_no_target() {
+    let plugin = plugin();
+    let table = "name Toy VM\nrecord 8 big\n\
+                 FF00000000000000 0000000000000000 halt\n\
+                 FF00000000000000 1000000000000000 push {x0:32}\n\
+                 FF00000000000000 2000000000000000 jmp {@0:32}\n\
+                 FF00000000000000 3000000000000000 far {@0:56}\n";
+    let setup = configure(&plugin, table).unwrap();
+    let bytes: Vec<u8> = [
+        0x1000_0000_0000_0005_u64,
+        0x2000_0000_0000_0003,
+        0x2000_0000_ffff_ffff,
+        0x30ff_ffff_ffff_ffff,
+        0x1000_0000_0000_0007,
+        0,
+    ]
+    .into_iter()
+    .flat_map(u64::to_be_bytes)
+    .collect();
+    let rows = decode(&plugin, &setup, &bytes, 0);
+    let known = |row: &hiewbie_core::instructions::ContributedInstruction| {
+        row.status == ContributedStatus::Decoded
+    };
+    assert!(rows.iter().all(known), "{rows:?}");
+    let targets: Vec<usize> = rows.iter().map(|row| row.targets.len()).collect();
+    assert_eq!(targets, [0, 1, 0, 0, 0, 0]);
+    assert!(rows[2].text.starts_with("jmp 0x"), "{}", rows[2].text);
+    assert_eq!(rows[4].text, "push 0x7");
+    assert_eq!(rows[5].text, "halt");
+}
+
 #[test]
 fn a_wrong_table_names_its_line() {
     let plugin = plugin();
