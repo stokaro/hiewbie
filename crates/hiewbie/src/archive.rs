@@ -13,16 +13,19 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hiewbie_archive::{Archive, Member, MemberKind};
-use hiewbie_core::{ByteSource, FileOffset};
+use hiewbie_core::formats;
+use hiewbie_core::{ByteSource, Document, FileOffset};
 
-pub use hiewbie_archive::{Error, Modified, PREFIX_BYTES, is_archive};
+pub use hiewbie_archive::{Error, Modified};
+use hiewbie_archive::{PREFIX_BYTES, TAIL_BYTES, is_archive, is_attached_archive};
 
 use crate::file::{FileSource, MemberWriter};
 
 /// What to do with a file that is an archive.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Purpose {
-    /// Stop at whatever starts as an archive, for the user's choice.
+    /// Stop at whatever starts as an archive and at a program with an archive
+    /// behind it, for the user's choice.
     Ask,
     /// List an archive. A file that only uses an archive format, such as a
     /// JAR or a DOCX, and a program with an archive after it give their bytes.
@@ -33,12 +36,21 @@ pub enum Purpose {
     Bytes,
 }
 
+/// How a file holds an archive.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Holder {
+    /// The file is the archive.
+    Archive,
+    /// The file is a program, and the archive is behind its image.
+    Program,
+}
+
 /// Where a path led.
 #[derive(Debug)]
 pub enum Opened {
     /// The path leads to an archive, and [`Opening::choose`] says what to do
     /// with it. Only with [`Purpose::Ask`].
-    Archive,
+    Archive(Holder),
     /// The file of the host itself, to open for its bytes.
     File(PathBuf),
     Member(Box<FileSource>),
@@ -150,12 +162,14 @@ impl Opening {
         if self.levels.is_empty() {
             if self.rest.is_empty() {
                 // The caller opens a file for its bytes and reports the error.
-                let starts = || starts_archive(&self.file).unwrap_or(false);
                 let lists = match self.purpose {
-                    Purpose::Ask if starts() => return Ok(Opened::Archive),
-                    Purpose::Ask | Purpose::Bytes => false,
+                    Purpose::Ask => match holder_at(&self.file) {
+                        Ok(Some(holder)) => return Ok(Opened::Archive(holder)),
+                        _ => false,
+                    },
+                    Purpose::Bytes => false,
                     Purpose::List => true,
-                    Purpose::Browse => starts(),
+                    Purpose::Browse => starts_archive(&self.file).unwrap_or(false),
                 };
                 if !lists {
                     return Ok(Opened::File(self.file.clone()));
@@ -218,12 +232,17 @@ impl Opening {
                     }
                 };
                 let source = self.member.insert(source);
-                let mut starts = || holds_archive(source).map_err(failed);
                 let lists = match self.purpose {
-                    Purpose::Ask if starts()? => return Ok(Opened::Archive),
-                    Purpose::Ask | Purpose::Bytes => false,
+                    Purpose::Ask => {
+                        let mut document = Document::new(Borrowed(source));
+                        if let Some(holder) = holder(&mut document).map_err(failed)? {
+                            return Ok(Opened::Archive(holder));
+                        }
+                        false
+                    }
+                    Purpose::Bytes => false,
                     Purpose::List => true,
-                    Purpose::Browse => starts()?,
+                    Purpose::Browse => holds_archive(source).map_err(failed)?,
                 };
                 if !lists {
                     return Ok(self.finish_member());
@@ -262,11 +281,103 @@ impl Opening {
 
 /// Whether the first bytes of a file are those of an archive.
 pub fn starts_archive(path: &Path) -> io::Result<bool> {
+    Ok(is_archive(&start_of(path)?))
+}
+
+fn start_of(path: &Path) -> io::Result<Vec<u8>> {
     let mut start = Vec::new();
     crate::file::open_regular(path)?
         .take(PREFIX_BYTES as u64)
         .read_to_end(&mut start)?;
-    Ok(is_archive(&start))
+    Ok(start)
+}
+
+/// How the file at `path` holds an archive.
+pub fn holder_at(path: &Path) -> io::Result<Option<Holder>> {
+    let start = start_of(path)?;
+    if is_archive(&start) {
+        return Ok(Some(Holder::Archive));
+    }
+    if !hiewbie_archive::AVAILABLE || !starts_program(&start) {
+        return Ok(None);
+    }
+    let mut document = Document::new(FileSource::open(path)?);
+    let attached = follows_program(&start, &mut document)?;
+    Ok(attached.then_some(Holder::Program))
+}
+
+/// How `document` holds an archive.
+pub fn holder<S: ByteSource>(document: &mut Document<S>) -> io::Result<Option<Holder>> {
+    let start = read_start(document, FileOffset::new(0))?;
+    if is_archive(&start) {
+        return Ok(Some(Holder::Archive));
+    }
+    let program = hiewbie_archive::AVAILABLE && starts_program(&start);
+    let attached = program && follows_program(&start, document)?;
+    Ok(attached.then_some(Holder::Program))
+}
+
+/// Whether a file starts as a DOS or Windows program, as ELF or as Mach-O. The
+/// headers of other files stay unread.
+fn starts_program(start: &[u8]) -> bool {
+    const MAGIC: [&[u8]; 8] = [
+        b"MZ",
+        b"\x7fELF",
+        b"\xfe\xed\xfa\xce",
+        b"\xfe\xed\xfa\xcf",
+        b"\xce\xfa\xed\xfe",
+        b"\xcf\xfa\xed\xfe",
+        b"\xca\xfe\xba\xbe",
+        b"\xca\xfe\xba\xbf",
+    ];
+    MAGIC.iter().any(|magic| start.starts_with(magic))
+}
+
+/// Whether the bytes behind the image of a program are an archive. A program
+/// that the reader refuses has no known end.
+fn follows_program<S: ByteSource>(start: &[u8], document: &mut Document<S>) -> io::Result<bool> {
+    let overlay = formats::inspect(document, None)
+        .ok()
+        .flatten()
+        .and_then(|image| image.file_layout().ok())
+        .and_then(|layout| layout.overlay());
+    match overlay {
+        Some(range) => {
+            let archive = read_start(document, range.offset)?;
+            let end = document.len().saturating_sub(TAIL_BYTES as u64);
+            let tail = read(document, FileOffset::new(end), TAIL_BYTES)?;
+            Ok(is_attached_archive(start, &archive, &tail))
+        }
+        None => Ok(false),
+    }
+}
+
+fn read_start<S: ByteSource>(document: &mut Document<S>, at: FileOffset) -> io::Result<Vec<u8>> {
+    read(document, at, PREFIX_BYTES)
+}
+
+fn read<S: ByteSource>(
+    document: &mut Document<S>,
+    at: FileOffset,
+    length: usize,
+) -> io::Result<Vec<u8>> {
+    let mut bytes = vec![0; length];
+    let count = document.read_at(at, &mut bytes).map_err(io::Error::other)?;
+    bytes.truncate(count);
+    Ok(bytes)
+}
+
+/// A member that is only looked at, so that it can be opened afterwards.
+struct Borrowed<'a>(&'a mut FileSource);
+
+impl ByteSource for Borrowed<'_> {
+    fn len(&self) -> u64 {
+        self.0.len()
+    }
+
+    fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize> {
+        self.0.read_at(offset, out)
+    }
 }
 
 /// Open a file, or a member of an archive that no password protects. For

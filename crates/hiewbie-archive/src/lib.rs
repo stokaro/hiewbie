@@ -225,3 +225,12 @@ impl Archive {
 pub fn is_archive(prefix: &[u8]) -> bool {
     AVAILABLE && signature::is_archive(prefix)
 }
+
+/// How many bytes at the end of a file [`is_attached_archive`] looks at.
+pub const TAIL_BYTES: usize = signature::TAIL_BYTES;
+
+/// Whether the bytes behind the image of a program are an archive that this
+/// build finds there. `program` is the start of the file and `tail` its end.
+pub fn is_attached_archive(program: &[u8], prefix: &[u8], tail: &[u8]) -> bool {
+    AVAILABLE && signature::is_attached(program, prefix, tail)
+}

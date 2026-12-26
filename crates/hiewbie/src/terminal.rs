@@ -410,7 +410,7 @@ fn open_start(
                         refusal(format!("cannot open {shown}: {error}"))
                     })?
                 }
-                Followed::Opened(Opened::Archive) => unreachable!("the user has answered"),
+                Followed::Opened(Opened::Archive(_)) => unreachable!("the user has answered"),
                 Followed::Opened(Opened::Folder(shelf)) => {
                     *picker = Some(FilePicker::listing(shelf)?);
                     return open_from_list(terminal, guard, picker, settings, read_only);

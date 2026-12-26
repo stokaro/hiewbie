@@ -24,7 +24,7 @@ fn screen(width: u16, height: u16, draw: impl FnOnce(&mut Frame<'_>)) -> Vec<Str
 fn a_menu_asks_whether_to_open_an_archive_or_a_file_from_it() {
     let archive = Path::new("games/tools.zip");
     for (width, height) in [(80, 25), (100, 35)] {
-        let mut menu = ArchiveMenu::new(archive);
+        let mut menu = ArchiveMenu::new(archive, Holder::Archive);
         let shown = screen(width, height, |frame| menu.render(frame)).join("\n");
         for text in [
             "═ tools.zip ═",
@@ -37,7 +37,7 @@ fn a_menu_asks_whether_to_open_an_archive_or_a_file_from_it() {
     }
     // The end of a long name has the type of the archive.
     let long = format!("{}.tar.gz", "long-name-".repeat(20));
-    let mut menu = ArchiveMenu::new(Path::new(&long));
+    let mut menu = ArchiveMenu::new(Path::new(&long), Holder::Archive);
     let shown = screen(80, 25, |frame| menu.render(frame)).join("\n");
     assert!(shown.contains("long-name-.tar.gz "), "{shown}");
     for (width, height) in [(1, 1), (3, 2), (12, 5), (30, 6)] {
@@ -45,10 +45,31 @@ fn a_menu_asks_whether_to_open_an_archive_or_a_file_from_it() {
     }
 }
 
+/// #1563: HIEW opens a program, so that is the first item of its menu.
+#[test]
+fn the_menu_of_a_self_extracting_program_offers_the_program_first() {
+    let mut menu = ArchiveMenu::new(Path::new("setup.exe"), Holder::Program);
+    let shown = screen(80, 25, |frame| menu.render(frame)).join("\n");
+    let program = shown.find("║ Open the program itself      ║");
+    let member = shown.find("║ Open a file from the archive ║");
+    assert!(shown.contains("═ setup.exe ═"), "{shown}");
+    assert!(program.is_some() && program < member, "{shown}");
+    let press = |menu: &mut ArchiveMenu, code| menu.key(KeyEvent::new(code, KeyModifiers::NONE));
+    assert!(matches!(
+        press(&mut menu, KeyCode::Enter),
+        Choice::Open(Purpose::Bytes)
+    ));
+    assert!(matches!(press(&mut menu, KeyCode::Down), Choice::Pending));
+    assert!(matches!(
+        press(&mut menu, KeyCode::Enter),
+        Choice::Open(Purpose::List)
+    ));
+}
+
 #[test]
 fn the_menu_opens_the_selected_item_and_escape_opens_nothing() {
     let answer = |keys: &[(KeyCode, KeyModifiers)]| {
-        let mut menu = ArchiveMenu::new(Path::new("tools.zip"));
+        let mut menu = ArchiveMenu::new(Path::new("tools.zip"), Holder::Archive);
         let (&last, first) = keys.split_last().unwrap();
         for &(code, modifiers) in first {
             let choice = menu.key(KeyEvent::new(code, modifiers));
@@ -76,7 +97,7 @@ fn the_menu_opens_the_selected_item_and_escape_opens_nothing() {
 
 #[test]
 fn a_double_click_opens_an_item_of_the_menu() {
-    let mut menu = ArchiveMenu::new(Path::new("tools.zip"));
+    let mut menu = ArchiveMenu::new(Path::new("tools.zip"), Holder::Archive);
     let shown = screen(80, 25, |frame| menu.render(frame));
     let place = |text: &str| {
         let row = shown.iter().position(|line| line.contains(text)).unwrap();

@@ -110,6 +110,26 @@ impl FileLayout {
         &self.ranges
     }
 
+    /// The longest run of bytes behind the image that no table claims. The
+    /// certificates of a PE image are not part of it.
+    #[must_use]
+    pub fn overlay(&self) -> Option<FileRange> {
+        self.ranges
+            .iter()
+            .filter_map(|range| match range {
+                ImageRange::File {
+                    range,
+                    kind:
+                        FileRangeKind::Overlay
+                        | FileRangeKind::PeOverlay
+                        | FileRangeKind::UnclaimedTail
+                        | FileRangeKind::UniversalTail,
+                } => Some(*range),
+                _ => None,
+            })
+            .max_by_key(|range| range.len)
+    }
+
     pub fn inventory_incomplete(&self) -> bool {
         self.inventory_incomplete
     }

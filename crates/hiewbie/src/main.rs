@@ -1860,12 +1860,14 @@ fn archive_argument(options: &Options) -> Option<Opening> {
         Purpose::Bytes
     };
     let metadata = options.path.metadata();
+    let path = &options.path;
+    let holds_archive = || match purpose {
+        Purpose::Bytes => Ok(false),
+        Purpose::Ask => hiewbie::archive::holder_at(path).map(|holder| holder.is_some()),
+        _ => hiewbie::archive::starts_archive(path),
+    };
     let follows = match &metadata {
-        Ok(metadata) => {
-            metadata.is_file()
-                && purpose != Purpose::Bytes
-                && hiewbie::archive::starts_archive(&options.path).unwrap_or(false)
-        }
+        Ok(metadata) => metadata.is_file() && holds_archive().unwrap_or(false),
         Err(error) => hiewbie::archive::leads_nowhere(error),
     };
     follows

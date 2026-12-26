@@ -1617,7 +1617,7 @@ const FILE_PICKER: &[Entry] = &[
         "Archiv",
         "List the members of the selected archive",
     ),
-    function("Alt-F8", "Bytes", "Open the bytes of the selected archive"),
+    function("Alt-F8", "Bytes", "Open the bytes of the selected file"),
     function("Ctrl-F1", "Store", "Store the directory in slot 0"),
     function("Ctrl-F2", "recal0", "Return to the directory of slot 0"),
     function("Ctrl-F3", "Store", "Store the directory in slot 1"),

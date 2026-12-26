@@ -5,8 +5,7 @@ use std::io::{self, Write};
 use std::iter::Peekable;
 use std::path::PathBuf;
 
-use hiewbie::archive::{Modified, PREFIX_BYTES, Row, RowKind, is_archive, system_time};
-use hiewbie_core::FileOffset;
+use hiewbie::archive::{Modified, Row, RowKind, system_time};
 use ratatui::Terminal;
 
 use super::*;
@@ -173,8 +172,8 @@ impl FilePicker {
         mut opening: Opening,
         selection: Option<&OsStr>,
     ) -> io::Result<Option<BrowseOutcome>> {
-        // Another choice of the document that is open goes back to it. Only an
-        // archive has two of them.
+        // Another choice of the document that is open goes back to it. Only a
+        // file with an archive has two of them.
         let open = editor
             .as_deref_mut()
             .filter(|ui| ui.editor.document().source().path() == opening.path());
@@ -182,12 +181,8 @@ impl FilePicker {
         let asks = || {
             opening.purpose() == Purpose::Ask
                 && open.is_some_and(|ui| {
-                    let mut start = vec![0; PREFIX_BYTES];
-                    let read = ui
-                        .editor
-                        .document_mut()
-                        .read_at(FileOffset::new(0), &mut start);
-                    read.is_ok_and(|count| is_archive(&start[..count]))
+                    let found = hiewbie::archive::holder(ui.editor.document_mut());
+                    found.is_ok_and(|holder| holder.is_some())
                 })
         };
         if same && opening.purpose() != Purpose::List && !asks() {
@@ -202,7 +197,7 @@ impl FilePicker {
                 self.error = Some(message);
                 Ok(None)
             }
-            Followed::Opened(Opened::Archive) => unreachable!("the user has answered"),
+            Followed::Opened(Opened::Archive(_)) => unreachable!("the user has answered"),
             Followed::Opened(Opened::Folder(shelf)) => {
                 self.show_shelf(shelf, selection);
                 Ok(None)

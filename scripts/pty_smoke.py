@@ -1097,6 +1097,18 @@ def archive_members(binary: Path, directory: Path) -> None:
         session.send(ESC, "Leave without a document", expect_exit=True)
         session.finish()
 
+    setup = directory / "setup.exe"
+    shutil.copyfile(ARCHIVES / "setup.exe", setup)
+    with PtySession(binary, setup, "choose between a program and its archive", editor_options=()) as session:
+        session.settle(require_output=False, output_marker=(0, b"Open the program itself"))
+        press(session, b"\r", "Open the program", "MZ")
+        press(session, F9, "Open Files over the program", ">UP---DIR<")
+        press(session, b"\r", "Ask again for the open program", "Open the program itself")
+        press(session, DOWN + b"\r", "List the archive behind the program", "deep")
+        session.send(ESC, "Close Files")
+        session.send(ESC, "Leave the program", expect_exit=True)
+        session.finish()
+
 
 def archive_password(binary: Path, directory: Path) -> None:
     """A wrong password asks again, and the right one opens the member."""

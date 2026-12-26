@@ -35,7 +35,7 @@ fn settle_with(picker: &mut FilePicker, action: Action, answer: Purpose) -> (Opt
     };
     let canceled = AtomicBool::new(false);
     let mut opened = opening.run(&canceled).unwrap();
-    let asked = matches!(opened, Opened::Archive);
+    let asked = matches!(opened, Opened::Archive(_));
     if asked {
         opening.choose(answer);
         opened = opening.run(&canceled).unwrap();
@@ -147,10 +147,14 @@ fn enter_asks_whether_to_open_an_archive_or_a_file_from_it() {
         assert!(asked && matches!(opened, Some(Opened::File(_))), "{name}");
         assert!(list.shelf.is_none());
     }
-    // No archive, although one is behind the program.
+    // A program with an archive behind it asks too (#1563).
+    let (opened, asked) = answer(&mut list, "setup.exe", Purpose::Bytes);
+    assert!(asked && matches!(opened, Some(Opened::File(_))));
     let (opened, asked) = answer(&mut list, "setup.exe", Purpose::List);
-    assert!(!asked && matches!(opened, Some(Opened::File(_))));
+    assert!(asked && opened.is_none());
+    assert!(list.location().ends_with("setup.exe"));
 
+    let mut list = picker(&archives, "tools.zip");
     let (opened, asked) = answer(&mut list, "tools.zip", Purpose::List);
     assert!(asked && opened.is_none() && list.shelf.is_some());
     let (opened, asked) = answer(&mut list, "HELLO.EXE", Purpose::List);
@@ -178,7 +182,7 @@ fn enter_asks_whether_to_open_an_archive_or_a_file_from_it() {
 fn alt_f7_and_alt_f8_choose_between_members_and_bytes() {
     let archives = ArchiveImages::new();
     let mut list = picker(&archives, "setup.exe");
-    let action = press(&mut list, KeyCode::Enter, KeyModifiers::NONE);
+    let action = press(&mut list, KeyCode::F(8), KeyModifiers::ALT);
     assert!(matches!(settle(&mut list, action), Some(Opened::File(_))));
     let action = press(&mut list, KeyCode::F(7), KeyModifiers::ALT);
     assert!(settle(&mut list, action).is_none());

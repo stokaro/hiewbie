@@ -13,7 +13,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use hiewbie::archive::{Error, Opened, Opening, Purpose, leads_nowhere};
+use hiewbie::archive::{Error, Holder, Opened, Opening, Purpose, leads_nowhere};
 use hiewbie::file::FileSource;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
@@ -59,8 +59,8 @@ pub(super) fn follow(
     let mut last = String::new();
     loop {
         let mut prompt = match run(terminal, guard, opening, &mut background)? {
-            Ok(Opened::Archive) => {
-                let mut menu = ArchiveMenu::new(&opening.archive_path());
+            Ok(Opened::Archive(holder)) => {
+                let mut menu = ArchiveMenu::new(&opening.archive_path(), holder);
                 let Some(purpose) = menu.ask(terminal, guard, &mut background)? else {
                     return Ok(Followed::Canceled);
                 };
@@ -113,11 +113,15 @@ pub(super) fn member(
     ))
 }
 
-/// What the user can do with an archive.
-const ITEMS: [(&str, Purpose); 2] = [
-    ("Open a file from the archive", Purpose::List),
-    ("Open the archive itself", Purpose::Bytes),
-];
+/// What the user can do with an archive, and with a program that has one
+/// behind it. HIEW opens the program, so that is the first item.
+const fn items(holder: Holder) -> [(&'static str, Purpose); 2] {
+    let member = ("Open a file from the archive", Purpose::List);
+    match holder {
+        Holder::Archive => [member, ("Open the archive itself", Purpose::Bytes)],
+        Holder::Program => [("Open the program itself", Purpose::Bytes), member],
+    }
+}
 
 enum Choice {
     Pending,
@@ -128,14 +132,16 @@ enum Choice {
 
 struct ArchiveMenu {
     name: String,
+    items: [(&'static str, Purpose); 2],
     selected: usize,
     pointer: ListPointer,
 }
 
 impl ArchiveMenu {
-    fn new(archive: &Path) -> Self {
+    fn new(archive: &Path, holder: Holder) -> Self {
         Self {
             name: escaped_native_name(archive.file_name().unwrap_or(archive.as_os_str())),
+            items: items(holder),
             selected: 0,
             pointer: ListPointer::default(),
         }
@@ -187,7 +193,7 @@ impl ArchiveMenu {
         }
         match key.code {
             KeyCode::Esc => return Choice::Cancel,
-            KeyCode::Enter => return Choice::Open(ITEMS[self.selected].1),
+            KeyCode::Enter => return Choice::Open(self.items[self.selected].1),
             KeyCode::Up | KeyCode::Home => self.selected = 0,
             KeyCode::Down | KeyCode::End => self.selected = 1,
             _ => {}
@@ -198,7 +204,7 @@ impl ArchiveMenu {
     fn mouse(&mut self, event: MouseEvent, now: Instant) -> Choice {
         match self.pointer.gesture(event, now) {
             Some(ListGesture::Close) => return Choice::Cancel,
-            Some(ListGesture::Activate(row)) => return Choice::Open(ITEMS[row].1),
+            Some(ListGesture::Activate(row)) => return Choice::Open(self.items[row].1),
             Some(ListGesture::Select(row)) => self.selected = row,
             Some(ListGesture::Scroll(forward)) => self.selected = usize::from(forward),
             None => {}
@@ -214,7 +220,7 @@ impl ArchiveMenu {
         render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
         let name = visible_tail(&self.name, area.width.saturating_sub(12).min(68));
         let title = Line::from(format!(" {name} ")).centered();
-        let text = ITEMS.map(|(label, _)| label.len()).into_iter().max();
+        let text = self.items.map(|(label, _)| label.len()).into_iter().max();
         let text = u16::try_from(text.unwrap_or_default()).unwrap_or(u16::MAX);
         let width = title.width().max(usize::from(text) + 2) as u16 + 6;
         let surface = centered_offset_menu(frame, area, width, 6, title);
@@ -224,10 +230,10 @@ impl ArchiveMenu {
             .selected
             .saturating_sub(usize::from(content.height).saturating_sub(1));
         self.pointer
-            .frame(content, first, ITEMS.len(), surface.close);
+            .frame(content, first, self.items.len(), surface.close);
         let indent = usize::from(content.width.saturating_sub(text) / 2);
         let shown = usize::from(content.height);
-        for (index, (label, _)) in ITEMS.iter().enumerate().skip(first).take(shown) {
+        for (index, (label, _)) in self.items.iter().enumerate().skip(first).take(shown) {
             let style = if index == self.selected {
                 FOCUSED_ROW
             } else {

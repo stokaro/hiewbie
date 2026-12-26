@@ -59,10 +59,17 @@ wants the archive or a file from it, so it asks
 before ArcForge reads the archive, so its size, damage or password does not
 matter for the bytes. The setting `archives` can answer instead. With `list` a JAR
 and an office document stay files, because people open them for their own content.
-A program with an archive after it is always a file. A key in Files lists the
-members of all of them. ArcForge can also show the
-sections of a program as members. hiewbie has its own views for that and asks for
-the archive after the program instead.
+A program stays a file with `list` too. A key in Files lists the members of all of
+them. ArcForge can also show the sections of a program as members. hiewbie has its
+own views for that and asks for the archive after the program instead.
+
+For a program the bytes behind its image decide
+([#1563](https://github.com/stokaro/hiewbie/issues/1563)). The headers give the end
+of the image, and the certificates of a signed PE file do not count. hiewbie reads
+the headers, the first bytes behind the image and, for a ZIP, the last 64 KiB of the
+file. It does not search for an archive elsewhere, and asks only for what ArcForge
+0.2.0 opens behind a program. An installer with a format of its own, such as
+NSIS or Inno Setup, therefore opens without a question.
 
 ### Passwords
 

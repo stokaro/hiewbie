@@ -18,9 +18,7 @@ use std::fmt;
 use crate::document::{ByteSource, Document};
 use crate::formats::linear::SCOPE_NOTE as LINEAR_SCOPE_NOTE;
 use crate::formats::macho::relocations::SCOPE_NOTE as MACHO_SCOPE_NOTE;
-use crate::formats::{
-    self, BinaryFormat, Executable, FileRange, FileRangeKind, FormatError, ImageRange, Machine,
-};
+use crate::formats::{self, BinaryFormat, Executable, FileRange, FormatError, Machine};
 
 /// The names in one list. More of them do not help a reader.
 const MAX_NAMES: usize = 1000;
@@ -207,27 +205,9 @@ impl Summary {
         self.damage(image);
     }
 
-    /// The longest run of bytes after the image that no table claims.
     fn overlay(&mut self, image: &Executable) {
-        let Ok(layout) = image.file_layout() else {
-            return;
-        };
-        let overlay = layout
-            .ranges()
-            .iter()
-            .filter_map(|range| match range {
-                ImageRange::File {
-                    range,
-                    kind:
-                        FileRangeKind::Overlay
-                        | FileRangeKind::PeOverlay
-                        | FileRangeKind::UnclaimedTail
-                        | FileRangeKind::UniversalTail,
-                } => Some(*range),
-                _ => None,
-            })
-            .max_by_key(|range| range.len);
-        if let Some(range) = overlay {
+        let layout = image.file_layout().ok();
+        if let Some(range) = layout.and_then(|layout| layout.overlay()) {
             self.add("overlay", "Overlay", Value::Range(range));
         }
     }

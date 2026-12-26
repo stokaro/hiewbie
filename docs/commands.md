@@ -1513,6 +1513,21 @@ as any other file. Esc opens nothing. `hiewbie games.zip` starts with the same
 menu. So does a JAR, an office document or another file with the format of an
 archive.
 
+A program with an archive behind it, such as a self-extracting one, asks as well.
+Its own code is the first item:
+
+```text
+╔═════════ setup.exe ══════════╗
+║ Open the program itself      ║
+║ Open a file from the archive ║
+╚══════════════════════════════╝
+```
+
+hiewbie looks behind the image that the headers describe, without the
+certificates of a signed program. The menu comes for ZIP and RAR behind a program for
+Windows, DOS, Linux or macOS and for 7z behind one for Windows or DOS. A ZIP in a signed
+program, and an archive elsewhere in a program, such as in its resources, give no menu.
+
 In the list `..` leaves the archive. Folders in the archive work like
 directories, and so does an archive in an archive, up to eight levels. The Mode
 or Attr column shows the packed size instead. Sizes, masks, sorts and stored
@@ -1541,13 +1556,13 @@ also works on the command line, for example
 comes first.
 
 Alt+F7 `Archiv` lists the members of the selected file without the menu, and
-Alt+F8 `Bytes` opens its bytes. A program with an archive after it opens as a
-program, and Alt+F7 lists that archive. On the command line an option such as
+Alt+F8 `Bytes` opens its bytes. On the command line an option such as
 `--mode hex` means the bytes, and a path into the archive means the member.
 
 The [setting](settings.md) `archives` can answer for you. With `list`, Enter and
-the command line list the members, and a JAR or an office document opens for its
-bytes. With `bytes` they open the bytes of every archive, as HIEW does.
+the command line list the members, and a program, a JAR or an office document
+opens for its bytes. With `bytes` they open the bytes of every file, as HIEW
+does.
 
 An encrypted archive or member asks for the password. The window shows
 asterisks. F2 `Show` shows the password until F2 `Hide` or until the window

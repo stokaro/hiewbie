@@ -14,7 +14,7 @@ const SIGNATURES: [(usize, &[u8]); 21] = [
     (0, b"PK\x05\x06"),
     // A ZIP that was made for several volumes.
     (0, b"PK00PK\x03\x04"),
-    (0, b"7z\xbc\xaf\x27\x1c"),
+    (0, SEVEN_Z),
     (0, b"Rar!\x1a\x07"),
     (0, b"RE\x7e\x5e"),
     (0, b"\x1f\x8b\x08"),
@@ -59,6 +59,49 @@ pub fn is_archive(prefix: &[u8]) -> bool {
             && matches!(prefix.get(2), Some(flags) if flags & 0x60 == 0 && (9..=16).contains(&(flags & 0x1f)))
 }
 
+const SEVEN_Z: &[u8] = b"7z\xbc\xaf\x27\x1c";
+
+/// The end record of a ZIP without its comment.
+const ZIP_END: usize = 22;
+/// The end record of a ZIP and its comment, in one read of a document. Only the 21
+/// longest comments do not fit.
+pub const TAIL_BYTES: usize = 64 * 1024;
+
+/// Whether an archive that ArcForge finds behind a program starts here: RAR
+/// behind any program, 7z behind one for DOS or Windows, and a ZIP that ends the
+/// file.
+pub fn is_attached(program: &[u8], prefix: &[u8], tail: &[u8]) -> bool {
+    let starts = |marks: &[&[u8]]| marks.iter().any(|mark| prefix.starts_with(mark));
+    starts(&[b"Rar!\x1a\x07", b"RE\x7e\x5e"])
+        || starts(&[b"PK\x03\x04", b"PK00PK\x03\x04"]) && ends_zip(tail)
+        || program.starts_with(b"MZ") && (prefix.starts_with(SEVEN_Z) || is_configured_7z(prefix))
+}
+
+/// Whether the end record of a ZIP and its comment end the file.
+fn ends_zip(tail: &[u8]) -> bool {
+    let at = |start: usize| {
+        let record = &tail[start..];
+        record.starts_with(b"PK\x05\x06")
+            && record.len() - ZIP_END == usize::from(u16::from_le_bytes([record[20], record[21]]))
+    };
+    (0..(tail.len() + 1).saturating_sub(ZIP_END)).rev().any(at)
+}
+
+/// Whether the settings of a 7-Zip installer start here, with the archive
+/// behind them.
+fn is_configured_7z(prefix: &[u8]) -> bool {
+    const END: &[u8] = b";!@InstallEnd@!";
+    let Some(settings) = prefix.strip_prefix(b";!@Install@!UTF-8!") else {
+        return false;
+    };
+    let end = settings.windows(END.len()).position(|part| part == END);
+    // An empty line can follow the settings.
+    end.is_some_and(|end| {
+        let archive = settings[end + END.len()..].trim_ascii_start();
+        archive.starts_with(SEVEN_Z)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -96,5 +139,52 @@ mod tests {
         assert!(is_archive(b"PK\x03\x04\x14\0"));
         assert!(is_archive(b"BZh91AY&SY\0"));
         assert!(is_archive(b"\x1f\x9d\x90a"));
+    }
+
+    #[test]
+    fn the_reader_finds_these_archives_behind_a_program() {
+        const ELF: &[u8] = b"\x7fELF\x02";
+        const PE: &[u8] = b"MZ\x90\0";
+        let end = [&b"file data PK\x05\x06"[..], &[0; 18]].concat();
+        for (archive, behind_elf) in [
+            (&b"PK\x03\x04\x14\0"[..], true),
+            (b"Rar!\x1a\x07\x01\0", true),
+            (b"Rar!\x1a\x07\0", true),
+            (SEVEN_Z, false),
+        ] {
+            assert!(is_attached(PE, archive, &end), "{archive:02x?}");
+            let found = is_attached(ELF, archive, &end);
+            assert_eq!(found, behind_elf, "{archive:02x?}");
+        }
+        for other in [&b"MSCF\0\0\0\0"[..], b"\x1f\x8b\x08", b"!<arch>\n", b""] {
+            assert!(!is_attached(PE, other, &end), "{other:02x?}");
+        }
+    }
+
+    #[test]
+    fn a_zip_behind_a_program_ends_the_file() {
+        let end = |comment: &[u8], behind: &[u8]| {
+            let length = (comment.len() as u16).to_le_bytes();
+            let record = [&b"PK\x05\x06"[..], &[0; 16], &length, comment, behind].concat();
+            ends_zip(&record)
+        };
+        assert!(end(b"", b""));
+        assert!(end(b"made by PK\x05\x06", b""));
+        assert!(!end(b"", b"certificate"));
+        assert!(!end(b"comment", b"\0"));
+        assert!(!ends_zip(b""));
+        assert!(!ends_zip(b"PK\x05\x06"));
+    }
+
+    #[test]
+    fn settings_of_an_installer_stand_in_front_of_a_7z() {
+        let settings = b";!@Install@!UTF-8!\r\nTitle=\"Tools\"\r\n;!@InstallEnd@!";
+        let magic = b"7z\xbc\xaf\x27\x1c\0\x04";
+        for between in [&b""[..], b"\r\n"] {
+            assert!(is_configured_7z(&[settings, between, magic].concat()));
+        }
+        assert!(!is_configured_7z(settings));
+        assert!(!is_configured_7z(&[&settings[..], b"MZ"].concat()));
+        assert!(!is_configured_7z(magic));
     }
 }
