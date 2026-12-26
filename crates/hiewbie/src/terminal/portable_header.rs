@@ -18,6 +18,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::cursor_offsets::column;
 use super::escaped_text;
 use super::header_cells::{Cell, DecoderColumn, HeaderWindow, INVALID, cell};
 use super::render::{FOCUSED_ROW, HEADER, PANEL, nested_table_surface, popup, render_name_list};
@@ -366,7 +367,7 @@ fn inspected_section_row(image: &Executable, index: usize, wide: bool) -> Marked
     let width = if wide { 17 } else { 12 };
     let row = Marker::new(image, name(""))
         .text(&format!("{index:>5} "))
-        .value("Name", &format!("{:<width$}", clipped(&text, width)))
+        .value("Name", &clipped(&text, width))
         .text(" ")
         .value("Type", &format!("{kind:<4}"))
         .text(" ")
@@ -391,9 +392,16 @@ fn inspected_section_row(image: &Executable, index: usize, wide: bool) -> Marked
     }
 }
 
-/// Clip a name to its column, keeping the frame intact.
-pub(super) fn clipped(name: &str, width: usize) -> String {
-    escaped_text(name).chars().take(width).collect()
+/// A name in the cells of its column. HIEW does not mark a cut name of an ELF
+/// table.
+fn clipped(name: &str, cells: usize) -> String {
+    column(&escaped_text(name), cells, "")
+}
+
+/// A Mach-O name in the 16 cells of its column. The file has 16 bytes for it, so
+/// only wide characters and unprintable bytes need more. Then it ends in `►`.
+fn macho_name(name: &str) -> String {
+    column(&escaped_text(name), 16, "►")
 }
 
 fn elf_program_row(program: &ElfProgram, wide: bool) -> String {
@@ -426,7 +434,7 @@ fn elf_section_row_text(section: &ElfSection, wide: bool) -> String {
     let flags = section_flags(section.flags);
     if wide {
         format!(
-            "{:>5} {:<17} {:<4} {flags} {} {}  ",
+            "{:>5} {} {:<4} {flags} {} {}  ",
             section.index,
             clipped(&section.name, 17),
             section_type(section.kind),
@@ -435,7 +443,7 @@ fn elf_section_row_text(section: &ElfSection, wide: bool) -> String {
         )
     } else {
         format!(
-            "{:>5} {:<12} {:<4} {flags} {:08X} {:08X} {:08X} {:>4} {:>4} {:>4} ",
+            "{:>5} {} {:<4} {flags} {:08X} {:08X} {:08X} {:>4} {:>4} {:>4} ",
             section.index,
             clipped(&section.name, 12),
             section_type(section.kind),
@@ -485,10 +493,7 @@ fn inspected_macho_section_row(image: &Executable, index: usize, wide: bool) -> 
         .text(" ")
         .value(
             "Name",
-            &format!(
-                "{:<16}",
-                clipped(&inspected_macho_name(image, &name("Name")), 16)
-            ),
+            &macho_name(&inspected_macho_name(image, &name("Name"))),
         )
         .text(" ")
         .value("Address", &address)
@@ -518,10 +523,10 @@ fn inspected_macho_segment_row(image: &Executable, index: usize, wide: bool) -> 
             listed(image, &name(label), 8).1
         }
     };
-    let text = clipped(&inspected_macho_name(image, &name("Name")), 16);
+    let text = macho_name(&inspected_macho_name(image, &name("Name")));
     let mut row = Marker::new(image, name(""))
         .text(" ")
-        .value("Name", &format!("{text:<16}"))
+        .value("Name", &text)
         .text(" ")
         .value("Address", &word("Address"))
         .text(" ")
@@ -557,8 +562,8 @@ fn macho_section_row(section: &MachOSection, wide: bool) -> String {
         .checked_shl(section.alignment)
         .map_or_else(|| "?".to_owned(), |bytes| bytes.to_string());
     format!(
-        " {:<16} {address} {:08X} {:08X} {alignment:>4} {:08X} ",
-        clipped(&section.name, 16),
+        " {} {address} {:08X} {:08X} {alignment:>4} {:08X} ",
+        macho_name(&section.name),
         section.size,
         section.offset,
         section.flags,
@@ -823,7 +828,7 @@ pub(super) fn render_regions(
             .map(|(set, mark)| if set { mark } else { '-' })
             .collect();
             format!(
-                " {:<16} {} {:08X} {:08X} {:08X} {flags}",
+                " {} {} {:08X} {:08X} {:08X} {flags}",
                 clipped(&region.name, 16),
                 wide_hex(region.address.get()),
                 region.memory_size,
@@ -938,16 +943,16 @@ fn macho_segment_row(segment: &MachOSegment, wide: bool) -> String {
     );
     if wide {
         format!(
-            " {:<16} {} {} {:>5} {protections} ",
-            clipped(&segment.name, 16),
+            " {} {} {} {:>5} {protections} ",
+            macho_name(&segment.name),
             wide_hex(segment.address),
             wide_hex(segment.memory_size),
             segment.sections,
         )
     } else {
         format!(
-            " {:<16} {:08X} {:08X} {:08X} {:08X} {:>5} {protections} ",
-            clipped(&segment.name, 16),
+            " {} {:08X} {:08X} {:08X} {:08X} {:>5} {protections} ",
+            macho_name(&segment.name),
             segment.address,
             segment.memory_size,
             segment.offset,
@@ -1734,7 +1739,7 @@ pub(super) fn render_macho_load_commands(
 }
 
 fn flag_cell(value: u32, name: &str) -> String {
-    format!(" {value:08X}:{:<23}", clipped(name, 23))
+    format!(" {value:08X}:{}", clipped(name, 23))
 }
 
 fn set_flags(flags: u32, names: &[(u32, &str)]) -> Vec<String> {
@@ -1780,7 +1785,7 @@ pub(super) fn render_macho_flags(frame: &mut Frame<'_>, area: Rect, image: &Exec
             .filter(|bit| flags & (1 << bit) != 0)
             .map(|bit| {
                 let name = HEADER_FLAGS.get(bit as usize).copied().unwrap_or("");
-                format!(" {:08X}:{:<22} ", 1_u32 << bit, clipped(name, 22))
+                format!(" {:08X}:{} ", 1_u32 << bit, clipped(name, 22))
             })
             .collect()
     };
@@ -1894,13 +1899,13 @@ fn elf_symbol_row(row: &ElfSymbolRow, name_width: Option<usize>) -> String {
     let index = symbol_section(row.section);
     match name_width {
         Some(width) => format!(
-            "{:>4}{:>6} {:<width$} {binding:<4} {kind:<4}{index:>6} ",
+            "{:>4}{:>6} {} {binding:<4} {kind:<4}{index:>6} ",
             row.table,
             row.index,
             clipped(&row.name, width),
         ),
         None => format!(
-            "{:>4}{:>6} {:<24} {:08X} {:08X} {binding:<4} {kind:<4}{index:>6} ",
+            "{:>4}{:>6} {} {:08X} {:08X} {binding:<4} {kind:<4}{index:>6} ",
             row.table,
             row.index,
             clipped(&row.name, 24),
@@ -1917,16 +1922,9 @@ fn macho_symbol_row(row: &MachOSymbolRow, wide: bool, name_width: usize) -> Stri
         format!("{:08X}", row.value)
     };
     // The name ends one column before the border. HIEW marks a cut with `>`.
-    let name_width = name_width.saturating_sub(1);
-    let name = escaped_text(&row.name);
-    let name = if name.chars().count() > name_width {
-        let shown = name_width.saturating_sub(1);
-        name.chars().take(shown).chain(Some('>')).collect()
-    } else {
-        name
-    };
+    let name = column(&escaped_text(&row.name), name_width.saturating_sub(1), ">");
     format!(
-        " {:>5} {:02X} {:>3} {:04X} {value} {name:<name_width$} ",
+        " {:>5} {:02X} {:>3} {:04X} {value} {name} ",
         row.index, row.kind, row.section, row.description,
     )
 }

@@ -2154,17 +2154,29 @@ checks it.
 A name or another string from a file has one text in every list, header window,
 prompt and command-line output, and in the browser. Printable UTF-8 stays as it
 is and a backslash is doubled. Each byte of anything else is `\x` and two hex
-digits: control characters, bytes that are not UTF-8, and characters that change
-the direction of text. The bytes `ctl 01 80 name` give `ctl\x01\x80name`, where
-HIEW 8.63 draws `ctl☺Çname`. The bytes can be read back from the text, and
-filters, Goto and copied text use the same form. A section name that needs more
-than the eight cells of its column ends in `►`. The PE field editor keeps the
-characters of HIEW while a name is typed. The labels of opened files follow the
-same rule, but a Windows path keeps its single backslashes.
-[`every_format_shows_the_bytes_of_a_name_and_goto_finds_it`](../crates/hiewbie/src/terminal/file_text_tests.rs)
-and
-[`the_export_list_its_mask_and_info_use_the_text_of_the_name`](../crates/hiewbie/src/terminal/file_text_tests.rs)
-check it.
+digits: control characters, bytes that are not UTF-8, and characters that are
+invisible or change the direction of text. The bytes `ctl 01 80 name` give
+`ctl\x01\x80name`, where HIEW 8.63 draws `ctl☺Çname`. The bytes can be read back
+from the text, and filters, Goto and copied text use the same form. Names and
+strings of PE resources are UTF-16, so such a character shows its two bytes in
+the order of the file. The list of resource strings also shows `?` for a character
+outside Windows-1252, as HIEW does. `--structures` prints the character.
+
+A PE, TE or Mach-O name that needs more cells than its column has ends in `►`.
+The field for the name of a PE section keeps the characters of HIEW: each byte
+has one cell with its glyph in Hex. The labels of opened files follow the rule for
+names, but a Windows path keeps its single backslashes.
+
+| Place | Test |
+| --- | --- |
+| Goto in six formats | [`every_format_shows_the_bytes_of_a_name_and_goto_finds_it`](../crates/hiewbie/src/terminal/file_text_tests.rs) |
+| Lists of exports, imports, symbols and sections | [`every_list_of_names_shows_the_same_text`](../crates/hiewbie/src/terminal/file_text_tests.rs) |
+| Mask and Info of a list | [`the_export_list_its_mask_and_info_use_the_text_of_the_name`](../crates/hiewbie/src/terminal/file_text_tests.rs), [`the_mask_of_a_list_takes_letters_outside_ascii`](../crates/hiewbie/src/terminal/file_text_tests.rs) |
+| Columns of the header tables | [`wide_and_long_names_keep_the_columns_of_the_tables`](../crates/hiewbie/src/terminal/file_text_tests.rs) |
+| PE resources | [`resource_names_and_strings_show_the_bytes_of_their_units`](../crates/hiewbie/src/terminal/file_text_tests.rs) |
+| Header window of NetWare | [`a_refused_netware_module_shows_the_same_texts`](../crates/hiewbie/src/terminal/file_text_tests.rs) |
+| Field of a section name | [`the_field_of_a_section_name_has_one_cell_for_each_byte`](../crates/hiewbie/src/terminal/pe_edit_tests.rs) |
+| Browser | [`browser_lists_show_the_bytes_of_a_name`](../crates/hiewbie-web/src/session.rs) |
 
 ## DEC-18
 

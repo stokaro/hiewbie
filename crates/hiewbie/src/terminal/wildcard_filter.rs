@@ -1,3 +1,4 @@
+use hiewbie_core::encoding::is_display_control;
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Margin, Rect};
@@ -10,6 +11,8 @@ use crate::terminal::field::{Field, History, HistoryMenu, check_paste};
 use crate::terminal::render::{PANEL, dialog_surface_layout, render_edit_field};
 
 const MAX_PATTERN: usize = 40;
+/// The longest paste in bytes, with four for a character.
+const MAX_PASTE: usize = 4 * MAX_PATTERN;
 const FIELD: Style = Style::new().fg(Color::White).bg(Color::Cyan);
 
 pub(super) struct FilterInput {
@@ -48,7 +51,7 @@ impl FilterInput {
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
-        self.has_caret().then_some(MAX_PATTERN)
+        self.has_caret().then_some(MAX_PASTE)
     }
 
     pub(super) fn edit(&mut self, key: KeyEvent, history: &History<String>) {
@@ -64,7 +67,7 @@ impl FilterInput {
             (KeyCode::Char(character), KeyModifiers::NONE | KeyModifiers::SHIFT)
                 if mask_character(character) =>
             {
-                self.error = self.pattern.type_char(character, MAX_PATTERN).err();
+                self.error = self.put(vec![character]).err();
             }
             _ if self.pattern.edits(key) => self.error = None,
             _ => {}
@@ -85,13 +88,21 @@ impl FilterInput {
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
         self.error = data
             .and_then(|text| {
-                check_paste(text, MAX_PATTERN)?;
-                if !text.chars().all(mask_character) {
-                    return Err("Paste requires an ASCII wildcard mask");
+                check_paste(text, MAX_PASTE)?;
+                let mask: Vec<char> = text.chars().collect();
+                if mask.len() > MAX_PATTERN {
+                    return Err("Paste exceeds the field limit");
                 }
-                self.pattern.put_text(text, MAX_PATTERN)
+                if !mask.iter().copied().all(mask_character) {
+                    return Err("Paste contains invisible characters");
+                }
+                self.put(mask)
             })
             .err();
+    }
+
+    fn put(&mut self, mask: Vec<char>) -> Result<(), &'static str> {
+        self.pattern.put(mask, MAX_PATTERN, |_| 1)
     }
 
     pub(super) fn render(
@@ -136,8 +147,9 @@ impl FilterInput {
     }
 }
 
+/// A character that the text of a name can have. Names show all others as bytes.
 fn mask_character(character: char) -> bool {
-    character.is_ascii_graphic() || character == ' '
+    !is_display_control(character)
 }
 
 pub(super) use hiewbie_core::wildcard::{CharacterMask as FilenameMask, ResourceMask, matches};

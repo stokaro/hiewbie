@@ -7,6 +7,7 @@ use ratatui::layout::Rect;
 use ratatui::widgets::Paragraph;
 use time::OffsetDateTime;
 
+use super::cursor_offsets::column;
 use super::header_cells::{Cell, DecoderColumn, HeaderWindow, INVALID, cell, join_column_rule};
 use super::render::{FOCUSED_ROW, PANEL};
 use super::{escaped_text, portable_header};
@@ -711,17 +712,10 @@ pub(super) fn render_sections(
     }
 }
 
-/// A section name in the eight cells of its column. The bytes of an unprintable
-/// name can need more cells, and then the name ends in `►`.
+/// A section name in the eight cells of its column. Wide characters and the bytes
+/// of an unprintable name can need more, and then the name ends in `►`.
 pub(super) fn section_name(name: &str) -> String {
-    const CELLS: usize = 8;
-    let mut name = escaped_text(name);
-    if let Some((at, _)) = name.char_indices().nth(CELLS) {
-        let last = name[..at].char_indices().next_back();
-        name.truncate(last.map_or(0, |(at, _)| at));
-        name.push('►');
-    }
-    format!("{name:<CELLS$}")
+    column(&escaped_text(name), 8, "►")
 }
 
 pub(super) fn render_resource_strings(

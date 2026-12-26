@@ -2,9 +2,9 @@
 //! tolerant reading of a header that strict parsing refused (UX register
 //! HDR-05).
 
-use hiewbie_core::FileOffset;
 use hiewbie_core::codepage::pc_glyph;
 use hiewbie_core::formats::{BinaryFormat, Executable, FieldState, FileRange, NetWareHeader};
+use hiewbie_core::{FileOffset, counted_file_text};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
@@ -148,8 +148,8 @@ fn inspected_text(image: &Executable, name: &str) -> Text {
     let (Some(count), Some(text)) = (length.and_then(|field| field.value()), text) else {
         return ("??".to_owned(), invalid);
     };
-    let bytes = text.bytes.iter().take(count as usize);
-    (shown_text(bytes), invalid)
+    let count = text.bytes.len().min(count as usize);
+    (counted_file_text(&text.bytes[..count]), invalid)
 }
 
 /// The module name of a tolerant reading, by its length when that is
@@ -175,12 +175,8 @@ fn inspected_name(image: &Executable) -> Text {
             .position(|byte| *byte == Some(0))
             .unwrap_or(name.bytes.len())
     };
-    (shown_text(name.bytes.iter().take(count)), invalid)
-}
-
-fn shown_text<'a>(bytes: impl Iterator<Item = &'a Option<u8>>) -> String {
-    let bytes: Vec<u8> = bytes.map(|byte| byte.unwrap_or(b'?')).collect();
-    escaped_text(&String::from_utf8_lossy(&bytes))
+    let count = name.bytes.len().min(count);
+    (counted_file_text(&name.bytes[..count]), invalid)
 }
 
 /// The bytes of a product version word as the file stores them, and where

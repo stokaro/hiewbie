@@ -1942,6 +1942,52 @@ fn add_offers_to_expand_a_full_header() {
 }
 
 #[test]
+fn the_field_of_a_section_name_has_one_cell_for_each_byte() {
+    for (name, shown) in [
+        (&b"ab\x80cdefg"[..], "abÇcdefg"),
+        (b"\x01\x80\xe9\xff\\", "☺ÇΘ\u{a0}\\░░░"),
+        ("é名".as_bytes(), "├⌐σÉì░░░"),
+        (b"\xe9\xe9\xe9\xe9", "ΘΘΘΘ░░░░"),
+    ] {
+        let mut image = fixture::image(32, 0x14c);
+        image[0x178..0x180].fill(0);
+        image[0x178..0x178 + name.len()].copy_from_slice(name);
+        let open = [KeyCode::F(8), KeyCode::F(6), KeyCode::F(3), KeyCode::F(3)];
+        let field = |ui: &mut Ui<MemorySource>| {
+            let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let caret = terminal.get_cursor_position().unwrap();
+            let cells = terminal.backend().buffer();
+            let start = (0..80)
+                .rev()
+                .find(|&x| x + 8 <= 80 && cells_text(cells, x, caret.y, 8) == shown)
+                .unwrap_or_else(|| panic!("{shown}: {}", cells_text(cells, 0, caret.y, 80)));
+            usize::from(caret.x - start)
+        };
+        let mut ui = ui(&image);
+        press(&mut ui, &open);
+        assert_eq!(field(&mut ui), name.len());
+        key(&mut ui, KeyCode::Home);
+        assert_eq!(field(&mut ui), 0);
+
+        // Enter without a change keeps every byte.
+        press(&mut ui, &[KeyCode::Enter, KeyCode::F(9), KeyCode::F(9)]);
+        assert_unchanged(&mut ui, &image);
+
+        // The field takes characters until the name has eight bytes.
+        let mut ui = super::ui(&image);
+        press(&mut ui, &open);
+        key(&mut ui, KeyCode::End);
+        type_text(&mut ui, "xyzxyzxyz");
+        press(&mut ui, &[KeyCode::Enter, KeyCode::F(9), KeyCode::F(9)]);
+        let mut expected = name.to_vec();
+        expected.extend(b"xyzxyzxyz");
+        expected.truncate(8);
+        assert_eq!(bytes(&mut ui)[0x178..0x180], expected);
+    }
+}
+
+#[test]
 fn section_record_editor_stores_names_in_the_working_copy() {
     let image = fixture::image(32, 0x14c);
     let mut ui = ui(&image);

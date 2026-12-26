@@ -2,8 +2,9 @@
 //! prompt has the same text for them (#1255).
 
 use super::code_names::named_dll;
-use super::structures::corpus::macho;
-use super::structures::ne;
+use super::pe_checksum_fixture as pe_directories;
+use super::structures::corpus::{self, macho};
+use super::structures::{ne, netware};
 use super::symbols::fixtures;
 use super::*;
 use crate::terminal::linear_fixture as linear;
@@ -16,6 +17,10 @@ const TEXT: &str = r"\x01\x80\x1B\\c";
 /// The image with `BYTES` in place of the first bytes of a name, and the text
 /// of the whole name.
 fn renamed(mut image: Vec<u8>, name: &str) -> (Vec<u8>, String) {
+    // A name of four bytes gets all but the last letter.
+    let used = name.len().min(BYTES.len());
+    let cut = BYTES.len() - used;
+    assert!(cut <= 1, "{name}");
     let places: Vec<usize> = image
         .windows(name.len())
         .enumerate()
@@ -24,9 +29,10 @@ fn renamed(mut image: Vec<u8>, name: &str) -> (Vec<u8>, String) {
         .collect();
     assert!(!places.is_empty(), "{name}");
     for at in places {
-        image[at..at + BYTES.len()].copy_from_slice(BYTES);
+        image[at..at + used].copy_from_slice(&BYTES[..used]);
     }
-    (image, format!("{TEXT}{}", &name[BYTES.len()..]))
+    let text = &TEXT[..TEXT.len() - cut];
+    (image, format!("{text}{}", &name[used..]))
 }
 
 fn goto(app: &mut Ui<MemorySource>, input: &str) -> u64 {
@@ -74,6 +80,252 @@ fn every_format_shows_the_bytes_of_a_name_and_goto_finds_it() {
         let mut app = ui(&image);
         assert_eq!(goto(&mut app, &text), target, "{label}");
         assert_unchanged(&mut app, &image);
+    }
+}
+
+fn stored(name: &str) -> Vec<u8> {
+    let mut images = corpus::corpus().into_iter();
+    images.find(|(file, _)| *file == name).unwrap().1
+}
+
+/// The text as the test screen has it: a character of two cells and a space.
+fn in_cells(text: &str) -> String {
+    let cells = |character: char| match character {
+        '\u{3000}'..='\u{9fff}' => format!("{character} "),
+        _ => character.to_string(),
+    };
+    text.chars().map(cells).collect()
+}
+
+/// The screen after the keys.
+fn name_list(image: &[u8], keys: &[KeyCode]) -> String {
+    let mut app = ui(image);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    for code in keys {
+        key(&mut app, *code);
+    }
+    let list = screen(&mut app, 100, 35);
+    assert_unchanged(&mut app, image);
+    list
+}
+
+#[test]
+fn every_list_of_names_shows_the_same_text() {
+    const F: fn(u8) -> KeyCode = KeyCode::F;
+    let names = ["First", "Alpha", "Zeta", "Last", "gCounter", "NoFileBytes"];
+    for (label, image, name, keys) in [
+        (
+            "PE export",
+            named_dll(true, &[0xc3], names),
+            "gCounter",
+            &[F(8), F(9)][..],
+        ),
+        ("PE import", fixtures::pe64(), "external", &[F(8), F(7)]),
+        (
+            "ELF symbol",
+            stored("elf32-linked"),
+            "target",
+            &[F(8), F(8)],
+        ),
+        (
+            "ELF section",
+            stored("elf32-linked"),
+            ".text",
+            &[F(8), F(6)],
+        ),
+        (
+            "Mach-O symbol",
+            stored("macho64-relocatable"),
+            "_target",
+            &[F(8), F(7)],
+        ),
+        (
+            "NE export",
+            ne::with_named_exports(),
+            "Aardvrk",
+            &[F(8), F(9)],
+        ),
+        (
+            "LE export",
+            linear::with_export_variants(false),
+            "Able",
+            &[F(8), F(9)],
+        ),
+        (
+            "LX export",
+            linear::with_export_variants(true),
+            "Able",
+            &[F(8), F(9)],
+        ),
+    ] {
+        let list = name_list(&image, keys);
+        assert!(list.contains(name), "{label}\n{list}");
+        let (image, text) = renamed(image, name);
+        let list = name_list(&image, keys);
+        // The column of an ELF section has 12 cells and no mark, as in HIEW.
+        let cells = if label == "ELF section" {
+            12
+        } else {
+            text.len()
+        };
+        assert!(list.contains(&text[..cells]), "{label}\n{list}");
+    }
+}
+
+#[test]
+fn wide_and_long_names_keep_the_columns_of_the_tables() {
+    let names = ["First", "Alpha", "Zeta", "Last", "gCounter", "NoFileBytes"];
+    let original = named_dll(false, &[0xc3], names);
+    let row = |image: &[u8]| {
+        let mut app = ui(image);
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(6));
+        let list = screen(&mut app, 80, 25);
+        list.lines()
+            .find(|line| line.contains(" 60000020 "))
+            .unwrap_or_else(|| panic!("{list}"))
+            .to_owned()
+    };
+    let at = original
+        .windows(5)
+        .position(|bytes| bytes == b".text")
+        .unwrap();
+    let plain = row(&original);
+    for (name, shown) in [
+        ("名前".as_bytes(), "名前    "),
+        ("名前x".as_bytes(), "名前x   "),
+        (b"\x01\x02\x03", r"\x01\x0►"),
+        ("aa名\u{200b}".as_bytes(), r"aa名\xE►"),
+    ] {
+        let mut image = original.clone();
+        image[at..at + 8].fill(0);
+        image[at..at + name.len()].copy_from_slice(name);
+        let expected = plain.replace(".text   ", &in_cells(shown));
+        assert_eq!(row(&image), expected, "{shown}");
+    }
+
+    // A Mach-O name has 16 bytes in the file and 16 cells in the table.
+    let mut image = stored("macho64-relocatable");
+    let at = image
+        .windows(6)
+        .position(|bytes| bytes == b"__text")
+        .unwrap();
+    let plain = name_list(&image, &[KeyCode::F(8), KeyCode::F(6)]);
+    assert!(plain.contains(" __text           00000000`"), "{plain}");
+    for (name, shown) in [
+        (&b"__text\x01\x02\x03\x04"[..], r"__text\x01\x02\►"),
+        ("__名前の関".as_bytes(), "__名前の関      "),
+    ] {
+        image[at..at + 16].fill(0);
+        let name = &name[..name.len().min(16)];
+        image[at..at + name.len()].copy_from_slice(name);
+        let list = name_list(&image, &[KeyCode::F(8), KeyCode::F(6)]);
+        let shown = in_cells(shown);
+        assert!(list.contains(&format!(" {shown} 00000000`")), "{list}");
+    }
+}
+
+#[test]
+fn the_mask_of_a_list_takes_letters_outside_ascii() {
+    let names = ["Größe", "Grid", "Zeta", "Last", "名前", "NoFileBytes"];
+    let image = named_dll(false, &[0xc3], names);
+    for (mask, found, hidden) in [
+        ("Größe", "Größe", "Grid"),
+        ("*Öße", "Zeta", "Größe"),
+        ("gr??E", "Größe", "Grid"),
+        ("名*", "名前", "Grid"),
+    ] {
+        for pasted in [false, true] {
+            let mut app = ui(&image);
+            for slot in [8, 9, 9] {
+                key(&mut app, KeyCode::F(slot));
+            }
+            if pasted {
+                app.paste(mask);
+            } else {
+                type_text(&mut app, mask);
+            }
+            key(&mut app, KeyCode::Enter);
+            let list = screen(&mut app, 80, 25);
+            // The footer shows the mask.
+            let rows: Vec<&str> = list.lines().filter(|line| line.contains('║')).collect();
+            let rows = rows.join("\n");
+            // The case of a letter outside ASCII counts.
+            let found = (mask != "*Öße").then_some(found);
+            assert_eq!(
+                rows.contains("Größe"),
+                found == Some("Größe"),
+                "{mask}\n{list}"
+            );
+            assert!(
+                found.is_none_or(|found| rows.contains(&in_cells(found))),
+                "{mask}\n{list}"
+            );
+            assert!(!rows.contains(hidden), "{mask}\n{list}");
+        }
+    }
+}
+
+#[test]
+fn resource_names_and_strings_show_the_bytes_of_their_units() {
+    const ROOT: usize = 0x400;
+    const NAMES: usize = ROOT + 0x70;
+    const NAME: usize = 0x140;
+    for (name, shown, file) in [
+        ("a\u{1}b", r"a\x01\x00b", "RCData_a_b"),
+        (r"a\x01b", r"a\\x01b", "RCData_a_x01b"),
+        ("RTL\u{202e}XYZ", r"RTL\x2E\x20XYZ", "RCData_RTL_XYZ"),
+    ] {
+        let mut image = pe_directories::resource_store_sample(0x14c);
+        pe_directories::word(&mut image, NAMES + 12, 1);
+        pe_directories::word(&mut image, NAMES + 14, 0);
+        pe_directories::dword(&mut image, NAMES + 16, 0x8000_0000 | NAME as u32);
+        pe_directories::word(&mut image, ROOT + NAME, name.encode_utf16().count() as u16);
+        for (index, unit) in name.encode_utf16().enumerate() {
+            pe_directories::word(&mut image, ROOT + NAME + 2 + 2 * index, unit);
+        }
+        let mut app = ui(&image);
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(12));
+        let list = screen(&mut app, 100, 35);
+        assert!(list.contains(&format!("1041  {shown} ")), "{list}");
+        key(&mut app, KeyCode::Down);
+        key(&mut app, KeyCode::F(9));
+        let prompt = screen(&mut app, 100, 35);
+        assert!(prompt.contains(file), "{file}\n{prompt}");
+        let image = app.editor.executable().unwrap();
+        assert!(
+            image
+                .records
+                .iter()
+                .any(|row| row.name.contains(&format!("name \"{shown}\""))),
+            "{shown}"
+        );
+    }
+
+    let mut image = pe_directories::string_table_sample(0x14c);
+    pe_directories::word(&mut image, 0x502, 1);
+    pe_directories::word(&mut image, 0x504, 0x5c);
+    let mut app = ui(&image);
+    key(&mut app, KeyCode::F(8));
+    alt(&mut app, KeyCode::F(6));
+    let list = screen(&mut app, 80, 25);
+    assert!(list.contains(r"0 0409 \x01\x00\\pha"), "{list}");
+}
+
+#[test]
+fn a_refused_netware_module_shows_the_same_texts() {
+    let mut image = netware::netware(0);
+    let description = b"Sz\x85kaj D:\\lib \x02 z";
+    image[131..148].fill(b' ');
+    image[131..131 + description.len()].copy_from_slice(description);
+    let shown = r"Sz\x85kaj D:\\lib \x02 z";
+    for version in [4, 0x84] {
+        netware::put32(&mut image, 24, version);
+        let mut app = ui(&image);
+        key(&mut app, KeyCode::F(8));
+        let window = screen(&mut app, 100, 35);
+        assert!(window.contains(shown), "{version:X}\n{window}");
     }
 }
 

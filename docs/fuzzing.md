@@ -36,8 +36,9 @@ production limits. Format inspection is capped at 1 MiB by default. Large ELF
 program tables have an 8 MiB phase limit; extended ELF program/section
 inspection shares a 16 MiB cumulative limit. Symbol inspection is capped at 8
 MiB. The counting source checks actual read work even for short reads.
-Symbol-name limits apply to source bytes: lossy UTF-8 output can be three times
-larger, while the retained-text budget still applies to its actual output size.
+Symbol-name limits apply to the bytes in the file. The text can be four times
+longer, because an unprintable byte is written as `\xFF`. The budget for retained
+text applies to that size.
 
 The mutation handlers supplement the existing unit and integration tests. They do not
 exercise terminal input, filesystem save failures, every history-capacity limit,
@@ -67,7 +68,7 @@ records the primary specifications. No proprietary HIEW binary, manual excerpt,
 or downloaded executable sample is included.
 
 Seeds include empty/all-zero/all-one data, valid PE/ELF/Mach-O symbol tables,
-fat slices, large PE offsets/counts, lossy export names, each decoder mode,
+fat slices, large PE offsets/counts, names with invalid text, each decoder mode,
 overlapping/zero-fill mappings, search variants, and editable/read-only/empty
 transactions. Tests require the valid format seeds to reach actual symbol
 records. TE seeds compact alignment padding while preserving a complete legal

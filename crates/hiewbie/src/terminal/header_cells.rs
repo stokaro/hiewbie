@@ -5,10 +5,11 @@ use hiewbie_core::formats::{Executable, FieldState};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
-use super::portable_header::clipped;
+use super::cursor_offsets::column;
+use super::escaped_text;
 use super::render::{PANEL, dimmed_dialog_at, lower_center_surface};
 
 /// The color of a stored value that fails its check.
@@ -144,8 +145,9 @@ impl HeaderWindow<'_> {
         let label = format!(" {} ", self.label);
         let first = label.chars().count();
         let last = usize::from(content.width).saturating_sub(1);
-        let value = clipped(self.decoder, last.saturating_sub(first));
-        let len = value.chars().count();
+        let value = column(&escaped_text(self.decoder), last.saturating_sub(first), "");
+        let value = value.trim_end();
+        let len = Span::raw(value).width();
         let start = match self.column {
             DecoderColumn::Start(start) => usize::from(start),
             DecoderColumn::End(end) => usize::from(end).saturating_sub(len),

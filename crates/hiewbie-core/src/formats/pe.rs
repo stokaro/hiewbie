@@ -29,14 +29,26 @@ pub struct PeSection {
 /// A named or numeric key from the PE resource directory.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum PeResourceId {
+    /// The characters of the file. Show them with [`Self::text`].
     Name(String),
     Number(u32),
+}
+
+impl PeResourceId {
+    /// The name in the form of [`crate::file_text_utf16`], or the number.
+    #[must_use]
+    pub fn text(&self) -> String {
+        match self {
+            Self::Name(name) => crate::file_text_utf16(name.encode_utf16()),
+            Self::Number(id) => id.to_string(),
+        }
+    }
 }
 
 impl std::fmt::Display for PeResourceId {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Name(name) => write!(f, "\"{name}\""),
+            Self::Name(_) => write!(f, "\"{}\"", self.text()),
             Self::Number(id) => write!(f, "#{id}"),
         }
     }

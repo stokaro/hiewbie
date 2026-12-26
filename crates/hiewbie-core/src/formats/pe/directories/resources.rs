@@ -1,11 +1,11 @@
 //! PE resource names and directory links are relative to the directory root.
 //! Payload locations use RVAs and are validated independently.
 
-use crate::ByteSource;
 use crate::formats::{
     Endian, Executable, FileRange, FormatError, MAX_FORMAT_RECORDS, MAX_FORMAT_TEXT_BYTES,
     PeResource, PeResourceId, Reader, StructureKind, StructureRecord, StructureStatus, u16_at,
 };
+use crate::{ByteSource, file_text_utf16};
 
 use super::{describe_target, le32, relative, rva_span};
 
@@ -294,18 +294,15 @@ impl Tree {
 fn string_value(bytes: &[u8]) -> (StructureStatus, String) {
     let (words, _) = bytes.as_chunks::<2>();
     let words = words.iter().copied().map(u16::from_le_bytes);
-    let mut value = String::new();
-    for scalar in char::decode_utf16(words) {
-        let Ok(scalar) = scalar else {
-            return (StructureStatus::Unsupported, "Invalid UTF-16".into());
-        };
-        if value.len() + scalar.len_utf8() > MAX_FORMAT_TEXT_BYTES {
-            return (
-                StructureStatus::Unsupported,
-                "PE string exceeds the text limit".into(),
-            );
-        }
-        value.push(scalar);
+    if char::decode_utf16(words.clone()).any(|character| character.is_err()) {
+        return (StructureStatus::Unsupported, "Invalid UTF-16".into());
+    }
+    let value = file_text_utf16(words);
+    if value.len() > MAX_FORMAT_TEXT_BYTES {
+        return (
+            StructureStatus::Unsupported,
+            "PE string exceeds the text limit".into(),
+        );
     }
     (StructureStatus::Interpreted, value)
 }

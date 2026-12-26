@@ -259,12 +259,12 @@ pub(crate) fn check(data: &[u8]) {
                     .sum();
                 assert!(text <= symbols::MAX_SYMBOL_TEXT_BYTES);
                 for symbol in &table.entries {
-                    // The parser bounds source bytes. Lossy UTF-8 decoding
-                    // can expand each invalid source byte into U+FFFD (3 bytes).
-                    assert!(symbol.name.len() <= 3 * symbols::MAX_SYMBOL_NAME_BYTES);
+                    // The parser bounds the bytes of the file. The text has up
+                    // to four for each of them, as in `\xFF`.
+                    assert!(symbol.name.len() <= 4 * symbols::MAX_SYMBOL_NAME_BYTES);
                     assert!(
                         symbol.library.as_ref().is_none_or(|name| {
-                            name.len() <= 3 * symbols::MAX_SYMBOL_NAME_BYTES
+                            name.len() <= 4 * symbols::MAX_SYMBOL_NAME_BYTES
                         })
                     );
                     if let Ok(offset) = symbol.target.file_offset(&image) {

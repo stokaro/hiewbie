@@ -1209,7 +1209,9 @@ addresses a dotted number is a file offset.
 <a id="file-text"></a>
 Names and other strings from the opened file show all their bytes. Printable
 UTF-8 stays as it is, a backslash is doubled, and each byte of anything else is
-written as `\x80`. Goto and the filters take a name in this form. The
+written as `\x80`. Invisible characters, such as a zero-width space, are not
+printable. Strings and names of PE resources are UTF-16, so such a character
+shows its two bytes in the order of the file. Goto and the filters take a name in this form. The
 [design entry](ux-deviations.md#dec-17) compares this with HIEW 8.63.
 
 For a headerless COM file, select x86-16 through Ctrl+A and enter
@@ -3368,7 +3370,7 @@ the summary. Up and Down select a module. Enter or Esc returns to the
 summary, and **R** follows the exact name record in the file. F7 leaves
 the summary unchanged when there are no modules. **F9 Export** opens the
 export list. **F2 byOrd**, **F3 byOffs**, and **F4 byName** reorder the rows
-without changing the selected entry. **F9 Filter** accepts an ASCII
+without changing the selected entry. **F9 Filter** accepts a
 wildcard mask. Enter opens a checked local target in Decode or opens
 packed bytes read-only. **R** follows the exact entry-table record. An
 unresolved forwarder preserves the cursor and the selected row. **H**
@@ -3586,8 +3588,8 @@ exports, F9 filters exports. In each list, F1 opens Help and Space on the
 desired Filter row opens the same mask field. Inside the field, F1 explains
 the wildcard syntax, and Esc returns from Help to the same draft and caret.
 Page Down recalls an accepted mask for that field. Enter applies it. Esc
-cancels the draft and keeps the previous filter and selection. Paste accepts
-up to 40 ASCII bytes in the mask field. Help and History leave the draft alone
+cancels the draft and keeps the previous filter and selection. The field takes
+up to 40 characters, typed or pasted, and letters outside ASCII match exactly. Help and History leave the draft alone
 while either panel is open.
 
 <a id="pe-data-directories"></a>

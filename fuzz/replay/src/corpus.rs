@@ -221,6 +221,10 @@ fn compact_te(original: Vec<u8>) -> Vec<u8> {
     bytes
 }
 
+/// The bytes of a name whose text is longer than three times
+/// `MAX_SYMBOL_NAME_BYTES`.
+const UNPRINTABLE_NAME_BYTES: usize = 3_073;
+
 /// Named, reproducible initial corpora. Retain future minimized regressions
 /// here with a comment linking their defect and input provenance.
 pub fn seeds() -> Vec<Seed> {
@@ -737,6 +741,18 @@ pub fn seeds() -> Vec<Seed> {
     put32(&mut invalid, 0x450, 0x1400);
     invalid[0x600..0xb78].fill(0xff);
     add(Target::FormatsSymbols, "invalid-text-export-name", invalid);
+    // The text of the name has four bytes for each byte of the file.
+    let name = [0xff; UNPRINTABLE_NAME_BYTES];
+    add(
+        Target::FormatsSymbols,
+        "unprintable-long-symbol-name",
+        coff_objects::coff_object(
+            0x8664,
+            false,
+            &[coff_objects::code_section(b".text", &[0xc3], &[])],
+            &[coff_objects::external_symbol(&name, 1, 0)],
+        ),
+    );
     let instructions = [
         0x90, 0xeb, 0xfe, 0x66, 0x0f, 0x0b, 0xff, 0xc3, 0x00, 0x00, 0xa0, 0xe1, 0x00, 0xbf, 0x1f,
         0x20, 0x03, 0xd5,
@@ -1165,16 +1181,25 @@ mod tests {
     }
 
     #[test]
-    fn seed_with_invalid_text_reaches_an_expanded_symbol_name() {
-        let seed = super::seeds()
-            .into_iter()
-            .find(|seed| seed.name == "invalid-text-export-name")
-            .unwrap();
-        let mut document = Document::new(MemorySource::new(seed.bytes));
-        let image = formats::inspect(&mut document, None).unwrap().unwrap();
-        let symbols = symbols::inspect(&mut document, &image).unwrap();
-        let expected = r"\xFF".repeat(1400);
-        assert!(expected.len() > symbols::MAX_SYMBOL_NAME_BYTES);
-        assert!(symbols.entries.iter().any(|symbol| symbol.name == expected));
+    fn seeds_with_invalid_text_reach_an_expanded_symbol_name() {
+        for (name, bytes) in [
+            ("invalid-text-export-name", 1400),
+            (
+                "unprintable-long-symbol-name",
+                super::UNPRINTABLE_NAME_BYTES,
+            ),
+        ] {
+            let seed = super::seeds()
+                .into_iter()
+                .find(|seed| seed.name == name)
+                .unwrap();
+            let mut document = Document::new(MemorySource::new(seed.bytes));
+            let image = formats::inspect(&mut document, None).unwrap().unwrap();
+            let symbols = symbols::inspect(&mut document, &image).unwrap();
+            let expected = r"\xFF".repeat(bytes);
+            assert!(expected.len() > symbols::MAX_SYMBOL_NAME_BYTES);
+            assert!(symbols.entries.iter().any(|symbol| symbol.name == expected));
+        }
+        const { assert!(4 * super::UNPRINTABLE_NAME_BYTES > 3 * symbols::MAX_SYMBOL_NAME_BYTES) }
     }
 }
