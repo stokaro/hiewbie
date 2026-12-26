@@ -1241,7 +1241,8 @@ corpus.
 464 licensed Windows rows verify ModR/M group boundaries and LOCK priority
 across x86-16/32/64, with a matching aligned F6 regression. The scalar shift
 and rotate corpus checks 504 additional rows across all three modes, including
-the SAL selector, memory sizes, and explicit segment names. 234 licensed
+the SAL selector, memory sizes, and explicit segment names. 623 licensed rows
+verify the segment that a prefix gives to a memory operand. 234 licensed
 Windows rows verify scalar immediate cells and annotations in the three x86
 views.
 

@@ -195,31 +195,12 @@ pub(super) fn decode(
         formatter.options_mut().set_use_pseudo_ops(false);
     }
     let mut displayed = hiew::display_instruction(decoded, profile, bytes);
-    if profile.hiew_x86 {
-        let prefix = displayed.segment_prefix();
-        let legacy_simd_cs = mode == DecodeMode::X86_64
-            && prefix == Register::CS
-            && hiew::shows_legacy_simd_cs(bytes, mode);
-        let scalar_shift_segment = prefix != Register::None
-            && displayed.op0_kind() == OpKind::Memory
-            && matches!(
-                displayed.mnemonic(),
-                Mnemonic::Rol
-                    | Mnemonic::Ror
-                    | Mnemonic::Rcl
-                    | Mnemonic::Rcr
-                    | Mnemonic::Shl
-                    | Mnemonic::Shr
-                    | Mnemonic::Sal
-                    | Mnemonic::Sar
-            );
-        if legacy_simd_cs || scalar_shift_segment {
-            // Preserve explicit segment names on the observed memory rows,
-            // including explicit defaults and overrides ignored in long mode.
-            formatter
-                .options_mut()
-                .set_always_show_segment_register(true);
-        }
+    if profile.hiew_x86 && displayed.segment_prefix() != Register::None {
+        // HIEW writes each stored prefix in front of the memory operand, also
+        // the default segment and one that long mode ignores.
+        formatter
+            .options_mut()
+            .set_always_show_segment_register(true);
     }
     if let Some(waiting_code) = prefix.waiting_code {
         displayed.set_code(waiting_code);
@@ -263,6 +244,18 @@ pub(super) fn decode(
         text.append(formatter.format_register(destination));
         text.append(",");
         text.append(formatter.format_register(source));
+    } else if profile.hiew_x86
+        && displayed.segment_prefix() == Register::DS
+        && (displayed.is_jmp_near_indirect() || displayed.is_call_near_indirect())
+    {
+        // HIEW has no name for the prefix that turns off branch tracking.
+        formatter.format_mnemonic_options(
+            &displayed,
+            &mut text,
+            FormatMnemonicOptions::NO_PREFIXES,
+        );
+        text.append(" ");
+        formatter.format_all_operands(&displayed, &mut text);
     } else if let Some(mnemonic) = mnemonic {
         formatter.format_mnemonic_options(
             &displayed,

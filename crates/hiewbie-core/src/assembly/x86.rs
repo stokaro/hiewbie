@@ -745,10 +745,10 @@ fn set_memory(
             && fits_bits(displacement, 64)
             && memory.base == Register::None
             && memory.index == Register::None
-            && memory.segment == Register::None
         {
             instruction.set_op_kind(index, OpKind::Memory);
             instruction.set_memory_base(Register::RIP);
+            instruction.set_segment_prefix(memory.segment);
             instruction.set_memory_displ_size(8);
             instruction.set_memory_displacement64(displacement as u64);
             return Ok(());

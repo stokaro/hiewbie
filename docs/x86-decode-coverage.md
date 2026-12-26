@@ -546,6 +546,21 @@ SHA forms have separate portable tests for full instruction length,
 mnemonic, and truncation. Aligned F6 uses the compatibility boundary and
 can find a branch starting at the first unconsumed byte.
 
+### Segment prefixes
+
+The [segment prefix corpus](../tests/fixtures/x86-segment-prefixes-hiew-8.63.tsv)
+has 623 rows of licensed HIEW 8.63 in the three x86 modes. It covers the six
+prefixes with moves, arithmetic, near and far branches through memory, multibyte
+NOP, SSE and x87 operands, and each prefix in front of an instruction without a
+memory operand.
+
+HIEW writes every stored segment prefix in front of the memory operand. This
+includes the default segment, as in `mov ax,ds:[bx]`, and a prefix that long mode
+ignores, as in `nop cs:[rax][rax][0]`. String instructions, XLAT, and
+instructions without a memory operand show no segment. HIEW gives no name to
+prefix 3E in front of an indirect branch, which the portable text calls `notrack`.
+The compatibility profile does the same. The assembler gives the same bytes back for such a row.
+
 ### Scalar immediate display
 
 The [immediate corpus](../tests/fixtures/x86-immediates-hiew-8.63.tsv)

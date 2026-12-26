@@ -1,4 +1,4 @@
-use iced_x86::{Decoder, DecoderOptions, Mnemonic};
+use iced_x86::{Decoder, DecoderOptions, Mnemonic, Register};
 
 use super::*;
 use DecodeMode::{X86_16, X86_32, X86_64};
@@ -23,6 +23,7 @@ fn a_high_address_without_registers_is_relative_to_rip() {
         ("mov ecx,[VA 1`40002010]", "8B 0D 0A 10 00 00"),
         ("mov ecx,[va 140000FF0]", "8B 0D EA FF FF FF"),
         ("cmp d,[1`40002010],5", "83 3D 09 10 00 00 05"),
+        ("mov ecx,fs:[1`40002010]", "64 8B 0D 09 10 00 00"),
         ("mov ecx,[2010]", "8B 0C 25 10 20 00 00"),
         ("mov ecx,[VA 2010]", "8B 0C 25 10 20 00 00"),
     ] {
@@ -32,11 +33,7 @@ fn a_high_address_without_registers_is_relative_to_rip() {
             "{source}"
         );
     }
-    for source in [
-        "mov ecx,[2`40002010]",
-        "mov ecx,fs:[1`40002010]",
-        "mov ecx,[rax+140002010]",
-    ] {
+    for source in ["mov ecx,[2`40002010]", "mov ecx,[rax+140002010]"] {
         let result = at(source, X86_64, IP);
         assert!(
             matches!(result, Err(AssemblyError::OutOfRange(_))),
@@ -45,6 +42,49 @@ fn a_high_address_without_registers_is_relative_to_rip() {
     }
     assert!(at("mov ecx,[VA]", X86_64, IP).is_err());
     assert!(at("mov ecx,[1`40002010]", X86_32, 0x1000).is_err());
+}
+
+/// #1582: Decode shows every segment prefix, so its rows can be typed again.
+#[test]
+fn a_typed_segment_gives_the_prefix_that_decode_shows() {
+    let mut checked = 0;
+    for row in include_str!("../../../../tests/fixtures/x86-segment-prefixes-hiew-8.63.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let [bits, address, hex, text]: [&str; 4] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        // 16-bit code takes no typed 32-bit address without registers.
+        let wide = bits == "16" && text.contains("[000402010]");
+        if !text.contains("s:[") || wide {
+            continue;
+        }
+        let mode: DecodeMode = format!("x86-{bits}").parse().unwrap();
+        let address = u64::from_str_radix(address, 16).unwrap();
+        let operand = |bytes: &[u8]| {
+            let decoded =
+                Decoder::with_ip(mode.bitness(), bytes, address, DecoderOptions::NONE).decode();
+            (
+                decoded.mnemonic(),
+                decoded.segment_prefix(),
+                if decoded.is_ip_rel_memory_operand() {
+                    Register::None
+                } else {
+                    decoded.memory_base()
+                },
+                decoded.memory_index(),
+                decoded.memory_displacement64(),
+            )
+        };
+        let source = text.replace('`', "");
+        let encodings = at(&source, mode, address).unwrap_or_else(|error| panic!("{row}: {error}"));
+        let stored = operand(&compact_bytes(hex));
+        for encoding in &encodings {
+            assert_eq!(operand(encoding), stored, "{row}: {encoding:02X?}");
+        }
+        checked += 1;
+    }
+    assert!(checked > 400, "{checked}");
 }
 
 #[test]
