@@ -832,6 +832,9 @@ try {
         const { root } = await cdp("DOM.getDocument");
         const { nodeId } = await cdp("DOM.querySelector", { nodeId: root.nodeId, selector });
         await cdp("DOM.setFileInputFiles", { nodeId, files: paths });
+        // Chrome 120 notes the time of a chosen file a moment later. Its size
+        // makes the browser look now, so that a test can change the file.
+        await evaluate(`[...document.querySelector(${JSON.stringify(selector)}).files].map(({ size }) => size)`);
     }
     // The alerts that HIEW 8.63 shows on opening a fixture (HDR-08 and the
     // entries after it). Every other file must open without one.
