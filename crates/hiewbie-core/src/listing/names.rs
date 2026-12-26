@@ -95,7 +95,7 @@ impl RowNames {
         // data has a name here too. The address of a function keeps its number.
         let data = |address: VirtualAddress| {
             names
-                .at_address(address)
+                .at_data(address)
                 .filter(|name| !matches!(name.source, CodeNameSource::Export { data: false }))
                 .map(cut)
         };
@@ -107,10 +107,17 @@ impl RowNames {
                 return Some(name.to_string());
             }
             let name = names.at_address(target.address)?;
-            let export = matches!(name.source, CodeNameSource::Export { .. });
-            // A near branch shows the whole name of an export, and the screen
-            // edge cuts it.
-            if export && !view.editing && x86 && instruction.x86_immediate_bytes == 4 {
+            let symbol = name.source.is_symbol();
+            let export = symbol || matches!(name.source, CodeNameSource::Export { .. });
+            // A near branch shows the whole name of an export or a symbol, and
+            // the screen edge cuts it. HIEW reads no Mach-O file for ARM64, and
+            // a call there shows the name too.
+            let near = if x86 {
+                instruction.x86_immediate_bytes == 4
+            } else {
+                symbol
+            };
+            if export && !view.editing && near {
                 return Some(printable(&name.text));
             }
             // The default view keeps the number of a short or ARM branch.
@@ -139,6 +146,13 @@ impl RowNames {
                 } else {
                     !shows_offsets
                 }
+            })
+            // HIEW 8.63 keeps the number of an immediate in a Mach-O file. It
+            // can be a plain constant.
+            .filter(|&address| {
+                names
+                    .at_address(address)
+                    .is_none_or(|name| !name.source.is_symbol())
             })
             .and_then(data);
         Self {

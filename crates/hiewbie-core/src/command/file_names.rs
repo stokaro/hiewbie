@@ -172,7 +172,7 @@ mod tests {
                 names.at_row(&rows[0]).map(|name| name.text.clone())
             };
             let before = first(&mut editor);
-            // The row of an import or a symbol has no name of its own.
+            // The row of an import or an ELF symbol has no name of its own.
             assert_eq!(before.is_some(), kind == FileNameKind::Export, "{at:X}");
             editor
                 .dispatch(Command::SetAnnotationText {

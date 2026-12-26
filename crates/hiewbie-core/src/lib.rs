@@ -136,6 +136,9 @@ mod macho_dyld;
 #[path = "../../../tests/fixtures/macho_images.rs"]
 mod macho_fixtures;
 #[cfg(test)]
+#[path = "../../../tests/fixtures/macho_names.rs"]
+mod macho_names;
+#[cfg(test)]
 #[path = "../../../tests/fixtures/netware_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod netware_images;

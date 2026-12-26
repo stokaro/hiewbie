@@ -2943,8 +2943,9 @@ file has there.
 
 A name is an alias. It changes neither the file nor its export and symbol
 tables. Decode and Hex show it before the export name. After the alias is removed,
-they show the export name of a PE, NE, LE or LX file again. Imports and symbols have
-no name of their own there. When the file has names for the address,
+they show the export name of a PE, NE, LE or LX file or the symbol of a Mach-O file
+again. Imports and the symbols of other formats have no name of their own there. When
+the file has names for the address,
 Shift+F12 shows up to three of them above the field:
 
 ```text
@@ -4423,6 +4424,16 @@ operands and immediates use the name of exported data, `mov eax,[gCounter]`, and
 keep the number of an exported function
 ([HDR-32](ux-deviations.md#hdr-32)). The name of the user comes first, then the
 name from an extension, then the export.
+
+The symbols of a Mach-O file are names too. Each symbol with bytes in the file
+names its row, of two symbols at one address the first one in the table.
+Branches and memory operands show it as they show an export, `call _alpha --↓1` and
+`mov eax,[_gCounter] --↓2`, and immediates keep the number. A call of a stub
+shows the function of the other file, `call _printf`, and the stub shows what it
+jumps to, `jmp q,[_printf]`. In a 64-bit object file the linker still has to fill
+in the memory operands, so they keep their numbers there. In edit the names are
+those of the file on disk ([DEC-34](ux-deviations.md#dec-34)). Of other formats
+Decode shows no symbols, as in HIEW 8.63.
 
 A row name longer than the address column covers the opcode bytes and ends with
 `→` before the mnemonic. On the row of the cursor and in edit it is cut at the

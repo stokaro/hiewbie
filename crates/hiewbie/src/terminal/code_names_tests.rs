@@ -521,3 +521,131 @@ fn header_jumps_put_a_visible_target_on_the_first_decode_row() {
         assert!(shown[33].starts_with('.'), "{}", shown[33]);
     }
 }
+
+/// The symbols of a Mach-O file name rows and operands (DEC-34).
+#[test]
+fn symbols_of_a_macho_file_name_rows_branches_and_data() {
+    let mut app = decode(&macho_names::program(), macho_names::START as u64);
+    let operands = |app: &mut Ui<MemorySource>| {
+        let shown = screen(app, 130, 50);
+        let rows = shown.lines().skip(1).take(47);
+        rows.map(|row| row.chars().skip(52).collect::<String>())
+            .map(|row| row.trim_end().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let shown = operands(&mut app);
+    let long = macho_names::LONG_FUNCTION;
+    for (y, expected) in [
+        (0, "call         _alpha --↓1"),
+        (1, "call         _beta_local --↓2"),
+        (2, "jmp          _alpha --↓1"),
+        (3, "jz           _alpha --↓1"),
+        (5, "call         _two_first --↓4"),
+        (6, &format!("call         {long} --↓5")),
+        (7, "call         _ext_function --↓6"),
+        (8, "mov          eax,[_gCounter] --↓7"),
+        (10, "lea          rax,[_alpha] --↓9"),
+        (12, "cmp          d,[_gCounter],5 --↓7"),
+        (13, "call         q,[_pointer] --↓A*"),
+        (15, "mov          rax,00000001`000004F0 --↓9"),
+        (17, "mov          eax,[_aVeryLongDataNameThatN→] --↓C"),
+        (18, "mov          al,[00000001`00001011] --↓D"),
+        (37, "jmp          q,[_ext_function] --↓E*"),
+        (41, "jmp          q,[dyld_stub_binder] --↓G*"),
+    ] {
+        assert_eq!(shown[y], expected, "row {y}");
+    }
+    // A short branch keeps its number.
+    assert!(shown[4].ends_with("00000001`00000487 --↓3"), "{}", shown[4]);
+    let frame = screen(&mut app, 130, 50);
+    let labels: Vec<String> = frame
+        .lines()
+        .skip(1)
+        .map(|row| row.chars().skip(1).take(50).collect::<String>())
+        .filter(|row| row.starts_with('_'))
+        .map(|row| row.split(' ').next().unwrap().to_owned())
+        .collect();
+    // The stub at 524h jumps to its symbol and has no name.
+    assert_eq!(
+        labels,
+        [
+            "_start:",
+            "_short_target:",
+            "_alpha:",
+            "_beta_local:",
+            "_two_first:",
+            "_aVeryLongFunctionNameThatNeedsMoreThanFortyColum→"
+        ]
+    );
+    // Alt+F11 shows the numbers.
+    alt(&mut app, KeyCode::F(11));
+    assert!(!screen(&mut app, 130, 50).contains('_'));
+    alt(&mut app, KeyCode::F(11));
+    // Hex shows the symbol at the cursor, and none for a stub.
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    for (offset, name) in [
+        (macho_names::ALPHA, Some("_alpha")),
+        (macho_names::COUNTER, Some("_gCounter")),
+        (macho_names::STUB, None),
+        (macho_names::ALPHA + 1, None),
+    ] {
+        app.dispatch(Command::Goto(FileOffset::new(offset as u64)));
+        let shown = rows(&mut app, 100, 25);
+        let hint = shown.iter().find_map(|row| {
+            let hint: String = row.chars().skip(20).collect();
+            hint.starts_with('_').then_some(hint)
+        });
+        assert_eq!(hint.is_some(), name.is_some(), "{offset:X}: {shown:#?}");
+        if let (Some(hint), Some(name)) = (hint, name) {
+            assert!(hint.starts_with(name), "{hint}");
+        }
+    }
+}
+
+/// In a 32-bit object the operands hold addresses. In a 64-bit one the linker
+/// adds them, so only branches and rows take names, as in HIEW 8.63.
+#[test]
+fn symbols_of_a_macho_object_name_what_its_operands_hold() {
+    let image = macho_names::object32();
+    let mut app = decode(&image, 28 + 56 + 68 + 24);
+    let shown = screen(&mut app, 130, 25);
+    for text in [
+        "_start:",
+        "call         _alpha --↓1",
+        "mov          eax,[_gCounter] --↓2",
+        "push         000000018",
+        "_alpha:",
+        "_gCounter:",
+    ] {
+        assert!(shown.contains(text), "{text}: {shown}");
+    }
+
+    // `mov eax,[rip]` with the address of `_after` before the link.
+    let code = [0x8b, 0x05, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xc3, 0x90, 0xc3];
+    let relocations = [[2, 0x1d00_0002], [7, 0x2d00_0001]];
+    let symbols: [(&[u8], u8, u8, u64); 3] = [
+        (b"_after", 0x0e, 1, 6),
+        (b"_g", 0x0f, 1, 12),
+        (b"_other", 0x01, 0, 0),
+    ];
+    let image =
+        macho_objects::macho_object(0x0100_0007, [&code, &[]], [&relocations, &[]], &symbols);
+    let mut app = decode(&image, 32 + 72 + 160 + 24);
+    let shown = screen(&mut app, 130, 25);
+    for text in ["eax,[6] --↓1", "_after:", "call         _g --↓2", "_g:"] {
+        assert!(shown.contains(text), "{text}: {shown}");
+    }
+
+    // `bl _g` and `b _after` of AArch64 without relocations.
+    let code: Vec<u8> = [0x9400_0002_u32, 0xd503_201f, 0x17ff_fffe, 0xd65f_03c0]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+    let symbols: [(&[u8], u8, u8, u64); 2] = [(b"_after", 0x0e, 1, 0), (b"_g", 0x0f, 1, 8)];
+    let image = macho_objects::macho_object(0x0100_000c, [&code, &[]], [&[], &[]], &symbols);
+    let mut app = decode(&image, 32 + 72 + 160 + 24);
+    let shown = screen(&mut app, 130, 25);
+    for text in ["_after:", "bl _g --↓1", "_g:", "b _after --↑2"] {
+        assert!(shown.contains(text), "{text}: {shown}");
+    }
+}

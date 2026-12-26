@@ -1865,17 +1865,12 @@ pub(super) fn press_deferred(ui: &mut Ui<MemorySource>, codes: &[KeyCode]) {
         while let Some(preparation) = ui.analysis_preparation.take() {
             let prepared = match preparation {
                 AnalysisPreparation::PeSummary => ui.editor.prepare_pe_summary(&canceled),
-                _ => ui.editor.prepare_analysis(false, &canceled),
+                _ => ui
+                    .editor
+                    .prepare_analysis(preparation.needs_symbols(), &canceled),
             };
             ui.editor.apply_analysis(prepared.unwrap()).unwrap();
-            match preparation {
-                AnalysisPreparation::Page(page) => ui.complete_analysis_preparation(page),
-                AnalysisPreparation::PeSummary => {
-                    ui.complete_analysis_preparation(AnalysisPage::Overview);
-                }
-                AnalysisPreparation::Header => ui.complete_header_preparation(),
-                AnalysisPreparation::Initial | AnalysisPreparation::Refresh => {}
-            }
+            ui.complete_preparation(preparation);
         }
     }
 }

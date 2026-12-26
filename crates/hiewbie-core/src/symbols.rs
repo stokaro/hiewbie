@@ -532,7 +532,14 @@ fn netware_symbols(image: &Executable) -> Result<SymbolTable, FormatError> {
     Ok(table)
 }
 
-pub(crate) use macho::MachReferenceLoad;
+pub(crate) use macho::{MachCodeSymbol, MachCodeSymbols, MachReferenceLoad};
+
+pub(crate) fn inspect_macho_code_symbols<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+) -> Result<MachCodeSymbols, FormatError> {
+    MachCodeSymbols::read(&mut relocation_reader(document, image)?, image)
+}
 
 /// Load candidate pointer slots for explicit navigation or unpaged metadata.
 /// Format inspection already owns the PE, TE, and ELF section records.
