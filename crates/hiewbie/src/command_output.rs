@@ -5,16 +5,24 @@ use std::path::Path;
 
 use hiewbie::file::FileSource;
 use hiewbie_core::{
-    COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandInfo, CommandScript, Document, Editor,
-    Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, PlaybackStart, ReferenceList,
-    ReferenceListProgress, ScriptPlayback, ScriptStep, TextEntry,
+    COMMAND_SCHEMA_VERSION, COMMANDS, Command, CommandExample, CommandInfo, CommandScript,
+    Document, Editor, Effect, FileOffset, MAX_READ_BYTES, MAX_SCRIPT_BYTES, PlaybackStart,
+    ReferenceList, ReferenceListProgress, ScriptPlayback, ScriptStep, TextEntry, command_example,
 };
 use serde::Serialize;
 
 #[derive(Serialize)]
 struct Catalog {
     schema_version: u32,
-    commands: &'static [CommandInfo],
+    commands: Vec<CatalogEntry>,
+}
+
+#[derive(Serialize)]
+struct CatalogEntry {
+    #[serde(flatten)]
+    info: &'static CommandInfo,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    example: Option<&'static CommandExample>,
 }
 
 pub(super) fn write_catalog(json: bool, output: &mut impl Write) -> io::Result<()> {
@@ -23,7 +31,13 @@ pub(super) fn write_catalog(json: bool, output: &mut impl Write) -> io::Result<(
             &mut *output,
             &Catalog {
                 schema_version: COMMAND_SCHEMA_VERSION,
-                commands: COMMANDS,
+                commands: COMMANDS
+                    .iter()
+                    .map(|info| CatalogEntry {
+                        info,
+                        example: command_example(info.id),
+                    })
+                    .collect(),
             },
         )
         .map_err(io::Error::other)?;
@@ -34,7 +48,11 @@ pub(super) fn write_catalog(json: bool, output: &mut impl Write) -> io::Result<(
         "hiewbie semantic commands (schema {COMMAND_SCHEMA_VERSION})\n"
     )?;
     for command in COMMANDS {
-        writeln!(output, "{}  {}", command.id, command.description)?;
+        writeln!(
+            output,
+            "{}  {}. {}",
+            command.id, command.name, command.description
+        )?;
         for argument in command.arguments {
             let optional = if argument.required { "" } else { " (optional)" };
             write!(output, "  {} {}{optional}", argument.name, argument.kind)?;

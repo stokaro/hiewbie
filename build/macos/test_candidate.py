@@ -318,6 +318,12 @@ class CandidateTests(unittest.TestCase):
         self.assertFalse(metadata["minimum_runtime_verified"])
         self.assertEqual(metadata["files"]["README.txt"]["sha256"], hashlib.sha256(readme).hexdigest())
 
+    def test_archive_job_allows_the_full_build_timeout_and_the_replay(self):
+        workflow = (candidate.ROOT / ".github/workflows/rust.yml").read_text()
+        job = re.search(r"^  macos_hxe:\n(.*?)(?=^  \w+:)", workflow, re.MULTILINE | re.DOTALL)[1]
+        minutes, = re.findall(r"^    timeout-minutes: (\d+)$", job, re.MULTILINE)
+        self.assertGreaterEqual(int(minutes) * 60, candidate.BUILD_SECONDS + 15 * 60)
+
     def test_universal_job_allows_the_full_pty_timeout_and_evidence_upload(self):
         workflow = (candidate.ROOT / ".github/workflows/macos-release.yml").read_text(encoding="utf-8")
         job = workflow.split("\n  verify-universal:\n", 1)[1]

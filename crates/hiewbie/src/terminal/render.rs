@@ -721,6 +721,12 @@ impl<S: ByteSource> Ui<S> {
         };
         if let Some(close) = shortcut_close {
             self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            if let Some(Dialog::CommandIndex(index)) = &self.dialog
+                && index.has_functions()
+            {
+                let bar = row(area, area.height - 1);
+                modal_keys::render(frame, bar, &index.functions(&self.extensions), Bar::Wide);
+            }
             return;
         }
         self.render_function_bar(frame, row(area, area.height - 1));

@@ -19060,3 +19060,69 @@ fn a_long_message_shows_its_whole_text_and_keeps_the_edited_row() {
         assert!(shown.contains("(os error 32)"), "{shown}");
     }
 }
+
+#[test]
+fn command_index_finds_a_task_and_shows_its_steps() {
+    let mut ui = ui(&[0x90; 64]);
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(1));
+    key(&mut ui, KeyCode::Char('/'));
+    type_text(&mut ui, "export block");
+    let list = screen(&mut ui, 80, 25);
+    let rows: Vec<_> = list.lines().collect();
+    // Name, function key of the view behind the window, and ID.
+    assert!(
+        rows[6].contains("║Export selected block             F2            block.export "),
+        "{list}"
+    );
+    // It needs a block. The list keeps it with the reason.
+    assert!(list.contains("block.export: Request platform export of the fixed file range"));
+    assert!(list.contains("Finish marking a block first"), "{list}");
+    assert!(
+        rows[24].contains("1Help") && rows[24].contains("2Steps"),
+        "{list}"
+    );
+
+    key(&mut ui, KeyCode::F(2));
+    let steps = screen(&mut ui, 80, 25);
+    for text in [
+        "Write 16 bytes from offset 10h to a file of their own",
+        "Before: Hex or Code, no edit in progress",
+        "1 Select a range of offsets",
+        r#"block.select-file-range {"offset":"0x10","length":"0x10"}"#,
+        "2 Export selected block             F2",
+    ] {
+        assert!(steps.contains(text), "{text}: {steps}");
+    }
+    // Enter and Esc only close the steps, and the draft stays.
+    for close in [KeyCode::Enter, KeyCode::Esc, KeyCode::F(2)] {
+        key(&mut ui, close);
+        assert_eq!(screen(&mut ui, 80, 25), list, "{close:?}");
+        key(&mut ui, KeyCode::F(2));
+    }
+    key(&mut ui, KeyCode::Esc);
+
+    // A command without an example says so.
+    control(&mut ui, KeyCode::Char('u'));
+    type_text(&mut ui, "undo");
+    screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(2));
+    assert!(screen(&mut ui, 80, 25).contains("The selected command has no example"));
+
+    // An entry that works now comes before one that needs a block.
+    control(&mut ui, KeyCode::Char('u'));
+    type_text(&mut ui, "copy");
+    let list = screen(&mut ui, 80, 25);
+    let place = |text: &str| list.find(text).unwrap();
+    assert!(place("Copy current address") < place("Copy selected block"));
+    assert_eq!(ui.editor.document().generation(), 0);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+
+    // The task leads to the command: search, read, run.
+    control(&mut ui, KeyCode::Char('u'));
+    type_text(&mut ui, "mark file");
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.dialog.is_none());
+    let block = ui.editor.block_selection().unwrap();
+    assert_eq!((block.range.offset.get(), block.range.len), (0, 64));
+}

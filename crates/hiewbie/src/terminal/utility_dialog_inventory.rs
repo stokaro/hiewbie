@@ -38,7 +38,7 @@ fn native_help_and_catalog(output: &mut String) {
     assert!(observe(output, &mut app, "License panel", "H01", 0).contains("License: MIT"));
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::Char('/'));
-    assert!(observe(output, &mut app, "Command catalog filter", "H10", 0).contains("Filter"));
+    assert!(observe(output, &mut app, "Command catalog filter", "H10", 1).contains("Filter"));
     type_text(&mut app, "unmatched-fixture-id");
     assert!(
         observe(
@@ -46,15 +46,23 @@ fn native_help_and_catalog(output: &mut String) {
             &mut app,
             "Command catalog with no matches",
             "H10",
-            0
+            1
         )
         .contains("No matching commands")
     );
     control(&mut app, KeyCode::Char('u'));
+    type_text(&mut app, "entry point");
+    screen(&mut app, 100, 30);
+    key(&mut app, KeyCode::F(2));
+    assert!(
+        observe(output, &mut app, "Command example steps", "H10", 1).contains("navigate.entry")
+    );
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::Char('u'));
     type_text(&mut app, "navigate.goto");
     key(&mut app, KeyCode::Enter);
     assert!(
-        observe(output, &mut app, "Command argument input", "H10", 0).contains("offset (required)")
+        observe(output, &mut app, "Command argument input", "H10", 1).contains("offset (required)")
     );
     control(&mut app, KeyCode::Char('g'));
     assert!(

@@ -185,6 +185,7 @@ mod pe_edit;
 mod pointer_names;
 mod rows;
 mod script;
+mod task_search;
 mod xor;
 
 use block_fill::BlockFill;
@@ -238,6 +239,9 @@ pub use rows::{CodePage, PausedRecording, RowKey};
 pub use script::{
     CommandScript, MAX_SCRIPT_BYTES, PlaybackOptions, PlaybackStart, ScriptPlayback, ScriptStep,
     SlotOnly, TextEntry,
+};
+pub use task_search::{
+    CommandExample, ExampleStep, TaskMatch, TaskText, command_example, order_answers,
 };
 
 enum AssemblyPurpose {

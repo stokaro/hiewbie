@@ -1091,6 +1091,11 @@ try {
     await searchActions("undo");
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton("edit.undo"))}).disabled`), true);
     assert((await text(`${actionButton("edit.undo")} .action-unavailable`)).trim().length > 0);
+    // Words of the shared command catalog that the browser's own labels do not have.
+    for (const [query, id] of [["step back", "edit.undo"], ["wipe", "block.fill"], ["annotations labels", "annotations.open"]]) {
+        await searchActions(query);
+        assert.equal(await evaluate('document.querySelector("#action-results [data-action-id]").dataset.actionId'), id, query);
+    }
     await searchActions("no-such-hiewbie-action-7462");
     assert.match(await text("#action-results"), /No matching actions/);
     assert.equal(await evaluate('document.querySelectorAll("#action-results [data-action-id]").length'), 0);

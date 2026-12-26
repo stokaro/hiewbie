@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use hiewbie_core::annotations::{AnnotationDialog, TextAnnotation};
 use hiewbie_core::{
     BlockTransfer, ByteSource, Command, CursorOffsetMenu, FileNavigation, IntegerEditor,
@@ -138,6 +140,17 @@ impl Binding {
             _ => return None,
         };
         hiewbie_core::command_info(command.id())
+    }
+
+    /// The portable command, also when a prompt comes before it.
+    fn command_id(self) -> Option<&'static str> {
+        match self.action {
+            Action::Transfer(BlockTransfer::Copy) => Some("block.copy"),
+            Action::Transfer(BlockTransfer::Move) => Some("block.move"),
+            Action::FillBlock => Some("block.fill"),
+            Action::XorPattern { configure: false } => Some("edit.xor-pattern"),
+            _ => self.info().map(|info| info.id),
+        }
     }
 
     fn description(self) -> &'static str {
@@ -899,6 +912,20 @@ impl<S: ByteSource> Ui<S> {
             layer: Layer::Shift,
             selected: 0,
         }));
+    }
+
+    /// The function key of each command in this view, the plain one first.
+    pub(super) fn command_keys(&self) -> HashMap<&'static str, String> {
+        let mut keys = HashMap::new();
+        for layer in Layer::ALL {
+            for (slot, binding) in self.layer_bindings(layer, false) {
+                if let Some(id) = binding.command_id() {
+                    keys.entry(id)
+                        .or_insert_with(|| function_key_label(slot, layer.modifiers()));
+                }
+            }
+        }
+        keys
     }
 
     /// The bindings the bar, Help and the layer menu show. A blank binding

@@ -4,18 +4,31 @@ use std::collections::HashMap;
 
 use hiewbie_core::extensions::{Catalog, RegisteredExtensionCommand};
 use hiewbie_core::{
-    ByteSource, COMMANDS, Command, CommandInfo, ViewControl, ViewMode, resolve_command,
+    ByteSource, COMMANDS, Command, CommandExample, CommandInfo, TaskText, ViewControl, ViewMode,
+    command_example, command_info, order_answers, resolve_command,
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
-use ratatui::widgets::Paragraph;
+use ratatui::style::Color;
+use ratatui::widgets::{Paragraph, Wrap};
 use serde_json::Map;
 
 use super::field::{History, TextField};
+use super::modal_keys::{self, Binding};
 use super::render::{FOCUSED_ROW, PANEL, dialog_surface_layout, render_edit_field, row};
 use super::{Dialog, Help, HelpTopic, Ui, UiAction, escaped_text, is_control_char};
 use crate::settings::cursor::CaretMode;
+
+#[derive(Clone, Copy)]
+pub(super) enum IndexFunction {
+    Help,
+    Steps,
+}
+
+const HELP: Binding<IndexFunction> = Binding::help_key(IndexFunction::Help);
+const STEPS: Binding<IndexFunction> = Binding::new(2, "Steps", IndexFunction::Steps)
+    .documented("Show how the selected command does a task, step by step");
 
 #[derive(Default)]
 pub(super) struct CommandHistory {
@@ -39,6 +52,9 @@ impl CommandHistory {
     }
 }
 
+/// The rows below the list with the ID and the text of the selected command.
+const DESCRIPTION_ROWS: u16 = 2;
+
 pub(super) enum IndexReturn {
     Help(Help),
     Layers(super::key_hints::KeyHints),
@@ -55,9 +71,13 @@ impl IndexReturn {
 
 pub(super) struct CommandIndex {
     origin: IndexReturn,
-    /// Rendering is read-only. Check the signatures once on open and
-    /// recheck the selected command against current logical bytes on Enter.
+    /// Why a command does not work now. Rendering is read-only, so this is
+    /// checked once on open, and again for the selected command on Enter.
     unavailable: HashMap<String, String>,
+    /// The function keys of the view behind the window.
+    keys: HashMap<&'static str, String>,
+    /// The steps of the selected command are in place of the list.
+    steps: bool,
     filter: TextField,
     selected: usize,
     arguments: Option<TextField>,
@@ -73,6 +93,7 @@ impl CommandIndex {
             .extensions
             .commands()
             .map(|entry| entry.id())
+            .chain(COMMANDS.iter().map(|info| info.id.to_owned()))
             .collect::<Vec<_>>();
         let unavailable = ids
             .into_iter()
@@ -81,6 +102,8 @@ impl CommandIndex {
         Self {
             origin,
             unavailable,
+            keys: ui.command_keys(),
+            steps: false,
             filter: TextField::command_filter(),
             selected: 0,
             arguments: None,
@@ -91,23 +114,62 @@ impl CommandIndex {
     }
 
     fn entries<'a>(&self, extensions: &'a Catalog) -> Vec<IndexEntry<'a>> {
-        let filter = self.filter.text().to_ascii_lowercase();
         let mut entries: Vec<_> = COMMANDS.iter().map(IndexEntry::BuiltIn).collect();
         entries.extend(extensions.commands().map(IndexEntry::Extension));
-        entries.sort_by(|left, right| {
-            let left_exact = left.id() == filter;
-            let right_exact = right.id() == filter;
-            right_exact
-                .cmp(&left_exact)
-                .then_with(|| left.id().cmp(&right.id()))
-        });
-        entries.retain(|entry| {
-            let id = entry.id().to_ascii_lowercase();
-            let name = entry.name().to_ascii_lowercase();
-            let description = entry.description().to_ascii_lowercase();
-            id.contains(&filter) || name.contains(&filter) || description.contains(&filter)
-        });
-        entries
+        let filter = self.filter.text();
+        if filter.trim().is_empty() {
+            entries.sort_by_cached_key(|entry| entry.id());
+            return entries;
+        }
+        let mut answers: Vec<_> = entries
+            .into_iter()
+            .filter_map(|entry| Some((entry.text(&entry.id()).find(&filter)?, entry)))
+            .collect();
+        order_answers(
+            &mut answers,
+            |entry| !self.unavailable.contains_key(&entry.id()),
+            |entry| entry.name(),
+        );
+        answers.into_iter().map(|(_, entry)| entry).collect()
+    }
+
+    fn example(&self, extensions: &Catalog) -> Option<&'static CommandExample> {
+        let entries = self.entries(extensions);
+        command_example(entries.get(self.selected)?.built_in()?.id)
+    }
+
+    pub(super) fn functions(&self, extensions: &Catalog) -> [Binding<IndexFunction>; 2] {
+        let missing = self.example(extensions).is_none();
+        [
+            HELP,
+            STEPS.disabled_if(missing, "The selected command has no example"),
+        ]
+    }
+
+    fn key_label(&self, entry: IndexEntry<'_>) -> String {
+        match entry {
+            IndexEntry::BuiltIn(info) => self.keys.get(info.id).cloned(),
+            IndexEntry::Extension(registered) => registered.command.shortcut.clone(),
+        }
+        .unwrap_or_default()
+    }
+
+    /// The steps with the names, keys and arguments of their commands.
+    fn render_steps(&self, frame: &mut Frame<'_>, body: Rect, example: &CommandExample) {
+        let mut lines = vec![
+            example.task.to_owned(),
+            format!("Before: {}", example.needs),
+            String::new(),
+        ];
+        for (number, step) in example.steps.iter().enumerate() {
+            let name = command_info(step.id).map_or(step.id, |info| info.name);
+            let key = self.keys.get(step.id).map_or("", String::as_str);
+            lines.push(format!("{} {name:<33} {key}", number + 1));
+            lines.push(format!("  {} {}", step.id, step.arguments));
+        }
+        for (line, text) in (1..body.height).zip(lines) {
+            frame.render_widget(Paragraph::new(text).style(PANEL), row(body, line));
+        }
     }
 
     fn active_field(&self) -> &TextField {
@@ -119,8 +181,12 @@ impl CommandIndex {
     }
 
     pub(super) fn paste_limit(&self) -> Option<usize> {
-        let field = self.active_field();
-        (self.help.is_none() && !field.browsing_history()).then(|| field.limit())
+        (self.has_functions() && !self.steps).then(|| self.active_field().limit())
+    }
+
+    /// Whether the window itself has the keys, and not its Help or a history.
+    pub(super) fn has_functions(&self) -> bool {
+        self.help.is_none() && !self.active_field().browsing_history()
     }
 
     pub(super) fn paste(&mut self, data: Result<&str, &'static str>) {
@@ -189,7 +255,7 @@ impl IndexEntry<'_> {
 
     fn name(&self) -> &str {
         match *self {
-            Self::BuiltIn(info) => info.id,
+            Self::BuiltIn(info) => info.name,
             Self::Extension(registered) => &registered.command.name,
         }
     }
@@ -198,6 +264,18 @@ impl IndexEntry<'_> {
         match *self {
             Self::BuiltIn(info) => info.description,
             Self::Extension(registered) => &registered.command.description,
+        }
+    }
+
+    fn text<'a>(&'a self, id: &'a str) -> TaskText<'a> {
+        TaskText {
+            id,
+            name: self.name(),
+            terms: match self {
+                Self::BuiltIn(info) => info.terms,
+                Self::Extension(_) => &[],
+            },
+            description: self.description(),
         }
     }
 
@@ -441,17 +519,35 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::CommandIndex(index));
             return UiAction::Continue;
         }
-        if super::modal_keys::action(super::modal_keys::HELP_KEYS, key).is_some() {
-            let topic = if index.arguments.is_some() {
-                HelpTopic::CommandArguments
-            } else {
-                HelpTopic::CommandFilter
-            };
-            index.help = Some(Help::new(topic));
+        let functions = index.functions(&self.extensions);
+        if let Some(function) = modal_keys::action(&functions, key) {
+            match function {
+                Ok(IndexFunction::Help) => {
+                    let topic = if index.arguments.is_some() {
+                        HelpTopic::CommandArguments
+                    } else {
+                        HelpTopic::CommandFilter
+                    };
+                    index.help = Some(Help::new(topic).with_bindings(&functions));
+                }
+                Ok(IndexFunction::Steps) => {
+                    index.error = None;
+                    index.steps = !index.steps;
+                }
+                Err(reason) => index.error = Some(reason.into()),
+            }
             self.dialog = Some(Dialog::CommandIndex(index));
             return UiAction::Continue;
         }
         index.error = None;
+        if index.steps {
+            // The steps only explain. Enter must not run what they show.
+            if matches!(key.code, KeyCode::Esc | KeyCode::Enter) || is_control_char(key, 'c') {
+                index.steps = false;
+            }
+            self.dialog = Some(Dialog::CommandIndex(index));
+            return UiAction::Continue;
+        }
         if key.code == KeyCode::Esc || is_control_char(key, 'c') {
             if index.arguments.take().is_none() {
                 self.dialog = Some(index.origin.restore());
@@ -597,10 +693,17 @@ impl<S: ByteSource> Ui<S> {
                 frame,
                 Rect::new(field_line.x + 7, field_line.y, field_line.width - 7, 1),
                 &field.text(),
-                field.active_caret(),
+                field.active_caret().filter(|_| !index.steps),
                 FOCUSED_ROW,
                 false,
             );
+        }
+        let status = row(body, body.height - 1);
+        if index.steps {
+            if let Some(example) = index.example(&self.extensions) {
+                index.render_steps(frame, body, example);
+            }
+            return surface.close;
         }
         let rows = usize::from(body.height - 2);
         if let Some(arguments) = index
@@ -623,26 +726,42 @@ impl<S: ByteSource> Ui<S> {
                 );
             }
         } else {
+            // The selected command gets its whole text below the list.
+            let rows = rows.saturating_sub(usize::from(DESCRIPTION_ROWS)).max(1);
             let first = (index.selected + 1).saturating_sub(rows);
             for (visible, entry) in entries.iter().copied().skip(first).take(rows).enumerate() {
+                let id = entry.id();
                 let style = if first + visible == index.selected {
                     FOCUSED_ROW
+                } else if index.unavailable.contains_key(&id) {
+                    PANEL.fg(Color::DarkGray)
                 } else {
                     PANEL
                 };
-                let id = entry.id();
-                let detail = match entry {
-                    IndexEntry::BuiltIn(_) => self.builtin_unavailable(&id),
-                    IndexEntry::Extension(_) => index.unavailable.get(&id).cloned(),
-                }
-                .unwrap_or_else(|| entry.description().to_owned());
-                let text = format!("{id:<28} {detail}");
+                let key = index.key_label(entry);
+                let text = format!("{:<33} {key:<13} {id}", escaped_text(entry.name()));
                 frame.render_widget(
                     Paragraph::new(text).style(style),
                     row(body, visible as u16 + 1),
                 );
             }
-            if selected.is_none() {
+            if let Some(entry) = selected {
+                let id = entry.id();
+                let top = rows as u16 + 1;
+                let area = Rect {
+                    y: body.y + top,
+                    height: DESCRIPTION_ROWS.min(body.height.saturating_sub(top + 1)),
+                    ..body
+                };
+                let text = format!("{id}: {}", escaped_text(entry.description()));
+                frame.render_widget(
+                    Paragraph::new(text).style(PANEL).wrap(Wrap { trim: true }),
+                    area,
+                );
+                if let Some(reason) = index.unavailable.get(&id) {
+                    frame.render_widget(Paragraph::new(escaped_text(reason)).style(PANEL), status);
+                }
+            } else {
                 frame.render_widget(
                     Paragraph::new("No matching commands").style(PANEL),
                     row(body, 1),
@@ -650,10 +769,8 @@ impl<S: ByteSource> Ui<S> {
             }
         }
         if let Some(error) = &index.error {
-            frame.render_widget(
-                Paragraph::new(escaped_text(error)).style(PANEL),
-                row(body, body.height - 1),
-            );
+            frame.render_widget(ratatui::widgets::Clear, status);
+            frame.render_widget(Paragraph::new(escaped_text(error)).style(PANEL), status);
         }
         if let Some(arguments) = &index.arguments {
             arguments.render_history(frame, area, &index.argument_choices);

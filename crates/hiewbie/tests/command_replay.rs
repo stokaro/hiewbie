@@ -93,6 +93,21 @@ fn command_catalog_exposes_arguments_and_frontend_effects() {
     let commands = report["commands"].as_array().unwrap();
     let find = |id: &str| commands.iter().find(|command| command["id"] == id).unwrap();
     assert_eq!(find("file.save")["execution"], "frontend");
+    assert_eq!(find("file.save")["name"], "Save changes");
+    assert!(
+        find("analysis.find-references")["terms"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("xref"))
+    );
+    assert_eq!(find("file.save")["example"], Value::Null);
+    assert_eq!(
+        find("block.export")["example"]["steps"],
+        json!([
+            {"id": "block.select-file-range", "arguments": {"offset": "0x10", "length": "0x10"}},
+            {"id": "block.export"}
+        ])
+    );
     assert_eq!(
         find("navigate.goto")["arguments"],
         json!([{"name": "offset", "kind": "file-offset", "required": true}])

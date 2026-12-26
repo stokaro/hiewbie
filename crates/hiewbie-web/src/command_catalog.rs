@@ -1,6 +1,8 @@
 //! Map portable command capabilities to the browser's local-file adapter.
 
-use hiewbie_core::{COMMAND_SCHEMA_VERSION, COMMANDS, CommandInfo};
+use hiewbie_core::{
+    COMMAND_SCHEMA_VERSION, COMMANDS, CommandExample, CommandInfo, command_example,
+};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Eq, PartialEq, Serialize)]
@@ -227,6 +229,8 @@ struct Entry {
     info: &'static CommandInfo,
     #[serde(flatten)]
     support: Support,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    example: Option<&'static CommandExample>,
 }
 
 #[derive(Serialize)]
@@ -243,6 +247,7 @@ pub(crate) fn catalog() -> Catalog {
             .map(|info| Entry {
                 info,
                 support: support(info.id),
+                example: command_example(info.id),
             })
             .collect(),
     }

@@ -5974,7 +5974,7 @@ function getBrowserActions() {
         id, label, group, handler, enabled: Boolean(enabled), reason: enabled ? "" : reason,
         description, shortcut, keywords,
     });
-    return [
+    const actions = [
         action("file.browse", "Open local file", "File", chooseFile,
             liveSession && !exporting && !frame?.replaying, !liveSession ? waiting : "Finish or cancel the current operation first.",
             "Choose one or more files on this device.", "⌘O / Ctrl+O", ["open", "binary"]),
@@ -6157,6 +6157,10 @@ function getBrowserActions() {
                 !restriction, restriction, description, shortcut, ["extension", "plugin"]);
         }),
     ];
+    // The names and words of the shared catalog find an action as in the terminal.
+    const shared = new Map(commandCatalog.map((command) => [command.id, [command.name, ...command.terms]]));
+    return actions.map((item) => shared.has(item.id)
+        ? { ...item, keywords: [...item.keywords, ...shared.get(item.id)] } : item);
 }
 
 function executeBrowserAction(id) {
@@ -6334,6 +6338,17 @@ async function runContributedCommand(id) {
     return true;
 }
 
+// The steps of a worked example. They only explain, and nothing runs them.
+function commandExampleLines(example) {
+    if (!example) return [];
+    return [
+        `Example: ${example.task}`,
+        `Before: ${example.needs}`,
+        ...example.steps.map((step, index) =>
+            `${index + 1}. ${step.id}${step.arguments ? ` ${JSON.stringify(step.arguments)}` : ""}`),
+    ];
+}
+
 function showCommands() {
     if (!frame || frame.searching || exporting) return;
     const commands = currentCommandCatalog();
@@ -6349,12 +6364,14 @@ function showCommands() {
     for (const command of commands) {
         const item = document.createElement("option");
         item.value = command.id;
-        item.textContent = command.id;
+        item.textContent = `${command.id} (${command.name})`;
         selector.append(item);
     }
 
     const description = document.createElement("div");
     const argumentInfo = document.createElement("div");
+    const example = document.createElement("div");
+    example.id = "command-example";
     const argumentsInput = input("Arguments (JSON)", "{}");
     argumentsInput.field.maxLength = 8192;
     const note = document.createElement("div");
@@ -6390,6 +6407,11 @@ function showCommands() {
             ].filter(Boolean).join(" ");
             return line;
         }));
+        example.replaceChildren(...commandExampleLines(selected.example).map((text) => {
+            const line = document.createElement("div");
+            line.textContent = text;
+            return line;
+        }));
         const acceptsArguments = ["editor", "annotations"].includes(selected.browser) && selected.arguments.length > 0;
         argumentsInput.wrapper.hidden = !acceptsArguments;
         argumentsInput.field.value = selected.id === "annotations.open-text" ? '{"kind":"name"}' : "{}";
@@ -6397,7 +6419,7 @@ function showCommands() {
         note.hidden = !restriction;
         run.disabled = Boolean(restriction);
     });
-    openPanel("Advanced commands", [commandLabel, description, argumentInfo, argumentsInput.wrapper,
+    openPanel("Advanced commands", [commandLabel, description, argumentInfo, example, argumentsInput.wrapper,
         note, run, button("Esc", closePanel)]);
     selector.focus();
 

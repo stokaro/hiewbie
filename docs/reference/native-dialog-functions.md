@@ -241,9 +241,10 @@ The labels remain visible in those measured states.
 | Function-key menu on Ctrl | H01 | No shared binding table |
 | Function-key menu on Alt | H01 | No shared binding table |
 | License panel | H01 | No shared binding table |
-| Command catalog filter | H10 | No shared binding table |
-| Command catalog with no matches | H10 | No shared binding table |
-| Command argument input | H10 | No shared binding table |
+| Command catalog filter | H10 | `F1` / `Ctrl+G` Help<br>`F2` Steps **Unavailable** (The selected command has no example) |
+| Command catalog with no matches | H10 | `F1` / `Ctrl+G` Help<br>`F2` Steps **Unavailable** (The selected command has no example) |
+| Command example steps | H10 | `F1` / `Ctrl+G` Help<br>`F2` Steps |
+| Command argument input | H10 | `F1` / `Ctrl+G` Help<br>`F2` Steps **Unavailable** (The selected command has no example) |
 | Command argument Help | H10 | No shared binding table |
 | Command filter history | H10 | No shared binding table |
 | Command argument history | H10 | No shared binding table |

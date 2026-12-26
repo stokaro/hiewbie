@@ -219,6 +219,7 @@ working directory. Each dialog's regressions cover its Enter action.
 | License panel | returns to Function-key menu on Plain | returns to Function-key menu on Plain |
 | Command catalog filter | returns to Function-key menu on Plain | no effect |
 | Command catalog with no matches | returns to Function-key menu on Plain | edits the field |
+| Command example steps | changes the panel | no effect |
 | Command argument input | changes the panel | edits the field |
 | Command argument Help | returns to Command argument input | no effect |
 | Command filter history | changes the panel | no effect |

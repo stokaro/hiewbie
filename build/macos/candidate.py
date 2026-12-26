@@ -27,10 +27,14 @@ from release_evidence import build_evidence, write_evidence
 NATIVE_ARCHITECTURES = {"aarch64-apple-darwin": "arm64", "x86_64-apple-darwin": "x86_64"}
 
 
-def run(args, log=None, *, cwd=ROOT):
+# A release build takes up to half an hour on the Intel runners.
+BUILD_SECONDS = 60 * 60
+
+
+def run(args, log=None, *, cwd=ROOT, timeout=30 * 60):
     print(f"Running {args[0]} {args[1]}", flush=True)
     result = subprocess.run([str(value) for value in args], cwd=cwd,
-                            capture_output=True, text=True, timeout=30 * 60, check=False)
+                            capture_output=True, text=True, timeout=timeout, check=False)
     if log is not None:
         log.write_text(result.stdout + result.stderr)
     if result.returncode:
@@ -136,7 +140,7 @@ def build(target, out):
         "deployment_target": config["build"]["environment"]["MACOSX_DEPLOYMENT_TARGET"],
     })
     run(["cargo", "fetch", "--locked"], out / "fetch.log")
-    run(["cargo", "xtask", "build", "--target", target], out / "build.log")
+    run(["cargo", "xtask", "build", "--target", target], out / "build.log", timeout=BUILD_SECONDS)
     shutil.copy2(ROOT / "target" / target / "release/hiewbie", out / "hiewbie")
     shutil.copy2(ROOT / "target" / target / "release/hiewbie-hem-portable-host",
                  out / "hiewbie-hem-portable-host")

@@ -762,6 +762,21 @@ the typed value, so it can be corrected, and Esc leaves it. The regressions are
 `goto_keeps_a_wrong_entry_for_a_correction` in the
 [Goto tests](../crates/hiewbie/src/terminal/goto_alert_tests.rs).
 
+### H01-07
+
+**Pending** for [#260](https://github.com/stokaro/hiewbie/issues/260). Press F1, `/` and
+type `export block`. HIEW 8.63 has no list of commands: its F1 window shows the keys of
+the current view only. Hiewbie has had this window since
+[#171](https://github.com/stokaro/hiewbie/pull/171), and it found parts of the command IDs
+and of the descriptions. Now each command has a name and other words for its task. A row
+shows the name, the function key of the view and the ID, the rows below the list show
+the description of the selected command and why it does not work now, and F2 `Steps`
+shows an example. The windows and keys of HIEW do not change.
+[`command_index_finds_a_task_and_shows_its_steps`](../crates/hiewbie/src/terminal/tests.rs)
+checks the window at 80×25, and
+[`a_task_finds_its_command_first`](../crates/hiewbie-core/src/command/task_search.rs)
+the answers to 29 tasks.
+
 ## FK function-key sweep
 
 The [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json)

@@ -441,10 +441,21 @@ with `--brief`.
 ### Command catalog and replay
 
 Use `hiewbie --commands --json` to inspect schema version 1. Entries give the
-stable ID, named argument types and choices, and whether the editor or a
-frontend completes the operation. In the native editor, open F1 Help and press
-`/` to search the same IDs. Type any part of the ID, use Up or Down to choose
-an entry, and press Enter. An exact ID is shown first. For commands with arguments, the next panel shows
+stable ID, a readable name, other words for the task, named argument types and
+choices, and whether the editor or a frontend completes the operation. Some have
+an example with its steps.
+
+In the native editor, open F1 Help and press `/` to search the same commands. Type
+what you want to do, such as `export block`, `entry point` or `xref`, or any part
+of an ID. A row shows the name, the function key of the current view and the ID.
+The best answer is first: an exact ID or name, then another word for the task, then a
+name with the words, then the descriptions. Between equal answers a command
+that works now comes first. One that does not work now is dim, and the last row of
+the window gives the reason. F2 `Steps` shows an example of the selected command
+with its commands, keys and arguments, and what must be true before the first step.
+It runs nothing, and Esc returns to the list ([H01-07](ux-deviations.md#h01-07)).
+
+Use Up or Down to choose an entry, and press Enter. For commands with arguments, the next panel shows
 the schema and accepts a JSON object. F1 opens Help for the selected field.
 Page Down recalls a previously accepted filter or the JSON for the selected
 command. Enter recalls a value from history. A separate Enter opens the

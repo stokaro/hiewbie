@@ -8187,6 +8187,85 @@
    ]
   },
   {
+   "id": "command-catalog-filter",
+   "name": "Command catalog filter",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Steps",
+     "reason": "The selected command has no example"
+    }
+   ]
+  },
+  {
+   "id": "command-catalog-with-no-matches",
+   "name": "Command catalog with no matches",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Steps",
+     "reason": "The selected command has no example"
+    }
+   ]
+  },
+  {
+   "id": "command-example-steps",
+   "name": "Command example steps",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Steps"
+    }
+   ]
+  },
+  {
+   "id": "command-argument-input",
+   "name": "Command argument input",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F2"
+     ],
+     "label": "Steps",
+     "reason": "The selected command has no example"
+    }
+   ]
+  },
+  {
    "id": "decoder-profile-chooser",
    "name": "Decoder profile chooser",
    "keys": [
