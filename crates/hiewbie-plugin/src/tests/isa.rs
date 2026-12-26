@@ -2552,7 +2552,7 @@ fn a_raw_game_boy_image_has_the_addresses_of_its_base() {
 #[test]
 fn z80_and_8080_instructions_have_the_text_of_other_disassemblers() {
     let table = include_str!("../../../../tests/fixtures/z80-decode.tsv");
-    assert_eq!(vectors_at(0x800, Z80, table), 8892);
+    assert_eq!(vectors_at(0x800, Z80, table), 8900);
 }
 
 #[test]
@@ -2640,6 +2640,21 @@ fn an_opcode_of_the_z80_and_8080_depends_on_the_profile() {
         ),
         ("z80", &[0xfd, 0x41], "#UD ; prefix without effect", 1),
         ("z80x", &[0xed, 0x77, 0], "#UD ; acts as two NOPs", 2),
+        // Behind ED a prefix is an opcode, so it takes no operand.
+        ("z80", &[0xed, 0xcb, 0x7c], "#UD ; acts as two NOPs", 2),
+        (
+            "z80",
+            &[0xed, 0xdd, 0x21, 0x34, 0x12],
+            "#UD ; acts as two NOPs",
+            2,
+        ),
+        ("z80x", &[0xed, 0xed, 0x44], "#UD ; acts as two NOPs", 2),
+        (
+            "z80x",
+            &[0xed, 0xfd, 0x21, 0x34, 0x12],
+            "#UD ; acts as two NOPs",
+            2,
+        ),
     ] {
         let mut editor = raw(&plugin, bytes.to_vec(), 0x800, cpu);
         let row = editor.code_rows(1).unwrap().remove(0).instruction;
@@ -2767,7 +2782,8 @@ fn keys_of_huc6280_rows_follow_code_and_open_data() {
         [
             (Some(1), None),
             (Some(2), None),
-            (Some(3), Some(4)),
+            // Both transfers read the same bytes.
+            (Some(2), Some(3)),
             (None, None),
             // The image has no byte at C000h.
             (None, None),

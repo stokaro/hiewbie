@@ -860,7 +860,8 @@ fn a_data_key_opens_the_mirror_that_the_operand_names() {
             "LDA         $C040 --↓1".to_owned(),
             "JSR         $C030 --↓2".to_owned(),
             format!("LDA         $8040 --{arrow}3"),
-            "JMP         ($C040) --↓4*".to_owned(),
+            // The pointer is the byte that the first row loads.
+            "JMP         ($C040) --↓1*".to_owned(),
             format!(".{view:08X}: AD40C0"),
         ] {
             assert!(rows.contains(&row), "{row}: {rows}");

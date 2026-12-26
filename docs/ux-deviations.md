@@ -2337,6 +2337,10 @@ decided for a file with an address map.
   addresses of a cartridge or of a multiboot image. A `!` marks a wrong checksum. The
   window does not show the logo.
 
+The spelling and the keys are the same, with one exception: the destination of a branch
+outside the file has a dot in the built-in rows and none in the rows of a plugin. In a raw
+file with a base the built-in row also has a key for it, as in HIEW 8.63.
+
 One difference from [ARM-03](#arm-03) stays open and is not part of the approval: a
 literal load has the key of its address, but not the loaded value and the key behind it.
 The decoder interface gives a plugin no bytes outside the window that it decodes.

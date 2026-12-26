@@ -123,7 +123,7 @@ fn status_register(token: &str) -> Option<String> {
     let fields = match fields {
         "nzcvq" => "f".to_owned(),
         "g" => "s".to_owned(),
-        "nzcvqg" => "fs".to_owned(),
+        "nzcvqg" => "sf".to_owned(),
         fields if fields.chars().all(|field| "cxsf".contains(field)) => "cxsf"
             .chars()
             .filter(|&field| fields.contains(field))
@@ -290,6 +290,20 @@ pub(super) fn listing(text: &str, thumb: bool, target: Option<(u64, &str)>) -> L
             parts.push((
                 format!("[{}]{suffix}", memory(&inner[..close])),
                 TextKind::Memory,
+            ));
+        } else if let Some(register) = operand.strip_prefix("- ").filter(|at| is_register(at)) {
+            // The register behind the brackets, as in `ldr r2,[r6],-r4`.
+            parts.push(("-".into(), TextKind::Plain));
+            parts.push((register_name(register).to_owned(), TextKind::Register));
+        } else if let Some(option) = operand
+            .strip_prefix('{')
+            .and_then(|inner| inner.strip_suffix('}'))
+            .and_then(parse_number)
+        {
+            // The option of `ldc` and `stc`.
+            parts.push((
+                format!("{{{}}}", hiew_number(option.1, false)),
+                TextKind::Number,
             ));
         } else if let Some(inner) = operand.strip_prefix('{')
             && let Some(close) = inner.rfind('}')

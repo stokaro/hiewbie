@@ -8087,8 +8087,8 @@ mod tests {
                 "{expected}: {text:#?}"
             );
         }
-        // Three keys name data, and the calls into memory outside the file
-        // have none.
+        // Three rows share the key of the string, and the calls into memory
+        // outside the file have none.
         let branches = session.frame().branches;
         let labelled: Vec<_> = branches
             .iter()
@@ -8101,10 +8101,10 @@ mod tests {
                 ('2', Some("0000000000010110 (m68k.m68k)")),
                 ('3', Some("0000000000010128 (m68k.m68k)")),
                 ('4', Some("0000000000010140 (m68k.m68k)")),
-                ('5', None),
-                ('6', Some("0000000000010130 (m68k.m68k)")),
-                ('7', Some("000000000001013E (m68k.m68k)")),
-                ('8', None),
+                ('1', None),
+                ('5', Some("0000000000010130 (m68k.m68k)")),
+                ('6', Some("000000000001013E (m68k.m68k)")),
+                ('1', None),
             ]
         );
         for (label, target) in [('3', "0000000000000128"), ('4', "0000000000000140")] {

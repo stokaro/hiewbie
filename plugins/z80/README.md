@@ -83,7 +83,7 @@ cargo test --locked -p hiewbie-plugin --lib tests::isa
 ```
 
 Use `--force` in place of `--check` after a source change. The tests run the
-packed module. [`z80-decode.tsv`](../../tests/fixtures/z80-decode.tsv) has 8,892
+packed module. [`z80-decode.tsv`](../../tests/fixtures/z80-decode.tsv) has 8,900
 rows with every opcode of each prefix and profile. The text comes from GNU objdump
 and from `unidasm` of MAME.
 [`generate_z80_vectors.py`](../../scripts/generate_z80_vectors.py) makes the table

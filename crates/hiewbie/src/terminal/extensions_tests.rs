@@ -6309,8 +6309,9 @@ fn code_of_a_huc6280_shows_its_rows_and_opens_both_ends_of_a_block_transfer() {
             " TAM         #$01",
             " BSR         $E018 --↓1",
             " TII         $E020,$2000,$0008 --↓2",
-            " TIA         $E020,$E022,$0002 --↓3 --↓4",
-            "5BRA         $E016 --↑5",
+            // Both transfers read the same bytes, so they share the key.
+            " TIA         $E020,$E022,$0002 --↓2 --↓3",
+            "4BRA         $E016 --↑4",
             "1LDA         #$00",
             // The file has no byte at C000h.
             " JSR         $C000",
@@ -6324,8 +6325,7 @@ fn code_of_a_huc6280_shows_its_rows_and_opens_both_ends_of_a_block_transfer() {
         for (label, target, mode) in [
             ('1', 0x18, ViewMode::Code),
             ('2', 0x20, ViewMode::Hex),
-            ('3', 0x20, ViewMode::Hex),
-            ('4', 0x22, ViewMode::Hex),
+            ('3', 0x22, ViewMode::Hex),
         ] {
             key(&mut ui, KeyCode::Char(label));
             assert_eq!(ui.editor.cursor().get(), target, "{label}");
@@ -6392,10 +6392,10 @@ fn code_of_a_pdp11_shows_its_rows_and_follows_calls_and_branches() {
             " JSR         PC,@#160000",
             "4BR          001022 --↑4",
             "1CLR         R0",
-            // The jump through the word at 001032 opens the word, and the
-            // word has two keys.
-            " JMP         @001032 --↓5*",
-            "*BNE         001104",
+            // The jump through the word at 001032 opens the word, as the
+            // load from it does.
+            " JMP         @001032 --↓3*",
+            "3BNE         001104",
             " #TRUNC",
         ] {
             let mut rows = code.lines().map(str::trim_end);
@@ -6409,15 +6409,13 @@ fn code_of_a_pdp11_shows_its_rows_and_follows_calls_and_branches() {
             key(&mut ui, KeyCode::Backspace);
             assert_eq!(ui.editor.cursor().get(), 0);
         }
-        // The keys of a data address and of a pointer open the word in Hex.
-        for label in ['3', '5'] {
-            key(&mut ui, KeyCode::Char(label));
-            assert_eq!(ui.editor.cursor().get(), 0x1a, "{label}");
-            assert_eq!(ui.editor.mode(), ViewMode::Hex);
-            key(&mut ui, KeyCode::Backspace);
-            assert_eq!(ui.editor.mode(), ViewMode::Code);
-            assert_eq!(ui.editor.cursor().get(), 0);
-        }
+        // The key of a data address opens the word in Hex.
+        key(&mut ui, KeyCode::Char('3'));
+        assert_eq!(ui.editor.cursor().get(), 0x1a);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert_eq!(ui.editor.cursor().get(), 0);
         // The other decoder of the plugin writes hexadecimal numbers.
         control(&mut ui, KeyCode::Char('a'));
         key(&mut ui, KeyCode::Char('8'));
@@ -7448,8 +7446,8 @@ fn has_row_end(screen: &str, row: &str) -> bool {
 }
 
 /// The rows of [`m68k_elf`] that both sizes show, with the profile of the
-/// 68000. The keys follow the targets: `*` marks the string, which three rows
-/// name.
+/// 68000. The keys follow the targets, and the three rows that name the string
+/// share the key 1.
 const M68K_CODE: [&str; 23] = [
     " movem.l     d0-d2/a0-a1,-(a7)",
     " lea         ($10150,pc),a0 --↓1",
@@ -7463,17 +7461,17 @@ const M68K_CODE: [&str; 23] = [
     " movem.l     (a7)+,d0-d2/a0-a1",
     " rts",
     " nop",
-    "3lea         ($10150,pc),a0 --↓5",
+    "3lea         ($10150,pc),a0 --↓1",
     " moveq       #$0,d1",
     " moveq       #$7,d2",
-    "6add.b       (a0)+,d1",
-    " dbf         d2,.000010130 --↑6",
+    "5add.b       (a0)+,d1",
+    " dbf         d2,.000010130 --↑5",
     " cmpi.b      #$b6,d1",
-    " beq.s      .00001013E --↓7",
+    " beq.s      .00001013E --↓6",
     " neg.b       d1",
-    "7rts",
+    "6rts",
     "4move.w      #$2700,sr",
-    " move.w      ($10150,pc,d0.w),d3 --↓8",
+    " move.w      ($10150,pc,d0.w),d3 --↓1",
     // The ROM that the program calls is not in the file.
     " jsr         ($fc0000).l",
 ];
@@ -7496,7 +7494,7 @@ fn m68k_code_shows_its_rows_and_follows_calls_and_branches() {
         if height == 35 {
             for row in [
                 " jmp         (a0)",
-                "*swap        d5",
+                "1swap        d5",
                 " #UD",
                 // The 68000 has no `chk.l`.
                 " #UNK",
@@ -7509,7 +7507,7 @@ fn m68k_code_shows_its_rows_and_follows_calls_and_branches() {
             assert!(cut.contains(".00010158: 4EB90001 "), "{code}");
         }
         // The keys follow the loop, the calls and the branch.
-        for (label, target) in [('2', 0x10), ('3', 0x28), ('4', 0x40), ('7', 0x3e)] {
+        for (label, target) in [('2', 0x10), ('3', 0x28), ('4', 0x40), ('6', 0x3e)] {
             key(&mut ui, KeyCode::Char(label));
             assert_eq!(ui.editor.cursor().get(), start + target, "{label}");
             assert_eq!(ui.editor.mode(), ViewMode::Code);
@@ -7528,23 +7526,16 @@ fn m68k_code_shows_its_rows_and_follows_calls_and_branches() {
         key(&mut ui, KeyCode::Backspace);
         assert_eq!(ui.editor.cursor().get(), start + 0x16);
         assert_eq!(screen(&mut ui, width, height), before);
-        // A key of a data operand opens the string in Hex.
-        for label in ['1', '5', '8'] {
-            key(&mut ui, KeyCode::Char(label));
-            assert_eq!(
-                ui.editor.cursor().get(),
-                start + images::M68K_STRING,
-                "{width} {label}: {}",
-                screen(&mut ui, width, height)
-            );
-            assert_eq!(ui.editor.mode(), ViewMode::Hex, "{label}");
-            let hex = screen(&mut ui, width, height);
-            assert!(hex.contains("HELLO!!"), "{hex}");
-            key(&mut ui, KeyCode::Backspace);
-            assert_eq!(ui.editor.cursor().get(), start + 0x16);
-            assert_eq!(ui.editor.mode(), ViewMode::Code);
-            assert_eq!(screen(&mut ui, width, height), before);
-        }
+        // The key that three rows share for the string opens it in Hex.
+        key(&mut ui, KeyCode::Char('1'));
+        assert_eq!(ui.editor.cursor().get(), start + images::M68K_STRING);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        let hex = screen(&mut ui, width, height);
+        assert!(hex.contains("HELLO!!"), "{hex}");
+        key(&mut ui, KeyCode::Backspace);
+        assert_eq!(ui.editor.cursor().get(), start + 0x16);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert_eq!(screen(&mut ui, width, height), before);
         assert!(!ui.editor.document().is_dirty());
     }
 }
