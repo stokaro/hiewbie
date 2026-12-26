@@ -922,6 +922,8 @@ try {
         await evaluate(`[...document.querySelectorAll("#dialog-form button")]
             .find((button) => button.textContent === "Play macro").click()`);
         await poll("the macro picker", async () => (await text("#dialog-title")) === "Play macro");
+        assert.equal(await evaluate('document.querySelector("#dialog-documentation").href'),
+            "https://docs.hiewbie.com/go/#macros");
         await selectFile("#dialog-form input[type=file]", path);
         await evaluate('document.querySelector("#dialog-form").requestSubmit()');
     }
@@ -1740,8 +1742,9 @@ try {
         !document.querySelector("#shell-sample").disabled &&
         !document.querySelector("#shell-open-welcome").disabled
     `));
-    // Before a file is open, the documentation has a link at every width.
-    for (const width of [390, 700, 1280]) {
+    // Before a file is open, the documentation has a link at every width, and
+    // no control of the top bar is cut off.
+    for (const width of [320, 361, 375, 390, 601, 640, 700, 721, 821, 834, 901, 1101, 1280]) {
         await resizePage(width, 844);
         assert.deepEqual(await evaluate(`(() => {
             const link = document.querySelector("#documentation-link");
@@ -1749,6 +1752,12 @@ try {
             return [link.href, link.target, link.rel, box.width > 20 && box.right <= innerWidth,
                 document.documentElement.scrollWidth <= innerWidth];
         })()`), ["https://docs.hiewbie.com/", "_blank", "noopener", true, true], `the documentation link at ${width}`);
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll(".app-header a, .app-header button")]
+            .filter((control) => control.getClientRects().length)
+            .filter((control) => {
+                const box = control.getBoundingClientRect();
+                return box.left < 0 || box.right > innerWidth;
+            }).map((control) => control.id || control.className)`), [], `the top bar at ${width}`);
     }
     await restorePage();
     // Capture the real input at the worker boundary. This keeps the expected
@@ -1947,6 +1956,30 @@ try {
         assert.equal(await text("#dialog-title"), "Help");
     };
     await followDocumentation("https://docs.hiewbie.com/go/");
+    // A window with a topic links it beside the title, without F1, and Help
+    // over the window links the same page.
+    const checkTopic = async (topic) => {
+        assert.deepEqual(await evaluate(`(() => {
+            const link = document.querySelector("#dialog-documentation");
+            const box = link.getBoundingClientRect();
+            const title = document.querySelector("#dialog-title").getBoundingClientRect();
+            const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+            return [link.href, link.target, link.rel, link.contains(top), title.width > 0];
+        })()`), [`https://docs.hiewbie.com/go/#${topic}`, "_blank", "noopener", true, true]);
+    };
+    const checkHelpTopic = async (topic) => {
+        const title = await text("#dialog-title");
+        await checkTopic(topic);
+        await cdpKey("F1", "F1");
+        await poll(`Help over ${title}`, async () => (await text("#dialog-title")) === "Help");
+        assert.equal(await evaluate('document.querySelector("#dialog-documentation").hidden'), true);
+        assert.equal(await evaluate('document.querySelector("#dialog-form .documentation-topic").href'),
+            `https://docs.hiewbie.com/go/#${topic}`);
+        await cdpKey("Escape", "Escape");
+        await poll(`${title} after Help`, async () => (await text("#dialog-title")) === title);
+        await checkTopic(topic);
+    };
+    assert.equal(await evaluate('document.querySelector("#dialog-documentation").hidden'), true);
     await modalBackdropClick();
     await poll("the changed Goto draft after Help's backdrop", async () => (await text("#dialog-title")) === "Goto");
     assert.deepEqual(await promptKeys(), [["F1 Help", false]]);
@@ -3049,6 +3082,7 @@ try {
     await poll("the explicit checked Calculator error", async () =>
         (await text("#dialog-title")) === "Calculator [checked i64]" &&
         (await text('#dialog-form [role="alert"]')).includes("overflow"));
+    await checkHelpTopic("calculator");
     await evaluate(`(() => {
         const field = document.querySelector('#dialog-form input[type="text"]');
         field.value = "-7t/3t";
@@ -3547,6 +3581,7 @@ try {
     assert.deepEqual(await contextSnapshot(), selectedContext);
     await invokeContext("block.copy");
     await poll("context Copy block uses the existing selection", async () => (await text("#dialog-title")) === "Copy block");
+    await checkHelpTopic("blocks");
     assert.deepEqual(await contextSnapshot(), selectedContext);
     await cdpKey("Escape", "Escape");
     await runNamed("block.clear");
@@ -4053,6 +4088,7 @@ try {
             assert.equal(await lastDisabled(), true);
             assert.equal(await key("F5"), false);
             assert.equal(await text("#dialog-title"), "Search");
+            await checkTopic("search");
             const needle = view === "Hex" ? "41 41" : "AA";
             await submit(needle);
             await waitStatus("Match at 0000000000000001");
@@ -4508,6 +4544,7 @@ try {
         await poll("the annotation editor", () => evaluate(
             "document.querySelector('#dialog-form input[aria-label=" + JSON.stringify(label) + "]') !== null",
         ));
+        await checkTopic("names");
         await evaluate("document.querySelector('#dialog-form input[aria-label=" + JSON.stringify(label)
             + "]').value = " + JSON.stringify(value));
         await clickFormButton("Apply");
@@ -5141,6 +5178,7 @@ try {
     )`);
     const cancelCatalog = async () => {
         assert.equal(await text("#dialog-title"), "Extensions");
+        await checkTopic("plugins");
         await key("Escape");
         await poll("closed extension catalog", () => evaluate('document.querySelector("#popup").hidden'));
         await waitPosition("0000000000000007");
@@ -5322,6 +5360,7 @@ try {
     assert.equal(await runNamed("extension.int3-runs.find"), "completed");
     await poll("the Wasm analysis findings", async () =>
         (await text("#dialog-title")) === "Extensions · Int3 padding runs");
+    await checkHelpTopic("plugins");
     assert((await text("#dialog-form")).includes("2 int3 runs of 4 or more bytes"));
     assert.deepEqual(await evaluate(`[...document.querySelectorAll("#dialog-form .extension-finding")]
         .map((button) => button.textContent)`), ["00000010     4  int3 padding", "00000038     8  int3 padding"]);

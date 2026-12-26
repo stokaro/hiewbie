@@ -32,6 +32,7 @@ const extensionResidentView = document.querySelector("#extension-resident-view")
 const download = document.querySelector("#download");
 const popup = document.querySelector("#popup");
 const dialogTitle = document.querySelector("#dialog-title");
+const dialogDocumentation = document.querySelector("#dialog-documentation");
 const dialogForm = document.querySelector("#dialog-form");
 const dialogBackdrop = document.createElement("div");
 dialogBackdrop.id = "dialog-backdrop";
@@ -1408,6 +1409,7 @@ function clearDialogDismissConfirmation(restoreFocus = true) {
     dialogDismissConfirmation = undefined;
     confirmation.element.remove();
     dialogForm.inert = false;
+    dialogDocumentation.inert = false;
     updateKeys(false);
     if (restoreFocus && confirmation.active?.isConnected) {
         confirmation.active.focus({ preventScroll: true });
@@ -1480,6 +1482,7 @@ function dismissDialogFromBackdrop() {
         selectionDirection: active?.selectionDirection,
     };
     dialogForm.inert = true;
+    dialogDocumentation.inert = true;
     popup.append(confirmation);
     keep.focus();
     updateKeys(false);
@@ -1523,10 +1526,19 @@ function openPanel(title, controls, mode = false) {
     fillPanel(title, controls, mode);
 }
 
+// The link beside the title leads to the topic of the window, so a touch screen
+// without F1 reaches it too.
+function setDialogTitle(title) {
+    dialogTitle.textContent = title;
+    const topic = documentationTopic(title);
+    dialogDocumentation.hidden = !topic;
+    if (topic) dialogDocumentation.href = documentationAddress(topic);
+}
+
 // Show other controls in the panel on top.
 function fillPanel(title, controls, mode = false) {
     pendingAssemblySeed = null;
-    dialogTitle.textContent = title;
+    setDialogTitle(title);
     const content = document.createElement("div");
     content.className = "dialog-content";
     const actions = document.createElement("div");
@@ -1577,7 +1589,7 @@ function closePanel(options = {}) {
     }
     const previous = panelStack.pop();
     if (previous) {
-        dialogTitle.textContent = previous.title;
+        setDialogTitle(previous.title);
         dialogForm.replaceChildren(...previous.controls);
         dialogForm.onsubmit = previous.onsubmit;
         popup.classList.toggle("mode", previous.mode);
@@ -3291,7 +3303,7 @@ function renderCalculator(calculator) {
     if (!panel || !calculator || calculator.ticket !== panel.ticket) return;
     const title = calculator.checked ? "Calculator [checked i64]" : "Calculator";
     if (dialogForm.contains(panel.expression)) {
-        dialogTitle.textContent = title;
+        setDialogTitle(title);
     } else {
         const owner = panelStack.find((entry) => entry.controls.some((control) =>
             control.contains?.(panel.expression)));
@@ -6520,14 +6532,27 @@ const documentationTopics = {
     "Text edit": "saving", "Hex edit": "saving", "Decode edit": "saving", "Pending patches": "saving",
     Search: "search", "active search": "search", Strings: "search",
     "Block transfer": "blocks", "Fill block": "blocks", "Import block": "blocks",
-    "Text presentation": "encodings", "Names and annotations": "names", Calculator: "calculator", Extensions: "plugins",
+    "Copy block": "blocks", "Move block": "blocks",
+    "Text presentation": "encodings", Calculator: "calculator", "Calculator [checked i64]": "calculator",
+    "Names and annotations": "names", Name: "names", Comment: "names", "Mark color": "names",
+    "Play macro": "macros", Extensions: "plugins",
 };
+
+function documentationTopic(state) {
+    // The rest of such a title is the name of the extension.
+    if (/^(Extensions|Help) · /.test(state)) return "plugins";
+    return Object.hasOwn(documentationTopics, state) ? documentationTopics[state] : "";
+}
+
+function documentationAddress(topic) {
+    // The name follows #, so no request contains it.
+    return `https://docs.hiewbie.com/go/${topic && `#${topic}`}`;
+}
 
 function documentationLink(state) {
     const link = document.createElement("a");
     link.className = "documentation-topic";
-    // The name follows #, so no request contains it.
-    link.href = `https://docs.hiewbie.com/go/${Object.hasOwn(documentationTopics, state) ? `#${documentationTopics[state]}` : ""}`;
+    link.href = documentationAddress(documentationTopic(state));
     link.target = "_blank";
     link.rel = "noopener";
     link.textContent = "Read about this in the documentation (opens in a new tab)";
@@ -7440,6 +7465,8 @@ document.addEventListener("keydown", (event) => {
     if (!popup.hidden) {
         const navigate = extensionScreenKey(event, layer) ?? dialogActionNavigation(event);
         if (navigate) action = navigate;
+        // Help returns to the window below it, also when that window has its own Escape.
+        else if (key === "Escape" && panelStack.length && dialogTitle.textContent === "Help") action = closePanel;
         else if (layer === "normal" && dialogState?.search && Object.hasOwn(dialogState.search, key)) {
             action = () => dialogState.search[key].click();
         }

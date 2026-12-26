@@ -52,11 +52,12 @@ kbd { font: 9px/1.3 var(--mono); color: #8d9c82; background: #192016; border: 1p
 .brand-mark { color: var(--lime); letter-spacing: -4px; padding-right: 2px; font-size: 24px; }
 .brand-cursor { color: var(--lime); }
 .online-badge { font: 9px/1.2 var(--mono); color: #b2cb98; letter-spacing: 1.2px; border: 1px solid #3c4b31; border-radius: 3px; padding: 5px 6px; margin-left: 1px; }
-.engine-status { display: flex; align-items: center; gap: 8px; color: #8a9b7f; font: 9px/1.3 var(--mono); }
+.engine-status { display: flex; align-items: center; gap: 8px; min-width: 0; color: #8a9b7f; font: 9px/1.3 var(--mono); }
+#engine-status { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .engine-light.loading { background: var(--amber); animation: breathe 1.5s ease-in-out infinite; }
 .engine-light.failed { background: #f29a83; }
 .app-actions { display: flex; align-items: center; gap: 9px; margin-left: auto; }
-.icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: none; border: 1px solid transparent; border-radius: 4px; padding: 7px 9px; min-height: 33px; color: #adba9f; font-size: 11px; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: none; border: 1px solid transparent; border-radius: 4px; padding: 7px 9px; min-height: 33px; color: #adba9f; font-size: 11px; white-space: nowrap; }
 .icon-button .icon { width: 16px; height: 16px; }
 .icon-button:hover:not(:disabled) { color: var(--text); background: var(--raised); border-color: #35442c; }
 .icon-button:disabled { opacity: .4; }
@@ -240,6 +241,10 @@ body[data-workspace-mode=browser] #keys { display: none; }
 #dialog-form > .dialog-content { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; padding: 3px; }
 #dialog-form > .dialog-actions { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #354c29; }
 #dialog-form > .dialog-content:empty, #dialog-form > .dialog-actions:empty { display: none; }
+#dialog-documentation { position: absolute; top: 9px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid transparent; border-radius: 4px; color: #adba9f; }
+#dialog-documentation[hidden] { display: none; }
+#dialog-documentation:hover { color: var(--lime); border-color: #4d6c35; }
+#popup:has(#dialog-documentation:not([hidden])) legend { padding-right: 44px; }
 #popup .dialog-actions > button { margin: 0; }
 #popup .dialog-actions > .action-footer { width: 100%; padding: 0; border: 0; }
 .dialog-dismiss-confirmation { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; justify-content: center; padding: 20px; background: #172117fa; }
@@ -460,7 +465,6 @@ body[data-palette=classic] #keys button:hover:not(:disabled) { background: #55ff
     .app-header { gap: 13px; height: 58px; min-height: 58px; padding-inline: 16px; }
     .brand { font-size: 20px; gap: 10px; }
     .online-badge { font-size: 9px; }
-    .engine-status { display: none; }
     .app-actions { gap: 5px; }
     .icon-button { padding-inline: 7px; font-size: 10px; }
     .source-link { font-size: 10px; margin-left: 2px; padding-left: 9px; }
@@ -502,9 +506,13 @@ body[data-palette=classic] #keys button:hover:not(:disabled) { background: #55ff
     .welcome-bottom>div { gap: 8px; }
 }
 @media (max-width: 900px) {
+    .engine-status, #shell-palette>span { display: none; }
     #extension-resident:not([hidden]) { display: none; }
     #editor-stage[data-resident-focused=true] #viewport { display: none; }
     #editor-stage[data-resident-focused=true] #extension-resident:not([hidden]) { display: flex; flex: 1 1 auto; min-width: 0; max-width: none; width: 100%; margin-left: 0; }
+}
+@media (max-width: 720px) {
+    .icon-button:not(.commands-button)>span { display: none; }
 }
 @media (max-width: 600px) {
     .app-header { height: 56px; min-height: 56px; padding-inline: 13px; gap: 12px; }
@@ -512,7 +520,6 @@ body[data-palette=classic] #keys button:hover:not(:disabled) { background: #55ff
     .brand-mark { font-size: 22px; }
     .online-badge { font-size: 9px; padding: 4px; letter-spacing: .3px; margin-left: 0; }
     .icon-button { width: 31px; min-height: 31px; padding: 6px; }
-    .icon-button>span { display: none; }
     #shell-commands { width: 52px; min-height: 38px; padding: 3px; flex-direction: column; gap: 1px; }
     #shell-commands>span { display: inline; font-size: 9px; line-height: 1.2; letter-spacing: -.25px; }
     #shell-commands .icon { width: 13px; height: 13px; }
@@ -619,9 +626,14 @@ body[data-palette=classic] #keys button:hover:not(:disabled) { background: #55ff
     .workspace-note { padding-top: 15px; }
     .file-details { padding-top: 17px; padding-bottom: 17px; }
 }
-@media (max-width: 360px) {
+@media (max-width: 419px) {
     .brand { font-size: 16px; gap: 7px; }
     .online-badge { display: none; }
+}
+@media (max-width: 360px) {
+    /* Letters of the same font are wider in some systems. */
+    .app-header { gap: 8px; padding-inline: 9px; }
+    .app-actions { gap: 2px; }
     .welcome { padding-inline: 19px; }
     .welcome h1 { font-size: 42px; }
     .tool-button { padding-inline: 4px; }

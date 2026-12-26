@@ -45,8 +45,9 @@ saved under the versioned `hiewbie.web.preferences` local-storage key; file byte
 file names are never persisted by the shell. Help, Documentation and fullscreen
 remain visible in the top bar. **Documentation** opens
 [docs.hiewbie.com](https://docs.hiewbie.com/) in a new tab, and Help links the topic
-of the current window. The address contains the name of the topic and nothing about
-the file. Dialogs retain keyboard focus until closed, and reduced-motion
+of the current window. A window with a topic also has this link beside its title, for
+screens without a keyboard. The address contains the name of the topic and nothing
+about the file. Dialogs retain keyboard focus until closed, and reduced-motion
 preferences disable decorative animation. The terminal keeps monospaced cells
 and remeasures the viewport after local fonts load.
 
