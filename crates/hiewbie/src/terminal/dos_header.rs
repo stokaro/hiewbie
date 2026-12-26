@@ -5,11 +5,12 @@ use hiewbie_core::formats::{DosHeader, DosStub, Executable};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Paragraph, Wrap};
+use ratatui::widgets::Paragraph;
 
 use super::escaped_text;
 use super::header_cells::{Cell, DECODER_ROWS, DecoderColumn, HeaderWindow, INVALID, cell};
 use super::render::{PANEL, dialog_surface_with_dimmed_shadow};
+use super::symbol_info::wrap;
 
 const WIDTH: u16 = 48;
 /// The rows that the surface adds around its content.
@@ -26,11 +27,10 @@ pub(super) fn render_stub(frame: &mut Frame<'_>, area: Rect, image: &Executable,
     render_panel(
         frame,
         area,
-        image,
         stub.start,
         stub_rows(image, stub, new_exe),
         None,
-        0,
+        &[],
     );
 }
 
@@ -45,17 +45,16 @@ pub(super) fn render_raw(
 ) {
     if image.inspection.is_some() {
         let rows = inspected_rows(image, stub);
-        render_marked_panel(frame, area, image, stub.start, rows, Some(decoder), 0);
+        render_marked_panel(frame, area, stub.start, rows, Some(decoder), &[]);
         return;
     }
     render_panel(
         frame,
         area,
-        image,
         stub.start,
         stub_rows(image, stub, false),
         Some(decoder),
-        0,
+        &[],
     );
 }
 
@@ -126,15 +125,7 @@ fn word_cell(image: &Executable, name: &str) -> Option<Cell> {
 /// so the addresses are relative to the program segment prefix.
 pub(super) fn render_com(frame: &mut Frame<'_>, area: Rect, image: &Executable, decoder: &str) {
     let rows = com_rows(image);
-    render_panel(
-        frame,
-        area,
-        image,
-        image.slice.offset,
-        rows,
-        Some(decoder),
-        0,
-    );
+    render_panel(frame, area, image.slice.offset, rows, Some(decoder), &[]);
 }
 
 fn com_rows(image: &Executable) -> Vec<(&'static str, String)> {
@@ -198,6 +189,8 @@ pub(super) fn offers_new_exe(image: &Executable, stub: DosStub) -> bool {
     !super::pe_header::is_pe(image) || stub.declares_newer_header()
 }
 
+/// The window of a DOS program. Returns whether it has no row for the notes
+/// about the header.
 pub(super) fn render_summary(
     frame: &mut Frame<'_>,
     area: Rect,
@@ -205,7 +198,7 @@ pub(super) fn render_summary(
     dos: DosHeader,
     overlay: Option<usize>,
     decoder: &str,
-) {
+) -> bool {
     let overlay = overlay.and_then(|index| {
         Some((
             image.dos_overlays().get(index)?,
@@ -252,47 +245,67 @@ pub(super) fn render_summary(
         ),
     ];
     let rows: Vec<_> = fields.into_iter().chain([("Entry point", entry)]).collect();
-    let diagnostics = if overlay.is_some() || image.notes.is_empty() {
-        0
+    // The title, the status row and the key bar stay visible.
+    let used = rows.len() as u16 + CHROME + DECODER_ROWS + 3;
+    let free = usize::from(area.height.saturating_sub(used));
+    let notes = if overlay.is_some() {
+        Vec::new()
     } else {
-        // The title, the status row and the key bar stay visible.
-        let used = rows.len() as u16 + CHROME + DECODER_ROWS + 3;
-        area.height.saturating_sub(used).min(4)
+        note_rows(&image.notes, free)
     };
-    render_panel(frame, area, image, start, rows, Some(decoder), diagnostics);
+    let hidden = overlay.is_none() && notes.is_empty() && !image.notes.is_empty();
+    render_panel(frame, area, start, rows, Some(decoder), &notes);
+    hidden
 }
 
-/// Draw the labeled rows, then up to `diagnostics` rows of the image notes.
+/// The notes in at most `rows` rows. A mark says that F1 has the rest.
+fn note_rows(notes: &[String], rows: usize) -> Vec<String> {
+    const WIDTH: usize = VALUE_END as usize - 1;
+    const MORE: &str = "… F1 Help";
+    let mut lines: Vec<String> = notes
+        .iter()
+        .flat_map(|note| wrap(&escaped_text(note), WIDTH))
+        .collect();
+    if lines.len() > rows {
+        lines.truncate(rows);
+        if let Some(last) = lines.last_mut() {
+            let room = WIDTH - MORE.chars().count();
+            let shown: String = last.chars().take(room).collect();
+            *last = format!("{}{MORE}", shown.trim_end());
+        }
+    }
+    lines
+}
+
+/// Draw the labeled rows, then the `notes`.
 /// The window of the file's own header names its decoder; the stub panel of a
 /// newer executable does not.
 fn render_panel(
     frame: &mut Frame<'_>,
     area: Rect,
-    image: &Executable,
     start: FileOffset,
     rows: Vec<(&str, String)>,
     decoder: Option<&str>,
-    diagnostics: u16,
+    notes: &[String],
 ) {
     let rows = rows
         .into_iter()
         .map(|(label, value)| (label, value, false))
         .collect();
-    render_marked_panel(frame, area, image, start, rows, decoder, diagnostics);
+    render_marked_panel(frame, area, start, rows, decoder, notes);
 }
 
 /// [`render_panel`] with each value marked when it fails its check.
 fn render_marked_panel(
     frame: &mut Frame<'_>,
     area: Rect,
-    image: &Executable,
     start: FileOffset,
     rows: Vec<(&str, String, bool)>,
     decoder: Option<&str>,
-    diagnostics: u16,
+    notes: &[String],
 ) {
     let title = Line::from(format!(" at {:08X} ", start.get())).centered();
-    let height = rows.len() as u16 + diagnostics;
+    let height = (rows.len() + notes.len()) as u16;
     let content = match decoder {
         Some(decoder) => HeaderWindow {
             width: WIDTH,
@@ -307,6 +320,7 @@ fn render_marked_panel(
             dialog_surface_with_dimmed_shadow(frame, area, WIDTH, height + CHROME, title, PANEL)
         }
     };
+    let notes = notes.iter().map(|note| Line::raw(format!(" {note}")));
     let lines: Vec<_> = rows
         .into_iter()
         .map(|(label, value, invalid)| {
@@ -321,32 +335,9 @@ fn render_marked_panel(
                 Span::raw(" "),
             ])
         })
+        .chain(notes)
         .collect();
-    let field_rows = lines.len() as u16;
-    frame.render_widget(
-        Paragraph::new(lines).style(PANEL),
-        Rect::new(
-            content.x,
-            content.y,
-            content.width,
-            content.height.min(field_rows),
-        ),
-    );
-    if content.height > field_rows {
-        let notes: Vec<_> = image
-            .notes
-            .iter()
-            .take(3)
-            .map(|note| Line::raw(escaped_text(note)))
-            .collect();
-        frame.render_widget(
-            Paragraph::new(notes).style(PANEL).wrap(Wrap { trim: true }),
-            Rect::new(
-                content.x,
-                content.y + field_rows,
-                content.width,
-                content.height - field_rows,
-            ),
-        );
-    }
+    let text_rows = content.height.min(lines.len() as u16);
+    let body = Rect::new(content.x, content.y, content.width, text_rows);
+    frame.render_widget(Paragraph::new(lines).style(PANEL), body);
 }

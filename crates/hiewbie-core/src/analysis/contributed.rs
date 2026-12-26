@@ -12,8 +12,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use super::{
-    Analysis, BranchLink, CodeRow, LoaderOperand, ObjectLink, PointerKey, RAW_ADDRESS_OVERFLOW,
-    replace_text, retarget,
+    Analysis, BranchLink, CodeRow, LabelKey, LoaderOperand, ObjectLink, PointerKey,
+    RAW_ADDRESS_OVERFLOW, label_number, replace_text, retarget,
 };
 use crate::extensions::file_too_large;
 use crate::formats::{self, Endian, Executable, VirtualAddress};
@@ -765,7 +765,7 @@ impl Analysis {
             .then(|| self.raw_addressable_end());
         let alignment = self.step_alignment(mode);
         let target_count = self.jump_table.target_keys().len();
-        let mut destinations: Vec<Option<BranchTarget>> = Vec::with_capacity(target_count);
+        let mut keys: Vec<LabelKey> = Vec::with_capacity(target_count);
         let mut rows = Vec::with_capacity(limit);
         let mut offset = start;
         while rows.len() < limit {
@@ -900,32 +900,18 @@ impl Analysis {
                         && data.is_some_and(|target| target.kind == TargetKind::Vector);
                     instruction.direct_branch = code.or(unmapped_branch);
                     instruction.address_operand = operand;
-                    let numbered = code
-                        .and_then(|target| {
-                            destinations
-                                .iter()
-                                .position(|known| *known == Some(target))
-                                .map(|index| index + 1)
-                        })
-                        .or_else(|| {
-                            ((code.is_some() || operand.is_some())
-                                && destinations.len() < target_count)
-                                .then(|| {
-                                    destinations.push(code);
-                                    destinations.len()
-                                })
-                        });
+                    // Rows with the same destination or the same data share a key.
+                    let key = code
+                        .map(|target| LabelKey::Branch(target, None))
+                        .or_else(|| data.map(|target| LabelKey::Data(target.address)));
+                    let numbered = key.and_then(|key| label_number(&mut keys, key, target_count));
                     // A row with a code target has the one key for it.
                     let pointer = second
-                        .filter(|_| {
-                            code.is_none()
-                                && numbered.is_some()
-                                && destinations.len() < target_count
-                        })
-                        .map(|target| {
-                            destinations.push(None);
-                            let number = destinations.len();
-                            PointerKey {
+                        .filter(|_| code.is_none() && numbered.is_some())
+                        .and_then(|target| {
+                            let key = LabelKey::Data(target.address);
+                            let number = label_number(&mut keys, key, target_count)?;
+                            Some(PointerKey {
                                 number,
                                 label: self.jump_table.label(number),
                                 target: BranchTarget {
@@ -933,7 +919,7 @@ impl Analysis {
                                     mode,
                                 },
                                 checked: false,
-                            }
+                            })
                         });
                     CodeRow {
                         offset,

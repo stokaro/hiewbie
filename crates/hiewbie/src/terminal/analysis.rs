@@ -3686,7 +3686,8 @@ impl<S: ByteSource> Ui<S> {
         match command {
             AnalysisAction::Help => {
                 // The coverage notes are no longer part of the ELF, Mach-O
-                // and TE header bodies.
+                // and TE header bodies, and a low window of a DOS program has
+                // no room for all of them.
                 let notes: Vec<String> = self
                     .editor
                     .executable()
@@ -3694,7 +3695,8 @@ impl<S: ByteSource> Ui<S> {
                         dialog.page == AnalysisPage::Overview
                             && (portable_header::is_elf(image)
                                 || portable_header::is_macho(image)
-                                || te_header::is_te_or_object(image))
+                                || te_header::is_te_or_object(image)
+                                || image.dos.is_some())
                     })
                     .map(|image| image.notes.iter().map(|note| escaped_text(note)).collect())
                     .unwrap_or_default();
@@ -5687,7 +5689,13 @@ impl<S: ByteSource> Ui<S> {
                 let overlay = (dialog.page == AnalysisPage::Overview)
                     .then(|| dialog.selected.checked_sub(1))
                     .flatten();
-                super::dos_header::render_summary(frame, area, image, dos, overlay, decoder);
+                let hidden =
+                    super::dos_header::render_summary(frame, area, image, dos, overlay, decoder);
+                if let Some(note) = image.notes.first().filter(|_| hidden)
+                    && !(self.show_hex_message && !self.message.is_empty())
+                {
+                    render_header_message(frame, area, note);
+                }
                 return;
             }
         }

@@ -108,7 +108,8 @@ def z80_encodings():
     prefixes = (0xCB, 0xDD, 0xED, 0xFD)
     for prefix in (b"", b"\xCB", b"\xED", b"\xDD", b"\xFD"):
         for opcode in range(256):
-            if (prefix in (b"", b"\xDD", b"\xFD") and opcode in prefixes) or (prefix == b"\xED" and opcode in prefixes):
+            # Behind ED these bytes are opcodes, and no prefixes.
+            if prefix in (b"", b"\xDD", b"\xFD") and opcode in prefixes:
                 continue
             yield prefix + bytes([opcode]), b""
     for prefix in (b"\xDD\xCB", b"\xFD\xCB"):

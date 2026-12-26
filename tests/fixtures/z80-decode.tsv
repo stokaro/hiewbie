@@ -828,6 +828,7 @@ z80	edc7	?
 z80	edc8	?
 z80	edc9	?
 z80	edca	?
+z80	edcb	?
 z80	edcc	?
 z80	edcd	?
 z80	edce	?
@@ -845,6 +846,7 @@ z80	edd9	?
 z80	edda	?
 z80	eddb	?
 z80	eddc	?
+z80	eddd	?
 z80	edde	?
 z80	eddf	?
 z80	ede0	?
@@ -860,6 +862,7 @@ z80	ede9	?
 z80	edea	?
 z80	edeb	?
 z80	edec	?
+z80	eded	?
 z80	edee	?
 z80	edef	?
 z80	edf0	?
@@ -875,6 +878,7 @@ z80	edf9	?
 z80	edfa	?
 z80	edfb	?
 z80	edfc	?
+z80	edfd	?
 z80	edfe	?
 z80	edff	?
 z80	dd	?
@@ -921,11 +925,11 @@ z80	0e80	LD C,80h
 z80	dd	?
 z80	0f	RRCA
 z80	dd	?
-z80	1012	DJNZ 0ED9h
+z80	1012	DJNZ 0EE1h
 z80	dd	?
-z80	10fe	DJNZ 0EC8h
+z80	10fe	DJNZ 0ED0h
 z80	dd	?
-z80	1080	DJNZ 0E4Dh
+z80	1080	DJNZ 0E55h
 z80	dd	?
 z80	111205	LD DE,0512h
 z80	dd	?
@@ -949,11 +953,11 @@ z80	1680	LD D,80h
 z80	dd	?
 z80	17	RLA
 z80	dd	?
-z80	1812	JR 0F01h
+z80	1812	JR 0F09h
 z80	dd	?
-z80	18fe	JR 0EF0h
+z80	18fe	JR 0EF8h
 z80	dd	?
-z80	1880	JR 0E75h
+z80	1880	JR 0E7Dh
 z80	dd19	ADD IX,DE
 z80	dd	?
 z80	1a	LD A,(DE)
@@ -972,11 +976,11 @@ z80	1e80	LD E,80h
 z80	dd	?
 z80	1f	RRA
 z80	dd	?
-z80	2012	JR NZ,0F1Fh
+z80	2012	JR NZ,0F27h
 z80	dd	?
-z80	20fe	JR NZ,0F0Eh
+z80	20fe	JR NZ,0F16h
 z80	dd	?
-z80	2080	JR NZ,0E93h
+z80	2080	JR NZ,0E9Bh
 z80	dd211205	LD IX,0512h
 z80	dd21fe80	LD IX,80FEh
 z80	dd2180c0	LD IX,0C080h
@@ -992,11 +996,11 @@ z80	dd2680	?
 z80	dd	?
 z80	27	DAA
 z80	dd	?
-z80	2812	JR Z,0F51h
+z80	2812	JR Z,0F59h
 z80	dd	?
-z80	28fe	JR Z,0F40h
+z80	28fe	JR Z,0F48h
 z80	dd	?
-z80	2880	JR Z,0EC5h
+z80	2880	JR Z,0ECDh
 z80	dd29	ADD IX,IX
 z80	dd2a1205	LD IX,(0512h)
 z80	dd2afe80	LD IX,(80FEh)
@@ -1010,11 +1014,11 @@ z80	dd2e80	?
 z80	dd	?
 z80	2f	CPL
 z80	dd	?
-z80	3012	JR NC,0F79h
+z80	3012	JR NC,0F81h
 z80	dd	?
-z80	30fe	JR NC,0F68h
+z80	30fe	JR NC,0F70h
 z80	dd	?
-z80	3080	JR NC,0EEDh
+z80	3080	JR NC,0EF5h
 z80	dd	?
 z80	311205	LD SP,0512h
 z80	dd	?
@@ -1041,11 +1045,11 @@ z80	dd3680c0	LD (IX-80h),0C0h
 z80	dd	?
 z80	37	SCF
 z80	dd	?
-z80	3812	JR C,0FBCh
+z80	3812	JR C,0FC4h
 z80	dd	?
-z80	38fe	JR C,0FABh
+z80	38fe	JR C,0FB3h
 z80	dd	?
-z80	3880	JR C,0F30h
+z80	3880	JR C,0F38h
 z80	dd39	ADD IX,SP
 z80	dd	?
 z80	3a1205	LD A,(0512h)
@@ -1576,11 +1580,11 @@ z80	0e80	LD C,80h
 z80	fd	?
 z80	0f	RRCA
 z80	fd	?
-z80	1012	DJNZ 1328h
+z80	1012	DJNZ 1330h
 z80	fd	?
-z80	10fe	DJNZ 1317h
+z80	10fe	DJNZ 131Fh
 z80	fd	?
-z80	1080	DJNZ 129Ch
+z80	1080	DJNZ 12A4h
 z80	fd	?
 z80	111205	LD DE,0512h
 z80	fd	?
@@ -1604,11 +1608,11 @@ z80	1680	LD D,80h
 z80	fd	?
 z80	17	RLA
 z80	fd	?
-z80	1812	JR 1350h
+z80	1812	JR 1358h
 z80	fd	?
-z80	18fe	JR 133Fh
+z80	18fe	JR 1347h
 z80	fd	?
-z80	1880	JR 12C4h
+z80	1880	JR 12CCh
 z80	fd19	ADD IY,DE
 z80	fd	?
 z80	1a	LD A,(DE)
@@ -1627,11 +1631,11 @@ z80	1e80	LD E,80h
 z80	fd	?
 z80	1f	RRA
 z80	fd	?
-z80	2012	JR NZ,136Eh
+z80	2012	JR NZ,1376h
 z80	fd	?
-z80	20fe	JR NZ,135Dh
+z80	20fe	JR NZ,1365h
 z80	fd	?
-z80	2080	JR NZ,12E2h
+z80	2080	JR NZ,12EAh
 z80	fd211205	LD IY,0512h
 z80	fd21fe80	LD IY,80FEh
 z80	fd2180c0	LD IY,0C080h
@@ -1647,11 +1651,11 @@ z80	fd2680	?
 z80	fd	?
 z80	27	DAA
 z80	fd	?
-z80	2812	JR Z,13A0h
+z80	2812	JR Z,13A8h
 z80	fd	?
-z80	28fe	JR Z,138Fh
+z80	28fe	JR Z,1397h
 z80	fd	?
-z80	2880	JR Z,1314h
+z80	2880	JR Z,131Ch
 z80	fd29	ADD IY,IY
 z80	fd2a1205	LD IY,(0512h)
 z80	fd2afe80	LD IY,(80FEh)
@@ -1665,11 +1669,11 @@ z80	fd2e80	?
 z80	fd	?
 z80	2f	CPL
 z80	fd	?
-z80	3012	JR NC,13C8h
+z80	3012	JR NC,13D0h
 z80	fd	?
-z80	30fe	JR NC,13B7h
+z80	30fe	JR NC,13BFh
 z80	fd	?
-z80	3080	JR NC,133Ch
+z80	3080	JR NC,1344h
 z80	fd	?
 z80	311205	LD SP,0512h
 z80	fd	?
@@ -1696,11 +1700,11 @@ z80	fd3680c0	LD (IY-80h),0C0h
 z80	fd	?
 z80	37	SCF
 z80	fd	?
-z80	3812	JR C,140Bh
+z80	3812	JR C,1413h
 z80	fd	?
-z80	38fe	JR C,13FAh
+z80	38fe	JR C,1402h
 z80	fd	?
-z80	3880	JR C,137Fh
+z80	3880	JR C,1387h
 z80	fd39	ADD IY,SP
 z80	fd	?
 z80	3a1205	LD A,(0512h)
@@ -4570,6 +4574,7 @@ z80x	edc7	?
 z80x	edc8	?
 z80x	edc9	?
 z80x	edca	?
+z80x	edcb	?
 z80x	edcc	?
 z80x	edcd	?
 z80x	edce	?
@@ -4587,6 +4592,7 @@ z80x	edd9	?
 z80x	edda	?
 z80x	eddb	?
 z80x	eddc	?
+z80x	eddd	?
 z80x	edde	?
 z80x	eddf	?
 z80x	ede0	?
@@ -4602,6 +4608,7 @@ z80x	ede9	?
 z80x	edea	?
 z80x	edeb	?
 z80x	edec	?
+z80x	eded	?
 z80x	edee	?
 z80x	edef	?
 z80x	edf0	?
@@ -4617,6 +4624,7 @@ z80x	edf9	?
 z80x	edfa	?
 z80x	edfb	?
 z80x	edfc	?
+z80x	edfd	?
 z80x	edfe	?
 z80x	edff	?
 z80x	dd	?
@@ -4663,11 +4671,11 @@ z80x	0e80	LD C,80h
 z80x	dd	?
 z80x	0f	RRCA
 z80x	dd	?
-z80x	1012	DJNZ 0ED9h
+z80x	1012	DJNZ 0EE1h
 z80x	dd	?
-z80x	10fe	DJNZ 0EC8h
+z80x	10fe	DJNZ 0ED0h
 z80x	dd	?
-z80x	1080	DJNZ 0E4Dh
+z80x	1080	DJNZ 0E55h
 z80x	dd	?
 z80x	111205	LD DE,0512h
 z80x	dd	?
@@ -4691,11 +4699,11 @@ z80x	1680	LD D,80h
 z80x	dd	?
 z80x	17	RLA
 z80x	dd	?
-z80x	1812	JR 0F01h
+z80x	1812	JR 0F09h
 z80x	dd	?
-z80x	18fe	JR 0EF0h
+z80x	18fe	JR 0EF8h
 z80x	dd	?
-z80x	1880	JR 0E75h
+z80x	1880	JR 0E7Dh
 z80x	dd19	ADD IX,DE
 z80x	dd	?
 z80x	1a	LD A,(DE)
@@ -4714,11 +4722,11 @@ z80x	1e80	LD E,80h
 z80x	dd	?
 z80x	1f	RRA
 z80x	dd	?
-z80x	2012	JR NZ,0F1Fh
+z80x	2012	JR NZ,0F27h
 z80x	dd	?
-z80x	20fe	JR NZ,0F0Eh
+z80x	20fe	JR NZ,0F16h
 z80x	dd	?
-z80x	2080	JR NZ,0E93h
+z80x	2080	JR NZ,0E9Bh
 z80x	dd211205	LD IX,0512h
 z80x	dd21fe80	LD IX,80FEh
 z80x	dd2180c0	LD IX,0C080h
@@ -4734,11 +4742,11 @@ z80x	dd2680	LD IXH,80h
 z80x	dd	?
 z80x	27	DAA
 z80x	dd	?
-z80x	2812	JR Z,0F51h
+z80x	2812	JR Z,0F59h
 z80x	dd	?
-z80x	28fe	JR Z,0F40h
+z80x	28fe	JR Z,0F48h
 z80x	dd	?
-z80x	2880	JR Z,0EC5h
+z80x	2880	JR Z,0ECDh
 z80x	dd29	ADD IX,IX
 z80x	dd2a1205	LD IX,(0512h)
 z80x	dd2afe80	LD IX,(80FEh)
@@ -4752,11 +4760,11 @@ z80x	dd2e80	LD IXL,80h
 z80x	dd	?
 z80x	2f	CPL
 z80x	dd	?
-z80x	3012	JR NC,0F79h
+z80x	3012	JR NC,0F81h
 z80x	dd	?
-z80x	30fe	JR NC,0F68h
+z80x	30fe	JR NC,0F70h
 z80x	dd	?
-z80x	3080	JR NC,0EEDh
+z80x	3080	JR NC,0EF5h
 z80x	dd	?
 z80x	311205	LD SP,0512h
 z80x	dd	?
@@ -4783,11 +4791,11 @@ z80x	dd3680c0	LD (IX-80h),0C0h
 z80x	dd	?
 z80x	37	SCF
 z80x	dd	?
-z80x	3812	JR C,0FBCh
+z80x	3812	JR C,0FC4h
 z80x	dd	?
-z80x	38fe	JR C,0FABh
+z80x	38fe	JR C,0FB3h
 z80x	dd	?
-z80x	3880	JR C,0F30h
+z80x	3880	JR C,0F38h
 z80x	dd39	ADD IX,SP
 z80x	dd	?
 z80x	3a1205	LD A,(0512h)
@@ -5318,11 +5326,11 @@ z80x	0e80	LD C,80h
 z80x	fd	?
 z80x	0f	RRCA
 z80x	fd	?
-z80x	1012	DJNZ 1328h
+z80x	1012	DJNZ 1330h
 z80x	fd	?
-z80x	10fe	DJNZ 1317h
+z80x	10fe	DJNZ 131Fh
 z80x	fd	?
-z80x	1080	DJNZ 129Ch
+z80x	1080	DJNZ 12A4h
 z80x	fd	?
 z80x	111205	LD DE,0512h
 z80x	fd	?
@@ -5346,11 +5354,11 @@ z80x	1680	LD D,80h
 z80x	fd	?
 z80x	17	RLA
 z80x	fd	?
-z80x	1812	JR 1350h
+z80x	1812	JR 1358h
 z80x	fd	?
-z80x	18fe	JR 133Fh
+z80x	18fe	JR 1347h
 z80x	fd	?
-z80x	1880	JR 12C4h
+z80x	1880	JR 12CCh
 z80x	fd19	ADD IY,DE
 z80x	fd	?
 z80x	1a	LD A,(DE)
@@ -5369,11 +5377,11 @@ z80x	1e80	LD E,80h
 z80x	fd	?
 z80x	1f	RRA
 z80x	fd	?
-z80x	2012	JR NZ,136Eh
+z80x	2012	JR NZ,1376h
 z80x	fd	?
-z80x	20fe	JR NZ,135Dh
+z80x	20fe	JR NZ,1365h
 z80x	fd	?
-z80x	2080	JR NZ,12E2h
+z80x	2080	JR NZ,12EAh
 z80x	fd211205	LD IY,0512h
 z80x	fd21fe80	LD IY,80FEh
 z80x	fd2180c0	LD IY,0C080h
@@ -5389,11 +5397,11 @@ z80x	fd2680	LD IYH,80h
 z80x	fd	?
 z80x	27	DAA
 z80x	fd	?
-z80x	2812	JR Z,13A0h
+z80x	2812	JR Z,13A8h
 z80x	fd	?
-z80x	28fe	JR Z,138Fh
+z80x	28fe	JR Z,1397h
 z80x	fd	?
-z80x	2880	JR Z,1314h
+z80x	2880	JR Z,131Ch
 z80x	fd29	ADD IY,IY
 z80x	fd2a1205	LD IY,(0512h)
 z80x	fd2afe80	LD IY,(80FEh)
@@ -5407,11 +5415,11 @@ z80x	fd2e80	LD IYL,80h
 z80x	fd	?
 z80x	2f	CPL
 z80x	fd	?
-z80x	3012	JR NC,13C8h
+z80x	3012	JR NC,13D0h
 z80x	fd	?
-z80x	30fe	JR NC,13B7h
+z80x	30fe	JR NC,13BFh
 z80x	fd	?
-z80x	3080	JR NC,133Ch
+z80x	3080	JR NC,1344h
 z80x	fd	?
 z80x	311205	LD SP,0512h
 z80x	fd	?
@@ -5438,11 +5446,11 @@ z80x	fd3680c0	LD (IY-80h),0C0h
 z80x	fd	?
 z80x	37	SCF
 z80x	fd	?
-z80x	3812	JR C,140Bh
+z80x	3812	JR C,1413h
 z80x	fd	?
-z80x	38fe	JR C,13FAh
+z80x	38fe	JR C,1402h
 z80x	fd	?
-z80x	3880	JR C,137Fh
+z80x	3880	JR C,1387h
 z80x	fd39	ADD IY,SP
 z80x	fd	?
 z80x	3a1205	LD A,(0512h)

@@ -390,6 +390,69 @@ fn a_pe_pointer_past_the_end_of_the_file_keeps_hiews_mz_window() {
     assert_unchanged(&mut app, &far);
 }
 
+/// The window of a DOS program shows each message about its header, or a mark
+/// that F1 has the rest.
+#[test]
+fn a_low_mz_window_says_that_help_has_more_messages() {
+    const POINTER: &str =
+        "Invalid newer-header pointer at 0x3C: no recognized signature at FO 0x100000.";
+    const ENTRY: &str = "DOS entry 1000:FFFF has no file-backed load-module byte.";
+    for (entry, messages) in [
+        (None, vec![POINTER]),
+        (Some(0x1000_ffff_u32), vec![ENTRY, POINTER]),
+    ] {
+        let mut image = vec![0; 512];
+        image[..2].copy_from_slice(b"MZ");
+        image[4] = 1;
+        image[8] = 4;
+        image[0x18] = 0x40;
+        image[0x3c..0x40].copy_from_slice(&0x10_0000_u32.to_le_bytes());
+        if let Some(entry) = entry {
+            image[0x14..0x18].copy_from_slice(&entry.to_le_bytes());
+        }
+        let whole = messages.join(" ");
+        let mut app = header(&image);
+        for (width, height) in [(80, 23), (80, 24), (80, 25), (80, 28), (100, 35)] {
+            let frame = screen(&mut app, width, height);
+            // The rows between the entry point and the decoder.
+            let rows: Vec<String> = frame
+                .lines()
+                .skip_while(|row| !row.contains("Entry point"))
+                .skip(1)
+                .take_while(|row| row.contains('║'))
+                .map(|row| {
+                    let inside = row.split('║').nth(1).unwrap();
+                    inside.trim().to_owned()
+                })
+                .collect();
+            let shown = rows.join(" ");
+            match shown.strip_suffix("… F1 Help") {
+                None if rows.is_empty() => {
+                    // The status row has the first message.
+                    let status = frame.lines().nth(usize::from(height) - 2).unwrap();
+                    assert!(status.contains(&messages[0][..50]), "{frame}");
+                    assert_eq!(height, 23, "{frame}");
+                }
+                None => assert_eq!(shown, whole, "{frame}"),
+                Some(part) => {
+                    assert!(height < 28 && whole.starts_with(part), "{frame}");
+                }
+            }
+        }
+        key(&mut app, KeyCode::F(1));
+        let mut help = String::new();
+        for _ in 0..40 {
+            help.push_str(&screen(&mut app, 100, 35));
+            key(&mut app, KeyCode::Down);
+        }
+        let words: Vec<&str> = help.split_whitespace().collect();
+        let help = words.join(" ");
+        for message in &messages {
+            assert!(help.contains(&message[..30]), "{message}: {help}");
+        }
+    }
+}
+
 #[test]
 fn a_pe_behind_a_valid_dos_stub_opens_hiews_stub_panel_on_oldhdr() {
     let mut fixture = pe32();

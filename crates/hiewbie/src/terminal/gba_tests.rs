@@ -242,18 +242,62 @@ fn the_rows_read_like_those_of_the_built_in_armv4t_decoder() {
         let built_in = rows(None);
         assert_eq!(ours.len(), built_in.len());
         for ((at, ours), (_, expected)) in ours.iter().zip(&built_in) {
-            // What the built-in rows write in another way than HIEW's own style:
-            // a space behind the minus of a register, 0x in the option of a
-            // coprocessor and the order of these fields.
-            let expected = expected
-                .replace(",- ", ",-")
-                .replace("{0x4}", "{4}")
-                .replace("CPSR_fs", "CPSR_sf");
-            assert_eq!(*ours, expected, "{decoder} {at:x}");
+            assert_eq!(ours, expected, "{decoder} {at:x}");
             compared += 1;
         }
     }
     assert!(compared > 1_450, "{compared}");
+}
+
+/// The keys too: two loads of one literal share one, and a target outside the
+/// cartridge has none.
+#[test]
+fn the_keys_are_those_of_the_built_in_armv4t_decoder() {
+    let mut image = image();
+    let code: [u32; 8] = [
+        0xe59f_0010, // ldr r0,[080000118]
+        0xe59f_100c, // ldr r1,[080000118]
+        0xe59f_200c, // ldr r2,[08000011C]
+        0xea00_0002, // b 08000011C
+        0xeaff_fffa, // b 080000100
+        0xea00_03fe, // b outside the file
+        0x0203_0405,
+        0xe12f_ff1e, // bx lr
+    ];
+    for (index, word) in code.into_iter().enumerate() {
+        image[0x100 + 4 * index..][..4].copy_from_slice(&word.to_le_bytes());
+    }
+    image.truncate(0x120);
+    let rows = |mode: DecodeMode, revision| -> Vec<String> {
+        let mut app = ui(&image);
+        for command in [
+            Command::SetDecodeMode(Some(mode)),
+            Command::SetArmRevision(revision),
+            Command::SetMode(ViewMode::Code),
+            Command::Goto(FileOffset::new(0x100)),
+        ] {
+            app.dispatch(command);
+        }
+        app.top = 0x100;
+        let shown = screen(&mut app, 140, 25);
+        shown
+            .lines()
+            .skip(1)
+            .take(6)
+            // The plugin has no loaded value and no key behind it.
+            .map(|row| row.split(" ;=").next().unwrap().trim_end().to_owned())
+            .map(|row| row.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect()
+    };
+    let mut built_in = rows(DecodeMode::Arm, Some(ArmRevision::V4T));
+    let plugin = rows("gba.arm".parse().unwrap(), None);
+    // The rows of a plugin have no dot in front of a place outside the file.
+    assert!(built_in[5].ends_with(" b .008001114"), "{built_in:#?}");
+    built_in[5] = built_in[5].replace(" b .", " b ");
+    assert_eq!(plugin, built_in);
+    for (row, key) in [(0, "--↓1"), (1, "--↓1"), (2, "--↓2")] {
+        assert!(plugin[row].ends_with(key), "{plugin:#?}");
+    }
 }
 
 #[test]
