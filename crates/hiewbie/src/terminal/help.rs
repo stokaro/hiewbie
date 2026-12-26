@@ -1403,6 +1403,7 @@ const CODE_MORE: &[Entry] = &[
 const VIEW_FALLBACKS: &[Entry] = &[
     key("Ctrl-., . in Help", "Start or stop macro recording"),
     key("Ctrl--, - in Help", "Open the nine macro slots"),
+    key("Alt-B", "Switch the sound of red windows"),
     key(
         "Ctrl-0 ... Ctrl-8",
         "Play a slot at the cursor; Ctrl-7 is Help on legacy VT",

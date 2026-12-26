@@ -1072,6 +1072,35 @@ def saved_edit_undo(binary: Path, directory: Path) -> None:
         raise SmokeFailure("a file with its first bytes still has a record")
 
 
+def alert_sound(binary: Path, directory: Path) -> None:
+    """Count the bells of red windows with the sound off, on and off again."""
+    directory.mkdir(parents=True)
+    path = directory / "program.bin"
+    path.write_bytes(b"ABCD")
+    alert = "The file has no such name"
+    with PtySession(binary, path, "ring for a red window", editor_options=("--mode=hex",)) as session:
+        def bells(label: str) -> int:
+            before = session.output.count(b"\a")
+            press(session, F5 + b"zz\r", label, alert)
+            press(session, b"\x1b", "Close the window", "zz")
+            press(session, b"\x1b", "Leave the field", "41 42 43 44")
+            return session.output.count(b"\a") - before
+
+        for label, keys, expected in (
+            ("A wrong name without the sound", b"", 0),
+            ("The same with the sound", b"\x1bb", 1),
+            ("The same with the sound off again", b"\x1bb", 0),
+        ):
+            if keys:
+                press(session, keys, "Switch the sound", "Sound on" if expected else "Sound off")
+            found = bells(label)
+            if found != expected:
+                raise SmokeFailure(f"{label}: expected {expected} bells, found {found}")
+        session.send(F10, "Exit", expect_exit=True)
+        session.expect_file(b"ABCD")
+        session.finish()
+
+
 ARCHIVE_MENU = "Open the archive itself"
 
 
@@ -13478,6 +13507,7 @@ def native_text_hex_qualification(binary: Path, directory: Path) -> None:
         file_picker_continuation,
         file_picker_changed_entry,
         saved_edit_undo,
+        alert_sound,
         archive_members,
         archive_password,
         file_lifecycle,
@@ -13985,6 +14015,7 @@ def main() -> int:
             file_picker_changed_entry(binary, root / "files-changed-entry")
             print("PASS: Files retains the active document after a missing path and opens a replacement on retry")
             saved_edit_undo(binary, root / "saved-edit-undo")
+            alert_sound(binary, root / "alert-sound")
             archive_members(binary, root / "archive-members")
             archive_password(binary, root / "archive-password")
             print("PASS: archive members open from Files, nested and encrypted, and an edit is saved as a new file")

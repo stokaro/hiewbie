@@ -584,6 +584,8 @@ pub enum ViewControl {
     Macros,
     /// List the slots, banks and vectors of an extension's address map.
     AddressMap,
+    /// Switch the sound that goes with a red window.
+    AlertSound,
 }
 
 /// View-mode actions for documents retained by a frontend session.

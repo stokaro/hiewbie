@@ -1065,6 +1065,9 @@ command_catalog! {
     Command::CycleMode => "view.cycle-mode", "Switch to the next view", ["text", "hex", "code", "disassembly"],
         "Cycle through Text, Hex, and Code views", Editor,
         [] => Command::CycleMode;
+    Command::ViewControl(ViewControl::AlertSound) => "view.toggle-alert-sound", "Switch the sound of alerts", ["bell", "beep", "mute", "silence"],
+        "Switch the sound that goes with a red window", Frontend,
+        [] => Command::ViewControl(ViewControl::AlertSound);
     Command::ViewControl(ViewControl::Help) => "view.help", "Help and shortcuts", ["keys", "manual"],
         "Open contextual Help", Frontend,
         [] => Command::ViewControl(ViewControl::Help);

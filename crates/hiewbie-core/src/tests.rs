@@ -1140,6 +1140,7 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::TextTabs),
         Command::ViewControl(ViewControl::TextRuler),
         Command::ViewControl(ViewControl::TextScreenRuler),
+        Command::ViewControl(ViewControl::AlertSound),
         Command::ViewControl(ViewControl::HexRowWidth),
         Command::ViewControl(ViewControl::AlignHexRow),
         Command::ViewControl(ViewControl::ShiftBlockBack),

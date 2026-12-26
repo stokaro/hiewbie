@@ -139,6 +139,19 @@ fn a_panic_with_an_active_caret_restores_every_acquired_mode() {
 }
 
 #[test]
+fn a_ring_is_one_bell_and_changes_no_mode() {
+    let mut guard = TerminalGuard::enter_with(false, record, || false).unwrap();
+    ACTIONS.with_borrow_mut(Vec::clear);
+    guard.ring().unwrap();
+    assert_actions([(Mode::Bell, true)]);
+    ACTIONS.with_borrow_mut(Vec::clear);
+    drop(guard);
+    ACTIONS.with_borrow(|actions| {
+        assert!(!actions.iter().any(|&(mode, _)| mode == Mode::Bell));
+    });
+}
+
+#[test]
 fn the_caret_takes_the_shape_of_each_mode_once() {
     use crate::settings::cursor::KeepCursor;
 

@@ -198,4 +198,5 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `view.help` | F1 | help |
 | `view.open-display-base` | Ctrl+F5 | display-base |
 | `view.quit` | F10 | Close the browser tab to leave this session. |
+| `view.toggle-alert-sound` | — | The browser editor makes no sounds. |
 | `view.toggle-hex-width` | — | The browser fits its Hex rows to the page. |

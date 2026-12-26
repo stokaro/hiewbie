@@ -94,6 +94,7 @@ mod windows_cursor;
 #[cfg(all(test, windows))]
 mod windows_session_tests;
 
+mod alert_sound;
 mod clipboard;
 mod command_index;
 mod field;
@@ -467,6 +468,7 @@ fn run_session(
     };
     ui.editor.set_jump_table(settings.jump_table);
     ui.control_digits_differ = guard.distinguishes_control_digits();
+    ui.alert_sound = alert_sound::AlertSound::new(settings.profile.alert_sound);
     ui.apply_decode_profile(&settings.profile);
     ui.theme = settings.profile.theme;
     ui.profile_layout = settings.profile.layout;
@@ -864,6 +866,10 @@ fn run_session(
         } else {
             let completed = guard.draw(&mut terminal, |frame| ui.render(frame))?;
             held_key.sent = Instant::now();
+            // A skipped frame is not on the screen, so it does not ring.
+            if ui.alert_sound.rings(completed.buffer) {
+                guard.ring()?;
+            }
             completed.buffer
         };
         if unsent.is_none() && !input_caret {
@@ -1123,7 +1129,8 @@ fn run_session(
                     | UiAction::ExitKeepTimestamp
                     | UiAction::NavigateFile(FileNavigation::Close)
             ) {
-                if let Some(origin) = file_search_return.take() {
+                if let Some(mut origin) = file_search_return.take() {
+                    origin.alert_sound = ui.alert_sound;
                     ui = origin;
                 }
                 continue 'draw;
@@ -1198,6 +1205,7 @@ fn run_session(
                         result.theme = ui.theme;
                         result.code_colors = ui.code_colors;
                         result.control_digits_differ = ui.control_digits_differ;
+                        result.alert_sound = ui.alert_sound;
                         result.dispatch(Command::SetMode(ViewMode::Hex));
                         result.dispatch(Command::Goto(offset));
                         result.notice("Search result is read-only. Esc returns to the results.");
@@ -2563,6 +2571,7 @@ struct Ui<S: ByteSource> {
     macros: macro_slots::MacroSlots,
     /// The terminal tells Ctrl+7 apart from Ctrl+/, so Ctrl+7 plays slot 7.
     control_digits_differ: bool,
+    alert_sound: alert_sound::AlertSound,
     macro_replay: Option<macros::Replay>,
     startup_macro_error: Option<String>,
     pointed_low_nibble: bool,
@@ -2739,6 +2748,7 @@ impl<S: ByteSource> Ui<S> {
             pending_nibble: None,
             macros: macro_slots::MacroSlots::default(),
             control_digits_differ: false,
+            alert_sound: alert_sound::AlertSound::default(),
             macro_replay: None,
             startup_macro_error: None,
             pointed_low_nibble: false,
@@ -3673,6 +3683,13 @@ impl<S: ByteSource> Ui<S> {
             return self.dispatch(Command::ExportScreen);
         }
         self.show_hex_message = false;
+        if matches!(
+            (key.code, key.modifiers),
+            (KeyCode::Char('b' | 'B'), KeyModifiers::ALT)
+        ) && self.dialog.is_none()
+        {
+            return self.dispatch(Command::ViewControl(ViewControl::AlertSound));
+        }
         self.capture_navigation_viewport();
         if self.editor.is_searching() {
             if key.code == KeyCode::Esc || is_control_char(key, 'c') {

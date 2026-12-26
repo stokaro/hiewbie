@@ -756,6 +756,10 @@ impl<S: ByteSource> Ui<S> {
             }
             RecordMacro => self.toggle_recording(),
             AddressMap => self.open_address_map(),
+            AlertSound => {
+                let on = self.alert_sound.switch();
+                self.notice(if on { "Sound on" } else { "Sound off" });
+            }
             Macros => self.open_macro_list(),
             ViewControl::ReplaceCurrent => self.open_replace_prompt(),
             ViewControl::SearchFiles => {

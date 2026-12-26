@@ -183,6 +183,35 @@ fn migrated(root: &Path, args: &[&str]) -> (serde_json::Value, String) {
 }
 
 #[test]
+fn the_alert_sound_is_off_until_the_profile_or_the_launch_turns_it_on() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let write = "--write-config=out.json";
+    let sound = |arguments: &[&str]| migrated(root, arguments).0["alert_sound"].clone();
+    assert_eq!(sound(&["--profile=classic", write]), false);
+    assert_eq!(sound(&["--profile=hiew-8.63", write]), false);
+    // `Beep` of a HIEW INI file was never applied, so it stays a notice.
+    std::fs::write(root.join("beep.ini"), b"[HiewIni 5.03]\nBeep=On\n").unwrap();
+    let (imported, notices) = migrated(root, &["/INI=beep.ini", write]);
+    assert_eq!(imported["alert_sound"], false);
+    assert!(
+        notices
+            .lines()
+            .any(|line| line.contains("not applied") && line.contains("Beep")),
+        "{notices}"
+    );
+    assert_eq!(
+        sound(&["/INI=beep.ini", "--alert-sound", "on", write]),
+        true
+    );
+    assert_eq!(sound(&["--config=out.json", write]), true);
+    assert_eq!(
+        sound(&["--config=out.json", "--alert-sound=off", write]),
+        false
+    );
+}
+
+#[test]
 fn mixed_ini_keys_need_an_explicit_mode_and_preserve_profile_precedence() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -339,6 +368,8 @@ fn later_keys_reject_invalid_or_duplicate_active_values_without_disclosing_them(
         &["--hex-line-width=65"],
         &["--hex-line-width=wide"],
         &["--save-edit-undo=1"],
+        &["--alert-sound=yes"],
+        &["--alert-sound=on", "--alert-sound=off"],
         &["--save-edit-undo=on", "--save-edit-undo=on"],
         &["--hex-line-width=16", "--hex-line-width=24"],
         &["--later-keys=yes"],
@@ -416,6 +447,7 @@ fn malformed_native_tab_sizes_and_attributes_do_not_replace_a_valid_config() {
         serde_json::json!({"layout":{"hex_line_width":"16"}}),
         serde_json::json!({"later_keys":1}),
         serde_json::json!({"save_edit_undo":"on"}),
+        serde_json::json!({"alert_sound":"on"}),
         serde_json::json!({"code_colors":{"comment":-1}}),
         serde_json::json!({"code_colors":{"comment":256}}),
     ] {

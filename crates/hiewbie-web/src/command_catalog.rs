@@ -118,6 +118,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "text.choose-table"
         | "text.choose-encoding"
         | "text.toggle-tabs" => TextOptions,
+        "view.toggle-alert-sound" => Unsupported("The browser editor makes no sounds."),
         "text.show-ruler" | "text.show-screen-ruler" => {
             Unsupported("The browser has no Text column ruler.")
         }

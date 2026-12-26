@@ -1953,6 +1953,20 @@ keys, and F1 or Ctrl+G lists all keys. A window names a key only where it does
 something unusual, such as `'Enter' = preview`.
 [WIN-01 to WIN-03](ux-deviations.md#win-01) compare this with HIEW 8.63.
 
+### Sound of alerts
+
+Hiewbie is silent when it starts. Alt+B in Hex, Text or Decode switches the sound,
+and the row above the footer says `Sound on` or `Sound off`. While the sound is on, the
+bell of the terminal rings once when a red window opens, such as the answer to a wrong
+address in F5. A gray or green window does not ring, and the text of the red window is the
+same with the sound off. The choice stays when another file opens and ends with the
+session. The setting [`alert_sound`](settings.md) or `--alert-sound on` starts with the
+sound on.
+
+F1, `/`, `mute` finds the same command where the terminal does not send Alt+B. The
+terminal decides what its bell does: it can make a sound, flash or do nothing. The
+browser editor has no sound.
+
 ### Terminal focus
 
 F4 opens the mode chooser. Up and Down move the highlight and Enter selects.

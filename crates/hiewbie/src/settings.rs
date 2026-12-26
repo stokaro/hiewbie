@@ -38,6 +38,7 @@ pub(crate) struct Options {
     pub(crate) hex_line_width: Option<HexLineWidth>,
     pub(crate) later_keys: Option<bool>,
     pub(crate) save_edit_undo: Option<bool>,
+    pub(crate) alert_sound: Option<bool>,
     pub(crate) config: Option<PathBuf>,
     pub(crate) state: Option<PathBuf>,
     pub(crate) profile: Option<String>,
@@ -524,6 +525,9 @@ pub(crate) struct Profile {
     /// Keep the bytes that saved edits replaced, for F3 in a later visit
     /// (SAV-02).
     pub(crate) save_edit_undo: bool,
+    /// Ring the bell of the terminal when a red window opens. Alt+B switches it
+    /// for the session.
+    pub(crate) alert_sound: bool,
     /// The initial Alt+F11 Naked state: Decode shows encoded ARM PC-relative
     /// operands and no PE import names.
     pub(crate) naked_operands: bool,
@@ -558,6 +562,7 @@ impl Default for Profile {
             archives: Archives::Ask,
             restore_mtime: true,
             save_edit_undo: false,
+            alert_sound: false,
             naked_operands: false,
             code_colors: CodeColors::default(),
             later_keys: false,
@@ -957,6 +962,9 @@ fn resolve(
     }
     if let Some(keep) = options.save_edit_undo {
         settings.profile.save_edit_undo = keep;
+    }
+    if let Some(sound) = options.alert_sound {
+        settings.profile.alert_sound = sound;
     }
     if let Some(size) = options.tab_size {
         settings.profile.text.tab_size = size;

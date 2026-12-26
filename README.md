@@ -178,6 +178,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | View | F3 / Ctrl+E | Begin a pending overwrite transaction |
 | View / edit | Alt+S | Save Copy As: write the file with its pending changes to a new path |
 | Editor | Alt+P / Ctrl+P | Export the visible body in HIEW format. F2 in the prompt selects the full UTF-8 frame |
+| Editor | Alt+B | Switch the sound of red windows. It is off at the start |
 | View | F5 / Ctrl+G | Goto a hex, decimal `t`, or relative file offset. Use a dot for a mapped VA or PE RVA, and two dots for a current-section offset |
 | Hex / Decode view | Alt+F1 | Toggle virtual addresses and file offsets |
 | View | `$` | Copy the displayed address, in Code the address of the current instruction |

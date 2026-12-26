@@ -45,7 +45,7 @@ hiewbie --config ./settings.json input.bin
    the named profile.
 4. `--theme`, `--wide-layout`, `--hiew-layout`, `--bar`, `--kbd-flush`,
    `--tab-size`, `--code-comment-color`, `--hex-line-width`, `--later-keys`,
-   `--save-edit-undo`, `--naked-operands`, `--mode`, and the
+   `--save-edit-undo`, `--alert-sound`, `--naked-operands`, `--mode`, and the
    documented legacy startup options apply to the current launch. An
    explicit mode or position takes precedence over a previously saved
    document position. Without an explicit mode or position, a valid saved
@@ -298,6 +298,10 @@ retains the warning, and headless HEM output includes it in `notes`.
 - `save_edit_undo` is a boolean and defaults to false. True keeps the bytes that
   F9 replaces, for [F3 in a later edit](commands.md#undo-of-saved-edits). See
   [where they are](#saveeditundo). `--save-edit-undo on` or `off` applies to one
+  launch.
+- `alert_sound` is a boolean and defaults to false. True rings the bell of the
+  terminal when a [red window](commands.md#sound-of-alerts) opens. `Alt+B`
+  switches it for the session, and `--alert-sound on` or `off` applies to one
   launch.
 - `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional
   `code_colors` sets the DOS-byte values `number`, `memory`, and `name`.

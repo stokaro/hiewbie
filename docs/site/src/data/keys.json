@@ -9671,6 +9671,24 @@
    ]
   },
   {
+   "id": "editor-switch-the-sound-of-red",
+   "where": [
+    {
+     "text": "Editor"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+B"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Switch the sound of red windows. It is off at the start"
+    }
+   ]
+  },
+  {
    "id": "view-goto-a-hex-decimal-t",
    "where": [
     {

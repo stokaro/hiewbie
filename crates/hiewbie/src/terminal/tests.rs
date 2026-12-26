@@ -25,6 +25,8 @@ mod pe_navigation;
 
 #[path = "address_presentation_tests.rs"]
 mod address_presentation;
+#[path = "alert_sound_tests.rs"]
+mod alert_sound;
 #[path = "annotation_view_tests.rs"]
 mod annotation_views;
 #[path = "arm_version_tests.rs"]

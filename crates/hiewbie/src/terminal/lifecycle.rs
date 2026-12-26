@@ -12,7 +12,7 @@ use ratatui::crossterm::{
         DisableBracketedPaste, DisableFocusChange, EnableBracketedPaste, EnableFocusChange, Event,
     },
     execute,
-    style::ResetColor,
+    style::{Print, ResetColor},
     terminal::{EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode},
 };
 #[cfg(unix)]
@@ -66,6 +66,7 @@ enum Mode {
     Private(u16),
     Colors,
     CaretShape(SetCursorStyle),
+    Bell,
 }
 
 impl Mode {
@@ -106,6 +107,7 @@ impl Mode {
             (Self::FocusEvents, false) => execute!(io::stdout(), DisableFocusChange),
             (Self::Colors, _) => execute!(io::stdout(), ResetColor),
             (Self::CaretShape(style), _) => execute!(io::stdout(), style),
+            (Self::Bell, _) => execute!(io::stdout(), Print('\x07')),
         }
     }
 }
@@ -650,6 +652,11 @@ impl TerminalGuard {
 
     pub(super) fn set_cursor(&mut self, cursor: Cursor) {
         self.cursor = cursor;
+    }
+
+    /// Sound the bell of the terminal.
+    pub(super) fn ring(&mut self) -> io::Result<()> {
+        (self.apply)(Mode::Bell, true)
     }
 
     /// Give a visible caret the shape of its mode. `None` gives a hidden one

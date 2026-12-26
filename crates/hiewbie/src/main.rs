@@ -156,6 +156,7 @@ Options:
       --hex-line-width N  Start Hex with fixed rows of 1..64 bytes where they fit
       --later-keys MODE  on uses the Hex and ruler keys of HIEW 8.79 to 8.89
       --save-edit-undo MODE  on keeps the bytes that F9 replaces for F3 in edit
+      --alert-sound MODE  on rings the bell when a red window opens (Alt+B)
       --bar MODE      left, right, or percent: where the file position is shown
       --kbd-flush MODE  on discards queued keypresses, off preserves typeahead
       --naked-operands MODE  on starts Decode with Alt+F11 Naked operands
@@ -809,6 +810,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                     | "--hex-line-width"
                     | "--later-keys"
                     | "--save-edit-undo"
+                    | "--alert-sound"
                     | "--code-comment-color"),
                 ) => {
                     let value = args
@@ -885,6 +887,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         | "--hex-line-width"
                         | "--later-keys"
                         | "--save-edit-undo"
+                        | "--alert-sound"
                         | "--code-comment-color"
                         | "--state"
                         | "--write-config"
@@ -1605,6 +1608,15 @@ fn set_preference(
                 "on" => true,
                 "off" => false,
                 _ => return Err("--save-edit-undo requires on or off".into()),
+            },
+            flag,
+        ),
+        "--alert-sound" => set_once(
+            &mut options.alert_sound,
+            match utf8()? {
+                "on" => true,
+                "off" => false,
+                _ => return Err("--alert-sound requires on or off".into()),
             },
             flag,
         ),

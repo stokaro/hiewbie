@@ -67,13 +67,16 @@ the results of an extension. The regression is
 
 ### WIN-04
 
-**Pending** for [#1614](https://github.com/stokaro/hiewbie/issues/1614). HIEW 8.63 shows
+**Approved by the owner on 2026-12-27** for [#1614](https://github.com/stokaro/hiewbie/issues/1614). HIEW 8.63 shows
 an error in a red window with a short text. Hiewbie has messages with a path or with
 the reason of the system, and shows them on the last row of the view. A message that is
 longer than the row takes as many rows from the bottom as it needs, so that the reason
 at its end is visible. A message that fits keeps its one row. In Hex the row of the
 edited byte stays visible, and the message is above it. The regression is
 [`a_long_message_shows_its_whole_text_and_keeps_the_edited_row`](../crates/hiewbie/src/terminal/tests.rs).
+
+The owner added a limit of a third of the screen, and a window for a longer message.
+[#1632](https://github.com/stokaro/hiewbie/issues/1632) does it.
 
 ## H20 x86 assembly
 
@@ -120,16 +123,19 @@ question off. It is off in the `hiew-8.63` profile. The regression is
 
 ### H20-04
 
-**Pending** for [#1307](https://github.com/stokaro/hiewbie/issues/1307). A
+**Declined by the owner on 2026-12-27** for [#1307](https://github.com/stokaro/hiewbie/issues/1307). A
 16-byte raw file ends with the two-byte `7405`. In Decode edit, choose the
 four-byte encoding of the same `jz` and press F9. HIEW 8.63 writes all four
 bytes, and the file has 18 bytes after that. Hiewbie refuses the instruction
 with `The instruction needs 4 bytes. The file ends after 2.` and keeps the
 length of the file. Everywhere else both editors only overwrite.
 
+The owner chose the behavior of HIEW 8.63. [#1629](https://github.com/stokaro/hiewbie/issues/1629) lets the file grow by the missing
+bytes.
+
 ### H20-05
 
-**Pending** for [#1320](https://github.com/stokaro/hiewbie/issues/1320). A PE32
+**Approved by the owner on 2026-12-27** for [#1320](https://github.com/stokaro/hiewbie/issues/1320). A PE32
 file has its code at file offset 200h and address 401000h. In Decode edit, enter
 `mov eax,[230]`. HIEW 8.63 writes `A1 30 02 00 00`, the address 230h, and
 shows it as `[000000230]`. Its rows show the stored address of a 32-bit operand
@@ -146,6 +152,9 @@ Hiewbie keeps 401040h as the address. For `mov eax,[140001040]` HIEW writes
 first, which reads the same address, and the form of HIEW after it. The
 regressions are in
 [`assembly_number_tests.rs`](../crates/hiewbie-core/src/command/assembly_number_tests.rs).
+
+The owner chose that a number means what the view shows, in 32-bit and 64-bit images, and
+that an address has a dot beside file offsets. [#1630](https://github.com/stokaro/hiewbie/issues/1630) does the rest of it.
 
 ### H20-06
 
@@ -764,7 +773,7 @@ the typed value, so it can be corrected, and Esc leaves it. The regressions are
 
 ### H01-07
 
-**Pending** for [#260](https://github.com/stokaro/hiewbie/issues/260). Press F1, `/` and
+**Approved by the owner on 2026-12-27** for [#260](https://github.com/stokaro/hiewbie/issues/260). Press F1, `/` and
 type `export block`. HIEW 8.63 has no list of commands: its F1 window shows the keys of
 the current view only. Hiewbie has had this window since
 [#171](https://github.com/stokaro/hiewbie/pull/171), and it found parts of the command IDs
@@ -776,6 +785,21 @@ shows an example. The windows and keys of HIEW do not change.
 checks the window at 80×25, and
 [`a_task_finds_its_command_first`](../crates/hiewbie-core/src/command/task_search.rs)
 the answers to 29 tasks.
+
+The owner added that other words for the same task must find the command.
+[#1633](https://github.com/stokaro/hiewbie/issues/1633) does it.
+
+### H01-08
+
+**Approved by the owner on 2026-12-27** for [#653](https://github.com/stokaro/hiewbie/issues/653). HIEW 8.67
+[added Alt+B](https://eugenys.blogspot.com/2019/02/867.html) to switch its beeper. The
+announcement does not say which events beep, whether the sound is on at the start or
+whether HIEW keeps the choice. HIEW 8.63 has no such key. Hiewbie starts silent, Alt+B
+switches the sound for the session, and the row above the footer says `Sound on` or
+`Sound off`. While the sound is on, the bell of the terminal rings once when a red window
+opens. The profile field [`alert_sound`](settings.md) keeps the choice. The `Beep` key of
+a HIEW 8.63 INI file is still reported and not applied. The regressions are in the
+[sound tests](../crates/hiewbie/src/terminal/alert_sound_tests.rs).
 
 ## FK function-key sweep
 
@@ -1500,7 +1524,7 @@ the field. Enter writes the file without a message. HIEW proposes
 
 ### SAV-02
 
-**Pending** for [#1544](https://github.com/stokaro/hiewbie/issues/1544). In Hex,
+**Declined by the owner on 2026-12-27** for [#1544](https://github.com/stokaro/hiewbie/issues/1544). In Hex,
 press F3, type `58`, press F9, and open the file again. Press F3 twice. In HIEW
 8.63 the second F3 leaves `58`, because an edit ends with F9. Hiewbie does the same
 by default. With `save_edit_undo` or `--save-edit-undo on` it gives the byte its value
@@ -1508,7 +1532,7 @@ from before the save, as a pending change, and F9 writes it. No key, window or
 label changes. HIEW 8.73 has a setting for this, `SaveEditUndo`, and its author says
 only that it saves changed bytes.
 
-These rules need a decision:
+The program has these rules now:
 
 - The old bytes are in a private folder of the user, not beside the edited file.
 - They count only while the file has the length and the changed bytes of the last
@@ -1519,6 +1543,9 @@ The regressions are
 [`f3_takes_back_the_edits_of_an_earlier_visit`](../crates/hiewbie/src/terminal/saved_undo_tests.rs)
 and
 [`a_file_that_another_program_changed_has_no_originals`](../crates/hiewbie/src/file/recovery/originals_tests.rs).
+
+The owner keeps the setting and chose another step: back by one saved edit of the byte,
+through the draft, with the first value as a command of its own. [#1636](https://github.com/stokaro/hiewbie/issues/1636) does it.
 
 ### BLK-01
 
@@ -2626,9 +2653,9 @@ rule.
 
 ## DEC-32
 
-**Pending** for [#1542](https://github.com/stokaro/hiewbie/issues/1542). The owner
-asked on 2026-12-25 for a way to the full text of a shortened row and has not
-approved the form of the window yet. HIEW 8.63 cuts a long row at the right edge.
+**Approved by the owner on 2026-12-27** for
+[#1542](https://github.com/stokaro/hiewbie/issues/1542). The owner asked on 2026-12-25
+for a way to the full text of a shortened row. HIEW 8.63 cuts a long row at the right edge.
 In Decode, Ctrl+F8 `Row` or Space opens a window with the parts of the current row:
 `Address`, `Offset`, `Bytes`, `Name`, `Code`, `CPU` and `Comment`. A part that the row
 does not have is left out, and a long part continues on the next line. The arrow keys
@@ -2640,7 +2667,7 @@ checks it at 80×25.
 
 ## DEC-33
 
-**Pending** for [#1530](https://github.com/stokaro/hiewbie/issues/1530). Open code of a
+**Approved by the owner on 2026-12-27** for [#1530](https://github.com/stokaro/hiewbie/issues/1530). Open code of a
 plugin whose instructions are aligned, such as `msp430`, `riscv` or `sparc`, and press
 Ctrl+End. HIEW 8.63 has no decoders of plugins. In ARM and Thumb code it puts the last
 byte of the file in a row of its own with whole words above it, and hiewbie does the same
@@ -2652,9 +2679,11 @@ it. Decoders with bundles, records or addresses of several bytes keep their own 
 [`the_last_page_of_aligned_plugin_code_has_the_rows_of_a_walk_from_the_start`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+The owner chose the same form for every architecture, ARM included. [#1639](https://github.com/stokaro/hiewbie/issues/1639) does it.
+
 ## DEC-34
 
-**Pending** for [#1583](https://github.com/stokaro/hiewbie/issues/1583). Open an x86
+**Approved by the owner on 2026-12-27** for [#1583](https://github.com/stokaro/hiewbie/issues/1583). Open an x86
 Mach-O file with symbols in Code. HIEW 8.63 shows the symbols as names
 ([observation](reference/hiew-8.63.md#names-comments-and-keys-in-decode)), and hiewbie
 shows them by its rules for PE exports ([DEC-17](#dec-17)):
@@ -2680,7 +2709,7 @@ check the rows.
 
 ## DEC-35
 
-**Pending** for [#1424](https://github.com/stokaro/hiewbie/issues/1424). Show file offsets
+**Approved by the owner on 2026-12-27** for [#1424](https://github.com/stokaro/hiewbie/issues/1424). Show file offsets
 in Code, for example with Alt+F1, and move to a branch into memory that the file does not
 store. When the file has no bytes at the destination, as
 at the entry of a packed program, HIEW 8.63 shows the file offset of the next
@@ -2691,9 +2720,12 @@ other bytes. Hiewbie shows the whole virtual address with a dot, such as
 [`a_branch_without_file_bytes_keeps_its_whole_address_and_a_mark`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
 checks it.
 
+The owner made the dot a general rule for addresses, in display and in input.
+[#1630](https://github.com/stokaro/hiewbie/issues/1630) does the rest of it.
+
 ## DEC-36
 
-**Pending** for [#1512](https://github.com/stokaro/hiewbie/issues/1512). Show file offsets
+**Approved by the owner on 2026-12-27** for [#1512](https://github.com/stokaro/hiewbie/issues/1512). Show file offsets
 in Code of a plugin whose architecture has addresses of less than 32 bits, such as
 `mos6502`. HIEW 8.63 has no decoders of plugins. For its own decoders hiewbie shows the
 file offset of the data of an operand ([DEC-17](#dec-17)). The operands of such a plugin
@@ -2702,7 +2734,7 @@ do ([DEC-04](#dec-04)).
 
 ## DEC-37
 
-**Pending** for [#1601](https://github.com/stokaro/hiewbie/issues/1601). Open a raw file of
+**Approved by the owner on 2026-12-27** for [#1601](https://github.com/stokaro/hiewbie/issues/1601). Open a raw file of
 more than 64 KiB with the 16-bit decoder, go to a near branch whose 16-bit displacement
 wraps, such as `E8 00 10` at 1F005h, and press F3. The view of HIEW 8.63 shows
 `call 000010008`, and its Edit shows `call 000020008`
@@ -2714,7 +2746,7 @@ checks the destinations.
 
 ## DEC-38
 
-**Pending** for [#984](https://github.com/stokaro/hiewbie/issues/984) and
+**Approved by the owner on 2026-12-27** for [#984](https://github.com/stokaro/hiewbie/issues/984) and
 [#988](https://github.com/stokaro/hiewbie/issues/988). Load the
 [`chip8`](../plugins/chip8/README.md) or the [`cosmac`](../plugins/cosmac/README.md)
 plugin, open a program, press Ctrl+A in Hex, move to the decoder, select the dialect or
@@ -2730,7 +2762,7 @@ checks both at 80×25 and 100×35.
 
 ## DEC-39
 
-**Pending** for [#987](https://github.com/stokaro/hiewbie/issues/987) and
+**Approved by the owner on 2026-12-27** for [#987](https://github.com/stokaro/hiewbie/issues/987) and
 [#980](https://github.com/stokaro/hiewbie/issues/980). Load the
 [`tms9900`](../plugins/tms9900/README.md) or the [`m6809`](../plugins/m6809/README.md)
 plugin, open a ROM, press Ctrl+A in Hex, move to the decoder, select the processor with
@@ -4444,13 +4476,16 @@ objects](../crates/hiewbie/src/terminal/coff_object_tests.rs).
 
 ### HDR-34
 
-**Pending** for [#1473](https://github.com/stokaro/hiewbie/issues/1473). Open an
+**Approved by the owner on 2026-12-27** for [#1473](https://github.com/stokaro/hiewbie/issues/1473). Open an
 object file with the section `.text$ordinary` and press F8 and F6. The column of a
 section name has eight cells, as in HIEW 8.63. There each byte of a PE name takes one
 cell, so a name always fits. In hiewbie a name can need more cells: a long name of an
 object file, a character with two cells, or a byte that is written as `\x80`
 ([DEC-17](#dec-17)). Such a name ends in `►`, for example `.text$o►`. Regression:
 [`wide_and_long_names_keep_the_columns_of_the_tables`](../crates/hiewbie/src/terminal/file_text_tests.rs).
+
+The owner added that the status row shows the full name of the selected section.
+[#1638](https://github.com/stokaro/hiewbie/issues/1638) does it.
 
 ## x86 Decode against the Intel SDM
 
@@ -4726,10 +4761,10 @@ place. The regressions are `dos_stub_list_matches_hiew_cells_at_80x25_and_100x35
 
 ### H21-21
 
-**Pending.** F8 F10 opens HIEW's table of data directories with the same
-frame, rows, colors and keys: F3 Edit, F5 RVA and F7 Clear
+**Approved by the owner on 2026-12-27.** F8 F10 opens HIEW's table of data directories
+with the same frame, rows, colors and keys: F3 Edit, F5 RVA and F7 Clear
 ([#1311](https://github.com/stokaro/hiewbie/issues/1311)). The list that F3
-opens has HIEW's two rows, `RVA` and `Size`. Three things differ:
+opens has HIEW's two rows, `RVA` and `Size`. Two things differ:
 
 - In HIEW, F9 in that list and F7 in the table write to the file at once.
   Hiewbie puts the change into the edit, as [H21-12](#h21-12) approved for the
@@ -4737,10 +4772,15 @@ opens has HIEW's two rows, `RVA` and `Size`. Three things differ:
   `Import directory staged | Close the header, then F9 saves`.
 - F2 Info opens a window with the place of the row, its target and what the
   parser found there. HIEW has no key in this slot.
-- An optional header with room for more than 16 directories shows the later
-  rows as `#16` and up. HIEW shows the first 16.
 
 The regressions are the
+[directory tests](../crates/hiewbie/src/terminal/pe_directories_tests.rs).
+
+### H21-22
+
+**Pending** for [#1311](https://github.com/stokaro/hiewbie/issues/1311). An optional
+header can have room for more than 16 data directories. In F8 F10 HIEW 8.63 shows the
+first 16. Hiewbie shows the later rows too, as `#16` and up. The regressions are in the
 [directory tests](../crates/hiewbie/src/terminal/pe_directories_tests.rs).
 
 ## RAW-01
@@ -4878,7 +4918,7 @@ of F1. See the [command guide](commands.md#recovering-unsaved-edits), the
 
 ### H05-05
 
-**Pending** for [#1308](https://github.com/stokaro/hiewbie/issues/1308) and
+**Approved by the owner on 2026-12-27** for [#1308](https://github.com/stokaro/hiewbie/issues/1308) and
 [#1340](https://github.com/stokaro/hiewbie/issues/1340). Change a byte and press F9.
 HIEW 8.63 writes the byte into the file
 ([observation](reference/hiew-8.63.md#what-f9-does-to-the-file)), and a power loss in
@@ -4894,9 +4934,12 @@ without a question. In the editor the window of [H05-04](#h05-04) offers the edi
 the [storage decision](adr/0001-document-storage.md#in-place-saves-of-large-files) and
 the [tests](../crates/hiewbie/src/file/recovery/in_place/tests.rs).
 
+The owner asked to check the rights, attributes and links of a file on both sides of the
+limit of 32 MiB in [#1635](https://github.com/stokaro/hiewbie/issues/1635).
+
 ### H05-06
 
-**Pending** for [#1594](https://github.com/stokaro/hiewbie/issues/1594). On Windows
+**Approved by the owner on 2026-12-27** for [#1594](https://github.com/stokaro/hiewbie/issues/1594). On Windows
 open a program that is running, press F3, change a byte and press F9. HIEW 8.63 stops at
 F3 with a red window, `Sharing violation` and `(R)etry or (A)bort ?`
 ([observation](reference/hiew-8.63.md#what-f9-does-to-the-file)). Hiewbie shows `File in
@@ -4905,6 +4948,9 @@ file is opened and after F3, and starts the edit. F9 repeats the message, writes
 keeps the edit. The same edit can go to a copy with Alt+S, or into the file after the
 program ends. `a_running_program_is_not_written_in_place` in the
 [tests](../crates/hiewbie/src/file/recovery/in_place/tests.rs) checks the save.
+
+The owner added that F9 must save in the same session when the program has ended.
+[#1631](https://github.com/stokaro/hiewbie/issues/1631) does it.
 
 ## Decode differences in #1014
 
@@ -5126,7 +5172,7 @@ The regression is
 
 ### MAC-10
 
-**Pending** for [#1480](https://github.com/stokaro/hiewbie/issues/1480). Open a file of
+**Approved by the owner on 2026-12-27** for [#1480](https://github.com/stokaro/hiewbie/issues/1480). Open a file of
 400h bytes of 33h in Hex and go to 100h. Record F3, `4`, `1`, Down and Left from the
 view, play the macro twice in the edit and press F9. HIEW 8.63 has 41h at 100h, 111h and
 122h ([measured](reference/hiew-8.63.md)): the played F3 is Undo, as F3 is in an edit,
@@ -5138,13 +5184,16 @@ HIEW's offsets in both programs. Regression:
 
 ### MAC-11
 
-**Pending** for [#1480](https://github.com/stokaro/hiewbie/issues/1480). Record a macro
+**Approved by the owner on 2026-12-27** for [#1480](https://github.com/stokaro/hiewbie/issues/1480). Record a macro
 with an edit and press F9 before the recording ends. HIEW 8.63 saves the file and records
 the key, so a playback also saves. Hiewbie refuses F9 with `Stop the recording before
 saving or switching files` and goes on with the recording. A macro therefore never
 writes to a file, and its changes stay in the edit until the user presses F9.
 Regression:
 [`a_recording_refuses_to_save`](../crates/hiewbie/src/terminal/macros_tests.rs).
+
+The owner added that a macro can be applied to the whole draft before one F9.
+[#1637](https://github.com/stokaro/hiewbie/issues/1637) does it.
 
 ## ARC Archives
 
@@ -5217,7 +5266,7 @@ Regression:
 
 ### ARC-04
 
-**Pending** for [#1563](https://github.com/stokaro/hiewbie/issues/1563). Select a
+**Approved by the owner on 2026-12-27** for [#1563](https://github.com/stokaro/hiewbie/issues/1563). Select a
 self-extracting program in Files and press Enter. HIEW 8.63 opens the program.
 Hiewbie sees the archive behind its image and asks, in the menu of
 [ARC-01](#arc-01). The program is the first item, so Enter twice does what HIEW does:
@@ -5235,3 +5284,6 @@ A program without an archive opens at once. With the setting `archives` at `list
 [`the_menu_of_a_self_extracting_program_offers_the_program_first`](../crates/hiewbie/src/terminal/archive_open_tests.rs)
 and
 [`enter_asks_whether_to_open_an_archive_or_a_file_from_it`](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs).
+
+The owner added that the window must say that the program is a self-extracting archive.
+[#1634](https://github.com/stokaro/hiewbie/issues/1634) does it.

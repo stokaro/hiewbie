@@ -771,6 +771,7 @@ impl FileSession {
         // HIEW 8.63 keeps the macro slots for the next file.
         next.macros = std::mem::take(&mut ui.macros);
         next.control_digits_differ = ui.control_digits_differ;
+        next.alert_sound = ui.alert_sound;
         next.command_index_history = std::mem::take(&mut ui.command_index_history);
         next.extension_follower = ui.extension_follower.take();
         next.integer_value_histories = std::mem::take(&mut ui.integer_value_histories);
