@@ -27,7 +27,7 @@ const inputs = {
 const surfaces = {
   available: 'Terminal and browser',
   service: 'Terminal and browser',
-  'available-view-only': 'Terminal, and browser without its actions',
+  'available-view-only': 'Terminal, and browser without some of its actions',
   'unavailable-native-program': 'Terminal only',
 };
 

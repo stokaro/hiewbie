@@ -2124,7 +2124,9 @@ and
 [`long_opcodes_end_with_a_mark_and_leave_room_for_operands_and_keys`](../crates/hiewbie/src/terminal/code_columns_tests.rs)
 check it at 80×25, 100×35 and 140×40.
 
-A key without a mark leads to code. As in HIEW 8.63, a call through a cell that
+The key of a call or a jump without a mark leads to code, and the key of another
+instruction with a memory address, such as `mov eax,[000402000] --↓1`, opens the
+data in Hex. As in HIEW 8.63, a call through a cell that
 holds the address of code in the file has such a key and opens that code. When
 the file does not tell the destination, as for an import, the key opens the cell
 in Hex and has the mark `--↓1*`. When it does, the row has both keys, and the

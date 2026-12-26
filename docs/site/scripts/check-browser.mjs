@@ -6,24 +6,12 @@
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
-import { extname } from 'node:path';
 import { chromium } from 'playwright-core';
-import worker from '../../../online-worker.mjs';
+import { file, serve } from './server.mjs';
 import { home, index, SHARED, versioned } from './versions.mjs';
 
 const dist = new URL('../dist/', import.meta.url);
-const types = {
-  '.css': 'text/css',
-  '.gif': 'image/gif',
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript',
-  '.json': 'application/json',
-  '.svg': 'image/svg+xml',
-  '.wasm': 'application/wasm',
-  '.woff2': 'font/woff2',
-};
 // The built site stands for two releases as well. The newest one has no page
 // about plugins, and the oldest one has no site.
 const versions = index(
@@ -34,40 +22,21 @@ const versions = index(
   ],
   (tag) => tag !== 'v0.1.0',
 );
-async function asset({ url }) {
-  const path = decodeURIComponent(new URL(url).pathname).replace(/^\/docs/, '');
+async function asset(path) {
   if (path === '/versions.json') return Response.json(versions);
-  if (path === '/') {
-    const html = home(await readFile(new URL('home/index.html', dist), 'utf8'), versions);
-    return new Response(html, { headers: { 'content-type': types['.html'] } });
-  }
-  const [, version, rest] = /^\/(edge|v0\.9\.0|v0\.10\.0)(\/.*)$/.exec(path) ?? [];
-  const page = version ? rest : SHARED.includes(path.slice(1)) ? path : undefined;
-  const file = new URL(`.${page?.endsWith('/') ? `${page}index.html` : page}`, dist);
-  try {
-    if (!page || !file.href.startsWith(dist.href)) throw new Error('outside the site');
-    if (version === 'v0.10.0' && page.startsWith('/plugins/')) throw new Error('not in this release');
-    const extension = extname(file.pathname);
-    let body = await readFile(file);
-    if (version !== 'edge' && extension === '.html') {
-      body = versioned(body.toString().replaceAll('/edge/', `/${version}/`).replaceAll('"edge"', `"${version}"`), `/${version}/`);
-    }
-    return new Response(body, { headers: { 'content-type': types[extension] ?? 'application/octet-stream' } });
-  } catch {
-    return new Response(null, { status: 404 });
-  }
+  if (path === '/') return file(dist, '/home/', (html) => home(html, versions));
+  if (SHARED.includes(path.slice(1))) return file(dist, path);
+  const [, version, page] = /^\/(edge|v0\.9\.0|v0\.10\.0)(\/.*)$/.exec(path) ?? [];
+  if (!version || (version === 'v0.10.0' && page.startsWith('/plugins/'))) return new Response(null, { status: 404 });
+  return file(dist, page, (html) =>
+    version === 'edge'
+      ? html
+      : versioned(html.replaceAll('/edge/', `/${version}/`).replaceAll('"edge"', `"${version}"`), `/${version}/`),
+  );
 }
 // The Worker that hosts the site adds its headers, so a page that its content
 // policy breaks also fails here.
-const server = createServer(async (request, response) => {
-  const answer = await worker.fetch(new Request(`https://docs.hiewbie.com${request.url}`), { ASSETS: { fetch: asset } });
-  const headers = Object.fromEntries(answer.headers);
-  if (headers.location) headers.location = headers.location.replace('https://docs.hiewbie.com', site);
-  response.writeHead(answer.status, headers);
-  response.end(Buffer.from(await answer.arrayBuffer()));
-});
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const site = `http://127.0.0.1:${server.address().port}`;
+const { server, site } = await serve(asset);
 const origin = `${site}/edge`;
 
 const pages = [
@@ -348,6 +317,21 @@ try {
     await page.keyboard.press('Enter');
     await page.waitForURL(`${site}/v0.9.0/plugins/use/`);
     assert.equal(await page.locator('.version-picker__value').innerText(), 'v0.9.0');
+  }, /404/);
+
+  // A page that a release lacks keeps the menu of that release.
+  await visit(desktop, async (page) => {
+    const answer = await page.goto(`${site}/latest/plugins/use/`);
+    assert.equal(answer.status(), 404);
+    assert.equal(page.url(), `${site}/v0.10.0/plugins/use/`);
+    await page.getByRole('button', { name: 'Documentation version: v0.10.0' }).click();
+    const old = 'https://github.com/stokaro/hiewbie/tree/v0.1.0#readme';
+    assert.deepEqual(await versionLinks(page), ['/edge/plugins/use/', '/v0.10.0/plugins/use/', '/v0.9.0/plugins/use/', old]);
+    await page.locator('[data-version="v0.9.0"]').click();
+    await page.waitForURL(`${site}/v0.9.0/plugins/use/`);
+    // A version that the site does not have gets the error page of the main branch.
+    assert.equal((await page.goto(`${site}/v7.0.0/guides/search/`)).status(), 404);
+    assert.equal(await page.locator('.version-picker__value').innerText(), 'edge');
   }, /404/);
 
   // Only a page of an older release has the note, and its link works.

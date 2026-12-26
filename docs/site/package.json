@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && node scripts/sample.mjs dist",
-    "preview": "astro preview",
+    "preview": "node scripts/preview.mjs",
     "keys": "node scripts/build-keys.mjs",
     "check:keys": "node scripts/build-keys.mjs --check",
     "plugins": "node scripts/build-plugins.mjs",
