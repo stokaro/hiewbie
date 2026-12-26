@@ -1855,6 +1855,85 @@ fn enter_on_a_changed_table_asks_then_follows_the_working_row() {
     }
 }
 
+/// Press keys in an editor that analyzes the file on its worker, and do the
+/// work of the worker after each one, as the session does.
+pub(super) fn press_deferred(ui: &mut Ui<MemorySource>, codes: &[KeyCode]) {
+    let canceled = std::sync::atomic::AtomicBool::new(false);
+    ui.cooperative_analysis = true;
+    for &code in codes {
+        key(ui, code);
+        while let Some(preparation) = ui.analysis_preparation.take() {
+            let prepared = match preparation {
+                AnalysisPreparation::PeSummary => ui.editor.prepare_pe_summary(&canceled),
+                _ => ui.editor.prepare_analysis(false, &canceled),
+            };
+            ui.editor.apply_analysis(prepared.unwrap()).unwrap();
+            match preparation {
+                AnalysisPreparation::Page(page) => ui.complete_analysis_preparation(page),
+                AnalysisPreparation::PeSummary => {
+                    ui.complete_analysis_preparation(AnalysisPage::Overview);
+                }
+                AnalysisPreparation::Header => ui.complete_header_preparation(),
+                AnalysisPreparation::Initial | AnalysisPreparation::Refresh => {}
+            }
+        }
+    }
+}
+
+#[test]
+fn the_worker_does_not_open_the_header_over_the_section_that_enter_followed() {
+    let image = fixture::image(32, 0x14c);
+    for (answer, staged) in [('y', true), ('n', false)] {
+        let mut ui = ui(&image);
+        press_deferred(
+            &mut ui,
+            &[
+                KeyCode::F(8),
+                KeyCode::F(6),
+                KeyCode::Down,
+                KeyCode::F(12),
+                KeyCode::Enter,
+                KeyCode::Char(answer),
+            ],
+        );
+        assert!(ui.dialog.is_none(), "{answer}");
+        assert_eq!(ui.editor.cursor().get(), 0x600);
+        if staged {
+            assert_eq!(ui.message, "Section table staged | F9 saves | Esc discards");
+            assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+        } else {
+            assert_eq!(bytes(&mut ui), image);
+        }
+    }
+}
+
+#[test]
+fn a_section_table_update_names_the_key_that_saves_in_each_window() {
+    let image = fixture::image(32, 0x14c);
+    for deferred in [false, true] {
+        let mut ui = ui(&image);
+        let keys = [KeyCode::F(8), KeyCode::F(6), KeyCode::F(4), KeyCode::F(9)];
+        if deferred {
+            press_deferred(&mut ui, &keys);
+        } else {
+            press(&mut ui, &keys);
+        }
+        // F9 is Export in the header window.
+        assert_eq!(analysis_page(&ui), Some(AnalysisPage::Overview));
+        assert_eq!(
+            ui.message,
+            "Section table staged | Close the header, then F9 saves"
+        );
+        key(&mut ui, KeyCode::Esc);
+        assert!(ui.dialog.is_none());
+        assert_eq!(
+            ui.message,
+            "Header changes staged | F9 saves | Esc discards"
+        );
+        assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+    }
+}
+
 #[test]
 fn shift_dialogs_move_this_and_later_rows() {
     let image = fixture::image(32, 0x14c);

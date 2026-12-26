@@ -171,3 +171,24 @@ fn the_held_panel_numbers_the_text_columns() {
         }
     }
 }
+
+#[test]
+fn home_and_end_stay_on_the_screen_when_code_shows_raw_bytes() {
+    // An image for an instruction set, whose code Raw shows as bytes.
+    let mut image = pe_header_edits::image(32, 0x14c);
+    image[0x400..0x500].fill(0xb8);
+    let mut ui = ui(&image);
+    ui.dispatch(Command::Goto(FileOffset::new(0x400)));
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    let code = screen(&mut ui, 80, 25);
+    assert!(code.contains("mov "), "{code}");
+    ui.dispatch(Command::SetRaw(true));
+    let raw = screen(&mut ui, 80, 25);
+    assert!(raw.contains("Code unavailable; raw bytes"), "{raw}");
+    for code in [KeyCode::End, KeyCode::Home] {
+        key(&mut ui, code);
+        let frame = screen(&mut ui, 80, 25);
+        assert_eq!(ui.editor.cursor().get(), 0x400, "{code:?}: {frame}");
+        assert_eq!(frame.lines().nth(1), raw.lines().nth(1), "{code:?}");
+    }
+}

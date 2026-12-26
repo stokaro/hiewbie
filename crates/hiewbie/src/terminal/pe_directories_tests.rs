@@ -1,5 +1,7 @@
 //! HIEW 8.63 cells and bytes for the PE directory table of #1311.
-use super::pe_edit_ui::{analysis_page as page, cells_attributes, cells_text, press, read_only};
+use super::pe_edit_ui::{
+    analysis_page as page, cells_attributes, cells_text, press, press_deferred, read_only,
+};
 use super::pe_header_edits as fixture;
 use super::*;
 use crate::terminal::analysis::AnalysisPage;
@@ -117,6 +119,34 @@ fn edit_changes_the_selected_directory_and_keeps_the_table() {
         "Header changes staged | F9 saves | Esc discards"
     );
     assert_eq!(key(&mut ui, KeyCode::F(9)), UiAction::Save);
+}
+
+#[test]
+fn a_changed_directory_stays_selected_when_the_worker_reads_the_table_again() {
+    let image = image();
+    for change in [
+        &[KeyCode::F(7)][..],
+        &[
+            KeyCode::F(3),
+            KeyCode::Char('9'),
+            KeyCode::Enter,
+            KeyCode::F(9),
+        ],
+    ] {
+        let mut ui = ui(&image);
+        press_deferred(&mut ui, &[KeyCode::F(8), KeyCode::F(10), KeyCode::Down]);
+        press_deferred(&mut ui, change);
+        assert_ne!(bytes(&mut ui), image, "{change:?}");
+        assert_eq!(
+            (page(&ui), selected(&ui)),
+            (Some(AnalysisPage::PeDirectories), 1),
+            "{change:?}"
+        );
+        assert_eq!(
+            ui.message,
+            "Import directory staged | Close the header, then F9 saves"
+        );
+    }
 }
 
 #[test]
