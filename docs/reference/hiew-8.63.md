@@ -2956,6 +2956,31 @@ section without a relocation, the function `_g` of the file and the function
 
 HIEW 8.63 does not read Mach-O files for ARM64.
 
+### Branches in 16-bit code behind 64 KiB
+
+On December 26, 2026, a registered session opened a generated raw file of 128 KiB in
+Decode with the 16-bit decoder, at 80×25 and at 100×35. HIEW keeps a 16-bit displacement
+inside the 64 KiB of the file that the instruction is in. It counts a displacement of 8
+bits, and one of 32 bits after the prefix 66, from the next instruction:
+
+| Offset and bytes | View | Edit |
+| --- | --- | --- |
+| `1F000` `E9 10 00` | `jmp 00001F013 --↓1` | `jmp 00001F013` |
+| `1F003` `75 10` | `jnz 00001F015 --↓2` | `jnz 00001F015` |
+| `1F005` `E8 00 10` | `call 000010008 --↑3` | `call 000020008` |
+| `1F008` `E8 00 30` | `call 00001200B --↑4` | `call 00002200B` |
+| `1F00B` `E2 F0` | `loop 00001EFFD --↑5` | `loop 00001EFFD` |
+| `1F00D` `66 E9 10 00 00 00` | `jmp 00001F023 --↓6` | `jmp 00001F023` |
+| `1F013` `E9 00 80` | `jmp 000017016 --↑7` | `jmp 000017016` |
+| `FFFA` `E9 10 00` | `jmp 00000000D --↑1` | `jmp 00001000D` |
+| `FFFD` `EB 10` | `jmps 00001000F --↓2` | `jmps 00001000F` |
+| `FFFF` `74 05` | `jz 000010006 --↓3` | `jz 000010006` |
+| `10001` `E8 F0 FF` | `call 00001FFF4 --↓4` | `call 00000FFF4` |
+
+Edit counts each displacement from the next instruction, so three of its numbers differ
+from the ones of the view. hiewbie has the numbers of the view in both, see
+[DEC-37](../ux-deviations.md#dec-37).
+
 ### Scrolling up in x86 Decode
 
 For [#1147](https://github.com/stokaro/hiewbie/issues/1147), the Windows

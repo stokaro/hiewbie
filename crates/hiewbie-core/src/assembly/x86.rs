@@ -135,14 +135,16 @@ impl BranchDisplacement {
 
 /// Alternatives are ordered by length and then by their bytes. The forms with a
 /// RIP operand come first when the source has one address for both forms.
+/// `wraps` lets a 16-bit displacement wrap in the 64 KiB of the instruction.
 pub(super) fn encode(
     source: &Source,
     mode: DecodeMode,
     address: VirtualAddress,
+    wraps: bool,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
-    let absolute = encode_form(source, mode, address);
+    let absolute = encode_form(source, mode, address, wraps);
     let relative = source.rip_form();
-    match relative.map(|source| encode_form(&source, mode, address)) {
+    match relative.map(|source| encode_form(&source, mode, address, wraps)) {
         Some(Ok(mut encodings)) => {
             let absolute = absolute.unwrap_or_default().into_iter();
             for encoding in absolute {
@@ -161,6 +163,7 @@ fn encode_form(
     source: &Source,
     mode: DecodeMode,
     address: VirtualAddress,
+    wraps: bool,
 ) -> Result<Vec<Vec<u8>>, AssemblyError> {
     let bitness = mode.bitness();
     let mut encodings = Vec::new();
@@ -239,7 +242,8 @@ fn encode_form(
             };
             if let Some((target, bits)) = branch {
                 let displacement = i128::from(target) - i128::from(end);
-                if !fits_signed(displacement, bits) {
+                let same_bank = wraps && bits == 16 && target >> 16 == ip >> 16;
+                if !fits_signed(displacement, bits) && !same_bank {
                     range_error = Some("Branch target is outside the selected displacement width");
                     continue;
                 }
@@ -370,6 +374,11 @@ fn nop_encodings(bitness: u32, ip: u64) -> Result<Vec<Vec<u8>>, AssemblyError> {
 
 fn supported_family(code: Code, info: &OpCodeInfo) -> bool {
     use CpuidFeature::*;
+    // The listing calls PREFETCHW `prefetch`, as HIEW does, and the manuals
+    // give this name to another instruction.
+    if code.mnemonic() == Mnemonic::Prefetch {
+        return false;
+    }
     let features = code.cpuid_features();
     match info.encoding() {
         EncodingKind::Legacy => features.iter().all(|feature| {
@@ -409,6 +418,16 @@ fn supported_family(code: Code, info: &OpCodeInfo) -> bool {
                     | RDTSCP
                     | XSAVE
                     | XSAVEOPT
+                    | BMI1
+                    | CLDEMOTE
+                    | D3NOW
+                    | MSR
+                    | PREFETCHW
+                    | RDPMC
+                    | SMM
+                    | SMX
+                    | SSE4A
+                    | VMX
             )
         }),
         EncodingKind::VEX => {
@@ -434,14 +453,19 @@ fn bind(
         _ => false,
     });
     let operand_size = info.operand_size();
-    if !width_selected
-        && operand_size != 0
-        && operand_size != bitness
-        && matches!(
-            source.mnemonic,
-            Mnemonic::Push | Mnemonic::Pop | Mnemonic::Ret | Mnemonic::Retf
-        )
-    {
+    // A number of more than 16 bits needs the prefix in 16-bit code.
+    let long_number = bitness == 16
+        && operand_size == 32
+        && matches!(source.operands[..], [Operand::Number(value)] if !fits_bits(value, 16));
+    let usual_size = match source.mnemonic {
+        Mnemonic::Push if long_number => true,
+        Mnemonic::Push | Mnemonic::Pop | Mnemonic::Ret => operand_size == bitness,
+        // A far return pops 32-bit values in 64-bit code. The form with REX.W
+        // has the same name.
+        Mnemonic::Retf => operand_size == bitness || (bitness == 64 && operand_size == 32),
+        _ => true,
+    };
+    if !width_selected && operand_size != 0 && !usual_size {
         return Err(BindError::Mismatch);
     }
     match source.prefix {
@@ -453,7 +477,10 @@ fn bind(
             instruction.set_has_lock_prefix(true);
         }
         Prefix::Rep if info.can_use_rep_prefix() => instruction.set_has_rep_prefix(true),
-        Prefix::Repne if info.can_use_repne_prefix() => instruction.set_has_repne_prefix(true),
+        // The processor repeats every string instruction, and Decode shows it.
+        Prefix::Repne if info.can_use_repne_prefix() || info.can_use_rep_prefix() => {
+            instruction.set_has_repne_prefix(true);
+        }
         _ => return Err(BindError::Mismatch),
     }
     let implied = implied_operands(source);
@@ -501,8 +528,20 @@ fn bind(
         }
         return Ok(Option::None);
     }
-    if operands.len() != kinds.len() {
+    // The text of `maskmovq` leaves out the memory at DS:DI.
+    let hidden = usize::from(kinds.first() == Some(&seg_rDI));
+    if hidden + operands.len() != kinds.len() {
         return Err(BindError::Mismatch);
+    }
+    if hidden != 0 {
+        instruction.set_op_kind(
+            0,
+            match bitness {
+                16 => OpKind::MemorySegDI,
+                32 => OpKind::MemorySegEDI,
+                _ => OpKind::MemorySegRDI,
+            },
+        );
     }
     if source.branch_form == BranchForm::FarMemory
         && (!instruction.is_jmp_far_indirect() && !instruction.is_call_far_indirect())
@@ -515,7 +554,8 @@ fn bind(
         return Err(BindError::Mismatch);
     }
     let mut branch = Option::None;
-    for (index, (&kind, &operand)) in kinds.iter().zip(operands).enumerate() {
+    for (index, (&kind, &operand)) in kinds.iter().skip(hidden).zip(operands).enumerate() {
+        let index = index + hidden;
         let index = index as u32;
         let relative = match kind {
             br16_1 => Some((16, 8)),
@@ -597,7 +637,8 @@ fn bind(
                 set_memory(instruction, index, kind, info, memory, bitness)?;
             }
             Operand::Far { selector, offset } => {
-                if (kind == farbr2_2 && bitness != 16) || (kind == farbr4_2 && bitness != 32) {
+                let long = bitness == 32 || (bitness == 16 && !fits_bits(offset, 16));
+                if (kind == farbr2_2 && bitness != 16) || (kind == farbr4_2 && !long) {
                     return Err(BindError::Mismatch);
                 }
                 set_far(instruction, index, kind, selector, offset)?;
@@ -737,6 +778,14 @@ fn set_memory(
         return Err(BindError::Mismatch);
     }
     let displacement = memory.displacement;
+    // An address without registers can have 32 bits in 16-bit code.
+    if address_bits == 16
+        && memory.base == Register::None
+        && memory.index == Register::None
+        && !fits_bits(displacement, 16)
+    {
+        address_bits = 32;
+    }
     if address_bits == 64 && kind != mem_offs {
         let fits = same_sign_extended_bits(displacement, 32, 64);
         // Code shows the address of a RIP operand. A higher address without
@@ -824,7 +873,7 @@ fn immediate(
             let op = if instruction
                 .op_kinds()
                 .take(index as usize)
-                .any(|kind| kind == OpKind::Immediate16)
+                .any(|kind| matches!(kind, OpKind::Immediate8 | OpKind::Immediate16))
             {
                 OpKind::Immediate8_2nd
             } else {

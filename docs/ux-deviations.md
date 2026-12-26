@@ -2671,6 +2671,18 @@ file offset of the data of an operand ([DEC-17](#dec-17)). The operands of such 
 keep the notation and the addresses of the architecture, as the targets of its branches
 do ([DEC-04](#dec-04)).
 
+## DEC-37
+
+**Pending** for [#1601](https://github.com/stokaro/hiewbie/issues/1601). Open a raw file of
+more than 64 KiB with the 16-bit decoder, go to a near branch whose 16-bit displacement
+wraps, such as `E8 00 10` at 1F005h, and press F3. The view of HIEW 8.63 shows
+`call 000010008`, and its Edit shows `call 000020008`
+([observation](reference/hiew-8.63.md#branches-in-16-bit-code-behind-64-kib)). The
+processor goes to one of these places only, and the key of the view leads to the first
+one. Hiewbie shows the number of the view in both, and the assembler takes it.
+[`sixteen_bit_branches_stay_in_their_64_kib_of_a_flat_file`](../crates/hiewbie-core/src/analysis_tests.rs)
+checks the destinations.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

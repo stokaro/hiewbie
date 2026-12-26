@@ -265,6 +265,10 @@ impl<S: ByteSource> Addresses for RowNumbers<'_, S> {
         }))
     }
 
+    fn wraps_words(&self) -> bool {
+        self.editor.analysis.has_flat_words()
+    }
+
     fn data(&mut self, value: Value) -> Result<DataAddress, AssemblyError> {
         let number = value.number;
         Ok(match self.site {

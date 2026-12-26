@@ -2,12 +2,12 @@ use crate::references::{InstructionReference, PointerProbeBudget, ReferenceKind}
 use iced_x86::{
     Code, ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind,
     FormatMnemonicOptions, Formatter, FormatterOutput, FormatterTextKind, Instruction,
-    IntelFormatter, MemorySizeOptions, Mnemonic, OpKind, Register,
+    IntelFormatter, MemorySizeOptions, Mnemonic, OpCodeOperandKind, OpKind, Register,
 };
 
 use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, TextBuffer, X86CsBranchSlot, X86FarBranch, fallback,
+    MAX_INSTRUCTION_BYTES, TextBuffer, WordBranch, X86CsBranchSlot, X86FarBranch, fallback,
     fallback_with_reason, instruction,
 };
 use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
@@ -306,9 +306,9 @@ pub(super) fn decode(
             result.x86_cs_branch_slot = cs_branch_slot(&decoded);
         }
         result.x86_branch16 = near_branch(&decoded)
-            .filter(|_| mode == DecodeMode::X86_32 && word_branch(&decoded))
+            .filter(|_| mode == DecodeMode::X86_32 && word_branch(&decoded).is_some())
             .and_then(|address| address.get().try_into().ok());
-        result.x86_word_branch = mode == DecodeMode::X86_16 && word_branch(&decoded);
+        result.x86_word_branch = word_branch(&decoded).filter(|_| mode == DecodeMode::X86_16);
         result.x86_far_branch = far_branch_offset(&decoded).map(|offset| X86FarBranch {
             segment: decoded.far_branch_selector(),
             offset,
@@ -570,11 +570,17 @@ fn far_branch_offset(instruction: &Instruction) -> Option<u32> {
     }
 }
 
-/// Whether the operand size cuts the target of a near branch to 16 bits.
-fn word_branch(instruction: &Instruction) -> bool {
+/// The displacement of a near branch whose target has only 16 bits.
+fn word_branch(instruction: &Instruction) -> Option<WordBranch> {
+    let short = instruction.code().op_code().op0_kind() == OpCodeOperandKind::br16_1;
     instruction
         .op_kinds()
         .any(|kind| kind == OpKind::NearBranch16)
+        .then_some(if short {
+            WordBranch::Short
+        } else {
+            WordBranch::Near
+        })
 }
 
 fn near_branch(instruction: &Instruction) -> Option<VirtualAddress> {
@@ -637,9 +643,9 @@ pub(crate) enum X86ReferenceOperands {
 /// A branch whose destination the caller of a scan compares.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum X86Branch {
-    /// The target that the bytes of the instruction give, and whether it has
-    /// only 16 bits.
-    Direct(VirtualAddress, bool),
+    /// The target that the bytes of the instruction give, and its displacement
+    /// when the target has only 16 bits.
+    Direct(VirtualAddress, Option<WordBranch>),
     Indirect {
         operand: AddressOperand,
         /// The instruction ends with a 32-bit address.

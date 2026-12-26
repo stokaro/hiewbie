@@ -426,6 +426,15 @@ impl AddressOperand {
     }
 }
 
+/// The displacement of a near branch that gives only 16 bits of its target.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum WordBranch {
+    /// Of 8 bits.
+    Short,
+    /// Of 16 bits.
+    Near,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DecodedInstruction {
     pub address: VirtualAddress,
@@ -442,7 +451,7 @@ pub struct DecodedInstruction {
     /// `direct_branch` for it.
     pub(crate) x86_branch16: Option<u16>,
     /// A near branch in 16-bit code that keeps the low 16 bits of its target.
-    pub(crate) x86_word_branch: bool,
+    pub(crate) x86_word_branch: Option<WordBranch>,
     pub(crate) indirect_branch: bool,
     pub(crate) branch_unavailable: Option<&'static str>,
     pub(crate) x86_cs_branch_slot: Option<X86CsBranchSlot>,
@@ -619,7 +628,7 @@ fn instruction(
         direct_branch,
         x86_far_branch: None,
         x86_branch16: None,
-        x86_word_branch: false,
+        x86_word_branch: None,
         indirect_branch: false,
         branch_unavailable: None,
         x86_cs_branch_slot: None,

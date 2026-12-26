@@ -226,12 +226,13 @@ Automate terminal interactions using PTYs on Unix and appropriate Windows consol
 support. Test resize, Unicode paths, keyboard modifiers and restoration after errors.
 Test both macOS architectures, rather than treating `lipo -info` as a runtime test.
 The native CI jobs have a 45-minute limit for the build and PTY or ConPTY suite,
-and the Intel macOS job has 80 minutes. The x86_64 Linux job took 23 to 30
+the Intel macOS job has 80 minutes, and the Windows jobs have 60. The x86_64 Linux job took 23 to 30
 minutes in eleven runs up to December 22, 2026, and ran out of the previous
 30-minute limit twice, the second time without a failed check. In 22 runs before
 December 20, 2026, the x64 and ARM64 Windows jobs took up to 29 and 30 minutes
 and ran out of the previous 30-minute limit 3 and 5 times, once after every test
-had passed. An Intel macOS job used 29 minutes 43 seconds of the previous
+had passed. On December 26, 2026, an ARM64 Windows job ran out of the next limit, 45
+minutes, after its checks had passed, and other runs took 29 to 44 minutes. An Intel macOS job used 29 minutes 43 seconds of the previous
 30-minute limit on December 8, 2026, and ran out of time two days later: its
 workspace tests took 15 minutes and the PTY step was still running 14 minutes
 later. Apple Silicon ran the same PTY step in 13 minutes. An x86_64 Linux run reached the
