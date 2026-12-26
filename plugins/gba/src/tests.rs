@@ -239,6 +239,10 @@ fn a_refused_encoding_has_its_reason() {
         (0xe301_0234, "requires ARMv6T2"),
         (0xe710_f211, "requires ARMv7"),
         (0xe191_0c9f, "requires ARMv8"),
+        // STL, STLB and STLH.
+        (0xe180_fc91, "requires ARMv8"),
+        (0xe1c0_fc91, "requires ARMv8"),
+        (0xe1e0_fc91, "requires ARMv8"),
         (0xfa00_0000, "condition 1111 is unpredictable in ARMv4T"),
         // An empty list, the base PC, writeback with the user registers, and
         // PC as a factor.
@@ -247,6 +251,10 @@ fn a_refused_encoding_has_its_reason() {
         (0xe8f7_000e, operands),
         (0xe000_0f91, operands),
         (0xe4b1_1004, operands),
+        // The base that changes is the offset too: ldr r0,[r1],r1 and
+        // ldrh r0,[r1,r1]!
+        (0xe691_0001, operands),
+        (0xe1b1_00b1, operands),
         (0xee01_0f01, "undefined CP15 operation"),
         // No version has the parallel addition with the operation 5.
         (0xe610_0fb0, ""),

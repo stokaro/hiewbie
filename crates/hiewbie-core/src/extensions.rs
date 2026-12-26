@@ -4814,6 +4814,16 @@ mod tests {
                       bundle=toy:8:0+30,30+34\nunit=toy:2\n";
         let error = parsed(bundle).unwrap_err();
         assert!(error.contains("a decoder with a bundle= line"), "{error}");
+        // A decoder with a file of the user and an address map count in bytes.
+        let config = "argument=table:file:Word table:\nconfig=toy:table\n";
+        let error = parsed(&format!("{toy}unit=toy:2\n{config}")).unwrap_err();
+        let expected = "a decoder with a config= line has no unit= line";
+        assert!(error.contains(expected), "{error}");
+        let map = "format=0:4E45531A\ncontributes=decoder@2\ncontributes=address-map@2\n\
+                   decoder=toy:Toy:4:2:16\nunit=toy:2\naddress-space=cpu:CPU:16\ncode=toy\n";
+        let error = document_plugin(map).unwrap_err();
+        let expected = "a code= line names a decoder without a unit= line";
+        assert!(error.contains(expected), "{error}");
     }
 
     #[test]

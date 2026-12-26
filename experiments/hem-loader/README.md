@@ -492,7 +492,7 @@ wasm-bindgen --out-dir "$glue" --target web --reference-types \
   "$retrowin_target/wasm32-unknown-unknown/release/glue.wasm"
 node "$hiewbie/experiments/hem-loader/probe_retrowin32_chrome.mjs" \
   "$glue" "$build_dir" "$pe_module" "$xor_module" "$chrome"
-cargo +1.100.1 run --locked --manifest-path "$hiewbie/experiments/wasm-plugins/Cargo.toml" \
+cargo +1.101.0 run --locked --manifest-path "$hiewbie/experiments/wasm-plugins/Cargo.toml" \
   --bin check_import_free_linkage -- "$glue/glue_bg.wasm"
 ```
 

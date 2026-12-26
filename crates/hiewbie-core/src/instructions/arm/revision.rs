@@ -30,7 +30,22 @@ pub(super) fn a32_problem(
     if revision.includes(ArmRevision::V8) && word >> 28 != 15 && word & 0x0fb0_00f0 == 0x0100_0090 {
         return Some((DecodeStatus::Unsupported, "not in ARMv8"));
     }
+    if !revision.includes(ArmRevision::V6) && a32_writes_offset_register(word) {
+        return Some((
+            DecodeStatus::InvalidEncoding,
+            "before ARMv6 the A32 base register with writeback is not the offset register",
+        ));
+    }
     None
+}
+
+/// Whether a transfer changes its base register, and the base is the offset
+/// register too (Arm DDI 0406C.d, A8.8.66 and the other register forms).
+fn a32_writes_offset_register(word: u32) -> bool {
+    let word_or_byte = word & 0x0e00_0010 == 0x0600_0000;
+    let halfword = word & 0x0e40_0090 == 0x0000_0090 && word & 0x60 != 0;
+    let changes_base = word & 0x0100_0000 == 0 || word & 0x0020_0000 != 0;
+    word >> 28 != 15 && (word_or_byte || halfword) && changes_base && (word >> 16) & 15 == word & 15
 }
 
 /// Before ARMv6 HIEW and the tools of the time read a word whose

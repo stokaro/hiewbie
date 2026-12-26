@@ -9,30 +9,40 @@ The mnemonics and operands come from gpdasm of gputils 1.4.0 and not from the
 hiewbie decoder. This script writes the words into Intel HEX, reads the listing
 of gpdasm and turns each line into the text of hiewbie. Where gpdasm differs
 from the instruction set summaries of the Microchip data sheets, the rules below
-follow the sheets. No sheet was downloaded to write them, so check a rule against
-a sheet before you change it:
+follow the sheets, whose numbers are in brackets:
 
-- CLRW: the mid-range sheet has `00 0001 0xxx xxxx` and the enhanced one
-  `00 0001 0000 00xx`. gpdasm knows only the word 0103h.
+- CLRW: the mid-range sheet has `00 0001 0xxx xxxx` [DS39582C, table 15-2] and
+  the enhanced one `00 0001 0000 00xx` [DS41364E, table 29-3]. gpdasm knows only
+  the word 0103h.
 - The second word of a PIC18 instruction executes as NOP on its own, so a lone
-  `1111 xxxx xxxx xxxx` is NOP. gpdasm shows it as data.
+  `1111 xxxx xxxx xxxx` is NOP [DS39631E, table 24-2]. gpdasm shows it as data.
 - No sheet has HALT, which gpdasm shows for 0061h of the mid-range parts and
   0001h of PIC18, nor TRAP and TRET, which it shows for 00E0h and 00E1h.
-- The mid-range sheets give NOP `00 0000 0xx0 0000`, the enhanced ones 0000h
-  only, and gpdasm also shows nop for 0040h and 0060h of the enhanced parts.
-- TRIS takes the registers 5, 6 and 7, and gpdasm shows other ones.
+- The mid-range sheet gives NOP `00 0000 0xx0 0000` [DS39582C], the enhanced ones
+  0000h only [DS41364E, DS40001866A], and gpdasm also shows nop for 0040h and
+  0060h of the enhanced parts.
+- TRIS takes the registers 5, 6 and 7 of an enhanced part [DS41364E], and 5 to 9
+  of a baseline part: the PIC16F59 has the ports D and E at 08h and 09h, and its
+  sheet has `f = 5, 6, 7, 8 or 9` [DS41213D, section 9]. gpdasm shows the words
+  0008h and 0009h as data and also knows TRIS of the registers 0 to 4. The sheet
+  of the PIC16F877A does not have TRIS or OPTION any more.
 - The baseline words come from the PIC16F527, which adds MOVLB, RETURN and
-  RETFIE to the other baseline parts.
+  RETFIE to the other baseline parts [DS40001652D, table 13-2]. The PIC16F570
+  has them too [DS40001684F].
 - Enhanced parts with 64 banks, such as the PIC16F15376, have MOVLB with 6 bits
-  at 0140h to 017Fh. gputils 1.4.0 has no such part; `gpdasm -p p16f15376` of
-  gputils 1.5.2 shows these words so.
-- LFSR has the pointers FSR0 to FSR2.
-- The pointer 3 of ADDFSR and SUBFSR is ADDULNK and SUBULNK.
+  at 0140h to 017Fh. The sheet confirms the 6 bits, and its table prints the
+  opcode without some of its digits [DS40001866A, table 36-3; the same in
+  DS40002195A]. `gpdasm -p p16f15376` of gputils 1.5.2 gives the words. gputils
+  1.4.0 has no such part.
+- LFSR has the pointers FSR0 to FSR2 [DS39631E, section 24.1.1].
+- The pointer 3 of ADDFSR and SUBFSR is ADDULNK and SUBULNK [DS39631E, table
+  24-3].
 - In the extended set, an operand with the access bank below 60h counts from
-  FSR2. gpdasm shows the register, and the sheet writes `[k]` without a bank.
+  FSR2. gpdasm shows the register, and the sheet writes `[k]` without a bank
+  [DS39631E, sections 5.5.3 and 24.2.2].
 - GOTO and CALL of one word stay in the page of the current instruction, which
-  STATUS (baseline) or PCLATH (mid-range) selects at run time. The text marks
-  this with `;STATUS` or `;PCLATH`.
+  STATUS<6:5> (baseline) [DS41213D] or PCLATH<4:3> (mid-range) [DS39582C] selects
+  at run time. The text marks this with `;STATUS` or `;PCLATH`.
 - A target is in words, and a relative one wraps at the end of the program
   memory that the decoder has: 32 Kwords for PIC16 and 1 Mword for PIC18.
 
@@ -183,6 +193,8 @@ def pic16_row(profile, word, found, listed_at, address):
         return Row(1, "CLRW")
     if profile == "enhanced" and 0x140 <= word <= 0x17F:
         return Row(1, f"MOVLB {number(word & 0x3F)}")
+    if profile == "baseline" and word in {0x008, 0x009}:
+        return Row(1, f"TRIS {word}")
     # The enhanced sheets give NOP the word 0000h only.
     if profile == "enhanced" and word in {0x0040, 0x0060}:
         return UNKNOWN
@@ -372,7 +384,7 @@ def corners(base, mask, shift=0):
 
 
 def baseline_words():
-    words = [0x000, 0x002, 0x003, 0x004, 0x005, 0x006, 0x007, 0x040]
+    words = [0x000, 0x002, 0x003, 0x004, 0x005, 0x006, 0x007, 0x008, 0x009, 0x040]
     for op in (0x020, 0x060):
         words += corners(op, 0x1F)
     for op in (0x080, 0x0C0, 0x100, 0x140, 0x180, 0x1C0, 0x200, 0x240, 0x280, 0x2C0, 0x300,
@@ -385,7 +397,7 @@ def baseline_words():
     words += corners(0xA00, 0x1FF)
     words += [0x010, 0x013, 0x017, 0x01E, 0x01F]
     # Encodings without an instruction.
-    words += [0x001, 0x008, 0x018, 0x01D, 0x041, 0x05F, 0x1000, 0x2000, 0xFFFF]
+    words += [0x001, 0x00A, 0x018, 0x01D, 0x041, 0x05F, 0x1000, 0x2000, 0xFFFF]
     return words
 
 
@@ -468,6 +480,10 @@ def pic18_slots(extended):
                   [0xE9BF], [0xE9FF], [0xEA00], [0xEA9A], [0xEAFF]]
         slots += [[0xEB00, 0xF000], [0xEB12, 0xF456], [0xEB7F, 0xFFFF], [0xEB80, 0xF000],
                   [0xEB92, 0xF012], [0xEBFF, 0xF07F]]
+        # Every kind of skip over an instruction of two words.
+        for skip in (0x2C00, 0x4C00, 0x3C00, 0x4800, 0x6000, 0x6200, 0x6400, 0x6600, 0xA000, 0xB000):
+            slots += [[skip], [0xEB12, 0xF456]]
+        slots += [[0x2C00], [0xEB92, 0xF012]]
     else:
         reserved += [0x0014]
     slots += [[word] for word in reserved]

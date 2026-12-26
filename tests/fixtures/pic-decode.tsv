@@ -199,6 +199,8 @@ p16.baseline	0400	CLRWDT
 p16.baseline	0500	TRIS 5	
 p16.baseline	0600	TRIS 6	
 p16.baseline	0700	TRIS 7	
+p16.baseline	0800	TRIS 8	
+p16.baseline	0900	TRIS 9	
 p16.baseline	4000	CLRW	
 p16.baseline	2000	MOVWF 0	
 p16.baseline	2c00	MOVWF 0Ch	
@@ -260,12 +262,12 @@ p16.baseline	9f02	INCF 1Fh,W
 p16.baseline	a002	INCF 0,F	
 p16.baseline	ac02	INCF 0Ch,F	
 p16.baseline	bf02	INCF 1Fh,F	
-p16.baseline	c002	DECFSZ 0,W	branch:70
-p16.baseline	cc02	DECFSZ 0Ch,W	branch:71
-p16.baseline	df02	DECFSZ 1Fh,W	branch:72
-p16.baseline	e002	DECFSZ 0,F	branch:73
-p16.baseline	ec02	DECFSZ 0Ch,F	branch:74
-p16.baseline	ff02	DECFSZ 1Fh,F	branch:75
+p16.baseline	c002	DECFSZ 0,W	branch:72
+p16.baseline	cc02	DECFSZ 0Ch,W	branch:73
+p16.baseline	df02	DECFSZ 1Fh,W	branch:74
+p16.baseline	e002	DECFSZ 0,F	branch:75
+p16.baseline	ec02	DECFSZ 0Ch,F	branch:76
+p16.baseline	ff02	DECFSZ 1Fh,F	branch:77
 p16.baseline	0003	RRF 0,W	
 p16.baseline	0c03	RRF 0Ch,W	
 p16.baseline	1f03	RRF 1Fh,W	
@@ -284,12 +286,12 @@ p16.baseline	9f03	SWAPF 1Fh,W
 p16.baseline	a003	SWAPF 0,F	
 p16.baseline	ac03	SWAPF 0Ch,F	
 p16.baseline	bf03	SWAPF 1Fh,F	
-p16.baseline	c003	INCFSZ 0,W	branch:94
-p16.baseline	cc03	INCFSZ 0Ch,W	branch:95
-p16.baseline	df03	INCFSZ 1Fh,W	branch:96
-p16.baseline	e003	INCFSZ 0,F	branch:97
-p16.baseline	ec03	INCFSZ 0Ch,F	branch:98
-p16.baseline	ff03	INCFSZ 1Fh,F	branch:99
+p16.baseline	c003	INCFSZ 0,W	branch:96
+p16.baseline	cc03	INCFSZ 0Ch,W	branch:97
+p16.baseline	df03	INCFSZ 1Fh,W	branch:98
+p16.baseline	e003	INCFSZ 0,F	branch:99
+p16.baseline	ec03	INCFSZ 0Ch,F	branch:100
+p16.baseline	ff03	INCFSZ 1Fh,F	branch:101
 p16.baseline	0004	BCF 0,0	
 p16.baseline	0c04	BCF 0Ch,0	
 p16.baseline	1f04	BCF 1Fh,0	
@@ -302,18 +304,18 @@ p16.baseline	1f05	BSF 1Fh,0
 p16.baseline	0005	BSF 0,0	
 p16.baseline	6005	BSF 0,3	
 p16.baseline	e005	BSF 0,7	
-p16.baseline	0006	BTFSC 0,0	branch:112
-p16.baseline	0c06	BTFSC 0Ch,0	branch:113
-p16.baseline	1f06	BTFSC 1Fh,0	branch:114
-p16.baseline	0006	BTFSC 0,0	branch:115
-p16.baseline	6006	BTFSC 0,3	branch:116
-p16.baseline	e006	BTFSC 0,7	branch:117
-p16.baseline	0007	BTFSS 0,0	branch:118
-p16.baseline	0c07	BTFSS 0Ch,0	branch:119
-p16.baseline	1f07	BTFSS 1Fh,0	branch:120
-p16.baseline	0007	BTFSS 0,0	branch:121
-p16.baseline	6007	BTFSS 0,3	branch:122
-p16.baseline	e007	BTFSS 0,7	branch:123
+p16.baseline	0006	BTFSC 0,0	branch:114
+p16.baseline	0c06	BTFSC 0Ch,0	branch:115
+p16.baseline	1f06	BTFSC 1Fh,0	branch:116
+p16.baseline	0006	BTFSC 0,0	branch:117
+p16.baseline	6006	BTFSC 0,3	branch:118
+p16.baseline	e006	BTFSC 0,7	branch:119
+p16.baseline	0007	BTFSS 0,0	branch:120
+p16.baseline	0c07	BTFSS 0Ch,0	branch:121
+p16.baseline	1f07	BTFSS 1Fh,0	branch:122
+p16.baseline	0007	BTFSS 0,0	branch:123
+p16.baseline	6007	BTFSS 0,3	branch:124
+p16.baseline	e007	BTFSS 0,7	branch:125
 p16.baseline	0008	RETLW 0	
 p16.baseline	9a08	RETLW 9Ah	
 p16.baseline	ff08	RETLW 0FFh	
@@ -341,7 +343,7 @@ p16.baseline	1700	MOVLB 7
 p16.baseline	1e00	RETURN	
 p16.baseline	1f00	RETFIE	
 p16.baseline	0100	?	
-p16.baseline	0800	?	
+p16.baseline	0a00	?	
 p16.baseline	1800	?	
 p16.baseline	1d00	?	
 p16.baseline	4100	?	
@@ -1733,6 +1735,28 @@ p18.extended	7febffff	MOVSF [7Fh],0FFFh
 p18.extended	80eb00f0	MOVSS [0],[0]	
 p18.extended	92eb12f0	MOVSS [12h],[12h]	
 p18.extended	ffeb7ff0	MOVSS [7Fh],[7Fh]	
+p18.extended	002c	DECFSZ [0],W	branch:608
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	004c	DCFSNZ [0],W	branch:611
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	003c	INCFSZ [0],W	branch:614
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	0048	INFSNZ [0],W	branch:617
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	0060	CPFSLT [0]	branch:620
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	0062	CPFSEQ [0]	branch:623
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	0064	CPFSGT [0]	branch:626
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	0066	TSTFSZ [0]	branch:629
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	00a0	BTFSS [0],0	branch:632
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	00b0	BTFSC [0],0	branch:635
+p18.extended	12eb56f4	MOVSF [12h],456h	
+p18.extended	002c	DECFSZ [0],W	branch:638
+p18.extended	92eb12f0	MOVSS [12h],[12h]	
 p18.extended	0100	?	
 p18.extended	0200	?	
 p18.extended	1500	?	
@@ -1750,6 +1774,6 @@ p18.extended	0000	NOP
 p18.extended	34ec	?	
 p18.extended	3412	IORWF [34h],F	
 p18.extended	34ef	?	
-p18.extended	12e0	BZ 281h	branch:641
+p18.extended	12e0	BZ 2A2h	branch:674
 p18.extended	00ee	?	
 p18.extended	00f1	NOP	

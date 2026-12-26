@@ -50,6 +50,8 @@ Numbers below 10 are written as they are, and larger ones in hexadecimal with `h
 and a `0` in front of a letter, as in the data sheets: `MOVLW 55h`, `CALL 123h`,
 `BSF 3,5`. File registers stay numbers.
 
+- `TRIS` takes the registers 5 to 7, and 5 to 9 in the baseline profile, because the
+  PIC16F59 has the ports D and E at `08h` and `09h`.
 - A PIC16 row names the destination as `W` or `F`, as in `ADDWF 20h,F`. A PIC18
   row has `W` or `F` and `ACCESS` or `BANKED`, as in `ADDWF 20h,W,BANKED`. In the
   extended set, a register of the access bank below `60h` shows as `[k]`, the

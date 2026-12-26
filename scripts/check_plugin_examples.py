@@ -292,12 +292,12 @@ def validate(root: Path, scenarios: dict[str, Callable[..., Any]]) -> list[str]:
             required_modules.add(demonstrated_by)
         if not required_modules.issubset(modules):
             errors.append(f"{plugin}: recording omits its module or dependency")
-        for module in required_modules & modules.keys():
-            module_manifest = actual[module]
-            expected_module = {
-                "artifact_sha256": digest(module_manifest),
-            }
-            if modules[module] != expected_module:
+        for module, recorded_module in modules.items():
+            # A demonstration can also load a module from the plugins directory.
+            module_path = actual.get(module) or root / "plugins" / module / f"{module}.hxe"
+            if not module_path.is_file():
+                errors.append(f"{plugin}: recorded {module} has no file")
+            elif recorded_module != {"artifact_sha256": digest(module_path)}:
                 errors.append(f"{plugin}: recorded {module} bytes are stale")
         recording = metadata.get("recording", {})
         rendering = metadata.get("rendering", {})

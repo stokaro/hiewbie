@@ -84,7 +84,7 @@
     "extension.banked-map.layout"
    ],
    "needs": [],
-   "recordingKilobytes": 511
+   "recordingKilobytes": 510
   },
   {
    "id": "base64-decoder",

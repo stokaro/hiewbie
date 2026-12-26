@@ -19,7 +19,7 @@ const SYSTEM: &str = "undefined CP15 operation";
 
 /// The A32 encodings that a later version uses: a mask, its value and the
 /// version. [`media`] has the instructions in the undefined space of ARMv4T.
-const LATER: [(u32, u32, &str); 35] = [
+const LATER: [(u32, u32, &str); 36] = [
     (0x0fff_fff0, 0x012f_ff30, V5T),   // BLX
     (0x0fff_0ff0, 0x016f_0f10, V5T),   // CLZ
     (0xfff0_00f0, 0xe120_0070, V5T),   // BKPT
@@ -53,6 +53,7 @@ const LATER: [(u32, u32, &str); 35] = [
     (0xfff0_00f0, 0xe100_0070, V8),    // HLT
     (0xff90_0df0, 0xe100_0040, V8),    // CRC32, CRC32C
     (0x0f90_0fff, 0x0190_0c9f, V8),    // LDA, LDAB, LDAH
+    (0x0f90_fff0, 0x0180_fc90, V8),    // STL, STLB, STLH
     (0x0f90_0fff, 0x0190_0e9f, V8),    // LDAEX and its sizes
     (0x0f90_0ff0, 0x0180_0e90, V8),    // STLEX and its sizes
 ];
@@ -111,8 +112,11 @@ fn operands(word: u32) -> Option<&'static str> {
     let register = |low| bits(word, low, 4);
     let (first, second, third, last) = (register(16), register(12), register(8), register(0));
     let (index, writeback, load) = (bit(word, 24), bit(word, 21), bit(word, 20));
-    // A base that is written back is neither PC nor the other register.
-    let written = (!index || writeback) && (first == PC || first == second);
+    // A base that is written back is neither PC nor the other register. Before
+    // ARMv6 it is not the offset register either.
+    let changed = !index || writeback;
+    let written = changed && (first == PC || first == second);
+    let offset = last == PC || changed && first == last;
     let status = bits(word, 23, 2) == 2 && !load;
     let refused = match bits(word, 25, 3) {
         0 if bit(word, 4) && bit(word, 7) => match (bits(word, 5, 2), index) {
@@ -124,7 +128,7 @@ fn operands(word: u32) -> Option<&'static str> {
                     || long && first == second
             }
             (0, true) => [first, second, last].contains(&PC) || first == second || first == last,
-            _ => second == PC || written || !bit(word, 22) && last == PC,
+            _ => second == PC || written || !bit(word, 22) && offset,
         },
         // MSR with a register, and MRS.
         0 if status && bits(word, 4, 4) == 0 => {
@@ -145,9 +149,7 @@ fn operands(word: u32) -> Option<&'static str> {
         }
         2 | 3 => {
             let user = !index && writeback;
-            bit(word, 25) && last == PC
-                || second == PC && (bit(word, 22) || load && user)
-                || written
+            bit(word, 25) && offset || second == PC && (bit(word, 22) || load && user) || written
         }
         4 => {
             let returns = load && bit(word, 15);
