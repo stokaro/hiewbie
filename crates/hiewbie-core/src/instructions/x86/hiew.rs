@@ -922,12 +922,6 @@ fn legacy_simd_map(map: u8, operation: u8) -> bool {
     )
 }
 
-pub(super) fn shows_legacy_simd_cs(bytes: &[u8], mode: DecodeMode) -> bool {
-    opcode_start(bytes, mode).is_some_and(|start| {
-        matches!(&bytes[start..], [0x0f, map, operation, ..] if legacy_simd_map(*map, *operation))
-    })
-}
-
 enum GroupNinePrefixes {
     OperandSize,
     Selector(Option<usize>),

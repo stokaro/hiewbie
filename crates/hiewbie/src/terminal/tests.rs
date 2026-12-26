@@ -11276,6 +11276,44 @@ fn code_matches_observed_legacy_simd_opcode_and_operand_cells() {
     }
 }
 
+/// #1582: also the default segment, and one that long mode ignores.
+#[test]
+fn code_shows_each_segment_prefix_of_a_memory_operand() {
+    for row in include_str!("../../../../tests/fixtures/x86-segment-prefixes-hiew-8.63.tsv")
+        .lines()
+        .filter(|row| !row.starts_with('#'))
+    {
+        let [bits, address, hex, expected]: [&str; 4] =
+            row.split('\t').collect::<Vec<_>>().try_into().unwrap();
+        let mode = format!("x86-{bits}").parse::<DecodeMode>().unwrap();
+        let address = u64::from_str_radix(address, 16).unwrap();
+        let mut bytes = [0x90; 16];
+        for (index, byte) in bytes.iter_mut().take(hex.len() / 2).enumerate() {
+            *byte = u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16).unwrap();
+        }
+        let mut ui = ui(&bytes);
+        for command in [
+            Command::SetDecodeMode(Some(mode)),
+            Command::SetRawBase(VirtualAddress::new(address)),
+        ] {
+            ui.editor.dispatch(command).unwrap();
+        }
+        key(&mut ui, KeyCode::Enter);
+        let output = screen(&mut ui, 110, 8);
+        // An address above 32 bits takes nine more cells.
+        let column = if bits == "64" { 52 } else { 43 };
+        let shown: String = output
+            .lines()
+            .nth(1)
+            .unwrap()
+            .chars()
+            .skip(column)
+            .collect();
+        let shown = shown.split(" --").next().unwrap();
+        assert_eq!(shown.trim_end(), expected, "{row}");
+    }
+}
+
 #[test]
 fn code_uses_encoded_x86_displacements_and_hides_implicit_fld_destination() {
     for (mode, bytes, expected) in [

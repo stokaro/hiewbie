@@ -1,0 +1,626 @@
+# Licensed Windows x64 HIEW 8.63, 100x120 console cells, 2026-12-26.
+# Bitness, address of the row, input, instruction cells without the key.
+# Memory operands with each segment prefix, multi-byte NOPs, and prefixes without a memory operand.
+16	0	8B07	mov          ax,[bx]
+16	10	2E8B07	mov          ax,cs:[bx]
+16	20	268B07	mov          ax,es:[bx]
+16	30	368B07	mov          ax,ss:[bx]
+16	40	3E8B07	mov          ax,ds:[bx]
+16	50	648B07	mov          ax,fs:[bx]
+16	60	658B07	mov          ax,gs:[bx]
+16	70	8B4600	mov          ax,[bp][0]
+16	80	2E8B4600	mov          ax,cs:[bp][0]
+16	90	268B4600	mov          ax,es:[bp][0]
+16	A0	368B4600	mov          ax,ss:[bp][0]
+16	B0	3E8B4600	mov          ax,ds:[bp][0]
+16	C0	648B4600	mov          ax,fs:[bp][0]
+16	D0	658B4600	mov          ax,gs:[bp][0]
+16	E0	8B4400	mov          ax,[si][0]
+16	F0	2E8B4400	mov          ax,cs:[si][0]
+16	100	268B4400	mov          ax,es:[si][0]
+16	110	368B4400	mov          ax,ss:[si][0]
+16	120	3E8B4400	mov          ax,ds:[si][0]
+16	130	648B4400	mov          ax,fs:[si][0]
+16	140	658B4400	mov          ax,gs:[si][0]
+16	150	8907	mov          [bx],ax
+16	160	2E8907	mov          cs:[bx],ax
+16	170	268907	mov          es:[bx],ax
+16	180	368907	mov          ss:[bx],ax
+16	190	3E8907	mov          ds:[bx],ax
+16	1A0	648907	mov          fs:[bx],ax
+16	1B0	658907	mov          gs:[bx],ax
+16	1C0	A11020	mov          ax,[02010]
+16	1D0	2EA11020	mov          ax,cs:[02010]
+16	1E0	26A11020	mov          ax,es:[02010]
+16	1F0	36A11020	mov          ax,ss:[02010]
+16	200	3EA11020	mov          ax,ds:[02010]
+16	210	64A11020	mov          ax,fs:[02010]
+16	220	65A11020	mov          ax,gs:[02010]
+16	230	8B0E1020	mov          cx,[02010]
+16	240	2E8B0E1020	mov          cx,cs:[02010]
+16	250	268B0E1020	mov          cx,es:[02010]
+16	260	368B0E1020	mov          cx,ss:[02010]
+16	270	3E8B0E1020	mov          cx,ds:[02010]
+16	280	648B0E1020	mov          cx,fs:[02010]
+16	290	658B0E1020	mov          cx,gs:[02010]
+16	2A0	8D07	lea          ax,[bx]
+16	2B0	2E8D07	lea          ax,cs:[bx]
+16	2C0	268D07	lea          ax,es:[bx]
+16	2D0	368D07	lea          ax,ss:[bx]
+16	2E0	3E8D07	lea          ax,ds:[bx]
+16	2F0	648D07	lea          ax,fs:[bx]
+16	300	658D07	lea          ax,gs:[bx]
+16	310	FF17	call         w,[bx]
+16	320	2EFF17	call         w,cs:[bx]
+16	330	26FF17	call         w,es:[bx]
+16	340	36FF17	call         w,ss:[bx]
+16	350	3EFF17	call         w,ds:[bx]
+16	360	64FF17	call         w,fs:[bx]
+16	370	65FF17	call         w,gs:[bx]
+16	380	FF27	jmp          w,[bx]
+16	390	2EFF27	jmp          w,cs:[bx]
+16	3A0	26FF27	jmp          w,es:[bx]
+16	3B0	36FF27	jmp          w,ss:[bx]
+16	3C0	3EFF27	jmp          w,ds:[bx]
+16	3D0	64FF27	jmp          w,fs:[bx]
+16	3E0	65FF27	jmp          w,gs:[bx]
+16	3F0	FF37	push         w,[bx]
+16	400	2EFF37	push         w,cs:[bx]
+16	410	26FF37	push         w,es:[bx]
+16	420	36FF37	push         w,ss:[bx]
+16	430	3EFF37	push         w,ds:[bx]
+16	440	64FF37	push         w,fs:[bx]
+16	450	65FF37	push         w,gs:[bx]
+16	460	0107	add          [bx],ax
+16	470	2E0107	add          cs:[bx],ax
+16	480	260107	add          es:[bx],ax
+16	490	360107	add          ss:[bx],ax
+16	4A0	3E0107	add          ds:[bx],ax
+16	4B0	640107	add          fs:[bx],ax
+16	4C0	650107	add          gs:[bx],ax
+16	4D0	C7070100	mov          w,[bx],1
+16	4E0	2EC7070100	mov          w,cs:[bx],1
+16	4F0	26C7070100	mov          w,es:[bx],1
+16	500	36C7070100	mov          w,ss:[bx],1
+16	510	3EC7070100	mov          w,ds:[bx],1
+16	520	64C7070100	mov          w,fs:[bx],1
+16	530	65C7070100	mov          w,gs:[bx],1
+16	540	F60701	test         b,[bx],1
+16	550	2EF60701	test         b,cs:[bx],1
+16	560	26F60701	test         b,es:[bx],1
+16	570	36F60701	test         b,ss:[bx],1
+16	580	3EF60701	test         b,ds:[bx],1
+16	590	64F60701	test         b,fs:[bx],1
+16	5A0	65F60701	test         b,gs:[bx],1
+16	5B0	D907	fld          d,[bx]
+16	5C0	2ED907	fld          d,cs:[bx]
+16	5D0	26D907	fld          d,es:[bx]
+16	5E0	36D907	fld          d,ss:[bx]
+16	5F0	3ED907	fld          d,ds:[bx]
+16	600	64D907	fld          d,fs:[bx]
+16	610	65D907	fld          d,gs:[bx]
+16	620	660F6F07	movdqa       xmm0,[bx]
+16	630	2E660F6F07	movdqa       xmm0,cs:[bx]
+16	640	26660F6F07	movdqa       xmm0,es:[bx]
+16	650	36660F6F07	movdqa       xmm0,ss:[bx]
+16	660	3E660F6F07	movdqa       xmm0,ds:[bx]
+16	670	64660F6F07	movdqa       xmm0,fs:[bx]
+16	680	65660F6F07	movdqa       xmm0,gs:[bx]
+16	690	0F2807	movaps       xmm0,[bx]
+16	6A0	2E0F2807	movaps       xmm0,cs:[bx]
+16	6B0	260F2807	movaps       xmm0,es:[bx]
+16	6C0	360F2807	movaps       xmm0,ss:[bx]
+16	6D0	3E0F2807	movaps       xmm0,ds:[bx]
+16	6E0	640F2807	movaps       xmm0,fs:[bx]
+16	6F0	650F2807	movaps       xmm0,gs:[bx]
+16	700	A4	movsb
+16	710	2EA4	movsb
+16	720	26A4	movsb
+16	730	36A4	movsb
+16	740	3EA4	movsb
+16	750	64A4	movsb
+16	760	65A4	movsb
+16	770	AC	lodsb
+16	780	2EAC	lodsb
+16	790	26AC	lodsb
+16	7A0	36AC	lodsb
+16	7B0	3EAC	lodsb
+16	7C0	64AC	lodsb
+16	7D0	65AC	lodsb
+16	7E0	D7	xlat
+16	7F0	2ED7	xlat
+16	800	26D7	xlat
+16	810	36D7	xlat
+16	820	3ED7	xlat
+16	830	64D7	xlat
+16	840	65D7	xlat
+16	850	0FB607	movzx        ax,b,[bx]
+16	860	2E0FB607	movzx        ax,b,cs:[bx]
+16	870	260FB607	movzx        ax,b,es:[bx]
+16	880	360FB607	movzx        ax,b,ss:[bx]
+16	890	3E0FB607	movzx        ax,b,ds:[bx]
+16	8A0	640FB607	movzx        ax,b,fs:[bx]
+16	8B0	650FB607	movzx        ax,b,gs:[bx]
+16	8C0	0F1F4400	nop          [si][0]
+16	8D0	2E0F1F4400	nop          cs:[si][0]
+16	8E0	260F1F4400	nop          es:[si][0]
+16	8F0	360F1F4400	nop          ss:[si][0]
+16	900	3E0F1F4400	nop          ds:[si][0]
+16	910	640F1F4400	nop          fs:[si][0]
+16	920	650F1F4400	nop          gs:[si][0]
+16	930	FE07	inc          b,[bx]
+16	940	2EFE07	inc          b,cs:[bx]
+16	950	26FE07	inc          b,es:[bx]
+16	960	36FE07	inc          b,ss:[bx]
+16	970	3EFE07	inc          b,ds:[bx]
+16	980	64FE07	inc          b,fs:[bx]
+16	990	65FE07	inc          b,gs:[bx]
+16	9A0	D007	rol          b,[bx],1
+16	9B0	2ED007	rol          b,cs:[bx],1
+16	9C0	26D007	rol          b,es:[bx],1
+16	9D0	36D007	rol          b,ss:[bx],1
+16	9E0	3ED007	rol          b,ds:[bx],1
+16	9F0	64D007	rol          b,fs:[bx],1
+16	A00	65D007	rol          b,gs:[bx],1
+16	A10	D107	rol          w,[bx],1
+16	A20	2ED107	rol          w,cs:[bx],1
+16	A30	26D107	rol          w,es:[bx],1
+16	A40	36D107	rol          w,ss:[bx],1
+16	A50	3ED107	rol          w,ds:[bx],1
+16	A60	64D107	rol          w,fs:[bx],1
+16	A70	65D107	rol          w,gs:[bx],1
+16	A80	8BC1	mov          ax,cx
+16	A90	2E8BC1	mov          ax,cx
+16	AA0	268BC1	mov          ax,cx
+16	AB0	368BC1	mov          ax,cx
+16	AC0	3E8BC1	mov          ax,cx
+16	AD0	648BC1	mov          ax,cx
+16	AE0	658BC1	mov          ax,cx
+16	AF0	50	push         ax
+16	B00	2E50	push         ax
+16	B10	2650	push         ax
+16	B20	3650	push         ax
+16	B30	3E50	push         ax
+16	B40	6450	push         ax
+16	B50	6550	push         ax
+16	BD0	678B00	mov          ax,[eax]
+16	BE0	2E678B00	mov          ax,cs:[eax]
+16	BF0	26678B00	mov          ax,es:[eax]
+16	C00	36678B00	mov          ax,ss:[eax]
+16	C10	3E678B00	mov          ax,ds:[eax]
+16	C20	64678B00	mov          ax,fs:[eax]
+16	C30	65678B00	mov          ax,gs:[eax]
+16	C40	67668B00	mov          eax,[eax]
+16	C50	2E67668B00	mov          eax,cs:[eax]
+16	C60	2667668B00	mov          eax,es:[eax]
+16	C70	3667668B00	mov          eax,ss:[eax]
+16	C80	3E67668B00	mov          eax,ds:[eax]
+16	C90	6467668B00	mov          eax,fs:[eax]
+16	CA0	6567668B00	mov          eax,gs:[eax]
+16	CB0	678B0510204000	mov          ax,[000402010]
+16	CC0	2E678B0510204000	mov          ax,cs:[000402010]
+16	CD0	26678B0510204000	mov          ax,es:[000402010]
+16	CE0	36678B0510204000	mov          ax,ss:[000402010]
+16	CF0	3E678B0510204000	mov          ax,ds:[000402010]
+16	D00	64678B0510204000	mov          ax,fs:[000402010]
+16	D10	65678B0510204000	mov          ax,gs:[000402010]
+32	410000	8B00	mov          eax,[eax]
+32	410010	2E8B00	mov          eax,cs:[eax]
+32	410020	268B00	mov          eax,es:[eax]
+32	410030	368B00	mov          eax,ss:[eax]
+32	410040	3E8B00	mov          eax,ds:[eax]
+32	410050	648B00	mov          eax,fs:[eax]
+32	410060	658B00	mov          eax,gs:[eax]
+32	410070	8900	mov          [eax],eax
+32	410080	2E8900	mov          cs:[eax],eax
+32	410090	268900	mov          es:[eax],eax
+32	4100A0	368900	mov          ss:[eax],eax
+32	4100B0	3E8900	mov          ds:[eax],eax
+32	4100C0	648900	mov          fs:[eax],eax
+32	4100D0	658900	mov          gs:[eax],eax
+32	4100E0	0F1F840000000000	nop          [eax][eax][0]
+32	4100F0	2E0F1F840000000000	nop          cs:[eax][eax][0]
+32	410100	260F1F840000000000	nop          es:[eax][eax][0]
+32	410110	360F1F840000000000	nop          ss:[eax][eax][0]
+32	410120	3E0F1F840000000000	nop          ds:[eax][eax][0]
+32	410130	640F1F840000000000	nop          fs:[eax][eax][0]
+32	410140	650F1F840000000000	nop          gs:[eax][eax][0]
+32	410150	0F1F440000	nop          [eax][eax][0]
+32	410160	2E0F1F440000	nop          cs:[eax][eax][0]
+32	410170	260F1F440000	nop          es:[eax][eax][0]
+32	410180	360F1F440000	nop          ss:[eax][eax][0]
+32	410190	3E0F1F440000	nop          ds:[eax][eax][0]
+32	4101A0	640F1F440000	nop          fs:[eax][eax][0]
+32	4101B0	650F1F440000	nop          gs:[eax][eax][0]
+32	4101C0	0F1F4000	nop          [eax][0]
+32	4101D0	2E0F1F4000	nop          cs:[eax][0]
+32	4101E0	260F1F4000	nop          es:[eax][0]
+32	4101F0	360F1F4000	nop          ss:[eax][0]
+32	410200	3E0F1F4000	nop          ds:[eax][0]
+32	410210	640F1F4000	nop          fs:[eax][0]
+32	410220	650F1F4000	nop          gs:[eax][0]
+32	410230	8B440810	mov          eax,[eax][ecx][010]
+32	410240	2E8B440810	mov          eax,cs:[eax][ecx][010]
+32	410250	268B440810	mov          eax,es:[eax][ecx][010]
+32	410260	368B440810	mov          eax,ss:[eax][ecx][010]
+32	410270	3E8B440810	mov          eax,ds:[eax][ecx][010]
+32	410280	648B440810	mov          eax,fs:[eax][ecx][010]
+32	410290	658B440810	mov          eax,gs:[eax][ecx][010]
+32	4102A0	8B042510204000	mov          eax,[000402010]
+32	4102B0	2E8B042510204000	mov          eax,cs:[000402010]
+32	4102C0	268B042510204000	mov          eax,es:[000402010]
+32	4102D0	368B042510204000	mov          eax,ss:[000402010]
+32	4102E0	3E8B042510204000	mov          eax,ds:[000402010]
+32	4102F0	648B042510204000	mov          eax,fs:[000402010]
+32	410300	658B042510204000	mov          eax,gs:[000402010]
+32	410310	8D00	lea          eax,[eax]
+32	410320	2E8D00	lea          eax,cs:[eax]
+32	410330	268D00	lea          eax,es:[eax]
+32	410340	368D00	lea          eax,ss:[eax]
+32	410350	3E8D00	lea          eax,ds:[eax]
+32	410360	648D00	lea          eax,fs:[eax]
+32	410370	658D00	lea          eax,gs:[eax]
+32	410380	FF10	call         d,[eax]
+32	410390	2EFF10	call         d,cs:[eax]
+32	4103A0	26FF10	call         d,es:[eax]
+32	4103B0	36FF10	call         d,ss:[eax]
+32	4103C0	3EFF10	call         d,ds:[eax]
+32	4103D0	64FF10	call         d,fs:[eax]
+32	4103E0	65FF10	call         d,gs:[eax]
+32	4103F0	FF20	jmp          d,[eax]
+32	410400	2EFF20	jmp          d,cs:[eax]
+32	410410	26FF20	jmp          d,es:[eax]
+32	410420	36FF20	jmp          d,ss:[eax]
+32	410430	3EFF20	jmp          d,ds:[eax]
+32	410440	64FF20	jmp          d,fs:[eax]
+32	410450	65FF20	jmp          d,gs:[eax]
+32	410460	FF30	push         d,[eax]
+32	410470	2EFF30	push         d,cs:[eax]
+32	410480	26FF30	push         d,es:[eax]
+32	410490	36FF30	push         d,ss:[eax]
+32	4104A0	3EFF30	push         d,ds:[eax]
+32	4104B0	64FF30	push         d,fs:[eax]
+32	4104C0	65FF30	push         d,gs:[eax]
+32	4104D0	01440010	add          [eax][eax][010],eax
+32	4104E0	2E01440010	add          cs:[eax][eax][010],eax
+32	4104F0	2601440010	add          es:[eax][eax][010],eax
+32	410500	3601440010	add          ss:[eax][eax][010],eax
+32	410510	3E01440010	add          ds:[eax][eax][010],eax
+32	410520	6401440010	add          fs:[eax][eax][010],eax
+32	410530	6501440010	add          gs:[eax][eax][010],eax
+32	410540	C70001000000	mov          d,[eax],1
+32	410550	2EC70001000000	mov          d,cs:[eax],1
+32	410560	26C70001000000	mov          d,es:[eax],1
+32	410570	36C70001000000	mov          d,ss:[eax],1
+32	410580	3EC70001000000	mov          d,ds:[eax],1
+32	410590	64C70001000000	mov          d,fs:[eax],1
+32	4105A0	65C70001000000	mov          d,gs:[eax],1
+32	4105B0	F6400101	test         b,[eax][1],1
+32	4105C0	2EF6400101	test         b,cs:[eax][1],1
+32	4105D0	26F6400101	test         b,es:[eax][1],1
+32	4105E0	36F6400101	test         b,ss:[eax][1],1
+32	4105F0	3EF6400101	test         b,ds:[eax][1],1
+32	410600	64F6400101	test         b,fs:[eax][1],1
+32	410610	65F6400101	test         b,gs:[eax][1],1
+32	410620	D900	fld          d,[eax]
+32	410630	2ED900	fld          d,cs:[eax]
+32	410640	26D900	fld          d,es:[eax]
+32	410650	36D900	fld          d,ss:[eax]
+32	410660	3ED900	fld          d,ds:[eax]
+32	410670	64D900	fld          d,fs:[eax]
+32	410680	65D900	fld          d,gs:[eax]
+32	410690	660F6F00	movdqa       xmm0,[eax]
+32	4106A0	2E660F6F00	movdqa       xmm0,cs:[eax]
+32	4106B0	26660F6F00	movdqa       xmm0,es:[eax]
+32	4106C0	36660F6F00	movdqa       xmm0,ss:[eax]
+32	4106D0	3E660F6F00	movdqa       xmm0,ds:[eax]
+32	4106E0	64660F6F00	movdqa       xmm0,fs:[eax]
+32	4106F0	65660F6F00	movdqa       xmm0,gs:[eax]
+32	410700	0F2800	movaps       xmm0,[eax]
+32	410710	2E0F2800	movaps       xmm0,cs:[eax]
+32	410720	260F2800	movaps       xmm0,es:[eax]
+32	410730	360F2800	movaps       xmm0,ss:[eax]
+32	410740	3E0F2800	movaps       xmm0,ds:[eax]
+32	410750	640F2800	movaps       xmm0,fs:[eax]
+32	410760	650F2800	movaps       xmm0,gs:[eax]
+32	410770	A4	movsb
+32	410780	2EA4	movsb
+32	410790	26A4	movsb
+32	4107A0	36A4	movsb
+32	4107B0	3EA4	movsb
+32	4107C0	64A4	movsb
+32	4107D0	65A4	movsb
+32	4107E0	AC	lodsb
+32	4107F0	2EAC	lodsb
+32	410800	26AC	lodsb
+32	410810	36AC	lodsb
+32	410820	3EAC	lodsb
+32	410830	64AC	lodsb
+32	410840	65AC	lodsb
+32	410850	A5	movsd
+32	410860	2EA5	movsd
+32	410870	26A5	movsd
+32	410880	36A5	movsd
+32	410890	3EA5	movsd
+32	4108A0	64A5	movsd
+32	4108B0	65A5	movsd
+32	4108C0	D7	xlat
+32	4108D0	2ED7	xlat
+32	4108E0	26D7	xlat
+32	4108F0	36D7	xlat
+32	410900	3ED7	xlat
+32	410910	64D7	xlat
+32	410920	65D7	xlat
+32	410930	0FB600	movzx        eax,b,[eax]
+32	410940	2E0FB600	movzx        eax,b,cs:[eax]
+32	410950	260FB600	movzx        eax,b,es:[eax]
+32	410960	360FB600	movzx        eax,b,ss:[eax]
+32	410970	3E0FB600	movzx        eax,b,ds:[eax]
+32	410980	640FB600	movzx        eax,b,fs:[eax]
+32	410990	650FB600	movzx        eax,b,gs:[eax]
+32	4109A0	F30F6F00	movdqu       xmm0,[eax]
+32	4109B0	2EF30F6F00	movdqu       xmm0,cs:[eax]
+32	4109C0	26F30F6F00	movdqu       xmm0,es:[eax]
+32	4109D0	36F30F6F00	movdqu       xmm0,ss:[eax]
+32	4109E0	3EF30F6F00	movdqu       xmm0,ds:[eax]
+32	4109F0	64F30F6F00	movdqu       xmm0,fs:[eax]
+32	410A00	65F30F6F00	movdqu       xmm0,gs:[eax]
+32	410A10	0F1800	prefetchnta  [eax]
+32	410A20	2E0F1800	prefetchnta  cs:[eax]
+32	410A30	260F1800	prefetchnta  es:[eax]
+32	410A40	360F1800	prefetchnta  ss:[eax]
+32	410A50	3E0F1800	prefetchnta  ds:[eax]
+32	410A60	640F1800	prefetchnta  fs:[eax]
+32	410A70	650F1800	prefetchnta  gs:[eax]
+32	410A80	8B0510204000	mov          eax,[000402010]
+32	410A90	2E8B0510204000	mov          eax,cs:[000402010]
+32	410AA0	268B0510204000	mov          eax,es:[000402010]
+32	410AB0	368B0510204000	mov          eax,ss:[000402010]
+32	410AC0	3E8B0510204000	mov          eax,ds:[000402010]
+32	410AD0	648B0510204000	mov          eax,fs:[000402010]
+32	410AE0	658B0510204000	mov          eax,gs:[000402010]
+32	410AF0	FF1510204000	call         d,[000402010]
+32	410B00	2EFF1510204000	call         d,cs:[000402010]
+32	410B10	26FF1510204000	call         d,es:[000402010]
+32	410B20	36FF1510204000	call         d,ss:[000402010]
+32	410B30	3EFF1510204000	call         d,ds:[000402010]
+32	410B40	64FF1510204000	call         d,fs:[000402010]
+32	410B50	65FF1510204000	call         d,gs:[000402010]
+32	410B60	A110204000	mov          eax,[000402010]
+32	410B70	2EA110204000	mov          eax,cs:[000402010]
+32	410B80	26A110204000	mov          eax,es:[000402010]
+32	410B90	36A110204000	mov          eax,ss:[000402010]
+32	410BA0	3EA110204000	mov          eax,ds:[000402010]
+32	410BB0	64A110204000	mov          eax,fs:[000402010]
+32	410BC0	65A110204000	mov          eax,gs:[000402010]
+32	410BD0	662E0F1F840000000000	nop          cs:[eax][eax][0]
+32	410BE0	66662E0F1F840000000000	nop          cs:[eax][eax][0]
+32	410BF0	6666662E0F1F840000000000	nop          cs:[eax][eax][0]
+32	410C00	6666666666662E0F1F840000000000	nop          cs:[eax][eax][0]
+32	410C10	660F1F840000000000	nop          [eax][eax][0]
+32	410C20	660F1F440000	nop          [eax][eax][0]
+32	410C30	6690	nop
+32	410C40	660F1F4400FF	nop          [eax][eax][-1]
+32	410C50	2E90	nop
+32	410C70	2E50	push         eax
+32	410CD0	3EFFE0	jmp          eax
+32	410CE0	3EFFD0	call         eax
+32	410CF0	2EFFD0	call         eax
+32	410D00	F2FFE0	jmp          eax
+64	140010000	8B00	mov          eax,[rax]
+64	140010010	2E8B00	mov          eax,cs:[rax]
+64	140010020	268B00	mov          eax,es:[rax]
+64	140010030	368B00	mov          eax,ss:[rax]
+64	140010040	3E8B00	mov          eax,ds:[rax]
+64	140010050	648B00	mov          eax,fs:[rax]
+64	140010060	658B00	mov          eax,gs:[rax]
+64	140010070	8900	mov          [rax],eax
+64	140010080	2E8900	mov          cs:[rax],eax
+64	140010090	268900	mov          es:[rax],eax
+64	1400100A0	368900	mov          ss:[rax],eax
+64	1400100B0	3E8900	mov          ds:[rax],eax
+64	1400100C0	648900	mov          fs:[rax],eax
+64	1400100D0	658900	mov          gs:[rax],eax
+64	1400100E0	0F1F840000000000	nop          [rax][rax][0]
+64	1400100F0	2E0F1F840000000000	nop          cs:[rax][rax][0]
+64	140010100	260F1F840000000000	nop          es:[rax][rax][0]
+64	140010110	360F1F840000000000	nop          ss:[rax][rax][0]
+64	140010120	3E0F1F840000000000	nop          ds:[rax][rax][0]
+64	140010130	640F1F840000000000	nop          fs:[rax][rax][0]
+64	140010140	650F1F840000000000	nop          gs:[rax][rax][0]
+64	140010150	0F1F440000	nop          [rax][rax][0]
+64	140010160	2E0F1F440000	nop          cs:[rax][rax][0]
+64	140010170	260F1F440000	nop          es:[rax][rax][0]
+64	140010180	360F1F440000	nop          ss:[rax][rax][0]
+64	140010190	3E0F1F440000	nop          ds:[rax][rax][0]
+64	1400101A0	640F1F440000	nop          fs:[rax][rax][0]
+64	1400101B0	650F1F440000	nop          gs:[rax][rax][0]
+64	1400101C0	0F1F4000	nop          [rax][0]
+64	1400101D0	2E0F1F4000	nop          cs:[rax][0]
+64	1400101E0	260F1F4000	nop          es:[rax][0]
+64	1400101F0	360F1F4000	nop          ss:[rax][0]
+64	140010200	3E0F1F4000	nop          ds:[rax][0]
+64	140010210	640F1F4000	nop          fs:[rax][0]
+64	140010220	650F1F4000	nop          gs:[rax][0]
+64	140010230	8B440810	mov          eax,[rax][rcx][010]
+64	140010240	2E8B440810	mov          eax,cs:[rax][rcx][010]
+64	140010250	268B440810	mov          eax,es:[rax][rcx][010]
+64	140010260	368B440810	mov          eax,ss:[rax][rcx][010]
+64	140010270	3E8B440810	mov          eax,ds:[rax][rcx][010]
+64	140010280	648B440810	mov          eax,fs:[rax][rcx][010]
+64	140010290	658B440810	mov          eax,gs:[rax][rcx][010]
+64	1400102A0	8B042510204000	mov          eax,[000402010]
+64	1400102B0	2E8B042510204000	mov          eax,cs:[000402010]
+64	1400102C0	268B042510204000	mov          eax,es:[000402010]
+64	1400102D0	368B042510204000	mov          eax,ss:[000402010]
+64	1400102E0	3E8B042510204000	mov          eax,ds:[000402010]
+64	1400102F0	648B042510204000	mov          eax,fs:[000402010]
+64	140010300	658B042510204000	mov          eax,gs:[000402010]
+64	140010310	8D00	lea          eax,[rax]
+64	140010320	2E8D00	lea          eax,cs:[rax]
+64	140010330	268D00	lea          eax,es:[rax]
+64	140010340	368D00	lea          eax,ss:[rax]
+64	140010350	3E8D00	lea          eax,ds:[rax]
+64	140010360	648D00	lea          eax,fs:[rax]
+64	140010370	658D00	lea          eax,gs:[rax]
+64	140010380	FF10	call         q,[rax]
+64	140010390	2EFF10	call         q,cs:[rax]
+64	1400103A0	26FF10	call         q,es:[rax]
+64	1400103B0	36FF10	call         q,ss:[rax]
+64	1400103C0	3EFF10	call         q,ds:[rax]
+64	1400103D0	64FF10	call         q,fs:[rax]
+64	1400103E0	65FF10	call         q,gs:[rax]
+64	1400103F0	FF20	jmp          q,[rax]
+64	140010400	2EFF20	jmp          q,cs:[rax]
+64	140010410	26FF20	jmp          q,es:[rax]
+64	140010420	36FF20	jmp          q,ss:[rax]
+64	140010430	3EFF20	jmp          q,ds:[rax]
+64	140010440	64FF20	jmp          q,fs:[rax]
+64	140010450	65FF20	jmp          q,gs:[rax]
+64	140010460	FF30	push         q,[rax]
+64	140010470	2EFF30	push         q,cs:[rax]
+64	140010480	26FF30	push         q,es:[rax]
+64	140010490	36FF30	push         q,ss:[rax]
+64	1400104A0	3EFF30	push         q,ds:[rax]
+64	1400104B0	64FF30	push         q,fs:[rax]
+64	1400104C0	65FF30	push         q,gs:[rax]
+64	1400104D0	01440010	add          [rax][rax][010],eax
+64	1400104E0	2E01440010	add          cs:[rax][rax][010],eax
+64	1400104F0	2601440010	add          es:[rax][rax][010],eax
+64	140010500	3601440010	add          ss:[rax][rax][010],eax
+64	140010510	3E01440010	add          ds:[rax][rax][010],eax
+64	140010520	6401440010	add          fs:[rax][rax][010],eax
+64	140010530	6501440010	add          gs:[rax][rax][010],eax
+64	140010540	C70001000000	mov          d,[rax],1
+64	140010550	2EC70001000000	mov          d,cs:[rax],1
+64	140010560	26C70001000000	mov          d,es:[rax],1
+64	140010570	36C70001000000	mov          d,ss:[rax],1
+64	140010580	3EC70001000000	mov          d,ds:[rax],1
+64	140010590	64C70001000000	mov          d,fs:[rax],1
+64	1400105A0	65C70001000000	mov          d,gs:[rax],1
+64	1400105B0	F6400101	test         b,[rax][1],1
+64	1400105C0	2EF6400101	test         b,cs:[rax][1],1
+64	1400105D0	26F6400101	test         b,es:[rax][1],1
+64	1400105E0	36F6400101	test         b,ss:[rax][1],1
+64	1400105F0	3EF6400101	test         b,ds:[rax][1],1
+64	140010600	64F6400101	test         b,fs:[rax][1],1
+64	140010610	65F6400101	test         b,gs:[rax][1],1
+64	140010620	D900	fld          d,[rax]
+64	140010630	2ED900	fld          d,cs:[rax]
+64	140010640	26D900	fld          d,es:[rax]
+64	140010650	36D900	fld          d,ss:[rax]
+64	140010660	3ED900	fld          d,ds:[rax]
+64	140010670	64D900	fld          d,fs:[rax]
+64	140010680	65D900	fld          d,gs:[rax]
+64	140010690	660F6F00	movdqa       xmm0,[rax]
+64	1400106A0	2E660F6F00	movdqa       xmm0,cs:[rax]
+64	1400106B0	26660F6F00	movdqa       xmm0,es:[rax]
+64	1400106C0	36660F6F00	movdqa       xmm0,ss:[rax]
+64	1400106D0	3E660F6F00	movdqa       xmm0,ds:[rax]
+64	1400106E0	64660F6F00	movdqa       xmm0,fs:[rax]
+64	1400106F0	65660F6F00	movdqa       xmm0,gs:[rax]
+64	140010700	0F2800	movaps       xmm0,[rax]
+64	140010710	2E0F2800	movaps       xmm0,cs:[rax]
+64	140010720	260F2800	movaps       xmm0,es:[rax]
+64	140010730	360F2800	movaps       xmm0,ss:[rax]
+64	140010740	3E0F2800	movaps       xmm0,ds:[rax]
+64	140010750	640F2800	movaps       xmm0,fs:[rax]
+64	140010760	650F2800	movaps       xmm0,gs:[rax]
+64	140010770	A4	movsb
+64	140010780	2EA4	movsb
+64	140010790	26A4	movsb
+64	1400107A0	36A4	movsb
+64	1400107B0	3EA4	movsb
+64	1400107C0	64A4	movsb
+64	1400107D0	65A4	movsb
+64	1400107E0	AC	lodsb
+64	1400107F0	2EAC	lodsb
+64	140010800	26AC	lodsb
+64	140010810	36AC	lodsb
+64	140010820	3EAC	lodsb
+64	140010830	64AC	lodsb
+64	140010840	65AC	lodsb
+64	140010850	A5	movsd
+64	140010860	2EA5	movsd
+64	140010870	26A5	movsd
+64	140010880	36A5	movsd
+64	140010890	3EA5	movsd
+64	1400108A0	64A5	movsd
+64	1400108B0	65A5	movsd
+64	1400108C0	D7	xlat
+64	1400108D0	2ED7	xlat
+64	1400108E0	26D7	xlat
+64	1400108F0	36D7	xlat
+64	140010900	3ED7	xlat
+64	140010910	64D7	xlat
+64	140010920	65D7	xlat
+64	140010930	0FB600	movzx        eax,b,[rax]
+64	140010940	2E0FB600	movzx        eax,b,cs:[rax]
+64	140010950	260FB600	movzx        eax,b,es:[rax]
+64	140010960	360FB600	movzx        eax,b,ss:[rax]
+64	140010970	3E0FB600	movzx        eax,b,ds:[rax]
+64	140010980	640FB600	movzx        eax,b,fs:[rax]
+64	140010990	650FB600	movzx        eax,b,gs:[rax]
+64	1400109A0	F30F6F00	movdqu       xmm0,[rax]
+64	1400109B0	2EF30F6F00	movdqu       xmm0,cs:[rax]
+64	1400109C0	26F30F6F00	movdqu       xmm0,es:[rax]
+64	1400109D0	36F30F6F00	movdqu       xmm0,ss:[rax]
+64	1400109E0	3EF30F6F00	movdqu       xmm0,ds:[rax]
+64	1400109F0	64F30F6F00	movdqu       xmm0,fs:[rax]
+64	140010A00	65F30F6F00	movdqu       xmm0,gs:[rax]
+64	140010A10	0F1800	prefetchnta  [rax]
+64	140010A20	2E0F1800	prefetchnta  cs:[rax]
+64	140010A30	260F1800	prefetchnta  es:[rax]
+64	140010A40	360F1800	prefetchnta  ss:[rax]
+64	140010A50	3E0F1800	prefetchnta  ds:[rax]
+64	140010A60	640F1800	prefetchnta  fs:[rax]
+64	140010A70	650F1800	prefetchnta  gs:[rax]
+64	140010A80	8B0510000000	mov          eax,[00000001`40010A96]
+64	140010A90	2E8B0510000000	mov          eax,cs:[00000001`40010AA7]
+64	140010AA0	268B0510000000	mov          eax,es:[00000001`40010AB7]
+64	140010AB0	368B0510000000	mov          eax,ss:[00000001`40010AC7]
+64	140010AC0	3E8B0510000000	mov          eax,ds:[00000001`40010AD7]
+64	140010AD0	648B0510000000	mov          eax,fs:[00000001`40010AE7]
+64	140010AE0	658B0510000000	mov          eax,gs:[00000001`40010AF7]
+64	140010AF0	FF1510000000	call         q,[00000001`40010B06]
+64	140010B00	2EFF1510000000	call         q,cs:[00000001`40010B17]
+64	140010B10	26FF1510000000	call         q,es:[00000001`40010B27]
+64	140010B20	36FF1510000000	call         q,ss:[00000001`40010B37]
+64	140010B30	3EFF1510000000	call         q,ds:[00000001`40010B47]
+64	140010B40	64FF1510000000	call         q,fs:[00000001`40010B57]
+64	140010B50	65FF1510000000	call         q,gs:[00000001`40010B67]
+64	140010B60	488B00	mov          rax,[rax]
+64	140010B70	2E488B00	mov          rax,cs:[rax]
+64	140010B80	26488B00	mov          rax,es:[rax]
+64	140010B90	36488B00	mov          rax,ss:[rax]
+64	140010BA0	3E488B00	mov          rax,ds:[rax]
+64	140010BB0	64488B00	mov          rax,fs:[rax]
+64	140010BC0	65488B00	mov          rax,gs:[rax]
+64	140010BD0	488B0500000000	mov          rax,[00000001`40010BD7]
+64	140010BE0	2E488B0500000000	mov          rax,cs:[00000001`40010BE8]
+64	140010BF0	26488B0500000000	mov          rax,es:[00000001`40010BF8]
+64	140010C00	36488B0500000000	mov          rax,ss:[00000001`40010C08]
+64	140010C10	3E488B0500000000	mov          rax,ds:[00000001`40010C18]
+64	140010C20	64488B0500000000	mov          rax,fs:[00000001`40010C28]
+64	140010C30	65488B0500000000	mov          rax,gs:[00000001`40010C38]
+64	140010C40	83780405	cmp          d,[rax][4],5
+64	140010C50	2E83780405	cmp          d,cs:[rax][4],5
+64	140010C60	2683780405	cmp          d,es:[rax][4],5
+64	140010C70	3683780405	cmp          d,ss:[rax][4],5
+64	140010C80	3E83780405	cmp          d,ds:[rax][4],5
+64	140010C90	6483780405	cmp          d,fs:[rax][4],5
+64	140010CA0	6583780405	cmp          d,gs:[rax][4],5
+64	140010CB0	662E0F1F840000000000	nop          cs:[rax][rax][0]
+64	140010CC0	66662E0F1F840000000000	nop          cs:[rax][rax][0]
+64	140010CD0	6666662E0F1F840000000000	nop          cs:[rax][rax][0]
+64	140010CE0	6666666666662E0F1F840000000000	nop          cs:[rax][rax][0]
+64	140010CF0	660F1F840000000000	nop          [rax][rax][0]
+64	140010D00	660F1F440000	nop          [rax][rax][0]
+64	140010D10	6690	nop
+64	140010D20	660F1F4400FF	nop          [rax][rax][-1]
+64	140010D30	2E90	nop
+64	140010D50	2E50	push         rax
+64	140010DB0	3EFFE0	jmp          rax
+64	140010DC0	3EFFD0	call         rax
+64	140010DD0	2EFFD0	call         rax
+64	140010DE0	F2FFE0	jmp          rax
