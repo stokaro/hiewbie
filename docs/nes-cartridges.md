@@ -4,7 +4,7 @@ The [NES plugin](../plugins/nes-cartridge/README.md) is the only source of NES
 support in hiewbie. Without it the editor opens a `.nes` file as ordinary
 bytes: no cartridge header, no CPU addresses and no 2A03 code. Copy
 [nes-cartridge.hxe](../plugins/nes-cartridge/nes-cartridge.hxe) into the
-[extension directory](commands.md#opening-a-format), or load it with
+[extension directory](commands.md#installed-extensions), or load it with
 **F11 → F2**.
 
 Open a `.nes` file in Files. Choose **F4 → F2 Hex**, then press **F8**.

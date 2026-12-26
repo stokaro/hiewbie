@@ -3,10 +3,10 @@
 [z80.hxe](z80.hxe) decodes code of the Zilog Z80 and of the Intel 8080 and 8085
 in hiewbie, for example of the ZX Spectrum, MSX, CP/M machines, the Altair 8800
 and the Radio-86RK. HIEW 8.63 has no decoder for them. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**.
 
-No file header names these processors, so choose the decoder yourself:
+The plugin reads no file header, so choose the decoder yourself:
 
 1. Open the file and press **Ctrl+A** in Hex or Code.
 2. Move to `z80.z80` or `z80.8080`. **C** changes the processor.

@@ -2,7 +2,7 @@
 
 [riscv.hxe](riscv.hxe) decodes RISC-V code in hiewbie. HIEW 8.63 has no RISC-V
 decoder. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**, then open the file.
 
 | File | Chosen profile |

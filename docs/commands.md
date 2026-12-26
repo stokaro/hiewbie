@@ -3909,7 +3909,8 @@ terminal, use `--contribution decoder` with `--entry` for an ELF file, and with
 `--base` and `--arch` or `--cpu` for a raw one
 ([plugin](../plugins/msp430/README.md)).
 
-No header names a PIC either. Choose `pic.p16` for the PIC10, PIC12 and PIC16 or
+The `pic` plugin reads no file header, and the ELF machine number of a PIC does not name
+the family. Choose `pic.p16` for the PIC10, PIC12 and PIC16 or
 `pic.p18` for the PIC18 in Ctrl+A, the family or the extended instruction set
 with C, and press Enter. These processors address program memory in words of two
 bytes, so Code shows word addresses: the word at file offset 8 is `.00000004`. F4
@@ -4899,8 +4900,9 @@ A file does not wait for that list. When it opens, the editor reads the
 manifests in the directory and loads the plugins that claim the file, before
 the first screen. A plugin claims a file with a `format=` signature that
 matches its bytes or a `machine=` line that names its machine, and no other
-module is compiled. The other extensions wait for the first list. It also shows
-the reason when a claiming plugin did not load; the file opens without it. The
+module is compiled. The other extensions wait for the first list. When a plugin
+did not load, the file opens without it. F11 then says `1 hidden; F5 shows it`, and
+F5 shows the row with the reason. The
 manifests are read once per session, up to 32 MiB of packages in the order of
 their names. The key of a loaded command loads the whole directory first, so
 that a second extension with the same key is seen.
@@ -5923,8 +5925,8 @@ compares the open file with another one and lists the differences.
 The [`microcode` plugin](../plugins/microcode/README.md) decodes the control words of
 a microprogram. It needs a profile, a JSON file that says what the bits of a word mean.
 For Code, move the cursor to the first word in Hex, press Ctrl+A, choose
-`microcode.microcode` and enter the profile. For a listing in a window, run
-**Disassemble microcode** from F11 or F1, / at the first word and choose the profile.
+`microcode.microcode` and enter the profile. For a listing in a window, choose
+**Microcode** in F11 at the first word and then the profile.
 The same plugin reads the words of any machine that has a profile. Profiles of the
 Intel 8086 and of an invented machine come with it, and
 [PROFILES.md](../plugins/microcode/PROFILES.md) describes how to write another one.

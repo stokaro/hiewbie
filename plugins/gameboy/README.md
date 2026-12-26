@@ -16,7 +16,7 @@ The plugin supplies three contribution points of
 
 ## Use it
 
-1. Copy the package into the [extension directory](../../docs/commands.md#opening-a-format)
+1. Copy the package into the [extension directory](../../docs/commands.md#installed-extensions)
    or open **F11 → F2 Load** and select the file. In the
    [browser](https://online.hiewbie.com/) choose **Extensions → Load extension**.
 2. Open a ROM and press **F8** in Hex. **F5** goes to the entry at 0100h, and

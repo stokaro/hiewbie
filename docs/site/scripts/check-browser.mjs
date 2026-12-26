@@ -118,7 +118,10 @@ async function visit(options, work, expected) {
     if (message.type() !== 'error' || expected?.test(message.text())) return;
     errors.push(`${message.text().slice(0, 200)} at ${page.url()}`);
   });
-  await work(page);
+  await work(page).catch((error) => {
+    if (errors.length) throw new Error(`${error.message}\nerrors of the page: ${errors.join('; ')}`, { cause: error });
+    throw error;
+  });
   assert.deepEqual(errors, [], 'the page has errors');
   await context.close();
   checks += 1;
@@ -209,10 +212,25 @@ try {
     assert.ok((await page.locator('#goto-address').innerText()).includes('Help'));
   });
 
-  // The search of the site finds the same entries.
+  // The search of the site finds the same entries. Starlight adds the input
+  // when the browser is idle and the code of Pagefind is there, so a reader can
+  // open the window before that. #1562 needs to know which step is missing.
   for (const query of ['F2', 'PutBlk', 'export block']) {
     await visit(desktop, async (page) => {
+      const requests = [];
+      page.on('requestfinished', (request) => requests.push(`loaded ${request.url()}`));
+      page.on('requestfailed', (request) => requests.push(`failed ${request.url()} ${request.failure()?.errorText}`));
       await page.goto(`${origin}/start/install/`);
+      await page.locator('#starlight__search input').waitFor({ state: 'attached' }).catch(async (error) => {
+        const state = await page.evaluate(() => ({
+          ready: document.readyState,
+          visibility: document.visibilityState,
+          open: document.querySelector('site-search dialog')?.open,
+          search: document.querySelector('#starlight__search')?.outerHTML.slice(0, 200),
+        }));
+        const scripts = requests.filter((line) => line.startsWith('failed') || line.includes('.js'));
+        throw new Error([`The search has no input: ${JSON.stringify(state)}`, ...scripts].join('\n'), { cause: error });
+      });
       await page.keyboard.press('Control+k');
       await page.locator('dialog input').fill(query);
       const answer = page.locator('dialog a[href*="/reference/keys/#f2-hex"]');

@@ -598,7 +598,17 @@ packages. The fonts are the files of the web editor in `web/assets`, with the
 | [playwright-core](https://www.npmjs.com/package/playwright-core) | `1.66.1` | Drives the installed Chrome in the checks; it downloads no browser | `Apache-2.0` |
 | [axe-core](https://www.npmjs.com/package/axe-core) | `4.14.1` | Checks the WCAG rules in that browser | `MPL-2.0` |
 
-The packages are installed with `npm ci --ignore-scripts`. `sharp` and its
+The check of the first plugin in other languages
+([`languages.py`](site/scripts/languages.py)) has its own
+[`package.json`](site/scripts/languages/package.json) and lockfile for two compilers.
+They run in a temporary folder in one CI job:
+
+| Package | Locked version | Purpose | License |
+| --- | --- | --- | --- |
+| [assemblyscript](https://www.npmjs.com/package/assemblyscript) | `0.28.21` | Compiles the AssemblyScript source of the plugin | `Apache-2.0` |
+| [wabt](https://www.npmjs.com/package/wabt) | `1.0.39` | Compiles its WAT source with `wat2wasm` | `Apache-2.0` |
+
+All these packages are installed with `npm ci --ignore-scripts`. `sharp` and its
 LGPL `libvips` build come with Astro as an optional package that the site does
 not use. `npm audit` reports `css-what` and `domutils` through Astro's SVG
 optimizer (checked on 2026-12-24). They read only the files of this repository

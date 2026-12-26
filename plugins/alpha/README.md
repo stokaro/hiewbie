@@ -2,7 +2,7 @@
 
 [alpha.hxe](alpha.hxe) decodes DEC Alpha code in hiewbie. HIEW 8.63 has no
 Alpha decoder. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**, then open the file.
 
 | File | Machine |

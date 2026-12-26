@@ -23,9 +23,10 @@ for manifest in "$root"/examples/plugins/*/Cargo.toml "$root"/tests/fixtures/plu
     directory=$(dirname "$manifest")
     plugin=$(basename "$directory")
     # A plugin can use a crate of this repository, whose path must not change
-    # the bytes: see plugins/build.sh.
+    # the bytes: see plugins/build.sh. Cargo splits RUSTFLAGS at a space of the
+    # path, but not CARGO_ENCODED_RUSTFLAGS.
     (cd "$root" && RUSTC_WRAPPER="$root/plugins/stable-rustc.sh" \
-        RUSTFLAGS="--remap-path-prefix=$root/=" cargo build --quiet --locked --release \
+        CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$root/=" cargo build --quiet --locked --release \
         --manifest-path "$directory/Cargo.toml" \
         --target wasm32-unknown-unknown --target-dir "$target_dir")
     crate=$(printf 'hiewbie_example_%s' "$plugin" | tr '-' '_')

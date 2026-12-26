@@ -1314,6 +1314,57 @@ fn a_macro_works_in_an_edit_like_hiew() {
 }
 
 #[test]
+fn a_macro_with_f3_changes_the_same_column() {
+    // MAC-10. Registered HIEW 8.63 plays F3 as Undo in an edit, which moves on
+    // by one byte: 100h, 111h, 122h. By hand the keys do that here too.
+    let keys = [
+        KeyCode::F(3),
+        KeyCode::Char('4'),
+        KeyCode::Char('1'),
+        KeyCode::Down,
+        KeyCode::Left,
+    ];
+    let changed = |ui: &mut Ui<MemorySource>| {
+        let source = bytes(ui);
+        (0..source.len())
+            .filter(|&at| source[at] == 0x41)
+            .collect::<Vec<_>>()
+    };
+    let mut ui = opened_at(&[0x33; 0x400], ViewMode::Hex, 0x100);
+    control(&mut ui, KeyCode::Char('.'));
+    press(&mut ui, &keys);
+    control(&mut ui, KeyCode::Char('.'));
+    ui.macros.set_delay(0, 0);
+    for _ in 0..2 {
+        control(&mut ui, KeyCode::Char('0'));
+        finish(&mut ui);
+    }
+    assert_eq!(changed(&mut ui), [0x100, 0x110, 0x120]);
+
+    let mut ui = opened_at(&[0x33; 0x400], ViewMode::Hex, 0x100);
+    for _ in 0..3 {
+        press(&mut ui, &keys);
+    }
+    assert_eq!(changed(&mut ui), [0x100, 0x111, 0x122]);
+}
+
+#[test]
+fn a_recording_refuses_to_save() {
+    // MAC-11. HIEW 8.63 saves and records the key.
+    let mut ui = opened_at(&[0x33; 0x40], ViewMode::Hex, 0);
+    control(&mut ui, KeyCode::Char('.'));
+    press(
+        &mut ui,
+        &[KeyCode::F(3), KeyCode::Char('4'), KeyCode::Char('1')],
+    );
+    key(&mut ui, KeyCode::F(9));
+    assert!(ui.editor.is_recording());
+    assert!(ui.editor.is_editing());
+    let text = screen(&mut ui, 80, 25);
+    assert!(text.contains("Stop the recording before saving"), "{text}");
+}
+
+#[test]
 fn a_loop_changes_the_next_row_in_each_pass() {
     let mut ui = opened_at(&[0x33; 0x400], ViewMode::Hex, 0x100);
     control(&mut ui, KeyCode::Char('.'));

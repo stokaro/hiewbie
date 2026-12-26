@@ -5307,7 +5307,8 @@ Ctrl+0 plays there with the cursor on the same digit of the byte. F3, `4`, `1`,
 Down and Left, recorded from the view and played twice, wrote 41h at 100h, 111h
 and 122h. The played F3 was Undo, as F3 is in an edit: it restored the byte and
 moved by one. Hiewbie records the command that starts an edit, which does
-nothing in one. Ctrl+Minus did not open the list in an edit; hiewbie opens it.
+nothing in one, so there the bytes are at 100h, 110h and 120h
+([MAC-10](../ux-deviations.md#mac-10)). Ctrl+Minus did not open the list in an edit; hiewbie opens it.
 
 The raw ConPTY host has no win32-input-mode, so it delivers Ctrl+digits to
 hiewbie as control characters, and Ctrl+3 arrives as Esc there; the hiewbie

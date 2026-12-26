@@ -2,7 +2,7 @@
 
 [s390.hxe](s390.hxe) decodes ESA/390 and z/Architecture code in hiewbie. HIEW
 8.63 has no S/390 decoder. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**, then open the file.
 
 | ELF file with machine 22 | Chosen profile |

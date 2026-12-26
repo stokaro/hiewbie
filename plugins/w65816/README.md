@@ -3,10 +3,10 @@
 [w65816.hxe](w65816.hxe) decodes code of the WDC 65C816 and of the Sony SPC700 in
 hiewbie: the main processor and the sound processor of the Super Nintendo, and
 the processor of the Apple IIGS. HIEW 8.63 has no decoder for them. Copy the
-package into the [extension directory](../../docs/commands.md#opening-a-format) or
+package into the [extension directory](../../docs/commands.md#installed-extensions) or
 load it with **F11 → F2**.
 
-No file header names these processors, so choose the decoder yourself:
+The plugin reads no file header, so choose the decoder yourself:
 
 1. Open the file and press **Ctrl+A** in Hex or Code.
 2. Move to `w65816.w65816` or `w65816.spc700`. **C** changes the profile of the

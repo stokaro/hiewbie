@@ -3,7 +3,7 @@
 [pdp11.hxe](pdp11.hxe) decodes code of the PDP-11 and the K1801VM1 and VM2 in
 hiewbie, for example of the BK-0010, the DVK, the UKNC and machines that ran
 RT-11 or UNIX. HIEW 8.63 has no decoder for them. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**.
 
 No file header names these processors, so choose the decoder yourself:

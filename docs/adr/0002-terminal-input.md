@@ -484,8 +484,10 @@ byte and the shell remains usable.
 
 The [terminal application jobs](../../.github/workflows/terminal-applications.yml) run the
 same scenario in real windows: Terminal.app and iTerm2 on Intel and Apple Silicon, Kitty
-on Linux x64 and ARM64, and Windows Terminal on Windows x64 and ARM64. They run for each
-change of the terminal code and keep a report for each application.
+on Linux x64 and ARM64, and Windows Terminal on Windows x64 and ARM64. In a pull request
+they run for a change of the main loop, the input, the typed-ahead keys, the terminal
+lifecycle or the replay itself, and in `main` for each change of the terminal code. They
+keep a report for each application.
 
 On macOS, System Events types the keys and AppleScript reads the window, so macOS and the
 application translate each key as for a person at the keyboard, up to the driver of the

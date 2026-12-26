@@ -1999,7 +1999,8 @@ names, metadata, recording identities and file digests.
 The [ten-target execution record](evidence/hxe-785.json) covers the original
 25 examples. It predates `banked-map`, `chip8-decoder`, `header-fields`,
 `opcode-table` and `tile-pixels`. The [F11 comparison](evidence/extension-discovery.md)
-separates the catalog from original module execution. The [release report](evidence/main-candidate.md) covers the full set of packages.
+separates the catalog from original module execution. The [release report](evidence/main-candidate.md)
+is from `8026a710` and covers the 29 examples of that commit, all but `opcode-table`.
 
 ## TEST
 

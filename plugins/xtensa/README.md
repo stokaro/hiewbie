@@ -29,7 +29,7 @@ many calls look like additions.
 
 ## Use it
 
-1. Copy the package into the [extension directory](../../docs/commands.md#opening-a-format)
+1. Copy the package into the [extension directory](../../docs/commands.md#installed-extensions)
    or open **F11 → F2 Load** and select the file. In the
    [browser](https://online.hiewbie.com/) choose **Extensions → Load extension**.
 2. Open an image, such as the `.bin` file that ESP-IDF or the Arduino core builds. The

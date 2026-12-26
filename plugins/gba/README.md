@@ -16,7 +16,7 @@ The plugin supplies three contribution points of
 
 ## Use it
 
-1. Copy the package into the [extension directory](../../docs/commands.md#opening-a-format)
+1. Copy the package into the [extension directory](../../docs/commands.md#installed-extensions)
    or open **F11 → F2 Load** and select the file. In the
    [browser](https://online.hiewbie.com/) choose **Extensions → Load extension**.
 2. Open a ROM. Hex shows the first byte at `.08000000`. **Enter** decodes the entry
