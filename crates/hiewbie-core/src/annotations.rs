@@ -286,6 +286,14 @@ impl AnnotationAnchor {
     }
 }
 
+/// The kind of file that a name or comment was imported from.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportedFrom {
+    Map,
+    Names,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Annotation {
@@ -297,6 +305,26 @@ pub struct Annotation {
     /// the user clears it, and the entry is then the user's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// The file that a name or comment came from. Any change by the user
+    /// clears it too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported: Option<ImportedFrom>,
+}
+
+impl Annotation {
+    /// Where the entry comes from: an extension, an imported file or the user.
+    #[must_use]
+    pub fn source(&self) -> String {
+        match (self.owner.as_deref(), self.imported) {
+            (Some(owner), _) => match owner.strip_prefix("hem:") {
+                Some(module) => format!("HEM module {module}"),
+                None => format!("Extension {owner}"),
+            },
+            (None, Some(ImportedFrom::Map)) => "Map file".into(),
+            (None, Some(ImportedFrom::Names)) => "Names file".into(),
+            (None, None) => "User".into(),
+        }
+    }
 }
 
 /// What keeping the findings of an extension did.
@@ -475,6 +503,8 @@ impl Annotations {
                         AnnotationDomain::Virtual => true,
                     }
                     && entry.owner.as_deref().is_none_or(valid_owner)
+                    && (entry.imported.is_none()
+                        || entry.owner.is_none() && entry.value.text().is_some())
                     && entry
                         .value
                         .text()
@@ -506,14 +536,15 @@ impl Annotations {
                 entries.position(|entry| self::key(&entry.anchor, &entry.value) == key)
             }
         };
-        self.place(existing, anchor, value).map(|_| ())
+        self.place(existing, anchor, value, None).map(|_| ())
     }
 
-    /// Put many names and comments. Each replaces the one of its kind at the
-    /// same anchor.
+    /// Put many names and comments from a file. Each replaces the one of its
+    /// kind at the same anchor.
     pub(crate) fn put_all(
         &mut self,
         values: impl Iterator<Item = (AnnotationAnchor, AnnotationValue)>,
+        imported: ImportedFrom,
     ) -> Result<(), Error> {
         let mut places = HashMap::new();
         for (index, entry) in self.entries.iter().enumerate() {
@@ -524,7 +555,7 @@ impl Annotations {
         }
         for (anchor, value) in values {
             let key = key(&anchor, &value);
-            let index = self.place(places.get(&key).copied(), anchor, value)?;
+            let index = self.place(places.get(&key).copied(), anchor, value, Some(imported))?;
             places.entry(key).or_insert(index);
         }
         Ok(())
@@ -536,6 +567,7 @@ impl Annotations {
         index: Option<usize>,
         anchor: AnnotationAnchor,
         value: AnnotationValue,
+        imported: Option<ImportedFrom>,
     ) -> Result<usize, Error> {
         let is_color = value.text().is_none();
         let index = match index {
@@ -546,6 +578,7 @@ impl Annotations {
                     anchor,
                     value,
                     owner: None,
+                    imported,
                 };
                 // A repair or an edit keeps the kind.
                 return Ok(index);
@@ -570,8 +603,28 @@ impl Annotations {
             anchor,
             value,
             owner: None,
+            imported,
         });
         Ok(index)
+    }
+
+    /// Give each entry that `before` has with the same text at the same place
+    /// its source from there.
+    pub(crate) fn keep_sources(&mut self, before: &Self) {
+        let known: HashMap<_, _> = before
+            .entries
+            .iter()
+            .filter(|entry| entry.owner.is_none())
+            .map(|entry| (key(&entry.anchor, &entry.value), entry))
+            .collect();
+        for entry in &mut self.entries {
+            if entry.owner.is_none()
+                && let Some(earlier) = known.get(&key(&entry.anchor, &entry.value))
+                && earlier.value == entry.value
+            {
+                entry.imported = earlier.imported;
+            }
+        }
     }
 
     /// Remove the names and comments, and keep the color marks.
@@ -663,6 +716,7 @@ impl Annotations {
                     AnnotationValue::Color(_) => value,
                 },
                 owner: Some(owner.into()),
+                imported: None,
             });
             id = id
                 .checked_add(1)
@@ -822,6 +876,7 @@ mod tests {
             },
             value: AnnotationValue::Name(text),
             owner: None,
+            imported: None,
         }
     }
 
@@ -1101,7 +1156,9 @@ mod tests {
         // the same import, and leave the colors alone.
         let records = [(9, "c"), (2, "d"), (2, "e")];
         let records = records.map(|(offset, name)| (at(offset, 1), text(name)));
-        annotations.put_all(records.into_iter()).unwrap();
+        annotations
+            .put_all(records.into_iter(), ImportedFrom::Map)
+            .unwrap();
         let texts = annotations.entries().iter();
         let texts: Vec<_> = texts.filter_map(|entry| entry.value.text()).collect();
         assert_eq!(texts, ["c", "e"]);
@@ -1119,9 +1176,16 @@ mod tests {
         };
         let mut full = Annotations::default();
         let marks = (0..MAX_COLOR_MARKS as u64).map(mark);
-        full.put_all(marks).unwrap();
-        assert!(full.validate() && full.put_all([mark(1 << 20)].into_iter()).is_err());
+        full.put_all(marks, ImportedFrom::Names).unwrap();
+        let more = [mark(1 << 20)].into_iter();
+        assert!(full.put_all(more, ImportedFrom::Names).is_err());
+        // A color mark comes from no file.
+        assert!(!full.validate());
         let mut entries = Vec::from(full);
+        for entry in &mut entries {
+            entry.imported = None;
+        }
+        assert!(Annotations::from(entries.clone()).validate());
         entries.push(Annotation {
             id: 1 << 20,
             ..entries[0].clone()

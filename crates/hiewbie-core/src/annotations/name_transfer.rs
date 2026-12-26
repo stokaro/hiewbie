@@ -14,7 +14,7 @@ use std::{borrow::Cow, collections::BTreeMap, fmt, fmt::Write};
 use map_names::MapNames;
 
 use super::{
-    AnnotationAnchor, AnnotationDomain, AnnotationText, AnnotationValue, Annotations,
+    AnnotationAnchor, AnnotationDomain, AnnotationText, AnnotationValue, Annotations, ImportedFrom,
     MAX_ANNOTATION_TEXT, MAX_ANNOTATIONS,
 };
 use crate::{
@@ -604,6 +604,7 @@ pub struct NamePreview {
     before: Annotations,
     slice: Option<usize>,
     records: Vec<(AnnotationAnchor, AnnotationValue)>,
+    from: ImportedFrom,
     /// The source line of each record.
     lines: Vec<usize>,
     sources: BTreeMap<usize, String>,
@@ -794,6 +795,11 @@ impl<S: ByteSource> Editor<S> {
             before: self.annotations().clone(),
             slice: image.and_then(|image| image.selected_slice),
             records,
+            from: if hiew_names {
+                ImportedFrom::Names
+            } else {
+                ImportedFrom::Map
+            },
             lines,
             sources: imported.sources,
             rejected: imported.rejected,
@@ -855,7 +861,8 @@ impl<S: ByteSource> Editor<S> {
             };
             records.push((*anchor, value));
         }
-        next.put_all(records.into_iter())?;
+        next.put_all(records.into_iter(), preview.from)?;
+        next.keep_sources(&preview.before);
         if next == preview.before {
             return Ok(false);
         }
@@ -1165,6 +1172,49 @@ mod tests {
         put32(&mut bytes, 0x1bc, 0x2000);
         put32(&mut bytes, 0x1d4, 0xc000_0080);
         Editor::new(Document::new(MemorySource::new(bytes)), false)
+    }
+
+    #[test]
+    fn an_imported_name_keeps_its_source_until_the_user_changes_it() {
+        let sources = |editor: &Editor<MemorySource>| {
+            let entries = editor.annotations().entries().iter();
+            entries
+                .map(super::super::Annotation::source)
+                .collect::<Vec<_>>()
+        };
+        let put = |editor: &mut Editor<MemorySource>, id, text: &str| {
+            let command = Command::SetAnnotationText {
+                kind: TextAnnotation::Name,
+                domain: AnnotationDomain::Virtual,
+                text: AnnotationText::new(text).unwrap(),
+                id,
+            };
+            editor.dispatch(command).unwrap();
+        };
+        let mut editor = image_with_bss();
+        editor
+            .dispatch(Command::Goto(FileOffset::new(0x200)))
+            .unwrap();
+        put(&mut editor, None, "mine");
+        assert_eq!(sources(&editor), ["User"]);
+        let names = b".140001000  mine\n.140001001  theirs\n.140001002 *note\n";
+        let import = |editor: &mut Editor<MemorySource>, choice| {
+            let input = parse(names, NameFormat::Namet).unwrap();
+            let plan = editor.preview_name_transfer(input).unwrap();
+            editor.apply_name_transfer(&plan, choice).unwrap()
+        };
+        // The same name at the same place stays the user's.
+        for choice in [ImportChoice::Merge, ImportChoice::Replace] {
+            import(&mut editor, choice);
+            assert_eq!(sources(&editor), ["User", "Names file", "Names file"]);
+            assert!(!import(&mut editor, choice));
+        }
+        editor.shift_annotation_texts(1, true, 1).unwrap();
+        assert_eq!(sources(&editor), ["User", "Names file", "Names file"]);
+        let id = editor.annotations().entries()[1].id;
+        put(&mut editor, Some(id), "ours");
+        assert_eq!(sources(&editor), ["User", "User", "Names file"]);
+        assert!(editor.annotations().validate());
     }
 
     #[test]

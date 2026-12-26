@@ -1,6 +1,7 @@
 //! The F12 Names list against the measured HIEW 8.63 window (FK-39).
 
 use super::*;
+use hiewbie_core::annotations::name_transfer::{ImportChoice, NameFormat, parse};
 use hiewbie_core::annotations::{
     AnnotationDomain, AnnotationText, AnnotationValue, MarkColor, TextAnnotation,
 };
@@ -592,6 +593,45 @@ fn names_of_an_image_show_local_addresses_and_sort_and_shift_them() {
     assert_unchanged(&mut app, &source);
 }
 
+#[test]
+fn names_of_a_raw_file_move_through_its_addresses() {
+    let image = [
+        4, 0x20, 0x55, 0x30, 1, 0x28, 3, 0x19, 0x23, 0x21, 0, 0x28, 8, 0,
+    ];
+    for (pic, base, before, after, moved) in [
+        (true, 0, ".00000001 ;here", ".00000002 ;here", 4),
+        (true, 0x100, ".00000101 ;here", ".00000102 ;here", 4),
+        (false, 0x100, ".00000102 ;here", ".00000103 ;here", 3),
+    ] {
+        let mut app = super::extensions_tests::with_decoder(&image, "plugins/pic/pic.hxe", 0);
+        if pic {
+            // The first decoder of the package, pic.p16.
+            press(&mut app, KeyCode::Char('a'), KeyModifiers::CONTROL);
+            key(&mut app, KeyCode::Char('7'));
+            key(&mut app, KeyCode::Enter);
+        } else {
+            app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        }
+        app.dispatch(Command::SetRawBase(VirtualAddress::new(base)));
+        put(&mut app, 2, TextAnnotation::Comment, "here");
+        key(&mut app, KeyCode::F(12));
+        assert_eq!(rows(&mut app), [before]);
+        let frame = screen_cells(&mut app, 80, 25);
+        assert_eq!(unavailable(&frame, 80, 25), ["Global"]);
+        key(&mut app, KeyCode::F(6));
+        assert!(screen(&mut app, 80, 25).contains("═ Shift locals ═"));
+        type_text(&mut app, "1");
+        key(&mut app, KeyCode::Enter);
+        let shifted = screen(&mut app, 80, 25);
+        assert!(shifted.contains("1 names has been shifted"), "{shifted}");
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(rows(&mut app), [after]);
+        let entry = &app.editor.annotations().entries()[0];
+        assert_eq!(entry.anchor.offset, Some(moved));
+        assert_unchanged(&mut app, &image);
+    }
+}
+
 /// H22-15, an approved addition: color marks stay in Names with a swatch,
 /// and Ctrl+F2 shows every entry, names and comments only, or color marks
 /// only.
@@ -889,6 +929,151 @@ fn names_find_an_alias_by_the_name_of_the_file() {
     // So does the filter.
     assert_eq!(rest(&mut app, "zet*"), [".00401090  Shape_Draw"]);
     assert_eq!(rest(&mut app, "b*"), [".00401000  beta"]);
+}
+
+/// The lines of the open window without its frame and the fill of a field.
+fn window_lines(app: &mut Ui<MemorySource>, width: u16, height: u16) -> Vec<String> {
+    let frame = screen(app, width, height);
+    let lines = frame.lines().filter_map(|line| line.split('║').nth(1));
+    lines
+        .map(|line| line.trim_matches([' ', '░']).to_owned())
+        .collect()
+}
+
+#[test]
+fn the_field_of_a_name_stays_visible_in_a_low_terminal() {
+    for (names, height, expected) in [
+        (
+            ["Zeta", "Alpha"],
+            25,
+            &["Export: Alpha", "Export: Zeta"][..],
+        ),
+        (["Zeta", "Alpha"], 9, &["Export: Alpha", "Export: Zeta"]),
+        (["Zeta", "Alpha"], 8, &["Export: Alpha"]),
+        (["Zeta", "Alpha"], 7, &[]),
+    ] {
+        let all = [
+            "Start",
+            names[0],
+            names[1],
+            "Last",
+            "gCounter",
+            "NoFileBytes",
+        ];
+        let image = super::code_names::named_dll(false, &[0xc3], all);
+        let mut app = ui(&image);
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.dispatch(Command::Goto(FileOffset::new(0x290)));
+        press(&mut app, KeyCode::F(12), KeyModifiers::SHIFT);
+        type_text(&mut app, "TypedName");
+        let mut lines: Vec<&str> = expected.to_vec();
+        lines.extend(["User-defined name:", "TypedName"]);
+        assert_eq!(window_lines(&mut app, 80, height), lines, "{height}");
+        for (width, height) in [(80, 6), (80, 5), (23, 5)] {
+            let frame = screen(&mut app, width, height);
+            assert!(frame.contains("TypedName"), "{width}x{height}\n{frame}");
+        }
+        press(&mut app, KeyCode::Enter, KeyModifiers::NONE);
+        assert_eq!(app.editor.annotations().entries().len(), 1);
+        assert_unchanged(&mut app, &image);
+    }
+}
+
+#[test]
+fn info_shows_every_digit_of_an_offset_above_four_gib() {
+    for (base, at, address, offset) in [
+        (
+            0x1000_0000,
+            0x1_2345_6789,
+            ".00000001`33456789",
+            "00000001`23456789",
+        ),
+        (0x1000_0000, 0x2345_6789, ".33456789", "23456789"),
+        (0xf000_0000, 0x2345_6789, ".00000001`13456789", "23456789"),
+    ] {
+        let source = LargeSource {
+            len: 0x1_4000_0000,
+            largest_read: Rc::new(Cell::new(0)),
+        };
+        let editor = Editor::new(Document::new(source), false);
+        let mut app = Ui::new(editor, "large.bin".into());
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        app.dispatch(Command::SetRawBase(VirtualAddress::new(base)));
+        app.dispatch(Command::Goto(FileOffset::new(at)));
+        let _ = app.key(KeyEvent::new(KeyCode::F(12), KeyModifiers::SHIFT));
+        for code in "Alias".chars().map(KeyCode::Char) {
+            let _ = app.key(KeyEvent::new(code, KeyModifiers::NONE));
+        }
+        for (code, modifiers) in [
+            (KeyCode::Enter, KeyModifiers::NONE),
+            (KeyCode::F(12), KeyModifiers::NONE),
+            (KeyCode::F(6), KeyModifiers::CONTROL),
+        ] {
+            let _ = app.key(KeyEvent::new(code, modifiers));
+        }
+        let info = screen(&mut app, 80, 25);
+        for (label, value) in [
+            ("Text", "Alias"),
+            ("Source", "User"),
+            ("Address", address),
+            ("Offset", offset),
+        ] {
+            let row = format!("{label:<9}{value} ");
+            assert!(info.contains(&row), "{row}\n{info}");
+        }
+    }
+}
+
+#[test]
+fn info_names_the_source_of_each_entry() {
+    let (mut app, image) = aliased();
+    let names = b".401001 Loaded\n.401002 *remark\n";
+    let records = parse(names, NameFormat::Namet).unwrap();
+    let plan = app.editor.preview_name_transfer(records).unwrap();
+    app.editor
+        .apply_name_transfer(&plan, ImportChoice::Merge)
+        .unwrap();
+    let mut entries = app.editor.annotations().entries().to_vec();
+    let last = entries.last().unwrap().clone();
+    for (id, owner) in [(10, "nm-names"), (11, "hem:Labels")] {
+        let mut entry = last.clone();
+        entry.id = id;
+        entry.imported = None;
+        entry.owner = Some(owner.into());
+        entry.anchor.address += id;
+        entry.anchor.offset = entry.anchor.offset.map(|offset| offset + id);
+        entries.push(entry);
+    }
+    app.editor.replace_annotations(entries.into()).unwrap();
+    color_block(&mut app);
+    press(&mut app, KeyCode::F(12), KeyModifiers::NONE);
+    press(&mut app, KeyCode::Home, KeyModifiers::NONE);
+    let mut sources = Vec::new();
+    for _ in 0..app.editor.annotations().entries().len() {
+        press(&mut app, KeyCode::F(6), KeyModifiers::CONTROL);
+        let info = screen(&mut app, 80, 25);
+        let value = |label: &str| {
+            let line = info.lines().find_map(|line| line.split_once(label));
+            let text = line.unwrap_or_else(|| panic!("{info}")).1;
+            text.split('║').next().unwrap().trim().to_owned()
+        };
+        sources.push((value(" Text "), value(" Source ")));
+        press(&mut app, KeyCode::Esc, KeyModifiers::NONE);
+        press(&mut app, KeyCode::Down, KeyModifiers::NONE);
+    }
+    sources.sort();
+    let expected = [
+        ("Green  length 4", "User"),
+        ("Loaded", "Names file"),
+        ("Shape_Draw", "User"),
+        ("[hem:Labels] remark", "HEM module Labels"),
+        ("[nm-names] remark", "Extension nm-names"),
+        ("remark", "Names file"),
+    ];
+    let expected = expected.map(|(text, source)| (text.to_owned(), source.to_owned()));
+    assert_eq!(sources, expected);
+    assert_unchanged(&mut app, &image);
 }
 
 /// A universal file of two members with the export `_def` at 400h in each.

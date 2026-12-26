@@ -676,15 +676,20 @@ impl<S: ByteSource> Ui<S> {
             (None, false) => " Name ",
         };
         let marker = self.title_address_marker(row.address.1);
-        let wide = row.address.0.unsigned_abs() > u128::from(u32::MAX);
-        let address = display_address(row.address.0, marker, wide);
+        let shown = |address: i128, marker| {
+            let wide = address.unsigned_abs() > u128::from(u32::MAX);
+            display_address(address, marker, wide).trim().to_owned()
+        };
         let offset = row
             .offset
             .filter(|_| row.address.1)
-            .map(|offset| display_address(offset.into(), ' ', false).trim().to_owned());
+            .map(|offset| shown(offset.into(), ' '));
+        let mut entries = self.editor.annotations().entries().iter();
+        let source = entries.find(|entry| entry.id == row.id);
         let mut rows = vec![
             ("Text", row.text.clone()),
-            ("Address", address.trim().to_owned()),
+            ("Source", source.map(Annotation::source).unwrap_or_default()),
+            ("Address", shown(row.address.0, marker)),
             ("Offset", offset.unwrap_or_default()),
         ];
         for name in &row.file_names {
@@ -712,11 +717,8 @@ impl<S: ByteSource> Ui<S> {
             .iter()
             .any(|entry| match entry.anchor.offset {
                 Some(offset) => {
-                    // Not presentation_address, which shows the offset of a
-                    // raw file as an address of a `unit=` decoder.
-                    offset < length
-                        && self.editor.display_base().delta() == 0
-                        && self.editor.view_address(FileOffset::new(offset)).1
+                    let offset = FileOffset::new(offset);
+                    offset.get() < length && self.editor.presentation_address(offset).1
                 }
                 None => entry
                     .anchor
@@ -755,7 +757,7 @@ impl<S: ByteSource> Ui<S> {
                 .documented("Remove every name and comment")
                 .disabled_if(!texts, no_texts),
             Binding::new(9, "Filter", ListAction::Filter)
-                .documented("Show the entries that match a pattern with * and ?"),
+                .documented("Filter with * and ?; names also match by the file's names"),
             Binding::new(10, "Load", ListAction::Transfer(Transfer::Load))
                 .documented("Replace the names and comments with a HIEW .names file")
                 .disabled_if(stale, transfer_unavailable),
@@ -793,7 +795,7 @@ impl<S: ByteSource> Ui<S> {
                 .disabled_if(selected.is_none(), empty),
             Binding::new(6, "Info", ListAction::Info)
                 .modified(KeyModifiers::CONTROL)
-                .documented("Show the selected entry with the names of the file there")
+                .documented("Show the entry with its source; for a name, the file's names")
                 .disabled_if(selected.is_none(), empty),
         ]
     }
@@ -1566,7 +1568,8 @@ impl<S: ByteSource> Ui<S> {
                 file_names,
                 ..
             } => {
-                let above = Self::file_name_lines(file_names);
+                // The field stays in a low window, and the names give way.
+                let above = Self::file_name_lines(file_names).min(body.height.saturating_sub(1));
                 if above > 0 {
                     let room = usize::from(body.width.saturating_sub(2));
                     let shown = usize::from(above) - 1;

@@ -4751,7 +4751,7 @@ fn toy_machine(image: &[u8], code: u64) -> Ui<MemorySource> {
 
 /// A file with the plugin at `module` in the repository loaded and Code open
 /// at `code`.
-fn with_decoder(image: &[u8], module: &str, code: u64) -> Ui<MemorySource> {
+pub(super) fn with_decoder(image: &[u8], module: &str, code: u64) -> Ui<MemorySource> {
     let mut ui = ui(image);
     load(
         &mut ui,

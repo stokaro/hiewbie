@@ -257,9 +257,9 @@ impl<S: ByteSource> Editor<S> {
     }
 
     /// Move the names and comments at or after the entry `from` by `delta`
-    /// bytes through the file, or by `delta` through the virtual addresses of
-    /// the image when `local` is set, as the F6 Shift of the HIEW 8.63 Names
-    /// list does. A local shift into zero-fill preserves a virtual address
+    /// bytes through the file, or by `delta` through the addresses of the
+    /// image or of the address map when `local` is set, as the F6 Shift of the
+    /// HIEW 8.63 Names list does. The addresses of a raw file follow its bytes. A local shift into zero-fill preserves a virtual address
     /// without inventing a file offset. Stale entries and color marks stay
     /// where they are. Validate the entire move before changing any entry.
     pub fn shift_annotation_texts(
@@ -271,15 +271,21 @@ impl<S: ByteSource> Editor<S> {
         self.check_annotation_context()?;
         self.refresh_analysis();
         let len = self.document.len();
+        let map = self.analysis.active_map().is_some();
         let image = self.executable();
-        if local && image.is_none() {
-            return Err(Error::Unavailable("No virtual addresses to shift"));
-        }
+        let local = local && (map || image.is_some());
         let place = |anchor: &AnnotationAnchor| {
             if local && let Some(va) = anchor.virtual_only(image) {
                 return Some(va.get());
             }
             let range = anchor.resolve(len, image)?;
+            if local && map {
+                let address = self.analysis.address_at(range.offset);
+                return address
+                    .ok()
+                    .filter(|(_, mapped)| *mapped)
+                    .map(|(va, _)| va.get());
+            }
             match image.filter(|_| local) {
                 Some(image) => image
                     .unique_file_to_va(range.offset)
@@ -301,7 +307,10 @@ impl<S: ByteSource> Editor<S> {
             };
             let outside = || Error::Unavailable("A name would move outside the file");
             let target = position.checked_add_signed(delta).ok_or_else(outside)?;
-            let offset = if let Some(image) = image.filter(|_| local) {
+            let offset = if local && map {
+                let offset = self.analysis.virtual_offset(VirtualAddress::new(target), 1);
+                offset.map_err(|_| outside())?.get()
+            } else if let Some(image) = image.filter(|_| local) {
                 let anchor = AnnotationAnchor::at_virtual(VirtualAddress::new(target), image)
                     .map_err(|_| outside())?;
                 let Some(offset) = anchor.offset else {
@@ -456,9 +465,15 @@ mod tests {
             assert!(editor.shift_annotation_texts(delta, false, 1).is_err());
             assert_eq!(editor.annotations(), &before);
         }
-        // A raw file has no virtual addresses to shift.
-        assert!(editor.shift_annotation_texts(1, true, 1).is_err());
-        assert_eq!(editor.annotations(), &before);
+        // The addresses of a raw file follow its bytes, with a base too.
+        for base in [0, 0x1000] {
+            editor
+                .dispatch(Command::SetRawBase(VirtualAddress::new(base)))
+                .unwrap();
+            assert_eq!(editor.shift_annotation_texts(1, true, 1).unwrap(), 3);
+            assert_eq!(editor.shift_annotation_texts(-1, true, 1).unwrap(), 3);
+            assert_eq!(editor.annotations(), &before);
+        }
         // Only the entries at or after the selected one move.
         assert_eq!(editor.shift_annotation_texts(1, false, 2).unwrap(), 2);
         assert_eq!(

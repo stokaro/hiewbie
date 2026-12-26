@@ -22,7 +22,7 @@ names only and `;;` with comments only, and each row shows the address and
 the text, with a semicolon before a comment. Names opens on the entry at the
 cursor. Enter follows the selected entry, closes Names and records the origin
 for Backspace. Typed letters select the first entry whose text starts with
-them, or else the first one with such an export or symbol name at its address.
+them, or else the first name with such an export or symbol name at its address.
 They are shown under the list. Delete removes the entry. A color mark shows a
 two-cell swatch in its palette attribute before its color and length.
 
@@ -30,16 +30,16 @@ two-cell swatch in its palette attribute before its color and length.
 | --- | --- |
 | F2 Coment | Show every entry, names only, or comments only. |
 | F3 Local, F4 Global, F5 Names | Sort by local address, by file offset or by text. F3 applies when the list shows local addresses, F4 when it shows file offsets. Text sorts without regard to letter case. |
-| F6 Shift | Move names and comments from the selected position by a signed distance. Use hexadecimal or append `t` for decimal. Local addresses can enter zero-fill. An overflow, underflow, invalid file offset, gap or ambiguous address cancels the entire shift ([H22-14](ux-deviations.md#h22-14)). |
+| F6 Shift | Move names and comments from the selected position by a signed distance, counted in the addresses of the list. Use hexadecimal or append `t` for decimal. Local addresses can enter zero-fill. An overflow, underflow, invalid file offset, gap or ambiguous address cancels the entire shift ([H22-14](ux-deviations.md#h22-14)). |
 | F8 Clear | Remove every name and comment. With unsaved changes Names asks whether to store them first; Y opens the F11 prompt, where Enter stores and Escape does not. Every answer clears the list. Color marks stay. |
-| F9 Filter | Show the entries whose whole text, or an export or symbol name at the same address, matches a pattern with `*` and `?`. The bottom frame shows the pattern. |
+| F9 Filter | Show the entries whose whole text matches a pattern with `*` and `?`. A name also matches by an export or symbol name at its address. The bottom frame shows the pattern. |
 | F10 Load, F11 Store | Replace the names and comments with a [HIEW binary Names file](#hiew-863-binary-names), or write one. F11 needs 100 columns to appear on the bar. |
 | F12 Import, Shift+F12 Export | Add the records of a [NAMET file](#hiew-names-text-transfer) at a distance, or write one. A linker map path opens hiewbie's map review. |
 | Ctrl+F2 Colors | Show every entry, names and comments only, or color marks only ([H22-15](ux-deviations.md#h22-15)). The top frame adds ` Names ` or ` Colors ` after the marker. |
 | Ctrl+F3 Bkmark | Save the screen bookmarks with the names, or stop saving them. |
 | Ctrl+F4 Recon | Keep the entries of a sidecar that describes another revision. |
 | Ctrl+F5 Attach | Move the selected entry to the editor cursor or completed block. |
-| Ctrl+F6 Info | Show the text, the address and the file offset of the selected entry, and the names that the file has there. |
+| Ctrl+F6 Info | Show the text, the source, the address and the file offset of the selected entry, and for a name also the names that the file has there. |
 
 To change a file-backed name or comment, follow it with Enter and press Shift+F12 or `;`.
 Ctrl+F10 saves the sidecar. An unsaved metadata change prompts for Save,
@@ -56,8 +56,8 @@ Pasting never submits a field or applies a transfer.
 A new name or comment uses a file offset, and an existing one keeps its
 address domain. The entry form has HIEW's title: the address of the cursor, as
 the title of the view shows it. A name is an alias: when the file has exports,
-imports or symbols at the address, the form lists them above the field, and
-they come back in Decode after the alias is removed.
+imports or symbols at the address, the form lists them above the field. After the
+alias is removed, Decode shows the export name of a PE, NE, LE or LX file again.
 Mapped entries require an unambiguous backed byte. Colors are physical
 ranges. A successful color choice releases the completed block so that
 the range is visible immediately. Canceling a choice preserves
@@ -104,6 +104,13 @@ the optional `owner` field of the entry, which only a name or a comment may have
 or reattaching the entry clears the field. Exports to other formats contain the
 text without the ID. An extension can also [read the names and
 comments](commands.md#names-for-a-module), but it cannot change them.
+
+Info names the source of an entry: `User`, `Extension` with its ID, `HEM module` with
+its short name, `Names file` or `Map file`. An imported name keeps its source through
+F6 Shift and in the sidecar. It becomes the user's when the user edits or reattaches it.
+An import does not change the source of an entry that was already there with the same
+text. The names of the file in the same window have the labels `Export`, `Symbol` and
+`Import`.
 
 The default keeps all eight slots per view in memory. Tab and History restore
 those slots for an unchanged visit. Opening an argument starts with empty
@@ -163,20 +170,23 @@ ordinary History state file remains independently configurable.
   more than 4096 bytes, and a relative path has no `.` or `..` part. A
   sidecar with another path is invalid. A path that is not UTF-8 or has
   another extension is not stored.
+- Version 7 adds the optional `imported` to a name or a comment: `"map"` when it came
+  from a linker map or a DeDe map, `"names"` when it came from a `.names` or NAMET
+  file. An entry with an `owner` and a color mark have none.
 - The stored path only fills the field of F10 and F11 on the next visit.
   Nothing is read from the file until Enter, and the names come from the
   sidecar. F10 reports a missing or renamed file. A path of another system,
   such as a drive letter on Unix, is kept but not proposed. A new path alone
   does not ask to be saved on exit; Ctrl+F10 saves it.
-- A save writes the oldest version that holds the data. A `names_file`
-  requires version 6. Otherwise a virtual-only
+- A save writes the oldest version that holds the data. An imported name requires
+  version 7. Otherwise a `names_file` requires version 6. Otherwise a virtual-only
   point requires version 5. Otherwise an attribute without a color name
   requires version 4. With neither, a native save uses version 2 and a
   browser export uses version 3. Older builds refuse an unknown version
   and leave the file untouched.
 - The reader checks `format` and `version` before the other fields. A version
-  newer than 6 is refused with `annotation sidecar version N is newer than
-  this hiewbie reads (up to 6)`, even when it carries fields this version does
+  newer than 7 is refused with `annotation sidecar version N is newer than
+  this hiewbie reads (up to 7)`, even when it carries fields this version does
   not know. An attribute in a version 1, 2 or 3 file is refused as invalid.
 - Annotations have positive numeric IDs, a typed anchor with an optional
   physical offset and a length, and text or a color. Virtual and slice addresses retain

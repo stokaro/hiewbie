@@ -3642,7 +3642,7 @@ def names_association(binary: Path, directory: Path) -> None:
         session.finish()
         session.expect_file(initial)
     saved = json.loads(sidecar.read_bytes())
-    if saved["version"] != 6 or saved["metadata"]["names_file"] != {"relative": "names/имена.names"}:
+    if saved["version"] != 7 or saved["metadata"]["names_file"] != {"relative": "names/имена.names"}:
         raise AssertionError(f"the sidecar holds another Names file path: {saved}")
 
     # The folder moves with its files, and the Names file is gone.
