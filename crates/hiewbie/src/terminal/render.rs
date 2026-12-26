@@ -651,20 +651,38 @@ impl<S: ByteSource> Ui<S> {
                 .is_some_and(|block| block.is_marking)
         {
             let last = area.height - 2;
-            let cursor = self.editor.cursor().get().saturating_sub(self.top);
-            let editing_last_row = hex
-                && self.editing_caret_visible()
-                && cursor / self.bytes_per_row as u64 == u64::from(last - 1);
-            let mut message = row(area, last - u16::from(editing_last_row));
+            let mut message = row(area, last);
             if hex || text || code {
                 message.x += 1;
                 message.width = self.rows_width(area.width) - 1;
             }
-            self.mouse_map.cover_row(message.y);
-            let text = annotation
-                .filter(|_| !self.show_hex_message)
-                .unwrap_or_else(|| Line::from(self.message.as_str()));
-            self.render_status_message(frame, message, text);
+            let lines = match annotation.filter(|_| !self.show_hex_message) {
+                Some(text) => vec![text],
+                None => self.message_lines(message.width),
+            };
+            // The title and one row of the view stay.
+            let rows = (lines.len() as u16).min(last.saturating_sub(1).max(1));
+            // The edited byte of Hex stays in sight. The message goes above it.
+            let cursor = self.editor.cursor().get().saturating_sub(self.top);
+            let edited = u16::try_from(cursor / self.bytes_per_row as u64 + 1)
+                .ok()
+                .filter(|y| hex && self.editing_caret_visible() && *y > rows);
+            message.y = area.y
+                + match edited {
+                    Some(y) if (last + 1 - rows..=last).contains(&y) => y - 1,
+                    _ => last,
+                };
+            let covered = message.y + 1 - rows..message.y + 1;
+            for (y, text) in covered.clone().zip(lines) {
+                if y == message.y {
+                    self.render_status_message(frame, message, text);
+                } else {
+                    let area = Rect { y, ..message };
+                    frame.render_widget(Clear, area);
+                    frame.render_widget(Paragraph::new(text).style(BASE.fg(Color::Yellow)), area);
+                }
+            }
+            self.mouse_map.cover_rows(covered);
         }
         if hex {
             let body = self.document_rows(area);
@@ -1165,6 +1183,21 @@ impl<S: ByteSource> Ui<S> {
         frame.render_widget(Paragraph::new(status).style(ADDRESS), area);
     }
 
+    /// The rows of the message. The reason of a failure is often at its end, so
+    /// nothing is cut. The length of a block in progress has the end of a row.
+    fn message_lines(&self, width: u16) -> Vec<Line<'static>> {
+        let counter = self
+            .editor
+            .block_selection()
+            .filter(|block| block.is_marking)
+            .map_or(0, |block| block_counter(block.range.len).len());
+        let width = usize::from(width).saturating_sub(counter).max(1);
+        super::symbol_info::wrap(&self.message, width)
+            .into_iter()
+            .map(Line::from)
+            .collect()
+    }
+
     fn render_status_message(&self, frame: &mut Frame<'_>, area: Rect, text: Line<'_>) {
         let mut message = area;
         if let Some(block) = self
@@ -1172,7 +1205,7 @@ impl<S: ByteSource> Ui<S> {
             .block_selection()
             .filter(|block| block.is_marking)
         {
-            let counter = format!("{:08X}/{}", block.range.len, block.range.len);
+            let counter = block_counter(block.range.len);
             let width = (counter.len() as u16).min(area.width);
             message.width = area.width - width;
             frame.render_widget(
@@ -2863,6 +2896,11 @@ fn render_insert_count(
         frame.render_widget(Paragraph::new(error).style(BASE.fg(Color::Yellow)), notice);
     }
     surface.close
+}
+
+/// The length of the block in progress, at the end of the message row.
+fn block_counter(length: u64) -> String {
+    format!("{length:08X}/{length}")
 }
 
 pub(super) fn render_edit_field(

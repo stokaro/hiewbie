@@ -65,6 +65,16 @@ header field, `'Space' = switch the hit` in Replace in files and `'Tab' = view` 
 the results of an extension. The regression is
 [`a_window_names_only_unusual_keys`](../crates/hiewbie/src/terminal/window_key_tests.rs).
 
+### WIN-04
+
+**Pending** for [#1614](https://github.com/stokaro/hiewbie/issues/1614). HIEW 8.63 shows
+an error in a red window with a short text. Hiewbie has messages with a path or with
+the reason of the system, and shows them on the last row of the view. A message that is
+longer than the row takes as many rows from the bottom as it needs, so that the reason
+at its end is visible. A message that fits keeps its one row. In Hex the row of the
+edited byte stays visible, and the message is above it. The regression is
+[`a_long_message_shows_its_whole_text_and_keeps_the_edited_row`](../crates/hiewbie/src/terminal/tests.rs).
+
 ## H20 x86 assembly
 
 The [paired source and selection tables](evidence/x86-8.63-family-matrix.md)

@@ -45,7 +45,8 @@ pub(super) struct MouseMap {
     body: Rect,
     /// The column of the position bar, if the last frame has one.
     bar: Option<Rect>,
-    covered_row: Option<u16>,
+    /// The rows of the view under a message.
+    covered: Range<u16>,
     hits: Vec<Hit>,
     instructions: Vec<FileOffset>,
     block_clicks: BlockClicks,
@@ -221,7 +222,7 @@ impl MouseMap {
     pub(super) fn begin(&mut self, body: Rect) {
         self.body = body;
         self.bar = None;
-        self.covered_row = None;
+        self.covered = 0..0;
         self.hits.clear();
         self.instructions.clear();
         self.function_bar = None;
@@ -256,7 +257,7 @@ impl MouseMap {
         mode: ViewMode,
     ) -> Option<PercentBarAction> {
         let track = super::hex_view::scrollbar_track(self.bar?);
-        if length == 0 || position.x != track.x || self.covered_row == Some(position.y) {
+        if length == 0 || position.x != track.x || self.covered.contains(&position.y) {
             return None;
         }
         if mode == ViewMode::Code {
@@ -289,8 +290,8 @@ impl MouseMap {
         }
     }
 
-    pub(super) fn cover_row(&mut self, row: u16) {
-        self.covered_row = Some(row);
+    pub(super) fn cover_rows(&mut self, rows: Range<u16>) {
+        self.covered = rows;
     }
 
     pub(super) fn reset_gestures(&mut self) {
@@ -335,7 +336,7 @@ impl MouseMap {
     }
 
     fn accepts(&self, position: Position) -> bool {
-        self.body.contains(position) && self.covered_row != Some(position.y)
+        self.body.contains(position) && !self.covered.contains(&position.y)
     }
 
     fn hit(&self, position: Position) -> Option<Hit> {

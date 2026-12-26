@@ -320,8 +320,17 @@ fn a_file_that_cannot_open_leaves_the_extensions_to_the_current_one() {
     assert_eq!(app.extension_plugins.len(), 1);
     app.editor.refresh_analysis();
     let hex = screen(&mut app, 80, 25);
-    // The message about the other file covers the row of the cursor.
-    assert!(hex.contains(".0000C0F0:"), "{hex}");
+    // The message about the other file covers the last rows, one for each part
+    // of its path that fits.
+    assert!(hex.contains(".0000C000:"), "{hex}");
+    let words: String = hex
+        .lines()
+        .flat_map(|row| row.chars().skip(1).filter(|symbol| *symbol != ' '))
+        .collect();
+    assert!(
+        words.contains("second.bin:invalid--entry:noexecutableentrypointisavailable"),
+        "{hex}"
+    );
     key(&mut app, KeyCode::F(11));
     assert_eq!(loaded(&app), ["nes-cartridge", "riscv"]);
 }

@@ -19014,3 +19014,49 @@ fn home_and_end_in_code_stay_on_the_screen() {
 }
 #[path = "unfinished_tests.rs"]
 mod unfinished_tests;
+
+#[test]
+fn a_long_message_shows_its_whole_text_and_keeps_the_edited_row() {
+    let reason = "Save failed; pending edits retained: The process cannot access the file \
+        because it is being used by another process. (os error 32)";
+    let squeezed = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+    for mode in [ViewMode::Hex, ViewMode::Text, ViewMode::Code] {
+        for (width, height, rows) in [(80, 25, 2), (50, 25, 3), (160, 40, 1)] {
+            let mut app = ui(&[0x90; 1024]);
+            app.dispatch(Command::SetMode(mode));
+            let before = screen(&mut app, width, height);
+            app.notice(reason);
+            let after = screen(&mut app, width, height);
+            let last = usize::from(height) - 2;
+            let message: String = after
+                .lines()
+                .skip(last + 1 - rows)
+                .take(rows)
+                .map(|row| row.chars().skip(1).collect::<String>() + " ")
+                .collect();
+            assert!(
+                squeezed(&message).starts_with(&squeezed(reason)),
+                "{mode:?} {width}: {after}"
+            );
+            // The rows above and the function bar are the same.
+            for y in (1..=last - rows).chain([last + 1]) {
+                assert_eq!(before.lines().nth(y), after.lines().nth(y), "{mode:?} {y}");
+            }
+        }
+    }
+
+    // The cursor of an edit is in one of the last two rows.
+    for y in [22_u64, 23] {
+        let mut app = ui(&[0x90; 23 * 16]);
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        app.dispatch(Command::Goto(FileOffset::new((y - 1) * 16)));
+        key(&mut app, KeyCode::F(3));
+        key(&mut app, KeyCode::Char('4'));
+        screen(&mut app, 80, 25);
+        app.notice(reason);
+        let shown = screen(&mut app, 80, 25);
+        let row = shown.lines().nth(y as usize).unwrap();
+        assert!(row.contains(&format!("{:08X}:", (y - 1) * 16)), "{shown}");
+        assert!(shown.contains("(os error 32)"), "{shown}");
+    }
+}
