@@ -2879,6 +2879,25 @@ opened as a raw file with eight-digit offsets. Decode started in x86-16, and `1`
 and F12 did nothing there. F8 opened the window for a raw MZ header, which showed
 the machine number in the row `Signature`, as in `8664`.
 
+### Mach-O object files
+
+Licensed HIEW 8.63 ran on Windows at 80×25 and 100×35 on 2026-12-26 with a
+generated Mach-O object file for x86-64. Its code calls a label of the same
+section without a relocation, the function `_g` of the file and the function
+`_ext` of another file. The bytes of both calls with a relocation were
+`E8 00 00 00 00`.
+
+- HIEW recognized the file, and the title showed `M64` with addresses from zero.
+- The rows were `call .000000012 --↓1` for the label, `call .00000000A --↓2` for
+  `_g` and `call .00000000F --↓3` for `_ext`. The last two targets are the next
+  instructions. HIEW did not use the relocations.
+- `2` and `3` went to these next instructions.
+- The row of `_g` had the name in place of its address.
+- F6 at the label found the first call. F6 at `_g` answered `Target not found`.
+- Edit showed file offsets without marks, `call 000000142`.
+
+HIEW 8.63 does not read Mach-O files for ARM64.
+
 ### Scrolling up in x86 Decode
 
 For [#1147](https://github.com/stokaro/hiewbie/issues/1147), the Windows

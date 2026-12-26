@@ -2369,6 +2369,7 @@ fn write_disassembly<S: ByteSource>(
         Some(image) if image.netware.is_some() => "CO",
         _ => "VA",
     };
+    let object = editor.has_object_links();
     for row in rows {
         write!(
             output,
@@ -2400,7 +2401,7 @@ fn write_disassembly<S: ByteSource>(
         let domain = if row.mapped { mapped_domain } else { "FO" };
         if let Some(target) = row
             .code_destination()
-            .filter(|_| row.mapped || !row.branch_outside_file)
+            .filter(|_| !row.branch_outside_file || row.mapped && !object)
             .filter(|_| row.external_branch.is_none())
         {
             write!(

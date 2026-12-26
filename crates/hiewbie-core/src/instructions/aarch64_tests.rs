@@ -18,7 +18,7 @@ fn aarch64_system_hints_and_debug_returns_do_not_publish_static_targets() {
         (0xd6bf_03e0, true),      // DRPS restores the PC from debug state.
     ] {
         let bytes = word.to_le_bytes();
-        let row = decode_reference_candidate(&bytes, address, profile, Endian::Little, None);
+        let row = decode_reference_candidate(&bytes, address.into(), profile, Endian::Little, None);
         assert_eq!(row.status, DecodeStatus::Decoded, "{word:08x}");
         assert_eq!(row.bytes(), bytes);
         assert_eq!(row.direct_branch, None);
@@ -56,7 +56,7 @@ fn aarch64_reserved_baseline_fields_cannot_produce_reference_hits() {
         (0xeb35_53ff, DecodeStatus::Decoded),             // CMP with W-register UXTW.
     ] {
         let bytes = word.to_le_bytes();
-        let row = decode_reference_candidate(&bytes, address, profile, Endian::Little, None);
+        let row = decode_reference_candidate(&bytes, address.into(), profile, Endian::Little, None);
         assert_eq!(row.status, status, "{word:08x}");
         assert_eq!(row.bytes(), bytes);
         assert_eq!(row.direct_branch, None);
@@ -93,7 +93,7 @@ fn aarch64_memory_has_the_same_status_during_reference_scans() {
         (0x6518_9440, DecodeStatus::InvalidEncoding), // malformed FP immediate
     ] {
         let bytes = word.to_le_bytes();
-        let row = decode_reference_candidate(&bytes, address, profile, Endian::Little, None);
+        let row = decode_reference_candidate(&bytes, address.into(), profile, Endian::Little, None);
         assert_eq!(row.status, status, "{word:08x}");
         assert_eq!(row.bytes(), bytes);
         assert!(row.direct_branch.is_none());

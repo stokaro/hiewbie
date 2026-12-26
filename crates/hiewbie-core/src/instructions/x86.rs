@@ -313,8 +313,9 @@ pub(super) fn decode(
             result.x86_cs_branch_slot = cs_branch_slot(&decoded);
         }
         result.x86_branch16 = near_branch(&decoded)
-            .filter(|_| narrow_branch(&decoded, mode))
+            .filter(|_| mode == DecodeMode::X86_32 && word_branch(&decoded))
             .and_then(|address| address.get().try_into().ok());
+        result.x86_word_branch = mode == DecodeMode::X86_16 && word_branch(&decoded);
         result.x86_far_branch = far_branch_offset(&decoded).map(|offset| X86FarBranch {
             segment: decoded.far_branch_selector(),
             offset,
@@ -576,12 +577,11 @@ fn far_branch_offset(instruction: &Instruction) -> Option<u32> {
     }
 }
 
-/// Whether an operand-size prefix cuts the target to 16 bits in 32-bit code.
-fn narrow_branch(instruction: &Instruction, mode: DecodeMode) -> bool {
-    mode == DecodeMode::X86_32
-        && instruction
-            .op_kinds()
-            .any(|kind| kind == OpKind::NearBranch16)
+/// Whether the operand size cuts the target of a near branch to 16 bits.
+fn word_branch(instruction: &Instruction) -> bool {
+    instruction
+        .op_kinds()
+        .any(|kind| kind == OpKind::NearBranch16)
 }
 
 fn near_branch(instruction: &Instruction) -> Option<VirtualAddress> {
@@ -644,8 +644,9 @@ pub(crate) enum X86ReferenceOperands {
 /// A branch whose destination the caller of a scan compares.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum X86Branch {
-    /// The target that the bytes of the instruction give.
-    Direct(VirtualAddress),
+    /// The target that the bytes of the instruction give, and whether it has
+    /// only 16 bits.
+    Direct(VirtualAddress, bool),
     Indirect {
         operand: AddressOperand,
         /// The instruction ends with a 32-bit address.
@@ -680,7 +681,7 @@ pub(crate) fn scan_references(
         |start, inst, decoder, ignored, probes| {
             let length = inst.len() + ignored;
             if target_can_be_code && let Some(address) = near_branch(inst) {
-                match matches(start, length, X86Branch::Direct(address)) {
+                match matches(start, length, X86Branch::Direct(address, word_branch(inst))) {
                     Ok(true) => return Some(Ok(ReferenceKind::Branch)),
                     Ok(false) => {}
                     Err(error) => return Some(Err(error)),

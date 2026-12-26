@@ -8,7 +8,7 @@ use crate::formats::{
     RelocatedValue, VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, BranchTarget, CpuProfile, DecodeMode, DecodeStatus,
+    AddressOperand, ArmRevision, BranchTarget, CodePlace, CpuProfile, DecodeMode, DecodeStatus,
     DecodedInstruction, InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch,
     arm32_span_fits, decode_in_profile, decode_thumb_with_it, literal_load_width, mapped_data,
     thumb_encoded_width, x86_flat_span_fits,
@@ -2722,6 +2722,12 @@ impl Analysis {
                 thumb_state = Some(ThumbItState::default());
             }
             let state_at_row = thumb_state;
+            let place = match mode {
+                DecodeMode::Arm | DecodeMode::Thumb => {
+                    CodePlace::new(address, self.code_origin(address))
+                }
+                _ => decode_address.into(),
+            };
             let mut instruction = if let Some(reason) = data_reason {
                 mapped_data(&buffer[..count], address, reason)
             } else if let Some(reason) = &unmapped {
@@ -2729,14 +2735,14 @@ impl Analysis {
             } else if thumb_boundary {
                 decode_thumb_with_it(
                     &buffer[..count],
-                    address,
+                    place,
                     context.endian,
                     profile.arm_revision,
                     profile.cpu,
                     &mut thumb_state,
                 )
             } else if let Some(instruction) =
-                decode_in_profile(&buffer[..count], decode_address, profile, context.endian)
+                decode_in_profile(&buffer[..count], place, profile, context.endian)
             {
                 let at_end = offset.get().checked_add(count as u64) == Some(document.len());
                 if at_end && profile.hiew_x86 && instruction.status == DecodeStatus::Truncated {
@@ -2816,15 +2822,11 @@ impl Analysis {
                     }
                     Some(target)
                 });
-            } else if let Some(encoded) = instruction.direct_branch
-                && let Some(link) = {
-                    let end = offset.get().saturating_add(instruction.length as u64);
-                    let source = (offset.get()..end, address);
-                    self.object_link(document, source, encoded)?
-                }
+            } else if let Some(link) =
+                self.link_row(document, &mut instruction, (offset, address))?
             {
                 match link {
-                    ObjectLink::Target(target) => retarget(&mut instruction, target),
+                    ObjectLink::Target(_) => {}
                     ObjectLink::External(name) => {
                         unlinked_branch = true;
                         external_branch = Some(name.into_boxed_str());

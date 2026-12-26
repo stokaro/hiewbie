@@ -2,7 +2,9 @@
 
 use yaxpeax_arm::armv7::{CReg, ConditionCode, Instruction, Opcode, Operand, Reg};
 
-use super::{AddressOperand, ArmRevision, DecodeStatus, VirtualAddress, condition_from_bits};
+use super::{
+    AddressOperand, ArmRevision, CodePlace, DecodeStatus, VirtualAddress, condition_from_bits,
+};
 
 // DDI 0100I A3.15 and A5.5, and DDI 0406C.d tables A5-22 to A5-24
 // and A6-30. These encodings describe the interface to a coprocessor.
@@ -173,10 +175,7 @@ pub(super) fn decode(
     }))
 }
 
-pub(super) fn memory_operand(
-    decoded: &Instruction,
-    address: VirtualAddress,
-) -> Option<AddressOperand> {
+pub(super) fn memory_operand(decoded: &Instruction, place: CodePlace) -> Option<AddressOperand> {
     if !matches!(
         decoded.opcode,
         Opcode::LDC(..) | Opcode::LDCL(..) | Opcode::STC(..) | Opcode::STCL(..)
@@ -195,9 +194,8 @@ pub(super) fn memory_operand(
         Operand::RegDeref(base) if base == pc => 0,
         _ => return None,
     };
-    let address = u32::try_from(address.get()).ok()?;
-    let bias = if decoded.thumb { 4 } else { 8 };
-    let target = (address.wrapping_add(bias) & !3).wrapping_add_signed(displacement);
+    let base = place.literal_base(decoded.thumb)?;
+    let target = base.wrapping_add_signed(displacement);
     Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
         target,
     ))))

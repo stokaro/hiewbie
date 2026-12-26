@@ -25,6 +25,9 @@ use crate::{
 #[path = "../../../../tests/fixtures/macho_objects.rs"]
 mod macho;
 
+#[path = "object_places_tests.rs"]
+mod places;
+
 fn open(bytes: Vec<u8>, at: u64) -> Editor<MemorySource> {
     let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
     editor.dispatch(Command::Goto(FileOffset::new(at))).unwrap();

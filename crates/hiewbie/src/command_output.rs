@@ -109,6 +109,7 @@ impl<'a> ReferenceReport<'a> {
             domain: match query.domain {
                 ReferenceDomain::Raw => "raw",
                 ReferenceDomain::Preferred => "preferred",
+                ReferenceDomain::Object => "object_file",
                 ReferenceDomain::Dos => "dos",
                 ReferenceDomain::Com => "com",
                 ReferenceDomain::Ne => "ne",

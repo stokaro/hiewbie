@@ -2,7 +2,7 @@
 
 use super::{armv6_media::REGISTERS, condition_from_bits};
 use crate::formats::VirtualAddress;
-use crate::instructions::{AddressOperand, ArmRevision, BranchTarget, DecodeMode};
+use crate::instructions::{AddressOperand, ArmRevision, BranchTarget, CodePlace, DecodeMode};
 
 // DDI 0406C.d, MOV (immediate) A2 and MOVT A1. Neither writes PC.
 pub(super) fn wide_move_mnemonic(word: u32) -> Option<&'static str> {
@@ -62,18 +62,18 @@ impl DataProcessing {
 
     pub(super) fn pc_write(
         self,
-        source: VirtualAddress,
+        place: CodePlace,
         revision: Option<ArmRevision>,
     ) -> Option<Result<BranchTarget, &'static str>> {
         if self.comparison() || self.rd() != 15 {
             return None;
         }
-        Some(self.pc_target(source, revision))
+        Some(self.pc_target(place, revision))
     }
 
     fn pc_target(
         self,
-        source: VirtualAddress,
+        place: CodePlace,
         revision: Option<ArmRevision>,
     ) -> Result<BranchTarget, &'static str> {
         if self.set_flags() {
@@ -87,9 +87,9 @@ impl DataProcessing {
         {
             return Err("A32 ALU branch requires runtime register state or the carry flag");
         }
-        let source = u32::try_from(source.get())
+        let source = u32::try_from(place.address.get())
             .ok()
-            .filter(|address| address.is_multiple_of(4))
+            .filter(|_| place.is_aligned(4))
             .ok_or("A32 ALU branch requires an aligned 32-bit instruction address")?;
         let pc = source.wrapping_add(8);
         let rhs = self.static_operand(pc)?;

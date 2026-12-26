@@ -377,9 +377,24 @@ impl DecodedInstruction {
 
     /// Use one space between the operation and its operands. The caller
     /// appends the current target key when the branch has a destination.
-    pub(crate) fn mask_text(&self, mode: DecodeMode, mapped: bool) -> Cow<'_, str> {
+    /// `external` is the name of a destination in another file, which the row
+    /// has in place of the number.
+    pub(crate) fn mask_text(
+        &self,
+        mode: DecodeMode,
+        mapped: bool,
+        external: Option<&str>,
+    ) -> Cow<'_, str> {
         if !mode.is_x86() {
-            return Cow::Borrowed(&self.text);
+            let number = |target: super::BranchTarget| self.branch_text(target.address);
+            return match external.zip(self.direct_branch.and_then(number)) {
+                Some((name, at)) => {
+                    let mut text = self.text.clone();
+                    text.replace_range(at, name);
+                    Cow::Owned(text)
+                }
+                None => Cow::Borrowed(&self.text),
+            };
         }
         let spelling = X86Spelling::new(self, Some(mode));
         if let Some(repeated) = spelling.repeated {
@@ -390,7 +405,10 @@ impl DecodedInstruction {
         text.push_str(spelling.name);
         if spelling.has_operands() {
             text.push(' ');
-            if let Some(target) = self.direct_branch.filter(|_| self.x86_branch16.is_none()) {
+            if let Some(name) = external {
+                text.push_str(name);
+            } else if let Some(target) = self.direct_branch.filter(|_| self.x86_branch16.is_none())
+            {
                 let address = target.address.get();
                 if address > u64::from(u32::MAX) {
                     if mapped {

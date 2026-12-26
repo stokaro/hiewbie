@@ -33,7 +33,7 @@ use crate::formats::{
     NeAddress, PeSymbolRows, StructureRef, VirtualAddress,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, AssemblyReply, BundleLayout, BundleRow, Configuration,
+    AddressOperand, ArmRevision, AssemblyReply, BundleLayout, BundleRow, CodePlace, Configuration,
     ContributedName, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES, ThumbItState,
 };
 use crate::listing::{CodeOffsets, FieldSite};
@@ -1481,6 +1481,13 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.shows_object_file()
     }
 
+    /// Whether relocations of an object file can change the branches in the
+    /// rows of Code. A Mach-O object counts too.
+    #[must_use]
+    pub fn has_object_links(&self) -> bool {
+        self.analysis.has_object_links()
+    }
+
     /// Give `instruction`, which the decoder `name` read from `bytes` at
     /// `offset`, the text and the target of its row in Code. A relocation of
     /// an object file can change the ones that the bytes hold. A target that
@@ -2574,8 +2581,9 @@ impl<S: ByteSource> Editor<S> {
         let mut preview = Vec::new();
         for (part, branch) in parts {
             let source = part.source.trim();
-            assembly::check_alignment(mode, address, self.analysis.code_origin(address))
-                .map_err(Error::Assembly)?;
+            let origin = self.analysis.code_origin(address);
+            let place = CodePlace::new(address, origin);
+            assembly::check_alignment(mode, address, origin).map_err(Error::Assembly)?;
             let mut resolve = |name: &str| self.resolve_assembly_symbol(name);
             let encoding = if let Some(template) = branch {
                 assembly::SelectedInstructionEncoding::bind_x86_branch(
@@ -2591,7 +2599,7 @@ impl<S: ByteSource> Editor<S> {
                     mode,
                     context.endian,
                     context.arm_revision,
-                    address,
+                    place,
                     &mut resolve,
                 )
                 .map_err(Error::Assembly)?;
@@ -2599,7 +2607,7 @@ impl<S: ByteSource> Editor<S> {
                     .into_iter()
                     .nth(part.candidate)
                     .ok_or_else(|| analysis_error("No such assembly candidate"))?;
-                instruction.select_encoding(address, bytes)
+                instruction.select_encoding(place, bytes)
             }
             .map_err(Error::Assembly)?;
             let len = encoding.bytes().len();
@@ -2668,6 +2676,10 @@ impl<S: ByteSource> Editor<S> {
             mappings,
             data,
             raw_base,
+            object: self
+                .analysis
+                .has_object_links()
+                .then_some(self.analysis.interpretation),
             step,
         })
     }
@@ -2870,8 +2882,8 @@ impl<S: ByteSource> Editor<S> {
         site: Option<FieldSite>,
     ) -> Result<Vec<Vec<u8>>, Error> {
         let context = self.decode_context();
-        assembly::check_alignment(mode, address, self.analysis.code_origin(address))
-            .map_err(Error::Assembly)?;
+        let origin = self.analysis.code_origin(address);
+        assembly::check_alignment(mode, address, origin).map_err(Error::Assembly)?;
         let mut resolve = RowNumbers {
             editor: self,
             mode,
@@ -2881,7 +2893,7 @@ impl<S: ByteSource> Editor<S> {
             let site = assembly::ArmSite {
                 thumb: mode == DecodeMode::Thumb,
                 endian: context.endian,
-                address,
+                place: CodePlace::new(address, origin),
                 revision: context.arm_revision,
                 it,
             };
@@ -3917,6 +3929,7 @@ impl<S: ByteSource> Editor<S> {
             Some(image) if image.netware.is_some() => ReferenceDomain::NetWareCode,
             Some(image) if image.dos.is_some() => ReferenceDomain::Dos,
             Some(image) if image.format == BinaryFormat::Com => ReferenceDomain::Com,
+            Some(_) if self.analysis.shows_object_file() => ReferenceDomain::Object,
             Some(_) => ReferenceDomain::Preferred,
             None => ReferenceDomain::Raw,
         };

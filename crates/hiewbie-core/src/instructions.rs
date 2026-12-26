@@ -339,6 +339,56 @@ pub struct BranchTarget {
     pub mode: DecodeMode,
 }
 
+/// The address of an instruction and the one from which the alignment of its
+/// code counts. A section of an object file can start at any file offset, and
+/// the linker gives it an aligned address.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct CodePlace {
+    pub address: VirtualAddress,
+    /// The distance of the origin from a multiple of 4.
+    origin: u8,
+}
+
+impl From<VirtualAddress> for CodePlace {
+    fn from(address: VirtualAddress) -> Self {
+        Self { address, origin: 0 }
+    }
+}
+
+impl CodePlace {
+    pub(crate) fn new(address: VirtualAddress, origin: u64) -> Self {
+        Self {
+            address,
+            origin: (origin & 3) as u8,
+        }
+    }
+
+    /// Another place in the same code.
+    pub(crate) fn at(self, address: VirtualAddress) -> Self {
+        Self { address, ..self }
+    }
+
+    /// Whether the linker puts the instruction at a multiple of `width`, which
+    /// is 2 or 4.
+    pub(crate) fn is_aligned(self, width: u64) -> bool {
+        let distance = self.address.get().wrapping_sub(self.origin.into());
+        distance.is_multiple_of(width)
+    }
+
+    /// `address` rounded down to the start of a word of the code.
+    pub(crate) fn word(self, address: u32) -> u32 {
+        let origin = u32::from(self.origin);
+        (address.wrapping_sub(origin) & !3).wrapping_add(origin)
+    }
+
+    /// `Align(PC, 4)` of the Arm Architecture Reference Manual, the base of a
+    /// literal load.
+    pub(crate) fn literal_base(self, thumb: bool) -> Option<u32> {
+        let address = u32::try_from(self.address.get()).ok()?;
+        Some(self.word(address.wrapping_add(if thumb { 4 } else { 8 })))
+    }
+}
+
 /// An encoded immediate far pointer. Interpreting its segment requires the
 /// executable's loader metadata.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -391,6 +441,8 @@ pub struct DecodedInstruction {
     /// with eight digits and does not follow it, so a Code row has no
     /// `direct_branch` for it.
     pub(crate) x86_branch16: Option<u16>,
+    /// A near branch in 16-bit code that keeps the low 16 bits of its target.
+    pub(crate) x86_word_branch: bool,
     pub(crate) indirect_branch: bool,
     pub(crate) branch_unavailable: Option<&'static str>,
     pub(crate) x86_cs_branch_slot: Option<X86CsBranchSlot>,
@@ -511,19 +563,21 @@ pub fn decode_one(
 
 pub(crate) fn decode_in_profile(
     bytes: &[u8],
-    address: VirtualAddress,
+    place: impl Into<CodePlace>,
     profile: InstructionProfile,
     endian: Endian,
 ) -> Option<DecodedInstruction> {
     if bytes.is_empty() {
         return None;
     }
+    let place = place.into();
+    let address = place.address;
     let mode = profile.mode;
     let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
     Some(match (mode, endian) {
         (DecodeMode::Arm | DecodeMode::Thumb, _) => arm::decode_arm(
             bytes,
-            address,
+            place,
             mode,
             endian,
             profile.arm_revision,
@@ -565,6 +619,7 @@ fn instruction(
         direct_branch,
         x86_far_branch: None,
         x86_branch16: None,
+        x86_word_branch: false,
         indirect_branch: false,
         branch_unavailable: None,
         x86_cs_branch_slot: None,

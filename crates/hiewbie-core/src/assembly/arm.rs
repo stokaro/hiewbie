@@ -11,8 +11,8 @@ use super::syntax::{expression, target};
 use super::{Addresses, AssemblyError};
 use crate::formats::{Endian, VirtualAddress};
 use crate::instructions::{
-    ArmRevision, DecodeMode, DecodeStatus, InstructionProfile, ThumbItState, decode_in_profile,
-    decode_thumb_with_it,
+    ArmRevision, CodePlace, DecodeMode, DecodeStatus, InstructionProfile, ThumbItState,
+    decode_in_profile, decode_thumb_with_it,
 };
 
 mod a32;
@@ -72,7 +72,7 @@ const fn typed(
 pub(crate) struct ArmSite {
     pub(crate) thumb: bool,
     pub(crate) endian: Endian,
-    pub(crate) address: VirtualAddress,
+    pub(crate) place: CodePlace,
     pub(crate) revision: Option<ArmRevision>,
     /// The IT state before a Thumb instruction, if it is known.
     pub(crate) it: Option<ThumbItState>,
@@ -94,7 +94,14 @@ impl ArmSite {
 
     /// The value that PC reads as.
     fn pc(self) -> i128 {
-        i128::from(self.address.get()) + if self.thumb { 4 } else { 8 }
+        i128::from(self.place.address.get()) + if self.thumb { 4 } else { 8 }
+    }
+
+    /// The base of a literal load, which is a word of the code.
+    fn literal_base(self) -> i128 {
+        self.place
+            .literal_base(self.thumb)
+            .map_or_else(|| self.pc(), i128::from)
     }
 }
 
@@ -152,7 +159,7 @@ impl Pattern {
         let mut symbols = BTreeMap::new();
         let resolve = |name: &str| {
             if name == "$" {
-                return Some(site.address);
+                return Some(site.place.address);
             }
             let address = resolve.symbol(name)?;
             symbols.insert(name.to_owned(), address);
@@ -168,14 +175,9 @@ impl Pattern {
         Ok((pattern, encodings))
     }
 
-    pub(super) fn encodings_at(
-        &self,
-        address: VirtualAddress,
-    ) -> Result<Vec<Vec<u8>>, AssemblyError> {
-        let site = ArmSite {
-            address,
-            ..self.site
-        };
+    pub(super) fn encodings_at(&self, place: CodePlace) -> Result<Vec<Vec<u8>>, AssemblyError> {
+        let site = ArmSite { place, ..self.site };
+        let address = place.address;
         let resolve = |name: &str| {
             if name == "$" {
                 Some(address)
@@ -195,7 +197,7 @@ fn encode_forms(
     mut resolve: impl Addresses,
     forms: impl Iterator<Item = TableForm>,
 ) -> Result<(Vec<Vec<u8>>, Vec<TableForm>), AssemblyError> {
-    if site.address.get() > u32::MAX.into() {
+    if site.place.address.get() > u32::MAX.into() {
         return Err(AssemblyError::OutOfRange(
             "ARM instruction addresses have 32 bits",
         ));
@@ -558,7 +560,7 @@ fn decodes(bytes: &[u8], site: ArmSite, family: Family, pc: usize) -> Result<(),
             let mut state = site.it;
             decode_thumb_with_it(
                 bytes,
-                site.address,
+                site.place,
                 Endian::Little,
                 revision,
                 None,
@@ -571,7 +573,7 @@ fn decodes(bytes: &[u8], site: ArmSite, family: Family, pc: usize) -> Result<(),
                 cpu: None,
                 arm_revision: revision,
             };
-            match decode_in_profile(bytes, site.address, profile, Endian::Little) {
+            match decode_in_profile(bytes, site.place, profile, Endian::Little) {
                 Some(row) => row,
                 None => return false,
             }

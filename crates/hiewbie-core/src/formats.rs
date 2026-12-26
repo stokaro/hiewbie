@@ -13,6 +13,7 @@ use std::{
 use crate::{ByteSource, Document, Error, FileOffset};
 
 pub use coff::CoffObject;
+pub(crate) use coff::symbol_section as coff_symbol_section;
 pub(crate) use dos::com_image;
 pub use dos::{DosAddress, DosHeader, DosOverlay, DosStub};
 pub use ne::{NeAddress, NeExport, NeHeader, NeSegment, NeSelfLoader};

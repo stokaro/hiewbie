@@ -430,11 +430,10 @@ impl<F: Addresses> Fit<'_, F> {
             ));
         }
         let pc = self.site.pc();
-        let aligned = pc & !3;
         let base = if matches!(form, "pc" | "t3" | "t4") {
             pc
         } else {
-            aligned
+            self.site.literal_base()
         };
         let offset = i128::from((target - base) as i32);
         match form {

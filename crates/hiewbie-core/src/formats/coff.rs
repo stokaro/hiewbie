@@ -56,6 +56,18 @@ pub struct CoffObject {
     pub(crate) relocations: Vec<Option<FileRange>>,
 }
 
+/// The section number in a symbol of an object file or an image. In a record
+/// of 18 bytes only FFFFh and FFFEh are the negative numbers.
+pub(crate) fn symbol_section(record: &[u8]) -> i32 {
+    if record.len() == 20 {
+        return u32_at(record, 12, Endian::Little) as i32;
+    }
+    match u16_at(record, 12, Endian::Little) {
+        number @ 0xfffe.. => i32::from(number as i16),
+        number => number.into(),
+    }
+}
+
 impl CoffObject {
     /// Whether the file has a symbol table with an entry.
     #[must_use]

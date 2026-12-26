@@ -14,6 +14,8 @@ mod aarch64_images;
 #[path = "../../../tests/fixtures/coff_objects.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod coff_objects;
+#[path = "../../../tests/fixtures/macho_objects.rs"]
+mod macho_objects;
 #[path = "../../../tests/fixtures/object_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod object_images;
@@ -419,6 +421,33 @@ fn disassembly_of_an_object_file_follows_its_relocations() {
         ],
         "{listing}"
     );
+}
+
+/// #1361: the rows of a Mach-O object have addresses, but a relocation can
+/// hide where a call leads.
+#[test]
+fn a_macho_call_with_an_unknown_target_has_no_destination() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("object.o");
+    // call Far, call and call Near with a relocation of the type GOT, ret
+    let mut code = vec![0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0, 0xe8, 0, 0, 0, 0];
+    code.push(0xc3);
+    let links = [[11, 0x4d00_0001], [6, 0x2d00_0001], [1, 0x2d00_0000]];
+    let image = macho_objects::macho_object(
+        0x0100_0007,
+        [&code, &[0xc3]],
+        [&links, &[]],
+        &[(b"_far", 1, 0, 0), (b"_near", 0x0f, 2, 16)],
+    );
+    fs::write(&path, image).unwrap();
+    let listing = text(&invoke(&path, &["--disassemble", "--offset", ".0"]));
+    for row in [
+        "E800000000  call _far\n",
+        "E800000000  call 0x0000000000000010  -> VA 0000000000000010 (x86-64)\n",
+        "E800000000  call 0x000000000000000f\n",
+    ] {
+        assert!(listing.contains(row), "{row}\n{listing}");
+    }
 }
 
 #[test]

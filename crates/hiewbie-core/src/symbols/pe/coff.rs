@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use super::{LE, Reader, Symbol, SymbolKind, SymbolTable, SymbolTarget, u16_at, u32_at};
 use crate::file_text;
-use crate::formats::{Executable, FormatError, VirtualAddress};
+use crate::formats::{Executable, FormatError, VirtualAddress, coff_symbol_section};
 use crate::symbols::CoffAuxiliary;
 use crate::{ByteSource, FileOffset};
 
@@ -32,14 +32,10 @@ struct Fields {
 
 impl Fields {
     fn read(record: &[u8]) -> Self {
-        let (section, rest) = if record.len() == 20 {
-            (u32_at(record, 12, LE) as i32, &record[16..])
-        } else {
-            (i32::from(u16_at(record, 12, LE) as i16), &record[14..])
-        };
+        let rest = &record[if record.len() == 20 { 16 } else { 14 }..];
         Self {
             value: u32_at(record, 8, LE),
-            section,
+            section: coff_symbol_section(record),
             kind: u16_at(rest, 0, LE),
             class: rest[2],
             auxiliaries: rest[3],
@@ -300,13 +296,15 @@ fn auxiliary_detail(
                 .get(section as usize - 1)
                 .is_some_and(|owner| owner.name == name) =>
         {
+            // The number has two more bytes in the longer record.
+            let high = if bytes.len() == 20 { word(16) } else { 0 };
             format!(
                 "Section definition: length {}, relocations {}, lines {}, checksum 0x{:X}, associated section {}, selection {}",
                 dword(0),
                 word(4),
                 word(6),
                 dword(8),
-                word(12),
+                u32::from(high) << 16 | u32::from(word(12)),
                 bytes[14]
             )
         }

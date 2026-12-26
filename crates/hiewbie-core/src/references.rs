@@ -9,7 +9,7 @@ use crate::formats::{
     VirtualAddress, u32_at, u64_at,
 };
 use crate::instructions::{
-    AddressOperand, ArmRevision, BranchTarget, CpuProfile, DecodeMode, DecodeStatus,
+    AddressOperand, ArmRevision, BranchTarget, CodePlace, CpuProfile, DecodeMode, DecodeStatus,
     InstructionProfile, MAX_INSTRUCTION_BYTES, MAX_ROW_BYTES, ThumbItState, X86Branch,
     X86ReferenceOperands, decode_reference_candidate, scan_dos_references, scan_linear_references,
     scan_ne_references, scan_netware_references, scan_pe_import_slot_references, scan_references,
@@ -54,6 +54,9 @@ pub enum ReferenceScope {
 pub enum ReferenceDomain {
     Raw,
     Preferred,
+    /// The destination is a file offset in an ELF or COFF object, whose
+    /// sections have no addresses. Only branches lead there.
+    Object,
     /// The destination is a linear address relative to the DOS load module.
     Dos,
     /// The destination is an offset in the DOS COM program segment.
@@ -161,6 +164,7 @@ impl ReferenceQuery {
         match self.domain {
             ReferenceDomain::Raw => format!("raw VA {address:X}"),
             ReferenceDomain::Preferred => format!("preferred VA {address:X}"),
+            ReferenceDomain::Object => format!("file offset {:X}", self.destination.get()),
             ReferenceDomain::Dos => format!("DOS load+{:X}", self.destination.get()),
             ReferenceDomain::Com => format!("DOS COM 0000:{:04X}", self.destination.get()),
             ReferenceDomain::Ne => NeAddress::from_packed(self.destination).map_or_else(
@@ -244,10 +248,10 @@ impl ReferenceQuery {
             if matches!(self.domain, ReferenceDomain::NetWareCode) {
                 return "Byte starts within the NetWare code payload";
             }
-            return if matches!(self.domain, ReferenceDomain::Preferred) {
-                "Mapped byte starts outside marked data"
-            } else {
-                "Every addressable byte is a candidate"
+            return match self.domain {
+                ReferenceDomain::Preferred => "Mapped byte starts outside marked data",
+                ReferenceDomain::Object => "Every byte of the code sections is a candidate",
+                _ => "Every addressable byte is a candidate",
             };
         }
         match (self.domain, self.mode.is_x86()) {
@@ -255,6 +259,8 @@ impl ReferenceQuery {
             (ReferenceDomain::Raw, false) => "ISA-aligned starts from scope start",
             (ReferenceDomain::Preferred, true) => "Decode from scope and file-backed bounds",
             (ReferenceDomain::Preferred, false) => "ISA alignment at scope and mapped bounds",
+            (ReferenceDomain::Object, true) => "Decode from scope and code section bounds",
+            (ReferenceDomain::Object, false) => "ISA alignment at code section starts",
             (ReferenceDomain::Dos | ReferenceDomain::Com, true) => {
                 "Decode from scope start within the active DOS code segment"
             }
@@ -272,6 +278,9 @@ impl ReferenceQuery {
     }
 
     pub const fn classes(self) -> &'static str {
+        if matches!(self.domain, ReferenceDomain::Object) {
+            return "Branch";
+        }
         if matches!(self.mode, DecodeMode::Contributed(_)) {
             return match (self.domain, self.raw_pointers) {
                 (ReferenceDomain::Raw, false) => "Branch, memory",
@@ -313,6 +322,7 @@ impl ReferenceQuery {
             (true, ReferenceDomain::Preferred, _) => {
                 "Branch, PC-relative, absolute, literal candidate, relocation"
             }
+            (_, ReferenceDomain::Object, _) => "Branch",
             (_, ReferenceDomain::Dos, _) => {
                 "Near branch, relocated far branch, CS-relative near and far slots"
             }
@@ -1248,8 +1258,15 @@ impl ReferenceScan {
                         let relative = (code + relative) as u64;
                         let offset = start + relative;
                         let (operand, trailing_dword_address) = match branch {
-                            X86Branch::Direct(target) => {
+                            X86Branch::Direct(target, word) => {
                                 let source = VirtualAddress::new(address.get() + relative);
+                                let end = source.get().wrapping_add(length as u64);
+                                let word = word && profile.mode == DecodeMode::X86_16;
+                                let target = if word {
+                                    analysis.object_word_target(target, end)
+                                } else {
+                                    target
+                                };
                                 let encoded = BranchTarget {
                                     address: target,
                                     mode: profile.mode,
@@ -1522,7 +1539,7 @@ impl ReferenceScan {
             let thumb_it = self.thumb_it.filter(|_| thumb);
             let decoded = decode_reference_candidate(
                 &bytes[at..],
-                VirtualAddress::new(ip),
+                CodePlace::new(VirtualAddress::new(ip), origin),
                 profile,
                 self.endian,
                 thumb.then_some(&mut self.thumb_it),

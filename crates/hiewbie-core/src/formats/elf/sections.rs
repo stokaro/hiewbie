@@ -56,6 +56,8 @@ pub(crate) struct ArmSections {
 /// leaves out count here.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct SectionFacts {
+    /// Whether some sections have no row.
+    pub cut: bool,
     pub symbol_table: bool,
     pub debug_info: bool,
     /// File offset and size of the note sections.
@@ -67,6 +69,7 @@ impl SectionFacts {
 
     fn new(sections: &[Section]) -> Self {
         Self {
+            cut: false,
             symbol_table: sections.iter().any(|section| section.kind == SHT_SYMTAB),
             debug_info: false,
             notes: sections
@@ -78,8 +81,9 @@ impl SectionFacts {
         }
     }
 
-    /// Looks for debug information. Sections without a row have no name yet.
-    fn find_debug_info<S: ByteSource>(
+    /// Compares the rows with all sections and looks for debug information.
+    /// Sections without a row have no name yet.
+    fn check_rows<S: ByteSource>(
         &mut self,
         reader: &mut Reader<'_, S>,
         rows: &[crate::formats::ElfSection],
@@ -88,6 +92,7 @@ impl SectionFacts {
         limit: usize,
     ) -> Result<(), FormatError> {
         const NAME: &[u8; 12] = b".debug_info\0";
+        self.cut = rows.len() < sections.len();
         self.debug_info = rows.iter().any(|row| row.name == ".debug_info");
         let described = rows.last().map_or(0, |row| row.index + 1);
         let Some(names) = names
@@ -294,7 +299,7 @@ pub(super) fn inspect<S: ByteSource>(
         decoded_names,
     )?;
     let mut facts = SectionFacts::new(&sections);
-    facts.find_debug_info(reader, &image.elf_sections, &sections, names, limit)?;
+    facts.check_rows(reader, &image.elf_sections, &sections, names, limit)?;
     image.elf_section_facts = Some(facts);
     if let Some(compressed) = arm_storage {
         image.elf_arm_sections = Some(ArmSections {

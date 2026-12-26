@@ -1483,7 +1483,7 @@ struct Linked {
 /// The code comes from LLVM 23, GNU as 2.44 and, for the 68000 family, GNU as
 /// 2.42 for a call of another file and calls of a second section. `ld.lld` and
 /// GNU ld give the same targets.
-const LINKED: [Linked; 12] = [
+const LINKED: [Linked; 16] = [
     Linked {
         plugin: RISCV,
         machine: images::EM_RISCV,
@@ -1540,6 +1540,33 @@ const LINKED: [Linked; 12] = [
         other: 0,
         relocations: &[(0, 4, 1, Some(0)), (8, 4, 2, Some(4))],
         branches: &[Err("far"), Ok(4)],
+    },
+    // #1431: the field of `jal far-4` is negative, and a call of a microMIPS
+    // or a MIPS16 function changes the decoder.
+    Linked {
+        plugin: MIPS,
+        machine: images::EM_MIPS,
+        wide: false,
+        big: true,
+        flags: 0x7000_1005,
+        // jal far-4; nop; jal near; nop
+        code: &[
+            0x0f, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0,
+        ],
+        other: 0x80,
+        relocations: &[(0, 4, 1, None), (8, 4, 2, None)],
+        branches: &[Err("far-4"), Err("")],
+    },
+    Linked {
+        plugin: MIPS,
+        machine: images::EM_MIPS,
+        wide: true,
+        big: false,
+        flags: 0x8000_0007,
+        code: &[0, 0, 0, 0x0c, 0, 0, 0, 0],
+        other: 0xf2,
+        relocations: &[(0, 4, 2, Some(0))],
+        branches: &[Err("")],
     },
     Linked {
         plugin: SPARC,
@@ -1609,6 +1636,29 @@ const LINKED: [Linked; 12] = [
             (12, 28, 2, Some(0)),
         ],
         branches: &[Err("far"), Ok(0), Ok(8), Ok(8)],
+    },
+    // #1431: the same mark on a hidden function, and one without the mark.
+    Linked {
+        plugin: ALPHA,
+        machine: images::EM_ALPHA,
+        wide: true,
+        big: false,
+        flags: 0,
+        code: &[0, 0, 0x40, 0xd3],
+        other: 0x8a,
+        relocations: &[(0, 28, 2, Some(0))],
+        branches: &[Ok(8)],
+    },
+    Linked {
+        plugin: ALPHA,
+        machine: images::EM_ALPHA,
+        wide: true,
+        big: false,
+        flags: 0,
+        code: &[0, 0, 0x40, 0xd3],
+        other: 0x82,
+        relocations: &[(0, 28, 2, Some(0))],
+        branches: &[Ok(0)],
     },
     Linked {
         plugin: SUPERH,
@@ -1787,7 +1837,42 @@ fn branches_of_every_machine_follow_the_relocations_of_an_object_file() {
         let found = references(&mut editor, 4096);
         let found: Vec<u64> = found.into_iter().map(|(at, _, _)| at).collect();
         assert_eq!(found, callers, "machine {}", linked.machine);
+        // #1430: it says what it looked for.
+        let query = editor.reference_list().unwrap().query();
+        assert_eq!(query.classes(), "Branch");
+        assert_eq!(query.destination_label(), format!("file offset {second:X}"));
     }
+}
+
+/// #1362: a branch of a Mach-O object with an unknown relocation, or to an
+/// address without a byte in the file, has no key.
+#[test]
+fn a_macho_branch_without_a_known_target_is_marked() {
+    // bl 1008; bl 9000; bl 100C with PPC_RELOC_BR24; blr
+    let code = [0x4800_0009_u32, 0x4800_7ffd, 0x4800_0005, 0x4e80_0020];
+    let code: Vec<u8> = code.iter().flat_map(|word| word.to_be_bytes()).collect();
+    let mut image = macho::object(images::CPU_TYPE_PPC64, true, &[[8, 0x0000_01c3]]);
+    image[macho::CONTENT..][..code.len()].copy_from_slice(&code);
+    let start = macho::CONTENT as u64;
+    let mut editor = open(image, vec![plugin(PPC)], start);
+    let rows = editor.code_rows(3).unwrap();
+    let shown: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            let target = row.instruction.direct_branch.unwrap().address.get();
+            (target, row.branch_number, row.branch_outside_file)
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (0x1008, Some(1), false),
+            (0x9000, None, true),
+            (0x100c, None, true),
+        ]
+    );
+    assert!(rows.iter().all(|row| row.branch_virtual_address.is_none()));
+    assert!(editor.dispatch(Command::FollowBranch(2)).is_err());
 }
 
 #[test]

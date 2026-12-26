@@ -16,8 +16,8 @@ use std::sync::Arc;
 use super::{Analysis, elf_file_type};
 use crate::file_text::file_text;
 use crate::formats::{
-    BinaryFormat, CoffObject, ElfSection, Endian, Executable, FileRange, MAX_FORMAT_ENTRIES,
-    Machine, VirtualAddress, elf::dynamic::word,
+    BinaryFormat, CoffObject, ElfSection, Endian, Executable, FileRange, Machine, VirtualAddress,
+    coff_symbol_section, elf::dynamic::word,
 };
 use crate::instructions::{BranchTarget, DecodeMode, DecodedInstruction};
 use crate::symbols::MAX_SYMBOL_NAME_BYTES;
@@ -67,6 +67,9 @@ const KEPT_RELOCATIONS: usize = 4 << 18;
 const CHUNK: usize = 240 * 200;
 /// `IMAGE_SCN_CNT_CODE` and `IMAGE_SCN_MEM_EXECUTE`.
 const COFF_CODE: u32 = 0x2000_0020;
+/// `IMAGE_SCN_MEM_EXECUTE`, `IMAGE_SCN_MEM_READ` and `IMAGE_SCN_MEM_WRITE`. No
+/// section of a DJGPP object has them.
+const COFF_ACCESS: u32 = 0xe000_0000;
 /// `S_ATTR_PURE_INSTRUCTIONS` and `S_ATTR_SOME_INSTRUCTIONS`.
 const MACHO_CODE: u32 = 0x8000_0400;
 const COFF_EXTERNAL: u8 = 2;
@@ -115,6 +118,10 @@ enum Encoding {
     /// The field already leads to the target when the symbol is the section of
     /// the instruction.
     Finished,
+    /// The field holds a distance between addresses of the object, as if all
+    /// sections started at their own addresses. It includes the value of a
+    /// symbol that the object defines. DJGPP writes such fields.
+    Placed,
     /// Not the relocation of a branch, or one that is not known here.
     Unknown,
 }
@@ -156,6 +163,9 @@ pub(crate) struct ObjectSection {
     relocations: Option<Vec<Relocation>>,
     /// The section with the symbols of an ELF file.
     symbols: usize,
+    /// The file offset of address zero in a COFF section. It is the start,
+    /// unless the object gives the section an address.
+    zero: u64,
 }
 
 /// The sections that the last rows were in, the newest one at the end. A page
@@ -227,6 +237,12 @@ fn elf_bytes(image: &Executable, section: &ElfSection) -> Option<Range<u64>> {
     }
     let start = image.slice.offset.get().checked_add(section.offset)?;
     Some(start..start.checked_add(section.size)?)
+}
+
+/// Whether the file has more sections than the list of them.
+fn cuts_elf_sections(image: &Executable) -> bool {
+    let facts = image.elf_section_facts.as_ref();
+    facts.is_some_and(|facts| facts.cut)
 }
 
 impl Analysis {
@@ -315,9 +331,65 @@ impl Analysis {
         let (Some(section), Some(image)) = (section, &self.executable) else {
             return Ok(Some(ObjectLink::Unknown));
         };
-        section
-            .link(document, image, (instruction, address), encoded)
-            .map(Some)
+        let link = section.link(document, image, (instruction, address), encoded)?;
+        // A row can lead only to bytes of the file.
+        let missing = match &link {
+            ObjectLink::Target(target) if self.shows_object_file() => {
+                target.address.get() >= document.len()
+            }
+            ObjectLink::Target(target) => {
+                self.operand_offset(target.address, document.len()).is_err()
+            }
+            ObjectLink::External(_) | ObjectLink::Unknown => false,
+        };
+        Ok(Some(if missing { ObjectLink::Unknown } else { link }))
+    }
+
+    /// Give a row at `offset` the target that its branch has in an object file.
+    /// `None` when it has no branch, or for a file of another kind.
+    pub(crate) fn link_row<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        instruction: &mut DecodedInstruction,
+        (offset, address): (FileOffset, VirtualAddress),
+    ) -> Result<Option<ObjectLink>, Error> {
+        let Some(encoded) = self.object_branch(instruction) else {
+            return Ok(None);
+        };
+        let end = offset.get().saturating_add(instruction.length as u64);
+        let source = (offset.get()..end, address);
+        let link = self.object_link(document, source, encoded)?;
+        if let Some(ObjectLink::Target(target)) = link {
+            retarget(instruction, target);
+        }
+        Ok(link)
+    }
+
+    /// The branch target that the bytes of a row give. A branch of 16-bit code
+    /// wraps inside a segment of 64 KiB, but the rows of an ELF or COFF object
+    /// have file offsets, so there it is a distance from the next instruction.
+    pub(crate) fn object_branch(
+        &self,
+        instruction: &mut DecodedInstruction,
+    ) -> Option<BranchTarget> {
+        let encoded = instruction.direct_branch?;
+        if instruction.x86_word_branch {
+            let end = instruction.address.get();
+            let end = end.wrapping_add(instruction.length as u64);
+            let address = self.object_word_target(encoded.address, end);
+            retarget(instruction, BranchTarget { address, ..encoded });
+        }
+        instruction.direct_branch
+    }
+
+    /// The target of a branch in 16-bit code that ends at `end` and gives only
+    /// the low 16 bits of its target.
+    pub(crate) fn object_word_target(&self, target: VirtualAddress, end: u64) -> VirtualAddress {
+        if !self.shows_object_file() {
+            return target;
+        }
+        let distance = (target.get() as u16).wrapping_sub(end as u16) as i16;
+        VirtualAddress::new(end.wrapping_add_signed(distance.into()))
     }
 
     /// The target of a branch during a scan, which keeps the section itself.
@@ -385,7 +457,7 @@ impl Analysis {
             return false;
         };
         match self.object_format() {
-            Some(ObjectFormat::Elf) => image.elf_sections().len() >= MAX_FORMAT_ENTRIES,
+            Some(ObjectFormat::Elf) => cuts_elf_sections(image),
             Some(ObjectFormat::Coff) => header_field(image, "COFF.NumberOfSections")
                 .is_some_and(|count| count > image.pe_sections().len() as u64),
             Some(ObjectFormat::MachO) | None => false,
@@ -463,13 +535,15 @@ impl ObjectSection {
             return Ok(ObjectLink::Target(encoded));
         };
         let (symbol, distance) = if let Some(object) = image.coff_object() {
-            let distance = coff_distance(image.machine, relocation, encoded);
-            let symbol = coff_symbol(document, image, object, index)?;
+            let distance = coff_distance(image.machine, relocation, self, encoded);
+            let placed = relocation.encoding == Encoding::Placed;
+            let symbol = coff_symbol(document, image, object, index, placed)?;
             (symbol, distance)
         } else if object_format(image) == Some(ObjectFormat::Elf) {
             let table = elf_section(image, self.symbols).filter(|table| table.kind == SHT_SYMTAB);
             let machine = header_field(image, "ELF.Machine").unwrap_or_default();
-            let distance = elf_distance(machine, relocation, &instruction, encoded);
+            let start = self.file.start;
+            let distance = elf_distance(machine, relocation, start, &instruction, encoded);
             let (Some(table), Some(distance)) = (table, distance) else {
                 return Ok(ObjectLink::Unknown);
             };
@@ -578,17 +652,19 @@ fn elf_encoding(machine: u64, wide: bool, kind: u32) -> Option<Encoding> {
 fn elf_distance(
     machine: u64,
     relocation: &Relocation,
+    start: u64,
     instruction: &Range<u64>,
     encoded: BranchTarget,
 ) -> Option<i64> {
     let site = relocation.site;
     let target = encoded.address.get();
     Some(match (relocation.addend, relocation.encoding) {
-        (None, Encoding::Region) => (target & 0x0fff_ffff) as i64,
+        // The field has 26 bits of a signed number of four-byte words.
+        (None, Encoding::Region) => (target << 36) as i64 >> 36,
         (None, _) => {
-            // A `blx` to ARM code counts from an aligned address.
+            // A `blx` to ARM code counts from a word of the section.
             let place = match encoded.mode {
-                DecodeMode::Arm => site & !3,
+                DecodeMode::Arm => site - (site.wrapping_sub(start) & 3),
                 _ => site,
             };
             target.wrapping_sub(place) as i64
@@ -670,10 +746,14 @@ impl ElfSymbols<'_> {
         };
         let (value, thumb) = match self.machine {
             ARM if kind == STT_FUNC => (value & !1, Some(value & 1 != 0)),
-            // A MIPS16 or microMIPS function.
-            MIPS if value & 1 != 0 => return Ok(Symbol::Unknown),
-            // Such a call skips the two instructions that set the GP.
-            ALPHA | ALPHA_ASSIGNED if relocation == ALPHA_BRSGP && other == 0x88 => {
+            // A MIPS16 or microMIPS function. STO_MIPS16 and STO_MICROMIPS
+            // mark it, and its address can be even.
+            MIPS if value & 1 != 0 || other & 0xf0 == 0xf0 || other & 0xc0 == 0x80 => {
+                return Ok(Symbol::Unknown);
+            }
+            // Such a call skips the two instructions that set the GP. The low
+            // bits are the visibility of the symbol.
+            ALPHA | ALPHA_ASSIGNED if relocation == ALPHA_BRSGP && other & 0xfc == 0x88 => {
                 (value.wrapping_add(8), None)
             }
             // A call inside the module skips the code that sets the TOC.
@@ -700,9 +780,12 @@ fn coff_bytes(image: &Executable, index: usize) -> Option<Range<u64>> {
 
 /// What a relocation of a COFF object does to a branch, or `None` when the
 /// linker ignores it. The numbers come from the PE/COFF specification.
-fn coff_encoding(machine: Machine, kind: u32) -> Option<Encoding> {
+fn coff_encoding(machine: Machine, characteristics: u32, kind: u32) -> Option<Encoding> {
     let branch = match machine {
         _ if kind == 0 => return None,
+        Machine::X86 if kind == 0x14 && characteristics & COFF_ACCESS == 0 => {
+            return Some(Encoding::Placed);
+        }
         // IMAGE_REL_I386_REL32
         Machine::X86 => kind == 0x14,
         // IMAGE_REL_AMD64_REL32 to IMAGE_REL_AMD64_REL32_5
@@ -725,16 +808,25 @@ fn coff_encoding(machine: Machine, kind: u32) -> Option<Encoding> {
 /// How far from its symbol a relocated COFF branch leads. The table has no
 /// addend. The linker counts from the end of the field, or from the value that
 /// the program counter has in the instruction.
-fn coff_distance(machine: Machine, relocation: &Relocation, encoded: BranchTarget) -> i64 {
+fn coff_distance(
+    machine: Machine,
+    relocation: &Relocation,
+    section: &ObjectSection,
+    encoded: BranchTarget,
+) -> i64 {
+    if relocation.encoding == Encoding::Placed {
+        return encoded.address.get().wrapping_sub(section.zero) as i64;
+    }
     let site = relocation.site;
-    let base = match (machine, encoded.mode) {
+    let base = match (machine, relocation.kind) {
         (Machine::X86, _) => 4,
-        (Machine::X86_64, _) => u64::from(relocation.kind),
-        // A `blx` to ARM code counts from an aligned address.
-        (Machine::Arm | Machine::Thumb, DecodeMode::Arm) if matches!(relocation.kind, 9 | 0x15) => {
-            4_u64.wrapping_sub(site & 3)
+        (Machine::X86_64, kind) => u64::from(kind),
+        // BRANCH24 and BLX24 are in ARM code, also when the target is Thumb.
+        (Machine::Arm | Machine::Thumb, 3 | 8) => 8,
+        // A Thumb `blx` to ARM code counts from a word of the section.
+        (Machine::Arm | Machine::Thumb, 9 | 0x15) if encoded.mode == DecodeMode::Arm => {
+            4_u64.wrapping_sub(site.wrapping_sub(section.file.start) & 3)
         }
-        (Machine::Arm, DecodeMode::Arm) => 8,
         (Machine::Arm | Machine::Thumb, _) => 4,
         _ => 0,
     };
@@ -747,6 +839,7 @@ fn coff_symbol<S: ByteSource>(
     image: &Executable,
     object: &CoffObject,
     index: u32,
+    placed: bool,
 ) -> Result<Symbol, Error> {
     let range = |file: FileRange| Some(file.offset.get()..file.end().ok()?.get());
     let mut entry = [0; 20];
@@ -755,12 +848,8 @@ fn coff_symbol<S: ByteSource>(
         return Ok(Symbol::Unknown);
     }
     let long = |at: usize| word(entry, at, 4, Endian::Little) as u32;
-    let (section, class) = if entry.len() == 20 {
-        (long(12) as i32, entry[18])
-    } else {
-        let section = i16::from_le_bytes([entry[12], entry[13]]);
-        (section.into(), entry[16])
-    };
+    let section = coff_symbol_section(entry);
+    let class = entry[if entry.len() == 20 { 18 } else { 16 }];
     let value = u64::from(long(8));
     if section == 0 {
         // A value makes it a common block.
@@ -774,8 +863,15 @@ fn coff_symbol<S: ByteSource>(
         };
     }
     let section = usize::try_from(section).ok().and_then(|number| {
-        let file = coff_bytes(image, number.checked_sub(1)?)?;
-        Some((file.start.wrapping_add(value), file))
+        let index = number.checked_sub(1)?;
+        let file = coff_bytes(image, index)?;
+        let address = if placed {
+            // The field includes the value.
+            coff_zero(image, index, &file)
+        } else {
+            file.start.wrapping_add(value)
+        };
+        Some((address, file))
     });
     Ok(match section {
         Some((address, file)) => Symbol::Defined {
@@ -785,6 +881,13 @@ fn coff_symbol<S: ByteSource>(
         },
         None => Symbol::Unknown,
     })
+}
+
+/// The file offset of address zero in a section. An object can give a section
+/// an address, and the relocations include it.
+fn coff_zero(image: &Executable, index: usize, file: &Range<u64>) -> u64 {
+    file.start
+        .wrapping_sub(image.pe_sections()[index].rva.get())
 }
 
 fn read_coff_section<S: ByteSource>(
@@ -799,29 +902,27 @@ fn read_coff_section<S: ByteSource>(
     else {
         return Ok(None);
     };
+    let characteristics = image.pe_sections()[index].characteristics;
+    let zero = coff_zero(image, index, &file);
     let mut found = ObjectSection {
         revision: document.revision()?,
         file,
-        code: image.pe_sections()[index].characteristics & COFF_CODE != 0,
+        code: characteristics & COFF_CODE != 0,
         relocations: None,
         symbols: 0,
+        zero,
     };
     let table = image
         .coff_object()
         .and_then(|object| object.relocations.get(index).copied().flatten())
         .and_then(|table| Some(table.offset.get()..table.end().ok()?.get()));
-    // An object can give a section an address, and the table includes it.
-    let start = found
-        .file
-        .start
-        .wrapping_sub(image.pe_sections()[index].rva.get());
     let mut relocations = Vec::new();
     let whole = read_table(document, table, 10, &mut { MAX_ENTRIES }, |entry| {
         let long = |at: usize| word(entry, at, 4, Endian::Little);
         let kind = u16::from_le_bytes([entry[8], entry[9]]).into();
-        if let Some(encoding) = coff_encoding(image.machine, kind) {
+        if let Some(encoding) = coff_encoding(image.machine, characteristics, kind) {
             relocations.push(Relocation {
-                site: start.wrapping_add(long(0)),
+                site: zero.wrapping_add(long(0)),
                 encoding,
                 symbol: Some(long(4) as u32),
                 addend: None,
@@ -908,9 +1009,10 @@ fn read_elf_section<S: ByteSource>(
         code: section.flags & SHF_EXECINSTR != 0,
         relocations: None,
         symbols: 0,
+        zero: 0,
     };
     // A longer section table is cut, and a relocation table can be missing.
-    if sections.len() >= MAX_FORMAT_ENTRIES {
+    if cuts_elf_sections(image) {
         return Ok(Some(found));
     }
     let mut relocations = Vec::new();
@@ -1037,6 +1139,7 @@ fn read_macho_section<S: ByteSource>(
         code: section.flags & MACHO_CODE != 0,
         relocations: None,
         symbols: 0,
+        zero: 0,
     };
     // The table and its length follow the other fields of the header.
     let place = if image.bitness == 64 { 56 } else { 48 };
@@ -1067,8 +1170,14 @@ fn read_macho_section<S: ByteSource>(
             addend = Some(i64::from((symbol << 8) as i32 >> 8));
             return;
         }
-        // The other form of an entry has an address in place of the symbol.
+        // The other form of an entry has an address in place of the symbol,
+        // and the type is in the first word.
         let scattered = image.bitness == 32 && place & 1 << 31 != 0;
+        let kind = if scattered { place >> 24 & 15 } else { kind };
+        // The second half of a pair has no place. It holds a part of the value.
+        if kind == 1 && !matches!(image.machine, Machine::X86_64 | Machine::Aarch64) {
+            return;
+        }
         let branch = relative
             && !scattered
             && match image.machine {
