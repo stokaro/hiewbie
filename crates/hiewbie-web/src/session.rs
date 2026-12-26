@@ -2578,7 +2578,7 @@ impl<S: ByteSource> Session<S> {
             }
             Request::Goto { input } => {
                 self.capture_viewport();
-                self.editor.goto_display_expression(&input)?;
+                self.editor.goto_entry(&input)?;
                 self.low_nibble = false;
                 return Ok(());
             }
@@ -10728,6 +10728,24 @@ mod tests {
         assert_eq!(results.summary, "1 name as a C header");
         let text = std::str::from_utf8(session.extension_output(ticket).unwrap()).unwrap();
         assert!(text.ends_with("#define lookup_table 0x8 /* file offset */\n"));
+    }
+
+    #[test]
+    fn browser_goto_reads_a_missing_number_as_zero() {
+        let mut session = Session::new(MemorySource::new(vec![0; 0x200]));
+        for (input, target) in [
+            ("20", 0x20),
+            ("-", 0x20),
+            ("+", 0x20),
+            (" ", 0),
+            ("20", 0x20),
+            ("", 0),
+        ] {
+            let input = serde_json::json!({"action": "goto", "input": input}).to_string();
+            request(&mut session, &input);
+            assert!(!session.frame().request_failed, "{input}");
+            assert_eq!(session.editor.cursor().get(), target, "{input}");
+        }
     }
 
     #[test]

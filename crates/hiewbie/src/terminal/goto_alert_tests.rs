@@ -46,6 +46,8 @@ fn goto_answers_an_address_outside_the_file_like_hiew() {
                 (".401F00", UNMAPPED),
                 ("NoName", "The file has no such name"),
                 ("1:2:3", "This is not an address"),
+                ("1:2", "This is not an address"),
+                ("10.20", "This is not an address"),
             ] {
                 enter(&mut app, input);
                 let shown = alert(&mut app, width, height);
@@ -67,6 +69,45 @@ fn goto_answers_an_address_outside_the_file_like_hiew() {
                 key(&mut app, KeyCode::Esc);
             }
         }
+    }
+}
+
+#[test]
+fn goto_gives_one_answer_for_every_address_without_a_byte() {
+    let mut app = ui(&[0; 0x200]);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    app.dispatch(Command::SetRawBase(VirtualAddress::new(0x40_1000)));
+    for (input, reason) in [
+        (".402000", "address has no file-backed mapping"),
+        (".401200", "address has no file-backed mapping"),
+        (".400000", "virtual address precedes the explicit raw base"),
+    ] {
+        enter(&mut app, input);
+        let expected = format!("Offset is out of file {reason}");
+        assert_eq!(alert(&mut app, 80, 25), Some(expected), "{input}");
+        key(&mut app, KeyCode::Esc);
+        key(&mut app, KeyCode::Esc);
+    }
+    enter(&mut app, ".4011FF");
+    assert_eq!(app.editor.cursor().get(), 0x1ff);
+}
+
+#[test]
+fn a_paste_key_closes_the_red_window_and_leaves_the_clipboard() {
+    for key_event in [
+        KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL),
+        KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT),
+        KeyEvent::new(KeyCode::Insert, KeyModifiers::SHIFT),
+    ] {
+        let mut app = ui(&[0; 0x200]);
+        enter(&mut app, "FFFF0000");
+        assert!(alert(&mut app, 80, 25).is_some());
+        let pasted = app.clipboard_key(key_event, |_| panic!("the clipboard was read"));
+        assert!(!pasted, "{key_event:?}");
+        let _ = app.key(key_event);
+        assert!(alert(&mut app, 80, 25).is_none(), "{key_event:?}");
+        assert_eq!(entry(&app).as_deref(), Some("FFFF0000"));
     }
 }
 

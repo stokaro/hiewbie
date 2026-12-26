@@ -11966,6 +11966,25 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
             session.send(F10, "Exit the unchanged file", expect_exit=True)
             session.finish()
 
+    # Shift+F12 and a name in F5 read the same tables with the same window.
+    # Escape leaves the view after Shift+F12, and the field after F5.
+    shift_f12 = b"\x1b[24;2~"
+    for keys, retry, opened, closing in (
+        (shift_f12, shift_f12, "Name at offset", 1),
+        (F5 + b"absent\r", b"\r", "The file has no such name", 2),
+    ):
+        with PtySession(binary, large, "cancel the names of a long symbol table") as session:
+            session.send(F4 + F2, "Select Hex")
+            session.send(keys, "Ask for a name of the file", require_output=False)
+            session.wait_for_screen("Inspecting symbol metadata", "the names showed no window")
+            session.send(ESC, "Cancel in the window", expect_output=b"retained")
+            session.send(retry, "Ask again", require_output=False, action_seconds=COMMIT_SECONDS)
+            session.wait_for_screen(opened, "the names were not read")
+            for _ in range(closing):
+                session.send(ESC, "Close what opened")
+            session.send(F10, "Exit the unchanged file", expect_exit=True)
+            session.finish()
+
     with PtySession(
         binary,
         path,

@@ -30,10 +30,7 @@ impl<S: ByteSource> Editor<S> {
         input: &str,
         address: Result<Effect, Error>,
     ) -> Result<Effect, Error> {
-        if !matches!(
-            address,
-            Err(Error::InvalidGoto(_) | Error::UnsupportedAddress)
-        ) {
+        if !matches!(&address, Err(error) if error.is_no_address()) {
             return address;
         }
         let input = input.trim();

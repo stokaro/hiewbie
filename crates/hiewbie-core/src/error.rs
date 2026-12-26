@@ -77,6 +77,15 @@ pub enum Error {
     GenerationExhausted,
 }
 
+impl Error {
+    /// Whether an entry of Goto is not an address, so that only a name can
+    /// match it.
+    #[must_use]
+    pub const fn is_no_address(&self) -> bool {
+        matches!(self, Self::InvalidGoto(_) | Self::UnsupportedAddress)
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

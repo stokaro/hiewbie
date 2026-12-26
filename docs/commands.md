@@ -1195,15 +1195,18 @@ quotes to keep it a name: `"Add"`. A `$` enters the
 [last Calculator result](#calculator) only while the entry has nothing but
 characters of an address. In `_OBJC_CLASS_$_Foo` it is a part of the name, and a
 name that starts like an address needs the quotes: `"$LN3"`. A name can have up to
-4,096 bytes in any script, typed or pasted. The first name read in a large file takes
-longer, because hiewbie reads the symbol tables then. In Decode the named
-instruction becomes the first row.
+4,096 bytes in any script, typed or pasted. The first name in a large file takes
+longer, because hiewbie reads the symbol tables then. The window `Inspecting symbol
+metadata` shows it, and Esc stops the read and leaves the field open. In Decode the
+named instruction becomes the first row.
 
 An entry that leads nowhere opens HIEW's red window: `Jump out of file` for an
 offset, and `Offset is out of file` with the reason for an address. Any key closes
 it. The field stays open with the entry, so that you can correct it, and Esc then
-leaves Goto ([H01-06](ux-deviations.md#h01-06)). In a file without
-addresses a dotted number is a file offset.
+leaves Goto ([H01-06](ux-deviations.md#h01-06)). A pair such as `1:2` is an address
+only in a DOS or NE file, and `10.20` is never one. Both answer `This is not an
+address`. In a file without addresses a dotted number is a file offset. An empty field
+goes to the start of the file, and `+` or `-` alone keeps the position.
 
 <a id="file-text"></a>
 Names and other strings from the opened file show all their bytes. Printable
