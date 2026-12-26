@@ -84,6 +84,18 @@ pub(crate) fn open_regular(path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
+/// Whether another use of the file refuses a writer. A replacement could
+/// rename a running program, but not remove it afterward.
+#[cfg(windows)]
+fn refuses_writers(path: &Path) -> bool {
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    File::options()
+        .read(true)
+        .write(true)
+        .open(path)
+        .is_err_and(|error| error.raw_os_error() == Some(ERROR_SHARING_VIOLATION))
+}
+
 /// Metadata that must stay unchanged while a document is open.
 /// Access time is deliberately excluded because reading can update it.
 #[derive(Clone, Debug, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
@@ -214,6 +226,9 @@ pub enum ReplacementRestriction {
     SymbolicLink,
     HardLinked,
     ReadOnly,
+    /// Windows does not let a running program be written or deleted. Another
+    /// program can also refuse writers while it has the file open.
+    InUse,
     /// hiewbie reads archives and never writes one.
     ArchiveMember,
 }
@@ -226,6 +241,9 @@ impl ReplacementRestriction {
             }
             Self::HardLinked => "replacement saving of a hard-linked file is not supported",
             Self::ReadOnly => "the source file is read-only",
+            Self::InUse => {
+                "the file is in use; end the program and save again, or save a copy with Alt-S"
+            }
             Self::ArchiveMember => {
                 "a member of an archive cannot be replaced; save a copy with Alt-S"
             }
@@ -614,6 +632,10 @@ impl FileSource {
         #[cfg(any(unix, windows))]
         if links != 1 {
             return Ok((metadata, Some(ReplacementRestriction::HardLinked)));
+        }
+        #[cfg(windows)]
+        if refuses_writers(&self.path) {
+            return Ok((metadata, Some(ReplacementRestriction::InUse)));
         }
         Ok((metadata, None))
     }

@@ -115,7 +115,8 @@ Mouse input is optional. On Unix the guard owns normal button and wheel
 tracking and SGR coordinates separately. `Mouse = Off` bypasses acquisition.
 Before changing the screen, the Unix startup probe requests the inherited
 cursor style, visibility, alternate screen, bracketed paste, focus reporting,
-and mouse settings. These queries share the keyboard negotiation deadline and
+mouse settings, and synchronized output (DEC private mode 2026). A frame is sent as
+one synchronized update when the terminal reports that mode. These queries share the keyboard negotiation deadline and
 use the existing event reader. The guard reuses reported modes that already
 match its configuration. If it replaces an inherited mouse tracking mode
 or coordinate encoding, it restores that setting after releasing its own.

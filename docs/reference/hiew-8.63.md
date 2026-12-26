@@ -1755,6 +1755,23 @@ returns to the first column.
 hiewbie draws the ruler since
 [#1181](https://github.com/stokaro/hiewbie/issues/1181).
 
+### What F9 does to the file
+
+On December 26, 2026, a registered session changed the first byte of three files with
+F3, `90`, F9 in Hex: 512 bytes at 80×25 and at 100×35, and 40 MiB at 80×25. Each file
+had a second hard link. After F9 the path had the same NTFS file ID and creation time,
+the second link had the new byte too, and the folder had no other file. So HIEW writes
+into the file at any size.
+
+F3 on a copy of `PING.EXE` that was running did not start an edit, at both sizes. A red
+window with the title `Hiew` said `Sharing violation` and asked `(R)etry or (A)bort ?`
+in its lower border, over a blank function bar. The file kept its bytes. The same
+session saved the byte when the program was not running. Windows returned error 32 for
+write access to the running program and gave read access.
+
+hiewbie differs in both points: see [H05-05](../ux-deviations.md#h05-05) and
+[H05-06](../ux-deviations.md#h05-06).
+
 ### File listing
 
 In a view, F9 opens the current working directory. If the opened file is in

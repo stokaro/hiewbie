@@ -34,6 +34,7 @@ name, a number or a reason.
 | `The document is open read-only` | hiewbie started with `--read-only` | Start it without the option |
 | `Complete the hex byte or press Backspace to cancel it.` | You typed one digit of a byte | Type the second digit |
 | `Save failed; pending edits retained: …` | The file did not change, and your edit is still there | <kbd>Alt+S</kbd> writes it to a new file |
+| `File in use. Alt-S saves a copy. F9 works after its program ends.` | On Windows another program does not let anybody write the file, usually because the file is that program and it is running | End the program and press <kbd>F9</kbd>, or press <kbd>Alt+S</kbd> |
 | `Draft recovered` | The last edit of this file ended without a save, and it is back | <kbd>F9</kbd> saves it, <kbd>Esc</kbd> drops it |
 | `An earlier edit was not saved. F3 shows it` | A save of this file was interrupted or refused | <kbd>F3</kbd> shows the changes and asks what to do with them. See [After a crash](/guides/saving/#after-a-crash) |
 | `Character is unavailable in the selected Text encoding` | The encoding has no such character | <kbd>F8</kbd> in Text changes the encoding. <kbd>Tab</kbd> lets you type the bytes |

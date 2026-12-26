@@ -62,7 +62,12 @@ pub(crate) fn run(action: RecoveryAction, source: &Path) -> Result<(), String> {
             }
             RecoveryAction::Restore => {
                 recovery.restore_original()?;
-                writeln!(output, "The original file is back at {}.", shown(source))?;
+                let done = if in_place.is_some() {
+                    "The original bytes are back in"
+                } else {
+                    "The original file is back at"
+                };
+                writeln!(output, "{done} {}.", shown(source))?;
                 writeln!(output, "Use --recovery to review the interrupted save.")?;
             }
             RecoveryAction::Clear => {

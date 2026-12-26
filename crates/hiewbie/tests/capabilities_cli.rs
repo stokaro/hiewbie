@@ -118,6 +118,7 @@ fn capability_json_preserves_core_entries_and_lists_native_adapters() {
         "path absent",
         "Save Copy As",
         ".hiewbie-reserve-",
+        "--restore-original puts the original bytes back",
     ] {
         assert!(
             details

@@ -261,3 +261,55 @@ fn a_refused_journal_survives_an_ordinary_open_and_edit() {
         assert_eq!(records(&path).len(), 2);
     }
 }
+
+/// A refused F9 repeats the short reason, which fits 80 columns, and keeps the
+/// edit. Windows refuses a file that another program keeps from writers.
+#[test]
+fn a_file_that_f9_cannot_replace_says_so_in_one_line() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source.bin");
+    fs::write(&path, b"ABCD").unwrap();
+    let refused = |notice: &str, release: &mut dyn FnMut()| {
+        let (mut app, _files) = visit(&path, false, false);
+        app.report_open_file_constraints(EarlierSave::None);
+        assert_eq!(app.message, notice);
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(3));
+        assert_eq!(app.message, notice);
+        key(&mut app, KeyCode::Char('5'));
+        key(&mut app, KeyCode::Char('8'));
+        let error = SaveJob::begin(app.editor.document(), false).err().unwrap();
+        app.save_failed(error);
+        assert_eq!(app.message, notice);
+        assert!(notice.len() < 80);
+        assert!(app.editor.document().is_dirty());
+        assert_eq!(fs::read(&path).unwrap(), b"ABCD");
+        release();
+        app
+    };
+
+    let link = directory.path().join("link.bin");
+    fs::hard_link(&path, &link).unwrap();
+    refused(
+        "Hard-linked file. Alt-S saves a copy. F9 cannot replace this entry.",
+        &mut || fs::remove_file(&link).unwrap(),
+    );
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SHARE_READ_AND_DELETE: u32 = 1 | 4;
+        let mut holder = Some(
+            fs::File::options()
+                .read(true)
+                .share_mode(SHARE_READ_AND_DELETE)
+                .open(&path)
+                .unwrap(),
+        );
+        let app = refused(
+            "File in use. Alt-S saves a copy. F9 works after its program ends.",
+            &mut || drop(holder.take()),
+        );
+        assert!(SaveJob::begin(app.editor.document(), false).is_ok());
+    }
+}

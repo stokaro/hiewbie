@@ -1026,7 +1026,8 @@ mod windows {
         assert!(document.is_dirty());
     }
 
-    fn exercise_windows_sparse_save(logical_len: u64) {
+    /// One more byte at the end keeps a large file from being written in place.
+    fn exercise_windows_sparse_save(source_len: u64) {
         use std::{
             io::{Read, Seek, SeekFrom, Write},
             os::windows::{fs::MetadataExt, io::AsHandle},
@@ -1038,17 +1039,25 @@ mod windows {
         drop(document);
         let mut file = fs::OpenOptions::new().write(true).open(&path).unwrap();
         assert!(hiewbie_windows_metadata::enable_sparse(file.as_handle()).unwrap());
-        let marker = logical_len - MIB;
+        let marker = source_len - MIB;
         file.seek(SeekFrom::Start(marker)).unwrap();
         file.write_all(b"tail").unwrap();
-        file.set_len(logical_len).unwrap();
+        file.set_len(source_len).unwrap();
         file.sync_all().unwrap();
         drop(file);
 
         let mut document = Document::new(FileSource::open(&path).unwrap());
         document.overwrite(FileOffset::new(0), b"H").unwrap();
         document.overwrite(FileOffset::new(marker), b"T").unwrap();
+        document
+            .insert_fill(FileOffset::new(source_len), 1, 0)
+            .unwrap();
+        let logical_len = source_len + 1;
+        let id = || same_file::Handle::from_path(&path).unwrap();
+        let before = id();
         let replacement = save_document(&mut document).unwrap();
+        assert_ne!(id(), before, "the file was not replaced");
+        drop(before);
         document.rebase(replacement);
         assert!(!document.is_dirty());
         assert_eq!(document.len(), logical_len);

@@ -1,7 +1,9 @@
 use super::*;
 use crate::file::{
-    Recovery, SaveJob, SaveStart, recovery_pending, save_document, save_faults::with_fault,
+    Recovery, SaveJob, SaveStart, SpillFile, recovery_pending, save_document,
+    save_faults::with_fault,
 };
+use hiewbie_core::{MAX_EDIT_BYTES, SpillLimits};
 use tempfile::TempDir;
 
 const LEN: u64 = MIN_FILE_BYTES + 5;
@@ -117,22 +119,199 @@ fn another_length_and_a_small_file_use_a_replacement() {
     assert_eq!(fs::read(&small).unwrap(), b"Small");
 }
 
+/// Save `document` and tell whether the path names a new file afterward.
+fn replaced(path: &Path, document: &mut Document<FileSource>) -> bool {
+    let before = id(path);
+    save_document(document).unwrap();
+    id(path) != before
+}
+
+#[test]
+fn more_changed_bytes_than_the_record_holds_use_a_replacement() {
+    let limit = MAX_CHANGED_BYTES as usize;
+    for (length, replacement) in [(limit, false), (limit + 1, true)] {
+        let (directory, path, _) = fixture();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document
+            .attach_spill(
+                Box::new(SpillFile::new(directory.path().join("spill"))),
+                SpillLimits::default(),
+            )
+            .unwrap();
+        for start in (0..length).step_by(MAX_EDIT_BYTES) {
+            let bytes = vec![0xa5; MAX_EDIT_BYTES.min(length - start)];
+            document
+                .overwrite_bulk(FileOffset::new(start as u64), &bytes)
+                .unwrap();
+        }
+        assert_eq!(replaced(&path, &mut document), replacement, "{length}");
+        let mut stored = vec![0; length + 1];
+        read_exact_at(&mut File::open(&path).unwrap(), 0, &mut stored).unwrap();
+        assert_eq!(stored.pop(), Some(0));
+        assert!(stored.iter().all(|&byte| byte == 0xa5), "{length}");
+    }
+}
+
+#[test]
+fn more_ranges_than_a_patch_holds_use_a_replacement() {
+    for (ranges, replacement) in [(MAX_PATCH_RANGES, false), (MAX_PATCH_RANGES + 1, true)] {
+        let (_directory, path, _) = fixture();
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        // Every second byte keeps its value, so each new byte is a range.
+        let pairs = [0xa5, 0].repeat(ranges);
+        for (index, chunk) in pairs.chunks(MAX_EDIT_BYTES).enumerate() {
+            let offset = 0x2000 + index * MAX_EDIT_BYTES;
+            document
+                .overwrite(FileOffset::new(offset as u64), chunk)
+                .unwrap();
+        }
+        assert_eq!(replaced(&path, &mut document), replacement, "{ranges}");
+        let mut stored = vec![0; 2 * ranges];
+        read_exact_at(&mut File::open(&path).unwrap(), 0x2000, &mut stored).unwrap();
+        assert!(stored == pairs, "{ranges}");
+    }
+}
+
 /// Writing clears these bits, and a replacement sets them again.
 #[cfg(unix)]
 #[test]
-fn a_set_user_id_program_is_replaced() {
+fn a_set_id_program_is_replaced() {
     use std::os::unix::fs::PermissionsExt;
-    let (_directory, path, _) = fixture();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o4755)).unwrap();
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    for bits in [0o4755, 0o2755] {
+        let (_directory, path, _) = fixture();
+        // The group of the directory can be one that the user is not in.
+        std::os::unix::fs::chown(&path, None, Some(rustix::process::getegid().as_raw())).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(bits)).unwrap();
+        assert_eq!(mode(&path), bits);
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(FIRST), b"O").unwrap();
+        assert!(replaced(&path, &mut document), "{bits:o}");
+        assert_eq!(mode(&path), bits);
+    }
+}
+
+/// macOS stores such a file without compression as soon as a program opens it
+/// for writing, so a refused save must not do that.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_compressed_file_is_refused_and_stays_compressed() {
+    use std::{os::macos::fs::MetadataExt, process::Command};
+    let (directory, path, _) = fixture();
+    let packed = directory.path().join("packed");
+    fs::create_dir(&packed).unwrap();
+    let archive = directory.path().join("large.tar");
+    for (options, place) in [("-cf", directory.path()), ("-xf", &packed)] {
+        let mut tar = Command::new("/usr/bin/tar");
+        if options == "-xf" {
+            tar.arg("--hfsCompression");
+        }
+        tar.arg(options).arg(&archive).arg("-C").arg(place);
+        if options == "-cf" {
+            tar.arg("large.bin");
+        }
+        assert!(tar.status().unwrap().success());
+    }
+    let path = packed.join(path.file_name().unwrap());
+    let compressed = || fs::metadata(&path).unwrap().st_flags() & libc::UF_COMPRESSED != 0;
+    assert!(compressed(), "tar did not compress the file");
     let mut document = Document::new(FileSource::open(&path).unwrap());
     document.overwrite(FileOffset::new(FIRST), b"O").unwrap();
-    let before = id(&path);
-    save_document(&mut document).unwrap();
-    assert_ne!(id(&path), before);
-    assert_eq!(
-        fs::metadata(&path).unwrap().permissions().mode() & 0o7777,
-        0o4755
+    let error = save_document(&mut document).unwrap_err().to_string();
+    assert!(
+        error.contains("cannot preserve macOS filesystem compression"),
+        "{error}"
     );
+    assert!(compressed());
+    assert_eq!(fs::read_dir(&packed).unwrap().count(), 1);
+    assert_eq!(bytes(&path), pair("old", "end"));
+}
+
+/// These systems do not open a running program for writing. macOS does.
+#[cfg(any(target_os = "linux", target_os = "freebsd", windows))]
+#[test]
+fn a_running_program_is_not_written_in_place() {
+    use std::{io::ErrorKind, process::Command, thread, time::Duration};
+    let (program, arguments): (PathBuf, &[&str]) = if cfg!(windows) {
+        let root = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+        (root.join("System32/PING.EXE"), &["-n", "600", "127.0.0.1"])
+    } else {
+        ("/bin/sleep".into(), &["600"])
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(program.file_name().unwrap());
+    fs::copy(&program, &path).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        // FreeBSD installs its programs without write access.
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_len(LEN)
+        .unwrap();
+    // A child of another test can still hold the descriptor that wrote it.
+    let mut child = (0..200)
+        .find_map(|_| {
+            let mut command = Command::new(&path);
+            command.args(arguments).stdout(std::process::Stdio::null());
+            match command.spawn() {
+                Err(error) if error.kind() == ErrorKind::ExecutableFileBusy => {
+                    thread::sleep(Duration::from_millis(20));
+                    None
+                }
+                result => Some(result.unwrap()),
+            }
+        })
+        .expect("the program never started");
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(LAST), b"END").unwrap();
+    let before = id(&path);
+    let mut saved = save_document(&mut document);
+    let running = child.try_wait().unwrap().is_none();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert!(running);
+    if cfg!(windows) {
+        // A running program could be renamed there, but not removed.
+        let error = saved.unwrap_err().to_string();
+        assert!(error.contains("the file is in use"), "{error}");
+        assert_eq!(id(&path), before);
+        assert_eq!(entries(&directory), 1);
+        saved = save_document(&mut document);
+    }
+    saved.unwrap();
+    assert_eq!(entries(&directory), 1);
+    assert_eq!(id(&path) == before, cfg!(windows));
+    let mut stored = [0; 3];
+    read_exact_at(&mut File::open(&path).unwrap(), LAST, &mut stored).unwrap();
+    assert_eq!(&stored, b"END");
+}
+
+/// A write removes the capabilities, and a new file cannot receive them. Only
+/// a privileged user can set them, so the workflow makes the file.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs HIEWBIE_CAPABILITY_FILE, a large file with file capabilities"]
+fn a_program_with_file_capabilities_is_refused() {
+    let path = PathBuf::from(std::env::var_os("HIEWBIE_CAPABILITY_FILE").unwrap());
+    let capability = || {
+        let mut value = [0; 64];
+        let file = File::open(&path).unwrap();
+        let len = rustix::fs::fgetxattr(file, "security.capability", &mut value[..]).unwrap();
+        value[..len].to_vec()
+    };
+    let before = (id(&path), capability());
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    assert!(document.source().len() >= MIN_FILE_BYTES);
+    document.overwrite(FileOffset::new(FIRST), b"O").unwrap();
+    let error = save_document(&mut document).unwrap_err().to_string();
+    assert!(error.contains("privileged execution"), "{error}");
+    assert_eq!((id(&path), capability()), before);
+    assert!(!recovery_pending(&path).unwrap());
 }
 
 /// Overlayfs copies such a file when it is opened for writing (#1335). The
@@ -231,9 +410,51 @@ fn a_save_that_stopped_inside_the_file_can_be_copied_and_taken_back() {
 fn a_save_that_stopped_after_its_last_write_is_complete() {
     let (directory, path, recovery) = interrupted(Fault::InPlaceSync);
     assert_eq!(recovery.state().unwrap(), RecoveryState::Committed);
+    let copy = directory.path().join("copy.bin");
+    assert_eq!(recovery.copy(&copy).unwrap(), RecoveryState::Committed);
+    assert_eq!(bytes(&copy), pair("Old", "END"));
+    fs::remove_file(copy).unwrap();
     assert_eq!(recovery.clear().unwrap(), RecoveryState::Committed);
     assert_eq!(bytes(&path), pair("Old", "END"));
     assert_eq!(entries(&directory), 1);
+}
+
+#[test]
+fn a_complete_save_can_be_taken_back() {
+    let (directory, path, recovery) = interrupted(Fault::InPlaceSync);
+    recovery.restore_original().unwrap();
+    assert_eq!(bytes(&path), pair("old", "end"));
+    assert_eq!(recovery.state().unwrap(), RecoveryState::Prepared);
+    assert_eq!(recovery.clear().unwrap(), RecoveryState::Prepared);
+    assert_eq!(entries(&directory), 1);
+}
+
+/// The bytes are in the file, but the editor could not open it again or remove
+/// the record. The record then says that the save is complete.
+#[test]
+fn a_failure_after_the_last_write_keeps_the_record() {
+    for point in [Fault::Reopen, Fault::Cleanup] {
+        let (directory, path, mut document) = fixture();
+        let before = id(&path);
+        let error = with_fault(point, || save_document(&mut document).unwrap_err());
+        assert!(
+            match point {
+                Fault::Reopen => matches!(error, SaveError::ReplacedButRefreshFailed(_)),
+                _ => matches!(error, SaveError::ReplacedButRecoveryCleanupFailed(_)),
+            },
+            "{error}"
+        );
+        assert_eq!(id(&path), before);
+        assert_eq!(bytes(&path), pair("Old", "END"));
+        assert!(document.is_dirty());
+        assert!(save_document(&mut document).is_err(), "{point:?}");
+        let recovery = Recovery::open(&path).unwrap();
+        assert_eq!(recovery.state().unwrap(), RecoveryState::Committed);
+        assert_eq!(recovery.clear().unwrap(), RecoveryState::Committed);
+        assert_eq!(entries(&directory), 1);
+        document.rebase(FileSource::open(&path).unwrap());
+        assert!(!document.is_dirty());
+    }
 }
 
 #[test]

@@ -64,7 +64,7 @@ Options:
       --pe-checksum   Print a PE checksum preview without writing
       --recovery      Verify an interrupted F9 save and report its state
       --recover-copy OUTPUT  Publish the verified bytes to a new path
-      --restore-original     Move back an original that an interrupted save set aside
+      --restore-original     Put the original file or bytes back after an interrupted save
       --clear-recovery       Discard a verified interrupted-save record
       --structure-page N  Select a zero-based page of 64 records (decimal)
       --header-page N Select a zero-based page of 64 fields, regions and slices

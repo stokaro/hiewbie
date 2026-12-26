@@ -266,6 +266,13 @@ jobs:
           HIEWBIE_OVERLAY_FILE="$root/merged/large.bin" cargo test --locked -p hiewbie --lib -- \
             --ignored --exact file::recovery::in_place::tests::a_large_file_of_a_lower_overlay_layer_is_saved
           sudo umount "$root/merged"
+      - name: Refuse to save a large file with file capabilities
+        if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
+        run: |
+          truncate -s 40M "$RUNNER_TEMP/capability.bin"
+          sudo setcap cap_net_raw=ep "$RUNNER_TEMP/capability.bin"
+          HIEWBIE_CAPABILITY_FILE="$RUNNER_TEMP/capability.bin" cargo test --locked -p hiewbie --lib -- \
+            --ignored --exact file::recovery::in_place::tests::a_program_with_file_capabilities_is_refused
       - name: Scan a sparse PE file beyond 4 GiB
         if: ${{ matrix.target == 'x86_64-unknown-linux-gnu' }}
         run: cargo test --locked -p hiewbie --test pe_checksum -- --ignored

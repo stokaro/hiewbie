@@ -607,8 +607,10 @@ reads, table entries, decompression steps, and publication. A prepared result
 captures both the opaque document revision and the complete interpretation,
 including the selected container member. The terminal continues to poll input,
 handles resize, defers non-cancel keys in order, and performs a final input
-drain before it may adopt the result. Escape cancels even after the last source
-read. A canceled or stale preparation cannot replace the previous executable,
+drain before it may adopt the result. The work shows its window after 150
+milliseconds. From then on Escape cancels it, even after the last source read, and
+also when the key arrived before the window. When the work ends earlier, Escape is a
+key for the next screen. A canceled or stale preparation cannot replace the previous executable,
 symbols, cursor, selection, pending bytes, or undo history. Headless inspection
 uses the same bounded readers synchronously and therefore produces the same
 records without terminal state.

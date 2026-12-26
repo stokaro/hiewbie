@@ -158,11 +158,19 @@ const fn survives_opening(_: &File) -> bool {
 }
 
 /// Writing clears these on the file, while a replacement keeps or refuses them.
-fn loses_privileges(file: &File, metadata: &Metadata) -> io::Result<bool> {
+fn loses_metadata(file: &File, metadata: &Metadata) -> io::Result<bool> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
         if metadata.mode() & 0o6000 != 0 {
+            return Ok(true);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use std::os::macos::fs::MetadataExt;
+        // Opening such a file for writing is enough to decompress it.
+        if metadata.st_flags() & libc::UF_COMPRESSED != 0 {
             return Ok(true);
         }
     }
@@ -236,7 +244,7 @@ impl Job {
         }
         let opened = &source.regular()?.handle;
         let reader = opened.as_file();
-        if !survives_opening(reader) || loses_privileges(reader, metadata)? {
+        if !survives_opening(reader) || loses_metadata(reader, metadata)? {
             return Ok(None);
         }
         let Ok(writer) = open_writer(source.path()) else {
