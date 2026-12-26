@@ -108,7 +108,7 @@ fn aarch64_memory_has_the_same_status_during_reference_scans() {
 #[test]
 fn aarch64_undecoded_encodings_preserve_raw_bytes() {
     for (bytes, status, reason) in [
-        (&[0x20, 0x00, 0x22, 0x65][..], DecodeStatus::Unknown, "#UNK"), // reserved byte-width predicated FMLA
+        (&[0x20, 0x40, 0x22, 0x65][..], DecodeStatus::Unknown, "#UNK"), // reserved byte-width predicated FNMLA
         (
             &[0x00, 0x80, 0x03, 0x65],
             DecodeStatus::InvalidEncoding,

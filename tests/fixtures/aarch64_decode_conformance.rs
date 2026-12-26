@@ -276,6 +276,7 @@ pub fn check_versioned_corpus() -> usize {
         .chain(include_str!("aarch64-sve-predicate-flow.tsv").lines())
         .chain(include_str!("aarch64-sve-compare-reduce.tsv").lines())
         .chain(include_str!("aarch64-sve-float.tsv").lines())
+        .chain(include_str!("aarch64-sve-forms.tsv").lines())
         .chain(include_str!("aarch64-fp8-conversions.tsv").lines())
         .chain(include_str!("aarch64-matrix-multiply.tsv").lines())
         .chain(include_str!("aarch64-sve-vector-multiply.tsv").lines())
@@ -390,6 +391,7 @@ pub fn check_versioned_corpus() -> usize {
             || family.starts_with("a64-lsui-")
             || family.starts_with("a64-fixed-")
             || family == "a64-vector-product"
+            || family == "a64-sve-forms"
             || family == "a64-special-memory"
             || family.starts_with("a64-control-")
         {

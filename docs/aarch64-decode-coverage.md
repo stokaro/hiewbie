@@ -131,8 +131,8 @@ form without a qualification claim.
 | SVE2 | Scalar decreasing and pointer-overlap predicate ranges, ternary logic, XAR, interleaved exclusive OR, baseline PMULLB/PMULLT and signed, unsigned, and signed-to-unsigned saturating narrowing, vector-base non-temporal gather and scatter, indexed integer and complex arithmetic, vector widening integer and high-half narrowing operations, immediate shifts and carry operations, and constructive `EXT` and `SPLICE`, two-register `TBL`, and `TBX` | Other SVE2 families remain open |
 | SVE AES, SHA3, SM4, and AES2 | Single-vector AES and SM4, RAX1, and multi-vector AES encrypt/decrypt rounds, PMULL and PMLAL | Streaming SVE execution availability is separate |
 | SVE BitPerm and PMULL128 | BDEP, BEXT, and BGRP across all element widths, plus PMULLB and PMULLT with quadword destinations | These forms have separate hardware feature requirements |
-| SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | Other SVE2.1 families and newer FP8 forms remain open |
-| SVE2.2 | Byte and halfword `COMPACT`, and zeroing bit and element reversal | Other SVE2.2 forms remain open |
+| SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | The [table of regular forms](#regular-sve-forms) has the other SVE2.1 families |
+| SVE2.2 | Byte and halfword `COMPACT`, and zeroing bit and element reversal | Other SVE2.2 forms are newer than the reference of the full comparison |
 | SME | SMSTART/SMSTOP, streaming-length arithmetic, predicated matrix outer products and tile additions, ZA zeroing, moves, and memory transfers | F64F64 and I16I64 are separate execution features |
 | SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, quarter-tile products, and sparse forms remain open |
 | SME2, SME2.1, and SME_LUTv2 lookup tables | `LUTI2` and `LUTI4` using ZT0, including consecutive and strided destinations, plus `LDR`, `STR`, `MOVT`, and `ZERO` for ZT0 | Execution depends on streaming, ZA, and debug state |
@@ -610,8 +610,9 @@ vector products and the memory instructions of FEAT_LS64, FEAT_THE, and FEAT_GCS
 with their reserved registers.
 
 A comparison went through all 4,194,304 values of bits 31 to 10, with random
-values in the lowest ten bits. Outside SVE and SME Decode agrees with objdump 2.44
-and LLVM MC 19.1.7 on which words are instructions, and with LLVM on their text.
+values in the lowest ten bits. Outside SME Decode agrees with LLVM MC 19.1.7 on
+which words are instructions, and on their text. Outside SVE and SME it agrees with
+objdump 2.44 too.
 These differences remain, and Decode follows the Arm description in them:
 
 - LSUI, FEAT_CMPBR, FEAT_FPRCVT, PAuth_LR, and FDOT from FP16 are newer than one or
@@ -622,6 +623,25 @@ These differences remain, and Decode follows the Arm description in them:
   references also print 0 and 1.
 - objdump prints LDIAPP, STILP, FMLAL, and FMLSL with sizes that are not allocated,
   and the LSE128 and RCW pairs with XZR, which the manual reserves.
+
+## Regular SVE forms
+
+[One table](../crates/hiewbie-core/src/instructions/arm/a64_sve_forms.rs) has the SVE
+and SVE2 forms whose operands follow from the size field: the unary operations such
+as `ABS`, `CNT`, `NOT`, and `SXTB`, the predicated saturating, rounding, halving, and
+pairwise operations of SVE2, the vector `SQADD` and its relatives, `FTSSEL`, and the
+clamps and quadword permutations of SVE2.1. The same file decodes `FCMLA`, `FCADD`,
+`FEXPA`, `CTERMEQ`, `CTERMNE`, the conversions between sizes such as `FCVTLT`,
+`DUPQ`, `EXTQ`, `PMOV`, the narrowing of two registers, FP8 products with an element,
+`BFMLA`, `BFMLS`, and the quadword loads and stores.
+
+The [corpus](../tests/fixtures/aarch64-sve-forms.tsv) has 945 words of 118 mnemonics
+from LLVM MC 19.1.7. The [generator](../scripts/generate_a64_sve_forms.py) fills the
+free bits of each class at random and keeps two words of every element size and
+shape, and two words that are not allocated. Two comparisons with all values of bits
+31 to 10 found no SVE instruction of LLVM that Decode does not have, and no other
+text. The zeroing forms of SVE2.2 and the multi-vector AES forms that Decode also has
+are newer than that LLVM.
 
 ## Memory copy and set
 

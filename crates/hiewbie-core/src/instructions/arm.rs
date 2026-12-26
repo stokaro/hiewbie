@@ -37,6 +37,7 @@ mod a64_sve_control;
 mod a64_sve_count;
 mod a64_sve_data_movement;
 mod a64_sve_float;
+mod a64_sve_forms;
 mod a64_sve_indexed;
 mod a64_sve_logical;
 mod a64_sve_memory;

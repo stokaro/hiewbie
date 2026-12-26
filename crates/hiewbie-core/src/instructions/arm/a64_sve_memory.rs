@@ -171,11 +171,11 @@ pub(super) fn scalar_base(word: u32) -> String {
     }
 }
 
-fn signed_index(index: u32) -> i32 {
+pub(super) fn signed_index(index: u32) -> i32 {
     ((index & 15) as i32 ^ 8) - 8
 }
 
-fn register_address(base: &str, index: u32, shift: usize) -> String {
+pub(super) fn register_address(base: &str, index: u32, shift: usize) -> String {
     if index == 31 {
         base.into() // The caller validated whether this form allows XZR.
     } else if shift == 0 {
@@ -185,7 +185,7 @@ fn register_address(base: &str, index: u32, shift: usize) -> String {
     }
 }
 
-fn immediate_address(base: &str, displacement: i32, unit: &str) -> String {
+pub(super) fn immediate_address(base: &str, displacement: i32, unit: &str) -> String {
     if displacement == 0 {
         base.into()
     } else {

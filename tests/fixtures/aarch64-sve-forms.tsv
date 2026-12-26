@@ -1,0 +1,947 @@
+# LLVM MC 19.1.7, -triple=aarch64 -mattr=+all. Written by scripts/generate_a64_sve_forms.py.
+# family	little-endian bytes	word	expected text, or - for a word without an instruction
+a64-sve-forms	00000404	04040000	-
+a64-sve-forms	ff1fc404	04c41fff	addpt z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	ff0e8404	04840eff	-
+a64-sve-forms	4d0bc404	04c40b4d	addpt z13.d, p2/m, z13.d, z26.d
+a64-sve-forms	00000504	04050000	-
+a64-sve-forms	ff1fc504	04c51fff	subpt z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	ac034504	044503ac	-
+a64-sve-forms	0e12c504	04c5120e	subpt z14.d, p4/m, z14.d, z16.d
+a64-sve-forms	00a01004	0410a000	-
+a64-sve-forms	ffbfd004	04d0bfff	sxtb z31.d, p7/m, z31.d
+a64-sve-forms	3ead1004	0410ad3e	-
+a64-sve-forms	0eb25004	0450b20e	sxtb z14.h, p4/m, z16.h
+a64-sve-forms	b0b99004	0490b9b0	sxtb z16.s, p6/m, z13.s
+a64-sve-forms	7fbad004	04d0ba7f	sxtb z31.d, p6/m, z19.d
+a64-sve-forms	3cad9004	0490ad3c	sxtb z28.s, p3/m, z9.s
+a64-sve-forms	e2b65004	0450b6e2	sxtb z2.h, p5/m, z23.h
+a64-sve-forms	00a01104	0411a000	-
+a64-sve-forms	ffbfd104	04d1bfff	uxtb z31.d, p7/m, z31.d
+a64-sve-forms	aaa8d104	04d1a8aa	uxtb z10.d, p2/m, z5.d
+a64-sve-forms	a1ae9104	0491aea1	uxtb z1.s, p3/m, z21.s
+a64-sve-forms	b1be9104	0491beb1	uxtb z17.s, p7/m, z21.s
+a64-sve-forms	efb91104	0411b9ef	-
+a64-sve-forms	16be5104	0451be16	uxtb z22.h, p7/m, z16.h
+a64-sve-forms	29ad5104	0451ad29	uxtb z9.h, p3/m, z9.h
+a64-sve-forms	00a01204	0412a000	-
+a64-sve-forms	ffbfd204	04d2bfff	sxth z31.d, p7/m, z31.d
+a64-sve-forms	7dbdd204	04d2bd7d	sxth z29.d, p7/m, z11.d
+a64-sve-forms	93bb5204	0452bb93	-
+a64-sve-forms	b0bf9204	0492bfb0	sxth z16.s, p7/m, z29.s
+a64-sve-forms	b7a69204	0492a6b7	sxth z23.s, p1/m, z21.s
+a64-sve-forms	00a01304	0413a000	-
+a64-sve-forms	ffbfd304	04d3bfff	uxth z31.d, p7/m, z31.d
+a64-sve-forms	43a4d304	04d3a443	uxth z3.d, p1/m, z2.d
+a64-sve-forms	9cbb5304	0453bb9c	-
+a64-sve-forms	bca19304	0493a1bc	uxth z28.s, p0/m, z13.s
+a64-sve-forms	0aba9304	0493ba0a	uxth z10.s, p6/m, z16.s
+a64-sve-forms	00a01404	0414a000	-
+a64-sve-forms	ffbfd404	04d4bfff	sxtw z31.d, p7/m, z31.d
+a64-sve-forms	3abe5404	0454be3a	-
+a64-sve-forms	20bdd404	04d4bd20	sxtw z0.d, p7/m, z9.d
+a64-sve-forms	00a01504	0415a000	-
+a64-sve-forms	ffbfd504	04d5bfff	uxtw z31.d, p7/m, z31.d
+a64-sve-forms	dfbd1504	0415bddf	-
+a64-sve-forms	7cb1d504	04d5b17c	uxtw z28.d, p4/m, z11.d
+a64-sve-forms	00a01604	0416a000	abs z0.b, p0/m, z0.b
+a64-sve-forms	ffbfd604	04d6bfff	abs z31.d, p7/m, z31.d
+a64-sve-forms	25ac9604	0496ac25	abs z5.s, p3/m, z1.s
+a64-sve-forms	ccb55604	0456b5cc	abs z12.h, p5/m, z14.h
+a64-sve-forms	86b59604	0496b586	abs z6.s, p5/m, z12.s
+a64-sve-forms	dca61604	0416a6dc	abs z28.b, p1/m, z22.b
+a64-sve-forms	e7a8d604	04d6a8e7	abs z7.d, p2/m, z7.d
+a64-sve-forms	34bc5604	0456bc34	abs z20.h, p7/m, z1.h
+a64-sve-forms	00a01704	0417a000	neg z0.b, p0/m, z0.b
+a64-sve-forms	ffbfd704	04d7bfff	neg z31.d, p7/m, z31.d
+a64-sve-forms	40ad5704	0457ad40	neg z0.h, p3/m, z10.h
+a64-sve-forms	dcb69704	0497b6dc	neg z28.s, p5/m, z22.s
+a64-sve-forms	0eaa5704	0457aa0e	neg z14.h, p2/m, z16.h
+a64-sve-forms	45bfd704	04d7bf45	neg z5.d, p7/m, z26.d
+a64-sve-forms	4fbc1704	0417bc4f	neg z15.b, p7/m, z2.b
+a64-sve-forms	f9bb9704	0497bbf9	neg z25.s, p6/m, z31.s
+a64-sve-forms	00a01804	0418a000	cls z0.b, p0/m, z0.b
+a64-sve-forms	ffbfd804	04d8bfff	cls z31.d, p7/m, z31.d
+a64-sve-forms	56b51804	0418b556	cls z22.b, p5/m, z10.b
+a64-sve-forms	7ab4d804	04d8b47a	cls z26.d, p5/m, z3.d
+a64-sve-forms	ccaa9804	0498aacc	cls z12.s, p2/m, z22.s
+a64-sve-forms	d3bc9804	0498bcd3	cls z19.s, p7/m, z6.s
+a64-sve-forms	c5b15804	0458b1c5	cls z5.h, p4/m, z14.h
+a64-sve-forms	d8a75804	0458a7d8	cls z24.h, p1/m, z30.h
+a64-sve-forms	00a01904	0419a000	clz z0.b, p0/m, z0.b
+a64-sve-forms	ffbfd904	04d9bfff	clz z31.d, p7/m, z31.d
+a64-sve-forms	a9b91904	0419b9a9	clz z9.b, p6/m, z13.b
+a64-sve-forms	2fa25904	0459a22f	clz z15.h, p0/m, z17.h
+a64-sve-forms	7ab3d904	04d9b37a	clz z26.d, p4/m, z27.d
+a64-sve-forms	37aa5904	0459aa37	clz z23.h, p2/m, z17.h
+a64-sve-forms	26b29904	0499b226	clz z6.s, p4/m, z17.s
+a64-sve-forms	afa69904	0499a6af	clz z15.s, p1/m, z21.s
+a64-sve-forms	00a01a04	041aa000	cnt z0.b, p0/m, z0.b
+a64-sve-forms	ffbfda04	04dabfff	cnt z31.d, p7/m, z31.d
+a64-sve-forms	8fbdda04	04dabd8f	cnt z15.d, p7/m, z12.d
+a64-sve-forms	5db49a04	049ab45d	cnt z29.s, p5/m, z2.s
+a64-sve-forms	4abf1a04	041abf4a	cnt z10.b, p7/m, z26.b
+a64-sve-forms	b1a49a04	049aa4b1	cnt z17.s, p1/m, z5.s
+a64-sve-forms	d8b05a04	045ab0d8	cnt z24.h, p4/m, z6.h
+a64-sve-forms	5ca55a04	045aa55c	cnt z28.h, p1/m, z10.h
+a64-sve-forms	00a01b04	041ba000	cnot z0.b, p0/m, z0.b
+a64-sve-forms	ffbfdb04	04dbbfff	cnot z31.d, p7/m, z31.d
+a64-sve-forms	8dae9b04	049bae8d	cnot z13.s, p3/m, z20.s
+a64-sve-forms	61b05b04	045bb061	cnot z1.h, p4/m, z3.h
+a64-sve-forms	b0b51b04	041bb5b0	cnot z16.b, p5/m, z13.b
+a64-sve-forms	14bb9b04	049bbb14	cnot z20.s, p6/m, z24.s
+a64-sve-forms	c5b45b04	045bb4c5	cnot z5.h, p5/m, z6.h
+a64-sve-forms	0ab2db04	04dbb20a	cnot z10.d, p4/m, z16.d
+a64-sve-forms	00a01e04	041ea000	not z0.b, p0/m, z0.b
+a64-sve-forms	ffbfde04	04debfff	not z31.d, p7/m, z31.d
+a64-sve-forms	e8aede04	04deaee8	not z8.d, p3/m, z23.d
+a64-sve-forms	5da29e04	049ea25d	not z29.s, p0/m, z18.s
+a64-sve-forms	43bc1e04	041ebc43	not z3.b, p7/m, z2.b
+a64-sve-forms	21b09e04	049eb021	not z1.s, p4/m, z1.s
+a64-sve-forms	86be5e04	045ebe86	not z6.h, p7/m, z20.h
+a64-sve-forms	08b45e04	045eb408	not z8.h, p5/m, z0.h
+a64-sve-forms	00a00044	4400a000	-
+a64-sve-forms	ffbfc044	44c0bfff	-
+a64-sve-forms	6baf8044	4480af6b	urecpe z11.s, p3/m, z27.s
+a64-sve-forms	8aaf8044	4480af8a	urecpe z10.s, p3/m, z28.s
+a64-sve-forms	00a00144	4401a000	-
+a64-sve-forms	ffbfc144	44c1bfff	-
+a64-sve-forms	6aa78144	4481a76a	ursqrte z10.s, p1/m, z27.s
+a64-sve-forms	2ab88144	4481b82a	ursqrte z10.s, p6/m, z1.s
+a64-sve-forms	00a00844	4408a000	sqabs z0.b, p0/m, z0.b
+a64-sve-forms	ffbfc844	44c8bfff	sqabs z31.d, p7/m, z31.d
+a64-sve-forms	abbd0844	4408bdab	sqabs z11.b, p7/m, z13.b
+a64-sve-forms	8fb04844	4448b08f	sqabs z15.h, p4/m, z4.h
+a64-sve-forms	02abc844	44c8ab02	sqabs z2.d, p2/m, z24.d
+a64-sve-forms	c9aa4844	4448aac9	sqabs z9.h, p2/m, z22.h
+a64-sve-forms	d8bf8844	4488bfd8	sqabs z24.s, p7/m, z30.s
+a64-sve-forms	ecb28844	4488b2ec	sqabs z12.s, p4/m, z23.s
+a64-sve-forms	00a00944	4409a000	sqneg z0.b, p0/m, z0.b
+a64-sve-forms	ffbfc944	44c9bfff	sqneg z31.d, p7/m, z31.d
+a64-sve-forms	e3a4c944	44c9a4e3	sqneg z3.d, p1/m, z7.d
+a64-sve-forms	03ae8944	4489ae03	sqneg z3.s, p3/m, z16.s
+a64-sve-forms	d1b68944	4489b6d1	sqneg z17.s, p5/m, z22.s
+a64-sve-forms	eaae4944	4449aeea	sqneg z10.h, p3/m, z23.h
+a64-sve-forms	7fb54944	4449b57f	sqneg z31.h, p5/m, z11.h
+a64-sve-forms	eeb20944	4409b2ee	sqneg z14.b, p4/m, z23.b
+a64-sve-forms	00800244	44028000	srshl z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fc244	44c29fff	srshl z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	7f960244	4402967f	srshl z31.b, p5/m, z31.b, z19.b
+a64-sve-forms	72864244	44428672	srshl z18.h, p1/m, z18.h, z19.h
+a64-sve-forms	d29f4244	44429fd2	srshl z18.h, p7/m, z18.h, z30.h
+a64-sve-forms	b79b8244	44829bb7	srshl z23.s, p6/m, z23.s, z29.s
+a64-sve-forms	9483c244	44c28394	srshl z20.d, p0/m, z20.d, z28.d
+a64-sve-forms	e3888244	448288e3	srshl z3.s, p2/m, z3.s, z7.s
+a64-sve-forms	00800344	44038000	urshl z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fc344	44c39fff	urshl z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	c0898344	448389c0	urshl z0.s, p2/m, z0.s, z14.s
+a64-sve-forms	728c4344	44438c72	urshl z18.h, p3/m, z18.h, z3.h
+a64-sve-forms	d89d4344	44439dd8	urshl z24.h, p7/m, z24.h, z14.h
+a64-sve-forms	c48cc344	44c38cc4	urshl z4.d, p3/m, z4.d, z6.d
+a64-sve-forms	e3830344	440383e3	urshl z3.b, p0/m, z3.b, z31.b
+a64-sve-forms	ce808344	448380ce	urshl z14.s, p0/m, z14.s, z6.s
+a64-sve-forms	00800644	44068000	srshlr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fc644	44c69fff	srshlr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	0f8e0644	44068e0f	srshlr z15.b, p3/m, z15.b, z16.b
+a64-sve-forms	409cc644	44c69c40	srshlr z0.d, p7/m, z0.d, z2.d
+a64-sve-forms	af948644	448694af	srshlr z15.s, p5/m, z15.s, z5.s
+a64-sve-forms	ed814644	444681ed	srshlr z13.h, p0/m, z13.h, z15.h
+a64-sve-forms	85908644	44869085	srshlr z5.s, p4/m, z5.s, z4.s
+a64-sve-forms	1e854644	4446851e	srshlr z30.h, p1/m, z30.h, z8.h
+a64-sve-forms	00800744	44078000	urshlr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fc744	44c79fff	urshlr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	0d838744	4487830d	urshlr z13.s, p0/m, z13.s, z24.s
+a64-sve-forms	b9874744	444787b9	urshlr z25.h, p1/m, z25.h, z29.h
+a64-sve-forms	f2994744	444799f2	urshlr z18.h, p6/m, z18.h, z15.h
+a64-sve-forms	f190c744	44c790f1	urshlr z17.d, p4/m, z17.d, z7.d
+a64-sve-forms	a3960744	440796a3	urshlr z3.b, p5/m, z3.b, z21.b
+a64-sve-forms	bf898744	448789bf	urshlr z31.s, p2/m, z31.s, z13.s
+a64-sve-forms	00800844	44088000	sqshl z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fc844	44c89fff	sqshl z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	2f96c844	44c8962f	sqshl z15.d, p5/m, z15.d, z17.d
+a64-sve-forms	8e9c4844	44489c8e	sqshl z14.h, p7/m, z14.h, z4.h
+a64-sve-forms	a3950844	440895a3	sqshl z3.b, p5/m, z3.b, z13.b
+a64-sve-forms	78964844	44489678	sqshl z24.h, p5/m, z24.h, z19.h
+a64-sve-forms	19948844	44889419	sqshl z25.s, p5/m, z25.s, z0.s
+a64-sve-forms	7c998844	4488997c	sqshl z28.s, p6/m, z28.s, z11.s
+a64-sve-forms	00800944	44098000	uqshl z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fc944	44c99fff	uqshl z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	14818944	44898114	uqshl z20.s, p0/m, z20.s, z8.s
+a64-sve-forms	6c9b8944	44899b6c	uqshl z12.s, p6/m, z12.s, z27.s
+a64-sve-forms	75854944	44498575	uqshl z21.h, p1/m, z21.h, z11.h
+a64-sve-forms	56874944	44498756	uqshl z22.h, p1/m, z22.h, z26.h
+a64-sve-forms	1b99c944	44c9991b	uqshl z27.d, p6/m, z27.d, z8.d
+a64-sve-forms	299a0944	44099a29	uqshl z9.b, p6/m, z9.b, z17.b
+a64-sve-forms	00800a44	440a8000	sqrshl z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fca44	44ca9fff	sqrshl z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	d1968a44	448a96d1	sqrshl z17.s, p5/m, z17.s, z22.s
+a64-sve-forms	e19e0a44	440a9ee1	sqrshl z1.b, p7/m, z1.b, z23.b
+a64-sve-forms	90848a44	448a8490	sqrshl z16.s, p1/m, z16.s, z4.s
+a64-sve-forms	8a9f4a44	444a9f8a	sqrshl z10.h, p7/m, z10.h, z28.h
+a64-sve-forms	74944a44	444a9474	sqrshl z20.h, p5/m, z20.h, z3.h
+a64-sve-forms	7a9cca44	44ca9c7a	sqrshl z26.d, p7/m, z26.d, z3.d
+a64-sve-forms	00800b44	440b8000	uqrshl z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fcb44	44cb9fff	uqrshl z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	5e9fcb44	44cb9f5e	uqrshl z30.d, p7/m, z30.d, z26.d
+a64-sve-forms	ba968b44	448b96ba	uqrshl z26.s, p5/m, z26.s, z21.s
+a64-sve-forms	65804b44	444b8065	uqrshl z5.h, p0/m, z5.h, z3.h
+a64-sve-forms	51850b44	440b8551	uqrshl z17.b, p1/m, z17.b, z10.b
+a64-sve-forms	28878b44	448b8728	uqrshl z8.s, p1/m, z8.s, z25.s
+a64-sve-forms	779e4b44	444b9e77	uqrshl z23.h, p7/m, z23.h, z19.h
+a64-sve-forms	00800c44	440c8000	sqshlr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fcc44	44cc9fff	sqshlr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	05810c44	440c8105	sqshlr z5.b, p0/m, z5.b, z8.b
+a64-sve-forms	44924c44	444c9244	sqshlr z4.h, p4/m, z4.h, z18.h
+a64-sve-forms	d6928c44	448c92d6	sqshlr z22.s, p4/m, z22.s, z22.s
+a64-sve-forms	4494cc44	44cc9444	sqshlr z4.d, p5/m, z4.d, z2.d
+a64-sve-forms	0f8f4c44	444c8f0f	sqshlr z15.h, p3/m, z15.h, z24.h
+a64-sve-forms	068b8c44	448c8b06	sqshlr z6.s, p2/m, z6.s, z24.s
+a64-sve-forms	00800d44	440d8000	uqshlr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fcd44	44cd9fff	uqshlr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	5e94cd44	44cd945e	uqshlr z30.d, p5/m, z30.d, z2.d
+a64-sve-forms	13898d44	448d8913	uqshlr z19.s, p2/m, z19.s, z8.s
+a64-sve-forms	139d0d44	440d9d13	uqshlr z19.b, p7/m, z19.b, z8.b
+a64-sve-forms	c2838d44	448d83c2	uqshlr z2.s, p0/m, z2.s, z30.s
+a64-sve-forms	268c4d44	444d8c26	uqshlr z6.h, p3/m, z6.h, z1.h
+a64-sve-forms	f59d4d44	444d9df5	uqshlr z21.h, p7/m, z21.h, z15.h
+a64-sve-forms	00800e44	440e8000	sqrshlr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fce44	44ce9fff	sqrshlr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	8f834e44	444e838f	sqrshlr z15.h, p0/m, z15.h, z28.h
+a64-sve-forms	ed8d8e44	448e8ded	sqrshlr z13.s, p3/m, z13.s, z15.s
+a64-sve-forms	f18fce44	44ce8ff1	sqrshlr z17.d, p3/m, z17.d, z31.d
+a64-sve-forms	4e810e44	440e814e	sqrshlr z14.b, p0/m, z14.b, z10.b
+a64-sve-forms	b8844e44	444e84b8	sqrshlr z24.h, p1/m, z24.h, z5.h
+a64-sve-forms	18838e44	448e8318	sqrshlr z24.s, p0/m, z24.s, z24.s
+a64-sve-forms	00800f44	440f8000	uqrshlr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fcf44	44cf9fff	uqrshlr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	169fcf44	44cf9f16	uqrshlr z22.d, p7/m, z22.d, z24.d
+a64-sve-forms	f88e4f44	444f8ef8	uqrshlr z24.h, p3/m, z24.h, z23.h
+a64-sve-forms	4f9c0f44	440f9c4f	uqrshlr z15.b, p7/m, z15.b, z2.b
+a64-sve-forms	97884f44	444f8897	uqrshlr z23.h, p2/m, z23.h, z4.h
+a64-sve-forms	8d938f44	448f938d	uqrshlr z13.s, p4/m, z13.s, z28.s
+a64-sve-forms	4c9e8f44	448f9e4c	uqrshlr z12.s, p7/m, z12.s, z18.s
+a64-sve-forms	00801044	44108000	shadd z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd044	44d09fff	shadd z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	8c879044	4490878c	shadd z12.s, p1/m, z12.s, z28.s
+a64-sve-forms	ca981044	441098ca	shadd z10.b, p6/m, z10.b, z6.b
+a64-sve-forms	4c909044	4490904c	shadd z12.s, p4/m, z12.s, z2.s
+a64-sve-forms	6e8e5044	44508e6e	shadd z14.h, p3/m, z14.h, z19.h
+a64-sve-forms	cb98d044	44d098cb	shadd z11.d, p6/m, z11.d, z6.d
+a64-sve-forms	738b5044	44508b73	shadd z19.h, p2/m, z19.h, z27.h
+a64-sve-forms	00801144	44118000	uhadd z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd144	44d19fff	uhadd z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	4f92d144	44d1924f	uhadd z15.d, p4/m, z15.d, z18.d
+a64-sve-forms	ff819144	449181ff	uhadd z31.s, p0/m, z31.s, z15.s
+a64-sve-forms	9e941144	4411949e	uhadd z30.b, p5/m, z30.b, z4.b
+a64-sve-forms	cf8b9144	44918bcf	uhadd z15.s, p2/m, z15.s, z30.s
+a64-sve-forms	e8885144	445188e8	uhadd z8.h, p2/m, z8.h, z7.h
+a64-sve-forms	718f5144	44518f71	uhadd z17.h, p3/m, z17.h, z27.h
+a64-sve-forms	00801244	44128000	shsub z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd244	44d29fff	shsub z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	dd9b5244	44529bdd	shsub z29.h, p6/m, z29.h, z30.h
+a64-sve-forms	17905244	44529017	shsub z23.h, p4/m, z23.h, z0.h
+a64-sve-forms	5d9c9244	44929c5d	shsub z29.s, p7/m, z29.s, z2.s
+a64-sve-forms	2d961244	4412962d	shsub z13.b, p5/m, z13.b, z17.b
+a64-sve-forms	a385d244	44d285a3	shsub z3.d, p1/m, z3.d, z13.d
+a64-sve-forms	0a909244	4492900a	shsub z10.s, p4/m, z10.s, z0.s
+a64-sve-forms	00801344	44138000	uhsub z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd344	44d39fff	uhsub z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	f79ad344	44d39af7	uhsub z23.d, p6/m, z23.d, z23.d
+a64-sve-forms	ad8d1344	44138dad	uhsub z13.b, p3/m, z13.b, z13.b
+a64-sve-forms	c0945344	445394c0	uhsub z0.h, p5/m, z0.h, z6.h
+a64-sve-forms	de829344	449382de	uhsub z30.s, p0/m, z30.s, z22.s
+a64-sve-forms	128a9344	44938a12	uhsub z18.s, p2/m, z18.s, z16.s
+a64-sve-forms	de965344	445396de	uhsub z30.h, p5/m, z30.h, z22.h
+a64-sve-forms	00801444	44148000	srhadd z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd444	44d49fff	srhadd z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	469a1444	44149a46	srhadd z6.b, p6/m, z6.b, z18.b
+a64-sve-forms	a188d444	44d488a1	srhadd z1.d, p2/m, z1.d, z5.d
+a64-sve-forms	2e835444	4454832e	srhadd z14.h, p0/m, z14.h, z25.h
+a64-sve-forms	e79d9444	44949de7	srhadd z7.s, p7/m, z7.s, z15.s
+a64-sve-forms	b7829444	449482b7	srhadd z23.s, p0/m, z23.s, z21.s
+a64-sve-forms	d0875444	445487d0	srhadd z16.h, p1/m, z16.h, z30.h
+a64-sve-forms	00801544	44158000	urhadd z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd544	44d59fff	urhadd z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	829c5544	44559c82	urhadd z2.h, p7/m, z2.h, z4.h
+a64-sve-forms	238a9544	44958a23	urhadd z3.s, p2/m, z3.s, z17.s
+a64-sve-forms	4184d544	44d58441	urhadd z1.d, p1/m, z1.d, z2.d
+a64-sve-forms	519c9544	44959c51	urhadd z17.s, p7/m, z17.s, z2.s
+a64-sve-forms	078c5544	44558c07	urhadd z7.h, p3/m, z7.h, z0.h
+a64-sve-forms	2b921544	4415922b	urhadd z11.b, p4/m, z11.b, z17.b
+a64-sve-forms	00801644	44168000	shsubr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd644	44d69fff	shsubr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	00851644	44168500	shsubr z0.b, p1/m, z0.b, z8.b
+a64-sve-forms	3c96d644	44d6963c	shsubr z28.d, p5/m, z28.d, z17.d
+a64-sve-forms	ae9e5644	44569eae	shsubr z14.h, p7/m, z14.h, z21.h
+a64-sve-forms	39979644	44969739	shsubr z25.s, p5/m, z25.s, z25.s
+a64-sve-forms	c08b5644	44568bc0	shsubr z0.h, p2/m, z0.h, z30.h
+a64-sve-forms	62979644	44969762	shsubr z2.s, p5/m, z2.s, z27.s
+a64-sve-forms	00801744	44178000	uhsubr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd744	44d79fff	uhsubr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	758b9744	44978b75	uhsubr z21.s, p2/m, z21.s, z27.s
+a64-sve-forms	9792d744	44d79297	uhsubr z23.d, p4/m, z23.d, z20.d
+a64-sve-forms	9c8b9744	44978b9c	uhsubr z28.s, p2/m, z28.s, z28.s
+a64-sve-forms	d7981744	441798d7	uhsubr z23.b, p6/m, z23.b, z6.b
+a64-sve-forms	eb8c5744	44578ceb	uhsubr z11.h, p3/m, z11.h, z7.h
+a64-sve-forms	8d875744	4457878d	uhsubr z13.h, p1/m, z13.h, z28.h
+a64-sve-forms	00801844	44188000	sqadd z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd844	44d89fff	sqadd z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	00825844	44588200	sqadd z0.h, p0/m, z0.h, z16.h
+a64-sve-forms	329b5844	44589b32	sqadd z18.h, p6/m, z18.h, z25.h
+a64-sve-forms	09929844	44989209	sqadd z9.s, p4/m, z9.s, z16.s
+a64-sve-forms	c7969844	449896c7	sqadd z7.s, p5/m, z7.s, z22.s
+a64-sve-forms	919d1844	44189d91	sqadd z17.b, p7/m, z17.b, z12.b
+a64-sve-forms	b08ad844	44d88ab0	sqadd z16.d, p2/m, z16.d, z21.d
+a64-sve-forms	00801944	44198000	uqadd z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fd944	44d99fff	uqadd z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	cc945944	445994cc	uqadd z12.h, p5/m, z12.h, z6.h
+a64-sve-forms	57861944	44198657	uqadd z23.b, p1/m, z23.b, z18.b
+a64-sve-forms	8b8f9944	44998f8b	uqadd z11.s, p3/m, z11.s, z28.s
+a64-sve-forms	22979944	44999722	uqadd z2.s, p5/m, z2.s, z25.s
+a64-sve-forms	9086d944	44d98690	uqadd z16.d, p1/m, z16.d, z20.d
+a64-sve-forms	4b875944	4459874b	uqadd z11.h, p1/m, z11.h, z26.h
+a64-sve-forms	00801a44	441a8000	sqsub z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fda44	44da9fff	sqsub z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	15999a44	449a9915	sqsub z21.s, p6/m, z21.s, z8.s
+a64-sve-forms	0a8e9a44	449a8e0a	sqsub z10.s, p3/m, z10.s, z16.s
+a64-sve-forms	409f5a44	445a9f40	sqsub z0.h, p7/m, z0.h, z26.h
+a64-sve-forms	9599da44	44da9995	sqsub z21.d, p6/m, z21.d, z12.d
+a64-sve-forms	eb815a44	445a81eb	sqsub z11.h, p0/m, z11.h, z15.h
+a64-sve-forms	388b1a44	441a8b38	sqsub z24.b, p2/m, z24.b, z25.b
+a64-sve-forms	00801b44	441b8000	uqsub z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fdb44	44db9fff	uqsub z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	018a9b44	449b8a01	uqsub z1.s, p2/m, z1.s, z16.s
+a64-sve-forms	628f1b44	441b8f62	uqsub z2.b, p3/m, z2.b, z27.b
+a64-sve-forms	f793db44	44db93f7	uqsub z23.d, p4/m, z23.d, z31.d
+a64-sve-forms	6e8d5b44	445b8d6e	uqsub z14.h, p3/m, z14.h, z11.h
+a64-sve-forms	e0909b44	449b90e0	uqsub z0.s, p4/m, z0.s, z7.s
+a64-sve-forms	5f965b44	445b965f	uqsub z31.h, p5/m, z31.h, z18.h
+a64-sve-forms	00801c44	441c8000	suqadd z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fdc44	44dc9fff	suqadd z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	a08f1c44	441c8fa0	suqadd z0.b, p3/m, z0.b, z29.b
+a64-sve-forms	168bdc44	44dc8b16	suqadd z22.d, p2/m, z22.d, z24.d
+a64-sve-forms	58965c44	445c9658	suqadd z24.h, p5/m, z24.h, z18.h
+a64-sve-forms	7b925c44	445c927b	suqadd z27.h, p4/m, z27.h, z19.h
+a64-sve-forms	97849c44	449c8497	suqadd z23.s, p1/m, z23.s, z4.s
+a64-sve-forms	2d939c44	449c932d	suqadd z13.s, p4/m, z13.s, z25.s
+a64-sve-forms	00801d44	441d8000	usqadd z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fdd44	44dd9fff	usqadd z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	e09add44	44dd9ae0	usqadd z0.d, p6/m, z0.d, z23.d
+a64-sve-forms	25921d44	441d9225	usqadd z5.b, p4/m, z5.b, z17.b
+a64-sve-forms	67885d44	445d8867	usqadd z7.h, p2/m, z7.h, z3.h
+a64-sve-forms	5d8e5d44	445d8e5d	usqadd z29.h, p3/m, z29.h, z18.h
+a64-sve-forms	e99b9d44	449d9be9	usqadd z9.s, p6/m, z9.s, z31.s
+a64-sve-forms	438e9d44	449d8e43	usqadd z3.s, p3/m, z3.s, z18.s
+a64-sve-forms	00801e44	441e8000	sqsubr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fde44	44de9fff	sqsubr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	3a9b1e44	441e9b3a	sqsubr z26.b, p6/m, z26.b, z25.b
+a64-sve-forms	b8899e44	449e89b8	sqsubr z24.s, p2/m, z24.s, z13.s
+a64-sve-forms	99885e44	445e8899	sqsubr z25.h, p2/m, z25.h, z4.h
+a64-sve-forms	b099de44	44de99b0	sqsubr z16.d, p6/m, z16.d, z13.d
+a64-sve-forms	328d9e44	449e8d32	sqsubr z18.s, p3/m, z18.s, z9.s
+a64-sve-forms	d18c5e44	445e8cd1	sqsubr z17.h, p3/m, z17.h, z6.h
+a64-sve-forms	00801f44	441f8000	uqsubr z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ff9fdf44	44df9fff	uqsubr z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	b78cdf44	44df8cb7	uqsubr z23.d, p3/m, z23.d, z5.d
+a64-sve-forms	9f969f44	449f969f	uqsubr z31.s, p5/m, z31.s, z20.s
+a64-sve-forms	b2871f44	441f87b2	uqsubr z18.b, p1/m, z18.b, z29.b
+a64-sve-forms	7b979f44	449f977b	uqsubr z27.s, p5/m, z27.s, z27.s
+a64-sve-forms	e58b5f44	445f8be5	uqsubr z5.h, p2/m, z5.h, z31.h
+a64-sve-forms	e38b5f44	445f8be3	uqsubr z3.h, p2/m, z3.h, z31.h
+a64-sve-forms	00a01144	4411a000	addp z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ffbfd144	44d1bfff	addp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	e8aad144	44d1aae8	addp z8.d, p2/m, z8.d, z23.d
+a64-sve-forms	deb95144	4451b9de	addp z30.h, p6/m, z30.h, z14.h
+a64-sve-forms	d7ac5144	4451acd7	addp z23.h, p3/m, z23.h, z6.h
+a64-sve-forms	34be1144	4411be34	addp z20.b, p7/m, z20.b, z17.b
+a64-sve-forms	f8a29144	4491a2f8	addp z24.s, p0/m, z24.s, z23.s
+a64-sve-forms	25bc9144	4491bc25	addp z5.s, p7/m, z5.s, z1.s
+a64-sve-forms	00a01444	4414a000	smaxp z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ffbfd444	44d4bfff	smaxp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	42bc5444	4454bc42	smaxp z2.h, p7/m, z2.h, z2.h
+a64-sve-forms	53bbd444	44d4bb53	smaxp z19.d, p6/m, z19.d, z26.d
+a64-sve-forms	deaf5444	4454afde	smaxp z30.h, p3/m, z30.h, z30.h
+a64-sve-forms	8ba31444	4414a38b	smaxp z11.b, p0/m, z11.b, z28.b
+a64-sve-forms	c7b29444	4494b2c7	smaxp z7.s, p4/m, z7.s, z22.s
+a64-sve-forms	9fb29444	4494b29f	smaxp z31.s, p4/m, z31.s, z20.s
+a64-sve-forms	00a01544	4415a000	umaxp z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ffbfd544	44d5bfff	umaxp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	3ba99544	4495a93b	umaxp z27.s, p2/m, z27.s, z9.s
+a64-sve-forms	e5a3d544	44d5a3e5	umaxp z5.d, p0/m, z5.d, z31.d
+a64-sve-forms	6eac9544	4495ac6e	umaxp z14.s, p3/m, z14.s, z3.s
+a64-sve-forms	1ba71544	4415a71b	umaxp z27.b, p1/m, z27.b, z24.b
+a64-sve-forms	d9bd5544	4455bdd9	umaxp z25.h, p7/m, z25.h, z14.h
+a64-sve-forms	5cbb5544	4455bb5c	umaxp z28.h, p6/m, z28.h, z26.h
+a64-sve-forms	00a01644	4416a000	sminp z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ffbfd644	44d6bfff	sminp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	8fa8d644	44d6a88f	sminp z15.d, p2/m, z15.d, z4.d
+a64-sve-forms	d4ac1644	4416acd4	sminp z20.b, p3/m, z20.b, z6.b
+a64-sve-forms	bfa09644	4496a0bf	sminp z31.s, p0/m, z31.s, z5.s
+a64-sve-forms	29b89644	4496b829	sminp z9.s, p6/m, z9.s, z1.s
+a64-sve-forms	bebc5644	4456bcbe	sminp z30.h, p7/m, z30.h, z5.h
+a64-sve-forms	37ab5644	4456ab37	sminp z23.h, p2/m, z23.h, z25.h
+a64-sve-forms	00a01744	4417a000	uminp z0.b, p0/m, z0.b, z0.b
+a64-sve-forms	ffbfd744	44d7bfff	uminp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	50b45744	4457b450	uminp z16.h, p5/m, z16.h, z2.h
+a64-sve-forms	19a29744	4497a219	uminp z25.s, p0/m, z25.s, z16.s
+a64-sve-forms	caaa5744	4457aaca	uminp z10.h, p2/m, z10.h, z22.h
+a64-sve-forms	0bb29744	4497b20b	uminp z11.s, p4/m, z11.s, z16.s
+a64-sve-forms	c6ba1744	4417bac6	uminp z6.b, p6/m, z6.b, z22.b
+a64-sve-forms	f3bfd744	44d7bff3	uminp z19.d, p7/m, z19.d, z31.d
+a64-sve-forms	00a00444	4404a000	-
+a64-sve-forms	ffbfc444	44c4bfff	sadalp z31.d, p7/m, z31.s
+a64-sve-forms	fda44444	4444a4fd	sadalp z29.h, p1/m, z7.b
+a64-sve-forms	90b5c444	44c4b590	sadalp z16.d, p5/m, z12.s
+a64-sve-forms	7eb64444	4444b67e	sadalp z30.h, p5/m, z19.b
+a64-sve-forms	b8ba8444	4484bab8	sadalp z24.s, p6/m, z21.h
+a64-sve-forms	77a08444	4484a077	sadalp z23.s, p0/m, z3.h
+a64-sve-forms	d1ac0444	4404acd1	-
+a64-sve-forms	00a00544	4405a000	-
+a64-sve-forms	ffbfc544	44c5bfff	uadalp z31.d, p7/m, z31.s
+a64-sve-forms	8bb9c544	44c5b98b	uadalp z11.d, p6/m, z12.s
+a64-sve-forms	edab4544	4445abed	uadalp z13.h, p2/m, z31.b
+a64-sve-forms	90a68544	4485a690	uadalp z16.s, p1/m, z20.h
+a64-sve-forms	9bb14544	4445b19b	uadalp z27.h, p4/m, z12.b
+a64-sve-forms	3cbd8544	4485bd3c	uadalp z28.s, p7/m, z9.h
+a64-sve-forms	2fa90544	4405a92f	-
+a64-sve-forms	00801064	64108000	-
+a64-sve-forms	ff9fd064	64d09fff	faddp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	359b1064	64109b35	-
+a64-sve-forms	e49a9064	64909ae4	faddp z4.s, p6/m, z4.s, z23.s
+a64-sve-forms	53915064	64509153	faddp z19.h, p4/m, z19.h, z10.h
+a64-sve-forms	868bd064	64d08b86	faddp z6.d, p2/m, z6.d, z28.d
+a64-sve-forms	09855064	64508509	faddp z9.h, p1/m, z9.h, z8.h
+a64-sve-forms	b9869064	649086b9	faddp z25.s, p1/m, z25.s, z21.s
+a64-sve-forms	00801464	64148000	-
+a64-sve-forms	ff9fd464	64d49fff	fmaxnmp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	16991464	64149916	-
+a64-sve-forms	8a9cd464	64d49c8a	fmaxnmp z10.d, p7/m, z10.d, z4.d
+a64-sve-forms	1f9a9464	64949a1f	fmaxnmp z31.s, p6/m, z31.s, z16.s
+a64-sve-forms	1b9e5464	64549e1b	fmaxnmp z27.h, p7/m, z27.h, z16.h
+a64-sve-forms	9c8b5464	64548b9c	fmaxnmp z28.h, p2/m, z28.h, z28.h
+a64-sve-forms	1b9a9464	64949a1b	fmaxnmp z27.s, p6/m, z27.s, z16.s
+a64-sve-forms	00801564	64158000	-
+a64-sve-forms	ff9fd564	64d59fff	fminnmp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	db8c5564	64558cdb	fminnmp z27.h, p3/m, z27.h, z6.h
+a64-sve-forms	3c9bd564	64d59b3c	fminnmp z28.d, p6/m, z28.d, z25.d
+a64-sve-forms	ce895564	645589ce	fminnmp z14.h, p2/m, z14.h, z14.h
+a64-sve-forms	0a851564	6415850a	-
+a64-sve-forms	7c9e9564	64959e7c	fminnmp z28.s, p7/m, z28.s, z19.s
+a64-sve-forms	8e999564	6495998e	fminnmp z14.s, p6/m, z14.s, z12.s
+a64-sve-forms	00801664	64168000	-
+a64-sve-forms	ff9fd664	64d69fff	fmaxp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	17969664	64969617	fmaxp z23.s, p5/m, z23.s, z16.s
+a64-sve-forms	7d8d9664	64968d7d	fmaxp z29.s, p3/m, z29.s, z11.s
+a64-sve-forms	d98e1664	64168ed9	-
+a64-sve-forms	3f945664	6456943f	fmaxp z31.h, p5/m, z31.h, z1.h
+a64-sve-forms	47875664	64568747	fmaxp z7.h, p1/m, z7.h, z26.h
+a64-sve-forms	b294d664	64d694b2	fmaxp z18.d, p5/m, z18.d, z5.d
+a64-sve-forms	00801764	64178000	-
+a64-sve-forms	ff9fd764	64d79fff	fminp z31.d, p7/m, z31.d, z31.d
+a64-sve-forms	ac8ed764	64d78eac	fminp z12.d, p3/m, z12.d, z21.d
+a64-sve-forms	7a8a5764	64578a7a	fminp z26.h, p2/m, z26.h, z19.h
+a64-sve-forms	2b901764	6417902b	-
+a64-sve-forms	c1889764	649788c1	fminp z1.s, p2/m, z1.s, z6.s
+a64-sve-forms	c0975764	645797c0	fminp z0.h, p5/m, z0.h, z30.h
+a64-sve-forms	f5809764	649780f5	fminp z21.s, p0/m, z21.s, z7.s
+a64-sve-forms	00a01064	6410a000	-
+a64-sve-forms	ffbfd064	64d0bfff	faddqv v31.2d, p7, z31.d
+a64-sve-forms	d6ac9064	6490acd6	faddqv v22.4s, p3, z6.s
+a64-sve-forms	c1ab9064	6490abc1	faddqv v1.4s, p2, z30.s
+a64-sve-forms	21a3d064	64d0a321	faddqv v1.2d, p0, z25.d
+a64-sve-forms	15ab1064	6410ab15	-
+a64-sve-forms	c2ae5064	6450aec2	faddqv v2.8h, p3, z22.h
+a64-sve-forms	f0ba5064	6450baf0	faddqv v16.8h, p6, z23.h
+a64-sve-forms	00a01464	6414a000	-
+a64-sve-forms	ffbfd464	64d4bfff	fmaxnmqv v31.2d, p7, z31.d
+a64-sve-forms	b0a99464	6494a9b0	fmaxnmqv v16.4s, p2, z13.s
+a64-sve-forms	b1b0d464	64d4b0b1	fmaxnmqv v17.2d, p4, z5.d
+a64-sve-forms	79b81464	6414b879	-
+a64-sve-forms	99a75464	6454a799	fmaxnmqv v25.8h, p1, z28.h
+a64-sve-forms	c3aa9464	6494aac3	fmaxnmqv v3.4s, p2, z22.s
+a64-sve-forms	c5ba5464	6454bac5	fmaxnmqv v5.8h, p6, z22.h
+a64-sve-forms	00a01564	6415a000	-
+a64-sve-forms	ffbfd564	64d5bfff	fminnmqv v31.2d, p7, z31.d
+a64-sve-forms	91ab9564	6495ab91	fminnmqv v17.4s, p2, z28.s
+a64-sve-forms	a0bf1564	6415bfa0	-
+a64-sve-forms	4fb29564	6495b24f	fminnmqv v15.4s, p4, z18.s
+a64-sve-forms	40ab5564	6455ab40	fminnmqv v0.8h, p2, z26.h
+a64-sve-forms	78a7d564	64d5a778	fminnmqv v24.2d, p1, z27.d
+a64-sve-forms	27b35564	6455b327	fminnmqv v7.8h, p4, z25.h
+a64-sve-forms	00a01664	6416a000	-
+a64-sve-forms	ffbfd664	64d6bfff	fmaxqv v31.2d, p7, z31.d
+a64-sve-forms	25acd664	64d6ac25	fmaxqv v5.2d, p3, z1.d
+a64-sve-forms	bebb5664	6456bbbe	fmaxqv v30.8h, p6, z29.h
+a64-sve-forms	0bb25664	6456b20b	fmaxqv v11.8h, p4, z16.h
+a64-sve-forms	44ab9664	6496ab44	fmaxqv v4.4s, p2, z26.s
+a64-sve-forms	a3b81664	6416b8a3	-
+a64-sve-forms	3caa9664	6496aa3c	fmaxqv v28.4s, p2, z17.s
+a64-sve-forms	00a01764	6417a000	-
+a64-sve-forms	ffbfd764	64d7bfff	fminqv v31.2d, p7, z31.d
+a64-sve-forms	dda95764	6457a9dd	fminqv v29.8h, p2, z14.h
+a64-sve-forms	38a3d764	64d7a338	fminqv v24.2d, p0, z25.d
+a64-sve-forms	9daa1764	6417aa9d	-
+a64-sve-forms	23a45764	6457a423	fminqv v3.8h, p1, z1.h
+a64-sve-forms	d9bf9764	6497bfd9	fminqv v25.4s, p7, z30.s
+a64-sve-forms	61a89764	6497a861	fminqv v1.4s, p2, z3.s
+a64-sve-forms	00082004	04200800	-
+a64-sve-forms	ff0bff04	04ff0bff	addpt z31.d, z31.d, z31.d
+a64-sve-forms	550b6804	04680b55	-
+a64-sve-forms	ad0beb04	04eb0bad	addpt z13.d, z29.d, z11.d
+a64-sve-forms	000c2004	04200c00	-
+a64-sve-forms	ff0fff04	04ff0fff	subpt z31.d, z31.d, z31.d
+a64-sve-forms	0a0d7c04	047c0d0a	-
+a64-sve-forms	bd0ee404	04e40ebd	subpt z29.d, z21.d, z4.d
+a64-sve-forms	00102004	04201000	sqadd z0.b, z0.b, z0.b
+a64-sve-forms	ff13ff04	04ff13ff	sqadd z31.d, z31.d, z31.d
+a64-sve-forms	be112904	042911be	sqadd z30.b, z13.b, z9.b
+a64-sve-forms	7413f504	04f51374	sqadd z20.d, z27.d, z21.d
+a64-sve-forms	0713a204	04a21307	sqadd z7.s, z24.s, z2.s
+a64-sve-forms	28106604	04661028	sqadd z8.h, z1.h, z6.h
+a64-sve-forms	1d10ac04	04ac101d	sqadd z29.s, z0.s, z12.s
+a64-sve-forms	06126204	04621206	sqadd z6.h, z16.h, z2.h
+a64-sve-forms	00142004	04201400	uqadd z0.b, z0.b, z0.b
+a64-sve-forms	ff17ff04	04ff17ff	uqadd z31.d, z31.d, z31.d
+a64-sve-forms	8e177a04	047a178e	uqadd z14.h, z28.h, z26.h
+a64-sve-forms	fd16ed04	04ed16fd	uqadd z29.d, z23.d, z13.d
+a64-sve-forms	3916a204	04a21639	uqadd z25.s, z17.s, z2.s
+a64-sve-forms	4d146604	0466144d	uqadd z13.h, z2.h, z6.h
+a64-sve-forms	f915bf04	04bf15f9	uqadd z25.s, z15.s, z31.s
+a64-sve-forms	02163104	04311602	uqadd z2.b, z16.b, z17.b
+a64-sve-forms	00182004	04201800	sqsub z0.b, z0.b, z0.b
+a64-sve-forms	ff1bff04	04ff1bff	sqsub z31.d, z31.d, z31.d
+a64-sve-forms	5219ef04	04ef1952	sqsub z18.d, z10.d, z15.d
+a64-sve-forms	93183c04	043c1893	sqsub z19.b, z4.b, z28.b
+a64-sve-forms	e01bb204	04b21be0	sqsub z0.s, z31.s, z18.s
+a64-sve-forms	bc19a104	04a119bc	sqsub z28.s, z13.s, z1.s
+a64-sve-forms	58197704	04771958	sqsub z24.h, z10.h, z23.h
+a64-sve-forms	7e197204	0472197e	sqsub z30.h, z11.h, z18.h
+a64-sve-forms	001c2004	04201c00	uqsub z0.b, z0.b, z0.b
+a64-sve-forms	ff1fff04	04ff1fff	uqsub z31.d, z31.d, z31.d
+a64-sve-forms	051d2804	04281d05	uqsub z5.b, z8.b, z8.b
+a64-sve-forms	211ea204	04a21e21	uqsub z1.s, z17.s, z2.s
+a64-sve-forms	bb1cb604	04b61cbb	uqsub z27.s, z5.s, z22.s
+a64-sve-forms	df1f6304	04631fdf	uqsub z31.h, z30.h, z3.h
+a64-sve-forms	6d1c7a04	047a1c6d	uqsub z13.h, z3.h, z26.h
+a64-sve-forms	fc1fe404	04e41ffc	uqsub z28.d, z31.d, z4.d
+a64-sve-forms	00b02004	0420b000	-
+a64-sve-forms	ffb3ff04	04ffb3ff	ftssel z31.d, z31.d, z31.d
+a64-sve-forms	40b33104	0431b340	-
+a64-sve-forms	7ab2e804	04e8b27a	ftssel z26.d, z19.d, z8.d
+a64-sve-forms	e4b16b04	046bb1e4	ftssel z4.h, z15.h, z11.h
+a64-sve-forms	3bb36104	0461b33b	ftssel z27.h, z25.h, z1.h
+a64-sve-forms	a3b2bc04	04bcb2a3	ftssel z3.s, z21.s, z28.s
+a64-sve-forms	6ab0a704	04a7b06a	ftssel z10.s, z3.s, z7.s
+a64-sve-forms	00342005	05203400	tbxq z0.b, z0.b, z0.b
+a64-sve-forms	ff37ff05	05ff37ff	tbxq z31.d, z31.d, z31.d
+a64-sve-forms	8b356505	0565358b	tbxq z11.h, z12.h, z5.h
+a64-sve-forms	4e346805	0568344e	tbxq z14.h, z2.h, z8.h
+a64-sve-forms	5034ff05	05ff3450	tbxq z16.d, z2.d, z31.d
+a64-sve-forms	d734a405	05a434d7	tbxq z23.s, z6.s, z4.s
+a64-sve-forms	a9372b05	052b37a9	tbxq z9.b, z29.b, z11.b
+a64-sve-forms	df36b605	05b636df	tbxq z31.s, z22.s, z22.s
+a64-sve-forms	00c00044	4400c000	sclamp z0.b, z0.b, z0.b
+a64-sve-forms	ffc3df44	44dfc3ff	sclamp z31.d, z31.d, z31.d
+a64-sve-forms	4fc24b44	444bc24f	sclamp z15.h, z18.h, z11.h
+a64-sve-forms	dfc05844	4458c0df	sclamp z31.h, z6.h, z24.h
+a64-sve-forms	16c2da44	44dac216	sclamp z22.d, z16.d, z26.d
+a64-sve-forms	13c39344	4493c313	sclamp z19.s, z24.s, z19.s
+a64-sve-forms	a3c01044	4410c0a3	sclamp z3.b, z5.b, z16.b
+a64-sve-forms	41c39744	4497c341	sclamp z1.s, z26.s, z23.s
+a64-sve-forms	00c40044	4400c400	uclamp z0.b, z0.b, z0.b
+a64-sve-forms	ffc7df44	44dfc7ff	uclamp z31.d, z31.d, z31.d
+a64-sve-forms	36c71744	4417c736	uclamp z22.b, z25.b, z23.b
+a64-sve-forms	3dc78b44	448bc73d	uclamp z29.s, z25.s, z11.s
+a64-sve-forms	81c5ce44	44cec581	uclamp z1.d, z12.d, z14.d
+a64-sve-forms	d1c79844	4498c7d1	uclamp z17.s, z30.s, z24.s
+a64-sve-forms	2cc44544	4445c42c	uclamp z12.h, z1.h, z5.h
+a64-sve-forms	bcc55f44	445fc5bc	uclamp z28.h, z13.h, z31.h
+a64-sve-forms	00d00044	4400d000	-
+a64-sve-forms	ffd3df44	44dfd3ff	mlapt z31.d, z31.d, z31.d
+a64-sve-forms	10d14f44	444fd110	-
+a64-sve-forms	5ed2c744	44c7d25e	mlapt z30.d, z18.d, z7.d
+a64-sve-forms	00d80044	4400d800	-
+a64-sve-forms	ffdbdf44	44dfdbff	madpt z31.d, z31.d, z31.d
+a64-sve-forms	f5dbd344	44d3dbf5	madpt z21.d, z19.d, z31.d
+a64-sve-forms	54db0544	4405db54	-
+a64-sve-forms	00e00044	4400e000	zipq1 z0.b, z0.b, z0.b
+a64-sve-forms	ffe3df44	44dfe3ff	zipq1 z31.d, z31.d, z31.d
+a64-sve-forms	f1e11644	4416e1f1	zipq1 z17.b, z15.b, z22.b
+a64-sve-forms	94e1d044	44d0e194	zipq1 z20.d, z12.d, z16.d
+a64-sve-forms	54e05444	4454e054	zipq1 z20.h, z2.h, z20.h
+a64-sve-forms	cae08144	4481e0ca	zipq1 z10.s, z6.s, z1.s
+a64-sve-forms	f3e34044	4440e3f3	zipq1 z19.h, z31.h, z0.h
+a64-sve-forms	9de28e44	448ee29d	zipq1 z29.s, z20.s, z14.s
+a64-sve-forms	00e40044	4400e400	zipq2 z0.b, z0.b, z0.b
+a64-sve-forms	ffe7df44	44dfe7ff	zipq2 z31.d, z31.d, z31.d
+a64-sve-forms	86e49544	4495e486	zipq2 z6.s, z4.s, z21.s
+a64-sve-forms	47e78244	4482e747	zipq2 z7.s, z26.s, z2.s
+a64-sve-forms	b1e7d444	44d4e7b1	zipq2 z17.d, z29.d, z20.d
+a64-sve-forms	c2e70a44	440ae7c2	zipq2 z2.b, z30.b, z10.b
+a64-sve-forms	8ce44d44	444de48c	zipq2 z12.h, z4.h, z13.h
+a64-sve-forms	1ae44e44	444ee41a	zipq2 z26.h, z0.h, z14.h
+a64-sve-forms	00e80044	4400e800	uzpq1 z0.b, z0.b, z0.b
+a64-sve-forms	ffebdf44	44dfebff	uzpq1 z31.d, z31.d, z31.d
+a64-sve-forms	33eac444	44c4ea33	uzpq1 z19.d, z17.d, z4.d
+a64-sve-forms	cee91344	4413e9ce	uzpq1 z14.b, z14.b, z19.b
+a64-sve-forms	37eb8244	4482eb37	uzpq1 z23.s, z25.s, z2.s
+a64-sve-forms	aee84644	4446e8ae	uzpq1 z14.h, z5.h, z6.h
+a64-sve-forms	3ce84b44	444be83c	uzpq1 z28.h, z1.h, z11.h
+a64-sve-forms	98e98b44	448be998	uzpq1 z24.s, z12.s, z11.s
+a64-sve-forms	00ec0044	4400ec00	uzpq2 z0.b, z0.b, z0.b
+a64-sve-forms	ffefdf44	44dfefff	uzpq2 z31.d, z31.d, z31.d
+a64-sve-forms	adee1344	4413eead	uzpq2 z13.b, z21.b, z19.b
+a64-sve-forms	48eec544	44c5ee48	uzpq2 z8.d, z18.d, z5.d
+a64-sve-forms	5dee8544	4485ee5d	uzpq2 z29.s, z18.s, z5.s
+a64-sve-forms	18ef9a44	449aef18	uzpq2 z24.s, z24.s, z26.s
+a64-sve-forms	eced5844	4458edec	uzpq2 z12.h, z15.h, z24.h
+a64-sve-forms	4aef5d44	445def4a	uzpq2 z10.h, z26.h, z29.h
+a64-sve-forms	00f80044	4400f800	tblq z0.b, { z0.b }, z0.b
+a64-sve-forms	fffbdf44	44dffbff	tblq z31.d, { z31.d }, z31.d
+a64-sve-forms	e4fb5544	4455fbe4	tblq z4.h, { z31.h }, z21.h
+a64-sve-forms	14fa8044	4480fa14	tblq z20.s, { z16.s }, z0.s
+a64-sve-forms	42fad344	44d3fa42	tblq z2.d, { z18.d }, z19.d
+a64-sve-forms	f5fa8344	4483faf5	tblq z21.s, { z23.s }, z3.s
+a64-sve-forms	20f90544	4405f920	tblq z0.b, { z9.b }, z5.b
+a64-sve-forms	effb4344	4443fbef	tblq z15.h, { z31.h }, z3.h
+a64-sve-forms	00242064	64202400	bfclamp z0.h, z0.h, z0.h
+a64-sve-forms	ff27ff64	64ff27ff	fclamp z31.d, z31.d, z31.d
+a64-sve-forms	fc273a64	643a27fc	bfclamp z28.h, z31.h, z26.h
+a64-sve-forms	8a276664	6466278a	fclamp z10.h, z28.h, z6.h
+a64-sve-forms	b527ad64	64ad27b5	fclamp z21.s, z29.s, z13.s
+a64-sve-forms	23267964	64792623	fclamp z3.h, z17.h, z25.h
+a64-sve-forms	f626f864	64f826f6	fclamp z22.d, z23.d, z24.d
+a64-sve-forms	c026a264	64a226c0	fclamp z0.s, z22.s, z2.s
+a64-sve-forms	00b82004	0420b800	-
+a64-sve-forms	ffbbe004	04e0bbff	fexpa z31.d, z31.d
+a64-sve-forms	c6bb6004	0460bbc6	fexpa z6.h, z30.h
+a64-sve-forms	d3b8e004	04e0b8d3	fexpa z19.d, z6.d
+a64-sve-forms	2dba6004	0460ba2d	fexpa z13.h, z17.h
+a64-sve-forms	9bba2004	0420ba9b	-
+a64-sve-forms	34b8a004	04a0b834	fexpa z20.s, z1.s
+a64-sve-forms	2dbba004	04a0bb2d	fexpa z13.s, z25.s
+a64-sve-forms	0020a025	25a02000	ctermeq w0, w0
+a64-sve-forms	f023ff25	25ff23f0	ctermne xzr, xzr
+a64-sve-forms	d021b925	25b921d0	ctermne w14, w25
+a64-sve-forms	c020e825	25e820c0	ctermeq x6, x8
+a64-sve-forms	e021ac25	25ac21e0	ctermeq w15, w12
+a64-sve-forms	3021b925	25b92130	ctermne w9, w25
+a64-sve-forms	8020eb25	25eb2080	ctermeq x4, x11
+a64-sve-forms	d023f425	25f423d0	ctermne x30, x20
+a64-sve-forms	1022f325	25f32210	ctermne x16, x19
+a64-sve-forms	e023be25	25be23e0	ctermeq wzr, w30
+a64-sve-forms	f023a625	25a623f0	ctermne wzr, w6
+a64-sve-forms	e023b625	25b623e0	ctermeq wzr, w22
+a64-sve-forms	e023e125	25e123e0	ctermeq xzr, x1
+a64-sve-forms	f023f725	25f723f0	ctermne xzr, x23
+a64-sve-forms	00002065	65200000	bfmla z0.h, p0/m, z0.h, z0.h
+a64-sve-forms	ff1f3f65	653f1fff	bfmla z31.h, p7/m, z31.h, z31.h
+a64-sve-forms	00202065	65202000	bfmls z0.h, p0/m, z0.h, z0.h
+a64-sve-forms	ff3f3f65	653f3fff	bfmls z31.h, p7/m, z31.h, z31.h
+a64-sve-forms	00802e05	052e8000	revd z0.q, p0/m, z0.q
+a64-sve-forms	ff9f2e05	052e9fff	revd z31.q, p7/m, z31.q
+a64-sve-forms	00a00a64	640aa000	fcvtxnt z0.s, p0/m, z0.d
+a64-sve-forms	ffbf0a64	640abfff	fcvtxnt z31.s, p7/m, z31.d
+a64-sve-forms	00a08864	6488a000	fcvtnt z0.h, p0/m, z0.s
+a64-sve-forms	ffbf8864	6488bfff	fcvtnt z31.h, p7/m, z31.s
+a64-sve-forms	00a0ca64	64caa000	fcvtnt z0.s, p0/m, z0.d
+a64-sve-forms	ffbfca64	64cabfff	fcvtnt z31.s, p7/m, z31.d
+a64-sve-forms	00a08964	6489a000	fcvtlt z0.s, p0/m, z0.h
+a64-sve-forms	ffbf8964	6489bfff	fcvtlt z31.s, p7/m, z31.h
+a64-sve-forms	00a0cb64	64cba000	fcvtlt z0.d, p0/m, z0.s
+a64-sve-forms	ffbfcb64	64cbbfff	fcvtlt z31.d, p7/m, z31.s
+a64-sve-forms	00a08a64	648aa000	bfcvtnt z0.h, p0/m, z0.s
+a64-sve-forms	ffbf8a64	648abfff	bfcvtnt z31.h, p7/m, z31.s
+a64-sve-forms	00000064	64000000	-
+a64-sve-forms	ff7fdf64	64df7fff	fcmla z31.d, p7/m, z31.d, z31.d, #270
+a64-sve-forms	252c4764	64472c25	fcmla z5.h, p3/m, z1.h, z7.h, #90
+a64-sve-forms	d86ad964	64d96ad8	fcmla z24.d, p2/m, z22.d, z25.d, #270
+a64-sve-forms	6a6f1364	64136f6a	-
+a64-sve-forms	fa654264	644265fa	fcmla z26.h, p1/m, z15.h, z2.h, #270
+a64-sve-forms	6b7d8264	64827d6b	fcmla z11.s, p7/m, z11.s, z2.s, #270
+a64-sve-forms	b8469964	649946b8	fcmla z24.s, p1/m, z21.s, z25.s, #180
+a64-sve-forms	00800064	64008000	-
+a64-sve-forms	ff9fc164	64c19fff	fcadd z31.d, p7/m, z31.d, z31.d, #270
+a64-sve-forms	db814064	644081db	fcadd z27.h, p0/m, z27.h, z14.h, #90
+a64-sve-forms	50828164	64818250	fcadd z16.s, p0/m, z16.s, z18.s, #270
+a64-sve-forms	be87c064	64c087be	fcadd z30.d, p1/m, z30.d, z29.d, #90
+a64-sve-forms	e99e4064	64409ee9	fcadd z9.h, p7/m, z9.h, z23.h, #90
+a64-sve-forms	ee9e0064	64009eee	-
+a64-sve-forms	bd818064	648081bd	fcadd z29.s, p0/m, z29.s, z13.s, #90
+a64-sve-forms	00242005	05202400	-
+a64-sve-forms	ff273f05	053f27ff	dupq z31.b, z31.b[15]
+a64-sve-forms	8c253205	0532258c	dupq z12.h, z12.h[4]
+a64-sve-forms	a4263f05	053f26a4	dupq z4.b, z21.b[15]
+a64-sve-forms	45252405	05242545	dupq z5.s, z10.s[0]
+a64-sve-forms	93263e05	053e2693	dupq z19.h, z20.h[7]
+a64-sve-forms	50252c05	052c2550	dupq z16.s, z10.s[1]
+a64-sve-forms	16273005	05302716	-
+a64-sve-forms	5f242805	0528245f	dupq z31.d, z2.d[0]
+a64-sve-forms	0f252805	0528250f	dupq z15.d, z8.d[0]
+a64-sve-forms	00246005	05602400	extq z0.b, z0.b, z0.b, #0
+a64-sve-forms	ff276f05	056f27ff	extq z31.b, z31.b, z31.b, #15
+a64-sve-forms	00382805	05283800	-
+a64-sve-forms	ff3bef05	05ef3bff	-
+a64-sve-forms	ca392c05	052c39ca	pmov p10.h, z14[0]
+a64-sve-forms	c238ee05	05ee38c2	pmov p2.d, z6[7]
+a64-sve-forms	f0382f05	052f38f0	pmov z16[1], p7.h
+a64-sve-forms	d239ef05	05ef39d2	pmov z18[7], p14.d
+a64-sve-forms	cb3b6805	05683bcb	pmov p11.s, z30[0]
+a64-sve-forms	aa38a805	05a838aa	pmov p10.d, z5[0]
+a64-sve-forms	9d392b05	052b399d	pmov z29, p12.b
+a64-sve-forms	ad3b6e05	056e3bad	pmov p13.s, z29[3]
+a64-sve-forms	8138e905	05e93881	pmov z1[4], p4.d
+a64-sve-forms	7c386905	0569387c	pmov z28[0], p3.s
+a64-sve-forms	4a396f05	056f394a	pmov z10[3], p10.s
+a64-sve-forms	093b2c05	052c3b09	pmov p9.h, z24[0]
+a64-sve-forms	aa3a2a05	052a3aaa	pmov p10.b, z21
+a64-sve-forms	2b382f05	052f382b	pmov z11[1], p1.h
+a64-sve-forms	00502064	64205000	fmlalb z0.h, z0.b, z0.b[0]
+a64-sve-forms	ff5f3f64	643f5fff	fmlalb z31.h, z31.b, z7.b[15]
+a64-sve-forms	0050a064	64a05000	fmlalt z0.h, z0.b, z0.b[0]
+a64-sve-forms	ff5fbf64	64bf5fff	fmlalt z31.h, z31.b, z7.b[15]
+a64-sve-forms	00c02064	6420c000	fmlallbb z0.s, z0.b, z0.b[0]
+a64-sve-forms	ffcf3f64	643fcfff	fmlallbb z31.s, z31.b, z7.b[15]
+a64-sve-forms	00c06064	6460c000	fmlallbt z0.s, z0.b, z0.b[0]
+a64-sve-forms	ffcf7f64	647fcfff	fmlallbt z31.s, z31.b, z7.b[15]
+a64-sve-forms	00c0a064	64a0c000	fmlalltb z0.s, z0.b, z0.b[0]
+a64-sve-forms	ffcfbf64	64bfcfff	fmlalltb z31.s, z31.b, z7.b[15]
+a64-sve-forms	00c0e064	64e0c000	fmlalltt z0.s, z0.b, z0.b[0]
+a64-sve-forms	ffcfff64	64ffcfff	fmlalltt z31.s, z31.b, z7.b[15]
+a64-sve-forms	00402064	64204000	fdot z0.s, z0.h, z0.h[0]
+a64-sve-forms	ff4f3f64	643f4fff	fdot z31.h, z31.b, z7.b[7]
+a64-sve-forms	eb473b64	643b47eb	fdot z11.h, z31.b, z3.b[6]
+a64-sve-forms	cf403164	643140cf	fdot z15.s, z6.h, z1.h[2]
+a64-sve-forms	e8493864	643849e8	-
+a64-sve-forms	04483864	64384804	-
+a64-sve-forms	00406064	64604000	bfdot z0.s, z0.h, z0.h[0]
+a64-sve-forms	ff4f7f64	647f4fff	-
+a64-sve-forms	9b457d64	647d459b	fdot z27.s, z12.b, z5.b[3]
+a64-sve-forms	49457064	64704549	fdot z9.s, z10.b, z0.b[2]
+a64-sve-forms	7d4a6864	64684a7d	-
+a64-sve-forms	58407b64	647b4058	bfdot z24.s, z2.h, z3.h[3]
+a64-sve-forms	00403145	45314000	sqcvtn z0.h, { z0.s, z1.s }
+a64-sve-forms	ff433145	453143ff	-
+a64-sve-forms	b9433145	453143b9	-
+a64-sve-forms	c1423145	453142c1	sqcvtn z1.h, { z22.s, z23.s }
+a64-sve-forms	00483145	45314800	uqcvtn z0.h, { z0.s, z1.s }
+a64-sve-forms	ff4b3145	45314bff	-
+a64-sve-forms	42493145	45314942	uqcvtn z2.h, { z10.s, z11.s }
+a64-sve-forms	21493145	45314921	-
+a64-sve-forms	00503145	45315000	sqcvtun z0.h, { z0.s, z1.s }
+a64-sve-forms	ff533145	453153ff	-
+a64-sve-forms	58523145	45315258	sqcvtun z24.h, { z18.s, z19.s }
+a64-sve-forms	bd523145	453152bd	-
+a64-sve-forms	0028b045	45b02800	sqrshrn z0.h, { z0.s, z1.s }, #16
+a64-sve-forms	ff2bbf45	45bf2bff	-
+a64-sve-forms	232abd45	45bd2a23	-
+a64-sve-forms	9c2bba45	45ba2b9c	sqrshrn z28.h, { z28.s, z29.s }, #6
+a64-sve-forms	0038b045	45b03800	uqrshrn z0.h, { z0.s, z1.s }, #16
+a64-sve-forms	ff3bbf45	45bf3bff	-
+a64-sve-forms	323abe45	45be3a32	-
+a64-sve-forms	d939b045	45b039d9	uqrshrn z25.h, { z14.s, z15.s }, #16
+a64-sve-forms	0008b045	45b00800	sqrshrun z0.h, { z0.s, z1.s }, #16
+a64-sve-forms	ff0bbf45	45bf0bff	-
+a64-sve-forms	240ab145	45b10a24	-
+a64-sve-forms	580ab745	45b70a58	sqrshrun z24.h, { z18.s, z19.s }, #9
+a64-sve-forms	00a000c4	c400a000	ld1q { z0.q }, p0/z, [z0.d, x0]
+a64-sve-forms	ffbf1fc4	c41fbfff	ld1q { z31.q }, p7/z, [z31.d]
+a64-sve-forms	06b311c4	c411b306	ld1q { z6.q }, p4/z, [z24.d, x17]
+a64-sve-forms	4ebe1fc4	c41fbe4e	ld1q { z14.q }, p7/z, [z18.d]
+a64-sve-forms	002020e4	e4202000	st1q { z0.q }, p0, [z0.d, x0]
+a64-sve-forms	ff3f3fe4	e43f3fff	st1q { z31.q }, p7, [z31.d]
+a64-sve-forms	a93d35e4	e4353da9	st1q { z9.q }, p7, [z13.d, x21]
+a64-sve-forms	8a333fe4	e43f338a	st1q { z10.q }, p4, [z28.d]
+a64-sve-forms	008000a5	a5008000	ld1w { z0.q }, p0/z, [x0, x0, lsl #2]
+a64-sve-forms	ff9f1fa5	a51f9fff	-
+a64-sve-forms	509a0ea5	a50e9a50	ld1w { z16.q }, p6/z, [x18, x14, lsl #2]
+a64-sve-forms	fd930ba5	a50b93fd	ld1w { z29.q }, p4/z, [sp, x11, lsl #2]
+a64-sve-forms	e1971ea5	a51e97e1	ld1w { z1.q }, p5/z, [sp, x30, lsl #2]
+a64-sve-forms	cb851fa5	a51f85cb	-
+a64-sve-forms	008080a5	a5808000	ld1d { z0.q }, p0/z, [x0, x0, lsl #3]
+a64-sve-forms	ff9f9fa5	a59f9fff	-
+a64-sve-forms	fb9e99a5	a5999efb	ld1d { z27.q }, p7/z, [x23, x25, lsl #3]
+a64-sve-forms	ea939fa5	a59f93ea	-
+a64-sve-forms	e2938da5	a58d93e2	ld1d { z2.q }, p4/z, [sp, x13, lsl #3]
+a64-sve-forms	ea8780a5	a58087ea	ld1d { z10.q }, p1/z, [sp, x0, lsl #3]
+a64-sve-forms	004000e5	e5004000	st1w { z0.q }, p0, [x0, x0, lsl #2]
+a64-sve-forms	ff5f1fe5	e51f5fff	-
+a64-sve-forms	614916e5	e5164961	st1w { z1.q }, p2, [x11, x22, lsl #2]
+a64-sve-forms	ec5701e5	e50157ec	st1w { z12.q }, p5, [sp, x1, lsl #2]
+a64-sve-forms	e74300e5	e50043e7	st1w { z7.q }, p0, [sp, x0, lsl #2]
+a64-sve-forms	964d1fe5	e51f4d96	-
+a64-sve-forms	0040c0e5	e5c04000	st1d { z0.q }, p0, [x0, x0, lsl #3]
+a64-sve-forms	ff5fdfe5	e5df5fff	-
+a64-sve-forms	e941dce5	e5dc41e9	st1d { z9.q }, p0, [x15, x28, lsl #3]
+a64-sve-forms	e85bc4e5	e5c45be8	st1d { z8.q }, p6, [sp, x4, lsl #3]
+a64-sve-forms	5442dfe5	e5df4254	-
+a64-sve-forms	ed57d0e5	e5d057ed	st1d { z13.q }, p5, [sp, x16, lsl #3]
+a64-sve-forms	0080a0a4	a4a08000	ld2q { z0.q, z1.q }, p0/z, [x0, x0, lsl #4]
+a64-sve-forms	ff9fbfa4	a4bf9fff	-
+a64-sve-forms	dd8aaea4	a4ae8add	ld2q { z29.q, z30.q }, p2/z, [x22, x14, lsl #4]
+a64-sve-forms	fa9dbfa4	a4bf9dfa	-
+a64-sve-forms	ed93a0a4	a4a093ed	ld2q { z13.q, z14.q }, p4/z, [sp, x0, lsl #4]
+a64-sve-forms	e28ba5a4	a4a58be2	ld2q { z2.q, z3.q }, p2/z, [sp, x5, lsl #4]
+a64-sve-forms	008020a5	a5208000	ld3q { z0.q - z2.q }, p0/z, [x0, x0, lsl #4]
+a64-sve-forms	ff9f3fa5	a53f9fff	-
+a64-sve-forms	ae9723a5	a52397ae	ld3q { z14.q - z16.q }, p5/z, [x29, x3, lsl #4]
+a64-sve-forms	fc9f30a5	a5309ffc	ld3q { z28.q - z30.q }, p7/z, [sp, x16, lsl #4]
+a64-sve-forms	a7843fa5	a53f84a7	-
+a64-sve-forms	ef9324a5	a52493ef	ld3q { z15.q - z17.q }, p4/z, [sp, x4, lsl #4]
+a64-sve-forms	df9f26a5	a5269fdf	ld3q { z31.q, z0.q, z1.q }, p7/z, [x30, x6, lsl #4]
+a64-sve-forms	be832ca5	a52c83be	ld3q { z30.q, z31.q, z0.q }, p0/z, [x29, x12, lsl #4]
+a64-sve-forms	0080a0a5	a5a08000	ld4q { z0.q - z3.q }, p0/z, [x0, x0, lsl #4]
+a64-sve-forms	ff9fbfa5	a5bf9fff	-
+a64-sve-forms	0589aba5	a5ab8905	ld4q { z5.q - z8.q }, p2/z, [x8, x11, lsl #4]
+a64-sve-forms	de9ebaa5	a5ba9ede	ld4q { z30.q, z31.q, z0.q, z1.q }, p7/z, [x22, x26, lsl #4]
+a64-sve-forms	e18ba5a5	a5a58be1	ld4q { z1.q - z4.q }, p2/z, [sp, x5, lsl #4]
+a64-sve-forms	3f90aba5	a5ab903f	ld4q { z31.q, z0.q, z1.q, z2.q }, p4/z, [x1, x11, lsl #4]
+a64-sve-forms	fe97a3a5	a5a397fe	ld4q { z30.q, z31.q, z0.q, z1.q }, p5/z, [sp, x3, lsl #4]
+a64-sve-forms	7699bfa5	a5bf9976	-
+a64-sve-forms	ff9fb1a5	a5b19fff	ld4q { z31.q, z0.q, z1.q, z2.q }, p7/z, [sp, x17, lsl #4]
+a64-sve-forms	fa9fb1a5	a5b19ffa	ld4q { z26.q - z29.q }, p7/z, [sp, x17, lsl #4]
+a64-sve-forms	000060e4	e4600000	st2q { z0.q, z1.q }, p0, [x0, x0, lsl #4]
+a64-sve-forms	ff1f7fe4	e47f1fff	-
+a64-sve-forms	aa1367e4	e46713aa	st2q { z10.q, z11.q }, p4, [x29, x7, lsl #4]
+a64-sve-forms	af0b7fe4	e47f0baf	-
+a64-sve-forms	ee1775e4	e47517ee	st2q { z14.q, z15.q }, p5, [sp, x21, lsl #4]
+a64-sve-forms	f71379e4	e47913f7	st2q { z23.q, z24.q }, p4, [sp, x25, lsl #4]
+a64-sve-forms	0000a0e4	e4a00000	st3q { z0.q - z2.q }, p0, [x0, x0, lsl #4]
+a64-sve-forms	ff1fbfe4	e4bf1fff	-
+a64-sve-forms	f901b5e4	e4b501f9	st3q { z25.q - z27.q }, p0, [x15, x21, lsl #4]
+a64-sve-forms	f30fbee4	e4be0ff3	st3q { z19.q - z21.q }, p3, [sp, x30, lsl #4]
+a64-sve-forms	fe0ca3e4	e4a30cfe	st3q { z30.q, z31.q, z0.q }, p3, [x7, x3, lsl #4]
+a64-sve-forms	e717afe4	e4af17e7	st3q { z7.q - z9.q }, p5, [sp, x15, lsl #4]
+a64-sve-forms	7f01a3e4	e4a3017f	st3q { z31.q, z0.q, z1.q }, p0, [x11, x3, lsl #4]
+a64-sve-forms	521ebfe4	e4bf1e52	-
+a64-sve-forms	0000e0e4	e4e00000	st4q { z0.q - z3.q }, p0, [x0, x0, lsl #4]
+a64-sve-forms	ff1fffe4	e4ff1fff	-
+a64-sve-forms	f40ef0e4	e4f00ef4	st4q { z20.q - z23.q }, p3, [x23, x16, lsl #4]
+a64-sve-forms	5f07e2e4	e4e2075f	st4q { z31.q, z0.q, z1.q, z2.q }, p1, [x26, x2, lsl #4]
+a64-sve-forms	f807f8e4	e4f807f8	st4q { z24.q - z27.q }, p1, [sp, x24, lsl #4]
+a64-sve-forms	5e17fae4	e4fa175e	st4q { z30.q, z31.q, z0.q, z1.q }, p5, [x26, x26, lsl #4]
+a64-sve-forms	ec13e7e4	e4e713ec	st4q { z12.q - z15.q }, p4, [sp, x7, lsl #4]
+a64-sve-forms	be1cffe4	e4ff1cbe	-
+a64-sve-forms	002010a5	a5102000	ld1w { z0.q }, p0/z, [x0]
+a64-sve-forms	ff3f1fa5	a51f3fff	ld1w { z31.q }, p7/z, [sp, #-1, mul vl]
+a64-sve-forms	0e3310a5	a510330e	ld1w { z14.q }, p4/z, [x24]
+a64-sve-forms	d8301da5	a51d30d8	ld1w { z24.q }, p4/z, [x6, #-3, mul vl]
+a64-sve-forms	932d16a5	a5162d93	ld1w { z19.q }, p3/z, [x12, #6, mul vl]
+a64-sve-forms	31341da5	a51d3431	ld1w { z17.q }, p5/z, [x1, #-3, mul vl]
+a64-sve-forms	df2217a5	a51722df	ld1w { z31.q }, p0/z, [x22, #7, mul vl]
+a64-sve-forms	fd3f1ea5	a51e3ffd	ld1w { z29.q }, p7/z, [sp, #-2, mul vl]
+a64-sve-forms	fb2b10a5	a5102bfb	ld1w { z27.q }, p2/z, [sp]
+a64-sve-forms	002090a5	a5902000	ld1d { z0.q }, p0/z, [x0]
+a64-sve-forms	ff3f9fa5	a59f3fff	ld1d { z31.q }, p7/z, [sp, #-1, mul vl]
+a64-sve-forms	0c2896a5	a596280c	ld1d { z12.q }, p2/z, [x0, #6, mul vl]
+a64-sve-forms	8a2e9ba5	a59b2e8a	ld1d { z10.q }, p3/z, [x20, #-5, mul vl]
+a64-sve-forms	243097a5	a5973024	ld1d { z4.q }, p4/z, [x1, #7, mul vl]
+a64-sve-forms	483a90a5	a5903a48	ld1d { z8.q }, p6/z, [x18]
+a64-sve-forms	9d2d99a5	a5992d9d	ld1d { z29.q }, p3/z, [x12, #-7, mul vl]
+a64-sve-forms	f43b95a5	a5953bf4	ld1d { z20.q }, p6/z, [sp, #5, mul vl]
+a64-sve-forms	f43f97a5	a5973ff4	ld1d { z20.q }, p7/z, [sp, #7, mul vl]
+a64-sve-forms	f92b99a5	a5992bf9	ld1d { z25.q }, p2/z, [sp, #-7, mul vl]
+a64-sve-forms	00e000e5	e500e000	st1w { z0.q }, p0, [x0]
+a64-sve-forms	ffff0fe5	e50fffff	st1w { z31.q }, p7, [sp, #-1, mul vl]
+a64-sve-forms	a9ec07e5	e507eca9	st1w { z9.q }, p3, [x5, #7, mul vl]
+a64-sve-forms	4ee609e5	e509e64e	st1w { z14.q }, p1, [x18, #-7, mul vl]
+a64-sve-forms	f5f80de5	e50df8f5	st1w { z21.q }, p6, [x7, #-3, mul vl]
+a64-sve-forms	adf906e5	e506f9ad	st1w { z13.q }, p6, [x13, #6, mul vl]
+a64-sve-forms	37f800e5	e500f837	st1w { z23.q }, p6, [x1]
+a64-sve-forms	faff08e5	e508fffa	st1w { z26.q }, p7, [sp, #-8, mul vl]
+a64-sve-forms	e4e706e5	e506e7e4	st1w { z4.q }, p1, [sp, #6, mul vl]
+a64-sve-forms	fde706e5	e506e7fd	st1w { z29.q }, p1, [sp, #6, mul vl]
+a64-sve-forms	00e0c0e5	e5c0e000	st1d { z0.q }, p0, [x0]
+a64-sve-forms	ffffcfe5	e5cfffff	st1d { z31.q }, p7, [sp, #-1, mul vl]
+a64-sve-forms	2de1cae5	e5cae12d	st1d { z13.q }, p0, [x9, #-6, mul vl]
+a64-sve-forms	9ffcc6e5	e5c6fc9f	st1d { z31.q }, p7, [x4, #6, mul vl]
+a64-sve-forms	0ae8cae5	e5cae80a	st1d { z10.q }, p2, [x0, #-6, mul vl]
+a64-sve-forms	e9f1c7e5	e5c7f1e9	st1d { z9.q }, p4, [x15, #7, mul vl]
+a64-sve-forms	f7efc9e5	e5c9eff7	st1d { z23.q }, p3, [sp, #-7, mul vl]
+a64-sve-forms	dbffc0e5	e5c0ffdb	st1d { z27.q }, p7, [x30]
+a64-sve-forms	00e090a4	a490e000	ld2q { z0.q, z1.q }, p0/z, [x0]
+a64-sve-forms	ffff9fa4	a49fffff	ld2q { z31.q, z0.q }, p7/z, [sp, #-2, mul vl]
+a64-sve-forms	f4ee91a4	a491eef4	ld2q { z20.q, z21.q }, p3/z, [x23, #2, mul vl]
+a64-sve-forms	5aeb98a4	a498eb5a	ld2q { z26.q, z27.q }, p2/z, [x26, #-16, mul vl]
+a64-sve-forms	49fa96a4	a496fa49	ld2q { z9.q, z10.q }, p6/z, [x18, #12, mul vl]
+a64-sve-forms	bcea9da4	a49deabc	ld2q { z28.q, z29.q }, p2/z, [x21, #-6, mul vl]
+a64-sve-forms	f3e790a4	a490e7f3	ld2q { z19.q, z20.q }, p1/z, [sp]
+a64-sve-forms	dfe490a4	a490e4df	ld2q { z31.q, z0.q }, p1/z, [x6]
+a64-sve-forms	f7ff9ba4	a49bfff7	ld2q { z23.q, z24.q }, p7/z, [sp, #-10, mul vl]
+a64-sve-forms	eae396a4	a496e3ea	ld2q { z10.q, z11.q }, p0/z, [sp, #12, mul vl]
+a64-sve-forms	f8f396a4	a496f3f8	ld2q { z24.q, z25.q }, p4/z, [sp, #12, mul vl]
+a64-sve-forms	00e010a5	a510e000	ld3q { z0.q - z2.q }, p0/z, [x0]
+a64-sve-forms	ffff1fa5	a51fffff	ld3q { z31.q, z0.q, z1.q }, p7/z, [sp, #-3, mul vl]
+a64-sve-forms	b7e519a5	a519e5b7	ld3q { z23.q - z25.q }, p1/z, [x13, #-21, mul vl]
+a64-sve-forms	f5e01ea5	a51ee0f5	ld3q { z21.q - z23.q }, p0/z, [x7, #-6, mul vl]
+a64-sve-forms	3cf615a5	a515f63c	ld3q { z28.q - z30.q }, p5/z, [x17, #15, mul vl]
+a64-sve-forms	5ceb15a5	a515eb5c	ld3q { z28.q - z30.q }, p2/z, [x26, #15, mul vl]
+a64-sve-forms	f2f318a5	a518f3f2	ld3q { z18.q - z20.q }, p4/z, [sp, #-24, mul vl]
+a64-sve-forms	3efa18a5	a518fa3e	ld3q { z30.q, z31.q, z0.q }, p6/z, [x17, #-24, mul vl]
+a64-sve-forms	abf510a5	a510f5ab	ld3q { z11.q - z13.q }, p5/z, [x13]
+a64-sve-forms	f7e31da5	a51de3f7	ld3q { z23.q - z25.q }, p0/z, [sp, #-9, mul vl]
+a64-sve-forms	e8ef13a5	a513efe8	ld3q { z8.q - z10.q }, p3/z, [sp, #9, mul vl]
+a64-sve-forms	fde313a5	a513e3fd	ld3q { z29.q - z31.q }, p0/z, [sp, #9, mul vl]
+a64-sve-forms	3eed10a5	a510ed3e	ld3q { z30.q, z31.q, z0.q }, p3/z, [x9]
+a64-sve-forms	ffff19a5	a519ffff	ld3q { z31.q, z0.q, z1.q }, p7/z, [sp, #-21, mul vl]
+a64-sve-forms	7fe11ba5	a51be17f	ld3q { z31.q, z0.q, z1.q }, p0/z, [x11, #-15, mul vl]
+a64-sve-forms	1ee715a5	a515e71e	ld3q { z30.q, z31.q, z0.q }, p1/z, [x24, #15, mul vl]
+a64-sve-forms	00e090a5	a590e000	ld4q { z0.q - z3.q }, p0/z, [x0]
+a64-sve-forms	ffff9fa5	a59fffff	ld4q { z31.q, z0.q, z1.q, z2.q }, p7/z, [sp, #-4, mul vl]
+a64-sve-forms	a0fc9aa5	a59afca0	ld4q { z0.q - z3.q }, p7/z, [x5, #-24, mul vl]
+a64-sve-forms	15e49aa5	a59ae415	ld4q { z21.q - z24.q }, p1/z, [x0, #-24, mul vl]
+a64-sve-forms	5de094a5	a594e05d	ld4q { z29.q, z30.q, z31.q, z0.q }, p0/z, [x2, #16, mul vl]
+a64-sve-forms	d5e295a5	a595e2d5	ld4q { z21.q - z24.q }, p0/z, [x22, #20, mul vl]
+a64-sve-forms	6cfe90a5	a590fe6c	ld4q { z12.q - z15.q }, p7/z, [x19]
+a64-sve-forms	e2fb92a5	a592fbe2	ld4q { z2.q - z5.q }, p6/z, [sp, #8, mul vl]
+a64-sve-forms	cae296a5	a596e2ca	ld4q { z10.q - z13.q }, p0/z, [x22, #24, mul vl]
+a64-sve-forms	fee59da5	a59de5fe	ld4q { z30.q, z31.q, z0.q, z1.q }, p1/z, [x15, #-12, mul vl]
+a64-sve-forms	5fef9ca5	a59cef5f	ld4q { z31.q, z0.q, z1.q, z2.q }, p3/z, [x26, #-16, mul vl]
+a64-sve-forms	bde197a5	a597e1bd	ld4q { z29.q, z30.q, z31.q, z0.q }, p0/z, [x13, #28, mul vl]
+a64-sve-forms	f5f399a5	a599f3f5	ld4q { z21.q - z24.q }, p4/z, [sp, #-28, mul vl]
+a64-sve-forms	feef97a5	a597effe	ld4q { z30.q, z31.q, z0.q, z1.q }, p3/z, [sp, #28, mul vl]
+a64-sve-forms	ebff9ba5	a59bffeb	ld4q { z11.q - z14.q }, p7/z, [sp, #-20, mul vl]
+a64-sve-forms	000040e4	e4400000	st2q { z0.q, z1.q }, p0, [x0]
+a64-sve-forms	ff1f4fe4	e44f1fff	st2q { z31.q, z0.q }, p7, [sp, #-2, mul vl]
+a64-sve-forms	54164de4	e44d1654	st2q { z20.q, z21.q }, p5, [x18, #-6, mul vl]
+a64-sve-forms	391c45e4	e4451c39	st2q { z25.q, z26.q }, p7, [x1, #10, mul vl]
+a64-sve-forms	fc164ae4	e44a16fc	st2q { z28.q, z29.q }, p5, [x23, #-12, mul vl]
+a64-sve-forms	f90843e4	e44308f9	st2q { z25.q, z26.q }, p2, [x7, #6, mul vl]
+a64-sve-forms	f51240e4	e44012f5	st2q { z21.q, z22.q }, p4, [x23]
+a64-sve-forms	fc0742e4	e44207fc	st2q { z28.q, z29.q }, p1, [sp, #4, mul vl]
+a64-sve-forms	f00f43e4	e4430ff0	st2q { z16.q, z17.q }, p3, [sp, #6, mul vl]
+a64-sve-forms	e41f4ee4	e44e1fe4	st2q { z4.q, z5.q }, p7, [sp, #-4, mul vl]
+a64-sve-forms	000080e4	e4800000	st3q { z0.q - z2.q }, p0, [x0]
+a64-sve-forms	ff1f8fe4	e48f1fff	st3q { z31.q, z0.q, z1.q }, p7, [sp, #-3, mul vl]
+a64-sve-forms	9e1b8fe4	e48f1b9e	st3q { z30.q, z31.q, z0.q }, p6, [x28, #-3, mul vl]
+a64-sve-forms	f41b8fe4	e48f1bf4	st3q { z20.q - z22.q }, p6, [sp, #-3, mul vl]
+a64-sve-forms	dd0e8fe4	e48f0edd	st3q { z29.q - z31.q }, p3, [x22, #-3, mul vl]
+a64-sve-forms	380783e4	e4830738	st3q { z24.q - z26.q }, p1, [x25, #9, mul vl]
+a64-sve-forms	4e128ae4	e48a124e	st3q { z14.q - z16.q }, p4, [x18, #-18, mul vl]
+a64-sve-forms	de0982e4	e48209de	st3q { z30.q, z31.q, z0.q }, p2, [x14, #6, mul vl]
+a64-sve-forms	321787e4	e4871732	st3q { z18.q - z20.q }, p5, [x25, #21, mul vl]
+a64-sve-forms	de0380e4	e48003de	st3q { z30.q, z31.q, z0.q }, p0, [x30]
+a64-sve-forms	ef1b86e4	e4861bef	st3q { z15.q - z17.q }, p6, [sp, #18, mul vl]
+a64-sve-forms	9f0682e4	e482069f	st3q { z31.q, z0.q, z1.q }, p1, [x20, #6, mul vl]
+a64-sve-forms	ff0880e4	e48008ff	st3q { z31.q, z0.q, z1.q }, p2, [x7]
+a64-sve-forms	011180e4	e4801101	st3q { z1.q - z3.q }, p4, [x8]
+a64-sve-forms	e60b8de4	e48d0be6	st3q { z6.q - z8.q }, p2, [sp, #-9, mul vl]
+a64-sve-forms	7f1b8ae4	e48a1b7f	st3q { z31.q, z0.q, z1.q }, p6, [x27, #-18, mul vl]
+a64-sve-forms	e21383e4	e48313e2	st3q { z2.q - z4.q }, p4, [sp, #9, mul vl]
+a64-sve-forms	e61f80e4	e4801fe6	st3q { z6.q - z8.q }, p7, [sp]
+a64-sve-forms	0000c0e4	e4c00000	st4q { z0.q - z3.q }, p0, [x0]
+a64-sve-forms	ff1fcfe4	e4cf1fff	st4q { z31.q, z0.q, z1.q, z2.q }, p7, [sp, #-4, mul vl]
+a64-sve-forms	9811cbe4	e4cb1198	st4q { z24.q - z27.q }, p4, [x12, #-20, mul vl]
+a64-sve-forms	6509cae4	e4ca0965	st4q { z5.q - z8.q }, p2, [x11, #-24, mul vl]
+a64-sve-forms	7d12c3e4	e4c3127d	st4q { z29.q, z30.q, z31.q, z0.q }, p4, [x19, #12, mul vl]
+a64-sve-forms	c50ec1e4	e4c10ec5	st4q { z5.q - z8.q }, p3, [x22, #4, mul vl]
+a64-sve-forms	ff06cfe4	e4cf06ff	st4q { z31.q, z0.q, z1.q, z2.q }, p1, [x23, #-4, mul vl]
+a64-sve-forms	cf0dc4e4	e4c40dcf	st4q { z15.q - z18.q }, p3, [x14, #16, mul vl]
+a64-sve-forms	ec13c4e4	e4c413ec	st4q { z12.q - z15.q }, p4, [sp, #16, mul vl]
+a64-sve-forms	bd0dc2e4	e4c20dbd	st4q { z29.q, z30.q, z31.q, z0.q }, p3, [x13, #8, mul vl]
+a64-sve-forms	e00cc0e4	e4c00ce0	st4q { z0.q - z3.q }, p3, [x7]
+a64-sve-forms	ff13c6e4	e4c613ff	st4q { z31.q, z0.q, z1.q, z2.q }, p4, [sp, #24, mul vl]
+a64-sve-forms	eb07c3e4	e4c307eb	st4q { z11.q - z14.q }, p1, [sp, #12, mul vl]
+a64-sve-forms	9d0dc0e4	e4c00d9d	st4q { z29.q, z30.q, z31.q, z0.q }, p3, [x12]
+a64-sve-forms	5d00cae4	e4ca005d	st4q { z29.q, z30.q, z31.q, z0.q }, p0, [x2, #-24, mul vl]
+a64-sve-forms	fc0bcbe4	e4cb0bfc	st4q { z28.q - z31.q }, p2, [sp, #-20, mul vl]

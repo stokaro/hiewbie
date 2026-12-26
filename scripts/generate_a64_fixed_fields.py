@@ -176,11 +176,14 @@ def disassemble(llvm_mc, words):
         found = re.match(r"\t(.*?)\s*// encoding: \[(.*)\]", line)
         if found:
             word = int.from_bytes(bytes(int(byte, 16) for byte in found[2].split(",")), "little")
-            text = found[1].replace("\t", " ")
-            text = text.replace("{ ", "{").replace(" }", "}")
-            # Decode writes lane numbers in decimal and other numbers in hexadecimal.
-            texts[word] = re.sub(r"#(\d+)\b", lambda number: f"#{int(number[1]):#x}", text)
+            texts[word] = found[1].replace("\t", " ")
     return texts
+
+
+def decode_text(text):
+    """The spelling of Decode: no blanks in the braces, and hexadecimal numbers."""
+    text = text.replace("{ ", "{").replace(" }", "}")
+    return re.sub(r"#(\d+)\b", lambda number: f"#{int(number[1]):#x}", text)
 
 
 def main():
@@ -204,7 +207,8 @@ def main():
         if word in seen:
             return
         seen.add(word)
-        print(f"{family}\t{bytes_of(word).hex()}\t{word:08x}\t{texts.get(word, refusal)}")
+        text = decode_text(texts[word]) if word in texts else refusal
+        print(f"{family}\t{bytes_of(word).hex()}\t{word:08x}\t{text}")
 
     for kind, name, allocated, neighbor in pairs:
         if allocated not in texts:
