@@ -174,6 +174,8 @@ test('each topic has a page, and the web editor links only known topics', async 
   const editor = await readFile(new URL('../../../web/terminal.mjs', import.meta.url), 'utf8');
   const [, list] = editor.match(/const documentationTopics = \{([^}]+)\}/);
   const used = [...list.matchAll(/: "([^"]+)"/g)].map((match) => match[1]);
+  const [, extensions] = editor.match(/test\(state\)\) return "([^"]+)"/);
+  used.push(extensions);
   assert.ok(used.length > 10);
   for (const id of used) assert.ok(Object.hasOwn(topics, id), `the web editor links the unknown topic ${id}`);
 });
