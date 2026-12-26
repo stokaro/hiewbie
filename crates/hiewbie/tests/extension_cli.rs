@@ -3022,12 +3022,18 @@ fn a_raw_8051_image_decodes_headless_with_the_chosen_processor() {
 }
 
 #[test]
-fn chip8_and_1802_programs_decode_headless_with_the_chosen_dialect() {
+fn retro_programs_decode_headless_with_the_chosen_processor() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
     let chip8 = [0x22, 0x06, 0x12, 0, 0, 0xe0, 0xf0, 0, 0x12, 0x34, 0x33];
     let cosmac = [0xc0, 0x12, 0x34, 0x30, 5, 0xd3, 0x68, 0x83, 1, 2];
+    let tms9900 = [
+        0x06, 0xa0, 0x60, 0x0a, 0x10, 0xff, 0xc8, 0x20, 0x83, 0x00, 0x83, 0x02, 0x01, 0xc1,
+    ];
+    let m6809 = [
+        0xbd, 0x12, 0x34, 0x17, 0, 0, 0x6e, 0x9f, 0xff, 0xfe, 0x10, 0x86, 0, 1,
+    ];
     for (plugin, bytes, options, expected) in [
         (
             "chip8/chip8.hxe",
@@ -3064,6 +3070,40 @@ fn chip8_and_1802_programs_decode_headless_with_the_chosen_dialect() {
             &cosmac,
             &["--base", "1200", "--cpu", "cosmac.1802.1805"],
             "68830102  SCAL R3,0102h  -> call 0102\n",
+        ),
+        (
+            "tms9900/tms9900.hxe",
+            &tms9900,
+            &["--base", "6000"],
+            "Decoder: TI TMS9900 (tms9900.9900), 16-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 6000  06A0600A      BL @>600A  -> call 600A\n\
+             FO 0000000000000004 6004  10FF          JMP >6004  -> jump 6004\n\
+             FO 0000000000000006 6006  C82083008302  MOV @>8300,@>8302  -> read 8300, write 8302\n\
+             FO 000000000000000C 600C  01C1          #UNK\n",
+        ),
+        (
+            "tms9900/tms9900.hxe",
+            &tms9900,
+            &["--base", "6000", "--cpu", "tms9900.9900.9995"],
+            "  MPYS R1\n",
+        ),
+        (
+            "m6809/m6809.hxe",
+            &m6809,
+            &["--base", "C000"],
+            "Decoder: Motorola 6809 (m6809.6809), 16-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 C000  BD1234      JSR 1234h  -> call 1234\n\
+             FO 0000000000000003 C003  170000      LBSR 0C006h  -> call C006\n\
+             FO 0000000000000006 C006  6E9FFFFE    JMP [0FFFEh]  -> vector FFFE\n\
+             FO 000000000000000A C00A  1086        #UNK\n",
+        ),
+        (
+            "m6809/m6809.hxe",
+            &m6809,
+            &["--base", "C000", "--cpu", "m6809.6809.6309"],
+            "  LDW #0001h\n",
         ),
     ] {
         fs::write(root.join("demo.bin"), bytes).unwrap();

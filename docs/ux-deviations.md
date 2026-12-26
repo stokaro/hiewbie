@@ -2700,8 +2700,24 @@ HIEW 8.63 has no decoder for these programs and shows x86 rows. Hiewbie shows
 colors and keys are those of the [`mos6502` plugin](#dec-18). A skip has a key for the
 instruction behind the skipped one, although its text has no address, as in the
 [`pic` plugin](../plugins/pic/README.md). Without the plugins nothing changes.
-[`chip8_and_1802_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+[`retro_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks both at 80×25 and 100×35.
+
+## DEC-39
+
+**Pending** for [#987](https://github.com/stokaro/hiewbie/issues/987) and
+[#980](https://github.com/stokaro/hiewbie/issues/980). Load the
+[`tms9900`](../plugins/tms9900/README.md) or the [`m6809`](../plugins/m6809/README.md)
+plugin, open a ROM, press Ctrl+A in Hex, move to the decoder, select the processor with
+C and the address of the first byte with F4, and press Enter twice. HIEW 8.63 has no
+decoder for these programs and shows x86 rows. Hiewbie shows `MOV @>8300,R1` and `RT`
+as the assembler of Texas Instruments writes them, and `LDA 05h,X` and
+`LEAX 0C00Fh,PCR` as the Motorola manual does, with the numbers of the other plugins.
+The title shows `9900` or `6809`. The rows, colors and keys are those of the
+[`mos6502` plugin](#dec-18). A 6809 operand relative to the program counter has a key,
+because its address is known. One in the direct page has none, because its page is in a
+register. Without the plugins nothing changes. The same test as for
+[DEC-38](#dec-38) checks both at 80×25 and 100×35.
 
 ## EXT-01
 

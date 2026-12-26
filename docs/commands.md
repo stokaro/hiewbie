@@ -3942,7 +3942,7 @@ same rows. The command line shows the text of the plugin.
 | [`gba`](../plugins/gba/README.md) | ARMv4T of the Game Boy Advance, ARM and Thumb |
 | [`huc6280`](../plugins/huc6280/README.md) | Hudson HuC6280 of the PC Engine, and 65C02 |
 | [`ia64`](../plugins/ia64/README.md) | IA-64 of all Itanium processors |
-| [`m68k`](../plugins/m68k/README.md) | Motorola 68000, 68008, 68010, 68020, 68030, 68040 and CPU32 |
+| [`m68k`](../plugins/m68k/README.md) | Motorola 68000, 68008, 68010, 68020, 68030, 68040 and CPU32, and ColdFire |
 | [`mos6502`](../plugins/mos6502/README.md) | 6502, 6507, 6510, 65C02, R65C02 and W65C02S |
 | [`mips`](../plugins/mips/README.md) | MIPS I to V, MIPS32 and MIPS64 up to Release 6, MIPS16e, microMIPS |
 | [`msp430`](../plugins/msp430/README.md) | TI MSP430 and MSP430X |
@@ -3959,15 +3959,18 @@ same rows. The command line shows the text of the plugin.
 | [`mcs51`](../plugins/mcs51/README.md) | Intel 8051 and 8052 (MCS-51) |
 | [`chip8`](../plugins/chip8/README.md) | CHIP-8, SUPER-CHIP 1.1 and XO-CHIP |
 | [`cosmac`](../plugins/cosmac/README.md) | RCA CDP1802, CDP1804, CDP1805 and CDP1806 |
+| [`tms9900`](../plugins/tms9900/README.md) | TI TMS9900 and TMS9995 |
+| [`m6809`](../plugins/m6809/README.md) | Motorola 6809 and Hitachi 6309 |
 
-The `mos6502`, `z80`, `w65816`, `mcs51`, `huc6280`, `pdp11`, `chip8` and `cosmac`
-plugins read no file header, so their decoders never start by themselves. Choose
-`mos6502.mos6502`, `huc6280.huc6280`, `z80.z80`, `z80.8080`, `w65816.w65816`,
-`w65816.spc700`, `mcs51.8051`, `pdp11.pdp`, `pdp11.pdphex`, `chip8.chip8` or
-`cosmac.1802` in Ctrl+A, the processor with C and the address of the first byte with F4.
-A ROM of a Z80 or of an 1802 and an 8051 image usually start at 0, a CP/M `.COM` program
-at 100, a CHIP-8 program at 200, and the first bank of a PC Engine card at E000 after
-reset.
+The `mos6502`, `z80`, `w65816`, `mcs51`, `huc6280`, `pdp11`, `chip8`, `cosmac`,
+`tms9900` and `m6809` plugins read no file header, so their decoders never start by
+themselves. Choose `mos6502.mos6502`, `huc6280.huc6280`, `z80.z80`, `z80.8080`,
+`w65816.w65816`, `w65816.spc700`, `mcs51.8051`, `pdp11.pdp`, `pdp11.pdphex`,
+`chip8.chip8`, `cosmac.1802`, `tms9900.9900` or `m6809.6809` in Ctrl+A, the processor with
+C and the address of the first byte with F4. A ROM of a Z80 or of an 1802 and an 8051
+image usually start at 0, a CP/M `.COM` program at 100, a CHIP-8 program at 200, a
+cartridge of the TI-99/4A at 6000, one of the Color Computer at C000, and the first bank
+of a PC Engine card at E000 after reset.
 Without a terminal, use `--contribution decoder` with `--base` and `--arch` or `--cpu`. A
 target outside the address space or outside the file has no key.
 

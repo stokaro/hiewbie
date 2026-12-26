@@ -1,0 +1,13 @@
+hiewbie-extension 4
+kind=plugin
+id=tms9900
+name=TI TMS9900
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=9900:TI TMS9900:6:2:16
+cpu=9900:9900:TMS9900 and TMS9980
+cpu=9900:9995:TMS9995
+help=Code decodes the TMS9900 of the TI-99/4A and the TMS9995.
+help=Choose tms9900.9900 with Ctrl+A, C for the processor and F4
+help=for the address of the first byte.

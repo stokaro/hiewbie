@@ -60,6 +60,8 @@ const Z80: &[u8] = include_bytes!("../../../../plugins/z80/z80.hxe");
 const MSP430: &[u8] = include_bytes!("../../../../plugins/msp430/msp430.hxe");
 const CHIP8: &[u8] = include_bytes!("../../../../plugins/chip8/chip8.hxe");
 const COSMAC: &[u8] = include_bytes!("../../../../plugins/cosmac/cosmac.hxe");
+const TMS9900: &[u8] = include_bytes!("../../../../plugins/tms9900/tms9900.hxe");
+const M6809: &[u8] = include_bytes!("../../../../plugins/m6809/m6809.hxe");
 const MCS51: &[u8] = include_bytes!("../../../../plugins/mcs51/mcs51.hxe");
 const PIC: &[u8] = include_bytes!("../../../../plugins/pic/pic.hxe");
 const HUC6280: &[u8] = include_bytes!("../../../../plugins/huc6280/huc6280.hxe");
@@ -5971,6 +5973,92 @@ fn chip8_and_1802_instructions_have_the_text_of_the_tables() {
     let table = include_str!("../../../../tests/fixtures/cosmac-decode.tsv");
     assert_eq!(vectors_at(0x1000, COSMAC, table), 1534);
     assert_eq!(targets_at(0x1000, 1, COSMAC, table), 192);
+}
+
+#[test]
+fn tms9900_and_6809_instructions_have_the_text_of_the_tables() {
+    let table = include_str!("../../../../tests/fixtures/tms9900-decode.tsv");
+    assert_eq!(vectors_at(0x1000, TMS9900, table), 2698);
+    assert_eq!(targets_at(0x1000, 1, TMS9900, table), 780);
+    let table = include_str!("../../../../tests/fixtures/m6809-decode.tsv");
+    assert_eq!(vectors_at(0x1000, M6809, table), 8232);
+    assert_eq!(targets_at(0x1000, 1, M6809, table), 1922);
+}
+
+/// #987 and #980: the examples of the issues, what only the newer processor has,
+/// and the ends of the file and of the address space.
+#[test]
+fn tms9900_and_6809_rows_have_their_length_and_mark() {
+    let row = |module: &[u8], cpu: &str, base: u64, bytes: &[u8]| {
+        let mut editor = raw(&plugin(module), bytes.to_vec(), base, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        (row.display_text().into_owned(), row.length)
+    };
+    for (cpu, base, bytes, text, length) in [
+        ("9900", 0x6000, &[0x04, 0x5b][..], "RT", 2),
+        ("9900", 0x6000, &[0x06, 0xa0, 0x12, 0x34], "BL @>1234", 4),
+        ("9900", 0x6000, &[0x10, 0xff], "JMP >6000", 2),
+        ("9900", 0x6000, &[0x10, 0x00], "NOP", 2),
+        ("9900", 0, &[0x10, 0x80], "JMP >FF02", 2),
+        (
+            "9900",
+            0,
+            &[0xc8, 0x21, 0x12, 0x34, 0x83, 0x00],
+            "MOV @>1234(R1),@>8300",
+            6,
+        ),
+        ("9900", 0, &[0x09, 0x01], "SRL R1,R0", 2),
+        ("9900", 0, &[0x30, 0x01], "LDCR R1,16", 2),
+        ("9900", 0, &[0x1d, 0xff], "SBO -1", 2),
+        ("9900", 0, &[0x01, 0xc1], "#UNK", 2),
+        ("9995", 0, &[0x01, 0xc1], "MPYS R1", 2),
+        ("9900", 0, &[0x00, 0x82], "#UNK", 2),
+        ("9995", 0, &[0x00, 0x82], "LST R2", 2),
+        // A bit that the instruction does not use.
+        ("9900", 0, &[0x02, 0x11, 0x12, 0x34], "LI R1,>1234", 4),
+        ("9995", 0, &[0x02, 0x11, 0x12, 0x34], "#UD", 2),
+        ("9900", 0, &[0x0c, 0x00], "#UD", 2),
+        ("9900", 0, &[0x04, 0x60, 0x12], "#TRUNC", 3),
+    ] {
+        let shown = row(TMS9900, cpu, base, bytes);
+        assert_eq!(shown, (text.to_owned(), length), "{cpu} {bytes:x?}");
+    }
+    for (cpu, base, bytes, text, length) in [
+        ("6809", 0xc000, &[0xbd, 0x12, 0x34][..], "JSR 1234h", 3),
+        ("6809", 0xc000, &[0x17, 0x00, 0x10], "LBSR 0C013h", 3),
+        ("6809", 0xc000, &[0x10, 0x8e, 0x12, 0x34], "LDY #1234h", 4),
+        ("6809", 0xc000, &[0x96, 0x05], "LDA 05h", 2),
+        (
+            "6809",
+            0xc000,
+            &[0x30, 0x8d, 0x00, 0x10],
+            "LEAX 0C014h,PCR",
+            4,
+        ),
+        ("6809", 0, &[0x6e, 0x9f, 0xff, 0xfe], "JMP [0FFFEh]", 4),
+        ("6809", 0, &[0xa6, 0x5f], "LDA -01h,U", 2),
+        ("6809", 0, &[0x34, 0xff], "PSHS PC,U,Y,X,DP,D,CC", 2),
+        ("6809", 0, &[0x35, 0x86], "PULS D,PC", 2),
+        ("6809", 0, &[0x34, 0x00], "PSHS #00h", 2),
+        // The instruction, the indexed mode and the register of the 6309.
+        ("6809", 0, &[0x10, 0x86, 0x12, 0x34], "#UNK", 2),
+        ("6309", 0, &[0x10, 0x86, 0x12, 0x34], "LDW #1234h", 4),
+        ("6809", 0, &[0xa6, 0x8e], "#UNK", 2),
+        ("6309", 0, &[0xa6, 0x8e], "LDA W,X", 2),
+        ("6809", 0, &[0x1f, 0x16], "#UNK", 2),
+        ("6309", 0, &[0x1f, 0x16], "TFR X,W", 2),
+        ("6309", 0, &[0x11, 0x38, 0x12], "TFM X+,Y+", 3),
+        ("6309", 0, &[0x11, 0x38, 0xc2], "TFM 0+,Y+", 3),
+        ("6309", 0, &[0xcd, 1, 2, 3, 4], "LDQ #01020304h", 5),
+        ("6309", 0, &[0xa6, 0x92], "#UD", 2),
+        // A prefix behind another one starts a row of its own.
+        ("6809", 0, &[0x10, 0x10, 0x8e], "#UD", 1),
+        ("6809", 0, &[0x10], "#TRUNC", 1),
+        ("6809", 0, &[0xa6, 0x89, 0x12], "#TRUNC", 3),
+    ] {
+        let shown = row(M6809, cpu, base, bytes);
+        assert_eq!(shown, (text.to_owned(), length), "{cpu} {bytes:x?}");
+    }
 }
 
 /// #984: the examples of the issue, and a base that the user gives.

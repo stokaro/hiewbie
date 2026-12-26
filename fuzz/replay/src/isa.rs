@@ -27,6 +27,8 @@ mod huc6280;
 mod ia64;
 #[path = "../../../plugins/loongarch/src/decode.rs"]
 mod loongarch;
+#[path = "../../../plugins/m6809/src/decode.rs"]
+mod m6809;
 #[path = "../../../plugins/m68k/src/decode.rs"]
 mod m68k;
 #[path = "../../../plugins/mcs51/src/decode.rs"]
@@ -51,6 +53,8 @@ mod s390;
 mod sparc;
 #[path = "../../../plugins/superh/src/decode.rs"]
 mod superh;
+#[path = "../../../plugins/tms9900/src/decode.rs"]
+mod tms9900;
 #[path = "../../../plugins/w65816/src/decode.rs"]
 mod w65816;
 #[path = "../../../plugins/xtensa/src/decode.rs"]
@@ -66,7 +70,7 @@ struct Decoder {
     profiles: usize,
 }
 
-const DECODERS: [Decoder; 33] = [
+const DECODERS: [Decoder; 35] = [
     Decoder {
         decode: riscv::decode,
         profile: riscv::profile,
@@ -181,6 +185,18 @@ const DECODERS: [Decoder; 33] = [
         decode: cosmac::decode,
         profile: |_, _, _, _| -1,
         longest: 4,
+        profiles: 2,
+    },
+    Decoder {
+        decode: tms9900::decode,
+        profile: |_, _, _, _| -1,
+        longest: 6,
+        profiles: 2,
+    },
+    Decoder {
+        decode: m6809::decode,
+        profile: |_, _, _, _| -1,
+        longest: 5,
         profiles: 2,
     },
     Decoder {

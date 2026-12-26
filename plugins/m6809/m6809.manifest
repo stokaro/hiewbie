@@ -1,0 +1,13 @@
+hiewbie-extension 4
+kind=plugin
+id=m6809
+name=Motorola 6809
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=6809:Motorola 6809:5:1:16
+cpu=6809:6809:Motorola 6809
+cpu=6809:6309:Hitachi 6309
+help=Code decodes the 6809 and the 6309. Choose m6809.6809 with
+help=Ctrl+A, C for the processor and F4 for the address of the
+help=first byte.

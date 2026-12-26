@@ -6252,7 +6252,7 @@ fn code_of_an_8051_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
-fn chip8_and_1802_code_shows_its_rows_and_follows_calls_and_branches() {
+fn retro_code_shows_its_rows_and_follows_calls_and_branches() {
     // A call, a skip over a jump, a sprite in the data and a cut word.
     let chip8 = [
         0x22, 0x08, 0x31, 0x05, 0x12, 0x00, 0x13, 0x00, 0xa2, 0x0c, 0xd1, 0x25, 0x00, 0xee, 0x12,
@@ -6263,7 +6263,54 @@ fn chip8_and_1802_code_shows_its_rows_and_follows_calls_and_branches() {
         0x30, 0x04, 0xc4, 0xc4, 0xf8, 0x80, 0xc0, 0x12, 0x34, 0x3a, 0x04, 0x38, 0xd3, 0x7a, 0x68,
         0xc0,
     ];
+    // A call, a loop, data in and out of the file, a return and a cut word.
+    let tms9900 = [
+        0x06, 0xa0, 0x60, 0x0c, 0x06, 0x02, 0x16, 0xfe, 0x04, 0x60, 0x12, 0x34, 0xc8, 0x20, 0x60,
+        0x10, 0x83, 0x00, 0x04, 0x5b, 0x04,
+    ];
+    // A call, a loop, an address relative to the program counter, a jump through
+    // a pointer in the file, an opcode of the 6309 and a cut one.
+    let m6809 = [
+        0xbd, 0xc0, 0x05, 0x26, 0xfb, 0x30, 0x8c, 0x07, 0x6e, 0x9f, 0xc0, 0x0f, 0x7e, 0x12, 0x34,
+        0x39, 0x01, 0x10, 0x8e,
+    ];
     for (image, plugin, decoder, base, title, rows, keys) in [
+        (
+            &tms9900[..],
+            "plugins/tms9900/tms9900.hxe",
+            "tms9900.9900",
+            "6000",
+            " 9900 ",
+            &[
+                "BL          @>600C --↓1",
+                "2DEC         R2",
+                " JNE         >6004 --↑2",
+                // The file has no byte at 1234h.
+                " B           @>1234",
+                "1MOV         @>6010,@>8300 --↓3",
+                " RT",
+                " #TRUNC",
+            ][..],
+            &[('1', 12), ('2', 4)][..],
+        ),
+        (
+            &m6809,
+            "plugins/m6809/m6809.hxe",
+            "m6809.6809",
+            "C000",
+            " 6809 ",
+            &[
+                "2JSR         0C005h --↓1",
+                " BNE         0C000h --↑2",
+                "1LEAX        0C00Fh,PCR --↓3",
+                " JMP         [0C00Fh] --↓3*",
+                " JMP         1234h",
+                "3RTS",
+                " #UNK",
+                " #TRUNC",
+            ],
+            &[('1', 5), ('2', 0)],
+        ),
         (
             &chip8[..],
             "plugins/chip8/chip8.hxe",
@@ -6334,7 +6381,7 @@ fn chip8_and_1802_code_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
-fn chip8_and_the_1802_are_not_offered_without_their_plugins() {
+fn retro_processors_are_not_offered_without_their_plugins() {
     let mut ui = ui(&[0x22, 0x06, 0x12, 0x02]);
     ui.editor
         .dispatch(Command::SetMode(ViewMode::Code))
@@ -6342,7 +6389,7 @@ fn chip8_and_the_1802_are_not_offered_without_their_plugins() {
     control(&mut ui, KeyCode::Char('a'));
     let picker = screen(&mut ui, 80, 25);
     assert!(picker.contains("AArch64"), "{picker}");
-    for name in ["chip8", "cosmac"] {
+    for name in ["chip8", "cosmac", "tms9900", "m6809"] {
         assert!(!picker.contains(name), "{name}: {picker}");
     }
 }

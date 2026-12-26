@@ -7725,9 +7725,11 @@ mod tests {
     }
 
     #[test]
-    fn browser_decodes_chip8_and_1802_programs_with_their_plugins() {
+    fn browser_decodes_retro_programs_with_their_plugins() {
         const CHIP8: &[u8] = include_bytes!("../../../plugins/chip8/chip8.hxe");
         const COSMAC: &[u8] = include_bytes!("../../../plugins/cosmac/cosmac.hxe");
+        const TMS9900: &[u8] = include_bytes!("../../../plugins/tms9900/tms9900.hxe");
+        const M6809: &[u8] = include_bytes!("../../../plugins/m6809/m6809.hxe");
         for (plugin, mode, base, image, rows) in [
             (
                 CHIP8,
@@ -7742,6 +7744,20 @@ mod tests {
                 "0x1200",
                 vec![0xc0, 0x12, 0x34, 0x30, 0x05, 0xd3, 0xf8, 0xff],
                 ["LBR 1234h", "BR 1205h", "SEP R3", "LDI 0FFh"],
+            ),
+            (
+                TMS9900,
+                "tms9900.9900",
+                "0x6000",
+                vec![0x06, 0xa0, 0x60, 0x06, 0x10, 0xff, 0x04, 0x5b, 0xc0, 0x41],
+                ["BL @>6006", "JMP >6004", "RT", "MOV R1,R1"],
+            ),
+            (
+                M6809,
+                "m6809.6809",
+                "0xc000",
+                vec![0xbd, 0x12, 0x34, 0x8d, 0xfe, 0xa6, 0x80, 0x39],
+                ["JSR 1234h", "BSR 0C003h", "LDA ,X+", "RTS"],
             ),
         ] {
             let mut session = Session::new(MemorySource::new(image));

@@ -833,6 +833,20 @@
    ]
   },
   {
+   "id": "m6809",
+   "name": "Motorola 6809",
+   "start": "chosen",
+   "summary": [
+    {
+     "text": "m6809.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/m6809/m6809.hxe"
+    },
+    {
+     "text": " decodes code of the Motorola 6809 and the Hitachi 6309 in hiewbie, for example of the TRS-80 Color Computer, the Dragon 32 and 64, the Vectrex, arcade boards of Williams and OS-9."
+    }
+   ]
+  },
+  {
    "id": "m68k",
    "name": "Motorola 68000 family",
    "start": "file",
@@ -1025,6 +1039,20 @@
     },
     {
      "text": " decodes SuperH code in hiewbie."
+    }
+   ]
+  },
+  {
+   "id": "tms9900",
+   "name": "TI TMS9900",
+   "start": "chosen",
+   "summary": [
+    {
+     "text": "tms9900.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/tms9900/tms9900.hxe"
+    },
+    {
+     "text": " decodes code of the Texas Instruments TMS9900 and TMS9995 in hiewbie, for example of the TI-99/4A and the Geneve 9640."
     }
    ]
   },
