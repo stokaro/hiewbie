@@ -3022,6 +3022,64 @@ fn a_raw_8051_image_decodes_headless_with_the_chosen_processor() {
 }
 
 #[test]
+fn chip8_and_1802_programs_decode_headless_with_the_chosen_dialect() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let chip8 = [0x22, 0x06, 0x12, 0, 0, 0xe0, 0xf0, 0, 0x12, 0x34, 0x33];
+    let cosmac = [0xc0, 0x12, 0x34, 0x30, 5, 0xd3, 0x68, 0x83, 1, 2];
+    for (plugin, bytes, options, expected) in [
+        (
+            "chip8/chip8.hxe",
+            &chip8[..],
+            &["--base", "200"][..],
+            "Decoder: CHIP-8 (chip8.chip8), 16-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 0200  2206      CALL 206h  -> call 0206\n\
+             FO 0000000000000002 0202  1200      JP 200h  -> jump 0200\n\
+             FO 0000000000000004 0204  00E0      CLS\n\
+             FO 0000000000000006 0206  F000      #UNK\n\
+             FO 0000000000000008 0208  1234      JP 234h  -> jump 0234\n\
+             FO 000000000000000A 020A  33        #TRUNC\n",
+        ),
+        (
+            "chip8/chip8.hxe",
+            &chip8,
+            &["--base", "200", "--cpu", "chip8.chip8.xochip"],
+            "F0001234  LD I,1234h  -> read 1234\n",
+        ),
+        (
+            "cosmac/cosmac.hxe",
+            &cosmac,
+            &["--base", "1200"],
+            "Decoder: RCA CDP1802 (cosmac.1802), 16-bit addresses\n\
+             Profile: the decoder's default\n\
+             FO 0000000000000000 1200  C01234    LBR 1234h  -> jump 1234\n\
+             FO 0000000000000003 1203  3005      BR 1205h  -> jump 1205\n\
+             FO 0000000000000005 1205  D3        SEP R3\n\
+             FO 0000000000000006 1206  68        #UNK\n",
+        ),
+        (
+            "cosmac/cosmac.hxe",
+            &cosmac,
+            &["--base", "1200", "--cpu", "cosmac.1802.1805"],
+            "68830102  SCAL R3,0102h  -> call 0102\n",
+        ),
+    ] {
+        fs::write(root.join("demo.bin"), bytes).unwrap();
+        let plugin = plugins.join(plugin);
+        let mut arguments = vec!["--run-extension", plugin.to_str().unwrap()];
+        arguments.extend(["--contribution", "decoder"]);
+        arguments.extend(options);
+        arguments.push("demo.bin");
+        let output = invoke(root, &arguments);
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(expected), "{expected}\n{text}");
+    }
+}
+
+#[test]
 fn a_gba_cartridge_has_its_code_addresses_and_header_headless() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

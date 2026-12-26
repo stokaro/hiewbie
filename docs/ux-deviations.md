@@ -2687,6 +2687,22 @@ one. Hiewbie shows the number of the view in both, and the assembler takes it.
 [`sixteen_bit_branches_stay_in_their_64_kib_of_a_flat_file`](../crates/hiewbie-core/src/analysis_tests.rs)
 checks the destinations.
 
+## DEC-38
+
+**Pending** for [#984](https://github.com/stokaro/hiewbie/issues/984) and
+[#988](https://github.com/stokaro/hiewbie/issues/988). Load the
+[`chip8`](../plugins/chip8/README.md) or the [`cosmac`](../plugins/cosmac/README.md)
+plugin, open a program, press Ctrl+A in Hex, move to the decoder, select the dialect or
+the processor with C and the address of the first byte with F4, and press Enter twice.
+HIEW 8.63 has no decoder for these programs and shows x86 rows. Hiewbie shows
+`CALL 208h` and `SE V1,05h` with the mnemonics of Cowgod's reference, and `BR 0004h` and
+`SEP R3` with those of the RCA manual. The title shows `CHIP` or `1802`. The rows,
+colors and keys are those of the [`mos6502` plugin](#dec-18). A skip has a key for the
+instruction behind the skipped one, although its text has no address, as in the
+[`pic` plugin](../plugins/pic/README.md). Without the plugins nothing changes.
+[`chip8_and_1802_code_shows_its_rows_and_follows_calls_and_branches`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+checks both at 80×25 and 100×35.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

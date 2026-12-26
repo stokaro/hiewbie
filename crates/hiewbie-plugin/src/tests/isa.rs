@@ -56,6 +56,8 @@ const SUPERH: &[u8] = include_bytes!("../../../../plugins/superh/superh.hxe");
 const W65816: &[u8] = include_bytes!("../../../../plugins/w65816/w65816.hxe");
 const Z80: &[u8] = include_bytes!("../../../../plugins/z80/z80.hxe");
 const MSP430: &[u8] = include_bytes!("../../../../plugins/msp430/msp430.hxe");
+const CHIP8: &[u8] = include_bytes!("../../../../plugins/chip8/chip8.hxe");
+const COSMAC: &[u8] = include_bytes!("../../../../plugins/cosmac/cosmac.hxe");
 const MCS51: &[u8] = include_bytes!("../../../../plugins/mcs51/mcs51.hxe");
 const PIC: &[u8] = include_bytes!("../../../../plugins/pic/pic.hxe");
 const HUC6280: &[u8] = include_bytes!("../../../../plugins/huc6280/huc6280.hxe");
@@ -161,6 +163,77 @@ fn vectors_at(base: u64, module: &[u8], table: &str) -> usize {
         }
     }
     count
+}
+
+/// The branches, calls, skips and data operands of the packed module, from the
+/// last column of a table. `unit` is the number of bytes at one address of the
+/// table. A profile is the name of the `cpu=` line, behind the one of its
+/// decoder when the plugin has several. Returns how many targets there are.
+fn targets_at(base: u64, unit: u64, module: &[u8], table: &str) -> usize {
+    let plugin = plugin(module);
+    // The bytes of a profile, and the place and the targets of each row.
+    let mut profiles: Vec<(&str, Vec<u8>, Vec<_>)> = Vec::new();
+    for line in table.lines().filter(|line| !line.starts_with('#')) {
+        let fields: Vec<_> = line.split('\t').collect();
+        let [profile, hex, _, targets] = fields[..] else {
+            panic!("{line}");
+        };
+        if profiles.last().is_none_or(|(last, ..)| *last != profile) {
+            profiles.push((profile, Vec::new(), Vec::new()));
+        }
+        let (_, bytes, rows) = profiles.last_mut().unwrap();
+        rows.push((bytes.len(), targets));
+        for at in (0..hex.len()).step_by(2) {
+            bytes.push(u8::from_str_radix(&hex[at..at + 2], 16).unwrap());
+        }
+    }
+    let mut checked = 0;
+    for (profile, bytes, rows) in profiles {
+        let (decoder, cpu) = profile.split_once('.').unwrap_or(("", profile));
+        let architecture = plugin
+            .architectures()
+            .iter()
+            .find(|loaded| decoder.is_empty() || loaded.name.local() == decoder)
+            .unwrap();
+        let cpu = architecture
+            .profiles
+            .iter()
+            .position(|declared| declared.name.local() == cpu);
+        assert!(cpu.is_some(), "{profile}");
+        for (at, expected) in rows {
+            let request = DecodeRequest {
+                architecture,
+                profile: cpu,
+                address: VirtualAddress::new(base + at as u64),
+                before: &[],
+                bytes: &bytes[at..bytes.len().min(at + 16)],
+                endian: Endian::Little,
+                count: 1,
+                records: None,
+            };
+            let instruction = plugin
+                .decode(&request, || Duration::ZERO)
+                .unwrap()
+                .remove(0);
+            let targets: Vec<_> = instruction
+                .targets
+                .iter()
+                .map(|target| {
+                    let address = target.address.get() / unit;
+                    // The table of a processor with addresses of bytes has
+                    // them in hexadecimal.
+                    if unit == 1 {
+                        format!("{}:{address:x}", target.kind.name())
+                    } else {
+                        format!("{}:{address}", target.kind.name())
+                    }
+                })
+                .collect();
+            assert_eq!(targets.join(","), expected, "{profile} {at:x}");
+            checked += targets.len();
+        }
+    }
+    checked
 }
 
 /// Rows of `code` with their addresses, from a short listing.
@@ -4803,66 +4876,12 @@ fn pic_instructions_have_the_text_of_the_table() {
     assert_eq!(vectors_at(0, PIC, table), 1776);
 }
 
-/// The branches, calls and skips of the packed module, from the last column of
-/// the table. A skip looks at the instruction behind it.
+/// A skip looks at the instruction behind it.
 #[test]
 fn pic_instructions_have_the_targets_of_the_table() {
-    let plugin = plugin(PIC);
     let table = include_str!("../../../../tests/fixtures/pic-decode.tsv");
-    // The words of a profile, and the place and the targets of each row.
-    let mut profiles: Vec<(&str, Vec<u8>, Vec<_>)> = Vec::new();
-    for line in table.lines().filter(|line| !line.starts_with('#')) {
-        let fields: Vec<_> = line.split('\t').collect();
-        let [profile, hex, _, targets] = fields[..] else {
-            panic!("{line}");
-        };
-        if profiles.last().is_none_or(|(last, ..)| *last != profile) {
-            profiles.push((profile, Vec::new(), Vec::new()));
-        }
-        let (_, bytes, rows) = profiles.last_mut().unwrap();
-        rows.push((bytes.len() as u64, targets));
-        for at in (0..hex.len()).step_by(2) {
-            bytes.push(u8::from_str_radix(&hex[at..at + 2], 16).unwrap());
-        }
-    }
-    let mut checked = 0;
-    for (profile, bytes, rows) in profiles {
-        let (decoder, cpu) = profile.split_once('.').unwrap();
-        let architecture = plugin
-            .architectures()
-            .iter()
-            .find(|loaded| loaded.name.local() == decoder)
-            .unwrap();
-        let cpu = architecture
-            .profiles
-            .iter()
-            .position(|declared| declared.name.local() == cpu);
-        assert!(cpu.is_some(), "{profile}");
-        for (at, expected) in rows {
-            let request = DecodeRequest {
-                architecture,
-                profile: cpu,
-                address: VirtualAddress::new(at),
-                before: &[],
-                bytes: &bytes[at as usize..bytes.len().min(at as usize + 16)],
-                endian: Endian::Little,
-                count: 1,
-                records: None,
-            };
-            let instruction = plugin
-                .decode(&request, || Duration::ZERO)
-                .unwrap()
-                .remove(0);
-            let targets: Vec<_> = instruction
-                .targets
-                .iter()
-                .map(|target| format!("{}:{}", target.kind.name(), target.address.get() / 2))
-                .collect();
-            assert_eq!(targets.join(","), expected, "{profile} {at:x}");
-            checked += targets.len();
-        }
-    }
-    assert_eq!(checked, 444);
+    // The table counts words.
+    assert_eq!(targets_at(0, 2, PIC, table), 444);
 }
 
 #[test]
@@ -5814,4 +5833,155 @@ fn without_its_plugin_xtensa_is_not_an_architecture() {
     editor.dispatch(Command::SetDecodeMode(mode)).unwrap();
     editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
     assert_eq!(texts(&mut editor, 1), [(0, "entry a1,32".to_owned())]);
+}
+
+#[test]
+fn chip8_and_1802_instructions_have_the_text_of_the_tables() {
+    let table = include_str!("../../../../tests/fixtures/chip8-decode.tsv");
+    assert_eq!(vectors_at(0x200, CHIP8, table), 1026);
+    assert_eq!(targets_at(0x200, 1, CHIP8, table), 93);
+    let table = include_str!("../../../../tests/fixtures/cosmac-decode.tsv");
+    assert_eq!(vectors_at(0x1000, COSMAC, table), 1534);
+    assert_eq!(targets_at(0x1000, 1, COSMAC, table), 192);
+}
+
+/// #984: the examples of the issue, and a base that the user gives.
+#[test]
+fn a_chip8_program_at_200_follows_its_calls_and_skips() {
+    let program = [
+        0x22, 0x06, 0x12, 0x02, 0x00, 0xe0, 0x31, 0x05, 0xf0, 0x00, 0x12, 0x34, 0x00, 0xee, 0xb2,
+    ];
+    let rows = |cpu: &str| -> Vec<(u64, String)> {
+        let mut editor = raw(&plugin(CHIP8), program.to_vec(), 0x200, cpu);
+        texts(&mut editor, 8)
+    };
+    let row = |address: u64, text: &str| (address, text.to_owned());
+    let start = [
+        row(0x200, "CALL 206h"),
+        row(0x202, "JP 202h"),
+        row(0x204, "CLS"),
+        row(0x206, "SE V1,05h"),
+    ];
+    // XO-CHIP loads an address of 16 bits, and the others have two rows.
+    assert_eq!(
+        rows("xochip"),
+        [
+            &start[..],
+            &[
+                row(0x208, "LD I,1234h"),
+                row(0x20c, "RET"),
+                row(0x20e, "#TRUNC")
+            ]
+        ]
+        .concat()
+    );
+    for cpu in ["chip8", "schip"] {
+        assert_eq!(
+            rows(cpu),
+            [
+                &start[..],
+                &[
+                    row(0x208, "#UNK"),
+                    row(0x20a, "JP 234h"),
+                    row(0x20c, "RET"),
+                    row(0x20e, "#TRUNC")
+                ]
+            ]
+            .concat(),
+            "{cpu}"
+        );
+    }
+    for (cpu, skipped) in [("chip8", 0xa), ("schip", 0xa), ("xochip", 0xc)] {
+        let mut editor = raw(&plugin(CHIP8), program.to_vec(), 0x200, cpu);
+        assert_eq!(followed(&mut editor, 0), Some(6), "{cpu}");
+        assert_eq!(followed(&mut editor, 2), Some(2), "{cpu}");
+        assert_eq!(followed(&mut editor, 6), Some(skipped), "{cpu}");
+        assert_eq!(followed(&mut editor, 0xc), None, "{cpu}");
+    }
+    // At 0 the file has no byte at 206h.
+    let mut editor = raw(&plugin(CHIP8), program.to_vec(), 0, "chip8");
+    assert_eq!(followed(&mut editor, 0), None);
+}
+
+/// #988: a short branch stays in the page of its operand, and `SEP` has no
+/// static target.
+#[test]
+fn the_1802_branches_in_the_page_of_the_operand() {
+    let plugin = plugin(COSMAC);
+    let row = |cpu: &str, base: u64, bytes: &[u8]| {
+        let mut editor = raw(&plugin, bytes.to_vec(), base, cpu);
+        let row = editor.code_rows(1).unwrap().remove(0).instruction;
+        let architecture = &plugin.architectures()[0];
+        let request = DecodeRequest {
+            architecture,
+            profile: architecture
+                .profiles
+                .iter()
+                .position(|profile| profile.name.local() == cpu),
+            address: VirtualAddress::new(base),
+            before: &[],
+            bytes,
+            endian: Endian::Little,
+            count: 1,
+            records: None,
+        };
+        let decoded = plugin
+            .decode(&request, || Duration::ZERO)
+            .unwrap()
+            .remove(0);
+        let targets: Vec<_> = decoded.targets.iter().map(|to| to.address.get()).collect();
+        (row.display_text().into_owned(), row.length, targets)
+    };
+    for (cpu, base, bytes, text, length, targets) in [
+        (
+            "1802",
+            0,
+            &[0xc0, 0x12, 0x34][..],
+            "LBR 1234h",
+            3,
+            vec![0x1234],
+        ),
+        ("1802", 0x1200, &[0x30, 0x05], "BR 1205h", 2, vec![0x1205]),
+        // The opcode is the last byte of its page.
+        ("1802", 0x12ff, &[0x30, 0x05], "BR 1305h", 2, vec![0x1305]),
+        ("1802", 0x12fe, &[0x30, 0x05], "BR 1205h", 2, vec![0x1205]),
+        (
+            "1805",
+            0x12fe,
+            &[0x68, 0x3e, 0x05],
+            "BCI 1305h",
+            3,
+            vec![0x1305],
+        ),
+        ("1802", 0, &[0xd3], "SEP R3", 1, vec![]),
+        ("1802", 0x100, &[0x38, 0], "SKP", 1, vec![0x102]),
+        ("1802", 0x100, &[0xc8, 0], "LSKP", 1, vec![0x103]),
+        (
+            "1805",
+            0,
+            &[0x68, 0x83, 1, 2],
+            "SCAL R3,0102h",
+            4,
+            vec![0x102],
+        ),
+        (
+            "1805",
+            0,
+            &[0x68, 0x25, 1, 2],
+            "DBNZ R5,0102h",
+            4,
+            vec![0x102],
+        ),
+        ("1802", 0, &[0x68, 0x83, 1, 2], "#UNK", 1, vec![]),
+        ("1805", 0, &[0x68, 0x10], "#UD", 2, vec![]),
+        ("1805", 0, &[0x68], "#TRUNC", 1, vec![]),
+        ("1802", 0, &[0xc0, 0x12], "#TRUNC", 2, vec![]),
+    ] {
+        let shown = row(cpu, base, bytes);
+        assert_eq!(
+            shown,
+            (text.to_owned(), length, targets),
+            "{cpu} {bytes:x?}"
+        );
+    }
 }

@@ -707,6 +707,34 @@
    ]
   },
   {
+   "id": "chip8",
+   "name": "CHIP-8",
+   "start": "chosen",
+   "summary": [
+    {
+     "text": "chip8.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/chip8/chip8.hxe"
+    },
+    {
+     "text": " decodes CHIP-8 programs in hiewbie, for example the games of the COSMAC VIP and of the HP 48 calculators and the entries of the Octojam."
+    }
+   ]
+  },
+  {
+   "id": "cosmac",
+   "name": "RCA COSMAC 1802",
+   "start": "chosen",
+   "summary": [
+    {
+     "text": "cosmac.hxe",
+     "href": "https://github.com/stokaro/hiewbie/blob/main/plugins/cosmac/cosmac.hxe"
+    },
+    {
+     "text": " decodes code of the RCA CDP1802 and of its successors in hiewbie, for example of the COSMAC ELF, the COSMAC VIP, the RCA Studio II, the Comx-35 and the Membership Card."
+    }
+   ]
+  },
+  {
    "id": "ebc",
    "name": "EFI Byte Code",
    "start": "file",

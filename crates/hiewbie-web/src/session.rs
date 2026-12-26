@@ -7725,6 +7725,54 @@ mod tests {
     }
 
     #[test]
+    fn browser_decodes_chip8_and_1802_programs_with_their_plugins() {
+        const CHIP8: &[u8] = include_bytes!("../../../plugins/chip8/chip8.hxe");
+        const COSMAC: &[u8] = include_bytes!("../../../plugins/cosmac/cosmac.hxe");
+        for (plugin, mode, base, image, rows) in [
+            (
+                CHIP8,
+                "chip8.chip8",
+                "0x200",
+                vec![0x22, 0x06, 0x12, 0x02, 0x00, 0xe0, 0x31, 0x05, 0x00, 0xee],
+                ["CALL 206h", "JP 202h", "CLS", "SE V1,05h"],
+            ),
+            (
+                COSMAC,
+                "cosmac.1802",
+                "0x1200",
+                vec![0xc0, 0x12, 0x34, 0x30, 0x05, 0xd3, 0xf8, 0xff],
+                ["LBR 1234h", "BR 1205h", "SEP R3", "LDI 0FFh"],
+            ),
+        ] {
+            let mut session = Session::new(MemorySource::new(image));
+            let architecture = format!(
+                r#"{{"action":"named","id":"analysis.set-architecture","arguments":{{"mode":"{mode}"}}}}"#
+            );
+            request(&mut session, &architecture);
+            assert!(session.frame().request_failed, "{mode}");
+            session.register_extension(plugin);
+            for command in [
+                format!(
+                    r#"{{"action":"named","id":"analysis.set-raw-base","arguments":{{"address":"{base}"}}}}"#
+                ),
+                architecture,
+                r#"{"action":"mode","mode":"decode"}"#.to_owned(),
+            ] {
+                request(&mut session, &command);
+                let frame = session.frame();
+                assert!(!frame.request_failed, "{command}: {}", frame.status);
+            }
+            let text = decode_rows(&session.frame());
+            for expected in rows {
+                assert!(
+                    text.iter().any(|line| line.contains(expected)),
+                    "{expected}: {text:#?}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn browser_decodes_a_raw_8051_image_with_the_plugin() {
         const MCS51: &[u8] = include_bytes!("../../../plugins/mcs51/mcs51.hxe");
         let image = vec![0x02, 0, 0x30, 0x12, 0x12, 0x34, 0xd2, 0x90, 0x80, 0xfe];

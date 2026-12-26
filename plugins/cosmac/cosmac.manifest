@@ -1,0 +1,13 @@
+hiewbie-extension 4
+kind=plugin
+id=cosmac
+name=RCA COSMAC 1802
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=1802:RCA CDP1802:4:1:16
+cpu=1802:1802:CDP1802
+cpu=1802:1805:CDP1804, CDP1805 and CDP1806
+help=Code decodes the CDP1802 and its successors. Choose
+help=cosmac.1802 with Ctrl+A, C for the processor and F4 for the
+help=address of the first byte.

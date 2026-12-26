@@ -1,0 +1,14 @@
+hiewbie-extension 4
+kind=plugin
+id=chip8
+name=CHIP-8
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=chip8:CHIP-8:4:1:16
+cpu=chip8:chip8:CHIP-8 of the COSMAC VIP
+cpu=chip8:schip:SUPER-CHIP 1.1
+cpu=chip8:xochip:XO-CHIP
+help=Code decodes CHIP-8 programs. Choose chip8.chip8 with Ctrl+A,
+help=C for the dialect and F4 for the address of the first byte,
+help=which is 200 for almost every program.

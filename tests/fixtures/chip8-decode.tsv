@@ -1,0 +1,1029 @@
+# decompiler.js of Octo at 76f816c8e36891478e1caf5209d85a95d16a38dc
+# scripts/generate_chip8_vectors.py; the first address of a profile is 0x200
+# profile	bytes	text, or ? for a word without an instruction	targets
+chip8	0000	SYS 000h	
+chip8	00c0	SYS 0C0h	
+chip8	00c8	SYS 0C8h	
+chip8	00cf	SYS 0CFh	
+chip8	00d0	SYS 0D0h	
+chip8	00d8	SYS 0D8h	
+chip8	00df	SYS 0DFh	
+chip8	00e0	CLS	
+chip8	00ee	RET	
+chip8	00fb	SYS 0FBh	
+chip8	00fc	SYS 0FCh	
+chip8	00fd	SYS 0FDh	
+chip8	00fe	SYS 0FEh	
+chip8	00ff	SYS 0FFh	
+chip8	0813	SYS 813h	
+chip8	0fff	SYS 0FFFh	
+chip8	1000	JP 000h	jump:0
+chip8	1800	JP 800h	jump:800
+chip8	1fff	JP 0FFFh	jump:fff
+chip8	2000	CALL 000h	call:0
+chip8	2800	CALL 800h	call:800
+chip8	2fff	CALL 0FFFh	call:fff
+chip8	3000	SE V0,00h	branch:230
+chip8	3800	SE V8,00h	branch:232
+chip8	3fff	SE VF,0FFh	branch:234
+chip8	4000	SNE V0,00h	branch:236
+chip8	4800	SNE V8,00h	branch:238
+chip8	4fff	SNE VF,0FFh	branch:23a
+chip8	5000	SE V0,V0	branch:23c
+chip8	5001	?	
+chip8	5002	?	
+chip8	5003	?	
+chip8	5004	?	
+chip8	5005	?	
+chip8	5006	?	
+chip8	5007	?	
+chip8	5008	?	
+chip8	5009	?	
+chip8	500a	?	
+chip8	500b	?	
+chip8	500c	?	
+chip8	500d	?	
+chip8	500e	?	
+chip8	500f	?	
+chip8	5800	SE V8,V0	branch:25c
+chip8	5801	?	
+chip8	5802	?	
+chip8	5803	?	
+chip8	5804	?	
+chip8	5805	?	
+chip8	5806	?	
+chip8	5807	?	
+chip8	5808	?	
+chip8	5809	?	
+chip8	580a	?	
+chip8	580b	?	
+chip8	580c	?	
+chip8	580d	?	
+chip8	580e	?	
+chip8	580f	?	
+chip8	5ff0	SE VF,VF	branch:27c
+chip8	5ff1	?	
+chip8	5ff2	?	
+chip8	5ff3	?	
+chip8	5ff4	?	
+chip8	5ff5	?	
+chip8	5ff6	?	
+chip8	5ff7	?	
+chip8	5ff8	?	
+chip8	5ff9	?	
+chip8	5ffa	?	
+chip8	5ffb	?	
+chip8	5ffc	?	
+chip8	5ffd	?	
+chip8	5ffe	?	
+chip8	5fff	?	
+chip8	6000	LD V0,00h	
+chip8	6800	LD V8,00h	
+chip8	6fff	LD VF,0FFh	
+chip8	7000	ADD V0,00h	
+chip8	7800	ADD V8,00h	
+chip8	7fff	ADD VF,0FFh	
+chip8	8000	LD V0,V0	
+chip8	8001	OR V0,V0	
+chip8	8002	AND V0,V0	
+chip8	8003	XOR V0,V0	
+chip8	8004	ADD V0,V0	
+chip8	8005	SUB V0,V0	
+chip8	8006	SHR V0,V0	
+chip8	8007	SUBN V0,V0	
+chip8	8008	?	
+chip8	8009	?	
+chip8	800a	?	
+chip8	800b	?	
+chip8	800c	?	
+chip8	800d	?	
+chip8	800e	SHL V0,V0	
+chip8	800f	?	
+chip8	8800	LD V8,V0	
+chip8	8801	OR V8,V0	
+chip8	8802	AND V8,V0	
+chip8	8803	XOR V8,V0	
+chip8	8804	ADD V8,V0	
+chip8	8805	SUB V8,V0	
+chip8	8806	SHR V8,V0	
+chip8	8807	SUBN V8,V0	
+chip8	8808	?	
+chip8	8809	?	
+chip8	880a	?	
+chip8	880b	?	
+chip8	880c	?	
+chip8	880d	?	
+chip8	880e	SHL V8,V0	
+chip8	880f	?	
+chip8	8ff0	LD VF,VF	
+chip8	8ff1	OR VF,VF	
+chip8	8ff2	AND VF,VF	
+chip8	8ff3	XOR VF,VF	
+chip8	8ff4	ADD VF,VF	
+chip8	8ff5	SUB VF,VF	
+chip8	8ff6	SHR VF,VF	
+chip8	8ff7	SUBN VF,VF	
+chip8	8ff8	?	
+chip8	8ff9	?	
+chip8	8ffa	?	
+chip8	8ffb	?	
+chip8	8ffc	?	
+chip8	8ffd	?	
+chip8	8ffe	SHL VF,VF	
+chip8	8fff	?	
+chip8	9000	SNE V0,V0	branch:308
+chip8	9001	?	
+chip8	9002	?	
+chip8	9003	?	
+chip8	9004	?	
+chip8	9005	?	
+chip8	9006	?	
+chip8	9007	?	
+chip8	9008	?	
+chip8	9009	?	
+chip8	900a	?	
+chip8	900b	?	
+chip8	900c	?	
+chip8	900d	?	
+chip8	900e	?	
+chip8	900f	?	
+chip8	9800	SNE V8,V0	branch:328
+chip8	9801	?	
+chip8	9802	?	
+chip8	9803	?	
+chip8	9804	?	
+chip8	9805	?	
+chip8	9806	?	
+chip8	9807	?	
+chip8	9808	?	
+chip8	9809	?	
+chip8	980a	?	
+chip8	980b	?	
+chip8	980c	?	
+chip8	980d	?	
+chip8	980e	?	
+chip8	980f	?	
+chip8	9ff0	SNE VF,VF	branch:348
+chip8	9ff1	?	
+chip8	9ff2	?	
+chip8	9ff3	?	
+chip8	9ff4	?	
+chip8	9ff5	?	
+chip8	9ff6	?	
+chip8	9ff7	?	
+chip8	9ff8	?	
+chip8	9ff9	?	
+chip8	9ffa	?	
+chip8	9ffb	?	
+chip8	9ffc	?	
+chip8	9ffd	?	
+chip8	9ffe	?	
+chip8	9fff	?	
+chip8	a000	LD I,000h	read:0
+chip8	a800	LD I,800h	read:800
+chip8	afff	LD I,0FFFh	read:fff
+chip8	b000	JP V0,000h	
+chip8	b800	JP V0,800h	
+chip8	bfff	JP V0,0FFFh	
+chip8	c000	RND V0,00h	
+chip8	c800	RND V8,00h	
+chip8	cfff	RND VF,0FFh	
+chip8	d000	DRW V0,V0,0	
+chip8	d800	DRW V8,V0,0	
+chip8	dfff	DRW VF,VF,15	
+chip8	e000	?	
+chip8	e001	?	
+chip8	e002	?	
+chip8	e003	?	
+chip8	e004	?	
+chip8	e005	?	
+chip8	e006	?	
+chip8	e007	?	
+chip8	e008	?	
+chip8	e009	?	
+chip8	e00a	?	
+chip8	e00b	?	
+chip8	e00c	?	
+chip8	e00d	?	
+chip8	e00e	?	
+chip8	e00f	?	
+chip8	e09e	SKP V0	branch:3a0
+chip8	e0a1	SKNP V0	branch:3a2
+chip8	e800	?	
+chip8	e801	?	
+chip8	e802	?	
+chip8	e803	?	
+chip8	e804	?	
+chip8	e805	?	
+chip8	e806	?	
+chip8	e807	?	
+chip8	e808	?	
+chip8	e809	?	
+chip8	e80a	?	
+chip8	e80b	?	
+chip8	e80c	?	
+chip8	e80d	?	
+chip8	e80e	?	
+chip8	e80f	?	
+chip8	e89e	SKP V8	branch:3c4
+chip8	e8a1	SKNP V8	branch:3c6
+chip8	ef9e	SKP VF	branch:3c8
+chip8	efa1	SKNP VF	branch:3ca
+chip8	eff0	?	
+chip8	eff1	?	
+chip8	eff2	?	
+chip8	eff3	?	
+chip8	eff4	?	
+chip8	eff5	?	
+chip8	eff6	?	
+chip8	eff7	?	
+chip8	eff8	?	
+chip8	eff9	?	
+chip8	effa	?	
+chip8	effb	?	
+chip8	effc	?	
+chip8	effd	?	
+chip8	effe	?	
+chip8	efff	?	
+chip8	f000	?	
+chip8	f001	?	
+chip8	f002	?	
+chip8	f003	?	
+chip8	f004	?	
+chip8	f005	?	
+chip8	f006	?	
+chip8	f007	LD V0,DT	
+chip8	f008	?	
+chip8	f009	?	
+chip8	f00a	LD V0,K	
+chip8	f00b	?	
+chip8	f00c	?	
+chip8	f00d	?	
+chip8	f00e	?	
+chip8	f00f	?	
+chip8	f010	?	
+chip8	f011	?	
+chip8	f012	?	
+chip8	f015	LD DT,V0	
+chip8	f017	?	
+chip8	f018	LD ST,V0	
+chip8	f01a	?	
+chip8	f01e	ADD I,V0	
+chip8	f029	LD F,V0	
+chip8	f030	?	
+chip8	f033	LD B,V0	
+chip8	f03a	?	
+chip8	f055	LD [I],V0	
+chip8	f065	LD V0,[I]	
+chip8	f075	?	
+chip8	f085	?	
+chip8	f201	?	
+chip8	f301	?	
+chip8	f800	?	
+chip8	f802	?	
+chip8	f803	?	
+chip8	f804	?	
+chip8	f805	?	
+chip8	f806	?	
+chip8	f807	LD V8,DT	
+chip8	f808	?	
+chip8	f809	?	
+chip8	f80a	LD V8,K	
+chip8	f80b	?	
+chip8	f80c	?	
+chip8	f80d	?	
+chip8	f80e	?	
+chip8	f80f	?	
+chip8	f815	LD DT,V8	
+chip8	f817	?	
+chip8	f818	LD ST,V8	
+chip8	f81a	?	
+chip8	f81e	ADD I,V8	
+chip8	f821	?	
+chip8	f829	LD F,V8	
+chip8	f830	?	
+chip8	f833	LD B,V8	
+chip8	f83a	?	
+chip8	f855	LD [I],V8	
+chip8	f865	LD V8,[I]	
+chip8	f875	?	
+chip8	f885	?	
+chip8	ff07	LD VF,DT	
+chip8	ff0a	LD VF,K	
+chip8	ff15	LD DT,VF	
+chip8	ff18	LD ST,VF	
+chip8	ff1e	ADD I,VF	
+chip8	ff29	LD F,VF	
+chip8	ff30	?	
+chip8	ff33	LD B,VF	
+chip8	ff3a	?	
+chip8	ff55	LD [I],VF	
+chip8	ff65	LD VF,[I]	
+chip8	ff75	?	
+chip8	ff85	?	
+chip8	fff0	?	
+chip8	fff1	?	
+chip8	fff2	?	
+chip8	fff3	?	
+chip8	fff4	?	
+chip8	fff5	?	
+chip8	fff6	?	
+chip8	fff7	?	
+chip8	fff8	?	
+chip8	fff9	?	
+chip8	fffa	?	
+chip8	fffb	?	
+chip8	fffc	?	
+chip8	fffd	?	
+chip8	fffe	?	
+chip8	ffff	?	
+chip8	3105	SE V1,05h	branch:4a4
+chip8	f000	?	
+chip8	e59e	SKP V5	branch:4a8
+chip8	f000	?	
+chip8	9120	SNE V1,V2	branch:4ac
+chip8	00e0	CLS	
+schip	0000	SYS 000h	
+schip	00c0	SCD 0	
+schip	00c8	SCD 8	
+schip	00cf	SCD 15	
+schip	00d0	SYS 0D0h	
+schip	00d8	SYS 0D8h	
+schip	00df	SYS 0DFh	
+schip	00e0	CLS	
+schip	00ee	RET	
+schip	00fb	SCR	
+schip	00fc	SCL	
+schip	00fd	EXIT	
+schip	00fe	LOW	
+schip	00ff	HIGH	
+schip	0813	SYS 813h	
+schip	0fff	SYS 0FFFh	
+schip	1000	JP 000h	jump:0
+schip	1800	JP 800h	jump:800
+schip	1fff	JP 0FFFh	jump:fff
+schip	2000	CALL 000h	call:0
+schip	2800	CALL 800h	call:800
+schip	2fff	CALL 0FFFh	call:fff
+schip	3000	SE V0,00h	branch:230
+schip	3800	SE V8,00h	branch:232
+schip	3fff	SE VF,0FFh	branch:234
+schip	4000	SNE V0,00h	branch:236
+schip	4800	SNE V8,00h	branch:238
+schip	4fff	SNE VF,0FFh	branch:23a
+schip	5000	SE V0,V0	branch:23c
+schip	5001	?	
+schip	5002	?	
+schip	5003	?	
+schip	5004	?	
+schip	5005	?	
+schip	5006	?	
+schip	5007	?	
+schip	5008	?	
+schip	5009	?	
+schip	500a	?	
+schip	500b	?	
+schip	500c	?	
+schip	500d	?	
+schip	500e	?	
+schip	500f	?	
+schip	5800	SE V8,V0	branch:25c
+schip	5801	?	
+schip	5802	?	
+schip	5803	?	
+schip	5804	?	
+schip	5805	?	
+schip	5806	?	
+schip	5807	?	
+schip	5808	?	
+schip	5809	?	
+schip	580a	?	
+schip	580b	?	
+schip	580c	?	
+schip	580d	?	
+schip	580e	?	
+schip	580f	?	
+schip	5ff0	SE VF,VF	branch:27c
+schip	5ff1	?	
+schip	5ff2	?	
+schip	5ff3	?	
+schip	5ff4	?	
+schip	5ff5	?	
+schip	5ff6	?	
+schip	5ff7	?	
+schip	5ff8	?	
+schip	5ff9	?	
+schip	5ffa	?	
+schip	5ffb	?	
+schip	5ffc	?	
+schip	5ffd	?	
+schip	5ffe	?	
+schip	5fff	?	
+schip	6000	LD V0,00h	
+schip	6800	LD V8,00h	
+schip	6fff	LD VF,0FFh	
+schip	7000	ADD V0,00h	
+schip	7800	ADD V8,00h	
+schip	7fff	ADD VF,0FFh	
+schip	8000	LD V0,V0	
+schip	8001	OR V0,V0	
+schip	8002	AND V0,V0	
+schip	8003	XOR V0,V0	
+schip	8004	ADD V0,V0	
+schip	8005	SUB V0,V0	
+schip	8006	SHR V0	
+schip	8007	SUBN V0,V0	
+schip	8008	?	
+schip	8009	?	
+schip	800a	?	
+schip	800b	?	
+schip	800c	?	
+schip	800d	?	
+schip	800e	SHL V0	
+schip	800f	?	
+schip	8800	LD V8,V0	
+schip	8801	OR V8,V0	
+schip	8802	AND V8,V0	
+schip	8803	XOR V8,V0	
+schip	8804	ADD V8,V0	
+schip	8805	SUB V8,V0	
+schip	8806	SHR V8	
+schip	8807	SUBN V8,V0	
+schip	8808	?	
+schip	8809	?	
+schip	880a	?	
+schip	880b	?	
+schip	880c	?	
+schip	880d	?	
+schip	880e	SHL V8	
+schip	880f	?	
+schip	8ff0	LD VF,VF	
+schip	8ff1	OR VF,VF	
+schip	8ff2	AND VF,VF	
+schip	8ff3	XOR VF,VF	
+schip	8ff4	ADD VF,VF	
+schip	8ff5	SUB VF,VF	
+schip	8ff6	SHR VF	
+schip	8ff7	SUBN VF,VF	
+schip	8ff8	?	
+schip	8ff9	?	
+schip	8ffa	?	
+schip	8ffb	?	
+schip	8ffc	?	
+schip	8ffd	?	
+schip	8ffe	SHL VF	
+schip	8fff	?	
+schip	9000	SNE V0,V0	branch:308
+schip	9001	?	
+schip	9002	?	
+schip	9003	?	
+schip	9004	?	
+schip	9005	?	
+schip	9006	?	
+schip	9007	?	
+schip	9008	?	
+schip	9009	?	
+schip	900a	?	
+schip	900b	?	
+schip	900c	?	
+schip	900d	?	
+schip	900e	?	
+schip	900f	?	
+schip	9800	SNE V8,V0	branch:328
+schip	9801	?	
+schip	9802	?	
+schip	9803	?	
+schip	9804	?	
+schip	9805	?	
+schip	9806	?	
+schip	9807	?	
+schip	9808	?	
+schip	9809	?	
+schip	980a	?	
+schip	980b	?	
+schip	980c	?	
+schip	980d	?	
+schip	980e	?	
+schip	980f	?	
+schip	9ff0	SNE VF,VF	branch:348
+schip	9ff1	?	
+schip	9ff2	?	
+schip	9ff3	?	
+schip	9ff4	?	
+schip	9ff5	?	
+schip	9ff6	?	
+schip	9ff7	?	
+schip	9ff8	?	
+schip	9ff9	?	
+schip	9ffa	?	
+schip	9ffb	?	
+schip	9ffc	?	
+schip	9ffd	?	
+schip	9ffe	?	
+schip	9fff	?	
+schip	a000	LD I,000h	read:0
+schip	a800	LD I,800h	read:800
+schip	afff	LD I,0FFFh	read:fff
+schip	b000	JP V0,000h	
+schip	b800	JP V8,800h	
+schip	bfff	JP VF,0FFFh	
+schip	c000	RND V0,00h	
+schip	c800	RND V8,00h	
+schip	cfff	RND VF,0FFh	
+schip	d000	DRW V0,V0,0	
+schip	d800	DRW V8,V0,0	
+schip	dfff	DRW VF,VF,15	
+schip	e000	?	
+schip	e001	?	
+schip	e002	?	
+schip	e003	?	
+schip	e004	?	
+schip	e005	?	
+schip	e006	?	
+schip	e007	?	
+schip	e008	?	
+schip	e009	?	
+schip	e00a	?	
+schip	e00b	?	
+schip	e00c	?	
+schip	e00d	?	
+schip	e00e	?	
+schip	e00f	?	
+schip	e09e	SKP V0	branch:3a0
+schip	e0a1	SKNP V0	branch:3a2
+schip	e800	?	
+schip	e801	?	
+schip	e802	?	
+schip	e803	?	
+schip	e804	?	
+schip	e805	?	
+schip	e806	?	
+schip	e807	?	
+schip	e808	?	
+schip	e809	?	
+schip	e80a	?	
+schip	e80b	?	
+schip	e80c	?	
+schip	e80d	?	
+schip	e80e	?	
+schip	e80f	?	
+schip	e89e	SKP V8	branch:3c4
+schip	e8a1	SKNP V8	branch:3c6
+schip	ef9e	SKP VF	branch:3c8
+schip	efa1	SKNP VF	branch:3ca
+schip	eff0	?	
+schip	eff1	?	
+schip	eff2	?	
+schip	eff3	?	
+schip	eff4	?	
+schip	eff5	?	
+schip	eff6	?	
+schip	eff7	?	
+schip	eff8	?	
+schip	eff9	?	
+schip	effa	?	
+schip	effb	?	
+schip	effc	?	
+schip	effd	?	
+schip	effe	?	
+schip	efff	?	
+schip	f000	?	
+schip	f001	?	
+schip	f002	?	
+schip	f003	?	
+schip	f004	?	
+schip	f005	?	
+schip	f006	?	
+schip	f007	LD V0,DT	
+schip	f008	?	
+schip	f009	?	
+schip	f00a	LD V0,K	
+schip	f00b	?	
+schip	f00c	?	
+schip	f00d	?	
+schip	f00e	?	
+schip	f00f	?	
+schip	f010	?	
+schip	f011	?	
+schip	f012	?	
+schip	f015	LD DT,V0	
+schip	f017	?	
+schip	f018	LD ST,V0	
+schip	f01a	?	
+schip	f01e	ADD I,V0	
+schip	f029	LD F,V0	
+schip	f030	LD HF,V0	
+schip	f033	LD B,V0	
+schip	f03a	?	
+schip	f055	LD [I],V0	
+schip	f065	LD V0,[I]	
+schip	f075	LD R,V0	
+schip	f085	LD V0,R	
+schip	f201	?	
+schip	f301	?	
+schip	f800	?	
+schip	f802	?	
+schip	f803	?	
+schip	f804	?	
+schip	f805	?	
+schip	f806	?	
+schip	f807	LD V8,DT	
+schip	f808	?	
+schip	f809	?	
+schip	f80a	LD V8,K	
+schip	f80b	?	
+schip	f80c	?	
+schip	f80d	?	
+schip	f80e	?	
+schip	f80f	?	
+schip	f815	LD DT,V8	
+schip	f817	?	
+schip	f818	LD ST,V8	
+schip	f81a	?	
+schip	f81e	ADD I,V8	
+schip	f821	?	
+schip	f829	LD F,V8	
+schip	f830	LD HF,V8	
+schip	f833	LD B,V8	
+schip	f83a	?	
+schip	f855	LD [I],V8	
+schip	f865	LD V8,[I]	
+schip	f875	?	
+schip	f885	?	
+schip	ff07	LD VF,DT	
+schip	ff0a	LD VF,K	
+schip	ff15	LD DT,VF	
+schip	ff18	LD ST,VF	
+schip	ff1e	ADD I,VF	
+schip	ff29	LD F,VF	
+schip	ff30	LD HF,VF	
+schip	ff33	LD B,VF	
+schip	ff3a	?	
+schip	ff55	LD [I],VF	
+schip	ff65	LD VF,[I]	
+schip	ff75	?	
+schip	ff85	?	
+schip	fff0	?	
+schip	fff1	?	
+schip	fff2	?	
+schip	fff3	?	
+schip	fff4	?	
+schip	fff5	?	
+schip	fff6	?	
+schip	fff7	?	
+schip	fff8	?	
+schip	fff9	?	
+schip	fffa	?	
+schip	fffb	?	
+schip	fffc	?	
+schip	fffd	?	
+schip	fffe	?	
+schip	ffff	?	
+schip	3105	SE V1,05h	branch:4a4
+schip	f000	?	
+schip	e59e	SKP V5	branch:4a8
+schip	f000	?	
+schip	9120	SNE V1,V2	branch:4ac
+schip	00e0	CLS	
+xochip	0000	SYS 000h	
+xochip	00c0	SCD 0	
+xochip	00c8	SCD 8	
+xochip	00cf	SCD 15	
+xochip	00d0	SCU 0	
+xochip	00d8	SCU 8	
+xochip	00df	SCU 15	
+xochip	00e0	CLS	
+xochip	00ee	RET	
+xochip	00fb	SCR	
+xochip	00fc	SCL	
+xochip	00fd	EXIT	
+xochip	00fe	LOW	
+xochip	00ff	HIGH	
+xochip	0813	SYS 813h	
+xochip	0fff	SYS 0FFFh	
+xochip	1000	JP 000h	jump:0
+xochip	1800	JP 800h	jump:800
+xochip	1fff	JP 0FFFh	jump:fff
+xochip	2000	CALL 000h	call:0
+xochip	2800	CALL 800h	call:800
+xochip	2fff	CALL 0FFFh	call:fff
+xochip	3000	SE V0,00h	branch:230
+xochip	3800	SE V8,00h	branch:232
+xochip	3fff	SE VF,0FFh	branch:234
+xochip	4000	SNE V0,00h	branch:236
+xochip	4800	SNE V8,00h	branch:238
+xochip	4fff	SNE VF,0FFh	branch:23a
+xochip	5000	SE V0,V0	branch:23c
+xochip	5001	?	
+xochip	5002	LD [I],V0-V0	
+xochip	5003	LD V0-V0,[I]	
+xochip	5004	?	
+xochip	5005	?	
+xochip	5006	?	
+xochip	5007	?	
+xochip	5008	?	
+xochip	5009	?	
+xochip	500a	?	
+xochip	500b	?	
+xochip	500c	?	
+xochip	500d	?	
+xochip	500e	?	
+xochip	500f	?	
+xochip	5800	SE V8,V0	branch:25c
+xochip	5801	?	
+xochip	5802	LD [I],V8-V0	
+xochip	5803	LD V8-V0,[I]	
+xochip	5804	?	
+xochip	5805	?	
+xochip	5806	?	
+xochip	5807	?	
+xochip	5808	?	
+xochip	5809	?	
+xochip	580a	?	
+xochip	580b	?	
+xochip	580c	?	
+xochip	580d	?	
+xochip	580e	?	
+xochip	580f	?	
+xochip	5ff0	SE VF,VF	branch:27c
+xochip	5ff1	?	
+xochip	5ff2	LD [I],VF-VF	
+xochip	5ff3	LD VF-VF,[I]	
+xochip	5ff4	?	
+xochip	5ff5	?	
+xochip	5ff6	?	
+xochip	5ff7	?	
+xochip	5ff8	?	
+xochip	5ff9	?	
+xochip	5ffa	?	
+xochip	5ffb	?	
+xochip	5ffc	?	
+xochip	5ffd	?	
+xochip	5ffe	?	
+xochip	5fff	?	
+xochip	6000	LD V0,00h	
+xochip	6800	LD V8,00h	
+xochip	6fff	LD VF,0FFh	
+xochip	7000	ADD V0,00h	
+xochip	7800	ADD V8,00h	
+xochip	7fff	ADD VF,0FFh	
+xochip	8000	LD V0,V0	
+xochip	8001	OR V0,V0	
+xochip	8002	AND V0,V0	
+xochip	8003	XOR V0,V0	
+xochip	8004	ADD V0,V0	
+xochip	8005	SUB V0,V0	
+xochip	8006	SHR V0,V0	
+xochip	8007	SUBN V0,V0	
+xochip	8008	?	
+xochip	8009	?	
+xochip	800a	?	
+xochip	800b	?	
+xochip	800c	?	
+xochip	800d	?	
+xochip	800e	SHL V0,V0	
+xochip	800f	?	
+xochip	8800	LD V8,V0	
+xochip	8801	OR V8,V0	
+xochip	8802	AND V8,V0	
+xochip	8803	XOR V8,V0	
+xochip	8804	ADD V8,V0	
+xochip	8805	SUB V8,V0	
+xochip	8806	SHR V8,V0	
+xochip	8807	SUBN V8,V0	
+xochip	8808	?	
+xochip	8809	?	
+xochip	880a	?	
+xochip	880b	?	
+xochip	880c	?	
+xochip	880d	?	
+xochip	880e	SHL V8,V0	
+xochip	880f	?	
+xochip	8ff0	LD VF,VF	
+xochip	8ff1	OR VF,VF	
+xochip	8ff2	AND VF,VF	
+xochip	8ff3	XOR VF,VF	
+xochip	8ff4	ADD VF,VF	
+xochip	8ff5	SUB VF,VF	
+xochip	8ff6	SHR VF,VF	
+xochip	8ff7	SUBN VF,VF	
+xochip	8ff8	?	
+xochip	8ff9	?	
+xochip	8ffa	?	
+xochip	8ffb	?	
+xochip	8ffc	?	
+xochip	8ffd	?	
+xochip	8ffe	SHL VF,VF	
+xochip	8fff	?	
+xochip	9000	SNE V0,V0	branch:308
+xochip	9001	?	
+xochip	9002	?	
+xochip	9003	?	
+xochip	9004	?	
+xochip	9005	?	
+xochip	9006	?	
+xochip	9007	?	
+xochip	9008	?	
+xochip	9009	?	
+xochip	900a	?	
+xochip	900b	?	
+xochip	900c	?	
+xochip	900d	?	
+xochip	900e	?	
+xochip	900f	?	
+xochip	9800	SNE V8,V0	branch:328
+xochip	9801	?	
+xochip	9802	?	
+xochip	9803	?	
+xochip	9804	?	
+xochip	9805	?	
+xochip	9806	?	
+xochip	9807	?	
+xochip	9808	?	
+xochip	9809	?	
+xochip	980a	?	
+xochip	980b	?	
+xochip	980c	?	
+xochip	980d	?	
+xochip	980e	?	
+xochip	980f	?	
+xochip	9ff0	SNE VF,VF	branch:348
+xochip	9ff1	?	
+xochip	9ff2	?	
+xochip	9ff3	?	
+xochip	9ff4	?	
+xochip	9ff5	?	
+xochip	9ff6	?	
+xochip	9ff7	?	
+xochip	9ff8	?	
+xochip	9ff9	?	
+xochip	9ffa	?	
+xochip	9ffb	?	
+xochip	9ffc	?	
+xochip	9ffd	?	
+xochip	9ffe	?	
+xochip	9fff	?	
+xochip	a000	LD I,000h	read:0
+xochip	a800	LD I,800h	read:800
+xochip	afff	LD I,0FFFh	read:fff
+xochip	b000	JP V0,000h	
+xochip	b800	JP V0,800h	
+xochip	bfff	JP V0,0FFFh	
+xochip	c000	RND V0,00h	
+xochip	c800	RND V8,00h	
+xochip	cfff	RND VF,0FFh	
+xochip	d000	DRW V0,V0,0	
+xochip	d800	DRW V8,V0,0	
+xochip	dfff	DRW VF,VF,15	
+xochip	e000	?	
+xochip	e001	?	
+xochip	e002	?	
+xochip	e003	?	
+xochip	e004	?	
+xochip	e005	?	
+xochip	e006	?	
+xochip	e007	?	
+xochip	e008	?	
+xochip	e009	?	
+xochip	e00a	?	
+xochip	e00b	?	
+xochip	e00c	?	
+xochip	e00d	?	
+xochip	e00e	?	
+xochip	e00f	?	
+xochip	e09e	SKP V0	branch:3a0
+xochip	e0a1	SKNP V0	branch:3a2
+xochip	e800	?	
+xochip	e801	?	
+xochip	e802	?	
+xochip	e803	?	
+xochip	e804	?	
+xochip	e805	?	
+xochip	e806	?	
+xochip	e807	?	
+xochip	e808	?	
+xochip	e809	?	
+xochip	e80a	?	
+xochip	e80b	?	
+xochip	e80c	?	
+xochip	e80d	?	
+xochip	e80e	?	
+xochip	e80f	?	
+xochip	e89e	SKP V8	branch:3c4
+xochip	e8a1	SKNP V8	branch:3c6
+xochip	ef9e	SKP VF	branch:3c8
+xochip	efa1	SKNP VF	branch:3ca
+xochip	eff0	?	
+xochip	eff1	?	
+xochip	eff2	?	
+xochip	eff3	?	
+xochip	eff4	?	
+xochip	eff5	?	
+xochip	eff6	?	
+xochip	eff7	?	
+xochip	eff8	?	
+xochip	eff9	?	
+xochip	effa	?	
+xochip	effb	?	
+xochip	effc	?	
+xochip	effd	?	
+xochip	effe	?	
+xochip	efff	?	
+xochip	f000a123	LD I,0A123h	read:a123
+xochip	f001	PLANE 0	
+xochip	f002	AUDIO	
+xochip	f003	?	
+xochip	f004	?	
+xochip	f005	?	
+xochip	f006	?	
+xochip	f007	LD V0,DT	
+xochip	f008	?	
+xochip	f009	?	
+xochip	f00a	LD V0,K	
+xochip	f00b	?	
+xochip	f00c	?	
+xochip	f00d	?	
+xochip	f00e	?	
+xochip	f00f	?	
+xochip	f010	?	
+xochip	f011	?	
+xochip	f012	?	
+xochip	f015	LD DT,V0	
+xochip	f017	?	
+xochip	f018	LD ST,V0	
+xochip	f01a	?	
+xochip	f01e	ADD I,V0	
+xochip	f029	LD F,V0	
+xochip	f030	LD HF,V0	
+xochip	f033	LD B,V0	
+xochip	f03a	PITCH V0	
+xochip	f055	LD [I],V0	
+xochip	f065	LD V0,[I]	
+xochip	f075	LD R,V0	
+xochip	f085	LD V0,R	
+xochip	f201	PLANE 2	
+xochip	f301	PLANE 3	
+xochip	f800	?	
+xochip	f802	?	
+xochip	f803	?	
+xochip	f804	?	
+xochip	f805	?	
+xochip	f806	?	
+xochip	f807	LD V8,DT	
+xochip	f808	?	
+xochip	f809	?	
+xochip	f80a	LD V8,K	
+xochip	f80b	?	
+xochip	f80c	?	
+xochip	f80d	?	
+xochip	f80e	?	
+xochip	f80f	?	
+xochip	f815	LD DT,V8	
+xochip	f817	?	
+xochip	f818	LD ST,V8	
+xochip	f81a	?	
+xochip	f81e	ADD I,V8	
+xochip	f821	?	
+xochip	f829	LD F,V8	
+xochip	f830	LD HF,V8	
+xochip	f833	LD B,V8	
+xochip	f83a	PITCH V8	
+xochip	f855	LD [I],V8	
+xochip	f865	LD V8,[I]	
+xochip	f875	LD R,V8	
+xochip	f885	LD V8,R	
+xochip	ff07	LD VF,DT	
+xochip	ff0a	LD VF,K	
+xochip	ff15	LD DT,VF	
+xochip	ff18	LD ST,VF	
+xochip	ff1e	ADD I,VF	
+xochip	ff29	LD F,VF	
+xochip	ff30	LD HF,VF	
+xochip	ff33	LD B,VF	
+xochip	ff3a	PITCH VF	
+xochip	ff55	LD [I],VF	
+xochip	ff65	LD VF,[I]	
+xochip	ff75	LD R,VF	
+xochip	ff85	LD VF,R	
+xochip	fff0	?	
+xochip	fff1	?	
+xochip	fff2	?	
+xochip	fff3	?	
+xochip	fff4	?	
+xochip	fff5	?	
+xochip	fff6	?	
+xochip	fff7	?	
+xochip	fff8	?	
+xochip	fff9	?	
+xochip	fffa	?	
+xochip	fffb	?	
+xochip	fffc	?	
+xochip	fffd	?	
+xochip	fffe	?	
+xochip	ffff	?	
+xochip	3105	SE V1,05h	branch:4a8
+xochip	f000a123	LD I,0A123h	read:a123
+xochip	e59e	SKP V5	branch:4ae
+xochip	f000a123	LD I,0A123h	read:a123
+xochip	9120	SNE V1,V2	branch:4b2
+xochip	00e0	CLS	

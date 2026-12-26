@@ -6252,6 +6252,102 @@ fn code_of_an_8051_shows_its_rows_and_follows_calls_and_branches() {
 }
 
 #[test]
+fn chip8_and_1802_code_shows_its_rows_and_follows_calls_and_branches() {
+    // A call, a skip over a jump, a sprite in the data and a cut word.
+    let chip8 = [
+        0x22, 0x08, 0x31, 0x05, 0x12, 0x00, 0x13, 0x00, 0xa2, 0x0c, 0xd1, 0x25, 0x00, 0xee, 0x12,
+    ];
+    // A branch in the page, a long one out of the file, a loop, a skip, a change
+    // of the program counter and a byte that only the CDP1805 has.
+    let cosmac = [
+        0x30, 0x04, 0xc4, 0xc4, 0xf8, 0x80, 0xc0, 0x12, 0x34, 0x3a, 0x04, 0x38, 0xd3, 0x7a, 0x68,
+        0xc0,
+    ];
+    for (image, plugin, decoder, base, title, rows, keys) in [
+        (
+            &chip8[..],
+            "plugins/chip8/chip8.hxe",
+            "chip8.chip8",
+            "200",
+            " CHIP ",
+            &[
+                "CALL        208h --↓1",
+                "SE          V1,05h --↓2",
+                " JP          200h --↑3",
+                // The file has no byte at 300h.
+                "2JP          300h",
+                "1LD          I,20Ch --↓4",
+                " DRW         V1,V2,5",
+                "4RET",
+                " #TRUNC",
+            ][..],
+            &[('1', 8), ('2', 6)][..],
+        ),
+        (
+            &cosmac,
+            "plugins/cosmac/cosmac.hxe",
+            "cosmac.1802",
+            "0",
+            " 1802 ",
+            &[
+                "BR          0004h --↓1",
+                " NOP",
+                "1LDI         80h",
+                " LBR         1234h",
+                " BNZ         0004h --↑1",
+                " SKP --↓2",
+                " SEP         R3",
+                "2REQ",
+                " #UNK",
+                " #TRUNC",
+            ],
+            &[('1', 4), ('2', 13)],
+        ),
+    ] {
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut ui = with_decoder(image, plugin, 0);
+            control(&mut ui, KeyCode::Char('a'));
+            let picker = screen(&mut ui, width, height);
+            assert!(picker.contains(decoder), "{picker}");
+            key(&mut ui, KeyCode::Char('7'));
+            key(&mut ui, KeyCode::F(4));
+            type_text(&mut ui, base);
+            key(&mut ui, KeyCode::Enter);
+            key(&mut ui, KeyCode::Enter);
+            assert_eq!(ui.editor.mode(), ViewMode::Code);
+            let code = screen(&mut ui, width, height);
+            let heading = code.lines().next().unwrap();
+            assert!(heading.contains(title), "{heading}");
+            for row in rows {
+                let mut lines = code.lines().map(str::trim_end);
+                assert!(lines.any(|line| line.ends_with(row)), "{row}: {code}");
+            }
+            for &(label, target) in keys {
+                key(&mut ui, KeyCode::Char(label));
+                assert_eq!(ui.editor.cursor().get(), target, "{decoder} {label}");
+                assert_eq!(ui.editor.mode(), ViewMode::Code);
+                key(&mut ui, KeyCode::Backspace);
+                assert_eq!(ui.editor.cursor().get(), 0);
+            }
+        }
+    }
+}
+
+#[test]
+fn chip8_and_the_1802_are_not_offered_without_their_plugins() {
+    let mut ui = ui(&[0x22, 0x06, 0x12, 0x02]);
+    ui.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    control(&mut ui, KeyCode::Char('a'));
+    let picker = screen(&mut ui, 80, 25);
+    assert!(picker.contains("AArch64"), "{picker}");
+    for name in ["chip8", "cosmac"] {
+        assert!(!picker.contains(name), "{name}: {picker}");
+    }
+}
+
+#[test]
 fn the_8051_is_not_offered_without_its_plugin() {
     let mut ui = ui(&[0x02, 0, 8]);
     ui.editor

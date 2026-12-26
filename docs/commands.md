@@ -3957,13 +3957,17 @@ same rows. The command line shows the text of the plugin.
 | [`xtensa`](../plugins/xtensa/README.md) | Xtensa of the ESP8266, ESP32, ESP32-S2 and ESP32-S3 |
 | [`z80`](../plugins/z80/README.md) | Zilog Z80, Intel 8080 and 8085 |
 | [`mcs51`](../plugins/mcs51/README.md) | Intel 8051 and 8052 (MCS-51) |
+| [`chip8`](../plugins/chip8/README.md) | CHIP-8, SUPER-CHIP 1.1 and XO-CHIP |
+| [`cosmac`](../plugins/cosmac/README.md) | RCA CDP1802, CDP1804, CDP1805 and CDP1806 |
 
-The `mos6502`, `z80`, `w65816`, `mcs51`, `huc6280` and `pdp11` plugins read no file
-header, so their decoders never start by themselves. Choose `mos6502.mos6502`,
-`huc6280.huc6280`, `z80.z80`, `z80.8080`, `w65816.w65816`, `w65816.spc700`,
-`mcs51.8051`, `pdp11.pdp` or `pdp11.pdphex` in Ctrl+A, the processor with C and the
-address of the first byte with F4. A ROM of a Z80 and an 8051 image usually start at 0,
-a CP/M `.COM` program at 100, and the first bank of a PC Engine card at E000 after reset.
+The `mos6502`, `z80`, `w65816`, `mcs51`, `huc6280`, `pdp11`, `chip8` and `cosmac`
+plugins read no file header, so their decoders never start by themselves. Choose
+`mos6502.mos6502`, `huc6280.huc6280`, `z80.z80`, `z80.8080`, `w65816.w65816`,
+`w65816.spc700`, `mcs51.8051`, `pdp11.pdp`, `pdp11.pdphex`, `chip8.chip8` or
+`cosmac.1802` in Ctrl+A, the processor with C and the address of the first byte with F4.
+A ROM of a Z80 or of an 1802 and an 8051 image usually start at 0, a CP/M `.COM` program
+at 100, a CHIP-8 program at 200, and the first bank of a PC Engine card at E000 after
+reset.
 Without a terminal, use `--contribution decoder` with `--base` and `--arch` or `--cpu`. A
 target outside the address space or outside the file has no key.
 
