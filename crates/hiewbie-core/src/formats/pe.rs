@@ -111,7 +111,8 @@ impl Executable {
 
     /// A PE or TE image for IA-64. Its entry point and exported functions are
     /// addresses of descriptors, which hold the addresses of the code and of
-    /// the global data. They are in sections without code.
+    /// the global data. A linker puts them into a section without code, but
+    /// nothing requires that.
     pub(crate) fn is_ia64_image(&self) -> bool {
         const IMAGE_FILE_MACHINE_IA64: u32 = 0x0200;
         self.machine == Machine::Other(IMAGE_FILE_MACHINE_IA64)

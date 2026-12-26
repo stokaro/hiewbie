@@ -752,7 +752,10 @@ impl FileSession {
         next.text.encoding.copy_tables_from(&ui.text.encoding);
         next.text.set_profile(next.profile_text);
         if apply_startup {
-            next.apply_startup_viewport(&self.startup.position, ui.viewport_area);
+            next.apply_startup_viewport(&self.startup, ui.viewport_area);
+            if let Some(problem) = self.startup.entry_problem(&next.editor) {
+                next.notice(problem);
+            }
         }
         next.prompt_histories = std::mem::take(&mut ui.prompt_histories);
         next.search_history = std::mem::take(&mut ui.search_history);

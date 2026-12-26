@@ -1190,13 +1190,21 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn apply_startup_viewport(
         &mut self,
-        position: &crate::startup::InitialPosition,
+        startup: &crate::startup::FileStartup,
         area: Rect,
     ) {
         use crate::startup::InitialPosition;
 
         self.viewport_area = area;
+        let position = &startup.position;
         match (self.editor.mode(), position) {
+            (ViewMode::Hex, InitialPosition::Entry)
+                if startup.entry_problem(&self.editor).is_some() =>
+            {
+                // As after Entry in Code. The last row has the reason.
+                self.top = self.editor.cursor().get();
+                self.hex_unaligned = true;
+            }
             (ViewMode::Text, InitialPosition::TextEnd | InitialPosition::TextOffset(_)) => {
                 self.apply_text_startup(position, area);
             }

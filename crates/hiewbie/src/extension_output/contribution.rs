@@ -40,7 +40,7 @@ use super::{
 };
 use crate::extension_run::{self, PendingRun, RunError};
 use crate::settings::extension_data;
-use crate::startup::FileStartup;
+use crate::startup::{FileStartup, InitialPosition};
 use crate::terminal::escaped_text;
 
 mod screens;
@@ -806,6 +806,12 @@ fn enter_code(
     editor.refresh_analysis();
     map_problem(editor)?;
     applied?;
+    // The bytes of a function descriptor are no instructions.
+    if startup.position == InitialPosition::Entry
+        && let Some(problem) = editor.entry_problem()
+    {
+        return Err(format!("invalid --entry: {problem}"));
+    }
     if architecture.version == 1 && editor.endian_override().is_some() {
         return Err(format!(
             "--endian needs a decoder of decoder@2; {} does not receive the byte order",

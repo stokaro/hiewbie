@@ -1934,11 +1934,21 @@ the descriptors.
 Entry (F8 F5) in Code follows a function descriptor to the code, and Entry in
 Hex or Text opens the descriptor itself. A descriptor that is cut, or that names
 data or an address without file bytes, opens in Hex with the reason on the
-bottom row. The F8 window of such a file has two more rows below the entry
-point, `Entry descriptor` and `Code entry point`; other files keep the rows of
-HIEW. The rule comes from the format and its ABI: 64-bit PowerPC ELF files of the
-first ABI, and PE and TE images for IA-64, name a descriptor. IA-64 ELF files and
-the second PowerPC ABI name the code.
+bottom row. The F8 window of an ELF or TE file with a descriptor has two more rows
+below the entry point, `Entry descriptor` and `Code entry point`. The PE window has one
+more, with both. Other files keep the rows of HIEW. The rule comes from the format and
+its ABI: 64-bit PowerPC ELF files of the first ABI, and PE and TE images for IA-64,
+name a descriptor. IA-64 ELF files and the second PowerPC ABI name the code. In an
+IA-64 image a descriptor can also be in a section with code
+([#1457](https://github.com/stokaro/hiewbie/issues/1457)). There it counts when its
+first eight bytes name code.
+
+HIEW 8.63 opens such a PE file for IA-64 after an alert ([H21-09](#h21-09)). At 80×25 and
+100×35 on Windows its F8 window says nothing about a descriptor, and F5 goes to the
+descriptor in the current mode. Decode shows it as x86-64 instructions, for example
+`1010 adc [rax],dl` ([observation](reference/hiew-8.63.md#pe-entry-descriptor)). HIEW
+does not open the other files this way: it reads an ELF file only for Intel 386, x86-64
+and ARM ([ELF-01](#elf-01)), and a TE image only for i386 ([TE-01](#te-01)).
 [`entry_in_code_follows_the_function_descriptor`](../crates/hiewbie-core/src/formats/descriptor_tests.rs)
 and
 [`header_windows_show_the_code_behind_a_function_descriptor`](../crates/hiewbie/src/terminal/entry_descriptor_tests.rs)

@@ -2430,6 +2430,20 @@ row; F8 NewHdr restores the summary and Escape closes to Hex. Hiewbie matches
 these cells. The DOS stub cases are described [below](#pe-dos-stub). The Gb unit was not measured;
 hiewbie uses it from 1 GiB. [PE panel observations](../evidence/hiew-8.63-windows-pe-panels.json)
 
+<a id="pe-entry-descriptor"></a>
+
+**Entry point of an IA-64 image.** On December 26, 2026 HIEW 8.63 ran on Windows build
+20348 in raw ConPTY at 80×25 and 100×35. The two files are
+`pe(DATA, &descriptor(CODE + 0x10, false))` and `pe(DATA, &descriptor(DATA, false))` of
+the [fixture generator](../../tests/fixtures/descriptor_images.rs): their entry point
+402000h names a function descriptor in `.sdata`, which holds the address of code in the
+first file and of data in the second one. Escape closed the alert `Machine 0200 is not
+support`. The summary of F8 has HIEW's usual rows, with `Entry point 00002000` and
+nothing about a descriptor. F5 goes to 402000h in both files and keeps the mode, with the
+target on the first row and no message. In Hex it shows the bytes of the descriptor. In
+Decode it shows them as x86-64: `1010 adc [rax],dl` in the first file and
+`0020 add [rax],ah` in the second one.
+
 <a id="pe-summary-keys"></a>
 
 **PE summary keys.** On December 20, 2026 HIEW 8.63 ran on Windows build

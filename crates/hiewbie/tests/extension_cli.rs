@@ -7,6 +7,9 @@ use hiewbie_core::extensions::{Artifact, MAX_ARTIFACT_BYTES, MAX_MODULE_BYTES, p
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[path = "../../../tests/fixtures/descriptor_images.rs"]
+#[allow(dead_code)]
+mod descriptor_images;
 #[path = "../../../tests/fixtures/esp_images.rs"]
 #[allow(dead_code, reason = "shared fixtures")]
 mod esp_images;
@@ -4091,6 +4094,35 @@ fn the_rows_of_an_object_file_have_the_targets_of_its_relocations() {
         refused.contains("--references needs an address that the file or its map has"),
         "{refused}"
     );
+}
+
+#[test]
+fn an_entry_listing_follows_a_descriptor_or_says_why_it_cannot() {
+    use descriptor_images::{CODE, DATA, descriptor, pe};
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let run = |code, options: &[&str]| {
+        fs::write(root.join("sample"), pe(DATA, &descriptor(code, false))).unwrap();
+        decode_sample(root, "ia64/ia64", options)
+    };
+    let options = ["--entry", "--count", "3"];
+    let json = ["--entry", "--count", "3", "--json"];
+    let output = run(CODE + 0x10, &options);
+    assert!(output.status.success(), "{output:?}");
+    let listing = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        listing.contains("FO 0000000000000210 0000000000401010  "),
+        "{listing}"
+    );
+    let rows = report(&run(CODE + 0x10, &json));
+    assert!(rows.to_string().contains(&(CODE + 0x10).to_string()));
+
+    let reason = "invalid --entry: the function descriptor of the entry point names data";
+    for options in [&options[..], &json] {
+        let refused = refusal(&run(DATA, options));
+        assert!(refused.contains(reason), "{refused}");
+    }
 }
 
 #[test]
