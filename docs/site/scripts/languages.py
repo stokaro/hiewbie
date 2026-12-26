@@ -25,8 +25,9 @@ SITE = Path(__file__).resolve().parents[1]
 ROOT = SITE.parents[1]
 SOURCES = ROOT / "examples/first-plugin/languages"
 MANIFEST = ROOT / "examples/first-plugin/selected-bytes/selected-bytes.manifest"
-# The page names no version of these packages, so that a reader gets the current one.
-PACKAGES = {"assemblyscript": "0.28.21", "wabt": "1.0.39"}
+# package.json and package-lock.json pin the npm compilers for this check. The page
+# names no version of them, so that a reader gets the current one.
+PACKAGES = SITE / "scripts/languages"
 MODULE = "selected-bytes.wasm"
 MESSAGE = "Message: Selected bytes: 9"
 
@@ -41,8 +42,11 @@ def run(command: list[str], folder: Path, **options) -> str:
 def build(language: dict, folder: Path, containers: bool) -> None:
     environment = dict(os.environ)
     if package := language.get("package"):
-        name = f"{package}@{PACKAGES[package]}"
-        run(["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", ".", name], folder)
+        if package not in json.loads((PACKAGES / "package.json").read_text())["dependencies"]:
+            raise SystemExit(f"scripts/languages/package.json does not have {package}")
+        for name in ("package.json", "package-lock.json"):
+            shutil.copy(PACKAGES / name, folder)
+        run(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"], folder)
         environment["PATH"] = f"{folder / 'node_modules/.bin'}{os.pathsep}{environment['PATH']}"
     command = language["build"]
     if not containers or "image" not in language:

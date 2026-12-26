@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - .github/workflows/terminal-applications.yml
+      - crates/hiewbie/src/terminal.rs
       - crates/hiewbie/src/terminal/input.rs
       - crates/hiewbie/src/terminal/input/**
       - crates/hiewbie/src/terminal/key_report.rs
       - crates/hiewbie/src/terminal/lifecycle.rs
       - crates/hiewbie/src/terminal/lifecycle/**
+      - crates/hiewbie/src/terminal/typeahead.rs
       - crates/hiewbie/src/terminal/hem_console.rs
       - crates/hiewbie/src/terminal/windows_session_tests.rs
       - crates/hiewbie-hem-fixture/**
@@ -36,6 +38,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/terminal-applications.yml
+      - crates/hiewbie/src/terminal.rs
       - crates/hiewbie/src/terminal/**
       - crates/hiewbie-windows-input/**
       - scripts/*terminal*

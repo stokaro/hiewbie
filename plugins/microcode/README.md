@@ -6,7 +6,7 @@ A profile file says how many bytes a word has and what its bits mean, so one plu
 serves any machine with words of a fixed size. HIEW 8.63 has nothing like it.
 
 Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**. Open the file with the control words, press **F4**, then **F2** for Hex, and
 move the cursor to the first word, for example behind a header. The word at the cursor is
 record 0. In Text the cursor stays at the start of the page.
@@ -38,7 +38,7 @@ hiewbie --run-extension plugins/microcode/microcode.hxe --contribution decoder \
 
 ## List
 
-1. Press **F11** and choose **Disassemble microcode**.
+1. Press **F11** and choose **Microcode**, or `extension.microcode.inspect` under **F1**, **/**.
 2. Choose the profile file and run the command.
 
 The listing has a row for each record: its file offset, its number, its address if the
@@ -62,11 +62,16 @@ previous 256 records.
 | `#TRUNC` | The file ends inside the word |
 | `cond=0x9?` | The profile has no name for this value of the field `cond` |
 
+A row of the list has at most 120 characters with the number, the address and the bytes,
+and the text of a row in Decode has at most 80. A longer row loses its last operations
+and flags. The list ends such a row with `...`.
+
 The plugin only reads. It does not change the bytes, the marks or the decoder of the
 Code view. Run the command again to read the same bytes with another profile.
 
-Without a terminal, record 0 is at the start of the file and the output has the
-first 256 records. The last line says how many there are:
+Without a terminal, record 0 is at the start of the file, or at the offset of
+`--offset`. The output has the first 256 records, and the line `Message: 20 records`
+says how many there are:
 
 ```sh
 hiewbie --run-extension plugins/microcode/microcode.hxe \

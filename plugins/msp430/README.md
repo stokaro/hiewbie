@@ -3,7 +3,7 @@
 [msp430.hxe](msp430.hxe) decodes code of the TI MSP430 and MSP430X in hiewbie,
 for example of LaunchPad boards, sensors and other low-power devices. HIEW 8.63
 has no decoder for them. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**.
 
 | Profile | Processor |

@@ -1,7 +1,7 @@
 # Microcode profiles
 
 A profile is one JSON file that describes the control words of one machine. The
-microcode plugin reads it when the user runs **Disassemble microcode**. A new
+microcode plugin reads it for the list of records and for Decode. A new
 machine needs a new file. The plugin and hiewbie stay the same.
 
 Name the file `NAME.ucode.json`. The JSON Schema
@@ -158,18 +158,22 @@ one address. Otherwise the row shows the number or name of the field and has no 
 | Names of fields, tables, operations and flags, and entries | 24 characters |
 | Values in the file | 65,536 |
 
-hiewbie limits the size of the file. The text that a row can show is printable
+Decode takes profiles of up to 60 KiB, and the list takes larger ones. A row has room for
+120 characters in the list and for 80 in Decode, so a word with many operations loses the
+last ones. The text that a row can show is printable
 ASCII. A profile has no expressions, scripts or includes and cannot name another
 file or address on the network.
 
 ## Test a profile
 
-Write a few words by hand, one for each rule, and compare the rows with your source:
+Write a few words by hand, one for each rule, and compare the rows with your source. From
+the root of the repository:
 
 ```sh
-printf '\xa6\x00\xa9' > words.bin
+printf '\246\000\251' > words.bin
 hiewbie --run-extension plugins/microcode/microcode.hxe \
-  --extension-argument profile=demo-transfer.ucode.json --json words.bin
+  --extension-argument profile=plugins/microcode/profiles/demo-transfer.ucode.json \
+  --json words.bin
 ```
 
 To add a profile to this repository, put it into [profiles](profiles) and the words

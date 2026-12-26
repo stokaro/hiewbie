@@ -2616,8 +2616,9 @@ child page, the F3 review and the cut marks.
 **Approved by the owner on 2026-12-23** for
 [#875](https://github.com/stokaro/hiewbie/issues/875). Open the F8 screens of
 [`nes-cartridge`](nes-cartridges.md) and of
-[`header-fields`](../examples/plugins/header-fields/README.md). HIEW 8.63 has
-no screens from extensions. The plugin names a window form of HIEW for each of
+[`header-fields`](../examples/plugins/header-fields/README.md). HIEW 8.63 opens
+F8 only for the formats that it knows, and no module can add one. A HEM module can show
+a menu, a prompt, a message or a text window while it runs. The plugin names a window form of HIEW for each of
 its screens, and these rules hold for all of them:
 
 - A value of a field is asked in HIEW's one-line prompt and a choice in its
@@ -2647,9 +2648,11 @@ its screens, and these rules hold for all of them:
 
 **Approved by the owner on 2026-12-24** for [#742](https://github.com/stokaro/hiewbie/issues/742). Load the
 [`microcode` plugin](../plugins/microcode/README.md), move the cursor to the first
-control word, run **Disassemble microcode** from F11 and choose a profile file. HIEW
-8.63 has no decoder for control words and no result windows from extensions. Hiewbie
-shows the words in the result window that every extension uses. A row has the number
+control word, choose **Microcode** in F11 and then a profile file. HIEW
+8.63 has no decoder for control words. A HEM module can show lines of text there in a
+gray window ([measured](evidence/hem/window-scroll-hiew-863.json)), with a cursor line
+and without a position or an effect of Left and Right. Hiewbie shows the words in the
+result window that every HXE extension uses. Its rows start with their file offset. A row has the number
 of the record, its bytes and its operations with `|` between those that run at the
 same time. Enter goes to the bytes, F5 `Next` and F6 `Prev` turn the pages, and a
 word without a rule has the mark `#UNK`, as an unknown instruction has in Code.
@@ -4878,6 +4881,9 @@ refused to record or play in an edit
 as keys, so a slot turns a page of its own window from every row, as HIEW does
 ([`a_page_key_turns_the_page_from_every_row`](../crates/hiewbie/src/terminal/macros_tests.rs)).
 
+In HIEW a played F3 is Undo when an edit is open; [MAC-10](#mac-10) has the
+difference.
+
 ### MAC-06
 
 **Declined by the owner on 2026-12-19.** Hiewbie now follows HIEW
@@ -4913,6 +4919,28 @@ the list of macros there, because a slot also plays in an edit: the list shows
 what each slot holds and plays any of them with Enter. The edit stays pending.
 The regression is
 [`macro_management_preserves_pending_bytes_and_input`](../crates/hiewbie/src/terminal/tests.rs).
+
+### MAC-10
+
+**Pending** for [#1480](https://github.com/stokaro/hiewbie/issues/1480). Open a file of
+400h bytes of 33h in Hex and go to 100h. Record F3, `4`, `1`, Down and Left from the
+view, play the macro twice in the edit and press F9. HIEW 8.63 has 41h at 100h, 111h and
+122h ([measured](reference/hiew-8.63.md)): the played F3 is Undo, as F3 is in an edit,
+and Undo also moves on by one byte. Hiewbie has 41h at 100h, 110h and 120h. It records
+the command that starts an edit, and this command does nothing in one, so a macro that
+starts with F3 changes the same column in each row. The same keys pressed by hand give
+HIEW's offsets in both programs. Regression:
+[`a_macro_with_f3_changes_the_same_column`](../crates/hiewbie/src/terminal/macros_tests.rs).
+
+### MAC-11
+
+**Pending** for [#1480](https://github.com/stokaro/hiewbie/issues/1480). Record a macro
+with an edit and press F9 before the recording ends. HIEW 8.63 saves the file and records
+the key, so a playback also saves. Hiewbie refuses F9 with `Stop the recording before
+saving or switching files` and goes on with the recording. A macro therefore never
+writes to a file, and its changes stay in the edit until the user presses F9.
+Regression:
+[`a_recording_refuses_to_save`](../crates/hiewbie/src/terminal/macros_tests.rs).
 
 ## ARC Archives
 

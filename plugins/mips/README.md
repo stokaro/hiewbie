@@ -3,7 +3,7 @@
 [mips.hxe](mips.hxe) decodes MIPS code in hiewbie: the 32-bit instructions of
 MIPS I to MIPS V, MIPS32 and MIPS64 up to Release 6, MIPS16e, and microMIPS up
 to Release 5. HIEW 8.63 has no MIPS decoder. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**, then open the file.
 
 | File | Chosen profile |

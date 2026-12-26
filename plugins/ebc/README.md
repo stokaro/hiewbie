@@ -3,7 +3,7 @@
 [ebc.hxe](ebc.hxe) decodes EFI Byte Code in hiewbie. HIEW 8.63 has no decoder
 for it. UEFI drivers in option ROMs use this code to run on any processor. Copy
 the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**, then open the file.
 
 A PE or TE image with machine 0EBCh selects the decoder. For raw bytes choose

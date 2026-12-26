@@ -2,7 +2,7 @@
 
 [ebpf.hxe](ebpf.hxe) decodes eBPF programs in hiewbie. HIEW 8.63 has no eBPF
 decoder. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**, then open the file.
 
 An ELF file with machine 247 selects the decoder, and its data encoding the

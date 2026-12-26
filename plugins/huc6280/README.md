@@ -2,7 +2,7 @@
 
 [huc6280.hxe](huc6280.hxe) decodes the HuC6280 code of the PC Engine and
 TurboGrafx-16 in hiewbie. HIEW 8.63 has no decoder for it. Copy the package into
-the [extension directory](../../docs/commands.md#opening-a-format) or load it
+the [extension directory](../../docs/commands.md#installed-extensions) or load it
 with **F11 → F2**.
 
 No file header names this processor, so choose the decoder yourself:

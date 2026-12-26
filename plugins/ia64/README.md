@@ -2,7 +2,7 @@
 
 [ia64.hxe](ia64.hxe) decodes the code of Intel Itanium processors in hiewbie.
 HIEW 8.63 has no decoder for it and shows x86-64 instructions. Copy the package
-into the [extension directory](../../docs/commands.md#opening-a-format) or load
+into the [extension directory](../../docs/commands.md#installed-extensions) or load
 it with **F11 → F2**, then open the file.
 
 An ELF file with machine 50 and a PE or TE image with machine 200h select the

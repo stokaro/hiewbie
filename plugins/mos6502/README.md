@@ -3,10 +3,10 @@
 [mos6502.hxe](mos6502.hxe) decodes code of the 6502 family in hiewbie, for
 example of the Apple II, Commodore 64, Atari 2600, BBC Micro and many arcade
 boards. HIEW 8.63 has no decoder for it. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**.
 
-No file header names these processors, so choose the decoder yourself:
+The plugin reads no file header, so choose the decoder yourself:
 
 1. Open the file and press **Ctrl+A** in Hex or Code.
 2. Move to `mos6502.mos6502`. **C** changes the processor.

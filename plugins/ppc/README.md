@@ -3,7 +3,7 @@
 [ppc.hxe](ppc.hxe) decodes PowerPC code in hiewbie: the 32-bit processors from
 the 601 to the G4, the 970, and POWER8 to POWER10 with the prefixed
 instructions of Power ISA 3.1. HIEW 8.63 has no PowerPC decoder. Copy the
-package into the [extension directory](../../docs/commands.md#opening-a-format)
+package into the [extension directory](../../docs/commands.md#installed-extensions)
 or load it with **F11 → F2**, then open the file.
 
 | File | Chosen profile |

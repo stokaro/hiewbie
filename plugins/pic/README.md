@@ -3,10 +3,11 @@
 [pic.hxe](pic.hxe) decodes firmware of the Microchip PIC10, PIC12, PIC16 and
 PIC18 in hiewbie, with the word addresses of program memory. HIEW 8.63 has no
 decoder for them. Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**.
 
-No file header names these processors, so choose the decoder yourself:
+The plugin reads no file header, so choose the decoder yourself. ELF has one machine
+number for the 8-bit PIC and does not name the family:
 
 1. Open a binary dump of program memory and press **Ctrl+A** in Hex or Code.
 2. Move to `pic.p16` or `pic.p18`. **C** changes the family or the extended

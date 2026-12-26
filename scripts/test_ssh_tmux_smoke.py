@@ -23,7 +23,15 @@ class TransportWorkflowTests(unittest.TestCase):
             block = re.search(rf"^  {event}:\n((?:    .*\n)+)", workflow, re.M)
             self.assertIsNotNone(block, event)
             paths = re.findall(r"^      - ['\"]?([^'\"\s]+)", block[1].partition("    paths:\n")[2], re.M)
-            for source in ("scripts/pty_smoke.py", "scripts/ssh_tmux_smoke.py", "scripts/terminal_p0.py"):
+            for source in (
+                "scripts/pty_smoke.py",
+                "scripts/ssh_tmux_smoke.py",
+                "scripts/terminal_p0.py",
+                "crates/hiewbie/src/terminal.rs",
+                "crates/hiewbie/src/terminal/input.rs",
+                "crates/hiewbie/src/terminal/lifecycle.rs",
+                "crates/hiewbie/src/terminal/typeahead.rs",
+            ):
                 with self.subTest(event=event, source=source):
                     self.assertTrue(any(fnmatchcase(source, pattern) for pattern in paths))
 

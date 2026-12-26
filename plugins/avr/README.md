@@ -18,7 +18,7 @@ The plugin supplies four contribution points of
 ## Use it
 
 Copy the package into the
-[extension directory](../../docs/commands.md#opening-a-format) or load it with
+[extension directory](../../docs/commands.md#installed-extensions) or load it with
 **F11 → F2**. In the [browser](https://online.hiewbie.com/) choose **Extensions →
 Load extension**.
 

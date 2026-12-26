@@ -3,7 +3,7 @@
 [m68k.hxe](m68k.hxe) decodes code of the Motorola 68000 family in hiewbie, for
 example of the Amiga, the Atari ST, the Sega Mega Drive, the Neo Geo, the classic
 Macintosh and many arcade boards. HIEW 8.63 has no decoder for it. Copy the package
-into the [extension directory](../../docs/commands.md#opening-a-format) or load it
+into the [extension directory](../../docs/commands.md#installed-extensions) or load it
 with **F11 → F2**.
 
 ELF and Mach-O files name the processor, so Code uses the decoder as soon as the
