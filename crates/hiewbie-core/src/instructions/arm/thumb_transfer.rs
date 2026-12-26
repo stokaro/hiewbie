@@ -2,7 +2,7 @@
 
 use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode};
 
-use super::{AddressOperand, ArmRevision, DecodeStatus, VirtualAddress};
+use super::{AddressOperand, ArmRevision, CodePlace, DecodeStatus, VirtualAddress};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Form {
@@ -45,10 +45,9 @@ impl SingleTransfer {
         }
     }
 
-    pub(super) fn address_operand(self, address: VirtualAddress) -> Option<AddressOperand> {
+    pub(super) fn address_operand(self, place: CodePlace) -> Option<AddressOperand> {
         let offset = self.literal_hint_offset?;
-        let ip = u32::try_from(address.get()).ok()?;
-        let pc = ip.wrapping_add(4) & !3;
+        let pc = place.literal_base(true)?;
         let target = pc.wrapping_add_signed(i32::from(offset));
         Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
             target,

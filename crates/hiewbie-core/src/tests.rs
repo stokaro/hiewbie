@@ -2697,6 +2697,7 @@ fn instruction_search_respects_complete_mapped_instruction_spans() {
             mappings,
             data: InstructionSearchData::checked(Vec::new(), false),
             raw_base: None,
+            object: None,
             step: InstructionSearchStep::Command,
         })
         .unwrap();
@@ -2853,6 +2854,7 @@ fn instruction_search_crosses_sparse_gaps_and_aliases_within_its_budget() {
                 mappings: mappings.clone(),
                 data: InstructionSearchData::checked(inline_data.clone(), false),
                 raw_base: None,
+                object: None,
                 step,
             })
             .unwrap();

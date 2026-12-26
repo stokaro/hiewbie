@@ -2,7 +2,7 @@
 
 use yaxpeax_arm::armv7::{Instruction, Opcode, Operand, Reg};
 
-use super::{AddressOperand, ArmRevision, DecodeStatus, VirtualAddress, arm_literal};
+use super::{AddressOperand, ArmRevision, CodePlace, DecodeStatus, arm_literal};
 
 pub(super) struct DualTransfer {
     pub instruction: Instruction,
@@ -10,8 +10,8 @@ pub(super) struct DualTransfer {
 }
 
 impl DualTransfer {
-    pub(super) fn address_operand(&self, address: VirtualAddress) -> Option<AddressOperand> {
-        arm_literal::pc_relative_operand(address, true, self.literal_offset?)
+    pub(super) fn address_operand(&self, place: CodePlace) -> Option<AddressOperand> {
+        arm_literal::pc_relative_operand(place, true, self.literal_offset?)
     }
 }
 

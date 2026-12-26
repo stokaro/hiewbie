@@ -1992,8 +1992,9 @@ checks it at 80×25 and 100×35.
 programs in Code. HIEW 8.63 has no eBPF decoder. Hiewbie shows eBPF
 instructions in the syntax of llvm-objdump, with the byte order from the header.
 
-Branches in object files have keys, for every decoder. HIEW 8.63 marks every
-direct branch of an ELF object file with `--X` and does not follow it
+Branches in ELF, COFF and Mach-O object files have keys, for every decoder. HIEW
+8.63 marks every direct branch of an ELF object file with `--X` and does not
+follow it
 ([observation](reference/hiew-8.63.md#branches-without-a-virtual-address)). The
 bytes of such a branch often hold no target yet, so hiewbie asks the relocation
 table. **Approved by the owner on 2026-12-24** for
@@ -2005,6 +2006,21 @@ table. **Approved by the owner on 2026-12-24** for
 | Relocation to a symbol or a section of the file | The address from the bytes, `--X` | The address of the symbol, `--↓1` |
 | Relocation to a symbol of another file | The address from the bytes, `--X` | `call printf`, no key |
 | Unknown relocation, target outside the file | `--X` | `--X` |
+
+In a Mach-O object file HIEW 8.63 ignores the relocations too, but it gives every
+branch a key ([observation](reference/hiew-8.63.md#mach-o-object-files)). For
+x86-64 code, with `_g` in the file and `_ext` in another one:
+
+| Branch | HIEW 8.63 | hiewbie |
+| --- | --- | --- |
+| Inside the section, no relocation | `call .000000012 --↓1` | The same |
+| Relocation to a symbol of the file | `call .00000000A --↓2`, the next instruction | `call .000000020 --↓2`, the function `_g` |
+| Relocation to a symbol of another file | `call .00000000F --↓3`, the next instruction | `call _ext`, no key |
+| F6 at `_g` | `Target not found` | The call |
+
+HIEW 8.63 does not read Mach-O files for ARM64 and
+[does not recognize COFF objects](reference/hiew-8.63.md#coff-object-files)
+([HDR-33](#hdr-33)), so there is nothing to compare for them.
 
 Backspace returns, and F6 finds the same branches. In linked files nothing
 changes. The tests are

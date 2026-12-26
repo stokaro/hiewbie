@@ -1,5 +1,7 @@
 use crate::formats::{AddressError, Endian, Executable, VirtualAddress};
-use crate::instructions::{DecodeMode, DecodeStatus, ThumbItState, decode_thumb_with_it};
+use crate::instructions::{
+    CodePlace, DecodeMode, DecodeStatus, ThumbItState, decode_thumb_with_it,
+};
 use crate::{ByteSource, Document, Error, FileOffset, ReferenceHit};
 
 use super::{Analysis, InstructionWindow, MAX_CODE_ROWS};
@@ -96,12 +98,13 @@ impl Analysis {
         if !matches!(document.read_at(start, &mut prefix[..len]), Ok(count) if count == len) {
             return Ok(None);
         }
+        let place = CodePlace::new(address, self.code_origin(address));
         let mut at = 0;
         while at < len {
             let mut next_state = Some(state);
             let instruction = decode_thumb_with_it(
                 &prefix[at..len],
-                VirtualAddress::new(base + at as u64),
+                place.at(VirtualAddress::new(base + at as u64)),
                 endian,
                 self.interpretation.arm_revision,
                 None,

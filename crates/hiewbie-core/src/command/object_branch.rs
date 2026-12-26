@@ -10,7 +10,7 @@ use super::{ByteSource, Editor, Error, FileOffset, VirtualAddress};
 use crate::analysis::{FieldRelocation, ObjectLink, analysis_error};
 use crate::assembly::BranchField;
 use crate::instructions::{
-    BranchTarget, ContributedName, DecodeMode, DecodeStatus, decode_in_profile,
+    BranchTarget, CodePlace, ContributedName, DecodeMode, DecodeStatus, decode_in_profile,
 };
 
 /// An encoded branch at the place of the instruction.
@@ -155,12 +155,13 @@ impl<S: ByteSource> Editor<S> {
     ) -> Result<Option<Branch>, Error> {
         let profile = self.analysis.instruction_profile(mode);
         let endian = self.decode_context().endian;
-        let Some(instruction) = decode_in_profile(bytes, address, profile, endian)
+        let place = CodePlace::new(address, self.analysis.code_origin(address));
+        let Some(mut instruction) = decode_in_profile(bytes, place, profile, endian)
             .filter(|instruction| instruction.status == DecodeStatus::Decoded)
         else {
             return Ok(None);
         };
-        let Some(encoded) = instruction.direct_branch else {
+        let Some(encoded) = self.analysis.object_branch(&mut instruction) else {
             return Ok(None);
         };
         let span = instruction_span(offset, instruction.length);

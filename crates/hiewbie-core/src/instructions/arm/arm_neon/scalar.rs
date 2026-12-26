@@ -8,7 +8,7 @@ use std::fmt::Write;
 use yaxpeax_arm::armv7::ConditionCode;
 
 use super::super::{
-    AddressOperand, ArmRevision, TextBuffer, VirtualAddress, arm_literal, armv6_media::REGISTERS,
+    AddressOperand, ArmRevision, CodePlace, TextBuffer, arm_literal, armv6_media::REGISTERS,
     condition_from_bits,
 };
 
@@ -155,11 +155,7 @@ impl ScalarOperation {
     }
 
     /// The literal of a PC-relative `VLDR` or `VSTR`.
-    pub(super) fn address_operand(
-        &self,
-        address: VirtualAddress,
-        thumb: bool,
-    ) -> Option<AddressOperand> {
+    pub(super) fn address_operand(&self, place: CodePlace, thumb: bool) -> Option<AddressOperand> {
         let Operation::Transfer {
             base: 15,
             add,
@@ -170,7 +166,7 @@ impl ScalarOperation {
             return None;
         };
         let offset = i16::try_from(offset).ok()?;
-        arm_literal::pc_relative_operand(address, thumb, if add { offset } else { -offset })
+        arm_literal::pc_relative_operand(place, thumb, if add { offset } else { -offset })
     }
 }
 

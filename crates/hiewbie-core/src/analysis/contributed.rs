@@ -859,6 +859,8 @@ impl Analysis {
                         None => None,
                     };
                     let mut external_branch = None;
+                    let unlinked =
+                        matches!(link, Some(ObjectLink::External(_) | ObjectLink::Unknown));
                     let linked = match link {
                         Some(ObjectLink::Target(target)) => {
                             instruction.direct_branch = branch;
@@ -879,8 +881,9 @@ impl Analysis {
                         }
                     };
                     let code = branch.filter(|_| linked);
-                    let unmapped_branch =
-                        branch.filter(|_| !linked && !mapped && self.shows_unmapped_branches());
+                    let unmapped_branch = branch.filter(|_| {
+                        !linked && (unlinked || !mapped && self.shows_unmapped_branches())
+                    });
                     // The first two data targets that have bytes in the file
                     // get a key each, as the source and the destination of a
                     // block transfer do.
@@ -947,6 +950,7 @@ impl Analysis {
                         loaded_value: None,
                         branch_outside_file: unmapped_branch.is_some(),
                         branch_virtual_address: unmapped_branch
+                            .filter(|_| !unlinked)
                             .and_then(|target| self.unmapped_target(target, map_address)),
                         external_branch,
                         dos_target: None,

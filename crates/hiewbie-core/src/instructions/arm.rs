@@ -4,7 +4,7 @@ use yaxpeax_arch::{Decoder, LengthedInstruction, U8Reader};
 use yaxpeax_arm::{armv7, armv8::a64};
 
 use super::{
-    AddressOperand, ArmRevision, BranchTarget, CpuProfile, DecodeMode, DecodeStatus,
+    AddressOperand, ArmRevision, BranchTarget, CodePlace, CpuProfile, DecodeMode, DecodeStatus,
     DecodedInstruction, InstructionProfile, TextBuffer, fallback, fallback_span,
     fallback_with_reason, instruction,
 };
@@ -101,13 +101,13 @@ impl ThumbItState {
 
 pub(super) fn decode_arm(
     bytes: &[u8],
-    address: VirtualAddress,
+    place: CodePlace,
     mode: DecodeMode,
     endian: Endian,
     revision: Option<ArmRevision>,
     cpu: Option<CpuProfile>,
 ) -> DecodedInstruction {
-    let mut row = decode_arm_inner(bytes, address, mode, endian, revision, None, true);
+    let mut row = decode_arm_inner(bytes, place, mode, endian, revision, None, true);
     // Without IT context a Thumb row is not known to be conditional.
     catalog::qualify_arm32(&mut row, cpu, mode == DecodeMode::Thumb, endian, false);
     row
@@ -115,7 +115,7 @@ pub(super) fn decode_arm(
 
 pub(crate) fn decode_thumb_with_it(
     bytes: &[u8],
-    address: VirtualAddress,
+    place: impl Into<CodePlace>,
     endian: Endian,
     revision: Option<ArmRevision>,
     cpu: Option<CpuProfile>,
@@ -126,7 +126,7 @@ pub(crate) fn decode_thumb_with_it(
         .is_some_and(|state| state.condition() != armv7::ConditionCode::AL);
     let mut decoded = decode_arm_inner(
         bytes,
-        address,
+        place.into(),
         DecodeMode::Thumb,
         endian,
         revision,
@@ -142,17 +142,17 @@ pub(crate) fn decode_thumb_with_it(
 
 pub(crate) fn decode_reference_candidate(
     bytes: &[u8],
-    address: VirtualAddress,
+    place: CodePlace,
     profile: InstructionProfile,
     endian: Endian,
     thumb_it: Option<&mut Option<ThumbItState>>,
 ) -> DecodedInstruction {
     if profile.mode == DecodeMode::Aarch64 {
-        return decode_aarch64_inner(&bytes[..bytes.len().min(4)], address, false);
+        return decode_aarch64_inner(&bytes[..bytes.len().min(4)], place.address, false);
     }
     decode_arm_inner(
         bytes,
-        address,
+        place,
         profile.mode,
         endian,
         profile.arm_revision,
@@ -239,13 +239,14 @@ pub(crate) fn arm32_span_fits(start: VirtualAddress, width: usize) -> bool {
 
 fn decode_arm_inner(
     bytes: &[u8],
-    address: VirtualAddress,
+    place: CodePlace,
     mode: DecodeMode,
     endian: Endian,
     revision: Option<ArmRevision>,
     thumb_it: Option<&mut Option<ThumbItState>>,
     render_text: bool,
 ) -> DecodedInstruction {
+    let address = place.address;
     let bytes = &bytes[..bytes.len().min(mode.max_instruction_len())];
     let mut little = [0; 4];
     let input = match endian {
@@ -295,7 +296,7 @@ fn decode_arm_inner(
         );
     }
     if classic_thumb
-        && let Some(row) = decode_legacy_thumb_link(bytes, input, address, revision, render_text)
+        && let Some(row) = decode_legacy_thumb_link(bytes, input, place, revision, render_text)
     {
         return row;
     }
@@ -324,7 +325,7 @@ fn decode_arm_inner(
                         String::new()
                     };
                     let mut row = instruction(bytes, address, text, DecodeStatus::Decoded, None);
-                    row.address_operand = preload.operand(address);
+                    row.address_operand = preload.operand(place);
                     row
                 }
                 Err((status, reason)) => refusal(bytes, address, status, reason),
@@ -416,7 +417,7 @@ fn decode_arm_inner(
             String::new()
         };
         let mut row = instruction(bytes, address, text, DecodeStatus::Decoded, None);
-        row.address_operand = neon.address_operand(address, thumb);
+        row.address_operand = neon.address_operand(place, thumb);
         return row;
     }
     if thumb
@@ -427,8 +428,7 @@ fn decode_arm_inner(
         return refusal(bytes, address, status, reason);
     }
     if thumb
-        && let Some((status, reason)) =
-            thumb_integer::special_data_problem(input, address, revision)
+        && let Some((status, reason)) = thumb_integer::special_data_problem(input, place, revision)
     {
         return refusal(&bytes[..2], address, status, reason);
     }
@@ -631,22 +631,22 @@ fn decode_arm_inner(
             "invalid Thumb table branch encoding or operands",
         );
     }
-    let alu_pc_write = a32_data.and_then(|alu| alu.pc_write(address, revision));
+    let alu_pc_write = a32_data.and_then(|alu| alu.pc_write(place, revision));
     let branch = if mode == DecodeMode::Arm {
         alu_pc_write
             .and_then(Result::ok)
             .map(Some)
-            .or_else(|| arm_branch(&decoded, input, address))
+            .or_else(|| arm_branch(&decoded, input, place))
     } else {
-        thumb_branch(&decoded, input, address)
+        thumb_branch(&decoded, input, place)
     };
     let operand = match &literal {
-        Some(literal) => literal.address_operand(address),
+        Some(literal) => literal.address_operand(place),
         None => single_transfer
-            .and_then(|transfer| transfer.address_operand(address))
-            .or_else(|| dual_transfer.as_ref()?.address_operand(address))
-            .or_else(|| coprocessor::memory_operand(&decoded, address))
-            .or_else(|| arm32_address_operand(&input[..length], address, mode)),
+            .and_then(|transfer| transfer.address_operand(place))
+            .or_else(|| dual_transfer.as_ref()?.address_operand(place))
+            .or_else(|| coprocessor::memory_operand(&decoded, place))
+            .or_else(|| arm32_address_operand(&input[..length], place, mode)),
     };
     let indirect = branch.is_none() && (alu_pc_write.is_some() || arm32_writes_pc(&decoded));
     if let Some(state) = thumb_it
@@ -1002,17 +1002,17 @@ fn valid_thumb_table_branch(input: &[u8]) -> bool {
 // A word load into PC names a slot without resolving its value.
 fn arm32_address_operand(
     bytes: &[u8],
-    address: VirtualAddress,
+    place: CodePlace,
     mode: DecodeMode,
 ) -> Option<AddressOperand> {
-    let ip = u32::try_from(address.get()).ok()?;
+    let pc = place.literal_base(mode == DecodeMode::Thumb)?;
+    let word_aligned = place.is_aligned(4);
     let (pc, displacement, memory, load_pc) = match mode {
         DecodeMode::Arm => {
             let word = u32::from_le_bytes(bytes.try_into().ok()?);
             if word >> 28 == 15 {
                 return None;
             }
-            let pc = ip.wrapping_add(8) & !3;
             let immediate = (word & 0xff).rotate_right(((word >> 8) & 15) * 2);
             let pc_destination = (word >> 12) & 15 == 15;
             match word & 0x0fff_0000 {
@@ -1020,15 +1020,11 @@ fn arm32_address_operand(
                 0x024f_0000 if !pc_destination => (pc, immediate.wrapping_neg(), false, false),
                 0x059f_0000 => (pc, word & 0xfff, true, pc_destination),
                 0x051f_0000 => (pc, (word & 0xfff).wrapping_neg(), true, pc_destination),
-                0x058f_0000 | 0x05cf_0000 if ip.is_multiple_of(4) => {
-                    (pc, word & 0xfff, true, false)
-                }
-                0x050f_0000 | 0x054f_0000 if ip.is_multiple_of(4) => {
+                0x058f_0000 | 0x05cf_0000 if word_aligned => (pc, word & 0xfff, true, false),
+                0x050f_0000 | 0x054f_0000 if word_aligned => {
                     (pc, (word & 0xfff).wrapping_neg(), true, false)
                 }
-                _ if ip.is_multiple_of(4)
-                    && matches!(word & 0x0f7f_00f0, 0x014f_00b0 | 0x014f_00f0) =>
-                {
+                _ if word_aligned && matches!(word & 0x0f7f_00f0, 0x014f_00b0 | 0x014f_00f0) => {
                     let offset = a32_split_offset(word);
                     let offset = if word & 0x0080_0000 == 0 {
                         offset.wrapping_neg()
@@ -1042,7 +1038,6 @@ fn arm32_address_operand(
         }
         DecodeMode::Thumb => {
             let first = u16::from_le_bytes(bytes.get(..2)?.try_into().ok()?);
-            let pc = ip.wrapping_add(4) & !3;
             let immediate = u32::from(first & 0xff) * 4;
             match (bytes.len(), first & 0xf800) {
                 (2, 0xa000) => (pc, immediate, false, false),
@@ -1077,7 +1072,7 @@ fn arm32_address_operand(
         }
         _ => return None,
     };
-    if load_pc && !ip.is_multiple_of(mode.alignment() as u32) {
+    if load_pc && !place.is_aligned(mode.alignment() as u64) {
         return None;
     }
     let address = VirtualAddress::new(u64::from(pc.wrapping_add(displacement)));
@@ -1129,7 +1124,7 @@ fn decode_a32_should_be(
     let canonical = revision::a32_should_be(word);
     let mut row = decode_arm_inner(
         &canonical?.to_le_bytes(),
-        address,
+        address.into(),
         DecodeMode::Arm,
         Endian::Little,
         revision,
@@ -1537,10 +1532,11 @@ fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {
 fn decode_legacy_thumb_link(
     bytes: &[u8],
     input: &[u8],
-    address: VirtualAddress,
+    place: CodePlace,
     revision: Option<ArmRevision>,
     render_text: bool,
 ) -> Option<DecodedInstruction> {
+    let address = place.address;
     let first = u16::from_le_bytes(*input.first_chunk()?);
     match first & 0xf800 {
         0xe800 | 0xf800 => {
@@ -1576,7 +1572,9 @@ fn decode_legacy_thumb_link(
         ));
     };
     let (mnemonic, bias) = if mode == DecodeMode::Arm {
-        ("blx", 4 - (address.get() & 3) as i64)
+        let base = place.literal_base(true).unwrap_or_default();
+        let bias = base.wrapping_sub(address.get() as u32) as i32;
+        ("blx", bias.into())
     } else {
         ("bl", 4)
     };
@@ -1615,13 +1613,13 @@ fn legacy_thumb_link_suffix(halfword: u16, revision: Option<ArmRevision>) -> Opt
 fn arm_branch(
     decoded: &armv7::Instruction,
     bytes: &[u8],
-    address: VirtualAddress,
+    place: CodePlace,
 ) -> Option<Option<BranchTarget>> {
+    let address = place.address;
     let word = u32::from_le_bytes(bytes.try_into().ok()?);
     if decoded.opcode == armv7::Opcode::BX && word & 0x0fff_ffff == 0x012f_ff1f {
         return Some(
-            relative_arm32_target(address, 8, DecodeMode::Arm)
-                .filter(|_| address.get().is_multiple_of(4)),
+            relative_arm32_target(address, 8, DecodeMode::Arm).filter(|_| place.is_aligned(4)),
         );
     }
     if !matches!(
@@ -1652,8 +1650,9 @@ fn arm_branch(
 fn thumb_branch(
     decoded: &armv7::Instruction,
     bytes: &[u8],
-    address: VirtualAddress,
+    place: CodePlace,
 ) -> Option<Option<BranchTarget>> {
+    let address = place.address;
     if decoded.opcode == armv7::Opcode::BX && bytes.starts_with(&[0x78, 0x47]) {
         // The narrow BX PC uses PC+4 without silently aligning it down.
         // Special-data validation has already checked the address.
@@ -1668,7 +1667,7 @@ fn thumb_branch(
         // changing state (DDI 0100I A2.4.3 and A7.1.6).
         let target = u32::try_from(address.get())
             .ok()
-            .filter(|source| source.is_multiple_of(2))
+            .filter(|_| place.is_aligned(2))
             .map(|source| BranchTarget {
                 address: VirtualAddress::new(u64::from(source.wrapping_add(4).wrapping_mul(2))),
                 mode: DecodeMode::Thumb,
@@ -1729,9 +1728,9 @@ fn thumb_branch(
     let displacement = sign_extend(encoded, 25);
     if kind == 0xc000 {
         // Thumb BLX aligns the architectural PC before switching to ARM state.
-        let pc = u32::try_from(address.get())
-            .ok()
-            .map(|value| VirtualAddress::new(u64::from(value.wrapping_add(4) & !3)));
+        let pc = place
+            .literal_base(true)
+            .map(|pc| VirtualAddress::new(u64::from(pc)));
         Some(pc.and_then(|pc| relative_arm32_target(pc, displacement, DecodeMode::Arm)))
     } else {
         Some(relative_arm32_target(

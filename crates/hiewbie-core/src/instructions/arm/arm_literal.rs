@@ -2,7 +2,7 @@
 
 use yaxpeax_arm::armv7::{ConditionCode, Instruction, Opcode, Operand, Reg};
 
-use super::{AddressOperand, VirtualAddress, a32_split_offset, condition_from_bits};
+use super::{AddressOperand, CodePlace, VirtualAddress, a32_split_offset, condition_from_bits};
 
 pub(super) struct LiteralLoad {
     pub instruction: Instruction,
@@ -11,18 +11,17 @@ pub(super) struct LiteralLoad {
 }
 
 impl LiteralLoad {
-    pub(super) fn address_operand(&self, address: VirtualAddress) -> Option<AddressOperand> {
-        pc_relative_operand(address, self.instruction.thumb, self.offset)
+    pub(super) fn address_operand(&self, place: CodePlace) -> Option<AddressOperand> {
+        pc_relative_operand(place, self.instruction.thumb, self.offset)
     }
 }
 
 pub(super) fn pc_relative_operand(
-    address: VirtualAddress,
+    place: CodePlace,
     thumb: bool,
     offset: i16,
 ) -> Option<AddressOperand> {
-    let ip = u32::try_from(address.get()).ok()?;
-    let pc = ip.wrapping_add(if thumb { 4 } else { 8 }) & !3;
+    let pc = place.literal_base(thumb)?;
     let target = pc.wrapping_add_signed(i32::from(offset));
     Some(AddressOperand::Memory(VirtualAddress::new(u64::from(
         target,

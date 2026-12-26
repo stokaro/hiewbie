@@ -508,6 +508,7 @@ fn h19_mask_sequences_require_unique_address_and_file_backing_without_data() {
                 mappings,
                 data: InstructionSearchData::checked(data, false),
                 raw_base: None,
+                object: None,
                 step: InstructionSearchStep::Command,
             },
             Default::default(),

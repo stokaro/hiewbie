@@ -5,7 +5,7 @@ use std::fmt;
 
 use yaxpeax_arm::armv7::ConditionCode;
 
-use super::{AddressOperand, ArmRevision, VirtualAddress};
+use super::{AddressOperand, ArmRevision, CodePlace};
 
 mod extension;
 mod immediate;
@@ -76,13 +76,9 @@ impl NeonInstruction {
         }
     }
 
-    pub(super) fn address_operand(
-        &self,
-        address: VirtualAddress,
-        thumb: bool,
-    ) -> Option<AddressOperand> {
+    pub(super) fn address_operand(&self, place: CodePlace, thumb: bool) -> Option<AddressOperand> {
         match self {
-            Self::Scalar(operation) => operation.address_operand(address, thumb),
+            Self::Scalar(operation) => operation.address_operand(place, thumb),
             _ => None,
         }
     }

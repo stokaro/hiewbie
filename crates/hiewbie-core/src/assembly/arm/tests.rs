@@ -6,7 +6,7 @@ fn site(thumb: bool, revision: Option<ArmRevision>) -> ArmSite {
     ArmSite {
         thumb,
         endian: Endian::Little,
-        address: VirtualAddress::new(ADDRESS),
+        place: VirtualAddress::new(ADDRESS).into(),
         revision,
         it: thumb.then(ThumbItState::default),
     }
@@ -32,7 +32,7 @@ fn decoded(bytes: &[u8], site: ArmSite) -> Option<String> {
         let mut state = site.it;
         decode_thumb_with_it(
             bytes,
-            site.address,
+            site.place,
             site.endian,
             site.revision,
             None,
@@ -41,7 +41,7 @@ fn decoded(bytes: &[u8], site: ArmSite) -> Option<String> {
     } else {
         decode_in_profile(
             bytes,
-            site.address,
+            site.place,
             InstructionProfile {
                 mode: DecodeMode::Arm,
                 hiew_x86: false,
@@ -520,7 +520,7 @@ fn errors_describe_the_closest_encoding() {
         }
     }
     let site = ArmSite {
-        address: VirtualAddress::new(1 << 32),
+        place: VirtualAddress::new(1 << 32).into(),
         ..site(true, None)
     };
     let error = encode("nop", site, |_: &str| None).unwrap_err();
@@ -580,7 +580,7 @@ fn every_instruction_with_a_pc_offset_takes_its_address() {
         ("stc2l p5,c1,", true, false),
     ] {
         for (is_thumb, valid, pc) in [(false, arm, 8), (true, thumb, 4)] {
-            let start = site(is_thumb, None).address.get();
+            let start = site(is_thumb, None).place.address.get();
             for (offset, sign) in [(0x14, ""), (-0x10, "-")] {
                 let address = (start + pc).strict_add_signed(offset);
                 let magnitude = offset.unsigned_abs();

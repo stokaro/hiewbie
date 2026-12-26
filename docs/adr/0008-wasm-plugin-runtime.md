@@ -300,7 +300,7 @@ section 512 512 5368713216 768 .text
 | `format`, `machine` | As the editor shows them |
 | `base`, `entry` | Virtual addresses. An RVA is a virtual address minus `base` |
 | `region` | File offset, length in the file, virtual address, size in memory, `rwx` rights, name. These are the ranges that the loader maps, so they translate between offsets and addresses |
-| `section` | File offset, length in the file, virtual address or `-`, size in memory, name. These are the entries of the section table of a PE, ELF or Mach-O file |
+| `section` | File offset, length in the file, virtual address or `-`, size in memory, name. These are the entries of the section table of a PE, ELF, COFF object or Mach-O file |
 
 Numbers are decimal and all offsets are offsets in the whole file, also in a member
 of a universal Mach-O file. A line is left out when the editor does not know its value,

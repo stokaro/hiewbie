@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::formats::{Endian, VirtualAddress};
-use crate::instructions::{ArmRevision, DecodeMode};
+use crate::instructions::{ArmRevision, CodePlace, DecodeMode};
 
 mod aarch64;
 mod arm;
@@ -208,10 +208,10 @@ impl SelectedInstructionEncoding {
         })
     }
 
-    pub(crate) fn matches(&self, address: VirtualAddress, actual: &[u8]) -> bool {
+    pub(crate) fn matches(&self, place: CodePlace, actual: &[u8]) -> bool {
         match &self.matching {
             EncodingMatch::Exact => actual == self.bytes,
-            EncodingMatch::X86Branch(branch) => branch.matches(address, &self.bytes, actual),
+            EncodingMatch::X86Branch(branch) => branch.matches(place.address, &self.bytes, actual),
             EncodingMatch::X86Comparison(mask) => self
                 .bytes
                 .split_last()
@@ -220,7 +220,7 @@ impl SelectedInstructionEncoding {
                     expected_opcode == actual_opcode && expected & mask == actual & mask
                 }),
             EncodingMatch::Relative(instruction) => instruction
-                .encodings_at(address)
+                .encodings_at(place)
                 .is_ok_and(|encodings| encodings.iter().any(|expected| actual == expected)),
         }
     }
@@ -232,9 +232,11 @@ impl CompiledInstruction {
         mode: DecodeMode,
         endian: Endian,
         revision: Option<ArmRevision>,
-        address: VirtualAddress,
+        place: impl Into<CodePlace>,
         mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
     ) -> Result<(Self, Vec<Vec<u8>>), AssemblyError> {
+        let place = place.into();
+        let address = place.address;
         if source.len() > MAX_SOURCE_BYTES {
             return Err(AssemblyError::SourceLimit);
         }
@@ -242,7 +244,7 @@ impl CompiledInstruction {
             let site = ArmSite {
                 thumb: mode == DecodeMode::Thumb,
                 endian,
-                address,
+                place,
                 revision,
                 it: None,
             };
@@ -280,15 +282,17 @@ impl CompiledInstruction {
             mode,
             source: compiled,
         };
-        let encodings = compiled.encodings_at(address)?;
+        let encodings = compiled.encodings_at(place)?;
         Ok((compiled, encodings))
     }
 
     pub(crate) fn select_encoding(
         self,
-        address: VirtualAddress,
+        place: impl Into<CodePlace>,
         bytes: Vec<u8>,
     ) -> Result<SelectedInstructionEncoding, AssemblyError> {
+        let place = place.into();
+        let address = place.address;
         let binding = match &self.source {
             CompiledSource::X86(source) => {
                 if let Some(mask) = source.comparison_predicate_mask {
@@ -301,7 +305,7 @@ impl CompiledInstruction {
             CompiledSource::Aarch64 { .. } | CompiledSource::Arm(_) => {
                 let probe = address.get().checked_add(0x1000).map(VirtualAddress::new);
                 if probe.is_none_or(|probe| {
-                    self.encodings_at(probe)
+                    self.encodings_at(place.at(probe))
                         .ok()
                         .is_none_or(|encodings| !encodings.contains(&bytes))
                 }) {
@@ -317,14 +321,15 @@ impl CompiledInstruction {
         })
     }
 
-    fn encodings_at(&self, address: VirtualAddress) -> Result<Vec<Vec<u8>>, AssemblyError> {
+    fn encodings_at(&self, place: CodePlace) -> Result<Vec<Vec<u8>>, AssemblyError> {
+        let address = place.address;
         match &self.source {
             CompiledSource::X86(source) => x86::encode(source, self.mode, address),
             CompiledSource::Aarch64 { text, symbols } => {
                 aarch64::encode(text, address, |name: &str| symbols.get(name).copied())
                     .map(|word| vec![word.to_le_bytes().to_vec()])
             }
-            CompiledSource::Arm(pattern) => pattern.encodings_at(address),
+            CompiledSource::Arm(pattern) => pattern.encodings_at(place),
         }
     }
 }
@@ -373,7 +378,7 @@ pub(crate) fn assemble_with(
         let site = ArmSite {
             thumb: mode == DecodeMode::Thumb,
             endian,
-            address,
+            place: address.into(),
             revision: None,
             it: None,
         };
@@ -433,7 +438,7 @@ pub(crate) fn assemble_arm(
     if source.len() > MAX_SOURCE_BYTES {
         return Err(AssemblyError::SourceLimit);
     }
-    let address = site.address;
+    let address = site.place.address;
     arm::encode(source, site, AtInstruction { address, outer })
 }
 

@@ -1,13 +1,14 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use crate::analysis::Analysis;
+use crate::analysis::{Analysis, Interpretation, ObjectLink};
 use crate::assembly::{SelectedInstructionEncoding, X86BranchTemplate};
 use crate::document::DocumentRevision;
 use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::{
-    ArmRevision, CpuProfile, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, ThumbItState, decode_in_profile, decode_thumb_with_it,
+    ArmRevision, CodePlace, CpuProfile, DecodeMode, DecodeStatus, DecodedInstruction,
+    InstructionProfile, MAX_INSTRUCTION_BYTES, ThumbItState, decode_in_profile,
+    decode_thumb_with_it,
 };
 use crate::wildcard::CharacterMask;
 use crate::{ByteSource, Document, Error, FileOffset, MAX_READ_BYTES};
@@ -280,6 +281,8 @@ pub(crate) struct InstructionPatternPlan<T = SelectedInstructionEncoding> {
     pub mappings: Vec<InstructionSearchMapping>,
     pub data: InstructionSearchData,
     pub raw_base: Option<VirtualAddress>,
+    /// How to read an object file, whose relocations change the branches.
+    pub object: Option<Interpretation>,
     pub step: InstructionSearchStep,
 }
 
@@ -512,6 +515,7 @@ struct InstructionPattern {
     spans: Arc<[InstructionSearchSpan]>,
     data: InstructionSearchData,
     raw_base: Option<VirtualAddress>,
+    object: Option<Interpretation>,
     step: InstructionSearchStep,
     width: usize,
 }
@@ -631,6 +635,7 @@ impl SearchRequest {
                 spans: checked_instruction_spans(&plan.mappings).into(),
                 data: plan.data,
                 raw_base: plan.raw_base,
+                object: plan.object,
                 step: plan.step,
                 width,
             })),
@@ -941,6 +946,8 @@ impl SearchMatcher {
 struct InstructionMatcher {
     pattern: InstructionPattern,
     standalone_elf: Option<Box<Analysis>>,
+    /// The relocations of an object file for the rows that a mask sees.
+    object: Option<Box<Analysis>>,
     exclude_start: bool,
     position: Option<InstructionPosition>,
     hit_len: u64,
@@ -976,6 +983,7 @@ impl Default for InstructionBuffer {
 
 struct InstructionRead<'a, S: ByteSource> {
     document: &'a mut Document<S>,
+    object: Option<&'a mut Analysis>,
     buffer: &'a mut InstructionBuffer,
     remaining: usize,
 }
@@ -1042,15 +1050,15 @@ fn ends_thumb_instruction(
     window: &[u8],
     before: usize,
     bounded: bool,
-    address: VirtualAddress,
+    place: CodePlace,
     endian: Endian,
     revision: Option<ArmRevision>,
 ) -> bool {
     starts_thumb_instruction(&window[..before], bounded, endian) == Some(false)
-        && address.get().checked_sub(2).is_some_and(|start| {
+        && place.address.get().checked_sub(2).is_some_and(|start| {
             let decoded = decode_thumb_with_it(
                 &window[before - 2..],
-                VirtualAddress::new(start),
+                place.at(VirtualAddress::new(start)),
                 endian,
                 revision,
                 None,
@@ -1061,11 +1069,11 @@ fn ends_thumb_instruction(
 }
 
 /// The IT state after `behind`, whose last byte precedes a Thumb instruction
-/// at `address`.
+/// at `place`.
 fn it_state_after(
     behind: &[u8],
     bounded: bool,
-    address: VirtualAddress,
+    place: CodePlace,
     endian: Endian,
     revision: Option<ArmRevision>,
 ) -> Option<ThumbItState> {
@@ -1082,11 +1090,12 @@ fn it_state_after(
         let mut at = start;
         while at < behind.len() {
             let mut next = Some(state);
-            let base = address.get().checked_sub((behind.len() - at) as u64)?;
+            let base = place.address.get();
+            let base = base.checked_sub((behind.len() - at) as u64)?;
             let bytes = &behind[at..];
             let decoded = decode_thumb_with_it(
                 bytes,
-                VirtualAddress::new(base),
+                place.at(VirtualAddress::new(base)),
                 endian,
                 revision,
                 None,
@@ -1128,14 +1137,18 @@ impl InstructionPattern {
     /// How far `address`, the one of the byte at `offset`, is from the start
     /// of an aligned instruction.
     fn misalignment(&self, offset: u64, address: VirtualAddress) -> u64 {
-        let origin = match self.raw_base {
+        address.get().wrapping_sub(self.origin(offset)) % self.profile.mode.alignment() as u64
+    }
+
+    /// The address from which the alignment of the code at `offset` counts.
+    fn origin(&self, offset: u64) -> u64 {
+        match self.raw_base {
             Some(_) => 0,
             None => self
                 .span_index(offset)
                 .checked_sub(1)
                 .map_or(0, |index| self.spans[index].origin),
-        };
-        address.get().wrapping_sub(origin) % self.profile.mode.alignment() as u64
+        }
     }
 
     /// Return the prefix with a unique, consecutive mapping in both address
@@ -1158,8 +1171,8 @@ impl InstructionPattern {
         limit
     }
 
-    fn decode_row(&self, bytes: &[u8], address: VirtualAddress) -> Option<DecodedInstruction> {
-        let mut instruction = decode_in_profile(bytes, address, self.profile, self.endian)?;
+    fn decode_row(&self, bytes: &[u8], place: CodePlace) -> Option<DecodedInstruction> {
+        let mut instruction = decode_in_profile(bytes, place, self.profile, self.endian)?;
         if matches!(self.parts, InstructionParts::Masks(..))
             && self.profile.mode.is_x86()
             && self.endian == Endian::Little
@@ -1196,6 +1209,7 @@ impl InstructionPattern {
         if offset >= end || (offset != candidate && self.address_at(offset) != Some(address)) {
             return Ok(PartMatch::Miss);
         }
+        let place = CodePlace::new(address, self.origin(offset));
         // Never decode through a scope edge, data region, gap, or alias. A
         // mask can consume fewer bytes than the available instruction window.
         let width = match &self.parts {
@@ -1226,7 +1240,7 @@ impl InstructionPattern {
             && self.profile.mode == DecodeMode::Thumb
             && self.step == InstructionSearchStep::Command;
         let (before, bounded) = if halves || thumb && known.is_none() {
-            self.look_behind(offset, address)
+            self.look_behind(offset, place)
         } else {
             (0, true)
         };
@@ -1235,28 +1249,28 @@ impl InstructionPattern {
         };
         let (behind, actual) = window.split_at(before);
         if let InstructionParts::Encoded(parts) = &self.parts
-            && !parts[part].matches(address, actual)
+            && !parts[part].matches(place, actual)
         {
             return Ok(PartMatch::Miss);
         }
         let (endian, revision) = (self.endian, self.profile.arm_revision);
-        if halves && ends_thumb_instruction(window, before, bounded, address, endian, revision) {
+        if halves && ends_thumb_instruction(window, before, bounded, place, endian, revision) {
             return Ok(PartMatch::Miss);
         }
         let decoded = if thumb {
             let known = known.unwrap_or_else(|| {
-                it_state_after(behind, bounded, address, endian, revision).unwrap_or_default()
+                it_state_after(behind, bounded, place, endian, revision).unwrap_or_default()
             });
             let mut state = Some(known);
-            let decoded = decode_thumb_with_it(actual, address, endian, revision, None, &mut state);
+            let decoded = decode_thumb_with_it(actual, place, endian, revision, None, &mut state);
             if let InstructionParts::Masks(_, mask) = &mut self.parts {
                 mask.it = state.map(|state| (offset + decoded.length as u64, state));
             }
             Some(decoded)
         } else {
-            self.decode_row(actual, address)
+            self.decode_row(actual, place)
         };
-        let Some(decoded) = decoded else {
+        let Some(mut decoded) = decoded else {
             return Ok(PartMatch::Miss);
         };
         if decoded.status != DecodeStatus::Decoded || !(1..=width).contains(&decoded.length) {
@@ -1268,7 +1282,19 @@ impl InstructionPattern {
                 if part == 0 {
                     state.first_len = decoded.length;
                 }
-                let mut text = decoded.mask_text(self.profile.mode, self.raw_base.is_none());
+                let mut link = None;
+                let mut mapped = self.raw_base.is_none();
+                if let Some(analysis) = reader.object.as_deref_mut() {
+                    let at = (FileOffset::new(offset), address);
+                    link = analysis.link_row(reader.document, &mut decoded, at)?;
+                    mapped &= !matches!(link, Some(ObjectLink::Unknown));
+                    mapped &= !analysis.shows_object_file();
+                }
+                let external = match &link {
+                    Some(ObjectLink::External(name)) => Some(name.as_str()),
+                    _ => None,
+                };
+                let mut text = decoded.mask_text(self.profile.mode, mapped, external);
                 if self.profile.mode.is_x86()
                     && decoded.direct_branch.is_some()
                     && decoded.x86_branch16.is_none()
@@ -1278,6 +1304,7 @@ impl InstructionPattern {
                         &decoded,
                         self.raw_base,
                         reader.document.len(),
+                        link.as_ref(),
                     );
                 }
                 parts[part].matches(&text)
@@ -1301,10 +1328,11 @@ impl InstructionPattern {
 
     /// The bytes of Thumb code directly before `offset`, up to a limit, and
     /// whether the code starts there.
-    fn look_behind(&self, offset: u64, address: VirtualAddress) -> (usize, bool) {
-        if !address.get().is_multiple_of(2) {
+    fn look_behind(&self, offset: u64, place: CodePlace) -> (usize, bool) {
+        if !place.is_aligned(2) {
             return (0, true);
         }
+        let address = place.address;
         let mut before = 0;
         while before < IT_LOOK_BEHIND {
             let next = before + 2;
@@ -1360,7 +1388,7 @@ impl InstructionPattern {
             return Ok(None);
         };
         let length = self
-            .decode_row(bytes, address)
+            .decode_row(bytes, CodePlace::new(address, self.origin(offset)))
             .map_or(self.profile.mode.alignment(), |instruction| {
                 instruction.length
             })
@@ -1442,8 +1470,18 @@ impl InstructionMatcher {
             InstructionPosition { candidate, phase }
         });
         let budget = budget.min(MAX_READ_BYTES);
+        if let Some(interpretation) = pattern.object
+            && matches!(pattern.parts, InstructionParts::Masks(..))
+            && self.object.is_none()
+        {
+            let mut analysis = Box::<Analysis>::default();
+            analysis.interpretation = interpretation;
+            analysis.refresh(document);
+            self.object = Some(analysis);
+        }
         let mut reader = InstructionRead {
             document,
+            object: self.object.as_deref_mut(),
             buffer: &mut self.buffer,
             remaining: budget,
         };
@@ -1566,6 +1604,7 @@ impl Search {
                 SearchMatcher::Instructions(Box::new(InstructionMatcher {
                     pattern: InstructionPattern::clone(pattern),
                     standalone_elf: None,
+                    object: None,
                     exclude_start: false,
                     position: None,
                     hit_len: 0,

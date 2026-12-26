@@ -2441,6 +2441,8 @@ submitting the draft.
   trailing separator. `ret?` alone does not. A branch mask can include
   its target indicator. Keys already visible in Decode are reused and new
   destinations receive the next available keys as the scan progresses.
+  In an object file a branch matches by the target, name or mark that its row
+  shows, as in `call *print*` or `call* --X`.
 - A mask replaces the outer draft for this search. Ctrl+Enter forces
   assembly, including for a scale such as `mov eax,[eax+ecx*2]`. Ctrl+J
   delivers the same command in terminals that send LF. In Hex, Enter
@@ -3050,7 +3052,9 @@ PE header window with the rows of the COFF header. F6 ObjTbl lists the sections,
 and Enter goes to the bytes of a section. `.bss` has none. F7 lists the symbols
 that other files define, and F8 all symbols. F5 is gray, because an object has no
 entry point. Alt+F4 lists the header fields, and Alt+F9 toggles UTC. The first
-4,095 sections are listed, and a branch in a later one shows `X`.
+4,095 sections are listed, and a branch in a later one shows `X`. Branches in the
+i386 objects of DJGPP, which NASM writes with `-f coff`, are read by the rules of
+that compiler: their bytes already include the place of the target.
 
 An object file has no signature. A file whose tables do not agree with its
 header stays raw. Members of `.lib` files are not listed.
@@ -4151,10 +4155,17 @@ This is the same for each architecture, x86 and ARM included
   `jmp printf+8`, and has no key. Alt+F11 shows the address from the bytes with
   `X` instead.
 - An unknown type of relocation, a damaged table, or a destination outside the
-  file or the section shows `X`.
+  file or the section shows `X`. So does a call of MIPS16 or microMIPS code,
+  because the next instruction set has another decoder.
 
-F6 and `--disassemble` use the same destinations. HIEW 8.63 ignores the
-relocations and marks each branch of an ELF object file with `X`.
+F6, instruction masks and `--disassemble` use the same destinations. HIEW 8.63
+ignores the relocations. It marks each branch of an ELF object file with `X`. In
+a Mach-O object file it follows the bytes, so a call of another file leads to the
+next instruction.
+
+A literal of ARM or Thumb code, as in `ldr r0,[00000010]`, counts from the
+aligned start of its section, also when the section starts at an odd offset in
+the file.
 
 A size prefix does not hide the name of a branch: `66 E8` is `call` and `66 EB`
 is `jmps`. In 32-bit code prefix 66 cuts the destination to 16 bits. It has
@@ -4581,6 +4592,11 @@ asks for at most 256 instructions, so Esc works with a slow plugin too. If the
 plugin stops, the search ends with the reason, and the list keeps the hits
 found before. Alt+F9 decodes at every byte; without it the search starts at
 the scope and mapped bounds and follows the alignment that the plugin declares.
+
+In an ELF or COFF object file the search has a file offset as its target. It
+goes through the code sections and finds branches only, because a pointer or a
+memory operand gets its address from the linker. The list names the target
+`file offset`, and JSON output uses the domain `object_file`.
 
 While an extension's address map applies, the search goes through its ranges
 with their addresses. Bytes that the map does not have, and banks that are not

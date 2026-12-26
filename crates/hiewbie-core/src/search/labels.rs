@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::analysis::{LabelKey, label_number};
+use crate::analysis::{LabelKey, ObjectLink, label_number};
 use crate::formats::VirtualAddress;
 use crate::instructions::{BranchTarget, DecodeMode, DecodedInstruction};
 use crate::{CodeRow, JumpTable};
@@ -68,10 +68,20 @@ impl MaskLabels {
         instruction: &DecodedInstruction,
         raw_base: Option<VirtualAddress>,
         document_len: u64,
+        link: Option<&ObjectLink>,
     ) {
         let Some(target) = instruction.direct_branch else {
             return;
         };
+        match link {
+            // The row has the name alone.
+            Some(ObjectLink::External(_)) => return,
+            Some(ObjectLink::Unknown) => {
+                text.push_str(" --X");
+                return;
+            }
+            Some(ObjectLink::Target(_)) | None => {}
+        }
         if let Some(base) = raw_base
             && target
                 .address

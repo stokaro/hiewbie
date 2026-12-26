@@ -2,11 +2,11 @@
 
 use yaxpeax_arm::armv7::{Instruction, Opcode, Operand, Reg};
 
-use super::{ArmRevision, DecodeStatus, VirtualAddress};
+use super::{ArmRevision, CodePlace, DecodeStatus};
 
 pub(super) fn special_data_problem(
     bytes: &[u8],
-    address: VirtualAddress,
+    place: CodePlace,
     revision: Option<ArmRevision>,
 ) -> Option<(DecodeStatus, &'static str)> {
     let &[low, opcode @ 0x44..=0x47, ..] = bytes else {
@@ -31,7 +31,7 @@ pub(super) fn special_data_problem(
         }
         0x47 if low & 7 != 0 => Some((status, "invalid Thumb BX or BLX fixed bits")),
         0x47 if low == 0xf8 => Some((status, "invalid Thumb BLX PC operand")),
-        0x47 if low == 0x78 && !address.get().is_multiple_of(4) => Some((
+        0x47 if low == 0x78 && !place.is_aligned(4) => Some((
             status,
             "Thumb BX PC requires a word-aligned instruction address",
         )),

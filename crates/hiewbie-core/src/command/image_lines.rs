@@ -131,7 +131,12 @@ fn sections(image: &Executable) -> impl Iterator<Item = Section<'_>> {
             .rva_to_va(section.rva)
             .ok()
             .map(|address| address.get()),
-        memory_size: section.virtual_size,
+        // No linker has given a section of an object file its virtual size.
+        memory_size: if object {
+            section.raw_size
+        } else {
+            section.virtual_size
+        },
     });
     let elf = image
         .elf_sections()

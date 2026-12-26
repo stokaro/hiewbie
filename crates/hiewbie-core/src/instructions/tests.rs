@@ -23,7 +23,7 @@ fn scan_references(
         profile,
         operands,
         (bytewise, &mut crate::references::PointerProbeBudget::new()),
-        |_, _, branch| Ok(matches!(branch, X86Branch::Direct(address) if address == target)),
+        |_, _, branch| Ok(matches!(branch, X86Branch::Direct(address, _) if address == target)),
     )
     .unwrap()
 }
@@ -1618,7 +1618,7 @@ fn hiew_opcode_sweep_keeps_the_observed_boundaries_and_names() {
             .iter()
             .map(|byte| format!("{byte:02X}"))
             .collect();
-        let text = decoded.mask_text(mode, false);
+        let text = decoded.mask_text(mode, false, None);
         let text = text.split(" ; -^").next().unwrap_or_default();
         rows += 1;
         let same = span == *shown && text == *expected;
@@ -1658,7 +1658,7 @@ fn sixty_four_bit_rows_that_differ_from_hiew_have_these_texts() {
         let row =
             decode_in_profile(&padded, VirtualAddress::new(0), profile, Endian::Little).unwrap();
         assert_eq!(row.bytes(), &bytes[..length], "{text}");
-        let shown = row.mask_text(DecodeMode::X86_64, false);
+        let shown = row.mask_text(DecodeMode::X86_64, false, None);
         let shown = shown.split(" ;").next().unwrap();
         if let Some(target) = row.direct_branch {
             assert_eq!(target.address.get(), 0x3322_11c1 + length as u64, "{shown}");

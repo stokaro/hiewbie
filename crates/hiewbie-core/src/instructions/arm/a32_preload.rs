@@ -2,7 +2,9 @@
 
 use std::fmt::Write;
 
-use super::{AddressOperand, ArmRevision, DecodeStatus, VirtualAddress, armv6_media::REGISTERS};
+use super::{
+    AddressOperand, ArmRevision, CodePlace, DecodeStatus, VirtualAddress, armv6_media::REGISTERS,
+};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Kind {
@@ -109,17 +111,15 @@ impl Preload {
         text
     }
 
-    pub(super) fn operand(&self, address: VirtualAddress) -> Option<AddressOperand> {
-        let ip = u32::try_from(address.get()).ok()?;
-        if !ip.is_multiple_of(4)
+    pub(super) fn operand(&self, place: CodePlace) -> Option<AddressOperand> {
+        if !place.is_aligned(4)
             || self.register
             || self.base() != 15
             || !matches!(self.kind, Kind::Data | Kind::Instruction)
         {
             return None;
         }
-        // For an aligned A32 instruction, Align(PC, 4) is the wrapped IP plus 8.
-        let pc = ip.wrapping_add(8);
+        let pc = place.literal_base(false)?;
         let offset = self.word & 0xfff;
         let target = if self.subtracts() {
             pc.wrapping_sub(offset)
