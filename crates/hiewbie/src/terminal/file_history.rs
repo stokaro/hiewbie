@@ -166,6 +166,28 @@ pub(super) struct FileChoices {
     pub(super) other_visit: bool,
 }
 
+/// The view in which a file opens. A visited file returns to its position in the
+/// first two.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum View {
+    /// The whole state of the last visit, for example its bookmarks and search.
+    Visit,
+    /// The file as it is on disk. An argument takes the options of the command
+    /// line under the rules of [`FileSession::requires_argument_startup`].
+    Reread,
+    /// The mode, position and decoder of the command line.
+    Options,
+}
+
+impl View {
+    fn of(argument: Option<usize>) -> Self {
+        match argument {
+            Some(_) => Self::Reread,
+            None => Self::Visit,
+        }
+    }
+}
+
 pub(super) struct FileSession {
     layout: crate::settings::Layout,
     spill: Option<SpillStorage>,
@@ -178,6 +200,7 @@ pub(super) struct FileSession {
     read_only: bool,
     full_paths: bool,
     keep_state: bool,
+    reuse_options: bool,
     archives: crate::settings::Archives,
     /// An archive member that [`Self::read_member`] read for the next open.
     member: Option<(PathBuf, Result<FileSource, String>)>,
@@ -304,6 +327,7 @@ impl FileSession {
             read_only,
             full_paths: true,
             keep_state: false,
+            reuse_options: false,
             archives: crate::settings::Archives::default(),
             member: None,
         }
@@ -323,6 +347,16 @@ impl FileSession {
     /// keeps the place it recorded for each file.
     pub(super) fn set_keep_state(&mut self, keep: bool) {
         self.keep_state = keep;
+    }
+
+    /// Files Alt+F9: a file opened from Files starts as the command line says.
+    pub(super) fn set_reuse_options(&mut self, reuse: bool) {
+        self.reuse_options = reuse && self.has_options();
+    }
+
+    /// Whether the command line has options that Alt+F9 can reuse.
+    pub(super) fn has_options(&self) -> bool {
+        self.startup.has_options()
     }
 
     fn carry_state(&mut self, ui: &mut Ui<FileSource>, kept: Option<Position>, from: &Path) {
@@ -468,7 +502,12 @@ impl FileSession {
     ) -> Result<(), String> {
         let from = active_path(ui).to_path_buf();
         let kept = self.keep_state.then(|| Position::carried(ui));
-        self.switch(ui, source, true, None, false)?;
+        let view = if self.reuse_options {
+            View::Options
+        } else {
+            View::Reread
+        };
+        self.switch(ui, source, true, None, view)?;
         self.carry_state(ui, kept, &from);
         Ok(())
     }
@@ -493,7 +532,7 @@ impl FileSession {
         };
         let result = reopened
             .map_err(|error| format!("Refresh failed. {error}"))
-            .and_then(|next| self.switch(ui, next, false, None, false));
+            .and_then(|next| self.switch(ui, next, false, None, View::Reread));
         if let Err(error) = result {
             ui.notice(error);
             return;
@@ -612,7 +651,7 @@ impl FileSession {
                 }
             })?,
         };
-        self.switch(ui, source, promote, argument, argument.is_none())
+        self.switch(ui, source, promote, argument, View::of(argument))
             .map_err(OpenError::Other)
     }
 
@@ -650,7 +689,7 @@ impl FileSession {
         source: FileSource,
         promote: bool,
         argument: Option<usize>,
-        restore_visit: bool,
+        view: View,
     ) -> Result<(), String> {
         if let Some(refusal) = switch_refusal(ui) {
             return Err(refusal.into());
@@ -659,7 +698,8 @@ impl FileSession {
         let is_device = source.device_capabilities().is_some();
         let previous = self.visit_index(&path).filter(|_| !is_device);
         let startup_applied = previous.is_some_and(|index| self.recent[index].startup_applied);
-        let apply_startup = self.requires_argument_startup(previous, argument);
+        let apply_startup =
+            view == View::Options || self.requires_argument_startup(previous, argument);
         let mut next = ui_for_picked_file(source, self.read_only);
         if let Some(storage) = &self.spill {
             storage
@@ -793,7 +833,7 @@ impl FileSession {
                 visit.position.restore(&mut next);
             }
             if let Some(saved) = visit.resume.take()
-                && restore_visit
+                && view == View::Visit
                 && switched_path
                 && saved.source.check(next.editor.document().source()).is_ok()
             {
@@ -1040,7 +1080,7 @@ impl FileSession {
         }
         let opened = reserved
             .restore()
-            .and_then(|source| self.switch(ui, source, true, argument, argument.is_none()));
+            .and_then(|source| self.switch(ui, source, true, argument, View::of(argument)));
         match opened {
             Ok(()) => {
                 ui.notice(RESTORED_NOTICE);

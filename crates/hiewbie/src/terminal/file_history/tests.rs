@@ -2188,6 +2188,130 @@ fn fk_30_sta_keeps_mode_and_offset_for_files_and_arguments_but_not_history() {
     }
 }
 
+/// What `apply_profile` makes of a command line, as the program calls it.
+fn start_options(options: FileStartup) -> FileStartup {
+    let mut startup = options;
+    startup.apply_profile(&crate::settings::Profile::default());
+    startup
+}
+
+/// FK-60: Files Alt+F9 opens each file as the command line says, also one that
+/// is not an argument and one that has a saved view.
+#[test]
+fn files_reuse_the_start_options_only_while_the_switch_is_on() {
+    use crate::startup::InitialPosition;
+
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", &[1; 1024]);
+    let second = fixture(root.path(), "second.bin", &[2; 1024]);
+    let outside = fixture(root.path(), "outside.bin", &[3; 1024]);
+    let short = fixture(root.path(), "short.bin", &[4; 16]);
+    let late = fixture(root.path(), "late.bin", &[5; 1024]);
+    let view = |ui: &Ui<FileSource>| (ui.editor.mode(), ui.editor.cursor().get());
+    for legacy_open in [false, true] {
+        let mut ui = open(&first, true);
+        let mut files = FileSession::new(
+            &ui,
+            Some(&first),
+            // The first argument stands twice on the command line.
+            vec![second.clone(), first.clone()],
+            true,
+            start_options(FileStartup {
+                mode: Some(ViewMode::Hex),
+                position: InitialPosition::Offset("80".into()),
+                legacy_open,
+                ..FileStartup::default()
+            }),
+        );
+        assert!(files.has_options());
+        let pick = |files: &mut FileSession, ui: &mut Ui<FileSource>, path: &Path| {
+            files.open_source(ui, FileSource::open(path).unwrap())
+        };
+        // Off: a file from the list starts in Text, as before.
+        pick(&mut files, &mut ui, &outside).unwrap();
+        assert_eq!(view(&ui), (ViewMode::Text, 0), "{legacy_open}");
+
+        files.set_reuse_options(true);
+        pick(&mut files, &mut ui, &second).unwrap();
+        assert_eq!(view(&ui), (ViewMode::Hex, 0x80), "{legacy_open}");
+        // The switch counts for each opening, not only for the first one.
+        ui.dispatch(Command::SetMode(ViewMode::Code));
+        ui.dispatch(Command::Goto(FileOffset::new(0x200)));
+        pick(&mut files, &mut ui, &outside).unwrap();
+        assert_eq!(view(&ui), (ViewMode::Hex, 0x80), "{legacy_open}");
+        // History keeps the place of each file.
+        files.select_path(&mut ui, &second, true, None).unwrap();
+        assert_eq!(view(&ui), (ViewMode::Code, 0x200), "{legacy_open}");
+        assert_eq!(files.argument_index, Some(1), "{legacy_open}");
+        pick(&mut files, &mut ui, &second).unwrap();
+        assert_eq!(view(&ui), (ViewMode::Hex, 0x80), "{legacy_open}");
+
+        // An offset past the end of a file leaves the open file as it is.
+        ui.dispatch(Command::Goto(FileOffset::new(0x123)));
+        let refused = pick(&mut files, &mut ui, &short).unwrap_err();
+        assert!(refused.contains("invalid --offset"), "{refused}");
+        assert_eq!(active_path(&ui), second);
+        assert_eq!(view(&ui), (ViewMode::Hex, 0x123), "{legacy_open}");
+        assert_eq!(files.argument_index, Some(1), "{legacy_open}");
+
+        // Ctrl+F9 has the last word on the mode and the offset.
+        files.set_keep_state(true);
+        pick(&mut files, &mut ui, &first).unwrap();
+        assert_eq!(view(&ui), (ViewMode::Hex, 0x123), "{legacy_open}");
+        files.set_keep_state(false);
+
+        // Off again: a known file returns to its place, a new one starts in Text.
+        files.set_reuse_options(false);
+        pick(&mut files, &mut ui, &second).unwrap();
+        assert_eq!(view(&ui), (ViewMode::Hex, 0x123), "{legacy_open}");
+        pick(&mut files, &mut ui, &late).unwrap();
+        assert_eq!(view(&ui), (ViewMode::Text, 0), "{legacy_open}");
+    }
+}
+
+/// FK-60: the switch does not discard an edit, and a profile is no option of
+/// the command line.
+#[test]
+fn reused_start_options_keep_an_edit_and_need_an_option() {
+    let root = tempfile::tempdir().unwrap();
+    let first = fixture(root.path(), "first.bin", &[1; 64]);
+    let second = fixture(root.path(), "second.bin", &[2; 64]);
+    let mut ui = open(&first, false);
+    let session = |ui: &Ui<FileSource>, options: FileStartup| {
+        FileSession::new(ui, Some(&first), Vec::new(), false, start_options(options))
+    };
+    let mut plain = session(&ui, FileStartup::default());
+    assert!(!plain.has_options());
+    plain.set_reuse_options(true);
+    plain
+        .open_source(&mut ui, FileSource::open(&second).unwrap())
+        .unwrap();
+    assert_eq!(ui.editor.mode(), ViewMode::Text);
+
+    let mut ui = open(&first, false);
+    let mut files = session(
+        &ui,
+        FileStartup {
+            mode: Some(ViewMode::Code),
+            ..FileStartup::default()
+        },
+    );
+    files.set_reuse_options(true);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::BeginEdit);
+    for digit in ['F', 'F'] {
+        ui.key(KeyEvent::new(KeyCode::Char(digit), KeyModifiers::NONE));
+    }
+    let refused = files
+        .open_source(&mut ui, FileSource::open(&second).unwrap())
+        .unwrap_err();
+    assert!(!refused.is_empty());
+    assert_eq!(active_path(&ui), first);
+    assert!(ui.editor.is_editing());
+    assert!(ui.editor.document().is_dirty());
+    assert_eq!(fs::read(&first).unwrap(), [1; 64]);
+}
+
 #[test]
 fn file_choices_follow_the_command_line_and_the_visits() {
     let root = tempfile::tempdir().unwrap();

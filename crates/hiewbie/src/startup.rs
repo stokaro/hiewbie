@@ -54,6 +54,11 @@ impl InitialPosition {
 }
 
 impl FileStartup {
+    /// Whether the command line says how to open a file. A profile alone does not.
+    pub(crate) fn has_options(&self) -> bool {
+        self != &Self::default() && !self.repeat_defaults
+    }
+
     /// Apply profile defaults below explicit CLI mode and decoder requests.
     pub(crate) fn apply_profile(&mut self, profile: &crate::settings::Profile) {
         let default_launch = *self

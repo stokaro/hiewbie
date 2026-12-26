@@ -51,6 +51,8 @@ pub(super) struct Preferences {
     pub(super) layout: crate::settings::Layout,
     pub(super) read_only: bool,
     pub(super) archives: crate::settings::Archives,
+    /// The command line has options for the first view of a file.
+    pub(super) start_options: bool,
 }
 
 pub(super) fn browse(
@@ -82,6 +84,7 @@ pub(super) fn browse(
     picker.read_only = preferences.read_only;
     picker.layout = preferences.layout;
     picker.archives = preferences.archives;
+    picker.start_options = preferences.start_options;
     picker.held = *held;
     picker.reset_pointer();
     // An archive stays as it was read. Alt+F4 reads it again.
@@ -202,6 +205,7 @@ enum FileCommand {
     StorePath(usize),
     RecallPath(usize),
     KeepState,
+    ReuseOptions,
     Home,
     SizeInUnits,
     /// Open the selected file for its members or for its bytes.
@@ -351,6 +355,9 @@ pub(super) struct FilePicker {
     home: PathBuf,
     /// Ctrl+F9: the next file opens with the mode and offset of this one.
     keep_state: bool,
+    /// Alt+F9: a file from this list opens as the command line says.
+    reuse_options: bool,
+    start_options: bool,
     /// Alt+F6: sizes in K, M, G and larger units.
     size_in_units: bool,
     pointer: ListPointer,
@@ -394,6 +401,8 @@ impl FilePicker {
             device: None,
             stored_paths: [None, None, None, None],
             keep_state: false,
+            reuse_options: false,
+            start_options: false,
             size_in_units: false,
             pointer: ListPointer::default(),
             held: HeldModifiers::default(),
@@ -723,7 +732,7 @@ impl FilePicker {
     }
 
     /// The Ctrl and Alt layers, as HIEW 8.63 labels them.
-    fn path_bindings(&self) -> [Binding<FileCommand>; 17] {
+    fn path_bindings(&self) -> [Binding<FileCommand>; 18] {
         use FileCommand::*;
         let root_action = if cfg!(windows) {
             "Choose an assigned Windows drive"
@@ -767,6 +776,22 @@ impl FilePicker {
                 .modified(KeyModifiers::ALT)
                 .documented("Open the bytes of the selected file")
                 .disabled_if(self.output_selection, "Select an ordinary output file"),
+            Binding::new(
+                9,
+                if self.reuse_options {
+                    "ArgOff"
+                } else {
+                    "ArgOn"
+                },
+                ReuseOptions,
+            )
+            .modified(KeyModifiers::ALT)
+            .documented(if self.reuse_options {
+                "Open files without the start options"
+            } else {
+                "Open files with the options of the command line"
+            })
+            .disabled_if(!self.start_options, "The command line has no start options"),
             store(0),
             recall(0, "recal0"),
             store(1),
@@ -795,6 +820,11 @@ impl FilePicker {
     /// Whether the next file opens with the mode and offset of this one.
     pub(super) fn keeps_state(&self) -> bool {
         self.keep_state
+    }
+
+    /// Whether files open with the options of the command line.
+    pub(super) fn reuses_options(&self) -> bool {
+        self.reuse_options
     }
 
     /// Ctrl+F10 returns to this directory.
@@ -949,6 +979,7 @@ impl FilePicker {
                 }
                 Ok(Home) => self.load_directory(self.home.clone(), None),
                 Ok(KeepState) => self.keep_state = !self.keep_state,
+                Ok(ReuseOptions) => self.reuse_options = !self.reuse_options,
                 Ok(SizeInUnits) => self.size_in_units = !self.size_in_units,
                 Ok(command @ (Hidden | SortBy(_) | Reverse)) => self.change_order(command),
                 Err(_) => {}

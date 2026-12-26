@@ -144,8 +144,19 @@ function Expect-Caret([string] $Position) {
     } while ($deadline.Elapsed.TotalSeconds -lt 15)
     throw "Timed out waiting for caret $Position. Saw $actual."
 }
+# After a save or a reload the editor or a scanner of the system can still have
+# the file open for a moment.
+function Read-Fixture {
+    $deadline = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        try { return ,[IO.File]::ReadAllBytes($file) } catch [IO.IOException] {
+            if ($deadline.Elapsed.TotalSeconds -ge 5) { throw }
+        }
+        Start-Sleep -Milliseconds 40
+    }
+}
 function Assert-Bytes([byte[]] $Expected) {
-    if ([Convert]::ToBase64String([IO.File]::ReadAllBytes($file)) -ne
+    if ([Convert]::ToBase64String((Read-Fixture)) -ne
         [Convert]::ToBase64String($Expected)) { throw 'Unexpected fixture bytes.' }
 }
 function Assert-Unchanged {

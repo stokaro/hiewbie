@@ -1586,6 +1586,20 @@ and
 [`a_printed_hex_block_has_the_addresses_and_characters_of_hex`](../crates/hiewbie/src/terminal/print_tests.rs)
 check it.
 
+### FK-60
+
+**Approved by the owner on 2026-12-27** for [#652](https://github.com/stokaro/hiewbie/issues/652). HIEW 8.74
+[added Alt+F9](https://eugenys.blogspot.com/2021/07/874.html) to Files to switch the use of
+the command-line arguments. The announcement does not say which arguments count, what the
+state is at the start or whether HIEW keeps it. HIEW 8.63 has no Alt+F9 there. Hiewbie
+starts with the switch off, so Files works as in 8.63. While it is on, each file opened
+from Files takes the mode, position and decoder of the command line. The labels `ArgOn`
+and `ArgOff` follow `StaOn` and `StaOff` of Ctrl+F9 ([FK-30](#fk-30)), and the choice
+ends with the session. The regressions are
+[`files_reuse_the_start_options_only_while_the_switch_is_on`](../crates/hiewbie/src/terminal/file_history/tests.rs)
+and
+[`alt_f9_switches_the_start_options_only_when_the_command_line_has_them`](../crates/hiewbie/src/terminal/file_picker/tests.rs).
+
 ## NES-01
 
 **Declined by the owner on 2026-12-16.** Enter the header in Hex and press F5 Entry.

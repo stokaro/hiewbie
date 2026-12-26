@@ -357,6 +357,8 @@ fn open_from_list(
         layout: settings.profile.layout,
         read_only,
         archives: settings.profile.archives,
+        // Start options need a file on the command line.
+        start_options: false,
     };
     let mut held = input::HeldModifiers::default();
     let BrowseOutcome::Open { source, restored } =
@@ -2032,6 +2034,7 @@ fn choose_file_from(
                     layout: ui.profile_layout,
                     read_only: files.is_read_only(),
                     archives: files.archives(),
+                    start_options: files.has_options(),
                 },
                 Some(ui),
                 held,
@@ -2040,6 +2043,8 @@ fn choose_file_from(
                 BrowseOutcome::History => Some(ListKind::Recent),
                 BrowseOutcome::Open { source, restored } => {
                     files.set_keep_state(picker.as_ref().is_some_and(FilePicker::keeps_state));
+                    files
+                        .set_reuse_options(picker.as_ref().is_some_and(FilePicker::reuses_options));
                     match files.open_source(ui, *source) {
                         Ok(()) if restored => ui.notice(restore_offer::RESTORED_NOTICE),
                         Ok(()) => {}

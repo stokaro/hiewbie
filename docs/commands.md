@@ -1545,7 +1545,19 @@ top row of the file it replaces, and keeps the Text encoding. When the offset
 is past the end of the new file, the file starts at offset zero in that mode.
 History still restores each file's own place. Bookmarks and blocks are not
 carried. The setting lasts for the current session.
-The drive, size, stored-directory and state actions are also available through Files Help.
+
+Alt+F9 `ArgOn` opens files with the options of the command line, and the label changes
+to `ArgOff`. After `hiewbie /Oh=80 first.bin` a file that is not an argument starts in
+Text. While the switch is on, each file opened from Files starts in Hex at 80h, also a
+file that has a saved position and the file that is open now. The decoder options, such
+as `--arch` and `--base`, apply too. An option that a file cannot take, such as an
+offset past its end, leaves the current file open and shows the reason. When Ctrl+F9 is
+on too, it decides the mode and the offset. History, Tab and the argument keys do not
+change. The key is gray when the command line has no such option, and the setting lasts
+for the current session.
+
+The drive, size, stored-directory, state and start-option actions are also available
+through Files Help.
 
 The browser reads up to 16,384 directory entries per batch. When more entries
 are available, the border shows `+ F12 More`. Press F12 or press Page Down on

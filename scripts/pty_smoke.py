@@ -1780,7 +1780,7 @@ def stored_file_paths(binary: Path, directory: Path, *, record: bool = False) ->
         session.resize(WIDTH, HEIGHT)
         session.send(F9, "Reopen Files in the same process", expect_output=b"two-only.bin")
         session.send(CTRL_G, "Open Files Help without a function key", expect_output=b"[FileList]")
-        session.send(HOME + DOWN * 17, "Select the first recall command in Files Help")
+        session.send(HOME + DOWN * 18, "Select the first recall command in Files Help")
         session.expect_current_frame(b"recal0", "Files Help did not show the first recall command")
         session.send(b" ", "Recall the first slot through Files Help")
         session.expect_current_frame(b"one-only.bin", "Help did not restore the first stored path")
@@ -1895,6 +1895,29 @@ def file_panel_commands(binary: Path, directory: Path) -> None:
         session.send(ESC + ESC, "Close Files and the document", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
+
+
+def start_options_in_files(binary: Path, directory: Path) -> None:
+    """Open a file from Files without and with the options of the command line."""
+    directory.mkdir(parents=True)
+    first, second = directory / "first.bin", directory / "second.bin"
+    first.write_bytes(bytes(range(256)))
+    second.write_bytes(bytes(reversed(range(256))))
+    alt_f9 = b"\x1b[20;3~"
+    with PtySession(binary, first, "reuse the start options in Files",
+                    editor_options=("/Oh=20",)) as session:
+        press(session, F9, "Open Files", "second.bin")
+        press(session, DOWN + b"\r", "Open the other file", "second.bin")
+        session.wait_until(lambda rows, _: "00000000" in rows[0], "a new file starts at zero")
+        press(session, F9, "Open Files again", "first.bin")
+        press(session, alt_f9 + b"\r", "Switch the options on and open the file", "second.bin")
+        session.wait_until(
+            lambda rows, _: "00000020" in rows[0] and any("DF DE DD DC" in row for row in rows),
+            "the file did not open in Hex at the offset of the command line")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+    if first.read_bytes() != bytes(range(256)) or second.read_bytes() != bytes(reversed(range(256))):
+        raise SmokeFailure("opening a file changed it")
 
 
 def screen_bookmarks(binary: Path, directory: Path, *, record: bool) -> list[list]:
@@ -8512,7 +8535,7 @@ def kitty_files_history_layers(binary: Path, directory: Path) -> None:
         session.send(ctrl_up, "Release Ctrl in Files", require_output=False)
         bar(" 1Help", "Files did not return to its plain layer after Ctrl")
         hold(alt, "Alt in Files",
-             " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7Archiv 8Bytes  9      10      ")
+             " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7Archiv 8Bytes  9ArgOn 10      ")
         session.send(b"\x1b[17;3~", "Show sizes in K with Alt+F6", require_output=False)
         session.wait_until(
             lambda rows, _: any("1,000 K│" in row for row in rows)
@@ -14036,6 +14059,7 @@ def main() -> int:
             history_alternate_and_file_information(binary, root / "history-alternate-info")
             print("PASS: file information, alternate History paths, and recovery after a failed open")
             file_panel_commands(binary, root / "file-panel-commands")
+            start_options_in_files(binary, root / "start-options-in-files")
             print("PASS: ordinary keys run Files and History Help commands")
             if options.record_bookmarks is None:
                 bookmark_events = screen_bookmarks(binary, root / "bookmarks", record=False)

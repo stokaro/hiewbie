@@ -315,14 +315,16 @@ file.
 | Hiewix 1.21: some technical strings in a wrong encoding | The history does not say which strings. Export and import names show each byte that is not UTF-8 as `\x` and two hex digits ([file text](commands.md#file-text)), and the Strings list has its own [encoding tests](../crates/hiewbie-core/src/strings_tests.rs). |
 | Hiewix 1.21: double extensions in a `.pal` file | Does not apply. Hiewbie has no palette rules for file extensions. |
 
-[#652](https://github.com/stokaro/hiewbie/issues/652) (Alt+F9 in Files) stays open as
-a feature with its own acceptance. Alt+B of
-[8.67](https://eugenys.blogspot.com/2019/02/867.html) switches the
+Alt+B of [8.67](https://eugenys.blogspot.com/2019/02/867.html) switches the
 [sound of alerts](commands.md#sound-of-alerts)
-([#653](https://github.com/stokaro/hiewbie/issues/653)). The announcement says only that
-the key turns the beeper on and off, so the events, the silent start and the setting are
-choices of hiewbie ([H01-08](ux-deviations.md#h01-08)). The Win9x fixes of 8.78 and 8.90C are out of
-scope because those systems have no vendor support.
+([#653](https://github.com/stokaro/hiewbie/issues/653)), and Alt+F9 of
+[8.74](https://eugenys.blogspot.com/2021/07/874.html) switches the use of the start
+options in [Files](commands.md#file-browser)
+([#652](https://github.com/stokaro/hiewbie/issues/652)). The announcements give only the
+keys and their subjects, so the events, the scope, the state at the start and the lifetime
+are choices of hiewbie ([H01-08](ux-deviations.md#h01-08),
+[FK-60](ux-deviations.md#fk-60)). The Win9x fixes of 8.78 and 8.90C are out of scope
+because those systems have no vendor support.
 
 ## Implementation and qualification
 

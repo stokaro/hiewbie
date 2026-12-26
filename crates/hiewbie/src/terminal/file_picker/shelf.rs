@@ -173,10 +173,12 @@ impl FilePicker {
         selection: Option<&OsStr>,
     ) -> io::Result<Option<BrowseOutcome>> {
         // Another choice of the document that is open goes back to it. Only a
-        // file with an archive has two of them.
+        // file with an archive has two of them. With the start options it opens
+        // again, because its view changes.
         let open = editor
             .as_deref_mut()
-            .filter(|ui| ui.editor.document().source().path() == opening.path());
+            .filter(|ui| ui.editor.document().source().path() == opening.path())
+            .filter(|_| !self.reuse_options);
         let same = open.is_some();
         let asks = || {
             opening.purpose() == Purpose::Ask

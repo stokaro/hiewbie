@@ -3323,6 +3323,13 @@
     },
     {
      "keys": [
+      "Alt+F9"
+     ],
+     "label": "ArgOn",
+     "reason": "The command line has no start options"
+    },
+    {
+     "keys": [
       "Ctrl+F1"
      ],
      "label": "Store"
@@ -3432,6 +3439,13 @@
       "Alt+F8"
      ],
      "label": "Bytes"
+    },
+    {
+     "keys": [
+      "Alt+F9"
+     ],
+     "label": "ArgOn",
+     "reason": "The command line has no start options"
     },
     {
      "keys": [
