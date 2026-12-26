@@ -839,6 +839,52 @@ fn nes_disassembly_navigates_real_cpu_branches_and_raw_sources() {
 }
 
 #[test]
+fn a_data_key_opens_the_mirror_that_the_operand_names() {
+    // #1475. One PRG bank of 16 KiB is at 8000h and at C000h.
+    let homebrew = nes_images::homebrew();
+    let mut image = homebrew[..nes_images::HEADER].to_vec();
+    image[4] = 1;
+    image.extend_from_slice(&homebrew[nes_images::HEADER + nes_images::PRG_BANK..]);
+    // LDA $C040, JSR $C030, LDA $8040, JMP ($C040).
+    let code = [
+        0xAD, 0x40, 0xC0, 0x20, 0x30, 0xC0, 0xAD, 0x40, 0x80, 0x6C, 0x40, 0xC0,
+    ];
+    image[nes_images::HEADER..][..code.len()].copy_from_slice(&code);
+    let mut app = ui(&image);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    // The arrow points to the lower mirror from the upper one.
+    for (view, other, arrow) in [(0x8000, 0xC000, '↓'), (0xC000, 0x8000, '↑')] {
+        app.dispatch(Command::GotoDotted(view));
+        let rows = screen(&mut app, 80, 25);
+        for row in [
+            "LDA         $C040 --↓1".to_owned(),
+            "JSR         $C030 --↓2".to_owned(),
+            format!("LDA         $8040 --{arrow}3"),
+            "JMP         ($C040) --↓4*".to_owned(),
+            format!(".{view:08X}: AD40C0"),
+        ] {
+            assert!(rows.contains(&row), "{row}: {rows}");
+        }
+        // LDA $C040 and LDA $8040 open the same byte at their own address.
+        for (number, address) in [('1', 0xC040), ('3', 0x8040)] {
+            key(&mut app, KeyCode::Char(number));
+            assert_eq!(app.editor.mode(), ViewMode::Hex);
+            assert_eq!(app.editor.cursor().get(), nes_images::HEADER as u64 + 0x40);
+            let hex = screen(&mut app, 80, 25);
+            assert!(hex.contains(&format!(".{address:08X}")), "{hex}");
+            assert!(
+                !hex.contains(&format!(".{:08X}", address ^ 0x4000)),
+                "{hex}"
+            );
+            key(&mut app, KeyCode::Backspace);
+            let back = screen(&mut app, 80, 25);
+            assert!(back.contains(&format!(".{view:08X}: AD40C0")), "{back}");
+            assert!(!back.contains(&format!(".{other:08X}: ")), "{back}");
+        }
+    }
+}
+
+#[test]
 fn nes_undocumented_opcodes_need_their_cpu_profile() {
     let mut image = nes_images::homebrew();
     let reset = nes_images::HEADER + nes_images::PRG_BANK + 0x100;
