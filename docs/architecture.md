@@ -1291,7 +1291,12 @@ Palette translation occurs at the terminal backend without changing byte
 geometry or the core command model. The isolated session-state writer
 publishes visit coordinates only, using atomic local replacement.
 
-Render only the required viewport and coalesce redraws. Use deterministic cell
+Render only the required viewport and coalesce redraws. While a movement key is
+held and the next press already waits, the editor prepares the frame for that
+press and does not send it. The terminal gets a frame at least every 100 ms, and
+always the last one, so the view stops with the key also in a slow terminal. A
+short gap between two changed cells is written again instead of a cursor move,
+which halves a page of Hex. Use deterministic cell
 snapshots for UI tests, including narrow screens, resizing, Unicode width,
 selection, dirty bytes, errors, and the function-key bar.
 

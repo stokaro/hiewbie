@@ -20,7 +20,7 @@ use ratatui::crossterm::{
     event,
     terminal::{TerminalSessionStatus, discard_late_input, query_terminal_session_status},
 };
-use ratatui::{CompletedFrame, Frame, Terminal};
+use ratatui::{CompletedFrame, Frame, Terminal, buffer::Buffer};
 
 use super::mouse::progress_click;
 use super::{
@@ -347,6 +347,40 @@ impl TerminalGuard {
             render(frame);
             self.drop_typeahead()
         })
+    }
+
+    /// Render a frame that the terminal does not get, because the next event
+    /// already waits. The keys act on the rows and the lists that the last
+    /// frame prepared, so the frame is needed all the same.
+    pub(super) fn prepare_frame<W: io::Write>(
+        terminal: &mut Terminal<EditorBackend<W>>,
+        render: impl FnOnce(&mut Frame<'_>),
+    ) -> io::Result<Buffer> {
+        terminal.autoresize()?;
+        let mut frame = terminal.get_frame();
+        let area = frame.area();
+        render(&mut frame);
+        Ok(std::mem::replace(
+            terminal.current_buffer_mut(),
+            Buffer::empty(area),
+        ))
+    }
+
+    /// Whether an event waits that the editor will get.
+    pub(super) fn has_waiting_event(&mut self) -> io::Result<bool> {
+        // The profile can drop the keys that wait for a frame.
+        if self.typeahead.is_due() {
+            return Ok(false);
+        }
+        #[cfg(unix)]
+        {
+            match event::poll(Duration::ZERO) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => Ok(false),
+                waiting => waiting,
+            }
+        }
+        #[cfg(windows)]
+        self.input.has_waiting_records()
     }
 
     fn drop_typeahead(&mut self) -> io::Result<()> {

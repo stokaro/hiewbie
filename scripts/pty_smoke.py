@@ -3109,6 +3109,35 @@ def integer_cursor_replay(binary: Path, directory: Path) -> None:
         session.expect_file(original)
 
 
+def held_page_key(binary: Path, directory: Path) -> None:
+    """Every waiting press moves the cursor, and only some of them get a frame."""
+    directory.mkdir()
+    path = directory / "held.bin"
+    path.write_bytes(bytes((at * 37 >> 5) & 0xFF for at in range(1 << 18)))
+    with PtySession(binary, path, "Hold a key", editor_options=("--mode", "hex")) as session:
+        def offset(rows: tuple[str, ...]) -> int:
+            return int(re.findall(r"\b[0-9A-F]{8}\b", rows[0])[0], 16)
+
+        # The first and the last row are bars.
+        page = (HEIGHT - 2) * 16
+        start = len(session.output)
+        session.send(PAGE_DOWN, "Show the next page")
+        session.wait_until(lambda rows, _caret: offset(rows) == page, "Page Down did not move")
+        frame = len(session.output) - start
+        presses = 100
+        start = len(session.output)
+        session.send(PAGE_DOWN * presses, "Hold Page Down")
+        session.wait_until(
+            lambda rows, _caret: offset(rows) == page * (presses + 1),
+            "a waiting Page Down was lost",
+        )
+        written = len(session.output) - start
+        if written > frame * presses // 2:
+            session.fail(f"{presses} waiting presses wrote {written} bytes, one writes {frame}")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+
+
 def decode_digit_boundaries(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "short.bin"
@@ -13775,6 +13804,7 @@ def main() -> int:
             linked_save_copy(binary, root / "save-links")
             integer_cursor_replay(binary, root / "integer-cursors")
             decode_digit_boundaries(binary, root / "decode-digits")
+            held_page_key(binary, root / "held-page-key")
             integer_events = integer_edit(binary, root / "integers", record=options.record_integers is not None)
             print("PASS: bit and typed integer edits, nested Help, rejection, undo/redo, and exact saves")
             multi_file_search(binary, root / "multi-file-search")

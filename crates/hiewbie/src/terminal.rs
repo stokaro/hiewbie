@@ -547,6 +547,7 @@ fn run_session(
     let mut scan_events = VecDeque::new();
     let mut file_search_return: Option<Ui<FileSource>> = None;
     let mut scan_background = None;
+    let mut held_key = HeldKey::default();
 
     #[cfg(windows)]
     let mut hem_loan = None;
@@ -822,14 +823,28 @@ fn run_session(
         )? {
             continue 'draw;
         }
-        let input_caret = ui.has_input_caret();
+        let unsent = if held_key.frame_can_wait(&ui)
+            && (!deferred_input.is_empty()
+                || !scan_events.is_empty()
+                || guard.has_waiting_event()?)
+        {
+            Some(TerminalGuard::prepare_frame(&mut terminal, |frame| {
+                ui.render(frame)
+            })?)
+        } else {
+            None
+        };
+        let input_caret = unsent.is_none() && ui.has_input_caret();
         // Set the shape before showing the cursor. Keep it on the old
         // frame until the replacement frame has hidden the cursor, even when
         // a save or a metadata refresh runs between the two frames.
         if input_caret {
             guard.set_input_caret(Some(ui.caret_mode()))?;
         }
-        if !input_caret && (ui.screen_export.is_some() || ui.license_hides_caret()) {
+        if unsent.is_none()
+            && !input_caret
+            && (ui.screen_export.is_some() || ui.license_hides_caret())
+        {
             // The capture and the Ctrl+Alt panel can overlay a dialog that
             // also draws its own cursor.
             terminal.backend_mut().suppress_caret_for_frame();
@@ -844,21 +859,26 @@ fn run_session(
             deferred_input.discard_presses(&mut scan_events);
             guard.require_fresh_key();
         }
-        let completed = guard.draw(&mut terminal, |frame| ui.render(frame))?;
-        if !input_caret {
+        let frame = if let Some(frame) = &unsent {
+            frame
+        } else {
+            let completed = guard.draw(&mut terminal, |frame| ui.render(frame))?;
+            held_key.sent = Instant::now();
+            completed.buffer
+        };
+        if unsent.is_none() && !input_caret {
             guard.set_input_caret(None)?;
         }
         if ui.passes_screens() {
             // HIEW writes each screen through its WriteConsoleOutputW import,
             // which a module such as CURSOR replaces; the editor's screens
             // pass through such a module in the same form.
-            let cells = completed
-                .buffer
+            let cells = frame
                 .content()
                 .iter()
                 .map(|cell| crate::hem_screen::console_cell(&palette::adapted(ui.theme, cell)))
                 .collect();
-            let area = completed.area;
+            let area = frame.area;
             if let Some(failure) = ui.pass_screen(area.width, area.height, cells) {
                 ui.notice(failure);
             }
@@ -874,6 +894,7 @@ fn run_session(
                 || ui.text_patch_pending()
                 || ui.hem_pending()
                 || ui.draft_is_behind()
+                || unsent.is_some()
             {
                 // Advance incremental work as soon as no input is waiting.
                 Duration::ZERO
@@ -940,6 +961,9 @@ fn run_session(
             if (next.is_none() || ui.draft_is_late()) && ui.record_pending() && next.is_none() {
                 continue 'draw;
             }
+            if next.is_none() && unsent.is_some() {
+                continue 'draw;
+            }
             let event = match next {
                 Some(InputEvent::Terminal(event)) if guard.mouse_enabled => {
                     Some(mouse::progress_click(event))
@@ -973,6 +997,7 @@ fn run_session(
                 if matches!(event, Event::Resize(_, _)) {
                     ui.mouse_map.reset_gestures();
                 }
+                held_key.moves = HeldKey::is_move(&event);
                 let action = match event {
                     Event::Key(key) => ui.key(key),
                     Event::Mouse(event) => {
@@ -1012,13 +1037,13 @@ fn run_session(
                         | UiAction::SaveDevice { .. }
                 ) {
                     save_feedback = Some(SaveFeedback {
-                        background: completed.buffer.clone(),
+                        background: frame.clone(),
                         show_at: Instant::now() + Duration::from_millis(300),
                     });
                 }
                 let bar = ui.profile_layout.bar;
                 let snapshot = match action {
-                    UiAction::CaptureScreen => Some(screen_export::snapshot(completed.buffer, bar)),
+                    UiAction::CaptureScreen => Some(screen_export::snapshot(frame, bar)),
                     UiAction::CaptureEditorScreen => {
                         let view = terminal.draw(|frame| ui.render(frame))?;
                         Some(screen_export::snapshot(view.buffer, bar))
@@ -1895,6 +1920,58 @@ fn portable_console_key(key: hiewbie_hem::wire::KeyRecord) -> Option<KeyEvent> {
             KeyEventKind::Release
         },
     ))
+}
+
+/// A key that is held in a terminal that is slower than the key. The frames
+/// that the next press replaces are not sent, or the view would go on after the
+/// key is released.
+struct HeldKey {
+    /// The last event was a press of a key that only moves.
+    moves: bool,
+    /// When the terminal took the last frame.
+    sent: Instant,
+}
+
+impl Default for HeldKey {
+    fn default() -> Self {
+        Self {
+            moves: false,
+            sent: Instant::now(),
+        }
+    }
+}
+
+impl HeldKey {
+    /// The screen changes at least this often while presses wait.
+    const LONGEST_WAIT: Duration = Duration::from_millis(100);
+
+    fn is_move(event: &Event) -> bool {
+        matches!(event, Event::Key(key) if key.kind != KeyEventKind::Release
+        && matches!(
+            key.code,
+            KeyCode::Up
+                | KeyCode::Down
+                | KeyCode::Left
+                | KeyCode::Right
+                | KeyCode::PageUp
+                | KeyCode::PageDown
+                | KeyCode::Home
+                | KeyCode::End
+        ))
+    }
+
+    /// Whether the user can miss the next frame if another event waits.
+    fn frame_can_wait(&self, ui: &Ui<FileSource>) -> bool {
+        self.moves
+            && self.sent.elapsed() < Self::LONGEST_WAIT
+            // A question, or the view of an extension that can ask one.
+            && ui.save_display.is_none()
+            && !matches!(ui.dialog, Some(Dialog::Screen(_)))
+            && ui.screen_export.is_none()
+            && !ui.license_hides_caret()
+            && !ui.hem.repaint
+            && !ui.passes_screens()
+    }
 }
 
 fn ready_to_scan(
