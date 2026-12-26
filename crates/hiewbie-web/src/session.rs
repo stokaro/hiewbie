@@ -6427,9 +6427,6 @@ impl<S: ByteSource> Session<S> {
     /// Write one digit of the byte at the cursor. The first digit of a new byte
     /// adds it with a zero for the second one.
     fn type_digit(&mut self, digit: u8) -> Result<(), hiewbie_core::Error> {
-        if self.editor.document().is_empty() {
-            return Ok(());
-        }
         if self.edits_at_end() || (self.editor.is_inserting() && !self.low_nibble) {
             let byte = if self.low_nibble { digit } else { digit << 4 };
             if self.editor.is_inserting() {
@@ -14914,12 +14911,31 @@ mod tests {
     }
 
     #[test]
-    fn hex_nibble_input_is_bounded_for_empty_and_one_byte_documents() {
-        let mut empty = Session::new(MemorySource::new(Vec::new()));
-        request(&mut empty, r#"{"action":"begin"}"#);
-        request(&mut empty, r#"{"action":"key","input":"F"}"#);
-        assert_eq!(empty.editor.cursor(), FileOffset::new(0));
-        assert!(!empty.dirty());
+    fn digits_fill_an_empty_file_and_stay_in_a_file_of_one_byte() {
+        for mode in ["hex", "decode"] {
+            for insert in [false, true] {
+                let mut empty = Session::new(MemorySource::new(Vec::new()));
+                request(
+                    &mut empty,
+                    &format!(r#"{{"action":"mode","mode":"{mode}"}}"#),
+                );
+                request(&mut empty, r#"{"action":"begin"}"#);
+                if insert && mode == "hex" {
+                    request(
+                        &mut empty,
+                        r#"{"action":"named","id":"edit.toggle-insert"}"#,
+                    );
+                }
+                assert!(!empty.dirty());
+                type_keys(&mut empty, "4");
+                assert_eq!(bytes(&mut empty), [0x40], "{mode} {insert}");
+                type_keys(&mut empty, "142");
+                assert_eq!(bytes(&mut empty), [0x41, 0x42], "{mode} {insert}");
+                assert_eq!(empty.editor.cursor(), FileOffset::new(2));
+                request(&mut empty, r#"{"action":"discard"}"#);
+                assert!(bytes(&mut empty).is_empty(), "{mode} {insert}");
+            }
+        }
 
         let mut one = Session::new(MemorySource::new(vec![0x91]));
         request(&mut one, r#"{"action":"begin"}"#);
