@@ -20,8 +20,8 @@ use hiewbie_core::formats::{
 };
 use hiewbie_core::instructions::{AddressOperand, DecodeMode};
 use hiewbie_core::listing::{
-    ByteWindow, CodeRows, RowSettings, TextKind, TextPart, append_cpu_note, incoming_label,
-    read_names,
+    ByteWindow, CodeRows, RowSettings, TextKind, TextPart, append_cpu_note, display_address,
+    incoming_label, read_names,
 };
 use hiewbie_core::raw_detection::RawDetection;
 use hiewbie_core::screen::{MAX_SCREEN_BYTES, encode_body};
@@ -2667,7 +2667,9 @@ impl<S: ByteSource> Session<S> {
             Request::Redo => Command::Redo,
             Request::Restore => Command::RestoreByte,
             Request::RestorePrevious
-                if self.editor.mode() != ViewMode::Text && !self.ascii_input && self.low_nibble =>
+                if self.editor.mode() != ViewMode::Text
+                    && !self.typing_ascii()
+                    && self.low_nibble =>
             {
                 self.capture_viewport();
                 self.editor.dispatch(Command::RestoreByte)?;
@@ -2683,7 +2685,7 @@ impl<S: ByteSource> Session<S> {
             Request::InputNibble { low } => {
                 if self.editor.is_editing()
                     && self.editor.mode() != ViewMode::Text
-                    && !self.ascii_input
+                    && !self.typing_ascii()
                 {
                     self.low_nibble = low;
                 }
@@ -2744,7 +2746,7 @@ impl<S: ByteSource> Session<S> {
                 return self.write_text_character(self.extensions.typed(input));
             }
             Request::Key { input } if self.editor.is_editing() => {
-                if self.ascii_input && self.editor.mode() == ViewMode::Hex {
+                if self.typing_ascii() {
                     if !matches!(input, ' '..='~') {
                         return Ok(());
                     }
@@ -2754,35 +2756,17 @@ impl<S: ByteSource> Session<S> {
                             "This character is no byte in Hex. Type it in Text.",
                         ));
                     };
+                    if self.extends_file() {
+                        self.append_byte(byte)?;
+                        self.editor.dispatch(Command::GotoHexEof)?;
+                        return Ok(());
+                    }
                     Command::WriteByte(byte)
                 } else {
                     let Some(digit) = input.to_digit(16) else {
                         return Ok(());
                     };
-                    if self.editor.document().is_empty() {
-                        return Ok(());
-                    }
-                    let cursor = self.editor.cursor();
-                    let mut byte = [0];
-                    if self.editor.document_mut().read_at(cursor, &mut byte)? != 1 {
-                        return Err(hiewbie_core::Error::Analysis(
-                            "Cannot read the selected byte".into(),
-                        ));
-                    }
-                    let value = if self.low_nibble {
-                        byte[0] & 0xf0 | digit as u8
-                    } else {
-                        (digit as u8) << 4 | byte[0] & 0x0f
-                    };
-                    self.capture_viewport();
-                    self.editor.dispatch(Command::WriteByte(value))?;
-                    if self.low_nibble {
-                        self.low_nibble = false;
-                    } else {
-                        self.editor.dispatch(Command::Move(-1))?;
-                        self.low_nibble = true;
-                    }
-                    return Ok(());
+                    return self.type_digit(digit as u8);
                 }
             }
             Request::Key { .. } => return Ok(()),
@@ -6013,7 +5997,7 @@ impl<S: ByteSource> Session<S> {
             dirty: self.dirty(),
             insert_mode: self.editor.is_inserting(),
             generation: self.editor.document().generation().to_string(),
-            ascii_input: self.ascii_input,
+            ascii_input: self.typing_ascii(),
             low_nibble: self.low_nibble,
             searching: self.editor.is_searching() && self.replay.is_none(),
             search_backward: self.editor.search_direction() == SearchDirection::Backward,
@@ -6391,7 +6375,7 @@ impl<S: ByteSource> Session<S> {
             if !self.editor.is_editing() {
                 return Style::Selected;
             }
-            if ascii == self.ascii_input {
+            if ascii == self.typing_ascii() {
                 return Style::Caret;
             }
         }
@@ -6424,6 +6408,86 @@ impl<S: ByteSource> Session<S> {
             .is_some_and(|range| overlaps_bytes(range, offset, len))
     }
 
+    /// Whether a typed byte goes behind the last one of the file.
+    fn extends_file(&self) -> bool {
+        self.edits_at_end() && !self.editor.is_inserting()
+    }
+
+    fn append_byte(&mut self, byte: u8) -> Result<(), hiewbie_core::Error> {
+        self.capture_viewport();
+        self.editor
+            .dispatch(if self.editor.mode() == ViewMode::Hex {
+                Command::AppendHexByte(byte)
+            } else {
+                Command::InsertFill { length: 1, byte }
+            })?;
+        Ok(())
+    }
+
+    /// Write one digit of the byte at the cursor. The first digit of a new byte
+    /// adds it with a zero for the second one.
+    fn type_digit(&mut self, digit: u8) -> Result<(), hiewbie_core::Error> {
+        if self.editor.document().is_empty() {
+            return Ok(());
+        }
+        if self.edits_at_end() || (self.editor.is_inserting() && !self.low_nibble) {
+            let byte = if self.low_nibble { digit } else { digit << 4 };
+            if self.editor.is_inserting() {
+                self.capture_viewport();
+                self.editor.dispatch(Command::WriteByte(byte))?;
+                self.editor.dispatch(Command::Move(-1))?;
+            } else {
+                self.append_byte(byte)?;
+            }
+            if self.low_nibble {
+                self.editor.dispatch(Command::GotoHexEof)?;
+            }
+            self.low_nibble = !self.low_nibble;
+            return Ok(());
+        }
+        let mut byte = [0];
+        let cursor = self.editor.cursor();
+        if self.editor.document_mut().read_at(cursor, &mut byte)? != 1 {
+            return Err(hiewbie_core::Error::Analysis(
+                "Cannot read the selected byte".into(),
+            ));
+        }
+        let [byte] = byte;
+        self.capture_viewport();
+        let value = if self.low_nibble {
+            byte & 0xf0 | digit
+        } else {
+            digit << 4 | byte & 0x0f
+        };
+        self.editor.dispatch(if self.editor.is_inserting() {
+            // `WriteByte` would add a second byte.
+            Command::PutInteger {
+                width: IntegerWidth::Byte,
+                order: Endian::Little,
+                value: value.into(),
+            }
+        } else {
+            Command::WriteByte(value)
+        })?;
+        if !self.low_nibble {
+            self.editor.dispatch(Command::Move(-1))?;
+        }
+        self.low_nibble = !self.low_nibble;
+        Ok(())
+    }
+
+    /// Whether typed characters go into the character column. Only Hex has one,
+    /// and its next edit starts in the column of the last one.
+    fn typing_ascii(&self) -> bool {
+        self.ascii_input && self.editor.mode() == ViewMode::Hex
+    }
+
+    /// Whether an edit has its cursor after the last byte. No row of Decode
+    /// holds that place.
+    fn edits_at_end(&self) -> bool {
+        self.editor.is_editing() && self.editor.cursor().get() == self.editor.document().len()
+    }
+
     /// The rows of Decode. The row of the cursor is the first one, or in the
     /// first bundle. During an edit the page stays in place while the cursor is
     /// on it, so the result of an edit remains visible.
@@ -6434,19 +6498,27 @@ impl<S: ByteSource> Session<S> {
                 .contains(&cursor.get())
         };
         let mut rows = Vec::new();
+        let end = |rows: &[CodeRow]| {
+            rows.last()
+                .map(|row| row.offset.get() + row.instruction.length as u64)
+        };
         if self.editor.is_editing()
             && let Some(top) = self.code_page.first().copied()
             && top <= cursor.get()
         {
             rows = self.editor.code_viewport(FileOffset::new(top), self.rows)?;
-            // The next row after the page scrolls it by one row.
-            if let [_, second, .., last] = rows.as_slice()
-                && last.offset.get() + last.instruction.length as u64 == cursor.get()
+            // The next row after the page scrolls it by one row. The empty row
+            // at the end of the file also takes a free row of a short page.
+            if let [_, second, ..] = rows.as_slice()
+                && end(&rows) == Some(cursor.get())
+                && (rows.len() == self.rows || !self.edits_at_end())
             {
                 rows = self.editor.code_viewport(second.offset, self.rows)?;
             }
         }
-        if !rows.iter().any(contains) {
+        let shown =
+            rows.iter().any(contains) || (self.edits_at_end() && end(&rows) == Some(cursor.get()));
+        if !shown {
             // The cursor can be at any byte of a bundle or a record, and on the
             // last byte of the file.
             let start = self.editor.code_row_start(cursor)?;
@@ -6463,7 +6535,9 @@ impl<S: ByteSource> Session<S> {
         if direction > 0 {
             self.code_page.get(after).copied()
         } else {
-            self.code_page.get(after.checked_sub(2)?).copied()
+            // The row before the end of the file is the last one of the page.
+            let back = if self.edits_at_end() { 1 } else { 2 };
+            self.code_page.get(after.checked_sub(back)?).copied()
         }
     }
 
@@ -6591,7 +6665,7 @@ impl<S: ByteSource> Session<S> {
             .find(|row| row.contains(current) && !view.editing)
             .map(|row| view.details(row))
             .unwrap_or_default();
-        let lines = rows
+        let mut lines: Vec<Vec<Cell>> = rows
             .iter()
             .map(|row| {
                 let start = row.offset.get();
@@ -6631,6 +6705,21 @@ impl<S: ByteSource> Session<S> {
                 cells
             })
             .collect();
+        if self.edits_at_end() {
+            let address = display_address(view.base.apply(current.get()), ' ', columns.wide_row);
+            let caret = |low| {
+                if low == self.low_nibble {
+                    Style::Caret
+                } else {
+                    Style::Plain
+                }
+            };
+            lines.push(vec![
+                cell(format!(" {address}: "), Style::Plain),
+                cell(" ", caret(false)),
+                cell(" ", caret(true)),
+            ]);
+        }
         Ok(ViewLines {
             lines,
             branches,
@@ -14156,6 +14245,219 @@ mod tests {
         assert!(!session.frame().dirty);
         request(&mut session, r#"{"action":"goto","input":"0"}"#);
         assert!(row(&mut session, 0).0.contains(" 00000000: B801020304 "));
+    }
+
+    /// The text of each row, and the part of it under the caret.
+    fn decode_edit(session: &mut Session<MemorySource>) -> (Vec<String>, String) {
+        let frame = session.frame();
+        let text = |cells: &[Cell], caret: bool| -> String {
+            cells
+                .iter()
+                .filter(|cell| !caret || matches!(cell.style, Style::Caret))
+                .map(|cell| cell.text.as_str())
+                .collect()
+        };
+        (
+            frame.lines.iter().map(|line| text(line, false)).collect(),
+            frame.lines.iter().map(|line| text(line, true)).collect(),
+        )
+    }
+
+    /// Hex keeps its character column for its next edit. Decode has none.
+    #[test]
+    fn a_hex_edit_of_characters_does_not_change_a_decode_edit() {
+        let mut session = Session::new(MemorySource::new(vec![0xb8, 1, 2, 3, 4, 0xc3, 0x90, 0x90]));
+        for input in [
+            r#"{"action":"resize","columns":120,"rows":6}"#,
+            r#"{"action":"mode","mode":"hex"}"#,
+            r#"{"action":"begin"}"#,
+            r#"{"action":"input_column"}"#,
+        ] {
+            request(&mut session, input);
+        }
+        assert!(session.frame().ascii_input);
+        for input in [
+            r#"{"action":"discard"}"#,
+            r#"{"action":"mode","mode":"decode"}"#,
+            r#"{"action":"begin"}"#,
+        ] {
+            request(&mut session, input);
+        }
+        assert!(!session.frame().ascii_input);
+        assert_eq!(decode_edit(&mut session).1, "B");
+        request(&mut session, r#"{"action":"input_nibble","low":true}"#);
+        assert!(session.frame().low_nibble);
+        assert_eq!(decode_edit(&mut session).1, "8");
+
+        // `b9f`: Backspace takes the F back and keeps the first byte.
+        request(&mut session, r#"{"action":"input_nibble","low":false}"#);
+        for digit in ["b", "9", "f"] {
+            request(
+                &mut session,
+                &format!(r#"{{"action":"key","input":"{digit}"}}"#),
+            );
+        }
+        request(&mut session, r#"{"action":"restore_previous"}"#);
+        let mut bytes = [0; 8];
+        session
+            .editor
+            .document_mut()
+            .read_at(FileOffset::new(0), &mut bytes)
+            .unwrap();
+        assert_eq!(bytes, [0xb9, 1, 2, 3, 4, 0xc3, 0x90, 0x90]);
+
+        for input in [
+            r#"{"action":"discard"}"#,
+            r#"{"action":"mode","mode":"hex"}"#,
+            r#"{"action":"begin"}"#,
+        ] {
+            request(&mut session, input);
+        }
+        assert!(session.frame().ascii_input);
+    }
+
+    #[test]
+    fn a_decode_edit_keeps_its_rows_after_the_last_byte() {
+        // A short file, and one with more rows than the page.
+        for (bytes, first) in [
+            (vec![0x40, 0x41, 0x40, 0xc3], 0),
+            (
+                [[0x40, 0x41].repeat(31), vec![0x40, 0xc3]].concat(),
+                // The page has five instructions and the empty row.
+                0x3b,
+            ),
+        ] {
+            let length = bytes.len() as u64;
+            let mut session = Session::new(MemorySource::new(bytes));
+            for input in [
+                r#"{"action":"resize","columns":120,"rows":6}"#,
+                r#"{"action":"mode","mode":"decode"}"#,
+                r#"{"action":"begin"}"#,
+            ] {
+                request(&mut session, input);
+            }
+            while session.editor.cursor().get() + 1 < length {
+                // The page of a move is the one that was drawn before it.
+                decode_edit(&mut session);
+                request(
+                    &mut session,
+                    r#"{"action":"move","direction":1,"row":true,"page":false}"#,
+                );
+            }
+            let last = format!(" {:08X}: C3", length - 1);
+            assert!(
+                decode_edit(&mut session)
+                    .0
+                    .iter()
+                    .any(|row| row.contains(&last))
+            );
+            request(&mut session, r#"{"action":"key","input":"c"}"#);
+            request(&mut session, r#"{"action":"key","input":"c"}"#);
+            let end = format!("{length:016X}");
+            assert_eq!(session.frame().cursor, end);
+            let (rows, caret) = decode_edit(&mut session);
+            assert!(rows[0].contains(&format!(" {first:08X}: ")), "{rows:#?}");
+            assert!(rows.len() <= 6, "{rows:#?}");
+            // A short page has blank rows after the end of the file.
+            let changed = format!(" {:08X}: CC ", length - 1);
+            let index = rows
+                .iter()
+                .position(|row| row.contains(&changed))
+                .unwrap_or_else(|| panic!("{rows:#?}"));
+            let empty = &rows[index + 1];
+            // The rest of the row has only the position bar.
+            let (address, rest) = empty.split_once(':').unwrap();
+            assert!(address.ends_with(&format!(" {length:08X}")), "{empty}");
+            assert!(!rest.contains(char::is_alphanumeric), "{empty}");
+            assert_eq!(caret, " ");
+
+            // Up goes to the changed row, and the page stays.
+            request(
+                &mut session,
+                r#"{"action":"move","direction":-1,"row":true,"page":false}"#,
+            );
+            assert_eq!(session.editor.cursor().get(), length - 1);
+            let (rows, caret) = decode_edit(&mut session);
+            assert!(rows[0].contains(&format!(" {first:08X}: ")), "{rows:#?}");
+            assert_eq!(caret, "C");
+        }
+    }
+
+    /// The logical bytes of the document.
+    fn bytes(session: &mut Session<MemorySource>) -> Vec<u8> {
+        let document = session.editor.document_mut();
+        let mut bytes = vec![0; document.len() as usize];
+        document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+        bytes
+    }
+
+    fn type_keys(session: &mut Session<MemorySource>, keys: &str) {
+        for key in keys.chars() {
+            request(session, &format!(r#"{{"action":"key","input":"{key}"}}"#));
+        }
+    }
+
+    #[test]
+    fn digits_after_the_last_byte_append_bytes() {
+        for mode in ["hex", "decode"] {
+            let mut session = Session::new(MemorySource::new(vec![0x40, 0x41]));
+            for input in [
+                r#"{"action":"resize","columns":120,"rows":6}"#,
+                &format!(r#"{{"action":"mode","mode":"{mode}"}}"#),
+                r#"{"action":"begin"}"#,
+            ] {
+                request(&mut session, input);
+            }
+            type_keys(&mut session, "4243");
+            assert_eq!(session.frame().cursor, "0000000000000002");
+            type_keys(&mut session, "x5");
+            assert_eq!(bytes(&mut session), [0x42, 0x43, 0x50], "{mode}");
+            assert_eq!(session.frame().cursor, "0000000000000002");
+            assert!(session.frame().low_nibble);
+            type_keys(&mut session, "16");
+            assert_eq!(bytes(&mut session), [0x42, 0x43, 0x51, 0x60], "{mode}");
+            for expected in [&[0x42, 0x43, 0x51][..], &[0x42, 0x43, 0x50], &[0x42, 0x43]] {
+                request(&mut session, r#"{"action":"undo"}"#);
+                assert_eq!(bytes(&mut session), expected, "{mode}");
+            }
+            request(&mut session, r#"{"action":"discard"}"#);
+            assert_eq!(bytes(&mut session), [0x40, 0x41], "{mode}");
+        }
+
+        // The character column of Hex.
+        let mut session = Session::new(MemorySource::new(vec![0x40]));
+        for input in [
+            r#"{"action":"mode","mode":"hex"}"#,
+            r#"{"action":"begin"}"#,
+            r#"{"action":"input_column"}"#,
+        ] {
+            request(&mut session, input);
+        }
+        type_keys(&mut session, "AbC");
+        assert_eq!(bytes(&mut session), b"AbC");
+        assert_eq!(session.frame().cursor, "0000000000000003");
+    }
+
+    #[test]
+    fn digits_insert_one_byte_in_insert_mode() {
+        let mut session = Session::new(MemorySource::new(vec![0x40, 0x4f]));
+        for input in [
+            r#"{"action":"mode","mode":"hex"}"#,
+            r#"{"action":"begin"}"#,
+            r#"{"action":"named","id":"edit.toggle-insert"}"#,
+        ] {
+            request(&mut session, input);
+        }
+        type_keys(&mut session, "1234");
+        assert_eq!(bytes(&mut session), [0x12, 0x34, 0x40, 0x4f]);
+        for _ in 0..2 {
+            request(
+                &mut session,
+                r#"{"action":"move","direction":1,"row":false,"page":false}"#,
+            );
+        }
+        type_keys(&mut session, "56");
+        assert_eq!(bytes(&mut session), [0x12, 0x34, 0x40, 0x4f, 0x56]);
     }
 
     #[test]
