@@ -60,6 +60,16 @@ use crate::{
     CodeRow, DecodeContext, MAX_CODE_ROWS, parse_dos_address, parse_goto, parse_virtual_address,
 };
 
+/// HIEW 8.63 reads a missing number in the F5 prompt as zero.
+fn numbered(entry: &str) -> &str {
+    match entry.trim() {
+        "" => "0",
+        "+" => "+0",
+        "-" => "-0",
+        entry => entry,
+    }
+}
+
 fn normalize_goto_address(input: &str) -> Result<Cow<'_, str>, Error> {
     let input = input.trim();
     if !input.contains('`') {
@@ -3218,6 +3228,17 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
+    /// The entry of the F5 prompt: an address or a name.
+    pub fn goto_entry(&mut self, entry: &str) -> Result<Effect, Error> {
+        self.goto_display_expression(numbered(entry))
+    }
+
+    /// The entry of the F5 prompt as an address only. This does not read the
+    /// symbol tables, which `goto_entry` needs for a name.
+    pub fn goto_entry_address(&mut self, entry: &str) -> Result<Effect, Error> {
+        self.goto_display_address(numbered(entry))
+    }
+
     /// Resolve raw, dotted, or segmented navigation without changing search
     /// continuation. Input that is no address can be a name.
     pub fn goto_expression(&mut self, expression: &str) -> Result<Effect, Error> {
@@ -3252,8 +3273,15 @@ impl<S: ByteSource> Editor<S> {
                     }
                     .packed(),
                 ))?;
-            } else {
+            } else if self
+                .executable()
+                .is_some_and(|image| image.dos.is_some() || image.format == BinaryFormat::Com)
+            {
                 self.dispatch(Command::GotoDos(address))?;
+            } else {
+                return Err(Error::InvalidGoto(
+                    "segment:offset requires a DOS or NE image",
+                ));
             }
         } else {
             let offset = parse_goto(expression, self.cursor, self.document.len())?;

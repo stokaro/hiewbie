@@ -27,7 +27,10 @@ use super::render::{
 };
 use super::symbol_info::SymbolInfo;
 use super::text_encoding::HexTable;
-use super::{Dialog, Ui, UiAction, escaped_text, is_control_char, unsafe_terminal_character};
+use super::{
+    AnalysisPreparation, Dialog, NamesFor, Ui, UiAction, escaped_text, is_control_char,
+    unsafe_terminal_character,
+};
 use crate::settings::cursor::CaretMode;
 use hiewbie_core::listing::display_address;
 
@@ -433,7 +436,61 @@ pub(super) struct NameRow {
 }
 
 impl<S: ByteSource> Ui<S> {
+    /// Open a window of F12 or Shift+F12, after the names of the file that it
+    /// shows are read.
     pub(super) fn open_annotations(&mut self, dialog: AnnotationDialog) {
+        let waiting = match dialog {
+            AnnotationDialog::List => (!self.named_offsets().is_empty()).then_some(NamesFor::List),
+            AnnotationDialog::Text(TextAnnotation::Name) => Some(NamesFor::Name),
+            AnnotationDialog::Text(TextAnnotation::Comment) | AnnotationDialog::Color => None,
+        };
+        if waiting.is_none_or(|waiting| !self.wait_for_names(waiting)) {
+            self.show_annotations(dialog);
+        }
+    }
+
+    /// Let the worker read the symbol tables first, unless that was done.
+    pub(super) fn wait_for_names(&mut self, waiting: NamesFor) -> bool {
+        let wait = self.cooperative_analysis && self.editor.analysis_preparation_needed(true);
+        if wait {
+            self.analysis_canceled_generation = None;
+            self.analysis_preparation = Some(AnalysisPreparation::Names(waiting));
+        }
+        wait
+    }
+
+    /// Go on with what waited for the names of the file.
+    pub(super) fn complete_names_preparation(&mut self, waiting: NamesFor) {
+        match waiting {
+            NamesFor::List => self.show_annotations(AnnotationDialog::List),
+            NamesFor::OpenList => {}
+            NamesFor::Name => {
+                self.show_annotations(AnnotationDialog::Text(TextAnnotation::Name));
+            }
+            NamesFor::Goto => {
+                let prompt = self
+                    .dialog
+                    .take_if(|dialog| matches!(dialog, Dialog::Input(_)));
+                if let Some(Dialog::Input(input)) = prompt {
+                    self.submit_goto(input);
+                }
+            }
+        }
+    }
+
+    /// Names that a key of the open list brought need the symbol tables too.
+    /// After Esc the list stays without the names of the file.
+    pub(super) fn prepare_open_names(&mut self) {
+        let generation = self.editor.document().generation();
+        if self.analysis_canceled_generation != Some(generation)
+            && matches!(self.dialog, Some(Dialog::Annotations(Panel::List { .. })))
+            && !self.named_offsets().is_empty()
+        {
+            self.wait_for_names(NamesFor::OpenList);
+        }
+    }
+
+    fn show_annotations(&mut self, dialog: AnnotationDialog) {
         if matches!(dialog, AnnotationDialog::List) {
             self.read_file_names();
         }
@@ -456,18 +513,28 @@ impl<S: ByteSource> Ui<S> {
         }));
     }
 
-    /// Read the names of the file at the addresses of the entries, unless
-    /// that was done.
-    pub(super) fn read_file_names(&mut self) {
-        let wanted: BTreeSet<FileOffset> = self
-            .editor
+    /// The places that have a name of the user or of an extension.
+    fn named_offsets(&self) -> BTreeSet<FileOffset> {
+        self.editor
             .annotations()
             .entries()
             .iter()
             .filter(|entry| matches!(entry.value, AnnotationValue::Name(_)))
             .filter_map(|entry| self.editor.annotation_range(entry.id))
             .map(|range| range.offset)
-            .collect();
+            .collect()
+    }
+
+    /// Take the names of the file at the addresses of the entries, unless
+    /// that was done.
+    pub(super) fn read_file_names(&mut self) {
+        let wanted = self.named_offsets();
+        let unread = self.cooperative_analysis && self.editor.analysis_preparation_needed(true);
+        if wanted.is_empty() || unread {
+            self.names_view.file_names.clear();
+            self.names_view.read = None;
+            return;
+        }
         self.editor.refresh_symbols();
         let key = (
             self.editor.document().generation(),

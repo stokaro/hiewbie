@@ -574,6 +574,9 @@ fn run_session(
         {
             ui.analysis_preparation = Some(AnalysisPreparation::Refresh);
         }
+        if ui.analysis_preparation.is_none() {
+            ui.prepare_open_names();
+        }
         if let Some(preparation) = ui.analysis_preparation.take() {
             prepare_native_analysis(
                 &mut ui,
@@ -1731,7 +1734,7 @@ fn prepare_native_analysis(
     let include_symbols = matches!(
         preparation,
         AnalysisPreparation::Page(page) if page.needs_symbols()
-    );
+    ) || matches!(preparation, AnalysisPreparation::Names(_));
     let display = if include_symbols {
         FilePreparation::Symbols
     } else {
@@ -1793,6 +1796,7 @@ fn prepare_native_analysis(
                     AnalysisPreparation::PeSummary => {
                         ui.complete_analysis_preparation(analysis::AnalysisPage::Overview);
                     }
+                    AnalysisPreparation::Names(waiting) => ui.complete_names_preparation(waiting),
                     AnalysisPreparation::Initial | AnalysisPreparation::Refresh => {}
                 }
             }
@@ -2182,6 +2186,21 @@ enum AnalysisPreparation {
     /// Check the two symbol keys only after F8 has selected a PE header.
     PeSummary,
     Page(analysis::AnalysisPage),
+    /// Read the symbol tables for the names of the file.
+    Names(NamesFor),
+}
+
+/// What waits for the names of the file.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum NamesFor {
+    /// F12.
+    List,
+    /// The list is open, and a key gave it another name.
+    OpenList,
+    /// Shift+F12.
+    Name,
+    /// Enter in the F5 prompt.
+    Goto,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -2236,7 +2255,7 @@ fn goto_alert(error: &hiewbie_core::Error) -> String {
         Error::InvalidGoto(hiewbie_core::STALE_NAME) => {
             "The name is stale: the file has changed".into()
         }
-        Error::InvalidGoto(_) => "This is not an address".into(),
+        Error::InvalidGoto(_) | Error::UnsupportedAddress => "This is not an address".into(),
         error => escaped_text(&error.to_string()),
     }
 }
@@ -3264,6 +3283,8 @@ impl<S: ByteSource> Ui<S> {
             || self.export_in_progress
             || self.import_in_progress
             || self.patch_export_in_progress
+            // Any key closes the red window over a field.
+            || matches!(&self.dialog, Some(Dialog::Input(prompt)) if prompt.alert.is_some())
         {
             return false;
         }
@@ -4846,6 +4867,29 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    /// Go where the entry of the F5 prompt leads, or say why it leads nowhere.
+    fn submit_goto(&mut self, mut input: InputDialog) {
+        let entry = input.input.text();
+        let result = match self.editor.goto_entry_address(&entry) {
+            Err(error) if error.is_no_address() => {
+                if self.wait_for_names(NamesFor::Goto) {
+                    self.dialog = Some(Dialog::Input(input));
+                    return;
+                }
+                self.editor.goto_entry(&entry)
+            }
+            result => result,
+        };
+        self.prompt_histories[input.kind as usize].remember(entry);
+        match result {
+            Ok(effect) => self.show_goto_target(&effect),
+            Err(error) => {
+                input.alert = Some(goto_alert(&error));
+                self.dialog = Some(Dialog::Input(input));
+            }
+        }
+    }
+
     fn prompt_key(&mut self, mut input: InputDialog, key: KeyEvent) -> UiAction {
         if input.alert.take().is_some() {
             input.input.keep_on_input();
@@ -4917,21 +4961,7 @@ impl<S: ByteSource> Ui<S> {
                         return UiAction::Continue;
                     }
                     if input.kind == PromptKind::Goto {
-                        // HIEW 8.63 reads a missing number as zero.
-                        let expression = match value.trim() {
-                            "" => "0",
-                            sign @ ("+" | "-") => &format!("{sign}0"),
-                            expression => expression,
-                        };
-                        let result = self.editor.goto_display_expression(expression);
-                        self.prompt_histories[index].remember(value);
-                        match result {
-                            Ok(effect) => self.show_goto_target(&effect),
-                            Err(error) => {
-                                input.alert = Some(goto_alert(&error));
-                                self.dialog = Some(Dialog::Input(input));
-                            }
-                        }
+                        self.submit_goto(input);
                         return UiAction::Continue;
                     }
                     match self.apply_prompt(input.kind, &value) {

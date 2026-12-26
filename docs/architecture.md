@@ -601,8 +601,8 @@ publish stale key states. A stored entry makes a list available. Navigation
 still checks the selected record and target independently.
 
 Native format and symbol inspection use a scoped worker. Opening a document
-prepares the executable privately; F7, F9, and N prepare the symbol layer on
-demand. The portable readers check a shared cancellation flag between bounded
+prepares the executable privately; F7, F9, and N, the name windows of F12 and
+Shift+F12, and a name in F5 prepare the symbol layer on demand. The portable readers check a shared cancellation flag between bounded
 reads, table entries, decompression steps, and publication. A prepared result
 captures both the opaque document revision and the complete interpretation,
 including the selected container member. The terminal continues to poll input,

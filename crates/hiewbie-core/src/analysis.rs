@@ -1530,14 +1530,13 @@ impl Analysis {
                 // Without addresses HIEW 8.63 reads the number as an offset.
                 return check_target_offset(FileOffset::new(value), len);
             }
-            return self.virtual_offset(VirtualAddress::new(value), len);
+            let offset = self.virtual_offset(VirtualAddress::new(value), len);
+            return offset.map_err(beyond_the_file);
         };
-        check_target_offset(
-            image
-                .file_view_offset_or_rva(value)
-                .map_err(analysis_error)?,
-            len,
-        )
+        let offset = image
+            .file_view_offset_or_rva(value)
+            .map_err(analysis_error)?;
+        check_target_offset(offset, len).map_err(beyond_the_file)
     }
 
     pub fn section_offset(
@@ -3327,6 +3326,15 @@ fn dos_branch_target(address: DosAddress) -> BranchTarget {
     BranchTarget {
         address: address.linear(),
         mode: DecodeMode::X86_16,
+    }
+}
+
+/// An address of a byte after the end of the file has no byte, like an address
+/// outside the mapping.
+fn beyond_the_file(error: Error) -> Error {
+    match error {
+        Error::OutOfBounds { .. } => analysis_error(formats::AddressError::Unmapped),
+        error => error,
     }
 }
 

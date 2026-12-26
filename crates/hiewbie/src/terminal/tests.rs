@@ -76,6 +76,8 @@ mod named_references;
 mod names_file;
 #[path = "names_list_tests.rs"]
 mod names_list;
+#[path = "names_worker_tests.rs"]
+mod names_worker;
 #[path = "ne_inspection_tests.rs"]
 mod ne_inspection;
 #[path = "netware_inspection_tests.rs"]
