@@ -319,9 +319,11 @@ In Hex or Decode use F3 to enter editing. Hex edits either the high or low
 nibble immediately; Arrow Left/Right selects a nibble and Tab switches to the
 ASCII column. Backspace restores an incomplete current byte or the previous
 completed byte. The viewport rows remain mounted while changed cells update.
+A digit or a character typed after the last byte appends a byte. In insert mode the
+first digit inserts a byte, and the second digit completes it.
 In Decode, the digits edit the bytes of a row in the same way. Arrow Up/Down
 goes to the next instruction, and the rows stay in place, so the result remains
-visible. Enter, F2, or Tab opens the assembler. Enter in its field stages one
+visible. After the last byte the cursor is on an empty row. Enter, F2, or Tab opens the assembler. Enter in its field stages one
 undoable overwrite and opens the field for the next instruction. A longer
 instruction first asks **Overwrite the next 4 bytes?**. Y and N answer.
 **Preview** shows the before-and-after bytes with a choice of the encoding and
