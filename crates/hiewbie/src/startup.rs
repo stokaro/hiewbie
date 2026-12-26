@@ -131,6 +131,14 @@ impl FileStartup {
         Ok(())
     }
 
+    /// Why the file opens on the function descriptor of its entry point and not
+    /// on the code that these options ask for.
+    pub(crate) fn entry_problem<S: ByteSource>(&self, editor: &Editor<S>) -> Option<&'static str> {
+        (self.position == InitialPosition::Entry && self.mode == Some(ViewMode::Code))
+            .then(|| editor.entry_problem())
+            .flatten()
+    }
+
     fn apply_position_and_mode<S: ByteSource>(&self, editor: &mut Editor<S>) -> Result<(), String> {
         match &self.position {
             InitialPosition::Default | InitialPosition::TextEnd => {}

@@ -131,7 +131,7 @@ use ratatui::widgets::Block;
 
 use crate::clipboard::Copied;
 use crate::settings::cursor::CaretMode;
-use crate::startup::{FileStartup, InitialPosition};
+use crate::startup::FileStartup;
 
 use analysis::{AnalysisDialog, AnalysisPage};
 use archive_open::Followed;
@@ -497,11 +497,8 @@ fn run_session(
     ui.hem.grants_path = crate::settings::hem_grants_path();
     ui.text.encoding.set_tables(text_tables);
     ui.text.set_profile(ui.profile_text);
-    ui.apply_startup_viewport(&startup.position, terminal.size()?.into());
-    let entry_problem = (startup.position == InitialPosition::Entry
-        && startup.mode == Some(ViewMode::Code))
-    .then(|| ui.editor.entry_problem())
-    .flatten();
+    ui.apply_startup_viewport(&startup, terminal.size()?.into());
+    let entry_problem = startup.entry_problem(&ui.editor);
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     files.set_archives(settings.profile.archives);
     if let Some(directory) = crate::settings::spill_directory() {

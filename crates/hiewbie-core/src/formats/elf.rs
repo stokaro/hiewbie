@@ -131,6 +131,9 @@ impl Executable {
         if self.is_powerpc64_v2() {
             return false;
         }
+        if self.is_entry_descriptor(offset) {
+            return true;
+        }
         // Without section headers only the segment tells data from code.
         let powerpc64 = self.is_powerpc64() && self.elf_sections.is_empty();
         if powerpc64 || self.is_ia64_image() {

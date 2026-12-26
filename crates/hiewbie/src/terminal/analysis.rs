@@ -4417,10 +4417,16 @@ impl<S: ByteSource> Ui<S> {
                             || pe_header::is_pe(image)
                     })
             {
-                // HIEW 8.63 shows a header jump's target on the first row.
+                // HIEW 8.63 shows a header jump's target on the first row, and
+                // nothing on the last one. Entry from Code says there why it
+                // opened a function descriptor.
                 self.top = self.editor.cursor().get();
                 self.hex_unaligned = false;
-                self.show_hex_message = false;
+                self.show_hex_message = self.show_hex_message
+                    && self
+                        .editor
+                        .entry_problem()
+                        .is_some_and(|problem| self.message == problem);
             }
             return;
         }

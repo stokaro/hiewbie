@@ -25,6 +25,16 @@ fn entry(image: &[u8], mode: ViewMode, to: u64, opens: ViewMode) -> Option<&'sta
     problem
 }
 
+/// The entry point of the header and the code that its descriptor names.
+type Described = (VirtualAddress, Option<Result<VirtualAddress, &'static str>>);
+
+fn described_entry(image: Vec<u8>) -> Described {
+    let mut opened = editor(image, ViewMode::Hex);
+    opened.dispatch(Command::GotoEntry).unwrap();
+    let executable = opened.executable().unwrap();
+    (executable.entry.unwrap(), executable.entry_descriptor())
+}
+
 /// Images with a descriptor at [`DATA`], and where they store code and data.
 fn described(data: impl Fn(bool) -> Vec<u8>) -> [(Vec<u8>, u64, u64); 4] {
     let elf = |big| images::elf((EM_PPC64, 1), big, DATA, &data(big));
@@ -47,12 +57,11 @@ fn described(data: impl Fn(bool) -> Vec<u8>) -> [(Vec<u8>, u64, u64); 4] {
 #[test]
 fn entry_in_code_follows_the_function_descriptor() {
     for (image, code, data) in described(|big| images::descriptor(CODE + 0x10, big)) {
-        let mut opened = editor(image.clone(), ViewMode::Hex);
-        opened.dispatch(Command::GotoEntry).unwrap();
-        let executable = opened.executable().unwrap();
         let address = VirtualAddress::new(CODE + 0x10);
-        assert_eq!(executable.entry_descriptor(), Some(Ok(address)));
-        assert_eq!(executable.entry, Some(VirtualAddress::new(DATA)));
+        assert_eq!(
+            described_entry(image.clone()),
+            (VirtualAddress::new(DATA), Some(Ok(address)))
+        );
 
         assert_eq!(
             entry(&image, ViewMode::Code, code + 0x10, ViewMode::Code),
@@ -123,6 +132,76 @@ fn an_entry_point_that_names_code_has_no_descriptor() {
         let mut opened = editor(image, ViewMode::Hex);
         opened.dispatch(Command::GotoEntry).unwrap();
         assert_eq!(opened.executable().unwrap().entry_descriptor(), None);
+    }
+}
+
+/// IA-64 images with a descriptor in a section with code, where they store it
+/// and where they store the code.
+fn in_code_sections(code: u64) -> [(Vec<u8>, u64, u64); 4] {
+    let bytes = images::descriptor(code, false);
+    let mut data = [
+        (images::pe(DATA, &bytes), images::DATA_AT, images::CODE_AT),
+        (
+            images::te(DATA, &bytes),
+            images::TE_DATA_AT,
+            images::TE_CODE_AT,
+        ),
+    ];
+    data[0].0[images::DATA_ACCESS_AT] = images::EXECUTABLE_DATA;
+    data[1].0[images::TE_DATA_ACCESS_AT] = images::EXECUTABLE_DATA;
+    let text = [
+        (images::pe(CODE, &[]), images::CODE_AT, images::CODE_AT),
+        (
+            images::te(CODE, &[]),
+            images::TE_CODE_AT,
+            images::TE_CODE_AT,
+        ),
+    ];
+    let text = text.map(|(mut image, at, code)| {
+        image[at as usize..][..bytes.len()].copy_from_slice(&bytes);
+        (image, at, code)
+    });
+    let [first, second] = data;
+    let [third, fourth] = text;
+    [first, second, third, fourth]
+}
+
+#[test]
+fn a_descriptor_in_a_section_with_code_is_followed_when_it_names_code() {
+    for (image, at, code) in in_code_sections(CODE + 0x10) {
+        assert_eq!(
+            entry(&image, ViewMode::Code, code + 0x10, ViewMode::Code),
+            None
+        );
+        assert_eq!(entry(&image, ViewMode::Hex, at, ViewMode::Hex), None);
+        let address = VirtualAddress::new(CODE + 0x10);
+        assert_eq!(described_entry(image).1, Some(Ok(address)));
+    }
+    // Other bytes at the entry point are code.
+    for code in [0, 0x9000_0000, 0x0123_4567_89ab_cdef] {
+        for (image, at, _) in in_code_sections(code) {
+            for mode in [ViewMode::Code, ViewMode::Hex] {
+                assert_eq!(entry(&image, mode, at, mode), None);
+            }
+            assert_eq!(described_entry(image).1, None);
+        }
+    }
+    // Fewer than eight bytes are left in the section.
+    let mut image = images::pe(DATA + 0x1fc, &[0; 0x200]);
+    image[images::DATA_ACCESS_AT] = images::EXECUTABLE_DATA;
+    let at = images::DATA_AT + 0x1fc;
+    assert_eq!(entry(&image, ViewMode::Code, at, ViewMode::Code), None);
+}
+
+/// A symbol or a branch that leads to such bytes opens them in Hex.
+#[test]
+fn only_the_first_bytes_of_the_entry_point_are_a_descriptor_in_code() {
+    for (image, at, _) in in_code_sections(CODE + 0x10) {
+        let mut editor = editor(image, ViewMode::Hex);
+        editor.dispatch(Command::GotoEntry).unwrap();
+        let executable = editor.executable().unwrap();
+        assert!(executable.is_function_descriptor(FileOffset::new(at)));
+        assert!(!executable.is_function_descriptor(FileOffset::new(at + 16)));
     }
 }
 

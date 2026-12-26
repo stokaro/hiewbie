@@ -20,28 +20,84 @@ fn window(app: &mut Ui<MemorySource>, width: u16, height: u16) -> Vec<String> {
         .collect()
 }
 
+/// ELF, PE and TE files whose descriptor holds `address`, and where they store
+/// code and data.
+fn described(address: u64) -> [(Vec<u8>, u64, u64); 3] {
+    let data = images::descriptor(address, false);
+    [
+        (elf(DATA, address), CODE_AT, DATA_AT),
+        (images::pe(DATA, &data), CODE_AT, DATA_AT),
+        (
+            images::te(DATA, &data),
+            images::TE_CODE_AT,
+            images::TE_DATA_AT,
+        ),
+    ]
+}
+
+const REASON: &str = "the function descriptor of the entry point names data";
+
 #[test]
 fn entry_from_the_header_opens_the_code_in_code_and_the_descriptor_in_hex() {
-    let good = elf(DATA, CODE + 0x10);
-    let bad = elf(DATA, DATA);
-    for (image, mode, at, opens) in [
-        (&good, ViewMode::Code, CODE_AT + 0x10, ViewMode::Code),
-        (&good, ViewMode::Hex, DATA_AT, ViewMode::Hex),
-        (&bad, ViewMode::Code, DATA_AT, ViewMode::Hex),
-        (&bad, ViewMode::Hex, DATA_AT, ViewMode::Hex),
-    ] {
+    for mode in [ViewMode::Code, ViewMode::Hex] {
+        for address in [CODE + 0x10, DATA] {
+            for (image, code, data) in described(address) {
+                let mut app = ui(&image);
+                app.dispatch(Command::SetMode(mode));
+                key(&mut app, KeyCode::F(8));
+                key(&mut app, KeyCode::F(5));
+                let follows = mode == ViewMode::Code && address != DATA;
+                let (at, opens) = if follows {
+                    (code + 0x10, ViewMode::Code)
+                } else {
+                    (data, ViewMode::Hex)
+                };
+                assert_eq!(app.editor.cursor().get(), at);
+                assert_eq!(app.editor.mode(), opens);
+                for (width, height) in [(80, 25), (100, 35)] {
+                    let shown = screen(&mut app, width, height);
+                    assert_eq!(shown.contains(REASON), mode != opens, "{shown}");
+                }
+                key(&mut app, KeyCode::Backspace);
+                assert_eq!(app.editor.cursor().get(), 0);
+                assert_eq!(app.editor.mode(), mode);
+            }
+        }
+    }
+}
+
+/// #1456: the descriptor was on the last row, under the reason.
+#[test]
+fn a_start_at_an_unusable_descriptor_shows_it_on_the_first_row() {
+    use crate::startup::{FileStartup, InitialPosition};
+
+    let startup = FileStartup {
+        mode: Some(ViewMode::Code),
+        position: InitialPosition::Entry,
+        ..FileStartup::default()
+    };
+    for (width, height) in [(80, 25), (100, 35)] {
+        for (image, _, data) in described(DATA) {
+            let mut app = ui(&image);
+            startup.apply(&mut app.editor).unwrap();
+            app.apply_startup_viewport(&startup, Rect::new(0, 0, width, height));
+            app.notice(startup.entry_problem(&app.editor).unwrap());
+            let shown = screen(&mut app, width, height);
+            assert_eq!(app.top, data, "{shown}");
+            assert!(shown.contains(REASON), "{shown}");
+        }
+        // Hex at the entry point keeps the start of the page.
+        let hex = FileStartup {
+            mode: Some(ViewMode::Hex),
+            ..startup.clone()
+        };
+        let (image, ..) = &described(DATA)[1];
         let mut app = ui(image);
-        app.dispatch(Command::SetMode(mode));
-        key(&mut app, KeyCode::F(8));
-        key(&mut app, KeyCode::F(5));
-        assert_eq!(app.editor.cursor().get(), at);
-        assert_eq!(app.editor.mode(), opens);
-        let shown = screen(&mut app, 80, 25);
-        let reason = "the function descriptor of the entry point names data";
-        assert_eq!(shown.contains(reason), mode != opens, "{shown}");
-        key(&mut app, KeyCode::Backspace);
-        assert_eq!(app.editor.cursor().get(), 0);
-        assert_eq!(app.editor.mode(), mode);
+        hex.apply(&mut app.editor).unwrap();
+        app.apply_startup_viewport(&hex, Rect::new(0, 0, width, height));
+        assert_eq!(hex.entry_problem(&app.editor), None);
+        screen(&mut app, width, height);
+        assert!(app.top < DATA_AT);
     }
 }
 
@@ -94,14 +150,18 @@ fn header_windows_show_the_code_behind_a_function_descriptor() {
             assert!(!plain.iter().any(|row| row.contains("escriptor")));
         }
     }
-    let mut app = ui(&overlay);
-    key(&mut app, KeyCode::F(8));
-    let shown = screen(&mut app, 80, 25);
-    let row = "║ Entry descriptor             Yes │ Code entry point       00001010 ║";
-    assert!(
-        shown.contains(row) && shown.contains("║ Decoder  "),
-        "{shown}"
-    );
+    // The descriptor can be in a section with code (#1457).
+    for access in [0xc0, images::EXECUTABLE_DATA] {
+        overlay[images::DATA_ACCESS_AT] = access;
+        let mut app = ui(&overlay);
+        key(&mut app, KeyCode::F(8));
+        let shown = screen(&mut app, 80, 25);
+        let row = "║ Entry descriptor             Yes │ Code entry point       00001010 ║";
+        assert!(
+            shown.contains(row) && shown.contains("║ Decoder  "),
+            "{shown}"
+        );
+    }
     // An address that leads nowhere has no value.
     let mut app = ui(&elf(DATA, 0));
     key(&mut app, KeyCode::F(8));

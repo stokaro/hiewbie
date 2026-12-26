@@ -1780,7 +1780,7 @@ fn run(mut options: Options) -> Result<(), String> {
         if matches!(
             options.output,
             OutputMode::Disassemble | OutputMode::Assemble(_)
-        ) && let Some(problem) = editor.entry_problem()
+        ) && let Some(problem) = options.startup.entry_problem(&editor)
         {
             return Err(format!("invalid --entry: {problem}"));
         }

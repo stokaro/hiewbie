@@ -39,7 +39,7 @@ mod coff_object_tests;
 mod decode_navigation;
 #[path = "../../../../tests/fixtures/descriptor_images.rs"]
 #[allow(dead_code)]
-mod descriptor_images;
+pub(super) mod descriptor_images;
 #[path = "elf_header_tests.rs"]
 mod elf_header;
 #[path = "elf_inspection_tests.rs"]
@@ -4250,7 +4250,7 @@ fn other_centers_the_final_hex_byte_even_if_it_was_visible() {
         ..FileStartup::default()
     };
     startup.apply(&mut view.editor).unwrap();
-    view.apply_startup_viewport(&startup.position, Rect::new(0, 0, 80, 25));
+    view.apply_startup_viewport(&startup, Rect::new(0, 0, 80, 25));
     let before = screen(&mut view, 80, 25);
     assert!(before.lines().nth(1).unwrap().contains("00000700:"));
     control(&mut view, KeyCode::F(7));
@@ -8293,7 +8293,7 @@ fn decode_end_places_the_exact_byte_in_the_last_page() {
     ] {
         let mut ui = ui(source);
         startup.apply(&mut ui.editor).unwrap();
-        ui.apply_startup_viewport(&startup.position, Rect::new(0, 0, width, height));
+        ui.apply_startup_viewport(&startup, Rect::new(0, 0, width, height));
         let frame = screen(&mut ui, width, height);
         assert_eq!(ui.editor.cursor().get(), source.len() as u64 - 1);
         assert_eq!(ui.top, top);
@@ -8410,7 +8410,7 @@ fn hex_startup_keeps_the_first_page_or_anchors_the_selected_row() {
             ..FileStartup::default()
         };
         startup.apply(&mut ui.editor).unwrap();
-        ui.apply_startup_viewport(&startup.position, Rect::new(0, 0, width, height));
+        ui.apply_startup_viewport(&startup, Rect::new(0, 0, width, height));
         let frame = screen(&mut ui, width, height);
         assert_eq!(ui.editor.cursor(), FileOffset::new(cursor));
         assert_eq!(ui.top, top);
@@ -8903,7 +8903,7 @@ fn text_percentbar_advances_at_measured_file_byte_thresholds() {
                 ..FileStartup::default()
             };
             startup.apply(&mut view.editor).unwrap();
-            view.apply_startup_viewport(&startup.position, Rect::new(0, 0, width, height));
+            view.apply_startup_viewport(&startup, Rect::new(0, 0, width, height));
             if wrap {
                 key(&mut view, KeyCode::F(2));
             }
@@ -15073,7 +15073,7 @@ fn navigation_return_keeps_the_current_base_and_address_presentation() {
             ..FileStartup::default()
         };
         startup.apply(&mut ui.editor).unwrap();
-        ui.apply_startup_viewport(&startup.position, Rect::new(0, 0, 80, 25));
+        ui.apply_startup_viewport(&startup, Rect::new(0, 0, 80, 25));
         if raw_at_start {
             ui.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::ALT));
         }

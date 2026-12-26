@@ -397,14 +397,16 @@ not have is left out:
 | Format | Facts besides format, kind, machine, bits, byte order, system and entry |
 | --- | --- |
 | DOS MZ | Stack, load module, header size in bytes, number of relocations, offset of a newer header |
-| NE | Stack, number of segments, libraries |
-| LE, LX | Number of objects, libraries |
-| PE | Image base, number of sections, time stamp, PDB path and DWARF, build ID, certificate table, number of imported functions, libraries, .NET header, version strings |
-| TE | Image base, number of sections, PDB path, build ID |
-| ELF | Numbers of sections and segments, linking, interpreter, DWARF, symbol table, build ID, libraries |
+| NE | Stack, number of segments, offset of the new header, libraries |
+| LE, LX | Number of objects, offset of the new header, libraries |
+| PE | Code entry, image base, number of sections, offset of the new header, time stamp, PDB path and DWARF, build ID, certificate table, number of imported functions, libraries, .NET header, version strings |
+| TE | Code entry, image base, number of sections, PDB path, build ID |
+| ELF | Code entry, numbers of sections and segments, linking, interpreter, DWARF, symbol table, build ID, Go build ID, libraries |
 | Mach-O | Numbers of sections and segments, interpreter, DWARF, build ID (UUID), code signature, libraries. A universal file also gets a list of its slices, and the facts describe the first one |
 | NetWare | Module name, description, version, libraries |
 
+- `Code entry` is there when the entry point names a [function descriptor](#function-descriptors)
+  that leads to code. It is the address in the descriptor.
 - `Overlay` is the longest range at the end that no table of the image claims.
 - Hexadecimal numbers start with `0x`; sizes and counts are decimal.
 - A linker can store a hash where a PE file has its time stamp. The debug
@@ -3023,9 +3025,11 @@ current row. A separate Escape returns to the PE summary.
 
 For other supported formats, F5 follows the entry point. F5 in a Mach-O header
 also switches to Decode, as HIEW does; ELF and TE entries keep the current
-view. The TE header window is HIEW's: machine, section count, subsystem,
+view, except from Code to a [function descriptor](#function-descriptors) that leads
+to no code. The TE header window is HIEW's: machine, section count, subsystem,
 stripped size, entry point, base of code, image base and the base relocation
-and debug directories as `RVA[size]`. HIEW 8.63 opens only i386 TE images;
+and debug directories as `RVA[size]`. A file whose entry point names a function
+descriptor has two more rows. HIEW 8.63 opens only i386 TE images;
 hiewbie also opens x86-64, ARM, ARM64 and unknown machines
 ([TE-01](ux-deviations.md#te-01), [TE-02](ux-deviations.md#te-02)). F6
 ObjTbl opens HIEW's section table over the header, on the section that
@@ -3200,7 +3204,8 @@ them. The H field list keeps hiewbie's reviewed prompt on F3 for every parsed
 numeric field.
 
 The ELF header window is HIEW's: sixteen rows from the file class to the
-section name string table index, with the values in one column. A 64-bit
+section name string table index, with the values in one column. A file whose entry
+point names a [function descriptor](#function-descriptors) has two more. A 64-bit
 entry point or table offset starts nine columns earlier, so that its low half
 lines up with the other values. HIEW names types 0 to 4 and shows other types
 in decimal in parentheses. HIEW 8.63 opens only Intel 386, x86-64 and ARM
@@ -4039,6 +4044,7 @@ number of the instruction, from 0: `.00401002` is the third one. Goto in Code
 takes the same form, and also the address of any other byte of a row. In Edit
 and with file offsets the title shows the offset of the byte.
 
+<a id="function-descriptors"></a>
 In a 64-bit PowerPC file the entry point and the function symbols can be
 addresses of function descriptors, which are data. So are the entry point and
 the exported functions of a PE or TE image for IA-64. With or without the
@@ -4046,8 +4052,11 @@ plugin, Entry in Code follows the descriptor to the code, and Entry in Hex or
 Text opens the descriptor. A descriptor that leads to no code of the file opens
 in Hex, with the reason on the bottom row. F8 shows both addresses, as
 `Entry point` and `Code entry point`. `--entry` follows the descriptor with
-`--mode code`, `--disassemble` and `--assemble`. A symbol or a branch in Code
-opens a descriptor in Hex.
+`--mode code`, `--disassemble`, `--assemble` and `--contribution decoder`. The three
+listings refuse a descriptor that leads to no code, and `--mode code` opens each such
+file of the command line as Entry does. A symbol or a branch in Code opens a
+descriptor in Hex. The entry point of an IA-64 image in a section with code names a
+descriptor when its first eight bytes are the address of code. Otherwise it is code.
 
 An extension can also give a file its CPU addresses with an address map
 ([ADR 0015](adr/0015-extension-contribution-points.md)). While a map applies,

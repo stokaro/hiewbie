@@ -4,6 +4,9 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
 
+#[path = "../../../tests/fixtures/descriptor_images.rs"]
+#[allow(dead_code)]
+mod descriptor;
 #[path = "../../../tests/fixtures/dos_images.rs"]
 mod dos;
 #[path = "../../../tests/fixtures/identity_images.rs"]
@@ -88,6 +91,7 @@ fn executables() -> Vec<(&'static str, Vec<u8>)> {
         universal.extend(macho::inline_metadata(cpu, false));
     }
     let windows = identity::signed_pe_with_overlay(64);
+    let function = descriptor::descriptor(descriptor::CODE + 0x10, false);
     vec![
         ("dos.exe", dos::mz()),
         ("dos-overlay.exe", dos::nested_overlays(false)),
@@ -107,6 +111,17 @@ fn executables() -> Vec<(&'static str, Vec<u8>)> {
         ("mac", thin),
         ("mac-universal", universal),
         ("firmware.te", te::te64()),
+        ("itanium.exe", descriptor::pe(descriptor::DATA, &function)),
+        ("itanium.te", descriptor::te(descriptor::DATA, &function)),
+        (
+            "powerpc64",
+            descriptor::elf(
+                (descriptor::EM_PPC64, 1),
+                false,
+                descriptor::DATA,
+                &function,
+            ),
+        ),
     ]
 }
 

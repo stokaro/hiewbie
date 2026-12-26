@@ -970,7 +970,7 @@ fn legacy_text_argument_activation_reapplies_the_position_and_preserves_history_
     };
     startup.apply(&mut ui.editor).unwrap();
     let area = ratatui::layout::Rect::new(0, 0, 80, 25);
-    ui.apply_startup_viewport(&startup.position, area);
+    ui.apply_startup_viewport(&startup, area);
     let mut files = FileSession::new(&ui, Some(&a), vec![b.clone()], true, startup);
 
     files.advance(&mut ui, FileNavigation::NextArgument);
@@ -989,6 +989,48 @@ fn legacy_text_argument_activation_reapplies_the_position_and_preserves_history_
     assert_eq!(ui.editor.cursor(), FileOffset::new(40));
     assert!(!ui.editor.document().is_dirty());
     assert_eq!(fs::read(b).unwrap(), source);
+}
+
+/// #1456: only the first file said why it opened its function descriptor.
+#[test]
+fn each_argument_that_opens_an_unusable_descriptor_shows_the_reason() {
+    use crate::startup::InitialPosition;
+    use crate::terminal::tests::descriptor_images::{CODE, DATA, DATA_AT, descriptor, pe};
+
+    let root = tempfile::tempdir().unwrap();
+    let good = pe(DATA, &descriptor(CODE + 0x10, false));
+    let bad = pe(DATA, &descriptor(DATA, false));
+    let a = fixture(root.path(), "good.exe", &good);
+    let b = fixture(root.path(), "bad.exe", &bad);
+    let mut ui = open(&a, true);
+    // `--mode code --entry` and `/Oc=OEP`.
+    for legacy_open in [false, true] {
+        let startup = FileStartup {
+            mode: Some(ViewMode::Code),
+            position: InitialPosition::Entry,
+            legacy_open,
+            ..FileStartup::default()
+        };
+        startup.apply(&mut ui.editor).unwrap();
+        let area = ratatui::layout::Rect::new(0, 0, 80, 25);
+        ui.apply_startup_viewport(&startup, area);
+        assert_eq!(startup.entry_problem(&ui.editor), None);
+        let mut files = FileSession::new(&ui, Some(&a), vec![b.clone()], true, startup);
+
+        files.advance(&mut ui, FileNavigation::NextArgument);
+        assert_eq!(active_path(&ui), b);
+        assert_eq!(ui.editor.mode(), ViewMode::Hex);
+        assert_eq!(ui.editor.cursor(), FileOffset::new(DATA_AT));
+        assert_eq!(ui.top, DATA_AT);
+        assert!(ui.show_hex_message);
+        assert_eq!(
+            ui.message,
+            "the function descriptor of the entry point names data"
+        );
+        files.advance(&mut ui, FileNavigation::PreviousArgument);
+        assert_eq!(active_path(&ui), a);
+        assert!(!ui.message.contains("descriptor"));
+    }
 }
 
 #[test]

@@ -14,6 +14,11 @@ pub const CODE_AT: u64 = 0x200;
 pub const DATA_AT: u64 = 0x400;
 pub const TE_CODE_AT: u64 = 0x100;
 pub const TE_DATA_AT: u64 = 0x300;
+/// The byte with the access flags of the data section in a PE and in a TE file.
+pub const DATA_ACCESS_AT: usize = 0x197;
+pub const TE_DATA_ACCESS_AT: usize = 0x77;
+/// Read and write, and also execute.
+pub const EXECUTABLE_DATA: u8 = 0xe0;
 /// A TE file keeps the bytes in front of the code, so its code is at the same
 /// place in the original file as in memory.
 const TE_STRIPPED: u64 = CODE - BASE - TE_CODE_AT + 40;
