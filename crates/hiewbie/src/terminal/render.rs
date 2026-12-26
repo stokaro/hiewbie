@@ -605,7 +605,7 @@ impl<S: ByteSource> Ui<S> {
         }
 
         if hex {
-            self.editor.prepare_export_names();
+            self.editor.prepare_cursor_name();
         }
         // The keys of Names, or a loaded file, can have changed the entries.
         if matches!(

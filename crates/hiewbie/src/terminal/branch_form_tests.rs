@@ -2,10 +2,8 @@
 //! files, PE overlays, size prefixes and far addresses.
 use super::coff_objects as coff;
 use super::isa_images as images;
+use super::macho_objects as macho;
 use super::*;
-
-#[path = "../../../../tests/fixtures/macho_objects.rs"]
-mod macho;
 
 /// The rows from `at` on without the scrollbar, and the way through them.
 fn rows(image: &[u8], at: u64, mode: Option<DecodeMode>, count: usize) -> Vec<String> {

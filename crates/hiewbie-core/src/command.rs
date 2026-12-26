@@ -177,6 +177,8 @@ mod header_field_edit;
 mod hex_word;
 mod image_lines;
 mod integer_edit;
+#[cfg(test)]
+mod macho_names_tests;
 mod object_branch;
 mod pe_checksum;
 mod pe_edit;

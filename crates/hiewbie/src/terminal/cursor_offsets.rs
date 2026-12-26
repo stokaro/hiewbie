@@ -252,9 +252,12 @@ impl OffsetDialog {
 
 /// Whether a pointer in this file can have a name.
 fn has_names<S: ByteSource>(editor: &Editor<S>) -> bool {
-    let image = editor
-        .executable()
-        .is_some_and(|image| matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64));
+    let image = editor.executable().is_some_and(|image| {
+        matches!(
+            image.format,
+            BinaryFormat::Pe32 | BinaryFormat::Pe64 | BinaryFormat::MachO32 | BinaryFormat::MachO64
+        )
+    });
     let named = |entry: &hiewbie_core::annotations::Annotation| {
         matches!(
             entry.value,
@@ -274,6 +277,8 @@ fn named_row(row: &str, name: &PointerName, width: usize) -> String {
             (format!("[{}] {stored}", escaped_text(id)), "name")
         }
         PointerNameSource::Name(CodeNameSource::Export { .. }) => (stored, "export"),
+        PointerNameSource::Name(CodeNameSource::Symbol) => (stored, "symbol"),
+        PointerNameSource::Name(CodeNameSource::ImportedSymbol) => (stored, "slot"),
         PointerNameSource::Import => (stored, "import"),
         PointerNameSource::ImportSlot => (stored, "slot"),
         PointerNameSource::ResourceString { id } => (format!("#{id} \"{stored}\""), "string"),

@@ -17,6 +17,18 @@ pub enum CodeNameSource {
     /// The export table of the image. `data` is true when no executable
     /// section holds the address; the name does not claim code there.
     Export { data: bool },
+    /// The symbol table of a Mach-O file.
+    Symbol,
+    /// A stub or a pointer that the loader binds to a symbol of another file.
+    ImportedSymbol,
+}
+
+impl CodeNameSource {
+    /// Whether the name comes from the symbol table of a Mach-O file.
+    #[must_use]
+    pub const fn is_symbol(&self) -> bool {
+        matches!(self, Self::Symbol | Self::ImportedSymbol)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -42,13 +54,18 @@ pub struct CodeNames {
     names: BTreeMap<FileOffset, CodeName>,
     comments: BTreeMap<FileOffset, CodeComment>,
     offsets: BTreeMap<VirtualAddress, FileOffset>,
+    /// The data operands hold no addresses yet, because the linker adds them.
+    unlinked: bool,
 }
 
 impl CodeNames {
-    /// The name of the first byte of a row.
+    /// The name of the first byte of a row. Like HIEW 8.63, a stub has none:
+    /// the row shows the symbol that it jumps to.
     #[must_use]
     pub fn at_row(&self, row: &CodeRow) -> Option<&CodeName> {
-        self.names.get(&row.offset)
+        self.names
+            .get(&row.offset)
+            .filter(|name| name.source != CodeNameSource::ImportedSymbol)
     }
 
     /// The comment on the first commented byte of a row.
@@ -66,6 +83,13 @@ impl CodeNames {
     #[must_use]
     pub fn at_address(&self, address: VirtualAddress) -> Option<&CodeName> {
         self.names.get(self.offsets.get(&address)?)
+    }
+
+    /// The name at an address in a data operand of this window.
+    #[must_use]
+    pub fn at_data(&self, address: VirtualAddress) -> Option<&CodeName> {
+        self.at_address(address)
+            .filter(|name| !self.unlinked || name.source != CodeNameSource::Symbol)
     }
 }
 
@@ -87,7 +111,13 @@ impl<S: ByteSource> Editor<S> {
     pub fn code_names(&mut self, rows: &[CodeRow]) -> CodeNames {
         let len = self.document.len();
         let base = self.decode_context().base.get();
-        let mut found = CodeNames::default();
+        // A 64-bit Mach-O object holds zeros in place of these addresses. In a
+        // 32-bit one they are complete.
+        let mut found = CodeNames {
+            unlinked: self.analysis.has_object_links()
+                && self.executable().is_some_and(|image| image.bitness == 64),
+            ..CodeNames::default()
+        };
         for row in rows {
             for address in row_addresses(row) {
                 let offset = if row.mapped && self.executable().is_some() {
@@ -172,11 +202,14 @@ impl<S: ByteSource> Editor<S> {
             names.insert(offset, CodeName { text, source });
         }
         if !self.decode_context().raw {
-            self.prepare_export_names();
+            self.analysis.prepare_code_exports(&mut self.document);
             for &offset in wanted {
-                if !names.contains_key(&offset)
-                    && let Some(name) = self.export_name(offset)
-                {
+                if names.contains_key(&offset) {
+                    continue;
+                }
+                self.analysis
+                    .prepare_code_symbol(&mut self.document, offset);
+                if let Some(name) = self.name_in_file(offset) {
                     names.insert(offset, name);
                 }
             }
@@ -190,17 +223,35 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.encoded_immediates = !shown;
     }
 
-    /// Read the export names of a PE image once, for `export_name`.
-    pub fn prepare_export_names(&mut self) {
+    /// Read the name that `cursor_name` returns.
+    pub fn prepare_cursor_name(&mut self) {
         self.analysis.prepare_code_exports(&mut self.document);
+        let cursor = self.cursor();
+        self.analysis
+            .prepare_code_symbol(&mut self.document, cursor);
     }
 
-    /// The export at an offset, after the names of this revision were read.
-    /// An edit keeps the names that were read before it.
+    /// The export or the symbol at the cursor, after `prepare_cursor_name`. An
+    /// edit keeps the names that were read before it.
     #[must_use]
-    pub fn export_name(&self, offset: FileOffset) -> Option<CodeName> {
+    pub fn cursor_name(&self) -> Option<CodeName> {
+        self.name_in_file(self.cursor())
+            .filter(|name| name.source != CodeNameSource::ImportedSymbol)
+    }
+
+    fn name_in_file(&self, offset: FileOffset) -> Option<CodeName> {
         if !self.is_editing() && !self.analysis.is_current(&self.document) {
             return None;
+        }
+        if let Some(symbol) = self.analysis.code_symbol(offset) {
+            return Some(CodeName {
+                text: symbol.name.clone(),
+                source: if symbol.import {
+                    CodeNameSource::ImportedSymbol
+                } else {
+                    CodeNameSource::Symbol
+                },
+            });
         }
         let export = self.analysis.code_export(offset)?;
         Some(CodeName {

@@ -2367,7 +2367,33 @@ in lexical order, escapes control characters in names and lets the user name an
 exported address. The owner's decisions on these and on the keys and addresses
 are in [DEC-17](../ux-deviations.md#dec-17).
 
-The same capture showed how the title fits a long file name. The name field
+Symbols of Mach-O files, observed on 2026-12-26 with a generated x86-64 program,
+an x86-64 object and an i386 object. The program has the code and the symbols of
+[`macho_names.rs`](../../tests/fixtures/macho_names.rs):
+
+- Each symbol with bytes in the file names its row, local symbols too:
+  `_start:`. Of two symbols at one address the first one in the table counts. A
+  symbol at address 0 of an object has no name.
+- A near `call` shows the whole name and has no key: `call _alpha`. A near `jmp`
+  or `jcc` and a short branch keep the number and the key.
+- A memory operand shows the name without brackets and size, with its key:
+  `mov eax,_gCounter --↓3`, `cmp _gCounter,5 --↓3`, `lea rax,_alpha --↓5`. An
+  immediate keeps the number.
+- A call of a stub shows the imported name: `call _ext_function`. The stub has
+  no name of its own and shows `jmp _ext_function --↓A`. The indirect symbol
+  table gives these names.
+- In edit every branch shows a name, and memory operands show it with brackets
+  and size in at most 24 cells. The immediate of `mov rax` with 64 bits shows a
+  name, and a call of a stub shows a number.
+- In the x86-64 object only the rows have names. In the i386 object calls and
+  memory operands have them too, and in edit its memory operands show numbers.
+- Alt+F11 Naked shows the numbers of all of them, and Hex shows the name of the
+  symbol at the cursor.
+
+ELF files with symbols and PE files with COFF symbols show no names in Decode.
+What hiewbie does differently is in [DEC-34](../ux-deviations.md#dec-34).
+
+The same capture as for the exports showed how the title fits a long file name. The name field
 has 17 cells at 80 columns and 37 at 100 columns. HIEW shows a name of up to
 15 or 35 cells in full and leaves two blank cells before the status. A
 longer name keeps 14 or 34 cells and ends with `►`. Hiewbie follows the

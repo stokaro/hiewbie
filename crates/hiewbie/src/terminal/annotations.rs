@@ -1636,9 +1636,10 @@ impl<S: ByteSource> Ui<S> {
     /// extension mark. The extension's ID keeps its text apart from the user's.
     pub(super) fn cursor_notes(&self) -> CursorNotes {
         let mut notes = CursorNotes::default();
-        // HIEW 8.63 also shows the name of an export in Hex, edit included.
+        // HIEW 8.63 also shows the name of an export or a Mach-O symbol in Hex,
+        // edit included.
         if self.editor.mode() == hiewbie_core::ViewMode::Hex
-            && let Some(export) = self.editor.export_name(self.editor.cursor())
+            && let Some(export) = self.editor.cursor_name()
         {
             notes.name = Some(escaped_text(&export.text));
         }

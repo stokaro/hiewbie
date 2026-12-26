@@ -420,6 +420,9 @@ pub(crate) struct Analysis {
     pe_import_spans: Option<Result<Vec<(u64, u64)>, String>>,
     pub(crate) pe_code_imports: Option<BTreeMap<VirtualAddress, Option<symbols::Symbol>>>,
     pe_code_exports: Option<BTreeMap<FileOffset, symbols::CodeExport>>,
+    macho_code_symbols: Option<symbols::MachCodeSymbols>,
+    /// The names of the last symbols that a view asked for.
+    macho_names: BTreeMap<FileOffset, Option<symbols::MachCodeSymbol>>,
     pub(crate) pe_summary: Option<Result<formats::PeSymbolRows, String>>,
     revision: Option<DocumentRevision>,
     pub numbered_window: Option<CodeWindow>,
@@ -444,6 +447,9 @@ pub(crate) struct Analysis {
     /// Pixel views that extensions contribute, and which of them open.
     pub(crate) pixel_views: crate::pixels::PixelViews,
 }
+
+/// More names than the rows of a large screen refer to.
+const MAX_MACHO_NAMES: usize = 4096;
 
 fn check_analysis_canceled(canceled: Option<&AtomicBool>) -> Result<(), Error> {
     if canceled.is_some_and(|canceled| canceled.load(Ordering::Acquire)) {
@@ -579,6 +585,8 @@ impl Analysis {
         self.pe_import_spans = None;
         self.pe_code_imports = None;
         self.pe_code_exports = None;
+        self.macho_code_symbols = None;
+        self.macho_names.clear();
         self.pe_summary = None;
         self.problem = None;
         self.clear_symbols();
@@ -795,6 +803,18 @@ impl Analysis {
                 self.pe_import_spans = None;
                 self.pe_code_imports = None;
                 self.pe_code_exports = None;
+                // An edit that moves no byte keeps the names. A program can
+                // have a large table, and each typed byte comes here.
+                let place = |image: &Option<Executable>| {
+                    image.as_ref().map(|image| (image.format, image.slice))
+                };
+                if !document.is_dirty()
+                    || document.has_structural_edits()
+                    || place(&self.executable) != place(&executable)
+                {
+                    self.macho_code_symbols = None;
+                    self.macho_names.clear();
+                }
                 self.pe_summary = None;
                 self.reset_code_window();
                 self.interpretation.slice = selected_slice;
@@ -862,6 +882,38 @@ impl Analysis {
             self.pe_code_exports =
                 Some(symbols::inspect_pe_code_exports(document, image).unwrap_or_default());
         }
+    }
+
+    /// Read the symbol of a Mach-O file at `offset`, for `code_symbol`.
+    pub(crate) fn prepare_code_symbol<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        offset: FileOffset,
+    ) {
+        let current = self.is_current(document);
+        if self.macho_code_symbols.is_none() {
+            let Some(image) = self.executable.as_ref().filter(|image| {
+                current && matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64)
+            }) else {
+                return;
+            };
+            self.macho_code_symbols =
+                Some(symbols::inspect_macho_code_symbols(document, image).unwrap_or_default());
+        }
+        if let Some(symbols) = &self.macho_code_symbols
+            && !self.macho_names.contains_key(&offset)
+        {
+            if self.macho_names.len() >= MAX_MACHO_NAMES {
+                self.macho_names.clear();
+            }
+            let name = symbols.name_at(document, offset, !current);
+            self.macho_names.insert(offset, name);
+        }
+    }
+
+    /// The symbol at a file offset, after `prepare_code_symbol`.
+    pub(crate) fn code_symbol(&self, offset: FileOffset) -> Option<&symbols::MachCodeSymbol> {
+        self.macho_names.get(&offset)?.as_ref()
     }
 
     /// The export at a file offset, from the last names that were read.

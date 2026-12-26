@@ -2628,6 +2628,32 @@ it. Decoders with bundles, records or addresses of several bytes keep their own 
 [`the_last_page_of_aligned_plugin_code_has_the_rows_of_a_walk_from_the_start`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
 
+## DEC-34
+
+**Pending** for [#1583](https://github.com/stokaro/hiewbie/issues/1583). Open an x86
+Mach-O file with symbols in Code. HIEW 8.63 shows the symbols as names
+([observation](reference/hiew-8.63.md#names-comments-and-keys-in-decode)), and hiewbie
+shows them by its rules for PE exports ([DEC-17](#dec-17)):
+
+| Row | HIEW 8.63 | hiewbie |
+| --- | --- | --- |
+| Near call | `call _alpha`, no key | `call _alpha --↓1` |
+| Near `jmp` and `jcc` | `jmp .000000050 --↓1` | `jmp _alpha --↓1` |
+| Memory operand | `cmp _gCounter,5 --↓3` | `cmp d,[_gCounter],5 --↓3` |
+| `mov rax` with an address, in edit | `mov rax,_alpha` | The number, as outside edit |
+| Memory operand, in edit | `mov eax,[_gCounter]` | The file offset, as for PE files |
+| Symbol at address 0 of an object | No name | `_start:` |
+| ARM64 code | No Decode for this processor | Names on rows and branches |
+
+The size and the brackets say what the instruction reads, and the key leads to the
+destination. The assembler takes the names of the symbols in the file, so each such row
+can be typed as it is shown. An imported name stands for a stub and for a pointer, and
+the assembler refuses it.
+[`symbols_of_a_macho_file_name_rows_branches_and_data`](../crates/hiewbie/src/terminal/code_names_tests.rs)
+and
+[`symbols_of_a_macho_object_name_what_its_operands_hold`](../crates/hiewbie/src/terminal/code_names_tests.rs)
+check the rows.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of
