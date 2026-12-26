@@ -351,19 +351,19 @@ pub fn check_hiew_special_register_moves() -> usize {
             DecodeMode::X86_32,
             [0x0f, 0x20, 0xcb],
             DecodeStatus::InvalidEncoding,
-            DecodeStatus::Unknown,
+            DecodeStatus::InvalidEncoding,
         ),
         (
             DecodeMode::X86_32,
             [0x0f, 0x24, 0xdb],
             DecodeStatus::Decoded,
-            DecodeStatus::Unknown,
+            DecodeStatus::InvalidEncoding,
         ),
         (
             DecodeMode::X86_64,
             [0x0f, 0x24, 0xf3],
             DecodeStatus::InvalidForMode,
-            DecodeStatus::Unknown,
+            DecodeStatus::InvalidEncoding,
         ),
         (
             DecodeMode::X86_64,
@@ -570,7 +570,7 @@ pub fn check_hiew_avx_lane_boundaries() -> usize {
     assert_eq!(decoded.x86_immediate_bytes, 1);
 
     let portable = decode(&bytes, mode, 0);
-    assert_eq!(portable.status, DecodeStatus::Unknown);
+    assert_eq!(portable.status, DecodeStatus::InvalidEncoding);
     assert_eq!(portable.bytes(), &bytes[..1]);
     assert_eq!(portable.address_operand, None);
     count + 2
@@ -584,7 +584,7 @@ pub fn check_hiew_avx_move_and_conversion_boundaries() -> usize {
     let invalid_mod = [0xc5, 0xf9, 0x50, 0x8d, 0x11, 0x22, 0x33, 0x44];
     for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
         let portable = decode(&invalid_mod, mode, 0);
-        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.status, DecodeStatus::InvalidEncoding);
         assert_eq!(portable.bytes(), &invalid_mod[..1]);
         assert_eq!(portable.address_operand, None);
     }
@@ -609,7 +609,7 @@ pub fn check_hiew_avx_control_boundaries() -> usize {
             [0xc5, 0xf8, 0xae, 0xd3], // Register form of VLDMXCSR.
         ] {
             let portable = decode(&bytes, mode, 0x1000);
-            assert_eq!(portable.status, DecodeStatus::Unknown);
+            assert_eq!(portable.status, DecodeStatus::InvalidEncoding);
             assert_eq!(portable.bytes(), &bytes[..1]);
             assert_eq!(portable.direct_branch, None);
             assert_eq!(portable.address_operand, None);
@@ -621,8 +621,9 @@ pub fn check_hiew_avx_control_boundaries() -> usize {
             .with_hiew_x86_decode();
         editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
         let rows = editor.code_rows(1).unwrap();
-        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
-        assert_eq!(rows[0].instruction.bytes(), &incomplete[..1]);
+        // Zeros take the place of the missing bytes, and AE /0 is undefined.
+        assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(rows[0].instruction.bytes(), &incomplete);
         assert!(rows[0].operand.is_none());
         cases += 1;
 
@@ -674,7 +675,7 @@ pub fn check_hiew_avx_memory_boundaries() -> usize {
         }
         let reserved = [0xc4, 0xe2, 0x71, 0x30, 0x14, 0x88];
         let portable = decode(&reserved, mode, 0);
-        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.status, DecodeStatus::InvalidEncoding);
         assert_eq!(portable.bytes(), &reserved[..1]);
 
         // The rejected VMASKMOVPS stops at the opcode, so the ModR/M
@@ -723,7 +724,7 @@ pub fn check_hiew_avx_arithmetic_boundaries() -> usize {
     let modern_vaes = [0xc4, 0xe2, 0x6d, 0xdc, 0xcb];
     for mode in [DecodeMode::X86_32, DecodeMode::X86_64] {
         let invalid = decode(&reserved_vvvv, mode, 0);
-        assert_eq!(invalid.status, DecodeStatus::Unknown);
+        assert_eq!(invalid.status, DecodeStatus::InvalidEncoding);
         assert_eq!(invalid.bytes(), &reserved_vvvv[..1]);
 
         let valid = decode(&modern_vaes, mode, 0);
@@ -743,7 +744,7 @@ pub fn check_hiew_lane_operand_boundaries() -> usize {
     let invalid_mod = [0x66, 0x0f, 0xc5, 0x4c, 0xb3, 0xe0, 0xff];
     for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
         let portable = decode(&invalid_mod, mode, 0);
-        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.status, DecodeStatus::InvalidEncoding);
         assert_eq!(portable.bytes(), &invalid_mod[..1]);
         assert_eq!(portable.address_operand, None);
     }
@@ -850,7 +851,7 @@ pub fn check_hiew_sse4a_vmx_boundaries() -> usize {
         assert_eq!(truncated.status, DecodeStatus::Truncated);
     }
     let invalid = decode(&[0x66, 0x0f, 0x78, 0x08, 7, 5], mode, address);
-    assert_eq!(invalid.status, DecodeStatus::Unknown);
+    assert_eq!(invalid.status, DecodeStatus::InvalidEncoding);
     assert_eq!(invalid.address_operand, None);
 
     let vmread = decode(&[0x0f, 0x78, 0x05, 4, 0, 0, 0], mode, address);
@@ -1191,7 +1192,7 @@ pub fn check_hiew_sse42_string_boundaries() -> usize {
         for flags in [0x71, 0x75, 0x7d] {
             let bytes = [0xc4, 0xe3, flags, 0x60, 0xd3, 0];
             let decoded = decode(&bytes, mode, 0);
-            assert_eq!(decoded.status, DecodeStatus::Unknown);
+            assert_eq!(decoded.status, DecodeStatus::InvalidEncoding);
             assert_eq!(decoded.bytes(), &bytes[..1]);
             assert_eq!(decoded.address_operand, None);
         }
@@ -1359,7 +1360,7 @@ pub fn check_hiew_3dnow_boundaries() -> usize {
             let portable = decode(&bytes[..length], mode, 0);
             let short = decode(&bytes[..length - 1], mode, 0);
             if expected.starts_with("#3D") {
-                assert_eq!(portable.status, DecodeStatus::Unknown, "{row}");
+                assert_eq!(portable.status, DecodeStatus::InvalidEncoding, "{row}");
                 assert_eq!(portable.bytes(), &bytes[..1], "{row}");
             } else {
                 assert_eq!(portable.status, DecodeStatus::Decoded, "{row}");

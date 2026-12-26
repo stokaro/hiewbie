@@ -129,13 +129,15 @@ The portable adapter interprets valid modern encodings using iced-x86.
 
 ### Opcode sweep
 
-The [opcode corpus](../tests/fixtures/x86-opcodes-hiew-8.63.tsv) captures 7,416
-rows of licensed HIEW 8.63 at 100×120 on the Windows console, 3,626 in 32-bit
-and 3,790 in 64-bit Decode. A generated PE image holds each one-byte and
+The [opcode corpus](../tests/fixtures/x86-opcodes-hiew-8.63.tsv) captures 7,639
+rows of licensed HIEW 8.63 at 100×120 on the Windows console, 3,719 in 32-bit
+and 3,920 in 64-bit Decode. A generated PE image holds each one-byte and
 two-byte opcode in its own 16-byte slot, padded with NOPs. Every opcode has a
 register and a memory form. The one-byte map is also captured with `66`, and
-with REX.W in 64-bit mode. The two-byte map is captured with `66`, `F2` and
-`F3`. The selectors of the ModR/M groups and the register forms of `0F 01` are
+with REX.W in 64-bit mode, where all rows but those of `8C` and `8E` have a
+register operand. The two-byte map is captured with `66`, `F2` and
+`F3`. The selectors of the ModR/M groups, all segment fields of `8C` and `8E`, the
+register forms of `0F 01` and LOCK before undefined opcodes are
 included. The core test compares the byte span and the whole text of each row.
 
 The interactive profile follows these observations:
@@ -145,9 +147,18 @@ The interactive profile follows these observations:
   usual aliases.
 - An undefined opcode is `#UD`. The row holds the prefixes and the whole
   opcode, two bytes for `0F xx` and three for `0F 38 xx` and `0F 3A xx`. UD0 and
-  the VIA PadLock groups `0F A6` and `0F A7` are `#UD` as well. A register in
-  the place of a required memory operand is `#UD(mod)`, and an opcode that
+  the VIA PadLock groups `0F A6` and `0F A7` are `#UD` as well. An opcode that
   64-bit mode removed is `#UD(64)`.
+- A register in the place of a required memory operand is `#UD(mod)` for LEA,
+  LSS, LFS, LGS and MOVNTI, and in x86-32 for BOUND. Other instructions show plain
+  `#UD`: MOVNTPS, MOVNTPD, MOVNTQ, MOVNTDQ, LDDQU, CMPXCHG8B, the far forms of
+  CALL and JMP, and the memory forms of MOVLPS, MOVHPS, MOVLPD and MOVHPD.
+- A move into CS, or with a segment register that does not exist, is `#UD(reg)`. The
+  row holds the whole instruction, with the bytes of a memory operand.
+- With an active LOCK an undefined opcode is `#UD(lock)`, and the row ends before
+  ModR/M. `F2` or `F3` behind the LOCK makes it `#UD` again.
+- At the end of a file the missing bytes count as zeros, so `0F 04` is one `#UD`
+  row there and `0F BA` too.
 - A prefix that changes nothing has no name in the row: the operand size of a
   stack operation or a return, BND or a repeat before a branch or a return, and
   the hints `2E` and `3E` of a conditional branch. The same is true for several
@@ -158,14 +169,15 @@ The interactive profile follows these observations:
   shows the encoded width of its source. The port of OUT has the same character
   comment as the port of IN.
 
-Portable disassembly keeps the iced-x86 names and rejections.
+Portable disassembly keeps the iced-x86 names and rejections. An opcode that it
+rejects has the mark of Code on a row of one byte.
 
 Three groups of the 64-bit rows differ on purpose, and the core test checks
 that they still do:
 
 | Bytes | HIEW 8.63 | hiewbie | Reason |
 | --- | --- | --- | --- |
-| `66 E8`, `66 E9`, `66 0F 80`–`66 0F 8F` | 16-bit displacement | 32-bit displacement | Intel processors ignore the prefix here. [Intel JMP instruction semantics](https://cdrdv2-public.intel.com/868140/253666-089-sdm-vol-2a.pdf#page=614) |
+| `66 E8`, `66 E9`, `66 0F 80`–`66 0F 8F` | 16-bit displacement | 32-bit displacement | Intel processors ignore the prefix here. [Intel JMP instruction semantics](https://cdrdv2-public.intel.com/868140/253666-089-sdm-vol-2a.pdf#page=614). AMD processors use 16 bits, as [an AMD engineer explains](https://lkml.indiana.edu/hypermail/linux/kernel/0402.3/0758.html) |
 | `63` without REX.W | `movsxd rax,ecx` | `movsxd eax,ecx` | Without REX.W the destination has 32 bits, or 16 with `66`. |
 | `48 E5`, `48 E7`, `48 ED`, `48 EF` | `in rax,dx` | `in eax,dx` | Port input and output have no 64-bit form. |
 

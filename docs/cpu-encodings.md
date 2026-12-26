@@ -295,7 +295,7 @@ STREX, is not checked.
 MOS Technology documents 151 of the 256 opcodes of the NMOS 6502. The CPU of the
 NES has the same core without decimal arithmetic. The plugin profile
 `nes-cartridge.2a03.undocumented` decodes 98 of the other 105 opcodes. Without
-the profile each of them is one unknown byte with the comment `undocumented`.
+the profile each of them is an undefined opcode of one byte, `#UD ; undocumented`.
 There is no CPU detection, and no code was executed for this catalog.
 
 | Entry | Opcodes | Row and comment | Operation |
@@ -322,8 +322,8 @@ The names are those of ca65, the assembler of most NES projects. Other sources
 use `STP` or `KIL` for `JAM`, `SBX` for `AXS`, `ISB` for `ISC`, `ASR` for `ALR`
 and `SKB` or `IGN` for the long `NOP` forms.
 
-**Unknown in every profile.** These seven opcodes keep one unknown byte with the
-comment `unstable opcode`.
+**Undefined in every profile.** These seven opcodes stay undefined, one byte with
+`#UD ; unstable opcode`.
 
 | Opcodes | Other names | Why no meaning is shown |
 | --- | --- | --- |

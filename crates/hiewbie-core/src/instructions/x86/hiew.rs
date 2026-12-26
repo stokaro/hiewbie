@@ -104,6 +104,7 @@ pub(super) fn fixed_row(bytes: &[u8], profile: InstructionProfile) -> Option<Fix
             .or_else(|| x87_rejection(opcode, prefixes, profile.mode))
             .or_else(|| system_rejection(opcode, prefixes, profile.mode))
             .or_else(|| legacy_extension_rejection(opcode, prefixes, profile.mode))
+            .or_else(|| segment_rejection(opcode, prefixes, profile.mode))
             .or_else(|| {
                 (profile.mode != DecodeMode::X86_16)
                     .then(|| wide_rejection(opcode, prefixes, long))
@@ -294,14 +295,8 @@ fn x87_rejection(
 /// opcode as one rejected row: `#UD(32)` or `#UD(64)` for a C4 opcode map
 /// outside 1-3, and `#UD` for an undefined opcode in a valid map. Outside
 /// 64-bit mode C4 and C5 are VEX only before a register-form ModR/M byte.
-pub(super) fn undecoded_vex(
-    bytes: &[u8],
-    profile: InstructionProfile,
-) -> Option<(usize, &'static str)> {
-    if !profile.hiew_x86 {
-        return None;
-    }
-    let long = match profile.mode {
+fn undecoded_vex(bytes: &[u8], mode: DecodeMode) -> Option<(usize, &'static str)> {
+    let long = match mode {
         DecodeMode::X86_64 => true,
         DecodeMode::X86_32 => false,
         _ => return None,
@@ -321,26 +316,67 @@ pub(super) fn undecoded_vex(
     Some((length, reason))
 }
 
+/// The row of an opcode that the architecture does not define: its length and
+/// its mark. The backend gives no instruction for these bytes.
+pub(super) fn rejected_opcode(bytes: &[u8], mode: DecodeMode) -> Option<(usize, &'static str)> {
+    let profile = InstructionProfile {
+        mode,
+        hiew_x86: true,
+        cpu: None,
+        arm_revision: None,
+    };
+    fixed_row(bytes, profile)
+        .filter(|row| row.status == DecodeStatus::InvalidEncoding)
+        .map(|row| (row.length, row.mnemonic))
+        .or_else(|| undecoded_vex(bytes, mode))
+        .or_else(|| undefined_opcode(bytes, mode))
+}
+
 /// An opcode that the backend does not decode. HIEW 8.63 shows the prefixes
 /// and the whole opcode as one rejected row, and `#UD(mod)` for a register in
 /// the place of a memory operand. The reserved selectors of `0F 00` also
-/// consume ModR/M.
-pub(super) fn undefined_opcode(
-    bytes: &[u8],
-    profile: InstructionProfile,
-) -> Option<(usize, &'static str)> {
-    if !profile.hiew_x86 {
-        return None;
-    }
-    let start = opcode_start(bytes, profile.mode)?;
+/// consume ModR/M. An active LOCK goes before the other reasons and leaves
+/// ModR/M to the next row.
+fn undefined_opcode(bytes: &[u8], mode: DecodeMode) -> Option<(usize, &'static str)> {
+    let start = opcode_start(bytes, mode)?;
+    let lock = active_lock(&bytes[..start]);
     let (length, reason) = match bytes[start..] {
         [0x8d, 0xc0..=0xff, ..] => (1, "#UD(mod)"),
         [0x0f, 0xb2 | 0xb4 | 0xb5 | 0xc3, 0xc0..=0xff, ..] => (2, "#UD(mod)"),
+        [0x0f, 0x00, _, ..] if lock => (2, "#UD"),
         [0x0f, 0x00 | 0x38 | 0x3a, _, ..] => (3, "#UD"),
         [0x0f, 0x01..=0x37 | 0x39 | 0x3b..=0xff, ..] => (2, "#UD"),
         _ => return None,
     };
-    Some((start + length, reason))
+    Some((start + length, if lock { "#UD(lock)" } else { reason }))
+}
+
+/// A move with a segment register that does not exist, or into CS. HIEW 8.63
+/// shows the whole instruction as one rejected row.
+fn segment_rejection(
+    opcode: &[u8],
+    prefixes: &[u8],
+    mode: DecodeMode,
+) -> Option<(usize, &'static str)> {
+    let &[operation @ (0x8c | 0x8e), modrm, ..] = opcode else {
+        return None;
+    };
+    match (modrm >> 3) & 7 {
+        1 if operation == 0x8e => {}
+        6 | 7 => {}
+        _ => return None,
+    }
+    if active_lock(prefixes) {
+        return Some((1, "#UD(lock)"));
+    }
+    // The same move of ES has the length.
+    let mut probe = [0; MAX_INSTRUCTION_BYTES];
+    let probe = &mut probe[..prefixes.len() + opcode.len()];
+    probe[..prefixes.len()].copy_from_slice(prefixes);
+    probe[prefixes.len()..].copy_from_slice(opcode);
+    probe[prefixes.len() + 1] &= !0x38;
+    let decoded = Decoder::new(mode.bitness(), probe, DecoderOptions::NONE).decode();
+    (!decoded.is_invalid()).then(|| (decoded.len() - prefixes.len(), "#UD(reg)"))
 }
 
 fn group_rejection(opcode: &[u8], prefixes: &[u8]) -> Option<(usize, &'static str)> {
@@ -1268,7 +1304,10 @@ pub(super) fn selector_operands(
     let source = decoded.op1_register();
     let source = match decoded.code() {
         Code::Mov_Sreg_r32m16 | Code::Mov_Sreg_r64m16 => source,
-        Code::Lar_r32_r32m16 | Code::Lsl_r32_r32m16 => {
+        Code::Lar_r32_r32m16
+        | Code::Lsl_r32_r32m16
+        | Code::Lar_r64_r64m16
+        | Code::Lsl_r64_r64m16 => {
             Register::try_from(Register::AX as usize + source.number()).ok()?
         }
         _ => return None,

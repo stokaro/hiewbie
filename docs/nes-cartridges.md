@@ -126,7 +126,7 @@ A few games use opcodes that MOS Technology did not document. Code shows
 them as undefined at first:
 
 ```text
-#UD         ; undocumented
+#UD ; undocumented
 ```
 
 In Code press **Ctrl+A**, then **C** until the CPU row shows `Undocumented
@@ -135,7 +135,7 @@ opcodes`, and **Enter**. The rows then read
 ```text
 LAX         $12 ; LDA+TAX
 AXS         #$FC ; X=(A&X)-imm
-#UD         ; unstable opcode
+#UD ; unstable opcode
 SED         ; ADC/SBC stay binary
 ```
 

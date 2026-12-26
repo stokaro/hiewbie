@@ -3289,7 +3289,8 @@ fn ne_far_destination(
 }
 
 /// HIEW 8.63 decodes an x86 instruction cut off by the end of the file as if
-/// zero bytes followed it. The row keeps only the stored bytes.
+/// zero bytes followed it, also when that makes it an undefined one. The row
+/// keeps only the stored bytes.
 fn zero_padded_x86(
     instruction: DecodedInstruction,
     window: &[u8],
@@ -3307,6 +3308,10 @@ fn zero_padded_x86(
             // padding. Its width must not select stored bytes as its value.
             padded.x86_immediate_bytes = 0;
             padded.x86_address_immediate = None;
+            padded
+        }
+        Some(mut padded) if padded.status == DecodeStatus::InvalidEncoding => {
+            padded.length = padded.length.min(stored);
             padded
         }
         _ => instruction,

@@ -257,6 +257,21 @@ fn h20_x86_aliases_and_command_select() {
     }
 }
 
+/// #1401: Decode shows no size for the 32-bit source of these conversions.
+#[test]
+fn a_conversion_without_a_size_reads_a_32_bit_integer() {
+    for (source, expected) in [
+        ("cvtsi2sd xmm3,[rcx][010]", "F2 0F 2A 59 10"),
+        ("cvtsi2ss xmm3,[rcx][010]", "F3 0F 2A 59 10"),
+        ("cvtsi2sd xmm3,d,[rcx][010]", "F2 0F 2A 59 10"),
+        ("cvtsi2sd xmm3,q,[rcx][010]", "F2 48 0F 2A 59 10"),
+        ("cvtsi2ss xmm3,q,[rcx][010]", "F3 48 0F 2A 59 10"),
+    ] {
+        let forms = at(source, DecodeMode::X86_64, 0).unwrap();
+        assert_eq!(forms[0], bytes(expected), "{source}");
+    }
+}
+
 #[test]
 fn h20_x86_family_text_examples() {
     for (source, expected) in [

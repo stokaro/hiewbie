@@ -2073,10 +2073,14 @@ for every architecture. HIEW 8.63 differs in each of them.
 The marks for bytes that are not an instruction are the same for every decoder,
 built-in or from a plugin, in Code, in the browser, in copied text and in
 `--disassemble`. x86 rows for which HIEW shows `#UD`, `#UD(64)` or `#UD(lock)`
-keep its text. AArch64, and a plugin that cannot tell a reserved encoding from
-one that it lacks, use `#UNK`. A reason follows as a comment, as in
+keep its text. `--disassemble` has the same marks for x86, on rows of one byte, but
+does not fill an instruction at the end of the file with zeros. AArch64 shows `#UD`
+with the reason when hiewbie knows the reserved field and `#UNK` for every other
+rejected word, as does a plugin that cannot tell a reserved encoding from
+one that it lacks. A reason follows as a comment, as in
 `#UD ; undocumented` for a NES opcode. Two kinds of rows keep their own text: an
-ARM instruction of another version says which version it needs, and an x87
+ARM instruction of another version says which version it needs (Code writes
+`unsupported:` in front of it), and an x87
 encoding that only some processors have keeps its bytes and the note of the
 [CPU catalog](cpu-encodings.md).
 [`bytes_that_are_not_an_instruction_have_the_mark_of_their_reason`](../crates/hiewbie-plugin/src/tests/isa.rs)
@@ -4241,7 +4245,7 @@ objects](../crates/hiewbie/src/terminal/coff_object_tests.rs).
 
 The [raw-row comparison](evidence/hiew-8.63-windows-x86-raw-rows.json) of
 2026-12-10 paired generated raw files, each followed by 90 bytes, at 80×25.
-Its only remaining differences are the two below, captured again on
+Its only remaining differences are [X86-SDM-1](#x86-sdm-1) and [X86-SDM-2](#x86-sdm-2), captured again on
 2026-12-19 for [#1014](https://github.com/stokaro/hiewbie/issues/1014). The
 owner decided both on 2026-12-19 after seeing the paired views, and
 `decode_follows_the_intel_sdm_where_hiew_8_63_differs` keeps hiewbie's rows.
@@ -4273,15 +4277,23 @@ these bytes in x86-64:
 | --- | --- | --- |
 | `66 E8`, `66 E9`, `66 0F 80` to `66 0F 8F` | A branch with a 16-bit displacement | A branch with a 32-bit displacement |
 | `63 C1` | `movsxd rax,ecx` | `movsxd eax,ecx` |
+| `63 51 10` | `movsxd rdx,d,[rcx][010]` | `movsxd edx,[rcx][010]` |
+| `66 63 C1` | `movsxd rax,ecx` | `movsxd ax,cx` |
 | `48 ED` | `in rax,dx` | `in eax,dx` |
 
 Hiewbie follows the Intel SDM: a near branch ignores the operand size prefix in
 64-bit mode, `movsxd` writes 64 bits only with REX.W, and port input and output
-have no 64-bit form. With HIEW's reading of the first group the next row starts
-two bytes too early. The rest of the opcode map has HIEW's text. See the
-[opcode sweep](x86-decode-coverage.md#opcode-sweep).
+have no 64-bit form. The first group depends on the processor. On an Intel
+processor the next row of HIEW starts two bytes too early. An AMD processor
+reads a 16-bit displacement, as HIEW does, so there the row of hiewbie is two bytes
+too long, also with an AMD profile in `--cpu`. The AMD64 manual defines this, as
+[an AMD engineer explains](https://lkml.indiana.edu/hypermail/linux/kernel/0402.3/0758.html),
+and Intel leaves the prefix to the implementation. The rest of the opcode map has
+HIEW's text. See the [opcode sweep](x86-decode-coverage.md#opcode-sweep).
 [`hiew_opcode_sweep_keeps_the_observed_boundaries_and_names`](../crates/hiewbie-core/src/instructions/tests.rs)
-checks both.
+checks that the rows differ, and
+[`sixty_four_bit_rows_that_differ_from_hiew_have_these_texts`](../crates/hiewbie-core/src/instructions/tests.rs)
+checks the text of hiewbie.
 
 ## ARM Decode syntax
 

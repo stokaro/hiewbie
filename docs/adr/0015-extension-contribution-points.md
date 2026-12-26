@@ -116,9 +116,12 @@ T <kind> <address>               static target: jump, branch, call, read, write,
 Numbers are decimal, without a sign or leading zeros. An `ok` instruction
 needs text. The host draws the other statuses itself, so all decoders look the
 same: `undefined` as `#UD`, `unknown` as `#UNK` and `truncated` as `#TRUNC`,
-with the optional text as a comment behind the mark, and `data` as the bytes.
+with the optional text as a comment behind the mark, and `data` as the bytes or
+its text.
 `undefined` says that the architecture makes the encoding invalid or leaves it
-undefined. A module that cannot tell reports `unknown`. Each of them is a
+undefined. A module that cannot tell reports `unknown`. #1262 added `undefined` to
+both versions of the reply, so a hiewbie from before it refuses such a reply and
+stops the plugin for the document. Each status is a
 result: it consumes at least one byte. The host checks every record: the length is
 between 1 and the declared maximum and within the window, the text is at most
 80 printable characters, without control or bidirectional formatting
@@ -159,7 +162,8 @@ when one applies.
 
 `decoder@2` (#964) lets the header of an executable choose the decoder and its
 profile, takes longer instructions and knows delay slots. Version 1 stays:
-its manifests, `.hxe` files, call and reply do not change.
+its manifests, `.hxe` files and call do not change, and its reply got only the
+status `undefined`.
 
 ```text
 contributes=decoder@2
