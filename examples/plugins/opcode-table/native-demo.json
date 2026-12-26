@@ -2,8 +2,8 @@
   "schema_version": 1,
   "plugin": "opcode-table",
   "title": "Hiewbie native: Opcode table",
-  "source_commit": "c3c00ab85c3cd1260b02f49e75c4d69236b577d1",
-  "binary_sha256": "ad5bffb7826c69c6437f41b36dc4a3fbc829a5ee06469a06af26fa45c0875470",
+  "source_commit": "2a882335c98e4b78c4b84c9949e7e37c02a9c085",
+  "binary_sha256": "6f72a065f0066ca14a58fc856a4fb1045251d09ccd565981eaecbb11c6112406",
   "binary_version": "hiewbie 0.1.0",
   "host": {
     "system": "Linux",
@@ -24,7 +24,7 @@
   },
   "modules": {
     "opcode-table": {
-      "artifact_sha256": "495ff099a516aadee9fa41b2f663d7a12628e38f912c59392fb551c79c7e7fcc"
+      "artifact_sha256": "62d1edcd3d315502ba14bec4f82c0886a8f66c978b2af639e1a5b371fad1a565"
     }
   },
   "scenario": {
@@ -112,7 +112,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "35ba4ab94362fc4b48c751560004e91fcf796d52b1575f62bffec99b882355d5"
+    "sha256": "cb52e88e607821db4bc837c86987b614a7342aaf72c4e2798f0c229e71bb9769"
   },
   "rendering": {
     "frames": 17,
@@ -120,115 +120,115 @@
     "height": 733,
     "duration_ms": 37400,
     "hold_ms": 2200,
-    "capture_duration_ms": 3076,
-    "selected_until_ms": 3040,
+    "capture_duration_ms": 2996,
+    "selected_until_ms": 2961,
     "source_cast": "native-demo.cast",
-    "source_sha256": "35ba4ab94362fc4b48c751560004e91fcf796d52b1575f62bffec99b882355d5",
+    "source_sha256": "cb52e88e607821db4bc837c86987b614a7342aaf72c4e2798f0c229e71bb9769",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "Opcode table: a program for a toy 16-bit machine behind a header",
-        "marker_time_ms": 415,
-        "capture_time_ms": 416,
-        "last_output_time_ms": 314
+        "marker_time_ms": 355,
+        "capture_time_ms": 357,
+        "last_output_time_ms": 204
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 416,
-        "capture_time_ms": 572,
-        "last_output_time_ms": 416
+        "marker_time_ms": 357,
+        "capture_time_ms": 517,
+        "last_output_time_ms": 357
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 572,
-        "capture_time_ms": 730,
-        "last_output_time_ms": 573
+        "marker_time_ms": 517,
+        "capture_time_ms": 673,
+        "last_output_time_ms": 518
       },
       {
         "caption": "Type opcode-table.hxe; this file contains code and metadata",
-        "marker_time_ms": 730,
-        "capture_time_ms": 892,
-        "last_output_time_ms": 731
+        "marker_time_ms": 673,
+        "capture_time_ms": 827,
+        "last_output_time_ms": 674
       },
       {
         "caption": "Enter: load Opcode table",
-        "marker_time_ms": 892,
-        "capture_time_ms": 1049,
-        "last_output_time_ms": 893
+        "marker_time_ms": 827,
+        "capture_time_ms": 984,
+        "last_output_time_ms": 828
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1049,
-        "capture_time_ms": 1212,
-        "last_output_time_ms": 1086
+        "marker_time_ms": 984,
+        "capture_time_ms": 1145,
+        "last_output_time_ms": 1020
       },
       {
         "caption": "F5: go to 4, behind the header; this is record 0",
-        "marker_time_ms": 1212,
-        "capture_time_ms": 1367,
-        "last_output_time_ms": 1215
+        "marker_time_ms": 1145,
+        "capture_time_ms": 1297,
+        "last_output_time_ms": 1146
       },
       {
         "caption": "Ctrl+A, 7: the decoder of the plugin needs a file",
-        "marker_time_ms": 1367,
-        "capture_time_ms": 1532,
-        "last_output_time_ms": 1368
+        "marker_time_ms": 1297,
+        "capture_time_ms": 1455,
+        "last_output_time_ms": 1298
       },
       {
         "caption": "Enter: the editor asks for the opcode table",
-        "marker_time_ms": 1532,
-        "capture_time_ms": 1690,
-        "last_output_time_ms": 1533
+        "marker_time_ms": 1455,
+        "capture_time_ms": 1618,
+        "last_output_time_ms": 1455
       },
       {
         "caption": "Choose toy16.txt: a text file with one line for each instruction",
-        "marker_time_ms": 1690,
-        "capture_time_ms": 1850,
-        "last_output_time_ms": 1691
+        "marker_time_ms": 1618,
+        "capture_time_ms": 1776,
+        "last_output_time_ms": 1618
       },
       {
         "caption": "Enter: run with the selected file",
-        "marker_time_ms": 1850,
-        "capture_time_ms": 2012,
-        "last_output_time_ms": 1851
+        "marker_time_ms": 1776,
+        "capture_time_ms": 1936,
+        "last_output_time_ms": 1777
       },
       {
         "caption": "1: the jump of JNZ goes to record 2",
-        "marker_time_ms": 2012,
-        "capture_time_ms": 2173,
-        "last_output_time_ms": 2013
+        "marker_time_ms": 1936,
+        "capture_time_ms": 2093,
+        "last_output_time_ms": 1936
       },
       {
         "caption": "Backspace: return to record 0",
-        "marker_time_ms": 2173,
-        "capture_time_ms": 2331,
-        "last_output_time_ms": 2173
+        "marker_time_ms": 2093,
+        "capture_time_ms": 2252,
+        "last_output_time_ms": 2094
       },
       {
         "caption": "Command index: which lines of the table describe records?",
-        "marker_time_ms": 2331,
-        "capture_time_ms": 2499,
-        "last_output_time_ms": 2358
+        "marker_time_ms": 2252,
+        "capture_time_ms": 2441,
+        "last_output_time_ms": 2269
       },
       {
         "caption": "Choose toy16.txt: the same table",
-        "marker_time_ms": 2499,
-        "capture_time_ms": 2663,
-        "last_output_time_ms": 2500
+        "marker_time_ms": 2441,
+        "capture_time_ms": 2602,
+        "last_output_time_ms": 2442
       },
       {
         "caption": "Enter: run with the selected file",
-        "marker_time_ms": 2663,
-        "capture_time_ms": 2875,
-        "last_output_time_ms": 2761
+        "marker_time_ms": 2602,
+        "capture_time_ms": 2797,
+        "last_output_time_ms": 2685
       },
       {
         "caption": "Enter: go to the first record that no line describes",
-        "marker_time_ms": 2875,
-        "capture_time_ms": 3040,
-        "last_output_time_ms": 2876
+        "marker_time_ms": 2797,
+        "capture_time_ms": 2961,
+        "last_output_time_ms": 2797
       }
     ],
-    "sha256": "1d5f686ba8a0365d0a8bfd510a021cde4e78cf8d02c34df811047c9fbb5074c0"
+    "sha256": "ca66b7d00279173e5303e37e89949da94cb057cb33e3db8ae1c6343e76762865"
   }
 }

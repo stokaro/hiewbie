@@ -406,7 +406,12 @@ impl ArgumentKind {
 /// Why a file that the user named cannot be used.
 #[must_use]
 pub fn file_too_large(limit: usize) -> String {
-    format!("the file has more than {} MiB", limit / (1024 * 1024))
+    let kib = limit / 1024;
+    if kib.is_multiple_of(1024) {
+        format!("the file has more than {} MiB", kib / 1024)
+    } else {
+        format!("the file has more than {kib} KiB")
+    }
 }
 
 /// A value the user enters before a module runs.

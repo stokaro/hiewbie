@@ -3847,7 +3847,8 @@ can require an explicit decoder. In Code, Ctrl+F1/Ctrl+B selects the next
 width: x86 16, 32 and 64, or ARM 16 (Thumb) and 32. After each width once
 the automatic width returns, and Shift+F1 starts the count again.
 C immediately cycles the [CPU profile](cpu-encodings.md) for the highlighted
-architecture, or for the code at the cursor on Auto. For x86 the stops are
+architecture, or for the code at the cursor on Auto. For a decoder that needs a file,
+C asks for the file, on Auto when this decoder is in use. For x86 the stops are
 Intel x87 compatibility, Intel signature 90672, the AMD opcode map, AMD
 signature 800F12, strict reserved encodings and off. For ARM and Thumb they
 are Cortex-A9 r2p0, r3p0 and off, and for AArch64 Cortex-A53 r0p4,
@@ -5308,9 +5309,11 @@ the next one. Each row has the file offset, the address, the bytes, the text
 or the mark of Code, `delay slot` for such an instruction, and the static
 targets; JSON has the status by name, the operand spans, `delay_slot`
 (`always` or `conditional`) and `profile_from_header`. For IA-64 only the first
-row of a bundle has an address, `--address` can name a slot as in Code, and
-JSON has `bundle` with the `address` of the bundle, the `slot`, its `first_bit`
-and its number of `bits`. In an ELF or COFF object file the addresses are those of
+row of a bundle has an address, and `--address` can name a slot as in Code, also
+together with a position. JSON has `bundle` with the `address` of the bundle, the
+`slot`, its `first_bit` and its number of `bits`. The `address` of such a row is that
+of its slot. A row without `bundle`, which starts between two slots, has the address
+of its first byte, so one address can stand for two places. In an ELF or COFF object file the addresses are those of
 Code, and a target comes from the relocation of its instruction: a linked one
 replaces the number in the text, and a symbol of another file has no target and
 is the `external` field of the row in JSON. The

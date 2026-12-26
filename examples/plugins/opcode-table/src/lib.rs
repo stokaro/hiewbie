@@ -521,7 +521,12 @@ impl<'a> Rule<'a> {
                     Form::Record => {
                         let address = record.address_of(value);
                         out.part(Role::Address, |out| out.push_hex(address));
-                        out.target(Kind::Jump, address);
+                        // The manifest declares addresses of 32 bits. The host
+                        // refuses a longer target. A record has at least one
+                        // byte, so a longer number has a longer address too.
+                        if value.max(address) <= u64::from(u32::MAX) {
+                            out.target(Kind::Jump, address);
+                        }
                     }
                 }
             }

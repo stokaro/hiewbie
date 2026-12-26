@@ -125,8 +125,8 @@ file, and after you reload the page.
 5. Press the jump key at the right of the `jnz` row to go to record 2.
    **Backspace** returns.
 6. To correct the table, change the text file, press **Ctrl+A** and **C**, and
-   press **Enter** on the same path. The record at the cursor is number 0
-   again.
+   press **Enter** on the same path. **Enter** without **C** applies the selected
+   row, which is Auto. The record at the cursor is number 0 again.
 7. To see what the table still needs, go to record 0, press **F1**, then **/**,
    type `extension.opcode-table.usage`, press **Enter**, and enter the table.
    The first row counts the records that no line describes. **Enter** on it goes
