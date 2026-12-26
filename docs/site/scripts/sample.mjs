@@ -5,6 +5,7 @@
 
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** Runs the one function of web/shell.mjs that needs no browser. */
 export async function sampleFile() {
@@ -17,7 +18,7 @@ export async function sampleFile() {
   return { name: file.name, bytes: Buffer.from(await file.arrayBuffer()) };
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const directory = process.argv[2];
   if (!directory) throw new Error('usage: node scripts/sample.mjs <directory>');
   const { name, bytes } = await sampleFile();

@@ -119,7 +119,7 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
                   data-words={[...labels(action).map(([label]) => label), ...text.words].join(', ')}
                   data-pagefind-index-attrs="data-words">
                   <kbd class="keycap">{key.key}</kbd> <span class="label">{action.label}</span>
-                  <a class="anchor" href={`#${home.anchor}`} aria-label={`Link to ${key.key} ${action.label}`}>#</a>
+                  <a class="anchor" href={`#${home.anchor}`} aria-label={`Link to ${key.key} ${action.label}`}></a>
                 </h3>
                 <p>{text.effect}</p>
                 {text.example && <p class="example">{text.example}</p>}
@@ -182,11 +182,11 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
   </section>
 
   <p class="empty" id="key-empty" hidden>
-    No key of the views matches. Try <a href="/reference/window-keys/" data-carry>the keys in windows</a> or
+    No key of the views matches. Try <a href="/reference/window-keys/" data-carry>the keys in windows</a> or{' '}
     <a href="/reference/more-keys/">the keys by task</a>.
   </p>
   <p class="windows">
-    A window, such as Search or a header, has keys of its own:
+    A window, such as Search or a header, has keys of its own:{' '}
     <a href="/reference/window-keys/" data-carry>function keys in windows</a>.
   </p>
 </div>
@@ -275,11 +275,16 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
   input.addEventListener('input', update);
   window.addEventListener('hashchange', reveal);
 
-  const asked = new URL(location.href).searchParams;
-  input.value = asked.get('q') ?? '';
-  view = viewButtons.some((button) => button.dataset.view === asked.get('view')) ? asked.get('view')! : '';
-  update();
-  reveal();
+  const read = () => {
+    const asked = new URL(location.href).searchParams;
+    input.value = asked.get('q') ?? '';
+    view = viewButtons.some((button) => button.dataset.view === asked.get('view')) ? asked.get('view')! : '';
+    update();
+    reveal();
+  };
+  // Back and Forward bring the search of the address back.
+  window.addEventListener('popstate', read);
+  read();
 </script>
 
 <style>
@@ -413,6 +418,10 @@ const slots = Array.from({ length: 12 }, (_, index) => index + 1);
     font-weight: 400;
     text-decoration: none;
     opacity: 0;
+  }
+  /* The sign is not in the text, because the search of the site takes the text for a title. */
+  .anchor::before {
+    content: '#';
   }
   .action:hover .anchor,
   .anchor:focus-visible {

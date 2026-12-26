@@ -401,6 +401,7 @@ not have is left out:
 | LE, LX | Number of objects, offset of the new header, libraries |
 | PE | Code entry, image base, number of sections, offset of the new header, time stamp, PDB path and DWARF, build ID, certificate table, number of imported functions, libraries, .NET header, version strings |
 | TE | Code entry, image base, number of sections, PDB path, build ID |
+| COFF object | Number of sections, time stamp, CodeView or DWARF |
 | ELF | Code entry, numbers of sections and segments, linking, interpreter, DWARF, symbol table, build ID, Go build ID, libraries |
 | Mach-O | Numbers of sections and segments, interpreter, DWARF, build ID (UUID), code signature, libraries. A universal file also gets a list of its slices, and the facts describe the first one |
 | NetWare | Module name, description, version, libraries |
@@ -3880,7 +3881,7 @@ with the reason; Hex and the bytes are not affected. The
 [`chip8-decoder` example](../examples/plugins/chip8-decoder/README.md) shows
 the workflow.
 
-A plugin with `machine=` lines decodes ELF, PE, TE and Mach-O files with those
+A plugin with `machine=` lines decodes ELF, PE, TE, COFF and Mach-O files with those
 machine values as soon as it is loaded, unless hiewbie has its own decoder for
 the machine. The header may also select the CPU profile, for example from the
 ELF flags. The Decoder window then shows the decoder at Auto and the profile as

@@ -26,14 +26,20 @@ const paint = ([, front, back]: Run) => `f${front % 16} b${back % 16}`;
 </figure>
 
 <script>
-  // One dialog shows the screen of any figure as large as the window allows.
+  // One dialog shows the screen of any figure as large as the window allows. A
+  // figure has no button where its text would not become larger.
   const dialog = document.createElement('dialog');
   dialog.className = 'screen-dialog';
+  const buttons = document.querySelectorAll<HTMLButtonElement>('.screen .enlarge');
+  const textSize = (figure: Element) => parseFloat(getComputedStyle(figure.querySelector('pre')!).fontSize);
   const fit = () => {
+    // 80 columns of 0.6 em and 25 rows of 1.25 em, with the padding. A low
+    // window shows readable rows and scrolls them.
+    const wide = (innerWidth - 56) / 48.5;
+    const size = Math.floor(Math.max(Math.min(wide, (innerHeight - 96) / 31.5), Math.min(wide, 16)));
+    for (const button of buttons) button.hidden = textSize(button.closest('.screen')!) >= size;
     const pre = dialog.querySelector('pre');
     if (!pre) return;
-    // 80 columns of 0.6 em and 25 rows of 1.25 em, with the padding.
-    const size = Math.max(8, Math.floor(Math.min((innerWidth - 48) / 48.5, (innerHeight - 96) / 31.5)));
     pre.style.fontSize = `${size}px`;
     pre.style.setProperty('--row', `${Math.round(size * 1.25)}px`);
   };
@@ -47,8 +53,8 @@ const paint = ([, front, back]: Run) => `f${front % 16} b${back % 16}`;
   addEventListener('resize', fit);
   document.body.append(dialog);
 
-  for (const button of document.querySelectorAll<HTMLButtonElement>('.screen .enlarge')) {
-    button.hidden = false;
+  fit();
+  for (const button of buttons) {
     button.addEventListener('click', () => {
       const frame = button.closest('.screen')!.querySelector('.frame')!;
       dialog.setAttribute('aria-label', frame.getAttribute('aria-label')!);

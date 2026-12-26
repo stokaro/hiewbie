@@ -1583,7 +1583,7 @@ const PATCH_REPLACE: &[Entry] = &[
 const ASSEMBLY: &[Entry] = &[
     key(
         "Enter",
-        "Write the instruction. Ask before it overwrites the next bytes",
+        "Write it. Ask first if it is longer (not in hiew-8.63)",
     ),
     key("Escape", "Return without applying the current source"),
     key(
