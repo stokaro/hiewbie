@@ -50,6 +50,9 @@ The labels remain visible in those measured states.
 | Search Files | H08 | `F1` / `Ctrl+G` Help<br>`F2` Source<br>`F3` Encode<br>`F4` Hidden<br>`F5` Recur<br>`F6` Direct<br>`F7` Case<br>`F9` **Unlabeled** **Unavailable** (Choose Instructions as the query representation first)<br>`F10` **Unlabeled** **Unavailable** (Choose Instructions as the query representation first) |
 | Search Files with Shift held | H08 | Empty binding table |
 | Replace Files input | H08 | `F1` / `Ctrl+G` Help<br>`F3` Encode |
+| Search Files review | H08 | `F1` / `Ctrl+G` Help<br>`F8` Diag |
+| Search Files results | H08 | `F1` / `Ctrl+G` Help<br>`F8` Diag<br>`F9` Replac |
+| Review replacements | H08 | `F1` / `Ctrl+G` Help<br>`F4` File<br>`F9` Apply |
 | Read block | H13 | `F1` / `Ctrl+G` Help |
 | Insert byte count | H10 | Empty binding table |
 | Delete marked block confirmation | H12 | Empty binding table |
@@ -83,6 +86,7 @@ The labels remain visible in those measured states.
 | Calculator expression | H23 | `F1` / `Ctrl+G` Help |
 | Calculator history | H23 | Empty binding table |
 | Strings list | H22 | `F1` / `Ctrl+G` Help<br>`F2` Offset<br>`F4` ReRead<br>`F5` Goto<br>`F6` Type<br>`F9` Filter<br>`F10` Store |
+| Strings list Help shortcuts | H22 | `Shift+F6` Options |
 | Strings Goto | H10, H22 | `F1` / `Ctrl+G` Help |
 | Strings filter | H10, H22 | `F1` / `Ctrl+G` Help |
 | Strings store path | H10, H22 | `F1` / `Ctrl+G` Help |
@@ -251,7 +255,11 @@ The labels remain visible in those measured states.
 | Extension file entry | H10, H24 | `F1` / `Ctrl+G` Help |
 | Extension file history | H10, H24 | Empty binding table |
 | Extension edit review | H24 | `F1` / `Ctrl+G` Help<br>`F5` Allow<br>`F8` Deny |
+| Extension edit review with Alt held | H24 | `Alt+F5` Always<br>`Alt+F8` Never |
 | Extension findings | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |
+| Info of a loaded extension | H24 | `F1` / `Ctrl+G` Help<br>`F8` Forget |
+| Extension request | H24 | `F1` / `Ctrl+G` Help<br>`F5` Allow<br>`F8` Deny |
+| Extension request with Alt held | H24 | `Alt+F5` Always<br>`Alt+F8` Never |
 | Extension view | H24 | `F1` / `Ctrl+G` Help<br>`F3` Mark<br>`F4` Keep |
 | Extension output | H24 | `F1` / `Ctrl+G` Help<br>`F2` Save |
 | Extension output path | H10, H24 | `F1` / `Ctrl+G` Help<br>`F2` Append |

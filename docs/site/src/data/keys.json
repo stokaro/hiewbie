@@ -2375,6 +2375,75 @@
    ]
   },
   {
+   "id": "search-files-review",
+   "name": "Search Files review",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Diag"
+    }
+   ]
+  },
+  {
+   "id": "search-files-results",
+   "name": "Search Files results",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Diag"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Replac"
+    }
+   ]
+  },
+  {
+   "id": "review-replacements",
+   "name": "Review replacements",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "File"
+    },
+    {
+     "keys": [
+      "F9"
+     ],
+     "label": "Apply"
+    }
+   ]
+  },
+  {
    "id": "read-block",
    "name": "Read block",
    "keys": [
@@ -2939,6 +3008,18 @@
       "F10"
      ],
      "label": "Store"
+    }
+   ]
+  },
+  {
+   "id": "strings-list-help-shortcuts",
+   "name": "Strings list Help shortcuts",
+   "keys": [
+    {
+     "keys": [
+      "Shift+F6"
+     ],
+     "label": "Options"
     }
    ]
   },
@@ -8276,6 +8357,24 @@
    ]
   },
   {
+   "id": "extension-edit-review-with-alt-held",
+   "name": "Extension edit review with Alt held",
+   "keys": [
+    {
+     "keys": [
+      "Alt+F5"
+     ],
+     "label": "Always"
+    },
+    {
+     "keys": [
+      "Alt+F8"
+     ],
+     "label": "Never"
+    }
+   ]
+  },
+  {
    "id": "extension-findings",
    "name": "Extension findings",
    "keys": [
@@ -8297,6 +8396,68 @@
       "F4"
      ],
      "label": "Keep"
+    }
+   ]
+  },
+  {
+   "id": "info-of-a-loaded-extension",
+   "name": "Info of a loaded extension",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Forget"
+    }
+   ]
+  },
+  {
+   "id": "extension-request",
+   "name": "Extension request",
+   "keys": [
+    {
+     "keys": [
+      "F1",
+      "Ctrl+G"
+     ],
+     "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Allow"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Deny"
+    }
+   ]
+  },
+  {
+   "id": "extension-request-with-alt-held",
+   "name": "Extension request with Alt held",
+   "keys": [
+    {
+     "keys": [
+      "Alt+F5"
+     ],
+     "label": "Always"
+    },
+    {
+     "keys": [
+      "Alt+F8"
+     ],
+     "label": "Never"
     }
    ]
   },

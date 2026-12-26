@@ -191,6 +191,10 @@ try {
   await visit(desktop, async (page) => {
     await page.goto(`${origin}/reference/window-keys/?q=ObjTbl`);
     assert.ok((await visible(page, '#windows section')).includes('pe-header-without-tls-callback'));
+    for (const [query, id] of [['Apply', 'review-replacements'], ['Always', 'extension-request-with-alt-held'], ['Forget', 'info-of-a-loaded-extension']]) {
+      await page.fill('#window-query', query);
+      assert.ok((await visible(page, '#windows section')).includes(id), `the answer to "${query}"`);
+    }
     assert.ok(!(await visible(page, '#windows section')).includes('goto-address'));
     await page.fill('#window-query', 'Ctrl+F5');
     const windows = await visible(page, '#windows section');

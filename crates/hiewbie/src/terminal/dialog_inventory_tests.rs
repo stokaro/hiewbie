@@ -633,6 +633,8 @@ fn record_frame(
                 | "Display Base value with Ctrl held"
                 | "Names with Shift held" // Release the modifier, Ctrl+G, Space
                 | "Names with Ctrl held"
+                | "Extension edit review with Alt held"
+                | "Extension request with Alt held"
                 | "Print block" // HIEW's prompt has only F9 Files; type the path
                 | "Names import path" // The same prompt for the Names file keys
                 | "Devices" // HIEW's list has no Help; F3 types a path
@@ -907,7 +909,7 @@ fn file_set_results(output: &mut String) {
         unreachable!();
     };
     let query = panel.query().unwrap();
-    let set = hiewbie::file::FileSet::prepare(vec![path], None, || false).unwrap();
+    let set = hiewbie::file::multi_search::FileSet::prepare(vec![path], None, || false).unwrap();
     panel.reviewed(Ok((set, query)));
     observe(output, &mut app, "Search Files review", "H08", 1);
 
@@ -915,10 +917,17 @@ fn file_set_results(output: &mut String) {
     let Some(Dialog::MultiSearch(panel)) = &mut app.dialog else {
         unreachable!();
     };
-    panel.scan_slice(&std::sync::atomic::AtomicBool::new(false));
+    // One slice ends after 32 milliseconds, which a busy host can use up.
+    while panel
+        .scan()
+        .is_some_and(|scan| scan.state() == hiewbie::file::multi_search::ScanState::Running)
+    {
+        panel.scan_slice(&std::sync::atomic::AtomicBool::new(false));
+    }
     assert!(observe(output, &mut app, "Search Files results", "H08", 1).contains("9Replac"));
 
-    key(&mut app, KeyCode::F(9));
+    assert_eq!(key(&mut app, KeyCode::F(9)), UiAction::OpenReplace);
+    app.open_replacement_from_results();
     app.paste("58");
     let Some(Dialog::Replacement(panel)) = &mut app.dialog else {
         unreachable!();
@@ -1133,9 +1142,9 @@ fn utilities(output: &mut String) {
     assert!(matches!(app.dialog, Some(Dialog::Strings(_))));
     app.advance_strings();
     observe(output, &mut app, "Strings list", "H22", 1);
-    app.update_held_modifiers(KeyModifiers::SHIFT, true);
-    observe(output, &mut app, "Strings list with Shift held", "H22", 1);
-    app.update_held_modifiers(KeyModifiers::NONE, false);
+    key(&mut app, KeyCode::F(1));
+    record_editor_help(output, "Strings list Help shortcuts", "H22", &mut app);
+    key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(5));
     assert!(app.has_input_caret());
     observe(output, &mut app, "Strings Goto", "H10, H22", 1);

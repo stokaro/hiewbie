@@ -159,9 +159,7 @@ fn extension_prompts(output: &mut String) {
     // Its Info can forget the saved decisions.
     key(&mut app, KeyCode::Esc);
     key(&mut app, KeyCode::F(6));
-    assert!(
-        observe(output, &mut app, "Info of a loaded extension", "H24", 1).contains("8Forget")
-    );
+    assert!(observe(output, &mut app, "Info of a loaded extension", "H24", 1).contains("8Forget"));
 
     // A module asks before it sends a request. Nothing answers it here.
     std::fs::write(

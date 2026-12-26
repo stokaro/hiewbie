@@ -49,6 +49,9 @@ working directory. Each dialog's regressions cover its Enter action.
 | Search Files | closes | no effect |
 | Search Files with Shift held | no effect, after release closes | no effect |
 | Replace Files input | returns to Search Files | no effect |
+| Search Files review | changes the panel | no effect |
+| Search Files results | closes | no effect |
+| Review replacements | returns to Search Files results | no effect |
 | Read block | runs CancelBlockImport, closes | no effect |
 | Insert byte count | closes | edits the field |
 | Delete marked block confirmation | closes | no effect |
@@ -228,7 +231,11 @@ working directory. Each dialog's regressions cover its Enter action.
 | Extension file entry | returns to Extensions catalog | no effect |
 | Extension file history | returns to Extension file entry | no effect |
 | Extension edit review | shows Extension findings | no effect |
+| Extension edit review with Alt held | no effect, after release shows Extension findings | no effect |
 | Extension findings | changes the panel | no effect |
+| Info of a loaded extension | changes the panel | no effect |
+| Extension request | changes the panel | no effect |
+| Extension request with Alt held | no effect, after release changes the panel | no effect |
 | Extension view | changes the panel | no effect |
 | Extension output | changes the panel | no effect |
 | Extension output path | returns to Extension output | no effect |
