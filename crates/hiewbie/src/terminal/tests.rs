@@ -14537,6 +14537,8 @@ mod replace_run_tests;
 mod replace_spill_tests;
 #[path = "replace_window_tests.rs"]
 mod replace_window_tests;
+#[path = "saved_undo_tests.rs"]
+mod saved_undo_tests;
 #[path = "window_key_tests.rs"]
 mod window_key_tests;
 

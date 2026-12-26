@@ -28,6 +28,7 @@ pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousB
 pub use member::{MemberBytes, MemberWriter};
 pub use patch_export::PatchExport;
 pub use publication::{Publication, PublicationPhase};
+pub use recovery::originals::OriginalsStore;
 pub use recovery::pending::PendingJournal;
 pub use recovery::{
     InPlaceReport, OriginalPlace, RangeState, Recovery, RecoveryState, ReservedOriginal,

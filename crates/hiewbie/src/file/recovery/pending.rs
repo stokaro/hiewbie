@@ -14,7 +14,7 @@ use std::{
     sync::Arc,
 };
 
-mod storage;
+pub(super) mod storage;
 #[cfg(test)]
 mod tests;
 use storage::{BodyWriter, Image, check_file, open_private, private_file};

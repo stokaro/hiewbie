@@ -886,7 +886,7 @@ impl Ui<FileSource> {
         self.recovery_on_open = false;
         // A window can have asked for the edit, but the changes open in Hex.
         self.dialog = None;
-        files.attach_journal(self);
+        files.attach_records(self);
         let kept = self.replace_draft();
         self.accept_structural_edit(length, true, format);
         if let Some(first) = edits.first() {
@@ -945,7 +945,7 @@ impl Ui<FileSource> {
         self.recovery_on_open = false;
         self.editor.set_read_only(false);
         self.hint(NOTHING_KEPT);
-        files.attach_journal(self);
+        files.attach_records(self);
         self.offer_draft(erased.as_mut().map(Editor::document_mut));
         if edit && self.save_display.is_none() {
             self.begin_edit_or_text_patch();

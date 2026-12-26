@@ -17,7 +17,10 @@ pub(super) fn visit(path: &Path, read_only: bool, enabled: bool) -> (Ui<FileSour
             &mut app,
             path.with_file_name("spill"),
             Default::default(),
-            enabled,
+            file_history::Records {
+                drafts: enabled,
+                originals: false,
+            },
         )
         .unwrap();
     app.update_pending();

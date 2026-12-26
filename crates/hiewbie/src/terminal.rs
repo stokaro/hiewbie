@@ -67,6 +67,7 @@ mod replace_run;
 mod replacement;
 mod restore_offer;
 mod save;
+mod saved_undo;
 mod scan_io;
 mod screen_export;
 mod search;
@@ -504,7 +505,11 @@ fn run_session(
     let mut files = FileSession::new(&ui, first_argument, additional_paths, read_only, startup);
     files.set_archives(settings.profile.archives);
     if let Some(directory) = crate::settings::spill_directory() {
-        files.configure_spill(&mut ui, directory, settings.spill, settings.pending_journal)?;
+        let records = file_history::Records {
+            drafts: settings.pending_journal,
+            originals: settings.profile.save_edit_undo,
+        };
+        files.configure_spill(&mut ui, directory, settings.spill, records)?;
     }
     let mut state_path = settings.state_path;
     if let Some(path) = &state_path {
@@ -629,6 +634,9 @@ fn run_session(
                     )
                 })?;
                 guard.set_input_caret(None)?;
+            }
+            if matches!(write, FileWrite::Replace) {
+                ui.record_originals();
             }
             let redraw_after_resume = Cell::new(false);
             let result = save::commit_with_events(
@@ -2547,6 +2555,7 @@ struct Ui<S: ByteSource> {
     replacement_notice: Option<&'static str>,
     save_display: Option<SaveDisplay>,
     pending_journal: Option<pending::Session>,
+    saved_undo: Option<saved_undo::SavedUndo>,
     export_in_progress: bool,
     import_in_progress: bool,
     patch_export_in_progress: bool,
@@ -2707,6 +2716,7 @@ impl<S: ByteSource> Ui<S> {
             replacement_notice: None,
             save_display: None,
             pending_journal: None,
+            saved_undo: None,
             export_in_progress: false,
             import_in_progress: false,
             patch_export_in_progress: false,

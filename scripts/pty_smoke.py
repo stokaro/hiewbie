@@ -1037,6 +1037,35 @@ def press(session: PtySession, keys: bytes, label: str, shown: str) -> None:
     session.wait_until(lambda rows, _: any(shown in row for row in rows), f"the screen lacks {shown!r}")
 
 
+def saved_edit_undo(binary: Path, directory: Path) -> None:
+    """Save a byte, start again, and take the edit back with F3."""
+    directory.mkdir(parents=True)
+    path = directory / "program.bin"
+    path.write_bytes(b"ABCD")
+    state = {"XDG_STATE_HOME": str(directory / "state")}
+    options = ("--mode=hex", "--save-edit-undo=on")
+    with PtySession(binary, path, "save a byte and keep the old one",
+                    editor_options=options, editor_environment=state) as session:
+        press(session, F3 + b"58", "Change the first byte", "58 42 43 44")
+        session.send(F9, "Save the byte", commit_path=path)
+        session.send(F10, "Exit", expect_exit=True)
+        session.expect_file(b"XBCD")
+        session.finish()
+    kept = list((directory / "state/hiewbie/undo").iterdir())
+    if len(kept) != 1:
+        raise SmokeFailure(f"expected one record of the old byte, found {kept}")
+    with PtySession(binary, path, "take a saved edit back after a restart",
+                    editor_options=options, editor_environment=state) as session:
+        session.send(F3, "Start an edit")
+        press(session, F3, "Take the saved byte one step back", "41 42 43 44")
+        session.send(F9, "Save the old byte", commit_path=path)
+        session.send(F10, "Exit", expect_exit=True)
+        session.expect_file(b"ABCD")
+        session.finish()
+    if list((directory / "state/hiewbie/undo").iterdir()):
+        raise SmokeFailure("a file with its first bytes still has a record")
+
+
 ARCHIVE_MENU = "Open the archive itself"
 
 
@@ -13357,6 +13386,7 @@ def native_text_hex_qualification(binary: Path, directory: Path) -> None:
         file_picker,
         file_picker_continuation,
         file_picker_changed_entry,
+        saved_edit_undo,
         archive_members,
         archive_password,
         file_lifecycle,
@@ -13862,6 +13892,7 @@ def main() -> int:
             print("PASS: Files continues a mask beyond 16,384 entries and retains the selected batch")
             file_picker_changed_entry(binary, root / "files-changed-entry")
             print("PASS: Files retains the active document after a missing path and opens a replacement on retry")
+            saved_edit_undo(binary, root / "saved-edit-undo")
             archive_members(binary, root / "archive-members")
             archive_password(binary, root / "archive-password")
             print("PASS: archive members open from Files, nested and encrypted, and an edit is saved as a new file")

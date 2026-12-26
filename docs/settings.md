@@ -45,7 +45,7 @@ hiewbie --config ./settings.json input.bin
    the named profile.
 4. `--theme`, `--wide-layout`, `--hiew-layout`, `--bar`, `--kbd-flush`,
    `--tab-size`, `--code-comment-color`, `--hex-line-width`, `--later-keys`,
-   `--naked-operands`, `--mode`, and the
+   `--save-edit-undo`, `--naked-operands`, `--mode`, and the
    documented legacy startup options apply to the current launch. An
    explicit mode or position takes precedence over a previously saved
    document position. Without an explicit mode or position, a valid saved
@@ -295,6 +295,10 @@ retains the warning, and headless HEM output includes it in `notes`.
   the bytes of the archive. The `hiew-8.63` profile uses `bytes`, because HIEW
   8.63 reads no archives
   ([ARC-01](ux-deviations.md#arc-01)).
+- `save_edit_undo` is a boolean and defaults to false. True keeps the bytes that
+  F9 replaces, for [F3 in a later edit](commands.md#undo-of-saved-edits). See
+  [where they are](#saveeditundo). `--save-edit-undo on` or `off` applies to one
+  launch.
 - `mouse`, `autoload_ordinals`, and `restore_mtime` are booleans. Optional
   `code_colors` sets the DOS-byte values `number`, `memory`, and `name`.
 - `hem_directory` names the folder that F11 scans for original `.hem` modules.
@@ -494,7 +498,7 @@ hiewbie --config ./settings.json sample.bin
 | `tabSize` | `text.tab_size` | `--tab-size N` | Decimal integer 1 through 32. The default 8 retains the [8.63 reverse scan](#tab-stops-and-decode-comments). |
 | `ColorCodeComment` | `code_colors.comment` | `--code-comment-color BYTE` | DOS attribute from 0 to 255. INI and CLI accept decimal or `0xNN`. JSON uses an integer. Omission retains each original role. |
 | `HexLineWidth` | `layout.hex_line_width` | `--hex-line-width N` | Decimal integer 1 through 64, the bytes of a [fixed Hex row](#hex-row-width). Omission keeps the adaptive rows. |
-| `SaveEditUndo` | None | None for this INI value | Recognized and inactive in both modes. See [below](#saveeditundo). |
+| `SaveEditUndo` | `save_edit_undo` | `--save-edit-undo MODE` | `On` or `Off`. Omission means `Off`. See [below](#saveeditundo). |
 
 The import mode applies only when an INI is actually read. It does not
 override native configuration discovery and cannot accompany an explicit
@@ -515,17 +519,27 @@ identify what the author documented for each later release.
 #### SaveEditUndo
 
 The author describes this HIEW 8.73 setting in one line: it saves changed
-bytes. Where they are stored, the default, and whether an undo survives
-F9, closing the file or a replaced file is not published. Hiewbie does not
-have this yet. [#1544](https://github.com/stokaro/hiewbie/issues/1544) tracks
-it. Four existing mechanisms keep related data:
+bytes. The rest is not published, so the [rules](commands.md#undo-of-saved-edits)
+are those of hiewbie.
+
+Hiewbie writes one file for each edited path into the `undo` folder beside the
+[drafts](#pending-edits-on-disk), readable only for the user. It holds the replaced
+bytes, their places, the length of the edited file and SHA-256 of its bytes at
+these places. The name of the file is SHA-256 of the path, and the path is not
+in it. It is written before F9 changes the edited file, so an interrupted save
+does not lose the old bytes. It is deleted when all bytes have their first
+values again. To forget the old bytes of all files, delete the folder. A damaged
+file is reported and replaced by the next save.
+
+Five mechanisms keep related data:
 
 | Mechanism | What it keeps | How long |
 | --- | --- | --- |
 | [Annotation sidecar](annotations.md#sidecar-contract) | Names, comments, color marks, opted-in bookmarks and the Names file path for one file revision. No bytes of the document. | Until it is deleted. Another revision makes it stale. |
 | Undo and redo | Pending edits of the open transaction | Until F9 saves, Esc discards the edits or the file is closed |
 | [Draft journal](commands.md#recovering-unsaved-edits) | Pending bytes after the editor stopped before a save, and the record of an interrupted save | Until the edits are saved, discarded or declined |
-| F3 and Backspace in edit mode | Nothing. They read the byte from the saved file. | After F9 the saved bytes are the new source |
+| `save_edit_undo` | The first value of each byte that a save replaced | Until the byte is saved with that value, or another program changes a saved byte |
+| Backspace in edit mode, and F3 without `save_edit_undo` | Nothing. They read the byte from the saved file. | After F9 the saved bytes are the new source |
 
 #### Tab stops and Decode comments
 

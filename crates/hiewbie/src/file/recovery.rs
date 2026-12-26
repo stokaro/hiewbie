@@ -25,6 +25,7 @@ use std::{
 
 pub(super) mod checkpoint;
 pub(super) mod in_place;
+pub(super) mod originals;
 pub(super) mod pending;
 mod reservation;
 mod unfinished;

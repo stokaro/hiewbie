@@ -37,6 +37,7 @@ export const settingGroups = [
       },
       { field: 'archives', values: codes('ask', 'list', 'bytes'), does: 'Opening an archive asks what to open, shows its files, or shows its bytes' },
       { field: 'restore_mtime', values: yes, does: `${key('Esc')} gives a saved file its old time back. ${key('F10')} keeps the new one` },
+      { field: 'save_edit_undo', values: yes, optional: 'false', does: `Keeps the bytes that ${key('F9')} replaces, so that ${key('F3')} in a later edit gives them back` },
     ],
   },
   {

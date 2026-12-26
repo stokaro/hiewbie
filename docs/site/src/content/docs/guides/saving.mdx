@@ -45,7 +45,9 @@ Before you save:
 | <kbd>Ctrl+U</kbd> | Lists the changes with the old and the new bytes |
 | <kbd>Esc</kbd> | Drops the whole edit and restores the bytes |
 
-After <kbd>F9</kbd> the old bytes are gone from the file, so keep the original.
+After <kbd>F9</kbd> the old bytes are gone from the file, so keep the original. Or start hiewbie with
+`--save-edit-undo on`: then <kbd>F3</kbd> in a later edit gives a saved byte its old value back, also after a restart.
+The setting [`save_edit_undo`](/reference/settings/) turns this on for good.
 
 ## Write a copy
 

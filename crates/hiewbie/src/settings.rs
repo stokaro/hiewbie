@@ -37,6 +37,7 @@ pub(crate) struct Options {
     pub(crate) comment_color: Option<u8>,
     pub(crate) hex_line_width: Option<HexLineWidth>,
     pub(crate) later_keys: Option<bool>,
+    pub(crate) save_edit_undo: Option<bool>,
     pub(crate) config: Option<PathBuf>,
     pub(crate) state: Option<PathBuf>,
     pub(crate) profile: Option<String>,
@@ -520,6 +521,9 @@ pub(crate) struct Profile {
     /// What opening an archive shows (ARC-01).
     pub(crate) archives: Archives,
     pub(crate) restore_mtime: bool,
+    /// Keep the bytes that saved edits replaced, for F3 in a later visit
+    /// (SAV-02).
+    pub(crate) save_edit_undo: bool,
     /// The initial Alt+F11 Naked state: Decode shows encoded ARM PC-relative
     /// operands and no PE import names.
     pub(crate) naked_operands: bool,
@@ -553,6 +557,7 @@ impl Default for Profile {
             confirm_longer_instruction: true,
             archives: Archives::Ask,
             restore_mtime: true,
+            save_edit_undo: false,
             naked_operands: false,
             code_colors: CodeColors::default(),
             later_keys: false,
@@ -614,6 +619,7 @@ impl Profile {
             mouse: value.mouse,
             autoload_ordinals: value.autoload_ordinals,
             restore_mtime: value.restore_mtime_on_exit,
+            save_edit_undo: value.save_edit_undo,
             cursor: value.cursor,
             line_edit_mode: value.line_edit_mode,
             code_colors: value.code_colors,
@@ -898,6 +904,7 @@ fn resolve(
             tab_size: later && options.tab_size.is_none(),
             comment_color: later && options.comment_color.is_none(),
             hex_line_width: later && options.hex_line_width.is_none(),
+            save_edit_undo: later && options.save_edit_undo.is_none(),
         };
         match hiew_ini::find_settings(options.ini.as_deref(), fields) {
             Ok(Some((path, mut value))) => {
@@ -947,6 +954,9 @@ fn resolve(
     }
     if let Some(later) = options.later_keys {
         settings.profile.later_keys = later;
+    }
+    if let Some(keep) = options.save_edit_undo {
+        settings.profile.save_edit_undo = keep;
     }
     if let Some(size) = options.tab_size {
         settings.profile.text.tab_size = size;

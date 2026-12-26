@@ -1,4 +1,5 @@
-//! Private entries, checked lengths and streaming integrity for pending data.
+//! Private entries, checked lengths and streaming integrity for pending data and
+//! other private records.
 
 use super::{
     DAMAGED, FORMAT, File, FileId, MAX_IMAGE, MAX_MANIFEST, Manifest, Path, Sha256, SpillFile,
@@ -9,7 +10,10 @@ use hiewbie_core::{EditSnapshot, FileOffset, MAX_PENDING_DELTA_BYTES, MAX_READ_B
 use sha2::Digest;
 use std::io::{Read, Seek, Write};
 
-pub(super) fn private_file(directory: &Path, prefix: &str) -> io::Result<tempfile::NamedTempFile> {
+pub(in crate::file::recovery) fn private_file(
+    directory: &Path,
+    prefix: &str,
+) -> io::Result<tempfile::NamedTempFile> {
     let file = tempfile::Builder::new()
         .prefix(prefix)
         .rand_bytes(12)
@@ -19,10 +23,10 @@ pub(super) fn private_file(directory: &Path, prefix: &str) -> io::Result<tempfil
     Ok(file)
 }
 
-pub(super) fn open_private(path: &Path) -> io::Result<File> {
+pub(in crate::file::recovery) fn open_private(path: &Path) -> io::Result<File> {
     let info = fs::symlink_metadata(path)?;
     if !info.is_file() || multi_search::is_link(&info) {
-        return Err(invalid("Pending journal requires private regular files"));
+        return Err(invalid("A private record must be a regular file"));
     }
     let file = open_regular(path)?;
     check_file(path, &file)?;
@@ -36,7 +40,7 @@ pub(super) fn check_file(path: &Path, file: &File) -> io::Result<()> {
         || multi_search::is_link(&parent)
         || multi_search::is_link(&fs::symlink_metadata(path)?)
     {
-        return Err(invalid("Pending journal directory changed"));
+        return Err(invalid("The folder of a private record changed"));
     }
     #[cfg(unix)]
     {
@@ -48,13 +52,13 @@ pub(super) fn check_file(path: &Path, file: &File) -> io::Result<()> {
             || info.nlink() != 1
         {
             return Err(invalid(
-                "Pending journal must be private and unlinked elsewhere",
+                "A private record must be private and have no other link",
             ));
         }
     }
     #[cfg(windows)]
     if winapi_util::file::information(file)?.number_of_links() != 1 {
-        return Err(invalid("Pending journal cannot have other hard links"));
+        return Err(invalid("A private record must have no other link"));
     }
     Ok(())
 }
