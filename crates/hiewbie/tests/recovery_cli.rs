@@ -296,6 +296,35 @@ fn put(path: &Path, offset: u64, bytes: &[u8]) {
 }
 
 #[test]
+fn cli_puts_the_original_bytes_back_into_a_large_file() {
+    // The save stopped after its first range, or after both.
+    for last in [None, Some(b"END")] {
+        let directory = in_place_directory();
+        let source = in_place_record(directory.path());
+        put(&source, 0, b"OLD");
+        if let Some(bytes) = last {
+            put(&source, 0x0250_0000, bytes);
+        }
+        let restored = run(&["--restore-original", "large.bin"], directory.path());
+        assert!(restored.status.success(), "{restored:?}");
+        let stdout = String::from_utf8(restored.stdout).unwrap();
+        assert_eq!(
+            stdout.lines().next(),
+            Some("The original bytes are back in large.bin.")
+        );
+        let stored = fs::read(&source).unwrap();
+        assert_eq!(stored.len(), 40 * 1024 * 1024);
+        assert!(stored.iter().all(|&byte| byte == 0));
+        let report = run(&["--recovery", "large.bin"], directory.path());
+        let stdout = String::from_utf8(report.stdout).unwrap();
+        assert!(stdout.contains("The save wrote nothing."), "{stdout}");
+        let cleared = run(&["--clear-recovery", "large.bin"], directory.path());
+        assert!(cleared.status.success(), "{cleared:?}");
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+}
+
+#[test]
 fn cli_reports_each_range_of_an_interrupted_save_into_a_large_file() {
     const LAST: u64 = 0x0250_0000;
     const REST: &str =

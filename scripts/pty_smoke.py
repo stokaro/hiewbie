@@ -3038,7 +3038,7 @@ def linked_save_copy(binary: Path, directory: Path) -> None:
                 0, [notice], lambda _: "the replacement restriction was absent on open"
             )
             session.send(F3 + b"58", "Edit the first byte of the linked file")
-            session.send(F9, "Refuse replacement of the linked file", expect_output=b"Save failed")
+            session.send(F9, "Refuse replacement of the linked file", expect_output=notice)
             session.send(b"\x1bs", "Open Save Copy As", expect_output=b"Save Copy As")
             session.send(b"copy.bin\r", "Write the pending bytes to a new path", commit_path=output)
             if output.read_bytes() != b"XB" or original.read_bytes() != b"AB":
@@ -11858,6 +11858,23 @@ def long_symbol_table_fixture_bytes(symbol_count: int) -> bytes:
     return bytes(data)
 
 
+def long_section_table_fixture_bytes(section_count: int) -> bytes:
+    """ELF64LE object whose section names take long enough to show a window."""
+    names = b"\0.shstrtab\0.data" + b"x" * 200 + b"\0"
+    data = bytearray(64) + names
+    data += bytes(-len(data) % 8)
+    sections_at = len(data)
+    # The count does not fit in the ELF header, so the first section has it.
+    data += struct.pack("<IIQQQQIIQQ", 0, 0, 0, 0, 0, section_count, 0, 0, 0, 0)
+    data += struct.pack("<IIQQQQIIQQ", 1, 3, 0, 0, 64, len(names), 0, 0, 1, 0)
+    data += struct.pack("<IIQQQQIIQQ", 11, 1, 0, 0, 64, 1, 0, 0, 1, 0) * (section_count - 2)
+    data[:16] = b"\x7fELF\x02\x01\x01" + bytes(9)
+    struct.pack_into(
+        "<HHIQQQIHHHHHH", data, 16, 1, 62, 1, 0, 0, sections_at, 0, 64, 0, 0, 64, 0, 1
+    )
+    return bytes(data)
+
+
 def compressed_elf_metadata_fixture_bytes() -> bytes:
     """Independent ELF64LE object with compressed linked metadata tables."""
     data = bytearray(0x1B1800)
@@ -11949,7 +11966,7 @@ def compressed_elf_metadata_fixture_bytes() -> bytes:
 
 
 def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> list[list]:
-    """Cancel and retry native metadata using the same headless-inspected file."""
+    """Cancel and repeat long inspections, then browse a headless-inspected file."""
     directory.mkdir()
     path = directory / "compressed-metadata.elf"
     original = compressed_elf_metadata_fixture_bytes()
@@ -11991,8 +12008,27 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
             + symbols.stdout.decode("utf-8", "replace")
         )
 
-    # A long inspection shows its window. Escape cancels it there, also when
-    # the key arrives before the window.
+    # An inspection shows its window after 150 ms, and Escape cancels it there.
+    # The first one starts when the file opens and reads the headers.
+    sections = directory / "large-section-table.elf"
+    content = long_section_table_fixture_bytes(131_000)
+    sections.write_bytes(content)
+    sections_mtime = sections.stat().st_mtime_ns
+    with PtySession(
+        binary, sections, "cancel a long first inspection", read_only=True, record=record
+    ) as session:
+        session.wait_for_screen("Inspecting executable metadata", "the first inspection showed no window")
+        session.send(ESC, "Cancel the first inspection", expect_output=b"Executable inspection canceled")
+        session.send(F8, "Inspect the file again", expect_output=b"File class",
+                     action_seconds=COMMIT_SECONDS)
+        session.send(ESC, "Close the ELF header")
+        session.send(F10, "Exit the unchanged file", expect_exit=True)
+        session.finish()
+        session.expect_file(content, mtime_ns=sections_mtime)
+        events = sanitized_events(session.events, str(directory.resolve()))
+
+    # A symbol inspection starts with a key. Escape cancels it also when it
+    # arrives before the window.
     large = directory / "large-symbol-table.elf"
     large.write_bytes(long_symbol_table_fixture_bytes(400_000))
     for early in (True, False):
@@ -12039,7 +12075,6 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         path,
         "browse compressed ELF metadata",
         read_only=True,
-        record=record,
         kitty_keyboard=True,
     ) as session:
         session.send(
@@ -12081,7 +12116,7 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         session.send(F10, "Exit the unchanged compressed ELF", expect_exit=True)
         session.finish()
         session.expect_file(original, mtime_ns=mtime)
-        return sanitized_events(session.events, str(path.parent.resolve()))
+    return events
 
 
 def executable_navigation_return(binary: Path, directory: Path) -> None:
@@ -13513,7 +13548,7 @@ def main() -> int:
     parser.add_argument(
         "--only-elf-metadata-cancel",
         action="store_true",
-        help="only run cancellable compressed ELF metadata and same-file headless inspection",
+        help="only cancel and repeat long ELF inspections and browse compressed ELF metadata",
     )
     parser.add_argument(
         "--only-universal-signature",
@@ -13541,7 +13576,7 @@ def main() -> int:
     parser.add_argument(
         "--record-elf-metadata-cancel",
         type=Path,
-        help="record cancellation and retry of compressed ELF executable and symbol metadata",
+        help="record the cancellation and the repeat of a long first ELF inspection",
     )
     parser.add_argument("--record-pe-directories", type=Path, help="record PE resource and certificate navigation and exact save")
     parser.add_argument("--record-search", type=Path, help="record the two-field search, the repeat after a canceled direction, and exact byte save")
@@ -13670,13 +13705,13 @@ def main() -> int:
                     root / "elf-metadata-cancel",
                     record=options.record_elf_metadata_cancel is not None,
                 )
-                print("PASS: compressed ELF executable and symbol cancellation, retry, and same-file headless inspection")
+                print("PASS: first ELF inspection and symbol inspection canceled and repeated, and compressed ELF as in headless inspection")
                 if options.record_elf_metadata_cancel is not None:
                     write_recording(
                         options.record_elf_metadata_cancel,
                         elf_metadata_events,
-                        title="hiewbie ELF metadata: cancel, retry, and recover decoded tables",
-                        filename="compressed-metadata.elf",
+                        title="hiewbie ELF: cancel the first inspection in its window and repeat it",
+                        filename="large-section-table.elf",
                     )
                     print(f"ELF metadata cancellation recording: {options.record_elf_metadata_cancel}")
                 return 0
@@ -14027,7 +14062,7 @@ def main() -> int:
                 root / "elf-metadata-cancel",
                 record=options.record_elf_metadata_cancel is not None,
             )
-            print("PASS: compressed ELF executable and symbol cancellation, retry, and same-file headless inspection")
+            print("PASS: first ELF inspection and symbol inspection canceled and repeated, and compressed ELF as in headless inspection")
         if options.record is not None:
             write_recording(options.record, events)
             print(f"Recording: {options.record}")
@@ -14101,8 +14136,8 @@ def main() -> int:
             write_recording(
                 options.record_elf_metadata_cancel,
                 elf_metadata_events,
-                title="hiewbie ELF metadata: cancel, retry, and recover decoded tables",
-                filename="compressed-metadata.elf",
+                title="hiewbie ELF: cancel the first inspection in its window and repeat it",
+                filename="large-section-table.elf",
             )
             print(f"ELF metadata cancellation recording: {options.record_elf_metadata_cancel}")
         if options.record_search is not None:

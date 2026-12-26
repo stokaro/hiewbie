@@ -808,9 +808,15 @@ F9 writes a new file beside the original and exchanges the two. In a file of
 32 MiB or more it writes only the changed bytes into the file, as long as the
 edit keeps the length and changes at most 4 MiB
 ([#1308](https://github.com/stokaro/hiewbie/issues/1308)). So the time of a save
-does not depend on the size of the file. A program that is running, a file with
-a set-user-ID bit or file capabilities and an edit that inserts or deletes bytes
-still get a new file.
+does not depend on the size of the file. An edit that inserts or deletes bytes and a
+file with a set-user-ID or set-group-ID bit still get a new file. So does a program that
+is running on Linux or FreeBSD.
+
+F9 refuses some files, and the edits stay pending. Alt+S writes a copy of them. These
+are Linux files with file capabilities or an IMA or EVM attribute, compressed files on
+macOS, and on Windows a file that another program does not let anybody write, such as a
+running program. The message line says `File in use` when such a file is opened and
+edited. F9 works as soon as the other program ends.
 
 On FreeBSD an ordinary account may be unable to see system extended
 attributes. On Windows an account without audit access cannot check per-file
@@ -863,7 +869,8 @@ program changed excludes a recovery copy, so the report offers only
 
 If the save stopped while it wrote these bytes,
 `--recovery` reports it and asks `Put the original bytes back into FILE? (Y/N)`.
-Without a terminal, use `hiewbie --restore-original FILE`. The record has the old
+Without a terminal, use `hiewbie --restore-original FILE`. That command also takes back
+a save that had written all its bytes, as long as the record is there. The record has the old
 and the new bytes, so `--recover-copy` can also write the finished version to a
 new file. `--clear-recovery` refuses until the file has the original or all of
 the new bytes.

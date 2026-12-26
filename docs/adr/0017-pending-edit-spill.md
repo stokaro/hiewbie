@@ -346,12 +346,16 @@ follows; the tests are named under [Verification](#verification).
   overwrite fails with the reason. The Ctrl+F3 run then stops as Esc does,
   with every replacement made so far still pending, and writes them through
   the save path. The original file is not touched before that save.
-- Disk exhaustion or another failure during the save: the save path fails
-  before it replaces the file, and the pending edits stay, with their disk
-  tier, for F9 or Esc.
+- Disk exhaustion or another failure during the save: a replacement fails
+  before it changes the file, and the pending edits stay, with their disk
+  tier, for F9 or Esc. A save
+  [into a large file](0001-document-storage.md#in-place-saves-of-large-files)
+  can fail between two writes. Its record then has the old and the new bytes.
 - Interrupted writes: an interrupted append is the case above. A process that
-  dies during the save leaves the original or the complete new file and a
-  recovery record with the exact bytes, as in ADR 0001. Before the save,
+  dies during a replacement leaves the original or the complete new file and a
+  recovery record with the exact bytes, as in ADR 0001. A process that dies
+  while it writes into a large file can leave old and new bytes in it, and the
+  record can restore either version. Before the save,
   the last complete pre-save journal remains available on reopen.
 - If an update fails, the terminal reports it. The failure leaves the
   editing transaction available for save or discard. A failed append or

@@ -38,6 +38,7 @@ const NATIVE_SAVE: Capability<'static> = Capability {
     byte_orders: &[],
     limitations: &[
         "Replacement requires a writable, single-link regular file. Save Copy As can export logical bytes to a new path.",
+        "In a file of at least 32 MiB F9 writes only the changed bytes, at most 4 MiB, when the edit keeps the length. After an interruption, --recovery shows what was written and --restore-original puts the original bytes back.",
         "View Esc restores the opening modification time after a verified save. F10 keeps the saved time.",
         SAVE_METADATA,
         SAVE_PUBLICATION,

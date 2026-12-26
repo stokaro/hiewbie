@@ -352,7 +352,8 @@ The regression still checks both readers' byte sequences.
 For [#1308](https://github.com/stokaro/hiewbie/issues/1308) F9 writes only the
 changed bytes into a file of at least 32 MiB. A replacement copies, hashes and
 syncs the complete file: one changed byte in a 2 GB file took 7 seconds on a fast
-internal disk. HIEW writes the bytes into the file too.
+internal disk. HIEW 8.63 writes the bytes into the file too, at any size
+([observation](../reference/hiew-8.63.md#what-f9-does-to-the-file)).
 
 **When.** The edit keeps the length, changes at most 4 MiB, and fits the range
 limit of a patch. The editor can open the file for writing and gets the same file
@@ -365,9 +366,19 @@ container image: the copy has a new creation and change time, so the editor took
 it for the file of another program and could not save the edits any more
 ([#1335](https://github.com/stokaro/hiewbie/issues/1335)). A Windows Server 2022
 container changed none of these times for a file of its image.
-Every other save is a replacement. Linux and Windows refuse to open a running
-program for writing, so it gets a new file as before. A shared library in use is
-written in place, and its processes see the new bytes.
+Every other save is a replacement, and the replacement refuses what it cannot
+preserve: a file with capabilities, an IMA or EVM attribute, or macOS compression.
+macOS stores a compressed file without compression as soon as a program opens it
+for writing, so the editor checks for it before that
+([#1338](https://github.com/stokaro/hiewbie/issues/1338)).
+
+Linux, FreeBSD and Windows do not open a running program for writing. On Linux and
+FreeBSD it gets a new file. Windows lets such a program be renamed but not deleted,
+so a replacement would end with the new file in place, the old one in the reservation
+and an error. The editor asks for write access before any save there and refuses it
+with `the file is in use` ([#1594](https://github.com/stokaro/hiewbie/issues/1594)).
+macOS opens a running program for writing. A shared library in use is written in
+place, and its processes see the new bytes.
 
 **Sequence.** The worker reads the original bytes of each changed range and the
 intended ones. It writes both to a private record beside the file, syncs the
@@ -392,9 +403,14 @@ into a hole of a sparse file allocates the block around it; APFS allocated up to
 reader of the path never sees a partly written file.
 
 The [in-place tests](../../crates/hiewbie/src/file/recovery/in_place/tests.rs) stop
-the save at the write and at the sync, restore, copy and clear each state, and
-check every case that must fall back to a replacement. The Linux workflow mounts
-an overlay and saves a file of its lower layer twice.
+the save at the write, at the sync, at the reopening and at the removal of the
+record, and restore, copy and clear what it leaves. They check these cases of a
+replacement: another length, a small file, one byte or one range more than the
+limits, a set-user-ID and a set-group-ID file, and a running program on Linux and
+FreeBSD. They also check the refusal of a compressed file on macOS and of a running
+program on Windows. The Linux workflow mounts an overlay and saves a file of its lower
+layer twice, and tries a file with capabilities. No test has a file with an IMA or EVM
+attribute; the same check looks for them.
 
 ## Recovery copy
 

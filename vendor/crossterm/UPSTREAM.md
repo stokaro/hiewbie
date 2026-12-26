@@ -38,7 +38,9 @@ the protocol even when the attributes reply is missing.
 
 The Unix session probe shares that deadline for keyboard detection,
 DECRQSS cursor style, and DEC private-mode reports for cursor visibility,
-alternate buffers, mouse tracking and encoding, focus, and bracketed paste.
+alternate buffers, mouse tracking and encoding, focus, bracketed paste, and
+synchronized output (mode 2026). The frontend sends the synchronized update
+sequences only to a terminal that reports this mode.
 The existing reader keeps these replies out of the application key stream.
 Its bounded, ambiguous DCS prefix handling retains ordinary Alt+P and
 following input. The terminal queries follow the

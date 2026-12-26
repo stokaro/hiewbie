@@ -4803,6 +4803,36 @@ of F1. See the [command guide](commands.md#recovering-unsaved-edits), the
 [tests](../crates/hiewbie/src/terminal/unfinished_tests.rs) and the
 [record tests](../crates/hiewbie/src/file/recovery/unfinished/tests.rs).
 
+### H05-05
+
+**Pending** for [#1308](https://github.com/stokaro/hiewbie/issues/1308) and
+[#1340](https://github.com/stokaro/hiewbie/issues/1340). Change a byte and press F9.
+HIEW 8.63 writes the byte into the file
+([observation](reference/hiew-8.63.md#what-f9-does-to-the-file)), and a power loss in
+the middle can leave a part of the edit. Hiewbie writes a complete new file beside the
+original and exchanges the two, so the path has the old file or the new one. In a file of at
+least 32 MiB it writes into the file as HIEW does, when the edit keeps the length and
+changes at most 4 MiB. Before that it puts the old and the new bytes into a hidden
+record beside the file and removes the record after the save.
+
+After an interruption `hiewbie --recovery FILE` lists the ranges and asks `Put the
+original bytes back into FILE? (Y/N)`, and `hiewbie --restore-original FILE` does it
+without a question. In the editor the window of [H05-04](#h05-04) offers the edit. See
+the [storage decision](adr/0001-document-storage.md#in-place-saves-of-large-files) and
+the [tests](../crates/hiewbie/src/file/recovery/in_place/tests.rs).
+
+### H05-06
+
+**Pending** for [#1594](https://github.com/stokaro/hiewbie/issues/1594). On Windows
+open a program that is running, press F3, change a byte and press F9. HIEW 8.63 stops at
+F3 with a red window, `Sharing violation` and `(R)etry or (A)bort ?`
+([observation](reference/hiew-8.63.md#what-f9-does-to-the-file)). Hiewbie shows `File in
+use. Alt-S saves a copy. F9 works after its program ends.` in the message line when the
+file is opened and after F3, and starts the edit. F9 repeats the message, writes nothing and
+keeps the edit. The same edit can go to a copy with Alt+S, or into the file after the
+program ends. `a_running_program_is_not_written_in_place` in the
+[tests](../crates/hiewbie/src/file/recovery/in_place/tests.rs) checks the save.
+
 ## Decode differences in #1014
 
 Captured on 2026-12-19 for [#1014](https://github.com/stokaro/hiewbie/issues/1014)

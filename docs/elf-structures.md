@@ -314,7 +314,9 @@ logical locations. An implicit addend can be read from its validated decoded
 field. Raw file navigation, patch, and save use only original document positions.
 Decoded contents have no edit or recompression command.
 
-Native executable and symbol inspection run outside the input loop. Esc is
+Native executable and symbol inspection run outside the input loop. An
+inspection that takes more than 150 milliseconds shows a window with `Esc` in its
+border, and only then Esc cancels it. Esc is
 checked before and after each bounded compressed-metadata operation and again
 during the terminal's final event drain. The decoder publishes only a complete
 uncanceled result whose document revision, selected member, and interpretation
@@ -372,10 +374,12 @@ changes invalidate old selections. Following a record alone changes no bytes.
 - The real [PTY scenario](../scripts/pty_smoke.py), recorded in
   [elf-structures.cast](evidence/elf-structures.cast), checks rejected navigation
   without cursor movement and exact full-file comparisons after four saves.
-- The [compressed-metadata cancellation replay](evidence/elf-metadata-cancel.cast)
-  cancels initial executable inspection and on-demand symbol/string decoding,
-  retries both, compares the same generated file through headless structures and
-  symbols, and verifies unchanged bytes and modification time.
+- The cancellation replay (`scripts/pty_smoke.py --only-elf-metadata-cancel`)
+  cancels the first inspection of a file with 131,000 section headers and the symbol
+  inspection of a file with 400,000 symbols, each in its window, and repeats both. It
+  also compares a file with compressed metadata with its headless structures and symbols,
+  and verifies unchanged bytes and modification times. The
+  [recording](evidence/elf-metadata-cancel.cast) shows the first inspection.
 - [Portable fuzz replay](fuzzing.md) checks actual reads, retained limits, spans
   and raw-byte identity for valid and malformed compact seeds in native/WASM
   handlers. Large extended fixtures are ordinary regression tests, not falsely

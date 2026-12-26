@@ -2041,26 +2041,12 @@ impl Ui<FileSource> {
                 .map(|path| escaped_native_name(path.as_os_str()));
         }
         self.recovery_on_open = earlier == EarlierSave::Ask;
-        self.replacement_notice = match self.editor.document().source().replacement_restriction() {
-            Ok(Some(hiewbie::file::ReplacementRestriction::SymbolicLink)) => {
-                Some("Symbolic link. Alt-S saves a copy. F9 cannot replace this entry.")
-            }
-            Ok(Some(hiewbie::file::ReplacementRestriction::HardLinked)) => {
-                Some("Hard-linked file. Alt-S saves a copy. F9 cannot replace this entry.")
-            }
-            Ok(Some(hiewbie::file::ReplacementRestriction::ReadOnly)) => {
-                Some("Read-only file. Alt-S saves a copy. F9 cannot replace this entry.")
-            }
-            Ok(Some(hiewbie::file::ReplacementRestriction::ArchiveMember)) => {
-                Some("Archive member. Alt-S saves a copy. F9 cannot replace this entry.")
-            }
-            Ok(None) | Err(_) => None,
-        };
+        self.save_restriction = replacement_notice;
         if self.recovery_on_open {
             self.notice(unfinished::NOTICE);
         } else if earlier == EarlierSave::ReadOnly {
             self.notice(unfinished::READ_ONLY_NOTICE);
-        } else if let Some(message) = self.replacement_notice
+        } else if let Some(message) = (self.save_restriction)(self.editor.document().source())
             // The title says it for as long as the member is open.
             && self.member_label.is_none()
         {
@@ -2074,6 +2060,26 @@ impl Ui<FileSource> {
             });
         }
     }
+}
+
+/// Why F9 cannot save this file, for the message line.
+fn replacement_notice(source: &FileSource) -> Option<&'static str> {
+    use hiewbie::file::ReplacementRestriction as Restriction;
+    Some(match source.replacement_restriction().ok()?? {
+        Restriction::SymbolicLink => {
+            "Symbolic link. Alt-S saves a copy. F9 cannot replace this entry."
+        }
+        Restriction::HardLinked => {
+            "Hard-linked file. Alt-S saves a copy. F9 cannot replace this entry."
+        }
+        Restriction::ReadOnly => {
+            "Read-only file. Alt-S saves a copy. F9 cannot replace this entry."
+        }
+        Restriction::InUse => "File in use. Alt-S saves a copy. F9 works after its program ends.",
+        Restriction::ArchiveMember => {
+            "Archive member. Alt-S saves a copy. F9 cannot replace this entry."
+        }
+    })
 }
 
 impl Ui<FileSource> {
@@ -2567,7 +2573,8 @@ struct Ui<S: ByteSource> {
     review_requested: Option<unfinished::Attempt>,
     /// Why the last save left its files beside the document.
     stopped_save: Option<String>,
-    replacement_notice: Option<&'static str>,
+    /// Why F9 cannot save the source now. A file can come out of use.
+    save_restriction: fn(&S) -> Option<&'static str>,
     save_display: Option<SaveDisplay>,
     pending_journal: Option<pending::Session>,
     saved_undo: Option<saved_undo::SavedUndo>,
@@ -2728,7 +2735,7 @@ impl<S: ByteSource> Ui<S> {
             recovery_on_open: false,
             review_requested: None,
             stopped_save: None,
-            replacement_notice: None,
+            save_restriction: |_| None,
             save_display: None,
             pending_journal: None,
             saved_undo: None,
@@ -3455,9 +3462,11 @@ impl<S: ByteSource> Ui<S> {
                     "File saved and verified. Recovery record remains. Esc exits. {error}"
                 ));
             }
-            // The whole reason fits a narrow screen.
-            SaveError::Unsupported(_) if self.member_label.is_some() => {
-                self.notice(self.replacement_notice.unwrap_or_default());
+            SaveError::Unsupported(_)
+                if let Some(reason) = (self.save_restriction)(self.editor.document().source()) =>
+            {
+                // The whole reason fits a narrow screen.
+                self.notice(reason);
             }
             error => self.notice(format!("Save failed; pending edits retained: {error}")),
         }
@@ -4117,7 +4126,7 @@ impl<S: ByteSource> Ui<S> {
             if matches!(self.file_access, FileAccess::Read) {
                 self.file_access = FileAccess::Write;
             }
-            if let Some(message) = self.replacement_notice {
+            if let Some(message) = (self.save_restriction)(self.editor.document().source()) {
                 self.notice(message);
             }
         }
