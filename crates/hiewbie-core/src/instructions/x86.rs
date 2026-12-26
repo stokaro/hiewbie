@@ -136,28 +136,16 @@ pub(super) fn decode(
     let reserved_3dnow = recovered.is_some();
     let decoded = recovered.map_or(decoded, |(operands, _)| operands);
     if decoded.is_invalid() || decoded.len() == 0 || length > bytes.len() {
-        let status = if mode == DecodeMode::X86_64 && recognized_legacy_only(bytes, address) {
-            // For an otherwise undefined opcode the backend may report
-            // NoMoreBytes at EOF even when the legacy encoding is complete.
-            DecodeStatus::InvalidForMode
-        } else if error == DecoderError::NoMoreBytes {
-            DecodeStatus::Truncated
-        } else {
-            DecodeStatus::Unknown
-        };
-        if status == DecodeStatus::Unknown
-            && let Some((length, text)) = hiew::undecoded_vex(bytes, profile)
-                .or_else(|| hiew::undefined_opcode(bytes, profile))
-        {
-            return instruction(
+        return match refusal(bytes, address, profile, error) {
+            Refusal::Undefined(length, text) => instruction(
                 &bytes[..length],
                 address,
                 text.to_owned(),
                 DecodeStatus::InvalidEncoding,
                 None,
-            );
-        }
-        return fallback(bytes, address, mode, status);
+            ),
+            Refusal::Other(status) => fallback(bytes, address, mode, status),
+        };
     }
     if let Some(message) = prefix.rejection {
         return instruction(
@@ -514,6 +502,36 @@ fn opcode_start(bytes: &[u8], mode: DecodeMode) -> Option<usize> {
         let rex_prefix = mode == DecodeMode::X86_64 && (0x40..=0x4f).contains(&byte);
         !(legacy_prefix || rex_prefix)
     })
+}
+
+/// Why the backend gives no instruction for some bytes.
+enum Refusal {
+    /// The architecture does not define the opcode: the length and the text of
+    /// its row.
+    Undefined(usize, &'static str),
+    /// The row is one byte with the mark of this status.
+    Other(DecodeStatus),
+}
+
+fn refusal(
+    bytes: &[u8],
+    address: VirtualAddress,
+    profile: InstructionProfile,
+    error: DecoderError,
+) -> Refusal {
+    if profile.mode == DecodeMode::X86_64 && recognized_legacy_only(bytes, address) {
+        // For an otherwise undefined opcode the backend may report
+        // NoMoreBytes at EOF even when the legacy encoding is complete.
+        return Refusal::Other(DecodeStatus::InvalidForMode);
+    }
+    if error == DecoderError::NoMoreBytes {
+        return Refusal::Other(DecodeStatus::Truncated);
+    }
+    // The portable listing has the marks of the HIEW rows, each at one byte.
+    match hiew::rejected_opcode(bytes, profile.mode) {
+        Some((length, text)) => Refusal::Undefined(if profile.hiew_x86 { length } else { 1 }, text),
+        None => Refusal::Other(DecodeStatus::Unknown),
+    }
 }
 
 fn recognized_legacy_only(bytes: &[u8], address: VirtualAddress) -> bool {
@@ -963,21 +981,19 @@ fn scan_reference_candidates<E>(
         let instruction = decoder.decode();
         let valid = !instruction.is_invalid();
         let length = instruction.len() + prefix.ignored;
+        let error = decoder.last_error();
+        let row = &bytes[start..];
+        // The next candidate starts where the next row of Decode does.
         let next = start
-            + if !bytewise
-                && (valid
-                    || hiew::reserved_3dnow(
-                        &bytes[start..],
-                        ip,
-                        profile,
-                        length,
-                        decoder.last_error(),
-                    )
-                    .is_some())
-            {
+            + if bytewise {
+                1
+            } else if valid || hiew::reserved_3dnow(row, ip, profile, length, error).is_some() {
                 length.max(1)
             } else {
-                1
+                match refusal(row, VirtualAddress::new(ip), profile, error) {
+                    Refusal::Undefined(length, _) => length,
+                    Refusal::Other(_) => 1,
+                }
             };
         if valid
             && prefix.rejection.is_none()

@@ -2102,6 +2102,16 @@ and `D6` as `setalc`. An undefined opcode was `#UD` over the prefixes and the
 whole opcode. HIEW did not name a prefix without effect, such as `F2` before a
 branch or `66` before `enter`. In x86-64 it applied `66` to near branches, and
 widened `movsxd` without REX.W and the port registers with it.
+
+A later run covered the segment fields and LOCK. `8C` with the fields 6 and 7
+and `8E` with 1, 6 and 7 were `#UD(reg)`, and the row held the whole instruction
+with its displacement. The register form of `8C` took its width from the
+prefixes: `mov ecx,es`, `mov cx,es` and `mov rcx,es`. LOCK before an undefined
+opcode was `#UD(lock)` over the prefix and the opcode. `F2` or `F3` between them
+made the row `#UD`, and in front of LOCK it changed nothing. REX.W widened the
+register that LAR, LSL and SLDT write: `lar rax,cx`, `lsl rax,cx`, `sldt rcx`. At
+the end of a file the missing bytes counted as zeros: `0F 04`, `0F 38 FF` and
+`0F BA` were one `#UD` row, and a last `8E` was `mov es,[bx][si]` in x86-16.
 [Windows opcode corpus](../../tests/fixtures/x86-opcodes-hiew-8.63.tsv)
 
 The sampled scalar operands showed the encoded immediate field, including

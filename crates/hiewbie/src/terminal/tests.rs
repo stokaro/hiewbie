@@ -11376,6 +11376,32 @@ fn code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file() {
             "83C0                           add          ax,0",
             "83C0                           add          eax,0",
         ),
+        // Undefined opcodes (#1454). The rows of HIEW are from x86-16.
+        (
+            &[0x0f, 0x04],
+            "0F04                           #UD",
+            "0F04                           #UD",
+        ),
+        (
+            &[0x0f, 0x38, 0xff],
+            "0F38FF                         #UD",
+            "0F38FF                         #UD",
+        ),
+        (
+            &[0x0f, 0xba],
+            "0FBA                           #UD",
+            "0FBA                           #UD",
+        ),
+        (
+            &[0xf0, 0x0f, 0x04],
+            "F00F04                         #UD(lock)",
+            "F00F04                         #UD(lock)",
+        ),
+        (
+            &[0x8e],
+            "8E                             mov          es,[bx][si]",
+            "8E                             mov          es,[eax]",
+        ),
     ] {
         let mut original = vec![0x90; 64];
         original.extend_from_slice(tail);

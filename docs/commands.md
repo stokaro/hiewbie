@@ -4106,6 +4106,7 @@ at the ModR/M byte. The 32- and 64-bit views reproduce the tested VEX, XOP,
 EVEX, and system-opcode diagnostics and their different byte spans.
 Instruction movement and aligned F6 searches share these boundaries.
 Headless `--disassemble` uses the portable decoder's instruction interpretation.
+An undefined opcode has the same mark there, on a row of one byte.
 
 In Code view outside edit mode, the displayed labels follow destinations in the
 current window. The default keys are 1–9 and A–Z. Direct branches keep Code open.

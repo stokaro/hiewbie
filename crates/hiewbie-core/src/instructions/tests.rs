@@ -237,7 +237,8 @@ fn hiew_lock_rejection_stops_at_the_opcode_and_keeps_real_truncation() {
             assert_eq!(decode(bytes).status, DecodeStatus::Truncated);
         }
         let strict = decode_one(&[0xf0, 0x91], address, mode, Endian::Little).unwrap();
-        assert_eq!(strict.status, DecodeStatus::Unknown);
+        assert_eq!(strict.status, DecodeStatus::InvalidEncoding);
+        assert_eq!(strict.text, "#UD(lock)");
         assert_eq!(strict.bytes(), &[0xf0]);
     }
 }
@@ -1625,8 +1626,115 @@ fn hiew_opcode_sweep_keeps_the_observed_boundaries_and_names() {
             different.push(format!("{row}: {span} {text}"));
         }
     }
-    assert_eq!(rows, 7416);
+    assert_eq!(rows, 7639);
     assert!(different.is_empty(), "{}\n{different:#?}", different.len());
+}
+
+/// X86-SDM-3: the rows of hiewbie itself for each group that differs from HIEW.
+#[test]
+fn sixty_four_bit_rows_that_differ_from_hiew_have_these_texts() {
+    let profile = InstructionProfile {
+        mode: DecodeMode::X86_64,
+        hiew_x86: true,
+        cpu: None,
+        arm_revision: None,
+    };
+    for (bytes, length, text) in [
+        (&[0x63, 0xc1][..], 2, "movsxd eax,ecx"),
+        (&[0x63, 0x51, 0x10], 3, "movsxd edx,[rcx][010]"),
+        (&[0x66, 0x63, 0xc1], 3, "movsxd ax,cx"),
+        (&[0x48, 0x63, 0xc1], 3, "movsxd rax,ecx"),
+        (&[0x48, 0xed], 2, "in eax,dx"),
+        (&[0x48, 0xef], 2, "out dx,eax"),
+        (&[0x48, 0xe5, 0xc1], 3, "in eax,0C1"),
+        (&[0x48, 0xe7, 0xc1], 3, "out 0C1,eax"),
+        (&[0x66, 0xe8, 0xc1, 0x11, 0x22, 0x33], 6, "call"),
+        (&[0x66, 0xe9, 0xc1, 0x11, 0x22, 0x33], 6, "jmp"),
+        (&[0x66, 0x0f, 0x84, 0xc1, 0x11, 0x22, 0x33], 7, "jz"),
+        (&[0x66, 0x0f, 0x8f, 0xc1, 0x11, 0x22, 0x33], 7, "jg"),
+    ] {
+        let mut padded = bytes.to_vec();
+        padded.resize(16, 0x90);
+        let row =
+            decode_in_profile(&padded, VirtualAddress::new(0), profile, Endian::Little).unwrap();
+        assert_eq!(row.bytes(), &bytes[..length], "{text}");
+        let shown = row.mask_text(DecodeMode::X86_64, false);
+        let shown = shown.split(" ;").next().unwrap();
+        if let Some(target) = row.direct_branch {
+            assert_eq!(target.address.get(), 0x3322_11c1 + length as u64, "{shown}");
+            assert_eq!(shown.split(' ').next(), Some(text));
+        } else {
+            assert_eq!(shown, text);
+        }
+    }
+}
+
+/// #1453: the search for references continues where the next row of Decode
+/// starts.
+#[test]
+fn aligned_references_continue_behind_an_undefined_opcode() {
+    let start = VirtualAddress::new(0);
+    let find = |bytes: &[u8], mode, target| {
+        let profile = InstructionProfile {
+            mode,
+            hiew_x86: true,
+            cpu: None,
+            arm_revision: None,
+        };
+        let target = VirtualAddress::new(target);
+        scan_references(bytes, bytes.len(), start, profile, target, MAPPED, false)
+            .1
+            .map(|hit| (hit.start, hit.len))
+    };
+    let mut call = [0x90; 16];
+    call[..7].copy_from_slice(&[0x0f, 0x04, 0xe8, 3, 0, 0, 0]);
+    let mut shift = [0x90; 14];
+    shift[..8].copy_from_slice(&[0x0f, 0xb2, 0xc1, 0xe8, 2, 0, 0, 0]);
+    for (mode, length) in [
+        (DecodeMode::X86_16, 3),
+        (DecodeMode::X86_32, 5),
+        (DecodeMode::X86_64, 5),
+    ] {
+        assert_eq!(find(&call, mode, 5 + length), Some((2, length as usize)));
+        // `C1 E8 02` is a shift, and no call starts inside it.
+        assert_eq!(find(&shift, mode, 3 + length + 2), None);
+    }
+    let mut vex = [0x90; 16];
+    vex[..8].copy_from_slice(&[0xc5, 0xf8, 0x04, 0xe8, 3, 0, 0, 0]);
+    assert_eq!(find(&vex, DecodeMode::X86_64, 0xb), Some((3, 5)));
+}
+
+/// #1406: the listing without the HIEW profile has shorter rows and the same
+/// marks.
+#[test]
+fn the_portable_decoder_gives_an_undefined_opcode_the_mark_of_code() {
+    for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
+        for (bytes, mark) in [
+            (&[0x0f, 0x0a][..], "#UD"),
+            (&[0xff, 0xff], "#UD"),
+            (&[0xf0, 0x90], "#UD(lock)"),
+            (&[0xf0, 0x0f, 0x04], "#UD(lock)"),
+            (&[0x8d, 0xc1], "#UD(mod)"),
+            (&[0x8e, 0xc8], "#UD(reg)"),
+        ] {
+            let mut padded = bytes.to_vec();
+            padded.resize(16, 0x90);
+            let address = VirtualAddress::new(0);
+            let profile = InstructionProfile {
+                mode,
+                hiew_x86: true,
+                cpu: None,
+                arm_revision: None,
+            };
+            let code = decode_in_profile(&padded, address, profile, Endian::Little).unwrap();
+            let portable = decode_one(&padded, address, mode, Endian::Little).unwrap();
+            for row in [&code, &portable] {
+                assert_eq!(row.text, mark, "{mode} {bytes:x?}");
+                assert_eq!(row.status, DecodeStatus::InvalidEncoding);
+            }
+            assert_eq!(portable.length, 1, "{mode} {bytes:x?}");
+        }
+    }
 }
 
 #[test]
@@ -1728,7 +1836,7 @@ fn hiew_3dnow_reserved_selectors_keep_operands_and_reference_boundaries() {
         assert_eq!(incomplete.bytes(), &bytes[..1]);
 
         let portable = decode_one(&bytes, start, mode, Endian::Little).unwrap();
-        assert_eq!(portable.status, DecodeStatus::Unknown);
+        assert_eq!(portable.status, DecodeStatus::InvalidEncoding);
         assert_eq!(portable.bytes(), &bytes[..1]);
     }
 }

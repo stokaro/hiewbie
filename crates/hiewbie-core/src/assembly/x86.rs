@@ -577,6 +577,8 @@ fn bind(
                         Mnemonic::Nop => Some(if bitness == 16 { 2 } else { 4 }),
                         // Decode names the size of the two longer forms.
                         Mnemonic::Fisttp => Some(2),
+                        // Decode names only the size of the 64-bit form.
+                        Mnemonic::Cvtsi2sd | Mnemonic::Cvtsi2ss => Some(4),
                         // The size of the x87 state has no name in the source.
                         Mnemonic::Fldenv | Mnemonic::Fnstenv => {
                             Some(if bitness == 16 { 14 } else { 28 })

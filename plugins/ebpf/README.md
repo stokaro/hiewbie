@@ -39,7 +39,8 @@ The text follows llvm-objdump, such as `r1 = 0x5`, `w2 = *(u32 *)(r6 + 0x4)` and
   others.
 - `skb[r2 + 0x4]` shows the immediate, which llvm-objdump leaves out.
 - Register `r11`, a reserved field that is not zero, and an atomic operation
-  with a number that the RFC does not define are unknown instructions.
+  with a number that the RFC does not define are unknown instructions. A 64-bit
+  load whose second half has such a field is undefined, `#UD`.
 - llvm-objdump shows most instructions of later versions in every version.
 
 `callx`, `may_goto` and `addr_space_cast` are not in RFC 9669. LLVM and the Linux
