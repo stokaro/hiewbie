@@ -1731,10 +1731,7 @@ fn prepare_native_analysis(
     preparation: AnalysisPreparation,
     deferred_input: &mut DeferredInputs,
 ) -> io::Result<()> {
-    let include_symbols = matches!(
-        preparation,
-        AnalysisPreparation::Page(page) if page.needs_symbols()
-    ) || matches!(preparation, AnalysisPreparation::Names(_));
+    let include_symbols = preparation.needs_symbols();
     let display = if include_symbols {
         FilePreparation::Symbols
     } else {
@@ -1790,15 +1787,7 @@ fn prepare_native_analysis(
         Some(Ok(prepared)) => match ui.editor.apply_analysis(prepared) {
             Ok(()) => {
                 ui.analysis_canceled_generation = None;
-                match preparation {
-                    AnalysisPreparation::Page(page) => ui.complete_analysis_preparation(page),
-                    AnalysisPreparation::Header => ui.complete_header_preparation(),
-                    AnalysisPreparation::PeSummary => {
-                        ui.complete_analysis_preparation(analysis::AnalysisPage::Overview);
-                    }
-                    AnalysisPreparation::Names(waiting) => ui.complete_names_preparation(waiting),
-                    AnalysisPreparation::Initial | AnalysisPreparation::Refresh => {}
-                }
+                ui.complete_preparation(preparation);
             }
             Err(error) => {
                 ui.analysis_canceled_generation = Some(ui.editor.document().generation());
@@ -2188,6 +2177,16 @@ enum AnalysisPreparation {
     Page(analysis::AnalysisPage),
     /// Read the symbol tables for the names of the file.
     Names(NamesFor),
+}
+
+impl AnalysisPreparation {
+    fn needs_symbols(self) -> bool {
+        match self {
+            Self::Page(page) => page.needs_symbols(),
+            Self::Names(_) => true,
+            Self::Initial | Self::Refresh | Self::Header | Self::PeSummary => false,
+        }
+    }
 }
 
 /// What waits for the names of the file.

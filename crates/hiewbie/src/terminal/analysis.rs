@@ -2511,7 +2511,20 @@ impl<S: ByteSource> Ui<S> {
         self.complete_header_preparation();
     }
 
-    pub(super) fn complete_header_preparation(&mut self) {
+    /// Go on with what waited for the finished work of the worker.
+    pub(super) fn complete_preparation(&mut self, preparation: AnalysisPreparation) {
+        match preparation {
+            AnalysisPreparation::Page(page) => self.complete_analysis_preparation(page),
+            AnalysisPreparation::Header => self.complete_header_preparation(),
+            AnalysisPreparation::PeSummary => {
+                self.complete_analysis_preparation(AnalysisPage::Overview);
+            }
+            AnalysisPreparation::Names(waiting) => self.complete_names_preparation(waiting),
+            AnalysisPreparation::Initial | AnalysisPreparation::Refresh => {}
+        }
+    }
+
+    fn complete_header_preparation(&mut self) {
         if !self.open_format_extension() {
             self.complete_analysis_preparation(AnalysisPage::Overview);
         }
