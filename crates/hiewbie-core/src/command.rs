@@ -5862,6 +5862,19 @@ impl<S: ByteSource> Editor<S> {
         Effect::PositionViewport(offset)
     }
 
+    /// Show the byte of a data address in Hex, under this address when a map
+    /// has the byte at more than one.
+    fn open_data_address(
+        &mut self,
+        address: VirtualAddress,
+        top: FileOffset,
+    ) -> Result<Effect, Error> {
+        let offset = self.analysis.operand_offset(address, self.document.len())?;
+        let effect = self.open_code_operand(offset, top);
+        self.analysis.set_map_alias(address.get());
+        Ok(effect)
+    }
+
     /// Why the ARM or Thumb `LDR PC` at the cursor has no destination key:
     /// the word is no address in the file, or the loader checks reject it.
     fn literal_destination_problem(&mut self) -> Option<Error> {
@@ -5940,15 +5953,16 @@ impl<S: ByteSource> Editor<S> {
                 .is_some_and(|mode| mode.is_x86() || matches!(mode, DecodeMode::Contributed(_)))
             && let Some(data) = second
         {
-            let length = self.document.len();
-            let offset = match (row.operand, row.mode) {
-                (Some(AddressOperand::Indirect { slot, width }), Some(mode)) if mode.is_x86() => {
+            if let (Some(AddressOperand::Indirect { slot, width }), Some(mode)) =
+                (row.operand, row.mode)
+                && mode.is_x86()
+            {
+                let offset =
                     self.analysis
-                        .branch_pointer_span(slot, width, mode, length)?
-                }
-                _ => self.analysis.operand_offset(data.target.address, length)?,
-            };
-            return Ok(self.open_code_operand(offset, top));
+                        .branch_pointer_span(slot, width, mode, self.document.len())?;
+                return Ok(self.open_code_operand(offset, top));
+            }
+            return self.open_data_address(data.target.address, top);
         }
         let pointer = second.is_some();
         let row = if pointer {
@@ -5968,10 +5982,9 @@ impl<S: ByteSource> Editor<S> {
                 Err(error)
                     if pointer && !matches!(row.operand, Some(AddressOperand::Indirect { .. })) =>
                 {
-                    let data = self
-                        .analysis
-                        .operand_offset(branch.address, self.document.len());
-                    return Ok(self.open_code_operand(data.map_err(|_| error)?, top));
+                    return self
+                        .open_data_address(branch.address, top)
+                        .map_err(|_| error);
                 }
                 Err(error) => return Err(error),
             }
@@ -6009,10 +6022,7 @@ impl<S: ByteSource> Editor<S> {
                     .branch_pointer_span(slot, width, mode, self.document.len())?;
             return Ok(self.open_code_operand(offset, top));
         } else if let Some(operand) = row.operand {
-            let offset = self
-                .analysis
-                .operand_offset(operand.address(), self.document.len())?;
-            return Ok(self.open_code_operand(offset, top));
+            return self.open_data_address(operand.address(), top);
         } else {
             return Err(analysis_error("the selected row has no destination"));
         };

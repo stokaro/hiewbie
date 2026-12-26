@@ -1679,6 +1679,11 @@ impl Analysis {
 
     pub fn operand_offset(&self, address: VirtualAddress, len: u64) -> Result<FileOffset, Error> {
         let offset = self.virtual_offset(address, len)?;
+        // A map of an extension resolves each address to one byte. The byte can
+        // have another address in view, that of a mirror.
+        if self.active_map().is_some() {
+            return Ok(offset);
+        }
         if self.address_at(offset)? != (address, true) {
             return Err(analysis_error(
                 "operand address has an ambiguous file mapping",
