@@ -154,6 +154,11 @@ impl Bookmarks {
         }
     }
 
+    pub(crate) fn get(&self, mode: ViewMode, slot: u8) -> Option<Bookmark> {
+        let index = usize::from(slot.checked_sub(1)?);
+        *self.modes[Self::index(mode)].items.get(index)?
+    }
+
     pub(crate) fn view_mut(&mut self, mode: ViewMode) -> &mut ViewBookmarks {
         &mut self.modes[Self::index(mode)]
     }

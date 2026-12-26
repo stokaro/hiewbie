@@ -34,6 +34,8 @@ pub enum AssemblyError {
     Syntax(&'static str),
     UnknownMnemonic(String),
     UnresolvedSymbol(String),
+    /// Why the numbered bookmark has no address.
+    Bookmark(u8, &'static str),
     AmbiguousMemorySize,
     UnsupportedForm(&'static str),
     OutOfRange(&'static str),
@@ -58,6 +60,7 @@ impl fmt::Display for AssemblyError {
             Self::UnresolvedSymbol(name) => {
                 write!(output, "Unresolved or ambiguous symbol: {name}")
             }
+            Self::Bookmark(slot, reason) => write!(output, "Bookmark {slot} {reason}"),
             Self::RequiresArm(version) => write!(output, "Requires {}", version.title()),
             Self::RemovedFromArm(version) => write!(output, "Not in {}", version.title()),
             Self::AmbiguousMemorySize => output.write_str("Specify the memory operand size"),
@@ -88,6 +91,12 @@ pub(crate) struct DataAddress {
 pub(crate) trait Addresses {
     /// The address of a case-sensitive name.
     fn symbol(&mut self, name: &str) -> Option<VirtualAddress>;
+
+    /// The address behind `$` and `$1` to `$8`. `None` says that `name` is
+    /// not one of them. A name after `@` is always a symbol.
+    fn mark(&mut self, _name: &str) -> Option<Result<VirtualAddress, AssemblyError>> {
+        None
+    }
 
     /// The address of the destination or the literal at a plain number.
     fn target(&mut self, number: i128) -> Result<i128, AssemblyError> {
@@ -122,10 +131,14 @@ struct AtInstruction<'a, A> {
 
 impl<A: Addresses> Addresses for AtInstruction<'_, A> {
     fn symbol(&mut self, name: &str) -> Option<VirtualAddress> {
+        self.outer.symbol(name)
+    }
+
+    fn mark(&mut self, name: &str) -> Option<Result<VirtualAddress, AssemblyError>> {
         if name == "$" {
-            Some(self.address)
+            Some(Ok(self.address))
         } else {
-            self.outer.symbol(name)
+            self.outer.mark(name)
         }
     }
 
@@ -138,12 +151,50 @@ impl<A: Addresses> Addresses for AtInstruction<'_, A> {
     }
 }
 
+/// What the names of a source meant when a search began, so that the search
+/// does not read them again at another address in a changed document.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+struct KnownNames {
+    symbols: BTreeMap<String, VirtualAddress>,
+    marks: BTreeMap<String, VirtualAddress>,
+}
+
+impl Addresses for &KnownNames {
+    fn symbol(&mut self, name: &str) -> Option<VirtualAddress> {
+        self.symbols.get(name).copied()
+    }
+
+    fn mark(&mut self, name: &str) -> Option<Result<VirtualAddress, AssemblyError>> {
+        self.marks.get(name).copied().map(Ok)
+    }
+}
+
+/// Keeps every address that `outer` gives to a name.
+struct KeepNames<'a, A> {
+    names: &'a mut KnownNames,
+    outer: A,
+}
+
+impl<A: Addresses> Addresses for KeepNames<'_, A> {
+    fn symbol(&mut self, name: &str) -> Option<VirtualAddress> {
+        let address = self.outer.symbol(name)?;
+        self.names.symbols.insert(name.to_owned(), address);
+        Some(address)
+    }
+
+    fn mark(&mut self, name: &str) -> Option<Result<VirtualAddress, AssemblyError>> {
+        let address = self.outer.mark(name)?;
+        if let Ok(address) = address {
+            self.names.marks.insert(name.to_owned(), address);
+        }
+        Some(address)
+    }
+}
+
 /// One parsed instruction retained for address-aware instruction search.
 ///
 /// x86 operands are parsed once, including resolved symbol values. The ARM
-/// architectures retain the bounded source and the exact symbol values consulted during
-/// validation, so later candidate addresses cannot resolve against different
-/// document state.
+/// architectures retain the bounded source and the values of its names.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct CompiledInstruction {
     mode: DecodeMode,
@@ -152,10 +203,15 @@ pub(crate) struct CompiledInstruction {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum CompiledSource {
-    X86(syntax::Source),
+    X86 {
+        source: syntax::Source,
+        /// The address and the meaning of the source at another place, if `$`
+        /// makes a difference there.
+        elsewhere: Option<(VirtualAddress, syntax::Source)>,
+    },
     Aarch64 {
         text: String,
-        symbols: BTreeMap<String, VirtualAddress>,
+        names: KnownNames,
     },
     Arm(arm::Pattern),
 }
@@ -169,7 +225,10 @@ pub(crate) struct SelectedInstructionEncoding {
 #[derive(Clone, Debug)]
 enum EncodingMatch {
     Exact,
-    X86Branch(x86::BranchDisplacement),
+    X86Branch(x86::RelativeDisplacement),
+    /// A memory operand relative to RIP, and the bits of the last byte that
+    /// count.
+    X86Memory(x86::RelativeDisplacement, u8),
     X86Comparison(u8),
     Relative(CompiledInstruction),
 }
@@ -201,7 +260,7 @@ impl SelectedInstructionEncoding {
         mode: DecodeMode,
         endian: Endian,
         template: &X86BranchTemplate,
-        resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+        resolve: impl Addresses,
     ) -> Result<Self, AssemblyError> {
         if endian != Endian::Little {
             return Err(AssemblyError::UnsupportedProfile);
@@ -217,7 +276,12 @@ impl SelectedInstructionEncoding {
     pub(crate) fn matches(&self, place: CodePlace, actual: &[u8]) -> bool {
         match &self.matching {
             EncodingMatch::Exact => actual == self.bytes,
-            EncodingMatch::X86Branch(branch) => branch.matches(place.address, &self.bytes, actual),
+            EncodingMatch::X86Branch(branch) => {
+                branch.matches(place.address, &self.bytes, actual, u8::MAX)
+            }
+            EncodingMatch::X86Memory(memory, mask) => {
+                memory.matches(place.address, &self.bytes, actual, *mask)
+            }
             EncodingMatch::X86Comparison(mask) => self
                 .bytes
                 .split_last()
@@ -239,7 +303,7 @@ impl CompiledInstruction {
         endian: Endian,
         revision: Option<ArmRevision>,
         place: impl Into<CodePlace>,
-        mut resolve: impl FnMut(&str) -> Option<VirtualAddress>,
+        mut resolve: impl Addresses,
     ) -> Result<(Self, Vec<Vec<u8>>), AssemblyError> {
         let place = place.into();
         let address = place.address;
@@ -262,25 +326,32 @@ impl CompiledInstruction {
             return Err(AssemblyError::UnsupportedProfile);
         }
         let compiled = if mode == DecodeMode::Aarch64 {
-            let mut symbols = BTreeMap::new();
-            let mut tracked = |name: &str| {
-                let address = resolve(name);
-                if let Some(address) = address {
-                    symbols.insert(name.to_owned(), address);
-                }
-                address
+            let mut names = KnownNames::default();
+            let outer = &mut KeepNames {
+                names: &mut names,
+                outer: resolve,
             };
-            let word = aarch64::encode(source, address, &mut tracked)?;
+            let word = aarch64::encode(source, address, AtInstruction { address, outer })?;
             let compiled = Self {
                 mode,
                 source: CompiledSource::Aarch64 {
                     text: source.to_owned(),
-                    symbols,
+                    names,
                 },
             };
             return Ok((compiled, vec![word.to_le_bytes().to_vec()]));
         } else if mode.is_x86() {
-            CompiledSource::X86(syntax::parse(source, resolve)?)
+            let mut parse_at = |address| {
+                let outer = &mut resolve;
+                syntax::parse(source, AtInstruction { address, outer })
+            };
+            let parsed = parse_at(address)?;
+            let other = another_address(address);
+            let elsewhere = parse_at(other)?;
+            CompiledSource::X86 {
+                elsewhere: (elsewhere != parsed).then_some((other, elsewhere)),
+                source: parsed,
+            }
         } else {
             return Err(AssemblyError::UnsupportedProfile);
         };
@@ -300,11 +371,26 @@ impl CompiledInstruction {
         let place = place.into();
         let address = place.address;
         let binding = match &self.source {
-            CompiledSource::X86(source) => {
-                if let Some(mask) = source.comparison_predicate_mask {
+            CompiledSource::X86 { source, elsewhere } => {
+                let mask = source.comparison_predicate_mask;
+                if let Some((other, moved)) = elsewhere {
+                    // A distance from `$` gives the same bytes everywhere.
+                    if !x86::encode(moved, self.mode, *other, false)
+                        .is_ok_and(|encodings| encodings.contains(&bytes))
+                    {
+                        return Err(AssemblyError::UnsupportedForm(
+                            "Search takes $ only as a distance from it",
+                        ));
+                    }
+                    mask.map_or(EncodingMatch::Exact, EncodingMatch::X86Comparison)
+                } else if let Some(memory) =
+                    x86::RelativeDisplacement::of_memory(source, self.mode, address, &bytes)?
+                {
+                    EncodingMatch::X86Memory(memory, mask.unwrap_or(u8::MAX))
+                } else if let Some(mask) = mask {
                     EncodingMatch::X86Comparison(mask)
                 } else {
-                    x86::BranchDisplacement::from_encoding(source, self.mode, address, &bytes)?
+                    x86::RelativeDisplacement::of_branch(source, self.mode, address, &bytes)?
                         .map_or(EncodingMatch::Exact, EncodingMatch::X86Branch)
                 }
             }
@@ -330,14 +416,22 @@ impl CompiledInstruction {
     fn encodings_at(&self, place: CodePlace) -> Result<Vec<Vec<u8>>, AssemblyError> {
         let address = place.address;
         match &self.source {
-            CompiledSource::X86(source) => x86::encode(source, self.mode, address, false),
-            CompiledSource::Aarch64 { text, symbols } => {
-                aarch64::encode(text, address, |name: &str| symbols.get(name).copied())
+            CompiledSource::X86 { source, .. } => x86::encode(source, self.mode, address, false),
+            CompiledSource::Aarch64 { text, names } => {
+                let outer = &mut &*names;
+                aarch64::encode(text, address, AtInstruction { address, outer })
                     .map(|word| vec![word.to_le_bytes().to_vec()])
             }
             CompiledSource::Arm(pattern) => pattern.encodings_at(place),
         }
     }
+}
+
+/// A place that is some distance away from `address`, to see what an
+/// instruction keeps there.
+fn another_address(address: VirtualAddress) -> VirtualAddress {
+    let address = address.get();
+    VirtualAddress::new(address.checked_sub(0x1000).unwrap_or(address + 0x1000))
 }
 
 /// Assemble one instruction at the inspected address. The resolver maps

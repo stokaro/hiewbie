@@ -27,7 +27,9 @@ are original Rust code, and no assembler or library is called.
   [meaning of the rows](commands.md#numbers-in-the-assembler), which is a file
   offset in Edit. A symbol name works in the same place, and `@name`
   forces the lookup of a name that looks like a number. `$` is the address of
-  the instruction. `ldr r0, [pc, 10]` gives the offset itself.
+  the instruction, and `$1` to `$8` are the
+  [bookmarks](commands.md#bookmarks-in-the-assembler). `ldr r0, [pc, 10]` gives
+  the offset itself.
 - `r0` to `r15` and `sb`, `sl`, `fp`, `ip`, `sp`, `lr`, `pc` name the
   registers. `r13_usr` and the other banked registers work in MRS and MSR.
 - Conditions follow the name: `addne`, `addsne`, `vaddne.f32`. `cs` and `cc`

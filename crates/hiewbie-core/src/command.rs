@@ -258,6 +258,14 @@ impl<S: ByteSource> Addresses for RowNumbers<'_, S> {
         self.editor.resolve_assembly_symbol(name)
     }
 
+    fn mark(&mut self, name: &str) -> Option<Result<VirtualAddress, AssemblyError>> {
+        let slot = match name.as_bytes() {
+            [b'$', digit @ b'1'..=b'8'] => digit - b'0',
+            _ => return None,
+        };
+        Some(self.editor.bookmark_address(slot))
+    }
+
     fn target(&mut self, number: i128) -> Result<i128, AssemblyError> {
         Ok(self.site.map_or(number, |site| {
             let rows = CodeOffsets::of(self.editor);
@@ -2590,14 +2598,19 @@ impl<S: ByteSource> Editor<S> {
             let origin = self.analysis.code_origin(address);
             let place = CodePlace::new(address, origin);
             assembly::check_alignment(mode, address, origin).map_err(Error::Assembly)?;
-            let mut resolve = |name: &str| self.resolve_assembly_symbol(name);
+            // The same meaning of the source as in the list of encodings.
+            let resolve = RowNumbers {
+                editor: self,
+                mode,
+                site: None,
+            };
             let encoding = if let Some(template) = branch {
                 assembly::SelectedInstructionEncoding::bind_x86_branch(
                     source,
                     mode,
                     context.endian,
                     template,
-                    &mut resolve,
+                    resolve,
                 )
             } else {
                 let (instruction, candidates) = CompiledInstruction::new(
@@ -2606,7 +2619,7 @@ impl<S: ByteSource> Editor<S> {
                     context.endian,
                     context.arm_revision,
                     place,
-                    &mut resolve,
+                    resolve,
                 )
                 .map_err(Error::Assembly)?;
                 let bytes = candidates
@@ -2908,6 +2921,46 @@ impl<S: ByteSource> Editor<S> {
             assembly::assemble_with(source, mode, context.endian, address, &mut resolve)
         }
         .map_err(Error::Assembly)
+    }
+
+    /// The address of a numbered bookmark of this view in the selected part of
+    /// the file.
+    fn bookmark_address(&mut self, slot: u8) -> Result<VirtualAddress, AssemblyError> {
+        let refused = |reason| AssemblyError::Bookmark(slot, reason);
+        let bookmark = self
+            .bookmarks
+            .get(self.mode, slot)
+            .ok_or(refused("is empty"))?;
+        // The offsets of the saved bookmarks change with the save.
+        if self.document.has_structural_edits() {
+            return Err(refused("has no address before you save the file"));
+        }
+        self.refresh_analysis();
+        let selected = self.executable().and_then(|image| image.selected_slice);
+        if bookmark.slice.is_some() && bookmark.slice != selected {
+            return Err(refused("is in another part of the file"));
+        }
+        let offset = bookmark.offset;
+        let unmapped = refused("has no address");
+        if offset.get() >= self.document.len() {
+            return Err(unmapped);
+        }
+        let address = self
+            .analysis
+            .assembly_address(offset)
+            .ok()
+            .flatten()
+            .ok_or(unmapped)?;
+        if !self.analysis.shows_object_file()
+            && self
+                .analysis
+                .operand_offset(address, self.document.len())
+                .ok()
+                != Some(offset)
+        {
+            return Err(refused("has an address that is not unique"));
+        }
+        Ok(address)
     }
 
     fn resolve_assembly_symbol(&mut self, name: &str) -> Option<VirtualAddress> {

@@ -7186,6 +7186,41 @@ mod tests {
     }
 
     #[test]
+    fn browser_assembles_with_the_address_of_a_bookmark() {
+        let mut session = Session::new(MemorySource::new(vec![0x90; 64]));
+        for command in [
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-32"}}"#,
+            r#"{"action":"mode","mode":"decode"}"#,
+            r#"{"action":"goto","input":"20"}"#,
+            r#"{"action":"bookmark","operation":"store"}"#,
+            r#"{"action":"goto","input":"0"}"#,
+            r#"{"action":"begin"}"#,
+        ] {
+            request(&mut session, command);
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{command}: {}", frame.status);
+        }
+        let mut review = |input: &str| {
+            session.request(Request::AssemblyReview {
+                ticket: 1,
+                input: input.into(),
+                candidate: 0,
+                span: None,
+                pad: false,
+            });
+            session.frame().assembly_review.unwrap()
+        };
+        assert_eq!(
+            review("call $1").comparison.as_deref(),
+            Some("Before\n90 90 90 90 90\nAfter\nE8 1B 00 00 00")
+        );
+        assert_eq!(
+            review("call $2").error.as_deref(),
+            Some("Bookmark 2 is empty")
+        );
+    }
+
+    #[test]
     fn browser_reviews_an_avr_instruction_of_the_plugin_assembler() {
         const AVR: &[u8] = include_bytes!("../../../plugins/avr/avr.hxe");
         let original = super::avr_images::acceptance();

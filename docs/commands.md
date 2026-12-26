@@ -171,6 +171,7 @@ address in a dialog when clipboard access fails. Mapped addresses retain a
 leading dot and 64-bit addresses use the split eight-digit form.
 In assembly input, `$` is the current instruction address for that assembly
 operation; it never reads the Calculator result or invokes address copy.
+`$1` to `$8` are the [addresses of the bookmarks](#bookmarks-in-the-assembler).
 These are later-version additions tracked in the
 [post-8.63 inventory](post-8.63-inventory.md).
 
@@ -1068,6 +1069,15 @@ applies to the destination of a branch, to the address of a literal in ARM code
 and to a memory operand without registers. Other numbers are constants: an
 immediate, a displacement beside a register, and an operand with the segment
 FS or GS.
+
+<a id="bookmarks-in-the-assembler"></a>
+`$1` to `$8` are the virtual addresses of the [screen bookmarks](#screen-bookmarks)
+of the current view, the ones that the title shows. `call $1` calls the place of
+the first bookmark, and `mov ecx,$2-$1` gives the distance between two. An empty
+slot, a place without an address, a bookmark in another member of a universal
+file, and a saved bookmark after an insertion that is not saved yet are refused
+with the number of the bookmark. A symbol with such a name needs `@`, as in
+`call @$1`. The assemblers of plugins do not know the bookmarks.
 
 In x86 code, a destination that is not a file offset of the image counts from
 the instruction, as in HIEW 8.63. A memory operand and an address in ARM code
@@ -2477,6 +2487,11 @@ query uses the bytes shown in the preview.
 An active x86 search keeps the chosen near or short branch form. It recomputes
 that form's displacement at each address, including where a shorter form is
 out of range. A branch of a different width does not satisfy the query.
+The displacement of a memory operand relative to RIP is recomputed too, so
+`mov eax,[140001040]` finds every such instruction that reads this address.
+`$` is the address of the instruction that the search tests: `jmps $` finds the
+jumps to themselves. In x86 code it works only as a distance, and `mov eax,$` is
+refused.
 For executable images, every byte in a semantic match must have a unique
 file-backed instruction address, and addresses must be consecutive across the
 entire sequence. Both directions skip unmapped and ambiguous intervals without

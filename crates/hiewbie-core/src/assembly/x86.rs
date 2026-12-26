@@ -15,10 +15,11 @@ enum BindError {
     Range(&'static str),
 }
 
-/// A selected near opcode keeps its displacement field and width when another
-/// form of the same mnemonic falls out of range.
+/// The distance from the end of an instruction to a branch target or to a memory
+/// operand. The field keeps its place and width at every address, also where
+/// another form of the same mnemonic falls out of range.
 #[derive(Clone, Debug)]
-pub(super) struct BranchDisplacement {
+pub(super) struct RelativeDisplacement {
     field: Range<usize>,
     target: u64,
 }
@@ -35,7 +36,7 @@ impl X86BranchTemplate {
         &self,
         source: &Source,
         mode: DecodeMode,
-    ) -> Result<(Vec<u8>, BranchDisplacement), AssemblyError> {
+    ) -> Result<(Vec<u8>, RelativeDisplacement), AssemblyError> {
         if self.mode != mode {
             return Err(AssemblyError::UnsupportedProfile);
         }
@@ -44,13 +45,44 @@ impl X86BranchTemplate {
                 "Expected a relative branch target",
             ));
         };
-        let displacement = BranchDisplacement::new(self.field.clone(), *target)?;
+        let displacement = RelativeDisplacement::new(self.field.clone(), *target)?;
         Ok((self.bytes.clone(), displacement))
     }
 }
 
-impl BranchDisplacement {
-    pub(super) fn from_encoding(
+impl RelativeDisplacement {
+    /// The field of the operand relative to RIP that has its address from the
+    /// source.
+    pub(super) fn of_memory(
+        source: &Source,
+        mode: DecodeMode,
+        address: VirtualAddress,
+        bytes: &[u8],
+    ) -> Result<Option<Self>, AssemblyError> {
+        let Some(target) = source.operands.iter().find_map(|operand| match operand {
+            Operand::Memory(memory) => memory.relative,
+            _ => None,
+        }) else {
+            return Ok(None);
+        };
+        let mut decoder =
+            Decoder::with_ip(mode.bitness(), bytes, address.get(), DecoderOptions::NONE);
+        let decoded = decoder.decode();
+        if decoded.memory_base() != Register::RIP {
+            return Ok(None);
+        }
+        let offsets = decoder.get_constant_offsets(&decoded);
+        let offset = offsets.displacement_offset();
+        let width = offsets.displacement_size();
+        if width != 4 || offset + width > bytes.len() {
+            return Err(AssemblyError::UnsupportedForm(
+                "Invalid displacement field of a memory operand",
+            ));
+        }
+        Self::new(offset..offset + width, target).map(Some)
+    }
+
+    pub(super) fn of_branch(
         source: &Source,
         mode: DecodeMode,
         address: VirtualAddress,
@@ -81,7 +113,7 @@ impl BranchDisplacement {
 
     fn new(field: Range<usize>, target: i128) -> Result<Self, AssemblyError> {
         let target = u64::try_from(target).map_err(|_| {
-            AssemblyError::OutOfRange("Branch target is outside the virtual address space")
+            AssemblyError::OutOfRange("The address is outside the virtual address space")
         })?;
         Ok(Self { field, target })
     }
@@ -121,14 +153,29 @@ impl BranchDisplacement {
         }
     }
 
-    pub(super) fn matches(&self, address: VirtualAddress, template: &[u8], actual: &[u8]) -> bool {
+    /// `mask` selects the bits of the last byte that count, if it is behind
+    /// the field.
+    pub(super) fn matches(
+        &self,
+        address: VirtualAddress,
+        template: &[u8],
+        actual: &[u8],
+        mask: u8,
+    ) -> bool {
+        let same_end = |expected: &[u8], actual: &[u8]| {
+            expected.split_last().zip(actual.split_last()).is_none_or(
+                |((expected, first), (actual, second))| {
+                    first == second && expected & mask == actual & mask
+                },
+            )
+        };
         actual.len() == template.len()
+            && actual[..self.field.start] == template[..self.field.start]
+            && same_end(&template[self.field.end..], &actual[self.field.end..])
             && self
                 .displacement(address, template.len())
                 .is_some_and(|displacement| {
-                    actual[..self.field.start] == template[..self.field.start]
-                        && actual[self.field.end..] == template[self.field.end..]
-                        && actual[self.field.clone()] == displacement[..self.field.len()]
+                    actual[self.field.clone()] == displacement[..self.field.len()]
                 })
     }
 }

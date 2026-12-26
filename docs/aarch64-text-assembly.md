@@ -36,7 +36,8 @@ uses the same core for review and application.
 - Use the symbol name directly or prefix it with `@` to force name lookup,
   even for a name that looks like a hexadecimal number. Symbol spelling is
   case-sensitive. An expression may add or subtract numeric terms, as in
-  `ldr q9, @Table-4`. Unknown names, overflow, misalignment, and values beyond
+  `ldr q9, @Table-4`. `$` is the address of the instruction, and `$1` to `$8`
+  are the [bookmarks](commands.md#bookmarks-in-the-assembler). Unknown names, overflow, misalignment, and values beyond
   the selected field range return errors.
 - Register choices include `w0`–`w30` and `x0`–`x30`, `wsp` and `sp`
   for stack pointer forms, `wzr` and `xzr` for zero register forms, and

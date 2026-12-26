@@ -5,11 +5,9 @@
 //! those that the operands fit. The decoder then checks each result, so a
 //! selected architecture version limits the input as it limits Decode.
 
-use std::collections::BTreeMap;
-
 use super::syntax::{expression, target};
-use super::{Addresses, AssemblyError};
-use crate::formats::{Endian, VirtualAddress};
+use super::{Addresses, AssemblyError, AtInstruction, KeepNames, KnownNames};
+use crate::formats::Endian;
 use crate::instructions::{
     ArmRevision, CodePlace, DecodeMode, DecodeStatus, InstructionProfile, ThumbItState,
     decode_in_profile, decode_thumb_with_it,
@@ -144,32 +142,31 @@ fn forms(thumb: bool) -> impl Iterator<Item = TableForm> {
 pub(super) struct Pattern {
     source: String,
     site: ArmSite,
-    symbols: BTreeMap<String, VirtualAddress>,
+    names: KnownNames,
     /// The forms with the mnemonic of the source.
     forms: Vec<TableForm>,
 }
 
 impl Pattern {
-    /// Assemble at the site and keep the symbol values for other addresses.
+    /// Assemble at the site and keep the values of the names for other addresses.
     pub(super) fn new(
         source: &str,
         site: ArmSite,
-        mut resolve: impl Addresses,
+        resolve: impl Addresses,
     ) -> Result<(Self, Vec<Vec<u8>>), AssemblyError> {
-        let mut symbols = BTreeMap::new();
-        let resolve = |name: &str| {
-            if name == "$" {
-                return Some(site.place.address);
-            }
-            let address = resolve.symbol(name)?;
-            symbols.insert(name.to_owned(), address);
-            Some(address)
+        let mut names = KnownNames::default();
+        let resolve = AtInstruction {
+            address: site.place.address,
+            outer: &mut KeepNames {
+                names: &mut names,
+                outer: resolve,
+            },
         };
         let (encodings, forms) = encode_forms(source, site, resolve, forms(site.thumb))?;
         let pattern = Self {
             source: source.to_owned(),
             site,
-            symbols,
+            names,
             forms,
         };
         Ok((pattern, encodings))
@@ -177,13 +174,9 @@ impl Pattern {
 
     pub(super) fn encodings_at(&self, place: CodePlace) -> Result<Vec<Vec<u8>>, AssemblyError> {
         let site = ArmSite { place, ..self.site };
-        let address = place.address;
-        let resolve = |name: &str| {
-            if name == "$" {
-                Some(address)
-            } else {
-                self.symbols.get(name).copied()
-            }
+        let resolve = AtInstruction {
+            address: place.address,
+            outer: &mut &self.names,
         };
         encode_forms(&self.source, site, resolve, self.forms.iter().copied())
             .map(|(encodings, _)| encodings)

@@ -1,4 +1,5 @@
 use super::*;
+use crate::formats::VirtualAddress;
 
 const ADDRESS: u64 = 0x1000_0000;
 

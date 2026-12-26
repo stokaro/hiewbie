@@ -11,6 +11,9 @@ use crate::instructions::{
 use crate::listing::{CodeRows, InstructionLayout, RowSettings, read_names};
 use crate::{Command, DisplayBaseRequest, Document, Editor, FileOffset, MemorySource, ViewMode};
 
+#[path = "assembly_mark_tests.rs"]
+mod marks;
+
 const TEXT: usize = 0x200;
 
 /// A PE file with `code` at file offset 200h and RVA 1000h.

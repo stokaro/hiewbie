@@ -1580,6 +1580,9 @@ const PATCH_REPLACE: &[Entry] = &[
     key("Escape", "Cancel export and return to the patch review"),
 ];
 
+const INSTRUCTION_ADDRESS: Entry = key("$", "Use the current instruction address as an operand");
+const BOOKMARK_ADDRESS: Entry = key("$1-$8", "Use the address of a bookmark as an operand");
+
 const ASSEMBLY: &[Entry] = &[
     key(
         "Enter",
@@ -1591,7 +1594,8 @@ const ASSEMBLY: &[Entry] = &[
         "Preview the affected bytes and explicitly change the span or padding",
     ),
     key("Ctrl-U", "Clear the source input"),
-    key("$", "Use the current instruction address as an operand"),
+    INSTRUCTION_ADDRESS,
+    BOOKMARK_ADDRESS,
     key(".", "Mark the number after it as a virtual address"),
     FUNCTIONS,
     function("F4", "Select", "Toggle the encoding-choice list"),
@@ -1923,6 +1927,7 @@ const XOR_ASSEMBLY: &[Entry] = &[
         "Assemble and append instruction bytes to the draft",
     ),
     key("Escape", "Return to the XOR pattern"),
+    BOOKMARK_ADDRESS,
 ];
 
 const SEARCH_ASSEMBLY: &[Entry] = &[
@@ -1931,6 +1936,8 @@ const SEARCH_ASSEMBLY: &[Entry] = &[
     key("Escape", "Return to Search without changing the query"),
     key("Ctrl-U / PgUp", "Clear the instruction"),
     key("PgDn", "Recall a search instruction"),
+    INSTRUCTION_ADDRESS,
+    BOOKMARK_ADDRESS,
 ];
 
 const FILL_ASSEMBLY: &[Entry] = &[
@@ -1938,6 +1945,7 @@ const FILL_ASSEMBLY: &[Entry] = &[
     key("Escape", "Return to the fill pattern"),
     key("Ctrl-U / PgUp", "Clear the instruction"),
     key("PgDn", "Recall an accepted instruction"),
+    BOOKMARK_ADDRESS,
     INSERT_MODE,
     key("Ctrl-End / Alt-X", "Erase from the caret to the end"),
     CLIPBOARD_HELP,

@@ -182,6 +182,18 @@ fn dollar_in_assembly_is_the_current_instruction_address() {
         .unwrap(),
         [bytes("00 00 00 14")]
     );
+    // After `@` it is the name of a symbol.
+    let named = |source| {
+        assemble(
+            source,
+            X86_32,
+            Endian::Little,
+            VirtualAddress::new(0x1000),
+            |name| (name == "$").then_some(VirtualAddress::new(0x1010)),
+        )
+    };
+    assert_eq!(named("jmps $").unwrap(), [bytes("EB FE")]);
+    assert_eq!(named("jmps @$").unwrap(), [bytes("EB 0E")]);
 }
 
 fn compact_bytes(text: &str) -> Vec<u8> {

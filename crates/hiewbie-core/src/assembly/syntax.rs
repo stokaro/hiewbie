@@ -552,6 +552,12 @@ fn atom(term: &str, resolve: &mut impl Addresses) -> Result<Value, AssemblyError
             plain: !marked && dotted.is_none(),
         });
     }
+    if let Some(address) = resolve.mark(term) {
+        return Ok(Value {
+            number: address?.get().into(),
+            plain: false,
+        });
+    }
     let name = term.strip_prefix('@').unwrap_or(term);
     let allowed = |ch: u8| ch.is_ascii_alphabetic() || matches!(ch, b'_' | b'.' | b'$' | b'?');
     if name.as_bytes().first().copied().is_some_and(allowed)

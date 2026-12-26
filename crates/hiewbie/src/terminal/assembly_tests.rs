@@ -429,6 +429,44 @@ fn assembler_uses_aarch64_actual_address_and_alt_f2_preserves_marked_block() {
 }
 
 #[test]
+fn assembler_takes_the_address_of_a_bookmark() {
+    let mut bytes = [0x90; 64];
+    let mut app = code_editor(&bytes, DecodeMode::X86_32);
+    app.editor
+        .dispatch(Command::SetRawBase(VirtualAddress::new(0x40_1000)))
+        .unwrap();
+    app.editor
+        .dispatch(Command::Goto(FileOffset::new(0x20)))
+        .unwrap();
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::Char('+'));
+    app.editor
+        .dispatch(Command::Goto(FileOffset::new(0)))
+        .unwrap();
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Tab);
+    source(&mut app, "call $2");
+    key(&mut app, KeyCode::Enter);
+    let refused = screen(&mut app, 80, 25);
+    assert!(refused.contains("Bookmark 2 is empty"), "{refused}");
+    key(&mut app, KeyCode::Esc);
+    source(&mut app, "call $1");
+    key(&mut app, KeyCode::Enter);
+    // The instruction is longer than the NOP under it.
+    key(&mut app, KeyCode::Char('y'));
+    bytes[..5].copy_from_slice(&[0xe8, 0x1b, 0, 0, 0]);
+    assert_eq!(super::bytes(&mut app), bytes);
+    let help = {
+        key(&mut app, KeyCode::F(1));
+        screen(&mut app, 80, 25)
+    };
+    assert!(
+        help.contains("Use the address of a bookmark as an operand"),
+        "{help}"
+    );
+}
+
+#[test]
 fn assembler_closes_at_eof_without_reseeding_inside_a64_word() {
     let mut ui = code_editor(&[0xc0, 3, 0x5f, 0xd6], DecodeMode::Aarch64);
     key(&mut ui, KeyCode::F(3));
