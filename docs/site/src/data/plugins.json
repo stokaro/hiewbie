@@ -580,7 +580,7 @@
     }
    ],
    "input": "the whole file",
-   "surface": "Terminal, and browser without its actions",
+   "surface": "Terminal, and browser without some of its actions",
    "commands": [
     "extension.pe-time.inspect"
    ],

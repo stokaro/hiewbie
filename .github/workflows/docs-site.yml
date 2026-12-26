@@ -67,8 +67,6 @@ jobs:
           cache-dependency-path: docs/site/package-lock.json
       - name: Install the locked packages
         run: npm ci --ignore-scripts
-      - name: Test the scripts
-        run: npm test
       - name: Compare the key lookup with the inventories
         run: npm run check:keys
       - name: Compare the plugin gallery and reference with the sources

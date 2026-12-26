@@ -97,7 +97,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.show-row` | None | Show the complete text of the current Decode row |
 | `analysis.toggle-import-names` | None | Show or hide names, comments and resolved ARM operands in native Decode |
 | `analysis.toggle-ne-ordinals` | None | Load or show external NE ordinal names in native Decode view |
-| `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode |
+| `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode. A row that names only data, or a call whose destination the file does not tell, opens the data or the cell in Hex |
 | `navigate.open-branch-slot` | One-based position in the JumpTable destination sequence | Open the complete file-backed pointer slot in Hex and retain the origin for return |
 | `navigate.return-branch` | None | Restore a branch's origin or cycle through visited reference hits |
 | `navigate.return` | None | Return from the latest eligible navigation in view mode |
@@ -3704,9 +3704,10 @@ reconstructs a header or repairs a file.
 In x86 Mach-O with dyld fixups or indirect pointer sections, following a
 numbered branch loads the selected member's relocation records on demand.
 A matching classic pointer rebase or a supported unauthenticated chained
-rebase can take Decode to its checked code destination. An import binding,
+rebase can take Decode to its checked code destination. For an import binding,
 a conflicting indirect symbol, incomplete metadata, or a destination
-outside the mapped file leaves the cursor and return history intact.
+outside the mapped file, the key has the mark `*` and opens the pointer
+member in Hex, and Backspace returns.
 
 Use `navigate.open-branch-slot` to open a complete, file-backed slot in
 Hex. The Imports dialog also opens an import slot, and R follows its source
@@ -3961,14 +3962,16 @@ terminal, use `--contribution decoder` with `--entry` for an ELF file, and with
 The `pic` plugin reads no file header, and the ELF machine number of a PIC does not name
 the family. Choose `pic.p16` for the PIC10, PIC12 and PIC16 or
 `pic.p18` for the PIC18 in Ctrl+A, the family or the extended instruction set
-with C, and press Enter. These processors address program memory in words of two
-bytes, so Code shows word addresses: the word at file offset 8 is `.00000004`. F4
+with C, and press Enter. Program memory has words of two bytes, and Code shows
+word addresses for all of them: the word at file offset 8 is `.00000004`. F4
 in the window takes the word address of the first byte, and Goto `.ADDR` takes a
 word address too, except in Hex and Text of an executable, which show byte
 addresses. The plugin declares this with a `unit=` line
 ([ADR 0015](adr/0015-extension-contribution-points.md#address-units)).
-Without a terminal, `--base` and `--address` count words. The data sheets and
-the tools of the PIC18 write byte addresses, which are twice the word addresses.
+Without a terminal, `--base`, `--address` and `--offset .ADDR` count words. The
+program counter of a PIC10, PIC12 or PIC16 counts words too. That of a PIC18
+counts bytes, and its data sheets and tools write byte addresses, which are twice
+the addresses in Code.
 Its programs store byte addresses too, so the reference search and the offset
 table read the pointers of `pic.p18` as bytes.
 
@@ -4172,8 +4175,10 @@ open Hex at the target byte. A numbered near indirect CALL or JMP reads the
 complete file-backed pointer and opens Code at its checked destination. The
 operand still displays the slot address. Decode checks the source bytes and
 destination in both mapping directions. Overlapping source mappings retain
-raw inspection without assigning a destination label. A failed mapping leaves
-the selected byte and return history intact. In raw and mapped ARM and Thumb
+raw inspection without assigning a destination label. When the file does not
+tell the destination, the key opens the cell with the pointer in Hex. When the
+cell has no complete place in the file either, the cursor and the return history
+stay as they are. In raw and mapped ARM and Thumb
 files, numbered ADR, literal loads into general-purpose registers, and supported
 PC-relative stores open the backed target byte in Hex. AArch64 ADR, ADRP, and
 literal memory operands also open Hex when the checked target has file backing.
@@ -4451,7 +4456,8 @@ different keys, and a target row reached by two keys shows `*`. An x86
 call or jump through memory follows its pointer and shares the key of its
 destination. When the file does not tell the destination, as for an import,
 the key opens the cell that holds the address in Hex, and `*` behind the key
-says so: `call CreateFileW --↓2*`. A call or jump whose destination is known has
+says so: `call CreateFileW --↓2*`. Each of these calls has a key of its own, also
+when two of them name one import. A call or jump whose destination is known has
 a second key for the cell: `call d,[0004013D0] --↓2 --↓4*`. A plugin row whose only target is a `vector`
 has the same mark. A plugin row without a code target that names two different
 data addresses with bytes in the file, as a HuC6280 block transfer does, has a
@@ -4716,8 +4722,8 @@ it can find the referring instruction by the checked pointer slot or its
 checked code destination. A separate Hex hit shows the original
 four-byte fixup source and its loader record. Matching cross-page records
 with contiguous backing produce one source hit. Open an indirect slot
-independently with `navigate.open-branch-slot`. An unsupported or unbacked
-destination leaves the cursor and history unchanged on Follow.
+independently with `navigate.open-branch-slot`. For an unsupported or unbacked
+destination, Follow opens the slot in Hex, and Backspace returns.
 [Linear executable fixups](format-records.md#linear-executables-le-and-lx)
 
 Backspace restores the preceding view and position. Malformed, overlapping, or
@@ -5272,8 +5278,8 @@ applies, the virtual address of an executable, or the raw base of `--base`.
 `--address ADDR` alone goes to that address as Goto `.ADDR` does; with a
 position option it names the address of that position. For a decoder with
 [address units](adr/0015-extension-contribution-points.md#address-units), as the
-`pic` plugin has, `--base`, `--address` and every address of the report count
-units. `--arch` may repeat
+`pic` plugin has, `--base`, `--address`, `--offset .ADDR` and every address of the
+report count units. `--arch` may repeat
 the decoder as `PLUGIN.DECODER`, and `--cpu PLUGIN.DECODER.PROFILE` selects one
 of its profiles, and with it the decoder when nothing else names one; without `--cpu` the header of the file selects it when the
 module claims the machine of the file or its address map names the processor, and

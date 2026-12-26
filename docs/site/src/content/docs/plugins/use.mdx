@@ -32,7 +32,7 @@ You can also load a plugin from any folder. It stays until you close the program
 </Step>
 
 <Step tour="plugin-run" at="loaded" label="The list of extensions with the loaded plugin">
-  The two rows below the line describe the selected entry. <kbd>F6</kbd> shows its file, version and SHA-256, and
+  The first row below the line describes the selected entry, and the second one tells about HEM modules. <kbd>F6</kbd> shows its file, version and SHA-256, and
   <kbd>F9</kbd> unloads it.
 </Step>
 
@@ -98,7 +98,8 @@ In the review you can also decide about later proposals of the same plugin:
 | <kbd>Alt+F8</kbd> | Always refuse |
 
 A decision belongs to one exact file. After an update of the plugin, hiewbie asks again. To forget the decisions, open the list of
-extensions, press <kbd>F6</kbd> on the entry and then <kbd>F8</kbd>.
+extensions, press <kbd>F6</kbd> on the entry, then <kbd>F8</kbd>, and <kbd>Y</kbd> to confirm. This also deletes the data that the
+plugin has stored.
 
 A plugin that wants to ask a server or start a program stops and shows the request. The same keys decide about it.
 
@@ -116,5 +117,5 @@ options.
 
 ## In the browser
 
-Open the [web editor](https://online.hiewbie.com/) and choose **Extensions → Load extension (.hxe)**. The plugin stays until you
-reload the page. **Commands → Advanced commands** lists its command.
+Open the [web editor](https://online.hiewbie.com/) and choose **Extensions → Load extension (.hxe)**. A plugin belongs to
+the open file, so load it again for the next one. **Commands → Advanced commands** lists its command.

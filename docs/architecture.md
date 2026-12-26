@@ -857,8 +857,9 @@ for the current image interpretation. An x86 ELF indirect branch with PT_DYNAMIC
 inspects bounded loader relocations on follow, including
 writes that overlap only part of the slot. A full-width relative relocation
 supplies a preferred destination. For a fixed-address executable, a slot with
-no applicable relocation can use its stored preferred address. Code rendering
-and Hex inspection of the slot leave that metadata work to the follow action. Frontends preserve the
+no applicable relocation can use its stored preferred address. x86 Code outside
+an edit reads these records on the first row that needs them, because the mark of
+a key says whether it leads to code. Hex inspection of the slot leaves them alone. Frontends preserve the
 originating viewport on return from a data operand or a checked code destination.
 
 ## 6. Frontend behavior

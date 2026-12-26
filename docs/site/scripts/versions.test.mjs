@@ -36,7 +36,8 @@ test('a checkout without tags does not publish a site without its releases', () 
 test('the links of a page stay in its version', () => {
   const page = `<link href="/version-picker.css"><a class="x" href="/guides/search/#masks">a</a><a href="/edge/hiew/">b</a>
 <form action="/reference/keys/"><a href="//example.com/">c</a><a href="#top">d</a><a href="/">home</a><code>href=&quot;/x/&quot;</code>
-<a href="https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#search">e</a>`;
+<a href="https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#search">e</a>
+<a href="https://github.com/stokaro/hiewbie/raw/main/examples/plugins/block-sum/block-sum.hxe">f</a>`;
   const edge = versioned(page, '/edge/');
   assert.equal(
     edge,
@@ -46,6 +47,7 @@ test('the links of a page stay in its version', () => {
   const release = versioned(page.replace('/edge/', '/v0.2.0/'), '/v0.2.0/');
   assert.match(release, /href="\/v0\.2\.0\/guides\/search\/#masks"/);
   assert.match(release, /hiewbie\/blob\/v0\.2\.0\/docs\/commands\.md#search/);
+  assert.match(release, /hiewbie\/raw\/v0\.2\.0\/examples\/plugins\/block-sum/);
 });
 
 test('the home page has the versions of the index', () => {

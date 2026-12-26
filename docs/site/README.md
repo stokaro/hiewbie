@@ -9,8 +9,9 @@ npm ci --ignore-scripts
 npm run dev        # http://localhost:4321/edge/, updates while you write
 ```
 
-`npm run build` writes the site to `dist`, and `npm run preview` serves that
-folder. The search works only in the built site.
+`npm run build` writes the site to `dist`, and `npm run preview` serves it at
+<http://127.0.0.1:4321/> as docs.hiewbie.com does, with the home page and the version
+menu. `edge` is the only version there. The search works only in the built site.
 
 ## Pages
 
@@ -19,8 +20,8 @@ fonts come from `web/assets`, and the colors are those of hiewbie.com
 (`src/styles/theme.css`).
 
 Write a link as `/guides/search/`. `src/middleware.mjs` puts the folder of the version
-in front of it. In a release it also leads the links to `blob/main` in the repository
-to the files of that release.
+in front of it. In a release it also leads the links to `blob/main`, `raw/main` and
+`tree/main` in the repository to the files of that release.
 
 ## Versions
 
@@ -39,7 +40,8 @@ node scripts/versions.mjs /tmp/documentation
 ```
 
 This puts `dist` into the folder `edge`, builds each release from its tag, and writes
-`versions.json`, the list for the menu. Release 0.1.0 has no site, so the menu leads
+`versions.json`, the list for the menu. `npm run preview -- /tmp/documentation` serves
+the folder with its releases. Release 0.1.0 has no site, so the menu leads
 to its files in the repository.
 
 The menu is `public/version-picker.js` with its styles. The pages of all versions load
@@ -212,7 +214,9 @@ the web editor, by the manual workflow **WASM deployment**. See
 
 ## Checks
 
-CI runs these on every change of the site and of the files that its data comes from:
+CI runs the first one on every pull request, because the tests read documents and
+sources from the whole repository. It needs no installed packages. The others run on
+every change of the site and of the files that its data comes from:
 
 ```sh
 npm test                 # the scripts, and every step of a tour is on a page

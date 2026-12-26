@@ -63,8 +63,8 @@ and a `0` in front of a letter, as in the data sheets: `MOVLW 55h`, `CALL 123h`,
   skip of a two-word instruction goes over both words.
 - A two-word PIC18 instruction is one row. When its second word is not in the file,
   the row is `#TRUNC`. A second word that does not fit the first one makes the first
-  word a row of its own, `#UNK`, and the second word executes as `NOP`, as the data
-  sheets say.
+  word a row of its own, `#UNK`, and the second word is decoded on its own. A word
+  that starts with four one bits is `NOP` there, as the data sheets say.
 - A word without an instruction is `#UNK`, and so is a position at an odd file
   offset, which is inside a word.
 

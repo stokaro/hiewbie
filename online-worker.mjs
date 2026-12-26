@@ -91,8 +91,13 @@ async function documentation(request, url, assets) {
     const release = (await versions()).versions.find(({ slug }) => slug === version);
     if (release?.url) return Response.redirect(release.url, 302);
   }
-  asset.pathname = `${documentationFolder}/${documentationDefault}/404`;
-  const page = await assets.fetch(new Request(asset, { method: request.method }));
+  // The page of the version keeps its menu. A version without a site has none.
+  let page;
+  for (const folder of new Set([version ?? documentationDefault, documentationDefault])) {
+    asset.pathname = `${documentationFolder}/${folder}/404`;
+    page = await assets.fetch(new Request(asset, { method: request.method }));
+    if (page.ok) break;
+  }
   return new Response(page.body, { status: 404, headers: page.headers });
 }
 
