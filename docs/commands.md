@@ -2874,7 +2874,8 @@ have all bytes and the complete operands, whatever the width of the terminal or
 of the opcode column is. A hidden opcode column stays hidden. As in HIEW 8.63, a name has its own
 line above the row, the last instruction is whole when the block ends inside it,
 and only rows on the screen have a key. Hex prints rows of 16 bytes, and the
-cells outside the block are blank. The file is UTF-8 text with CRLF
+cells outside the block are blank. With a Unicode OEM table they have the words and the
+characters of the view. The file is UTF-8 text with CRLF
 ([BLK-02](ux-deviations.md#blk-02)). The prompt follows HIEW: its lower frame shows the
 working directory, against which a relative path resolves, and F9 Files
 chooses an output file. Enter accepts the output path. Confirming an existing
@@ -4376,7 +4377,8 @@ assembler's `.o` exercises the section-relative route.
 
 The columns of Decode depend on the width of the terminal, the architecture
 and the length of the addresses, and never on the rows of the page. They stay
-in place while the page scrolls. An 80-column row keeps room for a key, so the
+in place while the page scrolls. In a raw file the address of the last byte decides.
+An 80-column row keeps room for a key, so the
 opcode column shows 11 bytes for x86 with 32-bit addresses, 10 for ARM, Thumb
 and plugin decoders, and 9 or 8 with 64-bit addresses. From 100 columns it
 shows the 15 bytes of the longest x86 instruction, and a plugin with longer
@@ -4385,7 +4387,8 @@ column shows. Hex shows all of them.
 
 In the native Decode view, Ctrl+Left shortens the opcode column and Ctrl+Right
 widens it. Each step adds or removes space for one byte. The width cycles from
-zero to 15 bytes, or to the longest instruction of the plugin. The selected
+zero to 15 bytes, or to the longest instruction of the plugin. In a terminal without
+room for that it cycles to the widest column that leaves room for a mnemonic. The selected
 file byte, decoded instruction span, and branch targets stay in place. The
 command catalog also provides both controls. On return to its first width, the
 column follows the width of the terminal again. A narrow terminal limits your

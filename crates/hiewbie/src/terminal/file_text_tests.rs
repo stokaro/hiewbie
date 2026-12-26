@@ -421,6 +421,64 @@ fn goto_by_name_starts_decode_at_the_named_instruction() {
     }
 }
 
+/// The other decoders kept the page when the byte was already on the screen.
+#[test]
+fn goto_by_name_starts_every_decoder_at_the_named_instruction() {
+    // The instruction at 0Fh covers the named byte: `JP 2A3Eh`, and in the
+    // file `LD A,2Ah` and `RET`.
+    let mut z80 = vec![0; 0x110];
+    z80[0x0f..0x13].copy_from_slice(&[0xc3, 0x3e, 0x2a, 0xc9]);
+    // nop, and `ret` at the name.
+    let mut arm = [0x1f, 0x20, 0x03, 0xd5].repeat(0x44);
+    arm[0x10..0x14].copy_from_slice(&[0xc0, 0x03, 0x5f, 0xd6]);
+    for (image, module, instruction) in [
+        (z80, Some("plugins/z80/z80.hxe"), "LD          A,2Ah"),
+        (arm, None, "ret"),
+    ] {
+        for strings in [false, true] {
+            let mut app = match module {
+                Some(module) => {
+                    let mut app = super::extensions_tests::with_decoder(&image, module, 0);
+                    control(&mut app, KeyCode::Char('a'));
+                    key(&mut app, KeyCode::Char('7'));
+                    key(&mut app, KeyCode::Enter);
+                    app
+                }
+                None => {
+                    let mut app = ui(&image);
+                    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::Aarch64)));
+                    app.dispatch(Command::SetMode(ViewMode::Code));
+                    app
+                }
+            };
+            app.dispatch(Command::Goto(FileOffset::new(0x10)));
+            app.dispatch(Command::OpenAnnotations(AnnotationDialog::Text(
+                TextAnnotation::Name,
+            )));
+            type_text(&mut app, "Start");
+            key(&mut app, KeyCode::Enter);
+            app.dispatch(Command::Goto(FileOffset::new(0)));
+            app.top = 0;
+            screen(&mut app, 80, 25);
+            if strings {
+                super::strings_tests::open_all(&mut app);
+                key(&mut app, KeyCode::F(5));
+                app.paste("\"Start\"");
+                key(&mut app, KeyCode::Enter);
+                assert!(app.dialog.is_none(), "{}", screen(&mut app, 80, 25));
+            } else {
+                assert_eq!(goto(&mut app, "\"Start\""), 0x10);
+            }
+            let shown = screen(&mut app, 80, 25);
+            let top = shown.lines().nth(1).unwrap();
+            assert!(
+                top.contains("Start:") && top.contains(instruction),
+                "{shown}"
+            );
+        }
+    }
+}
+
 #[test]
 fn goto_takes_a_whole_name_typed_and_pasted() {
     let long = format!("_ZNK10__cxxabiv117__class_type_info{}", "x".repeat(71));

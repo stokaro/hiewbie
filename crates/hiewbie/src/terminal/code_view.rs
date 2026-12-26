@@ -59,12 +59,13 @@ pub(super) fn colored(parts: Vec<TextPart>, colors: CodeColors) -> Vec<Span<'sta
 
 impl<S: ByteSource> Ui<S> {
     /// Ctrl+Left and Ctrl+Right step from the width on the screen and wrap
-    /// between zero and all bytes, as in HIEW 8.63.
+    /// between zero and all bytes, as in HIEW 8.63. A narrow screen wraps at
+    /// the widest column that it has room for.
     pub(super) fn step_opcode_column(&mut self, wider: bool) {
         let column = &mut self.code_viewport.opcode_column;
         column.shown = match (column.shown, wider) {
             (0, false) => column.whole,
-            (width, true) if width >= column.whole => 0,
+            (width, true) if width >= column.widest => 0,
             (width, true) => width + 1,
             (width, false) => width - 1,
         };
@@ -322,7 +323,7 @@ impl<S: ByteSource> Ui<S> {
         let view = CodeRows::new(&self.editor, settings, names);
         let (editing, base) = (view.editing, view.base);
         let screen = usize::from(body.width);
-        let columns = view.columns(&rows, screen, self.code_opcode_bytes);
+        let columns = view.columns(screen, self.code_opcode_bytes);
         let block = self
             .editor
             .block_selection()

@@ -1147,7 +1147,7 @@ const fn executable_title_format(format: BinaryFormat) -> bool {
 }
 
 /// 64-bit images always show the full 16-digit title address.
-const fn wide_title_format(format: BinaryFormat) -> bool {
+pub(super) const fn wide_title_format(format: BinaryFormat) -> bool {
     matches!(
         format,
         BinaryFormat::Pe64

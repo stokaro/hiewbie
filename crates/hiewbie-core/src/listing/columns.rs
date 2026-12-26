@@ -20,6 +20,8 @@ pub struct OpcodeColumn {
     pub shown: usize,
     /// The width when the user did not set one.
     pub fixed: usize,
+    /// The bytes that the screen has room for beside a mnemonic and a key.
+    pub widest: usize,
     /// All bytes of the longest instruction, and at least 15 as in HIEW.
     pub whole: usize,
 }
@@ -29,6 +31,7 @@ impl Default for OpcodeColumn {
         Self {
             shown: MAX_INSTRUCTION_BYTES,
             fixed: MAX_INSTRUCTION_BYTES,
+            widest: MAX_INSTRUCTION_BYTES,
             whole: MAX_INSTRUCTION_BYTES,
         }
     }
@@ -118,10 +121,11 @@ pub struct RowStart {
 }
 
 impl<S: ByteSource> CodeRows<'_, S> {
-    /// The columns of `rows` on a screen of `screen` cells. `wanted` is the
-    /// number of bytes that the user set.
+    /// The columns on a screen of `screen` cells. `wanted` is the number of
+    /// bytes that the user set. The rows in view have no part in it, so the
+    /// columns stay in their places while the user moves.
     #[must_use]
-    pub fn columns(&self, rows: &[CodeRow], screen: usize, wanted: Option<usize>) -> RowColumns {
+    pub fn columns(&self, screen: usize, wanted: Option<usize>) -> RowColumns {
         let length = self.editor.document().len();
         let pe64 = self
             .image
@@ -130,10 +134,7 @@ impl<S: ByteSource> CodeRows<'_, S> {
         let wide = length.saturating_sub(1) > u64::from(u32::MAX)
             || (pe64 && !compact_pe64)
             || (self.long_image() && !compact_pe64)
-            || ((!compact_pe64 || self.base.delta() != 0)
-                && rows
-                    .iter()
-                    .any(|row| wide_display_address(self.address(row))));
+            || ((!compact_pe64 || self.base.delta() != 0) && self.long_file());
         let wide_row = wide && screen >= 36;
         let opcode = if wide_row { 21 } else { 12 };
         // One cell between the opcode and mnemonic holds the incoming label.
@@ -243,6 +244,31 @@ impl<S: ByteSource> CodeRows<'_, S> {
             })
     }
 
+    /// Whether a byte of the file has an address of more than 32 bits.
+    /// [`Self::long_image`] knows the addresses that the headers give.
+    pub fn long_file(&self) -> bool {
+        let last = self.editor.document().len().saturating_sub(1);
+        let wide = |address| wide_display_address(self.base.apply(address));
+        if !self.show_virtual {
+            return wide(0) || wide(last);
+        }
+        if let Some((_, map)) = self.editor.address_map() {
+            let ranges = map
+                .ranges
+                .iter()
+                .filter(|range| range.file.is_some() || range.slot.is_some())
+                .map(|range| range.end);
+            let mirrors = map.mirrors.iter().map(|mirror| mirror.end);
+            return ranges.chain(mirrors).any(wide);
+        }
+        let base = if self.context.raw {
+            self.context.base.get()
+        } else {
+            0
+        };
+        wide(base.saturating_add(last) / self.editor.address_unit())
+    }
+
     /// The opcode column. It depends on the width of the screen and on the size
     /// of addresses, never on the rows, so it stays in its place while the user
     /// moves. `space` counts the cells of the bytes and the text, and `wanted`
@@ -282,12 +308,11 @@ impl<S: ByteSource> CodeRows<'_, S> {
             .clamp(1, whole);
         // A width that the user set may leave less room for the text, but a
         // mnemonic and a key always fit.
-        let shown = wanted.map_or(fixed, |bytes| {
-            bytes.min((space.saturating_sub(12) / 2).max(1))
-        });
+        let widest = whole.min((space.saturating_sub(12) / 2).max(1));
         OpcodeColumn {
-            shown,
+            shown: wanted.map_or(fixed, |bytes| bytes.min(widest)),
             fixed,
+            widest,
             whole,
         }
     }

@@ -6659,7 +6659,7 @@ impl<S: ByteSource> Session<S> {
             ordinals: &(),
         };
         let view = CodeRows::new(&self.editor, settings, names);
-        let columns = view.columns(&rows, self.columns, None);
+        let columns = view.columns(self.columns, None);
         let code_row = rows
             .iter()
             .find(|row| row.contains(current) && !view.editing)

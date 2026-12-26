@@ -144,6 +144,132 @@ fn a_printed_row_keeps_the_note_of_the_selected_processor() {
     assert!(printed.ends_with(" ; Intel free + pop\r\n"), "{printed}");
 }
 
+/// The rows of the view from its first one, without the position bar.
+fn shown(app: &mut Ui<MemorySource>, rows: usize) -> String {
+    let screen = screen(app, 100, 25);
+    let rows = screen.lines().skip(1).take(rows);
+    rows.map(|row| {
+        let row: String = row.chars().skip(1).collect();
+        format!("{}\r\n", row.trim_end())
+    })
+    .collect()
+}
+
+/// `text` without the blanks at the end of its rows.
+fn trimmed(text: &str) -> String {
+    text.lines()
+        .map(|row| format!("{}\r\n", row.trim_end()))
+        .collect()
+}
+
+#[test]
+fn a_printed_hex_row_has_the_whole_address_of_a_64_bit_image() {
+    let header = images::Header {
+        machine: 0x3e,
+        wide: true,
+        big: false,
+        flags: 0,
+    };
+    // Only the first half of the code is in memory, so neither end of the file
+    // has an address there.
+    let mut image = images::elf(header, &[0xc3; 0x20]);
+    for (field, value) in [
+        (0x48, 0x100_u64),
+        (0x50, 0xffff_ffff_8100_0100),
+        (0x60, 0x10),
+        (0x68, 0x10),
+    ] {
+        image[field..field + 8].copy_from_slice(&value.to_le_bytes());
+    }
+    let length = image.len() as u64;
+    let mut app = ui(&image);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    for (offset, len) in [(0, length), (0x100, 0x10), (0x10, 0x20)] {
+        let printed = print(&mut app, offset, len);
+        app.dispatch(Command::Goto(FileOffset::new(offset)));
+        app.top = offset;
+        let rows = (len / 16) as usize;
+        let view = shown(&mut app, rows.min(20));
+        assert!(trimmed(&printed).starts_with(&view), "{printed}\n{view}");
+    }
+    let printed = print(&mut app, 0, length);
+    assert!(printed.contains(".FFFFFFFF`81000100:  C3 C3 "), "{printed}");
+}
+
+#[test]
+fn a_printed_arm_row_with_a_note_keeps_the_column_of_its_operands() {
+    use hiewbie_core::instructions::ArmRevision;
+
+    // `mul r0,r0,r1` is unpredictable before ARMv6.
+    let mut app = ui(&[0x90, 0x01, 0, 0xe0, 0x91, 0x02, 0, 0xe0]);
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::Arm)));
+    app.dispatch(Command::SetArmRevision(Some(ArmRevision::V4T)));
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    let view = shown(&mut app, 2);
+    let printed = print(&mut app, 0, 8);
+    assert!(
+        view.contains("mul         r0,r0,r1 ; UNPREDICTABLE"),
+        "{view}"
+    );
+    let operands = |text: &str| -> Vec<String> {
+        text.lines()
+            .map(|row| row[row.find("mul").unwrap()..].trim_end().to_owned())
+            .collect()
+    };
+    assert_eq!(operands(&printed), operands(&view));
+}
+
+#[test]
+fn a_printed_hex_block_has_the_words_of_a_unicode_table() {
+    let mut text = Vec::new();
+    for word in "Hello, UTF-16 Жё".encode_utf16() {
+        text.extend(word.to_le_bytes());
+    }
+    text.push(0x21);
+    let table = |keys: &[KeyCode], bytes: &[u8]| {
+        let mut app = ui(bytes);
+        app.dispatch(Command::SetMode(ViewMode::Text));
+        for &code in keys {
+            key(&mut app, code);
+        }
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        app
+    };
+    let even = [KeyCode::F(8), KeyCode::Down, KeyCode::Enter];
+    let mut app = table(&even, &text);
+    let view = shown(&mut app, 3);
+    assert!(
+        view.starts_with(" 00000000:  0048 0065 006C 006C-006F 002C 0020 0055  Hello, U\r\n"),
+        "{view}"
+    );
+    // The last byte is half a word.
+    let length = text.len() as u64;
+    let printed = print(&mut app, 0, length);
+    assert_eq!(trimmed(&printed), view);
+    assert!(view.lines().nth(2).unwrap().ends_with('?'), "{view}");
+    // A mark can start and end inside a word. The other half stays blank.
+    assert_eq!(
+        print(&mut app, 1, 4),
+        lines(&[" 00000000:  00   0065   6C     -                      e      "])
+    );
+
+    let odd = [KeyCode::F(8), KeyCode::Down, KeyCode::F(6), KeyCode::Enter];
+    let mut shifted = vec![b'!'];
+    shifted.extend(&text);
+    let mut app = table(&odd, &shifted);
+    app.dispatch(Command::Goto(FileOffset::new(1)));
+    app.top = 1;
+    let view = shown(&mut app, 2);
+    assert!(view.starts_with(" 00000001:  0048 0065 "), "{view}");
+    assert!(trimmed(&print(&mut app, 1, 0x20)).starts_with(&view));
+    // The byte in front of the first word has its own row.
+    let printed = print(&mut app, 0, 5);
+    let rows: Vec<&str> = printed.lines().map(str::trim_end).collect();
+    assert_eq!(rows.len(), 2, "{printed}");
+    assert!(rows[0].starts_with(" 00000000:  21 ") && rows[0].ends_with(" !"));
+    assert!(rows[1].starts_with(" 00000001:  0048 0065 ") && rows[1].ends_with(" He"));
+}
+
 #[test]
 fn a_long_address_stays_beside_the_printed_bytes() {
     // HIEW writes the 18 characters of the address over the first bytes.

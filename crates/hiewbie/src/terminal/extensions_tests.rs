@@ -5553,7 +5553,7 @@ fn code_of_an_8085_explains_its_undocumented_instructions() {
             "RDEL        ; undocumented, rotate CY:DE left",
             "LDHI        05h ; undocumented, DE=HL+n",
             "LDSI        0FEh ; undocumented, DE=SP+n",
-            "RSTV        ; undocumented, call 0040h if V=1",
+            "RSTV        ; undocumented, 0040h if V=1",
             "SHLX        ; undocumented, (DE)=HL",
             "LHLX        ; undocumented, HL=(DE)",
             "JNK         0100h ; undocumented, if K=0 --↑1",
@@ -5563,6 +5563,25 @@ fn code_of_an_8085_explains_its_undocumented_instructions() {
             let mut rows = code.lines().map(str::trim_end);
             assert!(rows.any(|line| line.ends_with(row)), "{row}: {code}");
         }
+    }
+
+    // A ROM starts at address 0, so it has the byte that `RSTV` calls.
+    let mut rom = [0; 0x41];
+    rom[0] = 0xcb;
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut ui = with_decoder(&rom, "plugins/z80/z80.hxe", 0);
+        control(&mut ui, KeyCode::Char('a'));
+        key(&mut ui, KeyCode::Char('8'));
+        for _ in 0..4 {
+            key(&mut ui, KeyCode::Char('c'));
+        }
+        key(&mut ui, KeyCode::Enter);
+        let code = screen(&mut ui, width, height);
+        let row = code.lines().nth(1).unwrap().trim_end();
+        assert!(
+            row.ends_with("RSTV        ; undocumented, 0040h if V=1 --↓1"),
+            "{code}"
+        );
     }
 }
 

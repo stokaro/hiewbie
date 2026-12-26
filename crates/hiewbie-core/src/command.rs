@@ -2987,6 +2987,8 @@ impl<S: ByteSource> Editor<S> {
     /// whose first byte precedes the cursor. An x86 target may select a later byte
     /// of its containing row. ARM and Thumb rows step back from the target as HIEW
     /// does, so the target starts a row; without such rows it stays at the top.
+    /// `None` leaves the page in its place, for a decoder whose earlier rows are
+    /// not known. Without preceding rows every decoder starts at the target.
     pub fn code_context_origin(
         &mut self,
         preceding: usize,
@@ -2999,6 +3001,10 @@ impl<S: ByteSource> Editor<S> {
             });
         }
         self.refresh_analysis();
+        let target = self.cursor;
+        if preceding == 0 {
+            return self.code_row_start(target).map(Some);
+        }
         let Some(mode) = self
             .decode_context()
             .mode
@@ -3006,10 +3012,6 @@ impl<S: ByteSource> Editor<S> {
         else {
             return Ok(None);
         };
-        let target = self.cursor;
-        if preceding == 0 {
-            return Ok(Some(target));
-        }
         // Decode from a full page of context even for a centered target.
         let lookbehind = (viewport_rows * mode.max_instruction_len()) as u64;
         if mode.is_x86() {

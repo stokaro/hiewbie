@@ -78,6 +78,12 @@ fn h22_strings_list_takes_the_hiew_frame_and_bottom_status_and_keeps_the_summary
     }
 }
 
+/// The list of all strings, for a test of another module.
+pub(super) fn open_all(ui: &mut Ui<MemorySource>) {
+    open(ui);
+    finish(ui);
+}
+
 #[test]
 fn strings_f5_goto_keeps_the_list_for_return_and_rejects_bad_addresses() {
     let mut source = [0; 128];
