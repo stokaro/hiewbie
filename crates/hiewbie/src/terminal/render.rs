@@ -1202,7 +1202,7 @@ impl<S: ByteSource> Ui<S> {
             }
             (ViewMode::Code, InitialPosition::End) => {
                 self.update_viewport(area);
-                self.place_code_context(self.visible_rows - 1);
+                self.place_code_end();
             }
             (ViewMode::Hex, InitialPosition::Offset(_)) => {
                 // If the initial page had to scroll, open on the target row.

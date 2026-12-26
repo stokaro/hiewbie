@@ -6447,8 +6447,9 @@ impl<S: ByteSource> Session<S> {
             }
         }
         if !rows.iter().any(contains) {
-            // The cursor can be at any byte of a bundle or a record.
-            let start = self.editor.bundle_start(cursor);
+            // The cursor can be at any byte of a bundle or a record, and on the
+            // last byte of the file.
+            let start = self.editor.code_row_start(cursor)?;
             rows = self.editor.code_viewport(start, self.rows)?;
         }
         self.code_page = rows.iter().map(|row| row.offset.get()).collect();
@@ -7778,6 +7779,35 @@ mod tests {
                     "{expected}: {text:#?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn browser_shows_the_last_instruction_of_a_plugin_at_the_end() {
+        const MSP430: &[u8] = include_bytes!("../../../plugins/msp430/msp430.hxe");
+        // CALL and a MOV of six bytes, then the same without the last byte.
+        let image = vec![0xb0, 0x12, 0x0a, 0xc0, 0xb2, 0x40, 0x34, 0x12, 0x00, 0x02];
+        let architecture = r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"msp430.msp430"}}"#;
+        for (length, first) in [
+            (10, ".0000C004: B24034120002 "),
+            (9, ".0000C008: 00 #TRUNC"),
+        ] {
+            let mut session = Session::new(MemorySource::new(image[..length].to_vec()));
+            session.register_extension(MSP430);
+            for command in [
+                r#"{"action":"named","id":"analysis.set-raw-base","arguments":{"address":"0xc000"}}"#,
+                architecture,
+                r#"{"action":"mode","mode":"decode"}"#,
+                r#"{"action":"boundary","end":true}"#,
+            ] {
+                request(&mut session, command);
+                let frame = session.frame();
+                assert!(!frame.request_failed, "{command}: {}", frame.status);
+            }
+            let frame = session.frame();
+            assert_eq!(frame.cursor, format!("{:016X}", length - 1));
+            let rows = decode_rows(&frame);
+            assert!(rows[0].contains(first), "{rows:#?}");
         }
     }
 
@@ -12996,7 +13026,7 @@ mod tests {
     #[test]
     fn plays_movements_by_rows_like_the_native_editor() {
         let source = b"one\ntwo\nthree\nfour\nfive\n";
-        let width = std::num::NonZeroU8::new(4).unwrap();
+        let width = std::num::NonZeroU16::new(4).unwrap();
         let mut native = Editor::new(Document::new(MemorySource::new(source.to_vec())), false);
         native.dispatch(Command::SetMode(ViewMode::Text)).unwrap();
         native.begin_recording().unwrap();
@@ -13052,7 +13082,7 @@ mod tests {
             Command::MoveOnScreen {
                 key: RowKey::PageDown,
                 rows: 23,
-                width: std::num::NonZeroU8::new(16),
+                width: std::num::NonZeroU16::new(16),
                 inside: 0,
             },
             Command::SetMode(ViewMode::Text),

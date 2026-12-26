@@ -9,7 +9,9 @@ use std::ops::Range;
 use super::{ByteSource, Editor, Error, FileOffset, VirtualAddress};
 use crate::analysis::{FieldRelocation, ObjectLink, analysis_error};
 use crate::assembly::BranchField;
-use crate::instructions::{BranchTarget, DecodeMode, DecodeStatus, decode_in_profile};
+use crate::instructions::{
+    BranchTarget, ContributedName, DecodeMode, DecodeStatus, decode_in_profile,
+};
 
 /// An encoded branch at the place of the instruction.
 struct Branch {
@@ -47,12 +49,15 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// Drop the encodings of a plugin that a relocation covers. The plugin
+    /// Drop the branches of a plugin that a relocation covers. The plugin
     /// does not say which bytes hold the distance, so the distance cannot
-    /// change with them. The typed address would be lost after linking.
+    /// change with them. The typed address would be lost after linking. With
+    /// `destination`, the text gave the plugin an address as a plain number.
     pub(super) fn keep_unlinked(
         &mut self,
-        offset: FileOffset,
+        name: ContributedName,
+        (offset, address): (FileOffset, VirtualAddress),
+        destination: bool,
         encodings: &mut Vec<Vec<u8>>,
     ) -> Result<(), Error> {
         if !self.analysis.has_object_links() {
@@ -60,7 +65,12 @@ impl<S: ByteSource> Editor<S> {
         }
         for index in (0..encodings.len()).rev() {
             let span = instruction_span(offset, encodings[index].len());
-            if !matches!(self.relocation_in(span)?, FieldRelocation::None) {
+            if !matches!(self.relocation_in(span)?, FieldRelocation::None)
+                && (destination
+                    || self
+                        .analysis
+                        .is_contributed_branch(name, address, &encodings[index]))
+            {
                 encodings.remove(index);
             }
         }

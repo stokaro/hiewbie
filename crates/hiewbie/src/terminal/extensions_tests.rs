@@ -5771,6 +5771,93 @@ fn code_of_an_msp430_shows_its_rows_and_follows_calls_and_branches() {
     }
 }
 
+/// Raw code in which the instructions start at every multiple of two or four
+/// bytes: a file, the name of its decoder and the alignment.
+fn aligned_code() -> [(Vec<u8>, &'static str, u64); 3] {
+    let repeated = |code: &[u8], times: usize, last: &[u8]| {
+        let mut image = code.repeat(times);
+        image.extend_from_slice(last);
+        image
+    };
+    // MOV, ADD, DEC, MOV with two more words, and a last RET.
+    let msp430 = [
+        0x34, 0x40, 0x34, 0x12, 0x05, 0x54, 0x15, 0x83, 0x82, 0x45, 0x00, 0x02,
+    ];
+    // Instructions of four and of two bytes, and a last ADDI of four.
+    let riscv = [
+        0x13, 0x05, 0x50, 0x00, 0x82, 0x80, 0x01, 0x11, 0x33, 0x05, 0xb5, 0x02,
+    ];
+    // SETHI, LD, SAVE and a last RESTORE.
+    let sparc = [
+        0x03, 0x04, 0x8d, 0x15, 0xd2, 0x00, 0x62, 0x78, 0x9d, 0xe3, 0xbf, 0xa0,
+    ];
+    [
+        (repeated(&msp430, 24, &[0x30, 0x41]), "msp430", 2),
+        (repeated(&riscv, 24, &[0x13, 0x05, 0x50, 0x00]), "riscv", 2),
+        (repeated(&sparc, 24, &[0x81, 0xe8, 0x00, 0x00]), "sparc", 4),
+    ]
+}
+
+#[test]
+fn the_last_page_of_aligned_plugin_code_has_the_rows_of_a_walk_from_the_start() {
+    for (image, plugin, alignment) in aligned_code() {
+        // Without its last byte the file ends inside an instruction.
+        for image in [&image[..], &image[..image.len() - 1]] {
+            for (width, height) in [(80, 25), (100, 35)] {
+                let mut ui = with_decoder(image, &format!("plugins/{plugin}/{plugin}.hxe"), 0);
+                let name = ui
+                    .editor
+                    .contributed_architectures()
+                    .first()
+                    .map(|architecture| architecture.name)
+                    .unwrap();
+                ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::Contributed(name))));
+                ui.dispatch(Command::SetRawBase(VirtualAddress::new(0xc000)));
+                screen(&mut ui, width, height);
+                let mut listing = Vec::new();
+                let mut next = 0;
+                while next < image.len() as u64 {
+                    let rows = ui.editor.code_viewport(FileOffset::new(next), 64).unwrap();
+                    for row in rows {
+                        listing.push(row.offset.get());
+                        next = row.offset.get() + row.instruction.length as u64;
+                    }
+                }
+                let last = *listing.last().unwrap();
+                assert!(last.is_multiple_of(alignment), "{plugin}");
+                // The rows of the page that starts at `top`.
+                let page = |ui: &mut Ui<MemorySource>| -> Vec<u64> {
+                    let rows = ui.visible_rows;
+                    let rows = ui.editor.code_viewport(FileOffset::new(ui.top), rows);
+                    let rows = rows.unwrap();
+                    rows.iter().map(|row| row.offset.get()).collect()
+                };
+                control(&mut ui, KeyCode::End);
+                let end = screen(&mut ui, width, height);
+                assert_eq!(ui.editor.cursor().get(), image.len() as u64 - 1);
+                assert!(end.contains(&format!("{:08X}: ", 0xc000 + last)), "{end}");
+                let truncated = !image.len().is_multiple_of(2);
+                assert_eq!(end.contains("#TRUNC"), truncated, "{plugin}: {end}");
+                let shown = page(&mut ui);
+                assert!(listing.ends_with(&shown), "{plugin}: {shown:X?}");
+                assert!(shown.len() + 1 >= ui.visible_rows, "{plugin}: {shown:X?}");
+                // Up past the first row, and whole pages.
+                for _ in 0..ui.visible_rows + 3 {
+                    key(&mut ui, KeyCode::Up);
+                    screen(&mut ui, width, height);
+                }
+                for _ in 0..2 {
+                    let above = page(&mut ui);
+                    let first = listing.binary_search(&above[0]).unwrap();
+                    assert!(listing[first..].starts_with(&above), "{plugin}: {above:X?}");
+                    key(&mut ui, KeyCode::PageUp);
+                    screen(&mut ui, width, height);
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn code_of_a_pic_shows_word_addresses_and_follows_calls_and_branches() {
     // Mid-range words: CALL 4, MOVLW 55h, GOTO 1, BTFSC 3,2, CALL 123h,

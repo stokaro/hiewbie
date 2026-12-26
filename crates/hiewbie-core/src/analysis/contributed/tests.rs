@@ -539,12 +539,15 @@ fn code_steps_by_instruction_forward_and_by_the_declared_alignment_back() {
     let mut editor = editor(toy);
     editor.dispatch(Command::MoveCode(3)).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(6));
-    // Back over the recorded walk, then by two bytes without a boundary.
+    // Back over the recorded walk, then to the places where an instruction
+    // can start.
     editor.dispatch(Command::MoveCode(-1)).unwrap();
     assert_eq!(editor.cursor(), FileOffset::new(4));
     editor.dispatch(Command::Goto(FileOffset::new(9))).unwrap();
-    editor.dispatch(Command::MoveCode(-1)).unwrap();
-    assert_eq!(editor.cursor(), FileOffset::new(7));
+    for expected in [8, 6] {
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor(), FileOffset::new(expected));
+    }
 }
 
 /// 2 KiB of code from address 0 with `JP 100` at 0 and at 700h.

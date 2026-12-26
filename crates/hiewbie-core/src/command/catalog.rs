@@ -1,7 +1,7 @@
 //! Versioned descriptions and argument decoding for stable semantic commands.
 
 use std::fmt;
-use std::num::NonZeroU8;
+use std::num::{NonZeroU8, NonZeroU16};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -210,6 +210,18 @@ impl Argument for NonZeroU8 {
 
     fn decode(value: &Value) -> Option<Self> {
         Self::new(u8::decode(value)?)
+    }
+
+    fn encode(self) -> Value {
+        self.get().encode()
+    }
+}
+
+impl Argument for NonZeroU16 {
+    const KIND: &'static str = "nonzero-u16";
+
+    fn decode(value: &Value) -> Option<Self> {
+        Self::new(u16::decode(value)?)
     }
 
     fn encode(self) -> Value {
@@ -816,15 +828,15 @@ command_catalog! {
     Command::Goto(offset) => "navigate.goto", "Move to a raw file offset, clamped to the document", Editor,
         [offset: FileOffset => offset] => Command::Goto(offset);
     Command::MoveRows { rows, width } => "navigate.rows", "Move by a signed number of rows of a width in bytes and keep the column", Editor,
-        [rows: i64 => rows, width: NonZeroU8 => width] => Command::MoveRows { rows, width };
+        [rows: i64 => rows, width: NonZeroU16 => width] => Command::MoveRows { rows, width };
     Command::GotoRowStart { width, phase } => "navigate.row-start", "Select the first byte of the row, whose rows start at a phase plus a multiple of the width", Editor,
-        [width: NonZeroU8 => width, phase: u8 => phase] => Command::GotoRowStart { width, phase };
+        [width: NonZeroU16 => width, phase: u8 => phase] => Command::GotoRowStart { width, phase };
     Command::GotoRowEnd { width, phase, eof } => "navigate.row-end", "Select the last byte of the row, or in an edit the position after the last byte of the file", Editor,
-        [width: NonZeroU8 => width, phase: u8 => phase, eof: bool => eof] => Command::GotoRowEnd { width, phase, eof };
+        [width: NonZeroU16 => width, phase: u8 => phase, eof: bool => eof] => Command::GotoRowEnd { width, phase, eof };
     Command::MoveTextRows(rows) => "navigate.text-rows", "Move by a signed number of rows of the Text view", Editor,
         [rows: i64 => rows] => Command::MoveTextRows(rows);
     Command::MoveOnScreen { key, rows, width, inside } => "navigate.screen", "Repeat a key that depends on the window: back to the start of the row, then by a signed number of rows of a width in bytes, or of instructions without a width", Editor,
-        [key: RowKey => key, rows: i32 => rows, width: Option<NonZeroU8> => width, inside: u64 => inside] => Command::MoveOnScreen { key, rows, width, inside };
+        [key: RowKey => key, rows: i32 => rows, width: Option<NonZeroU16> => width, inside: u64 => inside] => Command::MoveOnScreen { key, rows, width, inside };
     Command::GotoHexEof => "navigate.hex-eof", "Select the position after the last byte in Hex or Decode edit", Editor,
         [] => Command::GotoHexEof;
     Command::GotoTextEof => "navigate.text-eof", "Select the empty row after the last Text byte", Editor,
