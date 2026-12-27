@@ -1325,8 +1325,10 @@ original PE32 x86 HEM modules. The file-session editor worker owns the shared
 HEM gateway, a bounded logical-document grant, and the revision-bound review
 ticket; the HEM worker owns guest memory and can block only on its own
 synchronous request channel. The parent copies each checked request and reply
-across the worker boundary. Canceling a run retires its generation so a late
-answer cannot apply to the next file or module. A successful direct write
+across the worker boundary and allows 120 seconds of active time. Questions
+and edit reviews pause that budget. Cancellation or timeout retires the
+worker generation. HEM tickets continue across reloads so a late answer
+cannot target a replacement document. A successful direct write
 returns as a proposal and follows the same Apply, Undo, and Redo path as the
 native terminal; the browser never writes the selected `File`.
 Dirty or browser-saved switch, reload, and close transitions require an explicit

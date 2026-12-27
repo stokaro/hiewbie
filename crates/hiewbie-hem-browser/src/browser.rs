@@ -199,15 +199,16 @@ pub extern "C" fn hb_initialize() -> u32 {
         return 0;
     }
     publish(FromHelper::Loaded(registered));
-    if !matches!(
-        profile,
-        Some(OriginalModule::PeEntryPointHere105 | OriginalModule::XorBlock100)
-    ) {
-        notify(FromHelper::Note(
-            "This module is running as best effort; its behavior has no browser parity claim"
-                .into(),
-        ));
-    }
+    let qualification = match profile {
+        Some(OriginalModule::PeEntryPointHere105) => {
+            "Qualified browser replay for PeEntryPointHere 1.05. It exercises document +             reads, a reviewed write, address mapping, and a confirmation."
+        }
+        Some(OriginalModule::XorBlock100) => {
+            "Qualified browser replay for XorBlock 1.00. It exercises document reads, +             reviewed block writes, guest memory, and text or hex input."
+        }
+        _ => "This module is running as best effort; its behavior has no browser parity claim",
+    };
+    notify(FromHelper::Note(qualification.into()));
     LOADED.with_borrow_mut(|slot| *slot = Some(loaded));
     1
 }

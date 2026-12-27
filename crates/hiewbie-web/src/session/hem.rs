@@ -230,6 +230,14 @@ fn encoded(reply: Reply) -> Vec<u8> {
 }
 
 impl<S: ByteSource> Session<S> {
+    pub(crate) fn reopen(&mut self, source: S) {
+        let hem_ticket = self.hem_ticket;
+        *self = Self::new(source);
+        // A delayed answer or review action from this worker's prior file
+        // must never name the next HEM run in the replacement document.
+        self.hem_ticket = hem_ticket;
+    }
+
     pub(crate) fn begin_hem(&mut self, path: String) -> (u32, Invocation) {
         // HEM registration receives the detected format, just as the native
         // editor does. Browser analysis is otherwise prepared on demand.
@@ -616,10 +624,33 @@ mod tests {
                 &mut session,
                 Request::Write {
                     offset: 2,
-                    bytes: b"XY".to_vec(),
+                    bytes: b"XYZ".to_vec(),
                 },
             ),
             Reply::Status(status::OK)
+        );
+        assert_eq!(
+            message(
+                &mut session,
+                Request::Write {
+                    offset: 3,
+                    bytes: b"abZ".to_vec(),
+                },
+            ),
+            Reply::Status(status::OK)
+        );
+        assert_eq!(
+            message(
+                &mut session,
+                Request::Read {
+                    offset: 2,
+                    length: 4,
+                },
+            ),
+            Reply::Read {
+                status: 4,
+                bytes: b"XabZ".to_vec(),
+            }
         );
         let returned = FromHelper::Returned {
             result: status::OK,
@@ -634,7 +665,58 @@ mod tests {
             session.hem_message(&returned).unwrap(),
             HemMessage::Notice
         ));
-        check_review_history(session, ticket, b"01XY456789");
+        check_review_history(session, ticket, b"01XabZ6789");
+    }
+
+    #[test]
+    fn read_only_denial_and_a_noop_preserve_bytes_and_history() {
+        for read_only in [true, false] {
+            let mut session = session();
+            session.editor.set_read_only(read_only);
+            let (ticket, _) = session.begin_hem("sample.bin".into());
+            assert!(matches!(
+                ToHelper::decode(&session.hem_document_grant(ticket).unwrap()).unwrap(),
+                ToHelper::FileGrant { writable, .. } if writable != read_only
+            ));
+            let expected = if read_only {
+                status::READ_ONLY
+            } else {
+                status::OK
+            };
+            assert_eq!(
+                message(&mut session, Request::OpenForWrite),
+                Reply::Status(expected)
+            );
+            let bytes = if read_only { b"XY" } else { b"23" };
+            assert_eq!(
+                message(
+                    &mut session,
+                    Request::Write {
+                        offset: 2,
+                        bytes: bytes.to_vec(),
+                    },
+                ),
+                Reply::Status(expected)
+            );
+            let returned = FromHelper::Returned {
+                result: status::OK,
+                actions: 0,
+                offset: 0,
+                mode: 0,
+                hooks: 0,
+                memory: wire::MemoryStats::default(),
+            }
+            .encode();
+            session.hem_message(&returned).unwrap();
+            assert!(session.hem_frame().unwrap().proposal.is_none());
+            assert!(session.apply_hem(ticket).is_err());
+            session.close_hem(ticket).unwrap();
+            assert!(!session.dirty());
+            assert_eq!(
+                read_document(&mut session.editor, 0, 10).unwrap(),
+                b"0123456789"
+            );
+        }
     }
 
     #[test]
@@ -772,6 +854,26 @@ mod tests {
         assert_eq!(
             ToHelper::decode(&encoded).unwrap(),
             ToHelper::Reply(Reply::Status(0x0D))
+        );
+        session.reopen(MemorySource::new(b"abcdefghij".to_vec()));
+        let (replacement, _) = session.begin_hem("replacement.bin".into());
+        assert_ne!(replacement, ticket);
+        assert!(matches!(
+            session.hem_message(&ask).unwrap(),
+            HemMessage::Waiting
+        ));
+        assert!(
+            session
+                .answer_hem(ticket, 0x0D, 0, String::new(), Vec::new(), false)
+                .is_err()
+        );
+        assert!(session.apply_hem(ticket).is_err());
+        assert!(session.discard_hem(ticket).is_err());
+        assert!(session.hem_frame().unwrap().request.is_some());
+        assert!(!session.dirty());
+        assert_eq!(
+            read_document(&mut session.editor, 0, 10).unwrap(),
+            b"abcdefghij"
         );
     }
 

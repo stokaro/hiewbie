@@ -136,7 +136,14 @@ pub extern "C" fn hx_open(length: u64) -> u32 {
     if length > MAX_BROWSER_FILE_BYTES {
         return 0;
     }
-    SESSION.with_borrow_mut(|session| *session = Some(Session::new(BrowserSource { length })));
+    SESSION.with_borrow_mut(|session| {
+        let source = BrowserSource { length };
+        if let Some(session) = session {
+            session.reopen(source);
+        } else {
+            *session = Some(Session::new(source));
+        }
+    });
     DISPLAYED.with_borrow_mut(|frame| *frame = None);
     1
 }

@@ -1947,8 +1947,11 @@ PeEntryPointHere module exercises that path. The standard package excludes the
 original HEM worker. F11 and the capability report distinguish a missing worker
 from missing cross-origin isolation. The compiled `int3-to-nop.hxe` example
 stages reviewed edits in both cases and after a worker load failure on the
-same document. Broader browser-version, module, and callback qualification
-remains in #517.
+same document. A generated module exercises a nested callback and two
+editor-owned prompts in one browser invocation. The parent retires a stalled
+worker after its active deadline and pauses that deadline during questions
+and reviews. The [frontend qualification](evidence/hem/frontend-qualification-517.md)
+records the tested platforms, artifact sizes, timings, memory and gateway traffic.
 
 Native Unix F11 uses the same qualification distinction as the headless and
 browser routes: a validated artifact with an unknown digest is selectable as

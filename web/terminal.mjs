@@ -4436,10 +4436,15 @@ function showExtensions() {
         button("Esc", closePanel)]);
 }
 
-function sendHemAnswer(data, answer) {
-    worker.postMessage({ kind: "hem_answer", ticket: data.ticket, ...answer });
+function sendHemAction(kind, data, answer = {}) {
+    if (hemPanel?.data !== data || hemPanel.session !== activeSession) return;
+    hemPanel.session.worker.postMessage({ kind, ticket: data.ticket, ...answer });
     hemPanel = null;
     closePanel();
+}
+
+function sendHemAnswer(data, answer) {
+    sendHemAction("hem_answer", data, answer);
 }
 
 function parseHemHex(value, capacity) {
@@ -4568,26 +4573,14 @@ function renderHem(data) {
         controls.push(summary);
         if (data.proposal) {
             controls.push(
-                button("Apply", () => {
-                    worker.postMessage({ kind: "hem_apply", ticket: data.ticket });
-                    hemPanel = null;
-                    closePanel();
-                }),
-                button("Discard", () => {
-                    worker.postMessage({ kind: "hem_discard", ticket: data.ticket });
-                    hemPanel = null;
-                    closePanel();
-                }),
+                button("Apply", () => sendHemAction("hem_apply", data)),
+                button("Discard", () => sendHemAction("hem_discard", data)),
             );
         }
-        controls.push(button("Close", () => {
-            worker.postMessage({ kind: "hem_close", ticket: data.ticket });
-            hemPanel = null;
-            closePanel();
-        }));
+        controls.push(button("Close", () => sendHemAction("hem_close", data)));
         openPanel(data.module || "Original HEM", controls);
     }
-    hemPanel = { identity, data, request };
+    hemPanel = { identity, data, request, session: activeSession };
 }
 
 function runExtension(extension, index, values = [], commandId = null) {
@@ -6626,7 +6619,7 @@ function showHelp() {
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
         "Ctrl+F7 Other in view mode finds a different byte in the current direction. Navigate > Find different byte also opens this action.",
         "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
-        "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
+        "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode. In the opt-in package, the restricted x86 worker accepts HEM modules up to 16 MiB and document snapshots up to 4 MiB.",
         "F12 Names manages names, comments, color marks and annotation sidecars. Ctrl+F11/F12 switches retained files.",
         "F3 Edit · F9 saves changes in the browser session · Esc discards the edit transaction and leaves edit mode · use Download copy before closing",
         "In Hex edit, Tab switches byte entry columns.",
