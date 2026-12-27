@@ -1256,10 +1256,12 @@ preserves the requested address width. Review the [prefix example](evidence/x86-
 before replacing a four-byte span.
 
 In the Decode overwrite grid, Up and Down select the start of the adjacent
-decoded row and retain the high or low digit. Up on the first displayed row
-stays there. Ordinary Home, End, Page Up, and Page Down leave the edit
-position in place. F3 restores the selected source byte and advances one
-byte, keeping the active digit.
+decoded row and retain the high or low digit. At the top or bottom of the
+screen the native editor scrolls by one row. The edit stays open, including
+any changes outside the visible rows. Left and Right still move by digit.
+Crossing a row boundary keeps the whole instruction visible. Ordinary Home,
+End, Page Up, and Page Down leave the edit position in place. F3 restores
+the selected source byte and advances one byte, keeping the active digit.
 
 Ctrl+P opens an explicit before-and-after preview from the input or the
 selected candidate. It shows the ISA, actual address, and file-backed byte span.

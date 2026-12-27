@@ -83,6 +83,11 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   an x86 Decode page, retrace an available forward step or use the same
   bounded context to reveal one preceding row. Preserve the observed
   change of alignment when that row spans the old top byte.
+  In native Decode edit, Up and Down scroll by one instruction at the
+  screen edges, keeping the active digit and the edit transaction
+  ([DEC-40](ux-deviations.md#dec-40)). Reuse known row starts only while
+  the bytes and decoder still match. Bound backward decoding independently
+  of file size.
   Following a numbered code target in the HIEW x86 profile starts the
   viewport at the destination. Branch return restores the originating
   viewport and selected byte.

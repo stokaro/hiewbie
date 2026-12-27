@@ -4,7 +4,10 @@ use hiewbie_core::listing::{
     CodeRows, OpcodeColumn, RowSettings, TextKind, TextPart, append_cpu_note, display_address,
     incoming_label, read_names, wide_display_address,
 };
-use hiewbie_core::{ByteSource, CodePage, CodeRow, Command, FileOffset, RowKey};
+use hiewbie_core::{
+    ByteSource, CodePage, CodeRow, Command, DecodeContext, FileOffset, MAX_NAVIGATION_HISTORY,
+    RowKey,
+};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -32,6 +35,47 @@ pub(super) struct CodeViewport {
     pub end: u64,
     pub selected_line: usize,
     pub opcode_column: OpcodeColumn,
+}
+
+/// Only instruction boundaries, never the bytes or the formatted listing.
+/// Keep a bounded prefix as rows scroll off the top. Decoding x86 again from
+/// an arbitrary earlier byte need not recover the same instruction starts.
+#[derive(Default)]
+pub(super) struct EditRows {
+    source: Option<(u64, DecodeContext)>,
+    starts: Vec<FileOffset>,
+    first: usize,
+    end: u64,
+}
+
+impl EditRows {
+    fn update(&mut self, source: (u64, DecodeContext), rows: &[CodeRow], end: u64) {
+        let keep = rows
+            .first()
+            .filter(|_| self.source == Some(source))
+            .and_then(|row| self.starts.binary_search(&row.offset).ok())
+            .unwrap_or(0);
+        self.starts.truncate(keep);
+        self.starts
+            .drain(..keep.saturating_sub(MAX_NAVIGATION_HISTORY));
+        self.first = self.starts.len();
+        self.starts.extend(rows.iter().map(|row| row.offset));
+        self.source = Some(source);
+        self.end = end;
+    }
+
+    fn covers(&self, source: (u64, DecodeContext), top: u64, cursor: FileOffset) -> bool {
+        self.source == Some(source)
+            && self.starts.get(self.first) == Some(&FileOffset::new(top))
+            && (top..self.end).contains(&cursor.get())
+    }
+
+    fn before_top(&self, source: (u64, DecodeContext), top: FileOffset) -> Option<FileOffset> {
+        if self.first == 0 || !self.covers(source, top.get(), top) {
+            return None;
+        }
+        Some(self.starts[self.first - 1])
+    }
 }
 
 /// The pieces of a row in the colors of the user.
@@ -196,30 +240,63 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    fn edit_row_source(&self) -> (u64, DecodeContext) {
+        (
+            self.editor.document().generation(),
+            self.editor.decode_context(),
+        )
+    }
+
     pub(super) fn move_code_edit_row(&mut self, forward: bool) -> Result<(), hiewbie_core::Error> {
         let cursor = self.editor.cursor();
         let low = self.hex_caret_on_low_digit();
         self.commit_pending_overwrite()?;
         self.pointed_low_nibble = low;
-        let (rows, _) = self.decode_code_viewport(cursor)?;
+        if !self
+            .edit_rows
+            .covers(self.edit_row_source(), self.top, cursor)
+        {
+            self.decode_code_viewport(cursor)?;
+        }
         let key = if forward { RowKey::Down } else { RowKey::Up };
-        let Some(index) = rows.iter().position(|row| row.contains(cursor)) else {
+        let rows = &self.edit_rows;
+        let Some(index) = rows
+            .starts
+            .partition_point(|&start| start <= cursor)
+            .checked_sub(1)
+        else {
             return Ok(());
         };
+        let start = rows.starts[index];
+        let length = self.editor.document().len();
         let target = if forward {
-            let row = &rows[index];
-            let next = row.offset.get() + row.instruction.length as u64;
-            (next < self.editor.document().len()).then_some(FileOffset::new(next))
+            rows.starts
+                .get(index + 1)
+                .copied()
+                .or_else(|| (rows.end < length).then_some(FileOffset::new(rows.end)))
+        } else if cursor.get() == length {
+            Some(start)
+        } else if index > 0 {
+            Some(rows.starts[index - 1])
         } else {
-            index.checked_sub(1).map(|previous| rows[previous].offset)
+            self.editor
+                .code_page_before(start, 1)?
+                .map(|page| page.cursor)
         };
         let Some(target) = target else {
             self.record_row_key(key, 0, None);
             return Ok(());
         };
         // The edit can have moved the cursor inside its instruction.
-        let inside = cursor.get() - rows[index].offset.get();
+        let inside = if cursor.get() == length {
+            0
+        } else {
+            cursor.get() - start.get()
+        };
+        let next_top = (target.get() == rows.end)
+            .then(|| rows.starts.get(rows.first + 1).copied().unwrap_or(target));
         self.go_to_code_row(key, target, inside, if forward { 1 } else { -1 })?;
+        self.top = next_top.map_or(self.top.min(target.get()), |top| top.get());
         self.pointed_low_nibble = low;
         Ok(())
     }
@@ -293,14 +370,12 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         let cursor = self.editor.cursor();
-        if cursor.get() < self.top {
-            self.top = cursor.get();
-        }
         let (rows, end) = match self.decode_code_viewport(cursor) {
             Ok(result) => result,
             Err(error) => {
                 // Home and End have no instruction to select here.
                 self.code_viewport.ends = None;
+                self.edit_rows.source = None;
                 self.notice_view_error(format!("Code unavailable; raw bytes: {error}"));
                 if cursor.get() - self.top >= self.visible_rows as u64 {
                     self.top = cursor.get();
@@ -455,6 +530,19 @@ impl<S: ByteSource> Ui<S> {
         cursor: FileOffset,
     ) -> Result<(Vec<CodeRow>, u64), hiewbie_core::Error> {
         self.editor.set_immediate_keys(self.symbolic_operands);
+        if cursor.get() < self.top {
+            // Left enters the last byte of the preceding instruction. Keep
+            // that instruction whole even if it is more than one byte long.
+            let old = FileOffset::new(self.top);
+            self.top = cursor.get();
+            if self.editor.is_editing() && cursor.get() + 1 == old.get() {
+                if let Some(previous) = self.edit_rows.before_top(self.edit_row_source(), old) {
+                    self.top = previous.get();
+                } else if let Some(page) = self.editor.code_page_before(old, 1)? {
+                    self.top = page.cursor.get();
+                }
+            }
+        }
         // Code can open at any byte of Hex, and only a bundle can be decoded.
         let top = FileOffset::new(self.top);
         self.top = self.editor.bundle_row_start(top).get();
@@ -469,11 +557,21 @@ impl<S: ByteSource> Ui<S> {
                 self.top = rows.first().map_or(end, |row| row.offset.get());
             }
         } else if self.top != cursor.get() && cursor.get() >= end {
-            // The whole bundle of the instruction is on the screen.
-            let top = self.editor.bundle_start(cursor);
+            // Advancing a digit or completing an overwrite can also cross
+            // the bottom edge. Keep the other rows in place for one step.
+            let top = if self.editor.is_editing() && cursor.get() == end && rows.len() > 1 {
+                rows[1].offset
+            } else {
+                self.editor.bundle_start(cursor)
+            };
             self.top = top.get();
             rows = self.editor.code_viewport(top, self.visible_rows)?;
             end = code_window_end(&rows);
+        }
+        if self.editor.is_editing() {
+            self.edit_rows.update(self.edit_row_source(), &rows, end);
+        } else {
+            self.edit_rows.source = None;
         }
         Ok((rows, end))
     }

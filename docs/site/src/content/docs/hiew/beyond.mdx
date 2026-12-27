@@ -115,6 +115,10 @@ offset, which can lead past the end of the file. hiewbie translates the address 
 
 **<kbd>Home</kbd> and <kbd>End</kbd> work in Code.** They go to the first and the last instruction of the screen. HIEW 8.63 ignores them. <Decided ids="DEC-16" />
 
+**An edit can span screens.** Press <kbd>F3</kbd> in Code. HIEW keeps the cursor on the current screen.
+In the native editor, <kbd>Up</kbd> on the first row and <kbd>Down</kbd> on the last row scroll one instruction.
+The cursor stays on the same digit. <kbd>Esc</kbd> discards the whole edit, including changes you scrolled past. <Decided ids="DEC-40" />
+
 ## Safer changes
 
 **Unsaved bytes survive a crash.** The terminal closes, or the computer stops, before you press <kbd>F9</kbd>. HIEW 8.63 forgets the

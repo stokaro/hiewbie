@@ -2961,6 +2961,24 @@ because its address is known. One in the direct page has none, because its page 
 register. Without the plugins nothing changes. The same test as for
 [DEC-38](#dec-38) checks both at 80×25 and 100×35.
 
+## DEC-40
+
+**Approved by the owner on 2026-12-27** for [#1706](https://github.com/stokaro/hiewbie/issues/1706).
+The owner reported that HIEW confines editing to the current screen and
+asked to restore free movement in hiewbie. This is the owner's observation,
+without a new Windows measurement. In the native editor open Code, press F3
+and move Down from the last row or Up from the first. At 80×25, Down used to
+put the next instruction on row 1 and Up stopped there. Down now keeps the
+caret on row 23 and Up at the top reveals one previous row. Up and Down keep
+the active digit. Left and Right still move by digit and keep the instruction
+visible when they cross an edge. Unsaved edits stay in place. The page keys
+are unchanged. The [terminal tests](../crates/hiewbie/src/terminal/tests.rs)
+cover both edges, a partially typed byte, Esc and bounded reads on a large file.
+
+**In Help**, Code: In F3 edit, Up and Down scroll one row at the screen edges.
+HIEW keeps the edit on one screen. *Why:* You can edit adjacent instructions
+across a screen boundary without leaving the edit.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

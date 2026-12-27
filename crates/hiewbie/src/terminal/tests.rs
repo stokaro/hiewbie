@@ -11740,6 +11740,200 @@ fn code_edit_restore_keys_leave_the_explicit_physical_branch_return_available() 
 }
 
 #[test]
+fn decode_edit_scrolls_one_row_at_either_edge_and_keeps_the_digit() {
+    // A one-byte push followed by a three-byte add. The last row is a push.
+    let original = [0x50, 0x83, 0xc0, 0x01].repeat(80);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut app = ui(&original);
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+        key(&mut app, KeyCode::F(3));
+        screen(&mut app, width, height);
+        let last = u64::from(height - 3) * 2;
+        for _ in 0..height - 3 {
+            key(&mut app, KeyCode::Down);
+        }
+        let frame = screen(&mut app, width, height);
+        assert_eq!(app.editor.cursor().get(), last);
+        assert!(frame.lines().nth(1).unwrap().contains("00000000: 50"));
+
+        // The high digit turns PUSH into a two-byte short branch (70 83).
+        type_text(&mut app, "7");
+        key(&mut app, KeyCode::Down);
+        let after = screen(&mut app, width, height);
+        assert_eq!((app.top, app.editor.cursor().get()), (1, last + 2));
+        assert!(after.lines().nth(1).unwrap().contains("00000001: 83C001"));
+        assert!(
+            after
+                .lines()
+                .nth(usize::from(height - 2))
+                .unwrap()
+                .contains(&format!("{:08X}: C0", last + 2))
+        );
+        assert!(app.hex_caret_on_low_digit());
+        let mut edited = original.clone();
+        edited[last as usize] = 0x70;
+        assert_eq!(bytes(&mut app), edited);
+        assert!(app.editor.document().is_dirty());
+
+        for _ in 0..height - 2 {
+            key(&mut app, KeyCode::Up);
+        }
+        let back = screen(&mut app, width, height);
+        assert_eq!((app.top, app.editor.cursor().get()), (0, 0));
+        assert!(back.lines().nth(1).unwrap().contains("00000000: 50"));
+        assert!(app.hex_caret_on_low_digit());
+        assert_eq!(bytes(&mut app), edited);
+        key(&mut app, KeyCode::Up);
+        assert_eq!(app.editor.cursor().get(), 0);
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(bytes(&mut app), original);
+        assert!(!app.editor.is_editing());
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn decode_edit_up_above_a_fresh_screen_uses_the_previous_instruction() {
+    let source = [0x83, 0xc0, 0x01].repeat(600);
+    let mut app = ui(&source);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    app.dispatch(Command::Goto(FileOffset::new(900)));
+    app.top = 900;
+    key(&mut app, KeyCode::F(3));
+    screen(&mut app, 80, 25);
+    for offset in [897, 894, 891] {
+        key(&mut app, KeyCode::Up);
+        let frame = screen(&mut app, 80, 25);
+        assert_eq!((app.top, app.editor.cursor().get()), (offset, offset));
+        assert!(
+            frame
+                .lines()
+                .nth(1)
+                .unwrap()
+                .contains(&format!("{offset:08X}: 83C001"))
+        );
+    }
+    assert!(app.editor.is_editing());
+    assert!(!app.editor.document().is_dirty());
+    assert_eq!(bytes(&mut app), source);
+}
+
+#[test]
+fn decode_edit_retraces_ambiguous_rows_on_a_large_file_with_bounded_reads() {
+    // Every byte can start a two-byte MOV. Starting an odd number of bytes
+    // earlier would lose the alignment of the rows we just saw.
+    #[derive(Default)]
+    struct Large {
+        calls: usize,
+        bytes: usize,
+    }
+
+    impl ByteSource for Large {
+        fn len(&self) -> u64 {
+            1 << 34
+        }
+
+        fn read_at(&mut self, offset: FileOffset, output: &mut [u8]) -> io::Result<usize> {
+            let count = self
+                .len()
+                .saturating_sub(offset.get())
+                .min(output.len() as u64) as usize;
+            output[..count].fill(0xb0);
+            self.calls += 1;
+            self.bytes += count;
+            Ok(count)
+        }
+    }
+
+    let mut app = Ui::new(
+        Editor::new(Document::new(Large::default()), false),
+        "large.bin".into(),
+    );
+    app.dispatch(Command::SetRaw(true));
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_64)));
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    let origin = 1 << 33;
+    app.dispatch(Command::Goto(FileOffset::new(origin)));
+    app.top = origin;
+    key(&mut app, KeyCode::F(3));
+    screen(&mut app, 80, 25);
+    let reads = |app: &Ui<Large>| {
+        let source = app.editor.document().source();
+        (source.calls, source.bytes)
+    };
+    let before = reads(&app);
+    for _ in 0..23 {
+        key(&mut app, KeyCode::Down);
+    }
+    assert_eq!(reads(&app), before);
+    screen(&mut app, 80, 25);
+    assert_eq!(
+        (app.top, app.editor.cursor().get()),
+        (origin + 2, origin + 46)
+    );
+    let before = reads(&app);
+    for _ in 0..23 {
+        key(&mut app, KeyCode::Up);
+    }
+    assert_eq!(app.editor.cursor().get(), origin);
+    assert_eq!(reads(&app), before);
+    screen(&mut app, 80, 25);
+    let before = reads(&app);
+    key(&mut app, KeyCode::Up);
+    let after = reads(&app);
+    assert!(app.editor.cursor().get() < origin);
+    // One lookbehind plus at most 14 instructions that can span its end.
+    assert!(after.0 - before.0 <= 15, "{before:?} -> {after:?}");
+    assert!(
+        after.1 - before.1 <= (23 + 14) * 15,
+        "{before:?} -> {after:?}"
+    );
+    assert!(app.editor.is_editing());
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn decode_edit_steps_across_the_edges_by_digit_and_back_from_eof() {
+    let source = [0x83, 0xc0, 0x01].repeat(24);
+    let mut app = ui(&source);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    key(&mut app, KeyCode::F(3));
+    screen(&mut app, 80, 25);
+    app.dispatch(Command::Goto(FileOffset::new(68)));
+    for _ in 0..2 {
+        key(&mut app, KeyCode::Right);
+    }
+    screen(&mut app, 80, 25);
+    assert_eq!((app.top, app.editor.cursor().get()), (3, 69));
+    for _ in 0..22 {
+        key(&mut app, KeyCode::Up);
+    }
+    key(&mut app, KeyCode::Left);
+    let frame = screen(&mut app, 80, 25);
+    assert_eq!((app.top, app.editor.cursor().get()), (0, 2));
+    assert!(app.hex_caret_on_low_digit());
+    assert!(frame.lines().nth(1).unwrap().contains("00000000: 83C001"));
+    // Keep the last instruction visible as we select its last byte.
+    app.top = 3;
+    app.dispatch(Command::Goto(FileOffset::new(71)));
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Right);
+    screen(&mut app, 80, 25);
+    assert_eq!(app.editor.cursor().get(), 72);
+    key(&mut app, KeyCode::Up);
+    assert_eq!(app.editor.cursor().get(), 69);
+    key(&mut app, KeyCode::Down);
+    assert_eq!(app.editor.cursor().get(), 69);
+    assert!(app.editor.is_editing());
+    assert!(!app.editor.document().is_dirty());
+    assert_eq!(bytes(&mut app), source);
+}
+
+#[test]
 fn decode_edit_moves_by_real_instruction_boundaries_and_retains_the_digit() {
     let original = b"\x90\x83\x00\x01\x90\x83\xC0\x01\x93";
     let mut ui = ui(original);

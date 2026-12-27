@@ -2638,6 +2638,7 @@ struct Ui<S: ByteSource> {
     visible_rows: usize,
     viewport_area: Rect,
     code_viewport: code_view::CodeViewport,
+    edit_rows: code_view::EditRows,
     /// The opcode column that the user set, in bytes.
     code_opcode_bytes: Option<usize>,
     /// Decode shows PE import names and resolved ARM PC-relative operands;
@@ -2829,6 +2830,7 @@ impl<S: ByteSource> Ui<S> {
             visible_rows: 21,
             viewport_area: Rect::new(0, 0, 80, 25),
             code_viewport: code_view::CodeViewport::default(),
+            edit_rows: code_view::EditRows::default(),
             code_opcode_bytes: None,
             symbolic_operands: true,
             undecorated_exports: false,

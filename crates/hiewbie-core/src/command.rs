@@ -3166,8 +3166,8 @@ impl<S: ByteSource> Editor<S> {
         }))
     }
 
-    // Only Up at the top of an x86 file view needs to repeat this walk
-    // on every keystroke. Centering and Ctrl+End keep instruction-sized reads.
+    // Up at the top of an x86 screen can repeat this walk on every
+    // keystroke. Centering and Ctrl+End keep instruction-sized reads.
     fn previous_x86_row(
         &mut self,
         top: FileOffset,
