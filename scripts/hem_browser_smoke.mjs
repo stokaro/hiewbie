@@ -42,6 +42,8 @@ const profile = join(directory, "profile");
 const downloads = join(directory, "downloads");
 const requests = [];
 let failNextRuntimeLoad = false;
+let stallNextRuntimeLoad = false;
+let stalledResponse;
 const assets = new Map([
     ["/", ["index.html", "text/html"]],
     ["/without-isolation", ["index.html", "text/html"]],
@@ -71,6 +73,11 @@ const server = createServer(async (request, response) => {
     if (failNextRuntimeLoad && request.url === "/hiewbie_hem_browser.wasm") {
         failNextRuntimeLoad = false;
         response.writeHead(503, { "Cache-Control": "no-store" }).end();
+        return;
+    }
+    if (stallNextRuntimeLoad && request.url === "/hiewbie_hem_browser.wasm") {
+        stallNextRuntimeLoad = false;
+        stalledResponse = response;
         return;
     }
     try {
@@ -280,7 +287,7 @@ try {
         await rm(path);
         return bytes;
     }
-    async function applyProposal(moduleName) {
+    async function waitForProposal(moduleName) {
         await poll(`${moduleName} review`, () => evaluate(`
             !document.querySelector("#popup").hidden &&
             [...document.querySelectorAll("#dialog-form button")]
@@ -299,6 +306,10 @@ try {
             })`);
             throw new Error(`${error.message}: ${JSON.stringify(state)}`);
         });
+    }
+
+    async function applyProposal(moduleName) {
+        await waitForProposal(moduleName);
         await clickFormButton("Apply");
         await poll(`the applied ${moduleName} transaction`, () => evaluate(`
             document.querySelector("#popup").hidden &&
@@ -306,7 +317,7 @@ try {
         `));
     }
 
-    async function runPeEntry(modulePath, offset, label = "PeEntryPointHere") {
+    async function promptPeEntry(modulePath, offset) {
         await goTo(offset);
         await loadHem(modulePath);
         await poll("PeEntryPointHere confirmation", () => evaluate(`
@@ -327,6 +338,10 @@ try {
             })`);
             throw new Error(`${error.message}: ${JSON.stringify(state)}`);
         });
+    }
+
+    async function runPeEntry(modulePath, offset, label = "PeEntryPointHere") {
+        await promptPeEntry(modulePath, offset);
         await clickFormButton("Y");
         await applyProposal(label);
     }
@@ -442,6 +457,36 @@ try {
 
     await selectFile(peFixture);
     await mode("Decode");
+    stallNextRuntimeLoad = true;
+    await loadHem(peEntry);
+    await poll("the suspended HEM asset response", () => stalledResponse);
+    await poll("the active HEM deadline", async () =>
+        (await text("#status")).includes("The portable HEM worker timed out."), 150_000);
+    stalledResponse.destroy();
+    stalledResponse = undefined;
+    assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+
+    await promptPeEntry(peEntry, "500");
+    await clickFormButton("N");
+    await poll("the declined HEM prompt", async () => (await text("#status")).includes("the document is unchanged"));
+    await clickFormButton("Close");
+    await poll("the unloaded declined module", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+
+    await promptPeEntry(peEntry, "500");
+    await clickFormButton("Y");
+    await waitForProposal("discarded PeEntryPointHere");
+    await clickFormButton("Discard");
+    await poll("the discarded HEM review", async () => (await text("#status")).includes("Changes discarded"));
+    assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+
+    await promptPeEntry(peEntry, "500");
+    await selectFile(xorFixture);
+    await poll("the retired HEM dialog", () => evaluate('document.querySelector("#popup").hidden'));
+    assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+
+    await selectFile(peFixture);
+    await mode("Decode");
     await runPeEntry(peEntry, "500");
 
     const expectedPe = Buffer.from(peOriginal);
@@ -528,11 +573,13 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
+    console.log("PASS: Chromium retired a timed-out HEM worker, a declined prompt, a discarded proposal, and a pending run on document replacement without applying an edit.");
     console.log("PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort module in the dedicated portable worker, recovered from an oversized grant, applied exact reference bytes through review, and preserved Undo/Redo transactions and all source files.");
 } catch (error) {
     process.stderr.write(stderr);
     throw error;
 } finally {
+    stalledResponse?.destroy();
     if (browser && browser.exitCode === null && browser.signalCode === null && closeBrowser) {
         await Promise.race([closeBrowser().catch(() => undefined), delay(1000)]);
     }

@@ -11,6 +11,7 @@ const MAX_ANSWER_PART_BYTES = 64 * 1024;
 const MAX_HEM_MODULE_BYTES = 16 * 1024 * 1024;
 const HEM_MAX_FRAME = 4 * 1024 * 1024 + 64 * 1024;
 const HEM_CONTROL_BYTES = 16;
+const HEM_ACTIVE_TIMEOUT = 120_000;
 // How long a server may take to answer a request, and for each part of it.
 const ANSWER_TIMEOUT = 30_000;
 const MAX_FILE_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
@@ -50,6 +51,7 @@ let hemGeneration = 0;
 let hemTicket;
 let hemPending;
 let hemClosing;
+let hemClock;
 
 function readLocalFile(offset, destination, length) {
     try {
@@ -168,6 +170,8 @@ function resumeHem(bytes) {
 function stopHem(closeSession = true) {
     const ticket = hemTicket;
     hemGeneration = (hemGeneration + 1) >>> 0;
+    clearTimeout(hemClock?.timer);
+    hemClock = undefined;
     if (hemControl && Atomics.load(hemControl, 0) === 1) {
         Atomics.store(hemControl, 0, -1);
         Atomics.notify(hemControl, 0, 1);
@@ -191,11 +195,29 @@ function failHem(text) {
     postMessage({ kind: "error", text });
 }
 
+// Only the editor worker owns the clock. The HEM worker can block on Atomics,
+// and time spent at a gateway question or edit review belongs to the user.
+function timeHem(active) {
+    const clock = hemClock;
+    if (!clock || active === (clock.timer !== undefined)) return;
+    if (active) {
+        clock.started = performance.now();
+        clock.timer = setTimeout(() => {
+            if (hemClock === clock) failHem("The portable HEM worker timed out.");
+        }, Math.max(0, clock.remaining));
+    } else {
+        clearTimeout(clock.timer);
+        clock.timer = undefined;
+        clock.remaining -= performance.now() - clock.started;
+    }
+}
+
 function unloadHem(ticket) {
     if (!hemWorker || ticket !== hemTicket || hemClosing !== undefined) {
         throw new Error("The portable HEM run changed.");
     }
     hemClosing = ticket >>> 0;
+    timeHem(true);
     hemWorker.postMessage({ kind: "unload" });
 }
 
@@ -256,6 +278,7 @@ function startHem(file) {
     hemShared = new Uint8Array(hemChannel, HEM_CONTROL_BYTES);
     const worker = new Worker("./hem-worker.mjs", { type: "module" });
     hemWorker = worker;
+    hemClock = { remaining: HEM_ACTIVE_TIMEOUT };
     const generation = hemGeneration;
     const bytes = reader.readAsArrayBuffer(file);
     worker.addEventListener("message", ({ data }) => {
@@ -470,6 +493,7 @@ function passExtensionAnswer(current, pass) {
 function publish(requestId, startsHexEdit) {
     if (!wasm.hx_frame()) return;
     const frame = JSON.parse(decoder.decode(output()));
+    timeHem(hemClosing !== undefined || frame.hem?.state === "loading" || frame.hem?.state === "running");
     frame.session_modified = sessionModified;
     if (!frame.editing || frame.mode !== "Hex") {
         acceptedHexEditStart = undefined;
