@@ -455,6 +455,14 @@ class PtyLifecycleTests(unittest.TestCase):
             self.assertNotIn(b"Scan completed", session.output)
             session.finish()
 
+    def test_progress_window_can_be_canceled_before_output_goes_quiet(self) -> None:
+        with self.session() as session:
+            self.assertTrue(session.shows_window(b"r", "start a scan", "Processing...", "Scan completed"))
+            session.send(b"q", "cancel in the window", expect_exit=True)
+            self.assertIn(b"Scan canceled", session.output)
+            self.assertNotIn(b"Scan completed", session.output)
+            session.finish()
+
     def test_cold_patch_waits_for_the_replacement_before_preparation(self) -> None:
         with mock.patch.object(pty_smoke, "ACTION_SECONDS", 0.35):
             with self.session() as session:
