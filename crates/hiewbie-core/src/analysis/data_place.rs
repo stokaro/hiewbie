@@ -14,7 +14,7 @@ use crate::{DisplayBase, FileOffset};
 pub(crate) enum DataPlace {
     File(FileOffset),
     /// Only memory has it, or no single place of the file. A view with file
-    /// offsets marks the address with `VA`.
+    /// offsets shows the address with a dot.
     NotStored(VirtualAddress),
 }
 
@@ -240,9 +240,11 @@ impl DataPlace {
                 format!("{sign}0x{magnitude:0width$x}")
             }
             Self::NotStored(address) if written_address(written) == Some(address.get()) => {
-                format!("VA {written}")
+                let digits = written.trim_start_matches(['#', '$']);
+                let sign = &written[..written.len() - digits.len()];
+                format!("{sign}.{}", digits.strip_prefix("0x").unwrap_or(digits))
             }
-            Self::NotStored(address) => format!("VA 0x{:x}", address.get()),
+            Self::NotStored(address) => format!(".{:x}", address.get()),
         }
     }
 }

@@ -28,7 +28,7 @@ uses the same core for review and application.
   immediate operands.
 - Use an absolute address for a direct branch, ADR or ADRP, or a literal load.
   For example, `b 140002028` at `140001ff8` emits `0C 00 00 14`. An optional
-  `#` leaves its meaning unchanged. `VA` or a dot marks a virtual address. The
+  `#` leaves its meaning unchanged. A dot marks a virtual address. The
   editor gives a plain number the [meaning of the rows](commands.md#numbers-in-the-assembler),
   which is a file offset in Edit. PC-relative
   displacements use the current instruction address. ADRP uses the difference

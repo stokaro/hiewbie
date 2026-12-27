@@ -516,11 +516,6 @@ fn add_term(value: i128, term: i128, subtract: bool) -> Result<i128, AssemblyErr
 }
 
 fn atom(term: &str, resolve: &mut impl Addresses) -> Result<Value, AssemblyError> {
-    // Beside file offsets, Code marks a virtual address with `VA`.
-    let (marked, term) = term
-        .split_once(' ')
-        .filter(|(mark, _)| mark.eq_ignore_ascii_case("va"))
-        .map_or((false, term), |(_, address)| (true, address.trim_start()));
     if let Some(quote) = term.chars().next().filter(|ch| matches!(ch, '\'' | '"')) {
         // In HIEW the first double-quoted byte is the most significant.
         // Single quotes retain source byte order. A64 rejects both before parsing.
@@ -549,7 +544,7 @@ fn atom(term: &str, resolve: &mut impl Addresses) -> Result<Value, AssemblyError
     if let Some(number) = number(dotted.unwrap_or(term)) {
         return Ok(Value {
             number: number?.into(),
-            plain: !marked && dotted.is_none(),
+            plain: dotted.is_none(),
         });
     }
     if let Some(address) = resolve.mark(term) {

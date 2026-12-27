@@ -3,7 +3,7 @@
 
 use super::{address_digits, display_address, wide_display_address};
 use crate::analysis::{DataPlace, MapOffsets, OffsetView, RawView};
-use crate::assembly::DataAddress;
+use crate::assembly::{AssemblyError, DataAddress};
 use crate::formats::{Executable, VirtualAddress};
 use crate::instructions::DecodeMode;
 use crate::{ByteSource, CodeRow, DisplayBase, Editor, FileOffset};
@@ -13,6 +13,8 @@ use crate::{ByteSource, CodeRow, DisplayBase, Editor, FileOffset};
 pub(crate) enum CodeOffsets<'a> {
     Virtual,
     File(&'a Executable),
+    /// An object file, whose code counts in file offsets, and its length.
+    Object(&'a Executable, u64),
     Raw(RawView),
     Map(MapOffsets<'a>),
 }
@@ -37,7 +39,11 @@ impl<'a> CodeOffsets<'a> {
             }
             Self::Raw(raw)
         } else if let Some(image) = editor.executable() {
-            Self::File(image)
+            if editor.shows_object_file() {
+                Self::Object(image, len)
+            } else {
+                Self::File(image)
+            }
         } else {
             return Self::Virtual;
         };
@@ -47,7 +53,7 @@ impl<'a> CodeOffsets<'a> {
     pub fn view(self) -> Option<OffsetView<'a>> {
         match self {
             Self::Virtual => None,
-            Self::File(image) => Some(OffsetView::Image(image)),
+            Self::File(image) | Self::Object(image, _) => Some(OffsetView::Image(image)),
             Self::Raw(raw) => Some(OffsetView::Raw(raw)),
             Self::Map(map) => Some(OffsetView::Map(map)),
         }
@@ -58,6 +64,7 @@ impl<'a> CodeOffsets<'a> {
         let offset = FileOffset::new(u64::try_from(offset).ok()?);
         let address = match self {
             Self::File(image) => image.file_view_address(offset).ok()?.get(),
+            Self::Object(_, len) => Some(offset.get()).filter(|offset| *offset < len)?,
             Self::Map(view) => view.map.address_of(offset, view.alias)?,
             Self::Virtual | Self::Raw(_) => return None,
         };
@@ -102,19 +109,26 @@ pub(crate) struct FieldSite {
 
 impl FieldSite {
     /// The address of the destination at the plain number `number`.
-    pub fn target(self, offsets: CodeOffsets<'_>, base: DisplayBase, number: i128) -> i128 {
+    pub fn target(
+        self,
+        offsets: CodeOffsets<'_>,
+        base: DisplayBase,
+        number: i128,
+    ) -> Result<i128, AssemblyError> {
         let offset = number - base.delta();
         let address = match offsets {
-            CodeOffsets::Virtual => return number,
+            CodeOffsets::Virtual => return Ok(number),
             CodeOffsets::Raw(raw) => i128::from(raw.base.get()) + offset,
-            CodeOffsets::File(_) | CodeOffsets::Map(_) => match offsets.address(offset) {
-                Some(address) => address,
-                // HIEW 8.63 counts such a number from the instruction.
-                None if self.mode.is_x86() => {
-                    i128::from(self.address.get()) + offset - i128::from(self.offset.get())
+            CodeOffsets::File(_) | CodeOffsets::Object(..) | CodeOffsets::Map(_) => {
+                match offsets.address(offset) {
+                    Some(address) => address,
+                    // HIEW 8.63 counts such a number from the instruction.
+                    None if self.mode.is_x86() => {
+                        i128::from(self.address.get()) + offset - i128::from(self.offset.get())
+                    }
+                    None => return Err(AssemblyError::NoAddress(number)),
                 }
-                None => number,
-            },
+            }
         };
         // A plugin checks the address against its own space, so that a number
         // that is too large is refused and not cut to another place.
@@ -122,33 +136,46 @@ impl FieldSite {
             self.mode,
             DecodeMode::X86_64 | DecodeMode::Aarch64 | DecodeMode::Contributed(_)
         ) {
-            address
+            Ok(address)
         } else {
-            address.rem_euclid(1 << 32)
+            Ok(address.rem_euclid(1 << 32))
         }
     }
 
-    /// The address of the data at the plain number `number`.
-    pub fn data(self, offsets: CodeOffsets<'_>, base: DisplayBase, number: i128) -> DataAddress {
+    /// The address of the data at the plain number `number`. Beside file offsets
+    /// the number is one, and an offset without an address is refused.
+    pub fn data(
+        self,
+        offsets: CodeOffsets<'_>,
+        base: DisplayBase,
+        number: i128,
+    ) -> Result<DataAddress, AssemblyError> {
         let offset = number - base.delta();
         let (absolute, relative) = match offsets {
             CodeOffsets::Virtual => (number, number),
             // An operand of 16-bit code counts from a segment.
             _ if self.mode == DecodeMode::X86_16 => (number, number),
-            CodeOffsets::Raw(raw) => {
-                let address = i128::from(raw.base.get()) + offset;
-                // Without addresses of its own, the code has only numbers.
-                let absolute = if raw.has_addresses() { address } else { number };
-                (absolute, address)
+            // Without addresses of its own, the code has only numbers.
+            CodeOffsets::Raw(raw) if !raw.has_addresses() => {
+                (number, i128::from(raw.base.get()) + offset)
             }
-            CodeOffsets::File(_) | CodeOffsets::Map(_) => {
-                let address = offsets.address(offset).unwrap_or(number);
+            CodeOffsets::Raw(raw) => {
+                if !(0..i128::from(raw.len)).contains(&offset) {
+                    return Err(AssemblyError::NoAddress(number));
+                }
+                let address = i128::from(raw.base.get()) + offset;
+                (address, address)
+            }
+            CodeOffsets::File(_) | CodeOffsets::Object(..) | CodeOffsets::Map(_) => {
+                let address = offsets
+                    .address(offset)
+                    .ok_or(AssemblyError::NoAddress(number))?;
                 (address, address)
             }
         };
-        DataAddress {
+        Ok(DataAddress {
             absolute,
             relative: (self.mode == DecodeMode::X86_64).then_some(relative),
-        }
+        })
     }
 }

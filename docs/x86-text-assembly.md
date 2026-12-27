@@ -19,7 +19,7 @@ numeric notation, label lookup and rejected operators.
 | Element | Accepted forms |
 | --- | --- |
 | Source | One ASCII instruction, up to 256 bytes. Mnemonics, registers, and size qualifiers are case-insensitive. A semicolon outside quoted text begins a comment. Comments accept printable Unicode, including the displayed character annotations in HIEW Decode. |
-| Numbers | Default hexadecimal, hexadecimal `0x` prefix or `h` suffix, decimal `t` suffix. A backtick can divide a hexadecimal address into high and low 32-bit words. `VA` or a dot before a number marks a virtual address. The core takes a plain number as an address too, and the editor gives it the [meaning of the rows](commands.md#numbers-in-the-assembler). |
+| Numbers | Default hexadecimal, hexadecimal `0x` prefix or `h` suffix, decimal `t` suffix. A backtick can divide a hexadecimal address into high and low 32-bit words. A dot before a number marks a virtual address. The core takes a plain number as an address too, and the editor gives it the [meaning of the rows](commands.md#numbers-in-the-assembler). |
 | Constants | Signed terms, addition and subtraction. Double-quoted ASCII packs zero to eight bytes with the first byte most significant. Empty double quotes mean zero. Single quotes are a hiewbie extension preserving one to eight bytes in source order. |
 | Registers | General-purpose, segment, control, debug, x87 `st(n)`, MMX, XMM, and YMM where the selected opcode accepts them. |
 | Memory | Brackets with an absolute address or a base, optional index, scale of 1, 2, 4 or 8, and displacement. The base, index and displacement can also use HIEW-style groups, as in `[rdi][rcx]*2[053]` or `[bp][si][-8]`. The external scale applies to a single register. 16-bit index forms use scale 1. |

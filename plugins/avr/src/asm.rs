@@ -7,7 +7,7 @@
 //!
 //! A plain number of a jump, call or branch means what it means in the rows of
 //! the editor, which are file offsets in Edit. The assembler asks the editor
-//! for its address. `.`, `VA` and `$` mark Flash byte addresses.
+//! for its address. `.` and `$` mark Flash byte addresses.
 
 use std::cell::Cell;
 use std::fmt::Write;
@@ -495,7 +495,7 @@ impl Line<'_> {
     }
 
     /// The Flash byte address that `text` names: a plain number as the rows
-    /// of the editor show it, an address with `.` or `VA`, or `$` for this
+    /// of the editor show it, an address with `.`, or `$` for this
     /// instruction with `+n` or `-n`.
     fn target(&self, text: &str) -> Result<i128, String> {
         if text.starts_with(".+") || text.starts_with(".-") {
@@ -524,14 +524,6 @@ impl Line<'_> {
             return u64::from_str_radix(row, 16)
                 .ok()
                 .filter(|_| digits)
-                .map(i128::from)
-                .ok_or_else(|| bad(text));
-        }
-        if let Some((mark, address)) = text.split_at_checked(3)
-            && mark.eq_ignore_ascii_case("va ")
-        {
-            return number(address.trim())
-                .filter(|_| !address.trim().starts_with('-'))
                 .map(i128::from)
                 .ok_or_else(|| bad(text));
         }

@@ -431,7 +431,7 @@ fn rows_beside_file_offsets_have_the_offsets_of_their_targets() {
             "l32r        a2,000000030 --↑1",
             "call8       00000005C --↓2",
             // The ROM is not in the file.
-            "call8       VA 040008534",
+            "call8       .40008534",
             "call8       000000098 --↓5",
         ] {
             assert!(has_row(&rows, row), "{row}: {rows}");

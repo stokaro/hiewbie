@@ -536,7 +536,7 @@ fn a_literal_address_has_optional_brackets() {
         let at = |source: &str| assembled(source, site);
         for name in ["ldr r0,", "ldrsb r1,", "ldrd r2,r3,"] {
             let expected = at(&format!("{name} 10000020")).unwrap();
-            for address in ["[010000020]", "[VA 010000020]", "[ 0x10000020 ]"] {
+            for address in ["[010000020]", "[.10000020]", "[ 0x10000020 ]"] {
                 let source = format!("{name}{address}");
                 assert_eq!(at(&source).unwrap(), expected, "{source}");
             }

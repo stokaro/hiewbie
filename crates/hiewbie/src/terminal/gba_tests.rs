@@ -110,11 +110,7 @@ fn a_cartridge_shows_the_file_offset_of_its_operands_beside_file_offsets() {
             }
         };
         // The target of the last branch is behind the end of the file.
-        let outside = if built_in {
-            ".008001000"
-        } else {
-            "VA 008001000"
-        };
+        let outside = if built_in { ".008001000" } else { ".08001000" };
         let offsets = ["r1,[000000104]", "r2,0000000FD", outside];
         key(&mut app, KeyCode::F(3));
         assert!(app.editor.is_editing());

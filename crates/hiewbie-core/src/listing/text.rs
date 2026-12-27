@@ -456,8 +456,8 @@ fn place_text(place: DataPlace, base: DisplayBase) -> String {
         DataPlace::File(offset) => operand_number(base.apply(offset.get())),
         // The short high word leaves the end of the row on the screen in Edit.
         DataPlace::NotStored(address) => match (address.get() >> 32, address.get() as u32) {
-            (0, low) => format!("VA 0{low:08X}"),
-            (high, low) => format!("VA {high:X}`{low:08X}"),
+            (0, low) => format!(".{low:08X}"),
+            (high, low) => format!(".{high:X}`{low:08X}"),
         },
     }
 }

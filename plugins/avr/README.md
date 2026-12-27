@@ -101,7 +101,7 @@ avr-objcopy -I ihex -O binary firmware.hex firmware.bin
 | Address | Meaning | Where it appears |
 | --- | --- | --- |
 | File offset | The place of a byte in the file. In a raw image at base 0 it equals the Flash address | `--offset`, and the rows, targets and plain targets typed in Edit |
-| Flash byte address | Two bytes for each word of the program | Code and Hex in view mode with the map, targets, `.`, `VA` and `$` in input |
+| Flash byte address | Two bytes for each word of the program | Code and Hex in view mode with the map, targets, `.` and `$` in input |
 | Word address | Half of the Flash byte address, as the program counter counts | Comment `; word 0x34` |
 | Data address | The place in the data space, with the registers and I/O | `lds`, `sts`, comment `; data 0x24` |
 | I/O address | The data address minus 20h | `in`, `out`, `sbi`, `cbi`, `sbic`, `sbis` |
@@ -128,8 +128,8 @@ after `;`. It reads the text of a row back to the bytes of the row.
   in `ldd` and `std`, with `q` up to 3Fh.
 - A plain number as a target means what it means in the rows
   ([numbers in the assembler](../../docs/commands.md#numbers-in-the-assembler)):
-  in Edit it is a file offset. `.` or `VA` in front makes it a Flash byte address,
-  and `$` is this instruction, with `+n` or `-n`. The address must be even. `.+n`
+  in Edit it is a file offset. A dot in front makes it a Flash byte address, and
+  `$` is this instruction, with `+n` or `-n`. The address must be even. `.+n`
   is refused. In a raw image at the address 0 both numbers are the same; they
   differ in an ELF file and with `--base`.
 - `rjmp` and `rcall` reach 4 KiB in each direction, and a branch reaches 128 bytes.

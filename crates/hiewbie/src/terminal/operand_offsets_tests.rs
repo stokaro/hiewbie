@@ -95,13 +95,13 @@ fn operands_show_the_file_offset_of_their_data_beside_file_offsets() {
             [
                 "mov rax,[000000480] --↓1",
                 "mov rax,[000000610] --↓2",
-                "mov rax,[VA 1`40002300]",
+                "mov rax,[.1`40002300]",
                 "mov rax,00000001`40002010 --↓2",
             ],
             [
                 "mov rax,[000001480] --↓1",
                 "mov rax,[000001610] --↓2",
-                "mov rax,[VA 1`40002300]",
+                "mov rax,[.1`40002300]",
                 "mov rax,00000001`40002010 --↓2",
             ],
         ),
@@ -116,13 +116,13 @@ fn operands_show_the_file_offset_of_their_data_beside_file_offsets() {
             [
                 "mov eax,[000000480] --↓1",
                 "mov eax,[000000610] --↓2",
-                "mov eax,[VA 000402300]",
+                "mov eax,[.00402300]",
                 "push 000402010 --↓2",
             ],
             [
                 "mov eax,[000001480] --↓1",
                 "mov eax,[000001610] --↓2",
-                "mov eax,[VA 000402300]",
+                "mov eax,[.00402300]",
                 "push 000402010 --↓2",
             ],
         ),
@@ -137,14 +137,14 @@ fn operands_show_the_file_offset_of_their_data_beside_file_offsets() {
             [
                 "ldr r0,[000000480] --↓1 ;=90909090",
                 "ldr r1,[000000608] --↓2 ;=00000000",
-                "ldr r2,[VA 000401300]",
-                "adr r3,VA 000401214",
+                "ldr r2,[.00401300]",
+                "adr r3,.00401214",
             ],
             [
                 "ldr r0,[000001480] --↓1 ;=90909090",
                 "ldr r1,[000001608] --↓2 ;=00000000",
-                "ldr r2,[VA 000401300]",
-                "adr r3,VA 000401214",
+                "ldr r2,[.00401300]",
+                "adr r3,.00401214",
             ],
         ),
         (
@@ -158,13 +158,13 @@ fn operands_show_the_file_offset_of_their_data_beside_file_offsets() {
             [
                 "ldr x0, 0x480 --↓1 ;=9090909090909090",
                 "ldr x1, 0x610 --↓2 ;=0000000000000000",
-                "ldr x2, VA 0x140002300",
+                "ldr x2, .140002300",
                 "bl 0x420 --↓3",
             ],
             [
                 "ldr x0, 0x1480 --↓1 ;=9090909090909090",
                 "ldr x1, 0x1610 --↓2 ;=0000000000000000",
-                "ldr x2, VA 0x140002300",
+                "ldr x2, .140002300",
                 "bl 0x1420 --↓3",
             ],
         ),
@@ -260,7 +260,7 @@ fn edit_and_the_view_agree_on_code_in_the_unused_end_of_a_section() {
             &x64[..],
             [
                 "mov rax,[000000610]",
-                "mov rax,[VA 1`40002300]",
+                "mov rax,[.1`40002300]",
                 "jmp 000000400",
             ],
         ),
@@ -270,7 +270,7 @@ fn edit_and_the_view_agree_on_code_in_the_unused_end_of_a_section() {
             &x86[..],
             [
                 "mov eax,[000000610]",
-                "mov eax,[VA 000402300]",
+                "mov eax,[.00402300]",
                 "jmp 000000400",
             ],
         ),
@@ -337,16 +337,16 @@ fn raw_code_with_an_address_shows_the_place_of_its_operands() {
             0x40_0000,
             [
                 "mov rax,[00000005F]",
-                "mov rax,[VA 000400060]",
+                "mov rax,[.00400060]",
                 "mov rax,[000000000]",
-                "mov rax,[VA 0003FFFFF]",
+                "mov rax,[.003FFFFF]",
                 "call 000000030",
             ],
             [
                 "mov rax,[00000015F]",
-                "mov rax,[VA 000400060]",
+                "mov rax,[.00400060]",
                 "mov rax,[000000100]",
-                "mov rax,[VA 0003FFFFF]",
+                "mov rax,[.003FFFFF]",
                 "call 000000130",
             ],
         ),
@@ -357,15 +357,15 @@ fn raw_code_with_an_address_shows_the_place_of_its_operands() {
             [
                 "call d,[000000030]",
                 "mov eax,[00000005F]",
-                "mov eax,[VA 000500000]",
-                "mov eax,[VA 000000030]",
+                "mov eax,[.00500000]",
+                "mov eax,[.00000030]",
                 "call 000000030",
             ],
             [
                 "call d,[000000130]",
                 "mov eax,[00000015F]",
-                "mov eax,[VA 000500000]",
-                "mov eax,[VA 000000030]",
+                "mov eax,[.00500000]",
+                "mov eax,[.00000030]",
                 "call 000000130",
             ],
         ),
@@ -375,16 +375,16 @@ fn raw_code_with_an_address_shows_the_place_of_its_operands() {
             0x40_0000,
             [
                 "ldr r0,[000000030]",
-                "ldr r1,[VA 000400060]",
-                "ldr r2,[VA 0003FFFF8]",
-                "adr r3,VA 000400090",
+                "ldr r1,[.00400060]",
+                "ldr r2,[.003FFFF8]",
+                "adr r3,.00400090",
                 "b 000000030",
             ],
             [
                 "ldr r0,[000000130]",
-                "ldr r1,[VA 000400060]",
-                "ldr r2,[VA 0003FFFF8]",
-                "adr r3,VA 000400090",
+                "ldr r1,[.00400060]",
+                "ldr r2,[.003FFFF8]",
+                "adr r3,.00400090",
                 "b 000000130",
             ],
         ),
@@ -394,16 +394,16 @@ fn raw_code_with_an_address_shows_the_place_of_its_operands() {
             0x40_0000,
             [
                 "ldr x0, 0x30",
-                "ldr x1, VA 0x400060",
-                "ldr x2, VA 0x3ffff8",
-                "adr x0, VA 0x400090",
+                "ldr x1, .400060",
+                "ldr x2, .3ffff8",
+                "adr x0, .400090",
                 "b 0x30",
             ],
             [
                 "ldr x0, 0x130",
-                "ldr x1, VA 0x400060",
-                "ldr x2, VA 0x3ffff8",
-                "adr x0, VA 0x400090",
+                "ldr x1, .400060",
+                "ldr x2, .3ffff8",
+                "adr x0, .400090",
                 "b 0x130",
             ],
         ),
@@ -535,32 +535,36 @@ fn a_plugin_operand_shows_the_file_offset_of_its_data() {
         [
             "larl %r1,000000120",
             "lgrl %r2,000000126 --↓1",
-            "larl %r3,VA 00001110C",
+            "larl %r3,.0001110C",
             "lghi %r4,288",
-            "brasl %r14,VA 000011116",
+            "brasl %r14,.00011116",
         ]
     );
 }
 
 /// Every operand text assembles to the bytes of its row in the view with
-/// virtual addresses, and with the mark `VA` in the other one.
+/// virtual addresses, and with a dot in the other one.
 #[test]
 fn the_assembler_reads_the_addresses_that_code_shows() {
     for (image, sources) in [
         (
             x64(),
-            ["mov rax,[00000001`40001080]", "mov rax,[VA 1`40001080]"],
+            ["mov rax,[00000001`40001080]", "mov rax,[.1`40001080]"],
         ),
-        (x86(), ["mov eax,[000401080]", "mov eax,[VA 000401080]"]),
-        (arm(), ["ldr r0,[000401080]", "ldr r0,[VA 000401080]"]),
-        (aarch64(), ["ldr x0, 0x140001080", "ldr x0, VA 0x140001080"]),
+        (x86(), ["mov eax,[000401080]", "mov eax,[.00401080]"]),
+        (arm(), ["ldr r0,[000401080]", "ldr r0,[.00401080]"]),
+        (aarch64(), ["ldr x0, 0x140001080", "ldr x0, .140001080"]),
     ] {
         let mut app = decode(&image, CODE);
+        let [address, dotted] = sources;
+        let shown = app.editor.assemble_at_cursor(address).unwrap();
         key(&mut app, KeyCode::F(3));
-        for source in sources {
-            let candidates = app.editor.assemble_patch_candidates(source).unwrap();
-            let bytes = &candidates[0];
-            assert_eq!(bytes[..], image[CODE..CODE + bytes.len()], "{source}");
+        let edited = app.editor.assemble_patch_candidates(dotted).unwrap();
+        for bytes in [&shown[0], &edited[0]] {
+            assert_eq!(bytes[..], image[CODE..CODE + bytes.len()], "{sources:?}");
         }
+        // Beside file offsets the same number without the dot is an offset.
+        let refused = app.editor.assemble_patch_candidates(address).unwrap_err();
+        assert!(refused.to_string().contains("has no address"), "{refused}");
     }
 }

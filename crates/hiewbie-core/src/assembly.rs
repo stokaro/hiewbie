@@ -34,6 +34,8 @@ pub enum AssemblyError {
     Syntax(&'static str),
     UnknownMnemonic(String),
     UnresolvedSymbol(String),
+    /// The number of a file offset that has no address.
+    NoAddress(i128),
     /// Why the numbered bookmark has no address.
     Bookmark(u8, &'static str),
     AmbiguousMemorySize,
@@ -60,6 +62,10 @@ impl fmt::Display for AssemblyError {
             Self::UnresolvedSymbol(name) => {
                 write!(output, "Unresolved or ambiguous symbol: {name}")
             }
+            Self::NoAddress(number) => write!(
+                output,
+                "File offset {number:X}h has no address. Type .{number:X} for an address."
+            ),
             Self::Bookmark(slot, reason) => write!(output, "Bookmark {slot} {reason}"),
             Self::RequiresArm(version) => write!(output, "Requires {}", version.title()),
             Self::RemovedFromArm(version) => write!(output, "Not in {}", version.title()),

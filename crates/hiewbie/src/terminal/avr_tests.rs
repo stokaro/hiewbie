@@ -711,8 +711,8 @@ fn a_target_outside_the_file_keeps_its_mark_in_the_field() {
     goto(&mut app, 2);
     assembler(&mut app);
     let field = screen(&mut app, 80, 25);
-    assert!(field.contains("jmp VA 0x0"), "{field}");
-    source(&mut app, "jmp VA 0");
+    assert!(field.contains("jmp .0"), "{field}");
+    source(&mut app, "jmp .0");
     key(&mut app, KeyCode::Enter);
     key(&mut app, KeyCode::Esc);
     assert_eq!(bytes(&mut app), image);

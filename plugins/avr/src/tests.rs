@@ -32,7 +32,7 @@ fn reply(source: &[u8], address: u64, profile: usize) -> String {
 
 #[test]
 fn a_dotted_address_reads_as_the_rows_write_it() {
-    for source in ["rjmp .68", "rjmp .000000068", "rjmp VA 000000068"] {
+    for source in ["rjmp .68", "rjmp .000000068", "rjmp .00000068"] {
         assert_eq!(
             assemble(source, 0, ATMEGA328P),
             Ok(vec![0x33, 0xc0]),
@@ -59,14 +59,7 @@ fn a_plain_destination_takes_the_address_that_the_editor_gives() {
         Err("Bad number: 68".into())
     );
     // Marked addresses and `$` need no question, and no other operand does.
-    for source in [
-        "jmp .68",
-        "jmp VA 0x68",
-        "jmp va 68",
-        "rjmp $+2",
-        "ldi r16,68",
-        "lds r0,100",
-    ] {
+    for source in ["jmp .68", "rjmp $+2", "ldi r16,68", "lds r0,100"] {
         assert!(
             matches!(
                 asm::assemble(source, 0x100, ATMEGA328P, None),

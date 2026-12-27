@@ -145,13 +145,14 @@ Decode has file offsets after Alt+F1, with a Base and in Edit. An operand that
 addresses data then shows the file offset of that data, and a branch shows the
 file offset of its destination. When the file does not store the data, for
 example in the zero-filled end of a section, the operand keeps its virtual
-address with the mark `VA`: ``mov rax,[VA 1`40002300]``. A branch to such a
-place has a leading dot in x86, ARM and Thumb code, ``jmp .00000001`40002300``,
-and the mark `VA` in AArch64 code and in the rows of a plugin. An immediate
-number stays as it is, also when it has the value of an address.
+address with a leading dot: ``mov rax,[.1`40002300]``. A branch to such a place
+has the dot too, ``jmp .00000001`40002300``. This is the same in all architectures
+and in the rows of a plugin: beside file offsets a plain number is a file offset, and a
+dot marks an address. An immediate number stays as it is, also when it has the value of
+an address.
 
 The rule covers raw code with an address of its own. There an address in front
-of the file or behind its last byte has the mark. In a file with an [address
+of the file or behind its last byte has the dot. In a file with an [address
 map](adr/0015-extension-contribution-points.md), such as a cartridge, the map tells the file
 offset. In an LE or LX program the loader replaces some addresses, and the row
 shows the place that the loader writes. Two kinds of rows keep their addresses
@@ -1073,9 +1074,9 @@ byte of the file is refused ([H20-04](ux-deviations.md#h20-04)).
 A number in the input means what the same number means in the rows. Edit shows
 file offsets, so a plain number in the place of an address is a file offset:
 `jmp 230` jumps to the byte at 230h, and `mov rax,[240]` reads the data at
-240h. The filled-in text has the numbers of the row. A leading dot or the mark
-`VA` makes the number a virtual address, as in `jmp .140001030` and
-`mov rax,[VA 1`40002300]`. A name and `$` are virtual addresses too. This
+240h. The filled-in text has the numbers of the row. A leading dot makes the number
+a virtual address, as in `jmp .140001030` and
+``mov rax,[.1`40002300]``. A name and `$` are virtual addresses too. This
 applies to the destination of a branch, to the address of a literal in ARM code
 and to a memory operand without registers. Other numbers are constants: an
 immediate, a displacement beside a register, and an operand with the segment
@@ -1090,12 +1091,13 @@ file, and a saved bookmark after an insertion that is not saved yet are refused
 with the number of the bookmark. A symbol with such a name needs `@`, as in
 `call @$1`. The assemblers of plugins do not know the bookmarks.
 
-In x86 code, a destination that is not a file offset of the image counts from
-the instruction, as in HIEW 8.63. A memory operand and an address in ARM code
-keep such a number as the address. In 16-bit x86 code, and in raw x86 code
+An offset that has no address in the image is refused in a memory operand and in ARM
+code, and the bytes do not change: `File offset 401030h has no address. Type .401030
+for an address.` In x86 code, the destination of a branch with such a number counts from
+the instruction, as in HIEW 8.63. In 16-bit x86 code, and in raw x86 code
 without an address of its own, a memory operand is a plain number in the rows
 and also in the input. When the loader of an LE or LX program replaces the
-address of an operand, the input has the stored number with the mark `VA`, so
+address of an operand, the input has the stored number with a dot, so
 that it gives the same bytes. In 64-bit code the encoding relative
 to RIP comes first, and the one with the whole address follows it in the list
 of encodings. HIEW reads a plain number of a 32-bit memory operand as an address

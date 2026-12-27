@@ -487,7 +487,8 @@ impl Family {
 
 /// The text of Decode as source for ARM, Thumb and AArch64. Decode shows shifts,
 /// lanes, rotations and coprocessor operations in decimal, while a plain number
-/// is hexadecimal. Only the lane of an AArch64 register is decimal too.
+/// is hexadecimal. Only the lane of an AArch64 register is decimal too, and an
+/// address with a dot is hexadecimal.
 pub(crate) fn source_text(text: &str, mode: DecodeMode) -> String {
     let text = text.split(';').next().unwrap_or_default().trim_end();
     let mut source = String::with_capacity(text.len() + 4);
@@ -509,7 +510,7 @@ pub(crate) fn source_text(text: &str, mode: DecodeMode) -> String {
             && token.len() > 1
             && !lane
             && !previous.is_ascii_alphanumeric()
-            && previous != ':'
+            && !matches!(previous, ':' | '.')
         {
             source.push('t');
         }

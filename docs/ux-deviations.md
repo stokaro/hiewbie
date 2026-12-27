@@ -141,20 +141,23 @@ file has its code at file offset 200h and address 401000h. In Decode edit, enter
 shows it as `[000000230]`. Its rows show the stored address of a 32-bit operand
 also in edit. The rows of hiewbie show the file offset of the data
 ([DEC-17](#dec-17)), so hiewbie reads 230h as a file offset and writes
-`A1 30 10 40 00`. `mov eax,[.401030]` and `mov eax,[401030]` give the same bytes
-in both editors. In a PE32+ file both read `[230]` as a file offset, and both
-read the plain number of a branch as one.
+`A1 30 10 40 00`. `mov eax,[.401030]` gives the same bytes in both editors. In
+hiewbie `mov eax,[.230]` gives `A1 30 02 00 00`, and the row shows this operand as
+`[.00000230]`. In a PE32+ file both read `[230]` as a file offset, and both read the plain
+number of a branch as one.
 
-A plain number that is no file offset of the image can differ in 64-bit code.
-HIEW writes `mov ecx,[401040]` relative to RIP as if the number were an offset.
-Hiewbie keeps 401040h as the address. For `mov eax,[140001040]` HIEW writes
-`A1 40 10 00 40 01 00 00 00`. Hiewbie lists the shorter form relative to RIP
-first, which reads the same address, and the form of HIEW after it. The
-regressions are in
+A plain number that is no file offset of the image is an error in hiewbie. HIEW takes
+`mov eax,[401030]` of a PE32 file as the address, writes `mov ecx,[401040]` of a PE32+
+file relative to RIP as if the number were an offset, and writes
+`A1 40 10 00 40 01 00 00 00` for `mov eax,[140001040]`. In hiewbie the address needs its
+dot. For ``mov eax,[.1`40001040]`` it lists the shorter form relative to RIP first, which
+reads the same address, and the form of HIEW after it. The regressions are in
 [`assembly_number_tests.rs`](../crates/hiewbie-core/src/command/assembly_number_tests.rs).
 
-The owner chose that a number means what the view shows, in 32-bit and 64-bit images, and
-that an address has a dot beside file offsets. [#1630](https://github.com/stokaro/hiewbie/issues/1630) does the rest of it.
+The owner chose that a number means what the view shows, in 32-bit and 64-bit images, that
+an address has a dot beside file offsets, and that an offset without an address is an
+error ([#1630](https://github.com/stokaro/hiewbie/issues/1630)). `[eax+230]` keeps its
+meaning.
 
 ### H20-06
 
@@ -2174,7 +2177,7 @@ of architectures with short addresses ([DEC-36](#dec-36)).
 | Columns at 80 cells | Fixed, without room for some keys | Fixed for a terminal width, with room for a key; cut bytes end with `…` | Done in [#1247](https://github.com/stokaro/hiewbie/issues/1247); see below |
 | Call through memory, call of an import | A key only when the cell holds the address of code in the file | Also a key to the cell with the address, with its own mark | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252); see below. The owner approved the mark `*` on 2026-12-25 and asked for a way to the cell of a known target too, done in [#1541](https://github.com/stokaro/hiewbie/issues/1541) |
 | Second key of an ARM literal load with file offsets | Not shown | Shown when the value is an address in the file; each key stands next to its address | Done in [#1252](https://github.com/stokaro/hiewbie/issues/1252) |
-| x64 operand with file offsets | Offset of the next instruction plus the displacement | File offset of the data, or the virtual address with `VA` | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
+| x64 operand with file offsets | Offset of the next instruction plus the displacement | File offset of the data, or the virtual address with a dot | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
 | Absolute x86-32 operand with file offsets | The stored address | The same as for x64 | Done in [#1253](https://github.com/stokaro/hiewbie/issues/1253); see below |
 | Shift+F12 at an exported address | `Error 422` | The name is an alias, the export name stays | Done in [#1254](https://github.com/stokaro/hiewbie/issues/1254); see [H22-21](#h22-21) |
 | Control characters and invalid bytes in names | Glyphs of the DOS code page | `\x01`, `\x80`, and `\\` for a backslash | Done in [#1255](https://github.com/stokaro/hiewbie/issues/1255); see below |
@@ -2237,10 +2240,10 @@ a [generated PE32+ file](reference/hiew-8.63.md#operands-beside-file-offsets)
 the row `FF15CA110000` at 200h reads `call q,[0000013D0]`, which is 206h plus
 11CAh, and the cell is at file offset 5D0h. HIEW keeps the stored address of an
 absolute x86-32 operand. Hiewbie maps both through the sections. When the file
-does not store the data, the operand has the virtual address with a mark:
-``mov rax,[VA 1`40002300]``. The rule is for addresses that the decoder reports,
+does not store the data, the operand has the virtual address with a dot:
+``mov rax,[.1`40002300]``. The rule is for addresses that the decoder reports,
 so an immediate keeps its value, and an operand that counts from a 16-bit
-segment does too. In raw code with an address of its own the mark stands at each
+segment does too. In raw code with an address of its own the dot stands at each
 address outside the file. In a file with an address map the map tells the offset
 ([#1432](https://github.com/stokaro/hiewbie/issues/1432)). In an LE or LX
 program the row shows the address that the loader writes
@@ -2715,13 +2718,14 @@ store. When the file has no bytes at the destination, as
 at the entry of a packed program, HIEW 8.63 shows the file offset of the next
 instruction plus the displacement in Edit. That number can also be the offset of
 other bytes. Hiewbie shows the whole virtual address with a dot, such as
-``jmp .00000001`40002300``, and the rows of AArch64 code and of plugins have
-`VA`. The assembler field has the text of the row.
+``jmp .00000001`40002300``. The assembler field has the text of the row.
 [`a_branch_without_file_bytes_keeps_its_whole_address_and_a_mark`](../crates/hiewbie/src/terminal/operand_offsets_tests.rs)
 checks it.
 
-The owner made the dot a general rule for addresses, in display and in input.
-[#1630](https://github.com/stokaro/hiewbie/issues/1630) does the rest of it.
+The owner made the dot a general rule for addresses, in display and in input. Since
+[#1630](https://github.com/stokaro/hiewbie/issues/1630) memory operands, AArch64 code and
+the rows of plugins have it too: beside file offsets a plain number is a file offset, and
+a number with a dot is an address.
 
 ## DEC-36
 

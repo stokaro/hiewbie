@@ -22,7 +22,7 @@ are original Rust code, and no assembler or library is called.
   `b 1010`, `ldr r0, 2000`. A literal load also takes the brackets that Decode
   shows, `ldr r0, [2000]`. The same is true for the other instructions with an
   offset from PC: LDRD, VLDR, PLD, PLI, LDC and LDC2, and in ARM code STR, STRB,
-  STRH, STRD, VSTR, STC and STC2. Thumb code has no stores relative to PC. `VA` or a dot before the number marks a virtual
+  STRH, STRD, VSTR, STC and STC2. Thumb code has no stores relative to PC. A dot before the number marks a virtual
   address. The editor gives a plain number the
   [meaning of the rows](commands.md#numbers-in-the-assembler), which is a file
   offset in Edit. A symbol name works in the same place, and `@name`

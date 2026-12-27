@@ -271,10 +271,11 @@ impl<S: ByteSource> Addresses for RowNumbers<'_, S> {
     }
 
     fn target(&mut self, number: i128) -> Result<i128, AssemblyError> {
-        Ok(self.site.map_or(number, |site| {
-            let rows = CodeOffsets::of(self.editor);
-            site.target(rows, self.editor.display_base(), number)
-        }))
+        let Some(site) = self.site else {
+            return Ok(number);
+        };
+        let rows = CodeOffsets::of(self.editor);
+        site.target(rows, self.editor.display_base(), number)
     }
 
     fn wraps_words(&self) -> bool {
@@ -283,16 +284,16 @@ impl<S: ByteSource> Addresses for RowNumbers<'_, S> {
 
     fn data(&mut self, value: Value) -> Result<DataAddress, AssemblyError> {
         let number = value.number;
-        Ok(match self.site {
+        match self.site {
             Some(site) if value.plain => {
                 let rows = CodeOffsets::of(self.editor);
                 site.data(rows, self.editor.display_base(), number)
             }
-            _ => DataAddress {
+            _ => Ok(DataAddress {
                 absolute: number,
                 relative: (self.mode == DecodeMode::X86_64).then_some(number),
-            },
-        })
+            }),
+        }
     }
 }
 
@@ -2870,6 +2871,7 @@ impl<S: ByteSource> Editor<S> {
                     self.display_base(),
                     i128::from(number),
                 )
+                .map_err(Error::Assembly)?
             } else {
                 i128::from(number)
             };

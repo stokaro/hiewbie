@@ -6879,7 +6879,7 @@ mod tests {
                 0x500,
                 &[
                     "mov rax,[000000610]",
-                    "mov rax,[VA 1`40002300]",
+                    "mov rax,[.1`40002300]",
                     "jmp .00000001`40002300",
                 ],
             ),
@@ -7172,7 +7172,7 @@ mod tests {
             Command::BeginEdit,
             "[000000104]",
             "r2,0000000FD",
-            "b VA 008001000",
+            "b .08001000",
         );
         check(
             Command::DiscardEdit,
@@ -15129,7 +15129,7 @@ mod tests {
         ];
         let offsets = [
             "mov ecx,[000000214] --↓1",
-            "mov ecx,[VA 000401800]",
+            "mov ecx,[.00401800]",
             "mov rax,000401014 --↓1",
             "jmps 000000214 --↑2",
         ];
@@ -15143,7 +15143,7 @@ mod tests {
         // Edit has no keys, so the characters of the immediate stay.
         let edit = [
             "mov ecx,[000000214]",
-            "mov ecx,[VA 000401800]",
+            "mov ecx,[.00401800]",
             "mov rax,000401014 ;' @►¶'",
             "jmps 000000214",
         ];

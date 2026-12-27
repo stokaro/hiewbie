@@ -152,10 +152,8 @@ fn a_plain_number_of_a_64_bit_operand_is_the_file_offset_of_its_data() {
         ("mov eax,[230]", "8B052A000000"),
         ("mov ecx,[230]", "8B0D2A000000"),
         ("mov eax,[.140001040]", "8B053A000000"),
-        ("mov eax,[VA 1`40001040]", "8B053A000000"),
+        ("mov eax,[.1`40001040]", "8B053A000000"),
         ("lea rcx,[230]", "488D0D29000000"),
-        // Not an offset of the file: the number is the address.
-        ("mov eax,[140001040]", "8B053A000000"),
         // Constants and segments with an own base stay too.
         ("mov eax,230", "B830020000"),
         ("mov eax,[rcx+230]", "8B8130020000"),
@@ -163,9 +161,9 @@ fn a_plain_number_of_a_64_bit_operand_is_the_file_offset_of_its_data() {
     ] {
         assert_eq!(first(&mut editor, source), expected, "{source}");
     }
-    // HIEW has only the form with the whole address for that number.
+    // HIEW 8.63 has only the form with the whole address for that number.
     let forms = editor
-        .assemble_patch_candidates("mov eax,[140001040]")
+        .assemble_patch_candidates("mov eax,[.140001040]")
         .unwrap();
     assert!(forms.iter().any(|form| hex(form) == "A14010004001000000"));
     let mut editor = edit(pe(true, &[0x8b, 0x05, 0x3a, 0, 0, 0]));
@@ -205,6 +203,60 @@ fn an_operand_relative_to_eip_keeps_its_register_and_its_bytes() {
     }
 }
 
+/// The rows of a PE32 file have the file offset of the data, or the address with
+/// a dot when no byte of the file belongs to it. Both forms go back to the same
+/// bytes (#1320, #1630).
+#[test]
+fn an_offset_and_an_address_with_the_same_digits_stay_apart() {
+    for (wide, offset, address) in [
+        (false, "A130104000", "A130020000"),
+        (true, "8B052A000000", "8B042530020000"),
+    ] {
+        let mut editor = edit(pe(wide, &[0x90; 8]));
+        for (source, expected, shown) in [
+            ("mov eax,[230]", offset, "mov eax,[000000230]"),
+            ("mov eax,[.230]", address, "mov eax,[.00000230]"),
+        ] {
+            assert_eq!(first(&mut editor, source), expected, "{source}");
+            let bytes = editor.assemble_patch_candidates(source).unwrap();
+            let mut editor = edit(pe(wide, &bytes[0]));
+            assert_eq!(row(&mut editor), shown);
+            let field = editor.assembly_site().unwrap().1.text;
+            assert_eq!(first(&mut editor, &field), expected, "{field}");
+        }
+    }
+    // The operand relative to RIP leads to the byte at file offset 230h.
+    let mut editor = edit(pe(true, &[0x8b, 0x05, 0x2a, 0, 0, 0]));
+    let rows = editor.code_rows(1).unwrap();
+    let operand = rows[0].instruction.address_operand.unwrap();
+    assert_eq!(operand.address().get(), 0x1_4000_1030);
+}
+
+/// An offset without an address in the image is no address by accident.
+#[test]
+fn an_offset_without_an_address_is_refused_and_changes_nothing() {
+    for (wide, number) in [
+        (false, "401030"),
+        (false, "1000"),
+        (true, "140001040"),
+        (true, "1`40001040"),
+    ] {
+        let mut editor = edit(pe(wide, &[0x90; 8]));
+        for source in [format!("mov eax,[{number}]"), format!("lea ecx,[{number}]")] {
+            let error = editor.assemble_patch_candidates(&source).unwrap_err();
+            let digits = number.replace('`', "");
+            assert_eq!(
+                error.to_string(),
+                format!("File offset {digits}h has no address. Type .{digits} for an address."),
+                "{source}"
+            );
+        }
+        assert!(!editor.document().is_dirty());
+        // A number beside a register is a displacement.
+        assert!(first(&mut editor, "mov eax,[ecx+401030]").ends_with("30104000"));
+    }
+}
+
 /// HIEW shows and reads the stored address of a 32-bit operand. The rows of
 /// hiewbie have the file offset of the data, and the field follows them.
 #[test]
@@ -217,7 +269,7 @@ fn a_plain_number_of_a_32_bit_operand_is_the_file_offset_of_its_data() {
         (field.as_str(), "A140104000"),
         ("mov eax,[230]", "A130104000"),
         ("mov eax,[.401030]", "A130104000"),
-        ("mov eax,[401030]", "A130104000"),
+        ("mov eax,[.230]", "A130020000"),
         ("mov eax,fs:[30]", "64A130000000"),
         ("push 230", "6830020000"),
     ] {
@@ -246,8 +298,8 @@ fn raw_code_with_an_own_address_has_file_offsets_in_edit() {
     for (code, shown) in [
         ([0xa1, 0x40, 0, 0x40, 0], "mov eax,[000000040]"),
         ([0xa1, 0x5f, 0, 0x40, 0], "mov eax,[00000005F]"),
-        ([0xa1, 0x60, 0, 0x40, 0], "mov eax,[VA 000400060]"),
-        ([0xa1, 0x40, 0, 0, 0], "mov eax,[VA 000000040]"),
+        ([0xa1, 0x60, 0, 0x40, 0], "mov eax,[.00400060]"),
+        ([0xa1, 0x40, 0, 0, 0], "mov eax,[.00000040]"),
     ] {
         let mut x86 = raw(&code, DecodeMode::X86_32, 0x40_0000);
         assert_eq!(row(&mut x86), shown);
@@ -255,6 +307,8 @@ fn raw_code_with_an_own_address_has_file_offsets_in_edit() {
         assert_eq!(first(&mut x86, &field), hex(&code), "{field}");
         assert_eq!(first(&mut x86, "mov eax,[44]"), "A144004000");
         assert_eq!(first(&mut x86, "mov eax,[.44]"), "A144000000");
+        // The file has 60h bytes.
+        assert!(x86.assemble_patch_candidates("mov eax,[60]").is_err());
     }
     // Without a base the code has only numbers.
     let mut x86 = raw(&[0xa1, 0x40, 0, 0x40, 0], DecodeMode::X86_32, 0);
@@ -419,10 +473,10 @@ fn lx() -> Vec<u8> {
 fn operands_of_a_linear_program_show_where_the_loader_points_them() {
     for (at, shown, field) in [
         (0x200, "mov eax,[000000250]", "mov eax,[000000250]"),
-        (0x205, "mov eax,[VA 000022000]", "mov eax,[VA 000022000]"),
+        (0x205, "mov eax,[.00022000]", "mov eax,[.00022000]"),
         // The field has the number that the file stores.
-        (0x20a, "mov eax,[000000254]", "mov eax,[VA 000020014]"),
-        (0x20f, "jmp d,[000000260]", "jmp d,[VA 000000000]"),
+        (0x20a, "mov eax,[000000254]", "mov eax,[.00020014]"),
+        (0x20f, "jmp d,[000000260]", "jmp d,[.00000000]"),
     ] {
         let mut editor = Editor::new(Document::new(MemorySource::new(lx())), false);
         editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();

@@ -11445,7 +11445,7 @@ def aarch64_instruction_patch(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(original))
         session.send(ESC, "Cancel the grouped SVE AES preview")
         session.send(
-            b"\x15b 14000100C\x10",
+            b"\x15b .14000100C\x10",
             "Review the branch to the checked virtual address",
             expect_output=b"After   03 00 00 14",
         )
