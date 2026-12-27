@@ -28,6 +28,7 @@ mod a64_ordered_memory;
 mod a64_pair;
 mod a64_scalar;
 mod a64_sme;
+mod a64_sme_groups;
 mod a64_sme_lookup;
 mod a64_special_memory;
 mod a64_sve2_integer;

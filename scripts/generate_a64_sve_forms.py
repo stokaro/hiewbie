@@ -98,21 +98,18 @@ def shape(text):
     return re.sub(r"\d+", "", text)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--llvm-mc", default="llvm-mc")
-    options = parser.parse_args()
-    rng = random.Random(1621)
+def write(llvm_mc, forms, family, script, rng, keep=KEEP):
+    """Print the table of the classes, with the words that LLVM MC reads."""
     classes = []
-    for mask, value, name in FORMS:
+    for mask, value, name in forms:
         free = ~mask & 0xFFFFFFFF
         # The first and the last register, and random ones.
         words = [value, value | free, *(value | rng.getrandbits(32) & free for _ in range(160))]
         classes.append((name, words))
-    texts = disassemble(options.llvm_mc, [word for _, words in classes for word in words])
-    version = subprocess.run([options.llvm_mc, "--version"], capture_output=True, text=True, check=True)
+    texts = disassemble(llvm_mc, [word for _, words in classes for word in words])
+    version = subprocess.run([llvm_mc, "--version"], capture_output=True, text=True, check=True)
     version = re.search(r"LLVM version (\S+)", version.stdout)[1]
-    print(f"# LLVM MC {version}, -triple=aarch64 -mattr={MATTR}. Written by scripts/generate_a64_sve_forms.py.")
+    print(f"# LLVM MC {version}, -triple=aarch64 -mattr={MATTR}. Written by scripts/{script}.")
     print("# family	little-endian bytes	word	expected text, or - for a word without an instruction")
     seen = set()
     for name, words in classes:
@@ -125,13 +122,20 @@ def main():
                 raise SystemExit(f"{name}: LLVM reads {word:08x} as {text}")
             else:
                 key = shape(text)
-            if kept.get(key, 0) == KEEP or word in seen:
+            if kept.get(key, 0) == keep or word in seen:
                 continue
             kept[key] = kept.get(key, 0) + 1
             seen.add(word)
-            print(f"a64-sve-forms\t{bytes_of(word).hex()}\t{word:08x}\t{text or '-'}")
+            print(f"{family}\t{bytes_of(word).hex()}\t{word:08x}\t{text or '-'}")
         if set(kept) <= {"-"}:
             raise SystemExit(f"{name}: no instruction in the class")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--llvm-mc", default="llvm-mc")
+    options = parser.parse_args()
+    write(options.llvm_mc, FORMS, "a64-sve-forms", "generate_a64_sve_forms.py", random.Random(1621))
 
 
 if __name__ == "__main__":

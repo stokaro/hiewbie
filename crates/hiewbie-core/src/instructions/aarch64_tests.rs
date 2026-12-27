@@ -115,7 +115,7 @@ fn aarch64_undecoded_encodings_preserve_raw_bytes() {
             "reserved AArch64 SVE floating-point encoding",
         ), // no BF16 form of FSUBR
         (&[0x00, 0x00, 0x54, 0x04], DecodeStatus::Unknown, "#UNK"), // reserved halfword-width predicated SDIV
-        (&[0x00, 0x04, 0x86, 0xc0], DecodeStatus::Unknown, "#UNK"), // SME2 four-vector MOVA
+        (&[0x01, 0x04, 0x86, 0xc0], DecodeStatus::Unknown, "#UNK"), // SME2 four-vector MOVA to z1
         (&[0x00, 0x40, 0x20, 0x45], DecodeStatus::Unknown, "#UNK"), // reserved SQXTN width
         (&[0xff, 0xff, 0xff, 0xff], DecodeStatus::Unknown, "#UNK"),
         (&[0xe0, 0xe3, 0x98], DecodeStatus::Truncated, "#TRUNC"),

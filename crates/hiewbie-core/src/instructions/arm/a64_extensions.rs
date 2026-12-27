@@ -58,6 +58,7 @@ pub(super) fn decode(word: u32) -> Option<String> {
         .or_else(|| super::a64_sve_predicate::decode(word))
         .or_else(|| super::a64_sve_forms::decode(word))
         .or_else(|| super::a64_sme::decode(word))
+        .or_else(|| super::a64_sme_groups::decode(word))
 }
 
 const ELEMENTS: [char; 4] = ['b', 'h', 's', 'd'];

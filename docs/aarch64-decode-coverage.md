@@ -134,7 +134,7 @@ form without a qualification claim.
 | SVE2.1 and optional BF16 and I8MM | Indexed dot products, BF16 widening and non-widening multiply and accumulate, and mixed-signedness integer dot products | The [table of regular forms](#regular-sve-forms) has the other SVE2.1 families |
 | SVE2.2 | Byte and halfword `COMPACT`, and zeroing bit and element reversal | Other SVE2.2 forms are newer than the reference of the full comparison |
 | SME | SMSTART/SMSTOP, streaming-length arithmetic, predicated matrix outer products and tile additions, ZA zeroing, moves, and memory transfers | F64F64 and I16I64 are separate execution features |
-| SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, and single-slice MOVAZ | Multi-vector matrix operations, quarter-tile products, and sparse forms remain open |
+| SME2 and SME2.1 | Predicated binary and halfword-widening integer outer products, selected FP16/BF16/FP8 outer products, single-slice MOVAZ, and the [multi-vector instructions](#multi-vector-sme2-instructions) | Quarter-tile products, sparse outer products, and the multi-vector forms of SME2.2 remain open |
 | SME2, SME2.1, and SME_LUTv2 lookup tables | `LUTI2` and `LUTI4` using ZT0, including consecutive and strided destinations, plus `LDR`, `STR`, `MOVT`, and `ZERO` for ZT0 | Execution depends on streaming, ZA, and debug state |
 | FEAT_LUT vector lookup tables | Advanced SIMD and SVE `LUTI2` and `LUTI4` using one or two vector table registers | SVE availability depends on the processor feature set and selected execution mode. The halfword `LUTI4` single-table form additionally needs a vector length of at least 256 bits |
 
@@ -610,7 +610,7 @@ vector products and the memory instructions of FEAT_LS64, FEAT_THE, and FEAT_GCS
 with their reserved registers.
 
 A comparison went through all 4,194,304 values of bits 31 to 10, with random
-values in the lowest ten bits. Outside SME Decode agrees with LLVM MC 19.1.7 on
+values in the lowest ten bits. Decode agrees with LLVM MC 19.1.7 on
 which words are instructions, and on their text. Outside SVE and SME it agrees with
 objdump 2.44 too.
 These differences remain, and Decode follows the Arm description in them:
@@ -642,6 +642,30 @@ shape, and two words that are not allocated. Two comparisons with all values of 
 31 to 10 found no SVE instruction of LLVM that Decode does not have, and no other
 text. The zeroing forms of SVE2.2 and the multi-vector AES forms that Decode also has
 are newer than that LLVM.
+
+## Multi-vector SME2 instructions
+
+[One module](../crates/hiewbie-core/src/instructions/arm/a64_sme_groups.rs) decodes the
+instructions on groups of two or four vectors and on slices of ZA:
+
+- The loads and stores with a predicate as counter, for consecutive and strided
+  registers, with a register or a multiple of the vector length.
+- `MOV`, `MOVAZ` and `ZERO` for several slices of a tile or of the array.
+- The operations on ZA with a vector, a group, two groups, or one element: `FMLA`,
+  `FMLAL`, `FMLALL`, `SMLAL`, `SMLALL`, the dot products, the vertical dot products,
+  `ADD`, `SUB` and their relatives.
+- The operations on groups alone: `SEL`, the clamps, `ZIP`, `UZP`, the minimum and
+  maximum operations, the rounding and narrowing shifts, `SQDMULH`, `FSCALE`,
+  `FAMAX`, `FAMIN`, the conversions, and `SUNPK` and `UUNPK`.
+
+A group with a fixed start shows its registers in ascending order. The first group of
+an operation with one more vector can start at each register and goes on at Z0.
+
+The [corpus](../tests/fixtures/aarch64-sme-groups.tsv) has 1,153 words of 110 mnemonics
+from LLVM MC 19.1.7, and its [generator](../scripts/generate_a64_sme_groups.py) works
+like the one for SVE. Three comparisons found the same instructions and the same text:
+all values of bits 31 to 10, 4,194,304 random words of the SME classes, and every word
+of the 80 rarely used values of bits 31 to 16 from `C004` to `C0DF`.
 
 ## Memory copy and set
 

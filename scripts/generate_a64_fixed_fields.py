@@ -176,7 +176,8 @@ def disassemble(llvm_mc, words):
         found = re.match(r"\t(.*?)\s*// encoding: \[(.*)\]", line)
         if found:
             word = int.from_bytes(bytes(int(byte, 16) for byte in found[2].split(",")), "little")
-            texts[word] = found[1].replace("\t", " ")
+            # LLVM writes two spaces in some operands of SME.
+            texts[word] = " ".join(found[1].split())
     return texts
 
 
