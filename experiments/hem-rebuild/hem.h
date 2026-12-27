@@ -6,7 +6,11 @@
 #include <stdlib.h>
 
 #define HEM_API
+#ifdef _WIN32
+#define HEM_EXPORT __declspec(dllexport)
+#else
 #define HEM_EXPORT __attribute__((visibility("default")))
+#endif
 #define HEM_SDK_VERSION_MAJOR 0
 #define HEM_SDK_VERSION_MINOR 52
 #define HEM_FLAG_HEX UINT32_C(2)

@@ -1,8 +1,7 @@
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::ffi::{c_int, c_void};
 use std::mem::{size_of, transmute};
-use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
-use std::ptr::{self, NonNull};
+use std::ptr;
 
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource};
@@ -10,60 +9,15 @@ use hiewbie_hem::abi::status;
 use hiewbie_hem::wire::{CHUNK, Reply, Request};
 use hiewbie_hem_editor::{Gateway, Served, read_document};
 
+use crate::loader::Library;
+
 pub const USAGE: &str = "Usage: hiewbie-hem-rebuild-probe --allow-native-execution LIBRARY\n\
                           The library executes in this process with the current user's OS rights.";
-
-#[cfg_attr(target_os = "linux", link(name = "dl"))]
-unsafe extern "C" {
-    fn dlopen(name: *const c_char, flags: c_int) -> *mut c_void;
-    fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
-    fn dlclose(handle: *mut c_void) -> c_int;
-    fn dlerror() -> *const c_char;
-}
 
 type Load = unsafe extern "C" fn(*mut Host) -> c_int;
 type Entry = unsafe extern "C" fn(*mut Invocation) -> c_int;
 type Unload = unsafe extern "C" fn() -> c_int;
 type Peer = unsafe extern "C" fn(*mut c_void) -> c_int;
-
-struct Library(NonNull<c_void>);
-
-impl Library {
-    fn open(path: &Path) -> Result<Self, String> {
-        let path = path.canonicalize().map_err(|error| error.to_string())?;
-        let path = CString::new(path.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
-        // The probe accepts an explicit native execution grant before this call.
-        // Resolve imports before registration so a missing dependency is reported.
-        let handle = unsafe { dlopen(path.as_ptr(), 2) };
-        NonNull::new(handle).map(Self).ok_or_else(loader_error)
-    }
-
-    fn load_entry(&self) -> Result<Load, String> {
-        // The independently defined source API exports Hem_Load with this
-        // signature. The library stays loaded through the last invocation.
-        let symbol = unsafe { dlsym(self.0.as_ptr(), c"Hem_Load".as_ptr()) };
-        NonNull::new(symbol)
-            .map(|symbol| unsafe { transmute::<*mut c_void, Load>(symbol.as_ptr()) })
-            .ok_or_else(loader_error)
-    }
-}
-
-impl Drop for Library {
-    fn drop(&mut self) {
-        // This is the live handle acquired by dlopen.
-        unsafe { dlclose(self.0.as_ptr()) };
-    }
-}
-
-fn loader_error() -> String {
-    // POSIX returns either a NUL-terminated diagnostic or a null pointer.
-    let detail = unsafe { dlerror() };
-    if detail.is_null() {
-        "the native loader returned no diagnostic".into()
-    } else {
-        unsafe { CStr::from_ptr(detail) }.to_string_lossy().into()
-    }
-}
 
 #[repr(C)]
 struct Invocation {
@@ -281,7 +235,10 @@ pub fn qualify(path: &Path) -> Result<(), String> {
     };
     // Drop the library before the context its unload code may still use.
     let library = Library::open(path)?;
-    let load = library.load_entry()?;
+    let symbol = library.symbol(c"Hem_Load")?;
+    // The pinned source exports Hem_Load with this signature. The library
+    // stays loaded through the last invocation and the unload callback.
+    let load = unsafe { transmute::<*mut c_void, Load>(symbol.as_ptr()) };
     // The host vtable and context stay at the same address through unloading.
     let loaded = unsafe { load(&mut host) };
     if loaded != status::OK || host.module.is_null() {

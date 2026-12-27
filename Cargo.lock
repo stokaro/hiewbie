@@ -1689,6 +1689,7 @@ dependencies = [
  "hiewbie-core",
  "hiewbie-hem",
  "hiewbie-hem-editor",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
