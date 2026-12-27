@@ -367,8 +367,9 @@ def universal_package(out):
         "Run hiewbie --help for usage. Developer ID signed and notarized.\n"
         "Apple does not support stapling a CLI; first-launch ticket lookup may require a network connection.\n"
         "Requires macOS 15 or later.\n"
-        "For a published release, compare the archive with SHA256SUMS at\n"
-        f'https://github.com/stokaro/hiewbie/releases/tag/v{source["version"]}\n'
+        "Compare the archive with SHA256SUMS of its release at\n"
+        "https://github.com/stokaro/hiewbie/releases\n"
+        f'Source commit: {source["commit"]}\n'
     )
     files = {
         str(path.relative_to(payload)): {"sha256": digest(path), "size": path.stat().st_size}

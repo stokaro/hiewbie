@@ -71,21 +71,30 @@ class Candidate:
             raise SystemExit("The remote release tag changed.")
 
 
+def workspace_version() -> str:
+    return tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+
+
 def read_candidate(path: Path, report_hash: str) -> Candidate:
-    """Bind the downloaded artifact to the successful gate in the preceding job."""
+    """Read the candidate of a stable version tag."""
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
-    tag = "v" + version
+    tag = "v" + workspace_version()
     if (os.environ["GITHUB_REPOSITORY"] != REPO or os.environ["GITHUB_EVENT_NAME"] != "push"
             or os.environ["GITHUB_REF"] != "refs/tags/" + tag or os.environ["GITHUB_SHA"] != commit
             or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag)):
         raise SystemExit("Expected a stable version tag on the checked-out hiewbie commit.")
+    return load_candidate(path, report_hash, commit, tag)
+
+
+def load_candidate(path: Path, report_hash: str, commit: str, tag: str) -> Candidate:
+    """Bind the downloaded artifact to the successful gate in the preceding job."""
+    version = workspace_version()
     report = (path / "verification.json").read_bytes()
     if hashlib.sha256(report).hexdigest() != report_hash:
         raise SystemExit("Verification report differs from the gate output.")
     record = json.loads(report)
     if record.get("commit") != commit or record.get("version") != version:
-        raise SystemExit("Candidate commit or version differs from the tag.")
+        raise SystemExit("Candidate commit or version differs from the checkout.")
     assets = path / "assets"
     sums = (assets / "SHA256SUMS").read_bytes()
     manifest = json.loads((ROOT / "build/targets.json").read_bytes())

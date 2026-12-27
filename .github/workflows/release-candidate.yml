@@ -35,6 +35,28 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
+  # The nightly build takes the verified candidate and publishes it on its own.
+  workflow_call:
+    secrets:
+      APPLE_CERTIFICATE_BASE64:
+        required: true
+      APPLE_CERTIFICATE_PASSWORD:
+        required: true
+      APPLE_TEAM_ID:
+        required: true
+      APPLE_SIGNING_IDENTITY:
+        required: true
+      APPLE_API_KEY:
+        required: true
+      APPLE_API_KEY_ID:
+        required: true
+      APPLE_API_ISSUER_ID:
+        required: true
+    outputs:
+      candidate_id:
+        value: ${{ jobs.assemble.outputs.candidate_id }}
+      verification_sha256:
+        value: ${{ jobs.assemble.outputs.verification_sha256 }}
 
 permissions:
   contents: read

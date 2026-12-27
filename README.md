@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/stokaro/hiewbie/releases/tag/v0.1.0"><img alt="Download hiewbie v0.1.0" src="https://img.shields.io/badge/release-v0.1.0-blue?style=plastic"></a>
+  <a href="https://github.com/stokaro/hiewbie/releases/tag/nightly"><img alt="Download the nightly build" src="https://img.shields.io/badge/try-nightly-orange?style=plastic"></a>
   <a href="https://github.com/stokaro/hiewbie/actions/workflows/rust.yml"><img alt="Rust CI" src="https://img.shields.io/github/actions/workflow/status/stokaro/hiewbie/rust.yml?branch=main&amp;label=CI&amp;logo=github&amp;style=plastic"></a>
   <a href="#required-release-platforms"><img alt="Build targets: macOS, Linux, Windows, FreeBSD" src="https://img.shields.io/badge/build%20targets-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20FreeBSD-blue?style=plastic"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=plastic"></a>
@@ -22,6 +23,25 @@ written in Rust and released under the [MIT License](LICENSE).
 Linux, FreeBSD or the browser. The [verified checksums](docs/evidence/main-candidate.md#archive-checksums)
 cover all eleven archives. For native use, keep the extracted editor and
 helper together.
+
+### Nightly build
+
+To try a change before the next release, take the
+[nightly build](https://github.com/stokaro/hiewbie/releases/tag/nightly). It is the newest
+commit of `main` that passed the checks of a release. The macOS archives are signed and
+notarized. The links stay the same, and the files behind them change every night that has a new checked commit.
+
+| System | Nightly build |
+| --- | --- |
+| macOS | [Apple silicon](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-apple-darwin.tar.gz) · [Intel](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-apple-darwin.tar.gz) · [Universal](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-universal-apple-darwin.tar.gz) |
+| Windows | [x64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-pc-windows-msvc.zip) · [ARM64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-pc-windows-msvc.zip) |
+| GNU/Linux | [x64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-unknown-linux-gnu.tar.gz) · [ARM64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-unknown-linux-gnu.tar.gz) · [RISC-V 64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-riscv64gc-unknown-linux-gnu.tar.gz) |
+| FreeBSD | [x64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-unknown-freebsd.tar.gz) · [ARM64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-unknown-freebsd.tar.gz) |
+| Browser | [Web ZIP](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-web.zip) |
+
+Compare a file with [`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/nightly/SHA256SUMS). The program still
+calls itself 0.1.0. `README.txt` in the archive names the commit; please add it to a
+[bug report](https://github.com/stokaro/hiewbie/issues).
 
 **[Open Hiewbie in your browser](https://online.hiewbie.com/).** Inspect a local
 file or try the built-in ELF example. File bytes stay on your device, and edits

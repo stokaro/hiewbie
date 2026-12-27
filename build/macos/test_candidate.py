@@ -295,7 +295,7 @@ class CandidateTests(unittest.TestCase):
         self.assertTrue(evidence["runtime"]["minimum_runtime_tested"])
         self.assertIn("terminal-cleanup", evidence["runtime"]["checks"])
 
-    def test_universal_readme_points_to_the_versioned_release_for_verification(self):
+    def test_universal_readme_points_to_the_releases_and_names_the_commit(self):
         # The same immutable archive is tested first and can be published later.
         archive = self.root / "hiewbie-1.2.3-universal-apple-darwin.tar.gz"
         (self.root / "payload").mkdir()
@@ -311,7 +311,8 @@ class CandidateTests(unittest.TestCase):
         files = candidate.archive_files(archive)
         readme = files["README.txt"][0]
         self.assertIn(b"Requires macOS 15 or later.", readme)
-        self.assertIn(b"https://github.com/stokaro/hiewbie/releases/tag/v1.2.3", readme)
+        self.assertIn(b"https://github.com/stokaro/hiewbie/releases\n", readme)
+        self.assertIn(b"Source commit: " + REVISION.encode(), readme)
         self.assertIn(b"SHA256SUMS", readme)
         self.assertNotIn(b"remains unqualified", readme)
         metadata = json.loads(files["package.json"][0])
