@@ -4944,6 +4944,27 @@ try {
     assert.deepEqual(await readFile(fillFixture), importInput);
     await runNamed("edit.discard", "{}");
     await poll("the closed block edit", async () => !(await text("#position")).includes("EDITMODE"));
+
+    // The button takes a seed of its own. The command with a seed has known bytes.
+    await runNamed("block.select-all", "{}");
+    await runMenuAction("Edit", "block.fill");
+    await clickFormButton("Random bytes");
+    await waitStatus("Random bytes staged");
+    await runNamed("edit.discard", "{}");
+    await poll("the closed first random fill", async () => !(await text("#position")).includes("EDITMODE"));
+    await runNamed("block.select-all", "{}");
+    await runNamed("block.fill-random", '{"seed":"1234567"}');
+    await waitStatus("Random bytes staged");
+    await rm(join(downloads, "block-fill-large.bin.patched"));
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const randomFill = await downloadBytes("block-fill-large.bin.patched", importInput.length);
+    assert.equal(randomFill.length, importInput.length);
+    assert.equal(randomFill.readBigUInt64LE(0), 6457827717110365317n);
+    assert.equal(randomFill.readBigUInt64LE(8), 3203168211198807973n);
+    await runNamed("edit.discard", "{}");
+    await poll("the closed random fill", async () => !(await text("#position")).includes("EDITMODE"));
     console.log("PASS: Chromium kept rejected fill paste and valid pasted bytes in the draft until submission, verified exact large raw and fill downloads, and released origin-private import staging after discard.");
 
     const original = Buffer.from([0xeb, 0x03, 0x90, 0x90, 0x90, 0xc3, 0x41, 0x42, 0, 0x80]);

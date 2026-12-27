@@ -11,6 +11,24 @@ use super::*;
 
 const MAX_IMPORT_BYTES: usize = 256 * 1024 * 1024;
 
+/// What an import does with the bytes of the document.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ImportMode {
+    Overwrite,
+    Insert,
+    /// Each byte of the document becomes its value XOR the byte of the source.
+    Xor,
+}
+
+impl From<BlockPlacement> for ImportMode {
+    fn from(placement: BlockPlacement) -> Self {
+        match placement {
+            BlockPlacement::Overwrite => Self::Overwrite,
+            BlockPlacement::Insert => Self::Insert,
+        }
+    }
+}
+
 /// The exact marked range and checked file identity retained on a file switch.
 #[derive(Debug)]
 pub struct PreviousBlockSource {
@@ -115,6 +133,8 @@ struct Staging {
     file: File,
     reservation: Reservation,
     buffer: Vec<u8>,
+    /// The bytes of the document, for XOR.
+    current: Vec<u8>,
 }
 
 /// A reviewed source range and the temporary file used while copying it.
@@ -126,6 +146,7 @@ pub struct BlockImport {
     destination: Option<(Handle, Fingerprint)>,
     range: FileRange,
     plan: BlockImportPlan,
+    xor: bool,
     copied: u64,
     started: bool,
     staging: Option<Staging>,
@@ -137,19 +158,19 @@ impl BlockImport {
         path: &Path,
         start: FileOffset,
         len: Option<u64>,
-        placement: BlockPlacement,
+        mode: impl Into<ImportMode>,
     ) -> Result<Self, SaveError> {
         if editor.is_read_only() {
             return Err(hiewbie_core::Error::ReadOnly.into());
         }
         let source = save_io("opening the import source", FileSource::open(path))?;
-        Self::prepare_source(editor, source, start, len, placement)
+        Self::prepare_source(editor, source, start, len, mode.into())
     }
 
     pub fn prepare_previous(
         editor: &Editor<FileSource>,
         previous: &PreviousBlockSource,
-        placement: BlockPlacement,
+        mode: impl Into<ImportMode>,
     ) -> Result<Self, SaveError> {
         if editor.is_read_only() {
             return Err(hiewbie_core::Error::ReadOnly.into());
@@ -163,7 +184,7 @@ impl BlockImport {
             source,
             previous.range.offset,
             Some(previous.range.len),
-            placement,
+            mode.into(),
         )
     }
 
@@ -172,8 +193,12 @@ impl BlockImport {
         source: FileSource,
         start: FileOffset,
         len: Option<u64>,
-        placement: BlockPlacement,
+        mode: ImportMode,
     ) -> Result<Self, SaveError> {
+        let placement = match mode {
+            ImportMode::Overwrite | ImportMode::Xor => BlockPlacement::Overwrite,
+            ImportMode::Insert => BlockPlacement::Insert,
+        };
         let destination = editor.document().source();
         save_io(
             "checking the destination before reviewing the import",
@@ -216,6 +241,7 @@ impl BlockImport {
             destination,
             range: FileRange { offset: start, len },
             plan,
+            xor: mode == ImportMode::Xor,
             copied: 0,
             started: false,
             staging: None,
@@ -252,10 +278,12 @@ impl BlockImport {
         )?;
         let reservation = budget.reserve(self.range.len)?;
         let file = save_io("creating a temporary import snapshot", tempfile::tempfile())?;
+        let buffer = vec![0; self.range.len.min(MAX_READ_BYTES as u64) as usize];
         self.staging = Some(Staging {
             file,
             reservation,
-            buffer: vec![0; self.range.len.min(MAX_READ_BYTES as u64) as usize],
+            current: if self.xor { buffer.clone() } else { Vec::new() },
+            buffer,
         });
         self.started = true;
         Ok(())
@@ -277,10 +305,10 @@ impl BlockImport {
         self.staging.is_some() && self.copied == self.range.len
     }
 
-    pub fn stage_step(&mut self, editor: &Editor<FileSource>) -> Result<(), SaveError> {
+    pub fn stage_step(&mut self, editor: &mut Editor<FileSource>) -> Result<(), SaveError> {
         let result = self
             .check_destination(editor)
-            .and_then(|()| self.copy_chunk());
+            .and_then(|()| self.copy_chunk(editor));
         if result.is_err() {
             self.staging = None;
         }
@@ -302,7 +330,7 @@ impl BlockImport {
         Ok(())
     }
 
-    fn copy_chunk(&mut self) -> Result<(), SaveError> {
+    fn copy_chunk(&mut self, editor: &mut Editor<FileSource>) -> Result<(), SaveError> {
         let staging = self
             .staging
             .as_mut()
@@ -324,6 +352,17 @@ impl BlockImport {
                 .into());
             }
             read += size;
+        }
+        if self.xor {
+            // The plan refuses a document that changes before the edit is staged.
+            let current = &mut staging.current[..count];
+            let offset = FileOffset::new(self.plan.offset().get() + self.copied);
+            if editor.document_mut().read_at(offset, current)? != count {
+                return Err(SaveError::Unsupported("The import destination changed"));
+            }
+            for (byte, current) in staging.buffer.iter_mut().zip(current) {
+                *byte ^= *current;
+            }
         }
         save_io(
             "writing the temporary import snapshot",

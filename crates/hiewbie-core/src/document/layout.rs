@@ -23,6 +23,12 @@ pub(super) enum Origin {
         phase: usize,
         source: Option<u64>,
     },
+    /// Bytes of [`random`](super::random) from `start` on.
+    Random {
+        seed: u64,
+        start: u64,
+        source: Option<u64>,
+    },
     Snapshot {
         snapshot: Arc<dyn EditSnapshot>,
         start: u64,
@@ -54,6 +60,15 @@ impl Origin {
                 phase: pattern_phase(*phase, by, bytes.len()),
                 source: source.map(|at| at + by),
             },
+            Self::Random {
+                seed,
+                start,
+                source,
+            } => Self::Random {
+                seed: *seed,
+                start: start + by,
+                source: source.map(|at| at + by),
+            },
             Self::Snapshot {
                 snapshot,
                 start,
@@ -70,6 +85,9 @@ impl Origin {
         match self {
             Self::Source(at)
             | Self::Snapshot {
+                source: Some(at), ..
+            }
+            | Self::Random {
                 source: Some(at), ..
             }
             | Self::Pattern {
@@ -113,6 +131,18 @@ impl Origin {
                     && pattern_phase(*left, len, a.len()) == *right
                     && first.map(|at| at + len) == *second
             }
+            (
+                Self::Random {
+                    seed: a,
+                    start: left,
+                    source: first,
+                },
+                Self::Random {
+                    seed: b,
+                    start: right,
+                    source: second,
+                },
+            ) => a == b && left + len == *right && first.map(|at| at + len) == *second,
             (
                 Self::Snapshot {
                     snapshot: a,
@@ -291,9 +321,9 @@ impl Layout {
             if copying {
                 match &mut origin {
                     Origin::Source(offset) => origin = Origin::CopiedSource(*offset),
-                    Origin::Pattern { source, .. } | Origin::Snapshot { source, .. } => {
-                        *source = None
-                    }
+                    Origin::Pattern { source, .. }
+                    | Origin::Random { source, .. }
+                    | Origin::Snapshot { source, .. } => *source = None,
                     _ => {}
                 }
             }

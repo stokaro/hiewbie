@@ -53,13 +53,13 @@ The labels remain visible in those measured states.
 | Search Files review | H08 | `F1` / `Ctrl+G` Help<br>`F8` Diag |
 | Search Files results | H08 | `F1` / `Ctrl+G` Help<br>`F8` Diag<br>`F9` Replac |
 | Review replacements | H08 | `F1` / `Ctrl+G` Help<br>`F4` File<br>`F9` Apply |
-| Read block | H13 | `F1` / `Ctrl+G` Help |
+| Read block | H13 | `F1` / `Ctrl+G` Help<br>`F8` Xor |
 | Insert byte count | H10 | Empty binding table |
 | Delete marked block confirmation | H12 | Empty binding table |
-| Write block | H13 | `F1` / `Ctrl+G` Help<br>`F9` Files |
+| Write block | H13 | `F1` / `Ctrl+G` Help<br>`F8` Xor<br>`F9` Files |
 | Print block | H13 | `F9` Files |
 | Fill block before input | H14 | Empty binding table |
-| Fill block with a pattern | H14 | `F1` / `Ctrl+G` Help<br>`F7` Asm |
+| Fill block with a pattern | H14 | `F1` / `Ctrl+G` Help<br>`F5` Random<br>`F7` Asm |
 | Truncate file confirmation | H05 | Empty binding table |
 | Integer edit chooser | H10 | `F1` / `Ctrl+G` Help |
 | Integer bits | H10 | `F1` / `Ctrl+G` Help<br>`F2` Not<br>`F3` Undo<br>`F9` Update |

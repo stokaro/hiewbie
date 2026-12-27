@@ -12242,6 +12242,8 @@ fn block_output_picker_preserves_the_draft_and_requires_explicit_export() {
 
     control(&mut ui, KeyCode::Char('g'));
     assert!(screen(&mut ui, 80, 25).contains("Choose an output file"));
+    // F8 Xor is the first command.
+    key(&mut ui, KeyCode::Down);
     assert_eq!(
         key(&mut ui, KeyCode::Char(' ')),
         UiAction::BrowseBlockOutput
@@ -14711,6 +14713,8 @@ mod window_key_tests;
 #[path = "native_encoding_tests.rs"]
 mod native_encoding_tests;
 
+#[path = "block_xor_tests.rs"]
+mod block_xor_tests;
 #[path = "patches_tests.rs"]
 mod patches_tests;
 

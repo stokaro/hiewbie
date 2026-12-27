@@ -4692,7 +4692,7 @@ def block_workflow(binary: Path, directory: Path, *, record: bool) -> list[list]
         direct = session.wait_until(lambda lines, caret: "picked.bin" in lines[caret[0]][:caret[1]],
                                     "File selection did not restore the output form with the selected path")
         session.send(CTRL_G, "Open Write block Help", expect_output=b"Choose an output file")
-        session.send(b" ", "Open the same picker through Help", expect_output=b">UP---DIR<")
+        session.send(DOWN + b" ", "Open the same picker through Help", expect_output=b">UP---DIR<")
         session.send(b"\r", "Choose the highlighted output file through Help")
         session.wait_until(lambda *shown: shown == direct, "F9 and Help returned different output drafts")
         if not any("Write block" in line for line in direct[0]):
@@ -5633,7 +5633,7 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
 
         session.send(alt_f2, "Open FilBlk again", expect_output=b"Hex:")
         session.send(F1, "Open Fill Help", expect_output=b"[Fill block]")
-        session.send(b" ", "Run the assembler from Help", expect_output=b"CodeSize: 16")
+        session.send(DOWN + b" ", "Run the assembler from Help", expect_output=b"CodeSize: 16")
         session.send(b"\x1b[200~NP\x1b[201~", "Paste the nested assembly draft")
         session.send(LEFT + b"\x1b[2~O\r", "Insert the missing letter and append one NOP")
         session.send(b"stcZZ" + LEFT * 2, "Place the caret inside a new assembly draft")
@@ -6201,6 +6201,44 @@ def block_import(binary: Path, directory: Path) -> None:
         session.send(ESC, "Exit", expect_exit=True)
         session.finish()
         session.expect_file(b"aXYXYd")
+
+
+def block_xor(binary: Path, directory: Path) -> None:
+    """Get and Put with XOR, each with a second pass that restores the bytes."""
+    directory.mkdir()
+    current = directory / "current.bin"
+    other = directory / "other.bin"
+    original, key = b"abcdefgh", bytes(range(0x10, 0x16))
+    current.write_bytes(original)
+    other.write_bytes(key)
+    # Bytes 1 to 3 of the key go to the cursor at 2.
+    combined = bytearray(original)
+    for index in range(3):
+        combined[2 + index] ^= key[1 + index]
+    # The marked bytes 0 to 2 go to offset 3 of the other file.
+    written = bytearray(key)
+    for index in range(3):
+        written[3 + index] ^= combined[index]
+    with PtySession(binary, current, "XOR in GetBlk and PutBlk") as session:
+        session.send(F4 + F2, "Select Hex")
+        session.send(b"*" + RIGHT * 2 + b"*", "Mark offsets 0 to 2")
+        session.send(b"\x1b[1;5Q", "Open GetBlk", expect_output=b"Read block")
+        session.send(F8, "Switch GetBlk to XOR", expect_output=b"XOR")
+        session.send(b"other.bin\r1\r3\r", "Review three bytes of the other file", expect_output=b"00000003")
+        session.send(b"\r", "Stage the XOR", expect_output=b"3 imported bytes")
+        session.expect_file(original)
+        session.send(F9, "Save the combined bytes", commit_path=current)
+        session.expect_file(bytes(combined))
+        for expected, label in ((written, "Combine"), (key, "Restore")):
+            session.send(F2, "Open PutBlk", expect_output=b"Write block")
+            session.send(F8, "Switch PutBlk to XOR", expect_output=b"XOR with the bytes")
+            session.send(b"other.bin\r3\r", f"{label} the bytes of the other file", expect_output=b"XOR into the existing file")
+            session.send(b"y", "Confirm the change of the file", expect_output=b"3 block bytes")
+            if other.read_bytes() != bytes(expected):
+                session.fail(f"{label}: the other file has {other.read_bytes().hex()}")
+        session.send(ESC, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(combined))
 
 
 def previous_block_and_print(binary: Path, directory: Path) -> None:
@@ -14003,6 +14041,7 @@ def main() -> int:
             print("PASS: Decode copy and move, nested Help, cancellation and no-op at two sizes")
             cancel_large_block_edits(binary, root / "block-edit-cancel")
             block_import(binary, root / "block-import")
+            block_xor(binary, root / "block-xor")
             previous_block_and_print(binary, root / "previous-block-and-print")
             print("PASS: block import review, insert and overwrite, undo/redo, cancellation, and exact saves")
             block_events = block_workflow(binary, root / "block", record=options.record_block is not None)

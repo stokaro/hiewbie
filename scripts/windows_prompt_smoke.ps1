@@ -1495,7 +1495,8 @@ try {
 
         Send-Key G 7 $control
         Expect-Screen 'Choose an output file'
-        Send-Key Spacebar 32
+        # F8 Xor is the first command.
+        Send-Key DownArrow; Send-Key Spacebar 32
         Expect-Screen '>UP---DIR<'
         Send-Key Enter 13
         Expect-Screen 'Write block' '>UP---DIR<'

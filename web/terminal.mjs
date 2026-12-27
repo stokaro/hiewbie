@@ -384,7 +384,7 @@ function send(action, args = {}) {
         return startHexEdit(activeSession, { kind: "command", command: { action } });
     }
     if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "patch_take_back", "text_patch_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
-        || action === "named" && args.id === "block.fill") {
+        || action === "named" && ["block.fill", "block.fill-random"].includes(args.id)) {
         invalidateDownload();
         activeSession.pendingDownload = null;
     }
@@ -5640,10 +5640,26 @@ function showBlockFill() {
     note.setAttribute("role", "alert");
     const apply = button("Fill block", null, "submit");
     bindDataOnlyPaste(pattern.field, note, { validate: (pasted) => /^[0-9a-f\s]+$/i.test(pasted) });
-    openPanel("Fill block", [range, pattern.wrapper, note, apply, button("Cancel", closePanel)]);
+    const random = button("Random bytes", () => {
+        const seed = crypto.getRandomValues(new BigUint64Array(1))[0].toString();
+        return fill({ id: "block.fill-random", arguments: { seed } });
+    });
+    openPanel("Fill block", [range, pattern.wrapper, note, apply, random, button("Cancel", closePanel)]);
+    const fill = async (command) => {
+        if (apply.disabled) return;
+        apply.disabled = random.disabled = true;
+        invalidateDownload();
+        const next = await send("named", command);
+        if (!dialogForm.contains(apply)) return;
+        if (next && !next.request_failed) closePanel();
+        else {
+            note.textContent = next?.status ?? "The fill request was interrupted.";
+            note.hidden = false;
+            apply.disabled = random.disabled = false;
+        }
+    };
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
-        if (apply.disabled) return;
         const text = pattern.field.value.replaceAll(/\s/g, "");
         if (!/^(?:[0-9a-f]{2}){1,20}$/i.test(text)) {
             note.textContent = "Enter 1 to 20 complete hexadecimal bytes.";
@@ -5651,16 +5667,7 @@ function showBlockFill() {
             return;
         }
         const bytes = text.match(/../g).map((byte) => Number.parseInt(byte, 16));
-        apply.disabled = true;
-        invalidateDownload();
-        const next = await send("named", { id: "block.fill", arguments: { pattern: bytes } });
-        if (!dialogForm.contains(apply)) return;
-        if (next && !next.request_failed) closePanel();
-        else {
-            note.textContent = next?.status ?? "The fill request was interrupted.";
-            note.hidden = false;
-            apply.disabled = false;
-        }
+        await fill({ id: "block.fill", arguments: { pattern: bytes } });
     };
 }
 

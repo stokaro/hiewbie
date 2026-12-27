@@ -1680,6 +1680,33 @@ check it.
 **In Help**, Code: A printed block has the whole address and all characters. HIEW cuts
 the address of a 64-bit program. *Why:* The text has everything that the screen shows.
 
+### BLK-03
+
+**Pending**, for [#192](https://github.com/stokaro/hiewbie/issues/192). A later HIEW has XOR in Get and
+Put of a block. The [announcement](https://eugenys.blogspot.com/2023/11/880.html) gives no details,
+and HIEW 8.63 has nothing like it, so the rules are those of hiewbie. Press Ctrl+F2 with a completed block, or F2.
+Both windows have the new key F8 with the label `Xor`:
+
+| Window | Before | After F8 |
+| --- | --- | --- |
+| Read block, first row | `At file offset 00000010   Overwrite` | `At file offset 00000010   XOR` |
+| Write block, row of the offset | `('*' = append)` | `XOR with the bytes of the file` |
+
+In Write block the table chooser does not come then, and the question about the existing file says
+`XOR into the existing file`. The key, its label and the texts wait for approval.
+The regressions are
+[`f8_makes_get_combine_the_bytes_and_insertion_ends_it`](../crates/hiewbie/src/terminal/block_xor_tests.rs)
+and
+[`f8_makes_put_combine_the_bytes_of_the_file_without_a_table`](../crates/hiewbie/src/terminal/block_xor_tests.rs).
+
+### BLK-04
+
+**Pending**, for [#192](https://github.com/stokaro/hiewbie/issues/192). HIEW 8.71 added
+[random bytes](https://eugenys.blogspot.com/2020/12/871.html) for a block, and the announcement names no key. HIEW 8.63 has
+none. The window of Alt+F2 has the new key F5 with the label `Random`. It fills the block at once and closes the
+window, because Ctrl+Z takes the bytes back. The key and the label wait for approval. The regression is
+[`f5_fills_the_block_with_random_bytes_that_undo_takes_back`](../crates/hiewbie/src/terminal/block_xor_tests.rs).
+
 ### FK-60
 
 **Approved by the owner on 2026-12-27** for [#652](https://github.com/stokaro/hiewbie/issues/652). HIEW 8.74

@@ -2453,6 +2453,12 @@
       "Ctrl+G"
      ],
      "label": "Help"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Xor"
     }
    ]
   },
@@ -2466,6 +2472,12 @@
       "Ctrl+G"
      ],
      "label": "Help"
+    },
+    {
+     "keys": [
+      "F8"
+     ],
+     "label": "Xor"
     },
     {
      "keys": [
@@ -2497,6 +2509,12 @@
       "Ctrl+G"
      ],
      "label": "Help"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Random"
     },
     {
      "keys": [

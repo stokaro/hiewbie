@@ -1,5 +1,6 @@
 use hiewbie_core::assembly::MAX_SOURCE_BYTES;
 use hiewbie_core::codepage::{cp437, pc_glyph};
+use hiewbie_core::formats::BinaryFormat;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{BlockPattern, ByteSource, MAX_BLOCK_PATTERN_BYTES, ViewMode};
 use ratatui::Frame;
@@ -24,14 +25,17 @@ const PATTERN_PASTE_LIMIT: usize = MAX_BLOCK_PATTERN_BYTES * 3;
 #[derive(Clone, Copy)]
 enum PatternCommand {
     Help,
+    Random,
     Assembly,
 }
 
 const HELP_BINDING: [Binding<PatternCommand>; 1] = [Binding::help_key(PatternCommand::Help)];
 
-fn pattern_bindings(xor: bool, can_assemble: bool) -> [Binding<PatternCommand>; 2] {
+fn pattern_bindings(xor: bool, can_assemble: bool) -> [Binding<PatternCommand>; 3] {
     [
         HELP_BINDING[0],
+        Binding::new(5, "Random", PatternCommand::Random)
+            .documented("Fill the block with random bytes"),
         Binding::new(7, "Asm", PatternCommand::Assembly)
             .documented(if xor {
                 "Append an assembled instruction to the XOR pattern"
@@ -44,10 +48,16 @@ fn pattern_bindings(xor: bool, can_assemble: bool) -> [Binding<PatternCommand>; 
 
 /// HIEW 8.63 leaves F1 blank in the XOR string window. Ctrl-G still opens Help.
 fn visible_pattern_bindings(
-    pattern: &[Binding<PatternCommand>; 2],
+    pattern: &[Binding<PatternCommand>; 3],
     xor: bool,
 ) -> &[Binding<PatternCommand>] {
-    if xor { &pattern[1..] } else { pattern }
+    if xor { &pattern[2..] } else { pattern }
+}
+
+/// A seed for one fill, from the random keys that the system gives a hash map.
+fn random_seed() -> u64 {
+    use std::hash::{BuildHasher, RandomState};
+    RandomState::new().hash_one(std::time::Instant::now())
 }
 
 pub(super) struct BytePatternInput {
@@ -405,6 +415,13 @@ impl<S: ByteSource> Ui<S> {
                     };
                     input.help = Some(Help::new(topic).with_bindings(bindings));
                 }
+                Ok(PatternCommand::Random) => {
+                    let seed = random_seed();
+                    match self.dispatch_checked(Command::FillBlockRandom { seed }) {
+                        Ok(action) => return action,
+                        Err(error) => self.notice(error.to_string()),
+                    }
+                }
                 Ok(PatternCommand::Assembly) => {
                     input.replace_on_input = false;
                     input.assembly = mode.map(|mode| PatternAssembly {
@@ -485,8 +502,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn publish_fill(&mut self) {
-        let starting_format =
-            (!self.editor.is_editing()).then(|| self.editor.executable().map(|image| image.format));
+        let starting_format = self.starting_format();
         let result = self.editor.publish_block_fill();
         let pattern = self.pending_fill_pattern.take();
         if result.is_ok()
@@ -496,21 +512,32 @@ impl<S: ByteSource> Ui<S> {
         }
         match result {
             Ok(true) => {
-                if let Some(format) = starting_format {
-                    self.edit_format = format;
-                }
-                self.file_access = FileAccess::Write;
-                self.clear_hex_entry();
-                self.entry_column = EntryColumn::Hex;
-                if self.editor.mode() == ViewMode::Code {
-                    self.top = self.editor.cursor().get();
-                }
+                self.show_fill(starting_format);
                 self.notice("Block fill staged | F9 saves | Esc discards");
             }
             Ok(false) => {
                 self.notice("Selected bytes already match the pattern");
             }
             Err(error) => self.notice(error.to_string()),
+        }
+    }
+
+    /// The format of the image for the edit that starts now. `None` while an edit
+    /// goes on.
+    pub(super) fn starting_format(&self) -> Option<Option<BinaryFormat>> {
+        (!self.editor.is_editing()).then(|| self.editor.executable().map(|image| image.format))
+    }
+
+    /// Show the edit mode after a fill changed the block.
+    pub(super) fn show_fill(&mut self, starting_format: Option<Option<BinaryFormat>>) {
+        if let Some(format) = starting_format {
+            self.edit_format = format;
+        }
+        self.file_access = FileAccess::Write;
+        self.clear_hex_entry();
+        self.entry_column = EntryColumn::Hex;
+        if self.editor.mode() == ViewMode::Code {
+            self.top = self.editor.cursor().get();
         }
     }
 }

@@ -51,6 +51,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `block.copy` | — | block-transfer |
 | `block.delete` | Shift+F2 | structural |
 | `block.fill` | — | editor |
+| `block.fill-random` | — | editor |
 | `block.goto-boundary` | — | editor |
 | `block.move` | — | block-transfer |
 | `block.resize` | — | editor |

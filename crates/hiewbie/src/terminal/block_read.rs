@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
-use hiewbie_core::{BlockPlacement, ByteSource, FileOffset, formats::FileRange, parse_goto};
+use hiewbie::file::ImportMode;
+use hiewbie_core::{ByteSource, FileOffset, formats::FileRange, parse_goto};
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
@@ -8,7 +9,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
-use super::modal_keys::{self, Binding, HELP_KEYS};
+use super::modal_keys::{self, Binding};
 use super::render::{PANEL, dialog_surface, row};
 use super::{
     Dialog, Help, HelpTopic, Ui, UiAction, escaped_native_name, escaped_text, is_control_char,
@@ -18,7 +19,7 @@ use crate::settings::cursor::CaretMode;
 #[derive(Debug, Eq, PartialEq)]
 pub(super) struct ImportRequest {
     pub source: ImportSource,
-    pub placement: BlockPlacement,
+    pub mode: ImportMode,
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -31,15 +32,26 @@ pub(super) enum ImportSource {
     Previous,
 }
 
-const PREVIOUS_BLOCK: Binding<()> =
-    Binding::new(2, "PrevBlk", ()).documented("Review the marked block from the previous file");
+#[derive(Clone, Copy)]
+pub(super) enum ReadCommand {
+    Help,
+    Previous,
+    Xor,
+}
+
+const READ_HELP: Binding<ReadCommand> = Binding::help_key(ReadCommand::Help);
+const PREVIOUS_BLOCK: Binding<ReadCommand> = Binding::new(2, "PrevBlk", ReadCommand::Previous)
+    .documented("Review the marked block from the previous file");
 const NO_PREVIOUS_BLOCK: &str = "No completed mark from the previous file";
-const PREVIOUS_BLOCK_KEYS: &[Binding<()>] = &[Binding::help_key(()), PREVIOUS_BLOCK];
+const XOR: Binding<ReadCommand> = Binding::new(8, "Xor", ReadCommand::Xor)
+    .documented("Switch XOR of the source with the bytes at the cursor");
+const READ_KEYS: &[Binding<ReadCommand>] = &[READ_HELP, XOR];
+const PREVIOUS_BLOCK_KEYS: &[Binding<ReadCommand>] = &[READ_HELP, PREVIOUS_BLOCK, XOR];
 
 pub(super) struct BlockRead {
     fields: [TextField; 3],
     focus: usize,
-    placement: BlockPlacement,
+    mode: ImportMode,
     destination: FileOffset,
     reviewed: Option<(FileRange, u64)>,
     previous_label: Option<(String, String)>,
@@ -53,10 +65,10 @@ impl BlockRead {
         Self {
             fields: [TextField::path(), TextField::number(), TextField::number()],
             focus: 0,
-            placement: if insert {
-                BlockPlacement::Insert
+            mode: if insert {
+                ImportMode::Insert
             } else {
-                BlockPlacement::Overwrite
+                ImportMode::Overwrite
             },
             destination,
             reviewed: None,
@@ -88,17 +100,19 @@ impl BlockRead {
                 start: number(&offset.text())?.map_or(FileOffset::new(0), FileOffset::new),
                 len: number(&len.text())?,
             },
-            placement: self.placement,
+            mode: self.mode,
         })
     }
 
-    pub(super) fn functions(&self) -> &'static [Binding<()>] {
+    pub(super) fn functions(&self) -> &'static [Binding<ReadCommand>] {
         if self.help.is_some() || self.fields[self.focus].browsing_history() {
             &[]
-        } else if self.previous_label.is_some() && !self.reviewing() {
+        } else if self.reviewing() {
+            &[READ_HELP]
+        } else if self.previous_label.is_some() {
             PREVIOUS_BLOCK_KEYS
         } else {
-            HELP_KEYS
+            READ_KEYS
         }
     }
 
@@ -136,15 +150,12 @@ impl BlockRead {
             Line::from(" Read block ").centered(),
             PANEL,
         );
-        let placement = if self.placement == BlockPlacement::Insert {
-            "Insert"
-        } else {
-            "Overwrite"
+        let mode = match self.mode {
+            ImportMode::Overwrite => "Overwrite",
+            ImportMode::Insert => "Insert",
+            ImportMode::Xor => "XOR",
         };
-        let destination = format!(
-            "  At file offset {:08X}   {placement}",
-            self.destination.get()
-        );
+        let destination = format!("  At file offset {:08X}   {mode}", self.destination.get());
         let summary = match self.reviewed {
             Some((range, file_size)) => format!(
                 "  Source: {:08X} + {:08X}  |  File size: {file_size:08X}",
@@ -222,13 +233,15 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::BlockRead(form));
             return UiAction::Continue;
         }
-        let previous =
-            [PREVIOUS_BLOCK.disabled_if(form.previous_label.is_none(), NO_PREVIOUS_BLOCK)];
-        if modal_keys::action(HELP_KEYS, key).is_some() {
+        let commands = [
+            PREVIOUS_BLOCK.disabled_if(form.previous_label.is_none(), NO_PREVIOUS_BLOCK),
+            XOR,
+        ];
+        if modal_keys::action(&[READ_HELP], key).is_some() {
             form.help = Some(if form.reviewing() {
                 Help::new(HelpTopic::BlockReadReview)
             } else {
-                Help::new(HelpTopic::BlockRead).with_bindings(&previous)
+                Help::new(HelpTopic::BlockRead).with_bindings(&commands)
             });
             self.dialog = Some(Dialog::BlockRead(form));
             return UiAction::Continue;
@@ -245,19 +258,25 @@ impl<S: ByteSource> Ui<S> {
         } else {
             form.error = None;
             match (key.code, key.modifiers) {
-                _ if let Some(action) = modal_keys::action(&previous, key) => {
-                    if let Err(reason) = action {
-                        form.error = Some(reason.into());
-                    } else {
+                _ if let Some(command) = modal_keys::action(&commands, key) => match command {
+                    Ok(ReadCommand::Previous) => {
                         form.using_previous = true;
-                        let placement = form.placement;
+                        let mode = form.mode;
                         self.dialog = Some(Dialog::BlockRead(form));
                         return UiAction::ReviewBlockImport(ImportRequest {
                             source: ImportSource::Previous,
-                            placement,
+                            mode,
                         });
                     }
-                }
+                    Ok(ReadCommand::Xor) => {
+                        form.mode = match form.mode {
+                            ImportMode::Xor => ImportMode::Overwrite,
+                            _ => ImportMode::Xor,
+                        };
+                    }
+                    Ok(ReadCommand::Help) => {}
+                    Err(reason) => form.error = Some(reason.into()),
+                },
                 (KeyCode::Enter, KeyModifiers::NONE) if form.focus == 2 => match form.request() {
                     Ok(request) => {
                         self.dialog = Some(Dialog::BlockRead(form));
@@ -273,9 +292,10 @@ impl<S: ByteSource> Ui<S> {
                 }
                 (KeyCode::Insert, KeyModifiers::NONE)
                 | (KeyCode::Char('b' | 'B'), KeyModifiers::CONTROL) => {
-                    form.placement = match form.placement {
-                        BlockPlacement::Overwrite => BlockPlacement::Insert,
-                        BlockPlacement::Insert => BlockPlacement::Overwrite,
+                    // XOR needs the bytes that are there, so insertion ends it.
+                    form.mode = match form.mode {
+                        ImportMode::Overwrite | ImportMode::Xor => ImportMode::Insert,
+                        ImportMode::Insert => ImportMode::Overwrite,
                     };
                 }
                 _ => {

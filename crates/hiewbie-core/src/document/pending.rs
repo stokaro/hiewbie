@@ -18,6 +18,7 @@ pub(super) use restore::Input;
 const MAGIC: &[u8; 8] = b"HBPEND01";
 const NONE: u64 = u64::MAX;
 const HEX_APPEND: u8 = 5;
+const RANDOM: u8 = 6;
 
 // A byte, a word, or the alignment zero followed by a word. Other literals
 // remain snapshots and are never retractable with F3 or Backspace.
@@ -149,6 +150,16 @@ fn write_origin(out: &mut impl Write, origin: &Origin, len: u64) -> io::Result<(
                 next += count as u64;
             }
             Ok(())
+        }
+        Origin::Random {
+            seed,
+            start,
+            source,
+        } => {
+            out.write_all(&[RANDOM])?;
+            out.write_all(&seed.to_le_bytes())?;
+            out.write_all(&start.to_le_bytes())?;
+            out.write_all(&source.unwrap_or(NONE).to_le_bytes())
         }
         Origin::Pattern {
             bytes,

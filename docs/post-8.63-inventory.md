@@ -164,6 +164,20 @@ long addresses, resize, empty and one-byte files, both file ends, Unicode words
 and both sets of keys. `unicode_mouse_position_follows_fixed_and_aligned_rows`
 keeps the Unicode mouse correction of 8.89 as a named case.
 
+## Random bytes and XOR in blocks
+
+[#192](https://github.com/stokaro/hiewbie/issues/192) covers two later releases. No later HIEW
+build was run, and the keys are those of hiewbie.
+
+| Public source | What the source says | Implemented scope |
+| --- | --- | --- |
+| [8.71](https://eugenys.blogspot.com/2020/12/871.html) | A block can be filled with random bytes. | [F5 in the fill window](commands.md#blocks) and the command `block.fill-random`, natively and in the browser. A seed gives the bytes, so Undo, Redo, a recovered draft and a macro repeat them. |
+| [8.80](https://eugenys.blogspot.com/2023/11/880.html) | XOR for Get and Put of a block, without details. | F8 in Read block and Write block of the native editor. Get changes the pending edit and Put the output file. Neither changes a length, pads or repeats the shorter side, or uses a table. |
+
+The tests take the expected bytes from the inputs and not from the editor. They cover both directions,
+a second pass that restores the bytes, ranges that end at and past the end of the file,
+an output that does not exist, and a document that changes while the import is prepared.
+
 ## Mixed INI files and display settings
 
 [#655](https://github.com/stokaro/hiewbie/issues/655) and

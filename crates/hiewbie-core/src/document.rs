@@ -7,6 +7,7 @@ pub(crate) use originals::OlderValue;
 pub use originals::{MAX_ORIGINAL_BYTES, MAX_ORIGINAL_RANGES, SavedEdits, SavedOriginals};
 mod overlay;
 mod pending;
+mod random;
 pub use pending::MAX_PENDING_DELTA_BYTES;
 mod salvage;
 pub use salvage::SpillReview;
@@ -870,6 +871,27 @@ impl<S: ByteSource> Document<S> {
         self.commit_splice(at, range.len, range.len, after, pattern.bytes().len())
     }
 
+    /// Replace a range by the random bytes of a seed as one edit.
+    pub(crate) fn stage_random(
+        &mut self,
+        range: crate::formats::FileRange,
+        seed: u64,
+    ) -> Result<(), Error> {
+        self.check_range(range.offset, range.len)?;
+        if range.len == 0 {
+            return Ok(());
+        }
+        let at = range.offset.get();
+        let after = self
+            .layout
+            .with_replacement(at, at + range.len, |start, source| Origin::Random {
+                seed,
+                start,
+                source,
+            })?;
+        self.commit_splice(at, range.len, range.len, after, 0)
+    }
+
     pub(crate) fn stage_snapshot(
         &mut self,
         offset: FileOffset,
@@ -1347,6 +1369,9 @@ impl<S: ByteSource> Document<S> {
                 Origin::Literal { bytes, start, .. } => {
                     let at = start + relative as usize;
                     target.copy_from_slice(&bytes[at..at + count]);
+                }
+                Origin::Random { seed, start, .. } => {
+                    random::fill(*seed, start + relative, target);
                 }
                 Origin::Snapshot {
                     snapshot, start, ..

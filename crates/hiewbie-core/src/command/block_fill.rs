@@ -59,7 +59,8 @@ impl<S: ByteSource> Editor<S> {
         .ok_or(Error::Block("The instruction has no encoding"))
     }
 
-    pub(super) fn start_block_fill(&mut self, pattern: BlockPattern) -> Result<(), Error> {
+    /// The completed block, if a fill can start now.
+    fn fillable_block(&self) -> Result<FileRange, Error> {
         if self.read_only {
             return Err(Error::ReadOnly);
         }
@@ -71,15 +72,29 @@ impl<S: ByteSource> Editor<S> {
         if self.block_fill.is_some() {
             return Err(Error::Block("A fill is already in progress"));
         }
+        Ok(block.range)
+    }
+
+    /// The document keeps the seed and not the bytes, so this is one step for a
+    /// block of any size.
+    pub(super) fn fill_block_random(&mut self, seed: u64) -> Result<(), Error> {
+        let range = self.fillable_block()?;
+        self.document.stage_random(range, seed)?;
+        self.edit_session = Some(Arc::new(()));
+        Ok(())
+    }
+
+    pub(super) fn start_block_fill(&mut self, pattern: BlockPattern) -> Result<(), Error> {
+        let range = self.fillable_block()?;
         self.block_fill = Some(BlockFill {
-            range: block.range,
+            range,
             revision: self.document.revision()?,
             mode: self.mode,
             interpretation: self.analysis.interpretation,
             pattern,
             checked: 0,
             changed: false,
-            buffer: vec![0; block.range.len.min(MAX_READ_BYTES as u64) as usize],
+            buffer: vec![0; range.len.min(MAX_READ_BYTES as u64) as usize],
         });
         Ok(())
     }

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::{
     ByteSource, Document, EditSnapshot, Error, FileOffset, HEX_APPEND, Layout, MAGIC,
-    MAX_PENDING_DELTA_BYTES, MAX_READ_BYTES, NONE, Origin, Slot, is_hex_cell,
+    MAX_PENDING_DELTA_BYTES, MAX_READ_BYTES, NONE, Origin, RANDOM, Slot, is_hex_cell,
 };
 use crate::{
     MAX_BLOCK_PATTERN_BYTES, MAX_EDIT_BYTES,
@@ -131,6 +131,16 @@ impl Input {
                         source: self.source(len, source_len)?,
                         bytes: Arc::from(self.bytes(width)?),
                         phase,
+                    }
+                }
+                RANDOM => {
+                    let seed = self.number()?;
+                    let start = self.number()?;
+                    start.checked_add(len).ok_or_else(invalid)?;
+                    Origin::Random {
+                        seed,
+                        start,
+                        source: self.source(len, source_len)?,
                     }
                 }
                 HEX_APPEND if len <= 3 => {
