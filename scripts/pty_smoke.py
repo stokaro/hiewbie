@@ -3276,10 +3276,10 @@ def multi_file_search(binary: Path, directory: Path) -> None:
     from terminal_screen import TerminalScreen
 
     def expect_frame(session: PtySession, marker: str) -> None:
-        screen = TerminalScreen(WIDTH, HEIGHT)
-        screen.feed(session.output)
-        if not any(marker in line for line in screen.lines()):
-            session.fail(f"missing {marker!r} in the rendered search panel")
+        session.wait_until(
+            lambda rows, _: any(marker in row for row in rows),
+            f"missing {marker!r} in the rendered search panel",
+        )
 
     first, _ = fixture(directory)
     second = directory / "second.bin"
@@ -12475,9 +12475,10 @@ def claiming_plugins(binary: Path, directory: Path) -> None:
     ):
         with PtySession(binary, cartridge, f"a cartridge in {options[1]} mode", editor_options=options,
                         editor_environment=environment) as session:
-            for text in first:
-                if text not in session.output:
-                    session.fail(f"the first screen has no {text!r}")
+            # A slow host can pause inside the first frame, so wait for it.
+            session.wait_for_markers(
+                0, list(first), lambda missing: f"the first screen has no {missing!r}"
+            )
             session.send(ESC, "Exit", expect_exit=True)
             session.finish(check_shell=True)
             session.expect_file(bytes(nes_fixture()))
