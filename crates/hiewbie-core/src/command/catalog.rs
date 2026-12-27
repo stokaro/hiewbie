@@ -849,6 +849,9 @@ command_catalog! {
     Command::FillBlock(pattern) => "block.fill", "Fill selected block", ["pattern", "zero", "wipe"],
         "Check and stage a repeated pattern over the completed block", Editor,
         [pattern: BlockPattern => pattern] => Command::FillBlock(pattern);
+    Command::FillBlockRandom { seed } => "block.fill-random", "Fill block with random bytes", ["noise", "randomize"],
+        "Stage the random bytes of a seed over the completed block. The same seed gives the same bytes", Editor,
+        [seed: u64 => seed] => Command::FillBlockRandom { seed };
     Command::ExportBlock => "block.export", "Export selected block", ["save selection", "write block", "dump", "extract bytes"],
         "Request platform export of the fixed file range", Frontend,
         [] => Command::ExportBlock;

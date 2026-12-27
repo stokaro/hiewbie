@@ -57,6 +57,8 @@ pub(super) struct BlockWrite {
     oem_page: Option<EncodingId>,
     selected: usize,
     first: usize,
+    /// Combine the block with the bytes of the existing file.
+    xor: bool,
     pub(super) pointer: ListPointer,
     table_accepted: bool,
     confirming: bool,
@@ -72,13 +74,18 @@ pub(super) struct BlockWrite {
 pub(super) enum OutputCommand {
     Help,
     Browse,
+    Xor,
 }
 
 const OUTPUT_HELP: Binding<OutputCommand> = Binding::help_key(OutputCommand::Help);
 const UNICODE_OEM_LABEL: &str = "Unicode OEM/Even";
 const OUTPUT_FILES: Binding<OutputCommand> =
     Binding::new(9, "Files", OutputCommand::Browse).documented("Choose an output file");
-const OUTPUT_KEYS: &[Binding<OutputCommand>] = &[OUTPUT_HELP, OUTPUT_FILES];
+const OUTPUT_XOR: Binding<OutputCommand> = Binding::new(8, "Xor", OutputCommand::Xor)
+    .documented("Switch XOR of the block with the bytes of the file");
+const OUTPUT_KEYS: &[Binding<OutputCommand>] = &[OUTPUT_HELP, OUTPUT_XOR, OUTPUT_FILES];
+/// The keys of the offset, where no file can be chosen.
+const OFFSET_KEYS: &[Binding<OutputCommand>] = &[OUTPUT_HELP, OUTPUT_XOR];
 /// HIEW 8.63's print prompt offers only F9 Files.
 const PRINT_KEYS: &[Binding<OutputCommand>] = &[OUTPUT_FILES];
 
@@ -95,6 +102,8 @@ impl BlockWrite {
             if self.confirming { &[] } else { PRINT_KEYS }
         } else if self.focus == BlockField::File && !self.path_only() && !self.confirming {
             OUTPUT_KEYS
+        } else if self.focus == BlockField::Offset && !self.path_only() && !self.confirming {
+            OFFSET_KEYS
         } else {
             &[OUTPUT_HELP]
         }
@@ -141,6 +150,7 @@ impl BlockWrite {
             oem_page,
             selected: 0,
             first: 0,
+            xor: false,
             pointer: ListPointer::default(),
             table_accepted: false,
             confirming: false,
@@ -339,8 +349,13 @@ impl BlockWrite {
             );
         }
         if content.height >= 4 && content.width > 31 {
+            let hint = if self.xor {
+                "XOR with the bytes of the file"
+            } else {
+                "('*' = append)"
+            };
             frame.render_widget(
-                Paragraph::new("('*' = append)").style(PANEL),
+                Paragraph::new(hint).style(PANEL),
                 Rect::new(content.x + 31, content.y + 3, content.width - 31, 1),
             );
         }
@@ -383,6 +398,8 @@ impl BlockWrite {
             let table = format!("Table: {}", self.format_name());
             let (action, details) = if self.resource_origin.is_some() || self.print_view.is_some() {
                 ("Replace the existing file", None)
+            } else if self.xor {
+                ("XOR into the existing file", None)
             } else {
                 ("Write into the existing file", Some(table.as_str()))
             };
@@ -429,6 +446,9 @@ impl BlockWrite {
     fn parse_offset(&self) -> Result<ExportOffset, String> {
         match self.offset.text().trim() {
             "" => Ok(ExportOffset::Absolute(FileOffset::new(0))),
+            "*" if self.xor => {
+                Err("XOR has no bytes to combine with at the end of the file".into())
+            }
             "*" => Ok(ExportOffset::Append),
             value if value.starts_with(['+', '-', '.']) => {
                 Err("Use an absolute file offset or * to append".into())
@@ -499,6 +519,8 @@ impl BlockWrite {
             replace_existing: self.confirming,
             format: if self.print_view.is_some() {
                 ExportFormat::Print
+            } else if self.xor {
+                ExportFormat::Xor
             } else if self.selected == self.oem_row() {
                 ExportFormat::UnicodeOem(self.oem_page.ok_or("The OEM code page is unavailable")?)
             } else if self.selected == self.utf8_row() {
@@ -537,6 +559,9 @@ impl BlockWrite {
         }
         self.focus = match (self.focus, backward) {
             (BlockField::File, false) | (BlockField::Format, true) => BlockField::Offset,
+            // XOR uses the raw bytes, so there is no table to choose.
+            (BlockField::Offset, false) if self.xor => BlockField::File,
+            (BlockField::File, true) if self.xor => BlockField::Offset,
             (BlockField::Offset, false) | (BlockField::File, true) => BlockField::Format,
             (BlockField::Format, false) | (BlockField::Offset, true) => BlockField::File,
         };
@@ -553,6 +578,7 @@ impl BlockWrite {
                 }
                 self.focus = BlockField::Offset;
             }
+            BlockField::Offset if self.xor => return self.request().map(Some),
             BlockField::Offset => {
                 self.parse_offset()?;
                 self.focus = BlockField::Format;
@@ -622,6 +648,10 @@ impl<S: ByteSource> Ui<S> {
                     dialog.picking_output = true;
                     self.dialog = Some(Dialog::BlockWrite(dialog));
                     return UiAction::BrowseBlockOutput;
+                }
+                Ok(OutputCommand::Xor) => {
+                    dialog.xor = !dialog.xor;
+                    dialog.message = None;
                 }
                 Err(reason) => dialog.message = Some(reason.into()),
             }

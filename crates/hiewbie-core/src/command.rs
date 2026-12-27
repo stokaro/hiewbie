@@ -378,6 +378,11 @@ pub enum Command {
     ShiftBlock(i64),
     GotoBlockBoundary(BlockBoundary),
     FillBlock(BlockPattern),
+    /// Fill the block with the random bytes of a seed. A replay of the command
+    /// gives the same bytes.
+    FillBlockRandom {
+        seed: u64,
+    },
     ExportBlock,
     PrintBlock,
     OpenBlockImport,
@@ -4698,6 +4703,7 @@ impl<S: ByteSource> Editor<S> {
             Command::ImportPatch if self.read_only => return Err(Error::ReadOnly),
             Command::ImportPatch => return Ok(Effect::ImportPatch),
             Command::FillBlock(pattern) => self.start_block_fill(pattern)?,
+            Command::FillBlockRandom { seed } => self.fill_block_random(seed)?,
             Command::ExportBlock | Command::PrintBlock => {
                 if self.is_editing() {
                     return Err(Error::EditingInProgress);

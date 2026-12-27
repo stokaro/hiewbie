@@ -63,7 +63,7 @@ pub(crate) fn support(id: &str) -> Support {
         "edit.open-insert" | "edit.truncate" | "block.delete" => Structural,
         "block.copy" | "block.move" => BlockTransfer,
         "edit.write-character" => Character,
-        "block.fill" => Editor,
+        "block.fill" | "block.fill-random" => Editor,
         "block.import" => BlockImport,
         "crypt.block" | "crypt.value" | "crypt.settings" => Crypt,
         "tools.strings" => Strings,

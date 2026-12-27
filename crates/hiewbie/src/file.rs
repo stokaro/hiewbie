@@ -25,7 +25,9 @@ mod spill;
 mod transform;
 
 pub use block_export::{BlockExport, BlockPrinter, ExportFormat, ExportOffset, ExportProgress};
-pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousBlockSource};
+pub use block_import::{
+    BlockImport, ImportBudget, ImportMode, PreparedBlockImport, PreviousBlockSource,
+};
 pub use member::{MemberBytes, MemberWriter};
 pub use patch_export::PatchExport;
 pub use patch_import::PatchImport;

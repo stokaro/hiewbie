@@ -5912,6 +5912,8 @@ impl<S: ByteSource> Session<S> {
                 None => "Block cleared",
             }
             .into();
+        } else if matches!(command, Command::FillBlockRandom { .. }) {
+            self.status = "Random bytes staged".into();
         } else if matches!(command, Command::RunExtension(_)) && self.editor.is_editing() {
             self.ascii_input = false;
             self.status =

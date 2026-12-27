@@ -492,6 +492,66 @@ fn block_export_appends_and_overwrites_without_losing_unrelated_bytes() {
 }
 
 #[test]
+fn an_export_with_xor_combines_the_bytes_of_the_output_and_a_second_one_restores_them() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = directory.path().join("source.bin");
+    let output = directory.path().join("output.bin");
+    let len = MAX_READ_BYTES + 333;
+    let block: Vec<u8> = (0..len + 6).map(|at| (at * 5 + at / 253) as u8).collect();
+    let existing: Vec<u8> = (0..len + 11).map(|at| (at * 3 + at / 249) as u8).collect();
+    fs::write(&source, &block).unwrap();
+    fs::write(&output, &existing).unwrap();
+    let mut document = Document::new(FileSource::open(&source).unwrap());
+    let begin = |document: &Document<FileSource>, path: &Path, len, offset, replace| {
+        BlockExport::begin_with_format(
+            document,
+            range(2, len),
+            path,
+            offset,
+            replace,
+            ExportFormat::Xor,
+        )
+    };
+    let mut expected = existing.clone();
+    for (at, byte) in expected[7..7 + len].iter_mut().enumerate() {
+        *byte ^= block[2 + at];
+    }
+    for result in [&expected, &existing] {
+        // An existing file needs an answer first.
+        let asked = begin(&document, &output, len as u64, absolute(7), false).unwrap();
+        assert!(asked.is_none());
+        let mut operation = begin(&document, &output, len as u64, absolute(7), true)
+            .unwrap()
+            .unwrap();
+        while !operation.is_staged() {
+            operation.step(&mut document).unwrap();
+        }
+        assert_eq!(operation.publish(&document).unwrap(), len as u64);
+        assert_eq!(&fs::read(&output).unwrap(), result);
+    }
+
+    // The block has to fit, and there have to be bytes to combine with.
+    assert!(begin(&document, &output, 4, absolute(len as u64 + 7), true).is_ok());
+    let refused = [
+        begin(&document, &output, 5, absolute(len as u64 + 7), false),
+        begin(&document, &output, 1, absolute(u64::MAX), true),
+        begin(&document, &output, 1, ExportOffset::Append, true),
+        begin(
+            &document,
+            &directory.path().join("new.bin"),
+            1,
+            absolute(0),
+            true,
+        ),
+        begin(&document, &source, 1, absolute(0), true),
+    ];
+    assert!(refused.iter().all(Result::is_err), "{refused:?}");
+    assert_eq!(fs::read(&output).unwrap(), existing);
+    assert_eq!(fs::read(&source).unwrap(), block);
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
+}
+
+#[test]
 fn canceled_and_conflicting_block_exports_leave_outputs_and_no_temporary_files() {
     let directory = tempfile::tempdir().unwrap();
     let source = directory.path().join("source.bin");

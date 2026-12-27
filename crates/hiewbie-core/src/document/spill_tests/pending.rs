@@ -149,6 +149,23 @@ fn a_fill_larger_than_four_gibibytes_has_a_small_image() {
 }
 
 #[test]
+fn a_random_fill_of_any_size_has_a_small_image_with_the_same_bytes() {
+    let len = 3 * MEMORY as u64;
+    let original = source(len as usize);
+    let (mut doc, _) = spilling(original.clone());
+    let range = crate::formats::FileRange {
+        offset: at(5),
+        len: len - 9,
+    };
+    doc.stage_random(range, 42).unwrap();
+    doc.delete(at(700), 13).unwrap();
+    doc.overwrite(at(9), b"typed").unwrap();
+    let image = capture(&doc);
+    assert!(image.len() < 256, "{}", image.len());
+    replay(&original, image.clone(), image.len(), &read_all(&mut doc));
+}
+
+#[test]
 fn recovered_hex_cells_keep_their_boundary_and_retraction_order() {
     let source = b"AB";
     let (mut original, _) = spilling(source.to_vec());

@@ -14,6 +14,8 @@ pub enum ExportOffset {
 pub enum ExportFormat {
     #[default]
     Raw,
+    /// Each byte of the existing output becomes its value XOR the byte of the block.
+    Xor,
     /// A complete, length-preserving byte map supplied by the caller.
     Xlt(Box<[u8; 256]>),
     /// Decode using the captured Text profile and write UTF-8.
@@ -262,6 +264,26 @@ impl BlockExport {
             Err(error) if error.kind() == io::ErrorKind::NotFound => None,
             Err(error) => return save_io("checking the output path", Err(error)),
         };
+        if format == ExportFormat::Xor {
+            let ExportOffset::Absolute(start) = offset else {
+                return Err(SaveError::Unsupported(
+                    "XOR has no bytes to combine with at the end of the file",
+                ));
+            };
+            let len = previous.as_ref().map(FileSource::len).ok_or(
+                // There is no file yet.
+                SaveError::Unsupported("XOR needs an existing output file"),
+            )?;
+            if start
+                .get()
+                .checked_add(source_range.len)
+                .is_none_or(|end| end > len)
+            {
+                return Err(SaveError::Unsupported(
+                    "the block goes past the end of the output file",
+                ));
+            }
+        }
         if previous.is_some() && !replace_existing {
             return Ok(None);
         }
@@ -578,10 +600,24 @@ impl BlockExport {
                 self.source_range.offset.get() + (position - self.destination_start),
             );
             document.read_at(source_position, output)?;
-            if let ExportFormat::Xlt(map) = &self.format {
-                for byte in output.iter_mut() {
-                    *byte = map[usize::from(*byte)];
+            match &self.format {
+                ExportFormat::Xlt(map) => {
+                    for byte in output.iter_mut() {
+                        *byte = map[usize::from(*byte)];
+                    }
                 }
+                ExportFormat::Xor => {
+                    let previous = self
+                        .previous
+                        .as_mut()
+                        .ok_or(SaveError::Unsupported("XOR needs an existing output file"))?;
+                    let mut existing = vec![0; count];
+                    read_existing(previous, FileOffset::new(position), &mut existing)?;
+                    for (byte, existing) in output.iter_mut().zip(existing) {
+                        *byte ^= existing;
+                    }
+                }
+                _ => {}
             }
         } else if let Some(previous) = &mut self.previous {
             read_existing(previous, FileOffset::new(position), output)?;

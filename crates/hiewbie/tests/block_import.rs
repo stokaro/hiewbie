@@ -1,7 +1,8 @@
 use std::fs::{self, File};
 use std::io::{Read, Write};
+use std::path::Path;
 
-use hiewbie::file::{BlockImport, FileSource, ImportBudget, save_document};
+use hiewbie::file::{BlockImport, FileSource, ImportBudget, ImportMode, save_document};
 use hiewbie_core::{
     BlockPlacement, ByteSource, Command, Document, Editor, FileOffset, MAX_READ_BYTES,
 };
@@ -12,13 +13,15 @@ fn offset(value: u64) -> FileOffset {
 
 fn logical(editor: &mut Editor<FileSource>, offset: u64, len: usize) -> Vec<u8> {
     let mut bytes = vec![0; len];
-    assert_eq!(
-        editor
+    let mut at = offset;
+    for part in bytes.chunks_mut(MAX_READ_BYTES) {
+        let read = editor
             .document_mut()
-            .read_at(FileOffset::new(offset), &mut bytes)
-            .unwrap(),
-        len
-    );
+            .read_at(FileOffset::new(at), part)
+            .unwrap();
+        assert_eq!(read, part.len());
+        at += read as u64;
+    }
     bytes
 }
 
@@ -95,6 +98,85 @@ fn sixteen_mib_import_is_bounded_reversible_and_persists_from_the_snapshot() {
     assert_eq!(&edge, b"tail");
     assert_eq!(output.read(&mut edge).unwrap(), 0);
     assert_eq!(fs::read(source).unwrap(), b"source changed after import");
+}
+
+/// Import `range` of `source` at the cursor with XOR.
+fn import_xor(editor: &mut Editor<FileSource>, source: &Path, start: u64, len: Option<u64>) {
+    let mut operation =
+        BlockImport::prepare(editor, source, offset(start), len, ImportMode::Xor).unwrap();
+    operation.start(&ImportBudget::default()).unwrap();
+    while !operation.step(editor).unwrap() {
+        assert!(!operation.is_staged() || operation.copied() == operation.source_range().len);
+    }
+}
+
+#[test]
+fn an_import_with_xor_combines_the_bytes_and_a_second_one_restores_them() {
+    let directory = tempfile::tempdir().unwrap();
+    let destination = directory.path().join("destination.bin");
+    let source = directory.path().join("source.bin");
+    let len = MAX_READ_BYTES + 777;
+    let original: Vec<u8> = (0..len + 9).map(|at| (at * 7 + at / 251) as u8).collect();
+    let key: Vec<u8> = (0..len + 5).map(|at| (at * 13 + at / 257) as u8).collect();
+    fs::write(&destination, &original).unwrap();
+    fs::write(&source, &key).unwrap();
+    let mut editor = Editor::new(
+        Document::new(FileSource::open(&destination).unwrap()),
+        false,
+    );
+    editor.dispatch(Command::Goto(offset(4))).unwrap();
+    // Three bytes of the source stay out, and so do four and five of the file.
+    import_xor(&mut editor, &source, 3, Some(len as u64));
+    let mut expected = original.clone();
+    for (at, byte) in expected[4..4 + len].iter_mut().enumerate() {
+        *byte ^= key[3 + at];
+    }
+    assert_eq!(logical(&mut editor, 0, original.len()), expected);
+    assert_eq!(editor.document().len(), original.len() as u64);
+
+    editor.dispatch(Command::Undo).unwrap();
+    assert!(!editor.document().is_dirty());
+    assert_eq!(logical(&mut editor, 0, original.len()), original);
+    editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(logical(&mut editor, 0, original.len()), expected);
+    let saved = save_document(editor.document_mut()).unwrap();
+    editor.complete_save(saved);
+    assert_eq!(fs::read(&destination).unwrap(), expected);
+
+    // The second time restores the bytes.
+    editor.dispatch(Command::Goto(offset(4))).unwrap();
+    import_xor(&mut editor, &source, 3, Some(len as u64));
+    assert_eq!(logical(&mut editor, 0, original.len()), original);
+    assert_eq!(fs::read(&source).unwrap(), key);
+}
+
+#[test]
+fn an_import_with_xor_refuses_a_range_past_the_end_and_a_changed_document() {
+    let directory = tempfile::tempdir().unwrap();
+    let destination = directory.path().join("destination.bin");
+    let source = directory.path().join("source.bin");
+    fs::write(&destination, b"abcd").unwrap();
+    fs::write(&source, b"\x01\x02\x03\x04\x05").unwrap();
+    let mut editor = Editor::new(
+        Document::new(FileSource::open(&destination).unwrap()),
+        false,
+    );
+    let prepare = |editor: &Editor<FileSource>, len| {
+        BlockImport::prepare(editor, &source, offset(0), len, ImportMode::Xor)
+    };
+    // The source is one byte longer, and nothing of it is dropped.
+    assert!(prepare(&editor, None).is_err());
+    assert!(prepare(&editor, Some(0)).is_err());
+    assert!(prepare(&editor, Some(4)).is_ok());
+    editor.dispatch(Command::Goto(offset(1))).unwrap();
+    assert!(prepare(&editor, Some(4)).is_err());
+
+    let mut operation = prepare(&editor, Some(3)).unwrap();
+    operation.start(&ImportBudget::default()).unwrap();
+    operation.stage_step(&mut editor).unwrap();
+    editor.document_mut().overwrite(offset(1), b"Z").unwrap();
+    assert!(operation.apply(&mut editor).is_err());
+    assert_eq!(logical(&mut editor, 0, 4), b"aZcd");
 }
 
 #[test]
@@ -231,7 +313,7 @@ fn prepared_import_adopts_only_the_checked_document_revision() {
                 .unwrap();
         operation.start(&budget).unwrap();
         while !operation.is_staged() {
-            operation.stage_step(&editor).unwrap();
+            operation.stage_step(&mut editor).unwrap();
         }
         let snapshot = operation.prepare_apply(&editor).unwrap();
         assert_eq!(snapshot.imported_bytes(), 2);

@@ -984,6 +984,7 @@ fn every_command() -> Vec<Command> {
         Command::PrintBlock,
         Command::OpenBlockImport,
         Command::FillBlock(crate::BlockPattern::new(&[0]).unwrap()),
+        Command::FillBlockRandom { seed: 7 },
         Command::XorPattern {
             pattern: crate::BlockPattern::new(&[0x5a]).unwrap(),
             high_digit: None,
@@ -4270,6 +4271,48 @@ fn block_fill_is_one_reversible_edit_with_original_byte_provenance() {
     assert_eq!(logical(editor.document_mut()), b"01\xAB\xCD\xAB\xCD\xAB789");
     editor.dispatch(Command::DiscardEdit).unwrap();
     assert_eq!(logical(editor.document_mut()), b"0123456789");
+}
+
+#[test]
+fn a_random_fill_is_one_edit_with_the_bytes_of_its_seed() {
+    let mut editor = Editor::new(memory(&[0x5a; 24]), false);
+    let fill = Command::FillBlockRandom { seed: 1_234_567 };
+    assert!(editor.dispatch(fill).is_err());
+    editor.dispatch(Command::Goto(offset(3))).unwrap();
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    assert!(editor.dispatch(fill).is_err());
+    editor.dispatch(Command::Goto(offset(18))).unwrap();
+    editor.dispatch(Command::ToggleBlock).unwrap();
+    assert_eq!(editor.dispatch(fill).unwrap(), Effect::None);
+    assert!(editor.is_editing());
+
+    // The first two outputs of SplitMix64 for this seed.
+    let mut expected = vec![0x5a; 24];
+    expected[3..11].copy_from_slice(&6_457_827_717_110_365_317_u64.to_le_bytes());
+    expected[11..19].copy_from_slice(&3_203_168_211_198_807_973_u64.to_le_bytes());
+    assert_eq!(logical(editor.document_mut()), expected);
+    for _ in 0..2 {
+        editor.dispatch(Command::Undo).unwrap();
+        assert_eq!(logical(editor.document_mut()), [0x5a; 24]);
+        editor.dispatch(Command::Redo).unwrap();
+        assert_eq!(logical(editor.document_mut()), expected);
+    }
+    // F3 finds the original byte under a random one.
+    editor.dispatch(Command::Goto(offset(5))).unwrap();
+    editor.dispatch(Command::RestoreByte).unwrap();
+    expected[5] = 0x5a;
+    assert_eq!(logical(editor.document_mut()), expected);
+}
+
+#[test]
+fn a_random_fill_needs_a_writable_document() {
+    let mut editor = Editor::new(memory(b"ABCD"), true);
+    editor.dispatch(Command::SelectWholeBlock).unwrap();
+    assert!(matches!(
+        editor.dispatch(Command::FillBlockRandom { seed: 1 }),
+        Err(Error::ReadOnly)
+    ));
+    assert_eq!(logical(editor.document_mut()), b"ABCD");
 }
 
 #[test]

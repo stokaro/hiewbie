@@ -48,6 +48,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.import` | None | Open the file-range import form at the current Hex or Decode position |
 | `block.print` | None | Print the completed Hex or Decode block as a text file |
 | `block.fill` | 1–20 pattern bytes | Start a bounded check of the completed block, then stage one repeating-pattern edit |
+| `block.fill-random` | `u64` seed | Stage the random bytes of the seed over the completed block as one edit |
 | `navigate.move` | Signed `i64` delta | Clamp byte movement to the existing file range |
 | `navigate.goto` | `FileOffset` | Move to a raw offset, clamped to the existing range |
 | `navigate.rows` | Signed `i64` rows, row width in bytes | Move by rows and keep the column. The movement stops at the last row that has the column |
@@ -2906,6 +2907,13 @@ spaces are ignored and an unmatched high digit uses a zero low digit. F7 assembl
 the same 20-byte limit. The nested prompt stays open after each instruction.
 Esc returns from the assembler or cancels the pattern form.
 
+F5 `Random` fills the block with random bytes instead and asks nothing, because
+Ctrl+Z takes them back. The document keeps a seed and not the bytes, so a block of any
+size takes no time, and Undo, Redo, F9 and a recovered draft have the same bytes. The
+generator is SplitMix64, which is not made for secrets or for erasing data. The command
+`block.fill-random` takes the seed. A macro with it gives the same bytes on
+every replay.
+
 Enter repeats the nonempty pattern from the first marked byte, stopping at the
 inclusive last byte. The file length is preserved. Esc cancels the bounded
 range check before publication. A changed result stages one undoable edit.
@@ -2972,6 +2980,13 @@ The picker starts in the draft path's parent when that directory exists.
 Enter in the picker fills the File field. Escape restores the form and
 caret. Continue through the offset and table fields to publish the export.
 
+F8 `Xor` in the File or Offset field combines the block with the file: each byte of the
+file from the offset on becomes its value XOR the byte of the block. The row of the offset
+then says `XOR with the bytes of the file`. Enter in the Offset field asks about the file at once, because
+XOR uses the raw bytes and no table. It needs an existing file that has bytes for the
+whole block, so `*` and a new file are refused. The same export again restores
+the file.
+
 An existing destination requires Y in a question that names the file and the
 table. N or Esc returns to the form. Existing bytes
 outside the destination span are preserved. An output offset past EOF
@@ -3003,6 +3018,11 @@ starts at zero. A blank length reads to the end of the source. Insert or Ctrl+B
 switches between overwriting the destination span and inserting at the
 initial cursor position. An empty source range or an out-of-range overwrite
 is rejected. Loading data into an empty destination requires insertion.
+
+F8 `Xor` switches to a third placement: each byte from the cursor on becomes its value
+XOR the byte of the source. The length of the file stays, and a source range
+that goes past its end is refused. The same import again restores the bytes. F8 or
+Insert ends it.
 
 The Read block window holds the destination and placement, the three
 fields and one row for the units, the review or an error. F1 lists its keys.

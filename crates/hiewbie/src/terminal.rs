@@ -1497,11 +1497,11 @@ fn run_session(
                     None,
                     || match request.source {
                         ImportSource::Path { path, start, len } => {
-                            BlockImport::prepare(&ui.editor, &path, start, len, request.placement)
+                            BlockImport::prepare(&ui.editor, &path, start, len, request.mode)
                         }
                         ImportSource::Previous => match &ui.previous_block {
                             Some(source) => {
-                                BlockImport::prepare_previous(&ui.editor, source, request.placement)
+                                BlockImport::prepare_previous(&ui.editor, source, request.mode)
                             }
                             None => Err(SaveError::Unsupported("No captured previous block")),
                         },
@@ -3037,6 +3037,8 @@ impl<S: ByteSource> Ui<S> {
         let previous_cursor = self.editor.cursor();
         let previous_len = self.editor.document().len();
         let previous_generation = self.editor.document().generation();
+        let random_fill =
+            matches!(command, Command::FillBlockRandom { .. }).then(|| self.starting_format());
         let effect = if command == Command::ReturnNavigation
             && !self.editor.is_editing()
             && let Some(origin) = &self.string_return
@@ -3146,6 +3148,10 @@ impl<S: ByteSource> Ui<S> {
                 {
                     self.clear_hex_entry();
                     self.hint("Integer edit applied; F9 saves; Esc discards");
+                }
+                if let Some(starting_format) = random_fill {
+                    self.show_fill(starting_format);
+                    self.notice("Random bytes staged | F9 saves | Esc discards");
                 }
                 if matches!(command, Command::FindReferences | Command::NextReference) {
                     self.scan_position = self.editor.reference_scan_position();

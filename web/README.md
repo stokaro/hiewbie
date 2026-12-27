@@ -490,7 +490,8 @@ See the [sidecar format and native interchange](../docs/annotations.md#browser-s
 
 Mark a block in Hex or Decode to use **Alt+F2 Fill** or **F2 PutBlk**.
 Fill checks the range and stages a repeated pattern as one undoable edit.
-PutBlk prepares a download of the selected raw bytes. Formatted block printing and user XLT output use the native editor.
+**Random bytes** in the same window fills the block with random bytes.
+PutBlk prepares a download of the selected raw bytes. Formatted block printing and user XLT output use the native editor, and so does XOR in Read block and Write block.
 
 **Edit → Import block** or **Ctrl+F2 GetBlk** opens a local file range review.
 Choose Insert or Overwrite and confirm the exact byte count. Import stages
