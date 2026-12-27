@@ -140,7 +140,7 @@ fn macro_list_footer_layers_and_availability_match_hiew() {
     for label in ["Delay", "Rename", "Load"] {
         assert_eq!(cells[(at(label), 24)].fg, help, "{label}");
     }
-    for label in ["From 0", "Unload", "Store"] {
+    for label in ["From 0", "Apply", "Unload", "Store"] {
         assert_ne!(cells[(at(label), 24)].fg, help, "{label}");
     }
     // Ctrl and Shift clear the footer; Alt shows Loop and FailSr.
@@ -206,12 +206,13 @@ fn active_slots(
         .collect()
 }
 
-/// #920: on an empty slot 0 HIEW 8.63 draws the blank F3 slot available,
-/// and Loop and FailSr on the Alt layer, also while Alt+Shift is held.
+/// #920: on an empty slot 0 HIEW 8.63 offers Loop and FailSr on the Alt layer,
+/// also while Alt+Shift is held. It also draws the blank F3 slot available, where
+/// hiewbie has Apply for a slot with a recording (MAC-12).
 /// Alt+F1 and Alt+F2 switch the flags and leaving does not ask, because the
 /// slot has nothing to store. An empty slot 1 offers none of them.
 #[test]
-fn an_empty_slot_0_offers_f3_loop_and_failsr_like_hiew() {
+fn an_empty_slot_0_offers_loop_and_failsr_like_hiew() {
     let ui_with = ui;
     let alt = KeyModifiers::ALT;
     let alt_shift = KeyModifiers::ALT | KeyModifiers::SHIFT;
@@ -222,7 +223,7 @@ fn an_empty_slot_0_offers_f3_loop_and_failsr_like_hiew() {
         assert_eq!(
             plain[..10],
             [
-                true, false, true, true, true, false, false, false, false, true
+                true, false, false, true, true, false, false, false, false, true
             ]
         );
         for held in [alt, alt_shift] {
@@ -1390,6 +1391,113 @@ fn a_loop_changes_the_next_row_in_each_pass() {
     let changed: Vec<_> = (0..source.len()).filter(|&at| source[at] == 0x41).collect();
     // The last row has no row below it, so the macro stays there.
     assert_eq!(changed, (0x100..0x400).step_by(16).collect::<Vec<_>>());
+}
+
+/// Record `keys` from the cursor into slot 0.
+fn record_keys(ui: &mut Ui<MemorySource>, keys: &[KeyCode]) {
+    control(ui, KeyCode::Char('.'));
+    press(ui, keys);
+    control(ui, KeyCode::Char('.'));
+}
+
+/// The offsets of the bytes that are not 33h.
+fn changed(ui: &mut Ui<MemorySource>) -> Vec<usize> {
+    let bytes = bytes(ui);
+    (0..bytes.len()).filter(|&at| bytes[at] != 0x33).collect()
+}
+
+const ROW_PASS: [KeyCode; 5] = [
+    KeyCode::F(3),
+    KeyCode::Char('4'),
+    KeyCode::Char('1'),
+    KeyCode::Down,
+    KeyCode::Home,
+];
+
+#[test]
+fn f3_applies_a_macro_to_the_end_of_the_file_as_one_step_of_undo() {
+    let mut ui = opened_at(&[0x33; 0x4000], ViewMode::Hex, 0x100);
+    record_keys(&mut ui, &ROW_PASS);
+    assert_eq!(changed(&mut ui), [0x100]);
+    open_list(&mut ui);
+    let footer = footer(&screen_cells(&mut ui, 80, 25), 80, 25);
+    assert!(footer.contains("3Apply"), "{footer}");
+    key(&mut ui, KeyCode::F(3));
+    assert!(ui.dialog.is_none());
+    // The delay of slot 0 does not count here.
+    ui.advance_macro_at(Instant::now() + Duration::from_secs(1));
+    assert!(ui.macro_replay.is_none());
+    assert_eq!(
+        ui.message,
+        "Applied 1007 times, 1007 changes. Ctrl+Z takes it back."
+    );
+    assert_eq!(
+        changed(&mut ui),
+        (0x100..0x4000).step_by(16).collect::<Vec<_>>()
+    );
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(changed(&mut ui), [0x100]);
+    control(&mut ui, KeyCode::Char('z'));
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn f3_applies_a_macro_inside_the_block() {
+    let mut ui = opened_at(&[0x33; 0x400], ViewMode::Hex, 0);
+    record_keys(&mut ui, &ROW_PASS);
+    key(&mut ui, KeyCode::Esc);
+    go(&mut ui, 0x120);
+    key(&mut ui, KeyCode::Char('*'));
+    go(&mut ui, 0x17f);
+    key(&mut ui, KeyCode::Char('*'));
+    go(&mut ui, 0x300);
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::F(3));
+    finish(&mut ui);
+    assert_eq!(
+        changed(&mut ui),
+        (0x120..0x180).step_by(16).collect::<Vec<_>>()
+    );
+    assert!(ui.message.starts_with("Applied 6 times"), "{}", ui.message);
+    control(&mut ui, KeyCode::Char('z'));
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
+fn an_applied_macro_stops_at_an_error_and_at_escape_after_a_whole_pass() {
+    // Three bytes in each pass, and two are left at the end.
+    let mut ui = opened_at(&[0x33; 8], ViewMode::Hex, 0);
+    let digits = ['4', '1', '4', '2', '4', '3'].map(KeyCode::Char);
+    let mut keys = vec![KeyCode::F(3)];
+    keys.extend(digits);
+    record_keys(&mut ui, &keys);
+    key(&mut ui, KeyCode::Esc);
+    go(&mut ui, 0);
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::F(3));
+    finish(&mut ui);
+    assert_eq!(bytes(&mut ui), b"ABCABC33");
+    assert!(ui.message.starts_with("Applied 2 times"), "{}", ui.message);
+
+    let mut ui = opened_at(&[0x33; 0x400], ViewMode::Hex, 0);
+    record_keys(&mut ui, &keys);
+    key(&mut ui, KeyCode::Esc);
+    go(&mut ui, 0);
+    open_list(&mut ui);
+    key(&mut ui, KeyCode::F(3));
+    let commands = ui.macros.get(0).commands();
+    // Escape comes one command before the end of the third pass.
+    for _ in 0..3 * (commands + 1) - 2 {
+        ui.advance_macro_step(Instant::now());
+    }
+    let started = changed(&mut ui).len();
+    ui.cancel_macro();
+    assert!(ui.macro_replay.is_none());
+    let whole = changed(&mut ui).len();
+    assert_eq!((started, whole), (8, 6), "{}", ui.message);
+    assert!(ui.message.ends_with("You stopped it."), "{}", ui.message);
+    control(&mut ui, KeyCode::Char('z'));
+    assert!(!ui.editor.document().is_dirty());
 }
 
 #[test]

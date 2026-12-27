@@ -9009,6 +9009,13 @@
     },
     {
      "keys": [
+      "F3"
+     ],
+     "label": "Apply",
+     "reason": "The slot is empty"
+    },
+    {
+     "keys": [
       "F4"
      ],
      "label": "Delay"
@@ -9071,6 +9078,13 @@
      ],
      "label": "From 0",
      "reason": "Slot 0 is the source"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Apply",
+     "reason": "The slot is empty"
     },
     {
      "keys": [
@@ -9152,6 +9166,12 @@
     },
     {
      "keys": [
+      "F3"
+     ],
+     "label": "Apply"
+    },
+    {
+     "keys": [
       "F4"
      ],
      "label": "Delay"
@@ -9212,6 +9232,12 @@
      ],
      "label": "From 0",
      "reason": "Slot 0 is the source"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Apply"
     },
     {
      "keys": [

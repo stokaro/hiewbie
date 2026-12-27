@@ -595,9 +595,16 @@ Name column shows the file name. F11 and F12 trade the slot with its neighbor;
 slot 0 never moves. With Alt held, or Alt and Shift, F1 switches Loop and F2
 switches FailSr. As in HIEW, they work on a slot with a recording and on slot 0
 also while it is empty, like F4 Delay; an empty slot 0 has nothing to store, so
-leaving does not ask. The blank F3 slot is drawn available wherever Delay is,
-as in HIEW, and does nothing. F1 opens Help in HIEW's 13-row frame, and Up and
+leaving does not ask. F1 opens Help in HIEW's 13-row frame, and Up and
 Down scroll the further rows.
+F3 Apply plays the slot over the marked block, or from the cursor to the end of the file,
+without its delay ([MAC-12](ux-deviations.md#mac-12)). For example, record a change of one row, Down
+and Home, and F3 changes all rows below. The run ends at the end of the range, when the
+macro does not move forward, and after 65,536 changes. A pass that fails, that Esc stops, or that would write
+behind the range is taken back as a whole. The message line has the number of passes and
+changes. One Ctrl+Z takes back the whole run, Ctrl+U lists the changes, and F9 saves them
+together. In Hex the run shows a frame every 16 ms, and in Text and Decode after each command,
+because their rows depend on the screen.
 Loop plays the slot again from the current position until Esc or an error.
 FailSr stops playback when a search in the recording finds nothing; without
 it playback goes on with the next command. Reference scans are the only

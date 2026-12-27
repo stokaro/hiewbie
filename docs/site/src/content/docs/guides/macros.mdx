@@ -46,10 +46,20 @@ terminals do not send all of these keys. The list works in each of them.
   This writes the changes to the file. A macro cannot do it: the program does not save while it records.
 </Step>
 
-## Repeat it many times
+## Apply it to the whole file
 
-In the list, <kbd>Alt+F1</kbd> switches Loop on, and the slot gets an `L`. Now <kbd>Enter</kbd> plays the macro again
-and again until you press <kbd>Esc</kbd>. The changes stay in the edit, so look at them before <kbd>F9</kbd>.
+1. Record one change that ends at the place for the next one, as above.
+2. Go to the first place. To change only a part of the file, mark it as a [block](/guides/blocks/) instead.
+3. Open the list with <kbd>Ctrl+-</kbd> and press <kbd>F3</kbd>. The macro plays over the block, or from the cursor to
+   the end of the file. The last row of the screen says how many times it ran and how many changes it made.
+4. Look at the changes. <kbd>Ctrl+U</kbd> lists them, and one <kbd>Ctrl+Z</kbd> takes back the whole run.
+5. Press <kbd>F9</kbd> once to save all of them.
+
+<kbd>Esc</kbd> stops a long run after the last complete repetition. A repetition that does not fit into the rest of the
+file or block is taken back, so the file does not grow.
+
+HIEW has a loop instead, and hiewbie has it too: <kbd>Alt+F1</kbd> in the list switches Loop on, the slot gets an `L`,
+and <kbd>Enter</kbd> plays the macro again and again until you press <kbd>Esc</kbd>.
 
 ## Keep it
 

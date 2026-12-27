@@ -1322,9 +1322,9 @@ object; files written before it load with no delay, Loop or FailSr. The
 differences inside the list are [MAC-01](#mac-01) to [MAC-04](#mac-04).
 The 5bf9f907 rerun of the sweep found three more details, and hiewbie now
 follows HIEW in each
-([`an_empty_slot_0_offers_f3_loop_and_failsr_like_hiew`](../crates/hiewbie/src/terminal/macros_tests.rs),
-[`macro_list_help_uses_hiews_frame`](../crates/hiewbie/src/terminal/macros_tests.rs)). The blank F3 slot is drawn
-available where Delay is. On slot 0, also while it is empty, the Alt layer
+([`an_empty_slot_0_offers_loop_and_failsr_like_hiew`](../crates/hiewbie/src/terminal/macros_tests.rs),
+[`macro_list_help_uses_hiews_frame`](../crates/hiewbie/src/terminal/macros_tests.rs)). HIEW draws the blank
+F3 slot available where Delay is, and hiewbie has `Apply` there since [MAC-12](#mac-12). On slot 0, also while it is empty, the Alt layer
 offers `Loop` and `FailSr`, also with Alt+Shift held, and Alt+F1 and Alt+F2
 switch them. Help opens in a 68×13 frame (6,6 at 80×25, 11,6 88×13 at
 100×35) and scrolls the further rows.
@@ -5237,8 +5237,26 @@ writes to a file, and its changes stay in the edit until the user presses F9.
 Regression:
 [`a_recording_refuses_to_save`](../crates/hiewbie/src/terminal/macros_tests.rs).
 
-The owner added that a macro can be applied to the whole draft before one F9.
-[#1637](https://github.com/stokaro/hiewbie/issues/1637) does it.
+The owner added that a macro can be applied to the whole draft before one F9. See
+[MAC-12](#mac-12).
+
+### MAC-12
+
+**Pending**, for [#1637](https://github.com/stokaro/hiewbie/issues/1637). The owner asked on
+2026-12-27 for a macro over the whole draft with one F9 after it. The key and its label wait for approval.
+Record a change of one row that ends on the next row, open the list with Ctrl+Minus and press F3. In
+HIEW 8.63 F3 has no label there, is drawn as available and does nothing. Loop repeats the slot until Esc, also when the
+last row stays the same.
+
+In hiewbie the slot has the label `Apply`. F3 plays the macro over the marked block, or from
+the cursor to the end of the file, without the delay of the slot. The run ends when the next
+pass would start behind the range or the macro does not move forward. A pass that fails, that
+Esc stops, or that would write behind the block or make the file longer is taken back as a
+whole. The message line says `Applied 47 times, 94 changes. Ctrl+Z takes it back.`, and one
+Ctrl+Z takes back the whole run. Nothing is saved before F9. The regressions are
+[`f3_applies_a_macro_to_the_end_of_the_file_as_one_step_of_undo`](../crates/hiewbie/src/terminal/macros_tests.rs),
+[`f3_applies_a_macro_inside_the_block`](../crates/hiewbie/src/terminal/macros_tests.rs)
+and [the tests of the passes](../crates/hiewbie-core/src/command/passes_tests.rs).
 
 ## ARC Archives
 

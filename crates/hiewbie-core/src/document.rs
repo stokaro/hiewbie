@@ -178,6 +178,14 @@ enum Edit {
     Splice(Splice),
     Move(Box<[Splice; 2]>),
     Batch(Box<[Edit]>),
+    /// Commands that became one step after they ran.
+    Joined(Vec<Edit>),
+}
+
+fn payload_bytes(edits: &[Edit]) -> usize {
+    edits
+        .iter()
+        .fold(0, |total, edit| total.saturating_add(edit.payload_bytes()))
 }
 
 impl Edit {
@@ -195,9 +203,8 @@ impl Edit {
             Self::Move(edits) => edits[0]
                 .payload_bytes()
                 .saturating_add(edits[1].payload_bytes()),
-            Self::Batch(edits) => edits
-                .iter()
-                .fold(0, |total, edit| total.saturating_add(edit.payload_bytes())),
+            Self::Batch(edits) => payload_bytes(edits),
+            Self::Joined(edits) => payload_bytes(edits),
         }
     }
 
@@ -207,6 +214,7 @@ impl Edit {
             Self::Mapped(edit) => edit.changes_layout(),
             Self::Splice(_) | Self::Move(_) => true,
             Self::Batch(edits) => edits.iter().any(Self::changes_layout),
+            Self::Joined(edits) => edits.iter().any(Self::changes_layout),
         }
     }
 
@@ -218,6 +226,9 @@ impl Edit {
                 overlay.verify_range(edit.offset..edit.offset + edit.after.len() as u64)
             }
             Self::Batch(edits) => edits
+                .iter_mut()
+                .try_for_each(|edit| edit.prepare(overlay, forward)),
+            Self::Joined(edits) => edits
                 .iter_mut()
                 .try_for_each(|edit| edit.prepare(overlay, forward)),
             Self::Splice(_) | Self::Move(_) => Ok(()),
@@ -1104,6 +1115,46 @@ impl<S: ByteSource> Document<S> {
         Ok(true)
     }
 
+    /// The number of steps that Undo can take.
+    pub(crate) fn edit_count(&self) -> usize {
+        self.undo.len()
+    }
+
+    /// Make all edits from `first` on one step of Undo. An edit that moved
+    /// pending bytes to the disk stays a step of its own, because its Undo needs
+    /// the state right after it.
+    pub(crate) fn join_edits(&mut self, first: usize) {
+        let moved = |edit: &Edit| matches!(edit, Edit::Exchange(_) | Edit::Mapped(_));
+        let first = self
+            .undo
+            .iter()
+            .rposition(moved)
+            .map_or(first, |last| first.max(last + 1));
+        if self.undo.len() < first.saturating_add(2) {
+            return;
+        }
+        // Later calls add to the same step, so it does not nest.
+        let mut edits = self.undo.split_off(first);
+        let joined = match edits.first_mut() {
+            Some(Edit::Joined(joined)) => {
+                let mut joined = std::mem::take(joined);
+                joined.extend(edits.drain(1..));
+                joined
+            }
+            _ => edits,
+        };
+        self.undo.push(Edit::Joined(joined));
+        self.recent_overwrite = None;
+    }
+
+    /// Drop the edits that Redo would make again.
+    pub(crate) fn forget_undone(&mut self) {
+        let undone = std::mem::take(&mut self.redo);
+        self.history_bytes = self
+            .history_bytes
+            .saturating_sub(undone.iter().map(Edit::payload_bytes).sum());
+    }
+
     /// Discard all pending edits and history without writing the source.
     pub fn discard(&mut self) {
         if self.is_dirty() {
@@ -1326,16 +1377,19 @@ impl<S: ByteSource> Document<S> {
                 self.apply_splice(&edits[first], forward);
                 self.apply_splice(&edits[second], forward);
             }
-            Edit::Batch(edits) => {
-                if forward {
-                    for edit in edits.iter_mut() {
-                        self.apply_edit(edit, true);
-                    }
-                } else {
-                    for edit in edits.iter_mut().rev() {
-                        self.apply_edit(edit, false);
-                    }
-                }
+            Edit::Batch(edits) => self.apply_edits(edits, forward),
+            Edit::Joined(edits) => self.apply_edits(edits, forward),
+        }
+    }
+
+    fn apply_edits(&mut self, edits: &mut [Edit], forward: bool) {
+        if forward {
+            for edit in edits {
+                self.apply_edit(edit, true);
+            }
+        } else {
+            for edit in edits.iter_mut().rev() {
+                self.apply_edit(edit, false);
             }
         }
     }

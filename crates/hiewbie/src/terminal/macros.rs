@@ -6,8 +6,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use hiewbie_core::{
-    ByteSource, Command, CommandScript, MAX_SCRIPT_BYTES, PlaybackOptions, PlaybackStart,
-    ScriptPlayback, ScriptStep, ViewMode,
+    ByteSource, Command, CommandScript, LastPass, MAX_SCRIPT_BYTES, MacroPasses, PlaybackOptions,
+    PlaybackStart, ScriptPlayback, ScriptStep, ViewMode,
 };
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -100,6 +100,7 @@ pub(super) fn slot_key(key: KeyEvent, control_digits_differ: bool) -> Option<usi
 enum ListCommand {
     Help,
     FromFirst,
+    Apply,
     Delay,
     Rename,
     Unload,
@@ -304,6 +305,8 @@ pub(super) struct Replay {
     due: Option<Instant>,
     /// Commands run in the passes before the current one.
     earlier: usize,
+    /// F3 in the list plays the slot over a range.
+    passes: Option<MacroPasses>,
 }
 
 impl Replay {
@@ -334,7 +337,7 @@ fn list_layer(held: KeyModifiers) -> KeyModifiers {
 }
 
 impl<S: ByteSource> Ui<S> {
-    fn macro_list_bindings(&self, selected: usize) -> [Binding<ListCommand>; 11] {
+    fn macro_list_bindings(&self, selected: usize) -> [Binding<ListCommand>; 12] {
         use ListCommand::*;
 
         let available = self.macros.availability(selected);
@@ -348,6 +351,11 @@ impl<S: ByteSource> Ui<S> {
             Binding::new(2, "From 0", FromFirst)
                 .documented("Copy slot 0 into the selected slot")
                 .disabled_if(!available.from_first, from_reason),
+            Binding::new(3, "Apply", Apply)
+                .documented(
+                    "Play the slot over the block or from the cursor to the end of the file",
+                )
+                .disabled_if(!available.unload, EMPTY_SLOT),
             Binding::new(4, "Delay", Delay)
                 .documented("Set the pause between two commands")
                 .disabled_if(!available.delay, EMPTY_SLOT),
@@ -496,6 +504,12 @@ impl<S: ByteSource> Ui<S> {
             return UiAction::Continue;
         }
         if let Some(command) = modal_keys::action(&self.macro_list_bindings(index), key) {
+            if matches!(command, Ok(ListCommand::Apply)) {
+                if let Err(error) = self.apply_slot(index) {
+                    self.notice(error);
+                }
+                return UiAction::Continue;
+            }
             if let Ok(command) = command {
                 self.macro_list_command(&mut panel, command);
             }
@@ -534,7 +548,7 @@ impl<S: ByteSource> Ui<S> {
     fn macro_list_command(&mut self, panel: &mut MacroPanel, command: ListCommand) {
         let index = panel.selected;
         match command {
-            ListCommand::Help => {}
+            ListCommand::Help | ListCommand::Apply => {}
             ListCommand::FromFirst => {
                 self.macros.copy_first(index);
             }
@@ -835,16 +849,104 @@ impl<S: ByteSource> Ui<S> {
             options,
             due: None,
             earlier: 0,
+            passes: None,
         });
         self.notice("Replaying macro | Esc cancels");
         Ok(())
     }
 
+    /// F3 in the list plays the slot again and again, without its delay, over the
+    /// marked block or from the cursor to the end of the file. All passes are one
+    /// step of Undo.
+    pub(super) fn apply_slot(&mut self, index: usize) -> Result<(), String> {
+        let script = self.macros.get(index).script.clone();
+        let script = self.check_macro_play(script.as_ref())?;
+        let options = PlaybackOptions {
+            stop_on_search_miss: true,
+            ..PlaybackOptions::default()
+        };
+        self.begin_replay(script, options, false, index, PlaybackStart::Current)?;
+        match self.editor.begin_macro_passes() {
+            Ok(passes) => {
+                if let Some(replay) = &mut self.macro_replay {
+                    replay.passes = Some(passes);
+                }
+                Ok(())
+            }
+            Err(error) => {
+                self.macro_replay = None;
+                Err(error.to_string())
+            }
+        }
+    }
+
     pub(super) fn cancel_macro(&mut self) {
         if let Some(replay) = self.macro_replay.take() {
             replay.playback.cancel(&mut self.editor);
-            self.notice("Macro canceled; earlier edits remain pending");
+            match replay.passes {
+                Some(passes) => self.end_passes(&passes, "You stopped it.", true),
+                None => self.notice("Macro canceled; earlier edits remain pending"),
+            }
         }
+    }
+
+    /// Say what the passes did, and why no other one follows. An incomplete pass
+    /// is taken back.
+    fn end_passes(&mut self, passes: &MacroPasses, reason: &str, incomplete: bool) {
+        let length = self.editor.document().len();
+        let mut reason = reason.to_owned();
+        if incomplete && let Err(error) = self.editor.take_back_macro_pass(passes) {
+            reason = error.to_string();
+        }
+        if self.editor.document().len() != length {
+            self.reset_structural_view();
+        }
+        let times = match passes.passes() {
+            0 => "Nothing applied.".to_owned(),
+            1 => "Applied once".to_owned(),
+            count => format!("Applied {count} times"),
+        };
+        let mut text = match (passes.passes(), passes.changes()) {
+            (0, _) => times,
+            (_, 0) => format!("{times} without a change."),
+            (_, 1) => format!("{times}, 1 change."),
+            (_, changes) => format!("{times}, {changes} changes."),
+        };
+        if passes.changes() > 0 && self.editor.macro_is_one_undo_step(passes) {
+            text.push_str(" Ctrl+Z takes it back.");
+        }
+        if !reason.is_empty() {
+            text.push(' ');
+            text.push_str(&reason);
+        }
+        self.notice(text);
+    }
+
+    /// Start the next pass, or end the run.
+    fn next_pass(&mut self, mut replay: Replay, mut passes: MacroPasses) {
+        let length = self.editor.document().len();
+        let reason = match self.editor.end_macro_pass(&mut passes) {
+            Ok(None) => {
+                self.notice(format!(
+                    "Applying macro: {} times | Esc stops",
+                    passes.passes()
+                ));
+                replay.playback = ScriptPlayback::new(replay.commands.clone());
+                replay.passes = Some(passes);
+                self.macro_replay = Some(replay);
+                return;
+            }
+            Ok(Some(LastPass::End)) => String::new(),
+            Ok(Some(LastPass::Stays)) if passes.passes() > 1 => String::new(),
+            Ok(Some(LastPass::Stays)) => "The macro does not move forward.".into(),
+            Ok(Some(LastPass::TooLong)) => "The rest is too short for one more.".into(),
+            Ok(Some(LastPass::Full)) => "One edit holds no more changes.".into(),
+            Err(error) => error.to_string(),
+        };
+        if self.editor.document().len() != length {
+            self.reset_structural_view();
+        }
+        self.end_passes(&passes, &reason, false);
     }
 
     /// How long the run loop may wait before the next playback step.
@@ -862,6 +964,22 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn advance_macro_at(&mut self, now: Instant) {
+        const SLICE: Duration = Duration::from_millis(16);
+        loop {
+            self.advance_macro_step(now);
+            // The rows of the other views come from the frame on the screen.
+            let applies = self
+                .macro_replay
+                .as_ref()
+                .is_some_and(|replay| replay.passes.is_some());
+            let needs_frame = self.editor.mode() != ViewMode::Hex || !self.editor.is_editing();
+            if !applies || needs_frame || now.elapsed() >= SLICE {
+                return;
+            }
+        }
+    }
+
+    pub(super) fn advance_macro_step(&mut self, now: Instant) {
         let Some(mut replay) = self.macro_replay.take() else {
             return;
         };
@@ -882,6 +1000,24 @@ impl<S: ByteSource> Ui<S> {
             self.edit_format = self.editor.executable().map(|image| image.format);
         }
         let missed = replay.playback.take_search_miss();
+        if let Some(passes) = replay.passes.take() {
+            match result {
+                Ok(_) if missed => {
+                    replay.playback.cancel(&mut self.editor);
+                    self.end_passes(&passes, "A search found nothing.", true);
+                }
+                Ok(Progress::Ran | Progress::Waiting) => {
+                    replay.passes = Some(passes);
+                    self.macro_replay = Some(replay);
+                }
+                Ok(Progress::Done) => self.next_pass(replay, passes),
+                Err(error) => {
+                    replay.playback.cancel(&mut self.editor);
+                    self.end_passes(&passes, &error, true);
+                }
+            }
+            return;
+        }
         match result {
             Ok(_) if missed && replay.options.stop_on_search_miss => {
                 let executed = replay.earlier + replay.playback.executed();
@@ -957,15 +1093,11 @@ impl<S: ByteSource> Ui<S> {
         match &panel.stage {
             Stage::List => {
                 let modifiers = list_layer(self.held_modifiers);
-                // HIEW 8.63 draws the blank F3 slot available where Delay is.
-                let blank = (modifiers.is_empty()
-                    && self.macros.availability(panel.selected).delay)
-                    .then(|| modal_keys::NamedKey::available_blank(3, KeyModifiers::NONE));
                 modal_keys::render_named(
                     frame,
                     footer,
                     &self.macro_list_bindings(panel.selected),
-                    blank.as_slice(),
+                    &[],
                     Bar::Wide,
                     modifiers,
                 );

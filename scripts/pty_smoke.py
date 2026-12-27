@@ -7024,6 +7024,33 @@ def named_command_index(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(expected))
 
 
+def macro_over_the_file(binary: Path, directory: Path) -> None:
+    """Record a change of one row, apply it to all rows below, and save once."""
+    directory.mkdir(parents=True)
+    path = directory / "rows.bin"
+    source = bytes([0x33]) * (16 * 3000)
+    path.write_bytes(source)
+    record = F1 + b"."
+    with PtySession(binary, path, "apply a macro to the file", editor_options=("--mode=hex",)) as session:
+        session.send(record, "Start the recording")
+        press(session, F3 + b"41", "Change the first byte", "41 33 33 33")
+        session.send(b"\x1b[B\x1b[H", "Go to the next row")
+        session.send(record, "End the recording")
+        session.send(F1 + b"-", "Open the list", expect_output=b"Delay(ms)")
+        session.send(F3, "Apply the macro to the rest of the file")
+        session.wait_until(
+            lambda rows, _: any("Applied 2999 times, 2999 changes." in row for row in rows),
+            "the macro did not reach the end of the file",
+        )
+        session.expect_file(source)
+        session.send(F9, "Save all changes", commit_path=path)
+        session.send(F10, "Leave")
+        session.send(b"n", "Drop the recording", expect_exit=True)
+        session.finish()
+        session.expect_file((b"A" + b"3" * 15) * 3000)
+    print("PASS: one macro changes 3,000 rows, and one F9 saves them")
+
+
 def macro_recording(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "macro-input.bin"
@@ -13804,6 +13831,7 @@ def main() -> int:
             modifier_help(binary, root / "modifier-help")
             named_command_index(binary, root / "named-command-index")
             macro_recording(binary, root / "macro-recording")
+            macro_over_the_file(binary, root / "macro-over-the-file")
             print("PASS: macro recording, startup precedence and error exit, and exact headless and terminal replay")
             print("PASS: native command catalog validates arguments and saves exact editor bytes")
             print("PASS: legacy PTY modifier layers, command activation, and license information")

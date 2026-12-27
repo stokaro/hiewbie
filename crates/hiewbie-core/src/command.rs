@@ -180,6 +180,7 @@ mod integer_edit;
 #[cfg(test)]
 mod macho_names_tests;
 mod object_branch;
+mod passes;
 mod pe_checksum;
 mod pe_edit;
 mod pointer_names;
@@ -233,6 +234,7 @@ pub use file_names::{FileName, FileNameKind};
 pub use goto_name::{NO_SUCH_NAME, STALE_NAME};
 pub use header_field_edit::HeaderFieldTarget;
 pub use integer_edit::{IntegerEditor, IntegerTarget, IntegerWidth};
+pub use passes::{LastPass, MacroPasses};
 pub use pe_checksum::{PeChecksumProgress, PeChecksumProposal, PeChecksumRun};
 pub use pointer_names::{PointerName, PointerNameSource};
 pub use rows::{CodePage, PausedRecording, RowKey};
