@@ -24,6 +24,68 @@ pub(super) fn held_modifiers(modifiers: Modifiers) -> KeyModifiers {
     held
 }
 
+/// Finds the release of a modifier that no record tells about. After Alt+Tab
+/// the release goes to the other window, and the report about the focus can be
+/// missing.
+pub(super) struct LostRelease {
+    /// The modifiers that the caller takes for held.
+    reported: KeyModifiers,
+    /// Those of them that were pressed on the keyboard of this computer. The
+    /// keyboard of a user behind SSH is another one, so its keys are never here.
+    seen: KeyModifiers,
+}
+
+impl Default for LostRelease {
+    fn default() -> Self {
+        Self {
+            reported: KeyModifiers::NONE,
+            seen: KeyModifiers::NONE,
+        }
+    }
+}
+
+impl LostRelease {
+    /// Follow what the caller gets.
+    pub(super) fn follow(&mut self, event: &InputEvent) {
+        match event {
+            InputEvent::Modifier { held, .. } => self.reported = *held,
+            InputEvent::Terminal(Event::FocusLost | Event::FocusGained) => {
+                self.reported = KeyModifiers::NONE;
+            }
+            InputEvent::Terminal(Event::Key(key)) => {
+                let mut held = key.modifiers;
+                if matches!(key.code, KeyCode::Char(_)) {
+                    held |= KeyModifiers::SHIFT;
+                }
+                self.reported &= held;
+            }
+            _ => {}
+        }
+        self.seen &= self.reported;
+    }
+
+    /// The keyboard has these modifiers down, or had them down since the last call.
+    pub(super) fn see(&mut self, used: KeyModifiers) {
+        self.seen |= self.reported & used;
+    }
+
+    /// What is still held, when that is less than the caller knows. `records` has
+    /// the modifiers of the last key record, and `down` those of the keyboard.
+    pub(super) fn find(
+        &mut self,
+        records: KeyModifiers,
+        down: KeyModifiers,
+    ) -> Option<KeyModifiers> {
+        let up = (self.seen - down) | (self.reported - records);
+        if up.is_empty() {
+            return None;
+        }
+        self.reported -= up;
+        self.seen -= up;
+        Some(self.reported)
+    }
+}
+
 /// The input of a console with VT input.
 ///
 /// The console sends characters and VT sequences. In win32-input-mode it
@@ -44,6 +106,10 @@ impl WindowsVt {
     pub(super) fn set_held_modifiers(&mut self, held: KeyModifiers) {
         self.stream.held_modifiers = held;
         self.typed.held_modifiers = held;
+    }
+
+    pub(super) fn held_modifiers(&self) -> KeyModifiers {
+        self.stream.held_modifiers
     }
 
     pub(super) fn observe_console_key(&mut self, key: KeyEvent) {
@@ -427,6 +493,73 @@ mod tests {
         text.encode_utf16()
             .filter_map(|unit| vt.push(unit, now, false)?.event)
             .collect()
+    }
+
+    fn hold(held: KeyModifiers) -> InputEvent {
+        InputEvent::Modifier {
+            held,
+            pressed: true,
+        }
+    }
+
+    #[test]
+    fn a_release_in_another_window_is_found_from_the_keyboard() {
+        let (none, alt) = (KeyModifiers::NONE, KeyModifiers::ALT);
+        let mut lost = LostRelease::default();
+        lost.follow(&hold(alt));
+        lost.see(alt);
+        assert_eq!(lost.find(alt, alt), None, "Alt is still down");
+        assert_eq!(lost.find(alt, none), Some(none));
+        assert_eq!(lost.find(alt, none), None, "one report is enough");
+    }
+
+    #[test]
+    fn only_the_modifier_that_went_up_is_released() {
+        let (none, control, alt) = (KeyModifiers::NONE, KeyModifiers::CONTROL, KeyModifiers::ALT);
+        let both = control | alt;
+        let mut lost = LostRelease::default();
+        lost.follow(&hold(both));
+        lost.see(both);
+        assert_eq!(lost.find(both, both), None);
+        assert_eq!(lost.find(both, control), Some(control));
+        assert_eq!(lost.find(control, none), Some(none));
+    }
+
+    #[test]
+    fn a_modifier_from_another_keyboard_stays_held() {
+        // Over SSH the keyboard of this computer never has the key down.
+        let (none, alt) = (KeyModifiers::NONE, KeyModifiers::ALT);
+        let mut lost = LostRelease::default();
+        lost.see(alt);
+        lost.follow(&hold(alt));
+        for _ in 0..3 {
+            lost.see(none);
+            assert_eq!(lost.find(alt, none), None);
+        }
+    }
+
+    #[test]
+    fn a_release_that_only_a_later_record_shows_is_found() {
+        let (none, shift) = (KeyModifiers::NONE, KeyModifiers::SHIFT);
+        let mut lost = LostRelease::default();
+        lost.follow(&hold(shift));
+        assert_eq!(lost.find(shift, none), None);
+        // A character can have used its Shift, so its event does not tell.
+        let letter = KeyEvent::new(KeyCode::Char('a'), none);
+        lost.follow(&InputEvent::Terminal(Event::Key(letter)));
+        assert_eq!(lost.find(none, none), Some(none));
+    }
+
+    #[test]
+    fn a_reported_release_leaves_nothing_to_find() {
+        let (none, alt) = (KeyModifiers::NONE, KeyModifiers::ALT);
+        for released in [hold(none), InputEvent::Terminal(Event::FocusLost)] {
+            let mut lost = LostRelease::default();
+            lost.follow(&hold(alt));
+            lost.see(alt);
+            lost.follow(&released);
+            assert_eq!(lost.find(none, none), None);
+        }
     }
 
     #[test]

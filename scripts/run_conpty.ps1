@@ -268,6 +268,13 @@ public static class ConPtyRunner {
         }
     }
 
+    // A test publishes a file with a rename. The rename holds the file for a
+    // moment after the name appears, and it refuses a reader that does not
+    // share the deletion.
+    static FileStream OpenPublished(string path) {
+        return new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+    }
+
     static int DeliverInput(SafeFileHandle write, string[] inputs, CancellationToken stop) {
         using (var pipe = new FileStream(write, FileAccess.Write)) {
             int sent = 0;
@@ -275,7 +282,7 @@ public static class ConPtyRunner {
                 while (!File.Exists(path)) {
                     if (stop.WaitHandle.WaitOne(10)) return sent;
                 }
-                using (var fixture = File.OpenRead(path)) {
+                using (var fixture = OpenPublished(path)) {
                     if (fixture.Length > 128 * 1024)
                         throw new InvalidOperationException("ConPTY input fixture exceeded 128 KiB.");
                     fixture.CopyTo(pipe);
@@ -294,7 +301,9 @@ public static class ConPtyRunner {
             while (!File.Exists(path)) {
                 if (stop.WaitHandle.WaitOne(10)) return applied;
             }
-            string[] dimensions = File.ReadAllText(path).Trim().Split('x');
+            string[] dimensions;
+            using (var request = new StreamReader(OpenPublished(path)))
+                dimensions = request.ReadToEnd().Trim().Split('x');
             short columns, rows;
             if (dimensions.Length != 2 || !Int16.TryParse(dimensions[0], out columns) ||
                     !Int16.TryParse(dimensions[1], out rows) || columns < 20 || columns > 300 ||
@@ -359,6 +368,11 @@ public static class ConPtyRunner {
                     close.Start();
                     if (!close.Join(5000) || !drain.Wait(5000))
                         throw new TimeoutException("ConPTY shutdown did not finish.", childFailure);
+                    // A child that did not get its input fails too. Tell the cause.
+                    foreach (Task<int> delivery in new[] { input, resize })
+                        if (delivery != null && delivery.IsFaulted)
+                            throw new InvalidOperationException("ConPTY input failed: " +
+                                delivery.Exception.GetBaseException().Message);
                     if (childFailure != null) throw childFailure;
                     if (code == 0 && input != null && (!input.Wait(5000) || input.Result != inputs.Length))
                         throw new InvalidOperationException("ConPTY child did not receive every input fixture.");

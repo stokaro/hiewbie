@@ -423,6 +423,12 @@ presses Alt in Windows Terminal with `SendInput`, brings another window to the f
 and releases Alt there. The function bar must return to its plain layer without another
 key. Then the same happens with the Search dialog open, and one Escape must close it.
 
+The replay failed once on ARM64: the Alt layer stayed after Alt was up
+([#1627](https://github.com/stokaro/hiewbie/issues/1627)). The editor then had only the
+focus report to go by. Now it also looks at the keyboard. The tests of `LostRelease` in
+[`windows_vt.rs`](../../crates/hiewbie/src/terminal/input/windows_vt.rs) cover a
+missing report, one of two modifiers that goes up, and a keyboard behind SSH.
+
 ### First HEM key in Windows Terminal
 
 For [#909](https://github.com/stokaro/hiewbie/issues/909), the x64

@@ -2,6 +2,7 @@
 """Run the generated terminal fixture through tmux, loopback SSH, and both."""
 
 import argparse
+from collections.abc import Callable
 import getpass
 import hashlib
 import json
@@ -40,25 +41,38 @@ def visible_lines(session: PtySession, pane: Path | None, *,
     return list(screen.lines())
 
 
-def wait_for_visible(session: PtySession, pane: Path | None, marker: str, *,
-                     absent: str | None = None) -> list[str]:
+def wait_for_rows(session: PtySession, pane: Path | None, accepts: Callable[[list[str]], bool],
+                  problem: str, *, size: tuple[int, int] = (WIDTH, HEIGHT),
+                  output_start: int = 0) -> list[str]:
+    """Wait for the frame. tmux can write to its client before the editor draws."""
     deadline = min(session.deadline, time.monotonic() + 5.0)
-    while time.monotonic() < deadline:
-        rows = visible_lines(session, pane)
-        if any(marker in row for row in rows) and (absent is None or all(absent not in row for row in rows)):
+    while True:
+        rows = visible_lines(session, pane, size=size, output_start=output_start)
+        if accepts(rows):
             return rows
         if session.poll_editor() is not None:
-            session.fail(f"Transport closed before displaying {marker!r}")
+            session.fail(f"{problem}; the transport closed")
+        if time.monotonic() >= deadline:
+            screen = "\n".join(rows)
+            session.fail(f"{problem}. The screen is:\n{screen}\n")
         session.read_available(0.1)
+
+
+def wait_for_visible(session: PtySession, pane: Path | None, marker: str, *,
+                     absent: str | None = None) -> list[str]:
     condition = f"{marker!r} without {absent!r}" if absent is not None else repr(marker)
-    session.fail(f"Transport did not display {condition}")
+    return wait_for_rows(
+        session, pane,
+        lambda rows: any(marker in row for row in rows)
+        and (absent is None or all(absent not in row for row in rows)),
+        f"Transport did not display {condition}",
+    )
 
 
 def check_diagnostic(session: PtySession, pane: Path | None, transport: str) -> None:
     session.send(b"diagnostic\r", "Start the key report in the restored inner shell")
     wait_for_visible(session, pane, "Press a test key.")
-    if not any("legacy VT" in row for row in visible_lines(session, pane)):
-        session.fail("The interactive key report did not display legacy VT")
+    wait_for_visible(session, pane, "legacy VT")
 
     session.send(SHIFT_F7 + b"\x1bpz", "Send Shift+F7, Alt+P, and an ordinary text key")
     session.send(b"\x1b[200~" + PRIVATE_PASTE + b"\x1b[201~", "Send bracketed paste")
@@ -85,7 +99,9 @@ def check_diagnostic(session: PtySession, pane: Path | None, transport: str) -> 
         session.fail("Key report attached raw bytes to a redacted entry")
 
 
-def resize_frame(session: PtySession, pane: Path | None, size: tuple[int, int]) -> list[str]:
+def resize_frame(session: PtySession, pane: Path | None, size: tuple[int, int],
+                 accepts: Callable[[list[str]], bool] = lambda rows: True,
+                 problem: str = "") -> list[str]:
     output_start = len(session.output)
     session.resize(*size)
     if pane is not None:
@@ -95,41 +111,44 @@ def resize_frame(session: PtySession, pane: Path | None, size: tuple[int, int]) 
         ).strip()
         if reported != f"{size[0]} {size[1]}":
             session.fail(f"tmux pane reported {reported!r} after resizing to {size}")
-    rows = visible_lines(session, pane, size=size, output_start=output_start)
-    if len(rows) != size[1] or not rows[-1].strip():
-        session.fail(f"The resized editor did not draw its command bar on row {size[1]}")
-    return rows
+    return wait_for_rows(
+        session, pane,
+        # Until the editor draws, tmux shows a part of the old frame.
+        lambda rows: len(rows) == size[1] and re.match(r" ?1(\D|$)", rows[-1]) is not None and accepts(rows),
+        problem or f"The resized editor did not draw its command bar on row {size[1]}",
+        size=size, output_start=output_start,
+    )
 
 
 def check_search_resize(session: PtySession, pane: Path | None) -> None:
     session.send(b"414243", "Type a search pattern without submitting it")
-    before = next((row.strip() for row in visible_lines(session, pane)
-                   if "Hex:" in row and "41 42 43" in row), None)
-    if before is None:
-        session.fail("Search did not show the unsent byte pattern")
-    for size in EXTENDED_SIZES:
-        rows = resize_frame(session, pane, size)
-        if size == (120, 35) and not any("Hex:" in row and "41 42 43" in row for row in rows):
-            session.fail("The wide Search dialog lost the draft after leaving the narrow screen")
-    if before not in [row.strip() for row in rows]:
-        session.fail("Search field cells changed after returning to the original dimensions")
+    def draft(rows: list[str]) -> str | None:
+        return next((row.strip() for row in rows if "Hex:" in row and "41 42 43" in row), None)
+
+    before = draft(wait_for_rows(session, pane, lambda rows: draft(rows) is not None,
+                                 "Search did not show the unsent byte pattern"))
+    narrow, wide, original = EXTENDED_SIZES
+    resize_frame(session, pane, narrow)
+    resize_frame(session, pane, wide, lambda rows: draft(rows) is not None,
+                 "The wide Search dialog lost the draft after leaving the narrow screen")
+    resize_frame(session, pane, original, lambda rows: draft(rows) == before,
+                 "Search field cells changed after returning to the original dimensions")
     session.send(b"\r", "Submit the preserved search pattern")
 
 
 def check_pending_resize(session: PtySession, pane: Path | None, fixture: Path) -> None:
     session.send(b"A", "Leave the high digit pending")
-    if not any("A1 42 43" in row for row in visible_lines(session, pane)):
-        session.fail("The high digit did not preview the original low digit")
+    wait_for_visible(session, pane, "A1 42 43")
     session.send(b"\x1bp", "Open screen export over the pending nibble")
     session.send(fixture.name.encode(), "Name the source as the screen export destination")
-    rows = resize_frame(session, pane, (120, 35))
-    if (not any("Save screen" in row for row in rows)
-            or not any("例" in row and "bin" in row for row in rows[1:])):
-        session.fail("Resize lost the screen export path over the pending nibble")
+    resize_frame(session, pane, (120, 35),
+                 lambda rows: any("Save screen" in row for row in rows)
+                 and any("例" in row and "bin" in row for row in rows[1:]),
+                 "Resize lost the screen export path over the pending nibble")
     session.send(b"\r", "Refuse to export onto the open source")
-    resize_frame(session, pane, (WIDTH, HEIGHT))
-    if not any("save refused" in row for row in visible_lines(session, pane)):
-        session.fail("Screen export did not explain its source-alias refusal after resize")
+    resize_frame(session, pane, (WIDTH, HEIGHT),
+                 lambda rows: any("save refused" in row for row in rows),
+                 "Screen export did not explain its source-alias refusal after resize")
     session.send(ESC, "Dismiss the failed export and restore the pending digit", require_output=False)
     restored = wait_for_visible(session, pane, "A1 42 43", absent="Save screen")
     if "00000008" not in restored[0]:
@@ -269,34 +288,31 @@ def run_case(root: Path, editor: Path, transport: str, prefix: list[str], *, ext
                     session.fail("Transport closed before Hex was rendered")
             else:
                 session.fail("Transport did not render the generated Hex bytes")
-            if extended and not any("пример-例" in row for row in visible_lines(session, pane)):
-                session.fail("The title did not show the wide filename through this transport")
+            if extended:
+                wait_for_visible(session, pane, "пример-例")
             session.send(F1 + b"\t", "Open the legacy Shift layer through Help")
-            if not any("Shift function keys" in line for line in visible_lines(session, pane)):
-                session.fail("The legacy Help route did not display the Shift layer")
+            wait_for_visible(session, pane, "Shift function keys")
             # Hex leaves Shift+F1 blank, as HIEW 8.63 does, so the first
             # row is DelBlk.
             session.send(DOWN + b"\r", "Open Insert without a Shift+F3 key")
-            if not any("Insert 1" in line and "byte(s)" in line
-                       for line in wait_for_visible(session, pane, "byte(s)")):
-                session.fail("The Help fallback did not run Shift+F3")
+            wait_for_rows(session, pane,
+                          lambda rows: any("Insert 1" in row and "byte(s)" in row for row in rows),
+                          "The Help fallback did not run Shift+F3")
             session.send(ESC, "Close Insert without changing the source")
             session.send(F7, "Open byte search")
-            if not any("Hex:" in line for line in visible_lines(session, pane)):
-                session.fail("F7 did not display the Hex search field")
+            wait_for_visible(session, pane, "Hex:")
             if extended:
                 check_search_resize(session, pane)
             else:
                 session.send(b"414243\r", "Find the first match")
             session.send(SHIFT_F7, "Repeat search at offset eight")
-            if not any("00000008" in line and "hiewbie" in line for line in visible_lines(session, pane)):
-                session.fail("Repeat search did not land on the second exact occurrence")
+            wait_for_rows(session, pane,
+                          lambda rows: any("00000008" in row and "hiewbie" in row for row in rows),
+                          "Repeat search did not land on the second exact occurrence")
             session.send(b"\x1bp", "Open screen export with Alt+P")
-            if not any("Save screen" in line for line in visible_lines(session, pane)):
-                session.fail("Alt+P did not open screen export")
+            wait_for_visible(session, pane, "Save screen")
             session.send(ESC, "Use bare Escape to return")
-            if any("Save screen" in line for line in visible_lines(session, pane)):
-                session.fail("Bare Escape did not dismiss screen export")
+            wait_for_visible(session, pane, "00000008", absent="Save screen")
             session.send(F3, "Begin editing the repeated hit")
             # The default tmux prefix is Ctrl+B. Sending it twice delivers one Ctrl+B to the pane.
             insert_fallback = b"\x02\x02" if pane is not None else b"\x02"

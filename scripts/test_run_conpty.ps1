@@ -44,6 +44,19 @@ exit 0
     }
 }
 
+# The host tells that it could not send the input, not only that the child failed.
+function Test-RefusedInput {
+    $large = Join-Path $root 'large.input'
+    [IO.File]::WriteAllBytes($large, (New-Object byte[] (128 * 1024 + 1)))
+    # Windows PowerShell makes an error record of each line on standard error.
+    $ErrorActionPreference = 'Continue'
+    $output = & $windowsPowerShell -NoLogo -NoProfile -File $runner -Executable $windowsPowerShell `
+        -Arguments '-NoProfile' -Trace (Join-Path $root 'large.vt') -TimeoutSeconds 5 -InputFiles $large 2>&1
+    if ($LASTEXITCODE -ne 1 -or "$output" -notmatch 'ConPTY input failed') {
+        throw "The host did not report the refused input: $output"
+    }
+}
+
 try {
     Test-MinimumReplayArguments
     $child = @('-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'Write-Output "MEMORY OK"')
@@ -57,6 +70,21 @@ try {
     Test-ConPty 'for ($i=0;$i -lt 3000;$i++) { Write-Output ("z"*70) }; Write-Output "DRAIN OK"' 'flood.vt' 0 'DRAIN OK'
     Test-ConPty 'Write-Output "INPUT NOT CONSUMED"' 'input.vt' 1 '' 30 `
         -InputFiles @((Join-Path $root 'never-published.input'))
+    # A rename holds the file that it publishes for a moment, with the right to
+    # delete it. The host must read the file all the same.
+    $published = Join-Path $root 'published.input'
+    $holder = [IO.FileStream]::new($published, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write,
+        [IO.FileShare]'ReadWrite, Delete', 4096, [IO.FileOptions]::DeleteOnClose)
+    try {
+        $line = [Text.Encoding]::ASCII.GetBytes("held`r")
+        $holder.Write($line, 0, $line.Length)
+        $holder.Flush()
+        Test-ConPty 'Write-Output ("GOT " + [Console]::ReadLine())' 'published.vt' 0 'GOT held' 30 `
+            -InputFiles @($published)
+    } finally {
+        $holder.Dispose()
+    }
+    Test-RefusedInput
     $queryTrace = Join-Path $root 'query.vt'
     [IO.File]::WriteAllBytes($queryTrace, [byte[]](65,27,91,54,110,66))
     & $runner -InspectTrace $queryTrace -RejectTerminalQueries

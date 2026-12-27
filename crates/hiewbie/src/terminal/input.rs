@@ -16,7 +16,7 @@ use ratatui::crossterm::{
 };
 
 #[cfg(windows)]
-use hiewbie_windows_input::{ConsoleInput, DiagnosticKey, EncodedKey};
+use hiewbie_windows_input::{ConsoleInput, DiagnosticKey, EncodedKey, KeyboardModifiers};
 #[cfg(any(unix, windows))]
 use ratatui::crossterm::event::KeyModifiers;
 
@@ -67,6 +67,7 @@ pub(super) struct Input {
     /// modifier pressed alone.
     pub(super) encode_keys: bool,
     vt: windows_vt::WindowsVt,
+    lost_release: windows_vt::LostRelease,
     deferred: Option<ReportedInput>,
 }
 
@@ -102,6 +103,12 @@ impl Input {
     /// The event of a key record that passed through a HEM module, as the
     /// editor decodes a record it reads.
     pub(super) fn decode_record(&mut self, key: EncodedKey) -> Option<InputEvent> {
+        let event = self.decode_key(key)?;
+        self.lost_release.follow(&event);
+        Some(event)
+    }
+
+    fn decode_key(&mut self, key: EncodedKey) -> Option<InputEvent> {
         if let Some(transition) = key.modifier() {
             let held = windows_vt::held_modifiers(transition.held);
             self.vt.set_held_modifiers(held);
@@ -145,6 +152,29 @@ impl Input {
         timeout: Duration,
         report: bool,
     ) -> io::Result<Option<ReportedInput>> {
+        let input = self.read(timeout, report)?;
+        if let Some(event) = input.as_ref().and_then(|input| input.event.as_ref()) {
+            self.lost_release.follow(event);
+        }
+        if report || self.console.is_none() {
+            return Ok(input);
+        }
+        let keyboard = KeyboardModifiers::look();
+        self.lost_release
+            .see(windows_vt::held_modifiers(keyboard.used));
+        if input.is_some() || self.vt.is_pasting() {
+            return Ok(input);
+        }
+        let down = windows_vt::held_modifiers(keyboard.down);
+        let held = self.lost_release.find(self.vt.held_modifiers(), down);
+        Ok(held.map(|held| {
+            self.vt.set_held_modifiers(held);
+            let pressed = false;
+            InputEvent::Modifier { held, pressed }.into()
+        }))
+    }
+
+    fn read(&mut self, timeout: Duration, report: bool) -> io::Result<Option<ReportedInput>> {
         if let Some(input) = self.deferred.take().or_else(|| self.vt.take_ready()) {
             return Ok(Some(input));
         }

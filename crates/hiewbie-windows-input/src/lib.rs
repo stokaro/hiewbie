@@ -34,7 +34,10 @@ use windows_sys::Win32::{
         },
         Threading::WaitForSingleObject,
     },
-    UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_VSC, MapVirtualKeyW, VkKeyScanW},
+    UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, MAPVK_VK_TO_VSC, MapVirtualKeyW, VK_CONTROL, VK_MENU, VK_SHIFT,
+        VkKeyScanW,
+    },
 };
 
 pub struct SystemCodePages {
@@ -58,6 +61,35 @@ pub struct Modifiers {
     pub shift: bool,
     pub control: bool,
     pub alt: bool,
+}
+
+/// What the keyboard of this computer says about the modifiers, whatever window
+/// has the focus. Over SSH that is not the keyboard of the user.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct KeyboardModifiers {
+    pub down: Modifiers,
+    /// Down now, or pressed for a moment since the last look.
+    pub used: Modifiers,
+}
+
+impl KeyboardModifiers {
+    pub fn look() -> Self {
+        // SAFETY: The call takes a key code and reads no memory of the caller.
+        let states =
+            [VK_SHIFT, VK_CONTROL, VK_MENU].map(|key| unsafe { GetAsyncKeyState(i32::from(key)) });
+        let modifiers = |mask: i16| {
+            let [shift, control, alt] = states.map(|state| state & mask != 0);
+            Modifiers {
+                shift,
+                control,
+                alt,
+            }
+        };
+        Self {
+            down: modifiers(i16::MIN),
+            used: modifiers(i16::MIN | 1),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -314,6 +314,12 @@ gives no focus record. A lost focus clears the held modifiers and their layer of
 function bar. An encoded Esc ends at once when the next key is not `[`: Alt with a key
 arrives as one record, so only the frame of a paste continues an Esc.
 
+The report about the focus can be missing. An editor that waits for input therefore
+compares the modifiers it takes for held with the keyboard of the computer
+(`GetAsyncKeyState`), ten times a second, and releases the ones that are up. It does so
+only for a modifier that this keyboard had down. Over SSH the user has another
+keyboard, and there the next record tells.
+
 The iTerm2 3.7.9 keyboard mapper treats regular Command as a terminal modifier.
 The default-profile macOS trial with Kitty flags `5`, matching Codex, did not
 deliver Cmd+Up and Cmd+Down. The optional iTerm2 profile described in the README

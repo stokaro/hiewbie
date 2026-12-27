@@ -365,8 +365,15 @@ function Check-WindowsTerminalModifiedKey {
         }
         Send-HostKey Escape
         Expect-Screen 'key code=Esc'
-        Send-HostKey Escape
-        if (!$editor.WaitForExit(15000)) { throw 'Windows Terminal key report did not exit.' }
+        # A window that takes the focus for a moment, and the Alt that brings the
+        # terminal back, start the count of two Escs again.
+        for ($press = 0; $press -lt 3 -and !$editor.HasExited; $press++) {
+            Send-HostKey Escape
+            [void]$editor.WaitForExit(5000)
+        }
+        if (!$editor.HasExited) {
+            throw "Windows Terminal key report did not exit:`n$([PromptConsole]::Screen())"
+        }
         if ($editor.ExitCode -ne 0) {
             throw "Windows Terminal key report exited with $($editor.ExitCode)."
         }
