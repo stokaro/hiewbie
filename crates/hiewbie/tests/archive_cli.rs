@@ -1,7 +1,5 @@
 //! A member of an archive as the file of a command, without a terminal.
 
-#![cfg(not(target_os = "freebsd"))]
-
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 

@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
-[target.'cfg(not(target_os = "freebsd"))'.dependencies]
+[dependencies]
 arcforge-core = "=0.3.0"
 
 [dev-dependencies]

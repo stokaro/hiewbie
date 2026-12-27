@@ -8,7 +8,7 @@ pub const PREFIX_BYTES: usize = 0x8006;
 /// ArcForge reads. Disk images other than ISO 9660 and formats without a
 /// signature at the start are not here, because their bytes can also be
 /// something else.
-const SIGNATURES: [(usize, &[u8]); 21] = [
+const SIGNATURES: [(usize, &[u8]); 23] = [
     (0, b"PK\x03\x04"),
     // An empty ZIP.
     (0, b"PK\x05\x06"),
@@ -20,9 +20,13 @@ const SIGNATURES: [(usize, &[u8]); 21] = [
     (0, b"\x1f\x8b\x08"),
     (0, b"\xfd7zXZ\0"),
     (0, b"\x28\xb5\x2f\xfd"),
+    (0, b"\x04\x22\x4d\x18"),
     (0, b"LZIP"),
     (257, b"ustar"),
     (0, b"MSCF\0\0\0\0"),
+    // ACE has the checksum, the size, the type and the flags of its first header in
+    // front.
+    (7, b"**ACE**"),
     (0, b"!<arch>\n"),
     (0, b"xar!\0\x1c"),
     (0, b"070701"),
@@ -125,8 +129,7 @@ mod tests {
             b"BZhang wrote this",
             b"\x1f\x9d\xff\xff",
             b"plain text about -lh5- and ustar",
-            // LZ4, which ArcForge does not read.
-            b"\x04\x22\x4d\x18\x64\x40",
+            b"a text about **ACE**",
             // pusha; jmp 0:2A
             b"\x60\xea\x2a\0\0\0\x90\x90\x90\x90\x02",
             b"",
@@ -144,6 +147,8 @@ mod tests {
         assert!(is_archive(b"\x1b\xf6-lh5-\x40\0"));
         assert!(is_archive(b"\x60\xea\x2a\0\x22\x0b\x01\x0b\x10\0\x02"));
         assert!(is_archive(b"MSWIM\0\0\0\xd0"));
+        assert!(is_archive(b"\x04\x22\x4d\x18\x64\x40"));
+        assert!(is_archive(b"\x6e\x1b\x31\0\0\0\x90**ACE**\x14"));
         assert!(is_archive(b"PK\x03\x04\x14\0"));
         assert!(is_archive(b"BZh91AY&SY\0"));
         assert!(is_archive(b"\x1f\x9d\x90a"));

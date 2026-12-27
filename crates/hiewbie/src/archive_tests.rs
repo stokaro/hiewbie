@@ -170,6 +170,27 @@ fn a_compressed_stream_lists_its_one_file() {
 }
 
 #[test]
+fn an_lz4_stream_lists_its_one_file() {
+    // The frame header without optional fields, one block that is stored as it is,
+    // and the end mark.
+    let stream = [
+        b"\x04\x22\x4d\x18\x60\x40\x82".as_slice(),
+        &(README.len() as u32 | 1 << 31).to_le_bytes(),
+        README,
+        &[0; 4],
+    ]
+    .concat();
+    let directory = tempfile::tempdir().unwrap();
+    let archive = write(&directory, "readme.txt.lz4", &stream);
+    assert_eq!(holder_at(&archive).unwrap(), Some(Holder::Archive));
+    let list = shelf(run(&mut Opening::file(archive.clone(), Purpose::Browse)));
+    assert_eq!(names(&list), [("readme.txt".into(), RowKind::File)]);
+    let (path, bytes) = member(run(&mut list.open("readme.txt", Purpose::Browse)));
+    assert_eq!(path, archive.join("readme.txt"));
+    assert_eq!(bytes, README);
+}
+
+#[test]
 fn a_shelf_walks_folders_and_nested_archives_and_back() {
     let archives = Archives::new();
     let archive = archives.path("tools.zip");

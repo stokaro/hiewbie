@@ -172,6 +172,13 @@ printf '%s\n' 'Publication watch on the default guest filesystem'
 /mnt/publish-tests --test-threads=1
 printf '%s\n' 'Publication and recovery faults on the default guest filesystem'
 /mnt/editor-tests --test-threads=2 file::
+printf '%s\n' 'Archive members on the default guest filesystem'
+/mnt/editor-tests --test-threads=2 archive::
+# The first text file of the archive, and an archive inside it.
+"$binary" --dump /mnt/tools.zip/docs/readme.txt | grep -q 'A text in a fold'
+"$binary" --dump /mnt/tools.zip/inner.zip/deep/inner.txt | grep -q 'A text in an arc'
+"$binary" --headers /mnt/tools.zip/HELLO.EXE | grep -q 'PE'
+"$binary" --capabilities --json | grep -q '"id": "format.archive"'
 
 # Execute AArch64 instructions in the editor's decoder on an x64 host.
 printf '\037\040\003\325\300\003\137\326' >arm64.bin

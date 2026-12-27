@@ -92,6 +92,7 @@ python3 build/host_inspection.py "$work/guest/host-inspection"
 mkdir "$work/guest/extensions"
 install -m 644 examples/plugins/*/*.hxe "$work/guest/extensions/"
 install -m 644 build/extension-check.{sh,txt} "$work/guest/"
+install -m 644 tests/fixtures/archives/tools.zip "$work/guest/"
 digest=$(sha256sum "$binary")
 printf '%s %s %s\n' "$version" "${digest%% *}" "${target%%-*}" > "$work/guest/identity"
 genisoimage -quiet -R -V HIEWBIE -o "$work/media.iso" "$work/guest"

@@ -7,15 +7,8 @@
 //!
 //! The calls block. Each takes a flag that another thread sets to stop it.
 
-#[cfg(not(target_os = "freebsd"))]
 mod cancel;
 mod path;
-#[cfg(not(target_os = "freebsd"))]
-mod reader;
-// ArcForge 0.2.0 calls `renameat2`, which FreeBSD has only since 15.1, so a
-// program with it does not link for the supported 14.5.
-#[cfg(target_os = "freebsd")]
-#[path = "no_reader.rs"]
 mod reader;
 mod signature;
 
@@ -27,14 +20,10 @@ use std::sync::atomic::AtomicBool;
 use reader::Reader;
 
 pub use path::components;
-pub use signature::PREFIX_BYTES;
+pub use signature::{PREFIX_BYTES, TAIL_BYTES, attached as attached_archive, is_archive};
 
-/// Whether this build can read archives. Without a reader each file opens for
-/// its bytes.
-pub const AVAILABLE: bool = cfg!(not(target_os = "freebsd"));
-
-/// The version of `arcforge-core` that `Cargo.toml` pins.
-pub const READER_VERSION: &str = "0.2.0";
+/// The version of `arcforge-core`.
+pub const READER_VERSION: &str = arcforge_core::VERSION;
 /// The most archives inside each other that open.
 pub const MAX_DEPTH: usize = 8;
 /// The most members that one archive may list.
@@ -53,8 +42,6 @@ pub enum Error {
     Canceled,
     /// The archive is inside more than [`MAX_DEPTH`] others.
     TooDeep,
-    /// This build has no archive reader.
-    Unavailable,
     /// The words of the archive reader: damage, an unsupported method, a
     /// limit or a failed read.
     Failed(String),
@@ -71,9 +58,6 @@ impl fmt::Display for Error {
                 formatter,
                 "more than {MAX_DEPTH} archives inside each other"
             ),
-            Self::Unavailable => {
-                formatter.write_str("this build of hiewbie does not read archives")
-            }
             Self::Failed(message) => formatter.write_str(message),
         }
     }
@@ -218,19 +202,4 @@ impl Archive {
     ) -> Result<u64, Error> {
         self.reader.read(member, password, output, canceled)
     }
-}
-
-/// Whether the start of a file is the start of an archive that this build
-/// reads.
-pub fn is_archive(prefix: &[u8]) -> bool {
-    AVAILABLE && signature::is_archive(prefix)
-}
-
-/// How many bytes at the end of a file [`attached_archive`] looks at.
-pub const TAIL_BYTES: usize = signature::TAIL_BYTES;
-
-/// The format of the archive behind the image of a program, if this build finds
-/// one there. `program` is the start of the file and `tail` its end.
-pub fn attached_archive(program: &[u8], prefix: &[u8], tail: &[u8]) -> Option<&'static str> {
-    signature::attached(program, prefix, tail).filter(|_| AVAILABLE)
 }

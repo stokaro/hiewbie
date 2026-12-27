@@ -1642,13 +1642,13 @@ directories, and so does an archive in an archive, up to eight levels. The Mode
 or Attr column shows the packed size instead. Sizes, masks, sorts and stored
 paths work as in a directory.
 
-The menu comes for ZIP, 7z, RAR, TAR and compressed TAR, CAB, LHA, ARJ, AR and
+The menu comes for ZIP, 7z, RAR, TAR and compressed TAR, CAB, LHA, ARJ, ACE, AR and
 DEB, CPIO, RPM, XAR, WIM, CHM and ISO 9660, and for a single file packed with
-gzip, bzip2, XZ, Zstandard, LZIP or compress. Alt+F7 `Archiv` also lists
+gzip, bzip2, XZ, Zstandard, LZ4, LZIP or compress. Alt+F7 `Archiv` also lists
 installers and other disk images that
 [ArcForge](https://github.com/stokaro/arcforge/blob/main/docs/formats.md) reads.
-hiewbie never writes to an archive. The browser and the native program on FreeBSD have no archive reader
-and open the bytes ([ADR 0019](adr/0019-archive-members.md)).
+hiewbie never writes to an archive. The browser has no archive reader and opens the
+bytes ([ADR 0019](adr/0019-archive-members.md)).
 
 Enter on a member opens it with the path of the archive in front, such as
 `games.zip/ROGUE.EXE`. The title shows this path where it fits, and the name of

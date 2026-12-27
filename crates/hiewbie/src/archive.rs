@@ -298,7 +298,7 @@ pub fn holder_at(path: &Path) -> io::Result<Option<Holder>> {
     if is_archive(&start) {
         return Ok(Some(Holder::Archive));
     }
-    if !hiewbie_archive::AVAILABLE || !starts_program(&start) {
+    if !starts_program(&start) {
         return Ok(None);
     }
     let mut document = Document::new(FileSource::open(path)?);
@@ -311,7 +311,7 @@ pub fn holder<S: ByteSource>(document: &mut Document<S>) -> io::Result<Option<Ho
     if is_archive(&start) {
         return Ok(Some(Holder::Archive));
     }
-    if !hiewbie_archive::AVAILABLE || !starts_program(&start) {
+    if !starts_program(&start) {
         return Ok(None);
     }
     Ok(follows_program(&start, document)?.map(Holder::Program))
@@ -588,6 +588,6 @@ pub fn system_time(modified: Modified) -> Option<SystemTime> {
     }
 }
 
-#[cfg(all(test, not(target_os = "freebsd")))]
+#[cfg(test)]
 #[path = "archive_tests.rs"]
 mod tests;

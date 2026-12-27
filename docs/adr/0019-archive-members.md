@@ -67,9 +67,9 @@ For a program the bytes behind its image decide
 ([#1563](https://github.com/stokaro/hiewbie/issues/1563)). The headers give the end
 of the image, and the certificates of a signed PE file do not count. hiewbie reads
 the headers, the first bytes behind the image and, for a ZIP, the last 64 KiB of the
-file. It does not search for an archive elsewhere, and asks only for what ArcForge
-0.2.0 opens behind a program. An installer with a format of its own, such as
-NSIS or Inno Setup, therefore opens without a question.
+file. It does not search for an archive elsewhere, and asks only for ZIP, RAR and 7z
+behind a program. An installer with a format of its own, such as NSIS or Inno Setup,
+opens without a question.
 
 ### Passwords
 
@@ -91,9 +91,7 @@ window closes. After an error the field keeps it for a correction.
   second.
 - ArcForge does not build for `wasm32-unknown-unknown`: `errno` has no
   implementation there. The browser opens the bytes of an archive.
-- ArcForge 0.2.0 calls `renameat2`, which FreeBSD has only since 15.1. hiewbie
-  supports 14.5, where a program with that call does not link. The FreeBSD build
-  has no archive reader and opens the bytes, and `--capabilities` says so.
-  [#1556](https://github.com/stokaro/hiewbie/issues/1556) tracks it.
+- FreeBSD has `renameat2` only since 15.1, and hiewbie supports 14.5. ArcForge
+  looks for the call at run time, so one program works on both.
 - ArcForge pins many dependencies to an exact version. An update of a package that
   both use can need a release of ArcForge first.
