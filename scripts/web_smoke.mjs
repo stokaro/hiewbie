@@ -11517,6 +11517,7 @@ try {
     await poll("the ELF inspection restored after logical cancel", async () =>
         (await text("#dialog-title")) === "Executable inspection");
     await key("Escape");
+    await poll("the closed ELF inspection", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(elfLogicalFixture), elfLogical.bytes);
 
     const neLogical = iteratedNeSample();

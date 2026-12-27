@@ -699,6 +699,38 @@ class PtySession:
             if time.monotonic() >= deadline:
                 self.fail(description)
 
+    def shows_window(self, data: bytes, label: str, window: str, result: str) -> bool:
+        """Send `data`, and tell whether `window` appears before `result`.
+
+        A progress window is due after 150 ms. A release build on a fast machine can have
+        the result before that, and then there is nothing to cancel. An action that
+        takes a second has to show the window.
+        """
+        from terminal_screen import TerminalScreen
+
+        screen = TerminalScreen(WIDTH, HEIGHT)
+        fed = len(self.output)
+        screen.feed(bytes(self.output))
+        started = time.monotonic()
+        self.send(data, label, require_output=False)
+        deadline = min(self.deadline, started + COMMIT_SECONDS)
+        while True:
+            screen.feed(bytes(self.output[fed:]))
+            fed = len(self.output)
+            if any(window in row for row in screen.lines()):
+                return True
+            elapsed = time.monotonic() - started
+            if any(result in row for row in screen.lines()):
+                if elapsed > 1:
+                    self.fail(f"{label}: the result came after {elapsed:.1f} s without {window!r}")
+                print(f"{label}: ready before the window was due", flush=True)
+                return False
+            if time.monotonic() >= deadline:
+                self.fail(f"{label}: neither {window!r} nor {result!r} appeared")
+            self.read_available(0.025)
+            if self.poll_editor() is not None:
+                self.fail(f"{label}: the editor exited")
+
     def wait_until(
         self, shown: Callable[[tuple[str, ...], tuple[int, int]], bool], failure: str,
         *, wait_for_quiet: bool = True, action_seconds: float = ACTION_SECONDS,
@@ -12249,16 +12281,19 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
     for early in (True, False):
         with PtySession(binary, large, "cancel a long symbol inspection", read_only=True) as session:
             session.send(F8, "Open the ELF header", expect_output=b"File class")
+            canceled = True
             if early:
                 session.send(b"n" + ESC, "Cancel before the window", expect_output=b"pending")
             else:
-                session.send(b"n", "Inspect the symbol tables", require_output=False)
-                session.wait_for_screen("Inspecting symbol metadata", "the inspection showed no window")
-                session.send(ESC, "Cancel in the window", expect_output=b"pending")
+                canceled = session.shows_window(
+                    b"n", "Inspect the symbol tables", "Inspecting symbol metadata", "sample")
+                if canceled:
+                    session.send(ESC, "Cancel in the window", expect_output=b"pending")
             # The whole table takes over a second in a debug build, and slower
             # hosted runners need more than an ordinary action has.
-            session.send(b"n", "Inspect the symbol tables again", expect_output=b"sample",
-                         action_seconds=COMMIT_SECONDS)
+            if canceled:
+                session.send(b"n", "Inspect the symbol tables again", expect_output=b"sample",
+                             action_seconds=COMMIT_SECONDS)
             session.send(ESC, "Close Symbols")
             session.send(ESC, "Close the ELF header")
             session.send(F10, "Exit the unchanged file", expect_exit=True)
@@ -12273,13 +12308,13 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
     ):
         with PtySession(binary, large, "cancel the names of a long symbol table") as session:
             session.send(F4 + F2, "Select Hex")
-            session.send(keys, "Ask for a name of the file", require_output=False)
-            session.wait_for_screen("Inspecting symbol metadata", "the names showed no window")
-            session.send(ESC, "Cancel in the window", expect_output=b"retained")
-            session.send(retry, "Ask again", require_output=False)
-            session.wait_for_screen(
-                opened, "the names were not read", action_seconds=COMMIT_SECONDS
-            )
+            if session.shows_window(
+                    keys, "Ask for a name of the file", "Inspecting symbol metadata", opened):
+                session.send(ESC, "Cancel in the window", expect_output=b"retained")
+                session.send(retry, "Ask again", require_output=False)
+                session.wait_for_screen(
+                    opened, "the names were not read", action_seconds=COMMIT_SECONDS
+                )
             for _ in range(closing):
                 session.send(ESC, "Close what opened")
             session.send(F10, "Exit the unchanged file", expect_exit=True)

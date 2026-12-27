@@ -38,6 +38,8 @@ freebsd_linker "$target" "$work"
 
 cargo fetch --locked
 export CARGO_NET_OFFLINE=true
+# The program names its commit.
+export HIEWBIE_COMMIT=$commit
 cargo xtask build --target "$target" 2>&1 | tee "$out/build.log"
 built_helper="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie-hem-portable-host"
 # Integration-test builds may relink the release binary in Cargo's target
@@ -94,7 +96,7 @@ install -m 644 examples/plugins/*/*.hxe "$work/guest/extensions/"
 install -m 644 build/extension-check.{sh,txt} "$work/guest/"
 install -m 644 tests/fixtures/archives/tools.zip "$work/guest/"
 digest=$(sha256sum "$binary")
-printf '%s %s %s\n' "$version" "${digest%% *}" "${target%%-*}" > "$work/guest/identity"
+printf '%s %s %s %s\n' "$version" "${digest%% *}" "${target%%-*}" "${commit:0:10}" > "$work/guest/identity"
 genisoimage -quiet -R -V HIEWBIE -o "$work/media.iso" "$work/guest"
 printf 'Booting the verified FreeBSD %s guest\n' "$guest"
 if ! python3 build/freebsd/run_guest.py "$guest" "$work/freebsd.raw" "$work/media.iso" "$out/runtime.log"; then

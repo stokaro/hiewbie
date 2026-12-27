@@ -8,6 +8,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import platform
 import re
@@ -31,10 +32,11 @@ NATIVE_ARCHITECTURES = {"aarch64-apple-darwin": "arm64", "x86_64-apple-darwin": 
 BUILD_SECONDS = 60 * 60
 
 
-def run(args, log=None, *, cwd=ROOT, timeout=30 * 60):
+def run(args, log=None, *, cwd=ROOT, timeout=30 * 60, env=None):
     print(f"Running {args[0]} {args[1]}", flush=True)
     result = subprocess.run([str(value) for value in args], cwd=cwd,
-                            capture_output=True, text=True, timeout=timeout, check=False)
+                            capture_output=True, text=True, timeout=timeout, check=False,
+                            env=None if env is None else {**os.environ, **env})
     if log is not None:
         log.write_text(result.stdout + result.stderr)
     if result.returncode:
@@ -140,7 +142,9 @@ def build(target, out):
         "deployment_target": config["build"]["environment"]["MACOSX_DEPLOYMENT_TARGET"],
     })
     run(["cargo", "fetch", "--locked"], out / "fetch.log")
-    run(["cargo", "xtask", "build", "--target", target], out / "build.log", timeout=BUILD_SECONDS)
+    # The program names its commit.
+    run(["cargo", "xtask", "build", "--target", target], out / "build.log", timeout=BUILD_SECONDS,
+        env={"HIEWBIE_COMMIT": commit()})
     shutil.copy2(ROOT / "target" / target / "release/hiewbie", out / "hiewbie")
     shutil.copy2(ROOT / "target" / target / "release/hiewbie-hem-portable-host",
                  out / "hiewbie-hem-portable-host")

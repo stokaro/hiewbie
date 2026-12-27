@@ -1377,8 +1377,10 @@ main ── nightly.py start ── newest commit with all checks of a release
   that leaves the published build as it is.
 - GitHub refuses a branch or a tag on a commit whose workflow files differ from those of `main`, so
   such a commit waits for the next night.
-- `README.txt` and `package.json` in each native archive name the commit, because the version is the one of
-  the last release.
+- The version is the one of the last release. `hiewbie --version` and the information panel have the first ten
+  digits of the commit behind it. A release workflow passes the commit to the compiler in
+  `HIEWBIE_COMMIT`, and the replays of the archives compare it. A build without this variable shows the version
+  alone. `README.txt` and `package.json` in each native archive have the complete commit.
 
 A push to `main` does not cancel the checks of the push before it. Otherwise a day with many merges would
 have no commit with a complete set of checks.

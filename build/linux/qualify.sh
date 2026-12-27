@@ -108,6 +108,8 @@ printf '%s\n' "$accel" > "$out/accel.txt"
 
 cargo fetch --locked
 export CARGO_NET_OFFLINE=true
+# The program names its commit.
+export HIEWBIE_COMMIT=$commit
 cargo xtask build --target "$target" 2>&1 | tee "$out/build.log"
 binary="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie"
 helper="${CARGO_TARGET_DIR:-$root/target}/$target/release/hiewbie-hem-portable-host"
@@ -135,7 +137,7 @@ mkdir "$guest/probe/extensions"
 install -m 644 examples/plugins/*/*.hxe "$guest/probe/extensions/"
 install -m 644 build/extension-check.{sh,txt} "$guest/probe/"
 digest=$(sha256sum "$binary")
-printf '%s %s\n' "$version" "${digest%% *}" > "$guest/probe/identity"
+printf '%s %s %s\n' "$version" "${digest%% *}" "$commit" > "$guest/probe/identity"
 (
     cd "$guest"
     find . -print0 | cpio --null -o -H newc --quiet | gzip -1 > "$work/initrd.gz"

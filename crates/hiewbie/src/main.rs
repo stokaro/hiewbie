@@ -2484,7 +2484,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Ok(Invocation::Version) => {
-            println!("hiewbie {}", env!("CARGO_PKG_VERSION"));
+            println!("hiewbie {}", hiewbie::version());
             return ExitCode::SUCCESS;
         }
         Ok(Invocation::KeyReport) => {

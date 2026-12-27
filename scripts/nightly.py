@@ -151,7 +151,8 @@ def notes(commit: str, date: str, version: str, files, manifest: dict) -> str:
         f"| System | Download |\n| --- | --- |\n{table}\n\n"
         f"Compare the SHA-256 digest of a file with its line in {link('SHA256SUMS', '`SHA256SUMS`')}. "
         "Keep the editor and its helper together. "
-        f"The program still calls itself {version}. The commit is in `README.txt` and `package.json` of each native archive."
+        f"`hiewbie --version` prints `hiewbie {version} ({commit[:10]})`. Copy this line into a "
+        f"[bug report](https://github.com/{REPO}/issues)."
     )
 
 

@@ -39,9 +39,9 @@ notarized. The links stay the same, and the files behind them change every night
 | FreeBSD | [x64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-unknown-freebsd.tar.gz) · [ARM64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-unknown-freebsd.tar.gz) |
 | Browser | [Web ZIP](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-web.zip) |
 
-Compare a file with [`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/nightly/SHA256SUMS). The program still
-calls itself 0.1.0. `README.txt` in the archive names the commit; please add it to a
-[bug report](https://github.com/stokaro/hiewbie/issues).
+Compare a file with [`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/nightly/SHA256SUMS). The version is
+the one of the last release, and `hiewbie --version` has the commit behind it. Please add
+both to a [bug report](https://github.com/stokaro/hiewbie/issues).
 
 **[Open Hiewbie in your browser](https://online.hiewbie.com/).** Inspect a local
 file or try the built-in ELF example. File bytes stay on your device, and edits

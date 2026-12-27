@@ -32,7 +32,7 @@ def check(condition: bool, reason: str) -> None:
         raise pty.SmokeFailure(reason)
 
 
-def run(binary: Path, version: str, expected_digest: str) -> dict:
+def run(binary: Path, version: str, expected_digest: str, commit: str) -> dict:
     machine = os.uname().machine
     loader = LOADERS.get(machine)
     check(loader is not None, f"unsupported GNU/Linux guest machine {machine}")
@@ -43,7 +43,7 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
     identity = digest.hexdigest()
     check(identity == expected_digest, "guest binary differs from inspected artifact")
     check(Path(loader).is_file(), f"GNU {machine} dynamic loader is missing")
-    check(output(binary, "--version").strip() == f"hiewbie {version}", "wrong version")
+    check(output(binary, "--version").strip() == f"hiewbie {version} ({commit[:10]})", "wrong version")
     check("--dump" in output(binary, "--help"), "help did not describe raw-file inspection")
     capabilities = json.loads(output(binary, "--capabilities", "--json"))["capabilities"]
     check(
@@ -153,5 +153,5 @@ def run(binary: Path, version: str, expected_digest: str) -> dict:
 
 
 if __name__ == "__main__":
-    result = run(Path(sys.argv[1]), sys.argv[2], sys.argv[3])
+    result = run(Path(sys.argv[1]), *sys.argv[2:5])
     print("HIEWBIE_RUNTIME_JSON=" + json.dumps(result), flush=True)

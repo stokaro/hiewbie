@@ -211,7 +211,7 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(self.github.release["name"], f"Nightly build {DATE}")
         body = self.github.release["body"]
         base = "https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-"
-        for text in (NEW, DATE, "compare/v1.2.3..." + NEW, "| GNU/Linux | [x64](" + base,
+        for text in (NEW, DATE, f"hiewbie 1.2.3 ({NEW[:10]})", "compare/v1.2.3..." + NEW, "| GNU/Linux | [x64](" + base,
                      f"| macOS | [Apple silicon]({base}aarch64-apple-darwin.tar.gz) · [Universal]({base}",
                      f"| Browser | [Web ZIP]({base}web.zip) |"):
             self.assertIn(text, body)
