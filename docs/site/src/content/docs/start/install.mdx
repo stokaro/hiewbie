@@ -52,6 +52,24 @@ The digest of a file, to compare it with the list:
   </TabItem>
 </Tabs>
 
+## Try the nightly build
+
+The [nightly build](https://github.com/stokaro/hiewbie/releases/tag/nightly) has the changes that the next release
+will have. It is the newest commit of the main branch that passed the checks of a release, and it is not a release
+itself. The links stay the same. The files behind them change every night that has a new checked commit.
+
+| System | Nightly build |
+| --- | --- |
+| macOS | [Apple silicon](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-apple-darwin.tar.gz) · [Intel](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-apple-darwin.tar.gz) · [Universal](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-universal-apple-darwin.tar.gz) |
+| Windows | [x64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-pc-windows-msvc.zip) · [ARM64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-pc-windows-msvc.zip) |
+| GNU/Linux | [x64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-unknown-linux-gnu.tar.gz) · [ARM64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-unknown-linux-gnu.tar.gz) · [RISC-V 64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-riscv64gc-unknown-linux-gnu.tar.gz) |
+| FreeBSD | [x64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-unknown-freebsd.tar.gz) · [ARM64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-unknown-freebsd.tar.gz) |
+| Browser | [Web ZIP](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-web.zip) |
+
+Compare the file with its line in the nightly
+[`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/nightly/SHA256SUMS). The program still calls itself 0.1.0, and `README.txt` in the archive
+names the commit. Name it when you [report a bug](https://github.com/stokaro/hiewbie/issues).
+
 ## Build from source
 
 You need [rustup](https://rustup.rs/) and a linker: the Xcode command-line tools on macOS, the MSVC build tools

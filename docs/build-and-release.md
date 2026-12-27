@@ -1347,6 +1347,42 @@ used eight fresh runs at `8026a710`. The [archive report](evidence/main-candidat
 covers candidate assembly and verification of the published files. Every
 new release revision requires its own runs.
 
+### Nightly builds
+
+The prerelease [`nightly`](https://github.com/stokaro/hiewbie/releases/tag/nightly) is always the newest checked
+state of `main`. It has a flow of its own and does not touch a version tag or a version release. There
+is no separate documentation for it: the site has the versions of the releases and the one of `main`.
+
+The [workflow](../.github/workflows/nightly.yml) starts every night at 01:17 UTC and on request.
+
+```text
+main ── nightly.py start ── newest commit with all checks of a release
+                                │ the published one: stop
+                                ▼
+         branch nightly-build ── release-candidate.yml ── gate ── nightly.py publish
+                                                           │         │
+                                                  failed: stop       ▼
+                                                              prerelease nightly
+```
+
+- `start` goes back from the head of `main`, up to 40 commits, to the first one for which
+  [`release_candidate.py`](../build/release_candidate.py) finds a green run of every workflow that a
+  release needs. When that commit is already published, nothing is built.
+- A workflow can only start on a branch or a tag. `start` therefore puts the branch `nightly-build` on the
+  commit and starts the workflow there. The build is the [release candidate](#release-candidates), with
+  signed and notarized macOS archives, the replays on the oldest supported systems and `verify-release`.
+- [`publish`](../scripts/nightly.py) takes the exact files that passed the gate. It gives them names with
+  `nightly` in place of the version, uploads all of them beside the old ones, compares the digests, and only
+  then replaces one file after the other. A link to a file is gone for a moment at most. A failure before
+  that leaves the published build as it is.
+- GitHub refuses a branch or a tag on a commit whose workflow files differ from those of `main`, so
+  such a commit waits for the next night.
+- `README.txt` and `package.json` in each native archive name the commit, because the version is the one of
+  the last release.
+
+A push to `main` does not cancel the checks of the push before it. Otherwise a day with many merges would
+have no commit with a complete set of checks.
+
 ### Automatic publication on a version tag
 
 After all required workflows pass on the release commit, push a new stable

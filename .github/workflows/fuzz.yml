@@ -13,7 +13,9 @@ permissions:
 
 concurrency:
   group: fuzz-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  # On main a run ends before the next one starts, so there are checked commits for the
+  # nightly build while changes keep coming.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 defaults:
   run:

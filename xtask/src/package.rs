@@ -147,8 +147,9 @@ pub fn run(root: &Path, manifest: &Manifest, request: Request<'_>) -> Result<ser
     files.insert(
         "README.txt".into(),
         format!(
-            "hiewbie {VERSION} for {target}\n\nInstall: put {executable_name} on your PATH.\n{helper_note}Remove: delete that copy.\nRun hiewbie --help for usage.\nRuntime: {runtime}\nArtifact identity and tested build inputs: package.json.\n",
+            "hiewbie {VERSION} for {target}\n\nInstall: put {executable_name} on your PATH.\n{helper_note}Remove: delete that copy.\nRun hiewbie --help for usage.\nRuntime: {runtime}\nSource commit: {commit}\nArtifact identity and tested build inputs: package.json.\n",
             target = target.triple, runtime = target.build.native_libraries.join(", "),
+            commit = request.commit,
         )
         .into_bytes(),
     );
