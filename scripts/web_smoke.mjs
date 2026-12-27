@@ -7293,8 +7293,9 @@ try {
     await clickFormButton("Save 6 bytes");
     await poll("the stored asset", () => evaluate('Boolean(document.querySelector("a.extension-output"))'));
     await evaluate('document.querySelector("a.extension-output").click()');
-    const storedAsset = await poll("the downloaded asset", () => readFile(join(downloads, storedName)).catch(() => null));
-    assert.equal(storedAsset.toString("latin1"), "HELLO\0");
+    const expectedAsset = "HELLO\0";
+    const storedAsset = await downloadBytes(storedName, expectedAsset.length);
+    assert.equal(storedAsset.toString("latin1"), expectedAsset);
     await poll("the list after the download", () => evaluate('!document.querySelector(".screen-overlay")'));
     for (let step = 0; step < 8 && !await evaluate('document.querySelector("#popup").hidden'); step++) {
         await cdpKey("Escape", "Escape");
