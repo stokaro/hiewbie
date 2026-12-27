@@ -1,7 +1,7 @@
 use std::ffi::{c_int, c_void};
 use std::mem::{size_of, transmute};
 use std::path::Path;
-use std::ptr;
+use std::ptr::{self, NonNull};
 
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, MemorySource};
@@ -55,7 +55,7 @@ struct Host {
     editor_version: [u8; 2],
     context: *mut Probe,
     services: &'static Services,
-    module: *const ModuleInfo,
+    module: Option<NonNull<ModuleInfo>>,
 }
 
 #[repr(C)]
@@ -231,7 +231,7 @@ pub fn qualify(path: &Path) -> Result<(), String> {
         editor_version: [8, 63],
         context: ptr::addr_of_mut!(probe),
         services: &SERVICES,
-        module: ptr::null(),
+        module: None,
     };
     // Drop the library before the context its unload code may still use.
     let library = Library::open(path)?;
@@ -241,19 +241,22 @@ pub fn qualify(path: &Path) -> Result<(), String> {
     let load = unsafe { transmute::<*mut c_void, Load>(symbol.as_ptr()) };
     // The host vtable and context stay at the same address through unloading.
     let loaded = unsafe { load(&mut host) };
-    if loaded != status::OK || host.module.is_null() {
+    let Some(registration) = host.module.filter(|_| loaded == status::OK) else {
         return Err(format!(
             "native Hem_Load returned {loaded} without a usable registration"
         ));
-    }
-    // Read the size before interpreting the rest of the registration.
-    let size = unsafe { host.module.cast::<u32>().read() };
+    };
+    // Hem_Load publishes a pointer to a static C record with a leading u32.
+    // Check that prefix before reading the complete record.
+    let size = unsafe { registration.cast::<u32>().read_unaligned() };
     if size != size_of::<ModuleInfo>() as u32 {
         return Err(format!(
             "the native registration has an unsupported size {size}"
         ));
     }
-    let module = unsafe { &*host.module };
+    // The pinned module initializes the record before returning. Copy it
+    // while the library is live, without borrowing across native callbacks.
+    let module = unsafe { registration.read_unaligned() };
     if module.int_size != size_of::<c_int>() as u16 || module.sdk_version != [0, 52] {
         return Err(
             "the native registration has incompatible integer widths or SDK version".into(),
