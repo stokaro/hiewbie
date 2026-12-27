@@ -242,10 +242,10 @@ as exclusively MIT. Native dependency versions are exact manifest pins.
 | [signal-hook](https://github.com/vorner/signal-hook/tree/0a1de6b932a20f6e38f0503bca6b2e9bcd12472b) | `0.4.6` | Unix signal flags for terminal suspension and termination. Crossterm brings [`0.3.18`](https://github.com/vorner/signal-hook/tree/e343491fa55de81cc3e79aa32380764f0730d5ee); both register through the same `signal-hook-registry`. | `MIT OR Apache-2.0`; inspected `LICENSE-APACHE` and `LICENSE-MIT`. The manifest of `0.3.18` spells the choice `Apache-2.0/MIT`. |
 | [libc](https://docs.rs/libc/0.2.191/libc/) | `0.2.191` | `cfg(unix)` only: supplies `O_NONBLOCK` to avoid blocking while opening a path that may be a FIFO | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names The Rust Project Developers |
 | [rustix](https://github.com/bytecodealliance/rustix/tree/4a563ad698b2c20ff848515821023d2265a788d0) | `1.1.6` | Linux, macOS and FreeBSD. Existing locked dependency used directly with `process` to end the programs of an extension with their process group, and on Linux and macOS with `fs` for bounded, handle-based extended attributes, Linux access ACLs, the Linux inotify source watch, and the rename exchange used for checked save publication. | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT`; inspected the locked registry package manifest, source and all three license files. |
-| [winapi-util](https://docs.rs/winapi-util/0.1.11/winapi_util/) | `0.1.11` | `cfg(windows)` only: safe file information used to reject replacement saves through hard-linked files | `Unlicense OR MIT`; `COPYING`, `LICENSE-MIT`, and `UNLICENSE`; MIT notice names Andrew Gallant |
+| [winapi-util](https://docs.rs/winapi-util/0.1.11/winapi_util/) | `0.1.11` | `cfg(windows)` only: safe file information used to find files with several hard links, which a save does not replace | `Unlicense OR MIT`; `COPYING`, `LICENSE-MIT`, and `UNLICENSE`; MIT notice names Andrew Gallant |
 | [winconsole](https://omarkmu.github.io/docs/winconsole/console/index.html) | `0.11.1` | `cfg(windows)` only: safe wrappers for [reading](https://learn.microsoft.com/en-us/windows/console/getconsolecursorinfo) and [setting](https://learn.microsoft.com/en-us/windows/console/setconsolecursorinfo) console cursor height | `MIT OR Apache-2.0`; `LICENSE-MIT` and `LICENSE-APACHE`; MIT notice names Omar M. |
 
-The first-party `hiewbie-macos-acl` crate calls the macOS system ACL API through
+The first-party `hiewbie-macos-acl` crate calls the macOS system ACL API and `fchflags` through
 a narrow descriptor-based boundary. It uses the SDK declarations and the
 [Libc descriptor operations](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/posix1e/acl_file.c)
 and [serialization contract](https://github.com/apple-oss-distributions/Libc/blob/71bbe350ab79eef58113991d817ccc6165061a64/posix1e/acl_copy_ext.3)
@@ -260,7 +260,7 @@ opened source. It uses only the locked `libc` declarations.
 The first-party `hiewbie-freebsd-metadata` crate wraps the descriptor-based
 [FreeBSD ACL API](https://github.com/freebsd/freebsd-src/blob/1e85e58a3d48efeca097629666c7d52659869898/sys/sys/acl.h)
 and [user extended attributes](https://github.com/freebsd/freebsd-src/blob/1e85e58a3d48efeca097629666c7d52659869898/sys/sys/extattr.h).
-It uses the existing locked `libc` bindings for extended attributes and ships
+It uses the existing locked `libc` bindings for extended attributes and `fchflags`, and ships
 no FreeBSD source.
 
 `hiewbie-hem` holds the module layouts and the helper protocol without unsafe

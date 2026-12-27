@@ -224,6 +224,7 @@ fn epoch_nanos(time: SystemTime) -> i128 {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReplacementRestriction {
     SymbolicLink,
+    /// The file has several names, and a new file would keep only one of them.
     HardLinked,
     ReadOnly,
     /// Windows does not let a running program be written or deleted. Another
@@ -239,7 +240,9 @@ impl ReplacementRestriction {
             Self::SymbolicLink => {
                 "saving through a symbolic link is not supported; open its target directly"
             }
-            Self::HardLinked => "replacement saving of a hard-linked file is not supported",
+            Self::HardLinked => {
+                "the file has several names, and this edit needs a new file; save a copy with Alt-S"
+            }
             Self::ReadOnly => "the source file is read-only",
             Self::InUse => {
                 "the file is in use; end the program and save again, or save a copy with Alt-S"
@@ -508,7 +511,7 @@ impl FileSource {
         #[cfg(not(windows))]
         let writer = regular.handle.as_file();
 
-        self.check_save_policy()?;
+        self.check_write_policy()?;
         save_io(
             "changing the modification time",
             writer.set_modified(modified),
@@ -592,13 +595,30 @@ impl FileSource {
         }
     }
 
-    /// Report the reason a replacement save would be refused.
+    /// Report the reason why no edit of this file can be saved.
     pub fn replacement_restriction(&self) -> Result<Option<ReplacementRestriction>, SaveError> {
         if self.is_member() {
             return Ok(Some(ReplacementRestriction::ArchiveMember));
         }
-        self.inspect_save_target()
-            .map(|(_, restriction)| restriction)
+        let (metadata, restriction) = self.inspect_save_target()?;
+        Ok(restriction.filter(|restriction| {
+            *restriction != ReplacementRestriction::HardLinked
+                || !recovery::in_place::accepts(self, &metadata)
+        }))
+    }
+
+    /// The number of names of the file.
+    pub fn link_count(&self) -> io::Result<u64> {
+        let file = self.regular()?.handle.as_file();
+        #[cfg(unix)]
+        return Ok(file.metadata()?.nlink());
+        #[cfg(windows)]
+        return Ok(winapi_util::file::information(file)?.number_of_links());
+        #[cfg(not(any(unix, windows)))]
+        {
+            let _ = file;
+            Ok(1)
+        }
     }
 
     fn inspect_save_target(&self) -> Result<(Metadata, Option<ReplacementRestriction>), SaveError> {
@@ -621,33 +641,36 @@ impl FileSource {
         if metadata.permissions().readonly() {
             return Ok((metadata, Some(ReplacementRestriction::ReadOnly)));
         }
-        #[cfg(unix)]
-        let links = metadata.nlink();
-        #[cfg(windows)]
-        let links = save_io(
-            "checking the source hard-link count",
-            winapi_util::file::information(regular.handle.as_file()),
-        )?
-        .number_of_links();
-        #[cfg(any(unix, windows))]
-        if links != 1 {
-            return Ok((metadata, Some(ReplacementRestriction::HardLinked)));
-        }
         #[cfg(windows)]
         if refuses_writers(&self.path) {
             return Ok((metadata, Some(ReplacementRestriction::InUse)));
         }
+        if save_io("checking the source hard-link count", self.link_count())? != 1 {
+            return Ok((metadata, Some(ReplacementRestriction::HardLinked)));
+        }
         Ok((metadata, None))
     }
 
+    /// Whether a new file may take the place of this one.
     fn check_save_policy(&self) -> Result<Metadata, SaveError> {
+        self.check_policy(false)
+    }
+
+    /// Whether this file may be changed. Then it keeps all its names.
+    fn check_write_policy(&self) -> Result<Metadata, SaveError> {
+        self.check_policy(true)
+    }
+
+    fn check_policy(&self, in_place: bool) -> Result<Metadata, SaveError> {
         if self.is_member() {
             return Err(SaveError::Unsupported(
                 ReplacementRestriction::ArchiveMember.refusal(),
             ));
         }
         let (metadata, restriction) = self.inspect_save_target()?;
-        if let Some(restriction) = restriction {
+        if let Some(restriction) = restriction
+            && !(in_place && restriction == ReplacementRestriction::HardLinked)
+        {
             return Err(SaveError::Unsupported(restriction.refusal()));
         }
         #[cfg(windows)]

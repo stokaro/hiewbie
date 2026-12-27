@@ -119,6 +119,152 @@ fn another_length_and_a_small_file_use_a_replacement() {
     assert_eq!(fs::read(&small).unwrap(), b"Small");
 }
 
+/// What a save must not change. The identity of the file is not here, because a
+/// small file is replaced by a new one.
+fn kept(path: &Path) -> Vec<(&'static str, String)> {
+    let metadata = fs::metadata(path).unwrap();
+    let mut kept = Vec::new();
+    #[cfg(any(windows, target_os = "macos"))]
+    kept.push(("created", format!("{:?}", metadata.created().unwrap())));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        kept.push(("mode", format!("{:o}", metadata.mode())));
+        kept.push(("owner", format!("{}:{}", metadata.uid(), metadata.gid())));
+        kept.push(("names", metadata.nlink().to_string()));
+    }
+    #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
+    {
+        use crate::file::save_metadata::flags;
+        let flags = flags::read(&File::open(path).unwrap()).unwrap();
+        kept.push(("flags", format!("{flags:x}")));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        kept.push(("attributes", format!("{:x}", metadata.file_attributes())));
+        let mut note = path.as_os_str().to_owned();
+        note.push(":note");
+        kept.push(("stream", fs::read_to_string(note).unwrap_or_default()));
+    }
+    kept
+}
+
+/// The same change on both sides of the limit of 32 MiB keeps the same metadata.
+#[test]
+fn a_small_and_a_large_file_keep_the_same_metadata() {
+    use std::time::Duration;
+    for length in [4096, MIN_FILE_BYTES] {
+        let directory = directory();
+        let path = directory.path().join("file.bin");
+        let file = File::create(&path).unwrap();
+        file.set_len(length).unwrap();
+        let _old = SystemTime::now() - Duration::from_secs(86_400);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::FileTimesExt;
+            file.set_times(fs::FileTimes::new().set_created(_old))
+                .unwrap();
+        }
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::macos::fs::FileTimesExt;
+            file.set_times(fs::FileTimes::new().set_created(_old))
+                .unwrap();
+        }
+        drop(file);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o654)).unwrap();
+        }
+        #[cfg(target_os = "linux")]
+        {
+            use rustix::fs::{IFlags, ioctl_getflags, ioctl_setflags};
+            // Not every file system of a test has them.
+            let file = File::open(&path).unwrap();
+            if let Ok(flags) = ioctl_getflags(&file) {
+                let _ = ioctl_setflags(&file, flags | IFlags::NODUMP | IFlags::NOATIME);
+            }
+        }
+        #[cfg(any(target_os = "macos", target_os = "freebsd"))]
+        for flags in ["nodump", "hidden"] {
+            let status = std::process::Command::new("chflags")
+                .arg(flags)
+                .arg(&path)
+                .status();
+            // UFS has no hidden files.
+            assert!(status.unwrap().success() || cfg!(target_os = "freebsd"));
+        }
+        #[cfg(windows)]
+        {
+            let mut note = path.as_os_str().to_owned();
+            note.push(":note");
+            fs::write(note, "kept").unwrap();
+            let hide = std::process::Command::new("attrib")
+                .arg("+h")
+                .arg(&path)
+                .status();
+            assert!(hide.unwrap().success());
+        }
+        let before = kept(&path);
+        let mut document = Document::new(FileSource::open(&path).unwrap());
+        document.overwrite(FileOffset::new(100), b"X").unwrap();
+        assert_eq!(replaced(&path, &mut document), length < MIN_FILE_BYTES);
+        assert_eq!(kept(&path), before, "{length} bytes");
+        assert_eq!(entries(&directory), 1);
+    }
+}
+
+/// A new file would keep only one of the names, so F9 writes into the file. An
+/// edit that needs a new file is refused.
+#[test]
+fn an_edit_of_a_file_with_several_names_is_visible_under_all_of_them() {
+    let directory = directory();
+    let [path, other] = ["file.bin", "other.bin"].map(|name| directory.path().join(name));
+    fs::write(&path, b"original").unwrap();
+    fs::hard_link(&path, &other).unwrap();
+    let source = FileSource::open(&path).unwrap();
+    assert_eq!(source.link_count().unwrap(), 2);
+    assert_eq!(source.replacement_restriction().unwrap(), None);
+    let mut document = Document::new(source);
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    assert!(!replaced(&path, &mut document));
+    for path in [&path, &other] {
+        assert_eq!(fs::read(path).unwrap(), b"Original");
+    }
+    assert_eq!(id(&path), id(&other));
+    assert_eq!(entries(&directory), 2);
+
+    let mut document = Document::new(FileSource::open(&other).unwrap());
+    document.insert(FileOffset::new(8), b"!").unwrap();
+    let error = save_document(&mut document).unwrap_err().to_string();
+    assert!(error.contains("several names"), "{error}");
+    assert!(document.is_dirty());
+    assert_eq!(fs::read(&path).unwrap(), b"Original");
+    assert_eq!(entries(&directory), 2);
+}
+
+/// Only root can give a file away, so the ordinary runs skip this.
+#[cfg(unix)]
+#[test]
+fn a_small_file_of_another_user_keeps_its_owner() {
+    use std::os::unix::fs::{MetadataExt, chown};
+    let directory = directory();
+    let path = directory.path().join("file.bin");
+    fs::write(&path, b"original").unwrap();
+    if chown(&path, Some(12), Some(13)).is_err() {
+        eprintln!("SKIP: a file of another user needs root");
+        return;
+    }
+    let mut document = Document::new(FileSource::open(&path).unwrap());
+    document.overwrite(FileOffset::new(0), b"O").unwrap();
+    assert!(!replaced(&path, &mut document));
+    let metadata = fs::metadata(&path).unwrap();
+    assert_eq!((metadata.uid(), metadata.gid()), (12, 13));
+    assert_eq!(fs::read(&path).unwrap(), b"Original");
+}
+
 /// Save `document` and tell whether the path names a new file afterward.
 fn replaced(path: &Path, document: &mut Document<FileSource>) -> bool {
     let before = id(path);

@@ -189,6 +189,54 @@ fn loses_metadata(file: &File, metadata: &Metadata) -> io::Result<bool> {
     Ok(false)
 }
 
+/// Whether a new file cannot stand for this one: it has several names, or the
+/// user cannot make a file with its owner and group.
+fn must_stay(source: &FileSource, metadata: &Metadata) -> io::Result<bool> {
+    #[cfg(unix)]
+    {
+        use rustix::process::{getegid, geteuid, getgroups};
+        use std::os::unix::fs::MetadataExt;
+        let user = geteuid();
+        if metadata.uid() != user.as_raw() {
+            return Ok(true);
+        }
+        // Where a new file gets its group from, and whether the user can change it.
+        let group = metadata.gid();
+        let parent = source
+            .path()
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty());
+        let directory = fs::metadata(parent.unwrap_or(Path::new(".")))?;
+        let inherits = !cfg!(target_os = "linux") || directory.mode() & 0o2000 != 0;
+        if !(inherits && group == directory.gid())
+            && !user.is_root()
+            && group != getegid().as_raw()
+            && !getgroups()?.iter().any(|known| known.as_raw() == group)
+        {
+            return Ok(true);
+        }
+    }
+    let _ = metadata;
+    Ok(source.link_count()? != 1)
+}
+
+/// Whether an edit that keeps the length can be written into this file.
+pub(in crate::file) fn accepts(source: &FileSource, metadata: &Metadata) -> bool {
+    writer(source, metadata).is_ok_and(|writer| writer.is_some())
+}
+
+fn writer(source: &FileSource, metadata: &Metadata) -> Result<Option<File>, SaveError> {
+    let opened = &source.regular()?.handle;
+    let reader = opened.as_file();
+    if !survives_opening(reader) || loses_metadata(reader, metadata)? {
+        return Ok(None);
+    }
+    let Ok(writer) = open_writer(source.path()) else {
+        return Ok(None);
+    };
+    Ok((Handle::from_file(writer.try_clone()?)? == *opened).then_some(writer))
+}
+
 enum State {
     Planned,
     Written {
@@ -215,7 +263,7 @@ pub(in crate::file) struct Job {
 
 impl Job {
     /// `None` means that the save has to replace the complete file: it is
-    /// small, its length changes, too many bytes change, the file system can
+    /// small and a new file can stand for it, its length changes, too many bytes change, the file system can
     /// copy it when it is opened for writing, or the host does not let this
     /// file be written, as Linux and Windows do for a running program.
     pub(in crate::file) fn begin(
@@ -224,7 +272,9 @@ impl Job {
         opening_modified: SystemTime,
     ) -> Result<Option<Self>, SaveError> {
         let source = document.source();
-        if source.len() < MIN_FILE_BYTES || document.has_structural_edits() {
+        if document.has_structural_edits()
+            || source.len() < MIN_FILE_BYTES && !must_stay(source, metadata)?
+        {
             return Ok(None);
         }
         let Ok(plan) = PatchPlan::new(document) else {
@@ -242,17 +292,9 @@ impl Job {
         if changed > MAX_CHANGED_BYTES {
             return Ok(None);
         }
-        let opened = &source.regular()?.handle;
-        let reader = opened.as_file();
-        if !survives_opening(reader) || loses_metadata(reader, metadata)? {
-            return Ok(None);
-        }
-        let Ok(writer) = open_writer(source.path()) else {
+        let Some(writer) = writer(source, metadata)? else {
             return Ok(None);
         };
-        if Handle::from_file(writer.try_clone()?)? != *opened {
-            return Ok(None);
-        }
         Ok(Some(Self {
             revision: document.revision()?,
             path: source.path().to_path_buf(),
@@ -320,7 +362,7 @@ impl Job {
             });
         }
         // The bytes read above belong to the revision that the editor opened.
-        document.source().check_save_policy()?;
+        document.source().check_write_policy()?;
         let record = self.write_record(document.source(), &changes)?;
         self.state = State::Written { record, changes };
         Ok(())
@@ -424,7 +466,7 @@ impl Job {
             }
             Err(fs::TryLockError::Error(error)) => return Err(error.into()),
         }
-        document.source().check_save_policy()?;
+        document.source().check_write_policy()?;
         record.check()?;
         for change in &changes {
             if !holds(&mut writer, change.offset, &change.original)? {

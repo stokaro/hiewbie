@@ -97,6 +97,10 @@ pub(super) struct ReplacementMetadata {
     #[cfg(target_os = "freebsd")]
     system_attributes: Option<UnverifiedMetadata>,
     permissions: Permissions,
+    #[cfg(any(target_os = "macos", windows))]
+    created: Option<std::time::SystemTime>,
+    #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
+    flags: u32,
     #[cfg(unix)]
     ownership: (u32, u32),
     #[cfg(windows)]
@@ -204,6 +208,13 @@ impl ReplacementMetadata {
             #[cfg(target_os = "freebsd")]
             system_attributes,
             permissions: metadata.permissions(),
+            #[cfg(any(target_os = "macos", windows))]
+            created: metadata.created().ok(),
+            #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
+            flags: save_io(
+                "reading the source file flags",
+                flags::read(source.regular()?.handle.as_file()),
+            )?,
             #[cfg(unix)]
             ownership: (metadata.uid(), metadata.gid()),
             #[cfg(windows)]
@@ -351,6 +362,20 @@ impl ReplacementMetadata {
         )?;
         #[cfg(target_os = "freebsd")]
         check_freebsd_system_attributes(destination)?;
+        #[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
+        save_io(
+            "preserving and verifying the file flags",
+            flags::apply(destination, self.flags),
+        )?;
+        #[cfg(any(target_os = "macos", windows))]
+        if let Some(created) = self.created {
+            #[cfg(target_os = "macos")]
+            use std::os::macos::fs::FileTimesExt;
+            #[cfg(windows)]
+            use std::os::windows::fs::FileTimesExt;
+            // Not every file system keeps this time, and a save goes on without it.
+            let _ = destination.set_times(std::fs::FileTimes::new().set_created(created));
+        }
         let actual = save_io("verifying replacement permissions", destination.metadata())?;
         #[cfg(unix)]
         if (actual.uid(), actual.gid()) != self.ownership {
@@ -373,6 +398,73 @@ impl ReplacementMetadata {
             return Err(SaveError::Unsupported(
                 "the staged file could not preserve the original permissions",
             ));
+        }
+        Ok(())
+    }
+}
+
+/// The flags that a user sets on a file, such as hidden or `nodump`. Flags that
+/// forbid a replacement or that the system sets by itself are not here.
+#[cfg(any(target_os = "freebsd", target_os = "linux", target_os = "macos"))]
+pub(super) mod flags {
+    use std::{fs::File, io};
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn read(file: &File) -> io::Result<u32> {
+        use rustix::{
+            fs::{IFlags, ioctl_getflags},
+            io::Errno,
+        };
+        let kept = IFlags::NODUMP | IFlags::NOATIME | IFlags::SYNC;
+        match ioctl_getflags(file) {
+            Ok(flags) => Ok((flags & kept).bits()),
+            // Most network and stacked file systems have no such flags.
+            Err(Errno::NOTTY | Errno::OPNOTSUPP | Errno::INVAL | Errno::NOSYS) => Ok(0),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn set(file: &File, flags: u32) -> io::Result<()> {
+        use rustix::fs::{IFlags, ioctl_getflags, ioctl_setflags};
+        let flags = ioctl_getflags(file)? | IFlags::from_bits_retain(flags);
+        ioctl_setflags(file, flags).map_err(Into::into)
+    }
+
+    #[cfg(any(target_os = "freebsd", target_os = "macos"))]
+    pub(crate) fn read(file: &File) -> io::Result<u32> {
+        #[cfg(target_os = "freebsd")]
+        use std::os::freebsd::fs::MetadataExt;
+        #[cfg(target_os = "macos")]
+        use std::os::macos::fs::MetadataExt;
+        #[cfg(target_os = "freebsd")]
+        let kept = (libc::UF_NODUMP
+            | libc::UF_OPAQUE
+            | libc::UF_SYSTEM
+            | libc::UF_OFFLINE
+            | libc::UF_HIDDEN) as u32;
+        #[cfg(target_os = "macos")]
+        let kept = libc::UF_NODUMP | libc::UF_OPAQUE | libc::UF_HIDDEN;
+        Ok(file.metadata()?.st_flags() & kept)
+    }
+
+    #[cfg(any(target_os = "freebsd", target_os = "macos"))]
+    fn set(file: &File, flags: u32) -> io::Result<()> {
+        #[cfg(target_os = "freebsd")]
+        use hiewbie_freebsd_metadata::set_flags;
+        #[cfg(target_os = "macos")]
+        use hiewbie_macos_acl::set_flags;
+        use std::os::fd::AsFd;
+        set_flags(file.as_fd(), flags)
+    }
+
+    pub(super) fn apply(file: &File, flags: u32) -> io::Result<()> {
+        if read(file)? == flags {
+            return Ok(());
+        }
+        set(file, flags)?;
+        if read(file)? != flags {
+            return Err(io::Error::other("the saved file flags did not match"));
         }
         Ok(())
     }

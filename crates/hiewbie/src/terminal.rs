@@ -2133,6 +2133,7 @@ impl Ui<FileSource> {
         }
         self.recovery_on_open = earlier == EarlierSave::Ask;
         self.save_restriction = replacement_notice;
+        self.names_notice = names_notice;
         if self.recovery_on_open {
             self.notice(unfinished::NOTICE);
         } else if earlier == EarlierSave::ReadOnly {
@@ -2163,7 +2164,7 @@ fn replacement_notice(source: &FileSource) -> Option<&'static str> {
             "Symbolic link. Alt-S saves a copy. F9 cannot replace this entry."
         }
         Restriction::HardLinked => {
-            "Hard-linked file. Alt-S saves a copy. F9 cannot replace this entry."
+            "The file has several names. Alt-S saves a copy. F9 cannot replace it."
         }
         Restriction::ReadOnly => {
             "Read-only file. Alt-S saves a copy. F9 cannot replace this entry."
@@ -2173,6 +2174,14 @@ fn replacement_notice(source: &FileSource) -> Option<&'static str> {
             "Archive member. Alt-S saves a copy. F9 cannot replace this entry."
         }
     })
+}
+
+/// An edit of a file with several names is an edit under all of them.
+fn names_notice(source: &FileSource) -> Option<&'static str> {
+    source
+        .link_count()
+        .is_ok_and(|count| count > 1)
+        .then_some("The file has several names. F9 changes it under all of them.")
 }
 
 impl Ui<FileSource> {
@@ -2701,6 +2710,7 @@ struct Ui<S: ByteSource> {
     save_restriction: fn(&S) -> Option<&'static str>,
     /// When the file of the message [`IN_USE`] was looked at.
     in_use_checked: Option<Instant>,
+    names_notice: fn(&S) -> Option<&'static str>,
     save_display: Option<SaveDisplay>,
     pending_journal: Option<pending::Session>,
     saved_undo: Option<saved_undo::SavedUndo>,
@@ -2865,6 +2875,7 @@ impl<S: ByteSource> Ui<S> {
             stopped_save: None,
             save_restriction: |_| None,
             in_use_checked: None,
+            names_notice: |_| None,
             save_display: None,
             pending_journal: None,
             saved_undo: None,
@@ -4273,7 +4284,10 @@ impl<S: ByteSource> Ui<S> {
             if matches!(self.file_access, FileAccess::Read) {
                 self.file_access = FileAccess::Write;
             }
-            if let Some(message) = (self.save_restriction)(self.editor.document().source()) {
+            let source = self.editor.document().source();
+            if let Some(message) =
+                (self.save_restriction)(source).or_else(|| (self.names_notice)(source))
+            {
                 self.notice(message);
             }
         }

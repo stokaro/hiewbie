@@ -220,7 +220,7 @@ impl SaveJob {
         review: Option<SpillReview>,
     ) -> Result<SaveStart, SaveError> {
         let source = document.source();
-        let metadata = source.check_save_policy()?;
+        let metadata = source.check_write_policy()?;
         let path = source.path().to_path_buf();
         let regular = source.regular()?;
         if !document.is_dirty() {
@@ -257,6 +257,7 @@ impl SaveJob {
             check_damage(document, None)?;
             return Ok(SaveStart::Staging(Self(Strategy::InPlace(Box::new(job)))));
         }
+        let metadata = source.check_save_policy()?;
         let captured = ReplacementMetadata::capture(source, &metadata)?;
         if let Some(risk) = captured.unverified()
             && !approved(risk)

@@ -1,14 +1,14 @@
-//! Snapshot and restore an extended ACL on an open macOS file.
+//! Snapshot and restore an extended ACL on an open macOS file, and set its flags.
 
 #![cfg(target_os = "macos")]
 #![deny(unsafe_code)]
 
-pub use native::Snapshot;
+pub use native::{Snapshot, set_flags};
 
 #[allow(unsafe_code)]
 mod native {
     use std::{
-        ffi::{c_int, c_void},
+        ffi::{c_int, c_uint, c_void},
         io,
         os::fd::{AsRawFd, BorrowedFd},
         ptr::NonNull,
@@ -22,6 +22,16 @@ mod native {
         fn acl_size(acl: *mut c_void) -> isize;
         fn acl_copy_ext(buffer: *mut c_void, acl: *mut c_void, size: isize) -> isize;
         fn acl_copy_int(buffer: *const c_void) -> *mut c_void;
+        fn fchflags(fd: c_int, flags: c_uint) -> c_int;
+    }
+
+    /// Replace the `st_flags` of an open file, such as the hidden flag.
+    pub fn set_flags(fd: BorrowedFd<'_>, flags: u32) -> io::Result<()> {
+        // SAFETY: The borrowed descriptor remains open for the call.
+        if unsafe { fchflags(fd.as_raw_fd(), flags) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
     }
 
     struct OwnedAcl(NonNull<c_void>);

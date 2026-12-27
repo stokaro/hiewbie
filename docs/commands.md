@@ -841,6 +841,12 @@ does not depend on the size of the file. An edit that inserts or deletes bytes a
 file with a set-user-ID or set-group-ID bit still get a new file. So does a program that
 is running on Linux or FreeBSD.
 
+A file with several hard links is written in place at any size, so the change is under all
+its names, and F3 says so in the message line. F9 refuses an edit of such a file that
+changes the length or more than 4 MiB. A file of another user is written in place too. A save
+keeps the rights, ACL, attributes, flags and the creation time of the file. The
+[table](adr/0001-document-storage.md#in-place-saves-of-large-files) lists the exceptions.
+
 F9 refuses some files, and the edits stay pending. Alt+S writes a copy of them. These
 are Linux files with file capabilities or an IMA or EVM attribute, compressed files on
 macOS, and on Windows a file that another program does not let anybody write, such as a

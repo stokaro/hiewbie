@@ -3074,35 +3074,64 @@ def recovery_copy(binary: Path, directory: Path) -> None:
 
 def linked_save_copy(binary: Path, directory: Path) -> None:
     directory.mkdir()
-    for symbolic in (True, False):
-        root = directory / ("symlink" if symbolic else "hardlink")
-        root.mkdir()
-        original = root / "original.bin"
-        original.write_bytes(b"AB")
-        alias = root / "alias.bin"
-        if symbolic:
-            alias.symlink_to(original.name)
-        else:
-            os.link(original, alias)
-        notice = b"Symbolic link." if symbolic else b"Hard-linked file."
-        output = root / "copy.bin"
-        with PtySession(binary, alias, "linked file save policy and recovery copy") as session:
-            # A slow host can pause inside the first frame, so wait for it.
-            session.wait_for_markers(
-                0, [notice], lambda _: "the replacement restriction was absent on open"
-            )
-            session.send(F3 + b"58", "Edit the first byte of the linked file")
-            session.send(F9, "Refuse replacement of the linked file", expect_output=notice)
-            session.send(b"\x1bs", "Open Save Copy As", expect_output=b"Save Copy As")
-            session.send(b"copy.bin\r", "Write the pending bytes to a new path", commit_path=output)
-            if output.read_bytes() != b"XB" or original.read_bytes() != b"AB":
-                session.fail("copy output is incorrect or the linked original changed")
-            if not os.path.samefile(original, alias) or alias.is_symlink() != symbolic:
-                session.fail("the source link was replaced")
-            session.send(ESC, "Discard the pending edit")
-            session.send(ESC, "Exit the linked file", expect_exit=True)
+    root = directory / "symlink"
+    root.mkdir()
+    original = root / "original.bin"
+    original.write_bytes(b"AB")
+    alias = root / "alias.bin"
+    alias.symlink_to(original.name)
+    notice = b"Symbolic link."
+    output = root / "copy.bin"
+    with PtySession(binary, alias, "linked file save policy and recovery copy") as session:
+        # A slow host can pause inside the first frame, so wait for it.
+        session.wait_for_markers(
+            0, [notice], lambda _: "the replacement restriction was absent on open"
+        )
+        session.send(F3 + b"58", "Edit the first byte of the linked file")
+        session.send(F9, "Refuse replacement of the linked file", expect_output=notice)
+        session.send(b"\x1bs", "Open Save Copy As", expect_output=b"Save Copy As")
+        session.send(b"copy.bin\r", "Write the pending bytes to a new path", commit_path=output)
+        if output.read_bytes() != b"XB" or original.read_bytes() != b"AB":
+            session.fail("copy output is incorrect or the linked original changed")
+        if not alias.is_symlink():
+            session.fail("the source link was replaced")
+        session.send(ESC, "Discard the pending edit")
+        session.send(ESC, "Exit the linked file", expect_exit=True)
+        session.finish()
+
+    root = directory / "hardlink"
+    root.mkdir()
+    names = [root / "first.bin", root / "second.bin"]
+    names[0].write_bytes(b"AB")
+    os.link(*names)
+    with PtySession(binary, names[1], "edit a file with two names") as session:
+        session.send(F3, "Start an edit")
+        session.wait_until(
+            lambda rows, _: any("The file has several names." in row for row in rows),
+            "the edit did not tell about the other name",
+        )
+        if b"F9 cannot replace it" in session.output:
+            print("SKIP: this file system does not take a write in place")
+            session.send(ESC, "Leave the edit")
+            session.send(ESC, "Exit", expect_exit=True)
             session.finish()
-    print("PASS: symbolic and hard link save restrictions with exact recovery copies")
+            return
+        press(session, b"58", "Change the first byte", "58 42")
+        session.send(F9, "Write into the file")
+        session.wait_until(
+            lambda _rows, _caret: names[1].read_bytes() == b"XB",
+            "the change did not reach the file",
+        )
+        session.wait_until(
+            lambda rows, _: "EDITMODE" not in rows[0], "the edit did not end with the save"
+        )
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        if [name.read_bytes() for name in names] != [b"XB", b"XB"]:
+            session.fail("the change is not under both names")
+        if not os.path.samefile(*names) or len(list(root.iterdir())) != 2:
+            session.fail("the save replaced one of the names")
+    print("PASS: a symbolic link keeps its file, and a hard link gets the change")
 
 
 def integer_cursor_replay(binary: Path, directory: Path) -> None:

@@ -4978,7 +4978,10 @@ the [storage decision](adr/0001-document-storage.md#in-place-saves-of-large-file
 the [tests](../crates/hiewbie/src/file/recovery/in_place/tests.rs).
 
 The owner asked to check the rights, attributes and links of a file on both sides of the
-limit of 32 MiB in [#1635](https://github.com/stokaro/hiewbie/issues/1635).
+limit of 32 MiB ([#1635](https://github.com/stokaro/hiewbie/issues/1635)). Both ways keep
+the same metadata now. Before, a new file lost the hidden flag on macOS and the creation time
+on macOS and Windows. The [table](adr/0001-document-storage.md#in-place-saves-of-large-files)
+lists what each way keeps. For files with several names see [H05-07](#h05-07).
 
 ### H05-06
 
@@ -5010,6 +5013,19 @@ because Ctrl+Z brings the changes again. The keys and the label wait for approva
 [`f3_takes_back_one_change_and_leaves_the_others`](../crates/hiewbie/src/terminal/patches_tests.rs)
 and
 [`marked_changes_are_taken_back_together`](../crates/hiewbie/src/terminal/patches_tests.rs).
+
+### H05-07
+
+**Pending**, found in [#1635](https://github.com/stokaro/hiewbie/issues/1635). A file has two
+hard links. Press F3, change a byte and press F9. HIEW 8.63 writes into the file, so the
+change is under both names, and says nothing
+([observation](reference/hiew-8.63.md#what-f9-does-to-the-file)). Hiewbie refused such a
+file. It now writes into the file at any size, after the same recovery record as for a large
+file, and F3 shows `The file has several names. F9 changes it under all of them.` in the
+message line. An edit that changes the length or more than 4 MiB needs a new file, which would keep only one of
+the names, so F9 refuses it with the reason and keeps the edit. Alt+S saves a copy. The
+regression is `an_edit_of_a_file_with_several_names_is_visible_under_all_of_them` in the
+[tests](../crates/hiewbie/src/file/recovery/in_place/tests.rs).
 
 ## Decode differences in #1014
 

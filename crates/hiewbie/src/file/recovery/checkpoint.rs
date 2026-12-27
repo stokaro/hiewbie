@@ -268,7 +268,7 @@ pub(super) fn publish_record(
     journal: &Path,
     source: &FileSource,
 ) -> Result<ActiveCheckpoint, SaveError> {
-    source.check_save_policy()?;
+    source.check_write_policy()?;
     #[cfg(windows)]
     let temporary = crate::file::normalize_temporary_attributes(temporary)?;
     #[cfg(test)]

@@ -141,11 +141,13 @@ The regression still checks both readers' byte sequences.
 
 ## Initial policy and limits
 
-- Replacement requires a writable source with one file-system link and a
-  regular directory entry. On open and on entry to edit mode, the terminal
-  identifies a symbolic link, hard-linked file, or read-only file and offers
+- Replacement requires a writable source with one name and a
+  regular directory entry. A file with several names is
+  [written in place](#in-place-saves-of-large-files). On open and on entry to edit mode,
+  the terminal identifies a symbolic link or a read-only file and offers
   Alt+S to save the pending edits at a new path.
-- On Unix, a different owner prevents replacement. If a new sibling would
+- On Unix, a different owner prevents replacement, and such a file is written in place.
+  If a new sibling would
   inherit a different group, the editor sets the original group on the empty,
   private stage before writing any data. If that permission is unavailable,
   the editor reports it and keeps Save Copy As available.
@@ -355,6 +357,11 @@ syncs the complete file: one changed byte in a 2 GB file took 7 seconds on a fas
 internal disk. HIEW 8.63 writes the bytes into the file too, at any size
 ([observation](../reference/hiew-8.63.md#what-f9-does-to-the-file)).
 
+A smaller file is written in place too when a new file cannot stand for it
+([#1635](https://github.com/stokaro/hiewbie/issues/1635)): it has several hard links, or on
+Unix it belongs to another user, or to a group that a new file in the same directory does
+not have and the user cannot set.
+
 **When.** The edit keeps the length, changes at most 4 MiB, and fits the range
 limit of a patch. The editor can open the file for writing and gets the same file
 object. The file has no set-user-ID or set-group-ID bit and, on Linux, no file
@@ -379,6 +386,26 @@ and an error. The editor asks for write access before any save there and refuses
 with `the file is in use` ([#1594](https://github.com/stokaro/hiewbie/issues/1594)).
 macOS opens a running program for writing. A shared library in use is written in
 place, and its processes see the new bytes.
+
+**Metadata.** The two ways keep the same metadata.
+[`a_small_and_a_large_file_keep_the_same_metadata`](../../crates/hiewbie/src/file/recovery/in_place/tests.rs)
+saves one change on each side of the limit and compares it:
+
+| Metadata | A new file, below 32 MiB | Written in place |
+| --- | --- | --- |
+| Mode, owner and group | Copied and verified. Another owner: written in place | Stay |
+| Set-user-ID, set-group-ID | Copied | Never written in place, because a write clears them |
+| ACL, extended attributes, alternate streams, integrity label | Copied and verified, or the save is refused | Stay |
+| Linux file capabilities, IMA and EVM, macOS compression | Refused | Refused |
+| Hidden, system and other Windows attributes | Copied and verified | Stay. Windows sets the archive attribute after a write |
+| `nodump`, `hidden` and `opaque` on macOS; also `system` and `offline` on FreeBSD; `nodump`, `noatime` and `sync` on Linux | Copied and verified | Stay |
+| Creation time on macOS and Windows | Copied when the file system allows it | Stays |
+| Creation time on Linux and FreeBSD | New. The systems have no call to set it | Stays |
+| Modification time | The time of the save. `restore_mtime` and the exit put the first one back | The same |
+| Access time | New | Stays until the next read |
+| Hard links | Written in place. An edit that needs a new file is refused | Stay |
+| Symbolic link | Refused | Refused |
+| Inode or file ID | New | Stays |
 
 **Sequence.** The worker reads the original bytes of each changed range and the
 intended ones. It writes both to a private record beside the file, syncs the

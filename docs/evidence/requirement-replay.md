@@ -131,7 +131,7 @@ published files have their own results in the package report.
 | EDIT-015 | **Native UI** · Read-only session across the key map | `terminal::tests::contract_bindings::no_key_edits_or_saves_in_a_read_only_session` | Pass | — |
 | EDIT-016 | **Native storage** · Same-length external write with restored time | `save_refuses_a_same_length_external_write_with_saved_mtime` | Pass | — |
 | EDIT-017 | **PTY** · Recovery into a separate file | `pty_smoke::recovery_copy` | Pass | — |
-| EDIT-018 | **Native storage** · Symbolic and hard link aliases | `unix::symlink_and_hardlink_saves_leave_all_aliases_unchanged` | Pass | — |
+| EDIT-018 | **Native storage** · Symbolic and hard link aliases | `unix::a_symlink_save_is_refused_and_a_hard_link_save_changes_all_names` | Pass | — |
 | EDIT-019 | **Native storage** · Executable mode after replacement | `unix::executable_mode_is_preserved` | Pass | — |
 | EDIT-020 | **Native storage** · Portable patch bytes and pending edits | `native_patch_contains_exact_portable_bytes_and_keeps_pending_edits` | Pass | — |
 | EDIT-021 | **PTY** · Byte insertion, truncation and block deletion | `pty_smoke::structural_edit` | Pass | — |

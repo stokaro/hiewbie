@@ -313,8 +313,8 @@ and navigation differences.
 Saving stages the logical document in a sibling temporary file before
 replacement and checks for external changes. A small edit of a large file is
 [written into the file](docs/adr/0001-document-storage.md#in-place-saves-of-large-files)
-after its old and new bytes are in a recovery record. The editor offers Save Copy As
-for symlinks, hard-linked files, and read-only sources. The
+after its old and new bytes are in a recovery record. So is an edit of a file with several
+hard links. The editor offers Save Copy As for symlinks and read-only sources. The
 [storage decision](docs/adr/0001-document-storage.md) describes preserved
 metadata, cancellation, concurrent-writer limits, and recovery.
 

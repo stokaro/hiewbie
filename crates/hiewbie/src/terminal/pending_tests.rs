@@ -262,6 +262,48 @@ fn a_refused_journal_survives_an_ordinary_open_and_edit() {
     }
 }
 
+fn read_only(path: &Path, on: bool) -> fs::Permissions {
+    let mut permissions = fs::metadata(path).unwrap().permissions();
+    #[cfg(windows)]
+    permissions.set_readonly(on);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        permissions.set_mode(if on { 0o444 } else { 0o644 });
+    }
+    permissions
+}
+
+/// An edit under one of several names says that it changes all of them. An edit
+/// that needs a new file is refused with the reason.
+#[test]
+fn an_edit_of_a_file_with_several_names_says_so() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("source.bin");
+    fs::write(&path, b"ABCD").unwrap();
+    fs::hard_link(&path, directory.path().join("other.bin")).unwrap();
+    let source = FileSource::open(&path).unwrap();
+    let written = source.replacement_restriction().unwrap().is_none();
+    let (mut app, _files) = visit(&path, false, false);
+    app.report_open_file_constraints(EarlierSave::None);
+    let notice = if written {
+        assert!(!app.message.contains("several names"), "{}", app.message);
+        "The file has several names. F9 changes it under all of them."
+    } else {
+        // A stacked file system, as in a container, does not take the write.
+        "The file has several names. Alt-S saves a copy. F9 cannot replace it."
+    };
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(3));
+    assert_eq!(app.message, notice);
+    app.apply_structural_edit(Command::DeleteBytes(1)).unwrap();
+    let error = SaveJob::begin(app.editor.document(), false).err().unwrap();
+    app.save_failed(error);
+    assert!(app.message.contains("several names"), "{}", app.message);
+    assert!(app.message.contains("Alt-S"), "{}", app.message);
+    assert!(app.editor.document().is_dirty());
+}
+
 /// A refused F9 repeats the short reason, which fits 80 columns, and keeps the
 /// edit. Windows refuses a file that another program keeps from writers.
 #[test]
@@ -288,11 +330,10 @@ fn a_file_that_f9_cannot_replace_says_so_in_one_line() {
         app
     };
 
-    let link = directory.path().join("link.bin");
-    fs::hard_link(&path, &link).unwrap();
+    fs::set_permissions(&path, read_only(&path, true)).unwrap();
     refused(
-        "Hard-linked file. Alt-S saves a copy. F9 cannot replace this entry.",
-        &mut || fs::remove_file(&link).unwrap(),
+        "Read-only file. Alt-S saves a copy. F9 cannot replace this entry.",
+        &mut || fs::set_permissions(&path, read_only(&path, false)).unwrap(),
     );
 
     #[cfg(windows)]
