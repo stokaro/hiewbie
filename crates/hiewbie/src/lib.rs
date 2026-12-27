@@ -3,3 +3,6 @@
 pub mod archive;
 pub mod device;
 pub mod file;
+mod version;
+
+pub use version::version;

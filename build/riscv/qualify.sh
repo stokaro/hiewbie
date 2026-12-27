@@ -53,6 +53,8 @@ chown _apt "$work/downloads"
 
 cargo fetch --locked
 export CARGO_NET_OFFLINE=true
+# The program names its commit.
+export HIEWBIE_COMMIT=$commit
 cargo xtask build --target "$target" 2>&1 | tee "$out/build.log"
 version=$(cargo metadata --no-deps --locked --format-version 1 |
     python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "hiewbie"))')
@@ -82,7 +84,7 @@ mkdir "$work/guest/probe/extensions"
 install -m 644 examples/plugins/*/*.hxe "$work/guest/probe/extensions/"
 install -m 644 build/extension-check.{sh,txt} "$work/guest/probe/"
 digest=$(sha256sum "$binary")
-printf '%s %s\n' "$version" "${digest%% *}" > "$work/guest/probe/identity"
+printf '%s %s %s\n' "$version" "${digest%% *}" "$commit" > "$work/guest/probe/identity"
 (
     cd "$work/guest"
     find . -print0 | cpio --null -o -H newc --quiet | gzip -1 > "$work/initrd.gz"

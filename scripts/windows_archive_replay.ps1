@@ -43,7 +43,7 @@ try {
         throw 'Extracted Windows files do not match the candidate.'
     }
     $version = & $editor --version
-    if ($LASTEXITCODE -ne 0 -or $version -cne "hiewbie $($package.version)") {
+    if ($LASTEXITCODE -ne 0 -or $version -cne "hiewbie $($package.version) ($($Commit.Substring(0, 10)))") {
         throw 'Unexpected extracted version.'
     }
     & $editor --help | Out-Null

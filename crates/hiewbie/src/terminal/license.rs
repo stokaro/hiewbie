@@ -99,7 +99,7 @@ impl<S: ByteSource> Ui<S> {
             rows.push(("Length", format!("{length} bytes ({length:X}h)")));
         }
         rows.extend([
-            ("Version", env!("CARGO_PKG_VERSION").to_owned()),
+            ("Version", hiewbie::version()),
             (
                 "License",
                 concat!(env!("CARGO_PKG_LICENSE"), "; see the LICENSE file").to_owned(),

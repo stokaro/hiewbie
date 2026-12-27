@@ -8,5 +8,5 @@ trap '$busybox poweroff -f' EXIT
 $busybox mkdir -p /dev/pts /tmp
 $busybox mount -t devpts devpts /dev/pts
 $busybox mount -t proc proc /proc
-read -r version digest </probe/identity
-/usr/bin/python3.10 /probe/linux_guest_smoke.py /probe/hiewbie "$version" "$digest"
+read -r version digest commit </probe/identity
+/usr/bin/python3.10 /probe/linux_guest_smoke.py /probe/hiewbie "$version" "$digest" "$commit"

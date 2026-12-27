@@ -189,11 +189,7 @@ impl KeyReport {
     }
 
     fn write(&self, output: &mut impl Write) -> io::Result<()> {
-        writeln!(
-            output,
-            "Hiewbie {} terminal key report",
-            env!("CARGO_PKG_VERSION")
-        )?;
+        writeln!(output, "Hiewbie {} terminal key report", hiewbie::version())?;
         writeln!(
             output,
             "Platform {} {}; protocol {}; initial size {}x{}",

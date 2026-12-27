@@ -26,7 +26,7 @@ run_device_fixture() (
     set -- "$PWD"/hiewbie-*/hiewbie
     test "$#" -eq 1
     binary=$1
-    read -r version digest machine </mnt/identity
+    read -r version digest machine commit </mnt/identity
     test "$(sha256 -q "$binary")" = "$digest"
     test "$(freebsd-version -k)" = 14.5-RELEASE
     test "$(freebsd-version -u)" = 14.5-RELEASE
@@ -127,13 +127,13 @@ set -- "$PWD"/hiewbie-*/hiewbie
 test "$#" -eq 1
 binary=$1
 test -x "$binary"
-read -r version digest machine </mnt/identity
+read -r version digest machine commit </mnt/identity
 case "$machine:$(uname -m)" in
     x86_64:amd64|aarch64:arm64) ;;
     *) echo "Guest machine does not match the tagged executable" >&2; exit 1 ;;
 esac
 test "$(sha256 -q "$binary")" = "$digest"
-test "$("$binary" --version)" = "hiewbie $version"
+test "$("$binary" --version)" = "hiewbie $version ($commit)"
 /bin/sh /mnt/host-inspection/host-inspection.sh "$binary"
 "$binary" --help | grep -q -- '--dump'
 "$binary" --capabilities --json >capabilities.json

@@ -112,7 +112,7 @@ def replay(dist: Path, out: Path, runner: str, detect=subprocess.run) -> dict:
             raise SystemExit("The archive holds another executable than its evidence")
         completed = subprocess.run(
             [sys.executable, probe / "linux_guest_smoke.py", probe / "hiewbie", version,
-             identity["sha256"]],
+             identity["sha256"], identity["source_commit"]],
             capture_output=True, text=True, timeout=600,
         )
     log = completed.stdout + completed.stderr
