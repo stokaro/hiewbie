@@ -262,10 +262,11 @@ pub(in crate::file) struct Job {
 }
 
 impl Job {
-    /// `None` means that the save has to replace the complete file: it is
-    /// small and a new file can stand for it, its length changes, too many bytes change, the file system can
-    /// copy it when it is opened for writing, or the host does not let this
-    /// file be written, as Linux and Windows do for a running program.
+    /// `None` means that the save has to replace the complete file: it is small
+    /// and a new file can stand for it, its length changes, too many bytes
+    /// change, the file system can copy it when it is opened for writing, or
+    /// the host does not let this file be written, as Linux and Windows do for
+    /// a running program.
     pub(in crate::file) fn begin(
         document: &Document<FileSource>,
         metadata: &Metadata,

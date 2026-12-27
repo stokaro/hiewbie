@@ -1820,7 +1820,7 @@ mod freebsd_metadata {
     }
 
     #[test]
-    fn denied_freebsd_ownership_leaves_the_source_and_the_edit_intact() {
+    fn a_save_keeps_a_foreign_owner_and_group_or_refuses() {
         let Some(root) = std::env::var_os(POSIX_FIXTURE) else {
             eprintln!("SKIP: the fixture requires root to set up foreign ownership");
             return;
@@ -1848,7 +1848,8 @@ mod freebsd_metadata {
             let path = directory.join(name);
             let metadata = fs::metadata(&path).unwrap();
             let mut document = Document::new(FileSource::open(&path).unwrap());
-            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            // Only a new file can get another length.
+            document.delete(FileOffset::new(0), 1).unwrap();
             let error = match SaveJob::begin(&document, false) {
                 Err(error) => error,
                 Ok(_) => panic!("replacement unexpectedly accepted {name}"),
@@ -1873,14 +1874,31 @@ mod freebsd_metadata {
                 save.commit(&document).unwrap(),
                 SaveCommit::Copy(_)
             ));
-            assert_eq!(fs::read(output).unwrap(), b"Original");
+            assert_eq!(fs::read(output).unwrap(), b"riginal");
             let unchanged = fs::metadata(&path).unwrap();
             assert_eq!(
                 (unchanged.uid(), unchanged.gid()),
                 (metadata.uid(), metadata.gid())
             );
-            assert_eq!(fs::read(path).unwrap(), b"original");
+            assert_eq!(fs::read(&path).unwrap(), b"original");
             assert!(document.is_dirty());
+
+            // An edit of the same length goes into the file, which stays.
+            assert!(document.undo().unwrap());
+            document.overwrite(FileOffset::new(0), b"O").unwrap();
+            let saved = save_document(&mut document).unwrap();
+            document.rebase(saved);
+            assert_eq!(fs::read(&path).unwrap(), b"Original");
+            let saved = fs::metadata(&path).unwrap();
+            assert_eq!(
+                (saved.uid(), saved.gid(), saved.ino(), saved.mode()),
+                (
+                    metadata.uid(),
+                    metadata.gid(),
+                    metadata.ino(),
+                    metadata.mode()
+                )
+            );
         }
     }
 
