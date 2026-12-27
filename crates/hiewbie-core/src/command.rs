@@ -37,7 +37,7 @@ use crate::instructions::{
     ContributedName, CpuProfile, DecodeMode, MAX_INSTRUCTION_BYTES, ThumbItState,
 };
 use crate::listing::{CodeOffsets, FieldSite};
-use crate::navigation::{NavigationHistory, NavigationKind, NavigationPosition};
+use crate::navigation::{ForwardStep, NavigationHistory, NavigationKind, NavigationPosition};
 use crate::raw_detection::RawDetection;
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
 use crate::references::{
@@ -494,6 +494,8 @@ pub enum Command {
     FollowBranch(usize),
     OpenBranchSlot(usize),
     ReturnBranch,
+    /// Go to the place that the last return left.
+    GoForward,
     ReturnNavigation,
     OpenReferenceList {
         scope: Option<ReferenceScope>,
@@ -5107,6 +5109,7 @@ impl<S: ByteSource> Editor<S> {
             Command::OpenBranchSlot(number) => return self.open_branch_slot(number),
             Command::ReturnBranch => return self.return_code(),
             Command::ReturnNavigation => return self.return_navigation(),
+            Command::GoForward => return self.go_forward(),
             Command::OpenReferenceList {
                 scope,
                 raw_pointers,
@@ -6301,6 +6304,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn remember_code_location(&mut self, kind: LocationKind) {
+        self.navigation.forget_forward();
         let order = if matches!(kind, LocationKind::ReferenceHit { .. }) {
             self.navigation.next_order()
         } else {
@@ -6436,6 +6440,7 @@ impl<S: ByteSource> Editor<S> {
         if self.is_editing() {
             return Err(Error::EditingInProgress);
         }
+        let left = self.forward_step();
         let generation = self.document.generation();
         let current = |saved| generation != u64::MAX && saved == generation;
         let position = self.navigation.next_return(wrap, |saved, origin| {
@@ -6452,11 +6457,78 @@ impl<S: ByteSource> Editor<S> {
             })
             && position.is_none_or(|(saved, _)| self.analysis.history[index].order > saved)
         {
-            return self.restore_code_location(index).map(Some);
+            return self.return_to_code_location(index, left).map(Some);
         }
         let Some((saved, origin)) = position else {
             return Ok(None);
         };
+        self.restore_position(origin);
+        self.navigation.visited(saved);
+        self.remember_left(left);
+        Ok(Some(Effect::RestoreNavigation(origin.viewport)))
+    }
+
+    /// The current place, for the way forward.
+    fn forward_step(&self) -> ForwardStep {
+        ForwardStep {
+            position: self.navigation_position(),
+            show_file_offsets: self.show_file_offsets,
+            returned_from: self.navigation.returned_from(),
+            code: None,
+        }
+    }
+
+    /// A return to the same place, as the first one after a search, is no step.
+    fn remember_left(&mut self, left: ForwardStep) {
+        if left.code.is_some() || !left.position.same_location(self.navigation_position()) {
+            self.navigation.left(left);
+        }
+    }
+
+    fn return_to_code_location(
+        &mut self,
+        index: usize,
+        mut left: ForwardStep,
+    ) -> Result<Effect, Error> {
+        left.code = self
+            .analysis
+            .history
+            .get(index)
+            .map(|&location| (index, location));
+        let effect = self.restore_code_location(index)?;
+        self.remember_left(left);
+        Ok(effect)
+    }
+
+    fn go_forward(&mut self) -> Result<Effect, Error> {
+        const NONE: Error = Error::Unavailable("There is no place to go forward to");
+        if self.is_editing() {
+            return Err(Error::EditingInProgress);
+        }
+        let step = self.navigation.next_forward().ok_or(NONE)?;
+        let generation = self.document.generation();
+        if generation == u64::MAX || step.position.generation != generation {
+            self.navigation.forget_forward();
+            return Err(NONE);
+        }
+        if let Some((index, location)) = step.code {
+            // The return moved a reference hit to the front and took a branch away.
+            let history = &mut self.analysis.history;
+            if history
+                .front()
+                .is_some_and(|front| front.order == location.order)
+            {
+                history.pop_front();
+            }
+            history.insert(index.min(history.len()), location);
+            self.show_file_offsets = step.show_file_offsets;
+        }
+        self.restore_position(step.position);
+        self.navigation.went_forward();
+        Ok(Effect::RestoreNavigation(step.position.viewport))
+    }
+
+    fn restore_position(&mut self, origin: NavigationPosition) {
         if self.analysis.interpretation == origin.interpretation {
             self.analysis.reset_code_window();
         } else {
@@ -6470,8 +6542,6 @@ impl<S: ByteSource> Editor<S> {
         self.set_mode(origin.mode);
         self.cursor = origin.offset;
         self.set_navigation_viewport(origin.viewport);
-        self.navigation.visited(saved);
-        Ok(Some(Effect::RestoreNavigation(origin.viewport)))
     }
 
     fn return_code(&mut self) -> Result<Effect, Error> {
@@ -6482,7 +6552,8 @@ impl<S: ByteSource> Editor<S> {
             !matches!(location.kind, LocationKind::ReferenceHit { .. })
                 || (generation != u64::MAX && location.generation == generation)
         });
-        self.restore_code_location(self.analysis.history.len().saturating_sub(1))
+        let left = self.forward_step();
+        self.return_to_code_location(self.analysis.history.len().saturating_sub(1), left)
     }
 
     fn restore_code_location(&mut self, index: usize) -> Result<Effect, Error> {

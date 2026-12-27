@@ -8352,6 +8352,46 @@ fn decode_end_places_the_exact_byte_in_the_last_page() {
 }
 
 #[test]
+fn alt_backspace_goes_forward_with_the_rows_of_the_place() {
+    let source: Vec<u8> = (0..0x2000_u32).map(|at| (at / 16) as u8).collect();
+    let alt_backspace = KeyEvent::new(KeyCode::Backspace, KeyModifiers::ALT);
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut app = ui(&source);
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        let first = screen(&mut app, width, height);
+        key(&mut app, KeyCode::F(5));
+        type_text(&mut app, "1234");
+        key(&mut app, KeyCode::Enter);
+        screen(&mut app, width, height);
+        // Three rows and a page from the target.
+        for code in [
+            KeyCode::Down,
+            KeyCode::Down,
+            KeyCode::Down,
+            KeyCode::PageDown,
+        ] {
+            key(&mut app, code);
+            screen(&mut app, width, height);
+        }
+        let place = screen(&mut app, width, height);
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(screen(&mut app, width, height), first);
+        app.key(alt_backspace);
+        assert_eq!(screen(&mut app, width, height), place);
+        app.key(alt_backspace);
+        assert_eq!(app.message, "There is no place to go forward to");
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(screen(&mut app, width, height), first);
+        // The command index has it too, for a terminal without the key.
+        key(&mut app, KeyCode::F(1));
+        key(&mut app, KeyCode::Char('/'));
+        type_text(&mut app, "forward");
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(screen(&mut app, width, height), place);
+    }
+}
+
+#[test]
 fn decode_goto_and_search_center_rows_and_keep_the_exact_return() {
     let source = [0x90; 0x708];
     let mut app = ui(&source);

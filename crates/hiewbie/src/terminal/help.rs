@@ -1083,6 +1083,10 @@ const TEXT_CHART: &[Entry] = &[
 ];
 
 const ESCAPE: Entry = key("Escape", "Quit and restore the original modification time");
+const FORWARD: Entry = key(
+    "Alt-Backspace",
+    "Go forward to the place that Backspace left",
+);
 const FILE_HISTORY: Entry = key("Ctrl-Backspace", "Browse file history");
 const NEXT_FILE: Entry = key("Tab", "Switch to the next recent file");
 const SCREEN: Entry = key("Alt-P, Ctrl-P", "Save the current screen to a file");
@@ -1386,6 +1390,7 @@ const CODE_MORE: &[Entry] = &[
     LAST_BYTE,
     Entry::JumpTargets,
     key("Backspace", "Return after navigation or search"),
+    FORWARD,
     Entry::JumpReturn,
     key("--↓1*", "This key opens the cell with the address"),
     key("Ctrl-D / Ctrl-T", "Find the first or next reference"),
@@ -1415,6 +1420,7 @@ const VIEW_FALLBACKS: &[Entry] = &[
     key("Alt-Minus", "Remove the active bookmark"),
     key("Alt-0", "Clear bookmarks in every view"),
     key("Backspace", "Return after Goto, Search, or a reference"),
+    FORWARD,
     section(20, "hiewbie keys"),
     key(
         "Ctrl-E",

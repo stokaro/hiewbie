@@ -1103,6 +1103,7 @@ fn every_command() -> Vec<Command> {
         Command::OpenBranchSlot(1),
         Command::ReturnBranch,
         Command::ReturnNavigation,
+        Command::GoForward,
         Command::MoveCode(1),
         Command::ResyncCode,
         Command::SetMode(ViewMode::Hex),

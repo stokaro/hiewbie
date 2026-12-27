@@ -183,6 +183,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Hex / Decode view | Alt+F1 | Toggle virtual addresses and file offsets |
 | View | `$` | Copy the displayed address, in Code the address of the current instruction |
 | View | Backspace | Return after Goto, Search, or an executable target jump |
+| View | Alt+Backspace | Go forward again to the place that Backspace left |
 | Hex / Code view | Ctrl+F5 / Ctrl+X | Set a signed display base or anchor the cursor to `*address` |
 | View | F7 / Ctrl+F | Search exact hex bytes or UTF-8 text with ASCII case folding |
 | View | Alt+F6 / Ctrl+W | Collect strings with an encoding and file, block, or image scope |

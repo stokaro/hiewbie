@@ -9781,6 +9781,24 @@
    ]
   },
   {
+   "id": "view-go-forward-again-to-the",
+   "where": [
+    {
+     "text": "View"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+Backspace"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Go forward again to the place that Backspace left"
+    }
+   ]
+  },
+  {
    "id": "hex-code-set-a-signed-display-base",
    "where": [
     {

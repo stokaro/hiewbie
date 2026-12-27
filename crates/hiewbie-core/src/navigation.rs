@@ -1,4 +1,4 @@
-use crate::analysis::{Interpretation, MAX_NAVIGATION_HISTORY, MapView};
+use crate::analysis::{Interpretation, Location, MAX_NAVIGATION_HISTORY, MapView};
 use crate::instructions::DecodeMode;
 use crate::{BookmarkViewport, FileOffset, ViewMode};
 
@@ -24,7 +24,7 @@ pub(crate) struct NavigationPosition {
 }
 
 impl NavigationPosition {
-    fn same_location(self, other: Self) -> bool {
+    pub fn same_location(self, other: Self) -> bool {
         self.offset == other.offset
             && self.mode == other.mode
             && self.map_view == other.map_view
@@ -35,10 +35,22 @@ impl NavigationPosition {
     }
 }
 
-#[derive(Debug)]
-struct ReturnCursor {
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ReturnCursor {
     order: u64,
     include_current: bool,
+}
+
+/// A place that a return left.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ForwardStep {
+    pub position: NavigationPosition,
+    pub show_file_offsets: bool,
+    /// Where the history stood, so that the same return can follow again.
+    pub returned_from: Option<ReturnCursor>,
+    /// The branch or the reference hit that the return took from the history of
+    /// Decode, and its place there.
+    pub code: Option<(usize, Location)>,
 }
 
 #[derive(Debug, Default)]
@@ -47,6 +59,8 @@ pub(crate) struct NavigationHistory {
     pub different_byte_origin: Option<NavigationPosition>,
     returns: Vec<(u64, NavigationPosition)>,
     cursor: Option<ReturnCursor>,
+    /// The places that returns left, the last one at the end.
+    forward: Vec<ForwardStep>,
     pending_search_viewport: Option<u64>,
     order: u64,
 }
@@ -61,7 +75,36 @@ impl NavigationHistory {
         self.order
     }
 
+    pub const fn returned_from(&self) -> Option<ReturnCursor> {
+        self.cursor
+    }
+
+    /// Remember the place that a return left.
+    pub fn left(&mut self, step: ForwardStep) {
+        if self.forward.len() == MAX_NAVIGATION_HISTORY {
+            self.forward.remove(0);
+        }
+        self.forward.push(step);
+    }
+
+    pub fn next_forward(&self) -> Option<ForwardStep> {
+        self.forward.last().copied()
+    }
+
+    /// The last return is undone, and the next one goes the same way.
+    pub fn went_forward(&mut self) {
+        if let Some(step) = self.forward.pop() {
+            self.cursor = step.returned_from;
+        }
+    }
+
+    /// A new jump starts another way.
+    pub fn forget_forward(&mut self) {
+        self.forward.clear();
+    }
+
     pub fn remember(&mut self, position: NavigationPosition) -> u64 {
+        self.forget_forward();
         let mut index = self
             .cursor_index()
             .map_or(self.returns.len(), |index| index + 1);
@@ -146,6 +189,7 @@ impl NavigationHistory {
         interpretation: Interpretation,
         symbol_mode: Option<DecodeMode>,
     ) {
+        self.forget_forward();
         self.returns
             .retain_mut(|(_, position)| match position.kind {
                 NavigationKind::Position => true,
@@ -160,6 +204,7 @@ impl NavigationHistory {
 
     pub fn clear(&mut self) {
         self.returns.clear();
+        self.forget_forward();
         self.cursor = None;
         self.pending_search_viewport = None;
         self.different_byte_origin = None;

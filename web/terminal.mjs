@@ -6077,6 +6077,8 @@ function getBrowserActions() {
             available, waiting, "Move to the beginning of the document.", "⌘↑ / Ctrl+Home"),
         action("navigate.last-byte", "Go to last byte", "Navigate", () => navigateBoundary(true),
             available, waiting, "Move to the end of the document; insertion mode permits its end position.", "⌘↓ / Ctrl+End"),
+        action("navigate.forward", "Go forward again", "Navigate", () => send("named", { id: "navigate.forward" }),
+            viewing, viewReason, "Go to the place that the last return left.", "Alt+Backspace"),
         action("navigate.return", "Return to previous location", "Navigate", () => send("named", { id: "navigate.return" }),
             viewing, viewReason, "Return after a jump, search, or reference navigation."),
         action("analysis.next-reference", "Go to next reference", "Navigate", () => send("named", { id: "analysis.next-reference" }),
@@ -7474,6 +7476,7 @@ document.addEventListener("keydown", (event) => {
             else if (lower === "m" && !frame.editing && frame.mode === "Hex") action = () => showAnnotations("color");
             else if (lower === "n" && !frame.editing && frame.mode === "Hex") action = () => send("named", { id: "annotations.next-color" });
             else if (lower === "j" && frame.editing && frame.dirty) action = showPatches;
+            else if (key === "Backspace" && !frame.editing) action = () => send("named", { id: "navigate.forward" });
         }
         if (action) { event.preventDefault(); action(); }
         else if (!field && runContributedShortcut(event)) event.preventDefault();

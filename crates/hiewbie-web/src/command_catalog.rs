@@ -209,6 +209,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "navigate.open-branch-slot"
         | "navigate.return-branch"
         | "navigate.return"
+        | "navigate.forward"
         | "analysis.reference-list"
         | "analysis.reference-page"
         | "analysis.close-reference-list"

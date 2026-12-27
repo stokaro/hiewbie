@@ -93,6 +93,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `navigate.file-target` | — | editor |
 | `navigate.follow-branch` | — | editor |
 | `navigate.follow-offset` | — | editor |
+| `navigate.forward` | — | editor |
 | `navigate.goto` | — | editor |
 | `navigate.hex-eof` | — | editor |
 | `navigate.interrupted-search` | — | editor |

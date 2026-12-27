@@ -984,6 +984,9 @@ Backspace in Text, Hex, or Code cycles through up to 256 saved positions.
 Successful Goto, branch, and executable-metadata jumps remember their origins.
 Byte Search and its repeat remember the hit, so the first Backspace after a
 search can stay on that hit. Other remembers the origin of its one-off scan.
+Alt+Backspace goes forward again, to the place that the last return left, and Backspace
+then takes the same way back. A new jump ends the way forward, and arrow keys and paging do not. A terminal
+that sends Alt+Backspace as Backspace has the command in the command index: F1, `/`, `forward`.
 A return restores the cursor, view, decoder, executable interpretation, and
 viewport. It keeps the current Base and Global display choices. A document
 opened at an explicit offset, its entry point, or its end begins with empty

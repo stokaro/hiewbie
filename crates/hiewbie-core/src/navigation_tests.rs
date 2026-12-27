@@ -755,3 +755,120 @@ fn navigation_return_invalidates_stale_edits_and_same_length_replacement() {
     editor.document_mut().read_at(offset(0), &mut data).unwrap();
     assert_eq!(&data, b"uvwxyz");
 }
+
+fn place<S: ByteSource>(editor: &Editor<S>) -> (u64, ViewMode) {
+    (editor.cursor().get(), editor.mode())
+}
+
+/// Each step forward goes to the place that Backspace left, and Backspace then
+/// takes the same way back.
+#[test]
+fn forward_repeats_the_way_that_the_returns_took() {
+    let mut editor = editor(&[0x90; 0x400]);
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    for target in ["10", "100", "280"] {
+        editor.goto_expression(target).unwrap();
+    }
+    // The cursor moved from the last target, and forward leads to that byte.
+    editor.dispatch(Command::Move(5)).unwrap();
+    let back = |editor: &mut Editor<MemorySource>| {
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        editor.cursor().get()
+    };
+    let forward = |editor: &mut Editor<MemorySource>| {
+        editor.dispatch(Command::GoForward).unwrap();
+        editor.cursor().get()
+    };
+    assert_eq!([(); 3].map(|()| back(&mut editor)), [0x100, 0x10, 0]);
+    assert_eq!([(); 2].map(|()| forward(&mut editor)), [0x10, 0x100]);
+    assert_eq!(back(&mut editor), 0x10);
+    assert_eq!([(); 2].map(|()| forward(&mut editor)), [0x100, 0x285]);
+    let error = editor.dispatch(Command::GoForward).unwrap_err();
+    assert_eq!(error.to_string(), "There is no place to go forward to");
+    assert_eq!(editor.cursor(), offset(0x285));
+    // The cycle of HIEW stays: after the oldest place Backspace starts again.
+    assert_eq!([(); 4].map(|()| back(&mut editor)), [0x100, 0x10, 0, 0x100]);
+}
+
+#[test]
+fn a_new_jump_and_a_change_of_the_bytes_end_the_way_forward() {
+    for change in [false, true] {
+        let mut editor = editor(&[0x90; 0x400]);
+        editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+        editor.goto_expression("100").unwrap();
+        editor.goto_expression("200").unwrap();
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.cursor(), offset(0x100));
+        // A movement is not a jump.
+        editor.dispatch(Command::Move(3)).unwrap();
+        if change {
+            editor.dispatch(Command::BeginEdit).unwrap();
+            assert!(editor.dispatch(Command::GoForward).is_err());
+            editor.dispatch(Command::WriteByte(1)).unwrap();
+            editor.dispatch(Command::DiscardEdit).unwrap();
+        } else {
+            editor.goto_expression("300").unwrap();
+        }
+        let before = place(&editor);
+        assert!(editor.dispatch(Command::GoForward).is_err());
+        assert_eq!(place(&editor), before);
+    }
+}
+
+/// A branch and the hits of a reference search have a history of their own in
+/// Decode.
+#[test]
+fn forward_follows_branches_and_reference_hits_again() {
+    let mut bytes = vec![0x90; 0x100];
+    // jmp 40, and two calls of 80.
+    bytes[..2].copy_from_slice(&[0xeb, 0x3e]);
+    bytes[0x40..0x45].copy_from_slice(&[0xe8, 0x3b, 0, 0, 0]);
+    bytes[0x50..0x55].copy_from_slice(&[0xe8, 0x2b, 0, 0, 0]);
+    let mut editor = editor(&bytes);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+        .unwrap();
+    editor.code_viewport(offset(0), 20).unwrap();
+    editor.dispatch(Command::FollowBranch(1)).unwrap();
+    assert_eq!(editor.cursor(), offset(0x40));
+    for command in [Command::ReturnNavigation, Command::ReturnBranch] {
+        editor.dispatch(command).unwrap();
+        assert_eq!(editor.cursor(), offset(0));
+        editor.dispatch(Command::GoForward).unwrap();
+        assert_eq!(editor.cursor(), offset(0x40), "{command:?}");
+    }
+
+    editor.goto_expression("80").unwrap();
+    editor.dispatch(Command::FindReferences).unwrap();
+    while editor.is_searching() {
+        editor.step_search(4096).unwrap();
+    }
+    let mut hits = vec![editor.cursor().get()];
+    editor.dispatch(Command::NextReference).unwrap();
+    while editor.is_searching() {
+        editor.step_search(4096).unwrap();
+    }
+    hits.push(editor.cursor().get());
+    let mut way = vec![hits[1]];
+    for _ in 0..4 {
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        way.push(editor.cursor().get());
+    }
+    let mut again = vec![*way.last().unwrap()];
+    while editor.dispatch(Command::GoForward).is_ok() {
+        again.push(editor.cursor().get());
+    }
+    way.dedup();
+    again.reverse();
+    again.dedup();
+    assert_eq!(again, way);
+    // And back again on the same way.
+    let mut back = vec![editor.cursor().get()];
+    for _ in 0..4 {
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        back.push(editor.cursor().get());
+    }
+    back.dedup();
+    assert_eq!(back, way);
+}

@@ -5240,6 +5240,22 @@ Regression:
 The owner added that a macro can be applied to the whole draft before one F9.
 [#1637](https://github.com/stokaro/hiewbie/issues/1637) does it.
 
+## Navigation
+
+### NAV-01
+
+**Pending**, for [#1642](https://github.com/stokaro/hiewbie/issues/1642), the fourth of the owner's
+proposals of 2026-12-27. After Goto `10`, `100` and `280`, Backspace returns to `100`, `10` and `0`, and then
+starts at `100` again ([observation](reference/hiew-8.63.md)). HIEW 8.63 has no way forward: from `10` the way to `280` leads
+through the whole cycle, and a place that no jump started from is not in it. In hiewbie Alt+Backspace goes
+to the place that Backspace left, with its view and rows, up to 256 times. A new jump ends
+this way, as in a browser. Backspace alone works as in HIEW. The key waits for approval. The
+regressions are
+[`forward_repeats_the_way_that_the_returns_took`](../crates/hiewbie-core/src/navigation_tests.rs),
+[`forward_follows_branches_and_reference_hits_again`](../crates/hiewbie-core/src/navigation_tests.rs)
+and
+[`alt_backspace_goes_forward_with_the_rows_of_the_place`](../crates/hiewbie/src/terminal/tests.rs).
+
 ## ARC Archives
 
 HIEW 8.63 has no archive support. It opens an archive as any other file.

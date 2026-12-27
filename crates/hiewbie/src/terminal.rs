@@ -3859,6 +3859,11 @@ impl<S: ByteSource> Ui<S> {
         {
             return UiAction::Continue;
         }
+        if !self.editor.is_editing()
+            && (key.code, key.modifiers) == (KeyCode::Backspace, KeyModifiers::ALT)
+        {
+            return self.dispatch(Command::GoForward);
+        }
         if self.editor.is_editing()
             && self.editor.mode() == ViewMode::Hex
             && is_control_char(key, 't')

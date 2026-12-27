@@ -1050,6 +1050,9 @@ command_catalog! {
     Command::ReturnBranch => "navigate.return-branch", "Return from a branch", ["back"],
         "Restore the position before a branch or cycle through reference hits", Editor,
         [] => Command::ReturnBranch;
+    Command::GoForward => "navigate.forward", "Go forward again", ["next location", "redo jump"],
+        "Go to the place that the last return left", Editor,
+        [] => Command::GoForward;
     Command::ReturnNavigation => "navigate.return", "Return to previous location", ["back", "go back"],
         "Return from the latest available view navigation", Editor,
         [] => Command::ReturnNavigation;
