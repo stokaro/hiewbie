@@ -712,7 +712,9 @@ class PtySession:
         fed = len(self.output)
         screen.feed(bytes(self.output))
         started = time.monotonic()
-        self.send(data, label, require_output=False)
+        # A visible window can close during the ordinary 80 ms quiet period.
+        # Let the caller send Esc as soon as the progress text is drawn.
+        self.send(data, label, require_output=False, wait_for_quiet=False)
         deadline = min(self.deadline, started + COMMIT_SECONDS)
         while True:
             screen.feed(bytes(self.output[fed:]))
