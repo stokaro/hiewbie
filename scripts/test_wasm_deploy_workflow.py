@@ -61,13 +61,14 @@ class WasmDeployWorkflowTests(unittest.TestCase):
             self.web_workflow,
         )
 
-    def test_browser_gate_cancels_only_a_superseded_ref(self) -> None:
+    def test_browser_gate_cancels_only_a_superseded_pull_request(self) -> None:
         self.assertIn("concurrency:", self.web_workflow)
         self.assertIn(
             "group: browser-editor-${{ github.event.pull_request.number || github.ref }}",
             self.web_workflow,
         )
-        self.assertIn("cancel-in-progress: true", self.web_workflow)
+        # A push to main waits for the one before it. The nightly build needs its checks.
+        self.assertIn("cancel-in-progress: ${{ github.event_name != 'push' }}", self.web_workflow)
 
     def test_minimum_browser_has_explicit_runner_sandbox_disposition(self) -> None:
         current = self.web_workflow.split(
