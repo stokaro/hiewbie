@@ -56,3 +56,4 @@ MAC-10	Macros	A macro that starts an edit also works inside an edit. In HIEW its
 MAC-11	Macros	A recording refuses F9, so a macro never saves. HIEW records F9.	You look at the changes before one F9.
 EXT-01	Extensions	A plugin can show the windows of a file format on F8.	HIEW 8.63 has no such extensions.
 F11-07	Extensions	A HEM module starts only after you allowed its file. HIEW loads each module at the start.	A module can change the file and the system.
+F11-12	Extensions	F11, F2 adds a Native SDK library. Enter asks before each run and Info shows the result. HIEW 8.63 lists only HEM modules.	Native code runs with your OS permissions.

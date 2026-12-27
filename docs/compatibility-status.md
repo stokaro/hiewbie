@@ -1764,7 +1764,9 @@ same-target library from a Native SDK row in F11. The editor displays the
 library path and digest before authorizing one run with the user's OS rights.
 The worker receives a read-only document snapshot and returns a text report.
 The [PTY replay](../scripts/replay_native_plugin_f11.py) passed on Linux
-x86-64, including denial, ABI mismatch, and recovery after a worker crash.
+x86-64 and macOS ARM64, including denial, ABI mismatch, and recovery after
+a worker crash. [F11-12](ux-deviations.md#f11-12) records the approved
+native catalog workflow.
 The snapshot unit test verifies that host reads include pending edits. The
 remaining SDK services and platform qualification are tracked in [#253](https://github.com/stokaro/hiewbie/issues/253).
 

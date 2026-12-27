@@ -3601,15 +3601,25 @@ the same rows. The regressions are
 
 ### F11-12
 
-**Pending visual acceptance.** HIEW 8.63 opens its HEM list from Hex. The
-reference observation at offset 4 and 80×25 is recorded in F11-01. Hiewbie
-adds a Native SDK entry when the user supplies a library through F2. It uses
-the catalog's existing rows, confirmation frame, progress and Info window.
-The row distinguishes Native SDK from HEM and HXE, and the explicit approval
-names the library before it can load with the user's OS rights. This applies
-to manually added Native SDK libraries in native terminals. The runtime
-replay is [replay_native_plugin_f11.py](../scripts/replay_native_plugin_f11.py).
-Refs [#253](https://github.com/stokaro/hiewbie/issues/253), EXT-003 and EXT-004.
+**Approved by the owner on 2026-12-27.** In Hex at offset 4 on the 80×25
+[reference fixture](evidence/extension-discovery.md#f11-comparison), HIEW
+8.63 on Windows x64 lists HEM modules on F11 and leaves F2 empty. On the
+same fixture in the macOS ARM64 terminal, F11, F2 and the path of a library
+add a row marked Native SDK. Enter shows the path and SHA-256 and asks
+whether to run the library once with the user's OS permissions. N returns
+to the list. The next Enter asks again. Y runs the library in a worker and
+opens its report in Info. The example received the 124 bytes from offset 4
+to the end of the fixture. The file stayed unchanged.
+
+The decision covers only manually added Native SDK libraries in the native
+catalog, their label, one authorization per invocation and the Info report.
+It grants no standing permission to load code. See the [implementation](../crates/hiewbie/src/terminal/extensions/native.rs),
+[PTY replay](../scripts/replay_native_plugin_f11.py) and [#1701](https://github.com/stokaro/hiewbie/pull/1701)
+for EXT-003 and EXT-004 under [#253](https://github.com/stokaro/hiewbie/issues/253).
+
+**In Help**, Extensions: F11, F2 adds a Native SDK library. Enter asks before
+each run and Info shows the result. HIEW 8.63 lists only HEM modules.
+*Why:* Native code runs with your OS permissions.
 
 ## H21 header comparisons
 
