@@ -93,9 +93,9 @@ dependencies = [
 
 [[package]]
 name = "arcforge-core"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d07f00fd068d5695f2737860a0b4bf56d669b7062fb6b63cd0f3345b56095191"
+checksum = "abc7ebae0e8eb7e65121fcc3c8c56a6fc276b5494978b487b4ae0ad50e56d79c"
 dependencies = [
  "aes",
  "arcforge-asar",
@@ -139,6 +139,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.10.9",
  "sha3",
+ "twox-hash",
  "unicode-normalization",
  "zeroize",
  "zlib-rs",
@@ -156,9 +157,9 @@ dependencies = [
 
 [[package]]
 name = "arcforge-platform-fs"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8206e644a9e779ed7cbf836d24e86462e938c2abe72a287d7993f92409b2455"
+checksum = "0cbdb8caa82962e28ea361bb3f570cd51ecbf449096d9e943091b93016cdf458"
 dependencies = [
  "async-io",
  "futures-lite",
@@ -175,9 +176,9 @@ dependencies = [
 
 [[package]]
 name = "arcforge-quantum"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "885f2b9065261aa7680a871a386b2f116a3893c681e415837aa169e44daeb323"
+checksum = "f70cd2222c7d44de506156b24d60352c0d72130d38e98b90dd683615bc904328"
 
 [[package]]
 name = "arcforge-rars"
@@ -206,9 +207,9 @@ dependencies = [
 
 [[package]]
 name = "arcforge-sfx"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48ba5b995245cc73789cc28b4b1642a26a7adb32806d9ab55a3a65b312a34968"
+checksum = "3f187d5667b7787c5cf386ed109d1ac1db04e5857188949108380125dec99ee6"
 dependencies = [
  "crc32fast",
  "sevenz-rust2",
