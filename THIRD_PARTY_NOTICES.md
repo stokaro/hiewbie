@@ -23,7 +23,7 @@ inspected license files, and the native/core boundary are recorded in the
 | bytemuck, through rgb | `1.25.2` | Zlib OR Apache-2.0 OR MIT |
 | iced-x86, portable core | `1.22.0` | MIT |
 | yaxpeax-arm, portable core | `0.5.0` | 0BSD |
-| yaxpeax-arch, portable core | `0.3.3` | 0BSD |
+| yaxpeax-arch, portable core | `0.3.4` | 0BSD |
 | flate2, portable ELF zlib decoder | `1.1.11` | MIT OR Apache-2.0 |
 | miniz_oxide, Rust backend for flate2 | `0.9.1` | MIT OR Zlib OR Apache-2.0 |
 | ruzstd, portable ELF Zstandard decoder | `0.9.1` | MIT |

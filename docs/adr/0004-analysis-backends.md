@@ -28,7 +28,7 @@ Instruction decoding uses three exact-pinned Rust packages:
 | --- | --- | --- | --- |
 | `iced-x86` | `=1.22.0` | x86 16/32/64-bit decode, Intel formatting, and direct near-branch metadata | MIT |
 | `yaxpeax-arm` | `=0.5.0` | ARM, Thumb, and AArch64 decode and formatting | 0BSD |
-| `yaxpeax-arch` | `=0.3.3` | Decoder traits, byte reader, and instruction lengths | 0BSD |
+| `yaxpeax-arch` | `=0.3.4` | Decoder traits, byte reader, and instruction lengths | 0BSD |
 
 Defaults are disabled for all three packages. The initial decode-only slice
 selected `std`, `decoder`, `intel`, and `instr_info` for iced-x86, `std`, `fmt`,

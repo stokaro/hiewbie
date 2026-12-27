@@ -7,6 +7,17 @@ files, and their `.cargo_vcs_info.json` provenance records. Registry checksums i
 the lockfile identify the package archives; upstream revisions below are the
 revisions reported by those archives.
 
+The fuzz targets and some experiments are packages of their own that use `hiewbie-core` by
+its path, and each has a `Cargo.lock`. Renovate updates only the lock file of the workspace.
+After an update of a dependency of the core, bring the others to the same version in the
+same pull request, or their builds stop at `--locked`:
+
+```sh
+git grep -l 'name = "yaxpeax-arch"' -- '*/Cargo.lock' | while read -r lock; do
+  cargo update --manifest-path "${lock%.lock}.toml" -p yaxpeax-arch --precise 0.3.4
+done
+```
+
 The review covers the examined package sources and notices. Cargo retrieves
 the packages from the registry except for the pinned
 [Crossterm source and key-report extension](../vendor/crossterm/UPSTREAM.md).
@@ -334,7 +345,7 @@ experiments, and separate textual-assembly gate are recorded in
 | --- | --- | --- | --- |
 | [iced-x86](https://docs.rs/iced-x86/1.22.0/iced_x86/) | `=1.22.0` | Defaults disabled. `std`, `decoder`, `intel`, `instr_info`, `encoder`, and `op_code_info` support x86 16/32/64-bit decoding, Intel text, branch metadata, and checked textual assembly via the in-tree parser | `MIT`. The crate archive does not include a license file; the repository's [LICENSE.txt](https://github.com/icedland/iced/blob/cae65b1e90451f22c65f580d4acc752c8a486754/LICENSE.txt) was inspected at the package's reported revision |
 | [yaxpeax-arm](https://docs.rs/yaxpeax-arm/0.5.0/yaxpeax_arm/) | `=0.5.0` | Defaults disabled; `std`, `fmt`, `non-exhaustive-enums`. ARM, Thumb, and AArch64 decoding and text; ARM/Thumb use strict nonconforming-input checks | `0BSD` in the pinned [Cargo.toml](https://github.com/iximeow/yaxpeax-arm/blob/a2723ae2043777472dd373feef4b9c40d52569bb/Cargo.toml). No standalone license file was found in this crate archive or at that repository revision |
-| [yaxpeax-arch](https://docs.rs/yaxpeax-arch/0.3.3/yaxpeax_arch/) | `=0.3.3` | Defaults disabled; `std`. Shared decoder traits, bounded byte reader, and instruction lengths | `0BSD`; inspected [LICENSE](https://github.com/iximeow/yaxpeax-arch/blob/d369694a22e2b10aca1c497fc31cdc94fa9a6f41/LICENSE), with the iximeow copyright notice |
+| [yaxpeax-arch](https://docs.rs/yaxpeax-arch/0.3.4/yaxpeax_arch/) | `=0.3.4` | Defaults disabled; `std`. Shared decoder traits, bounded byte reader, and instruction lengths | `0BSD`; inspected [LICENSE](https://github.com/iximeow/yaxpeax-arch/blob/d369694a22e2b10aca1c497fc31cdc94fa9a6f41/LICENSE), with the iximeow copyright notice |
 
 No decoder implementation was copied or patched into hiewbie. Cargo retrieves
 the original published archives, identified by their checksums in `Cargo.lock`.
@@ -636,7 +647,7 @@ the package root, which can differ from the repository root.
 | `serde_json 1.0.157` | [fb0e0849a5f39efdf2847519d762fd130ec9f290](https://github.com/serde-rs/json/tree/fb0e0849a5f39efdf2847519d762fd130ec9f290) |
 | `iced-x86 1.22.0` | [cae65b1e90451f22c65f580d4acc752c8a486754](https://github.com/icedland/iced/tree/cae65b1e90451f22c65f580d4acc752c8a486754), package path `src/rust/iced-x86` |
 | `yaxpeax-arm 0.5.0` | [a2723ae2043777472dd373feef4b9c40d52569bb](https://github.com/iximeow/yaxpeax-arm/tree/a2723ae2043777472dd373feef4b9c40d52569bb) |
-| `yaxpeax-arch 0.3.3` | [d369694a22e2b10aca1c497fc31cdc94fa9a6f41](https://github.com/iximeow/yaxpeax-arch/tree/d369694a22e2b10aca1c497fc31cdc94fa9a6f41) |
+| `yaxpeax-arch 0.3.4` | [d30333bb7c16fcade714a17bf0343f9e0c28307f](https://github.com/iximeow/yaxpeax-arch/tree/d30333bb7c16fcade714a17bf0343f9e0c28307f) |
 | `regex-lite 0.1.9` | [0c07fae444adf0802d84455e689f1143d2dd7790](https://github.com/rust-lang/regex/tree/0c07fae444adf0802d84455e689f1143d2dd7790), package path `regex-lite` |
 
 The two yaxpeax packages report repositories at `git.iximeow.net`; the links
