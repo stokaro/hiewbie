@@ -293,6 +293,8 @@ def qualify(options: argparse.Namespace) -> dict:
         if options.disable_browser_sandbox:
             command.append("--no-sandbox")
         environment = dict(os.environ)
+        # Metrics are a separate, instrumented run of the worker.
+        environment.pop("HIEWBIE_HEM_BROWSER_METRICS", None)
         environment.update({"LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"})
         report["result"]["log"] = log.name
         report["result"]["replays"] = {}

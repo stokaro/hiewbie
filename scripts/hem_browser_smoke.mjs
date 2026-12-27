@@ -10,6 +10,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import online from "../online-worker.mjs";
+import { artifactIdentity, browserRssBytes, instrumentHemWorker, metricsChannel, timings } from "./hem_browser_metrics.mjs";
+
+const metricsPath = process.env.HIEWBIE_HEM_BROWSER_METRICS;
 
 const [archive, chrome = "google-chrome", peEntry, peInput, xorBlock, xorInput, sandboxOption] =
     process.argv.slice(2);
@@ -84,6 +87,10 @@ const server = createServer(async (request, response) => {
         const [path, mime] = asset;
         const { headers } = await online.fetch(new Request(`https://online.hiewbie.com${request.url}`),
             { ASSETS: { fetch: async () => new Response() } });
+        let body = await readFile(join(site, path));
+        if (metricsPath && path === "hem-worker.mjs") {
+            body = instrumentHemWorker(body.toString("utf8"));
+        }
         response.writeHead(200, {
             "Content-Type": mime,
             "Content-Security-Policy": headers.get("Content-Security-Policy"),
@@ -91,7 +98,7 @@ const server = createServer(async (request, response) => {
                 ? "unsafe-none" : headers.get("Cross-Origin-Opener-Policy"),
             "Cross-Origin-Embedder-Policy": headers.get("Cross-Origin-Embedder-Policy"),
             "Cross-Origin-Resource-Policy": headers.get("Cross-Origin-Resource-Policy"),
-        }).end(await readFile(join(site, path)));
+        }).end(body);
     } catch (error) {
         response.writeHead(500).end(String(error));
     }
@@ -222,6 +229,7 @@ try {
         await cdp("DOM.setFileInputFiles", { nodeId, files: paths });
     }
     async function selectFile(path) {
+        await setFileInput("#file", []);
         await setFileInput("#file", [path]);
         const name = basename(path);
         const transition = await poll(`the ${name} open decision`, () => evaluate(`
@@ -236,7 +244,16 @@ try {
             document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
             document.querySelector("#position").textContent.length > 0 &&
             !document.querySelector("#status").textContent.includes("Opening the local file")
-        `));
+        `)).catch(async (error) => {
+            const state = await evaluate(`({
+                filename: document.querySelector("#filename").textContent,
+                position: document.querySelector("#position").textContent,
+                status: document.querySelector("#status").textContent,
+                dialog: document.querySelector("#popup").hidden
+                    ? null : document.querySelector("#dialog-title").textContent,
+            })`);
+            throw new Error(`${error.message}: ${JSON.stringify(state)}`);
+        });
     }
     async function mode(name) {
         await poll("F4 Mode key", () => evaluate(`Boolean(document.querySelector('#keys [aria-label="F4 Mode"]'))`));
@@ -257,10 +274,17 @@ try {
             input.value = ${JSON.stringify(offset)};
             input.form.requestSubmit();
         })()`);
-        await poll(`offset ${offset}`, async () => (await text("#position"))
-            .includes(offset.toUpperCase().padStart(16, "0")));
+        const shown = offset.toUpperCase().padStart(16, "0");
+        await poll(`offset ${offset}`, () => evaluate(`
+            document.querySelector("#popup").hidden &&
+            document.querySelector("#position").textContent.includes(${JSON.stringify(shown)})
+        `));
     }
     async function openExtensions() {
+        await poll("the available HEM key", () => evaluate(`
+            document.querySelector("#popup").hidden &&
+            document.querySelector('#keys [aria-label="F11 Hem"]:not(:disabled)')
+        `));
         await key("F11");
         await poll("the Extensions panel", () => evaluate(`
             !document.querySelector("#popup").hidden &&
@@ -319,6 +343,7 @@ try {
 
     async function promptPeEntry(modulePath, offset) {
         await goTo(offset);
+        const startedAt = performance.now();
         await loadHem(modulePath);
         await poll("PeEntryPointHere confirmation", () => evaluate(`
             !document.querySelector("#popup").hidden &&
@@ -338,6 +363,7 @@ try {
             })`);
             throw new Error(`${error.message}: ${JSON.stringify(state)}`);
         });
+        return performance.now() - startedAt;
     }
 
     async function runPeEntry(modulePath, offset, label = "PeEntryPointHere") {
@@ -457,14 +483,75 @@ try {
 
     await selectFile(peFixture);
     await mode("Decode");
-    stallNextRuntimeLoad = true;
-    await loadHem(peEntry);
-    await poll("the suspended HEM asset response", () => stalledResponse);
-    await poll("the active HEM deadline", async () =>
-        (await text("#status")).includes("The portable HEM worker timed out."), 150_000);
-    stalledResponse.destroy();
-    stalledResponse = undefined;
-    assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+    if (metricsPath) {
+        await evaluate(`(() => {
+            globalThis.hemMetrics = [];
+            globalThis.hemMetricChannel = new BroadcastChannel(${JSON.stringify(metricsChannel)});
+            globalThis.hemMetricChannel.onmessage = (event) => hemMetrics.push(event.data);
+        })()`);
+        const promptMs = [];
+        const cancelMs = [];
+        const rssBytes = [];
+        const repetitions = 21;
+        for (let index = 0; index < repetitions; index++) {
+            promptMs.push(await promptPeEntry(peEntry, "500"));
+            rssBytes.push(browserRssBytes(browser.pid));
+            const startedAt = performance.now();
+            await clickFormButton("Esc");
+            await poll("the canceled HEM prompt", async () =>
+                (await text("#status")).includes("the document is unchanged"));
+            await clickFormButton("Close");
+            await poll("the canceled worker's metrics", () =>
+                evaluate(`hemMetrics.filter((sample) => sample.phase === "unload").length === ${index + 1}`));
+            cancelMs.push(performance.now() - startedAt);
+        }
+        const samples = await evaluate("hemMetrics");
+        const ready = samples.filter(({ phase }) => phase === "ready");
+        const finished = samples.filter(({ phase }) => phase === "unload");
+        assert.equal(ready.length, repetitions);
+        assert.equal(finished.length, repetitions);
+        assert(finished.every(({ exchangeCalls, copiedBytes }) => exchangeCalls > 0 && copiedBytes > 0));
+        assert.deepEqual(await readFile(peFixture), peOriginal);
+        const report = {
+            schema: 1,
+            package: artifactIdentity(await readFile(archive)),
+            wasm: artifactIdentity(await readFile(join(site, "hiewbie_hem_browser.wasm"))),
+            build: JSON.parse(await readFile(join(site, "build-info.json"), "utf8")),
+            browser: execFileSync(chrome, ["--version"], { encoding: "utf8" }).trim(),
+            scenario: "PeEntryPointHere at file offset 0x500, Esc at the prompt, then Close",
+            method: {
+                instrumentation: "The test server instruments the packaged worker script. Wasm bytes are unmodified.",
+                latency: "Cold starts the first successful worker. Warm measures F11 through visible prompt on the same page, with a new worker for each run. Cancel measures Esc through unloading.",
+                memory: "Wasm linear bytes at readiness and unload. Linux RSS sums the browser process tree at the prompt.",
+                copied_bytes: "Payload bytes copied in the HEM worker: the input module, name and document grant, request copies, replies and outgoing frames.",
+            },
+            timing: {
+                cold_worker_ready_ms: Number(ready[0].milliseconds.toFixed(3)),
+                warm_worker_ready: timings(ready.slice(1).map(({ milliseconds }) => milliseconds)),
+                warm_visible_prompt: timings(promptMs.slice(1)),
+                cancellation: timings(cancelMs),
+            },
+            peak_linear_memory_bytes: Math.max(...samples.map(({ linearBytes }) => linearBytes)),
+            peak_process_tree_rss_bytes: Math.max(...rssBytes),
+            exchange_calls: finished.map(({ exchangeCalls }) => exchangeCalls),
+            notification_calls: finished.map(({ notificationCalls }) => notificationCalls),
+            copied_bytes: finished.map(({ copiedBytes }) => copiedBytes),
+        };
+        await writeFile(metricsPath, JSON.stringify(report, null, 2) + "\n");
+        await evaluate("hemMetricChannel.close()");
+        console.log("PASS: Chromium recorded timing, memory and gateway metrics for the packaged HEM runtime.");
+    }
+
+    if (!metricsPath) {
+        stallNextRuntimeLoad = true;
+        await loadHem(peEntry);
+        await poll("the suspended HEM asset response", () => stalledResponse);
+        await poll("the active HEM deadline", async () =>
+            (await text("#status")).includes("The portable HEM worker timed out."), 150_000);
+        stalledResponse.destroy();
+        stalledResponse = undefined;
+        assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+    }
 
     await promptPeEntry(peEntry, "500");
     await clickFormButton("N");
@@ -573,7 +660,9 @@ try {
     assert(browserActions.every(({ method, url }) =>
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
-    console.log("PASS: Chromium retired a timed-out HEM worker, a declined prompt, a discarded proposal, and a pending run on document replacement without applying an edit.");
+    if (!metricsPath) {
+        console.log("PASS: Chromium retired a timed-out HEM worker, a declined prompt, a discarded proposal, and a pending run on document replacement without applying an edit.");
+    }
     console.log("PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort module in the dedicated portable worker, recovered from an oversized grant, applied exact reference bytes through review, and preserved Undo/Redo transactions and all source files.");
 } catch (error) {
     process.stderr.write(stderr);
