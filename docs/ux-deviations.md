@@ -5552,6 +5552,26 @@ window wait for approval. The regressions are
 and
 [`the_list_of_help_is_the_one_of_the_register`](../crates/hiewbie/src/terminal/differences.rs).
 
+## Files
+
+### FILE-01
+
+**Approved by the owner on 2026-12-27** for [#994](https://github.com/stokaro/hiewbie/issues/994).
+In [Files on Windows](reference/hiew-8.63.md#file-listing) at 80×25 and 100×35, HIEW 8.63
+leaves F5 blank while Alt is held. In hiewbie, Alt+F5 `Info` identifies the selected file or archive
+member without replacing the open document. The window shows the path and file details, followed
+by the type and the executable facts from `--identify`. PgDn and PgUp in its frame indicate more
+rows. Esc returns to the same selection. A slow read shows progress and accepts Esc.
+F1 → I → F2 in the editor and File → File information in the browser show the same summary
+of the current bytes, including pending edits. The browser only has the metadata the page can read.
+Identifying a file costs an extra read on request, and the browser download includes the type rules.
+See [Files tests](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs),
+[editor tests](../crates/hiewbie/src/terminal/file_picker/information.rs) and
+[browser tests](../scripts/web_smoke.mjs).
+
+**In Help**, Files: Alt+F5 Info shows the type of the selected file and details about a program.
+HIEW leaves Alt+F5 blank in Files. *Why:* You can check a file inside an archive before opening it.
+
 ## Addresses
 
 ### ADR-01

@@ -1,5 +1,6 @@
 use std::sync::atomic::AtomicBool;
 
+use hiewbie_core::Document;
 use ratatui::backend::TestBackend;
 
 use super::super::archive_member_tests::archive_images::Archives as ArchiveImages;
@@ -260,4 +261,79 @@ fn an_output_file_is_never_chosen_in_an_archive() {
     let action = press(&mut picker, KeyCode::F(7), KeyModifiers::ALT);
     assert!(matches!(action, Action::Continue));
     assert!(picker.shelf.is_none());
+}
+
+/// Press Alt+F5 on a row, read the file as the session does, and return the screen.
+fn describe(picker: &mut FilePicker, name: &str) -> String {
+    select(picker, name);
+    let Action::Describe(mut opening) = press(picker, KeyCode::F(5), KeyModifiers::ALT) else {
+        panic!("Alt+F5 describes a file");
+    };
+    let source = match opening.run(&AtomicBool::new(false)).unwrap() {
+        Opened::File(path) => FileSource::open(path).unwrap(),
+        Opened::Member(source) => *source,
+        _ => panic!("a file has bytes"),
+    };
+    let mut rows = information::file_rows(&source);
+    rows.extend(file_summary::rows(
+        &mut Document::new(source),
+        &AtomicBool::new(false),
+    ));
+    picker.information = Some(information::window(rows));
+    screen(picker, 80, 25).join("\n")
+}
+
+#[test]
+fn alt_f5_says_what_a_file_is_without_opening_it() {
+    let archives = ArchiveImages::new();
+    let mut picker = picker(&archives, "tools.zip");
+    let shown = describe(&mut picker, "tools.zip");
+    for text in [
+        " File information ",
+        "Type          Zip archive data",
+        "Modified UTC",
+    ] {
+        assert!(shown.contains(text), "{text} is missing in {shown}");
+    }
+    let wide = screen(&mut picker, 100, 35).join("\n");
+    assert!(wide.contains("Type          Zip archive data"), "{wide}");
+    // Esc goes back to the same row.
+    assert!(matches!(
+        press(&mut picker, KeyCode::Esc, KeyModifiers::NONE),
+        Action::Continue
+    ));
+    assert!(picker.information.is_none());
+    assert_eq!(picker.selected_name(), Some(OsStr::new("tools.zip")));
+
+    // A folder has no type.
+    select(&mut picker, "..");
+    assert!(matches!(
+        press(&mut picker, KeyCode::F(5), KeyModifiers::ALT),
+        Action::Continue
+    ));
+    assert_eq!(picker.error.take().as_deref(), Some("Select a file"));
+}
+
+#[test]
+fn alt_f5_describes_a_program_inside_an_archive() {
+    let archives = ArchiveImages::new();
+    let mut picker = picker(&archives, "tools.zip");
+    enter(&mut picker, "tools.zip");
+    let shown = describe(&mut picker, "HELLO.EXE");
+    for text in [
+        "File size   2560 bytes",
+        "Archive     Member, saved only as a new file",
+        "Type        PE32+ executable",
+        "Machine     x86-64",
+    ] {
+        assert!(shown.contains(text), "{text} is missing in {shown}");
+    }
+    // The facts go on below the window, and the frame says so.
+    assert!(shown.contains("═ PgDn ═"), "{shown}");
+    press(&mut picker, KeyCode::End, KeyModifiers::NONE);
+    let end = screen(&mut picker, 80, 25).join("\n");
+    assert!(end.contains("═ PgUp ═"), "{end}");
+    press(&mut picker, KeyCode::Enter, KeyModifiers::NONE);
+    assert!(picker.information.is_none());
+    assert_eq!(picker.selected_name(), Some(OsStr::new("HELLO.EXE")));
 }

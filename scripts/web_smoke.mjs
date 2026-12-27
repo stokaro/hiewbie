@@ -1335,8 +1335,8 @@ try {
         "search.different-byte", "analysis.open-header", "analysis.choose-profile",
         "analysis.cycle-x86-width", "navigate.offset-table", "view.open-display-base",
         "block.import", "navigate.copy-address"];
-    await checkCatalog(["file.save-copy", "block.export", "file.information", "macro.record",
-        "text.choose-table", "block.print", "file.save-state"], viewCommands);
+    await checkCatalog(["file.save-copy", "block.export", "macro.record",
+        "text.choose-table", "block.print", "file.save-state"], [...viewCommands, "file.information"]);
 
     await assertBrowserReserved();
     await assertInactiveSearch("Undo", "edit.undo", false);
@@ -1346,7 +1346,7 @@ try {
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(actionButton("edit.begin"))}).disabled`), false);
     await cdpKey("Enter", "Enter", 0, "\r");
     await poll("browser action begins editing", async () => (await text("#position")).includes("EDITMODE"));
-    await checkCatalog([...viewCommands, "block.export", "file.save", "file.save-copy"], ["edit.open-integer"]);
+    await checkCatalog([...viewCommands, "block.export", "file.save", "file.save-copy"], ["edit.open-integer", "file.information"]);
     assert.equal(await text("#viewport .row"), keyboardOriginalRow);
     await evaluate('document.querySelector("#terminal").focus()');
     await cdpKey("5", "Digit5", 0, "5");
@@ -5549,15 +5549,16 @@ try {
         await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")]
             .find((button) => button.textContent.includes(${JSON.stringify(label)})).click()`);
     };
-    for (const [label, title] of [["Calculator", "Calculator"], ["Go to an address", "Goto"]]) {
+    for (const [label, title] of [["Calculator", "Calculator"], ["Go to an address", "Goto"],
+        ["Information about this file", "File information"]]) {
         await openCommand(label);
         await poll(`the dialog of ${label}`, async () => (await text("#dialog-title")).includes(title));
         await key("Escape");
         await poll("the closed dialog", () => evaluate('document.querySelector("#popup").hidden'));
     }
     // The page does not have this one, and the menu says so.
-    await openCommand("Information about this file");
-    await waitStatus("The browser does not tell a page these details.");
+    await openCommand("recording");
+    await waitStatus("The browser plays macros that the native editor recorded.");
     assert.equal(await text("#dialog-title"), "Extensions · Command menu");
     await key("Escape");
     await key("Escape");
@@ -10914,7 +10915,7 @@ try {
             for (const [value, ctrl] of [["F8", true], [" ", false]]) {
                 await key(value, ctrl);
                 await poll("the window of the Decode row", async () => (await text("#dialog-title")) === "Row");
-                const parts = await text("#dialog-form .code-row");
+                const parts = await text("#dialog-form .labeled-rows");
                 assert.match(parts, /FF 15 06 00 00 00/);
                 assert.match(parts, /call q,\[.*\] --↓1 --↓2\*/);
                 await key("Escape");
@@ -11478,6 +11479,14 @@ try {
     await writeFile(elfLogicalFixture, elfLogical.bytes);
     await selectFile("#file", elfLogicalFixture);
     await mode("Hex");
+    await runMenuAction("File", "file.information");
+    await poll("the file information", async () => (await text("#dialog-title")) === "File information");
+    const fileInformation = await text("#dialog-form .labeled-rows");
+    assert.match(fileInformation, /File\s*compressed-elf64\.elf/);
+    assert.match(fileInformation, /Type\s*ELF 64-bit LSB/);
+    assert.match(fileInformation, /Format\s*ELF64/);
+    await key("Escape");
+    await poll("the closed file information", () => evaluate('document.querySelector("#popup").hidden'));
     await clickLabel("F8 Header");
     await poll("the compressed ELF inspection", async () =>
         (await text("#dialog-title")) === "Executable inspection" &&

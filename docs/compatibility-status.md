@@ -1410,8 +1410,7 @@ and the [command tests](../crates/hiewbie/tests/identify_cli.rs) cover the text 
 JSON output. An executable also gets the facts that the format readers know; the
 [stored answers](../crates/hiewbie/tests/identify/facts.txt) cover DOS, NE, LE, LX,
 NetWare, PE32, PE32+, TE, ELF and Mach-O files, two of them cut off. The editor,
-the Files window and the browser do not show the type yet
-([#994](https://github.com/stokaro/hiewbie/issues/994)).
+the Files window and the browser show the same rows ([FILE-01](ux-deviations.md#file-01)).
 
 [Archive members](commands.md#archives) are an addition too. The
 [archive tests](../crates/hiewbie/src/archive_tests.rs) compare each member with the file

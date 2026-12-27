@@ -1,25 +1,31 @@
+//! The File information window of the open file, and of a row in Files.
+
 use hiewbie::archive::{Modified, system_time};
 use hiewbie::file::FileSource;
 use hiewbie_core::ByteSource;
 use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
-use ratatui::layout::{Margin, Rect};
-use ratatui::text::Line;
-use ratatui::widgets::Paragraph;
+use ratatui::crossterm::event::KeyEvent;
+use ratatui::layout::Rect;
 
 use crate::terminal::key_hints::LicenseReturn;
-use crate::terminal::render::{PANEL, dialog_surface_layout};
-use crate::terminal::{Ui, escaped_native_name, escaped_text, is_control_char};
+use crate::terminal::symbol_info::SymbolInfo;
+use crate::terminal::{Ui, escaped_native_name, escaped_text};
+
+type Rows = Vec<(&'static str, String)>;
 
 pub(in crate::terminal) struct FileInformation {
     /// The dialog that opened this one, unless a command did.
-    pub(in crate::terminal) origin: Option<LicenseReturn>,
-    lines: Vec<Line<'static>>,
-    scroll: u16,
+    origin: Option<LicenseReturn>,
+    window: SymbolInfo,
 }
 
 impl FileInformation {
-    pub(in crate::terminal) fn new(ui: &Ui<FileSource>, origin: Option<LicenseReturn>) -> Self {
+    /// `summary` says what the file is, unless the user did not wait for it.
+    pub(in crate::terminal) fn new(
+        ui: &Ui<FileSource>,
+        origin: Option<LicenseReturn>,
+        summary: Option<Rows>,
+    ) -> Self {
         let document = ui.editor.document();
         let source = document.source();
         let access = match (ui.editor.is_read_only(), ui.editor.is_editing()) {
@@ -27,95 +33,75 @@ impl FileInformation {
             (false, true) => "Editing",
             (false, false) => "View",
         };
-        let mut lines = vec![
-            Line::raw(escaped_native_name(source.path().as_os_str())),
-            Line::raw(format!("Access        {access}")),
-            Line::raw(format!("Position      {:X}h", ui.editor.cursor().get())),
-        ];
-        if source.is_member() {
-            lines.push(Line::raw(format!("File size     {} bytes", source.len())));
-            let (label, modified) = match source.member_modified() {
-                Some(time @ Modified::Clock(_)) => ("Modified     ", system_time(time)),
-                Some(time @ Modified::Utc(_)) => ("Modified UTC ", system_time(time)),
-                None => ("Modified     ", None),
-            };
-            let modified =
-                modified.map_or_else(|| "Unavailable".into(), super::timestamp::utc_time);
-            lines.push(Line::raw(format!("{label} {modified}")));
-            lines.push(Line::raw("Archive member, saved only as a new file"));
-            return Self {
-                origin,
-                lines,
-                scroll: 0,
-            };
-        }
-        match source.display_metadata() {
-            Ok((file, entry)) => {
-                let size = file.len();
-                lines.push(Line::raw(format!("File size     {size} bytes")));
-                let attributes = super::attributes::cells(&entry).iter().collect::<String>();
-                lines.push(Line::raw(format!(
-                    "{:<14}{attributes}",
-                    super::attributes::HEADING
-                )));
-                let modified =
-                    super::timestamp::utc_modified(&file).unwrap_or_else(|| "Unavailable".into());
-                lines.push(Line::raw(format!("Modified UTC  {modified}")));
-            }
-            Err(error) => {
-                lines.push(Line::raw("File metadata unavailable"));
-                lines.push(Line::raw(escaped_text(&error.to_string())));
-            }
-        }
+        let mut rows = file_rows(source);
+        rows.extend([
+            ("Access", access.into()),
+            ("Position", format!("{:X}h", ui.editor.cursor().get())),
+        ]);
         if document.len() != source.len() {
-            lines.push(Line::raw(format!("Editor size   {} bytes", document.len())));
+            rows.push(("Editor size", format!("{} bytes", document.len())));
         }
+        rows.extend(summary.unwrap_or_default());
         Self {
             origin,
-            lines,
-            scroll: 0,
+            window: window(rows),
         }
     }
 
-    pub(in crate::terminal) fn close_or_scroll(&mut self, key: KeyEvent) -> bool {
-        if is_control_char(key, 'c') {
-            return true;
+    /// Movement keys scroll a long window. Another key returns to the dialog before it.
+    pub(in crate::terminal) fn key(
+        mut self: Box<Self>,
+        key: KeyEvent,
+    ) -> Option<crate::terminal::Dialog> {
+        if let Some(window) = self.window.key(key) {
+            self.window = window;
+            Some(crate::terminal::Dialog::FileInformation(self))
+        } else {
+            self.origin.and_then(LicenseReturn::restore)
         }
-        if !key.modifiers.is_empty() {
-            return false;
-        }
-        match key.code {
-            KeyCode::Enter | KeyCode::Esc => return true,
-            KeyCode::Up => self.scroll = self.scroll.saturating_sub(1),
-            KeyCode::Down => {
-                self.scroll = (self.scroll + 1).min(self.lines.len().saturating_sub(1) as u16)
-            }
-            _ => {}
-        }
-        false
     }
 
     pub(in crate::terminal) fn render(&self, frame: &mut Frame<'_>, area: Rect) -> Rect {
-        let surface = dialog_surface_layout(
-            frame,
-            area,
-            72,
-            self.lines.len() as u16 + 4,
-            " File information ",
-            PANEL,
-        );
-        let body = surface.content.inner(Margin::new(1, 0));
-        let scroll = self
-            .scroll
-            .min((self.lines.len() as u16).saturating_sub(body.height));
-        frame.render_widget(
-            Paragraph::new(self.lines.clone())
-                .scroll((scroll, 0))
-                .style(PANEL),
-            body,
-        );
-        surface.close
+        self.window.render_closable(frame, area)
     }
+}
+
+pub(super) fn window(rows: Rows) -> SymbolInfo {
+    SymbolInfo::new(" File information ", rows).with_page_hint()
+}
+
+/// What the file system or the archive says about a file.
+pub(super) fn file_rows(source: &FileSource) -> Rows {
+    let mut rows = vec![("File", escaped_native_name(source.path().as_os_str()))];
+    if source.is_member() {
+        rows.push(("File size", format!("{} bytes", source.len())));
+        let (label, modified) = match source.member_modified() {
+            Some(time @ Modified::Clock(_)) => ("Modified", system_time(time)),
+            Some(time @ Modified::Utc(_)) => ("Modified UTC", system_time(time)),
+            None => ("Modified", None),
+        };
+        let modified = modified.map_or_else(|| "Unavailable".into(), super::timestamp::utc_time);
+        rows.push((label, modified));
+        rows.push(("Archive", "Member, saved only as a new file".into()));
+        return rows;
+    }
+    match source.display_metadata() {
+        Ok((file, entry)) => {
+            rows.push(("File size", format!("{} bytes", file.len())));
+            let attributes = super::attributes::cells(&entry).iter().collect();
+            rows.push((super::attributes::HEADING, attributes));
+            let modified = super::timestamp::utc_modified(&file);
+            rows.push((
+                "Modified UTC",
+                modified.unwrap_or_else(|| "Unavailable".into()),
+            ));
+        }
+        Err(error) => rows.push((
+            "Metadata",
+            format!("Unavailable. {}", escaped_text(&error.to_string())),
+        )),
+    }
+    rows
 }
 
 #[cfg(test)]
@@ -126,7 +112,7 @@ mod tests {
     use hiewbie_core::{Command, FileOffset};
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
-    use ratatui::crossterm::event::KeyModifiers;
+    use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 
     use super::*;
     use crate::terminal::{Dialog, UiAction, ui_for_picked_file};
@@ -174,7 +160,7 @@ mod tests {
             ui.key(KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE)),
             UiAction::FileInformation
         );
-        ui.open_file_information();
+        ui.open_file_information(None);
         let output = screen(&mut ui);
         assert!(output.contains("File size     4 bytes"));
         assert!(output.contains("Access        Read-only"));
@@ -195,6 +181,52 @@ mod tests {
     }
 
     #[test]
+    fn file_information_reads_pending_bytes_without_writing_or_leaving_edit() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("draft.bin");
+        fs::write(&path, b"XPDF-1.4\n").unwrap();
+        let mut ui = ui_for_picked_file(FileSource::open(&path).unwrap(), false);
+        ui.editor
+            .dispatch(Command::SetMode(hiewbie_core::ViewMode::Hex))
+            .unwrap();
+        ui.editor.dispatch(Command::BeginEdit).unwrap();
+        ui.editor.dispatch(Command::WriteByte(b'%')).unwrap();
+        let cursor = ui.editor.cursor();
+        let rows = crate::terminal::file_summary::rows(
+            ui.editor.document_mut(),
+            &std::sync::atomic::AtomicBool::new(false),
+        );
+        ui.open_file_information(Some(rows));
+        for (width, height) in [(80, 25), (100, 35)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| ui.render(frame)).unwrap();
+            let shown: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(shown.contains("PDF document, version 1.4"));
+        }
+        ui.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+        assert!(ui.dialog.is_none());
+        assert_eq!(ui.editor.cursor(), cursor);
+        assert!(ui.editor.is_editing());
+        assert!(ui.editor.document().is_dirty());
+        let mut draft = [0; 9];
+        assert_eq!(
+            ui.editor
+                .document_mut()
+                .read_at(FileOffset::new(0), &mut draft)
+                .unwrap(),
+            9
+        );
+        assert_eq!(&draft, b"%PDF-1.4\n");
+        assert_eq!(fs::read(path).unwrap(), b"XPDF-1.4\n");
+    }
+
+    #[test]
     fn file_information_never_uses_metadata_from_a_replacement() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("metadata.bin");
@@ -203,9 +235,9 @@ mod tests {
         fs::rename(&path, directory.path().join("retained.bin")).unwrap();
         fs::write(&path, b"a different file").unwrap();
         open_license_fallback(&mut ui);
-        ui.open_file_information();
+        ui.open_file_information(None);
         let output = screen(&mut ui);
-        assert!(output.contains("File metadata unavailable"));
+        assert!(output.contains("Metadata  Unavailable. "));
         assert!(!output.contains("File size"));
         assert_eq!(ui.editor.document().source().len(), 5);
         assert_eq!(fs::read(&path).unwrap(), b"a different file");

@@ -1697,6 +1697,7 @@ const FILE_PICKER: &[Entry] = &[
     function("Alt-F2", "Drive", "Choose a filesystem root"),
     function("Alt-F3", "Device", "Select an explicit native device"),
     function("Alt-F4", "ReRead", "Reload the current directory"),
+    function("Alt-F5", "Info", "Say what the selected file is"),
     function("Alt-F6", "SizeKb", "Show sizes in bytes or in K, M and G"),
     function(
         "Alt-F7",

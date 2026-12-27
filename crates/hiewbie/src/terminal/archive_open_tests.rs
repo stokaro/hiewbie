@@ -2,6 +2,7 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{MouseButton, MouseEventKind};
 
+use super::super::background::render_state;
 use super::*;
 
 fn press(prompt: &mut Prompt, code: KeyCode) -> Answer {
@@ -191,11 +192,17 @@ fn a_wrong_password_comes_back_hidden_and_can_be_corrected() {
 
 #[test]
 fn the_progress_window_says_how_to_stop() {
-    let work = screen(80, 25, |frame| render_progress(frame, false)).join("\n");
+    let work = screen(80, 25, |frame| {
+        render_state(frame, "Reading the archive", false)
+    })
+    .join("\n");
     assert!(work.contains("Reading the archive"), "{work}");
     assert!(work.contains(" Esc "), "{work}");
     assert!(work.contains("[x]"), "{work}");
-    let stop = screen(80, 25, |frame| render_progress(frame, true)).join("\n");
+    let stop = screen(80, 25, |frame| {
+        render_state(frame, "Reading the archive", true)
+    })
+    .join("\n");
     assert!(stop.contains("Canceling"), "{stop}");
     assert!(!stop.contains(" Esc ") && !stop.contains("[x]"), "{stop}");
 }

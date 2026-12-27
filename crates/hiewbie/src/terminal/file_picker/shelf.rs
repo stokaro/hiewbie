@@ -6,6 +6,7 @@ use std::iter::Peekable;
 use std::path::PathBuf;
 
 use hiewbie::archive::{Modified, Row, RowKind, system_time};
+use hiewbie_core::Document;
 use ratatui::Terminal;
 
 use super::*;
@@ -141,8 +142,8 @@ impl FilePicker {
         Action::Continue
     }
 
-    /// Alt+F7 and Alt+F8 on the selected row.
-    pub(super) fn open_selected_as(&mut self, purpose: Purpose) -> Action {
+    /// The file of the selected row, for a key of the Alt layer.
+    pub(super) fn selected_file(&mut self, purpose: Purpose) -> Option<Box<Opening>> {
         let Some(entry) = self
             .order
             .get(self.selected)
@@ -150,16 +151,53 @@ impl FilePicker {
             .filter(|entry| entry.kind == EntryKind::File)
         else {
             self.error = Some("Select a file".into());
-            return Action::Continue;
+            return None;
         };
-        let opening = match &self.shelf {
+        Some(Box::new(match &self.shelf {
             Some(shelf) => shelf.open(&entry.name.to_string_lossy(), purpose),
             None => Opening::file(self.directory.join(&entry.name), purpose),
+        }))
+    }
+
+    /// Show what a file is in a window over the list.
+    pub(super) fn describe(
+        &mut self,
+        terminal: &mut Terminal<EditorBackend<impl Write>>,
+        guard: &mut TerminalGuard,
+        mut editor: Option<&mut Ui<FileSource>>,
+        mut opening: Opening,
+    ) -> io::Result<()> {
+        let mut background = |frame: &mut Frame<'_>| self.render_over(frame, editor.as_deref_mut());
+        let source = match archive_open::follow(terminal, guard, &mut opening, &mut background)? {
+            Followed::Opened(Opened::Member(source)) => *source,
+            Followed::Opened(Opened::File(path)) => match FileSource::open(&path) {
+                Ok(source) => source,
+                Err(error) => {
+                    self.report_error(&path, &error);
+                    return Ok(());
+                }
+            },
+            Followed::Opened(_) | Followed::Canceled => return Ok(()),
+            Followed::Failed(message) => {
+                self.error = Some(message);
+                return Ok(());
+            }
         };
-        Action::Follow {
-            opening: Box::new(opening),
-            selection: None,
+        let mut rows = information::file_rows(&source);
+        let mut document = Document::new(source);
+        let summary = background::run(
+            terminal,
+            guard,
+            file_summary::READING,
+            &mut background,
+            |canceled| file_summary::rows(&mut document, canceled),
+        )?;
+        // Esc during the work goes back to the list.
+        if let Some(summary) = summary {
+            rows.extend(summary);
+            self.information = Some(information::window(rows));
         }
+        Ok(())
     }
 
     /// Follow a path over the list. `None` keeps the list open, in another

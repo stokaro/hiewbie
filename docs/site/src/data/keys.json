@@ -3323,6 +3323,12 @@
     },
     {
      "keys": [
+      "Alt+F5"
+     ],
+     "label": "Info"
+    },
+    {
+     "keys": [
       "Alt+F6"
      ],
      "label": "SizeKb"
@@ -3439,6 +3445,12 @@
       "Alt+F4"
      ],
      "label": "ReRead"
+    },
+    {
+     "keys": [
+      "Alt+F5"
+     ],
+     "label": "Info"
     },
     {
      "keys": [
