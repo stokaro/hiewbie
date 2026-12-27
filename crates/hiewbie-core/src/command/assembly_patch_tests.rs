@@ -1,12 +1,14 @@
 use std::collections::BTreeSet;
 
-use crate::formats::{Endian, VirtualAddress};
+use sha2::{Digest, Sha256};
+
+use crate::formats::{Endian, FileRange, VirtualAddress};
 use crate::instructions::{
     DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile, decode_in_profile, decode_one,
 };
 use crate::{
-    AssemblyPadding, AssemblySpan, Command, CommandScript, Document, Editor, Error, FileOffset,
-    MemorySource, ViewMode,
+    AssemblyPadding, AssemblyReplay, AssemblySpan, ByteSource, Command, CommandScript, Document,
+    Editor, Error, FileOffset, MemorySource, ViewMode,
 };
 
 use crate::aarch64_images;
@@ -1479,14 +1481,149 @@ fn a_longer_instruction_overwrites_the_bytes_that_follow() {
     // The file keeps its size, and one Undo restores every byte.
     assert_eq!(logical(&mut editor), [0xe9, 0x0b, 0, 0, 0, 0x44]);
     assert_eq!(editor.cursor(), FileOffset::new(5));
-    let error = preview(&mut editor, "jmp 10").unwrap_err().to_string();
-    assert!(
-        error.contains("The instruction needs 5 bytes. The file ends after 1."),
-        "{error}"
-    );
     editor.dispatch(Command::Undo).unwrap();
     assert_eq!(logical(&mut editor), original);
     assert!(!editor.document().is_dirty());
+}
+
+/// HIEW 8.63 writes all bytes of an instruction that is longer than the rest of
+/// the file, and the file grows (H20-04).
+#[test]
+fn an_instruction_at_the_end_of_the_file_adds_its_bytes() {
+    let original = [0x90, 0x90, 0x74, 0x05];
+    let preview = |editor: &mut Editor<_>, source: &str, candidate, span| {
+        editor.preview_assembly_patch(source, candidate, span, AssemblyPadding::Preserve)
+    };
+    let mut editor = raw(&original, DecodeMode::X86_16, false);
+    editor.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let forms = editor.assemble_patch_candidates("jz 9").unwrap();
+    let near = forms.iter().position(|form| form.len() == 4).unwrap();
+    let patch = preview(&mut editor, "jz 9", near, AssemblySpan::CurrentInstruction).unwrap();
+    assert_eq!((patch.original(), patch.following()), (&original[2..], 0));
+    assert_eq!((patch.added(), patch.result()), (2, forms[near].clone()));
+    assert_eq!(logical(&mut editor), original);
+    editor.apply_assembly_patch(&patch).unwrap();
+    let grown = [&original[..2], &forms[near]].concat();
+    assert_eq!(logical(&mut editor), grown);
+
+    // One step takes the change and the added bytes back, and brings them again.
+    editor.dispatch(Command::Undo).unwrap();
+    assert_eq!(logical(&mut editor), original);
+    assert!(!editor.document().is_dirty());
+    editor.dispatch(Command::Redo).unwrap();
+    assert_eq!(logical(&mut editor), grown);
+    editor.dispatch(Command::DiscardEdit).unwrap();
+    assert_eq!(logical(&mut editor), original);
+
+    // Only the bytes that exist count as overwritten.
+    editor.dispatch(Command::Goto(FileOffset::new(1))).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let call = preview(&mut editor, "call 200", 0, AssemblySpan::CurrentInstruction).unwrap();
+    assert_eq!((call.replacement().len(), call.following()), (3, 2));
+    assert_eq!(call.added(), 0);
+    editor.dispatch(Command::Goto(FileOffset::new(2))).unwrap();
+    let call = preview(&mut editor, "call 200", 0, AssemblySpan::CurrentInstruction).unwrap();
+    assert_eq!((call.following(), call.added()), (0, 1));
+
+    // A selected span has only bytes of the file.
+    let error = preview(&mut editor, "nop", 0, AssemblySpan::Explicit(4)).unwrap_err();
+    assert!(
+        error.to_string().contains("The file ends after 2."),
+        "{error}"
+    );
+}
+
+/// A device and another source of a fixed length take no more bytes.
+#[test]
+fn a_source_of_a_fixed_length_refuses_a_longer_last_instruction() {
+    struct Fixed(MemorySource);
+
+    impl ByteSource for Fixed {
+        fn len(&self) -> u64 {
+            self.0.len()
+        }
+
+        fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> std::io::Result<usize> {
+            self.0.read_at(offset, out)
+        }
+
+        fn supports_structural_edits(&self) -> bool {
+            false
+        }
+    }
+
+    let source = Fixed(MemorySource::new(vec![0x90, 0x90]));
+    let mut editor = Editor::new(Document::new(source), false);
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+        .unwrap();
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let error = editor
+        .preview_assembly_patch(
+            "jmp 10",
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("The instruction needs 5 bytes. The file ends after 2."),
+        "{error}"
+    );
+    assert!(!editor.document().is_dirty());
+}
+
+/// A recording takes the growth too, and only at the end of a file.
+#[test]
+fn a_recorded_instruction_adds_its_bytes_again() {
+    let stored = [0x90, 0x90];
+    let encoding = [0xe9, 0x0b, 0, 0, 0];
+    let replay = AssemblyReplay::new(
+        FileRange {
+            offset: FileOffset::new(0),
+            len: 2,
+        },
+        VirtualAddress::new(0x1000),
+        DecodeMode::X86_32,
+        &encoding,
+        AssemblyPadding::Preserve,
+        Sha256::digest(stored).into(),
+    )
+    .unwrap();
+    for (bytes, result) in [(&stored[..], Ok(())), (&[0x90; 8], Err(()))] {
+        let mut editor = raw(bytes, DecodeMode::X86_32, false);
+        editor.dispatch(Command::BeginEdit).unwrap();
+        let played = editor.dispatch(Command::ReplayAssembly(replay));
+        assert_eq!(played.is_ok(), result.is_ok(), "{played:?}");
+        if result.is_ok() {
+            assert_eq!(logical(&mut editor), encoding);
+        } else {
+            let error = played.unwrap_err().to_string();
+            assert!(error.contains("requires its end there"), "{error}");
+            assert_eq!(logical(&mut editor), bytes);
+        }
+    }
+
+    // The recorder writes the same step for a change at the end.
+    let mut editor = raw(&stored, DecodeMode::X86_32, false);
+    editor.begin_recording().unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    let patch = editor
+        .preview_assembly_patch(
+            "jmp 10",
+            0,
+            AssemblySpan::CurrentInstruction,
+            AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    editor.apply_assembly_patch(&patch).unwrap();
+    assert_eq!(logical(&mut editor), encoding);
+    editor.finish_recording().unwrap();
 }
 
 /// Alt+F2 replaces a longer instruction that also reads as `nop`.

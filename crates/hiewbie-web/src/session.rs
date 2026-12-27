@@ -5500,13 +5500,10 @@ impl<S: ByteSource> Session<S> {
             span.map_or(AssemblySpan::CurrentInstruction, AssemblySpan::Explicit),
             padding,
         )?;
-        let before = patch.original();
-        let mut after = before.to_vec();
-        after[..patch.replacement().len()].copy_from_slice(patch.replacement());
         view.comparison = Some(format!(
             "Before\n{}\nAfter\n{}",
-            hex_bytes(before),
-            hex_bytes(&after)
+            hex_bytes(patch.original()),
+            hex_bytes(&patch.result())
         ));
         view.following = patch.following();
         Ok(patch)

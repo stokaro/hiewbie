@@ -757,16 +757,18 @@ fn assembler_asks_before_a_longer_instruction_overwrites_the_next_bytes() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(5));
     assert!(ui.has_input_caret());
 
-    // The last instruction cannot be longer than the file.
+    // The last instruction asks about the bytes of the file, and adds the rest.
     source(&mut ui, "jmp 10");
     key(&mut ui, KeyCode::Enter);
-    let error = screen(&mut ui, 80, 25);
-    assert!(
-        error.contains("The instruction needs 5 bytes. The file ends after 3."),
-        "{error}"
-    );
-    key(&mut ui, KeyCode::Esc);
-    key(&mut ui, KeyCode::Esc);
+    assert!(screen(&mut ui, 80, 25).contains("Overwrite the next 2 bytes ?"));
+    assert_eq!(bytes(&mut ui), changed);
+    key(&mut ui, KeyCode::Char('y'));
+    let grown = screen(&mut ui, 80, 25);
+    assert!(grown.contains("The file grows by 2 bytes"), "{grown}");
+    assert_eq!(bytes(&mut ui), [0xe9, 0x0b, 0, 0, 0, 0xe9, 0x06, 0, 0, 0]);
+    assert!(ui.dialog.is_none());
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), changed);
     control(&mut ui, KeyCode::Char('z'));
     assert_eq!(bytes(&mut ui), original);
 
@@ -825,10 +827,7 @@ fn assembler_widens_its_error_window_for_a_long_message() {
     key(&mut ui, KeyCode::F(2));
     for (text, message) in [
         ("frob", "           Illegal instruction            "),
-        (
-            "mov d,[eax][ecx]*8[10203040],1",
-            "The instruction needs 11 bytes. The file ends after 8.",
-        ),
+        ("jmp 1`2", "Expected hexadecimal high and low address words"),
     ] {
         source(&mut ui, text);
         key(&mut ui, KeyCode::Enter);

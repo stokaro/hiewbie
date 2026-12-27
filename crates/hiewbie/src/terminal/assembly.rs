@@ -387,9 +387,15 @@ impl<S: ByteSource> Ui<S> {
         if let Some(patch) = commit {
             match patch.and_then(|patch| {
                 self.editor.apply_assembly_patch(&patch)?;
-                Ok(patch.range().offset.get() + patch.replacement().len() as u64)
+                let next = patch.range().offset.get() + patch.replacement().len() as u64;
+                Ok((next, patch.added()))
             }) {
-                Ok(next_offset) => {
+                Ok((next_offset, added)) => {
+                    match added {
+                        0 => {}
+                        1 => self.notice("The file grows by 1 byte"),
+                        added => self.notice(format!("The file grows by {added} bytes")),
+                    }
                     self.assembly_history.remember(input.source.text());
                     self.clear_hex_entry();
                     if next_offset < self.editor.document().len()
@@ -559,13 +565,10 @@ fn render_review(frame: &mut Frame<'_>, area: Rect, input: &AssemblyInput, revie
                 "Before  {}",
                 hex(patch.original().iter().skip(first).take(count), " ")
             ));
-            let after = patch
-                .replacement()
-                .iter()
-                .chain(&patch.original()[patch.replacement().len()..]);
+            let after = patch.result();
             lines.push(format!(
                 "After   {}",
-                hex(after.skip(first).take(count), " ")
+                hex(after.iter().skip(first).take(count), " ")
             ));
         }
         Err(error) => {

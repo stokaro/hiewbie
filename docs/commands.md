@@ -1062,13 +1062,16 @@ the editor advances by the bytes written and seeds the next instruction when
 one is available. Esc closes the active panel. Returning from the assembly
 input selects the selected byte's high digit.
 
-An encoding longer than the current instruction overwrites the bytes after it.
-The length of the file never changes. hiewbie first asks `Overwrite the next 4
+An encoding longer than the current instruction overwrites the bytes after it, and
+no byte moves. hiewbie first asks `Overwrite the next 4
 bytes ?`. Y writes the instruction. N and Esc return to the input. HIEW 8.63
 overwrites without a question. The profile field
 [`confirm_longer_instruction`](settings.md#native-configuration-version-1) turns the question off
-([H20-03](ux-deviations.md#h20-03)). An instruction that ends after the last
-byte of the file is refused ([H20-04](ux-deviations.md#h20-04)).
+([H20-03](ux-deviations.md#h20-03)). An instruction that is longer than the rest of the
+file adds the missing bytes, as in HIEW 8.63, and the row above the footer says
+`The file grows by 2 bytes`. The question counts only bytes of the file, and one Undo
+takes the instruction and the added bytes back. A device and a selected span take no
+added bytes ([H20-04](ux-deviations.md#h20-04)).
 
 <a id="numbers-in-the-assembler"></a>
 A number in the input means what the same number means in the rows. Edit shows

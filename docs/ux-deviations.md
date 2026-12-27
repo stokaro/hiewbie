@@ -123,15 +123,17 @@ question off. It is off in the `hiew-8.63` profile. The regression is
 
 ### H20-04
 
-**Declined by the owner on 2026-12-27** for [#1307](https://github.com/stokaro/hiewbie/issues/1307). A
-16-byte raw file ends with the two-byte `7405`. In Decode edit, choose the
-four-byte encoding of the same `jz` and press F9. HIEW 8.63 writes all four
-bytes, and the file has 18 bytes after that. Hiewbie refuses the instruction
-with `The instruction needs 4 bytes. The file ends after 2.` and keeps the
-length of the file. Everywhere else both editors only overwrite.
-
-The owner chose the behavior of HIEW 8.63. [#1629](https://github.com/stokaro/hiewbie/issues/1629) lets the file grow by the missing
-bytes.
+**Declined by the owner on 2026-12-27** for [#1307](https://github.com/stokaro/hiewbie/issues/1307).
+Hiewbie now follows HIEW 8.63. A 16-byte raw file ends with the two-byte `7405`. In Decode
+edit, choose the four-byte encoding of the same `jz` and press F9. Both editors write all
+four bytes, and the file has 18 bytes after that. The proposal refused the instruction with
+`The instruction needs 4 bytes. The file ends after 2.` Hiewbie still says this for a device,
+which cannot grow. It also names the number of the added bytes before F9, which HIEW does
+not. Everywhere else both editors only overwrite. The regressions for
+[#1629](https://github.com/stokaro/hiewbie/issues/1629) are
+[`an_instruction_at_the_end_of_the_file_adds_its_bytes`](../crates/hiewbie-core/src/command/assembly_patch_tests.rs)
+and
+[`assembler_asks_before_a_longer_instruction_overwrites_the_next_bytes`](../crates/hiewbie/src/terminal/assembly_tests.rs).
 
 ### H20-05
 

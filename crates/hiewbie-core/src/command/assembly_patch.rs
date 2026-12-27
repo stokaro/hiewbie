@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use super::{ByteSource, Command, Editor, Error, FileOffset, FileRange, ViewMode, VirtualAddress};
 use crate::analysis::{DecodeContext, Interpretation, LoaderOperand, analysis_error};
 use crate::assembly::{self, AssemblyError};
-use crate::document::MAX_EDIT_BYTES;
+use crate::document::{LiteralReplacement, MAX_EDIT_BYTES};
 use crate::instructions::{
     AssemblyReply, DecodeMode, DecodeStatus, DecodedInstruction, MAX_INSTRUCTION_BYTES, X86Source,
     x86_assembly_source,
@@ -53,7 +53,7 @@ impl AssemblyReplay {
         let span = u32::try_from(range.len).ok()?;
         if encoding.is_empty()
             || encoding.len() > MAX_INSTRUCTION_BYTES
-            || range.len < encoding.len() as u64
+            || range.len == 0
             || range.len > MAX_EDIT_BYTES as u64
             || range.end().is_err()
             || address.get().checked_add(range.len - 1).is_none()
@@ -135,6 +135,20 @@ impl AssemblyPatch {
     #[must_use]
     pub fn original(&self) -> &[u8] {
         &self.original
+    }
+
+    /// How many bytes the file grows by, because the instruction is longer than
+    /// the rest of the file.
+    #[must_use]
+    pub fn added(&self) -> usize {
+        self.replacement.len().saturating_sub(self.original.len())
+    }
+
+    /// The bytes from the start of the reviewed span after the change.
+    #[must_use]
+    pub fn result(&self) -> Vec<u8> {
+        let kept = self.original.get(self.replacement.len()..);
+        [&self.replacement, kept.unwrap_or_default()].concat()
     }
 
     /// How many bytes behind the current instruction the encoding overwrites.
@@ -328,13 +342,20 @@ impl<S: ByteSource> Editor<S> {
         };
         let address = instruction.address;
         let available = self.document.len() - self.cursor.get();
-        if range.len > available {
+        // HIEW 8.63 adds the bytes of an instruction that is longer than the
+        // rest of the file. A selected span has no such bytes.
+        let grows = bytes.len() as u64 > available;
+        if range.len > available && !(grows && self.document.source().supports_structural_edits()) {
             return Err(analysis_error(format!(
                 "The instruction needs {span} bytes. The file ends after {available}.",
             )));
         }
+        let range = FileRange {
+            len: range.len.min(available),
+            ..range
+        };
         let original = self.read_assembly_span(range, address)?;
-        let following = bytes.len().saturating_sub(current_len);
+        let following = bytes.len().min(original.len()).saturating_sub(current_len);
         let encoding_len = u8::try_from(bytes.len())
             .map_err(|_| analysis_error("Assembly candidate exceeds the instruction byte limit"))?;
         let replacement = self.assembly_replacement(bytes, mode, span, padding)?;
@@ -387,7 +408,7 @@ impl<S: ByteSource> Editor<S> {
             None
         };
         let listing = self.edited_listing();
-        self.overwrite_assembly_patch(patch.range, &patch.replacement)?;
+        self.write_assembly_patch(patch.range, &patch.replacement)?;
         self.keep_edited_listing(listing);
         if let Some(command) = recorded {
             self.record_completed(command);
@@ -409,6 +430,12 @@ impl<S: ByteSource> Editor<S> {
             ));
         }
         let range = patch.range();
+        let grows = patch.encoding().len() as u64 > range.len;
+        if grows && range.end().map_err(analysis_error)?.get() != self.document.len() {
+            return Err(analysis_error(
+                "Recorded assembly adds bytes to the file and requires its end there",
+            ));
+        }
         let current = self.read_assembly_span(range, patch.address)?;
         let actual: [u8; 32] = Sha256::digest(&current).into();
         if actual != patch.expected {
@@ -417,10 +444,10 @@ impl<S: ByteSource> Editor<S> {
         let replacement = self.assembly_replacement(
             patch.encoding().to_vec(),
             mode,
-            current.len(),
+            current.len().max(patch.encoding().len()),
             patch.padding,
         )?;
-        self.overwrite_assembly_patch(range, &replacement)
+        self.write_assembly_patch(range, &replacement)
     }
 
     /// Fill the rest of the span with the instruction that does nothing.
@@ -492,12 +519,29 @@ impl<S: ByteSource> Editor<S> {
         Ok(original)
     }
 
-    fn overwrite_assembly_patch(
-        &mut self,
-        range: FileRange,
-        replacement: &[u8],
-    ) -> Result<(), Error> {
-        self.document.overwrite(range.offset, replacement)?;
+    /// Overwrite the span. The bytes that are longer than it go behind the end of
+    /// the file, in the same step of Undo.
+    fn write_assembly_patch(&mut self, range: FileRange, replacement: &[u8]) -> Result<(), Error> {
+        let end = range.end().map_err(analysis_error)?;
+        match replacement.split_at_checked(range.len as usize) {
+            Some((written, added)) if !added.is_empty() => {
+                self.require_resize()?;
+                self.document.replace_many_literal(&[
+                    LiteralReplacement {
+                        offset: range.offset,
+                        removed: range.len,
+                        bytes: written.to_vec(),
+                    },
+                    LiteralReplacement {
+                        offset: end,
+                        removed: 0,
+                        bytes: added.to_vec(),
+                    },
+                ])?;
+                self.structure_changed();
+            }
+            _ => self.document.overwrite(range.offset, replacement)?,
+        }
         self.cursor = self.clamp(range.offset.get() + replacement.len() as u64);
         Ok(())
     }

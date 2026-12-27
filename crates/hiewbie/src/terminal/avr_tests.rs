@@ -527,7 +527,7 @@ fn a_refused_instruction_and_a_cancel_change_nothing() {
 }
 
 #[test]
-fn a_file_that_ends_inside_the_instruction_refuses_it() {
+fn a_file_that_ends_inside_the_instruction_grows() {
     let original = avr_images::truncated();
     let mut app = ui(&original);
     choose_avr(&mut app);
@@ -541,13 +541,11 @@ fn a_file_that_ends_inside_the_instruction_refuses_it() {
     assert!(!field.contains("jmp"), "{field}");
     source(&mut app, "jmp 0x0");
     key(&mut app, KeyCode::Enter);
-    let error = screen(&mut app, 80, 25);
-    assert!(error.contains("The file ends after 2"), "{error}");
+    let grown = screen(&mut app, 80, 25);
+    assert!(grown.contains("The file grows by 2 bytes"), "{grown}");
+    assert_eq!(bytes(&mut app), [0x0c, 0x94, 0, 0]);
+    control(&mut app, KeyCode::Char('z'));
     assert_unchanged_bytes(&mut app, &original);
-    key(&mut app, KeyCode::Esc);
-    source(&mut app, "nop");
-    key(&mut app, KeyCode::Enter);
-    assert_eq!(bytes(&mut app), [0, 0]);
 }
 
 #[test]

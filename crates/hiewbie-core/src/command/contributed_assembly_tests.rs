@@ -593,20 +593,17 @@ fn a_longer_encoding_overwrites_the_next_instruction_in_one_undo_step() {
 }
 
 #[test]
-fn an_encoding_past_the_end_of_the_file_is_refused() {
+fn an_encoding_past_the_end_of_the_file_adds_its_bytes() {
     let original = [0, 0];
     let (mut editor, _) = editing(&original);
-    let error = preview(
+    let patch = preview(
         &mut editor,
         "jmp 0x0",
         AssemblySpan::CurrentInstruction,
         AssemblyPadding::Preserve,
     )
-    .unwrap_err();
-    assert!(
-        error.to_string().contains("The file ends after 2."),
-        "{error}"
-    );
+    .unwrap();
+    assert_eq!((patch.added(), patch.following()), (2, 0));
     untouched(&mut editor, &original);
     assert!(
         preview(

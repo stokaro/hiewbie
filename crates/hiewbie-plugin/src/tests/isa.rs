@@ -4921,18 +4921,15 @@ fn a_refused_avr_instruction_leaves_the_bytes_and_the_history() {
     editor.dispatch(Command::BeginEdit).unwrap();
     let (_, instruction) = editor.assembly_site().unwrap();
     assert_eq!(instruction.status, DecodeStatus::Truncated);
-    let error = editor
+    let patch = editor
         .preview_assembly_patch(
             "jmp 0x0",
             0,
             AssemblySpan::CurrentInstruction,
             AssemblyPadding::Preserve,
         )
-        .unwrap_err();
-    assert!(
-        error.to_string().contains("The file ends after 2"),
-        "{error}"
-    );
+        .unwrap();
+    assert_eq!(patch.added(), 2);
     assert_eq!(logical(&mut editor), original);
     assert_eq!(editor.document().generation(), 0);
 }
