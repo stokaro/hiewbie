@@ -202,7 +202,7 @@ pub(super) fn list_keys(state: &RowState) -> Vec<Binding<ExtensionAction>> {
     vec![
         Binding::help_key(ExtensionAction::Help),
         Binding::new(2, "Path", ExtensionAction::Load)
-            .documented("Load a .hxe extension or add a native library from a path"),
+            .documented("Load an .hxe file or add a native library"),
         Binding::new(3, "Follow", ExtensionAction::Follow).documented(
             "Run the selected extension again as the cursor moves and mark its findings; F3 again stops it",
         ),

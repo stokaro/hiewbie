@@ -67,7 +67,7 @@ use super::{
 #[derive(Clone, Copy)]
 pub(super) enum ExtensionAction {
     Help,
-    /// F2: a binary .hxe from a path.
+    /// F2: load an HXE file or register a native library path.
     Load,
     Rescan,
     Unload,

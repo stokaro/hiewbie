@@ -17252,7 +17252,13 @@ fn extension_catalog_loads_explicit_manifest_and_preserves_edit_and_dialog_conte
     }
     let _ = screen(&mut ui, 2, 3);
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("Load a binary .hxe extension"));
+    let help = screen(&mut ui, 80, 25);
+    assert!(
+        help.lines().any(|row| row.contains("F2")
+            && row.contains("Path")
+            && row.contains("Load an .hxe file or add a native library")),
+        "F2 Help must show both path choices at 80 columns:\n{help}"
+    );
     key(&mut ui, KeyCode::Char(' '));
     assert!(ui.has_input_caret());
     let path = manifest.to_str().unwrap();
