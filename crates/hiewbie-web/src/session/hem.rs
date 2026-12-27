@@ -230,6 +230,14 @@ fn encoded(reply: Reply) -> Vec<u8> {
 }
 
 impl<S: ByteSource> Session<S> {
+    pub(crate) fn reopen(&mut self, source: S) {
+        let hem_ticket = self.hem_ticket;
+        *self = Self::new(source);
+        // A delayed answer or review action from this worker's prior file
+        // must never name the next HEM run in the replacement document.
+        self.hem_ticket = hem_ticket;
+    }
+
     pub(crate) fn begin_hem(&mut self, path: String) -> (u32, Invocation) {
         // HEM registration receives the detected format, just as the native
         // editor does. Browser analysis is otherwise prepared on demand.
@@ -846,6 +854,26 @@ mod tests {
         assert_eq!(
             ToHelper::decode(&encoded).unwrap(),
             ToHelper::Reply(Reply::Status(0x0D))
+        );
+        session.reopen(MemorySource::new(b"abcdefghij".to_vec()));
+        let (replacement, _) = session.begin_hem("replacement.bin".into());
+        assert_ne!(replacement, ticket);
+        assert!(matches!(
+            session.hem_message(&ask).unwrap(),
+            HemMessage::Waiting
+        ));
+        assert!(
+            session
+                .answer_hem(ticket, 0x0D, 0, String::new(), Vec::new(), false)
+                .is_err()
+        );
+        assert!(session.apply_hem(ticket).is_err());
+        assert!(session.discard_hem(ticket).is_err());
+        assert!(session.hem_frame().unwrap().request.is_some());
+        assert!(!session.dirty());
+        assert_eq!(
+            read_document(&mut session.editor, 0, 10).unwrap(),
+            b"abcdefghij"
         );
     }
 

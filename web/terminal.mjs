@@ -4436,10 +4436,15 @@ function showExtensions() {
         button("Esc", closePanel)]);
 }
 
-function sendHemAnswer(data, answer) {
-    worker.postMessage({ kind: "hem_answer", ticket: data.ticket, ...answer });
+function sendHemAction(kind, data, answer = {}) {
+    if (hemPanel?.data !== data || hemPanel.session !== activeSession) return;
+    hemPanel.session.worker.postMessage({ kind, ticket: data.ticket, ...answer });
     hemPanel = null;
     closePanel();
+}
+
+function sendHemAnswer(data, answer) {
+    sendHemAction("hem_answer", data, answer);
 }
 
 function parseHemHex(value, capacity) {
@@ -4568,26 +4573,14 @@ function renderHem(data) {
         controls.push(summary);
         if (data.proposal) {
             controls.push(
-                button("Apply", () => {
-                    worker.postMessage({ kind: "hem_apply", ticket: data.ticket });
-                    hemPanel = null;
-                    closePanel();
-                }),
-                button("Discard", () => {
-                    worker.postMessage({ kind: "hem_discard", ticket: data.ticket });
-                    hemPanel = null;
-                    closePanel();
-                }),
+                button("Apply", () => sendHemAction("hem_apply", data)),
+                button("Discard", () => sendHemAction("hem_discard", data)),
             );
         }
-        controls.push(button("Close", () => {
-            worker.postMessage({ kind: "hem_close", ticket: data.ticket });
-            hemPanel = null;
-            closePanel();
-        }));
+        controls.push(button("Close", () => sendHemAction("hem_close", data)));
         openPanel(data.module || "Original HEM", controls);
     }
-    hemPanel = { identity, data, request };
+    hemPanel = { identity, data, request, session: activeSession };
 }
 
 function runExtension(extension, index, values = [], commandId = null) {

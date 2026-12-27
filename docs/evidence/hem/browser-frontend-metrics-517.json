@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "package": {
+    "bytes": 6499023,
+    "sha256": "59a4421bcdacbe64154b1dab023e0274d846a594fbd9a65de75d5ace69117af5"
+  },
+  "wasm": {
+    "bytes": 2495100,
+    "sha256": "6b0331b1c67e0d125cfd1b1b34a47391310d439100a06e33ac71e354e749ceaf"
+  },
+  "build": {
+    "branch": "qualify/portable-hem-frontends-517",
+    "channel": "release-candidate",
+    "commit": "98f1c6d9640a4f09634508660bf71d89490c9c64",
+    "legacy_hem": true,
+    "production_branch": "main",
+    "rust_toolchain": "1.101.0",
+    "source_url": "https://github.com/stokaro/hiewbie/commit/98f1c6d9640a4f09634508660bf71d89490c9c64"
+  },
+  "browser": "Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)",
+  "scenario": "PeEntryPointHere at file offset 0x500, Esc at the prompt, then Close",
+  "method": {
+    "instrumentation": "The test server instruments the packaged worker script. Wasm bytes are unmodified.",
+    "latency": "Cold starts the first successful worker. Warm measures F11 through visible prompt on the same page, with a new worker for each run. Cancel measures Esc through unloading.",
+    "memory": "Wasm linear bytes at readiness and unload. Linux RSS sums the browser process tree at the prompt.",
+    "copied_bytes": "Payload bytes copied in the HEM worker: the input module, name and document grant, request copies, replies and outgoing frames."
+  },
+  "timing": {
+    "cold_worker_ready_ms": 12.86,
+    "warm_worker_ready": {
+      "samples": 20,
+      "p50_ms": 13.775,
+      "p95_ms": 21.615
+    },
+    "warm_visible_prompt": {
+      "samples": 20,
+      "p50_ms": 379.03,
+      "p95_ms": 1227.148
+    },
+    "cancellation": {
+      "samples": 21,
+      "p50_ms": 27.363,
+      "p95_ms": 61.273
+    }
+  },
+  "peak_linear_memory_bytes": 711131136,
+  "peak_process_tree_rss_bytes": 1674137600,
+  "exchange_calls": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "notification_calls": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "copied_bytes": [
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369,
+    16369
+  ]
+}
