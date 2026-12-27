@@ -830,6 +830,11 @@ impl<S: ByteSource> Editor<S> {
         &mut self.document
     }
 
+    /// Give up the views, and keep the document with its pending changes.
+    pub fn into_document(self) -> Document<S> {
+        self.document
+    }
+
     /// Apply one reviewed replacement plan through the active edit transaction.
     /// The plan becomes one undoable command; a rejected plan changes neither
     /// the document nor the frontend-owned transaction state.

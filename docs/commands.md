@@ -541,6 +541,64 @@ bytes, and 256 combined background steps. It reports an error if a limit
 is exceeded. The browser Commands panel accepts named requests for its supported editor
 operations and uses local controls for picker and download effects.
 
+### One operation on several files
+
+`hiewbie --batch FILE...` runs one operation on each file. It first plans all files
+and prints what would change. `--output-dir DIR` or `--in-place` also writes the result:
+
+```console
+$ hiewbie --batch --find '74 ?? 48' --replace 'EB ?? 90' a.dll b.dll c.dll
+a.dll: 2 changes
+  00000401  74 -> EB
+  00000403  48 -> 90
+b.dll: no match
+c.dll: no match
+3 files: 1 to change, 2 without a match. Nothing was written. Use --output-dir DIR or --in-place to write
+```
+
+`--batch` must be the first option. Quote the patterns, because a shell gives `?` a meaning of
+its own. The shell also expands a mask such as `*.dll`; the Windows shells do not.
+
+| Option | Effect |
+| --- | --- |
+| `--find HEX --replace HEX` | Replace every match. `?` in the pattern matches any digit. `??` in the replacement keeps the byte, and both then need the same length. Otherwise the lengths can differ, and `""` deletes the match. Matches do not overlap |
+| `--matches N` | Refuse a file that does not have exactly N matches |
+| `--script SCRIPT` | Run the commands of a [replay](#command-catalog-and-replay) instead. A jump past the end of a file is an error here. A recording keeps its checks, so it only runs on files with the length and the bytes of the recorded one |
+| `--output-dir DIR` | Write each changed file under its own name into DIR, which must exist. Files without a change are not copied. An existing file is never replaced |
+| `--in-place` | Save each changed file like F9. Symbolic links, read-only files and files in use are refused |
+| `--keep-going` | Write the other files when one of them fails |
+| `--json` | Print the report below |
+
+Nothing is written until every file is planned. If one of them fails, none is written, unless
+`--keep-going` is given. A file without a match is not a failure. Before the write the file is opened
+again. If it has changed since the plan, it is refused. Each file is replaced
+as a whole or not at all, but the files are independent of each other: a failure or Ctrl+C in the
+middle leaves the ones before it written. The report says which. There is no Undo afterward, so prefer
+`--output-dir` when there is no other copy.
+
+The same file under two names, also through a hard link or a symbolic link, is planned once, and
+the second name fails. Two files with the same name cannot go into one output directory.
+
+The limits for one file are 65,536 matches and 1 MiB of changed bytes. A replacement of another length also splits the
+file into at most 4,096 pieces, which is about 2,000 matches. A file over a limit fails in the plan.
+
+The exit status is 0 when every file was planned, written or had nothing to change, and 1 otherwise. With
+`--json` the output is one object with `schema_version` 1, `writes` and `files`, an array in the
+order of the arguments. It is also complete when the exit status is 1. Each entry has:
+
+| Field | Meaning |
+| --- | --- |
+| `path` | The argument. A name that is not valid Unicode has replacement characters; use the place in the array |
+| `status` | `planned`, `written`, `unchanged`, `unmatched`, `failed`, `canceled` or `not-started` |
+| `error` | The reason of a failure. With `written`, the file has its new content, but a later step failed |
+| `matches` | Number of matches of `--find` |
+| `input`, `output` | `size` and `sha256` of the content before and after |
+| `output_path` | The file that `--output-dir` writes |
+| `change_count` | Number of changed ranges. Bytes that keep their value split a match |
+| `changes` | `offset`, `removed`, `inserted` and the first 16 bytes of each side in `before` and `after`. At most 256 for one file and 65,536 in total |
+
+The editor can also [search and replace in several files](#search), with a choice of single matches.
+
 ### Semantic macros
 
 Start or stop recording with Ctrl+Period. In terminals that intercept the chord,

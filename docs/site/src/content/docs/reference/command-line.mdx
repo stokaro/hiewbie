@@ -54,6 +54,26 @@ A number is hexadecimal here too. With `t` at its end it is decimal:
 
 <Session id="disassemble-raw" />
 
+## Change several files
+
+`--batch` runs one operation on many files. Without more options it only shows what would change:
+
+<Session id="batch" />
+
+`?` matches any digit, and `??` in the replacement keeps the byte that is there. Now write the changed files into a new
+folder. The originals stay as they are:
+
+<Session id="batch-write" />
+
+- `--in-place` saves the changes in the files themselves. There is no undo afterward.
+- `--matches 1` refuses a file that has the pattern twice or not at all.
+- `--script steps.json` runs [a script of commands](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#command-catalog-and-replay)
+  instead of a replacement.
+
+If one file fails, for example because it is read-only, nothing is written. `--keep-going` writes the others. The
+[command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#one-operation-on-several-files) has the
+limits and the fields of the report.
+
 ## In a script
 
 A command that printed its result ends with the status 0. After an error it writes one line to the error output and ends
@@ -61,8 +81,8 @@ with the status 1:
 
 <Session id="dump-outside" />
 
-`--json` gives a report for a program instead of a person. It works with `--identify`, `--capabilities`, `--commands`,
-`--encodings` and with plugins. [Install and run a plugin](/plugins/use/) shows how a plugin runs from here.
+`--json` gives a report for a program instead of a person. It works with `--identify`, `--batch`, `--capabilities`,
+`--commands`, `--encodings` and with plugins. [Install and run a plugin](/plugins/use/) shows how a plugin runs from here.
 
 ## All options
 
