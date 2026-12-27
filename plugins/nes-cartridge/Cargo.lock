@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "hiewbie-decoder-guest"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "hiewbie-mos6502-decoder"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hiewbie-decoder-guest",
 ]
@@ -24,4 +24,4 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-strict-json"
-version = "0.1.0"
+version = "0.2.0"

@@ -33,8 +33,10 @@ use super::modal_keys::{self, Bar, Binding};
 use super::mouse::{ListGesture, ListPointer};
 use super::render::{BASE, FOCUSED_ROW, HEADER, dialog_surface_layout, render_full_function_bar};
 use super::restore_offer::ReservedPath;
+use super::symbol_info::SymbolInfo;
 use super::wildcard_filter as filter;
 use super::{TerminalGuard, Ui, escaped_native_name, escaped_text, is_control_char};
+use super::{background, file_summary};
 use crate::settings::cursor::CaretMode;
 use filter::FilterInput;
 pub(super) use information::FileInformation;
@@ -125,6 +127,9 @@ pub(super) fn browse(
                     return Ok(outcome);
                 }
             }
+            Action::Describe(opening) => {
+                picker.describe(terminal, guard, editor.as_deref_mut(), *opening)?;
+            }
         }
     }
 }
@@ -170,8 +175,13 @@ pub(super) fn browse_output(
         match picker.read_action(terminal, guard, Some(editor))? {
             Action::Open(path) => return Ok(Some(path)),
             Action::Close => return Ok(None),
-            // An output file is never in an archive.
-            Action::Continue | Action::History | Action::UseDevice(_) | Action::Follow { .. } => {}
+            // The other keys are off while an output file is selected, which is never
+            // in an archive.
+            Action::Continue
+            | Action::History
+            | Action::UseDevice(_)
+            | Action::Describe(_)
+            | Action::Follow { .. } => {}
         }
     }
 }
@@ -188,6 +198,8 @@ enum Action {
         selection: Option<OsString>,
     },
     UseDevice(FileSource),
+    /// Say what a file is, without opening it in the editor.
+    Describe(Box<Opening>),
 }
 
 #[derive(Clone, Copy)]
@@ -210,6 +222,7 @@ enum FileCommand {
     SizeInUnits,
     /// Open the selected file for its members or for its bytes.
     OpenAs(Purpose),
+    Information,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -350,6 +363,8 @@ pub(super) struct FilePicker {
     /// Alt+F3: the Devices list. F3 there opens the typed Open Device dialog.
     devices: Option<devices::List>,
     device: Option<device::Prompt>,
+    /// Alt+F5: what the selected file is.
+    information: Option<SymbolInfo>,
     stored_paths: [Option<PathBuf>; 4],
     /// Ctrl+F10 returns here: the working directory of the session.
     home: PathBuf,
@@ -399,6 +414,7 @@ impl FilePicker {
             roots: None,
             devices: None,
             device: None,
+            information: None,
             stored_paths: [None, None, None, None],
             keep_state: false,
             reuse_options: false,
@@ -732,7 +748,7 @@ impl FilePicker {
     }
 
     /// The Ctrl and Alt layers, as HIEW 8.63 labels them.
-    fn path_bindings(&self) -> [Binding<FileCommand>; 18] {
+    fn path_bindings(&self) -> [Binding<FileCommand>; 19] {
         use FileCommand::*;
         let root_action = if cfg!(windows) {
             "Choose an assigned Windows drive"
@@ -765,6 +781,10 @@ impl FilePicker {
             Binding::new(4, "ReRead", Reload)
                 .modified(KeyModifiers::ALT)
                 .documented("Reload the current directory"),
+            Binding::new(5, "Info", Information)
+                .modified(KeyModifiers::ALT)
+                .documented("Say what the selected file is")
+                .disabled_if(self.output_selection, "Select an ordinary output file"),
             Binding::new(6, "SizeKb", SizeInUnits)
                 .modified(KeyModifiers::ALT)
                 .documented("Show sizes in bytes or in K, M and G"),
@@ -883,6 +903,10 @@ impl FilePicker {
             return Action::Continue;
         }
         self.pointer.reset();
+        if let Some(information) = self.information.take() {
+            self.information = information.key(key);
+            return Action::Continue;
+        }
         if let Some(mut prompt) = self.device.take() {
             let (action, retain) = prompt.key(key, self.read_only, super::clipboard::read);
             if retain {
@@ -954,7 +978,19 @@ impl FilePicker {
                 Ok(History) => return Action::History,
                 Ok(Filter) => self.filter_input = Some(FilterInput::new(&self.filter)),
                 Ok(Reload) => return self.reread(),
-                Ok(OpenAs(purpose)) => return self.open_selected_as(purpose),
+                Ok(OpenAs(purpose)) => {
+                    if let Some(opening) = self.selected_file(purpose) {
+                        return Action::Follow {
+                            opening,
+                            selection: None,
+                        };
+                    }
+                }
+                Ok(Information) => {
+                    if let Some(opening) = self.selected_file(Purpose::Bytes) {
+                        return Action::Describe(opening);
+                    }
+                }
                 Ok(NextPage) => self.next_page(),
                 // F3 Path stays reachable when the host cannot list its devices.
                 Ok(Device) => match devices::List::host() {
@@ -1121,6 +1157,7 @@ impl FilePicker {
             && self.error.is_none()
             && self.roots.is_none()
             && self.devices.is_none()
+            && self.information.is_none()
         {
             self.pointer
                 .frame(body, self.first, self.order.len(), surface.close);
@@ -1196,6 +1233,11 @@ impl FilePicker {
                 .chain(self.path_bindings())
                 .collect();
             modal_keys::render_layer(frame, bar, &layers, Bar::Wide, self.held.layer());
+        }
+        if let Some(information) = &self.information {
+            render_full_function_bar(frame, bar, &[""; 12], &[]);
+            let close = information.render_closable(frame, area);
+            self.pointer.frame(Rect::default(), 0, 0, close);
         }
         if let Some(error) = &self.error {
             let error_box = dialog_surface_layout(frame, area, 66, 7, Line::default(), ERROR);

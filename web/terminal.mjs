@@ -1762,19 +1762,38 @@ function showBranchTargets() {
     };
 }
 
-/** The complete text of the current Decode row. The page cuts a long one. */
-function showCodeRow() {
-    if (!frame || frame.mode !== "Decode" || frame.editing || operationBusy() || !frame.code_row?.length) return;
+function labeledRows(rows) {
     const list = document.createElement("dl");
-    list.className = "code-row";
-    for (const [label, text] of frame.code_row) {
+    list.className = "labeled-rows";
+    for (const [label, text] of rows) {
         const term = document.createElement("dt");
         term.textContent = label;
         const value = document.createElement("dd");
         value.textContent = text;
         list.append(term, value);
     }
-    openPanel("Row", [list, button("Esc", closePanel)]);
+    return list;
+}
+
+/** The complete text of the current Decode row. The page cuts a long one. */
+function showCodeRow() {
+    if (!frame || frame.mode !== "Decode" || frame.editing || operationBusy() || !frame.code_row?.length) return;
+    openPanel("Row", [labeledRows(frame.code_row), button("Esc", closePanel)]);
+}
+
+/** What the file is, after the few details that the browser tells a page. */
+async function showFileInformation() {
+    if (!frame || operationBusy()) return;
+    const session = activeSession;
+    const next = await send("file_information");
+    if (!next?.file_information || session !== activeSession) return;
+    const { name, size, lastModified } = session.file;
+    openPanel("File information", [labeledRows([
+        ["File", name],
+        ["File size", `${size} bytes`],
+        ["Modified UTC", new Date(lastModified).toISOString().slice(0, 19).replace("T", " ")],
+        ...next.file_information,
+    ]), button("Esc", closePanel)]);
 }
 
 function renderReferencePanel(page) {
@@ -5947,6 +5966,7 @@ const browserCommandActions = new Map([
     ["patches", showPatches],
     ["checksum", showChecksum],
     ["code-row", showCodeRow],
+    ["file-information", showFileInformation],
     ["strings", showStrings],
     ["extensions", showExtensions],
     ["help", showHelp],
@@ -5989,6 +6009,8 @@ function getBrowserActions() {
             "Prepare a separate download with the current browser-session bytes.", "⌘S / Ctrl+S", ["download", "export"]),
         action("file.history", "Switch file", "File", showFileSessions,
             liveSession && !busy, waiting, "Browse the files open in this session."),
+        action("file.information", "File information", "File", showFileInformation,
+            available, waiting, "Show the type of the file and the facts about a program.", "", ["type", "identify", "properties"]),
         action("file.reload", "Reload current file", "File", reloadSession,
             available, waiting, "Reopen the original selected file; pending changes require a decision."),
         action("file.close", "Close file", "File", closeSession,

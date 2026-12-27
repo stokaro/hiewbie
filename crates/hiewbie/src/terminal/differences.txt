@@ -1,5 +1,6 @@
 WIN-04	Files	A long message takes as many rows as it needs. HIEW has short texts only.	The reason at the end of a message stays visible.
 FK-60	Files	Alt+F9 in Files gives each opened file the mode, the position and the decoder of the command line.	You look at the same place in many files without a new start.
+FILE-01	Files	Alt+F5 Info shows the type of the selected file and details about a program. HIEW leaves Alt+F5 blank in Files.	You can check a file inside an archive before opening it.
 ARC-01	Files	A ZIP or another archive asks whether to open a file from it or the archive itself. HIEW opens the bytes of the archive.	You can work with a file without unpacking the archive first.
 ARC-02	Files	An archive with a password asks for it, and F2 shows what you typed.	HIEW has no archives.
 SPILL-02	Saving	Unsaved changes survive a crash or a closed terminal. The next start offers them. HIEW forgets them.	Your work is not lost. The setting spill.journal turns the draft off.

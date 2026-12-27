@@ -1,6 +1,6 @@
 ---
 title: Install or build
-description: Download hiewbie 0.1.0 or build it from source, and open the first file.
+description: Download hiewbie or build it from source, and open the first file.
 ---
 
 import { Tabs, TabItem } from '@astrojs/starlight/components';
@@ -10,10 +10,10 @@ import About from '../../../components/About.astro';
 
 ## Download the release
 
-1. Open [release 0.1.0](https://github.com/stokaro/hiewbie/releases/tag/v0.1.0) and take the archive for your
+1. Open [the release page](https://github.com/stokaro/hiewbie/releases/latest) and take the archive for your
    system.
 2. Compare the SHA-256 digest of the archive with its line in
-   [`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/v0.1.0/SHA256SUMS).
+   [`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/latest/download/SHA256SUMS).
 3. Extract the archive and keep its files in one folder. The second program in it is a helper that runs original
    HIEW modules.
 
@@ -27,27 +27,27 @@ import About from '../../../components/About.astro';
 On an older Windows, use [HIEW](https://www.hiew.ru/): hiewbie needs a 64-bit Windows 10 version 1809, Windows Server 2019 or
 later. On ARM64 it needs Windows 11 25H2.
 
-The digest of a file, to compare it with the list:
+Use the name of the archive you downloaded in the command for your system. These examples use 0.2.0.
 
 <Tabs syncKey="system">
   <TabItem label="macOS">
     ```sh
-    shasum -a 256 hiewbie-0.1.0-aarch64-apple-darwin.tar.gz
+    shasum -a 256 hiewbie-0.2.0-aarch64-apple-darwin.tar.gz
     ```
   </TabItem>
   <TabItem label="Linux">
     ```sh
-    sha256sum hiewbie-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+    sha256sum hiewbie-0.2.0-x86_64-unknown-linux-gnu.tar.gz
     ```
   </TabItem>
   <TabItem label="FreeBSD">
     ```sh
-    sha256 hiewbie-0.1.0-x86_64-unknown-freebsd.tar.gz
+    sha256 hiewbie-0.2.0-x86_64-unknown-freebsd.tar.gz
     ```
   </TabItem>
   <TabItem label="Windows">
     ```powershell
-    Get-FileHash hiewbie-0.1.0-x86_64-pc-windows-msvc.zip
+    Get-FileHash hiewbie-0.2.0-x86_64-pc-windows-msvc.zip
     ```
   </TabItem>
 </Tabs>
@@ -67,8 +67,7 @@ itself. The links stay the same. The files behind them change every night that h
 | Browser | [Web ZIP](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-web.zip) |
 
 Compare the file with its line in the nightly
-[`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/nightly/SHA256SUMS). `hiewbie --version` shows the version of the last release with the commit
-behind it, for example `hiewbie 0.1.0 (1ea61a4eb9)`. Copy this line when you
+[`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/nightly/SHA256SUMS). `hiewbie --version` shows the workspace version and commit, for example `hiewbie 0.1.0 (1ea61a4eb9)`. Copy this line when you
 [report a bug](https://github.com/stokaro/hiewbie/issues).
 
 ## Build from source

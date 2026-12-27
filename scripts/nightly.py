@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -129,6 +130,10 @@ def link(name: str, text: str) -> str:
 
 
 def notes(commit: str, date: str, version: str, files, manifest: dict) -> str:
+    # The next workspace version can reach main before its release tag exists.
+    stable = release.api("releases/latest")["tag_name"]
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", stable):
+        raise SystemExit("Expected a stable version tag for the nightly comparison.")
     rows: dict[str, list[str]] = {}
     for target in manifest["targets"]:
         name = public_name(target["artifact_template"].replace("{version}", version), version)
@@ -145,7 +150,7 @@ def notes(commit: str, date: str, version: str, files, manifest: dict) -> str:
     table = "\n".join(f"| {system} | {' · '.join(links)} |" for system, links in rows.items())
     return (
         f"Built on {date} from [{commit[:8]}](https://github.com/{REPO}/commit/{commit}) of `main`. "
-        f"See the [changes since {version}](https://github.com/{REPO}/compare/v{version}...{commit}).\n\n"
+        f"See the [changes since {stable}](https://github.com/{REPO}/compare/{stable}...{commit}).\n\n"
         "This is the newest state of the program and not a release. It passed the same checks as a release. "
         "The files are replaced after a night with a new checked commit, and the links stay the same.\n\n"
         f"| System | Download |\n| --- | --- |\n{table}\n\n"

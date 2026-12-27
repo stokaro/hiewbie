@@ -108,12 +108,12 @@ fn file_information_shows_what_the_archive_records() {
     let mut ui = ui_for_picked_file(member("tools.zip", "HELLO.EXE"), false);
     press(&mut ui, KeyCode::F(1), KeyModifiers::NONE);
     press(&mut ui, KeyCode::Char('i'), KeyModifiers::NONE);
-    ui.open_file_information();
+    ui.open_file_information(None);
     let shown = screen(&mut ui, 80, 25).join("\n");
     for line in [
-        "File size     2560 bytes",
-        "Modified      2026-04-17 12:20:30",
-        "Archive member, saved only as a new file",
+        "File size  2560 bytes",
+        "Modified   2026-04-17 12:20:30",
+        "Archive    Member, saved only as a new file",
     ] {
         assert!(shown.contains(line), "{line} is missing in {shown}");
     }

@@ -12,7 +12,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `file.next-recent` | None | Cycle to the next visited file |
 | `file.arguments` | None | Show files supplied on the command line |
 | `file.previous-argument` / `file.next-argument` | None | Move backward or forward through the argument list |
-| `file.information` | None | Show the name, size, attributes and times of the file; native only |
+| `file.information` | None | Show the name, size and time of the file, its type, and the facts about a program |
 | `macro.record` | None | Start to record commands, or stop; native only |
 | `macro.open` | None | Open the nine macro slots; the browser asks for a macro file to play |
 | `edit.begin` | None | Enter edit mode unless readonly |
@@ -262,9 +262,12 @@ reports the same transitions on Unix. A terminal that reports no key releases
 cannot show a panel only while keys are held, so F1 → I opens the same panel
 there and the next key closes it. F2 or I in that panel shows file information:
 the current native path, file size, attributes, UTC modification time, access
-state, and byte position. If the file was removed or replaced, the panel
-reports the metadata error and keeps the editor on the same document. Enter or
-Esc returns to Help.
+state, and byte position, and then the type and the facts that
+[`--identify`](#file-types-on-the-command-line) prints. They describe the bytes with the pending
+edits. If the file was removed or replaced, the panel
+reports the metadata error and keeps the editor on the same document. The movement keys scroll a long
+list, and another key returns to Help. When the type takes longer, a window says so, and Esc there leaves only
+the first rows.
 
 F1 or Ctrl+/ opens the editor's Help. Legacy terminals may send the same
 control byte for Ctrl+/, Ctrl+_, and Ctrl+7, and there that byte opens Help.
@@ -445,6 +448,9 @@ described, and the exit status is 1.
 
 The rules read at most 64 MiB of a file and stop at a work limit. The line then
 ends with `(partial: ...)` and the reason.
+
+The Files window shows the same for the selected file with Alt+F5, and the editor for the open file
+in [file information](#implemented-commands). In the browser, choose **File** and then **File information**.
 
 With `--json` the output is one object with `schema_version` 1 and `files`, an
 array in the order of the arguments. Every entry has `path` and either `error` or
@@ -1669,6 +1675,12 @@ for the current session.
 
 The drive, size, stored-directory, state and start-option actions are also available
 through Files Help.
+
+Alt+F5 `Info` says what the selected file is without opening it: the same rows as
+[file information](#implemented-commands) in the editor, from the path to the facts about a program. It also works for
+a member of an archive. The movement keys scroll the window (`PgDn` in its frame says that there are more
+rows), and another key returns to the same row
+([FILE-01](ux-deviations.md#file-01)).
 
 The browser reads up to 16,384 directory entries per batch. When more entries
 are available, the border shows `+ F12 More`. Press F12 or press Page Down on
@@ -5406,7 +5418,7 @@ the same findings; choosing a finding or a view row with an address jumps to
 it with a return position, and Escape closes the panel. A row with a command
 shows what it does after its text; choosing it closes the panel and runs the
 command once. The panel stays open with the reason if the browser does not have the
-command, as for file information and the recording of macros. When a view accepts keys, they go to the module with the
+command, as for the recording of macros. When a view accepts keys, they go to the module with the
 focused row. **F3 Mark in views**, or F3, underlines the findings in Hex and Code until the
 document changes, and the status line shows the label at the cursor when it
 has no other message; the browser Text view shows neither annotation colors nor

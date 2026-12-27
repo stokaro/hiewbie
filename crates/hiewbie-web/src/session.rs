@@ -36,8 +36,8 @@ use hiewbie_core::{
     MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage, PeChecksumProgress,
     PeChecksumProposal, PeChecksumRun, PlaybackStart, ReferenceDomain, ReferenceList,
     ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
-    SearchProgress, SearchRepeat, SearchRequest, SearchStream, TextEntry, ViewMode,
-    resolve_command,
+    SearchProgress, SearchRepeat, SearchRequest, SearchStream, TextEntry, ViewMode, printable_text,
+    resolve_command, summary,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -392,6 +392,7 @@ pub(crate) enum Request {
     TextIndexCancel,
     MacroStep,
     MacroCancel,
+    FileInformation,
     MarkBlock,
     TextOptions {
         encoding: TextEncoding,
@@ -1492,6 +1493,9 @@ pub(crate) struct Frame {
     /// The complete parts of the current Decode row with their labels.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     code_row: Vec<(&'static str, String)>,
+    /// What the file is. Only the answer to its request has it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    file_information: Vec<(&'static str, String)>,
     #[serde(skip_serializing_if = "Option::is_none")]
     assembly_seed: Option<AssemblySeed>,
     assembly_review: Option<AssemblyReviewFrame>,
@@ -1611,6 +1615,7 @@ pub(crate) struct Session<S: ByteSource> {
     text_placement: Option<TextPlacement>,
     text_rendered: std::ops::Range<u64>,
     center_text_hit: bool,
+    file_information: Vec<(&'static str, String)>,
     text_index: Option<TextIndex>,
     text_index_ticket: u32,
     status: String,
@@ -1746,6 +1751,7 @@ impl<S: ByteSource> Session<S> {
             reference_visible: false,
             reference_return: None,
             reference_selected: 0,
+            file_information: Vec::new(),
             assembly_seed: None,
             assembly_review: None,
             integer_review: None,
@@ -2313,6 +2319,14 @@ impl<S: ByteSource> Session<S> {
             }
             Request::MacroCancel => {
                 self.cancel_macro();
+                return Ok(());
+            }
+            Request::FileInformation => {
+                let mut rows = summary::rows(self.editor.document_mut());
+                for (_, text) in &mut rows {
+                    *text = printable_text(text).into_owned();
+                }
+                self.file_information = rows;
                 return Ok(());
             }
             Request::Named { id, arguments } => {
@@ -6079,6 +6093,7 @@ impl<S: ByteSource> Session<S> {
                 }),
             branches,
             code_row,
+            file_information: std::mem::take(&mut self.file_information),
             assembly_seed: self.assembly_seed.take(),
             assembly_review: self
                 .assembly_review
@@ -8171,6 +8186,20 @@ mod tests {
     }
 
     #[test]
+    fn browser_file_information_comes_once_with_its_request() {
+        let mut session = Session::new(MemorySource::new(
+            include_bytes!("../../../tests/fixtures/hiew_names/pe.bin").to_vec(),
+        ));
+        assert!(session.frame().file_information.is_empty());
+        request(&mut session, r#"{"action":"file_information"}"#);
+        let rows = session.frame().file_information;
+        let value = |label| rows.iter().find(|row| row.0 == label).map(|row| &*row.1);
+        assert!(value("Type").is_some_and(|text| text.starts_with("PE32+ executable")));
+        assert_eq!(value("Machine"), Some("x86-64"));
+        assert!(session.frame().file_information.is_empty());
+    }
+
+    #[test]
     fn browser_shows_the_addresses_of_the_byte_in_the_status_line() {
         let mut session = Session::new(MemorySource::new(b"ABCDEF".to_vec()));
         request(&mut session, r#"{"action":"goto","input":"4"}"#);
@@ -10163,24 +10192,23 @@ mod tests {
         let block = session.editor.block_selection().unwrap().range;
         assert_eq!((block.offset.get(), block.len), (0, 0x40));
 
-        // The page names these two differently.
+        // The page names the first two differently.
         for (text, action) in [
             ("Files of the command line", "file.history"),
             ("Macros", "macro.play"),
+            ("Information about", "file.information"),
         ] {
             let frame = choose(&mut session, text);
             assert_eq!(frame.extension_action, Some(action), "{}", frame.status);
         }
 
-        // These need the native editor. The view stays open.
-        for text in ["Information about", "recording"] {
-            let frame = choose(&mut session, text);
-            assert!(frame.request_failed, "{text}");
-            assert!(frame.status.contains("browser"), "{}", frame.status);
-            assert_eq!(frame.extension_action, None);
-            assert!(frame.extension_results.is_some());
-            session.request(Request::ExtensionResultsClose);
-        }
+        // This needs the native editor. The view stays open.
+        let frame = choose(&mut session, "recording");
+        assert!(frame.request_failed);
+        assert!(frame.status.contains("browser"), "{}", frame.status);
+        assert_eq!(frame.extension_action, None);
+        assert!(frame.extension_results.is_some());
+        session.request(Request::ExtensionResultsClose);
     }
 
     #[test]

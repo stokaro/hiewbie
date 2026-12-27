@@ -50,6 +50,17 @@ test('the links of a page stay in its version', () => {
   assert.match(release, /hiewbie\/raw\/v0\.2\.0\/examples\/plugins\/block-sum/);
 });
 
+test('a release links to its own archives and checksums and keeps nightly separate', () => {
+  const root = 'https://github.com/stokaro/hiewbie/releases';
+  const page = `<a href="${root}/latest">Download</a><a href="${root}/latest/download/SHA256SUMS">Verify</a>
+<a href="${root}/download/nightly/SHA256SUMS">Nightly</a>`;
+  assert.equal(versioned(page, '/edge/'), page);
+  const tagged = versioned(page, '/v0.2.0/');
+  assert.ok(tagged.includes(`href="${root}/tag/v0.2.0"`));
+  assert.ok(tagged.includes(`href="${root}/download/v0.2.0/SHA256SUMS"`));
+  assert.ok(tagged.includes(`href="${root}/download/nightly/SHA256SUMS"`));
+});
+
 test('the home page has the versions of the index', () => {
   const page = `<link rel="canonical" href="https://docs.hiewbie.com/edge/home/"><ul class="x" data-versions><li>old</li></ul><ul><li>other</li></ul>`;
   const versions = index(releases(refs), (tag) => tag !== 'v0.1.0');

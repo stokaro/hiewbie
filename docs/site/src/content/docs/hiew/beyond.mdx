@@ -69,6 +69,12 @@ an MZ header. DOS COM files have a window after the option `--dos-com`, and NES 
 [the plugin `nes-cartridge`](/plugins/gallery/#processors-and-consoles).
 <Decided ids="ELF-01 ELF-02 MACHO-01 TE-01 COM-01 NES-02" />
 
+**Identify a file before opening it.** In Files, press <kbd>Alt</kbd>+<kbd>F5</kbd> to see the type of a file or archive
+member. For a program, the window also shows the processor, entry point and other available details.
+HIEW 8.63 leaves this key blank in Files. In the editor, press <kbd>F1</kbd>, <kbd>I</kbd>, <kbd>F2</kbd>
+to inspect the current bytes, including pending changes. In the browser, choose **File → File information**.
+<Decided ids="FILE-01" />
+
 **Archives open like folders.** HIEW 8.63 shows the bytes of a ZIP file. hiewbie asks whether you want the archive itself or a file
 from it. Then it lists the files and opens the one that you choose, also in 7z, RAR and TAR archives, in an archive inside another one, and behind a password. A self-extracting program
 asks too. The file opens read-only, and <kbd>Alt</kbd>+<kbd>S</kbd> saves a changed copy of it. The profile `hiew-8.63` keeps the behavior of HIEW.

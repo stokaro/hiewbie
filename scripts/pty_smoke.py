@@ -1814,7 +1814,8 @@ def stored_file_paths(binary: Path, directory: Path, *, record: bool = False) ->
         session.resize(WIDTH, HEIGHT)
         session.send(F9, "Reopen Files in the same process", expect_output=b"two-only.bin")
         session.send(CTRL_G, "Open Files Help without a function key", expect_output=b"[FileList]")
-        session.send(HOME + DOWN * 18, "Select the first recall command in Files Help")
+        # Nine plain and nine Alt commands precede Ctrl+F1 Store and Ctrl+F2 recal0.
+        session.send(HOME + DOWN * 19, "Select the first recall command in Files Help")
         session.expect_current_frame(b"recal0", "Files Help did not show the first recall command")
         session.send(b" ", "Recall the first slot through Files Help")
         session.expect_current_frame(b"one-only.bin", "Help did not restore the first stored path")
@@ -1919,7 +1920,17 @@ def file_panel_commands(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "execute Files and History commands from Help") as session:
         session.send(F9, "Open the file list", expect_output=b">UP---DIR<")
+        session.send(ALT_F5, "Identify the selected file")
+        window = session.wait_for_screen("File information", "Alt+F5 opened no window").lines()
+        for label in ("File size", "Modified UTC", "Type"):
+            if not any(label in row for row in window):
+                session.fail(f"the file information has no {label}")
+        session.send(ESC, "Return to the same row of the list")
         session.send(F1, "Open Files Help", expect_output=b"[FileList]")
+        session.send(DOWN * 13 + b" ", "Run Info from Files Help")
+        session.wait_for_screen("File information", "Files Help did not open Info")
+        session.send(ESC, "Return to Files from Info")
+        session.send(F1, "Reopen Files Help", expect_output=b"[FileList]")
         (directory / "arrived.bin").write_bytes(b"new listing")
         session.send(DOWN * 12 + b" ", "Run ReRead without Alt+F4", expect_output=b"arrived.bin")
         session.send(F1, "Reopen Files Help", expect_output=b"[FileList]")
@@ -8701,7 +8712,7 @@ def kitty_files_history_layers(binary: Path, directory: Path) -> None:
         session.send(ctrl_up, "Release Ctrl in Files", require_output=False)
         bar(" 1Help", "Files did not return to its plain layer after Ctrl")
         hold(alt, "Alt in Files",
-             " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7Archiv 8Bytes  9ArgOn 10      ")
+             " 1Drive  2Drive  3Device 4ReRead 5Info   6SizeKb 7Archiv 8Bytes  9ArgOn 10      ")
         session.send(b"\x1b[17;3~", "Show sizes in K with Alt+F6", require_output=False)
         session.wait_until(
             lambda rows, _: any("1,000 K│" in row for row in rows)

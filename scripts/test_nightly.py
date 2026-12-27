@@ -81,6 +81,9 @@ class GitHub:
         assert args[0] == "api"
         method = args[args.index("--method") + 1] if "--method" in args else "GET"
         endpoint = next(arg for arg in args if arg.startswith("repos/")).removeprefix(f"repos/{release.REPO}/")
+        if endpoint == "releases/latest":
+            assert method == "GET"
+            return encode({"tag_name": "v1.2.2"})
         if endpoint == "releases?per_page=100":
             return encode([[self.release] if self.release else []])
         if endpoint == f"git/ref/tags/{nightly.TAG}":
@@ -210,11 +213,19 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(self.github.tag, NEW)
         self.assertEqual(self.github.release["name"], f"Nightly build {DATE}")
         body = self.github.release["body"]
+        # The workspace version has changed but the new tag does not exist yet.
+        self.assertNotIn("compare/v1.2.3", body)
         base = "https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-"
-        for text in (NEW, DATE, f"hiewbie 1.2.3 ({NEW[:10]})", "compare/v1.2.3..." + NEW, "| GNU/Linux | [x64](" + base,
+        for text in (NEW, DATE, f"hiewbie 1.2.3 ({NEW[:10]})", "compare/v1.2.2..." + NEW, "| GNU/Linux | [x64](" + base,
                      f"| macOS | [Apple silicon]({base}aarch64-apple-darwin.tar.gz) · [Universal]({base}",
                      f"| Browser | [Web ZIP]({base}web.zip) |"):
             self.assertIn(text, body)
+
+    def test_an_invalid_comparison_tag_stops_before_changing_the_nightly(self):
+        with mock.patch.object(release, "api", return_value={"tag_name": "nightly"}):
+            with self.assertRaisesRegex(SystemExit, "stable version tag"):
+                self.publish(NEW, "first")
+        self.assertEqual(self.github.log, [])
 
     def test_a_new_build_replaces_every_file_after_all_uploads(self):
         self.publish(OLD, "first")

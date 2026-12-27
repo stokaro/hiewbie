@@ -8,10 +8,7 @@
 
 use std::io::{self, Write};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use hiewbie::archive::{Error, Holder, Opened, Opening, Purpose, leads_nowhere};
 use hiewbie::file::FileSource;
@@ -33,12 +30,7 @@ use super::render::{
     FOCUSED_ROW, HEADER, centered_offset_menu, render_full_function_bar, row,
     titled_file_prompt_surface, visible_tail,
 };
-use super::save::cancels_worker;
-use super::{clipboard, escaped_native_name, escaped_text, is_control_char};
-
-/// Most archives open before a window about it could be read.
-const QUIET: Duration = Duration::from_millis(150);
-const POLL: Duration = Duration::from_millis(16);
+use super::{background, clipboard, escaped_native_name, escaped_text, is_control_char};
 
 pub(super) enum Followed {
     Opened(Opened),
@@ -58,7 +50,14 @@ pub(super) fn follow(
     guard.set_input_caret(None)?;
     let mut last = String::new();
     loop {
-        let mut prompt = match run(terminal, guard, opening, &mut background)? {
+        let read = background::run(
+            terminal,
+            guard,
+            "Reading the archive",
+            &mut background,
+            |canceled| opening.run(canceled),
+        )?;
+        let mut prompt = match read.unwrap_or(Err(Error::Canceled)) {
             Ok(Opened::Archive(holder)) => {
                 let mut menu = ArchiveMenu::new(&opening.archive_path(), holder);
                 let Some(purpose) = menu.ask(terminal, guard, &mut background)? else {
@@ -263,97 +262,6 @@ impl ArchiveMenu {
             );
         }
     }
-}
-
-/// Run one step. Input stays unread while the work is quick, so that keys
-/// typed ahead reach the next screen.
-fn run(
-    terminal: &mut Terminal<EditorBackend<impl Write>>,
-    guard: &mut TerminalGuard,
-    opening: &mut Opening,
-    background: &mut impl FnMut(&mut Frame<'_>),
-) -> io::Result<Result<Opened, Error>> {
-    let canceled = AtomicBool::new(false);
-    let (done, finished) = mpsc::channel();
-    thread::scope(|scope| {
-        let worker = thread::Builder::new()
-            .name("hiewbie-archive".into())
-            .spawn_scoped(scope, || {
-                let result = opening.run(&canceled);
-                // The receiver lives until the scope ends.
-                let _ = done.send(());
-                result
-            })?;
-        let shown = if finished.recv_timeout(QUIET) == Err(mpsc::RecvTimeoutError::Timeout) {
-            wait(terminal, guard, &canceled, background, || {
-                !worker.is_finished()
-            })
-        } else {
-            Ok(())
-        };
-        if shown.is_err() {
-            canceled.store(true, Ordering::Relaxed);
-        }
-        let result = worker
-            .join()
-            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
-        shown.map(|()| {
-            if canceled.load(Ordering::Relaxed) {
-                Err(Error::Canceled)
-            } else {
-                result
-            }
-        })
-    })
-}
-
-fn wait(
-    terminal: &mut Terminal<EditorBackend<impl Write>>,
-    guard: &mut TerminalGuard,
-    canceled: &AtomicBool,
-    background: &mut impl FnMut(&mut Frame<'_>),
-    works: impl Fn() -> bool,
-) -> io::Result<()> {
-    let resumed = std::cell::Cell::new(false);
-    let mut stale = true;
-    while works() {
-        if std::mem::take(&mut stale) {
-            super::redraw_after_worker_resume(terminal, &resumed)?;
-            let stops = canceled.load(Ordering::Relaxed);
-            terminal.draw(|frame| {
-                background(frame);
-                render_progress(frame, stops);
-            })?;
-        }
-        match guard.poll_worker_input(POLL, &resumed)? {
-            Some(InputEvent::Terminal(Event::Key(key))) if cancels_worker(key) => {
-                canceled.store(true, Ordering::Relaxed);
-                stale = true;
-            }
-            Some(InputEvent::Terminal(Event::Resize(_, _))) => stale = true,
-            _ => {}
-        }
-    }
-    super::redraw_after_worker_resume(terminal, &resumed)
-}
-
-fn render_progress(frame: &mut Frame<'_>, canceled: bool) {
-    let area = frame.area();
-    if area.is_empty() {
-        return;
-    }
-    let lines: &[&str] = if canceled {
-        &["Canceling", "Waiting for pending file I/O"]
-    } else {
-        &["Reading the archive"]
-    };
-    render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
-    super::render::render_progress(
-        frame,
-        area,
-        lines.iter().copied().map(Line::raw).collect(),
-        !canceled,
-    );
 }
 
 #[derive(Clone, Copy)]
