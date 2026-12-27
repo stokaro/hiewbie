@@ -13,6 +13,7 @@ import online from "../online-worker.mjs";
 import { artifactIdentity, browserRssBytes, instrumentHemWorker, metricsChannel, timings } from "./hem_browser_metrics.mjs";
 
 const metricsPath = process.env.HIEWBIE_HEM_BROWSER_METRICS;
+const questionsModule = process.env.HIEWBIE_HEM_QUESTIONS;
 
 const [archive, chrome = "google-chrome", peEntry, peInput, xorBlock, xorInput, sandboxOption] =
     process.argv.slice(2);
@@ -335,6 +336,12 @@ try {
 
     async function applyProposal(moduleName) {
         await waitForProposal(moduleName);
+        const qualification = {
+            PeEntryPointHere: "Qualified browser replay for PeEntryPointHere 1.05",
+            XorBlock: "Qualified browser replay for XorBlock 1.00",
+            "best-effort PeEntryPointHere": "This module is running as best effort",
+        }[moduleName];
+        if (qualification) assert((await text("#dialog-form")).includes(qualification));
         await clickFormButton("Apply");
         await poll(`the applied ${moduleName} transaction`, () => evaluate(`
             document.querySelector("#popup").hidden &&
@@ -484,6 +491,11 @@ try {
 
     await selectFile(peFixture);
     await mode("Decode");
+    await key("F1");
+    await poll("HEM backend and size limits in Help", async () =>
+        (await text("#dialog-form")).includes("the restricted x86 worker accepts HEM modules up to 16 MiB and document snapshots up to 4 MiB"));
+    await key("Escape");
+    await poll("closed editor Help", () => evaluate('document.querySelector("#popup").hidden'));
     if (metricsPath) {
         await evaluate(`(() => {
             globalThis.hemMetrics = [];
@@ -572,6 +584,25 @@ try {
     await selectFile(xorFixture);
     await poll("the retired HEM dialog", () => evaluate('document.querySelector("#popup").hidden'));
     assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+
+    if (questionsModule) {
+        const fixture = artifactIdentity(await readFile(questionsModule));
+        console.log(`Generated HEM question fixture SHA-256 ${fixture.sha256}`);
+        await mode("Hex");
+        await loadHem(questionsModule);
+        await poll("the line from the nested gateway call", async () =>
+            (await text("#dialog-form")).includes("Two HEM questions"));
+        await clickFormButton("Two HEM questions");
+        await poll("the first HEM question", async () => (await text("#dialog-title")) === "Question one");
+        await clickFormButton("Enter");
+        await poll("the second HEM question", async () => (await text("#dialog-title")) === "Question two");
+        await clickFormButton("Esc");
+        await poll("the completed two-question run", async () => (await text("#status")).includes("the document is unchanged"));
+        await clickFormButton("Close");
+        assert.equal(await evaluate('document.querySelector("#shell-download").disabled'), true);
+        assert.deepEqual(await readFile(xorFixture), xorOriginal);
+        console.log("PASS: Chromium answered two HEM questions in one invocation after a nested gateway call supplied the menu line.");
+    }
 
     await selectFile(peFixture);
     await mode("Decode");
@@ -662,7 +693,7 @@ try {
         method === "GET" && (url.startsWith(`${base}/`) || url.startsWith(`blob:${base}/`))));
     assert(requests.every(([method, url]) => method === "GET" && (assets.has(url) || url === "/favicon.ico")));
     if (!metricsPath) {
-        console.log("PASS: Chromium retired a timed-out HEM worker, a declined prompt, a discarded proposal, and a pending run on document replacement without applying an edit.");
+        console.log("PASS: Chromium retired a timed-out HEM worker and preserved the document after a declined prompt, a discarded proposal, and a file switch with a pending question.");
     }
     console.log("PASS: Chromium ran hash-qualified PeEntryPointHere and XorBlock plus one best-effort module in the dedicated portable worker, recovered from an oversized grant, applied exact reference bytes through review, and preserved Undo/Redo transactions and all source files.");
 } catch (error) {

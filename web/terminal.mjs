@@ -6619,7 +6619,7 @@ function showHelp() {
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
         "Ctrl+F7 Other in view mode finds a different byte in the current direction. Navigate > Find different byte also opens this action.",
         "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
-        "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode.",
+        "F11 Hem · Portable extensions. Press * at each block endpoint in Hex or Decode. In the opt-in package, the restricted x86 worker accepts HEM modules up to 16 MiB and document snapshots up to 4 MiB.",
         "F12 Names manages names, comments, color marks and annotation sidecars. Ctrl+F11/F12 switches retained files.",
         "F3 Edit · F9 saves changes in the browser session · Esc discards the edit transaction and leaves edit mode · use Download copy before closing",
         "In Hex edit, Tab switches byte entry columns.",

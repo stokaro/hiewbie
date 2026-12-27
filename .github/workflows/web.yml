@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install the pinned WebAssembly toolchain
-        run: rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown --component clippy
+        run: rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown,i686-pc-windows-msvc --component clippy
       - name: Check the browser module and package the local site
         run: |
           cargo clippy --locked --package hiewbie-web --package hiewbie-hem-browser --target wasm32-unknown-unknown -- -D warnings
@@ -56,6 +56,11 @@ jobs:
           unzip -p "$RUNNER_TEMP/browser-hem/XorBlock.zip" XorBlock.hem > "$RUNNER_TEMP/browser-hem/XorBlock.hem"
           unzip -p "$RUNNER_TEMP/browser-hem/PeEntryPointHere105.zip" PeEntryPointHere.hem > "$RUNNER_TEMP/browser-hem/PeEntryPointHere.hem"
           python3 -c 'from pathlib import Path; import sys; sys.path.insert(0, "scripts"); import hem_windows_reference as h; p=Path(sys.argv[1]); (p / "pe.exe").write_bytes(h.pe_input()); (p / "data.bin").write_bytes(bytes(range(256)))' "$RUNNER_TEMP/browser-hem"
+          rustc --edition=2024 --crate-type=cdylib --target=i686-pc-windows-msvc \
+            -C linker=rust-lld -C panic=abort -C opt-level=2 \
+            -C link-arg=/NOENTRY -C link-arg=/NODEFAULTLIB -C link-arg=/Brepro \
+            -o "$RUNNER_TEMP/browser-hem/HemQuestions.hem" tests/fixtures/hem_browser_questions.rs
+          echo "HIEWBIE_HEM_QUESTIONS=$RUNNER_TEMP/browser-hem/HemQuestions.hem" >> "$GITHUB_ENV"
       - name: Qualify the candidate on the runner browser
         run: |
           google-chrome --version
