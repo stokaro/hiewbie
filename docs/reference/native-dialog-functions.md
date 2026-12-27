@@ -314,8 +314,8 @@ The labels remain visible in those measured states.
 | Screen export in UTF-8 | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
 | Screen export path history | H10, H24 | Empty binding table |
 | Screen export replace confirmation | H24 | `F1` / `Ctrl+G` Help |
-| Pending patch review | H03, H13 | `F1` / `Ctrl+G` Help<br>`F2` Export |
-| Pending patch review with Shift held | H03, H13 | `F1` / `Ctrl+G` Help<br>`F2` Export |
+| Pending patch review | H03, H13 | `F1` / `Ctrl+G` Help<br>`F2` Export<br>`F3` Undo |
+| Pending patch review with Shift held | H03, H13 | `F1` / `Ctrl+G` Help<br>`F2` Export<br>`F3` Undo |
 | Patch export path | H10, H13 | `F1` / `Ctrl+G` Help |
 | Patch export replace confirmation | H13 | `F1` / `Ctrl+G` Help |
 | Reference list while scanning | H18 | `F1` / `Ctrl+G` Help |

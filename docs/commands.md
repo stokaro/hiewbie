@@ -924,6 +924,12 @@ original/current offsets and lengths, before/after byte previews and the file
 size delta. Arrows and paging select a range. Enter visits it; Ctrl+U returns
 to the same list and prior viewport, including incomplete Hex input.
 
+F3 takes the selected change back and leaves the others in the edit. Space marks a
+change with `*`, and F3 then takes all marked ones back. This is one step of Undo, and Ctrl+Z
+and Ctrl+Y work in the list too. For an insertion or a deletion the list says how far F3 moves the bytes
+behind it. Bytes that were moved are two changes, one at the old place and one at the new
+one, so mark both.
+
 F2 or E opens the output prompt. Enter exports, an existing destination requires
 Y, and Esc cancels the prompt or in-progress operation. Source and target SHA-256
 checks bind the versioned JSONL stream to precise bytes. The export never saves
@@ -2909,7 +2915,8 @@ logical document as a separate download even when its length changed.
 Ctrl+U or Alt+J opens the browser **Pending patches** review for the current
 generation. Original and current offsets and lengths remain separate, including
 insertions and deletions. The selected range shows bounded source/current byte
-previews and can be visited without dropping the review. **Export .hbp** advances
+previews and can be visited without dropping the review. **Take back** restores the original
+bytes of the selected range as one step of Undo. **Export .hbp** advances
 the shared `PatchEncoder` in bounded worker steps; Esc, a stale generation, or an
 invalid original range produces no download. The selected `File` remains
 unchanged, and a pending export remains attached to its originating browser file

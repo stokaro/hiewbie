@@ -461,3 +461,81 @@ fn failed_source_reads_keep_the_preview_and_navigation_fail_closed() {
         .unwrap();
     assert_eq!(&bytes, b"abcdef");
 }
+
+#[test]
+fn f3_takes_back_one_change_and_leaves_the_others() {
+    let mut ui = changed_ui();
+    let original = b"0123456789ABCDEFGHIJ".to_vec();
+    let changed = bytes(&mut ui);
+    open(&mut ui);
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.contains("'Space' = mark"), "{list}");
+    assert!(list.contains("3Undo"), "{list}");
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(3));
+    let mut expected = changed.clone();
+    expected[17..19].copy_from_slice(&original[17..19]);
+    assert_eq!(bytes(&mut ui), expected);
+    let list = screen(&mut ui, 80, 25);
+    assert!(list.contains("1 ranges"), "{list}");
+    assert!(list.contains("Took back 1 change."), "{list}");
+    // Undo works in the list and after it.
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), changed);
+    assert!(screen(&mut ui, 80, 25).contains("2 ranges"));
+    control(&mut ui, KeyCode::Char('y'));
+    assert_eq!(bytes(&mut ui), expected);
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), changed);
+    assert!(ui.editor.is_editing());
+}
+
+#[test]
+fn marked_changes_are_taken_back_together() {
+    let mut ui = ui(b"0123456789ABCDEFGHIJ");
+    ui.editor.dispatch(Command::BeginEdit).unwrap();
+    for (offset, removed, text) in [
+        (16, 1, &b"xy"[..]),
+        (10, 3, b""),
+        (5, 1, b"!"),
+        (0, 0, b"++"),
+    ] {
+        ui.editor
+            .document_mut()
+            .replace_literal(FileOffset::new(offset), removed, text)
+            .unwrap();
+    }
+    let changed = bytes(&mut ui);
+    assert_eq!(changed, b"++01234!6789DEFxyHIJ");
+    open(&mut ui);
+    // An insertion moves the rest of the file, and the list says so.
+    let list = screen(&mut ui, 100, 35);
+    assert!(
+        list.contains("F3 moves everything behind this change by -2 bytes"),
+        "{list}"
+    );
+    key(&mut ui, KeyCode::Char(' '));
+    key(&mut ui, KeyCode::Down);
+    assert!(
+        screen(&mut ui, 100, 35).contains("F3 moves everything behind this change by +3 bytes")
+    );
+    key(&mut ui, KeyCode::Char(' '));
+    let list = screen(&mut ui, 100, 35);
+    assert_eq!(list.matches("*0000").count(), 2, "{list}");
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(bytes(&mut ui), b"01234!6789ABCDEFxyHIJ");
+    let list = screen(&mut ui, 100, 35);
+    assert!(list.contains("Took back 2 changes."), "{list}");
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), changed);
+
+    // Without a mark F3 takes the selected change, until none is left.
+    for _ in 0..4 {
+        key(&mut ui, KeyCode::F(3));
+    }
+    assert_eq!(bytes(&mut ui), b"0123456789ABCDEFGHIJ");
+    assert!(!ui.editor.document().is_dirty());
+    key(&mut ui, KeyCode::F(3));
+    assert!(screen(&mut ui, 80, 25).contains("No pending changes"));
+}

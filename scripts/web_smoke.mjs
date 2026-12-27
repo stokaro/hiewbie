@@ -3975,6 +3975,15 @@ try {
     execFileSync("python3", [resolve("scripts/patch_verify.py"), structuralFixture,
         join(downloads, "structural.bin.hbp"), verifiedStructural], { timeout: 15_000 });
     assert.deepEqual(await readFile(verifiedStructural), structuralExpected);
+    // Take back one of the changes. Undo brings it again for the copy below.
+    await runMenuAction("Edit", "patch.review");
+    const ranges = async () => Number((await text("#dialog-form")).match(/(\d+) range\(s\)/)?.[1]);
+    await poll("the reopened pending-patch review", async () => (await ranges()) > 0);
+    const pendingRanges = await ranges();
+    await clickFormButton("Take back");
+    await poll("one change less", async () => (await ranges()) === pendingRanges - 1);
+    await clickFormButton("Close");
+    await key("z", true);
     await key("s", true);
     await waitStatus("Patched copy ready");
     await click("#download");

@@ -949,6 +949,41 @@ impl<S: ByteSource> Document<S> {
         }))
     }
 
+    /// Give each of these ranges of `plan` its original bytes again, as one step of
+    /// Undo. Ranges behind one of another length move.
+    pub(crate) fn take_back(
+        &mut self,
+        plan: &patch::PatchPlan,
+        chosen: &std::collections::BTreeSet<usize>,
+    ) -> Result<bool, Error> {
+        plan.validate(self)?;
+        let first = self.undo.len();
+        let mut result = Ok(());
+        // From the end, so that the places of the others stay valid.
+        for change in chosen.iter().rev().filter_map(|&at| plan.ranges().get(at)) {
+            let original = change.original;
+            result = self.splice(
+                change.current.offset,
+                change.current.len,
+                original.len,
+                Origin::Source(original.offset.get()),
+                0,
+            );
+            if result.is_err() {
+                break;
+            }
+        }
+        if let Err(error) = result {
+            while self.undo.len() > first {
+                self.undo()?;
+            }
+            self.forget_undone();
+            return Err(error);
+        }
+        self.join_edits(first);
+        Ok(self.undo.len() > first)
+    }
+
     /// Restore one byte to the backing source value for this transaction.
     ///
     /// This removes that byte's pending replacement rather than undoing the

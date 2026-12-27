@@ -383,7 +383,7 @@ function send(action, args = {}) {
     if (action === "begin" && frame.mode === "Hex" && !frame.editing) {
         return startHexEdit(activeSession, { kind: "command", command: { action } });
     }
-    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "text_patch_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
+    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "patch_take_back", "text_patch_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
         || action === "named" && args.id === "block.fill") {
         invalidateDownload();
         activeSession.pendingDownload = null;
@@ -5843,15 +5843,20 @@ function showPatches() {
         if (Number.isInteger(index)) send("patch_navigate", { ticket: patchPanel.ticket, index })
             .then((next) => { if (!next?.request_failed) closePanelStack(); });
     });
+    const takeBack = button("Take back", () => {
+        const index = Number(rows.value);
+        if (Number.isInteger(index)) send("patch_take_back", { ticket: patchPanel.ticket, index });
+    });
     const exportPatch = button("Export .hbp", () => startPatchExport(patchPanel.ticket));
     rows.addEventListener("change", () => {
         const index = Number(rows.value);
         if (Number.isInteger(index)) send("patch_select", { ticket: patchPanel.ticket, index });
     });
     patchPanel = {
-        ticket: ++patchTicket, rows, summary, preview, impact, error, go, exportPatch, documentVersion,
+        ticket: ++patchTicket, rows, summary, preview, impact, error, go, takeBack, exportPatch,
+        documentVersion,
     };
-    patchPanel.controls = [summary, rows, preview, impact, error, go, exportPatch,
+    patchPanel.controls = [summary, rows, preview, impact, error, go, takeBack, exportPatch,
         button("Close", closePatchReview)];
     openPanel("Pending patches", patchPanel.controls);
     send("patch_open", { ticket: patchPanel.ticket });
@@ -5879,7 +5884,8 @@ function renderPatchReview(review) {
     panel.preview.textContent = `Original: ${review.original_preview || "(empty)"}\nCurrent:  ${review.current_preview || "(empty)"}`;
     panel.impact.textContent = review.signature_impact ?? "No recognized signature impact.";
     panel.error.textContent = review.error ?? "";
-    panel.go.disabled = panel.exportPatch.disabled = review.state !== "ready" || Boolean(review.error) || exporting;
+    panel.go.disabled = panel.takeBack.disabled = panel.exportPatch.disabled =
+        review.state !== "ready" || Boolean(review.error) || exporting;
 }
 
 function startPatchExport(ticket) {

@@ -1536,6 +1536,29 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.problem(name)
     }
 
+    /// Take back the changes of `plan` with these indexes. One Undo brings them
+    /// again.
+    pub fn take_back_changes(
+        &mut self,
+        plan: &crate::patch::PatchPlan,
+        chosen: &std::collections::BTreeSet<usize>,
+    ) -> Result<bool, Error> {
+        self.require_editing()?;
+        let moved = chosen
+            .iter()
+            .filter_map(|&at| plan.ranges().get(at))
+            .any(|change| change.original.len != change.current.len);
+        let changed = self.document.take_back(plan, chosen)?;
+        if changed {
+            self.interrupt_recording("The list of changes has no portable command");
+            if moved {
+                self.structure_changed();
+            }
+            self.cursor = self.clamp(self.cursor.get());
+        }
+        Ok(changed)
+    }
+
     /// Bytes from one instruction of `mode` to the next one that can start,
     /// which for a contributed architecture is its declared alignment.
     #[must_use]

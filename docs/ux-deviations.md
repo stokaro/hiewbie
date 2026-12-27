@@ -4997,6 +4997,17 @@ the opened one and did not change. Otherwise F9 refuses it with the reason and k
 edit. `an_edit_of_a_running_program_is_saved_after_its_end` in the
 [tests](../crates/hiewbie/src/terminal/pending_tests.rs) checks both with a real program.
 
+### H05-08
+
+**Pending**, for [#1640](https://github.com/stokaro/hiewbie/issues/1640), the first of the owner's
+proposals of 2026-12-27. HIEW 8.63 has no list of pending changes. Its F3 in an edit restores the
+byte at the cursor. The list of hiewbie on Ctrl+U has a new key F3 with the label `Undo`: it takes back the
+selected change, or all changes that Space marked with `*`. The others stay, and nothing asks,
+because Ctrl+Z brings the changes again. The keys and the label wait for approval. The regressions are
+[`f3_takes_back_one_change_and_leaves_the_others`](../crates/hiewbie/src/terminal/patches_tests.rs)
+and
+[`marked_changes_are_taken_back_together`](../crates/hiewbie/src/terminal/patches_tests.rs).
+
 ## Decode differences in #1014
 
 Captured on 2026-12-19 for [#1014](https://github.com/stokaro/hiewbie/issues/1014)

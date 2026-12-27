@@ -9416,6 +9416,12 @@
       "F2"
      ],
      "label": "Export"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Undo"
     }
    ]
   },
@@ -9435,6 +9441,12 @@
       "F2"
      ],
      "label": "Export"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Undo"
     }
    ]
   },

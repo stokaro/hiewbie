@@ -263,6 +263,10 @@ pub(crate) enum Request {
         ticket: u32,
         index: usize,
     },
+    PatchTakeBack {
+        ticket: u32,
+        index: usize,
+    },
     PatchHide,
     ChecksumOpen {
         ticket: u32,
@@ -3031,19 +3035,28 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::PatchOpen { ticket } => {
-                let plan = PatchPlan::new(self.editor.document())?;
-                let signature_impact = plan
-                    .signature_impact(self.editor.document_mut(), None)?
-                    .map(|impact| impact.to_string());
-                self.patch_review = Some(PatchReview {
-                    ticket,
-                    plan,
-                    visible: true,
-                    selected: 0,
-                    signature_impact,
-                    error: None,
-                });
+                self.open_patch_review(ticket, 0)?;
                 self.status = "Pending patch review".into();
+                return Ok(());
+            }
+            Request::PatchTakeBack { ticket, index } => {
+                let plan = self
+                    .patch_review
+                    .as_ref()
+                    .filter(|review| review.ticket == ticket)
+                    .map(|review| review.plan.clone())
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Open Pending patches again",
+                    ))?;
+                if index >= plan.ranges().len() {
+                    return Err(hiewbie_core::Error::Analysis(
+                        "No patch range at that index".into(),
+                    ));
+                }
+                self.editor.take_back_changes(&plan, &[index].into())?;
+                self.low_nibble = false;
+                self.open_patch_review(ticket, index)?;
+                self.status = "Took back 1 change. Ctrl+Z brings it again.".into();
                 return Ok(());
             }
             Request::PatchReopen { ticket } => {
@@ -5348,6 +5361,26 @@ impl<S: ByteSource> Session<S> {
             source: format!("{:016X}", source.get()),
             rows,
         })
+    }
+
+    fn open_patch_review(
+        &mut self,
+        ticket: u32,
+        selected: usize,
+    ) -> Result<(), hiewbie_core::Error> {
+        let plan = PatchPlan::new(self.editor.document())?;
+        let signature_impact = plan
+            .signature_impact(self.editor.document_mut(), None)?
+            .map(|impact| impact.to_string());
+        self.patch_review = Some(PatchReview {
+            ticket,
+            selected: selected.min(plan.ranges().len().saturating_sub(1)),
+            plan,
+            visible: true,
+            signature_impact,
+            error: None,
+        });
+        Ok(())
     }
 
     fn patch_review_frame(&mut self) -> Option<PatchReviewFrame> {
@@ -16951,6 +16984,47 @@ mod tests {
         assert_eq!(current_bytes(&mut session), b"ABCDEF");
         session.request(Request::Redo);
         assert_eq!(current_bytes(&mut session), b"ABCDBCEF");
+    }
+
+    #[test]
+    fn browser_takes_back_one_pending_change() {
+        let mut session = Session::new(MemorySource::new(b"ABCDEFGH".to_vec()));
+        let read = |session: &mut Session<MemorySource>| {
+            let mut bytes = vec![0; session.editor.document().len() as usize];
+            let document = session.editor.document_mut();
+            document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+            bytes
+        };
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"edit.insert-fill","arguments":{"length":"2","byte":88}}"#,
+        );
+        session
+            .editor
+            .dispatch(Command::Goto(FileOffset::new(7)))
+            .unwrap();
+        session.editor.dispatch(Command::WriteByte(b'!')).unwrap();
+        assert_eq!(read(&mut session), b"XXABCDE!GH");
+        request(&mut session, r#"{"action":"patch_open","ticket":4}"#);
+        assert_eq!(session.frame().patch_review.unwrap().total, 2);
+        request(
+            &mut session,
+            r#"{"action":"patch_take_back","ticket":4,"index":0}"#,
+        );
+        assert_eq!(read(&mut session), b"ABCDE!GH");
+        let review = session.frame().patch_review.unwrap();
+        assert_eq!(
+            (review.total, review.state, review.visible),
+            (1, "ready", true)
+        );
+        request(
+            &mut session,
+            r#"{"action":"patch_take_back","ticket":4,"index":1}"#,
+        );
+        assert!(session.frame().request_failed);
+        request(&mut session, r#"{"action":"undo"}"#);
+        assert_eq!(read(&mut session), b"XXABCDE!GH");
     }
 
     #[test]

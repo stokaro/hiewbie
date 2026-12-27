@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use hiewbie_core::instructions::DecodeMode;
@@ -9,7 +10,9 @@ use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
-use super::render::{FOCUSED_ROW, PANEL, dialog_surface, render_file_question, row};
+use super::render::{
+    FOCUSED_ROW, PANEL, dialog_surface, render_file_question, row, two_title_dialog,
+};
 use super::save;
 use super::{
     Dialog, EntryColumn, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
@@ -23,6 +26,7 @@ const PREVIEW_BYTES: usize = 16;
 enum PatchCommand {
     Help,
     Export,
+    TakeBack,
 }
 
 const PATH_BINDINGS: &[Binding<PatchCommand>] = &[Binding::help_key(PatchCommand::Help)];
@@ -31,6 +35,8 @@ const REVIEW_BINDINGS: &[Binding<PatchCommand>] = &[
     Binding::new(2, "Export", PatchCommand::Export)
         .documented("Export a versioned SHA-256 checked patch"),
     Binding::new(2, "Export", PatchCommand::Export).modified(KeyModifiers::SHIFT),
+    Binding::new(3, "Undo", PatchCommand::TakeBack)
+        .documented("Take back the marked changes, or the selected one. Space marks it"),
 ];
 
 #[derive(Debug, Eq, PartialEq)]
@@ -47,6 +53,8 @@ struct ExportPrompt {
 pub(super) struct PatchBrowser {
     plan: PatchPlan,
     selected: usize,
+    /// The changes that F3 takes back together.
+    marked: BTreeSet<usize>,
     first: usize,
     rows: usize,
     before: String,
@@ -87,6 +95,10 @@ impl<S: ByteSource> Ui<S> {
         if self.return_to_patches() {
             return;
         }
+        self.show_patches(0);
+    }
+
+    fn show_patches(&mut self, selected: usize) {
         match PatchPlan::new(self.editor.document()) {
             Ok(plan) => {
                 let signature = match plan.signature_assessment(self.editor.document_mut()) {
@@ -95,8 +107,9 @@ impl<S: ByteSource> Ui<S> {
                     Err(_) => vec!["Signature impact is unavailable for the source.".into()],
                 };
                 let mut browser = PatchBrowser {
+                    selected: selected.min(plan.ranges().len().saturating_sub(1)),
                     plan,
-                    selected: 0,
+                    marked: BTreeSet::new(),
                     first: 0,
                     rows: 1,
                     before: String::new(),
@@ -239,6 +252,13 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Patches(browser));
             return UiAction::Continue;
         };
+        let undo = is_control_char(key, 'z');
+        if (undo || is_control_char(key, 'y')) && browser.export.is_none() {
+            let selected = browser.selected;
+            let action = self.dispatch(if undo { Command::Undo } else { Command::Redo });
+            self.show_patches(selected);
+            return action;
+        }
         if let Some(prompt) = &mut browser.export
             && !prompt.confirming
             && prompt.path.history_key(key, &self.patch_export_history)
@@ -273,6 +293,10 @@ impl<S: ByteSource> Ui<S> {
                 PatchCommand::Export => {
                     self.dialog = Some(Dialog::Patches(browser));
                     self.dispatch(Command::ExportPatch)
+                }
+                PatchCommand::TakeBack => {
+                    self.take_back_changes(browser);
+                    UiAction::Continue
                 }
             };
         }
@@ -331,6 +355,12 @@ impl<S: ByteSource> Ui<S> {
                 KeyCode::PageDown => {
                     browser.selected = browser.selected.saturating_add(browser.rows).min(last);
                 }
+                KeyCode::Char(' ') if !browser.plan.ranges().is_empty() => {
+                    if !browser.marked.remove(&browser.selected) {
+                        browser.marked.insert(browser.selected);
+                    }
+                    browser.selected = (browser.selected + 1).min(last);
+                }
                 KeyCode::Char('e' | 'E') => {
                     self.dialog = Some(Dialog::Patches(browser));
                     return self.dispatch(Command::ExportPatch);
@@ -379,6 +409,41 @@ impl<S: ByteSource> Ui<S> {
         }
         self.dialog = Some(Dialog::Patches(browser));
         UiAction::Continue
+    }
+}
+
+impl<S: ByteSource> Ui<S> {
+    /// F3 in the list. The other changes stay in the edit.
+    fn take_back_changes(&mut self, mut browser: Box<PatchBrowser>) {
+        if browser.plan.ranges().is_empty() {
+            self.dialog = Some(Dialog::Patches(browser));
+            return;
+        }
+        let mut chosen = std::mem::take(&mut browser.marked);
+        if chosen.is_empty() {
+            chosen.insert(browser.selected);
+        }
+        let length = self.editor.document().len();
+        match self.editor.take_back_changes(&browser.plan, &chosen) {
+            Ok(_) => {
+                self.clear_hex_entry();
+                if self.editor.document().len() != length {
+                    self.reset_structural_view();
+                }
+                self.show_patches(browser.selected);
+                if let Some(Dialog::Patches(browser)) = &mut self.dialog {
+                    browser.message = Some(match chosen.len() {
+                        1 => "Took back 1 change. Ctrl+Z brings it again.".into(),
+                        count => format!("Took back {count} changes. Ctrl+Z brings them again."),
+                    });
+                }
+            }
+            Err(error) => {
+                browser.message = Some(escaped_text(&error.to_string()));
+                browser.marked = chosen;
+                self.dialog = Some(Dialog::Patches(browser));
+            }
+        }
     }
 }
 
@@ -434,6 +499,16 @@ impl PatchBrowser {
 
     fn selected_range(&self) -> Option<PatchRange> {
         self.plan.ranges().get(self.selected).copied()
+    }
+
+    /// What F3 does to the other bytes of the file.
+    fn shift(&self) -> Option<String> {
+        let range = self.selected_range()?;
+        let delta = i128::from(range.original.len) - i128::from(range.current.len);
+        (delta != 0).then(|| {
+            let bytes = if delta.abs() == 1 { "byte" } else { "bytes" };
+            format!("F3 moves everything behind this change by {delta:+} {bytes}")
+        })
     }
 
     fn refresh_preview<S: ByteSource>(&mut self, document: &mut Document<S>) {
@@ -522,14 +597,15 @@ impl PatchBrowser {
     }
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, history: &History<String>) {
-        let body = dialog_surface(
+        let body = two_title_dialog(
             frame,
             area,
             96,
             area.height.saturating_sub(2).min(23),
-            " Pending patches ",
-            PANEL,
-        );
+            " Pending patches ".into(),
+            " 'Space' = mark ".into(),
+        )
+        .content;
         if body.height == 0 || body.width == 0 {
             return;
         }
@@ -543,7 +619,7 @@ impl PatchBrowser {
         frame.render_widget(Paragraph::new(summary).style(PANEL), row(body, 0));
         if body.height > 1 {
             frame.render_widget(
-                Paragraph::new("Original offset/length      Current offset/length (hex)")
+                Paragraph::new(" Original offset/length      Current offset/length (hex)")
                     .style(PANEL),
                 row(body, 1),
             );
@@ -569,7 +645,12 @@ impl PatchBrowser {
             .take(available)
         {
             let text = format!(
-                "{:016X} {:X}  ->  {:016X} {:X}",
+                "{}{:016X} {:X}  ->  {:016X} {:X}",
+                if self.marked.contains(&index) {
+                    '*'
+                } else {
+                    ' '
+                },
                 range.original.offset.get(),
                 range.original.len,
                 range.current.offset.get(),
@@ -621,7 +702,9 @@ impl PatchBrowser {
             for (line, text) in [
                 format!("Before: {}", self.before),
                 format!("After:  {}", self.after),
-                "Hex preview: first 16 bytes; full ranges are exported".to_owned(),
+                self.shift().unwrap_or_else(|| {
+                    "Hex preview: first 16 bytes; full ranges are exported".to_owned()
+                }),
                 self.message.clone().unwrap_or_default(),
             ]
             .into_iter()
