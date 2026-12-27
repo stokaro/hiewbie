@@ -4,7 +4,7 @@
 const DIGITS: usize = 10;
 
 /// `0.1.0`, or `0.1.0 (1ea61a4eb9)` for a program from a release workflow. A nightly
-/// build has the version of the last release, so only the commit tells them apart.
+/// build can share a version with other builds, so the commit distinguishes them.
 #[must_use]
 pub fn version() -> String {
     describe(env!("CARGO_PKG_VERSION"), option_env!("HIEWBIE_COMMIT"))

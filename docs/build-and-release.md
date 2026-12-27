@@ -1377,7 +1377,9 @@ main ── nightly.py start ── newest commit with all checks of a release
   that leaves the published build as it is.
 - GitHub refuses a branch or a tag on a commit whose workflow files differ from those of `main`, so
   such a commit waits for the next night.
-- The version is the one of the last release. `hiewbie --version` and the information panel have the first ten
+- Nightly displays the workspace version. The comparison in its notes starts at the latest
+  published stable tag, even while the next version is being prepared.
+  `hiewbie --version` and the information panel have the first ten
   digits of the commit behind it. A release workflow passes the commit to the compiler in
   `HIEWBIE_COMMIT`, and the replays of the archives compare it. A build without this variable shows the version
   alone. `README.txt` and `package.json` in each native archive have the complete commit.
@@ -1392,6 +1394,12 @@ tag `vMAJOR.MINOR.PATCH` matching the version in `Cargo.toml`. A pull request
 runs the tests. A manual run qualifies a candidate without publishing it.
 The new-tag path in the [release workflow](../.github/workflows/release-candidate.yml)
 qualifies the tagged commit and publishes that run's verified files.
+
+Write the user-facing changes in `docs/releases/MAJOR.MINOR.PATCH.md` before tagging.
+The publisher includes the matching file from the tagged checkout above the commit and
+verification details. When the file is absent, it keeps the standard verification details.
+The installation page for a release points to that tag's archives and checksums. The
+main documentation links to the latest stable release.
 
 1. The assembly job passes the immutable artifact ID and the SHA-256 of
    `verification.json` to the two downstream jobs. Both download that same

@@ -81,7 +81,11 @@ export function versioned(html, base) {
     ),
   );
   const tag = base.replaceAll('/', '');
-  return tag === EDGE ? links : links.replace(/(github\.com\/stokaro\/hiewbie\/(?:blob|raw|tree)\/)main\//g, `$1${tag}/`);
+  if (tag === EDGE) return links;
+  return links
+    .replace(/(github\.com\/stokaro\/hiewbie\/(?:blob|raw|tree)\/)main\//g, `$1${tag}/`)
+    .replaceAll(`href="${REPOSITORY}/releases/latest"`, `href="${REPOSITORY}/releases/tag/${tag}"`)
+    .replaceAll(`href="${REPOSITORY}/releases/latest/download/`, `href="${REPOSITORY}/releases/download/${tag}/`);
 }
 
 async function main(folder) {

@@ -3,7 +3,7 @@
 <p align="center"><strong>An open-source, cross-platform hex editor and disassembler.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/stokaro/hiewbie/releases/tag/v0.1.0"><img alt="Download hiewbie v0.1.0" src="https://img.shields.io/badge/release-v0.1.0-blue?style=plastic"></a>
+  <a href="https://github.com/stokaro/hiewbie/releases/latest"><img alt="Latest stable hiewbie release" src="https://img.shields.io/github/v/release/stokaro/hiewbie?style=plastic"></a>
   <a href="https://github.com/stokaro/hiewbie/releases/tag/nightly"><img alt="Download the nightly build" src="https://img.shields.io/badge/try-nightly-orange?style=plastic"></a>
   <a href="https://github.com/stokaro/hiewbie/actions/workflows/rust.yml"><img alt="Rust CI" src="https://img.shields.io/github/actions/workflow/status/stokaro/hiewbie/rust.yml?branch=main&amp;label=CI&amp;logo=github&amp;style=plastic"></a>
   <a href="#required-release-platforms"><img alt="Build targets: macOS, Linux, Windows, FreeBSD" src="https://img.shields.io/badge/build%20targets-macOS%20%7C%20Linux%20%7C%20Windows%20%7C%20FreeBSD-blue?style=plastic"></a>
@@ -19,10 +19,10 @@ Our goal is to support everything HIEW can do and go further while preserving
 the commands and workflows HIEW users know. hiewbie is an independent project
 written in Rust and released under the [MIT License](LICENSE).
 
-**[Download hiewbie v0.1.0](https://github.com/stokaro/hiewbie/releases/tag/v0.1.0)** for macOS, Windows,
-Linux, FreeBSD or the browser. The [verified checksums](docs/evidence/main-candidate.md#archive-checksums)
-cover all eleven archives. For native use, keep the extracted editor and
-helper together.
+**[Download the latest stable release](https://github.com/stokaro/hiewbie/releases/latest)** for macOS, Windows,
+Linux, FreeBSD or the browser. Verify the archive against the
+[`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/latest/download/SHA256SUMS)
+from the same release. Keep the native editor and helper together.
 
 ### Nightly build
 
@@ -39,8 +39,8 @@ notarized. The links stay the same, and the files behind them change every night
 | FreeBSD | [x64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-x86_64-unknown-freebsd.tar.gz) · [ARM64](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-aarch64-unknown-freebsd.tar.gz) |
 | Browser | [Web ZIP](https://github.com/stokaro/hiewbie/releases/download/nightly/hiewbie-nightly-web.zip) |
 
-Compare a file with [`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/nightly/SHA256SUMS). The version is
-the one of the last release, and `hiewbie --version` has the commit behind it. Please add
+Compare a file with [`SHA256SUMS`](https://github.com/stokaro/hiewbie/releases/download/nightly/SHA256SUMS). `hiewbie --version`
+shows the workspace version and the commit. Please add
 both to a [bug report](https://github.com/stokaro/hiewbie/issues).
 
 **[Open Hiewbie in your browser](https://online.hiewbie.com/).** Inspect a local

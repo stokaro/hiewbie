@@ -172,6 +172,17 @@ class PublisherTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.read()
 
+    def test_publication_includes_only_the_tagged_versions_notes(self):
+        notes = self.root / "docs" / "releases"
+        notes.mkdir(parents=True)
+        (notes / "1.2.2.md").write_text("Previous changes")
+        (notes / "1.2.3.md").write_text("Changes in **1.2.3**.\n")
+        release.publish(self.candidate)
+        body = self.github.release["body"]
+        self.assertTrue(body.startswith("Changes in **1.2.3**.\n\nBuilt from "))
+        self.assertNotIn("Previous changes", body)
+        self.assertIn(self.candidate.report_hash, body)
+
     def test_publication_is_idempotent_and_download_is_independent(self):
         release.publish(self.candidate)
         self.assertCountEqual(self.github.downloads, [ARCHIVE, "SHA256SUMS"])
