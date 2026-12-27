@@ -19063,6 +19063,87 @@ fn a_long_message_shows_its_whole_text_and_keeps_the_edited_row() {
     }
 }
 
+/// A message takes at most a third of the screen. A longer one opens in a window
+/// with the whole text (WIN-04).
+#[test]
+fn a_message_longer_than_a_third_of_the_screen_scrolls_in_a_window() {
+    let words = |count: usize| {
+        let words: Vec<_> = (0..count).map(|word| format!("word{word:04}")).collect();
+        words.join(" ")
+    };
+    for (width, height) in [(80, 25), (50, 20), (160, 40)] {
+        for mode in [ViewMode::Hex, ViewMode::Text, ViewMode::Code] {
+            let mut app = ui(&[0x90; 1024]);
+            app.dispatch(Command::SetMode(mode));
+            let before = screen(&mut app, width, height);
+            // The longest message without a window, and one word more.
+            let count = (1..2000)
+                .find(|count| {
+                    app.message = words(*count);
+                    app.message_rows(width) > usize::from(height / 3)
+                })
+                .unwrap();
+            app.notice(words(count - 1));
+            let rows = screen(&mut app, width, height);
+            assert!(!rows.contains(" Message "), "{rows}");
+            let free = usize::from(height) - 2 - usize::from(height / 3);
+            for y in 1..=free {
+                assert_eq!(before.lines().nth(y), rows.lines().nth(y), "{y}\n{rows}");
+            }
+
+            app.notice(words(600));
+            let first = screen(&mut app, width, height);
+            assert!(first.contains(" Message "), "{first}");
+            assert!(first.contains(" of "), "{first}");
+            assert!(
+                first.contains("word0000") && !first.contains("word0599"),
+                "{first}"
+            );
+            assert!(!app.has_input_caret());
+            // The keys and the wheel scroll, and every word can be read.
+            let mut seen = first.clone();
+            for _ in 0..600 {
+                key(&mut app, KeyCode::PageDown);
+                seen += &screen(&mut app, width, height);
+                if seen.contains("word0599") {
+                    break;
+                }
+            }
+            for word in words(600).split(' ') {
+                assert!(seen.contains(word), "{width}x{height} {word}");
+            }
+            key(&mut app, KeyCode::Home);
+            assert_eq!(screen(&mut app, width, height), first);
+            // Another key closes the window and does no more.
+            key(&mut app, KeyCode::F(5));
+            assert!(app.dialog.is_none());
+            assert_eq!(screen(&mut app, width, height), before);
+        }
+    }
+
+    // The window covers another one, and the key goes to the upper one.
+    let mut app = ui(&[0x90; 64]);
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::F(5));
+    type_text(&mut app, "12");
+    app.notice(words(600));
+    assert!(screen(&mut app, 80, 25).contains(" Message "));
+    app.paste("34");
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_some());
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x12));
+
+    // No size of the terminal breaks it.
+    for (width, height) in [(1, 1), (10, 3), (23, 5), (30, 7), (80, 4)] {
+        app.notice(words(600));
+        screen(&mut app, width, height);
+        key(&mut app, KeyCode::Down);
+        screen(&mut app, width, height);
+        key(&mut app, KeyCode::Esc);
+    }
+}
+
 #[test]
 fn command_index_finds_a_task_and_shows_its_steps() {
     let mut ui = ui(&[0x90; 64]);

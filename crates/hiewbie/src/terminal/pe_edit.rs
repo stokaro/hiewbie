@@ -1168,13 +1168,19 @@ impl SectionEdit {
         })
     }
 
+    /// The whole name in a row of the working copy.
+    pub(super) fn name(&self, index: usize) -> Option<String> {
+        let entry = self.table.entry(index)?;
+        Some(file_text(entry[..8].split(|&byte| byte == 0).next()?))
+    }
+
     /// The text of one ObjTbl row of the working copy.
     pub(super) fn row_text(&self, index: usize) -> Option<String> {
         let entry = self.table.entry(index)?;
         let dword = |at: usize| {
             u32::from_le_bytes([entry[at], entry[at + 1], entry[at + 2], entry[at + 3]])
         };
-        let name = file_text(entry[..8].split(|&byte| byte == 0).next()?);
+        let name = self.name(index)?;
         Some(format!(
             "{:>5} {} {:08X} {:08X} {:08X} {:08X} {:08X}",
             index + 1,

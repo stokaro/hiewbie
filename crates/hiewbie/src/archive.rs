@@ -17,7 +17,7 @@ use hiewbie_core::formats;
 use hiewbie_core::{ByteSource, Document, FileOffset};
 
 pub use hiewbie_archive::{Error, Modified};
-use hiewbie_archive::{PREFIX_BYTES, TAIL_BYTES, is_archive, is_attached_archive};
+use hiewbie_archive::{PREFIX_BYTES, TAIL_BYTES, attached_archive, is_archive};
 
 use crate::file::{FileSource, MemberWriter};
 
@@ -41,8 +41,8 @@ pub enum Purpose {
 pub enum Holder {
     /// The file is the archive.
     Archive,
-    /// The file is a program, and the archive is behind its image.
-    Program,
+    /// The file is a program, and an archive of this format is behind its image.
+    Program(&'static str),
 }
 
 /// Where a path led.
@@ -302,8 +302,7 @@ pub fn holder_at(path: &Path) -> io::Result<Option<Holder>> {
         return Ok(None);
     }
     let mut document = Document::new(FileSource::open(path)?);
-    let attached = follows_program(&start, &mut document)?;
-    Ok(attached.then_some(Holder::Program))
+    Ok(follows_program(&start, &mut document)?.map(Holder::Program))
 }
 
 /// How `document` holds an archive.
@@ -312,9 +311,10 @@ pub fn holder<S: ByteSource>(document: &mut Document<S>) -> io::Result<Option<Ho
     if is_archive(&start) {
         return Ok(Some(Holder::Archive));
     }
-    let program = hiewbie_archive::AVAILABLE && starts_program(&start);
-    let attached = program && follows_program(&start, document)?;
-    Ok(attached.then_some(Holder::Program))
+    if !hiewbie_archive::AVAILABLE || !starts_program(&start) {
+        return Ok(None);
+    }
+    Ok(follows_program(&start, document)?.map(Holder::Program))
 }
 
 /// Whether a file starts as a DOS or Windows program, as ELF or as Mach-O. The
@@ -333,9 +333,12 @@ fn starts_program(start: &[u8]) -> bool {
     MAGIC.iter().any(|magic| start.starts_with(magic))
 }
 
-/// Whether the bytes behind the image of a program are an archive. A program
-/// that the reader refuses has no known end.
-fn follows_program<S: ByteSource>(start: &[u8], document: &mut Document<S>) -> io::Result<bool> {
+/// The format of the archive behind the image of a program. A program that the
+/// reader refuses has no known end.
+fn follows_program<S: ByteSource>(
+    start: &[u8],
+    document: &mut Document<S>,
+) -> io::Result<Option<&'static str>> {
     let overlay = formats::inspect(document, None)
         .ok()
         .flatten()
@@ -346,9 +349,9 @@ fn follows_program<S: ByteSource>(start: &[u8], document: &mut Document<S>) -> i
             let archive = read_start(document, range.offset)?;
             let end = document.len().saturating_sub(TAIL_BYTES as u64);
             let tail = read(document, FileOffset::new(end), TAIL_BYTES)?;
-            Ok(is_attached_archive(start, &archive, &tail))
+            Ok(attached_archive(start, &archive, &tail))
         }
-        None => Ok(false),
+        None => Ok(None),
     }
 }
 

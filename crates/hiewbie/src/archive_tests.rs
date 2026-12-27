@@ -303,18 +303,19 @@ fn a_program_with_an_archive_behind_it_is_recognized() {
     let seven = fs::read(archives.path("tools.7z")).unwrap();
     let settings = b";!@Install@!UTF-8!\r\nTitle=\"Tools\"\r\n;!@InstallEnd@!\r\n";
     let configured = [&settings[..], &seven].concat();
-    for (name, tail, signed, member) in [
-        ("zip.exe", &zip, false, "readme.txt"),
-        ("7z.exe", &seven, false, "HELLO.EXE"),
-        ("signed.exe", &seven, true, "HELLO.EXE"),
-        ("configured.exe", &configured, false, "HELLO.EXE"),
+    for (name, tail, signed, format, member) in [
+        ("zip.exe", &zip, false, "ZIP", "readme.txt"),
+        ("7z.exe", &seven, false, "7z", "HELLO.EXE"),
+        ("signed.exe", &seven, true, "7z", "HELLO.EXE"),
+        ("configured.exe", &configured, false, "7z", "HELLO.EXE"),
     ] {
+        let program = Holder::Program(format);
         let path = write(&directory, name, &attached(PROGRAM, tail, signed));
-        assert_eq!(holder_at(&path).unwrap(), Some(Holder::Program), "{name}");
+        assert_eq!(holder_at(&path).unwrap(), Some(program), "{name}");
         let mut opening = Opening::file(path.clone(), Purpose::Ask);
         assert!(matches!(
             run(&mut opening),
-            Ok(Opened::Archive(Holder::Program))
+            Ok(Opened::Archive(holder)) if holder == program
         ));
         // Both answers lead on from the question.
         opening.choose(Purpose::Bytes);
@@ -350,9 +351,9 @@ fn a_program_with_an_archive_behind_it_is_recognized() {
     // for DOS or Windows.
     let rar = b"Rar!\x1a\x07\x01\0";
     for (name, image, tail, holder) in [
-        ("rar.exe", PROGRAM, &rar[..], Some(Holder::Program)),
-        ("rar", &elf(), rar, Some(Holder::Program)),
-        ("zip", &elf(), &zip, Some(Holder::Program)),
+        ("rar.exe", PROGRAM, &rar[..], Some(Holder::Program("RAR"))),
+        ("rar", &elf(), rar, Some(Holder::Program("RAR"))),
+        ("zip", &elf(), &zip, Some(Holder::Program("ZIP"))),
         ("7z", &elf(), &seven, None),
     ] {
         let path = write(&directory, name, &attached(image, tail, false));
@@ -373,7 +374,7 @@ fn a_program_with_an_archive_behind_it_is_recognized() {
     let mut opening = Opening::inside(&outer.join("setup.exe"), Purpose::Ask).unwrap();
     assert!(matches!(
         run(&mut opening),
-        Ok(Opened::Archive(Holder::Program))
+        Ok(Opened::Archive(Holder::Program("ZIP")))
     ));
     opening.choose(Purpose::Bytes);
     assert_eq!(member(run(&mut opening)).1, setup);

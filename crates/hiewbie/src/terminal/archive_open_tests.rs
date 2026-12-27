@@ -48,12 +48,24 @@ fn a_menu_asks_whether_to_open_an_archive_or_a_file_from_it() {
 /// #1563: HIEW opens a program, so that is the first item of its menu.
 #[test]
 fn the_menu_of_a_self_extracting_program_offers_the_program_first() {
-    let mut menu = ArchiveMenu::new(Path::new("setup.exe"), Holder::Program);
+    let mut menu = ArchiveMenu::new(Path::new("setup.exe"), Holder::Program("ZIP"));
     let shown = screen(80, 25, |frame| menu.render(frame)).join("\n");
+    let reason = shown.find("║ Self-extracting ZIP archive  ║");
     let program = shown.find("║ Open the program itself      ║");
     let member = shown.find("║ Open a file from the archive ║");
     assert!(shown.contains("═ setup.exe ═"), "{shown}");
+    assert!(reason.is_some() && reason < program, "{shown}");
     assert!(program.is_some() && program < member, "{shown}");
+    for format in ["7z", "RAR"] {
+        let mut menu = ArchiveMenu::new(Path::new("setup.exe"), Holder::Program(format));
+        let shown = screen(80, 25, |frame| menu.render(frame)).join("\n");
+        let text = format!("Self-extracting {format} archive");
+        assert!(shown.contains(&text), "{shown}");
+        // The two items stay in a terminal without room for the reason.
+        for height in 3..8 {
+            screen(80, height, |frame| menu.render(frame));
+        }
+    }
     let press = |menu: &mut ArchiveMenu, code| menu.key(KeyEvent::new(code, KeyModifiers::NONE));
     assert!(matches!(
         press(&mut menu, KeyCode::Enter),

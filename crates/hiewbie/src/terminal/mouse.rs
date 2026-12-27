@@ -355,6 +355,9 @@ impl<S: ByteSource> Ui<S> {
         {
             return None;
         }
+        if self.message_window.is_some() {
+            return self.message_window_mouse(event, Instant::now());
+        }
         self.mouse_at(event, Instant::now())
     }
 

@@ -20,6 +20,9 @@ pub enum TaskMatch {
     NameWords,
     /// Every word of the query starts a word of the name or of a term.
     AnyWords,
+    /// Every word of the query means the same as a word of the name, of the ID
+    /// or of a term.
+    SameMeaning,
     /// The query is a part of the ID.
     IdPart,
     /// Every word of the query is somewhere in the texts of the command.
@@ -79,6 +82,15 @@ impl TaskText<'_> {
         {
             return Some(TaskMatch::AnyWords);
         }
+        let means = |text: &str, word: &str| {
+            text_words(text).any(|part| meaning(singular(part)) == meaning(word))
+        };
+        if words.iter().all(|word| {
+            [name.as_str(), &id].iter().any(|text| means(text, word))
+                || self.terms.iter().any(|term| means(term, word))
+        }) {
+            return Some(TaskMatch::SameMeaning);
+        }
         if id.contains(&query) {
             return Some(TaskMatch::IdPart);
         }
@@ -104,6 +116,32 @@ fn singular(word: &str) -> &str {
     word.strip_suffix('s')
         .filter(|stem| stem.len() > 2 && !stem.ends_with('s'))
         .unwrap_or(word)
+}
+
+/// Words that a user takes for the same thing in a task. Each group is short, so
+/// that a word does not bring commands for another task.
+const MEANINGS: &[&[&str]] = &[
+    &["save", "write", "store", "export", "dump", "extract"],
+    &["selection", "selected", "block", "range", "region"],
+    &["find", "search", "locate"],
+    &["goto", "jump"],
+    &["delete", "remove", "erase"],
+    &["change", "edit", "modify", "patch"],
+    &["show", "display", "view", "review"],
+    &["open", "load"],
+    &["close", "quit", "exit", "leave"],
+    &["difference", "diff", "compare"],
+    &["copy", "duplicate", "clone"],
+    &["undo", "revert"],
+    &["plugin", "extension", "module"],
+];
+
+/// The first word of the group that `word` belongs to, or the word itself.
+fn meaning(word: &str) -> &str {
+    MEANINGS
+        .iter()
+        .find(|group| group.contains(&word))
+        .map_or(word, |group| group[0])
 }
 
 /// Sort the answers to a query: the better match first, a command that works
@@ -294,6 +332,76 @@ mod tests {
         })
         .collect();
         assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// A user does not know which of several words the command has.
+    #[test]
+    fn other_words_for_a_task_find_the_same_command() {
+        let mut wrong = Vec::new();
+        for (expected, queries) in [
+            (
+                "block.export",
+                &[
+                    "save selection",
+                    "dump block",
+                    "export block",
+                    "write selection",
+                    "store block",
+                    "extract range",
+                    "save range",
+                    "save selected region",
+                ][..],
+            ),
+            (
+                "file.save-copy",
+                &["save copy", "write a copy", "export a copy"],
+            ),
+            (
+                "analysis.find-references",
+                &["locate references", "search xref"],
+            ),
+            (
+                "extensions.open",
+                &["open plugin", "load module", "run extension"],
+            ),
+            (
+                "patch.review",
+                &["review edits", "compare", "pending edits", "show patches"],
+            ),
+            ("view.quit", &["leave", "exit"]),
+            ("navigate.open-goto", &["jump to address", "goto address"]),
+        ] {
+            for query in queries {
+                let found = answers(query).first().copied();
+                if found != Some(expected) {
+                    wrong.push((*query, found, expected));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+    /// Words of one group do not hide the command that has the word itself.
+    #[test]
+    fn a_synonym_comes_after_the_word_itself() {
+        let place = |query: &str, id: &str| answers(query).iter().position(|found| *found == id);
+        for (query, exact, other) in [
+            ("search", "search.open", "analysis.find-references"),
+            ("dump", "block.export", "file.save"),
+        ] {
+            let exact = place(query, exact);
+            assert!(exact.is_some(), "{query}");
+            assert!(
+                place(query, other).is_none_or(|other| exact < Some(other)),
+                "{query}"
+            );
+        }
+        // Each word stands in one group, so its meaning is clear.
+        let mut words: Vec<_> = MEANINGS.iter().flat_map(|group| group.iter()).collect();
+        let count = words.len();
+        words.sort_unstable();
+        words.dedup();
+        assert_eq!(words.len(), count);
     }
 
     #[test]

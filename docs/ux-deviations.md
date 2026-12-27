@@ -75,8 +75,11 @@ at its end is visible. A message that fits keeps its one row. In Hex the row of 
 edited byte stays visible, and the message is above it. The regression is
 [`a_long_message_shows_its_whole_text_and_keeps_the_edited_row`](../crates/hiewbie/src/terminal/tests.rs).
 
-The owner added a limit of a third of the screen, and a window for a longer message.
-[#1632](https://github.com/stokaro/hiewbie/issues/1632) does it.
+The owner added a limit of a third of the screen. A longer message opens in the window
+` Message ` with the whole text, and the lower frame names the lines that it shows, such as
+` 1-17 of 40 `. The arrow keys, PgUp, PgDn, Home, End and the wheel scroll, and another key
+closes it ([#1632](https://github.com/stokaro/hiewbie/issues/1632)):
+[`a_message_longer_than_a_third_of_the_screen_scrolls_in_a_window`](../crates/hiewbie/src/terminal/tests.rs).
 
 ## H20 x86 assembly
 
@@ -786,8 +789,11 @@ checks the window at 80×25, and
 [`a_task_finds_its_command_first`](../crates/hiewbie-core/src/command/task_search.rs)
 the answers to 29 tasks.
 
-The owner added that other words for the same task must find the command.
-[#1633](https://github.com/stokaro/hiewbie/issues/1633) does it.
+The owner added that other words for the same task must find the command. `save selection`,
+`dump block`, `export block` and `write range` all find `block.export`, because words such as
+save and export count as one word in a search. A command that has the word itself comes first
+([`other_words_for_a_task_find_the_same_command`](../crates/hiewbie-core/src/command/task_search.rs),
+[#1633](https://github.com/stokaro/hiewbie/issues/1633)).
 
 ### H01-08
 
@@ -4484,8 +4490,10 @@ object file, a character with two cells, or a byte that is written as `\x80`
 ([DEC-17](#dec-17)). Such a name ends in `►`, for example `.text$o►`. Regression:
 [`wide_and_long_names_keep_the_columns_of_the_tables`](../crates/hiewbie/src/terminal/file_text_tests.rs).
 
-The owner added that the status row shows the full name of the selected section.
-[#1638](https://github.com/stokaro/hiewbie/issues/1638) does it.
+The owner added that the row above the function bar shows the full name of the selected
+section when its cell is cut. This is the same for ELF and Mach-O, where the column has 12,
+17 or 16 cells ([#1638](https://github.com/stokaro/hiewbie/issues/1638)):
+[`a_cut_section_name_is_complete_above_the_function_bar`](../crates/hiewbie/src/terminal/file_text_tests.rs).
 
 ## x86 Decode against the Intel SDM
 
@@ -5273,6 +5281,7 @@ Hiewbie sees the archive behind its image and asks, in the menu of
 
 ```text
 ╔═════════ setup.exe ══════════╗
+║ Self-extracting ZIP archive  ║
 ║ Open the program itself      ║
 ║ Open a file from the archive ║
 ╚══════════════════════════════╝
@@ -5285,5 +5294,5 @@ A program without an archive opens at once. With the setting `archives` at `list
 and
 [`enter_asks_whether_to_open_an_archive_or_a_file_from_it`](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs).
 
-The owner added that the window must say that the program is a self-extracting archive.
-[#1634](https://github.com/stokaro/hiewbie/issues/1634) does it.
+The owner asked for the first line, which says why there is a question and names the format:
+ZIP, 7z or RAR ([#1634](https://github.com/stokaro/hiewbie/issues/1634)).

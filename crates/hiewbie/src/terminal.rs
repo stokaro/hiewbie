@@ -42,6 +42,7 @@ mod list_scroll;
 mod logical_section;
 mod macro_slots;
 mod macros;
+mod message_window;
 mod mode_view;
 mod mouse;
 mod multi_search;
@@ -2572,6 +2573,7 @@ struct Ui<S: ByteSource> {
     /// The terminal tells Ctrl+7 apart from Ctrl+/, so Ctrl+7 plays slot 7.
     control_digits_differ: bool,
     alert_sound: alert_sound::AlertSound,
+    message_window: Option<message_window::MessageWindow>,
     macro_replay: Option<macros::Replay>,
     startup_macro_error: Option<String>,
     pointed_low_nibble: bool,
@@ -2749,6 +2751,7 @@ impl<S: ByteSource> Ui<S> {
             macros: macro_slots::MacroSlots::default(),
             control_digits_differ: false,
             alert_sound: alert_sound::AlertSound::default(),
+            message_window: None,
             macro_replay: None,
             startup_macro_error: None,
             pointed_low_nibble: false,
@@ -3431,7 +3434,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn paste_data(&mut self, data: Result<&str, &'static str>) {
-        if self.macro_replay.is_some() || self.text_index_seek().is_some() {
+        if self.macro_replay.is_some()
+            || self.text_index_seek().is_some()
+            || self.message_window.is_some()
+        {
             return;
         }
         self.mouse_map.reset_gestures();
@@ -3609,6 +3615,9 @@ impl<S: ByteSource> Ui<S> {
         }
         self.mouse_map.reset_gestures();
         self.shortcut_pointer.reset();
+        if self.message_window_key(key) {
+            return UiAction::Continue;
+        }
         if self.text_index_seek().is_some() {
             if (key.code == KeyCode::Esc && key.modifiers.is_empty()) || is_control_char(key, 'c') {
                 self.leave_text_index("Text indexing canceled · Showing raw bytes");
@@ -3980,7 +3989,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn has_input_caret(&self) -> bool {
-        if self.license_hides_caret() {
+        if self.license_hides_caret() || self.message_window.is_some() {
             return false;
         }
         if let Some(SaveDisplay::CopyPath(prompt)) = &self.save_display {

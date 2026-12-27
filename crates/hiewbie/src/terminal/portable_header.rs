@@ -392,6 +392,20 @@ fn inspected_section_row(image: &Executable, index: usize, wide: bool) -> Marked
     }
 }
 
+/// The name of a row in the section table of an ELF or Mach-O file, and the cells
+/// of its column.
+pub(super) fn listed_section_name(image: &Executable, index: usize) -> Option<(&str, usize)> {
+    if is_elf(image) {
+        let cells = if image.format == BinaryFormat::Elf64 {
+            17
+        } else {
+            12
+        };
+        return Some((&image.elf_sections().get(index)?.name, cells));
+    }
+    Some((&image.macho_sections().get(index)?.name, 16))
+}
+
 /// A name in the cells of its column. HIEW does not mark a cut name of an ELF
 /// table.
 fn clipped(name: &str, cells: usize) -> String {

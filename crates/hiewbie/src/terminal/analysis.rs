@@ -5213,6 +5213,26 @@ impl<S: ByteSource> Ui<S> {
         self.dialog = Some(Dialog::Analysis(dialog));
     }
 
+    pub(super) fn render_cut_section_name(
+        &self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        dialog: &AnalysisDialog,
+    ) {
+        // A message of a key and the problem of a damaged file are more urgent.
+        if dialog.help.is_some() || (self.show_hex_message && !self.message.is_empty()) {
+            return;
+        }
+        let edit = dialog.pe_edit.as_ref().and_then(pe_edit::PeEdit::sections);
+        if let Some(image) = self
+            .page_image(dialog.page)
+            .filter(|image| image.inspection.is_none())
+            && let Some(name) = cut_section_name(image, dialog.page, dialog.selected, edit)
+        {
+            render_header_message(frame, area, &name);
+        }
+    }
+
     pub(super) fn render_analysis_dialog(
         &self,
         frame: &mut Frame<'_>,
@@ -5967,6 +5987,34 @@ fn render_inspection_problem(
     inspection: &hiewbie_core::formats::HeaderInspection,
 ) {
     render_header_message(frame, area, &inspection.problem);
+}
+
+/// The name of the selected section when its column cannot show it (HDR-34).
+fn cut_section_name(
+    image: &Executable,
+    page: AnalysisPage,
+    selected: usize,
+    edit: Option<&pe_edit::SectionEdit>,
+) -> Option<String> {
+    let (name, cells) = match page {
+        AnalysisPage::ElfSections | AnalysisPage::MachOSections => {
+            let (name, cells) = portable_header::listed_section_name(image, selected)?;
+            (name.to_owned(), cells)
+        }
+        AnalysisPage::Regions if te_header::is_te_or_object(image) => {
+            (te_header::sections(image).get(selected)?.name.clone(), 8)
+        }
+        AnalysisPage::Regions if pe_header::is_pe(image) => {
+            let name = match edit.filter(|edit| edit.table.is_changed()) {
+                Some(edit) => edit.name(selected)?,
+                None => image.pe_sections().get(selected)?.name.clone(),
+            };
+            (name, 8)
+        }
+        _ => return None,
+    };
+    let shown = escaped_text(&name);
+    (Line::raw(shown.as_str()).width() > cells).then_some(name)
 }
 
 fn render_header_message(frame: &mut Frame<'_>, area: Rect, text: &str) {

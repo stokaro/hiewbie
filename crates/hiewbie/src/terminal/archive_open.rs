@@ -119,7 +119,7 @@ const fn items(holder: Holder) -> [(&'static str, Purpose); 2] {
     let member = ("Open a file from the archive", Purpose::List);
     match holder {
         Holder::Archive => [member, ("Open the archive itself", Purpose::Bytes)],
-        Holder::Program => [("Open the program itself", Purpose::Bytes), member],
+        Holder::Program(_) => [("Open the program itself", Purpose::Bytes), member],
     }
 }
 
@@ -132,6 +132,8 @@ enum Choice {
 
 struct ArchiveMenu {
     name: String,
+    /// Why a program gets this question.
+    reason: Option<String>,
     items: [(&'static str, Purpose); 2],
     selected: usize,
     pointer: ListPointer,
@@ -141,6 +143,10 @@ impl ArchiveMenu {
     fn new(archive: &Path, holder: Holder) -> Self {
         Self {
             name: escaped_native_name(archive.file_name().unwrap_or(archive.as_os_str())),
+            reason: match holder {
+                Holder::Archive => None,
+                Holder::Program(format) => Some(format!("Self-extracting {format} archive")),
+            },
             items: items(holder),
             selected: 0,
             pointer: ListPointer::default(),
@@ -220,18 +226,29 @@ impl ArchiveMenu {
         render_full_function_bar(frame, row(area, area.height - 1), &[""; 12], &[]);
         let name = visible_tail(&self.name, area.width.saturating_sub(12).min(68));
         let title = Line::from(format!(" {name} ")).centered();
-        let text = self.items.map(|(label, _)| label.len()).into_iter().max();
+        let labels = self.items.iter().map(|(label, _)| *label);
+        let text = labels.chain(self.reason.as_deref()).map(str::len).max();
         let text = u16::try_from(text.unwrap_or_default()).unwrap_or(u16::MAX);
         let width = title.width().max(usize::from(text) + 2) as u16 + 6;
-        let surface = centered_offset_menu(frame, area, width, 6, title);
-        let content = surface.content.inner(Margin::new(1, 0));
+        let height = 6 + u16::from(self.reason.is_some());
+        let surface = centered_offset_menu(frame, area, width, height, title);
+        let mut content = surface.content.inner(Margin::new(1, 0));
+        let indent = usize::from(content.width.saturating_sub(text) / 2);
+        // A small terminal keeps the rows for the items.
+        if let Some(reason) = &self.reason
+            && usize::from(content.height) > self.items.len()
+        {
+            let line = format!("{:indent$}{reason}", "");
+            frame.render_widget(Paragraph::new(line).style(HEADER), row(content, 0));
+            content.y += 1;
+            content.height -= 1;
+        }
         // A window of one row shows the selected item.
         let first = self
             .selected
             .saturating_sub(usize::from(content.height).saturating_sub(1));
         self.pointer
             .frame(content, first, self.items.len(), surface.close);
-        let indent = usize::from(content.width.saturating_sub(text) / 2);
         let shown = usize::from(content.height);
         for (index, (label, _)) in self.items.iter().enumerate().skip(first).take(shown) {
             let style = if index == self.selected {

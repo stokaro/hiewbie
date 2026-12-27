@@ -449,7 +449,9 @@ In the native editor, open F1 Help and press `/` to search the same commands. Ty
 what you want to do, such as `export block`, `entry point` or `xref`, or any part
 of an ID. A row shows the name, the function key of the current view and the ID.
 The best answer is first: an exact ID or name, then another word for the task, then a
-name with the words, then the descriptions. Between equal answers a command
+name with the words, then words with the same meaning, then the descriptions. Save, write,
+export and dump mean the same, and so do selection, block and range, so `save selection`,
+`dump block` and `write range` find `export block`. Between equal answers a command
 that works now comes first. One that does not work now is dim, and the last row of
 the window gives the reason. F2 `Steps` shows an example of the selected command
 with its commands, keys and arguments, and what must be true before the first step.
@@ -1578,10 +1580,11 @@ menu. So does a JAR, an office document or another file with the format of an
 archive.
 
 A program with an archive behind it, such as a self-extracting one, asks as well.
-Its own code is the first item:
+The window says so, with the format of the archive, and its own code is the first item:
 
 ```text
 ╔═════════ setup.exe ══════════╗
+║ Self-extracting ZIP archive  ║
 ║ Open the program itself      ║
 ║ Open a file from the archive ║
 ╚══════════════════════════════╝
@@ -1952,6 +1955,11 @@ Windows do not list their ordinary keys. The function bar has the function
 keys, and F1 or Ctrl+G lists all keys. A window names a key only where it does
 something unusual, such as `'Enter' = preview`.
 [WIN-01 to WIN-03](ux-deviations.md#win-01) compare this with HIEW 8.63.
+
+A message stands in the rows above the function bar until the next key, and takes at most
+a third of the screen. A longer one opens in the window ` Message ` with its whole text. The
+arrow keys, PgUp, PgDn, Home, End and the wheel scroll it, the lower frame names the shown
+lines, and any other key closes it ([WIN-04](ux-deviations.md#win-04)).
 
 ### Sound of alerts
 
@@ -3094,6 +3102,11 @@ bytes that the TE header stripped, which is the section's offset in the
 file. F2 explains the selected section's characteristics and Enter goes to
 its first byte. Fields and Import are on Alt+F4 and Alt+F7, and F9 lists
 exports.
+
+A section name that is longer than its column ends in `►`, for example `.text$o►` in an
+object file. The row above the function bar has the full name of the selected section then.
+This is the same in the section tables of ELF and Mach-O files
+([HDR-34](ux-deviations.md#hdr-34)).
 
 A COFF object file, as MSVC, clang-cl and MinGW write it, opens with `COFF` in
 the title ([HDR-33](ux-deviations.md#hdr-33)). The same is true of the `/bigobj`

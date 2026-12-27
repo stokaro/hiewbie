@@ -225,6 +225,71 @@ fn wide_and_long_names_keep_the_columns_of_the_tables() {
     }
 }
 
+/// The row above the function bar has the full name of the selected section when
+/// its column cuts it (HDR-34).
+#[test]
+fn a_cut_section_name_is_complete_above_the_function_bar() {
+    let mut cut = 0;
+    for (file, image) in corpus::corpus() {
+        if !file.starts_with("elf") && !file.starts_with("macho64") {
+            continue;
+        }
+        let mut app = ui(&image);
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        key(&mut app, KeyCode::F(8));
+        key(&mut app, KeyCode::F(6));
+        let executable = app.editor.executable().expect(file);
+        let names: Vec<(String, usize)> = if executable.elf_sections().is_empty() {
+            let sections = executable.macho_sections().iter();
+            sections.map(|section| (section.name.clone(), 16)).collect()
+        } else {
+            let cells = if file.starts_with("elf64") { 17 } else { 12 };
+            let sections = executable.elf_sections().iter();
+            sections
+                .map(|section| (section.name.clone(), cells))
+                .collect()
+        };
+        key(&mut app, KeyCode::Home);
+        for (name, cells) in names {
+            let text = screen(&mut app, 100, 35);
+            let status = text.lines().nth(33).unwrap();
+            let long = name.len() > cells;
+            // The first cell is the bar of the file position.
+            let shown = status.chars().skip(1).collect::<String>().trim() == name;
+            assert_eq!(shown && !name.is_empty(), long, "{name}\n{text}");
+            cut += usize::from(long);
+            key(&mut app, KeyCode::Down);
+        }
+    }
+    assert!(cut > 0, "no file has a long name");
+
+    // A message of a key comes first.
+    let names = ["First", "Alpha", "Zeta", "Last", "gCounter", "NoFileBytes"];
+    let mut image = named_dll(false, &[0xc3], names);
+    let at = image
+        .windows(5)
+        .position(|bytes| bytes == b".text")
+        .unwrap();
+    image[at..at + 8].copy_from_slice(b"\x01\x02\x03\0\0\0\0\0");
+    let mut app = ui(&image);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::F(6));
+    key(&mut app, KeyCode::Home);
+    let text = screen(&mut app, 80, 25);
+    assert!(
+        text.lines().nth(23).unwrap().contains(r"\x01\x02\x03"),
+        "{text}"
+    );
+    app.show_hex_message = true;
+    app.message = "a key is gray".into();
+    let text = screen(&mut app, 80, 25);
+    assert!(
+        !text.lines().nth(23).unwrap().contains(r"\x01\x02\x03"),
+        "{text}"
+    );
+}
+
 #[test]
 fn the_mask_of_a_list_takes_letters_outside_ascii() {
     let names = ["Größe", "Grid", "Zeta", "Last", "名前", "NoFileBytes"];

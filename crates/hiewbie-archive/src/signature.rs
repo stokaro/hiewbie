@@ -67,14 +67,22 @@ const ZIP_END: usize = 22;
 /// longest comments do not fit.
 pub const TAIL_BYTES: usize = 64 * 1024;
 
-/// Whether an archive that ArcForge finds behind a program starts here: RAR
-/// behind any program, 7z behind one for DOS or Windows, and a ZIP that ends the
-/// file.
-pub fn is_attached(program: &[u8], prefix: &[u8], tail: &[u8]) -> bool {
+/// The format of an archive that ArcForge finds behind a program and that starts
+/// here: RAR behind any program, 7z behind one for DOS or Windows, and a ZIP that
+/// ends the file.
+pub fn attached(program: &[u8], prefix: &[u8], tail: &[u8]) -> Option<&'static str> {
     let starts = |marks: &[&[u8]]| marks.iter().any(|mark| prefix.starts_with(mark));
-    starts(&[b"Rar!\x1a\x07", b"RE\x7e\x5e"])
-        || starts(&[b"PK\x03\x04", b"PK00PK\x03\x04"]) && ends_zip(tail)
-        || program.starts_with(b"MZ") && (prefix.starts_with(SEVEN_Z) || is_configured_7z(prefix))
+    if starts(&[b"Rar!\x1a\x07", b"RE\x7e\x5e"]) {
+        Some("RAR")
+    } else if starts(&[b"PK\x03\x04", b"PK00PK\x03\x04"]) && ends_zip(tail) {
+        Some("ZIP")
+    } else if program.starts_with(b"MZ")
+        && (prefix.starts_with(SEVEN_Z) || is_configured_7z(prefix))
+    {
+        Some("7z")
+    } else {
+        None
+    }
 }
 
 /// Whether the end record of a ZIP and its comment end the file.
@@ -152,12 +160,12 @@ mod tests {
             (b"Rar!\x1a\x07\0", true),
             (SEVEN_Z, false),
         ] {
-            assert!(is_attached(PE, archive, &end), "{archive:02x?}");
-            let found = is_attached(ELF, archive, &end);
+            assert!(attached(PE, archive, &end).is_some(), "{archive:02x?}");
+            let found = attached(ELF, archive, &end).is_some();
             assert_eq!(found, behind_elf, "{archive:02x?}");
         }
         for other in [&b"MSCF\0\0\0\0"[..], b"\x1f\x8b\x08", b"!<arch>\n", b""] {
-            assert!(!is_attached(PE, other, &end), "{other:02x?}");
+            assert_eq!(attached(PE, other, &end), None, "{other:02x?}");
         }
     }
 

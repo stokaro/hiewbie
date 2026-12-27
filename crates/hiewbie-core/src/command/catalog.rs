@@ -939,7 +939,7 @@ command_catalog! {
     Command::GotoRegion(index) => "navigate.region", "Go to a section or segment", ["jump", "load region"],
         "Go to a selected file-backed section or segment", Editor,
         [index: usize => index] => Command::GotoRegion(index);
-    Command::GotoFileTarget(offset) => "navigate.file-target", "Follow a file offset", ["jump"],
+    Command::GotoFileTarget(offset) => "navigate.file-target", "Follow a file offset", ["jump to offset"],
         "Visit a checked file offset and keep the view origin", Editor,
         [offset: FileOffset => offset] => Command::GotoFileTarget(offset);
     Command::OpenCursorOffsets(CursorOffsetMenu::Table) => "navigate.offset-table", "Inspect pointer values", ["offset table", "pointers", "endian"],

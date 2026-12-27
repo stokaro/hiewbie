@@ -120,6 +120,17 @@ fn the_section_table_follows_sections_with_bytes() {
                 assert!(text.contains(&row), "{row}\n{text}");
             }
             assert!(text.contains("Offset out"), "{text}");
+            // The row above the function bar has a name that the column cuts.
+            for (code, name) in [(KeyCode::Down, ".text$other_function"), (KeyCode::Up, "")] {
+                key(&mut app, code);
+                let text = screen(&mut app, size.0, size.1);
+                let status = text.lines().nth(usize::from(size.1) - 2).unwrap();
+                assert_eq!(
+                    status.contains(".text$other_function"),
+                    !name.is_empty(),
+                    "{text}"
+                );
+            }
             key(&mut app, KeyCode::F(2));
             assert!(screen(&mut app, size.0, size.1).contains("Executable"));
             key(&mut app, KeyCode::Esc);

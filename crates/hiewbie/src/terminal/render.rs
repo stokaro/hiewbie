@@ -386,6 +386,7 @@ impl<S: ByteSource> Ui<S> {
         });
         let (document, resident) = layout.unwrap_or((Some(area), None));
         self.viewport_area = document.unwrap_or(area);
+        self.place_message(self.viewport_area);
         self.mouse_map.begin(Rect::default());
         if let Some(document) = document {
             self.render_document(frame, document);
@@ -407,6 +408,7 @@ impl<S: ByteSource> Ui<S> {
                 self.profile_layout,
             );
         }
+        self.render_message_window(frame, area);
         // HIEW draws its Ctrl+Alt panel over every state.
         if self.license_panel_visible() {
             self.render_license_panel(frame, area, self.held_modifiers);
@@ -644,7 +646,7 @@ impl<S: ByteSource> Ui<S> {
         let annotation = notes.status_line(hex);
         if (!hex && !text && !code)
             || annotation.is_some()
-            || self.show_hex_message
+            || (self.show_hex_message && self.message_window.is_none())
             || self
                 .editor
                 .block_selection()
@@ -658,6 +660,7 @@ impl<S: ByteSource> Ui<S> {
             }
             let lines = match annotation.filter(|_| !self.show_hex_message) {
                 Some(text) => vec![text],
+                None if self.message_window.is_some() => vec![Line::default()],
                 None => self.message_lines(message.width),
             };
             // The title and one row of the view stay.
@@ -1110,6 +1113,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Some(Dialog::Analysis(dialog)) => {
                 let close = self.render_analysis_dialog(frame, area, dialog);
+                self.render_cut_section_name(frame, area, dialog);
                 if let Some(message) = dialog.member_alert_message() {
                     render_compact_alert(frame, area, message);
                 } else {
@@ -1191,6 +1195,12 @@ impl<S: ByteSource> Ui<S> {
 
     /// The rows of the message. The reason of a failure is often at its end, so
     /// nothing is cut. The length of a block in progress has the end of a row.
+    /// How many rows the message takes above the function bar.
+    pub(super) fn message_rows(&self, width: u16) -> usize {
+        self.message_lines(self.rows_width(width).saturating_sub(1))
+            .len()
+    }
+
     fn message_lines(&self, width: u16) -> Vec<Line<'static>> {
         let counter = self
             .editor
