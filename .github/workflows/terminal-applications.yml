@@ -119,8 +119,9 @@ jobs:
               row="insert or replace into access (service, client, client_type, auth_value, auth_reason,
                 auth_version, indirect_object_identifier_type, indirect_object_identifier, flags)
                 values ('kTCCServiceAppleEvents', '$client', 1, 2, 0, 1, 0, '$target', 0)"
-              sudo sqlite3 "/$database" "$row"
-              sqlite3 "$HOME/$database" "$row"
+              # The system can hold the database for a moment.
+              sudo sqlite3 -cmd '.timeout 30000' "/$database" "$row"
+              sqlite3 -cmd '.timeout 30000' "$HOME/$database" "$row"
             done
           done
       - name: Replay the editor in each application
