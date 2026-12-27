@@ -232,16 +232,17 @@ try {
         await setFileInput("#file", []);
         await setFileInput("#file", [path]);
         const name = basename(path);
+        const activeName = 'document.querySelector("#filename").textContent.replace(/ \\[\\d+\\]$/, "")';
         const transition = await poll(`the ${name} open decision`, () => evaluate(`
             !document.querySelector("#popup").hidden &&
             [...document.querySelectorAll("#dialog-form button")]
                 .some((button) => button.textContent === "Keep edits")
-                ? "keep" : document.querySelector("#filename").textContent === ${JSON.stringify(name)}
+                ? "keep" : ${activeName} === ${JSON.stringify(name)}
                     ? "ready" : null
         `));
         if (transition === "keep") await clickFormButton("Keep edits");
         await poll(`the ready ${name} editor session`, () => evaluate(`
-            document.querySelector("#filename").textContent === ${JSON.stringify(name)} &&
+            ${activeName} === ${JSON.stringify(name)} &&
             document.querySelector("#position").textContent.length > 0 &&
             !document.querySelector("#status").textContent.includes("Opening the local file")
         `)).catch(async (error) => {
