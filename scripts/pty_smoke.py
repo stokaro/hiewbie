@@ -1919,6 +1919,12 @@ def file_panel_commands(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "execute Files and History commands from Help") as session:
         session.send(F9, "Open the file list", expect_output=b">UP---DIR<")
+        session.send(ALT_F5, "Identify the selected file")
+        window = session.wait_for_screen("File information", "Alt+F5 opened no window").lines()
+        for label in ("File size", "Modified UTC", "Type"):
+            if not any(label in row for row in window):
+                session.fail(f"the file information has no {label}")
+        session.send(ESC, "Return to the same row of the list")
         session.send(F1, "Open Files Help", expect_output=b"[FileList]")
         (directory / "arrived.bin").write_bytes(b"new listing")
         session.send(DOWN * 12 + b" ", "Run ReRead without Alt+F4", expect_output=b"arrived.bin")
@@ -8701,7 +8707,7 @@ def kitty_files_history_layers(binary: Path, directory: Path) -> None:
         session.send(ctrl_up, "Release Ctrl in Files", require_output=False)
         bar(" 1Help", "Files did not return to its plain layer after Ctrl")
         hold(alt, "Alt in Files",
-             " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7Archiv 8Bytes  9ArgOn 10      ")
+             " 1Drive  2Drive  3Device 4ReRead 5Info   6SizeKb 7Archiv 8Bytes  9ArgOn 10      ")
         session.send(b"\x1b[17;3~", "Show sizes in K with Alt+F6", require_output=False)
         session.wait_until(
             lambda rows, _: any("1,000 K│" in row for row in rows)

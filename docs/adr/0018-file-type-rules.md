@@ -36,8 +36,8 @@ its own. The order of the entries, the two passes (binary rules, then text rules
 and the built-in tests for tar, JSON, CSV and text encodings follow `file`.
 
 The database is 900 KB of text inside the executable. It is parsed on the first
-use, in a few milliseconds. The browser build does not call it yet, so the linker
-leaves it out there.
+use, in a few milliseconds. The browser build has it too, which makes the
+compressed download 0.4 MB larger, 5.4 MB instead of 5.0.
 
 ### Limits
 

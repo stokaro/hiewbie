@@ -8,6 +8,7 @@ mod archive_member_tests;
 mod archive_open;
 mod assembly;
 mod backend;
+mod background;
 mod base;
 mod block;
 mod block_read;
@@ -21,6 +22,7 @@ mod decoder_chooser;
 mod differences;
 mod dos_header;
 mod extensions;
+mod file_summary;
 mod fill;
 mod header_cells;
 mod help;
@@ -1233,7 +1235,9 @@ fn run_session(
                     None => {}
                 }
             }
-            UiAction::FileInformation => ui.open_file_information(),
+            UiAction::FileInformation => {
+                show_file_information(&mut ui, &mut terminal, &mut guard)?;
+            }
             UiAction::BrowseFiles => {
                 let held = ui.take_held_modifiers();
                 choose_file(
@@ -2238,7 +2242,7 @@ impl Ui<FileSource> {
         true
     }
 
-    fn open_file_information(&mut self) {
+    fn open_file_information(&mut self, summary: Option<Vec<(&'static str, String)>>) {
         let origin = match self.dialog.take() {
             Some(Dialog::License(origin)) => Some(origin),
             None => None,
@@ -2247,9 +2251,29 @@ impl Ui<FileSource> {
                 return;
             }
         };
-        let information = file_picker::FileInformation::new(self, origin);
+        let information = file_picker::FileInformation::new(self, origin, summary);
         self.dialog = Some(Dialog::FileInformation(Box::new(information)));
     }
+}
+
+/// Read what the open file is, and show it with its place and its size. After Esc
+/// the window has only these.
+fn show_file_information(
+    ui: &mut Ui<FileSource>,
+    terminal: &mut Terminal<EditorBackend<impl Write>>,
+    guard: &mut TerminalGuard,
+) -> io::Result<()> {
+    guard.set_input_caret(None)?;
+    let document = ui.editor.document_mut();
+    let summary = background::run(
+        terminal,
+        guard,
+        file_summary::READING,
+        &mut |frame| frame.render_widget(Block::default().style(render::BASE), frame.area()),
+        |canceled| file_summary::rows(document, canceled),
+    )?;
+    ui.open_file_information(summary);
+    Ok(())
 }
 
 fn ui_for_picked_file(source: FileSource, read_only: bool) -> Ui<FileSource> {
@@ -4898,14 +4922,11 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = origin.restore();
                 UiAction::Continue
             }
-            Dialog::FileInformation(mut information) => {
+            Dialog::FileInformation(information) => {
                 self.shortcut_pointer.reset();
-                self.dialog = if information.close_or_scroll(key) {
-                    information
-                        .origin
-                        .and_then(key_hints::LicenseReturn::restore)
-                } else {
-                    Some(Dialog::FileInformation(information))
+                self.dialog = match information.key(key) {
+                    Ok(information) => Some(Dialog::FileInformation(Box::new(information))),
+                    Err(origin) => origin.and_then(key_hints::LicenseReturn::restore),
                 };
                 UiAction::Continue
             }

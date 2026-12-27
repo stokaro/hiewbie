@@ -12,13 +12,14 @@ mod pe;
 #[cfg(test)]
 mod tests;
 
-use crate::file_text;
 use std::fmt;
 
 use crate::document::{ByteSource, Document};
+use crate::file_text;
 use crate::formats::linear::SCOPE_NOTE as LINEAR_SCOPE_NOTE;
 use crate::formats::macho::relocations::SCOPE_NOTE as MACHO_SCOPE_NOTE;
 use crate::formats::{self, BinaryFormat, Executable, FileRange, FormatError, Machine};
+use crate::magic;
 
 /// The names in one list. More of them do not help a reader.
 const MAX_NAMES: usize = 1000;
@@ -58,6 +59,23 @@ impl fmt::Display for Value {
             Self::List(names) => out.write_str(&names.join(", ")),
         }
     }
+}
+
+/// The labeled rows of a window about a file: its type, and the facts and notes about
+/// an executable. The text can hold any character of the file.
+pub fn rows<S: ByteSource>(document: &mut Document<S>) -> Vec<(&'static str, String)> {
+    let magic::FileType { description, limit } = magic::identify(document);
+    let mut rows = vec![("Type", description)];
+    rows.extend(limit.map(|limit| ("Partial", limit.to_string())));
+    if let Some(Summary { facts, notes }) = summarize(document) {
+        rows.extend(
+            facts
+                .into_iter()
+                .map(|fact| (fact.label, fact.value.to_string())),
+        );
+        rows.extend(notes.into_iter().map(|note| ("Note", note)));
+    }
+    rows
 }
 
 /// Lists the facts about an executable document. `None` for other files.

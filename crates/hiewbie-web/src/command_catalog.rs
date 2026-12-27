@@ -42,6 +42,7 @@ pub(crate) enum Support {
     CopyAddress,
     Addresses,
     Macro,
+    FileInformation,
     FileSessions,
     NextSession,
     PreviousSession,
@@ -136,7 +137,7 @@ pub(crate) fn support(id: &str) -> Support {
             Unsupported("Use block.shift with a byte count in Advanced commands.")
         }
         "file.save-state" => Unsupported("Session state files use the native terminal editor."),
-        "file.information" => Unsupported("The browser does not tell a page these details."),
+        "file.information" => FileInformation,
         "file.history" | "file.arguments" => FileSessions,
         "file.next-recent" | "file.next-argument" => NextSession,
         "file.previous-argument" => PreviousSession,

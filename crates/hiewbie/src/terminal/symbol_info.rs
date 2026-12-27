@@ -26,6 +26,7 @@ pub(super) struct SymbolInfo {
     title: &'static str,
     rows: Vec<(&'static str, String)>,
     first: usize,
+    page_hint: bool,
     /// The text lines and the visible lines of the last drawing.
     drawn: Cell<(usize, usize)>,
 }
@@ -38,8 +39,14 @@ impl SymbolInfo {
             title,
             rows,
             first: 0,
+            page_hint: false,
             drawn: Cell::new((0, 0)),
         }
+    }
+
+    pub fn with_page_hint(mut self) -> Self {
+        self.page_hint = true;
+        self
     }
 
     pub fn symbol(table: &SymbolTable, index: usize) -> Self {
@@ -186,11 +193,21 @@ impl SymbolInfo {
         let height = (lines.len() + 4).min(usize::from(area.height).saturating_sub(4));
         let outer = popup(area, width as u16 + 8, height as u16);
         let title = Line::from(self.title).centered();
-        let surface = list_surface_layout(frame, area, outer, title, Line::default());
+        // The key that shows the rest of a text that is longer than the window.
+        let page = height.saturating_sub(4);
+        let last = lines.len().saturating_sub(page);
+        let first = self.first.min(last);
+        let rest = if !self.page_hint || last == 0 {
+            ""
+        } else if first < last {
+            " PgDn "
+        } else {
+            " PgUp "
+        };
+        let surface = list_surface_layout(frame, area, outer, title, Line::from(rest).centered());
         let body = surface.content;
         let page = usize::from(body.height);
         self.drawn.set((lines.len(), page));
-        let first = self.first.min(lines.len().saturating_sub(page));
         for (line, y) in lines.into_iter().skip(first).zip(body.y..body.bottom()) {
             frame.render_widget(
                 Paragraph::new(line).style(HEADER),

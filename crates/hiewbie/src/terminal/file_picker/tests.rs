@@ -880,7 +880,7 @@ pub(in crate::terminal) fn record_inventory(output: &mut String) {
     let mut editor = crate::terminal::ui_for_picked_file(FileSource::open(&file).unwrap(), true);
     editor.key(KeyEvent::new(KeyCode::F(1), KeyModifiers::NONE));
     editor.key(KeyEvent::new(KeyCode::Char('i'), KeyModifiers::NONE));
-    editor.open_file_information();
+    editor.open_file_information(None);
     let information = observe_frame(output, "File information", "H15", 0, |frame| {
         editor.render(frame);
     });
@@ -1032,15 +1032,15 @@ fn fk_30_held_ctrl_and_alt_show_hiew_files_layers_at_80x25_and_100x35() {
     picker.reload();
     let ctrl_80 =
         " 1Store  2recal0 3Store  4recal1 5Store  6recal2 7Store  8recal3 9StaOn 10Home  ";
-    let alt_80 = " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7Archiv 8Bytes  9ArgOn 10      ";
+    let alt_80 = " 1Drive  2Drive  3Device 4ReRead 5Info   6SizeKb 7Archiv 8Bytes  9ArgOn 10      ";
     let slots = |text: &str, runs: &str| bar_slots(text, runs);
     let empty_slots = "0-1:07 2-7:30 8-9:07 10-15:37 16-17:07 18-23:30 24-25:07 26-31:37 \
         32-33:07 34-39:30 40-41:07 42-47:37 48-49:07 50-55:30 56-57:07 58-63:37 64-65:07 \
         66-71:30 72-73:07 74-79:30";
-    // F7, F8 and F9 are hiewbie's own keys. HIEW leaves them blank. F9 is
+    // F5, F7, F8 and F9 are hiewbie's own keys. HIEW leaves them blank. F9 is
     // inactive because this command line has no start options.
     let alt = "0-1:07 2-7:30 8-9:07 10-15:30 16-17:07 18-23:30 24-25:07 26-31:30 32-33:07 \
-        34-39:37 40-41:07 42-47:30 48-49:07 50-55:30 56-57:07 58-63:30 64-65:07 66-71:37 \
+        34-39:30 40-41:07 42-47:30 48-49:07 50-55:30 56-57:07 58-63:30 64-65:07 66-71:37 \
         72-73:07 74-79:37";
 
     let wide = |text: &str, runs: &str| {
@@ -1126,14 +1126,14 @@ fn held_pairs_show_and_run_the_ctrl_and_alt_files_layers_like_hiew() {
     picker.reload();
     let ctrl_80 =
         " 1Store  2recal0 3Store  4recal1 5Store  6recal2 7Store  8recal3 9StaOn 10Home  ";
-    let alt_80 = " 1Drive  2Drive  3Device 4ReRead 5       6SizeKb 7Archiv 8Bytes  9ArgOn 10      ";
+    let alt_80 = " 1Drive  2Drive  3Device 4ReRead 5Info   6SizeKb 7Archiv 8Bytes  9ArgOn 10      ";
     let ctrl_runs = "0-1:07 2-7:30 8-9:07 10-15:37 16-17:07 18-23:30 24-25:07 26-31:37 \
         32-33:07 34-39:30 40-41:07 42-47:37 48-49:07 50-55:30 56-57:07 58-63:37 64-65:07 \
         66-71:30 72-73:07 74-79:30";
-    // F7, F8 and F9 are hiewbie's own keys. HIEW leaves them blank. F9 is
+    // F5, F7, F8 and F9 are hiewbie's own keys. HIEW leaves them blank. F9 is
     // inactive because this command line has no start options.
     let alt_runs = "0-1:07 2-7:30 8-9:07 10-15:30 16-17:07 18-23:30 24-25:07 26-31:30 32-33:07 \
-        34-39:37 40-41:07 42-47:30 48-49:07 50-55:30 56-57:07 58-63:30 64-65:07 66-71:37 \
+        34-39:30 40-41:07 42-47:30 48-49:07 50-55:30 56-57:07 58-63:30 64-65:07 66-71:37 \
         72-73:07 74-79:37";
     let wide = |text: &str, runs: &str| {
         let mut slots = bar_slots(text, runs);

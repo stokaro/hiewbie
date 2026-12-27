@@ -160,7 +160,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `file.close` | Alt+F10 | close-file |
 | `file.forget-saved-edits` | — | The browser editor keeps no values from before saved edits. |
 | `file.history` | — | file-sessions |
-| `file.information` | — | The browser does not tell a page these details. |
+| `file.information` | — | file-information |
 | `file.next-argument` | Ctrl+F12 | next-session |
 | `file.next-recent` | — | next-session |
 | `file.previous-argument` | Ctrl+F11 | previous-session |
