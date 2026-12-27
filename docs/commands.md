@@ -5873,6 +5873,20 @@ The browser shows the same form after you choose the entry.
 The [dwords-in-range example](../examples/plugins/README.md) finds 32-bit values
 between two numbers.
 
+### Native SDK libraries
+
+Use Wasm `.hxe` for new extensions that fit the editor's services. A Native
+SDK library can be useful for an OS-specific service or an in-process native
+dependency. Open **F11**, press **F2** and enter the library's path. Select its
+**Native SDK** row and press **Enter** or **F11**. The editor shows the path and
+SHA-256 before loading the library. Press **Y** to approve one run. The worker
+runs with your OS permissions.
+
+The ABI passes a snapshot of up to 64 KiB of the marked block, or the bytes
+from the cursor without a mark. It includes pending edits. The result appears
+in the catalog's Info window. **Esc** closes it or stops a running invocation.
+[ABI, build commands and example](../examples/native-plugin/README.md)
+
 ### Original HEM modules
 
 In the Windows x64 and ARM64 editors, F11 lists the `.hem` files of the `Hem` folder next to

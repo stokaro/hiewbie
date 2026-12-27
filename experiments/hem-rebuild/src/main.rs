@@ -1,6 +1,4 @@
 #[cfg(any(unix, windows))]
-mod loader;
-#[cfg(any(unix, windows))]
 mod probe;
 
 #[cfg(any(unix, windows))]

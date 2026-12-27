@@ -351,7 +351,7 @@ fn find(name: &str, directories: &OsStr) -> Result<Found, String> {
     })
 }
 
-fn add_content(path: &Path, digest: &mut Sha256) -> io::Result<()> {
+pub(crate) fn add_content(path: &Path, digest: &mut Sha256) -> io::Result<()> {
     let mut file = File::open(path)?;
     let mut buffer = vec![0; hiewbie_core::MAX_READ_BYTES];
     loop {
@@ -394,70 +394,8 @@ fn start(job: &Job, found: &Found, place: Place) -> Result<Stage, String> {
     let mut command = Command::new(&found.path);
     command
         .args(arguments)
-        .current_dir(place.directory.path().join("work"))
-        .stdin(if job.input.is_empty() {
-            Stdio::null()
-        } else {
-            Stdio::piped()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt as _;
-        // The programs that it starts end with it. In a group of its own it
-        // also cannot read the keys for the editor.
-        command.process_group(0);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        // A console of its own without a window, so that it cannot write to
-        // the screen of the editor.
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    let failed = |error: io::Error| format!("{name} did not start: {error}");
-    let mut running = Running {
-        name: name.to_owned(),
-        child: command.spawn().map_err(failed)?,
-        printed: None,
-        complaint: None,
-        output: None,
-        ended: false,
-        _place: place,
-    };
-    // From here on the program ends when `running` is dropped.
-    if let Some(mut stdin) = running.child.stdin.take() {
-        let input = job.input.clone();
-        spawn(move || {
-            // A program does not have to read all of it.
-            let _ = stdin.write_all(&input);
-        })
-        .map_err(failed)?;
-    }
-    if let Some(stdout) = running.child.stdout.take() {
-        let (sender, printed) = sync_channel(1);
-        spawn(move || {
-            let mut output = Vec::new();
-            let result = stdout.take(MAX_OUTPUT_BYTES + 1).read_to_end(&mut output);
-            let _ = sender.send(result.map(|_| output));
-        })
-        .map_err(failed)?;
-        running.printed = Some(printed);
-    }
-    if let Some(mut stderr) = running.child.stderr.take() {
-        let (sender, complaint) = sync_channel(1);
-        spawn(move || {
-            let mut text = Vec::new();
-            let _ = (&mut stderr).take(MAX_ERROR_BYTES).read_to_end(&mut text);
-            // It must not wait until somebody reads the rest.
-            let _ = io::copy(&mut stderr, &mut io::sink());
-            let _ = sender.send(text);
-        })
-        .map_err(failed)?;
-        running.complaint = Some(complaint);
-    }
+        .current_dir(place.directory.path().join("work"));
+    let running = Running::start(command, name, job.input.clone(), place.directory)?;
     Ok(Stage::Running(Box::new(running)))
 }
 
@@ -468,7 +406,7 @@ fn spawn(work: impl FnOnce() + Send + 'static) -> io::Result<()> {
         .map(drop)
 }
 
-struct Running {
+pub(crate) struct Running {
     name: String,
     child: Child,
     /// All that it prints, once it has closed its output.
@@ -477,12 +415,85 @@ struct Running {
     output: Option<Vec<u8>>,
     ended: bool,
     /// Removed after the program has ended.
-    _place: Place,
+    _directory: TempDir,
 }
 
 impl Running {
+    /// Start a program after the caller has obtained authorization.
+    pub(crate) fn start(
+        mut command: Command,
+        name: &str,
+        input: Vec<u8>,
+        directory: TempDir,
+    ) -> Result<Self, String> {
+        command
+            .stdin(if input.is_empty() {
+                Stdio::null()
+            } else {
+                Stdio::piped()
+            })
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt as _;
+            // The programs that it starts end with it. In a group of its own it
+            // also cannot read the keys for the editor.
+            command.process_group(0);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt as _;
+            // A console of its own without a window, so that it cannot write to
+            // the screen of the editor.
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            command.creation_flags(CREATE_NO_WINDOW);
+        }
+        let failed = |error: io::Error| format!("{name} did not start: {error}");
+        let mut running = Running {
+            name: name.to_owned(),
+            child: command.spawn().map_err(failed)?,
+            printed: None,
+            complaint: None,
+            output: None,
+            ended: false,
+            _directory: directory,
+        };
+        // From here on the program ends when `running` is dropped.
+        if let Some(mut stdin) = running.child.stdin.take() {
+            spawn(move || {
+                // A program does not have to read all of it.
+                let _ = stdin.write_all(&input);
+            })
+            .map_err(failed)?;
+        }
+        if let Some(stdout) = running.child.stdout.take() {
+            let (sender, printed) = sync_channel(1);
+            spawn(move || {
+                let mut output = Vec::new();
+                let result = stdout.take(MAX_OUTPUT_BYTES + 1).read_to_end(&mut output);
+                let _ = sender.send(result.map(|_| output));
+            })
+            .map_err(failed)?;
+            running.printed = Some(printed);
+        }
+        if let Some(mut stderr) = running.child.stderr.take() {
+            let (sender, complaint) = sync_channel(1);
+            spawn(move || {
+                let mut text = Vec::new();
+                let _ = (&mut stderr).take(MAX_ERROR_BYTES).read_to_end(&mut text);
+                // It must not wait until somebody reads the rest.
+                let _ = io::copy(&mut stderr, &mut io::sink());
+                let _ = sender.send(text);
+            })
+            .map_err(failed)?;
+            running.complaint = Some(complaint);
+        }
+        Ok(running)
+    }
+
     /// Wait a moment for the end of the program.
-    fn poll(&mut self) -> Result<Option<(ExitStatus, Vec<u8>)>, String> {
+    pub(crate) fn poll(&mut self) -> Result<Option<(ExitStatus, Vec<u8>)>, String> {
         let problem = |name: &str, error: io::Error| format!("{name}: {error}");
         if let Some(printed) = &self.printed {
             match printed.recv_timeout(POLL) {
@@ -521,7 +532,7 @@ impl Running {
     }
 
     /// What the guest and the user get to know about the end of the program.
-    fn ended(&self, status: ExitStatus) -> Result<(i32, Option<String>), String> {
+    pub(crate) fn ended(&self, status: ExitStatus) -> Result<(i32, Option<String>), String> {
         let complaint = self
             .complaint
             .as_ref()

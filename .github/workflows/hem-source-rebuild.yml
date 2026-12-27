@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/hem-source-rebuild.yml'
+      - 'crates/hiewbie-native-plugin/src/loader.rs'
       - 'experiments/hem-rebuild/**'
   workflow_dispatch:
 

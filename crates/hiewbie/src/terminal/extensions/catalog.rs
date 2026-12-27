@@ -55,6 +55,8 @@ pub(in super::super) enum Row {
     Failure(usize),
     /// A file in the HEM folder.
     Hem(usize),
+    /// A native shared library explicitly added with F2.
+    Native(usize),
 }
 
 /// A local extension that F9 unloaded. Its row stays without a bullet.
@@ -134,6 +136,14 @@ pub(super) fn rows(entries: &Entries<'_>, hidden: bool) -> Vec<Row> {
             .filter(|&index| hidden || hem.offered(index))
             .map(Row::Hem),
     );
+    rows.extend(
+        discovery
+            .native
+            .iter()
+            .enumerate()
+            .filter(|(_, module)| hidden || module.offered)
+            .map(|(index, _)| Row::Native(index)),
+    );
     rows
 }
 
@@ -173,6 +183,10 @@ pub(super) fn row_state(entries: &Entries<'_>, row: Option<Row>) -> RowState {
             Some(NOT_LOADED),
             (!entries.hem.offered(index)).then_some(HEM_UNAVAILABLE),
         ),
+        Row::Native(index) if entries.discovery.native[index].offered => {
+            (None, None, Some(ALREADY_LOADED))
+        }
+        Row::Native(_) => (None, Some(NOT_LOADED), None),
     };
     RowState {
         catalog,
@@ -188,7 +202,7 @@ pub(super) fn list_keys(state: &RowState) -> Vec<Binding<ExtensionAction>> {
     vec![
         Binding::help_key(ExtensionAction::Help),
         Binding::new(2, "Path", ExtensionAction::Load)
-            .documented("Load a binary .hxe extension from a path"),
+            .documented("Load an .hxe file or add a native library"),
         Binding::new(3, "Follow", ExtensionAction::Follow).documented(
             "Run the selected extension again as the cursor moves and mark its findings; F3 again stops it",
         ),
@@ -222,6 +236,7 @@ fn loaded(entries: &Entries<'_>, row: Row) -> bool {
         Row::Catalog(_) => true,
         Row::Unloaded(_) | Row::Failure(_) => false,
         Row::Hem(index) => entries.hem.loaded(index),
+        Row::Native(index) => entries.discovery.native[index].offered,
     }
 }
 
@@ -256,6 +271,10 @@ fn name(entries: &Entries<'_>, row: Row) -> String {
                 )
             })
             .unwrap_or_default(),
+        Row::Native(index) => format!(
+            "{} (Native SDK)",
+            escaped_text(&entries.discovery.native[index].name())
+        ),
     }
 }
 
@@ -321,6 +340,17 @@ fn detail(entries: &Entries<'_>, row: Option<Row>) -> Option<String> {
             .get(index)
             .map(|(_, error)| error.clone()),
         Row::Hem(index) => entries.hem.detail(index),
+        Row::Native(index) => {
+            let module = &entries.discovery.native[index];
+            Some(if module.offered {
+                module
+                    .last_result
+                    .clone()
+                    .unwrap_or_else(|| "Enter asks to run native code".into())
+            } else {
+                "Unloaded. F10 loads it again".into()
+            })
+        }
     }
 }
 
@@ -534,6 +564,19 @@ pub(in super::super) struct Info {
 }
 
 impl Info {
+    pub(super) fn new(title: String, lines: Vec<String>) -> Self {
+        Self {
+            title,
+            lines,
+            forget: None,
+            confirming: false,
+            note: None,
+            scroll: Cell::new(0),
+            max_scroll: Cell::new(0),
+            page: Cell::new(0),
+        }
+    }
+
     /// Moves a box taller than the screen. Returns whether the key scrolls.
     pub(super) fn scroll_key(&self, key: KeyEvent) -> bool {
         let page = self.page.get().max(1);
@@ -1021,6 +1064,11 @@ impl<S: ByteSource> Ui<S> {
                 Ok(format!("Unloaded {name}; F10 loads it again"))
             }
             Row::Hem(index) => self.hem.unload(index),
+            Row::Native(index) => {
+                let module = &mut self.extension_discovery.native[index];
+                module.offered = false;
+                Ok(format!("Unloaded {}", escaped_text(&module.name())))
+            }
             Row::Unloaded(_) | Row::Failure(_) => Err(NOT_LOADED.into()),
         }
     }
@@ -1060,6 +1108,11 @@ impl<S: ByteSource> Ui<S> {
                 index
             }
             Row::Hem(index) => return self.hem.load(index),
+            Row::Native(index) => {
+                let module = &mut self.extension_discovery.native[index];
+                module.offered = true;
+                return Ok(format!("Loaded {}", escaped_text(&module.name())));
+            }
             Row::Catalog(_) => return Err(ALREADY_LOADED.into()),
         };
         // Saved decisions outlive an unload, so the module finds them again.
@@ -1238,6 +1291,24 @@ impl<S: ByteSource> Ui<S> {
                     ],
                 )
             }
+            Row::Native(index) => {
+                let module = &entries.discovery.native[index];
+                (
+                    module.name(),
+                    vec![
+                        shown_path(Some(&module.path)),
+                        labeled("Kind:", "Native SDK"),
+                        "Each invocation requires explicit authorization.".into(),
+                        labeled(
+                            "Last result:",
+                            module
+                                .last_result
+                                .as_deref()
+                                .unwrap_or("Not run in this session"),
+                        ),
+                    ],
+                )
+            }
             Row::Hem(index) => {
                 let module = &self.hem.files[index];
                 // Discovery, the registration, residency and the last
@@ -1319,16 +1390,9 @@ impl<S: ByteSource> Ui<S> {
         {
             lines.push(labeled("HEM helper:", problem));
         }
-        Info {
-            title: escaped_text(&title),
-            lines,
-            forget,
-            confirming: false,
-            note: None,
-            scroll: Cell::new(0),
-            max_scroll: Cell::new(0),
-            page: Cell::new(0),
-        }
+        let mut info = Info::new(escaped_text(&title), lines);
+        info.forget = forget;
+        info
     }
 
     /// Opens Info for a HEM module once an Info load ended, or when the user

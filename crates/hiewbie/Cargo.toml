@@ -12,6 +12,7 @@ hiewbie-archive.workspace = true
 hiewbie-core.workspace = true
 hiewbie-hem.workspace = true
 hiewbie-hem-editor.workspace = true
+hiewbie-native-plugin.workspace = true
 hiewbie-plugin = { path = "../hiewbie-plugin" }
 serde.workspace = true
 serde_json.workspace = true
