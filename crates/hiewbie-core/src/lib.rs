@@ -28,6 +28,7 @@ mod file_text;
 pub mod format_view;
 pub mod formats;
 mod hex_layout;
+mod hex_replacement;
 pub mod instructions;
 mod jump_table;
 pub mod listing;
@@ -85,6 +86,7 @@ pub use file_text::{
     counted_file_text, file_text, file_text_utf16, partial_file_text, printable_text,
 };
 pub use hex_layout::{hex_row_bytes, hex_row_fits};
+pub use hex_replacement::{HexReplacement, HexReplacementScan};
 pub use jump_table::{BRANCH_LABELS, JumpTable};
 pub use offset::{FileOffset, parse_dos_address, parse_goto, parse_virtual_address};
 pub use patch::{MAX_PATCH_RANGES, PatchEncoder, PatchPlan, PatchProgress, PatchRange, PatchStage};

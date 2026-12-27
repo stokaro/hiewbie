@@ -215,19 +215,23 @@ pub(super) fn replay(
     replay_editor(script_path, source_path, start, output).map(drop)
 }
 
-/// Replay a script from its recorded start, or from the mode and offset
-/// that `start` gives instead.
-pub(super) fn replay_editor(
-    script_path: &Path,
-    source_path: &Path,
-    start: PlaybackStart,
-    output: &mut impl Write,
-) -> Result<Editor<FileSource>, String> {
-    let script = read_script(script_path)?;
-    let commands = script.prepare()?;
+/// What a jump past the end of the file does in a script.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum JumpPastEnd {
+    /// Go to the last byte, as the editor does.
+    Clamp,
+    /// Stop. The next edit would change a byte that the script does not mean.
+    Refuse,
+}
 
-    let source = FileSource::open(source_path)
-        .map_err(|error| format!("cannot open input document: {error}"))?;
+/// Run the prepared commands of a script on a file, in memory.
+pub(super) fn run_script(
+    script: &CommandScript,
+    commands: Vec<Command>,
+    source: FileSource,
+    start: PlaybackStart,
+    past_end: JumpPastEnd,
+) -> Result<(Editor<FileSource>, ScriptPlayback), String> {
     let mut editor = Editor::new(Document::new(source), script.read_only);
     if script.initial.is_some() {
         editor = editor.with_hiew_x86_decode();
@@ -245,6 +249,12 @@ pub(super) fn replay_editor(
             ScriptStep::Pending => continue,
             ScriptStep::Finished => break,
         };
+        if past_end == JumpPastEnd::Refuse
+            && let Command::Goto(offset) = command
+            && offset.get() > editor.document().len()
+        {
+            return Err(playback.error("the offset is after the end of the file"));
+        }
         let before = (editor.mode(), editor.cursor());
         let effect = match command {
             Command::TransferBlock {
@@ -280,6 +290,22 @@ pub(super) fn replay_editor(
             return Err(playback.error("requires a frontend effect"));
         }
     }
+    Ok((editor, playback))
+}
+
+/// Replay a script from its recorded start, or from the mode and offset
+/// that `start` gives instead.
+pub(super) fn replay_editor(
+    script_path: &Path,
+    source_path: &Path,
+    start: PlaybackStart,
+    output: &mut impl Write,
+) -> Result<Editor<FileSource>, String> {
+    let script = read_script(script_path)?;
+    let commands = script.prepare()?;
+    let source = FileSource::open(source_path)
+        .map_err(|error| format!("cannot open input document: {error}"))?;
+    let (mut editor, playback) = run_script(&script, commands, source, start, JumpPastEnd::Clamp)?;
     let bytes = if let Some(inspect) = script.inspect {
         let mut bytes = vec![0; inspect.length];
         let count = editor
