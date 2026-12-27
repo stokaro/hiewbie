@@ -139,6 +139,13 @@ policy of a file. <kbd>F9</kbd> then says that they may be lost, and <kbd>Alt+S<
 **A module runs only after you allow it.** HIEW 8.63 loads every HEM module when it starts. hiewbie shows the file and its SHA-256
 and asks first. <Decided ids="F11-07" />
 
+<span id="f11-12"></span>
+
+**Native libraries ask on every run.** HIEW 8.63 lists only HEM modules on <kbd>F11</kbd>. In the native editor,
+press <kbd>F11</kbd>, then <kbd>F2</kbd> and enter the path to a [Native SDK library](/plugins/). Select its row and press
+<kbd>Enter</kbd> to check the path and SHA-256. Only allow a library you trust. It runs with your OS permissions.
+<kbd>Y</kbd> runs it once and opens the report in Info. <kbd>N</kbd> returns to the list. <Decided ids="F11-12" />
+
 ## Names, comments and marks
 
 **Names know their file.** When the program has changed, its old names are gray in the list. <kbd>Ctrl+F4</kbd> keeps them with the
