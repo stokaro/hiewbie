@@ -1044,32 +1044,34 @@ def press(session: PtySession, keys: bytes, label: str, shown: str) -> None:
 
 
 def saved_edit_undo(binary: Path, directory: Path) -> None:
-    """Save a byte, start again, and take the edit back with F3."""
+    """Save a byte twice, start again, and take back one save and then all."""
     directory.mkdir(parents=True)
     path = directory / "program.bin"
     path.write_bytes(b"ABCD")
     state = {"XDG_STATE_HOME": str(directory / "state")}
     options = ("--mode=hex", "--save-edit-undo=on")
-    with PtySession(binary, path, "save a byte and keep the old one",
-                    editor_options=options, editor_environment=state) as session:
-        press(session, F3 + b"58", "Change the first byte", "58 42 43 44")
-        session.send(F9, "Save the byte", commit_path=path)
-        session.send(F10, "Exit", expect_exit=True)
-        session.expect_file(b"XBCD")
-        session.finish()
+    for digits, saved in ((b"58", b"XBCD"), (b"59", b"YBCD")):
+        with PtySession(binary, path, "save a byte and keep the old one",
+                        editor_options=options, editor_environment=state) as session:
+            shown = f"{digits.decode()} 42 43 44"
+            press(session, F3 + digits, "Change the first byte", shown)
+            session.send(F9, "Save the byte", commit_path=path)
+            session.send(F10, "Exit", expect_exit=True)
+            session.expect_file(saved)
+            session.finish()
     kept = list((directory / "state/hiewbie/undo").iterdir())
     if len(kept) != 1:
-        raise SmokeFailure(f"expected one record of the old byte, found {kept}")
+        raise SmokeFailure(f"expected one record of the old bytes, found {kept}")
     with PtySession(binary, path, "take a saved edit back after a restart",
                     editor_options=options, editor_environment=state) as session:
         session.send(F3, "Start an edit")
-        press(session, F3, "Take the saved byte one step back", "41 42 43 44")
-        session.send(F9, "Save the old byte", commit_path=path)
+        press(session, F3, "Take the byte one save back", "58 42 43 44")
+        session.send(b"\x1b[H", "Return to the byte")
+        press(session, F1 + b"/first value\r", "Take the first value", "41 42 43 44")
+        session.send(F9, "Save the first value", commit_path=path)
         session.send(F10, "Exit", expect_exit=True)
         session.expect_file(b"ABCD")
         session.finish()
-    if list((directory / "state/hiewbie/undo").iterdir()):
-        raise SmokeFailure("a file with its first bytes still has a record")
 
 
 def alert_sound(binary: Path, directory: Path) -> None:

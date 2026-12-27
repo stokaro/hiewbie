@@ -73,6 +73,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `edit.redo` | — | editor |
 | `edit.replay-assembly` | — | editor |
 | `edit.restore-byte` | F3 | editor |
+| `edit.restore-first-value` | — | The browser editor keeps no values from before saved edits. |
 | `edit.restore-hex-word` | — | editor |
 | `edit.restore-previous-byte` | — | editor |
 | `edit.restore-previous-byte-with-high-digit` | — | editor |
@@ -155,6 +156,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `file.arguments` | Ctrl+F9 | file-sessions |
 | `file.browse` | F9 | open-file |
 | `file.close` | Alt+F10 | close-file |
+| `file.forget-saved-edits` | — | The browser editor keeps no values from before saved edits. |
 | `file.history` | — | file-sessions |
 | `file.information` | — | The browser does not tell a page these details. |
 | `file.next-argument` | Ctrl+F12 | next-session |

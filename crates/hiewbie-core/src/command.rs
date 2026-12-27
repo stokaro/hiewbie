@@ -24,6 +24,7 @@ use crate::bookmark::{
     BOOKMARK_SLOTS, Bookmark, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks,
 };
 use crate::calculator::{self, CalculationError};
+use crate::document::OlderValue;
 use crate::extensions::{
     AnalysisManifest, EditCapability, ExtensionCommand, ExtensionCommandContext, Input,
     MAX_EXTENSION_BYTES, Operation, ProposedEdit, RowCommand,
@@ -360,6 +361,8 @@ pub enum Command {
         placement: BlockPlacement,
     },
     RestoreByte,
+    /// Give the byte at the cursor the value from before all saved edits.
+    RestoreFirstValue,
     RestorePreviousByte,
     RestorePreviousByteWithHighDigit(u8),
     Undo,
@@ -587,6 +590,8 @@ pub enum ViewControl {
     AddressMap,
     /// Switch the sound that goes with a red window.
     AlertSound,
+    /// Forget the values that saved edits of this file replaced.
+    ForgetSavedEdits,
 }
 
 /// View-mode actions for documents retained by a frontend session.
@@ -4462,6 +4467,16 @@ impl<S: ByteSource> Editor<S> {
                 if !self.retract_hex_cell(self.cursor.get(), 1, false)? {
                     self.document.restore_older_byte(self.cursor)?;
                 }
+            }
+            Command::RestoreFirstValue => {
+                self.require_editing()?;
+                if !self.document.has_first_value(self.cursor) {
+                    return Err(Error::Unavailable(
+                        "No saved edit has changed the first value of this byte",
+                    ));
+                }
+                self.document
+                    .restore_older::<1>(self.cursor, OlderValue::First)?;
             }
             Command::RestorePreviousByte => {
                 self.require_editing()?;

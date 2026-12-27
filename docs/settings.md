@@ -527,12 +527,14 @@ bytes. The rest is not published, so the [rules](commands.md#undo-of-saved-edits
 are those of hiewbie.
 
 Hiewbie writes one file for each edited path into the `undo` folder beside the
-[drafts](#pending-edits-on-disk), readable only for the user. It holds the replaced
-bytes, their places, the length of the edited file and SHA-256 of its bytes at
+[drafts](#pending-edits-on-disk), readable only for the user. It holds two values of each
+changed byte, the one before the last save that changed it and the first one, their
+places, the length of the edited file and SHA-256 of its bytes at
 these places. The name of the file is SHA-256 of the path, and the path is not
 in it. It is written before F9 changes the edited file, so an interrupted save
-does not lose the old bytes. It is deleted when all bytes have their first
-values again. To forget the old bytes of all files, delete the folder. A damaged
+does not lose the old bytes. The files of the folder take up to 256 MiB, and the oldest
+ones are deleted first. The command `file.forget-saved-edits` deletes the file of the open
+document. To forget the old bytes of all files, delete the folder. A damaged
 file is reported and replaced by the next save.
 
 Five mechanisms keep related data:
@@ -542,7 +544,7 @@ Five mechanisms keep related data:
 | [Annotation sidecar](annotations.md#sidecar-contract) | Names, comments, color marks, opted-in bookmarks and the Names file path for one file revision. No bytes of the document. | Until it is deleted. Another revision makes it stale. |
 | Undo and redo | Pending edits of the open transaction | Until F9 saves, Esc discards the edits or the file is closed |
 | [Draft journal](commands.md#recovering-unsaved-edits) | Pending bytes after the editor stopped before a save, and the record of an interrupted save | Until the edits are saved, discarded or declined |
-| `save_edit_undo` | The first value of each byte that a save replaced | Until the byte is saved with that value, or another program changes a saved byte |
+| `save_edit_undo` | For each byte that a save changed, the value before the last such save and the first value | Until `file.forget-saved-edits`, or until another program changes a saved byte |
 | Backspace in edit mode, and F3 without `save_edit_undo` | Nothing. They read the byte from the saved file. | After F9 the saved bytes are the new source |
 
 #### Tab stops and Decode comments

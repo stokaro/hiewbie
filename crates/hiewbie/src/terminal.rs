@@ -4891,7 +4891,12 @@ impl<S: ByteSource> Ui<S> {
                     | (KeyCode::Char('N'), KeyModifiers::SHIFT) => {}
                     (KeyCode::Char('y' | 'Y'), KeyModifiers::NONE)
                     | (KeyCode::Char('Y'), KeyModifiers::SHIFT) => {
-                        if let Err(error) = self.apply_structural_edit(confirmation.command) {
+                        if confirmation.command
+                            == Command::ViewControl(ViewControl::ForgetSavedEdits)
+                        {
+                            self.forget_saved_edits();
+                        } else if let Err(error) = self.apply_structural_edit(confirmation.command)
+                        {
                             self.notice(error);
                         }
                     }

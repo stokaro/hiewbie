@@ -10,7 +10,7 @@ fn open(root: &Path) -> (Document<FileSource>, OriginalsStore) {
     let mut document = Document::new(FileSource::open(root.join("file.bin")).unwrap());
     let store = OriginalsStore::new(root.join("undo"), document.source());
     let originals = store.load(&mut document).unwrap();
-    document.keep_originals(Some(originals));
+    document.keep_saved_edits(Some(originals));
     (document, store)
 }
 
@@ -18,13 +18,14 @@ fn save(document: &mut Document<FileSource>, store: &OriginalsStore) {
     let next = store.before_save(document).unwrap();
     let saved = save_document(document).unwrap();
     document.rebase(saved);
-    document.keep_originals(Some(next));
+    document.keep_saved_edits(Some(next));
     store.after_save(document).unwrap();
 }
 
 fn kept(document: &Document<FileSource>) -> Vec<(u64, Vec<u8>)> {
-    let originals = document.originals().unwrap();
-    originals
+    let edits = document.saved_edits().unwrap();
+    edits
+        .previous
         .ranges()
         .map(|(start, bytes)| (start.get(), bytes.to_vec()))
         .collect()
@@ -66,10 +67,41 @@ fn originals_return_after_a_restart() {
         fs::read(root.path().join("file.bin")).unwrap(),
         b"12abcdefgh"
     );
-    // The file has its first bytes again, so nothing is left to keep.
-    assert!(!store.path().exists());
+    // The step was an edit too, and the bytes have their first values again.
+    let (document, store) = open(root.path());
+    assert_eq!(kept(&document), [(3, b"XY".to_vec())]);
+    assert!(document.saved_edits().unwrap().first.is_empty());
+    store.clear().unwrap();
+    store.clear().unwrap();
     let left: Vec<_> = fs::read_dir(root.path().join("undo")).unwrap().collect();
     assert!(left.is_empty(), "{left:?}");
+    assert!(kept(&open(root.path()).0).is_empty());
+}
+
+#[test]
+fn the_oldest_records_of_other_files_go_first() {
+    let root = folder(b"abcdefgh");
+    let (mut document, store) = open(root.path());
+    document.overwrite(at(1), b"XY").unwrap();
+    save(&mut document, &store);
+    let undo = root.path().join("undo");
+    let hour = std::time::Duration::from_secs(3600);
+    let now = std::time::SystemTime::now();
+    for (name, age) in [("old.undo", 3), ("new.undo", 1), ("notes.txt", 9)] {
+        let file = fs::File::create(undo.join(name)).unwrap();
+        file.set_len(1000).unwrap();
+        file.set_modified(now - hour * age).unwrap();
+    }
+    let own = fs::metadata(store.path()).unwrap().len();
+    store.trim(own + 2000);
+    assert!(undo.join("old.undo").exists());
+    store.trim(own + 1500);
+    assert!(!undo.join("old.undo").exists());
+    assert!(undo.join("new.undo").exists());
+    // The record of the open file and other files of the folder stay.
+    store.trim(0);
+    assert!(!undo.join("new.undo").exists());
+    assert!(store.path().exists() && undo.join("notes.txt").exists());
 }
 
 #[test]
@@ -134,7 +166,7 @@ fn a_damaged_record_is_refused_and_replaced() {
     assert!(other.load(&mut document).is_err());
 
     fs::write(store.path(), b"").unwrap();
-    document.keep_originals(Some(SavedOriginals::default()));
+    document.keep_saved_edits(Some(SavedEdits::default()));
     document.overwrite(at(4), b"Z").unwrap();
     save(&mut document, &store);
     let (document, _) = open(root.path());
@@ -152,7 +184,10 @@ fn a_record_that_others_can_read_or_a_link_is_refused() {
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o644)).unwrap();
     assert!(store.load(&mut document).is_err());
     fs::set_permissions(store.path(), fs::Permissions::from_mode(0o600)).unwrap();
-    assert_eq!(store.load(&mut document).unwrap().ranges().count(), 1);
+    assert_eq!(
+        store.load(&mut document).unwrap().previous.ranges().count(),
+        1
+    );
     let elsewhere = root.path().join("elsewhere");
     fs::rename(store.path(), &elsewhere).unwrap();
     std::os::unix::fs::symlink(&elsewhere, store.path()).unwrap();

@@ -1529,28 +1529,31 @@ the field. Enter writes the file without a message. HIEW proposes
 
 ### SAV-02
 
-**Declined by the owner on 2026-12-27** for [#1544](https://github.com/stokaro/hiewbie/issues/1544). In Hex,
-press F3, type `58`, press F9, and open the file again. Press F3 twice. In HIEW
-8.63 the second F3 leaves `58`, because an edit ends with F9. Hiewbie does the same
-by default. With `save_edit_undo` or `--save-edit-undo on` it gives the byte its value
-from before the save, as a pending change, and F9 writes it. No key, window or
-label changes. HIEW 8.73 has a setting for this, `SaveEditUndo`, and its author says
-only that it saves changed bytes.
+**Decided by the owner on 2026-12-27** for [#1544](https://github.com/stokaro/hiewbie/issues/1544)
+and [#1636](https://github.com/stokaro/hiewbie/issues/1636). In Hex, press F3, type `58`,
+press F9, and open the file again. Press F3 twice. In HIEW 8.63 the second F3 leaves `58`,
+because an edit ends with F9. Hiewbie does the same by default. With `save_edit_undo` or
+`--save-edit-undo on` it gives the byte its value from before the save, as a pending change,
+and F9 writes it. No key, window or label changes. HIEW 8.73 has a setting for this,
+`SaveEditUndo`, and its author says only that it saves changed bytes.
 
-The program has these rules now:
+The first version led to the first value at once. The owner declined that and chose these
+rules:
 
-- The old bytes are in a private folder of the user, not beside the edited file.
-- They count only while the file has the length and the changed bytes of the last
-  save. A change at another place does not matter.
-- The step leads to the first value, not through every save.
+- F3 leads to the value from before the last saved edit of this byte, through the draft. A
+  save of another place is no edit of this byte, and a saved step back is an edit itself.
+- F3 again, before F9, does not walk through the history. It goes back to the saved value.
+- The first value has a command without a key, `edit.restore-first-value`.
+- The setting stays off by default, the records have a size limit, and
+  `file.forget-saved-edits` deletes the record of a file.
+- The older values are in a private folder of the user, not beside the edited file. They
+  count only while the file has the length and the changed bytes of the last save.
 
-The regressions are
-[`f3_takes_back_the_edits_of_an_earlier_visit`](../crates/hiewbie/src/terminal/saved_undo_tests.rs)
+A list of all saved values of a byte is not planned. The regressions are
+[`a_step_takes_back_one_save_of_the_byte`](../crates/hiewbie-core/src/document/originals_tests.rs),
+[`the_first_value_and_the_end_of_the_history_are_commands`](../crates/hiewbie/src/terminal/saved_undo_tests.rs)
 and
 [`a_file_that_another_program_changed_has_no_originals`](../crates/hiewbie/src/file/recovery/originals_tests.rs).
-
-The owner keeps the setting and chose another step: back by one saved edit of the byte,
-through the draft, with the first value as a command of its own. [#1636](https://github.com/stokaro/hiewbie/issues/1636) does it.
 
 ### BLK-01
 

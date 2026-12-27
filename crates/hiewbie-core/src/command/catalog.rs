@@ -810,6 +810,9 @@ command_catalog! {
     Command::RestoreByte => "edit.restore-byte", "Restore the byte", ["original byte", "revert byte"],
         "Restore the source byte under the cursor without moving", Editor,
         [] => Command::RestoreByte;
+    Command::RestoreFirstValue => "edit.restore-first-value", "Restore the first value of the byte", ["original value", "before all saves"],
+        "Put the value from before all saved edits of the byte into the edit", Editor,
+        [] => Command::RestoreFirstValue;
     Command::RestorePreviousByte => "edit.restore-previous-byte", "Restore the previous byte", ["original byte", "backspace"],
         "Restore the previous source byte and move back to it", Editor,
         [] => Command::RestorePreviousByte;
@@ -1068,6 +1071,9 @@ command_catalog! {
     Command::ViewControl(ViewControl::AlertSound) => "view.toggle-alert-sound", "Switch the sound of alerts", ["bell", "beep", "mute", "silence"],
         "Switch the sound that goes with a red window", Frontend,
         [] => Command::ViewControl(ViewControl::AlertSound);
+    Command::ViewControl(ViewControl::ForgetSavedEdits) => "file.forget-saved-edits", "Forget the saved edits of this file", ["clear undo history", "delete history"],
+        "Delete the values that saved edits of this file replaced", Frontend,
+        [] => Command::ViewControl(ViewControl::ForgetSavedEdits);
     Command::ViewControl(ViewControl::Help) => "view.help", "Help and shortcuts", ["keys", "manual"],
         "Open contextual Help", Frontend,
         [] => Command::ViewControl(ViewControl::Help);

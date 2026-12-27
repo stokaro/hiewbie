@@ -2,6 +2,7 @@
 //! the alignment in the recorded command so replay needs no table state.
 
 use super::{ByteSource, Editor, Error, FileOffset, ViewMode};
+use crate::document::OlderValue;
 
 impl<S: ByteSource> Editor<S> {
     pub(super) fn append_hex_byte(&mut self, byte: u8) -> Result<(), Error> {
@@ -112,7 +113,8 @@ impl<S: ByteSource> Editor<S> {
                 if previous {
                     self.document.restore_word(offset)?;
                 } else {
-                    self.document.restore_older_word(offset)?;
+                    self.document
+                        .restore_older::<2>(offset, OlderValue::Previous)?;
                 }
                 at + 2
             }

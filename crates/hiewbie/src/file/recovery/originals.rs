@@ -1,4 +1,4 @@
-//! The bytes from before saved edits on disk, for Undo after a restart
+//! The values from before saved edits on disk, for Undo after a restart
 //! (`save_edit_undo`). One private file belongs to one path. It counts only while
 //! the edited file has the length and the bytes of the last save.
 
@@ -6,7 +6,7 @@ use super::pending::storage::{open_private, private_file};
 use super::{FileSource, hex, invalid, sync_directory};
 use hiewbie_core::{
     ByteSource, Document, Error, FileOffset, MAX_ORIGINAL_BYTES, MAX_ORIGINAL_RANGES,
-    MAX_READ_BYTES, SavedOriginals,
+    MAX_READ_BYTES, SavedEdits, SavedOriginals,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -16,12 +16,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 /// The file before a save and the file after it.
 const MAX_STATES: usize = 2;
+/// The previous values and the first ones.
+const KINDS: usize = 2;
 /// A checksum, the length of the header and the header.
-const MAX_HEADER: usize = MAX_STATES * MAX_ORIGINAL_RANGES * 48 + 1024;
-const MAX_FILE: usize = 36 + MAX_HEADER + MAX_STATES * MAX_ORIGINAL_BYTES;
+const MAX_HEADER: usize = MAX_STATES * KINDS * MAX_ORIGINAL_RANGES * 48 + 1024;
+const MAX_FILE: usize = 36 + MAX_HEADER + MAX_STATES * KINDS * MAX_ORIGINAL_BYTES;
+/// The records of all files together. The oldest ones go first.
+const MAX_FOLDER: u64 = 256 * 1024 * 1024;
 const DAMAGED: &str = "The stored bytes from before the saved edits are damaged";
 
 #[derive(Deserialize, Serialize)]
@@ -32,15 +36,17 @@ struct Header {
     states: Vec<State>,
 }
 
-/// One state of the edited file that the originals belong to.
+/// One state of the edited file that the older values belong to.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct State {
     length: u64,
-    /// SHA-256 of the bytes that the edited file has at the ranges.
+    /// SHA-256 of the bytes that the edited file has at the previous ranges.
     saved: [u8; 32],
-    /// Start and length. Their original bytes follow the header.
-    ranges: Vec<(u64, u64)>,
+    /// Start and length. The values follow the header, first of these ranges and
+    /// then of the next ones.
+    previous: Vec<(u64, u64)>,
+    first: Vec<(u64, u64)>,
 }
 
 /// The store for one edited file.
@@ -69,13 +75,13 @@ impl OriginalsStore {
         &self.path
     }
 
-    /// The originals of the file as it is now. A file that another program
+    /// The older values of the file as it is now. A file that another program
     /// changed at these bytes, or in its length, has none.
-    pub fn load(&self, document: &mut Document<FileSource>) -> io::Result<SavedOriginals> {
+    pub fn load(&self, document: &mut Document<FileSource>) -> io::Result<SavedEdits> {
         let mut bytes = Vec::new();
         match fs::symlink_metadata(&self.path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok(SavedOriginals::default());
+                return Ok(SavedEdits::default());
             }
             Err(error) => return Err(error),
             Ok(_) => open_private(&self.path)?
@@ -83,19 +89,19 @@ impl OriginalsStore {
                 .read_to_end(&mut bytes)?,
         };
         let states = self.parse(&bytes).ok_or_else(|| invalid(DAMAGED))?;
-        for (state, originals) in states.into_iter().rev() {
+        for (state, edits) in states.into_iter().rev() {
             if state.length == document.source().len()
-                && digest(&originals, |at, out| {
+                && digest(&edits.previous, |at, out| {
                     document.read_source_at(at, out).map(|_| ())
                 })? == state.saved
             {
-                return Ok(originals);
+                return Ok(edits);
             }
         }
-        Ok(SavedOriginals::default())
+        Ok(SavedEdits::default())
     }
 
-    fn parse(&self, bytes: &[u8]) -> Option<Vec<(State, SavedOriginals)>> {
+    fn parse(&self, bytes: &[u8]) -> Option<Vec<(State, SavedEdits)>> {
         let (sum, rest) = bytes.split_first_chunk::<32>()?;
         if bytes.len() > MAX_FILE || Sha256::digest(rest)[..] != sum[..] {
             return None;
@@ -109,62 +115,114 @@ impl OriginalsStore {
         }
         let mut states = Vec::new();
         for state in header.states {
-            let mut originals = SavedOriginals::default();
-            for &(start, length) in &state.ranges {
-                let (bytes, rest) = body.split_at_checked(usize::try_from(length).ok()?)?;
-                body = rest;
-                let end = start.checked_add(length)?;
-                if bytes.is_empty() || end > state.length {
-                    return None;
+            let mut values = |ranges: &[(u64, u64)]| {
+                let mut kept = SavedOriginals::default();
+                for &(start, length) in ranges {
+                    let (bytes, rest) = body.split_at_checked(usize::try_from(length).ok()?)?;
+                    body = rest;
+                    let end = start.checked_add(length)?;
+                    if bytes.is_empty() || end > state.length {
+                        return None;
+                    }
+                    kept.push(FileOffset::new(start), bytes).ok()?;
                 }
-                originals.push(FileOffset::new(start), bytes).ok()?;
-            }
-            states.push((state, originals));
+                Some(kept)
+            };
+            let edits = SavedEdits {
+                previous: values(&state.previous)?,
+                first: values(&state.first)?,
+            };
+            states.push((state, edits));
         }
         body.is_empty().then_some(states)
     }
 
-    /// Record the originals before the pending edits of `document` replace the
+    /// Record the older values before the pending edits of `document` replace the
     /// file. The record fits the file before and after the save, so an
     /// interrupted save loses nothing.
-    pub fn before_save(&self, document: &mut Document<FileSource>) -> io::Result<SavedOriginals> {
-        let next = document.originals_after_save().map_err(core_error)?;
-        let now = document.originals().cloned().unwrap_or_default();
+    pub fn before_save(&self, document: &mut Document<FileSource>) -> io::Result<SavedEdits> {
+        let next = document.saved_edits_after_save().map_err(core_error)?;
+        let now = document.saved_edits().cloned().unwrap_or_default();
         let length = document.source().len();
-        let saved = digest(&now, |at, out| document.read_source_at(at, out).map(|_| ()))?;
-        let after = digest(&next, |at, out| document.read_at(at, out).map(|_| ()))?;
+        let saved = digest(&now.previous, |at, out| {
+            document.read_source_at(at, out).map(|_| ())
+        })?;
+        let after = digest(&next.previous, |at, out| {
+            document.read_at(at, out).map(|_| ())
+        })?;
         self.write(&[(length, saved, &now), (document.len(), after, &next)])?;
         Ok(next)
     }
 
-    /// Record the originals of the saved file.
+    /// Record the older values of the saved file.
     pub fn after_save(&self, document: &mut Document<FileSource>) -> io::Result<()> {
-        let originals = document.originals().cloned().unwrap_or_default();
-        if originals.is_empty() {
-            return match fs::remove_file(&self.path) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-                _ => Ok(()),
-            };
+        let edits = document.saved_edits().cloned().unwrap_or_default();
+        if edits.is_empty() {
+            return self.clear();
         }
-        let saved = digest(&originals, |at, out| {
+        let saved = digest(&edits.previous, |at, out| {
             document.read_source_at(at, out).map(|_| ())
         })?;
-        self.write(&[(document.source().len(), saved, &originals)])
+        self.write(&[(document.source().len(), saved, &edits)])
     }
 
-    fn write(&self, states: &[(u64, [u8; 32], &SavedOriginals)]) -> io::Result<()> {
+    /// Forget the saved edits of this file.
+    pub fn clear(&self) -> io::Result<()> {
+        match fs::remove_file(&self.path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    /// Delete the oldest records of other files while all of them take more than
+    /// `limit` bytes. A record that cannot be read or deleted stays.
+    fn trim(&self, limit: u64) {
+        let Ok(entries) = fs::read_dir(&self.directory) else {
+            return;
+        };
+        let mut records: Vec<_> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "undo")
+            })
+            .filter_map(|path| {
+                let metadata = fs::symlink_metadata(&path).ok()?;
+                metadata
+                    .is_file()
+                    .then(|| Some((metadata.modified().ok()?, metadata.len(), path)))?
+            })
+            .collect();
+        records.sort_unstable();
+        let mut total: u64 = records.iter().map(|(_, length, _)| length).sum();
+        for (_, length, path) in records {
+            if total <= limit {
+                break;
+            }
+            if path != self.path && fs::remove_file(&path).is_ok() {
+                total -= length;
+            }
+        }
+    }
+
+    fn write(&self, states: &[(u64, [u8; 32], &SavedEdits)]) -> io::Result<()> {
+        let ranges = |values: &SavedOriginals| {
+            values
+                .ranges()
+                .map(|(start, bytes)| (start.get(), bytes.len() as u64))
+                .collect()
+        };
         let header = Header {
             version: FORMAT,
             key: self.key.clone(),
             states: states
                 .iter()
-                .map(|(length, saved, originals)| State {
+                .map(|(length, saved, edits)| State {
                     length: *length,
                     saved: *saved,
-                    ranges: originals
-                        .ranges()
-                        .map(|(start, bytes)| (start.get(), bytes.len() as u64))
-                        .collect(),
+                    previous: ranges(&edits.previous),
+                    first: ranges(&edits.first),
                 })
                 .collect(),
         };
@@ -173,7 +231,8 @@ impl OriginalsStore {
         let parts = || {
             let bodies = states
                 .iter()
-                .flat_map(|(_, _, originals)| originals.ranges().map(|(_, bytes)| bytes));
+                .flat_map(|(_, _, edits)| [&edits.previous, &edits.first])
+                .flat_map(|values| values.ranges().map(|(_, bytes)| bytes));
             [header.as_slice()].into_iter().chain(bodies)
         };
         let mut sum = Sha256::new();
@@ -193,18 +252,19 @@ impl OriginalsStore {
         }
         file.as_file().sync_all()?;
         file.persist(&self.path).map_err(|error| error.error)?;
+        self.trim(MAX_FOLDER);
         sync_directory(&self.path)
     }
 }
 
 /// SHA-256 of the bytes that `read` gives for the ranges.
 fn digest(
-    originals: &SavedOriginals,
+    values: &SavedOriginals,
     mut read: impl FnMut(FileOffset, &mut [u8]) -> Result<(), Error>,
 ) -> io::Result<[u8; 32]> {
     let mut sum = Sha256::new();
     let mut buffer = vec![0; MAX_READ_BYTES];
-    for (start, bytes) in originals.ranges() {
+    for (start, bytes) in values.ranges() {
         let mut at = start.get();
         for part in bytes.chunks(MAX_READ_BYTES) {
             let out = &mut buffer[..part.len()];

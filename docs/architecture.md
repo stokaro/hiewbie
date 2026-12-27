@@ -217,8 +217,9 @@ uses the recorded byte payload.
   one undoable Hex edit. The command that writes the original is still F9.
   The terminal requires a visible question and fresh input for a draft
   decision or a partial save. A previous frame cannot authorize either.
-- With [`save_edit_undo`](settings.md#saveeditundo) the native editor keeps the first
-  value of each byte that a save replaces. The core maps these bytes through the
+- With [`save_edit_undo`](settings.md#saveeditundo) the native editor keeps two
+  values of each byte that a save changes: the one before the last such save, and the
+  first one. The core maps these bytes through the
   piece layout. The native adapter stores them before the save, for the file before
   it and the file after it, and uses them only for a file that still has the saved
   bytes.

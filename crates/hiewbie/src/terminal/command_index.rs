@@ -615,6 +615,7 @@ impl<S: ByteSource> Ui<S> {
                 command,
                 Command::DiscardEdit
                     | Command::RestoreByte
+                    | Command::RestoreFirstValue
                     | Command::RestorePreviousByte
                     | Command::OpenIntegerEdit(_)
                     | Command::WriteInteger { .. }

@@ -16,24 +16,31 @@ fn contents(document: &mut Document<MemorySource>) -> Vec<u8> {
 
 /// Save as an adapter does: the bytes, and what they replaced.
 fn save(document: &mut Document<MemorySource>) {
-    let next = document.originals_after_save().unwrap();
+    let next = document.saved_edits_after_save().unwrap();
     let bytes = contents(document);
     document.rebase(MemorySource::new(bytes));
-    assert!(document.originals().unwrap().is_empty());
-    document.keep_originals(Some(next));
+    assert!(document.saved_edits().unwrap().is_empty());
+    document.keep_saved_edits(Some(next));
 }
 
-fn kept(document: &Document<MemorySource>) -> Vec<(u64, Vec<u8>)> {
-    let originals = document.originals().unwrap();
-    originals
-        .ranges()
+fn values(kept: &SavedOriginals) -> Vec<(u64, Vec<u8>)> {
+    kept.ranges()
         .map(|(start, bytes)| (start.get(), bytes.to_vec()))
         .collect()
 }
 
+/// The values before the last saved edit of each byte.
+fn kept(document: &Document<MemorySource>) -> Vec<(u64, Vec<u8>)> {
+    values(&document.saved_edits().unwrap().previous)
+}
+
+fn first(document: &Document<MemorySource>) -> Vec<(u64, Vec<u8>)> {
+    values(&document.saved_edits().unwrap().first)
+}
+
 fn document(bytes: &[u8]) -> Document<MemorySource> {
     let mut document = Document::new(MemorySource::new(bytes.to_vec()));
-    document.keep_originals(Some(SavedOriginals::default()));
+    document.keep_saved_edits(Some(SavedEdits::default()));
     document
 }
 
@@ -51,35 +58,72 @@ fn a_saved_byte_goes_back_step_by_step() {
     assert!(!doc.is_dirty());
     doc.restore_older_byte(at(1)).unwrap();
     assert_eq!(contents(&mut doc), b"abYdef");
-    // There is nothing older, and Undo leads forward again.
+    // The next step leads back to the file, and Undo takes each step back.
     doc.restore_older_byte(at(1)).unwrap();
+    assert_eq!(contents(&mut doc), b"aXYdef");
+    assert!(!doc.is_dirty());
+    doc.undo().unwrap();
     assert_eq!(contents(&mut doc), b"abYdef");
     doc.undo().unwrap();
     assert_eq!(contents(&mut doc), b"aXYdef");
     doc.restore_older_byte(at(0)).unwrap();
     assert!(!doc.is_dirty());
     // Without the setting F3 stops at the file.
-    doc.keep_originals(None);
+    doc.keep_saved_edits(None);
     doc.restore_older_byte(at(1)).unwrap();
     assert!(!doc.is_dirty());
 }
 
+/// 74, then 75 and EB with F9 after each. The step leads to 75, and 74 has a
+/// command of its own.
 #[test]
-fn several_saves_keep_the_first_value() {
-    let mut doc = document(b"abcdef");
-    doc.overwrite(at(1), b"X").unwrap();
+fn a_step_takes_back_one_save_of_the_byte() {
+    let mut doc = document(&[0x74, 0x10, 0x20, 0x30]);
+    doc.overwrite(at(0), &[0x75]).unwrap();
     save(&mut doc);
-    doc.overwrite(at(1), b"YZ").unwrap();
+    doc.overwrite(at(0), &[0xeb]).unwrap();
     save(&mut doc);
-    assert_eq!(kept(&doc), [(1, b"bc".to_vec())]);
-    // A byte that has its first value again needs no original.
-    doc.overwrite(at(1), b"b").unwrap();
+    // A save of another byte is no edit of this one.
+    doc.overwrite(at(3), &[0x31]).unwrap();
     save(&mut doc);
-    assert_eq!(kept(&doc), [(2, b"c".to_vec())]);
-    doc.restore_older_byte(at(2)).unwrap();
+    assert_eq!(kept(&doc), [(0, vec![0x75]), (3, vec![0x30])]);
+    assert_eq!(first(&doc), [(0, vec![0x74]), (3, vec![0x30])]);
+
+    doc.restore_older_byte(at(0)).unwrap();
+    assert_eq!(contents(&mut doc)[0], 0x75);
+    // A repeated step does not walk through the history.
+    doc.restore_older_byte(at(0)).unwrap();
+    assert_eq!(contents(&mut doc)[0], 0xeb);
+    assert!(!doc.is_dirty());
+
+    // The first value comes from the file and from a pending change.
+    for pending in [None, Some(0x99)] {
+        if let Some(byte) = pending {
+            doc.overwrite(at(0), &[byte]).unwrap();
+        }
+        doc.restore_older::<1>(at(0), OlderValue::First).unwrap();
+        assert_eq!(contents(&mut doc)[0], 0x74);
+        doc.discard();
+        assert_eq!(contents(&mut doc)[0], 0xeb);
+    }
+
+    // A saved step is an edit itself, and so is the first value.
+    doc.restore_older_byte(at(0)).unwrap();
     save(&mut doc);
-    assert_eq!(contents(&mut doc), b"abcdef");
-    assert!(kept(&doc).is_empty());
+    assert_eq!(kept(&doc)[0], (0, vec![0xeb]));
+    assert_eq!(first(&doc)[0], (0, vec![0x74]));
+    doc.restore_older::<1>(at(0), OlderValue::First).unwrap();
+    save(&mut doc);
+    assert_eq!(contents(&mut doc)[0], 0x74);
+    assert_eq!(kept(&doc)[0], (0, vec![0x75]));
+    assert_eq!(first(&doc), [(3, vec![0x30])]);
+    assert!(!doc.has_first_value(at(0)));
+    assert!(doc.has_first_value(at(3)));
+    // From there a new edit starts with 74 again.
+    doc.overwrite(at(0), &[0x76]).unwrap();
+    save(&mut doc);
+    assert_eq!(kept(&doc)[0], (0, vec![0x74]));
+    assert_eq!(first(&doc)[0], (0, vec![0x74]));
 }
 
 #[test]
@@ -119,7 +163,8 @@ fn a_replaced_block_keeps_the_bytes_that_changed() {
     doc.stage_pattern(range, crate::BlockPattern::new(&[0xcc]).unwrap())
         .unwrap();
     save(&mut doc);
-    assert_eq!(kept(&doc), [(10, bytes[10..150_010].to_vec())]);
+    assert_eq!(kept(&doc), [(10, vec![0x90; 150_000])]);
+    assert_eq!(first(&doc), [(10, bytes[10..150_010].to_vec())]);
 }
 
 #[test]
@@ -132,7 +177,7 @@ fn a_change_over_the_limit_is_refused() {
     doc.stage_pattern(range, crate::BlockPattern::new(&[1]).unwrap())
         .unwrap();
     assert!(matches!(
-        doc.originals_after_save(),
+        doc.saved_edits_after_save(),
         Err(Error::LimitExceeded {
             limit: MAX_ORIGINAL_BYTES,
             ..

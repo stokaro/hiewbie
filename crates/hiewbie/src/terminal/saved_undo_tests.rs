@@ -73,7 +73,69 @@ fn f3_takes_back_the_edits_of_an_earlier_visit() {
     assert!(screen(&mut app, 80, 25).contains("41 42 43 44"));
     save(&mut app);
     assert_eq!(fs::read(&path).unwrap(), b"ABCD");
+    // This save was an edit too, so F3 leads to `XY` again.
+    assert_eq!(records(&path), 1);
+    let mut app = visit(&path, false, RECORDS);
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::F(3));
+    assert!(screen(&mut app, 80, 25).contains("58 42 43 44"));
+}
+
+/// F1, `/` and the name of the command.
+fn command(app: &mut Ui<FileSource>, name: &str) {
+    key(app, KeyCode::F(1));
+    key(app, KeyCode::Char('/'));
+    type_text(app, name);
+    key(app, KeyCode::Enter);
+}
+
+#[test]
+fn the_first_value_and_the_end_of_the_history_are_commands() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("file.bin");
+    fs::write(&path, [0x74, 0x10]).unwrap();
+    let mut app = visit(&path, false, RECORDS);
+    screen(&mut app, 80, 25);
+    for value in ["75", "EB"] {
+        key(&mut app, KeyCode::Home);
+        key(&mut app, KeyCode::F(3));
+        press(&mut app, value);
+        save(&mut app);
+    }
+    key(&mut app, KeyCode::Home);
+    key(&mut app, KeyCode::F(3));
+    command(&mut app, "first value");
+    assert!(screen(&mut app, 80, 25).contains("74 10"));
+    assert_eq!(fs::read(&path).unwrap(), [0xeb, 0x10]);
+    save(&mut app);
+    assert_eq!(fs::read(&path).unwrap(), [0x74, 0x10]);
+
+    // A byte without a saved edit has no other first value.
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::End);
+    command(&mut app, "first value");
+    assert!(!app.editor.document().is_dirty());
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+
+    // The values are gone for good, so only Y answers.
+    let mut app = visit(&path, false, RECORDS);
+    screen(&mut app, 80, 25);
+    command(&mut app, "forget the saved edits");
+    let question = screen(&mut app, 80, 25);
+    assert!(
+        question.contains("Forget the saved edits of this file"),
+        "{question}"
+    );
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::Char('n'));
+    assert_eq!(records(&path), 1);
+    command(&mut app, "forget the saved edits");
+    key(&mut app, KeyCode::Char('y'));
     assert_eq!(records(&path), 0);
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::F(3));
+    assert!(!app.editor.document().is_dirty());
 }
 
 #[test]
@@ -96,7 +158,7 @@ fn saved_undo_needs_the_setting_and_a_writable_file() {
     assert!(!app.editor.document().is_dirty());
 
     let app = visit(&path, true, RECORDS);
-    assert!(app.editor.document().originals().is_none());
+    assert!(app.editor.document().saved_edits().is_none());
 }
 
 #[test]
@@ -112,7 +174,7 @@ fn a_failed_save_does_not_change_what_the_next_one_keeps() {
     control(&mut app, KeyCode::Char('z'));
     assert!(!app.editor.document().is_dirty());
     save(&mut app);
-    assert!(app.editor.document().originals().unwrap().is_empty());
+    assert!(app.editor.document().saved_edits().unwrap().is_empty());
     assert_eq!(records(&path), 0);
 }
 

@@ -46,7 +46,8 @@ Before you save:
 | <kbd>Esc</kbd> | Drops the whole edit and restores the bytes |
 
 After <kbd>F9</kbd> the old bytes are gone from the file, so keep the original. Or start hiewbie with
-`--save-edit-undo on`: then <kbd>F3</kbd> in a later edit gives a saved byte its old value back, also after a restart.
+`--save-edit-undo on`: then <kbd>F3</kbd> in a later edit gives a saved byte the value from before its last save,
+also after a restart. For the value from before all saves, press <kbd>F1</kbd> and <kbd>/</kbd>, and type `first value`.
 The setting [`save_edit_undo`](/reference/settings/) turns this on for good.
 
 ## Write a copy

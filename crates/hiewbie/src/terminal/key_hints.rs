@@ -756,6 +756,7 @@ impl<S: ByteSource> Ui<S> {
             }
             RecordMacro => self.toggle_recording(),
             AddressMap => self.open_address_map(),
+            ForgetSavedEdits => self.ask_to_forget_saved_edits(),
             AlertSound => {
                 let on = self.alert_sound.switch();
                 self.notice(if on { "Sound on" } else { "Sound off" });

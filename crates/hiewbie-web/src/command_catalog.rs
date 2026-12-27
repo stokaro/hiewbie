@@ -119,6 +119,9 @@ pub(crate) fn support(id: &str) -> Support {
         | "text.choose-encoding"
         | "text.toggle-tabs" => TextOptions,
         "view.toggle-alert-sound" => Unsupported("The browser editor makes no sounds."),
+        "edit.restore-first-value" | "file.forget-saved-edits" => {
+            Unsupported("The browser editor keeps no values from before saved edits.")
+        }
         "text.show-ruler" | "text.show-screen-ruler" => {
             Unsupported("The browser has no Text column ruler.")
         }
