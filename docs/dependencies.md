@@ -478,7 +478,7 @@ The `tar` and `filetime` packages below belong to archive assembly.
 
 | Package | Locked version | Declared license and registry source revision |
 | --- | --- | --- |
-| flate2 | 1.1.11 | MIT OR Apache-2.0, `cd06529164c5447958f309e649ffe6c9d6329865` |
+| flate2 | 1.2.0 | MIT OR Apache-2.0, `276a1738d93312383925dcd51b61f09aa1e15c94` |
 | tar | 0.4.46 | MIT OR Apache-2.0, `fc459c149f83bf4daceaa52e17d351989002e1a9` |
 | filetime | 0.2.30 | MIT OR Apache-2.0, `13bf4e976d2488444a9c0245fe05bf177126cb28` |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0, `4e582392df3a739d2b0dfd2c537dc33e8942be38` |
@@ -488,6 +488,15 @@ The `tar` and `filetime` packages below belong to archive assembly.
 
 The published registry archives contain the corresponding standalone license
 files. `Cargo.lock` identifies their exact package checksums.
+
+The lockfile also includes the optional Sirocco backend of `flate2` 1.2.0.
+No workspace target enables it. Both locked packages ship `LICENSE-MIT` and
+`LICENSE-APACHE`.
+
+| Package | Locked version | Declared license and registry source revision |
+| --- | --- | --- |
+| sirocco | 0.4.3 | MIT OR Apache-2.0, `4d313b64a37e0774fca06b964a2ad24334681acb` |
+| adler32furious | 0.1.2 | MIT OR Apache-2.0, `4b5bcf241421a3b9401d1f6e87b0d1c866bcbedf` |
 
 ## Portable ELF compression
 
