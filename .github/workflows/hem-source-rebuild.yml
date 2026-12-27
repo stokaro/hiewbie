@@ -86,7 +86,7 @@ jobs:
 
   riscv:
     name: HEM rebuild · Linux RISC-V
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
       TARGET: riscv64gc-unknown-linux-gnu
