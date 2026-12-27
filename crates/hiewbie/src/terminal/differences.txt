@@ -1,0 +1,57 @@
+WIN-04	Files	A long message takes as many rows as it needs. HIEW has short texts only.	The reason at the end of a message stays visible.
+FK-60	Files	Alt+F9 in Files gives each opened file the mode, the position and the decoder of the command line.	You look at the same place in many files without a new start.
+ARC-01	Files	A ZIP or another archive asks whether to open a file from it or the archive itself. HIEW opens the bytes of the archive.	You can work with a file without unpacking the archive first.
+ARC-02	Files	An archive with a password asks for it, and F2 shows what you typed.	HIEW has no archives.
+SPILL-02	Saving	Unsaved changes survive a crash or a closed terminal. The next start offers them. HIEW forgets them.	Your work is not lost. The setting spill.journal turns the draft off.
+H21-12	Saving	F9 in the lists of PE fields and sections puts the changes into the edit. A second F9 saves. HIEW writes the file at once.	You can look at the bytes and take them back.
+H21-15	Saving	Esc at the question about changed sections returns to the table. HIEW ends the program.	The changed table is not lost.
+H05-02	Saving	F9 asks first when the system hides attributes of the file that a save can lose.	Alt+S writes a copy and keeps the original as it is.
+H05-04	Saving	A window lists what an interrupted edit changed, and asks whether to continue with it.	You see the old and the new bytes before you decide.
+H05-05	Saving	F9 writes a small file anew and exchanges the two, or writes the changed bytes of a large one after a record of them. HIEW writes into the file at once.	A power loss does not leave a half of your change.
+H05-06	Saving	A running Windows program can be edited. F9 works after its end, and Alt+S saves a copy. HIEW refuses the edit.	The edit does not have to wait for the program.
+H22-06	Search and Goto	After Enter in the list of strings Backspace returns to its row. HIEW returns to the place before the list.	You go on through the found strings.
+H01-01	Search and Goto	F3 in Search switches between exact and any case of letters.	HIEW has no key for it in this window.
+H01-02	Search and Goto	F10 in Search looks through several files.	HIEW searches one file at a time.
+H01-04	Search and Goto	50% in Goto is the middle of the file, also with a Base. HIEW takes the result as an address with the Base.	A percentage means the same place every time.
+FK-59	Search and Goto	F8 in Search goes to the place where Esc stopped, and F9 takes the bytes at the cursor.	Both slots are blank in HIEW 8.63.
+FK-01	Hex	A key that does nothing says why on the row above the key bar. HIEW stays silent.	You learn what is missing, for example a marked block.
+FK-29	Hex	Marking a block shows its next step on the row above the key bar.	HIEW gives no sign that the marking goes on.
+WIDE-01	Hex	A wide terminal shows up to 32 bytes in a row. HIEW shows 16.	More of the file is on the screen. --hiew-layout brings 16 back.
+CRY-01	Hex	A Crypt program can have comments and empty lines.	You can read a stored program later.
+HDR-31	Hex	Shift+F9 on a table of pointers also shows what each pointer leads to. HIEW shows the address only.	You do not have to visit each target.
+H20-01	Code	The shortest form of an instruction is the first row of the choice. HIEW starts with longer ones.	The first row is what Enter writes without the choice.
+H20-03	Code	A new instruction that is longer asks before it overwrites the next ones. HIEW overwrites them without a word.	The bytes behind it are not lost by accident. confirm_longer_instruction turns the question off.
+H20-05	Code	The number in mov eax,[230] is what the rows show: a file offset in the view of offsets, an address in the other view. HIEW always writes it as an address.	The instruction reads the byte that you see. A dot, [.401030], always means an address.
+H20-06	Code	Enter without a change keeps the bytes of the instruction. HIEW can write another form.	A look at an instruction does not change the file.
+BLK-02	Code	A printed block has the whole address and all characters. HIEW cuts the address of a 64-bit program.	The text has everything that the screen shows.
+DEC-06	Code	MIPS and other processors have decoders in plugins. HIEW shows such code as x86.	The rows are the instructions of the file.
+DEC-11	Code	A call in an object file shows the name of its target, or a key. HIEW marks each one with --X.	The relocation table says where the call goes.
+DEC-16	Code	Home and End go to the first and the last instruction of the screen. HIEW ignores them.	They work as in Text and Hex.
+DEC-33	Code	An instruction that the end of the file cuts is #TRUNC. HIEW reads zeros behind the file and shows an instruction.	A cut file does not look complete.
+DEC-34	Code	A call or a jump to a symbol of a Mach-O file shows the name and a key. HIEW shows one of them.	You see where it goes and can follow it.
+DEC-35	Code	A target without bytes in the file shows its address with a dot. HIEW shows an offset that can belong to other bytes.	The number leads to nothing wrong, for example in a packed program.
+DEC-37	Code	A near branch of 16-bit code has the same target in the view and in the edit. HIEW shows two.	The processor goes to only one of them.
+HDR-32	Code	mov eax,[402000] shows the name of exported data. HIEW shows the number.	You see which data the code uses. Alt+F11 shows the numbers.
+ARM-01	ARM	ARM code has the names of the current ARM manual, as push {r4,lr}. HIEW has the older stmfd sp!,{r4,lr}.	The text is the same as in the manual and in other tools.
+ARM-06	ARM	Newer instructions such as movw are decoded. HIEW shows another instruction or #UD.	--arm-revision selects an older processor.
+ARM-08	ARM	The address of a loaded value is translated through the sections. HIEW adds the distance to the file offset.	The number leads to the value that the code loads.
+ARM-10	ARM	Thumb code shows it eq and the condition of the next instructions. HIEW does not know IT.	The condition decides whether the instruction runs.
+MACHO-01	Headers	Mach-O files for ARM64 have their window on F8. HIEW refuses them and shows raw bytes.	These are the programs of a Mac of today.
+ELF-02	Headers	A big-endian ELF file has the ELF window on F8. HIEW shows the fields of a DOS header.	The values are the ones of the file.
+HDR-05	Headers	A cut header shows ?? for a byte that is not in the file. HIEW shows zero.	A missing value does not look like a real one.
+HDR-24	Headers	Alt+F5 in the PE window changes the image base.	HIEW 8.63 has no key for it.
+HDR-25	Headers	Alt+F4 in the PE window lists the exception table.	HIEW 8.63 has no view of it.
+HDR-28	Headers	F2 in the list of imports opens a window with the complete name and its DLL.	A long name does not fit into the row.
+HDR-30	Headers	F5 in the list of exports shows C++ names as declarations.	The stored names are hard to read.
+H22-12	Names	The names of a changed file are gray in the list. HIEW shows them as before.	They can be at the wrong place now. Ctrl+F4 keeps them for the new version.
+H22-15	Names	Marked ranges are in the list of names, with color and length.	You find a mark again without a search.
+H22-17	Names	A .names file beside the program is imported after a question. HIEW loads it at once.	The names can be for another version of the file.
+H22-20	Names	A linker map beside a PE file is offered for import. HIEW 8.63 ignores it.	The names of the linker are in the code at once. autoload_map changes the question.
+H22-21	Names	Shift+F12 at an exported address adds your own name, and the export name stays. HIEW says Error 422.	You can name each address.
+WIN-01	Windows	Only a question about a loss is red and needs Y. Others are gray, and Enter means yes. HIEW draws all of them red.	Red means that Undo does not help.
+WIN-02	Windows	A window of long work names Esc, which stops it. HIEW does not say so.	You know that you can stop.
+MAC-01	Macros	I in the list of macros shows the steps, and you can move or remove one.	You can repair a macro without a new recording.
+MAC-10	Macros	A macro that starts an edit also works inside an edit. In HIEW its F3 becomes Undo.	The macro does the same each time.
+MAC-11	Macros	A recording refuses F9, so a macro never saves. HIEW records F9.	You look at the changes before one F9.
+EXT-01	Extensions	A plugin can show the windows of a file format on F8.	HIEW 8.63 has no such extensions.
+F11-07	Extensions	A HEM module starts only after you allowed its file. HIEW loads each module at the start.	A module can change the file and the system.

@@ -15,6 +15,7 @@ docs/reference/native-document-functions.md text eol=lf
 docs/reference/native-dialog-functions.md text eol=lf
 docs/reference/native-dialog-ordinary-keys.md text eol=lf
 docs/reference/native-contract-bindings.md text eol=lf
+crates/hiewbie/src/terminal/differences.txt text eol=lf
 
 # A POSIX shell runs these on Windows too.
 *.sh text eol=lf

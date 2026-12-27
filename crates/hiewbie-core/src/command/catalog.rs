@@ -1077,6 +1077,9 @@ command_catalog! {
     Command::ViewControl(ViewControl::ForgetSavedEdits) => "file.forget-saved-edits", "Forget the saved edits of this file", ["clear undo history", "delete history"],
         "Delete the values that saved edits of this file replaced", Frontend,
         [] => Command::ViewControl(ViewControl::ForgetSavedEdits);
+    Command::ViewControl(ViewControl::Differences) => "view.hiew-changes", "What is not as in HIEW", ["compatibility", "changes from hiew"],
+        "List what works in another way than in HIEW 8.63, with the reasons", Frontend,
+        [] => Command::ViewControl(ViewControl::Differences);
     Command::ViewControl(ViewControl::Help) => "view.help", "Help and shortcuts", ["keys", "manual"],
         "Open contextual Help", Frontend,
         [] => Command::ViewControl(ViewControl::Help);

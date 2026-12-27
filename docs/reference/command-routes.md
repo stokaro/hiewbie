@@ -199,6 +199,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `view.choose-mode` | F4 | Use the browser mode control or view.set-mode. |
 | `view.export-screen` | — | download-screen |
 | `view.help` | F1 | help |
+| `view.hiew-changes` | — | The documentation of the browser editor has the list. |
 | `view.open-display-base` | Ctrl+F5 | display-base |
 | `view.quit` | F10 | Close the browser tab to leave this session. |
 | `view.toggle-alert-sound` | — | The browser editor makes no sounds. |

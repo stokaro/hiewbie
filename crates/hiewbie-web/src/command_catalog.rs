@@ -118,6 +118,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "text.choose-table"
         | "text.choose-encoding"
         | "text.toggle-tabs" => TextOptions,
+        "view.hiew-changes" => Unsupported("The documentation of the browser editor has the list."),
         "view.toggle-alert-sound" => Unsupported("The browser editor makes no sounds."),
         "edit.restore-first-value" | "file.forget-saved-edits" => {
             Unsupported("The browser editor keeps no values from before saved edits.")

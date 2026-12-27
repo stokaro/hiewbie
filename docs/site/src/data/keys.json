@@ -9801,6 +9801,24 @@
    ]
   },
   {
+   "id": "view-edit-list-the-differences-from-hiew",
+   "where": [
+    {
+     "text": "View / edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "D in Help"
+    }
+   ],
+   "effect": [
+    {
+     "text": "List the differences from HIEW 8.63 with their reasons"
+    }
+   ]
+  },
+  {
    "id": "view-return-after-goto-search-or",
    "where": [
     {

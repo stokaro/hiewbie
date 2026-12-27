@@ -768,6 +768,9 @@ impl<S: ByteSource> Ui<S> {
                     super::multi_search::Panel::new(),
                 )));
             }
+            Differences => {
+                self.dialog = Some(super::Dialog::Help(super::Help::differences(None)));
+            }
             Help => {
                 if self.text_navigation() {
                     self.prepare_text_options();

@@ -272,6 +272,10 @@ index to see the installed hiewbie version and MIT license. Escape returns
 to the previous screen. The index also works on terminals that omit
 individual modifier transitions.
 
+`D` in Help lists the differences from HIEW 8.63 that a user of HIEW notices, each with its reason
+and the ID in the [register](ux-deviations.md), from which the list comes. Type words to search it.
+Esc returns to Help.
+
 If a terminal reports a held Shift separately, the editor also accepts bare
 F1–F12 and their extended F13–F24 forms as that Shift layer's shortcuts.
 

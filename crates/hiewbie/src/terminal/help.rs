@@ -6,6 +6,7 @@ use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
+use super::differences;
 use super::hex_view::HexRows;
 use super::modal_keys::{Binding, HelpBinding, NamedKey, help_row};
 use super::mouse::{ListGesture, ListPointer};
@@ -62,6 +63,8 @@ impl<S: ByteSource> Ui<S> {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum HelpTopic {
+    /// The differences from HIEW 8.63. Typed letters filter them.
+    Differences,
     Files {
         more: bool,
     },
@@ -184,6 +187,7 @@ pub(super) enum HelpTopic {
 impl HelpTopic {
     fn title(self) -> &'static str {
         match self {
+            Self::Differences => "[Differences from HIEW 8.63]",
             Self::Files { .. } => "[FileList]",
             Self::HistoryFiles => "[HistoryFiles]",
             Self::HistoryAlternate => "[History path]",
@@ -295,6 +299,7 @@ impl HelpTopic {
 
     fn sections(self) -> [&'static [Entry]; 3] {
         match self {
+            Self::Differences => [&[], &[], &[]],
             Self::Files { more: true } => [FILE_PICKER, FILE_PICKER_MORE, &[]],
             Self::Files { more: false } => [FILE_PICKER, &[], &[]],
             Self::HistoryFiles => [&[], &[], &[]],
@@ -447,6 +452,10 @@ impl HelpTopic {
 #[derive(Debug)]
 pub(super) struct Help {
     topic: HelpTopic,
+    /// The words that the listed differences have.
+    filter: Option<String>,
+    /// The Help that Esc shows again.
+    below: Option<Box<Help>>,
     /// What an extension says about itself, above everything else.
     notes: Vec<String>,
     commands: Vec<HelpBinding>,
@@ -472,6 +481,8 @@ impl Help {
     pub(super) fn new(topic: HelpTopic) -> Self {
         Self {
             topic,
+            filter: None,
+            below: None,
             notes: Vec::new(),
             commands: Vec::new(),
             named: Vec::new(),
@@ -483,6 +494,47 @@ impl Help {
             first: 0,
             rows: 1,
         }
+    }
+
+    /// The list of the differences from HIEW 8.63.
+    pub(super) fn differences(below: Option<Self>) -> Self {
+        Self {
+            filter: Some(String::new()),
+            below: below.map(Box::new),
+            notes: differences::rows("").0,
+            ..Self::new(HelpTopic::Differences)
+        }
+    }
+
+    /// Whether typed letters belong to the filter and are no commands of Help.
+    pub(super) const fn filters(&self) -> bool {
+        self.filter.is_some()
+    }
+
+    pub(super) fn into_below(self) -> Option<Self> {
+        self.below.map(|below| *below)
+    }
+
+    fn filter_key(&mut self, key: KeyEvent) -> bool {
+        const LONGEST: usize = 24;
+        let Some(filter) = &mut self.filter else {
+            return false;
+        };
+        match (key.code, key.modifiers) {
+            (KeyCode::Char(letter), KeyModifiers::NONE | KeyModifiers::SHIFT) => {
+                if filter.chars().count() < LONGEST && !(filter.is_empty() && letter == ' ') {
+                    filter.push(letter);
+                }
+            }
+            (KeyCode::Backspace, KeyModifiers::NONE) => {
+                filter.pop();
+            }
+            _ => return false,
+        }
+        self.notes = differences::rows(filter).0;
+        self.selected = 0;
+        self.first = 0;
+        true
     }
 
     /// Show `text` first, under a heading, and then the usual rows.
@@ -548,7 +600,7 @@ impl Help {
 
     fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
         let notes = (0..self.notes.len()).map(Entry::Note);
-        let end = (!self.notes.is_empty()).then_some(section(2, "Keys"));
+        let end = self.has_keys_heading().then_some(section(2, "Keys"));
         let named = (0..self.named.len()).map(Entry::Named);
         let commands = self.commands.iter().copied().map(Entry::Binding);
         notes
@@ -576,9 +628,13 @@ impl Help {
         })
     }
 
+    fn has_keys_heading(&self) -> bool {
+        !self.notes.is_empty() && self.filter.is_none()
+    }
+
     fn reference_len(&self) -> usize {
         self.notes.len()
-            + usize::from(!self.notes.is_empty())
+            + usize::from(self.has_keys_heading())
             + self.named.len()
             + self.commands.len()
             + self
@@ -610,6 +666,9 @@ impl Help {
     }
 
     pub(super) fn action(&mut self, key: KeyEvent) -> HelpAction {
+        if self.filter_key(key) {
+            return HelpAction::Continue;
+        }
         if key.code == KeyCode::Char(' ')
             && key.modifiers.is_empty()
             && let Some((command, available)) = match self.entries().nth(self.selected) {
@@ -748,6 +807,8 @@ impl Help {
             // HIEW 8.63 opens the macro list Help in a 13-row frame (#920);
             // the further rows scroll.
             HelpTopic::MacroList => 15,
+            // The window keeps its size while the filter changes.
+            HelpTopic::Differences => u16::MAX,
             _ => self.reference_len() as u16 + 4,
         };
         let height = preferred_height.min(area.height.saturating_sub(4));
@@ -760,7 +821,15 @@ impl Help {
         );
         let width = self.surface_width(area.width, layout);
         let height = height.max(5).min(center.height);
-        let title = Line::from(self.topic.title()).centered();
+        let title = match self.filter.as_deref() {
+            Some("") => Line::from(" Differences from HIEW 8.63, type to search "),
+            Some(filter) => {
+                let count = differences::rows(filter).1;
+                Line::from(format!(" Differences from HIEW 8.63: {filter}_ ({count}) "))
+            }
+            None => Line::from(self.topic.title()),
+        }
+        .centered();
         let surface = if matches!(self.topic, HelpTopic::HistoryFiles) {
             dialog_surface_with_tinted_shadow(frame, center, width, height, title, PANEL)
         } else {
@@ -1406,6 +1475,7 @@ const CODE_MORE: &[Entry] = &[
 ];
 
 const VIEW_FALLBACKS: &[Entry] = &[
+    key("D in Help", "List the differences from HIEW 8.63"),
     key("Ctrl-., . in Help", "Start or stop macro recording"),
     key("Ctrl--, - in Help", "Open the nine macro slots"),
     key("Alt-B", "Switch the sound of red windows"),

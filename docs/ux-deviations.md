@@ -13,6 +13,17 @@ Use **Pending** until the owner explicitly decides. An accepted difference
 applies only to its stated scope. For a declined proposal, keep the baseline
 and link a regression. A visual bug has no implicit approval.
 
+The built-in Help lists the approved differences that a user of HIEW notices. Such an
+entry ends with a paragraph of this form, in plain text and with one of the parts of the
+program that the list has:
+
+```text
+**In Help**, Code: What hiewbie does. What HIEW does. *Why:* The reason.
+```
+
+`HIEWBIE_UPDATE_DIFFERENCES=1 cargo test -p hiewbie --bin hiewbie differences` writes the
+list. The same test fails when the two differ or when the entry is not approved.
+
 One general rule applies to formats that hiewbie reads and HIEW 8.63 does
 not. The owner set it on 2026-12-19 with [NES-02](#nes-02). F8 shows
 information specific to the format, drawn with HIEW's windows, colors and
@@ -46,6 +57,10 @@ file, because the window covers the path. The regressions are
 and
 [`red_questions_need_y`](../crates/hiewbie/src/terminal/window_key_tests.rs).
 
+**In Help**, Windows: Only a question about a loss is red and needs Y. Others are gray,
+and Enter means yes. HIEW draws all of them red. *Why:* Red means that Undo does not
+help.
+
 ### WIN-02
 
 **Approved by the owner on 2026-12-25**. HIEW 8.63 shows work in a green window with a
@@ -54,6 +69,9 @@ with ` Esc ` in the middle of the lower frame. A click on `[x]` stops the work t
 When the work can no longer stop, for example while a file is being replaced, the
 window has neither. The regression is
 [`a_progress_window_names_esc_only_while_it_can_stop`](../crates/hiewbie/src/terminal/window_key_tests.rs).
+
+**In Help**, Windows: A window of long work names Esc, which stops it. HIEW does not say
+so. *Why:* You know that you can stop.
 
 ### WIN-03
 
@@ -81,6 +99,9 @@ The owner added a limit of a third of the screen. A longer message opens in the 
 closes it ([#1632](https://github.com/stokaro/hiewbie/issues/1632)):
 [`a_message_longer_than_a_third_of_the_screen_scrolls_in_a_window`](../crates/hiewbie/src/terminal/tests.rs).
 
+**In Help**, Files: A long message takes as many rows as it needs. HIEW has short texts
+only. *Why:* The reason at the end of a message stays visible.
+
 ## H20 x86 assembly
 
 The [paired source and selection tables](evidence/x86-8.63-family-matrix.md)
@@ -101,6 +122,10 @@ Keep the shortest encoding first so that the first row matches the
 default. The [candidate regression](../crates/hiewbie-core/src/assembly/tests.rs)
 checks the full order, including ties. The [native F4 test](../crates/hiewbie/src/terminal/assembly_tests.rs)
 selects the second row in both cases and undoes the patch.
+
+**In Help**, Code: The shortest form of an instruction is the first row of the choice.
+HIEW starts with longer ones. *Why:* The first row is what Enter writes without the
+choice.
 
 ### H20-02
 
@@ -123,6 +148,10 @@ lost without a word. Hiewbie writes the same bytes, and first asks
 Esc return to the input. `confirm_longer_instruction` in a profile turns the
 question off. It is off in the `hiew-8.63` profile. The regression is
 [`assembler_asks_before_a_longer_instruction_overwrites_the_next_bytes`](../crates/hiewbie/src/terminal/assembly_tests.rs).
+
+**In Help**, Code: A new instruction that is longer asks before it overwrites the next
+ones. HIEW overwrites them without a word. *Why:* The bytes behind it are not lost by
+accident. confirm_longer_instruction turns the question off.
 
 ### H20-04
 
@@ -164,6 +193,11 @@ an address has a dot beside file offsets, and that an offset without an address 
 error ([#1630](https://github.com/stokaro/hiewbie/issues/1630)). `[eax+230]` keeps its
 meaning.
 
+**In Help**, Code: The number in mov eax,[230] is what the rows show: a file offset in
+the view of offsets, an address in the other view. HIEW always writes it as an address.
+*Why:* The instruction reads the byte that you see. A dot, [.401030], always means an
+address.
+
 ### H20-06
 
 **Approved by the owner on 2026-12-25** for
@@ -179,6 +213,9 @@ encodings follow in the order of [H20-01](#h20-01). The regressions are
 [`assembler_keeps_the_stored_bytes_of_an_unchanged_text`](../crates/hiewbie/src/terminal/assembly_tests.rs)
 and `the_text_of_every_instruction_gives_its_stored_bytes` in the
 [core tests](../crates/hiewbie-core/src/command/assembly_patch_tests.rs).
+
+**In Help**, Code: Enter without a change keeps the bytes of the instruction. HIEW can
+write another form. *Why:* A look at an instruction does not change the file.
 
 ### H20-07
 
@@ -301,6 +338,10 @@ search. With these additions the user can repair names after an edit outside
 the editor instead of losing them. The regression is
 [`names_ctrl_layer_keeps_bookmarks_reconciliation_and_reattach`](../crates/hiewbie/src/terminal/names_list_tests.rs).
 
+**In Help**, Names: The names of a changed file are gray in the list. HIEW shows them as
+before. *Why:* They can be at the wrong place now. Ctrl+F4 keeps them for the new
+version.
+
 ### H22-13
 
 **Approved by the owner on 2026-12-19.** In Names, press F12 or Shift+F12
@@ -356,6 +397,9 @@ navigation and shortcuts. Document this as an intentional UX improvement
 over HIEW." The regression is
 [`names_ctrl_f2_cycles_names_and_color_marks_shown_with_a_swatch`](../crates/hiewbie/src/terminal/names_list_tests.rs).
 
+**In Help**, Names: Marked ranges are in the list of names, with color and length.
+*Why:* You find a mark again without a search.
+
 ### H22-16
 
 **Approved by the owner on 2026-12-19.** Import a NAMET file with 30 lines
@@ -398,6 +442,9 @@ The regressions are
 [`names_beside_a_document_are_offered_when_it_has_no_sidecar`](../crates/hiewbie/src/terminal/names_file_tests.rs)
 and `names_transfer` in the [PTY suite](../scripts/pty_smoke.py).
 
+**In Help**, Names: A .names file beside the program is imported after a question. HIEW
+loads it at once. *Why:* The names can be for another version of the file.
+
 ### H22-18
 
 **Approved by the owner on 2026-12-19.** Import names with F12, close Names
@@ -438,6 +485,10 @@ regressions are
 [`a_linker_map_beside_a_pe_file_is_offered`](../crates/hiewbie/src/terminal/names_file_tests.rs)
 and `names_association` in the [PTY suite](../scripts/pty_smoke.py).
 
+**In Help**, Names: A linker map beside a PE file is offered for import. HIEW 8.63
+ignores it. *Why:* The names of the linker are in the code at once. autoload_map changes
+the question.
+
 ### H22-21
 
 **Approved by the owner on 2026-12-25.** The owner decided on 2026-12-24 that a name
@@ -458,6 +509,9 @@ Regressions:
 [`info_names_the_source_of_each_entry`](../crates/hiewbie/src/terminal/names_list_tests.rs) and
 [`a_name_of_the_user_keeps_the_names_of_the_file`](../crates/hiewbie-core/src/command/file_names.rs).
 
+**In Help**, Names: Shift+F12 at an exported address adds your own name, and the export
+name stays. HIEW says Error 422. *Why:* You can name each address.
+
 ## H22 Strings
 
 The following Strings comparisons use registered 8.63 on Windows x64
@@ -473,6 +527,10 @@ the filtered list, keeping the previous Goto behind it. The
 [list return](../crates/hiewbie/src/terminal/strings.rs) lets the user
 continue through the matches. Reaching the earlier location takes an
 extra step.
+
+**In Help**, Search and Goto: After Enter in the list of strings Backspace returns to
+its row. HIEW returns to the place before the list. *Why:* You go on through the found
+strings.
 
 ### H22-07
 
@@ -715,6 +773,9 @@ This makes the case policy visible and reachable without leaving the dialog.
 Approval covers the caption and the binding in the ASCII field. The regression
 is [`text_search_uses_the_selected_dos_encoding_and_retains_its_case_policy`](../crates/hiewbie/src/terminal/tests.rs).
 
+**In Help**, Search and Goto: F3 in Search switches between exact and any case of
+letters. *Why:* HIEW has no key for it in this window.
+
 ### H01-02
 
 **Approved by the owner on 2026-12-17.** In the same Search dialog, HIEW
@@ -722,6 +783,9 @@ leaves slot 10 blank. Hiewbie labels it `Files` and F10 opens the file-set
 search over several files. Approval covers the caption and the binding in
 Search. The regression is
 [`search_help_and_footer_share_the_active_function_bindings`](../crates/hiewbie/src/terminal/tests.rs).
+
+**In Help**, Search and Goto: F10 in Search looks through several files. *Why:* HIEW
+searches one file at a time.
 
 ### H01-03
 
@@ -742,6 +806,10 @@ file`. Hiewbie goes to file offset 138Bh, the middle of the file, so a
 percentage means the same with and without a Base. `+10%` and `-10%` count from
 the cursor in both. The regression is
 [`a_goto_percentage_is_a_share_of_the_file_with_a_base`](../crates/hiewbie-core/src/tests.rs).
+
+**In Help**, Search and Goto: 50% in Goto is the middle of the file, also with a Base.
+HIEW takes the result as an address with the Base. *Why:* A percentage means the same
+place every time.
 
 ### H01-05
 
@@ -834,6 +902,9 @@ without a block. HIEW changes nothing. Hiewbie writes the reason on the row
 above the footer, for example that a block must be marked first. The sweep
 found 111 such chords at each size. The notice explains the refusal but adds a
 message the HIEW user does not expect.
+
+**In Help**, Hex: A key that does nothing says why on the row above the key bar. HIEW
+stays silent. *Why:* You learn what is missing, for example a marked block.
 
 ### FK-02
 
@@ -1081,6 +1152,9 @@ Help is gone.
 **Approved by the owner on 2026-12-18.** Mark a block with the keypad `*`. HIEW shows no message. Hiewbie
 writes marking hints on the row above the footer while marking and after the
 block is complete.
+
+**In Help**, Hex: Marking a block shows its next step on the row above the key bar.
+*Why:* HIEW gives no sign that the marking goes on.
 
 ### FK-30
 
@@ -1508,6 +1582,9 @@ their keys, and Alt+S takes bytes only inside Search. The Ctrl+F3 window keeps
 the HIEW footer. Tests: [stopped position](../crates/hiewbie/src/terminal/search_scope_tests.rs),
 [footer colors](../crates/hiewbie/src/terminal/tests.rs).
 
+**In Help**, Search and Goto: F8 in Search goes to the place where Esc stopped, and F9
+takes the bytes at the cursor. *Why:* Both slots are blank in HIEW 8.63.
+
 ### REF-01
 
 **Approved by the owner on 2026-12-18:** hiewbie keeps the Hex rows behind
@@ -1600,6 +1677,9 @@ and
 [`a_printed_hex_block_has_the_addresses_and_characters_of_hex`](../crates/hiewbie/src/terminal/print_tests.rs)
 check it.
 
+**In Help**, Code: A printed block has the whole address and all characters. HIEW cuts
+the address of a 64-bit program. *Why:* The text has everything that the screen shows.
+
 ### FK-60
 
 **Approved by the owner on 2026-12-27** for [#652](https://github.com/stokaro/hiewbie/issues/652). HIEW 8.74
@@ -1613,6 +1693,10 @@ ends with the session. The regressions are
 [`files_reuse_the_start_options_only_while_the_switch_is_on`](../crates/hiewbie/src/terminal/file_history/tests.rs)
 and
 [`alt_f9_switches_the_start_options_only_when_the_command_line_has_them`](../crates/hiewbie/src/terminal/file_picker/tests.rs).
+
+**In Help**, Files: Alt+F9 in Files gives each opened file the mode, the position and
+the decoder of the command line. *Why:* You look at the same place in many files without
+a new start.
 
 ## NES-01
 
@@ -1685,6 +1769,9 @@ The [profile setting](settings.md#hex-row-width) can also restore the
 of this decision.
 The [cell tests](../crates/hiewbie/src/terminal/wide_layout_tests.rs)
 check the last mouse target and both sides of each threshold.
+
+**In Help**, Hex: A wide terminal shows up to 32 bytes in a row. HIEW shows 16. *Why:*
+More of the file is on the screen. --hiew-layout brings 16 back.
 
 ## WIDE-02
 
@@ -1851,6 +1938,10 @@ leaves the original file untouched. Only an explicit save writes it.
 The [terminal tests](../crates/hiewbie/src/terminal/pending_tests.rs)
 check the offer, the minimum size, ignored keys and later visits.
 
+**In Help**, Saving: Unsaved changes survive a crash or a closed terminal. The next
+start offers them. HIEW forgets them. *Why:* Your work is not lost. The setting
+spill.journal turns the draft off.
+
 ## CRY-01
 
 **Approved by the owner on 2026-12-19** in
@@ -1883,6 +1974,9 @@ stays on its instruction until the new line holds one.
 `enter_refuses_an_illegal_instruction_with_hiews_alert` and
 [`moving_the_start_skips_comments_and_stops_at_the_ends`](../crates/hiewbie-core/src/transform/tests.rs)
 check it.
+
+**In Help**, Hex: A Crypt program can have comments and empty lines. *Why:* You can read
+a stored program later.
 
 ## CRY-02
 
@@ -1998,6 +2092,9 @@ it back, as HIEW does between ARM and Thumb. Without the plugin nothing
 changes.
 [`mips_code_shows_delay_slots_and_follows_an_exchange_to_mips16`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25 and 100×35.
+
+**In Help**, Code: MIPS and other processors have decoders in plugins. HIEW shows such
+code as x86. *Why:* The rows are the instructions of the file.
 
 ## DEC-07
 
@@ -2115,6 +2212,9 @@ changes. The tests are
 and for eBPF at 80×25 and 100×35
 [`ebpf_code_follows_jumps_and_calls_in_images_and_object_files`](../crates/hiewbie/src/terminal/extensions_tests.rs).
 
+**In Help**, Code: A call in an object file shows the name of its target, or a key. HIEW
+marks each one with --X. *Why:* The relocation table says where the call goes.
+
 ## DEC-12
 
 **Approved by the owner on 2026-12-24** for [#972](https://github.com/stokaro/hiewbie/issues/972). Load the
@@ -2187,6 +2287,9 @@ the file, and Page Up and Page Down turn the page, as in Text and Hex. `/`
 puts the current instruction on the first row.
 [`home_and_end_in_code_stay_on_the_screen`](../crates/hiewbie/src/terminal/tests.rs)
 checks it.
+
+**In Help**, Code: Home and End go to the first and the last instruction of the screen.
+HIEW ignores them. *Why:* They work as in Text and Hex.
 
 ## DEC-17
 
@@ -2721,6 +2824,10 @@ The regressions are
 and, for the browser,
 [`browser_shows_a_cut_instruction_as_one_row_and_replaces_it`](../crates/hiewbie-web/src/session.rs).
 
+**In Help**, Code: An instruction that the end of the file cuts is #TRUNC. HIEW reads
+zeros behind the file and shows an instruction. *Why:* A cut file does not look
+complete.
+
 ## DEC-34
 
 **Approved by the owner on 2026-12-27** for [#1583](https://github.com/stokaro/hiewbie/issues/1583). Open an x86
@@ -2747,6 +2854,9 @@ and
 [`symbols_of_a_macho_object_name_what_its_operands_hold`](../crates/hiewbie/src/terminal/code_names_tests.rs)
 check the rows.
 
+**In Help**, Code: A call or a jump to a symbol of a Mach-O file shows the name and a
+key. HIEW shows one of them. *Why:* You see where it goes and can follow it.
+
 ## DEC-35
 
 **Approved by the owner on 2026-12-27** for [#1424](https://github.com/stokaro/hiewbie/issues/1424). Show file offsets
@@ -2763,6 +2873,10 @@ The owner made the dot a general rule for addresses, in display and in input. Si
 [#1630](https://github.com/stokaro/hiewbie/issues/1630) memory operands, AArch64 code and
 the rows of plugins have it too: beside file offsets a plain number is a file offset, and
 a number with a dot is an address.
+
+**In Help**, Code: A target without bytes in the file shows its address with a dot. HIEW
+shows an offset that can belong to other bytes. *Why:* The number leads to nothing
+wrong, for example in a packed program.
 
 ## DEC-36
 
@@ -2784,6 +2898,9 @@ processor goes to one of these places only, and the key of the view leads to the
 one. Hiewbie shows the number of the view in both, and the assembler takes it.
 [`sixteen_bit_branches_stay_in_their_64_kib_of_a_flat_file`](../crates/hiewbie-core/src/analysis_tests.rs)
 checks the destinations.
+
+**In Help**, Code: A near branch of 16-bit code has the same target in the view and in
+the edit. HIEW shows two. *Why:* The processor goes to only one of them.
 
 ## DEC-38
 
@@ -2846,6 +2963,9 @@ format-view extension:
 The [extension tests](../crates/hiewbie/src/terminal/extensions_tests.rs)
 keep the cells and colors at 80×25 and 100×35, the status row, a click, the
 child page, the F3 review and the cut marks.
+
+**In Help**, Extensions: A plugin can show the windows of a file format on F8. *Why:*
+HIEW 8.63 has no such extensions.
 
 ## EXT-02
 
@@ -3333,6 +3453,9 @@ and, with the generated fixture through both helpers in Windows CI,
 [`info_registers_the_fixture_once_and_keeps_the_counters_of_its_last_run`](../crates/hiewbie/src/terminal/hem_tests.rs);
 see the [measurement](evidence/extension-discovery.md#hem-module-info).
 
+**In Help**, Extensions: A HEM module starts only after you allowed its file. HIEW loads
+each module at the start. *Why:* A module can change the file and the system.
+
 ### F11-08
 
 **Approved by the owner on 2026-12-19 as an improvement over HIEW.** HIEW's
@@ -3667,6 +3790,9 @@ subtype in hex, because HIEW's only subtype names, `I386_ALL` and
 header reads like an x86 one. See
 `macho_header_names_cpus_that_hiew_does_not_open`.
 
+**In Help**, Headers: Mach-O files for ARM64 have their window on F8. HIEW refuses them
+and shows raw bytes. *Why:* These are the programs of a Mac of today.
+
 ## ELF header window
 
 Captured on 2026-12-18 for [#957](https://github.com/stokaro/hiewbie/issues/957)
@@ -3698,6 +3824,9 @@ either class and press F8. HIEW 8.63 reads the file as MZ and shows the DOS
 header fields. Hiewbie parses it as ELF. Decision: the ELF header window
 with `Big endian` in Data encoding and the values read in the file's byte
 order. See `elf_header_opens_machines_and_byte_orders_that_hiew_does_not`.
+
+**In Help**, Headers: A big-endian ELF file has the ELF window on F8. HIEW shows the
+fields of a DOS header. *Why:* The values are the ones of the file.
 
 ## Header lists
 
@@ -4114,6 +4243,9 @@ checks that Edit, typed values and Update change no byte and leave nothing
 to save, that Help explains `??` and red values, and the `??` cells of a
 universal directory cut inside a row at 80×25 and 100×35.
 
+**In Help**, Headers: A cut header shows ?? for a byte that is not in the file. HIEW
+shows zero. *Why:* A missing value does not look like a real one.
+
 ### HDR-06
 
 **Approved by the owner on 2026-12-19**, option C. Open a PE or NE whose
@@ -4387,6 +4519,9 @@ shows the old and new values:
 Tests: [`hdr_24_*`](../crates/hiewbie/src/terminal/pe_edit_tests.rs) and the
 PE header [terminal replay](../scripts/pty_smoke.py).
 
+**In Help**, Headers: Alt+F5 in the PE window changes the image base. *Why:* HIEW 8.63
+has no key for it.
+
 ### HDR-25
 
 **Approved by the owner on 2026-12-22.** In a PE file press F8, then Alt+F4. HIEW 8.63 has no command
@@ -4403,6 +4538,9 @@ keys and does not describe the screen. Without a readable entry the key is gray
 and points to F10 Dir. Tests:
 [`hdr_25_*`](../crates/hiewbie/src/terminal/pe_exceptions_tests.rs) and the
 [terminal replay](../scripts/pty_smoke.py).
+
+**In Help**, Headers: Alt+F4 in the PE window lists the exception table. *Why:* HIEW
+8.63 has no view of it.
 
 ### HDR-26
 
@@ -4448,6 +4586,9 @@ does not have, and the DLL and COFF auxiliary windows have the same key. J goes
 to the pointer slot and R to the entry. Tests:
 [`hdr_28_*`](../crates/hiewbie/src/terminal/pe_lists_tests.rs).
 
+**In Help**, Headers: F2 in the list of imports opens a window with the complete name
+and its DLL. *Why:* A long name does not fit into the row.
+
 ### HDR-29
 
 **Approved by the owner on 2026-12-22.** In a PE file where two exported names share an ordinal, press F8,
@@ -4468,6 +4609,9 @@ export" without a key or a screen. Tests:
 [`hdr_30_*`](../crates/hiewbie/src/terminal/pointer_names_tests.rs) and the
 [name reader](../crates/hiewbie-core/src/symbols/msvc_name_tests.rs).
 
+**In Help**, Headers: F5 in the list of exports shows C++ names as declarations. *Why:*
+The stored names are hard to read.
+
 ### HDR-31
 
 **Approved by the owner on 2026-12-22.** In Hex or Decode press Shift+F9 on a
@@ -4482,6 +4626,9 @@ the size of HIEW 8.63. [Hiew
 in other formats, the import slots and the texts are hiewbie choices. Tests:
 [`hdr_31_*`](../crates/hiewbie/src/terminal/pointer_names_tests.rs).
 
+**In Help**, Hex: Shift+F9 on a table of pointers also shows what each pointer leads to.
+HIEW shows the address only. *Why:* You do not have to visit each target.
+
 ### HDR-32
 
 **Approved by the owner on 2026-12-22.** Open a PE file in Decode where `mov
@@ -4493,6 +4640,9 @@ function keeps its number there, as in HIEW 8.63. Alt+F11 shows all numbers.
 [Hiew 8.66](https://eugenys.blogspot.com/2018/11/866.html) announces the export
 names of non-functions in the code without a screen. Tests: [Decode
 names](../crates/hiewbie/src/terminal/code_names_tests.rs).
+
+**In Help**, Code: mov eax,[402000] shows the name of exported data. HIEW shows the
+number. *Why:* You see which data the code uses. Alt+F11 shows the numbers.
 
 ### HDR-33
 
@@ -4607,6 +4757,10 @@ ARM Architecture Reference Manual (DDI 0406C), which names both LDRD
 registers, so a Decode row reads the same as Arm's documentation and
 toolchains.
 
+**In Help**, ARM: ARM code has the names of the current ARM manual, as push {r4,lr}.
+HIEW has the older stmfd sp!,{r4,lr}. *Why:* The text is the same as in the manual and
+in other tools.
+
 ### ARM-02
 
 **Approved by the owner on 2026-12-18** as an improvement over HIEW.
@@ -4684,6 +4838,9 @@ Coprocessors 10 and 11 are VFPv2 in ARMv5TE, and `armv5t` shows them as
 `cdp p10` and `ldc p10`, as HIEW does. `cdp p15` stays invalid in every
 version, because CP15 has no data operation (DDI 0100I B3.2.1).
 
+**In Help**, ARM: Newer instructions such as movw are decoded. HIEW shows another
+instruction or #UD. *Why:* --arm-revision selects an older processor.
+
 ### ARM-07
 
 **Approved by the owner on 2026-12-18** as an improvement over HIEW.
@@ -4702,6 +4859,10 @@ at `.00402034`. HIEW adds the PC offset to the file offset and shows
 the address to its file offset and shows `ldr r2,[000000634] ;=90909090`,
 the bytes the instruction reads. A target in the same section is the same
 in both. [DEC-17](#dec-17) has the rule for all architectures.
+
+**In Help**, ARM: The address of a loaded value is translated through the sections. HIEW
+adds the distance to the file offset. *Why:* The number leads to the value that the code
+loads.
 
 ### ARM-09
 
@@ -4738,6 +4899,10 @@ summary, or after Enter to the selected row, with the table staged. F9 in
 the view saves, and Escape or Undo discards. The file changes only through
 the save path that byte edits use.
 
+**In Help**, Saving: F9 in the lists of PE fields and sections puts the changes into the
+edit. A second F9 saves. HIEW writes the file at once. *Why:* You can look at the bytes
+and take them back.
+
 ### H21-13
 
 **Approved by the owner on 2026-12-18.** In F8 F6 on a table with 16 rows press F4. HIEW asks `Expand the
@@ -4759,6 +4924,9 @@ writing it.
 question. HIEW ends with exit code 1 and leaves the file unchanged. The
 candidate closes the question and returns to the changed table, so no work
 is lost.
+
+**In Help**, Saving: Esc at the question about changed sections returns to the table.
+HIEW ends the program. *Why:* The changed table is not lost.
 
 ## PE DOS stub jumps
 
@@ -4904,6 +5072,9 @@ See the [decision and host fixtures](adr/0001-document-storage.md#hidden-metadat
 [batch confirmation](../crates/hiewbie/src/terminal/replacement.rs) and
 [terminal regressions](../crates/hiewbie/src/terminal/tests.rs).
 
+**In Help**, Saving: F9 asks first when the system hides attributes of the file that a
+save can lose. *Why:* Alt+S writes a copy and keeps the original as it is.
+
 ### H05-03
 
 **Approved by the owner on 2026-12-18** for
@@ -4959,6 +5130,9 @@ of F1. See the [command guide](commands.md#recovering-unsaved-edits), the
 [tests](../crates/hiewbie/src/terminal/unfinished_tests.rs) and the
 [record tests](../crates/hiewbie/src/file/recovery/unfinished/tests.rs).
 
+**In Help**, Saving: A window lists what an interrupted edit changed, and asks whether
+to continue with it. *Why:* You see the old and the new bytes before you decide.
+
 ### H05-05
 
 **Approved by the owner on 2026-12-27** for [#1308](https://github.com/stokaro/hiewbie/issues/1308) and
@@ -4980,6 +5154,10 @@ the [tests](../crates/hiewbie/src/file/recovery/in_place/tests.rs).
 The owner asked to check the rights, attributes and links of a file on both sides of the
 limit of 32 MiB in [#1635](https://github.com/stokaro/hiewbie/issues/1635).
 
+**In Help**, Saving: F9 writes a small file anew and exchanges the two, or writes the
+changed bytes of a large one after a record of them. HIEW writes into the file at once.
+*Why:* A power loss does not leave a half of your change.
+
 ### H05-06
 
 **Approved by the owner on 2026-12-27** for [#1594](https://github.com/stokaro/hiewbie/issues/1594). On Windows
@@ -4999,6 +5177,10 @@ file is free again. F9 saves the edit.` without a key. Each save checks that the
 the opened one and did not change. Otherwise F9 refuses it with the reason and keeps the
 edit. `an_edit_of_a_running_program_is_saved_after_its_end` in the
 [tests](../crates/hiewbie/src/terminal/pending_tests.rs) checks both with a real program.
+
+**In Help**, Saving: A running Windows program can be edited. F9 works after its end,
+and Alt+S saves a copy. HIEW refuses the edit. *Why:* The edit does not have to wait for
+the program.
 
 ### H05-08
 
@@ -5029,6 +5211,9 @@ file of Thumb NOPs, `00BF`, holds IT EQ, `08BF`, at 3Ch and ADDS r0,#1,
 `it eq` and `addeq r0,#1`. In the ARM ARM (DDI 0406C, IT) the instruction
 after IT EQ executes only if EQ holds, and the unified form names the
 condition, for the same reason as [ARM-01](#arm-01).
+
+**In Help**, ARM: Thumb code shows it eq and the condition of the next instructions.
+HIEW does not know IT. *Why:* The condition decides whether the instruction runs.
 
 ### ARM-11
 
@@ -5129,6 +5314,9 @@ and remove steps, as the former Macros panel did; the slot then counts as
 changed. Without this view a wrong step can only be fixed by recording again.
 The regression is
 [`macro_list_keeps_hiewbies_steps_names_and_command_counts`](../crates/hiewbie/src/terminal/macros_tests.rs).
+
+**In Help**, Macros: I in the list of macros shows the steps, and you can move or remove
+one. *Why:* You can repair a macro without a new recording.
 
 ### MAC-02
 
@@ -5241,6 +5429,9 @@ starts with F3 changes the same column in each row. The same keys pressed by han
 HIEW's offsets in both programs. Regression:
 [`a_macro_with_f3_changes_the_same_column`](../crates/hiewbie/src/terminal/macros_tests.rs).
 
+**In Help**, Macros: A macro that starts an edit also works inside an edit. In HIEW its
+F3 becomes Undo. *Why:* The macro does the same each time.
+
 ### MAC-11
 
 **Approved by the owner on 2026-12-27** for [#1480](https://github.com/stokaro/hiewbie/issues/1480). Record a macro
@@ -5253,6 +5444,9 @@ Regression:
 
 The owner added that a macro can be applied to the whole draft before one F9. See
 [MAC-12](#mac-12).
+
+**In Help**, Macros: A recording refuses F9, so a macro never saves. HIEW records F9.
+*Why:* You look at the changes before one F9.
 
 ### MAC-12
 
@@ -5287,6 +5481,20 @@ regressions are
 [`forward_follows_branches_and_reference_hits_again`](../crates/hiewbie-core/src/navigation_tests.rs)
 and
 [`alt_backspace_goes_forward_with_the_rows_of_the_place`](../crates/hiewbie/src/terminal/tests.rs).
+
+## Help
+
+### HLP-01
+
+**Pending**, for [#1644](https://github.com/stokaro/hiewbie/issues/1644), the sixth of the owner's
+proposals of 2026-12-27. Press F1 and then `D`. HIEW 8.63 has no such key. Hiewbie opens a window
+of the size of its Help with the differences from HIEW 8.63, one or two sentences each, the reason and the
+ID of the entry here. Typed letters search it, and the title has the words and the number of
+entries found. Esc returns to Help. The command `view.hiew-changes` opens it too. The key and the
+window wait for approval. The regressions are
+[`help_lists_the_differences_from_hiew_and_filters_them`](../crates/hiewbie/src/terminal/tests.rs)
+and
+[`the_list_of_help_is_the_one_of_the_register`](../crates/hiewbie/src/terminal/differences.rs).
 
 ## ARC Archives
 
@@ -5327,6 +5535,10 @@ line. Regressions:
 [`alt_f7_and_alt_f8_choose_between_members_and_bytes`](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs)
 and `archive_members` in the [PTY suite](../scripts/pty_smoke.py).
 
+**In Help**, Files: A ZIP or another archive asks whether to open a file from it or the
+archive itself. HIEW opens the bytes of the archive. *Why:* You can work with a file
+without unpacking the archive first.
+
 ### ARC-02
 
 **Approved by the owner on 2026-12-25** for
@@ -5340,6 +5552,9 @@ no input history, settings file or log. Regressions:
 [`a_password_is_on_the_screen_only_while_f2_shows_it`](../crates/hiewbie/src/terminal/archive_open_tests.rs),
 [`a_wrong_password_comes_back_hidden_and_can_be_corrected`](../crates/hiewbie/src/terminal/archive_open_tests.rs)
 and `archive_password` in the [PTY suite](../scripts/pty_smoke.py).
+
+**In Help**, Files: An archive with a password asks for it, and F2 shows what you typed.
+*Why:* HIEW has no archives.
 
 ### ARC-03
 

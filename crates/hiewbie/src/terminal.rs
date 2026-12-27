@@ -18,6 +18,7 @@ mod code_view;
 mod compression_fixture;
 mod cursor_offsets;
 mod decoder_chooser;
+mod differences;
 mod dos_header;
 mod extensions;
 mod fill;
@@ -4894,6 +4895,14 @@ impl<S: ByteSource> Ui<S> {
                     UiAction::BrowseFileName
                 }
             },
+            Dialog::Help(mut help) if help.filters() => {
+                help.clear_pointer();
+                self.dialog = match help.action(key) {
+                    help::HelpAction::Close => help.into_below().map(Dialog::Help),
+                    _ => Some(Dialog::Help(help)),
+                };
+                UiAction::Continue
+            }
             _ if key.code == KeyCode::Esc || is_control_char(key, 'c') => {
                 if matches!(dialog, Dialog::Mode(_)) {
                     self.mode_viewports.reference_cursor = None;
@@ -4965,6 +4974,9 @@ impl<S: ByteSource> Ui<S> {
                                 command_index::IndexReturn::Help(help),
                             ),
                         )));
+                    }
+                    (KeyCode::Char('d' | 'D'), KeyModifiers::NONE) => {
+                        self.dialog = Some(Dialog::Help(Help::differences(Some(help))));
                     }
                     (KeyCode::Char('i' | 'I'), KeyModifiers::NONE) => {
                         self.dialog = Some(Dialog::License(key_hints::LicenseReturn::Help(help)));

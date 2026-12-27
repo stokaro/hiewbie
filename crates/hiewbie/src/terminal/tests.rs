@@ -8392,6 +8392,47 @@ fn alt_backspace_goes_forward_with_the_rows_of_the_place() {
 }
 
 #[test]
+fn help_lists_the_differences_from_hiew_and_filters_them() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut app = ui(b"A");
+        key(&mut app, KeyCode::F(1));
+        let help = screen(&mut app, width, height);
+        key(&mut app, KeyCode::Char('d'));
+        let list = screen(&mut app, width, height);
+        assert!(
+            list.contains("Differences from HIEW 8.63, type to search"),
+            "{list}"
+        );
+        assert!(
+            list.contains("--- Files ---") && list.contains("Why: "),
+            "{list}"
+        );
+        // No row is cut.
+        assert!(!list.contains('►'), "{list}");
+        type_text(&mut app, "home end");
+        let list = screen(&mut app, width, height);
+        assert!(list.contains("HIEW 8.63: home end_ (1)"), "{list}");
+        assert!(list.contains("DEC-16"), "{list}");
+        for _ in 0..4 {
+            key(&mut app, KeyCode::Backspace);
+        }
+        type_text(&mut app, "zzz");
+        let list = screen(&mut app, width, height);
+        assert!(list.contains("No difference has these words."), "{list}");
+        key(&mut app, KeyCode::Down);
+        // Esc returns to the Help that it was opened from.
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, width, height), help);
+        key(&mut app, KeyCode::Esc);
+        assert!(app.dialog.is_none());
+        index_command(&mut app, "view.hiew-changes");
+        assert!(screen(&mut app, width, height).contains("--- Files ---"));
+        key(&mut app, KeyCode::Esc);
+        assert!(app.dialog.is_none());
+    }
+}
+
+#[test]
 fn decode_goto_and_search_center_rows_and_keep_the_exact_return() {
     let source = [0x90; 0x708];
     let mut app = ui(&source);

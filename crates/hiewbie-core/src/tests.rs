@@ -1144,6 +1144,7 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::AlertSound),
         Command::ViewControl(ViewControl::ForgetSavedEdits),
         Command::RestoreFirstValue,
+        Command::ViewControl(ViewControl::Differences),
         Command::ViewControl(ViewControl::HexRowWidth),
         Command::ViewControl(ViewControl::AlignHexRow),
         Command::ViewControl(ViewControl::ShiftBlockBack),

@@ -596,6 +596,8 @@ pub enum ViewControl {
     AlertSound,
     /// Forget the values that saved edits of this file replaced.
     ForgetSavedEdits,
+    /// List the differences from HIEW 8.63 in Help.
+    Differences,
 }
 
 /// View-mode actions for documents retained by a frontend session.
