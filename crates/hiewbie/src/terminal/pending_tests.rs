@@ -306,10 +306,74 @@ fn a_file_that_f9_cannot_replace_says_so_in_one_line() {
                 .open(&path)
                 .unwrap(),
         );
-        let app = refused(
-            "File in use. Alt-S saves a copy. F9 works after its program ends.",
-            &mut || drop(holder.take()),
-        );
+        let mut app = refused(IN_USE, &mut || drop(holder.take()));
+        let start = Instant::now();
+        assert!(!app.follow_file_in_use(start));
+        assert!(!app.follow_file_in_use(start + Duration::from_millis(900)));
+        assert_eq!(app.message, IN_USE);
+        assert!(app.follow_file_in_use(start + Duration::from_secs(1)));
+        assert_eq!(app.message, "The file is free again. F9 saves the edit.");
+        assert!(!app.follow_file_in_use(start + Duration::from_secs(9)));
         assert!(SaveJob::begin(app.editor.document(), false).is_ok());
+    }
+}
+
+/// F9 saves the edit of a running program in the same session once the program
+/// has ended, and the message line says so without a key.
+#[cfg(windows)]
+#[test]
+fn an_edit_of_a_running_program_is_saved_after_its_end() {
+    use hiewbie::file::save_document;
+    use std::process::{Command as Program, Stdio};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("ping.exe");
+    let system = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    fs::copy(system.join("System32/PING.EXE"), &path).unwrap();
+    // One byte behind the image, so that the program still starts.
+    let mut image = fs::read(&path).unwrap();
+    image.push(b'A');
+    fs::write(&path, &image).unwrap();
+    // The second run shows that a file of another revision is refused.
+    for (changed, digits) in [(false, "42"), (true, "43")] {
+        let mut child = Program::new(&path)
+            .args(["-n", "600", "127.0.0.1"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let (mut app, _files) = visit(&path, false, false);
+        app.report_open_file_constraints(EarlierSave::None);
+        assert_eq!(app.message, IN_USE);
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        control(&mut app, KeyCode::End);
+        key(&mut app, KeyCode::F(3));
+        type_text(&mut app, digits);
+        let error = SaveJob::begin(app.editor.document(), false).err().unwrap();
+        app.save_failed(error);
+        let start = Instant::now();
+        assert!(!app.follow_file_in_use(start));
+        assert!(!app.follow_file_in_use(start + Duration::from_secs(1)));
+        assert_eq!(app.message, IN_USE);
+        child.kill().unwrap();
+        child.wait().unwrap();
+        if changed {
+            fs::write(&path, b"another file").unwrap();
+        }
+        // The system can hold the image for a moment after the program ended.
+        let later = (2..120).any(|second| {
+            std::thread::sleep(Duration::from_millis(50));
+            app.follow_file_in_use(start + Duration::from_secs(second))
+        });
+        assert!(later, "{}", app.message);
+        assert!(app.editor.document().is_dirty());
+        if changed {
+            assert!(!app.message.contains("free again"), "{}", app.message);
+            assert!(save_document(app.editor.document_mut()).is_err());
+            assert_eq!(fs::read(&path).unwrap(), b"another file");
+        } else {
+            assert_eq!(app.message, "The file is free again. F9 saves the edit.");
+            save_document(app.editor.document_mut()).unwrap();
+            *image.last_mut().unwrap() = b'B';
+            assert_eq!(fs::read(&path).unwrap(), image);
+        }
     }
 }

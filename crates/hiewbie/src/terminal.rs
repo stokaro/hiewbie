@@ -969,7 +969,7 @@ fn run_session(
             if (next.is_none() || ui.draft_is_late()) && ui.record_pending() && next.is_none() {
                 continue 'draw;
             }
-            if next.is_none() && unsent.is_some() {
+            if next.is_none() && (unsent.is_some() || ui.follow_file_in_use(Instant::now())) {
                 continue 'draw;
             }
             let event = match next {
@@ -2152,6 +2152,8 @@ impl Ui<FileSource> {
     }
 }
 
+const IN_USE: &str = "File in use. Alt-S saves a copy. F9 works after its program ends.";
+
 /// Why F9 cannot save this file, for the message line.
 fn replacement_notice(source: &FileSource) -> Option<&'static str> {
     use hiewbie::file::ReplacementRestriction as Restriction;
@@ -2165,7 +2167,7 @@ fn replacement_notice(source: &FileSource) -> Option<&'static str> {
         Restriction::ReadOnly => {
             "Read-only file. Alt-S saves a copy. F9 cannot replace this entry."
         }
-        Restriction::InUse => "File in use. Alt-S saves a copy. F9 works after its program ends.",
+        Restriction::InUse => IN_USE,
         Restriction::ArchiveMember => {
             "Archive member. Alt-S saves a copy. F9 cannot replace this entry."
         }
@@ -2173,6 +2175,35 @@ fn replacement_notice(source: &FileSource) -> Option<&'static str> {
 }
 
 impl Ui<FileSource> {
+    /// Look once a second whether a file that was in use is free, as long as the
+    /// message line says that it is not. Returns whether the message changed.
+    fn follow_file_in_use(&mut self, now: Instant) -> bool {
+        const INTERVAL: Duration = Duration::from_secs(1);
+        if self.message != IN_USE {
+            self.in_use_checked = None;
+            return false;
+        }
+        if now.duration_since(*self.in_use_checked.get_or_insert(now)) < INTERVAL {
+            return false;
+        }
+        self.in_use_checked = Some(now);
+        let source = self.editor.document().source();
+        match source.replacement_restriction() {
+            Ok(Some(hiewbie::file::ReplacementRestriction::InUse)) => return false,
+            Ok(None) if self.editor.is_editing() => {
+                self.notice("The file is free again. F9 saves the edit.");
+            }
+            Ok(None) => self.notice("The file is free again."),
+            // The program can have changed its file before it ended.
+            Ok(Some(_)) => {
+                let message = replacement_notice(source).unwrap_or_default();
+                self.notice(message);
+            }
+            Err(error) => self.notice(error.to_string()),
+        }
+        true
+    }
+
     fn open_file_information(&mut self) {
         let origin = match self.dialog.take() {
             Some(Dialog::License(origin)) => Some(origin),
@@ -2666,6 +2697,8 @@ struct Ui<S: ByteSource> {
     stopped_save: Option<String>,
     /// Why F9 cannot save the source now. A file can come out of use.
     save_restriction: fn(&S) -> Option<&'static str>,
+    /// When the file of the message [`IN_USE`] was looked at.
+    in_use_checked: Option<Instant>,
     save_display: Option<SaveDisplay>,
     pending_journal: Option<pending::Session>,
     saved_undo: Option<saved_undo::SavedUndo>,
@@ -2828,6 +2861,7 @@ impl<S: ByteSource> Ui<S> {
             review_requested: None,
             stopped_save: None,
             save_restriction: |_| None,
+            in_use_checked: None,
             save_display: None,
             pending_journal: None,
             saved_undo: None,

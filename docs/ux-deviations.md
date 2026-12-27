@@ -4963,8 +4963,13 @@ keeps the edit. The same edit can go to a copy with Alt+S, or into the file afte
 program ends. `a_running_program_is_not_written_in_place` in the
 [tests](../crates/hiewbie/src/file/recovery/in_place/tests.rs) checks the save.
 
-The owner added that F9 must save in the same session when the program has ended.
-[#1631](https://github.com/stokaro/hiewbie/issues/1631) does it.
+The owner added that F9 must save in the same session when the program has ended
+([#1631](https://github.com/stokaro/hiewbie/issues/1631)). While the message line says that
+the file is in use, hiewbie looks at it once a second. When it is free, the line says `The
+file is free again. F9 saves the edit.` without a key. Each save checks that the file is
+the opened one and did not change. Otherwise F9 refuses it with the reason and keeps the
+edit. `an_edit_of_a_running_program_is_saved_after_its_end` in the
+[tests](../crates/hiewbie/src/terminal/pending_tests.rs) checks both with a real program.
 
 ## Decode differences in #1014
 

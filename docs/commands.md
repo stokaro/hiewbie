@@ -828,7 +828,9 @@ F9 refuses some files, and the edits stay pending. Alt+S writes a copy of them. 
 are Linux files with file capabilities or an IMA or EVM attribute, compressed files on
 macOS, and on Windows a file that another program does not let anybody write, such as a
 running program. The message line says `File in use` when such a file is opened and
-edited. F9 works as soon as the other program ends.
+edited. As soon as the other program ends, the line says `The file is free again. F9 saves
+the edit.`, and F9 saves in the same session. When the program has changed its file, F9
+refuses it as after any other change, and the edits stay pending.
 
 On FreeBSD an ordinary account may be unable to see system extended
 attributes. On Windows an account without audit access cannot check per-file
