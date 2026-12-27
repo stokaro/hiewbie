@@ -1558,6 +1558,7 @@ dependencies = [
  "hiewbie-hem",
  "hiewbie-hem-editor",
  "hiewbie-macos-acl",
+ "hiewbie-native-plugin",
  "hiewbie-plugin",
  "hiewbie-unix-device",
  "hiewbie-unix-publish",
@@ -1689,7 +1690,7 @@ dependencies = [
  "hiewbie-core",
  "hiewbie-hem",
  "hiewbie-hem-editor",
- "windows-sys 0.101.0",
+ "hiewbie-native-plugin",
 ]
 
 [[package]]
@@ -1721,6 +1722,13 @@ name = "hiewbie-mos6502-decoder"
 version = "0.1.0"
 dependencies = [
  "hiewbie-decoder-guest",
+]
+
+[[package]]
+name = "hiewbie-native-plugin"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

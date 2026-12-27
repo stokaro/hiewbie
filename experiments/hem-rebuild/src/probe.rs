@@ -9,7 +9,7 @@ use hiewbie_hem::abi::status;
 use hiewbie_hem::wire::{CHUNK, Reply, Request};
 use hiewbie_hem_editor::{Gateway, Served, read_document};
 
-use crate::loader::Library;
+use hiewbie_native_plugin::loader::Library;
 
 pub const USAGE: &str = "Usage: hiewbie-hem-rebuild-probe --allow-native-execution LIBRARY\n\
                           The library executes in this process with the current user's OS rights.";

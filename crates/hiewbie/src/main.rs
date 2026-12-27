@@ -16,6 +16,7 @@ mod hiew_ini;
 mod hiew_xlt;
 mod identify_output;
 mod logical_output;
+mod native_plugin;
 mod patch_output;
 mod recovery_output;
 mod search_output;
@@ -2495,14 +2496,33 @@ fn write_dump<S: ByteSource>(
 }
 
 fn main() -> ExitCode {
-    let result = match parse_args(env::args_os().skip(1)) {
+    let mut args = env::args_os().skip(1).peekable();
+    let result = if args
+        .next_if(|argument| argument == hiewbie_native_plugin::WORKER)
+        .is_some()
+    {
+        native_plugin::worker(args)
+    } else {
+        run_invocation(parse_args(args))
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("hiewbie: {}", terminal::escaped_text(&error));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_invocation(invocation: Result<Invocation, String>) -> Result<(), String> {
+    match invocation {
         Ok(Invocation::Help) => {
             print!("{HELP}");
-            return ExitCode::SUCCESS;
+            Ok(())
         }
         Ok(Invocation::Version) => {
             println!("hiewbie {}", hiewbie::version());
-            return ExitCode::SUCCESS;
+            Ok(())
         }
         Ok(Invocation::KeyReport) => {
             if io::stdin().is_terminal() && io::stdout().is_terminal() {
@@ -2556,13 +2576,6 @@ fn main() -> ExitCode {
         Ok(Invocation::Batch(request)) => request.run(&mut io::stdout().lock()),
         Ok(Invocation::Recovery { action, source }) => recovery_output::run(action, &source),
         Err(error) => Err(error),
-    };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("hiewbie: {}", terminal::escaped_text(&error));
-            ExitCode::FAILURE
-        }
     }
 }
 

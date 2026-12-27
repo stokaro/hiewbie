@@ -43,6 +43,7 @@ use crate::settings::extension_data;
 
 mod catalog;
 mod installed;
+mod native;
 mod pixels;
 pub(super) mod screen;
 use catalog::{Info, Row, RowState, Unloaded};
@@ -149,6 +150,7 @@ const MAX_DIRECTORY_ENTRIES: usize = 1024;
 /// Manifests found in the extension directory, and the ones that failed.
 #[derive(Default)]
 pub(super) struct Discovery {
+    native: Vec<native::Module>,
     /// The whole directory is loaded, not only what the open files need.
     done: bool,
     /// The plugins that can claim a file, read when the first file opens.
@@ -222,6 +224,7 @@ pub(super) struct ExtensionPicker {
     /// An original HEM module that asks for its grant, runs or waits for
     /// review.
     pub(super) hem: Option<Box<super::hem::HemDialog>>,
+    native: Option<Box<native::Invocation>>,
     /// The reply to a key of a pixels view proposed the bytes under review,
     /// so the decision closes to that view.
     cells: bool,
@@ -867,7 +870,7 @@ impl ExtensionPicker {
 
     pub(super) fn functions(&self) -> Vec<Binding<ExtensionAction>> {
         // A HEM dialog lists its own keys; the catalog's do not apply.
-        if self.help.is_some() || self.hem.is_some() {
+        if self.help.is_some() || self.hem.is_some() || self.native.is_some() {
             Vec::new()
         } else if let Some(path) = &self.path {
             if path.browsing_history() {
@@ -939,6 +942,7 @@ impl ExtensionPicker {
             && self.path.is_none()
             && self.form.is_none()
             && self.question.is_none()
+            && self.native.is_none()
     }
 
     /// The manifest of the run that waits for a decision.
@@ -1029,6 +1033,11 @@ impl ExtensionPicker {
         if let Some(dialog) = &self.hem {
             self.pointer.frame(Rect::default(), 0, 0, Rect::default());
             super::hem::render(frame, area, dialog, self.error.as_deref());
+            return;
+        }
+        if let Some(invocation) = &self.native {
+            let close = invocation.render(frame, area);
+            self.pointer.frame(Rect::default(), 0, 0, close);
             return;
         }
         if self.lists_catalog() {
@@ -1356,6 +1365,11 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::Extensions(picker));
             return self.hem_key(key).unwrap_or(UiAction::Continue);
         }
+        if picker.native.is_some() {
+            self.native_key(&mut picker, key);
+            self.dialog = Some(Dialog::Extensions(picker));
+            return UiAction::Continue;
+        }
         if picker.lists_catalog() {
             self.refresh_catalog_state(&mut picker);
         }
@@ -1640,13 +1654,20 @@ impl<S: ByteSource> Ui<S> {
                     return self.output_path(picker, path, false);
                 }
                 (KeyCode::Enter, KeyModifiers::NONE) => {
-                    match self.load_extension(Path::new(&path.text())) {
-                        Ok(index) => {
+                    let text = path.text();
+                    let file = Path::new(&text);
+                    let entry = if crate::native_plugin::is_library(file) {
+                        self.register_native(file)
+                    } else {
+                        self.load_extension(file).map(Row::Catalog)
+                    };
+                    match entry {
+                        Ok(row) => {
                             // A manual load stays across rescans.
                             path.remember(&mut self.extension_path_history);
                             picker.path = None;
                             picker.error = None;
-                            self.select_catalog_row(&mut picker, Row::Catalog(index));
+                            self.select_catalog_row(&mut picker, row);
                         }
                         Err(error) => picker.error = Some(error),
                     }
@@ -2022,6 +2043,7 @@ impl<S: ByteSource> Ui<S> {
                                 }
                                 Err(error) => picker.error = Some(error),
                             },
+                            Some(Row::Native(index)) => self.ask_native(&mut picker, index),
                             Some(Row::Catalog(_)) | None => {}
                         },
                     }
@@ -3146,7 +3168,7 @@ impl<S: ByteSource> Ui<S> {
             return Some(UiAction::Continue);
         }
         let gesture = picker.pointer.gesture(event, now)?;
-        if picker.info.is_some() {
+        if picker.info.is_some() || picker.native.is_some() {
             // The Info box covers the list: a click outside closes it.
             return Some(match gesture {
                 ListGesture::Close => self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)),

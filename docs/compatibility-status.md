@@ -1758,6 +1758,17 @@ does not claim enforcement until #517 supplies that path.
 | EXT-007 | Verified | The investigation recorded a defer decision with x64 native and x86 WOW64 loader evidence. [ADR 0011](adr/0011-portable-hem-runtime.md) accepts the narrow portable-runtime direction, ships one identity-independent restricted policy plus a separate exact-artifact qualification registry and same-target helpers in qualified Unix packages, retains explicit untested per-module matrix rows, and assigns the remaining production follow-ups. [ADR 0012](adr/0012-windows-hem-helper.md) records the implementation decision for Windows x64, a 32-bit helper process and gateway. The optional browser worker has two packaged Chrome scenarios under #517; broader browser and per-module platform qualification remain open. |
 | EXT-008 | Implemented | [Extensions], [P], [Web test], [browser file-set acceptance](evidence/browser-file-set-parity-acceptance.md): terminal and browser load portable manifests and stage shared changes. Packaged Chromium exercises portable extensions before and after the capability panel; an archive with the opt-in HEM worker reports limited original-HEM support, while an archive without it reports unavailable. |
 
+### EXT-003 and EXT-004 native plugin SDK
+
+The [Native SDK ABI 1](../examples/native-plugin/README.md) runs a
+same-target library from a Native SDK row in F11. The editor displays the
+library path and digest before authorizing one run with the user's OS rights.
+The worker receives a read-only document snapshot and returns a text report.
+The [PTY replay](../scripts/replay_native_plugin_f11.py) passed on Linux
+x86-64, including denial, ABI mismatch, and recovery after a worker crash.
+The snapshot unit test verifies that host reads include pending edits. The
+remaining SDK services and platform qualification are tracked in [#253](https://github.com/stokaro/hiewbie/issues/253).
+
 ### EXT-005 original HEM workflows
 
 [F11 evidence](evidence/extension-discovery.md) at `1a55457a` checks the

@@ -13,8 +13,7 @@ hiewbie-core.workspace = true
 hiewbie-hem.workspace = true
 hiewbie-hem-editor.workspace = true
 
-[target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }
+hiewbie-native-plugin.workspace = true
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

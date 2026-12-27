@@ -1090,6 +1090,9 @@ fn run_session(
             if ui.hem_pending() && ui.step_hem() {
                 continue 'draw;
             }
+            if ui.step_native() {
+                continue 'draw;
+            }
             if ui.text_patch_pending() {
                 ui.step_text_patch();
                 continue 'draw;

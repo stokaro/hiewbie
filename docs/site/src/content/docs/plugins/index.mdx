@@ -41,8 +41,9 @@ Choose native only when you can name a requirement the Wasm route cannot meet. F
 
 Native plugins need a build and runtime testing for each supported OS and CPU. Document the required system
 services and libraries. When the plugin runs with the user's OS rights, loading it requires explicit authorization
-before its code can run. The native Hiewbie SDK is planned under [#253](https://github.com/stokaro/hiewbie/issues/253).
-The HEM rebuild experiments qualify compatibility with existing HIEW modules.
+before its code can run. The first SDK ABI accepts a read-only document snapshot
+and returns a text report through F11. The example checks the sample's offset
+against the OS file-mapping alignment. [Native SDK example and ABI](https://github.com/stokaro/hiewbie/blob/main/examples/native-plugin/README.md)
 
 ## Where it runs
 

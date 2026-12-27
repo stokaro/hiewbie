@@ -763,6 +763,9 @@ jobs:
       - name: Test Unix PTY supervision and failure detection
         if: ${{ matrix.pty }}
         run: python3 -m unittest discover -s scripts -p 'test_pty_smoke.py' -v
+      - name: Run the Native SDK example through F11
+        if: ${{ matrix.pty }}
+        run: python3 scripts/replay_native_plugin_f11.py --binary target/debug/hiewbie
       - name: Exercise Unix terminal editing and cleanup
         if: ${{ matrix.pty }}
         run: |
