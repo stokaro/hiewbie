@@ -1,5 +1,6 @@
 //! Native command-line entry point. File bytes and commands live in the shared core.
 
+mod batch_output;
 mod capability_output;
 mod clipboard;
 mod command_output;
@@ -122,6 +123,16 @@ Options:
       --json          Emit a schema v1 report (with --identify, --capabilities, --commands,
                       --encodings, or an extension run; schema v3 with --contribution)
       --apply-patch PATCH FILE [OUTPUT]  Check a patch, then save FILE or write a new file
+      --batch FILE...  Show what one operation would change in each file, or write it;
+                      must come first. Takes these options:
+          --find HEX   Replace every match of these bytes; ? matches any digit
+          --replace HEX  Put these bytes there; ?? keeps the byte, \"\" deletes the match
+          --matches N  Refuse a file with another number of matches (decimal)
+          --script SCRIPT  Run the commands of --replay-commands instead
+          --output-dir DIR  Write each changed file under its own name into DIR
+          --in-place   Save each changed file
+          --keep-going  Write the other files when one of them fails
+          --json       Print a schema v1 report
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --replay-offset OFFSET  Start --macro or --replay-commands at this file offset
@@ -177,6 +188,7 @@ Examples:
   hiewbie --identify program.exe library.dll
   hiewbie --capabilities --json
   hiewbie --commands --json
+  hiewbie --batch --find '74 ?? 48' --replace 'EB ?? ??' a.dll b.dll
   hiewbie --replay-commands scenario.json program.bin
   hiewbie --replay-commands scenario.json program.bin --replay-offset 200
   hiewbie --read-only program.bin
@@ -307,6 +319,7 @@ enum Invocation {
     Run(Box<Options>),
     WriteConfig(settings::Options),
     ApplyPatch(patch_output::Request),
+    Batch(batch_output::Request),
     Recovery {
         action: RecoveryAction,
         source: PathBuf,
@@ -343,6 +356,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     {
         args.next();
         return patch_output::Request::parse(args).map(Invocation::ApplyPatch);
+    }
+    if args.peek().is_some_and(|argument| argument == "--batch") {
+        args.next();
+        return batch_output::Request::parse(args).map(Invocation::Batch);
     }
     if args
         .peek()
@@ -2536,6 +2553,7 @@ fn main() -> ExitCode {
         }),
         Ok(Invocation::Run(options)) => run(*options),
         Ok(Invocation::ApplyPatch(request)) => patch_output::run(&request),
+        Ok(Invocation::Batch(request)) => request.run(&mut io::stdout().lock()),
         Ok(Invocation::Recovery { action, source }) => recovery_output::run(action, &source),
         Err(error) => Err(error),
     };

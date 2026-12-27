@@ -9,7 +9,8 @@ import manifest from '../../../../../../examples/first-plugin/selected-bytes/sel
 import source from '../../../../../../examples/first-plugin/selected-bytes/src/lib.rs?raw';
 import Session from '../../../components/Session.astro';
 
-The plugin of this page gets the marked block and says how many bytes it has. The files are also in the repository, in
+Start with WebAssembly for a new plugin. This example gets the marked block and says how many bytes it has.
+The files are also in the repository, in
 [examples/first-plugin/selected-bytes](https://github.com/stokaro/hiewbie/tree/main/examples/first-plugin/selected-bytes).
 The tests of hiewbie build them and run every command below.
 
@@ -139,4 +140,5 @@ Try `0:8` to see that the byte at the end offset does not count, and `sum=Adler-
 - [Use another language](/plugins/languages/): the same plugin in C, Go and others
 - [Example plugins](/plugins/gallery/) by what they do
 - [Plugin reference](/plugins/reference/): all lines, functions and records
+- [When native code is appropriate](/plugins/#when-native-code-is-appropriate)
 - [hxe](https://github.com/stokaro/hiewbie/blob/main/docs/hxe.md): all options of the tool

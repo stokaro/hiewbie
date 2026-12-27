@@ -1,0 +1,177 @@
+name: HEM source rebuild
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/hem-source-rebuild.yml'
+      - 'experiments/hem-rebuild/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  XORBLOCK_URL: https://www.hiew.ru/files/XorBlock.zip
+
+jobs:
+  native:
+    name: HEM rebuild · ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-msvc, runner: windows-2022, vcvars: amd64 }
+          - { target: aarch64-pc-windows-msvc, runner: windows-11-arm, vcvars: amd64_arm64 }
+          - { target: x86_64-apple-darwin, runner: macos-15-intel }
+          - { target: aarch64-apple-darwin, runner: macos-15 }
+          - { target: x86_64-unknown-linux-gnu, runner: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu, runner: ubuntu-22.04-arm }
+    env:
+      TARGET: ${{ matrix.target }}
+      RUSTUP_TOOLCHAIN: 1.101.0-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Fetch the pinned replay input and Rust toolchain
+        shell: bash
+        run: |
+          mkdir -p target
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 \
+            --max-time 40 --silent --show-error "$XORBLOCK_URL" -o target/XorBlock.zip
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc --version --verbose
+      - name: Compile and run the native Unix library
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '15.0'
+        run: |
+          cargo build --locked --target "$TARGET" -p hiewbie-hem-rebuild-probe
+          set -o pipefail
+          python3 experiments/hem-rebuild/replay.py --allow-native-execution \
+            target/XorBlock.zip "target/$TARGET/debug/hiewbie-hem-rebuild-probe" |
+            tee target/hem-rebuild.json
+      - name: Compile and run the native Windows DLL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VCVARS_ARCH: ${{ matrix.vcvars }}
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -property installationPath
+          if (!$vs) { throw 'Visual Studio is unavailable.' }
+          $env:REBUILD_VCVARS = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          @'
+          @echo off
+          call "%REBUILD_VCVARS%" %VCVARS_ARCH%
+          if errorlevel 1 exit /b 1
+          cargo build --locked --target %TARGET% -p hiewbie-hem-rebuild-probe
+          if errorlevel 1 exit /b 1
+          python experiments/hem-rebuild/replay.py --allow-native-execution target/XorBlock.zip target/%TARGET%/debug/hiewbie-hem-rebuild-probe.exe > target/hem-rebuild.json
+          if errorlevel 1 exit /b 1
+          type target\hem-rebuild.json
+          '@ | Set-Content -Encoding ascii target\hem-rebuild.cmd
+          cmd.exe /d /c target\hem-rebuild.cmd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain the replay report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hem-rebuild-${{ matrix.target }}
+          path: target/hem-rebuild.json
+          if-no-files-found: error
+
+  riscv:
+    name: HEM rebuild · Linux RISC-V
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TARGET: riscv64gc-unknown-linux-gnu
+      CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER: riscv64-linux-gnu-gcc
+      QEMU_LD_PREFIX: /usr/riscv64-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install the RISC-V toolchain and QEMU user-mode emulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-riscv64-linux-gnu libc6-dev-riscv64-cross qemu-user
+          rustup target add "$TARGET"
+          qemu-riscv64 --version
+      - name: Compile and replay through QEMU user mode
+        run: |
+          cargo build --locked --target "$TARGET" -p hiewbie-hem-rebuild-probe
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 \
+            --max-time 40 --silent --show-error "$XORBLOCK_URL" -o target/XorBlock.zip
+          set -o pipefail
+          python3 experiments/hem-rebuild/replay.py --allow-native-execution \
+            --cc riscv64-linux-gnu-gcc --runner qemu-riscv64 \
+            target/XorBlock.zip "target/$TARGET/debug/hiewbie-hem-rebuild-probe" |
+            tee target/hem-rebuild.json
+      - name: Retain the replay report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hem-rebuild-riscv64gc-unknown-linux-gnu
+          path: target/hem-rebuild.json
+          if-no-files-found: error
+
+  freebsd:
+    name: HEM rebuild · ${{ matrix.target }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-freebsd, accel: kvm }
+          - { target: aarch64-unknown-freebsd, accel: tcg }
+    env:
+      TARGET: ${{ matrix.target }}
+      HIEWBIE_QEMU_ACCEL: ${{ matrix.accel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Build the project's pinned FreeBSD toolchain
+        run: |
+          docker build --platform linux/amd64 --tag hiewbie-freebsd-builder \
+            --build-arg "FREEBSD_TARGET=$TARGET" --build-arg "RUST_VERSION=1.101.0" \
+            --file build/freebsd/Dockerfile build
+      - name: Cross-link and run in the FreeBSD guest
+        run: |
+          mkdir -p target/hem-rebuild
+          inputs="${{ runner.temp }}/hem-inputs"
+          mkdir -p "$inputs"
+          curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 \
+            --max-time 40 --silent --show-error "$XORBLOCK_URL" -o "$inputs/XorBlock.zip"
+          devices=()
+          if [[ $HIEWBIE_QEMU_ACCEL == kvm ]]; then
+            devices=(--device /dev/kvm)
+          fi
+          container=$(docker create -i --platform linux/amd64 "${devices[@]}" \
+            --env HIEWBIE_QEMU_ACCEL --mount "type=bind,source=$inputs,target=/inputs,readonly" \
+            hiewbie-freebsd-builder bash -euo pipefail -c '
+              mkdir /src
+              tar -xf - -C /src
+              cd /src
+              bash experiments/hem-rebuild/freebsd.sh "$1" /inputs/XorBlock.zip /reports
+            ' qualify "$TARGET")
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          status=0
+          git archive HEAD | docker start -ai "$container" || status=$?
+          if ! docker cp "$container:/reports/." target/hem-rebuild && [[ $status == 0 ]]; then
+            exit 1
+          fi
+          exit "$status"
+      - name: Retain FreeBSD runtime evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hem-rebuild-${{ matrix.target }}
+          path: target/hem-rebuild/

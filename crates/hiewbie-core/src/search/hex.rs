@@ -89,7 +89,7 @@ impl HexSearchPattern {
             .collect()
     }
 
-    pub(super) fn width(&self) -> usize {
+    pub(crate) fn width(&self) -> usize {
         self.0.len()
     }
 }

@@ -9,6 +9,14 @@ its release package. The native editor now ships the first production slice,
 read-only analysis modules, described in
 [Production analysis ABI](#production-analysis-abi).
 
+Wasm is the default for new Hiewbie plugins. The same artifact can use shared
+document and editor services across OS and CPU targets and in the browser where
+those services are available. Consider the planned native SDK when a required
+system API or in-process native dependency cannot be reached through a host
+service, or when representative measurements establish a performance need.
+Native delivery carries per-target build and runtime qualification and its
+own execution permission boundary. [Author guidance and examples](https://docs.hiewbie.com/plugins/#when-native-code-is-appropriate)
+
 ## Observed interoperability
 
 The C and Rust guests use the same three Core Wasm exports, `abi_version`,

@@ -1,0 +1,21 @@
+[package]
+name = "hiewbie-hem-rebuild-probe"
+description = "Qualification probe for a native HEM source rebuild"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+hiewbie-core.workspace = true
+hiewbie-hem.workspace = true
+hiewbie-hem-editor.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+warnings = "deny"
