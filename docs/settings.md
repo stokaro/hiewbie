@@ -577,14 +577,18 @@ Enabling `remember_position` without an explicit path uses
 `%LOCALAPPDATA%/hiewbie/session.json` on Windows. The default profile leaves
 disk state disabled.
 
-The editor loads the file once and writes recognized state on normal exit.
+The editor loads the file once and writes recognized state on normal exit. Several
+running copies can share it. Each one keeps the files that another copy added in the
+meantime, and the position of a file is the one of the copy that had it open last. A
+file removed from History in one copy does not come back through another.
 **Ctrl+F10 SavSta** checkpoints state and staged [annotation metadata](annotations.md)
 from view mode. It is independent of the **F9** document save. Ctrl+F10 first
 asks for a state file name, as HIEW 8.63 does. The field proposes the last
 accepted name, the configured state file or `hiewbie.sav`, and a relative name
 is resolved in the current folder shown under the field. F9 lists that folder,
 and Enter in the list puts the full path into the field. Enter writes the
-state there without a message and Esc cancels. The configured file is still
+state there without a message and Esc cancels. A name other than the configured
+file gets the list of this copy only. The configured file is still
 written on exit. An existing file is replaced only when
 it already holds hiewbie state. This session file stores no source bytes,
 pending edits or preferences. The [draft journal](#pending-edits-on-disk)

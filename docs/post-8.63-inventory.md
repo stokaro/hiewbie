@@ -326,6 +326,25 @@ are choices of hiewbie ([H01-08](ux-deviations.md#h01-08),
 [FK-60](ux-deviations.md#fk-60)). The Win9x fixes of 8.78 and 8.90C are out of scope
 because those systems have no vendor support.
 
+## Later HEM metadata and InterHiewix
+
+[#194](https://github.com/stokaro/hiewbie/issues/194) compares the changes of the HEM SDK and
+three names of Hiewix with what hiewbie has.
+
+| Public source | Result in hiewbie |
+| --- | --- |
+| [SDK 0.53](https://eugenys.blogspot.com/2018/07/865-hemsdk-053.html): `HEM_FLAG_TE64` | Covered. The native and the portable host take the kind of file from one [definition](../crates/hiewbie-hem/src/abi.rs), and the format reader decides what a TE64 file is. |
+| [8.81](https://eugenys.blogspot.com/2024/03/881.html): the smallest `HEM_FLAG_FILEMASK` of SDK 0.50 stands for all executables | Covered by `supports_file_kind` in the same file ([#651](https://github.com/stokaro/hiewbie/issues/651)). Only the complete old mask covers TE and TE64. |
+| [SDK 0.54](https://eugenys.blogspot.com/2025/04/886-hemsdk-054.html): `HIEWGATE_GETDATA.filenameW` | Covered ([#650](https://github.com/stokaro/hiewbie/issues/650), [ADR 0012](adr/0012-windows-hem-helper.md)). The name does not go through an ANSI code page, and a cut never splits a surrogate pair. The host still reports SDK 0.52 and HIEW 8.63. |
+| [Hiewix 1.00](https://eugenys.blogspot.com/2026/05/hiewix-100.html): `InterHiewix GetBlock` | Not adopted. To take a block of another file, F2 `PrevBlk` in Read block has the block of the previous file, and F2 `PutBlk` with Ctrl+F2 `GetBlk` works between two copies. |
+| [Hiewix 1.10](https://eugenys.blogspot.com/2026/07/hiewix-110.html): `InterHiewix FileHistory` | Copies with one [state file](settings.md#per-document-state) keep the files of each other in History ([#1682](https://github.com/stokaro/hiewbie/issues/1682)). Nothing is exchanged while they run. |
+| Hiewix 1.10: `InterHiewix Keys` | Not adopted. A copy that takes keys from another process would run any command without the user, and a save is one of them. |
+
+The announcements give only the three names of InterHiewix. They do not say what the copies exchange, in
+which direction or on which key, and the author answered no question about it. Hiewbie does not claim to match
+them, and a later description can change these decisions. There is no new protocol between
+processes, no new way to run a DLL and no window outside the terminal.
+
 ## Implementation and qualification
 
 The initial code implementation is commit

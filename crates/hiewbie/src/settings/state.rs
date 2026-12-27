@@ -1,5 +1,6 @@
 //! Isolated document positions. A state file never contains editor bytes or preferences.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -53,7 +54,7 @@ fn decode(path: &Path, bytes: &[u8]) -> Result<Vec<Visit>, String> {
         .visits
         .iter()
         .map(|visit| &visit.path)
-        .collect::<std::collections::BTreeSet<_>>();
+        .collect::<BTreeSet<_>>();
     if paths.len() != state.visits.len() {
         return Err(invalid("duplicate document paths".into()));
     }
@@ -79,6 +80,53 @@ pub(crate) fn write(path: &Path, entries: impl Iterator<Item = Visit>) -> Result
             }
         }
     }
+}
+
+/// Join the list of this copy of the program with the one that another copy left
+/// in the file since this one read it.
+///
+/// Each entry of `own` tells whether this copy opened the file or only took it from
+/// the list. `known` has the paths that were in the list of this copy before.
+pub(crate) fn merge(
+    own: Vec<(Visit, bool)>,
+    mut disk: Vec<Visit>,
+    known: &BTreeSet<PathBuf>,
+) -> Vec<Visit> {
+    if disk.is_empty() {
+        return own.into_iter().map(|(visit, _)| visit).collect();
+    }
+    let listed: Vec<(PathBuf, bool)> = own
+        .iter()
+        .map(|(visit, _)| (visit.path.clone(), visit.marked))
+        .collect();
+    // The entries down to the last opened one keep their order here.
+    let opened = own.iter().rposition(|(_, opened)| *opened);
+    let mut result = Vec::with_capacity(own.len() + disk.len());
+    for (visit, opened) in own.into_iter().take(opened.map_or(0, |last| last + 1)) {
+        let saved = disk
+            .iter()
+            .position(|entry| entry.path == visit.path)
+            .map(|index| disk.remove(index));
+        if opened {
+            result.push(visit);
+        } else if let Some(saved) = saved {
+            // The file can have a newer position. The mark is the one of this copy.
+            let marked = visit.marked;
+            result.push(Visit { marked, ..saved });
+        }
+        // Another copy removed the entry from History.
+    }
+    // The rest has the order of the file. An entry that is known and not listed was
+    // removed here, and one that is not known comes from another copy.
+    for mut visit in disk {
+        match listed.iter().find(|(path, _)| *path == visit.path) {
+            Some(&(_, marked)) => visit.marked = marked,
+            None if known.contains(&visit.path) => continue,
+            None => {}
+        }
+        result.push(visit);
+    }
+    result
 }
 
 fn valid(visit: &Visit) -> bool {

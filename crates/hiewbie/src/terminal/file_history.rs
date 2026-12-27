@@ -1,5 +1,6 @@
 mod alternate;
 
+use std::collections::BTreeSet;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -202,6 +203,9 @@ pub(super) struct FileSession {
     keep_state: bool,
     reuse_options: bool,
     archives: crate::settings::Archives,
+    /// The state file that this session loaded, and the paths that were in the list
+    /// of this copy then or at a save. Another running copy can write the same file.
+    shared_state: Option<(PathBuf, BTreeSet<PathBuf>)>,
     /// An archive member that [`Self::read_member`] read for the next open.
     member: Option<(PathBuf, Result<FileSource, String>)>,
 }
@@ -329,6 +333,7 @@ impl FileSession {
             keep_state: false,
             reuse_options: false,
             archives: crate::settings::Archives::default(),
+            shared_state: None,
             member: None,
         }
     }
@@ -378,6 +383,8 @@ impl FileSession {
         if saved.iter().any(|entry| same_location(path, &entry.path)) {
             return Err("The state file is also listed as an edited document".into());
         }
+        let known = saved.iter().map(|entry| entry.path.clone()).collect();
+        self.shared_state = Some((path.to_path_buf(), known));
         let current = active_path(ui).to_path_buf();
         self.activation = saved.len() as u64;
         if let Some(visit) = self.recent.first_mut() {
@@ -421,9 +428,8 @@ impl FileSession {
     pub(super) fn save_state(&mut self, ui: &Ui<FileSource>, path: &Path) -> Result<(), String> {
         self.check_state_location(ui, path)?;
         self.update(ui);
-        state::write(
-            path,
-            self.recent.iter().map(|visit| state::Visit {
+        let own = self.recent.iter().map(|visit| {
+            let entry = state::Visit {
                 path: visit.path.clone(),
                 mode: visit.position.mode.into(),
                 offset: visit.position.offset.get(),
@@ -431,8 +437,22 @@ impl FileSession {
                 at_eof: visit.position.at_eof,
                 hex_unaligned: visit.position.hex_unaligned,
                 marked: visit.marked,
-            }),
-        )
+            };
+            (entry, !visit.from_disk)
+        });
+        // A file that the user names for one checkpoint has the list of this copy.
+        let shared = self.shared_state.as_ref().filter(|(file, _)| file == path);
+        let entries = match shared {
+            Some((_, known)) => state::merge(own.collect(), state::read(path)?, known),
+            None => own.map(|(entry, _)| entry).collect(),
+        };
+        state::write(path, entries.into_iter())?;
+        if let Some((file, known)) = &mut self.shared_state
+            && file == path
+        {
+            known.extend(self.recent.iter().map(|visit| visit.path.clone()));
+        }
+        Ok(())
     }
 
     fn check_state_location(&self, ui: &Ui<FileSource>, path: &Path) -> Result<(), String> {

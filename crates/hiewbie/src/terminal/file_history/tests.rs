@@ -2413,3 +2413,68 @@ fn repeated_file_and_encoding_dialog_visits_keep_only_the_recent_window() {
         );
     }
 }
+
+/// Two running copies read one state file at the start and write it at the exit.
+#[test]
+fn a_second_copy_keeps_the_history_of_the_first() {
+    let root = tempfile::tempdir().unwrap();
+    let state = root.path().join("state.json");
+    let [old, removed, first_only, second_only] =
+        ["old", "removed", "first", "second"].map(|name| fixture(root.path(), name, &[7; 64]));
+    let start = |path: &PathBuf| {
+        let mut ui = open(path, false);
+        let mut files = FileSession::new(&ui, None, Vec::new(), false, FileStartup::default());
+        files.load_state(&mut ui, &state).unwrap();
+        (ui, files)
+    };
+    let visit = |ui: &mut Ui<FileSource>, files: &mut FileSession, path: &PathBuf, offset| {
+        files
+            .open_source(ui, FileSource::open(path).unwrap())
+            .unwrap();
+        ui.dispatch(Command::Goto(FileOffset::new(offset)));
+    };
+    let saved = || -> Vec<(PathBuf, u64)> {
+        let saved = crate::settings::state::read(&state).unwrap();
+        saved.into_iter().map(|v| (v.path, v.offset)).collect()
+    };
+    let (mut ui, mut files) = start(&old);
+    visit(&mut ui, &mut files, &removed, 3);
+    files.save_state(&ui, &state).unwrap();
+    assert_eq!(saved(), [(removed.clone(), 3), (old.clone(), 0)]);
+
+    let (mut first_ui, mut first) = start(&first_only);
+    let (mut second_ui, mut second) = start(&second_only);
+    // The first copy moves in an old file, and the second one removes another from
+    // its list.
+    visit(&mut first_ui, &mut first, &old, 9);
+    second_ui.dispatch(Command::Goto(FileOffset::new(5)));
+    second.recent.retain(|entry| entry.path != removed);
+    first.save_state(&first_ui, &state).unwrap();
+    second.save_state(&second_ui, &state).unwrap();
+    let expected = [
+        (second_only.clone(), 5),
+        (old.clone(), 9),
+        (first_only.clone(), 0),
+    ];
+    assert_eq!(saved(), expected);
+    // A checkpoint and the exit after it give the same list.
+    second.save_state(&second_ui, &state).unwrap();
+    assert_eq!(saved(), expected);
+
+    // The first copy is still open. The removed file does not come back with it.
+    first_ui.dispatch(Command::Goto(FileOffset::new(11)));
+    first.save_state(&first_ui, &state).unwrap();
+    assert_eq!(
+        saved(),
+        [(old.clone(), 11), (first_only.clone(), 0), (second_only, 5)]
+    );
+
+    // Another file name takes the list of one copy.
+    let other = root.path().join("other.json");
+    first.save_state(&first_ui, &other).unwrap();
+    let names = |path| {
+        let saved = crate::settings::state::read(path).unwrap();
+        saved.into_iter().map(|v| v.path).collect::<Vec<_>>()
+    };
+    assert!(names(&other).starts_with(&[old, first_only]));
+}
