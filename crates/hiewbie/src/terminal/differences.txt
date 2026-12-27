@@ -32,6 +32,7 @@ DEC-33	Code	An instruction that the end of the file cuts is #TRUNC. HIEW reads z
 DEC-34	Code	A call or a jump to a symbol of a Mach-O file shows the name and a key. HIEW shows one of them.	You see where it goes and can follow it.
 DEC-35	Code	A target without bytes in the file shows its address with a dot. HIEW shows an offset that can belong to other bytes.	The number leads to nothing wrong, for example in a packed program.
 DEC-37	Code	A near branch of 16-bit code has the same target in the view and in the edit. HIEW shows two.	The processor goes to only one of them.
+DEC-40	Code	In F3 edit, Up and Down scroll one row at the screen edges. HIEW keeps the edit on one screen.	You can edit adjacent instructions across a screen boundary without leaving the edit.
 HDR-32	Code	mov eax,[402000] shows the name of exported data. HIEW shows the number.	You see which data the code uses. Alt+F11 shows the numbers.
 ARM-01	ARM	ARM code has the names of the current ARM manual, as push {r4,lr}. HIEW has the older stmfd sp!,{r4,lr}.	The text is the same as in the manual and in other tools.
 ARM-06	ARM	Newer instructions such as movw are decoded. HIEW shows another instruction or #UD.	--arm-revision selects an older processor.

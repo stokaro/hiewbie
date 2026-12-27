@@ -256,6 +256,13 @@ impl<S: ByteSource> Editor<S> {
             .ok_or_else(|| analysis_error("select an instruction architecture"))?;
         let screen = count.max(SCREEN_ROWS) as u64;
         if mode.is_x86() {
+            if count == 1 {
+                let previous = self.previous_x86_row(origin, SCREEN_ROWS)?;
+                return Ok((previous < origin)
+                    .then_some(previous)
+                    .into_iter()
+                    .collect());
+            }
             let start = origin
                 .get()
                 .saturating_sub(screen * MAX_INSTRUCTION_BYTES as u64);
