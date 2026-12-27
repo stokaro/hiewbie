@@ -1476,6 +1476,7 @@ const CODE_MORE: &[Entry] = &[
 
 const VIEW_FALLBACKS: &[Entry] = &[
     key("D in Help", "List the differences from HIEW 8.63"),
+    key("Alt-A", "Show offset, address, RVA and section together"),
     key("Ctrl-., . in Help", "Start or stop macro recording"),
     key("Ctrl--, - in Help", "Open the nine macro slots"),
     key("Alt-B", "Switch the sound of red windows"),
@@ -2083,6 +2084,7 @@ const GOTO_INPUT: &[Entry] = &[
     ),
     key("Name", "Go to a name. Quote one like \"Add\" or \"$LN3\""),
     key("Escape", "Keep the current position"),
+    key("rva 1020", "Go to an RVA of a PE or TE file"),
 ];
 
 const RAW_BASE_INPUT: &[Entry] = &[

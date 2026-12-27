@@ -873,6 +873,9 @@ command_catalog! {
     Command::PreviewPeChecksum => "repair.pe-checksum", "Review PE checksum", ["fix checksum", "repair checksum", "image checksum"],
         "Preview a PE image checksum update", Frontend,
         [] => Command::PreviewPeChecksum;
+    Command::ShowAddresses => "navigate.show-addresses", "Addresses of this byte", ["rva", "section of the cursor", "file offset"],
+        "Show the file offset, the address, the RVA and the section of the cursor", Frontend,
+        [] => Command::ShowAddresses;
     Command::ReviewPatches => "patch.review", "Review pending changes", ["patches", "diff", "modified bytes", "compare with original"],
         "Review original and current ranges of pending document changes", Frontend,
         [] => Command::ReviewPatches;

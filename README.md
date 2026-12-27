@@ -183,6 +183,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Hex / Decode view | Alt+F1 | Toggle virtual addresses and file offsets |
 | View | `$` | Copy the displayed address, in Code the address of the current instruction |
 | View / edit | D in Help | List the differences from HIEW 8.63 with their reasons |
+| View / edit | Alt+A | Show the file offset, address, RVA and section of the byte at the cursor |
 | View | Backspace | Return after Goto, Search, or an executable target jump |
 | View | Alt+Backspace | Go forward again to the place that Backspace left |
 | Hex / Code view | Ctrl+F5 / Ctrl+X | Set a signed display base or anchor the cursor to `*address` |

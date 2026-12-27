@@ -31,7 +31,7 @@ use crate::extensions::{
 };
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, FormatError,
-    NeAddress, PeSymbolRows, StructureRef, VirtualAddress,
+    NeAddress, PeSymbolRows, Rva, StructureRef, VirtualAddress,
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, AssemblyReply, BundleLayout, BundleRow, CodePlace, Configuration,
@@ -69,6 +69,14 @@ fn numbered(entry: &str) -> &str {
         "-" => "-0",
         entry => entry,
     }
+}
+
+/// The number of `rva 1020` or `rva:1020`. `.1020` means the same in a PE file
+/// without an address 1020h, and it depends on the image.
+fn explicit_rva(input: &str) -> Option<&str> {
+    let (name, number) = input.trim().split_at_checked(3)?;
+    let number = number.strip_prefix([' ', ':'])?;
+    name.eq_ignore_ascii_case("rva").then(|| number.trim())
 }
 
 fn normalize_goto_address(input: &str) -> Result<Cow<'_, str>, Error> {
@@ -165,6 +173,7 @@ mod assembly_patch;
 mod block_fill;
 mod transform;
 pub use transform::TransformAction;
+mod addresses;
 mod annotations;
 mod block_import;
 mod block_transfer;
@@ -383,6 +392,8 @@ pub enum Command {
     OpenBlockImport,
     ExportScreen,
     ReviewPatches,
+    /// Show the file offset, the address, the RVA and the section of the cursor.
+    ShowAddresses,
     PreviewPeChecksum,
     ExportPatch,
     ImportPatch,
@@ -633,6 +644,8 @@ pub enum Effect {
     OpenCursorOffsets(CursorOffsetMenu),
     ExportScreen,
     ReviewPatches,
+    /// Show the file offset, the address, the RVA and the section of the cursor.
+    ShowAddresses,
     PreviewPeChecksum,
     ExportPatch,
     ImportPatch,
@@ -3377,6 +3390,16 @@ impl<S: ByteSource> Editor<S> {
             crate::offset::parse_goto_percent(expression, self.cursor, self.document.len())
         {
             self.dispatch(Command::GotoFileTarget(offset?))?;
+        } else if let Some(rva) = explicit_rva(expression) {
+            let rva = Rva::new(crate::offset::parse_number(rva)?);
+            self.refresh_analysis();
+            let address = self
+                .executable()
+                .filter(|image| addresses::has_rvas(image))
+                .ok_or(Error::InvalidGoto("Only PE and TE files have an RVA"))?
+                .rva_to_va(rva)
+                .map_err(analysis_error)?;
+            self.dispatch(Command::GotoVirtual(address))?;
         } else if let Some(relative) = expression.trim().strip_prefix("..") {
             self.dispatch(Command::GotoPeSectionOffset(crate::offset::parse_number(
                 relative,
@@ -3430,6 +3453,7 @@ impl<S: ByteSource> Editor<S> {
         if base.delta() == 0
             || expression.starts_with(['.', '+', '-'])
             || expression.contains([':', '%'])
+            || explicit_rva(expression).is_some()
         {
             return self.goto_address(expression);
         }
@@ -4693,6 +4717,7 @@ impl<S: ByteSource> Editor<S> {
             Command::OpenCalculator => return Ok(Effect::OpenCalculator),
             Command::ExportScreen => return Ok(Effect::ExportScreen),
             Command::ReviewPatches => return Ok(Effect::ReviewPatches),
+            Command::ShowAddresses => return Ok(Effect::ShowAddresses),
             Command::PreviewPeChecksum => return Ok(Effect::PreviewPeChecksum),
             Command::ExportPatch => return Ok(Effect::ExportPatch),
             Command::ImportPatch if self.read_only => return Err(Error::ReadOnly),

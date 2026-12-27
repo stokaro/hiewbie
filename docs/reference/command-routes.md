@@ -175,6 +175,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `navigate.offset-relative` | Shift+F11 | offset-table |
 | `navigate.offset-table` | Shift+F9 | offset-table |
 | `navigate.open-goto` | F5 | goto |
+| `navigate.show-addresses` | — | addresses |
 | `patch.export` | — | patches |
 | `patch.import` | — | The browser editor exports patches only. |
 | `patch.review` | — | patches |

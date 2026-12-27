@@ -9831,6 +9831,24 @@
    ]
   },
   {
+   "id": "view-edit-show-the-file-offset-address",
+   "where": [
+    {
+     "text": "View / edit"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+A"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Show the file offset, address, RVA and section of the byte at the cursor"
+    }
+   ]
+  },
+  {
    "id": "view-return-after-goto-search-or",
    "where": [
     {

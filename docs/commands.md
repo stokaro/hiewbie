@@ -106,6 +106,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `view.set-mode` | `Hex`, `Text`, or `Code` | Select a view without changing bytes |
 | `view.cycle-mode` | None | Cycle Text → Hex → Code → Text |
 | `view.export-screen` | None | Request a text snapshot of the visible frame from the frontend |
+| `navigate.show-addresses` | None | Show the file offset, the address, the RVA and the section of the byte at the cursor; Alt+A |
 | `patch.review` | None | Review original/current ranges of pending changes without altering the transaction |
 | `patch.export` | None | Request a reproducible patch export through a platform effect, independently of source saving |
 | `tools.calculator` | None | Open the read-only 64-bit Calculator with wrapping/checked arithmetic and explicit `:le`/`:be` reads |
@@ -122,7 +123,8 @@ uses `Editor::goto_display_expression`: hexadecimal default, optional `0x`, deci
 `t`, and relative `+`/`-` apply to file positions. `50%` goes to that share of
 the file, and `+10%` or `-10%` moves by a share of it from the cursor. The
 percentage is a decimal whole number up to 100, the result is rounded down, and
-`100%` is the last byte. In PE, a single dot selects
+`100%` is the last byte. `rva 1020` or
+`rva:1020` is always an RVA of a PE or TE file. In PE, a single dot selects
 a full VA or a checked RVA within the image. On a PE32 image based at 400000h
 with a section at file offset 200h and RVA 1000h, `220`, `.1020`, and
 `.401020` reach the same byte. `.20` reaches the headers. The explicit
@@ -132,6 +134,10 @@ declared section alignment. The single-dot form can address backed raw
 section padding. Use file positions for overlay bytes. Zero-fill memory
 has no file target. The separate `navigate.virtual` command
 uses load mappings. Explicit raw addressing uses absolute dotted values.
+
+Alt+A shows all numbers of the byte at the cursor in one window: the file offset, the
+address, the RVA of a PE or TE file, and the section with the place in it. A number that
+does not exist has the reason in its place ([ADR-01](ux-deviations.md#adr-01)).
 
 In Hex or Decode view, Alt+F1 (Global) toggles virtual addresses and file
 offsets. The setting is shared with the Text title. Backspace through

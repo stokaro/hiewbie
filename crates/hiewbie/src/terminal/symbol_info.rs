@@ -17,8 +17,9 @@ use super::escaped_text;
 use super::render::{HEADER, list_surface_layout, popup};
 use super::symbols::target_text;
 
-/// The label column, with the blanks after the longest label.
+/// The least width of the label column, and the blanks after its longest label.
 const LABEL: usize = 9;
+const LABEL_GAP: usize = 2;
 const MIN_WIDTH: usize = 32;
 
 pub(super) struct SymbolInfo {
@@ -162,16 +163,24 @@ impl SymbolInfo {
     /// Draw the window and return the place of its close button.
     pub fn render_closable(&self, frame: &mut Frame<'_>, area: Rect) -> Rect {
         // Eight columns of the screen stay free on each side.
-        let room = usize::from(area.width).saturating_sub(24).max(LABEL + 1);
+        let label_width = self
+            .rows
+            .iter()
+            .map(|(label, _)| label.chars().count())
+            .max();
+        let label_width = LABEL.max(label_width.unwrap_or_default() + LABEL_GAP);
+        let room = usize::from(area.width)
+            .saturating_sub(24)
+            .max(label_width + 1);
         let longest = self.rows.iter().map(|(_, text)| text.chars().count()).max();
-        let width = (LABEL + longest.unwrap_or_default())
+        let width = (label_width + longest.unwrap_or_default())
             .max(MIN_WIDTH)
             .min(room);
         let mut lines = Vec::new();
         for (label, text) in &self.rows {
-            for (part, text) in wrap(text, width - LABEL).into_iter().enumerate() {
+            for (part, text) in wrap(text, width - label_width).into_iter().enumerate() {
                 let label = if part == 0 { label } else { "" };
-                lines.push(format!("{label:<LABEL$}{text}"));
+                lines.push(format!("{label:<label_width$}{text}"));
             }
         }
         let height = (lines.len() + 4).min(usize::from(area.height).saturating_sub(4));

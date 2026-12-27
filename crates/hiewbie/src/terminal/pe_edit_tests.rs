@@ -2714,3 +2714,28 @@ fn fk_19_raw_mz_edit_is_unavailable_read_only() {
     assert!(!raw_list_open(&mut ui));
     assert!(!screen(&mut ui, 80, 25).contains("00000000: Signature"));
 }
+
+#[test]
+fn alt_a_shows_all_numbers_of_the_byte() {
+    for (width, height) in [(80, 25), (100, 35)] {
+        let mut app = ui(&fixture::image(32, 0x14c));
+        key(&mut app, KeyCode::F(5));
+        type_text(&mut app, "rva 102c");
+        key(&mut app, KeyCode::Enter);
+        let view = screen(&mut app, width, height);
+        assert_eq!(app.editor.cursor().get(), 0x42c);
+        alt(&mut app, KeyCode::Char('a'));
+        let window = screen(&mut app, width, height);
+        for text in [
+            " Addresses ",
+            "║ File offset  0000042C ",
+            "║ Address      .0040102C ",
+            "║ RVA          0000102C ",
+            "║ Section      .text, byte 2Ch of",
+        ] {
+            assert!(window.contains(text), "{text}: {window}");
+        }
+        key(&mut app, KeyCode::Esc);
+        assert_eq!(screen(&mut app, width, height), view);
+    }
+}

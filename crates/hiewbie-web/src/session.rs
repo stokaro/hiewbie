@@ -2319,7 +2319,10 @@ impl<S: ByteSource> Session<S> {
                 let command = resolve_command(&id, &arguments)
                     .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
                 match support(command.id()) {
-                    Support::Editor | Support::Structural | Support::Annotations => {}
+                    Support::Editor
+                    | Support::Structural
+                    | Support::Annotations
+                    | Support::Addresses => {}
                     Support::Unsupported(reason) => {
                         return Err(hiewbie_core::Error::Analysis(reason.into()));
                     }
@@ -5826,6 +5829,11 @@ impl<S: ByteSource> Session<S> {
         }
         let origin = (self.editor.cursor(), self.editor.mode());
         match self.editor.dispatch(command)? {
+            Effect::ShowAddresses => {
+                let rows = self.editor.cursor_addresses();
+                let rows = rows.iter().map(|(name, text)| format!("{name}: {text}"));
+                self.status = rows.collect::<Vec<_>>().join(" · ");
+            }
             Effect::OpenAnnotations(_) => self.annotations_visible = true,
             Effect::OpenReferenceList => {
                 self.reference_visible = true;
@@ -8158,6 +8166,25 @@ mod tests {
                 "{request_json}"
             );
         }
+    }
+
+    #[test]
+    fn browser_shows_the_addresses_of_the_byte_in_the_status_line() {
+        let mut session = Session::new(MemorySource::new(b"ABCDEF".to_vec()));
+        request(&mut session, r#"{"action":"goto","input":"4"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"navigate.show-addresses","arguments":{}}"#,
+        );
+        let frame = session.frame();
+        assert!(!frame.request_failed, "{}", frame.status);
+        assert!(
+            frame
+                .status
+                .starts_with("File offset: 00000004 · Address: none"),
+            "{}",
+            frame.status
+        );
     }
 
     #[test]

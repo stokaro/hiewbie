@@ -3240,6 +3240,12 @@ impl<S: ByteSource> Ui<S> {
                 self.open_checksum(None);
                 UiAction::Continue
             }
+            Effect::ShowAddresses => {
+                let window =
+                    symbol_info::SymbolInfo::new(" Addresses ", self.editor.cursor_addresses());
+                self.dialog = Some(Dialog::CodeRow(Box::new(window)));
+                UiAction::Continue
+            }
             Effect::ReviewPatches => {
                 self.open_patches();
                 UiAction::Continue
@@ -3886,6 +3892,12 @@ impl<S: ByteSource> Ui<S> {
             (KeyCode::Char('k' | 'K'), KeyModifiers::ALT)
         ) {
             return self.dispatch(Command::PreviewPeChecksum);
+        }
+        if matches!(
+            (key.code, key.modifiers),
+            (KeyCode::Char('a' | 'A'), KeyModifiers::ALT)
+        ) {
+            return self.dispatch(Command::ShowAddresses);
         }
         if is_control_char(key, 'u')
             || matches!(

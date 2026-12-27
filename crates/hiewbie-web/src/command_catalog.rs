@@ -40,6 +40,7 @@ pub(crate) enum Support {
     DisplayBase,
     Goto,
     CopyAddress,
+    Addresses,
     Macro,
     FileSessions,
     NextSession,
@@ -90,6 +91,7 @@ pub(crate) fn support(id: &str) -> Support {
         "view.choose-mode" => Unsupported("Use the browser mode control or view.set-mode."),
         "navigate.open-goto" => Goto,
         "navigate.copy-address" => CopyAddress,
+        "navigate.show-addresses" => Addresses,
         "search.open" => Search,
         "search.open-16-bytes" | "search.open-48-bytes" => {
             Unsupported("Open Search and enter the bytes in Hex.")

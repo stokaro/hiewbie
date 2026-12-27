@@ -5525,6 +5525,32 @@ window wait for approval. The regressions are
 and
 [`the_list_of_help_is_the_one_of_the_register`](../crates/hiewbie/src/terminal/differences.rs).
 
+## Addresses
+
+### ADR-01
+
+**Pending**, for [#1641](https://github.com/stokaro/hiewbie/issues/1641), the second of the owner's
+proposals of 2026-12-27. HIEW 8.63 shows either the file offset or the address, and Alt+F1 switches between
+them. No window has both, and an RVA is only in the header windows. In hiewbie Alt+A opens a window with
+all numbers of the byte at the cursor, in the form of the Row window of Decode:
+
+```text
+╔═════════ Addresses ══════════╗
+║ File offset  0000021A        ║
+║ Address      .0040101A       ║
+║ RVA          0000101A        ║
+║ Section      .text, byte 1Ah of 200h ║
+╚══════════════════════════════╝
+```
+
+A number that does not exist has the reason in its place, for example `none, no section has this
+byte` after the last section, or `none, only PE and TE files have it`. With a Base the window has
+its number too. Goto takes `rva 101A` or `rva:101A`, which is never an offset or an address. The dotted form of HIEW,
+`.101A`, works as before. The key and the window wait for approval. The regressions are
+[`a_pe_byte_has_every_number_and_goto_takes_each_of_them`](../crates/hiewbie-core/src/command/addresses.rs)
+and
+[`alt_a_shows_all_numbers_of_the_byte`](../crates/hiewbie/src/terminal/pe_edit_tests.rs).
+
 ## ARC Archives
 
 HIEW 8.63 has no archive support. It opens an archive as any other file.

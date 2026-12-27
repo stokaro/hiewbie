@@ -990,6 +990,7 @@ fn every_command() -> Vec<Command> {
         },
         Command::ExportScreen,
         Command::ReviewPatches,
+        Command::ShowAddresses,
         Command::PreviewPeChecksum,
         Command::ExportPatch,
         Command::ImportPatch,

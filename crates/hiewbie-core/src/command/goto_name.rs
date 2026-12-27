@@ -45,7 +45,12 @@ impl<S: ByteSource> Editor<S> {
                 })?;
                 Ok(Effect::PositionViewport(self.cursor))
             }
-            Err(NO_SUCH_NAME) if quoted.is_none() && is_address_text(input) => address,
+            Err(NO_SUCH_NAME)
+                if quoted.is_none()
+                    && (is_address_text(input) || super::explicit_rva(input).is_some()) =>
+            {
+                address
+            }
             Err(reason) => Err(Error::InvalidGoto(reason)),
         }
     }
