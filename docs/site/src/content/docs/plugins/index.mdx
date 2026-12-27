@@ -5,8 +5,9 @@ description: Extensions of hiewbie, original HEM modules, and where each of them
 
 import PluginFlow from '../../../components/PluginFlow.astro';
 
-An extension of hiewbie is one file with the name `.hxe`. A plugin is an extension with code: it reads the open file
-and reports what it finds. It can also add an instruction set, the screens of a file format, or propose changed bytes.
+Build new hiewbie plugins as WebAssembly (Wasm) in a single `.hxe` file. The same build works in the desktop editor
+and in the browser for the host services available there. Plugins can read the open file, show findings, add an
+instruction set or the screens of a file format, and propose byte changes for review.
 
 - [Install and run a plugin](/plugins/use/)
 - [Write your first plugin](/plugins/first/)
@@ -18,9 +19,30 @@ and reports what it finds. It can also add an instruction set, the screens of a 
 
 <PluginFlow />
 
-The code is [WebAssembly](https://webassembly.org/) from the compiler of your choice, so the same file runs on every system and in the browser. It has no
-access of its own to files, the network or the screen. hiewbie draws the result, and a change of the file is only a
-proposal until you accept it.
+You can use any compiler that emits a compatible [WebAssembly](https://webassembly.org/) module. Plugins use the
+host services available on their target. hiewbie supplies document access, draws the result and applies byte changes
+after you accept the proposal.
+
+## When native code is appropriate
+
+Start with Wasm for parsers, decoders, checksums, byte transforms and custom views. They can use the document and
+UI services hiewbie provides. If a separate command-line tool can supply the result, keep it external and use a
+declared host-process call when the host supports one. [Plugin examples](/plugins/gallery/) · [Plugin reference](/plugins/reference/)
+
+Choose native only when you can name a requirement the Wasm route cannot meet. For example:
+
+- A custom file inspector depends on a vendor's native decompression library. The library is available only as a
+  shared library and requires in-process callbacks to decode the file.
+- A hardware integration needs device operations and event callbacks that the host API lacks. A local extension
+  could need to read captures directly from a USB instrument through its desktop driver.
+- A throughput target is critical, and measurements on representative files show that the Wasm implementation
+  misses it. A native codec can be appropriate for a high-volume preview workflow when measurements show it meets
+  that target.
+
+Native plugins need a build and runtime testing for each supported OS and CPU. Document the required system
+services and libraries. When the plugin runs with the user's OS rights, loading it requires explicit authorization
+before its code can run. The native Hiewbie SDK is planned under [#253](https://github.com/stokaro/hiewbie/issues/253).
+The HEM rebuild experiments qualify compatibility with existing HIEW modules.
 
 ## Where it runs
 

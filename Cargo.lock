@@ -1683,6 +1683,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hiewbie-hem-rebuild-probe"
+version = "0.1.0"
+dependencies = [
+ "hiewbie-core",
+ "hiewbie-hem",
+ "hiewbie-hem-editor",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "hiewbie-hxe"
 version = "0.1.0"
 dependencies = [
