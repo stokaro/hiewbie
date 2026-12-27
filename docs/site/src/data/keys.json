@@ -9422,6 +9422,12 @@
       "F3"
      ],
      "label": "Undo"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Import"
     }
    ]
   },
@@ -9447,6 +9453,12 @@
       "F3"
      ],
      "label": "Undo"
+    },
+    {
+     "keys": [
+      "F4"
+     ],
+     "label": "Import"
     }
    ]
   },
@@ -10094,6 +10106,24 @@
    "effect": [
     {
      "text": "Visit the selected range / return to review / export a reproducible patch without saving the source"
+    }
+   ]
+  },
+  {
+   "id": "pending-patches-take-back-the-selected-or",
+   "where": [
+    {
+     "text": "Pending patches"
+    }
+   ],
+   "keys": [
+    {
+     "text": "F3 / Space / F4"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Take back the selected or marked changes / mark a change / apply a patch file"
     }
    ]
   },

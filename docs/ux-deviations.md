@@ -5272,6 +5272,19 @@ Ctrl+Z takes back the whole run. Nothing is saved before F9. The regressions are
 [`f3_applies_a_macro_inside_the_block`](../crates/hiewbie/src/terminal/macros_tests.rs)
 and [the tests of the passes](../crates/hiewbie-core/src/command/passes_tests.rs).
 
+## Patch files
+
+### PATCH-01
+
+**Pending**, for [#1643](https://github.com/stokaro/hiewbie/issues/1643), the fifth of the owner's
+proposals of 2026-12-27. HIEW 8.63 has no patch files. The list of pending changes, on Ctrl+U,
+has the new key F4 with the label `Import`. It asks for a file in the
+[patch format](patch-format.md) of hiewbie, compares the original bytes and puts the changes into the edit.
+When the replaced bytes are the same and others differ, the editor applies the patch and says so,
+because the user sees the changes before F9. The command `--apply-patch` refuses such a file. The key, its label
+and this rule wait for approval. The regression is
+[`f4_puts_the_changes_of_a_patch_file_into_the_edit`](../crates/hiewbie/src/terminal/patches_tests.rs).
+
 ## Navigation
 
 ### NAV-01

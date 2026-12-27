@@ -116,8 +116,30 @@ ranges before sharing a patch that contains sensitive edited data.
 No checksum, relocation, signature, executable section, or instruction span is
 repaired implicitly. A field is exported only as part of the logical changes
 the user explicitly staged. Future recovery/automation clients can consume this
-same versioned representation; crash recovery and an interactive patch importer
-are separate features.
+same versioned representation; crash recovery is a separate feature.
+
+## Apply a patch
+
+**F4** in the list of pending changes asks for a patch file and puts its changes into the
+edit. `hiewbie --apply-patch PATCH FILE` saves the changed file, and with a third path it
+writes a new file and leaves `FILE` as it is. Both work without the Python script below.
+
+A patch file is untrusted input. It is parsed completely before anything else happens. The
+limits are 64 MiB for the file, 65,536 ranges and 65,536 bytes for each data record. Unknown and
+duplicate fields, other versions, ranges out of order and a missing or second footer are errors,
+and the message names the line.
+
+| Check, in this order | A difference |
+| --- | --- |
+| No pending changes in the editor | Refused. The places of a patch belong to the saved file |
+| Length of the file | Refused, with both lengths |
+| SHA-256 of the original bytes of each range | Refused, with the place and the length of the first range that differs |
+| SHA-256 of the complete original file | The editor applies the patch and says `Other bytes differ from the original`. The command refuses it |
+| SHA-256 of the result | Refused as a damaged patch |
+
+Nothing changes before all checks are done, and Esc stops them. In the editor the changes
+are ordinary pending changes: the list shows them, one Ctrl+Z takes all of them back, F3 in the list takes back
+single ones, and F9 saves them.
 
 ## Budgets and stale-state handling
 
@@ -176,6 +198,9 @@ filesystem transaction or publisher-authentication guarantee is implied.
 - [Native export tests](../crates/hiewbie/tests/patch_export.rs): source bytes and
   modification time, collision/alias rejection, cancellation and late failures,
   destination races, and exact deterministic serialized output.
+- [Import tests](../crates/hiewbie-core/src/patch/import_tests.rs): round trip with
+  insertions, deletions and long ranges, 4,000 ranges in one step of Undo, another original,
+  damaged records and every cut of the file.
 - [Terminal tests](../crates/hiewbie/src/terminal/patches_tests.rs): selection,
   bounded previews, tiny/resized displays, nested Help, pending input, navigation
   return, stale review and export actions.

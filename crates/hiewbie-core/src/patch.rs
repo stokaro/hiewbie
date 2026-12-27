@@ -12,6 +12,10 @@ use std::io::Write;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+#[path = "patch/import.rs"]
+mod import;
+pub use import::{MAX_PATCH_FILE_BYTES, PatchCheck, PatchFile, PatchMatch};
+
 use super::{ByteSource, Document, DocumentRevision, Error, FileOffset, MAX_READ_BYTES, Origin};
 use crate::formats::{FileRange, Machine};
 

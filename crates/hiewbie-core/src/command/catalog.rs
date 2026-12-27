@@ -879,6 +879,9 @@ command_catalog! {
     Command::ExportPatch => "patch.export", "Export a patch", ["patches", "hbp", "save changes as patch"],
         "Request a reproducible patch export without saving the source", Frontend,
         [] => Command::ExportPatch;
+    Command::ImportPatch => "patch.import", "Apply a patch file", ["patches", "hbp", "load changes", "import patch"],
+        "Put the changes of a checked patch file into the edit", Frontend,
+        [] => Command::ImportPatch;
     Command::OpenCalculator => "tools.calculator", "Calculator", ["evaluate", "expression", "convert number", "hex to decimal"],
         "Open the read-only 64-bit calculator: wrapping/checked arithmetic and :le/:be value reads", Frontend,
         [] => Command::OpenCalculator;

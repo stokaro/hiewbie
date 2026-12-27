@@ -176,6 +176,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `navigate.offset-table` | Shift+F9 | offset-table |
 | `navigate.open-goto` | F5 | goto |
 | `patch.export` | — | patches |
+| `patch.import` | — | The browser editor exports patches only. |
 | `patch.review` | — | patches |
 | `repair.pe-checksum` | — | checksum |
 | `search.different-byte` | Ctrl+F7 | different-byte-search |

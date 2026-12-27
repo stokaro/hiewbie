@@ -1,4 +1,5 @@
 use super::*;
+use hiewbie_core::patch::{PatchEncoder, PatchPlan, PatchProgress};
 
 fn open(ui: &mut Ui<MemorySource>) {
     assert_eq!(control(ui, KeyCode::Char('u')), UiAction::Continue);
@@ -538,4 +539,94 @@ fn marked_changes_are_taken_back_together() {
     assert!(!ui.editor.document().is_dirty());
     key(&mut ui, KeyCode::F(3));
     assert!(screen(&mut ui, 80, 25).contains("No pending changes"));
+}
+
+/// F4 in the list, the path and Enter, then the check as the session does it.
+fn import(app: &mut Ui<FileSource>, path: &Path) {
+    key(app, KeyCode::F(4));
+    let prompt = screen(app, 80, 25);
+    assert!(prompt.contains("Import patch"), "{prompt}");
+    type_text(app, path.to_str().unwrap());
+    let action = app.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert_eq!(action, UiAction::ImportPatch(path.to_path_buf()));
+    let checked = PatchImport::open(path, app.editor.document()).and_then(|mut job| {
+        while !job.is_checked() {
+            job.step(app.editor.document_mut())?;
+        }
+        job.finish()
+    });
+    app.complete_patch_import(checked);
+}
+
+#[test]
+fn f4_puts_the_changes_of_a_patch_file_into_the_edit() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("file.bin");
+    let patch = directory.path().join("changes.hbp");
+    std::fs::write(&path, b"0123456789").unwrap();
+    let open_file = || {
+        let mut app = ui_for_picked_file(FileSource::open(&path).unwrap(), false);
+        app.dispatch(Command::SetMode(ViewMode::Hex));
+        control(&mut app, KeyCode::Char('u'));
+        app
+    };
+    let mut changed = Document::new(MemorySource::new(b"0123456789".to_vec()));
+    changed.overwrite(FileOffset::new(2), b"ab").unwrap();
+    changed.replace_literal(FileOffset::new(6), 3, b"").unwrap();
+    let mut encoder = PatchEncoder::new(PatchPlan::new(&changed).unwrap());
+    let mut text = Vec::new();
+    while encoder.step(&mut changed, &mut text).unwrap() != PatchProgress::Complete {}
+    std::fs::write(&patch, &text).unwrap();
+
+    let contents = |app: &mut Ui<FileSource>| {
+        let mut bytes = vec![0; app.editor.document().len() as usize];
+        let document = app.editor.document_mut();
+        document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+        bytes
+    };
+    let mut app = open_file();
+    import(&mut app, &patch);
+    let list = screen(&mut app, 80, 25);
+    assert!(list.contains("2 ranges"), "{list}");
+    assert!(
+        list.contains("2 changes are in the edit. F9 saves them."),
+        "{list}"
+    );
+    assert_eq!(contents(&mut app), b"01ab459");
+    assert_eq!(std::fs::read(&path).unwrap(), b"0123456789");
+    key(&mut app, KeyCode::Esc);
+    assert!(app.editor.is_editing());
+    control(&mut app, KeyCode::Char('z'));
+    assert!(!app.editor.document().is_dirty());
+
+    // Another byte differs: the patch still fits, and the list says so.
+    std::fs::write(&path, b"0123456780").unwrap();
+    let mut app = open_file();
+    import(&mut app, &patch);
+    let list = screen(&mut app, 80, 25);
+    assert!(
+        list.contains("Other bytes differ from the original."),
+        "{list}"
+    );
+    assert_eq!(contents(&mut app), b"01ab450");
+    // A second patch needs a saved file.
+    import(&mut app, &patch);
+    let list = screen(&mut app, 80, 25);
+    assert!(
+        list.contains("Save or discard the pending changes"),
+        "{list}"
+    );
+    assert_eq!(contents(&mut app), b"01ab450");
+
+    // A replaced byte differs: nothing changes, and the prompt keeps the path.
+    std::fs::write(&path, b"01x3456789").unwrap();
+    let mut app = open_file();
+    import(&mut app, &patch);
+    let list = screen(&mut app, 80, 25);
+    assert!(
+        list.contains("The 2 bytes at 2h are not the ones"),
+        "{list}"
+    );
+    assert!(list.contains("Import patch"), "{list}");
+    assert!(!app.editor.is_editing());
 }

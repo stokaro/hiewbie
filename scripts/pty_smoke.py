@@ -7026,6 +7026,44 @@ def named_command_index(binary: Path, directory: Path) -> None:
         session.expect_file(bytes(expected))
 
 
+def patch_round_trip(binary: Path, directory: Path) -> None:
+    """Export an edit, apply it to another copy in the editor and by command."""
+    directory.mkdir(parents=True)
+    names = ["edited.bin", "editor.bin", "command.bin"]
+    edited, editor, command = (directory / name for name in names)
+    source = bytes(range(256)) * 512
+    for path in (edited, editor, command):
+        path.write_bytes(source)
+    patch = directory / "changes.hbp"
+    with PtySession(binary, edited, "export a patch", editor_options=("--mode=hex",)) as session:
+        press(session, F3 + b"AABB", "Change two bytes", "AA BB 02 03")
+        session.send(CTRL_U, "Open the list", expect_output=b"Pending patches")
+        session.send(F2, "Open the export prompt", expect_output=b"Export patch")
+        session.send(b"changes.hbp\r", "Export the change", commit_path=patch)
+        session.wait_for_screen("Patch exported", "the export did not finish")
+        session.send(ESC, "Close the list")
+        session.send(ESC, "Drop the edit")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+    expected = b"\xaa\xbb" + source[2:]
+    with PtySession(binary, editor, "import a patch", editor_options=("--mode=hex",)) as session:
+        session.send(CTRL_U, "Open the empty list", expect_output=b"No pending changes")
+        session.send(F4, "Open the import prompt", expect_output=b"Import patch")
+        session.send(b"changes.hbp\r", "Apply the patch")
+        session.wait_for_screen("1 change is in the edit. F9 saves it.", "the patch was not applied")
+        session.expect_file(source)
+        session.send(ESC, "Close the list")
+        session.send(F9, "Save the change", commit_path=editor)
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(expected)
+    subprocess.run([binary, "--apply-patch", patch, command], check=True, timeout=30,
+                   stdout=subprocess.DEVNULL)
+    if command.read_bytes() != expected:
+        raise SmokeFailure("--apply-patch wrote other bytes")
+    print("PASS: an exported patch applies in the editor and by command")
+
+
 def macro_over_the_file(binary: Path, directory: Path) -> None:
     """Record a change of one row, apply it to all rows below, and save once."""
     directory.mkdir(parents=True)
@@ -13835,6 +13873,7 @@ def main() -> int:
             named_command_index(binary, root / "named-command-index")
             macro_recording(binary, root / "macro-recording")
             macro_over_the_file(binary, root / "macro-over-the-file")
+            patch_round_trip(binary, root / "patch-round-trip")
             print("PASS: macro recording, startup precedence and error exit, and exact headless and terminal replay")
             print("PASS: native command catalog validates arguments and saves exact editor bytes")
             print("PASS: legacy PTY modifier layers, command activation, and license information")

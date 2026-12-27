@@ -66,6 +66,17 @@ The setting [`save_edit_undo`](/reference/settings/) turns this on for good.
   The copy has the change. You are still in the edit of the first file: <kbd>Esc</kbd> drops the change there.
 </Step>
 
+
+## Give the changes to somebody else
+
+A patch file has only the changed bytes and checks of the original ones. In the list of changes, on <kbd>Ctrl+U</kbd>,
+<kbd>F2</kbd> writes one. To apply it to the same file on another computer, open the file, press <kbd>Ctrl+U</kbd> and
+<kbd>F4</kbd>, and enter the path of the patch. The program compares the bytes first and changes nothing when they
+are not the ones that the patch replaces. Then look at the changes and press <kbd>F9</kbd>.
+
+`hiewbie --apply-patch changes.hbp program.exe` does the same without the editor. With a third path it writes a new
+file and leaves `program.exe` as it is.
+
 ## After a crash
 
 hiewbie keeps a private draft of unsaved bytes. If the program or the computer stops in the middle of an edit, open

@@ -385,6 +385,7 @@ pub enum Command {
     ReviewPatches,
     PreviewPeChecksum,
     ExportPatch,
+    ImportPatch,
     OpenCalculator,
     OpenIntegerEdit(IntegerEditor),
     WriteInteger {
@@ -632,6 +633,7 @@ pub enum Effect {
     ReviewPatches,
     PreviewPeChecksum,
     ExportPatch,
+    ImportPatch,
     OpenCalculator,
     OpenAssembly,
     OpenIntegerEdit {
@@ -1541,6 +1543,18 @@ impl<S: ByteSource> Editor<S> {
         name: crate::instructions::ContributedName,
     ) -> Option<String> {
         self.analysis.contributed.problem(name)
+    }
+
+    /// Put the changes of a checked patch into the edit, as one step of Undo.
+    pub fn apply_patch(&mut self, patch: &crate::patch::PatchFile) -> Result<(), Error> {
+        if !self.is_editing() {
+            self.dispatch(Command::BeginEdit)?;
+        }
+        self.document.apply_patch(patch)?;
+        self.interrupt_recording("A patch file has no portable command");
+        self.structure_changed();
+        self.cursor = self.clamp(self.cursor.get());
+        Ok(())
     }
 
     /// Take back the changes of `plan` with these indexes. One Undo brings them
@@ -4679,6 +4693,8 @@ impl<S: ByteSource> Editor<S> {
             Command::ReviewPatches => return Ok(Effect::ReviewPatches),
             Command::PreviewPeChecksum => return Ok(Effect::PreviewPeChecksum),
             Command::ExportPatch => return Ok(Effect::ExportPatch),
+            Command::ImportPatch if self.read_only => return Err(Error::ReadOnly),
+            Command::ImportPatch => return Ok(Effect::ImportPatch),
             Command::FillBlock(pattern) => self.start_block_fill(pattern)?,
             Command::ExportBlock | Command::PrintBlock => {
                 if self.is_editing() {

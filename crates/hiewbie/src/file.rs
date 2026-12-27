@@ -14,6 +14,7 @@ mod member;
 pub mod multi_search;
 pub mod name_transfer;
 mod patch_export;
+mod patch_import;
 mod publication;
 mod recovery;
 pub mod replacement;
@@ -27,6 +28,7 @@ pub use block_export::{BlockExport, BlockPrinter, ExportFormat, ExportOffset, Ex
 pub use block_import::{BlockImport, ImportBudget, PreparedBlockImport, PreviousBlockSource};
 pub use member::{MemberBytes, MemberWriter};
 pub use patch_export::PatchExport;
+pub use patch_import::PatchImport;
 pub use publication::{Publication, PublicationPhase};
 pub use recovery::originals::OriginalsStore;
 pub use recovery::pending::PendingJournal;

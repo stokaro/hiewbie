@@ -992,6 +992,7 @@ fn every_command() -> Vec<Command> {
         Command::ReviewPatches,
         Command::PreviewPeChecksum,
         Command::ExportPatch,
+        Command::ImportPatch,
         Command::OpenCalculator,
         Command::OpenAssembly,
         Command::ReplayAssembly(

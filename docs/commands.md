@@ -937,6 +937,10 @@ and Ctrl+Y work in the list too. For an insertion or a deletion the list says ho
 behind it. Bytes that were moved are two changes, one at the old place and one at the new
 one, so mark both.
 
+F4 asks for a patch file and puts its changes into the edit, after a comparison of the
+original bytes ([rules](patch-format.md#apply-a-patch)). `hiewbie --apply-patch PATCH FILE [OUTPUT]`
+does it without the editor. The editor needs a file without pending changes for it.
+
 F2 or E opens the output prompt. Enter exports, an existing destination requires
 Y, and Esc cancels the prompt or in-progress operation. Source and target SHA-256
 checks bind the versioned JSONL stream to precise bytes. The export never saves

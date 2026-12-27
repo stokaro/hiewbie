@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use hiewbie::file::{
-    BlockExport, BlockImport, ExportProgress, FileSource, PatchExport, SaveError, SaveJob,
+    BlockExport, BlockImport, ExportProgress, FileSource, PatchExport, PatchImport, SaveError,
+    SaveJob,
 };
 use hiewbie_core::Editor;
 use hiewbie_core::encoding::DecoderIndexPosition;
@@ -24,6 +25,7 @@ pub(super) enum Progress {
     Block(u64, u64),
     BlockIndex(DecoderIndexPosition),
     Patch(Option<PatchStage>, u128, u128),
+    PatchCheck(u128, u128),
     Import(u64, u64),
 }
 
@@ -31,6 +33,7 @@ pub(super) enum Job<'a> {
     Save(&'a mut SaveJob),
     Block(&'a mut BlockExport, ViewPrinter<'a>),
     Patch(&'a mut PatchExport),
+    PatchCheck(&'a mut PatchImport),
     Import(&'a mut BlockImport),
 }
 
@@ -54,6 +57,10 @@ impl Job<'_> {
             Self::Patch(job) => {
                 let (processed, total) = job.work_progress();
                 Progress::Patch(None, processed, total)
+            }
+            Self::PatchCheck(job) => {
+                let (compared, total) = job.progress();
+                Progress::PatchCheck(compared, total)
             }
             Self::Import(job) => Progress::Import(job.copied(), job.source_range().len),
         }
@@ -83,6 +90,11 @@ impl Job<'_> {
                 }
                 PatchProgress::Complete => unreachable!("already checked staged export"),
             },
+            Self::PatchCheck(job) if job.is_checked() => Ok(None),
+            Self::PatchCheck(job) => {
+                job.step(editor.document_mut())?;
+                Ok(Some(self.progress()))
+            }
             Self::Import(job) if job.is_staged() => Ok(None),
             Self::Import(job) => {
                 job.stage_step(editor)?;

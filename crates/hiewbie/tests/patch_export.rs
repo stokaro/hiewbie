@@ -551,3 +551,60 @@ fn a_sparse_source_above_four_gib_can_start_and_cancel_with_bounded_steps() {
     assert!(document.undo().unwrap());
     assert!(!document.is_dirty());
 }
+
+fn apply_patch(arguments: &[&Path]) -> (bool, String) {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_hiewbie"))
+        .arg("--apply-patch")
+        .args(arguments)
+        .output()
+        .unwrap();
+    let text = [output.stdout, output.stderr].concat();
+    (output.status.success(), String::from_utf8(text).unwrap())
+}
+
+#[test]
+fn the_command_applies_a_patch_to_a_copy_or_to_the_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let [source, patch, copy] =
+        ["source.bin", "changes.hbp", "copy.bin"].map(|name| directory.path().join(name));
+    let mut changed = Document::new(MemorySource::new(b"ABCDEF".to_vec()));
+    changed.overwrite(FileOffset::new(1), b"xy").unwrap();
+    changed.insert(FileOffset::new(6), b"!!").unwrap();
+    fs::write(&patch, portable_patch(&mut changed)).unwrap();
+    let listed = || fs::read_dir(directory.path()).unwrap().count();
+
+    fs::write(&source, b"ABCDEF").unwrap();
+    let (done, text) = apply_patch(&[&patch, &source, &copy]);
+    assert!(done && text.starts_with("2 changes written to"), "{text}");
+    assert_eq!(fs::read(&copy).unwrap(), b"AxyDEF!!");
+    assert_eq!(fs::read(&source).unwrap(), b"ABCDEF");
+    // An existing copy stays as it is.
+    let (done, text) = apply_patch(&[&patch, &source, &copy]);
+    assert!(!done && text.contains("already exists"), "{text}");
+    fs::remove_file(&copy).unwrap();
+    let (done, text) = apply_patch(&[&patch, &source]);
+    assert!(done, "{text}");
+    assert_eq!(fs::read(&source).unwrap(), b"AxyDEF!!");
+    assert_eq!(listed(), 2);
+
+    for (bytes, reason) in [
+        (&b"AxyDEF!!"[..], "for a file of 6 bytes"),
+        (b"AbCDEF", "2 bytes at 1h are not the ones"),
+        (b"ABCDEf", "others differ. Nothing was written"),
+    ] {
+        fs::write(&source, bytes).unwrap();
+        for output in [None, Some(&copy)] {
+            let mut arguments = vec![patch.as_path(), source.as_path()];
+            arguments.extend(output.map(std::path::PathBuf::as_path));
+            let (done, text) = apply_patch(&arguments);
+            assert!(!done && text.contains(reason), "{text}");
+            assert_eq!(fs::read(&source).unwrap(), bytes);
+            assert_eq!(listed(), 2);
+        }
+    }
+    let (done, text) = apply_patch(&[&patch]);
+    assert!(!done && text.contains("requires PATCH and FILE"), "{text}");
+    fs::write(&patch, b"not a patch\n").unwrap();
+    let (done, text) = apply_patch(&[&patch, &source]);
+    assert!(!done && text.contains("Line 1 of the patch"), "{text}");
+}

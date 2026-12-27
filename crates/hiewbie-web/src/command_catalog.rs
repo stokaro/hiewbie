@@ -71,6 +71,7 @@ pub(crate) fn support(id: &str) -> Support {
         "block.export" => BlockExport,
         "block.print" => Unsupported("Formatted block printing uses the native editor."),
         "patch.review" | "patch.export" => Patches,
+        "patch.import" => Unsupported("The browser editor exports patches only."),
         "repair.pe-checksum" => Checksum,
         "view.open-display-base" => DisplayBase,
         "annotations.open" | "annotations.open-text" | "annotations.open-color" => Annotations,

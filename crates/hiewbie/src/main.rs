@@ -15,6 +15,7 @@ mod hiew_ini;
 mod hiew_xlt;
 mod identify_output;
 mod logical_output;
+mod patch_output;
 mod recovery_output;
 mod search_output;
 mod settings;
@@ -120,6 +121,7 @@ Options:
                       come first. With --brief, print only one line per file
       --json          Emit a schema v1 report (with --identify, --capabilities, --commands,
                       --encodings, or an extension run; schema v3 with --contribution)
+      --apply-patch PATCH FILE [OUTPUT]  Check a patch, then save FILE or write a new file
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --replay-offset OFFSET  Start --macro or --replay-commands at this file offset
@@ -304,6 +306,7 @@ enum Invocation {
     },
     Run(Box<Options>),
     WriteConfig(settings::Options),
+    ApplyPatch(patch_output::Request),
     Recovery {
         action: RecoveryAction,
         source: PathBuf,
@@ -333,6 +336,13 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if args.peek().is_some_and(|argument| argument == "--identify") {
         args.next();
         return identify_output::Request::parse(args).map(Invocation::Identify);
+    }
+    if args
+        .peek()
+        .is_some_and(|argument| argument == "--apply-patch")
+    {
+        args.next();
+        return patch_output::Request::parse(args).map(Invocation::ApplyPatch);
     }
     if args
         .peek()
@@ -444,6 +454,9 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 }
                 Some("--identify") => {
                     return Err("--identify must come first, followed by files".into());
+                }
+                Some("--apply-patch") => {
+                    return Err("--apply-patch must come first, followed by PATCH and FILE".into());
                 }
                 Some("--replay-commands") => {
                     return Err(
@@ -2522,6 +2535,7 @@ fn main() -> ExitCode {
             }
         }),
         Ok(Invocation::Run(options)) => run(*options),
+        Ok(Invocation::ApplyPatch(request)) => patch_output::run(&request),
         Ok(Invocation::Recovery { action, source }) => recovery_output::run(action, &source),
         Err(error) => Err(error),
     };

@@ -63,6 +63,7 @@ pub(super) fn render_staging(
         Progress::Checkpoint(..) | Progress::Save(..) => "Canceling save",
         Progress::Block(..) | Progress::BlockIndex(..) | Progress::Patch(..) => "Canceling export",
         Progress::Import(..) => "Canceling block import",
+        Progress::PatchCheck(..) => "Canceling the check",
     };
     let lines = if canceled {
         vec![
@@ -94,6 +95,10 @@ pub(super) fn render_staging(
                 Line::raw(stage.map_or("Preparing patch", super::patches::stage_name)),
                 Line::raw(format!("{processed}/{total} bytes")),
             ],
+            Progress::PatchCheck(compared, total) => vec![
+                Line::raw("Comparing the file with the patch"),
+                Line::raw(format!("{compared}/{total} bytes")),
+            ],
             Progress::Import(copied, total) => vec![
                 Line::raw("Staging block import"),
                 Line::raw(format!("{copied}/{total} bytes")),
@@ -108,6 +113,7 @@ pub(super) enum FilePreparation {
     Save,
     BlockExport,
     PatchExport,
+    PatchImport,
     ScreenExport,
     StringsExport,
     ImportReview,
@@ -133,6 +139,7 @@ pub(super) fn render_file_preparation(
         Save => ("Checking the save path and metadata", "Canceling save"),
         BlockExport => ("Checking the block export path", "Canceling block export"),
         PatchExport => ("Checking the patch export path", "Canceling patch export"),
+        PatchImport => ("Reading the patch", "Canceling the patch"),
         ScreenExport => ("Checking the screen export path", "Canceling screen export"),
         StringsExport => (
             "Checking the Strings output path",

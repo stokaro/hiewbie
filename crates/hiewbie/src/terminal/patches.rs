@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::patch::{PatchPlan, PatchRange, PatchStage};
+use hiewbie_core::patch::{PatchFile, PatchMatch, PatchPlan, PatchRange, PatchStage};
 use hiewbie_core::{ByteSource, Command, Document, FileOffset, ViewMode};
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -27,6 +27,7 @@ enum PatchCommand {
     Help,
     Export,
     TakeBack,
+    Import,
 }
 
 const PATH_BINDINGS: &[Binding<PatchCommand>] = &[Binding::help_key(PatchCommand::Help)];
@@ -37,6 +38,8 @@ const REVIEW_BINDINGS: &[Binding<PatchCommand>] = &[
     Binding::new(2, "Export", PatchCommand::Export).modified(KeyModifiers::SHIFT),
     Binding::new(3, "Undo", PatchCommand::TakeBack)
         .documented("Take back the marked changes, or the selected one. Space marks it"),
+    Binding::new(4, "Import", PatchCommand::Import)
+        .documented("Put the changes of a patch file into the edit"),
 ];
 
 #[derive(Debug, Eq, PartialEq)]
@@ -45,7 +48,9 @@ pub(super) struct PatchExportRequest {
     pub(super) replace_existing: bool,
 }
 
+/// The path of a patch file to write or to read.
 struct ExportPrompt {
+    import: bool,
     path: TextField,
     confirming: bool,
 }
@@ -129,7 +134,7 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
-    pub(super) fn open_patch_export(&mut self) {
+    pub(super) fn open_patch_prompt(&mut self, import: bool) {
         if !matches!(self.dialog, Some(Dialog::Patches(_))) {
             self.open_patches();
         }
@@ -140,6 +145,7 @@ impl<S: ByteSource> Ui<S> {
             }
             browser.message = None;
             browser.export = Some(ExportPrompt {
+                import,
                 path: TextField::path(),
                 confirming: false,
             });
@@ -185,6 +191,49 @@ impl<S: ByteSource> Ui<S> {
             prompt.path.remember(&mut self.patch_export_history);
         }
         self.report_patch_export("Patch exported; source unchanged");
+    }
+
+    /// Put the changes of a checked patch into the edit and show them in the list.
+    pub(super) fn complete_patch_import(
+        &mut self,
+        checked: Result<(PatchFile, PatchMatch), hiewbie::file::SaveError>,
+    ) {
+        let applied = checked
+            .map_err(|error| super::staging::failure(error, "Canceled. The file did not change."))
+            .and_then(|(patch, matched)| {
+                self.stage_edit(|editor| editor.apply_patch(&patch))?;
+                Ok((patch.ranges(), matched))
+            });
+        let Some(Dialog::Patches(mut browser)) = self.dialog.take() else {
+            return;
+        };
+        match applied {
+            Ok((ranges, matched)) => {
+                if let Some(prompt) = &browser.export {
+                    prompt.path.remember(&mut self.patch_export_history);
+                }
+                self.show_patches(0);
+                let (changes, them) = match ranges {
+                    0 => ("The patch has no changes.".to_owned(), "it"),
+                    1 => ("1 change is in the edit.".to_owned(), "it"),
+                    count => (format!("{count} changes are in the edit."), "them"),
+                };
+                let text = match matched {
+                    PatchMatch::RangesOnly => {
+                        format!("{changes} Other bytes differ from the original.")
+                    }
+                    PatchMatch::Exact if ranges == 0 => changes,
+                    PatchMatch::Exact => format!("{changes} F9 saves {them}."),
+                };
+                if let Some(Dialog::Patches(browser)) = &mut self.dialog {
+                    browser.message = Some(text);
+                }
+            }
+            Err(error) => {
+                browser.message = Some(escaped_text(&error));
+                self.dialog = Some(Dialog::Patches(browser));
+            }
+        }
     }
 
     pub(super) fn patch_export_failed(&mut self, error: hiewbie::file::SaveError) {
@@ -294,6 +343,10 @@ impl<S: ByteSource> Ui<S> {
                     self.dialog = Some(Dialog::Patches(browser));
                     self.dispatch(Command::ExportPatch)
                 }
+                PatchCommand::Import => {
+                    self.dialog = Some(Dialog::Patches(browser));
+                    self.dispatch(Command::ImportPatch)
+                }
                 PatchCommand::TakeBack => {
                     self.take_back_changes(browser);
                     UiAction::Continue
@@ -302,6 +355,11 @@ impl<S: ByteSource> Ui<S> {
         }
         if browser.export.is_some() {
             let action = match browser.export_key(key, self.editor.document()) {
+                Ok(Some(request))
+                    if browser.export.as_ref().is_some_and(|prompt| prompt.import) =>
+                {
+                    UiAction::ImportPatch(request.path)
+                }
                 Ok(Some(request)) => UiAction::ExportPatch(request),
                 Ok(None) => UiAction::Continue,
                 Err(message) => {
@@ -588,7 +646,11 @@ impl PatchBrowser {
             .validate(document)
             .map_err(|error| error.to_string())?;
         if prompt.path.is_empty() {
-            return Err("Enter an output file path".into());
+            return Err(if prompt.import {
+                "Enter the path of a patch file".into()
+            } else {
+                "Enter an output file path".into()
+            });
         }
         Ok(Some(PatchExportRequest {
             path: PathBuf::from(prompt.path.text()),
@@ -719,7 +781,12 @@ impl PatchBrowser {
         if let Some(progress) = &self.progress {
             render_message(frame, area, " Export patch ", progress);
         } else if let Some(prompt) = &self.export {
-            let field = dialog_surface(frame, area, 78, 8, " Export patch ", PANEL);
+            let title = if prompt.import {
+                " Import patch "
+            } else {
+                " Export patch "
+            };
+            let field = dialog_surface(frame, area, 78, 8, title, PANEL);
             if field.height > 0 {
                 frame.render_widget(Paragraph::new("File:").style(PANEL), row(field, 0));
                 if field.width > 6 {
@@ -736,8 +803,12 @@ impl PatchBrowser {
             }
             if field.height > 2 {
                 frame.render_widget(
-                    Paragraph::new("SHA-256 source precondition; the source is not saved")
-                        .style(PANEL),
+                    Paragraph::new(if prompt.import {
+                        "The original bytes are compared first; F9 saves the changes"
+                    } else {
+                        "SHA-256 source precondition; the source is not saved"
+                    })
+                    .style(PANEL),
                     row(field, 2),
                 );
             }
