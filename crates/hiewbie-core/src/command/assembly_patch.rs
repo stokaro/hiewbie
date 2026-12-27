@@ -216,6 +216,18 @@ impl<S: ByteSource> Editor<S> {
         Ok(mode)
     }
 
+    /// Ctrl+End goes to the last byte of the file. No instruction of aligned
+    /// code starts there, so a new one replaces the whole row of that byte.
+    pub(super) fn go_to_last_instruction(&mut self) -> Result<(), Error> {
+        self.require_code_edit()?;
+        self.refresh_analysis();
+        self.check_assembly_site()?;
+        if self.cursor.get() + 1 == self.document.len() && self.row_alignment().is_some() {
+            self.cursor = self.code_row_start(self.cursor)?;
+        }
+        Ok(())
+    }
+
     /// Decode the current file-backed instruction for assembly input without altering the viewport.
     pub fn assembly_site(&mut self) -> Result<(DecodeMode, DecodedInstruction), Error> {
         self.require_code_edit()?;

@@ -2202,8 +2202,8 @@ of architectures with short addresses ([DEC-36](#dec-36)).
 The marks for bytes that are not an instruction are the same for every decoder,
 built-in or from a plugin, in Code, in the browser, in copied text and in
 `--disassemble`. x86 rows for which HIEW shows `#UD`, `#UD(64)` or `#UD(lock)`
-keep its text. `--disassemble` has the same marks for x86, on rows of one byte, but
-does not fill an instruction at the end of the file with zeros. AArch64 shows `#UD`
+keep its text. `--disassemble` has the same marks for x86, on rows of one byte, and one
+row for an instruction that the file cuts ([DEC-33](#dec-33)). AArch64 shows `#UD`
 with the reason when hiewbie knows the reserved field and `#UNK` for every other
 rejected word, as does a plugin that cannot tell a reserved encoding from
 one that it lacks. A reason follows as a comment, as in
@@ -2686,19 +2686,31 @@ checks it at 80×25.
 
 ## DEC-33
 
-**Approved by the owner on 2026-12-27** for [#1530](https://github.com/stokaro/hiewbie/issues/1530). Open code of a
-plugin whose instructions are aligned, such as `msp430`, `riscv` or `sparc`, and press
-Ctrl+End. HIEW 8.63 has no decoders of plugins. In ARM and Thumb code it puts the last
-byte of the file in a row of its own with whole words above it, and hiewbie does the same
-there. In the code of these plugins the last page has the rows of a walk from the start:
-each row starts at a place where an instruction can start, the last row is the last
-instruction with the cursor on its last byte, and the rest of a cut instruction shows
-`#TRUNC` at such a place. Up from a byte between two such places goes to the place before
-it. Decoders with bundles, records or addresses of several bytes keep their own rules.
-[`the_last_page_of_aligned_plugin_code_has_the_rows_of_a_walk_from_the_start`](../crates/hiewbie/src/terminal/extensions_tests.rs)
-checks it at 80×25 and 100×35.
+**Approved by the owner on 2026-12-27** for [#1530](https://github.com/stokaro/hiewbie/issues/1530)
+and [#1639](https://github.com/stokaro/hiewbie/issues/1639). An instruction without all of its
+bytes, at the end of the file, is one row with the bytes that are there and `#TRUNC`. This
+is the same in every decoder: x86, A32, Thumb, A64 and the decoders of plugins.
 
-The owner chose the same form for every architecture, ARM included. [#1639](https://github.com/stokaro/hiewbie/issues/1639) does it.
+| Code at the end of a file | HIEW 8.63 | Hiewbie |
+| --- | --- | --- |
+| x86 `21 90` | `and [eax][0],edx`, as if zeros followed | `2190 #TRUNC` |
+| x86 `83 C0` | `add eax,0` | `83C0 #TRUNC` |
+| A32 with 2 bytes left | The last byte in a row of its own | `0000 #TRUNC`, and the cursor on its last byte |
+| x86 `0F 04`, undefined with any next byte | `#UD` | `#UD` |
+
+HIEW shows an operand that is not in the file, and this can hide a cut file. After
+Ctrl+End the last page has the rows of a walk from the start: each row begins where an
+instruction can begin. x86 instructions can begin at each byte, so there the walk begins
+a page before, as in HIEW. F3 and F2 with the cursor on the last byte replace the whole
+last row in aligned code, and the file grows by the missing bytes. Goto still begins the
+page at the exact byte, also between two instructions, so that code at an odd place can
+be read. Decoders with bundles, records or addresses of several bytes keep their own rules.
+
+The regressions are
+[`every_built_in_decoder_shows_a_cut_instruction_as_one_row`](../crates/hiewbie/src/terminal/cut_row_tests.rs),
+[`the_last_page_of_aligned_plugin_code_has_the_rows_of_a_walk_from_the_start`](../crates/hiewbie/src/terminal/extensions_tests.rs)
+and, for the browser,
+[`browser_shows_a_cut_instruction_as_one_row_and_replaces_it`](../crates/hiewbie-web/src/session.rs).
 
 ## DEC-34
 

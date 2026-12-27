@@ -1409,7 +1409,7 @@
       ],
       "differences": "reference/hiew-8.63.md#x86-decode-viewport",
       "regression": [
-        "crates/hiewbie/src/terminal/tests.rs::code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file",
+        "crates/hiewbie/src/terminal/tests.rs::code_shows_an_x86_instruction_cut_off_by_the_end_of_the_file_as_one_row",
         "crates/hiewbie/src/terminal/tests.rs::code_scrollbar_fills_from_the_top_like_hex",
         "crates/hiewbie/src/terminal/tests.rs::search_dims_the_document_under_its_shadow_and_grays_inactive_captions",
         "crates/hiewbie/src/terminal/tests.rs::caret_returns_to_its_cell_after_help_in_edit_search_and_goto",

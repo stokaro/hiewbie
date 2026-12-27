@@ -125,7 +125,7 @@ fn x86_16_inventory_matches_portable_and_compatibility_boundaries() {
         if bytes.len() > 1 {
             let tail = decode(&bytes[..bytes.len() - 1], profile.mode, address);
             assert_eq!(tail.status, DecodeStatus::Truncated, "{row}");
-            assert_eq!(tail.bytes(), &bytes[..1], "{row}");
+            assert_eq!(tail.bytes(), &bytes[..bytes.len() - 1], "{row}");
         }
 
         let compatible = decode_in_profile(
@@ -696,6 +696,9 @@ fn unknown_and_truncated_x86_keep_raw_bytes_and_progress() {
     let tail = decode(&[0x0f], DecodeMode::X86_64, 0);
     assert_eq!(tail.status, DecodeStatus::Truncated);
     assert_eq!(tail.bytes(), &[0x0f]);
+    let tail = decode(&[0x48, 0xb8, 1, 2, 3], DecodeMode::X86_64, 0);
+    assert_eq!(tail.status, DecodeStatus::Truncated);
+    assert_eq!((tail.length, tail.text.as_str()), (5, "#TRUNC"));
 }
 
 #[test]
@@ -1787,7 +1790,7 @@ fn hiew_system_group_rejection_leaves_displacement_available_to_aligned_referenc
         let truncated = [0x0f, 0xae, 0x68];
         let row = decode_in_profile(&truncated, start, profile, Endian::Little).unwrap();
         assert_eq!(row.status, DecodeStatus::Truncated);
-        assert_eq!(row.bytes(), &truncated[..1]);
+        assert_eq!(row.bytes(), truncated);
     }
 }
 
@@ -1833,7 +1836,7 @@ fn hiew_3dnow_reserved_selectors_keep_operands_and_reference_boundaries() {
 
         let incomplete = decode_in_profile(&bytes[..3], start, profile, Endian::Little).unwrap();
         assert_eq!(incomplete.status, DecodeStatus::Truncated);
-        assert_eq!(incomplete.bytes(), &bytes[..1]);
+        assert_eq!(incomplete.bytes(), &bytes[..3]);
 
         let portable = decode_one(&bytes, start, mode, Endian::Little).unwrap();
         assert_eq!(portable.status, DecodeStatus::InvalidEncoding);
@@ -1915,7 +1918,7 @@ fn x87_rejection_leaves_displacement_bytes_for_aligned_reference_scan() {
     assert_eq!(decoded.bytes(), &bytes[..6]);
     let shortened = decode_in_profile(&bytes[..5], address, profile, Endian::Little).unwrap();
     assert_eq!(shortened.status, DecodeStatus::Truncated);
-    assert_eq!(shortened.bytes(), &bytes[..1]);
+    assert_eq!(shortened.bytes(), &bytes[..5]);
     let (next, found) =
         scan_references(&bytes, bytes.len(), address, profile, target, MAPPED, false);
     assert_eq!(next, bytes.len());

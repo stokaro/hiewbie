@@ -49,7 +49,7 @@ pub fn check_portable_corpus() -> usize {
             if bytes.len() > 1 {
                 let tail = decode(&bytes[..bytes.len() - 1], mode, address);
                 assert_eq!(tail.status, DecodeStatus::Truncated, "{row}");
-                assert_eq!(tail.bytes(), &bytes[..1], "{row}");
+                assert_eq!(tail.bytes(), &bytes[..bytes.len() - 1], "{row}");
                 assert_eq!(tail.direct_branch, None, "{row}");
                 cases += 1;
             }
@@ -412,28 +412,20 @@ pub fn check_hiew_special_register_moves() -> usize {
     }
 
     for mode in [DecodeMode::X86_16, DecodeMode::X86_32, DecodeMode::X86_64] {
-        let bytes = [0x0f, 0x20];
-        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
-            .with_hiew_x86_decode();
-        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
-        let rows = editor.code_rows(1).unwrap();
-        // HIEW 8.63 decodes an instruction cut off by the end of the file as
-        // if zero bytes followed it, and the row keeps the stored bytes.
-        assert_eq!(rows[0].instruction.status, DecodeStatus::Decoded);
-        assert_eq!(rows[0].instruction.bytes(), &bytes);
-        assert!(rows[0].instruction.text.contains("cr0"));
-        cases += 1;
-
-        // A cut-off immediate is padding, so no stored byte becomes its value.
-        let bytes = [0x83, 0xc0];
-        let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
-            .with_hiew_x86_decode();
-        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
-        let rows = editor.code_rows(1).unwrap();
-        assert_eq!(rows[0].instruction.status, DecodeStatus::Decoded);
-        assert_eq!(rows[0].instruction.bytes(), &bytes);
-        assert_eq!(rows[0].instruction.x86_immediate_bytes, 0);
-        cases += 1;
+        // HIEW 8.63 adds zeros behind the end of the file and shows operands that
+        // are not there.
+        for bytes in [[0x0f, 0x20], [0x83, 0xc0]] {
+            let mut editor = Editor::new(Document::new(MemorySource::new(bytes.to_vec())), false)
+                .with_hiew_x86_decode();
+            editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+            let rows = editor.code_rows(2).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
+            assert_eq!(rows[0].instruction.bytes(), &bytes);
+            assert_eq!(rows[0].instruction.text, "#TRUNC");
+            assert_eq!(rows[0].instruction.x86_immediate_bytes, 0);
+            cases += 1;
+        }
 
         for (prefix, branch) in [
             (&[0x0f, 0x20, 0x05][..], 3),
@@ -532,7 +524,7 @@ pub fn check_hiew_predicate_boundaries() -> usize {
     assert_eq!(portable.x86_immediate_bytes, 1);
     let cutoff = decode(&bytes[..4], DecodeMode::X86_64, 0);
     assert_eq!(cutoff.status, DecodeStatus::Truncated);
-    assert_eq!(cutoff.bytes(), &bytes[..1]);
+    assert_eq!(cutoff.bytes(), &bytes[..4]);
     count + 2
 }
 
@@ -621,8 +613,8 @@ pub fn check_hiew_avx_control_boundaries() -> usize {
             .with_hiew_x86_decode();
         editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
         let rows = editor.code_rows(1).unwrap();
-        // Zeros take the place of the missing bytes, and AE /0 is undefined.
-        assert_eq!(rows[0].instruction.status, DecodeStatus::InvalidEncoding);
+        // AE /2 and /3 are VLDMXCSR and VSTMXCSR.
+        assert_eq!(rows[0].instruction.status, DecodeStatus::Truncated);
         assert_eq!(rows[0].instruction.bytes(), &incomplete);
         assert!(rows[0].operand.is_none());
         cases += 1;
@@ -815,7 +807,7 @@ pub fn check_hiew_crc_movbe_boundaries() -> usize {
         );
         let truncated = decode(&bytes[..bytes.len() - 1], mode, address);
         assert_eq!(truncated.status, DecodeStatus::Truncated);
-        assert_eq!(truncated.bytes(), &bytes[..1]);
+        assert_eq!(truncated.bytes(), &bytes[..bytes.len() - 1]);
     }
 
     // The rejected MOVBE leaves EB available as the aligned short JMP.
@@ -925,7 +917,7 @@ pub fn check_hiew_sse_legacy_control_boundaries() -> usize {
         );
         let truncated = decode(&bytes[..bytes.len() - 1], mode, 0x1000);
         assert_eq!(truncated.status, DecodeStatus::Truncated, "{hex}");
-        assert_eq!(truncated.bytes(), &bytes[..1], "{hex}");
+        assert_eq!(truncated.bytes(), &bytes[..bytes.len() - 1], "{hex}");
     }
 
     // The rejected ROUNDPS leaves its would-be ModR/M as the aligned JMP.
@@ -972,7 +964,7 @@ pub fn check_hiew_legacy_simd_map() -> usize {
         assert!(decoded.direct_branch.is_none(), "{row}");
         let short = decode(&bytes[..bytes.len() - 1], mode, 0x1000);
         assert_eq!(short.status, DecodeStatus::Truncated, "{row}");
-        assert_eq!(short.bytes(), &bytes[..1], "{row}");
+        assert_eq!(short.bytes(), &bytes[..bytes.len() - 1], "{row}");
         cases += 2;
     }
 
@@ -1089,7 +1081,7 @@ pub fn check_hiew_extension_boundaries() -> usize {
             assert_eq!(decoded.direct_branch, None, "{mnemonic}");
             let truncated = decode(&bytes[..bytes.len() - 1], mode, 0);
             assert_eq!(truncated.status, DecodeStatus::Truncated, "{mnemonic}");
-            assert_eq!(truncated.bytes(), &bytes[..1], "{mnemonic}");
+            assert_eq!(truncated.bytes(), &bytes[..bytes.len() - 1], "{mnemonic}");
             cases += 2;
         }
     }
@@ -1265,7 +1257,7 @@ fn check_hiew_and_portable(corpus: &str, portable: impl Fn(&str, &str) -> bool) 
         }
         let truncated = decode(&bytes[..bytes.len() - 1], mode, address);
         assert_eq!(truncated.status, DecodeStatus::Truncated, "{record}");
-        assert_eq!(truncated.bytes(), &bytes[..1], "{record}");
+        assert_eq!(truncated.bytes(), &bytes[..bytes.len() - 1], "{record}");
         assert_eq!(truncated.address_operand, None, "{record}");
         cases += 2;
     }
@@ -1420,7 +1412,7 @@ fn check_extension_profile_neighbors() -> usize {
         assert!(row.address_operand.is_none());
         let short = decode(&bytes[..bytes.len() - 1], mode, 0);
         assert_eq!(short.status, DecodeStatus::Truncated);
-        assert_eq!(short.bytes(), &bytes[..1]);
+        assert_eq!(short.bytes(), &bytes[..bytes.len() - 1]);
     }
     cases.len() * 2
 }
@@ -1461,7 +1453,9 @@ pub fn check_legacy_mode_diagnostics() -> usize {
     for bytes in other_cases {
         let row = decode(bytes, DecodeMode::X86_64, 0);
         assert_ne!(row.status, DecodeStatus::InvalidForMode, "{bytes:02X?}");
-        assert_eq!(row.bytes(), &bytes[..1], "{bytes:02X?}");
+        let cut = row.status == DecodeStatus::Truncated;
+        let length = if cut { bytes.len() } else { 1 };
+        assert_eq!(row.bytes(), &bytes[..length], "{bytes:02X?}");
     }
     let valid = decode(&[0x0f, 0xa1], DecodeMode::X86_64, 0);
     assert_eq!(valid.status, DecodeStatus::Decoded);

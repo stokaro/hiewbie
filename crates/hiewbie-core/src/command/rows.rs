@@ -301,15 +301,29 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
-    /// Where the row with `offset` starts, for a page that begins there. A
-    /// byte at which no instruction can start belongs to the row before it.
+    /// Where the row with `offset` starts, for a page that begins there. The last
+    /// byte of the file belongs to the last instruction. In the code of a plugin
+    /// a byte at which no instruction can start belongs to the row before it.
     pub fn code_row_start(&mut self, offset: FileOffset) -> Result<FileOffset, Error> {
         self.refresh_analysis();
-        let aligned = self
-            .plugin_alignment()
-            .is_none_or(|(_, alignment)| self.aligned_start(offset, alignment) == offset);
-        if !aligned
-            && let Some((rows, end)) = self.aligned_rows_to(offset, 1)?
+        let mode = self.decode_context().mode;
+        let last = offset.get() + 1 == self.document.len();
+        let found = if last && mode.is_some_and(DecodeMode::is_x86) {
+            let room = (SCREEN_ROWS * MAX_INSTRUCTION_BYTES) as u64;
+            let start = offset.get().saturating_sub(room);
+            Some(self.rows_before(start, RowEnd::at(offset), 1)?)
+        } else {
+            let contributed = matches!(mode, Some(DecodeMode::Contributed(_)));
+            let inside = self.row_alignment().is_some_and(|(alignment, _)| {
+                last || contributed && self.aligned_start(offset, alignment) != offset
+            });
+            if inside {
+                self.aligned_rows_to(offset, 1)?
+            } else {
+                None
+            }
+        };
+        if let Some((rows, end)) = found
             && end > offset.get()
             && let Some(row) = rows.back()
         {
@@ -318,17 +332,19 @@ impl<S: ByteSource> Editor<S> {
         Ok(self.bundle_start(offset))
     }
 
-    /// The decoder of a plugin whose instructions start at each multiple of
-    /// more than one byte, and that number. `None` with bundles, records or
-    /// addresses of several bytes, which have rules of their own.
-    fn plugin_alignment(&self) -> Option<(ContributedName, u64)> {
+    /// The number of bytes, more than one, at whose multiples the instructions
+    /// of the decoder start, and the length of the longest one. `None` with
+    /// bundles, records or addresses of several bytes, which have rules of
+    /// their own.
+    pub(super) fn row_alignment(&self) -> Option<(u64, u64)> {
         let mode = self.decode_context().mode?;
-        let DecodeMode::Contributed(name) = mode else {
-            return None;
-        };
         let alignment = self.analysis.step_alignment(mode) as u64;
         let own_rules = self.has_fixed_rows() || self.analysis.address_unit() > 1;
-        (alignment > 1 && !own_rules).then_some((name, alignment))
+        let longest = match mode {
+            DecodeMode::Contributed(name) => self.longest_contributed(name, alignment),
+            _ => mode.max_instruction_len() as u64,
+        };
+        (alignment > 1 && !own_rules).then_some((alignment, longest))
     }
 
     /// The last place at or before `offset` where an instruction can start.
@@ -350,7 +366,7 @@ impl<S: ByteSource> Editor<S> {
             .map_or(alignment, |architecture| u64::from(architecture.longest))
     }
 
-    /// The last `count` rows of a plugin with aligned instructions that start
+    /// The last `count` rows of code with aligned instructions that start
     /// before `target`, and the end of the last one. The rows of a few more
     /// instructions before them lead to the ones that a walk from the start of
     /// the code shows.
@@ -359,12 +375,12 @@ impl<S: ByteSource> Editor<S> {
         target: FileOffset,
         count: usize,
     ) -> Result<Option<(VecDeque<FileOffset>, u64)>, Error> {
-        let Some((name, alignment)) = self.plugin_alignment() else {
+        let Some((alignment, longest)) = self.row_alignment() else {
             return Ok(None);
         };
         let row = self.aligned_start(target, alignment).get();
         let screen = count.max(SCREEN_ROWS) as u64;
-        let room = row.min(screen * self.longest_contributed(name, alignment));
+        let room = row.min(screen * longest);
         let start = row - room / alignment * alignment;
         self.rows_before(start, RowEnd::at(target), count).map(Some)
     }

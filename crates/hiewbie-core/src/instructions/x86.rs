@@ -8,7 +8,7 @@ use iced_x86::{
 use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
     MAX_INSTRUCTION_BYTES, TextBuffer, WordBranch, X86CsBranchSlot, X86FarBranch, fallback,
-    fallback_with_reason, instruction,
+    fallback_span, fallback_with_reason, instruction,
 };
 use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
 use crate::{Error, FileOffset};
@@ -144,6 +144,7 @@ pub(super) fn decode(
                 DecodeStatus::InvalidEncoding,
                 None,
             ),
+            Refusal::Cut => fallback_span(bytes, address, DecodeStatus::Truncated),
             Refusal::Other(status) => fallback(bytes, address, mode, status),
         };
     }
@@ -503,6 +504,8 @@ enum Refusal {
     /// The architecture does not define the opcode: the length and the text of
     /// its row.
     Undefined(usize, &'static str),
+    /// The instruction needs more bytes. All that are left are one row.
+    Cut,
     /// The row is one byte with the mark of this status.
     Other(DecodeStatus),
 }
@@ -518,14 +521,40 @@ fn refusal(
         // NoMoreBytes at EOF even when the legacy encoding is complete.
         return Refusal::Other(DecodeStatus::InvalidForMode);
     }
-    if error == DecoderError::NoMoreBytes {
-        return Refusal::Other(DecodeStatus::Truncated);
+    if error == DecoderError::NoMoreBytes && !undefined_with_any_operand(bytes, profile.mode) {
+        return Refusal::Cut;
     }
     // The portable listing has the marks of the HIEW rows, each at one byte.
     match hiew::rejected_opcode(bytes, profile.mode) {
         Some((length, text)) => Refusal::Undefined(if profile.hiew_x86 { length } else { 1 }, text),
         None => Refusal::Other(DecodeStatus::Unknown),
     }
+}
+
+/// Whether an opcode without its operand has no meaning with any ModR/M byte.
+fn undefined_with_any_operand(bytes: &[u8], mode: DecodeMode) -> bool {
+    let Some(start) = opcode_start(bytes, mode) else {
+        return false;
+    };
+    // The second byte of a 3DNow! instruction is not the end of its opcode.
+    let whole = matches!(
+        bytes[start..],
+        [0x0f, 0x38 | 0x3a, _] | [0x0f, 0x00..=0x0e | 0x10..=0x37 | 0x39 | 0x3b..=0xff]
+    );
+    whole
+        && (0..=0xff).all(|operand| {
+            let mut padded = [0; MAX_INSTRUCTION_BYTES];
+            let Some((stored, rest)) = padded.split_at_mut_checked(bytes.len()) else {
+                return false;
+            };
+            stored.copy_from_slice(bytes);
+            let Some(next) = rest.first_mut() else {
+                return false;
+            };
+            *next = operand;
+            let mut decoder = Decoder::new(mode.bitness(), &padded, DecoderOptions::NONE);
+            decoder.decode().is_invalid()
+        })
 }
 
 fn recognized_legacy_only(bytes: &[u8], address: VirtualAddress) -> bool {
@@ -992,6 +1021,7 @@ fn scan_reference_candidates<E>(
             } else {
                 match refusal(row, VirtualAddress::new(ip), profile, error) {
                     Refusal::Undefined(length, _) => length,
+                    Refusal::Cut => row.len(),
                     Refusal::Other(_) => 1,
                 }
             };

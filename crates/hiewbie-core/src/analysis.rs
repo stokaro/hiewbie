@@ -2796,18 +2796,7 @@ impl Analysis {
             } else if let Some(instruction) =
                 decode_in_profile(&buffer[..count], place, profile, context.endian)
             {
-                let at_end = offset.get().checked_add(count as u64) == Some(document.len());
-                if at_end && profile.hiew_x86 && instruction.status == DecodeStatus::Truncated {
-                    zero_padded_x86(
-                        instruction,
-                        &buffer[..read_len],
-                        count,
-                        decode_address,
-                        profile,
-                    )
-                } else {
-                    instruction
-                }
+                instruction
             } else {
                 break;
             };
@@ -3344,36 +3333,6 @@ fn ne_far_destination(
         address,
         mode: DecodeMode::X86_16,
     })
-}
-
-/// HIEW 8.63 decodes an x86 instruction cut off by the end of the file as if
-/// zero bytes followed it, also when that makes it an undefined one. The row
-/// keeps only the stored bytes.
-fn zero_padded_x86(
-    instruction: DecodedInstruction,
-    window: &[u8],
-    stored: usize,
-    address: VirtualAddress,
-    profile: InstructionProfile,
-) -> DecodedInstruction {
-    if !profile.mode.is_x86() || stored >= window.len() {
-        return instruction;
-    }
-    match decode_in_profile(window, address, profile, Endian::Little) {
-        Some(mut padded) if padded.status == DecodeStatus::Decoded && padded.length > stored => {
-            padded.length = stored;
-            // The immediate ends the encoding, so it is at least partly
-            // padding. Its width must not select stored bytes as its value.
-            padded.x86_immediate_bytes = 0;
-            padded.x86_address_immediate = None;
-            padded
-        }
-        Some(mut padded) if padded.status == DecodeStatus::InvalidEncoding => {
-            padded.length = padded.length.min(stored);
-            padded
-        }
-        _ => instruction,
-    }
 }
 
 fn dos_branch_target(address: DosAddress) -> BranchTarget {

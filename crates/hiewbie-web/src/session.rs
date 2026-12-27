@@ -2792,6 +2792,7 @@ impl<S: ByteSource> Session<S> {
                 return Ok(());
             }
             Request::AssemblySeed { ticket } => {
+                self.editor.dispatch(Command::OpenAssembly)?;
                 let (_, instruction) = self.editor.assembly_site()?;
                 self.assembly_seed = Some(AssemblySeed {
                     ticket,
@@ -7972,7 +7973,7 @@ mod tests {
         let architecture = r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"msp430.msp430"}}"#;
         for (length, first) in [
             (10, ".0000C004: B24034120002 "),
-            (9, ".0000C008: 00 #TRUNC"),
+            (9, ".0000C004: B240341200 #TRUNC"),
         ] {
             let mut session = Session::new(MemorySource::new(image[..length].to_vec()));
             session.register_extension(MSP430);
@@ -7990,6 +7991,59 @@ mod tests {
             assert_eq!(frame.cursor, format!("{:016X}", length - 1));
             let rows = decode_rows(&frame);
             assert!(rows[0].contains(first), "{rows:#?}");
+        }
+    }
+
+    #[test]
+    fn browser_shows_a_cut_instruction_as_one_row_and_replaces_it() {
+        for (mode, image, first, source, start) in [
+            (
+                "arm",
+                &[0, 0, 0xa0, 0xe1, 0, 0][..],
+                "0000 #TRUNC",
+                "bx lr",
+                4,
+            ),
+            ("thumb", &[0, 0xbf, 0, 0xf0, 0], "00F000 #TRUNC", "bx lr", 2),
+            (
+                "aarch64",
+                &[0x1f, 0x20, 3, 0xd5, 0x1f],
+                "1F #TRUNC",
+                "ret",
+                4,
+            ),
+            ("x86-32", &[0x90, 0xe8, 1, 0], "E80100 #TRUNC", "", 1),
+        ] {
+            let mut session = Session::new(MemorySource::new(image.to_vec()));
+            let architecture = serde_json::json!({
+                "action": "named",
+                "id": "analysis.set-architecture",
+                "arguments": {"mode": mode},
+            });
+            for command in [
+                r#"{"action":"mode","mode":"decode"}"#,
+                &architecture.to_string(),
+                r#"{"action":"boundary","end":true}"#,
+            ] {
+                request(&mut session, command);
+                let frame = session.frame();
+                assert!(!frame.request_failed, "{command}: {}", frame.status);
+            }
+            let rows = decode_rows(&session.frame());
+            assert!(rows[0].contains(first), "{rows:#?}");
+            if source.is_empty() {
+                continue;
+            }
+            request(&mut session, r#"{"action":"begin"}"#);
+            request(&mut session, r#"{"action":"assembly_seed","ticket":1}"#);
+            assert_eq!(session.frame().assembly_seed.unwrap().source, "");
+            assert_eq!(session.editor.cursor(), FileOffset::new(start));
+            let input = serde_json::json!({"action": "assembly", "input": source});
+            request(&mut session, &input.to_string());
+            let frame = session.frame();
+            assert!(!frame.request_failed, "{mode}: {}", frame.status);
+            let rows = decode_rows(&frame).concat();
+            assert!(rows.contains(source), "{mode}: {rows}");
         }
     }
 
@@ -13702,11 +13756,7 @@ mod tests {
             rows[0].ends_with("fcom st(1) ; Intel reserved alias"),
             "{rows:#?}"
         );
-        // HIEW 8.63 decodes the final byte as if zero bytes followed it.
-        assert!(
-            rows[2].ends_with(" 00000004: DF fild w,[bx][si]"),
-            "{rows:#?}"
-        );
+        assert!(rows[2].ends_with(" 00000004: DF #TRUNC"), "{rows:#?}");
         assert!(frame.branches.is_empty());
         request(
             &mut session,

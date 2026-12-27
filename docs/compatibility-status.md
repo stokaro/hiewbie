@@ -702,12 +702,11 @@ The [Screen differences] capture compared HIEW 8.63 with the Windows x64 build o
 candidate `edad774c` on generated raw and PE inputs at 80×25 and 100×35, with fixture
 bytes and times unchanged.
 It matched the two-field Search border, padding, shadow, caret and caption colors, the
-Decode rows and percent scrollbar under Search, zero-padded x86 rows at EOF, the PE32
+Decode rows and percent scrollbar under Search, the PE32
 and PE32+ summaries, Import and Export caption state and ObjTbl spacing.
 Cell regressions are
 `search_dims_the_document_under_its_shadow_and_grays_inactive_captions`,
 `code_scrollbar_fills_from_the_top_like_hex`,
-`code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file`,
 `pe_summary_matches_hiew_rows_and_aligned_overlay_start`, and
 `pe_summary_grays_import_and_export_without_their_directories`.
 The [F7 and F9 follow-up](reference/hiew-8.63.md#pe-summary-keys) covers

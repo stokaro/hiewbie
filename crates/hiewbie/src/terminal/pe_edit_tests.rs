@@ -915,8 +915,8 @@ fn arm_and_thumb_goto_put_the_target_on_hiews_row() {
     assert_eq!(rows[0], ".00401082:");
     assert_eq!(rows[3], ".0040108C:");
 
-    // Byte search and Ctrl+End use the same rows; Ctrl+End puts the final
-    // byte on the last row with whole words above it, as HIEW does.
+    // Byte search uses the same rows. Ctrl+End shows the last instruction. HIEW
+    // 8.63 puts the last byte in a row of its own, with whole words above it.
     let mut view = ui(&image);
     key(&mut view, KeyCode::Enter);
     screen_cells(&mut view, 80, 25);
@@ -933,8 +933,8 @@ fn arm_and_thumb_goto_put_the_target_on_hiews_row() {
     control(&mut view, KeyCode::End);
     let rows = row_addresses(&mut view, 80, 25);
     assert_eq!(
-        (rows[0].as_str(), rows[22].as_str()),
-        (".004031A7:", ".004031FF:")
+        (rows[0].as_str(), rows[21].as_str()),
+        (".004031A8:", ".004031FC:")
     );
     assert_unchanged(&mut view, &image);
 }

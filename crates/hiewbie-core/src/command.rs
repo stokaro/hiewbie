@@ -4338,12 +4338,14 @@ impl<S: ByteSource> Editor<S> {
                 self.write_header_field(target, value)?;
             }
             Command::OpenAssembly => {
+                self.go_to_last_instruction()?;
                 self.assembly_site()?;
                 return Ok(Effect::OpenAssembly);
             }
             Command::ReplayAssembly(patch) => self.replay_assembly_patch(patch)?,
             Command::NopInstruction => {
                 self.check_nop_block()?;
+                self.go_to_last_instruction()?;
                 let patch = self.preview_nop_patch()?;
                 let cursor = self.cursor;
                 self.apply_assembly_patch(&patch)?;

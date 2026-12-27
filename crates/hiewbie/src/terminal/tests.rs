@@ -41,6 +41,8 @@ mod code_columns;
 mod code_names;
 #[path = "coff_object_tests.rs"]
 mod coff_object_tests;
+#[path = "cut_row_tests.rs"]
+mod cut_row;
 #[path = "decode_navigation_tests.rs"]
 mod decode_navigation;
 #[path = "../../../../tests/fixtures/descriptor_images.rs"]
@@ -8314,7 +8316,7 @@ fn decode_end_places_the_exact_byte_in_the_last_page() {
         (&nops[..180], 80, 25, 0, 0xA5),
         (mixed.as_slice(), 80, 25, 0x6E1, 0x705),
         (interrupt.as_slice(), 80, 25, 0x6DC, 0x706),
-        // From 6DDh, the final `21 90` decodes as one zero-padded `and`.
+        // From 6DDh, the final `21 90` is one cut instruction.
         (padded.as_slice(), 80, 25, 0x6DD, 0x707),
     ] {
         let mut ui = ui(source);
@@ -11463,74 +11465,32 @@ fn code_scrollbar_fills_from_the_top_like_hex() {
 }
 
 #[test]
-fn code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file() {
-    // Rows observed in HIEW 8.63 at 80x25 after 64 NOPs and each tail.
-    for (tail, x86_16, x86_32) in [
+fn code_shows_an_x86_instruction_cut_off_by_the_end_of_the_file_as_one_row() {
+    // HIEW 8.63 adds zeros and shows `and [bx][si][0],dx` for the first tail.
+    for (tail, expected) in [
+        (&[0x21, 0x90][..], "2190                           #TRUNC"),
+        (&[0x21, 0x90, 0x90], "219090                         #TRUNC"),
+        (&[0xcd], "CD                             #TRUNC"),
         (
-            &[0x21, 0x90][..],
-            "2190                           and          [bx][si][0],dx",
-            "2190                           and          [eax][0],edx",
+            &[0xe8, 0x01, 0x00][..2],
+            "E801                           #TRUNC",
         ),
-        (
-            &[0x21, 0x90, 0x90],
-            "219090                         and          [bx][si][00090],dx",
-            "219090                         and          [eax][000000090],edx",
-        ),
-        (
-            &[0xcd],
-            "CD                             int          0",
-            "CD                             int          0",
-        ),
-        (
-            &[0xe8, 0x01, 0x00],
-            "E80100                         call         000000044 --X",
-            "E80100                         call         000000046 --X",
-        ),
-        (
-            &[0x0f],
-            "0F                             sldt         [bx][si]",
-            "0F                             sldt         [eax]",
-        ),
-        (
-            &[0x66],
-            "66                             add          [bx][si],al",
-            "66                             add          [eax],al",
-        ),
-        (
-            &[0x83, 0xc0],
-            "83C0                           add          ax,0",
-            "83C0                           add          eax,0",
-        ),
-        // Undefined opcodes (#1454). The rows of HIEW are from x86-16.
-        (
-            &[0x0f, 0x04],
-            "0F04                           #UD",
-            "0F04                           #UD",
-        ),
-        (
-            &[0x0f, 0x38, 0xff],
-            "0F38FF                         #UD",
-            "0F38FF                         #UD",
-        ),
-        (
-            &[0x0f, 0xba],
-            "0FBA                           #UD",
-            "0FBA                           #UD",
-        ),
+        (&[0x0f], "0F                             #TRUNC"),
+        (&[0x66], "66                             #TRUNC"),
+        (&[0x83, 0xc0], "83C0                           #TRUNC"),
+        (&[0x0f, 0xba], "0FBA                           #TRUNC"),
+        (&[0x8e], "8E                             #TRUNC"),
+        // Undefined opcodes with any next byte (#1454), as in HIEW.
+        (&[0x0f, 0x04], "0F04                           #UD"),
+        (&[0x0f, 0x38, 0xff], "0F38FF                         #UD"),
         (
             &[0xf0, 0x0f, 0x04],
             "F00F04                         #UD(lock)",
-            "F00F04                         #UD(lock)",
-        ),
-        (
-            &[0x8e],
-            "8E                             mov          es,[bx][si]",
-            "8E                             mov          es,[eax]",
         ),
     ] {
         let mut original = vec![0x90; 64];
         original.extend_from_slice(tail);
-        for (mode, expected) in [(DecodeMode::X86_16, x86_16), (DecodeMode::X86_32, x86_32)] {
+        for mode in [DecodeMode::X86_16, DecodeMode::X86_32] {
             let mut ui = ui(&original);
             ui.editor
                 .dispatch(Command::SetDecodeMode(Some(mode)))

@@ -2018,11 +2018,11 @@ document glyphs under the two-field Search shadow in 03h. Its Decode
 scrollbar is the Hex percent bar: on 1,800 NOPs it filled 2 cells at offset
 zero at 80×25 and 7 at 100×35, 9 and 16 after the search moved the first
 row to `217h` and `1CCh`, and the whole track at the end. Hiewbie had
-shown a truncated `db` row followed by separate rows, cleared the shadow,
-and drawn a moving thumb. It now matches these cells; see
-`code_pads_an_x86_instruction_cut_off_by_the_end_of_the_file`,
-`code_scrollbar_fills_from_the_top_like_hex`, and
-`search_dims_the_document_under_its_shadow_and_grays_inactive_captions`.
+cleared the shadow and drawn a moving thumb. It now matches these cells; see
+`code_scrollbar_fills_from_the_top_like_hex` and
+`search_dims_the_document_under_its_shadow_and_grays_inactive_captions`. The cut
+instruction is one row with `#TRUNC` instead
+([DEC-33](../ux-deviations.md#dec-33)).
 
 A paired Windows replay switched from Hex into Decode at eight positions on
 two generated files. If the selected byte fit in Decode's first page from
