@@ -4924,10 +4924,7 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::FileInformation(information) => {
                 self.shortcut_pointer.reset();
-                self.dialog = match information.key(key) {
-                    Ok(information) => Some(Dialog::FileInformation(Box::new(information))),
-                    Err(origin) => origin.and_then(key_hints::LicenseReturn::restore),
-                };
+                self.dialog = information.key(key);
                 UiAction::Continue
             }
             Dialog::CodeRow(row) => {

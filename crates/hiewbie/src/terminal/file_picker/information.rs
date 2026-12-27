@@ -49,10 +49,15 @@ impl FileInformation {
     }
 
     /// Movement keys scroll a long window. Another key returns to the dialog before it.
-    pub(in crate::terminal) fn key(self, key: KeyEvent) -> Result<Self, Option<LicenseReturn>> {
-        match self.window.key(key) {
-            Some(window) => Ok(Self { window, ..self }),
-            None => Err(self.origin),
+    pub(in crate::terminal) fn key(
+        mut self: Box<Self>,
+        key: KeyEvent,
+    ) -> Option<crate::terminal::Dialog> {
+        if let Some(window) = self.window.key(key) {
+            self.window = window;
+            Some(crate::terminal::Dialog::FileInformation(self))
+        } else {
+            self.origin.and_then(LicenseReturn::restore)
         }
     }
 
