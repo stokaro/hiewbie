@@ -79,3 +79,8 @@ jobs:
         run: npm run check:links
       - name: Check the site in Chrome
         run: npm run check:browser
+      - name: Check links in a versioned documentation build
+        env:
+          ASTRO_TELEMETRY_DISABLED: '1'
+          DOCS_VERSION: v0.2.0
+        run: npm run build && npm run check:links

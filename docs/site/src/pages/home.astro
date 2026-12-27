@@ -5,6 +5,8 @@ import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import HomeScreen from '../components/HomeScreen.astro';
 import Query from '../components/Query.astro';
 
+const base = import.meta.env.BASE_URL;
+const version = base.replaceAll('/', '');
 const groups = [
   {
     title: 'Get started',
@@ -59,9 +61,14 @@ const groups = [
       <section class="versions" aria-labelledby="versions">
         <h2 id="versions">Choose a version</h2>
         <ul data-versions>
-          <li><a href="/edge/"><b>edge</b><span>The main branch, as in the browser editor</span></a></li>
+          <li>
+            <a href={base}>
+              <b>{version}</b>
+              <span>{version === 'edge' ? 'The main branch, as in the browser editor' : 'Release documentation'}</span>
+            </a>
+          </li>
         </ul>
-        <p>The links on this page open edge.</p>
+        <p>The links on this page open {version}.</p>
       </section>
       <form action="/reference/keys/" role="search" aria-label="Find a key">
         <div><Query id="ask" label="What does this key do?" placeholder="F2, PutBlk or export block" /></div>

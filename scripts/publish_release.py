@@ -130,7 +130,9 @@ def draft_assets(release: dict, candidate: Candidate, notes: str) -> set[str]:
 def publish(candidate: Candidate) -> None:
     """Resume only an identical draft. Never replace or delete an uploaded file."""
     tag = candidate.tag
-    notes = (
+    highlights = ROOT / "docs" / "releases" / f"{tag[1:]}.md"
+    summary = highlights.read_text(encoding="utf-8").strip() if highlights.is_file() else ""
+    notes = (summary + "\n\n" if summary else "") + (
         f"Built from [{candidate.commit[:8]}](https://github.com/{REPO}/commit/{candidate.commit}). "
         "Check each archive against SHA256SUMS. Keep the native editor and helper together."
         f"\n\n<!-- hiewbie verification: {candidate.report_hash} -->"
