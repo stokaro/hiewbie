@@ -88,9 +88,11 @@ pub(crate) fn functions<S: ByteSource>(
         return parse(&bytes, image);
     }
     let mut candidates = bytes
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .enumerate()
-        .filter(|(_, magic)| matches!(u32_at(magic, 0, image.endian), GO118_MAGIC | GO120_MAGIC))
+        .filter(|(_, magic)| matches!(u32_at(*magic, 0, image.endian), GO118_MAGIC | GO120_MAGIC))
         .filter(|(index, _)| {
             bytes
                 .get(index * 4 + 4..index * 4 + 8)
