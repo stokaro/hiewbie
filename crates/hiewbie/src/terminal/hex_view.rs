@@ -10,7 +10,7 @@ use hiewbie_core::{
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 
@@ -20,6 +20,8 @@ use super::{Dialog, EntryColumn, FileAccess, Ui, UiAction, render};
 use crate::settings::{HexLineWidth, Layout, PositionBar};
 
 pub(super) const BYTE_BODY: Style = Style::new().fg(Color::LightCyan).bg(Color::Blue);
+pub(super) const CURRENT_OFFSET: Style = BYTE_BODY.fg(Color::White).add_modifier(Modifier::BOLD);
+const TITLE_OFFSET: Style = render::PANEL.fg(Color::Blue).add_modifier(Modifier::BOLD);
 const SELECTED: Style = Style::new().fg(Color::Blue).bg(Color::Gray);
 const CHANGED: Style = BYTE_BODY.fg(Color::LightYellow);
 const SCROLLBAR: Style = Style::new().fg(Color::Green).bg(Color::Black);
@@ -581,7 +583,7 @@ impl<S: ByteSource> Ui<S> {
             }
             _ => format!("     {mode:>3}{address:>18}"),
         };
-        self.render_byte_title(frame, area, &address, &detail, mode);
+        self.render_byte_title(frame, area, &address, &detail, mode, scan.is_none());
     }
 
     pub(super) fn render_text_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
@@ -605,7 +607,7 @@ impl<S: ByteSource> Ui<S> {
                     format!("{position:>26}")
                 }
             };
-            self.render_byte_title(frame, area, &address, &detail, format);
+            self.render_byte_title(frame, area, &address, &detail, format, scan.is_none());
             return;
         }
         let label = self.title_address(offset);
@@ -613,7 +615,7 @@ impl<S: ByteSource> Ui<S> {
         let address_width = address.len().max(13);
         let column_width = 26 - address_width;
         let detail = format!("{column:>column_width$}{address:>address_width$}");
-        self.render_byte_title(frame, area, address, &detail, &column);
+        self.render_byte_title(frame, area, address, &detail, &column, scan.is_none());
     }
 
     pub(super) fn render_code_title(&self, frame: &mut Frame<'_>, area: Rect, scan: Option<u64>) {
@@ -684,7 +686,7 @@ impl<S: ByteSource> Ui<S> {
             }
             _ => format!("{context:>context_width$}{address:>address_width$}"),
         };
-        self.render_byte_title(frame, area, &address, &detail, context);
+        self.render_byte_title(frame, area, &address, &detail, context, scan.is_none());
     }
 
     fn render_byte_title(
@@ -694,7 +696,12 @@ impl<S: ByteSource> Ui<S> {
         address: &str,
         detail: &str,
         context: &str,
+        at_cursor: bool,
     ) {
+        let highlight = self.profile_layout.wide
+            && area.width > 100
+            && matches!(self.editor.mode(), ViewMode::Hex | ViewMode::Code)
+            && at_cursor;
         let inserting_in_view = self.editor.is_inserting() && !self.editor.is_editing();
         // HIEW 8.63 shows F2 Direct and F4 Area in the title while Search is open.
         let (search_direction, search_block) = match &self.dialog {
@@ -777,7 +784,8 @@ impl<S: ByteSource> Ui<S> {
                 Some(source) => format!(" {source}{title}"),
                 None => title,
             };
-            frame.render_widget(Paragraph::new(title).style(render::PANEL), area);
+            let line = position_title(&title, address, highlight);
+            frame.render_widget(Paragraph::new(line).style(render::PANEL), area);
         } else {
             let start = area.right() - TITLE_STATUS_WIDTH;
             let version = concat!("hiewbie ", env!("CARGO_PKG_VERSION"));
@@ -813,14 +821,14 @@ impl<S: ByteSource> Ui<S> {
             let status = format!("{direction}{scope}{access} {state}{detail}│{caption:<18}");
             frame.render_widget(Paragraph::new("").style(render::PANEL), area);
             frame.render_widget(
-                Paragraph::new(status).style(render::PANEL),
+                Paragraph::new(position_title(&status, address, highlight)).style(render::PANEL),
                 Rect::new(start, area.y, TITLE_STATUS_WIDTH, 1),
             );
             let mut label_width = start - area.x - 5;
             if label_width >= 40
                 && let Some((_, section)) = self.editor.code_section(self.editor.cursor())
             {
-                let label = format!("[{},{}]", section.segment, section.name);
+                let label = format!("[{} > {}]", section.segment, section.name);
                 let label = shorten_name(&label, usize::from(label_width / 2));
                 let width = Line::raw(label.as_ref()).width() as u16;
                 label_width -= width + 1;
@@ -961,13 +969,19 @@ impl<S: ByteSource> Ui<S> {
             let glyphs = glyphs
                 .as_ref()
                 .map(|glyphs| &glyphs[first + index..first + index + bytes.len()]);
-            rows.push(self.hex_line(offset, bytes, &layout, glyphs));
+            rows.push(self.hex_line(offset, bytes, &layout, glyphs, body.width > 100));
         }
         if at_eof
             && (count + gap).is_multiple_of(layout.bytes_per_row)
             && rows.len() < self.visible_rows
         {
-            rows.push(self.hex_line(self.top + (count + gap) as u64, &[], &layout, None));
+            rows.push(self.hex_line(
+                self.top + (count + gap) as u64,
+                &[],
+                &layout,
+                None,
+                body.width > 100,
+            ));
         }
         frame.render_widget(Paragraph::new(rows).style(BYTE_BODY), body);
         // The Hex bar scales the last offset of one extra display row.
@@ -994,6 +1008,7 @@ impl<S: ByteSource> Ui<S> {
         bytes: &[u8],
         layout: &HexLayout,
         glyphs: Option<&[char]>,
+        wide: bool,
     ) -> Line<'static> {
         let editing = self.editor.is_editing();
         let (address, mapped) = self.hex_presentation_address(FileOffset::new(offset));
@@ -1002,7 +1017,15 @@ impl<S: ByteSource> Ui<S> {
             if mapped { '.' } else { ' ' },
             layout.address_width == 17,
         );
-        let mut spans = vec![Span::raw(format!(" {address}:  "))];
+        let cursor = self.editor.cursor().get();
+        let selected =
+            (offset..offset.saturating_add(layout.bytes_per_row as u64)).contains(&cursor);
+        let address_style = if self.profile_layout.wide && wide && selected {
+            CURRENT_OFFSET
+        } else {
+            BYTE_BODY
+        };
+        let mut spans = vec![Span::styled(format!(" {address}:  "), address_style)];
         let mut characters = Vec::with_capacity(bytes.len());
         let block = self.editor.block_selection().map(|block| block.range);
         let search_match = self.view_search_match();
@@ -1329,6 +1352,19 @@ impl<S: ByteSource> Ui<S> {
 
 /// The narrowest title row with separate file name and status fields.
 const MIN_FULL_TITLE_WIDTH: u16 = 63;
+
+fn position_title<'a>(text: &'a str, address: &str, highlight: bool) -> Line<'a> {
+    let address = address.trim_start();
+    if highlight && let Some(start) = text.rfind(address) {
+        let end = start + address.len();
+        return Line::from(vec![
+            Span::raw(&text[..start]),
+            Span::styled(&text[start..end], TITLE_OFFSET),
+            Span::raw(&text[end..]),
+        ]);
+    }
+    Line::raw(text)
+}
 
 /// The status fields at the right end of a full title row.
 const TITLE_STATUS_WIDTH: u16 = 58;

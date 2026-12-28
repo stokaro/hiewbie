@@ -2267,8 +2267,10 @@ field and its value. Mach-O name fields show the text and all stored bytes.
 The Inspector explains known CPU types, flags, permissions, versions, sizes,
 counts, addresses, and alignments. A numbered key on a checked address or
 offset opens its bytes in Hex. Backspace returns to the selected header field.
-The wide Decode title names the current Mach-O section, and the listing
-labels the first instruction or data row at its start.
+The wide Decode title shows the current Mach-O segment and section as
+`[__TEXT > __text]`. The listing labels the first instruction or data row
+at the section's start. Wide Hex and Decode emphasize the current address
+in the title and the selected row.
 Use F8 to open the full executable header. See
 [DEC-44](ux-deviations.md#dec-44).
 

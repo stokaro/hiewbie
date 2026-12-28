@@ -558,6 +558,31 @@ mod tests {
     }
 
     #[test]
+    fn structured_pe_header_does_not_group_instruction_padding() {
+        for pad in [0x90, 0xcc] {
+            let mut image = isa::pe(0x14c, false, &[0x90, 0xc3]);
+            image[2] = pad;
+            image[4] = 1;
+            image[8] = 4;
+            image[0x18] = 0x40;
+            let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+            editor.set_decode_headers(true);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let rows = editor.code_viewport(FileOffset::new(0), 4).unwrap();
+            assert_eq!(rows[1].offset.get(), 2);
+            assert_eq!(rows[1].instruction.text, "DOS.e_cblp");
+            assert_eq!(rows[1].instruction.bytes(), &[pad, 0]);
+            assert_eq!(rows[2].offset.get(), 4);
+
+            editor.dispatch(Command::Goto(FileOffset::new(3))).unwrap();
+            editor.dispatch(Command::MoveCode(1)).unwrap();
+            assert_eq!(editor.cursor().get(), 4);
+            editor.dispatch(Command::MoveCode(-1)).unwrap();
+            assert_eq!(editor.cursor().get(), 2);
+        }
+    }
+
+    #[test]
     fn structured_decode_keeps_each_header_field_in_one_row() {
         let image = macho_names::program();
         let field = FileOffset::new(0x68);

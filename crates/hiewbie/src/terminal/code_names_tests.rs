@@ -702,7 +702,8 @@ fn wide_decode_names_the_current_macho_section_in_the_title_and_listing() {
     let mut app = decode(&macho_names::program(), macho_names::START as u64);
     let frame = screen(&mut app, 220, 25);
     let mut lines = frame.lines();
-    assert!(lines.next().unwrap().contains("[__TEXT,__text]"), "{frame}");
+    let title = lines.next().unwrap();
+    assert!(title.contains("[__TEXT > __text]"), "{frame}");
     let label = lines.next().unwrap();
     assert!(
         label.contains("__TEXT,__text") && label.contains("00000470:"),
@@ -713,6 +714,16 @@ fn wide_decode_names_the_current_macho_section_in_the_title_and_listing() {
         instruction.contains("00000470:") && instruction.contains("call"),
         "{instruction}"
     );
+    let cells = screen_cells(&mut app, 220, 25);
+    for (row, line) in [(0, title), (2, instruction)] {
+        let start = line.find("00000470").unwrap();
+        let column = line[..start].chars().count() as u16;
+        assert!(
+            cells[(column, row)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD)
+        );
+    }
 }
 
 #[test]

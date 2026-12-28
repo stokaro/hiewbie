@@ -556,6 +556,13 @@ impl<S: ByteSource> Ui<S> {
             let row_index = lines.len();
             let (window, covers_bytes) = (start.bytes, start.covers_bytes);
             let mut spans = colored(start.parts, self.code_colors);
+            if self.profile_layout.wide
+                && body.width > 100
+                && row.contains(cursor)
+                && let [address] = spans.as_mut_slice()
+            {
+                address.style = super::hex_view::CURRENT_OFFSET;
+            }
             if window.cut_start {
                 spans.push(Span::raw(" …"));
             }

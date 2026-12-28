@@ -6116,7 +6116,7 @@ impl<S: ByteSource> Session<S> {
                 .editor
                 .code_section(self.editor.cursor())
                 .map(|(_, section)| {
-                    let name = format!("{},{}", section.segment, section.name);
+                    let name = format!("{} > {}", section.segment, section.name);
                     hiewbie_core::listing::shorten_name(&name, 34).into_owned()
                 }),
             file_information: std::mem::take(&mut self.file_information),
@@ -7060,7 +7060,7 @@ mod tests {
             .dispatch(Command::Goto(FileOffset::new(0x470)))
             .unwrap();
         let frame = session.frame();
-        assert_eq!(frame.code_section.as_deref(), Some("__TEXT,__text"));
+        assert_eq!(frame.code_section.as_deref(), Some("__TEXT > __text"));
         let rows = decode_rows(&frame);
         assert!(rows[0].contains("__TEXT,__text:"), "{rows:#?}");
     }

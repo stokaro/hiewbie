@@ -1056,7 +1056,14 @@ function renderPosition() {
         : searchOptions();
     const prefix = `${backward ? "↑" : "↓"}${block ? "B" : "F"}${editing ? "WO" : "RO"}`;
     const section = frame.code_section ? `[${frame.code_section}] ` : "";
-    position.textContent = `${section}${prefix} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
+    const offset = document.createElement("span");
+    offset.className = "current-offset";
+    offset.textContent = cursor;
+    position.replaceChildren(
+        `${section}${prefix} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} `,
+        offset,
+        "│hiewbie",
+    );
 }
 
 function renderFrame(next, name, id, requestId) {

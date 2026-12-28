@@ -6785,8 +6785,8 @@ impl<S: ByteSource> Editor<S> {
                 let Some(row) = rows.first() else {
                     break;
                 };
-                let next = self
-                    .cursor
+                let next = row
+                    .offset
                     .get()
                     .checked_add(row.instruction.length as u64)
                     .ok_or_else(|| analysis_error("code navigation overflow"))?;
@@ -6794,7 +6794,7 @@ impl<S: ByteSource> Editor<S> {
                     break;
                 }
                 let next = FileOffset::new(next);
-                self.analysis.remember_step(self.cursor, next);
+                self.analysis.remember_step(row.offset, next);
                 self.cursor = next;
             } else if self
                 .analysis

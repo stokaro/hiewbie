@@ -3137,8 +3137,8 @@ field on one row. The Inspector shows the field at the cursor and its parsed
 value, with readable text and all stored bytes for Mach-O names.
 Known Mach-O fields show their names, units, or flag meanings. Checked
 header destinations use the existing numbered keys to open Hex and return.
-The wide Decode title names the current file-backed Mach-O section, and
-the listing labels its start.
+The wide Decode title shows the current file-backed Mach-O segment and
+section as `[__TEXT > __text]`, and the listing labels the start of the section.
 This applies to Mach-O headers and commands,
 ELF headers and header tables, and PE headers and section table, using file
 ranges from the parser independently of the selected architecture.

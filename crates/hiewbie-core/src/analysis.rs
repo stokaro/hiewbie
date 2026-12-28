@@ -3022,7 +3022,7 @@ impl Analysis {
                     })
                 });
             }
-            if group_padding && context.endian == Endian::Little && mode.is_x86() {
+            if group_padding && !data && context.endian == Endian::Little && mode.is_x86() {
                 instruction.group_x86_padding(&buffer[..count]);
             }
             let raw_x86_slot = self.interpretation.base.is_some()
