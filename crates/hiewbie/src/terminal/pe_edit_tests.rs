@@ -85,6 +85,7 @@ fn held_shift_layers_match_hiew() {
     // HIEW 8.63 with Shift pressed and released as separate key records.
     // Decode labels Shift+F1 DisAsm and Shift+F12 AddNam. Hex leaves F1
     // blank and adds F11 Jump. Text offers only F7 NextSr.
+    // DEC-52 fills the unused Decode Shift+F8 slot on supported images.
     let image = fixture::image(32, 0x14c);
     let mut ui = ui(&image);
     let held = |ui: &mut Ui<MemorySource>, width, height| {
@@ -103,12 +104,13 @@ fn held_shift_layers_match_hiew() {
         ("CpyBlk", off),
         ("MovBlk", off),
         ("NextSr", on),
-        ("", off),
+        ("Reloc", on),
         ("OffTbl", on),
         ("GoCurs", on),
     ];
     let mut hex = decode;
     hex[0] = ("", off);
+    hex[7] = ("", off);
     let hex = [&hex[..], &[("Jump", on), ("AddNam", on)]].concat();
     assert_eq!(held(&mut ui, 100, 35), slots(&hex));
 
