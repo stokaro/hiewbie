@@ -4770,6 +4770,7 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
         assert!(code.contains(text), "{text}: {code}");
     }
 
+    ui.inspector_enabled = true;
     let described = screen(&mut ui, 180, 30);
     assert!(described.contains("Clears the display."), "{described}");
     ui.profile_layout.instruction_descriptions = false;

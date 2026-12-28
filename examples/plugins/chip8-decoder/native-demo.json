@@ -2,13 +2,13 @@
   "schema_version": 1,
   "plugin": "chip8-decoder",
   "title": "Hiewbie native: CHIP-8 decoder",
-  "source_commit": "633d1d3a516e4f7aef3d4738ef7e992f19884c9f",
-  "binary_sha256": "7ede893e259425cedb9d0d2ee0801498a6a1c9cadc5725d7fdfb584b93017e57",
-  "binary_version": "hiewbie 0.1.0",
+  "source_commit": "9d6b36311fed51aed90276f684e41b0645049a2d",
+  "binary_sha256": "9cf7f25e54c82e688972465b7a238de8db846267539ab4ddcbb7e3f3451e0902",
+  "binary_version": "hiewbie 0.2.0 (9d6b36311f)",
   "host": {
     "system": "Linux",
     "machine": "x86_64",
-    "release": "7.0.0-42-generic"
+    "release": "7.0.0-48-generic"
   },
   "terminal": {
     "width": 80,
@@ -24,12 +24,12 @@
   },
   "modules": {
     "chip8-decoder": {
-      "artifact_sha256": "f42f318788d81ca814e9a19d0ff617094c7cbd531a2ab6ee40194607115a4e19"
+      "artifact_sha256": "c0860c91f84659a8c0e9b2a45f79006d8ddab8d2fca21e47e9a0a8ab3bc74b4f"
     }
   },
   "scenario": {
     "name": "plugin_demo_formats::chip8_decoder",
-    "sha256": "0da29e057559a8f35e3e2625c41c7d165a250148beaae379154dd344e5beeb4f"
+    "sha256": "5d5a621e2b4362e5b395dd2e08f549a114b5739cd628675a0e06986a6dd8fae5"
   },
   "producer": {
     "recorder_sha256": "452c0e6597aa3fa92c2dc656d2c0898f93a5b1e33a1c964cffe828e2d50572ab",
@@ -65,7 +65,7 @@
       "visible": "chip8-decoder.chip8"
     },
     {
-      "caption": "8: select the CHIP-8 decoder of the plugin",
+      "caption": "7: select the CHIP-8 decoder of the plugin",
       "visible": null
     },
     {
@@ -89,7 +89,7 @@
       "visible": "LD          I, #20C"
     },
     {
-      "caption": "Ctrl+A, 8: select the CHIP-8 decoder again",
+      "caption": "Ctrl+A, 7: select the CHIP-8 decoder again",
       "visible": "CPU                    off"
     },
     {
@@ -112,7 +112,7 @@
   ],
   "recording": {
     "file": "native-demo.cast",
-    "sha256": "bd216abce09381508f2220147d660714547e561cd975bc1096ffd37ae294b4cc"
+    "sha256": "bdbcc24b34c7df25c7c83f9e05a48ca70674e4d4b69215e292b4f0f8605fa278"
   },
   "rendering": {
     "frames": 17,
@@ -120,115 +120,115 @@
     "height": 733,
     "duration_ms": 37400,
     "hold_ms": 2200,
-    "capture_duration_ms": 3422,
-    "selected_until_ms": 3385,
+    "capture_duration_ms": 3035,
+    "selected_until_ms": 2999,
     "source_cast": "native-demo.cast",
-    "source_sha256": "bd216abce09381508f2220147d660714547e561cd975bc1096ffd37ae294b4cc",
+    "source_sha256": "bdbcc24b34c7df25c7c83f9e05a48ca70674e4d4b69215e292b4f0f8605fa278",
     "timing": "Each selected screen uses a fixed GIF reading time; source timestamps are independent.",
     "steps": [
       {
         "caption": "CHIP-8 decoder: a generated 17-byte CHIP-8 program",
-        "marker_time_ms": 654,
-        "capture_time_ms": 657,
-        "last_output_time_ms": 550
+        "marker_time_ms": 413,
+        "capture_time_ms": 414,
+        "last_output_time_ms": 263
       },
       {
         "caption": "F11: open the Extensions catalog",
-        "marker_time_ms": 657,
-        "capture_time_ms": 828,
-        "last_output_time_ms": 659
+        "marker_time_ms": 414,
+        "capture_time_ms": 574,
+        "last_output_time_ms": 415
       },
       {
         "caption": "F2: choose the HXE extension",
-        "marker_time_ms": 828,
-        "capture_time_ms": 994,
-        "last_output_time_ms": 830
+        "marker_time_ms": 574,
+        "capture_time_ms": 736,
+        "last_output_time_ms": 575
       },
       {
         "caption": "Type chip8-decoder.hxe; this file contains code and metadata",
-        "marker_time_ms": 994,
-        "capture_time_ms": 1161,
-        "last_output_time_ms": 997
+        "marker_time_ms": 736,
+        "capture_time_ms": 891,
+        "last_output_time_ms": 736
       },
       {
         "caption": "Enter: load CHIP-8 decoder",
-        "marker_time_ms": 1161,
-        "capture_time_ms": 1333,
-        "last_output_time_ms": 1168
+        "marker_time_ms": 891,
+        "capture_time_ms": 1056,
+        "last_output_time_ms": 892
       },
       {
         "caption": "Esc: finish one-time installation and return to the editor",
-        "marker_time_ms": 1333,
-        "capture_time_ms": 1500,
-        "last_output_time_ms": 1370
+        "marker_time_ms": 1056,
+        "capture_time_ms": 1218,
+        "last_output_time_ms": 1092
       },
       {
         "caption": "Ctrl+A: the plugin adds chip8-decoder.chip8 to the architectures",
-        "marker_time_ms": 1500,
-        "capture_time_ms": 1665,
-        "last_output_time_ms": 1503
+        "marker_time_ms": 1218,
+        "capture_time_ms": 1387,
+        "last_output_time_ms": 1218
       },
       {
-        "caption": "8: select the CHIP-8 decoder of the plugin",
-        "marker_time_ms": 1665,
-        "capture_time_ms": 1822,
-        "last_output_time_ms": 1668
+        "caption": "7: select the CHIP-8 decoder of the plugin",
+        "marker_time_ms": 1387,
+        "capture_time_ms": 1539,
+        "last_output_time_ms": 1388
       },
       {
         "caption": "V: CHIP-8 programs start at 200h, so set the raw base",
-        "marker_time_ms": 1822,
-        "capture_time_ms": 1988,
-        "last_output_time_ms": 1825
+        "marker_time_ms": 1539,
+        "capture_time_ms": 1704,
+        "last_output_time_ms": 1539
       },
       {
         "caption": "200, Enter: use 200h as the raw base",
-        "marker_time_ms": 1988,
-        "capture_time_ms": 2146,
-        "last_output_time_ms": 1992
+        "marker_time_ms": 1704,
+        "capture_time_ms": 1857,
+        "last_output_time_ms": 1706
       },
       {
         "caption": "Enter: show Code with the CHIP-8 decoder",
-        "marker_time_ms": 2146,
-        "capture_time_ms": 2326,
-        "last_output_time_ms": 2151
+        "marker_time_ms": 1857,
+        "capture_time_ms": 2016,
+        "last_output_time_ms": 1859
       },
       {
         "caption": "1: the LD I target opens the sprite bytes in Hex",
-        "marker_time_ms": 2326,
-        "capture_time_ms": 2515,
-        "last_output_time_ms": 2329
+        "marker_time_ms": 2016,
+        "capture_time_ms": 2178,
+        "last_output_time_ms": 2017
       },
       {
         "caption": "Backspace: return to Code",
-        "marker_time_ms": 2515,
-        "capture_time_ms": 2690,
-        "last_output_time_ms": 2519
+        "marker_time_ms": 2178,
+        "capture_time_ms": 2342,
+        "last_output_time_ms": 2178
       },
       {
-        "caption": "Ctrl+A, 8: select the CHIP-8 decoder again",
-        "marker_time_ms": 2690,
-        "capture_time_ms": 2858,
-        "last_output_time_ms": 2694
+        "caption": "Ctrl+A, 7: select the CHIP-8 decoder again",
+        "marker_time_ms": 2342,
+        "capture_time_ms": 2502,
+        "last_output_time_ms": 2343
       },
       {
         "caption": "C: choose the COSMAC VIP profile",
-        "marker_time_ms": 2858,
-        "capture_time_ms": 3027,
-        "last_output_time_ms": 2862
+        "marker_time_ms": 2502,
+        "capture_time_ms": 2665,
+        "last_output_time_ms": 2503
       },
       {
         "caption": "C: choose the SUPER-CHIP 1.1 profile",
-        "marker_time_ms": 3027,
-        "capture_time_ms": 3201,
-        "last_output_time_ms": 3031
+        "marker_time_ms": 2665,
+        "capture_time_ms": 2826,
+        "last_output_time_ms": 2666
       },
       {
         "caption": "Esc: return to Code with the new profile",
-        "marker_time_ms": 3201,
-        "capture_time_ms": 3385,
-        "last_output_time_ms": 3239
+        "marker_time_ms": 2826,
+        "capture_time_ms": 2999,
+        "last_output_time_ms": 2862
       }
     ],
-    "sha256": "e82899a19ead293846949810512a97fed219d72907daa4f7cd35eb94dd61868d"
+    "sha256": "67da7cc7b6e80d8ec05682840fa8035889a16edc9eb3741bd120c93fb7beac0d"
   }
 }

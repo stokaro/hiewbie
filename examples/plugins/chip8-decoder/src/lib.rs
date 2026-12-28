@@ -76,25 +76,25 @@ pub extern "C" fn hiewbie_decode(
     before: i32,
     _order: i32,
 ) -> i32 {
-    if before != 0 {
-        return -1;
-    }
     let profile = match (decoder, profile) {
         (0, -1 | 0) => Profile::Vip,
         (0, 1) => Profile::SuperChip,
         _ => return -1,
     };
-    let (Ok(length), Ok(address), Ok(count)) = (
+    let (Ok(length), Ok(address), Ok(count), Ok(before)) = (
         usize::try_from(length),
         u64::try_from(address),
         usize::try_from(count),
+        usize::try_from(before),
     ) else {
         return -1;
     };
     // SAFETY: the host calls one export at a time, on one thread, and does
     // not touch these buffers during a call.
     let (input, output) = unsafe { (&*addr_of!(INPUT), &mut *addr_of_mut!(OUTPUT)) };
-    let input = &input[..length.min(MAX_INPUT)];
+    let Some(input) = input[..length.min(MAX_INPUT)].get(before..) else {
+        return -1;
+    };
     let mut text = Text {
         buffer: output,
         len: 0,

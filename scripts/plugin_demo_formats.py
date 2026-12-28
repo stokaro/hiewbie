@@ -217,13 +217,13 @@ def chip8_decoder(demo: Any) -> None:
     demo.press(ESC, "Esc: finish one-time installation and return to the editor")
     demo.press(CTRL_A, "Ctrl+A: the plugin adds chip8-decoder.chip8 to the architectures",
                visible="chip8-decoder.chip8")
-    demo.press(b"8", "8: select the CHIP-8 decoder of the plugin")
+    demo.press(b"7", "7: select the CHIP-8 decoder of the plugin")
     demo.press(b"v", "V: CHIP-8 programs start at 200h, so set the raw base", visible="base")
     demo.press(bracketed_paste(b"200") + ENTER, "200, Enter: use 200h as the raw base")
     demo.press(ENTER, "Enter: show Code with the CHIP-8 decoder", visible="LD          I, #20C")
     demo.press(b"1", "1: the LD I target opens the sprite bytes in Hex", visible="0000000C")
     demo.press(BACKSPACE, "Backspace: return to Code", visible="LD          I, #20C")
-    demo.press(CTRL_A + b"8", "Ctrl+A, 8: select the CHIP-8 decoder again",
+    demo.press(CTRL_A + b"7", "Ctrl+A, 7: select the CHIP-8 decoder again",
                visible="CPU                    off")
     demo.press(b"c", "C: choose the COSMAC VIP profile", visible="CPU      COSMAC VIP CHIP-8")
     demo.press(b"c", "C: choose the SUPER-CHIP 1.1 profile", visible="CPU         SUPER-CHIP 1.1")
