@@ -4770,6 +4770,11 @@ fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loa
         assert!(code.contains(text), "{text}: {code}");
     }
 
+    let described = screen(&mut ui, 180, 30);
+    assert!(described.contains("Clears the display."), "{described}");
+    ui.profile_layout.instruction_descriptions = false;
+    assert!(!screen(&mut ui, 180, 30).contains("Clears the display."));
+
     // The jump-table key of the loop goes to the loop.
     let rows = ui.editor.code_rows(16).unwrap();
     let jump = rows

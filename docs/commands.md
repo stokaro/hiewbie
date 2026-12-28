@@ -2257,7 +2257,13 @@ In Decode, read the first complete instructions at a direct jump or call.
 The preview includes the first control-flow terminator and stops there, or
 earlier at a known label, a mapping boundary, the panel height, or 48 bytes.
 An indirect slot or unavailable destination
-gets an explanation. The panel never runs an extension decoder. Use the
+gets an explanation. When an instruction description is available, the
+Inspector shows it with the destination or under `Instruction`. Description
+coverage starts with selected x86 moves, branches, returns and NOP, and
+selected ARM, Thumb and AArch64 control flow and NOP. A portable decoder can
+also describe the active instruction. Set `layout.instruction_descriptions`
+to `false` or choose **Hide instruction descriptions** in the browser's View
+menu to hide these readings. Use the
 existing number to follow a branch and Backspace to return. Toggling,
 resizing and reading the preview leave the return stack alone.
 

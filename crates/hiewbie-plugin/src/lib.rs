@@ -869,6 +869,7 @@ struct Exports {
     /// With a decoder: `hiewbie_decode(length, address, count, decoder,
     /// profile)`, and `before` and `order` in version 2.
     decode: Option<DecodeFunc>,
+    describe: Option<TypedFunc<DescriptionArguments, i32>>,
     /// With `config=` lines: `hiewbie_configure(length, decoder)`.
     configure: Option<TypedFunc<(i32, i32), i32>>,
     /// With `machine=` lines: `hiewbie_profile(decoder, format, machine,
@@ -893,6 +894,8 @@ type ProfileArguments = (i32, i32, i32, i32, i32, i32);
 type DecodeArguments = (i32, i64, i32, i32, i32, i32, i32);
 /// The same, then the length of the state in front of the records and the
 /// number of the first one.
+type DescriptionArguments = (i32, i64, i32, i32, i32, i32, i64);
+
 type RecordArguments = (i32, i64, i32, i32, i32, i32, i32, i32, i64);
 
 /// `hiewbie_decode` returns the length of its reply.
@@ -947,6 +950,7 @@ struct AssembleCall {
 enum DecoderCall {
     /// A batch, and the declaration its reply is checked against.
     Decode(DecodeCall, Box<ContributedArchitecture>),
+    Describe(DecodeCall),
     Profile(ProfileCall),
     /// The user's file for the decoder at this position.
     Configure(i32),
@@ -1172,6 +1176,7 @@ enum Phase {
     Event(ViewEvent),
     Update(u32),
     Decode(DecodeCall),
+    Describe(DecodeCall),
     Profile(ProfileCall),
     /// `hiewbie_configure(length, decoder)`.
     Configure(i32),
@@ -1782,6 +1787,14 @@ impl Plugin {
                 ),
                 _ => None,
             },
+            describe: match instance.get_export(&store, "hiewbie_describe") {
+                Some(_) if decoding => Some(
+                    instance
+                        .get_typed_func(&store, "hiewbie_describe")
+                        .map_err(missing)?,
+                ),
+                _ => None,
+            },
             configure: match instance.get_export(&store, "hiewbie_configure") {
                 Some(_) if decoding => Some(
                     instance
@@ -2208,6 +2221,24 @@ impl Analysis {
                     }
                     None => return Err(Rejection::Trap),
                 },
+                Phase::Describe(call) => match &exports.describe {
+                    Some(describe) => {
+                        let (state, first) = call.records.unwrap_or_default();
+                        describe.call_resumable(
+                            &mut self.store,
+                            (
+                                len,
+                                call.address,
+                                call.decoder,
+                                call.profile,
+                                call.order(),
+                                state as i32,
+                                first as i64,
+                            ),
+                        )
+                    }
+                    None => return Err(Rejection::Trap),
+                },
                 Phase::Configure(decoder) => match &exports.configure {
                     Some(configure) => configure.call_resumable(&mut self.store, (len, decoder)),
                     None => return Err(Rejection::Trap),
@@ -2293,7 +2324,10 @@ impl Analysis {
                     return Err(Rejection::Trap);
                 };
                 // A decoder sees only its arguments and the bytes of its batch.
-                if matches!(self.phase, Phase::Decode(_) | Phase::Profile(_)) {
+                if matches!(
+                    self.phase,
+                    Phase::Decode(_) | Phase::Describe(_) | Phase::Profile(_)
+                ) {
                     return Err(Rejection::Manifest("a decoder cannot call the host"));
                 }
                 if matches!(self.phase, Phase::Assemble(_)) {
@@ -2902,6 +2936,7 @@ impl Analysis {
                     .map_err(|_| Rejection::MemoryLimit)?;
                 match &self.decode {
                     Some(DecoderCall::Decode(call, _)) => Phase::Decode(*call),
+                    Some(DecoderCall::Describe(call)) => Phase::Describe(*call),
                     Some(DecoderCall::Configure(decoder)) => Phase::Configure(*decoder),
                     Some(DecoderCall::Assemble(call)) => Phase::Assemble(*call),
                     _ => Phase::Analyze,
@@ -2929,6 +2964,16 @@ impl Analysis {
                         "the reply length is negative or exceeds 64 KiB",
                     ))?,
             ),
+            Phase::Describe(_) => Phase::Output(
+                usize::try_from(value)
+                    .ok()
+                    .filter(|len| {
+                        *len <= hiewbie_core::instructions::MAX_INSTRUCTION_DESCRIPTION_BYTES
+                    })
+                    .ok_or(Rejection::Decoded(
+                        "the instruction description is too long",
+                    ))?,
+            ),
             Phase::Analyze
             | Phase::Event(_)
             | Phase::Update(_)
@@ -2950,6 +2995,11 @@ impl Analysis {
                     .memory
                     .read(&self.store, pointer()?, &mut report)
                     .map_err(|_| Rejection::MemoryLimit)?;
+                if let Some(DecoderCall::Describe(_)) = &self.decode {
+                    self.reply = report;
+                    self.phase = Phase::Finished;
+                    return Ok(Some(Report::default()));
+                }
                 if let Some(DecoderCall::Configure(_)) = &self.decode {
                     self.configured = Some(decoder::parse_configure_reply(&report)?);
                     self.phase = Phase::Finished;

@@ -37,6 +37,7 @@ pub use contributed::{
     ProfileChoice, SlotBits, StaticTarget, TargetKind, check_batch, check_candidates,
     valid_local_id,
 };
+pub use contributed::{MAX_INSTRUCTION_DESCRIPTION_BYTES, valid_instruction_description};
 pub use cpu::{ArmCore, ArmPart, CPU_CATALOG_VERSION, CpuNote, CpuProfile};
 mod x86;
 
@@ -555,6 +556,39 @@ impl DecodedInstruction {
                 written == Some(target.get())
             })
     }
+}
+
+/// A short static reading of instructions with reviewed semantics.
+pub(crate) fn describe(instruction: &DecodedInstruction, mode: DecodeMode) -> Option<String> {
+    if instruction.status != DecodeStatus::Decoded {
+        return None;
+    }
+    if mode.is_x86() {
+        return x86::describe(instruction, mode);
+    }
+    let mnemonic = instruction.text.split_whitespace().next()?;
+    let text = match (mode, mnemonic) {
+        (DecodeMode::Aarch64, "bl" | "blr") => {
+            "Writes the return address to X30 and calls the destination."
+        }
+        (DecodeMode::Aarch64, "b" | "br") => "Branches to the destination.",
+        (DecodeMode::Aarch64, "cbz") => "Branches if the tested register is zero.",
+        (DecodeMode::Aarch64, "cbnz") => "Branches if the tested register is nonzero.",
+        (DecodeMode::Aarch64, "tbz") => "Branches if the selected register bit is zero.",
+        (DecodeMode::Aarch64, "tbnz") => "Branches if the selected register bit is one.",
+        (DecodeMode::Aarch64, mnemonic) if mnemonic.starts_with("b.") => {
+            "Branches if the condition flags match."
+        }
+        (DecodeMode::Arm | DecodeMode::Thumb, "bl" | "blx") => {
+            "Writes the return address to LR and calls the destination."
+        }
+        (DecodeMode::Arm | DecodeMode::Thumb, "b" | "bx") => "Branches to the destination.",
+        (DecodeMode::Arm | DecodeMode::Thumb | DecodeMode::Aarch64, "nop") => {
+            "Performs no operation."
+        }
+        _ => return None,
+    };
+    Some(text.to_owned())
 }
 
 /// Decode at most one instruction. Empty input returns `None`.

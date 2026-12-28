@@ -6968,6 +6968,21 @@ try {
         const rows = await decodeRows();
         return rows.includes("LD I, #20C") && rows.includes("JP #20A");
     });
+    await resizePage(2240, 900);
+    await runMenuAction("View", "view.toggle-inspector");
+    await poll("the CHIP-8 description in the Inspector", async () =>
+        (await text("#inspector")).includes("Clears the display."));
+    await runMenuAction("View", "view.instruction-descriptions");
+    await poll("descriptions hidden with the Inspector still visible", () => evaluate(`
+        !document.querySelector("#inspector").hidden &&
+        !document.querySelector("#inspector").textContent.includes("Clears the display.") &&
+        localStorage.getItem("hiewbie.instruction-descriptions") === "off"
+    `));
+    await runMenuAction("View", "view.instruction-descriptions");
+    await poll("the restored CHIP-8 description", async () =>
+        (await text("#inspector")).includes("Clears the display."));
+    await runMenuAction("View", "view.toggle-inspector");
+    await restorePage();
     assert.deepEqual(await readFile(chip8Fixture), chip8Program);
     console.log("PASS: Chromium listed and decoded CHIP-8 with the decoder of a Wasm module.");
 

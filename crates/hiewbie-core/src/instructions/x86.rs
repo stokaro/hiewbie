@@ -22,6 +22,51 @@ impl FormatterOutput for TextBuffer {
     }
 }
 
+pub(super) fn describe(instruction: &DecodedInstruction, mode: DecodeMode) -> Option<String> {
+    let decoded = Decoder::with_ip(
+        mode.bitness(),
+        instruction.bytes(),
+        instruction.address.get(),
+        DecoderOptions::NONE,
+    )
+    .decode();
+    if decoded.is_invalid() {
+        return None;
+    }
+    use iced_x86::{Code, FlowControl, OpKind};
+    if decoded.mnemonic() == Mnemonic::Mov
+        && decoded.op0_kind() == OpKind::Register
+        && let Ok(value) = decoded.try_immediate(1)
+    {
+        return Some(format!("Writes {value} to {:?}.", decoded.op0_register()));
+    }
+    let text = match decoded.code() {
+        Code::Retnw | Code::Retnw_imm16 => "Returns using a 16-bit offset from the stack.",
+        Code::Retnd | Code::Retnd_imm16 => "Returns using a 32-bit offset from the stack.",
+        Code::Retnq | Code::Retnq_imm16 => "Returns using a 64-bit address from the stack.",
+        _ => match decoded.flow_control() {
+            FlowControl::Call | FlowControl::IndirectCall
+                if decoded.mnemonic() == Mnemonic::Call =>
+            {
+                "Saves the return address on the stack and calls the destination."
+            }
+            FlowControl::UnconditionalBranch | FlowControl::IndirectBranch
+                if decoded.mnemonic() == Mnemonic::Jmp =>
+            {
+                "Branches to the destination."
+            }
+            FlowControl::ConditionalBranch
+                if decoded.condition_code() != iced_x86::ConditionCode::None =>
+            {
+                "Branches if the condition flags match."
+            }
+            _ if decoded.mnemonic() == Mnemonic::Nop => "Performs no operation.",
+            _ => return None,
+        },
+    };
+    Some(text.to_owned())
+}
+
 fn intel_formatter() -> IntelFormatter {
     let mut formatter = IntelFormatter::new();
     let options = formatter.options_mut();

@@ -1,6 +1,6 @@
 //! Example hiewbie decoder plugin, plugin ABI 2.
 //!
-//! The manifest line `contributes=decoder@1` adds the architecture
+//! The manifest line `contributes=decoder@2` adds the architecture
 //! `chip8-decoder.chip8` to Code view. The editor calls `hiewbie_decode` with
 //! a window of bytes and the address of its first byte, and the module answers
 //! with one `I` record per instruction:
@@ -73,7 +73,12 @@ pub extern "C" fn hiewbie_decode(
     count: i32,
     decoder: i32,
     profile: i32,
+    before: i32,
+    _order: i32,
 ) -> i32 {
+    if before != 0 {
+        return -1;
+    }
     let profile = match (decoder, profile) {
         (0, -1 | 0) => Profile::Vip,
         (0, 1) => Profile::SuperChip,
@@ -105,6 +110,35 @@ pub extern "C" fn hiewbie_decode(
         at += line.length;
     }
     text.len as i32
+}
+
+/// Describe one row using the same two bytes the host already decoded.
+#[unsafe(no_mangle)]
+pub extern "C" fn hiewbie_describe(
+    length: i32,
+    _address: i64,
+    decoder: i32,
+    profile: i32,
+    _order: i32,
+    state: i32,
+    _first: i64,
+) -> i32 {
+    if decoder != 0 || !matches!(profile, -1..=1) || length != 2 || state != 0 {
+        return 0;
+    }
+    // SAFETY: the host calls only one export at a time, as in hiewbie_decode.
+    let (input, output) = unsafe { (&*addr_of!(INPUT), &mut *addr_of_mut!(OUTPUT)) };
+    let text: &[u8] = match u16::from_be_bytes([input[0], input[1]]) {
+        0x00e0 => b"Clears the display.",
+        0x00ee => b"Returns to the address popped from the stack.",
+        0x1000..=0x1fff => b"Jumps to the encoded address.",
+        0x2000..=0x2fff => b"Saves the return address and calls the encoded address.",
+        0x6000..=0x6fff => b"Copies the encoded byte into the selected register.",
+        0xa000..=0xafff => b"Loads the encoded address into I.",
+        _ => return 0,
+    };
+    output[..text.len()].copy_from_slice(text);
+    text.len() as i32
 }
 
 /// The command `listing`: one row per instruction of the marked block.

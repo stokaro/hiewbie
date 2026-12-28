@@ -8,6 +8,11 @@ decode the bytes it shows. The plugin never draws and never changes the file.
 It also contributes the `extension.chip8-decoder.listing` command, which lists
 the instructions of a marked block.
 
+This example also implements the optional `hiewbie_describe` export for the
+wide Decode Inspector. At `00E0` it shows `Clears the display.` The host calls
+it only while the Inspector can show the current description. The same HXE
+file works in the native editor and browser.
+
 ## Native demonstration
 
 ![CHIP-8 decoder in the native Hiewbie console](native-demo.gif)

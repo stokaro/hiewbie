@@ -48,6 +48,7 @@ export const settingGroups = [
       { field: 'theme', values: codes('classic', 'high-contrast', 'monochrome', 'forest'), does: 'The colors' },
       { field: 'layout.wide', values: yes, does: 'Up to 32 bytes in a row of Hex. With false, up to 16 as in HIEW' },
       { field: 'layout.inspector', values: yes, does: 'Show the Inspector in wide Hex and Decode when space permits' },
+      { field: 'layout.instruction_descriptions', values: yes, does: 'Explain supported Decode instructions in the Inspector, including those from portable decoders' },
       { field: 'layout.hex_line_width', values: '1 to 64', optional: '', does: 'Always this number of bytes in a row, where it fits' },
       { field: 'layout.bar', values: codes('left', 'right', 'percent'), does: 'Where the position in the file is shown' },
       { field: 'code_colors.number', values: '0 to 255', does: 'The color of numbers in the code, as an attribute of a DOS screen' },

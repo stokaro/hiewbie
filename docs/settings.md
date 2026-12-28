@@ -160,6 +160,11 @@ Set `"layout": {"inspector": false}` in the active profile to start with the
 current session. It appears in native wide Hex and Decode only when enough
 space is available.
 
+In the same profile, `layout.instruction_descriptions` starts at `true`.
+Set it to `false` to hide the instruction explanations while retaining the
+Inspector and the existing destination preview. This also suppresses the
+optional description call to portable decoders.
+
 ### Later keys
 
 HIEW 8.79, 8.81 and 8.89 gave new actions to keys that 8.63 uses for something

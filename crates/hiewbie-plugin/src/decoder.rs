@@ -131,6 +131,52 @@ impl Plugin {
         .ok_or(Rejection::Trap)
     }
 
+    /// Read one optional instruction explanation from this decoder.
+    pub fn describe(&self, request: &DecodeRequest<'_>, clock: fn() -> Duration) -> Option<String> {
+        if !self
+            .module
+            .exports()
+            .any(|export| export.name() == "hiewbie_describe")
+        {
+            return None;
+        }
+        let declared = self.decoders.get(request.architecture.index)?;
+        if declared.name != request.architecture.name
+            || request.bytes.is_empty()
+            || request.bytes.len() > hiewbie_core::instructions::MAX_ROW_BYTES
+            || request
+                .profile
+                .is_some_and(|profile| profile >= declared.profiles.len())
+            || request.records.is_some() != declared.config.is_some()
+            || request
+                .records
+                .is_some_and(|window| window.state.len() > MAX_DECODER_STATE_BYTES)
+        {
+            return None;
+        }
+        let state = request.records.map_or(&[][..], |records| records.state);
+        let call = DecodeCall {
+            address: request.address.get() as i64,
+            count: 1,
+            decoder: request.architecture.index as i32,
+            profile: request.profile.map_or(-1, |profile| profile as i32),
+            before: 0,
+            endian: request.endian,
+            records: request
+                .records
+                .map(|window| (window.state.len(), window.first)),
+        };
+        let output = self
+            .run_decoder(
+                [state, request.bytes].concat(),
+                DecoderCall::Describe(call),
+                clock,
+            )
+            .ok()?
+            .reply;
+        read_description(output)
+    }
+
     /// Ask the plugin for the CPU profile of a file that a `machine=` line
     /// claims, for its decoder or for one that an `odd=` line names.
     pub fn choose_profile(
@@ -220,6 +266,11 @@ impl Plugin {
     }
 }
 
+pub(crate) fn read_description(output: Vec<u8>) -> Option<String> {
+    let text = String::from_utf8(output).ok()?;
+    hiewbie_core::instructions::valid_instruction_description(&text).then_some(text)
+}
+
 /// Check the exports of the decoder point against its declaration.
 pub(crate) fn check_exports(
     module: &wasmi::Module,
@@ -274,6 +325,13 @@ pub(crate) fn check_exports(
             ));
         }
         None => {}
+    }
+    if let Some(ty) = function("hiewbie_describe")
+        && (!two || !matches(ty.as_ref(), &[I32, I64, I32, I32, I32, I32, I64]))
+    {
+        return Err(Rejection::Manifest(
+            "hiewbie_describe needs decoder@2 and takes (i32, i64, i32, i32, i32, i32, i64) and returns i32",
+        ));
     }
     match function("hiewbie_configure") {
         Some(_) if !records => {
@@ -522,6 +580,12 @@ impl Decoders for PluginDecoders {
         plugin
             .decode(request, self.clock)
             .map_err(|rejection| rejection.to_string())
+    }
+
+    fn describe(&self, request: &DecodeRequest<'_>) -> Option<String> {
+        self.plugin(request.architecture)
+            .ok()?
+            .describe(request, self.clock)
     }
 
     fn profile(

@@ -197,11 +197,24 @@ function createSession(file = null, startupMode = "text") {
     return session;
 }
 
+const instructionDescriptionsKey = "hiewbie.instruction-descriptions";
+let instructionDescriptions = true;
+try {
+    instructionDescriptions = localStorage.getItem(instructionDescriptionsKey) !== "off";
+} catch { /* The preference still works for the open editor. */ }
+
+function toggleInstructionDescriptions() {
+    instructionDescriptions = !instructionDescriptions;
+    try { localStorage.setItem(instructionDescriptionsKey, instructionDescriptions ? "on" : "off"); }
+    catch { /* This session keeps the active preference. */ }
+    return send("set_instruction_descriptions", { enabled: instructionDescriptions });
+}
+
 function openSessionFile(session, file = session.file, discard = true, startupMode = session.startupMode) {
     session.file = file;
     session.startupMode = startupMode;
     session.worker.postMessage({
-        kind: "open", file, discard, mode: startupMode, viewport: size(),
+        kind: "open", file, discard, mode: startupMode, viewport: size(), instructionDescriptions,
     });
 }
 
@@ -223,7 +236,12 @@ function activateSession(session) {
     frameId = session.frameId;
     documentVersion++;
     invalidateDownload();
-    if (nextFrame) renderFrame(nextFrame, sessionLabel(session), frameId);
+    if (nextFrame) {
+        renderFrame(nextFrame, sessionLabel(session), frameId);
+        if (nextFrame.instruction_descriptions !== instructionDescriptions) {
+            send("set_instruction_descriptions", { enabled: instructionDescriptions });
+        }
+    }
     else {
         filename.textContent = session.file?.name ?? "hiewbie";
         viewport.replaceChildren();
@@ -6194,6 +6212,8 @@ function getBrowserActions() {
         action("view.toggle-inspector", frame?.inspector_enabled ? "Hide Inspector" : "Show Inspector", "View",
             () => send("toggle_inspector"), available && binary, binaryReason,
             "Show cursor values or a direct branch destination when there is room.", "", ["bytes", "preview", "destination"]),
+        action("view.instruction-descriptions", instructionDescriptions ? "Hide instruction descriptions" : "Show instruction descriptions", "View",
+            toggleInstructionDescriptions, available && binary, binaryReason),
         action("view.toggle-function-keys", workspaceMode() === "terminal" ? "Hide function keys" : "Show function keys", "View",
             () => document.querySelector("#shell-workspace-mode").click(), ready && !busy, waiting,
             "Show or hide the F1–F12 bar. Menus, hotkeys, and mouse controls stay available."),
