@@ -429,6 +429,63 @@ fn header_and_relocations_retain_separate_exact_spans() {
 }
 
 #[test]
+fn dos_relocation_lookup_uses_the_written_span() {
+    let image = inspect_bytes(mz()).unwrap();
+    let lookup = |start, len| {
+        image
+            .relocation_writes_overlapping(FileRange {
+                offset: offset(start),
+                len,
+            })
+            .map(|(_, _, record)| record.record.offset)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lookup(WORD + 1, 1), [offset(0x1c)]);
+    assert!(lookup(WORD - 1, 1).is_empty());
+    assert!(lookup(WORD + 2, 1).is_empty());
+    assert!(lookup(WORD, 0).is_empty());
+    assert!(lookup(0x1c, 4).is_empty());
+}
+
+#[test]
+fn dos_instruction_relocations_come_from_the_displayed_instruction() {
+    let bytes = far_jump_mz();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(offset(ENTRY + 1))).unwrap();
+    editor.code_viewport(offset(ENTRY), 4).unwrap();
+
+    let query = editor.instruction_relocations().unwrap();
+    assert!(!query.incomplete);
+    assert_eq!(query.instruction.offset, offset(ENTRY));
+    assert_eq!(query.instruction.len, 5);
+    let rows = editor
+        .instruction_relocation_rows(query)
+        .collect::<Vec<_>>();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].record.offset, offset(0x1c));
+    assert_eq!(rows[0].write.offset, offset(ENTRY + 3));
+    assert_eq!(editor.cursor(), offset(ENTRY + 1));
+    assert!(!editor.document().is_dirty());
+
+    let selection = rows[0].selection;
+    assert_eq!(
+        editor.goto_instruction_relocation(selection).unwrap(),
+        crate::Effect::PositionViewport(offset(0x1c)),
+    );
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    assert_eq!(editor.cursor(), offset(0x1c));
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert_eq!(editor.cursor(), offset(ENTRY + 1));
+
+    editor.document_mut().overwrite(offset(0x1c), &[0]).unwrap();
+    assert_eq!(editor.instruction_relocation_rows(query).count(), 0);
+    assert!(editor.goto_instruction_relocation(selection).is_err());
+    assert_eq!(editor.cursor(), offset(ENTRY + 1));
+}
+
+#[test]
 fn full_final_page_and_short_zm_header_are_recognized() {
     let mut bytes = mz();
     bytes.resize(514, 0);

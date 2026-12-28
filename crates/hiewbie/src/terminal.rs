@@ -66,6 +66,7 @@ mod pending;
 mod portable_header;
 mod print;
 mod references;
+mod relocations;
 mod render;
 mod replace_run;
 mod replacement;
@@ -2559,6 +2560,7 @@ enum Dialog {
     Crypt(Box<transform::Panel>),
     Strings(Box<strings::StringBrowser>),
     References(Box<references::ReferenceBrowser>),
+    InstructionRelocations(Box<relocations::Panel>),
     Patches(Box<patches::PatchBrowser>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
@@ -3313,6 +3315,13 @@ impl<S: ByteSource> Ui<S> {
             Effect::OpenExtensions => {
                 self.discover_extensions_once();
                 self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
+                UiAction::Continue
+            }
+            Effect::OpenInstructionRelocations(query) => {
+                let rows = self.editor.instruction_relocation_rows(query).collect();
+                self.dialog = Some(Dialog::InstructionRelocations(Box::new(
+                    relocations::Panel::new(query, rows),
+                )));
                 UiAction::Continue
             }
             Effect::OpenReferenceList => {
@@ -4899,6 +4908,22 @@ impl<S: ByteSource> Ui<S> {
             }
             Dialog::Strings(strings) => self.strings_key(strings, key),
             Dialog::References(browser) => self.reference_list_key(browser, key),
+            Dialog::InstructionRelocations(mut panel) => {
+                if key.modifiers.is_empty() {
+                    match key.code {
+                        KeyCode::Esc => return UiAction::Continue,
+                        KeyCode::Enter => {
+                            if let Some(selection) = panel.selection() {
+                                return self
+                                    .dispatch(Command::GotoInstructionRelocation(selection));
+                            }
+                        }
+                        code => panel.move_selection(code),
+                    }
+                }
+                self.dialog = Some(Dialog::InstructionRelocations(panel));
+                UiAction::Continue
+            }
             Dialog::Patches(patches) => self.patches_key(patches, key),
             Dialog::PeChecksum(dialog) => {
                 self.checksum_key(dialog, key);

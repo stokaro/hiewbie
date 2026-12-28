@@ -32,12 +32,12 @@ use hiewbie_core::{
     AssemblyPadding, AssemblyPatch, AssemblySpan, BRANCH_LABELS, BlockPlacement, BlockTransfer,
     BookmarkCommand, BookmarkMark, BookmarkViewport, ByteSource, CodeRow, Command, CommandScript,
     CursorOffsetTarget, Document, DocumentRevision, Editor, Effect, EncodedCharacter, FileOffset,
-    HexSearchPattern, InstructionSearchStep, IntegerTarget, IntegerWidth, LiteralReplacement,
-    MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage, PeChecksumProgress,
-    PeChecksumProposal, PeChecksumRun, PlaybackStart, ReferenceDomain, ReferenceList,
-    ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase, SearchDirection,
-    SearchProgress, SearchRepeat, SearchRequest, SearchStream, TextEntry, ViewMode, printable_text,
-    resolve_command, summary,
+    HexSearchPattern, InstructionRelocations, InstructionSearchStep, IntegerTarget, IntegerWidth,
+    LiteralReplacement, MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage,
+    PeChecksumProgress, PeChecksumProposal, PeChecksumRun, PlaybackStart, ReferenceDomain,
+    ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase,
+    SearchDirection, SearchProgress, SearchRepeat, SearchRequest, SearchStream, TextEntry,
+    ViewMode, printable_text, resolve_command, summary,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -67,6 +67,10 @@ pub(crate) enum Request {
         #[serde(default)]
         arguments: Map<String, Value>,
     },
+    FollowInstructionRelocation {
+        index: usize,
+    },
+    CloseInstructionRelocations,
     TextCharacterOpen {
         ticket: u32,
     },
@@ -1466,6 +1470,13 @@ impl From<Vec<Vec<Cell>>> for ViewLines {
 }
 
 #[derive(Debug, Serialize)]
+struct InstructionRelocationFrame {
+    address: String,
+    warning: Option<&'static str>,
+    rows: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
 pub(crate) struct Frame {
     inspector_enabled: bool,
     instruction_descriptions: bool,
@@ -1499,6 +1510,8 @@ pub(crate) struct Frame {
     file_set_replace: Option<FileSetReplaceFrame>,
     reference_query: ReferenceQueryFrame,
     reference_page: Option<ReferencePage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instruction_relocations: Option<InstructionRelocationFrame>,
     branches: Vec<BranchActionFrame>,
     /// The complete parts of the current Decode row with their labels.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1671,6 +1684,7 @@ pub(crate) struct Session<S: ByteSource> {
     replay: Option<ScriptPlayback>,
     replay_text_entry: TextEntry,
     reference_visible: bool,
+    instruction_relocations: Option<InstructionRelocations>,
     reference_return: Option<(FileOffset, ViewMode)>,
     reference_selected: usize,
     assembly_seed: Option<AssemblySeed>,
@@ -1763,6 +1777,7 @@ impl<S: ByteSource> Session<S> {
             replay: None,
             replay_text_entry: TextEntry::default(),
             reference_visible: false,
+            instruction_relocations: None,
             reference_return: None,
             reference_selected: 0,
             file_information: Vec::new(),
@@ -2352,6 +2367,20 @@ impl<S: ByteSource> Session<S> {
                 }
                 self.file_information = rows;
                 return Ok(());
+            }
+            Request::CloseInstructionRelocations => {
+                self.instruction_relocations = None;
+                return Ok(());
+            }
+            Request::FollowInstructionRelocation { index } => {
+                let selection = self
+                    .instruction_relocations
+                    .and_then(|query| self.editor.instruction_relocation_rows(query).nth(index))
+                    .map(|row| row.selection)
+                    .ok_or(hiewbie_core::Error::Unavailable(
+                        "Select a current relocation record",
+                    ))?;
+                Command::GotoInstructionRelocation(selection)
             }
             Request::Named { id, arguments } => {
                 let command = resolve_command(&id, &arguments)
@@ -5875,6 +5904,7 @@ impl<S: ByteSource> Session<S> {
                 self.status = rows.collect::<Vec<_>>().join(" · ");
             }
             Effect::OpenAnnotations(_) => self.annotations_visible = true,
+            Effect::OpenInstructionRelocations(query) => self.instruction_relocations = Some(query),
             Effect::OpenReferenceList => {
                 self.reference_visible = true;
                 self.reference_return = None;
@@ -5923,6 +5953,7 @@ impl<S: ByteSource> Session<S> {
                 self.reference_return = Some(origin);
                 self.reference_selected = index;
             }
+            Command::GotoInstructionRelocation(_) => self.instruction_relocations = None,
             Command::ChangeReferencePage(_) => self.reference_selected = 0,
             Command::CloseReferenceList => {
                 self.reference_visible = false;
@@ -6123,6 +6154,17 @@ impl<S: ByteSource> Session<S> {
                 }),
             branches,
             code_row,
+            instruction_relocations: self.instruction_relocations.map(|query| {
+                InstructionRelocationFrame {
+                    address: format!("{:08X}", query.instruction.offset.get()),
+                    warning: query.warning(),
+                    rows: self
+                        .editor
+                        .instruction_relocation_rows(query)
+                        .map(|row| row.label())
+                        .collect(),
+                }
+            }),
             code_section: self
                 .editor
                 .code_section(self.editor.cursor())
@@ -13329,6 +13371,51 @@ mod tests {
             session.editor.document().patches().unwrap()[0].bytes,
             [0xbc]
         );
+    }
+
+    #[test]
+    fn browser_instruction_relocations_are_read_only_and_follow_the_record() {
+        let mut bytes = pe_checksum_fixture::sample(0x14c);
+        bytes[0x2a0..0x2a5].copy_from_slice(&[0xb8, 0, 0, 0, 0]);
+        pe_checksum_fixture::dword(&mut bytes, 0x98 + 96 + 5 * 8 + 4, 12);
+        pe_checksum_fixture::dword(&mut bytes, 0x404, 12);
+        pe_checksum_fixture::word(&mut bytes, 0x408, 0x30a1);
+        pe_checksum_fixture::word(&mut bytes, 0x40a, 0);
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"goto","input":"2A0"}"#);
+        let before = session.frame();
+        let open = r#"{"action":"named","id":"analysis.instruction-relocations"}"#;
+        request(&mut session, open);
+        let shown = session.frame().instruction_relocations.unwrap();
+        assert_eq!(shown.address, "000002A0");
+        assert_eq!(shown.warning, None);
+        assert_eq!(
+            shown.rows,
+            ["HIGHLOW     bytes 000002A1–000002A4  record 00000408"]
+        );
+        request(
+            &mut session,
+            r#"{"action":"close_instruction_relocations"}"#,
+        );
+        let closed = session.frame();
+        assert!(closed.instruction_relocations.is_none());
+        assert_eq!(closed.cursor, before.cursor);
+
+        request(&mut session, open);
+        request(
+            &mut session,
+            r#"{"action":"follow_instruction_relocation","index":0}"#,
+        );
+        let followed = session.frame();
+        assert_eq!(followed.mode, "Hex");
+        assert_eq!(session.editor.cursor().get(), 0x408);
+        assert!(followed.instruction_relocations.is_none());
+        assert!(!followed.dirty);
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        let returned = session.frame();
+        assert_eq!(returned.mode, "Decode");
+        assert_eq!(returned.cursor, before.cursor);
     }
 
     #[test]

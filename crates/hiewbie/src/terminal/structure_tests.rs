@@ -14,7 +14,7 @@ mod legacy_workflow_tests;
 pub(super) use legacy_dialog_inventory::LEGACY_WALKS;
 
 #[path = "../../../../tests/fixtures/dos_images.rs"]
-mod dos;
+pub(super) mod dos;
 // The H21 corpus also owns the ELF, Mach-O, and TE image builders.
 #[path = "../../../../tests/fixtures/non_pe_headers.rs"]
 pub(super) mod corpus;

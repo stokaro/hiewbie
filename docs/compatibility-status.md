@@ -1421,6 +1421,13 @@ for [#998](https://github.com/stokaro/hiewbie/issues/998) and
 | FMT-017 | Implemented | [N], [PE checksum repair], [Universal signature review], [Universal signature replay], [Structures CLI]: raw saves preserve untouched certificate and code-signature bytes. The pending-patch review uses persisted PE and Mach-O metadata to classify edits against every affected universal member's checked CodeDirectory coverage, signature command, signature blob, unsigned state, unavailable coverage, and member mapping. The generated PTY replay saves and reopens an exact covered-byte edit without modifying unrelated signature bytes. Validity and signing remain outside repair. |
 | FMT-018 | Implemented | [F], [D], [A], [ACLI], [P]: executable/instruction fixtures are generated or independently written; no proprietary binary samples are required. |
 
+For FMT-002, FMT-003, and ISA-013, [Instruction relocations](commands.md#instruction-relocations)
+lists checked DOS MZ and PE loader writes overlapping the current Decode
+instruction. An entry opens the file bytes of its relocation record.
+[DOS](../crates/hiewbie-core/src/formats/dos_tests.rs) and
+[PE](../crates/hiewbie-core/src/analysis_tests.rs) tests cover overlap,
+record navigation, and return to the original instruction.
+
 For FMT-012, `hiewbie --identify` describes any file with the
 [rules of `file` 5.48](adr/0018-file-type-rules.md), also when no executable
 reader accepts it. HIEW 8.63 has no such command. The

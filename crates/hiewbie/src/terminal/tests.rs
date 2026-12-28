@@ -18221,6 +18221,50 @@ fn index_command(ui: &mut Ui<MemorySource>, command: &str) -> UiAction {
 }
 
 #[test]
+fn instruction_relocations_open_the_selected_record_and_return_to_decode() {
+    let mut image = structures::dos::far_jump_mz();
+    image[6..8].copy_from_slice(&2u16.to_le_bytes());
+    image[0x20..0x22].copy_from_slice(&5u16.to_le_bytes());
+    image[0x22..0x24].copy_from_slice(&3u16.to_le_bytes());
+    let mut app = ui(&image);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    app.dispatch(Command::Goto(FileOffset::new(0x74)));
+    screen(&mut app, 80, 25);
+    let cursor = app.editor.cursor();
+    let top = app.top;
+
+    index_command(&mut app, "analysis.instruction-relocations");
+    let list = screen(&mut app, 80, 25);
+    assert!(
+        list.contains("Instruction relocations @ 00000074"),
+        "{list}"
+    );
+    assert!(
+        list.contains("00000077–00000078  record 0000001C"),
+        "{list}"
+    );
+    assert!(
+        list.contains("00000075–00000076  record 00000020"),
+        "{list}"
+    );
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(app.editor.cursor(), cursor);
+    assert_eq!(app.top, top);
+
+    index_command(&mut app, "analysis.instruction-relocations");
+    screen(&mut app, 60, 16);
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    assert_eq!(app.editor.cursor(), FileOffset::new(0x20));
+    assert!(!app.editor.document().is_dirty());
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.mode(), ViewMode::Code);
+    assert_eq!(app.editor.cursor(), cursor);
+    assert_eq!(app.top, top);
+}
+
+#[test]
 fn command_index_runs_the_same_document_controls_as_function_keys() {
     use ViewMode::{Code, Hex, Text};
     let plain = KeyModifiers::NONE;

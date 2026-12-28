@@ -189,6 +189,8 @@ mod hex_word;
 mod inspector;
 pub use inspector::{Inspector, InspectorSpace};
 mod image_lines;
+mod instruction_relocations;
+pub use instruction_relocations::{InstructionRelocation, InstructionRelocations};
 mod integer_edit;
 #[cfg(test)]
 mod macho_names_tests;
@@ -508,6 +510,8 @@ pub enum Command {
     GotoStructureInCode(StructureRef),
     GotoStructureInHex(StructureRef),
     GotoStructureRecord(StructureRef),
+    OpenInstructionRelocations,
+    GotoInstructionRelocation(StructureRef),
     SelectSlice(usize),
     SetDecodeMode(Option<DecodeMode>),
     /// Choose the address map of an extension, or the automatic choice.
@@ -679,6 +683,7 @@ pub enum Effect {
         value: u64,
     },
     OpenReferenceList,
+    OpenInstructionRelocations(InstructionRelocations),
     OpenStrings,
     OpenExtensions,
     OpenAnnotations(AnnotationDialog),
@@ -5265,6 +5270,14 @@ impl<S: ByteSource> Editor<S> {
             }
             Command::FollowBranch(number) => return self.follow_branch(number),
             Command::OpenBranchSlot(number) => return self.open_branch_slot(number),
+            Command::OpenInstructionRelocations => {
+                return Ok(Effect::OpenInstructionRelocations(
+                    self.instruction_relocations()?,
+                ));
+            }
+            Command::GotoInstructionRelocation(selection) => {
+                return self.goto_instruction_relocation(selection);
+            }
             Command::ReturnBranch => return self.return_code(),
             Command::ReturnNavigation => return self.return_navigation(),
             Command::GoForward => return self.go_forward(),

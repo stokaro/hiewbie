@@ -797,6 +797,7 @@ fn read_relocations<S: ByteSource>(
                 "no complete word in the load module",
             )
         };
+        let record_index = result.records.len();
         reader.record(
             result,
             StructureRecord {
@@ -811,6 +812,11 @@ fn read_relocations<S: ByteSource>(
                 detail: format!("{address} ({linear:05X} load-relative) | {detail}"),
             },
         )?;
+        if target.is_some() {
+            result
+                .relocation_write_records
+                .push((record_index, "DOS segment"));
+        }
     }
     result.dos_relocation_targets.sort_unstable();
     if retained < count {

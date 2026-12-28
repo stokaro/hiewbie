@@ -4897,6 +4897,19 @@ table leaves the numeric labels available and Alt+F5 can retry the load.
 Textual labels only decorate checked far call and jump operands. Their
 external targets stay unresolved for branch navigation and reference search.
 
+#### Instruction relocations
+
+In Decode, press F1, then `/`, and run **Instruction relocations**. In the
+browser, find it under **Commands → Advanced commands**. The list shows
+checked DOS MZ or PE32/PE32+ loader writes that overlap the current
+instruction. Each row gives the relocation type, the file byte range it
+writes, and the file offset of the table record.
+
+Enter opens the selected table record in Hex. Backspace returns to the
+instruction. Esc closes the list. When part of the table could not be
+validated, the list shows its checked results with an incomplete-table
+message. The command leaves the file and edit state untouched.
+
 #### Reference search
 
 F6 or Ctrl+D finds the first reference to the address at the cursor. Starting
