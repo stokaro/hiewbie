@@ -244,10 +244,12 @@ impl<S: ByteSource> Ui<S> {
 
     pub(super) fn page_hex(&mut self, forward: bool) -> Result<(), Error> {
         let length = self.editor.document().len();
-        if self.editor.is_editing() || length == 0 {
+        if length == 0 {
             return Ok(());
         }
-        if !forward && length.saturating_sub(self.top) == 1 {
+        // HIEW's one-byte last page traps Page Up in view only (HEX-01).
+        let editing = self.editor.is_editing();
+        if !editing && !forward && length.saturating_sub(self.top) == 1 {
             self.record_row_key(RowKey::PageUp, 0, Some(self.row_width()));
             return Ok(());
         }
@@ -256,6 +258,16 @@ impl<S: ByteSource> Ui<S> {
         let span = self.visible_rows as u64 * stride;
         let cursor = self.editor.cursor().get();
         let column = cursor.saturating_sub(self.top) % stride;
+        let key = if forward {
+            RowKey::PageDown
+        } else {
+            RowKey::PageUp
+        };
+        if forward && cursor == length {
+            // Page Down at the blank EOF cell must not move backward.
+            self.record_row_key(key, 0, Some(self.row_width()));
+            return Ok(());
+        }
         let (top, target) = if forward {
             let next_top = self.top.saturating_add(span);
             let first = next_top.saturating_add(column);
@@ -276,20 +288,23 @@ impl<S: ByteSource> Ui<S> {
             let top = self.top - span;
             (top, cursor.min(self.top - stride + column))
         };
-        self.top = top;
+        if editing && target == cursor {
+            self.record_row_key(key, 0, Some(self.row_width()));
+            self.top = top;
+            return Ok(());
+        }
+        let low = self.hex_digit_navigation() && self.hex_caret_on_low_digit();
         // The two bytes are in the same column.
         let rows = (target.abs_diff(cursor) / stride) as i32;
         self.dispatch_checked(Command::MoveOnScreen {
-            key: if forward {
-                RowKey::PageDown
-            } else {
-                RowKey::PageUp
-            },
+            key,
             rows: if target < cursor { -rows } else { rows },
             width: Some(self.row_width()),
             inside: 0,
-        })
-        .map(drop)
+        })?;
+        self.top = top;
+        self.pointed_low_nibble = low;
+        Ok(())
     }
 
     pub(super) fn shift_hex_view(&mut self, key: KeyCode) -> UiAction {

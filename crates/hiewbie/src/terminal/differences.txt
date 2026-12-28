@@ -19,6 +19,7 @@ FK-01	Hex	A key that does nothing says why on the row above the key bar. HIEW st
 FK-29	Hex	Marking a block shows its next step on the row above the key bar.	HIEW gives no sign that the marking goes on.
 WIDE-01	Hex	A wide terminal shows up to 32 bytes in a row. HIEW shows 16.	More of the file is on the screen. --hiew-layout brings 16 back.
 CRY-01	Hex	A Crypt program can have comments and empty lines.	You can read a stored program later.
+HEX-01	Hex	Page Up and Page Down keep the column and digit in F3 edit. HIEW 8.63 ignores both keys there.	You can edit distant bytes in one transaction and return from a final page of one byte.
 HDR-31	Hex	Shift+F9 on a table of pointers also shows what each pointer leads to. HIEW shows the address only.	You do not have to visit each target.
 H20-01	Code	The shortest form of an instruction is the first row of the choice. HIEW starts with longer ones.	The first row is what Enter writes without the choice.
 H20-03	Code	A new instruction that is longer asks before it overwrites the next ones. HIEW overwrites them without a word.	The bytes behind it are not lost by accident. confirm_longer_instruction turns the question off.
@@ -33,6 +34,7 @@ DEC-34	Code	A call or a jump to a symbol of a Mach-O file shows the name and a k
 DEC-35	Code	A target without bytes in the file shows its address with a dot. HIEW shows an offset that can belong to other bytes.	The number leads to nothing wrong, for example in a packed program.
 DEC-37	Code	A near branch of 16-bit code has the same target in the view and in the edit. HIEW shows two.	The processor goes to only one of them.
 DEC-40	Code	In F3 edit, Up and Down scroll one row at the screen edges. HIEW keeps the edit on one screen.	You can edit adjacent instructions across a screen boundary without leaving the edit.
+DEC-41	Code	Page Down and Page Up follow instruction boundaries in F3 edit and keep the active digit.	You can change instructions on several screens before deciding whether to save.
 HDR-32	Code	mov eax,[402000] shows the name of exported data. HIEW shows the number.	You see which data the code uses. Alt+F11 shows the numbers.
 ARM-01	ARM	ARM code has the names of the current ARM manual, as push {r4,lr}. HIEW has the older stmfd sp!,{r4,lr}.	The text is the same as in the manual and in other tools.
 ARM-06	ARM	Newer instructions such as movw are decoded. HIEW shows another instruction or #UD.	--arm-revision selects an older processor.

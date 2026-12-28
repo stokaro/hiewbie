@@ -4238,6 +4238,13 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn press_row_key(&mut self, key: RowKey) -> UiAction {
+        if matches!(key, RowKey::PageUp | RowKey::PageDown)
+            && self.editor.is_inserting()
+            && self.pending_nibble.is_some()
+        {
+            self.notice("Complete the hex byte or press Backspace to cancel it.");
+            return UiAction::Continue;
+        }
         let result = self.row_key(key);
         self.report(result)
     }
@@ -4258,8 +4265,11 @@ impl<S: ByteSource> Ui<S> {
         }
         let forward = matches!(key, RowKey::Down | RowKey::PageDown | RowKey::LastRow);
         match (self.editor.mode(), key) {
+            (ViewMode::Code, RowKey::PageUp | RowKey::PageDown) if self.editor.is_editing() => {
+                self.move_code_edit_row(key)
+            }
             (ViewMode::Code, _) if self.hex_digit_navigation() => match key {
-                RowKey::Up | RowKey::Down => self.move_code_edit_row(forward),
+                RowKey::Up | RowKey::Down => self.move_code_edit_row(key),
                 _ => Ok(()),
             },
             (ViewMode::Code, _) if self.code_navigation() => match key {

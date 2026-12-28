@@ -1259,8 +1259,13 @@ In the Decode overwrite grid, Up and Down select the start of the adjacent
 decoded row and retain the high or low digit. At the top or bottom of the
 screen the native editor scrolls by one row. The edit stays open, including
 any changes outside the visible rows. Left and Right still move by digit.
-Crossing a row boundary keeps the whole instruction visible. Ordinary Home,
-End, Page Up, and Page Down leave the edit position in place. F3 restores
+Crossing a row boundary keeps the whole instruction visible. In native
+edit, [Page Down and Page Up](ux-deviations.md#dec-41) use the current
+instruction lengths and keep the active digit. Page Down selects the first
+instruction of the next page, or the final instruction on the last page.
+Page Up selects the last instruction of the preceding page, or the first
+instruction when already on the first page. Home and End leave the edit
+position in place. F3 restores
 the selected source byte and advances one byte, keeping the active digit.
 
 Ctrl+P opens an explicit before-and-after preview from the input or the
@@ -2261,8 +2266,11 @@ displayed row, including a one-byte shift. On a short row, End in byte edit
 selects the blank position at EOF. For example, with 16 bytes in a 32-byte
 row, F3, End, `58`, F9 appends `58` at `10h`. End, F3, `58`, F9 replaces
 the last byte at `0Fh`. Both sequences replace that byte on a 16-byte row.
-Page Up and Page Down leave the edit position in place. Esc restores the
-cursor and viewport from the start of editing.
+In native Hex edit, [Page Up and Page Down](ux-deviations.md#hex-01)
+keep the byte column and active digit. Page Up also works on a final page
+of one byte. In insert mode, finish a new byte or cancel the first digit
+with Backspace before paging. Esc restores the cursor and viewport from
+the start of editing and discards changes on all pages.
 
 During Hex overwrite, Left and Right traverse both digits of a byte in the
 hexadecimal column. Up and Down preserve the active digit. Moving away with

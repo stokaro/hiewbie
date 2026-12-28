@@ -53,7 +53,14 @@ impl EditRows {
         let keep = rows
             .first()
             .filter(|_| self.source == Some(source))
-            .and_then(|row| self.starts.binary_search(&row.offset).ok())
+            .and_then(|row| {
+                if row.offset.get() == self.end {
+                    // Page Down starts immediately after the previous window.
+                    Some(self.starts.len())
+                } else {
+                    self.starts.binary_search(&row.offset).ok()
+                }
+            })
             .unwrap_or(0);
         self.starts.truncate(keep);
         self.starts
@@ -187,25 +194,27 @@ impl<S: ByteSource> Ui<S> {
     /// Page Up shows the rows before the first one on the screen, with the
     /// cursor on the last of them, like HIEW 8.63.
     pub(super) fn page_code_up(&mut self) -> Result<(), hiewbie_core::Error> {
+        let selected = self.code_viewport.selected_line.min(self.visible_rows - 1) as i32;
+        self.page_code_up_from(selected, self.code_viewport.inside)
+    }
+
+    fn page_code_up_from(&mut self, selected: i32, inside: u64) -> Result<(), hiewbie_core::Error> {
         let old = self.editor.cursor();
         let old_top = FileOffset::new(self.top);
         let page = self.visible_rows;
-        let selected = self.code_viewport.selected_line.min(page - 1) as i32;
         let Some(CodePage { top, cursor }) = self.editor.code_page_before(old_top, page)? else {
             // The first page is on the screen.
-            return self.go_to_code_row(
-                RowKey::PageUp,
-                old_top,
-                self.code_viewport.inside,
-                -selected,
-            );
+            return self.go_to_code_row(RowKey::PageUp, old_top, inside, -selected);
         };
-        let rows = if cursor < old_top && top.get() > 0 {
+        let rows = if !self.editor.is_recording() || (cursor < old_top && top.get() > 0) {
+            // Only a recording needs the exact distance on a short first page.
             -selected - 1
         } else {
-            self.editor.code_row_distance(top, old, cursor)?
+            // The blank edit cell follows the last row of the listing.
+            let last = FileOffset::new(self.editor.document().len().saturating_sub(1));
+            self.editor.code_row_distance(top, old.min(last), cursor)? - i32::from(old > last)
         };
-        self.go_to_code_row(RowKey::PageUp, cursor, self.code_viewport.inside, rows)?;
+        self.go_to_code_row(RowKey::PageUp, cursor, inside, rows)?;
         self.top = top.get();
         Ok(())
     }
@@ -247,9 +256,17 @@ impl<S: ByteSource> Ui<S> {
         )
     }
 
-    pub(super) fn move_code_edit_row(&mut self, forward: bool) -> Result<(), hiewbie_core::Error> {
+    pub(super) fn move_code_edit_row(&mut self, key: RowKey) -> Result<(), hiewbie_core::Error> {
         let cursor = self.editor.cursor();
-        let low = self.hex_caret_on_low_digit();
+        let length = self.editor.document().len();
+        if (key == RowKey::PageDown && cursor.get() == length)
+            || (key == RowKey::PageUp && cursor.get() == 0)
+        {
+            self.record_row_key(key, 0, None);
+            return Ok(());
+        }
+        let low = self.hex_digit_navigation() && self.hex_caret_on_low_digit();
+        // Even a single digit can change the instruction at the page break.
         self.commit_pending_overwrite()?;
         self.pointed_low_nibble = low;
         if !self
@@ -258,17 +275,59 @@ impl<S: ByteSource> Ui<S> {
         {
             self.decode_code_viewport(cursor)?;
         }
-        let key = if forward { RowKey::Down } else { RowKey::Up };
+        let moved = self.select_code_edit_row(key, cursor, length);
+        self.pointed_low_nibble = low;
+        moved
+    }
+
+    fn select_code_edit_row(
+        &mut self,
+        key: RowKey,
+        cursor: FileOffset,
+        length: u64,
+    ) -> Result<(), hiewbie_core::Error> {
         let rows = &self.edit_rows;
         let Some(index) = rows
             .starts
             .partition_point(|&start| start <= cursor)
             .checked_sub(1)
         else {
+            if key == RowKey::PageUp {
+                return self.page_code_up_from(0, 0);
+            }
             return Ok(());
         };
         let start = rows.starts[index];
-        let length = self.editor.document().len();
+        // The edit can have moved the cursor inside its instruction.
+        let eof = cursor.get() == length;
+        let inside = if eof { 0 } else { cursor.get() - start.get() };
+        if key == RowKey::PageUp {
+            let selected = (index + usize::from(eof) - rows.first) as i32;
+            if rows.first < self.visible_rows {
+                return self.page_code_up_from(selected, inside);
+            }
+            let top = rows.starts[rows.first - self.visible_rows];
+            let target = rows.starts[rows.first - 1];
+            self.go_to_code_row(key, target, inside, -selected - 1)?;
+            self.top = top.get();
+            return Ok(());
+        }
+        if key == RowKey::PageDown {
+            let next_page = rows.end < length;
+            let last = rows.starts.len() - 1;
+            let target = if next_page {
+                FileOffset::new(rows.end)
+            } else {
+                rows.starts[last]
+            };
+            let distance = last + usize::from(next_page) - index;
+            self.go_to_code_row(key, target, inside, distance as i32)?;
+            if next_page {
+                self.top = target.get();
+            }
+            return Ok(());
+        }
+        let forward = key == RowKey::Down;
         let target = if forward {
             rows.starts
                 .get(index + 1)
@@ -287,17 +346,10 @@ impl<S: ByteSource> Ui<S> {
             self.record_row_key(key, 0, None);
             return Ok(());
         };
-        // The edit can have moved the cursor inside its instruction.
-        let inside = if cursor.get() == length {
-            0
-        } else {
-            cursor.get() - start.get()
-        };
         let next_top = (target.get() == rows.end)
             .then(|| rows.starts.get(rows.first + 1).copied().unwrap_or(target));
         self.go_to_code_row(key, target, inside, if forward { 1 } else { -1 })?;
         self.top = next_top.map_or(self.top.min(target.get()), |top| top.get());
-        self.pointed_low_nibble = low;
         Ok(())
     }
 
