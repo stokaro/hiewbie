@@ -234,9 +234,9 @@ dependencies = [
 
 [[package]]
 name = "demangler"
-version = "0.3.1"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9822435e3f96c2817db353c2554316110626274547c4afc8d10b8a56a460df72"
+checksum = "e4b22d98b9378dada63d72af26cea244c4fe35059097ce64915f67e6e456a795"
 
 [[package]]
 name = "digest"
