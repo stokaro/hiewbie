@@ -109,6 +109,14 @@ fn row_addresses(row: &CodeRow) -> impl Iterator<Item = VirtualAddress> {
 impl<S: ByteSource> Editor<S> {
     /// Collect the names and comments for rows of the current revision.
     pub fn code_names(&mut self, rows: &[CodeRow]) -> CodeNames {
+        self.code_names_with_definitions(rows, false)
+    }
+
+    pub(crate) fn code_names_with_definitions(
+        &mut self,
+        rows: &[CodeRow],
+        readable_names: bool,
+    ) -> CodeNames {
         let len = self.document.len();
         let base = self.decode_context().base.get();
         // A 64-bit Mach-O object holds zeros in place of these addresses. In a
@@ -166,6 +174,18 @@ impl<S: ByteSource> Editor<S> {
             }
         }
         found.names = self.names_at(&wanted);
+        if readable_names && !self.decode_context().raw {
+            self.analysis.prepare_code_definitions(&mut self.document);
+            self.analysis.prepare_language_metadata(&mut self.document);
+            for offset in wanted {
+                if let Some(text) = self.analysis.language_symbol(offset) {
+                    found.names.entry(offset).or_insert_with(|| CodeName {
+                        text: text.to_owned(),
+                        source: CodeNameSource::Symbol,
+                    });
+                }
+            }
+        }
         found
     }
 

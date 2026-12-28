@@ -6759,7 +6759,7 @@ impl<S: ByteSource> Session<S> {
                 main.into_iter().chain(pointer)
             })
             .collect();
-        let names = read_names(&mut self.editor, true, &rows);
+        let names = read_names(&mut self.editor, true, true, &rows);
         let settings = RowSettings {
             symbolic: true,
             readable_names: true,
@@ -6991,6 +6991,41 @@ mod tests {
                 .iter()
                 .any(|(label, name)| *label == "Name" && name == RUST_SYMBOL)
         );
+    }
+
+    #[test]
+    fn browser_qualifies_compiler_symbols_and_retains_the_originals() {
+        use macho_names_fixture::{LONG, READABLE_BINARY_LABELS, START, program_with_long_name};
+        for (symbol, readable) in READABLE_BINARY_LABELS {
+            let mut session = Session::new(MemorySource::new(program_with_long_name(symbol)));
+            session.request(Request::Resize {
+                columns: 235,
+                rows: 25,
+            });
+            request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+            request(
+                &mut session,
+                &format!(r#"{{"action":"goto","input":"{START:X}"}}"#),
+            );
+            let rows = decode_rows(&session.frame());
+            assert!(
+                rows.iter().any(|row| row.contains("call")
+                    && row.contains(readable)
+                    && row.contains("--↓")),
+                "{rows:#?}"
+            );
+            request(
+                &mut session,
+                &format!(r#"{{"action":"goto","input":"{LONG:X}"}}"#),
+            );
+            assert!(
+                session
+                    .frame()
+                    .code_row
+                    .iter()
+                    .any(|(label, name)| *label == "Name" && name == symbol)
+            );
+        }
     }
 
     #[test]

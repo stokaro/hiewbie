@@ -33,6 +33,7 @@ const N_SECT: u8 = 0xe;
 mod code_symbols;
 mod dyld;
 mod load_commands;
+pub(crate) mod objc;
 
 pub(crate) use code_symbols::{MachCodeSymbol, MachCodeSymbols};
 pub(crate) use dyld::MachReferenceLoad;

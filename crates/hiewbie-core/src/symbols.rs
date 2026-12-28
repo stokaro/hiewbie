@@ -19,6 +19,7 @@ mod elf;
 pub(crate) use elf::{
     ArmMappingInventory, ElfBranchPointers, ElfMappingLoad, ElfReferenceLoad, ElfReferenceMetadata,
 };
+pub(crate) mod go;
 mod macho;
 mod msvc_name;
 mod pe;
@@ -36,6 +37,9 @@ pub const MAX_SYMBOL_READ_BYTES: usize = 128 * 1024 * 1024;
 pub const MAX_SYMBOL_NAME_BYTES: usize = 4096;
 pub const MAX_SYMBOL_TEXT_BYTES: usize = 128 * 1024 * 1024;
 pub const MAX_SYMBOL_NOTES: usize = 32;
+
+// The listing may run synchronously. Full symbol inspection has its own budget.
+const CODE_SYMBOL_BYTES: usize = 2 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SymbolKind {
@@ -470,6 +474,22 @@ fn inspect_with_cancel<S: ByteSource>(
     image: &Executable,
     canceled: Option<&AtomicBool>,
 ) -> Result<SymbolTable, FormatError> {
+    inspect_with_limits(
+        document,
+        image,
+        canceled,
+        MAX_SYMBOL_READ_BYTES,
+        MAX_SYMBOL_TEXT_BYTES,
+    )
+}
+
+fn inspect_with_limits<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+    canceled: Option<&AtomicBool>,
+    read_limit: usize,
+    text_limit: usize,
+) -> Result<SymbolTable, FormatError> {
     if image.generation == u64::MAX || image.generation != document.generation() {
         return Err(FormatError::Unsupported(
             "symbols from stale executable metadata",
@@ -481,6 +501,8 @@ fn inspect_with_cancel<S: ByteSource>(
         read_bytes: 0,
         text_bytes: 0,
         windows: Some(ReadWindows::default()),
+        read_limit,
+        text_limit,
         canceled,
     };
     reader.range(0, image.slice.len)?;
@@ -504,6 +526,104 @@ fn inspect_with_cancel<S: ByteSource>(
             Err(FormatError::Unsupported("TE symbol/import/export tables"))
         }
     }
+}
+
+/// A short, one-time inventory for Decode's optional names in ELF and COFF.
+/// Large or compressed tables remain available through explicit symbol inspection.
+pub(crate) fn inspect_code_definitions<S: ByteSource>(
+    document: &mut Document<S>,
+    image: &Executable,
+    loaded: Option<&SymbolTable>,
+) -> BTreeMap<FileOffset, String> {
+    let mut names = BTreeMap::new();
+    let owned;
+    let table = if let Some(table) = loaded {
+        table
+    } else {
+        if matches!(image.format, BinaryFormat::Elf32 | BinaryFormat::Elf64) {
+            let mut size = 0u64;
+            for section in image
+                .elf_sections()
+                .iter()
+                .filter(|section| matches!(section.kind, 2 | 3 | 11))
+            {
+                size = size.saturating_add(section.size);
+                if size > CODE_SYMBOL_BYTES as u64
+                    || section.flags & 0x800 != 0
+                    || section.name.starts_with(".zdebug")
+                {
+                    return names;
+                }
+            }
+        }
+        owned = match inspect_with_limits(
+            document,
+            image,
+            None,
+            CODE_SYMBOL_BYTES,
+            CODE_SYMBOL_BYTES,
+        ) {
+            Ok(table) => table,
+            Err(_) => return names,
+        };
+        &owned
+    };
+    let mut spans = Vec::new();
+    let mut add_code = |offset: u64, size: u64| {
+        if let Some(end) = offset.checked_add(size)
+            && end <= document.len()
+            && size != 0
+        {
+            spans.push((offset, end));
+        }
+    };
+    for region in image.regions.iter().filter(|region| region.executable) {
+        add_code(
+            region.file.offset.get(),
+            region.file.len.min(region.memory_size),
+        );
+    }
+    // Relocatable inputs have section-relative definitions before any load mapping.
+    for section in image
+        .elf_sections()
+        .iter()
+        .filter(|section| section.flags & 6 == 6 && section.kind != 8)
+    {
+        add_code(section.offset, section.size);
+    }
+    if matches!(image.format, BinaryFormat::Coff32 | BinaryFormat::Coff64) {
+        for section in image.pe_sections().iter().filter(|section| {
+            section.characteristics & 0x2000_0000 != 0 && section.unavailable.is_none()
+        }) {
+            add_code(section.raw_offset.get(), section.raw_size);
+        }
+    }
+    let spans = merged_spans(spans);
+    let mut text_bytes = 0usize;
+    for symbol in &table.entries {
+        if symbol.name.is_empty()
+            || symbol.label
+            || symbol.name.starts_with('.')
+            || matches!(symbol.name.as_str(), "$a" | "$d" | "$t" | "$x")
+            || !matches!(symbol.kind, SymbolKind::Defined | SymbolKind::Export)
+        {
+            continue;
+        }
+        if let Ok(offset) = symbol.target.file_offset(image)
+            && let Some(index) = spans
+                .partition_point(|(start, _)| *start <= offset.get())
+                .checked_sub(1)
+            && offset.get() < spans[index].1
+            && let std::collections::btree_map::Entry::Vacant(entry) = names.entry(offset)
+        {
+            text_bytes += symbol.name.len();
+            if text_bytes > CODE_SYMBOL_BYTES {
+                break;
+            }
+            entry.insert(symbol.name.clone());
+        }
+    }
+    names
 }
 
 fn netware_symbols(image: &Executable) -> Result<SymbolTable, FormatError> {
@@ -532,7 +652,7 @@ fn netware_symbols(image: &Executable) -> Result<SymbolTable, FormatError> {
     Ok(table)
 }
 
-pub(crate) use macho::{MachCodeSymbol, MachCodeSymbols, MachReferenceLoad};
+pub(crate) use macho::{MachCodeSymbol, MachCodeSymbols, MachReferenceLoad, objc};
 
 pub(crate) fn inspect_macho_code_symbols<S: ByteSource>(
     document: &mut Document<S>,
@@ -663,6 +783,8 @@ fn relocation_reader<'a, S: ByteSource>(
         read_bytes: 0,
         text_bytes: 0,
         windows: None,
+        read_limit: MAX_SYMBOL_READ_BYTES,
+        text_limit: MAX_SYMBOL_TEXT_BYTES,
         canceled: None,
     })
 }
@@ -707,6 +829,8 @@ struct Reader<'a, S: ByteSource> {
     slice: FileRange,
     read_bytes: usize,
     text_bytes: usize,
+    read_limit: usize,
+    text_limit: usize,
     canceled: Option<&'a AtomicBool>,
     /// `None` reads exactly what a step asks for.
     windows: Option<ReadWindows>,
@@ -759,10 +883,10 @@ impl<S: ByteSource> Reader<'_, S> {
         self.read_bytes = self
             .read_bytes
             .checked_add(length)
-            .filter(|total| *total <= MAX_SYMBOL_READ_BYTES)
+            .filter(|total| *total <= self.read_limit)
             .ok_or(FormatError::Limit {
                 resource: "symbol read bytes",
-                limit: MAX_SYMBOL_READ_BYTES,
+                limit: self.read_limit,
             })?;
         Ok(())
     }
@@ -949,10 +1073,10 @@ impl<S: ByteSource> Reader<'_, S> {
         self.text_bytes = self
             .text_bytes
             .checked_add(length)
-            .filter(|total| *total <= MAX_SYMBOL_TEXT_BYTES)
+            .filter(|total| *total <= self.text_limit)
             .ok_or(FormatError::Limit {
                 resource: "symbol text bytes",
-                limit: MAX_SYMBOL_TEXT_BYTES,
+                limit: self.text_limit,
             })?;
         Ok(())
     }

@@ -188,6 +188,7 @@ fn branches_of_an_object_have_keys_and_return() {
         let (image, start) = object(big);
         for size in [(80, 25), (100, 35)] {
             let mut app = ui(&image);
+            app.profile_layout.wide = false;
             app.dispatch(Command::Goto(FileOffset::new(start)));
             app.dispatch(Command::SetMode(ViewMode::Code));
             app.top = start;

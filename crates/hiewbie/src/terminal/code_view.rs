@@ -134,7 +134,12 @@ impl<S: ByteSource> Ui<S> {
                 return;
             }
         };
-        let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
+        let names = read_names(
+            &mut self.editor,
+            self.symbolic_operands,
+            self.profile_layout.wide,
+            &rows,
+        );
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
             readable_names: false,
@@ -449,7 +454,12 @@ impl<S: ByteSource> Ui<S> {
         if let Err(error) = self.load_ne_ordinals() {
             self.notice_view_error(error);
         }
-        let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
+        let names = read_names(
+            &mut self.editor,
+            self.symbolic_operands,
+            self.profile_layout.wide,
+            &rows,
+        );
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
             readable_names: self.profile_layout.wide,

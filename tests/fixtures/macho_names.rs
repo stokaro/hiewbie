@@ -19,6 +19,18 @@ pub const LAZY: usize = 0x1008;
 pub const COUNTER: usize = 0x1010;
 /// The records of the symbols, 16 bytes each.
 pub const SYMBOLS: usize = 0x2000;
+// Original compiler inputs for the format-specific Decode display tests.
+// Clang: namespace mesh { struct Grid { int solve(int); }; }
+// Swift: public struct Grid { public func solve<T>(_ value: T) -> T { value } }
+// GNU Fortran: module mesh with a contained procedure called solve.
+pub const READABLE_BINARY_LABELS: [(&str, &str); 5] = [
+    ("__ZN4mesh4Grid5solveEi", "mesh::Grid::solve(int)"),
+    ("_floor_value", "floor_value"),
+    ("_$s4Mesh4GridV5solveyxxlF", "Mesh.Grid.solve"),
+    ("__D4mesh5solveFiZi", "mesh.solve"),
+    ("___mesh_MOD_solve", "mesh.solve"),
+];
+
 pub const LONG_FUNCTION: &str = "_aVeryLongFunctionNameThatNeedsMoreThanFortyColumns";
 pub const LONG_DATA: &str = "_aVeryLongDataNameThatNeedsMoreThanFortyColumns";
 

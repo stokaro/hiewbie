@@ -116,7 +116,12 @@ impl ViewPrinter<'_> {
                 pointer.label = value_key;
             }
         }
-        let names = read_names(editor, self.settings.symbolic, &rows);
+        let names = read_names(
+            editor,
+            self.settings.symbolic,
+            self.settings.readable_names,
+            &rows,
+        );
         let view = CodeRows::new(editor, self.settings, names);
         let pe64 = view
             .image

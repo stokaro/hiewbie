@@ -86,7 +86,7 @@ fn first(editor: &mut Editor<MemorySource>, source: &str) -> String {
 /// The text of the row at the cursor with one space between its parts.
 fn row(editor: &mut Editor<MemorySource>) -> String {
     let rows = editor.code_rows(1).unwrap();
-    let names = read_names(editor, false, &rows);
+    let names = read_names(editor, false, false, &rows);
     let settings = RowSettings {
         readable_names: false,
         symbolic: false,
