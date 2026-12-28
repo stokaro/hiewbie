@@ -393,6 +393,7 @@ pub(crate) enum Request {
     MacroStep,
     MacroCancel,
     FileInformation,
+    ToggleInspector,
     MarkBlock,
     TextOptions {
         encoding: TextEncoding,
@@ -1447,6 +1448,7 @@ fn format_address(value: i128, width: usize) -> String {
 #[derive(Default)]
 struct ViewLines {
     lines: Vec<Vec<Cell>>,
+    inspector: Option<hiewbie_core::Inspector>,
     branches: Vec<BranchActionFrame>,
     code_row: Vec<(&'static str, String)>,
 }
@@ -1462,6 +1464,8 @@ impl From<Vec<Vec<Cell>>> for ViewLines {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Frame {
+    inspector_enabled: bool,
+    inspector: Option<hiewbie_core::Inspector>,
     mode: &'static str,
     cursor: String,
     address_copy: Option<String>,
@@ -1598,6 +1602,7 @@ struct TextPlacement {
 }
 
 pub(crate) struct Session<S: ByteSource> {
+    inspector_enabled: bool,
     editor: Editor<S>,
     top: u64,
     columns: usize,
@@ -1705,6 +1710,7 @@ impl<S: ByteSource> Session<S> {
             columns: 80,
             rows: 22,
             low_nibble: false,
+            inspector_enabled: false,
             code_page: Vec::new(),
             ascii_input: false,
             text_options: TextOptions::default(),
@@ -2319,6 +2325,12 @@ impl<S: ByteSource> Session<S> {
             }
             Request::MacroCancel => {
                 self.cancel_macro();
+                return Ok(());
+            }
+            Request::ToggleInspector => {
+                if self.editor.mode() != ViewMode::Text {
+                    self.inspector_enabled = !self.inspector_enabled;
+                }
                 return Ok(());
             }
             Request::FileInformation => {
@@ -5999,12 +6011,13 @@ impl<S: ByteSource> Session<S> {
             ViewMode::Code => self.code_lines(),
             ViewMode::Text if self.text_index.is_none() => self.text_lines().map(ViewLines::from),
             ViewMode::Text => Ok(ViewLines::default()),
-            ViewMode::Hex => self.byte_lines().map(ViewLines::from),
+            ViewMode::Hex => self.hex_lines(),
         };
         let ViewLines {
             lines,
             branches,
             code_row,
+            inspector,
         } = match result {
             Ok(view) => view,
             Err(error) => {
@@ -6038,6 +6051,8 @@ impl<S: ByteSource> Session<S> {
         });
         let extension_commands = self.extension_command_frames();
         let mut frame = Frame {
+            inspector_enabled: self.inspector_enabled,
+            inspector,
             mode: match mode {
                 ViewMode::Text => "Text",
                 ViewMode::Hex => "Hex",
@@ -6341,6 +6356,29 @@ impl<S: ByteSource> Session<S> {
                     .collect()
             })
             .collect())
+    }
+
+    fn hex_lines(&mut self) -> Result<ViewLines, hiewbie_core::Error> {
+        let mut view = ViewLines::from(self.byte_lines()?);
+        if self.inspector_enabled && self.extension_resident.is_none() {
+            // The first cell is a space, formatted address, marker and two spaces.
+            let address = view
+                .lines
+                .iter()
+                .filter_map(|row| row.first())
+                .map(|cell| cell.text.len().saturating_sub(4))
+                .max()
+                .unwrap_or_else(|| self.hex_address_width());
+            if let Some(space) = hiewbie_core::InspectorSpace::hex(
+                self.columns,
+                self.rows,
+                address,
+                self.bytes_per_row(),
+            ) {
+                view.inspector = Some(self.editor.inspect_hex(space, None));
+            }
+        }
+        Ok(view)
     }
 
     fn byte_lines(&mut self) -> Result<Vec<Vec<Cell>>, hiewbie_core::Error> {
@@ -6773,10 +6811,30 @@ impl<S: ByteSource> Session<S> {
                 cell(" ", caret(true)),
             ]);
         }
+        let mut inspector = None;
+        if self.inspector_enabled && self.extension_resident.is_none() {
+            use unicode_width::UnicodeWidthStr;
+            let widest = lines
+                .iter()
+                .map(|line| {
+                    line.iter()
+                        .map(|cell| cell.columns.unwrap_or_else(|| cell.text.width()))
+                        .sum::<usize>()
+                })
+                .max()
+                .unwrap_or_default()
+                + 1; // Position bar added by frame().
+            if let Some(space) = hiewbie_core::InspectorSpace::code(self.columns, self.rows, widest)
+            {
+                let selected = rows.iter().find(|row| row.contains(current));
+                inspector = Some(self.editor.inspect_code(space, selected, false));
+            }
+        }
         Ok(ViewLines {
             lines,
             branches,
             code_row,
+            inspector,
         })
     }
 }
@@ -11463,6 +11521,12 @@ mod tests {
         let mut bytes = vec![0; 0x1000];
         bytes.extend([0xff; 0x1000]);
         let mut session = Session::new(MemorySource::new(bytes));
+        session.request(Request::Resize {
+            columns: 240,
+            rows: 23,
+        });
+        session.request(Request::ToggleInspector);
+        assert!(session.frame().inspector.is_some());
         session.register_extension(include_bytes!(
             "../../../examples/plugins/byte-map/byte-map.hxe"
         ));
@@ -11474,6 +11538,7 @@ mod tests {
         finish_extension(&mut session);
         let view = session.frame().extension_resident.unwrap();
         assert_eq!(view.id, "extension-view.byte-map.map");
+        assert!(session.frame().inspector.is_none());
         assert_eq!(view.kind, "map");
         assert!(view.focused);
         assert_eq!(view.view.len(), 18);
@@ -11523,6 +11588,7 @@ mod tests {
 
         session.request(Request::ExtensionResidentClose);
         let frame = session.frame();
+        assert!(frame.inspector.is_some());
         assert!(
             frame.extension_resident.is_none(),
             "{} run={} resident={}",
@@ -12985,6 +13051,94 @@ mod tests {
     }
 
     #[test]
+    fn browser_inspector_keeps_hit_targets_block_and_pending_byte() {
+        let mut session = Session::new(MemorySource::new(vec![0x41; 256]));
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        assert!(!session.frame().inspector_enabled);
+        request(
+            &mut session,
+            r#"{"action":"point","hit":{"offset":2,"column":"high"},"anchor":3}"#,
+        );
+        let mark = session.editor.block_selection().unwrap();
+        request(&mut session, r#"{"action":"begin"}"#);
+        request(&mut session, r#"{"action":"key","input":"B"}"#);
+        let generation = session.editor.document().generation();
+        request(&mut session, r#"{"action":"toggle_inspector"}"#);
+        for (columns, rows, visible) in [
+            (80, 23, false),
+            (119, 23, false),
+            (120, 23, true),
+            (121, 23, true),
+            (141, 23, true),
+            (142, 23, false),
+            (183, 23, false),
+            (184, 23, true),
+            (185, 23, true),
+            (240, 11, false),
+            (240, 12, true),
+            (240, 13, true),
+        ] {
+            session.request(Request::Resize { columns, rows });
+            let frame = session.frame();
+            assert_hex_frame_fits(&frame, if columns >= 142 { 32 } else { 16 });
+            assert_eq!(frame.inspector.is_some(), visible);
+            if let Some(panel) = frame.inspector {
+                assert!(panel.lines.join("\n").contains("Bytes  B1"));
+            }
+            assert!(frame.low_nibble && frame.dirty);
+            assert_eq!(session.editor.cursor().get(), 2);
+            assert_eq!(session.editor.document().generation(), generation);
+            assert_eq!(session.editor.block_selection(), Some(mark));
+        }
+        session.request(Request::ToggleInspector);
+        request(&mut session, r#"{"action":"key","input":"C"}"#);
+        assert_eq!(
+            session.editor.document().patches().unwrap()[0].bytes,
+            [0xbc]
+        );
+    }
+
+    #[test]
+    fn browser_inspector_follows_the_frame_without_consuming_a_return() {
+        let mut session = Session::new(MemorySource::new(vec![
+            0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3,
+        ]));
+        request(&mut session, r#"{"action":"toggle_inspector"}"#);
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"x86-32"}}"#,
+        );
+        let history = session.editor.navigation_order();
+        for columns in [145, 146, 147, 80, 240] {
+            session.request(Request::Resize { columns, rows: 23 });
+            let frame = session.frame();
+            assert_eq!(frame.inspector.is_some(), columns >= 146);
+            if let Some(panel) = frame.inspector {
+                assert!(panel.lines.join("\n").contains("00000006  C3"), "{panel:?}");
+            }
+            assert_eq!(session.editor.navigation_order(), history);
+        }
+        request(&mut session, r#"{"action":"follow","label":"1"}"#);
+        assert_eq!(session.editor.cursor().get(), 6);
+        assert!(
+            session
+                .frame()
+                .inspector
+                .unwrap()
+                .lines
+                .join("\n")
+                .contains("No direct branch")
+        );
+        request(&mut session, r#"{"action":"return_branch"}"#);
+        assert_eq!(session.editor.cursor().get(), 0);
+        request(&mut session, r#"{"action":"mode","mode":"text"}"#);
+        assert!(session.frame().inspector.is_none());
+        request(&mut session, r#"{"action":"mode","mode":"hex"}"#);
+        assert!(session.frame().inspector.is_some());
+    }
+
+    #[test]
     fn browser_hex_rows_use_bounded_power_of_two_widths() {
         let mut session = Session::new(MemorySource::new(vec![b'A'; 256]));
         for (columns, row_bytes) in [
@@ -13085,6 +13239,15 @@ mod tests {
             .editor
             .dispatch(Command::GotoFileTarget(FileOffset::new(TARGET + 33)))
             .unwrap();
+        session.request(Request::ToggleInspector);
+        for columns in [191, 192, 193] {
+            session.request(Request::Resize { columns, rows: 23 });
+            let frame = session.frame();
+            assert_eq!(frame.inspector.is_some(), columns >= 192);
+            if let Some(panel) = frame.inspector {
+                assert!(panel.lines[1].contains("100000021"));
+            }
+        }
         for (columns, row_bytes) in [
             (28, 1),
             (30, 2),

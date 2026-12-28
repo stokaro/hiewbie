@@ -592,6 +592,12 @@ cover full and partial rows, byte-shifted origins and the last representable
 offset. In a short byte row, End in edit selects EOF. In view it selects
 the last backed byte.
 
+#### Optional Inspector
+
+The [delivery checks](evidence/wide-inspector-1146.md#delivery) cover the
+[Inspector](commands.md#inspector) in Hex and Decode. This opt-in addition
+uses the measured document width and preserves the classic layout.
+
 #### Help width and the encoding catalog
 
 The published v0.1.0 uses the [HIEW 8.63 frame width](reference/hiew-8.63.md#translation-table-help-on-wide-consoles).

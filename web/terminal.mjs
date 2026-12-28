@@ -15,6 +15,7 @@ const hemUnavailableReason = !legacyHemPackaged
 
 const terminal = document.querySelector("#terminal");
 const viewport = document.querySelector("#viewport");
+const inspector = document.querySelector("#inspector");
 const filename = document.querySelector("#filename");
 const position = document.querySelector("#position");
 const status = document.querySelector("#status");
@@ -226,6 +227,7 @@ function activateSession(session) {
     else {
         filename.textContent = session.file?.name ?? "hiewbie";
         viewport.replaceChildren();
+        renderInspector(null);
         position.textContent = "";
         status.textContent = session.file ? "Opening the local file…" : "Loading the editor…";
         updateKeys();
@@ -495,6 +497,7 @@ function resetSessionToOriginal(session) {
     openSessionFile(session);
     if (session === activeSession) {
         frame = null;
+        renderInspector(null);
         status.textContent = "Reloading the original selected file…";
     }
 }
@@ -646,6 +649,12 @@ const integerEditors = [
     ["dword-value", "Dword value"],
     ["qword-value", "Qword value"],
 ];
+
+function renderInspector(panel) {
+    inspector.hidden = !panel;
+    inspector.textContent = panel ? panel.lines.join("\n") : "";
+    if (panel) inspector.style.setProperty("--column", panel.column);
+}
 
 function renderViewport(lines, previousLines) {
     for (const [y, cells] of lines.entries()) {
@@ -1043,6 +1052,10 @@ function renderFrame(next, name, id, requestId) {
         if (press && !ownStep) cancelPointerGesture();
     }
     renderViewport(next.lines, frame?.lines ?? []);
+    // A worker frame may still use the dimensions before a resize.
+    const measured = next.inspector && size();
+    renderInspector(measured && measured.columns >= next.columns && measured.rows >= next.lines.length
+        ? next.inspector : null);
     frame = next;
     frameId = id;
     viewport.toggleAttribute("data-scrollbar-enabled", !frame.editing);
@@ -6151,6 +6164,9 @@ function getBrowserActions() {
         action("view.toggle-file-offsets", frame?.file_offsets ? "Show mapped addresses" : "Show file offsets", "View",
             () => send("named", { id: "view.toggle-file-offsets" }), viewing && binary, binaryReason,
             "Switch address presentation without moving or changing bytes.", "", ["offsets", "mapped", "addresses"]),
+        action("view.toggle-inspector", frame?.inspector_enabled ? "Hide Inspector" : "Show Inspector", "View",
+            () => send("toggle_inspector"), available && binary, binaryReason,
+            "Show cursor values or a direct branch destination when there is room.", "", ["bytes", "preview", "destination"]),
         action("view.toggle-function-keys", workspaceMode() === "terminal" ? "Hide function keys" : "Show function keys", "View",
             () => document.querySelector("#shell-workspace-mode").click(), ready && !busy, waiting,
             "Show or hide the F1–F12 bar. Menus, hotkeys, and mouse controls stay available."),
@@ -7706,6 +7722,7 @@ window.addEventListener("resize", () => {
 });
 new ResizeObserver(() => {
     cancelPointerGesture();
+    if (frame?.inspector && !exporting) renderInspector(null);
     if (frame && !exporting) send("resize", size());
 }).observe(viewport);
 new ResizeObserver(() => {

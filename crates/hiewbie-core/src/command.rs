@@ -185,6 +185,8 @@ mod file_names;
 mod goto_name;
 mod header_field_edit;
 mod hex_word;
+mod inspector;
+pub use inspector::{Inspector, InspectorSpace};
 mod image_lines;
 mod integer_edit;
 #[cfg(test)]

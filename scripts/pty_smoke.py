@@ -10390,6 +10390,17 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
             session.resize(160, HEIGHT)
             if frame(160, stride).cursor() != (2, 14):
                 session.fail("widening moved the pending byte")
+            if name == "default":
+                session.send(F1 + b"v", "Enable the Inspector during a partial byte")
+                for columns in (183, 184, 185, 183, 220):
+                    session.resize(columns, HEIGHT)
+                    reading = frame(columns, stride)
+                    if reading.contains("At cursor  [pending]") != (columns >= 184):
+                        session.fail(f"wrong Inspector visibility at {columns} columns")
+                    if reading.cursor() != (2, 14):
+                        session.fail("the Inspector moved the low digit")
+                session.send(F1 + b"v", "Hide the Inspector without committing the byte")
+                session.resize(160, HEIGHT)
             session.send(F1 + END, "Inspect Hex layout settings")
             settings_view = session.wait_for_screen("Space to switch", "missing layout toggle", width=160)
             if not settings_view.contains(f"up to {stride}"):

@@ -5,7 +5,8 @@ columns for information about the current byte or instruction. The
 [interactive mockups](../../experiments/wide-inspector-1146/index.html)
 show a stacked inspector and separate columns using the same inputs.
 Open the HTML file locally to change the view, terminal dimensions and layout.
-The layouts, default, keys and extension contract are proposals for review.
+The [delivery record](#delivery) follows the original study. It records
+the owner's choices, the working controls and the checks on the two editors.
 
 ## What other tools do
 
@@ -71,10 +72,9 @@ The native PTY establishes current resize behavior. The proposed panels are
 mockups. Chromium 156.0.8078.79 exercised all 32 combinations of input, layout
 and terminal size in the mockup. The check compared panel counts and expected
 values, verified that the editor and panels did not overflow horizontally, and
-kept the selected row visible. The actual browser editor still needs its own
-implementation and acceptance checks.
+kept the selected row visible. That check covered the mockup only.
 
-## Recommended first implementation
+## Original recommendation
 
 1. Use one optional stacked pane. The existing presentation is the default
    for both modes. Once enabled, the pane appears only when the configured Hex
@@ -104,3 +104,59 @@ second column, pinned results, automatic incoming references, whole-block
 statistics and new HXE ABI work for separate decisions informed by the first
 pane. The existing resident-view feature remains available for more elaborate
 extension-driven inspection.
+
+## Delivery
+
+On December 28, 2026 the owner chose the single stack in
+[WIDE-06](../ux-deviations.md#wide-06), [WIDE-07](../ux-deviations.md#wide-07)
+and [WIDE-08](../ux-deviations.md#wide-08). The [controls](../commands.md#inspector)
+apply to UI-004, UI-005, UI-008, UI-011, TERM-011 and TEST-011.
+The comparison baseline is the recorded HIEW 8.63 Windows
+[Hex viewport](../reference/hiew-8.63.md#hex-viewport) and
+[x86 Decode viewport](../reference/hiew-8.63.md#x86-decode-viewport).
+This adds a capability. No new run of the original program was needed.
+
+| Work | Implementation and reproducible checks |
+| --- | --- |
+| [Shared readings #1714](https://github.com/stokaro/hiewbie/issues/1714) | [Inspector and counting source](../../crates/hiewbie-core/src/command/inspector.rs). Run `cargo test --locked -p hiewbie-core --lib inspector`. The source supplies at most three bytes per read. Count the bytes separately from normal viewport work at 128 consecutive offsets above 4 GiB. Check premature EOF, incomplete values, undo and unbacked destinations. |
+| [Native #1715](https://github.com/stokaro/hiewbie/issues/1715) | [Cell tests](../../crates/hiewbie/src/terminal/wide_layout_tests.rs) and [PTY replay](../../scripts/pty_smoke.py), function `wide_hex_rows`. Run `cargo test --locked -p hiewbie --bin hiewbie wide_layout`. The tests cover the classic profile, a completed mark, a pending high digit, PE32+ entry-point bytes at A8h through ABh, long offsets and numbered navigation. |
+| [Browser #1716](https://github.com/stokaro/hiewbie/issues/1716) | [Worker session tests](../../crates/hiewbie-web/src/session.rs) and [Chromium replay](../../scripts/web_smoke.mjs). Run `cargo test --locked -p hiewbie-web --lib inspector`. The packaged replay opens the View menu, measures the panel against the last byte cell and resizes through 2240, 900 and 2240 CSS pixels. |
+
+The frame owns the entire reading. Hiding or changing mode replaces it.
+There is no background job to cancel and no second worker response to
+associate with a cursor. When a resize is pending, the browser hides a
+reading too wide or tall for the current viewport. A resident extension
+suppresses the panel even when the editor has focus. Both frontends keep
+the ordinary row width and pointer targets.
+
+The Hex reading takes up to eight logical bytes and uses only the current
+parsed PE header. Decode uses the displayed row and the same checked
+destination as Follow. It spends at most 48 bytes including any Thumb
+halfword check and shows up to three complete instructions. The preview
+does not replace the numbered viewport. Native Hex overlays an incomplete
+digit for display. Browser editing already stages that digit. The native
+Decode preview waits for the full byte before interpreting a changed branch.
+
+### Browser observations
+
+Chrome 159 on macOS arm64 ran a local development WASM build. The generated
+sample starts with `E8 03 00 00 00 90 90 C3 B8 2A 00 00 00 C3`. At 2240×900
+the editor measured 232 columns, at 900×900 it measured 100. The Inspector
+hid and returned at the original cursor. With the high digit A staged it
+read A8 through a hide/show cycle. The low digit completed the edit.
+Discard restored E8. Decode showed the call target at 08h, the MOV, RET
+and next NOP. The 1 key visited 08h and Backspace returned to 00h.
+Text hid the panel and Hex restored it.
+
+For a sparse file, put the same bytes at offset 100000000h, pad the last
+32 KiB with NOPs and go to that offset in Hex. At 232 columns send Down
+17 times per group, alternating on, off, on, off. Time each key to the
+first animation frame observing a new worker frame. The first samples
+were 13.6, 11.9, 20.0 and 11.9 ms. The medians of the next 16 were
+15.5, 13.1, 13.4 and 11.9 ms. The final offset was 100000880h. These
+are observations under concurrent build load. The automated bounds on
+read volume are independent of timing and host load.
+
+[Pinning and overview #1717](https://github.com/stokaro/hiewbie/issues/1717)
+and [additional readings and HXE views #1718](https://github.com/stokaro/hiewbie/issues/1718)
+remain separate. No saved preference or ABI change is part of this delivery.

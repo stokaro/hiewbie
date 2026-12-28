@@ -571,7 +571,24 @@ impl<S: ByteSource> Ui<S> {
                 .position(|row| row.contains(cursor))
                 .unwrap_or(if eof { rows.len() } else { 0 }),
         };
+        let space = self
+            .inspector_visible()
+            .then(|| {
+                hiewbie_core::InspectorSpace::code(
+                    body.width.into(),
+                    body.height.into(),
+                    lines.iter().map(Line::width).max().unwrap_or_default(),
+                )
+            })
+            .flatten();
         frame.render_widget(Paragraph::new(lines).style(BYTE_BODY), body);
+        if let Some(space) = space {
+            let row = rows.iter().find(|r| r.contains(cursor));
+            let panel = self
+                .editor
+                .inspect_code(space, row, self.pending_nibble.is_some());
+            super::render::render_inspector(frame, body, panel);
+        }
         // Like Hex and Text, Decode fills the bar from the top through the
         // last byte of a 16-byte window after the displayed rows.
         self.draw_position(frame, body, end.saturating_add(15), length);

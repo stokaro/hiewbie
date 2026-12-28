@@ -60,6 +60,15 @@ for long file offsets and mapped addresses. Text and Code can use the wider
 viewport without increasing work or line length indefinitely. Resizing changes
 presentation only and preserves the current byte, completed block, and edits.
 
+In Hex and Decode choose **View → Show Inspector** or find **Inspector**
+in Commands. **Hide Inspector** switches it off. This per-file control
+starts off and works during editing. It shows current bytes, integers and
+PE entry field details in Hex or a direct branch preview in Decode.
+It needs 12 visible rows and 42 spare cells after the ordinary line.
+For a 32-byte Hex row with eight address digits that means 184 columns,
+or 192 with sixteen digits. It yields to a resident extension. See
+[Inspector](../docs/commands.md#inspector) for limits and navigation.
+
 The footer links to the build's actual source revision from the packaged
 `build-info.json`. Development builds are not represented as a tagged release.
 This same-origin metadata request contains no selected-file information. The

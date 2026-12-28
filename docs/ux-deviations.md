@@ -1916,6 +1916,51 @@ The [Help tests](../crates/hiewbie/src/terminal/fk_help_tests.rs) cover the
 pending Hex digit. The [PTY replay](../scripts/pty_smoke.py) resizes nested
 Help through 335, 80 and 160 columns in both layouts.
 
+## WIDE-06
+
+**Approved by the owner on 2026-12-28** for [#1146](https://github.com/stokaro/hiewbie/issues/1146).
+The observed [Hex](reference/hiew-8.63.md#hex-viewport) and
+[Decode](reference/hiew-8.63.md#x86-decode-viewport) screens have one
+document pane. The owner reviewed the [two layouts](evidence/wide-inspector-1146.md)
+and chose a single passive stack, close to the document. Two independent
+columns would put the second reading farther away and need more space.
+
+The [native control](https://github.com/stokaro/hiewbie/issues/1715) is F1
+then V in wide Hex or Decode, including edit. The
+[browser control](https://github.com/stokaro/hiewbie/issues/1716) is Show
+Inspector or Hide Inspector. Start off. Reserve two spaces and 40 cells
+only after fitting the ordinary row. Hide below 12 body rows, in Text, in
+the classic layout and beside a resident extension. A resize can hide the
+stack even when widening to a 32-byte row. Keep the setting and editor
+focus. The [controls](commands.md#inspector) give the exact thresholds.
+
+**In Help**, Hex: F1 then V toggles the Inspector in wide Hex and Decode. It starts off and hides when space is short. *Why:* Read details beside the document without moving the cursor.
+
+## WIDE-07
+
+**Approved by the owner on 2026-12-28** for [#1714](https://github.com/stokaro/hiewbie/issues/1714).
+In addition to the [Hex viewport](reference/hiew-8.63.md#hex-viewport),
+show up to eight bytes, the first byte in bits, signed and unsigned 8-,
+16- and 32-bit integers and both byte orders where applicable. Omit
+incomplete values. Include the PE entry field, RVA, VA, backed offset
+and section when available. This gives immediate context on raw data
+and one common header field while bounding the work on every move.
+More interpretations are [deferred](https://github.com/stokaro/hiewbie/issues/1718).
+
+**In Help**, Hex: The Inspector reads bits, integers and the PE entry field at the cursor. It leaves out incomplete values. *Why:* Compare byte orders without leaving Hex or guessing missing bytes.
+
+## WIDE-08
+
+**Approved by the owner on 2026-12-28** for [#1714](https://github.com/stokaro/hiewbie/issues/1714).
+Keep the [Decode jump labels](reference/hiew-8.63.md#x86-decode-viewport)
+and add a preview for a checked direct destination. Show its addresses,
+mode and up to three instructions from at most 48 bytes. Explain unavailable
+targets. Indirect branches do not trigger speculative reads. The short
+preview can end before a routine does. Only explicit navigation adds a
+return position. See the [acceptance checks](evidence/wide-inspector-1146.md#delivery).
+
+**In Help**, Code: The Inspector previews a direct branch. Use the usual number to follow it and Backspace to return. *Why:* See the destination while keeping the caller and return history in place.
+
 ## ENC-01
 
 **Approved by the owner on 2026-12-22.** Draw the native encoding catalog

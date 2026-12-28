@@ -798,6 +798,7 @@ impl FileSession {
         next.theme = ui.theme;
         next.profile_layout = ui.profile_layout;
         next.hex_rows = ui.hex_rows;
+        next.inspector_enabled = ui.inspector_enabled;
         next.later_keys = ui.later_keys;
         next.profile_text = ui.profile_text;
         next.profile_startup = ui.profile_startup;

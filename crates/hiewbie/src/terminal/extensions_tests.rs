@@ -182,10 +182,13 @@ fn installed_resident_map_stays_open_while_the_native_editor_moves() {
     let mut ui = ui(&bytes);
     ui.extension_directory = Some(directory.path().to_owned());
 
+    ui.inspector_enabled = true;
+    assert!(screen(&mut ui, 335, 25).contains("At cursor"));
     index_command(&mut ui, "extension.byte-map.open");
     assert!(ui.run_pending_extension());
     assert!(ui.dialog.is_none());
     assert!(ui.extension_resident.as_ref().unwrap().focused);
+    assert!(!screen(&mut ui, 335, 25).contains("At cursor"));
     let wide = screen(&mut ui, 120, 25);
     assert!(wide.contains("File map"), "{wide}");
     assert!(wide.contains("Esc editor"), "{wide}");

@@ -351,7 +351,26 @@ pub(super) fn render_progress(
     surface.close
 }
 
+pub(super) fn render_inspector(frame: &mut Frame<'_>, body: Rect, panel: hiewbie_core::Inspector) {
+    let x = body.x + panel.column as u16;
+    for (row, line) in panel.lines.into_iter().enumerate() {
+        let style = if row == 0 {
+            BYTE_BODY.fg(Color::Yellow)
+        } else {
+            BYTE_BODY
+        };
+        frame.render_widget(
+            Paragraph::new(line).style(style),
+            Rect::new(x, body.y + row as u16, body.right() - x, 1),
+        );
+    }
+}
+
 impl<S: ByteSource> Ui<S> {
+    pub(super) fn inspector_visible(&self) -> bool {
+        self.inspector_enabled && self.profile_layout.wide && self.extension_resident.is_none()
+    }
+
     fn render_processing(&self, frame: &mut Frame<'_>, area: Rect) {
         let metadata = self
             .editor

@@ -1148,7 +1148,7 @@ leaves the covered draft and pending Hex digit intact.
 Keep the startup layout and the current Hex row limit separate when
 switching files. Every Help window uses the startup layout, including Help
 in Files, History and the prompts that open without a document. A Hex
-Help action changes only the session's row limit. On each redraw the
+Help row-width action changes only the session's row limit. On each redraw the
 dialog derives the title, selection, close mark and mouse targets from
 the same centered frame ([WIDE-05](ux-deviations.md#wide-05)). The frame
 width depends on the terminal width and the longest row of the topic, never
@@ -1156,6 +1156,17 @@ on the scroll position.
 The Text table chooser can expose two more commands than Hex and Decode.
 Recompute the [visible row count](ux-deviations.md#wide-04) before
 scrolling the selection into view and updating the mouse targets.
+
+The [Inspector](../crates/hiewbie-core/src/command/inspector.rs) is a
+synchronous part of a document frame. Both frontends fit the normal row
+first and skip inspection when hidden. The editor reads at most eight
+logical bytes for Hex, uses only current parsed PE fields, and resolves
+the selected Decode row with the branch mapping used by Follow. A local
+48-byte window bounds decoding to three instructions without replacing
+the viewport, changing navigation, starting a scan or invoking a plug-in.
+There is no queued preview or separate cache to invalidate. Each frame
+contains its own result, discarded along with that frame. Browser sessions
+own their worker frames and use measured dimensions when displaying them.
 
 The PE import name and DLL masks and the PE, NE, LE, and LX export masks use
 the same native wildcard field for caret, Help, history, and bounded ASCII

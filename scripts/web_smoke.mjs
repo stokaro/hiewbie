@@ -1278,6 +1278,29 @@ try {
     assert((await text("#position")).includes(" Text "));
     assert((await text("#position")).includes("0000000000000000"));
     await mode("Hex");
+    const beforeInspector = await renderedViewport("keyboardFrameForTest");
+    await resizePage(2240, 900);
+    await waitRenderedViewport("keyboardFrameForTest", beforeInspector, "the wide Hex editor");
+    const inspectorRow = await text("#viewport .row");
+    assert(await evaluate('document.querySelector("#inspector").hidden'));
+    await runMenuAction("View", "view.toggle-inspector");
+    await poll("the Inspector beside the original Hex row", () => evaluate(`
+        !document.querySelector("#inspector").hidden &&
+        document.querySelector("#inspector").textContent.includes("At cursor") &&
+        document.querySelector("#inspector").getBoundingClientRect().left >=
+            document.querySelector("#viewport .row span:last-child").getBoundingClientRect().right
+    `));
+    assert.equal(await text("#viewport .row"), inspectorRow);
+    for (const width of [900, 2240]) {
+        const previous = await renderedViewport("keyboardFrameForTest");
+        await resizePage(width, 900);
+        await waitRenderedViewport("keyboardFrameForTest", previous, "the resized Inspector");
+        assert.equal(await evaluate('document.querySelector("#inspector").hidden'), width === 900);
+        assert((await text("#position")).includes("0000000000000000"));
+    }
+    await runMenuAction("View", "view.toggle-inspector");
+    await poll("the hidden Inspector", () => evaluate('document.querySelector("#inspector").hidden'));
+    assert.equal(await text("#viewport .row"), inspectorRow);
     for (const width of [1024, 1440]) {
         const previous = await renderedViewport("keyboardFrameForTest");
         await resizePage(width, 900);
