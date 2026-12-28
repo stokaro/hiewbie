@@ -20,6 +20,136 @@ fn inspect_bytes(bytes: Vec<u8>) -> Result<Executable, FormatError> {
     Ok(inspect(&mut Document::new(MemorySource::new(bytes)), None)?.unwrap())
 }
 
+fn dos_assembly_editor(bytes: Vec<u8>, at: usize) -> Editor<MemorySource> {
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(offset(at))).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor
+}
+
+#[test]
+fn dos_mz_assembly_encodes_near_destinations_in_the_active_cs() {
+    let mut bytes = mz();
+    put16(&mut bytes, 6, 0);
+    let mut editor = dos_assembly_editor(bytes, ENTRY);
+    assert_eq!(editor.assemble_at_cursor("nop").unwrap(), [vec![0x90]]);
+    assert_eq!(
+        editor.assemble_at_cursor("jmps 7A").unwrap(),
+        [vec![0xeb, 4]]
+    );
+    assert_eq!(
+        editor.assemble_at_cursor("jmps .3A").unwrap(),
+        [vec![0xeb, 4]]
+    );
+    assert_eq!(
+        editor.assemble_at_cursor("jmps $").unwrap(),
+        [vec![0xeb, 0xfe]]
+    );
+    assert!(editor.assemble_at_cursor("jmps .10").is_err());
+
+    let patch = editor
+        .preview_assembly_patch(
+            "jmps 7B",
+            0,
+            crate::AssemblySpan::CurrentInstruction,
+            crate::AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    assert_eq!(patch.original(), [0xeb, 4]);
+    assert_eq!(patch.replacement(), [0xeb, 5]);
+    editor.apply_assembly_patch(&patch).unwrap();
+    editor.dispatch(Command::Undo).unwrap();
+    let mut bytes = [0; 2];
+    editor
+        .document_mut()
+        .read_at(offset(ENTRY), &mut bytes)
+        .unwrap();
+    assert_eq!(bytes, [0xeb, 4]);
+}
+
+#[test]
+fn dos_mz_assembly_wraps_ip_at_the_end_of_a_nonzero_cs() {
+    let source = LOAD + 0x30 + 0xfffe;
+    let size = source + 2;
+    let mut bytes = mz();
+    bytes.resize(size, 0);
+    put16(&mut bytes, 2, (size % 512) as u16);
+    put16(&mut bytes, 4, size.div_ceil(512) as u16);
+    put16(&mut bytes, 6, 0);
+    bytes[source..].copy_from_slice(&[0xeb, 0]);
+    let mut editor = dos_assembly_editor(bytes, source);
+    assert_eq!(
+        editor.assemble_at_cursor("jmps 70").unwrap(),
+        [vec![0xeb, 0]]
+    );
+    assert!(editor.assemble_at_cursor("jmps .10030").is_err());
+}
+
+#[test]
+fn dos_mz_assembly_preserves_a_far_selector_relocation() {
+    let bytes = far_jump_mz();
+    let mut editor = dos_assembly_editor(bytes.clone(), ENTRY);
+    let patch = editor
+        .preview_assembly_patch(
+            "call 0001:0005",
+            0,
+            crate::AssemblySpan::CurrentInstruction,
+            crate::AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    assert_eq!(patch.original(), [0xea, 4, 0, 1, 0]);
+    assert_eq!(patch.replacement(), [0x9a, 5, 0, 1, 0]);
+    let refusal = editor.assemble_at_cursor("nop").unwrap_err();
+    assert!(refusal.to_string().contains("overlapping relocations"));
+    assert_eq!(editor.document().generation(), 0);
+
+    editor.apply_assembly_patch(&patch).unwrap();
+    let mut saved = vec![0; bytes.len()];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut saved)
+        .unwrap();
+    assert_eq!(saved[..ENTRY], bytes[..ENTRY]);
+    assert_eq!(saved[ENTRY..ENTRY + 5], [0x9a, 5, 0, 1, 0]);
+    assert_eq!(saved[ENTRY + 5..], bytes[ENTRY + 5..]);
+    editor.refresh_analysis();
+    let record = &editor.executable().unwrap().records[0];
+    assert_eq!(record.record.offset, offset(0x1c));
+    assert_eq!(record.target.unwrap().offset, offset(ENTRY + 3));
+}
+
+#[test]
+fn dos_mz_assembly_padding_cannot_overwrite_a_following_relocation() {
+    let mut bytes = far_jump_mz();
+    bytes[ENTRY - 1] = 0x90;
+    let mut editor = dos_assembly_editor(bytes, ENTRY - 1);
+    let refusal = editor
+        .preview_assembly_patch(
+            "nop",
+            0,
+            crate::AssemblySpan::Explicit(6),
+            crate::AssemblyPadding::Nop,
+        )
+        .unwrap_err();
+    assert!(refusal.to_string().contains("overlapping relocations"));
+    assert_eq!(editor.cursor(), offset(ENTRY - 1));
+    assert_eq!(editor.document().generation(), 0);
+}
+
+#[test]
+fn dos_mz_assembly_cannot_grow_the_load_module() {
+    let mut bytes = mz();
+    put16(&mut bytes, 6, 0);
+    bytes[OVERLAY - 1] = 0x90;
+    let mut editor = dos_assembly_editor(bytes, OVERLAY - 1);
+    assert_eq!(editor.assemble_at_cursor("nop").unwrap(), [vec![0x90]]);
+    assert!(editor.assemble_at_cursor("mov ax,1").is_err());
+    editor.dispatch(Command::Goto(offset(OVERLAY))).unwrap();
+    assert!(editor.assemble_at_cursor("nop").is_err());
+    assert_eq!(editor.document().generation(), 0);
+}
+
 #[test]
 fn dos_overlay_headers_keep_rebased_file_positions_and_root_addresses_separate() {
     let image = inspect_bytes(fixtures::nested_overlays(false)).unwrap();
@@ -296,6 +426,63 @@ fn header_and_relocations_retain_separate_exact_spans() {
     assert_eq!(image.records[1].record.offset, offset(0x20));
     assert_eq!(image.records[1].status, StructureStatus::Unsupported);
     assert!(image.records[1].target.is_none());
+}
+
+#[test]
+fn dos_relocation_lookup_uses_the_written_span() {
+    let image = inspect_bytes(mz()).unwrap();
+    let lookup = |start, len| {
+        image
+            .relocation_writes_overlapping(FileRange {
+                offset: offset(start),
+                len,
+            })
+            .map(|(_, _, record)| record.record.offset)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lookup(WORD + 1, 1), [offset(0x1c)]);
+    assert!(lookup(WORD - 1, 1).is_empty());
+    assert!(lookup(WORD + 2, 1).is_empty());
+    assert!(lookup(WORD, 0).is_empty());
+    assert!(lookup(0x1c, 4).is_empty());
+}
+
+#[test]
+fn dos_instruction_relocations_come_from_the_displayed_instruction() {
+    let bytes = far_jump_mz();
+    let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor.dispatch(Command::Goto(offset(ENTRY + 1))).unwrap();
+    editor.code_viewport(offset(ENTRY), 4).unwrap();
+
+    let query = editor.instruction_relocations().unwrap();
+    assert!(!query.incomplete);
+    assert_eq!(query.instruction.offset, offset(ENTRY));
+    assert_eq!(query.instruction.len, 5);
+    let rows = editor
+        .instruction_relocation_rows(query)
+        .collect::<Vec<_>>();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].record.offset, offset(0x1c));
+    assert_eq!(rows[0].write.offset, offset(ENTRY + 3));
+    assert_eq!(editor.cursor(), offset(ENTRY + 1));
+    assert!(!editor.document().is_dirty());
+
+    let selection = rows[0].selection;
+    assert_eq!(
+        editor.goto_instruction_relocation(selection).unwrap(),
+        crate::Effect::PositionViewport(offset(0x1c)),
+    );
+    assert_eq!(editor.mode(), ViewMode::Hex);
+    assert_eq!(editor.cursor(), offset(0x1c));
+    editor.dispatch(Command::ReturnNavigation).unwrap();
+    assert_eq!(editor.mode(), ViewMode::Code);
+    assert_eq!(editor.cursor(), offset(ENTRY + 1));
+
+    editor.document_mut().overwrite(offset(0x1c), &[0]).unwrap();
+    assert_eq!(editor.instruction_relocation_rows(query).count(), 0);
+    assert!(editor.goto_instruction_relocation(selection).is_err());
+    assert_eq!(editor.cursor(), offset(ENTRY + 1));
 }
 
 #[test]

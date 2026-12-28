@@ -288,9 +288,12 @@ fn encode_form(
                 }
             };
             if let Some((target, bits)) = branch {
-                let displacement = i128::from(target) - i128::from(end);
-                let same_bank = wraps && bits == 16 && target >> 16 == ip >> 16;
-                if !fits_signed(displacement, bits) && !same_bank {
+                let displacement = if wraps && target >> 16 == ip >> 16 {
+                    i128::from((target as u16).wrapping_sub(end as u16) as i16)
+                } else {
+                    i128::from(target) - i128::from(end)
+                };
+                if !fits_signed(displacement, bits) {
                     range_error = Some("Branch target is outside the selected displacement width");
                     continue;
                 }

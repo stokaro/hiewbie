@@ -1206,6 +1206,14 @@ file, and a saved bookmark after an insertion that is not saved yet are refused
 with the number of the bookmark. A symbol with such a name needs `@`, as in
 `call @$1`. The assemblers of plugins do not know the bookmarks.
 
+DOS MZ assembly uses the active code segment in x86-16 Decode. A near branch
+takes the file offset shown in edit mode, or a load-relative address with a
+leading dot, and must stay within the current CS. A far immediate such as
+`callf 030D:0000` stores its segment and offset. A preexisting loader relocation
+may cover its segment word. Overwrites that would move that word or use it
+for another purpose are refused. Assembly keeps the relocation table and
+load-module length intact and requires a complete relocation inventory.
+
 An offset that has no address in the image is refused in a memory operand and in ARM
 code, and the bytes do not change: `File offset 401030h has no address. Type .401030
 for an address.` In x86 code, the destination of a branch with such a number counts from
@@ -4888,6 +4896,20 @@ the first mapped NE Decode view. It defaults to Off. A missing or malformed
 table leaves the numeric labels available and Alt+F5 can retry the load.
 Textual labels only decorate checked far call and jump operands. Their
 external targets stay unresolved for branch navigation and reference search.
+
+#### Instruction relocations
+
+In DOS MZ or PE Decode view, press Shift+F8 **Reloc**. If an extension uses
+Shift+F8 for **Banks**, open **Instruction relocations** through F1, then `/`.
+The browser also lists it under **Commands → Advanced commands**. The list shows
+checked DOS MZ or PE32/PE32+ loader writes that overlap the current
+instruction. Each row gives the relocation type, the file byte range it
+writes, and the file offset of the table record.
+
+Enter opens the selected table record in Hex. Backspace returns to the
+instruction. Esc closes the list. When part of the table could not be
+validated, the list shows its checked results with an incomplete-table
+message. The command leaves the file and edit state untouched.
 
 #### Reference search
 

@@ -964,6 +964,10 @@ impl<S: ByteSource> Ui<S> {
             picker.render(frame, area, &mut self.editor);
             return;
         }
+        if let Some(Dialog::InstructionRelocations(panel)) = &mut self.dialog {
+            panel.render(frame, area).bind(&mut self.shortcut_pointer);
+            return;
+        }
         if let Some(Dialog::Mode(picker)) = &mut self.dialog {
             render_mode_picker(frame, area, picker);
             return;
@@ -1178,6 +1182,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::FileInformation(_)
                 | Dialog::CodeRow(_)
                 | Dialog::References(_)
+                | Dialog::InstructionRelocations(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
                 | Dialog::PeChecksum(_)
@@ -1586,6 +1591,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::References(browser)) = &self.dialog {
             browser.render_functions(frame, area);
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::InstructionRelocations(_))) {
+            modal_keys::render::<()>(frame, area, &[], Bar::Wide);
             return;
         }
         if let Some(Dialog::PeChecksum(dialog)) = &self.dialog {

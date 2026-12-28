@@ -477,6 +477,14 @@ impl<S: ByteSource> Ui<S> {
             (Shift, 8) if !editing && non_text && self.editor.address_map().is_some() => {
                 self.view_binding("Banks", ViewControl::AddressMap)
             }
+            (Shift, 8)
+                if self
+                    .editor
+                    .analysis_command_unavailable(Command::OpenInstructionRelocations)
+                    .is_none() =>
+            {
+                Binding::command("Reloc", Command::OpenInstructionRelocations)
+            }
             (Shift, 9) if !editing && non_text => Binding::command(
                 "OffTbl",
                 Command::OpenCursorOffsets(CursorOffsetMenu::Table),

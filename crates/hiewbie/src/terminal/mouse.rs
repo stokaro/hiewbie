@@ -656,6 +656,22 @@ impl<S: ByteSource> Ui<S> {
             return matches!(dialog.pointer.gesture(event, now), Some(ListGesture::Close))
                 .then(|| self.key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)));
         }
+        if let Some(Dialog::InstructionRelocations(panel)) = &mut self.dialog {
+            let code = match self.shortcut_pointer.gesture(event, now)? {
+                ListGesture::Select(row) => {
+                    panel.select(row);
+                    return Some(UiAction::Continue);
+                }
+                ListGesture::Activate(row) => {
+                    panel.select(row);
+                    KeyCode::Enter
+                }
+                ListGesture::Scroll(true) => KeyCode::Down,
+                ListGesture::Scroll(false) => KeyCode::Up,
+                ListGesture::Close => KeyCode::Esc,
+            };
+            return Some(self.key(KeyEvent::new(code, KeyModifiers::NONE)));
+        }
         if matches!(self.dialog, Some(Dialog::Screen(_))) {
             let gesture = self.shortcut_pointer.gesture(event, now)?;
             return self.screen_mouse(gesture);

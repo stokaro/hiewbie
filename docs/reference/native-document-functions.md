@@ -140,6 +140,7 @@ switch to.
 | Ordinal names hidden, Code | Alt+F5 | `OrdOn` `analysis.toggle-ne-ordinals` |
 | Address map of a plugin, Hex | Shift+F8 | `Banks` `analysis.open-address-map` |
 | Address map of a plugin, Code | Shift+F8 | `Banks` `analysis.open-address-map` |
+| PE image, Code | Shift+F8 | `Reloc` `analysis.instruction-relocations` |
 
 ## Enter, Escape, and Backspace
 

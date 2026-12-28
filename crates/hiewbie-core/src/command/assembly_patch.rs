@@ -197,7 +197,7 @@ impl<S: ByteSource> Editor<S> {
     }
 
     pub(super) fn check_assembly_site(&self) -> Result<DecodeMode, Error> {
-        self.check_flat_assembly()?;
+        self.check_instruction_assembly()?;
         let mode = self
             .assembly_mode_at(self.cursor)
             .filter(|mode| {
@@ -206,13 +206,14 @@ impl<S: ByteSource> Editor<S> {
                     || assembly::supports(*mode, self.decode_context().endian)
             })
             .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
-        if self.cursor.get() >= self.document.len()
-            || self.analysis.assembly_address(self.cursor)?.is_none()
-        {
-            return Err(Error::Unavailable(
+        let address = self
+            .analysis
+            .assembly_address(self.cursor)?
+            .filter(|_| self.cursor.get() < self.document.len())
+            .ok_or(Error::Unavailable(
                 "Current instruction has no file-backed address",
-            ));
-        }
+            ))?;
+        self.dos_assembly_base(mode, address)?;
         Ok(mode)
     }
 
@@ -371,6 +372,13 @@ impl<S: ByteSource> Editor<S> {
         let encoding_len = u8::try_from(bytes.len())
             .map_err(|_| analysis_error("Assembly candidate exceeds the instruction byte limit"))?;
         let replacement = self.assembly_replacement(bytes, mode, span, padding)?;
+        self.check_dos_assembly_write(
+            mode,
+            range.offset,
+            address,
+            &replacement[..usize::from(encoding_len)],
+            current_len.max(replacement.len()),
+        )?;
         Ok(AssemblyPatch {
             session: Arc::clone(self.edit_session.as_ref().ok_or(Error::NotEditing)?),
             generation: self.document.generation(),
@@ -458,6 +466,13 @@ impl<S: ByteSource> Editor<S> {
             mode,
             current.len().max(patch.encoding().len()),
             patch.padding,
+        )?;
+        self.check_dos_assembly_write(
+            mode,
+            range.offset,
+            patch.address,
+            patch.encoding(),
+            instruction.length.max(replacement.len()),
         )?;
         self.write_assembly_patch(range, &replacement)
     }

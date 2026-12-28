@@ -549,6 +549,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::License(_) => "License",
         Dialog::FileInformation(_) => "file information",
         Dialog::CodeRow(_) => "Decode row",
+        Dialog::InstructionRelocations(_) => "Instruction relocations",
         Dialog::Mode(_) => "mode chooser",
         Dialog::LineFeed(_) => "line ending chooser",
         Dialog::TextEncoding(_) => "table chooser",

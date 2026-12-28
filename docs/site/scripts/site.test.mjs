@@ -85,6 +85,18 @@ test('a key keeps the labels of its states', () => {
   assert.throws(() => documentKeys(states + rows, gone), /has the label Old, and the program does not/);
 });
 
+test('contextual actions in the same view get distinct anchors', () => {
+  const states = contexts(`| Address map of a plugin, Code | Shift+F8 | \`Banks\` \`map\` |
+| PE image, Code | Shift+F8 | \`Reloc\` \`reloc\` |
+`);
+  const rows = `${columns}| Shift+F8 | — | — | — | — | — | — |\n`;
+  const [key] = documentKeys(states + rows, { Banks: note(), Reloc: note() });
+  assert.deepEqual(key.actions.map(({ places }) => places[0].anchor), [
+    'shift-f8-code',
+    'shift-f8-code-2',
+  ]);
+});
+
 test('the page of other keys has the keys of Help', () => {
   assert.deepEqual(singleKeys('`Alt-1 to Alt-8`<br>`Ctrl-Minus`<br>`1..9, A..Z`'), ['Alt+1', 'Alt+8', 'Ctrl+-', '1–9', 'A–Z']);
   assert.deepEqual(singleKeys('`+` / `-`'), ['+', '-']);

@@ -3077,6 +3077,17 @@ The [native test](../../crates/hiewbie/src/terminal/macros_tests.rs)
 `page_up_in_decode_shows_the_page_above_the_window_like_hiew` and the core test
 `a_page_of_decode_ends_before_the_window_like_hiew` repeat both tables.
 
+### DOS MZ Decode assembly
+
+In licensed HIEW 8.63 at 80×25, a generated MZ file starts in Decode at file
+offset `74h` with a far CALL and one relocation on its segment word. The
+operand reads `callf 00001:00004` and has a numbered destination. F6 at that
+instruction reports `Target not found` for the caller address. F3 then Tab
+opens the assembly input. The matching generated MZ with a near jump and no
+relocations also opens it, with the displayed branch destination `7Ah`.
+The sampled Decode and Help commands offer no direct jump to the CALL's
+relocation record.
+
 ### x86 reference search
 
 On a generated raw x86-32 file, F6 searched from the beginning for the address

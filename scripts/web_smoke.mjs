@@ -10833,6 +10833,23 @@ try {
     assert.match(await text(referenceRows), /0000000000000074.*Branch.*EA04000100/);
     await referenceButton("Go to source");
     await waitPosition("0000000000000074");
+    await key("F8", false, false, true);
+    await poll("DOS instruction relocations", async () =>
+        (await text("#dialog-title")) === "Instruction relocations @ 00000074");
+    assert.match(await text('[aria-label="Relocation records"]'),
+        /DOS segment +bytes 00000077–00000078 +record 0000001C/);
+    await key("Escape");
+    await poll("closed instruction relocations", () => evaluate('document.querySelector("#popup").hidden'));
+    await waitPosition("0000000000000074");
+    await runNamed("analysis.instruction-relocations");
+    await evaluate(`document.querySelector('[aria-label="Relocation records"]').focus()`);
+    await key("Enter");
+    await waitPosition("000000000000001C");
+    await poll("raw relocation record in Hex", async () => (await text("#position")).includes(" Hex "));
+    await key("Backspace");
+    await waitPosition("0000000000000074");
+    await poll("returned to the DOS instruction", async () => (await text("#position")).includes(" Decode "));
+
     await runNamed("navigate.follow-branch", '{"index":1}');
     await waitPosition("0000000000000054");
     await runNamed("navigate.dos", '{"segment":1,"offset":8}');
