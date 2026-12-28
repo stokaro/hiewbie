@@ -7799,6 +7799,32 @@ def hex_translation_tables(binary: Path, directory: Path) -> None:
 
 
 
+def page_during_edit(binary: Path, directory: Path) -> None:
+    directory.mkdir()
+    # At 80x25 the first screen holds 23 rows of 16 bytes or 23 alternating
+    # one- and three-byte instructions. INC and PUSH are both one byte here.
+    original = bytes.fromhex("50 83 C0 01") * 256
+    for mode, next_page, back in (("hex", 0x170, 0x161), ("code", 0x2D, 0x2C)):
+        path = directory / f"{mode}.bin"
+        path.write_bytes(original)
+        stamp = path.stat().st_mtime_ns
+        options = ("--mode", mode, "--raw", "--arch=x86-32", "--kbd-flush=off")
+        with PtySession(binary, path, f"page during {mode} edit", editor_options=options) as session:
+            session.send(F3 + b"4", "Change only the high digit")
+            session.send(PAGE_DOWN + b"2", "Keep the low digit on the next page")
+            session.send(PAGE_UP + b"5A", "Overwrite a byte on the preceding page")
+            session.expect_file(original, mtime_ns=stamp)
+            session.send(F9, "Save all three edits together", commit_path=path)
+            expected = bytearray(original)
+            expected[0] = 0x40
+            expected[next_page] = (original[next_page] & 0xF0) | 2
+            expected[back] = 0x5A
+            session.expect_file(bytes(expected))
+            session.send(F10, "Exit after paging in edit", expect_exit=True)
+            session.finish()
+            session.expect_file(bytes(expected))
+
+
 def hex_eof_append_and_reedit(binary: Path, directory: Path) -> None:
     directory.mkdir()
     path = directory / "eof.bin"
@@ -14001,6 +14027,7 @@ def main() -> int:
             overwrite_nibbles(binary, root / "overwrite-nibbles")
             xor_edit_patterns(binary, root / "xor-edit-patterns")
             print("PASS: Hex and Decode stage and save exact XOR bytes and retain the accepted pattern")
+            page_during_edit(binary, root / "edit-pages")
             hex_eof_append_and_reedit(binary, root / "hex-eof-append")
             hex_backspace_pending_digit(binary, root / "backspace-nibble")
             hex_pending_digit_at_row_boundary(binary, root / "hex-row-nibble")

@@ -7834,12 +7834,6 @@ fn hex_control_shift_leaves_an_incomplete_edit_in_place() {
         assert_eq!(ui.pending_nibble, Some(10));
         assert!(!ui.editor.document().is_dirty());
     }
-    for code in [KeyCode::PageUp, KeyCode::PageDown] {
-        key(&mut ui, code);
-        assert_eq!(ui.top, 1);
-        assert_eq!(ui.editor.cursor(), FileOffset::new(1));
-        assert_eq!(ui.pending_nibble, Some(10));
-    }
     key(&mut ui, KeyCode::Esc);
     assert_eq!(bytes(&mut ui), [0; 0x400]);
 }
@@ -7884,6 +7878,73 @@ fn hex_goto_centers_and_escape_restores_the_edit_origin() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(0x235));
     assert_eq!(ui.top, 0x171);
     assert_eq!(bytes(&mut ui), fixture);
+}
+
+#[test]
+fn hex_edit_paging_keeps_the_shift_column_digit_and_transaction() {
+    let source = [0x35; 0x400];
+    let mut app = ui(&source);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    screen(&mut app, 80, 25);
+    control(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::F(3));
+    type_text(&mut app, "a");
+    for (code, top, cursor) in [
+        (KeyCode::PageDown, 0x171, 0x172),
+        (KeyCode::PageUp, 1, 0x162),
+        (KeyCode::PageUp, 1, 2),
+    ] {
+        key(&mut app, code);
+        screen(&mut app, 80, 25);
+        assert_eq!((app.top, app.editor.cursor().get()), (top, cursor));
+        assert!(app.hex_caret_on_low_digit());
+        assert!(app.editor.is_editing());
+        assert!(app.editor.document().is_dirty());
+        assert_eq!(bytes(&mut app)[2], 0xa5);
+    }
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(bytes(&mut app), source);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn hex_edit_paging_can_return_from_a_single_byte_page() {
+    let mut app = ui(&[0; 369]);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(3));
+    screen(&mut app, 80, 25);
+    key(&mut app, KeyCode::PageDown);
+    screen(&mut app, 80, 25);
+    assert_eq!((app.top, app.editor.cursor().get()), (368, 368));
+    key(&mut app, KeyCode::End);
+    key(&mut app, KeyCode::PageDown);
+    assert_eq!(app.editor.cursor().get(), 369);
+    key(&mut app, KeyCode::Left);
+    key(&mut app, KeyCode::PageUp);
+    assert_eq!((app.top, app.editor.cursor().get()), (0, 352));
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn hex_edit_paging_waits_for_both_digits_of_an_insert() {
+    let mut app = ui(&[0; 512]);
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Insert);
+    screen(&mut app, 80, 25);
+    type_text(&mut app, "a");
+    key(&mut app, KeyCode::PageDown);
+    assert_eq!(app.editor.cursor().get(), 0);
+    assert_eq!(app.pending_nibble, Some(10));
+    assert!(!app.editor.document().is_dirty());
+    type_text(&mut app, "1");
+    key(&mut app, KeyCode::PageDown);
+    assert_eq!((app.top, app.editor.cursor().get()), (368, 369));
+    assert!(app.editor.is_inserting());
+    assert_eq!(bytes(&mut app)[0], 0xa1);
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(bytes(&mut app), [0; 512]);
 }
 
 #[test]
@@ -11821,6 +11882,57 @@ fn decode_edit_up_above_a_fresh_screen_uses_the_previous_instruction() {
 }
 
 #[test]
+fn decode_edit_paging_uses_the_new_instruction_length_and_keeps_the_digit() {
+    let source = [0x50, 0x83, 0xc0, 1].repeat(64);
+    let mut app = ui(&source);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    app.dispatch(Command::Goto(FileOffset::new(44)));
+    key(&mut app, KeyCode::F(3));
+    screen(&mut app, 80, 25);
+    // The last one-byte PUSH becomes a two-byte branch before we page.
+    type_text(&mut app, "7");
+    key(&mut app, KeyCode::PageDown);
+    assert_eq!((app.top, app.editor.cursor().get()), (46, 46));
+    assert!(app.hex_caret_on_low_digit());
+    assert_eq!(bytes(&mut app)[44], 0x70);
+    assert!(app.editor.document().is_dirty());
+    // Another key may arrive before the first redraw.
+    key(&mut app, KeyCode::PageUp);
+    screen(&mut app, 80, 25);
+    assert_eq!((app.top, app.editor.cursor().get()), (0, 44));
+    assert!(app.hex_caret_on_low_digit());
+    assert!(app.editor.is_editing());
+    key(&mut app, KeyCode::Esc);
+    assert_eq!(bytes(&mut app), source);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn decode_edit_paging_stops_on_the_last_instruction_and_returns_to_the_first() {
+    let source = [0x83, 0xc0, 1].repeat(25);
+    let mut app = ui(&source);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    key(&mut app, KeyCode::F(3));
+    screen(&mut app, 80, 25);
+    for (code, top, cursor) in [
+        (KeyCode::PageDown, 69, 69),
+        (KeyCode::PageDown, 69, 72),
+        (KeyCode::PageDown, 69, 72),
+        (KeyCode::PageUp, 0, 66),
+        (KeyCode::PageUp, 0, 0),
+    ] {
+        key(&mut app, code);
+        screen(&mut app, 80, 25);
+        assert_eq!((app.top, app.editor.cursor().get()), (top, cursor));
+    }
+    assert!(app.editor.is_editing());
+    assert!(!app.editor.document().is_dirty());
+    assert_eq!(bytes(&mut app), source);
+}
+
+#[test]
 fn decode_edit_retraces_ambiguous_rows_on_a_large_file_with_bounded_reads() {
     // Every byte can start a two-byte MOV. Starting an odd number of bytes
     // earlier would lose the alignment of the rows we just saw.
@@ -11864,6 +11976,23 @@ fn decode_edit_retraces_ambiguous_rows_on_a_large_file_with_bounded_reads() {
         (source.calls, source.bytes)
     };
     let before = reads(&app);
+    key(&mut app, KeyCode::PageDown);
+    assert_eq!(
+        (app.top, app.editor.cursor().get()),
+        (origin + 46, origin + 46)
+    );
+    assert_eq!(reads(&app), before);
+    screen(&mut app, 80, 25);
+    let before = reads(&app);
+    key(&mut app, KeyCode::PageUp);
+    assert_eq!((app.top, app.editor.cursor().get()), (origin, origin + 44));
+    assert_eq!(reads(&app), before);
+    key(&mut app, KeyCode::PageDown);
+    key(&mut app, KeyCode::PageUp);
+    assert_eq!((app.top, app.editor.cursor().get()), (origin, origin + 44));
+    app.dispatch(Command::Goto(FileOffset::new(origin)));
+    screen(&mut app, 80, 25);
+    let before = reads(&app);
     for _ in 0..23 {
         key(&mut app, KeyCode::Down);
     }
@@ -11880,16 +12009,19 @@ fn decode_edit_retraces_ambiguous_rows_on_a_large_file_with_bounded_reads() {
     assert_eq!(app.editor.cursor().get(), origin);
     assert_eq!(reads(&app), before);
     screen(&mut app, 80, 25);
-    let before = reads(&app);
-    key(&mut app, KeyCode::Up);
-    let after = reads(&app);
-    assert!(app.editor.cursor().get() < origin);
-    // One lookbehind plus at most 14 instructions that can span its end.
-    assert!(after.0 - before.0 <= 15, "{before:?} -> {after:?}");
-    assert!(
-        after.1 - before.1 <= (23 + 14) * 15,
-        "{before:?} -> {after:?}"
-    );
+    for code in [KeyCode::Up, KeyCode::PageUp] {
+        let before = reads(&app);
+        key(&mut app, code);
+        let after = reads(&app);
+        assert!(app.editor.cursor().get() < origin);
+        // One lookbehind plus at most 14 instructions that can span its end.
+        assert!(after.0 - before.0 <= 15, "{before:?} -> {after:?}");
+        assert!(
+            after.1 - before.1 <= (23 + 14) * 15,
+            "{before:?} -> {after:?}"
+        );
+        screen(&mut app, 80, 25);
+    }
     assert!(app.editor.is_editing());
     assert!(!app.editor.document().is_dirty());
 }
@@ -11941,12 +12073,7 @@ fn decode_edit_moves_by_real_instruction_boundaries_and_retains_the_digit() {
     ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "F");
-    for code in [
-        KeyCode::Home,
-        KeyCode::End,
-        KeyCode::PageUp,
-        KeyCode::PageDown,
-    ] {
+    for code in [KeyCode::Home, KeyCode::End] {
         key(&mut ui, code);
         assert_eq!(ui.editor.cursor(), FileOffset::new(0));
         assert_eq!(ui.pending_nibble, Some(0xF));

@@ -87,7 +87,11 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   screen edges, keeping the active digit and the edit transaction
   ([DEC-40](ux-deviations.md#dec-40)). Reuse known row starts only while
   the bytes and decoder still match. Bound backward decoding independently
-  of file size.
+  of file size. During native F3 edit, Page Up and Page Down follow the
+  view destinations and keep the active digit and unsaved bytes. Preserve
+  the Hex column and allow returning from a one-byte final page
+  ([HEX-01](ux-deviations.md#hex-01)). In Decode, use instruction boundaries
+  from the edited bytes ([DEC-41](ux-deviations.md#dec-41)).
   Following a numbered code target in the HIEW x86 profile starts the
   viewport at the destination. Branch return restores the originating
   viewport and selected byte.

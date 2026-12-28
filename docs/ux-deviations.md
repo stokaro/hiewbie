@@ -2015,6 +2015,24 @@ Ctrl+B already stands in for Insert in Hex edit, in a block transfer and in Read
 block. Help shows `Ctrl-B / Insert` on macOS and `Insert / Ctrl-B` elsewhere.
 `insert_adds_an_empty_line_and_enter_closes_its_field` checks both keys.
 
+## HEX-01
+
+**Approved by the owner on 2026-12-28** for [#1711](https://github.com/stokaro/hiewbie/issues/1711)
+(UI-004, UI-005, EDIT-002 and EDIT-003). In the
+[Windows observation](reference/hiew-8.63.md#hex-viewport), HIEW 8.63
+ignores Page Down and Page Up during Hex edit. In view, Page Up also stays
+on a final page of one byte. Open 369 bytes at 80×25 and press F3, Page
+Down, Page Up. The [native Hex editor](../crates/hiewbie/src/terminal/hex_view.rs)
+now moves from 0000h to 0170h and back to 0160h. Both keys keep the column
+and digit, including on a byte-shifted screen. An accidental page key can
+now move the cursor, but Esc still discards the entire edit. The
+[terminal tests](../crates/hiewbie/src/terminal/tests.rs) named
+`hex_edit_paging_*` cover the single byte and a partial overwrite.
+
+**In Help**, Hex: Page Up and Page Down keep the column and digit in F3
+edit. HIEW 8.63 ignores both keys there. *Why:* You can edit distant bytes
+in one transaction and return from a final page of one byte.
+
 ## DEC-01
 
 **Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=decoder@1`, such as
@@ -2971,13 +2989,32 @@ and move Down from the last row or Up from the first. At 80×25, Down used to
 put the next instruction on row 1 and Up stopped there. Down now keeps the
 caret on row 23 and Up at the top reveals one previous row. Up and Down keep
 the active digit. Left and Right still move by digit and keep the instruction
-visible when they cross an edge. Unsaved edits stay in place. The page keys
-are unchanged. The [terminal tests](../crates/hiewbie/src/terminal/tests.rs)
+visible when they cross an edge. Unsaved edits stay in place. See [DEC-41](#dec-41) for the separate page key decision. The [terminal tests](../crates/hiewbie/src/terminal/tests.rs)
 cover both edges, a partially typed byte, Esc and bounded reads on a large file.
 
 **In Help**, Code: In F3 edit, Up and Down scroll one row at the screen edges.
 HIEW keeps the edit on one screen. *Why:* You can edit adjacent instructions
 across a screen boundary without leaving the edit.
+
+## DEC-41
+
+**Approved by the owner on 2026-12-28** for [#1711](https://github.com/stokaro/hiewbie/issues/1711)
+(UI-004, UI-005, EDIT-002, EDIT-003 and EDIT-011). The Windows
+[HIEW 8.63 replay](reference/hiew-8.63.md#pages-in-decode) measured paging
+in x86 Decode view. The owner reported a screen limit in edit. The two
+page keys in edit have no separate Windows measurement. In the
+[native Decode editor](../crates/hiewbie/src/terminal/code_view.rs), open
+repeated `50 83 C0 01` in raw x86-32 at 80×25. Press F3, Page Down, Page
+Up. The cursor now goes from 00h to 2Dh to 2Ch. Overwriting the high digit
+at 2Ch with 7 moves the next page to 2Eh. Reuse recent instruction starts
+only while the bytes and decoder match. Beyond that history, bounded
+backward decoding can resolve ambiguous x86 bytes differently. The
+[terminal tests](../crates/hiewbie/src/terminal/tests.rs) cover the changed
+instruction length, Esc and repeated paging in a 16 GiB source.
+
+**In Help**, Code: Page Down and Page Up follow instruction boundaries in
+F3 edit and keep the active digit. *Why:* You can change instructions on
+several screens before deciding whether to save.
 
 ## EXT-01
 

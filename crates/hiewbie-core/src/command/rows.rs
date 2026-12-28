@@ -256,12 +256,8 @@ impl<S: ByteSource> Editor<S> {
             .ok_or_else(|| analysis_error("select an instruction architecture"))?;
         let screen = count.max(SCREEN_ROWS) as u64;
         if mode.is_x86() {
-            if count == 1 {
-                let previous = self.previous_x86_row(origin, SCREEN_ROWS)?;
-                return Ok((previous < origin)
-                    .then_some(previous)
-                    .into_iter()
-                    .collect());
+            if count == 1 || self.is_editing() {
+                return self.previous_x86_rows(origin, count.max(SCREEN_ROWS), count);
             }
             let start = origin
                 .get()

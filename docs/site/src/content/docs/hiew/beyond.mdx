@@ -119,6 +119,11 @@ offset, which can lead past the end of the file. hiewbie translates the address 
 In the native editor, <kbd>Up</kbd> on the first row and <kbd>Down</kbd> on the last row scroll one instruction.
 The cursor stays on the same digit. <kbd>Esc</kbd> discards the whole edit, including changes you scrolled past. <Decided ids="DEC-40" />
 
+**Page through an edit.** HIEW 8.63 on Windows ignores <kbd>PgUp</kbd> and <kbd>PgDn</kbd> in Hex edit.
+In the native editor they keep the Hex column, even when you return from a final page of one byte.
+In Code they follow the instructions as you edit them. Both modes keep the active digit.
+Press <kbd>F9</kbd> to save changes across pages or <kbd>Esc</kbd> to discard them. <Decided ids="HEX-01 DEC-41" />
+
 ## Safer changes
 
 **Unsaved bytes survive a crash.** The terminal closes, or the computer stops, before you press <kbd>F9</kbd>. HIEW 8.63 forgets the

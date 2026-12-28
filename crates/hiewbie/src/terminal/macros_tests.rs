@@ -1079,6 +1079,8 @@ fn a_recorded_movement_is_the_same_from_another_place() {
         &[F(3), Up],
         &[F(3), Up, digit, digit],
         &[F(3), Down],
+        &[F(3), PageDown, digit, digit],
+        &[F(3), PageDown, PageUp, digit, digit],
         &[F(3), Home],
         &[F(3), End],
         &[F(3), Left, Left],

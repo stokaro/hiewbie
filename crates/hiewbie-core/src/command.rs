@@ -3166,13 +3166,14 @@ impl<S: ByteSource> Editor<S> {
         }))
     }
 
-    // Up at the top of an x86 screen can repeat this walk on every
-    // keystroke. Centering and Ctrl+End keep instruction-sized reads.
-    fn previous_x86_row(
+    // Up at the top of an x86 screen and Page Up during an edit can repeat
+    // this walk on every keystroke. Buffer only the bounded lookbehind.
+    fn previous_x86_rows(
         &mut self,
         top: FileOffset,
         viewport_rows: usize,
-    ) -> Result<FileOffset, Error> {
+        count: usize,
+    ) -> Result<VecDeque<FileOffset>, Error> {
         let lookbehind = (viewport_rows * MAX_INSTRUCTION_BYTES) as u64;
         let start = top.get().saturating_sub(lookbehind);
         // Share the logical bytes across batches for this command only.
@@ -3186,8 +3187,7 @@ impl<S: ByteSource> Editor<S> {
             offset: top,
             before: &before,
         };
-        let (offsets, _) = self.rows_before(start, end, 1)?;
-        Ok(offsets.front().copied().unwrap_or(top))
+        Ok(self.rows_before(start, end, count)?.0)
     }
 
     /// The row of a contributed decoder that ends at `origin`. Instructions
@@ -6778,7 +6778,10 @@ impl<S: ByteSource> Editor<S> {
                 && self.analysis.hiew_x86
                 && self.decode_context().mode.is_some_and(DecodeMode::is_x86)
             {
-                self.cursor = self.previous_x86_row(top, height)?;
+                self.cursor = self
+                    .previous_x86_rows(top, height, 1)?
+                    .pop_front()
+                    .unwrap_or(top);
                 self.analysis.walk.clear();
             } else if let Some(DecodeMode::Contributed(name)) = self.decode_context().mode {
                 self.analysis.walk.clear();
