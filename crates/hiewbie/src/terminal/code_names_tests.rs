@@ -615,7 +615,7 @@ fn wide_decode_puts_a_long_label_above_the_instruction_at_the_same_address() {
         let mut lines = frame.lines().skip(1);
         let label = lines.next().unwrap();
         let instruction = lines.next().unwrap();
-        assert!(label.contains("_aVeryLongFunctionName"), "{label}");
+        assert!(label.contains("aVeryLongFunctionName"), "{label}");
         assert!(label.contains("00000520"), "{label}");
         let (label_address, label_tail) = label.split_once(':').unwrap();
         let (instruction_address, instruction_tail) = instruction.split_once(':').unwrap();
@@ -630,12 +630,12 @@ fn wide_decode_puts_a_long_label_above_the_instruction_at_the_same_address() {
             "{instruction}"
         );
         assert_eq!(
-            label_tail.find('_'),
+            label_tail.find("aVery"),
             instruction_tail.find(&opcode),
             "{label}\n{instruction}"
         );
         assert!(
-            !instruction.contains("_aVeryLongFunctionName"),
+            !instruction.contains("aVeryLongFunctionName"),
             "{instruction}"
         );
         assert_eq!(app.editor.cursor().get(), macho_names::LONG as u64);
@@ -683,6 +683,24 @@ fn wide_decode_shows_readable_rust_names_and_preserves_binary_symbols() {
     let frame = screen(&mut app, 220, 16);
     assert!(frame.contains("__RNvC9hiew_test"), "{frame}");
     assert!(!frame.contains(macho_names::RUST_NAME), "{frame}");
+}
+
+#[test]
+fn wide_decode_qualifies_compiler_symbols_in_branch_operands() {
+    for (symbol, readable) in macho_names::READABLE_BINARY_LABELS {
+        let image = macho_names::program_with_long_name(symbol);
+        let mut app = decode(&image, macho_names::START as u64);
+        let frame = screen(&mut app, 235, 25);
+        assert!(
+            frame.lines().any(|line| line.contains("call")
+                && line.contains(readable)
+                && line.contains("--↓")),
+            "{frame}"
+        );
+        app.dispatch(Command::Goto(FileOffset::new(macho_names::LONG as u64)));
+        app.editor.prepare_cursor_name();
+        assert_eq!(app.editor.cursor_name().unwrap().text, symbol);
+    }
 }
 
 #[test]
@@ -784,6 +802,7 @@ fn wide_decode_limits_long_labels_and_branch_operands() {
 fn symbols_of_a_macho_object_name_what_its_operands_hold() {
     let image = macho_names::object32();
     let mut app = decode(&image, 28 + 56 + 68 + 24);
+    app.profile_layout.wide = false;
     let shown = screen(&mut app, 130, 25);
     for text in [
         "_start:",
@@ -807,6 +826,7 @@ fn symbols_of_a_macho_object_name_what_its_operands_hold() {
     let image =
         macho_objects::macho_object(0x0100_0007, [&code, &[]], [&relocations, &[]], &symbols);
     let mut app = decode(&image, 32 + 72 + 160 + 24);
+    app.profile_layout.wide = false;
     let shown = screen(&mut app, 130, 25);
     for text in ["eax,[6] --↓1", "_after:", "call         _g --↓2", "_g:"] {
         assert!(shown.contains(text), "{text}: {shown}");

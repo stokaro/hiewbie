@@ -17,6 +17,8 @@ fn reader(document: &mut Document<MemorySource>, slice: FileRange) -> Reader<'_,
         read_bytes: 0,
         text_bytes: 0,
         windows: None,
+        read_limit: crate::symbols::MAX_SYMBOL_READ_BYTES,
+        text_limit: crate::symbols::MAX_SYMBOL_TEXT_BYTES,
         canceled: None,
     }
 }

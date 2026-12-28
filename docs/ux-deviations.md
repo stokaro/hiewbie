@@ -3147,6 +3147,56 @@ F8 still opens the format's existing header view.
 AArch64 uses the usual Decode color roles for registers, immediates, memory,
 and return mnemonics while keeping its existing assembly spelling.
 
+## DEC-45
+
+**Approved by the owner on 2026-12-28** for [#1722](https://github.com/stokaro/hiewbie/issues/1722).
+Wide Decode names such as `mesh::Grid::solve(int)` replace the encoded
+Itanium or MSVC spelling in labels and operands. Native Classic uses the
+existing symbol text. Row details keep the original spelling, and DEC-43
+provides the same 64-cell limit and middle shortening.
+
+## DEC-46
+
+**Approved by the owner on 2026-12-28** for [#1723](https://github.com/stokaro/hiewbie/issues/1723).
+Wide Decode removes one Mach-O linkage underscore and the checked x86
+Windows cdecl, stdcall, or fastcall markers. An original spelling like
+`_stdcall_value@8` keeps its stack-byte count in row details. The executable
+header supplies the format and machine, independently of Decode mode.
+
+## DEC-47
+
+**Approved by the owner on 2026-12-28** for [#1724](https://github.com/stokaro/hiewbie/issues/1724).
+Wide Decode can name a function and its destination operand from a checked
+Go `pclntab` range in ELF, Mach-O, or PE. Names keep their package paths and
+wrapper suffixes, including in files without an ordinary symbol table.
+
+## DEC-48
+
+**Approved by the owner on 2026-12-28** for [#1725](https://github.com/stokaro/hiewbie/issues/1725).
+Wide Decode uses readable Swift stable symbols for methods and generated
+metadata. The binary symbol stays available in row details. Pre-stable forms
+outside the explicit Swift 4 postfix form retain their original text.
+
+## DEC-49
+
+**Approved by the owner on 2026-12-28** for [#1726](https://github.com/stokaro/hiewbie/issues/1726).
+Linked 64-bit Mach-O metadata can name a backed implementation as
+`-[Grid move:]` or its class/category equivalent. `selector move:` marks the
+address of a selector reference. Message dispatch retains its existing
+destination and navigation behavior.
+
+## DEC-50
+
+**Approved by the owner on 2026-12-28** for [#1727](https://github.com/stokaro/hiewbie/issues/1727).
+Wide Decode presents valid D ABI names with module qualification and
+parameters. Unrecognized or over-budget names use the stored spelling.
+
+## DEC-51
+
+**Approved by the owner on 2026-12-28** for [#1728](https://github.com/stokaro/hiewbie/issues/1728).
+Wide Decode presents identifiable GNU Fortran module members as `mesh.solve`.
+Ambiguous external names such as `solve_` retain their exact spelling.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

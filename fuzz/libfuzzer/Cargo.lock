@@ -116,6 +116,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "demangler"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9822435e3f96c2817db353c2554316110626274547c4afc8d10b8a56a460df72"
+
+[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -205,6 +211,7 @@ name = "hiewbie-core"
 version = "0.2.0"
 dependencies = [
  "chardetng",
+ "demangler",
  "encoding_rs",
  "flate2",
  "iced-x86",

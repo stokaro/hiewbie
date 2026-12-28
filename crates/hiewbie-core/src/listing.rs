@@ -74,7 +74,7 @@ impl OrdinalNames for () {
 pub struct RowSettings<'a> {
     /// Alt+F11 has not hidden the names.
     pub symbolic: bool,
-    /// Shorten long names and render Rust binary names without encoding.
+    /// Shorten long names and render readable compiler symbols.
     pub readable_names: bool,
     pub ordinals: &'a dyn OrdinalNames,
 }
@@ -110,6 +110,7 @@ pub struct CodeRows<'a, S: ByteSource> {
 pub fn read_names<S: ByteSource>(
     editor: &mut Editor<S>,
     symbolic: bool,
+    readable_names: bool,
     rows: &[CodeRow],
 ) -> CodeNames {
     if !symbolic {
@@ -119,7 +120,7 @@ pub fn read_names<S: ByteSource>(
     if !editor.is_editing() && !editor.decode_context().raw {
         editor.prepare_code_imports(rows);
     }
-    editor.code_names(rows)
+    editor.code_names_with_definitions(rows, readable_names)
 }
 
 impl<'a, S: ByteSource> CodeRows<'a, S> {
@@ -194,7 +195,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             });
         self.names
             .at_row(row)
-            .map(|name| code_name_text(name, readable_names))
+            .map(|name| code_name_text(name, readable_names, self.image))
             .or_else(|| entry_name.map(printable))
     }
 
@@ -288,6 +289,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             row,
             &self.names,
             NameView {
+                image: self.image,
                 symbolic: self.settings.symbolic,
                 editing: self.editing,
                 file_offsets: self.file_offsets,

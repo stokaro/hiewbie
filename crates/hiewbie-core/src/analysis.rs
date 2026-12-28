@@ -429,6 +429,9 @@ pub(crate) struct Analysis {
     pub(crate) pe_code_imports: Option<BTreeMap<VirtualAddress, Option<symbols::Symbol>>>,
     pe_code_exports: Option<BTreeMap<FileOffset, symbols::CodeExport>>,
     macho_code_symbols: Option<symbols::MachCodeSymbols>,
+    code_definitions: Option<BTreeMap<FileOffset, String>>,
+    go_code_symbols: Option<BTreeMap<FileOffset, symbols::go::GoFunction>>,
+    objc_code_symbols: Option<BTreeMap<FileOffset, String>>,
     /// The names of the last symbols that a view asked for.
     macho_names: BTreeMap<FileOffset, Option<symbols::MachCodeSymbol>>,
     pub(crate) pe_summary: Option<Result<formats::PeSymbolRows, String>>,
@@ -596,6 +599,9 @@ impl Analysis {
         self.pe_code_exports = None;
         self.macho_code_symbols = None;
         self.macho_names.clear();
+        self.go_code_symbols = None;
+        self.objc_code_symbols = None;
+        self.code_definitions = None;
         self.pe_summary = None;
         self.problem = None;
         self.clear_symbols();
@@ -787,6 +793,7 @@ impl Analysis {
                 self.symbols = symbols;
                 self.symbol_problem = problem;
                 self.symbols_loaded = true;
+                self.code_definitions = None;
                 Ok(())
             }
             PreparedAnalysis::Full {
@@ -823,6 +830,9 @@ impl Analysis {
                 {
                     self.macho_code_symbols = None;
                     self.macho_names.clear();
+                    self.go_code_symbols = None;
+                    self.objc_code_symbols = None;
+                    self.code_definitions = None;
                 }
                 self.pe_summary = None;
                 self.reset_code_window();
@@ -917,6 +927,9 @@ impl Analysis {
         {
             if self.macho_names.len() >= MAX_MACHO_NAMES {
                 self.macho_names.clear();
+                self.go_code_symbols = None;
+                self.objc_code_symbols = None;
+                self.code_definitions = None;
             }
             let name = symbols.name_at(document, offset, !current);
             self.macho_names.insert(offset, name);
@@ -926,6 +939,63 @@ impl Analysis {
     /// The symbol at a file offset, after `prepare_code_symbol`.
     pub(crate) fn code_symbol(&self, offset: FileOffset) -> Option<&symbols::MachCodeSymbol> {
         self.macho_names.get(&offset)?.as_ref()
+    }
+
+    pub(crate) fn prepare_code_definitions<S: ByteSource>(&mut self, document: &mut Document<S>) {
+        if self.code_definitions.is_none()
+            && self.is_current(document)
+            && let Some(image) = self.executable.as_ref().filter(|image| {
+                matches!(
+                    image.format,
+                    BinaryFormat::Elf32
+                        | BinaryFormat::Elf64
+                        | BinaryFormat::Coff32
+                        | BinaryFormat::Coff64
+                )
+            })
+        {
+            self.code_definitions = Some(symbols::inspect_code_definitions(
+                document,
+                image,
+                self.symbols.as_ref(),
+            ));
+        }
+    }
+
+    pub(crate) fn code_definition(&self, offset: FileOffset) -> Option<&str> {
+        self.code_definitions
+            .as_ref()?
+            .get(&offset)
+            .map(String::as_str)
+    }
+
+    pub(crate) fn prepare_language_metadata<S: ByteSource>(&mut self, document: &mut Document<S>) {
+        if !self.is_current(document) {
+            return;
+        }
+        if let Some(image) = &self.executable {
+            if self.go_code_symbols.is_none() {
+                self.go_code_symbols =
+                    Some(symbols::go::functions(document, image).unwrap_or_default());
+            }
+            if self.objc_code_symbols.is_none() {
+                self.objc_code_symbols = Some(symbols::objc::names(document, image));
+            }
+        }
+    }
+
+    pub(crate) fn language_symbol(&self, offset: FileOffset) -> Option<&str> {
+        self.go_code_symbols
+            .as_ref()
+            .and_then(|symbols| symbols.get(&offset))
+            .map(|symbol| symbol.name.as_str())
+            .or_else(|| {
+                self.objc_code_symbols
+                    .as_ref()?
+                    .get(&offset)
+                    .map(String::as_str)
+            })
+            .or_else(|| self.code_definition(offset))
     }
 
     /// The export at a file offset, from the last names that were read.

@@ -351,6 +351,23 @@ symbol runtime resolution, all dyld encoding variants, native-platform execution
 or original-HIEW runtime parity. Those limitations and the distinction between
 metadata records and navigable targets are explicit in ADR 0005.
 
+### Language metadata in Decode
+
+The Go table reader follows the Go 1.18 and 1.20+ layouts in the
+[Go `debug/gosym` reader](https://go.dev/src/debug/gosym/pclntab.go) and
+[linker](https://go.dev/src/cmd/link/internal/ld/pcln.go). The implementation
+uses checked Go records and the existing file mappings. The Go compiler is
+used only to generate local fixtures. Known ELF and Mach-O sections locate
+the table directly. PE requires the Go build-info signature and a unique
+checked table header in read-only data. The lookup caps table bytes, retained
+names, function ranges and read work.
+
+The linked Mach-O reader follows the documented Objective-C 2 class and
+relative method list layout from [Apple objc4](https://github.com/apple-oss-distributions/objc4/tree/objc4-841.13/runtime).
+The implementation uses only checked 64-bit, little-endian Mach-O ranges.
+Fixture source declares an original class, methods, and a category and is
+compiled by Clang. No Objective-C runtime code is reused.
+
 ## Structure-record format references and provenance
 
 The [bounded structure-record contract](format-records.md) adds DOS MZ, NE, NetWare/x86, TE firmware,
