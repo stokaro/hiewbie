@@ -2448,12 +2448,10 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn check_instruction_assembly(&self) -> Result<(), Error> {
-        if let Some(image) = self.executable() {
-            if image.ne.is_some() {
-                return Err(Error::Unavailable(
-                    "NE segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
-                ));
-            }
+        if self.executable().is_some_and(|image| image.ne.is_some()) {
+            return Err(Error::Unavailable(
+                "NE segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
+            ));
         }
         Ok(())
     }
