@@ -114,6 +114,10 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   saved profile. Keep the current byte and any pending digit on resize
   or a session layout change ([WIDE-01](ux-deviations.md#wide-01),
   [WIDE-02](ux-deviations.md#wide-02)).
+  The optional [Inspector](commands.md#inspector) gets spare cells only.
+  Keep the document stride, selection, pending digit, jump keys and return
+  positions intact ([WIDE-06](ux-deviations.md#wide-06),
+  [WIDE-07](ux-deviations.md#wide-07), [WIDE-08](ux-deviations.md#wide-08)).
   Above 100 columns, center native Help frames at 88 columns in the wide
   layout, or wider when a row needs the room. The classic layout keeps
   HIEW's six-column side insets ([WIDE-03](ux-deviations.md#wide-03),

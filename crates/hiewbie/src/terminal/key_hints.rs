@@ -832,6 +832,7 @@ impl<S: ByteSource> Ui<S> {
                     });
                 let help = super::Help::new(topic)
                     .with_hex_rows(self.hex_rows)
+                    .with_inspector(self.profile_layout.wide, self.inspector_enabled)
                     .with_jump_table(self.editor.jump_table())
                     .with_function_rows(bindings)
                     .with_extra_commands(aliases)

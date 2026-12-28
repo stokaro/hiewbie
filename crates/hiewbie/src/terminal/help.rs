@@ -463,6 +463,7 @@ pub(super) struct Help {
     named: Vec<NamedKey>,
     function_rows: Vec<HelpBinding>,
     hex_rows: Option<HexRows>,
+    inspector: Option<bool>,
     jump_table: JumpTable,
     pointer: ListPointer,
     selected: usize,
@@ -475,6 +476,7 @@ pub(super) enum HelpAction {
     Close,
     Run(KeyEvent),
     ToggleHexRows,
+    ToggleInspector,
 }
 
 impl Help {
@@ -488,6 +490,7 @@ impl Help {
             named: Vec::new(),
             function_rows: Vec::new(),
             hex_rows: None,
+            inspector: None,
             jump_table: JumpTable::default(),
             pointer: ListPointer::default(),
             selected: 0,
@@ -567,6 +570,19 @@ impl Help {
         self
     }
 
+    pub(super) fn with_inspector(mut self, wide: bool, enabled: bool) -> Self {
+        if wide
+            && matches!(
+                self.topic,
+                HelpTopic::View(ViewMode::Hex | ViewMode::Code)
+                    | HelpTopic::Edit(ViewMode::Hex | ViewMode::Code)
+            )
+        {
+            self.inspector = Some(enabled);
+        }
+        self
+    }
+
     fn layout_settings(&self) -> Option<[Entry; 3]> {
         self.hex_rows.map(|rows| {
             [
@@ -614,6 +630,16 @@ impl Help {
                     .flatten()
                     .map(|entry| entry.with_function_binding(&self.function_rows)),
             )
+            .chain(self.inspector.map(|on| {
+                Entry::Key(
+                    "V",
+                    if on {
+                        "Inspector on - hide cursor or branch details"
+                    } else {
+                        "Inspector off - show details in spare columns"
+                    },
+                )
+            }))
             .chain(self.layout_settings().into_iter().flatten())
     }
 
@@ -646,14 +672,16 @@ impl Help {
     }
 
     fn len(&self) -> usize {
-        self.reference_len() + self.layout_settings().map_or(0, |rows| rows.len())
+        self.reference_len()
+            + usize::from(self.inspector.is_some())
+            + self.layout_settings().map_or(0, |rows| rows.len())
     }
 
     /// An active Help consumes input unless the user runs a documented binding.
     pub(super) fn route_key(help: &mut Option<Self>, key: KeyEvent) -> Option<KeyEvent> {
         let Some(active) = help else { return Some(key) };
         match active.action(key) {
-            HelpAction::Continue | HelpAction::ToggleHexRows => None,
+            HelpAction::Continue | HelpAction::ToggleHexRows | HelpAction::ToggleInspector => None,
             HelpAction::Close => {
                 *help = None;
                 None
@@ -668,6 +696,14 @@ impl Help {
     pub(super) fn action(&mut self, key: KeyEvent) -> HelpAction {
         if self.filter_key(key) {
             return HelpAction::Continue;
+        }
+        if self.inspector.is_some()
+            && key.modifiers.is_empty()
+            && key.kind == KeyEventKind::Press
+            && (matches!(key.code, KeyCode::Char('v' | 'V'))
+                || (key.code == KeyCode::Char(' ') && self.selected == self.reference_len()))
+        {
+            return HelpAction::ToggleInspector;
         }
         if key.code == KeyCode::Char(' ')
             && key.modifiers.is_empty()

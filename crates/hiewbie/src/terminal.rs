@@ -2632,6 +2632,7 @@ struct Ui<S: ByteSource> {
     profile_layout: crate::settings::Layout,
     // F1, End, Space in Hex changes only the byte limit for this session.
     hex_rows: hex_view::HexRows,
+    inspector_enabled: bool,
     hex_alignment: Option<hex_view::HexAlignment>,
     /// The keys of later HIEW versions replace those of 8.63.
     later_keys: bool,
@@ -2825,6 +2826,7 @@ impl<S: ByteSource> Ui<S> {
             bytes_per_row: 16,
             profile_layout: crate::settings::Layout::default(),
             hex_rows: hex_view::HexRows::from_layout(crate::settings::Layout::default()),
+            inspector_enabled: false,
             hex_alignment: None,
             later_keys: false,
             visible_rows: 21,
@@ -5079,6 +5081,9 @@ impl<S: ByteSource> Ui<S> {
                     _ => match help.action(key) {
                         help::HelpAction::Continue => self.dialog = Some(Dialog::Help(help)),
                         help::HelpAction::Close => {}
+                        help::HelpAction::ToggleInspector => {
+                            self.inspector_enabled = !self.inspector_enabled;
+                        }
                         help::HelpAction::ToggleHexRows if self.hex_rows.fixed => {
                             self.hex_rows.fixed = false;
                         }

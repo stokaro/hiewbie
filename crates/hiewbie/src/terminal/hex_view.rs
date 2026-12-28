@@ -963,6 +963,17 @@ impl<S: ByteSource> Ui<S> {
             .top
             .saturating_add(wanted as u64 + layout.bytes_per_row as u64 - 1);
         self.draw_position(frame, body, end, length);
+        if self.inspector_visible()
+            && let Some(space) = hiewbie_core::InspectorSpace::hex(
+                body.width.into(),
+                body.height.into(),
+                layout.address_width,
+                layout.bytes_per_row,
+            )
+        {
+            let panel = self.editor.inspect_hex(space, self.pending_nibble);
+            super::render::render_inspector(frame, body, panel);
+        }
     }
 
     fn hex_line(

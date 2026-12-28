@@ -2214,6 +2214,39 @@ transaction and report short reads. Offset tags reject byte-order suffixes. A
 previewed high digit stays in the editor until the other digit, a caret move,
 or a save applies it to the transaction.
 
+### Inspector
+
+In wide Hex or Decode, press **F1 then V** to show or hide the Inspector,
+including while editing. In the browser, choose **Show Inspector** or
+**Hide Inspector** under View or in Commands. It starts off. The terminal
+keeps the setting for the session, the browser for the open file. It has
+no focus, editing keys or saved profile option. `--hiew-layout` keeps the
+classic screen. Text and resident extensions take priority. Return to Hex
+or Decode or make the window larger to see the panel again.
+
+| View | Reading | Minimum width in document cells |
+| --- | --- | --- |
+| Hex | File offset, up to 8 bytes, first byte in bits, unsigned and signed integers | Normal row plus 42. A 16-byte row with 8 address cells needs 120. A 32-byte row needs 184, or 193 with 17 address cells. |
+| Decode | Direct destination, mode, addresses and up to 3 instructions | 146, or the longest visible line plus 42 if it needs more room |
+
+Both require 12 document rows (14 terminal rows). The two-cell gap and
+40-cell panel follow the editor. At 142 columns Hex can grow to 32 bytes
+and temporarily hide the panel. A right position bar takes one extra
+cell. Browser measurements use the actual address width, including 16
+digits above 4 GiB.
+
+Hex reads staged bytes. A pending native high digit appears in the
+reading without completing the byte. LE means little-endian and BE means
+big-endian. Only complete values appear. Over the PE AddressOfEntryPoint
+field, check its RVA and virtual address against the file offset and
+section. An unbacked address has no file preview.
+
+In Decode, read the first complete instructions at a direct target in
+a window of at most 48 bytes. An indirect slot or unavailable destination
+gets an explanation. The panel never runs an extension decoder. Use the
+existing number to follow a branch and Backspace to return. Toggling,
+resizing and reading the preview leave the return stack alone.
+
 ### Hex viewport movement
 
 Hex fits 32 bytes per row in a pane at least 142 columns wide. PE32+ and

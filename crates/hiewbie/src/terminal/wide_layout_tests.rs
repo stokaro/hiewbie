@@ -323,3 +323,158 @@ fn the_last_digit_and_character_hit_byte_31_only_when_visible() {
         assert_eq!(app.editor.cursor().get(), 31);
     }
 }
+
+fn toggle_inspector<S: ByteSource>(app: &mut Ui<S>) {
+    key(app, KeyCode::F(1));
+    key(app, KeyCode::Char('v'));
+}
+
+#[test]
+fn inspector_uses_only_spare_columns_and_keeps_mark_and_digit() {
+    let source = (0..=255).collect::<Vec<_>>();
+    let mut app = ui(&source);
+    let original = screen(&mut app, 184, 25);
+    assert!(!original.contains("At cursor"));
+    key(&mut app, KeyCode::Char('*'));
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Char('*'));
+    let block = app.editor.block_selection().unwrap();
+    key(&mut app, KeyCode::F(3));
+    type_text(&mut app, "BCA");
+    let mut expected = source.clone();
+    expected[1] = 0xbc;
+    toggle_inspector(&mut app);
+    for (width, height, visible) in [
+        (80, 25, false),
+        (119, 25, false),
+        (120, 25, true),
+        (121, 25, true),
+        (132, 28, true),
+        (141, 25, true),
+        (142, 25, false),
+        (160, 25, false),
+        (183, 25, false),
+        (184, 25, true),
+        (185, 25, true),
+        (220, 13, false),
+        (220, 14, true),
+        (220, 15, true),
+        (335, 35, true),
+    ] {
+        let frame = screen(&mut app, width, height);
+        assert_eq!(
+            frame.contains("At cursor  [pending]"),
+            visible,
+            "{width} x {height}"
+        );
+        if visible {
+            assert!(frame.contains("Bytes  A2 03 04 05 06 07 08 09"));
+            assert!(frame.contains("Bits   10100010"));
+        }
+        assert_eq!(app.bytes_per_row, stride(width, true, false));
+        assert_eq!(app.pending_nibble, Some(0xa));
+        assert_eq!(app.editor.block_selection(), Some(block));
+        assert_eq!(app.editor.cursor().get(), 2);
+        assert_eq!(bytes(&mut app), expected);
+    }
+    toggle_inspector(&mut app);
+    assert!(!screen(&mut app, 220, 25).contains("At cursor"));
+    type_text(&mut app, "D");
+    expected[2] = 0xad;
+    assert_eq!(bytes(&mut app), expected);
+    key(&mut app, KeyCode::Esc);
+    assert_unchanged(&mut app, &source);
+}
+
+#[test]
+fn inspector_preserves_numbered_jumps_and_classic_layout() {
+    let mut app = ui(&[0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3]);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    let original = screen(&mut app, 146, 25);
+    let history = app.editor.navigation_order();
+    toggle_inspector(&mut app);
+    for width in [145, 146, 147, 80, 220] {
+        let frame = screen(&mut app, width, 25);
+        assert_eq!(frame.contains("Destination"), width >= 146);
+        if width >= 146 {
+            assert!(frame.contains("00000006  C3"), "{frame}");
+            assert!(frame.contains("ret"));
+        }
+        assert_eq!(app.editor.cursor().get(), 0);
+        assert_eq!(app.editor.navigation_order(), history);
+    }
+    key(&mut app, KeyCode::Char('1'));
+    assert_eq!(app.editor.cursor().get(), 6);
+    assert!(screen(&mut app, 220, 25).contains("No direct branch"));
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 0);
+    toggle_inspector(&mut app);
+    assert_eq!(screen(&mut app, 146, 25), original);
+    app.profile_layout.wide = false;
+    toggle_inspector(&mut app);
+    assert!(!app.inspector_enabled);
+}
+
+#[test]
+fn inspector_distinguishes_pe_entry_and_large_file_addresses() {
+    let mut app = ui(&pe_fixture());
+    app.dispatch(Command::Goto(FileOffset::new(0xab)));
+    toggle_inspector(&mut app);
+    for width in [192, 193, 194] {
+        let frame = screen(&mut app, width, 14);
+        assert_eq!(
+            frame.contains("PE AddressOfEntryPoint @A8"),
+            width >= 193,
+            "{frame}"
+        );
+        if width >= 193 {
+            assert!(frame.contains("RVA 1000  VA 140001000"));
+            assert!(frame.contains("File 00000200  .text"));
+        }
+    }
+    app.dispatch(Command::SetMode(ViewMode::Text));
+    assert!(!screen(&mut app, 220, 25).contains("At cursor"));
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    assert!(screen(&mut app, 220, 25).contains("At cursor"));
+    let source = LargeSource {
+        len: 0x1_0000_1000,
+        largest_read: Rc::new(Cell::new(0)),
+    };
+    let mut large = Ui::new(
+        Editor::new(Document::new(source), false),
+        "large.bin".into(),
+    );
+    large.dispatch(Command::Goto(FileOffset::new(0x1_0000_0000)));
+    toggle_inspector(&mut large);
+    assert!(screen(&mut large, 193, 25).contains("File   100000000"));
+}
+
+#[test]
+fn inspector_uses_backed_pe_destinations_and_keeps_raw_fallback() {
+    let source = pe_fixture();
+    let mut image = ui(&source);
+    image.dispatch(Command::SetMode(ViewMode::Code));
+    image.dispatch(Command::Goto(FileOffset::new(0x200)));
+    screen(&mut image, 220, 25);
+    toggle_inspector(&mut image);
+    let frame = screen(&mut image, 220, 25);
+    assert!(frame.contains("VA     140001006"), "{frame}");
+    assert!(frame.contains("00000206  C3"));
+    key(&mut image, KeyCode::F(3));
+    type_text(&mut image, "a");
+    assert!(screen(&mut image, 220, 25).contains("Incomplete instruction edit"));
+    toggle_inspector(&mut image);
+    screen(&mut image, 80, 25);
+    assert_eq!(image.pending_nibble, Some(10));
+    assert_eq!(bytes(&mut image), source);
+    key(&mut image, KeyCode::Esc);
+
+    let mut short = ui(&source[..0xaa]);
+    short.dispatch(Command::Goto(FileOffset::new(0xa8)));
+    toggle_inspector(&mut short);
+    let frame = screen(&mut short, 220, 25);
+    assert!(frame.contains("Bytes  00 10"));
+    assert!(!frame.contains("u32 LE"));
+    assert!(!frame.contains("PE AddressOfEntryPoint"));
+}

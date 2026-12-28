@@ -18,6 +18,8 @@ FK-59	Search and Goto	F8 in Search goes to the place where Esc stopped, and F9 t
 FK-01	Hex	A key that does nothing says why on the row above the key bar. HIEW stays silent.	You learn what is missing, for example a marked block.
 FK-29	Hex	Marking a block shows its next step on the row above the key bar.	HIEW gives no sign that the marking goes on.
 WIDE-01	Hex	A wide terminal shows up to 32 bytes in a row. HIEW shows 16.	More of the file is on the screen. --hiew-layout brings 16 back.
+WIDE-06	Hex	F1 then V toggles the Inspector in wide Hex and Decode. It starts off and hides when space is short.	Read details beside the document without moving the cursor.
+WIDE-07	Hex	The Inspector reads bits, integers and the PE entry field at the cursor. It leaves out incomplete values.	Compare byte orders without leaving Hex or guessing missing bytes.
 CRY-01	Hex	A Crypt program can have comments and empty lines.	You can read a stored program later.
 HEX-01	Hex	Page Up and Page Down keep the column and digit in F3 edit. HIEW 8.63 ignores both keys there.	You can edit distant bytes in one transaction and return from a final page of one byte.
 HDR-31	Hex	Shift+F9 on a table of pointers also shows what each pointer leads to. HIEW shows the address only.	You do not have to visit each target.
@@ -26,6 +28,7 @@ H20-03	Code	A new instruction that is longer asks before it overwrites the next 
 H20-05	Code	The number in mov eax,[230] is what the rows show: a file offset in the view of offsets, an address in the other view. HIEW always writes it as an address.	The instruction reads the byte that you see. A dot, [.401030], always means an address.
 H20-06	Code	Enter without a change keeps the bytes of the instruction. HIEW can write another form.	A look at an instruction does not change the file.
 BLK-02	Code	A printed block has the whole address and all characters. HIEW cuts the address of a 64-bit program.	The text has everything that the screen shows.
+WIDE-08	Code	The Inspector previews a direct branch. Use the usual number to follow it and Backspace to return.	See the destination while keeping the caller and return history in place.
 DEC-06	Code	MIPS and other processors have decoders in plugins. HIEW shows such code as x86.	The rows are the instructions of the file.
 DEC-11	Code	A call in an object file shows the name of its target, or a key. HIEW marks each one with --X.	The relocation table says where the call goes.
 DEC-16	Code	Home and End go to the first and the last instruction of the screen. HIEW ignores them.	They work as in Text and Hex.
