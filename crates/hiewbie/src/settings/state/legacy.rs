@@ -118,16 +118,13 @@ impl Import {
     fn decode(&self, packed: &[u8]) -> Result<State, String> {
         let session = unpack(packed)?;
         let count = read_u32(&session, 4) as usize;
-        if count > MAX_RECENT || count > (session.len() - FIRST_RECORD) / RECORD_SIZE {
-            return Err("Invalid saved document count".into());
-        }
-
+        let (records, _) = session[FIRST_RECORD..].as_chunks::<RECORD_SIZE>();
+        let records = records
+            .get(..count)
+            .filter(|_| count <= MAX_RECENT)
+            .ok_or("Invalid saved document count")?;
         let mut visits = Vec::with_capacity(count);
-        for (index, record) in session[FIRST_RECORD..]
-            .chunks_exact(RECORD_SIZE)
-            .take(count)
-            .enumerate()
-        {
+        for (index, record) in records.iter().enumerate() {
             let visit = self
                 .visit(record)
                 .map_err(|error| format!("Document {}: {error}", index + 1))?;
@@ -141,7 +138,7 @@ impl Import {
         Ok(state)
     }
 
-    fn visit(&self, record: &[u8]) -> Result<Visit, String> {
+    fn visit(&self, record: &[u8; RECORD_SIZE]) -> Result<Visit, String> {
         let path_end = record[..PATH_FIELD_LIMIT]
             .iter()
             .position(|&byte| byte == 0)

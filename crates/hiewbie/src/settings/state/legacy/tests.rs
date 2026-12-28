@@ -5,10 +5,8 @@ use super::*;
 fn state_bytes(documents: &[(&[u8], u32, u64, u64)]) -> Vec<u8> {
     let mut session = vec![0; SESSION_SIZE];
     session[4..8].copy_from_slice(&(documents.len() as u32).to_le_bytes());
-    for (record, &(path, mode, top, cursor)) in session[FIRST_RECORD..]
-        .chunks_exact_mut(RECORD_SIZE)
-        .zip(documents)
-    {
+    let (records, _) = session[FIRST_RECORD..].as_chunks_mut::<RECORD_SIZE>();
+    for (record, &(path, mode, top, cursor)) in records.iter_mut().zip(documents) {
         record[..path.len()].copy_from_slice(path);
         record[FILE_SIZE..][..8].copy_from_slice(&0x4000_u64.to_le_bytes());
         record[VIEWPORT_TOP..][..8].copy_from_slice(&top.to_le_bytes());
