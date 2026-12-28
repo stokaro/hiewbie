@@ -179,10 +179,11 @@ impl Import {
                 return Ok(local);
             }
         }
-        #[cfg(windows)]
-        return Ok(PathBuf::from(path.replace('/', "\\")));
-        #[cfg(not(windows))]
-        Err(format!("No --map matches {path}"))
+        if cfg!(windows) {
+            Ok(PathBuf::from(path.replace('/', "\\")))
+        } else {
+            Err(format!("No --map matches {path}"))
+        }
     }
 }
 
