@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "module": "XorBlock 1.00",
+  "qualification": "probe-replay",
+  "builder": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "builder_machine": "x86_64",
+  "compiler": "cc (Debian 14.2.0-19) 14.2.0",
+  "compiler_flags": [
+    "-std=c11",
+    "-O2",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-fPIC",
+    "-shared"
+  ],
+  "archive_sha256": "de07497910d3cac2687b15864392369928095608c21bba1d09c53f271ae3bced",
+  "source_sha256": "2745669771e42b5685d9c407aed2f925d099336782e7861be9e362a134d06a0e",
+  "compatibility_header_sha256": "18bcdc6bde76447dc141f56154be6639a9af8bc804deb1f203fed028bbd4f2cf",
+  "replay_script_sha256": "6ecf661d60c2b69e90be865d84536eee8d765e527392073ca44be94ce5124fbc",
+  "native_library_sha256": "a98c657ff9c59d984d89adf0200290f0b8fd600004ce3a1d40e372c114208183",
+  "execution": "native",
+  "probe_sha256": "2ab144837de2790716c67a283f2bf925ca498ece76dc9d777789ca7f980acfb5",
+  "grant_required": true,
+  "checks": [
+    "Passed: review and Undo/Redo",
+    "Passed: read and preserve a pending edit through Undo",
+    "Passed: canceled prompt",
+    "Passed: read-only document",
+    "Passed: no-op mask"
+  ]
+}

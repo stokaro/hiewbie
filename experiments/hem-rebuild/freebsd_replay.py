@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "build" / "freebsd"))
 from run_guest import Console, SHUTDOWN_TIMEOUT_SECONDS, guest_command
+from replay import verified_checks
 
 
 def main() -> None:
@@ -52,11 +53,12 @@ def main() -> None:
         raise SystemExit(f"Unexpected guest identity {kernel}")
     report = json.loads((out / "build.json").read_text())
     report.update(
+        qualification="probe-replay",
         execution="qemu-kvm" if accel == "kvm" else "qemu-tcg",
         kernel=kernel,
         probe_sha256=hashlib.sha256((work / "media" / "probe").read_bytes()).hexdigest(),
         grant_required=True,
-        checks=[line for line in lines if line.startswith("Passed: ")],
+        checks=verified_checks("\n".join(lines)),
     )
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 
