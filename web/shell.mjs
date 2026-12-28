@@ -29,12 +29,12 @@ export function createSampleFile() {
 }
 
 const preferenceKey = "hiewbie.web.preferences";
-function readPreferences() {
+function readPreferences(palettes) {
     const defaults = { palette: "modern", workspaceMode: "browser" };
     try {
         const saved = JSON.parse(localStorage.getItem(preferenceKey));
         if (saved?.version === 1) return {
-            palette: ["modern", "classic"].includes(saved.palette) ? saved.palette : defaults.palette,
+            palette: palettes.has(saved.palette) ? saved.palette : defaults.palette,
             workspaceMode: ["browser", "terminal"].includes(saved.workspaceMode) ? saved.workspaceMode : defaults.workspaceMode,
         };
     } catch { /* Restricted storage or invalid preferences use the default. */ }
@@ -72,7 +72,8 @@ function icon(name) {
 
 export function createWorkbench(api) {
     const byId = (id) => document.getElementById(id);
-    const preferences = readPreferences();
+    const paletteSelect = byId("shell-palette");
+    const preferences = readPreferences(new Set(Array.from(paletteSelect.options, (option) => option.value)));
     // Packaged provenance describes this build, not a separately fetched
     // "latest" revision. It never contains or transmits local file metadata.
     fetch(new URL("./build-info.json", import.meta.url), { credentials: "same-origin" })
@@ -115,17 +116,13 @@ export function createWorkbench(api) {
         if (!control.disabled && !current?.modal) api.mode(control.dataset.shellMode);
     });
 
-    const paletteButton = byId("shell-palette");
     const setPalette = (palette, save = false) => {
+        paletteSelect.value = palette;
         document.body.dataset.palette = palette;
-        const classic = palette === "classic";
-        paletteButton.setAttribute("aria-pressed", String(classic));
-        paletteButton.setAttribute("aria-label", classic ? "Use modern terminal colors" : "Use classic terminal colors");
-        paletteButton.querySelector("span").textContent = classic ? "Modern colors" : "Classic colors";
         if (save) savePreferences();
     };
     setPalette(preferences.palette);
-    paletteButton.addEventListener("click", () => setPalette(document.body.dataset.palette === "classic" ? "modern" : "classic", true));
+    paletteSelect.addEventListener("change", () => setPalette(paletteSelect.value, true));
     const workspaceModeButton = byId("shell-workspace-mode");
     const setWorkspaceMode = (mode, save = false) => {
         // Retain the v1 preference values for compatibility. They now control
@@ -322,5 +319,5 @@ export function createWorkbench(api) {
         if (modal) dropOverlay.hidden = true;
         updateSessions(state);
     }
-    return { update, announce };
+    return { update, announce, usePalette: (palette) => setPalette(palette, true) };
 }

@@ -39,7 +39,14 @@
     <div class="engine-status"><span id="engine-light" class="engine-light loading" aria-hidden="true"></span><span id="engine-status">Starting WebAssembly</span></div>
     <nav class="app-actions" aria-label="Workspace controls">
         <button type="button" id="shell-commands" class="icon-button commands-button" data-shell-control disabled aria-label="Open commands" title="Search available actions"><svg class="icon" aria-hidden="true"><use href="#i-command"/></svg><span>Commands</span></button>
-        <button type="button" id="shell-palette" class="icon-button" aria-label="Use classic terminal colors" aria-pressed="false" title="Switch between Modern and Classic terminal colors"><svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg><span>Classic colors</span></button>
+        <label class="icon-button palette-control" title="Terminal colors">
+            <svg class="icon" aria-hidden="true"><use href="#i-palette"/></svg>
+            <select id="shell-palette" aria-label="Terminal colors">
+                <option value="modern">Modern</option>
+                <option value="classic">Classic</option>
+                <option value="forest">Forest</option>
+            </select>
+        </label>
         <button type="button" id="shell-shortcuts" class="icon-button" disabled title="Keyboard shortcuts and commands (F1)"><svg class="icon" aria-hidden="true"><use href="#i-help"/></svg><span>Help <kbd>F1</kbd></span></button>
         <button type="button" id="shell-fullscreen" class="icon-button icon-only" aria-label="Enter fullscreen" title="Fullscreen"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg></button>
         <a id="documentation-link" class="icon-button" href="https://docs.hiewbie.com/" target="_blank" rel="noopener" aria-label="Documentation (opens in a new tab)" title="Documentation"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span>Documentation</span></a>

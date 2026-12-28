@@ -6154,9 +6154,13 @@ function getBrowserActions() {
         action("view.toggle-function-keys", workspaceMode() === "terminal" ? "Hide function keys" : "Show function keys", "View",
             () => document.querySelector("#shell-workspace-mode").click(), ready && !busy, waiting,
             "Show or hide the F1–F12 bar. Menus, hotkeys, and mouse controls stay available."),
-        action("view.toggle-palette", document.body.dataset.palette === "classic" ? "Use modern colors" : "Use classic colors", "View",
-            () => document.querySelector("#shell-palette").click(), ready && !busy, waiting,
+        action("view.toggle-palette", document.body.dataset.palette === "modern" ? "Use classic colors" : "Use modern colors", "View",
+            () => workbench.usePalette(document.body.dataset.palette === "modern" ? "classic" : "modern"), ready && !busy, waiting,
             "Change colors without changing the document or command bindings."),
+        action("view.use-forest-palette", "Use Forest colors", "View",
+            () => workbench.usePalette("forest"), ready && !busy && document.body.dataset.palette !== "forest",
+            document.body.dataset.palette === "forest" ? "Forest colors are active." : waiting,
+            "Use the dark green palette from the Hex and Decode layout study."),
         action("analysis.toggle-reference-alignment", frame?.reference_query?.bytewise ? "Scan references at instruction starts" : "Scan references byte by byte", "Analyze",
             () => send("named", { id: "analysis.toggle-reference-alignment" }), viewing && frame.mode === "Decode",
             !viewing ? viewReason : "Switch to Code mode first.", "Choose the stride for reference scans.", "", ["alignment", "bytewise", "command"]),
@@ -7448,7 +7452,7 @@ document.addEventListener("keydown", (event) => {
         && viewportTextSelection()) return;
     const layer = keyLayer(event);
     const fn = /^F(?:[1-9]|1[0-2])$/.test(key) ? Number(key.slice(1)) : 0;
-    if (field && (event.metaKey || event.altKey || event.ctrlKey)) {
+    if (field && target.id !== "shell-palette" && (event.metaKey || event.altKey || event.ctrlKey)) {
         // The native integer dialog has an explicit legacy Ctrl+S Apply key.
         // Every ordinary text editing chord, including Command undo/redo,
         // belongs to the field instead of the underlying binary document.

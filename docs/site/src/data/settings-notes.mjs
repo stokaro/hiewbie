@@ -45,7 +45,7 @@ export const settingGroups = [
     id: 'look',
     title: 'How it looks',
     fields: [
-      { field: 'theme', values: codes('classic', 'high-contrast', 'monochrome'), does: 'The colors' },
+      { field: 'theme', values: codes('classic', 'high-contrast', 'monochrome', 'forest'), does: 'The colors' },
       { field: 'layout.wide', values: yes, does: 'Up to 32 bytes in a row of Hex. With false, up to 16 as in HIEW' },
       { field: 'layout.hex_line_width', values: '1 to 64', optional: '', does: 'Always this number of bytes in a row, where it fits' },
       { field: 'layout.bar', values: codes('left', 'right', 'percent'), does: 'Where the position in the file is shown' },

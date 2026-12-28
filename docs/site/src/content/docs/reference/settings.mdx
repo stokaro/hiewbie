@@ -45,16 +45,20 @@ It does not change your file:
 ## Profiles
 
 A profile is a set of settings with a name, and `active` names the one that hiewbie uses. `hiewbie --profile NAME` uses
-another one for one run. Four profiles are always there:
+another one for one run. Built-in profiles include:
 
 | Profile | For |
 | --- | --- |
 | `classic` | The first settings |
 | `high-contrast` | Strong colors, with bold and underlined marks |
 | `monochrome` | Black and white |
+| `forest` | Dark green with lime focus and mint selection |
 | `hiew-8.63` | The first settings of HIEW 8.63, for example 16-bit code in a file without a header |
 
 An option of the command line wins over the profile. For example, `--mode hex` wins over `startup`.
+
+Use `hiewbie --theme forest input.bin` to try Forest with your usual settings in a truecolor terminal. Set `"theme": "forest"`
+in your active profile to keep it. In the browser editor, choose **Forest** under **Terminal colors**.
 
 ## Your own keys
 

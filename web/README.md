@@ -34,8 +34,9 @@ and pending changes. **Source size** is the original selected file's size, not
 the potentially different length of an edited copy. On narrow screens the
 sidebar is hidden; Commands retains access to file sessions.
 
-**Classic colors** switches the editor to the blue/cyan palette without changing
-bytes, cursor, mode, or transactions. **Function keys** shows or hides only the
+**Terminal colors** offers Modern, the default, Classic blue/cyan, and Forest
+green/lime. The browser remembers the choice, and switching preserves bytes,
+cursor, mode, and transactions. **Function keys** shows or hides only the
 bottom F1–F12 button bar. The application menus, context menu, mouse, and
 supported shortcuts work together regardless of that preference. All twelve
 slots are visible when the bar is shown; unavailable commands remain disabled.

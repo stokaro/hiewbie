@@ -164,7 +164,7 @@ Options:
       --tab-size N    Set Text tab stops to 1..32 columns without enabling tabs
       --code-comment-color BYTE  Set the Decode comment attribute (decimal or 0xNN)
       --profile NAME  Select a saved or built-in profile
-      --theme NAME    classic, high-contrast, or monochrome
+      --theme NAME    classic, high-contrast, monochrome, or forest
       --wide-layout   Up to 32 bytes per Hex row, compact Help (default)
       --hiew-layout   Up to 16 bytes per Hex row and full-width Help
       --hex-line-width N  Start Hex with fixed rows of 1..64 bytes where they fit
@@ -1662,7 +1662,7 @@ fn set_preference(
         "--theme" => set_once(
             &mut options.theme,
             settings::Theme::parse(utf8()?)
-                .ok_or("--theme requires classic, high-contrast, or monochrome")?,
+                .ok_or("--theme requires classic, high-contrast, monochrome, or forest")?,
             flag,
         ),
         "--bar" => set_once(

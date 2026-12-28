@@ -11,6 +11,15 @@ const WHITE: Color = Color::Rgb(250, 250, 252);
 const INK: Color = Color::Rgb(18, 22, 30);
 const CLOUD: Color = Color::Rgb(239, 242, 247);
 
+// Surface, chrome, focus and selection from the Hex and Decode layout study.
+const FOREST_SURFACE: Color = Color::Rgb(0x18, 0x25, 0x22);
+const FOREST_CHROME: Color = Color::Rgb(0x29, 0x47, 0x3f);
+const FOREST_SHADOW: Color = Color::Rgb(0x10, 0x17, 0x16);
+const FOREST_TEXT: Color = Color::Rgb(0xe5, 0xee, 0xe6);
+const FOREST_MUTED: Color = Color::Rgb(0xb7, 0xc8, 0xbe);
+const FOREST_LIME: Color = Color::Rgb(0xba, 0xf2, 0x76);
+const FOREST_ACTIVE: Color = Color::Rgb(0x2b, 0x3c, 0x2b);
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Role {
     Surface,
@@ -37,9 +46,41 @@ fn role(foreground: Color, background: Color) -> Role {
     }
 }
 
+fn forest_colors(role: Role, foreground: Color, background: Color, light: bool) -> (Color, Color) {
+    use Color::*;
+    match role {
+        Role::Panel => (Color::Rgb(0xea, 0xf5, 0xe9), FOREST_CHROME),
+        Role::Focus => (FOREST_LIME, FOREST_ACTIVE),
+        Role::Selected => (Color::Rgb(0xd7, 0xff, 0xba), FOREST_ACTIVE),
+        Role::Mark => (Color::Rgb(0xf8, 0xdf, 0xf5), Color::Rgb(0x51, 0x34, 0x4d)),
+        Role::Dirty => (Color::Rgb(0xff, 0xd7, 0x92), FOREST_SURFACE),
+        // Alerts are rendered with reverse video.
+        Role::Error => (Color::Rgb(0x78, 0x2f, 0x35), Color::Rgb(0xff, 0xe3, 0xdb)),
+        Role::Dim if light => (FOREST_MUTED, FOREST_CHROME),
+        Role::Dim => (FOREST_MUTED, FOREST_SURFACE),
+        Role::Surface if background == Black => (FOREST_MUTED, FOREST_SHADOW),
+        Role::Surface => {
+            let ink = match foreground {
+                Cyan | LightCyan => FOREST_MUTED,
+                Green | LightGreen => FOREST_LIME,
+                Magenta | LightMagenta => Color::Rgb(0xea, 0xbc, 0xe4),
+                Red | LightRed => Color::Rgb(0xff, 0xaf, 0xa2),
+                _ => FOREST_TEXT,
+            };
+            (ink, FOREST_SURFACE)
+        }
+    }
+}
+
 pub(super) fn adapted(theme: Theme, original: &Cell) -> Cell {
     let mut cell = original.clone();
     if theme == Theme::Classic || (cell.fg, cell.bg) == (Color::Reset, Color::Reset) {
+        return cell;
+    }
+    // Extension-provided RGB values can be image pixels or explicit swatches.
+    if theme == Theme::Forest
+        && (matches!(cell.fg, Color::Rgb(..)) || matches!(cell.bg, Color::Rgb(..)))
+    {
         return cell;
     }
     let role = role(cell.fg, cell.bg);
@@ -56,6 +97,7 @@ pub(super) fn adapted(theme: Theme, original: &Cell) -> Cell {
         (Theme::Monochrome, Role::Focus | Role::Selected | Role::Mark) => (BLACK, WHITE),
         (Theme::Monochrome, _) if light => (BLACK, WHITE),
         (Theme::Monochrome, _) => (WHITE, BLACK),
+        (Theme::Forest, _) => forest_colors(role, cell.fg, cell.bg, light),
         (Theme::Classic, _) => unreachable!(),
     };
     cell.modifier.remove(Modifier::DIM | Modifier::HIDDEN);
@@ -113,12 +155,19 @@ mod tests {
                 .set_symbol("X")
                 .set_style(Style::new().fg(fg).bg(bg));
             assert_eq!(adapted(Theme::Classic, &original), original);
-            for theme in [Theme::HighContrast, Theme::Monochrome] {
+            for (theme, minimum_contrast) in [
+                (Theme::HighContrast, 7.0),
+                (Theme::Monochrome, 7.0),
+                (Theme::Forest, 4.5),
+            ] {
                 let cell = adapted(theme, &original);
                 let mut values = [luminance(cell.fg), luminance(cell.bg)];
                 values.sort_by(f64::total_cmp);
                 let contrast = (values[1] + 0.05) / (values[0] + 0.05);
-                assert!(contrast >= 7.0, "{theme:?} {expected:?} {contrast}");
+                assert!(
+                    contrast >= minimum_contrast,
+                    "{theme:?} {expected:?} {contrast}"
+                );
                 assert!(cell.modifier.contains(modifier));
                 assert_eq!(cell.symbol(), "X");
             }
@@ -129,7 +178,7 @@ mod tests {
     fn accessible_themes_mark_inactive_captions_without_striking_blank_cells() {
         let mut caption = Cell::default();
         caption.set_style(Style::new().fg(Color::Gray).bg(Color::Cyan));
-        for theme in [Theme::HighContrast, Theme::Monochrome] {
+        for theme in [Theme::HighContrast, Theme::Monochrome, Theme::Forest] {
             let blank = adapted(theme, &caption);
             assert!(!blank.modifier.contains(Modifier::CROSSED_OUT));
             let mut text = caption.clone();
@@ -138,5 +187,16 @@ mod tests {
             assert!(text.modifier.contains(Modifier::CROSSED_OUT));
             assert_eq!((blank.fg, blank.bg), (text.fg, text.bg));
         }
+    }
+
+    #[test]
+    fn forest_preserves_explicit_rgb_pixels() {
+        let mut original = Cell::default();
+        original.set_symbol("▀").set_style(
+            Style::new()
+                .fg(Color::Rgb(0x9b, 0xbc, 0x0f))
+                .bg(Color::Rgb(0x0f, 0x38, 0x0f)),
+        );
+        assert_eq!(adapted(Theme::Forest, &original), original);
     }
 }

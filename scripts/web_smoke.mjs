@@ -937,6 +937,24 @@ try {
     await poll("the editor's initial status", () => evaluate(
         'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
     ));
+    const palette = () => evaluate(`[document.body.dataset.palette, document.querySelector("#shell-palette").value]`);
+    const selectPalette = (value) => evaluate(`(() => {
+        const select = document.querySelector("#shell-palette");
+        select.value = ${JSON.stringify(value)};
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    assert.deepEqual(await palette(), ["modern", "modern"]);
+    await selectPalette("forest");
+    assert.deepEqual(await palette(), ["forest", "forest"]);
+    const wasmRequestCount = () => requests.filter(([, url]) => url === "/hiewbie_web.wasm").length;
+    const firstDocumentWasmRequests = wasmRequestCount();
+    assert.equal(firstDocumentWasmRequests, 1);
+    await evaluate("globalThis.beforePaletteReload = true");
+    await cdp("Page.reload");
+    await poll("the saved Forest palette after reload", async () =>
+        !(await evaluate("globalThis.beforePaletteReload")) && (await palette()).every((value) => value === "forest") &&
+        (await text("#status")).includes("Choose a local binary"));
+    await selectPalette("modern");
     const installKeyboardObserver = () => evaluate(`(() => {
         const observe = (event) => {
             if (!globalThis.keyboardEventsForTest) return;
@@ -1760,7 +1778,7 @@ try {
             return [link.href, link.target, link.rel, box.width > 20 && box.right <= innerWidth,
                 document.documentElement.scrollWidth <= innerWidth];
         })()`), ["https://docs.hiewbie.com/", "_blank", "noopener", true, true], `the documentation link at ${width}`);
-        assert.deepEqual(await evaluate(`[...document.querySelectorAll(".app-header a, .app-header button")]
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll(".app-header a, .app-header button, .app-header select")]
             .filter((control) => control.getClientRects().length)
             .filter((control) => {
                 const box = control.getBoundingClientRect();
@@ -1799,11 +1817,22 @@ try {
     assert.equal(sampleOriginal.readBigUInt64LE(24), 0x400100n);
     const sampleRow = await text("#viewport .row");
     assert.match(sampleRow, /7F 45 4C 46/);
-    await click("#shell-palette");
-    assert.equal(await evaluate("document.body.dataset.palette"), "classic");
-    assert.equal(await text("#viewport .row"), sampleRow);
-    await click("#shell-palette");
-    assert.equal(await evaluate("document.body.dataset.palette"), "modern");
+    const samplePosition = await text("#position");
+    for (const [name, background] of [["classic", "rgb(0, 0, 170)"],
+        ["forest", "rgb(24, 37, 34)"], ["modern", "rgb(16, 25, 26)"]]) {
+        await selectPalette(name);
+        assert.deepEqual(await palette(), [name, name]);
+        assert.equal(await evaluate('getComputedStyle(document.querySelector("#editor-stage")).backgroundColor'), background);
+        assert.equal(await text("#viewport .row"), sampleRow);
+        assert.equal(await text("#position"), samplePosition);
+        if (name === "forest") {
+            assert.deepEqual(await evaluate(`[
+                getComputedStyle(document.querySelector("#title")).backgroundColor,
+                getComputedStyle(document.querySelector("#status")).color,
+                getComputedStyle(document.querySelector("#viewport .selected")).backgroundColor,
+            ]`), ["rgb(41, 71, 63)", "rgb(204, 226, 206)", "rgb(43, 60, 43)"]);
+        }
+    }
     await click("#shell-analysis");
     await poll("the sample ELF inspection", async () =>
         (await text("#dialog-title")) === "Executable inspection" &&
@@ -12552,7 +12581,7 @@ try {
     console.log("PASS: Chromium requested only packaged same-origin assets and blob downloads; ordinary use required no application network service.");
     // A fresh worker that fetched the module itself could stall in Chrome 120 (#568).
     const sessionWorkers = requests.filter(([, url]) => url === "/worker.mjs").length;
-    assert.equal(requests.filter(([, url]) => url === "/hiewbie_web.wasm").length, 1);
+    assert.equal(wasmRequestCount() - firstDocumentWasmRequests, 1);
     assert(sessionWorkers > 1, `only ${sessionWorkers} file-session worker started`);
     console.log(`PASS: Chromium fetched the editor module once and shared it with ${sessionWorkers} file-session workers.`);
     console.log("PASS: Chromium preserved Hex viewport rows and focus through nibble edits and undo/redo, and downloaded exact bytes after resize.");

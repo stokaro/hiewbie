@@ -1519,11 +1519,16 @@ def settings_profiles(binary: Path, directory: Path) -> None:
             session.send(F10, "Exit the Decode view", expect_exit=True)
             session.finish()
 
-    for theme in ("classic", "high-contrast", "monochrome"):
+    for theme in ("classic", "high-contrast", "monochrome", "forest"):
         raw.write_bytes(source)
         options = (config_option, "--theme=" + theme, "--kbd-flush=off")
         with PtySession(binary, raw, f"same edits with the {theme} palette",
                         editor_options=options) as session:
+            if theme == "forest":
+                sgr = re.findall(rb"\x1b\[([0-9;]+)m", session.output)
+                for rgb in (b"48;2;24;37;34", b"48;2;41;71;63", b"38;2;215;255;186"):
+                    if not any(b";" + rgb + b";" in b";" + params + b";" for params in sgr):
+                        session.fail(f"the Forest palette did not emit {rgb!r}")
             session.send(b"*" + RIGHT * 2 + b"*", "Mark the same block")
             if theme != "classic" and b"MARKED" not in session.output:
                 session.fail("the accessible title did not identify a marked block")

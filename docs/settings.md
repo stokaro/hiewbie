@@ -11,6 +11,7 @@ offline. hiewbie leaves terminal and operating system settings alone.
 | `classic` | Existing blue and cyan palette, Text on ordinary startup, automatic executable detection, x86-32 for unrecognized bytes, automatic Text display settings, and typeahead preserved. |
 | `high-contrast` | Classic startup and key behavior, with an explicit high-contrast RGB palette. |
 | `monochrome` | Classic startup and key behavior, with a black and white palette. |
+| `forest` | Classic startup and key behavior, with the dark green and lime palette from the [Hex and Decode layout study](evidence/wide-inspector-1146.md). |
 | `hiew-8.63` | Uses the observed HIEW 8.63 distribution settings for Text startup, x86-16 on unrecognized bytes, HIEW's ARM detection for unrecognized bytes, automatic Text layout, Decode numeric and memory colors, keyboard flushing, loading `<file>.names` on open, and no question before a longer instruction overwrites the next bytes. |
 
 The accessibility profiles use the existing cell geometry, dialogs, bindings,
@@ -27,6 +28,13 @@ hiewbie --profile hiew-8.63 --kbd-flush off input.bin
 hiewbie --profile monochrome --write-config ./settings.json
 hiewbie --config ./settings.json input.bin
 ```
+
+Classic is the native default. To try Forest with your existing settings, run
+`hiewbie --theme forest input.bin` in a truecolor terminal. To keep it, set
+`"theme": "forest"` in the active profile in your settings file. You can also
+select the built-in profile with `--profile forest` or `"active": "forest"`.
+In the browser editor, choose **Forest** under **Terminal colors**. The browser
+saves that choice locally and uses Modern for new sessions without saved preferences.
 
 ## Load and precedence
 
@@ -252,7 +260,7 @@ configuration. Startup reports the error and uses all built-in settings; it
 does not clamp individual fields. The editor remains usable, the F11 catalog
 retains the warning, and headless HEM output includes it in `notes`.
 
-- `theme` accepts `classic`, `high-contrast`, or `monochrome`. `startup`
+- `theme` accepts `classic`, `high-contrast`, `monochrome`, or `forest`. `startup`
   accepts `text`, `hex`, `code`, or `null` for standard startup behavior.
 - `raw_decoder` accepts `auto`, `x86-16`, `x86-32`, `x86-64`, `arm`,
   `thumb`, or `aarch64`.
@@ -625,9 +633,9 @@ path or values. The
 [palette tests](../crates/hiewbie/src/terminal/palette.rs) measure each
 semantic role and check the glyph and emphasis. The
 [dialog resize test](development-workflow.md#native-dialog-resize) checks
-glyphs and visibility with both accessible palettes in every dialog context
+glyphs and visibility with the alternate palettes in every dialog context
 and at each viewport size. The native PTY replay applies
-the same byte edit and rejected Goto under all three themes, exercises both
+the same byte edit and rejected Goto under all four themes, exercises both
 alias discovery and direct dispatch, and verifies state precedence and exact
 source bytes.
 
