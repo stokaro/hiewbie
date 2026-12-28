@@ -38,7 +38,7 @@ export const settingNotes = {
         'ColorWinInput',
       ],
       name: 'The other colors, such as ColorMain and ColorKb',
-      does: `The profile chooses a whole palette: ${code('classic')}, ${code('high-contrast')} or ${code('monochrome')}`,
+      does: `The profile chooses a whole palette from ${code('classic')}, ${code('high-contrast')}, ${code('monochrome')} and ${code('forest')}`,
     },
     {
       keys: ['FilelistRereadAlways', 'FlistShowHidden', 'FlistSizeInK', 'FlistSort', 'FlistSortReverse'],

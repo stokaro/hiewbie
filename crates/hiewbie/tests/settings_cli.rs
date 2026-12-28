@@ -183,6 +183,30 @@ fn migrated(root: &Path, args: &[&str]) -> (serde_json::Value, String) {
 }
 
 #[test]
+fn forest_is_opt_in_and_round_trips_as_a_theme_or_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let (classic, _) = migrated(root, &["--write-config=default.json"]);
+    assert_eq!(classic["theme"], "classic");
+    let mut forest = classic;
+    forest["theme"] = "forest".into();
+    assert_eq!(
+        migrated(root, &["--theme=forest", "--write-config=override.json"]).0,
+        forest
+    );
+    assert_eq!(
+        migrated(root, &["--profile=forest", "--write-config=forest.json"]).0,
+        forest
+    );
+    for config in ["--config=override.json", "--config=forest.json"] {
+        assert_eq!(
+            migrated(root, &[config, "--write-config=restored.json"]).0,
+            forest
+        );
+    }
+}
+
+#[test]
 fn the_alert_sound_is_off_until_the_profile_or_the_launch_turns_it_on() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

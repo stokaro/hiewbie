@@ -1354,7 +1354,7 @@ as modified state.
 The browser workbench adds a welcome screen, local-file session list, and
 explicit toolbar actions around this terminal adapter. These controls call the
 existing handlers; the core modes, contextual function keys, and transaction
-semantics remain unchanged. Modern and Classic palettes change presentation
+semantics remain unchanged. Modern, Classic, and Forest palettes change presentation
 only. The bundled demonstration is a deterministic, locally generated ELF
 `File` opened through the ordinary session path with an explicit Hex-at-zero
 startup policy. User-selected files and reloads use Text at offset zero. The

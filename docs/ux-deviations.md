@@ -1745,6 +1745,20 @@ Both layouts have ten eight-cell slots at 80 columns. Approval covers the
 shared wide bar and matching click boundaries, including PE and NES.
 Color, availability and command labels remain separate decisions.
 
+## PAL-01
+
+**Approved by the owner as an opt-in palette.** Open a raw file in Hex in the
+HIEW 8.63 distribution on the 80×25 Windows x64 console. The measured screen
+uses the original console colors for the [Hex viewport](reference/hiew-8.63.md#hex-viewport).
+Hiewbie keeps that visual baseline in Classic and offers Forest from the
+[Hex and Decode layout study](evidence/wide-inspector-1146.md) in [#1709](https://github.com/stokaro/hiewbie/pull/1709).
+Forest uses a dark green background, lighter green bars, and lime focus accents.
+The choice applies only when selected in native settings, via `--theme forest`,
+or in the browser's **Terminal colors** picker. Native Forest requires truecolor.
+The same views, key bindings, and edit operations are available in each palette.
+UI-009 is covered by the [native palette checks](settings.md#verification) and
+the [browser replay](../scripts/web_smoke.mjs).
+
 ## CUR-01
 
 **Approved by the owner on 2026-12-24.** For

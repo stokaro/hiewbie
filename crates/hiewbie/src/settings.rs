@@ -27,7 +27,13 @@ const MAX_CONFIG_BYTES: usize = 64 * 1024;
 const MAX_PROFILES: usize = 32;
 const MAX_ALIASES: usize = 48;
 const CLASSIC: &str = "classic";
-const BUILT_INS: &[&str] = &[CLASSIC, "high-contrast", "monochrome", "hiew-8.63"];
+const BUILT_INS: &[&str] = &[
+    CLASSIC,
+    "high-contrast",
+    "monochrome",
+    "forest",
+    "hiew-8.63",
+];
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Options {
@@ -57,6 +63,7 @@ pub(crate) enum Theme {
     Classic,
     HighContrast,
     Monochrome,
+    Forest,
 }
 
 impl Theme {
@@ -65,6 +72,7 @@ impl Theme {
             "classic" => Some(Self::Classic),
             "high-contrast" => Some(Self::HighContrast),
             "monochrome" => Some(Self::Monochrome),
+            "forest" => Some(Self::Forest),
             _ => None,
         }
     }
@@ -580,6 +588,7 @@ impl Profile {
             CLASSIC => {}
             "high-contrast" => profile.theme = Theme::HighContrast,
             "monochrome" => profile.theme = Theme::Monochrome,
+            "forest" => profile.theme = Theme::Forest,
             "hiew-8.63" => {
                 profile.startup = Some(StartupView::Text);
                 profile.raw_decoder = Decoder::X86_16;

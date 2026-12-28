@@ -53,7 +53,7 @@ each axis, shrinks to 0×0 and returns to 80×25. Each resized screen must match
 draw, including styled spaces and the visible caret. The original screen must
 return. Editor walks also compare bytes, generation, selection, cursor,
 pending nibble, mode, edit state and the 100×30 frame before and after the
-round trip. The same Classic cells go through both accessible palettes.
+round trip. The same Classic cells go through all alternate palettes.
 Adding a Help or standalone panel row without exercising its renderer fails
 the test. This checks Ratatui cells. Use the native terminal replays below
 for host input, resize events and terminal restoration.

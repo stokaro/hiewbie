@@ -46,7 +46,7 @@ fn draw(
 
 fn check_palettes(context: &str, classic: &Buffer) {
     for cell in &classic.content {
-        for theme in [Theme::HighContrast, Theme::Monochrome] {
+        for theme in [Theme::HighContrast, Theme::Monochrome, Theme::Forest] {
             let adapted = palette::adapted(theme, cell);
             assert_eq!(adapted.symbol(), cell.symbol(), "{context} {theme:?}");
             assert!(
