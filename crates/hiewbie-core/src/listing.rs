@@ -9,7 +9,7 @@ mod offsets;
 mod text;
 
 pub use columns::{ByteWindow, OpcodeColumn, RowColumns, RowStart, bundle_joint};
-pub use names::row_label;
+pub use names::{row_label, shorten_name};
 pub(crate) use offsets::{CodeOffsets, FieldSite};
 pub(crate) use text::data_text;
 pub use text::{TextKind, TextPart};
@@ -73,8 +73,8 @@ impl OrdinalNames for () {
 pub struct RowSettings<'a> {
     /// Alt+F11 has not hidden the names.
     pub symbolic: bool,
-    /// Render Rust names read from a binary without their compiler encoding.
-    pub demangle_rust: bool,
+    /// Shorten long names and render Rust binary names without encoding.
+    pub readable_names: bool,
     pub ordinals: &'a dyn OrdinalNames,
 }
 
@@ -175,10 +175,10 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
 
     /// The name at the address of the row.
     pub fn name(&self, row: &CodeRow) -> Option<String> {
-        self.row_name(row, self.settings.demangle_rust && !self.editing)
+        self.row_name(row, self.settings.readable_names && !self.editing)
     }
 
-    fn row_name(&self, row: &CodeRow, demangle_rust: bool) -> Option<String> {
+    fn row_name(&self, row: &CodeRow, readable_names: bool) -> Option<String> {
         // HIEW 8.63 names LE and LX entries only beside local addresses,
         // and NE entries in every view. Its NE row also shows the byte
         // after the name, which the owner chose to omit (NE-02).
@@ -193,7 +193,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             });
         self.names
             .at_row(row)
-            .map(|name| code_name_text(name, demangle_rust))
+            .map(|name| code_name_text(name, readable_names))
             .or_else(|| entry_name.map(printable))
     }
 
@@ -286,7 +286,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
                 file_offsets: self.file_offsets,
                 based: self.base.delta() != 0,
                 whole,
-                demangle_rust: self.settings.demangle_rust && !self.editing && !whole,
+                readable_names: self.settings.readable_names && !self.editing && !whole,
             },
         );
         let layout = OperandLayout {

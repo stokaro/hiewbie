@@ -6747,7 +6747,7 @@ impl<S: ByteSource> Session<S> {
         let names = read_names(&mut self.editor, true, &rows);
         let settings = RowSettings {
             symbolic: true,
-            demangle_rust: true,
+            readable_names: true,
             ordinals: &(),
         };
         let view = CodeRows::new(&self.editor, settings, names);

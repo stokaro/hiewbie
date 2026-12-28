@@ -43,7 +43,7 @@ impl<S: ByteSource> Ui<S> {
         let printer = ViewPrinter {
             settings: RowSettings {
                 symbolic: self.symbolic_operands,
-                demangle_rust: false,
+                readable_names: false,
                 ordinals: &self.ne_ordinals,
             },
             hides_opcodes: self.code_opcode_bytes == Some(0),

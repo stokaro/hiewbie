@@ -3118,7 +3118,9 @@ paging around labelled rows.
 **Approved by the owner on 2026-12-28.** Wide native Decode and browser
 Decode show readable Rust v0 and hashed legacy names from the binary in
 symbol labels and operands. For example, a compiler name can display as
-`hiew_test::decode_instruction_target`. Row details and symbol lists show
+`hiew_test::decode_instruction_target`. The listing keeps at most 64 cells
+per symbol, shortened in the middle to preserve its identifying suffix.
+Row details and symbol lists show
 the original text for copying and search. User and extension annotations,
 the native classic layout, and F3 edit use their original names.
 

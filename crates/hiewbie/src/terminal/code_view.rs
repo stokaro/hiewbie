@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use hiewbie_core::listing::{
     CodeRows, OpcodeColumn, RowSettings, TextKind, TextPart, append_cpu_note, display_address,
-    incoming_label, read_names, row_label, wide_display_address,
+    incoming_label, read_names, shorten_name, wide_display_address,
 };
 use hiewbie_core::{
     ByteSource, CodePage, CodeRow, Command, DecodeContext, FileOffset, MAX_NAVIGATION_HISTORY,
@@ -137,7 +137,7 @@ impl<S: ByteSource> Ui<S> {
         let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
-            demangle_rust: false,
+            readable_names: false,
             ordinals: &self.ne_ordinals,
         };
         let view = CodeRows::new(&self.editor, settings, names);
@@ -452,7 +452,7 @@ impl<S: ByteSource> Ui<S> {
         let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
-            demangle_rust: self.profile_layout.wide,
+            readable_names: self.profile_layout.wide,
             ordinals: &self.ne_ordinals,
         };
         let screen = usize::from(body.width);
@@ -496,7 +496,7 @@ impl<S: ByteSource> Ui<S> {
         let length = self.editor.document().len();
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
-            demangle_rust: self.profile_layout.wide,
+            readable_names: self.profile_layout.wide,
             ordinals: &self.ne_ordinals,
         };
         let view = CodeRows::new(&self.editor, settings, names);
@@ -531,12 +531,12 @@ impl<S: ByteSource> Ui<S> {
                 let start = view.start_at_address(row, &columns, cursor);
                 let prefix_width = start.parts.iter().map(TextPart::width).sum::<usize>();
                 let mut spans = colored(start.parts.clone(), self.code_colors);
-                let (shown, suffix) = row_label(&label, screen - columns.opcode);
+                let shown = shorten_name(&label, screen - columns.opcode - 1);
                 spans.push(Span::raw(
                     " ".repeat(columns.opcode.saturating_sub(prefix_width)),
                 ));
                 spans.push(Span::styled(
-                    format!("{shown}{suffix}"),
+                    format!("{shown}:"),
                     dos_style(self.code_colors.name),
                 ));
                 let label_line = Line::from(spans);

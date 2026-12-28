@@ -1,5 +1,6 @@
 //! Where Decode shows names in place of addresses, after HIEW 8.63.
 
+use std::borrow::Cow;
 use std::fmt::{self, Write as _};
 
 use unicode_segmentation::UnicodeSegmentation;
@@ -14,6 +15,7 @@ use crate::{CodeName, CodeNameSource, CodeNames, CodeRow};
 
 /// The cells of a name in an operand. A longer one ends with `→`.
 const OPERAND_CELLS: usize = 24;
+const LISTING_NAME_CELLS: usize = 64;
 
 struct SymbolText(String);
 
@@ -51,17 +53,22 @@ fn rust_name(name: &str) -> Option<String> {
     (!output.0.contains("{recursion limit reached}")).then_some(output.0)
 }
 
-pub(super) fn symbol_text(text: &str, demangle_rust: bool) -> String {
-    if demangle_rust && let Some(name) = rust_name(text) {
-        return printable(&name);
+fn symbol_text(text: &str, readable_names: bool, binary: bool) -> String {
+    if !readable_names {
+        return printable(text);
     }
-    printable(text)
+    let demangled = if binary { rust_name(text) } else { None };
+    let text = printable(demangled.as_deref().unwrap_or(text));
+    match shorten_name(&text, LISTING_NAME_CELLS) {
+        Cow::Owned(shortened) => shortened,
+        Cow::Borrowed(_) => text,
+    }
 }
 
-pub(super) fn code_name_text(name: &CodeName, demangle_rust: bool) -> String {
+pub(super) fn code_name_text(name: &CodeName, readable_names: bool) -> String {
     let from_binary =
         name.source.is_symbol() || matches!(name.source, CodeNameSource::Export { .. });
-    symbol_text(&name.text, demangle_rust && from_binary)
+    symbol_text(&name.text, readable_names, from_binary)
 }
 
 /// The longest start of `text` that fits in `cells` cells.
@@ -76,6 +83,29 @@ fn leading(text: &str, cells: usize) -> &str {
         .map(str::len)
         .sum();
     &text[..end]
+}
+
+/// Keep both ends of a name in a bounded number of terminal cells.
+pub fn shorten_name(text: &str, cells: usize) -> Cow<'_, str> {
+    if UnicodeWidthStr::width(text) <= cells {
+        return Cow::Borrowed(text);
+    }
+    let Some(room) = cells.checked_sub(1) else {
+        return Cow::Borrowed("");
+    };
+    let head = leading(text, room / 3);
+    let tail_room = room - UnicodeWidthStr::width(head);
+    let mut used = 0;
+    let tail_len = text
+        .graphemes(true)
+        .rev()
+        .take_while(|grapheme| {
+            used += UnicodeWidthStr::width(*grapheme);
+            used <= tail_room
+        })
+        .map(str::len)
+        .sum::<usize>();
+    Cow::Owned(format!("{head}…{}", &text[text.len() - tail_len..]))
 }
 
 /// `text` in at most `cells` cells, with `→` in the last one when it is cut.
@@ -120,7 +150,7 @@ pub(super) struct NameView {
     pub based: bool,
     /// Do not cut a name that is longer than its column.
     pub whole: bool,
-    pub demangle_rust: bool,
+    pub readable_names: bool,
 }
 
 /// The names in the operands of one row, ready for display.
@@ -143,7 +173,14 @@ impl RowNames {
         } else {
             OPERAND_CELLS
         };
-        let cut = |name: &CodeName| cut_name(&code_name_text(name, view.demangle_rust), cells);
+        let cut = |name: &CodeName| {
+            let text = code_name_text(name, view.readable_names);
+            if view.readable_names {
+                shorten_name(&text, cells).into_owned()
+            } else {
+                cut_name(&text, cells)
+            }
+        };
         // HIEW 8.63 names data operands only for the user. Since 8.66 exported
         // data has a name here too. The address of a function keeps its number.
         let data = |address: VirtualAddress| {
@@ -157,8 +194,8 @@ impl RowNames {
             if view.symbolic
                 && let Some(name) = &row.external_branch
             {
-                return Some(if view.demangle_rust {
-                    symbol_text(name, true)
+                return Some(if view.readable_names {
+                    symbol_text(name, true, true)
                 } else {
                     name.to_string()
                 });
@@ -175,7 +212,7 @@ impl RowNames {
                 symbol
             };
             if export && !view.editing && near {
-                return Some(code_name_text(name, view.demangle_rust));
+                return Some(code_name_text(name, view.readable_names));
             }
             // The default view keeps the number of a short or ARM branch.
             (!export || short_names).then(|| cut(name))
@@ -225,12 +262,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn listing_names_keep_both_ends_within_the_cell_budget() {
+        let name = format!("package::{}::deallocate", "内部::".repeat(24));
+        let shortened = symbol_text(&name, true, false);
+        assert_eq!(
+            UnicodeWidthStr::width(shortened.as_str()),
+            LISTING_NAME_CELLS
+        );
+        assert_eq!(shortened.matches('…').count(), 1);
+        assert!(shortened.starts_with("package::"));
+        assert!(shortened.ends_with("::deallocate"));
+        assert_eq!(symbol_text(&name, false, false), name);
+        assert_eq!(shorten_name("a界b", 3), "…b");
+        assert_eq!(shorten_name("a界b", 1), "…");
+        assert_eq!(shorten_name("a界b", 0), "");
+    }
+
+    #[test]
     fn rust_names_preserve_cpp_invalid_and_user_labels() {
         let rust = "__ZN4demo4name17h0123456789abcdefE.llvm.0123";
-        assert_eq!(symbol_text(rust, true), "demo::name");
-        assert_eq!(symbol_text(rust, false), rust);
+        assert_eq!(symbol_text(rust, true, true), "demo::name");
+        assert_eq!(symbol_text(rust, false, true), rust);
         for symbol in ["_ZN4demo4nameE", "__R-invalid", "main"] {
-            assert_eq!(symbol_text(symbol, true), symbol);
+            assert_eq!(symbol_text(symbol, true, true), symbol);
         }
         let name = CodeName {
             text: rust.to_owned(),

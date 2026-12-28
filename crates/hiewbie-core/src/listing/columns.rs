@@ -1,9 +1,11 @@
 //! The columns of a page of Decode. They depend on the width of the screen and on
 //! the size of the addresses, so they stay in place while the user moves.
 
+use std::borrow::Cow;
+
 use unicode_width::UnicodeWidthStr;
 
-use super::names::row_label;
+use super::names::{row_label, shorten_name};
 use super::text::{TextKind, TextPart};
 use super::{CodeRows, InstructionLayout, display_address, wide_display_address};
 use crate::formats::BinaryFormat;
@@ -211,14 +213,19 @@ impl<S: ByteSource> CodeRows<'_, S> {
             } else {
                 (field, columns.opcode)
             };
-            let (shown, end) = row_label(&name, cells);
+            let (shown, end) = if self.settings.readable_names && !self.editing {
+                (shorten_name(&name, cells.saturating_sub(1)), ':')
+            } else {
+                let (shown, end) = row_label(&name, cells);
+                (Cow::Borrowed(shown), end)
+            };
             // A name over the bytes ends where the incoming label starts.
             let joint = if covers_bytes { "" } else { joint };
-            let used = 2 + UnicodeWidthStr::width(shown) + joint.chars().count();
+            let used = 2 + UnicodeWidthStr::width(shown.as_ref()) + joint.chars().count();
             let gap = " ".repeat(column.saturating_sub(used));
             vec![
                 TextPart::plain(" "),
-                TextPart::new(shown.to_owned(), TextKind::Name),
+                TextPart::new(shown.into_owned(), TextKind::Name),
                 TextPart::plain(format!("{end}{gap}{joint}")),
             ]
         } else {

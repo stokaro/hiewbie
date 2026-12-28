@@ -678,6 +678,33 @@ fn wide_decode_shows_readable_rust_names_and_preserves_binary_symbols() {
     assert!(frame.contains(macho_names::RUST_SYMBOL), "{frame}");
 }
 
+#[test]
+fn wide_decode_limits_long_labels_and_branch_operands() {
+    let raw = format!("namespace::{}::deallocate", "unimportant::".repeat(15));
+    let image = macho_names::program_with_long_name(&raw);
+    let mut app = decode(&image, macho_names::START as u64);
+    let frame = screen(&mut app, 335, 25);
+    let branch = frame
+        .lines()
+        .find_map(|line| line.split_once("call         namespace::"))
+        .map(|(_, operand)| operand.split_once(" --").unwrap().0)
+        .unwrap();
+    assert_eq!("namespace::".chars().count() + branch.chars().count(), 64);
+    assert!(branch.contains('…') && branch.ends_with("::deallocate"));
+
+    app.dispatch(Command::Goto(FileOffset::new(macho_names::LONG as u64)));
+    let frame = screen(&mut app, 335, 16);
+    let label = frame
+        .lines()
+        .find_map(|line| line.split_once("::deallocate:"))
+        .map(|(before, _)| &before[before.find("namespace::").unwrap()..])
+        .unwrap();
+    assert_eq!(label.chars().count() + "::deallocate:".len(), 65);
+    assert!(label.contains('…'));
+    app.editor.prepare_cursor_name();
+    assert_eq!(app.editor.cursor_name().unwrap().text, raw);
+}
+
 /// In a 32-bit object the operands hold addresses. In a 64-bit one the linker
 /// adds them, so only branches and rows take names, as in HIEW 8.63.
 #[test]
