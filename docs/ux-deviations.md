@@ -3133,8 +3133,9 @@ and the native classic layout use their original names.
 [#1729](https://github.com/stokaro/hiewbie/issues/1729). HIEW 8.63 shows raw
 bytes for an ARM64 Mach-O file. In wide Decode above 100 columns, native and
 browser hiewbie display the complete bytes and name of each checked header
-field on one row. The Inspector shows the field at the
-cursor and its parsed value. This applies to Mach-O headers and commands,
+field on one row. The Inspector shows the field at the cursor and its parsed
+value, with readable text and all stored bytes for Mach-O names.
+This applies to Mach-O headers and commands,
 ELF headers and header tables, and PE headers and section table, using file
 ranges from the parser independently of the selected architecture.
 The classic profile and explicit raw interpretation retain byte decoding.

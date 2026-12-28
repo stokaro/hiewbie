@@ -7006,6 +7006,13 @@ mod tests {
         assert!(rows[0].contains("5F5F7465787400000000000000000000"));
         assert!(rows[0].contains("Section[1].Name"));
         assert_eq!(session.editor.cursor().get(), 0x73);
+        let inspector = frame.inspector.unwrap();
+        assert!(inspector.lines.contains(&"│ Value \"__text\"".into()));
+        assert!(
+            inspector
+                .lines
+                .contains(&"│ Bytes 5F5F7465787400000000000000000000".into())
+        );
     }
 
     /// The section of the code has 90h bytes in memory and 200h in the file.

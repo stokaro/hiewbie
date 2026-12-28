@@ -2,6 +2,7 @@
 use super::{
     BinaryFormat, ByteSource, CodeRow, DecodeMode, Editor, FileOffset, Rva, VirtualAddress,
 };
+use crate::formats::HeaderFieldValue;
 use crate::instructions::{DecodeStatus, ReturnAddress, decode_in_profile};
 
 const WIDTH: usize = 40;
@@ -220,7 +221,7 @@ impl<S: ByteSource> Editor<S> {
             && let Some(header) = self.analysis.decode_header(self.cursor)
         {
             let mut panel = space.panel(header.region.name, partial || self.document.is_dirty());
-            panel.push(format!("File   {:08X}", self.cursor.get()));
+            panel.push(format!("File  {:08X}", self.cursor.get()));
             if let Some(command) = header.command {
                 panel.explanation(command);
             }
@@ -228,7 +229,14 @@ impl<S: ByteSource> Editor<S> {
                 panel.push("Incomplete field edit");
             } else if let Some(field) = header.field {
                 panel.explanation(field.name);
-                panel.push(format!("Value  {:X}", field.value));
+                if let HeaderFieldValue::Bytes(bytes) = field.value {
+                    // Mach-O stores these names in fixed-width byte arrays.
+                    let name = bytes.split(|&byte| byte == 0).next().unwrap_or_default();
+                    panel.push(format!("Value \"{}\"", name.escape_ascii()));
+                    panel.push(format!("Bytes {:X}", field.value));
+                } else {
+                    panel.push(format!("Value {:X}", field.value));
+                }
             }
             return panel;
         }
@@ -528,6 +536,50 @@ mod tests {
         assert_eq!(editor.cursor(), next);
         editor.dispatch(Command::MoveCode(-1)).unwrap();
         assert_eq!(editor.cursor(), field);
+    }
+
+    #[test]
+    fn inspector_shows_macho_names_and_all_their_stored_bytes() {
+        let field = FileOffset::new(0x78);
+        for (stored, shown, hex) in [
+            (
+                *b"__TEXT\0\0\0\0\0\0\0\0\0\0",
+                "__TEXT",
+                "5F5F5445585400000000000000000000",
+            ),
+            (
+                *b"\x1bA\0\xFF\0\0\0\0\0\0\0\0\0\0\0\0",
+                r"\x1bA",
+                "1B4100FF000000000000000000000000",
+            ),
+            (
+                *b"_123456789012345",
+                "_123456789012345",
+                "5F313233343536373839303132333435",
+            ),
+        ] {
+            let mut image = macho_names::program();
+            image[0x78..0x88].copy_from_slice(&stored);
+            let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+            editor.set_decode_headers(true);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let cursor = FileOffset::new(field.get() + 1);
+            editor.dispatch(Command::Goto(cursor)).unwrap();
+            let rows = editor.code_viewport(cursor, 1).unwrap();
+            let panel = editor.inspect_code(
+                InspectorSpace::code(180, 23, 104).unwrap(),
+                rows.first(),
+                false,
+            );
+            assert_eq!(rows[0].instruction.bytes(), stored);
+            assert!(panel.lines.contains(&"│ Section[1].SegmentName".into()));
+            assert!(
+                panel.lines.contains(&format!("│ Value \"{shown}\"")),
+                "{panel:?}"
+            );
+            assert!(panel.lines.contains(&format!("│ Bytes {hex}")), "{panel:?}");
+            assert_eq!(editor.cursor(), cursor);
+        }
     }
 
     #[test]

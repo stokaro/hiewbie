@@ -2263,7 +2263,8 @@ resizing and reading the preview leave the return stack alone.
 
 Above 100 columns, Decode shows verified Mach-O, ELF, and PE header bytes
 with all bytes of each field on one row. The Inspector shows the selected
-field and its value. Use F8 to open the full executable header. See
+field and its value. Mach-O name fields show the text and all stored bytes.
+Use F8 to open the full executable header. See
 [DEC-44](ux-deviations.md#dec-44).
 
 ### Hex viewport movement
