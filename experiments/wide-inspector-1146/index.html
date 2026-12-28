@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hex and Decode side panels</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 16px system-ui, sans-serif;
+      background: #101716;
+      color: #e5eee6;
+    }
+    body { margin: 0 auto; padding: 1.5rem; max-width: 100rem; }
+    h1 { margin: 0 0 .4rem; font-size: 1.5rem; }
+    p { margin: 0 0 1rem; color: #b7c8be; }
+    form { display: flex; flex-wrap: wrap; gap: .75rem 1rem; margin-bottom: 1rem; }
+    label { display: grid; gap: .3rem; font-size: .875rem; }
+    select { font: inherit; padding: .35rem .5rem; border: 1px solid #536c60; border-radius: .2rem; }
+    :focus-visible { outline: 2px solid #baf276; outline-offset: 3px; }
+    .viewport { overflow-x: auto; margin: 0 0 1rem; }
+    .terminal {
+      font: .78rem/1.44 'IBM Plex Mono', 'DejaVu Sans Mono', monospace;
+      width: calc(var(--columns) * 1ch);
+      box-sizing: content-box;
+      border: 1px solid #536c60;
+      background: #182522;
+    }
+    .title, .footer { margin: 0; padding: 0 1ch; background: #29473f; color: #eaf5e9; }
+    .lines { display: grid; grid-template-columns: calc(var(--editor) * 1ch) auto; }
+    .work { white-space: pre; overflow: auto; min-width: 0; }
+    .work > div { min-height: 1lh; }
+    .active { background: #2b3c2b; color: #d7ffba; }
+    .columns { display: flex; align-items: flex-start; gap: 2ch; padding-left: 1ch; }
+    aside { box-sizing: border-box; width: calc(var(--panel) * 1ch); border-left: 1px solid #5b8072; padding: 0 1ch; }
+    aside h2 { font: inherit; color: #baf276; font-weight: bold; margin: 0; }
+    aside pre { font: inherit; margin: 0 0 1lh; }
+    .footer { color: #cce2ce; }
+  </style>
+</head>
+<body>
+  <h1>Hex and Decode side panels</h1>
+  <p>Layout study for the same selected byte or instruction. The example uses generated fixture data.</p>
+  <form>
+    <label>Layout
+      <select id="layout">
+        <option value="stacked">Stacked inspector</option>
+        <option value="separate">Separate columns</option>
+      </select>
+    </label>
+    <label>View and input
+      <select id="view">
+        <option value="hex">Hex · PE entry field</option>
+        <option value="decode">Decode · same PE</option>
+        <option value="raw">Hex · unknown bytes</option>
+        <option value="sparse">Hex · offset above 4 GiB</option>
+      </select>
+    </label>
+    <label>Terminal size
+      <select id="size">
+        <option value="80,25">80 × 25</option>
+        <option value="132,28" selected>132 × 28</option>
+        <option value="220,36">220 × 36</option>
+        <option value="132,12">132 × 12</option>
+      </select>
+    </label>
+  </form>
+  <div class="viewport" tabindex="0" aria-label="Scrollable terminal mockup">
+    <div class="terminal" id="terminal">
+      <div class="title" id="title"></div>
+      <div class="lines">
+        <div class="work" id="work" aria-label="Editor"></div>
+        <div class="columns" id="columns" aria-label="Inspector panes"></div>
+      </div>
+      <div class="footer" id="footer"></div>
+    </div>
+  </div>
+  <p id="status" role="status"></p>
+  <script>
+    const pe = {
+      name: "example-pe64.bin",
+      summary: ["PE32+ · x86-64", "Length          1,024 B", "Image base  0x140000000", "Raw .text [0x200, 0x400)"],
+    };
+    const hex = {
+      ...pe, offset: "0xA8", selected: 2,
+      near: ["PE AddressOfEntryPoint", "File range [0xA8, 0xAC)", "Bytes       00 10 00 00", "RVA              0x1000", "VA          0x140001000", "File              0x200", ".text · executable"],
+    };
+    const decode = {
+      ...pe, offset: "0x200", selected: 0,
+      near: ["Direct branch · jmp", "Source            0x200", "Target VA   0x140001006", "Target file       0x206", ".text · x86-64", "", "00000206  C3  ret"],
+      rows: [
+        "00000200  EB04       jmp .00000001`40001006",
+        "00000202  90         nop",
+        "00000203  90         nop",
+        "00000204  90         nop",
+        "00000205  90         nop",
+        "00000206  C3         ret",
+        "00000207  90         nop",
+      ],
+    };
+    const raw = {
+      name: "raw.bin", offset: "0x0", selected: 0,
+      near: ["Values at file offset 0x0", "Bytes           FF FE", "u8                  255", "i8                   -1", "u16 LE            65279", "i16 LE             -257", "u16 BE            65534", "i16 BE               -2"],
+      summary: ["Unidentified data", "Length             64 B", "Address basis      file"],
+    };
+    const sparse = {
+      ...raw, name: "sparse.bin", offset: "0x100000010",
+      near: ["Values at 0x100000010", ...raw.near.slice(1)],
+      summary: ["Sparse fixture", "Length    4,294,967,320 B", "Address basis      file"],
+    };
+    const fixtures = { hex, decode, raw, sparse };
+    const peHeader = new Uint8Array(128);
+    peHeader.set([80, 69, 0, 0, 100, 134, 1, 0], 32);
+    peHeader.set([240, 0], 52);
+    peHeader.set([11, 2], 56);
+    peHeader.set([0, 16, 0, 0], 72);
+    peHeader.set([0, 0, 0, 64, 1, 0, 0, 0, 0, 16, 0, 0, 0, 2, 0, 0], 80);
+    const rawBytes = [255, 254, 0, 128, 65, 66, 67, 0, ...Array.from({ length: 56 }, (_, n) => n + 8)];
+    const $ = id => document.getElementById(id);
+
+    function makeHex(data, start, count) {
+      return Array.from({ length: Math.ceil(data.length / count) }, (_, row) => {
+        const bytes = Array.from(data.slice(count * row, count * (row + 1)));
+        const values = bytes.map(value => value.toString(16).padStart(2, "0").toUpperCase());
+        const chunks = [];
+        for (let index = 0; index < values.length; index += 4) {
+          chunks.push(values.slice(index, index + 4).join(" "));
+        }
+        const address = (start + count * row).toString(16).padStart(10, "0").toUpperCase();
+        const chars = bytes.map(byte => byte >= 32 && byte < 127 ? String.fromCharCode(byte) : ".").join("");
+        return `${address}  ${chunks.join("-").padEnd(count * 3 - 1)}  ${chars}`;
+      });
+    }
+
+    function panel(name, groups, height) {
+      const element = document.createElement("aside");
+      for (const [heading, lines] of [[name, groups[0]], ...groups.slice(1)]) {
+        const title = document.createElement("h2");
+        title.textContent = heading;
+        const content = document.createElement("pre");
+        const limit = height <= 12 ? 3 : lines.length;
+        content.textContent = lines.slice(0, limit).join("\n");
+        element.append(title, content);
+      }
+      return element;
+    }
+
+    function draw() {
+      const [width, height] = $("size").value.split(",").map(Number);
+      const mode = $("view").value;
+      const fixture = fixtures[mode];
+      const separate = $("layout").value === "separate";
+      const wideHex = mode !== "decode" && width >= 151;
+      const body = width === 80 ? 80
+        : mode === "decode" ? (width >= 200 ? 132 : 100)
+        : wideHex ? 151 : 92;
+      const spare = width - body;
+      const count = spare < 32 ? 0 : separate && spare >= 68 && height > 12 ? 2 : 1;
+      const panelWidth = count === 2 ? 32 : Math.min(42, width - body - 2);
+      const bytesPerRow = wideHex ? 32 : 16;
+      const editorRows = mode === "decode" ? decode.rows
+        : mode === "hex" ? makeHex(peHeader, 0x60, bytesPerRow)
+        : mode === "raw" ? makeHex(rawBytes, 0, bytesPerRow)
+        : wideHex ? makeHex([...Array(16).fill(0), ...rawBytes.slice(0, 8)], 0x100000000, 32)
+        : makeHex(rawBytes.slice(0, 8), 0x100000010, 16);
+      const active = mode === "hex" ? (wideHex ? 2 : 4) : fixture.selected;
+      const terminal = $("terminal");
+      terminal.style.setProperty("--columns", width);
+      terminal.style.setProperty("--editor", body);
+      terminal.style.setProperty("--panel", panelWidth);
+      const label = mode === "decode" ? "Decode" : "Hex";
+      $("title").textContent = `${label}  ${fixture.name}  ·  file offset ${fixture.offset}`;
+      $("work").replaceChildren(...Array.from({ length: height - 2 }, (_, index) => {
+        const line = document.createElement("div");
+        line.textContent = editorRows[index] ?? "";
+        if (index === active) line.className = "active";
+        return line;
+      }));
+      const name = mode === "decode" ? "Destination" : "At cursor";
+      const panels = [];
+      if (count > 0) {
+        const stacked = !separate && height > 12 ? [["File", fixture.summary]] : [];
+        panels.push(panel(name, [fixture.near, ...stacked], height));
+        if (count === 2) panels.push(panel("File", [fixture.summary], height));
+      }
+      $("columns").replaceChildren(...panels);
+      const status = count === 0 ? "Context is hidden at this width."
+        : count === 2 ? "Cursor context and file summary have separate columns."
+        : height <= 12 ? "The short window shows the first three context rows."
+        : separate ? "Only the primary pane fits here." : "One pane stacks cursor context and the file summary.";
+      $("status").textContent = status;
+      $("footer").textContent = mode === "decode" ? "Read-only preview · source and target stay visible"
+        : `${bytesPerRow} bytes per row · selection stays at ${fixture.offset}`;
+    }
+
+    document.querySelector("form").addEventListener("change", draw);
+    draw();
+  </script>
+</body>
+</html>
