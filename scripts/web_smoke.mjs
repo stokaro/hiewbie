@@ -946,6 +946,9 @@ try {
     assert.deepEqual(await palette(), ["modern", "modern"]);
     await selectPalette("forest");
     assert.deepEqual(await palette(), ["forest", "forest"]);
+    const wasmRequestCount = () => requests.filter(([, url]) => url === "/hiewbie_web.wasm").length;
+    const firstDocumentWasmRequests = wasmRequestCount();
+    assert.equal(firstDocumentWasmRequests, 1);
     await evaluate("globalThis.beforePaletteReload = true");
     await cdp("Page.reload");
     await poll("the saved Forest palette after reload", async () =>
@@ -12578,7 +12581,7 @@ try {
     console.log("PASS: Chromium requested only packaged same-origin assets and blob downloads; ordinary use required no application network service.");
     // A fresh worker that fetched the module itself could stall in Chrome 120 (#568).
     const sessionWorkers = requests.filter(([, url]) => url === "/worker.mjs").length;
-    assert.equal(requests.filter(([, url]) => url === "/hiewbie_web.wasm").length, 1);
+    assert.equal(wasmRequestCount() - firstDocumentWasmRequests, 1);
     assert(sessionWorkers > 1, `only ${sessionWorkers} file-session worker started`);
     console.log(`PASS: Chromium fetched the editor module once and shared it with ${sessionWorkers} file-session workers.`);
     console.log("PASS: Chromium preserved Hex viewport rows and focus through nibble edits and undo/redo, and downloaded exact bytes after resize.");
