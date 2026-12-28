@@ -2,7 +2,7 @@
 use super::{
     BinaryFormat, ByteSource, CodeRow, DecodeMode, Editor, FileOffset, Rva, VirtualAddress,
 };
-use crate::formats::HeaderFieldValue;
+use crate::formats::{HeaderFieldValue, macho::field_values};
 use crate::instructions::{DecodeStatus, ReturnAddress, decode_in_profile};
 
 const WIDTH: usize = 40;
@@ -110,6 +110,33 @@ impl Inspector {
         self.byte_spans
             .push((self.lines.len(), prefix.len(), last.min(WIDTH - 2)));
         self.push(format!("{prefix}{bytes}{instruction}"));
+    }
+
+    fn header_number(
+        &mut self,
+        image: Option<&crate::formats::Executable>,
+        field: &str,
+        value: u64,
+    ) {
+        let interpretation = image
+            .filter(|image| matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64))
+            .and_then(|image| field_values::describe(image, field, value));
+        if let Some(interpretation) = interpretation {
+            let raw = if field.ends_with(".CpuType") {
+                format!("0x{value:08X}")
+            } else {
+                format!("0x{value:X}")
+            };
+            let line = format!("Value {interpretation} ({raw})");
+            if line.len() <= WIDTH - 2 {
+                self.push(line);
+            } else {
+                self.push(format!("Value {raw}"));
+                self.explanation(&interpretation);
+            }
+        } else {
+            self.push(format!("Value {value:X}"));
+        }
     }
 
     fn values(&mut self, bytes: &[u8]) {
@@ -223,20 +250,35 @@ impl<S: ByteSource> Editor<S> {
             let mut panel = space.panel(header.region.name, partial || self.document.is_dirty());
             panel.push(format!("File  {:08X}", self.cursor.get()));
             if let Some(command) = header.command {
-                panel.explanation(command);
+                panel.explanation(&command.name);
             }
             if partial {
                 panel.push("Incomplete field edit");
             } else if let Some(field) = header.field {
                 panel.explanation(field.name);
-                if let HeaderFieldValue::Bytes(bytes) = field.value {
-                    // Mach-O stores these names in fixed-width byte arrays.
-                    let name = bytes.split(|&byte| byte == 0).next().unwrap_or_default();
-                    panel.push(format!("Value \"{}\"", name.escape_ascii()));
-                    panel.push(format!("Bytes {:X}", field.value));
-                } else {
-                    panel.push(format!("Value {:X}", field.value));
+                match field.value {
+                    HeaderFieldValue::Number(value) => {
+                        panel.header_number(self.executable(), field.name, value);
+                    }
+                    HeaderFieldValue::Bytes(bytes) => {
+                        // Mach-O stores these names in fixed-width byte arrays.
+                        let name = bytes.split(|&byte| byte == 0).next().unwrap_or_default();
+                        panel.push(format!("Value \"{}\"", name.escape_ascii()));
+                        panel.push(format!("Bytes {:X}", field.value));
+                    }
                 }
+                if let Some((key, target)) =
+                    row.and_then(|row| row.branch_label.zip(row.header_target))
+                {
+                    panel.push(format!("Key {key}  Hex {:08X}", target.get()));
+                }
+            } else if let Some(command) = header.command
+                && command
+                    .target
+                    .is_some_and(|target| target.contains(self.cursor))
+                && command.record.contains(self.cursor)
+            {
+                panel.explanation(&command.detail);
             }
             return panel;
         }
@@ -580,6 +622,59 @@ mod tests {
             assert!(panel.lines.contains(&format!("│ Bytes {hex}")), "{panel:?}");
             assert_eq!(editor.cursor(), cursor);
         }
+    }
+
+    #[test]
+    fn inspector_interprets_macho_fields_and_follows_file_backing() {
+        let mut image = macho_names::program();
+        image[4..8].copy_from_slice(&0x0100_000c_u32.to_le_bytes());
+        let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+        editor.set_decode_headers(true);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        for (offset, expected) in [
+            (4, "ARM64 (AArch64) (0x0100000C)"),
+            (0x24, "312 bytes (0x138)"),
+            (0x44, "4096 bytes (0x1000)"),
+            (0x58, "read execute (0x5)"),
+        ] {
+            let cursor = FileOffset::new(offset);
+            editor.dispatch(Command::Goto(cursor)).unwrap();
+            let rows = editor.code_viewport(cursor, 1).unwrap();
+            let panel = editor.inspect_code(
+                InspectorSpace::code(180, 23, 104).unwrap(),
+                rows.first(),
+                false,
+            );
+            assert!(
+                panel.lines.iter().any(|line| line.contains(expected)),
+                "{panel:?}"
+            );
+            assert!(rows[0].header_target.is_none());
+        }
+
+        let cursor = FileOffset::new(0x99);
+        editor.dispatch(Command::Goto(cursor)).unwrap();
+        let rows = editor.code_viewport(cursor, 1).unwrap();
+        let target = FileOffset::new(macho_names::START as u64);
+        assert_eq!(rows[0].header_target, Some(target));
+        let key = rows[0].branch_number.unwrap();
+        let panel = editor.inspect_code(
+            InspectorSpace::code(180, 23, 104).unwrap(),
+            rows.first(),
+            false,
+        );
+        assert!(panel.lines.contains(&"│ Key 1  Hex 00000470".into()));
+        editor.dispatch(Command::FollowBranch(key)).unwrap();
+        assert_eq!(editor.cursor(), target);
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), cursor);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        let (_, section) = editor.code_section(target).unwrap();
+        assert_eq!(
+            (section.segment.as_str(), section.name.as_str()),
+            ("__TEXT", "__text")
+        );
     }
 
     #[test]

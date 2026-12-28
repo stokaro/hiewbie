@@ -1205,7 +1205,7 @@ fn section<S: ByteSource>(
     Ok(section)
 }
 
-fn section_type_name(kind: u32) -> Option<&'static str> {
+pub(super) fn section_type_name(kind: u32) -> Option<&'static str> {
     [
         "S_REGULAR",
         "S_ZEROFILL",

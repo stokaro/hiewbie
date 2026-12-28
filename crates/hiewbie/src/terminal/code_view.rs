@@ -738,8 +738,14 @@ fn long_row_name<S: ByteSource>(
     row: &CodeRow,
     opcode: usize,
 ) -> Option<String> {
-    view.name(row)
-        .filter(|name| Line::raw(name.as_str()).width() >= opcode - 2)
+    let name = view.name(row);
+    if let Some(section) = view.section_label(row) {
+        return Some(match name {
+            Some(name) => format!("{section}  {name}"),
+            None => section,
+        });
+    }
+    name.filter(|name| Line::raw(name.as_str()).width() >= opcode - 2)
 }
 
 /// Fit names and instructions together, always keeping the current instruction.

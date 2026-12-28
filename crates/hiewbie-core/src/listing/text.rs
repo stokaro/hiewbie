@@ -153,6 +153,11 @@ pub(super) fn instruction_parts(
             "{state}{}",
             printable(&instruction.text)
         ))];
+        if let Some((key, target)) = row.branch_label.zip(row.header_target) {
+            let arrow = if target > row.offset { '↓' } else { '↑' };
+            parts.push(TextPart::plain(format!(" --{arrow}")));
+            parts.push(TextPart::new(key.to_string(), TextKind::Key));
+        }
         append_delay_slot(&mut parts, instruction);
         return parts;
     }

@@ -1055,7 +1055,8 @@ function renderPosition() {
         ? { backward: prompt.F2.checked, block: prompt.F4.checked }
         : searchOptions();
     const prefix = `${backward ? "↑" : "↓"}${block ? "B" : "F"}${editing ? "WO" : "RO"}`;
-    position.textContent = `${prefix} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
+    const section = frame.code_section ? `[${frame.code_section}] ` : "";
+    position.textContent = `${section}${prefix} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
 }
 
 function renderFrame(next, name, id, requestId) {

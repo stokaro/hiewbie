@@ -2264,6 +2264,11 @@ resizing and reading the preview leave the return stack alone.
 Above 100 columns, Decode shows verified Mach-O, ELF, and PE header bytes
 with all bytes of each field on one row. The Inspector shows the selected
 field and its value. Mach-O name fields show the text and all stored bytes.
+The Inspector explains known CPU types, flags, permissions, versions, sizes,
+counts, addresses, and alignments. A numbered key on a checked address or
+offset opens its bytes in Hex. Backspace returns to the selected header field.
+The wide Decode title names the current Mach-O section, and the listing
+labels the first instruction or data row at its start.
 Use F8 to open the full executable header. See
 [DEC-44](ux-deviations.md#dec-44).
 

@@ -240,6 +240,12 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             .map(OperandLabel::Virtual)
     }
 
+    /// The descriptive label placed at the start of a checked section.
+    pub fn section_label(&self, row: &CodeRow) -> Option<String> {
+        let (file, section) = self.editor.code_section(row.offset)?;
+        (file.offset == row.offset).then(|| format!("{},{}", section.segment, section.name))
+    }
+
     /// The instruction with its operands, keys and comment.
     pub fn instruction(&self, row: &CodeRow, layout: InstructionLayout) -> Vec<TextPart> {
         let mut parts = self.operation(row, layout, false);

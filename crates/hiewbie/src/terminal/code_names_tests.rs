@@ -698,6 +698,24 @@ fn wide_decode_draws_all_bytes_of_a_header_name_in_one_row() {
 }
 
 #[test]
+fn wide_decode_names_the_current_macho_section_in_the_title_and_listing() {
+    let mut app = decode(&macho_names::program(), macho_names::START as u64);
+    let frame = screen(&mut app, 220, 25);
+    let mut lines = frame.lines();
+    assert!(lines.next().unwrap().contains("[__TEXT,__text]"), "{frame}");
+    let label = lines.next().unwrap();
+    assert!(
+        label.contains("__TEXT,__text") && label.contains("00000470:"),
+        "{label}"
+    );
+    let instruction = lines.next().unwrap();
+    assert!(
+        instruction.contains("00000470:") && instruction.contains("call"),
+        "{instruction}"
+    );
+}
+
+#[test]
 fn wide_decode_keeps_rust_labels_above_editable_bytes() {
     let image = macho_names::program_with_long_name(macho_names::RUST_SYMBOL);
     let mut app = decode(&image, macho_names::LONG as u64);

@@ -1470,6 +1470,8 @@ pub(crate) struct Frame {
     cursor: String,
     address_copy: Option<String>,
     profile: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code_section: Option<String>,
     file_offsets: bool,
     display_base: String,
     editing: bool,
@@ -6110,6 +6112,13 @@ impl<S: ByteSource> Session<S> {
                 }),
             branches,
             code_row,
+            code_section: self
+                .editor
+                .code_section(self.editor.cursor())
+                .map(|(_, section)| {
+                    let name = format!("{},{}", section.segment, section.name);
+                    hiewbie_core::listing::shorten_name(&name, 34).into_owned()
+                }),
             file_information: std::mem::take(&mut self.file_information),
             assembly_seed: self.assembly_seed.take(),
             assembly_review: self
@@ -6709,6 +6718,10 @@ impl<S: ByteSource> Session<S> {
                             row.indirect_target.zip(row.mode).filter(|_| !arm).map(
                                 |(address, mode)| format!("{:016X} ({mode})", address.get() / unit),
                             )
+                        })
+                        .or_else(|| {
+                            row.header_target
+                                .map(|offset| format!("{:016X} (Hex)", offset.get()))
                         });
                     let slot = match row.operand {
                         Some(AddressOperand::Indirect { slot, width }) => {
@@ -6794,6 +6807,10 @@ impl<S: ByteSource> Session<S> {
                     || TextPart::plain(" "),
                     |label| TextPart::new(label.to_string(), TextKind::Key),
                 )));
+                if let Some(section) = view.section_label(row) {
+                    let section = hiewbie_core::listing::shorten_name(&section, 34);
+                    cells.push(piece(TextPart::new(format!("{section}: "), TextKind::Name)));
+                }
                 let mut text = view.instruction(row, columns.layout);
                 append_cpu_note(row, &mut text, columns.layout.text_width);
                 cells.extend(text.into_iter().map(piece));
@@ -6977,7 +6994,7 @@ mod tests {
     }
 
     #[test]
-    fn browser_wide_decode_formats_headers_without_branch_keys() {
+    fn browser_wide_decode_formats_headers_and_follows_checked_offsets() {
         let mut session = Session::new(MemorySource::new(macho_names_fixture::program()));
         session.request(Request::Resize {
             columns: 220,
@@ -6992,7 +7009,12 @@ mod tests {
             rows.iter().any(|row| row.contains("LC_SEGMENT_64")),
             "{rows:#?}"
         );
-        assert!(frame.branches.is_empty());
+        assert!(frame.branches.iter().all(|branch| {
+            branch
+                .target
+                .as_ref()
+                .is_some_and(|target| target.ends_with("(Hex)"))
+        }));
         let inspector = frame.inspector.unwrap();
         assert!(inspector.lines[0].contains("Mach-O header"));
         assert!(inspector.lines.iter().any(|line| line.contains("FEEDFACF")));
@@ -7013,6 +7035,34 @@ mod tests {
                 .lines
                 .contains(&"│ Bytes 5F5F7465787400000000000000000000".into())
         );
+        let field = FileOffset::new(0x99);
+        session.editor.dispatch(Command::Goto(field)).unwrap();
+        let frame = session.frame();
+        let destination = frame
+            .branches
+            .iter()
+            .find(|branch| branch.source == "0000000000000098")
+            .unwrap();
+        assert_eq!(
+            destination.target.as_deref(),
+            Some("0000000000000470 (Hex)")
+        );
+        session.request(Request::Follow {
+            label: destination.label,
+        });
+        assert_eq!(session.editor.cursor().get(), 0x470);
+        assert_eq!(session.editor.mode(), ViewMode::Hex);
+        session.request(Request::ReturnBranch);
+        assert_eq!(session.editor.cursor(), field);
+
+        session
+            .editor
+            .dispatch(Command::Goto(FileOffset::new(0x470)))
+            .unwrap();
+        let frame = session.frame();
+        assert_eq!(frame.code_section.as_deref(), Some("__TEXT,__text"));
+        let rows = decode_rows(&frame);
+        assert!(rows[0].contains("__TEXT,__text:"), "{rows:#?}");
     }
 
     /// The section of the code has 90h bytes in memory and 200h in the file.

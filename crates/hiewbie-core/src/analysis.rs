@@ -100,6 +100,8 @@ pub struct CodeRow {
     pub branch_number: Option<usize>,
     /// Configured key for that destination in this viewport.
     pub branch_label: Option<char>,
+    /// A physical destination resolved from a checked header field.
+    pub header_target: Option<FileOffset>,
     /// Operand with a checked, file-backed address in the selected image.
     pub operand: Option<AddressOperand>,
     pub(crate) loader_operand: LoaderOperand,
@@ -172,6 +174,7 @@ pub(crate) enum LabelKey {
     Branch(BranchTarget, Option<u16>),
     Data(VirtualAddress),
     Pointer(VirtualAddress),
+    Header(FileOffset),
     Own,
 }
 
@@ -1363,6 +1366,14 @@ impl Analysis {
         headers.reading(image, offset)
     }
 
+    pub(crate) fn code_section(
+        &self,
+        offset: FileOffset,
+    ) -> Option<(FileRange, &formats::MachOSection)> {
+        let (image, headers) = self.decode_headers()?;
+        headers.section(image, offset)
+    }
+
     pub(crate) fn header_row_start(&self, offset: FileOffset) -> Option<FileOffset> {
         let (image, headers) = self.decode_headers()?;
         Some(headers.row(image, offset)?.offset)
@@ -1372,6 +1383,20 @@ impl Analysis {
         let (image, headers) = self.decode_headers()?;
         let end = headers.row(image, offset)?.end().ok()?;
         Some((end.get() - offset.get()) as usize)
+    }
+
+    fn header_target(&self, offset: FileOffset, len: u64) -> Option<FileOffset> {
+        let image = self.executable.as_ref()?;
+        if !matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64) {
+            return None;
+        }
+        let header = self.decode_header(offset)?;
+        let field = header.field?;
+        let formats::HeaderFieldValue::Number(value) = field.value else {
+            return None;
+        };
+        let target = formats::macho::field_values::target(image, field, header.command, value)?;
+        (target.get() < len && target != offset).then_some(target)
     }
 
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
@@ -2683,7 +2708,7 @@ impl Analysis {
             return Ok(Vec::new());
         }
         if let Some(DecodeMode::Contributed(name)) = self.context().mode {
-            return self.contributed_rows(document, start, limit, stop_before, name);
+            return self.contributed_rows(document, start, limit, stop_before, name, file_view);
         }
         let context = self.context();
         let default_mode = context.mode.ok_or_else(|| {
@@ -3233,7 +3258,14 @@ impl Analysis {
                 (None, Some(operand)) => Some(LabelKey::Data(operand.address())),
                 (None, None) => None,
             };
-            let numbered = key.and_then(|key| label_number(&mut keys, key, target_count));
+            let header_target = if file_view && header_room.is_some() {
+                self.header_target(offset, document.len())
+            } else {
+                None
+            };
+            let numbered = key
+                .or(header_target.map(LabelKey::Header))
+                .and_then(|key| label_number(&mut keys, key, target_count));
             let indirect_branch_target = ne_indirect;
             let next = offset
                 .get()
@@ -3339,6 +3371,7 @@ impl Analysis {
                 mapped,
                 branch_number: numbered,
                 branch_label: numbered.and_then(|number| self.jump_table.label(number)),
+                header_target,
                 operand,
                 loader_operand,
                 indirect_target: resolved_indirect.map(|target| target.address),

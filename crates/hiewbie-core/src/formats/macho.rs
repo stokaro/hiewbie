@@ -96,6 +96,7 @@ mod commands;
 mod data_in_code;
 pub(crate) mod dyld;
 mod dysymtab;
+pub(crate) mod field_values;
 mod file_payload;
 mod inline_metadata;
 mod inspect;

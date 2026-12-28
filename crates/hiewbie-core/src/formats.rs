@@ -34,6 +34,7 @@ mod inspection;
 pub(crate) mod linear;
 mod machine;
 pub(crate) mod macho;
+pub use macho::field_values::cpu_name as macho_cpu_name;
 mod mapping_conflicts;
 mod ne;
 mod netware;

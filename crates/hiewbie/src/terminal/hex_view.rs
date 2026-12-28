@@ -2,7 +2,7 @@ use std::num::NonZeroU16;
 
 use hiewbie_core::formats::{BinaryFormat, FileRange};
 use hiewbie_core::instructions::DecodeMode;
-use hiewbie_core::listing::{display_address, wide_display_address};
+use hiewbie_core::listing::{display_address, shorten_name, wide_display_address};
 use hiewbie_core::{
     BookmarkMark, ByteSource, Command, Editor, Error, FileOffset, MAX_READ_BYTES, RowKey,
     ViewControl, ViewMode, hex_row_bytes, hex_row_fits,
@@ -816,7 +816,19 @@ impl<S: ByteSource> Ui<S> {
                 Paragraph::new(status).style(render::PANEL),
                 Rect::new(start, area.y, TITLE_STATUS_WIDTH, 1),
             );
-            let label_width = start - area.x - 5;
+            let mut label_width = start - area.x - 5;
+            if label_width >= 40
+                && let Some((_, section)) = self.editor.code_section(self.editor.cursor())
+            {
+                let label = format!("[{},{}]", section.segment, section.name);
+                let label = shorten_name(&label, usize::from(label_width / 2));
+                let width = Line::raw(label.as_ref()).width() as u16;
+                label_width -= width + 1;
+                frame.render_widget(
+                    Paragraph::new(label).style(render::PANEL),
+                    Rect::new(start - width - 1, area.y, width, 1),
+                );
+            }
             frame.render_widget(
                 Paragraph::new(self.fitted_title_label(label_width)).style(render::PANEL),
                 Rect::new(area.x + 5, area.y, label_width, 1),

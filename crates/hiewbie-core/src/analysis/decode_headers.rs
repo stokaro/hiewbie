@@ -3,7 +3,10 @@
 use std::sync::OnceLock;
 
 use crate::FileOffset;
-use crate::formats::{DecodeHeaderRegion, Executable, FileRange, HeaderFieldView, StructureKind};
+use crate::formats::{
+    DecodeHeaderRegion, Executable, FileRange, HeaderFieldView, MachOSection, StructureKind,
+    StructureRecord, StructureStatus,
+};
 
 /// The widest stored header fields are the 16-byte Mach-O names.
 pub(crate) const MAX_HEADER_ROW_BYTES: usize = 16;
@@ -12,6 +15,7 @@ pub(crate) const MAX_HEADER_ROW_BYTES: usize = 16;
 pub(super) struct DecodeHeaders {
     regions: Vec<DecodeHeaderRegion>,
     details: OnceLock<HeaderDetails>,
+    sections: OnceLock<Vec<(FileRange, usize)>>,
 }
 
 #[derive(Debug)]
@@ -23,7 +27,7 @@ struct HeaderDetails {
 pub(crate) struct HeaderReading<'a> {
     pub(crate) region: DecodeHeaderRegion,
     pub(crate) field: Option<HeaderFieldView<'a>>,
-    pub(crate) command: Option<&'a str>,
+    pub(crate) command: Option<&'a StructureRecord>,
 }
 
 fn index(ranges: impl Iterator<Item = (FileRange, usize)>) -> Vec<(FileRange, usize)> {
@@ -69,7 +73,53 @@ impl DecodeHeaders {
         Self {
             regions,
             details: OnceLock::new(),
+            sections: OnceLock::new(),
         }
+    }
+
+    pub(super) fn section<'a>(
+        &self,
+        image: &'a Executable,
+        offset: FileOffset,
+    ) -> Option<(FileRange, &'a MachOSection)> {
+        let sections = self.sections.get_or_init(|| {
+            let mut candidates: Vec<_> = image
+                .macho_sections()
+                .iter()
+                .enumerate()
+                .filter_map(|(i, section)| {
+                    let record = image.records.get(section.record)?;
+                    (record.status == StructureStatus::Interpreted).then_some((record.target?, i))
+                })
+                .filter(|(range, _)| range.len != 0)
+                .collect();
+            candidates.sort_by_key(|(range, _)| range.offset);
+            // Aliased file bytes have no single current section.
+            let mut unique = Vec::new();
+            let mut end = FileOffset::new(0);
+            let mut previous_unique = false;
+            for candidate in candidates {
+                let Ok(next) = candidate.0.end() else {
+                    continue;
+                };
+                if candidate.0.offset < end {
+                    if previous_unique {
+                        unique.pop();
+                    }
+                    previous_unique = false;
+                } else {
+                    unique.push(candidate);
+                    previous_unique = true;
+                }
+                end = end.max(next);
+            }
+            unique
+        });
+        let next = sections.partition_point(|(range, _)| range.offset <= offset);
+        let (range, index) = sections.get(next.checked_sub(1)?)?;
+        range
+            .contains(offset)
+            .then(|| (*range, &image.macho_sections()[*index]))
     }
 
     fn details(&self, image: &Executable) -> &HeaderDetails {
@@ -129,7 +179,7 @@ impl DecodeHeaders {
         Some(HeaderReading {
             region,
             field: at(&details.fields, offset).and_then(|index| image.header_field(index)),
-            command: at(&details.commands, offset).map(|index| image.records[index].name.as_str()),
+            command: at(&details.commands, offset).map(|index| &image.records[index]),
         })
     }
 
@@ -143,8 +193,8 @@ impl DecodeHeaders {
                 None => field.name,
             });
         Some(match (reading.command, name) {
-            (Some(command), Some(name)) => format!("{command}: {name}"),
-            (Some(command), None) => command.to_owned(),
+            (Some(command), Some(name)) => format!("{}: {name}", command.name),
+            (Some(command), None) => command.name.clone(),
             (None, Some(name)) => name.to_owned(),
             (None, None) => reading.region.name.to_owned(),
         })

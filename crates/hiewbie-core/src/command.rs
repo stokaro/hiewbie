@@ -3106,6 +3106,18 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.header_row_start(offset).is_some()
     }
 
+    /// The checked file-backed Mach-O section at this position in wide Decode.
+    #[must_use]
+    pub fn code_section(
+        &self,
+        offset: FileOffset,
+    ) -> Option<(FileRange, &crate::formats::MachOSection)> {
+        if self.mode != ViewMode::Code || !self.analysis.is_current(&self.document) {
+            return None;
+        }
+        self.analysis.code_section(offset)
+    }
+
     /// Read bounded rows for text export without replacing the active viewport.
     pub fn block_code_rows(
         &mut self,
@@ -6165,6 +6177,9 @@ impl<S: ByteSource> Editor<S> {
             Ok(found) => found,
             Err(error) => return Err(self.literal_destination_problem().unwrap_or(error)),
         };
+        if let Some(target) = row.header_target {
+            return Ok(self.open_code_operand(target, top));
+        }
         let second = row.pointer.filter(|pointer| pointer.number == number);
         // The second key of an x86 row and of an extension's row is a data
         // address, which opens its bytes.

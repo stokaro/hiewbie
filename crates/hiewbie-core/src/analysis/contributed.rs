@@ -754,6 +754,7 @@ impl Analysis {
         limit: usize,
         stop_before: Option<FileOffset>,
         name: ContributedName,
+        file_view: bool,
     ) -> Result<Vec<CodeRow>, Error> {
         let mode = DecodeMode::Contributed(name);
         let architecture = self.contributed.effective(name);
@@ -945,6 +946,7 @@ impl Analysis {
                         mapped,
                         branch_number: numbered,
                         branch_label: numbered.and_then(|number| self.jump_table.label(number)),
+                        header_target: None,
                         operand,
                         loader_operand: LoaderOperand::Stored,
                         map_branch: None,
@@ -985,13 +987,20 @@ impl Analysis {
                     } else {
                         mapped_data(&bytes[..count], address, &reason)
                     };
+                    let header_target = header_room
+                        .filter(|_| file_view)
+                        .and_then(|_| self.header_target(offset, document.len()));
+                    let numbered = header_target.and_then(|target| {
+                        label_number(&mut keys, LabelKey::Header(target), target_count)
+                    });
                     CodeRow {
                         offset,
                         instruction,
                         mode: None,
                         mapped,
-                        branch_number: None,
-                        branch_label: None,
+                        branch_number: numbered,
+                        branch_label: numbered.and_then(|number| self.jump_table.label(number)),
+                        header_target,
                         operand: None,
                         loader_operand: LoaderOperand::Stored,
                         map_branch: None,
