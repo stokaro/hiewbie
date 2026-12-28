@@ -665,8 +665,13 @@ indirect candidate requires at most one two-, four-, or six-byte pointer read
 through the shared Decode resolver. A failed read propagates to the scan. A sorted list of validated selector writes
 supports bounded overlap checks while the structural records retain table
 order. Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
-and applying relocations to the document are outside the mapping. A recognized
-PE remains the primary internal format for PE files.
+and applying relocations to the document are outside the mapping. Code
+assembly checks the active CS for the instruction, a near destination, and
+the entire overwritten span. It encodes the displacement in 16-bit IP space.
+A DOS loader write may overlap the patch only when it covers the segment
+word of the replacement far immediate. Preview and macro replay check this
+against the existing relocation inventory. A recognized PE remains the primary
+internal format for PE files.
 
 Explicit DOS COM interpretation synthesizes one backed program region at
 PSP-relative offset 0100h while keeping the original document unchanged.

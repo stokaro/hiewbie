@@ -171,6 +171,7 @@ impl fmt::Display for ViewMode {
 
 mod assembly_patch;
 mod block_fill;
+mod dos_assembly;
 mod transform;
 pub use transform::TransformAction;
 mod addresses;
@@ -269,6 +270,7 @@ struct RowNumbers<'a, S: ByteSource> {
     editor: &'a mut Editor<S>,
     mode: DecodeMode,
     site: Option<FieldSite>,
+    dos_base: Option<u64>,
 }
 
 impl<S: ByteSource> Addresses for RowNumbers<'_, S> {
@@ -292,8 +294,21 @@ impl<S: ByteSource> Addresses for RowNumbers<'_, S> {
         site.target(rows, self.editor.display_base(), number)
     }
 
+    fn branch_address(&mut self, address: i128) -> Result<i128, AssemblyError> {
+        if let Some(base) = self.dos_base {
+            return u16::try_from(address - i128::from(base))
+                .map(i128::from)
+                .map_err(|_| {
+                    AssemblyError::OutOfRange(
+                        "DOS near branch destination is outside the active code segment",
+                    )
+                });
+        }
+        Ok(address)
+    }
+
     fn wraps_words(&self) -> bool {
-        self.editor.analysis.has_flat_words()
+        self.dos_base.is_some() || self.editor.analysis.has_flat_words()
     }
 
     fn data(&mut self, value: Value) -> Result<DataAddress, AssemblyError> {
@@ -2417,15 +2432,20 @@ impl<S: ByteSource> Editor<S> {
     }
 
     fn check_flat_assembly(&self) -> Result<(), Error> {
+        self.check_instruction_assembly()?;
+        if self.executable().is_some_and(|image| image.dos.is_some()) {
+            return Err(Error::Unavailable(
+                "DOS segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
+            ));
+        }
+        Ok(())
+    }
+
+    fn check_instruction_assembly(&self) -> Result<(), Error> {
         if let Some(image) = self.executable() {
             if image.ne.is_some() {
                 return Err(Error::Unavailable(
                     "NE segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
-                ));
-            }
-            if image.dos.is_some() {
-                return Err(Error::Unavailable(
-                    "DOS segment-relative assembly is unavailable; use Hex byte editing or explicit raw addressing",
                 ));
             }
         }
@@ -2686,6 +2706,7 @@ impl<S: ByteSource> Editor<S> {
                 editor: self,
                 mode,
                 site: None,
+                dos_base: None,
             };
             let encoding = if let Some(template) = branch {
                 assembly::SelectedInstructionEncoding::bind_x86_branch(
@@ -2862,7 +2883,13 @@ impl<S: ByteSource> Editor<S> {
         offset: FileOffset,
         purpose: AssemblyPurpose,
     ) -> Result<Vec<Vec<u8>>, Error> {
-        self.refresh_flat_assembly()?;
+        let instruction = matches!(purpose, AssemblyPurpose::Instruction);
+        if instruction {
+            self.refresh_analysis();
+            self.check_instruction_assembly()?;
+        } else {
+            self.refresh_flat_assembly()?;
+        }
         let context = self.decode_context();
         let mode = match purpose {
             AssemblyPurpose::Instruction => self.assembly_mode_at(offset),
@@ -2870,7 +2897,6 @@ impl<S: ByteSource> Editor<S> {
             AssemblyPurpose::XorPattern => self.xor_assembly_mode(),
         }
         .ok_or(Error::Assembly(AssemblyError::UnsupportedProfile))?;
-        let instruction = matches!(purpose, AssemblyPurpose::Instruction);
         let raw_pattern = context.raw && !instruction;
         let address = self
             .analysis
@@ -2888,6 +2914,7 @@ impl<S: ByteSource> Editor<S> {
                 "Instruction address does not map back to the current offset",
             ));
         }
+        let dos_base = self.dos_assembly_base(mode, address)?;
         if let DecodeMode::Contributed(name) = mode {
             let site = FieldSite {
                 mode,
@@ -2907,7 +2934,9 @@ impl<S: ByteSource> Editor<S> {
             address,
         };
         let encodings = self.assemble_source(source, mode, address, it, Some(site))?;
-        if instruction {
+        if let Some(base) = dos_base {
+            self.dos_assembly_candidates(site, base, encodings)
+        } else if instruction {
             self.linked_encodings(mode, (offset, address), encodings)
         } else {
             Ok(encodings)
@@ -2987,10 +3016,16 @@ impl<S: ByteSource> Editor<S> {
         let context = self.decode_context();
         let origin = self.analysis.code_origin(address);
         assembly::check_alignment(mode, address, origin).map_err(Error::Assembly)?;
+        let dos_base = if site.is_some() {
+            self.dos_assembly_base(mode, address)?
+        } else {
+            None
+        };
         let mut resolve = RowNumbers {
             editor: self,
             mode,
             site,
+            dos_base,
         };
         if matches!(mode, DecodeMode::Arm | DecodeMode::Thumb) {
             let site = assembly::ArmSite {

@@ -1206,6 +1206,14 @@ file, and a saved bookmark after an insertion that is not saved yet are refused
 with the number of the bookmark. A symbol with such a name needs `@`, as in
 `call @$1`. The assemblers of plugins do not know the bookmarks.
 
+DOS MZ assembly uses the active code segment in x86-16 Decode. A near branch
+takes the file offset shown in edit mode, or a load-relative address with a
+leading dot, and must stay within the current CS. A far immediate such as
+`callf 030D:0000` stores its segment and offset. A preexisting loader relocation
+may cover its segment word. Overwrites that would move that word or use it
+for another purpose are refused. Assembly keeps the relocation table and
+load-module length intact and requires a complete relocation inventory.
+
 An offset that has no address in the image is refused in a memory operand and in ARM
 code, and the bytes do not change: `File offset 401030h has no address. Type .401030
 for an address.` In x86 code, the destination of a branch with such a number counts from

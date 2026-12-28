@@ -109,6 +109,11 @@ pub(crate) trait Addresses {
         Ok(number)
     }
 
+    /// Convert a resolved destination to the assembler's instruction address space.
+    fn branch_address(&mut self, address: i128) -> Result<i128, AssemblyError> {
+        Ok(address)
+    }
+
     fn data(&mut self, value: Value) -> Result<DataAddress, AssemblyError> {
         Ok(DataAddress {
             absolute: value.number,
@@ -150,6 +155,10 @@ impl<A: Addresses> Addresses for AtInstruction<'_, A> {
 
     fn target(&mut self, number: i128) -> Result<i128, AssemblyError> {
         self.outer.target(number)
+    }
+
+    fn branch_address(&mut self, address: i128) -> Result<i128, AssemblyError> {
+        self.outer.branch_address(address)
     }
 
     fn data(&mut self, value: Value) -> Result<DataAddress, AssemblyError> {
@@ -577,5 +586,8 @@ fn assemble_x86_with(
     }
     let wraps = mode == DecodeMode::X86_16 && outer.wraps_words();
     let instruction = syntax::parse(source, AtInstruction { address, outer })?;
-    x86::encode(&instruction, mode, address, wraps)
+    let ip = u64::try_from(outer.branch_address(i128::from(address.get()))?).map_err(|_| {
+        AssemblyError::OutOfRange("Instruction address is outside the address space")
+    })?;
+    x86::encode(&instruction, mode, VirtualAddress::new(ip), wraps)
 }

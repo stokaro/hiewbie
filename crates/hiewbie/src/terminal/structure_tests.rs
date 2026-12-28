@@ -28,6 +28,31 @@ pub(super) mod ne;
 pub(super) mod netware;
 
 #[test]
+fn dos_mz_decode_assembles_from_the_edit_prompt() {
+    let mut image = dos::mz();
+    dos::put16(&mut image, 6, 0);
+    let mut app = ui(&image);
+    app.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    app.editor
+        .dispatch(Command::Goto(FileOffset::new(dos::ENTRY as u64)))
+        .unwrap();
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Tab);
+    assert!(matches!(app.dialog, Some(Dialog::Assembly(_))));
+    control(&mut app, KeyCode::Char('u'));
+    for character in "nop".chars() {
+        key(&mut app, KeyCode::Char(character));
+    }
+    key(&mut app, KeyCode::Enter);
+    image[dos::ENTRY] = 0x90;
+    assert_eq!(bytes(&mut app), image);
+    assert!(app.editor.document().is_dirty());
+    assert!(app.editor.is_editing());
+}
+
+#[test]
 fn portable_image_headers_open_contextual_help() {
     for (name, image, title) in [
         (
