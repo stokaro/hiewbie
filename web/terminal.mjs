@@ -652,8 +652,27 @@ const integerEditors = [
 
 function renderInspector(panel) {
     inspector.hidden = !panel;
-    inspector.textContent = panel ? panel.lines.join("\n") : "";
-    if (panel) inspector.style.setProperty("--column", panel.column);
+    if (!panel) {
+        inspector.replaceChildren();
+        return;
+    }
+    inspector.style.setProperty("--column", panel.column);
+    const bytesByLine = new Map((panel.byte_spans ?? []).map(([row, from, to]) => [row, [from, to]]));
+    const content = document.createDocumentFragment();
+    for (const [row, line] of panel.lines.entries()) {
+        if (row) content.append("\n");
+        const range = bytesByLine.get(row);
+        if (!range) {
+            content.append(line);
+            continue;
+        }
+        const [start, end] = range.map((position) => position + 2);
+        const bytes = document.createElement("span");
+        bytes.className = "inspector-bytes";
+        bytes.textContent = line.slice(start, end);
+        content.append(line.slice(0, start), bytes, line.slice(end));
+    }
+    inspector.replaceChildren(content);
 }
 
 function renderViewport(lines, previousLines) {
@@ -1036,7 +1055,15 @@ function renderPosition() {
         ? { backward: prompt.F2.checked, block: prompt.F4.checked }
         : searchOptions();
     const prefix = `${backward ? "↑" : "↓"}${block ? "B" : "F"}${editing ? "WO" : "RO"}`;
-    position.textContent = `${prefix} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} ${cursor}│hiewbie`;
+    const section = frame.code_section ? `[${frame.code_section}] ` : "";
+    const offset = document.createElement("span");
+    offset.className = "current-offset";
+    offset.textContent = cursor;
+    position.replaceChildren(
+        `${section}${prefix} ${access} ${changed ? "*" : " "} ${inputMode} ${mode} ${mode === "Decode" ? profile : ""} `,
+        offset,
+        "│hiewbie",
+    );
 }
 
 function renderFrame(next, name, id, requestId) {

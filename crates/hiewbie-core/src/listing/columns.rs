@@ -1,13 +1,16 @@
 //! The columns of a page of Decode. They depend on the width of the screen and on
 //! the size of the addresses, so they stay in place while the user moves.
 
+use std::borrow::Cow;
+
 use unicode_width::UnicodeWidthStr;
 
-use super::names::row_label;
+use super::names::{row_label, shorten_name};
 use super::text::{TextKind, TextPart};
 use super::{CodeRows, InstructionLayout, display_address, wide_display_address};
+use crate::analysis::MAX_HEADER_ROW_BYTES;
 use crate::formats::BinaryFormat;
-use crate::instructions::{BundleRow, DecodeMode, MAX_INSTRUCTION_BYTES};
+use crate::instructions::{BundleRow, DecodeMode, DecodeStatus, MAX_INSTRUCTION_BYTES};
 use crate::{ByteSource, CodeRow, FileOffset};
 
 /// Cells that stay for the text beside the bytes of an instruction longer
@@ -169,14 +172,47 @@ impl<S: ByteSource> CodeRows<'_, S> {
         }
     }
 
+    /// Keep a full header field visible even with a narrow opcode setting.
+    #[must_use]
+    pub fn row_columns(&self, row: &CodeRow, mut columns: RowColumns) -> RowColumns {
+        if row.instruction.status == DecodeStatus::Data && self.editor.is_decode_header(row.offset)
+        {
+            let extra = MAX_HEADER_ROW_BYTES.saturating_sub(columns.opcode_bytes);
+            columns.opcode_bytes += extra;
+            columns.mnemonic += 2 * extra;
+            columns.layout.text_width = columns.layout.text_width.saturating_sub(2 * extra);
+        }
+        columns
+    }
+
     /// The address of the row, or the name in its place. One blank cell follows
     /// the name and its colon. A longer name covers the opcode bytes, except
     /// where they are needed.
     #[must_use]
     pub fn start(&self, row: &CodeRow, columns: &RowColumns, cursor: FileOffset) -> RowStart {
+        self.start_with_name(row, columns, cursor, self.name(row))
+    }
+
+    /// Begin an instruction whose name has already been drawn above it.
+    #[must_use]
+    pub fn start_at_address(
+        &self,
+        row: &CodeRow,
+        columns: &RowColumns,
+        cursor: FileOffset,
+    ) -> RowStart {
+        self.start_with_name(row, columns, cursor, None)
+    }
+
+    fn start_with_name(
+        &self,
+        row: &CodeRow,
+        columns: &RowColumns,
+        cursor: FileOffset,
+        name: Option<String>,
+    ) -> RowStart {
         let bundle = self.bundle_row(row);
         let joint = bundle_joint(bundle);
-        let name = self.name(row);
         let field = columns.opcode - 2;
         let selected = row.contains(cursor);
         let covers_bytes = name.as_ref().is_some_and(|name| {
@@ -191,14 +227,19 @@ impl<S: ByteSource> CodeRows<'_, S> {
             } else {
                 (field, columns.opcode)
             };
-            let (shown, end) = row_label(&name, cells);
+            let (shown, end) = if self.settings.readable_names {
+                (shorten_name(&name, cells.saturating_sub(1)), ':')
+            } else {
+                let (shown, end) = row_label(&name, cells);
+                (Cow::Borrowed(shown), end)
+            };
             // A name over the bytes ends where the incoming label starts.
             let joint = if covers_bytes { "" } else { joint };
-            let used = 2 + UnicodeWidthStr::width(shown) + joint.chars().count();
+            let used = 2 + UnicodeWidthStr::width(shown.as_ref()) + joint.chars().count();
             let gap = " ".repeat(column.saturating_sub(used));
             vec![
                 TextPart::plain(" "),
-                TextPart::new(shown.to_owned(), TextKind::Name),
+                TextPart::new(shown.into_owned(), TextKind::Name),
                 TextPart::plain(format!("{end}{gap}{joint}")),
             ]
         } else {

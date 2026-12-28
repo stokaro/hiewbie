@@ -293,6 +293,6 @@ fn decode<S: ByteSource>(
     }
 }
 
-fn version(value: u32) -> String {
+pub(super) fn version(value: u32) -> String {
     format!("{}.{}.{}", value >> 16, (value >> 8) & 255, value & 255)
 }

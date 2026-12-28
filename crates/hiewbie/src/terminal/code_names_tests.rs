@@ -180,6 +180,7 @@ fn note(app: &mut Ui<MemorySource>, offset: u64, kind: TextAnnotation, value: &s
 #[test]
 fn exports_name_their_rows_and_near_branches() {
     let mut app = decode(&dll(false, &code32()), 0x200);
+    app.profile_layout.wide = false;
     let shown = rows(&mut app, 100, 35);
     // Of two names the first one in lexical order counts, and of two ordinals
     // the first (DEC-17); HIEW 8.63 shows the last name. A short branch and an address without file bytes keep their
@@ -252,6 +253,7 @@ fn exports_name_their_rows_and_near_branches() {
 #[test]
 fn edit_and_file_offsets_name_short_branches_and_cut_names_to_24_cells() {
     let mut app = decode(&dll(false, &code32()), 0x200);
+    app.profile_layout.wide = false;
     alt(&mut app, KeyCode::F(1));
     let shown = rows(&mut app, 100, 35);
     assert_eq!(text(&shown[1]), " call         ExportedFunc --↓1");
@@ -526,6 +528,7 @@ fn header_jumps_put_a_visible_target_on_the_first_decode_row() {
 #[test]
 fn symbols_of_a_macho_file_name_rows_branches_and_data() {
     let mut app = decode(&macho_names::program(), macho_names::START as u64);
+    app.profile_layout.wide = false;
     let operands = |app: &mut Ui<MemorySource>| {
         let shown = screen(app, 130, 50);
         let rows = shown.lines().skip(1).take(47);
@@ -600,6 +603,179 @@ fn symbols_of_a_macho_file_name_rows_branches_and_data() {
             assert!(hint.starts_with(name), "{hint}");
         }
     }
+}
+
+#[test]
+fn wide_decode_puts_a_long_label_above_the_instruction_at_the_same_address() {
+    let image = macho_names::program();
+    let opcode = format!("{:02X}", image[macho_names::LONG]);
+    let mut app = decode(&image, macho_names::LONG as u64);
+    for (width, height) in [(220, 14), (80, 5), (335, 35)] {
+        let frame = screen(&mut app, width, height);
+        let mut lines = frame.lines().skip(1);
+        let label = lines.next().unwrap();
+        let instruction = lines.next().unwrap();
+        assert!(label.contains("_aVeryLongFunctionName"), "{label}");
+        assert!(label.contains("00000520"), "{label}");
+        let (label_address, label_tail) = label.split_once(':').unwrap();
+        let (instruction_address, instruction_tail) = instruction.split_once(':').unwrap();
+        assert!(
+            label_address
+                .chars()
+                .skip(1)
+                .eq(instruction_address.chars().skip(1))
+        );
+        assert!(
+            instruction_tail.trim_start().starts_with(&opcode),
+            "{instruction}"
+        );
+        assert_eq!(
+            label_tail.find('_'),
+            instruction_tail.find(&opcode),
+            "{label}\n{instruction}"
+        );
+        assert!(
+            !instruction.contains("_aVeryLongFunctionName"),
+            "{instruction}"
+        );
+        assert_eq!(app.editor.cursor().get(), macho_names::LONG as u64);
+    }
+    let frame = screen(&mut app, 220, 14);
+    let last = app.code_viewport.ends.unwrap().1;
+    key(&mut app, KeyCode::End);
+    assert_eq!(app.editor.cursor(), last);
+    key(&mut app, KeyCode::PageDown);
+    assert!(
+        app.editor.cursor() > last || app.code_viewport.end >= app.editor.document().len(),
+        "{frame}"
+    );
+    key(&mut app, KeyCode::PageUp);
+    screen(&mut app, 220, 14);
+    assert!(
+        app.code_viewport
+            .ends
+            .is_some_and(|(first, last)| (first..=last).contains(&app.editor.cursor()))
+    );
+}
+
+#[test]
+fn wide_decode_shows_readable_rust_names_and_preserves_binary_symbols() {
+    let image = macho_names::program_with_long_name(macho_names::RUST_SYMBOL);
+    let mut app = decode(&image, macho_names::START as u64);
+    let frame = screen(&mut app, 220, 25);
+    assert!(
+        frame.contains(&format!("call         {} --", macho_names::RUST_NAME)),
+        "{frame}"
+    );
+    assert!(!frame.contains(macho_names::RUST_SYMBOL));
+    app.dispatch(Command::Goto(FileOffset::new(macho_names::LONG as u64)));
+    let frame = screen(&mut app, 220, 16);
+    assert!(
+        frame.contains(&format!("{}:", macho_names::RUST_NAME)),
+        "{frame}"
+    );
+    app.editor.prepare_cursor_name();
+    assert_eq!(
+        app.editor.cursor_name().unwrap().text,
+        macho_names::RUST_SYMBOL
+    );
+    app.profile_layout.wide = false;
+    let frame = screen(&mut app, 220, 16);
+    assert!(frame.contains("__RNvC9hiew_test"), "{frame}");
+    assert!(!frame.contains(macho_names::RUST_NAME), "{frame}");
+}
+
+#[test]
+fn wide_decode_draws_all_bytes_of_a_header_name_in_one_row() {
+    let mut app = decode(&macho_names::program(), 0x73);
+    app.code_opcode_bytes = Some(0);
+    let frame = screen(&mut app, 220, 25);
+    let name = frame.lines().find(|line| line.contains("Section[1].Name"));
+    let name = name.unwrap_or_else(|| panic!("{frame}"));
+    assert!(name.contains("00000068:"), "{name}");
+    assert!(name.contains("5F5F7465787400000000000000000000"), "{name}");
+    assert_eq!(app.editor.cursor().get(), 0x73);
+}
+
+#[test]
+fn wide_decode_names_the_current_macho_section_in_the_title_and_listing() {
+    let mut app = decode(&macho_names::program(), macho_names::START as u64);
+    let frame = screen(&mut app, 220, 25);
+    let mut lines = frame.lines();
+    let title = lines.next().unwrap();
+    assert!(title.contains("[__TEXT > __text]"), "{frame}");
+    let label = lines.next().unwrap();
+    assert!(
+        label.contains("__TEXT,__text") && label.contains("00000470:"),
+        "{label}"
+    );
+    let instruction = lines.next().unwrap();
+    assert!(
+        instruction.contains("00000470:") && instruction.contains("call"),
+        "{instruction}"
+    );
+    let cells = screen_cells(&mut app, 220, 25);
+    for (row, line) in [(0, title), (2, instruction)] {
+        let start = line.find("00000470").unwrap();
+        let column = line[..start].chars().count() as u16;
+        assert!(
+            cells[(column, row)]
+                .modifier
+                .contains(ratatui::style::Modifier::BOLD)
+        );
+    }
+}
+
+#[test]
+fn wide_decode_keeps_rust_labels_above_editable_bytes() {
+    let image = macho_names::program_with_long_name(macho_names::RUST_SYMBOL);
+    let mut app = decode(&image, macho_names::LONG as u64);
+    key(&mut app, KeyCode::F(3));
+    let frame = screen(&mut app, 220, 16);
+    let mut lines = frame.lines().skip(1);
+    let label = lines.next().unwrap();
+    let instruction = lines.next().unwrap();
+    let name = label.find(macho_names::RUST_NAME).unwrap();
+    let bytes = instruction.split_once(':').unwrap().1.find("90").unwrap();
+    assert_eq!(name, instruction.find(':').unwrap() + 1 + bytes, "{frame}");
+    assert!(app.editor.is_editing());
+    assert!(!frame.contains(macho_names::RUST_SYMBOL));
+    key(&mut app, KeyCode::Char('A'));
+    assert_eq!(app.pending_nibble, Some(0xa));
+    assert_eq!(app.editor.cursor().get(), macho_names::LONG as u64);
+    key(&mut app, KeyCode::PageDown);
+    screen(&mut app, 220, 16);
+    let down = app.editor.cursor();
+    assert!(down.get() > macho_names::LONG as u64);
+    key(&mut app, KeyCode::PageUp);
+    assert!(app.editor.cursor() < down);
+}
+
+#[test]
+fn wide_decode_limits_long_labels_and_branch_operands() {
+    let raw = format!("namespace::{}::deallocate", "unimportant::".repeat(15));
+    let image = macho_names::program_with_long_name(&raw);
+    let mut app = decode(&image, macho_names::START as u64);
+    let frame = screen(&mut app, 335, 25);
+    let branch = frame
+        .lines()
+        .find_map(|line| line.split_once("call         namespace::"))
+        .map(|(_, operand)| operand.split_once(" --").unwrap().0)
+        .unwrap();
+    assert_eq!("namespace::".chars().count() + branch.chars().count(), 64);
+    assert!(branch.contains('…') && branch.ends_with("::deallocate"));
+
+    app.dispatch(Command::Goto(FileOffset::new(macho_names::LONG as u64)));
+    let frame = screen(&mut app, 335, 16);
+    let label = frame
+        .lines()
+        .find_map(|line| line.split_once("::deallocate:"))
+        .map(|(before, _)| &before[before.find("namespace::").unwrap()..])
+        .unwrap();
+    assert_eq!(label.chars().count() + "::deallocate:".len(), 65);
+    assert!(label.contains('…'));
+    app.editor.prepare_cursor_name();
+    assert_eq!(app.editor.cursor_name().unwrap().text, raw);
 }
 
 /// In a 32-bit object the operands hold addresses. In a 64-bit one the linker

@@ -132,7 +132,11 @@ the ordinary row width and pointer targets.
 The Hex reading takes up to eight logical bytes and uses only the current
 parsed PE header. Decode uses the displayed row and the same checked
 destination as Follow. It spends at most 48 bytes including any Thumb
-halfword check and shows up to three complete instructions. The preview
+halfword check. The initial delivery showed up to three instructions.
+The follow-up in [WIDE-08](../ux-deviations.md#wide-08) uses the available
+space and stops at the first detected block boundary. Shared tests cover
+calls, jumps, x86 and AArch64 control flow, and height and byte limits.
+The preview
 does not replace the numbered viewport. Native Hex overlays an incomplete
 digit for display. Browser editing already stages that digit. The native
 Decode preview waits for the full byte before interpreting a changed branch.
@@ -159,4 +163,6 @@ read volume are independent of timing and host load.
 
 [Pinning and overview #1717](https://github.com/stokaro/hiewbie/issues/1717)
 and [additional readings and HXE views #1718](https://github.com/stokaro/hiewbie/issues/1718)
-remain separate. No saved preference or ABI change is part of this delivery.
+remain separate. The original delivery had no saved preference. The owner
+subsequently approved the native default and
+[`layout.inspector`](../settings.md#inspector) in [WIDE-09](../ux-deviations.md#wide-09).

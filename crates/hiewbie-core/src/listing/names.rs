@@ -1,5 +1,8 @@
 //! Where Decode shows names in place of addresses, after HIEW 8.63.
 
+use std::borrow::Cow;
+use std::fmt::{self, Write as _};
+
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -7,10 +10,66 @@ use super::printable;
 use super::text::{TextKind, TextPart};
 use crate::formats::VirtualAddress;
 use crate::instructions::{AddressOperand, DecodeMode};
+use crate::symbols::MAX_SYMBOL_NAME_BYTES;
 use crate::{CodeName, CodeNameSource, CodeNames, CodeRow};
 
 /// The cells of a name in an operand. A longer one ends with `→`.
 const OPERAND_CELLS: usize = 24;
+const LISTING_NAME_CELLS: usize = 64;
+
+struct SymbolText(String);
+
+impl fmt::Write for SymbolText {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        if text.len() > MAX_SYMBOL_NAME_BYTES.saturating_sub(self.0.len()) {
+            return Err(fmt::Error);
+        }
+        self.0.push_str(text);
+        Ok(())
+    }
+}
+
+fn rust_name(name: &str) -> Option<String> {
+    if name.len() > MAX_SYMBOL_NAME_BYTES {
+        return None;
+    }
+    // Mach-O adds one leading underscore. Legacy Rust shares the _ZN
+    // prefix with Itanium C++; require the compiler's trailing Rust hash.
+    let prefix = if name.starts_with("__") {
+        &name[1..]
+    } else {
+        name
+    };
+    if !prefix.starts_with("_R") {
+        let legacy = prefix.strip_prefix("_ZN")?.split('.').next()?;
+        let (_, hash) = legacy.strip_suffix('E')?.rsplit_once("17h")?;
+        if hash.len() != 16 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
+    }
+    let name = rustc_demangle::try_demangle(name).ok()?;
+    let mut output = SymbolText(String::new());
+    write!(output, "{name:#}").ok()?;
+    (!output.0.contains("{recursion limit reached}")).then_some(output.0)
+}
+
+fn symbol_text(text: &str, readable_names: bool, binary: bool) -> String {
+    if !readable_names {
+        return printable(text);
+    }
+    let demangled = if binary { rust_name(text) } else { None };
+    let text = printable(demangled.as_deref().unwrap_or(text));
+    match shorten_name(&text, LISTING_NAME_CELLS) {
+        Cow::Owned(shortened) => shortened,
+        Cow::Borrowed(_) => text,
+    }
+}
+
+pub(super) fn code_name_text(name: &CodeName, readable_names: bool) -> String {
+    let from_binary =
+        name.source.is_symbol() || matches!(name.source, CodeNameSource::Export { .. });
+    symbol_text(&name.text, readable_names, from_binary)
+}
 
 /// The longest start of `text` that fits in `cells` cells.
 fn leading(text: &str, cells: usize) -> &str {
@@ -24,6 +83,29 @@ fn leading(text: &str, cells: usize) -> &str {
         .map(str::len)
         .sum();
     &text[..end]
+}
+
+/// Keep both ends of a name in a bounded number of terminal cells.
+pub fn shorten_name(text: &str, cells: usize) -> Cow<'_, str> {
+    if UnicodeWidthStr::width(text) <= cells {
+        return Cow::Borrowed(text);
+    }
+    let Some(room) = cells.checked_sub(1) else {
+        return Cow::Borrowed("");
+    };
+    let head = leading(text, room / 3);
+    let tail_room = room - UnicodeWidthStr::width(head);
+    let mut used = 0;
+    let tail_len = text
+        .graphemes(true)
+        .rev()
+        .take_while(|grapheme| {
+            used += UnicodeWidthStr::width(*grapheme);
+            used <= tail_room
+        })
+        .map(str::len)
+        .sum::<usize>();
+    Cow::Owned(format!("{head}…{}", &text[text.len() - tail_len..]))
 }
 
 /// `text` in at most `cells` cells, with `→` in the last one when it is cut.
@@ -68,6 +150,7 @@ pub(super) struct NameView {
     pub based: bool,
     /// Do not cut a name that is longer than its column.
     pub whole: bool,
+    pub readable_names: bool,
 }
 
 /// The names in the operands of one row, ready for display.
@@ -90,7 +173,7 @@ impl RowNames {
         } else {
             OPERAND_CELLS
         };
-        let cut = |name: &CodeName| cut_name(&printable(&name.text), cells);
+        let cut = |name: &CodeName| cut_name(&code_name_text(name, view.readable_names), cells);
         // HIEW 8.63 names data operands only for the user. Since 8.66 exported
         // data has a name here too. The address of a function keeps its number.
         let data = |address: VirtualAddress| {
@@ -104,7 +187,11 @@ impl RowNames {
             if view.symbolic
                 && let Some(name) = &row.external_branch
             {
-                return Some(name.to_string());
+                return Some(if view.readable_names {
+                    symbol_text(name, true, true)
+                } else {
+                    name.to_string()
+                });
             }
             let name = names.at_address(target.address)?;
             let symbol = name.source.is_symbol();
@@ -118,7 +205,7 @@ impl RowNames {
                 symbol
             };
             if export && !view.editing && near {
-                return Some(printable(&name.text));
+                return Some(code_name_text(name, view.readable_names));
             }
             // The default view keeps the number of a short or ARM branch.
             (!export || short_names).then(|| cut(name))
@@ -160,5 +247,48 @@ impl RowNames {
             memory,
             immediate,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listing_names_keep_both_ends_within_the_cell_budget() {
+        let name = format!("package::{}::deallocate", "内部::".repeat(24));
+        let shortened = symbol_text(&name, true, false);
+        assert_eq!(
+            UnicodeWidthStr::width(shortened.as_str()),
+            LISTING_NAME_CELLS
+        );
+        assert_eq!(shortened.matches('…').count(), 1);
+        assert!(shortened.starts_with("package::"));
+        assert!(shortened.ends_with("::deallocate"));
+        assert_eq!(symbol_text(&name, false, false), name);
+        assert_eq!(shorten_name("a界b", 3), "…b");
+        assert_eq!(shorten_name("a界b", 1), "…");
+        assert_eq!(shorten_name("a界b", 0), "");
+    }
+
+    #[test]
+    fn rust_names_preserve_cpp_invalid_and_user_labels() {
+        let rust = "__ZN4demo4name17h0123456789abcdefE.llvm.0123";
+        assert_eq!(symbol_text(rust, true, true), "demo::name");
+        assert_eq!(symbol_text(rust, false, true), rust);
+        for symbol in ["_ZN4demo4nameE", "__R-invalid", "main"] {
+            assert_eq!(symbol_text(symbol, true, true), symbol);
+        }
+        let name = CodeName {
+            text: rust.to_owned(),
+            source: CodeNameSource::User,
+        };
+        assert_eq!(code_name_text(&name, true), rust);
+        let long = format!(
+            "__RNvC{}{}",
+            MAX_SYMBOL_NAME_BYTES + 1,
+            "x".repeat(MAX_SYMBOL_NAME_BYTES + 1)
+        );
+        assert!(rust_name(&long).is_none());
     }
 }

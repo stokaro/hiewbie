@@ -10360,10 +10360,14 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
         ("classic", ("--hiew-layout",), 16),
         ("saved", ("--config", "classic.json"), 16),
         ("override", ("--config", "classic.json", "--wide-layout"), 32),
+        ("inspector-off", ("--config", "inspector-off.json"), 32),
     ):
         profile = directory / "classic.json"
         settings = b'{"version":1,"active":"user","profiles":{"user":{"layout":{"wide":false}}}}'
         profile.write_bytes(settings)
+        (directory / "inspector-off.json").write_bytes(
+            b'{"version":1,"active":"user","profiles":{"user":{"layout":{"inspector":false}}}}'
+        )
         path = directory / f"{name}.bin"
         path.write_bytes(original)
         stamp = path.stat().st_mtime_ns
@@ -10390,16 +10394,23 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
             session.resize(160, HEIGHT)
             if frame(160, stride).cursor() != (2, 14):
                 session.fail("widening moved the pending byte")
-            if name == "default":
-                session.send(F1 + b"v", "Enable the Inspector during a partial byte")
+            if name in ("default", "inspector-off"):
                 for columns in (183, 184, 185, 183, 220):
                     session.resize(columns, HEIGHT)
                     reading = frame(columns, stride)
-                    if reading.contains("At cursor  [pending]") != (columns >= 184):
+                    shown = name == "default" and columns >= 184
+                    if reading.contains("At cursor  [pending]") != shown:
                         session.fail(f"wrong Inspector visibility at {columns} columns")
+                    if shown:
+                        lines = reading.lines()
+                        rule = lines[1].index("│")
+                        if any(line[rule] != "│" for line in lines[1:-1]):
+                            session.fail("the Inspector rule did not reach the bottom of the view")
                     if reading.cursor() != (2, 14):
                         session.fail("the Inspector moved the low digit")
-                session.send(F1 + b"v", "Hide the Inspector without committing the byte")
+                session.send(F1 + b"v", "Toggle the Inspector without committing the byte")
+                if frame(220, stride).contains("At cursor  [pending]") != (name == "inspector-off"):
+                    session.fail("the Inspector toggle did not override the startup setting")
                 session.resize(160, HEIGHT)
             session.send(F1 + END, "Inspect Hex layout settings")
             settings_view = session.wait_for_screen("Space to switch", "missing layout toggle", width=160)

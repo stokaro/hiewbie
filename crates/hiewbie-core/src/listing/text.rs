@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
+use super::aarch64;
 use super::arm::{self, MNEMONIC_WIDTH, encoded_pc_relative, listing, resolve_pc_relative};
 use super::names::{RowNames, operand_name};
 use super::offsets::CodeOffsets;
@@ -152,6 +153,11 @@ pub(super) fn instruction_parts(
             "{state}{}",
             printable(&instruction.text)
         ))];
+        if let Some((key, target)) = row.branch_label.zip(row.header_target) {
+            let arrow = if target > row.offset { '↓' } else { '↑' };
+            parts.push(TextPart::plain(format!(" --{arrow}")));
+            parts.push(TextPart::new(key.to_string(), TextKind::Key));
+        }
         append_delay_slot(&mut parts, instruction);
         return parts;
     }
@@ -173,7 +179,11 @@ pub(super) fn instruction_parts(
             && let Some(at) = instruction.branch_text(target.address)
         {
             let (start, end) = (&instruction.text[..at.start], &instruction.text[at.end..]);
-            parts.push(TextPart::plain(printable(start)));
+            if mode == Some(DecodeMode::Aarch64) {
+                parts.extend(aarch64::parts(start, false));
+            } else {
+                parts.push(TextPart::plain(printable(start)));
+            }
             parts.extend(operand_name(name, TextKind::Plain));
             if !end.is_empty() {
                 parts.push(TextPart::plain(printable(end)));
@@ -187,7 +197,11 @@ pub(super) fn instruction_parts(
                 .map_or(instruction.text.as_str().into(), |view| {
                     row.file_offset_operands(view, base)
                 });
-            parts.push(TextPart::plain(printable(&text)));
+            if mode == Some(DecodeMode::Aarch64) {
+                parts.extend(aarch64::parts(&text, instruction.return_address.is_some()));
+            } else {
+                parts.push(TextPart::plain(printable(&text)));
+            }
             loaded = row
                 .loaded_value
                 .filter(|_| layout.resolve_pc_relative)

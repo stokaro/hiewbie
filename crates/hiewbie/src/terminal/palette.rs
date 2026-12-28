@@ -19,6 +19,7 @@ const FOREST_TEXT: Color = Color::Rgb(0xe5, 0xee, 0xe6);
 const FOREST_MUTED: Color = Color::Rgb(0xb7, 0xc8, 0xbe);
 const FOREST_LIME: Color = Color::Rgb(0xba, 0xf2, 0x76);
 const FOREST_ACTIVE: Color = Color::Rgb(0x2b, 0x3c, 0x2b);
+const FOREST_FOCUS: Color = Color::Rgb(0x46, 0x69, 0x38);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Role {
@@ -50,7 +51,7 @@ fn forest_colors(role: Role, foreground: Color, background: Color, light: bool) 
     use Color::*;
     match role {
         Role::Panel => (Color::Rgb(0xea, 0xf5, 0xe9), FOREST_CHROME),
-        Role::Focus => (FOREST_LIME, FOREST_ACTIVE),
+        Role::Focus => (Color::Rgb(0xf4, 0xff, 0xe9), FOREST_FOCUS),
         Role::Selected => (Color::Rgb(0xd7, 0xff, 0xba), FOREST_ACTIVE),
         Role::Mark => (Color::Rgb(0xf8, 0xdf, 0xf5), Color::Rgb(0x51, 0x34, 0x4d)),
         Role::Dirty => (Color::Rgb(0xff, 0xd7, 0x92), FOREST_SURFACE),
@@ -83,7 +84,13 @@ pub(super) fn adapted(theme: Theme, original: &Cell) -> Cell {
     {
         return cell;
     }
-    let role = role(cell.fg, cell.bg);
+    // Forest uses its panel surface for the Classic cyan frame and the
+    // green frame and list of Help. The selected rows have their own role.
+    let role = match (theme, cell.fg, cell.bg) {
+        (Theme::Forest, Color::Black, Color::Cyan)
+        | (Theme::Forest, Color::Black | Color::LightYellow, Color::Green) => Role::Panel,
+        _ => role(cell.fg, cell.bg),
+    };
     let light = matches!(role, Role::Panel | Role::Focus | Role::Selected | Role::Dim)
         && !matches!(cell.bg, Color::Black | Color::Blue | Color::Reset);
     (cell.fg, cell.bg) = match (theme, role) {
@@ -100,6 +107,9 @@ pub(super) fn adapted(theme: Theme, original: &Cell) -> Cell {
         (Theme::Forest, _) => forest_colors(role, cell.fg, cell.bg, light),
         (Theme::Classic, _) => unreachable!(),
     };
+    if theme == Theme::Forest && role == Role::Surface && cell.modifier.contains(Modifier::DIM) {
+        cell.fg = Color::Rgb(0x89, 0xa2, 0x94);
+    }
     cell.modifier.remove(Modifier::DIM | Modifier::HIDDEN);
     cell.modifier |= match role {
         Role::Focus | Role::Selected => Modifier::BOLD,
@@ -132,6 +142,20 @@ mod tests {
             }
         };
         0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    #[test]
+    fn forest_focused_rows_have_a_distinct_background_from_the_whole_dialog() {
+        let background = |style| {
+            let mut original = Cell::default();
+            original.set_style(style);
+            adapted(Theme::Forest, &original).bg
+        };
+        use super::super::render::{FOCUSED_ROW, HEADER};
+        let frame = background(HEADER);
+        assert_eq!(frame, background(HEADER.fg(Color::Blue)));
+        assert_ne!(frame, background(FOCUSED_ROW));
+        assert_ne!(FOREST_ACTIVE, background(FOCUSED_ROW));
     }
 
     #[test]

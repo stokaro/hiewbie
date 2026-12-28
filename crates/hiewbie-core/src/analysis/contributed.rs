@@ -42,7 +42,13 @@ type MapAddress = fn(&Executable, FileOffset) -> Result<VirtualAddress, formats:
 
 /// What the decoded instructions depend on besides their bytes: the document
 /// revision, the architecture, its profile and the byte order.
-type Key = (DocumentRevision, ContributedName, Option<usize>, Endian);
+type Key = (
+    DocumentRevision,
+    ContributedName,
+    Option<usize>,
+    Endian,
+    bool,
+);
 
 /// The decoder that a `machine=` line chose for the open file.
 #[derive(Clone, Debug)]
@@ -748,6 +754,7 @@ impl Analysis {
         limit: usize,
         stop_before: Option<FileOffset>,
         name: ContributedName,
+        file_view: bool,
     ) -> Result<Vec<CodeRow>, Error> {
         let mode = DecodeMode::Contributed(name);
         let architecture = self.contributed.effective(name);
@@ -755,7 +762,13 @@ impl Analysis {
             .as_ref()
             .and_then(|architecture| self.contributed_profile(architecture));
         let endian = self.context().endian;
-        let key = (document.revision()?, name, profile, endian);
+        let key = (
+            document.revision()?,
+            name,
+            profile,
+            endian,
+            self.structured_decode,
+        );
         if self.contributed.key.as_ref() != Some(&key) {
             self.contributed.cache.clear();
             self.contributed.key = Some(key);
@@ -769,19 +782,24 @@ impl Analysis {
         let mut rows = Vec::with_capacity(limit);
         let mut offset = start;
         while rows.len() < limit {
+            let header_room = self.header_room(offset);
             let raw_overflow = raw_end.is_some_and(|end| offset.get() >= end);
             let (address, mapped) = if raw_overflow {
                 (VirtualAddress::new(offset.get()), false)
             } else {
                 self.address_at_with(offset, map_address)?
             };
-            let mut reason = self.contributed.problem(name);
+            let mut reason = if header_room.is_some() {
+                Some("Executable header".to_owned())
+            } else {
+                self.contributed.problem(name)
+            };
             if reason.is_none() && raw_overflow {
                 reason = Some(RAW_ADDRESS_OVERFLOW.to_owned());
             }
             // Bytes in front of record 0 and a start inside a record: the rows
             // after them start at records again.
-            let records = self.records(Some(mode));
+            let records = self.records(Some(mode)).filter(|_| header_room.is_none());
             let records_room = records.map(|records| records.room(offset));
             if let Some(records) = records {
                 if records.number(offset).is_none() {
@@ -928,6 +946,7 @@ impl Analysis {
                         mapped,
                         branch_number: numbered,
                         branch_label: numbered.and_then(|number| self.jump_table.label(number)),
+                        header_target: None,
                         operand,
                         loader_operand: LoaderOperand::Stored,
                         map_branch: None,
@@ -950,21 +969,38 @@ impl Analysis {
                 Err(reason) => {
                     let mut bytes = [0; MAX_ROW_BYTES];
                     let room = data_room.into_iter().chain(records_room).min();
-                    let wanted = room.map_or(alignment, |room| {
-                        alignment.min(usize::try_from(room).unwrap_or(usize::MAX))
+                    let wanted = header_room.unwrap_or_else(|| {
+                        room.map_or(alignment, |room| {
+                            alignment.min(usize::try_from(room).unwrap_or(usize::MAX))
+                        })
                     });
                     let wanted = wanted.clamp(1, bytes.len());
                     let count = document.read_at(offset, &mut bytes[..wanted])?;
                     if count == 0 {
                         break;
                     }
+                    let instruction = if header_room.is_some()
+                        && let Some((image, headers)) = self.decode_headers()
+                        && let Some(description) = headers.row_description(image, offset)
+                    {
+                        crate::instructions::structured_data(&bytes[..count], address, &description)
+                    } else {
+                        mapped_data(&bytes[..count], address, &reason)
+                    };
+                    let header_target = header_room
+                        .filter(|_| file_view)
+                        .and_then(|_| self.header_target(offset, document.len()));
+                    let numbered = header_target.and_then(|target| {
+                        label_number(&mut keys, LabelKey::Header(target), target_count)
+                    });
                     CodeRow {
                         offset,
-                        instruction: mapped_data(&bytes[..count], address, &reason),
+                        instruction,
                         mode: None,
                         mapped,
-                        branch_number: None,
-                        branch_label: None,
+                        branch_number: numbered,
+                        branch_label: numbered.and_then(|number| self.jump_table.label(number)),
+                        header_target,
                         operand: None,
                         loader_operand: LoaderOperand::Stored,
                         map_branch: None,
@@ -1290,6 +1326,11 @@ impl Analysis {
             }
         };
         limit(document.len().saturating_sub(offset.get()));
+        if let Some((_, headers)) = self.decode_headers()
+            && let Some(next) = headers.neighbors(offset).1
+        {
+            limit(next.get() - offset.get());
+        }
         // The address fits, so the room is at least one byte.
         let address_room = architecture
             .address_end()
@@ -1334,6 +1375,10 @@ impl Analysis {
         (offset, address, mapped): (FileOffset, VirtualAddress, bool),
         map_address: MapAddress,
     ) -> usize {
+        let header_end = self
+            .decode_headers()
+            .and_then(|(_, headers)| headers.neighbors(offset).0)
+            .and_then(|region| region.range.end().ok());
         let precedes = |back: u64| {
             let (Some(file), Some(expected)) = (
                 offset.get().checked_sub(back).map(FileOffset::new),
@@ -1341,6 +1386,9 @@ impl Analysis {
             ) else {
                 return false;
             };
+            if header_end.is_some_and(|end| file < end) {
+                return false;
+            }
             if let Some(active) = self.active_map() {
                 // One range or mirror of the map shows its bytes in order.
                 return mapped

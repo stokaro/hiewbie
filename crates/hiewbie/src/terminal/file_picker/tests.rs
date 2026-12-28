@@ -726,17 +726,99 @@ fn unix_file_picker_shows_modes_and_link_type_and_can_reveal_dotfiles() {
             .join("\n")
     };
     let shown = screen(&terminal);
-    assert!(shown.contains("directory   │>SUB--DIR<│drwxr-x---│"));
-    assert!(shown.contains("link        │>SUB--DIR<│l"));
-    assert!(shown.contains("ordinary    │         1│-rw-------│"));
+    assert!(shown.contains("/directory  │>SUB--DIR<│drwxr-x---│"));
+    assert!(shown.contains("~link       │>SUB--DIR<│l"));
+    assert!(shown.contains(" ordinary   │         1│-rw-------│"));
     assert!(!shown.contains(".hidden"));
 
     press(&mut picker, KeyCode::F(2));
     terminal.draw(|frame| picker.render(frame)).unwrap();
-    assert!(screen(&terminal).contains(".hidden     │         0│-rw-r--r--│"));
+    assert!(screen(&terminal).contains(" .hidden    │         0│-rw-r--r--│"));
     assert_eq!(picker.selected_name(), link.file_name());
     press(&mut picker, KeyCode::Enter);
     assert_eq!(picker.directory, link);
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_files_marks_ordinary_entries_and_displays_special_nodes_without_opening_them() {
+    use std::os::unix::{
+        fs::{PermissionsExt, symlink},
+        net::UnixListener,
+    };
+    use std::process::Command;
+
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    fs::create_dir(dir.join("docs")).unwrap();
+    fs::write(dir.join("readme"), b"x").unwrap();
+    fs::write(dir.join("run"), b"x").unwrap();
+    fs::set_permissions(dir.join("run"), fs::Permissions::from_mode(0o755)).unwrap();
+    symlink("readme", dir.join("readme-link")).unwrap();
+    symlink("missing", dir.join("broken")).unwrap();
+    symlink("docs", dir.join("docs-link")).unwrap();
+    let socket = UnixListener::bind(dir.join("socket")).unwrap();
+    assert!(
+        Command::new("mkfifo")
+            .arg(dir.join("fifo"))
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let mut picker = FilePicker::new(dir.into(), Some(&dir.join("socket")));
+    picker.reload();
+    let prefix = |picker: &FilePicker, name| {
+        let entry = picker
+            .entries
+            .iter()
+            .find(|entry| entry.name == OsStr::new(name))
+            .unwrap();
+        entry.prefix(picker.file_markers(), picker.indent_files)
+    };
+    for (name, marker) in [
+        ("docs", '/'),
+        ("readme", ' '),
+        ("run", '*'),
+        ("readme-link", '@'),
+        ("docs-link", '~'),
+        ("broken", '!'),
+        ("socket", '='),
+        ("fifo", '|'),
+    ] {
+        assert_eq!(prefix(&picker, name), Some(marker));
+    }
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| picker.render(frame)).unwrap();
+    let rows = terminal
+        .backend()
+        .buffer()
+        .content
+        .chunks(80)
+        .map(|cells| cells.iter().map(|cell| cell.symbol()).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n");
+    for (name, mode) in [("=socket", "s"), ("|fifo", "p"), ("!broken", "l")] {
+        assert!(
+            rows.lines()
+                .any(|row| row.contains(name) && row.contains(&format!("│{mode}")))
+        );
+        picker.reorder(Some(OsStr::new(&name[1..])));
+        assert!(matches!(picker.open_selected(), Action::Continue));
+        assert!(picker.error.is_some());
+    }
+    picker.reorder(Some(OsStr::new("readme")));
+    assert!(matches!(picker.open_selected(), Action::Open(path) if path == dir.join("readme")));
+    picker.layout.wide = false;
+    picker.reorder(None);
+    assert_eq!(prefix(&picker, "docs"), None);
+    assert!(!names(&picker).contains(&"socket"));
+    picker.layout.wide = true;
+    picker.load_directory(dir.join("docs"), None);
+    fs::write(dir.join("docs/readme"), b"x").unwrap();
+    picker.reload();
+    assert_eq!(prefix(&picker, "readme"), None);
+    drop(socket);
 }
 
 #[cfg(windows)]
@@ -1340,7 +1422,7 @@ fn files_keep_four_columns_on_each_side_and_mark_only_cut_names() {
     let extra = attributes::WIDTH as u16 - 4;
     for (width, height) in [(80, 25), (100, 35), (132, 43), (160, 50), (200, 50)] {
         let limit = width - 48 - extra;
-        for length in [limit, limit + 1, 41] {
+        for length in [limit - 1, limit, 41] {
             let root = tempfile::tempdir().unwrap();
             let leaf = "a".repeat(usize::from(length - 1));
             let file = root.path().join(format!("f{leaf}"));
@@ -1352,16 +1434,20 @@ fn files_keep_four_columns_on_each_side_and_mark_only_cut_names() {
             let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
             terminal.draw(|frame| picker.render(frame)).unwrap();
             let cells = terminal.backend().buffer();
-            let shown = length.min(limit);
+            let shown = (length + 1).min(limit);
             let frame_width = shown + 40 + extra;
             let left = (width - frame_width) / 2;
             assert_eq!(cells[(left, 3)].symbol(), "╔", "{width} {length}");
             assert_eq!(cells[(left + frame_width - 1, 3)].symbol(), "╗");
             let edge = left + 2 + shown;
-            for (row, first, style) in [(5, "d", BODY), (6, "f", FOCUSED_ROW)] {
-                assert_eq!(cells[(left + 2, row)].symbol(), first);
+            for (row, prefix, first, style) in [
+                (5, std::path::MAIN_SEPARATOR_STR, "d", BODY),
+                (6, " ", "f", FOCUSED_ROW),
+            ] {
+                assert_eq!(cells[(left + 2, row)].symbol(), prefix);
+                assert_eq!(cells[(left + 3, row)].symbol(), first);
                 assert_eq!(cells[(edge - 1, row)].symbol(), "a");
-                let marker = if length > limit { "►" } else { "│" };
+                let marker = if length + 1 > limit { "►" } else { "│" };
                 assert_eq!(cells[(edge, row)].symbol(), marker);
                 assert_eq!(cells[(edge, row)].fg, style.fg.unwrap());
                 assert_eq!(cells[(edge, row)].bg, style.bg.unwrap());

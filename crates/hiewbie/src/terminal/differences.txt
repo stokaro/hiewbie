@@ -1,6 +1,7 @@
 WIN-04	Files	A long message takes as many rows as it needs. HIEW has short texts only.	The reason at the end of a message stays visible.
 FK-60	Files	Alt+F9 in Files gives each opened file the mode, the position and the decoder of the command line.	You look at the same place in many files without a new start.
 FILE-01	Files	Alt+F5 Info shows the type of the selected file and details about a program. HIEW leaves Alt+F5 blank in Files.	You can check a file inside an archive before opening it.
+FILE-02	Files	Wide Files puts the directory separator or the file type before the name.	The type is visible beside the name even when the size and Mode columns are far away.
 ARC-01	Files	A ZIP or another archive asks whether to open a file from it or the archive itself. HIEW opens the bytes of the archive.	You can work with a file without unpacking the archive first.
 ARC-02	Files	An archive with a password asks for it, and F2 shows what you typed.	HIEW has no archives.
 SPILL-02	Saving	Unsaved changes survive a crash or a closed terminal. The next start offers them. HIEW forgets them.	Your work is not lost. The setting spill.journal turns the draft off.
@@ -18,8 +19,9 @@ FK-59	Search and Goto	F8 in Search goes to the place where Esc stopped, and F9 t
 FK-01	Hex	A key that does nothing says why on the row above the key bar. HIEW stays silent.	You learn what is missing, for example a marked block.
 FK-29	Hex	Marking a block shows its next step on the row above the key bar.	HIEW gives no sign that the marking goes on.
 WIDE-01	Hex	A wide terminal shows up to 32 bytes in a row. HIEW shows 16.	More of the file is on the screen. --hiew-layout brings 16 back.
-WIDE-06	Hex	F1 then V toggles the Inspector in wide Hex and Decode. It starts off and hides when space is short.	Read details beside the document without moving the cursor.
+WIDE-06	Hex	F1 then V toggles the Inspector in wide Hex and Decode. It hides when space is short.	Read details beside the document without moving the cursor.
 WIDE-07	Hex	The Inspector reads bits, integers and the PE entry field at the cursor. It leaves out incomplete values.	Compare byte orders without leaving Hex or guessing missing bytes.
+WIDE-09	Hex	The native Inspector starts on. Set layout.inspector to false to start with it hidden.	Cursor and destination details can be shown as soon as the wide view opens.
 CRY-01	Hex	A Crypt program can have comments and empty lines.	You can read a stored program later.
 HEX-01	Hex	Page Up and Page Down keep the column and digit in F3 edit. HIEW 8.63 ignores both keys there.	You can edit distant bytes in one transaction and return from a final page of one byte.
 HDR-31	Hex	Shift+F9 on a table of pointers also shows what each pointer leads to. HIEW shows the address only.	You do not have to visit each target.
@@ -38,6 +40,7 @@ DEC-35	Code	A target without bytes in the file shows its address with a dot. HIE
 DEC-37	Code	A near branch of 16-bit code has the same target in the view and in the edit. HIEW shows two.	The processor goes to only one of them.
 DEC-40	Code	In F3 edit, Up and Down scroll one row at the screen edges. HIEW keeps the edit on one screen.	You can edit adjacent instructions across a screen boundary without leaving the edit.
 DEC-41	Code	Page Down and Page Up follow instruction boundaries in F3 edit and keep the active digit.	You can change instructions on several screens before deciding whether to save.
+DEC-42	Code	Wide Decode shows a long label on the line above its instruction at the same address.	Read long symbols with the instruction bytes still visible.
 HDR-32	Code	mov eax,[402000] shows the name of exported data. HIEW shows the number.	You see which data the code uses. Alt+F11 shows the numbers.
 ARM-01	ARM	ARM code has the names of the current ARM manual, as push {r4,lr}. HIEW has the older stmfd sp!,{r4,lr}.	The text is the same as in the manual and in other tools.
 ARM-06	ARM	Newer instructions such as movw are decoded. HIEW shows another instruction or #UD.	--arm-revision selects an older processor.

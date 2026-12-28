@@ -53,6 +53,35 @@ fn help_frame(ui: &mut Ui<MemorySource>, width: u16, height: u16) -> Buffer {
     terminal.backend().buffer().clone()
 }
 
+#[test]
+fn forest_help_panel_and_selection_are_distinct_from_the_editor() {
+    let mut app = ui(&[0x90; 64]);
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    key(&mut app, KeyCode::F(1));
+    let frame = help_frame(&mut app, 160, 45);
+    let (left, top) = (0..45)
+        .find_map(|y| {
+            (0..160)
+                .find(|&x| frame[(x, y)].symbol() == "╔")
+                .map(|x| (x, y))
+        })
+        .unwrap();
+    let forest =
+        |frame: &Buffer, x, y| palette::adapted(crate::settings::Theme::Forest, &frame[(x, y)]).bg;
+    let panel = forest(&frame, left, top);
+    let focus = forest(&frame, left + 3, top + 1);
+    assert_eq!(frame[(left + 3, top + 2)].bg, Color::Green);
+    assert_eq!(panel, forest(&frame, left + 1, top + 1));
+    assert_eq!(panel, forest(&frame, left + 3, top + 2));
+    assert_ne!(panel, forest(&frame, 1, top + 2));
+    assert_ne!(panel, focus);
+
+    key(&mut app, KeyCode::Down);
+    let moved = help_frame(&mut app, 160, 45);
+    assert_eq!(panel, forest(&moved, left + 3, top + 1));
+    assert_eq!(focus, forest(&moved, left + 3, top + 2));
+}
+
 /// HIEW 8.63: F1 opens Help at 4,6 68×17 in Search and 3,6 68×19 in Hex edit
 /// at 80x25, and at 9,6 88×17 and 8,6 88×20 at 100x35. Decode edit keeps
 /// 4,6 68×17 and 9,6 88×17. Extra rows scroll inside the frame.

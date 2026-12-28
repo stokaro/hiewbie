@@ -435,6 +435,14 @@ pub(crate) enum WordBranch {
     Near,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ReturnAddress {
+    Stack,
+    ArmLink,
+    Aarch64Register(u8),
+    Exception,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DecodedInstruction {
     pub address: VirtualAddress,
@@ -453,6 +461,9 @@ pub struct DecodedInstruction {
     /// A near branch in 16-bit code that keeps the low 16 bits of its target.
     pub(crate) x86_word_branch: Option<WordBranch>,
     pub(crate) indirect_branch: bool,
+    pub(crate) return_address: Option<ReturnAddress>,
+    /// Control transfer without a necessarily resolved destination.
+    pub(crate) ends_preview_block: bool,
     pub(crate) branch_unavailable: Option<&'static str>,
     pub(crate) x86_cs_branch_slot: Option<X86CsBranchSlot>,
     pub(crate) x86_trailing_rel32: bool,
@@ -630,6 +641,8 @@ fn instruction(
         x86_branch16: None,
         x86_word_branch: None,
         indirect_branch: false,
+        return_address: None,
+        ends_preview_block: false,
         branch_unavailable: None,
         x86_cs_branch_slot: None,
         x86_trailing_rel32: false,
@@ -650,6 +663,16 @@ pub(crate) fn mapped_data(
     reason: &str,
 ) -> DecodedInstruction {
     fallback_with_reason(bytes, address, DecodeStatus::Data, reason)
+}
+
+pub(crate) fn structured_data(
+    bytes: &[u8],
+    address: VirtualAddress,
+    description: &str,
+) -> DecodedInstruction {
+    let mut text = TextBuffer::new();
+    text.append(description);
+    instruction(bytes, address, text.finish(), DecodeStatus::Data, None)
 }
 
 fn fallback(

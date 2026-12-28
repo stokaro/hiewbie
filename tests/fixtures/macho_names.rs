@@ -102,6 +102,13 @@ pub fn imports() -> usize {
 }
 
 pub fn program() -> Vec<u8> {
+    program_with_long_name(LONG_FUNCTION)
+}
+
+pub const RUST_SYMBOL: &str = "__RNvC9hiew_test25decode_instruction_target";
+pub const RUST_NAME: &str = "hiew_test::decode_instruction_target";
+
+pub fn program_with_long_name(long_name: &str) -> Vec<u8> {
     let mut bytes = vec![0; 0x2000];
     let code: Vec<u8> = CODE
         .split_whitespace()
@@ -121,6 +128,11 @@ pub fn program() -> Vec<u8> {
     let mut strings = vec![0];
     let mut records = Vec::new();
     for (name, kind, section, at) in NAMES.into_iter().chain([(BINDER, 0x01, 0, 0)]) {
+        let name = if name == LONG_FUNCTION {
+            long_name
+        } else {
+            name
+        };
         let mut record = [0; 16];
         put32(&mut record, 0, strings.len() as u32);
         record[4] = kind;

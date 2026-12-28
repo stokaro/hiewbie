@@ -1,8 +1,9 @@
 use std::num::NonZeroU16;
+use std::ops::Range;
 
 use hiewbie_core::listing::{
     CodeRows, OpcodeColumn, RowSettings, TextKind, TextPart, append_cpu_note, display_address,
-    incoming_label, read_names, wide_display_address,
+    incoming_label, read_names, shorten_name, wide_display_address,
 };
 use hiewbie_core::{
     ByteSource, CodePage, CodeRow, Command, DecodeContext, FileOffset, MAX_NAVIGATION_HISTORY,
@@ -136,6 +137,7 @@ impl<S: ByteSource> Ui<S> {
         let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
+            readable_names: false,
             ordinals: &self.ne_ordinals,
         };
         let view = CodeRows::new(&self.editor, settings, names);
@@ -224,7 +226,12 @@ impl<S: ByteSource> Ui<S> {
         let old = self.editor.cursor();
         self.dispatch_checked(Command::MoveOnScreen {
             key: RowKey::PageDown,
-            rows: self.visible_rows as i32 - selected,
+            rows: (if self.code_viewport.end < self.editor.document().len() {
+                self.code_viewport.rows.min(self.visible_rows)
+            } else {
+                self.visible_rows
+            }) as i32
+                - selected,
             width: None,
             inside: self.code_viewport.inside,
         })?;
@@ -422,7 +429,7 @@ impl<S: ByteSource> Ui<S> {
             return;
         }
         let cursor = self.editor.cursor();
-        let (rows, end) = match self.decode_code_viewport(cursor) {
+        let (mut rows, mut end) = match self.decode_code_viewport(cursor) {
             Ok(result) => result,
             Err(error) => {
                 // Home and End have no instruction to select here.
@@ -445,12 +452,65 @@ impl<S: ByteSource> Ui<S> {
         let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
+            readable_names: self.profile_layout.wide,
+            ordinals: &self.ne_ordinals,
+        };
+        let screen = usize::from(body.width);
+        let height = usize::from(body.height).saturating_sub(usize::from(eof));
+        let view = CodeRows::new(&self.editor, settings, names);
+        let columns = view.columns(screen, self.code_opcode_bytes);
+        let layout_labels = self.profile_layout.wide && height > 1 && screen > columns.opcode + 1;
+        if layout_labels {
+            let selected = if eof {
+                rows.len().checked_sub(1)
+            } else {
+                rows.iter().position(|row| row.contains(cursor))
+            };
+            let window = label_window(
+                rows.iter()
+                    .map(|row| long_row_name(&view, row, columns.opcode).is_some()),
+                selected,
+                height,
+            );
+            let names = view.into_names();
+            if window.len() < rows.len()
+                && let Some(start) = rows.get(window.start).map(|row| row.offset)
+                && let Ok(fitted) = self.editor.code_viewport(start, window.len())
+            {
+                self.top = start.get();
+                rows = fitted;
+                end = code_window_end(&rows);
+                if self.editor.is_editing() {
+                    self.edit_rows.update(self.edit_row_source(), &rows, end);
+                }
+            }
+            return self.draw_code_rows(frame, body, &rows, end, eof, names);
+        }
+        self.draw_code_rows(frame, body, &rows, end, eof, view.into_names());
+    }
+
+    fn draw_code_rows(
+        &mut self,
+        frame: &mut Frame<'_>,
+        body: Rect,
+        rows: &[CodeRow],
+        end: u64,
+        eof: bool,
+        names: hiewbie_core::CodeNames,
+    ) {
+        let cursor = self.editor.cursor();
+        let length = self.editor.document().len();
+        let settings = RowSettings {
+            symbolic: self.symbolic_operands,
+            readable_names: self.profile_layout.wide,
             ordinals: &self.ne_ordinals,
         };
         let view = CodeRows::new(&self.editor, settings, names);
         let (editing, base) = (view.editing, view.base);
         let screen = usize::from(body.width);
+        let height = usize::from(body.height).saturating_sub(usize::from(eof));
         let columns = view.columns(screen, self.code_opcode_bytes);
+        let show_label_rows = self.profile_layout.wide && height > 1 && screen > columns.opcode + 1;
         let block = self
             .editor
             .block_selection()
@@ -458,7 +518,8 @@ impl<S: ByteSource> Ui<S> {
         let search_match = self.view_search_match();
         let mut lines = Vec::with_capacity(rows.len());
         let mut caret = None;
-        for (row_index, row) in rows.iter().enumerate() {
+        for (instruction_index, row) in rows.iter().enumerate() {
+            let columns = view.row_columns(row, columns);
             self.mouse_map.add_instruction(row.offset);
             let mut instruction = view.instruction(row, columns.layout);
             // Keep operand labels, immediate comments and navigation ahead of
@@ -466,9 +527,42 @@ impl<S: ByteSource> Ui<S> {
             append_cpu_note(row, &mut instruction, columns.layout.text_width);
             let width = instruction.iter().map(TextPart::width).sum::<usize>();
             let offset = row.offset.get();
-            let start = view.start(row, &columns, cursor);
+            let remaining = rows.len() - instruction_index;
+            let label = if show_label_rows && lines.len().saturating_add(remaining) < height {
+                long_row_name(&view, row, columns.opcode)
+            } else {
+                None
+            };
+            let start = if let Some(label) = label {
+                let start = view.start_at_address(row, &columns, cursor);
+                let prefix_width = start.parts.iter().map(TextPart::width).sum::<usize>();
+                let mut spans = colored(start.parts.clone(), self.code_colors);
+                let shown = shorten_name(&label, screen - columns.opcode - 1);
+                spans.push(Span::raw(
+                    " ".repeat(columns.opcode.saturating_sub(prefix_width)),
+                ));
+                spans.push(Span::styled(
+                    format!("{shown}:"),
+                    dos_style(self.code_colors.name),
+                ));
+                let label_line = Line::from(spans);
+                self.mouse_map
+                    .add(lines.len(), 1..label_line.width(), row.offset, None);
+                lines.push(label_line);
+                start
+            } else {
+                view.start(row, &columns, cursor)
+            };
+            let row_index = lines.len();
             let (window, covers_bytes) = (start.bytes, start.covers_bytes);
             let mut spans = colored(start.parts, self.code_colors);
+            if self.profile_layout.wide
+                && body.width > 100
+                && row.contains(cursor)
+                && let [address] = spans.as_mut_slice()
+            {
+                address.style = super::hex_view::CURRENT_OFFSET;
+            }
             if window.cut_start {
                 spans.push(Span::raw(" …"));
             }
@@ -529,7 +623,7 @@ impl<S: ByteSource> Ui<S> {
                     " ".repeat(2 * (columns.opcode_bytes - window.cells())),
                 ));
             }
-            let incoming = incoming_label(&rows, row).filter(|_| !editing);
+            let incoming = incoming_label(rows, row).filter(|_| !editing);
             spans.push(incoming.map_or_else(
                 || Span::raw(" "),
                 |label| Span::styled(label.to_string(), BRANCH),
@@ -546,7 +640,7 @@ impl<S: ByteSource> Ui<S> {
             if self.editing_caret_visible() {
                 caret = Some((
                     columns.opcode + usize::from(self.hex_caret_on_low_digit()),
-                    rows.len(),
+                    lines.len() - 1,
                 ));
             }
         }
@@ -644,6 +738,45 @@ impl<S: ByteSource> Ui<S> {
         }
         Ok((rows, end))
     }
+}
+
+fn long_row_name<S: ByteSource>(
+    view: &CodeRows<'_, S>,
+    row: &CodeRow,
+    opcode: usize,
+) -> Option<String> {
+    let name = view.name(row);
+    if let Some(section) = view.section_label(row) {
+        return Some(match name {
+            Some(name) => format!("{section}  {name}"),
+            None => section,
+        });
+    }
+    name.filter(|name| Line::raw(name.as_str()).width() >= opcode - 2)
+}
+
+/// Fit names and instructions together, always keeping the current instruction.
+fn label_window(
+    labels: impl Iterator<Item = bool>,
+    selected: Option<usize>,
+    height: usize,
+) -> Range<usize> {
+    let costs: Vec<_> = labels.map(|label| 1 + usize::from(label)).collect();
+    let mut first = 0;
+    if let Some(selected) = selected {
+        let mut used: usize = costs[..=selected].iter().sum();
+        while used > height {
+            used -= costs[first];
+            first += 1;
+        }
+    }
+    let mut end = first;
+    let mut remaining = height;
+    while let Some(&cost) = costs.get(end).filter(|&&cost| cost <= remaining) {
+        remaining -= cost;
+        end += 1;
+    }
+    first..end
 }
 
 fn code_window_end(rows: &[CodeRow]) -> u64 {

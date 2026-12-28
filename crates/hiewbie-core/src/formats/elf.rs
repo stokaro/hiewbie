@@ -173,6 +173,23 @@ pub(super) fn parse<S: ByteSource>(
         layout.endian,
         layout.bitness,
     );
+    result.add_decode_header("ELF header", reader.range(0, layout.header_size));
+    result.add_decode_header(
+        "ELF program headers",
+        reader.range(
+            layout.programs.offset,
+            layout.programs.count() as u64 * layout.programs.stride as u64,
+        ),
+    );
+    if layout.section_problem.is_none() {
+        result.add_decode_header(
+            "ELF section headers",
+            reader.range(
+                layout.sections.offset,
+                layout.sections.count() as u64 * layout.sections.stride as u64,
+            ),
+        );
+    }
     result
         .file_inventory
         .claim(reader.range(0, layout.header_size));

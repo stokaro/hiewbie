@@ -172,6 +172,11 @@ pub(in crate::formats) fn parse<S: ByteSource>(
         BinaryFormat::MachO32
     };
     let mut result = image(reader, generation, format, machine(cpu), endian, bitness);
+    result.add_decode_header("Mach-O header", reader.range(0, header_size));
+    result.add_decode_header(
+        "Mach-O load commands",
+        reader.range(header_size, commands_size),
+    );
     let cpu_subtype = u32_at(&header, 8, endian);
     result.mach_o_dyld.arm64e =
         cpu == 0x0100_000c && cpu_subtype & 0x00ff_ffff == 2 && endian == Endian::Little;
@@ -1200,7 +1205,7 @@ fn section<S: ByteSource>(
     Ok(section)
 }
 
-fn section_type_name(kind: u32) -> Option<&'static str> {
+pub(super) fn section_type_name(kind: u32) -> Option<&'static str> {
     [
         "S_REGULAR",
         "S_ZEROFILL",

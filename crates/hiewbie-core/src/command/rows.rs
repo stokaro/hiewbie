@@ -276,7 +276,10 @@ impl<S: ByteSource> Editor<S> {
         let mut rows = VecDeque::with_capacity(count);
         let mut at = origin;
         while rows.len() < count && at.get() > 0 {
-            let previous = if let DecodeMode::Contributed(name) = mode {
+            let before = FileOffset::new(at.get() - 1);
+            let previous = if let Some(start) = self.analysis.header_row_start(before) {
+                start
+            } else if let DecodeMode::Contributed(name) = mode {
                 self.previous_contributed_row(at, name)?
             } else {
                 let step = self.analysis.step_alignment(mode) as u64;
@@ -309,6 +312,9 @@ impl<S: ByteSource> Editor<S> {
     /// a byte at which no instruction can start belongs to the row before it.
     pub fn code_row_start(&mut self, offset: FileOffset) -> Result<FileOffset, Error> {
         self.refresh_analysis();
+        if let Some(start) = self.analysis.header_row_start(offset) {
+            return Ok(start);
+        }
         let mode = self.decode_context().mode;
         let last = offset.get() + 1 == self.document.len();
         let found = if last && mode.is_some_and(DecodeMode::is_x86) {

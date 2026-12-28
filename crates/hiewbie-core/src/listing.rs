@@ -1,6 +1,7 @@
 //! The rows of Decode as HIEW 8.63 writes them. The terminal, a printed block
 //! and the browser take the text of their rows from here and add the colors.
 
+mod aarch64;
 mod arm;
 mod columns;
 mod details;
@@ -9,6 +10,7 @@ mod offsets;
 mod text;
 
 pub use columns::{ByteWindow, OpcodeColumn, RowColumns, RowStart, bundle_joint};
+pub use names::{row_label, shorten_name};
 pub(crate) use offsets::{CodeOffsets, FieldSite};
 pub(crate) use text::data_text;
 pub use text::{TextKind, TextPart};
@@ -17,7 +19,7 @@ use crate::formats::Executable;
 use crate::instructions::spelling::PROCEDURE_SEPARATOR;
 use crate::instructions::{AddressOperand, BundleRow, DecodeMode};
 use crate::{ByteSource, CodeNames, CodeRow, DecodeContext, DisplayBase, Editor, printable_text};
-use names::{NameView, RowNames};
+use names::{NameView, RowNames, code_name_text};
 use text::{OperandLabel, OperandLayout, ends_procedure, instruction_parts};
 
 fn printable(text: &str) -> String {
@@ -72,6 +74,8 @@ impl OrdinalNames for () {
 pub struct RowSettings<'a> {
     /// Alt+F11 has not hidden the names.
     pub symbolic: bool,
+    /// Shorten long names and render Rust binary names without encoding.
+    pub readable_names: bool,
     pub ordinals: &'a dyn OrdinalNames,
 }
 
@@ -145,6 +149,10 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
         }
     }
 
+    pub fn into_names(self) -> CodeNames {
+        self.names
+    }
+
     /// Whether the row shows a local address.
     pub fn mapped(&self, row: &CodeRow) -> bool {
         row.mapped && self.show_virtual && self.addressed
@@ -168,6 +176,10 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
 
     /// The name at the address of the row.
     pub fn name(&self, row: &CodeRow) -> Option<String> {
+        self.row_name(row, self.settings.readable_names)
+    }
+
+    fn row_name(&self, row: &CodeRow, readable_names: bool) -> Option<String> {
         // HIEW 8.63 names LE and LX entries only beside local addresses,
         // and NE entries in every view. Its NE row also shows the byte
         // after the name, which the owner chose to omit (NE-02).
@@ -182,9 +194,8 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             });
         self.names
             .at_row(row)
-            .map(|name| name.text.as_str())
-            .or(entry_name)
-            .map(printable)
+            .map(|name| code_name_text(name, readable_names))
+            .or_else(|| entry_name.map(printable))
     }
 
     fn operand_label(&self, row: &CodeRow) -> Option<OperandLabel<'a>> {
@@ -227,6 +238,12 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             .or_else(|| row.instruction.direct_branch.map(|target| target.address))
             .and_then(|address| editor.virtual_name(address))
             .map(OperandLabel::Virtual)
+    }
+
+    /// The descriptive label placed at the start of a checked section.
+    pub fn section_label(&self, row: &CodeRow) -> Option<String> {
+        let (file, section) = self.editor.code_section(row.offset)?;
+        (file.offset == row.offset).then(|| format!("{},{}", section.segment, section.name))
     }
 
     /// The instruction with its operands, keys and comment.
@@ -276,6 +293,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
                 file_offsets: self.file_offsets,
                 based: self.base.delta() != 0,
                 whole,
+                readable_names: self.settings.readable_names && !whole,
             },
         );
         let layout = OperandLayout {

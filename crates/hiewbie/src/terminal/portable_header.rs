@@ -1154,23 +1154,7 @@ const MACHO_FILE_TYPES: [&str; 11] = [
 /// HIEW 8.63 opens only x86 and x86-64 Mach-O files. The other names are the
 /// `CPU_TYPE_` constants of `<mach/machine.h>` (UX register MACHO-01).
 fn macho_cpu(cpu: u32) -> String {
-    let name = match cpu {
-        7 => "X86",
-        0x0100_0007 => "X86_64",
-        6 => "MC680x0",
-        10 => "MC98000",
-        11 => "HPPA",
-        12 => "ARM",
-        0x0100_000c => "ARM64",
-        0x0200_000c => "ARM64_32",
-        13 => "MC88000",
-        14 => "SPARC",
-        15 => "I860",
-        18 => "POWERPC",
-        0x0100_0012 => "POWERPC64",
-        _ => return format!("{cpu:08X}"),
-    };
-    name.to_owned()
+    hiewbie_core::formats::macho_cpu_name(cpu).map_or_else(|| format!("{cpu:08X}"), str::to_owned)
 }
 
 /// HIEW 8.63 names only the x86 `ALL` subtype, with the `LIB64` capability bit.

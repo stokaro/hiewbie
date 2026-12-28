@@ -152,6 +152,14 @@ do not fit. Without it Hex starts adaptive. `--hex-line-width N` sets it for one
 run, and `HexLineWidth` of an INI file is
 [imported on request](#later-ini-settings).
 
+### Inspector
+
+The version 1 profile field `layout.inspector` defaults to `true`.
+Set `"layout": {"inspector": false}` in the active profile to start with the
+[Inspector](commands.md#inspector) hidden. F1 then V toggles it for the
+current session. It appears in native wide Hex and Decode only when enough
+space is available.
+
 ### Later keys
 
 HIEW 8.79, 8.81 and 8.89 gave new actions to keys that 8.63 uses for something

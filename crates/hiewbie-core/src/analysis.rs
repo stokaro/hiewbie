@@ -1,6 +1,7 @@
 //! Shared, bounded interpretation state. No terminal or host-CPU assumptions.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::formats::{
@@ -9,9 +10,9 @@ use crate::formats::{
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, CodePlace, CpuProfile, DecodeMode, DecodeStatus,
-    DecodedInstruction, InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch,
-    arm32_span_fits, decode_in_profile, decode_thumb_with_it, literal_load_width, mapped_data,
-    thumb_encoded_width, x86_flat_span_fits,
+    DecodedInstruction, InstructionProfile, MAX_INSTRUCTION_BYTES, MAX_ROW_BYTES, ThumbItState,
+    X86CsBranchSlot, X86FarBranch, arm32_span_fits, decode_in_profile, decode_thumb_with_it,
+    literal_load_width, mapped_data, thumb_encoded_width, x86_flat_span_fits,
 };
 use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMapping, ArmMappingKind, SymbolTable};
@@ -20,6 +21,7 @@ use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable
 mod address_map;
 mod contributed;
 mod data_place;
+mod decode_headers;
 mod object_links;
 mod thumb_it;
 
@@ -31,6 +33,7 @@ use object_links::{replace_text, retarget};
 
 pub(crate) use address_map::MapView;
 pub(crate) use contributed::ScanWindow;
+pub(crate) use decode_headers::MAX_HEADER_ROW_BYTES;
 
 /// Maximum instructions requested in one viewport/navigation operation.
 pub const MAX_CODE_ROWS: usize = 256;
@@ -97,6 +100,8 @@ pub struct CodeRow {
     pub branch_number: Option<usize>,
     /// Configured key for that destination in this viewport.
     pub branch_label: Option<char>,
+    /// A physical destination resolved from a checked header field.
+    pub header_target: Option<FileOffset>,
     /// Operand with a checked, file-backed address in the selected image.
     pub operand: Option<AddressOperand>,
     pub(crate) loader_operand: LoaderOperand,
@@ -169,6 +174,7 @@ pub(crate) enum LabelKey {
     Branch(BranchTarget, Option<u16>),
     Data(VirtualAddress),
     Pointer(VirtualAddress),
+    Header(FileOffset),
     Own,
 }
 
@@ -400,6 +406,8 @@ pub(crate) struct Analysis {
     /// A navigation hint from parsed symbols, below an explicit user override.
     pub symbol_mode: Option<DecodeMode>,
     pub executable: Option<Executable>,
+    pub(crate) structured_decode: bool,
+    decode_header_index: OnceLock<decode_headers::DecodeHeaders>,
     /// HIEW's MZ reading of a file without an executable (UX register
     /// FK-19), read when F8 needs it.
     pub raw_dos: Option<Executable>,
@@ -576,6 +584,7 @@ impl Analysis {
         self.thumb_function = None;
         self.revision = None;
         self.executable = None;
+        self.decode_header_index.take();
         self.raw_dos = None;
         self.inspected = None;
         self.loader_relocations_loaded = false;
@@ -817,6 +826,7 @@ impl Analysis {
                 }
                 self.pe_summary = None;
                 self.reset_code_window();
+                self.decode_header_index.take();
                 self.interpretation.slice = selected_slice;
                 let opened = match self.executable.take() {
                     Some(mut image)
@@ -836,6 +846,8 @@ impl Analysis {
                 if opened.is_some() {
                     // The symbols were read without the opened format; read them again.
                     self.executable = opened;
+                    self.decode_header_index
+                        .get_or_init(decode_headers::DecodeHeaders::default);
                     self.raw_dos = None;
                     self.inspected = None;
                     self.problem = None;
@@ -1331,7 +1343,87 @@ impl Analysis {
             )
     }
 
+    fn decode_headers(&self) -> Option<(&Executable, &decode_headers::DecodeHeaders)> {
+        if !self.structured_decode || self.interpretation.raw {
+            return None;
+        }
+        let image = self
+            .executable
+            .as_ref()
+            .filter(|image| !image.decode_headers.is_empty())?;
+        Some((
+            image,
+            self.decode_header_index
+                .get_or_init(|| decode_headers::DecodeHeaders::new(image)),
+        ))
+    }
+
+    pub(crate) fn decode_header(
+        &self,
+        offset: FileOffset,
+    ) -> Option<decode_headers::HeaderReading<'_>> {
+        let (image, headers) = self.decode_headers()?;
+        headers.reading(image, offset)
+    }
+
+    pub(crate) fn code_section(
+        &self,
+        offset: FileOffset,
+    ) -> Option<(FileRange, &formats::MachOSection)> {
+        let (image, headers) = self.decode_headers()?;
+        headers.section(image, offset)
+    }
+
+    pub(crate) fn header_row_start(&self, offset: FileOffset) -> Option<FileOffset> {
+        let (image, headers) = self.decode_headers()?;
+        Some(headers.row(image, offset)?.offset)
+    }
+
+    fn header_room(&self, offset: FileOffset) -> Option<usize> {
+        let (image, headers) = self.decode_headers()?;
+        let end = headers.row(image, offset)?.end().ok()?;
+        Some((end.get() - offset.get()) as usize)
+    }
+
+    fn header_target(&self, offset: FileOffset, len: u64) -> Option<FileOffset> {
+        let image = self.executable.as_ref()?;
+        if !matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64) {
+            return None;
+        }
+        let header = self.decode_header(offset)?;
+        let field = header.field?;
+        let formats::HeaderFieldValue::Number(value) = field.value else {
+            return None;
+        };
+        let target = formats::macho::field_values::target(image, field, header.command, value)?;
+        (target.get() < len && target != offset).then_some(target)
+    }
+
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
+        let mut window = self.native_instruction_window(offset);
+        if let Some((_, headers)) = self.decode_headers() {
+            let (before, next) = headers.neighbors(offset);
+            if let Some(region) = before {
+                if region.range.contains(offset) {
+                    return InstructionWindow {
+                        start: region.range.offset,
+                        end: region.range.end().ok(),
+                        mode: None,
+                        data: Some(region.name),
+                    };
+                }
+                if let Ok(end) = region.range.end() {
+                    window.start = window.start.max(end);
+                }
+            }
+            if let Some(next) = next {
+                window.end = Some(window.end.map_or(next, |end| end.min(next)));
+            }
+        }
+        window
+    }
+
+    fn native_instruction_window(&self, offset: FileOffset) -> InstructionWindow {
         if self.interpretation.mode.is_none()
             && let Some(image) = &self.executable
             && image.is_linear_image()
@@ -2607,11 +2699,16 @@ impl Analysis {
             });
         }
         self.refresh_code(document);
+        let start = if end.is_none() {
+            self.header_row_start(start).unwrap_or(start)
+        } else {
+            start
+        };
         if start.get() >= document.len() || limit == 0 {
             return Ok(Vec::new());
         }
         if let Some(DecodeMode::Contributed(name)) = self.context().mode {
-            return self.contributed_rows(document, start, limit, stop_before, name);
+            return self.contributed_rows(document, start, limit, stop_before, name, file_view);
         }
         let context = self.context();
         let default_mode = context.mode.ok_or_else(|| {
@@ -2672,12 +2769,16 @@ impl Analysis {
             };
             let mut ambiguous_source = false;
             let mut ambiguous_continuation = false;
-            let mut buffer = [0u8; 15];
-            let mut read_len = if data { 4 } else { mode.max_instruction_len() }.min(buffer.len());
+            let mut buffer = [0u8; MAX_ROW_BYTES];
+            let header_room = if data { self.header_room(offset) } else { None };
+            let default_len = if data { 4 } else { mode.max_instruction_len() };
+            let mut read_len = header_room
+                .unwrap_or(default_len.min(MAX_INSTRUCTION_BYTES))
+                .min(buffer.len());
             if let Some(end) = mapping.end {
                 read_len = read_len.min((end.get() - offset.get()).min(read_len as u64) as usize);
             }
-            if let Some(active) = self.active_map() {
+            if let Some(active) = self.active_map().filter(|_| header_room.is_none()) {
                 // A row stays inside one range of the map, or outside all.
                 let room = if unmapped.is_some() {
                     active
@@ -2690,7 +2791,7 @@ impl Analysis {
                 if let Some(room) = room {
                     read_len = read_len.min(room.min(read_len as u64) as usize).max(1);
                 }
-            } else if let Some(image) = &self.executable {
+            } else if let Some(image) = self.executable.as_ref().filter(|_| header_room.is_none()) {
                 ambiguous_source =
                     !mapped && map_address(image, offset) == Err(formats::AddressError::Ambiguous);
                 // Decode only a contiguous VA span. File-adjacent regions can
@@ -2780,7 +2881,12 @@ impl Analysis {
                 }
                 _ => decode_address.into(),
             };
-            let mut instruction = if let Some(reason) = data_reason {
+            let mut instruction = if header_room.is_some()
+                && let Some((image, headers)) = self.decode_headers()
+                && let Some(description) = headers.row_description(image, offset)
+            {
+                crate::instructions::structured_data(&buffer[..count], address, &description)
+            } else if let Some(reason) = data_reason {
                 mapped_data(&buffer[..count], address, reason)
             } else if let Some(reason) = &unmapped {
                 mapped_data(&buffer[..count], address, reason)
@@ -2863,8 +2969,8 @@ impl Analysis {
                     }
                     Some(target)
                 });
-            } else if let Some(link) =
-                self.link_row(document, &mut instruction, (offset, address))?
+            } else if !data
+                && let Some(link) = self.link_row(document, &mut instruction, (offset, address))?
             {
                 match link {
                     ObjectLink::Target(_) => {}
@@ -2916,7 +3022,7 @@ impl Analysis {
                     })
                 });
             }
-            if group_padding && context.endian == Endian::Little && mode.is_x86() {
+            if group_padding && !data && context.endian == Endian::Little && mode.is_x86() {
                 instruction.group_x86_padding(&buffer[..count]);
             }
             let raw_x86_slot = self.interpretation.base.is_some()
@@ -3152,7 +3258,14 @@ impl Analysis {
                 (None, Some(operand)) => Some(LabelKey::Data(operand.address())),
                 (None, None) => None,
             };
-            let numbered = key.and_then(|key| label_number(&mut keys, key, target_count));
+            let header_target = if file_view && header_room.is_some() {
+                self.header_target(offset, document.len())
+            } else {
+                None
+            };
+            let numbered = key
+                .or(header_target.map(LabelKey::Header))
+                .and_then(|key| label_number(&mut keys, key, target_count));
             let indirect_branch_target = ne_indirect;
             let next = offset
                 .get()
@@ -3258,6 +3371,7 @@ impl Analysis {
                 mapped,
                 branch_number: numbered,
                 branch_label: numbered.and_then(|number| self.jump_table.label(number)),
+                header_target,
                 operand,
                 loader_operand,
                 indirect_target: resolved_indirect.map(|target| target.address),

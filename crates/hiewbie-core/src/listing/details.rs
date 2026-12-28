@@ -35,7 +35,7 @@ impl<S: ByteSource> CodeRows<'_, S> {
             parts.push(("Offset", number(offset, ' ', wide_display_address(offset))));
         }
         parts.push(("Bytes", bytes.join(" ")));
-        if let Some(name) = self.name(row) {
+        if let Some(name) = self.row_name(row, false) {
             parts.push(("Name", name));
         }
         parts.push(("Code", code));

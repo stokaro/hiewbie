@@ -2,7 +2,8 @@
 use super::{
     BinaryFormat, ByteSource, CodeRow, DecodeMode, Editor, FileOffset, Rva, VirtualAddress,
 };
-use crate::instructions::{DecodeStatus, decode_in_profile};
+use crate::formats::{HeaderFieldValue, macho::field_values};
+use crate::instructions::{DecodeStatus, ReturnAddress, decode_in_profile};
 
 const WIDTH: usize = 40;
 const GAP: usize = 2;
@@ -39,6 +40,7 @@ impl InspectorSpace {
         let mut panel = Inspector {
             column: self.column,
             lines: Vec::new(),
+            byte_spans: Vec::new(),
             rows: self.rows,
         };
         panel.push(format!("{title}{suffix}"));
@@ -51,6 +53,9 @@ impl InspectorSpace {
 pub struct Inspector {
     pub column: usize,
     pub lines: Vec<String>,
+    /// Preview byte cells as (line, start, end), relative to the line after "│ ".
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub byte_spans: Vec<(usize, usize, usize)>,
     #[serde(skip)]
     rows: usize,
 }
@@ -75,6 +80,63 @@ impl Inspector {
             text.push('~');
         }
         self.lines.push(text);
+    }
+
+    fn explanation(&mut self, text: &str) {
+        let mut line = String::new();
+        for word in text.split_whitespace() {
+            if !line.is_empty() {
+                if line.len() + 1 + word.len() > WIDTH - 2 {
+                    self.push(&line);
+                    line.clear();
+                } else {
+                    line.push(' ');
+                }
+            }
+            if self.lines.len() == self.rows {
+                return;
+            }
+            line.push_str(word);
+        }
+        if !line.is_empty() {
+            self.push(line);
+        }
+    }
+
+    fn preview_row(&mut self, offset: u64, bytes: &[u8], instruction: &str) {
+        let prefix = format!("{offset:08X}  ");
+        let bytes = hex(bytes);
+        let last = prefix.len() + bytes.len();
+        self.byte_spans
+            .push((self.lines.len(), prefix.len(), last.min(WIDTH - 2)));
+        self.push(format!("{prefix}{bytes}{instruction}"));
+    }
+
+    fn header_number(
+        &mut self,
+        image: Option<&crate::formats::Executable>,
+        field: &str,
+        value: u64,
+    ) {
+        let interpretation = image
+            .filter(|image| matches!(image.format, BinaryFormat::MachO32 | BinaryFormat::MachO64))
+            .and_then(|image| field_values::describe(image, field, value));
+        if let Some(interpretation) = interpretation {
+            let raw = if field.ends_with(".CpuType") {
+                format!("0x{value:08X}")
+            } else {
+                format!("0x{value:X}")
+            };
+            let line = format!("Value {interpretation} ({raw})");
+            if line.len() <= WIDTH - 2 {
+                self.push(line);
+            } else {
+                self.push(format!("Value {raw}"));
+                self.explanation(&interpretation);
+            }
+        } else {
+            self.push(format!("Value {value:X}"));
+        }
     }
 
     fn values(&mut self, bytes: &[u8]) {
@@ -179,15 +241,71 @@ impl<S: ByteSource> Editor<S> {
         row: Option<&CodeRow>,
         partial: bool,
     ) -> Inspector {
-        let mut panel = space.panel("Destination", partial || self.document.is_dirty());
-        let Some(row) = row.filter(|r| r.contains(self.cursor)) else {
+        let row = row.filter(|r| r.contains(self.cursor));
+        let current = self.analysis.is_current(&self.document);
+        if row.is_some()
+            && current
+            && let Some(header) = self.analysis.decode_header(self.cursor)
+        {
+            let mut panel = space.panel(header.region.name, partial || self.document.is_dirty());
+            panel.push(format!("File  {:08X}", self.cursor.get()));
+            if let Some(command) = header.command {
+                panel.explanation(&command.name);
+            }
+            if partial {
+                panel.push("Incomplete field edit");
+            } else if let Some(field) = header.field {
+                panel.explanation(field.name);
+                match field.value {
+                    HeaderFieldValue::Number(value) => {
+                        panel.header_number(self.executable(), field.name, value);
+                    }
+                    HeaderFieldValue::Bytes(bytes) => {
+                        // Mach-O stores these names in fixed-width byte arrays.
+                        let name = bytes.split(|&byte| byte == 0).next().unwrap_or_default();
+                        panel.push(format!("Value \"{}\"", name.escape_ascii()));
+                        panel.push(format!("Bytes {:X}", field.value));
+                    }
+                }
+                if let Some((key, target)) =
+                    row.and_then(|row| row.branch_label.zip(row.header_target))
+                {
+                    panel.push(format!("Key {key}  Hex {:08X}", target.get()));
+                }
+            } else if let Some(command) = header.command
+                && command
+                    .target
+                    .is_some_and(|target| target.contains(self.cursor))
+                && command.record.contains(self.cursor)
+            {
+                panel.explanation(&command.detail);
+            }
+            return panel;
+        }
+        let return_address = row
+            .filter(|_| current && !partial)
+            .and_then(|row| row.instruction.return_address);
+        let heading = if return_address.is_some() {
+            "Return"
+        } else {
+            "Destination"
+        };
+        let mut panel = space.panel(heading, partial || self.document.is_dirty());
+        let Some(row) = row else {
             panel.push("No instruction at cursor");
             return panel;
         };
         if partial {
             panel.push("Incomplete instruction edit");
-        } else if !self.analysis.is_current(&self.document) {
+        } else if !current {
             panel.push("Mapping unavailable after edit");
+        } else if let Some(address) = return_address {
+            match address {
+                ReturnAddress::Stack => panel.push("Address from the stack"),
+                ReturnAddress::ArmLink => panel.push("Address from LR"),
+                ReturnAddress::Aarch64Register(reg) => panel.push(format!("Address from X{reg}")),
+                ReturnAddress::Exception => panel.push("Saved exception address"),
+            }
         } else if row.instruction.indirect_branch
             || matches!(
                 row.operand,
@@ -199,10 +317,10 @@ impl<S: ByteSource> Editor<S> {
                 panel.push(format!("Slot   {:08X}", slot.get()));
             }
             if let Some(problem) = row.branch_problem() {
-                panel.push(problem);
+                panel.explanation(problem);
             }
         } else if let Some(problem) = row.branch_problem().or(row.instruction.branch_unavailable) {
-            panel.push(problem);
+            panel.explanation(problem);
         } else if row.external_branch.is_some() {
             panel.push("External destination");
         } else if row.branch_outside_file || row.map_branch.is_some() {
@@ -230,7 +348,7 @@ impl<S: ByteSource> Editor<S> {
                     panel.push(format!("File   {:08X}", offset.get()));
                     self.preview_destination(&mut panel, offset, branch.address, branch.mode);
                 }
-                Err(problem) => panel.push(problem.to_string()),
+                Err(problem) => panel.explanation(&problem.to_string()),
             }
         } else {
             panel.push("No direct branch");
@@ -262,14 +380,38 @@ impl<S: ByteSource> Editor<S> {
         } else {
             bytes.len()
         };
-        let mut end = window.end.map_or(self.document.len(), FileOffset::get);
+        let length = self.document.len();
+        let mut end = window.end.map_or(length, FileOffset::get).min(length);
+        if let Some((_, map)) = self.address_map()
+            && let Some(room) = map.room(address.get())
+        {
+            end = end.min(offset.get().saturating_add(room));
+        }
         if let Some(image) = self.executable()
             && let Some(region) = image.regions.iter().find(|r| r.file.contains(offset))
             && let Ok(limit) = region.file.end()
         {
             end = end.min(limit.get());
         }
-        let limit = end.saturating_sub(offset.get()).min(budget as u64) as usize;
+        // Use the names already read for the listing. Looking for the next
+        // cached start takes at most one lookup per byte in this window.
+        let max_end = offset.get().saturating_add(budget as u64);
+        for at in offset.get().saturating_add(1)..end.min(max_end) {
+            let at = FileOffset::new(at);
+            if self
+                .analysis
+                .code_symbol(at)
+                .is_some_and(|symbol| !symbol.import)
+                || self
+                    .analysis
+                    .code_export(at)
+                    .is_some_and(|export| !export.data)
+            {
+                end = at.get();
+                break;
+            }
+        }
+        let limit = end.min(max_end).saturating_sub(offset.get()) as usize;
         let Ok(count) = self.document.read_at(offset, &mut bytes[..limit]) else {
             panel.push("Destination bytes unavailable");
             return;
@@ -277,7 +419,7 @@ impl<S: ByteSource> Editor<S> {
         let profile = self.analysis.instruction_profile(mode);
         let endian = self.decode_context().endian;
         let mut pos = 0;
-        for _ in 0..3 {
+        while pos < count {
             let Some(va) = address.get().checked_add(pos as u64) else {
                 break;
             };
@@ -288,20 +430,44 @@ impl<S: ByteSource> Editor<S> {
             };
             if insn.status != DecodeStatus::Decoded || insn.length == 0 || insn.length > count - pos
             {
-                panel.push(if insn.status == DecodeStatus::Truncated {
+                panel.push(if insn.status == DecodeStatus::Truncated && max_end < end {
+                    "Preview byte limit reached"
+                } else if insn.status == DecodeStatus::Truncated {
                     "Truncated instruction"
                 } else {
                     "Undecoded bytes"
                 });
-                break;
+                return;
             }
-            panel.push(format!(
-                "{:08X}  {}",
-                offset.get() + pos as u64,
-                hex(&bytes[pos..pos + insn.length])
-            ));
-            panel.push(format!("          {}", insn.text));
+            let ends_block = insn.ends_preview_block
+                || insn.direct_branch.is_some()
+                || insn.x86_far_branch.is_some()
+                || insn.indirect_branch
+                || insn.branch_unavailable.is_some();
+            let file = offset.get() + pos as u64;
+            let insn_bytes = &bytes[pos..pos + insn.length];
+            let address_cells = format!("{file:08X}").len();
+            let fits_inline =
+                address_cells + 3 * insn_bytes.len() + 3 + insn.text.chars().count() <= WIDTH - 2;
+            let rows_needed = if fits_inline { 1 } else { 2 };
+            let more = !ends_block && (pos + insn.length < count || max_end < end);
+            if panel.rows - panel.lines.len() < rows_needed + usize::from(more) {
+                panel.push("Preview continues...");
+                return;
+            }
+            if fits_inline {
+                panel.preview_row(file, insn_bytes, &format!("  {}", insn.text));
+            } else {
+                panel.preview_row(file, insn_bytes, "");
+                panel.push(format!("          {}", insn.text));
+            }
             pos += insn.length;
+            if ends_block {
+                return;
+            }
+        }
+        if max_end < end {
+            panel.push("Preview byte limit reached");
         }
     }
 }
@@ -310,9 +476,336 @@ impl<S: ByteSource> Editor<S> {
 mod tests {
     use super::*;
     use crate::{Command, Document, MemorySource, ViewMode};
+    use crate::{isa_images as isa, macho_names};
 
     fn hex_space() -> InspectorSpace {
         InspectorSpace::hex(220, 23, 8, 32).unwrap()
+    }
+
+    #[test]
+    fn structured_decode_separates_headers_from_instructions_across_formats() {
+        let mut macho = macho_names::program();
+        macho[4..8].copy_from_slice(&0x0100_000c_u32.to_le_bytes());
+        macho[macho_names::START..macho_names::START + 4]
+            .copy_from_slice(&0xd503_201f_u32.to_le_bytes());
+        let elf = isa::elf(
+            isa::Header {
+                machine: 40,
+                wide: false,
+                big: false,
+                flags: 0,
+            },
+            &0xe320_f000_u32.to_le_bytes(),
+        );
+        let pe = isa::pe(0x14c, false, &[0x90, 0xc3]);
+        for (image, field, table_at, table_name, entry, mode) in [
+            (
+                macho,
+                "Mach-O magic",
+                32,
+                "LC_SEGMENT_64",
+                macho_names::START as u64,
+                DecodeMode::Aarch64,
+            ),
+            (
+                elf,
+                "ELF.Magic",
+                52,
+                "Program[0].Type",
+                isa::ELF_OFFSET,
+                DecodeMode::Arm,
+            ),
+            (
+                pe,
+                "DOS header",
+                0x40,
+                "PE.Signature",
+                isa::PE_OFFSET,
+                DecodeMode::X86_32,
+            ),
+        ] {
+            let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+            editor.set_decode_headers(true);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let rows = editor.code_viewport(FileOffset::new(0), 6).unwrap();
+            assert_eq!(rows[0].instruction.status, DecodeStatus::Data);
+            assert_eq!(rows[0].mode, None);
+            assert_eq!(rows[0].instruction.text, field);
+            assert!(rows.iter().all(|row| row.branch_label.is_none()));
+            let byte_in_header = FileOffset::new(1);
+            editor.dispatch(Command::Goto(byte_in_header)).unwrap();
+            assert_eq!(
+                editor.code_row_start(byte_in_header).unwrap(),
+                FileOffset::new(0)
+            );
+            let panel = editor.inspect_code(
+                InspectorSpace::code(180, 23, 104).unwrap(),
+                rows.first(),
+                false,
+            );
+            assert!(panel.lines[0].contains("header"), "{panel:?}");
+            let rows = editor.code_viewport(FileOffset::new(table_at), 1).unwrap();
+            assert_eq!(rows[0].instruction.status, DecodeStatus::Data);
+            assert!(rows[0].instruction.text.contains(table_name), "{rows:?}");
+            let rows = editor.code_viewport(FileOffset::new(entry), 1).unwrap();
+            assert_eq!(rows[0].instruction.status, DecodeStatus::Decoded);
+            assert_eq!(rows[0].mode, Some(mode));
+            editor.dispatch(Command::SetRaw(true)).unwrap();
+            editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+            let rows = editor.code_viewport(FileOffset::new(0), 1).unwrap();
+            assert_ne!(rows[0].instruction.status, DecodeStatus::Data);
+        }
+    }
+
+    #[test]
+    fn structured_pe_header_does_not_group_instruction_padding() {
+        for pad in [0x90, 0xcc] {
+            let mut image = isa::pe(0x14c, false, &[0x90, 0xc3]);
+            image[2] = pad;
+            image[4] = 1;
+            image[8] = 4;
+            image[0x18] = 0x40;
+            let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+            editor.set_decode_headers(true);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let rows = editor.code_viewport(FileOffset::new(0), 4).unwrap();
+            assert_eq!(rows[1].offset.get(), 2);
+            assert_eq!(rows[1].instruction.text, "DOS.e_cblp");
+            assert_eq!(rows[1].instruction.bytes(), &[pad, 0]);
+            assert_eq!(rows[2].offset.get(), 4);
+
+            editor.dispatch(Command::Goto(FileOffset::new(3))).unwrap();
+            editor.dispatch(Command::MoveCode(1)).unwrap();
+            assert_eq!(editor.cursor().get(), 4);
+            editor.dispatch(Command::MoveCode(-1)).unwrap();
+            assert_eq!(editor.cursor().get(), 2);
+        }
+    }
+
+    #[test]
+    fn structured_decode_keeps_each_header_field_in_one_row() {
+        let image = macho_names::program();
+        let field = FileOffset::new(0x68);
+        let next = FileOffset::new(0x78);
+        let inside = FileOffset::new(0x73);
+        let expected = image[0x68..0x78].to_vec();
+        let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+        editor.set_decode_headers(true);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(inside)).unwrap();
+        let rows = editor.code_viewport(inside, 2).unwrap();
+        assert_eq!(rows[0].offset, field);
+        assert_eq!(rows[0].instruction.bytes(), expected);
+        assert!(rows[0].instruction.text.ends_with("Section[1].Name"));
+        assert_eq!(rows[1].offset, next);
+        assert_eq!(editor.cursor(), inside);
+        editor.dispatch(Command::MoveCode(1)).unwrap();
+        assert_eq!(editor.cursor(), next);
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor(), field);
+    }
+
+    #[test]
+    fn inspector_shows_macho_names_and_all_their_stored_bytes() {
+        let field = FileOffset::new(0x78);
+        for (stored, shown, hex) in [
+            (
+                *b"__TEXT\0\0\0\0\0\0\0\0\0\0",
+                "__TEXT",
+                "5F5F5445585400000000000000000000",
+            ),
+            (
+                *b"\x1bA\0\xFF\0\0\0\0\0\0\0\0\0\0\0\0",
+                r"\x1bA",
+                "1B4100FF000000000000000000000000",
+            ),
+            (
+                *b"_123456789012345",
+                "_123456789012345",
+                "5F313233343536373839303132333435",
+            ),
+        ] {
+            let mut image = macho_names::program();
+            image[0x78..0x88].copy_from_slice(&stored);
+            let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+            editor.set_decode_headers(true);
+            editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+            let cursor = FileOffset::new(field.get() + 1);
+            editor.dispatch(Command::Goto(cursor)).unwrap();
+            let rows = editor.code_viewport(cursor, 1).unwrap();
+            let panel = editor.inspect_code(
+                InspectorSpace::code(180, 23, 104).unwrap(),
+                rows.first(),
+                false,
+            );
+            assert_eq!(rows[0].instruction.bytes(), stored);
+            assert!(panel.lines.contains(&"│ Section[1].SegmentName".into()));
+            assert!(
+                panel.lines.contains(&format!("│ Value \"{shown}\"")),
+                "{panel:?}"
+            );
+            assert!(panel.lines.contains(&format!("│ Bytes {hex}")), "{panel:?}");
+            assert_eq!(editor.cursor(), cursor);
+        }
+    }
+
+    #[test]
+    fn inspector_interprets_macho_fields_and_follows_file_backing() {
+        let mut image = macho_names::program();
+        image[4..8].copy_from_slice(&0x0100_000c_u32.to_le_bytes());
+        let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+        editor.set_decode_headers(true);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        for (offset, expected) in [
+            (4, "ARM64 (AArch64) (0x0100000C)"),
+            (0x24, "312 bytes (0x138)"),
+            (0x44, "4096 bytes (0x1000)"),
+            (0x58, "read execute (0x5)"),
+        ] {
+            let cursor = FileOffset::new(offset);
+            editor.dispatch(Command::Goto(cursor)).unwrap();
+            let rows = editor.code_viewport(cursor, 1).unwrap();
+            let panel = editor.inspect_code(
+                InspectorSpace::code(180, 23, 104).unwrap(),
+                rows.first(),
+                false,
+            );
+            assert!(
+                panel.lines.iter().any(|line| line.contains(expected)),
+                "{panel:?}"
+            );
+            assert!(rows[0].header_target.is_none());
+        }
+
+        let cursor = FileOffset::new(0x99);
+        editor.dispatch(Command::Goto(cursor)).unwrap();
+        let rows = editor.code_viewport(cursor, 1).unwrap();
+        let target = FileOffset::new(macho_names::START as u64);
+        assert_eq!(rows[0].header_target, Some(target));
+        let key = rows[0].branch_number.unwrap();
+        let panel = editor.inspect_code(
+            InspectorSpace::code(180, 23, 104).unwrap(),
+            rows.first(),
+            false,
+        );
+        assert!(panel.lines.contains(&"│ Key 1  Hex 00000470".into()));
+        editor.dispatch(Command::FollowBranch(key)).unwrap();
+        assert_eq!(editor.cursor(), target);
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        editor.dispatch(Command::ReturnBranch).unwrap();
+        assert_eq!(editor.cursor(), cursor);
+        assert_eq!(editor.mode(), ViewMode::Code);
+        let (_, section) = editor.code_section(target).unwrap();
+        assert_eq!(
+            (section.segment.as_str(), section.name.as_str()),
+            ("__TEXT", "__text")
+        );
+    }
+
+    #[test]
+    fn inspector_names_returns_and_marks_only_the_preview_bytes() {
+        for (code, mode, source) in [
+            (
+                0xd65f_03c0_u32.to_le_bytes().to_vec(),
+                DecodeMode::Aarch64,
+                "X30",
+            ),
+            (
+                0xd65f_0120_u32.to_le_bytes().to_vec(),
+                DecodeMode::Aarch64,
+                "X9",
+            ),
+            (
+                0xe12f_ff1e_u32.to_le_bytes().to_vec(),
+                DecodeMode::Arm,
+                "LR",
+            ),
+            (vec![0xc3], DecodeMode::X86_32, "stack"),
+        ] {
+            let panel = preview(code, mode, 23);
+            assert!(panel.lines[0].contains("Return"), "{panel:?}");
+            assert!(panel.lines[1].contains(source), "{panel:?}");
+        }
+        let panel = preview(vec![0xeb, 0, 0xc3], DecodeMode::X86_32, 23);
+        assert_eq!(panel.byte_spans, [(4, 10, 12)]);
+        let line = panel.lines[4].strip_prefix("│ ").unwrap();
+        assert_eq!(&line[10..12], "C3");
+    }
+
+    fn preview(code: Vec<u8>, mode: DecodeMode, height: usize) -> Inspector {
+        let mut editor = Editor::new(Document::new(MemorySource::new(code)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_viewport(editor.cursor(), 4).unwrap();
+        editor.inspect_code(
+            InspectorSpace::code(180, height, 104).unwrap(),
+            rows.first(),
+            false,
+        )
+    }
+
+    #[test]
+    fn inspector_shows_more_of_a_call_target_but_stops_at_control_flow() {
+        for terminator in [
+            &[0xc3][..],
+            &[0xff, 0xe0],
+            &[0x74, 2],
+            &[0xe8, 0, 0, 0, 0],
+            &[0xcc],
+            &[0xf4],
+        ] {
+            let mut code = vec![0xe8, 3, 0, 0, 0, 0xcc, 0xcc, 0xcc];
+            code.extend([0x50, 0x51, 0x52, 0x53, 0x54]);
+            code.extend(terminator);
+            code.extend([0xb8, 0xad, 0xde, 0, 0]);
+            let sentinel_offset = 13 + terminator.len();
+            let text = preview(code, DecodeMode::X86_32, 23).lines.join("\n");
+            assert!(text.contains("0000000C  54"), "{text}");
+            assert!(
+                text.contains(&format!("0000000D  {}", hex(terminator))),
+                "{text}"
+            );
+            assert!(
+                !text.contains(&format!("{sentinel_offset:08X}  B8")),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn inspector_stops_at_arm64_return_after_more_than_three_instructions() {
+        let code = [
+            0x1400_0002_u32, // b +8
+            0xd420_0000,     // skipped brk
+            0xd503_201f,
+            0xd503_201f,
+            0xd503_201f,
+            0xd503_201f,
+            0xd65f_03c0, // ret
+            0xd420_0000, // outside the block
+        ]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+        let text = preview(code, DecodeMode::Aarch64, 23).lines.join("\n");
+        assert!(text.contains("00000014  1F 20 03 D5"), "{text}");
+        assert!(text.contains("00000018  C0 03 5F D6"), "{text}");
+        assert!(!text.contains("0000001C  00 00 20 D4"), "{text}");
+    }
+
+    #[test]
+    fn inspector_reports_screen_and_byte_limits_inside_long_blocks() {
+        let mut code = vec![0xeb, 0];
+        code.extend([0x90; 70]);
+        code.push(0xc3);
+        let small = preview(code.clone(), DecodeMode::X86_32, 12).lines;
+        assert_eq!(small.len(), 12);
+        assert!(small[8].contains("90"));
+        assert!(small[11].contains("Preview continues"));
+        let large = preview(code, DecodeMode::X86_32, 80).lines;
+        assert!(large[51].contains("00000031  90"));
+        assert!(large[52].contains("Preview byte limit reached"));
+        assert_eq!(large.len(), 53);
     }
 
     #[test]

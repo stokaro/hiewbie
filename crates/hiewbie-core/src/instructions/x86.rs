@@ -1,14 +1,14 @@
 use crate::references::{InstructionReference, PointerProbeBudget, ReferenceKind};
 use iced_x86::{
-    Code, ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind,
+    Code, ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind, FlowControl,
     FormatMnemonicOptions, Formatter, FormatterOutput, FormatterTextKind, Instruction,
     IntelFormatter, MemorySizeOptions, Mnemonic, OpCodeOperandKind, OpKind, Register,
 };
 
 use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, TextBuffer, WordBranch, X86CsBranchSlot, X86FarBranch, fallback,
-    fallback_span, fallback_with_reason, instruction,
+    MAX_INSTRUCTION_BYTES, ReturnAddress, TextBuffer, WordBranch, X86CsBranchSlot, X86FarBranch,
+    fallback, fallback_span, fallback_with_reason, instruction,
 };
 use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
 use crate::{Error, FileOffset};
@@ -289,6 +289,13 @@ pub(super) fn decode(
         status,
         direct_branch,
     );
+    result.ends_preview_block =
+        decoded.flow_control() != FlowControl::Next || decoded.mnemonic() == Mnemonic::Hlt;
+    if status == DecodeStatus::Decoded
+        && matches!(decoded.mnemonic(), Mnemonic::Ret | Mnemonic::Retf)
+    {
+        result.return_address = Some(ReturnAddress::Stack);
+    }
     let constants = recovered.map_or_else(
         || decoder.get_constant_offsets(&decoded),
         |(_, offsets)| offsets,
