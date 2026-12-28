@@ -164,7 +164,7 @@ fn a_call_of_another_file_shows_its_name_without_a_key() {
             named,
             [
                 "call print\\x01f",
-                "call 000000055 --↓1",
+                "call other --↓1",
                 "jmp print\\x01f+8",
                 "call 000000054 --X"
             ]

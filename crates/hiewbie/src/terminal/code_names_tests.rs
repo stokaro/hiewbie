@@ -841,7 +841,7 @@ fn symbols_of_a_macho_object_name_what_its_operands_hold() {
     let image = macho_objects::macho_object(0x0100_000c, [&code, &[]], [&[], &[]], &symbols);
     let mut app = decode(&image, 32 + 72 + 160 + 24);
     let shown = screen(&mut app, 130, 25);
-    for text in ["_after:", "bl _g --↓1", "_g:", "b _after --↑2"] {
+    for text in ["after:", "bl g --↓1", "g:", "b after --↑2"] {
         assert!(shown.contains(text), "{text}: {shown}");
     }
 }
