@@ -88,6 +88,7 @@ fn row(editor: &mut Editor<MemorySource>) -> String {
     let rows = editor.code_rows(1).unwrap();
     let names = read_names(editor, false, &rows);
     let settings = RowSettings {
+        demangle_rust: false,
         symbolic: false,
         ordinals: &(),
     };

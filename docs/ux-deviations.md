@@ -1957,9 +1957,11 @@ More interpretations are [deferred](https://github.com/stokaro/hiewbie/issues/17
 **Approved by the owner on 2026-12-28** for [#1714](https://github.com/stokaro/hiewbie/issues/1714).
 Keep the [Decode jump labels](reference/hiew-8.63.md#x86-decode-viewport)
 and add a preview for a checked direct destination. Show its addresses,
-mode and up to three instructions from at most 48 bytes. Explain unavailable
-targets. Indirect branches do not trigger speculative reads. The short
-preview can end before a routine does. Only explicit navigation adds a
+mode and the first instructions from at most 48 bytes. The owner expanded the
+original three-instruction limit on December 28. Include the first control-flow
+terminator, or stop earlier at a known label, a mapping boundary, or the
+available height. Explain unavailable targets. Indirect branches do not
+trigger speculative reads. Only explicit navigation adds a
 return position. See the [acceptance checks](evidence/wide-inspector-1146.md#delivery).
 
 **In Help**, Code: The Inspector previews a direct branch. Use the usual number to follow it and Backspace to return. *Why:* See the destination while keeping the caller and return history in place.
@@ -3099,7 +3101,8 @@ several screens before deciding whether to save.
 [HIEW 8.63 Decode viewport](reference/hiew-8.63.md#x86-decode-viewport)
 on Windows x64 puts the address, bytes and operation on one line. The
 hiewbie wide view gives a long address label its own line above the
-instruction. Both lines show the same address. This keeps the opcode
+instruction. Both lines show the same address, and the label begins in the
+opcode byte column. This keeps the opcode
 visible and uses more room for the name. The extra line takes one screen
 row. The label selects the same instruction; linear movement and branch
 keys still count instructions. Edit and the classic layout use compact
@@ -3108,6 +3111,15 @@ exercise a long Mach-O symbol, the instruction at the same address, and
 paging around labelled rows.
 
 **In Help**, Code: Wide Decode shows a long label on the line above its instruction at the same address. *Why:* Read long symbols with the instruction bytes still visible.
+
+## DEC-43
+
+**Approved by the owner on 2026-12-28.** Wide native Decode and browser
+Decode show readable Rust v0 and hashed legacy names from the binary in
+symbol labels and operands. For example, a compiler name can display as
+`hiew_test::decode_instruction_target`. Row details and symbol lists show
+the original text for copying and search. User and extension annotations,
+the native classic layout, and F3 edit use their original names.
 
 ## EXT-01
 

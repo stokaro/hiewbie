@@ -6747,6 +6747,7 @@ impl<S: ByteSource> Session<S> {
         let names = read_names(&mut self.editor, true, &rows);
         let settings = RowSettings {
             symbolic: true,
+            demangle_rust: true,
             ordinals: &(),
         };
         let view = CodeRows::new(&self.editor, settings, names);
@@ -6844,6 +6845,10 @@ impl<S: ByteSource> Session<S> {
 mod reference_fixture;
 
 #[cfg(test)]
+#[path = "../../../tests/fixtures/macho_names.rs"]
+mod macho_names_fixture;
+
+#[cfg(test)]
 #[allow(
     dead_code,
     reason = "The shared PE fixture exposes scenarios for several crates"
@@ -6927,6 +6932,44 @@ mod tests {
             row.split_whitespace().collect::<Vec<_>>().join(" ")
         };
         frame.lines.iter().map(text).collect()
+    }
+
+    #[test]
+    fn browser_decode_renders_rust_names_and_keeps_raw_row_details() {
+        use macho_names_fixture::{LONG, RUST_NAME, RUST_SYMBOL, START, program_with_long_name};
+
+        let mut session = Session::new(MemorySource::new(program_with_long_name(RUST_SYMBOL)));
+        session.request(Request::Resize {
+            columns: 220,
+            rows: 25,
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(
+            &mut session,
+            &format!(r#"{{"action":"goto","input":"{START:X}"}}"#),
+        );
+        let rows = decode_rows(&session.frame());
+        assert!(
+            rows.iter()
+                .any(|row| row.contains(&format!("call {RUST_NAME} --"))),
+            "{rows:#?}"
+        );
+        request(
+            &mut session,
+            &format!(r#"{{"action":"goto","input":"{LONG:X}"}}"#),
+        );
+        let frame = session.frame();
+        assert!(
+            decode_rows(&frame)
+                .iter()
+                .any(|row| row.starts_with(&format!("{RUST_NAME}:")))
+        );
+        assert!(
+            frame
+                .code_row
+                .iter()
+                .any(|(label, name)| *label == "Name" && name == RUST_SYMBOL)
+        );
     }
 
     /// The section of the code has 90h bytes in memory and 200h in the file.

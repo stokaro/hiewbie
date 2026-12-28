@@ -606,7 +606,9 @@ fn symbols_of_a_macho_file_name_rows_branches_and_data() {
 
 #[test]
 fn wide_decode_puts_a_long_label_above_the_instruction_at_the_same_address() {
-    let mut app = decode(&macho_names::program(), macho_names::LONG as u64);
+    let image = macho_names::program();
+    let opcode = format!("{:02X}", image[macho_names::LONG]);
+    let mut app = decode(&image, macho_names::LONG as u64);
     for (width, height) in [(220, 14), (80, 5), (335, 35)] {
         let frame = screen(&mut app, width, height);
         let mut lines = frame.lines().skip(1);
@@ -614,8 +616,18 @@ fn wide_decode_puts_a_long_label_above_the_instruction_at_the_same_address() {
         let instruction = lines.next().unwrap();
         assert!(label.contains("_aVeryLongFunctionName"), "{label}");
         assert!(label.contains("00000520"), "{label}");
-        let address = |line: &str| line.chars().skip(1).take(19).collect::<String>();
-        assert_eq!(address(label), address(instruction));
+        let (label_address, label_tail) = label.split_once(':').unwrap();
+        let (instruction_address, instruction_tail) = instruction.split_once(':').unwrap();
+        assert_eq!(label_address, instruction_address);
+        assert!(
+            instruction_tail.trim_start().starts_with(&opcode),
+            "{instruction}"
+        );
+        assert_eq!(
+            label_tail.find('_'),
+            instruction_tail.find(&opcode),
+            "{label}\n{instruction}"
+        );
         assert!(
             !instruction.contains("_aVeryLongFunctionName"),
             "{instruction}"
@@ -638,6 +650,32 @@ fn wide_decode_puts_a_long_label_above_the_instruction_at_the_same_address() {
             .ends
             .is_some_and(|(first, last)| (first..=last).contains(&app.editor.cursor()))
     );
+}
+
+#[test]
+fn wide_decode_shows_readable_rust_names_and_preserves_binary_symbols() {
+    let image = macho_names::program_with_long_name(macho_names::RUST_SYMBOL);
+    let mut app = decode(&image, macho_names::START as u64);
+    let frame = screen(&mut app, 220, 25);
+    assert!(
+        frame.contains(&format!("call         {} --", macho_names::RUST_NAME)),
+        "{frame}"
+    );
+    assert!(!frame.contains(macho_names::RUST_SYMBOL));
+    app.dispatch(Command::Goto(FileOffset::new(macho_names::LONG as u64)));
+    let frame = screen(&mut app, 220, 16);
+    assert!(
+        frame.contains(&format!("{}:", macho_names::RUST_NAME)),
+        "{frame}"
+    );
+    app.editor.prepare_cursor_name();
+    assert_eq!(
+        app.editor.cursor_name().unwrap().text,
+        macho_names::RUST_SYMBOL
+    );
+    app.profile_layout.wide = false;
+    let frame = screen(&mut app, 220, 16);
+    assert!(frame.contains(macho_names::RUST_SYMBOL), "{frame}");
 }
 
 /// In a 32-bit object the operands hold addresses. In a 64-bit one the linker

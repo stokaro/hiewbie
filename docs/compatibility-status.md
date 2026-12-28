@@ -602,7 +602,8 @@ The frontend uses the measured document width and preserves the classic layout.
 The [native Files tests](../crates/hiewbie/src/terminal/file_picker/tests.rs)
 cover [file type marks](ux-deviations.md#file-02) and the original path
 behind a trimmed row. The [Decode name tests](../crates/hiewbie/src/terminal/code_names_tests.rs)
-cover [long labels](ux-deviations.md#dec-42) above their instruction.
+cover [long labels](ux-deviations.md#dec-42) above their instruction and
+[Rust symbol demangling](ux-deviations.md#dec-43).
 
 #### Help width and the encoding catalog
 

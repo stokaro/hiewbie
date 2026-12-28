@@ -137,6 +137,7 @@ impl<S: ByteSource> Ui<S> {
         let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
+            demangle_rust: false,
             ordinals: &self.ne_ordinals,
         };
         let view = CodeRows::new(&self.editor, settings, names);
@@ -451,16 +452,15 @@ impl<S: ByteSource> Ui<S> {
         let names = read_names(&mut self.editor, self.symbolic_operands, &rows);
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
+            demangle_rust: self.profile_layout.wide,
             ordinals: &self.ne_ordinals,
         };
         let screen = usize::from(body.width);
         let height = usize::from(body.height);
         let view = CodeRows::new(&self.editor, settings, names);
         let columns = view.columns(screen, self.code_opcode_bytes);
-        let layout_labels = self.profile_layout.wide
-            && !view.editing
-            && height > 1
-            && screen > columns.mnemonic + 1;
+        let layout_labels =
+            self.profile_layout.wide && !view.editing && height > 1 && screen > columns.opcode + 1;
         if layout_labels {
             let selected = rows.iter().position(|row| row.contains(cursor));
             let window = label_window(
@@ -496,6 +496,7 @@ impl<S: ByteSource> Ui<S> {
         let length = self.editor.document().len();
         let settings = RowSettings {
             symbolic: self.symbolic_operands,
+            demangle_rust: self.profile_layout.wide,
             ordinals: &self.ne_ordinals,
         };
         let view = CodeRows::new(&self.editor, settings, names);
@@ -504,7 +505,7 @@ impl<S: ByteSource> Ui<S> {
         let height = usize::from(body.height);
         let columns = view.columns(screen, self.code_opcode_bytes);
         let show_label_rows =
-            self.profile_layout.wide && !editing && height > 1 && screen > columns.mnemonic + 1;
+            self.profile_layout.wide && !editing && height > 1 && screen > columns.opcode + 1;
         let block = self
             .editor
             .block_selection()
@@ -527,24 +528,22 @@ impl<S: ByteSource> Ui<S> {
                 None
             };
             let start = if let Some(label) = label {
-                let marker = if view.mapped(row) { '.' } else { ' ' };
-                let address = display_address(view.address(row), marker, columns.wide_row);
-                let (shown, suffix) = row_label(&label, screen - columns.mnemonic);
-                let address_column = format!(" {address}:");
-                let indent = " ".repeat(
-                    columns
-                        .mnemonic
-                        .saturating_sub(Line::raw(address_column.as_str()).width()),
-                );
-                let label_line = Line::from(vec![
-                    Span::raw(address_column),
-                    Span::raw(indent),
-                    Span::styled(format!("{shown}{suffix}"), dos_style(self.code_colors.name)),
-                ]);
+                let start = view.start_at_address(row, &columns, cursor);
+                let prefix_width = start.parts.iter().map(TextPart::width).sum::<usize>();
+                let mut spans = colored(start.parts.clone(), self.code_colors);
+                let (shown, suffix) = row_label(&label, screen - columns.opcode);
+                spans.push(Span::raw(
+                    " ".repeat(columns.opcode.saturating_sub(prefix_width)),
+                ));
+                spans.push(Span::styled(
+                    format!("{shown}{suffix}"),
+                    dos_style(self.code_colors.name),
+                ));
+                let label_line = Line::from(spans);
                 self.mouse_map
                     .add(lines.len(), 1..label_line.width(), row.offset, None);
                 lines.push(label_line);
-                view.start_at_address(row, &columns, cursor)
+                start
             } else {
                 view.start(row, &columns, cursor)
             };

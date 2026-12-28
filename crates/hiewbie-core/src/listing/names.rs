@@ -1,5 +1,7 @@
 //! Where Decode shows names in place of addresses, after HIEW 8.63.
 
+use std::fmt::{self, Write as _};
+
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -7,10 +9,60 @@ use super::printable;
 use super::text::{TextKind, TextPart};
 use crate::formats::VirtualAddress;
 use crate::instructions::{AddressOperand, DecodeMode};
+use crate::symbols::MAX_SYMBOL_NAME_BYTES;
 use crate::{CodeName, CodeNameSource, CodeNames, CodeRow};
 
 /// The cells of a name in an operand. A longer one ends with `→`.
 const OPERAND_CELLS: usize = 24;
+
+struct SymbolText(String);
+
+impl fmt::Write for SymbolText {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        if text.len() > MAX_SYMBOL_NAME_BYTES.saturating_sub(self.0.len()) {
+            return Err(fmt::Error);
+        }
+        self.0.push_str(text);
+        Ok(())
+    }
+}
+
+fn rust_name(name: &str) -> Option<String> {
+    if name.len() > MAX_SYMBOL_NAME_BYTES {
+        return None;
+    }
+    // Mach-O adds one leading underscore. Legacy Rust shares the _ZN
+    // prefix with Itanium C++; require the compiler's trailing Rust hash.
+    let prefix = if name.starts_with("__") {
+        &name[1..]
+    } else {
+        name
+    };
+    if !prefix.starts_with("_R") {
+        let legacy = prefix.strip_prefix("_ZN")?.split('.').next()?;
+        let (_, hash) = legacy.strip_suffix('E')?.rsplit_once("17h")?;
+        if hash.len() != 16 || !hash.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return None;
+        }
+    }
+    let name = rustc_demangle::try_demangle(name).ok()?;
+    let mut output = SymbolText(String::new());
+    write!(output, "{name:#}").ok()?;
+    (!output.0.contains("{recursion limit reached}")).then_some(output.0)
+}
+
+pub(super) fn symbol_text(text: &str, demangle_rust: bool) -> String {
+    if demangle_rust && let Some(name) = rust_name(text) {
+        return printable(&name);
+    }
+    printable(text)
+}
+
+pub(super) fn code_name_text(name: &CodeName, demangle_rust: bool) -> String {
+    let from_binary =
+        name.source.is_symbol() || matches!(name.source, CodeNameSource::Export { .. });
+    symbol_text(&name.text, demangle_rust && from_binary)
+}
 
 /// The longest start of `text` that fits in `cells` cells.
 fn leading(text: &str, cells: usize) -> &str {
@@ -68,6 +120,7 @@ pub(super) struct NameView {
     pub based: bool,
     /// Do not cut a name that is longer than its column.
     pub whole: bool,
+    pub demangle_rust: bool,
 }
 
 /// The names in the operands of one row, ready for display.
@@ -90,7 +143,7 @@ impl RowNames {
         } else {
             OPERAND_CELLS
         };
-        let cut = |name: &CodeName| cut_name(&printable(&name.text), cells);
+        let cut = |name: &CodeName| cut_name(&code_name_text(name, view.demangle_rust), cells);
         // HIEW 8.63 names data operands only for the user. Since 8.66 exported
         // data has a name here too. The address of a function keeps its number.
         let data = |address: VirtualAddress| {
@@ -104,7 +157,11 @@ impl RowNames {
             if view.symbolic
                 && let Some(name) = &row.external_branch
             {
-                return Some(name.to_string());
+                return Some(if view.demangle_rust {
+                    symbol_text(name, true)
+                } else {
+                    name.to_string()
+                });
             }
             let name = names.at_address(target.address)?;
             let symbol = name.source.is_symbol();
@@ -118,7 +175,7 @@ impl RowNames {
                 symbol
             };
             if export && !view.editing && near {
-                return Some(printable(&name.text));
+                return Some(code_name_text(name, view.demangle_rust));
             }
             // The default view keeps the number of a short or ARM branch.
             (!export || short_names).then(|| cut(name))
@@ -160,5 +217,31 @@ impl RowNames {
             memory,
             immediate,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rust_names_preserve_cpp_invalid_and_user_labels() {
+        let rust = "__ZN4demo4name17h0123456789abcdefE.llvm.0123";
+        assert_eq!(symbol_text(rust, true), "demo::name");
+        assert_eq!(symbol_text(rust, false), rust);
+        for symbol in ["_ZN4demo4nameE", "__R-invalid", "main"] {
+            assert_eq!(symbol_text(symbol, true), symbol);
+        }
+        let name = CodeName {
+            text: rust.to_owned(),
+            source: CodeNameSource::User,
+        };
+        assert_eq!(code_name_text(&name, true), rust);
+        let long = format!(
+            "__RNvC{}{}",
+            MAX_SYMBOL_NAME_BYTES + 1,
+            "x".repeat(MAX_SYMBOL_NAME_BYTES + 1)
+        );
+        assert!(rust_name(&long).is_none());
     }
 }

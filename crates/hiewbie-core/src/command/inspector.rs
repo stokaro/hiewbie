@@ -262,14 +262,38 @@ impl<S: ByteSource> Editor<S> {
         } else {
             bytes.len()
         };
-        let mut end = window.end.map_or(self.document.len(), FileOffset::get);
+        let length = self.document.len();
+        let mut end = window.end.map_or(length, FileOffset::get).min(length);
+        if let Some((_, map)) = self.address_map()
+            && let Some(room) = map.room(address.get())
+        {
+            end = end.min(offset.get().saturating_add(room));
+        }
         if let Some(image) = self.executable()
             && let Some(region) = image.regions.iter().find(|r| r.file.contains(offset))
             && let Ok(limit) = region.file.end()
         {
             end = end.min(limit.get());
         }
-        let limit = end.saturating_sub(offset.get()).min(budget as u64) as usize;
+        // Use the names already read for the listing. Looking for the next
+        // cached start takes at most one lookup per byte in this window.
+        let max_end = offset.get().saturating_add(budget as u64);
+        for at in offset.get().saturating_add(1)..end.min(max_end) {
+            let at = FileOffset::new(at);
+            if self
+                .analysis
+                .code_symbol(at)
+                .is_some_and(|symbol| !symbol.import)
+                || self
+                    .analysis
+                    .code_export(at)
+                    .is_some_and(|export| !export.data)
+            {
+                end = at.get();
+                break;
+            }
+        }
+        let limit = end.min(max_end).saturating_sub(offset.get()) as usize;
         let Ok(count) = self.document.read_at(offset, &mut bytes[..limit]) else {
             panel.push("Destination bytes unavailable");
             return;
@@ -277,7 +301,7 @@ impl<S: ByteSource> Editor<S> {
         let profile = self.analysis.instruction_profile(mode);
         let endian = self.decode_context().endian;
         let mut pos = 0;
-        for _ in 0..3 {
+        while pos < count {
             let Some(va) = address.get().checked_add(pos as u64) else {
                 break;
             };
@@ -288,20 +312,45 @@ impl<S: ByteSource> Editor<S> {
             };
             if insn.status != DecodeStatus::Decoded || insn.length == 0 || insn.length > count - pos
             {
-                panel.push(if insn.status == DecodeStatus::Truncated {
+                panel.push(if insn.status == DecodeStatus::Truncated && max_end < end {
+                    "Preview byte limit reached"
+                } else if insn.status == DecodeStatus::Truncated {
                     "Truncated instruction"
                 } else {
                     "Undecoded bytes"
                 });
-                break;
+                return;
             }
-            panel.push(format!(
+            let ends_block = insn.ends_preview_block
+                || insn.direct_branch.is_some()
+                || insn.x86_far_branch.is_some()
+                || insn.indirect_branch
+                || insn.branch_unavailable.is_some();
+            let bytes_line = format!(
                 "{:08X}  {}",
                 offset.get() + pos as u64,
                 hex(&bytes[pos..pos + insn.length])
-            ));
-            panel.push(format!("          {}", insn.text));
+            );
+            let fits_inline = bytes_line.len() + 2 + insn.text.chars().count() <= WIDTH - 2;
+            let rows_needed = if fits_inline { 1 } else { 2 };
+            let more = !ends_block && (pos + insn.length < count || max_end < end);
+            if panel.rows - panel.lines.len() < rows_needed + usize::from(more) {
+                panel.push("Preview continues...");
+                return;
+            }
+            if fits_inline {
+                panel.push(format!("{bytes_line}  {}", insn.text));
+            } else {
+                panel.push(bytes_line);
+                panel.push(format!("          {}", insn.text));
+            }
             pos += insn.length;
+            if ends_block {
+                return;
+            }
+        }
+        if max_end < end {
+            panel.push("Preview byte limit reached");
         }
     }
 }
@@ -313,6 +362,82 @@ mod tests {
 
     fn hex_space() -> InspectorSpace {
         InspectorSpace::hex(220, 23, 8, 32).unwrap()
+    }
+
+    fn preview(code: Vec<u8>, mode: DecodeMode, height: usize) -> Inspector {
+        let mut editor = Editor::new(Document::new(MemorySource::new(code)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::SetDecodeMode(Some(mode))).unwrap();
+        let rows = editor.code_viewport(editor.cursor(), 4).unwrap();
+        editor.inspect_code(
+            InspectorSpace::code(180, height, 104).unwrap(),
+            rows.first(),
+            false,
+        )
+    }
+
+    #[test]
+    fn inspector_shows_more_of_a_call_target_but_stops_at_control_flow() {
+        for terminator in [
+            &[0xc3][..],
+            &[0xff, 0xe0],
+            &[0x74, 2],
+            &[0xe8, 0, 0, 0, 0],
+            &[0xcc],
+            &[0xf4],
+        ] {
+            let mut code = vec![0xe8, 3, 0, 0, 0, 0xcc, 0xcc, 0xcc];
+            code.extend([0x50, 0x51, 0x52, 0x53, 0x54]);
+            code.extend(terminator);
+            code.extend([0xb8, 0xad, 0xde, 0, 0]);
+            let sentinel_offset = 13 + terminator.len();
+            let text = preview(code, DecodeMode::X86_32, 23).lines.join("\n");
+            assert!(text.contains("0000000C  54"), "{text}");
+            assert!(
+                text.contains(&format!("0000000D  {}", hex(terminator))),
+                "{text}"
+            );
+            assert!(
+                !text.contains(&format!("{sentinel_offset:08X}  B8")),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn inspector_stops_at_arm64_return_after_more_than_three_instructions() {
+        let code = [
+            0x1400_0002_u32, // b +8
+            0xd420_0000,     // skipped brk
+            0xd503_201f,
+            0xd503_201f,
+            0xd503_201f,
+            0xd503_201f,
+            0xd65f_03c0, // ret
+            0xd420_0000, // outside the block
+        ]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+        let text = preview(code, DecodeMode::Aarch64, 23).lines.join("\n");
+        assert!(text.contains("00000014  1F 20 03 D5"), "{text}");
+        assert!(text.contains("00000018  C0 03 5F D6"), "{text}");
+        assert!(!text.contains("0000001C  00 00 20 D4"), "{text}");
+    }
+
+    #[test]
+    fn inspector_reports_screen_and_byte_limits_inside_long_blocks() {
+        let mut code = vec![0xeb, 0];
+        code.extend([0x90; 70]);
+        code.push(0xc3);
+        let small = preview(code.clone(), DecodeMode::X86_32, 12).lines;
+        assert_eq!(small.len(), 12);
+        assert!(small[8].contains("90"));
+        assert!(small[11].contains("Preview continues"));
+        let large = preview(code, DecodeMode::X86_32, 80).lines;
+        assert!(large[51].contains("00000031  90"));
+        assert!(large[52].contains("Preview byte limit reached"));
+        assert_eq!(large.len(), 53);
     }
 
     #[test]

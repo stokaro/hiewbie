@@ -2238,7 +2238,7 @@ or Decode or make the window larger to see the panel again.
 | View | Reading | Minimum width in document cells |
 | --- | --- | --- |
 | Hex | File offset, up to 8 bytes, first byte in bits, unsigned and signed integers | Normal row plus 42. A 16-byte row with 8 address cells needs 120. A 32-byte row needs 184, or 193 with 17 address cells. |
-| Decode | Direct destination, mode, addresses and up to 3 instructions | 146, or the longest visible line plus 42 if it needs more room |
+| Decode | Direct destination, mode, addresses and the start of the target block | 146, or the longest visible line plus 42 if it needs more room |
 
 Both require 12 document rows (14 terminal rows). The two-cell gap and
 40-cell panel follow the editor. The native divider runs to the bottom
@@ -2253,8 +2253,10 @@ big-endian. Only complete values appear. Over the PE AddressOfEntryPoint
 field, check its RVA and virtual address against the file offset and
 section. An unbacked address has no file preview.
 
-In Decode, read the first complete instructions at a direct target in
-a window of at most 48 bytes. An indirect slot or unavailable destination
+In Decode, read the first complete instructions at a direct jump or call.
+The preview includes the first control-flow terminator and stops there, or
+earlier at a known label, a mapping boundary, the panel height, or 48 bytes.
+An indirect slot or unavailable destination
 gets an explanation. The panel never runs an extension decoder. Use the
 existing number to follow a branch and Backspace to return. Toggling,
 resizing and reading the preview leave the return stack alone.

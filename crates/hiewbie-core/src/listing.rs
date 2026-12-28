@@ -18,7 +18,7 @@ use crate::formats::Executable;
 use crate::instructions::spelling::PROCEDURE_SEPARATOR;
 use crate::instructions::{AddressOperand, BundleRow, DecodeMode};
 use crate::{ByteSource, CodeNames, CodeRow, DecodeContext, DisplayBase, Editor, printable_text};
-use names::{NameView, RowNames};
+use names::{NameView, RowNames, code_name_text};
 use text::{OperandLabel, OperandLayout, ends_procedure, instruction_parts};
 
 fn printable(text: &str) -> String {
@@ -73,6 +73,8 @@ impl OrdinalNames for () {
 pub struct RowSettings<'a> {
     /// Alt+F11 has not hidden the names.
     pub symbolic: bool,
+    /// Render Rust names read from a binary without their compiler encoding.
+    pub demangle_rust: bool,
     pub ordinals: &'a dyn OrdinalNames,
 }
 
@@ -173,6 +175,10 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
 
     /// The name at the address of the row.
     pub fn name(&self, row: &CodeRow) -> Option<String> {
+        self.row_name(row, self.settings.demangle_rust && !self.editing)
+    }
+
+    fn row_name(&self, row: &CodeRow, demangle_rust: bool) -> Option<String> {
         // HIEW 8.63 names LE and LX entries only beside local addresses,
         // and NE entries in every view. Its NE row also shows the byte
         // after the name, which the owner chose to omit (NE-02).
@@ -187,9 +193,8 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             });
         self.names
             .at_row(row)
-            .map(|name| name.text.as_str())
-            .or(entry_name)
-            .map(printable)
+            .map(|name| code_name_text(name, demangle_rust))
+            .or_else(|| entry_name.map(printable))
     }
 
     fn operand_label(&self, row: &CodeRow) -> Option<OperandLabel<'a>> {
@@ -281,6 +286,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
                 file_offsets: self.file_offsets,
                 based: self.base.delta() != 0,
                 whole,
+                demangle_rust: self.settings.demangle_rust && !self.editing && !whole,
             },
         );
         let layout = OperandLayout {

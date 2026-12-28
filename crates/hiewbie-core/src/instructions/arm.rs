@@ -732,6 +732,16 @@ fn decode_arm_inner(
     }
     row.address_operand = operand;
     row.indirect_branch = indirect;
+    row.ends_preview_block = branch.is_some()
+        || matches!(
+            decoded.opcode,
+            armv7::Opcode::BKPT
+                | armv7::Opcode::UDF
+                | armv7::Opcode::SVC
+                | armv7::Opcode::HVC
+                | armv7::Opcode::SMC
+                | armv7::Opcode::IT
+        );
     row.branch_unavailable = alu_pc_write.and_then(Result::err);
     row
 }
@@ -1448,6 +1458,19 @@ fn decode_aarch64_inner(
             | a64::Opcode::ERETAB
             | a64::Opcode::DRPS
     );
+    row.ends_preview_block = direct
+        || matches!(
+            decoded.opcode,
+            a64::Opcode::UDF
+                | a64::Opcode::BRK
+                | a64::Opcode::HLT
+                | a64::Opcode::SVC
+                | a64::Opcode::HVC
+                | a64::Opcode::SMC
+                | a64::Opcode::DCPS1
+                | a64::Opcode::DCPS2
+                | a64::Opcode::DCPS3
+        );
     row
 }
 
@@ -1512,7 +1535,9 @@ fn a64_compare_branch(
         address,
         mode: DecodeMode::Aarch64,
     });
-    Some(instruction(bytes, pc, text, DecodeStatus::Decoded, branch))
+    let mut row = instruction(bytes, pc, text, DecodeStatus::Decoded, branch);
+    row.ends_preview_block = true;
+    Some(row)
 }
 
 fn a64_simd_structure_encoding_problem(word: u32) -> Option<&'static str> {

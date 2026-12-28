@@ -1,6 +1,6 @@
 use crate::references::{InstructionReference, PointerProbeBudget, ReferenceKind};
 use iced_x86::{
-    Code, ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind,
+    Code, ConstantOffsets, Decoder, DecoderError, DecoderOptions, EncodingKind, FlowControl,
     FormatMnemonicOptions, Formatter, FormatterOutput, FormatterTextKind, Instruction,
     IntelFormatter, MemorySizeOptions, Mnemonic, OpCodeOperandKind, OpKind, Register,
 };
@@ -289,6 +289,8 @@ pub(super) fn decode(
         status,
         direct_branch,
     );
+    result.ends_preview_block =
+        decoded.flow_control() != FlowControl::Next || decoded.mnemonic() == Mnemonic::Hlt;
     let constants = recovered.map_or_else(
         || decoder.get_constant_offsets(&decoded),
         |(_, offsets)| offsets,

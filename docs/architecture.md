@@ -1162,8 +1162,10 @@ synchronous part of a document frame. Both frontends fit the normal row
 first and skip inspection when hidden. The editor reads at most eight
 logical bytes for Hex, uses only current parsed PE fields, and resolves
 the selected Decode row with the branch mapping used by Follow. A local
-48-byte window bounds decoding to three instructions without replacing
-the viewport, changing navigation, starting a scan or invoking a plug-in.
+48-byte window bounds decoding. The preview stops at the first control-flow
+terminator, a known symbol or mapping boundary, or the available panel height.
+It preserves the viewport and return history and uses no background scan or
+plug-in decoder.
 There is no queued preview or separate cache to invalidate. Each frame
 contains its own result, discarded along with that frame. Browser sessions
 own their worker frames and use measured dimensions when displaying them.
