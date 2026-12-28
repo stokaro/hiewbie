@@ -686,6 +686,18 @@ fn wide_decode_shows_readable_rust_names_and_preserves_binary_symbols() {
 }
 
 #[test]
+fn wide_decode_draws_all_bytes_of_a_header_name_in_one_row() {
+    let mut app = decode(&macho_names::program(), 0x73);
+    app.code_opcode_bytes = Some(0);
+    let frame = screen(&mut app, 220, 25);
+    let name = frame.lines().find(|line| line.contains("Section[1].Name"));
+    let name = name.unwrap_or_else(|| panic!("{frame}"));
+    assert!(name.contains("00000068:"), "{name}");
+    assert!(name.contains("5F5F7465787400000000000000000000"), "{name}");
+    assert_eq!(app.editor.cursor().get(), 0x73);
+}
+
+#[test]
 fn wide_decode_keeps_rust_labels_above_editable_bytes() {
     let image = macho_names::program_with_long_name(macho_names::RUST_SYMBOL);
     let mut app = decode(&image, macho_names::LONG as u64);

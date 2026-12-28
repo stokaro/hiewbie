@@ -6762,6 +6762,7 @@ impl<S: ByteSource> Session<S> {
         let mut lines: Vec<Vec<Cell>> = rows
             .iter()
             .map(|row| {
+                let columns = view.row_columns(row, columns);
                 let start = row.offset.get();
                 let style = if row.contains(current) && !view.editing {
                     Style::Selected
@@ -6964,8 +6965,7 @@ mod tests {
         assert_eq!(frame.cursor, format!("{LONG:016X}"));
         let rows = decode_rows(&frame);
         assert!(
-            rows.iter()
-                .any(|row| row.contains(&format!("{RUST_NAME}:"))),
+            rows.iter().any(|row| row.contains("hiew_…ction_target:")),
             "{rows:#?}"
         );
         assert!(
@@ -6996,6 +6996,16 @@ mod tests {
         let inspector = frame.inspector.unwrap();
         assert!(inspector.lines[0].contains("Mach-O header"));
         assert!(inspector.lines.iter().any(|line| line.contains("FEEDFACF")));
+        session
+            .editor
+            .dispatch(Command::Goto(FileOffset::new(0x73)))
+            .unwrap();
+        let frame = session.frame();
+        let rows = decode_rows(&frame);
+        assert!(rows[0].contains("00000068:"), "{rows:#?}");
+        assert!(rows[0].contains("5F5F7465787400000000000000000000"));
+        assert!(rows[0].contains("Section[1].Name"));
+        assert_eq!(session.editor.cursor().get(), 0x73);
     }
 
     /// The section of the code has 90h bytes in memory and 200h in the file.

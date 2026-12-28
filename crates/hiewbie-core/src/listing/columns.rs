@@ -8,8 +8,9 @@ use unicode_width::UnicodeWidthStr;
 use super::names::{row_label, shorten_name};
 use super::text::{TextKind, TextPart};
 use super::{CodeRows, InstructionLayout, display_address, wide_display_address};
+use crate::analysis::MAX_HEADER_ROW_BYTES;
 use crate::formats::BinaryFormat;
-use crate::instructions::{BundleRow, DecodeMode, MAX_INSTRUCTION_BYTES};
+use crate::instructions::{BundleRow, DecodeMode, DecodeStatus, MAX_INSTRUCTION_BYTES};
 use crate::{ByteSource, CodeRow, FileOffset};
 
 /// Cells that stay for the text beside the bytes of an instruction longer
@@ -169,6 +170,19 @@ impl<S: ByteSource> CodeRows<'_, S> {
                 text_width: screen.saturating_sub(mnemonic),
             },
         }
+    }
+
+    /// Keep a full header field visible even with a narrow opcode setting.
+    #[must_use]
+    pub fn row_columns(&self, row: &CodeRow, mut columns: RowColumns) -> RowColumns {
+        if row.instruction.status == DecodeStatus::Data && self.editor.is_decode_header(row.offset)
+        {
+            let extra = MAX_HEADER_ROW_BYTES.saturating_sub(columns.opcode_bytes);
+            columns.opcode_bytes += extra;
+            columns.mnemonic += 2 * extra;
+            columns.layout.text_width = columns.layout.text_width.saturating_sub(2 * extra);
+        }
+        columns
     }
 
     /// The address of the row, or the name in its place. One blank cell follows

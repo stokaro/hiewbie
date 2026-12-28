@@ -781,12 +781,7 @@ impl Analysis {
         let mut rows = Vec::with_capacity(limit);
         let mut offset = start;
         while rows.len() < limit {
-            let header_room = self.decode_header(offset).and_then(|header| {
-                let stride = super::decode_headers::HEADER_ROW_BYTES;
-                let inside = offset.get() - header.region.range.offset.get();
-                let end = header.region.range.end().ok()?;
-                Some((stride - inside % stride).min(end.get() - offset.get()))
-            });
+            let header_room = self.header_room(offset);
             let raw_overflow = raw_end.is_some_and(|end| offset.get() >= end);
             let (address, mapped) = if raw_overflow {
                 (VirtualAddress::new(offset.get()), false)
@@ -972,14 +967,11 @@ impl Analysis {
                 Err(reason) => {
                     let mut bytes = [0; MAX_ROW_BYTES];
                     let room = data_room.into_iter().chain(records_room).min();
-                    let wanted = header_room.map_or_else(
-                        || {
-                            room.map_or(alignment, |room| {
-                                alignment.min(usize::try_from(room).unwrap_or(usize::MAX))
-                            })
-                        },
-                        |room| room as usize,
-                    );
+                    let wanted = header_room.unwrap_or_else(|| {
+                        room.map_or(alignment, |room| {
+                            alignment.min(usize::try_from(room).unwrap_or(usize::MAX))
+                        })
+                    });
                     let wanted = wanted.clamp(1, bytes.len());
                     let count = document.read_at(offset, &mut bytes[..wanted])?;
                     if count == 0 {
@@ -987,7 +979,7 @@ impl Analysis {
                     }
                     let instruction = if header_room.is_some()
                         && let Some((image, headers)) = self.decode_headers()
-                        && let Some(description) = headers.row_description(image, offset, count)
+                        && let Some(description) = headers.row_description(image, offset)
                     {
                         crate::instructions::structured_data(&bytes[..count], address, &description)
                     } else {

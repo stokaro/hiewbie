@@ -519,6 +519,7 @@ impl<S: ByteSource> Ui<S> {
         let mut lines = Vec::with_capacity(rows.len());
         let mut caret = None;
         for (instruction_index, row) in rows.iter().enumerate() {
+            let columns = view.row_columns(row, columns);
             self.mouse_map.add_instruction(row.offset);
             let mut instruction = view.instruction(row, columns.layout);
             // Keep operand labels, immediate comments and navigation ahead of

@@ -10,9 +10,9 @@ use crate::formats::{
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, BranchTarget, CodePlace, CpuProfile, DecodeMode, DecodeStatus,
-    DecodedInstruction, InstructionProfile, ThumbItState, X86CsBranchSlot, X86FarBranch,
-    arm32_span_fits, decode_in_profile, decode_thumb_with_it, literal_load_width, mapped_data,
-    thumb_encoded_width, x86_flat_span_fits,
+    DecodedInstruction, InstructionProfile, MAX_INSTRUCTION_BYTES, MAX_ROW_BYTES, ThumbItState,
+    X86CsBranchSlot, X86FarBranch, arm32_span_fits, decode_in_profile, decode_thumb_with_it,
+    literal_load_width, mapped_data, thumb_encoded_width, x86_flat_span_fits,
 };
 use crate::references::ReferenceKind;
 use crate::symbols::{self, ArmMapping, ArmMappingKind, SymbolTable};
@@ -33,6 +33,7 @@ use object_links::{replace_text, retarget};
 
 pub(crate) use address_map::MapView;
 pub(crate) use contributed::ScanWindow;
+pub(crate) use decode_headers::MAX_HEADER_ROW_BYTES;
 
 /// Maximum instructions requested in one viewport/navigation operation.
 pub const MAX_CODE_ROWS: usize = 256;
@@ -1363,15 +1364,14 @@ impl Analysis {
     }
 
     pub(crate) fn header_row_start(&self, offset: FileOffset) -> Option<FileOffset> {
-        let (_, headers) = self.decode_headers()?;
-        let region = headers
-            .neighbors(offset)
-            .0
-            .filter(|region| region.range.contains(offset))?;
-        let inside = offset.get() - region.range.offset.get();
-        Some(FileOffset::new(
-            offset.get() - inside % decode_headers::HEADER_ROW_BYTES,
-        ))
+        let (image, headers) = self.decode_headers()?;
+        Some(headers.row(image, offset)?.offset)
+    }
+
+    fn header_room(&self, offset: FileOffset) -> Option<usize> {
+        let (image, headers) = self.decode_headers()?;
+        let end = headers.row(image, offset)?.end().ok()?;
+        Some((end.get() - offset.get()) as usize)
     }
 
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
@@ -2674,6 +2674,11 @@ impl Analysis {
             });
         }
         self.refresh_code(document);
+        let start = if end.is_none() {
+            self.header_row_start(start).unwrap_or(start)
+        } else {
+            start
+        };
         if start.get() >= document.len() || limit == 0 {
             return Ok(Vec::new());
         }
@@ -2739,16 +2744,16 @@ impl Analysis {
             };
             let mut ambiguous_source = false;
             let mut ambiguous_continuation = false;
-            let mut buffer = [0u8; 15];
-            let mut read_len = if data { 4 } else { mode.max_instruction_len() }.min(buffer.len());
-            if data && let Some(start) = self.header_row_start(offset) {
-                let used = offset.get() - start.get();
-                read_len = read_len.min((decode_headers::HEADER_ROW_BYTES - used) as usize);
-            }
+            let mut buffer = [0u8; MAX_ROW_BYTES];
+            let header_room = if data { self.header_room(offset) } else { None };
+            let default_len = if data { 4 } else { mode.max_instruction_len() };
+            let mut read_len = header_room
+                .unwrap_or(default_len.min(MAX_INSTRUCTION_BYTES))
+                .min(buffer.len());
             if let Some(end) = mapping.end {
                 read_len = read_len.min((end.get() - offset.get()).min(read_len as u64) as usize);
             }
-            if let Some(active) = self.active_map() {
+            if let Some(active) = self.active_map().filter(|_| header_room.is_none()) {
                 // A row stays inside one range of the map, or outside all.
                 let room = if unmapped.is_some() {
                     active
@@ -2761,7 +2766,7 @@ impl Analysis {
                 if let Some(room) = room {
                     read_len = read_len.min(room.min(read_len as u64) as usize).max(1);
                 }
-            } else if let Some(image) = &self.executable {
+            } else if let Some(image) = self.executable.as_ref().filter(|_| header_room.is_none()) {
                 ambiguous_source =
                     !mapped && map_address(image, offset) == Err(formats::AddressError::Ambiguous);
                 // Decode only a contiguous VA span. File-adjacent regions can
@@ -2851,9 +2856,9 @@ impl Analysis {
                 }
                 _ => decode_address.into(),
             };
-            let mut instruction = if data
+            let mut instruction = if header_room.is_some()
                 && let Some((image, headers)) = self.decode_headers()
-                && let Some(description) = headers.row_description(image, offset, count)
+                && let Some(description) = headers.row_description(image, offset)
             {
                 crate::instructions::structured_data(&buffer[..count], address, &description)
             } else if let Some(reason) = data_reason {

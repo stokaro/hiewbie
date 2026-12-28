@@ -2262,8 +2262,8 @@ existing number to follow a branch and Backspace to return. Toggling,
 resizing and reading the preview leave the return stack alone.
 
 Above 100 columns, Decode shows verified Mach-O, ELF, and PE header bytes
-alongside their field names. The Inspector shows the selected field and its
-value. Use F8 to open the full executable header. See
+with all bytes of each field on one row. The Inspector shows the selected
+field and its value. Use F8 to open the full executable header. See
 [DEC-44](ux-deviations.md#dec-44).
 
 ### Hex viewport movement

@@ -3102,6 +3102,10 @@ impl<S: ByteSource> Editor<S> {
         }
     }
 
+    pub(crate) fn is_decode_header(&self, offset: FileOffset) -> bool {
+        self.analysis.header_row_start(offset).is_some()
+    }
+
     /// Read bounded rows for text export without replacing the active viewport.
     pub fn block_code_rows(
         &mut self,

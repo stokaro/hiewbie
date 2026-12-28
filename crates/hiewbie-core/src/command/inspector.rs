@@ -508,6 +508,29 @@ mod tests {
     }
 
     #[test]
+    fn structured_decode_keeps_each_header_field_in_one_row() {
+        let image = macho_names::program();
+        let field = FileOffset::new(0x68);
+        let next = FileOffset::new(0x78);
+        let inside = FileOffset::new(0x73);
+        let expected = image[0x68..0x78].to_vec();
+        let mut editor = Editor::new(Document::new(MemorySource::new(image)), false);
+        editor.set_decode_headers(true);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(inside)).unwrap();
+        let rows = editor.code_viewport(inside, 2).unwrap();
+        assert_eq!(rows[0].offset, field);
+        assert_eq!(rows[0].instruction.bytes(), expected);
+        assert!(rows[0].instruction.text.ends_with("Section[1].Name"));
+        assert_eq!(rows[1].offset, next);
+        assert_eq!(editor.cursor(), inside);
+        editor.dispatch(Command::MoveCode(1)).unwrap();
+        assert_eq!(editor.cursor(), next);
+        editor.dispatch(Command::MoveCode(-1)).unwrap();
+        assert_eq!(editor.cursor(), field);
+    }
+
+    #[test]
     fn inspector_names_returns_and_marks_only_the_preview_bytes() {
         for (code, mode, source) in [
             (

@@ -5,7 +5,8 @@ use std::sync::OnceLock;
 use crate::FileOffset;
 use crate::formats::{DecodeHeaderRegion, Executable, FileRange, HeaderFieldView, StructureKind};
 
-pub(crate) const HEADER_ROW_BYTES: u64 = 4;
+/// The widest stored header fields are the 16-byte Mach-O names.
+pub(crate) const MAX_HEADER_ROW_BYTES: usize = 16;
 
 #[derive(Debug, Default)]
 pub(super) struct DecodeHeaders {
@@ -132,43 +133,56 @@ impl DecodeHeaders {
         })
     }
 
-    pub(super) fn row_description(
-        &self,
-        image: &Executable,
-        offset: FileOffset,
-        count: usize,
-    ) -> Option<String> {
+    pub(super) fn row_description(&self, image: &Executable, offset: FileOffset) -> Option<String> {
         let reading = self.reading(image, offset)?;
-        let details = self.details(image);
-        let mut names = String::new();
-        let mut previous = None;
-        for byte in 0..count {
-            let offset = FileOffset::new(offset.get().checked_add(byte as u64)?);
-            let field = at(&details.fields, offset);
-            if field == previous {
-                continue;
-            }
-            previous = field;
-            if let Some(field) = field.and_then(|index| image.header_field(index)) {
-                if !names.is_empty() {
-                    names.push_str(" / ");
-                }
-                if let Some(name) = field.name.strip_prefix("MachO.") {
-                    names.push_str(if name == "Magic" {
-                        "Mach-O magic"
-                    } else {
-                        name
-                    });
-                } else {
-                    names.push_str(field.name);
-                }
-            }
+        let name = reading
+            .field
+            .map(|field| match field.name.strip_prefix("MachO.") {
+                Some("Magic") => "Mach-O magic",
+                Some(name) => name,
+                None => field.name,
+            });
+        Some(match (reading.command, name) {
+            (Some(command), Some(name)) => format!("{command}: {name}"),
+            (Some(command), None) => command.to_owned(),
+            (None, Some(name)) => name.to_owned(),
+            (None, None) => reading.region.name.to_owned(),
+        })
+    }
+
+    pub(super) fn row(&self, image: &Executable, offset: FileOffset) -> Option<FileRange> {
+        let region = self.neighbors(offset).0?.range;
+        if !region.contains(offset) {
+            return None;
         }
-        Some(match (reading.command, names.is_empty()) {
-            (Some(command), false) => format!("{command}: {names}"),
-            (Some(command), true) => command.to_owned(),
-            (None, false) => names,
-            (None, true) => reading.region.name.to_owned(),
+        let details = self.details(image);
+        let next = details
+            .fields
+            .partition_point(|(span, _)| span.offset <= offset);
+        let previous = next.checked_sub(1).map(|i| details.fields[i].0);
+        if let Some(field) = previous.filter(|field| field.contains(offset)) {
+            return Some(field);
+        }
+
+        // Padding and unrecognized bytes occupy the gap between known fields.
+        // Keep their rows within the active load command when one is known.
+        let mut start = previous
+            .and_then(|field| field.end().ok())
+            .map_or(region.offset, |end| end.max(region.offset));
+        let mut end = region.end().ok()?;
+        if let Some((next, _)) = details.fields.get(next) {
+            end = end.min(next.offset);
+        }
+        if let Some(command) = at(&details.commands, offset) {
+            let range = image.records[command].record;
+            start = start.max(range.offset);
+            end = end.min(range.end().ok()?);
+        }
+        let max = MAX_HEADER_ROW_BYTES as u64;
+        let row_start = offset.get() - (offset.get() - start.get()) % max;
+        Some(FileRange {
+            offset: FileOffset::new(row_start),
+            len: (end.get() - row_start).min(max),
         })
     }
 }
