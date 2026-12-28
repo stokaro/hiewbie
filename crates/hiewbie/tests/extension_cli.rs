@@ -1630,7 +1630,7 @@ fn the_chip8_decoder_runs_headless_as_a_contribution() {
     let json = report(&decode(&["decoder", "--base", "200", "--json"]));
     assert_eq!(json["schema_version"], 3, "{json}");
     assert_eq!(json["contribution"]["point"], "decoder");
-    assert_eq!(json["contribution"]["version"], 1);
+    assert_eq!(json["contribution"]["version"], 2);
     assert_eq!(json["contribution"]["name"], "chip8-decoder.chip8");
     assert_eq!(json["profile"], Value::Null);
     let instructions = &json["instructions"];
@@ -1950,23 +1950,6 @@ fn the_header_of_a_file_selects_the_decoder_and_its_profile() {
     assert!(macho.contains("JSR 100000110"), "{macho}");
     let big = text("toy.exe", &["--entry", "--count", "1", "--endian", "big"]);
     assert!(big.contains("LDI R1, #1234"), "{big}");
-    let chip8 = example("chip8-decoder");
-    let error = refusal(&invoke(
-        root,
-        &[
-            "--run-extension",
-            chip8.to_str().unwrap(),
-            "--contribution",
-            "decoder",
-            "--endian",
-            "big",
-            "toy.exe",
-        ],
-    ));
-    assert!(
-        error.contains("--endian needs a decoder of decoder@2"),
-        "{error}"
-    );
 }
 
 #[test]
@@ -2883,6 +2866,11 @@ fn a_game_boy_cartridge_has_its_code_banks_and_header_headless() {
         arguments.extend(options);
         invoke(root, &arguments)
     };
+    let error = refusal(&run(&["decoder", "--endian", "big", "demo.gb"]));
+    assert!(
+        error.contains("--endian needs a decoder of decoder@2"),
+        "{error}"
+    );
     for (options, expected) in [
         (
             &["decoder", "--entry", "--count", "2", "demo.gb"][..],
