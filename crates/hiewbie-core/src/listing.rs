@@ -1,6 +1,7 @@
 //! The rows of Decode as HIEW 8.63 writes them. The terminal, a printed block
 //! and the browser take the text of their rows from here and add the colors.
 
+mod aarch64;
 mod arm;
 mod columns;
 mod details;
@@ -175,7 +176,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
 
     /// The name at the address of the row.
     pub fn name(&self, row: &CodeRow) -> Option<String> {
-        self.row_name(row, self.settings.readable_names && !self.editing)
+        self.row_name(row, self.settings.readable_names)
     }
 
     fn row_name(&self, row: &CodeRow, readable_names: bool) -> Option<String> {
@@ -286,7 +287,7 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
                 file_offsets: self.file_offsets,
                 based: self.base.delta() != 0,
                 whole,
-                readable_names: self.settings.readable_names && !self.editing && !whole,
+                readable_names: self.settings.readable_names && !whole,
             },
         );
         let layout = OperandLayout {

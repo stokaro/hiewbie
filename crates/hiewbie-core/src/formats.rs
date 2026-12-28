@@ -302,6 +302,13 @@ pub struct HeaderField {
     pub range: FileRange,
 }
 
+/// A checked file range occupied by a format's headers or header tables.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct DecodeHeaderRegion {
+    pub(crate) range: FileRange,
+    pub(crate) name: &'static str,
+}
+
 impl HeaderField {
     fn view(&self) -> HeaderFieldView<'_> {
         HeaderFieldView {
@@ -542,6 +549,7 @@ pub struct Executable {
     fat_container: Option<macho::FatContainer>,
     pub regions: Vec<Region>,
     pub fields: Vec<HeaderField>,
+    pub(crate) decode_headers: Vec<DecodeHeaderRegion>,
     raw_header_fields: Vec<RawHeaderField>,
     pub records: Vec<StructureRecord>,
     pub(crate) pointer_relocations: Vec<PointerRelocation>,
@@ -693,6 +701,18 @@ impl fmt::Display for AddressError {
 impl error::Error for AddressError {}
 
 impl Executable {
+    pub(crate) fn add_decode_header(
+        &mut self,
+        name: &'static str,
+        range: Result<FileRange, FormatError>,
+    ) {
+        if let Ok(range) = range
+            && range.len != 0
+        {
+            self.decode_headers.push(DecodeHeaderRegion { range, name });
+        }
+    }
+
     /// Whether this is an ELF program that can load at any address. The ELF
     /// type of such a file is that of a shared library.
     pub(crate) fn is_elf_program(&self) -> bool {
@@ -847,6 +867,7 @@ impl Executable {
             macho_segments: Vec::new(),
             macho_sections: Vec::new(),
             macho_code_data: Vec::new(),
+            decode_headers: Vec::new(),
             macho_code_data_incomplete: false,
             compressed_sections: Vec::new(),
             logical_records: std::collections::BTreeMap::new(),

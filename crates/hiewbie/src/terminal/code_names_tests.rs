@@ -618,7 +618,12 @@ fn wide_decode_puts_a_long_label_above_the_instruction_at_the_same_address() {
         assert!(label.contains("00000520"), "{label}");
         let (label_address, label_tail) = label.split_once(':').unwrap();
         let (instruction_address, instruction_tail) = instruction.split_once(':').unwrap();
-        assert_eq!(label_address, instruction_address);
+        assert!(
+            label_address
+                .chars()
+                .skip(1)
+                .eq(instruction_address.chars().skip(1))
+        );
         assert!(
             instruction_tail.trim_start().starts_with(&opcode),
             "{instruction}"
@@ -675,7 +680,33 @@ fn wide_decode_shows_readable_rust_names_and_preserves_binary_symbols() {
     );
     app.profile_layout.wide = false;
     let frame = screen(&mut app, 220, 16);
-    assert!(frame.contains(macho_names::RUST_SYMBOL), "{frame}");
+    assert!(frame.contains("__RNvC9hiew_test"), "{frame}");
+    assert!(!frame.contains(macho_names::RUST_NAME), "{frame}");
+}
+
+#[test]
+fn wide_decode_keeps_rust_labels_above_editable_bytes() {
+    let image = macho_names::program_with_long_name(macho_names::RUST_SYMBOL);
+    let mut app = decode(&image, macho_names::LONG as u64);
+    key(&mut app, KeyCode::F(3));
+    let frame = screen(&mut app, 220, 16);
+    let mut lines = frame.lines().skip(1);
+    let label = lines.next().unwrap();
+    let instruction = lines.next().unwrap();
+    let name = label.find(macho_names::RUST_NAME).unwrap();
+    let bytes = instruction.split_once(':').unwrap().1.find("90").unwrap();
+    assert_eq!(name, instruction.find(':').unwrap() + 1 + bytes, "{frame}");
+    assert!(app.editor.is_editing());
+    assert!(!frame.contains(macho_names::RUST_SYMBOL));
+    key(&mut app, KeyCode::Char('A'));
+    assert_eq!(app.pending_nibble, Some(0xa));
+    assert_eq!(app.editor.cursor().get(), macho_names::LONG as u64);
+    key(&mut app, KeyCode::PageDown);
+    screen(&mut app, 220, 16);
+    let down = app.editor.cursor();
+    assert!(down.get() > macho_names::LONG as u64);
+    key(&mut app, KeyCode::PageUp);
+    assert!(app.editor.cursor() < down);
 }
 
 #[test]

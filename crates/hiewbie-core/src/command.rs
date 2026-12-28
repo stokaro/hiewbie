@@ -2324,6 +2324,9 @@ impl<S: ByteSource> Editor<S> {
     /// of the bundle. The start of the record with a configured decoder.
     #[must_use]
     pub fn bundle_row_start(&self, offset: FileOffset) -> FileOffset {
+        if let Some(start) = self.analysis.header_row_start(offset) {
+            return start;
+        }
         if let Some(start) = self.record_start(offset) {
             return start;
         }
@@ -3089,6 +3092,14 @@ impl<S: ByteSource> Editor<S> {
 
     pub fn code_rows(&mut self, limit: usize) -> Result<Vec<CodeRow>, Error> {
         self.decode_window(self.cursor, limit, false)
+    }
+
+    /// Show verified format headers as data rows in the wide Decode layout.
+    pub fn set_decode_headers(&mut self, enabled: bool) {
+        if self.analysis.structured_decode != enabled {
+            self.analysis.structured_decode = enabled;
+            self.analysis.reset_code_window();
+        }
     }
 
     /// Read bounded rows for text export without replacing the active viewport.

@@ -1169,6 +1169,10 @@ plug-in decoder.
 There is no queued preview or separate cache to invalidate. Each frame
 contains its own result, discarded along with that frame. Browser sessions
 own their worker frames and use measured dimensions when displaying them.
+In wide Decode, the PE, ELF, and Mach-O parsers supply the checked ranges of
+their headers and header tables. A data row ends at a header boundary before
+instruction decoding resumes. An index of fields and command names is created
+when the listing first reaches a header, and the same index feeds the Inspector.
 
 The PE import name and DLL masks and the PE, NE, LE, and LX export masks use
 the same native wildcard field for caret, Help, history, and bounded ASCII

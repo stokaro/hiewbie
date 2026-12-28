@@ -135,6 +135,8 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   Wide Decode fits [long labels](ux-deviations.md#dec-42) above the corresponding
   instruction with the same address. Wide native and browser Decode display
   [readable Rust symbols](ux-deviations.md#dec-43) in the listing.
+  At more than 100 columns, Decode shows [verified executable headers](ux-deviations.md#dec-44)
+  as data with field names for Mach-O, ELF, and PE.
   For a plugin screen with a versioned later original recording, match the
   later visible UI where it supersedes the older baseline. Keep the two
   references and their unobserved details separate in the evidence record.

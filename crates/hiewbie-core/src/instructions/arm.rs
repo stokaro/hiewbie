@@ -5,7 +5,7 @@ use yaxpeax_arm::{armv7, armv8::a64};
 
 use super::{
     AddressOperand, ArmRevision, BranchTarget, CodePlace, CpuProfile, DecodeMode, DecodeStatus,
-    DecodedInstruction, InstructionProfile, TextBuffer, fallback, fallback_span,
+    DecodedInstruction, InstructionProfile, ReturnAddress, TextBuffer, fallback, fallback_span,
     fallback_with_reason, instruction,
 };
 use crate::formats::{Endian, VirtualAddress};
@@ -732,6 +732,15 @@ fn decode_arm_inner(
     }
     row.address_operand = operand;
     row.indirect_branch = indirect;
+    row.return_address = match (decoded.opcode, decoded.operands[0]) {
+        (armv7::Opcode::BX, armv7::Operand::Reg(reg)) if reg.number() == 14 => {
+            Some(ReturnAddress::ArmLink)
+        }
+        (armv7::Opcode::POP, armv7::Operand::RegList(mask)) if mask & (1 << 15) != 0 => {
+            Some(ReturnAddress::Stack)
+        }
+        _ => None,
+    };
     row.ends_preview_block = branch.is_some()
         || matches!(
             decoded.opcode,
@@ -1458,6 +1467,19 @@ fn decode_aarch64_inner(
             | a64::Opcode::ERETAB
             | a64::Opcode::DRPS
     );
+    row.return_address = match decoded.opcode {
+        a64::Opcode::RET => Some(ReturnAddress::Aarch64Register(((word >> 5) & 31) as u8)),
+        a64::Opcode::RETAA
+        | a64::Opcode::RETAB
+        | a64::Opcode::RETAASPPC
+        | a64::Opcode::RETABSPPC
+        | a64::Opcode::RETAASPPCR
+        | a64::Opcode::RETABSPPCR => Some(ReturnAddress::Aarch64Register(30)),
+        a64::Opcode::ERET | a64::Opcode::ERETAA | a64::Opcode::ERETAB => {
+            Some(ReturnAddress::Exception)
+        }
+        _ => None,
+    };
     row.ends_preview_block = direct
         || matches!(
             decoded.opcode,

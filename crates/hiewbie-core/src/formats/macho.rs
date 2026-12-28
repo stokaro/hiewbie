@@ -250,6 +250,7 @@ pub(super) fn parse_fat<S: ByteSource>(
     result.selected_slice = Some(index);
     result.slices = slices;
     result.fat_container = Some(container);
+    result.add_decode_header("Mach-O universal header", Ok(container.directory));
     // The thin reader bounded its own fields. The already checked universal
     // directory adds at most six fields per slice plus its magic and count.
     result.fields.extend(fields);

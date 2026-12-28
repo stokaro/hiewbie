@@ -7,8 +7,8 @@ use iced_x86::{
 
 use super::{
     AddressOperand, BranchTarget, DecodeMode, DecodeStatus, DecodedInstruction, InstructionProfile,
-    MAX_INSTRUCTION_BYTES, TextBuffer, WordBranch, X86CsBranchSlot, X86FarBranch, fallback,
-    fallback_span, fallback_with_reason, instruction,
+    MAX_INSTRUCTION_BYTES, ReturnAddress, TextBuffer, WordBranch, X86CsBranchSlot, X86FarBranch,
+    fallback, fallback_span, fallback_with_reason, instruction,
 };
 use crate::formats::{DosAddress, Executable, FileRange, NeAddress, VirtualAddress};
 use crate::{Error, FileOffset};
@@ -291,6 +291,11 @@ pub(super) fn decode(
     );
     result.ends_preview_block =
         decoded.flow_control() != FlowControl::Next || decoded.mnemonic() == Mnemonic::Hlt;
+    if status == DecodeStatus::Decoded
+        && matches!(decoded.mnemonic(), Mnemonic::Ret | Mnemonic::Retf)
+    {
+        result.return_address = Some(ReturnAddress::Stack);
+    }
     let constants = recovered.map_or_else(
         || decoder.get_constant_offsets(&decoded),
         |(_, offsets)| offsets,

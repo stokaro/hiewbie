@@ -213,7 +213,7 @@ impl<S: ByteSource> CodeRows<'_, S> {
             } else {
                 (field, columns.opcode)
             };
-            let (shown, end) = if self.settings.readable_names && !self.editing {
+            let (shown, end) = if self.settings.readable_names {
                 (shorten_name(&name, cells.saturating_sub(1)), ':')
             } else {
                 let (shown, end) = row_label(&name, cells);

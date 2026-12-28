@@ -6,7 +6,7 @@ use hiewbie_core::{
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyModifiers;
 use ratatui::layout::{Margin, Rect};
-use ratatui::style::{Color, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
 
@@ -356,6 +356,7 @@ pub(super) fn render_inspector(frame: &mut Frame<'_>, body: Rect, panel: hiewbie
     for y in body.y..body.bottom() {
         frame.buffer_mut().set_string(x, y, "│", BYTE_BODY);
     }
+    let mut byte_spans = panel.byte_spans.into_iter().peekable();
     for (row, line) in panel.lines.into_iter().enumerate() {
         let text = line.strip_prefix("│ ").unwrap_or(&line);
         let style = if row == 0 {
@@ -363,9 +364,19 @@ pub(super) fn render_inspector(frame: &mut Frame<'_>, body: Rect, panel: hiewbie
         } else {
             BYTE_BODY
         };
-        frame
-            .buffer_mut()
-            .set_string(x + 2, body.y + row as u16, text, style);
+        let y = body.y + row as u16;
+        let buffer = frame.buffer_mut();
+        buffer.set_string(x + 2, y, text, style);
+        if let Some((_, start, end)) = byte_spans.next_if(|span| span.0 == row)
+            && let Some(bytes) = text.get(start..end)
+        {
+            buffer.set_string(
+                x + 2 + start as u16,
+                y,
+                bytes,
+                BYTE_BODY.add_modifier(Modifier::DIM),
+            );
+        }
     }
 }
 
@@ -404,6 +415,8 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn render(&mut self, frame: &mut Frame<'_>) {
+        self.editor
+            .set_decode_headers(self.profile_layout.wide && frame.area().width > 100);
         let area = frame.area();
         set_progress_close(Rect::default());
         self.hide_recovery_review();

@@ -173,14 +173,7 @@ impl RowNames {
         } else {
             OPERAND_CELLS
         };
-        let cut = |name: &CodeName| {
-            let text = code_name_text(name, view.readable_names);
-            if view.readable_names {
-                shorten_name(&text, cells).into_owned()
-            } else {
-                cut_name(&text, cells)
-            }
-        };
+        let cut = |name: &CodeName| cut_name(&code_name_text(name, view.readable_names), cells);
         // HIEW 8.63 names data operands only for the user. Since 8.66 exported
         // data has a name here too. The address of a function keeps its number.
         let data = |address: VirtualAddress| {

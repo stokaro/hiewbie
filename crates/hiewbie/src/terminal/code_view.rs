@@ -456,13 +456,16 @@ impl<S: ByteSource> Ui<S> {
             ordinals: &self.ne_ordinals,
         };
         let screen = usize::from(body.width);
-        let height = usize::from(body.height);
+        let height = usize::from(body.height).saturating_sub(usize::from(eof));
         let view = CodeRows::new(&self.editor, settings, names);
         let columns = view.columns(screen, self.code_opcode_bytes);
-        let layout_labels =
-            self.profile_layout.wide && !view.editing && height > 1 && screen > columns.opcode + 1;
+        let layout_labels = self.profile_layout.wide && height > 1 && screen > columns.opcode + 1;
         if layout_labels {
-            let selected = rows.iter().position(|row| row.contains(cursor));
+            let selected = if eof {
+                rows.len().checked_sub(1)
+            } else {
+                rows.iter().position(|row| row.contains(cursor))
+            };
             let window = label_window(
                 rows.iter()
                     .map(|row| long_row_name(&view, row, columns.opcode).is_some()),
@@ -477,6 +480,9 @@ impl<S: ByteSource> Ui<S> {
                 self.top = start.get();
                 rows = fitted;
                 end = code_window_end(&rows);
+                if self.editor.is_editing() {
+                    self.edit_rows.update(self.edit_row_source(), &rows, end);
+                }
             }
             return self.draw_code_rows(frame, body, &rows, end, eof, names);
         }
@@ -502,10 +508,9 @@ impl<S: ByteSource> Ui<S> {
         let view = CodeRows::new(&self.editor, settings, names);
         let (editing, base) = (view.editing, view.base);
         let screen = usize::from(body.width);
-        let height = usize::from(body.height);
+        let height = usize::from(body.height).saturating_sub(usize::from(eof));
         let columns = view.columns(screen, self.code_opcode_bytes);
-        let show_label_rows =
-            self.profile_layout.wide && !editing && height > 1 && screen > columns.opcode + 1;
+        let show_label_rows = self.profile_layout.wide && height > 1 && screen > columns.opcode + 1;
         let block = self
             .editor
             .block_selection()
@@ -627,7 +632,7 @@ impl<S: ByteSource> Ui<S> {
             if self.editing_caret_visible() {
                 caret = Some((
                     columns.opcode + usize::from(self.hex_caret_on_low_digit()),
-                    rows.len(),
+                    lines.len() - 1,
                 ));
             }
         }

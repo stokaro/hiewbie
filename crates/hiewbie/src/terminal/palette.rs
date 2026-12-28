@@ -107,6 +107,9 @@ pub(super) fn adapted(theme: Theme, original: &Cell) -> Cell {
         (Theme::Forest, _) => forest_colors(role, cell.fg, cell.bg, light),
         (Theme::Classic, _) => unreachable!(),
     };
+    if theme == Theme::Forest && role == Role::Surface && cell.modifier.contains(Modifier::DIM) {
+        cell.fg = Color::Rgb(0x89, 0xa2, 0x94);
+    }
     cell.modifier.remove(Modifier::DIM | Modifier::HIDDEN);
     cell.modifier |= match role {
         Role::Focus | Role::Selected => Modifier::BOLD,

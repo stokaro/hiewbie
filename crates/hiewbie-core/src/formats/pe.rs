@@ -280,6 +280,12 @@ pub(super) fn parse<S: ByteSource>(
         ));
     }
     let mut result = image(reader, generation, format, machine, Endian::Little, bitness);
+    result.add_decode_header("DOS header", reader.range(0, 64));
+    result.add_decode_header("PE headers", reader.range(pe, table - pe));
+    result.add_decode_header(
+        "PE section table",
+        reader.range(table, count as u64 * SECTION_HEADER_SIZE),
+    );
     result.image_base = Some(VirtualAddress::new(base));
     result.pe_image_end = Some(VirtualAddress::new(image_end));
     let entry = u64::from(u32_at(&bytes, 16, Endian::Little));

@@ -1,6 +1,7 @@
 //! Shared, bounded interpretation state. No terminal or host-CPU assumptions.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::formats::{
@@ -20,6 +21,7 @@ use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset, JumpTable
 mod address_map;
 mod contributed;
 mod data_place;
+mod decode_headers;
 mod object_links;
 mod thumb_it;
 
@@ -400,6 +402,8 @@ pub(crate) struct Analysis {
     /// A navigation hint from parsed symbols, below an explicit user override.
     pub symbol_mode: Option<DecodeMode>,
     pub executable: Option<Executable>,
+    pub(crate) structured_decode: bool,
+    decode_header_index: OnceLock<decode_headers::DecodeHeaders>,
     /// HIEW's MZ reading of a file without an executable (UX register
     /// FK-19), read when F8 needs it.
     pub raw_dos: Option<Executable>,
@@ -576,6 +580,7 @@ impl Analysis {
         self.thumb_function = None;
         self.revision = None;
         self.executable = None;
+        self.decode_header_index.take();
         self.raw_dos = None;
         self.inspected = None;
         self.loader_relocations_loaded = false;
@@ -817,6 +822,7 @@ impl Analysis {
                 }
                 self.pe_summary = None;
                 self.reset_code_window();
+                self.decode_header_index.take();
                 self.interpretation.slice = selected_slice;
                 let opened = match self.executable.take() {
                     Some(mut image)
@@ -836,6 +842,8 @@ impl Analysis {
                 if opened.is_some() {
                     // The symbols were read without the opened format; read them again.
                     self.executable = opened;
+                    self.decode_header_index
+                        .get_or_init(decode_headers::DecodeHeaders::default);
                     self.raw_dos = None;
                     self.inspected = None;
                     self.problem = None;
@@ -1331,7 +1339,66 @@ impl Analysis {
             )
     }
 
+    fn decode_headers(&self) -> Option<(&Executable, &decode_headers::DecodeHeaders)> {
+        if !self.structured_decode || self.interpretation.raw {
+            return None;
+        }
+        let image = self
+            .executable
+            .as_ref()
+            .filter(|image| !image.decode_headers.is_empty())?;
+        Some((
+            image,
+            self.decode_header_index
+                .get_or_init(|| decode_headers::DecodeHeaders::new(image)),
+        ))
+    }
+
+    pub(crate) fn decode_header(
+        &self,
+        offset: FileOffset,
+    ) -> Option<decode_headers::HeaderReading<'_>> {
+        let (image, headers) = self.decode_headers()?;
+        headers.reading(image, offset)
+    }
+
+    pub(crate) fn header_row_start(&self, offset: FileOffset) -> Option<FileOffset> {
+        let (_, headers) = self.decode_headers()?;
+        let region = headers
+            .neighbors(offset)
+            .0
+            .filter(|region| region.range.contains(offset))?;
+        let inside = offset.get() - region.range.offset.get();
+        Some(FileOffset::new(
+            offset.get() - inside % decode_headers::HEADER_ROW_BYTES,
+        ))
+    }
+
     pub(crate) fn instruction_window(&self, offset: FileOffset) -> InstructionWindow {
+        let mut window = self.native_instruction_window(offset);
+        if let Some((_, headers)) = self.decode_headers() {
+            let (before, next) = headers.neighbors(offset);
+            if let Some(region) = before {
+                if region.range.contains(offset) {
+                    return InstructionWindow {
+                        start: region.range.offset,
+                        end: region.range.end().ok(),
+                        mode: None,
+                        data: Some(region.name),
+                    };
+                }
+                if let Ok(end) = region.range.end() {
+                    window.start = window.start.max(end);
+                }
+            }
+            if let Some(next) = next {
+                window.end = Some(window.end.map_or(next, |end| end.min(next)));
+            }
+        }
+        window
+    }
+
+    fn native_instruction_window(&self, offset: FileOffset) -> InstructionWindow {
         if self.interpretation.mode.is_none()
             && let Some(image) = &self.executable
             && image.is_linear_image()
@@ -2674,6 +2741,10 @@ impl Analysis {
             let mut ambiguous_continuation = false;
             let mut buffer = [0u8; 15];
             let mut read_len = if data { 4 } else { mode.max_instruction_len() }.min(buffer.len());
+            if data && let Some(start) = self.header_row_start(offset) {
+                let used = offset.get() - start.get();
+                read_len = read_len.min((decode_headers::HEADER_ROW_BYTES - used) as usize);
+            }
             if let Some(end) = mapping.end {
                 read_len = read_len.min((end.get() - offset.get()).min(read_len as u64) as usize);
             }
@@ -2780,7 +2851,12 @@ impl Analysis {
                 }
                 _ => decode_address.into(),
             };
-            let mut instruction = if let Some(reason) = data_reason {
+            let mut instruction = if data
+                && let Some((image, headers)) = self.decode_headers()
+                && let Some(description) = headers.row_description(image, offset, count)
+            {
+                crate::instructions::structured_data(&buffer[..count], address, &description)
+            } else if let Some(reason) = data_reason {
                 mapped_data(&buffer[..count], address, reason)
             } else if let Some(reason) = &unmapped {
                 mapped_data(&buffer[..count], address, reason)
@@ -2863,8 +2939,8 @@ impl Analysis {
                     }
                     Some(target)
                 });
-            } else if let Some(link) =
-                self.link_row(document, &mut instruction, (offset, address))?
+            } else if !data
+                && let Some(link) = self.link_row(document, &mut instruction, (offset, address))?
             {
                 match link {
                     ObjectLink::Target(_) => {}

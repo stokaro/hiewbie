@@ -2418,6 +2418,8 @@ impl<S: ByteSource> Session<S> {
             Request::Resize { columns, rows } => {
                 self.columns = usize::from(columns).clamp(28, 240);
                 self.rows = usize::from(rows).clamp(1, 80);
+                self.editor.set_decode_headers(self.columns > 100);
+                self.code_page.clear();
                 return Ok(());
             }
             Request::FileName { name } => {
@@ -6972,6 +6974,28 @@ mod tests {
                 .iter()
                 .any(|(label, name)| *label == "Name" && name == RUST_SYMBOL)
         );
+    }
+
+    #[test]
+    fn browser_wide_decode_formats_headers_without_branch_keys() {
+        let mut session = Session::new(MemorySource::new(macho_names_fixture::program()));
+        session.request(Request::Resize {
+            columns: 220,
+            rows: 25,
+        });
+        session.inspector_enabled = true;
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        let frame = session.frame();
+        let rows = decode_rows(&frame);
+        assert!(rows[0].contains("Mach-O magic"), "{rows:#?}");
+        assert!(
+            rows.iter().any(|row| row.contains("LC_SEGMENT_64")),
+            "{rows:#?}"
+        );
+        assert!(frame.branches.is_empty());
+        let inspector = frame.inspector.unwrap();
+        assert!(inspector.lines[0].contains("Mach-O header"));
+        assert!(inspector.lines.iter().any(|line| line.contains("FEEDFACF")));
     }
 
     /// The section of the code has 90h bytes in memory and 200h in the file.

@@ -1964,6 +1964,8 @@ terminator, or stop earlier at a known label, a mapping boundary, or the
 available height. Explain unavailable targets. Indirect branches do not
 trigger speculative reads. Only explicit navigation adds a
 return position. See the [acceptance checks](evidence/wide-inspector-1146.md#delivery).
+Returns name the source of the runtime address when known. Long explanations
+wrap within the panel, and preview opcode bytes use a quieter color.
 
 **In Help**, Code: The Inspector previews a direct branch. Use the usual number to follow it and Backspace to return. *Why:* See the destination while keeping the caller and return history in place.
 
@@ -3106,8 +3108,9 @@ instruction. Both lines show the same address, and the label begins in the
 opcode byte column. This keeps the opcode
 visible and uses more room for the name. The extra line takes one screen
 row. The label selects the same instruction; linear movement and branch
-keys still count instructions. Edit and the classic layout use compact
-rows. The [native name tests](../crates/hiewbie/src/terminal/code_names_tests.rs)
+keys still count instructions. In wide F3 edit, the caret stays on the bytes
+of the instruction below the label. The classic layout uses compact rows.
+The [native name tests](../crates/hiewbie/src/terminal/code_names_tests.rs)
 exercise a long Mach-O symbol, the instruction at the same address, and
 paging around labelled rows.
 
@@ -3121,8 +3124,23 @@ symbol labels and operands. For example, a compiler name can display as
 `hiew_test::decode_instruction_target`. The listing keeps at most 64 cells
 per symbol, shortened in the middle to preserve its identifying suffix.
 Row details and symbol lists show
-the original text for copying and search. User and extension annotations,
-the native classic layout, and F3 edit use their original names.
+the original text for copying and search. User and extension annotations
+and the native classic layout use their original names.
+
+## DEC-44
+
+**Approved by the owner on 2026-12-28** for
+[#1729](https://github.com/stokaro/hiewbie/issues/1729). HIEW 8.63 shows raw
+bytes for an ARM64 Mach-O file. In wide Decode above 100 columns, native and
+browser hiewbie show the bytes of a checked executable header beside the
+names of its fields or table entries. The Inspector shows the field at the
+cursor and its parsed value. This applies to Mach-O headers and commands,
+ELF headers and header tables, and PE headers and section table, using file
+ranges from the parser independently of the selected architecture.
+The classic profile and explicit raw interpretation retain byte decoding.
+F8 still opens the format's existing header view.
+AArch64 uses the usual Decode color roles for registers, immediates, memory,
+and return mnemonics while keeping its existing assembly spelling.
 
 ## EXT-01
 

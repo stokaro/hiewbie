@@ -2261,6 +2261,11 @@ gets an explanation. The panel never runs an extension decoder. Use the
 existing number to follow a branch and Backspace to return. Toggling,
 resizing and reading the preview leave the return stack alone.
 
+Above 100 columns, Decode shows verified Mach-O, ELF, and PE header bytes
+alongside their field names. The Inspector shows the selected field and its
+value. Use F8 to open the full executable header. See
+[DEC-44](ux-deviations.md#dec-44).
+
 ### Hex viewport movement
 
 Hex fits 32 bytes per row in a pane at least 142 columns wide. PE32+ and
