@@ -13197,7 +13197,7 @@ mod tests {
                 .unwrap()
                 .lines
                 .join("\n")
-                .contains("No direct branch")
+                .contains("Address from the stack")
         );
         request(&mut session, r#"{"action":"return_branch"}"#);
         assert_eq!(session.editor.cursor().get(), 0);

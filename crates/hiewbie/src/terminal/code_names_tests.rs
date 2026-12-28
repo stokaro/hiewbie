@@ -253,6 +253,7 @@ fn exports_name_their_rows_and_near_branches() {
 #[test]
 fn edit_and_file_offsets_name_short_branches_and_cut_names_to_24_cells() {
     let mut app = decode(&dll(false, &code32()), 0x200);
+    app.profile_layout.wide = false;
     alt(&mut app, KeyCode::F(1));
     let shown = rows(&mut app, 100, 35);
     assert_eq!(text(&shown[1]), " call         ExportedFunc --↓1");

@@ -406,7 +406,7 @@ fn inspector_preserves_numbered_jumps_and_classic_layout() {
     }
     key(&mut app, KeyCode::Char('1'));
     assert_eq!(app.editor.cursor().get(), 6);
-    assert!(screen(&mut app, 220, 25).contains("No direct branch"));
+    assert!(screen(&mut app, 220, 25).contains("Address from the stack"));
     key(&mut app, KeyCode::Backspace);
     assert_eq!(app.editor.cursor().get(), 0);
     toggle_inspector(&mut app);
