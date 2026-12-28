@@ -360,6 +360,12 @@ export const notes = {
     words: ['bank switching', 'memory map', 'address space', 'NES', 'console'],
     see: ['Global'],
   },
+  Reloc: {
+    effect: 'Lists the DOS MZ or PE relocation records that write to the current Decode instruction.',
+    example: 'Press Enter to open a record in Hex. Press Backspace to return to the instruction.',
+    words: ['relocations', 'fixups', 'DOS', 'MZ', 'PE', 'loader'],
+    see: ['Refer', 'Header'],
+  },
   FilBlk: {
     effect: 'Fills the marked bytes with a pattern that repeats to the end of the block.',
     example: 'The pattern 90 turns the marked code into NOPs.',

@@ -102,6 +102,7 @@ export function documentKeys(text, notes) {
   const keys = rows.map(([key, ...columns]) => {
     const id = slug(key);
     const actions = [];
+    const anchors = new Map();
     const add = (bound, index) => {
       const name = find(key, bound);
       let action = actions.find((entry) => entry.note === name);
@@ -111,7 +112,11 @@ export function documentKeys(text, notes) {
       }
       if (action.command !== bound.command && bound.command) action.command = bound.command;
       const view = views[index].id;
-      const place = { view, anchor: `${id}-${view}`, state: bound.state };
+      const base = `${id}-${view}`;
+      const count = anchors.get(base) ?? 0;
+      anchors.set(base, count + 1);
+      const anchor = count === 0 ? base : `${base}-${count + 1}`;
+      const place = { view, anchor, state: bound.state };
       if (bound.reason) place.reason = bound.reason;
       action.places.push(place);
     };
