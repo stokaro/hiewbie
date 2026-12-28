@@ -6959,10 +6959,12 @@ mod tests {
             &format!(r#"{{"action":"goto","input":"{LONG:X}"}}"#),
         );
         let frame = session.frame();
+        assert_eq!(frame.cursor, format!("{LONG:016X}"));
+        let rows = decode_rows(&frame);
         assert!(
-            decode_rows(&frame)
-                .iter()
-                .any(|row| row.starts_with(&format!("{RUST_NAME}:")))
+            rows.iter()
+                .any(|row| row.contains(&format!("{RUST_NAME}:"))),
+            "{rows:#?}"
         );
         assert!(
             frame

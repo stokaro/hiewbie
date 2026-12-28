@@ -84,12 +84,12 @@ pub(super) fn adapted(theme: Theme, original: &Cell) -> Cell {
     {
         return cell;
     }
-    // Classic cyan also fills dialog frames. In Forest it belongs to the
-    // same surface as the plain list rows. Focused rows carry their own role.
-    let role = if theme == Theme::Forest && (cell.fg, cell.bg) == (Color::Black, Color::Cyan) {
-        Role::Panel
-    } else {
-        role(cell.fg, cell.bg)
+    // Forest uses its panel surface for the Classic cyan frame and the
+    // green frame and list of Help. The selected rows have their own role.
+    let role = match (theme, cell.fg, cell.bg) {
+        (Theme::Forest, Color::Black, Color::Cyan)
+        | (Theme::Forest, Color::Black | Color::LightYellow, Color::Green) => Role::Panel,
+        _ => role(cell.fg, cell.bg),
     };
     let light = matches!(role, Role::Panel | Role::Focus | Role::Selected | Role::Dim)
         && !matches!(cell.bg, Color::Black | Color::Blue | Color::Reset);

@@ -1753,7 +1753,8 @@ uses the original console colors for the [Hex viewport](reference/hiew-8.63.md#h
 Hiewbie keeps that visual baseline in Classic and offers Forest from the
 [Hex and Decode layout study](evidence/wide-inspector-1146.md) in [#1709](https://github.com/stokaro/hiewbie/pull/1709).
 Forest uses a dark green background, lighter green bars, and lime focus accents.
-In native dialogs, the frame and unselected rows use the same surface.
+In native dialogs, including Help, the frame and unselected rows use the
+same panel surface, distinct from the editor background.
 The selected row stands out from that surface across its full width.
 The choice applies only when selected in native settings, via `--theme forest`,
 or in the browser's **Terminal colors** picker. Native Forest requires truecolor.
