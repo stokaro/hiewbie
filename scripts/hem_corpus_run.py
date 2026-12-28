@@ -88,7 +88,9 @@ BACKENDS = {
     "linux-x86_64": {
         "title": "Linux x86-64",
         "description": "hiewbie for Linux x86-64 with the restricted portable emulated HEM runtime",
-        "missing": ("not_run", "the package carries the helper, but this evidence update has no Linux x86-64 per-module run (#609)"),
+        "missing": ("not_run", "no Linux x86-64 corpus run is recorded"),
+        "focused": "[The focused frontend replay](evidence/hem/frontend-qualification-517.md) "
+                   "verified XorBlock and PeEntryPointHere through F11 in the Linux x86-64 release package.",
     },
     "linux-arm64": {
         "title": "Linux arm64",
@@ -103,7 +105,9 @@ BACKENDS = {
     "freebsd-x86_64": {
         "title": "FreeBSD x86-64",
         "description": "hiewbie for FreeBSD x86-64 with the restricted portable emulated HEM runtime",
-        "missing": ("not_run", "the package carries the helper, but this evidence update has no FreeBSD x86-64 per-module run (#609)"),
+        "missing": ("not_run", "no FreeBSD x86-64 corpus run is recorded"),
+        "focused": "[The focused frontend replay](evidence/hem/frontend-qualification-517.md) "
+                   "verified XorBlock and PeEntryPointHere through F11 in a FreeBSD 14.5 amd64 guest.",
     },
     "freebsd-arm64": {
         "title": "FreeBSD arm64",
@@ -113,12 +117,17 @@ BACKENDS = {
     "browser": {
         "title": "Packaged browser",
         "description": "the packaged browser editor with a dedicated restricted portable HEM worker",
-        "missing": ("blocked", "the portable HEM browser worker is not shipped (#517)"),
+        "missing": ("not_run", "no browser corpus run is recorded"),
+        "focused": "[The focused frontend replay](evidence/hem/frontend-qualification-517.md) "
+                   "verified XorBlock and PeEntryPointHere in the opt-in Chromium package. "
+                   "The standard package does not include the HEM worker.",
     },
     "windows-arm64": {
         "title": "Windows arm64, native helper",
         "description": "hiewbie.exe for Arm64 with the x86 helper under Windows emulation",
-        "missing": ("not_run", "no Windows on Arm host was available (#572)"),
+        "missing": ("not_run", "no Windows ARM64 corpus run is recorded"),
+        "focused": "[The focused Windows ARM64 replay](adr/0012-windows-hem-helper.md#packaged-windows-arm64-replay) "
+                   "verified XorBlock and PeEntryPointHere with the packaged x86 helper.",
     },
 }
 
@@ -1365,12 +1374,15 @@ def report(arguments: argparse.Namespace | None = None) -> str:
         "check compares what the module did with values computed independently. A variant passes only when",
         "the result of every scenario is verified; a module that loads is not counted as working.",
         "",
+        "The table uses per-variant corpus records. See the backend sections for focused replays",
+        "that used a separate test set.",
+        "",
         "| Status | Meaning |",
         "| --- | --- |",
         "| `passed` | The operation ran and its result was verified |",
         "| `failed` | The check ran and found wrong behavior |",
         "| `blocked` | A specific missing capability prevents the check |",
-        "| `not_run` | No suitable environment was available |",
+        "| `not_run` | No corpus result is recorded for this variant and backend |",
         "| `excluded` | Not supported: SECTOR needs raw disk access |",
         "",
     ]
@@ -1391,6 +1403,8 @@ def report(arguments: argparse.Namespace | None = None) -> str:
     included = {variant["id"] for variant in variants if variant["support"] != "excluded"}
     for backend, settings in BACKENDS.items():
         lines += [f"## {settings['title']}", ""]
+        if focused := settings.get("focused"):
+            lines += [focused, ""]
         record = records.get(backend, {}).get("_record")
         if not record:
             status, reason = settings.get("missing", ("not_run", "no results"))

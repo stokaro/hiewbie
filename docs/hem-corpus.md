@@ -5,6 +5,9 @@ run. It has 35 variants. A plugin that exists as several builds has one
 variant per build, and each variant is downloaded, unpacked and checked on its
 own.
 
+See the [HEM module inventory](hem-module-inventory.md) for the broader survey
+of 52 named modules, their source availability, and qualification references.
+
 | Collection | Variants | Source |
 | --- | ---: | --- |
 | `official-catalog` | 7 | SubBlock 1.00 and AddBlock 1.00 from one archive, each with a separate entry DLL, FileWalker 1.12, mbytes2csrc 1.00, CheckSumAdjust 1.33, LibView 1.01 and ElTorito 1.00 |
