@@ -8,6 +8,11 @@ decode the bytes it shows. The plugin never draws and never changes the file.
 It also contributes the `extension.chip8-decoder.listing` command, which lists
 the instructions of a marked block.
 
+This example also implements the optional `hiewbie_describe` export for the
+wide Decode Inspector. At `00E0` it shows `Clears the display.` The host calls
+it only while the Inspector can show the current description. The same HXE
+file works in the native editor and browser.
+
 ## Native demonstration
 
 ![CHIP-8 decoder in the native Hiewbie console](native-demo.gif)
@@ -87,10 +92,10 @@ command `analysis.set-architecture` refuses its name.
    path to `chip8-decoder.hxe`, press **Enter**, and return to the editor with
    **Esc**.
 3. Press **Ctrl+A** or **Shift+F1**. The Decoder window now lists
-   `chip8-decoder.chip8 CHIP-8` after the built-in architectures, as entry 8.
-   Press **8** to select it, press **V** or **F4**, enter `200` as the raw base
+   `chip8-decoder.chip8 CHIP-8` after the built-in architectures, as entry 7.
+   Press **7** to select it, press **V** or **F4**, enter `200` as the raw base
    and press **Enter**, then press **Enter** again to open Code.
-4. In the same window, with entry 8 selected, **C** or **F6** cycles the
+4. In the same window, with entry 7 selected, **C** or **F6** cycles the
    profile shown in the CPU row: COSMAC VIP, SUPER-CHIP 1.1, then off (the
    default, COSMAC VIP). The command
    `analysis.set-cpu-profile` with `chip8-decoder.chip8.schip` does the same.

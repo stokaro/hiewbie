@@ -688,9 +688,12 @@ impl<S: ByteSource> Ui<S> {
         frame.render_widget(Paragraph::new(lines).style(BYTE_BODY), body);
         if let Some(space) = space {
             let row = rows.iter().find(|r| r.contains(cursor));
-            let panel = self
-                .editor
-                .inspect_code(space, row, self.pending_nibble.is_some());
+            let panel = self.editor.inspect_code_with_descriptions(
+                space,
+                row,
+                self.pending_nibble.is_some(),
+                self.profile_layout.instruction_descriptions,
+            );
             super::render::render_inspector(frame, body, panel);
         }
         // Like Hex and Text, Decode fills the bar from the top through the

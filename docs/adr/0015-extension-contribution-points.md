@@ -464,6 +464,30 @@ with several sizes, need a decoder of their own.
 [`opcode-table`](../../examples/plugins/opcode-table/README.md). The host knows
 neither of the two file formats.
 
+#### Instruction descriptions
+
+A `decoder@2` plugin may also export `hiewbie_describe`. The ordinary decode
+call, reply records and ABI version stay the same. The Inspector calls this
+export for its selected decoded instruction when descriptions are enabled.
+The host skips the export when the setting is off or the panel is hidden.
+Older plugins continue to decode using only `hiewbie_decode`.
+
+```text
+hiewbie_describe(length: i32, address: i64, decoder: i32,
+                 profile: i32, order: i32, state: i32, first: i64) -> i32
+```
+
+The input is the optional configured-decoder state, then the exact bytes of
+one instruction. `state` gives the length of the opaque prefix and `first`
+its record number. Both are zero for an ordinary decoder. `address`,
+`decoder`, `profile`, and `order` have their decode meanings. There are no
+lookbehind bytes or host calls. The result is a byte count and the guest
+writes one explanation to the usual output buffer. Return zero when there is
+no description. The host accepts up to 192 bytes of printable ASCII, and
+ignores invalid text, traps, and limits without stopping ordinary decoding.
+The [CHIP-8 example](../../examples/plugins/chip8-decoder/README.md) shows
+an implementation using the same decoded instruction bytes.
+
 ### Assembler
 
 `assembler@1` (#836) turns one typed instruction into bytes for the decoders of

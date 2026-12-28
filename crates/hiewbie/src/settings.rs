@@ -460,6 +460,7 @@ pub(crate) struct Layout {
     pub(crate) wide: bool,
     /// Show the Inspector at startup when the wide view has spare columns.
     pub(crate) inspector: bool,
+    pub(crate) instruction_descriptions: bool,
     /// HIEW's `Bar`: where Hex, Text and Decode show the file position.
     pub(crate) bar: PositionBar,
     /// Start Hex with this fixed row width instead of the adaptive one.
@@ -497,6 +498,7 @@ impl Default for Layout {
         Self {
             wide: true,
             inspector: true,
+            instruction_descriptions: true,
             bar: PositionBar::default(),
             hex_line_width: None,
         }

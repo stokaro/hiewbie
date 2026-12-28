@@ -50,6 +50,15 @@ type Key = (
     bool,
 );
 
+type DescriptionSite = (
+    u64,
+    FileOffset,
+    VirtualAddress,
+    ContributedName,
+    Option<usize>,
+    Endian,
+);
+
 /// The decoder that a `machine=` line chose for the open file.
 #[derive(Clone, Debug)]
 struct Bound {
@@ -91,6 +100,7 @@ pub(crate) struct Contributed {
     key: Option<Key>,
     /// Instructions by file offset and address.
     cache: HashMap<(u64, u64), ContributedInstruction>,
+    description: Option<(DescriptionSite, Option<String>)>,
     /// The choice for the header of the open file, kept until the header or
     /// the loaded plugins change.
     bound: Option<Bound>,
@@ -372,6 +382,7 @@ impl Contributed {
             self.stopped.push((plugin.to_owned(), reason));
         }
         self.cache.clear();
+        self.description = None;
     }
 
     /// Whether `name` has an assembler. A stopped plugin still has one, so
@@ -519,6 +530,7 @@ impl Analysis {
         state.decoders = decoders;
         state.key = None;
         state.cache.clear();
+        state.description = None;
         state.bound = None;
         // A scan that another set of decoders started cannot continue.
         self.reference_revision = self.reference_revision.saturating_add(1);
@@ -547,6 +559,7 @@ impl Analysis {
         state.configurations = configurations;
         state.key = None;
         state.cache.clear();
+        state.description = None;
         self.configure_again();
     }
 
@@ -575,6 +588,7 @@ impl Analysis {
         });
         state.key = None;
         state.cache.clear();
+        state.description = None;
         Ok(())
     }
 
@@ -645,6 +659,61 @@ impl Analysis {
             Some(CpuProfile::Contributed(profile)) => architecture.profile_index(profile),
             _ => None,
         }
+    }
+
+    pub(crate) fn describe_contributed<S: ByteSource>(
+        &mut self,
+        document: &Document<S>,
+        row: &super::CodeRow,
+    ) -> Option<String> {
+        let DecodeMode::Contributed(name) = row.mode? else {
+            return None;
+        };
+        if row.instruction.status != crate::instructions::DecodeStatus::Decoded {
+            return None;
+        }
+        let architecture = self.contributed.effective(name)?;
+        let profile = self.contributed_profile(&architecture);
+        let address = row.instruction.address;
+        let endian = self.context().endian;
+        let site = (
+            document.generation(),
+            row.offset,
+            address,
+            name,
+            profile,
+            endian,
+        );
+        if let Some((cached, text)) = &self.contributed.description
+            && *cached == site
+        {
+            return text.clone();
+        }
+        let records = self
+            .contributed
+            .configured(name)
+            .map(|(configuration, setup)| RecordWindow {
+                state: &setup.state,
+                first: configuration.number(row.offset).unwrap_or(0),
+            });
+        let request = DecodeRequest {
+            architecture: &architecture,
+            profile,
+            address,
+            before: &[],
+            bytes: row.instruction.bytes(),
+            endian,
+            count: 1,
+            records,
+        };
+        let text = self
+            .contributed
+            .decoders
+            .as_deref()?
+            .describe(&request)
+            .filter(|text| crate::instructions::valid_instruction_description(text));
+        self.contributed.description = Some((site, text.clone()));
+        text
     }
 
     /// Assemble one instruction with the assembler of `name`, for the profile

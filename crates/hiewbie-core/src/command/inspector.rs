@@ -241,6 +241,16 @@ impl<S: ByteSource> Editor<S> {
         row: Option<&CodeRow>,
         partial: bool,
     ) -> Inspector {
+        self.inspect_code_with_descriptions(space, row, partial, false)
+    }
+
+    pub fn inspect_code_with_descriptions(
+        &mut self,
+        space: InspectorSpace,
+        row: Option<&CodeRow>,
+        partial: bool,
+        descriptions: bool,
+    ) -> Inspector {
         let row = row.filter(|r| r.contains(self.cursor));
         let current = self.analysis.is_current(&self.document);
         if row.is_some()
@@ -285,8 +295,29 @@ impl<S: ByteSource> Editor<S> {
         let return_address = row
             .filter(|_| current && !partial)
             .and_then(|row| row.instruction.return_address);
+        let explanation = if descriptions && current && !partial {
+            row.and_then(|row| {
+                row.mode.and_then(|mode| match mode {
+                    DecodeMode::Contributed(_) => {
+                        self.analysis.describe_contributed(&self.document, row)
+                    }
+                    _ => crate::instructions::describe(&row.instruction, mode),
+                })
+            })
+        } else {
+            None
+        };
+        let destination = row.is_some_and(|row| {
+            row.instruction.indirect_branch
+                || row.instruction.direct_branch.is_some()
+                || row.external_branch.is_some()
+                || row.branch_target().is_some()
+                || row.branch_problem().is_some()
+        });
         let heading = if return_address.is_some() {
             "Return"
+        } else if explanation.is_some() && !destination {
+            "Instruction"
         } else {
             "Destination"
         };
@@ -295,6 +326,9 @@ impl<S: ByteSource> Editor<S> {
             panel.push("No instruction at cursor");
             return panel;
         };
+        if let Some(text) = &explanation {
+            panel.explanation(text);
+        }
         if partial {
             panel.push("Incomplete instruction edit");
         } else if !current {
@@ -350,7 +384,7 @@ impl<S: ByteSource> Editor<S> {
                 }
                 Err(problem) => panel.explanation(&problem.to_string()),
             }
-        } else {
+        } else if explanation.is_none() {
             panel.push("No direct branch");
         }
         panel
@@ -700,6 +734,39 @@ mod tests {
             (section.segment.as_str(), section.name.as_str()),
             ("__TEXT", "__text")
         );
+    }
+
+    #[test]
+    fn inspector_describes_the_active_instruction_without_moving_it() {
+        let source = MemorySource::new(vec![0xb8, 42, 0, 0, 0, 0xc3]);
+        let mut editor = Editor::new(Document::new(source), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor
+            .dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)))
+            .unwrap();
+        let rows = editor.code_viewport(FileOffset::new(0), 2).unwrap();
+        let panel = |editor: &mut Editor<MemorySource>, row, enabled| {
+            editor.inspect_code_with_descriptions(
+                InspectorSpace::code(180, 23, 104).unwrap(),
+                row,
+                false,
+                enabled,
+            )
+        };
+        let shown = panel(&mut editor, rows.first(), true);
+        assert_eq!(shown.lines, ["│ Instruction", "│ Writes 42 to EAX."]);
+        assert_eq!(editor.cursor(), FileOffset::new(0));
+        let hidden = panel(&mut editor, rows.first(), false);
+        assert_eq!(hidden.lines, ["│ Destination", "│ No direct branch"]);
+        editor.dispatch(Command::Goto(FileOffset::new(5))).unwrap();
+        let shown = panel(&mut editor, rows.get(1), true);
+        assert!(
+            shown
+                .lines
+                .iter()
+                .any(|line| line.contains("32-bit offset"))
+        );
+        assert_eq!(editor.cursor(), FileOffset::new(5));
     }
 
     #[test]

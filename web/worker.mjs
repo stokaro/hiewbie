@@ -917,6 +917,7 @@ self.onmessage = async ({ data: message }) => {
             // The core reads the new source for HIEW's open alerts only now
             // that `source` names it (HDR-08).
             request({ action: "open_alerts" });
+            request({ action: "set_instruction_descriptions", enabled: message.instructionDescriptions !== false });
             request({ action: "mode", mode });
             request({ action: "resize", ...message.viewport });
             publish();

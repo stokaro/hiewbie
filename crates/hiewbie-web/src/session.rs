@@ -394,6 +394,9 @@ pub(crate) enum Request {
     MacroCancel,
     FileInformation,
     ToggleInspector,
+    SetInstructionDescriptions {
+        enabled: bool,
+    },
     MarkBlock,
     TextOptions {
         encoding: TextEncoding,
@@ -1465,6 +1468,7 @@ impl From<Vec<Vec<Cell>>> for ViewLines {
 #[derive(Debug, Serialize)]
 pub(crate) struct Frame {
     inspector_enabled: bool,
+    instruction_descriptions: bool,
     inspector: Option<hiewbie_core::Inspector>,
     mode: &'static str,
     cursor: String,
@@ -1605,6 +1609,7 @@ struct TextPlacement {
 
 pub(crate) struct Session<S: ByteSource> {
     inspector_enabled: bool,
+    instruction_descriptions: bool,
     editor: Editor<S>,
     top: u64,
     columns: usize,
@@ -1713,6 +1718,7 @@ impl<S: ByteSource> Session<S> {
             rows: 22,
             low_nibble: false,
             inspector_enabled: false,
+            instruction_descriptions: true,
             code_page: Vec::new(),
             ascii_input: false,
             text_options: TextOptions::default(),
@@ -2333,6 +2339,10 @@ impl<S: ByteSource> Session<S> {
                 if self.editor.mode() != ViewMode::Text {
                     self.inspector_enabled = !self.inspector_enabled;
                 }
+                return Ok(());
+            }
+            Request::SetInstructionDescriptions { enabled } => {
+                self.instruction_descriptions = enabled;
                 return Ok(());
             }
             Request::FileInformation => {
@@ -6056,6 +6066,7 @@ impl<S: ByteSource> Session<S> {
         let extension_commands = self.extension_command_frames();
         let mut frame = Frame {
             inspector_enabled: self.inspector_enabled,
+            instruction_descriptions: self.instruction_descriptions,
             inspector,
             mode: match mode {
                 ViewMode::Text => "Text",
@@ -6848,7 +6859,12 @@ impl<S: ByteSource> Session<S> {
             if let Some(space) = hiewbie_core::InspectorSpace::code(self.columns, self.rows, widest)
             {
                 let selected = rows.iter().find(|row| row.contains(current));
-                inspector = Some(self.editor.inspect_code(space, selected, false));
+                inspector = Some(self.editor.inspect_code_with_descriptions(
+                    space,
+                    selected,
+                    false,
+                    self.instruction_descriptions,
+                ));
             }
         }
         Ok(ViewLines {
@@ -7362,6 +7378,26 @@ mod tests {
                 "{expected}: {text:#?}"
             );
         }
+        session.request(Request::Resize {
+            columns: 180,
+            rows: 25,
+        });
+        session.request(Request::ToggleInspector);
+        let description = session.frame().inspector.unwrap();
+        assert!(
+            description
+                .lines
+                .iter()
+                .any(|line| line.contains("Clears the display."))
+        );
+        session.request(Request::SetInstructionDescriptions { enabled: false });
+        let description = session.frame().inspector.unwrap();
+        assert!(
+            !description
+                .lines
+                .iter()
+                .any(|line| line.contains("Clears the display."))
+        );
         assert_eq!(
             session.frame().analysis.unwrap().profile_mode.as_deref(),
             Some("chip8-decoder.chip8")
@@ -13219,6 +13255,32 @@ mod tests {
             let width: usize = line.iter().map(|cell| cell.text.chars().count()).sum();
             assert!(width <= frame.columns, "{width} > {}", frame.columns);
         }
+    }
+
+    #[test]
+    fn browser_instruction_descriptions_have_their_own_preference() {
+        let mut session = Session::new(MemorySource::new(vec![0xb8, 42, 0, 0, 0, 0xc3]));
+        session.request(Request::Resize {
+            columns: 180,
+            rows: 25,
+        });
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        session.request(Request::ToggleInspector);
+        let shown = session.frame();
+        assert!(shown.instruction_descriptions);
+        assert!(
+            shown
+                .inspector
+                .unwrap()
+                .lines
+                .iter()
+                .any(|line| line.contains("Writes 42 to EAX"))
+        );
+        session.request(Request::SetInstructionDescriptions { enabled: false });
+        let hidden = session.frame();
+        assert!(hidden.inspector.is_some());
+        assert!(!hidden.instruction_descriptions);
+        assert_eq!(hidden.cursor, shown.cursor);
     }
 
     #[test]

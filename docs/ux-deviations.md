@@ -1984,6 +1984,17 @@ and verifies the divider through the bottom of the view.
 
 **In Help**, Hex: The native Inspector starts on. Set layout.inspector to false to start with it hidden. *Why:* Cursor and destination details can be shown as soon as the wide view opens.
 
+## WIDE-10
+
+**Approved by the owner on 2026-12-28** for [#1720](https://github.com/stokaro/hiewbie/issues/1720).
+HIEW 8.63 shows its Decode row in the document viewport. Wide Decode can
+also give a short static reading of that instruction in the existing
+Inspector. An ordinary instruction uses the `Instruction` heading. A branch
+or return keeps its heading, existing actions, and a preview when available.
+For example, `mov eax, 42` shows `Writes 42 to EAX.` The user can disable
+instruction descriptions independently of the Inspector. The setting is on
+by default and applies to built-in and portable decoder descriptions.
+
 ## ENC-01
 
 **Approved by the owner on 2026-12-22.** Draw the native encoding catalog

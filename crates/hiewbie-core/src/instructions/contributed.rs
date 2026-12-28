@@ -763,6 +763,17 @@ pub enum AssemblyReply {
     Number(i64),
 }
 
+/// Maximum bytes accepted from an optional instruction description.
+pub const MAX_INSTRUCTION_DESCRIPTION_BYTES: usize = 192;
+
+pub fn valid_instruction_description(text: &str) -> bool {
+    !text.trim().is_empty()
+        && text.len() <= MAX_INSTRUCTION_DESCRIPTION_BYTES
+        && text
+            .bytes()
+            .all(|byte| byte == b' ' || byte.is_ascii_graphic())
+}
+
 /// Decoders of the loaded plugins, and the assemblers of those that declare
 /// one. A frontend implements this over the plugin runtime and gives it to the
 /// editor with [`crate::Editor::set_decoders`]. An error of [`Self::decode`]
@@ -773,6 +784,12 @@ pub trait Decoders: Send + Sync {
 
     /// Run one call. The caller checks the result with [`check_batch`].
     fn decode(&self, request: &DecodeRequest<'_>) -> Result<Vec<ContributedInstruction>, String>;
+
+    /// Optional explanation for one already decoded instruction. Nothing in
+    /// this request needs access to a document or to the current viewport.
+    fn describe(&self, _request: &DecodeRequest<'_>) -> Option<String> {
+        None
+    }
 
     /// The profile that the plugin chooses for a file that a `machine=` line
     /// of the architecture, or of the one with its `odd=` line, claims.

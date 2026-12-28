@@ -60,6 +60,7 @@ export const exports = {
   hiewbie_event: { type: '(row: i32, key: i32) -> i32', does: 'Gets a key that the user pressed on a row and returns the length of the new report.', required: 'for `key=` and `format-view@2`' },
   hiewbie_update: { type: '(events: i32) -> i32', does: 'Draws a view that stays open again after a change.', required: 'for `view=`' },
   hiewbie_decode: { does: 'Decodes the instructions of a window of bytes.', required: 'for `contributes=decoder`', more: `${points}#decoder` },
+  hiewbie_describe: { does: 'Describes one decoded instruction for the wide Inspector.', required: 'optional with `decoder@2`', more: `${points}#instruction-descriptions` },
   hiewbie_profile: { does: 'Chooses the processor from the header of the file.', required: 'optional, for `decoder@2`', more: `${points}#decoder-version-2` },
   hiewbie_configure: { does: 'Checks the file that describes the instruction set and keeps its short form.', required: 'for a `config=` line', more: `${points}#configured-decoders` },
   hiewbie_assemble: { does: 'Turns one typed instruction into bytes.', required: 'for `contributes=assembler@1`', more: `${points}#assembler` },

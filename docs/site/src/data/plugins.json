@@ -176,7 +176,7 @@
     "extension.chip8-decoder.listing"
    ],
    "needs": [],
-   "recordingKilobytes": 364
+   "recordingKilobytes": 362
   },
   {
    "id": "command-menu",
@@ -3789,6 +3789,30 @@
     {
      "id": "opcode-table",
      "path": "examples/plugins/opcode-table"
+    }
+   ]
+  },
+  {
+   "name": "hiewbie_describe",
+   "signature": "hiewbie_describe",
+   "required": [
+    {
+     "text": "optional with "
+    },
+    {
+     "code": "decoder@2"
+    }
+   ],
+   "does": [
+    {
+     "text": "Describes one decoded instruction for the wide Inspector."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#instruction-descriptions",
+   "usedBy": [
+    {
+     "id": "chip8-decoder",
+     "path": "examples/plugins/chip8-decoder"
     }
    ]
   },

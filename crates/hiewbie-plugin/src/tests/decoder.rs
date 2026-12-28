@@ -461,6 +461,27 @@ fn plugin_decoders_serve_the_core_and_report_failures_as_text() {
 }
 
 #[test]
+fn instruction_descriptions_reject_control_invalid_and_oversized_text() {
+    use crate::decoder::read_description;
+    use hiewbie_core::instructions::MAX_INSTRUCTION_DESCRIPTION_BYTES;
+
+    for rejected in [
+        Vec::new(),
+        b" ".to_vec(),
+        b"two\nlines".to_vec(),
+        b"escape\x1b".to_vec(),
+        vec![0xff],
+        vec![b'x'; MAX_INSTRUCTION_DESCRIPTION_BYTES + 1],
+    ] {
+        assert_eq!(read_description(rejected), None);
+    }
+    assert_eq!(
+        read_description(b"Moves the byte.".to_vec()).as_deref(),
+        Some("Moves the byte.")
+    );
+}
+
+#[test]
 fn the_shipped_chip8_decoder_decodes_through_the_runtime() {
     use hiewbie_core::extensions::Artifact;
 
@@ -492,6 +513,20 @@ fn the_shipped_chip8_decoder_decodes_through_the_runtime() {
         count: MAX_BATCH_INSTRUCTIONS,
         records: None,
     };
+    let describe = DecodeRequest {
+        bytes: &program[..2],
+        count: 1,
+        ..request(None, 0x200)
+    };
+    assert_eq!(
+        decoders.describe(&describe).as_deref(),
+        Some("Clears the display.")
+    );
+    let incomplete = DecodeRequest {
+        bytes: &program[..1],
+        ..describe
+    };
+    assert_eq!(decoders.describe(&incomplete), None);
     let decoded = decoders.decode(&request(None, 0x200)).unwrap();
     assert_eq!(
         decoded
