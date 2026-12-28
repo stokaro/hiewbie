@@ -20,6 +20,9 @@ the owner's choices, the working controls and the checks on the two editors.
 These are documentation observations. The mockups use hiewbie fixtures and
 its own terminology.
 
+The [follow-up evaluation](inspector-follow-ups.md) covers a transient pin,
+file overview, more readings, and resident HXE views.
+
 ## Data available today
 
 | Information | Existing path | Work for the first pane |
