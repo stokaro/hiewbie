@@ -320,6 +320,15 @@ the script assembles from the specification. The
 BSD-2-Clause-Patent, was read to decide where the specification and Spore
 differ. No code comes from it.
 
+## HIEW save-state import
+
+Field locations and view codes for HIEW 8.63 state format 4 came from
+black-box observation on Windows x64. Ctrl+F10 saved independently generated
+Text, Hex and Decode sessions, including two documents visited in sequence.
+Tests generate the observed layout and compress it with the independently
+licensed codec listed in [the inventory](dependencies.md#hiew-state-import).
+The test fixtures contain synthetic document paths and coordinates.
+
 ## Symbol-table format references and fixture provenance
 
 The symbol-reader work uses published layout facts from these primary sources:

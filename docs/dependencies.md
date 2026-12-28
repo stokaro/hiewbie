@@ -24,6 +24,17 @@ the packages from the registry except for the pinned
 The separately retained agent skills have their own provenance and
 notices in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
+## HIEW state import
+
+The native CLI uses [brieflz 0.2.0](https://docs.rs/brieflz/0.2.0/brieflz/)
+solely to decompress the legacy save-state payload. The registry archive
+reports [revision `43790540b793c461a6141dc2cc250294a805a1cf`](https://github.com/hey-jj/brieflz/tree/43790540b793c461a6141dc2cc250294a805a1cf).
+Its `LICENSE` carries the Zlib license and covers the Rust implementation and
+the original BriefLZ codec. The native package notice collector takes that
+file from the registry archive. The codec has no runtime dependencies or
+native build step. The importer uses the bounded decoder after validating
+the measured session size and compressed length.
+
 ## Dependency boundaries
 
 | Workspace component | Third-party dependency boundary |

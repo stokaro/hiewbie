@@ -1,6 +1,6 @@
 ---
 title: Coming from HIEW
-description: Start hiewbie with the settings of HIEW 8.63, import your hiew8.ini, and see what does not transfer.
+description: Start hiewbie with the settings of HIEW 8.63, import your hiew8.ini and convert your hiew.sav.
 ---
 
 import { Code } from '@astrojs/starlight/components';
@@ -87,6 +87,24 @@ hiewbie does not import these. The table says where to find the same thing.
 
 <HiewSettings kind="intentional-difference" />
 
+## Import your hiew.sav
+
+Use HIEW 8.63's save-state file to carry over recent files, their view modes, and their saved positions.
+
+```sh
+hiewbie --import-hiew-state hiew.sav hiewbie.sav
+hiewbie --state hiewbie.sav program.exe
+```
+
+Choose a new file for the output. If you moved your files from Windows to macOS or Linux, map the old directory to its new location.
+
+```sh
+hiewbie --import-hiew-state hiew.sav hiewbie.sav --map 'C:\Tools' "$HOME/tools"
+hiewbie --state hiewbie.sav "$HOME/tools/program.exe"
+```
+
+Add `--encoding` with the original code page for non-ASCII paths, for example `--encoding windows-1251`.
+
 ## Your other files
 
 | File of HIEW | In hiewbie |
@@ -94,5 +112,6 @@ hiewbie does not import these. The table says where to find the same thing.
 | Names, `program.exe.names` | Read and written with <kbd>F10</kbd> and <kbd>F11</kbd> in the list of names, <kbd>F12</kbd> |
 | `hiew.xlt` with tables of characters, version 5.40 | Used when it is in the current folder or beside the program |
 | Crypt programs | <kbd>F10</kbd> in the Crypt window loads them, and <kbd>F9</kbd> writes the same format |
-| Macros and the saved place, `hiew.sav` | Not read. Record a macro again with <kbd>Ctrl+.</kbd> |
+| Session history, `hiew.sav` | [Convert it to `hiewbie.sav`](#import-your-hiewsav) |
+| HIEW macro recordings | Record the sequence again with <kbd>Ctrl+.</kbd> |
 | HEM modules | In the folder `Hem` beside the program, see [HEM modules](/hiew/modules/) |
