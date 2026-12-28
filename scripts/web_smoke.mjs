@@ -10833,7 +10833,7 @@ try {
     assert.match(await text(referenceRows), /0000000000000074.*Branch.*EA04000100/);
     await referenceButton("Go to source");
     await waitPosition("0000000000000074");
-    await runNamed("analysis.instruction-relocations");
+    await key("F8", false, false, true);
     await poll("DOS instruction relocations", async () =>
         (await text("#dialog-title")) === "Instruction relocations @ 00000074");
     assert.match(await text('[aria-label="Relocation records"]'),

@@ -6400,8 +6400,8 @@ function commandRestriction(command) {
     if (command.id === "edit.begin" && frame.mode === "Text" && !frame.text.can_edit) {
         return "Choose an editable Text encoding or switch to Hex.";
     }
-    if (command.id === "analysis.instruction-relocations" && (frame.mode !== "Decode" || frame.editing)) {
-        return "Select an instruction in Decode view.";
+    if (command.id === "analysis.instruction-relocations" && frame.instruction_relocations_unavailable) {
+        return frame.instruction_relocations_unavailable;
     }
     if (command.browser === "structural" && frame.mode === "Text") return "Use Hex or Decode mode.";
     if (command.browser === "block-transfer" && !frame.block_marked) return "Complete the marked block first.";
@@ -6758,6 +6758,7 @@ function showHelp() {
         "F5 Goto · File offset, relative offset or mapped address. $ enters the last Calculator result",
         "$ in a document view copies the current displayed address; $ in assembly uses the current instruction address.",
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
+        "Shift+F8 in DOS or PE Decode · Show relocation records for the current instruction.",
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
         "In Search, F2 switches direction and F4 switches between File and Block. Esc keeps both settings for repeat.",
@@ -6945,6 +6946,9 @@ function functionSlots(layer = "normal") {
         put(6, block ? "MovBlk" : "RefQry", block ? (() => showBlockTransfer("move"))
             : viewing && binary && showReferenceQuery);
         put(7, "NextSr", viewing && repeatSearch);
+        if (viewing && code && !frame.instruction_relocations_unavailable) {
+            put(8, "Reloc", () => send("named", { id: "analysis.instruction-relocations" }));
+        }
         put(9, "OffTbl", viewing && binary && showOffsetTable);
         if (!code && !text) put(12, "AddNam", viewing && (() => showAnnotations("name")));
     } else if (layer === "ctrl") {

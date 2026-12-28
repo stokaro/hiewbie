@@ -1,5 +1,5 @@
 use super::{BinaryFormat, ByteSource, Editor, Effect, Error, FileRange, ViewMode, analysis_error};
-use crate::formats::StructureRef;
+use crate::formats::{Executable, StructureRef};
 use crate::instructions::DecodeStatus;
 
 /// A checked Decode instruction and the revision of its relocation metadata.
@@ -39,27 +39,35 @@ impl InstructionRelocation {
 }
 
 impl<S: ByteSource> Editor<S> {
-    /// Resolve the selected instruction using its displayed row boundary.
-    pub fn instruction_relocations(&mut self) -> Result<InstructionRelocations, Error> {
+    pub(super) fn instruction_relocation_image(&self) -> Result<&Executable, Error> {
         if self.mode != ViewMode::Code || self.is_editing() {
             return Err(Error::Unavailable("Select an instruction in Decode view"));
         }
-        self.refresh_analysis();
         if self.decode_context().raw {
             return Err(Error::Unavailable(
                 "Instruction relocations need a mapped DOS or PE image",
             ));
         }
-        let incomplete = match self.executable() {
-            Some(image) if image.format == BinaryFormat::Mz => !image.dos_relocations_complete(),
-            Some(image) if matches!(image.format, BinaryFormat::Pe32 | BinaryFormat::Pe64) => {
-                !image.base_relocations_available()
-            }
-            _ => {
-                return Err(Error::Unavailable(
-                    "Instruction relocations are available for DOS MZ and PE images",
-                ));
-            }
+        self.executable()
+            .filter(|image| {
+                matches!(
+                    image.format,
+                    BinaryFormat::Mz | BinaryFormat::Pe32 | BinaryFormat::Pe64
+                )
+            })
+            .ok_or(Error::Unavailable(
+                "Instruction relocations are available for DOS MZ and PE images",
+            ))
+    }
+
+    /// Resolve the selected instruction using its displayed row boundary.
+    pub fn instruction_relocations(&mut self) -> Result<InstructionRelocations, Error> {
+        self.refresh_analysis();
+        let image = self.instruction_relocation_image()?;
+        let incomplete = if image.format == BinaryFormat::Mz {
+            !image.dos_relocations_complete()
+        } else {
+            !image.base_relocations_available()
         };
         let generation = self.document.generation();
         let cursor = self.cursor;

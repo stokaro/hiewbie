@@ -3208,6 +3208,20 @@ parameters. Unrecognized or over-budget names use the stored spelling.
 Wide Decode presents identifiable GNU Fortran module members as `mesh.solve`.
 Ambiguous external names such as `solve_` retain their exact spelling.
 
+## DEC-52
+
+**Approved by the owner on 2026-12-28.** In DOS MZ and PE Decode view,
+Shift+F8 `Reloc` opens a list of loader writes touching the current
+instruction. Each row gives the type, byte range, and table record offset.
+Enter opens the record in Hex and Backspace returns to the instruction.
+`Banks` keeps the key where an extension address map is active, and
+`Instruction relocations` remains available through Commands.
+
+In HIEW 8.63, F6 on the generated DOS far call at 74h showed
+`Target not found`. The digit next to the operand followed the call's code
+destination. HIEW 8.63 leaves Shift+F8 unbound in this view. Hiewbie retains
+F6 for references and adds the separate path to the loader table.
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

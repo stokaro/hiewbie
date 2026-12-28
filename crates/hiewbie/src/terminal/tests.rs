@@ -18220,6 +18220,12 @@ fn index_command(ui: &mut Ui<MemorySource>, command: &str) -> UiAction {
     key(ui, KeyCode::Enter)
 }
 
+pub(super) fn pe_relocation_view() -> Ui<MemorySource> {
+    let mut app = ui(&pe_checksum_fixture::sample(0x14c));
+    app.dispatch(Command::SetMode(ViewMode::Code));
+    app
+}
+
 #[test]
 fn instruction_relocations_open_the_selected_record_and_return_to_decode() {
     let mut image = structures::dos::far_jump_mz();
@@ -18233,7 +18239,7 @@ fn instruction_relocations_open_the_selected_record_and_return_to_decode() {
     let cursor = app.editor.cursor();
     let top = app.top;
 
-    index_command(&mut app, "analysis.instruction-relocations");
+    app.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::SHIFT));
     let list = screen(&mut app, 80, 25);
     assert!(
         list.contains("Instruction relocations @ 00000074"),

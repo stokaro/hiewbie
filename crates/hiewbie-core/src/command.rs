@@ -2112,6 +2112,7 @@ impl<S: ByteSource> Editor<S> {
     pub fn analysis_command_unavailable(&self, command: Command) -> Option<&'static str> {
         let current = self.analysis.is_current(&self.document);
         let result = match command {
+            Command::OpenInstructionRelocations => self.instruction_relocation_image().map(|_| ()),
             Command::FindReferences | Command::NextReference => {
                 let resume = command == Command::NextReference;
                 self.check_reference_view(resume, None).and_then(|()| {

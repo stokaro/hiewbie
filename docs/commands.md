@@ -4899,8 +4899,9 @@ external targets stay unresolved for branch navigation and reference search.
 
 #### Instruction relocations
 
-In Decode, press F1, then `/`, and run **Instruction relocations**. In the
-browser, find it under **Commands → Advanced commands**. The list shows
+In DOS MZ or PE Decode view, press Shift+F8 **Reloc**. If an extension uses
+Shift+F8 for **Banks**, open **Instruction relocations** through F1, then `/`.
+The browser also lists it under **Commands → Advanced commands**. The list shows
 checked DOS MZ or PE32/PE32+ loader writes that overlap the current
 instruction. Each row gives the relocation type, the file byte range it
 writes, and the file offset of the table record.

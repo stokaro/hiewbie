@@ -1511,6 +1511,8 @@ pub(crate) struct Frame {
     reference_query: ReferenceQueryFrame,
     reference_page: Option<ReferencePage>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    instruction_relocations_unavailable: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     instruction_relocations: Option<InstructionRelocationFrame>,
     branches: Vec<BranchActionFrame>,
     /// The complete parts of the current Decode row with their labels.
@@ -6154,6 +6156,9 @@ impl<S: ByteSource> Session<S> {
                 }),
             branches,
             code_row,
+            instruction_relocations_unavailable: self
+                .editor
+                .analysis_command_unavailable(Command::OpenInstructionRelocations),
             instruction_relocations: self.instruction_relocations.map(|query| {
                 InstructionRelocationFrame {
                     address: format!("{:08X}", query.instruction.offset.get()),

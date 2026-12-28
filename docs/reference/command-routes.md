@@ -23,7 +23,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | --- | --- | --- |
 | `analysis.close-reference-list` | — | editor |
 | `analysis.find-references` | F6 | editor |
-| `analysis.instruction-relocations` | — | editor |
+| `analysis.instruction-relocations` | Shift+F8 | editor |
 | `analysis.next-reference` | Ctrl+F6 | editor |
 | `analysis.reference-list` | — | editor |
 | `analysis.reference-page` | — | editor |
