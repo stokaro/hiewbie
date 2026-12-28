@@ -353,16 +353,19 @@ pub(super) fn render_progress(
 
 pub(super) fn render_inspector(frame: &mut Frame<'_>, body: Rect, panel: hiewbie_core::Inspector) {
     let x = body.x + panel.column as u16;
+    for y in body.y..body.bottom() {
+        frame.buffer_mut().set_string(x, y, "│", BYTE_BODY);
+    }
     for (row, line) in panel.lines.into_iter().enumerate() {
+        let text = line.strip_prefix("│ ").unwrap_or(&line);
         let style = if row == 0 {
             BYTE_BODY.fg(Color::Yellow)
         } else {
             BYTE_BODY
         };
-        frame.render_widget(
-            Paragraph::new(line).style(style),
-            Rect::new(x, body.y + row as u16, body.right() - x, 1),
-        );
+        frame
+            .buffer_mut()
+            .set_string(x + 2, body.y + row as u16, text, style);
     }
 }
 

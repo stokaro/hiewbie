@@ -18,7 +18,7 @@ use hiewbie::file::{DeviceOpenMode, FileSource};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Style};
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Paragraph};
 use ratatui::{Frame, Terminal};
 
@@ -240,7 +240,7 @@ enum EntryKind {
     Up,
     Directory,
     File,
-    /// A record of an archive that has no bytes, such as a link.
+    /// An entry that the picker lists without opening as a file.
     Other,
 }
 
@@ -250,6 +250,7 @@ struct Entry {
     size: Option<u64>,
     display: String,
     screen_width: u16,
+    marker: Option<char>,
     name_key: String,
     extension_key: String,
     modified: Option<SystemTime>,
@@ -274,6 +275,7 @@ impl Entry {
             size: None,
             display,
             screen_width,
+            marker: None,
             name_key,
             extension_key,
             modified: None,
@@ -291,19 +293,29 @@ impl Entry {
         }
     }
 
-    fn native(name: OsString, metadata: &Metadata, link: Option<&Metadata>) -> Self {
-        let hidden = attributes::is_hidden(&name, metadata);
-        let kind = if metadata.is_dir() {
-            EntryKind::Directory
-        } else {
-            EntryKind::File
+    fn native(name: OsString, metadata: &Metadata, target: Option<&Metadata>) -> Self {
+        let hidden = attributes::is_hidden(&name, target.unwrap_or(metadata));
+        let kind = match target {
+            Some(target) if target.is_dir() => EntryKind::Directory,
+            Some(target) if target.is_file() => EntryKind::File,
+            _ => EntryKind::Other,
         };
         Self {
-            size: (kind == EntryKind::File).then_some(metadata.len()),
-            modified: metadata.modified().ok(),
-            details: attributes::cells(link.unwrap_or(metadata)).iter().collect(),
+            size: target.filter(|target| target.is_file()).map(Metadata::len),
+            modified: target.unwrap_or(metadata).modified().ok(),
+            details: attributes::cells(metadata).iter().collect(),
             hidden,
+            marker: attributes::name_marker(&name, metadata, target),
             ..Self::new(name, kind)
+        }
+    }
+
+    fn prefix(&self, marks: bool, indent_files: bool) -> Option<char> {
+        if marks {
+            self.marker
+                .or_else(|| (indent_files && !self.directory()).then_some(' '))
+        } else {
+            None
         }
     }
 
@@ -345,6 +357,7 @@ pub(super) struct FilePicker {
     first: usize,
     rows: usize,
     name_width: u16,
+    indent_files: bool,
     initial_selection: Option<OsString>,
     sort: Sort,
     reverse: bool,
@@ -397,6 +410,7 @@ impl FilePicker {
             first: 0,
             rows: 1,
             name_width: 12,
+            indent_files: false,
             initial_selection,
             sort: Sort::Name,
             reverse: false,
@@ -659,12 +673,16 @@ impl FilePicker {
 
     fn reorder(&mut self, selection: Option<&OsStr>) {
         let mask = filter::FilenameMask::new(&self.filter);
+        let marks = self.file_markers();
         self.order = self
             .entries
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
-                (self.show_hidden || !entry.hidden)
+                (self.shelf.is_some()
+                    || marks && !self.output_selection
+                    || entry.kind != EntryKind::Other)
+                    && (self.show_hidden || !entry.hidden)
                     && (entry.directory()
                         || self.filter == "*"
                         || mask.matches(&entry.name.to_string_lossy()))
@@ -693,9 +711,19 @@ impl FilePicker {
                     .then(if self.reverse { order.reverse() } else { order })
             });
         }
+        self.indent_files = marks
+            && self
+                .order
+                .iter()
+                .any(|index| self.entries[*index].kind == EntryKind::Directory);
         self.name_width = 12;
         for entry in &self.entries {
-            self.name_width = self.name_width.max(entry.screen_width);
+            let prefix = entry.prefix(marks, self.indent_files);
+            self.name_width = self.name_width.max(
+                entry
+                    .screen_width
+                    .saturating_add(u16::from(prefix.is_some())),
+            );
         }
         self.selected = selection
             .and_then(|name| {
@@ -705,6 +733,10 @@ impl FilePicker {
             })
             .unwrap_or(0);
         self.scroll();
+    }
+
+    fn file_markers(&self) -> bool {
+        self.layout.wide && self.shelf.is_none()
     }
 
     fn scroll(&mut self) {
@@ -1114,9 +1146,10 @@ impl FilePicker {
                 }
             }
             EntryKind::Directory => self.load_directory(self.directory.join(&entry.name), None),
-            EntryKind::File | EntryKind::Other => {
+            EntryKind::File => {
                 return Action::Open(self.directory.join(&entry.name));
             }
+            EntryKind::Other => self.error = Some("Select a regular file or directory".into()),
         }
         Action::Continue
     }
@@ -1186,6 +1219,7 @@ impl FilePicker {
                     frame,
                     Rect::new(body.x, body.y + (row - self.first) as u16, body.width, 1),
                     &self.entries[*index],
+                    self.entries[*index].prefix(self.file_markers(), self.indent_files),
                     [name_width, details_width as u16],
                     self.size_in_units,
                     row == self.selected,
@@ -1259,31 +1293,34 @@ fn read_page(path: &Path, files: &mut Peekable<fs::ReadDir>) -> io::Result<Vec<E
     }
     for entry in files.by_ref().take(MAX_ENTRIES) {
         let entry = entry?;
-        // A concurrent rename or dangling symbolic link need not hide its siblings.
-        let Ok((metadata, link)) = entry_metadata(&entry) else {
+        // A concurrent rename need not hide the rest of the directory.
+        let Ok(metadata) = entry.metadata() else {
             continue;
         };
-        if metadata.is_file() || metadata.is_dir() {
-            entries.push(Entry::native(entry.file_name(), &metadata, link.as_ref()));
-        }
+        let resolved = if metadata.is_symlink() {
+            match fs::metadata(entry.path()) {
+                Ok(target) => Some(target),
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                    ) =>
+                {
+                    None
+                }
+                Err(_) => continue,
+            }
+        } else {
+            None
+        };
+        let target = if metadata.is_symlink() {
+            resolved.as_ref()
+        } else {
+            Some(&metadata)
+        };
+        entries.push(Entry::native(entry.file_name(), &metadata, target));
     }
     Ok(entries)
-}
-
-#[cfg(unix)]
-fn entry_metadata(entry: &fs::DirEntry) -> io::Result<(Metadata, Option<Metadata>)> {
-    let metadata = entry.metadata()?;
-    if metadata.is_symlink() {
-        // Show the link's own mode while keeping target navigation and size.
-        Ok((fs::metadata(entry.path())?, Some(metadata)))
-    } else {
-        Ok((metadata, None))
-    }
-}
-
-#[cfg(windows)]
-fn entry_metadata(entry: &fs::DirEntry) -> io::Result<(Metadata, Option<Metadata>)> {
-    fs::metadata(entry.path()).map(|metadata| (metadata, None))
 }
 
 /// HIEW centers the directory on the top border with at least one border
@@ -1346,6 +1383,7 @@ fn render_entry(
     frame: &mut Frame<'_>,
     area: Rect,
     entry: &Entry,
+    prefix: Option<char>,
     [name_width, details_width]: [u16; 2],
     size_in_units: bool,
     selected: bool,
@@ -1365,7 +1403,8 @@ fn render_entry(
     } else {
         timestamp::columns(entry.modified, entry.clock_time)
     };
-    let edge = if entry.screen_width > name_width {
+    let marker_width = u16::from(prefix.is_some());
+    let edge = if entry.screen_width.saturating_add(marker_width) > name_width {
         '►'
     } else {
         '│'
@@ -1377,8 +1416,15 @@ fn render_entry(
         details = usize::from(details_width),
     );
     frame.render_widget(Block::default().style(style), area);
+    let name = match prefix {
+        Some(marker) => Line::from(vec![
+            Span::raw(marker.to_string()),
+            Span::raw(entry.display.as_str()),
+        ]),
+        None => Line::raw(entry.display.as_str()),
+    };
     frame.render_widget(
-        Paragraph::new(entry.display.as_str()).style(style),
+        Paragraph::new(name).style(style),
         Rect::new(area.x, area.y, name_width, 1),
     );
     frame.render_widget(

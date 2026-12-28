@@ -174,9 +174,29 @@ impl<S: ByteSource> CodeRows<'_, S> {
     /// where they are needed.
     #[must_use]
     pub fn start(&self, row: &CodeRow, columns: &RowColumns, cursor: FileOffset) -> RowStart {
+        self.start_with_name(row, columns, cursor, self.name(row))
+    }
+
+    /// Begin an instruction whose name has already been drawn above it.
+    #[must_use]
+    pub fn start_at_address(
+        &self,
+        row: &CodeRow,
+        columns: &RowColumns,
+        cursor: FileOffset,
+    ) -> RowStart {
+        self.start_with_name(row, columns, cursor, None)
+    }
+
+    fn start_with_name(
+        &self,
+        row: &CodeRow,
+        columns: &RowColumns,
+        cursor: FileOffset,
+        name: Option<String>,
+    ) -> RowStart {
         let bundle = self.bundle_row(row);
         let joint = bundle_joint(bundle);
-        let name = self.name(row);
         let field = columns.opcode - 2;
         let selected = row.contains(cursor);
         let covers_bytes = name.as_ref().is_some_and(|name| {

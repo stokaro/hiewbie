@@ -159,4 +159,6 @@ read volume are independent of timing and host load.
 
 [Pinning and overview #1717](https://github.com/stokaro/hiewbie/issues/1717)
 and [additional readings and HXE views #1718](https://github.com/stokaro/hiewbie/issues/1718)
-remain separate. No saved preference or ABI change is part of this delivery.
+remain separate. The original delivery had no saved preference. The owner
+subsequently approved the native default and
+[`layout.inspector`](../settings.md#inspector) in [WIDE-09](../ux-deviations.md#wide-09).

@@ -595,8 +595,14 @@ the last backed byte.
 #### Optional Inspector
 
 The [delivery checks](evidence/wide-inspector-1146.md#delivery) cover the
-[Inspector](commands.md#inspector) in Hex and Decode. This opt-in addition
-uses the measured document width and preserves the classic layout.
+[Inspector](commands.md#inspector) in Hex and Decode. The current native
+default and full-height divider are recorded in [WIDE-09](ux-deviations.md#wide-09).
+The frontend uses the measured document width and preserves the classic layout.
+
+The [native Files tests](../crates/hiewbie/src/terminal/file_picker/tests.rs)
+cover [file type marks](ux-deviations.md#file-02) and the original path
+behind a trimmed row. The [Decode name tests](../crates/hiewbie/src/terminal/code_names_tests.rs)
+cover [long labels](ux-deviations.md#dec-42) above their instruction.
 
 #### Help width and the encoding catalog
 

@@ -1594,6 +1594,16 @@ Windows Files shows the actual read-only, archive, system, and hidden flags in
 the four-cell Attr column. Unix Files shows file type and permission bits,
 including special mode bits, in a Mode column. A symbolic link to a listed
 file or directory displays its own mode and follows the target on Enter.
+
+The wide Files layout prefixes directories with `/` on Unix or `\` on
+Windows. When the list contains a subdirectory, a plain file leaves one
+space before its name. The other prefixes follow the
+[Midnight Commander type column](https://source.midnight-commander.org/man/mc.html).
+They are `*` for executable files, `@` for symbolic links, `~` for links to
+directories, `!` for broken links, `=` for sockets, `|` for pipes, `-` for
+character devices, and `+` for block devices. Unix checks the execute bits.
+Windows marks EXE, COM, BAT and CMD files. Broken links and special files
+can be seen in Files. Enter opens regular files and directories.
 The Files time columns round odd seconds upward and display two-second DOS
 units. Windows uses the host's local time zone at the rounded instant. Other
 hosts use UTC. The file information panel reports its modification time in
@@ -2216,11 +2226,12 @@ or a save applies it to the transaction.
 
 ### Inspector
 
-In wide Hex or Decode, press **F1 then V** to show or hide the Inspector,
-including while editing. In the browser, choose **Show Inspector** or
-**Hide Inspector** under View or in Commands. It starts off. The terminal
-keeps the setting for the session, the browser for the open file. It has
-no focus, editing keys or saved profile option. `--hiew-layout` keeps the
+In native wide Hex or Decode, the Inspector starts on. Set
+[`layout.inspector` to `false`](settings.md#inspector) to start with it hidden.
+Press **F1 then V** to show or hide it for the session, including while editing.
+In the browser it starts off. Choose **Show Inspector** or **Hide Inspector**
+under View or in Commands for the open file. The panel has no focus or
+editing keys. `--hiew-layout` keeps the
 classic screen. Text and resident extensions take priority. Return to Hex
 or Decode or make the window larger to see the panel again.
 
@@ -2230,7 +2241,8 @@ or Decode or make the window larger to see the panel again.
 | Decode | Direct destination, mode, addresses and up to 3 instructions | 146, or the longest visible line plus 42 if it needs more room |
 
 Both require 12 document rows (14 terminal rows). The two-cell gap and
-40-cell panel follow the editor. At 142 columns Hex can grow to 32 bytes
+40-cell panel follow the editor. The native divider runs to the bottom
+of the document rows. At 142 columns Hex can grow to 32 bytes
 and temporarily hide the panel. A right position bar takes one extra
 cell. Browser measurements use the actual address width, including 16
 digits above 4 GiB.
@@ -4689,6 +4701,11 @@ The browser editor shows the same rows in the same columns. Its page has no
 control for the width of the opcode column and none for Naked operands.
 
 ### Show names and comments in Decode
+
+In the native wide layout, a label that is too long for the address field
+appears on its own row immediately before the instruction. Both rows show
+the same address. Clicking the label selects that instruction. Decode edit
+and the classic layout keep their compact rows.
 
 As in HIEW 8.63, Decode shows names in place of addresses. Alt+F11 switches
 between names and numbers, and the command catalog has the same control.

@@ -9,6 +9,7 @@ mod offsets;
 mod text;
 
 pub use columns::{ByteWindow, OpcodeColumn, RowColumns, RowStart, bundle_joint};
+pub use names::row_label;
 pub(crate) use offsets::{CodeOffsets, FieldSite};
 pub(crate) use text::data_text;
 pub use text::{TextKind, TextPart};
@@ -143,6 +144,10 @@ impl<'a, S: ByteSource> CodeRows<'a, S> {
             image,
             editor,
         }
+    }
+
+    pub fn into_names(self) -> CodeNames {
+        self.names
     }
 
     /// Whether the row shows a local address.

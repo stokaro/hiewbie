@@ -3,9 +3,9 @@
 use std::{ffi::OsStr, fs::Metadata};
 
 #[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{FileTypeExt, MetadataExt};
 #[cfg(windows)]
-use std::os::windows::fs::MetadataExt;
+use std::{os::windows::fs::MetadataExt, path::Path};
 
 #[cfg(unix)]
 pub(super) const WIDTH: usize = 10;
@@ -29,14 +29,66 @@ pub(super) fn cells(metadata: &Metadata) -> [char; WIDTH] {
 
 #[cfg(unix)]
 pub(super) fn cells(metadata: &Metadata) -> [char; WIDTH] {
-    let kind = if metadata.is_symlink() {
+    mode_cells(unix_kind(metadata), metadata.mode())
+}
+
+#[cfg(unix)]
+fn unix_kind(metadata: &Metadata) -> char {
+    let kind = metadata.file_type();
+    if kind.is_symlink() {
         'l'
-    } else if metadata.is_dir() {
+    } else if kind.is_dir() {
         'd'
+    } else if kind.is_socket() {
+        's'
+    } else if kind.is_fifo() {
+        'p'
+    } else if kind.is_char_device() {
+        'c'
+    } else if kind.is_block_device() {
+        'b'
     } else {
         '-'
-    };
-    mode_cells(kind, metadata.mode())
+    }
+}
+
+/// One display cell before the filename. A link's own type takes precedence.
+pub(super) fn name_marker(
+    name: &OsStr,
+    metadata: &Metadata,
+    target: Option<&Metadata>,
+) -> Option<char> {
+    if metadata.is_symlink() {
+        return Some(match target {
+            Some(target) if target.is_dir() => '~',
+            Some(_) => '@',
+            None => '!',
+        });
+    }
+    if metadata.is_dir() {
+        return Some(std::path::MAIN_SEPARATOR);
+    }
+    #[cfg(unix)]
+    {
+        let _ = name;
+        match unix_kind(metadata) {
+            's' => return Some('='),
+            'p' => return Some('|'),
+            'c' => return Some('-'),
+            'b' => return Some('+'),
+            _ => {}
+        }
+        (metadata.is_file() && metadata.mode() & 0o111 != 0).then_some('*')
+    }
+    #[cfg(windows)]
+    {
+        let extension = Path::new(name).extension()?.to_str()?;
+        (metadata.is_file()
+            && ["exe", "com", "bat", "cmd"]
+                .iter()
+                .any(|suffix| extension.eq_ignore_ascii_case(suffix)))
+        .then_some('*')
+    }
 }
 
 #[cfg(unix)]

@@ -1753,6 +1753,8 @@ uses the original console colors for the [Hex viewport](reference/hiew-8.63.md#h
 Hiewbie keeps that visual baseline in Classic and offers Forest from the
 [Hex and Decode layout study](evidence/wide-inspector-1146.md) in [#1709](https://github.com/stokaro/hiewbie/pull/1709).
 Forest uses a dark green background, lighter green bars, and lime focus accents.
+In native dialogs, the frame and unselected rows use the same surface.
+The selected row stands out from that surface across its full width.
 The choice applies only when selected in native settings, via `--theme forest`,
 or in the browser's **Terminal colors** picker. Native Forest requires truecolor.
 The same views, key bindings, and edit operations are available in each palette.
@@ -1928,13 +1930,14 @@ columns would put the second reading farther away and need more space.
 The [native control](https://github.com/stokaro/hiewbie/issues/1715) is F1
 then V in wide Hex or Decode, including edit. The
 [browser control](https://github.com/stokaro/hiewbie/issues/1716) is Show
-Inspector or Hide Inspector. Start off. Reserve two spaces and 40 cells
+Inspector or Hide Inspector. The original default was off. The native
+default changed in [WIDE-09](#wide-09). Reserve two spaces and 40 cells
 only after fitting the ordinary row. Hide below 12 body rows, in Text, in
 the classic layout and beside a resident extension. A resize can hide the
 stack even when widening to a 32-byte row. Keep the setting and editor
 focus. The [controls](commands.md#inspector) give the exact thresholds.
 
-**In Help**, Hex: F1 then V toggles the Inspector in wide Hex and Decode. It starts off and hides when space is short. *Why:* Read details beside the document without moving the cursor.
+**In Help**, Hex: F1 then V toggles the Inspector in wide Hex and Decode. It hides when space is short. *Why:* Read details beside the document without moving the cursor.
 
 ## WIDE-07
 
@@ -1960,6 +1963,21 @@ preview can end before a routine does. Only explicit navigation adds a
 return position. See the [acceptance checks](evidence/wide-inspector-1146.md#delivery).
 
 **In Help**, Code: The Inspector previews a direct branch. Use the usual number to follow it and Backspace to return. *Why:* See the destination while keeping the caller and return history in place.
+
+## WIDE-09
+
+**Approved by the owner on 2026-12-28.** In the native wide layout, the
+[Inspector](commands.md#inspector) starts on and its left divider runs
+through the last document row. HIEW 8.63 has one
+[Hex viewport](reference/hiew-8.63.md#hex-viewport).
+This updates the earlier native default in [WIDE-06](#wide-06). The owner
+asked to see the panel without opening Help first. Set
+[`layout.inspector` to `false`](settings.md#inspector) for a quieter startup.
+The panel still requires spare room and shares the current cursor and edit.
+The [native PTY replay](../scripts/pty_smoke.py) checks both startup values
+and verifies the divider through the bottom of the view.
+
+**In Help**, Hex: The native Inspector starts on. Set layout.inspector to false to start with it hidden. *Why:* Cursor and destination details can be shown as soon as the wide view opens.
 
 ## ENC-01
 
@@ -3074,6 +3092,22 @@ instruction length, Esc and repeated paging in a 16 GiB source.
 **In Help**, Code: Page Down and Page Up follow instruction boundaries in
 F3 edit and keep the active digit. *Why:* You can change instructions on
 several screens before deciding whether to save.
+
+## DEC-42
+
+**Approved by the owner on 2026-12-28.** The
+[HIEW 8.63 Decode viewport](reference/hiew-8.63.md#x86-decode-viewport)
+on Windows x64 puts the address, bytes and operation on one line. The
+hiewbie wide view gives a long address label its own line above the
+instruction. Both lines show the same address. This keeps the opcode
+visible and uses more room for the name. The extra line takes one screen
+row. The label selects the same instruction; linear movement and branch
+keys still count instructions. Edit and the classic layout use compact
+rows. The [native name tests](../crates/hiewbie/src/terminal/code_names_tests.rs)
+exercise a long Mach-O symbol, the instruction at the same address, and
+paging around labelled rows.
+
+**In Help**, Code: Wide Decode shows a long label on the line above its instruction at the same address. *Why:* Read long symbols with the instruction bytes still visible.
 
 ## EXT-01
 
@@ -5707,6 +5741,22 @@ See [Files tests](../crates/hiewbie/src/terminal/file_picker/shelf_tests.rs),
 
 **In Help**, Files: Alt+F5 Info shows the type of the selected file and details about a program.
 HIEW leaves Alt+F5 blank in Files. *Why:* You can check a file inside an archive before opening it.
+
+### FILE-02
+
+**Approved by the owner on 2026-12-28.** The
+[Files window in HIEW 8.63](reference/hiew-8.63.md#file-listing) on Windows
+x64 at 80×25 and 100×35 identifies directories in the size column.
+The hiewbie wide layout adds a one-cell prefix to the name. Use the host
+path separator for a directory and the
+[Midnight Commander type marks](https://source.midnight-commander.org/man/mc.html)
+for executable files, links and special filesystem entries. A plain file
+has a one-cell indent when the list includes a subdirectory. A prefix can
+consume the last available cell of a long name. The classic layout keeps
+the original name geometry. The [Files tests](../crates/hiewbie/src/terminal/file_picker/tests.rs)
+check the marks, crop boundary, filtering and opening by the actual path.
+
+**In Help**, Files: Wide Files puts the directory separator or the file type before the name. *Why:* The type is visible beside the name even when the size and Mode columns are far away.
 
 ## Addresses
 

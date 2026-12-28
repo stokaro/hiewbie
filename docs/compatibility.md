@@ -131,6 +131,9 @@ ARM64, broader endianness, and additional instruction sets are hiewbie additions
   Verify resize behavior separately.
   Display native filesystem attributes with the host's conventions, including
   HIEW's DOS attribute cells on Windows and POSIX file modes on Unix.
+  Wide Files adds [type marks](ux-deviations.md#file-02) beside host filenames.
+  Wide Decode fits [long labels](ux-deviations.md#dec-42) above the corresponding
+  instruction with the same address.
   For a plugin screen with a versioned later original recording, match the
   later visible UI where it supersedes the older baseline. Keep the two
   references and their unobserved details separate in the evidence record.

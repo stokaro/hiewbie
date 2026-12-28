@@ -458,6 +458,8 @@ pub(crate) enum AutoloadNames {
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Layout {
     pub(crate) wide: bool,
+    /// Show the Inspector at startup when the wide view has spare columns.
+    pub(crate) inspector: bool,
     /// HIEW's `Bar`: where Hex, Text and Decode show the file position.
     pub(crate) bar: PositionBar,
     /// Start Hex with this fixed row width instead of the adaptive one.
@@ -494,6 +496,7 @@ impl Default for Layout {
     fn default() -> Self {
         Self {
             wide: true,
+            inspector: true,
             bar: PositionBar::default(),
             hex_line_width: None,
         }

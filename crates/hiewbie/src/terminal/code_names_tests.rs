@@ -180,6 +180,7 @@ fn note(app: &mut Ui<MemorySource>, offset: u64, kind: TextAnnotation, value: &s
 #[test]
 fn exports_name_their_rows_and_near_branches() {
     let mut app = decode(&dll(false, &code32()), 0x200);
+    app.profile_layout.wide = false;
     let shown = rows(&mut app, 100, 35);
     // Of two names the first one in lexical order counts, and of two ordinals
     // the first (DEC-17); HIEW 8.63 shows the last name. A short branch and an address without file bytes keep their
@@ -526,6 +527,7 @@ fn header_jumps_put_a_visible_target_on_the_first_decode_row() {
 #[test]
 fn symbols_of_a_macho_file_name_rows_branches_and_data() {
     let mut app = decode(&macho_names::program(), macho_names::START as u64);
+    app.profile_layout.wide = false;
     let operands = |app: &mut Ui<MemorySource>| {
         let shown = screen(app, 130, 50);
         let rows = shown.lines().skip(1).take(47);
@@ -600,6 +602,42 @@ fn symbols_of_a_macho_file_name_rows_branches_and_data() {
             assert!(hint.starts_with(name), "{hint}");
         }
     }
+}
+
+#[test]
+fn wide_decode_puts_a_long_label_above_the_instruction_at_the_same_address() {
+    let mut app = decode(&macho_names::program(), macho_names::LONG as u64);
+    for (width, height) in [(220, 14), (80, 5), (335, 35)] {
+        let frame = screen(&mut app, width, height);
+        let mut lines = frame.lines().skip(1);
+        let label = lines.next().unwrap();
+        let instruction = lines.next().unwrap();
+        assert!(label.contains("_aVeryLongFunctionName"), "{label}");
+        assert!(label.contains("00000520"), "{label}");
+        let address = |line: &str| line.chars().skip(1).take(19).collect::<String>();
+        assert_eq!(address(label), address(instruction));
+        assert!(
+            !instruction.contains("_aVeryLongFunctionName"),
+            "{instruction}"
+        );
+        assert_eq!(app.editor.cursor().get(), macho_names::LONG as u64);
+    }
+    let frame = screen(&mut app, 220, 14);
+    let last = app.code_viewport.ends.unwrap().1;
+    key(&mut app, KeyCode::End);
+    assert_eq!(app.editor.cursor(), last);
+    key(&mut app, KeyCode::PageDown);
+    assert!(
+        app.editor.cursor() > last || app.code_viewport.end >= app.editor.document().len(),
+        "{frame}"
+    );
+    key(&mut app, KeyCode::PageUp);
+    screen(&mut app, 220, 14);
+    assert!(
+        app.code_viewport
+            .ends
+            .is_some_and(|(first, last)| (first..=last).contains(&app.editor.cursor()))
+    );
 }
 
 /// In a 32-bit object the operands hold addresses. In a 64-bit one the linker

@@ -479,6 +479,7 @@ fn run_session(
     ui.theme = settings.profile.theme;
     ui.profile_layout = settings.profile.layout;
     ui.hex_rows = hex_view::HexRows::from_layout(ui.profile_layout);
+    ui.inspector_enabled = ui.profile_layout.inspector;
     ui.later_keys = settings.profile.later_keys;
     ui.profile_text = settings.profile.text;
     ui.profile_startup = settings.profile.startup.map(ViewMode::from);
