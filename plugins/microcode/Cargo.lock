@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "hiewbie-decoder-guest"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "hiewbie-microcode"
@@ -16,7 +16,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-microcode-profile"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-decoder-guest",
  "hiewbie-strict-json",
@@ -24,4 +24,4 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-strict-json"
-version = "0.2.0"
+version = "0.3.0"

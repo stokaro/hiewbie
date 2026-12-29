@@ -173,7 +173,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 
 [[package]]
 name = "hiewbie-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chardetng",
  "demangler",
@@ -195,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-decoder-guest"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "hiewbie-fuzz-replay"
@@ -217,7 +217,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-microcode-profile"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-decoder-guest",
  "hiewbie-strict-json",
@@ -225,14 +225,14 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-mos6502-decoder"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-decoder-guest",
 ]
 
 [[package]]
 name = "hiewbie-plugin"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-core",
  "wasmi",
@@ -240,7 +240,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-strict-json"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "hybrid-array"

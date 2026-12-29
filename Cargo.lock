@@ -1568,7 +1568,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hiewbie"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "brieflz",
  "hiewbie-archive",
@@ -1603,7 +1603,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-archive"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "arcforge-core",
  "tempfile",
@@ -1611,7 +1611,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chardetng",
  "demangler",
@@ -1633,18 +1633,18 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-decoder-guest"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "hiewbie-freebsd-metadata"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "hiewbie-freebsd-watch"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
 ]
@@ -1662,11 +1662,11 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-hem"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "hiewbie-hem-browser"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-hem",
  "hiewbie-hem-portable",
@@ -1674,7 +1674,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-hem-editor"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-hem",
@@ -1682,11 +1682,11 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-hem-fixture"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "hiewbie-hem-host"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-hem",
  "windows-sys 0.101.0",
@@ -1694,7 +1694,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-hem-portable"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "chrono",
  "hiewbie-core",
@@ -1707,7 +1707,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-hem-rebuild-probe"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-hem",
@@ -1717,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-hxe"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-plugin",
@@ -1729,11 +1729,11 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-macos-acl"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "hiewbie-microcode-profile"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-decoder-guest",
  "hiewbie-strict-json",
@@ -1741,21 +1741,21 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-mos6502-decoder"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-decoder-guest",
 ]
 
 [[package]]
 name = "hiewbie-native-plugin"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "hiewbie-plugin"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-decoder-guest",
@@ -1764,25 +1764,25 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-strict-json"
-version = "0.2.0"
+version = "0.3.0"
 
 [[package]]
 name = "hiewbie-unix-device"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "hiewbie-unix-publish"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "hiewbie-web"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hiewbie-core",
  "hiewbie-hem",
@@ -1797,14 +1797,14 @@ dependencies = [
 
 [[package]]
 name = "hiewbie-windows-input"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "hiewbie-windows-metadata"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "windows-sys 0.101.0",
 ]
@@ -3950,7 +3950,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "flate2",
  "hiewbie-core",
