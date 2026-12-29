@@ -79,7 +79,7 @@ export default defineConfig({
             { label: 'Install and run a plugin', slug: 'plugins/use' },
             { label: 'Write your first plugin', slug: 'plugins/first' },
             { label: 'Use another language', slug: 'plugins/languages' },
-            { label: 'Example plugins', slug: 'plugins/gallery' },
+            { label: 'Plugin catalog', slug: 'plugins/gallery' },
             { label: 'Plugin reference', slug: 'plugins/reference' },
           ],
         },

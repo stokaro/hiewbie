@@ -1,0 +1,272 @@
+[
+  {
+    "id": "alpha",
+    "caption": "The Alpha decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "ebe6fb918a2da72f3cea31f7b8acd8e47a66c33b43922906202bed9eea411c98",
+    "imageSha256": "9c206fe4f9b1780c742d349cb28aee27f91882b5b6af6e48df3e34da15188997"
+  },
+  {
+    "id": "avr",
+    "caption": "The AVR decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "d4ddcbd15315080eb8ab55bb2875872a42eaa01187e00a6ece8e3e9a13ef430e",
+    "imageSha256": "03057803a238fc5768d38ed2a803a70b6a43cf8f3c217366382e98d25be69b07"
+  },
+  {
+    "id": "chip8",
+    "caption": "The CHIP-8 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "e1f2bab2b281e89f4ef22b1e05deb433a6c03875b629975c0e20f5ac7b255c2f",
+    "imageSha256": "1336448b806bade02b72eac3033e00147ef29a4345ee8713007e718cf25d20e9"
+  },
+  {
+    "id": "cosmac",
+    "caption": "The RCA COSMAC 1802 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "e7032abd6cf4efc305c39864ada1c61d4f7a1ce1a004e4f0da9f5fcc3b5d9c97",
+    "imageSha256": "83f57e27f52c025b2d35d54947a13354e657d79131a2aae94cc42fecb75da362"
+  },
+  {
+    "id": "ebc",
+    "caption": "The EFI Byte Code decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "5d3e21cca0ff867c550253a54fffd96e2d7250480742e02258e69b0d9b8ca288",
+    "imageSha256": "2385c4a56960e0e31d10e6095b2987d208e1936716696c98aecdbd099e07ca7e"
+  },
+  {
+    "id": "ebpf",
+    "caption": "The eBPF decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "2adf9d7657d2cfc514bc6b31d69375fbaba5aa910b5c809cbcd821a3cbc02bfa",
+    "imageSha256": "1ff06933568b506c02377f978b2c06f3e88b518198bd9d67fc6191224285656c"
+  },
+  {
+    "id": "gameboy",
+    "caption": "The Game Boy cartridge header for a generated ROM displayed with F8.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "bee0c01159c6c85fed09d46a11703473bcd14194bb0e8a10bd61f41434e31687",
+    "imageSha256": "30d17b2208965499fcad22a93303eec5553430aff442e078c4337e8479e45142"
+  },
+  {
+    "id": "gba",
+    "caption": "The Game Boy Advance cartridge header for a generated ROM displayed with F8.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "ce60af39e99af9f77e6e36b5829a196881c4c0cecb73ea1d0d7408bb7817a4d9",
+    "imageSha256": "8d0d895a8ed349ab9ea23f811464d16e61b5498a057a85c056277c790d2185fc"
+  },
+  {
+    "id": "huc6280",
+    "caption": "The Hudson HuC6280 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "b840ef602d068642604adf7a72675c3a67ee0e792cc3a3541c7b728c4b18e1bd",
+    "imageSha256": "0eb21309e9501f29088381c3d015b31f34babea3dad7a8e6ffc7b3dd803dd7af"
+  },
+  {
+    "id": "ia64",
+    "caption": "The IA-64 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "67304a37a2b61e675ce6d793fea0300a2963b595e021582af769182c8a6839f0",
+    "imageSha256": "2e92103bfa02be71a4b57909b6658691614759e5b830834a278e9da52e765c6b"
+  },
+  {
+    "id": "loongarch",
+    "caption": "The LoongArch decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "7cbbb0b330e98d46214e422bf2eb231c44411f9bb27be10397f619d867a914d5",
+    "imageSha256": "f98bd1ec7769a521a399d41ecf6dfc943508f724d7dad681639da44eba8a26f9"
+  },
+  {
+    "id": "m6809",
+    "caption": "The Motorola 6809 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "5487a5fef1f80f23a861437bf5ec5c7da14d48815e43aac841f0fcc0b56d28f5",
+    "imageSha256": "c61e8cb2028e3c60e7a36d4c09a1bb4d0d1e2f64716bbc6193a7dcc8583a5458"
+  },
+  {
+    "id": "m68k",
+    "caption": "The Motorola 68000 family decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "a51de7aad36f29e73251a12ceeec6554840fd45c9dbb934ff2bba892ce999aef",
+    "imageSha256": "0e5d9ca8158c043d8d21c78808e69c86986ead52116a95a7656f9edca0f2cd9b"
+  },
+  {
+    "id": "mcs51",
+    "caption": "The Intel 8051 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "eabbc5bce183a918d8481cd47ddafc68ef045fab56bb9832bf582c0f3797072b",
+    "imageSha256": "431de961bff32bfbfbb79fa3ba3fa73d3a52a1a96f22d919cbf1a0b6d324d5cf"
+  },
+  {
+    "id": "microcode",
+    "caption": "The Intel 8086 profile describes the control transfers in these microcode words.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "723484243ecfc8c81d7b73d8b09c60978c917299de5c0d56d6a76fda097bab10",
+    "imageSha256": "f5664037445f96d82c051e9fb80e88dd17619e32513f2099cccf59594e9a03fd"
+  },
+  {
+    "id": "mips",
+    "caption": "The MIPS decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "dbed2587c5b8fe407fa92f2c2628602a8a086a2a2eaa108e4dc638d680c16e66",
+    "imageSha256": "bb5020d1f57568844496eed8c4fc37b8b21ea2224613aea795d3d9bcbfa8b727"
+  },
+  {
+    "id": "mos6502",
+    "caption": "The MOS 6502 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "f2d550025439af097565d88819bff5e6ae3f2508ee30ecfca0c3e0efb18c9190",
+    "imageSha256": "cd1ffca07c43371c07b7f017fbdaccc210dd0d58e415a3f47b7d8d3975d7244d"
+  },
+  {
+    "id": "msp430",
+    "caption": "The TI MSP430 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "4860197f7ea23595ea8dfbc7a81070d39d7d1b97a46b4e3305e20584fe569211",
+    "imageSha256": "116aa4c8ee2d5e67541b9bf62661d1fb576c18b566198f2c647e672513f85077"
+  },
+  {
+    "id": "nes-cartridge",
+    "caption": "The NES cartridge header for a generated ROM displayed with F8.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "7d3950dd9805992f346354037e4181feff31eb2320928f064da3ac51ae481c7b",
+    "imageSha256": "afe911bf42f1b5b8a6599d637b717923378b33c1f09be6efb75522b85e9ac8b4"
+  },
+  {
+    "id": "pdp11",
+    "caption": "The DEC PDP-11 and K1801 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "df40059048f2c4c4dede23b2b5346cd3db7bb4dabb9d4fa8e3841d9e2c9264cb",
+    "imageSha256": "e992ff7b1a7d3cbd9e330494f0f8b03930bd2e0e9ac902779ff18472dea77a32"
+  },
+  {
+    "id": "pic",
+    "caption": "The Microchip PIC decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "4b77f07221fac05b910a6b52e6be0654cc2d8a35363d9bd23ee4a35f9b5da0b7",
+    "imageSha256": "41c6ec27ef4fa8df9a65252568dbf01bc103b0cea7a20c104947eea81d912edb"
+  },
+  {
+    "id": "ppc",
+    "caption": "The PowerPC decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "dab056d1d87ef90f55e293af6a246508c6ab536eb2e9cb5dadc0b27d2d54b2b4",
+    "imageSha256": "d07bbd312aea266be27c0c0150334b8099994ed0c6790d2a6f6e32da4103d3d4"
+  },
+  {
+    "id": "riscv",
+    "caption": "The RISC-V decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "7968bd563a83ceac9fd4f05d68120db20f17a5b72295ca00019c06860f539083",
+    "imageSha256": "24ed860abac00ed2dfad71842d9d371f095d2fc773f89dc391c251932d106178"
+  },
+  {
+    "id": "s390",
+    "caption": "The S/390 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "263ceea4cf1473592cef3cecbcbba8798d596a5642f286b3be2db774ed4493fa",
+    "imageSha256": "f257bd69832b57ef45af37bdb60ba16d70acb3c7cddb381e2512ffff4fe5e429"
+  },
+  {
+    "id": "sparc",
+    "caption": "The SPARC decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "d29201248f4d870e9e28bbac9710892cf10225dcbdc51b5c3fb95a8811f92378",
+    "imageSha256": "9afa97459cb776fe01d68a4f28fd6eefc2d3b217edcbc3c8ec9ceefd9a632b90"
+  },
+  {
+    "id": "superh",
+    "caption": "The SuperH decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "3aad8c680791084e2ed0fd81400e5159c0f82d649c489ef643202d4b1540d53e",
+    "imageSha256": "2783ee97f62b7a0e4e2f3c7f7026162d73d08ddaf83220a8bfbf0be12bdd0502"
+  },
+  {
+    "id": "tms9900",
+    "caption": "The TI TMS9900 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "1ef22658a1eb6af12f5e4fb51b2ccabdc717924a50a8c62a6aa6316ef729a155",
+    "imageSha256": "2dedb0e13fb3a823c639ec61b43bfa99095734ae4311a7c7bbed70d5829722d1"
+  },
+  {
+    "id": "w65816",
+    "caption": "The WDC 65C816 and Sony SPC700 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 758,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "cbf92b8d2dcb63b0e079384076392956e83962fc2f39addcf44d133ef2b1a6d1",
+    "imageSha256": "88863dd75b1b4edae895470d108f2e595d7b3f10da5096e6ce3fed1237a0bcfe"
+  },
+  {
+    "id": "xtensa",
+    "caption": "The Xtensa, ESP8266 and ESP32 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "74a5d23f012e3bc44582f6da8a06eb45f65a34c4845ec975fbd11caf9fb36147",
+    "imageSha256": "020a5ac07e2256022d0c2c6cbdc47311a64cd655203fc3c3e7ada4b6ce7394e0"
+  },
+  {
+    "id": "z80",
+    "caption": "The Zilog Z80 and Intel 8080 decoder shows instructions from a small generated code sample.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "5971841da3695591d98d3c11533634cb0701e6877a726317ad1fa2afad1d6b1c",
+    "imageSha256": "58c1dfd162c99e36a4788a4dd0552dbacc34d9fb2eb7ec1add753b23831d31cb"
+  }
+]

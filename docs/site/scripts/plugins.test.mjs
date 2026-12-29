@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import * as notes from '../src/data/plugin-notes.mjs';
@@ -162,4 +163,23 @@ test('the first plugin is a project of three files', async () => {
   const root = new URL('../../../examples/first-plugin/selected-bytes/', import.meta.url);
   const names = (await readdir(root)).filter((name) => name !== 'target').toSorted();
   assert.deepEqual(names, ['Cargo.lock', 'Cargo.toml', 'selected-bytes.manifest', 'src']);
+});
+
+
+test('every ready HXE plugin has a captured screenshot and provenance', async () => {
+  const { plugins, ready } = await data('plugins');
+  const screens = await data('plugin-screens');
+  const ids = [...plugins, ...ready].map(({ id }) => id);
+  assert.equal(new Set(ids).size, ids.length, 'duplicate documentation route');
+  assert.deepEqual(screens.map(({ id }) => id).sort(), ready.map(({ id }) => id).sort());
+  const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+  for (const screen of screens) {
+    const image = await readFile(new URL(`../public/plugin-screens/${screen.id}.png`, source));
+    assert.match(screen.hxeSha256, /^[0-9a-f]{64}$/);
+    assert.equal(digest(image), screen.imageSha256, `${screen.id}: unexpected screenshot bytes`);
+    assert.equal(image.readUInt32BE(16), screen.width);
+    assert.equal(image.readUInt32BE(20), screen.height);
+    assert.match(screen.version, /^hiewbie \d+\.\d+\.\d+ \(\w{10}\)$/);
+    assert.ok(screen.caption.length > 0);
+  }
 });
