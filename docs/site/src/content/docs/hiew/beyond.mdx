@@ -12,18 +12,18 @@ lose, and what works in another way on purpose.
 
 | | HIEW | hiewbie |
 | --- | --- | --- |
-| macOS, Linux, FreeBSD | No, a Windows program | Yes, a native program for each |
-| In the browser | No | [Yes](https://online.hiewbie.com/), and the file stays on your device |
-| Old Windows | Yes | No. It needs Windows 10 version 1809, Windows Server 2019 or later, and on ARM64 Windows 11 25H2 |
-| 32-bit Windows | Yes | No |
-| 64-bit Windows | Yes. HIEW 8.63 runs as a 32-bit x86 app through [WOW64](https://learn.microsoft.com/en-us/windows/win32/winprog64/running-32-bit-applications) on x64 Windows. A separate [64-bit Hiewix](https://www.hiew.ru/) is available to users with lifetime licenses from before 2026. | Yes, native [x64 and ARM64 builds](/reference/systems/) |
-| ELF and Mach-O files with big-endian numbers | No | Yes |
-| Processors in Code | x86 and ARM up to version 6 | x86, ARM up to version 8 and ARM64. RISC-V, MIPS, PowerPC and others with a plugin |
-| Unsaved changes after a crash | Lost | Offered when you open the file again |
-| HEM modules | All of them | Many of them, see [the list](/hiew/modules/#which-modules) |
-| Your own extensions | A DLL for 32-bit Windows | One file for every system and the browser, without access to your other files |
-| Size of the download | About 160 KB for the demo | About 11 MB |
-| Price and source | Paid, with a free demo. The source is closed | Free. The source is open under the MIT license |
+| macOS, Linux, and FreeBSD | Windows application | **Native apps on all three systems** |
+| 64-bit Windows | Yes. HIEW 8.63 runs as a 32-bit x86 app through [WOW64](https://learn.microsoft.com/en-us/windows/win32/winprog64/running-32-bit-applications) on x64 Windows. A separate [64-bit Hiewix](https://www.hiew.ru/) is available to users with lifetime licenses from before 2026. | Yes, [**native x64 and ARM64 builds**](/reference/systems/) |
+| In the browser | Windows desktop only | [**Open and edit files in your browser**](https://online.hiewbie.com/). Your files stay on your device. |
+| Processors in Code | x86 and ARM up to version 6 | x86, **ARM up to version 8, Thumb-2, and AArch64**, plus RISC-V, MIPS, PowerPC, and others through plugins |
+| Executable formats | Does not read big-endian ELF or Mach-O headers | **Reads big-endian ELF and Mach-O headers** |
+| Archives | Opens the bytes of a ZIP file | **Browse and open archive members**, including ZIP, 7z, RAR, and TAR |
+| Unsaved changes after a crash | Lost | **Recover pending edits** from a draft when you reopen the file |
+| Your own extensions | A DLL for 32-bit Windows | [**Sandboxed HXE WebAssembly plugins**](/plugins/) run on desktop and in the browser. For classic HEM development, the [experimental HIEW-compatible C SDK](https://github.com/stokaro/hiewbie/blob/main/experiments/hem-rebuild/README.md) builds native libraries. |
+| Price and source | Paid, with a free demo. The source is closed. | **Free and open source** under the MIT license |
+
+**Native HEM rebuilds.** We recompiled XorBlock from its original C source and ran the native library
+in the compatibility probe on [all nine native targets](https://github.com/stokaro/hiewbie/pull/1693) across Windows, macOS, Linux, and FreeBSD.
 
 The facts about HIEW are from tests with version 8.63 and from [its site](https://www.hiew.ru/), read in December 2026.
 
