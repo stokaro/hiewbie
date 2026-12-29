@@ -553,6 +553,7 @@ pub struct Executable {
     pub(crate) decode_headers: Vec<DecodeHeaderRegion>,
     raw_header_fields: Vec<RawHeaderField>,
     pub records: Vec<StructureRecord>,
+    relocation_write_records: Vec<(usize, &'static str)>,
     pub(crate) pointer_relocations: Vec<PointerRelocation>,
     pub(crate) pointer_relocations_incomplete: bool,
     base_relocations: base_relocation::BaseRelocations,
@@ -842,6 +843,7 @@ impl Executable {
             fields: Vec::new(),
             raw_header_fields: Vec::new(),
             records: Vec::new(),
+            relocation_write_records: Vec::new(),
             pointer_relocations: Vec::new(),
             pointer_relocations_incomplete: false,
             base_relocations: base_relocation::BaseRelocations::default(),
@@ -1002,6 +1004,21 @@ impl Executable {
             selected_slice: self.selected_slice,
             index,
         })
+    }
+
+    /// Checked DOS and PE relocation records whose writes intersect these file bytes.
+    pub(crate) fn relocation_writes_overlapping(
+        &self,
+        span: FileRange,
+    ) -> impl Iterator<Item = (usize, &'static str, &StructureRecord)> {
+        self.relocation_write_records
+            .iter()
+            .filter_map(move |&(index, kind)| {
+                let record = self.records.get(index)?;
+                let write = record.target?;
+                (span.len != 0 && (span.contains(write.offset) || write.contains(span.offset)))
+                    .then_some((index, kind, record))
+            })
     }
 
     /// Resolve an explicitly requested PE section-relative offset.

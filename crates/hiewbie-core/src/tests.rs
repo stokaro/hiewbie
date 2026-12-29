@@ -1077,6 +1077,8 @@ fn every_command() -> Vec<Command> {
         Command::GotoStructureInCode(structure),
         Command::GotoStructureInHex(structure),
         Command::GotoStructureRecord(structure),
+        Command::OpenInstructionRelocations,
+        Command::GotoInstructionRelocation(structure),
         Command::SelectSlice(0),
         Command::SetDecodeMode(None),
         Command::SetAddressMap(crate::address_map::MapChoice::Auto),

@@ -984,6 +984,12 @@ command_catalog! {
     Command::GotoStructureRecord(reference) => "navigate.structure-record", "Go to the bytes of a header record", ["metadata", "jump"],
         "Go to the exact backing bytes of a metadata record", Editor,
         [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoStructureRecord(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
+    Command::OpenInstructionRelocations => "analysis.instruction-relocations", "Instruction relocations", ["fixups", "relocation table", "dos", "pe"],
+        "List DOS or PE loader relocations that write to the current Decode instruction", Editor,
+        [] => Command::OpenInstructionRelocations;
+    Command::GotoInstructionRelocation(reference) => "navigate.instruction-relocation", "Go to a relocation record", ["fixups", "jump"],
+        "Open the raw record of a checked relocation that writes to the current instruction", Editor,
+        [generation: u64 => reference.generation, slice_offset: FileOffset => reference.slice.offset, slice_length: u64 => reference.slice.len, selected_slice: Option<usize> => reference.selected_slice, index: usize => reference.index] => Command::GotoInstructionRelocation(StructureRef { generation, slice: FileRange { offset: slice_offset, len: slice_length }, selected_slice, index });
     Command::SelectSlice(index) => "analysis.select-slice", "Choose a universal binary member", ["fat", "mach-o slice", "architecture"],
         "Select a universal Mach-O image independently of host CPU", Editor,
         [index: usize => index] => Command::SelectSlice(index);

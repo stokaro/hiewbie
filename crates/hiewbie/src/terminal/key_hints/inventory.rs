@@ -205,6 +205,7 @@ fn relabeled() -> Vec<(&'static str, ViewMode, &'static str, Ui<MemorySource>)> 
     let mapped = |mode| crate::terminal::tests::mapped_cartridge(mode);
     let (text, hex, code) = (ViewMode::Text, ViewMode::Hex, ViewMode::Code);
     let (none, control, alt) = (KeyModifiers::NONE, KeyModifiers::CONTROL, KeyModifiers::ALT);
+    let pe = crate::terminal::tests::pe_relocation_view();
     vec![
         (
             "Long lines not wrapped",
@@ -229,6 +230,7 @@ fn relabeled() -> Vec<(&'static str, ViewMode, &'static str, Ui<MemorySource>)> 
         ("Ordinal names hidden", code, "Alt+F5", ordinals(0)),
         ("Address map of a plugin", hex, "Shift+F8", mapped(hex)),
         ("Address map of a plugin", code, "Shift+F8", mapped(code)),
+        ("PE image", code, "Shift+F8", pe),
     ]
 }
 

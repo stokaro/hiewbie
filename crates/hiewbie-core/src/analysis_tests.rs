@@ -3046,6 +3046,56 @@ fn a_ready_relocation_reference_cannot_publish_after_its_slot_is_edited() {
 }
 
 #[test]
+fn pe_instruction_relocations_find_highlow_and_dir64_operand_writes() {
+    use crate::pe_directory_fixture::{dword, sample, word};
+
+    for (machine, prefix, width, encoding, optional_fixed) in [
+        (0x14c, &[0xb8][..], 4, 0x30a1, 96),
+        (0x8664, &[0x48, 0xb8][..], 8, 0xa0a2, 112),
+    ] {
+        let mut bytes = sample(machine);
+        let entry = 0x2a0;
+        let operand = entry + prefix.len();
+        bytes[entry..operand].copy_from_slice(prefix);
+        bytes[operand..operand + width].fill(0);
+        dword(&mut bytes, 0x98 + optional_fixed + 5 * 8 + 4, 12);
+        dword(&mut bytes, 0x404, 12);
+        word(&mut bytes, 0x408, encoding);
+        word(&mut bytes, 0x40a, 0);
+
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let cursor = FileOffset::new((operand + 1) as u64);
+        editor.dispatch(Command::Goto(cursor)).unwrap();
+        editor
+            .code_viewport(FileOffset::new(entry as u64), 4)
+            .unwrap();
+        let query = editor.instruction_relocations().unwrap();
+        assert!(!query.incomplete);
+        assert_eq!(query.instruction.offset.get(), entry as u64);
+        assert_eq!(query.instruction.len, (prefix.len() + width) as u64);
+
+        let hits = editor
+            .instruction_relocation_rows(query)
+            .collect::<Vec<_>>();
+        assert_eq!(hits.len(), 1);
+        let hit = hits[0];
+        assert_eq!(hit.record.offset, FileOffset::new(0x408));
+        assert_eq!(hit.write.offset.get(), operand as u64);
+        assert_eq!(hit.write.len, width as u64);
+        editor
+            .dispatch(Command::GotoInstructionRelocation(hit.selection))
+            .unwrap();
+        assert_eq!(editor.mode(), ViewMode::Hex);
+        assert_eq!(editor.cursor(), FileOffset::new(0x408));
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(editor.mode(), ViewMode::Code);
+        assert_eq!(editor.cursor(), cursor);
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn pe_relocation_reference_excludes_ambiguous_and_incomplete_tables() {
     use crate::pe_directory_fixture::{dword, sample, word};
     for trailing_size in [None, Some(7)] {

@@ -441,6 +441,7 @@ fn relocations<S: ByteSource>(
             };
             let (status, target) = describe_target(&mut detail, mapped);
             let record = reader.range(entry, slots_used * 2)?;
+            let record_index = image.records.len();
             reader.record(
                 image,
                 StructureRecord {
@@ -452,6 +453,9 @@ fn relocations<S: ByteSource>(
                     detail,
                 },
             )?;
+            if target.is_some() {
+                image.relocation_write_records.push((record_index, label));
+            }
             pointer_relocation(image, kind, rva, width, record, target);
             slot += slots_used;
         }

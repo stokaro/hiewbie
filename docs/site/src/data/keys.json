@@ -830,6 +830,19 @@
        "reason": "Address map of a plugin"
       }
      ]
+    },
+    {
+     "note": "Reloc",
+     "label": "Reloc",
+     "command": "analysis.instruction-relocations",
+     "places": [
+      {
+       "view": "code",
+       "anchor": "shift-f8-code-2",
+       "state": "other",
+       "reason": "PE image"
+      }
+     ]
     }
    ]
   },

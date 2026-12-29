@@ -794,6 +794,21 @@ fn pe_directories_distinguish_relocation_widths_file_only_certificates_and_debug
 }
 
 #[test]
+fn pe_relocation_lookup_excludes_headers_padding_and_unbacked_writes() {
+    let image = parse(fixture::sample(0x8664));
+    let lookup = |offset, len| {
+        image
+            .relocation_writes_overlapping(range(offset, len))
+            .map(|(_, _, record)| record.record)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(lookup(0x513, 2), [range(0x408, 2), range(0x40a, 4)]);
+    assert_eq!(lookup(0x52f, 1).len(), 1);
+    assert!(lookup(0x530, 1).is_empty());
+    assert!(lookup(0x400, 0x20).is_empty());
+}
+
+#[test]
 fn pe_directory_damage_preserves_raw_records_and_other_directories() {
     for (at, value, text) in [
         (0x314, 0x8000_0000, "cycle"),

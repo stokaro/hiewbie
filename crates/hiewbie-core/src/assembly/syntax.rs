@@ -462,11 +462,12 @@ pub(super) fn expression(text: &str, resolve: &mut impl Addresses) -> Result<i12
 /// The address of a destination or of a literal.
 pub(super) fn target(text: &str, resolve: &mut impl Addresses) -> Result<i128, AssemblyError> {
     let value = value(text, resolve)?;
-    if value.plain {
-        resolve.target(value.number)
+    let address = if value.plain {
+        resolve.target(value.number)?
     } else {
-        Ok(value.number)
-    }
+        value.number
+    };
+    resolve.branch_address(address)
 }
 
 fn value(text: &str, resolve: &mut impl Addresses) -> Result<Value, AssemblyError> {

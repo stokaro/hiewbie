@@ -604,6 +604,7 @@ function showFileSessions() {
 }
 
 let referencePanel = null;
+let instructionRelocationPanel = null;
 let assemblyPanel = null;
 let calculatorPanel = null;
 let analysisPanel = null;
@@ -1116,6 +1117,7 @@ function renderFrame(next, name, id, requestId) {
     if (!frame.extension_results) renderExtensionResults(null);
     if (!frame.extension_screen) renderExtensionScreen(null);
     renderReferencePanel(frame.reference_page);
+    renderInstructionRelocations(frame.instruction_relocations);
     renderAssemblySeed(frame.assembly_seed);
     renderAssemblyReview(frame.assembly_review);
     renderIntegerReview(frame.integer_review);
@@ -1852,6 +1854,58 @@ async function showFileInformation() {
         ["Modified UTC", new Date(lastModified).toISOString().slice(0, 19).replace("T", " ")],
         ...next.file_information,
     ]), button("Esc", closePanel)]);
+}
+
+function closeInstructionRelocations() {
+    instructionRelocationPanel = null;
+    closePanel();
+    send("close_instruction_relocations");
+}
+
+function renderInstructionRelocations(page) {
+    if (!page) {
+        if (dialogForm.contains(instructionRelocationPanel?.rows ?? null)) closePanel();
+        instructionRelocationPanel = null;
+        return;
+    }
+    if (instructionRelocationPanel && panelStack.some((panel) => panel.state === instructionRelocationPanel.state)) return;
+    if (!dialogForm.contains(instructionRelocationPanel?.rows ?? null)) {
+        const replacesCatalog = !popup.hidden && dialogTitle.textContent === "Advanced commands";
+        const rows = document.createElement("select");
+        rows.size = Math.min(10, Math.max(2, page.rows.length));
+        rows.setAttribute("aria-label", "Relocation records");
+        const summary = document.createElement("p");
+        const follow = button("Go to record", null, "submit");
+        openPanel(`Instruction relocations @ ${page.address}`, [summary, rows, follow,
+            button("Close", closeInstructionRelocations)]);
+        instructionRelocationPanel = { rows, summary, follow, state: dialogState };
+        if (replacesCatalog) panelStack.length = 0;
+        const openRecord = () => {
+            if (rows.selectedIndex >= 0) {
+                send("follow_instruction_relocation", { index: rows.selectedIndex });
+            }
+        };
+        rows.addEventListener("dblclick", openRecord);
+        rows.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                openRecord();
+            }
+        });
+        dialogForm.onsubmit = (event) => {
+            event.preventDefault();
+            openRecord();
+        };
+    }
+    const { rows, summary, follow } = instructionRelocationPanel;
+    const selected = rows.selectedIndex;
+    rows.replaceChildren(...page.rows.map((label) => new Option(label)));
+    rows.hidden = !page.rows.length;
+    follow.disabled = rows.hidden;
+    if (!rows.hidden) rows.selectedIndex = Math.max(0, Math.min(selected, rows.length - 1));
+    summary.textContent = page.warning ?? (rows.hidden ? "No relocations write to this instruction" : "");
+    summary.hidden = !summary.textContent;
+    if (rows.hidden && document.activeElement === rows) dialogState.dismiss?.focus();
 }
 
 function renderReferencePanel(page) {
@@ -6346,6 +6400,9 @@ function commandRestriction(command) {
     if (command.id === "edit.begin" && frame.mode === "Text" && !frame.text.can_edit) {
         return "Choose an editable Text encoding or switch to Hex.";
     }
+    if (command.id === "analysis.instruction-relocations" && frame.instruction_relocations_unavailable) {
+        return frame.instruction_relocations_unavailable;
+    }
     if (command.browser === "structural" && frame.mode === "Text") return "Use Hex or Decode mode.";
     if (command.browser === "block-transfer" && !frame.block_marked) return "Complete the marked block first.";
     if (command.browser === "patches" && (!frame.editing || !frame.dirty)) return "Stage an edit first.";
@@ -6701,6 +6758,7 @@ function showHelp() {
         "F5 Goto · File offset, relative offset or mapped address. $ enters the last Calculator result",
         "$ in a document view copies the current displayed address; $ in assembly uses the current instruction address.",
         "F6 in Hex or Decode · Find references. Ctrl+F6 continues.",
+        "Shift+F8 in DOS or PE Decode · Show relocation records for the current instruction.",
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
         "In Search, F2 switches direction and F4 switches between File and Block. Esc keeps both settings for repeat.",
@@ -6888,6 +6946,9 @@ function functionSlots(layer = "normal") {
         put(6, block ? "MovBlk" : "RefQry", block ? (() => showBlockTransfer("move"))
             : viewing && binary && showReferenceQuery);
         put(7, "NextSr", viewing && repeatSearch);
+        if (viewing && code && !frame.instruction_relocations_unavailable) {
+            put(8, "Reloc", () => send("named", { id: "analysis.instruction-relocations" }));
+        }
         put(9, "OffTbl", viewing && binary && showOffsetTable);
         if (!code && !text) put(12, "AddNam", viewing && (() => showAnnotations("name")));
     } else if (layer === "ctrl") {
@@ -7678,6 +7739,7 @@ document.addEventListener("keydown", (event) => {
         else if (checksumPanel && key === "Escape" && !panelStack.length) action = closeChecksum;
         else if (key === "Escape") {
             if (panelStack.length) action = closePanel;
+            else if (instructionRelocationPanel) action = closeInstructionRelocations;
             else if (referencePanel) action = closeReferences;
             else if (analysisPanel) action = closeAnalysis;
             else if (offsetPanel) action = closeOffsetTable;
