@@ -254,7 +254,9 @@ release editor and its test programs for 10 minutes before the guest boots;
 one finished in 17 minutes of the previous 20-minute limit and the next ran
 out of time while the guest was booting. On December 22, 2026, an AArch64 job
 ran out of the next limit, 35 minutes, after slow downloads for its toolchain
-image. Those jobs now have 50 minutes.
+image. On December 29, an ARM64 job reached the 50-minute limit at guest
+boot. The ARM64 job has 75 minutes, and the x64 job has 50 minutes.
+[FreeBSD ARM64 run](https://github.com/stokaro/hiewbie/actions/runs/52557659957/job/162616279846).
 Startup assertions wait for their observable editor frame when cooperative
 metadata analysis outlives the first quiet terminal interval; silence alone is
 not evidence that startup analysis has finished.
@@ -1282,6 +1284,10 @@ of four jobs. Terminal.app and iTerm2 share a job on macOS. Kitty runs on
 Linux, and Windows Terminal runs on Windows. The transport job covers tmux,
 SSH and SSH to tmux on Linux. Each job must run its replay step successfully.
 These checks qualify application input and restoration (UX-FRM-08).
+On December 29, 2026, the Windows x64 job reached its 40-minute limit twice
+while compiling the release-mode console tests. The x64 job has 60 minutes
+for compilation and the required replay.
+[Windows Terminal x64 run](https://github.com/stokaro/hiewbie/actions/runs/52567573441/job/162678132545).
 Extracted package tests qualify the distributed bytes separately.
 
 The terminal workflow filters paths on pushes to `main`. If no run exists for
