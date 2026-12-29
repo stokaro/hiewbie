@@ -1,4 +1,7 @@
-<h1 align="center">hiewbie</h1>
+<h1 align="center">
+  <img src="docs/assets/hiewbie-logo-light.png#gh-light-mode-only" alt="hiewbie" width="320">
+  <img src="docs/assets/hiewbie-logo-dark.png#gh-dark-mode-only" alt="hiewbie" width="320">
+</h1>
 
 <p align="center"><strong>An open-source, cross-platform hex editor and disassembler.</strong></p>
 
