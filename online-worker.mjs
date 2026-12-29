@@ -5,7 +5,7 @@ const documentationHost = "docs.hiewbie.com";
 // The folder of the documentation in the assets. It has a folder for each
 // version, and the home page and the files that all versions share.
 const documentationFolder = "/docs";
-const documentationShared = ["/", "/versions.json", "/version-picker.js", "/version-picker.css"];
+const documentationShared = ["/", "/versions.json", "/build-info.json", "/version-picker.js", "/version-picker.css", "/legacy-docs.css", "/robots.txt", "/sitemap.xml"];
 const documentationVersion = /^\/(edge|latest|v\d+\.\d+\.\d+)(\/.*)?$/;
 // The version that an address without one opens.
 const documentationDefault = "edge";
@@ -66,16 +66,11 @@ function moved(url, pathname) {
 }
 
 async function documentation(request, url, assets) {
-  const [, version, rest = "/"] = documentationVersion.exec(url.pathname) ?? [];
+  const [, version] = documentationVersion.exec(url.pathname) ?? [];
   if (!version && !documentationShared.includes(url.pathname)) {
     return moved(url, `/${documentationDefault}${url.pathname}`);
   }
   const asset = new URL(url);
-  const versions = async () => {
-    const list = new URL(`${documentationFolder}/versions.json`, url);
-    return (await assets.fetch(new Request(list))).json();
-  };
-  if (version === "latest") return moved(url, `/${(await versions()).latest}${rest}`);
   asset.pathname = documentationFolder + url.pathname;
   const response = await assets.fetch(new Request(asset, request));
   const location = response.headers.get("Location");
@@ -86,12 +81,6 @@ async function documentation(request, url, assets) {
     return Response.redirect(target.toString(), 308);
   }
   if (response.status !== 404) return response;
-  if (version !== documentationDefault) {
-    // A release without a site leads to its files in the repository.
-    const release = (await versions()).versions.find(({ slug }) => slug === version);
-    if (release?.url) return Response.redirect(release.url, 302);
-  }
-  // The page of the version keeps its menu. A version without a site has none.
   let page;
   for (const folder of new Set([version ?? documentationDefault, documentationDefault])) {
     asset.pathname = `${documentationFolder}/${folder}/404`;

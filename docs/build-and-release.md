@@ -948,11 +948,10 @@ execution, DOM events, file operations and downloads.
 
 ### Hosted development editor
 
-`online.hiewbie.com` serves a manually dispatched build of this repository's
-`main` branch through the `hiewbie-online` Cloudflare Worker. The same Worker
+`online.hiewbie.com` serves this repository's accepted `main` build through
+the `hiewbie-online` Cloudflare Worker. The same Worker
 serves the [documentation](site/README.md) on `docs.hiewbie.com`. It is a development
-build, independent of the marketing site in `stokaro/hiewbie.com`. A merge does
-not deploy it. This deployment does not publish a release or change the required
+build, independent of the marketing site in `stokaro/hiewbie.com`. This deployment does not publish a release or change the required
 native/browser target matrix.
 
 The hosting build uses `scripts/build_web.py` and its complete archive, including
@@ -975,16 +974,17 @@ archive is staged. Published metadata always records the full checkout SHA.
 `scripts/build_online.sh` also builds the documentation, and `build_online.py` puts
 it into `dist/online/docs`. One deployment publishes both, so the version `edge` of
 the documentation describes the editor beside it.
-`docs/site/scripts/versions.mjs` adds the site of each release from its tag, and
-stops when the checkout has no tags, so a deployment cannot lose the releases.
+`docs/site/scripts/versions.mjs` adds the site of every public stable release from its tag, except versions
+listed in `docs/site/excluded-releases.json`. A missing release tag or failed
+build stops publication. The version picker links to edge and latest.
 `online-worker.mjs` chooses the site by the host name:
 
 | Request | Answer |
 | --- | --- |
 | `docs.hiewbie.com/` | The home page, one for all versions |
 | `docs.hiewbie.com/edge/<path>` | The page for `main`, or the page 404 of the documentation |
-| `docs.hiewbie.com/v0.2.0/<path>` | The page of that release. A release without a site redirects to its files in the repository |
-| `docs.hiewbie.com/latest/<path>` | A redirect to the newest release |
+| `docs.hiewbie.com/v0.2.0/<path>` | The documentation built from that release tag, including tagged Markdown for pre-Starlight releases |
+| `docs.hiewbie.com/latest/<path>` | The pages of the newest included stable release under their canonical URLs |
 | `docs.hiewbie.com/<path>` | A redirect to `/edge/<path>`, for a path without a version |
 | `online.hiewbie.com/docs/<path>` | A redirect to `docs.hiewbie.com/<path>` |
 | `online.hiewbie.com/<path>` | The editor |
@@ -1017,7 +1017,7 @@ archive, including local-file import, editing, and exact patched downloads.
 temporary launcher adds only the container sandbox and shared-memory flags;
 browser web security and CSP enforcement remain enabled. The ordinary
 `Packaged editor in Chromium` GitHub job continues using its installed Chrome.
-The manual production workflow validates that all three deployment credentials
+The production workflow validates that all three deployment credentials
 are present before installing Node dependencies or building the payload. This
 preflight performs no Cloudflare request and never prints credential values.
 
@@ -1030,18 +1030,19 @@ call. `CLOUDFLARE_PREVIEW_TRIGGER_ID` and
 `CLOUDFLARE_PRODUCTION_TRIGGER_ID` select separately configured Cloudflare
 triggers whose commands create a Preview or deploy production, respectively.
 The token is limited to the account that owns `hiewbie-online` and to Workers
-Builds operations. The deployment workflow has only these entry points:
+Builds operations. The deployment workflow has these entry points:
 
 | Event | Result |
 | --- | --- |
 | Same-repository PR targeting `main` gains `wasm-deploy` | Run the ordinary unprivileged browser gate again; after it succeeds, the trusted default-branch workflow asks Cloudflare to build the exact tested PR branch and commit with the Preview trigger. |
 | A labeled PR is synchronized or reopened | Run the browser gate and, after success, trigger a new Preview build for that exact branch and commit while the label remains. |
 | `workflow_dispatch` selected on `main` | Build and test the exact `main` checkout in GitHub, then ask Cloudflare to build and deploy that exact commit with the production trigger. |
-| Push or merge to `main`, unlabeled PR, fork PR, or manual dispatch from another ref | No deployment. |
+| Documentation site succeeds on a push to `main` | Build and check the current `main` checkout and publish the documentation and editor. |
+| Release candidate succeeds for a newly published stable tag | Check the public release and tag commit, then publish the versioned documentation and editor from `main`. |
+| Unlabeled PR, fork PR, failed check, or manual dispatch from another ref | No deployment. |
 
 Concurrency is scoped to the jobs that can deploy. The Preview job groups
-requests by PR number. The production job has its own group, so an automatic
-browser completion cannot supersede a manual production deployment.
+requests by PR number. The production job has its own group, so a new request waits for the current production deployment and its public inventory check.
 
 GitHub's public-repository policy blocks `pull_request_target` by default. The
 Preview path therefore uses privilege separation: a `pull_request` run performs
@@ -1058,8 +1059,7 @@ tested by the completed browser run. It never checks out, executes, caches,
 uploads, downloads, or otherwise transfers PR content; Cloudflare fetches the
 named commit through its repository connection. The `wasm-deploy` label
 therefore controls Preview cost without granting PR code access to credentials
-or crossing an artifact trust boundary. Production remains an explicit operator
-action. GitHub's ordinary browser CI continues to test every PR and `main` push.
+or crossing an artifact trust boundary. Automatic production jobs use the same build and smoke checks as manual dispatch. GitHub's ordinary browser CI continues to test every PR and `main` push.
 It cancels a superseded run for the same PR or branch; only a terminal run for
 the exact current head counts as evidence. A canceled superseded SHA is not a
 pass for that SHA.
@@ -1194,12 +1194,12 @@ archive.
 
 ### Documentation of a release
 
-The site of a release is built from its tag, and a tag does not change. So before the
-tag, `docs/site/src/content/docs/start/install.mdx` and
-`docs/site/src/components/About.astro` must name the new release. After the release is
-published, run the workflow **WASM deployment**. The version menu of
-[docs.hiewbie.com](https://docs.hiewbie.com/) then has the release, and `/latest/`
-opens it.
+The **WASM deployment** workflow runs after **Release candidate** completes a
+version-tag build and verifies the published downloads. It checks that GitHub
+serves a stable release for that exact tag, packages the documentation for all
+included releases, and waits for the matching version inventory to be served
+at [docs.hiewbie.com](https://docs.hiewbie.com/). Documentation checks on `main`
+also trigger publication, and a manual dispatch can retry publication.
 
 ### Checking the published release
 

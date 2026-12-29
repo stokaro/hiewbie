@@ -25,9 +25,11 @@ in front of it. In a release it also leads the links to `blob/main`, `raw/main` 
 
 ## Versions
 
-`docs.hiewbie.com` has a folder for each version: `edge` for `main`, and the tag of
-each release. `/latest/` opens the newest release, and the address of a page without a
-version opens it in `edge`.
+`docs.hiewbie.com` serves `edge` from `main`, each published stable release at
+its tag, and a copy of the newest included release at `/latest/`. The home page
+and version menu link to `edge` and `latest`. Older documentation stays
+available at its numbered address. A versionless page address opens in `edge`.
+To omit a release, add its tag to [`excluded-releases.json`](excluded-releases.json).
 
 The home page is above the versions, and the title in the header leads to it. It is
 `src/pages/home.astro`, so the development server has it at `/edge/home/`.
@@ -39,10 +41,16 @@ npm run build
 node scripts/versions.mjs /tmp/documentation
 ```
 
-This puts `dist` into the folder `edge`, builds each release from its tag, and writes
-`versions.json`, the list for the menu. `npm run preview -- /tmp/documentation` serves
-the folder with its releases. Release 0.1.0 has no site, so the menu leads
-to its files in the repository.
+This puts `dist` into `edge`, builds published releases from their tags, and writes
+`versions.json` with the full inventory. It renders the tagged Markdown for
+releases that predate Starlight. `npm run preview -- /tmp/documentation` serves
+this directory, including old releases.
+
+Each real `edge` article has its own canonical URL. Numbered pages in the
+newest release point at their `/latest/` addresses. An older article points at
+`/latest/` when its rendered title and body match the latest article at that
+path. Changed and removed pages keep their numbered canonical. The root sitemap
+lists the canonical pages, and `robots.txt` points to it.
 
 The menu is `public/version-picker.js` with its styles. The pages of all versions load
 the one copy at the root of the site, so a change of it also reaches the old releases.
@@ -208,8 +216,9 @@ which window of the editor links which topic.
 
 ## Publishing
 
-The site is published at [docs.hiewbie.com](https://docs.hiewbie.com/) together with
-the web editor, by the manual workflow **WASM deployment**. See
+The **WASM deployment** workflow publishes [docs.hiewbie.com](https://docs.hiewbie.com/)
+and the browser editor when the documentation checks pass on `main` or a stable
+release finishes publication and verification. It also supports manual dispatch. See
 [Hosted development editor](../build-and-release.md#hosted-development-editor).
 
 ## Checks

@@ -46,7 +46,7 @@ both to a [bug report](https://github.com/stokaro/hiewbie/issues).
 **[Open Hiewbie in your browser](https://online.hiewbie.com/).** Inspect a local
 file or try the built-in ELF example. File bytes stay on your device, and edits
 are downloaded as a separate copy. The online edition identifies the exact
-manually deployed `main` commit.
+deployed `main` commit.
 
 **[Read the documentation](https://docs.hiewbie.com/).** It has a first session
 with pictures, [what each key does](https://docs.hiewbie.com/reference/keys/),

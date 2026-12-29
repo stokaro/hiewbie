@@ -20,6 +20,7 @@ on:
       - 'web/terminal.mjs'
       - 'online-worker.mjs'
       - '.github/workflows/docs-site.yml'
+      - '.github/workflows/wasm-deploy.yml'
   push:
     branches: [main]
     paths:
@@ -40,6 +41,7 @@ on:
       - 'web/terminal.mjs'
       - 'online-worker.mjs'
       - '.github/workflows/docs-site.yml'
+      - '.github/workflows/wasm-deploy.yml'
 
 permissions:
   contents: read
@@ -84,3 +86,12 @@ jobs:
           ASTRO_TELEMETRY_DISABLED: '1'
           DOCS_VERSION: v0.2.0
         run: npm run build && npm run check:links
+      - name: Assemble published documentation versions and validate canonical routes
+        env:
+          ASTRO_TELEMETRY_DISABLED: '1'
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash ../../scripts/fetch_release_tags.sh
+          npm run build
+          node scripts/versions.mjs "$RUNNER_TEMP/documentation"
+          node scripts/check-publication.mjs --local "$RUNNER_TEMP/documentation"
