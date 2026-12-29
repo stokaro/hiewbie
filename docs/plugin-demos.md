@@ -175,3 +175,26 @@ is an ordinary replaceable Python import; the renderer includes no copied
 dependency code. Keep the upstream license files with any redistributed tool
 environment. DejaVu's font notices remain with the system font installation;
 the GIF contains rasterized text and embeds no font file.
+
+## Screenshots for the processor and console catalog
+
+The documentation gives each HXE plugin its own page. The pages for example
+plugins embed their existing native recordings. The processor and console
+pages use screenshots from a native PTY, with the Classic palette and a
+small generated input. The screenshot inventory records the editor version,
+plugin digest, image digest, dimensions, and caption.
+
+Use the same Python environment as for the example recordings. Supply a
+native binary with release version and commit information. The capture
+runs the installed HXE and checks for its decoded instructions or header
+fields before rendering the final frame.
+
+```sh
+.venv-plugin-demos/bin/python scripts/record_ready_plugin_screens.py \
+  --binary /path/to/hiewbie
+```
+
+Pass `--plugin nes-cartridge` to refresh one screenshot. The images go in
+`docs/site/public/plugin-screens/` and the inventory is
+`docs/site/src/data/plugin-screens.json`. The docs tests check coverage against
+the catalog and check the recorded image metadata.
