@@ -4,6 +4,7 @@ import { join, posix } from 'node:path';
 import GithubSlugger from 'github-slugger';
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
+import { parseFragment, serialize } from 'parse5';
 
 const repo = 'https://github.com/stokaro/hiewbie';
 const sourceRoot = 'https://raw.githubusercontent.com/stokaro/hiewbie/';
@@ -11,22 +12,37 @@ const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const slugPath = (file) => file === 'README.md' ? '' : `${file.slice(5, -3)}/`;
 
+function textContent(node) {
+  return node.nodeName === '#text' ? node.value : (node.childNodes ?? []).map(textContent).join('');
+}
+
 function render(markdown, file, tag, documents) {
   const slugger = new GithubSlugger();
-  return micromark(markdown, { extensions: [gfm()], htmlExtensions: [gfmHtml()] })
-    .replace(/<(h[1-6])>(.*?)<\/\1>/g, (_, tagName, title) =>
-      `<${tagName} id="${escape(slugger.slug(title.replace(/<[^>]*>/g, '')))}">${title}</${tagName}>`,
-    )
-    .replace(/\b(href|src)="([^"#][^"]*)"/g, (all, attribute, value) => {
-      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) return all;
-      const [, path, fragment = ''] = /^([^#]*)(#.*)?$/.exec(value);
+  const html = micromark(markdown, { extensions: [gfm()], htmlExtensions: [gfmHtml()] });
+  const fragment = parseFragment(html);
+  function visit(node) {
+    if (/^h[1-6]$/.test(node.tagName) && !node.attrs.some(({ name }) => name === 'id')) {
+      node.attrs.push({ name: 'id', value: slugger.slug(textContent(node)) });
+    }
+    for (const attribute of node.attrs ?? []) {
+      const { name, value } = attribute;
+      if ((name !== 'href' && name !== 'src') || !value || /^(?:#|[a-z][a-z0-9+.-]*:|\/\/)/i.test(value)) continue;
+      const [, path, fragmentSuffix = ''] = /^([^#]*)(#.*)?$/.exec(value);
       const from = posix.normalize(posix.join(posix.dirname(file), path));
-      if (from.startsWith('../')) return all;
-      if (documents.has(from)) return `${attribute}="/${tag}/${slugPath(from)}${fragment}"`;
-      if (attribute === 'src' && from.startsWith('docs/assets/')) return `src="/${tag}/${from}${fragment}"`;
-      const root = attribute === 'src' ? `${sourceRoot}${tag}/` : `${repo}/blob/${tag}/`;
-      return `${attribute}="${root}${from}${fragment}"`;
-    });
+      if (from.startsWith('../')) continue;
+      if (documents.has(from)) {
+        attribute.value = `/${tag}/${slugPath(from)}${fragmentSuffix}`;
+      } else if (name === 'src' && from.startsWith('docs/assets/')) {
+        attribute.value = `/${tag}/${from}${fragmentSuffix}`;
+      } else {
+        const root = name === 'src' ? `${sourceRoot}${tag}/` : `${repo}/blob/${tag}/`;
+        attribute.value = `${root}${from}${fragmentSuffix}`;
+      }
+    }
+    for (const child of node.childNodes ?? []) visit(child);
+  }
+  visit(fragment);
+  return serialize(fragment);
 }
 
 function page(tag, title, body) {
