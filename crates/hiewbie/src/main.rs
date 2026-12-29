@@ -175,6 +175,8 @@ Options:
       --kbd-flush MODE  on discards queued keypresses, off preserves typeahead
       --naked-operands MODE  on starts Decode with Alt+F11 Naked operands
       --state PATH    Read and save isolated document positions (/SAV=PATH also accepted)
+      --import-hiew-state SOURCE DEST [--map WINDOWS_ROOT LOCAL_ROOT] [--encoding NAME]
+                      Convert HIEW 8.63 session history to a new hiewbie state file
       --write-config PATH  Write the effective preferences atomically and exit
   -h, --help           Print this help
   -V, --version        Print the version
@@ -319,6 +321,7 @@ enum Invocation {
     },
     Run(Box<Options>),
     WriteConfig(settings::Options),
+    ImportHiewState(settings::state::legacy::Import),
     ApplyPatch(patch_output::Request),
     Batch(batch_output::Request),
     Recovery {
@@ -346,6 +349,12 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
         } else {
             Err("--key-report must be used by itself".into())
         };
+    }
+    if args
+        .next_if(|argument| argument == "--import-hiew-state")
+        .is_some()
+    {
+        return settings::state::legacy::Import::parse(args).map(Invocation::ImportHiewState);
     }
     if args.peek().is_some_and(|argument| argument == "--identify") {
         args.next();
@@ -2562,6 +2571,7 @@ fn run_invocation(invocation: Result<Invocation, String>) -> Result<(), String> 
             read_only,
             preferences,
         }) => run_terminal(None, read_only, Vec::new(), preferences, None),
+        Ok(Invocation::ImportHiewState(request)) => request.run(),
         Ok(Invocation::WriteConfig(options)) => settings::Settings::write(
             &options,
             options.write.as_deref().expect("write destination"),

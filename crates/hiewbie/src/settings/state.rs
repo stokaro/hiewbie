@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{StartupView, storage};
 
+pub(crate) mod legacy;
+
 const STATE_VERSION: u32 = 1;
 const MAX_STATE_BYTES: usize = 64 * 1024;
 pub(crate) const MAX_RECENT: usize = 64;
@@ -38,17 +40,22 @@ pub(crate) fn read(path: &Path) -> Result<Vec<Visit>, String> {
 
 fn decode(path: &Path, bytes: &[u8]) -> Result<Vec<Visit>, String> {
     let invalid = |error| format!("Invalid state {}: {error}", path.display());
+    if bytes.starts_with(legacy::MAGIC) {
+        return Err(invalid(
+            "HIEW state requires --import-hiew-state SOURCE DEST".into(),
+        ));
+    }
     let state: State = serde_json::from_slice(bytes).map_err(|error| invalid(error.to_string()))?;
+    validate(&state).map_err(invalid)?;
+    Ok(state.visits)
+}
+
+fn validate(state: &State) -> Result<(), String> {
     if state.version != STATE_VERSION {
-        return Err(invalid(format!(
-            "unsupported state version {}",
-            state.version
-        )));
+        return Err(format!("unsupported state version {}", state.version));
     }
     if state.visits.len() > MAX_RECENT || state.visits.iter().any(|visit| !valid(visit)) {
-        return Err(invalid(
-            "invalid document path or too many saved entries".into(),
-        ));
+        return Err("invalid document path or too many saved entries".into());
     }
     let paths = state
         .visits
@@ -56,9 +63,9 @@ fn decode(path: &Path, bytes: &[u8]) -> Result<Vec<Visit>, String> {
         .map(|visit| &visit.path)
         .collect::<BTreeSet<_>>();
     if paths.len() != state.visits.len() {
-        return Err(invalid("duplicate document paths".into()));
+        return Err("duplicate document paths".into());
     }
-    Ok(state.visits)
+    Ok(())
 }
 
 pub(crate) fn write(path: &Path, entries: impl Iterator<Item = Visit>) -> Result<(), String> {

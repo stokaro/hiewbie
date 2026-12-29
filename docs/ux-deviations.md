@@ -1638,6 +1638,18 @@ A list of all saved values of a byte is not planned. The regressions are
 and
 [`a_file_that_another_program_changed_has_no_originals`](../crates/hiewbie/src/file/recovery/originals_tests.rs).
 
+### SAV-03
+
+**Approved by the owner on 2026-12-28:** read the HIEW save-state file and
+write the imported information in hiewbie's own format. HIEW 8.63 on Windows
+opens the saved session with `/SAV=`. Its observed format-4 sessions made with
+synthetic files stored paths in recency order, with mode, cursor and viewport.
+The [one-way native importer](settings.md#import-hiew-863-session-history)
+writes a separate hiewbie state file. The user can map Windows paths when
+moving files between systems. The existing `--state` workflow consumes the
+result, and the original file remains available to HIEW. Scope is document
+visits in the observed format, under UI-016.
+
 ### BLK-01
 
 **Approved by the owner on 2026-12-18:** hiewbie keeps its Read block fields

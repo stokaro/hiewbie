@@ -623,6 +623,33 @@ and retained for recovery. No state is saved through that path until a later
 launch with a valid or missing state file. State writes use the same local
 atomic publication as configuration.
 
+### Import HIEW 8.63 session history
+
+Convert a save-state file produced by HIEW 8.63 from the terminal.
+
+```sh
+hiewbie --import-hiew-state hiew.sav hiewbie.sav
+hiewbie --state hiewbie.sav program.exe
+```
+
+The importer writes a new version 1 hiewbie state file with the recent paths
+in order and the saved view, cursor and viewport for each path. The destination
+must be new. For moved files or import on Unix, map each Windows root to an
+absolute local path. Repeat `--map` for several roots. When roots overlap, the
+most specific wins.
+
+```sh
+hiewbie --import-hiew-state hiew.sav hiewbie.sav --map 'C:\Tools' "$HOME/tools"
+hiewbie --state hiewbie.sav "$HOME/tools/program.exe"
+```
+
+For non-ASCII Windows paths, pass the source code page, for example
+`--encoding windows-1251`. On Windows, omission uses the host ANSI code page
+when available. On Unix an encoding is required for non-ASCII paths. Run
+`hiewbie --encodings` to see the available names. The importer supports HIEW
+8.63 state format 4 and imports document visits. HIEW macro recordings are
+separate files.
+
 ## Verification
 
 Run the workspace gate and native PTY smoke suite from the repository root.
