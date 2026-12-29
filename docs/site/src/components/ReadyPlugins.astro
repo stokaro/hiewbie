@@ -3,7 +3,7 @@
 import data from '../data/plugins.json';
 import Inline from './Inline.astro';
 
-const source = 'https://github.com/stokaro/hiewbie/blob/main/plugins';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const starts: Record<string, string> = {
   file: 'With the file',
   chosen: 'Ctrl+A',
@@ -15,7 +15,7 @@ const starts: Record<string, string> = {
   <thead><tr><th scope="col">Plugin</th><th scope="col">What it adds</th><th scope="col">Starts</th></tr></thead>
   <tbody>
     {data.ready.map(({ id, name, start, summary }) => (
-      <tr><td><a href={`${source}/${id}/README.md`}>{name}</a></td><td><Inline parts={summary} /></td><td>{starts[start]}</td></tr>
+      <tr><td><a data-plugin-link href={`${base}/plugins/${id}/`}>{name}</a></td><td><Inline parts={summary} /></td><td>{starts[start]}</td></tr>
     ))}
   </tbody>
 </table>

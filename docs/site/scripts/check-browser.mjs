@@ -56,6 +56,8 @@ const pages = [
   '/plugins/first/',
   '/plugins/languages/',
   '/plugins/gallery/',
+  '/plugins/alpha/',
+  '/plugins/block-sum/',
   '/plugins/reference/',
   '/hiew/',
   '/hiew/tasks/',
@@ -402,18 +404,31 @@ try {
     }
   });
 
-  // The gallery has every example, and a recording loads when the reader opens it.
+  // Every catalog entry opens its own page, and the media opens on that page.
   await visit(desktop, async (page) => {
-    const { plugins } = JSON.parse(await readFile(new URL('../src/data/plugins.json', import.meta.url), 'utf8'));
+    const { plugins, ready } = JSON.parse(await readFile(new URL('../src/data/plugins.json', import.meta.url), 'utf8'));
     const loaded = [];
     page.on('request', (request) => request.url().endsWith('.gif') && loaded.push(request.url()));
     await page.goto(`${origin}/plugins/gallery/`);
-    const shown = await page.locator('article h3').allInnerTexts();
-    assert.deepEqual(shown.toSorted(), plugins.map((plugin) => plugin.name).toSorted());
-    assert.deepEqual(loaded, [], 'a closed recording was loaded');
-    await page.locator('#block-sum summary').click();
-    await page.waitForFunction(() => document.querySelector('#block-sum img').naturalWidth > 0, null, { timeout: 10_000 });
+    const examples = page.locator('article h3 a');
+    assert.deepEqual((await examples.allInnerTexts()).toSorted(), plugins.map(({ name }) => name).toSorted());
+    const entries = await page.locator('main a[data-plugin-link], main article h3 a').evaluateAll(
+      (links) => links.map((link) => new URL(link.href).pathname).sort(),
+    );
+    assert.deepEqual(entries, [...ready, ...plugins].map(({ id }) => `/edge/plugins/${id}/`).sort());
+    assert.deepEqual(loaded, [], 'the catalog downloaded an animation');
+
+    await examples.filter({ hasText: plugins.find(({ id }) => id === 'block-sum').name }).click();
+    await page.waitForURL(`${origin}/plugins/block-sum/`);
+    await page.locator('main summary').click();
+    await page.waitForFunction(() => document.querySelector('main details img').naturalWidth > 0);
     assert.equal(loaded.length, 1);
+
+    await page.goBack();
+    await page.locator('a[data-plugin-link][href$="/alpha/"]').click();
+    await page.waitForURL(`${origin}/plugins/alpha/`);
+    await page.waitForFunction(() => document.querySelector('main figure img').naturalWidth > 0);
+    assert.equal(await page.locator('main figure figcaption').count(), 1);
   });
 
   // Every page fits and can be read in both themes, on a desktop and on a phone.

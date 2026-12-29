@@ -1,0 +1,104 @@
+---
+import type { GetStaticPaths } from 'astro';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Inline from '../../components/Inline.astro';
+import data from '../../data/plugins.json';
+import screenshots from '../../data/plugin-screens.json';
+
+export const getStaticPaths = (() => [
+  ...data.ready.map((plugin) => ({ params: { id: plugin.id }, props: { plugin, example: null } })),
+  ...data.plugins.map((example) => ({ params: { id: example.id }, props: { plugin: example, example } })),
+]) satisfies GetStaticPaths;
+
+const { plugin, example } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const repository = 'https://github.com/stokaro/hiewbie';
+const folder = `${example ? 'examples/plugins' : 'plugins'}/${plugin.id}`;
+const source = `${repository}/blob/main/${folder}`;
+const recordings = import.meta.glob<string>('../../../../../examples/plugins/*/native-demo.gif', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const screenshot = example ? null : screenshots.find(({ id }) => id === plugin.id);
+const media = example
+  ? recordings[`../../../../../examples/plugins/${plugin.id}/native-demo.gif`]
+  : screenshot && `${base}/plugin-screens/${plugin.id}.png`;
+if (!media) throw new Error(`Missing demonstration for HXE plugin ${plugin.id}`);
+const description = plugin.summary.map((part) => part.text ?? part.code).join('');
+---
+
+<StarlightPage frontmatter={{ title: plugin.name, description, editUrl: false, prev: false, next: false }}>
+  <p><a href={`${base}/plugins/gallery/`}>All plugins</a></p>
+  <p><Inline parts={plugin.summary} /></p>
+  <ul class="plugin-links">
+    <li><a href={`${source}/${plugin.id}.hxe`}>Download {plugin.id}.hxe</a></li>
+    <li><a href={`${source}/README.md`}>Read the usage guide</a></li>
+    <li><a href={`${repository}/tree/main/${folder}/src`}>Browse the source</a></li>
+  </ul>
+  {example ? (
+    <>
+      <dl>
+        <dt>Input</dt><dd>{example.input}</dd>
+        <dt>Runs in</dt><dd>{example.surface}</dd>
+        {example.commands.length > 0 && <><dt>Commands</dt><dd>{example.commands.map((command) => <code>{command}</code>)}</dd></>}
+        {example.needs.length > 0 && <><dt>Requires</dt><dd>{example.needs.map((id) => (
+          <a href={`${base}/plugins/${id}/`}>{data.plugins.find((item) => item.id === id)?.name ?? id}</a>
+        ))}</dd></>}
+      </dl>
+      <h2>Terminal screencast</h2>
+      <details>
+        <summary>Show the recording ({example.recordingKilobytes} KB)</summary>
+        <img src={media} alt={`${plugin.name} running in the native hiewbie editor`} loading="lazy" decoding="async" />
+        <p><a href={`${source}/native-demo.cast`}>Download the asciinema recording</a></p>
+      </details>
+    </>
+  ) : (
+    <>
+      <h2>In the editor</h2>
+      <figure>
+        <img src={media} alt={screenshot?.caption} decoding="async" width={screenshot?.width} height={screenshot?.height} />
+        <figcaption>{screenshot?.caption}</figcaption>
+      </figure>
+    </>
+  )}
+  <p><a href={`${base}/plugins/use/`}>Install or load an HXE plugin</a></p>
+</StarlightPage>
+
+<style>
+  .plugin-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    list-style: none;
+    padding-inline-start: 0;
+  }
+  .plugin-links li,
+  dd > :global(*) {
+    margin-block-start: 0;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.35rem 1rem;
+  }
+  dl > * {
+    margin: 0;
+  }
+  dt {
+    color: var(--sl-color-gray-3);
+  }
+  dd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    overflow-wrap: anywhere;
+  }
+  img {
+    max-width: 100%;
+    height: auto;
+  }
+  summary {
+    cursor: pointer;
+  }
+</style>
