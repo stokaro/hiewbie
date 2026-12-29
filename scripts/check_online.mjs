@@ -176,42 +176,40 @@ assert.equal(start.headers.get("Cache-Control"), "public, max-age=0, must-revali
 assert.equal(start.headers.get("Strict-Transport-Security"), "max-age=31536000");
 const startPage = await start.text();
 assert.match(startPage, /<title>Contents \| hiewbie docs</);
-// Each version of the menu has a start page whose links stay in the version. A
-// release without a site leads to its files.
+// Every numbered release is directly readable, even when the home and menu hide its link.
 const { latest, versions } = JSON.parse(await readFile(join(site, "docs/versions.json"), "utf8"));
-assert.ok(versions.some(({ slug }) => slug === latest));
-// The home page belongs to no version and leads into each of them.
+if (latest) assert.ok(versions.some(({ slug }) => slug === latest));
 const home = await read("https://docs.hiewbie.com/");
 assert.equal(home.status, 200);
 const homePage = await home.text();
 assert.match(homePage, /<title>hiewbie documentation/);
 assert.match(homePage, /<link rel="canonical" href="https:\/\/docs\.hiewbie\.com\/"/);
-for (const { slug, url } of versions) {
-    assert.ok(homePage.includes(`<li><a href="${url ?? `/${slug}/`}"><b>${slug}</b>`), slug);
-}
+assert.ok(homePage.includes('<li><a href="/edge/"><b>edge</b>'));
+if (latest) assert.ok(homePage.includes(`<li><a href="/latest/"><b>${latest}</b>`));
 for (const [, link] of homePage.matchAll(/\b(?:src|href)="(\/[^"#]*)"/g)) {
     assert.equal((await read(new URL(link, "https://docs.hiewbie.com"))).status, 200, link);
 }
 assert.equal((await read("https://docs.hiewbie.com/edge/home/")).status, 404);
-for (const { slug, url } of versions) {
+const documentVersions = [...versions.map(({ slug }) => slug), ...(latest ? ["latest"] : [])];
+for (const slug of documentVersions) {
     const response = await read(`https://docs.hiewbie.com/${slug}/`);
-    if (url) {
-        assert.equal(response.status, 302, slug);
-        assert.equal(response.headers.get("Location"), url);
-        continue;
-    }
     assert.equal(response.status, 200, slug);
-    for (const [, link] of (await response.text()).matchAll(/\b(?:src|href)="(\/[^"#]*)"/g)) {
-        assert.ok(link.startsWith(`/${slug}/`) || link === "/" || link.startsWith("/version-picker."), link);
+    const html = await response.text();
+    if ([latest, "latest"].includes(slug)) {
+        assert.match(html, /rel="canonical" href="https:\/\/docs\.hiewbie\.com\/latest\/"/);
+    }
+    for (const [, link] of html.matchAll(/\b(?:src|href)="(\/[^"#]*)"/g)) {
+        if (link.startsWith("//")) continue;
+        assert.ok(link.startsWith(`/${slug}/`) || link === "/" || link === "/sitemap.xml" || /^\/(version-picker\.|legacy-docs\.css)/.test(link), link);
         assert.equal((await read(new URL(link, "https://docs.hiewbie.com"))).status, 200, link);
     }
 }
+assert.equal((await read("https://docs.hiewbie.com/robots.txt")).status, 200);
+assert.equal((await read("https://docs.hiewbie.com/sitemap.xml")).status, 200);
 for (const [path, target] of [
     ["/go/", "/edge/go/"],
     ["/guides/search?from=help", "/edge/guides/search?from=help"],
     ["//example.com/", "/edge//example.com/"],
-    ["/latest/guides/search/", `/${latest}/guides/search/`],
-    ["/latest", `/${latest}/`],
 ]) {
     const moved = await read(`https://docs.hiewbie.com${path}`);
     assert.equal(moved.status, 302, path);

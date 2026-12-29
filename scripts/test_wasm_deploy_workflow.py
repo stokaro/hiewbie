@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protect the label-gated preview and manual production deployment contract."""
+"""Protect the label-gated preview and verified production deployment contract."""
 
 import pathlib
 import unittest
@@ -16,16 +16,30 @@ class WasmDeployWorkflowTests(unittest.TestCase):
         cls.workflow = WORKFLOW.read_text()
         cls.web_workflow = WEB_WORKFLOW.read_text()
 
-    def test_production_has_no_automatic_trigger(self) -> None:
+    def test_production_accepts_trusted_documentation_and_verified_releases(self) -> None:
         trigger_block = self.workflow.split("permissions:", 1)[0]
         self.assertIn("workflow_dispatch:", trigger_block)
         self.assertNotIn("\n  push:", trigger_block)
         self.assertIn("github.ref == 'refs/heads/main'", self.workflow)
         self.assertIn("github.ref != 'refs/heads/main'", self.workflow)
+        production = self.workflow.split("  production:\n", 1)[1].split("  reject-non-main:\n", 1)[0]
+        for required in (
+            "github.event.workflow_run.head_repository.full_name == github.repository",
+            "github.event.workflow_run.event == 'push'",
+            "github.event.workflow_run.conclusion == 'success'",
+            "github.event.workflow_run.name == 'Documentation site' && github.event.workflow_run.head_branch == 'main'",
+            "github.event.workflow_run.name == 'Release candidate'",
+            "Verify public GitHub release downloads",
+            "gh release view",
+            "ref: refs/heads/main",
+            "check-publication.mjs dist/online/docs/build-info.json",
+        ):
+            self.assertIn(required, production)
 
     def test_preview_follows_the_unprivileged_browser_gate(self) -> None:
         self.assertIn("workflow_run:", self.workflow)
-        self.assertIn("workflows: [Browser editor]", self.workflow)
+        self.assertIn("workflows: [Browser editor, Documentation site, Release candidate]", self.workflow)
+        self.assertIn("github.event.workflow_run.name == 'Browser editor'", self.workflow)
         self.assertIn("types: [completed]", self.workflow)
         self.assertNotIn("pull_request_target:", self.workflow)
         self.assertIn("github.event.workflow_run.event == 'pull_request'", self.workflow)
@@ -46,7 +60,7 @@ class WasmDeployWorkflowTests(unittest.TestCase):
         self.assertIn(
             "    concurrency:\n"
             "      group: wasm-deploy-production\n"
-            "      cancel-in-progress: true\n",
+            "      cancel-in-progress: false\n",
             production,
         )
         self.assertNotIn("    concurrency:", rejected)

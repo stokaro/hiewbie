@@ -5,32 +5,37 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { home, index, releases, versioned } from './versions.mjs';
+import { home, index, publishedReleases, versioned } from './versions.mjs';
 
-const refs = 'v0.9.0 2027-02-01\nv0.10.0 2027-03-01\nv0.1.0 2026-12-21\nv0.11.0-rc.1 2027-04-01\n';
+const published = [
+  { tag: 'v0.10.0', released: '2027-03-01' },
+  { tag: 'v0.9.0', released: '2027-02-01' },
+  { tag: 'v0.1.0', released: '2026-12-21' },
+];
 
-test('the releases are in the order of their numbers, without other tags', () => {
-  assert.deepEqual(releases(refs), [
-    { tag: 'v0.10.0', released: '2027-03-01' },
-    { tag: 'v0.9.0', released: '2027-02-01' },
-    { tag: 'v0.1.0', released: '2026-12-21' },
-  ]);
-});
-
-test('a release without a site leads to its files', () => {
-  assert.deepEqual(index(releases(refs), (tag) => tag !== 'v0.1.0'), {
+test('the inventory retains all releases unless explicitly excluded', () => {
+  assert.deepEqual(index(published, ['v0.9.0']), {
     latest: 'v0.10.0',
     versions: [
       { slug: 'edge' },
       { slug: 'v0.10.0', released: '2027-03-01' },
-      { slug: 'v0.9.0', released: '2027-02-01' },
-      { slug: 'v0.1.0', released: '2026-12-21', url: 'https://github.com/stokaro/hiewbie/tree/v0.1.0#readme' },
+      { slug: 'v0.1.0', released: '2026-12-21' },
     ],
   });
+  assert.equal(index(published, ['v0.10.0']).latest, 'v0.9.0');
+  assert.deepEqual(index(published, ['v0.10.0', 'v0.9.0', 'v0.1.0']), { versions: [{ slug: 'edge' }] });
+  assert.throws(() => index(published, ['edge']), /must be an array of version tags/);
 });
 
-test('a checkout without tags does not publish a site without its releases', () => {
-  assert.throws(() => index(releases('\n'), () => true), /There are no release tags/);
+test('only public stable releases are published, even when a next tag is already present', async () => {
+  const expected = { tag_name: 'v0.2.0', published_at: '2026-10-10T00:00:00Z' };
+  const records = [expected, { ...expected, tag_name: 'v0.10.0' }, { ...expected, tag_name: 'v0.11.0', draft: true },
+    { ...expected, tag_name: 'nightly', prerelease: true }];
+  assert.deepEqual(await publishedReleases(async () => Response.json(records)), [
+    { tag: 'v0.10.0', released: '2026-10-10' }, { tag: 'v0.2.0', released: '2026-10-10' },
+  ]);
+  await assert.rejects(publishedReleases(async () => new Response(null, { status: 503 })), /HTTP 503/);
+  assert.throws(() => index([]), /No public stable releases/);
 });
 
 test('the links of a page stay in its version', () => {
@@ -63,16 +68,14 @@ test('a release links to its own archives and checksums and keeps nightly separa
 
 test('the home page has the versions of the index', () => {
   const page = `<link rel="canonical" href="https://docs.hiewbie.com/edge/home/"><ul class="x" data-versions><li>old</li></ul><ul><li>other</li></ul>`;
-  const versions = index(releases(refs), (tag) => tag !== 'v0.1.0');
+  const versions = index(published);
   const html = home(page, versions);
   assert.match(html, /<link rel="canonical" href="https:\/\/docs\.hiewbie\.com\/">/);
   assert.deepEqual(
     [...html.matchAll(/<li><a href="([^"]*)"><b>([^<]*)<\/b><span>([^<]*)</g)].map((match) => match.slice(1)),
     [
-      ['/edge/', 'edge', 'The main branch, as in the browser editor'],
-      ['/v0.10.0/', 'v0.10.0', 'The newest release, 2027-03-01'],
-      ['/v0.9.0/', 'v0.9.0', 'Released, 2027-02-01'],
-      ['https://github.com/stokaro/hiewbie/tree/v0.1.0#readme', 'v0.1.0', 'Released, 2026-12-21, as files on GitHub'],
+      ['/edge/', 'edge', 'The main branch'],
+      ['/latest/', 'v0.10.0', 'Latest release, 2027-03-01'],
     ],
   );
   assert.match(html, /<ul><li>other<\/li><\/ul>$/);

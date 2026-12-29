@@ -2,7 +2,7 @@ name: WASM deployment
 
 on:
   workflow_run:
-    workflows: [Browser editor]
+    workflows: [Browser editor, Documentation site, Release candidate]
     types: [completed]
   workflow_dispatch:
 
@@ -16,6 +16,7 @@ jobs:
     name: Trigger labeled WASM preview
     if: >-
       github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'Browser editor' &&
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.pull_requests[0].number != null
@@ -53,33 +54,57 @@ jobs:
             --commit "$HIEWBIE_BUILD_COMMIT"
 
   production:
-    name: Manually deploy WASM production
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    name: Publish production documentation and browser editor
+    if: >-
+      github.repository == 'stokaro/hiewbie' && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_run' &&
+         github.event.workflow_run.head_repository.full_name == github.repository &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.conclusion == 'success' && (
+           (github.event.workflow_run.name == 'Documentation site' && github.event.workflow_run.head_branch == 'main') ||
+           (github.event.workflow_run.name == 'Release candidate' && startsWith(github.event.workflow_run.head_branch, 'v'))
+         ))
+      )
     concurrency:
       group: wasm-deploy-production
-      cancel-in-progress: true
+      cancel-in-progress: false
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
-      - name: Check out the selected main commit without credentials
+      - name: Check out the trusted production source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/heads/main
           persist-credentials: false
+      - name: Verify the triggering release has been published
+        if: github.event.workflow_run.name == 'Release candidate'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+          RELEASE_COMMIT: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_RUN: ${{ github.event.workflow_run.id }}
+          RELEASE_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)" = "$RELEASE_COMMIT"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RELEASE_RUN/attempts/$RELEASE_ATTEMPT/jobs" |
+            jq -se '[.[].jobs[] | select(.name == "Verify public GitHub release downloads" and .conclusion == "success")] | length == 1'
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,publishedAt |
+            jq -e '(.isDraft or .isPrerelease | not) and (.publishedAt != null)'
       - name: Require production deployment credentials
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_BUILD_TRIGGER_ID: ${{ secrets.CLOUDFLARE_PRODUCTION_TRIGGER_ID }}
-        run: |
-          python3 scripts/trigger_cloudflare_build.py \
-            --branch "$GITHUB_REF_NAME" \
-            --commit "$GITHUB_SHA" \
-            --check-environment
+        run: python3 scripts/trigger_cloudflare_build.py --branch main --commit "$(git rev-parse HEAD)" --check-environment
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           cache: npm
       - name: Build and verify the production payload
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           npm ci
           npm run build:online
@@ -89,12 +114,10 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_BUILD_TRIGGER_ID: ${{ secrets.CLOUDFLARE_PRODUCTION_TRIGGER_ID }}
-          HIEWBIE_BUILD_BRANCH: ${{ github.ref_name }}
-          HIEWBIE_BUILD_COMMIT: ${{ github.sha }}
         run: |
-          python3 scripts/trigger_cloudflare_build.py \
-            --branch "$HIEWBIE_BUILD_BRANCH" \
-            --commit "$HIEWBIE_BUILD_COMMIT"
+          python3 scripts/trigger_cloudflare_build.py --branch main --commit "$(git rev-parse HEAD)"
+      - name: Wait for the complete version inventory on docs.hiewbie.com
+        run: node docs/site/scripts/check-publication.mjs dist/online/docs/build-info.json
 
   reject-non-main:
     name: Reject a non-main production request

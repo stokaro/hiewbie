@@ -11,8 +11,8 @@
  * The text inside is what a reader sees before this script runs, or without it.
  *
  * Each version in the menu is a link to the same page in that version, or to
- * its start page when the page does not exist there. A release without a site
- * has the address of its files in the index.
+ * its start page when the page does not exist there. The links are limited to
+ * edge and the latest stable release, even on archived pages.
  *
  * A page of an older release also gets a note at its top, because a reader who
  * comes from a search engine may not look at the menu.
@@ -68,32 +68,21 @@
     return path.replace(/^\/+/, '');
   }
 
-  // The index lists edge first and then the releases, the newest first. A
-  // version that is not in it, such as a local build, goes to the top, so the
-  // menu never says that the page belongs to another version.
   function entries(index, current) {
-    var versions = index && Array.isArray(index.versions) ? index.versions : [];
-    var list = [];
-    var listed = false;
-    for (var i = 0; i < versions.length; i += 1) {
-      var version = versions[i];
-      if (!version || typeof version.slug !== 'string') continue;
-      if (version.slug === current) listed = true;
-      list.push({
-        slug: version.slug,
-        released: typeof version.released === 'string' ? version.released : '',
-        url: typeof version.url === 'string' ? version.url : '',
-        latest: Boolean(index.latest) && version.slug === index.latest,
-      });
-    }
-    if (!listed) list.unshift({ slug: current, released: '', url: '', latest: false });
-    return list;
+    if (!index || !Array.isArray(index.versions)) return [{ slug: current }];
+    return index.versions.filter(function (version) {
+      return version && (version.slug === EDGE || version.slug === index.latest);
+    }).map(function (version) {
+      return { slug: version.slug, released: version.released || '', latest: version.slug === index.latest };
+    });
   }
 
   function Picker(mount) {
     this.mount = mount;
     this.current = mount.getAttribute('data-current');
-    this.page = pageBelow(folder(this.current));
+    this.latest = '';
+    var base = window.location.pathname.indexOf(folder('latest')) === 0 ? folder('latest') : folder(this.current);
+    this.page = pageBelow(base);
     this.versions = entries(null, this.current);
     this.targets = {};
     this.id = 'version-picker-' + (mountCount += 1);
@@ -208,6 +197,7 @@
       })
       .then(function (index) {
         if (!index) return;
+        self.latest = typeof index.latest === 'string' ? index.latest : '';
         self.versions = entries(index, self.current);
         self.render();
         if (self.isOpen()) self.resolve();
@@ -218,33 +208,19 @@
       });
   };
 
-  // The address of the files of a release that has no site.
-  Picker.prototype.files = function (slug) {
-    var version = this.versions.filter(function (entry) {
-      return entry.slug === slug;
-    })[0];
-    return version ? version.url : '';
+  Picker.prototype.versionFolder = function (slug) {
+    return folder(slug === this.latest && slug !== EDGE ? 'latest' : slug);
   };
 
-  // The page in `slug`, or the start page of that version when the page does
-  // not exist there. Each version is asked once.
+  // Use the start page if the requested page is absent in the other version.
   Picker.prototype.target = function (slug) {
-    var root = folder(slug);
+    var root = this.versionFolder(slug);
     var candidate = root + this.page;
-    if (this.targets[slug]) return this.targets[slug];
-    if (this.files(slug)) {
-      this.targets[slug] = Promise.resolve(this.files(slug));
-    } else if (!this.page || !window.fetch) {
-      this.targets[slug] = Promise.resolve(root);
-    } else {
-      this.targets[slug] = window
+    if (!this.targets[slug]) {
+      this.targets[slug] = !this.page || !window.fetch ? Promise.resolve(root) : window
         .fetch(candidate, { method: 'HEAD' })
-        .then(function (response) {
-          return response.ok ? candidate : root;
-        })
-        .catch(function () {
-          return root;
-        });
+        .then(function (response) { return response.ok ? candidate : root; })
+        .catch(function () { return root; });
     }
     return this.targets[slug];
   };
@@ -259,7 +235,7 @@
     if (!main || main.querySelector('.' + BANNER)) return;
     this.target(latest).then(function (href) {
       if (main.querySelector('.' + BANNER)) return;
-      var home = href !== folder(latest) + self.page;
+      var home = href !== self.versionFolder(latest) + self.page;
       var banner = element('div', BANNER);
       banner.setAttribute('role', 'note');
       banner.setAttribute('data-pagefind-ignore', '');
@@ -274,7 +250,7 @@
 
   Picker.prototype.row = function (version) {
     var link = element('a', 'version-picker__option');
-    link.href = version.url || folder(version.slug) + this.page;
+    link.href = this.versionFolder(version.slug) + this.page;
     link.setAttribute('data-version', version.slug);
     var isCurrent = version.slug === this.current;
     if (isCurrent) link.setAttribute('aria-current', 'page');
@@ -291,7 +267,6 @@
       time.dateTime = version.released;
       detail.appendChild(time);
     }
-    if (version.url) detail.appendChild(document.createTextNode(' on GitHub'));
     link.appendChild(detail);
     link.setAttribute('data-search', [version.slug, version.released, version.latest ? 'latest' : '', version.slug === EDGE ? 'main' : ''].join(' ').toLowerCase());
 
@@ -437,7 +412,7 @@
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     var slug = link.getAttribute('data-version');
-    if (slug === this.current) {
+    if (slug === this.current && window.location.pathname.indexOf(this.versionFolder(slug)) === 0) {
       this.close(true);
       return;
     }

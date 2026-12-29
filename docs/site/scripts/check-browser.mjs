@@ -12,26 +12,25 @@ import { file, serve } from './server.mjs';
 import { home, index, SHARED, versioned } from './versions.mjs';
 
 const dist = new URL('../dist/', import.meta.url);
-// The built site stands for two releases as well. The newest one has no page
-// about plugins, and the oldest one has no site.
+// The built site also stands for the archived releases and the latest alias.
+// Latest lacks the page about plugins, so its switcher link falls back to its home.
 const versions = index(
   [
     { tag: 'v0.10.0', released: '2027-03-01' },
     { tag: 'v0.9.0', released: '2027-02-01' },
     { tag: 'v0.1.0', released: '2026-12-21' },
   ],
-  (tag) => tag !== 'v0.1.0',
 );
 async function asset(path) {
   if (path === '/versions.json') return Response.json(versions);
   if (path === '/') return file(dist, '/home/', (html) => home(html, versions));
   if (SHARED.includes(path.slice(1))) return file(dist, path);
-  const [, version, page] = /^\/(edge|v0\.9\.0|v0\.10\.0)(\/.*)$/.exec(path) ?? [];
-  if (!version || (version === 'v0.10.0' && page.startsWith('/plugins/'))) return new Response(null, { status: 404 });
+  const [, version, page] = /^\/(edge|latest|v0\.9\.0|v0\.10\.0)(\/.*)$/.exec(path) ?? [];
+  if (!version || (['latest', 'v0.10.0'].includes(version) && page.startsWith('/plugins/'))) return new Response(null, { status: 404 });
   return file(dist, page, (html) =>
     version === 'edge'
       ? html
-      : versioned(html.replaceAll('/edge/', `/${version}/`).replaceAll('"edge"', `"${version}"`), `/${version}/`),
+      : versioned(html.replaceAll('/edge/', `/${version}/`).replaceAll('"edge"', `"${version === 'latest' ? versions.latest : version}"`), `/${version}/`),
   );
 }
 // The Worker that hosts the site adds its headers, so a page that its content
@@ -304,13 +303,11 @@ try {
     const list = page.locator('[data-versions] a');
     assert.deepEqual(await list.evaluateAll((all) => all.map((link) => link.getAttribute('href'))), [
       '/edge/',
-      '/v0.10.0/',
-      '/v0.9.0/',
-      'https://github.com/stokaro/hiewbie/tree/v0.1.0#readme',
+      '/latest/',
     ]);
     assert.equal(await page.locator('[data-version-picker]').count(), 0);
-    await list.nth(2).click();
-    await page.waitForURL(`${site}/v0.9.0/`);
+    await list.nth(1).click();
+    await page.waitForURL(`${site}/latest/`);
     await page.locator('.site-title').click();
     await page.waitForURL(`${site}/`);
   });
@@ -339,7 +336,7 @@ try {
   await visit(desktop, async (page) => {
     for (const [from, to] of [
       ['/go/#names', '/edge/guides/names/'],
-      ['/latest/guides/search/', '/v0.10.0/guides/search/'],
+      ['/latest/guides/search/', '/latest/guides/search/'],
     ]) {
       await page.goto(`${site}${from}`);
       await page.waitForURL(`${site}${to}`);
@@ -355,35 +352,37 @@ try {
     await page.goto(`${origin}/plugins/use/`);
     const button = page.getByRole('button', { name: 'Documentation version: edge' });
     await button.click();
-    const old = 'https://github.com/stokaro/hiewbie/tree/v0.1.0#readme';
     // A release that lacks the page answers with 404, which the browser reports.
-    await page.waitForFunction(() => document.querySelector('[data-version="v0.10.0"]').pathname === '/v0.10.0/');
-    assert.deepEqual(await versionLinks(page), ['/edge/plugins/use/', '/v0.10.0/', '/v0.9.0/plugins/use/', old]);
+    await page.waitForFunction(() => document.querySelector('[data-version="v0.10.0"]').pathname === '/latest/');
+    assert.deepEqual(await versionLinks(page), ['/edge/plugins/use/', '/latest/']);
     assert.match(await page.locator('[data-version="v0.10.0"]').innerText(), /latest\s+2027-03-01/i);
-    assert.match(await page.locator('[data-version="v0.1.0"]').innerText(), /2026-12-21 on GitHub/);
-    await page.keyboard.type('0.9');
-    assert.deepEqual(await versionLinks(page), ['/v0.9.0/plugins/use/']);
+    assert.equal(await page.locator('[data-version="v0.1.0"], [data-version="v0.9.0"]').count(), 0);
+    await page.keyboard.type('0.10');
+    assert.deepEqual(await versionLinks(page), ['/latest/']);
     await page.keyboard.press('Escape');
-    assert.equal((await versionLinks(page)).length, 4);
+    assert.equal((await versionLinks(page)).length, 2);
     await page.keyboard.press('Escape');
     assert.ok(await button.evaluate((element) => element === document.activeElement), 'the focus did not return');
     await page.keyboard.press('ArrowDown');
-    for (let row = 0; row < 3; row += 1) await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
-    await page.waitForURL(`${site}/v0.9.0/plugins/use/`);
-    assert.equal(await page.locator('.version-picker__value').innerText(), 'v0.9.0');
+    await page.waitForURL(`${site}/latest/`);
+    assert.equal(await page.locator('.version-picker__value').innerText(), 'v0.10.0');
   }, /404/);
 
   // A page that a release lacks keeps the menu of that release.
   await visit(desktop, async (page) => {
     const answer = await page.goto(`${site}/latest/plugins/use/`);
     assert.equal(answer.status(), 404);
-    assert.equal(page.url(), `${site}/v0.10.0/plugins/use/`);
+    assert.equal(page.url(), `${site}/latest/plugins/use/`);
     await page.getByRole('button', { name: 'Documentation version: v0.10.0' }).click();
-    const old = 'https://github.com/stokaro/hiewbie/tree/v0.1.0#readme';
-    assert.deepEqual(await versionLinks(page), ['/edge/plugins/use/', '/v0.10.0/plugins/use/', '/v0.9.0/plugins/use/', old]);
-    await page.locator('[data-version="v0.9.0"]').click();
-    await page.waitForURL(`${site}/v0.9.0/plugins/use/`);
+    assert.deepEqual(await versionLinks(page), ['/edge/plugins/use/', '/latest/plugins/use/']);
+    await page.locator('[data-version="edge"]').click();
+    await page.waitForURL(`${site}/edge/plugins/use/`);
+    await page.goto(`${site}/v0.9.0/guides/search/`);
+    await page.getByRole('button', { name: 'Documentation version: v0.9.0' }).click();
+    assert.deepEqual(await versionLinks(page), ['/edge/guides/search/', '/latest/guides/search/']);
     // A version that the site does not have gets the error page of the main branch.
     assert.equal((await page.goto(`${site}/v7.0.0/guides/search/`)).status(), 404);
     assert.equal(await page.locator('.version-picker__value').innerText(), 'edge');
@@ -396,8 +395,8 @@ try {
     await note.waitFor({ timeout: 5_000 });
     assert.equal(await note.innerText(), 'This page describes v0.9.0, an older release. Read it for v0.10.0, the newest release');
     await note.locator('a').click();
-    await page.waitForURL(`${site}/v0.10.0/guides/search/`);
-    for (const path of ['/v0.10.0/guides/search/', '/edge/guides/search/']) {
+    await page.waitForURL(`${site}/latest/guides/search/`);
+    for (const path of ['/latest/guides/search/', '/v0.10.0/guides/search/', '/edge/guides/search/']) {
       await page.goto(`${site}${path}`, { waitUntil: 'networkidle' });
       assert.equal(await note.count(), 0, path);
     }

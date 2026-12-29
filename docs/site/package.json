@@ -19,7 +19,10 @@
   },
   "dependencies": {
     "@astrojs/starlight": "0.43.4",
-    "astro": "7.5.4"
+    "astro": "7.5.4",
+    "github-slugger": "2.0.0",
+    "micromark": "4.0.3",
+    "micromark-extension-gfm": "3.0.0"
   },
   "devDependencies": {
     "axe-core": "4.14.1",
