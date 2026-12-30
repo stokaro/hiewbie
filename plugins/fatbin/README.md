@@ -1,6 +1,6 @@
 # CUDA fatbin
 
-Find PTX, CUBIN and NVVM images in a CUDA fat binary or host ELF file. Inspect the stored bytes or extract one image by its record ID.
+Find GPU programs in a CUDA fat binary or host ELF file. Open PTX and CUBIN images read-only, inspect their stored bytes or extract a separate copy by record ID.
 
 Load [fatbin.hxe](fatbin.hxe) with F11 and F2 or put it in your
 [extensions folder](https://docs.hiewbie.com/edge/plugins/use/). Open the
@@ -17,10 +17,35 @@ the stored data after the header.
 | 208 | 248h | 1,114 | 5,392 |
 | CB0 | CF0h | 1,114 | 5,392 |
 
-Use `n` and `p` to page through the results. Press Enter to open stored bytes
-in Hex and Backspace to return. Press `x` on an image to extract a separate
-copy. Extraction reads the current document, including pending edits. It
-never writes back to the container.
+Use `n` and `p` to page through the results. Press Enter to see the stored
+bytes in Hex and Backspace to return to the previous position. Press `x`
+to extract a separate copy. Both operations see the current document,
+including pending edits.
+
+## Open an image
+
+1. Load [NVIDIA CUBIN](../cubin/README.md) and [NVIDIA PTX](../ptx/README.md)
+   alongside CUDA fatbin. You can also load either plugin inside the image.
+2. Select `CB0` in CUDA fatbin, press `o` and confirm with Enter. The
+   title shows `CF0+45A`, the offset and length in the parent in hex.
+   `Logical RO` means the displayed offsets start at zero in the unpacked
+   image. `Slice RO` means you can add a local offset to the start of the
+   slice to find the byte in the parent.
+3. Use F8 to inspect the embedded ELF or run **NVIDIA CUBIN** from F11.
+   Choose the kernel `fill` to see its bytes at offset `980h`. For a PTX
+   image, the editor opens in Text. Use **NVIDIA PTX** to find its entries
+   and labels.
+4. Backspace returns through jumps inside the image. Press it again after
+   the last jump to return to the same row of the library. You can cancel
+   image preparation with Esc. After preparation, press **o** again to
+   restore Enter's jump to the stored bytes. No operation writes through
+   to the library.
+
+You can open up to three levels of images, with at most 2 MiB of image
+bytes open at once. If a stream cannot be decoded, Enter still shows
+the stored bytes. NVVM IR is available for extraction.
+
+## From the command line
 
 To list the records and then save the second CUBIN from the command line,
 run
@@ -31,8 +56,19 @@ hiewbie --json --run-extension plugins/fatbin/fatbin.hxe \
   --extension-argument member=CB0 --extension-output copy.cubin tests/fixtures/gpu/cuda-host.elf
 ```
 
-Open the copy with [NVIDIA CUBIN](../cubin/README.md) or inspect extracted
-PTX with [NVIDIA PTX](../ptx/README.md). NVVM IR is available as bytes.
+To inspect an image directly, pass the analyzer as `--extension-child`.
+For example, the following commands list the kernels of `CB0` and the
+PTX entries of `10` without creating either file.
+
+```sh
+hiewbie --json --run-extension plugins/fatbin/fatbin.hxe \
+  --extension-argument member=CB0 --extension-child plugins/cubin/cubin.hxe tests/fixtures/gpu/cuda-host.elf
+hiewbie --json --run-extension plugins/fatbin/fatbin.hxe \
+  --extension-argument member=10 --extension-child plugins/ptx/ptx.hxe tests/fixtures/gpu/nv-none.fatbin
+```
+
+The child report keeps the parent range in `member.source`. Targets use
+child offsets. `member.offsets` is `slice` or `logical`.
 The SM value comes from the record. A compiler can package source that
 declares a different target.
 

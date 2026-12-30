@@ -17,7 +17,7 @@ const MAX_SECTIONS: usize = 128;
 const MAX_RECORDS: usize = 2048;
 const MAX_STEPS: usize = 4096;
 const MAX_HEADER: u64 = 4096;
-const HELP: &str = "Enter stored bytes  x extract  n/p page";
+const HELP: &str = "Enter Hex   o Open image   x Extract";
 
 #[derive(Default)]
 struct Catalog {

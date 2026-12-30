@@ -5614,6 +5614,24 @@ not fit its kind ends the command before the module runs. `--bank SLOT:BANK` sel
 bank of the module's own [address map](#contribution-points-on-the-command-line)
 first and can be repeated for other slots.
 
+#### Inspect an embedded document
+
+`--extension-child FILE.hxe` runs the named analyzer on the one member
+selected by the first plugin. For example, choose the second sm_90 CUBIN in
+the [sample library](../tests/fixtures/gpu/cuda-host.elf) by its record ID.
+
+```sh
+hiewbie --json --run-extension plugins/fatbin/fatbin.hxe \
+  --extension-argument member=CB0 --extension-child plugins/cubin/cubin.hxe tests/fixtures/gpu/cuda-host.elf
+```
+
+The report describes the child. In JSON, `member.source` is the parent
+file range in decimal. `member.offsets` is `slice` for a direct mapping or
+`logical` for decoded bytes. All targets refer to the read-only child.
+No temporary file is needed. The command requires two offline document
+plugins without edit capability or private storage. A missing or ambiguous
+member fails the run. Use the export options separately to save a copy.
+
 ### Contribution points on the command line
 
 `--contribution POINT[:ID]` runs one

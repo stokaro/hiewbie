@@ -111,6 +111,17 @@ A plugin that wants to ask a server or start a program stops and shows the reque
 hiewbie --run-extension zip-entries.hxe archive.zip
 ```
 
+To list the kernels inside one compressed CUDA image, give the image ID to
+[CUDA fatbin](/plugins/fatbin/) and name [NVIDIA CUBIN](/plugins/cubin/) as
+the second plugin. Both plugins read the bytes in memory. In the JSON report,
+`member.source` locates the compressed data in the library. The kernel offsets
+start at the beginning of the unpacked image.
+
+```sh
+hiewbie --json --run-extension fatbin.hxe --extension-argument member=CB0 \
+  --extension-child cubin.hxe cuda-host.elf
+```
+
 [Write your first plugin](/plugins/first/#check-a-checksum) has an example with a block and a value. The
 [command guide](https://github.com/stokaro/hiewbie/blob/main/docs/commands.md#extensions-on-the-command-line) lists all
 options.

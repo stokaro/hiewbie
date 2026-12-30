@@ -733,6 +733,10 @@ fn verify_windows_change_time(file: &File, expected: Option<i64>) -> io::Result<
 }
 
 impl ByteSource for FileSource {
+    fn from_member(bytes: Vec<u8>) -> io::Result<Self> {
+        Ok(Self::member(PathBuf::new(), bytes.into(), None))
+    }
+
     fn len(&self) -> u64 {
         match &self.backing {
             Backing::Regular(regular) => regular.fingerprint.len,

@@ -45,6 +45,7 @@ mod list_scroll;
 mod logical_section;
 mod macro_slots;
 mod macros;
+mod member;
 mod message_window;
 mod mode_view;
 mod mouse;
@@ -568,8 +569,10 @@ fn run_session(
         if let Some(error) = ui.startup_macro_error.take() {
             return Err(io::Error::other(format!("startup macro: {error}")));
         }
-        ui.file_choices = files.choices(&ui);
-        ui.open_reviews(&files);
+        if ui.member_parent.is_none() {
+            ui.file_choices = files.choices(&ui);
+            ui.open_reviews(&files);
+        }
         ui.load_claiming_extensions();
         if !ui.annotation_visit.checked {
             annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
@@ -1102,6 +1105,11 @@ fn run_session(
                 continue 'draw;
             }
         };
+        // A pathless member cannot use the parent's visits, sidecar or save
+        // destination. Resolve file actions here before any disk operation.
+        if ui.member_parent.is_some() && ui.handle_member_action(&action) {
+            continue 'draw;
+        }
         let (action, allow_leave) = match action {
             UiAction::SaveAnnotationsAndLeave(next) => {
                 match annotations::save(&mut ui, &mut terminal, &mut guard, &mut deferred_input)? {
@@ -2618,6 +2626,7 @@ impl Dialog {
 
 struct Ui<S: ByteSource> {
     editor: Editor<S>,
+    member_parent: Option<Box<Self>>,
     /// The path the document was opened from, unescaped.
     source_path: PathBuf,
     label: String,
@@ -2817,6 +2826,7 @@ impl<S: ByteSource> Ui<S> {
         editor.set_file_name(&short_label.to_string_lossy());
         Self {
             editor,
+            member_parent: None,
             source_path: PathBuf::from(&label),
             label: escaped_native_name(&label),
             short_label: escaped_native_name(short_label),
@@ -3082,6 +3092,12 @@ impl<S: ByteSource> Ui<S> {
                 .return_navigation_after(origin.navigation_order, origin.reference_order)?
             else {
                 self.return_to_strings();
+                return Ok(UiAction::Continue);
+            };
+            effect
+        } else if command == Command::ReturnNavigation && self.member_parent.is_some() {
+            let Some(effect) = self.editor.return_navigation_after(0, 0)? else {
+                self.return_from_member();
                 return Ok(UiAction::Continue);
             };
             effect
@@ -4348,6 +4364,10 @@ impl<S: ByteSource> Ui<S> {
     }
 
     fn request_exit(&mut self, action: UiAction) -> UiAction {
+        if self.member_parent.is_some() {
+            self.return_from_member();
+            return UiAction::Continue;
+        }
         if self.editor.document().is_dirty() {
             // No frontend path should create this state. Retain a defensive
             // barrier if a future command leaves an overlay outside edit mode.

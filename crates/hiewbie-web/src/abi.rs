@@ -92,9 +92,17 @@ impl Drop for BrowserSnapshot {
 
 struct BrowserSource {
     length: u64,
+    member: Option<hiewbie_core::MemorySource>,
 }
 
 impl ByteSource for BrowserSource {
+    fn from_member(bytes: Vec<u8>) -> io::Result<Self> {
+        Ok(Self {
+            length: bytes.len() as u64,
+            member: Some(hiewbie_core::MemorySource::new(bytes)),
+        })
+    }
+
     fn len(&self) -> u64 {
         self.length
     }
@@ -106,6 +114,9 @@ impl ByteSource for BrowserSource {
             || length as u64 > self.length - offset.get()
         {
             return Err(io::Error::other("invalid browser file read range"));
+        }
+        if let Some(member) = &mut self.member {
+            return member.read_at(offset, output);
         }
         // The worker copies exactly length bytes into this live mutable buffer
         // synchronously. It checks the linear-memory bounds and does not retain
@@ -137,7 +148,10 @@ pub extern "C" fn hx_open(length: u64) -> u32 {
         return 0;
     }
     SESSION.with_borrow_mut(|session| {
-        let source = BrowserSource { length };
+        let source = BrowserSource {
+            length,
+            member: None,
+        };
         if let Some(session) = session {
             session.reopen(source);
         } else {
@@ -161,7 +175,13 @@ pub extern "C" fn hx_complete_save(length: u64) -> u32 {
         return 0;
     }
     with_session(|session| {
-        session.complete_save(BrowserSource { length });
+        if session.in_member() {
+            return 0;
+        }
+        session.complete_save(BrowserSource {
+            length,
+            member: None,
+        });
         1
     })
 }

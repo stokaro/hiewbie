@@ -1,4 +1,9 @@
-use crate::{HELP, codec::Codec, index, records::Entry};
+use crate::{
+    HELP,
+    codec::Codec,
+    index,
+    records::{Entry, Kind},
+};
 use hiewbie_document_view::{Document, Index};
 use std::cell::RefCell;
 
@@ -35,7 +40,7 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
                 list.view = Index::default();
                 list.view.row(Some(entry.storage), &entry.describe());
                 list.entries = vec![(0, entry)];
-                extract(doc, &mut list.view, entry);
+                extract(doc, &mut list.view, entry, true);
             } else {
                 list.view.message = format!("Unknown ID {id:X}. No image extracted.");
             }
@@ -48,25 +53,51 @@ pub extern "C" fn hiewbie_analyze(_len: i32) -> i32 {
 
 fn event(doc: &Document, view: &mut Index, row: usize, key: i32) {
     view.message = HELP.into();
-    if key == i32::from(b'x') {
+    let prepared = view.member.take();
+    let open = key == i32::from(b'o');
+    if open || key == i32::from(b'x') {
         let selected =
             ENTRIES.with_borrow(|entries| entries.iter().find(|(i, _)| *i == row).copied());
         if let Some((_, entry)) = selected {
-            extract(doc, view, entry);
+            if open && prepared.is_some_and(|(span, _, _)| span == entry.storage) {
+                return;
+            }
+            extract(doc, view, entry, open);
         } else {
             view.message = "Select a CUDA image to extract".into();
         }
     }
 }
 
-fn extract(doc: &Document, view: &mut Index, entry: Entry) {
+fn extract(doc: &Document, view: &mut Index, entry: Entry, open: bool) {
     match Codec::extract(doc, entry) {
         Ok(bytes) => {
             // SAFETY: this live buffer is limited to 1 MiB. The host copies
             // it now and publishes it only after the call succeeds.
             unsafe { emit(bytes.as_ptr(), bytes.len() as i32) };
             view.message = format!("ID {:X}  {} extracted bytes", entry.id, bytes.len());
+            if open {
+                let stored = entry.codec == Ok(Codec::Stored);
+                let (command, name) = match (entry.kind, stored) {
+                    (Kind::Ptx, true) => ("member.slice=text", "PTX"),
+                    (Kind::Ptx, false) => ("member.logical=text", "PTX"),
+                    (Kind::Cubin, true) => ("member.slice=hex", "CUBIN"),
+                    (Kind::Cubin, false) => ("member.logical=hex", "CUBIN"),
+                    _ => {
+                        view.message = "Extract only. Enter opens stored bytes.".into();
+                        return;
+                    }
+                };
+                let span = if stored {
+                    bytes.len() as u64
+                } else {
+                    entry.storage.len
+                };
+                view.member = Some((entry.storage, command, span));
+                view.message =
+                    format!("ID {:X}  Enter opens {name} read-only   o Cancel", entry.id);
+            }
         }
-        Err(reason) => view.message = format!("ID {:X}  {reason}", entry.id),
+        Err(reason) => view.message = format!("ID {:X}  {reason}   Enter Hex", entry.id),
     }
 }

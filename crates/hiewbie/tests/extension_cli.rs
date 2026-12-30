@@ -212,6 +212,92 @@ fn a_view_row_keeps_its_checked_target() {
 }
 
 #[test]
+fn fatbin_member_uses_an_explicit_analyzer_and_child_relative_targets() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugins = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let inspect = |id: &str, analyzer: &str| {
+        let parent = plugins.join("fatbin/fatbin.hxe");
+        let child = plugins.join(format!("{analyzer}/{analyzer}.hxe"));
+        invoke(
+            root,
+            &[
+                "--json",
+                "--run-extension",
+                parent.to_str().unwrap(),
+                "--extension-argument",
+                &format!("member={id}"),
+                "--extension-child",
+                child.to_str().unwrap(),
+                "host.bin",
+            ],
+        )
+    };
+    let host = include_bytes!("../../../tests/fixtures/gpu/cuda-host.elf");
+    fs::write(root.join("host.bin"), host).unwrap();
+    for (id, offset) in [("208", 0x248), ("CB0", 0xcf0)] {
+        let result = report(&inspect(id, "cubin"));
+        assert_eq!(
+            result["member"],
+            json!({
+                "source": {"offset":offset.to_string(),"length":"1114"},
+                "offsets":"logical", "read_only":true,
+            })
+        );
+        assert_eq!(
+            result["input"],
+            json!({"kind":"document","offset":"0","length":"5392"})
+        );
+        let rows = result["view"].as_array().unwrap();
+        let fill = rows
+            .iter()
+            .find(|row| row["text"].as_str().unwrap().contains("Kernel  fill"))
+            .unwrap();
+        assert_eq!(fill["target"]["offset"], "2432");
+    }
+    assert!(!inspect("0", "cubin").status.success());
+    assert!(!inspect("ABC", "cubin").status.success());
+    for args in [
+        vec!["--extension-child", "child.hxe", "host.bin"],
+        vec![
+            "--run-extension",
+            "parent.hxe",
+            "--extension-child",
+            "child.hxe",
+            "--extension-output",
+            "copy.bin",
+            "host.bin",
+        ],
+    ] {
+        let error = invoke(root, &args);
+        assert!(!error.status.success());
+        assert!(String::from_utf8_lossy(&error.stderr).contains("--extension-child"));
+        assert!(!root.join("copy.bin").exists());
+    }
+    assert_eq!(fs::read(root.join("host.bin")).unwrap(), host);
+    fs::write(
+        root.join("host.bin"),
+        include_bytes!("../../../tests/fixtures/gpu/nv-none.fatbin"),
+    )
+    .unwrap();
+    let result = report(&inspect("10", "ptx"));
+    assert_eq!(
+        result["member"],
+        json!({
+            "source": {"offset":"96","length":"694"}, "offsets":"slice","read_only":true,
+        })
+    );
+    assert!(
+        result["view"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["text"].as_str().unwrap().contains("fill"))
+    );
+    assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+}
+
+#[test]
 fn fatbin_navigation_uses_record_ids_even_for_duplicate_names_and_targets() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

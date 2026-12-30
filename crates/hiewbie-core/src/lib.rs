@@ -57,7 +57,6 @@ pub use block::{
     MAX_BLOCK_PATTERN_BYTES,
 };
 pub use bookmark::{BOOKMARK_SLOTS, BookmarkCommand, BookmarkMark, BookmarkViewport, Bookmarks};
-pub use command::TransformAction;
 pub use command::{
     AnalysisPreparation, ArgumentInfo, AssemblyPadding, AssemblyPatch, AssemblyReplay,
     AssemblySpan, BlockImportPlan, COMMAND_SCHEMA_VERSION, COMMANDS, CodeComment, CodeName,
@@ -72,6 +71,7 @@ pub use command::{
     STALE_NAME, ScriptPlayback, ScriptStep, SearchSeed, SlotOnly, TaskMatch, TaskText, TextEntry,
     ViewControl, ViewMode, command_example, command_info, order_answers, resolve_command,
 };
+pub use command::{MemberOrigin, TransformAction};
 pub use display_base::{DisplayBase, DisplayBaseRequest};
 pub use document::patch;
 pub use document::{

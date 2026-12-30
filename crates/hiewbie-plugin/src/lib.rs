@@ -546,6 +546,8 @@ impl RowEffect {
 /// What the manifest lets a report say.
 #[derive(Clone, Debug, Default)]
 struct Rights {
+    /// Only read-only document commands can identify an embedded document.
+    members: bool,
     actions: Vec<ActionKey>,
     links: Vec<String>,
     modified_time: bool,
@@ -577,6 +579,29 @@ pub struct ViewRow {
     /// Parts of the text with a range of their own, in order and without
     /// overlap.
     pub parts: Vec<LinkedPart>,
+}
+
+/// A paged directory can link to ordinary editor modes and read-only
+/// documents without claiming the file's header on F8. Keep richer reports
+/// in the general view so every command and confirmation stays visible.
+#[must_use]
+pub fn document_directory(manifest: &AnalysisManifest, rows: &[ViewRow]) -> bool {
+    manifest.input == Input::Document
+        && manifest.formats.is_empty()
+        && manifest.image
+        && manifest.edits.is_none()
+        && !manifest.view
+        && manifest.actions.is_empty()
+        && rows.iter().all(|row| {
+            row.effect.is_none()
+                && row.parts.is_empty()
+                && row.styles.is_empty()
+                && matches!(
+                    row.command,
+                    None | Some(RowCommand::View(_) | RowCommand::Member(_))
+                )
+        })
+        && rows.iter().any(|row| row.link.is_some())
 }
 
 impl ViewRow {
@@ -708,6 +733,29 @@ pub struct Report {
 }
 
 impl Report {
+    fn check_members(&self, rights: &Rights, output: Option<OutputKind>) -> Result<(), Rejection> {
+        let mut logical = false;
+        for row in &self.view {
+            let Some(RowCommand::Member(view)) = row.command else {
+                continue;
+            };
+            if !rights.members || self.edited.is_some() {
+                return Err(Rejection::Output(
+                    "a member needs input=document without edit capability",
+                ));
+            }
+            if view.logical() {
+                if logical || output != Some(OutputKind::Bytes) || self.derived.is_none() {
+                    return Err(Rejection::Output(
+                        "one logical member needs its own bytes in the same report",
+                    ));
+                }
+                logical = true;
+            }
+        }
+        Ok(())
+    }
+
     /// The last report an analysis showed before the host ended it. The
     /// message says that it does not cover the whole input.
     #[must_use]
@@ -1620,6 +1668,7 @@ impl Plugin {
             origins: manifest.origins.clone(),
             programs: manifest.programs.clone(),
             rights: Rights {
+                members: manifest.input == Input::Document && manifest.edits.is_none(),
                 actions: manifest.actions.iter().map(|action| action.key).collect(),
                 links: manifest.links.clone(),
                 modified_time: manifest.modified_time,
@@ -3112,6 +3161,7 @@ impl Analysis {
                     ));
                 }
                 report.derived = (!derived.is_empty()).then_some(derived);
+                report.check_members(&self.rights, self.output)?;
                 report.problem = self.network.problem.take();
                 if self.state != self.saved_state {
                     self.saved_state.clone_from(&self.state);

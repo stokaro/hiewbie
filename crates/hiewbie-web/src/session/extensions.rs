@@ -99,6 +99,7 @@ pub(super) struct ResidentExtension {
 }
 
 pub(super) struct ExtensionResults {
+    return_row: Option<usize>,
     ticket: u32,
     manifest: AnalysisManifest,
     message: Option<String>,
@@ -297,6 +298,8 @@ pub(super) struct ExtensionRunFrame {
 
 #[derive(Serialize, Debug)]
 pub(super) struct ExtensionResultsFrame {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) selected: Option<usize>,
     pub(super) ticket: u32,
     pub(super) name: String,
     pub(super) summary: String,
@@ -305,6 +308,7 @@ pub(super) struct ExtensionResultsFrame {
     pub(super) view: Vec<ExtensionViewFrame>,
     /// The view takes keys; see `extension_view_event`.
     pub(super) interactive: bool,
+    pub(super) directory: bool,
     /// The function keys that the view has, when it takes keys.
     pub(super) actions: Vec<ExtensionActionFrame>,
     /// The module wants the size of the view; see `extension_view_size`.
@@ -982,6 +986,7 @@ impl<S: ByteSource> Session<S> {
                     .as_ref()
                     .map_or(0, |results| results.earlier + 1);
                 self.extension_results = Some(ExtensionResults {
+                    return_row: None,
                     ticket,
                     manifest: run.manifest.clone(),
                     message: report.message,
@@ -1088,6 +1093,7 @@ impl<S: ByteSource> Session<S> {
                 }
                 proposal = None;
                 self.extension_results = Some(ExtensionResults {
+                    return_row: None,
                     ticket,
                     manifest,
                     message: report.message,
@@ -1117,6 +1123,7 @@ impl<S: ByteSource> Session<S> {
             _ => {}
         }
         self.extension_results = Some(ExtensionResults {
+            return_row: None,
             ticket,
             manifest,
             message: report.message,
@@ -1763,6 +1770,55 @@ impl<S: ByteSource> Session<S> {
         Ok(())
     }
 
+    fn enter_member(&mut self, editor: hiewbie_core::Editor<S>) {
+        let mut next = Self::with_editor(editor);
+        next.editor.set_file_name(
+            &next
+                .editor
+                .member_origin()
+                .map(|origin| origin.label())
+                .unwrap_or_default(),
+        );
+        next.columns = self.columns;
+        next.rows = self.rows;
+        next.inspector_enabled = self.inspector_enabled;
+        next.instruction_descriptions = self.instruction_descriptions;
+        next.text_options = self.text_options;
+        next.extension_ticket = self.extension_ticket;
+        next.extension_view = self.extension_view;
+        next.extensions = self.extensions.clone();
+        // Share validated modules, never guest instances or file arguments.
+        next.extension_plugins = self
+            .extension_plugins
+            .iter()
+            .map(|loaded| LoadedPlugin {
+                id: loaded.id.clone(),
+                plugin: loaded.plugin.clone(),
+                arguments: None,
+                files: BTreeMap::new(),
+            })
+            .collect();
+        next.extension_data = std::mem::take(&mut self.extension_data);
+        next.install_contributions();
+        let parent = std::mem::replace(self, next);
+        self.member_parent = Some(Box::new(parent));
+    }
+
+    pub(super) fn return_from_member(&mut self) {
+        if let Some(mut parent) = self.member_parent.take() {
+            parent.columns = self.columns;
+            parent.rows = self.rows;
+            parent.extension_data = std::mem::take(&mut self.extension_data);
+            // Neither queued actions from the old list nor child events may
+            // act on the restored panel.
+            parent.extension_ticket = self.extension_ticket.wrapping_add(1);
+            if let Some(results) = &mut parent.extension_results {
+                results.ticket = parent.extension_ticket;
+            }
+            *self = *parent;
+        }
+    }
+
     /// Go to the range of a view row, or of its part at `column`, recording a
     /// return position, or run the row's command on it. The panel closes
     /// before the command runs, so its ticket cannot run it again.
@@ -1805,6 +1861,24 @@ impl<S: ByteSource> Session<S> {
             None => None,
         };
         if let Some(command) = row.command {
+            if let RowCommand::Member(view) = command {
+                if results.live || self.extension_run.is_some() {
+                    return Err(Error::Unavailable("Wait for the extension to finish"));
+                }
+                let source = range.ok_or(Error::Unavailable("The image has no source range"))?;
+                let child = self.editor.open_extension_member(
+                    &results.revision,
+                    source,
+                    view,
+                    results.derived.as_deref(),
+                    || false,
+                )?;
+                if let Some(parent) = &mut self.extension_results {
+                    parent.return_row = Some(index);
+                }
+                self.enter_member(child);
+                return Ok(());
+            }
             // The page has an action for a command that opens a dialog.
             let page = match command {
                 RowCommand::Plain(plain) => match support(plain.name) {
@@ -2109,6 +2183,7 @@ impl<S: ByteSource> Session<S> {
         self.extension_results.as_ref().map(|results| {
             let finding_actions = self.finding_actions(results);
             ExtensionResultsFrame {
+                selected: results.return_row,
                 ticket: results.ticket,
                 name: results.manifest.name.clone(),
                 summary: results.message.clone().unwrap_or_else(|| {
@@ -2130,6 +2205,9 @@ impl<S: ByteSource> Session<S> {
                     .collect(),
                 view: extension_view_frames(results.base, &results.view),
                 interactive: results.guest.is_some(),
+                directory: results.guest.is_some()
+                    && results.findings.is_empty()
+                    && hiewbie_plugin::document_directory(&results.manifest, &results.view),
                 actions: results.actions(&self.argument_frames(&results.manifest)),
                 sized: results.guest.is_some() && results.manifest.view,
                 live: results.live,

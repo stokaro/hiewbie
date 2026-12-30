@@ -24,6 +24,15 @@ pub struct MemberBytes {
     store: Store,
 }
 
+impl From<Vec<u8>> for MemberBytes {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self {
+            len: bytes.len() as u64,
+            store: Store::Memory(Arc::new(bytes)),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 enum Store {
     Memory(Arc<Vec<u8>>),

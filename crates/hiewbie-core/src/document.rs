@@ -51,6 +51,18 @@ pub trait ByteSource {
 
     fn read_at(&mut self, offset: FileOffset, out: &mut [u8]) -> io::Result<usize>;
 
+    /// Make a detached, pathless source for a checked member of this document.
+    /// Adapters opt in without granting access to the parent or its save path.
+    fn from_member(_bytes: Vec<u8>) -> io::Result<Self>
+    where
+        Self: Sized,
+    {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "This source cannot open embedded images",
+        ))
+    }
+
     /// Whether this source can adopt a new piece layout after saving.
     fn supports_structural_edits(&self) -> bool {
         true
@@ -104,6 +116,10 @@ impl From<Vec<u8>> for MemorySource {
 }
 
 impl ByteSource for MemorySource {
+    fn from_member(bytes: Vec<u8>) -> io::Result<Self> {
+        Ok(Self::new(bytes))
+    }
+
     fn len(&self) -> u64 {
         self.bytes.len() as u64
     }

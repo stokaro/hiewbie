@@ -40,11 +40,36 @@ pub const MAX_LOCAL_EXTENSIONS: usize = 80;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RowCommand {
     View(ViewMode),
+    Member(MemberView),
     MarkBlock,
     References,
     /// Works without the range of the row. The cursor goes to it first, if the
     /// row has one.
     Plain(&'static PlainCommand),
+}
+
+/// A separate document, backed by an exact slice or this report's emitted bytes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MemberView {
+    SliceHex,
+    SliceText,
+    LogicalHex,
+    LogicalText,
+}
+
+impl MemberView {
+    #[must_use]
+    pub const fn logical(self) -> bool {
+        matches!(self, Self::LogicalHex | Self::LogicalText)
+    }
+
+    #[must_use]
+    pub const fn mode(self) -> ViewMode {
+        match self {
+            Self::SliceHex | Self::LogicalHex => ViewMode::Hex,
+            Self::SliceText | Self::LogicalText => ViewMode::Text,
+        }
+    }
 }
 
 /// A command that marks or opens something, and leaves the rest to the user.
@@ -155,6 +180,10 @@ impl RowCommand {
             "view.set-mode=hex" => Self::View(ViewMode::Hex),
             "view.set-mode=text" => Self::View(ViewMode::Text),
             "view.set-mode=code" => Self::View(ViewMode::Code),
+            "member.slice=hex" => Self::Member(MemberView::SliceHex),
+            "member.slice=text" => Self::Member(MemberView::SliceText),
+            "member.logical=hex" => Self::Member(MemberView::LogicalHex),
+            "member.logical=text" => Self::Member(MemberView::LogicalText),
             "block.select-file-range" => Self::MarkBlock,
             "analysis.reference-list" => Self::References,
             _ => {
@@ -177,6 +206,10 @@ impl RowCommand {
             Self::View(ViewMode::Hex) => "view.set-mode=hex",
             Self::View(ViewMode::Text) => "view.set-mode=text",
             Self::View(ViewMode::Code) => "view.set-mode=code",
+            Self::Member(MemberView::SliceHex) => "member.slice=hex",
+            Self::Member(MemberView::SliceText) => "member.slice=text",
+            Self::Member(MemberView::LogicalHex) => "member.logical=hex",
+            Self::Member(MemberView::LogicalText) => "member.logical=text",
             Self::MarkBlock => "block.select-file-range",
             Self::References => "analysis.reference-list",
             Self::Plain(command) => command.name,
@@ -191,6 +224,8 @@ impl RowCommand {
             Self::View(ViewMode::Hex) => "shows the address in Hex",
             Self::View(ViewMode::Text) => "shows the address in Text",
             Self::View(ViewMode::Code) => "shows the address in Decode",
+            Self::Member(view) if view.logical() => "opens decoded bytes read-only",
+            Self::Member(_) => "opens the slice read-only",
             Self::MarkBlock => "marks the range as a block",
             Self::References => "lists references to the address",
             Self::Plain(command) => command.description,
@@ -3491,7 +3526,7 @@ fn parse_data(input: &str, keys: bool) -> Result<Descriptor, Error> {
 }
 
 /// Entries may only be registered by explicit frontend actions.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Catalog {
     local: Vec<Descriptor>,
     /// The ID of the key map that is on.
@@ -3787,6 +3822,10 @@ mod tests {
             RowCommand::View(ViewMode::Hex),
             RowCommand::View(ViewMode::Text),
             RowCommand::View(ViewMode::Code),
+            RowCommand::Member(MemberView::SliceHex),
+            RowCommand::Member(MemberView::SliceText),
+            RowCommand::Member(MemberView::LogicalHex),
+            RowCommand::Member(MemberView::LogicalText),
             RowCommand::MarkBlock,
             RowCommand::References,
         ]

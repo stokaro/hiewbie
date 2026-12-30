@@ -2858,15 +2858,13 @@ def cancel_staged_save(binary: Path, directory: Path) -> None:
         return
 
     with PtySession(binary, path, "save one byte in place and keep the file") as session:
-        session.send(F4 + F2 + F3 + b"59" + F9, "Overwrite the first byte and save")
-        deadline = min(session.deadline, time.monotonic() + ACTION_SECONDS)
-        while time.monotonic() < deadline:
-            with path.open("rb") as fixture:
-                if fixture.read(2) == b"YB":
-                    break
-            session.read_available(0.025)
-        else:
-            session.fail("the overwritten byte did not reach the file")
+        session.send(F4 + F2 + F3 + b"59", "Overwrite the first byte")
+        # An in-place write keeps the inode and can be visible before the editor
+        # accepts Escape as Quit. Wait for the view bar from F9 itself.
+        session.send(F9, "Save in place", expect_output=b"Quit", action_seconds=COMMIT_SECONDS)
+        with path.open("rb") as fixture:
+            if fixture.read(2) != b"YB":
+                session.fail("the overwritten byte did not reach the file")
         session.send(ESC, "Exit after the save", expect_exit=True)
         session.finish()
     current = path.stat()

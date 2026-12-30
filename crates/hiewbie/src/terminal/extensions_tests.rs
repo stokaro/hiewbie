@@ -2536,6 +2536,175 @@ fn zip_sample(names: &[&str]) -> Vec<u8> {
 }
 
 #[test]
+fn fatbin_member_returns_through_child_history_to_the_same_parent_row() {
+    let directory = tempfile::tempdir().unwrap();
+    for (name, bytes) in [
+        (
+            "fatbin.hxe",
+            &include_bytes!("../../../../plugins/fatbin/fatbin.hxe")[..],
+        ),
+        (
+            "cubin.hxe",
+            &include_bytes!("../../../../plugins/cubin/cubin.hxe")[..],
+        ),
+    ] {
+        std::fs::write(directory.path().join(name), bytes).unwrap();
+    }
+    let host = include_bytes!("../../../../tests/fixtures/gpu/cuda-host.elf");
+    let mut app = ui(host);
+    app.extension_directory = Some(directory.path().to_owned());
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(9), &[0xfe])
+        .unwrap();
+    app.editor.refresh_analysis();
+    app.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    assert!(app.editor.decode_context().overridden);
+    app.dispatch(Command::Goto(FileOffset::new(0x20)));
+    app.dispatch(Command::GotoFileTarget(FileOffset::new(0x30)));
+    app.dispatch(Command::SelectWholeBlock);
+    let selection = app.editor.block_selection().unwrap();
+    let context = app.editor.decode_context();
+    let revision = app.editor.document().revision().unwrap();
+    index_command(&mut app, "extension.fatbin.browse");
+    assert!(app.run_pending_extension());
+    key(&mut app, KeyCode::Home);
+    for _ in 0..5 {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Char('o'));
+    assert!(app.run_pending_extension());
+    let selected = screen(&mut app, 100, 25);
+    assert!(selected.contains("ID CB0  Enter opens CUBIN"), "{selected}");
+    key(&mut app, KeyCode::Enter);
+    let view = screen(&mut app, 80, 25);
+    assert!(
+        view.contains("CF0+45A") && view.contains("Logical RO"),
+        "{view}"
+    );
+    assert_eq!(app.editor.document().len(), 5392);
+    assert!(app.editor.is_read_only());
+    assert!(app.editor.block_selection().is_none());
+    assert_eq!(app.editor.cursor().get(), 0);
+    index_command(&mut app, "extension.cubin.browse");
+    assert!(app.run_pending_extension());
+    let kernels = screen(&mut app, 100, 30);
+    assert!(kernels.contains("Kernel  fill"), "{kernels}");
+    key(&mut app, KeyCode::Home);
+    for _ in 0..8 {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), 0x980);
+    key(&mut app, KeyCode::Backspace);
+    assert!(app.editor.member_origin().is_some());
+    assert_eq!(app.editor.cursor().get(), 0);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(screen(&mut app, 100, 25), selected);
+    // The returned selection can still export the same member.
+    key(&mut app, KeyCode::Char('x'));
+    assert!(app.run_pending_extension());
+    assert!(screen(&mut app, 100, 25).contains("ID CB0  5392 extracted bytes"));
+    key(&mut app, KeyCode::Esc);
+    assert!(revision.matches(app.editor.document()));
+    assert_eq!(app.editor.cursor().get(), 0x30);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    assert_eq!(app.editor.block_selection(), Some(selection));
+    assert_eq!(app.editor.decode_context(), context);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 0x20);
+    app.editor.document_mut().undo().unwrap();
+    assert!(!app.editor.document().is_dirty());
+    assert_eq!(app.editor.document().source().as_slice(), host);
+}
+
+#[test]
+fn fatbin_member_plain_ptx_is_text_and_a_stale_row_cannot_replace_the_parent() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("fatbin.hxe"),
+        include_bytes!("../../../../plugins/fatbin/fatbin.hxe"),
+    )
+    .unwrap();
+    let host = include_bytes!("../../../../tests/fixtures/gpu/nv-none.fatbin");
+    let mut app = ui(host);
+    app.extension_directory = Some(directory.path().to_owned());
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app.dispatch(Command::Goto(FileOffset::new(0x24)));
+    index_command(&mut app, "extension.fatbin.browse");
+    assert!(app.run_pending_extension());
+    let list = screen(&mut app, 80, 25);
+    assert!(list.contains("CUDA fatbin  1/3"), "{list}");
+    assert_eq!(list.matches("Enter").count(), 1, "{list}");
+    key(&mut app, KeyCode::Char('o'));
+    assert!(app.run_pending_extension());
+    let ready = screen(&mut app, 80, 25);
+    assert!(ready.contains("Enter opens PTX read-only"), "{ready}");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.mode(), ViewMode::Text);
+    assert!(app.editor.is_read_only());
+    assert!(app.dialog.is_none());
+    for width in [54, 80, 120] {
+        let view = screen(&mut app, width, 25);
+        assert!(
+            view.contains("60+2B6") && view.contains("Slice RO"),
+            "{view}"
+        );
+    }
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(screen(&mut app, 80, 25), ready);
+    key(&mut app, KeyCode::Char('o'));
+    assert!(app.run_pending_extension());
+    assert_eq!(screen(&mut app, 80, 25), list);
+    key(&mut app, KeyCode::Char('o'));
+    assert!(app.run_pending_extension());
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x60), b"!")
+        .unwrap();
+    key(&mut app, KeyCode::Enter);
+    assert!(app.editor.member_origin().is_none());
+    let message = screen(&mut app, 80, 25);
+    assert!(message.contains("document changed"), "{message}");
+    assert_eq!(app.editor.cursor().get(), 0x24);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    app.editor.document_mut().undo().unwrap();
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
+fn fatbin_member_failed_decompression_keeps_the_stored_bytes_available() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("fatbin.hxe"),
+        include_bytes!("../../../../plugins/fatbin/fatbin.hxe"),
+    )
+    .unwrap();
+    let mut damaged = include_bytes!("../../../../tests/fixtures/gpu/nv-size.fatbin").to_vec();
+    damaged[0x60] = 0;
+    let mut app = ui(&damaged);
+    app.extension_directory = Some(directory.path().to_owned());
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app.dispatch(Command::Goto(FileOffset::new(0x14)));
+    index_command(&mut app, "extension.fatbin.browse");
+    assert!(app.run_pending_extension());
+    key(&mut app, KeyCode::Char('o'));
+    assert!(app.run_pending_extension());
+    let report = screen(&mut app, 80, 25);
+    assert!(
+        report.contains("Zstd") && report.contains("Enter Hex"),
+        "{report}"
+    );
+    key(&mut app, KeyCode::Enter);
+    assert!(app.editor.member_origin().is_none());
+    assert_eq!(app.editor.cursor().get(), 0x60);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 0x14);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
 fn fatbin_navigation_uses_the_second_compressed_record_and_returns() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(

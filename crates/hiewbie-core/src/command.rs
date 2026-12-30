@@ -192,6 +192,8 @@ mod image_lines;
 mod instruction_relocations;
 pub use instruction_relocations::{InstructionRelocation, InstructionRelocations};
 mod integer_edit;
+mod member;
+pub use member::MemberOrigin;
 #[cfg(test)]
 mod macho_names_tests;
 mod object_branch;
@@ -708,6 +710,7 @@ struct EditedListing {
 #[derive(Debug)]
 pub struct Editor<S: ByteSource> {
     document: Document<S>,
+    member: Option<MemberOrigin>,
     /// For an extension that asks about the open file. The views have their
     /// own titles.
     file_name: String,
@@ -767,6 +770,7 @@ impl<S: ByteSource> Editor<S> {
     pub fn new(document: Document<S>, read_only: bool) -> Self {
         Self {
             document,
+            member: None,
             file_name: String::new(),
             cursor: FileOffset::new(0),
             mode: ViewMode::Hex,
@@ -947,7 +951,7 @@ impl<S: ByteSource> Editor<S> {
     /// Allow or refuse edits from now on, as when a question about an earlier
     /// edit of the file is settled. An open edit keeps its state.
     pub const fn set_read_only(&mut self, read_only: bool) {
-        self.read_only = read_only;
+        self.read_only = read_only || self.member.is_some();
     }
 
     /// Stage a reviewed ISO-2022-JP patch. Start an edit transaction when
@@ -5660,6 +5664,13 @@ impl<S: ByteSource> Editor<S> {
         let goto = Command::GotoFileTarget(range.offset);
         Ok(match command {
             RowCommand::Plain(plain) => vec![plain.command],
+            // Opening a member needs the original report and a suspended
+            // parent. A sequence of ordinary cursor commands cannot do it.
+            RowCommand::Member(_) => {
+                return Err(Error::Unavailable(
+                    "Open the image from its extension results",
+                ));
+            }
             RowCommand::View(mode) => vec![goto, Command::SetMode(mode)],
             RowCommand::MarkBlock => {
                 self.require_block_view()?;

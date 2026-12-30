@@ -758,6 +758,32 @@ fn a_row_offers_only_what_the_manifest_declares() {
 }
 
 #[test]
+fn member_commands_require_the_document_and_unambiguous_decoded_bytes() {
+    let rights = Rights {
+        members: true,
+        ..Rights::default()
+    };
+    let bytes = Some(OutputKind::Bytes);
+    let mut report = parse_report(b"C 1 3 member.logical=text PTX\n", 4, &rights).unwrap();
+    assert!(report.check_members(&rights, bytes).is_err());
+    report.derived = Some(vec![1, 2]);
+    assert!(report.check_members(&Rights::default(), bytes).is_err());
+    assert!(
+        report
+            .check_members(&rights, Some(OutputKind::Text))
+            .is_err()
+    );
+    report.check_members(&rights, bytes).unwrap();
+    report.view.push(report.view[0].clone());
+    assert!(report.check_members(&rights, bytes).is_err());
+    let slice = parse_report(b"C 0 4 member.slice=hex ELF\n", 4, &rights).unwrap();
+    slice.check_members(&rights, None).unwrap();
+    assert!(parse_report(b"C - - member.slice=hex ELF\n", 4, &rights).is_err());
+    assert!(parse_report(b"C 1 4 member.slice=hex ELF\n", 4, &rights).is_err());
+    assert!(parse_report(b"C 0 4 member.slice=/path ELF\n", 4, &rights).is_err());
+}
+
+#[test]
 fn view_rows_carry_only_listed_commands() {
     let report = Guest::report(
         "C 1 2 block.select-file-range  Mark it\nC 0 4 view.set-mode=code\nC 3 1 analysis.reference-list Who\n",

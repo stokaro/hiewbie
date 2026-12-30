@@ -11,7 +11,8 @@ use std::sync::atomic::AtomicBool;
 use hiewbie::file::{self, FileSource, SaveError, SaveJob};
 use hiewbie_core::annotations::MarkColor;
 use hiewbie_core::extensions::{
-    AnalysisManifest, Artifact, Decision, Descriptor, Grants, Input, Permission, ProposedEdit,
+    AnalysisManifest, ArgumentKind, Artifact, Decision, Descriptor, Grants, Input, Permission,
+    ProposedEdit, RowCommand,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::{Command, Document, Editor, FileOffset, ViewMode};
@@ -30,9 +31,11 @@ const SCHEMA_VERSION: u32 = 1;
 const PREVIEW_BYTES: usize = 16;
 
 /// What `--run-extension` and the options that belong to it ask for.
-#[derive(Debug, Eq, PartialEq)]
+#[derive(Debug, Default, Eq, PartialEq)]
 pub(super) struct Request {
     pub(super) manifest: PathBuf,
+    /// An explicitly named analyzer for the unique selected member.
+    pub(super) child: Option<PathBuf>,
     /// The range a module with `input=block` analyzes.
     pub(super) block: Option<Range<FileOffset>>,
     /// Where to write the file with the proposed edit applied.
@@ -222,6 +225,20 @@ pub(super) fn run(
             );
         }
     };
+    let member_run = request.child.is_some() || editor.member_origin().is_some();
+    if member_run
+        && (manifest.input != Input::Document
+            || manifest.edits.is_some()
+            || !manifest.programs.is_empty()
+            || !manifest.origins.is_empty()
+            || manifest
+                .arguments
+                .iter()
+                .any(|arg| matches!(arg.kind, ArgumentKind::File | ArgumentKind::LargeFile))
+            || manifest.storage)
+    {
+        return Err("--extension-child needs two offline, read-only document plugins".into());
+    }
     if request.copy.is_some() {
         if manifest.edits.is_none() {
             return Err(format!(
@@ -244,7 +261,7 @@ pub(super) fn run(
     }
     let arguments = argument_values(&manifest, &request.arguments)?;
     select_input(editor, &manifest, request.block.as_ref())?;
-    if manifest.names {
+    if manifest.names && !member_run {
         load_names(editor)?;
     }
     let plugin = Arc::new(extension_run::load_module(&bytes, &manifest)?);
@@ -290,6 +307,41 @@ pub(super) fn run(
     let PendingRun {
         revision, source, ..
     } = run;
+    if let Some(path) = &request.child {
+        let mut members = report
+            .view
+            .iter()
+            .filter_map(|row| match (row.link, row.command) {
+                (Some((offset, len)), Some(RowCommand::Member(view))) => Some((
+                    FileRange {
+                        offset: FileOffset::new(offset),
+                        len,
+                    },
+                    view,
+                )),
+                _ => None,
+            });
+        let Some((source, view)) = members.next() else {
+            return Err(format!(
+                "No member selected. {}",
+                escaped_text(report.message.as_deref().unwrap_or_default())
+            ));
+        };
+        if members.next().is_some() {
+            return Err("Select exactly one member before running --extension-child".into());
+        }
+        let mut child = editor
+            .open_extension_member(&revision, source, view, report.derived.as_deref(), || false)
+            .map_err(|error| error.to_string())?
+            .with_hiew_x86_decode();
+        child.refresh_analysis();
+        let next = Request {
+            manifest: path.clone(),
+            json: request.json,
+            ..Default::default()
+        };
+        return self::run(&mut child, &next, None, None, output);
+    }
     let RunSource { base, input, .. } = source.ok_or("the extension run lost its input")?;
     let input_len = match manifest.input {
         Input::Document => editor.document().len(),
@@ -338,7 +390,16 @@ pub(super) fn run(
             })
         }
     };
-    let result = Output::new(&manifest, (base, input_len), &report, edit, derived);
+    let mut result = Output::new(&manifest, (base, input_len), &report, edit, derived);
+    result.member = editor.member_origin().map(|origin| MemberRow {
+        source: RangeRow::new(origin.source.offset.get(), origin.source.len),
+        offsets: if origin.view.logical() {
+            "logical"
+        } else {
+            "slice"
+        },
+        read_only: editor.is_read_only(),
+    });
     let written = if request.json {
         serde_json::to_writer_pretty(&mut *output, &result)
             .map_err(io::Error::from)
@@ -420,6 +481,8 @@ fn write_copy(document: &mut Document<FileSource>, path: &Path) -> Result<(), Sa
 #[derive(Serialize)]
 struct Output<'a> {
     schema_version: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    member: Option<MemberRow>,
     extension: ExtensionRow<'a>,
     input: InputRow,
     message: Option<&'a str>,
@@ -430,6 +493,13 @@ struct Output<'a> {
     view: Vec<ViewRow<'a>>,
     proposed_edit: Option<EditRow>,
     output: Option<DerivedRow>,
+}
+
+#[derive(Serialize)]
+struct MemberRow {
+    source: RangeRow,
+    offsets: &'static str,
+    read_only: bool,
 }
 
 #[derive(Serialize)]
@@ -596,6 +666,7 @@ impl<'a> Output<'a> {
         let range = |offset: u64, len: u64| RangeRow::new(base.get() + offset, len);
         Self {
             schema_version: SCHEMA_VERSION,
+            member: None,
             extension: ExtensionRow::new(manifest),
             input: InputRow {
                 kind: match manifest.input {
@@ -647,6 +718,13 @@ impl<'a> Output<'a> {
 
     fn write(&self, output: &mut impl Write) -> io::Result<()> {
         self.extension.write(output)?;
+        if let Some(member) = &self.member {
+            writeln!(
+                output,
+                "Parent {}  {} offsets (read-only)",
+                member.source, member.offsets
+            )?;
+        }
         writeln!(output, "Input: {} {}", self.input.kind, self.input.range)?;
         if let Some(message) = self.message {
             writeln!(output, "Message: {}", escaped_text(message))?;
