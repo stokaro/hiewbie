@@ -5227,7 +5227,7 @@ impl<S: ByteSource> Session<S> {
                 length: format!("{:X}", field.range.len),
             })
             .collect();
-        let record_total = image.records.len();
+        let record_total = image.structure_count();
         let record_pages = record_total.div_ceil(RECORD_PAGE_SIZE);
         let record_page = self
             .analysis_record_page
@@ -5239,10 +5239,7 @@ impl<S: ByteSource> Session<S> {
             .clamp(first_record, record_total.saturating_sub(1));
         self.analysis_selected = selected_record;
         let records = image
-            .records
-            .iter()
-            .enumerate()
-            .skip(first_record)
+            .structure_rows_from(first_record)
             .take(RECORD_PAGE_SIZE)
             .map(|(index, record)| AnalysisRecordFrame {
                 index,
@@ -5402,7 +5399,7 @@ impl<S: ByteSource> Session<S> {
                     image.slice.offset.get(),
                     image.slice.len,
                     image.selected_slice,
-                    image.records.len(),
+                    image.structure_count(),
                 )
             },
         )
@@ -17151,7 +17148,8 @@ mod tests {
 
     #[test]
     fn inspection_pages_records_and_restores_the_selected_navigation_origin() {
-        const RELOCATIONS: usize = 130;
+        // Pages 65 and 66 are beyond the eager 4,096-row budget.
+        const RELOCATIONS: usize = 4096 + 130;
         let header = (28 + 4 * RELOCATIONS).next_multiple_of(16);
         let declared = header + 2;
         let mut bytes = vec![0_u8; declared];
@@ -17171,44 +17169,44 @@ mod tests {
         let mut session = Session::new(MemorySource::new(bytes));
         request(
             &mut session,
-            r#"{"action":"inspect","visible":true,"record_page":1}"#,
+            r#"{"action":"inspect","visible":true,"record_page":65}"#,
         );
         let inspection = session.frame().analysis.unwrap();
         assert_eq!(inspection.record_total, RELOCATIONS);
-        assert_eq!(inspection.record_pages, 3);
-        assert_eq!(inspection.record_page, 1);
+        assert_eq!(inspection.record_pages, 67);
+        assert_eq!(inspection.record_page, 65);
         assert_eq!(inspection.records.len(), 64);
-        assert_eq!(inspection.records[0].index, 64);
-        assert_eq!(inspection.records[63].index, 127);
-        assert_eq!(inspection.selected_record, 64);
+        assert_eq!(inspection.records[0].index, 4160);
+        assert_eq!(inspection.records[63].index, 4223);
+        assert_eq!(inspection.selected_record, 4160);
         let token = inspection.token;
 
         session.request(
             serde_json::from_value(serde_json::json!({
                 "action": "inspect_navigate",
-                "index": 65,
+                "index": 4161,
                 "target": false,
                 "token": token,
             }))
             .unwrap(),
         );
-        assert_eq!(session.editor.cursor(), FileOffset::new(28 + 4 * 65));
+        assert_eq!(session.editor.cursor(), FileOffset::new(28 + 4 * 4161));
         assert!(session.frame().analysis.is_none());
         request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
         let inspection = session.frame().analysis.unwrap();
         assert_eq!(session.editor.cursor(), FileOffset::new(0));
-        assert_eq!(inspection.record_page, 1);
-        assert_eq!(inspection.selected_record, 65);
+        assert_eq!(inspection.record_page, 65);
+        assert_eq!(inspection.selected_record, 4161);
 
         request(
             &mut session,
-            r#"{"action":"inspect","visible":true,"record_page":2}"#,
+            r#"{"action":"inspect","visible":true,"record_page":66}"#,
         );
         let token = session.frame().analysis.unwrap().token;
         session.request(
             serde_json::from_value(serde_json::json!({
                 "action": "inspect_navigate",
-                "index": 129,
+                "index": RELOCATIONS - 1,
                 "target": true,
                 "token": token,
             }))
@@ -17219,8 +17217,8 @@ mod tests {
         assert!(frame.status.contains("no file-backed target"));
         assert_eq!(frame.cursor, "0000000000000000");
         let inspection = frame.analysis.unwrap();
-        assert_eq!(inspection.record_page, 2);
-        assert_eq!(inspection.selected_record, 129);
+        assert_eq!(inspection.record_page, 66);
+        assert_eq!(inspection.selected_record, RELOCATIONS - 1);
     }
 
     #[test]

@@ -1375,6 +1375,25 @@ fn dos_headers_entry_segment_goto_and_relocation_word_save() {
 }
 
 #[test]
+fn dos_mz_structure_pages_reach_the_last_relocation() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("large.exe");
+    let (image, load) = dos::many_mz_relocations(12_997);
+    fs::write(&path, image).unwrap();
+    let page = text(invoke(&path, &["--structures", "--structure-page", "203"]));
+    assert!(page.contains("Structure records (12997)"));
+    assert!(page.contains("DOS relocation 12996"));
+    assert!(page.contains(&format!("Record: FO {:016X}+4", 0x1c + 12996 * 4)));
+    assert!(page.contains(&format!("Target: FO {:016X}+2", load + 4)));
+    assert!(!page.contains("capped"));
+    assert!(
+        !invoke(&path, &["--structures", "--structure-page", "204"])
+            .status
+            .success()
+    );
+}
+
+#[test]
 fn dos_com_requires_an_override_and_keeps_backing_offsets_on_save() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("stub.com");

@@ -51,6 +51,29 @@ pub fn far_jump_mz() -> Vec<u8> {
     bytes
 }
 
+/// A full MZ table in file order. Its last entry relocates the first call.
+#[allow(dead_code)]
+pub fn many_mz_relocations(count: u16) -> (Vec<u8>, usize) {
+    let rows = usize::from(count);
+    let load = (0x1c + rows * 4).next_multiple_of(16);
+    let size = load + 16 + rows * 2;
+    let mut bytes = vec![0; size];
+    bytes[..2].copy_from_slice(b"MZ");
+    put16(&mut bytes, 2, (size % 512) as u16);
+    put16(&mut bytes, 4, size.div_ceil(512) as u16);
+    put16(&mut bytes, 6, count);
+    put16(&mut bytes, 8, (load / 16) as u16);
+    put16(&mut bytes, 24, 0x1c);
+    for row in 0..rows {
+        let word = if row + 1 == rows { 4 } else { 16 + row * 2 };
+        put16(&mut bytes, 0x1c + row * 4, (word % 16) as u16);
+        put16(&mut bytes, 0x1e + row * 4, (word / 16) as u16);
+    }
+    // push ds | call 0000:0008 | nop | nop | retf
+    bytes[load..load + 9].copy_from_slice(&[0x1e, 0x9a, 8, 0, 0, 0, 0x90, 0x90, 0xcb]);
+    (bytes, load)
+}
+
 /// The generated contiguous and padded chains exercised in HIEW 8.63.
 #[allow(dead_code)]
 pub fn nested_overlays(padded: bool) -> Vec<u8> {

@@ -6,6 +6,7 @@
 
 use crate::file_text;
 use std::{
+    borrow::Cow,
     error, fmt,
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -93,7 +94,7 @@ pub const MAX_FAT_SLICES: usize = 64;
 pub const MAX_FORMAT_FIELDS: usize = 32768;
 // Mach-O has one name per segment command and two per section descriptor.
 const MAX_RAW_HEADER_FIELDS: usize = 3 * MAX_FORMAT_ENTRIES;
-/// Maximum metadata records retained across all tables in one image.
+/// Maximum eagerly formatted metadata records across all tables in one image.
 pub const MAX_FORMAT_RECORDS: usize = 4096;
 /// Maximum explanatory notes retained by one inspection.
 pub const MAX_FORMAT_NOTES: usize = 256;
@@ -530,7 +531,7 @@ pub struct Executable {
     pub dos: Option<DosHeader>,
     pub dos_stub: Option<DosStub>,
     dos_overlays: Vec<DosOverlay>,
-    dos_relocation_targets: Vec<FileOffset>,
+    dos_relocations: dos::Relocations,
     pub ne: Option<NeHeader>,
     ne_segments: Vec<NeSegment>,
     ne_fixup_sites: std::collections::BTreeMap<u16, Vec<ne::NeFixupSite>>,
@@ -552,6 +553,7 @@ pub struct Executable {
     pub fields: Vec<HeaderField>,
     pub(crate) decode_headers: Vec<DecodeHeaderRegion>,
     raw_header_fields: Vec<RawHeaderField>,
+    /// Eager rows. Use [`Self::structure_record`] to include paged records.
     pub records: Vec<StructureRecord>,
     relocation_write_records: Vec<(usize, &'static str)>,
     pub(crate) pointer_relocations: Vec<PointerRelocation>,
@@ -821,7 +823,7 @@ impl Executable {
             dos: None,
             dos_stub: None,
             dos_overlays: Vec::new(),
-            dos_relocation_targets: Vec::new(),
+            dos_relocations: dos::Relocations::default(),
             ne: None,
             ne_segments: Vec::new(),
             ne_fixup_sites: std::collections::BTreeMap::new(),
@@ -995,9 +997,37 @@ impl Executable {
         ))
     }
 
+    /// Number of navigable rows, including records formatted only on demand.
+    #[must_use]
+    pub fn structure_count(&self) -> usize {
+        self.records.len() + self.dos_relocations.extra_len()
+    }
+
+    /// Resolve a row by its stable list index without formatting earlier pages.
+    #[must_use]
+    pub fn structure_record(&self, index: usize) -> Option<Cow<'_, StructureRecord>> {
+        if let Some(record) = self.records.get(index) {
+            return Some(Cow::Borrowed(record));
+        }
+        self.dos_relocations
+            .extra_record(index, self.dos?.load)
+            .map(Cow::Owned)
+    }
+
+    /// Begin a structure page without visiting or allocating earlier rows.
+    pub fn structure_rows_from(
+        &self,
+        start: usize,
+    ) -> impl Iterator<Item = (usize, Cow<'_, StructureRecord>)> {
+        (start..self.structure_count())
+            .filter_map(|index| Some((index, self.structure_record(index)?)))
+    }
+
     #[must_use]
     pub fn structure_ref(&self, index: usize) -> Option<StructureRef> {
-        self.records.get(index)?;
+        if index >= self.structure_count() {
+            return None;
+        }
         Some(StructureRef {
             generation: self.generation,
             slice: self.slice,
@@ -1010,15 +1040,27 @@ impl Executable {
     pub(crate) fn relocation_writes_overlapping(
         &self,
         span: FileRange,
-    ) -> impl Iterator<Item = (usize, &'static str, &StructureRecord)> {
-        self.relocation_write_records
+    ) -> impl Iterator<Item = (usize, &'static str, Cow<'_, StructureRecord>)> {
+        // Present matches in table order even if the loader writes earlier bytes last.
+        let mut indices: Vec<_> = self
+            .dos_relocations
+            .writes(span)
+            .map(|(_, index)| index)
+            .collect();
+        indices.sort_unstable();
+        let dos = indices
+            .into_iter()
+            .filter_map(|index| Some((index, "DOS segment", self.structure_record(index)?)));
+        let pe = self
+            .relocation_write_records
             .iter()
             .filter_map(move |&(index, kind)| {
                 let record = self.records.get(index)?;
                 let write = record.target?;
                 (span.len != 0 && (span.contains(write.offset) || write.contains(span.offset)))
-                    .then_some((index, kind, record))
-            })
+                    .then_some((index, kind, Cow::Borrowed(record)))
+            });
+        dos.chain(pe)
     }
 
     /// Resolve an explicitly requested PE section-relative offset.

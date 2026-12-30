@@ -577,21 +577,97 @@ fn malformed_dos_headers_and_table_spans_are_rejected_before_mapping() {
 }
 
 #[test]
-fn capped_relocations_report_the_full_declared_count() {
-    let count = MAX_FORMAT_RECORDS + 1;
-    let header = (28 + 4 * count).next_multiple_of(16);
-    let declared = header + 2;
-    let mut bytes = vec![0; declared];
-    bytes[..2].copy_from_slice(b"MZ");
-    put16(&mut bytes, 2, (declared % 512) as u16);
-    put16(&mut bytes, 4, declared.div_ceil(512) as u16);
-    put16(&mut bytes, 6, count as u16);
-    put16(&mut bytes, 8, (header / 16) as u16);
-    put16(&mut bytes, 24, 28);
+fn dos_mz_large_table_allows_an_unrelated_patch_and_preserves_every_record() {
+    let (mut original, load) = fixtures::many_mz_relocations(12_997);
+    let mut editor = dos_assembly_editor(original.clone(), load);
+    let patch = editor
+        .preview_assembly_patch(
+            "nop",
+            0,
+            crate::AssemblySpan::CurrentInstruction,
+            crate::AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    assert_eq!(patch.original(), [0x1e]);
+    assert_eq!(patch.replacement(), [0x90]);
+    editor.apply_assembly_patch(&patch).unwrap();
+    assert!(editor.document().is_dirty());
+    let mut actual = vec![0; original.len()];
+    for (index, chunk) in actual.chunks_mut(crate::MAX_READ_BYTES).enumerate() {
+        let read = editor
+            .document_mut()
+            .read_at(offset(index * crate::MAX_READ_BYTES), chunk)
+            .unwrap();
+        assert_eq!(read, chunk.len());
+    }
+    original[load] = 0x90;
+    assert_eq!(actual, original);
+}
+
+#[test]
+fn dos_mz_full_range_includes_the_last_record_and_its_branch() {
+    for count in [4096, 4097, 12_997, u16::MAX] {
+        let (bytes, load) = fixtures::many_mz_relocations(count);
+        let last = usize::from(count) - 1;
+        let table_end = 0x1c + last * 4;
+        let mut editor = Editor::new(Document::new(MemorySource::new(bytes)), false);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        editor.dispatch(Command::Goto(offset(load + 4))).unwrap();
+        let rows = editor.code_viewport(offset(load), 3).unwrap();
+        assert!(rows[1].branch_target().is_some(), "{count}");
+        let query = editor.instruction_relocations().unwrap();
+        assert!(!query.incomplete);
+        let hits = editor
+            .instruction_relocation_rows(query)
+            .collect::<Vec<_>>();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].write.offset, offset(load + 4));
+        assert_eq!(hits[0].record.offset, offset(table_end));
+        let image = editor.executable().unwrap();
+        assert!(image.records.len() <= MAX_FORMAT_RECORDS);
+        assert!(!image.notes.iter().any(|note| note.contains("capped")));
+        assert!(image.structure_ref(last + 1).is_none());
+        let selection = image.structure_ref(last).unwrap();
+        assert_eq!(hits[0].selection, selection);
+        editor.goto_instruction_relocation(selection).unwrap();
+        assert_eq!(
+            (editor.mode(), editor.cursor()),
+            (ViewMode::Hex, offset(table_end))
+        );
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!(
+            (editor.mode(), editor.cursor()),
+            (ViewMode::Code, offset(load + 4))
+        );
+        editor
+            .dispatch(Command::GotoStructureRecord(selection))
+            .unwrap();
+        assert_eq!(editor.cursor(), offset(table_end));
+        editor.dispatch(Command::GotoStructure(selection)).unwrap();
+        assert_eq!(editor.cursor(), offset(load + 4));
+        assert!(!editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn dos_mz_invalid_last_word_stays_browsable_without_a_target() {
+    let (mut bytes, _) = fixtures::many_mz_relocations(4097);
+    let at = 0x1c + 4096 * 4;
+    put16(&mut bytes, at + 2, u16::MAX);
     let image = inspect_bytes(bytes).unwrap();
-    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
-    assert!(image.notes.iter().any(|note| note.contains("4096 of 4097")));
-    assert_eq!(image.dos.unwrap().load.offset, offset(header));
+    assert_eq!(image.structure_count(), 4097);
+    assert!(!image.dos_relocations_complete());
+    let record = image.structure_record(4096).unwrap();
+    assert_eq!(record.record.offset, offset(at));
+    assert_eq!(record.status, StructureStatus::Unsupported);
+    assert!(record.target.is_none());
+    assert!(image.structure_record(4097).is_none());
+}
+
+#[test]
+fn dos_mz_overlay_headers_are_not_relocation_records() {
+    let mut editor = dos_assembly_editor(fixtures::nested_overlays(false), LOAD);
+    assert_eq!(editor.assemble_at_cursor("push ds").unwrap(), [vec![0x1e]]);
 }
 
 #[test]

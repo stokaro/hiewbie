@@ -747,8 +747,7 @@ pub(super) fn render_resource_strings(
     let visible = usize::from(content.height);
     let first = dialog.selected.saturating_sub(visible.saturating_sub(1));
     for (line_index, (_, record)) in dialog
-        .structure_rows(image)
-        .skip(first)
+        .structure_rows_from(image, first)
         .take(visible)
         .enumerate()
     {
