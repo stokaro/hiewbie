@@ -381,6 +381,7 @@ function sendToSession(session, action, args = {}) {
         return Promise.resolve(null);
     }
     const requestId = nextRequestId++;
+    if (action === "inspect" && args.visible === false) session.closeInspectionRequest = requestId;
     if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "patch_take_back", "text_patch_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
         || action === "named" && ["block.fill", "block.fill-random"].includes(args.id)) {
         if (session === activeSession) invalidateDownload();
@@ -3916,7 +3917,9 @@ function showAnalysis(request = true) {
 }
 
 function renderAnalysis(analysis) {
-    if (!analysis) return;
+    // Both opening F8 and leaving a nested view can return an inspection
+    // after Escape. Ignore it until the worker acknowledges the close.
+    if (!analysis || activeSession.callbacks.has(activeSession.closeInspectionRequest)) return;
     if (!analysisPanel) showAnalysis(false);
     const panel = analysisPanel;
     if (!panel) return;
