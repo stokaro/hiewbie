@@ -51,6 +51,35 @@ pub fn far_jump_mz() -> Vec<u8> {
     bytes
 }
 
+/// A far call at 10074h, four bytes past the end of the entry CS window.
+#[allow(dead_code)]
+pub fn late_call_mz() -> Vec<u8> {
+    let size = 0x10000 + OVERLAY;
+    let mut bytes = vec![0; size];
+    bytes[..2].copy_from_slice(b"MZ");
+    for (field, value) in [
+        (2, (size % 512) as u16),
+        (4, size.div_ceil(512) as u16),
+        (6, 1),
+        (8, 4),
+        (12, u16::MAX),
+        (16, 0x100),
+        (20, 4),
+        (22, 3),
+        (24, 0x1c),
+        (0x1c, 7),
+        (0x1e, 0x1003),
+    ] {
+        put16(&mut bytes, field, value);
+    }
+    bytes[0x54] = 0xcb;
+    bytes[0x7a] = 0xc3;
+    for at in [ENTRY, ENTRY + 0x10000] {
+        bytes[at..at + 5].copy_from_slice(&[0x9a, 4, 0, 1, 0]);
+    }
+    bytes
+}
+
 /// A full MZ table in file order. Its last entry relocates the first call.
 #[allow(dead_code)]
 pub fn many_mz_relocations(count: u16) -> (Vec<u8>, usize) {

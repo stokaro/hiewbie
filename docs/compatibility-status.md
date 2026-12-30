@@ -1396,8 +1396,10 @@ the initial instruction with [Del](ux-deviations.md#h20-08), editing after
 caret movement and starting the next instruction.
 
 For ASM-001, ASM-008, and FMT-002, DOS MZ Decode assembles in the active
-16-bit code segment. It checks the full overwrite against the stored
-segment and leaves existing relocation records in place. The
+16-bit code segment and elsewhere in the stored program. It checks the
+entire overwrite and preserves existing relocation records. Inside the
+active CS it checks segment bounds. Elsewhere it checks the full linear
+distance of a near branch. The
 [DOS assembly tests](../crates/hiewbie-core/src/formats/dos_tests.rs)
 cover ordinary instructions, wrapped near branches, replacing relocated
 far calls and jumps, explicit padding over a loader word, Undo and Redo.

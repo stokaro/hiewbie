@@ -1214,9 +1214,16 @@ file, and a saved bookmark after an insertion that is not saved yet are refused
 with the number of the bookmark. A symbol with such a name needs `@`, as in
 `call @$1`. The assemblers of plugins do not know the bookmarks.
 
-DOS MZ assembly uses the active code segment in x86-16 Decode. A near branch
-takes the file offset shown in edit mode, or a load-relative address with a
-leading dot, and must stay within the current CS. A far immediate such as
+In DOS MZ x86-16 Decode, use the file offset shown in edit mode for a near
+branch, or put a dot before a load-relative address. Inside the active
+code segment the destination must stay in that segment. Elsewhere in the
+stored program you can still assemble instructions. A near jump there
+uses the full distance in bytes. For example, `jmp 1007A` at file offset
+`10074h` encodes as `E9 03 00`. The editor checks that the distance fits
+without wrapping. With a 64-byte header the same destination is `.1003A`
+relative to the load module. Use `jmp .1003A` in either Edit or
+`--assemble`. In the default DOS MZ view, `--assemble` also reads a plain
+jump destination as a load-relative address. A far immediate such as
 `callf 030D:0000` stores its segment and offset.
 
 The marked bytes in Decode and Hex show where DOS will apply relocations.
