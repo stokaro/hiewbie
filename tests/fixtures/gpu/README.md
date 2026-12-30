@@ -5,6 +5,13 @@ The PTX sources in this directory are hand-written MIT test cases.
 names. `samples.ptx` is a separate, compilable module. None of these tests
 runs a GPU program or requires CUDA.
 
+`sass.ptx` and the three `sass-sm*.cubin` objects are a separate
+[offline mapping experiment](../../../docs/evidence/sm90-listing.md).
+The study records compilation commands, the target distinction, the tested
+instruction positions and the decision for #1660. The optional
+[sm_90 test guest](../plugins/sm90-probe/README.md) includes the generator
+for seven additional PTX loops and the byte-by-byte comparison procedure.
+
 ## CUBIN
 
 `sample.cubin` is the relocatable output of `samples.ptx`. It includes

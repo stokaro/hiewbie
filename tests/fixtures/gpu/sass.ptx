@@ -1,0 +1,41 @@
+// Two independent sections with a real control-flow edge and one warp MMA.
+.version 8.0
+.target sm_90
+.address_size 64
+
+.visible .entry paths(.param .u64 data, .param .u32 count)
+{
+    .reg .b64 addr;
+    .reg .b32 n, i, r;
+    .reg .pred even, again;
+    ld.param.u64 addr, [data];
+    ld.param.u32 n, [count];
+    mov.u32 i, %tid.x;
+    and.b32 r, i, 1;
+    setp.eq.u32 even, r, 0;
+    @even st.global.u32 [addr+4], i;
+    mov.u32 r, 0;
+loop:
+    ld.volatile.global.u32 i, [addr];
+    add.u32 r, r, i;
+    sub.u32 n, n, 1;
+    setp.gt.s32 again, n, 0;
+    @again bra loop;
+    st.global.u32 [addr+8], r;
+    ret;
+}
+
+.visible .entry tile(.param .u64 data)
+{
+    .reg .b64 addr;
+    .reg .b32 a<4>, b<2>;
+    .reg .f32 c<4>;
+    ld.param.u64 addr, [data];
+    ld.global.v4.b32 {a0,a1,a2,a3}, [addr];
+    ld.global.v2.b32 {b0,b1}, [addr+16];
+    ld.global.v4.f32 {c0,c1,c2,c3}, [addr+32];
+    mma.sync.aligned.m16n8k16.row.col.f32.f16.f16.f32
+        {c0,c1,c2,c3}, {a0,a1,a2,a3}, {b0,b1}, {c0,c1,c2,c3};
+    st.global.v4.f32 [addr+48], {c0,c1,c2,c3};
+    ret;
+}
