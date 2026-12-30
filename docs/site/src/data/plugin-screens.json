@@ -40,7 +40,7 @@
     "caption": "The CUBIN index lists two kernels, a device helper and the records that describe them.",
     "width": 888,
     "height": 733,
-    "version": "hiewbie 0.3.0 (9a944e7b78)",
+    "version": "hiewbie 0.3.0 (153f3d7cd0)",
     "hxeSha256": "781f55a672aea0173cafd1d84219ab5b4ee143690b1fab2de64a256963a7f522",
     "imageSha256": "18902b93e0bed3d34bc23ee56d0281b9ddfbab7d1df77155dab1c44a356e6a90"
   },
@@ -247,8 +247,8 @@
     "caption": "In Decode, press the number beside @P1 BRA at B70h to jump back to AF0h.",
     "width": 888,
     "height": 733,
-    "version": "hiewbie 0.3.0 (9a944e7b78)",
-    "hxeSha256": "6878fad05c5e3bb4bf0e6b21096fbf69f377f46a0c88ed0e8984fc0709c8b5b9",
+    "version": "hiewbie 0.3.0 (153f3d7cd0)",
+    "hxeSha256": "acd9595f994f02670ef009c4d469f2a7d53080c3e02fcc2a0fc928f91e94d1c5",
     "imageSha256": "55bf51d7940d68d807adcdb77edba1bdea86209e181d85df3f8cbe610a5ef0b9"
   },
   {
