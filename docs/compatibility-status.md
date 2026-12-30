@@ -1438,6 +1438,9 @@ instruction. An entry opens the file bytes of its relocation record.
 DOS MZ supports the full 16-bit count, including record navigation beyond
 the first 4,096 formatted rows. The [DOS tests](../crates/hiewbie-core/src/formats/dos_tests.rs)
 cover a 12,997-record edit, the 65,535-record limit and overlay headers.
+[PE base relocation tests](../crates/hiewbie-core/src/formats/pe_directory_tests.rs)
+check late HIGHADJ pairs and lookup after exception records fill the eager
+list. Shift+F8 reaches HIGHLOW and DIR64 entries past row 4,096.
 [DOS](../crates/hiewbie-core/src/formats/dos_tests.rs) and
 [PE](../crates/hiewbie-core/src/analysis_tests.rs) tests cover overlap,
 record navigation, and return to the original instruction.

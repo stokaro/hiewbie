@@ -204,6 +204,7 @@ impl ImportDirectories {
 // Ordinary symbol resolution and loader policy are separate from inspection.
 mod clr;
 pub(super) mod directories;
+pub(super) use directories::relocations::Table as Relocations;
 mod version;
 pub(super) fn parse<S: ByteSource>(
     reader: &mut Reader<'_, S>,

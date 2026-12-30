@@ -4915,6 +4915,12 @@ checked DOS MZ or PE32/PE32+ loader writes that overlap the current
 instruction. Each row gives the relocation type, the file byte range it
 writes, and the file offset of the table record.
 
+In PE32, look for a `HIGHLOW` entry on a stored 32-bit address. In PE32+,
+a 64-bit address can have a `DIR64` entry. A relative `call`, `jmp` or
+RIP-relative load usually has no base relocation because moving the whole
+image preserves the distance to the destination. Use F6 for references
+to an address.
+
 Enter opens the selected table record in Hex. Backspace returns to the
 instruction. Esc closes the list. When part of the table could not be
 validated, the list shows its checked results with an incomplete-table

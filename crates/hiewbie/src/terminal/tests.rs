@@ -18227,6 +18227,31 @@ pub(super) fn pe_relocation_view() -> Ui<MemorySource> {
 }
 
 #[test]
+fn shift_f8_reaches_large_pe_base_relocation_tables_in_both_widths() {
+    for (machine, label) in [(0x14c, "HIGHLOW"), (0x8664, "DIR64")] {
+        let (image, at, record) = pe_checksum_fixture::many_base_relocations(machine);
+        let mut app = ui(&image);
+        app.dispatch(Command::SetMode(ViewMode::Code));
+        app.dispatch(Command::Goto(FileOffset::new(at as u64)));
+        screen(&mut app, 80, 25);
+        let top = app.top;
+        app.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::SHIFT));
+        let list = screen(&mut app, 80, 25);
+        assert!(list.contains(label), "{list}");
+        assert!(list.contains(&format!("record {record:08X}")), "{list}");
+        assert!(!list.contains("incomplete"));
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(app.editor.mode(), ViewMode::Hex);
+        assert_eq!(app.editor.cursor().get(), record as u64);
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(app.editor.mode(), ViewMode::Code);
+        assert_eq!(app.editor.cursor().get(), at as u64);
+        assert_eq!(app.top, top);
+        assert!(!app.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn instruction_relocations_open_the_selected_record_and_return_to_decode() {
     let mut image = structures::dos::far_jump_mz();
     image[6..8].copy_from_slice(&2u16.to_le_bytes());

@@ -8,6 +8,44 @@ pub fn dword(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
 
+/// Nine full pages of independent loader writes, then a relocated MOV
+/// immediate and a padding slot. All payloads have unique file backing.
+#[allow(dead_code, reason = "Shared by native and portable verification")]
+pub fn many_base_relocations(machine: u16) -> (Vec<u8>, usize, usize) {
+    let wide = machine == 0x8664;
+    let dirs = 0x98 + if wide { 112 } else { 96 };
+    let section = dirs + 17 * 8;
+    let mut bytes = sample(machine);
+    bytes.resize(0xca00, 0);
+    bytes[dirs..section].fill(0);
+    bytes[0x200..].fill(0);
+    dword(&mut bytes, 0x98 + 16, 0xa0a0);
+    dword(&mut bytes, 0x98 + 56, 0xe000);
+    dword(&mut bytes, section + 8, 0xc800);
+    dword(&mut bytes, section + 16, 0xc800);
+    dword(&mut bytes, dirs + 5 * 8, 0xb000);
+    dword(&mut bytes, dirs + 5 * 8 + 4, 9 * 1032 + 12);
+    let kind = if wide { 0xa000 } else { 0x3000 };
+    let mut at = 0xa200;
+    for page in 0..9 {
+        dword(&mut bytes, at, (page as u32 + 1) * 4096);
+        dword(&mut bytes, at + 4, 1032);
+        for i in 0..512 {
+            word(&mut bytes, at + 8 + i * 2, kind + i as u16 * 8);
+            dword(&mut bytes, 0x200 + page * 4096 + i * 8, 0x4010b0);
+        }
+        at += 1032;
+    }
+    let code = 0x92a0;
+    let prefix = if wide { &[0x48, 0xb8][..] } else { &[0xb8][..] };
+    bytes[code..code + prefix.len()].copy_from_slice(prefix);
+    dword(&mut bytes, code + prefix.len(), 0x4010b0);
+    dword(&mut bytes, at, 0xa000);
+    dword(&mut bytes, at + 4, 12);
+    word(&mut bytes, at + 8, kind + 0xa0 + prefix.len() as u16);
+    (bytes, code, at + 8)
+}
+
 #[allow(dead_code, reason = "Shared by native and portable verification")]
 pub fn arm_literal_branch() -> Vec<u8> {
     let mut bytes = sample(0x1c4);

@@ -13783,6 +13783,37 @@ mod tests {
     }
 
     #[test]
+    fn browser_pe64_follows_a_dir64_past_the_eager_structure_list() {
+        let (bytes, entry, record) = pe_checksum_fixture::many_base_relocations(0x8664);
+        let mut session = Session::new(MemorySource::new(bytes));
+        request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+        request(&mut session, r#"{"action":"goto","input":"92A0"}"#);
+        let before = session.frame();
+        assert_eq!(session.editor.cursor().get(), entry as u64);
+        request(
+            &mut session,
+            r#"{"action":"named","id":"analysis.instruction-relocations"}"#,
+        );
+        let shown = session.frame().instruction_relocations.unwrap();
+        assert_eq!(shown.warning, None);
+        assert_eq!(
+            shown.rows,
+            ["DIR64       bytes 000092A2–000092A9  record 0000C650"]
+        );
+        request(
+            &mut session,
+            r#"{"action":"follow_instruction_relocation","index":0}"#,
+        );
+        assert_eq!(session.frame().mode, "Hex");
+        assert_eq!(session.editor.cursor().get(), record as u64);
+        request(&mut session, r#"{"action":"named","id":"navigate.return"}"#);
+        let returned = session.frame();
+        assert_eq!(returned.mode, "Decode");
+        assert_eq!(returned.cursor, before.cursor);
+        assert!(!returned.dirty);
+    }
+
+    #[test]
     fn browser_inspector_follows_the_frame_without_consuming_a_return() {
         let mut session = Session::new(MemorySource::new(vec![
             0xeb, 4, 0x90, 0x90, 0x90, 0x90, 0xc3,
