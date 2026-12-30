@@ -76,8 +76,7 @@ export function createWorkbench(api) {
     const preferences = readPreferences(new Set(Array.from(paletteSelect.options, (option) => option.value)));
     // Packaged provenance describes this build, not a separately fetched
     // "latest" revision. It never contains or transmits local file metadata.
-    fetch(new URL("./build-info.json", import.meta.url), { credentials: "same-origin" })
-        .then((response) => response.ok ? response.json() : null)
+    api.buildInfo
         .then((metadata) => {
             if (!metadata || !/^[a-f0-9]{40}$/i.test(metadata.commit || "")) return;
             const commit = metadata.commit.toLowerCase();

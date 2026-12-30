@@ -892,7 +892,12 @@ python3 scripts/qualify_browser_archive.py \
 The zip contains the same-origin static assets, WebAssembly module, and locked
 dependency notices. Extract the archive and serve its root over HTTP using
 the [browser instructions](../web/README.md). The Chromium smoke test serves
-the actual archive, opens a generated local binary, follows a decoded branch,
+the actual archive. It withholds the first response for `build-info.json`
+until the editor opens the ELF sample in Hex and displays the HXE picker.
+The response must update original HEM availability in the open panel.
+On a startup timeout the log includes the page state, requests, server
+responses and resource sizes received by Chromium.
+The test also opens a generated local binary, follows a decoded branch,
 edits and downloads the patched copy, and reads a generated Blob beyond 4 GiB.
 The suite also exercises insertion, deletion, and block copying with exact
 exported-byte comparisons. It asserts that runtime requests remain packaged

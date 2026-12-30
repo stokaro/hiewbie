@@ -71,9 +71,12 @@ or 192 with sixteen digits. It yields to a resident extension. See
 
 The footer links to the build's actual source revision from the packaged
 `build-info.json`. Development builds are not represented as a tagged release.
-This same-origin metadata request contains no selected-file information. The
-shell, editor worker, fonts, and WebAssembly are served from the same origin;
-there are no analytics, accounts, remote font requests, or file uploads.
+You can open files and load HXE extensions while the editor checks this
+metadata. F11 enables original HEM only after the package confirms support
+and the browser provides cross-origin isolation. The request contains no
+selected-file information. The shell, editor worker, fonts, and WebAssembly
+are served from the same origin. There are no analytics, accounts, remote
+font requests, or file uploads.
 An extension that you load can ask to send a request to a server that its manifest
 names. The page shows the address and sends nothing until you allow it.
 

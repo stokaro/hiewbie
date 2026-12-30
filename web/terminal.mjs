@@ -2,16 +2,21 @@ import { createWorkbench } from "./shell.mjs";
 import { createActionPalette } from "./actions.mjs";
 import { createContextMenu, createMenuBar } from "./context-menu.mjs";
 
-const legacyHemPackaged = await fetch(new URL("./build-info.json", import.meta.url), {
-    credentials: "same-origin",
-}).then((response) => response.ok ? response.json() : null)
-    .then((metadata) => metadata?.legacy_hem === true)
-    .catch(() => false);
-const hemUnavailableReason = !legacyHemPackaged
-    ? "This package does not include the opt-in original HEM worker."
-    : !crossOriginIsolated || typeof SharedArrayBuffer !== "function"
-        ? "Original HEM requires cross-origin isolation and SharedArrayBuffer. Check the server's COOP and COEP headers."
-        : "";
+// The editor and HXE do not depend on the build badge or the optional HEM worker.
+const buildInfo = fetch(new URL("./build-info.json", import.meta.url), { credentials: "same-origin" })
+    .then((response) => response.ok ? response.json() : null)
+    .catch(() => null);
+let hemUnavailableReason = "Checking this package for original HEM support.";
+buildInfo.then((metadata) => {
+    hemUnavailableReason = metadata?.legacy_hem !== true
+        ? "This package does not include the opt-in original HEM worker."
+        : !crossOriginIsolated || typeof SharedArrayBuffer !== "function"
+            ? "Original HEM requires cross-origin isolation and SharedArrayBuffer. Check the server's COOP and COEP headers."
+            : "";
+    // Only live panels need the result. A dismissed panel must not be retained by a pending fetch.
+    for (const panel of panelStack) panel.state?.refreshHem?.();
+    dialogState?.refreshHem?.();
+});
 
 const terminal = document.querySelector("#terminal");
 const viewport = document.querySelector("#viewport");
@@ -4510,7 +4515,6 @@ function showExtensions() {
     hemLoad.type = "file";
     hemLoad.accept = ".hem";
     hemLoad.hidden = true;
-    hemLoad.disabled = Boolean(hemUnavailableReason);
     hemLoad.addEventListener("change", () => {
         if (hemLoad.disabled) return;
         const [file] = hemLoad.files;
@@ -4524,9 +4528,9 @@ function showExtensions() {
     });
     const blockNeeded = frame.extensions.some((entry) => entry.block);
     const note = document.createElement("div");
-    note.textContent = hemUnavailableReason || (frame.block_marked || !blockNeeded
+    const hemNote = frame.block_marked || !blockNeeded
         ? "Original HEM runs in an isolated portable x86 worker."
-        : "Press * at both ends of a block. Original HEM uses an isolated portable x86 worker.");
+        : "Press * at both ends of a block. Original HEM uses an isolated portable x86 worker.";
     const entries = frame.extensions.flatMap((extension, index) => {
         const entry = button(extension.name, () => {
             if (extension.arguments.length) {
@@ -4561,11 +4565,16 @@ function showExtensions() {
         return [entry, forget];
     });
     const hem = button("Load original HEM (.hem)", () => hemLoad.click());
-    hem.disabled = hemLoad.disabled;
-    hem.title = hemUnavailableReason || "Run a validated x86 HEM module in the portable worker";
+    function refreshHem() {
+        hem.disabled = hemLoad.disabled = Boolean(hemUnavailableReason);
+        hem.title = hemUnavailableReason || "Run a validated x86 HEM module in the portable worker";
+        note.textContent = hemUnavailableReason || hemNote;
+    }
+    refreshHem();
     openPanel("Extensions", [...entries, button("Load extension (.hxe)", () => load.click()), load,
         hem, hemLoad, note,
         button("Esc", closePanel)]);
+    dialogState.refreshHem = refreshHem;
 }
 
 function sendHemAction(kind, data, answer = {}) {
@@ -6682,15 +6691,11 @@ function showMacro() {
 function showNativeCapabilities() {
     const summary = document.createElement("div");
     summary.className = "context-help";
-    const hem = hemUnavailableReason
-        ? ["Original HEM DLLs", "Unavailable", hemUnavailableReason]
-        : ["Original HEM DLLs", "Limited", "Run a validated x86 HEM module in a dedicated restricted worker. Exact artifacts with browser replay evidence are qualified; others run as best effort without a parity claim. The worker has no browser filesystem, network, process, device, console, GUI, audio, or timer authority beyond the copied HiewGate requests."];
     for (const [name, state, detail] of [
         ["Local regular files", "Available", "Open one or more files with the browser picker. Bytes stay on this device."],
         ["Reviewed file sets", "Available", "Search explicitly selected open files, review matches and exclusions, and export separate patched copies. Original File objects stay unchanged."],
         ["Portable extensions", "Limited", "Load one .hxe file for a built-in operation, key map, or WebAssembly plugin with findings, views, formats, commands, and resident views. The browser runs no other programs."],
         ["Raw disks and devices", "Unavailable", "Browser security does not expose native raw-device handles. Use a native hiewbie build when an OS adapter becomes available."],
-        hem,
     ]) {
         const row = document.createElement("p");
         const heading = document.createElement("strong");
@@ -6698,6 +6703,14 @@ function showNativeCapabilities() {
         row.append(heading, detail);
         summary.append(row);
     }
+    const hem = document.createElement("p");
+    function refreshHem() {
+        const heading = document.createElement("strong");
+        heading.textContent = hemUnavailableReason ? "Original HEM DLLs: Unavailable. " : "Original HEM DLLs: Limited. ";
+        hem.replaceChildren(heading, hemUnavailableReason || "Run a validated x86 HEM module in a dedicated restricted worker. Exact artifacts with browser replay evidence are qualified; others run as best effort without a parity claim. The worker has no browser filesystem, network, process, device, console, GUI, audio, or timer authority beyond the copied HiewGate requests.");
+    }
+    refreshHem();
+    summary.append(hem);
     openPanel("Browser and native capabilities", [
         summary,
         button("Open local files", () => {
@@ -6710,6 +6723,7 @@ function showNativeCapabilities() {
         }),
         button("Esc", closePanelStack),
     ]);
+    dialogState.refreshHem = refreshHem;
 }
 
 // Dialog titles and views with a page of the documentation. The names are those
@@ -7881,6 +7895,7 @@ popup.addEventListener("keydown", (event) => {
     }
 });
 workbench = createWorkbench({
+    buildInfo,
     open: chooseFile, sessions: showFileSessions, help: showHelp,
     search, goto, analysis: showAnalysis, commands: showActionPalette, advancedCommands: showCommands,
     menu: (group) => menuBar?.open(group),
