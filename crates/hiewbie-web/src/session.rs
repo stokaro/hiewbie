@@ -12041,6 +12041,56 @@ mod tests {
     }
 
     #[test]
+    fn browser_cubin_navigation_returns_from_each_kind_of_record() {
+        let bytes = include_bytes!("../../../tests/fixtures/gpu/sample.cubin");
+        let mut session = Session::new(MemorySource::new(bytes.to_vec()));
+        session
+            .editor
+            .dispatch(Command::SetMode(ViewMode::Hex))
+            .unwrap();
+        session.register_extension(include_bytes!("../../../plugins/cubin/cubin.hxe"));
+        let index = session
+            .frame()
+            .extensions
+            .iter()
+            .position(|e| e.name == "NVIDIA CUBIN")
+            .unwrap();
+        for (label, at) in [
+            ("Kernel  fill", 0xd00),
+            ("Symbol 20", 0x5b8),
+            (".nv.info.fill  96", 0x8e0),
+            (".nv.constant0.fill", 0x1098),
+            (".rela.text.fill[0]", 0x970),
+        ] {
+            session.request(Request::RunExtension {
+                index,
+                arguments: vec![],
+            });
+            let ticket = finish_extension(&mut session);
+            let results = session.frame().extension_results.unwrap();
+            let row = results
+                .view
+                .iter()
+                .position(|r| r.text.contains(label))
+                .unwrap();
+            assert_eq!(
+                results.view[row].offset.as_deref(),
+                Some(format!("{at:08X}").as_str())
+            );
+            session.request(Request::ExtensionViewRow {
+                ticket,
+                index: row,
+                column: 0,
+            });
+            assert_eq!(session.editor.cursor().get(), at);
+            assert_eq!(session.editor.mode(), ViewMode::Hex);
+            session.request(Request::PointerReturn);
+            assert_eq!(session.editor.cursor().get(), 0);
+            assert!(!session.dirty());
+        }
+    }
+
+    #[test]
     fn browser_ptx_navigation_resolves_both_local_labels_and_returns() {
         let source = include_str!("../../../tests/fixtures/gpu/source.ptx").replace('\n', "\r\n");
         for (mode, branch, at) in [

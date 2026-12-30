@@ -32,7 +32,7 @@ pub use grants::{Decision, Grants, MAX_DECISIONS, Permission, SavedDecision, Sav
 
 pub const MAX_MANIFEST_BYTES: usize = 4096;
 pub const MAX_EXTENSION_BYTES: usize = 64 * 1024;
-pub const MAX_LOCAL_EXTENSIONS: usize = 64;
+pub const MAX_LOCAL_EXTENSIONS: usize = 80;
 
 /// A command a module attaches to a row of its view. The host runs it once,
 /// after the user accepts the row and the view closes. Only these commands are

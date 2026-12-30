@@ -76,6 +76,14 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
     plugin = demo.plugin
     title = manifest["name"][0]
     options = ("--mode", "hex", "--theme", "classic")
+    if plugin == "cubin":
+        caption = "The CUBIN index lists two kernels, a device helper and the records that describe them."
+        demo.write("sample.cubin", (ROOT / "tests/fixtures/gpu/sample.cubin").read_bytes())
+        demo.open("sample.cubin", editor_options=options)
+        demo.command("extension.cubin.browse", caption, visible="Enter opens in hex")
+        demo.session.wait_for_screen("Kernel  fill", "Expected both kernels in the CUBIN view")
+        demo.finish(escapes=2)
+        return caption
     if plugin == "ptx":
         caption = "The PTX index follows each branch to the label in its own function."
         demo.write("source.ptx", (ROOT / "tests/fixtures/gpu/source.ptx").read_bytes())
@@ -149,7 +157,7 @@ def main() -> None:
     binary = arguments.binary.resolve()
     version = subprocess.check_output([binary, "--version"], text=True).strip()
     catalog = {p.stem for p in (ROOT / "plugins").glob("*/*.hxe")}
-    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx"}
+    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx", "cubin"}
     if catalog != supported:
         raise ValueError(f"Screenshot fixture coverage differs: missing={catalog-supported}, extra={supported-catalog}")
     selected = set(arguments.plugin) if arguments.plugin else catalog

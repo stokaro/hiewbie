@@ -1,0 +1,15 @@
+hiewbie-extension 4
+kind=plugin
+id=cubin
+name=NVIDIA CUBIN
+version=1.0.0
+input=document
+reads=image
+run=long
+command=browse:-:NVIDIA CUBIN:Inspect CUDA kernels and their records
+placement=browse:index,main,context
+applies=browse:document,idle
+help=Enter on a function opens its code bytes in Hex.
+help=The symbol, metadata and relocation rows open those records.
+help=Backspace returns. Use n and p to change pages.
+help=F8 still opens the ELF header.

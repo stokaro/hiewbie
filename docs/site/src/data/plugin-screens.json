@@ -36,6 +36,15 @@
     "imageSha256": "83f57e27f52c025b2d35d54947a13354e657d79131a2aae94cc42fecb75da362"
   },
   {
+    "id": "cubin",
+    "caption": "The CUBIN index lists two kernels, a device helper and the records that describe them.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "38966740074a756cf816f19b427e8ca9a0cb3e023bcf054c1059875445098186",
+    "imageSha256": "8b3e8365983452ed6af40d76001b01dfc9e3bfcd8e5c51c1c71919974229f0fa"
+  },
+  {
     "id": "ebc",
     "caption": "The EFI Byte Code decoder shows instructions from a small generated code sample.",
     "width": 888,

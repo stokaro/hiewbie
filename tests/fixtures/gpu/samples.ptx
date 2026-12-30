@@ -1,0 +1,47 @@
+// Handwritten sample for the hiewbie GPU tests.
+.version 8.0
+.target sm_90
+.address_size 64
+
+.visible .func (.param .b32 result) twice(
+    .param .b32 value
+)
+{
+    .reg .b32 x;
+    ld.param.u32 x, [value];
+    add.u32 x, x, x;
+    st.param.b32 [result], x;
+    ret;
+}
+
+.visible .entry fill(
+    .param .u64 output,
+    .param .u32 count
+)
+{
+    .reg .b64 addr;
+    .reg .b32 i, n, x;
+    .reg .pred skip;
+    ld.param.u64 addr, [output];
+    ld.param.u32 n, [count];
+    mov.u32 i, %tid.x;
+    setp.ge.u32 skip, i, n;
+    @skip bra done;
+    {
+        .param .b32 arg, retv;
+        st.param.b32 [arg], i;
+        call.uni (retv), twice, (arg);
+        ld.param.b32 x, [retv];
+    }
+    st.global.u32 [addr], x;
+done:
+    ret;
+}
+
+.visible .entry clear(.param .u64 output)
+{
+    .reg .b64 addr;
+    ld.param.u64 addr, [output];
+    st.global.u32 [addr], 0;
+    ret;
+}

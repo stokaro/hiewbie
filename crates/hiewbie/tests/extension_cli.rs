@@ -212,6 +212,52 @@ fn a_view_row_keeps_its_checked_target() {
 }
 
 #[test]
+fn cubin_navigation_reports_file_backed_ranges_only_for_verified_cuda() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut bytes = include_bytes!("../../../tests/fixtures/gpu/sample.cubin").to_vec();
+    let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/cubin/cubin.hxe");
+    let run = |input: &[u8]| {
+        fs::write(directory.path().join("image.bin"), input).unwrap();
+        report(&invoke(
+            directory.path(),
+            &[
+                "--json",
+                "--run-extension",
+                module.to_str().unwrap(),
+                "image.bin",
+            ],
+        ))
+    };
+    let result = run(&bytes);
+    let rows = result["view"].as_array().unwrap();
+    assert!(rows[1]["text"].as_str().unwrap().starts_with("sm_90 "));
+    for (label, start, len) in [
+        ("Kernel  clear", 0xb00, 256),
+        ("Device function  twice", 0xc00, 256),
+        ("Kernel  fill", 0xd00, 384),
+        ("Symbol 20", 0x5b8, 24),
+        (".nv.info.fill  96", 0x8e0, 96),
+        (".rela.text.fill[0]", 0x970, 24),
+    ] {
+        let row = rows
+            .iter()
+            .find(|r| r["text"].as_str().unwrap().contains(label))
+            .unwrap();
+        assert_eq!(
+            row["target"],
+            json!({"offset": start.to_string(), "length": len.to_string()})
+        );
+        assert_eq!(row["command"], "view.set-mode=hex");
+    }
+    bytes[48] = 0xff;
+    assert!(run(&bytes).to_string().contains("Unverified CUDA target"));
+    bytes[18] = 62;
+    let cpu = run(&bytes);
+    assert!(cpu["view"][0]["target"].is_null());
+    assert!(!cpu.to_string().contains("Kernel"));
+}
+
+#[test]
 fn ptx_navigation_reports_byte_ranges_in_an_extracted_payload() {
     let directory = tempfile::tempdir().unwrap();
     let source =

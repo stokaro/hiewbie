@@ -5679,6 +5679,26 @@ try {
     await runEntry("Esc");
     console.log("PASS: Chromium kept a Wasm module's private data for the next File until Forget removed it.");
 
+    // Code, symbol and metadata destinations are separate in a CUDA object.
+    const cubinFile = join(directory, "sample.cubin");
+    const cubin = await readFile(new URL("../tests/fixtures/gpu/sample.cubin", import.meta.url));
+    await writeFile(cubinFile, cubin);
+    await writeFile(join(pluginDirectory, "cubin.hxe"), await readFile(new URL("../plugins/cubin/cubin.hxe", import.meta.url)));
+    await selectFile("#file", cubinFile);
+    await mode("Hex");
+    await loadPlugin("cubin.hxe");
+    await waitStatus("Extension registered");
+    for (const [label, offset] of [["Kernel  fill", "0D00"], ["Symbol 20", "05B8"], [".nv.info.fill  96", "08E0"]]) {
+        assert.equal(await runNamed("extension.cubin.browse"), "completed");
+        await poll("CUBIN kernel list", async () => (await text("#dialog-form")).includes(label));
+        await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes(${JSON.stringify(label)})).click()`);
+        await waitPosition(offset.padStart(16, "0"));
+        await key("Backspace");
+        await waitPosition("0000000000000000");
+    }
+    assert.deepEqual(await readFile(cubinFile), cubin);
+    console.log("PASS: Chromium followed CUBIN code, symbol and metadata records and returned.");
+
     // Index original byte offsets across CRLF and a multibyte comment. The
     // second branch must not take the first function's identically named label.
     const ptxFile = join(directory, "module.ptx");

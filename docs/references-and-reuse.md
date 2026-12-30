@@ -1,5 +1,12 @@
 # References and source reuse
 
+The [CUBIN plugin](../plugins/cubin/README.md) is original MIT Rust.
+It joins the editor's ELF section ranges with fields observed on our
+[generated CUDA objects](../tests/fixtures/gpu/README.md). The fixture
+notes record compiler versions, reproduction commands and independent
+checks with cuobjdump and readelf. No CUDA code or tools are linked into
+the editor or the plugin.
+
 The [PTX index](../plugins/ptx/README.md) follows the module directives,
 function declarations and branch syntax of the
 [NVIDIA PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/).

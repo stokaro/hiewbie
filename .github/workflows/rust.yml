@@ -896,7 +896,7 @@ jobs:
           CARGO_TARGET_DIR: target/example-plugins
         run: |
           cargo test --locked --manifest-path plugins/document-view/Cargo.toml
-          for plugin in ptx; do
+          for plugin in ptx cubin; do
             cargo test --locked --manifest-path "plugins/$plugin/Cargo.toml"
             sh plugins/build.sh "$plugin" --check
           done
