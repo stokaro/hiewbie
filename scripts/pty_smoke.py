@@ -59,6 +59,7 @@ WIDTH = 80
 HEIGHT = 25
 SESSION_SECONDS = 20.0
 ACTION_SECONDS = 2.0
+EXIT_SECONDS = 5.0
 # The supervisor outlives its session deadline by this much before it ends
 # the editor, so the harness reports the timeout first.
 SUPERVISOR_GRACE_SECONDS = 5.0
@@ -107,8 +108,9 @@ CTRL_T = b"\x14"
 CTRL_U = b"\x15"
 PASTE = b"\x1b[200~AA\x13\x1b[20~\x1bZZ\x1b[201~"
 
+LEAVE_ALTERNATE_SCREEN = b"\x1b[?1049l"
 TERMINAL_MODES = (
-    (b"\x1b[?1049h", b"\x1b[?1049l", "alternate screen"),
+    (b"\x1b[?1049h", LEAVE_ALTERNATE_SCREEN, "alternate screen"),
     (b"\x1b[?2004h", b"\x1b[?2004l", "bracketed paste"),
     (b"\x1b[?25l", b"\x1b[?25h", "cursor visibility"),
 )
@@ -291,6 +293,7 @@ class PtySession:
         self.wait_for_startup = wait_for_startup
         self.editor_environment = editor_environment
         self.keyboard_query_answered = False
+        self.last_device_reply = 0
         # Send typeahead with the first terminal reply, before the editor can
         # draw a file-specific prompt. No timer or scheduling race is needed.
         self.startup_input = startup_input
@@ -439,6 +442,7 @@ class PtySession:
                 and b"\x1b[c" in self.output[-len(chunk) - 2:]
             ):
                 os.write(self.master, self.late_input + b"\x1b[?62;52;c")
+                self.last_device_reply = len(self.output)
             if (
                 self.answer_keyboard_query
                 and not self.keyboard_query_answered
@@ -487,7 +491,6 @@ class PtySession:
         self,
         *,
         require_output: bool,
-        expect_exit: bool = False,
         commit: tuple[Path, os.stat_result | None, int] | None = None,
         output_marker: tuple[int, bytes] | None = None,
         wait_for_quiet: bool = True,
@@ -495,12 +498,10 @@ class PtySession:
     ) -> None:
         """Drain responses to a batch, including delayed bare-Esc decoding.
 
-        Ordinary actions settle after a quiet output window. An exit action
-        must receive the editor's status from the supervisor, even after output
-        stops. An action that writes a new destination or atomically replaces
-        one also waits for that filesystem change and the end of the finishing
-        dialog, when present. A specific output marker
-        waits for the indicated cells from this action even after a quiet window.
+        Ordinary actions settle after a quiet output window. A commit also
+        waits for the filesystem change and the end of the finishing dialog,
+        when present. A marker waits for the indicated cells from this action
+        even after a quiet window.
         An active operation can return on its marker, or on its first output
         without one, to allow input during redraws.
         """
@@ -516,20 +517,17 @@ class PtySession:
             returncode = self.poll_editor()
             if returncode is not None:
                 self.read_available()
-                if expect_exit:
-                    return
                 self.fail(f"unexpected editor exit with {returncode}")
             marker_seen = (
                 output_marker is not None
                 and self.output.find(output_marker[1], output_marker[0]) != -1
             )
             started_drawing = received if output_marker is None else marker_seen
-            if not wait_for_quiet and started_drawing and not expect_exit and commit is None:
+            if not wait_for_quiet and started_drawing and commit is None:
                 return
             now = time.monotonic()
             if (
-                not expect_exit
-                and now - started >= 0.15
+                now - started >= 0.15
                 and now - last_output >= 0.08
                 and (received or not require_output)
                 and (output_marker is None or marker_seen)
@@ -544,8 +542,6 @@ class PtySession:
                     and publication_redrawn(self.output, output_start)
                 ):
                     return
-        if expect_exit:
-            self.fail("action deadline expired while waiting for the editor's exit status")
         if output_marker is not None and self.output.find(output_marker[1], output_marker[0]) == -1:
             self.fail(f"action deadline expired waiting for terminal output {output_marker[1]!r}")
         if commit is not None:
@@ -567,6 +563,7 @@ class PtySession:
         wait_for_quiet: bool = True,
         action_seconds: float | None = None,
     ) -> None:
+        default_exit = expect_exit and action_seconds is None and commit_path is None
         if action_seconds is None:
             action_seconds = ACTION_SECONDS if commit_path is None else COMMIT_SECONDS
         self.steps.append(label)
@@ -594,9 +591,13 @@ class PtySession:
                 select.select([], [self.master], [], 0.025)
             except InterruptedError:
                 continue
+        if expect_exit:
+            self.wait_for_editor_exit(
+                action_seconds, restore_from=self.last_action_output_start if default_exit else None
+            )
+            return
         self.settle(
             require_output=require_output,
-            expect_exit=expect_exit,
             commit=commit,
             output_marker=output_marker,
             wait_for_quiet=wait_for_quiet,
@@ -897,12 +898,27 @@ class PtySession:
             if returncode is not None:
                 return returncode
 
-    def wait_for_editor_exit(self) -> int:
-        deadline = min(self.deadline, time.monotonic() + 5.0)
+    def wait_for_editor_exit(
+        self, timeout: float = EXIT_SECONDS, *, restore_from: int | None = None
+    ) -> int:
+        """Wait for the supervisor's status while still answering terminal queries."""
+        deadline = min(self.deadline, time.monotonic() + timeout)
         while (returncode := self.poll_editor()) is None:
-            if time.monotonic() >= deadline:
-                self.fail("exit deadline expired")
-            self.read_available(0.05)
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                if restore_from is not None:
+                    self.fail("action deadline expired before the editor left the alternate screen")
+                replied = self.last_device_reply > self.last_action_output_start
+                self.fail(f"exit deadline expired waiting for editor status (device reply sent={replied})")
+            ready, _, _ = select.select([self.master, self.status_reader], [], [], remaining)
+            if self.master in ready:
+                self.read_available()
+                # The late-input drain alone may take the full two seconds of
+                # an ordinary key. Start the bounded exit wait once, only on
+                # this action's restoration, keeping explicit deadlines intact.
+                if restore_from is not None and self.output.find(LEAVE_ALTERNATE_SCREEN, restore_from) != -1:
+                    deadline = min(self.deadline, time.monotonic() + EXIT_SECONDS)
+                    restore_from = None
         self.read_available()
         return returncode
 
@@ -8605,6 +8621,17 @@ def terminal_application_keys(binary: Path, directory: Path) -> None:
         after = session.output[session.output.rfind(b"\x1b[?1049l"):]
         if b"27;1:3u" in after or b"0;70;25" in after:
             session.fail("the shell got a report of the terminal")
+        session.expect_file(original)
+    # A terminal that answered during startup can stop answering later. The
+    # editor drains late input before restoring the original terminal settings.
+    with PtySession(binary, path, "No final device attributes reply", kitty_keyboard=True) as session:
+        session.answer_device_attributes = False
+        start = len(session.output)
+        session.send(F10, "Exit while the terminal is silent", expect_exit=True)
+        session.finish(check_shell=True)
+        restored = session.output.find(LEAVE_ALTERNATE_SCREEN, start)
+        if restored < 0 or b"\x1b[c" not in session.output[restored:]:
+            session.fail("the terminal did not receive the closing device attributes query")
         session.expect_file(original)
     # Terminal.app sends the codes of F13 to F20 for Shift with F5 to F12. They are
     # the keys F13 to F20 in other terminals.

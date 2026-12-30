@@ -792,9 +792,13 @@ Use this special fixture only for the loan test.
 The PTY harness keeps a supervisor alive as the controlling session leader
 while the editor exits. It checks the editor's exact exit status, restored
 termios attributes, and terminal cleanup sequences before releasing that
-supervisor. Exit actions wait for the editor status even when terminal output
-has gone quiet. This preserves an inspectable terminal for macOS as well as Linux;
-an unavailable post-exit terminal is never treated as a successful cleanup check.
+supervisor. An exit key has the ordinary two seconds to produce an exit
+status or leave the alternate screen. In the latter case the harness waits
+up to five seconds for the status while answering terminal queries. This
+covers the editor's two-second drain when a terminal stops replying after
+startup. Only a fresh screen restoration starts this wait, and only once.
+Explicit action limits and the session deadline still apply. The terminal
+must remain available for cleanup checks on both macOS and Linux.
 The lifecycle rule is documented in the inspected
 [Darwin session-leader exit implementation](https://github.com/apple-oss-distributions/xnu/blob/43a90889846e00bfb5cf1d255cdc0a701a1e05a4/bsd/kern/kern_exit.c).
 
