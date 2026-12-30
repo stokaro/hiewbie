@@ -623,6 +623,7 @@ impl<S: ByteSource> Ui<S> {
         if !self.cooperative_analysis
             && (code
                 || ((hex || text) && !self.editor.is_editing())
+                || self.hex_edit_needs_relocations()
                 || matches!(self.dialog, Some(Dialog::Analysis(_))))
         {
             self.editor.refresh_analysis();

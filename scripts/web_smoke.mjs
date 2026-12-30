@@ -11016,6 +11016,13 @@ try {
     assert.match(await text(referenceRows), /0000000000000074.*Branch.*EA04000100/);
     await referenceButton("Go to source");
     await waitPosition("0000000000000074");
+    const relocatedDigits = () => evaluate(
+        '[...document.querySelectorAll("#viewport .relocated")].map(cell => cell.textContent).join("")');
+    assert.equal(await relocatedDigits(), "0100");
+    await mode("Hex");
+    assert.equal(await relocatedDigits(), "0100");
+    await mode("Decode");
+    await waitPosition("0000000000000074");
     await key("F8", false, false, true);
     await poll("DOS instruction relocations", async () =>
         (await text("#dialog-title")) === "Instruction relocations @ 00000074");

@@ -1444,6 +1444,10 @@ list. Shift+F8 reaches HIGHLOW and DIR64 entries past row 4,096.
 [DOS](../crates/hiewbie-core/src/formats/dos_tests.rs) and
 [PE](../crates/hiewbie-core/src/analysis_tests.rs) tests cover overlap,
 record navigation, and return to the original instruction.
+[Native cell tests](../crates/hiewbie/src/terminal/tests.rs) and
+[browser tests](../crates/hiewbie-web/src/session.rs) cover relocated digits
+in Hex and Decode for UI-009 and ISA-013. The Classic colors follow the
+[HIEW 8.63 observations](reference/hiew-8.63.md#relocated-digits-in-hex-and-decode).
 
 For FMT-012, `hiewbie --identify` describes any file with the
 [rules of `file` 5.48](adr/0018-file-type-rules.md), also when no executable

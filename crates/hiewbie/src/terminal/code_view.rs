@@ -577,6 +577,12 @@ impl<S: ByteSource> Ui<S> {
                 spans.push(Span::raw(" …"));
             }
             let first_byte = columns.opcode + 2 * usize::from(window.cut_start);
+            let relocated = self
+                .editor
+                .relocation_marks(hiewbie_core::formats::FileRange {
+                    offset: row.offset,
+                    len: row.instruction.length as u64,
+                });
             let shown_bytes = &row.instruction.bytes()[window.start..window.end];
             for (column_index, byte) in shown_bytes.iter().copied().enumerate() {
                 let byte_index = window.start + column_index;
@@ -603,6 +609,8 @@ impl<S: ByteSource> Ui<S> {
                 } else {
                     style
                 };
+                let style =
+                    super::hex_view::relocation_style(style, relocated[byte_index], self.theme);
                 spans.push(Span::styled(format!("{shown:02X}"), style));
                 let column = first_byte + 2 * column_index;
                 self.mouse_map.add(

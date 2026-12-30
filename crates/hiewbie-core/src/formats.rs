@@ -1039,21 +1039,28 @@ impl Executable {
         })
     }
 
+    /// Query the file-offset indexes without formatting any table rows.
+    pub(crate) fn relocation_writes(
+        &self,
+        span: FileRange,
+    ) -> impl Iterator<Item = (FileRange, usize, &'static str)> {
+        let dos = self
+            .dos_relocations
+            .writes(span)
+            .map(|(offset, index)| (FileRange { offset, len: 2 }, index, "DOS segment"));
+        dos.chain(self.pe_relocations.writes(span))
+    }
+
     /// Checked DOS and PE relocation records whose writes intersect these file bytes.
     pub(crate) fn relocation_writes_overlapping(
         &self,
         span: FileRange,
     ) -> impl Iterator<Item = (usize, &'static str, Cow<'_, StructureRecord>)> {
         // Present matches in table order even if the loader writes earlier bytes last.
-        let dos = self
-            .dos_relocations
-            .writes(span)
-            .map(|(_, index)| (index, "DOS segment"));
-        let pe = self
-            .pe_relocations
-            .writes(span)
-            .map(|(_, index, kind)| (index, kind));
-        let mut matches: Vec<_> = dos.chain(pe).collect();
+        let mut matches: Vec<_> = self
+            .relocation_writes(span)
+            .map(|(_, index, kind)| (index, kind))
+            .collect();
         matches.sort_unstable_by_key(|&(index, _)| index);
         matches
             .into_iter()
