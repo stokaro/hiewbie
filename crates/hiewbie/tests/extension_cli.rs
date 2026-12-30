@@ -1861,9 +1861,18 @@ fn sass_reports_direct_targets_unknown_and_truncated_slots() {
     let branch = &rows["instructions"][0];
     assert_eq!(branch["text"], "@P1 BRA 0xaf0");
     assert_eq!(branch["length"], 16);
+    assert_eq!(
+        branch["operands"],
+        json!([
+            {"role": "mnemonic", "start": 0, "end": 7},
+            {"role": "address", "start": 8, "end": 13},
+        ])
+    );
     assert_eq!(branch["targets"][0]["kind"], "branch");
     assert_eq!(branch["targets"][0]["address"], "2800");
     assert_eq!(rows["instructions"][1]["offset"], "2944");
+    assert_eq!(rows["instructions"][1]["operands"][1]["role"], "register");
+    assert_eq!(rows["instructions"][1]["operands"][4]["role"], "immediate");
     assert_eq!(
         decode(image, "8E0", "1")["instructions"][0]["text"],
         "HMMA.16816.F32 R4,R4,R8,R12"

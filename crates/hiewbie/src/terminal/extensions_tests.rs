@@ -5022,13 +5022,17 @@ fn sass_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
     ));
     app.extension_directory = Some(directory.path().to_owned());
     app.dispatch(Command::SetMode(ViewMode::Hex));
-    index_command(&mut app, "extension.cubin.browse");
-    assert!(app.run_pending_extension());
-    key(&mut app, KeyCode::Home);
-    for _ in 0..8 {
-        key(&mut app, KeyCode::Down);
-    }
-    key(&mut app, KeyCode::Enter);
+    let choose_row = |app: &mut Ui<MemorySource>, row| {
+        index_command(app, "extension.cubin.browse");
+        assert!(app.run_pending_extension());
+        key(app, KeyCode::Home);
+        for _ in 0..row {
+            key(app, KeyCode::Down);
+        }
+        key(app, KeyCode::Enter);
+        assert!(app.dialog.is_none());
+    };
+    choose_row(&mut app, 8);
     assert_eq!(app.editor.cursor().get(), 0xa00);
     assert_eq!(app.editor.mode(), ViewMode::Hex);
 
@@ -5062,14 +5066,7 @@ fn sass_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
     }
     // Choosing another kernel with this decoder active closes the directory
     // and leaves the cursor on the first instruction in the main editor.
-    index_command(&mut app, "extension.cubin.browse");
-    assert!(app.run_pending_extension());
-    key(&mut app, KeyCode::Home);
-    for _ in 0..3 {
-        key(&mut app, KeyCode::Down);
-    }
-    key(&mut app, KeyCode::Enter);
-    assert!(app.dialog.is_none());
+    choose_row(&mut app, 3);
     assert_eq!(app.editor.cursor().get(), 0x880);
     assert_eq!(app.editor.mode(), ViewMode::Code);
     let tile = screen(&mut app, 80, 25);
@@ -5095,6 +5092,13 @@ fn sass_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
     let rejected = screen(&mut app, 80, 25);
     assert!(!rejected.contains("@P1 BRA"), "{rejected}");
     assert_eq!(app.editor.cursor().get(), 0xb70);
+    choose_row(&mut app, 3);
+    assert_eq!(app.editor.cursor().get(), 0x880);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    assert!(app.editor.document().is_dirty());
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 0xb70);
+    assert_eq!(app.editor.mode(), ViewMode::Code);
     assert!(app.editor.document_mut().undo().unwrap());
     let restored = screen(&mut app, 80, 25);
     assert!(restored.contains("@P1 BRA"), "{restored}");

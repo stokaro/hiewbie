@@ -29,6 +29,51 @@ fn form(a: u32, b: u32, c: u32) -> Instruction {
 }
 
 #[test]
+fn all_seven_checked_in_code_sections_keep_their_slots_and_edges() {
+    // The full reference comparison needs the offline CUDA tools. These
+    // inputs and their measured branch pairs are also available in CI.
+    let paths = include_bytes!("../../../tests/fixtures/gpu/sass-sm90.cubin");
+    let calls = include_bytes!("../../../tests/fixtures/gpu/sample.cubin");
+    let arrays = include_bytes!("../../../tests/fixtures/gpu/arrays.cubin");
+    let mut edges = Vec::new();
+    for (start, code) in [
+        (0x880, &paths[0x880..0xa00]),
+        (0xa00, &paths[0xa00..0xd00]),
+        (0xb00, &calls[0xb00..0xc00]),
+        (0xc00, &calls[0xc00..0xd00]),
+        (0xd00, &calls[0xd00..0xe80]),
+        (0x900, &arrays[0x900..0xa80]),
+        (0xa80, &arrays[0xa80..0xc80]),
+    ] {
+        for (i, slot) in code.chunks(SLOT).enumerate() {
+            let pc = start + (i * SLOT) as u64;
+            let out = read(slot, pc, false);
+            assert_eq!(out.status(), Status::Ok, "{pc:X}");
+            assert_eq!(out.length(), SLOT, "{pc:X}");
+            for &(kind, target) in out.targets() {
+                edges.push((pc, kind, target));
+            }
+        }
+    }
+    assert_eq!(
+        edges,
+        [
+            (0x930, Kind::Jump, 0x930),
+            (0xac0, Kind::Branch, 0xb80),
+            (0xb70, Kind::Branch, 0xaf0),
+            (0xb90, Kind::Branch, 0xc00),
+            (0xc10, Kind::Branch, 0xc50),
+            (0xc70, Kind::Jump, 0xc70),
+            (0xb50, Kind::Jump, 0xb50),
+            (0xc20, Kind::Jump, 0xc20),
+            (0xdc0, Kind::Jump, 0xdc0),
+            (0x9f0, Kind::Jump, 0x9f0),
+            (0xbb0, Kind::Jump, 0xbb0),
+        ]
+    );
+}
+
+#[test]
 fn branches_use_the_requested_position_and_the_correct_kind() {
     let image = include_bytes!("../../../tests/fixtures/gpu/sass-sm90.cubin");
     let bytes = &image[0xb70..0xb80];
