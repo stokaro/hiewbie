@@ -3404,7 +3404,7 @@ def multi_file_search(binary: Path, directory: Path) -> None:
         session.send(F10, "Switch to the explicit file-set panel", expect_output=b"Find in files")
         session.send(ESC, "Return from setup without opening any other file")
         session.send(F3 + b"A5", "Stage one byte in the original visit")
-        session.send(F1 + b"/search.files\r", "Open multi-file search from the live edit",
+        session.send(catalog_command_keys("search.files"), "Open multi-file search from the live edit",
                      expect_output=b"Find in files")
         session.send(b"magc" + LEFT, "Leave the query caret before the last character")
         session.send(F1, "Open setup Help", expect_output=b"File-set search setup")
@@ -10030,7 +10030,7 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
             session.fail("failed publication changed the editor viewport or edit caret")
 
         catalog = directory / "catalog.txt"
-        session.send(F1 + b"/view.export-screen\r", "Capture the dirty frame through the command catalog")
+        session.send(catalog_command_keys("view.export-screen"), "Capture the dirty frame through the command catalog")
         session.send(b"catalog.txt\r", "Write the catalog snapshot", commit_path=catalog)
         if catalog.read_bytes() != saved:
             session.fail("the command catalog changed the pending Hex frame")
@@ -10530,8 +10530,7 @@ def later_hex_keys(binary: Path, directory: Path) -> None:
                 session.wait_until(lambda lines, _: f"{offset:08X}" in lines[0], label)
 
             def command(identifier: str) -> None:
-                session.send(F1 + b"/", "Open Commands")
-                session.send(identifier.encode() + b"\r", f"Run {identifier}")
+                session.send(catalog_command_keys(identifier), f"Run {identifier}")
 
             rows(0, stride, "start")
             if name == "later":
@@ -10813,7 +10812,7 @@ def encoded_block_export(binary: Path, directory: Path, *, record: bool = False)
         session.send(RIGHT * (len(original) - 2) + b"*", "Mark the final source byte")
         session.send(F4 + F1, "Switch to Text with the marked range")
         session.send(b"\x1b[19;5~" + b"\x1b[4~" + F6 + b"\r", "Select odd-aligned UTF-16BE")
-        session.send(F1 + b"/block.export\r", "Open Write block from Text", expect_output=b"BlkLen:")
+        session.send(catalog_command_keys("block.export"), "Open Write block from Text", expect_output=b"BlkLen:")
         session.send(b"export.txt\r\r", "Choose the destination and zero offset", expect_output=b"Utf-8")
         output = directory / "export.txt"
         session.send(b"\x1b[4~\r", "Select Utf-8 and publish the export", commit_path=output)
@@ -10840,7 +10839,7 @@ def malformed_text_block_export(binary: Path, directory: Path) -> None:
             session.send(F4 + F1, "Open the marked file in Text")
             if profile == "utf8":
                 session.send(F8 + b"\x1b[4~\r", "Select Utf-8 with raw byte fallback")
-            session.send(F1 + b"/block.export\r", "Open Write block from Text", expect_output=b"BlkLen:")
+            session.send(catalog_command_keys("block.export"), "Open Write block from Text", expect_output=b"BlkLen:")
             output = directory / f"{profile}.raw"
             session.send(output.name.encode() + b"\r\r", "Choose the raw export destination",
                          expect_output=b"As Is")
