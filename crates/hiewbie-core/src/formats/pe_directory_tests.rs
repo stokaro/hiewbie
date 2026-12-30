@@ -809,6 +809,117 @@ fn pe_relocation_lookup_excludes_headers_padding_and_unbacked_writes() {
 }
 
 #[test]
+fn pe_late_highadj_keeps_the_pair_and_rejects_a_truncated_suffix() {
+    let (mut bytes, code, at) = fixture::many_base_relocations(0x14c);
+    fixture::word(&mut bytes, at, 0x40a1);
+    fixture::word(&mut bytes, at + 2, 0x30a8);
+    let image = parse(bytes.clone());
+    assert!(image.base_relocations_available());
+    let instruction = range(code as u64, 16);
+    let mut hits = image.relocation_writes_overlapping(instruction);
+    let (index, kind, row) = hits.next().unwrap();
+    assert_eq!(hits.next(), None);
+    assert_eq!(kind, "HIGHADJ");
+    assert_eq!(index + 1, image.structure_count());
+    assert_eq!(row.record, range(at as u64, 4));
+    assert_eq!(row.target, Some(range(code as u64 + 1, 2)));
+    assert!(row.detail.contains("low adjustment 0x30A8"));
+    let block = image.structure_record(index - 1).unwrap();
+    assert_eq!(block.name, "PE.RelocationBlock[9]");
+    assert_eq!(block.target, Some(row.record));
+    assert!(image.structure_record(index + 1).is_none());
+    assert!(image.structure_ref(index + 1).is_none());
+
+    fixture::word(&mut bytes, at, 0x30a1);
+    fixture::word(&mut bytes, at + 2, 0x40a8);
+    let damaged = parse(bytes);
+    assert!(!damaged.base_relocations_available());
+    assert!(damaged.pointer_relocations.is_empty());
+    assert!(
+        record(&damaged, "PE.Directory[5]")
+            .detail
+            .contains("HIGHADJ")
+    );
+    let mut prefix = damaged.relocation_writes_overlapping(instruction);
+    let (_, kind, row) = prefix.next().unwrap();
+    assert_eq!(kind, "HIGHLOW");
+    assert_eq!(row.record, range(at as u64, 2));
+    assert_eq!(prefix.next(), None);
+}
+
+#[test]
+fn pe_large_relocation_block_uses_chunked_reads_and_the_shared_byte_budget() {
+    for len in [crate::MAX_READ_BYTES + 12, MAX_FORMAT_READ_BYTES] {
+        let (mut bytes, code, _) = fixture::many_base_relocations(0x14c);
+        let dirs = 0x98 + 96;
+        let section = dirs + 17 * 8;
+        let start = 0xa200;
+        let end = start + len;
+        bytes.resize(end.next_multiple_of(512), 0);
+        bytes[start..].fill(0);
+        let raw_len = (bytes.len() - 0x200) as u32;
+        fixture::dword(
+            &mut bytes,
+            0x98 + 56,
+            (raw_len + 4096).next_multiple_of(4096),
+        );
+        fixture::dword(&mut bytes, section + 8, raw_len);
+        fixture::dword(&mut bytes, section + 16, raw_len);
+        fixture::dword(&mut bytes, dirs + 5 * 8 + 4, len as u32);
+        fixture::dword(&mut bytes, start, 0xa000);
+        fixture::dword(&mut bytes, start + 4, len as u32);
+        fixture::word(&mut bytes, end - 2, 0x30a1);
+        let image = parse(bytes);
+        let mut hits = image.relocation_writes_overlapping(range(code as u64, 5));
+        if len == MAX_FORMAT_READ_BYTES {
+            assert!(!image.base_relocations_available());
+            assert!(
+                record(&image, "PE.Directory[5]")
+                    .detail
+                    .contains("read bytes")
+            );
+            assert!(hits.next().is_none());
+            continue;
+        }
+        assert!(image.base_relocations_available());
+        assert_eq!(hits.next().unwrap().2.record, range((end - 2) as u64, 2));
+        assert!(hits.next().is_none());
+    }
+}
+
+#[test]
+fn pe_base_relocations_stay_available_after_the_exception_list_fills_up() {
+    let (mut bytes, code, at) = fixture::many_base_relocations(0x8664);
+    // Each function has an exception row and a reference to missing unwind data.
+    let directory = 0x98 + 112 + 3 * 8;
+    fixture::dword(&mut bytes, directory, 0x1000);
+    fixture::dword(&mut bytes, directory + 4, 2048 * 12);
+    for i in 0..2048 {
+        let start = 0x8000 + i as u32 * 2;
+        fixture::dword(&mut bytes, 0x200 + i * 12, start);
+        fixture::dword(&mut bytes, 0x204 + i * 12, start + 2);
+        fixture::dword(&mut bytes, 0x208 + i * 12, 0xffff_fffc);
+    }
+    let image = parse(bytes);
+    assert_eq!(image.records.len(), MAX_FORMAT_RECORDS);
+    assert!(
+        image
+            .records
+            .iter()
+            .all(|row| row.kind != StructureKind::Relocation)
+    );
+    assert!(image.base_relocations_available());
+    let (index, kind, row) = image
+        .relocation_writes_overlapping(range(code as u64 + 9, 1))
+        .next()
+        .unwrap();
+    assert!(index > MAX_FORMAT_RECORDS);
+    assert_eq!(kind, "DIR64");
+    assert_eq!(row.record, range(at as u64, 2));
+    assert_eq!(row.target, Some(range(code as u64 + 2, 8)));
+}
+
+#[test]
 fn pe_directory_damage_preserves_raw_records_and_other_directories() {
     for (at, value, text) in [
         (0x314, 0x8000_0000, "cycle"),

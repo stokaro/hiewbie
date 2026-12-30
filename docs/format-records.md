@@ -359,6 +359,13 @@ omitted suffix, with a followable source row when one record slot is available.
 | 15 | Reserved | Raw descriptor and checked payload bytes when present |
 | 16 onward | Additional declared indices | Raw descriptors and checked bytes within the record budget. An omitted suffix retains its exact file range |
 
+Base relocation records remain navigable when exception records or earlier
+relocation blocks fill the first 4,096 rows. The reader indexes the checked
+file bytes of each write and formats later rows on demand in table order.
+`HIGHADJ` consumes two words in one row. An invalid suffix leaves checked
+entries available in [Instruction relocations](commands.md#instruction-relocations)
+with a warning. A partial table cannot establish a relocated pointer.
+
 The separate COFF symbol table is available in T and N. It exposes the checked
 pointer/count descriptor and bounded symbol and string table ranges. Symbols
 shows checked section-relative definitions and individual auxiliary records
@@ -1482,7 +1489,8 @@ The common format request enforces these independent limits:
 | Resource | Limit |
 | --- | ---: |
 | Cumulative bytes requested, including repeated reads | 1 MiB |
-| Table entries per applicable bounded traversal | 4,096 by default, up to 65,535 DOS MZ relocations |
+| Table entries per applicable bounded traversal | 4,096 by default, up to 65,535 DOS MZ relocations. PE base relocations share the byte and mapping budgets |
+| PE base relocation mapping work | 16,777,216 write and region pairs |
 | Retained load regions across the image | 4,096 |
 | Retained numeric header fields | 32,768 by default, 41,014 for PE, up to 73,751 for ELF, up to 82,450 per thin Mach-O including up to 32,768 inline preview fields, plus up to 386 universal directory fields |
 | Retained Mach-O name and owner fields | 12,288. At most one per command and two per section |

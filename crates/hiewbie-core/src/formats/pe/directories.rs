@@ -8,12 +8,12 @@ mod arm64_exception;
 mod codeview;
 mod exception;
 mod load_config;
+pub(super) mod relocations;
 mod resources;
 mod symbol_rows;
 mod tls;
 
 use crate::ByteSource;
-use crate::formats::base_relocation::{pointer_relocation, relocation_type};
 use crate::formats::{
     DebugEntry, Endian, Executable, FileRange, FormatError, MAX_FORMAT_READ_BYTES,
     MAX_FORMAT_RECORDS, Machine, Reader, Rva, StructureKind, StructureRecord, StructureStatus,
@@ -125,7 +125,7 @@ pub(super) fn inspect<S: ByteSource>(
             3 if amd64 => exception::inspect(reader, image, span),
             3 => arm64_exception::inspect(reader, image, span, exception_rva),
             4 => certificates(reader, image, span),
-            5 => relocations(reader, image, span, relocation_rva, machine),
+            5 => relocations::inspect(reader, image, span, relocation_rva, machine),
             6 => debug_entries(reader, image, span),
             9 => tls::inspect(reader, image, span),
             10 => load_config::inspect(reader, image, span),
@@ -377,92 +377,6 @@ fn describe_target(
             (StructureStatus::Unsupported, None)
         }
     }
-}
-
-fn relocations<S: ByteSource>(
-    reader: &mut Reader<'_, S>,
-    image: &mut Executable,
-    span: FileRange,
-    directory_rva: u64,
-    machine: u16,
-) -> Result<(), FormatError> {
-    let start = relative(reader, span);
-    let mut position = 0;
-    let mut block = 0;
-    while position < span.len {
-        let at = start + position;
-        if span.len - position < 8 || !(directory_rva + position).is_multiple_of(4) {
-            return Err(reader.invalid("PE relocation block is truncated or unaligned", at));
-        }
-        let fields = reader.read::<8>(at)?;
-        let page = le32(&fields, 0);
-        let size = le32(&fields, 4);
-        if size < 8 || !size.is_multiple_of(2) || size > span.len - position {
-            return Err(reader.invalid("invalid PE relocation block size", at + 4));
-        }
-        if !page.is_multiple_of(0x1000) {
-            return Err(reader.invalid("PE relocation page RVA is not page aligned", at));
-        }
-        let slots = (size - 8) / 2;
-        reader.table(at + 8, slots as usize, 2)?;
-        reader.record(
-            image,
-            StructureRecord {
-                name: format!("PE.RelocationBlock[{block}]"),
-                kind: StructureKind::Relocation,
-                record: reader.range(at, 8)?,
-                target: (slots != 0).then_some(reader.range(at + 8, size - 8)?),
-                status: StructureStatus::Interpreted,
-                detail: format!("page RVA 0x{page:X}; block size 0x{size:X}"),
-            },
-        )?;
-        let mut slot = 0;
-        while slot < slots {
-            let entry = at + 8 + slot * 2;
-            let word = u16_at(&reader.read::<2>(entry)?, 0, Endian::Little);
-            let kind = word >> 12;
-            let rva = page + u64::from(word & 0xFFF);
-            let (label, width) = relocation_type(machine, kind);
-            let mut detail = format!("type {kind}; {label}; RVA 0x{rva:X}");
-            let slots_used = if kind == 4 {
-                if slots - slot < 2 {
-                    return Err(reader.invalid("PE HIGHADJ is missing its adjustment word", entry));
-                }
-                let adjustment = u16_at(&reader.read::<2>(entry + 2)?, 0, Endian::Little);
-                detail.push_str(&format!("; low adjustment 0x{adjustment:04X}"));
-                2
-            } else {
-                1
-            };
-            let mapped = match width {
-                Some(0) => Ok(None),
-                Some(len) => rva_span(reader, image, rva, len).map(Some),
-                None => Err("patch width is unknown"),
-            };
-            let (status, target) = describe_target(&mut detail, mapped);
-            let record = reader.range(entry, slots_used * 2)?;
-            let record_index = image.records.len();
-            reader.record(
-                image,
-                StructureRecord {
-                    name: format!("PE.Relocation[{block}:{slot}] {label}"),
-                    kind: StructureKind::Relocation,
-                    record,
-                    target,
-                    status,
-                    detail,
-                },
-            )?;
-            if target.is_some() {
-                image.relocation_write_records.push((record_index, label));
-            }
-            pointer_relocation(image, kind, rva, width, record, target);
-            slot += slots_used;
-        }
-        position += size;
-        block += 1;
-    }
-    Ok(())
 }
 
 fn certificates<S: ByteSource>(

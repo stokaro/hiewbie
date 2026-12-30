@@ -48,7 +48,7 @@ impl Panel {
             frame,
             area,
             70,
-            (lines as u16).saturating_add(4),
+            u16::try_from(lines).unwrap_or(u16::MAX).saturating_add(4),
             title,
             HEADER,
         );

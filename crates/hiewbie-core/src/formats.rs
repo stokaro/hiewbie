@@ -555,7 +555,7 @@ pub struct Executable {
     raw_header_fields: Vec<RawHeaderField>,
     /// Eager rows. Use [`Self::structure_record`] to include paged records.
     pub records: Vec<StructureRecord>,
-    relocation_write_records: Vec<(usize, &'static str)>,
+    pe_relocations: pe::Relocations,
     pub(crate) pointer_relocations: Vec<PointerRelocation>,
     pub(crate) pointer_relocations_incomplete: bool,
     base_relocations: base_relocation::BaseRelocations,
@@ -845,7 +845,7 @@ impl Executable {
             fields: Vec::new(),
             raw_header_fields: Vec::new(),
             records: Vec::new(),
-            relocation_write_records: Vec::new(),
+            pe_relocations: pe::Relocations::default(),
             pointer_relocations: Vec::new(),
             pointer_relocations_incomplete: false,
             base_relocations: base_relocation::BaseRelocations::default(),
@@ -1000,7 +1000,7 @@ impl Executable {
     /// Number of navigable rows, including records formatted only on demand.
     #[must_use]
     pub fn structure_count(&self) -> usize {
-        self.records.len() + self.dos_relocations.extra_len()
+        self.records.len() + self.dos_relocations.extra_len() + self.pe_relocations.extra_len()
     }
 
     /// Resolve a row by its stable list index without formatting earlier pages.
@@ -1009,9 +1009,12 @@ impl Executable {
         if let Some(record) = self.records.get(index) {
             return Some(Cow::Borrowed(record));
         }
-        self.dos_relocations
-            .extra_record(index, self.dos?.load)
-            .map(Cow::Owned)
+        if let Some(dos) = self.dos {
+            self.dos_relocations.extra_record(index, dos.load)
+        } else {
+            self.pe_relocations.extra_record(index)
+        }
+        .map(Cow::Owned)
     }
 
     /// Begin a structure page without visiting or allocating earlier rows.
@@ -1042,25 +1045,19 @@ impl Executable {
         span: FileRange,
     ) -> impl Iterator<Item = (usize, &'static str, Cow<'_, StructureRecord>)> {
         // Present matches in table order even if the loader writes earlier bytes last.
-        let mut indices: Vec<_> = self
+        let dos = self
             .dos_relocations
             .writes(span)
-            .map(|(_, index)| index)
-            .collect();
-        indices.sort_unstable();
-        let dos = indices
-            .into_iter()
-            .filter_map(|index| Some((index, "DOS segment", self.structure_record(index)?)));
+            .map(|(_, index)| (index, "DOS segment"));
         let pe = self
-            .relocation_write_records
-            .iter()
-            .filter_map(move |&(index, kind)| {
-                let record = self.records.get(index)?;
-                let write = record.target?;
-                (span.len != 0 && (span.contains(write.offset) || write.contains(span.offset)))
-                    .then_some((index, kind, Cow::Borrowed(record)))
-            });
-        dos.chain(pe)
+            .pe_relocations
+            .writes(span)
+            .map(|(_, index, kind)| (index, kind));
+        let mut matches: Vec<_> = dos.chain(pe).collect();
+        matches.sort_unstable_by_key(|&(index, _)| index);
+        matches
+            .into_iter()
+            .filter_map(|(index, kind)| Some((index, kind, self.structure_record(index)?)))
     }
 
     /// Resolve an explicitly requested PE section-relative offset.

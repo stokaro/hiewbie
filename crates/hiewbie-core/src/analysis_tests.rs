@@ -3046,6 +3046,49 @@ fn a_ready_relocation_reference_cannot_publish_after_its_slot_is_edited() {
 }
 
 #[test]
+fn pe_instruction_relocations_survive_a_full_structure_list() {
+    for (machine, kind, prefix, width) in [(0x14c, "HIGHLOW", 1, 4), (0x8664, "DIR64", 2, 8)] {
+        let (bytes, entry, record) = crate::pe_directory_fixture::many_base_relocations(machine);
+        let mut editor = editor(bytes);
+        editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+        let at = FileOffset::new(entry as u64);
+        let cursor = FileOffset::new(at.get() + prefix + width - 1);
+        editor.dispatch(Command::Goto(cursor)).unwrap();
+        editor.code_viewport(at, 2).unwrap();
+        let query = editor.instruction_relocations().unwrap();
+        assert!(!query.incomplete, "{kind}");
+        let hits = editor
+            .instruction_relocation_rows(query)
+            .collect::<Vec<_>>();
+        assert_eq!(hits.len(), 1);
+        let hit = hits[0];
+        assert_eq!(hit.kind, kind);
+        assert_eq!(hit.record.offset.get(), record as u64);
+        assert_eq!(hit.write.offset.get(), entry as u64 + prefix);
+        assert_eq!(hit.write.len, width);
+        let image = editor.executable().unwrap();
+        assert!(hit.selection.index >= crate::formats::MAX_FORMAT_RECORDS);
+        let row = image.structure_record(hit.selection.index).unwrap();
+        assert_eq!(row.target, Some(hit.write));
+        assert_eq!(row.record, hit.record);
+        assert!(row.name.ends_with(kind));
+        editor.goto_instruction_relocation(hit.selection).unwrap();
+        assert_eq!(
+            (editor.mode(), editor.cursor()),
+            (ViewMode::Hex, hit.record.offset)
+        );
+        editor.dispatch(Command::ReturnNavigation).unwrap();
+        assert_eq!((editor.mode(), editor.cursor()), (ViewMode::Code, cursor));
+        editor
+            .document_mut()
+            .overwrite(hit.record.offset, &[0, 0])
+            .unwrap();
+        assert_eq!(editor.instruction_relocation_rows(query).count(), 0);
+        assert!(editor.goto_instruction_relocation(hit.selection).is_err());
+    }
+}
+
+#[test]
 fn pe_instruction_relocations_find_highlow_and_dir64_operand_writes() {
     use crate::pe_directory_fixture::{dword, sample, word};
 
