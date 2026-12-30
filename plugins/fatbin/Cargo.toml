@@ -11,7 +11,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 hiewbie-document-view = { path = "../document-view", features = ["actions", "abi2"] }
-lz4_flex = { version = "=0.14.2", default-features = false, features = ["std", "safe-decode", "checked-decode"] }
+lz4_flex = { version = "=1.0.1", default-features = false, features = ["std", "safe-decode", "checked-decode"] }
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std", "hash"] }
 
 [profile.release]
