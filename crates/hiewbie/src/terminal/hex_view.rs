@@ -780,9 +780,12 @@ impl<S: ByteSource> Ui<S> {
             } else {
                 format!(" {address} {scope}{access} {state} {context}")
             };
-            let title = match self.source_label {
-                Some(source) => format!(" {source}{title}"),
-                None => title,
+            let title = match (self.source_label, self.editor.member_origin()) {
+                (Some(source), Some(origin)) => {
+                    format!(" {source} {}{title}", origin.label())
+                }
+                (Some(source), None) => format!(" {source}{title}"),
+                (None, _) => title,
             };
             let line = position_title(&title, address, highlight);
             frame.render_widget(Paragraph::new(line).style(render::PANEL), area);

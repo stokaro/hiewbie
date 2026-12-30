@@ -1088,7 +1088,8 @@ function renderPosition() {
 function renderFrame(next, name, id, requestId) {
     contextMenu?.close();
     menuBar?.close();
-    if (["copy", "portable-patch", "raw-block"].includes(downloadKind) && frame && next.generation !== frame.generation) {
+    if (["copy", "portable-patch", "raw-block"].includes(downloadKind) && frame
+        && (next.generation !== frame.generation || next.member !== frame.member)) {
         invalidateDownload();
     }
     const press = pointerPress;
@@ -1109,7 +1110,7 @@ function renderFrame(next, name, id, requestId) {
         pointerCommit = undefined;
         paintPointerPreview();
     }
-    filename.textContent = name;
+    filename.textContent = frame.member ?? name;
     renderPosition();
     // An accepted extension row can open the reference list in this frame, so
     // close the extension panel before the list opens.
@@ -5508,7 +5509,10 @@ function renderExtensionResults(data) {
                 list.append(entry);
             } else if (row.offset || row.command) {
                 const entry = fill(button("", () => openViewRow(index)), row);
-                if (row.command) {
+                if (row.command && data.directory) {
+                    entry.title = row.command;
+                    entry.setAttribute("aria-label", `${entry.textContent} · ${row.command}`);
+                } else if (row.command) {
                     const command = document.createElement("small");
                     command.textContent = ` · ${row.command}`;
                     entry.append(command);
@@ -5619,6 +5623,8 @@ function renderExtensionResults(data) {
                 .focus?.({ preventScroll: true });
         }
         list.scrollTo(position.scrollLeft, position.scrollTop);
+    } else if (opened && view.length && data.selected != null) {
+        view[0].children[data.selected]?.focus();
     }
     // A redrawn view already has the size that was sent for it.
     if (opened) sendExtensionViewSize();
@@ -6117,7 +6123,8 @@ function getBrowserActions() {
             liveSession && !exporting && !frame?.replaying, !liveSession ? waiting : "Finish or cancel the current operation first.",
             "Choose one or more files on this device.", "⌘O / Ctrl+O", ["open", "binary"]),
         action("file.save-copy", "Save a modified copy", "File", startExport,
-            available && hasSessionChanges(frame), !available ? waiting : "Stage or save a change first.",
+            available && !frame.member && hasSessionChanges(frame),
+            frame?.member ? "Return to the parent file first." : !available ? waiting : "Stage or save a change first.",
             "Prepare a separate download with the current browser-session bytes.", "⌘S / Ctrl+S", ["download", "export"]),
         action("file.history", "Switch file", "File", showFileSessions,
             liveSession && !busy, waiting, "Browse the files open in this session."),
@@ -6131,8 +6138,8 @@ function getBrowserActions() {
             available, waiting, "Prepare a text copy of the visible bytes or instructions.", "", ["screen", "text", "save"]),
 
         action("edit.begin", "Begin editing", "Edit", () => { send("begin"); focusEditor(); },
-            viewing && (binary || frame.text.can_edit),
-            viewing ? "Choose an editable Text encoding or switch to Hex." : viewReason,
+            viewing && !frame.member && (binary || frame.text.can_edit),
+            frame?.member ? "Embedded images are read-only." : viewing ? "Choose an editable Text encoding or switch to Hex." : viewReason,
             "Stage changes in an undoable transaction.", frame?.mode === "Text" ? "Ctrl+E" : "F3"),
         action("edit.text-patch", "Edit ISO-2022-JP text", "Edit", showTextPatch,
             available && !binary && frame.text.can_patch, !available ? waiting : "Select ISO-2022-JP in Text first.",
@@ -6841,7 +6848,7 @@ function showHelp() {
 }
 
 function startExport() {
-    if (!activeSession?.ready || activeSession.error || !frame || !hasSessionChanges(frame)
+    if (!activeSession?.ready || activeSession.error || !frame || frame.member || !hasSessionChanges(frame)
         || frame.replaying || exporting) return;
     pendingEditExit = null;
     invalidateDownload(false);

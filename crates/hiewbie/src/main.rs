@@ -94,6 +94,7 @@ Options:
       --extension-append OUTPUT  Add it to the end of the file, or create the file
       --extension-argument ID=VALUE  Set a value the extension asks for (repeatable)
       --extension-service FILE.hxe   Load a service the extension uses (repeatable)
+      --extension-child FILE.hxe     Inspect one selected image with a read-only document plugin
       --extension-allow NAME         Let it use a server or a program of its manifest (repeatable)
       --contribution POINT[:ID]  Run one contribution point of the extension instead:
                       decoder[:ID], address-map[:ID], format-view, pixels[:VIEW], or
@@ -441,6 +442,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     let mut extension_derived = None;
     let mut extension_arguments = Vec::<(String, String)>::new();
     let mut extension_services = Vec::new();
+    let mut extension_child = None;
     let mut extension_allowed = Vec::new();
     let mut contribution = None;
     let mut assemble = None;
@@ -568,16 +570,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         .ok_or("--run-extension requires a .hxe extension path")?;
                     let request = Box::new(extension_output::Request {
                         manifest: manifest.into(),
-                        block: None,
-                        copy: None,
-                        output: None,
-                        append: false,
-                        arguments: Vec::new(),
-                        services: Vec::new(),
-                        allowed: Vec::new(),
-                        json: false,
-                        banks: Vec::new(),
-                        contribution: None,
+                        ..Default::default()
                     });
                     if output.replace(OutputMode::Extension(request)).is_some() {
                         return Err("noninteractive output modes are mutually exclusive".into());
@@ -676,6 +669,18 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                         ));
                     }
                     extension_arguments.push((id.to_owned(), value.to_owned()));
+                    continue;
+                }
+                Some("--extension-child") => {
+                    let path = args
+                        .next()
+                        .filter(|path| !path.is_empty())
+                        .ok_or("--extension-child requires a .hxe extension path")?;
+                    set_once(
+                        &mut extension_child,
+                        PathBuf::from(path),
+                        "--extension-child",
+                    )?;
                     continue;
                 }
                 Some("--extension-service") => {
@@ -1149,6 +1154,21 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if contribution.is_some() && !matches!(output, Some(OutputMode::Extension(_))) {
         return Err("--contribution requires --run-extension".into());
     }
+    if extension_child.is_some() {
+        if !matches!(output, Some(OutputMode::Extension(_))) {
+            return Err("--extension-child requires --run-extension".into());
+        }
+        if contribution.is_some()
+            || !contribution_banks.is_empty()
+            || extension_block.is_some()
+            || extension_copy.is_some()
+            || extension_derived.is_some()
+            || !extension_services.is_empty()
+            || !extension_allowed.is_empty()
+        {
+            return Err("--extension-child accepts only a read-only document analysis".into());
+        }
+    }
     if let Some(OutputMode::SearchInstructions(query)) = &mut output {
         query.options = search;
     } else if search != search_output::Options::default() {
@@ -1351,6 +1371,7 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             request.append = append;
         }
         request.arguments = extension_arguments;
+        request.child = extension_child;
         request.services = extension_services;
         request.allowed = extension_allowed;
         request.banks = contribution_banks;

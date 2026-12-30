@@ -70,6 +70,9 @@ pub struct Index {
     pub text: bool,
     #[cfg(feature = "actions")]
     pub message: String,
+    /// A single prepared member. All other rows still open the stored bytes.
+    #[cfg(feature = "actions")]
+    pub member: Option<(Span, &'static str, u64)>,
     #[cfg(all(feature = "actions", target_arch = "wasm32"))]
     pub action: Option<fn(&Document, &mut Index, usize, i32)>,
     page: usize,
@@ -97,13 +100,17 @@ impl Index {
             _ => {}
         }
         let mode = if self.text { "text" } else { "hex" };
-        let mut report = format!("M Page {}/{}  Enter opens in {mode}", self.page + 1, pages);
+        let mut report = String::from(if self.text {
+            "M Enter Text"
+        } else {
+            "M Enter Hex"
+        });
         #[cfg(feature = "actions")]
         if !self.message.is_empty() {
-            report = format!("M {}/{}  {}", self.page + 1, pages, self.message);
+            report = format!("M {}", self.message);
         }
         if pages > 1 {
-            report.push_str("  n/p change page");
+            let _ = write!(report, "   n/p Page {}/{}", self.page + 1, pages);
         }
         if self.full {
             report.push_str("  Index limited to 8192 rows");
@@ -112,6 +119,13 @@ impl Index {
         for (span, name) in self.rows.iter().skip(self.page * PAGE).take(PAGE) {
             match span {
                 Some(Span { offset, len }) => {
+                    #[cfg(feature = "actions")]
+                    if let Some((prepared, command, size)) = self.member
+                        && *span == Some(prepared)
+                    {
+                        let _ = writeln!(report, "C {offset} {size} {command} {name}");
+                        continue;
+                    }
                     let _ = writeln!(report, "C {offset} {len} view.set-mode={mode} {name}");
                 }
                 None => {

@@ -2,7 +2,7 @@ hiewbie-extension 4
 kind=plugin
 id=fatbin
 name=CUDA fatbin
-version=1.0.0
+version=1.1.0
 input=document
 reads=image
 output=bytes
@@ -17,5 +17,7 @@ applies=extract:document,idle
 help=Leave the ID at 0 to list the images in this file.
 help=The left column gives the start of the stored bytes.
 help=Enter opens those bytes in Hex. Backspace returns.
+help=Press o and Enter for a read-only PTX or CUBIN image.
+help=Use F11 inside the image. Backspace returns to the list.
 help=Press x on a row to extract its image for a separate copy.
 help=Use n and p to change pages. Each ID is a record offset.

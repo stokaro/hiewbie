@@ -3316,6 +3316,22 @@ Without the plugin nothing changes.
 [`a_microcode_listing_leads_to_its_words`](../crates/hiewbie/src/terminal/extensions_tests.rs)
 checks it at 80×25.
 
+## EXT-04
+
+**Approved by the owner on 2026-12-30** for [#1650](https://github.com/stokaro/hiewbie/issues/1650).
+Open the [sample host ELF](../tests/fixtures/gpu/cuda-host.elf) in Hex at
+80×25. HIEW 8.63 shows host bytes and has no HXE image list. In hiewbie,
+select **CUDA fatbin** in F11. On row `CB0`, Enter shows the stored bytes
+at `CF0` in that file. Pressing `o` and then Enter opens an independent
+read-only document at offset zero. The title shows `CF0+45A` and
+`Logical RO` for the compressed image, or `Slice RO` for a direct slice.
+F8 now shows the child's ELF. Backspace retraces jumps in the image first,
+then restores the host and the selected row. The key `x` still extracts a
+separate copy. No global key changes. The
+[terminal](../crates/hiewbie/src/terminal/extensions_tests.rs)
+test `fatbin_member_returns_through_child_history_to_the_same_parent_row`
+and [Chromium replay](../scripts/web_smoke.mjs) follow the same kernel.
+
 ## MAP-01
 
 **Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=address-map@2`, such as

@@ -257,6 +257,17 @@ pub(super) struct LoadedPlugin {
     arguments: Option<Vec<String>>,
 }
 
+impl LoadedPlugin {
+    /// An argument can name a host file or a selection in the parent.
+    pub(super) fn for_member(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            plugin: Arc::clone(&self.plugin),
+            arguments: None,
+        }
+    }
+}
+
 /// A stateful nonmodal view. Its guest is kept between context updates while
 /// the ordinary editor remains available beside it.
 pub(super) struct ResidentExtension {
@@ -451,7 +462,7 @@ struct Results {
     view: Vec<ViewRow>,
     viewing: bool,
     view_selected: usize,
-    /// Static format navigation lists share the native directory presentation.
+    /// File navigation lists share the native directory presentation.
     image_index: bool,
     /// Characters of every view row scrolled off to the left.
     column: usize,
@@ -483,6 +494,15 @@ struct Results {
 /// Its `capability=edit` is about the screens of F8 then.
 fn first_index_link(manifest: &AnalysisManifest, report: &Report) -> Option<usize> {
     let screens = manifest.format_view().is_some();
+    // A paged document directory need not claim the format on F8. Its
+    // message describes the keys or the selected entry in the lower frame.
+    if report.interactive
+        && report.findings.is_empty()
+        && report.edited.is_none()
+        && hiewbie_plugin::document_directory(manifest, &report.view)
+    {
+        return report.view.iter().position(|row| row.link.is_some());
+    }
     if !(screens || manifest.image && manifest.edits.is_none())
         || manifest.formats.is_empty()
         || manifest.view
@@ -633,6 +653,7 @@ impl Results {
 
     /// Show the report of a view event and keep the guest for the next one.
     fn redraw(&mut self, report: Report, guest: Box<Analysis>) {
+        self.image_index = first_index_link(&self.manifest, &report).is_some();
         self.finding_actions = self
             .finding_actions
             .with_findings(!report.findings.is_empty());
@@ -1070,10 +1091,16 @@ impl ExtensionPicker {
             ),
             None => (66, 17),
         };
-        let index = self.results.as_ref().filter(|r| r.image_index && r.viewing);
+        let index = self
+            .results
+            .as_ref()
+            .filter(|r| r.image_index && r.viewing && self.path.is_none() && self.form.is_none());
         let surface = if let Some(results) = index {
+            let document = results.manifest.formats.is_empty();
             let footer = if let Some(error) = &self.error {
                 format!(" {} ", escaped_text(error))
+            } else if document && let Some(message) = &results.message {
+                format!(" {} ", escaped_text(message))
             } else {
                 let position = format!("{}/{}", results.view_selected + 1, results.view.len());
                 match results.row_action() {
@@ -1081,13 +1108,33 @@ impl ExtensionPicker {
                     None => format!(" {position} "),
                 }
             };
-            let name = results.message.as_deref().unwrap_or(&results.manifest.name);
+            let title = if document {
+                format!(
+                    " {}  {}/{} ",
+                    escaped_text(&results.manifest.name),
+                    results.view_selected + 1,
+                    results.view.len()
+                )
+            } else {
+                let name = results.message.as_deref().unwrap_or(&results.manifest.name);
+                format!(" {} ", escaped_text(name))
+            };
+            let height = area.height.saturating_sub(4);
+            let height = if document {
+                height.min((results.view.len() as u16).saturating_add(4))
+            } else {
+                height
+            };
             render::centered_table(
                 frame,
                 area,
-                76,
-                area.height.saturating_sub(4),
-                format!(" {} ", escaped_text(name)).into(),
+                if document {
+                    view_dialog_width(area).max(76)
+                } else {
+                    76
+                },
+                height,
+                title.into(),
                 footer.into(),
             )
         } else {
@@ -1905,6 +1952,23 @@ impl<S: ByteSource> Ui<S> {
                             return UiAction::Continue;
                         }
                         match (range, row.command) {
+                            (Some(source), Some(RowCommand::Member(view))) => {
+                                match self.editor.open_extension_member(
+                                    &results.revision,
+                                    source,
+                                    view,
+                                    results.derived.as_deref(),
+                                    || false,
+                                ) {
+                                    Ok(child) => {
+                                        picker.error = None;
+                                        self.dialog = Some(Dialog::Extensions(picker));
+                                        self.enter_member(child);
+                                        return UiAction::Continue;
+                                    }
+                                    Err(error) => picker.error = Some(error.to_string()),
+                                }
+                            }
                             (_, Some(command)) => {
                                 match self.editor.prepare_extension_command(
                                     &results.revision,

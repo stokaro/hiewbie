@@ -81,24 +81,28 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
         demo.write("host.elf", (ROOT / "tests/fixtures/gpu/cuda-host.elf").read_bytes())
         demo.open("host.elf", editor_options=options)
         demo.session.wait_for_screen("00000150:", "Expected the last lines of the ELF Hex view")
-        demo.command("extension.fatbin.browse", caption, visible="x extract")
+        demo.command("extension.fatbin.browse", "List CUDA images", visible="x Extract")
         demo.session.wait_for_screen("ID CB0", "Expected the second sm_90 CUBIN")
+        demo.press(b"\x1b[B" * 5, caption, visible="CUDA fatbin  6/7")
         demo.finish(escapes=2)
         return caption
     if plugin == "cubin":
         caption = "The CUBIN index lists two kernels, a device helper and the records that describe them."
         demo.write("sample.cubin", (ROOT / "tests/fixtures/gpu/sample.cubin").read_bytes())
         demo.open("sample.cubin", editor_options=options)
-        demo.command("extension.cubin.browse", caption, visible="Enter opens in hex")
+        demo.command("extension.cubin.browse", "Inspect this CUDA object", visible="Enter Hex")
         demo.session.wait_for_screen("Kernel  fill", "Expected both kernels in the CUBIN view")
+        demo.press(b"\x1b[B" * 12, caption, visible="NVIDIA CUBIN  13/")
         demo.finish(escapes=2)
         return caption
     if plugin == "ptx":
-        caption = "The PTX index follows each branch to the label in its own function."
+        caption = "The branch in clear opens its own done label at 174h in Text."
         demo.write("source.ptx", (ROOT / "tests/fixtures/gpu/source.ptx").read_bytes())
         demo.open("source.ptx", editor_options=("--mode", "text", "--theme", "classic"))
-        demo.command("extension.ptx.browse", caption, visible="bra.uni -> done")
-        demo.finish(escapes=2)
+        demo.command("extension.ptx.browse", "Find local branches", visible="bra.uni -> done")
+        demo.press(b"\x1b[B" * 9, "Select the branch in clear", visible="NVIDIA PTX  11/12")
+        demo.press(b"\r", caption, visible="00000174")
+        demo.finish(escapes=1)
         return caption
     if plugin in {"gameboy", "gba", "nes-cartridge"}:
         image, suffix, name = {

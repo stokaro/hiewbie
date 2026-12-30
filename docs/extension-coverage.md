@@ -21,6 +21,7 @@ there, not that a particular module has a replacement.
 | Need | State | What there is, and what is not |
 | --- | --- | --- |
 | Read the open file | Works | A marked block, up to 64 KiB from the cursor, or any range of the whole file, with staged bytes, also above 4 GiB (`zip-entries`, `entropy-map`) |
+| Inspect an embedded file | Works | [CUDA fatbin](../plugins/fatbin/README.md) opens a checked slice or decoded image read-only. Backspace returns to the selected record after local jumps. |
 | Cursor and file length | Works | `same-bytes` works on the bytes at the cursor |
 | Section addresses, file name and current mode | Works | `section-entropy`. Mapped ranges translate between a file offset, an RVA and a VA |
 | Second file | Works | The user names a file of up to 64 MiB before the run, and the module reads its content (`pattern-list`, `file-diff`). A module cannot ask for a file during a run |

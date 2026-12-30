@@ -1478,6 +1478,8 @@ struct InstructionRelocationFrame {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Frame {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    member: Option<String>,
     inspector_enabled: bool,
     instruction_descriptions: bool,
     inspector: Option<hiewbie_core::Inspector>,
@@ -1623,6 +1625,7 @@ struct TextPlacement {
 }
 
 pub(crate) struct Session<S: ByteSource> {
+    member_parent: Option<Box<Self>>,
     inspector_enabled: bool,
     instruction_descriptions: bool,
     editor: Editor<S>,
@@ -1723,11 +1726,16 @@ pub(crate) struct Session<S: ByteSource> {
 
 impl<S: ByteSource> Session<S> {
     pub(crate) fn new(source: S) -> Self {
-        let mut editor = Editor::new(Document::new(source), false).with_hiew_x86_decode();
+        Self::with_editor(Editor::new(Document::new(source), false))
+    }
+
+    fn with_editor(editor: Editor<S>) -> Self {
+        let mut editor = editor.with_hiew_x86_decode();
         // Without the file start the default decoder stays. A later read of
         // the same bytes reports its error.
         let _ = editor.set_raw_detection(RawDetection::STANDARD);
         Self {
+            member_parent: None,
             editor,
             top: 0,
             columns: 80,
@@ -1821,7 +1829,11 @@ impl<S: ByteSource> Session<S> {
     }
 
     pub(crate) fn dirty(&self) -> bool {
-        self.editor.document().is_dirty()
+        self.editor.document().is_dirty() || self.member_parent.as_ref().is_some_and(|p| p.dirty())
+    }
+
+    pub(crate) fn in_member(&self) -> bool {
+        self.member_parent.is_some()
     }
 
     /// Finish the current edit transaction after the browser has materialized
@@ -5899,7 +5911,16 @@ impl<S: ByteSource> Session<S> {
             return Ok(());
         }
         let origin = (self.editor.cursor(), self.editor.mode());
-        match self.editor.dispatch(command)? {
+        let effect = if command == Command::ReturnNavigation && self.in_member() {
+            let Some(effect) = self.editor.return_navigation_after(0, 0)? else {
+                self.return_from_member();
+                return Ok(());
+            };
+            effect
+        } else {
+            self.editor.dispatch(command)?
+        };
+        match effect {
             Effect::ShowAddresses => {
                 let rows = self.editor.cursor_addresses();
                 let rows = rows.iter().map(|(name, text)| format!("{name}: {text}"));
@@ -6098,6 +6119,10 @@ impl<S: ByteSource> Session<S> {
         });
         let extension_commands = self.extension_command_frames();
         let mut frame = Frame {
+            member: self
+                .editor
+                .member_origin()
+                .map(|origin| format!("{}  {}", origin.label(), origin.caption())),
             inspector_enabled: self.inspector_enabled,
             instruction_descriptions: self.instruction_descriptions,
             inspector,
@@ -12037,6 +12062,95 @@ mod tests {
             assert!(!frame.request_failed, "{}", frame.status);
             assert_eq!(session.editor.cursor().get(), 2);
             assert!(!session.dirty());
+        }
+    }
+
+    #[test]
+    fn browser_fatbin_member_keeps_offsets_local_and_returns_with_a_fresh_ticket() {
+        for (host, id, label, mode, plugin, command, at) in [
+            (
+                &include_bytes!("../../../tests/fixtures/gpu/cuda-host.elf")[..],
+                "ID CB0 ",
+                "CF0+45A  Logical RO",
+                ViewMode::Hex,
+                &include_bytes!("../../../plugins/cubin/cubin.hxe")[..],
+                "extension.cubin.browse",
+                0x980,
+            ),
+            (
+                &include_bytes!("../../../tests/fixtures/gpu/nv-none.fatbin")[..],
+                "ID 10 ",
+                "60+2B6  Slice RO",
+                ViewMode::Text,
+                &include_bytes!("../../../plugins/ptx/ptx.hxe")[..],
+                "extension.ptx.browse",
+                216,
+            ),
+        ] {
+            let mut session = Session::new(MemorySource::new(host.to_vec()));
+            session.register_extension(include_bytes!("../../../plugins/fatbin/fatbin.hxe"));
+            session.register_extension(plugin);
+            session.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+            session
+                .dispatch(Command::GotoFileTarget(FileOffset::new(0x23)))
+                .unwrap();
+            session.request(Request::RunExtensionCommand {
+                id: "extension.fatbin.browse".into(),
+                arguments: vec![],
+            });
+            let ticket = finish_extension(&mut session);
+            let list = session.frame().extension_results.unwrap();
+            let index = list
+                .view
+                .iter()
+                .position(|row| row.text.starts_with(id))
+                .unwrap();
+            session.request(Request::ExtensionViewEvent {
+                ticket,
+                index,
+                column: 0,
+                key: "o".into(),
+            });
+            let previous = finish_extension(&mut session);
+            session.request(Request::ExtensionViewRow {
+                ticket: previous,
+                index,
+                column: 0,
+            });
+            assert_eq!(session.frame().member.as_deref(), Some(label));
+            assert_eq!(session.editor.mode(), mode);
+            assert!(session.dispatch(Command::BeginEdit).is_err());
+            assert!(session.editor.is_read_only());
+            session.request(Request::RunExtensionCommand {
+                id: command.into(),
+                arguments: vec![],
+            });
+            let ticket = finish_extension(&mut session);
+            let rows = session.frame().extension_results.unwrap().view;
+            let fill = rows
+                .iter()
+                .position(|row| row.text.contains("  fill"))
+                .unwrap();
+            session.request(Request::ExtensionViewRow {
+                ticket,
+                index: fill,
+                column: 0,
+            });
+            assert_eq!(session.editor.cursor().get(), at);
+            session.request(Request::PointerReturn);
+            assert!(session.in_member());
+            assert_eq!(session.editor.cursor().get(), 0);
+            session.request(Request::PointerReturn);
+            assert!(!session.in_member());
+            let returned = session.frame().extension_results.unwrap();
+            assert_eq!(returned.selected, Some(index));
+            assert_ne!(returned.ticket, previous);
+            assert!(session.open_extension_view_row(previous, index, 0).is_err());
+            assert_eq!(session.editor.cursor().get(), 0x23);
+            assert_eq!(session.editor.mode(), ViewMode::Hex);
+            session.request(Request::PointerReturn);
+            assert_eq!(session.editor.cursor().get(), 0);
+            assert_eq!(session.editor.document().source().as_slice(), host);
         }
     }
 

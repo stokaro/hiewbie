@@ -931,6 +931,33 @@ document: `<plugin>.<view> stopped for this document: <reason>`.
 so a module can list what it would draw as rows; `--contribution pixels`
 prints the grid itself ([Headless use](#headless-use)).
 
+### Embedded documents
+
+In the [CUDA host fixture](../../tests/fixtures/gpu/cuda-host.elf), following
+the range `CF0+45A` leaves F8 on the 6,384-byte host ELF. An address map can
+change the addresses shown for those bytes, but cannot supply the 5,392 bytes
+of the embedded ELF. Emitting them for export requires saving a copy and
+opening another file. None of these operations preserves a return to the
+selected image in the extension's list.
+
+Use the [member row commands](0008-wasm-plugin-runtime.md#row-commands)
+for that case. They add no Wasm imports. The user accepts a row with
+a checked range in the current revision. The host takes a detached snapshot
+of that range, including staged bytes, or copies the logical bytes emitted
+with that row. A plugin supplies no path, program or name of a second
+plugin. The caller chooses the viewer. F8 and the loaded HXE analyzers
+see a fresh document, with its own address map, names and decoder selection.
+
+Direct slices map byte `n` back to `source.offset + n` for `n < source.len`.
+For a decoded stream the source span is provenance only. Neither logical
+offsets nor device addresses imply positions in the host file. Each stored
+range and opened image is limited to 1 MiB. A chain retains at most 2 MiB
+of child bytes across at most three levels. A guest run can be canceled
+while preparing an image. Reject stale, empty or excessive requests before
+switching editors. Returning from the child restores the suspended editor
+and list after the child's own jump history is exhausted. No member has a
+write-through operation.
+
 ### Headless use
 
 `--run-extension` gains `--contribution POINT[:ID]`, which runs one point of

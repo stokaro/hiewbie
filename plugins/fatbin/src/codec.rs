@@ -6,7 +6,7 @@ use ruzstd::decoding::{BlockDecodingStrategy, FrameDecoder};
 use std::io::Read;
 
 const LIMIT: usize = 1024 * 1024;
-const TOO_LARGE: &str = "Image exceeds the 1 MiB extraction limit. Enter opens stored bytes.";
+const TOO_LARGE: &str = "Image exceeds the 1 MiB extraction limit";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Codec {
@@ -28,7 +28,7 @@ impl Codec {
     pub fn extract(doc: &impl Source, entry: Entry) -> Result<Vec<u8>, &'static str> {
         let codec = entry.codec?;
         if matches!(entry.kind, Kind::Other(_)) {
-            return Err("Unknown image kind. Enter opens stored bytes.");
+            return Err("Unknown image kind");
         }
         if entry.storage.len > LIMIT as u64 {
             return Err(TOO_LARGE);

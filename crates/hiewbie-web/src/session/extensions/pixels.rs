@@ -149,6 +149,7 @@ impl<S: ByteSource> Session<S> {
             }
             None => {
                 self.extension_results = Some(ExtensionResults {
+                    return_row: None,
                     ticket,
                     manifest,
                     message,

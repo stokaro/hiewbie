@@ -751,8 +751,17 @@ A command row names one of these commands:
 | Command | Effect on the row's range |
 | --- | --- |
 | `view.set-mode=hex`, `=text`, `=code` | Goes to its start in that view |
+| `member.slice=hex`, `=text` | Opens this exact range as a read-only document in Hex or Text |
+| `member.logical=hex`, `=text` | Opens bytes emitted in the same report. The range identifies the stored data in the parent |
 | `block.select-file-range` | Marks it as a block, in Hex and Code |
 | `analysis.reference-list` | Lists references to its start, in Hex and Code |
+
+Member rows require `input=document` with no edit capability. A logical row
+also requires `output=bytes` and a nonempty `hiewbie.emit` result. A report
+can have only one logical row. The host checks the range against the input,
+then checks the revision again when the user opens the row. The
+[member limits and return rules](0015-extension-contribution-points.md#embedded-documents)
+apply to both commands.
 
 Some commands do not need a range. A row without one has `-` in place of the
 offset and of the length, as in `C - - tools.calculator Calculator`. If the row

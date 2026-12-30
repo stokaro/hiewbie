@@ -80,11 +80,11 @@ impl Entry {
         };
         let storage = self.storage.len;
         let size = match self.codec {
-            Ok(Codec::Stored) => format!("plain  {storage} stored"),
-            Ok(Codec::Lz4(n)) => format!("LZ4   {storage} stored  {n} logical"),
-            Ok(Codec::Zstd(n)) => format!("Zstd  {storage} stored  {n} logical"),
+            Ok(Codec::Stored) => format!("plain {storage:>6} stored"),
+            Ok(Codec::Lz4(n)) => format!("LZ4   {storage:>6} stored  {n:>6} logical"),
+            Ok(Codec::Zstd(n)) => format!("Zstd  {storage:>6} stored  {n:>6} logical"),
             Err(reason) => format!("raw  {storage} stored  {reason}"),
         };
-        format!("ID {:X}  {name:<7} {sm:<6} {size}", self.id)
+        format!("ID {:<5X} {name:<7} {sm:<6} {size}", self.id)
     }
 }

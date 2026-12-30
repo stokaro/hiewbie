@@ -5695,14 +5695,34 @@ try {
     await waitPosition("0000000000000CF0");
     await key("Backspace");
     await waitPosition("0000000000000000");
+    await writeFile(join(pluginDirectory, "cubin.hxe"), await readFile(new URL("../plugins/cubin/cubin.hxe", import.meta.url)));
+    await loadPlugin("cubin.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("extension.fatbin.browse"), "completed");
+    const secondImage = '[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes("ID CB0 "))';
+    await poll("the second compressed member", () => evaluate(`Boolean(${secondImage})`));
+    await evaluate(`${secondImage}.focus()`);
+    await key("o");
+    await poll("prepared CUBIN", async () => (await text("#dialog-form")).includes("ID CB0  Enter opens CUBIN"));
+    await cdpKey("Enter", "Enter", 0, "\r");
+    await poll("read-only logical offsets", async () => (await text("#filename")).includes("CF0+45A  Logical RO"));
+    assert.equal(await runNamed("extension.cubin.browse"), "completed");
+    await poll("kernels inside the member", async () => (await text("#dialog-form")).includes("Kernel  fill"));
+    await evaluate('[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes("Kernel  fill")).click()');
+    await waitPosition("0000000000000980");
+    await key("Backspace");
+    await waitPosition("0000000000000000");
+    await key("Backspace");
+    await poll("restored member selection", () => evaluate(`Boolean(${secondImage}) && document.activeElement === ${secondImage}`));
+    assert((await text("#filename")).includes("cuda-host.elf"));
+    await runEntry("Esc");
     assert.deepEqual(await readFile(fatbinHost), fatbin);
-    console.log("PASS: Chromium followed the second compressed CUDA object in an ELF file and returned.");
+    console.log("PASS: Chromium inspected a kernel inside the second CUDA object and returned to the same row.");
 
     // Code, symbol and metadata destinations are separate in a CUDA object.
     const cubinFile = join(directory, "sample.cubin");
     const cubin = await readFile(new URL("../tests/fixtures/gpu/sample.cubin", import.meta.url));
     await writeFile(cubinFile, cubin);
-    await writeFile(join(pluginDirectory, "cubin.hxe"), await readFile(new URL("../plugins/cubin/cubin.hxe", import.meta.url)));
     await selectFile("#file", cubinFile);
     await mode("Hex");
     await loadPlugin("cubin.hxe");
@@ -5738,6 +5758,36 @@ try {
     await waitPosition("0000000000000000");
     assert.deepEqual(await readFile(ptxFile), ptx);
     console.log("PASS: Chromium followed a local PTX branch and returned to the original byte.");
+
+    const plainFatbin = join(directory, "plain.fatbin");
+    const plainBytes = await readFile(new URL("../tests/fixtures/gpu/nv-none.fatbin", import.meta.url));
+    await writeFile(plainFatbin, plainBytes);
+    await selectFile("#file", plainFatbin);
+    await mode("Hex");
+    await loadPlugin("fatbin.hxe");
+    await waitStatus("Extension registered");
+    await loadPlugin("ptx.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("extension.fatbin.browse"), "completed");
+    const sourceRow = '[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes("ID 10 "))';
+    await poll("uncompressed PTX", () => evaluate(`Boolean(${sourceRow})`));
+    await evaluate(`${sourceRow}.focus()`);
+    await key("o");
+    await poll("PTX slice prepared", async () => (await text("#dialog-form")).includes("Enter opens PTX"));
+    await cdpKey("Enter", "Enter", 0, "\r");
+    await poll("read-only PTX slice", async () => (await text("#filename")).includes("60+2B6  Slice RO"));
+    assert.equal(await runNamed("extension.ptx.browse"), "completed");
+    const sourceEntry = '[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes("  fill"))';
+    await poll("PTX entry inside a direct slice", () => evaluate(`Boolean(${sourceEntry})`));
+    await evaluate(`${sourceEntry}.click()`);
+    await waitPosition("00000000000000D8");
+    await key("Backspace");
+    await waitPosition("0000000000000000");
+    await key("Backspace");
+    await poll("original PTX entry", () => evaluate(`document.activeElement === ${sourceRow} && Boolean(${sourceRow})`));
+    await runEntry("Esc");
+    assert.deepEqual(await readFile(plainFatbin), plainBytes);
+    console.log("PASS: Chromium opened an uncompressed PTX slice in Text and returned to the same entry.");
 
     // A module with input=document reads the directory at the end of the File.
     // The bytes before it exceed the 64 KiB window of the other modules.
