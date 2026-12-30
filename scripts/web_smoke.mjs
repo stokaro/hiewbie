@@ -638,7 +638,7 @@ try {
             throw new Error(`${error.message}: ${JSON.stringify(await renderedViewport(frameName))}`);
         });
     };
-    const key = (key, ctrlKey = false, altKey = false, shiftKey = false) => evaluate(`(() => {
+    const keyEvents = (key, ctrlKey = false, altKey = false, shiftKey = false) => `(() => {
         const state = ${JSON.stringify({ ctrlKey, altKey, shiftKey, bubbles: true, cancelable: true })};
         const accepted = document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {
             ...state, key: ${JSON.stringify(key)},
@@ -650,7 +650,8 @@ try {
             document.activeElement.dispatchEvent(new KeyboardEvent("keyup", { ...state, key: name }));
         }
         return accepted;
-    })()`);
+    })()`;
+    const key = (...args) => evaluate(keyEvents(...args));
     // Keep the existing semantic scenarios intact; modifier regressions below
     // enter through Chromium's input pipeline and include keyup and real codes.
     // Explicit Option characters model the browser adapter's input, not a
@@ -4036,13 +4037,18 @@ try {
     await clickFormButton("Take back");
     await poll("one change less", async () => (await ranges()) === pendingRanges - 1);
     await clickFormButton("Close");
-    await key("z", true);
-    await key("s", true);
+    // One browser task guarantees that the Undo frame cannot arrive before Save.
+    const saveAfter = (shortcut) => evaluate(`[${keyEvents(shortcut, true)}, ${keyEvents("s", true)}]`);
+    await saveAfter("z");
     await waitStatus("Patched copy ready");
     await click("#download");
     assert.deepEqual(await downloadBytes("structural.bin.patched", structuralExpected.length),
         structuralExpected);
     assert.deepEqual(await readFile(structuralFixture), structuralInput);
+    // Redo takes the change back. Never offer the previous dirty copy.
+    await saveAfter("y");
+    await waitStatus("Stage or save a change before downloading a copy.");
+    assert(await evaluate('document.querySelector("#download").hidden'));
     await discardEdits();
     await poll("the structural edit was discarded", async () =>
         !(await text("#position")).includes("EDITMODE"));
