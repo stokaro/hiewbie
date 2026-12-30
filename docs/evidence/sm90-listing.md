@@ -1,9 +1,10 @@
 # Can a listing identify the bytes in an sm_90 kernel?
 
 **Decision for [#1660](https://github.com/stokaro/hiewbie/issues/1660).**
-Defer automatic SASS detection. A **decoder@2 HXE in the main Decode
-view** can present an explicitly matched `sm_90` listing. The
-[CUBIN plugin](../../plugins/cubin/README.md) already finds the right
+Keep SASS in a **decoder@2 HXE in the main Decode view**. Defer
+automatic detection and a general decoder. On the measured `sm_90`
+inputs, a test guest computed all 39 direct branches from the bytes.
+The [CUBIN plugin](../../plugins/cubin/README.md) finds the right
 code sections. Our experiment could step through those sections and follow
 one local branch using a matched capture. A JSON listing alone cannot
 establish that it belongs to the file in the editor.
@@ -147,6 +148,46 @@ artifacts. A repeat with different input must verify the whole image
 before enabling the decoder. Per-row byte equality cannot distinguish
 the two Hopper samples.
 
+### Decoding bytes in an HXE test guest
+
+A [second experiment](../../tests/fixtures/plugins/sm90-probe/README.md)
+uses a small `decoder@2` guest. We varied the source of our own kernels
+and compared compiler output with `nvdisasm` 13.1.115 offline. The guest
+derives operands and targets from each little-endian slot in the ordinary
+Decode view. Its input has no listing, symbol table or address lookup
+table. The test guest is outside the distribution catalog and has no
+machine claim. Selecting it manually does not validate the current GPU.
+The offline comparator checks the identity of both complete objects.
+
+| Program | Slots | Matched text | Unknown | Matched direct branches |
+| --- | ---: | ---: | ---: | ---: |
+| `tile` and `paths` | 72 | 66 | 6 | 6 of 6 |
+| Seven additional loops | 728 | 690 | 38 | 33 of 33 |
+
+All 756 rendered instructions matched the independent reference after
+normalizing spacing. This includes padding, repeated instructions and
+one tensor operation. These counts apply only to this sample. Unknown
+forms include predicate logic, uniform adds and some control fields on
+integer additions. An unknown slot
+retains its 16 bytes without a target. A short tail is truncated.
+
+For the direct branches in these objects, multiply byte 2 by four and add
+256 times the signed little-endian value at bytes 4–7. This gives the displacement
+from the following slot. The observed forms also require alignment and
+matching extension bits. For B70h this is `0xDC × 4 − 4 × 256 = −0x90`,
+so the destination is `0xB80 − 0x90 = 0xAF0`. With the same section at
+zero the corresponding positions are 170h and F0h. The CLI test checks
+both, plus underflow, an invalid field and a partial slot. The terminal
+and browser tests check selection, stepping and returning in Decode.
+The packaged Chromium run checks that the popup is closed. We repeated
+the editor sequence and the 800-slot comparison with the native macOS
+ARM64 0.3.0 binary and the same test HXE.
+
+This is evidence for a constrained experiment. It does not establish a
+general encoding specification, resolution of relocations or safety on
+unknown variants. Keep unknown fields visible as bytes. The plugin cannot
+enforce section or variant identity on its own.
+
 ### Failure cases
 
 - Replacing the 16 bytes at AB0h in `paths` with FF bytes produced an
@@ -162,13 +203,17 @@ the two Hopper samples.
 
 ## Bounded follow-up
 
-A self-contained decoder would run offline in Wasm and remain usable after
-edits, but requires independently licensed, versioned encoding information
-and invalid-instruction tests. No such dependency was selected. An offline
-capture trades a toolchain requirement **at capture time** for portable
-inspection and exact invalidation after edits. NVIDIA tools and their
-outputs remain external. No vendor code, opcode tables, listing files or
-runtime dependencies ship with this study. Any redistribution of an
+For the next milestone, keep the index for choosing a kernel. Give the
+editor an explicit way to scope a decoder to a verified code section and
+profile, with invalidation on edit. Test both Hopper variants and the
+other SM before exposing the profile. A general decoder also needs
+versioned encoding evidence and invalid-instruction tests for each form.
+No external decoder dependency was selected.
+
+An offline capture needs the toolchain **at capture time**. It supports
+portable inspection if the editor invalidates the capture after edits. NVIDIA tools and their
+outputs remain external. No vendor code, external opcode tables,
+listing files or runtime dependencies ship with this study. Any redistribution of an
 external listing needs its own review. The script and sample sources are
 MIT. The script reproduces facts about these samples only.
 

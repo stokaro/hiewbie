@@ -5699,6 +5699,37 @@ try {
     assert.deepEqual(await readFile(cubinFile), cubin);
     console.log("PASS: Chromium followed CUBIN code, symbol and metadata records and returned.");
 
+    // The test decoder has no machine claim. Only the known research
+    // fixture is selected here. The kernel list must close before Decode.
+    const sm90Path = join(directory, "sass-sm90.cubin");
+    const sm90Source = await readFile(new URL("../tests/fixtures/gpu/sass-sm90.cubin", import.meta.url));
+    await writeFile(sm90Path, sm90Source);
+    await writeFile(join(pluginDirectory, "sm90-probe.hxe"),
+        await readFile(new URL("../tests/fixtures/plugins/sm90-probe/sm90-probe.hxe", import.meta.url)));
+    await selectFile("#file", sm90Path);
+    await mode("Hex");
+    await loadPlugin("cubin.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("extension.cubin.browse"), "completed");
+    await poll("the paths kernel", async () => (await text("#dialog-form")).includes("Kernel  paths"));
+    await evaluate('[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes("Kernel  paths")).click()');
+    await waitPosition("0000000000000A00");
+    await loadPlugin("sm90-probe.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"sm90-probe.sm90"}'), "completed");
+    await mode("Decode");
+    await openGoto();
+    await submit("B70");
+    await waitPosition("0000000000000B70");
+    await poll("an sm_90 branch in the main editor", async () =>
+        (await decodeRows()).includes("@P1 BRA") && await evaluate('document.querySelector("#popup").hidden'));
+    for (const [press, offset] of [["ArrowDown", "B80"], ["ArrowUp", "B70"], ["1", "AF0"], ["Backspace", "B70"]]) {
+        await key(press);
+        await waitPosition(offset.padStart(16, "0"));
+    }
+    assert.deepEqual(await readFile(sm90Path), sm90Source);
+    console.log("PASS: Chromium stepped and followed an sm_90 test branch in the main Decode view.");
+
     // Index original byte offsets across CRLF and a multibyte comment. The
     // second branch must not take the first function's identically named label.
     const ptxFile = join(directory, "module.ptx");

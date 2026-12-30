@@ -8,7 +8,9 @@ runs a GPU program or requires CUDA.
 `sass.ptx` and the three `sass-sm*.cubin` objects are a separate
 [offline mapping experiment](../../../docs/evidence/sm90-listing.md).
 The study records compilation commands, the target distinction, the tested
-instruction positions and the decision for #1660.
+instruction positions and the decision for #1660. The optional
+[sm_90 test guest](../plugins/sm90-probe/README.md) includes the generator
+for seven additional PTX loops and the byte-by-byte comparison procedure.
 
 ## CUBIN
 

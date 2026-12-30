@@ -1703,6 +1703,61 @@ fn texts(rows: &Value, key: &str) -> Vec<String> {
 }
 
 #[test]
+fn sm90_probe_reports_direct_targets_unknown_and_truncated_slots() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let plugin = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/plugins/sm90-probe/sm90-probe.hxe");
+    let decode = |bytes: &[u8], start: &str, count: &str| {
+        fs::write(root.join("probe.bin"), bytes).unwrap();
+        report(&invoke(
+            root,
+            &[
+                "--json",
+                "--run-extension",
+                plugin.to_str().unwrap(),
+                "--contribution",
+                "decoder",
+                "--offset",
+                start,
+                "--count",
+                count,
+                "probe.bin",
+            ],
+        ))
+    };
+    let image = include_bytes!("../../../tests/fixtures/gpu/sass-sm90.cubin");
+    let rows = decode(image, "B70", "2");
+    let branch = &rows["instructions"][0];
+    assert_eq!(branch["text"], "@P1 BRA 0xaf0");
+    assert_eq!(branch["length"], 16);
+    assert_eq!(branch["targets"][0]["kind"], "branch");
+    assert_eq!(branch["targets"][0]["address"], "2800");
+    assert_eq!(rows["instructions"][1]["offset"], "2944");
+    assert_eq!(
+        decode(image, "8E0", "1")["instructions"][0]["text"],
+        "HMMA.16816.F32 R4,R4,R8,R12"
+    );
+
+    // Same bytes relocated. The destination must move with the branch.
+    let moved = decode(&image[0xa00..0xd00], "170", "1");
+    assert_eq!(moved["instructions"][0]["targets"][0]["address"], "240");
+    let mut invalid = image[0xb70..0xb80].to_vec();
+    invalid[2] |= 1;
+    for (input, status) in [
+        (&[0xff; 16][..], "unknown"),
+        (invalid.as_slice(), "unknown"),
+        (&image[0xb70..0xb80], "unknown"), // target below byte zero
+        (&image[0xb70..0xb7f], "truncated"),
+    ] {
+        let data = decode(input, "0", "1");
+        let row = &data["instructions"][0];
+        assert_eq!(row["status"], status, "{row}");
+        assert!(row["targets"].as_array().unwrap().is_empty());
+    }
+}
+
+#[test]
 fn the_chip8_decoder_runs_headless_as_a_contribution() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

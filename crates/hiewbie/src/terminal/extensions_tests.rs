@@ -4806,6 +4806,61 @@ fn nes_index_matches_logical_bytes_at_open_and_dispatch_beside_f8() {
 }
 
 #[test]
+fn sm90_probe_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("cubin.hxe"),
+        include_bytes!("../../../../plugins/cubin/cubin.hxe"),
+    )
+    .unwrap();
+    let mut app = ui(include_bytes!(
+        "../../../../tests/fixtures/gpu/sass-sm90.cubin"
+    ));
+    app.extension_directory = Some(directory.path().to_owned());
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    index_command(&mut app, "extension.cubin.browse");
+    assert!(app.run_pending_extension());
+    key(&mut app, KeyCode::Home);
+    for _ in 0..8 {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), 0xa00);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+
+    // Explicit choice only. The index hands back control to the editor.
+    load(
+        &mut app,
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/plugins/sm90-probe/sm90-probe.hxe"),
+    );
+    key(&mut app, KeyCode::Esc);
+    control(&mut app, KeyCode::Char('a'));
+    type_text(&mut app, "7");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.mode(), ViewMode::Code);
+    assert!(app.dialog.is_none());
+    app.dispatch(Command::Goto(FileOffset::new(0xb70)));
+    let listing = screen(&mut app, 80, 25);
+    assert!(
+        line_with(&listing, "@P1 BRA").ends_with("00000AF0 --↑1"),
+        "{listing}"
+    );
+    for (press, offset) in [
+        (KeyCode::Down, 0xb80),
+        (KeyCode::Up, 0xb70),
+        (KeyCode::Char('1'), 0xaf0),
+        (KeyCode::Backspace, 0xb70),
+    ] {
+        key(&mut app, press);
+        assert_eq!(app.editor.cursor().get(), offset, "{press:?}");
+        assert_eq!(app.editor.mode(), ViewMode::Code);
+        assert!(app.dialog.is_none());
+    }
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
 fn a_contributed_architecture_is_listed_and_decodes_only_while_its_plugin_is_loaded() {
     use hiewbie_core::instructions::{ContributedName, CpuProfile, DecodeMode};
 
