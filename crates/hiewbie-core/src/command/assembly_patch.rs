@@ -376,7 +376,6 @@ impl<S: ByteSource> Editor<S> {
             mode,
             range.offset,
             address,
-            &replacement[..usize::from(encoding_len)],
             current_len.max(replacement.len()),
         )?;
         Ok(AssemblyPatch {
@@ -471,7 +470,6 @@ impl<S: ByteSource> Editor<S> {
             mode,
             range.offset,
             patch.address,
-            patch.encoding(),
             instruction.length.max(replacement.len()),
         )?;
         self.write_assembly_patch(range, &replacement)

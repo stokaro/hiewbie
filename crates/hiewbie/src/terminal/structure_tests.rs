@@ -69,6 +69,29 @@ fn dos_mz_decode_assembles_from_the_edit_prompt() {
 }
 
 #[test]
+fn dos_mz_decode_assembles_over_the_call_relocated_by_the_last_table_entry() {
+    let (mut image, load) = dos::many_mz_relocations(12_997);
+    let mut app = ui(&image);
+    app.editor
+        .dispatch(Command::SetMode(ViewMode::Code))
+        .unwrap();
+    app.editor
+        .dispatch(Command::Goto(FileOffset::new((load + 1) as u64)))
+        .unwrap();
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Tab);
+    control(&mut app, KeyCode::Char('u'));
+    for character in "nop".chars() {
+        key(&mut app, KeyCode::Char(character));
+    }
+    key(&mut app, KeyCode::Enter);
+    assert!(app.editor.document().is_dirty());
+    assert!(app.editor.is_editing());
+    image[load + 1] = 0x90;
+    assert_eq!(bytes(&mut app), image);
+}
+
+#[test]
 fn portable_image_headers_open_contextual_help() {
     for (name, image, title) in [
         (

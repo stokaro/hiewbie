@@ -1209,10 +1209,16 @@ with the number of the bookmark. A symbol with such a name needs `@`, as in
 DOS MZ assembly uses the active code segment in x86-16 Decode. A near branch
 takes the file offset shown in edit mode, or a load-relative address with a
 leading dot, and must stay within the current CS. A far immediate such as
-`callf 030D:0000` stores its segment and offset. A preexisting loader relocation
-may cover its segment word. Overwrites that would move that word or use it
-for another purpose are refused. Assembly keeps the relocation table and
-load-module length intact and requires a complete relocation inventory.
+`callf 030D:0000` stores its segment and offset.
+
+The marked bytes in Decode and Hex show where DOS will apply relocations.
+Press Shift+F8 in Decode view to inspect a record before editing. You can
+replace a relocated call or jump with another instruction. For example,
+replacing `9A 04 00 01 00` with `nop` gives `90 04 00 01 00` with the
+default padding setting. The relocation still applies to the last two
+bytes. DOS will adjust that word even if you overwrite it with code.
+Assembly keeps the table and load-module length intact and requires
+complete relocation words.
 
 An offset that has no address in the image is refused in a memory operand and in ARM
 code, and the bytes do not change: `File offset 401030h has no address. Type .401030

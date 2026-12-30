@@ -1392,10 +1392,11 @@ passed the following checks.
 | ASM-008 | Implemented | [Review cases] passed 20 raw and mapped cases against independent Clang bytes in native and Wasm replay. [Patch preview] checks signed limits and adjacent errors. Tested at `98737ece`. |
 
 For ASM-001, ASM-008, and FMT-002, DOS MZ Decode assembles in the active
-16-bit code segment and checks the full overwrite against the loader's
-relocation words. The [DOS assembly tests](../crates/hiewbie-core/src/formats/dos_tests.rs)
-cover ordinary instructions, wrapped near branches, and far branches with an
-existing selector relocation.
+16-bit code segment. It checks the full overwrite against the stored
+segment and leaves existing relocation records in place. The
+[DOS assembly tests](../crates/hiewbie-core/src/formats/dos_tests.rs)
+cover ordinary instructions, wrapped near branches, replacing relocated
+far calls and jumps, explicit padding over a loader word, Undo and Redo.
 
 For the browser subsets of ISA-012 and ISA-013, packaged Chromium uses Ctrl+B to keep checked branch destinations and pointer slots distinct. Shift+F6 supplies explicit scope, stride, and raw-candidate policy, preserves exact source bytes, and restores query and result-list state after navigation.
 

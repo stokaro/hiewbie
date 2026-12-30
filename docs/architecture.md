@@ -668,10 +668,12 @@ order. Byte edits invalidate the inferred segment. Runtime registers, synthesize
 and applying relocations to the document are outside the mapping. Code
 assembly checks the active CS for the instruction, a near destination, and
 the entire overwritten span. It encodes the displacement in 16-bit IP space.
-A DOS loader write may overlap the patch only when it covers the segment
-word of the replacement far immediate. Preview and macro replay check this
-against the existing relocation inventory. A recognized PE remains the primary
-internal format for PE files.
+Assembly preview and replay require complete relocation words and allow
+overwrites at those offsets. They leave the relocation table intact. Decode
+and Hex mark the bytes the DOS loader will still change. Following a branch
+or reporting a reference still requires an unambiguous mapping of the
+original instruction and any relocated selector. A recognized PE remains
+the primary internal format for PE files.
 
 Explicit DOS COM interpretation synthesizes one backed program region at
 PSP-relative offset 0100h while keeping the original document unchanged.

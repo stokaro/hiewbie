@@ -3088,6 +3088,10 @@ relocations also opens it, with the displayed branch destination `7Ah`.
 The sampled Decode and Help commands offer no direct jump to the CALL's
 relocation record.
 
+On the same generated far CALL, typing `n`, `o`, `p` and pressing Enter
+in the assembly input wrote `90` at `74h` and advanced to `75h` without
+a relocation prompt. The trailing bytes `04 00 01 00` remained visible.
+
 ### Relocated digits in Hex and Decode
 
 On Windows at 80×25, the licensed HIEW 8.63 console used attribute `1Bh`
