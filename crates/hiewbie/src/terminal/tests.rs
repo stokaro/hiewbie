@@ -18227,6 +18227,127 @@ pub(super) fn pe_relocation_view() -> Ui<MemorySource> {
 }
 
 #[test]
+fn relocation_digits_cover_only_the_loader_write_in_decode_and_hex() {
+    use ratatui::style::Color;
+
+    let mut dos = structures::dos::far_jump_mz();
+    dos[0x74] = 0x9a;
+    let (pe, _, _) = pe_checksum_fixture::many_base_relocations(0x14c);
+    let (wide, _, _) = pe_checksum_fixture::many_base_relocations(0x8664);
+    for (image, at, digits, prefix) in [
+        (dos, 0x74, "9A04000100", 3),
+        (pe, 0x92a0, "B8B0104000", 1),
+        (wide, 0x92a0, "48B8B010400000000000", 2),
+    ] {
+        for mode in [ViewMode::Code, ViewMode::Hex] {
+            let mut app = ui(&image);
+            app.dispatch(Command::SetMode(mode));
+            app.dispatch(Command::Goto(FileOffset::new(at)));
+            app.code_opcode_bytes = Some(12);
+            let mut terminal = Terminal::new(TestBackend::new(120, 25)).unwrap();
+            for editing in [false, true] {
+                if editing {
+                    key(&mut app, KeyCode::F(3));
+                }
+                assert_eq!(app.editor.is_editing(), editing);
+                terminal.draw(|frame| app.render(frame)).unwrap();
+                let cells = terminal.backend().buffer();
+                let step = if mode == ViewMode::Hex { 3 } else { 2 };
+                let (x, y) = (1..24)
+                    .find_map(|y| {
+                        (1..120 - (digits.len() as u16 / 2) * step)
+                            .find(|&x| {
+                                digits.chars().enumerate().all(|(i, c)| {
+                                    let col = x + (i / 2) as u16 * step + (i % 2) as u16;
+                                    cells[(col, y)].symbol().starts_with(c)
+                                })
+                            })
+                            .map(|x| (x, y))
+                    })
+                    .expect("visible instruction bytes");
+                for i in 0..digits.len() / 2 {
+                    let col = x + i as u16 * step;
+                    for digit in [col, col + 1] {
+                        let cell = &cells[(digit, y)];
+                        if i == 0 && !editing {
+                            assert_eq!(cell.bg, Color::Gray);
+                        } else {
+                            let fg = if i >= prefix {
+                                Color::Cyan
+                            } else {
+                                Color::LightCyan
+                            };
+                            assert_eq!(
+                                (cell.fg, cell.bg),
+                                (fg, Color::Blue),
+                                "{mode:?} {editing} {digits} byte {i}"
+                            );
+                        }
+                    }
+                    if mode == ViewMode::Hex {
+                        assert_eq!(cells[(col + 2, y)].fg, Color::LightCyan);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn relocation_digits_follow_physical_bytes_in_word_view_and_after_an_edit() {
+    use crate::settings::Theme;
+    use ratatui::style::{Color, Modifier};
+
+    let mut app = ui(&structures::dos::far_jump_mz());
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app.dispatch(Command::Goto(FileOffset::new(0x74)));
+    app.key(KeyEvent::new(KeyCode::F(8), KeyModifiers::ALT));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    key(&mut app, KeyCode::F(3));
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    // 77h is the high byte of one displayed word, 78h the low byte of the next.
+    for (record, expected) in [
+        (7, [true, false, false, true]),
+        (9, [false, false, true, false]),
+    ] {
+        if record == 9 {
+            app.editor
+                .document_mut()
+                .overwrite(FileOffset::new(0x1c), &[record])
+                .unwrap();
+        }
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let cells = terminal.backend().buffer();
+        let (x, y) = (1..24)
+            .find_map(|y| {
+                let line: String = (0..80).map(|x| cells[(x, y)].symbol()).collect();
+                line.find("04EA 0100")
+                    .map(|at| (line[..at].chars().count() as u16 + 5, y))
+            })
+            .expect("word containing the segment");
+        for (i, col) in [x, x + 2, x + 5, x + 7].into_iter().enumerate() {
+            assert_eq!(cells[(col, y)].fg == Color::Cyan, expected[i]);
+        }
+    }
+
+    for theme in [Theme::Forest, Theme::Monochrome, Theme::HighContrast] {
+        let style = hex_view::relocation_style(hex_view::BYTE_BODY, true, theme);
+        let mut cell = ratatui::buffer::Cell::default();
+        cell.set_symbol("A").set_style(style);
+        assert!(
+            palette::adapted(theme, &cell)
+                .modifier
+                .contains(Modifier::UNDERLINED)
+        );
+        assert_eq!(
+            hex_view::relocation_style(render::MARK, true, theme),
+            render::MARK
+        );
+    }
+}
+
+#[test]
 fn shift_f8_reaches_large_pe_base_relocation_tables_in_both_widths() {
     for (machine, label) in [(0x14c, "HIGHLOW"), (0x8664, "DIR64")] {
         let (image, at, record) = pe_checksum_fixture::many_base_relocations(machine);

@@ -582,7 +582,9 @@ fn run_session(
             && ui.analysis_preparation.is_none()
             && ui.editor.analysis_preparation_needed(false)
             && ui.analysis_canceled_generation != Some(generation)
-            && (ui.editor.mode() == ViewMode::Code || !ui.editor.is_editing())
+            && (ui.editor.mode() == ViewMode::Code
+                || !ui.editor.is_editing()
+                || ui.hex_edit_needs_relocations())
         {
             ui.analysis_preparation = Some(AnalysisPreparation::Refresh);
         }

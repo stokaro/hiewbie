@@ -675,6 +675,7 @@ enum Style {
     ExtensionMagenta,
     Edge,
     Selected,
+    Relocated,
     Changed,
     Marked,
     Caret,
@@ -684,6 +685,14 @@ enum Style {
 }
 
 impl Style {
+    fn relocated(self, marked: bool) -> Self {
+        if marked && matches!(self, Self::Plain) {
+            Self::Relocated
+        } else {
+            self
+        }
+    }
+
     /// The class list a cell takes in the page.
     fn class(self) -> std::borrow::Cow<'static, str> {
         std::borrow::Cow::Borrowed(match self {
@@ -706,6 +715,7 @@ impl Style {
             Self::ExtensionMagenta => "extension_magenta",
             Self::Edge => "edge",
             Self::Selected => "selected",
+            Self::Relocated => "relocated",
             Self::Changed => "changed",
             Self::Marked => "marked",
             Self::Caret => "caret",
@@ -6492,8 +6502,14 @@ impl<S: ByteSource> Session<S> {
                 let address = format_address(address, address_width);
                 let marker = if mapped { '`' } else { ':' };
                 let mut cells = vec![cell(format!(" {address}{marker}  "), Style::Plain)];
-                for index in 0..width {
-                    let style = self.byte_style(offset + index as u64, false);
+                let relocated = self.editor.relocation_marks(FileRange {
+                    offset: FileOffset::new(offset),
+                    len: bytes.len() as u64,
+                });
+                for (index, &marked) in relocated.iter().take(width).enumerate() {
+                    let style = self
+                        .byte_style(offset + index as u64, false)
+                        .relocated(marked);
                     if let Some(&byte) = bytes.get(index) {
                         let at = offset + index as u64;
                         if matches!(style, Style::Caret) {
@@ -6512,8 +6528,11 @@ impl<S: ByteSource> Session<S> {
                                         .at(at, PointerColumn::High),
                                 );
                                 cells.push(
-                                    cell(format!("{:X}", byte & 15), Style::Plain)
-                                        .at(at, PointerColumn::Low),
+                                    cell(
+                                        format!("{:X}", byte & 15),
+                                        Style::Plain.relocated(marked),
+                                    )
+                                    .at(at, PointerColumn::Low),
                                 );
                             }
                         } else {
@@ -6740,6 +6759,11 @@ impl<S: ByteSource> Session<S> {
             cells.push(mark(" …".into()));
         }
         let bytes = &row.instruction.bytes()[window.start..window.end];
+        let relocated = self.editor.relocation_marks(FileRange {
+            offset: row.offset,
+            len: row.instruction.length as u64,
+        });
+        let marked = &relocated[window.start..window.end];
         if editing {
             for (index, &byte) in bytes.iter().enumerate() {
                 let offset = start + (window.start + index) as u64;
@@ -6749,14 +6773,26 @@ impl<S: ByteSource> Session<S> {
                     let (left, right) = if self.low_nibble {
                         (Style::Changed, Style::Caret)
                     } else {
-                        (Style::Caret, Style::Plain)
+                        (Style::Caret, Style::Plain.relocated(marked[index]))
                     };
                     cells.push(cell(high, left).at(offset, PointerColumn::High));
                     cells.push(cell(low, right).at(offset, PointerColumn::Low));
                 } else {
-                    let style = self.byte_style(offset, false);
+                    let style = self.byte_style(offset, false).relocated(marked[index]);
                     cells.push(cell(format!("{high}{low}"), style).at(offset, PointerColumn::High));
                 }
+            }
+        } else if marked.contains(&true) && matches!(style, Style::Plain | Style::Selected) {
+            // Keep the row's click target. Selection on the actual cursor
+            // byte and explicit marks still take precedence over a relocation.
+            for (index, byte) in bytes.iter().enumerate() {
+                let offset = start + (window.start + index) as u64;
+                let ink = if marked[index] {
+                    self.byte_style(offset, false).relocated(true)
+                } else {
+                    style
+                };
+                cells.push(cell(format!("{byte:02X}"), ink).at(start, PointerColumn::Byte));
             }
         } else if !bytes.is_empty() {
             cells.push(mark(
@@ -13780,6 +13816,48 @@ mod tests {
         let returned = session.frame();
         assert_eq!(returned.mode, "Decode");
         assert_eq!(returned.cursor, before.cursor);
+    }
+
+    #[test]
+    fn browser_relocated_digits_survive_selection_and_keep_byte_hits() {
+        let (bytes, entry, _) = pe_checksum_fixture::many_base_relocations(0x14c);
+        for mode in ["decode", "hex"] {
+            let mut session = Session::new(MemorySource::new(bytes.clone()));
+            request(
+                &mut session,
+                &format!(r#"{{"action":"mode","mode":"{mode}"}}"#),
+            );
+            request(&mut session, r#"{"action":"goto","input":"92A0"}"#);
+            for editing in [false, true] {
+                if editing {
+                    session.editor.dispatch(Command::BeginEdit).unwrap();
+                }
+                let frame = session.frame();
+                let marked = frame
+                    .lines
+                    .iter()
+                    .flatten()
+                    .filter(|cell| {
+                        cell.style.class() == "relocated"
+                            && cell.hit.is_some_and(|hit| {
+                                (entry as u64..entry as u64 + 16).contains(&hit.offset)
+                            })
+                    })
+                    .collect::<Vec<_>>();
+                let digits: String = marked.iter().map(|cell| cell.text.as_str()).collect();
+                assert_eq!(digits, "B0104000", "{mode} {editing}");
+                for cell in marked {
+                    let hit = cell.hit.unwrap();
+                    if mode == "decode" && !editing {
+                        assert_eq!(hit.offset, entry as u64);
+                        assert_eq!(hit.column, PointerColumn::Byte);
+                    } else {
+                        assert!((entry as u64 + 1..entry as u64 + 5).contains(&hit.offset));
+                        assert_eq!(hit.column, PointerColumn::High);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

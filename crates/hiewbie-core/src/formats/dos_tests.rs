@@ -29,6 +29,37 @@ fn dos_assembly_editor(bytes: Vec<u8>, at: usize) -> Editor<MemorySource> {
 }
 
 #[test]
+fn relocation_marks_clip_to_each_row_and_drop_raw_or_stale_metadata() {
+    let mut editor = Editor::new(Document::new(MemorySource::new(far_jump_mz())), false);
+    editor.refresh_analysis();
+    let marks = |editor: &Editor<MemorySource>, at, len| {
+        editor.relocation_marks(FileRange {
+            offset: offset(at),
+            len,
+        })
+    };
+    assert_eq!(
+        &marks(&editor, ENTRY, 4)[..5],
+        &[false, false, false, true, false]
+    );
+    assert_eq!(&marks(&editor, ENTRY + 4, 2)[..2], &[true, false]);
+    assert_eq!(marks(&editor, ENTRY + 4, 0), [false; 64]);
+    assert_eq!(marks(&editor, 0x1c, 4), [false; 64]);
+    editor.dispatch(Command::SetRaw(true)).unwrap();
+    assert_eq!(marks(&editor, ENTRY, 5), [false; 64]);
+    editor.dispatch(Command::SetRaw(false)).unwrap();
+    editor.refresh_analysis();
+    assert!(marks(&editor, ENTRY, 5)[4]);
+    editor.document_mut().overwrite(offset(0x1c), &[9]).unwrap();
+    assert_eq!(marks(&editor, ENTRY, 7), [false; 64]);
+    editor.refresh_analysis();
+    assert_eq!(
+        &marks(&editor, ENTRY + 3, 5)[..5],
+        &[false, false, true, true, false]
+    );
+}
+
+#[test]
 fn dos_mz_assembly_encodes_near_destinations_in_the_active_cs() {
     let mut bytes = mz();
     put16(&mut bytes, 6, 0);

@@ -4908,6 +4908,12 @@ external targets stay unresolved for branch navigation and reference search.
 
 #### Instruction relocations
 
+In Hex and Decode, dark cyan digits in Classic mark bytes that the DOS MZ
+or PE loader will adjust. Other palettes underline those digits. For example,
+in `9A 04 00 01 00` a relocation on the segment word marks only `01 00`.
+The mark follows the file bytes in view and edit mode. Selection, changed
+bytes and saved color marks take priority. Raw interpretation hides the marks.
+
 In DOS MZ or PE Decode view, press Shift+F8 **Reloc**. If an extension uses
 Shift+F8 for **Banks**, open **Instruction relocations** through F1, then `/`.
 The browser also lists it under **Commands → Advanced commands**. The list shows

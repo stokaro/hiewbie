@@ -1005,6 +1005,17 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    // Entering edit mode starts a new document revision. Never paint
+    // relocation marks from a prior layout or an edited table.
+    pub(super) fn hex_edit_needs_relocations(&self) -> bool {
+        self.editor.mode() == ViewMode::Hex
+            && self.editor.is_editing()
+            && matches!(
+                self.edit_format,
+                Some(BinaryFormat::Mz | BinaryFormat::Pe32 | BinaryFormat::Pe64)
+            )
+    }
+
     fn hex_line(
         &self,
         offset: u64,
@@ -1066,7 +1077,16 @@ impl<S: ByteSource> Ui<S> {
             };
             (Some(shown), style, separator)
         };
-        let digit_span = |byte: Option<u8>, style| {
+        let relocated = self.editor.relocation_marks(FileRange {
+            offset: FileOffset::new(offset),
+            len: bytes.len() as u64,
+        });
+        let digit_span = |byte: Option<u8>, style, index: usize| {
+            let style = relocation_style(
+                style,
+                relocated.get(index).copied().unwrap_or(false),
+                self.theme,
+            );
             Span::styled(
                 byte.map_or_else(|| "  ".to_owned(), |byte| format!("{byte:02X}")),
                 style,
@@ -1083,7 +1103,7 @@ impl<S: ByteSource> Ui<S> {
                 // HIEW pads a final half-word with zeros in the number only.
                 // Keep the glyph, mouse targets and edits tied to real bytes.
                 let high_digits = high.or(low.map(|_| 0));
-                spans.push(digit_span(high_digits, high_style));
+                spans.push(digit_span(high_digits, high_style, index + 1));
                 if separator == BYTE_BODY {
                     separator = high_separator;
                 }
@@ -1106,7 +1126,7 @@ impl<S: ByteSource> Ui<S> {
             } else if low_style == SELECTED {
                 characters.push(Span::styled(" ", SELECTED));
             }
-            spans.push(digit_span(low, low_style));
+            spans.push(digit_span(low, low_style, index));
             let delimiter = if unit + 1 < units && unit % 4 == 3 {
                 "-"
             } else {
@@ -1151,6 +1171,20 @@ pub(super) fn hex_address<S: ByteSource>(editor: &Editor<S>, offset: FileOffset)
         }
     }
     editor.presentation_address(offset)
+}
+
+/// Classic uses HIEW's 13h instead of 1Bh on the affected digits.
+/// Other palettes can map both cyan intensities to the same foreground.
+pub(super) fn relocation_style(style: Style, marked: bool, theme: crate::settings::Theme) -> Style {
+    if !marked || style != BYTE_BODY {
+        return style;
+    }
+    let relocated = BYTE_BODY.fg(Color::Cyan);
+    if theme == crate::settings::Theme::Classic {
+        relocated
+    } else {
+        relocated.add_modifier(Modifier::UNDERLINED)
+    }
 }
 
 fn byte_style(

@@ -3088,6 +3088,16 @@ relocations also opens it, with the displayed branch destination `7Ah`.
 The sampled Decode and Help commands offer no direct jump to the CALL's
 relocation record.
 
+### Relocated digits in Hex and Decode
+
+On Windows at 80×25, the licensed HIEW 8.63 console used attribute `1Bh`
+for ordinary hex digits and `13h` for relocated digits. A selected byte
+in view mode used `71h`. F3 retained the relocation colors in edit mode.
+For the generated MZ far CALL at `74h`, Hex and Decode showed the final
+two bytes of `9A 04 00 01 00` in dark cyan. In Decode the PE32 sample
+`B8 B0 10 40 00` used that color on the four address bytes. The PE32+
+sample `48 B8 B0 10 40 00 00 00 00 00` used it on all eight address bytes.
+
 ### x86 reference search
 
 On a generated raw x86-32 file, F6 searched from the beginning for the address

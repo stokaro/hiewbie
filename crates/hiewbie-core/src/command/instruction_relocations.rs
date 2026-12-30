@@ -39,6 +39,35 @@ impl InstructionRelocation {
 }
 
 impl<S: ByteSource> Editor<S> {
+    /// Mark the bytes written by the loader in one Hex or Decode row.
+    /// The widest fixed Hex row is 64 bytes. Spans can straddle rows.
+    #[must_use]
+    pub fn relocation_marks(&self, span: FileRange) -> [bool; 64] {
+        let mut marks = [false; 64];
+        let Some(image) = self.executable() else {
+            return marks;
+        };
+        if !matches!(
+            image.format,
+            BinaryFormat::Mz | BinaryFormat::Pe32 | BinaryFormat::Pe64
+        ) || self.analysis.context().raw
+        {
+            return marks;
+        }
+        let len = span.len.min(marks.len() as u64);
+        let start = span.offset.get();
+        for (write, _, _) in image.relocation_writes(FileRange { len, ..span }) {
+            let from = write.offset.get().saturating_sub(start);
+            let end = write
+                .offset
+                .get()
+                .saturating_add(write.len)
+                .saturating_sub(start);
+            marks[from as usize..end.min(len) as usize].fill(true);
+        }
+        marks
+    }
+
     pub(super) fn instruction_relocation_image(&self) -> Result<&Executable, Error> {
         if self.mode != ViewMode::Code || self.is_editing() {
             return Err(Error::Unavailable("Select an instruction in Decode view"));
