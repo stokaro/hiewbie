@@ -141,6 +141,17 @@ sys.exit(EXIT_CODE)
 
 
 class TerminalScreenTests(unittest.TestCase):
+    def test_reference_list_pastes_the_filter_then_waits_for_the_form(self) -> None:
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(pty_smoke, "PtySession") as pty:
+            session = pty.return_value.__enter__.return_value
+            session.output = b""
+            pty_smoke.reference_navigation_return(Path("editor"), Path(root) / "references")
+        session.send.assert_any_call(
+            pty_smoke.F1 + b"/\x1b[200~analysis.reference-list\x1b[201~\r",
+            mock.ANY,
+            expect_output=b"raw_pointers",
+        )
+
     def test_extension_filter_arrives_in_one_paste_before_enter(self) -> None:
         self.assertEqual(
             pty_smoke.extension_command_keys("pattern-list.find"),

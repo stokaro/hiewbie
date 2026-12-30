@@ -130,13 +130,17 @@ def bracketed_paste(data: bytes) -> bytes:
     return b"\x1b[200~" + data + b"\x1b[201~"
 
 
-def extension_command_keys(name: str) -> bytes:
-    """Open Commands and submit a complete extension ID as one filter change.
+def catalog_command_keys(command_id: str) -> bytes:
+    """Open Commands and submit a complete ID as one filter change.
 
     Redrawing the command list after every character of a long ID can
     consume the action deadline before the editor reaches Enter.
     """
-    return F1 + b"/" + bracketed_paste(b"extension." + name.encode("ascii")) + b"\r"
+    return F1 + b"/" + bracketed_paste(command_id.encode("ascii")) + b"\r"
+
+
+def extension_command_keys(name: str) -> bytes:
+    return catalog_command_keys(f"extension.{name}")
 
 
 CTRL_F10 = b"\x1b[21;5~"
@@ -2252,17 +2256,19 @@ def reference_navigation_return(binary: Path, directory: Path) -> None:
 
     with PtySession(binary, path, "reference search through the command catalog", read_only=True) as session:
         session.send(b"\r", "Open Decode before starting a reference search")
-        session.send(F1 + b"/analysis.next-reference", "Select reference continuation")
         # As in HIEW, continuing before any F6 search shows No target.
-        session.send(b"\r", "Continue with no current scan", expect_output=b"No target")
+        session.send(
+            catalog_command_keys("analysis.next-reference"), "Continue with no current scan",
+            expect_output=b"No target",
+        )
         session.send(ESC, "Close the message")
         session.send(F4 + F2 + F5 + b"980\r", "Open the target in Hex", expect_output=marker)
         session.send(
-            F1 + b"/analysis.find-references\r", "Find the first reference from the catalog",
+            catalog_command_keys("analysis.find-references"), "Find the first reference from the catalog",
             expect_output=b"jmp",
         )
         session.send(
-            F1 + b"/analysis.next-reference\r", "Continue without Ctrl+F6", expect_output=b"call",
+            catalog_command_keys("analysis.next-reference"), "Continue without Ctrl+F6", expect_output=b"call",
         )
         session.send(ESC, "Exit the read-only view", expect_exit=True)
         session.finish()
@@ -2271,7 +2277,7 @@ def reference_navigation_return(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "contextual Help in the reference list", read_only=True) as session:
         session.send(F4 + F2 + F5 + b"980\r", "Open the target in Hex", expect_output=marker)
         session.send(
-            F1 + b"/analysis.reference-list\r", "Open the reference-list arguments",
+            catalog_command_keys("analysis.reference-list"), "Open the reference-list arguments",
             expect_output=b"raw_pointers",
         )
         session.send(b"\r", "Find references using the default scope", expect_output=b"2 hits")
@@ -13117,7 +13123,7 @@ def dos_far_slot_navigation(binary: Path, directory: Path) -> None:
     mtime = path.stat().st_mtime_ns
     with PtySession(binary, path, "DOS CS-relative far pointer",
                     editor_options=("--mode", "decode", "--entry")) as session:
-        session.send(F1 + b"/navigate.open-branch-slot\r", "Open the pointer slot command",
+        session.send(catalog_command_keys("navigate.open-branch-slot"), "Open the pointer slot command",
                      expect_output=b"(required)")
         def expect_first_row(name: str, *markers: bytes) -> None:
             capture = directory / name
