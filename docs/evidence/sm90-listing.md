@@ -1,8 +1,8 @@
 # Can a listing identify the bytes in an sm_90 kernel?
 
 **Decision for [#1660](https://github.com/stokaro/hiewbie/issues/1660).**
-Defer a standalone SASS decoder. Pursue an **explicit offline listing
-import** as a separate HXE experiment for `sm_90`. The
+Defer automatic SASS detection. A **decoder@2 HXE in the main Decode
+view** can present an explicitly matched `sm_90` listing. The
 [CUBIN plugin](../../plugins/cubin/README.md) already finds the right
 code sections. Our experiment could step through those sections and follow
 one local branch using a matched capture. A JSON listing alone cannot
@@ -121,6 +121,32 @@ where the hex listing places the destination label. Treating F0h as a
 file offset would land outside the kernel. A branch to a gap, external
 symbol, register, misaligned address or another section stays unresolved.
 
+### Testing the ordinary Decode view
+
+We also replayed this exact capture in the native Linux AArch64 editor
+in a Classic 80×25 terminal. The test driver verified the image and both
+sections with the check above before starting the editor. A temporary
+`decoder@2` HXE keyed each captured row by file offset and all 16 bytes.
+It returned a mnemonic, operand spans and a typed branch target for the
+editor's own Code listing. The HXE had no machine registration, no
+result window and no vendor runtime. This was an experiment with a
+matched capture. It did not infer instructions from unseen encodings.
+
+| Action | Observed in the terminal |
+| --- | --- |
+| Select `paths` in the CUBIN index and press Enter | Hex at A00h |
+| Choose the replay HXE with Ctrl+A | Decode at A00h, with the kernel label and `LDC` |
+| F5 to B70h | `@P1 BRA` with a numbered upward jump to AF0h |
+| Down, then Up | B80h, then B70h |
+| 1, then Backspace | AF0h, then B70h |
+
+The headless `--contribution decoder` call at B70h also returned that
+branch and the next instruction. The terminal run verified unchanged
+file bytes on exit. The temporary capture and replay HXE are not release
+artifacts. A repeat with different input must verify the whole image
+before enabling the decoder. Per-row byte equality cannot distinguish
+the two Hopper samples.
+
 ### Failure cases
 
 - Replacing the 16 bytes at AB0h in `paths` with FF bytes produced an
@@ -152,9 +178,15 @@ data package with an exact image digest, producer and schema, verified
 per-slot bytes from the same capture. Recheck every association against
 the current document. Treat text as untrusted display data. A hash binds
 the inputs together but cannot establish who produced the listing.
-Use the existing HXE result view and checked jumps. A plugin cannot
-open a sibling path. Prove a need for a second user-supplied buffer
-before changing ADR 0015.
+Keep the CUBIN index for selection. Decode, stepping and numbered jumps
+belong to the editor. An HXE can accept a user-selected file with
+[`config=`](../adr/0015-extension-contribution-points.md) and supply
+16-byte records, but the configuration and its state are each limited
+to 60 KiB. The configuration callback cannot validate the current
+document. A document HXE has the checked reads for that validation. A
+production import would need to bind the validated state to the exact
+document revision, invalidate it on edit and ensure the profile
+cannot be applied to an unrelated image. Never open a sibling path.
 
 Require the two entries above, 72 checked slots, the B70h step and
 branch, raw gaps with stable slot numbers, an ambiguous symbol, the two
