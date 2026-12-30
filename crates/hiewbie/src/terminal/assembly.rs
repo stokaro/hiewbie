@@ -84,7 +84,7 @@ impl AssemblyInput {
         let length = instruction.length;
         let address = instruction.address;
         Ok(Self {
-            source: AssemblyField::new(&instruction.text),
+            source: AssemblyField::prefilled(&instruction.text),
             mode,
             address,
             length,
@@ -120,7 +120,12 @@ impl AssemblyInput {
     }
 
     fn input_key(&mut self, key: KeyEvent) {
-        if let Err(error) = self.source.edit(key) {
+        if key.code == KeyCode::Delete
+            && key.modifiers.is_empty()
+            && self.source.text.replaces_on_input()
+        {
+            self.source.clear();
+        } else if let Err(error) = self.source.edit(key) {
             self.reject(Error::Assembly(error));
         }
     }

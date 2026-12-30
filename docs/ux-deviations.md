@@ -230,6 +230,17 @@ text of HIEW. A typed `0F0` means 240 in both editors. The regression is
 `the_text_of_every_instruction_gives_its_stored_bytes` in the
 [core tests](../crates/hiewbie-core/src/command/assembly_patch_tests.rs).
 
+### H20-08
+
+**Approved by the owner on 2026-12-30.** Open the Decode assembler on the
+[generated DOS far call](reference/hiew-8.63.md#dos-mz-decode-assembly).
+HIEW 8.63 leaves the instruction intact when Del is the first key.
+In hiewbie the first Del clears the line. This gives a blank input before
+typing without changing any bytes. In both editors a first printable
+character replaces the instruction and Home then Del deletes just its
+first character. The [assembler tests](../crates/hiewbie/src/terminal/assembly_tests.rs)
+check the initial field, caret movement and the next instruction.
+
 ## H22 annotation controls
 
 The owner decided H22-01 to H22-05 on 2026-12-18 in

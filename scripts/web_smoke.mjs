@@ -674,7 +674,7 @@ try {
         const windowsVirtualKeyCode = /^Key[A-Z]$/.test(code) ? code.charCodeAt(3)
             : /^Digit[0-9]$/.test(code) ? code.charCodeAt(5)
                 : /^F(?:[1-9]|1[0-2])$/.test(code) ? 111 + Number(code.slice(1))
-                    : ({ Backspace: 8, Tab: 9, Enter: 13, Space: 32, Escape: 27, Equal: 187,
+                    : ({ Backspace: 8, Tab: 9, Enter: 13, Space: 32, Escape: 27, Delete: 46, Equal: 187,
                         PageUp: 33, PageDown: 34, Home: 36, End: 35, ContextMenu: 93,
                         ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39 })[code];
         assert(windowsVirtualKeyCode, `Known virtual key for ${code}`);
@@ -11055,7 +11055,18 @@ try {
     await clickLabel("F2 Asm");
     await poll("DOS far jump assembly input", () => evaluate(
         'document.querySelector("#dialog-form input")?.value.startsWith("jmp")'));
-    await previewInstruction("nop");
+    await cdpKey("Delete", "Delete");
+    assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "");
+    await cdpKey("Escape", "Escape");
+    await poll("closed cleared assembler", () => evaluate('document.querySelector("#popup").hidden'));
+    await clickLabel("F2 Asm");
+    await poll("DOS instruction for replacement", () => evaluate(
+        'document.querySelector("#dialog-form input")?.value.startsWith("jmp")'));
+    for (const letter of "nop") {
+        await cdpKey(letter, "Key" + letter.toUpperCase(), 0, letter);
+    }
+    assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "nop");
+    await previewInstruction();
     await poll("the loader word stays in place", async () =>
         (await text(".assembly-comparison")) === "Before\nEA 04 00 01 00\nAfter\n90 04 00 01 00");
     await clickFormButton("Apply");
