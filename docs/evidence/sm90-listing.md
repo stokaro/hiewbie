@@ -208,8 +208,10 @@ enforce section or variant identity on its own.
 decoder into [sass.hxe](../../plugins/sass/README.md). The host now checks
 the current ELF, including `.nv.compat`, on every document revision.
 The guest decodes the bytes directly. The expanded sample covers all
-912 measured slots, with all 44 direct branches. This includes repeats
-and padding. The earlier counts above describe the original experiment.
+1,072 measured slots, with all 53 direct branches. This includes repeats
+and padding. A separate raw stream exercises 1,545 combinations of operand
+fields, including the interaction between a guard predicate and a carry.
+The earlier counts above describe the original experiment.
 The ordinary editor handles Ctrl+A, stepping and the return stack.
 
 ### Original recommendation for a listing importer

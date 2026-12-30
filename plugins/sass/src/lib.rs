@@ -5,6 +5,8 @@
 
 use hiewbie_decoder_guest::{Code, Instruction, Kind, Role};
 
+mod alu;
+
 #[cfg(target_arch = "wasm32")]
 mod exports {
     hiewbie_decoder_guest::decoder_exports!(crate::decode);
@@ -110,19 +112,20 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
         u32::from_le_bytes([raw[start], raw[start + 1], raw[start + 2], raw[start + 3]])
     });
     let opcode = a & 0xfff;
-    // The observed reuse flag on IADD3 does not change its operands.
-    // Do not interpret scheduler bits as part of an operand.
-    let allowed = if opcode == 0x210 {
-        0x03ff_fe00
-    } else {
-        0x01ff_fe00
+    // Keep scheduler bits separate from the left source's .reuse flag.
+    // Other reuse slots have not been measured on these forms.
+    let allowed = match opcode {
+        0x210 | 0x812 | 0x819 | 0x824 | 0x827 | 0xc10 => 0x03ff_fe00 | alu::REUSE_LEFT,
+        _ => 0x01ff_fe00,
     };
     if control & !allowed != 0 {
         return;
     }
     let predicate = match (opcode, (a >> 12) & 15) {
         (_, 7) => "",
-        (0x947 | 0x94d, p) => PREDICATES[p as usize],
+        (0x947 | 0x94d | 0x210 | 0x812 | 0x819 | 0x824 | 0x827 | 0xc10, p) => {
+            PREDICATES[p as usize]
+        }
         (0xb82 | 0x986, 8) => "@!P0 ",
         (0x290, 15) => "@!UPT ",
         _ => return,
@@ -130,6 +133,10 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
     let (dst, left, right, extra) = (raw[2], raw[3], raw[4], raw[8]);
     match (opcode, b, c) {
         (0x918, 0, 0) if a == 0x7918 => out.start(SLOT, "NOP"),
+        (0xb1d, 0, 0x10000) if a >> 16 == 0 => {
+            out.start(SLOT, "BAR.SYNC.DEFER_BLOCKING");
+            out.hex(0);
+        }
         (0x94d, 0, 0x0380_0000) if a >> 16 == 0 => out.start_with(SLOT, &[predicate, "EXIT"]),
         (0x947, _, _) if left == 0 => branch(code, out, predicate, dst, b, c),
         // The raw absolute operand can be a placeholder in a relocatable
@@ -150,10 +157,18 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
             registers(out, &[dst]);
             out.hex(b.into());
         }
-        (0x919, 0, 0x2100) if left == 0 && dst < 255 => {
+        (0x202, _, 0xf00) if left == 0 && b < 256 => {
+            out.start(SLOT, "MOV");
+            registers(out, &[dst, right]);
+        }
+        (0x919, 0, 0x2100 | 0x2200 | 0x2300) if left == 0 && dst < 255 => {
             out.start(SLOT, "S2R");
             registers(out, &[dst]);
-            out.register("SR_TID.X");
+            out.register(match c {
+                0x2100 => "SR_TID.X",
+                0x2200 => "SR_TID.Y",
+                _ => "SR_TID.Z",
+            });
         }
         (0x9c3, 0, 0x2500) if left == 0 && dst < 63 => {
             out.start(SLOT, "S2UR");
@@ -218,168 +233,6 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
             descriptor(out, extra, left, b >> 8);
             registers(out, &[right]);
         }
-        (0x23c, _, _)
-            if b < 256
-                && c & !255 == 0x1800
-                && dst & 3 == 0
-                && left & 3 == 0
-                && right & 1 == 0
-                && extra & 3 == 0 =>
-        {
-            out.start(SLOT, "HMMA.16816.F32");
-            registers(out, &[dst, left, right, extra]);
-        }
-        (0x210, _, _) if b < 256 && c & !255 == 0x07ff_e000 => {
-            out.start(SLOT, "IADD3");
-            registers(out, &[dst, left, right, extra]);
-        }
-        (0xc10, _, 0x0ff1_e0ff | 0x087f_e4ff) if b < 64 => {
-            let carry = c == 0x087f_e4ff;
-            out.start(SLOT, if carry { "IADD3.X" } else { "IADD3" });
-            registers(out, &[dst]);
-            if !carry {
-                out.register("P0");
-            }
-            registers(out, &[left]);
-            uniform(out, right);
-            registers(out, &[extra]);
-            if carry {
-                out.register("P0");
-                out.register("!PT");
-            }
-        }
-        (0xc11, _, 0x0f80_10ff | 0x080f_14ff) if b < 64 => {
-            let high = c == 0x080f_14ff;
-            out.start(SLOT, if high { "LEA.HI.X" } else { "LEA" });
-            registers(out, &[dst]);
-            if !high {
-                out.register("P0");
-            }
-            registers(out, &[left]);
-            uniform(out, right);
-            if high {
-                registers(out, &[extra]);
-            }
-            out.hex(2);
-            if high {
-                out.register("P0");
-            }
-        }
-        (0x848, _, 0x03fe_0000) if b <= i32::MAX as u32 => {
-            out.start(SLOT, "VIMNMX.U32");
-            registers(out, &[dst, left]);
-            out.hex(b.into());
-            out.register("PT");
-        }
-        (0xc23..=0xc25, _, _) if b < 64 => {
-            let name = match (opcode, c & !255) {
-                (0xc23, 0x0800_0000) => "FFMA",
-                (0xc24, 0x0f8e_0200) => "IMAD",
-                (0xc25, 0x0f8e_0000) if dst & 1 == 0 && extra == 255 => "IMAD.WIDE.U32",
-                _ => return,
-            };
-            out.start(SLOT, name);
-            registers(out, &[dst, left]);
-            uniform(out, right);
-            registers(out, &[extra]);
-        }
-        (0x825, 4 | 8, _) if c & !255 == 0x078e_0000 && dst & 1 == 0 && extra & 1 == 0 => {
-            out.start(SLOT, "IMAD.WIDE.U32");
-            registers(out, &[dst, left]);
-            out.hex(b.into());
-            registers(out, &[extra]);
-        }
-        (0x290, _, _) if b < 64 && dst < 64 && left < 64 && c & !63 == 0x0fff_e000 => {
-            out.start_with(SLOT, &[predicate, "UIADD3"]);
-            for number in [dst, left, right, extra] {
-                uniform(out, number);
-            }
-        }
-        (0x890, _, 0x0fff_e03f) if dst < 64 && left < 64 => {
-            out.start(SLOT, "UIADD3");
-            uniform(out, dst);
-            uniform(out, left);
-            out.separate();
-            out.part(Role::Immediate, |out| {
-                let signed = b as i32;
-                if signed < 0 {
-                    out.push("-");
-                }
-                out.push_hex(signed.unsigned_abs().into());
-            });
-            uniform(out, extra);
-        }
-        (0x812, _, 0x0780_c0ff) if b <= i32::MAX as u32 => {
-            out.start(SLOT, "LOP3.LUT");
-            out.register("P0");
-            registers(out, &[dst, left]);
-            out.hex(b.into());
-            registers(out, &[extra]);
-            out.hex(0xc0);
-            out.register("!PT");
-        }
-        (0x81c, 0, _) if a >> 16 == 0 && c & !0x1f00 == 0x03f0_e070 => {
-            out.start(SLOT, "PLOP3.LUT");
-            out.register("P0");
-            for _ in 0..4 {
-                out.register("PT");
-            }
-            out.hex(((c >> 5) & 0xf8).into());
-            out.hex(0);
-        }
-        (0x824, 1, _) if c & !255 == 0x078e_0200 => {
-            out.start(SLOT, "IMAD.IADD");
-            registers(out, &[dst, left]);
-            out.hex(1);
-            registers(out, &[extra]);
-        }
-        (0x836, 0xffff_fffc | 0xffff_fffe, 0) => {
-            out.start(SLOT, "VIADD");
-            registers(out, &[dst, left]);
-            out.hex(b.into());
-        }
-        (0x224, 0xff, 0x078e_00ff) if left == 255 => {
-            out.start(SLOT, "IMAD.MOV.U32");
-            registers(out, &[dst, left, right, extra]);
-        }
-        (0xe24, 4 | 6, 0x0f8e_00ff) if left == 255 => {
-            out.start(SLOT, "IMAD.U32");
-            registers(out, &[dst, left, extra]);
-            uniform(out, right);
-        }
-        (0xc0c, _, 0x0bf0_1270 | 0x0bf0_6070) if dst == 0 && b < 64 => {
-            let name = if c == 0x0bf0_1270 {
-                "ISETP.LT.AND"
-            } else {
-                "ISETP.GE.U32.AND"
-            };
-            out.start(SLOT, name);
-            out.register("P0");
-            out.register("PT");
-            registers(out, &[left]);
-            uniform(out, right);
-            out.register("PT");
-        }
-        (0x80c, 1 | 3, 0x03f2_4270 | 0x03f0_6270) if dst == 0 => {
-            let (name, condition) = if c == 0x03f2_4270 {
-                ("ISETP.GT.AND", "P1")
-            } else {
-                ("ISETP.GE.AND", "P0")
-            };
-            out.start(SLOT, name);
-            out.register(condition);
-            out.register("PT");
-            registers(out, &[left]);
-            out.hex(b.into());
-            out.register("PT");
-        }
-        (0x20c, 0xff, 0x0070_4670) if dst == 0 => {
-            out.start(SLOT, "ISETP.GT.OR");
-            out.register("P0");
-            out.register("PT");
-            registers(out, &[left, right]);
-            out.register("P0");
-        }
-        _ => {}
+        _ => alu::decode([a, b, c, control], predicate, out),
     }
 }

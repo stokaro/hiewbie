@@ -14,15 +14,22 @@ for seven additional PTX loops and the byte-by-byte comparison procedure.
 
 `arrays.ptx` contains two more original kernels, `axpy` and `gather`, for
 testing address calculations, memory operations and fused multiply-add.
-Build the relocatable object here with `ptxas` 13.1.115 on Linux AArch64.
+`lanes.ptx` adds four original kernels. `slope` computes an absolute weighted
+difference, `tile_copy` permutes a vector across a block barrier, `tally`
+adds even values in a loop and `saturate` caps a value. They exercise
+floating-point modifiers, predicate and carry operands, thread coordinates
+and reuse flags. We inspect compiler output without running the kernels.
+Build the relocatable objects here with `ptxas` 13.1.115 on Linux AArch64.
 
 ```sh
 ptxas -arch=sm_90 -c arrays.ptx -o arrays.cubin
+ptxas -arch=sm_90 -c lanes.ptx -o lanes.cubin
 ```
 
-The [offline replay](../../../plugins/sass/replay.py) checks the object
-digest and compares the 56 instruction slots and two direct branches
-against `nvdisasm` 13.1.115. No vendor listing ships with the test.
+The [offline replay](../../../plugins/sass/replay.py) verifies both objects
+against `nvdisasm` 13.1.115. It checks all 56 instruction slots and two direct
+branches in `arrays.cubin` and all 160 slots and nine branches in `lanes.cubin`.
+No vendor listing ships with the test.
 
 `sass.fatbin` packages two of the experiment's relocatable objects.
 To reproduce it in a scratch directory with CUDA 13.1 Update 1 on Linux

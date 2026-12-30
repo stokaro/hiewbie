@@ -16,12 +16,16 @@ fn read(bytes: &[u8], address: u64, big_endian: bool) -> Instruction {
 }
 
 fn form(a: u32, b: u32, c: u32) -> Instruction {
+    scheduled(a, b, c, 0x000fe200)
+}
+
+fn scheduled(a: u32, b: u32, c: u32, control: u32) -> Instruction {
     let mut bytes = [0; SLOT];
     for (field, value) in bytes
         .as_chunks_mut::<4>()
         .0
         .iter_mut()
-        .zip([a, b, c, 0x000fe200])
+        .zip([a, b, c, control])
     {
         field.copy_from_slice(&value.to_le_bytes());
     }
@@ -29,12 +33,13 @@ fn form(a: u32, b: u32, c: u32) -> Instruction {
 }
 
 #[test]
-fn all_seven_checked_in_code_sections_keep_their_slots_and_edges() {
+fn all_checked_in_code_sections_keep_their_slots_and_edges() {
     // The full reference comparison needs the offline CUDA tools. These
     // inputs and their measured branch pairs are also available in CI.
     let paths = include_bytes!("../../../tests/fixtures/gpu/sass-sm90.cubin");
     let calls = include_bytes!("../../../tests/fixtures/gpu/sample.cubin");
     let arrays = include_bytes!("../../../tests/fixtures/gpu/arrays.cubin");
+    let lanes = include_bytes!("../../../tests/fixtures/gpu/lanes.cubin");
     let mut edges = Vec::new();
     for (start, code) in [
         (0x880, &paths[0x880..0xa00]),
@@ -44,6 +49,10 @@ fn all_seven_checked_in_code_sections_keep_their_slots_and_edges() {
         (0xd00, &calls[0xd00..0xe80]),
         (0x900, &arrays[0x900..0xa80]),
         (0xa80, &arrays[0xa80..0xc80]),
+        (0xd80, &lanes[0xd80..0xf00]),
+        (0xf00, &lanes[0xf00..0x1380]),
+        (0x1380, &lanes[0x1380..0x1580]),
+        (0x1580, &lanes[0x1580..0x1780]),
     ] {
         for (i, slot) in code.chunks(SLOT).enumerate() {
             let pc = start + (i * SLOT) as u64;
@@ -69,6 +78,15 @@ fn all_seven_checked_in_code_sections_keep_their_slots_and_edges() {
             (0xdc0, Kind::Jump, 0xdc0),
             (0x9f0, Kind::Jump, 0x9f0),
             (0xbb0, Kind::Jump, 0xbb0),
+            (0xe40, Kind::Jump, 0xe40),
+            (0xfe0, Kind::Branch, 0x1290),
+            (0x1050, Kind::Branch, 0x1180),
+            (0x1170, Kind::Branch, 0x1070),
+            (0x1190, Kind::Branch, 0x1240),
+            (0x1250, Kind::Branch, 0x1290),
+            (0x12b0, Kind::Jump, 0x12b0),
+            (0x14e0, Kind::Jump, 0x14e0),
+            (0x16b0, Kind::Jump, 0x16b0),
         ]
     );
 }
@@ -140,6 +158,59 @@ fn absolute_calls_display_the_stored_operand_without_a_file_target() {
 }
 
 #[test]
+fn reuse_and_predicate_fields_are_independent() {
+    for (a, b, c, text) in [
+        (
+            0x04037c10,
+            5,
+            0x08ffe4ff,
+            "IADD3.X R3,R4.reuse,UR5,RZ,P1,!PT",
+        ),
+        (0x00027c10, 4, 0x0ff3e0ff, "IADD3 R2,P1,R0.reuse,UR4,RZ"),
+        (0x00047819, 2, 0x6ff, "SHF.L.U32 R4,R0.reuse,0x2,RZ"),
+        (
+            0x04009824,
+            4,
+            0x078e00ff,
+            "@!P1 IMAD.SHL.U32 R0,R4.reuse,0x4,RZ",
+        ),
+        (0x07008210, 4, 0x07ffe0ff, "@!P0 IADD3 R0,R7.reuse,R4,RZ"),
+        (
+            0x06ff7812,
+            1,
+            0x0782c0ff,
+            "LOP3.LUT P1,RZ,R6.reuse,0x1,RZ,0xc0,!PT",
+        ),
+    ] {
+        assert_eq!(scheduled(a, b, c, 0x040fe200).text(), text);
+        assert_eq!(
+            scheduled(a, b, c, 0x020fe200).text(),
+            text.replace(".reuse", "")
+        );
+        assert_eq!(scheduled(a, b, c, 0x080fe200).status(), Status::Unknown);
+    }
+}
+
+#[test]
+fn unmeasured_modifiers_do_not_produce_an_instruction() {
+    for out in [
+        scheduled(0x7918, 0, 0, 0x040fe200),
+        form(0x00007b1d, 0, 0x00010001),
+        form(0x00037919, 0, 0x2201),
+        form(0x04027221, 6, 0x400),
+        form(0x04027221, 0x100, 0x200),
+        form(0x04027c20, 64, 0x08400000),
+        form(0x04037c10, 5, 0x08ffe5ff),
+        form(0x04007824, 4, 0x078e10ff),
+    ] {
+        assert_eq!(out.status(), Status::Unknown);
+        assert_eq!(out.length(), SLOT);
+        assert!(out.targets().is_empty());
+        assert_eq!(out.text(), "");
+    }
+}
+
+#[test]
 fn fields_control_the_operands() {
     // Additional field combinations checked with the offline reference.
     for (a, b, c, text) in [
@@ -177,6 +248,23 @@ fn fields_control_the_operands() {
             "ISETP.GE.U32.AND P0,PT,R7,UR5,PT",
         ),
         (0x04097824, 0x1, 0x078e0206, "IMAD.IADD R9,R4,0x1,R6"),
+        (0x0707b824, 1, 0x078e0208, "@!P3 IMAD.IADD R7,R7,0x1,R8"),
+        (0x0000720c, 5, 0x03f06070, "ISETP.GE.U32.AND P0,PT,R0,R5,PT"),
+        (0x0000780c, 3, 0x03f44270, "ISETP.GT.AND P2,PT,R0,0x3,PT"),
+        (0x06ff7812, 1, 0x078ec0ff, "LOP3.LUT RZ,R6,0x1,RZ,0xc0,!PT"),
+        (0x04027810, 16, 0x07ffe0ff, "IADD3 R2,R4,0x10,RZ"),
+        (0x04047810, 16, 0x07f7e0ff, "IADD3 R4,P3,R4,0x10,RZ"),
+        (0xff057224, 255, 0x018e0605, "IMAD.X R5,RZ,RZ,R5,P3"),
+        (0xff057224, 255, 0x078e0006, "IMAD.MOV.U32 R5,RZ,RZ,R6"),
+        (0x04047827, 4, 0x078e00ff, "IMAD.HI.U32 R4,R4,0x4,RZ"),
+        (0x00007202, 0xff, 0xf00, "MOV R0,RZ"),
+        (0x00037919, 0, 0x2200, "S2R R3,SR_TID.Y"),
+        (0x00037919, 0, 0x2300, "S2R R3,SR_TID.Z"),
+        (0x00007b1d, 0, 0x10000, "BAR.SYNC.DEFER_BLOCKING 0x0"),
+        (0x05057221, 6, 0x100, "FADD R5,-R5,R6"),
+        (0x06077221, 0x800000ff, 0x200, "FADD R7,|R6|,-RZ"),
+        (0x04027221, 0x80000006, 0x300, "FADD R2,-|R4|,-R6"),
+        (0x05067c20, 8, 0x08400000, "FMUL R6,R5,UR8"),
         (0x00057802, 0xff, 0xf00, "MOV R5,0xff"),
         (0x18007950, 0, 0x03e00000, "RET.ABS.NODEC R24 0x0"),
         (

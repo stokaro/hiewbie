@@ -55,9 +55,11 @@ document invalidates those checks. A different toolchain can produce a
 record outside this profile. Use Hex or F8 to inspect such files. For
 headerless code you must know its target and start at a 16-byte boundary.
 
-Supported forms include predicated `BRA` and `EXIT`, integer arithmetic,
-predicate operations, loads and stores, address calculations, `FFMA`
-and `HMMA.16816.F32`. The [guest](src/lib.rs) checks the fields it
+Supported forms include predicated `BRA` and `EXIT`, loads and stores,
+address calculations and a block barrier. The [arithmetic decoder](src/alu.rs)
+handles selected integer and predicate operations, carry inputs and outputs,
+`.reuse` on the first source, `FADD`, `FMUL`, `FFMA` and `HMMA.16816.F32`.
+The [guest](src/lib.rs) checks the fields it
 recognizes. It leaves unsupported slots at their full length and reports
 short tails as truncated. There is no assembler. A stored absolute call
 operand may need relocation, so it has no jump number. The plugin does
@@ -79,9 +81,9 @@ For the optional reference comparison, build the editor with
 `cargo build --locked -p hiewbie`. Set `repo` to the absolute checkout
 path and change to an empty scratch directory. The capture step uses
 Linux AArch64 CUDA 13.1 Update 1 (`ptxas` and `nvdisasm` 13.1.115).
-The second step can run on a different machine with the five generated
-files. The editor reads the four CUBINs. Only the comparison script
-reads the reference listings.
+You can copy the eight generated files to a separate checkout on another
+machine for the second step. The editor reads five CUBINs and one raw
+instruction stream. Only the comparison script reads the reference listings.
 
 ```sh
 python3 "$repo/plugins/sass/replay.py" --capture
@@ -99,6 +101,12 @@ the [generated inputs](../../tests/fixtures/gpu/README.md) only.
 | `checks.cubin`, seven generated loops | 728/728 | 33/33 |
 | `sample.cubin`, two kernels and a helper | 56/56 | 3/3 |
 | `arrays.cubin`, `axpy` and `gather` | 56/56 | 2/2 |
+| `lanes.cubin`, four kernels with predication and floating-point math | 160/160 | 9/9 |
+
+The replay also generates `operands.raw` by varying predicates, register
+numbers, modifiers and reuse flags independently. All 1,545 generated slots
+matched the reference. These combinations test how the decoder reads
+individual fields. They do not measure instruction frequency in real kernels.
 
 See the [original experiment](../../docs/evidence/sm90-listing.md)
 for the profile evidence, the branch calculation and the reasons
