@@ -12041,6 +12041,49 @@ mod tests {
     }
 
     #[test]
+    fn browser_fatbin_navigation_keeps_stored_and_logical_bytes_separate() {
+        let host = include_bytes!("../../../tests/fixtures/gpu/cuda-host.elf");
+        let plain = include_bytes!("../../../tests/fixtures/gpu/nv-none.fatbin");
+        let mut session = Session::new(MemorySource::new(host.to_vec()));
+        session.register_extension(include_bytes!("../../../plugins/fatbin/fatbin.hxe"));
+        session.request(Request::RunExtensionCommand {
+            id: "extension.fatbin.browse".into(),
+            arguments: vec![],
+        });
+        let ticket = finish_extension(&mut session);
+        let results = session.frame().extension_results.unwrap();
+        let index = results
+            .view
+            .iter()
+            .position(|row| row.text.starts_with("ID CB0 "))
+            .unwrap();
+        assert_eq!(results.view[index].offset.as_deref(), Some("00000CF0"));
+        assert!(results.output.is_none());
+        session.request(Request::ExtensionViewEvent {
+            ticket,
+            index,
+            column: 0,
+            key: "x".into(),
+        });
+        let ticket = finish_extension(&mut session);
+        assert_eq!(
+            session.extension_output(ticket).unwrap(),
+            &plain[0x358..0x358 + 5392]
+        );
+        session.request(Request::ExtensionViewRow {
+            ticket,
+            index,
+            column: 0,
+        });
+        assert_eq!(session.editor.cursor().get(), 0xcf0);
+        assert_eq!(session.editor.mode(), ViewMode::Hex);
+        session.request(Request::PointerReturn);
+        assert_eq!(session.editor.cursor().get(), 0);
+        assert_eq!(session.editor.document().source().as_slice(), host);
+        assert!(!session.dirty());
+    }
+
+    #[test]
     fn browser_cubin_navigation_returns_from_each_kind_of_record() {
         let bytes = include_bytes!("../../../tests/fixtures/gpu/sample.cubin");
         let mut session = Session::new(MemorySource::new(bytes.to_vec()));

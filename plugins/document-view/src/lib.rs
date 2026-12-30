@@ -68,6 +68,10 @@ pub fn label(text: &str) -> String {
 pub struct Index {
     pub rows: Vec<(Option<Span>, String)>,
     pub text: bool,
+    #[cfg(feature = "actions")]
+    pub message: String,
+    #[cfg(all(feature = "actions", target_arch = "wasm32"))]
+    pub action: Option<fn(&Document, &mut Index, usize, i32)>,
     page: usize,
     full: bool,
 }
@@ -94,6 +98,10 @@ impl Index {
         }
         let mode = if self.text { "text" } else { "hex" };
         let mut report = format!("M Page {}/{}  Enter opens in {mode}", self.page + 1, pages);
+        #[cfg(feature = "actions")]
+        if !self.message.is_empty() {
+            report = format!("M {}/{}  {}", self.page + 1, pages, self.message);
+        }
         if pages > 1 {
             report.push_str("  n/p change page");
         }

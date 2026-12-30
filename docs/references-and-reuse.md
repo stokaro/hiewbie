@@ -1,5 +1,12 @@
 # References and source reuse
 
+The [CUDA fatbin plugin](../plugins/fatbin/README.md) is an original MIT
+reader of [generated records](../tests/fixtures/gpu/README.md#cuda-fat-binaries)
+from our own PTX and CUDA sources. We used nvcc, fatbinary and cuobjdump
+offline to compare the record layout, membership and extracted bytes.
+The plugin embeds the [MIT notices](../plugins/fatbin/THIRD_PARTY.txt)
+for its [Rust codecs](dependencies.md#cuda-fatbin-compression).
+
 The [CUBIN plugin](../plugins/cubin/README.md) is original MIT Rust.
 It joins the editor's ELF section ranges with fields observed on our
 [generated CUDA objects](../tests/fixtures/gpu/README.md). The fixture

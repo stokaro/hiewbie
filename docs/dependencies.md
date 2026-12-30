@@ -531,6 +531,18 @@ files. The target graph, checksums, and license filenames come from the locked
 registry archives. [Zstandard source](https://github.com/KillingSpark/zstd-rs/tree/aa145e8757c6982aab6a8336d3bba43d1a4c6fae)
 [Checksum source](https://github.com/shepmaster/twox-hash/tree/0222275b9e2faaa0a09eead8057753609ff891d1)
 
+## CUDA fatbin compression
+
+The optional [CUDA fatbin guest](../plugins/fatbin/Cargo.lock) uses
+`lz4_flex` 0.14.2 (MIT, [source](https://github.com/pseitz/lz4_flex/tree/bce9eb0b5eb409838d2b0ed85d09de1ad11e4f7c),
+`LICENSE`). We reviewed the locked Rust block decoder with default features
+off and `std`, `safe-decode` and `checked-decode` enabled. For Zstandard
+the guest pins the same `ruzstd` and `twox-hash` revisions and features as
+[ELF compression](#portable-elf-compression). No C backend is linked.
+[License copies](../plugins/fatbin/THIRD_PARTY.txt) are embedded in the
+standalone HXE. Neither the host's runtime dependency graph nor the
+installation requirements change.
+
 ## WebAssembly plugin runtime
 
 Wasmi 2.0.6 archive checksums, source revisions and notice copies were

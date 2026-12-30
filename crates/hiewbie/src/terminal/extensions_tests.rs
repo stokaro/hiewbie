@@ -2536,6 +2536,41 @@ fn zip_sample(names: &[&str]) -> Vec<u8> {
 }
 
 #[test]
+fn fatbin_navigation_uses_the_second_compressed_record_and_returns() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("fatbin.hxe"),
+        include_bytes!("../../../../plugins/fatbin/fatbin.hxe"),
+    )
+    .unwrap();
+    let host = include_bytes!("../../../../tests/fixtures/gpu/cuda-host.elf");
+    let mut app = ui(host);
+    app.extension_directory = Some(directory.path().to_owned());
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app.dispatch(Command::Goto(FileOffset::new(0x20)));
+    index_command(&mut app, "extension.fatbin.browse");
+    assert!(app.run_pending_extension());
+    let view = screen(&mut app, 80, 25);
+    for expected in [".nvFatBinSegment", "ID 208", "ID CB0", "1114 stored"] {
+        assert!(view.contains(expected), "{view}");
+    }
+    key(&mut app, KeyCode::Home);
+    for _ in 0..5 {
+        key(&mut app, KeyCode::Down);
+    }
+    key(&mut app, KeyCode::Char('x'));
+    assert!(app.run_pending_extension());
+    let view = screen(&mut app, 80, 25);
+    assert!(view.contains("ID CB0  5392 extracted bytes"), "{view}");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), 0xcf0);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 0x20);
+    assert!(!app.editor.document().is_dirty());
+    assert_eq!(app.editor.document().source().as_slice(), host);
+}
+
+#[test]
 fn cubin_navigation_separates_code_and_elf_records_and_preserves_pending_edits() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(

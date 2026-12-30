@@ -1,0 +1,24 @@
+[package]
+name = "hiewbie-fatbin"
+description = "Inspect CUDA fat binaries and extract bounded images from the current document"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hiewbie-document-view = { path = "../document-view", features = ["actions", "abi2"] }
+lz4_flex = { version = "=0.14.2", default-features = false, features = ["std", "safe-decode", "checked-decode"] }
+ruzstd = { version = "=0.9.1", default-features = false, features = ["std", "hash"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

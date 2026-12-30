@@ -51,6 +51,9 @@ scripts/hem_browser_smoke.mjs text eol=lf
 # Compiled raw code whose bytes the detection tests examine.
 tests/fixtures/raw_code/*.bin binary
 tests/fixtures/gpu/*.cubin binary
+tests/fixtures/gpu/*.fatbin binary
+tests/fixtures/gpu/*.elf binary
+tests/fixtures/gpu/*.s text eol=lf
 tests/fixtures/gpu/*.ptx text eol=lf
 
 # Known-answer vectors, compared line by line on every host.

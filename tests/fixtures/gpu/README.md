@@ -61,3 +61,80 @@ ELF header are available even if CUDA interpretation fails.
 The public [CUDA Binary Utilities guide](https://docs.nvidia.com/cuda/cuda-binary-utilities/)
 describes the offline commands. This fixture establishes no decoder or
 execution support.
+
+## CUDA fat binaries
+
+The fatbins contain output from the MIT sources in this directory.
+Use an empty working directory with copies of `samples.ptx`, `store.cu`
+and `wrapper.s`. With CUDA 13.1 Update 1 (V13.1.115) run
+
+```sh
+sed 's/sm_90/sm_80/' samples.ptx >sm80.ptx
+for mode in none size speed
+do
+  nvcc --fatbin --compress-mode="$mode" \
+    -gencode arch=compute_90,code=sm_90 \
+    -gencode arch=compute_90,code=compute_90 \
+    -gencode arch=compute_80,code=sm_80 sm80.ptx -o "nv-$mode.fatbin"
+  cuobjdump -xelf all -xptx all "nv-$mode.fatbin"
+done
+nvcc --fatbin --compress-mode=none \
+  -gencode arch=compute_90,code=lto_90 store.cu -o nv-lto.fatbin
+cuobjdump -elf nv-lto.fatbin
+as -o cuda-host.elf wrapper.s
+cuobjdump -lelf -lptx cuda-host.elf
+```
+
+The three PTX builds produced identical files on Linux x86-64 and AArch64.
+The LTO input and host object were built on Linux AArch64 with GNU as for
+the host. The LTO case checks a kind 8 NVVM payload at 88h. The ELF wraps
+two copies of the size-optimized fatbin with eight zero bytes between
+them. The registration section at 40h is separate from the data at 58h.
+There are four CUBINs and two PTX entries. The repeated `sm_90` CUBINs
+have record IDs 208h and CB0h and stored bytes at 248h and CF0h.
+
+For CUDA 12.6 Update 3 on Linux x86-64 run
+
+```sh
+ptxas -arch=sm_90 -c samples.ptx -o old.cubin
+fatbinary --64 --create=cuda12.fatbin --compress-all \
+  --image3=kind=elf,sm=90,file=old.cubin \
+  --image3=kind=ptx,sm=90,file=samples.ptx
+cuobjdump -xelf all -xptx all cuda12.fatbin
+```
+
+The [nvcc manual](https://docs.nvidia.com/cuda/cuda-compiler-driver-nvcc/)
+describes the compression choices. The following **observations** apply
+to the generated files. All fields are little-endian. The outer record
+starts with 32-bit magic BA55ED50h, 16-bit version 1, 16-bit header size
+16 and the 64-bit length of the following data. Each image starts on an
+eight-byte boundary.
+
+| Image field | Byte offset (decimal) | Width in bytes |
+| --- | ---: | ---: |
+| Kind (1 PTX, 2 CUBIN, 8 NVVM) | 0 | 2 |
+| Version 0101h | 2 | 2 |
+| Header size | 4 | 4 |
+| Payload size including padding | 8 | 8 |
+| Compressed size or zero | 16 | 4 |
+| Recorded SM | 28 | 4 |
+| Flags (11h plain, 2011h LZ4, 8011h Zstandard) | 40 | 8 |
+| Uncompressed count or zero | 56 | 8 |
+
+The [regressions](../../../plugins/fatbin/src/tests.rs) compare decoded
+data with the plain ranges checked against `cuobjdump` extractions.
+Each cell gives the stored file offset in hex and byte count in decimal.
+The CUDA 13.1 PTX record says 90 even though the source declares 80.
+The decoded PTX occupies 695 bytes with its terminator. Both extraction
+tools return 694 source bytes.
+
+| Input | PTX | CUBIN sm_90 | CUBIN sm_80 |
+| --- | --- | --- | --- |
+| nv-none | 60h + 696 | 358h + 5392 | 18A8h + 4712 |
+| nv-size | 60h + 336 | 1F0h + 1114 | 690h + 1034 |
+| nv-speed | 60h + 434 | 258h + 5392 | 17A8h + 4712 |
+
+The size build compresses all three images with Zstandard. The speed
+build uses LZ4 only for PTX. CUDA 12.6 uses LZ4 for both images, including
+the 5,432-byte relocatable CUBIN. These samples establish no general
+compatibility with other header or codec variants.

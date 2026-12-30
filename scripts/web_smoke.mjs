@@ -5679,6 +5679,25 @@ try {
     await runEntry("Esc");
     console.log("PASS: Chromium kept a Wasm module's private data for the next File until Forget removed it.");
 
+    // Both records describe sm_90. Only their file offsets distinguish them.
+    const fatbinHost = join(directory, "cuda-host.elf");
+    const fatbin = await readFile(new URL("../tests/fixtures/gpu/cuda-host.elf", import.meta.url));
+    await writeFile(fatbinHost, fatbin);
+    await writeFile(join(pluginDirectory, "fatbin.hxe"), await readFile(new URL("../plugins/fatbin/fatbin.hxe", import.meta.url)));
+    await selectFile("#file", fatbinHost);
+    await mode("Hex");
+    await loadPlugin("fatbin.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("extension.fatbin.browse"), "completed");
+    await poll("two CUDA objects for the same target", async () =>
+        (await text("#dialog-form")).includes("ID CB0"));
+    await evaluate('[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes("ID CB0 ")).click()');
+    await waitPosition("0000000000000CF0");
+    await key("Backspace");
+    await waitPosition("0000000000000000");
+    assert.deepEqual(await readFile(fatbinHost), fatbin);
+    console.log("PASS: Chromium followed the second compressed CUDA object in an ELF file and returned.");
+
     // Code, symbol and metadata destinations are separate in a CUDA object.
     const cubinFile = join(directory, "sample.cubin");
     const cubin = await readFile(new URL("../tests/fixtures/gpu/sample.cubin", import.meta.url));

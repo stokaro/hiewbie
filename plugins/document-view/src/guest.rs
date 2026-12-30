@@ -60,7 +60,7 @@ pub fn analyze(build: fn(&Document, &str) -> Index) -> i32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_abi() -> i32 {
-    1
+    if cfg!(feature = "abi2") { 2 } else { 1 }
 }
 
 #[unsafe(no_mangle)]
@@ -70,6 +70,20 @@ pub extern "C" fn hiewbie_output() -> *const u8 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn hiewbie_event(_row: i32, key: i32) -> i32 {
+    #[cfg(feature = "actions")]
+    if key != 0 {
+        VIEW.with_borrow_mut(|index| {
+            if let Some(action) = index.action
+                && let Ok(row) = usize::try_from(_row)
+                && row < super::PAGE
+            {
+                // SAFETY: this is the length of the same captured revision.
+                let len = u64::try_from(unsafe { document_len() }).unwrap_or(0);
+                let doc = Document(Span { offset: 0, len });
+                action(&doc, index, index.page * super::PAGE + row, key);
+            }
+        });
+    }
     let report = VIEW.with_borrow_mut(|index| index.render(key));
     let len = report.len() as i32;
     REPORT.set(report);
