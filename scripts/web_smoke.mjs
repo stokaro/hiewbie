@@ -5784,6 +5784,18 @@ try {
     await waitPosition("0000000000000B70");
     await poll("an sm_90 branch in the main editor", async () =>
         (await decodeRows()).includes("@P1 BRA") && await evaluate('document.querySelector("#popup").hidden'));
+    await resizePage(2240, 900);
+    await runMenuAction("View", "view.toggle-inspector");
+    await poll("the first load at the SASS destination", async () =>
+        (await text("#inspector")).includes("LDG.E.STRONG.SYS R6,desc[UR4][R4.64]"));
+    const slotBytes = await evaluate(
+        '[...document.querySelectorAll("#inspector .inspector-bytes")].map(span => span.textContent)');
+    assert.equal(slotBytes.length, 6);
+    assert.deepEqual(slotBytes.slice(0, 2), ["81 79 06 04 04 00 00 00", "00 59 1F 0C 00 A8 2E 00"]);
+    assert(await evaluate('document.querySelector("#popup").hidden'));
+    await waitPosition("0000000000000B70");
+    await runMenuAction("View", "view.toggle-inspector");
+    await restorePage();
     for (const [press, offset] of [["ArrowDown", "B80"], ["ArrowUp", "B70"], ["1", "AF0"], ["Backspace", "B70"]]) {
         await key(press);
         await waitPosition(offset.padStart(16, "0"));
