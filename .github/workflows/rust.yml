@@ -902,6 +902,13 @@ jobs:
             cargo test --locked --manifest-path "plugins/$plugin/Cargo.toml"
             sh plugins/build.sh "$plugin" --check
           done
+      - name: Test the SASS decoder and compare its HXE package
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: |
+          cargo test --locked --manifest-path plugins/sass/Cargo.toml
+          sh plugins/build.sh sass --check
       - name: Rebuild the NES cartridge plugin and compare its bytes
         if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
         env:

@@ -69,10 +69,10 @@ fn inspect(doc: &impl Source, image: &str, view: &mut Index) -> Result<(), &'sta
         }
     }
     for code in sections.iter().filter(|s| s.code()) {
-        view.row(code.span, &format!("{}  {} bytes", code.name, code.size));
+        view.code(code.span, &format!("{}  {} bytes", code.name, code.size));
         if let Some(functions) = symbols.get(&code.index) {
             for symbol in functions {
-                view.row(
+                view.code(
                     symbol.code,
                     &format!("  {}  {}  {} bytes", symbol.role, symbol.name, symbol.len),
                 );

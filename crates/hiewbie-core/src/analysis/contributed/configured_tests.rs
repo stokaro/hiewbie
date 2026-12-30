@@ -37,6 +37,7 @@ impl Words {
                 profiles: Vec::new(),
                 machines: Vec::new(),
                 odd: Vec::new(),
+                elf_code: None,
                 bundle: None,
                 context: None,
                 config: Some("Word size".into()),

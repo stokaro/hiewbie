@@ -623,6 +623,7 @@ enum End {
     File,
     AddressSpace,
     MapRange,
+    Section,
     Incomplete,
 }
 
@@ -633,6 +634,7 @@ impl End {
             Self::File => "file",
             Self::AddressSpace => "address_space",
             Self::MapRange => "map_range",
+            Self::Section => "section",
             Self::Incomplete => "incomplete",
         }
     }
@@ -1201,6 +1203,12 @@ fn decode_run(
     let file_end = editor.document().len();
     let endian = editor.decode_context().endian;
     let mut first = offset - context as u64;
+    let section = editor
+        .decoder_code_range(architecture, FileOffset::new(offset))
+        .map_err(|error| error.to_string())?;
+    if let Some(span) = &section {
+        first = first.max(span.start);
+    }
     let origin = offset;
     // An address that the options give to a position is not one of the file,
     // so its relocations do not apply.
@@ -1233,6 +1241,10 @@ fn decode_run(
         };
         let rooms = [
             (Some(file_end.saturating_sub(offset)), End::File),
+            (
+                section.as_ref().map(|span| span.end.saturating_sub(offset)),
+                End::Section,
+            ),
             (space_room, End::AddressSpace),
             (
                 map_end.map(|end| end.saturating_sub(address)),
@@ -1304,6 +1316,9 @@ fn decode_run(
             }
             let next = at + instruction.length;
             let place = (offset + at as u64, address + at as u64);
+            if let Some(span) = &section {
+                instruction.restrict_code_targets(span, place.0, place.1, architecture.alignment);
+            }
             let mut external = None;
             if linked {
                 let place = (FileOffset::new(place.0), VirtualAddress::new(place.1));
@@ -1481,6 +1496,7 @@ impl DecoderRecords {
                 "count" if self.references.is_some() => "the count of references",
                 "count" => "the count of instructions",
                 "file" => "the end of the file",
+                "section" => "the end of the code section",
                 "address_space" => "the end of the address space",
                 "incomplete" => self
                     .references

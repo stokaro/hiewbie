@@ -68,6 +68,8 @@ pub fn label(text: &str) -> String {
 pub struct Index {
     pub rows: Vec<(Option<Span>, String)>,
     pub text: bool,
+    #[cfg(feature = "code")]
+    code_rows: Vec<usize>,
     #[cfg(feature = "actions")]
     pub message: String,
     /// A single prepared member. All other rows still open the stored bytes.
@@ -92,6 +94,16 @@ impl Index {
         self.row(None, name);
     }
 
+    /// Only executable ranges may stay in a matching decoder. Symbols,
+    /// relocations and other records still open as bytes.
+    #[cfg(feature = "code")]
+    pub fn code(&mut self, span: Option<Span>, name: &str) {
+        if span.is_some() && self.rows.len() < MAX_ROWS {
+            self.code_rows.push(self.rows.len());
+        }
+        self.row(span, name);
+    }
+
     pub fn render(&mut self, key: i32) -> String {
         let pages = self.rows.len().div_ceil(PAGE).max(1);
         match u8::try_from(key) {
@@ -100,7 +112,9 @@ impl Index {
             _ => {}
         }
         let mode = if self.text { "text" } else { "hex" };
-        let mut report = String::from(if self.text {
+        let mut report = String::from(if cfg!(feature = "code") {
+            "M Enter Go to"
+        } else if self.text {
             "M Enter Text"
         } else {
             "M Enter Hex"
@@ -116,9 +130,18 @@ impl Index {
             report.push_str("  Index limited to 8192 rows");
         }
         report.push('\n');
+        #[cfg(feature = "code")]
+        let mut positions = self.page * PAGE..;
         for (span, name) in self.rows.iter().skip(self.page * PAGE).take(PAGE) {
+            #[cfg(feature = "code")]
+            let position = positions.next().unwrap_or(MAX_ROWS);
             match span {
                 Some(Span { offset, len }) => {
+                    #[cfg(feature = "code")]
+                    if self.code_rows.binary_search(&position).is_ok() {
+                        let _ = writeln!(report, "C {offset} {len} view.code-or-hex {name}");
+                        continue;
+                    }
                     #[cfg(feature = "actions")]
                     if let Some((prepared, command, size)) = self.member
                         && *span == Some(prepared)

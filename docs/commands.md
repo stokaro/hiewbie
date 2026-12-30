@@ -4357,6 +4357,15 @@ the ESP32-S3 uses for others. Without a terminal, use `--contribution decoder` w
 `--entry`, `--address` or `--base`, `--cpu xtensa.xtensa.esp32` for the chip and
 `--bank 0:0` for the first image.
 
+For an NVIDIA Hopper kernel, load the [SASS extension](../plugins/sass/README.md)
+and choose `sass.sm90` in Ctrl+A. In the browser, choose the profile in
+F8 Header and switch to Decode with F4. The plugin recognizes a subset of
+`sm_90`. The [CUBIN index](../plugins/cubin/README.md) opens a kernel in
+Decode when that decoder is active and the image matches its profile.
+In the [sample](../tests/fixtures/gpu/sass-sm90.cubin), go to B70h. Down
+steps 16 bytes to B80h. Up and the number beside `@P1 BRA` take you to
+AF0h. Backspace returns to B70h. F8 still shows the ELF header.
+
 IA-64 packs three instructions into a bundle of 16 bytes with one address. Code
 shows the address in the first row of the bundle and joins its rows with a
 bracket. The title and the name prompt show the address of the bundle plus the
@@ -5690,8 +5699,18 @@ of its first byte, so one address can stand for two places. In an ELF or COFF ob
 Code, and a target comes from the relocation of its instruction: a linked one
 replaces the number in the text, and a symbol of another file has no target and
 is the `external` field of the row in JSON. The
-last line says why decoding ended: the count, the end of the file, of the
-address space or of the map's range.
+last line tells you whether decoding reached the requested count or the end
+of the file, address space, mapped range or code section.
+
+An [`elf-code=` profile](adr/0015-extension-contribution-points.md#explicit-elf-code-profiles)
+checks the current ELF file before decoding. Start inside an executable
+section. A batch that stops at its boundary reports `"end": "section"` in
+JSON, even if another kernel follows immediately. For example, the last
+instruction of `tile` is the only row printed by this command.
+
+```sh
+hiewbie --json --run-extension plugins/sass/sass.hxe --contribution decoder --offset 9F0 --count 2 tests/fixtures/gpu/sass-sm90.cubin
+```
 
 `--references` lists what refers to that address instead, as the
 [reference list](#reference-search) of the editor does for the whole file or

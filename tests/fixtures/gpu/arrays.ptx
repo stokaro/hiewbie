@@ -1,0 +1,46 @@
+.version 8.0
+.target sm_90
+.address_size 64
+
+.visible .entry axpy(.param .u64 x, .param .u64 y, .param .f32 alpha, .param .u32 count)
+{
+    .reg .b64 addr<5>;
+    .reg .b32 n, pos, tid, lane, width;
+    .reg .f32 a, u, v, result;
+    .reg .pred out;
+    ld.param.u64 addr0, [x];
+    ld.param.u64 addr1, [y];
+    ld.param.f32 a, [alpha];
+    ld.param.u32 n, [count];
+    mov.u32 lane, %tid.x;
+    mov.u32 tid, %ctaid.x;
+    mov.u32 width, %ntid.x;
+    mad.lo.u32 pos, tid, width, lane;
+    setp.ge.u32 out, pos, n;
+    @out bra end;
+    mul.wide.u32 addr2, pos, 4;
+    add.u64 addr3, addr0, addr2;
+    add.u64 addr4, addr1, addr2;
+    ld.global.f32 u, [addr3];
+    ld.global.f32 v, [addr4];
+    fma.rn.f32 result, u, a, v;
+    st.global.f32 [addr4], result;
+end:
+    ret;
+}
+
+.visible .entry gather(.param .u64 src, .param .u64 dst, .param .u32 stride)
+{
+    .reg .b64 base, out, location;
+    .reg .b32 step, index, input, result;
+    ld.param.u64 base, [src];
+    ld.param.u64 out, [dst];
+    ld.param.u32 step, [stride];
+    mov.u32 index, %tid.x;
+    mad.wide.u32 location, index, step, base;
+    ld.global.u32 input, [location];
+    min.u32 result, input, 199;
+    mad.wide.u32 location, index, 4, out;
+    st.global.u32 [location], result;
+    ret;
+}

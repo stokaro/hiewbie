@@ -1221,6 +1221,17 @@ by length and bytes and the 67h prefix for an explicit 32-bit address in
 | ISA-014 | Implemented | [A], [T]: current logical bytes drive re-decoding after edits and undo. Generation and profile changes invalidate active, ready, and repeat reference state and result pages, including when a previous profile is restored. Profile changes and resynchronization clear saved viewport labels. Explicit architecture, revision, instruction byte order, and raw mapping changes invalidate branch, operand, and F6 return positions in both history paths. Goto and byte search retain their own origins. The reference-list query position stays available under the new interpretation. |
 | ISA-015 | Implemented | [A], [T], [P], [Web test], [Commands]: Code-view / resynchronizes at the selected byte. Up retraces known boundaries and uses [bounded forward decoding](reference/hiew-8.63.md#scrolling-up-in-x86-decode) when it needs another x86 viewport row. The byte or alignment fallback remains available outside that case. |
 
+### NVIDIA SASS in Decode
+
+For ISA-009 through ISA-014 the optional [SASS HXE](../plugins/sass/README.md)
+adds a manually selected `sm_90` subset beyond HIEW 8.63. Its 16-byte rows
+use normal Decode navigation in the terminal and browser. For an ELF image,
+the host checks the header, marker and current section before sending bytes.
+An edit invalidates cached instructions and targets. Unknown slots remain
+visible as bytes. The [evidence](evidence/sm90-listing.md) covers generated
+objects only. Other GPU profiles, general relocation resolution and assembly
+remain outside this decoder.
+
 ### ISA-002 x86 extensions
 
 The [frozen inventory](x86-decode-coverage.md) covers the families and

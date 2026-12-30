@@ -1045,6 +1045,22 @@
    ]
   },
   {
+   "id": "sass",
+   "name": "NVIDIA SASS",
+   "start": "chosen",
+   "summary": [
+    {
+     "text": "Step through NVIDIA "
+    },
+    {
+     "code": "sm_90"
+    },
+    {
+     "text": " kernels in Decode and follow direct branches by number."
+    }
+   ]
+  },
+  {
    "id": "sparc",
    "name": "SPARC",
    "start": "file",
@@ -2050,6 +2066,26 @@
     {
      "id": "pic",
      "path": "plugins/pic"
+    }
+   ]
+  },
+  {
+   "key": "elf-code",
+   "value": [
+    {
+     "text": "ELF header and marker bytes"
+    }
+   ],
+   "does": [
+    {
+     "text": "Checks a manually selected decoder against the current ELF file and limits it to executable sections."
+    }
+   ],
+   "more": "adr/0015-extension-contribution-points.md#explicit-elf-code-profiles",
+   "usedBy": [
+    {
+     "id": "sass",
+     "path": "plugins/sass"
     }
    ]
   },

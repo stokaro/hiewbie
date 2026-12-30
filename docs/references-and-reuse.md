@@ -14,10 +14,13 @@ notes record compiler versions, reproduction commands and independent
 checks with cuobjdump and readelf. No CUDA code or tools are linked into
 the editor or the plugin. The [sm_90 listing study](evidence/sm90-listing.md)
 records the limits of these observations. Its MIT fixtures are compiler
-outputs of our own PTX. The [sm_90 HXE test guest](../tests/fixtures/plugins/sm90-probe/README.md)
-uses fields measured on those original kernels, plus seven generated
-loops for offline comparison. Only the local decoder guest crate is
-linked. No vendor executable, listing or imported opcode table is distributed.
+outputs of our own PTX. The [SASS plugin](../plugins/sass/README.md)
+uses fields measured on those kernels, seven generated loops, the CUBIN
+index sample and six more kernels from `arrays.ptx` and `lanes.ptx`.
+The offline replay checks the raw reference identities, all 1,072 compiled
+slots and 1,545 additional operand combinations. The plugin links only the
+local decoder guest crate. No vendor executable, listing or imported opcode
+table is distributed.
 
 The [PTX index](../plugins/ptx/README.md) follows the module directives,
 function declarations and branch syntax of the

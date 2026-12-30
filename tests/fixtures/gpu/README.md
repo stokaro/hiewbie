@@ -9,8 +9,46 @@ runs a GPU program or requires CUDA.
 [offline mapping experiment](../../../docs/evidence/sm90-listing.md).
 The study records compilation commands, the target distinction, the tested
 instruction positions and the decision for #1660. The optional
-[sm_90 test guest](../plugins/sm90-probe/README.md) includes the generator
+[SASS plugin](../../../plugins/sass/README.md) includes the generator
 for seven additional PTX loops and the byte-by-byte comparison procedure.
+
+`arrays.ptx` contains two more original kernels, `axpy` and `gather`, for
+testing address calculations, memory operations and fused multiply-add.
+`lanes.ptx` adds four original kernels. `slope` computes an absolute weighted
+difference, `tile_copy` permutes a vector across a block barrier, `tally`
+adds even values in a loop and `saturate` caps a value. They exercise
+floating-point modifiers, predicate and carry operands, thread coordinates
+and reuse flags. We inspect compiler output without running the kernels.
+Build the relocatable objects here with `ptxas` 13.1.115 on Linux AArch64.
+
+```sh
+ptxas -arch=sm_90 -c arrays.ptx -o arrays.cubin
+ptxas -arch=sm_90 -c lanes.ptx -o lanes.cubin
+```
+
+The [offline replay](../../../plugins/sass/replay.py) verifies both objects
+against `nvdisasm` 13.1.115. It checks all 56 instruction slots and two direct
+branches in `arrays.cubin` and all 160 slots and nine branches in `lanes.cubin`.
+No vendor listing ships with the test.
+
+`sass.fatbin` packages two of the experiment's relocatable objects.
+To reproduce it in a scratch directory with CUDA 13.1 Update 1 on Linux
+AArch64, copy the two CUBINs there and run
+
+```sh
+fatbinary --64 --create=sass.fatbin \
+  --image3=kind=elf,sm=80,file=sass-sm80.cubin \
+  --image3=kind=elf,sm=90,file=sass-sm90.cubin \
+  --compress-mode=size --compress-all
+cuobjdump -xelf all sass.fatbin
+cmp sass-sm80.cubin sass.1.sm_80.cubin
+cmp sass-sm90.cubin sass.2.sm_90.cubin
+```
+
+Both extractions match the originals byte for byte. The second record
+starts at 4B0h. Its 1,245 compressed bytes at 4F0h expand to 5,496 bytes.
+The [browser test](../../../scripts/web_smoke.mjs) follows the branch at
+B70h in that logical image and returns to the same parent row.
 
 ## CUBIN
 
@@ -145,3 +183,36 @@ The size build compresses all three images with Zstandard. The speed
 build uses LZ4 only for PTX. CUDA 12.6 uses LZ4 for both images, including
 the 5,432-byte relocatable CUBIN. These samples establish no general
 compatibility with other header or codec variants.
+
+## From a shared library to a Hopper kernel and back
+
+The optional [AArch64 host](sass-host.s) combines `sass.fatbin` and
+`nv-size.fatbin` from this directory. The host function and registration
+record are test data. The library needs no driver and is never executed.
+To repeat the check on Linux AArch64 with GNU Binutils 2.44, put the two
+fatbins and `sass-host.s` in an empty directory and run
+
+```sh
+as -o demo.o sass-host.s
+ld -shared --soname libsamples.so -o libsamples.so demo.o
+readelf -hSW libsamples.so
+cuobjdump -lelf -lptx libsamples.so
+cuobjdump -xelf all -xptx all libsamples.so
+```
+
+In this build `.text` starts at 1CCh, the registration record at 1D8h
+and `.nv_fatbin` at 1F0h. [CUDA fatbin](../../../plugins/fatbin/README.md)
+extracted the same four CUBINs and one PTX source as `cuobjdump`, byte for
+byte. Record 6A0h contains `sass-sm90.cubin`, stored at 6E0h.
+
+In AArch64 Decode at `sample_count`, use the CUDA fatbin index to open
+that image with `o` and Enter. Choose `paths` in the CUBIN index, then
+`sass.sm90` in Ctrl+A. Follow the [branch at B70h](../../../plugins/sass/README.md#try-a-branch).
+Backspace retraces the child history and restores record 6A0h. Escape
+closes the index. The editor again shows `add w0, w0, #0x1` at 1CCh.
+
+Open record BD8h the same way to inspect PTX. The container lists
+`sm_90`. The [PTX index](../../../plugins/ptx/README.md) shows `sm_80`
+from the source directive. Select `fill` and press Enter. Text opens
+at D8h in the decoded source. Backspace twice restores the same PTX
+record in the library.

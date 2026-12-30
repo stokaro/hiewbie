@@ -1480,6 +1480,21 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.architectures()
     }
 
+    /// The file range a headless decoder may read, or None for a raw input or
+    /// an unrestricted decoder. Apply the same ELF checks as the Code view.
+    pub fn decoder_code_range(
+        &mut self,
+        architecture: &crate::instructions::ContributedArchitecture,
+        offset: FileOffset,
+    ) -> Result<Option<std::ops::Range<u64>>, Error> {
+        let Some(required) = architecture.elf_code.as_ref() else {
+            return Ok(None);
+        };
+        self.refresh_analysis();
+        self.analysis
+            .elf_decoder_range(&mut self.document, required, offset)
+    }
+
     /// The loaded architecture whose `machine=` line claims the open file, or
     /// the instruction set that the detectors found in raw bytes. The first
     /// loaded plugin wins, and an odd entry point selects its decoder of odd
@@ -5672,6 +5687,20 @@ impl<S: ByteSource> Editor<S> {
                 ));
             }
             RowCommand::View(mode) => vec![goto, Command::SetMode(mode)],
+            RowCommand::CodeOrHex => {
+                // A directory can point to code but cannot select a processor
+                // for the user. Recheck the whole range in the current file.
+                if self.mode() == ViewMode::Code
+                    && let Some(DecodeMode::Contributed(name)) = self.decode_mode_override()
+                    && let Some(arch) = self.analysis.contributed.architecture(name).cloned()
+                    && let Ok(Some(section)) = self.decoder_code_range(&arch, range.offset)
+                    && range.end().is_ok_and(|end| end.get() <= section.end)
+                {
+                    vec![goto]
+                } else {
+                    vec![goto, Command::SetMode(ViewMode::Hex)]
+                }
+            }
             RowCommand::MarkBlock => {
                 self.require_block_view()?;
                 vec![Command::SelectFileBlock(range)]

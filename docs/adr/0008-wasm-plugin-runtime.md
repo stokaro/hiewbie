@@ -751,6 +751,7 @@ A command row names one of these commands:
 | Command | Effect on the row's range |
 | --- | --- |
 | `view.set-mode=hex`, `=text`, `=code` | Goes to its start in that view |
+| `view.code-or-hex` | Keeps Decode if the user has selected a contributed decoder and its verified code section covers the whole row range. Otherwise opens Hex. Never changes the selected architecture. |
 | `member.slice=hex`, `=text` | Opens this exact range as a read-only document in Hex or Text |
 | `member.logical=hex`, `=text` | Opens bytes emitted in the same report. The range identifies the stored data in the parent |
 | `block.select-file-range` | Marks it as a block, in Hex and Code |

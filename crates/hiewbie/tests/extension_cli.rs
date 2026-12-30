@@ -373,13 +373,13 @@ fn cubin_navigation_reports_file_backed_ranges_only_for_verified_cuda() {
     let result = run(&bytes);
     let rows = result["view"].as_array().unwrap();
     assert!(rows[1]["text"].as_str().unwrap().starts_with("sm_90 "));
-    for (label, start, len) in [
-        ("Kernel  clear", 0xb00, 256),
-        ("Device function  twice", 0xc00, 256),
-        ("Kernel  fill", 0xd00, 384),
-        ("Symbol 20", 0x5b8, 24),
-        (".nv.info.fill  96", 0x8e0, 96),
-        (".rela.text.fill[0]", 0x970, 24),
+    for (label, start, len, action) in [
+        ("Kernel  clear", 0xb00, 256, "view.code-or-hex"),
+        ("Device function  twice", 0xc00, 256, "view.code-or-hex"),
+        ("Kernel  fill", 0xd00, 384, "view.code-or-hex"),
+        ("Symbol 20", 0x5b8, 24, "view.set-mode=hex"),
+        (".nv.info.fill  96", 0x8e0, 96, "view.set-mode=hex"),
+        (".rela.text.fill[0]", 0x970, 24, "view.set-mode=hex"),
     ] {
         let row = rows
             .iter()
@@ -389,7 +389,7 @@ fn cubin_navigation_reports_file_backed_ranges_only_for_verified_cuda() {
             row["target"],
             json!({"offset": start.to_string(), "length": len.to_string()})
         );
-        assert_eq!(row["command"], "view.set-mode=hex");
+        assert_eq!(row["command"], action);
     }
     bytes[48] = 0xff;
     assert!(run(&bytes).to_string().contains("Unverified CUDA target"));
@@ -1845,27 +1845,15 @@ fn texts(rows: &Value, key: &str) -> Vec<String> {
 }
 
 #[test]
-fn sm90_probe_reports_direct_targets_unknown_and_truncated_slots() {
+fn sass_reports_direct_targets_unknown_and_truncated_slots() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
-    let plugin = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../tests/fixtures/plugins/sm90-probe/sm90-probe.hxe");
     let decode = |bytes: &[u8], start: &str, count: &str| {
-        fs::write(root.join("probe.bin"), bytes).unwrap();
-        report(&invoke(
+        fs::write(root.join("sample"), bytes).unwrap();
+        report(&decode_sample(
             root,
-            &[
-                "--json",
-                "--run-extension",
-                plugin.to_str().unwrap(),
-                "--contribution",
-                "decoder",
-                "--offset",
-                start,
-                "--count",
-                count,
-                "probe.bin",
-            ],
+            "sass/sass",
+            &["--json", "--offset", start, "--count", count],
         ))
     };
     let image = include_bytes!("../../../tests/fixtures/gpu/sass-sm90.cubin");
@@ -1873,13 +1861,43 @@ fn sm90_probe_reports_direct_targets_unknown_and_truncated_slots() {
     let branch = &rows["instructions"][0];
     assert_eq!(branch["text"], "@P1 BRA 0xaf0");
     assert_eq!(branch["length"], 16);
+    assert_eq!(
+        branch["operands"],
+        json!([
+            {"role": "mnemonic", "start": 0, "end": 7},
+            {"role": "address", "start": 8, "end": 13},
+        ])
+    );
     assert_eq!(branch["targets"][0]["kind"], "branch");
     assert_eq!(branch["targets"][0]["address"], "2800");
     assert_eq!(rows["instructions"][1]["offset"], "2944");
+    assert_eq!(rows["instructions"][1]["operands"][1]["role"], "register");
+    assert_eq!(rows["instructions"][1]["operands"][4]["role"], "immediate");
     assert_eq!(
         decode(image, "8E0", "1")["instructions"][0]["text"],
         "HMMA.16816.F32 R4,R4,R8,R12"
     );
+    // Both the adjacent kernel and the following data are separate ranges.
+    for last in ["9F0", "CF0"] {
+        let rows = decode(image, last, "2");
+        assert_eq!(rows["instructions"].as_array().unwrap().len(), 1);
+        assert_eq!(rows["end"], "section", "{rows}");
+    }
+    let refs = report(&decode_sample(
+        root,
+        "sass/sass",
+        &["--json", "--offset", "AF0", "--references"],
+    ));
+    assert_eq!(refs["references"]["rows"][0]["offset"], "2928");
+    // Same valid opcode, different displacement. D00h starts constant
+    // data, so keep the stored operand but do not offer a code target.
+    let mut outside = *image;
+    outside[0xb72] = 0x60;
+    outside[0xb74..0xb78].copy_from_slice(&0u32.to_le_bytes());
+    outside[0xb78..0xb7c].copy_from_slice(&0x03800000u32.to_le_bytes());
+    let rows = decode(&outside, "B70", "1");
+    assert_eq!(rows["instructions"][0]["text"], "@P1 BRA 0xd00");
+    assert_eq!(rows["instructions"][0]["targets"], json!([]));
 
     // Same bytes relocated. The destination must move with the branch.
     let moved = decode(&image[0xa00..0xd00], "170", "1");
@@ -1897,6 +1915,55 @@ fn sm90_probe_reports_direct_targets_unknown_and_truncated_slots() {
         assert_eq!(row["status"], status, "{row}");
         assert!(row["targets"].as_array().unwrap().is_empty());
     }
+}
+
+#[test]
+fn sass_requires_a_matching_profile_and_unambiguous_executable_section() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let reject = |bytes: &[u8], at: &str, reason: &str| {
+        fs::write(root.join("sample"), bytes).unwrap();
+        let error = refusal(&decode_sample(
+            root,
+            "sass/sass",
+            &["--json", "--offset", at],
+        ));
+        assert!(
+            error.contains(reason),
+            "{at} expected {reason}, got {error}"
+        );
+    };
+    let image = include_bytes!("../../../tests/fixtures/gpu/sass-sm90.cubin");
+    let mismatch = "ELF profile does not match";
+    for foreign in [
+        &include_bytes!("../../../tests/fixtures/gpu/sass-sm80.cubin")[..],
+        &include_bytes!("../../../tests/fixtures/gpu/sass-sm90a.cubin")[..],
+    ] {
+        reject(foreign, "B70", mismatch);
+    }
+    for data in ["0", "704", "D00"] {
+        reject(image, data, "Outside executable ELF code");
+    }
+    // Retain the same instruction bytes while changing one ELF fact at a time.
+    let mut changed = *image;
+    changed[0x706] = 1;
+    reject(&changed, "B70", mismatch);
+    let refs = decode_sample(
+        root,
+        "sass/sass",
+        &["--json", "--offset", "AF0", "--references"],
+    );
+    assert!(refusal(&refs).contains(mismatch));
+    changed = *image;
+    changed[0x14b8 + 8] &= !4; // clear SHF_EXECINSTR
+    reject(&changed, "B70", "Outside executable ELF code");
+    changed = *image;
+    changed[0x14b8 + 24..0x14b8 + 32].copy_from_slice(&0x9f0u64.to_le_bytes());
+    reject(&changed, "B70", "Overlapping ELF sections");
+    // Point into the section header table without touching any other section.
+    changed[0x14b8 + 24..0x14b8 + 32].copy_from_slice(&0x1140u64.to_le_bytes());
+    reject(&changed, "1140", "Overlapping ELF sections");
+    reject(&image[..0xc00], "B70", "ELF");
 }
 
 #[test]

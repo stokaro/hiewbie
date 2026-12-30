@@ -103,8 +103,7 @@ impl Inspector {
         }
     }
 
-    fn preview_row(&mut self, offset: u64, bytes: &[u8], instruction: &str) {
-        let prefix = format!("{offset:08X}  ");
+    fn preview_row(&mut self, prefix: &str, bytes: &[u8], instruction: &str) {
         let bytes = hex(bytes);
         let last = prefix.len() + bytes.len();
         self.byte_spans
@@ -402,7 +401,18 @@ impl<S: ByteSource> Editor<S> {
             panel.push("Destination is data");
             return;
         }
-        if matches!(mode, DecodeMode::Contributed(_)) || window.mode.is_some_and(|m| m != mode) {
+        let guest = match mode {
+            DecodeMode::Contributed(name) => Some(name),
+            _ => None,
+        };
+        if window.mode.is_some_and(|m| m != mode)
+            || guest.is_some_and(|name| {
+                self.analysis
+                    .contributed
+                    .architecture(name)
+                    .is_none_or(|arch| arch.elf_code.is_none())
+            })
+        {
             panel.push("Preview unavailable for this mode");
             return;
         }
@@ -450,6 +460,21 @@ impl<S: ByteSource> Editor<S> {
             panel.push("Destination bytes unavailable");
             return;
         };
+        let mut batch = if let Some(name) = guest {
+            let Some(rows) = self.analysis.preview_contributed(
+                &self.document,
+                name,
+                offset,
+                address,
+                &bytes[..count],
+            ) else {
+                panel.push("Preview unavailable for this mode");
+                return;
+            };
+            Some(rows.into_iter())
+        } else {
+            None
+        };
         let profile = self.analysis.instruction_profile(mode);
         let endian = self.decode_context().endian;
         let mut pos = 0;
@@ -457,10 +482,21 @@ impl<S: ByteSource> Editor<S> {
             let Some(va) = address.get().checked_add(pos as u64) else {
                 break;
             };
-            let Some(insn) =
-                decode_in_profile(&bytes[pos..count], VirtualAddress::new(va), profile, endian)
-            else {
-                break;
+            let va = VirtualAddress::new(va);
+            let insn = if let Some(batch) = batch.as_mut() {
+                let Some(item) = batch.next() else {
+                    return;
+                };
+                let mut row =
+                    crate::instructions::contributed_decoded(&bytes[pos..count], va, &item);
+                row.ends_preview_block =
+                    batch.len() == 0 || item.targets.iter().any(|target| target.kind.is_code());
+                row
+            } else {
+                let Some(row) = decode_in_profile(&bytes[pos..count], va, profile, endian) else {
+                    break;
+                };
+                row
             };
             if insn.status != DecodeStatus::Decoded || insn.length == 0 || insn.length > count - pos
             {
@@ -480,20 +516,37 @@ impl<S: ByteSource> Editor<S> {
                 || insn.branch_unavailable.is_some();
             let file = offset.get() + pos as u64;
             let insn_bytes = &bytes[pos..pos + insn.length];
-            let address_cells = format!("{file:08X}").len();
+            let prefix = format!("{file:08X}  ");
             let fits_inline =
-                address_cells + 3 * insn_bytes.len() + 3 + insn.text.chars().count() <= WIDTH - 2;
-            let rows_needed = if fits_inline { 1 } else { 2 };
+                prefix.len() + 3 * insn_bytes.len() + 1 + insn.text.chars().count() <= WIDTH - 2;
+            // A long fixed-width slot can fill two lines of dim bytes.
+            // Reserve space for the entire instruction before drawing it.
+            let byte_rows = if guest.is_some() {
+                insn_bytes.len().div_ceil((WIDTH - 1 - prefix.len()) / 3)
+            } else {
+                1
+            };
+            let rows_needed = byte_rows + usize::from(!fits_inline);
             let more = !ends_block && (pos + insn.length < count || max_end < end);
             if panel.rows - panel.lines.len() < rows_needed + usize::from(more) {
                 panel.push("Preview continues...");
                 return;
             }
             if fits_inline {
-                panel.preview_row(file, insn_bytes, &format!("  {}", insn.text));
+                panel.preview_row(&prefix, insn_bytes, &format!("  {}", insn.text));
             } else {
-                panel.preview_row(file, insn_bytes, "");
-                panel.push(format!("          {}", insn.text));
+                let mut indent = prefix;
+                for part in insn_bytes.chunks(insn_bytes.len().div_ceil(byte_rows)) {
+                    panel.preview_row(&indent, part, "");
+                    if byte_rows > 1 {
+                        indent = " ".repeat(indent.len());
+                    }
+                }
+                if guest.is_some() {
+                    panel.push(&insn.text);
+                } else {
+                    panel.push(format!("          {}", insn.text));
+                }
             }
             pos += insn.length;
             if ends_block {

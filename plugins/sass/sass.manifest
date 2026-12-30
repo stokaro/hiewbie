@@ -1,0 +1,15 @@
+hiewbie-extension 4
+kind=plugin
+id=sass
+name=NVIDIA SASS
+version=1.0.0
+input=block
+contributes=decoder@2
+decoder=sm90:SM90:16:16:64
+elf-code=sm90:190:0201014108:06005A04:.nv.compat:70000086:02090000020201000307010102030000040B08000000000000000000
+help=Use Ctrl+A to choose SM90 at a kernel in a matching CUBIN.
+help=Decode shows supported 16-byte instructions. Press the
+help=number beside a direct branch to follow it and Backspace
+help=to return. Unknown slots keep their original bytes.
+help=Raw code has no header. Confirm sm_90 before choosing SM90.
+help=Other targets, including sm_90a, are unsupported.

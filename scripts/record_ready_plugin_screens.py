@@ -86,11 +86,21 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
         demo.press(b"\x1b[B" * 5, caption, visible="CUDA fatbin  6/7")
         demo.finish(escapes=2)
         return caption
+    if plugin == "sass":
+        caption = "In Decode, press the number beside @P1 BRA at B70h to jump back to AF0h."
+        demo.write("paths.cubin", (ROOT / "tests/fixtures/gpu/sass-sm90.cubin").read_bytes())
+        demo.open("paths.cubin", editor_options=options)
+        demo.goto(0xB70)
+        demo.press(b"\x01", "Choose a decoder for this kernel", visible="sass.sm90")
+        demo.press(b"7\r", caption, visible="@P1 BRA")
+        demo.session.wait_for_screen("00000AF0 --↑2", "Expected the numbered branch in Decode")
+        demo.finish(escapes=1)
+        return caption
     if plugin == "cubin":
         caption = "The CUBIN index lists two kernels, a device helper and the records that describe them."
         demo.write("sample.cubin", (ROOT / "tests/fixtures/gpu/sample.cubin").read_bytes())
         demo.open("sample.cubin", editor_options=options)
-        demo.command("extension.cubin.browse", "Inspect this CUDA object", visible="Enter Hex")
+        demo.command("extension.cubin.browse", "Inspect this CUDA object", visible="Enter Go to")
         demo.session.wait_for_screen("Kernel  fill", "Expected both kernels in the CUBIN view")
         demo.press(b"\x1b[B" * 12, caption, visible="NVIDIA CUBIN  13/")
         demo.finish(escapes=2)
@@ -171,7 +181,7 @@ def main() -> None:
     binary = arguments.binary.resolve()
     version = subprocess.check_output([binary, "--version"], text=True).strip()
     catalog = {p.stem for p in (ROOT / "plugins").glob("*/*.hxe")}
-    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx", "cubin", "fatbin"}
+    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx", "cubin", "fatbin", "sass"}
     if catalog != supported:
         raise ValueError(f"Screenshot fixture coverage differs: missing={catalog-supported}, extra={supported-catalog}")
     selected = set(arguments.plugin) if arguments.plugin else catalog

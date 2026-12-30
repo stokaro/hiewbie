@@ -1,0 +1,85 @@
+.version 8.0
+.target sm_90
+.address_size 64
+
+.visible .entry slope(.param .u64 dst, .param .u64 src, .param .f32 weight)
+{
+ .reg .b64 ptr, out;
+ .reg .b32 index;
+ .reg .f32 x, y, w, val;
+ mov.u32 index, %tid.x;
+ ld.param.u64 ptr,[src];
+ ld.param.u64 out,[dst];
+ ld.param.f32 w,[weight];
+ mad.wide.u32 ptr, index, 4, ptr;
+ mad.wide.u32 out, index, 4, out;
+ ld.global.f32 x,[ptr];
+ ld.global.f32 y,[ptr+4];
+ sub.f32 val,y,x;
+ mul.f32 val,val,w;
+ abs.f32 val,val;
+ st.global.f32 [out],val;
+ ret;
+}
+
+.visible .entry tile_copy(.param .u64 ptr1, .param .u64 ptr2)
+{
+ .reg .b64 input, out;
+ .reg .b32 cur, width, row, r<4>;
+ ld.param.u64 input, [ptr1];
+ ld.param.u64 out, [ptr2];
+ mov.u32 cur,%tid.x;
+ mov.u32 width,%ntid.x;
+ mov.u32 row,%tid.y;
+ mad.lo.u32 cur,width,row,cur;
+ mad.wide.u32 input,cur,16,input;
+ mad.wide.u32 out,cur,16,out;
+ ld.global.v4.u32 {r0,r1,r2,r3},[input];
+ bar.sync 0;
+ st.global.v4.u32 [out],{r1,r2,r3,r0};
+ ret;
+}
+
+.visible .entry tally(.param .u64 dst, .param .u64 src, .param .u32 count)
+{
+ .reg .b64 out, in;
+ .reg .b32 cnt, n, result, u, v;
+ .reg .pred even, done;
+ ld.param.u64 in, [src];
+ ld.param.u64 out, [dst];
+ ld.param.u32 n, [count];
+ mov.u32 cnt,%tid.x;
+ mov.u32 result,0;
+ mad.wide.u32 out,cnt,4,out;
+ mad.wide.u32 in,cnt,4,in;
+ setp.lt.s32 done,n,1;
+ @done bra zero;
+ .pragma "nounroll";
+loop:
+ ld.volatile.global.u32 u,[in];
+ and.b32 v,u,1;
+ setp.eq.u32 even,v,0;
+ @even add.u32 result,result,u;
+ add.u64 in,in,4;
+ sub.u32 n,n,1;
+ setp.gt.s32 done,n,0;
+ @done bra loop;
+zero:
+ st.global.u32 [out],result;
+ ret;
+}
+
+.visible .entry saturate(.param .u64 ptr, .param .u32 cutoff)
+{
+ .reg .b64 p;
+ .reg .b32 limit, data, idx;
+ .reg .pred over;
+ ld.param.u64 p,[ptr];
+ ld.param.u32 limit,[cutoff];
+ mov.u32 idx,%tid.x;
+ mad.wide.u32 p,idx,4,p;
+ ld.global.u32 data,[p];
+ setp.ge.u32 over,data,limit;
+ @over st.global.u32 [p],limit;
+ ret;
+}

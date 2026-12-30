@@ -40,9 +40,9 @@
     "caption": "The CUBIN index lists two kernels, a device helper and the records that describe them.",
     "width": 888,
     "height": 733,
-    "version": "hiewbie 0.3.0 (7a56254aa8)",
-    "hxeSha256": "0a35e1fc3469d908a19c1b50f01a8c509bb1faee4445e55197fb32a569ef160d",
-    "imageSha256": "372fa2659902f4171ad47f170863b03276e2b2d36ba415359429807d253e9131"
+    "version": "hiewbie 0.3.0 (153f3d7cd0)",
+    "hxeSha256": "781f55a672aea0173cafd1d84219ab5b4ee143690b1fab2de64a256963a7f522",
+    "imageSha256": "18902b93e0bed3d34bc23ee56d0281b9ddfbab7d1df77155dab1c44a356e6a90"
   },
   {
     "id": "ebc",
@@ -241,6 +241,15 @@
     "version": "hiewbie 0.3.0 (28f8fbcfc2)",
     "hxeSha256": "263ceea4cf1473592cef3cecbcbba8798d596a5642f286b3be2db774ed4493fa",
     "imageSha256": "f257bd69832b57ef45af37bdb60ba16d70acb3c7cddb381e2512ffff4fe5e429"
+  },
+  {
+    "id": "sass",
+    "caption": "In Decode, press the number beside @P1 BRA at B70h to jump back to AF0h.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (153f3d7cd0)",
+    "hxeSha256": "acd9595f994f02670ef009c4d469f2a7d53080c3e02fcc2a0fc928f91e94d1c5",
+    "imageSha256": "55bf51d7940d68d807adcdb77edba1bdea86209e181d85df3f8cbe610a5ef0b9"
   },
   {
     "id": "sparc",

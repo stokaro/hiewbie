@@ -151,9 +151,10 @@ of text, in which the editor replaces the address of the target.
 The core has `DecodeMode::Contributed` and `CpuProfile::Contributed`, both
 holding a `ContributedName`, and a `Decoders` trait that the frontends
 implement over the plugin runtime; `hiewbie-core` does not depend on Wasmi.
-The core asks for a window of up to 64 longest instructions, cut at the end of
-the document, of the address space and of a contiguous mapped range, and
-caches up to 4,096 complete instructions by document revision, architecture,
+The core asks for a window of up to 64 longest instructions. It stops at
+the end of the document, address space, contiguous mapped range or
+[checked code section](#explicit-elf-code-profiles), whichever comes first.
+It caches up to 4,096 complete instructions by document revision, architecture,
 profile, offset and address, so scrolling does not call the plugin again.
 Targets resolve through the file's own mapping, or through the address map
 when one applies.
@@ -317,6 +318,56 @@ A unit in the protocol was the alternative. Then every address of a call and of
 a record would count units, and each check of the host would need the factor.
 The unit only changes what the user reads, so the host keeps one kind of
 address.
+
+#### Explicit ELF code profiles
+
+For #1757 the NVIDIA objects used the same ELF machine, header flags
+and even kernel bytes for two different GPU variants. A decoder window
+at the cursor cannot establish the variant. A `decoder@2` extension can
+constrain one explicit decoder to a file profile. After `unit=` and
+before `address-space=` it can give one line per decoder.
+
+```text
+elf-code=<decoder>:<machine>:<ident>:<flags>:<section>:<type>:<bytes>
+```
+
+The machine is the decimal ELF number of a processor for which the
+editor has no built-in decoder. The next field holds the
+five bytes starting at `EI_CLASS` in hex. Flags and section type are
+eight hex digits each, in numeric order. The named section must occur
+once and contain exactly the given 1 to 64 bytes, written in hex. A
+marker cannot be compressed, executable or a NOBITS section. See the
+[SASS manifest](../../plugins/sass/sass.manifest) for a complete line.
+The decoder cannot also have `machine=`, `odd=` or `config=`. A profile
+never selects a decoder automatically or replaces a built-in decoder.
+
+The editor validates the current document before sharing an instruction
+window. Only complete, nonoverlapping ELF section ranges qualify. Windows
+and lookbehind stay within one uncompressed, executable PROGBITS section.
+Only a stored branch into the same checked code section gets a jump
+target. The operand remains visible if the destination falls outside it.
+Reference scans skip gaps. A CLI batch reports `end=section` when it runs
+out of section bytes. Editing the document invalidates this decision.
+An unsupported image retains its bytes. An explicit decoder can still
+read raw code without an executable header, where the user supplies
+the target. A truncated ELF with its signature intact is never raw code.
+The guest gains no new imports or document access.
+
+For a fixed-width, byte-addressed decoder with this constraint, the
+[Inspector](../commands.md#inspector) can show one checked destination
+batch. It uses the same revision, decoder, profile and byte order as the
+listing. The request fits both the 48-byte preview and the verified
+code range. It excludes partial slots and decoders that need context,
+bundles or configuration. The Inspector keeps just the last preview
+for repeat redraws. A fault stops the plugin for this document as in
+the main listing.
+
+The guest can finish a reply at a block boundary. For example, the
+[SASS guest](../../plugins/sass/src/lib.rs) uses the optional
+`batch` argument of `decoder_exports!` to end a reply at a branch,
+call, exit or return, even without a known destination. This uses
+the existing short batch reply. The main listing continues with a
+new request, while the Inspector stops at the last returned instruction.
 
 #### Instruction modes
 
@@ -978,7 +1029,8 @@ grid. The id may be left out when the module declares one
 decoder, one address space or one pixel view. The id of `assembler` is that of
 a `decoder=` line. The command line names the
 module, so its point applies to any file, as a choice by name does in the
-editor, and `format=` lines are not checked. The
+editor, and `format=` lines are not checked. An explicit decoder still
+checks its [`elf-code=` constraints](#explicit-elf-code-profiles). The
 [command guide](../commands.md#contribution-points-on-the-command-line)
 has the options of each point.
 

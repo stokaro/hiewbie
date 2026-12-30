@@ -16,11 +16,11 @@ use crate::address_map::MAX_FORMAT_LABEL;
 use crate::annotations::AnnotationDialog;
 use crate::formats::FileRange;
 use crate::instructions::{
-    BundleLayout, ContributedArchitecture, ContributedName, ContributedProfile, MAX_ADDRESS_BITS,
-    MAX_BUNDLE_SLOTS, MAX_CONTEXT_BYTES, MAX_CONTRIBUTED_INSTRUCTION_BYTES, MAX_DECODER_PROFILES,
-    MAX_DECODER_PROFILES_2, MAX_DECODERS, MAX_INSTRUCTION_BYTES, MAX_LOCAL_ID_BYTES,
-    MAX_MACHINE_BINDINGS, MIN_ADDRESS_BITS, MachineBinding, MachineFacts, MachineFormat, SlotBits,
-    valid_local_id,
+    BundleLayout, ContributedArchitecture, ContributedName, ContributedProfile, ElfCode,
+    MAX_ADDRESS_BITS, MAX_BUNDLE_SLOTS, MAX_CONTEXT_BYTES, MAX_CONTRIBUTED_INSTRUCTION_BYTES,
+    MAX_DECODER_PROFILES, MAX_DECODER_PROFILES_2, MAX_DECODERS, MAX_INSTRUCTION_BYTES,
+    MAX_LOCAL_ID_BYTES, MAX_MACHINE_BINDINGS, MIN_ADDRESS_BITS, MachineBinding, MachineFacts,
+    MachineFormat, SlotBits, valid_local_id,
 };
 use crate::patch::hex;
 use crate::{
@@ -40,6 +40,8 @@ pub const MAX_LOCAL_EXTENSIONS: usize = 80;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RowCommand {
     View(ViewMode),
+    /// Keep a selected decoder for its checked code ranges. Otherwise use Hex.
+    CodeOrHex,
     Member(MemberView),
     MarkBlock,
     References,
@@ -180,6 +182,7 @@ impl RowCommand {
             "view.set-mode=hex" => Self::View(ViewMode::Hex),
             "view.set-mode=text" => Self::View(ViewMode::Text),
             "view.set-mode=code" => Self::View(ViewMode::Code),
+            "view.code-or-hex" => Self::CodeOrHex,
             "member.slice=hex" => Self::Member(MemberView::SliceHex),
             "member.slice=text" => Self::Member(MemberView::SliceText),
             "member.logical=hex" => Self::Member(MemberView::LogicalHex),
@@ -206,6 +209,7 @@ impl RowCommand {
             Self::View(ViewMode::Hex) => "view.set-mode=hex",
             Self::View(ViewMode::Text) => "view.set-mode=text",
             Self::View(ViewMode::Code) => "view.set-mode=code",
+            Self::CodeOrHex => "view.code-or-hex",
             Self::Member(MemberView::SliceHex) => "member.slice=hex",
             Self::Member(MemberView::SliceText) => "member.slice=text",
             Self::Member(MemberView::LogicalHex) => "member.logical=hex",
@@ -224,6 +228,7 @@ impl RowCommand {
             Self::View(ViewMode::Hex) => "shows the address in Hex",
             Self::View(ViewMode::Text) => "shows the address in Text",
             Self::View(ViewMode::Code) => "shows the address in Decode",
+            Self::CodeOrHex => "keeps Decode for matching code or opens Hex",
             Self::Member(view) if view.logical() => "opens decoded bytes read-only",
             Self::Member(_) => "opens the slice read-only",
             Self::MarkBlock => "marks the range as a block",
@@ -701,6 +706,8 @@ pub struct DecoderDeclaration {
     pub profiles: Vec<DecoderProfile>,
     /// `machine=<decoder>:<elf, pe or macho>:<value>[:<profile>]`, version 2.
     pub machines: Vec<MachineBinding>,
+    /// Optional ELF code and metadata restriction, version 2.
+    pub elf_code: Option<std::sync::Arc<ElfCode>>,
     /// `odd=<decoder>:<decoder>`, version 2: the ids of the decoders whose
     /// code has odd addresses.
     pub odd: Vec<String>,
@@ -1394,6 +1401,7 @@ impl AnalysisManifest {
                         })
                         .collect(),
                     machines: decoder.machines.clone(),
+                    elf_code: decoder.elf_code.clone(),
                     odd: decoder
                         .odd
                         .iter()
@@ -1634,7 +1642,7 @@ fn manifest_error(message: &str) -> Error {
 }
 
 /// The optional lines of an analysis manifest after `input=`, in their order.
-const OPTIONAL_LINES: [&str; 33] = [
+const OPTIONAL_LINES: [&str; 34] = [
     "provides",
     "format",
     "contributes",
@@ -1645,6 +1653,7 @@ const OPTIONAL_LINES: [&str; 33] = [
     "bundle",
     "context",
     "unit",
+    "elf-code",
     "address-space",
     "code",
     "label",
@@ -2443,7 +2452,7 @@ fn small_number(text: &str) -> Option<u16> {
 
 /// Read the `contributes=` lines and the lines of each declared point, in
 /// this order: `contributes=`, `decoder=`, `cpu=`, `machine=`, `odd=`,
-/// `bundle=`, `context=`, `unit=`, `address-space=`, `code=`, `label=`.
+/// `bundle=`, `context=`, `unit=`, `elf-code=`, `address-space=`, `code=`, `label=`.
 fn parse_contributions<'a>(
     line: &mut Option<&'a str>,
     lines: &mut std::str::Lines<'a>,
@@ -2635,6 +2644,17 @@ fn parse_contributions<'a>(
             )));
         }
         parse_unit(text, &mut contributions.decoders)
+            .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
+    }
+    while let Some(text) = line.and_then(|line| line.strip_prefix("elf-code=")) {
+        let named = quoted(line.unwrap_or_default());
+        *line = lines.next();
+        if decoder_version != Some(2) {
+            return Err(manifest_error(&format!(
+                "{named}: an elf-code= line needs contributes=decoder@2 before it"
+            )));
+        }
+        parse_elf_code(text, &mut contributions.decoders)
             .map_err(|problem| manifest_error(&format!("{named}: {problem}")))?;
     }
     while let Some(text) = line.and_then(|line| line.strip_prefix("address-space=")) {
@@ -2854,6 +2874,7 @@ fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String>
         address_bits: byte(address_bits),
         profiles: Vec::new(),
         machines: Vec::new(),
+        elf_code: None,
         odd: Vec::new(),
         bundle: None,
         context: None,
@@ -2861,6 +2882,68 @@ fn parse_decoder(text: &str, version: u16) -> Result<DecoderDeclaration, String>
         unit: 1,
         pointer_unit: 1,
     })
+}
+
+/// Restrict an explicit decoder to an exact ELF variant. The identifier
+/// covers EI_CLASS through EI_ABIVERSION. The marker is one whole section.
+fn parse_elf_code(text: &str, decoders: &mut [DecoderDeclaration]) -> Result<(), &'static str> {
+    const FORM: &str =
+        "expected elf-code=<decoder>:<machine>:<ident>:<flags>:<section>:<type>:<bytes>";
+    let mut fields = text.split(':');
+    let id = fields.next().ok_or(FORM)?;
+    let machine = fields.next().and_then(small_number).ok_or(FORM)?;
+    let hex = |s: &str| {
+        if s.is_empty()
+            || s.len() > 128
+            || !s.len().is_multiple_of(2)
+            || !s.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return None;
+        }
+        (0..s.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+            .collect::<Option<Vec<_>>>()
+    };
+    let number = |s: &str| Some(u32::from_be_bytes(hex(s)?.try_into().ok()?));
+    let ident: [u8; 5] = fields
+        .next()
+        .and_then(hex)
+        .and_then(|b| b.try_into().ok())
+        .ok_or(FORM)?;
+    let flags = fields.next().and_then(number).ok_or(FORM)?;
+    let section = fields.next().ok_or(FORM)?;
+    let kind = fields.next().and_then(number).ok_or(FORM)?;
+    let bytes = fields.next().and_then(hex).ok_or(FORM)?;
+    if fields.next().is_some()
+        || !matches!(ident, [1 | 2, 1 | 2, 1, _, _])
+        || matches!(kind, 0 | 8)
+        || !(1..=64).contains(&section.len())
+        || !section.bytes().all(|b| b.is_ascii_graphic())
+    {
+        return Err(FORM);
+    }
+    if decoders.iter().any(|d| d.odd.iter().any(|odd| odd == id)) {
+        return Err("an elf-code= decoder cannot be the target of an odd= line");
+    }
+    let decoder = decoders
+        .iter_mut()
+        .find(|d| d.id == id)
+        .ok_or("an elf-code= line names the id of a decoder= line before it")?;
+    if decoder.elf_code.is_some() || !decoder.machines.is_empty() || !decoder.odd.is_empty() {
+        return Err(
+            "an explicit decoder has at most one elf-code= line and no machine= or odd= line",
+        );
+    }
+    decoder.elf_code = Some(std::sync::Arc::new(ElfCode {
+        machine,
+        ident,
+        flags,
+        section: section.into(),
+        kind,
+        bytes,
+    }));
+    Ok(())
 }
 
 /// Read `<decoder>:<bytes>` and give the decoder that many bytes in front of
@@ -2918,6 +3001,9 @@ fn parse_config(
         return Err("a decoder with a config= line has no unit= line");
     }
     // The file of the user says what these lines would say.
+    if decoder.elf_code.is_some() {
+        return Err("a decoder with a config= line has no elf-code= line");
+    }
     if !decoder.profiles.is_empty()
         || !decoder.machines.is_empty()
         || !decoder.odd.is_empty()
@@ -3822,6 +3908,7 @@ mod tests {
             RowCommand::View(ViewMode::Hex),
             RowCommand::View(ViewMode::Text),
             RowCommand::View(ViewMode::Code),
+            RowCommand::CodeOrHex,
             RowCommand::Member(MemberView::SliceHex),
             RowCommand::Member(MemberView::SliceText),
             RowCommand::Member(MemberView::LogicalHex),
@@ -4078,6 +4165,34 @@ mod tests {
             Ok(Descriptor::Analysis(manifest)) => Ok(*manifest),
             Ok(_) => Err("not a plugin".into()),
             Err(error) => Err(error.to_string()),
+        }
+    }
+
+    #[test]
+    fn elf_code_needs_an_explicit_version_two_decoder_and_a_bounded_marker() {
+        let decoder = "contributes=decoder@2\ndecoder=toy:Test:4:4:64\n";
+        let line = "elf-code=toy:400:0201011201:0400A0FF:.note.test:00000007:CAFE\n";
+        let valid = format!("{decoder}{line}");
+        let manifest = parsed(&valid).unwrap();
+        let declaration = &manifest.contributions.decoders[0];
+        let required = declaration.elf_code.as_ref().unwrap();
+        assert_eq!(required.ident, [2, 1, 1, 0x12, 1]);
+        assert_eq!(required.bytes, [0xca, 0xfe]);
+        assert!(declaration.machines.is_empty());
+        for invalid in [
+            valid.replace("decoder@2", "decoder@1"),
+            valid.replace("toy:400", "absent:400"),
+            valid.replace("400:", "65536:"),
+            valid.replace("020101", "030101"),
+            valid.replace("0400A0FF", "+400A0FF"),
+            valid.replace("00000007", "00000008"),
+            valid.replace("CAFE", "0"),
+            valid.replace("CAFE", "Ã0"),
+            valid.replace("CAFE", &"FF".repeat(65)),
+            format!("{valid}{line}"),
+            format!("{decoder}machine=toy:elf:400\n{line}"),
+        ] {
+            assert!(parsed(&invalid).is_err(), "{invalid}");
         }
     }
 

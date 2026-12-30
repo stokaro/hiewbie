@@ -7,7 +7,8 @@ inputs, a test guest computed all 39 direct branches from the bytes.
 The [CUBIN plugin](../../plugins/cubin/README.md) finds the right
 code sections. Our experiment could step through those sections and follow
 one local branch using a matched capture. A JSON listing alone cannot
-establish that it belongs to the file in the editor.
+establish that it belongs to the file in the editor. For the optional
+HXE and its expanded test set, see [the follow-up](#from-the-experiment-to-the-sass-plugin).
 
 ## What is documented
 
@@ -150,14 +151,14 @@ the two Hopper samples.
 
 ### Decoding bytes in an HXE test guest
 
-A [second experiment](../../tests/fixtures/plugins/sm90-probe/README.md)
-uses a small `decoder@2` guest. We varied the source of our own kernels
+A [second experiment](https://github.com/stokaro/hiewbie/pull/1756)
+used a small `decoder@2` guest. We varied the source of our own kernels
 and compared compiler output with `nvdisasm` 13.1.115 offline. The guest
-derives operands and targets from each little-endian slot in the ordinary
-Decode view. Its input has no listing, symbol table or address lookup
-table. The test guest is outside the distribution catalog and has no
-machine claim. Selecting it manually does not validate the current GPU.
-The offline comparator checks the identity of both complete objects.
+derived operands and targets from each little-endian slot in the ordinary
+Decode view. Its input had no listing, symbol table or address lookup
+table. This test guest stayed outside the distribution catalog and had
+no machine claim. Selecting it manually did not validate the current GPU.
+The offline comparator checked the identity of both complete objects.
 
 | Program | Slots | Matched text | Unknown | Matched direct branches |
 | --- | ---: | ---: | ---: | ---: |
@@ -201,14 +202,25 @@ enforce section or variant identity on its own.
   other profile. Matching only by name, length, flags or code hash would
   accept the wrong `sm_90a` capture.
 
-## Bounded follow-up
+## From the experiment to the SASS plugin
 
-For the next milestone, keep the index for choosing a kernel. Give the
-editor an explicit way to scope a decoder to a verified code section and
-profile, with invalidation on edit. Test both Hopper variants and the
-other SM before exposing the profile. A general decoder also needs
-versioned encoding evidence and invalid-instruction tests for each form.
-No external decoder dependency was selected.
+[Issue #1757](https://github.com/stokaro/hiewbie/issues/1757) moved the
+decoder into [sass.hxe](../../plugins/sass/README.md). The host now checks
+the current ELF, including `.nv.compat`, on every document revision.
+The guest decodes the bytes directly. The expanded sample covers all
+1,072 measured slots, with all 53 direct branches. This includes repeats
+and padding. A separate raw stream exercises 1,545 combinations of operand
+fields, including the interaction between a guard predicate and a carry.
+The earlier counts above describe the original experiment.
+The ordinary editor handles Ctrl+A, stepping and the return stack.
+
+### Original recommendation for a listing importer
+
+The experiment called for an explicit decoder profile, verified section
+bounds and invalidation on edit. The plugin now checks those conditions.
+A general decoder would still need versioned encoding evidence and
+invalid-instruction tests for each form. No external decoder dependency
+was selected.
 
 An offline capture needs the toolchain **at capture time**. It supports
 portable inspection if the editor invalidates the capture after edits. NVIDIA tools and their
@@ -237,5 +249,5 @@ Require the two entries above, 72 checked slots, the B70h step and
 branch, raw gaps with stable slot numbers, an ambiguous symbol, the two
 other targets, a stale listing, an edit after selection, malformed text,
 an oversized capture and a short final slot in terminal, browser and
-headless tests. Until then, keep CUDA code accessible as original bytes.
-No automatic SASS decoding is enabled.
+headless tests before adding a listing importer. Raw bytes remain
+accessible. No automatic SASS decoding is enabled.

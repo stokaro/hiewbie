@@ -25,6 +25,7 @@ fn contributions() -> Contributions {
             version: 2,
         }],
         decoders: vec![DecoderDeclaration {
+            elf_code: None,
             id: "words".into(),
             name: "Words".into(),
             longest: 8,

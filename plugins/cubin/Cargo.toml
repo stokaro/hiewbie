@@ -10,7 +10,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-hiewbie-document-view = { path = "../document-view" }
+hiewbie-document-view = { path = "../document-view", features = ["code"] }
 
 [profile.release]
 opt-level = "s"

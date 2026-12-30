@@ -12,6 +12,12 @@ In the sample, select **Kernel  fill** and press Enter. Hex opens at D00h,
 the first of 384 code bytes. Backspace returns to the previous position.
 The rows below the kernel open other parts of the file.
 
+To step through the kernel, load [NVIDIA SASS](../sass/README.md)
+and choose `sass.sm90` with Ctrl+A. In the browser, use **F8 Header** →
+**Profile**, then Escape and **F4 Mode** → **Decode**. In Decode,
+choosing another kernel in a matching code section takes you to its
+first instruction. Metadata and unsupported targets open in Hex.
+
 | Row | File offset | What you can inspect |
 | --- | --- | --- |
 | Symbol 20 | 5B8h | The symbol table entry that identifies the kernel |

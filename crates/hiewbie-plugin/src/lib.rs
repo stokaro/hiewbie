@@ -598,7 +598,9 @@ pub fn document_directory(manifest: &AnalysisManifest, rows: &[ViewRow]) -> bool
                 && row.styles.is_empty()
                 && matches!(
                     row.command,
-                    None | Some(RowCommand::View(_) | RowCommand::Member(_))
+                    None | Some(
+                        RowCommand::View(_) | RowCommand::CodeOrHex | RowCommand::Member(_)
+                    )
                 )
         })
         && rows.iter().any(|row| row.link.is_some())

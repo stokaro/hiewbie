@@ -88,6 +88,7 @@ fn architecture() -> ContributedArchitecture {
         machines: Vec::new(),
         odd: Vec::new(),
         even: None,
+        elf_code: None,
         bundle: None,
         context: None,
         config: None,

@@ -5010,7 +5010,7 @@ fn nes_index_matches_logical_bytes_at_open_and_dispatch_beside_f8() {
 }
 
 #[test]
-fn sm90_probe_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
+fn sass_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(
         directory.path().join("cubin.hxe"),
@@ -5022,21 +5022,24 @@ fn sm90_probe_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
     ));
     app.extension_directory = Some(directory.path().to_owned());
     app.dispatch(Command::SetMode(ViewMode::Hex));
-    index_command(&mut app, "extension.cubin.browse");
-    assert!(app.run_pending_extension());
-    key(&mut app, KeyCode::Home);
-    for _ in 0..8 {
-        key(&mut app, KeyCode::Down);
-    }
-    key(&mut app, KeyCode::Enter);
+    let choose_row = |app: &mut Ui<MemorySource>, row| {
+        index_command(app, "extension.cubin.browse");
+        assert!(app.run_pending_extension());
+        key(app, KeyCode::Home);
+        for _ in 0..row {
+            key(app, KeyCode::Down);
+        }
+        key(app, KeyCode::Enter);
+        assert!(app.dialog.is_none());
+    };
+    choose_row(&mut app, 8);
     assert_eq!(app.editor.cursor().get(), 0xa00);
     assert_eq!(app.editor.mode(), ViewMode::Hex);
 
     // Explicit choice only. The index hands back control to the editor.
     load(
         &mut app,
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/fixtures/plugins/sm90-probe/sm90-probe.hxe"),
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/sass/sass.hxe"),
     );
     key(&mut app, KeyCode::Esc);
     control(&mut app, KeyCode::Char('a'));
@@ -5044,12 +5047,36 @@ fn sm90_probe_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
     key(&mut app, KeyCode::Enter);
     assert_eq!(app.editor.mode(), ViewMode::Code);
     assert!(app.dialog.is_none());
-    app.dispatch(Command::Goto(FileOffset::new(0xb70)));
+    app.dispatch(Command::GotoFileTarget(FileOffset::new(0xb70)));
     let listing = screen(&mut app, 80, 25);
     assert!(
         line_with(&listing, "@P1 BRA").ends_with("00000AF0 --↑1"),
         "{listing}"
     );
+    // At this height the viewport extends into constant data. Repeating
+    // 16 bytes as a db directive used to crowd out the entire Inspector.
+    app.inspector_enabled = true;
+    app.profile_layout.wide = true;
+    let wide = screen(&mut app, 175, 34);
+    assert!(wide.contains("Outside executable ELF code"), "{wide}");
+    assert!(wide.contains("│ Destination"), "{wide}");
+    assert!(
+        wide.contains("│ 00000AF0  81 79 06 04 04 00 00 00"),
+        "{wide}"
+    );
+    assert!(
+        wide.contains("│           00 59 1F 0C 00 A8 2E 00"),
+        "{wide}"
+    );
+    assert!(
+        wide.contains("│ LDG.E.STRONG.SYS R6,desc[UR4][R4.64]"),
+        "{wide}"
+    );
+    assert!(wide.contains("│ 00000B10"), "{wide}");
+    assert!(!wide.contains("│ 00000B20"));
+    assert_eq!(app.editor.cursor().get(), 0xb70);
+    assert!(app.dialog.is_none());
+    screen(&mut app, 80, 25);
     for (press, offset) in [
         (KeyCode::Down, 0xb80),
         (KeyCode::Up, 0xb70),
@@ -5061,6 +5088,44 @@ fn sm90_probe_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
         assert_eq!(app.editor.mode(), ViewMode::Code);
         assert!(app.dialog.is_none());
     }
+    // Choosing another kernel with this decoder active closes the directory
+    // and leaves the cursor on the first instruction in the main editor.
+    choose_row(&mut app, 3);
+    assert_eq!(app.editor.cursor().get(), 0x880);
+    assert_eq!(app.editor.mode(), ViewMode::Code);
+    let tile = screen(&mut app, 80, 25);
+    assert!(tile.contains("HMMA.16816.F32"), "{tile}");
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 0xb70);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 0xa00);
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 0);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    for offset in [0xa00, 0xb70] {
+        app.dispatch(Command::GoForward);
+        assert_eq!(app.editor.cursor().get(), offset);
+        assert_eq!(app.editor.mode(), ViewMode::Code);
+    }
+    // Change the target evidence alone. A cached jump must disappear until
+    // undo restores the exact marker, even with no change to the code bytes.
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x706), &[1])
+        .unwrap();
+    let rejected = screen(&mut app, 80, 25);
+    assert!(!rejected.contains("@P1 BRA"), "{rejected}");
+    assert_eq!(app.editor.cursor().get(), 0xb70);
+    choose_row(&mut app, 3);
+    assert_eq!(app.editor.cursor().get(), 0x880);
+    assert_eq!(app.editor.mode(), ViewMode::Hex);
+    assert!(app.editor.document().is_dirty());
+    key(&mut app, KeyCode::Backspace);
+    assert_eq!(app.editor.cursor().get(), 0xb70);
+    assert_eq!(app.editor.mode(), ViewMode::Code);
+    assert!(app.editor.document_mut().undo().unwrap());
+    let restored = screen(&mut app, 80, 25);
+    assert!(restored.contains("@P1 BRA"), "{restored}");
     assert!(!app.editor.document().is_dirty());
 }
 
