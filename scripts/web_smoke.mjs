@@ -7493,9 +7493,21 @@ try {
     await writeFile(cartridgeFixture, cartridge);
     await selectFile("#file", cartridgeFixture);
     await mode("Hex");
+    // Close F8 before the worker can return even the first inspection frame.
+    const earlyTitle = await evaluate(`(() => {
+        document.querySelector('#keys [aria-label="F8 Header"]').click();
+        const title = document.querySelector("#dialog-title").textContent;
+        ${keyEvents("Escape")};
+        ${keyEvents("End", true)};
+        return title;
+    })()`);
+    assert.equal(earlyTitle, "Executable inspection");
+    await waitPosition((cartridge.length - 1).toString(16).toUpperCase().padStart(16, "0"));
+    assert(await evaluate('document.querySelector("#popup").hidden'), "early F8 close stayed closed");
     await clickLabel("F8 Header");
     await poll("the inspection of a file of no known format", async () =>
-        (await text("#dialog-title")) === "Executable inspection");
+        (await text("#dialog-title")) === "Executable inspection" &&
+        (await text(".analysis-summary")).includes("Raw bytes"));
     assert(!/cartridge|iNES|2A03/i.test(await text("#dialog-form")), await text("#dialog-form"));
     await cdpKey("Escape", "Escape");
     await poll("the closed inspection", () => evaluate('document.querySelector("#popup").hidden'));
@@ -11825,9 +11837,23 @@ try {
         (await text("#dialog-title")) === "Read-only logical view" &&
         (await text(".logical-rows")).includes("45 4C 46 20 44 41 54 41"));
     assert.equal(await evaluate('document.activeElement === document.querySelector(".logical-rows")'), true);
-    await clickFormButton("Esc");
-    await poll("the ELF inspection restored after logical cancel", async () =>
-        (await text("#dialog-title")) === "Executable inspection");
+    // Close both levels in the same task. The first reply still describes
+    // the outer inspection. Wait for a later command to prove it stayed closed.
+    const restoredTitle = await evaluate(`(() => {
+        [...document.querySelectorAll("#dialog-form button")].find(button => button.textContent === "Esc").click();
+        const title = document.querySelector("#dialog-title").textContent;
+        ${keyEvents("Escape")};
+        ${keyEvents("End", true)};
+        return title;
+    })()`);
+    assert.equal(restoredTitle, "Executable inspection");
+    await waitPosition((elfLogical.bytes.length - 1).toString(16).toUpperCase().padStart(16, "0"));
+    assert(await evaluate('document.querySelector("#popup").hidden'), "ELF inspection stayed closed");
+    await key("F8");
+    await poll("a new ELF inspection", async () =>
+        !(await evaluate('document.querySelector("#popup").hidden')) &&
+        (await text("#dialog-title")) === "Executable inspection" &&
+        /ELF64/i.test(await text(".analysis-summary")));
     await key("Escape");
     await poll("the closed ELF inspection", () => evaluate('document.querySelector("#popup").hidden'));
     assert.deepEqual(await readFile(elfLogicalFixture), elfLogical.bytes);
