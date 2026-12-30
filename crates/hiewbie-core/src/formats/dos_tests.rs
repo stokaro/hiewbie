@@ -131,8 +131,6 @@ fn dos_mz_assembly_preserves_a_far_selector_relocation() {
         .unwrap();
     assert_eq!(patch.original(), [0xea, 4, 0, 1, 0]);
     assert_eq!(patch.replacement(), [0x9a, 5, 0, 1, 0]);
-    let refusal = editor.assemble_at_cursor("nop").unwrap_err();
-    assert!(refusal.to_string().contains("overlapping relocations"));
     assert_eq!(editor.document().generation(), 0);
 
     editor.apply_assembly_patch(&patch).unwrap();
@@ -151,21 +149,83 @@ fn dos_mz_assembly_preserves_a_far_selector_relocation() {
 }
 
 #[test]
-fn dos_mz_assembly_padding_cannot_overwrite_a_following_relocation() {
+fn dos_mz_assembly_can_replace_relocated_calls_and_jumps_without_moving_the_word() {
+    for opcode in [0x9a, 0xea] {
+        let mut original = far_jump_mz();
+        original[ENTRY] = opcode;
+        let mut editor = dos_assembly_editor(original.clone(), ENTRY);
+        assert_eq!(editor.assemble_at_cursor("nop").unwrap(), [vec![0x90]]);
+        let patch = editor
+            .preview_assembly_patch(
+                "nop",
+                0,
+                crate::AssemblySpan::CurrentInstruction,
+                crate::AssemblyPadding::Preserve,
+            )
+            .unwrap();
+        assert_eq!(patch.original(), &original[ENTRY..ENTRY + 5]);
+        assert_eq!(patch.replacement(), [0x90]);
+        assert!(!editor.document().is_dirty());
+        editor.apply_assembly_patch(&patch).unwrap();
+        assert!(editor.document().is_dirty());
+        assert_eq!(editor.cursor(), offset(ENTRY + 1));
+        let mut expected = original.clone();
+        expected[ENTRY] = 0x90;
+        let mut actual = vec![0; original.len()];
+        editor
+            .document_mut()
+            .read_at(offset(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, expected);
+        editor.dispatch(Command::Undo).unwrap();
+        editor
+            .document_mut()
+            .read_at(offset(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, original);
+        assert!(!editor.document().is_dirty());
+        editor.dispatch(Command::Redo).unwrap();
+        editor
+            .document_mut()
+            .read_at(offset(0), &mut actual)
+            .unwrap();
+        assert_eq!(actual, expected);
+    }
+}
+
+#[test]
+fn dos_mz_assembly_padding_can_overwrite_a_following_word_without_rewriting_the_table() {
     let mut bytes = far_jump_mz();
     bytes[ENTRY - 1] = 0x90;
-    let mut editor = dos_assembly_editor(bytes, ENTRY - 1);
-    let refusal = editor
+    let mut editor = dos_assembly_editor(bytes.clone(), ENTRY - 1);
+    let patch = editor
         .preview_assembly_patch(
             "nop",
             0,
             crate::AssemblySpan::Explicit(6),
             crate::AssemblyPadding::Nop,
         )
-        .unwrap_err();
-    assert!(refusal.to_string().contains("overlapping relocations"));
+        .unwrap();
+    assert_eq!(patch.replacement(), [0x90; 6]);
     assert_eq!(editor.cursor(), offset(ENTRY - 1));
     assert_eq!(editor.document().generation(), 0);
+    editor.apply_assembly_patch(&patch).unwrap();
+    assert!(editor.document().is_dirty());
+    bytes[ENTRY - 1..ENTRY + 5].fill(0x90);
+    let mut actual = vec![0; bytes.len()];
+    editor
+        .document_mut()
+        .read_at(offset(0), &mut actual)
+        .unwrap();
+    assert_eq!(actual, bytes);
+    editor.refresh_analysis();
+    assert_eq!(
+        editor.executable().unwrap().records[0]
+            .target
+            .unwrap()
+            .offset,
+        offset(ENTRY + 3)
+    );
 }
 
 #[test]

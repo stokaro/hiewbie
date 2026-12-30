@@ -1,8 +1,8 @@
 //! Code overwrites in the active DOS MZ segment.
 
-use super::{ByteSource, Editor, Error, FieldSite, FileOffset, VirtualAddress, analysis_error};
-use crate::formats::{BinaryFormat, Endian};
-use crate::instructions::{DecodeMode, decode_one};
+use super::{ByteSource, Editor, Error, FieldSite, FileOffset, VirtualAddress};
+use crate::formats::BinaryFormat;
+use crate::instructions::DecodeMode;
 
 impl<S: ByteSource> Editor<S> {
     /// The load-relative base of the active CS used to check 16-bit instruction spans.
@@ -52,8 +52,7 @@ impl<S: ByteSource> Editor<S> {
         let mut refusal = None;
         for encoding in encodings {
             let span = stored_length.max(encoding.len());
-            match self.verify_dos_assembly(site.offset, site.address.get() - base, &encoding, span)
-            {
+            match self.verify_dos_assembly(site.offset, site.address.get() - base, span) {
                 Ok(()) => candidates.push(encoding),
                 Err(error) => {
                     refusal.get_or_insert(error);
@@ -74,22 +73,15 @@ impl<S: ByteSource> Editor<S> {
         mode: DecodeMode,
         offset: FileOffset,
         address: VirtualAddress,
-        encoding: &[u8],
         span: usize,
     ) -> Result<(), Error> {
         if let Some(base) = self.dos_assembly_base(mode, address)? {
-            self.verify_dos_assembly(offset, address.get() - base, encoding, span)?;
+            self.verify_dos_assembly(offset, address.get() - base, span)?;
         }
         Ok(())
     }
 
-    fn verify_dos_assembly(
-        &self,
-        offset: FileOffset,
-        ip: u64,
-        encoding: &[u8],
-        span: usize,
-    ) -> Result<(), Error> {
+    fn verify_dos_assembly(&self, offset: FileOffset, ip: u64, span: usize) -> Result<(), Error> {
         let image = self
             .executable()
             .ok_or(Error::Unavailable("DOS MZ image is unavailable"))?;
@@ -109,23 +101,13 @@ impl<S: ByteSource> Editor<S> {
                 "Assembly span extends beyond the stored DOS code segment",
             ));
         }
-        let selector = decode_one(
-            encoding,
-            VirtualAddress::new(ip),
-            DecodeMode::X86_16,
-            Endian::Little,
-        )
-        .and_then(|instruction| instruction.x86_far_branch)
-        .map(|branch| branch.segment_byte);
-
-        // A far immediate with an untouched span is a literal segment:offset.
-        // If a loader write is present, it must still land on the selector word.
-        let result = image.verify_dos_branch_span(offset, span, None);
-        if result.is_err() && selector.is_some() {
-            return image
-                .verify_dos_branch_span(offset, span, selector)
-                .map_err(analysis_error);
+        // The loader still writes the same words after a byte edit. Only
+        // following a branch needs proof that its selector is relocated.
+        if !image.dos_relocations_complete() {
+            return Err(Error::Unavailable(
+                "DOS relocation has no complete target word",
+            ));
         }
-        result.map_err(analysis_error)
+        Ok(())
     }
 }

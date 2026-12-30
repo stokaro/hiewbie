@@ -11048,6 +11048,29 @@ try {
     assert.deepEqual(await readFile(mzFixture), mzBytes);
     console.log("PASS: Chromium found a relocated DOS MZ far jump and a near jump in its established code segment.");
 
+    await runNamed("navigate.dos", '{"segment":3,"offset":4}');
+    await waitPosition("0000000000000074");
+    await key("F3");
+    await poll("DOS Code edit", async () => (await text("#position")).includes("EDITMODE"));
+    await clickLabel("F2 Asm");
+    await poll("DOS far jump assembly input", () => evaluate(
+        'document.querySelector("#dialog-form input")?.value.startsWith("jmp")'));
+    await previewInstruction("nop");
+    await poll("the loader word stays in place", async () =>
+        (await text(".assembly-comparison")) === "Before\nEA 04 00 01 00\nAfter\n90 04 00 01 00");
+    await clickFormButton("Apply");
+    await waitPosition("0000000000000075");
+    await key("s", true);
+    await waitStatus("Patched copy ready");
+    await click("#download");
+    const patchedMz = Buffer.from(mzBytes);
+    patchedMz[0x74] = 0x90;
+    assert.deepEqual(await downloadBytes("segmented.exe.patched", mzBytes.length), patchedMz);
+    assert.deepEqual(await readFile(mzFixture), mzBytes);
+    await discardEdits();
+    await poll("discarded DOS patch", async () => !(await text("#position")).includes("EDITMODE"));
+    console.log("PASS: Chromium replaced a relocated DOS jump and kept its trailing bytes and relocation record.");
+
     const netwareFixture = join(directory, "mapped-references.nlm");
     const netwareBytes = Buffer.alloc(0xe0);
     netwareBytes.write("NetWare Loadable Module\x1a", 0, "ascii");
