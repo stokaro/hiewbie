@@ -666,8 +666,11 @@ through the shared Decode resolver. A failed read propagates to the scan. A sort
 supports bounded overlap checks while the structural records retain table
 order. Byte edits invalidate the inferred segment. Runtime registers, synthesized memory,
 and applying relocations to the document are outside the mapping. Code
-assembly checks the active CS for the instruction, a near destination, and
-the entire overwritten span. It encodes the displacement in 16-bit IP space.
+assembly checks the entire overwrite against the stored module. Within
+the active CS it also checks the span and near destination against that
+segment and encodes the displacement in 16-bit IP space. Elsewhere in
+the module it checks the full linear displacement against the selected
+encoding width. This does not infer a new CS or change branch navigation.
 Assembly preview and replay require complete relocation words and allow
 overwrites at those offsets. They leave the relocation table intact. Decode
 and Hex mark the bytes the DOS loader will still change. Following a branch

@@ -1,16 +1,39 @@
-//! Code overwrites in the active DOS MZ segment.
+//! Code overwrites in the stored DOS MZ load module.
 
-use super::{ByteSource, Editor, Error, FieldSite, FileOffset, VirtualAddress};
+use super::{ByteSource, Editor, Error, FileOffset, VirtualAddress};
 use crate::formats::BinaryFormat;
 use crate::instructions::DecodeMode;
 
+/// A file offset outside the known CS does not establish a new segment.
+/// The assembler can still measure a displacement between two stored bytes.
+#[derive(Clone, Copy)]
+pub(super) enum DosAssemblySite {
+    Active { base: u64, ip: u16 },
+    Linear,
+}
+
+impl DosAssemblySite {
+    pub(super) fn segment_base(self) -> Option<u64> {
+        match self {
+            Self::Active { base, .. } => Some(base),
+            Self::Linear => None,
+        }
+    }
+
+    fn fits(self, span: usize) -> bool {
+        match self {
+            Self::Active { ip, .. } => span <= 0x10000 - usize::from(ip),
+            Self::Linear => true,
+        }
+    }
+}
+
 impl<S: ByteSource> Editor<S> {
-    /// The load-relative base of the active CS used to check 16-bit instruction spans.
-    pub(super) fn dos_assembly_base(
+    pub(super) fn dos_assembly_site(
         &self,
         mode: DecodeMode,
         address: VirtualAddress,
-    ) -> Result<Option<u64>, Error> {
+    ) -> Result<Option<DosAssemblySite>, Error> {
         if !self
             .executable()
             .is_some_and(|image| image.format == BinaryFormat::Mz)
@@ -25,34 +48,32 @@ impl<S: ByteSource> Editor<S> {
             .active_dos_code_segment(self.document.generation())
             .ok_or(Error::Unavailable("DOS MZ code segment is unavailable"))?;
         let base = u64::from(segment) * 16;
-        if !address
+        let ip = address
             .get()
             .checked_sub(base)
-            .is_some_and(|ip| u16::try_from(ip).is_ok())
-        {
-            return Err(Error::Unavailable(
-                "Assembly position is outside the active DOS code segment",
-            ));
-        }
-        Ok(Some(base))
+            .and_then(|ip| u16::try_from(ip).ok());
+        Ok(Some(match ip {
+            Some(ip) => DosAssemblySite::Active { base, ip },
+            None => DosAssemblySite::Linear,
+        }))
     }
 
     pub(super) fn dos_assembly_candidates(
         &mut self,
-        site: FieldSite,
-        base: u64,
+        offset: FileOffset,
+        site: DosAssemblySite,
         encodings: Vec<Vec<u8>>,
     ) -> Result<Vec<Vec<u8>>, Error> {
         let stored_length = self
             .analysis
-            .rows(&mut self.document, site.offset, 1, false, false, None)?
+            .rows(&mut self.document, offset, 1, false, false, None)?
             .first()
             .map_or(0, |row| row.instruction.length);
         let mut candidates = Vec::new();
         let mut refusal = None;
         for encoding in encodings {
             let span = stored_length.max(encoding.len());
-            match self.verify_dos_assembly(site.offset, site.address.get() - base, span) {
+            match self.verify_dos_assembly(offset, site, span) {
                 Ok(()) => candidates.push(encoding),
                 Err(error) => {
                     refusal.get_or_insert(error);
@@ -75,13 +96,18 @@ impl<S: ByteSource> Editor<S> {
         address: VirtualAddress,
         span: usize,
     ) -> Result<(), Error> {
-        if let Some(base) = self.dos_assembly_base(mode, address)? {
-            self.verify_dos_assembly(offset, address.get() - base, span)?;
+        if let Some(site) = self.dos_assembly_site(mode, address)? {
+            self.verify_dos_assembly(offset, site, span)?;
         }
         Ok(())
     }
 
-    fn verify_dos_assembly(&self, offset: FileOffset, ip: u64, span: usize) -> Result<(), Error> {
+    fn verify_dos_assembly(
+        &self,
+        offset: FileOffset,
+        site: DosAssemblySite,
+        span: usize,
+    ) -> Result<(), Error> {
         let image = self
             .executable()
             .ok_or(Error::Unavailable("DOS MZ image is unavailable"))?;
@@ -95,7 +121,7 @@ impl<S: ByteSource> Editor<S> {
             .map(FileOffset::new);
         if !load.contains(offset)
             || !last.is_some_and(|last| load.contains(last))
-            || span as u64 > 0x10000 - ip
+            || !site.fits(span)
         {
             return Err(Error::Unavailable(
                 "Assembly span extends beyond the stored DOS code segment",

@@ -2937,7 +2937,7 @@ impl<S: ByteSource> Editor<S> {
                 "Instruction address does not map back to the current offset",
             ));
         }
-        let dos_base = self.dos_assembly_base(mode, address)?;
+        let dos_site = self.dos_assembly_site(mode, address)?;
         if let DecodeMode::Contributed(name) = mode {
             let site = FieldSite {
                 mode,
@@ -2957,8 +2957,8 @@ impl<S: ByteSource> Editor<S> {
             address,
         };
         let encodings = self.assemble_source(source, mode, address, it, Some(site))?;
-        if let Some(base) = dos_base {
-            self.dos_assembly_candidates(site, base, encodings)
+        if let Some(dos_site) = dos_site {
+            self.dos_assembly_candidates(offset, dos_site, encodings)
         } else if instruction {
             self.linked_encodings(mode, (offset, address), encodings)
         } else {
@@ -3040,7 +3040,8 @@ impl<S: ByteSource> Editor<S> {
         let origin = self.analysis.code_origin(address);
         assembly::check_alignment(mode, address, origin).map_err(Error::Assembly)?;
         let dos_base = if site.is_some() {
-            self.dos_assembly_base(mode, address)?
+            self.dos_assembly_site(mode, address)?
+                .and_then(dos_assembly::DosAssemblySite::segment_base)
         } else {
             None
         };

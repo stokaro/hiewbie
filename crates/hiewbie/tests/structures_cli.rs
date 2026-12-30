@@ -1375,6 +1375,26 @@ fn dos_headers_entry_segment_goto_and_relocation_word_save() {
 }
 
 #[test]
+fn dos_mz_assembly_accepts_a_relocated_call_beyond_the_entry_segment() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("late.exe");
+    let original = dos::late_call_mz();
+    fs::write(&path, &original).unwrap();
+    for offset in ["10074", "1003:0004"] {
+        // The CLI is in view mode. The jump destination is load-relative.
+        for (source, bytes) in [
+            ("nop", "90"),
+            ("jmp .1003A", "E9 03 00"),
+            ("jmp 1003A", "E9 03 00"),
+        ] {
+            let assembled = text(invoke(&path, &["--assemble", source, "--offset", offset]));
+            assert_eq!(assembled.trim(), bytes);
+        }
+    }
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn dos_mz_structure_pages_reach_the_last_relocation() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("large.exe");

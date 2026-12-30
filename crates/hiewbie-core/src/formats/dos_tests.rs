@@ -28,6 +28,19 @@ fn dos_assembly_editor(bytes: Vec<u8>, at: usize) -> Editor<MemorySource> {
     editor
 }
 
+fn assert_image(editor: &mut Editor<MemorySource>, expected: &[u8]) {
+    assert_eq!(editor.document().len(), expected.len() as u64);
+    for (index, chunk) in expected.chunks(crate::MAX_READ_BYTES).enumerate() {
+        let mut actual = vec![0; chunk.len()];
+        let read = editor
+            .document_mut()
+            .read_at(offset(index * crate::MAX_READ_BYTES), &mut actual)
+            .unwrap();
+        assert_eq!(read, chunk.len());
+        assert_eq!(actual, chunk);
+    }
+}
+
 #[test]
 fn relocation_marks_clip_to_each_row_and_drop_raw_or_stale_metadata() {
     let mut editor = Editor::new(Document::new(MemorySource::new(far_jump_mz())), false);
@@ -115,6 +128,66 @@ fn dos_mz_assembly_wraps_ip_at_the_end_of_a_nonzero_cs() {
         [vec![0xeb, 0]]
     );
     assert!(editor.assemble_at_cursor("jmps .10030").is_err());
+}
+
+#[test]
+fn dos_mz_assembly_outside_the_known_cs_preserves_full_linear_distances() {
+    let mut bytes = fixtures::late_call_mz();
+    let mut editor = dos_assembly_editor(bytes.clone(), 0x10074);
+    assert_eq!(editor.assemble_at_cursor("nop").unwrap(), [vec![0x90]]);
+    for source in ["jmp 1007A", "jmp .1003A"] {
+        assert_eq!(
+            editor.assemble_at_cursor(source).unwrap(),
+            [vec![0xe9, 3, 0]]
+        );
+    }
+    assert_eq!(
+        editor.assemble_at_cursor("jmps $").unwrap(),
+        [vec![0xeb, 0xfe]]
+    );
+    // The low 16 bits match, but dropping a whole segment would reach the wrong byte.
+    assert!(editor.assemble_at_cursor("jmp 7A").is_err());
+    assert!(!editor.document().is_dirty());
+    let patch = editor
+        .preview_assembly_patch(
+            "nop",
+            0,
+            crate::AssemblySpan::CurrentInstruction,
+            crate::AssemblyPadding::Preserve,
+        )
+        .unwrap();
+    editor.apply_assembly_patch(&patch).unwrap();
+    assert_eq!(editor.cursor(), offset(0x10075));
+    assert!(editor.document().is_dirty());
+    bytes[0x10074] = 0x90;
+    assert_image(&mut editor, &bytes);
+    editor.dispatch(Command::Undo).unwrap();
+    assert!(!editor.document().is_dirty());
+    bytes[0x10074] = 0x9a;
+    assert_image(&mut editor, &bytes);
+}
+
+#[test]
+fn dos_mz_assembly_checks_the_stored_module_and_the_known_cs_independently() {
+    let mut bytes = fixtures::late_call_mz();
+    let last = bytes.len() - 1;
+    let end_of_cs = LOAD + 0x30 + 0xffff;
+    for at in [LOAD, end_of_cs, last] {
+        bytes[at] = 0x90;
+    }
+    let mut editor = dos_assembly_editor(bytes.clone(), LOAD);
+    // A stored byte before the entry CS has no inferred IP.
+    assert_eq!(
+        editor.assemble_at_cursor("mov ax,1").unwrap(),
+        [vec![0xb8, 1, 0], vec![0xc7, 0xc0, 1, 0]]
+    );
+    for at in [end_of_cs, last] {
+        editor.dispatch(Command::Goto(offset(at))).unwrap();
+        assert_eq!(editor.assemble_at_cursor("nop").unwrap(), [vec![0x90]]);
+        assert!(editor.assemble_at_cursor("mov ax,1").is_err());
+    }
+    assert!(!editor.document().is_dirty());
+    assert_image(&mut editor, &bytes);
 }
 
 #[test]
@@ -683,16 +756,8 @@ fn dos_mz_large_table_allows_an_unrelated_patch_and_preserves_every_record() {
     assert_eq!(patch.replacement(), [0x90]);
     editor.apply_assembly_patch(&patch).unwrap();
     assert!(editor.document().is_dirty());
-    let mut actual = vec![0; original.len()];
-    for (index, chunk) in actual.chunks_mut(crate::MAX_READ_BYTES).enumerate() {
-        let read = editor
-            .document_mut()
-            .read_at(offset(index * crate::MAX_READ_BYTES), chunk)
-            .unwrap();
-        assert_eq!(read, chunk.len());
-    }
     original[load] = 0x90;
-    assert_eq!(actual, original);
+    assert_image(&mut editor, &original);
 }
 
 #[test]

@@ -213,7 +213,7 @@ impl<S: ByteSource> Editor<S> {
             .ok_or(Error::Unavailable(
                 "Current instruction has no file-backed address",
             ))?;
-        self.dos_assembly_base(mode, address)?;
+        self.dos_assembly_site(mode, address)?;
         Ok(mode)
     }
 
