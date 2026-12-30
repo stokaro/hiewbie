@@ -375,8 +375,15 @@ function sendToSession(session, action, args = {}) {
         || (session.frame.replaying && action !== "resize")) {
         return Promise.resolve(null);
     }
+    const requestId = nextRequestId++;
+    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "patch_take_back", "text_patch_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
+        || action === "named" && ["block.fill", "block.fill-random"].includes(args.id)) {
+        if (session === activeSession) invalidateDownload();
+        session.pendingDownload = null;
+        session.lastEditRequest = requestId;
+    }
     const afterHexEditStart = action === "key" ? session.hexEditStart?.requestId : undefined;
-    return requestSession(session, { kind: "command", command: { action, ...args }, afterHexEditStart });
+    return requestSession(session, { kind: "command", command: { action, ...args }, afterHexEditStart }, requestId);
 }
 
 function startHexEdit(session, message) {
@@ -402,11 +409,6 @@ function send(action, args = {}) {
     }
     if (action === "begin" && frame.mode === "Hex" && !frame.editing) {
         return startHexEdit(activeSession, { kind: "command", command: { action } });
-    }
-    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "patch_take_back", "text_patch_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
-        || action === "named" && ["block.fill", "block.fill-random"].includes(args.id)) {
-        invalidateDownload();
-        activeSession.pendingDownload = null;
     }
     return sendToSession(activeSession, action, args);
 }
@@ -2522,8 +2524,6 @@ async function applyReviewedFileSet(state, selected, error) {
             result.status = "canceled before apply";
             continue;
         }
-        result.session.pendingDownload = null;
-        if (result.session === activeSession) invalidateDownload();
         const next = await sendToSession(result.session, "file_set_replace", {
             ticket: state.ticket,
             generation: result.generation,
@@ -6123,7 +6123,7 @@ function getBrowserActions() {
             liveSession && !exporting && !frame?.replaying, !liveSession ? waiting : "Finish or cancel the current operation first.",
             "Choose one or more files on this device.", "⌘O / Ctrl+O", ["open", "binary"]),
         action("file.save-copy", "Save a modified copy", "File", startExport,
-            available && !frame.member && hasSessionChanges(frame),
+            available && !frame.member && canPrepareCopy(),
             frame?.member ? "Return to the parent file first." : !available ? waiting : "Stage or save a change first.",
             "Prepare a separate download with the current browser-session bytes.", "⌘S / Ctrl+S", ["download", "export"]),
         action("file.history", "Switch file", "File", showFileSessions,
@@ -6847,8 +6847,14 @@ function showHelp() {
     ]);
 }
 
+function canPrepareCopy() {
+    // Undo or Redo can restore changes before its frame reaches the UI.
+    // The worker processes export after the edit and checks the actual bytes.
+    return hasSessionChanges() || (frame?.editing && activeSession.callbacks.has(activeSession.lastEditRequest));
+}
+
 function startExport() {
-    if (!activeSession?.ready || activeSession.error || !frame || frame.member || !hasSessionChanges(frame)
+    if (!activeSession?.ready || activeSession.error || !frame || frame.member || !canPrepareCopy()
         || frame.replaying || exporting) return;
     pendingEditExit = null;
     invalidateDownload(false);
