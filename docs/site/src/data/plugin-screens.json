@@ -40,7 +40,7 @@
     "caption": "The CUBIN index lists two kernels, a device helper and the records that describe them.",
     "width": 888,
     "height": 733,
-    "version": "hiewbie 0.3.0 (5ace6e14ba)",
+    "version": "hiewbie 0.3.0 (7a56254aa8)",
     "hxeSha256": "0a35e1fc3469d908a19c1b50f01a8c509bb1faee4445e55197fb32a569ef160d",
     "imageSha256": "372fa2659902f4171ad47f170863b03276e2b2d36ba415359429807d253e9131"
   },
@@ -67,7 +67,7 @@
     "caption": "Each embedded image has its own ID, stored range and compression details.",
     "width": 888,
     "height": 733,
-    "version": "hiewbie 0.3.0 (5ace6e14ba)",
+    "version": "hiewbie 0.3.0 (7a56254aa8)",
     "hxeSha256": "b1c15d498c04cff01e9ce8b72e39d5e4f1602e383388db5f9c9fb9059ec990f5",
     "imageSha256": "3170b5b40e617dcc8278a59f4ba27c10b9409ae7238ae6d8db8f855ba013052d"
   },
@@ -220,7 +220,7 @@
     "caption": "Enter opens the fill kernel at byte 120h in the PTX source.",
     "width": 888,
     "height": 733,
-    "version": "hiewbie 0.3.0 (5ace6e14ba)",
+    "version": "hiewbie 0.3.0 (7a56254aa8)",
     "hxeSha256": "60a3b103d27ecbb083b9102507974ba7a975280e82848b8547efe1d52a98453f",
     "imageSha256": "108ea5bf5f3d2e7fba7c3bc8a62d1d4b8482daa8097550ed97ad12aeb7db8af1"
   },
