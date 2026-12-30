@@ -212,6 +212,50 @@ fn a_view_row_keeps_its_checked_target() {
 }
 
 #[test]
+fn ptx_navigation_reports_byte_ranges_in_an_extracted_payload() {
+    let directory = tempfile::tempdir().unwrap();
+    let source =
+        include_str!("../../../tests/fixtures/gpu/source.ptx").replace('\n', "\r\n") + "\0";
+    let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/ptx/ptx.hxe");
+    let run = |bytes: &str| {
+        fs::write(directory.path().join("member.bin"), bytes.as_bytes()).unwrap();
+        report(&invoke(
+            directory.path(),
+            &[
+                "--json",
+                "--run-extension",
+                module.to_str().unwrap(),
+                "member.bin",
+            ],
+        ))
+    };
+    let result = run(&source);
+    let rows = result["view"].as_array().unwrap();
+    for (line, start, len) in [
+        (1, source.find("helper").unwrap(), 6),
+        (4, source.find("pending").unwrap(), 7),
+        (5, source.find("fill").unwrap(), 4),
+        (7, source.find("done:").unwrap(), 4),
+        (10, source.rfind("done:").unwrap(), 4),
+    ] {
+        assert_eq!(
+            rows[line]["target"],
+            json!({"offset": start.to_string(), "length": len.to_string()})
+        );
+        assert_eq!(rows[line]["command"], "view.set-mode=hex");
+    }
+    assert!(!result.to_string().contains("phantom"));
+    let truncated = run(".version 8.0 .target sm_90 .entry bad(");
+    assert!(
+        truncated["view"][1]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Missing )")
+    );
+    assert!(run(".version 8.0 .entry fake() {}")["view"][0]["target"].is_null());
+}
+
+#[test]
 fn an_edit_leaves_the_process_only_with_a_saved_decision() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();

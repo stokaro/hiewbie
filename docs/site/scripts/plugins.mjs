@@ -96,7 +96,8 @@ export function readyPlugin(id, { manifest, readme, bytes }) {
   const keys = [...new Set(declared.map(([key]) => key))];
   // Without a signature or a machine no file selects the plugin.
   const claims = ['format', 'machine'].some((key) => keys.includes(key));
-  const start = claims ? 'file' : keys.includes('config') ? 'configured' : 'chosen';
+  const start = claims ? 'file' : keys.includes('config') ? 'configured'
+    : keys.includes('command') && !keys.includes('decoder') ? 'command' : 'chosen';
   return { id, name, start, summary: summary(readme, `plugins/${id}/`), keys, ...interfaceOf(bytes) };
 }
 

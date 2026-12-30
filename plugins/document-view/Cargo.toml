@@ -1,0 +1,9 @@
+[package]
+name = "hiewbie-document-view"
+description = "Bounded range reads and paged HXE analysis reports for document plugins"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[workspace]

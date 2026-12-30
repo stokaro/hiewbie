@@ -1,0 +1,14 @@
+hiewbie-extension 4
+kind=plugin
+id=ptx
+name=NVIDIA PTX
+version=1.0.0
+input=document
+reads=image
+run=long
+command=browse:-:NVIDIA PTX:List PTX functions, parameters and labels
+placement=browse:index,main,context
+applies=browse:document,idle
+help=Open a PTX module in Text or Hex and run NVIDIA PTX.
+help=Enter follows a name or a local branch. Backspace returns.
+help=Use n and p to change pages. A question mark has no target.

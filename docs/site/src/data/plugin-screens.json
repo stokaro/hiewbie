@@ -198,6 +198,15 @@
     "imageSha256": "d07bbd312aea266be27c0c0150334b8099994ed0c6790d2a6f6e32da4103d3d4"
   },
   {
+    "id": "ptx",
+    "caption": "The PTX index follows each branch to the label in its own function.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "01f34070832cca5999fcd54d4227c0066ceed2877bfd7feef24fdc366c613baf",
+    "imageSha256": "78c6d9dc73ba0c288b0855aaa407569f2a6e917ae47d2d6ffc1fa62c05218e17"
+  },
+  {
     "id": "riscv",
     "caption": "The RISC-V decoder shows instructions from a small generated code sample.",
     "width": 888,

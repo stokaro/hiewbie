@@ -890,6 +890,16 @@ jobs:
         env:
           CARGO_TARGET_DIR: target/example-plugins
         run: cargo test --locked --manifest-path plugins/nes-cartridge/Cargo.toml
+      - name: Test the GPU document plugins and compare their HXE packages
+        if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
+        env:
+          CARGO_TARGET_DIR: target/example-plugins
+        run: |
+          cargo test --locked --manifest-path plugins/document-view/Cargo.toml
+          for plugin in ptx; do
+            cargo test --locked --manifest-path "plugins/$plugin/Cargo.toml"
+            sh plugins/build.sh "$plugin" --check
+          done
       - name: Rebuild the NES cartridge plugin and compare its bytes
         if: ${{ matrix.target == 'wasm32-unknown-unknown' }}
         env:

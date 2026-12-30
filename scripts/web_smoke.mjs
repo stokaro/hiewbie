@@ -5679,6 +5679,27 @@ try {
     await runEntry("Esc");
     console.log("PASS: Chromium kept a Wasm module's private data for the next File until Forget removed it.");
 
+    // Index original byte offsets across CRLF and a multibyte comment. The
+    // second branch must not take the first function's identically named label.
+    const ptxFile = join(directory, "module.ptx");
+    const ptx = Buffer.from((await readFile(new URL("../tests/fixtures/gpu/source.ptx", import.meta.url), "utf8"))
+        .replace(/\r?\n/g, "\r\n"));
+    await writeFile(ptxFile, ptx);
+    await writeFile(join(pluginDirectory, "ptx.hxe"), await readFile(new URL("../plugins/ptx/ptx.hxe", import.meta.url)));
+    await selectFile("#file", ptxFile);
+    await mode("Hex");
+    await loadPlugin("ptx.hxe");
+    await waitStatus("Extension registered");
+    assert.equal(await runNamed("extension.ptx.browse"), "completed");
+    await poll("PTX function-local labels", async () =>
+        (await text("#dialog-form")).includes("bra.uni -> done"));
+    await evaluate('[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes("bra.uni -> done")).click()');
+    await waitPosition(ptx.lastIndexOf("done:").toString(16).toUpperCase().padStart(16, "0"));
+    await key("Backspace");
+    await waitPosition("0000000000000000");
+    assert.deepEqual(await readFile(ptxFile), ptx);
+    console.log("PASS: Chromium followed a local PTX branch and returned to the original byte.");
+
     // A module with input=document reads the directory at the end of the File.
     // The bytes before it exceed the 64 KiB window of the other modules.
     const archiveExample = fileURLToPath(new URL("../examples/plugins/zip-entries/", import.meta.url));

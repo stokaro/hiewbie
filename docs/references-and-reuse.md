@@ -1,5 +1,13 @@
 # References and source reuse
 
+The [PTX index](../plugins/ptx/README.md) follows the module directives,
+function declarations and branch syntax of the
+[NVIDIA PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/).
+The parser, shared HXE document view and
+[source fixture](../tests/fixtures/gpu/source.ptx) are original MIT code.
+The fixture exercises indexing and includes unresolved declarations. It
+does not need a compiler or GPU.
+
 The [NES cartridge plugin](../plugins/nes-cartridge/README.md) uses the public
 [NESdev iNES](https://www.nesdev.org/wiki/INES),
 [NES 2.0](https://www.nesdev.org/wiki/NES_2.0),
