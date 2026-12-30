@@ -448,6 +448,9 @@ const profile = join(directory, "profile");
 const requests = [];
 // Recent responses, so a stalled file session shows what the server sent.
 const served = [];
+// The first page must be usable while the optional package metadata is still in flight.
+let releaseBuildInfo;
+const buildInfoGate = new Promise((resolve) => { releaseBuildInfo = resolve; });
 const assets = new Map([
     ["/", ["index.html", "text/html"]],
     ["/terminal.css", ["terminal.css", "text/css"]],
@@ -480,6 +483,7 @@ const server = createServer(async (request, response) => {
     }
     try {
         const [path, mime] = asset;
+        if (request.url === "/build-info.json") await buildInfoGate;
         // The browser applies the same policy as on the public site.
         const { headers } = await online.fetch(new Request(`https://online.hiewbie.com${request.url}`),
             { ASSETS: { fetch: async () => new Response() } });
@@ -935,10 +939,49 @@ try {
     await cdp("Page.enable");
     await cdp("Network.enable");
     await cdp("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });
-    await cdp("Page.navigate", { url: base });
-    await poll("the editor's initial status", () => evaluate(
-        'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
-    ));
+    async function waitForStartup(label, predicate) {
+        try {
+            await poll(label, predicate);
+        } catch (error) {
+            const state = await evaluate(`({
+                page: location.pathname, readyState: document.readyState,
+                status: document.querySelector("#status")?.textContent,
+                error: document.querySelector("#welcome-error-text")?.textContent,
+                received: performance.getEntriesByType("resource").map((entry) =>
+                    [new URL(entry.name).pathname, entry.decodedBodySize]),
+            })`).catch((failure) => failure.message);
+            const responses = served.map(([, url, result, ms]) => [url, result, ms]);
+            throw new Error(`${error.message}. Startup ${JSON.stringify({state, requests, responses})}`);
+        }
+    }
+
+    const navigation = await cdp("Page.navigate", { url: base });
+    assert(!navigation.errorText, navigation.errorText);
+    try {
+        await waitForStartup("the editor's initial status", () => evaluate(
+            'document.querySelector("#status")?.textContent.includes("Choose a local binary")',
+        ));
+        await click("#shell-sample");
+        await poll("the sample before package metadata", () => evaluate(
+            'document.querySelector("#position").textContent.includes(" Hex ")',
+        ));
+        assert.match(await text("#viewport .row"), /7F 45 4C 46/);
+        await click("#extension-menu");
+        assert.equal(await evaluate(`document.querySelector('#dialog-form input[accept=".hxe"]').disabled`), false);
+        assert.equal(await evaluate(`document.querySelector('#dialog-form input[accept=".hem"]').disabled`), true);
+        assert.equal(requests.filter(([, path]) => path === "/build-info.json").length, 1);
+    } finally {
+        releaseBuildInfo();
+    }
+    await poll("the open Extensions panel to reflect this package", async () =>
+        (await text("#dialog-form")).includes(legacyHem
+            ? "an isolated portable x86 worker"
+            : "This package does not include the opt-in original HEM worker"));
+    assert.equal(await evaluate(`document.querySelector('#dialog-form input[accept=".hem"]').disabled`), !legacyHem);
+    assert.equal(await evaluate(`[...document.querySelectorAll("#dialog-form button")]
+        .find((button) => button.textContent === "Load original HEM (.hem)").disabled`), !legacyHem);
+    await key("Escape");
+    console.log("PASS: Chromium opened the ELF sample before package metadata and updated HEM availability in place.");
     const palette = () => evaluate(`[document.body.dataset.palette, document.querySelector("#shell-palette").value]`);
     const selectPalette = (value) => evaluate(`(() => {
         const select = document.querySelector("#shell-palette");
@@ -953,7 +996,7 @@ try {
     assert.equal(firstDocumentWasmRequests, 1);
     await evaluate("globalThis.beforePaletteReload = true");
     await cdp("Page.reload");
-    await poll("the saved Forest palette after reload", async () =>
+    await waitForStartup("the saved Forest palette after reload", async () =>
         !(await evaluate("globalThis.beforePaletteReload")) && (await palette()).every((value) => value === "forest") &&
         (await text("#status")).includes("Choose a local binary"));
     await selectPalette("modern");

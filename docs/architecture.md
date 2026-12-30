@@ -1344,6 +1344,10 @@ associated with its originating session and cannot update the active one.
 The page fetches and compiles the editor WebAssembly module once and posts the
 compiled module to each new worker, which only instantiates it. A starting
 worker that fetched the module itself could stall in Chrome 120 (#568).
+The page starts the editor independently of the single request for
+`build-info.json`. The build badge and the original HEM controls share that
+result. HXE remains available while the request is pending. Original HEM
+requires both the explicit package flag and cross-origin isolation.
 An opt-in package also carries a separate WebAssembly worker for
 original PE32 x86 HEM modules. The file-session editor worker owns the shared
 HEM gateway, a bounded logical-document grant, and the revision-bound review
