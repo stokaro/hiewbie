@@ -138,6 +138,30 @@ sys.exit(EXIT_CODE)
 
 
 class TerminalScreenTests(unittest.TestCase):
+    def test_extension_filter_arrives_in_one_paste_before_enter(self) -> None:
+        self.assertEqual(
+            pty_smoke.extension_command_keys("pattern-list.find"),
+            pty_smoke.F1 + b"/\x1b[200~extension.pattern-list.find\x1b[201~\r",
+        )
+
+    def test_form_wait_skips_an_old_match_and_applies_partial_redraws_once(self) -> None:
+        session = pty_smoke.PtySession(Path("editor"), Path("file"), "delayed command form")
+        session.deadline = time.monotonic() + 2
+        session.output.extend(b"Enter the path of a file")
+        start = len(session.output)
+        session.output.extend(b"Filter extension.pattern-list.")
+        chunks = iter((b"find", b"\x1b[2J\x1b[2;", b"4HEnter the path ", b"of a file"))
+
+        def read(_wait):
+            session.output.extend(next(chunks))
+
+        with mock.patch.object(session, "read_available", side_effect=read), \
+                mock.patch.object(session, "poll_editor", return_value=None), \
+                mock.patch.object(TerminalScreen, "feed", autospec=True, side_effect=TerminalScreen.feed) as feed:
+            screen = session.wait_for_screen("Enter the path of a file", "missing form", start=start)
+        self.assertEqual(screen.lines()[1].strip(), "Enter the path of a file")
+        self.assertEqual(b"".join(call.args[1] for call in feed.call_args_list), session.output[start:])
+
     def test_fragmented_differential_redraw_preserves_exact_screen_cells(self) -> None:
         screen = TerminalScreen(80, 25)
         redraw = (
