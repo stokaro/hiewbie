@@ -133,6 +133,9 @@ if RESTORE:
 os.write(1, b"\\x1b[?25h\\x1b[?2004l\\x1b[?1049l")
 if command == b"d":
     time.sleep(0.35)
+if command == b"x":
+    # Finish before the normal cleanup deadline but after the test's limit.
+    time.sleep(2)
 sys.exit(EXIT_CODE)
 """
 
@@ -377,6 +380,24 @@ class PtyLifecycleTests(unittest.TestCase):
             self.assertEqual(session.poll_editor(), 7)
             with self.assertRaisesRegex(pty_smoke.SmokeFailure, "editor exit 0, received 7"):
                 session.finish()
+
+    def test_old_restoration_cannot_start_a_new_exit_wait(self) -> None:
+        with self.session() as session, mock.patch.object(pty_smoke, "ACTION_SECONDS", 0.25):
+            session.output.extend(pty_smoke.LEAVE_ALTERNATE_SCREEN)
+            with self.assertRaisesRegex(pty_smoke.SmokeFailure, "action deadline expired"):
+                session.send(b"w", "wait without leaving the screen", expect_exit=True)
+
+    def test_restoration_still_requires_status_within_explicit_and_session_limits(self) -> None:
+        for explicit in (True, False):
+            with self.subTest(explicit=explicit), self.session() as session:
+                if not explicit:
+                    session.deadline = time.monotonic() + 0.5
+                with self.assertRaisesRegex(pty_smoke.SmokeFailure, "exit deadline expired"):
+                    session.send(b"x", "stall after restoration", expect_exit=True,
+                                 action_seconds=0.5 if explicit else None)
+                output = session.output[session.last_action_output_start:]
+                self.assertIn(pty_smoke.LEAVE_ALTERNATE_SCREEN, output)
+                self.assertIsNone(session.poll_editor())
 
     def test_delayed_block_commit_outlives_quiet_output(self) -> None:
         destination = self.directory / "extract.bin"
