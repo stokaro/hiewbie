@@ -87,20 +87,20 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
         demo.finish(escapes=2)
         return caption
     if plugin == "sass":
-        caption = "In Decode, press 1 at B70h to follow the conditional branch to AF0h."
+        caption = "In Decode, press the number beside @P1 BRA at B70h to jump back to AF0h."
         demo.write("paths.cubin", (ROOT / "tests/fixtures/gpu/sass-sm90.cubin").read_bytes())
         demo.open("paths.cubin", editor_options=options)
         demo.goto(0xB70)
         demo.press(b"\x01", "Choose a decoder for this kernel", visible="sass.sm90")
         demo.press(b"7\r", caption, visible="@P1 BRA")
-        demo.session.wait_for_screen("00000AF0", "Expected the direct branch in Decode")
+        demo.session.wait_for_screen("00000AF0 --↑2", "Expected the numbered branch in Decode")
         demo.finish(escapes=1)
         return caption
     if plugin == "cubin":
         caption = "The CUBIN index lists two kernels, a device helper and the records that describe them."
         demo.write("sample.cubin", (ROOT / "tests/fixtures/gpu/sample.cubin").read_bytes())
         demo.open("sample.cubin", editor_options=options)
-        demo.command("extension.cubin.browse", "Inspect this CUDA object", visible="Enter Hex")
+        demo.command("extension.cubin.browse", "Inspect this CUDA object", visible="Enter Go to")
         demo.session.wait_for_screen("Kernel  fill", "Expected both kernels in the CUBIN view")
         demo.press(b"\x1b[B" * 12, caption, visible="NVIDIA CUBIN  13/")
         demo.finish(escapes=2)

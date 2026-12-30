@@ -24,6 +24,25 @@ The [offline replay](../../../plugins/sass/replay.py) checks the object
 digest and compares the 56 instruction slots and two direct branches
 against `nvdisasm` 13.1.115. No vendor listing ships with the test.
 
+`sass.fatbin` packages two of the experiment's relocatable objects.
+To reproduce it in a scratch directory with CUDA 13.1 Update 1 on Linux
+AArch64, copy the two CUBINs there and run
+
+```sh
+fatbinary --64 --create=sass.fatbin \
+  --image3=kind=elf,sm=80,file=sass-sm80.cubin \
+  --image3=kind=elf,sm=90,file=sass-sm90.cubin \
+  --compress-mode=size --compress-all
+cuobjdump -xelf all sass.fatbin
+cmp sass-sm80.cubin sass.1.sm_80.cubin
+cmp sass-sm90.cubin sass.2.sm_90.cubin
+```
+
+Both extractions match the originals byte for byte. The second record
+starts at 4B0h. Its 1,245 compressed bytes at 4F0h expand to 5,496 bytes.
+The [browser test](../../../scripts/web_smoke.mjs) follows the branch at
+B70h in that logical image and returns to the same parent row.
+
 ## CUBIN
 
 `sample.cubin` is the relocatable output of `samples.ptx`. It includes

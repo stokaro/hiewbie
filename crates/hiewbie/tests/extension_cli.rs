@@ -373,13 +373,13 @@ fn cubin_navigation_reports_file_backed_ranges_only_for_verified_cuda() {
     let result = run(&bytes);
     let rows = result["view"].as_array().unwrap();
     assert!(rows[1]["text"].as_str().unwrap().starts_with("sm_90 "));
-    for (label, start, len) in [
-        ("Kernel  clear", 0xb00, 256),
-        ("Device function  twice", 0xc00, 256),
-        ("Kernel  fill", 0xd00, 384),
-        ("Symbol 20", 0x5b8, 24),
-        (".nv.info.fill  96", 0x8e0, 96),
-        (".rela.text.fill[0]", 0x970, 24),
+    for (label, start, len, action) in [
+        ("Kernel  clear", 0xb00, 256, "view.code-or-hex"),
+        ("Device function  twice", 0xc00, 256, "view.code-or-hex"),
+        ("Kernel  fill", 0xd00, 384, "view.code-or-hex"),
+        ("Symbol 20", 0x5b8, 24, "view.set-mode=hex"),
+        (".nv.info.fill  96", 0x8e0, 96, "view.set-mode=hex"),
+        (".rela.text.fill[0]", 0x970, 24, "view.set-mode=hex"),
     ] {
         let row = rows
             .iter()
@@ -389,7 +389,7 @@ fn cubin_navigation_reports_file_backed_ranges_only_for_verified_cuda() {
             row["target"],
             json!({"offset": start.to_string(), "length": len.to_string()})
         );
-        assert_eq!(row["command"], "view.set-mode=hex");
+        assert_eq!(row["command"], action);
     }
     bytes[48] = 0xff;
     assert!(run(&bytes).to_string().contains("Unverified CUDA target"));

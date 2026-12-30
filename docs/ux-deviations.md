@@ -3332,6 +3332,21 @@ separate copy. No global key changes. The
 test `fatbin_member_returns_through_child_history_to_the_same_parent_row`
 and [Chromium replay](../scripts/web_smoke.mjs) follow the same kernel.
 
+## EXT-05
+
+**Approved by the owner on 2026-12-30** for [#1757](https://github.com/stokaro/hiewbie/issues/1757).
+Open the [Hopper sample](../tests/fixtures/gpu/sass-sm90.cubin) at B70h
+in an 80×25 terminal. HIEW 8.63 offers raw bytes and no SASS profile.
+In hiewbie, load the optional NVIDIA SASS extension and choose `sass.sm90`
+with Ctrl+A. The regular Decode view shows `@P1 BRA`. Down advances to
+B80h. Up and the number beside the branch take you to AF0h. Backspace
+returns to B70h. The CUBIN directory closes on Enter and keeps Decode
+when the selected decoder covers the chosen kernel. Unrecognized slots
+remain bytes. No new mode, key binding or disassembly dialog is needed.
+The [terminal test](../crates/hiewbie/src/terminal/extensions_tests.rs)
+`sass_steps_and_follows_a_cubin_branch_in_the_main_decode_view` and
+[Chromium replay](../scripts/web_smoke.mjs) exercise this path.
+
 ## MAP-01
 
 **Approved by the owner on 2026-12-17.** Load an HXE plugin with `contributes=address-map@2`, such as

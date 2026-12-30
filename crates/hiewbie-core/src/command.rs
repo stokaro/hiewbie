@@ -5687,6 +5687,20 @@ impl<S: ByteSource> Editor<S> {
                 ));
             }
             RowCommand::View(mode) => vec![goto, Command::SetMode(mode)],
+            RowCommand::CodeOrHex => {
+                // A directory can point to code but cannot select a processor
+                // for the user. Recheck the whole range in the current file.
+                if self.mode() == ViewMode::Code
+                    && let Some(DecodeMode::Contributed(name)) = self.decode_mode_override()
+                    && let Some(arch) = self.analysis.contributed.architecture(name).cloned()
+                    && let Ok(Some(section)) = self.decoder_code_range(&arch, range.offset)
+                    && range.end().is_ok_and(|end| end.get() <= section.end)
+                {
+                    vec![goto]
+                } else {
+                    vec![goto, Command::SetMode(ViewMode::Hex)]
+                }
+            }
             RowCommand::MarkBlock => {
                 self.require_block_view()?;
                 vec![Command::SelectFileBlock(range)]

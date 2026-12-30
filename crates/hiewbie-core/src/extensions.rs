@@ -40,6 +40,8 @@ pub const MAX_LOCAL_EXTENSIONS: usize = 80;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RowCommand {
     View(ViewMode),
+    /// Keep a selected decoder for its checked code ranges. Otherwise use Hex.
+    CodeOrHex,
     Member(MemberView),
     MarkBlock,
     References,
@@ -180,6 +182,7 @@ impl RowCommand {
             "view.set-mode=hex" => Self::View(ViewMode::Hex),
             "view.set-mode=text" => Self::View(ViewMode::Text),
             "view.set-mode=code" => Self::View(ViewMode::Code),
+            "view.code-or-hex" => Self::CodeOrHex,
             "member.slice=hex" => Self::Member(MemberView::SliceHex),
             "member.slice=text" => Self::Member(MemberView::SliceText),
             "member.logical=hex" => Self::Member(MemberView::LogicalHex),
@@ -206,6 +209,7 @@ impl RowCommand {
             Self::View(ViewMode::Hex) => "view.set-mode=hex",
             Self::View(ViewMode::Text) => "view.set-mode=text",
             Self::View(ViewMode::Code) => "view.set-mode=code",
+            Self::CodeOrHex => "view.code-or-hex",
             Self::Member(MemberView::SliceHex) => "member.slice=hex",
             Self::Member(MemberView::SliceText) => "member.slice=text",
             Self::Member(MemberView::LogicalHex) => "member.logical=hex",
@@ -224,6 +228,7 @@ impl RowCommand {
             Self::View(ViewMode::Hex) => "shows the address in Hex",
             Self::View(ViewMode::Text) => "shows the address in Text",
             Self::View(ViewMode::Code) => "shows the address in Decode",
+            Self::CodeOrHex => "keeps Decode for matching code or opens Hex",
             Self::Member(view) if view.logical() => "opens decoded bytes read-only",
             Self::Member(_) => "opens the slice read-only",
             Self::MarkBlock => "marks the range as a block",
@@ -3903,6 +3908,7 @@ mod tests {
             RowCommand::View(ViewMode::Hex),
             RowCommand::View(ViewMode::Text),
             RowCommand::View(ViewMode::Code),
+            RowCommand::CodeOrHex,
             RowCommand::Member(MemberView::SliceHex),
             RowCommand::Member(MemberView::SliceText),
             RowCommand::Member(MemberView::LogicalHex),

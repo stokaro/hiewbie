@@ -9,5 +9,6 @@ publish = false
 [features]
 actions = []
 abi2 = []
+code = []
 
 [workspace]

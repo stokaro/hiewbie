@@ -13,12 +13,22 @@ WebAssembly decoder. Neither needs CUDA or a GPU.
 1. Open [sass-sm90.cubin](../../tests/fixtures/gpu/sass-sm90.cubin)
    and go to A00h with F5. With [NVIDIA CUBIN](../cubin/README.md)
    you can also select **Kernel  paths** in the index and press Enter.
-2. Press Ctrl+A and choose `sass.sm90`. Decode shows the instructions
-   at the cursor with their bytes and file offsets.
+2. Press Ctrl+A and choose `sass.sm90`. In the browser, open **F8 Header**,
+   select `sass.sm90` under **Profile**, press Escape and choose
+   **F4 Mode** → **Decode**. The editor shows the instructions at the
+   cursor with their bytes and file offsets.
 3. Go to B70h. Down moves to B80h and Up returns to the conditional
    branch `@P1 BRA`. Press the number beside it to go to AF0h.
    Backspace returns to B70h.
-4. Go to 8E0h in the other kernel, `tile`, to see `HMMA.16816.F32`.
+4. Choose **Kernel  tile** in the CUBIN index. The list closes and
+   Decode starts at 880h. At 8E0h you can see `HMMA.16816.F32`.
+   Backspace after selecting the kernel returns to `paths`.
+
+To try this on a compressed image, open [sass.fatbin](../../tests/fixtures/gpu/sass.fatbin)
+with [CUDA fatbin](../fatbin/README.md). Select image `4B0` and press
+`o`, then Enter. The title shows `4F0+4DD  Logical RO`. Follow the same
+steps inside the read-only CUBIN. Backspace retraces the jumps, then
+returns to the selected image in the parent file.
 
 To inspect the same branch from the command line, run
 

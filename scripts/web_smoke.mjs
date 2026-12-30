@@ -594,6 +594,7 @@ try {
     const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent`);
     // The rows of Decode with one space in place of each gap between columns.
     const decodeRows = async () => (await text("#viewport")).replace(/ +/g, " ");
+    const architecture = 'document.querySelector(\'select[aria-label="Decode architecture"]\')';
     const waitStatus = (pattern) => poll(pattern, async () => (await text("#status")).includes(pattern));
     const waitPosition = (hex) => poll(`offset ${hex}`, async () => (await text("#position")).includes(hex));
     const renderedViewport = (frameName) => evaluate(`(() => {
@@ -5740,23 +5741,44 @@ try {
 
     // Choosing an image or kernel cannot silently select a SASS variant.
     // The kernel list must close before the editor shows the instructions.
-    const sm90Path = join(directory, "sass-sm90.cubin");
-    const sm90Source = await readFile(new URL("../tests/fixtures/gpu/sass-sm90.cubin", import.meta.url));
+    const sm90Path = join(directory, "sass.fatbin");
+    const sm90Source = await readFile(new URL("../tests/fixtures/gpu/sass.fatbin", import.meta.url));
     await writeFile(sm90Path, sm90Source);
     await writeFile(join(pluginDirectory, "sass.hxe"),
         await readFile(new URL("../plugins/sass/sass.hxe", import.meta.url)));
     await selectFile("#file", sm90Path);
     await mode("Hex");
-    await loadPlugin("cubin.hxe");
-    await waitStatus("Extension registered");
-    assert.equal(await runNamed("extension.cubin.browse"), "completed");
-    await poll("the paths kernel", async () => (await text("#dialog-form")).includes("Kernel  paths"));
-    await evaluate('[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes("Kernel  paths")).click()');
-    await waitPosition("0000000000000A00");
-    await loadPlugin("sass.hxe");
-    await waitStatus("Extension registered");
-    assert.equal(await runNamed("analysis.set-architecture", '{"mode":"sass.sm90"}'), "completed");
+    for (const name of ["fatbin.hxe", "cubin.hxe", "sass.hxe"]) {
+        await loadPlugin(name);
+        await waitStatus("Extension registered");
+    }
+    assert.equal(await runNamed("extension.fatbin.browse"), "completed");
+    const hopper = '[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes("ID 4B0 "))';
+    await poll("the compressed sm_90 image", () => evaluate(`Boolean(${hopper})`));
+    await evaluate(`${hopper}.focus()`);
+    await key("o");
+    await poll("the prepared sm_90 image", async () => (await text("#dialog-form")).includes("ID 4B0  Enter opens CUBIN"));
+    await cdpKey("Enter", "Enter", 0, "\r");
+    await poll("the logical sm_90 image", async () => (await text("#filename")).includes("4F0+4DD  Logical RO"));
+    const chooseKernel = async (label, at) => {
+        assert.equal(await runNamed("extension.cubin.browse"), "completed");
+        await poll(label, async () => (await text("#dialog-form")).includes(label));
+        await evaluate(`[...document.querySelectorAll("#dialog-form .extension-view > button")].find(b => b.textContent.includes(${JSON.stringify(label)})).click()`);
+        await waitPosition(at.padStart(16, "0"));
+        await poll("the main editor", () => evaluate('document.querySelector("#popup").hidden'));
+    };
+    await chooseKernel("Kernel  paths", "A00");
+    await clickLabel("F8 Header");
+    await poll("the optional sm_90 profile", () => evaluate(
+        `[...${architecture}?.options ?? []].some(option => option.value === "sass.sm90")`));
+    assert.equal(await evaluate(`${architecture}.value`), "");
+    await evaluate(`${architecture}.value = "sass.sm90";
+        ${architecture}.dispatchEvent(new Event("change", { bubbles: true }))`);
+    await poll("the chosen sm_90 profile", () => evaluate(`${architecture}?.value === "sass.sm90"`));
+    await key("Escape");
     await mode("Decode");
+    await poll("the start of paths in Decode", async () =>
+        (await decodeRows()).includes("LDC") && await evaluate('document.querySelector("#popup").hidden'));
     await openGoto();
     await submit("B70");
     await waitPosition("0000000000000B70");
@@ -5766,8 +5788,17 @@ try {
         await key(press);
         await waitPosition(offset.padStart(16, "0"));
     }
+    await chooseKernel("Kernel  tile", "880");
+    await poll("the second kernel in Decode", async () => (await decodeRows()).includes("HMMA.16816.F32"));
+    for (const at of ["B70", "A00", "0"]) {
+        await key("Backspace");
+        await waitPosition(at.padStart(16, "0"));
+    }
+    await key("Backspace");
+    await poll("the same sm_90 image in the parent directory", () => evaluate(`Boolean(${hopper}) && document.activeElement === ${hopper}`));
+    await runEntry("Esc");
     assert.deepEqual(await readFile(sm90Path), sm90Source);
-    console.log("PASS: Chromium stepped and followed an sm_90 branch in the main Decode view.");
+    console.log("PASS: Chromium followed SASS branches in Decode and returned to the compressed image row.");
 
     // Index original byte offsets across CRLF and a multibyte comment. The
     // second branch must not take the first function's identically named label.
@@ -6493,7 +6524,6 @@ try {
     // The same plugin decodes in Decode. Its architecture asks for the profile, and a wrong file changes nothing.
     await mode("Hex");
     await clickLabel("F8 Header");
-    const architecture = 'document.querySelector(\'select[aria-label="Decode architecture"]\')';
     await poll("the microcode architecture", () => evaluate(
         `[...${architecture}?.options ?? []].some((option) => option.value === "microcode.microcode")`));
     await evaluate(`${architecture}.value = "microcode.microcode";

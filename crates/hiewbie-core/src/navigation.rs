@@ -105,9 +105,24 @@ impl NavigationHistory {
 
     pub fn remember(&mut self, position: NavigationPosition) -> u64 {
         self.forget_forward();
-        let mut index = self
-            .cursor_index()
-            .map_or(self.returns.len(), |index| index + 1);
+        let current = self.cursor_index();
+        let mut index = current.map_or(self.returns.len(), |index| index + 1);
+        // After returning from a branch, a file jump from that very spot
+        // supersedes the visited analysis origin. Retaining both would make
+        // the next Backspace return to the same instruction twice. Keep the
+        // file origin, which survives a change of decoder.
+        if position.kind == NavigationKind::Position
+            && position.mode == ViewMode::Code
+            && self.cursor.is_some_and(|cursor| !cursor.include_current)
+            && let Some(previous) = current
+            && self.returns[previous].1.same_location(NavigationPosition {
+                kind: NavigationKind::Analysis,
+                ..position
+            })
+        {
+            self.returns.remove(previous);
+            index = previous;
+        }
         if let Some(duplicate) = self
             .returns
             .iter()
