@@ -83,7 +83,7 @@ fn every_extension_of_the_repository_fits_in_one_directory() {
     assert!(loaded(&app).is_empty());
     app.discover_extensions_once();
     let failures = &app.extension_discovery.failures;
-    assert!(failures.is_empty(), "{}", failures.len());
+    assert!(failures.is_empty(), "{failures:?}");
     assert_eq!(loaded(&app).len(), packages.len());
 }
 

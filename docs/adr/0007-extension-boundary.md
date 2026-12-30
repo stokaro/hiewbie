@@ -23,8 +23,8 @@ and document APIs. The manifest supplies labels and an operation enum only.
 A manifest cannot introduce code, request an OS capability, create a new
 operation, or name a file for an operation to open.
 
-Registration is capped at 64 local entries per opened document, each at most
-1,024 bytes. Labels are printable ASCII and IDs must be unique. Invert reads
+The initial registration limit was 64 local entries per opened document,
+each at most 1,024 bytes. Labels are printable ASCII and IDs must be unique. Invert reads
 and stages at most 64 KiB in one overwrite. Its CPU work and temporary
 allocations grow linearly up to that limit. Core transaction and read-only
 validation still apply. Once dispatched, the small operation runs to
@@ -32,6 +32,16 @@ completion or returns an error. Closing the catalog or load prompt before
 execution cancels without a document change. There is no separate plugin
 process or cancellation protocol for this data-only interface. Annotation,
 view and format hooks remain open under #82.
+
+## Catalog capacity for portable packages
+
+The CUBIN plugin (#1651) brought the repository to 65 portable packages,
+including examples and key maps. The 65th registration failed even when
+all packages were valid. The shared catalog now holds up to 80 local
+entries per document. This leaves room for the other GPU tools while
+keeping a fixed bound on registration and command lookup. The manifest,
+Wasm, scan and per-call budgets still apply independently. The directory
+test loads the full set together and the core test rejects entry 81.
 
 ## Windows HEM decision
 
