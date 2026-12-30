@@ -80,10 +80,7 @@ fn dos_mz_decode_assembles_over_the_call_relocated_by_the_last_table_entry() {
         .unwrap();
     key(&mut app, KeyCode::F(3));
     key(&mut app, KeyCode::Tab);
-    control(&mut app, KeyCode::Char('u'));
-    for character in "nop".chars() {
-        key(&mut app, KeyCode::Char(character));
-    }
+    type_text(&mut app, "nop");
     key(&mut app, KeyCode::Enter);
     assert!(app.editor.document().is_dirty());
     assert!(app.editor.is_editing());

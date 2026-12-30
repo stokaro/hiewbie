@@ -1165,6 +1165,14 @@ differ from the row, so that the assembler reads the value of the instruction:
 an x86 constant that the processor extends with its sign is negative, as in
 `and rsp,-010`, and the decimal shift counts of ARM code end with `t`, as in
 `lsl #12t`.
+
+To replace the instruction, start typing. The first printable character
+replaces the whole line. Press [Del](ux-deviations.md#h20-08) first to
+clear it. To change just part of the instruction, press Left, Right, Home
+or End first. Del then removes one character at the caret. For example,
+press End to append text, or Home and Del to remove the first character.
+These shortcuts apply again when the next instruction appears.
+
 Enter on the unchanged text always keeps the stored bytes
 ([H20-06](ux-deviations.md#h20-06), [H20-07](ux-deviations.md#h20-07)). F4
 toggles CommandSelect. With CommandSelect off, Enter accepts the default encoding. With CommandSelect on,

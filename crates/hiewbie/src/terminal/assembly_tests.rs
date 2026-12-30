@@ -251,6 +251,78 @@ fn assembler_accepts_a_prefilled_memory_nop_without_a_size() {
 }
 
 #[test]
+fn assembler_first_input_replaces_the_instruction_and_first_delete_clears_it() {
+    let original = [0x90; 3];
+    for (open, first, expected) in [
+        (KeyCode::Tab, KeyCode::Char('n'), "n"),
+        (KeyCode::F(2), KeyCode::Char('5'), "5"),
+        (KeyCode::Enter, KeyCode::Char('.'), "."),
+        (KeyCode::Tab, KeyCode::Char(' '), " "),
+        (KeyCode::F(2), KeyCode::Delete, ""),
+    ] {
+        let mut ui = code_editor(&original, DecodeMode::X86_32);
+        key(&mut ui, KeyCode::F(3));
+        key(&mut ui, open);
+        key(&mut ui, first);
+        let frame = screen(&mut ui, 100, 30);
+        assert_eq!(
+            segment(&frame, 15, 18, expected.len() + 1),
+            format!("{expected}░"),
+            "{first:?}"
+        );
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(bytes(&mut ui), original);
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn assembler_caret_keys_keep_the_source_for_local_changes() {
+    for (start, next, expected) in [
+        (KeyCode::Right, KeyCode::Char('x'), "nopx"),
+        (KeyCode::End, KeyCode::Char('x'), "nopx"),
+        (KeyCode::Left, KeyCode::Char('x'), "nox"),
+        (KeyCode::Home, KeyCode::Delete, "op"),
+        (KeyCode::Left, KeyCode::Delete, "no"),
+        (KeyCode::End, KeyCode::Delete, "nop"),
+        (KeyCode::Backspace, KeyCode::Char('x'), "nox"),
+    ] {
+        let mut ui = code_editor(&[0x90; 3], DecodeMode::X86_32);
+        key(&mut ui, KeyCode::F(3));
+        key(&mut ui, KeyCode::Tab);
+        key(&mut ui, start);
+        key(&mut ui, next);
+        assert!(
+            screen(&mut ui, 100, 30).contains(&format!("{expected}░")),
+            "{start:?} {next:?}"
+        );
+        assert!(!ui.editor.document().is_dirty());
+    }
+}
+
+#[test]
+fn assembler_rearms_replacement_after_each_write() {
+    let mut ui = code_editor(&[0xcc, 0xcc, 0x90], DecodeMode::X86_32);
+    key(&mut ui, KeyCode::F(3));
+    key(&mut ui, KeyCode::Tab);
+    type_text(&mut ui, "nop");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [0x90, 0xcc, 0x90]);
+    assert!(screen(&mut ui, 100, 30).contains("int          3░"));
+    key(&mut ui, KeyCode::Delete);
+    type_text(&mut ui, "nop");
+    key(&mut ui, KeyCode::Enter);
+    assert_eq!(bytes(&mut ui), [0x90; 3]);
+    assert_eq!(ui.editor.cursor(), FileOffset::new(2));
+    key(&mut ui, KeyCode::Esc);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), [0x90, 0xcc, 0x90]);
+    control(&mut ui, KeyCode::Char('z'));
+    assert_eq!(bytes(&mut ui), [0xcc, 0xcc, 0x90]);
+    assert!(!ui.editor.document().is_dirty());
+}
+
+#[test]
 fn assembler_matches_observed_prompt_geometry_caret_and_candidate_rows() {
     use ratatui::backend::Backend;
     use ratatui::layout::Position;
@@ -283,6 +355,8 @@ fn assembler_matches_observed_prompt_geometry_caret_and_candidate_rows() {
     key(&mut ui, KeyCode::F(1));
     let help = screen(&mut ui, 100, 30);
     assert!(help.contains("[Assembler]"));
+    assert!(help.contains("Move the caret first to edit it"));
+    assert!(help.contains("Clear the initial line"));
     assert_eq!(help.matches("Toggle the encoding-choice list").count(), 1);
     key(&mut ui, KeyCode::End);
     key(&mut ui, KeyCode::Up);

@@ -3088,6 +3088,12 @@ relocations also opens it, with the displayed branch destination `7Ah`.
 The sampled Decode and Help commands offer no direct jump to the CALL's
 relocation record.
 
+On that CALL, the first `n`, `5`, period or space replaced the entire
+instruction in a fresh input. Right at the end followed by `x` appended
+`x`. Left followed by `x` replaced the last character. Home then Del
+removed just the first character. Del alone at the initial caret position
+kept the input intact, and the next character went at the end.
+
 On the same generated far CALL, typing `n`, `o`, `p` and pressing Enter
 in the assembly input wrote `90` at `74h` and advanced to `75h` without
 a relocation prompt. The trailing bytes `04 00 01 00` remained visible.

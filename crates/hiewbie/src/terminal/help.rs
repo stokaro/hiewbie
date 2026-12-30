@@ -1699,6 +1699,14 @@ const BOOKMARK_ADDRESS: Entry = key("$1-$8", "Use the address of a bookmark as a
 
 const ASSEMBLY: &[Entry] = &[
     key(
+        "Type",
+        "Replace the instruction. Move the caret first to edit it",
+    ),
+    key(
+        "Del",
+        "Clear the initial line or delete at the caret after moving",
+    ),
+    key(
         "Enter",
         "Write it. Ask first if it is longer (not in hiew-8.63)",
     ),
