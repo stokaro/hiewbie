@@ -40,9 +40,9 @@
     "caption": "The CUBIN index lists two kernels, a device helper and the records that describe them.",
     "width": 888,
     "height": 733,
-    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
-    "hxeSha256": "38966740074a756cf816f19b427e8ca9a0cb3e023bcf054c1059875445098186",
-    "imageSha256": "8b3e8365983452ed6af40d76001b01dfc9e3bfcd8e5c51c1c71919974229f0fa"
+    "version": "hiewbie 0.3.0 (5ace6e14ba)",
+    "hxeSha256": "0a35e1fc3469d908a19c1b50f01a8c509bb1faee4445e55197fb32a569ef160d",
+    "imageSha256": "372fa2659902f4171ad47f170863b03276e2b2d36ba415359429807d253e9131"
   },
   {
     "id": "ebc",
@@ -67,9 +67,9 @@
     "caption": "Each embedded image has its own ID, stored range and compression details.",
     "width": 888,
     "height": 733,
-    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
-    "hxeSha256": "cb9f5d9e3cb25cc93c08e443d9c2e7248e86da601198880030fff0f07282a8db",
-    "imageSha256": "34abf35c897ffd5ffc0252746b142fc671fc81044f24216958ca12c4d4dc03f0"
+    "version": "hiewbie 0.3.0 (5ace6e14ba)",
+    "hxeSha256": "b1c15d498c04cff01e9ce8b72e39d5e4f1602e383388db5f9c9fb9059ec990f5",
+    "imageSha256": "3170b5b40e617dcc8278a59f4ba27c10b9409ae7238ae6d8db8f855ba013052d"
   },
   {
     "id": "gameboy",
@@ -217,12 +217,12 @@
   },
   {
     "id": "ptx",
-    "caption": "The PTX index follows each branch to the label in its own function.",
+    "caption": "Enter opens the fill kernel at byte 120h in the PTX source.",
     "width": 888,
     "height": 733,
-    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
-    "hxeSha256": "01f34070832cca5999fcd54d4227c0066ceed2877bfd7feef24fdc366c613baf",
-    "imageSha256": "78c6d9dc73ba0c288b0855aaa407569f2a6e917ae47d2d6ffc1fa62c05218e17"
+    "version": "hiewbie 0.3.0 (5ace6e14ba)",
+    "hxeSha256": "60a3b103d27ecbb083b9102507974ba7a975280e82848b8547efe1d52a98453f",
+    "imageSha256": "108ea5bf5f3d2e7fba7c3bc8a62d1d4b8482daa8097550ed97ad12aeb7db8af1"
   },
   {
     "id": "riscv",

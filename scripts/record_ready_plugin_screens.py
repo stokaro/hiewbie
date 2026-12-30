@@ -96,12 +96,13 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
         demo.finish(escapes=2)
         return caption
     if plugin == "ptx":
-        caption = "The branch in clear opens its own done label at 174h in Text."
-        demo.write("source.ptx", (ROOT / "tests/fixtures/gpu/source.ptx").read_bytes())
-        demo.open("source.ptx", editor_options=("--mode", "text", "--theme", "classic"))
-        demo.command("extension.ptx.browse", "Find local branches", visible="bra.uni -> done")
-        demo.press(b"\x1b[B" * 9, "Select the branch in clear", visible="NVIDIA PTX  11/12")
-        demo.press(b"\r", caption, visible="00000174")
+        caption = "Enter opens the fill kernel at byte 120h in the PTX source."
+        demo.write("samples.ptx", (ROOT / "tests/fixtures/gpu/samples.ptx").read_bytes())
+        demo.open("samples.ptx", editor_options=("--mode", "text", "--theme", "classic"))
+        demo.command("extension.ptx.browse", "Find entry points", visible="NVIDIA PTX  2/11")
+        demo.press(b"\x1b[B" * 3, "Select the fill kernel", visible="NVIDIA PTX  5/11")
+        demo.press(b"\r", caption, visible="ld.param.u64 addr")
+        demo.session.wait_for_screen("00000120", "Expected the exact entry name in Text")
         demo.finish(escapes=1)
         return caption
     if plugin in {"gameboy", "gba", "nes-cartridge"}:
