@@ -1168,9 +1168,9 @@ dependencies = [
 
 [[package]]
 name = "demangler"
-version = "0.6.0"
+version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05326aa427450872452484fbaf2a3f4d14c0d6e920614f816089473139e7c67a"
+checksum = "a10d07438110a0c5359b18dfb6807a24a0c5dce0cd584630de70cb92d1eb93ff"
 
 [[package]]
 name = "deranged"
