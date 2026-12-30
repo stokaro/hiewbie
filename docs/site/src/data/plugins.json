@@ -735,6 +735,16 @@
    ]
   },
   {
+   "id": "cubin",
+   "name": "NVIDIA CUBIN",
+   "start": "command",
+   "summary": [
+    {
+     "text": "Find CUDA kernels and device functions and jump to their code, symbols, metadata or relocation records."
+    }
+   ]
+  },
+  {
    "id": "ebc",
    "name": "EFI Byte Code",
    "start": "file",

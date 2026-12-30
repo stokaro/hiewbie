@@ -2536,6 +2536,56 @@ fn zip_sample(names: &[&str]) -> Vec<u8> {
 }
 
 #[test]
+fn cubin_navigation_separates_code_and_elf_records_and_preserves_pending_edits() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("cubin.hxe"),
+        include_bytes!("../../../../plugins/cubin/cubin.hxe"),
+    )
+    .unwrap();
+    let mut app = ui(include_bytes!(
+        "../../../../tests/fixtures/gpu/sample.cubin"
+    ));
+    app.extension_directory = Some(directory.path().to_owned());
+    app.dispatch(Command::SetMode(ViewMode::Hex));
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x86a), &[1])
+        .unwrap();
+    for (row, at) in [
+        (3, 0xb00),
+        (8, 0xc00),
+        (12, 0xd00),
+        (13, 0x5b8),
+        (14, 0x8e0),
+        (15, 0x970),
+    ] {
+        index_command(&mut app, "extension.cubin.browse");
+        assert!(app.run_pending_extension());
+        let view = screen(&mut app, 100, 30);
+        for expected in ["sm_90a", "Kernel  fill", "Device function  twice"] {
+            assert!(view.contains(expected), "{view}");
+        }
+        key(&mut app, KeyCode::Home);
+        for _ in 0..row {
+            key(&mut app, KeyCode::Down);
+        }
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(app.editor.cursor().get(), at);
+        assert_eq!(app.editor.mode(), ViewMode::Hex);
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(app.editor.cursor().get(), 0);
+        assert!(app.editor.document().is_dirty());
+    }
+    key(&mut app, KeyCode::F(8));
+    let header = screen(&mut app, 100, 30);
+    assert!(
+        header.contains("ELF") && !header.contains("Kernel  fill"),
+        "{header}"
+    );
+}
+
+#[test]
 fn ptx_navigation_follows_local_labels_in_the_pending_document_and_returns() {
     let source = include_str!("../../../../tests/fixtures/gpu/source.ptx").replace('\n', "\r\n");
     let directory = tempfile::tempdir().unwrap();
