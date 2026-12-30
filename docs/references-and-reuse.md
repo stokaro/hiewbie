@@ -5,7 +5,9 @@ It joins the editor's ELF section ranges with fields observed on our
 [generated CUDA objects](../tests/fixtures/gpu/README.md). The fixture
 notes record compiler versions, reproduction commands and independent
 checks with cuobjdump and readelf. No CUDA code or tools are linked into
-the editor or the plugin.
+the editor or the plugin. The [sm_90 listing study](evidence/sm90-listing.md)
+records the limits of these observations. Its MIT fixtures are compiler
+outputs of our own PTX, with no tool binary or vendor listing distributed.
 
 The [PTX index](../plugins/ptx/README.md) follows the module directives,
 function declarations and branch syntax of the
