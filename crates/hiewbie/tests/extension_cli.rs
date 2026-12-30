@@ -212,6 +212,62 @@ fn a_view_row_keeps_its_checked_target() {
 }
 
 #[test]
+fn fatbin_navigation_uses_record_ids_even_for_duplicate_names_and_targets() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let host = include_bytes!("../../../tests/fixtures/gpu/cuda-host.elf");
+    let plain = include_bytes!("../../../tests/fixtures/gpu/nv-none.fatbin");
+    let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/fatbin/fatbin.hxe");
+    let run = |options: &[&str]| {
+        let mut args = vec!["--json", "--run-extension", module.to_str().unwrap()];
+        args.extend_from_slice(options);
+        args.push("image.bin");
+        report(&invoke(root, &args))
+    };
+    fs::write(root.join("image.bin"), host).unwrap();
+    let list = run(&[]);
+    let rows = list["view"].as_array().unwrap();
+    for (id, offset) in [("208", 0x248), ("CB0", 0xcf0)] {
+        let row = rows
+            .iter()
+            .find(|row| {
+                row["text"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with(&format!("ID {id} "))
+            })
+            .unwrap();
+        assert_eq!(
+            row["target"],
+            json!({"offset":offset.to_string(),"length":"1114"})
+        );
+        let out = format!("copy-{id}");
+        let result = run(&[
+            "--extension-argument",
+            &format!("member={id}"),
+            "--extension-output",
+            &out,
+        ]);
+        assert_eq!(result["output"]["written"], true);
+        assert_eq!(result["view"][0]["target"], row["target"]);
+        assert_eq!(
+            fs::read(root.join(out)).unwrap(),
+            &plain[0x358..0x358 + 5392]
+        );
+    }
+    assert!(run(&["--extension-argument", "member=ABC"])["output"].is_null());
+    assert_eq!(fs::read(root.join("image.bin")).unwrap(), host);
+    let mut damaged = host.to_vec();
+    damaged[0x248] = 0;
+    fs::write(root.join("image.bin"), damaged).unwrap();
+    assert!(run(&["--extension-argument", "member=208"])["output"].is_null());
+    assert_eq!(
+        run(&["--extension-argument", "member=CB0"])["output"]["length"],
+        5392
+    );
+}
+
+#[test]
 fn cubin_navigation_reports_file_backed_ranges_only_for_verified_cuda() {
     let directory = tempfile::tempdir().unwrap();
     let mut bytes = include_bytes!("../../../tests/fixtures/gpu/sample.cubin").to_vec();

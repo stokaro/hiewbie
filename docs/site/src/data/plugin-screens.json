@@ -63,6 +63,15 @@
     "imageSha256": "1ff06933568b506c02377f978b2c06f3e88b518198bd9d67fc6191224285656c"
   },
   {
+    "id": "fatbin",
+    "caption": "Each embedded image has its own ID, stored range and compression details.",
+    "width": 888,
+    "height": 733,
+    "version": "hiewbie 0.3.0 (28f8fbcfc2)",
+    "hxeSha256": "cb9f5d9e3cb25cc93c08e443d9c2e7248e86da601198880030fff0f07282a8db",
+    "imageSha256": "34abf35c897ffd5ffc0252746b142fc671fc81044f24216958ca12c4d4dc03f0"
+  },
+  {
     "id": "gameboy",
     "caption": "The Game Boy cartridge header for a generated ROM displayed with F8.",
     "width": 888,

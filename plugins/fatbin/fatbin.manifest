@@ -1,0 +1,21 @@
+hiewbie-extension 4
+kind=plugin
+id=fatbin
+name=CUDA fatbin
+version=1.0.0
+input=document
+reads=image
+output=bytes
+run=long
+argument=member:number:ID in hex (0 lists all):0
+command=browse:-:CUDA fatbin:List CUDA images and their stored file ranges
+command=extract:member:Extract CUDA image:Prepare a separate copy by member ID
+placement=browse:index,main,context
+placement=extract:index
+applies=browse:document,idle
+applies=extract:document,idle
+help=Leave the ID at 0 to list the images in this file.
+help=The left column gives the start of the stored bytes.
+help=Enter opens those bytes in Hex. Backspace returns.
+help=Press x on a row to extract its image for a separate copy.
+help=Use n and p to change pages. Each ID is a record offset.

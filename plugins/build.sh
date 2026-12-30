@@ -32,6 +32,10 @@ sources=$(rustc --print sysroot)/lib/rustlib/src/rust
 commit=$(rustc -vV | sed -n 's/^commit-hash: //p')
 # The byte 1Fh between the options lets a path contain a space.
 flags=$(printf '%s\037%s' "--remap-path-prefix=$sources=/rustc/$commit" "--remap-path-prefix=$root/=")
+if [ "$name" = fatbin ]; then
+    # This guest links crates from the registry. Never embed a developer's home.
+    flags=$(printf '%s\037%s' "$flags" "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}/registry/src/=/registry/")
+fi
 RUSTC_WRAPPER=$root/plugins/stable-rustc.sh \
 CARGO_ENCODED_RUSTFLAGS=$flags cargo build --quiet --locked --release \
     --manifest-path "$guest/Cargo.toml" --target "$target" --target-dir "$target_dir"

@@ -1,0 +1,9 @@
+.section .nvFatBinSegment,"a",%progbits
+.balign 8
+.long 0x466243b1,1
+.quad 0,0
+.section .nv_fatbin,"a",%progbits
+.balign 8
+.incbin "nv-size.fatbin"
+.zero 8
+.incbin "nv-size.fatbin"

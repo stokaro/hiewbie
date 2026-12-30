@@ -773,6 +773,16 @@
    ]
   },
   {
+   "id": "fatbin",
+   "name": "CUDA fatbin",
+   "start": "command",
+   "summary": [
+    {
+     "text": "Find PTX, CUBIN and NVVM images in a CUDA fat binary or host ELF file."
+    }
+   ]
+  },
+  {
    "id": "gameboy",
    "name": "Game Boy",
    "start": "file",

@@ -76,6 +76,15 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
     plugin = demo.plugin
     title = manifest["name"][0]
     options = ("--mode", "hex", "--theme", "classic")
+    if plugin == "fatbin":
+        caption = "Each embedded image has its own ID, stored range and compression details."
+        demo.write("host.elf", (ROOT / "tests/fixtures/gpu/cuda-host.elf").read_bytes())
+        demo.open("host.elf", editor_options=options)
+        demo.session.wait_for_screen("00000150:", "Expected the last lines of the ELF Hex view")
+        demo.command("extension.fatbin.browse", caption, visible="x extract")
+        demo.session.wait_for_screen("ID CB0", "Expected the second sm_90 CUBIN")
+        demo.finish(escapes=2)
+        return caption
     if plugin == "cubin":
         caption = "The CUBIN index lists two kernels, a device helper and the records that describe them."
         demo.write("sample.cubin", (ROOT / "tests/fixtures/gpu/sample.cubin").read_bytes())
@@ -157,7 +166,7 @@ def main() -> None:
     binary = arguments.binary.resolve()
     version = subprocess.check_output([binary, "--version"], text=True).strip()
     catalog = {p.stem for p in (ROOT / "plugins").glob("*/*.hxe")}
-    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx", "cubin"}
+    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx", "cubin", "fatbin"}
     if catalog != supported:
         raise ValueError(f"Screenshot fixture coverage differs: missing={catalog-supported}, extra={supported-catalog}")
     selected = set(arguments.plugin) if arguments.plugin else catalog
