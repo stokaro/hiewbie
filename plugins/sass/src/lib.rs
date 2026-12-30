@@ -9,10 +9,29 @@ mod alu;
 
 #[cfg(target_arch = "wasm32")]
 mod exports {
-    hiewbie_decoder_guest::decoder_exports!(crate::decode);
+    hiewbie_decoder_guest::decoder_exports!(crate::decode; batch = crate::first_block);
 }
 
 const SLOT: usize = 16;
+const CALL: u32 = 0x943;
+const BRA: u32 = 0x947;
+const EXIT: u32 = 0x94d;
+const RET: u32 = 0x950;
+
+/// End a reply at a transfer even without a static destination. The listing
+/// requests the next batch, while the Inspector previews just the first one.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn first_block(window: &[u8]) -> i32 {
+    let slots = window.as_chunks::<SLOT>().0;
+    for (index, slot) in slots.iter().enumerate() {
+        let op = u32::from(u16::from_le_bytes([slot[0], slot[1]])) & 0xfff;
+        if matches!(op, BRA | EXIT | RET | CALL) {
+            return (index + 1) as i32;
+        }
+    }
+    i32::MAX
+}
+
 const PREDICATES: [&str; 16] = [
     "@P0 ", "@P1 ", "@P2 ", "@P3 ", "@P4 ", "@P5 ", "@P6 ", "", "@!P0 ", "@!P1 ", "@!P2 ", "@!P3 ",
     "@!P4 ", "@!P5 ", "@!P6 ", "@!PT ",
@@ -123,9 +142,7 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
     }
     let predicate = match (opcode, (a >> 12) & 15) {
         (_, 7) => "",
-        (0x947 | 0x94d | 0x210 | 0x812 | 0x819 | 0x824 | 0x827 | 0xc10, p) => {
-            PREDICATES[p as usize]
-        }
+        (BRA | EXIT | 0x210 | 0x812 | 0x819 | 0x824 | 0x827 | 0xc10, p) => PREDICATES[p as usize],
         (0xb82 | 0x986, 8) => "@!P0 ",
         (0x290, 15) => "@!UPT ",
         _ => return,
@@ -137,16 +154,16 @@ pub fn decode(code: &Code<'_>, out: &mut Instruction) {
             out.start(SLOT, "BAR.SYNC.DEFER_BLOCKING");
             out.hex(0);
         }
-        (0x94d, 0, 0x0380_0000) if a >> 16 == 0 => out.start_with(SLOT, &[predicate, "EXIT"]),
-        (0x947, _, _) if left == 0 => branch(code, out, predicate, dst, b, c),
+        (EXIT, 0, 0x0380_0000) if a >> 16 == 0 => out.start_with(SLOT, &[predicate, "EXIT"]),
+        (BRA, _, _) if left == 0 => branch(code, out, predicate, dst, b, c),
         // The raw absolute operand can be a placeholder in a relocatable
         // object. It is not a file offset. Never offer it as a static jump.
-        (0x943, _, _) if left == 0 && dst & 3 == 0 && b & 3 == 0 && c & !0xffff == 0x03c0_0000 => {
+        (CALL, _, _) if left == 0 && dst & 3 == 0 && b & 3 == 0 && c & !0xffff == 0x03c0_0000 => {
             let value = (u64::from(c & 0xffff) << 40) | (u64::from(b) << 8) | (u64::from(dst) << 2);
             out.start(SLOT, "CALL.ABS.NOINC");
             out.hex(value);
         }
-        (0x950, 0, 0x03e0_0000) if dst == 0 && left < 254 && left & 1 == 0 => {
+        (RET, 0, 0x03e0_0000) if dst == 0 && left < 254 && left & 1 == 0 => {
             out.start(SLOT, "RET.ABS.NODEC");
             registers(out, &[left]);
             out.push(" ");

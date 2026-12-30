@@ -3343,6 +3343,9 @@ B80h. Up and the number beside the branch take you to AF0h. Backspace
 returns to B70h. The CUBIN directory closes on Enter and keeps Decode
 when the selected decoder covers the chosen kernel. Unrecognized slots
 remain bytes. No new mode, key binding or disassembly dialog is needed.
+In the wide layout the [existing Inspector](#wide-08) shows the first
+block at AF0h within its 48-byte limit. At B90h it stops after the
+branch at C10h. The cursor and jump history stay in the main listing.
 The [terminal test](../crates/hiewbie/src/terminal/extensions_tests.rs)
 `sass_steps_and_follows_a_cubin_branch_in_the_main_decode_view` and
 [Chromium replay](../scripts/web_smoke.mjs) exercise this path.

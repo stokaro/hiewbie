@@ -187,6 +187,70 @@ fn texts(editor: &mut Editor<MemorySource>) -> Vec<String> {
         .collect()
 }
 
+fn fixed_width_guest(behavior: Behavior) -> Arc<Toy> {
+    let mut toy = Toy::new(behavior);
+    let arch = &mut Arc::get_mut(&mut toy).unwrap().architectures[0];
+    arch.version = 2;
+    arch.elf_code = Some(Arc::new(crate::instructions::ElfCode {
+        machine: 0x1234,
+        ident: [2, 1, 1, 0, 0],
+        flags: 0,
+        section: ".toy".into(),
+        kind: 1,
+        bytes: vec![1],
+    }));
+    toy
+}
+
+fn branch_preview(editor: &mut Editor<MemorySource>) -> String {
+    let rows = editor.code_rows(16).unwrap();
+    editor
+        .inspect_code(
+            crate::InspectorSpace::code(180, 23, 104).unwrap(),
+            rows.first(),
+            false,
+        )
+        .lines
+        .join("\n")
+}
+
+#[test]
+fn the_destination_batch_is_cached_only_for_the_current_revision() {
+    let toy = fixed_width_guest(Behavior::Decode);
+    let mut editor = editor(toy.clone());
+    let first = branch_preview(&mut editor);
+    assert!(first.contains("JP 200"), "{first}");
+    assert!(!first.contains("Undecoded bytes"), "{first}");
+    assert_eq!(toy.calls(), 2);
+    assert_eq!(branch_preview(&mut editor), first);
+    assert_eq!(toy.calls(), 2);
+    editor
+        .document_mut()
+        .overwrite(FileOffset::new(6), &[0, 0xe0])
+        .unwrap();
+    let edited = branch_preview(&mut editor);
+    assert!(edited.contains("CLS"), "{edited}");
+    assert!(!edited.contains("JP 200"), "{edited}");
+    assert_eq!(toy.calls(), 4);
+    assert_eq!(editor.cursor(), FileOffset::new(0));
+}
+
+#[test]
+fn a_failed_destination_batch_stops_the_guest_and_preserves_the_document() {
+    let toy = fixed_width_guest(Behavior::FailAfter(1));
+    let mut editor = editor(toy.clone());
+    assert!(branch_preview(&mut editor).contains("Preview unavailable"));
+    assert!(
+        editor
+            .contributed_problem(name())
+            .unwrap()
+            .contains("trapped")
+    );
+    assert!(texts(&mut editor)[0].starts_with("db 0x12, 0x06"));
+    assert_eq!(toy.calls(), 2);
+    assert!(!editor.document().is_dirty());
+}
+
 #[test]
 fn a_contributed_decoder_drives_code_rows_and_branches() {
     let toy = Toy::new(Behavior::Decode);

@@ -353,6 +353,22 @@ read raw code without an executable header, where the user supplies
 the target. A truncated ELF with its signature intact is never raw code.
 The guest gains no new imports or document access.
 
+For a fixed-width, byte-addressed decoder with this constraint, the
+[Inspector](../commands.md#inspector) can show one checked destination
+batch. It uses the same revision, decoder, profile and byte order as the
+listing. The request fits both the 48-byte preview and the verified
+code range. It excludes partial slots and decoders that need context,
+bundles or configuration. The Inspector keeps just the last preview
+for repeat redraws. A fault stops the plugin for this document as in
+the main listing.
+
+The guest can finish a reply at a block boundary. For example, the
+[SASS guest](../../plugins/sass/src/lib.rs) uses the optional
+`batch` argument of `decoder_exports!` to end a reply at a branch,
+call, exit or return, even without a known destination. This uses
+the existing short batch reply. The main listing continues with a
+new request, while the Inspector stops at the last returned instruction.
+
 #### Instruction modes
 
 Some processors have a second instruction encoding, which bit 0 of a code

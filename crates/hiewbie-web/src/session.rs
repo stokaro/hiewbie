@@ -7095,6 +7095,20 @@ mod tests {
                 .any(|row| row.contains("@P1 BRA") && row.contains("00000AF0")),
             "{rows:?}"
         );
+        session.request(Request::Resize {
+            columns: 175,
+            rows: 34,
+        });
+        session.request(Request::ToggleInspector);
+        let panel = session.frame().inspector.unwrap();
+        let text = panel.lines.join("\n");
+        assert!(text.contains("│ 00000AF0  81 79 06 04 04 00 00 00"));
+        assert!(text.contains("│           00 59 1F 0C 00 A8 2E 00"));
+        assert!(text.contains("│ LDG.E.STRONG.SYS R6,desc[UR4][R4.64]"));
+        assert!(text.contains("│ 00000B10"));
+        assert!(!text.contains("│ 00000B20"));
+        assert_eq!(panel.byte_spans.len(), 6);
+        assert_eq!(session.editor.cursor().get(), 0xb70);
         for (command, offset) in [
             (
                 Request::Move {
@@ -7122,6 +7136,15 @@ mod tests {
             assert_eq!(session.editor.cursor().get(), offset);
             assert!(frame.extension_results.is_none());
         }
+        // The target of the next branch has an ISETP and a conditional
+        // branch. Do not preview the instruction past the end of the block.
+        session.request(Request::Goto {
+            input: "B90".into(),
+        });
+        let text = session.frame().inspector.unwrap().lines.join("\n");
+        assert!(text.contains("│ 00000C00"));
+        assert!(text.contains("│ 00000C10"));
+        assert!(!text.contains("│ 00000C20"));
         assert!(!session.dirty());
     }
 

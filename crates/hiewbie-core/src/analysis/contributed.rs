@@ -61,6 +61,15 @@ type DescriptionSite = (
     Endian,
 );
 
+/// One reply for the Inspector. Keep its boundary even if the listing
+/// already has instructions from the block that follows it.
+struct Preview {
+    offset: FileOffset,
+    address: VirtualAddress,
+    count: usize,
+    rows: Vec<ContributedInstruction>,
+}
+
 /// The decoder that a `machine=` line chose for the open file.
 #[derive(Clone, Debug)]
 struct Bound {
@@ -104,6 +113,7 @@ pub(crate) struct Contributed {
     scope: elf_code::Scope,
     /// Instructions by file offset and address.
     cache: HashMap<(u64, u64), ContributedInstruction>,
+    preview: Option<Preview>,
     description: Option<(DescriptionSite, Option<String>)>,
     /// The choice for the header of the open file, kept until the header or
     /// the loaded plugins change.
@@ -386,6 +396,7 @@ impl Contributed {
             self.stopped.push((plugin.to_owned(), reason));
         }
         self.cache.clear();
+        self.preview = None;
         self.description = None;
     }
 
@@ -665,6 +676,75 @@ impl Analysis {
         }
     }
 
+    /// Ask for one block of fixed-width code, within the Inspector's byte
+    /// budget and the executable section verified for this exact listing.
+    /// Configured or stateful guests need more than the destination bytes.
+    pub(crate) fn preview_contributed<S: ByteSource>(
+        &mut self,
+        document: &Document<S>,
+        name: ContributedName,
+        offset: FileOffset,
+        address: VirtualAddress,
+        bytes: &[u8],
+    ) -> Option<Vec<ContributedInstruction>> {
+        let (revision, decoder, profile, endian, _) = self.contributed.key.as_ref()?;
+        let architecture = self.contributed.architecture(name)?;
+        let width = usize::from(architecture.alignment);
+        if *decoder != name
+            || !revision.matches(document)
+            || self.contributed.stopped(name.plugin()).is_some()
+            || architecture.elf_code.is_none()
+            || architecture.config.is_some()
+            || architecture.bundle.is_some()
+            || architecture.context.is_some()
+            || architecture.longest != architecture.alignment
+            || architecture.unit != 1
+            || width == 0
+            || !architecture.contains(address.get())
+            || !address.get().is_multiple_of(width as u64)
+        {
+            return None;
+        }
+        let mut length = bytes.len() as u64;
+        if let Some(span) = self.contributed.scope.at(offset.get()).ok()? {
+            length = length.min(span.end - offset.get());
+        }
+        let last = architecture.address_end().map_or(u64::MAX, |end| end - 1);
+        length = length.min((last - address.get()).saturating_add(1));
+        let count = (length as usize / width).min(MAX_BATCH_INSTRUCTIONS);
+        if count == 0 {
+            return None;
+        }
+        if let Some(preview) = &self.contributed.preview
+            && (preview.offset, preview.address, preview.count) == (offset, address, count)
+        {
+            return Some(preview.rows.clone());
+        }
+        let rows = match self.contributed.batch(&DecodeRequest {
+            architecture,
+            profile: *profile,
+            address,
+            before: &[],
+            bytes: &bytes[..count * width],
+            endian: *endian,
+            count,
+            records: None,
+        }) {
+            Ok(rows) => rows,
+            Err(reason) => {
+                self.contributed.stop(name.plugin(), reason);
+                return None;
+            }
+        };
+        self.contributed.preview = Some(Preview {
+            offset,
+            address,
+            count,
+            rows: rows.clone(),
+        });
+        Some(rows)
+    }
+
     pub(crate) fn describe_contributed<S: ByteSource>(
         &mut self,
         document: &Document<S>,
@@ -849,6 +929,7 @@ impl Analysis {
                 architecture.as_ref().and_then(|a| a.elf_code.as_deref()),
             )?;
             self.contributed.cache.clear();
+            self.contributed.preview = None;
             self.contributed.key = Some(key);
         }
         let map_address: MapAddress = Executable::file_view_va;
@@ -900,12 +981,12 @@ impl Analysis {
             if let Some((unmapped, _)) = unmapped {
                 reason.get_or_insert(unmapped);
             }
-            let scope_room = match self.contributed.scope.at(offset.get()) {
+            let (scope_room, scope_error) = match self.contributed.scope.at(offset.get()) {
                 Err((why, room)) => {
                     reason.get_or_insert_with(|| why.into());
-                    room
+                    (room, Some(why))
                 }
-                Ok(_) => None,
+                Ok(_) => (None, None),
             };
             if let Some(architecture) = architecture.as_ref().filter(|_| reason.is_none())
                 && !architecture.contains(address.get())
@@ -1073,6 +1154,10 @@ impl Analysis {
                         && let Some(description) = headers.row_description(image, offset)
                     {
                         crate::instructions::structured_data(&bytes[..count], address, &description)
+                    } else if scope_error == Some(reason.as_str()) {
+                        // The byte column already holds this entire row. A
+                        // duplicate db list would displace the Inspector.
+                        crate::instructions::structured_data(&bytes[..count], address, &reason)
                     } else {
                         mapped_data(&bytes[..count], address, &reason)
                     };

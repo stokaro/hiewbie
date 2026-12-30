@@ -24,6 +24,12 @@ WebAssembly decoder. Neither needs CUDA or a GPU.
    Decode starts at 880h. At 8E0h you can see `HMMA.16816.F32`.
    Backspace after selecting the kernel returns to `paths`.
 
+In a wide window the Inspector previews the branch destination without
+moving the cursor. At B70h it shows three loads starting at AF0h. At B90h
+it shows two instructions because the branch at C10h ends the block.
+The [Inspector](../../docs/commands.md#inspector) reads at most 48 bytes.
+Each instruction occupies 16 bytes.
+
 To try this on a compressed image, open [sass.fatbin](../../tests/fixtures/gpu/sass.fatbin)
 with [CUDA fatbin](../fatbin/README.md). Select image `4B0` and press
 `o`, then Enter. The title shows `4F0+4DD  Logical RO`. Follow the same

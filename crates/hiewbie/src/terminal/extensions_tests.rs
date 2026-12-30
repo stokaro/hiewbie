@@ -5053,6 +5053,30 @@ fn sass_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
         line_with(&listing, "@P1 BRA").ends_with("00000AF0 --↑1"),
         "{listing}"
     );
+    // At this height the viewport extends into constant data. Repeating
+    // 16 bytes as a db directive used to crowd out the entire Inspector.
+    app.inspector_enabled = true;
+    app.profile_layout.wide = true;
+    let wide = screen(&mut app, 175, 34);
+    assert!(wide.contains("Outside executable ELF code"), "{wide}");
+    assert!(wide.contains("│ Destination"), "{wide}");
+    assert!(
+        wide.contains("│ 00000AF0  81 79 06 04 04 00 00 00"),
+        "{wide}"
+    );
+    assert!(
+        wide.contains("│           00 59 1F 0C 00 A8 2E 00"),
+        "{wide}"
+    );
+    assert!(
+        wide.contains("│ LDG.E.STRONG.SYS R6,desc[UR4][R4.64]"),
+        "{wide}"
+    );
+    assert!(wide.contains("│ 00000B10"), "{wide}");
+    assert!(!wide.contains("│ 00000B20"));
+    assert_eq!(app.editor.cursor().get(), 0xb70);
+    assert!(app.dialog.is_none());
+    screen(&mut app, 80, 25);
     for (press, offset) in [
         (KeyCode::Down, 0xb80),
         (KeyCode::Up, 0xb70),

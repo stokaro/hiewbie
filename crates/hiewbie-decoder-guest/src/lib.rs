@@ -523,6 +523,8 @@ pub fn decoder(decoders: &[Decoder], position: i32) -> Option<Decoder> {
 /// `profile`, a `fn(format, subtype, flags, layout) -> i32` with the
 /// arguments of `hiewbie_profile`. A plugin without `machine=` lines gives
 /// `decode` alone, because the host refuses `hiewbie_profile` there.
+/// It can append `; batch = limit` where `limit(&[u8]) -> i32` caps the
+/// number of instructions in one reply, for example at a block boundary.
 #[macro_export]
 macro_rules! decoder_exports {
     ($(($decode:path, $profile:path)),+ $(,)?) => {
@@ -547,15 +549,15 @@ macro_rules! decoder_exports {
 
         $crate::decoder_exports!(@shared);
     };
-    ($($decode:path),+ $(,)?) => {
+    ($($decode:path),+ $(,)? $(; batch = $limit:path)?) => {
         const DECODERS: &[$crate::Decoder] = &[$($crate::Decoder {
             decode: $decode,
             profile: |_, _, _, _| -1,
         }),+];
 
-        $crate::decoder_exports!(@shared);
+        $crate::decoder_exports!(@shared $($limit)?);
     };
-    (@shared) => {
+    (@shared $($limit:path)?) => {
         static mut INPUT: [u8; $crate::MAX_INPUT] = [0; $crate::MAX_INPUT];
         static mut OUTPUT: [u8; $crate::MAX_OUTPUT] = [0; $crate::MAX_OUTPUT];
 
@@ -600,6 +602,12 @@ macro_rules! decoder_exports {
                     &mut *core::ptr::addr_of_mut!(OUTPUT),
                 )
             };
+            $(
+                let Some(window) = input.get(before as usize..length as usize) else {
+                    return -1;
+                };
+                let count = count.min($limit(window));
+            )?
             $crate::reply(
                 input,
                 $crate::Call {

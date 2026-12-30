@@ -1,6 +1,21 @@
 use super::*;
 use hiewbie_decoder_guest::Status;
 
+#[test]
+fn previews_stop_after_a_transfer_even_if_it_has_no_static_target() {
+    let mut bytes = [0; 3 * SLOT];
+    for slot in bytes.as_chunks_mut::<SLOT>().0 {
+        slot[..2].copy_from_slice(&0x7918u16.to_le_bytes());
+    }
+    assert!(first_block(&bytes) >= 3);
+    for op in [0x7947u16, 0x1947, 0x7943, 0x794d, 0x7950] {
+        bytes[SLOT..SLOT + 2].copy_from_slice(&op.to_le_bytes());
+        assert_eq!(first_block(&bytes), 2);
+        assert_eq!(first_block(&bytes[SLOT..]), 1);
+        assert!(first_block(&bytes[..2 * SLOT - 1]) >= 2);
+    }
+}
+
 fn read(bytes: &[u8], address: u64, big_endian: bool) -> Instruction {
     let code = Code {
         bytes,
