@@ -150,8 +150,8 @@ the two Hopper samples.
 
 ### Decoding bytes in an HXE test guest
 
-A [second experiment](../../tests/fixtures/plugins/sm90-probe/README.md)
-uses a small `decoder@2` guest. We varied the source of our own kernels
+A [second experiment](https://github.com/stokaro/hiewbie/pull/1756)
+used a small `decoder@2` guest. We varied the source of our own kernels
 and compared compiler output with `nvdisasm` 13.1.115 offline. The guest
 derives operands and targets from each little-endian slot in the ordinary
 Decode view. Its input has no listing, symbol table or address lookup
@@ -201,7 +201,17 @@ enforce section or variant identity on its own.
   other profile. Matching only by name, length, flags or code hash would
   accept the wrong `sm_90a` capture.
 
-## Bounded follow-up
+## From the experiment to the SASS plugin
+
+[Issue #1757](https://github.com/stokaro/hiewbie/issues/1757) moved the
+decoder into [sass.hxe](../../plugins/sass/README.md). The host now checks
+the current ELF, including `.nv.compat`, on every document revision.
+The guest decodes the bytes directly. The expanded sample covers all
+912 measured slots, with all 44 direct branches. This includes repeats
+and padding. The earlier counts above describe the original experiment.
+The ordinary editor handles Ctrl+A, stepping and the return stack.
+
+### Original recommendation for a listing importer
 
 For the next milestone, keep the index for choosing a kernel. Give the
 editor an explicit way to scope a decoder to a verified code section and

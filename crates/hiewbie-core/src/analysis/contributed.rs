@@ -27,6 +27,8 @@ use crate::instructions::{
 };
 use crate::{ByteSource, Document, DocumentRevision, Error, FileOffset};
 
+mod elf_code;
+
 #[cfg(test)]
 mod tests;
 
@@ -98,6 +100,8 @@ pub(crate) struct Contributed {
     stopped_assemblers: Vec<(String, String)>,
     /// What the cached instructions were decoded for.
     key: Option<Key>,
+    /// Valid for the same document revision and decoder as the row cache.
+    scope: elf_code::Scope,
     /// Instructions by file offset and address.
     cache: HashMap<(u64, u64), ContributedInstruction>,
     description: Option<(DescriptionSite, Option<String>)>,
@@ -839,6 +843,11 @@ impl Analysis {
             self.structured_decode,
         );
         if self.contributed.key.as_ref() != Some(&key) {
+            self.contributed.scope = elf_code::Scope::read(
+                document,
+                self.executable.as_ref(),
+                architecture.as_ref().and_then(|a| a.elf_code.as_deref()),
+            )?;
             self.contributed.cache.clear();
             self.contributed.key = Some(key);
         }
@@ -891,6 +900,13 @@ impl Analysis {
             if let Some((unmapped, _)) = unmapped {
                 reason.get_or_insert(unmapped);
             }
+            let scope_room = match self.contributed.scope.at(offset.get()) {
+                Err((why, room)) => {
+                    reason.get_or_insert_with(|| why.into());
+                    room
+                }
+                Ok(_) => None,
+            };
             if let Some(architecture) = architecture.as_ref().filter(|_| reason.is_none())
                 && !architecture.contains(address.get())
             {
@@ -1037,7 +1053,11 @@ impl Analysis {
                 }
                 Err(reason) => {
                     let mut bytes = [0; MAX_ROW_BYTES];
-                    let room = data_room.into_iter().chain(records_room).min();
+                    let room = data_room
+                        .into_iter()
+                        .chain(records_room)
+                        .chain(scope_room)
+                        .min();
                     let wanted = header_room.unwrap_or_else(|| {
                         room.map_or(alignment, |room| {
                             alignment.min(usize::try_from(room).unwrap_or(usize::MAX))
@@ -1131,6 +1151,11 @@ impl Analysis {
             Some(_) => 0,
             None => self.context_room(architecture, (offset, address, mapped), map_address),
         };
+        let section = self.contributed.scope.at(offset.get()).ok().flatten();
+        let room = match section {
+            Some(span) => (room as u64).min(offset.get() - span.start) as usize,
+            None => room,
+        };
         let mut before = vec![0; room];
         if room > 0
             && document.read_at(FileOffset::new(offset.get() - room as u64), &mut before)? != room
@@ -1165,9 +1190,17 @@ impl Analysis {
         }
         let mut first = None;
         let mut at = 0usize;
-        for instruction in batch {
+        for mut instruction in batch {
             let start = at;
             at += instruction.length;
+            if let Some(span) = section {
+                instruction.restrict_code_targets(
+                    span,
+                    offset.get(),
+                    address.get(),
+                    architecture.alignment,
+                );
+            }
             // The decoder saw every byte that this instruction can have.
             let complete = boundary || start + longest <= bytes.len();
             if first.is_none() {
@@ -1254,7 +1287,39 @@ impl Analysis {
             MAX_BATCH_INSTRUCTIONS
         };
         let mut at = starts.start;
+        // A scan usually starts from Decode. Reuse its section table only
+        // while it describes these bytes and the same decoder.
+        let fresh;
+        let scope = if self
+            .contributed
+            .key
+            .as_ref()
+            .is_some_and(|(revision, decoder, ..)| *decoder == name && revision.matches(document))
+        {
+            &self.contributed.scope
+        } else {
+            fresh = elf_code::Scope::read(
+                document,
+                self.executable.as_ref(),
+                architecture.elf_code.as_deref(),
+            )?;
+            &fresh
+        };
+        if let elf_code::Scope::Unsupported(reason) = scope {
+            return Err(Error::Analysis((*reason).into()));
+        }
         while at < starts.end {
+            let Some(file) = window.file.get().checked_add(at as u64) else {
+                return Ok((starts.end, None));
+            };
+            let section = match scope.at(file) {
+                Ok(section) => section,
+                Err((_, None)) => return Ok((starts.end, None)),
+                Err((_, Some(gap))) => {
+                    at += gap.min((starts.end - at) as u64) as usize;
+                    continue;
+                }
+            };
             let address = window.address.get().checked_add(at as u64);
             let Some(address) = address.filter(|address| architecture.contains(*address)) else {
                 return Ok((starts.end, None));
@@ -1274,9 +1339,16 @@ impl Analysis {
                 }
                 asked += cost;
                 let address = VirtualAddress::new(address);
-                let file = FileOffset::new(window.file.get() + at as u64);
+                let file = FileOffset::new(file);
                 let before =
                     self.scan_context(document, architecture, window, at, (file, address))?;
+                let before = match section {
+                    Some(span) => {
+                        &before[before.len()
+                            - (before.len() as u64).min(file.get() - span.start) as usize..]
+                    }
+                    None => &before[..],
+                };
                 // The room ends with the address space, which has `address`.
                 let room = architecture
                     .address_end()
@@ -1286,6 +1358,8 @@ impl Analysis {
                         .unwrap_or(usize::MAX)
                         .saturating_add(1),
                 );
+                let len =
+                    section.map_or(len, |span| (len as u64).min(span.end - file.get()) as usize);
                 let bytes = &window.bytes[at..at + len];
                 let batch = self
                     .contributed
@@ -1293,7 +1367,7 @@ impl Analysis {
                         architecture,
                         profile,
                         address,
-                        before: &before,
+                        before,
                         bytes,
                         endian,
                         count,
@@ -1302,10 +1376,11 @@ impl Analysis {
                     .map_err(stopped)?;
                 // The first instruction has all its bytes. A later one may
                 // lack some when the batch, not the window, ends there.
-                let boundary = at + len == window.bytes.len();
+                let boundary = at + len == window.bytes.len()
+                    || section.is_some_and(|span| file.get() + len as u64 == span.end);
                 let mut start = at;
                 let mut known = None;
-                for (index, instruction) in batch.into_iter().enumerate() {
+                for (index, mut instruction) in batch.into_iter().enumerate() {
                     if decoded.contains_key(&start) {
                         known = Some(index);
                         break;
@@ -1313,6 +1388,14 @@ impl Analysis {
                     if start == at || boundary || start - at + longest <= len {
                         let first = window.file.get() + start as u64;
                         let row = window.address.get() + start as u64;
+                        if let Some(span) = section {
+                            instruction.restrict_code_targets(
+                                span,
+                                first,
+                                row,
+                                architecture.alignment,
+                            );
+                        }
                         let source = (
                             first..first + instruction.length as u64,
                             VirtualAddress::new(row),
@@ -1395,6 +1478,9 @@ impl Analysis {
             }
         };
         limit(document.len().saturating_sub(offset.get()));
+        if let Ok(Some(span)) = self.contributed.scope.at(offset.get()) {
+            limit(span.end - offset.get());
+        }
         if let Some((_, headers)) = self.decode_headers()
             && let Some(next) = headers.neighbors(offset).1
         {

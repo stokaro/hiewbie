@@ -318,6 +318,39 @@ a record would count units, and each check of the host would need the factor.
 The unit only changes what the user reads, so the host keeps one kind of
 address.
 
+#### Explicit ELF code profiles
+
+For #1757 the NVIDIA objects used the same ELF machine, header flags
+and even kernel bytes for two different GPU variants. A decoder window
+at the cursor cannot establish the variant. A `decoder@2` extension can
+constrain one explicit decoder to a file profile. After `unit=` and
+before `address-space=` it can give one line per decoder.
+
+```text
+elf-code=<decoder>:<machine>:<ident>:<flags>:<section>:<type>:<bytes>
+```
+
+The machine is a decimal ELF machine number. The next field holds the
+five bytes starting at `EI_CLASS` in hex. Flags and section type are
+eight hex digits each, in numeric order. The named section must occur
+once and contain exactly the given 1 to 64 bytes, written in hex. A
+marker cannot be compressed, executable or a NOBITS section. See the
+[SASS manifest](../../plugins/sass/sass.manifest) for a complete line.
+The decoder cannot also have `machine=`, `odd=` or `config=`. A profile
+never selects a decoder automatically or replaces a built-in decoder.
+
+The editor validates the current document before sharing an instruction
+window. Only complete, nonoverlapping ELF section ranges qualify. Windows
+and lookbehind stay within one uncompressed, executable PROGBITS section.
+Only a stored branch into the same checked code section gets a jump
+target. The operand remains visible if the destination falls outside it.
+Reference scans skip gaps. A CLI batch reports `end=section` when it runs
+out of section bytes. Editing the document invalidates this decision.
+An unsupported image retains its bytes. An explicit decoder can still
+read raw code without an executable header, where the user supplies
+the target. A truncated ELF with its signature intact is never raw code.
+The guest gains no new imports or document access.
+
 #### Instruction modes
 
 Some processors have a second instruction encoding, which bit 0 of a code

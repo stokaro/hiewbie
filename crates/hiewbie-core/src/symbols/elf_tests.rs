@@ -468,6 +468,7 @@ impl States {
             profiles: Vec::new(),
             machines: Vec::new(),
             odd: Vec::new(),
+            elf_code: None,
             bundle: None,
             context: None,
             config: None,

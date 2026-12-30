@@ -23,6 +23,7 @@ fn contributions() -> Contributions {
             version: 1,
         }],
         decoders: vec![DecoderDeclaration {
+            elf_code: None,
             id: "chip8".into(),
             name: "CHIP-8".into(),
             longest: 2,

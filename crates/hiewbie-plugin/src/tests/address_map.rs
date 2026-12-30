@@ -357,6 +357,7 @@ fn a_map_reply_can_name_the_processor_of_the_code_line() {
             },
         );
         contributions.decoders = vec![DecoderDeclaration {
+            elf_code: None,
             id: "toy".into(),
             name: "Toy".into(),
             longest: 2,

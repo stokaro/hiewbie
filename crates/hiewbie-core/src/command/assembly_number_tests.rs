@@ -551,6 +551,7 @@ fn a_plugin_with_short_addresses_keeps_the_text_of_its_rows() {
             profiles: Vec::new(),
             machines: Vec::new(),
             odd: Vec::new(),
+            elf_code: None,
             bundle: None,
             context: None,
             config: None,

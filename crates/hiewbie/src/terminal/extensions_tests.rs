@@ -5010,7 +5010,7 @@ fn nes_index_matches_logical_bytes_at_open_and_dispatch_beside_f8() {
 }
 
 #[test]
-fn sm90_probe_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
+fn sass_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(
         directory.path().join("cubin.hxe"),
@@ -5035,8 +5035,7 @@ fn sm90_probe_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
     // Explicit choice only. The index hands back control to the editor.
     load(
         &mut app,
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../tests/fixtures/plugins/sm90-probe/sm90-probe.hxe"),
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins/sass/sass.hxe"),
     );
     key(&mut app, KeyCode::Esc);
     control(&mut app, KeyCode::Char('a'));
@@ -5061,6 +5060,18 @@ fn sm90_probe_steps_and_follows_a_cubin_branch_in_the_main_decode_view() {
         assert_eq!(app.editor.mode(), ViewMode::Code);
         assert!(app.dialog.is_none());
     }
+    // Change the target evidence alone. A cached jump must disappear until
+    // undo restores the exact marker, even with no change to the code bytes.
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0x706), &[1])
+        .unwrap();
+    let rejected = screen(&mut app, 80, 25);
+    assert!(!rejected.contains("@P1 BRA"), "{rejected}");
+    assert_eq!(app.editor.cursor().get(), 0xb70);
+    assert!(app.editor.document_mut().undo().unwrap());
+    let restored = screen(&mut app, 80, 25);
+    assert!(restored.contains("@P1 BRA"), "{restored}");
     assert!(!app.editor.document().is_dirty());
 }
 

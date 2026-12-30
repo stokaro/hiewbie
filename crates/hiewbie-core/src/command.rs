@@ -1480,6 +1480,21 @@ impl<S: ByteSource> Editor<S> {
         self.analysis.contributed.architectures()
     }
 
+    /// The file range a headless decoder may read, or None for a raw input or
+    /// an unrestricted decoder. Apply the same ELF checks as the Code view.
+    pub fn decoder_code_range(
+        &mut self,
+        architecture: &crate::instructions::ContributedArchitecture,
+        offset: FileOffset,
+    ) -> Result<Option<std::ops::Range<u64>>, Error> {
+        let Some(required) = architecture.elf_code.as_ref() else {
+            return Ok(None);
+        };
+        self.refresh_analysis();
+        self.analysis
+            .elf_decoder_range(&mut self.document, required, offset)
+    }
+
     /// The loaded architecture whose `machine=` line claims the open file, or
     /// the instruction set that the detectors found in raw bytes. The first
     /// loaded plugin wins, and an odd entry point selects its decoder of odd

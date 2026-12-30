@@ -25,6 +25,7 @@ export const manifest = {
   bundle: { value: 'slots of a bundle', does: 'Several instructions share one group of bytes, as in IA-64.', more: `${points}#bundles` },
   context: { value: 'instruction set and a number of bytes', does: 'The decoder sees this many bytes in front of the instructions, up to 1,024.', more: `${points}#bytes-in-front-of-the-window` },
   unit: { value: 'bytes of one address', does: 'Code, Goto and the raw base count addresses in units, as in words of a PIC.', more: `${points}#address-units` },
+  'elf-code': { value: 'ELF header and marker bytes', does: 'Checks a manually selected decoder against the current ELF file and limits it to executable sections.', more: `${points}#explicit-elf-code-profiles` },
   'address-space': { value: 'name and size', does: 'Describes the addresses of `contributes=address-map@2`.', more: `${points}#address-map` },
   code: { value: 'instruction set of the address space', does: 'Code uses this instruction set for the mapped addresses.', more: `${points}#address-map` },
   label: { value: '1 to 3 characters', does: 'The name that the title shows in Hex while the map applies, such as `NES`.', more: `${points}#address-map` },

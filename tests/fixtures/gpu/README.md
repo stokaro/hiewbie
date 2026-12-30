@@ -9,8 +9,20 @@ runs a GPU program or requires CUDA.
 [offline mapping experiment](../../../docs/evidence/sm90-listing.md).
 The study records compilation commands, the target distinction, the tested
 instruction positions and the decision for #1660. The optional
-[sm_90 test guest](../plugins/sm90-probe/README.md) includes the generator
+[SASS plugin](../../../plugins/sass/README.md) includes the generator
 for seven additional PTX loops and the byte-by-byte comparison procedure.
+
+`arrays.ptx` contains two more original kernels, `axpy` and `gather`, for
+testing address calculations, memory operations and fused multiply-add.
+Build the relocatable object here with `ptxas` 13.1.115 on Linux AArch64.
+
+```sh
+ptxas -arch=sm_90 -c arrays.ptx -o arrays.cubin
+```
+
+The [offline replay](../../../plugins/sass/replay.py) checks the object
+digest and compares the 56 instruction slots and two direct branches
+against `nvdisasm` 13.1.115. No vendor listing ships with the test.
 
 ## CUBIN
 

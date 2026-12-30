@@ -228,6 +228,7 @@ impl ToyCpu {
             version: 1,
             machines: Vec::new(),
             odd: Vec::new(),
+            elf_code: None,
             bundle: None,
             context: None,
             config: None,

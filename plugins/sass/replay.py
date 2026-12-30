@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Optional offline reproduction of the direct sm_90 HXE experiment.
+"""Optional offline reproduction of the direct sm_90 SASS decoder checks.
 
 Run capture and compare in a scratch directory. Only capture uses CUDA.
 No vendor output is a plugin input.
@@ -15,16 +15,22 @@ from tempfile import TemporaryDirectory
 import unittest
 
 HERE = Path(__file__).resolve().parent
-SAMPLE = HERE.parents[1] / "gpu" / "sass-sm90.cubin"
-FIXTURE = HERE / "sm90-probe.hxe"
+SAMPLE = HERE.parents[1] / "tests" / "fixtures" / "gpu" / "sass-sm90.cubin"
+FIXTURE = HERE / "sass.hxe"
 # Whole object identity, raw reference identity, slots, recognized, direct branches.
 CASES = {
     "sm90": ("70cf0c44f96b69634e9e8319315e2322092110777123c59160a1e4d07c45a9fd",
              "f15a3d666453da382a603e08a19c756684ba323ec39f907336a9b53957da7ed7",
-             72, 66, 6),
+             72, 72, 6),
     "checks": ("e96abecc0f0edd5850b4a65390b83e6206712cebe1572db5c440d35708deb7bd",
                "6d087a3d0cca9c52ce74b7dfd154e5cc5bc8770651d0a6e7e1f6f25454b18fab",
-               728, 690, 33),
+               728, 728, 33),
+    "sample": ("be401342afcf5628b0b65ff112698190cbec3e3f1164b33d8183ecf54ea47405",
+               "700c9ad46817e47721d9c2ad3e98114eb720c76e4aa94d393bc18a7be14ca894",
+               56, 56, 3),
+    "arrays": ("cb493614d61ee0cc67497de06a2b4e871d97307f2ff5e829d7705e37218178ee",
+               "3ee8358e3e873b903a7698664b910ae34184861bb576267a9c55b40ca93ebad2",
+               56, 56, 2),
 }
 
 
@@ -61,6 +67,12 @@ def sections(image):
             yield fields[4], fields[5]
 
 
+def source_file(name, directory=Path(".")):
+    if name == "checks":
+        return directory / "checks.cubin"
+    return SAMPLE if name == "sm90" else SAMPLE.with_name(f"{name}.cubin")
+
+
 def capture():
     with TemporaryDirectory() as work:
         root = Path(work)
@@ -68,7 +80,7 @@ def capture():
         subprocess.run(["ptxas", "-arch=sm_90", "-c", "checks.ptx", "-o", "checks.cubin"],
                        cwd=root, check=True, timeout=30)
         for name, (digest, listing, *_) in CASES.items():
-            source = SAMPLE if name == "sm90" else root / "checks.cubin"
+            source = source_file(name, root)
             image = checked(source, digest)
             raw = bytearray()
             for offset, size in sections(image):
@@ -87,7 +99,7 @@ def capture():
 def compare(editor):
     check = unittest.TestCase()
     for name, (digest, listing, slots, recognized, branches) in CASES.items():
-        path = SAMPLE if name == "sm90" else Path("checks.cubin")
+        path = source_file(name)
         image = checked(path, digest)
         dump = checked(Path(name + ".raw.txt"), listing).decode("ascii")
         expected = {}
@@ -115,17 +127,14 @@ def compare(editor):
                     check.assertEqual((int(row["offset"]), int(row["address"]), row["length"]),
                                       (pc, pc, 16))
                     check.assertEqual(bytes.fromhex(row["bytes"]), image[pc:pc+16])
-                    if row["status"] == "unknown":
-                        check.assertNotIn("BRA ", instruction)
-                        check.assertEqual(row["targets"], [])
-                        continue
                     check.assertEqual(row["status"], "ok")
                     check.assertEqual(row["text"], instruction, f"{pc:X}")
                     decoded += 1
                     if "BRA " in instruction:
                         target = int(instruction.split()[-1], 16)
                         check.assertIn(target, range(offset, offset + size, 16))
-                        check.assertEqual(row["targets"], [{"kind": "branch", "address": str(target)}])
+                        kind = "branch" if instruction.startswith("@") else "jump"
+                        check.assertEqual(row["targets"], [{"kind": kind, "address": str(target)}])
                         followed += 1
                     else:
                         check.assertEqual(row["targets"], [])

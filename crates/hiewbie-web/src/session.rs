@@ -7043,29 +7043,46 @@ mod tests {
     }
 
     #[test]
-    fn sm90_probe_is_explicit_and_uses_the_browsers_normal_decode_navigation() {
-        let probe = include_bytes!("../../../tests/fixtures/plugins/sm90-probe/sm90-probe.hxe");
+    fn sass_is_explicit_and_uses_the_browsers_normal_decode_navigation() {
+        let plugin = include_bytes!("../../../plugins/sass/sass.hxe");
+        let bytes = include_bytes!("../../../tests/fixtures/gpu/sass-sm90.cubin");
         for image in [
             &include_bytes!("../../../tests/fixtures/gpu/sass-sm80.cubin")[..],
             &include_bytes!("../../../tests/fixtures/gpu/sass-sm90a.cubin")[..],
-            &include_bytes!("../../../tests/fixtures/gpu/sass-sm90.cubin")[..],
+            &bytes[..],
         ] {
             let mut session = Session::new(MemorySource::new(image.to_vec()));
-            session.register_extension(probe);
+            session.register_extension(plugin);
             session.request(Request::Inspect {
                 visible: true,
                 record_page: None,
             });
             let frame = session.frame();
             assert!(frame.analysis.unwrap().machine_decoder.is_none());
-            assert!(!frame.profile.contains("sm90-probe"));
+            assert!(!frame.profile.contains("sass"));
+            if image != bytes {
+                request(
+                    &mut session,
+                    r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"sass.sm90"}}"#,
+                );
+                request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
+                session.request(Request::Goto {
+                    input: "B70".into(),
+                });
+                let frame = session.frame();
+                let rows = decode_rows(&frame);
+                assert!(
+                    !rows.is_empty() && !rows.iter().any(|row| row.contains("BRA")),
+                    "{rows:?}"
+                );
+                assert!(frame.extension_results.is_none());
+            }
         }
-        let bytes = include_bytes!("../../../tests/fixtures/gpu/sass-sm90.cubin");
         let mut session = Session::new(MemorySource::new(bytes.to_vec()));
-        session.register_extension(probe);
+        session.register_extension(plugin);
         request(
             &mut session,
-            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"sm90-probe.sm90"}}"#,
+            r#"{"action":"named","id":"analysis.set-architecture","arguments":{"mode":"sass.sm90"}}"#,
         );
         request(&mut session, r#"{"action":"mode","mode":"decode"}"#);
         session.request(Request::Goto {

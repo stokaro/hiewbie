@@ -282,6 +282,19 @@ impl MachineFacts {
     }
 }
 
+/// A decoder's optional restriction to ELF code sections. The manifest
+/// specifies the exact header fields and a small identifying section.
+/// Only the host checks these bytes. They are never sent to the guest.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ElfCode {
+    pub(crate) machine: u16,
+    pub(crate) ident: [u8; 5],
+    pub(crate) flags: u32,
+    pub(crate) section: String,
+    pub(crate) kind: u32,
+    pub(crate) bytes: Vec<u8>,
+}
+
 /// An architecture that a loaded plugin declares with a `decoder=` line.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ContributedArchitecture {
@@ -303,6 +316,8 @@ pub struct ContributedArchitecture {
     pub profiles: Vec<ContributedProfile>,
     /// The `machine=` lines of this decoder.
     pub machines: Vec<MachineBinding>,
+    /// Optional bounds for an explicitly selected decoder in an ELF file.
+    pub elf_code: Option<std::sync::Arc<ElfCode>>,
     /// The decoders of code at odd addresses that the `odd=` lines give this
     /// one, for an instruction set with a second instruction state.
     pub odd: Vec<ContributedName>,
@@ -711,6 +726,29 @@ pub struct ContributedInstruction {
     pub targets: Vec<StaticTarget>,
 }
 
+impl ContributedInstruction {
+    /// Keep a stored branch operand visible, but only offer navigation
+    /// within the verified ELF section. A relative displacement alone
+    /// cannot establish the layout of two independent object sections.
+    pub fn restrict_code_targets(
+        &mut self,
+        section: &std::ops::Range<u64>,
+        offset: u64,
+        address: u64,
+        alignment: u8,
+    ) {
+        self.targets.retain(|target| {
+            if !target.kind.is_code() {
+                return true;
+            }
+            // A file offset and two unsigned addresses can differ by more
+            // than i64::MAX. Keep the sum signed until the range check.
+            let to = i128::from(offset) + i128::from(target.address.get()) - i128::from(address);
+            to >= i128::from(section.start) && to + i128::from(alignment) <= i128::from(section.end)
+        });
+    }
+}
+
 /// One call of a decoder: decode up to `count` instructions from `bytes`,
 /// whose first byte is at `address`.
 #[derive(Clone, Copy, Debug)]
@@ -991,6 +1029,7 @@ mod tests {
             machines: Vec::new(),
             odd: Vec::new(),
             even: None,
+            elf_code: None,
             bundle: None,
             context: None,
             config: None,
