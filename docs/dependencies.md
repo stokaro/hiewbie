@@ -534,9 +534,10 @@ registry archives. [Zstandard source](https://github.com/KillingSpark/zstd-rs/tr
 ## CUDA fatbin compression
 
 The optional [CUDA fatbin guest](../plugins/fatbin/Cargo.lock) uses
-`lz4_flex` 0.14.2 (MIT, [source](https://github.com/pseitz/lz4_flex/tree/bce9eb0b5eb409838d2b0ed85d09de1ad11e4f7c),
-`LICENSE`). We reviewed the locked Rust block decoder with default features
-off and `std`, `safe-decode` and `checked-decode` enabled. For Zstandard
+`lz4_flex` 1.0.1 (MIT, [source](https://github.com/pseitz/lz4_flex/tree/3985f3d17268feb6894f5c313b6012d428af1454),
+`LICENSE`). The reviewed crate forbids unsafe code. The guest enables only
+`std` with default features off. It decodes a block into a bounded buffer
+and checks the exact output length. For Zstandard
 the guest pins the same `ruzstd` and `twox-hash` revisions and features as
 [ELF compression](#portable-elf-compression). No C backend is linked.
 [License copies](../plugins/fatbin/THIRD_PARTY.txt) are embedded in the
