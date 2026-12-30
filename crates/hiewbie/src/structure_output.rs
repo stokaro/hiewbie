@@ -47,7 +47,7 @@ pub(crate) fn write<S: ByteSource>(
                 .unwrap_or("no executable metadata is available")
         ))
     })?;
-    let (start, pages) = page_bounds(image.records.len(), page, "structure")?;
+    let (start, pages) = page_bounds(image.structure_count(), page, "structure")?;
     writeln!(
         output,
         "Format: {}; machine {}; generation {}",
@@ -63,9 +63,9 @@ pub(crate) fn write<S: ByteSource>(
     writeln!(
         output,
         "Structure records ({}); page {page} of {pages} (zero-based, {PAGE_SIZE} per page):",
-        image.records.len()
+        image.structure_count()
     )?;
-    for (index, record) in image.records.iter().enumerate().skip(start).take(PAGE_SIZE) {
+    for (index, record) in image.structure_rows_from(start).take(PAGE_SIZE) {
         writeln!(
             output,
             "  [{index}] {} | {} | {}",
@@ -130,7 +130,7 @@ pub(crate) fn write<S: ByteSource>(
         }
         writeln!(output, "    Detail: {}", escaped_text(&record.detail))?;
     }
-    if image.records.is_empty() {
+    if image.structure_count() == 0 {
         writeln!(output, "  <no structure records exposed for this image>")?;
     }
     if page + 1 < pages {

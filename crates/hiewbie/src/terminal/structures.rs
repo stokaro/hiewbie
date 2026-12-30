@@ -26,8 +26,8 @@ impl<S: ByteSource> Ui<S> {
         };
         let logical = self.editor.executable().is_some_and(|image| {
             dialog
-                .structure_rows(image)
-                .nth(dialog.selected)
+                .structure_rows_from(image, dialog.selected)
+                .next()
                 .is_some_and(|(index, _)| {
                     image.linear_range_at_record(index, false).is_some()
                         || image.compressed_at_record(index, false).is_some()
@@ -45,7 +45,7 @@ impl<S: ByteSource> Ui<S> {
         if let Some(image) = self.editor.executable() {
             lines.push(Line::raw(format!(
                 "{} records | generation {} | {} coverage notes",
-                dialog.structure_rows(image).count(),
+                dialog.structure_count(image),
                 image.generation,
                 image.notes.len()
             )));
@@ -65,12 +65,11 @@ impl<S: ByteSource> Ui<S> {
                 .clamp(1, 8) as usize;
             let start = dialog.selected.saturating_sub(visible.saturating_sub(1));
             for (row, (index, record)) in dialog
-                .structure_rows(image)
+                .structure_rows_from(image, start)
                 .enumerate()
-                .skip(start)
                 .take(visible)
             {
-                let style = if row == dialog.selected {
+                let style = if start + row == dialog.selected {
                     Style::new().fg(Color::Black).bg(Color::Yellow)
                 } else {
                     PANEL
@@ -111,7 +110,8 @@ impl<S: ByteSource> Ui<S> {
                 };
                 lines.push(Line::styled(label, style));
             }
-            if let Some((index, record)) = dialog.structure_rows(image).nth(dialog.selected) {
+            if let Some((index, record)) = dialog.structure_rows_from(image, dialog.selected).next()
+            {
                 lines.push(Line::raw(format!(
                     "Record FO {:X}+{:X}",
                     record.record.offset.get(),

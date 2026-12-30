@@ -493,14 +493,19 @@ overlay and stack allocation have no invented mapped bytes. Code selects
 x86-16 automatically. Where the cursor is in the initial CS range, a near
 branch uses that CS and wraps its 16-bit IP within it. Beyond that range,
 the decoder still displays instructions and omits segment-dependent
-navigation. Data references and the textual assembler require a segment-aware
-model and are unavailable in automatic DOS interpretation.
+navigation. The [Decode assembler](commands.md#decode-assembler) uses the
+active code segment. A data reference that needs an unknown segment remains
+unresolved.
 
 A relocation identifies a complete stored word using its relative segment
 and offset. The structure list exposes the four-byte record independently of
-the checked target word. It retains up to 4,096 entries and displays the
-full declared count when capped. Save follows the ordinary byte-edit
-transaction and preserves unrelated bytes, including the overlay.
+the checked target word. The 16-bit count allows up to 65,535 records
+(262,140 bytes). The reader checks the whole table against the header and
+indexes each backed word. F8 and the browser format rows after the first
+4,096 on demand. The same records are available through
+`--structures --structure-page` and [Shift+F8](commands.md#instruction-relocations).
+An invalid target still has a browsable record. Overlay headers do not
+count as relocations. Save preserves unrelated bytes, including the overlay.
 
 A recognized PE, NE, LE, or LX signature selects its parser first. A rejected newer
 header retains valid DOS metadata and reports the diagnostic. The newer parser
@@ -1477,11 +1482,11 @@ The common format request enforces these independent limits:
 | Resource | Limit |
 | --- | ---: |
 | Cumulative bytes requested, including repeated reads | 1 MiB |
-| Table entries per applicable bounded traversal | 4,096 |
+| Table entries per applicable bounded traversal | 4,096 by default, up to 65,535 DOS MZ relocations |
 | Retained load regions across the image | 4,096 |
 | Retained numeric header fields | 32,768 by default, 41,014 for PE, up to 73,751 for ELF, up to 82,450 per thin Mach-O including up to 32,768 inline preview fields, plus up to 386 universal directory fields |
 | Retained Mach-O name and owner fields | 12,288. At most one per command and two per section |
-| Retained structure records across all kinds | 4,096 |
+| Eagerly formatted structure records across all kinds | 4,096 |
 | Inspection notes | 256 |
 | Each structure name, detail, or note | 1,024 UTF-8 bytes |
 | Universal Mach-O descriptors | 64 |

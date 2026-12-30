@@ -2396,7 +2396,32 @@ impl AnalysisDialog {
                     .is_some_and(|origin| origin.generation == u64::MAX))
     }
 
-    pub(super) fn structure_rows<'a>(
+    pub(super) fn structure_count(&self, image: &Executable) -> usize {
+        if self.page == AnalysisPage::Structures {
+            image.structure_count()
+        } else {
+            self.filtered_structures(image).count()
+        }
+    }
+
+    pub(super) fn structure_rows_from<'a>(
+        &'a self,
+        image: &'a Executable,
+        start: usize,
+    ) -> impl Iterator<Item = (usize, std::borrow::Cow<'a, StructureRecord>)> {
+        let all = self.page == AnalysisPage::Structures;
+        let rows = all.then(|| image.structure_rows_from(start));
+        let filtered = (!all).then(|| {
+            self.filtered_structures(image)
+                .skip(start)
+                .map(|(index, record)| (index, std::borrow::Cow::Borrowed(record)))
+        });
+        rows.into_iter()
+            .flatten()
+            .chain(filtered.into_iter().flatten())
+    }
+
+    fn filtered_structures<'a>(
         &'a self,
         image: &'a Executable,
     ) -> impl Iterator<Item = (usize, &'a StructureRecord)> {
@@ -2795,7 +2820,7 @@ impl<S: ByteSource> Ui<S> {
             | AnalysisPage::PeExceptions
             | AnalysisPage::NeSegments
             | AnalysisPage::LoadCommands
-            | AnalysisPage::LinearObjects => dialog.structure_rows(executable).count(),
+            | AnalysisPage::LinearObjects => dialog.structure_count(executable),
             AnalysisPage::Slices => portable_header::member_count(executable),
             AnalysisPage::Symbols | AnalysisPage::Imports | AnalysisPage::Exports => 0,
         })
@@ -2810,7 +2835,7 @@ impl<S: ByteSource> Ui<S> {
                 .then(|| list.selection(image))
                 .flatten();
         }
-        let (index, _) = dialog.structure_rows(image).nth(dialog.selected)?;
+        let (index, _) = dialog.structure_rows_from(image, dialog.selected).next()?;
         image.structure_ref(index)
     }
 
@@ -4639,7 +4664,7 @@ impl<S: ByteSource> Ui<S> {
                 let length = self
                     .editor
                     .executable()
-                    .and_then(|image| dialog.structure_rows(image).nth(dialog.selected))
+                    .and_then(|image| dialog.structure_rows_from(image, dialog.selected).next())
                     .map_or(0, |(_, record)| {
                         escaped_text(&record.detail).chars().count()
                     });

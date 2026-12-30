@@ -7,7 +7,7 @@ use super::{
     MAX_FORMAT_READ_BYTES, MAX_FORMAT_RECORDS, Machine, Reader, Region, StructureKind,
     StructureRecord, StructureStatus, VirtualAddress, image, u16_at, u32_at,
 };
-use crate::{ByteSource, FileOffset};
+use crate::{ByteSource, FileOffset, MAX_READ_BYTES};
 
 const HEADER_SIZE: u64 = 28;
 const EXTENDED_HEADER_SIZE: u64 = 64;
@@ -383,8 +383,7 @@ pub(super) fn parse<S: ByteSource>(
         NewHeader::Pe(_) | NewHeader::Ne(_) | NewHeader::Le(_) | NewHeader::Lx(_)
     ) && layout.is_ok()
     {
-        (relocations.min(MAX_FORMAT_RECORDS) * RELOCATION_SIZE)
-            .min(MAX_FORMAT_READ_BYTES.saturating_sub(reader.read_bytes))
+        (relocations * RELOCATION_SIZE).min(MAX_FORMAT_READ_BYTES.saturating_sub(reader.read_bytes))
     } else {
         0
     };
@@ -668,14 +667,7 @@ fn parse_dos<S: ByteSource>(
         )?;
     }
     if relocations != 0 {
-        read_relocations(
-            reader,
-            &mut result,
-            table,
-            relocations,
-            ranges.header.len,
-            load.len,
-        )?;
+        read_relocations(reader, &mut result, table, dos)?;
     }
     read_overlays(reader, &mut result, ranges.overlay)?;
     Ok(result)
@@ -762,69 +754,127 @@ fn read_header_fields(
     Ok(())
 }
 
+/// The loader can write more words than fit in the eager structure list.
+/// Keep table order for browsing and a separate, sorted lookup for code.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(super) struct Relocations {
+    extra: Vec<(FileOffset, DosAddress)>,
+    targets: Vec<(FileOffset, usize)>,
+}
+
+impl Relocations {
+    pub(super) fn extra_len(&self) -> usize {
+        self.extra.len()
+    }
+
+    pub(super) fn extra_record(&self, index: usize, load: FileRange) -> Option<StructureRecord> {
+        let &(offset, address) = self.extra.get(index.checked_sub(MAX_FORMAT_RECORDS)?)?;
+        Some(relocation_record(
+            index,
+            offset,
+            address,
+            relocation_target(load, address),
+        ))
+    }
+
+    pub(super) fn writes(&self, span: FileRange) -> impl Iterator<Item = (FileOffset, usize)> {
+        // A two-byte write can begin one byte before the instruction.
+        let first = self
+            .targets
+            .partition_point(|(offset, _)| offset.get() < span.offset.get().saturating_sub(1));
+        self.targets[first..]
+            .iter()
+            .copied()
+            .take_while(move |&(offset, _)| {
+                span.len != 0 && (offset < span.offset || span.contains(offset))
+            })
+    }
+}
+
+fn relocation_target(load: FileRange, address: DosAddress) -> Option<FileRange> {
+    let relative = address.linear().get();
+    if relative + 2 > load.len {
+        return None;
+    }
+    Some(FileRange {
+        offset: FileOffset::new(load.offset.get().checked_add(relative)?),
+        len: 2,
+    })
+}
+
+fn relocation_record(
+    index: usize,
+    offset: FileOffset,
+    address: DosAddress,
+    target: Option<FileRange>,
+) -> StructureRecord {
+    let (status, detail) = if target.is_some() {
+        (
+            StructureStatus::Interpreted,
+            "stored segment word; relocation unapplied",
+        )
+    } else {
+        (
+            StructureStatus::Unsupported,
+            "no complete word in the load module",
+        )
+    };
+    let linear = address.linear().get();
+    StructureRecord {
+        name: format!("DOS relocation {index}"),
+        kind: StructureKind::Relocation,
+        record: FileRange {
+            offset,
+            len: RELOCATION_SIZE as u64,
+        },
+        target,
+        status,
+        detail: format!("{address} ({linear:05X} load-relative) | {detail}"),
+    }
+}
+
 fn read_relocations<S: ByteSource>(
     reader: &mut Reader<'_, S>,
     result: &mut Executable,
     table: u64,
-    count: usize,
-    load_offset: u64,
-    load_len: u64,
+    dos: DosHeader,
 ) -> Result<(), FormatError> {
-    let retained = count.min(MAX_FORMAT_RECORDS);
-    let mut bytes = vec![0; retained * RELOCATION_SIZE];
-    reader.read_into(table, &mut bytes)?;
+    // e_crlc is a u16. dos_file_ranges already verified the full table
+    // fits in the header. Even the largest table needs just four reads.
+    let count = usize::from(dos.relocation_count);
+    let mut bytes = vec![0; count * RELOCATION_SIZE];
+    for (page, chunk) in bytes.chunks_mut(MAX_READ_BYTES).enumerate() {
+        reader.read_into(table + (page * MAX_READ_BYTES) as u64, chunk)?;
+    }
     let (records, _) = bytes.as_chunks::<RELOCATION_SIZE>();
+    let mut relocations = Relocations {
+        extra: Vec::with_capacity(count.saturating_sub(MAX_FORMAT_RECORDS)),
+        targets: Vec::with_capacity(count),
+    };
     for (index, raw) in records.iter().enumerate() {
         let address = DosAddress {
             segment: u16_at(raw, 2, Endian::Little),
             offset: u16_at(raw, 0, Endian::Little),
         };
-        let linear = address.linear().get();
-        let target = (linear + 2 <= load_len)
-            .then(|| reader.range(load_offset + linear, 2))
-            .transpose()?;
+        let offset = reader
+            .range(
+                table + (index * RELOCATION_SIZE) as u64,
+                RELOCATION_SIZE as u64,
+            )?
+            .offset;
+        let target = relocation_target(dos.load, address);
         if let Some(target) = target {
-            result.dos_relocation_targets.push(target.offset);
+            relocations.targets.push((target.offset, index));
         }
-        let (status, detail) = if target.is_some() {
-            (
-                StructureStatus::Interpreted,
-                "stored segment word; relocation unapplied",
-            )
+        if index < MAX_FORMAT_RECORDS {
+            reader.record(result, relocation_record(index, offset, address, target))?;
         } else {
-            (
-                StructureStatus::Unsupported,
-                "no complete word in the load module",
-            )
-        };
-        let record_index = result.records.len();
-        reader.record(
-            result,
-            StructureRecord {
-                name: format!("DOS relocation {index}"),
-                kind: StructureKind::Relocation,
-                record: reader.range(
-                    table + index as u64 * RELOCATION_SIZE as u64,
-                    RELOCATION_SIZE as u64,
-                )?,
-                target,
-                status,
-                detail: format!("{address} ({linear:05X} load-relative) | {detail}"),
-            },
-        )?;
-        if target.is_some() {
-            result
-                .relocation_write_records
-                .push((record_index, "DOS segment"));
+            relocations.extra.push((offset, address));
         }
     }
-    result.dos_relocation_targets.sort_unstable();
-    if retained < count {
-        reader.note(
-            result,
-            format!("DOS relocation list capped at {retained} of {count} records."),
-        )?;
-    }
+    // Preserve duplicate entries. Each would add the segment base again.
+    relocations.targets.sort_unstable();
+    result.dos_relocations = relocations;
     Ok(())
 }
 
@@ -838,7 +888,7 @@ impl Executable {
 
     pub(crate) fn dos_relocations_complete(&self) -> bool {
         self.dos.is_some_and(|dos| {
-            self.dos_relocation_targets.len() == usize::from(dos.relocation_count)
+            self.dos_relocations.targets.len() == usize::from(dos.relocation_count)
         })
     }
 
@@ -864,12 +914,8 @@ impl Executable {
             }
             return Ok(());
         }
-        let dos = self
-            .dos
+        self.dos
             .ok_or("far branch requires a known segment mapping")?;
-        if self.records.len() != usize::from(dos.relocation_count) {
-            return Err("DOS branch requires a complete relocation table");
-        }
         if !self.dos_relocations_complete() {
             return Err("DOS relocation has no complete target word");
         }
@@ -879,16 +925,15 @@ impl Executable {
         let selector = segment_byte
             .map(|byte| start.checked_add(byte as u64).ok_or(overflow))
             .transpose()?;
-        let end = start.checked_add(length as u64).ok_or(overflow)?;
-        // Every indexed target is a checked two-byte write. Preserve duplicates
-        // because relocating the same selector twice does not establish a target.
-        let first = self
-            .dos_relocation_targets
-            .partition_point(|offset| offset.get() + 2 <= start);
-        let mut writes = self.dos_relocation_targets[first..]
-            .iter()
-            .map(|offset| offset.get())
-            .take_while(|&offset| offset < end);
+        let span = FileRange {
+            offset: FileOffset::new(start),
+            len: length as u64,
+        };
+        span.end().map_err(|_| overflow)?;
+        let mut writes = self
+            .dos_relocations
+            .writes(span)
+            .map(|(offset, _)| offset.get());
         match (writes.next(), selector) {
             (None, None) => Ok(()),
             (None, Some(_)) => Err("DOS far branch segment has no load relocation"),

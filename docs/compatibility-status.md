@@ -1435,6 +1435,9 @@ for [#998](https://github.com/stokaro/hiewbie/issues/998) and
 For FMT-002, FMT-003, and ISA-013, [Instruction relocations](commands.md#instruction-relocations)
 lists checked DOS MZ and PE loader writes overlapping the current Decode
 instruction. An entry opens the file bytes of its relocation record.
+DOS MZ supports the full 16-bit count, including record navigation beyond
+the first 4,096 formatted rows. The [DOS tests](../crates/hiewbie-core/src/formats/dos_tests.rs)
+cover a 12,997-record edit, the 65,535-record limit and overlay headers.
 [DOS](../crates/hiewbie-core/src/formats/dos_tests.rs) and
 [PE](../crates/hiewbie-core/src/analysis_tests.rs) tests cover overlap,
 record navigation, and return to the original instruction.

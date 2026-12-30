@@ -5043,8 +5043,7 @@ impl<S: ByteSource> Editor<S> {
                     ));
                 }
                 let record = image
-                    .records
-                    .get(selection.index)
+                    .structure_record(selection.index)
                     .ok_or_else(|| analysis_error("no such structure record"))?;
                 let range = if matches!(command, Command::GotoStructureRecord(_)) {
                     Some(record.record)

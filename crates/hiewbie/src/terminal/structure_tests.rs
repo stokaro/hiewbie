@@ -28,6 +28,22 @@ pub(super) mod ne;
 pub(super) mod netware;
 
 #[test]
+fn dos_mz_large_table_reaches_the_last_row_and_checked_word() {
+    let (image, load) = dos::many_mz_relocations(12_997);
+    let mut app = ui(&image);
+    key(&mut app, KeyCode::F(8));
+    key(&mut app, KeyCode::Char('t'));
+    key(&mut app, KeyCode::End);
+    let page = screen(&mut app, 120, 32);
+    assert!(page.contains("12997 records"), "{page}");
+    assert!(page.contains("DOS relocation 12996"));
+    assert!(page.contains(&format!("Record FO {:X}+4", 0x1c + 12996 * 4)));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.editor.cursor().get(), (load + 4) as u64);
+    assert!(!app.editor.document().is_dirty());
+}
+
+#[test]
 fn dos_mz_decode_assembles_from_the_edit_prompt() {
     let mut image = dos::mz();
     dos::put16(&mut image, 6, 0);

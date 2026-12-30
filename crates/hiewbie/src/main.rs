@@ -2187,7 +2187,7 @@ fn write_headers<S: ByteSource>(
     writeln!(
         output,
         "Structure records: {}; browse from page 0 with {}.",
-        image.records.len(),
+        image.structure_count(),
         structure_output::page_arguments(image, "--structures --structure-page", 0)
     )?;
     if let Some(signature) = image.signature {
