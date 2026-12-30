@@ -151,9 +151,10 @@ of text, in which the editor replaces the address of the target.
 The core has `DecodeMode::Contributed` and `CpuProfile::Contributed`, both
 holding a `ContributedName`, and a `Decoders` trait that the frontends
 implement over the plugin runtime; `hiewbie-core` does not depend on Wasmi.
-The core asks for a window of up to 64 longest instructions, cut at the end of
-the document, of the address space and of a contiguous mapped range, and
-caches up to 4,096 complete instructions by document revision, architecture,
+The core asks for a window of up to 64 longest instructions. It stops at
+the end of the document, address space, contiguous mapped range or
+[checked code section](#explicit-elf-code-profiles), whichever comes first.
+It caches up to 4,096 complete instructions by document revision, architecture,
 profile, offset and address, so scrolling does not call the plugin again.
 Targets resolve through the file's own mapping, or through the address map
 when one applies.
@@ -330,7 +331,8 @@ before `address-space=` it can give one line per decoder.
 elf-code=<decoder>:<machine>:<ident>:<flags>:<section>:<type>:<bytes>
 ```
 
-The machine is a decimal ELF machine number. The next field holds the
+The machine is the decimal ELF number of a processor for which the
+editor has no built-in decoder. The next field holds the
 five bytes starting at `EI_CLASS` in hex. Flags and section type are
 eight hex digits each, in numeric order. The named section must occur
 once and contain exactly the given 1 to 64 bytes, written in hex. A
@@ -1011,7 +1013,8 @@ grid. The id may be left out when the module declares one
 decoder, one address space or one pixel view. The id of `assembler` is that of
 a `decoder=` line. The command line names the
 module, so its point applies to any file, as a choice by name does in the
-editor, and `format=` lines are not checked. The
+editor, and `format=` lines are not checked. An explicit decoder still
+checks its [`elf-code=` constraints](#explicit-elf-code-profiles). The
 [command guide](../commands.md#contribution-points-on-the-command-line)
 has the options of each point.
 

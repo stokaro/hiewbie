@@ -28,7 +28,9 @@ To try this on a compressed image, open [sass.fatbin](../../tests/fixtures/gpu/s
 with [CUDA fatbin](../fatbin/README.md). Select image `4B0` and press
 `o`, then Enter. The title shows `4F0+4DD  Logical RO`. Follow the same
 steps inside the read-only CUBIN. Backspace retraces the jumps, then
-returns to the selected image in the parent file.
+returns to the selected image in the parent file. The
+[shared library example](../../tests/fixtures/gpu/README.md#from-a-shared-library-to-a-hopper-kernel-and-back)
+starts in AArch64 Decode, visits this kernel and restores the host function.
 
 To inspect the same branch from the command line, run
 

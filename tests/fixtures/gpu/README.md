@@ -176,3 +176,36 @@ The size build compresses all three images with Zstandard. The speed
 build uses LZ4 only for PTX. CUDA 12.6 uses LZ4 for both images, including
 the 5,432-byte relocatable CUBIN. These samples establish no general
 compatibility with other header or codec variants.
+
+## From a shared library to a Hopper kernel and back
+
+The optional [AArch64 host](sass-host.s) combines `sass.fatbin` and
+`nv-size.fatbin` from this directory. The host function and registration
+record are test data. The library needs no driver and is never executed.
+To repeat the check on Linux AArch64 with GNU Binutils 2.44, put the two
+fatbins and `sass-host.s` in an empty directory and run
+
+```sh
+as -o demo.o sass-host.s
+ld -shared --soname libsamples.so -o libsamples.so demo.o
+readelf -hSW libsamples.so
+cuobjdump -lelf -lptx libsamples.so
+cuobjdump -xelf all -xptx all libsamples.so
+```
+
+In this build `.text` starts at 1CCh, the registration record at 1D8h
+and `.nv_fatbin` at 1F0h. [CUDA fatbin](../../../plugins/fatbin/README.md)
+extracted the same four CUBINs and one PTX source as `cuobjdump`, byte for
+byte. Record 6A0h contains `sass-sm90.cubin`, stored at 6E0h.
+
+In AArch64 Decode at `sample_count`, use the CUDA fatbin index to open
+that image with `o` and Enter. Choose `paths` in the CUBIN index, then
+`sass.sm90` in Ctrl+A. Follow the [branch at B70h](../../../plugins/sass/README.md#try-a-branch).
+Backspace retraces the child history and restores record 6A0h. Escape
+closes the index. The editor again shows `add w0, w0, #0x1` at 1CCh.
+
+Open record BD8h the same way to inspect PTX. The container lists
+`sm_90`. The [PTX index](../../../plugins/ptx/README.md) shows `sm_80`
+from the source directive. Select `fill` and press Enter. Text opens
+at D8h in the decoded source. Backspace twice restores the same PTX
+record in the library.
