@@ -1,0 +1,22 @@
+// λ .entry impostor() {lost:}
+// NVIDIA PTX fixture with local labels.
+.version 8.0
+.target sm_90
+.address_size 64
+.file 1 "fake \" .entry phantom() {}"
+.extern .func (.param .b32 r) helper(
+	.param .b32 x);
+.func pending();
+.visible .entry fill(
+	.param .u64 dst
+) .maxntid 64, 1, 1 {
+	/* .func bogus() {} */
+	@%p bra done;
+done:
+	ret;
+}
+.func clear() {
+	bra.uni done;
+done:
+	ret;
+}

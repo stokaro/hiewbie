@@ -987,6 +987,16 @@
    ]
   },
   {
+   "id": "ptx",
+   "name": "NVIDIA PTX",
+   "start": "command",
+   "summary": [
+    {
+     "text": "Jump to PTX entry points, functions, parameters and local labels in Text or Hex."
+    }
+   ]
+  },
+  {
    "id": "riscv",
    "name": "RISC-V",
    "start": "file",

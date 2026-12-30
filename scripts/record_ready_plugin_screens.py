@@ -76,6 +76,13 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
     plugin = demo.plugin
     title = manifest["name"][0]
     options = ("--mode", "hex", "--theme", "classic")
+    if plugin == "ptx":
+        caption = "The PTX index follows each branch to the label in its own function."
+        demo.write("source.ptx", (ROOT / "tests/fixtures/gpu/source.ptx").read_bytes())
+        demo.open("source.ptx", editor_options=("--mode", "text", "--theme", "classic"))
+        demo.command("extension.ptx.browse", caption, visible="bra.uni -> done")
+        demo.finish(escapes=2)
+        return caption
     if plugin in {"gameboy", "gba", "nes-cartridge"}:
         image, suffix, name = {
             "gameboy": (game_boy, "gb", "Game Boy cartridge"),
@@ -142,7 +149,7 @@ def main() -> None:
     binary = arguments.binary.resolve()
     version = subprocess.check_output([binary, "--version"], text=True).strip()
     catalog = {p.stem for p in (ROOT / "plugins").glob("*/*.hxe")}
-    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode"}
+    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx"}
     if catalog != supported:
         raise ValueError(f"Screenshot fixture coverage differs: missing={catalog-supported}, extra={supported-catalog}")
     selected = set(arguments.plugin) if arguments.plugin else catalog

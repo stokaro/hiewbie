@@ -12041,6 +12041,55 @@ mod tests {
     }
 
     #[test]
+    fn browser_ptx_navigation_resolves_both_local_labels_and_returns() {
+        let source = include_str!("../../../tests/fixtures/gpu/source.ptx").replace('\n', "\r\n");
+        for (mode, branch, at) in [
+            (ViewMode::Hex, "bra -> done", source.find("done:").unwrap()),
+            (
+                ViewMode::Text,
+                "bra.uni -> done",
+                source.rfind("done:").unwrap(),
+            ),
+        ] {
+            let mut session = Session::new(MemorySource::new(source.as_bytes().to_vec()));
+            session.editor.dispatch(Command::SetMode(mode)).unwrap();
+            session.register_extension(include_bytes!("../../../plugins/ptx/ptx.hxe"));
+            let index = session
+                .frame()
+                .extensions
+                .iter()
+                .position(|e| e.name == "NVIDIA PTX")
+                .unwrap();
+            session.request(Request::RunExtension {
+                index,
+                arguments: vec![],
+            });
+            let ticket = finish_extension(&mut session);
+            let results = session.frame().extension_results.unwrap();
+            let index = results
+                .view
+                .iter()
+                .position(|r| r.text.ends_with(branch))
+                .unwrap();
+            assert_eq!(
+                results.view[index].offset.as_deref(),
+                Some(format!("{at:08X}").as_str())
+            );
+            assert!(!results.view.iter().any(|r| r.text.contains("phantom")));
+            session.request(Request::ExtensionViewRow {
+                ticket,
+                index,
+                column: 0,
+            });
+            assert_eq!(session.editor.cursor().get(), at as u64);
+            assert_eq!(session.editor.mode(), mode);
+            session.request(Request::PointerReturn);
+            assert_eq!(session.editor.cursor().get(), 0);
+            assert!(!session.dirty());
+        }
+    }
+
+    #[test]
     fn browser_serves_document_reads_between_steps() {
         // One empty entry named "a" in front of 200 KiB of archive comment
         // would not fit a window, so put the bytes before the archive.

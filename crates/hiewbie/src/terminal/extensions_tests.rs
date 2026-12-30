@@ -2536,6 +2536,54 @@ fn zip_sample(names: &[&str]) -> Vec<u8> {
 }
 
 #[test]
+fn ptx_navigation_follows_local_labels_in_the_pending_document_and_returns() {
+    let source = include_str!("../../../../tests/fixtures/gpu/source.ptx").replace('\n', "\r\n");
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("ptx.hxe"),
+        include_bytes!("../../../../plugins/ptx/ptx.hxe"),
+    )
+    .unwrap();
+    for (mode, line, at) in [
+        (ViewMode::Hex, 7, source.find("done:").unwrap()),
+        (ViewMode::Text, 10, source.rfind("done:").unwrap()),
+    ] {
+        let mut app = ui(source.as_bytes());
+        app.extension_directory = Some(directory.path().to_owned());
+        app.dispatch(Command::SetMode(mode));
+        app.editor
+            .document_mut()
+            .overwrite(
+                FileOffset::new(source.find("fill").unwrap() as u64),
+                b"copy",
+            )
+            .unwrap();
+        index_command(&mut app, "extension.ptx.browse");
+        assert!(app.run_pending_extension());
+        let view = screen(&mut app, 80, 25);
+        for expected in [
+            "external  helper",
+            "prototype pending",
+            "copy",
+            "bra.uni -> done",
+        ] {
+            assert!(view.contains(expected), "{view}");
+        }
+        assert!(!view.contains("phantom"), "{view}");
+        key(&mut app, KeyCode::Home);
+        for _ in 0..line {
+            key(&mut app, KeyCode::Down);
+        }
+        key(&mut app, KeyCode::Enter);
+        assert_eq!(app.editor.cursor().get(), at as u64);
+        assert_eq!(app.editor.mode(), mode);
+        key(&mut app, KeyCode::Backspace);
+        assert_eq!(app.editor.cursor().get(), 0);
+        assert!(app.editor.document().is_dirty());
+    }
+}
+
+#[test]
 fn a_document_module_reads_the_whole_file_with_its_pending_edits() {
     let directory = tempfile::tempdir().unwrap();
     let manifest = directory.path().join("zip-entries.hxe");

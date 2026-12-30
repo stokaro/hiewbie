@@ -69,6 +69,7 @@ test('a ready plugin starts with a file only when its manifest names one', () =>
   assert.equal(start('machine=sum:elf:8'), 'file');
   assert.equal(start('config=sum:profile'), 'configured');
   assert.equal(start('contributes=decoder@2'), 'chosen');
+  assert.equal(start('command=browse:-:Browse:Show the index'), 'command');
 });
 
 test('the interface comes from the sources of the program', () => {
