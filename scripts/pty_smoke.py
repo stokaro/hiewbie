@@ -130,13 +130,17 @@ def bracketed_paste(data: bytes) -> bytes:
     return b"\x1b[200~" + data + b"\x1b[201~"
 
 
-def extension_command_keys(name: str) -> bytes:
-    """Open Commands and submit a complete extension ID as one filter change.
+def catalog_command_keys(command_id: str) -> bytes:
+    """Open Commands and submit a complete ID as one filter change.
 
     Redrawing the command list after every character of a long ID can
     consume the action deadline before the editor reaches Enter.
     """
-    return F1 + b"/" + bracketed_paste(b"extension." + name.encode("ascii")) + b"\r"
+    return F1 + b"/" + bracketed_paste(command_id.encode("ascii")) + b"\r"
+
+
+def extension_command_keys(name: str) -> bytes:
+    return catalog_command_keys(f"extension.{name}")
 
 
 CTRL_F10 = b"\x1b[21;5~"
@@ -2252,17 +2256,19 @@ def reference_navigation_return(binary: Path, directory: Path) -> None:
 
     with PtySession(binary, path, "reference search through the command catalog", read_only=True) as session:
         session.send(b"\r", "Open Decode before starting a reference search")
-        session.send(F1 + b"/analysis.next-reference", "Select reference continuation")
         # As in HIEW, continuing before any F6 search shows No target.
-        session.send(b"\r", "Continue with no current scan", expect_output=b"No target")
+        session.send(
+            catalog_command_keys("analysis.next-reference"), "Continue with no current scan",
+            expect_output=b"No target",
+        )
         session.send(ESC, "Close the message")
         session.send(F4 + F2 + F5 + b"980\r", "Open the target in Hex", expect_output=marker)
         session.send(
-            F1 + b"/analysis.find-references\r", "Find the first reference from the catalog",
+            catalog_command_keys("analysis.find-references"), "Find the first reference from the catalog",
             expect_output=b"jmp",
         )
         session.send(
-            F1 + b"/analysis.next-reference\r", "Continue without Ctrl+F6", expect_output=b"call",
+            catalog_command_keys("analysis.next-reference"), "Continue without Ctrl+F6", expect_output=b"call",
         )
         session.send(ESC, "Exit the read-only view", expect_exit=True)
         session.finish()
@@ -2271,7 +2277,7 @@ def reference_navigation_return(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "contextual Help in the reference list", read_only=True) as session:
         session.send(F4 + F2 + F5 + b"980\r", "Open the target in Hex", expect_output=marker)
         session.send(
-            F1 + b"/analysis.reference-list\r", "Open the reference-list arguments",
+            catalog_command_keys("analysis.reference-list"), "Open the reference-list arguments",
             expect_output=b"raw_pointers",
         )
         session.send(b"\r", "Find references using the default scope", expect_output=b"2 hits")
@@ -3398,7 +3404,7 @@ def multi_file_search(binary: Path, directory: Path) -> None:
         session.send(F10, "Switch to the explicit file-set panel", expect_output=b"Find in files")
         session.send(ESC, "Return from setup without opening any other file")
         session.send(F3 + b"A5", "Stage one byte in the original visit")
-        session.send(F1 + b"/search.files\r", "Open multi-file search from the live edit",
+        session.send(catalog_command_keys("search.files"), "Open multi-file search from the live edit",
                      expect_output=b"Find in files")
         session.send(b"magc" + LEFT, "Leave the query caret before the last character")
         session.send(F1, "Open setup Help", expect_output=b"File-set search setup")
@@ -10024,7 +10030,7 @@ def screen_export_edit_state(binary: Path, directory: Path) -> None:
             session.fail("failed publication changed the editor viewport or edit caret")
 
         catalog = directory / "catalog.txt"
-        session.send(F1 + b"/view.export-screen\r", "Capture the dirty frame through the command catalog")
+        session.send(catalog_command_keys("view.export-screen"), "Capture the dirty frame through the command catalog")
         session.send(b"catalog.txt\r", "Write the catalog snapshot", commit_path=catalog)
         if catalog.read_bytes() != saved:
             session.fail("the command catalog changed the pending Hex frame")
@@ -10524,8 +10530,7 @@ def later_hex_keys(binary: Path, directory: Path) -> None:
                 session.wait_until(lambda lines, _: f"{offset:08X}" in lines[0], label)
 
             def command(identifier: str) -> None:
-                session.send(F1 + b"/", "Open Commands")
-                session.send(identifier.encode() + b"\r", f"Run {identifier}")
+                session.send(catalog_command_keys(identifier), f"Run {identifier}")
 
             rows(0, stride, "start")
             if name == "later":
@@ -10807,7 +10812,7 @@ def encoded_block_export(binary: Path, directory: Path, *, record: bool = False)
         session.send(RIGHT * (len(original) - 2) + b"*", "Mark the final source byte")
         session.send(F4 + F1, "Switch to Text with the marked range")
         session.send(b"\x1b[19;5~" + b"\x1b[4~" + F6 + b"\r", "Select odd-aligned UTF-16BE")
-        session.send(F1 + b"/block.export\r", "Open Write block from Text", expect_output=b"BlkLen:")
+        session.send(catalog_command_keys("block.export"), "Open Write block from Text", expect_output=b"BlkLen:")
         session.send(b"export.txt\r\r", "Choose the destination and zero offset", expect_output=b"Utf-8")
         output = directory / "export.txt"
         session.send(b"\x1b[4~\r", "Select Utf-8 and publish the export", commit_path=output)
@@ -10834,7 +10839,7 @@ def malformed_text_block_export(binary: Path, directory: Path) -> None:
             session.send(F4 + F1, "Open the marked file in Text")
             if profile == "utf8":
                 session.send(F8 + b"\x1b[4~\r", "Select Utf-8 with raw byte fallback")
-            session.send(F1 + b"/block.export\r", "Open Write block from Text", expect_output=b"BlkLen:")
+            session.send(catalog_command_keys("block.export"), "Open Write block from Text", expect_output=b"BlkLen:")
             output = directory / f"{profile}.raw"
             session.send(output.name.encode() + b"\r\r", "Choose the raw export destination",
                          expect_output=b"As Is")
@@ -13117,7 +13122,7 @@ def dos_far_slot_navigation(binary: Path, directory: Path) -> None:
     mtime = path.stat().st_mtime_ns
     with PtySession(binary, path, "DOS CS-relative far pointer",
                     editor_options=("--mode", "decode", "--entry")) as session:
-        session.send(F1 + b"/navigate.open-branch-slot\r", "Open the pointer slot command",
+        session.send(catalog_command_keys("navigate.open-branch-slot"), "Open the pointer slot command",
                      expect_output=b"(required)")
         def expect_first_row(name: str, *markers: bytes) -> None:
             capture = directory / name
