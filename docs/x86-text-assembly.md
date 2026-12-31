@@ -204,7 +204,7 @@ in x86-16 and nine in x86-32/64. No candidate writes to a document.
 
 ## Instruction families
 
-The in-tree parser supplies typed operands to iced-x86 1.22.0. The encoder
+The in-tree parser supplies typed operands to iced-x86 1.23.0. The encoder
 checks the opcode's mode, operand form, prefix legality, and feature family.
 The following table describes the current operand grammar and versioned
 family policy. The golden tests exercise the stated representative forms.

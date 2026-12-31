@@ -239,7 +239,7 @@ const CORE: Backend<'static> = Backend {
 };
 const X86: Backend<'static> = Backend {
     name: "iced-x86",
-    version: "1.22.0",
+    version: "1.23.0",
 };
 const X86_ASSEMBLY_EVIDENCE: &[&str] = &[
     "docs/x86-text-assembly.md",

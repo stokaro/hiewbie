@@ -261,7 +261,7 @@ fn text_report_distinguishes_research_and_independent_operations() {
     assert!(output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("target runtime evidence is separate"));
-    assert!(text.contains("iced-x86 1.22.0"));
+    assert!(text.contains("iced-x86 1.23.0"));
     for id in [
         "decode.x86-64",
         "assemble.x86-64",

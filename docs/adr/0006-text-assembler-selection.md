@@ -11,7 +11,7 @@ the inspected ISA/profile, byte order, and actual instruction address. The
 parser resolves numeric tokens and symbols. The backend returns candidate
 bytes and diagnostics without access to a document.
 
-- [#76](https://github.com/stokaro/hiewbie/issues/76) uses iced-x86 **1.22.0**
+- [#76](https://github.com/stokaro/hiewbie/issues/76) uses iced-x86 **1.23.0**
   encoder and opcode metadata. Lower parsed operands to structured
   instructions and enumerate legal encodings in stable order. Implement
   x86-16, x86-32, and x86-64 with checked symbols, sized memory operands,

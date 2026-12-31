@@ -254,8 +254,8 @@ fn dependency_records(
 const UPSTREAM_NOTICES: &[(&str, &str, &str)] = &[
     (
         "iced-x86",
-        "1.22.0",
-        "web/notices/iced-x86-1.22.0-LICENSE.txt",
+        "1.23.0",
+        "web/notices/iced-x86-1.23.0-LICENSE.txt",
     ),
     ("wasmi", "2.0.6", "data/notices/wasmi-2.0.6/LICENSE-MIT"),
     ("wasmi", "2.0.6", "data/notices/wasmi-2.0.6/LICENSE-APACHE"),

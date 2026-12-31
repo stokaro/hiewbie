@@ -21,7 +21,7 @@ inspected license files, and the native/core boundary are recorded in the
 | winconsole, Windows only | `0.11.1` | MIT OR Apache-2.0 |
 | rgb, through winconsole | `0.8.53` | MIT |
 | bytemuck, through rgb | `1.25.2` | Zlib OR Apache-2.0 OR MIT |
-| iced-x86, portable core | `1.22.0` | MIT |
+| iced-x86, portable core | `1.23.0` | MIT |
 | yaxpeax-arm, portable core | `0.5.0` | 0BSD |
 | yaxpeax-arch, portable core | `0.3.4` | 0BSD |
 | flate2, portable ELF zlib decoder | `1.1.11` | MIT OR Apache-2.0 |
@@ -55,8 +55,8 @@ encoder code. The AArch64 production encoder is part of hiewbie. The standalone
 assembler evaluation has its own dependency manifest.
 
 The web archive includes the resolved WebAssembly dependency inventory and its
-redistributed notices. The pinned upstream [iced-x86 notice](web/notices/iced-x86-1.22.0-LICENSE.txt)
-matches [the license in the reported source revision](https://github.com/icedland/iced/blob/cae65b1e90451f22c65f580d4acc752c8a486754/LICENSE.txt).
+redistributed notices. The pinned upstream [iced-x86 notice](web/notices/iced-x86-1.23.0-LICENSE.txt)
+matches [the license in the reported source revision](https://github.com/icedland/iced/blob/78ec34b1cc57494c68291e357982378bf62e0e37/LICENSE.txt).
 The Wasmi and wasmparser crate archives used by the native plugin runtime
 also omit their license files. Copies from their reported source revisions
 are in [data/notices](data/notices/README.md), and the notice collector adds
