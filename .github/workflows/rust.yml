@@ -118,6 +118,8 @@ jobs:
     timeout-minutes: 35
     env:
       RUSTUP_TOOLCHAIN: ${{ needs.matrix.outputs.toolchain }}-${{ matrix.target }}
+      # False in a pull request from a fork: it gets no secrets and uses only the public sources.
+      HEM_MIRROR_AVAILABLE: ${{ secrets.CAPABILITY_MATRIX_APP_KEY != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -133,21 +135,26 @@ jobs:
         with:
           path: ${{ runner.temp }}/arcforge/bin/arcforge-cli
           key: arcforge-cli-4e613aa0-${{ runner.os }}-${{ runner.arch }}-${{ needs.matrix.outputs.toolchain }}
-      - name: Look for the token of the HEM archive mirror
-        id: mirror
-        env:
-          HEM_MIRROR_TOKEN: ${{ secrets.HEM_MIRROR_TOKEN }}
-        run: |
-          # A pull request from a fork gets no secrets and uses only the public sources.
-          if [ -n "$HEM_MIRROR_TOKEN" ]; then echo "available=true" >> "$GITHUB_OUTPUT"; fi
+      # The App can write to every repository of the organization, so limit the token
+      # to reading the mirror. It expires after an hour and is revoked when the job ends.
+      - name: Get a read-only token for the HEM archive mirror
+        id: mirror-token
+        if: env.HEM_MIRROR_AVAILABLE == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.CAPABILITY_MATRIX_APP_ID }}
+          private-key: ${{ secrets.CAPABILITY_MATRIX_APP_KEY }}
+          owner: stokaro
+          repositories: hiewbie-hem-mirror
+          permission-contents: read
       # The archives are third-party files without a license to redistribute.
       # Never add this folder to an artifact or a cache.
       - name: Check out the private HEM archive mirror
-        if: steps.mirror.outputs.available == 'true'
+        if: env.HEM_MIRROR_AVAILABLE == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: stokaro/hiewbie-hem-mirror
-          token: ${{ secrets.HEM_MIRROR_TOKEN }}
+          token: ${{ steps.mirror-token.outputs.token }}
           path: target/hem-mirror
           sparse-checkout: archives
           persist-credentials: false
