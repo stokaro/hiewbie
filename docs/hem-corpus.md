@@ -74,6 +74,14 @@ extra is an error, and the command fails. `--variant ID` limits either command
 to one variant; repeat it for more. `--arcforge PATH` or `HIEWBIE_ARCFORGE`
 names `arcforge-cli` when it is not on `PATH`.
 
+The portable HEM qualification runner uses `fetch --fail-fast`. Every selected
+archive is required. If a connection or read times out, the runner waits two
+seconds and retries that download once. After a second timeout it takes this
+archive and the remaining ones of that host from the [mirror](#mirror). Without
+a mirror copy it stops on the first unresolved error and reports the variant and
+source host. Changed bytes still fail the pin check. A regular `fetch` continues
+through the whole selection and reports all errors.
+
 ## Mirror
 
 The project keeps the pinned archives in a private repository,
@@ -92,6 +100,13 @@ uses no network. The pins decide in both cases, so the mirror cannot change a
 byte. After a pin changes, `python3 scripts/hem_corpus.py mirror --output DIR`
 writes the pinned archives from the cache into a mirror folder, with
 `sources.json` listing the source and license of each, for a commit there.
+
+The macOS qualification jobs in `rust.yml` check the mirror out as a fallback,
+because old-dos.ru at times does not answer GitHub's macOS runners for hours.
+The fallback needs the `HEM_MIRROR_TOKEN` repository secret, a fine-grained
+token that can only read the contents of the mirror. Without the secret, and in
+pull requests from forks, the jobs depend on the public sources. The jobs must
+not put the archives into an artifact or a cache.
 
 ## Update a pin
 

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import replay_hem_qualification as replay  # noqa: E402
@@ -61,6 +62,19 @@ class ReplayContractTests(unittest.TestCase):
                 "PE_ASLR.HEM",
             },
         )
+
+    def test_preparation_gives_the_mirror_only_to_the_download_step(self):
+        for mirror, expected in ((None, []), (Path("mirror"), ["--mirror", "mirror"])):
+            with self.subTest(mirror=mirror), tempfile.TemporaryDirectory() as temporary, \
+                    mock.patch.object(replay.reference, "fetch_module", return_value=b"module"), \
+                    mock.patch.object(replay.subprocess, "run") as run:
+                replay.prepare(Path(temporary), None, mirror)
+                fetch, prepare = (call.args[0] for call in run.call_args_list)
+                self.assertEqual(fetch[2:4], ["fetch", "--fail-fast"])
+                at = fetch.index("--mirror") if "--mirror" in fetch else len(fetch)
+                self.assertEqual(fetch[at:at + 2], expected)
+                self.assertEqual(prepare[2], "prepare")
+                self.assertNotIn("--mirror", prepare)
 
     def test_record_has_one_sorted_trace_for_every_profile(self):
         record = json.loads(replay.RECORD.read_text(encoding="utf-8"))
