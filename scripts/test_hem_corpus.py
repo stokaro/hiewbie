@@ -12,6 +12,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest import mock
+from urllib.error import URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hem_corpus as corpus  # noqa: E402
@@ -191,6 +192,47 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(corpus.pin(self.arguments(), self.manifest), [])
         self.assertEqual(self.variant["archive"]["sha256"], corpus.sha256(changed))
         self.assertEqual(sorted(path.name for path in pinned.parent.iterdir()), ["plugin.zip"])
+
+    def test_qualification_retries_a_timeout_once_and_checks_the_result(self):
+        self.variant["archive"] = {"name": "plugin.zip", "sha256": corpus.sha256(self.archive)}
+        timeout = URLError(TimeoutError("connection timed out"))
+        with mock.patch.object(corpus, "download", side_effect=[timeout, (self.archive, "plugin.zip")]) as get, \
+                mock.patch("time.sleep"):
+            self.assertEqual(corpus.fetch(self.arguments(fail_fast=True), self.manifest), [])
+        self.assertEqual(get.call_args_list, [mock.call(self.variant["url"])] * 2)
+        cached = corpus.archive_path(self.cache, self.variant)
+        self.assertEqual(cached.read_bytes(), self.archive)
+
+        changed = zip_of({"plugin/TEST.HEM": tiny_dll()})
+        read_timeout = TimeoutError("read timed out")
+        with mock.patch.object(corpus, "download", side_effect=[read_timeout, (changed, "plugin.zip")]), \
+                mock.patch("time.sleep"):
+            errors = corpus.fetch(self.arguments(fail_fast=True, refresh=True), self.manifest)
+        self.assertIn("not the pinned", errors[0])
+        self.assertEqual(cached.read_bytes(), self.archive)
+
+    def test_qualification_stops_on_a_repeated_timeout_instead_of_waiting_for_every_archive(self):
+        manifest = {"variants": [dict(self.variant, id=f"sample-{n}") for n in range(22)]}
+        timeout = URLError(TimeoutError("connection timed out"))
+        with mock.patch.object(corpus, "download", side_effect=timeout) as get, mock.patch("time.sleep") as delay:
+            errors = corpus.fetch(self.arguments(fail_fast=True), manifest)
+        delay.assert_called_once_with(2)
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("sample-0", errors[0])
+        self.assertIn("example.invalid", errors[0])
+        self.assertFalse(self.cache.exists())
+
+        with mock.patch.object(corpus, "download", side_effect=timeout) as get:
+            self.assertEqual(len(corpus.fetch(self.arguments(), manifest)), 22)
+        self.assertEqual(get.call_count, 22)
+
+    def test_qualification_does_not_retry_other_errors(self):
+        for failure in (URLError("unavailable"), corpus.CorpusError("invalid archive")):
+            with self.subTest(failure=failure), mock.patch.object(corpus, "download", side_effect=failure) as get:
+                errors = corpus.fetch(self.arguments(fail_fast=True), self.manifest)
+                self.assertEqual(len(errors), 1)
+                get.assert_called_once_with(self.variant["url"])
 
     def test_a_failed_source_falls_back_to_a_mirror_that_matches_the_pin(self):
         self.fetch_serving(self.archive)

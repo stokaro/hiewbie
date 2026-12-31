@@ -121,7 +121,7 @@ def prepare(cache: Path, arcforge: Path | None) -> None:
         (modules / f"{name}.hem").write_bytes(data)
     base = ["python3", str(ROOT / "scripts/hem_corpus.py")]
     selected = [item for variant in VARIANTS for item in ("--variant", variant)]
-    subprocess.run([*base, "fetch", "--cache", str(cache), *selected], check=True)
+    subprocess.run([*base, "fetch", "--fail-fast", "--cache", str(cache), *selected], check=True)
     command = [*base, "prepare", "--cache", str(cache), *selected]
     if arcforge is not None:
         command += ["--arcforge", str(arcforge)]

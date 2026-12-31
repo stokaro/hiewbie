@@ -6,7 +6,7 @@ archive comes from, who made it, and the version its source declares. `pin`
 adds what was measured: the archive and file hashes and what the modules'
 PE headers say. The archives and the files in them stay in an ignored cache.
 
-    hem_corpus.py fetch   [--cache DIR] [--refresh] [--mirror DIR [--offline]] [--variant ID ...]
+    hem_corpus.py fetch   [--cache DIR] [--refresh] [--fail-fast] [--mirror DIR [--offline]] [--variant ID ...]
     hem_corpus.py prepare [--cache DIR] [--arcforge PATH] [--variant ID ...]
     hem_corpus.py pin     [--cache DIR] [--arcforge PATH] [--variant ID ...]
     hem_corpus.py mirror  [--cache DIR] --output DIR [--variant ID ...]
@@ -43,6 +43,8 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -413,9 +415,28 @@ def from_mirror(arguments: argparse.Namespace, variant: dict) -> bytes | None:
     return data
 
 
+def download_for_replay(variant: dict) -> tuple[bytes, str]:
+    """Retry one socket timeout before abandoning a required replay."""
+    url = variant["url"]
+    try:
+        return download(url)
+    except OSError as error:
+        # urlopen wraps connection errors in URLError. A read can time out directly.
+        if not isinstance(getattr(error, "reason", error), TimeoutError):
+            raise
+        host = urllib.parse.urlsplit(url).hostname
+        print(f"{variant['id']}: download from {host} timed out. Retrying once.", file=sys.stderr)
+    time.sleep(2)
+    return download(url)
+
+
 def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
     errors = []
+    fail_fast = getattr(arguments, "fail_fast", False)
     for variant in selected(manifest, arguments):
+        # A replay needs every archive. Avoid another timeout for each URL on a failed host.
+        if fail_fast and errors:
+            break
         pinned = variant.get("archive")
         cached = archive_path(arguments.cache, variant) if pinned else None
         if cached and cached.is_file() and not arguments.refresh:
@@ -435,7 +456,7 @@ def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
             print(f"{variant['id']}: taken from the mirror")
             continue
         try:
-            data, name = download(variant["url"])
+            data, name = download_for_replay(variant) if fail_fast else download(variant["url"])
         except (CorpusError, OSError) as error:
             try:
                 kept = from_mirror(arguments, variant)
@@ -443,7 +464,8 @@ def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
                 errors.append(f"{variant['id']}: {error}; {mirror_error}")
                 continue
             if kept is None:
-                errors.append(f"{variant['id']}: {error}")
+                source = f"{urllib.parse.urlsplit(variant['url']).hostname}: " if fail_fast else ""
+                errors.append(f"{variant['id']}: {source}{error}")
                 continue
             cached.parent.mkdir(parents=True, exist_ok=True)
             cached.write_bytes(kept)
@@ -607,6 +629,8 @@ def main() -> int:
         if name == "fetch":
             command.add_argument("--refresh", action="store_true",
                                  help="download every archive again and compare it with its pin")
+            command.add_argument("--fail-fast", action="store_true",
+                                 help="retry one timeout per download and stop at the first unresolved error")
             command.add_argument("--mirror", type=Path, help="a mirror folder to fall back to")
             command.add_argument("--offline", action="store_true", help="take the archives only from the mirror")
         elif name == "mirror":

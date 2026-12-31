@@ -74,6 +74,12 @@ extra is an error, and the command fails. `--variant ID` limits either command
 to one variant; repeat it for more. `--arcforge PATH` or `HIEWBIE_ARCFORGE`
 names `arcforge-cli` when it is not on `PATH`.
 
+The portable HEM qualification runner uses `fetch --fail-fast`. Every selected
+archive is required. If a connection or read times out, the runner waits two
+seconds and retries that download once. It stops on the first unresolved error
+and reports the variant and source host. Changed bytes still fail the pin check.
+A regular `fetch` continues through the whole selection and reports all errors.
+
 ## Mirror
 
 The project keeps the pinned archives in a private repository,
