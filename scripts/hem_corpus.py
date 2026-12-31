@@ -415,17 +415,24 @@ def from_mirror(arguments: argparse.Namespace, variant: dict) -> bytes | None:
     return data
 
 
+def source_host(variant: dict) -> str | None:
+    return urllib.parse.urlsplit(variant["url"]).hostname
+
+
+def timed_out(error: Exception) -> bool:
+    # urlopen wraps connection errors in URLError. A read can time out directly.
+    return isinstance(getattr(error, "reason", error), TimeoutError)
+
+
 def download_for_replay(variant: dict) -> tuple[bytes, str]:
     """Retry one socket timeout before abandoning a required replay."""
     url = variant["url"]
     try:
         return download(url)
     except OSError as error:
-        # urlopen wraps connection errors in URLError. A read can time out directly.
-        if not isinstance(getattr(error, "reason", error), TimeoutError):
+        if not timed_out(error):
             raise
-        host = urllib.parse.urlsplit(url).hostname
-        print(f"{variant['id']}: download from {host} timed out. Retrying once.", file=sys.stderr)
+        print(f"{variant['id']}: download from {source_host(variant)} timed out. Retrying once.", file=sys.stderr)
     time.sleep(2)
     return download(url)
 
@@ -433,6 +440,7 @@ def download_for_replay(variant: dict) -> tuple[bytes, str]:
 def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
     errors = []
     fail_fast = getattr(arguments, "fail_fast", False)
+    unreachable = set()
     for variant in selected(manifest, arguments):
         # A replay needs every archive. Avoid another timeout for each URL on a failed host.
         if fail_fast and errors:
@@ -456,15 +464,20 @@ def fetch(arguments: argparse.Namespace, manifest: dict) -> list[str]:
             print(f"{variant['id']}: taken from the mirror")
             continue
         try:
+            # The mirror can replace every archive of a dead host, but only without a timeout for each.
+            if source_host(variant) in unreachable:
+                raise CorpusError("timed out earlier in this run")
             data, name = download_for_replay(variant) if fail_fast else download(variant["url"])
         except (CorpusError, OSError) as error:
+            if fail_fast and timed_out(error):
+                unreachable.add(source_host(variant))
             try:
                 kept = from_mirror(arguments, variant)
             except CorpusError as mirror_error:
                 errors.append(f"{variant['id']}: {error}; {mirror_error}")
                 continue
             if kept is None:
-                source = f"{urllib.parse.urlsplit(variant['url']).hostname}: " if fail_fast else ""
+                source = f"{source_host(variant)}: " if fail_fast else ""
                 errors.append(f"{variant['id']}: {source}{error}")
                 continue
             cached.parent.mkdir(parents=True, exist_ok=True)

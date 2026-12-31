@@ -133,6 +133,24 @@ jobs:
         with:
           path: ${{ runner.temp }}/arcforge/bin/arcforge-cli
           key: arcforge-cli-4e613aa0-${{ runner.os }}-${{ runner.arch }}-${{ needs.matrix.outputs.toolchain }}
+      - name: Look for the token of the HEM archive mirror
+        id: mirror
+        env:
+          HEM_MIRROR_TOKEN: ${{ secrets.HEM_MIRROR_TOKEN }}
+        run: |
+          # A pull request from a fork gets no secrets and uses only the public sources.
+          if [ -n "$HEM_MIRROR_TOKEN" ]; then echo "available=true" >> "$GITHUB_OUTPUT"; fi
+      # The archives are third-party files without a license to redistribute.
+      # Never add this folder to an artifact or a cache.
+      - name: Check out the private HEM archive mirror
+        if: steps.mirror.outputs.available == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: stokaro/hiewbie-hem-mirror
+          token: ${{ secrets.HEM_MIRROR_TOKEN }}
+          path: target/hem-mirror
+          sparse-checkout: archives
+          persist-credentials: false
       - name: Replay every exact portable HEM qualification profile
         run: |
           python3 -m unittest discover -s scripts -p 'test_check_hem_qualification_trace.py' -v
@@ -144,7 +162,8 @@ jobs:
           fi
           python3 scripts/replay_hem_qualification.py prepare \
             --cache "$cache" \
-            --arcforge "$RUNNER_TEMP/arcforge/bin/arcforge-cli"
+            --arcforge "$RUNNER_TEMP/arcforge/bin/arcforge-cli" \
+            --mirror target/hem-mirror
           cargo build --locked \
             -p hiewbie --bin hiewbie \
             -p hiewbie-hem-portable --bin hiewbie-hem-portable-host

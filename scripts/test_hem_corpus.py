@@ -251,6 +251,40 @@ class CacheTests(unittest.TestCase):
             self.assertEqual(corpus.fetch(self.arguments(mirror=mirror, offline=True), self.manifest), [])
         self.assertEqual(cached.read_bytes(), self.archive)
 
+    def test_qualification_takes_the_rest_of_an_unreachable_host_from_the_mirror(self):
+        pinned = {"name": "plugin.zip", "sha256": corpus.sha256(self.archive)}
+        down = [dict(self.variant, id=f"down-{n}", archive=pinned) for n in range(3)]
+        up = dict(self.variant, id="up", url="https://reachable.invalid/plugin.zip", archive=pinned)
+        manifest = {"variants": [down[0], up, down[1], down[2]]}
+        mirror = Path(self.folder.name) / "mirror"
+        for variant in down:
+            copy = mirror / "archives" / variant["id"] / "plugin.zip"
+            copy.parent.mkdir(parents=True)
+            copy.write_bytes(self.archive)
+
+        def serve(url):
+            if url == up["url"]:
+                return self.archive, "plugin.zip"
+            raise URLError(TimeoutError("connection timed out"))
+
+        arguments = self.arguments(fail_fast=True, mirror=mirror)
+        with mock.patch.object(corpus, "download", side_effect=serve) as get, mock.patch("time.sleep"):
+            self.assertEqual(corpus.fetch(arguments, manifest), [])
+        self.assertEqual([call.args[0] for call in get.call_args_list],
+                         [self.variant["url"], self.variant["url"], up["url"]])
+        for variant in manifest["variants"]:
+            self.assertEqual(corpus.archive_path(self.cache, variant).read_bytes(), self.archive)
+
+        for variant in down:
+            corpus.archive_path(self.cache, variant).unlink()
+        (mirror / "archives/down-1/plugin.zip").unlink()
+        with mock.patch.object(corpus, "download", side_effect=serve) as get, mock.patch("time.sleep"):
+            errors = corpus.fetch(arguments, manifest)
+        self.assertEqual(get.call_count, 2)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("down-1: example.invalid", errors[0])
+        self.assertFalse(corpus.archive_path(self.cache, down[2]).exists())
+
     def test_a_mirror_cannot_change_a_byte_or_hide_a_changed_source(self):
         self.fetch_serving(self.archive)
         corpus.pin(self.arguments(), self.manifest)
