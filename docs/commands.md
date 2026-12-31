@@ -4617,7 +4617,7 @@ Raw code: AArch64, confidence 95%
 ```
 
 ```text
-Profile: x86-32; little-endian; backend iced-x86 1.22.0; raw
+Profile: x86-32; little-endian; backend iced-x86 1.23.0; raw
 Raw code: RISC-V RV32, confidence 100%; no decoder
 ```
 

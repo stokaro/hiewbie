@@ -402,7 +402,7 @@ fn decoder_help_lists_the_engines_and_the_letter_keys() {
     let output = screen(&mut app, 80, 35);
     for line in [
         "Decoder engines",
-        "x86-16, x86-32, x86-64: iced-x86 1.22.0",
+        "x86-16, x86-32, x86-64: iced-x86 1.23.0",
         "ARM, Thumb, AArch64: yaxpeax-arm 0.5.0",
         "F2       - Endian - Cycle little, big and inferred byte order",
         "L / B / E         - Little, big or inferred byte order",

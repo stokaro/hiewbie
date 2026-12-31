@@ -26,7 +26,7 @@ Instruction decoding uses three exact-pinned Rust packages:
 
 | Package | Version | Selected role | License |
 | --- | --- | --- | --- |
-| `iced-x86` | `=1.22.0` | x86 16/32/64-bit decode, Intel formatting, and direct near-branch metadata | MIT |
+| `iced-x86` | `=1.23.0` | x86 16/32/64-bit decode, Intel formatting, and direct near-branch metadata | MIT |
 | `yaxpeax-arm` | `=0.5.0` | ARM, Thumb, and AArch64 decode and formatting | 0BSD |
 | `yaxpeax-arch` | `=0.3.4` | Decoder traits, byte reader, and instruction lengths | 0BSD |
 
@@ -279,8 +279,8 @@ Format layouts and address rules were checked against:
 
 Decoder selection and limits were checked against:
 
-- iced-x86's [1.22.0 release](https://github.com/icedland/iced/releases/tag/v1.22.0)
-  and [pinned manifest](https://github.com/icedland/iced/blob/cae65b1e90451f22c65f580d4acc752c8a486754/src/rust/iced-x86/Cargo.toml).
+- iced-x86's [1.23.0 release](https://github.com/icedland/iced/releases/tag/v1.23.0)
+  and [pinned manifest](https://github.com/icedland/iced/blob/78ec34b1cc57494c68291e357982378bf62e0e37/src/rust/iced-x86/Cargo.toml).
 - yaxpeax-arm's pinned [README](https://github.com/iximeow/yaxpeax-arm/blob/a2723ae2043777472dd373feef4b9c40d52569bb/README.md)
   and [ARM implementation](https://github.com/iximeow/yaxpeax-arm/blob/a2723ae2043777472dd373feef4b9c40d52569bb/src/armv7.rs).
 - LLVM 21.1.0's [ARM disassembler](https://github.com/llvm/llvm-project/blob/llvmorg-21.1.0/llvm/lib/Target/ARM/Disassembler/ARMDisassembler.cpp)

@@ -5,7 +5,7 @@ compares the listing with interactive assembly. In 16-bit mode F2 accepts
 VEX input even though the listing splits the emitted stream at legacy
 boundaries. Instruction stepping continues to follow the listing.
 
-The portable adapter uses iced-x86 1.22.0. The
+The portable adapter uses iced-x86 1.23.0. The
 [fixture corpus](../tests/fixtures/x86-decode-8.63.tsv) contains 58 rows in
 16-, 32-, and 64-bit modes. The
 [31-row 16-bit corpus](../tests/fixtures/x86-16-hiew-8.63.tsv) and the
@@ -47,7 +47,7 @@ file at the offsets in its rows.
 The [HIEW author's release VIII overview](https://www.hiew.ru/) advertises
 x86-64 disassembly and AVX. The [8.63 release announcement](https://eugenys.blogspot.com/2018/01/863.html)
 lists release changes without enumerating the x86 families. The table records
-the observed 8.63 profile and the portable iced-x86 1.22.0 behavior supported
+the observed 8.63 profile and the portable iced-x86 1.23.0 behavior supported
 by the fixtures. Code and data references and textual assembly have their own
 capability entries in the [compatibility ledger](compatibility-status.md).
 
@@ -90,7 +90,7 @@ observations are recorded in the
 [16-bit Windows evidence](evidence/hiew-8.63-windows-x86-16.json), and
 [32/64-bit Windows evidence](evidence/hiew-8.63-windows-x86-32-64.json).
 
-Any instruction exposed by pinned iced-x86 1.22.0 but absent from the table
+Any instruction exposed by pinned iced-x86 1.23.0 but absent from the table
 has one explicit disposition: it is an additive portable Decode form, not a
 HIEW 8.63 compatibility claim. This includes MPX, SGX, CET, GFNI, VAES,
 VPCLMULQDQ, AVX-512 subsets beyond the recorded lead-byte boundary, WAITPKG,
@@ -610,7 +610,7 @@ displacement controls. HIEW prints the full memory-source instructions with
 LOCK. Hiewbie preserves that spelling in Decode, retains the
 `InvalidEncoding` status, and omits reference metadata for those rows.
 The adapter enables relaxed encoding checks for these memory-source forms
-to obtain the display text. [iced-x86 decoder options](https://docs.rs/iced-x86/1.22.0/iced_x86/struct.DecoderOptions.html#associatedconstant.NO_INVALID_CHECK)
+to obtain the display text. [iced-x86 decoder options](https://docs.rs/iced-x86/1.23.0/iced_x86/struct.DecoderOptions.html#associatedconstant.NO_INVALID_CHECK)
 
 The two corpora matched the raw opcode span and whitespace-normalized
 instruction text in all 207 paired rows. In a separate edit replay, both

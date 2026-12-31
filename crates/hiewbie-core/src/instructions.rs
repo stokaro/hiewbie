@@ -107,7 +107,7 @@ impl DecodeMode {
 
     pub const fn backend(self) -> &'static str {
         match self {
-            Self::X86_16 | Self::X86_32 | Self::X86_64 => "iced-x86 1.22.0",
+            Self::X86_16 | Self::X86_32 | Self::X86_64 => "iced-x86 1.23.0",
             Self::Arm | Self::Thumb | Self::Aarch64 => "yaxpeax-arm 0.5.0",
             Self::Contributed(_) => "extension",
         }
