@@ -113,7 +113,7 @@ def kiewtai_pe() -> bytes:
     return bytes(image)
 
 
-def prepare(cache: Path, arcforge: Path | None) -> None:
+def prepare(cache: Path, arcforge: Path | None, mirror: Path | None = None) -> None:
     modules = cache / "qualification-modules"
     modules.mkdir(parents=True, exist_ok=True)
     for name in ("PeEntryPointHere", "XorBlock"):
@@ -121,7 +121,8 @@ def prepare(cache: Path, arcforge: Path | None) -> None:
         (modules / f"{name}.hem").write_bytes(data)
     base = ["python3", str(ROOT / "scripts/hem_corpus.py")]
     selected = [item for variant in VARIANTS for item in ("--variant", variant)]
-    subprocess.run([*base, "fetch", "--cache", str(cache), *selected], check=True)
+    fallback = ["--mirror", str(mirror)] if mirror is not None else []
+    subprocess.run([*base, "fetch", "--fail-fast", "--cache", str(cache), *fallback, *selected], check=True)
     command = [*base, "prepare", "--cache", str(cache), *selected]
     if arcforge is not None:
         command += ["--arcforge", str(arcforge)]
@@ -1060,6 +1061,7 @@ def main() -> None:
     preparing = commands.add_parser("prepare")
     preparing.add_argument("--cache", type=Path, required=True)
     preparing.add_argument("--arcforge", type=Path)
+    preparing.add_argument("--mirror", type=Path, help="a mirror folder for the archives of an unreachable source")
     running = commands.add_parser("replay")
     running.add_argument("--cache", type=Path, required=True)
     running.add_argument("--hiewbie", type=Path, required=True)
@@ -1067,7 +1069,7 @@ def main() -> None:
     running.add_argument("--write-record", action="store_true")
     arguments = parser.parse_args()
     if arguments.command == "prepare":
-        prepare(arguments.cache, arguments.arcforge)
+        prepare(arguments.cache, arguments.arcforge, arguments.mirror)
     else:
         replay(arguments)
 
