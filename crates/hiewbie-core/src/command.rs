@@ -1631,6 +1631,39 @@ impl<S: ByteSource> Editor<S> {
         Ok(())
     }
 
+    /// Switch a group of changes on or off, as one step of Undo. Returns false when
+    /// the document has that state already.
+    pub fn switch_patch_group(
+        &mut self,
+        group: &crate::patch::PatchGroup,
+        on: bool,
+    ) -> Result<bool, Error> {
+        if !self.is_editing() {
+            self.dispatch(Command::BeginEdit)?;
+        }
+        let changed = self.document.switch_group(group, on)?;
+        if changed {
+            self.interrupt_recording("A patch group has no portable command");
+        }
+        Ok(changed)
+    }
+
+    /// Switch all groups as their `enabled` says, as one step of Undo. One group that
+    /// cannot be switched stops all.
+    pub fn choose_patch_groups(
+        &mut self,
+        groups: &[crate::patch::PatchGroup],
+    ) -> Result<bool, Error> {
+        if !self.is_editing() {
+            self.dispatch(Command::BeginEdit)?;
+        }
+        let changed = self.document.choose_groups(groups)?;
+        if changed {
+            self.interrupt_recording("A patch group has no portable command");
+        }
+        Ok(changed)
+    }
+
     /// Take back the changes of `plan` with these indexes. One Undo brings them
     /// again.
     pub fn take_back_changes(

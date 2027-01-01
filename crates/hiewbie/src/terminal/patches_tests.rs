@@ -630,3 +630,189 @@ fn f4_puts_the_changes_of_a_patch_file_into_the_edit() {
     assert!(list.contains("Import patch"), "{list}");
     assert!(!app.editor.is_editing());
 }
+
+/// The window without the groups file, as the main loop opens it.
+fn open_groups(app: &mut Ui<MemorySource>) -> String {
+    app.open_patches();
+    assert!(matches!(key(app, KeyCode::F(5)), UiAction::OpenPatchGroups));
+    app.patch_groups.loaded = true;
+    app.show_patch_groups(None);
+    screen(app, 80, 25)
+}
+
+fn add_group(app: &mut Ui<MemorySource>, name: &str) {
+    key(app, KeyCode::F(2));
+    type_text(app, name);
+    assert!(matches!(
+        key(app, KeyCode::Enter),
+        UiAction::StorePatchGroups
+    ));
+}
+
+#[test]
+fn groups_take_a_name_switch_their_bytes_and_leave_other_edits() {
+    let source: Vec<u8> = (0..64).collect();
+    let mut app = ui(&source);
+    key(&mut app, KeyCode::F(3));
+    type_text(&mut app, "A1A2");
+    let window = open_groups(&mut app);
+    assert!(window.contains("Patch groups"), "{window}");
+    assert!(window.contains("No groups."), "{window}");
+    // The keys that need a group say so.
+    key(&mut app, KeyCode::F(8));
+    assert!(screen(&mut app, 80, 25).contains("There are no groups yet"));
+    add_group(&mut app, "First check");
+    let window = screen(&mut app, 80, 25);
+    assert!(window.contains("[x] First check"), "{window}");
+    assert!(window.contains("2 B at 00000000"), "{window}");
+    // Nothing is left for a second group.
+    key(&mut app, KeyCode::F(2));
+    assert!(screen(&mut app, 80, 25).contains("Every pending change is in a group"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none());
+
+    // Another edit, which becomes the second group, and one that stays free.
+    app.dispatch(Command::Goto(FileOffset::new(0x10)));
+    type_text(&mut app, "B1");
+    open_groups(&mut app);
+    add_group(&mut app, "Second");
+    key(&mut app, KeyCode::F(4));
+    type_text(&mut app, "Why it is there");
+    assert!(matches!(
+        key(&mut app, KeyCode::Enter),
+        UiAction::StorePatchGroups
+    ));
+    assert!(screen(&mut app, 80, 25).contains("Why it is there"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    app.dispatch(Command::Goto(FileOffset::new(0x20)));
+    type_text(&mut app, "C1");
+
+    let expected = |first: bool, second: bool| {
+        let mut bytes = source.clone();
+        bytes[0x20] = 0xC1;
+        if first {
+            bytes[..2].copy_from_slice(&[0xA1, 0xA2]);
+        }
+        if second {
+            bytes[0x10] = 0xB1;
+        }
+        bytes
+    };
+    open_groups(&mut app);
+    assert!(matches!(
+        key(&mut app, KeyCode::Char(' ')),
+        UiAction::StorePatchGroups
+    ));
+    assert!(screen(&mut app, 80, 25).contains("[ ] First check"));
+    assert_eq!(bytes(&mut app), expected(false, true));
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Char(' '));
+    assert_eq!(bytes(&mut app), expected(false, false));
+    key(&mut app, KeyCode::Up);
+    key(&mut app, KeyCode::Char(' '));
+    assert_eq!(bytes(&mut app), expected(true, false));
+
+    // Undo in the edit takes the switch back. F5 brings the choice again.
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Esc);
+    app.dispatch(Command::Undo);
+    assert_eq!(bytes(&mut app), expected(false, false));
+    let window = open_groups(&mut app);
+    assert!(window.contains("chosen on"), "{window}");
+    key(&mut app, KeyCode::F(5));
+    assert_eq!(bytes(&mut app), expected(true, false));
+    assert!(!screen(&mut app, 80, 25).contains("chosen on"));
+
+    // Enter goes to the place, and the group stays.
+    key(&mut app, KeyCode::Down);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(app.editor.cursor().get(), 0x10);
+
+    // To forget a group leaves its bytes, and N keeps the group.
+    open_groups(&mut app);
+    key(&mut app, KeyCode::F(8));
+    assert!(screen(&mut app, 80, 25).contains("Forget the group First check"));
+    key(&mut app, KeyCode::Char('n'));
+    assert_eq!(app.patch_groups.groups.groups().len(), 2);
+    key(&mut app, KeyCode::F(8));
+    assert!(matches!(
+        key(&mut app, KeyCode::Char('y')),
+        UiAction::StorePatchGroups
+    ));
+    assert_eq!(app.patch_groups.groups.groups().len(), 1);
+    assert_eq!(bytes(&mut app), expected(true, false));
+}
+
+#[test]
+fn groups_of_other_contents_are_not_switched_before_they_are_accepted() {
+    let mut app = ui(&[0; 16]);
+    key(&mut app, KeyCode::F(3));
+    type_text(&mut app, "A1");
+    open_groups(&mut app);
+    add_group(&mut app, "One");
+    app.patch_groups.foreign = true;
+    app.show_patch_groups(None);
+    let before = bytes(&mut app);
+    let window = screen(&mut app, 80, 25);
+    assert!(window.contains("other contents of this file"), "{window}");
+    for code in [KeyCode::Char(' '), KeyCode::F(5), KeyCode::F(2)] {
+        assert!(matches!(key(&mut app, code), UiAction::Continue));
+        assert_eq!(bytes(&mut app), before);
+        assert!(screen(&mut app, 80, 25).contains("other contents of this file"));
+    }
+    // A name that is taken or empty keeps the field open.
+    key(&mut app, KeyCode::F(3));
+    for _ in 0..3 {
+        key(&mut app, KeyCode::Backspace);
+    }
+    assert!(matches!(key(&mut app, KeyCode::Enter), UiAction::Continue));
+    assert!(screen(&mut app, 80, 25).contains("a name has 1 to 60 characters"));
+    key(&mut app, KeyCode::Esc);
+
+    // The bytes of the group are neither the old nor the new ones.
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0), &[0x55])
+        .unwrap();
+    assert!(matches!(key(&mut app, KeyCode::F(7)), UiAction::Continue));
+    let window = screen(&mut app, 80, 25);
+    assert!(window.contains("One has other bytes at 0"), "{window}");
+    assert!(window.contains("[?] One"), "{window}");
+    app.editor
+        .document_mut()
+        .overwrite(FileOffset::new(0), &[0xA1])
+        .unwrap();
+    assert!(matches!(
+        key(&mut app, KeyCode::F(7)),
+        UiAction::StorePatchGroups
+    ));
+    assert!(!app.patch_groups.foreign);
+    key(&mut app, KeyCode::Char(' '));
+    assert_eq!(bytes(&mut app), [0; 16]);
+}
+
+#[test]
+fn a_read_only_file_shows_its_groups_and_changes_nothing() {
+    let mut app = ui(&[0; 16]);
+    key(&mut app, KeyCode::F(3));
+    type_text(&mut app, "A1");
+    open_groups(&mut app);
+    add_group(&mut app, "One");
+    let groups = app.patch_groups.groups.clone();
+    let mut reader = Ui::new(
+        Editor::new(Document::new(MemorySource::new(vec![0; 16])), true),
+        "fixture.bin".into(),
+    );
+    reader.patch_groups.groups = groups;
+    let window = open_groups(&mut reader);
+    assert!(window.contains("[ ] One"), "{window}");
+    assert!(window.contains("chosen on"), "{window}");
+    for code in [KeyCode::Char(' '), KeyCode::F(5)] {
+        key(&mut reader, code);
+        assert_eq!(bytes(&mut reader), [0; 16]);
+        assert!(!reader.editor.is_editing());
+    }
+}

@@ -9503,6 +9503,12 @@
       "F4"
      ],
      "label": "Import"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Groups"
     }
    ]
   },
@@ -9534,6 +9540,12 @@
       "F4"
      ],
      "label": "Import"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Groups"
     }
    ]
   },

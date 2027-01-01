@@ -961,6 +961,13 @@ impl<S: ByteSource> Ui<S> {
             browser.render(frame, area, &self.patch_export_history);
             return;
         }
+        if let Some(Dialog::PatchGroups(_)) = &self.dialog
+            && let Some(Dialog::PatchGroups(mut panel)) = self.dialog.take()
+        {
+            self.render_patch_groups(frame, area, &mut panel);
+            self.dialog = Some(Dialog::PatchGroups(panel));
+            return;
+        }
         if let Some(Dialog::CursorOffsets(picker)) = &mut self.dialog {
             picker.render(frame, area, &mut self.editor);
             return;
@@ -1190,6 +1197,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::InstructionRelocations(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
+                | Dialog::PatchGroups(_)
                 | Dialog::PeChecksum(_)
                 | Dialog::Mode(_)
                 | Dialog::AddressMap(_)
@@ -1608,6 +1616,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::LogicalSection(section)) = &self.dialog {
             modal_keys::render(frame, area, section.functions(), Bar::Wide);
+            return;
+        }
+        if let Some(Dialog::PatchGroups(panel)) = self.dialog.as_ref() {
+            self.render_patch_groups_bar(frame, area, panel);
             return;
         }
         if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {
