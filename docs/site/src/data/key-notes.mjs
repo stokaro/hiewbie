@@ -211,6 +211,21 @@ export const notes = {
     words: ['print', 'listing', 'copy disassembly', 'clipboard', 'text dump'],
     see: ['PutBlk'],
   },
+  PstDmp: {
+    effect:
+      'Pastes the bytes of a hex dump from the clipboard and leaves out its addresses and its text column. A window first shows what it found.',
+    example:
+      'Copy "00000010: dead beef  ...." from xxd. Shift+F5 shows the layout and the place, and Enter writes DE AD BE EF.',
+    words: ['paste dump', 'xxd', 'hexdump', 'clipboard'],
+    see: ['PstNum'],
+  },
+  PstNum: {
+    effect:
+      'Pastes numbers from the clipboard, each as 1, 2, 4 or 8 bytes in the byte order that you choose.',
+    example: 'Copy "0xDEAD, 0x1". With 2 bytes and the low byte first, Enter writes AD DE 01 00.',
+    words: ['paste numbers', 'words', 'byte order', 'table of values', 'clipboard'],
+    see: ['PstDmp'],
+  },
   CpyBlk: {
     effect: 'Copies the marked bytes to the cursor. Insert chooses between overwriting and inserting.',
     words: ['copy block', 'duplicate', 'paste'],

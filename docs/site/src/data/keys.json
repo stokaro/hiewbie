@@ -745,6 +745,18 @@
       }
      ],
      "writes": true
+    },
+    {
+     "note": "PstDmp",
+     "label": "PstDmp",
+     "command": "edit.paste-dump",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "shift-f5-hex-edit",
+       "state": "available"
+      }
+     ]
     }
    ]
   },
@@ -773,6 +785,18 @@
       }
      ],
      "writes": true
+    },
+    {
+     "note": "PstNum",
+     "label": "PstNum",
+     "command": "edit.paste-numbers",
+     "places": [
+      {
+       "view": "hex-edit",
+       "anchor": "shift-f6-hex-edit",
+       "state": "available"
+      }
+     ]
     }
    ]
   },
