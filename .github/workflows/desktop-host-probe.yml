@@ -1,0 +1,64 @@
+name: Desktop host probe
+
+# Evidence for the desktop application (#504). It is no release gate.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - experiments/desktop-host/**
+      - .github/workflows/desktop-host-probe.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-host-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: System WebView · ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.101.0 --profile minimal --target wasm32-unknown-unknown --component clippy,rustfmt
+      - name: Package the browser editor
+        run: |
+          python3 scripts/build_web.py --channel release-candidate
+          python3 -m zipfile -e dist/hiewbie-web.zip dist/site
+        shell: bash
+      - name: Build and test the probe
+        working-directory: experiments/desktop-host
+        run: |
+          cargo +1.101.0 fmt --check
+          cargo +1.101.0 clippy --locked --all-targets -- -D warnings
+          cargo +1.101.0 test --locked
+          cargo +1.101.0 build --locked --release
+        shell: bash
+      - name: Open, navigate, edit, save and reopen files
+        run: |
+          python3 experiments/desktop-host/qualify.py \
+            --probe experiments/desktop-host/target/release/hiewbie-desktop-host-probe${{ runner.os == 'Windows' && '.exe' || '' }} \
+            --site dist/site --output dist/desktop-probe.json
+        shell: bash
+      - name: Repeat it in the App Sandbox
+        if: runner.os == 'macOS' && !cancelled()
+        run: |
+          python3 experiments/desktop-host/qualify.py --sandbox --case small \
+            --probe experiments/desktop-host/target/release/hiewbie-desktop-host-probe \
+            --site dist/site --output dist/desktop-probe-sandbox.json
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-host-probe-${{ matrix.runner }}
+          path: dist/desktop-probe*.json
+          if-no-files-found: warn

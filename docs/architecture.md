@@ -1705,5 +1705,6 @@ The [symbol decision](adr/0005-symbol-navigation.md) adds lazy bounded table
 interpretation and target/record navigation without a new dependency.
 The [pending-edit spill decision](adr/0017-pending-edit-spill.md) keeps the
 pending overwrites beyond the memory bound and maps them across structural edits.
+The [desktop application](adr/0020-desktop-application.md) is a proposal with a probe, not a decision.
 M0, M1 and M2 remain partial until their full exit criteria and affected platform
 coverage are satisfied.
