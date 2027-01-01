@@ -92,7 +92,7 @@ The labels remain visible in those measured states.
 | Strings store path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Strings store prefilled path | H10, H22 | `F1` / `Ctrl+G` Help |
 | Strings store history | H10, H22 | Empty binding table |
-| Save screen | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
+| Save screen | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format<br>`F3` Area |
 | Crypt program | H14 | `F1` / `Ctrl+G` Help<br>`F2` Size<br>`F3` Direct<br>`F4` Clear<br>`F5` ClrReg<br>`F6` GoErr **Unavailable** (No instruction error for the current draft)<br>`F7` Exit<br>`F9` Store<br>`F10` Load<br>`F11` Trace |
 | Crypt instruction | H14 | `F1` / `Ctrl+G` Help |
 | Crypt preview | H14 | `F1` / `Ctrl+G` Help<br>`F9` Export |
@@ -310,8 +310,8 @@ The labels remain visible in those measured states.
 | Macro rename | H10, H24 | No shared binding table |
 | Macro store path | H10, H24 | No shared binding table |
 | Macro unload question | H24 | No shared binding table |
-| Screen export in HIEW format | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
-| Screen export in UTF-8 | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format |
+| Screen export in HIEW format | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format<br>`F3` Area |
+| Screen export in UTF-8 | H24 | `F1` / `Ctrl+G` Help<br>`F2` Format<br>`F3` Area |
 | Screen export path history | H10, H24 | Empty binding table |
 | Screen export replace confirmation | H24 | `F1` / `Ctrl+G` Help |
 | Pending patch review | H03, H13 | `F1` / `Ctrl+G` Help<br>`F2` Export<br>`F3` Undo<br>`F4` Import |
