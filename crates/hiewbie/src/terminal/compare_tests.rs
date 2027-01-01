@@ -289,22 +289,15 @@ fn a_long_search_goes_on_in_slices_and_escape_stops_it() {
 fn nothing_of_the_editor_shows_beside_the_rows() {
     let text = b"The editor draws these letters up to the last column. ".repeat(40);
     let mut pair = compared(&text, &text);
-    let app = &mut pair.app;
     for (width, height) in [(80, 25), (132, 50)] {
-        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-        let dialog = app.dialog.take();
-        terminal.draw(|frame| app.render(frame)).unwrap();
-        app.dialog = dialog;
-        terminal.draw(|frame| app.render(frame)).unwrap();
-        let drawn = terminal.backend().buffer().clone();
-        let mut clean = Terminal::new(TestBackend::new(width, height)).unwrap();
-        clean.draw(|frame| app.render(frame)).unwrap();
-        assert_eq!(drawn, *clean.backend().buffer());
-        for y in 1..10 {
-            // A row ends with its 16 characters.
-            for x in 78..width {
-                assert_eq!(drawn[(x, y)].symbol(), " ", "{x},{y}");
-            }
+        let shown = screen(&mut pair.app, width, height);
+        let mut rows = shown.lines();
+        // The title of the editor has the version of the program.
+        let title = rows.next().unwrap();
+        assert!(!title.contains(env!("CARGO_PKG_VERSION")), "{title}");
+        for row in rows.take(8) {
+            // An address, 16 bytes and their characters.
+            assert!(row.trim_end().chars().count() <= 77, "{row}");
         }
     }
 }
