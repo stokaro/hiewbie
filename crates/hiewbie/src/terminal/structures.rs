@@ -55,7 +55,11 @@ impl<S: ByteSource> Ui<S> {
                 ));
             }
             if dialog.page == AnalysisPage::PeResources {
-                lines.push(Line::raw("Type                  Bytes  Language  Resource"));
+                lines.push(Line::raw(if dialog.pe_resource_addresses {
+                    "Type                 RVA       Bytes  Language  Resource"
+                } else {
+                    "Type                  Bytes  Language  Resource"
+                }));
             }
             // Prioritize a selectable row on small terminals; details can also
             // be printed completely through the same paged CLI record model.
@@ -99,7 +103,12 @@ impl<S: ByteSource> Ui<S> {
                         .binary_search_by_key(&index, |resource| resource.record_index)
                         .map_or_else(
                             |_| escaped_text(&record.name),
-                            |position| pe_resources::row(&image.pe_resources()[position]),
+                            |position| {
+                                pe_resources::row(
+                                    &image.pe_resources()[position],
+                                    dialog.pe_resource_addresses,
+                                )
+                            },
                         ),
                     _ => format!(
                         "{index:>4} {} | {} | {}",

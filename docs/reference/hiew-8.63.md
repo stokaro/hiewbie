@@ -4023,6 +4023,15 @@ Help label. Escape restores the original list body. Hiewbie adds contextual
 Help to the list through F1 and Ctrl+G. Space on Filter opens the same draft
 as F9 and retains the selected resource.
 
+On 2027-01-01 the licensed Windows copy replayed three actions from the author's
+tips on generated PE32 and PE32+ files at 80×25:
+
+| List | Key | HIEW 8.63 |
+| --- | --- | --- |
+| Resources | Tab | Adds the column `Offset` between type and size, with the address of the payload relative to the image base, and not its offset in the file. Tab again removes it. |
+| Resources | `*` | Marks exactly the payload as a block. The list stays open and there is no message. |
+| Strings | Ctrl+Enter | Closes the lists and goes in Decode to the first `push` of the string's ID. ID 2 found `push 2`, ID 1001 found `push 3E9`. In the PE32+ file, where the code loads the ID with `mov edx`, it stopped with `Target not found`. |
+
 Empty slots are hidden, and the Western Windows preview substitutes question
 marks for fixture characters outside its repertoire. Hiewbie adds J and R
 for checked value and source navigation.

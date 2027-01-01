@@ -5130,6 +5130,20 @@ section when its cell is cut. This is the same for ELF and Mach-O, where the col
 17 or 16 cells ([#1638](https://github.com/stokaro/hiewbie/issues/1638)):
 [`a_cut_section_name_is_complete_above_the_function_bar`](../crates/hiewbie/src/terminal/file_text_tests.rs).
 
+### HDR-35
+
+**Pending.** In a PE file, press F8, then Alt+F6, select a string and press
+Ctrl+Enter ([#1792](https://github.com/stokaro/hiewbie/issues/1792)). HIEW 8.63 goes to
+the first `push` of the string's ID, in code or in data, and finds nothing in an x86-64
+file, where `LoadString` gets the ID in a register. Hiewbie also finds a `mov` of
+the ID to one of the four registers for arguments in x86-64 code, and it reads
+only executable sections. The status row says that the number may be no ID and names
+the key for the next one. In the resource list (F8, F12) Tab adds the same column as in
+HIEW, with the title `RVA` instead of `Offset`, because it has no file offsets. Tests:
+[`code_that_passes_the_id_of_a_resource_string_is_found`](../crates/hiewbie/src/terminal/structure_tests.rs),
+[`the_search_for_a_string_id_reads_only_executable_sections`](../crates/hiewbie/src/terminal/structure_tests.rs),
+[`tab_shows_and_hides_the_addresses_of_pe_resources`](../crates/hiewbie/src/terminal/structure_tests.rs).
+
 ## x86 Decode against the Intel SDM
 
 The [raw-row comparison](evidence/hiew-8.63-windows-x86-raw-rows.json) of
