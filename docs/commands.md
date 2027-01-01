@@ -587,6 +587,10 @@ as a whole or not at all, but the files are independent of each other: a failure
 middle leaves the ones before it written. The report says which. There is no Undo afterward, so prefer
 `--output-dir` when there is no other copy.
 
+While a file takes time, one line on the terminal names it, `Writing 3 of 12: c.dll 40%`. It goes to the
+error output, and only when that is a terminal. Ctrl+C stops at the next safe place. The report then
+names the files that were written, the one that was canceled and the ones that did not start.
+
 The same file under two names, also through a hard link or a symbolic link, is planned once, and
 the second name fails. Two files with the same name cannot go into one output directory.
 
