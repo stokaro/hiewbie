@@ -7177,7 +7177,7 @@ def patch_round_trip(binary: Path, directory: Path) -> None:
     patch = directory / "changes.hbp"
     with PtySession(binary, edited, "export a patch", editor_options=("--mode=hex",)) as session:
         press(session, F3 + b"AABB", "Change two bytes", "AA BB 02 03")
-        session.send(CTRL_U, "Open the list", expect_output=b"Pending patches")
+        session.send(CTRL_U, "Open the list", expect_output=b"Was at")
         session.send(F2, "Open the export prompt", expect_output=b"Export patch")
         session.send(b"changes.hbp\r", "Export the change", commit_path=patch)
         session.wait_for_screen("Patch exported", "the export did not finish")
@@ -7219,9 +7219,9 @@ def patch_groups(binary: Path, directory: Path) -> None:
 
     def groups(session: PtySession, shown: str) -> None:
         session.send(CTRL_U, "Open the pending changes")
-        session.wait_for_screen("Pending patches", "the changes did not open")
+        session.wait_for_screen("Was at   Now at", "the changes did not open")
         session.send(F5, "Open the groups")
-        session.wait_for_screen("Patch groups", "the groups did not open")
+        session.wait_for_screen("First at", "the groups did not open")
         session.wait_for_screen(shown, "the window does not show the groups")
 
     def export(session: PtySession, name: str, expected: bytes) -> None:
@@ -7237,7 +7237,7 @@ def patch_groups(binary: Path, directory: Path) -> None:
     with PtySession(binary, path, "name two patch groups", editor_options=options) as session:
         press(session, F3 + b"AABB", "Change two bytes", "AA BB 02 03")
         groups(session, "No groups.")
-        session.send(F2, "Ask for a name", expect_output=b"Name:")
+        session.send(F2, "Ask for a name", expect_output=b"Name of the group")
         session.send(b"Skip the check\r", "Name the first group", commit_path=stored)
         session.wait_for_screen("[x] Skip the check", "the first group is missing")
         session.send(ESC, "Return to the pending changes")
@@ -7245,10 +7245,10 @@ def patch_groups(binary: Path, directory: Path) -> None:
         session.send(DOWN * 16, "Go sixteen rows down")
         press(session, b"CCDD", "Change two more bytes", "00 01 CC DD")
         groups(session, "[x] Skip the check")
-        session.send(F2, "Ask for a name", expect_output=b"Name:")
+        session.send(F2, "Ask for a name", expect_output=b"Name of the group")
         session.send(b"Second\r", "Name the second group", commit_path=stored)
         session.wait_for_screen("[x] Second", "the second group is missing")
-        session.send(F4, "Ask for a note", expect_output=b"Note:")
+        session.send(F4, "Ask for a note", expect_output=b" Note ")
         session.send(b"For the old format\r", "Describe the second group", commit_path=stored)
         session.send(ESC, "Return to the pending changes")
         export(session, "both.hbp", bytes(both))
@@ -7297,7 +7297,7 @@ def patch_groups(binary: Path, directory: Path) -> None:
     damaged = kept[: len(kept) // 2]
     stored.write_bytes(damaged)
     with PtySession(binary, path, "a damaged groups file", editor_options=options) as session:
-        session.send(CTRL_U, "Open the pending changes", expect_output=b"Pending patches")
+        session.send(CTRL_U, "Open the pending changes", expect_output=b"Was at")
         session.send(F5, "Open the groups")
         session.wait_for_screen("The groups file cannot be used", "the editor used a damaged file")
         session.send(F10, "Exit", expect_exit=True)
@@ -8845,7 +8845,7 @@ def kitty_modal_modifiers(binary: Path, directory: Path) -> None:
         check("Search Files", KITTY_ESC * 2 + F7 + F10 + b"abc" + LEFT,
               "Query: abc", caret=True)
         check("Names", KITTY_ESC + b"\x1b[24~", "╔═+;═══")
-        check("patch review", KITTY_ESC + F3 + b"44A" + CTRL_U, "Pending patches")
+        check("patch review", KITTY_ESC + F3 + b"44A" + CTRL_U, "Was at   Now at")
         session.send(KITTY_ESC, "Return to the pending high nibble")
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
         session.send(F9, "Save once from the document", commit_path=path)
@@ -10204,7 +10204,7 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
     review = b"\x15"  # Ctrl+U; Ctrl+J aliases Enter in legacy terminals.
     with PtySession(binary, path, "patch review and independent reconstruction", record=record) as session:
         session.send(F4 + F2 + RIGHT * 2 + F3 + b"58A", "Stage X at byte two and leave a pending A nibble")
-        session.send(review, "Ctrl+U reviews pending changes", expect_output=b"Pending patches")
+        session.send(review, "Ctrl+U reviews pending changes", expect_output=b"Was at")
         session.send(b"\x1bOP", "Open patch Help", expect_output=b"[Patches]")
         session.send(b" ", "Open patch export from Help", expect_output=b"precondition;")
         session.send(b"cancel.hbp", "Enter a disposable destination")
@@ -10235,10 +10235,10 @@ def patch_review_export(binary: Path, directory: Path, *, record: bool) -> list[
         session.send(b"5", "Complete the preserved A5 byte")
         session.send(b"\x1a", "Undo the A5 edit, keeping the earlier X edit")
         session.send(LEFT * 2 + b"\x02595A" + RIGHT + b"\x1b[3~", "Insert YZ before D and delete the original E")
-        session.send(review, "Review insertion, deletion and the original overwrite", expect_output=b"Pending patches")
+        session.send(review, "Review insertion, deletion and the original overwrite", expect_output=b"Was at")
         session.send(DOWN, "Inspect the next range")
         session.send(b"\r", "Go to the reviewed range")
-        session.send(review, "Return to the same review and prior viewport", expect_output=b"Pending patches")
+        session.send(review, "Return to the same review and prior viewport", expect_output=b"Was at")
         session.resize(36, 10)
         session.resize(WIDTH, HEIGHT)
         session.send(F2 + b"structural.hbp\r", "Export the structural transaction", commit_path=structural)
