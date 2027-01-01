@@ -34,37 +34,43 @@ Versions, aliases and simple rebuilds are not counted again. Hiewkey/KeyHelp is 
 
 Primary index: [HIEW author's HEM catalog](https://www.hiew.ru/hem.html).
 
+By January 1, 2027, the site had moved the module packages from `files/` to
+`files_hem/`. 24 packages that hiewbie pins are at the new address with the same
+SHA-256. Two differ: the site now serves another Map and Jump archive, with files
+from 2007, and the link to TempLuator returns 404. Their pins stay unchanged.
+Evidence recorded before the move keeps the old addresses.
+
 | # | Module | Function | Implementation source | Binary / package |
 | --- | --- | --- | --- | --- |
-| 1 | VerInfoX | View VERSIONINFO resources | [Public ZIP](https://www.hiew.ru/files/VerInfoX_src.zip) | [Package](https://www.hiew.ru/files/VerInfoX.zip) |
-| 2 | PeVerify | Validate PE structure | Not found | [Package](https://www.hiew.ru/files/PeVerify043.zip) |
-| 3 | PE Sniffer | Identify packers and compilers | Not found | [Package](https://www.hiew.ru/files/PESniffer102.zip) |
-| 4 | MapAndJump | Map file contents and navigate | Not found | [Package](https://www.hiew.ru/files/MapAndJump.zip) |
-| 5 | HiewLua | Provide Lua to other HEMs | Not found | [Package](https://www.hiew.ru/files/HiewLua102.zip) |
-| 6 | SciView | Provide a GUI text viewer/editor | Not found | [Package](https://www.hiew.ru/files/SciView102.zip) |
-| 7 | CalcLuator | Programmable Lua calculator | [Public ZIP](https://www.hiew.ru/files/CalcLuator102.zip) | [Package](https://www.hiew.ru/files/CalcLuator102.zip) |
-| 8 | FileWalker | Walk JPG/ZIP structures | Not found | [Package](https://www.hiew.ru/files/FileWalker112.zip) |
-| 9 | XorBlock | XOR a selected block | [Public ZIP](https://www.hiew.ru/files/XorBlock.zip) | [Package](https://www.hiew.ru/files/XorBlock.zip) |
-| 10 | WhereComesFrom | Find references to PE addresses | Not found | [Package](https://www.hiew.ru/files/WhereComesFrom202.zip) |
-| 11 | NamesPeMap | Import names from MAP files | Not found | [Package](https://www.hiew.ru/files/NamesPeMap130.zip) |
-| 12 | LoadMapEx [PE] | Import MAP files from multiple compilers | Not found | [Package](https://www.hiew.ru/files/LoadMapEx100.zip) |
-| 13 | PE CheckSum Adjuster | Preserve the original PE checksum value | Not found | [Package](https://www.hiew.ru/files/CheckSumAdjust133.zip) |
-| 14 | TempLuator | Interpret binary data with Lua templates | Not found | [Package](https://www.hiew.ru/files/TempLuator103.zip) |
-| 15 | PeEntryPointHere | Set the PE entry point to the cursor | Not found | [Package](https://www.hiew.ru/files/PeEntryPointHere105.zip) |
-| 16 | ElTorito | Inspect bootable CD/DVD catalogs | Not found | [Package](https://www.hiew.ru/files/ElTorito100.zip) |
-| 17 | mbytes2csrc | Export selected bytes as C source / clipboard text | [Public ZIP](https://www.hiew.ru/files/mbytes2csrc.zip) | [Package](https://www.hiew.ru/files/mbytes2csrc.zip) |
-| 18 | PyHiew | Python scripting API and scripts | [Public code](https://github.com/0xeb/pyhiew/blob/afda62408973465c5c0b79b137ae30b92cdd5269/src/pyhiew.cpp) | [v0.5.1](https://github.com/0xeb/pyhiew/releases/download/v0.5.1/pyhiew-v0.5.1.zip) · [legacy v0.3.0](https://www.hiew.ru/files/pyhiew030.zip) |
-| 19 | DSymLoad | Load debug symbols | Not found | [Package](https://www.hiew.ru/files/DSymLoad0105.zip) |
-| 20 | Detect It Easy HEM | Run Detect It Easy and display results | [Public code](https://github.com/yep0/Detect-It-Easy-Hem-for-Hiew/blob/f50c62a337845732fca87855eed91cdd17f64fd8/dllmain.cpp) | [Official ZIP — empty response](https://www.hiew.ru/files/DetectItEasy.zip) · [Archived package provenance](evidence/hem/windows-qualification/detect-it-easy/README.md) |
-| 21 | Entropy Analyzer | Plot entropy | On request (FSC) | [Package](https://www.hiew.ru/files/EntropyAnalyzer102.zip) |
-| 22 | PInvoke Viewer | Inspect managed/unmanaged interop | On request (FSC) | [Package](https://www.hiew.ru/files/PInvoker100.zip) |
-| 23 | LibView | Inspect COFF .lib and other library symbols | On request (FSC) | [Package](https://www.hiew.ru/files/LibView101.zip) |
-| 24 | Elevate | Elevate the Windows process | Not found | [Package](https://www.hiew.ru/files/Elevate103.zip) |
-| 25 | MSVC Demangler/Undecorator | Demangle MSVC names | On request (FSC) | [Package](https://www.hiew.ru/files/MSVCUndec10.zip) |
+| 1 | VerInfoX | View VERSIONINFO resources | [Public ZIP](https://www.hiew.ru/files_hem/VerInfoX_src.zip) | [Package](https://www.hiew.ru/files_hem/VerInfoX.zip) |
+| 2 | PeVerify | Validate PE structure | Not found | [Package](https://www.hiew.ru/files_hem/PeVerify043.zip) |
+| 3 | PE Sniffer | Identify packers and compilers | Not found | [Package](https://www.hiew.ru/files_hem/PESniffer102.zip) |
+| 4 | MapAndJump | Map file contents and navigate | Not found | [Package](https://www.hiew.ru/files_hem/MapAndJump.zip) |
+| 5 | HiewLua | Provide Lua to other HEMs | Not found | [Package](https://www.hiew.ru/files_hem/HiewLua102.zip) |
+| 6 | SciView | Provide a GUI text viewer/editor | Not found | [Package](https://www.hiew.ru/files_hem/SciView102.zip) |
+| 7 | CalcLuator | Programmable Lua calculator | [Public ZIP](https://www.hiew.ru/files_hem/CalcLuator102.zip) | [Package](https://www.hiew.ru/files_hem/CalcLuator102.zip) |
+| 8 | FileWalker | Walk JPG/ZIP structures | Not found | [Package](https://www.hiew.ru/files_hem/FileWalker112.zip) |
+| 9 | XorBlock | XOR a selected block | [Public ZIP](https://www.hiew.ru/files_hem/XorBlock.zip) | [Package](https://www.hiew.ru/files_hem/XorBlock.zip) |
+| 10 | WhereComesFrom | Find references to PE addresses | Not found | [Package](https://www.hiew.ru/files_hem/WhereComesFrom202.zip) |
+| 11 | NamesPeMap | Import names from MAP files | Not found | [Package](https://www.hiew.ru/files_hem/NamesPeMap130.zip) |
+| 12 | LoadMapEx [PE] | Import MAP files from multiple compilers | Not found | [Package](https://www.hiew.ru/files_hem/LoadMapEx100.zip) |
+| 13 | PE CheckSum Adjuster | Preserve the original PE checksum value | Not found | [Package](https://www.hiew.ru/files_hem/CheckSumAdjust133.zip) |
+| 14 | TempLuator | Interpret binary data with Lua templates | Not found | [Catalog entry](https://www.hiew.ru/hem.html); its download link is broken |
+| 15 | PeEntryPointHere | Set the PE entry point to the cursor | Not found | [Package](https://www.hiew.ru/files_hem/PeEntryPointHere105.zip) |
+| 16 | ElTorito | Inspect bootable CD/DVD catalogs | Not found | [Package](https://www.hiew.ru/files_hem/ElTorito100.zip) |
+| 17 | mbytes2csrc | Export selected bytes as C source / clipboard text | [Public ZIP](https://www.hiew.ru/files_hem/mbytes2csrc.zip) | [Package](https://www.hiew.ru/files_hem/mbytes2csrc.zip) |
+| 18 | PyHiew | Python scripting API and scripts | [Public code](https://github.com/0xeb/pyhiew/blob/afda62408973465c5c0b79b137ae30b92cdd5269/src/pyhiew.cpp) | [v0.5.1](https://github.com/0xeb/pyhiew/releases/download/v0.5.1/pyhiew-v0.5.1.zip) · [legacy v0.3.0](https://www.hiew.ru/files_hem/pyhiew030.zip) |
+| 19 | DSymLoad | Load debug symbols | Not found | [Package](https://www.hiew.ru/files_hem/DSymLoad0105.zip) |
+| 20 | Detect It Easy HEM | Run Detect It Easy and display results | [Public code](https://github.com/yep0/Detect-It-Easy-Hem-for-Hiew/blob/f50c62a337845732fca87855eed91cdd17f64fd8/dllmain.cpp) | [Package](https://www.hiew.ru/files_hem/DetectItEasyHem.zip) · [Archived package provenance](evidence/hem/windows-qualification/detect-it-easy/README.md) |
+| 21 | Entropy Analyzer | Plot entropy | On request (FSC) | [Package](https://www.hiew.ru/files_hem/EntropyAnalyzer102.zip) |
+| 22 | PInvoke Viewer | Inspect managed/unmanaged interop | On request (FSC) | [Package](https://www.hiew.ru/files_hem/PInvoker100.zip) |
+| 23 | LibView | Inspect COFF .lib and other library symbols | On request (FSC) | [Package](https://www.hiew.ru/files_hem/LibView101.zip) |
+| 24 | Elevate | Elevate the Windows process | Not found | [Package](https://www.hiew.ru/files_hem/Elevate103.zip) |
+| 25 | MSVC Demangler/Undecorator | Demangle MSVC names | On request (FSC) | [Package](https://www.hiew.ru/files_hem/MSVCUndec10.zip) |
 | 26 | Kiewtai | Apply Kaitai parsers and mark field ranges | [Public code](https://github.com/taviso/kiewtai/blob/a2a450dd9ccbfb7225cf24cb8b0539b1fed612db/kiewtai.c) | [Package](https://github.com/taviso/kiewtai/releases/download/v0.5/kiewtai-0.5.zip) |
 | 27 | Hashes | Calculate CRC32, MD5, SHA-1 and SHA-256 | [Public code](https://github.com/merces/hem-hashes/blob/6fb255efcd79361d5d4bb4b2506eb9fa922631fa/Hashes/HiewModule.c) | [Package](https://github.com/merces/hem-hashes/releases/download/v2.00/hem-hashes_v2.00.zip) |
 | 28 | CopyAs | Export selected bytes in text representations | [Public code](https://github.com/merces/hem-copyas/blob/4a9a9492bf1b020385e0b817bfcd0bc0f9a484f1/CopyAs/HiewModule.c) | [Package](https://github.com/merces/hem-copyas/releases/download/v2.00/hem-copyas-v2.00.zip) |
-| 29 | Hash Calculator | Calculate hashes and configurable CRCs | On request (FSC) | [Package](https://www.hiew.ru/files/HashCalc.zip) |
+| 29 | Hash Calculator | Calculate hashes and configurable CRCs | On request (FSC) | [Package](https://www.hiew.ru/files_hem/HashCalc.zip) |
 
 ### B. Additional official / GitHub modules: 3
 
@@ -72,8 +78,8 @@ AddBlock and SubBlock share one official archive. Hiewkey and its KeyHelp module
 
 | # | Module | Function | Implementation source | Binary / package |
 | --- | --- | --- | --- | --- |
-| 30 | AddBlock | Add a value over a selected block | Not found | [Package](https://www.hiew.ru/files/AddBlock.zip) |
-| 31 | SubBlock | Subtract a value over a selected block | Not found | [Package](https://www.hiew.ru/files/AddBlock.zip) |
+| 30 | AddBlock | Add a value over a selected block | Not found | [Package](https://www.hiew.ru/files_hem/AddBlock.zip) |
+| 31 | SubBlock | Subtract a value over a selected block | Not found | [Package](https://www.hiew.ru/files_hem/AddBlock.zip) |
 | 32 | Hiewkey / KeyHelp | Invoke hard-to-send keys through a menu | [Public code](https://github.com/taviso/hiewkey/blob/3a8698baf90cf6cfb8de12e23c99f5072edd98c0/keyhelp.c) | [Package](https://github.com/taviso/hiewkey/releases/download/v0.1/hiewkey.zip) |
 
 ### C. dosprog modules and functional variants: 20
@@ -115,7 +121,7 @@ PE_Win9x edits the inspected file's metadata. Its presence does not imply suppor
 - **HiewLua and SciView:** published SDKs are interfaces for clients, not the native provider implementations. Do not count them as source-available hosts.
 - **TempLuator:** the archive contains Lua templates/helper files, but its native HEM implementation was not found. **CalcLuator** does include its native source, but depends on HiewLua and SciView.
 - **DSymLoad:** the [author's page](https://kitere.github.io/tools/DSymLoad.html) points to historical CodePlex source; that implementation was not recovered. Keep it as a source-recovery candidate rather than asserting it was never public.
-- **Detect It Easy HEM:** wrapper source was found in the linked repository. The official ZIP returned an empty body despite HTTP 200; no usable binary was obtained from that URL.
+- **Detect It Easy HEM:** wrapper source was found in the linked repository. The official ZIP at the old address returned an empty body, so the qualification used an Internet Archive copy. The new address serves the same bytes as that copy.
 - **PyHiew:** the current v0.5.1 release uses 32-bit Python 3.10+ and its stable ABI. The official catalog's legacy Python 2.7 description should not be used as the current version requirement.
 - **Kiewtai:** the inspected source identifies 0.6, while the published binary release inspected is 0.5. Source and binary qualification must retain their exact versions.
 
