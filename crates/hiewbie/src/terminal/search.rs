@@ -11,9 +11,9 @@ use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
     ByteSource, Command, Editor, FileOffset, HexSearchPattern, InstructionSearchPart,
-    InstructionSearchStep, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress,
-    SearchRepeat, SearchRequest, SearchSeed, SelectedInstructionSearchPart, Utf16Alignment,
-    ViewMode,
+    InstructionSearchStep, MAX_SEARCH_PATTERN_BYTES, ReferenceKind, SearchCase, SearchDirection,
+    SearchProgress, SearchRepeat, SearchRequest, SearchSeed, SelectedInstructionSearchPart,
+    Utf16Alignment, ViewMode,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -2319,10 +2319,18 @@ impl<S: ByteSource> Ui<S> {
                         self.editor
                             .set_reference_viewport_top(FileOffset::new(self.top));
                     }
-                    self.hint(format!(
-                        "Reference at {:016X}; Ctrl+F6 finds the next",
-                        offset.get()
-                    ));
+                    let hit = self.editor.reference_hit().map(|hit| hit.kind);
+                    self.hint(if hit == Some(ReferenceKind::ResourceId) {
+                        format!(
+                            "{:016X} passes this number, perhaps not as an ID; Ctrl+F6 finds the next",
+                            offset.get()
+                        )
+                    } else {
+                        format!(
+                            "Reference at {:016X}; Ctrl+F6 finds the next",
+                            offset.get()
+                        )
+                    });
                 }
             }
             Ok(Some(SearchProgress::Found(offset))) if different_byte => {

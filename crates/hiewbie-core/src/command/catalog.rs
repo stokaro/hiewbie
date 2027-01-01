@@ -1170,6 +1170,9 @@ command_catalog! {
     Command::ViewControl(ViewControl::CodeRow) => "analysis.show-row", "Show the complete row", ["full instruction", "long line"],
         "Show the complete Decode row", Frontend,
         [] => Command::ViewControl(ViewControl::CodeRow);
+    Command::ViewControl(ViewControl::HighlightCode) => "view.highlight-code", "Highlight a text in Decode", ["same operand", "register", "mark text"],
+        "Show every place on the screen that has the entered text", Frontend,
+        [] => Command::ViewControl(ViewControl::HighlightCode);
     Command::ViewControl(ViewControl::ToggleCodeImportNames) => "analysis.toggle-import-names", "Show or hide names in code", ["imports", "comments", "symbols"],
         "Show or hide names, comments and ARM PC-relative targets in Decode", Frontend,
         [] => Command::ViewControl(ViewControl::ToggleCodeImportNames);

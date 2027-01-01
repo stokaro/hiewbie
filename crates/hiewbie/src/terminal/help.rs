@@ -43,6 +43,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::References(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
+            Dialog::PatchGroups(panel) => panel.help.as_mut(),
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
             Dialog::BlockWrite(form) => form.help.as_mut(),
@@ -169,6 +170,7 @@ pub(super) enum HelpTopic {
     ReferenceResults,
     Patches,
     PatchReplace,
+    PatchGroups,
     BlockTransfer,
     BlockRead,
     BlockReadReview,
@@ -281,6 +283,7 @@ impl HelpTopic {
             Self::ReferenceResults => "[Reference results]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
+            Self::PatchGroups => "[Patch groups]",
             Self::BlockTransfer => "[Block transfer]",
             Self::BlockRead => "[Read block]",
             Self::BlockReadReview => "[Review block import]",
@@ -432,6 +435,7 @@ impl HelpTopic {
             Self::ReferenceResults => [REFERENCE_RESULTS, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
+            Self::PatchGroups => [PATCH_GROUPS, &[], &[]],
             Self::BlockTransfer => [BLOCK_TRANSFER, &[], &[]],
             Self::BlockRead => [BLOCK_READ, &[], &[]],
             Self::BlockReadReview => [BLOCK_READ_REVIEW, &[], &[]],
@@ -1499,6 +1503,7 @@ const CODE_MORE: &[Entry] = &[
     Entry::JumpReturn,
     key("--↓1*", "This key opens the cell with the address"),
     key("Ctrl-D / Ctrl-T", "Find the first or next reference"),
+    key("Alt-L", "Highlight a text in every row, such as a register"),
     key("Up / Down", "Move by decoded instructions"),
     key("Left / Right", "Move by bytes"),
     key("PgUp / PgDn", "Move by decoded pages"),
@@ -1686,6 +1691,16 @@ const PATCH_REVIEW: &[Entry] = &[
         "Navigation visits the preceding surviving byte",
     ),
     key("Empty result", "Navigation visits position zero"),
+];
+
+const PATCH_GROUPS: &[Entry] = &[
+    key(
+        "Space",
+        "Switch the group on or off; Ctrl-Z in the edit takes it back",
+    ),
+    key("Enter", "Go to the next place that the group changes"),
+    key("Escape", "Return to the pending changes"),
+    Entry::Text("The groups are in a file beside this one. F9 in the view saves the bytes."),
 ];
 
 const PATCH_REPLACE: &[Entry] = &[
@@ -2484,6 +2499,8 @@ const PE_EXPORTS: &[Entry] = &[
 
 const PE_RESOURCES: &[Entry] = &[
     key("Enter", "Follow the selected resource's checked payload"),
+    key("*", "Mark the payload as a block"),
+    key("Tab", "Show or hide the addresses of the payloads"),
     key("R", "Go to the selected resource data entry"),
     key("Escape", "Return to the PE summary"),
 ];
@@ -2501,6 +2518,7 @@ const PE_EXCEPTIONS: &[Entry] = &[
 ];
 
 const PE_RESOURCE_STRINGS: &[Entry] = &[
+    key("Ctrl+Enter", "Find code that passes the string's ID"),
     key("J", "Go to the selected UTF-16 resource value"),
     key("R", "Go to the selected value's length field"),
     key("Escape", "Return to the PE summary"),

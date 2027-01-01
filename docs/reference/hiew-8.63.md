@@ -1815,6 +1815,22 @@ The licensed Windows copy read a generated `hemkeys.ini` on 2027-01-01
   `HemKeys.ini (line 4): Key collision`. A key closes the window, and the line above wins.
 - A line for a file that does not exist was not tested.
 
+### Masks on the command line
+
+The licensed Windows copy was started in a generated folder with masks on 2027-01-01
+([#1794](https://github.com/stokaro/hiewbie/issues/1794)). Ctrl+F9 then showed its list. The
+author's [tip](https://eugenys.blogspot.com/2011/10/blog-post_22.html) has the example
+`hiew32 /s *.exe *.dll`.
+
+- `*.bin` opens the first match, and all matches are in the list, before the names behind
+  the mask. The files of a folder come in the order of their names.
+- `/s *.bin` adds the files of all subfolders behind those of the folder, as `sub\d.bin`. `/S` is
+  the same. The switch counts only for the masks behind it.
+- `*.*` also takes names without a dot, names that begin with a dot, and hidden files.
+- Only `*` and `?` in the last part of a path are a mask. `s*\d.bin` stays in the list as
+  a name.
+- A mask without a file is left out without a message when another file opens.
+
 ### File listing
 
 In a view, F9 opens the current working directory. If the opened file is in
@@ -3024,6 +3040,24 @@ Edit counts each displacement from the next instruction, so three of its numbers
 from the ones of the view. hiewbie has the numbers of the view in both, see
 [DEC-37](../ux-deviations.md#dec-37).
 
+### Highlighted text in Decode
+
+The licensed Windows copy replayed Alt+L on a generated PE32 file at 80×25 on
+2027-01-01 ([#1791](https://github.com/stokaro/hiewbie/issues/1791)). The author's
+[tip](https://eugenys.blogspot.com/2011/05/code-highlight.html) names the key for a stack
+variable such as `[ebp][8]`.
+
+- In Decode, Alt+L opens the window ` Enter highlight code ` with one field of 20
+  characters. In Hex the key does nothing.
+- After Enter, each place on the screen with this text has the background 8 (gray). The
+  color of the letters stays.
+- The text is found in mnemonics, operands and comments, also inside a word and
+  without regard to letter case. `eb` marks a part of `ebp`. Addresses and instruction
+  bytes are never marked.
+- The highlight stays after a movement, through Text and Hex, and in Edit.
+- Alt+L again shows the old text. The first typed letter replaces it. Esc keeps the
+  highlight, and Enter with an empty field removes it.
+
 ### Scrolling up in x86 Decode
 
 For [#1147](https://github.com/stokaro/hiewbie/issues/1147), the Windows
@@ -4037,6 +4071,15 @@ without changing the resource panel. F9 opens the mask field with its F1
 Help label. Escape restores the original list body. Hiewbie adds contextual
 Help to the list through F1 and Ctrl+G. Space on Filter opens the same draft
 as F9 and retains the selected resource.
+
+On 2027-01-01 the licensed Windows copy replayed three actions from the author's
+tips on generated PE32 and PE32+ files at 80×25:
+
+| List | Key | HIEW 8.63 |
+| --- | --- | --- |
+| Resources | Tab | Adds the column `Offset` between type and size, with the address of the payload relative to the image base, and not its offset in the file. Tab again removes it. |
+| Resources | `*` | Marks exactly the payload as a block. The list stays open and there is no message. |
+| Strings | Ctrl+Enter | Closes the lists and goes in Decode to the first `push` of the string's ID. ID 2 found `push 2`, ID 1001 found `push 3E9`. In the PE32+ file, where the code loads the ID with `mov edx`, it stopped with `Target not found`. |
 
 Empty slots are hidden, and the Western Windows preview substitutes question
 marks for fixture characters outside its repertoire. Hiewbie adds J and R

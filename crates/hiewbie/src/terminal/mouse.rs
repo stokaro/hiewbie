@@ -401,6 +401,12 @@ impl<S: ByteSource> Ui<S> {
             self.mouse_map.reset_gestures();
             return self.unfinished_mouse(event, now);
         }
+        if let Some(prompt) = &mut self.screen_export
+            && prompt.mouse(event)
+        {
+            self.mouse_map.reset_gestures();
+            return Some(UiAction::Continue);
+        }
         if self.screen_export.is_some()
             || self.save_display.is_some()
             || self.reopen_required
