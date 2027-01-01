@@ -75,8 +75,9 @@
 //! reference-types proposals. Other proposals, including SIMD, memory64,
 //! multi-memory, and tail calls, are rejected at load.
 
-use std::{fmt, time::Duration};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+use std::collections::HashSet;
+use std::{fmt, time::Duration};
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
@@ -219,6 +220,8 @@ pub const MAX_LABEL_CHARS: usize = 64;
 pub const MAX_MESSAGE_CHARS: usize = 120;
 pub const MAX_VIEW_ROWS: usize = 4096;
 pub const MAX_VIEW_ROW_CHARS: usize = 120;
+/// Characters in the path of a parsed field.
+pub const MAX_FIELD_PATH_CHARS: usize = 200;
 /// Fuel for one analysis call, including instantiation and the ABI probes.
 pub const MAX_FUEL: u64 = 200_000_000;
 /// Maximum fuel for instantiation and the ABI probe at the start of an
@@ -579,6 +582,53 @@ pub struct ViewRow {
     /// Parts of the text with a range of their own, in order and without
     /// overlap.
     pub parts: Vec<LinkedPart>,
+    /// The parsed field that the row shows.
+    pub field: Option<Field>,
+}
+
+/// What a parser found at the range of a row.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Field {
+    /// The place in the structure, such as `sections[2].name`. No two fields
+    /// of a report have the same one.
+    pub path: String,
+    /// The type in the words of the parser, such as `u4le`.
+    pub kind: String,
+    /// The value as text, empty for a structure.
+    pub value: String,
+}
+
+/// The row of the innermost field with this byte of the input: the one with
+/// the fewest bytes, and the later one of two with the same number.
+#[must_use]
+pub fn field_at(rows: &[ViewRow], offset: u64) -> Option<usize> {
+    rows.iter()
+        .enumerate()
+        .filter(|(_, row)| row.field.is_some())
+        .filter_map(|(index, row)| row.link.map(|link| (index, link)))
+        .filter(|(_, (start, len))| offset.checked_sub(*start).is_some_and(|at| at < *len))
+        .min_by_key(|(index, (_, len))| (*len, std::cmp::Reverse(*index)))
+        .map(|(index, _)| index)
+}
+
+/// The row to select in a report that replaces `old`: the field at the cursor
+/// after the cursor moved, and otherwise the same field, which an edit can
+/// have moved to another row. Reports without fields keep the row number.
+#[must_use]
+pub fn field_row(
+    old: &[ViewRow],
+    selected: usize,
+    new: &[ViewRow],
+    moved_to: Option<u64>,
+) -> usize {
+    let path = |row: &ViewRow| row.field.as_ref().map(|field| field.path.clone());
+    moved_to
+        .and_then(|offset| field_at(new, offset))
+        .or_else(|| {
+            let kept = old.get(selected).and_then(path)?;
+            new.iter().position(|row| path(row).as_ref() == Some(&kept))
+        })
+        .unwrap_or_else(|| selected.min(new.len().saturating_sub(1)))
 }
 
 /// A paged directory can link to ordinary editor modes and read-only
@@ -3424,6 +3474,7 @@ fn printable(text: &str) -> String {
 /// and `G <offset> <length> <text>` for a row that goes to a range. Numbers
 /// are decimal. `K <color>` gives the finding before it a color, and
 /// `S <column> <length> <style>` styles a part of the row before it.
+/// `D <path> <type> <value>` says which parsed field the row before it shows.
 /// `U <key> <reason>` says that a key of the manifest, one of `actions`, does
 /// nothing in this view. `X <reason>` alone, instead of a report, says why the
 /// module has no answer.
@@ -3435,6 +3486,7 @@ fn parse_report(report: &[u8], input_len: u64, rights: &Rights) -> Result<Report
         return Err(Rejection::Refused(label(reason, MAX_MESSAGE_CHARS)?));
     }
     let mut parsed = Report::default();
+    let mut paths = HashSet::new();
     for line in text.lines() {
         if let Some(message) = line.strip_prefix("M ") {
             if parsed.message.is_some() {
@@ -3474,6 +3526,7 @@ fn parse_report(report: &[u8], input_len: u64, rights: &Rights) -> Result<Report
                     effect: None,
                     styles: Vec::new(),
                     parts: Vec::new(),
+                    field: None,
                 }
             } else {
                 let is_command = line.starts_with('C');
@@ -3508,6 +3561,7 @@ fn parse_report(report: &[u8], input_len: u64, rights: &Rights) -> Result<Report
                     effect,
                     styles: Vec::new(),
                     parts: Vec::new(),
+                    field: None,
                 }
             };
             parsed.view.push(row);
@@ -3555,6 +3609,18 @@ fn parse_report(report: &[u8], input_len: u64, rights: &Rights) -> Result<Report
                 ));
             }
             row.parts.push(part);
+        } else if let Some(field) = line.strip_prefix("D ") {
+            let field = parsed_field(field)?;
+            if !paths.insert(field.path.clone()) {
+                return Err(Rejection::Output("two fields have the same path"));
+            }
+            let row = parsed
+                .view
+                .last_mut()
+                .ok_or(Rejection::Output("a field needs a view row before it"))?;
+            if row.field.replace(field).is_some() {
+                return Err(Rejection::Output("a view row has more than one field"));
+            }
         } else if let Some(line) = line.strip_prefix("U ") {
             let (name, reason) = line.split_once(' ').unwrap_or((line, ""));
             let key = ActionKey::parse(name)
@@ -3640,6 +3706,32 @@ fn linked_part(fields: &str, input_len: u64) -> Result<LinkedPart, Rejection> {
         start: start as usize,
         len: len as usize,
         link: (offset, size),
+    })
+}
+
+/// Read `<path> <type> <value>`. The value can be empty or have spaces.
+fn parsed_field(fields: &str) -> Result<Field, Rejection> {
+    let (path, rest) = fields.split_once(' ').unwrap_or((fields, ""));
+    let (kind, value) = rest.split_once(' ').unwrap_or((rest, ""));
+    let word = |text: &str, limit: usize| {
+        (1..=limit).contains(&text.chars().count())
+            && text
+                .chars()
+                .all(|character| is_printable(character) && !character.is_whitespace())
+    };
+    if !word(path, MAX_FIELD_PATH_CHARS)
+        || !word(kind, MAX_LABEL_CHARS)
+        || value.chars().count() > MAX_VIEW_ROW_CHARS
+        || !value.chars().all(is_printable)
+    {
+        return Err(Rejection::Output(
+            "a field needs a path, a type and a printable value within their length limits",
+        ));
+    }
+    Ok(Field {
+        path: path.to_owned(),
+        kind: kind.to_owned(),
+        value: value.to_owned(),
     })
 }
 

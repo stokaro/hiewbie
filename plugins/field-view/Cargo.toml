@@ -1,0 +1,9 @@
+[package]
+name = "hiewbie-field-view"
+description = "The report of the fields that a parser plugin finds"
+version = "1.0.0"
+license = "MIT"
+edition = "2024"
+publish = false
+
+[workspace]

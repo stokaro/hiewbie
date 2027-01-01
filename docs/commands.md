@@ -5683,6 +5683,21 @@ subscriptions declared by the manifest. The complete contract and all-example
 migration are specified in
 [ADR 0013](adr/0013-integrated-plugin-workflows.md) under #503.
 
+### Fields of a parser
+
+Two plugins show the structure of a file without a plugin written for its format.
+
+[`ksy`](../plugins/ksy/README.md) reads a Kaitai Struct description, a `.ksy` file. Its view
+stays open beside the editor, selects the field at the cursor, and reads the file again after
+each edit. The format can begin at the start of the file, at the cursor or in the marked block.
+
+[`parser-output`](../plugins/parser-output/README.md) runs the program `hiewbie-parser`, which can be a
+small script around any parser, and shows the fields that it prints. The editor asks before it
+runs the program.
+
+In both, Enter goes to the bytes of a field. A parser that stops early keeps the fields
+before that place and says `Incomplete`.
+
 ### Extensions on the command line
 
 `--run-extension` runs one analysis module on one file without a terminal and
@@ -5700,7 +5715,8 @@ that `--offset`, `--entry` or `--end` selects. A module with `input=block` needs
 `--extension-block START:END`, a half-open range of hexadecimal file offsets. The
 report lists the message, the view rows and the findings with their file
 offsets. `--json` prints the same as a schema version 1 object, with offsets and
-lengths as decimal text, and also the parts of a row that have an offset of their own. Keys are never sent to the module, so a view with
+lengths as decimal text, and also the parts of a row that have an offset of their own and the
+[fields of a parser](adr/0008-wasm-plugin-runtime.md#parsed-fields). Keys are never sent to the module, so a view with
 several pages shows its first one. Data-only operation and key-map artifacts have no analysis entry point
 and are refused by this CLI command.
 

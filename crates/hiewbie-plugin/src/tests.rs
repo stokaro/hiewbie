@@ -555,6 +555,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
+                field: None,
             },
             ViewRow {
                 text: String::new(),
@@ -563,6 +564,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
+                field: None,
             },
             ViewRow {
                 text: "  magic   'MZ'".into(),
@@ -571,6 +573,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
+                field: None,
             },
             ViewRow {
                 text: " indented β".into(),
@@ -579,6 +582,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
+                field: None,
             },
             ViewRow {
                 text: "last".into(),
@@ -587,6 +591,7 @@ fn reports_carry_view_rows_with_optional_ranges() {
                 effect: None,
                 styles: Vec::new(),
                 parts: Vec::new(),
+                field: None,
             },
         ]
     );
@@ -596,6 +601,56 @@ fn reports_carry_view_rows_with_optional_ranges() {
         Guest::report(&rows).run(&[0]).unwrap().view.len(),
         MAX_VIEW_ROWS
     );
+}
+
+#[test]
+fn a_field_names_the_row_before_it_and_is_found_by_its_bytes() {
+    let rows = |report: &str| {
+        Guest::report(report)
+            .run(&[0; 16])
+            .map(|report| report.view)
+    };
+    let tree = "G 0 16 head\nD head header\nG 0 4   size = 12\nD head.size u4le 12\n\
+                G 4 8   name = a b\nD head.name str a b\nG 4 8     text\nD head.name.text str\n\
+                V   empty\nD head.empty bytes\nG 12 4 no field\n";
+    let view = rows(tree).unwrap();
+    let field = view[2].field.as_ref().unwrap();
+    assert_eq!(
+        (&*field.path, &*field.kind, &*field.value),
+        ("head.name", "str", "a b")
+    );
+    assert_eq!(view[3].field.as_ref().unwrap().value, "");
+    assert_eq!(view[5].field, None);
+    // The fewest bytes win, then the later row. A row without a field is not one.
+    let at = |offset| field_at(&view, offset);
+    assert_eq!([0, 3, 4, 11, 12, 15].map(at), [1, 1, 3, 3, 0, 0].map(Some));
+    assert_eq!(at(16), None);
+
+    // An edit moves a field to another row, and the selection follows it.
+    let longer = rows(&format!("G 0 1 new\nD new u1 0\n{tree}")).unwrap();
+    assert_eq!(field_row(&view, 2, &longer, None), 3);
+    assert_eq!(field_row(&view, 2, &longer, Some(1)), 2);
+    // The field is gone, and the cursor is outside all fields.
+    assert_eq!(field_row(&view, 5, &longer, None), 5);
+    assert_eq!(field_row(&view, 5, &longer[..2], Some(20)), 1);
+
+    let long = "p".repeat(MAX_FIELD_PATH_CHARS + 1);
+    const FORM: &str = "a field needs a path, a type and a printable value";
+    for (report, reason) in [
+        (
+            "D a u1 0\n".to_owned(),
+            "a field needs a view row before it",
+        ),
+        ("V a\nD a u1 0\nD b u1 0\n".into(), "more than one field"),
+        ("V a\nD a u1 0\nV b\nD a u1 0\n".into(), "the same path"),
+        ("V a\nD a\n".into(), FORM),
+        ("V a\nD  u1 0\n".into(), FORM),
+        ("V a\nD a u1 \u{1b}[0m\n".into(), FORM),
+        (format!("V a\nD {long} u1\n"), FORM),
+    ] {
+        let error = rows(&report).unwrap_err().to_string();
+        assert!(error.contains(reason), "{report}: {error}");
+    }
 }
 
 #[test]

@@ -21,7 +21,8 @@ use hiewbie_core::{ByteSource, Command, DocumentRevision, ExtensionFindingAction
 use hiewbie_plugin::{
     Analysis, ContextSnapshot, Finding, FollowStep, Follower, Given, LinkedPart,
     MAX_VIEW_ROW_CHARS, News, Plugin, Rejection, Report, Request, RowEffect, RowStyle, ViewEvent,
-    ViewKey, ViewRow, ViewSize, abi2, context as plugin_context, context_events,
+    ViewKey, ViewRow, ViewSize, abi2, context as plugin_context, context_events, field_at,
+    field_row,
 };
 use ratatui::{
     Frame, Terminal,
@@ -284,6 +285,21 @@ pub(super) struct ResidentExtension {
 
 #[cfg(test)]
 impl ResidentExtension {
+    /// The parsed field of the selected row.
+    pub(super) fn selected_field(&self) -> Option<&hiewbie_plugin::Field> {
+        let row = self.results.view.get(self.results.view_selected)?;
+        row.field.as_ref()
+    }
+
+    pub(super) fn field(&self, path: &str) -> Option<&hiewbie_plugin::Field> {
+        let mut fields = self
+            .results
+            .view
+            .iter()
+            .filter_map(|row| row.field.as_ref());
+        fields.find(|field| field.path == path)
+    }
+
     pub(super) fn selected_row(&self) -> usize {
         self.results.view_selected
     }
@@ -662,10 +678,10 @@ impl Results {
         self.message = report.message;
         self.derived = report.derived;
         self.findings = report.findings;
+        self.view_selected = field_row(&self.view, self.view_selected, &report.view, None);
         self.view = report.view;
         self.viewing = !self.view.is_empty();
         self.selected = self.selected.min(self.findings.len().saturating_sub(1));
-        self.view_selected = self.view_selected.min(self.view.len().saturating_sub(1));
     }
 
     /// Size and kind of the derived data.
@@ -2880,6 +2896,12 @@ impl<S: ByteSource> Ui<S> {
         self.run_manifest(run).map(|manifest| manifest.id.clone())
     }
 
+    /// The row of the innermost field that has the byte at the cursor.
+    fn field_at_cursor(&self, base: FileOffset, rows: &[ViewRow]) -> Option<usize> {
+        let at = self.editor.cursor().get().checked_sub(base.get())?;
+        field_at(rows, at)
+    }
+
     fn show_resident_run(
         &mut self,
         run: PendingRun,
@@ -2968,6 +2990,7 @@ impl<S: ByteSource> Ui<S> {
             let finding_actions = self
                 .editor
                 .extension_finding_actions(&source.manifest.id, !report.findings.is_empty());
+            let at_cursor = self.field_at_cursor(source.base, &report.view);
             self.extension_resident = Some(Box::new(ResidentExtension {
                 view: target.view,
                 results: Results {
@@ -2980,8 +3003,8 @@ impl<S: ByteSource> Ui<S> {
                     findings: report.findings,
                     selected: 0,
                     viewing: true,
+                    view_selected: at_cursor.unwrap_or(0),
                     view: report.view,
-                    view_selected: 0,
                     image_index: false,
                     column: 0,
                     view_column: 0,
@@ -3004,6 +3027,8 @@ impl<S: ByteSource> Ui<S> {
         } else if let Some(resident) = &mut self.extension_resident
             && resident.view.id == target.view.id
         {
+            let cursor = target.context.document.cursor;
+            let moved = resident.context.document.cursor != cursor;
             resident.context = target.context;
             if let Some(pixels) = &mut resident.pixels {
                 let grid = report.pixels.take().unwrap_or_default();
@@ -3023,12 +3048,16 @@ impl<S: ByteSource> Ui<S> {
             resident.results.unavailable = report.unavailable;
             resident.results.message = report.message;
             resident.results.findings = report.findings;
+            resident.results.view_selected = field_row(
+                &resident.results.view,
+                resident.results.view_selected,
+                &report.view,
+                moved
+                    .then(|| cursor.checked_sub(resident.results.base.get()))
+                    .flatten(),
+            );
             resident.results.view = report.view;
             resident.results.viewing = true;
-            resident.results.view_selected = resident
-                .results
-                .view_selected
-                .min(resident.results.view.len().saturating_sub(1));
             resident.stopped = report.problem.map(|problem| escaped_text(&problem));
             resident.pending = None;
             if matches!(&self.dialog, Some(Dialog::Extensions(picker)) if !picker.cells) {
@@ -3164,8 +3193,10 @@ impl<S: ByteSource> Ui<S> {
                     findings: report.findings,
                     selected: 0,
                     viewing: !report.view.is_empty(),
+                    view_selected: first_link
+                        .or_else(|| self.field_at_cursor(run.base, &report.view))
+                        .unwrap_or(0),
                     view: report.view,
-                    view_selected: first_link.unwrap_or(0),
                     image_index: first_link.is_some(),
                     column: 0,
                     view_column: 0,

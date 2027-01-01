@@ -4022,6 +4022,26 @@ for EXT-003 and EXT-004 under [#253](https://github.com/stokaro/hiewbie/issues/2
 each run and Info shows the result. HIEW 8.63 lists only HEM modules.
 *Why:* Native code runs with your OS permissions.
 
+### F11-14
+
+**Pending**, for [#254](https://github.com/stokaro/hiewbie/issues/254). HIEW 8.63 shows the fields of the formats
+that it knows, and the HEM module Kiewtai adds formats that were compiled into it. In hiewbie the plugin `ksy`
+reads any `.ksy` description from a file. Its view stays beside the editor:
+
+```text
+ 00000000:  50 41 52 43-01 00 02 00 | Fields
+ 00000010:  ...                     | parcel
+                                    |   magic = 50 41 52 43
+                                    |   version = 1
+                                    |   items = 2 elements
+                                    |     items[0]: item
+                                    |       code = note (1)
+```
+
+A view with parsed fields opens at the smallest field with the byte at the cursor and follows the cursor. Other
+views open at their first row, as before. Tests:
+[`parser_fields_tests.rs`](../crates/hiewbie/src/terminal/parser_fields_tests.rs).
+
 ## H21 header comparisons
 
 The owner decided each entry on 2026-12-18 in

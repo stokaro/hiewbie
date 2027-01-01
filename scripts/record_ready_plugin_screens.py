@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 
 from hxe import fields
-from pty_smoke import F8, bracketed_paste, nes_fixture, write_recording
+from pty_smoke import DOWN, F8, bracketed_paste, nes_fixture, write_recording
 from record_plugin_demos import Demo, ROOT, sha256
 from render_plugin_demo import render_cast
 
@@ -105,6 +107,32 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
         demo.press(b"\x1b[B" * 12, caption, visible="NVIDIA CUBIN  13/")
         demo.finish(escapes=2)
         return caption
+    if plugin == "ksy":
+        caption = "The fields of a made-up format, and the one at the cursor, by a Kaitai Struct description."
+        folder = ROOT / "plugins/ksy/tests"
+        demo.write("parcel.bin", (folder / "parcel.bin").read_bytes())
+        demo.write("parcel.ksy", (folder / "parcel.ksy").read_bytes())
+        demo.open("parcel.bin", editor_options=options)
+        demo.goto(0x17)
+        demo.command("extension.ksy.open", "Name the description", visible="Description (.ksy)")
+        demo.press(bracketed_paste(str(demo.directory / "parcel.ksy").encode()) + b"\r",
+                   caption, visible="magic = 50 41 52 43")
+        demo.session.wait_for_screen("len = 4", "Expected the field at the cursor")
+        demo.finish(escapes=3)
+        return caption
+    if plugin == "parser-output":
+        caption = "The chunks of a WAV file, as a small Python script prints them."
+        wav = b"RIFF\x28\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0" + struct.pack("<IIHH", 44100, 176400, 4, 16)
+        demo.write("tone.wav", wav + b"data\x04\0\0\0\x01\x02\x03\x04")
+        programs = ROOT / "plugins/parser-output/tests"
+        demo.open("tone.wav", editor_options=options,
+                  env={"PATH": f"{programs}{os.pathsep}{os.environ['PATH']}"})
+        demo.goto(0x18)
+        demo.command("extension.parser-output.open", "Run the parser", visible="hiewbie-parser")
+        demo.press(b"y", caption, visible="rate = 44100")
+        demo.press(DOWN, caption, visible="bits = 16")
+        demo.finish(escapes=2)
+        return caption
     if plugin == "ptx":
         caption = "Enter opens the fill kernel at byte 120h in the PTX source."
         demo.write("samples.ptx", (ROOT / "tests/fixtures/gpu/samples.ptx").read_bytes())
@@ -181,7 +209,8 @@ def main() -> None:
     binary = arguments.binary.resolve()
     version = subprocess.check_output([binary, "--version"], text=True).strip()
     catalog = {p.stem for p in (ROOT / "plugins").glob("*/*.hxe")}
-    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx", "cubin", "fatbin", "sass"}
+    supported = set(CODE) | {"gameboy", "gba", "nes-cartridge", "microcode", "ptx", "cubin", "fatbin", "sass",
+                             "ksy", "parser-output"}
     if catalog != supported:
         raise ValueError(f"Screenshot fixture coverage differs: missing={catalog-supported}, extra={supported-catalog}")
     selected = set(arguments.plugin) if arguments.plugin else catalog
