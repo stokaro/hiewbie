@@ -2236,10 +2236,12 @@ fn a_letter_shows_a_hidden_module_and_says_why_it_cannot_run() {
     )
     .unwrap();
     key(&mut ui, KeyCode::F(11));
+    // As on a computer without the HEM host, also where the tests have one.
+    ui.hem.unavailable = Some("No HEM host".into());
     assert!(!screen(&mut ui, 80, 25).contains("broken.hem"));
     key(&mut ui, KeyCode::Char('b'));
     let list = screen(&mut ui, 80, 25);
     assert!(list.contains(" B broken.hem"), "{list}");
     assert!(hem_dialog(&mut ui).is_none());
-    assert!(picker(&mut ui).error.is_some());
+    assert_eq!(picker(&mut ui).error.as_deref(), Some("No HEM host"));
 }
