@@ -75,9 +75,8 @@
 //! reference-types proposals. Other proposals, including SIMD, memory64,
 //! multi-memory, and tail calls, are rejected at load.
 
+use std::{collections::HashSet, fmt, time::Duration};
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
-use std::collections::HashSet;
-use std::{fmt, time::Duration};
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
