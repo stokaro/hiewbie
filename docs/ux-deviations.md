@@ -3328,6 +3328,13 @@ In HIEW 8.63, F6 on the generated DOS far call at 74h showed
 destination. HIEW 8.63 leaves Shift+F8 unbound in this view. Hiewbie retains
 F6 for references and adds the separate path to the loader table.
 
+## DEC-53
+
+**Pending.** Press Alt+L in Decode ([#1791](https://github.com/stokaro/hiewbie/issues/1791)).
+The window, the key and the colors are those of HIEW 8.63. Its field takes 20 characters
+there. In hiewbie it takes 80 and scrolls, because the name of a function can be longer.
+Test: [`alt_l_highlights_a_text_in_every_row_of_decode`](../crates/hiewbie/src/terminal/code_columns_tests.rs).
+
 ## EXT-01
 
 **Approved by the owner on 2026-12-19** for item 7 of

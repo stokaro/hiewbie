@@ -224,6 +224,7 @@ protection, reproducible build checks, ABI probing and JSON output.
 | Pending patches | Enter / Ctrl+U / F2 | Visit the selected range / return to review / export a reproducible patch without saving the source |
 | Pending patches | F3 / Space / F4 | Take back the selected or marked changes / mark a change / apply a patch file |
 | Hex / Code view | Alt+M / Alt+N | Color the completed block or the current byte / go to the next color mark |
+| Code view | Alt+L | Highlight a text, such as a register, in every row on the screen |
 | Hex / Code view | `;` | Write or edit a comment at the current byte |
 | Completed block | Alt+F2 | Repeat a Hex or ASCII pattern across the mark. F7 assembles pattern bytes. F9 saves the staged fill |
 | Completed block | F2 | Write raw bytes to a file. Confirm its path, offset, and format. Use `*` as the offset to append |

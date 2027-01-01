@@ -31,6 +31,7 @@ mod hem;
 mod hem_console;
 mod hex_clipboard;
 mod hex_view;
+mod highlight;
 mod input;
 mod integer_edit;
 mod key_hints;
@@ -2586,6 +2587,7 @@ enum Dialog {
         reload: bool,
     },
     FileName(Box<file_prompt::FilePrompt>),
+    Highlight(highlight::HighlightPrompt),
     /// A window of the Ctrl+F3 run (FK-52).
     ReplaceRun(replace_run::Prompt),
     SearchMiss(Option<FileOffset>),
@@ -2705,6 +2707,8 @@ struct Ui<S: ByteSource> {
     file_access: FileAccess,
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
+    /// The text that Alt+L highlights in Decode.
+    code_highlight: String,
     crypt: hiewbie_core::transform::TransformSource,
     prompt_histories: [History<String>; 4],
     base_presets: base::BasePresets,
@@ -2890,6 +2894,7 @@ impl<S: ByteSource> Ui<S> {
             file_access: FileAccess::Read,
             edit_format: None,
             calculator: Calculator::default(),
+            code_highlight: String::new(),
             crypt: Default::default(),
             prompt_histories: Default::default(),
             base_presets: Default::default(),
@@ -3576,6 +3581,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Screen(panel)) => panel.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
                 Some(Dialog::FileName(prompt)) => prompt.paste_limit(),
+                Some(Dialog::Highlight(prompt)) => Some(prompt.limit()),
                 None if self.pastes_bytes() => Some(hiewbie_core::hex_text::HEX_TEXT_LIMIT),
                 _ => None,
             }
@@ -3662,6 +3668,11 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Screen(panel)) => panel.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
             Some(Dialog::FileName(prompt)) => prompt.paste(data),
+            Some(Dialog::Highlight(prompt)) => {
+                if let Err(error) = prompt.paste(data) {
+                    self.notice(error);
+                }
+            }
             Some(Dialog::BytePattern(input)) => {
                 if let Err(error) = input.paste(data) {
                     self.notice(error);
@@ -4001,6 +4012,15 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::IntegerChoice(Default::default()));
             return UiAction::Continue;
         }
+        // HIEW 8.63 has this key in Decode only.
+        if self.editor.mode() == ViewMode::Code
+            && matches!(
+                (key.code, key.modifiers),
+                (KeyCode::Char('l' | 'L'), KeyModifiers::ALT)
+            )
+        {
+            return self.dispatch(Command::ViewControl(ViewControl::HighlightCode));
+        }
         if matches!(
             (key.code, key.modifiers),
             (KeyCode::Char('='), KeyModifiers::ALT)
@@ -4198,6 +4218,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BytePattern(input)) => input.has_caret(),
             Some(Dialog::Crypt(panel)) => panel.has_caret(),
             Some(Dialog::FileName(prompt)) => prompt.has_caret(),
+            Some(Dialog::Highlight(_)) => true,
             Some(Dialog::Input(prompt)) => prompt.takes_text(),
             Some(Dialog::TextPatch(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Base(base)) => base.has_caret(),
@@ -4238,6 +4259,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BytePattern(input)) => input.caret_mode(),
             Some(Dialog::Crypt(panel)) => panel.caret_mode(),
             Some(Dialog::FileName(prompt)) => prompt.caret_mode(),
+            Some(Dialog::Highlight(prompt)) => prompt.caret_mode(),
             Some(Dialog::Input(prompt)) => prompt.input.caret_mode(),
             Some(Dialog::TextPatch(panel)) => panel.caret_mode(),
             Some(Dialog::Base(base)) => base.caret_mode(),
@@ -5033,6 +5055,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
+            Dialog::Highlight(prompt) => self.highlight_key(prompt, key),
             Dialog::FileName(mut prompt) => match prompt.key(key) {
                 file_prompt::Action::Continue => {
                     self.dialog = Some(Dialog::FileName(prompt));

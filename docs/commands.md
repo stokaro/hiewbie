@@ -99,6 +99,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
 | `analysis.show-row` | None | Show the complete text of the current Decode row |
+| `view.highlight-code` | None | Ask for a text and highlight it in every row of Decode; Alt+L |
 | `analysis.toggle-import-names` | None | Show or hide names, comments and resolved ARM operands in native Decode |
 | `analysis.toggle-ne-ordinals` | None | Load or show external NE ordinal names in native Decode view |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode. A row that names only data, or a call whose destination the file does not tell, opens the data or the cell in Hex |
@@ -4827,6 +4828,19 @@ first byte with its inferred architecture or the current explicit override.
 
 The browser editor shows the same rows in the same columns. Its page has no
 control for the width of the opcode column and none for Naked operands.
+
+### Highlight a text in Decode
+
+Press Alt+L in Decode and enter a text, such as `eax`, `[ebp][8]` or the name of a
+function. Every place on the screen that has the text gets a gray background.
+Uppercase and lowercase letters count as equal, and a part of a word counts too, so
+`bp` also marks `ebp`. The text is looked for in the instruction and its comment, and
+not in the addresses and the bytes. Spaces count as they are on the screen.
+
+The highlight stays when you move, edit or change the view. Alt+L shows the text
+again, and the first letter that you type replaces it. Enter with an empty field removes
+the highlight, and Esc keeps it as it was. Nothing is written to the file. The native
+editor has this key.
 
 ### Show names and comments in Decode
 
