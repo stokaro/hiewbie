@@ -3525,8 +3525,8 @@ def compare_files(binary: Path, directory: Path) -> None:
     if shown != [("changed", 0x10, 0x10, 1), ("right-only", 0x200, 0x200, 0x20)]:
         raise SmokeFailure(f"the report has other differences: {shown}")
     printed = subprocess.run(
-        # The editor names a file by its real path, and a temporary directory can be a link.
-        [binary, "--compare", left.resolve(), right.resolve(), "--anchor", "200:220", "--json"],
+        # The editor has the real path of the open file, and a temporary directory can be a link.
+        [binary, "--compare", left.resolve(), right, "--anchor", "200:220", "--json"],
         check=True,
         capture_output=True,
         timeout=ACTION_SECONDS,
