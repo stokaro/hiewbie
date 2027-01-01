@@ -1600,7 +1600,8 @@ bounded Strings collection, PE checksum review, overwrite, undo, and redo run
 against the worker's shared
 document. The main thread reuses viewport rows and updates the text and style
 of changed cells from each worker frame. Resizing adjusts the row and cell
-counts in place. Search yields between bounded steps for cancellation.
+counts in place. Search yields between bounded steps for cancellation. In the
+browser a scan works for 24 ms, shows its progress and pauses for 16 ms, so that Escape reaches the worker.
 Patched-copy export pins a `PatchPlan` to one worker generation. It emits ordered
 records for untouched source ranges and bounded current replacement bytes;
 JavaScript combines source `Blob` slices and replacements without narrowing
