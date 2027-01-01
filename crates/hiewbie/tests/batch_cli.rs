@@ -489,3 +489,46 @@ fn a_request_without_a_clear_meaning_is_refused() {
     }
     assert_eq!(files.bytes("a.bin"), [1]);
 }
+
+#[test]
+fn a_mask_names_the_files_as_a_shell_would() {
+    let change = [0x74, 5, 0x48];
+    let files = Files::new(&[("b.bin", &change), ("a.bin", &change), ("c.txt", &change)]);
+    fs::create_dir(files.path("sub")).unwrap();
+    fs::write(files.path("sub/d.bin"), change).unwrap();
+    let paths = |arguments: &[&str]| {
+        let report = files.report(true, &[&REPLACE[..], arguments].concat());
+        let files = report["files"].as_array().unwrap();
+        files
+            .iter()
+            .map(|file| file["path"].as_str().unwrap().replace('\\', "/"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(paths(&["*.bin"]), ["a.bin", "b.bin"]);
+    // The switch counts for the masks behind it.
+    assert_eq!(
+        paths(&["?.txt", "--subfolders", "*.bin"]),
+        ["c.txt", "a.bin", "b.bin", "sub/d.bin"]
+    );
+    if cfg!(windows) {
+        assert_eq!(paths(&["/s", "D.BIN*"]), ["sub/d.bin"]);
+    }
+    assert!(
+        files
+            .run(&[&REPLACE[..], &["--in-place", "b*"]].concat())
+            .status
+            .success()
+    );
+    assert_eq!(files.bytes("b.bin"), [0xeb, 5, 0x90]);
+    assert_eq!(files.bytes("a.bin"), change);
+
+    let output = files.run(&[&REPLACE[..], &["a.bin", "*.dll"]].concat());
+    assert!(!output.status.success() && output.stdout.is_empty());
+    assert!(
+        errors(&output).contains("no file matches *.dll"),
+        "{}",
+        errors(&output)
+    );
+    let output = files.run(&[&REPLACE[..], &["--", "*.bin"]].concat());
+    assert!(!output.status.success(), "{}", text(&output));
+}

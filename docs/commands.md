@@ -567,7 +567,8 @@ c.dll: no match
 ```
 
 `--batch` must be the first option. Quote the patterns, because a shell gives `?` a meaning of
-its own. The shell also expands a mask such as `*.dll`; the Windows shells do not.
+its own. A file can be a mask such as `*.dll`, and `--subfolders` before it also looks in
+subfolders ([rules](#file-history-and-arguments)).
 
 | Option | Effect |
 | --- | --- |
@@ -1898,6 +1899,26 @@ and original History entry remain available.
 F1 or Ctrl+G opens Help in the alternate path field. Enter and Escape return
 to the draft at the same caret. Help keeps clipboard and terminal paste out
 of the field until it closes.
+
+The last part of a name on the command line can be a mask. `*` stands for any
+characters and `?` for one. `hiewbie *.dll` opens the first file, and the others are in
+the list of Ctrl+F9. Windows shells pass the mask to the program. On other systems the
+shell already replaces it, unless it is in quotes.
+
+- `--subfolders` looks for the masks behind it in all subfolders too, for example
+  `hiewbie --subfolders '*.exe' '*.dll'`. On Windows, `/s` does the same.
+- The files come in the order of their names, first those of a folder and then those of
+  its subfolders. A file that two masks match is in the list once.
+- On Windows, letter case makes no difference, and `*.*` also takes names without a
+  dot. On other systems letter case counts, and a name that begins with a dot needs
+  a mask that does too.
+- Links to folders are not followed. A subfolder that cannot be read gives a warning on
+  the error output, and the others are still searched.
+- A mask without a file is an error, and so are more than 10,000 files.
+- A file with exactly this name opens as itself. Behind `--` nothing is a mask.
+
+The same masks work with `--batch` and `--identify`. Other reports take one file, so a mask
+there must match exactly one.
 
 Launch with `hiewbie first.bin second.bin` to use argument navigation. Ctrl+F9
 shows the supplied names in order. The list has no local F1 command, as verified

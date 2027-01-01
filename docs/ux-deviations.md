@@ -6032,6 +6032,17 @@ check the marks, crop boundary, filtering and opening by the actual path.
 
 **In Help**, Files: Wide Files puts the directory separator or the file type before the name. *Why:* The type is visible beside the name even when the size and Mode columns are far away.
 
+### FILE-03
+
+**Pending.** Start hiewbie with a mask, such as `hiewbie *.dll`
+([#1794](https://github.com/stokaro/hiewbie/issues/1794)). The
+[list of files](reference/hiew-8.63.md#masks-on-the-command-line) is that of HIEW 8.63.
+There are two differences. A mask without a file is an error that names the mask, and
+HIEW leaves it out without a word. `/s` works on Windows only, because it is a path
+elsewhere, and `--subfolders` works on every system. Tests:
+[`masks_give_files_in_the_order_of_names_and_folders`](../crates/hiewbie/src/file/masks.rs),
+[`a_mask_fills_the_list_of_files`](../crates/hiewbie/src/main.rs).
+
 ## Addresses
 
 ### ADR-01
