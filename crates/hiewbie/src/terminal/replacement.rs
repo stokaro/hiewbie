@@ -380,27 +380,15 @@ fn replacement_bytes(text: &str, utf8: bool) -> Result<Vec<u8>, hiewbie::file::S
         }
         return Ok(text.as_bytes().to_vec());
     }
-    let digits: Vec<_> = text
-        .bytes()
-        .filter(|byte| !byte.is_ascii_whitespace())
-        .collect();
-    if digits.len() % 2 != 0 || !digits.iter().all(u8::is_ascii_hexdigit) {
-        return Err(SaveError::Unsupported(
-            "Enter complete hexadecimal byte pairs",
-        ));
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
     }
-    if digits.len() / 2 > MAX_REPLACEMENT_BYTES {
+    let bytes = hiewbie_core::hex_text::parse_hex_text(text)
+        .map_err(|error| SaveError::Document(hiewbie_core::Error::InvalidHex(error)))?;
+    if bytes.len() > MAX_REPLACEMENT_BYTES {
         return Err(SaveError::Unsupported("Replacement exceeds 4096 bytes"));
     }
-    Ok(digits
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| {
-            let nibble = |digit: u8| (digit as char).to_digit(16).expect("checked hex") as u8;
-            (nibble(pair[0]) << 4) | nibble(pair[1])
-        })
-        .collect())
+    Ok(bytes)
 }
 
 impl<S: ByteSource> Ui<S> {

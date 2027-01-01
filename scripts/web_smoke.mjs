@@ -2560,6 +2560,57 @@ try {
     }
     console.log("PASS: H06 and H19 kept CP437 and CP866 case pairs, UTF-16 alignment and exact repeat after Escape.");
 
+    // Bytes through the clipboard: a block goes out as digits, and Hex edit
+    // takes them back in one Undo step without running a key (CLIP-01).
+    {
+        const file = join(directory, "clipboard-bytes.bin");
+        const source = Buffer.of(0x41, 0x80, 0xE0, 0x0A, 0x42, 0x43, 0x44, 0x45);
+        await writeFile(file, source);
+        await selectFile("#file", file);
+        await mode("Hex");
+        await evaluate(`Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+            stored: "", writeText(text) { this.stored = text; return Promise.resolve(); },
+        } })`);
+        const stored = () => evaluate("navigator.clipboard.stored");
+        const paste = (value) => evaluate(`(() => {
+            const data = new DataTransfer();
+            data.setData("text/plain", ${JSON.stringify(value)});
+            const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+            document.activeElement.dispatchEvent(event);
+            return event.defaultPrevented;
+        })()`);
+        await key("*");
+        await goto("3");
+        await key("*");
+        await key("Insert", true);
+        await waitStatus("Copied 4 bytes as hex digits");
+        assert.equal(await stored(), "41 80 E0 0A");
+        await key("Delete", false, false, true);
+        await waitStatus("Copied 4 bytes as characters");
+        assert.equal(await stored(), "AÇα\n");
+        assert.equal(await paste("DEAD"), false, "a view takes no paste");
+
+        await goto("2");
+        await clickLabel("F3 Edit");
+        assert.equal(await paste("DE AD B"), true);
+        await waitStatus("B has an odd number of digits");
+        await waitPosition("0000000000000002");
+        assert((await text("#viewport")).includes("41 80 E0 0A"));
+        assert.equal(await paste("DE AD, 0xB"), true);
+        await waitStatus("Pasted 3 bytes");
+        await waitPosition("0000000000000005");
+        assert((await text("#viewport")).includes("41 80 DE AD"));
+        await paste("7\r\u001b[20~");
+        await waitStatus("control characters");
+        assert((await text("#position")).includes("EDITMODE"));
+        await runMenuAction("Edit", "edit.undo");
+        await poll("the undone paste", async () => (await text("#viewport")).includes("41 80 E0 0A"));
+        await key("Escape");
+        assert.deepEqual(await readFile(file), source);
+        await evaluate("delete navigator.clipboard");
+    }
+    console.log("PASS: Hex copied a block as digits and characters and pasted bytes as one edit.");
+
     const legacyParts = [];
     let firstCp866Hit;
     let secondCp866Hit;
@@ -5084,13 +5135,18 @@ try {
     })()`);
     for (const [value, message] of [
         ["66\r\x1b[20~", "Paste contains control characters"],
-        ["a".repeat(101), "Paste exceeds the field limit"],
+        ["a".repeat(161), "Paste exceeds the field limit"],
         ["7g", "Paste is outside the active field syntax"],
     ]) {
         assert.deepEqual(await pasteFillPattern(value), ["00", 0, 2, true]);
         assert.equal(await text('#dialog-form [role="alert"]'), message);
     }
-    assert.deepEqual(await pasteFillPattern("66 7f"), ["66 7f", 5, 5, true]);
+    assert.deepEqual(await pasteFillPattern("66 7"), ["66 7", 4, 4, true]);
+    await clickFormButton("Fill block");
+    await poll("the refused half byte", async () =>
+        (await text('#dialog-form [role="alert"]')).includes("7 has an odd number of digits"));
+    await evaluate(`document.querySelector(${JSON.stringify(fillField)}).select()`);
+    assert.deepEqual(await pasteFillPattern("0x66,\r\n0x7f"), ["0x66, 0x7f", 10, 10, true]);
     assert.equal(await text("#dialog-title"), "Fill block");
     assert(!(await text("#position")).includes("EDITMODE"));
     await clickFormButton("Fill block");
@@ -12866,7 +12922,7 @@ try {
     await poll("the explicit invalid file-set outcome", async () =>
         (await text("#dialog-title")) === "File-set search results" &&
         (await text("#dialog-form pre")).includes("failed"));
-    assert.match(await text("#dialog-form pre"), /hexadecimal|pattern/i);
+    assert.match(await text("#dialog-form pre"), /'G' is not a hex digit/);
     await clickFormButton("Close");
 
     await runAction("search.replace");

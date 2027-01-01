@@ -1,5 +1,6 @@
 use std::fmt;
 
+use crate::hex_text::{HexTextError, parse_hex_mask};
 use crate::{Error, MAX_READ_BYTES};
 
 use super::MAX_SEARCH_PATTERN_BYTES;
@@ -21,29 +22,31 @@ impl ByteMask {
 pub struct HexSearchPattern(Vec<ByteMask>);
 
 impl HexSearchPattern {
-    /// Parse pairs of hex digits, using `?` to match any value in one nibble.
-    /// ASCII whitespace may separate the digits.
+    /// Parse bytes by the rules of [`parse_hex_mask`], where `?` matches any
+    /// value in one nibble.
     pub fn parse(input: &str) -> Result<Self, Error> {
-        let mut digits = input.bytes().filter(|byte| !byte.is_ascii_whitespace());
-        let mut pattern = Vec::new();
-        while let Some(high) = digits.next() {
-            let low = digits.next().ok_or(Error::InvalidPattern(
-                "Hex search requires complete byte pairs",
-            ))?;
-            if pattern.len() == MAX_SEARCH_PATTERN_BYTES {
-                return Err(super::pattern_limit());
+        let pattern = match parse_hex_mask(input) {
+            Err(HexTextError::NoDigits) => {
+                return Err(Error::InvalidPattern("the pattern is empty"));
             }
-            let (high, high_mask) = nibble(high)?;
-            let (low, low_mask) = nibble(low)?;
-            pattern.push(ByteMask {
-                value: high << 4 | low,
-                mask: high_mask << 4 | low_mask,
-            });
+            result => result.map_err(Error::InvalidHex)?,
+        };
+        if pattern.len() > MAX_SEARCH_PATTERN_BYTES {
+            return Err(super::pattern_limit());
         }
-        if pattern.is_empty() {
-            return Err(Error::InvalidPattern("the pattern is empty"));
-        }
-        Ok(Self(pattern))
+        let nibble = |digit: Option<u8>| digit.map_or((0, 0), |digit| (digit, 0xF));
+        Ok(Self(
+            pattern
+                .into_iter()
+                .map(|digits| {
+                    let [(high, high_mask), (low, low_mask)] = digits.map(nibble);
+                    ByteMask {
+                        value: high << 4 | low,
+                        mask: high_mask << 4 | low_mask,
+                    }
+                })
+                .collect(),
+        ))
     }
 
     /// Build a pattern with exact bytes and whole-byte wildcards.
@@ -91,18 +94,6 @@ impl HexSearchPattern {
 
     pub(crate) fn width(&self) -> usize {
         self.0.len()
-    }
-}
-
-fn nibble(byte: u8) -> Result<(u8, u8), Error> {
-    match byte {
-        b'?' => Ok((0, 0)),
-        _ => char::from(byte)
-            .to_digit(16)
-            .map(|digit| (digit as u8, 0xF))
-            .ok_or(Error::InvalidPattern(
-                "Hex search accepts hexadecimal digits, spaces, and ? masks",
-            )),
     }
 }
 

@@ -145,6 +145,8 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `annotations.open` | F12 | annotations |
 | `annotations.open-color` | — | annotations |
 | `annotations.open-text` | Alt+F12, Shift+F12 | annotations |
+| `block.copy-bytes` | — | copy-block |
+| `block.copy-text` | — | copy-block |
 | `block.export` | F2 | block-export |
 | `block.import` | Ctrl+F2 | block-import |
 | `block.print` | Shift+F4 | Formatted block printing uses the native editor. |

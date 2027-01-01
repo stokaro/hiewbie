@@ -4,6 +4,7 @@ use crate::{
     FileOffset,
     assembly::AssemblyError,
     encoding::{DecodeError, EncodingId},
+    hex_text::HexTextError,
     transform::TransformError,
 };
 
@@ -58,6 +59,8 @@ pub enum Error {
     EditingInProgress,
     /// A search pattern is empty or invalid.
     InvalidPattern(&'static str),
+    /// A text is not certainly a list of bytes.
+    InvalidHex(HexTextError),
     /// A search belongs to an older document generation.
     StaleSearch {
         expected: u64,
@@ -126,6 +129,7 @@ impl fmt::Display for Error {
             Self::NotEditing => formatter.write_str("begin an edit transaction first"),
             Self::NoSourceOrigin => formatter.write_str("inserted byte has no saved source value"),
             Self::InvalidPattern(reason) => write!(formatter, "invalid search pattern: {reason}"),
+            Self::InvalidHex(reason) => write!(formatter, "invalid hex bytes: {reason}"),
             Self::StaleSearch { expected, actual } => write!(
                 formatter,
                 "search generation {expected} is stale; document generation is {actual}"

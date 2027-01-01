@@ -1117,6 +1117,8 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::Mode),
         Command::ViewControl(ViewControl::Goto),
         Command::ViewControl(ViewControl::CopyAddress),
+        Command::ViewControl(ViewControl::CopyBlockBytes),
+        Command::ViewControl(ViewControl::CopyBlockText),
         Command::ViewControl(ViewControl::Search),
         Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Short)),
         Command::ViewControl(ViewControl::SearchBytes(SearchSeed::Long)),
@@ -2181,6 +2183,7 @@ fn hex_search_pattern_is_canonical_and_bounded() {
     let literal = HexSearchPattern::parse("aB 01\tFF").unwrap();
     assert_eq!(literal.exact_bytes().unwrap(), [0xAB, 1, 0xFF]);
     assert_eq!(literal.to_string(), "AB 01 FF");
+    assert_eq!(HexSearchPattern::parse("0xab, 0x1, 0xFF").unwrap(), literal);
     let masked = HexSearchPattern::parse("a? ?? ?f").unwrap();
     assert_eq!(masked.to_string(), "A? ?? ?F");
     assert_eq!(
@@ -2194,8 +2197,10 @@ fn hex_search_pattern_is_canonical_and_bounded() {
         "???",
         "0",
         "xx",
-        "0x12",
+        "0x",
+        "0x1234",
         "1 23",
+        "1 2",
         "\u{ff11}\u{ff12}",
     ] {
         assert!(

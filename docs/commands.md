@@ -42,6 +42,8 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `block.resize` | None | Move the nearer endpoint of a fixed block to the cursor |
 | `block.shift` | Signed `i64` delta | Move the mark of a fixed block. The bytes stay, and a shift across a file end is refused |
 | `block.goto-boundary` | First or last | Navigate to an inclusive block endpoint |
+| `block.copy-bytes` | None | Put the bytes of the completed block on the clipboard as hex digits |
+| `block.copy-text` | None | Put the characters of the completed block on the clipboard |
 | `block.copy` | Insert or overwrite placement | Stage a snapshot of the completed block at the cursor |
 | `block.move` | Insert or overwrite placement | Stage relocation of the completed block as one undoable command |
 | `block.export` | None | Request export of the completed block using a platform effect |
@@ -568,7 +570,7 @@ its own. The shell also expands a mask such as `*.dll`; the Windows shells do no
 
 | Option | Effect |
 | --- | --- |
-| `--find HEX --replace HEX` | Replace every match. `?` in the pattern matches any digit. `??` in the replacement keeps the byte, and both then need the same length. Otherwise the lengths can differ, and `""` deletes the match. Matches do not overlap |
+| `--find HEX --replace HEX` | Replace every match. Both are a [list of bytes](#paste-bytes). `?` in the pattern matches any digit. `??` in the replacement keeps the byte, and both then need the same length. Otherwise the lengths can differ, and `""` deletes the match. Matches do not overlap |
 | `--matches N` | Refuse a file that does not have exactly N matches |
 | `--script SCRIPT` | Run the commands of a [replay](#command-catalog-and-replay) instead. A jump past the end of a file is an error here. A recording keeps its checks, so it only runs on files with the length and the bytes of the recorded one |
 | `--output-dir DIR` | Write each changed file under its own name into DIR, which must exist. Files without a change are not copied. An existing file is never replaced |
@@ -2062,19 +2064,46 @@ export, Escape with a modifier preserves the draft or selection. Use
 unmodified Escape to close Help or cancel the active prompt or overwrite
 review.
 
-In Hex and Decode document editing, paste is rejected. Any typed high digit,
-the low-nibble caret, and the edited-byte preview stay in place. F9 can still
-save that high digit with the original low digit.
+#### Paste bytes
+
+In Hex edit, paste writes bytes at the cursor, as in HIEW 8.63. In the Hex column the text is a
+list of bytes. Hiewbie writes all of them or nothing ([CLIP-01](ux-deviations.md#clip-01)):
+
+| Text | Bytes |
+| --- | --- |
+| `DE AD`, `DEAD`, `DE-AD`, `DE:AD` | DE AD |
+| `{0xDE, 0xAD}`, `\xDE\xAD` | DE AD |
+| `0x1, 0x23, 0x4` | 01 23 04 |
+| `DE AD B` | Refused: `B` is half a byte |
+| `0xDEAD` | Refused: the text does not tell the byte order |
+| `00000010: DE AD` | Refused: the first number looks like an address |
+| `DE AD ; text` | Refused: `t` is not a hex digit |
+
+White space, `,`, `;`, `:`, `-` and brackets separate the numbers. The same rules hold for the Hex
+fields of Search, Ctrl+F3, a block fill and XOR string, for hex patterns in several files, for
+`--batch` and for the forms of the browser editor. A search pattern can also have `?`. In these fields, complete a
+byte before you paste behind its first digit. In the character
+column each character is the byte that the current table has for it. A UTF-8 table also
+takes characters of several bytes. Paste starts at the whole byte, replaces the bytes
+there and makes the file longer when it goes past the end. While the edit inserts, the
+bytes go in before the cursor. One Ctrl+Z takes the whole paste back. Use the Paste command of the
+terminal, or Ctrl+V or Shift+Insert on Windows. A paste never runs as keys.
+
+Nothing is written when a part of the text is not certainly a byte, when a character has no byte in the
+table, or when the text has control characters other than tabs and line breaks or more than 64 KiB of
+bytes. The message names the first such part. In Decode and Text edit, paste is
+rejected. Any typed high digit, the low-nibble caret, and the edited-byte preview then stay
+in place. F9 can still save that high digit with the original low digit.
 
 | Prompt | History and input | Reference evidence and scope |
 | --- | --- | --- |
 | Goto, Raw Base, Base, Insert | Separate histories. Raw Base, Base and Insert keep accepted values, and Goto also the entries that its red window refused. Goto starts with its last entry and replaces it on first typing. Moving the caret first edits that expression in place. Paste accepts up to 64 ASCII bytes, and in Goto a name of up to 4,096 bytes in any script. | [H10 Goto](reference/hiew-8.63.md#differential-scenario-inventory) covers insertion, trim, cancellation, and reopening. Raw Base, Base, and Insert share the candidate field controls. |
-| Search | History records accepted queries with their text, hex, or translation-table representation. Tab converts the one query and maps the caret to the corresponding byte position. Hex paste accepts digits and spaces. Text paste follows the active encoding and case map. Mapped entries require a compatible translation table. | [H10 Search](reference/hiew-8.63.md#differential-scenario-inventory) covers paired fields, Tab, insertion, and trim. |
+| Search | History records accepted queries with their text, hex, or translation-table representation. Tab converts the one query and maps the caret to the corresponding byte position. Hex paste takes a [list of bytes](#paste-bytes), also with `?` for any digit. Text paste follows the active encoding and case map. Mapped entries require a compatible translation table. | [H10 Search](reference/hiew-8.63.md#differential-scenario-inventory) covers paired fields, Tab, insertion, and trim. |
 | Calculator | History records successful expressions, without reevaluating on recall. Ctrl+E still evaluates with overflow checks. Paste accepts up to 512 ASCII bytes. | [Windows Calculator](reference/hiew-8.63.md#calculator) covers clearing, insertion, retained results, and Help. |
 | Files mask | F10 opens the current mask. History records accepted masks. Paste accepts up to 40 ASCII bytes. | [Windows Files](reference/hiew-8.63.md#file-listing) covers F10, the initial field, and applying a mask. |
 | Screen export path | History records only completed exports. Paste accepts Unicode paths up to 4,096 UTF-8 bytes. The overwrite confirmation accepts explicit key presses. | [H24](reference/hiew-8.63.md#h24-screen-export) covers the original filename prompt, export, and canceled overwrite. Path history is candidate behavior. |
 | Code assembler and fill assembler | Separate histories for successfully staged Code instructions and instructions appended to a fill draft. Both fields start in insertion mode and accept printable ASCII source up to 256 bytes. Opening the Code assembler still seeds the current instruction. | [H20](reference/hiew-8.63.md#differential-scenario-inventory) covers the original Code input workflow. The [paired prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) verifies trimming and Shift+Insert. Page Down in the original Code assembler reported no history after staging two instructions. In the fill assembler, Page Down listed an instruction already added to the pattern. |
-| Block fill pattern | History records completed fills as bytes and supplies the next draft. The first typed digit or valid paste replaces that draft. Page Down opens history even before the first fill. Esc returns to the draft and Enter on an empty history clears it. Tab preserves the bytes while switching between Hex and ASCII. Paste accepts Hex digits and spaces in Hex or representable CP437 characters in ASCII, up to 20 pattern bytes. Trimming at a low-nibble caret keeps the high digit and zeroes the low digit. | [H10 pattern and nested assembler](evidence/hiew-8.63-windows-fill-prompts.json) covers trimming, clipboard shortcuts, and history. |
+| Block fill pattern | History records completed fills as bytes and supplies the next draft. The first typed digit or valid paste replaces that draft. Page Down opens history even before the first fill. Esc returns to the draft and Enter on an empty history clears it. Tab preserves the bytes while switching between Hex and ASCII. Paste accepts a [list of bytes](#paste-bytes) in Hex or representable CP437 characters in ASCII, up to 20 pattern bytes. Trimming at a low-nibble caret keeps the high digit and zeroes the low digit. | [H10 pattern and nested assembler](evidence/hiew-8.63-windows-fill-prompts.json) covers trimming, clipboard shortcuts, and history. |
 | Save Copy As | History records successfully published copies. F1 opens Help. Closing Help or correcting a failed write restores the path and caret. | Hiewbie recovery workflow. |
 | Read block | Separate histories for the source path, offset, and length of completed imports. Insert or Ctrl+B changes destination placement. Ctrl+T or Ctrl+Insert changes typing mode in the active field. F1 opens Help for the active field or review. Enter advances to review or explicitly stages the reviewed range. | The [paired prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) verifies trimming and Shift+Insert and records HIEW sharing the Read and Write block path history. The sampled HIEW import wrote immediately into the marked range. Hiewbie reviewed and staged the write at the cursor. |
 | Write block and Export patch | Paths and the Write block offset have separate histories for published output. File fields accept Unicode paths up to 4,096 UTF-8 bytes, and offsets and lengths accept up to 64 ASCII bytes. F1 opens Help for the active field or confirmation. In native Write block, F9 opens Files from the path field, and Space on the same Help row runs the command. While Help is open, Enter only closes Help. Confirmations do not accept paste. | [Windows block export](reference/hiew-8.63.md#block-marking-scoped-search-and-export) covers the original path, offset, and format transitions. The [paired prompt replay](evidence/hiew-8.63-windows-assembly-block-prompts.json) covers path trimming, paste, and history recall. Patch export is a hiewbie workflow. |
@@ -3195,6 +3224,13 @@ outside the destination span are preserved. An output offset past EOF
 creates a zero-filled gap. Esc from the table chooser returns to the offset
 field. Esc during staging cancels the export before commit. Export is
 available for a read-only source and requires a distinct regular output file.
+
+In Hex or Decode view, Ctrl+Insert puts the bytes of a fixed block on the clipboard as hex
+digits, `41 80 E0 0A`, in rows of 16. Hex edit takes them back. Shift+Delete copies the
+characters that Hex shows for the block, as in HIEW 8.63. Tabs and line breaks stay what
+they are. Both take up to 1 MiB and are in F1 `/` as `block.copy-bytes` and
+`block.copy-text`, for keyboards without these keys. The clipboard is the one of
+[Screen export](#screen-export), also in an SSH session.
 
 Shift+F4 PrtBlk, also available as `block.print`, prints a fixed block in Hex
 or Decode view to a separate file. The rows are those of the view: its local

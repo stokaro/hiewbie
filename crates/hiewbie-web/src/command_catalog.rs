@@ -41,6 +41,7 @@ pub(crate) enum Support {
     DisplayBase,
     Goto,
     CopyAddress,
+    CopyBlock,
     Addresses,
     Macro,
     FileInformation,
@@ -93,6 +94,7 @@ pub(crate) fn support(id: &str) -> Support {
         "view.choose-mode" => Unsupported("Use the browser mode control or view.set-mode."),
         "navigate.open-goto" => Goto,
         "navigate.copy-address" => CopyAddress,
+        "block.copy-bytes" | "block.copy-text" => CopyBlock,
         "navigate.show-addresses" => Addresses,
         "search.open" => Search,
         "search.open-16-bytes" | "search.open-48-bytes" => {

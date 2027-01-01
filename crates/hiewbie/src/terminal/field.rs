@@ -13,6 +13,7 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use hiewbie_core::calculator::result_entry;
+use hiewbie_core::hex_text::{HexTextError, has_control_data};
 
 use crate::settings::cursor::{CaretMode, LineEditMode};
 
@@ -598,6 +599,30 @@ pub(super) fn check_paste(input: &str, limit: usize) -> Result<(), &'static str>
     } else {
         Ok(())
     }
+}
+
+/// Room for `0x00, ` and a line break around each byte.
+pub(super) const HEX_PASTE_WIDTH: usize = 8;
+
+/// The bytes that a pasted text adds to a Hex field, as pairs of digits. Its
+/// rows can have tabs and line breaks. `inside_byte` tells that the caret is
+/// between two digits, where whole bytes would change the ones around them.
+pub(super) fn pasted_hex<T>(
+    text: &str,
+    limit: usize,
+    inside_byte: bool,
+    parse: impl FnOnce(&str) -> Result<T, HexTextError>,
+) -> Result<T, String> {
+    if text.len() > limit {
+        return Err("Paste exceeds the field limit".into());
+    }
+    if has_control_data(text) {
+        return Err("Paste contains control characters".into());
+    }
+    if inside_byte {
+        return Err("Nothing pasted: complete the byte before the caret first".into());
+    }
+    parse(text).map_err(|error| format!("Nothing pasted: {error}"))
 }
 
 pub(super) struct History<T>(VecDeque<T>);

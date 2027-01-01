@@ -97,6 +97,16 @@ pub fn pc_glyph(byte: u8) -> char {
     }
 }
 
+/// The byte that [`pc_glyph`] draws as this character. A blank is a space.
+#[must_use]
+pub fn encode_pc_glyph(character: char) -> Option<u8> {
+    encode_cp437(character).or_else(|| {
+        (0..0x20)
+            .chain([0x7f])
+            .find(|&byte| pc_glyph(byte) == character)
+    })
+}
+
 mod legacy;
 
 pub use legacy::LegacyCodePage;

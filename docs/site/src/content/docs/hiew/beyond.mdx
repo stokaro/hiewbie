@@ -133,6 +133,10 @@ Press <kbd>F9</kbd> to save changes across pages or <kbd>Esc</kbd> to discard th
 edit. hiewbie keeps a private draft and asks when you open the file again: <kbd>Y</kbd> brings the edit back, <kbd>N</kbd> deletes the
 draft. The file itself does not change before you save. You can [turn the draft off](/reference/settings/#unsaved-changes). <Decided ids="SPILL-02" />
 
+**A paste writes the right bytes or nothing.** Copy `0x1, 0x23, 0x4`, press <kbd>F3</kbd> in Hex and paste. HIEW 8.63 skips what it
+does not know and joins the other digits, which gives `01 02 30`. hiewbie writes `01 23 04`. When a text is not clear, such as
+`DE AD B`, the file stays as it is and the message says why. Search and replace read bytes in the same way. <Decided ids="CLIP-01" />
+
 **The assembler changes only what you change.** <kbd>F3</kbd> and <kbd>F2</kbd> in Code open the instruction at the cursor as text. When you only
 press <kbd>Enter</kbd>, HIEW 8.63 can write another instruction: `and rsp,-10h` becomes `and rsp,0F0h`, which is three bytes longer and
 overwrites the next ones. hiewbie keeps the bytes. Its field also shows the number as `-010` and not as `0F0`, so the number stays the
@@ -183,6 +187,8 @@ first without a question and ignores the second. <Decided ids="H22-17 H22-20" />
 - Wide Files marks directories and file types in the first cell of each name. <Decided ids="FILE-02" />
 - A long Decode label can use a separate line above its instruction with the same address. <Decided ids="DEC-42" />
 - In DOS MZ and PE Decode view, <kbd>Shift+F8</kbd> Reloc shows loader writes that touch the current instruction. Press <kbd>Enter</kbd> to open a record in Hex and <kbd>Backspace</kbd> to return. HIEW 8.63 leaves this key unbound. <Decided ids="DEC-52" />
+- <kbd>Ctrl+Insert</kbd> copies a marked block as hex digits, which Hex edit pastes back. <kbd>Shift+Delete</kbd> copies its
+  characters, as HIEW does, and goes on after a zero byte. <Decided ids="CLIP-02" />
 - A Crypt program can have comments and empty lines. <Decided ids="CRY-01" />
 - The list of macros shows the steps of a macro, and you can move or remove one. <Decided ids="MAC-01" />
 - Lists of exports show C++ names as declarations after <kbd>F5</kbd>, and all names that share a number. <Decided ids="HDR-29 HDR-30" />

@@ -29,6 +29,7 @@ pub mod format_view;
 pub mod formats;
 mod hex_layout;
 mod hex_replacement;
+pub mod hex_text;
 pub mod instructions;
 mod jump_table;
 pub mod listing;

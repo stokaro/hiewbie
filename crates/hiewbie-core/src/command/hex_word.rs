@@ -2,9 +2,65 @@
 //! the alignment in the recorded command so replay needs no table state.
 
 use super::{ByteSource, Editor, Error, FileOffset, ViewMode};
+use crate::MAX_READ_BYTES;
 use crate::document::OlderValue;
 
 impl<S: ByteSource> Editor<S> {
+    /// Write pasted bytes in Hex edit as one Undo step and go past them.
+    /// They replace the bytes from `start` on, or go between them while
+    /// inserting. Bytes past the end make the file longer.
+    pub fn paste_bytes(&mut self, start: FileOffset, bytes: &[u8]) -> Result<(), Error> {
+        self.require_editing()?;
+        if self.mode != ViewMode::Hex {
+            return Err(Error::Unavailable("Paste bytes in Hex edit"));
+        }
+        let Some(available) = self.document.len().checked_sub(start.get()) else {
+            return Err(Error::OutOfBounds {
+                offset: start.get(),
+                length: bytes.len() as u64,
+                document_len: self.document.len(),
+            });
+        };
+        let replaced = if self.insert_mode {
+            0
+        } else {
+            available.min(bytes.len() as u64)
+        };
+        let grows = replaced < bytes.len() as u64;
+        if grows {
+            self.require_resize()?;
+        }
+        self.document.replace_literal(start, replaced, bytes)?;
+        self.interrupt_recording("This recording contains a paste, which has no portable command");
+        if grows {
+            self.structure_changed();
+        }
+        self.cursor = FileOffset::new(start.get() + bytes.len() as u64);
+        Ok(())
+    }
+
+    /// The marked block for the clipboard, in Hex or Decode.
+    pub fn read_marked_block(&mut self, limit: usize) -> Result<Vec<u8>, Error> {
+        let range = self
+            .block_selection()
+            .filter(|block| !block.is_marking)
+            .ok_or(Error::Unavailable("Finish marking a block first"))?
+            .range;
+        let length = usize::try_from(range.len)
+            .ok()
+            .filter(|length| *length <= limit)
+            .ok_or(Error::LimitExceeded {
+                resource: "bytes for the clipboard",
+                limit,
+            })?;
+        let mut bytes = vec![0; length];
+        for (index, chunk) in bytes.chunks_mut(MAX_READ_BYTES).enumerate() {
+            let at = range.offset.get() + (index * MAX_READ_BYTES) as u64;
+            self.document.read_at(FileOffset::new(at), chunk)?;
+        }
+        Ok(bytes)
+    }
+
     pub(super) fn append_hex_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.require_editing()?;
         if self.mode != ViewMode::Hex

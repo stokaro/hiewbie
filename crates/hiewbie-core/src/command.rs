@@ -590,6 +590,10 @@ pub enum ViewControl {
     Mode,
     Goto,
     CopyAddress,
+    /// Put the marked block on the clipboard as pairs of hex digits.
+    CopyBlockBytes,
+    /// Put the characters of the marked block on the clipboard.
+    CopyBlockText,
     Search,
     /// Open Search in Hex with the bytes at the cursor as the pattern.
     SearchBytes(SearchSeed),
@@ -2075,6 +2079,17 @@ impl<S: ByteSource> Editor<S> {
                 Some("Available in Hex view")
             }
             ShiftBlockBack | ShiftBlockForward
+                if self.block_selection().is_none_or(|block| block.is_marking) =>
+            {
+                Some("Finish marking a block first")
+            }
+            CopyBlockBytes | CopyBlockText if self.mode == ViewMode::Text => {
+                Some("Available in Hex or Decode")
+            }
+            CopyBlockBytes | CopyBlockText if self.is_editing() => {
+                Some("Finish the edit transaction first")
+            }
+            CopyBlockBytes | CopyBlockText
                 if self.block_selection().is_none_or(|block| block.is_marking) =>
             {
                 Some("Finish marking a block first")
