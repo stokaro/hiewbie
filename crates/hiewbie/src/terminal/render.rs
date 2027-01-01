@@ -1158,6 +1158,10 @@ impl<S: ByteSource> Ui<S> {
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
             Some(Dialog::IntegerChoice(choice)) => choice.render(frame, area),
+            Some(Dialog::PasteReview(review)) => {
+                let close = self.render_paste_review(frame, area, review);
+                self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
+            }
             Some(Dialog::LineFeed(selected)) => {
                 super::text_view::render_line_feed(frame, area, *selected)
             }
@@ -1638,6 +1642,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::Integer(input)) = self.dialog.as_ref() {
             modal_keys::render(frame, area, input.functions(), Bar::Wide);
+            return;
+        }
+        if let Some(Dialog::PasteReview(review)) = self.dialog.as_ref() {
+            modal_keys::render(frame, area, &review.functions(), Bar::Wide);
             return;
         }
         if let Some(Dialog::IntegerChoice(choice)) = self.dialog.as_ref() {

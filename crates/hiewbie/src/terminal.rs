@@ -56,6 +56,7 @@ mod ne_header;
 mod netware_header;
 mod ordinal_names;
 mod palette;
+mod paste_review;
 mod patches;
 mod pe_checksum;
 mod pe_exceptions;
@@ -2586,6 +2587,7 @@ enum Dialog {
         reload: bool,
     },
     FileName(Box<file_prompt::FilePrompt>),
+    PasteReview(Box<paste_review::PasteReview>),
     /// A window of the Ctrl+F3 run (FK-52).
     ReplaceRun(replace_run::Prompt),
     SearchMiss(Option<FileOffset>),
@@ -2705,6 +2707,8 @@ struct Ui<S: ByteSource> {
     file_access: FileAccess,
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
+    /// How Paste numbers read its last text.
+    number_format: hiewbie_core::number_text::NumberFormat,
     crypt: hiewbie_core::transform::TransformSource,
     prompt_histories: [History<String>; 4],
     base_presets: base::BasePresets,
@@ -2890,6 +2894,7 @@ impl<S: ByteSource> Ui<S> {
             file_access: FileAccess::Read,
             edit_format: None,
             calculator: Calculator::default(),
+            number_format: paste_review::DEFAULT_FORMAT,
             crypt: Default::default(),
             prompt_histories: Default::default(),
             base_presets: Default::default(),
@@ -3576,6 +3581,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Screen(panel)) => panel.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
                 Some(Dialog::FileName(prompt)) => prompt.paste_limit(),
+                Some(Dialog::PasteReview(review)) if review.help.is_none() => Some(review.limit()),
                 None if self.pastes_bytes() => Some(hiewbie_core::hex_text::HEX_TEXT_LIMIT),
                 _ => None,
             }
@@ -3662,6 +3668,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Screen(panel)) => panel.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
             Some(Dialog::FileName(prompt)) => prompt.paste(data),
+            Some(Dialog::PasteReview(_)) => self.paste_into_review(data),
             Some(Dialog::BytePattern(input)) => {
                 if let Err(error) = input.paste(data) {
                     self.notice(error);
@@ -5033,6 +5040,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
+            Dialog::PasteReview(review) => self.paste_review_key(review, key),
             Dialog::FileName(mut prompt) => match prompt.key(key) {
                 file_prompt::Action::Continue => {
                     self.dialog = Some(Dialog::FileName(prompt));
