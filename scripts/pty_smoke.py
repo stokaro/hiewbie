@@ -12234,8 +12234,10 @@ def structures_edit_save(binary: Path, directory: Path, *, record: bool) -> list
         session.save_hex_patch(b"54", "Rename first section byte without changing TE translation fields", path)
         expected[40] = 0x54
         session.expect_file(bytes(expected))
-        session.send(F8 + b"t", "Open TE structure records", expect_output=b"28+28")
-        session.send(END, "Select the final, unsupported relocation", expect_output=b"type 15")
+        session.send(F8 + b"t", "Open TE structure records", expect_output=b"Num Status")
+        session.send(F2, "Show the place of the first record", expect_output=b"FO 28+28")
+        session.send(ESC, "Return to the records")
+        session.send(END, "Select the final, unsupported relocation", expect_output=b"unsupported")
         screen = TerminalScreen(WIDTH, HEIGHT)
         screen.feed(session.output)
         selected = screen.lines()
@@ -12569,7 +12571,9 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         )
         session.send(ESC, "Close the recovered Symbols page")
         session.send(F8 + b"t" + b"\x1b[F" + UP, "Select the relocation above its symbol record")
-        session.expect_current_frame(b"Logical target L +8+4", "the relocation target was not selected")
+        session.send(F2, "Show the logical target of the relocation", expect_output=b"L +8+4")
+        session.send(ESC, "Return to the relocation")
+        records = session.wait_for_screen("'D' = logical bytes", "the records did not return").lines()
         session.send(b"d", "Open the decoded relocation target", expect_output=b"ELF logical section")
         # The decoded bytes can be drawn after the pane title and a quiet window.
         screen = session.wait_for_screen(
@@ -12588,7 +12592,9 @@ def cancellable_elf_metadata(binary: Path, directory: Path, *, record: bool) -> 
         if screen.lines() != pane:
             session.fail("modified navigation or Help moved the logical viewport")
         session.send(ESC, "Return to the original relocation row")
-        session.expect_current_frame(b"Logical target L +8+4", "return did not restore the selected relocation")
+        returned = session.wait_for_screen("'D' = logical bytes", "return did not restore the records")
+        if returned.lines() != records:
+            session.fail("return did not restore the selected relocation")
         session.send(ESC, "Return from structures to the ELF header")
         session.send(ESC, "Close the ELF header")
         session.send(F10, "Exit the unchanged compressed ELF", expect_exit=True)
