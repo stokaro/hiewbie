@@ -613,6 +613,8 @@ pub enum ViewControl {
     WidenOpcodeColumn,
     /// Show the complete text of the current Decode row.
     CodeRow,
+    /// Compare the document with another file.
+    CompareFile,
     ToggleCodeImportNames,
     ToggleNeOrdinalNames,
     Insert,

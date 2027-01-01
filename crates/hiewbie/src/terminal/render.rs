@@ -125,6 +125,7 @@ pub(super) enum FilePreparation {
     Annotations,
     Replacements,
     Names,
+    Compare,
 }
 
 pub(super) fn render_file_preparation(
@@ -161,6 +162,7 @@ pub(super) fn render_file_preparation(
         ),
         Replacements => ("Checking selected replacement files", "Canceling review"),
         Names => ("Reading the Names input", "Canceling the Names import"),
+        Compare => ("Comparing both files", "Canceling the report"),
         Annotations => ("Verifying the source revision", "Canceling verification"),
         Symbols => ("Inspecting symbol metadata", "Canceling symbol inspection"),
     };
@@ -957,6 +959,13 @@ impl<S: ByteSource> Ui<S> {
             );
             return;
         }
+        if let Some(Dialog::Compare(_)) = &self.dialog
+            && let Some(Dialog::Compare(mut panel)) = self.dialog.take()
+        {
+            self.render_compare(frame, area, &mut panel);
+            self.dialog = Some(Dialog::Compare(panel));
+            return;
+        }
         if let Some(Dialog::Patches(browser)) = &mut self.dialog {
             browser.render(frame, area, &self.patch_export_history);
             return;
@@ -1189,6 +1198,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::InstructionRelocations(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
+                | Dialog::Compare(_)
                 | Dialog::PeChecksum(_)
                 | Dialog::Mode(_)
                 | Dialog::AddressMap(_)
@@ -1607,6 +1617,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(Dialog::LogicalSection(section)) = &self.dialog {
             modal_keys::render(frame, area, section.functions(), Bar::Wide);
+            return;
+        }
+        if matches!(self.dialog, Some(Dialog::Compare(_))) {
+            // The comparison covers the screen and draws its own keys.
             return;
         }
         if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {

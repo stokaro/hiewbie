@@ -117,6 +117,7 @@ pub(crate) fn support(id: &str) -> Support {
         | "analysis.toggle-ne-ordinals" => {
             Unsupported("The browser uses its own Decode presentation.")
         }
+        "file.compare" => Unsupported("The browser editor compares no files."),
         "analysis.open-address-map" => Unsupported(
             "The browser switches banks with analysis.select-bank in Advanced commands.",
         ),

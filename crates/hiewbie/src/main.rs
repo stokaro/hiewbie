@@ -4,6 +4,7 @@ mod batch_output;
 mod capability_output;
 mod clipboard;
 mod command_output;
+mod compare_output;
 mod encoding_output;
 mod extension_http;
 mod extension_output;
@@ -135,6 +136,10 @@ Options:
           --in-place   Save each changed file
           --keep-going  Write the other files when one of them fails
           --json       Print a schema v1 report
+      --compare LEFT RIGHT  Show the differences of two files; must come first. Takes
+                      these options, and --json prints a schema v1 report:
+          --anchor L:R  These offsets of both files belong together (hex, or decimal
+                       with suffix t); can be used several times
       --replay-commands SCRIPT FILE  Replay semantic commands in memory
       --macro SCRIPT  Replay a portable JSON macro when opening a file
       --replay-offset OFFSET  Start --macro or --replay-commands at this file offset
@@ -193,6 +198,7 @@ Examples:
   hiewbie --capabilities --json
   hiewbie --commands --json
   hiewbie --batch --find '74 ?? 48' --replace 'EB ?? ??' a.dll b.dll
+  hiewbie --compare old.bin new.bin --anchor 200:240
   hiewbie --replay-commands scenario.json program.bin
   hiewbie --replay-commands scenario.json program.bin --replay-offset 200
   hiewbie --read-only program.bin
@@ -325,6 +331,7 @@ enum Invocation {
     ImportHiewState(settings::state::legacy::Import),
     ApplyPatch(patch_output::Request),
     Batch(batch_output::Request),
+    Compare(compare_output::Request),
     Recovery {
         action: RecoveryAction,
         source: PathBuf,
@@ -371,6 +378,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
     if args.peek().is_some_and(|argument| argument == "--batch") {
         args.next();
         return batch_output::Request::parse(args).map(Invocation::Batch);
+    }
+    if args.peek().is_some_and(|argument| argument == "--compare") {
+        args.next();
+        return compare_output::Request::parse(args).map(Invocation::Compare);
     }
     if args
         .peek()
@@ -2605,6 +2616,7 @@ fn run_invocation(invocation: Result<Invocation, String>) -> Result<(), String> 
         Ok(Invocation::Run(options)) => run(*options),
         Ok(Invocation::ApplyPatch(request)) => patch_output::run(&request),
         Ok(Invocation::Batch(request)) => request.run(&mut io::stdout().lock()),
+        Ok(Invocation::Compare(request)) => request.run(&mut io::stdout().lock()),
         Ok(Invocation::Recovery { action, source }) => recovery_output::run(action, &source),
         Err(error) => Err(error),
     }

@@ -6011,6 +6011,26 @@ check the marks, crop boundary, filtering and opening by the actual path.
 
 **In Help**, Files: Wide Files puts the directory separator or the file type before the name. *Why:* The type is visible beside the name even when the size and Mode columns are far away.
 
+### FILE-04
+
+**Pending**, for [#257](https://github.com/stokaro/hiewbie/issues/257). HIEW 8.63 compares no files. Its modules
+CRACK and others list the differences of two files at equal offsets. In hiewbie Alt+D shows the open file and
+another one, one above the other, as vbindiff does:
+
+```text
+ ► old.bin                                   00000200 of 00001000
+ 000001F0:  01 02 03 04-05 06 07 08-09 0A 0B 0C-0D 0E 0F 10  ☺☻♥♦♣♠•◘○◙♂♀♪♫☼►
+ 00000200:  74 05 90 90-...
+   new.bin                                   00000240 of 00001040  1 anchor
+ 00000230:  01 02 03 04-05 06 07 08-09 0A 0B 0C-0D 0E 0F 10  ☺☻♥♦♣♠•◘○◙♂♀♪♫☼►
+ 00000240:  EB 05 90 90-...
+ 2 bytes changed
+ 1Help   2Export 3Unlink 4Anchor 5Goto   6PrevDf 7NextDf 8Forget 9Reread
+```
+
+Red is used here for bytes that differ, and not for a warning. Alt+D has no function in HIEW. The keys and the
+window wait for approval. Tests: [`compare_tests.rs`](../crates/hiewbie/src/terminal/compare_tests.rs).
+
 ## Addresses
 
 ### ADR-01

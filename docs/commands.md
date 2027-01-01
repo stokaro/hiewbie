@@ -99,6 +99,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.toggle-reference-alignment` | None | Switch between instruction starts and every byte |
 | `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
 | `analysis.show-row` | None | Show the complete text of the current Decode row |
+| `file.compare` | None | Compare the document with another file; Alt+D |
 | `analysis.toggle-import-names` | None | Show or hide names, comments and resolved ARM operands in native Decode |
 | `analysis.toggle-ne-ordinals` | None | Load or show external NE ordinal names in native Decode view |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode. A row that names only data, or a call whose destination the file does not tell, opens the data or the cell in Hex |
@@ -607,6 +608,61 @@ order of the arguments. It is also complete when the exit status is 1. Each entr
 | `changes` | `offset`, `removed`, `inserted` and the first 16 bytes of each side in `before` and `after`. At most 256 for one file and 65,536 in total |
 
 The editor can also [search and replace in several files](#search), with a choice of single matches.
+
+### Compare two files
+
+Alt+D shows the open file and another one, one above the other. The upper half is the document
+with its pending edits. The window asks for the other file and proposes the next one of the command
+line, so `hiewbie old.bin new.bin` and then Alt+D, Enter compares them. Neither file changes.
+
+Bytes with another value are red in both halves. Bytes that only one file has are marked. The title of each half has
+the offset of its cursor.
+
+| Key | Effect |
+| --- | --- |
+| Arrows, Page Up, Page Down, Home, End | Move in both files together |
+| Tab | Puts the cursor into the other file |
+| F7 `NextDf`, F6 `PrevDf` | Go to the next and the previous difference, and say how long it is. Esc stops a long search |
+| F3 `Unlink`, `Link` | Moves only the file with the cursor, or both together again |
+| F4 `Anchor` | Says that the bytes at both cursors belong together |
+| F8 `Forget` | Forgets all anchors |
+| F5 `Goto` | Goes to an offset of the file with the cursor |
+| F9 `Reread` | Reads both files again, for example after a build. The place and the anchors stay |
+| F2 `Export` | Writes all differences to a new JSON file |
+| Enter | Goes to this place in the editor. Alt+D comes back to the same comparison |
+| Esc | Returns to the editor |
+
+Without an anchor, both files are compared from their first bytes. When one of them has more bytes in the middle,
+everything behind them differs. Then press F3, move each file to the same place behind the gap, and press F4. From
+there on both go together, and the extra bytes stand alone in front of it. Several anchors are possible. An anchor that
+crosses older ones replaces them, because a byte has only one partner.
+
+F9 reads the upper file only without pending edits. Anchors that lie behind the new end of a file go away, and the
+message counts them. The comparison looks for no function or moved block by itself. The browser editor does not have it.
+
+`hiewbie --compare LEFT RIGHT` prints the differences without the editor. `--anchor L:R` sets an anchor and can be used
+several times:
+
+```console
+$ hiewbie --compare old.bin new.bin --anchor 200:240
+old.bin -> new.bin
+  00000010  00000010  changed         2  74 05 -> EB 05
+  00000200  00000200  right-only     64  90 90 90 90 90 90 90 90 ...
+2 differences: 2 bytes changed, 0 only left, 64 only right
+```
+
+With `--json`, and with F2 in the editor, the report is one object with `schema_version` 1:
+
+| Field | Meaning |
+| --- | --- |
+| `left`, `right` | `path`, `length` and `sha256` of each file. The left one includes pending edits in the editor |
+| `anchors` | Pairs of offsets, left and right |
+| `complete` | False when there are more than 65,536 differences or 16 MiB of bytes on one side. The list then ends early |
+| `differences` | In the order of the files. Each has `kind`, `left_offset`, `right_offset`, `length` and the bytes of both sides as hex digits in `left` and `right` |
+
+`kind` is `changed`, `left-only` or `right-only`. An offset of a side without bytes is the place where they would stand.
+The left file and a complete report give the right file. The report is no [patch](patch-format.md), because an alignment
+by hand does not say how a change was meant.
 
 ### Semantic macros
 

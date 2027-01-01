@@ -524,6 +524,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::Strings(_) => "Strings",
         Dialog::References(_) => "references",
         Dialog::Patches(_) => "patches",
+        Dialog::Compare(_) => "compare",
         Dialog::PeChecksum(_) => "PE checksum",
         Dialog::SearchNotice(_) => "search notice",
         Dialog::SearchCount(_) => "search count",

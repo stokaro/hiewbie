@@ -43,6 +43,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::References(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
+            Dialog::Compare(panel) => panel.help.as_mut(),
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
             Dialog::BlockWrite(form) => form.help.as_mut(),
@@ -169,6 +170,7 @@ pub(super) enum HelpTopic {
     ReferenceResults,
     Patches,
     PatchReplace,
+    Compare,
     BlockTransfer,
     BlockRead,
     BlockReadReview,
@@ -281,6 +283,7 @@ impl HelpTopic {
             Self::ReferenceResults => "[Reference results]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
+            Self::Compare => "[Compare]",
             Self::BlockTransfer => "[Block transfer]",
             Self::BlockRead => "[Read block]",
             Self::BlockReadReview => "[Review block import]",
@@ -432,6 +435,7 @@ impl HelpTopic {
             Self::ReferenceResults => [REFERENCE_RESULTS, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
+            Self::Compare => [COMPARE, &[], &[]],
             Self::BlockTransfer => [BLOCK_TRANSFER, &[], &[]],
             Self::BlockRead => [BLOCK_READ, &[], &[]],
             Self::BlockReadReview => [BLOCK_READ_REVIEW, &[], &[]],
@@ -1513,6 +1517,7 @@ const CODE_MORE: &[Entry] = &[
 const VIEW_FALLBACKS: &[Entry] = &[
     key("D in Help", "List the differences from HIEW 8.63"),
     key("Alt-A", "Show offset, address, RVA and section together"),
+    key("Alt-D", "Compare this file with another one"),
     key("Ctrl-., . in Help", "Start or stop macro recording"),
     key("Ctrl--, - in Help", "Open the nine macro slots"),
     key("Alt-B", "Switch the sound of red windows"),
@@ -1686,6 +1691,21 @@ const PATCH_REVIEW: &[Entry] = &[
         "Navigation visits the preceding surviving byte",
     ),
     key("Empty result", "Navigation visits position zero"),
+];
+
+const COMPARE: &[Entry] = &[
+    key(
+        "Arrows, PgUp / PgDn",
+        "Move in both files, or in one after F3",
+    ),
+    key("Home / End", "Go to the start or the end of the file"),
+    key("Tab", "Put the cursor into the other file"),
+    key("Enter", "Go to this place in the editor"),
+    key(
+        "Escape",
+        "Return to the editor; Alt-D opens the comparison again",
+    ),
+    Entry::Text("To pair bytes at other offsets, press F3, move each file, and press F4."),
 ];
 
 const PATCH_REPLACE: &[Entry] = &[

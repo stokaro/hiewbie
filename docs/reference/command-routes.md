@@ -162,6 +162,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `file.arguments` | Ctrl+F9 | file-sessions |
 | `file.browse` | F9 | open-file |
 | `file.close` | Alt+F10 | close-file |
+| `file.compare` | — | The browser editor compares no files. |
 | `file.forget-saved-edits` | — | The browser editor keeps no values from before saved edits. |
 | `file.history` | — | file-sessions |
 | `file.information` | — | file-information |
