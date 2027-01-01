@@ -71,7 +71,10 @@ fn universal_signature_review_is_complete_and_independent_of_selected_member() {
     let output = screen(&mut ui, 80, 25);
     assert!(output.contains("Member 0 AArch64 @1000+500: covered code"));
     assert!(output.contains("Member 1 x86-64 @2000+500"));
-    assert!(output.contains("coverage unchanged"));
+    assert!(
+        output.contains("outside checked ranges; coverage"),
+        "{output}"
+    );
     key(&mut ui, KeyCode::Esc);
     assert_eq!(ui.editor.cursor(), cursor);
     assert_eq!(ui.editor.document().generation(), generation);
@@ -95,24 +98,31 @@ fn universal_signature_review_pages_every_affected_member() {
 
     open(&mut ui);
     let first = screen(&mut ui, 80, 25);
-    assert!(first.contains("Signature outcomes 1-7/11 | Shift+PgUp/PgDn"));
+    assert!(
+        first.contains("Signature outcomes 1-7/11 | Shift+PgUp/PgDn"),
+        "{first}"
+    );
     assert!(first.contains("Universal Mach-O directory changed"));
-    assert!(first.contains("Member 5 x86-64 @6000+500"));
-    assert!(!first.contains("Member 6 AArch64 @7000+500"));
+    assert!(!first.contains("Member 9 x86-64"));
 
-    assert_eq!(
-        ui.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::SHIFT)),
-        UiAction::Continue
-    );
-    let last = screen(&mut ui, 80, 25);
-    assert!(last.contains("Signature outcomes 5-11/11 | Shift+PgUp/PgDn"));
-    assert!(last.contains("Member 3 x86-64 @4000+500"));
-    assert!(last.contains("Member 9 x86-64 @A000+500"));
-
-    assert_eq!(
-        ui.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::SHIFT)),
-        UiAction::Continue
-    );
+    // The pages meet, and the last one is full.
+    let page_down = KeyEvent::new(KeyCode::PageDown, KeyModifiers::SHIFT);
+    let mut seen = first.clone();
+    let mut last = first.clone();
+    for _ in 0..3 {
+        assert_eq!(ui.key(page_down), UiAction::Continue);
+        last = screen(&mut ui, 80, 25);
+        seen.push_str(&last);
+    }
+    for member in 0..10 {
+        assert!(
+            seen.contains(&format!("Member {member} ")),
+            "{member}: {seen}"
+        );
+    }
+    assert!(last.contains("/11 | Shift+PgUp/PgDn"), "{last}");
+    assert!(last.contains("Member 9 x86-64 @A000+500"), "{last}");
+    assert_eq!(ui.key(page_down), UiAction::Continue);
     assert_eq!(screen(&mut ui, 80, 25), last);
     assert_eq!(
         ui.key(KeyEvent::new(KeyCode::Home, KeyModifiers::SHIFT)),
@@ -128,16 +138,16 @@ fn review_shows_exact_ranges_and_preserves_edits_undo_and_redo() {
     let changed = bytes(&mut ui);
     open(&mut ui);
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Pending patches"));
-    assert!(output.contains("2 ranges | 20 -> 20 bytes | +0 bytes"));
-    assert!(output.contains("0000000000000002 1  ->  0000000000000002 1"));
-    assert!(output.contains("Before: 32"));
-    assert!(output.contains("After:  AA"));
+    assert!(output.contains("═ Was at   Now at       Length  Before          After ═"));
+    assert!(output.contains(" 2 ranges, 20 -> 20 bytes, 'Space' = mark "));
+    assert!(
+        output.contains("║  00000002 00000002          1  32              AA  "),
+        "{output}"
+    );
     assert!(output.lines().last().unwrap().contains("2Export"));
     key(&mut ui, KeyCode::Down);
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("Before: 48 49"));
-    assert!(output.contains("After:  BB CC"));
+    assert!(output.contains("2  48 49           BB CC "), "{output}");
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
     assert_eq!(ui.editor.cursor().get(), 6);
@@ -227,7 +237,7 @@ fn help_export_cancel_and_paste_keep_the_active_transaction() {
     assert!(screen(&mut ui, 80, 25).contains("Paste contains control characters"));
     assert_eq!(ui.pending_nibble, Some(0xe));
     key(&mut ui, KeyCode::Esc);
-    assert!(screen(&mut ui, 80, 25).contains("Pending patches"));
+    assert!(screen(&mut ui, 80, 25).contains("═ Was at   Now at"));
     key(&mut ui, KeyCode::Esc);
     assert!(ui.dialog.is_none());
     assert_eq!(ui.pending_nibble, Some(0xe));
@@ -342,8 +352,8 @@ fn readonly_review_exports_through_shared_effects_and_clamps_deleted_eof() {
     );
     open(&mut ui);
     let output = screen(&mut ui, 80, 25);
-    assert!(output.contains("6 -> 3 bytes | -3 bytes"));
-    assert!(output.contains("After:  (empty)"));
+    assert!(output.contains("1 range, 6 -> 3 bytes"), "{output}");
+    assert!(output.contains(" none "), "{output}");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 2);
     key(&mut ui, KeyCode::Backspace);
@@ -397,12 +407,12 @@ fn patch_list_pages_and_alt_shortcut_reach_all_ranges() {
     assert!(screen(&mut ui, 80, 25).contains("100 ranges"));
     key(&mut ui, KeyCode::End);
     let end = screen(&mut ui, 80, 25);
-    assert!(end.contains("00000000000000C6"));
+    assert!(end.contains(" 000000C6 000000C6 "), "{end}");
     key(&mut ui, KeyCode::PageUp);
     let paged = screen(&mut ui, 80, 25);
     assert_ne!(paged, end);
     key(&mut ui, KeyCode::Home);
-    assert!(screen(&mut ui, 80, 25).contains("0000000000000000"));
+    assert!(screen(&mut ui, 80, 25).contains("║  00000000 00000000 "));
 }
 
 #[test]
@@ -478,7 +488,7 @@ fn f3_takes_back_one_change_and_leaves_the_others() {
     expected[17..19].copy_from_slice(&original[17..19]);
     assert_eq!(bytes(&mut ui), expected);
     let list = screen(&mut ui, 80, 25);
-    assert!(list.contains("1 ranges"), "{list}");
+    assert!(list.contains("1 range,"), "{list}");
     assert!(list.contains("Took back 1 change."), "{list}");
     // Undo works in the list and after it.
     control(&mut ui, KeyCode::Char('z'));
@@ -656,7 +666,7 @@ fn groups_take_a_name_switch_their_bytes_and_leave_other_edits() {
     key(&mut app, KeyCode::F(3));
     type_text(&mut app, "A1A2");
     let window = open_groups(&mut app);
-    assert!(window.contains("Patch groups"), "{window}");
+    assert!(window.contains("═    Group  "), "{window}");
     assert!(window.contains("No groups."), "{window}");
     // The keys that need a group say so.
     key(&mut app, KeyCode::F(8));
@@ -664,7 +674,7 @@ fn groups_take_a_name_switch_their_bytes_and_leave_other_edits() {
     add_group(&mut app, "First check");
     let window = screen(&mut app, 80, 25);
     assert!(window.contains("[x] First check"), "{window}");
-    assert!(window.contains("2 B at 00000000"), "{window}");
+    assert!(window.contains(" 2 B    00000000 "), "{window}");
     // Nothing is left for a second group.
     key(&mut app, KeyCode::F(2));
     assert!(screen(&mut app, 80, 25).contains("Every pending change is in a group"));

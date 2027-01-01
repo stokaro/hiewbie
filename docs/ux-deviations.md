@@ -36,6 +36,12 @@ that HIEW does not know, its way to draw rows is not a limit either. Such
 differences still get an entry. The color of a window has a meaning: red is for
 warnings and for actions that cannot be taken back.
 
+A third rule is from 2027-01-01: each new function looks as if it had always been a part
+of HIEW. A list is a cyan window with a double frame, the names of its columns in the
+upper border, and its keys on the function bar. What a row has no place for is in a window
+on a key, such as F2 `Info`. An approved function does not approve a window that looks
+different.
+
 ## Questions, progress and key texts
 
 The owner decided these on 2026-12-25 for
@@ -2216,7 +2222,7 @@ HIEW has no such key. *Why:* Bytes go to another file or program without a file 
 
 ## CLIP-04
 
-**Pending**, for [#1790](https://github.com/stokaro/hiewbie/issues/1790). Press Alt+P. HIEW 8.63 asks for a
+**Approved by the owner on 2027-01-01**, for [#1790](https://github.com/stokaro/hiewbie/issues/1790). Press Alt+P. HIEW 8.63 asks for a
 file and writes the whole screen without its first and last row, or copies it with `*`. Hiewbie also has F3
 `Area` in this window. The captured screen comes back, and the mouse or the arrow keys mark a part of
 it. Enter returns with `*` in the field, so a second Enter copies the part:
@@ -2231,6 +2237,9 @@ window stays as in HIEW, and a drag in Hex and Decode still marks a block. Hiewi
 version of HIEW, selects with the mouse at any time. Tests:
 [`the_arrow_keys_take_a_part_of_a_dialog_without_its_frame`](../crates/hiewbie/src/terminal/screen_export.rs),
 [`shift_and_an_arrow_or_a_drag_choose_the_same_part`](../crates/hiewbie/src/terminal/screen_export.rs).
+
+**In Help**, Windows: F3 in the window of Alt+P takes a part of the screen. HIEW takes the whole
+screen. *Why:* The text of a window comes without its frame.
 
 ## HEX-01
 
@@ -3348,10 +3357,13 @@ F6 for references and adds the separate path to the loader table.
 
 ## DEC-53
 
-**Pending.** Press Alt+L in Decode ([#1791](https://github.com/stokaro/hiewbie/issues/1791)).
+**Approved by the owner on 2027-01-01.** Press Alt+L in Decode ([#1791](https://github.com/stokaro/hiewbie/issues/1791)).
 The window, the key and the colors are those of HIEW 8.63. Its field takes 20 characters
 there. In hiewbie it takes 80 and scrolls, because the name of a function can be longer.
 Test: [`alt_l_highlights_a_text_in_every_row_of_decode`](../crates/hiewbie/src/terminal/code_columns_tests.rs).
+
+**In Help**, Code: Alt+L takes a text of up to 80 characters. HIEW takes 20. *Why:* The name
+of a function can be longer.
 
 ## EXT-01
 
@@ -3621,35 +3633,31 @@ the F3 label, the form and the page staying open after a reviewed change.
 [`tile-pixels`](../examples/plugins/tile-pixels/README.md), open a file that
 its view applies to, and run `extension.tile-pixels.tiles` from the F1 command
 index in Hex at 80×25. HIEW 8.63 has no pixel views and no views from
-extensions. The candidate opens a resident view (ADR 0013) that takes the
-screen while it has the focus, as the byte map does:
+extensions. The candidate opens a resident view (ADR 0013) in a window over the
+document while it has the focus, as the byte map does. Since 2027-01-01 it has the
+frame and the function bar of a HIEW list:
 
 ```text
-┌ PXT1 tiles ──────────────────────────────────────────────────────────────────┐
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│Cell 0,0 = 0  FO 00000008                                                     │
-│PXT1: 3 1-bit and 4 2-bit tiles                                               │
-│Esc editor | Enter open | printable keys act                                  │
-└──────────────────────────────────────────────────────────────────────────────┘
+╔═════════════════════════════ PXT1 tiles ═════════════════════════════╗
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║ Cell 0,0 = 0  FO 00000008                                            ║
+╚══════════════════ PXT1: 3 1-bit and 4 2-bit tiles ═══════════════════╝
+ 1Help   2       3       4       5       6       7       8       9      10
 ```
 
 Each character shows two cells with the upper half block `▀`: the upper cell
@@ -3658,14 +3666,14 @@ plugin's palette in 24-bit color. Here the grid has 32 by 18 cells, four
 8-by-8 tiles in a row. The cell under the cursor is drawn black or white,
 whichever stands out from its color. Below the grid are the cell line
 `Cell <x>,<y> = <index>  FO <offset>` (`no bytes` for a cell without bytes,
-`No cells` for an empty grid), the plugin's message or `<width> x <height>
-cells`, and the keys line of resident views. The arrows move by a cell, PgUp
+`No cells` for an empty grid). The plugin's message or `<width> x <height>
+cells` is in the lower border. The arrows move by a cell, PgUp
 and PgDn by a page, Home and End to the ends of the row; a click selects a
 cell and the wheel moves two rows. Enter or a double click goes to the first
 byte of the cell's tile and gives the keys to the editor, or says `This cell
 has no bytes`. Other printable keys go to the plugin. Tab and Esc work as in
 other resident views. At 96 columns or wider the view stays beside the bytes,
-40 cells wide. The browser draws the grid on a canvas in its resident panel,
+36 cells wide. The browser draws the grid on a canvas in its resident panel,
 with a frame round the selected cell and the cell line under it.
 
 The view opens only where an address map would (MAP-02): for a file that no
@@ -3673,7 +3681,7 @@ built-in format claims and that matches the plugin's signature. Otherwise the
 Commands index says `PXT1 tiles does not apply to this file; see
 analysis.set-pixel-view`. `analysis.set-pixel-view` with `<plugin>.<view>`
 opens it for any file, and `none` keeps pixel views closed. The decision
-covers the half-block grid, the cursor cell, the lines under the grid, its
+covers the half-block grid, the cursor cell, the line under the grid, its
 keys and the opening rule.
 
 ## PIX-02
@@ -3701,34 +3709,29 @@ changes`, takes Y or Enter, and names F5 and F8 on the function bar only.
 At 96 columns or wider the view stays beside the review and already shows the
 changed pixel, with `Cell 2,0 = 0`. Enter, F5, F8, Alt+F5 and Alt+F8 decide as
 in VIEW-02; each closes the review and returns to the view, which shows the
-result in its message line:
+result in its lower border:
 
 ```text
-┌ PXT1 tiles ──────────────────────────────────────────────────────────────────┐
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│Cell 2,0 = 0  FO 00000008                                                     │
-│Staged 1 changed byte; F9 saves, Ctrl+Z undoes                                │
-│Esc editor | Enter open | printable keys act                                  │
-└──────────────────────────────────────────────────────────────────────────────┘
+╔═════════════════════════════ PXT1 tiles ═════════════════════════════╗
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║ Cell 2,0 = 0  FO 00000008                                            ║
+╚═══════════ Staged 1 changed byte; F9 saves, Ctrl+Z undoes ═══════════╝
+ 1Help   2       3       4       5       6       7       8       9      10
 ```
 
 Esc discards the proposal; the grid and the plugin's message from before
@@ -3744,35 +3747,30 @@ proposed grid beside it, and the return to the view with its message.
 
 **Approved by the owner on 2026-12-18.** In the same state, let the plugin fail on a key, for example with
 a trap. HIEW 8.63 has no extension views that can fail. The view keeps its
-last grid, its keys line shows the reason, keys do nothing and no byte
+last grid, its lower border shows the reason, keys do nothing and no byte
 changes:
 
 ```text
-┌ PXT1 tiles ──────────────────────────────────────────────────────────────────┐
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│                                                                              │
-│Cell 2,0 = 3  FO 00000008                                                     │
-│PXT1: 3 1-bit and 4 2-bit tiles                                               │
-│Extension: module trapped                                                     │
-└──────────────────────────────────────────────────────────────────────────────┘
+╔═════════════════════════════ PXT1 tiles ═════════════════════════════╗
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                     ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║                                                                      ║
+║ Cell 2,0 = 3  FO 00000008                                            ║
+╚═════════════════════ Extension: module trapped ══════════════════════╝
+ 1Help   2       3       4       5       6       7       8       9      10
 ```
 
 After Esc closes the view, the command does not open it again for this
@@ -5157,7 +5155,7 @@ section when its cell is cut. This is the same for ELF and Mach-O, where the col
 
 ### HDR-35
 
-**Pending.** In a PE file, press F8, then Alt+F6, select a string and press
+**Approved by the owner on 2027-01-01.** In a PE file, press F8, then Alt+F6, select a string and press
 Ctrl+Enter ([#1792](https://github.com/stokaro/hiewbie/issues/1792)). HIEW 8.63 goes to
 the first `push` of the string's ID, in code or in data, and finds nothing in an x86-64
 file, where `LoadString` gets the ID in a register. Hiewbie also finds a `mov` of
@@ -5168,6 +5166,14 @@ HIEW, with the title `RVA` instead of `Offset`, because it has no file offsets. 
 [`code_that_passes_the_id_of_a_resource_string_is_found`](../crates/hiewbie/src/terminal/structure_tests.rs),
 [`the_search_for_a_string_id_reads_only_executable_sections`](../crates/hiewbie/src/terminal/structure_tests.rs),
 [`tab_shows_and_hides_the_addresses_of_pe_resources`](../crates/hiewbie/src/terminal/structure_tests.rs).
+
+The list has HIEW's names of types and its columns: `Type`, `Size`, the language under
+`ID`, and `Name`. F5 `Info`, a slot that HIEW leaves empty here, shows the place, the code page and
+the notes of the selected resource. Test:
+[`pe_resources_have_the_columns_of_hiew`](../crates/hiewbie/src/terminal/window_form_tests.rs).
+
+**In Help**, Headers: Ctrl+Enter in the strings of a PE file also finds x86-64 code that loads
+the string. HIEW looks for push only. *Why:* A 64-bit program passes the number in a register.
 
 ## x86 Decode against the Intel SDM
 
@@ -5986,23 +5992,27 @@ and this rule wait for approval. The regression is
 
 ### PATCH-02
 
-**Pending**, for [#256](https://github.com/stokaro/hiewbie/issues/256). HIEW 8.63 has no list of pending
+**Approved by the owner on 2027-01-01**, for [#256](https://github.com/stokaro/hiewbie/issues/256). HIEW 8.63 has no list of pending
 changes and no groups. In hiewbie F5 in the list of pending changes (Ctrl+U) opens the
 [patch groups](patch-format.md#patch-groups):
 
 ```text
-╔════════════════════ Patch groups ════════════════════╗
-║ [x] Skip the check            2 B at 00000000        ║
-║ [ ] Second                    2 B at 00000102 chosen on ║
-║                                                      ║
-║ For the old format                                   ║
-╚═══════════════ 'Space' = on or off ══════════════════╝
+╔═    Group                              Size    First at ═════════════╗
+║ [x] Skip the check                      2 B    00000000              ║
+║ [ ] Second                              2 B    00000102 chosen on    ║
+║                                                                      ║
+║ For the old format                                                   ║
+║                                                                      ║
+╚════════════════════════ 'Space' = on or off ═════════════════════════╝
  1Help   2Add    3Name   4Note   5Chosen 6       7Accept 8Delete
 ```
 
 The groups are in a file beside the inspected one, `NAME.hiewbie-groups.json`. After a start they are off until F5,
 because a program should not change a file that was only opened. Test:
 [`groups_take_a_name_switch_their_bytes_and_leave_other_edits`](../crates/hiewbie/src/terminal/patches_tests.rs).
+
+**In Help**, Hex: F5 in the list of changes (Ctrl+U) keeps changes as named groups, which go on and off.
+HIEW has no such list. *Why:* You can compare two experiments without making them again.
 
 ## Navigation
 
@@ -6072,7 +6082,7 @@ check the marks, crop boundary, filtering and opening by the actual path.
 
 ### FILE-03
 
-**Pending.** Start hiewbie with a mask, such as `hiewbie *.dll`
+**Approved by the owner on 2027-01-01.** Start hiewbie with a mask, such as `hiewbie *.dll`
 ([#1794](https://github.com/stokaro/hiewbie/issues/1794)). The
 [list of files](reference/hiew-8.63.md#masks-on-the-command-line) is that of HIEW 8.63.
 There are two differences. A mask without a file is an error that names the mask, and
@@ -6080,6 +6090,9 @@ HIEW leaves it out without a word. `/s` works on Windows only, because it is a p
 elsewhere, and `--subfolders` works on every system. Tests:
 [`masks_give_files_in_the_order_of_names_and_folders`](../crates/hiewbie/src/file/masks.rs),
 [`a_mask_fills_the_list_of_files`](../crates/hiewbie/src/main.rs).
+
+**In Help**, Files: A mask on the command line that fits no file is an error. HIEW leaves it out. *Why:* A
+typing mistake does not go unnoticed.
 
 ## Addresses
 

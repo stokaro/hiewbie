@@ -6,14 +6,17 @@ use hiewbie_core::patch::{PatchFile, PatchMatch, PatchPlan, PatchRange, PatchSta
 use hiewbie_core::{ByteSource, Command, Document, FileOffset, ViewMode};
 use ratatui::Frame;
 use ratatui::layout::Rect;
+use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::field::{History, TextField};
 use super::modal_keys::{self, Bar, Binding};
 use super::render::{
-    FOCUSED_ROW, PANEL, dialog_surface, render_file_question, row, two_title_dialog,
+    HEADER, PANEL, dialog_surface, list_surface, popup, render_file_question, row,
 };
 use super::save;
+use super::symbol_info::wrap;
+use super::symbols::render_rows;
 use super::{
     Dialog, EntryColumn, Help, HelpTopic, KeyCode, KeyEvent, KeyModifiers, Ui, UiAction,
     escaped_text, is_control_char,
@@ -21,6 +24,10 @@ use super::{
 use crate::settings::cursor::CaretMode;
 
 const PREVIEW_BYTES: usize = 16;
+/// Bytes of a range in its row.
+const ROW_BYTES: usize = 5;
+/// The surface of HIEW's lists of 72 columns.
+const WIDTH: u16 = 76;
 
 #[derive(Clone, Copy)]
 enum PatchCommand {
@@ -71,6 +78,8 @@ pub(super) struct PatchBrowser {
     signature: Vec<String>,
     signature_first: usize,
     signature_rows: usize,
+    /// The rows whose first bytes are read, and these bytes.
+    previews: (std::ops::Range<usize>, Vec<(String, String)>),
     export: Option<ExportPrompt>,
     progress: Option<String>,
     pub(super) help: Option<Help>,
@@ -126,6 +135,7 @@ impl<S: ByteSource> Ui<S> {
                     signature,
                     signature_first: 0,
                     signature_rows: 1,
+                    previews: Default::default(),
                     export: None,
                     progress: None,
                     help: None,
@@ -375,13 +385,10 @@ impl<S: ByteSource> Ui<S> {
             return action;
         }
         if key.modifiers == KeyModifiers::SHIFT && !browser.signature.is_empty() {
-            let last_page = browser
-                .signature
-                .len()
-                .saturating_sub(browser.signature_rows);
+            // Drawing keeps the last page full.
             match key.code {
                 KeyCode::Home => browser.signature_first = 0,
-                KeyCode::End => browser.signature_first = last_page,
+                KeyCode::End => browser.signature_first = browser.signature.len(),
                 KeyCode::PageUp => {
                     browser.signature_first = browser
                         .signature_first
@@ -390,8 +397,7 @@ impl<S: ByteSource> Ui<S> {
                 KeyCode::PageDown => {
                     browser.signature_first = browser
                         .signature_first
-                        .saturating_add(browser.signature_rows)
-                        .min(last_page);
+                        .saturating_add(browser.signature_rows);
                 }
                 _ => {}
             }
@@ -662,125 +668,145 @@ impl PatchBrowser {
         }))
     }
 
-    pub(super) fn render(&mut self, frame: &mut Frame<'_>, area: Rect, history: &History<String>) {
-        let body = two_title_dialog(
-            frame,
-            area,
-            96,
-            area.height.saturating_sub(2).min(23),
-            " Pending patches ".into(),
-            " 'Space' = mark ".into(),
-        )
-        .content;
-        if body.height == 0 || body.width == 0 {
+    /// Read the first bytes of the ranges on the screen, before and after.
+    fn read_rows<S: ByteSource>(&mut self, document: &mut Document<S>) {
+        let shown = self.first..self.first.saturating_add(self.rows.max(1));
+        if self.previews.0 == shown {
             return;
         }
-        let delta = i128::from(self.plan.target_len()) - i128::from(self.plan.source_len());
-        let summary = format!(
-            "{} ranges | {} -> {} bytes | {delta:+} bytes",
-            self.plan.ranges().len(),
-            self.plan.source_len(),
-            self.plan.target_len(),
-        );
-        frame.render_widget(Paragraph::new(summary).style(PANEL), row(body, 0));
-        if body.height > 1 {
-            frame.render_widget(
-                Paragraph::new(" Original offset/length      Current offset/length (hex)")
-                    .style(PANEL),
-                row(body, 1),
-            );
-        }
-        let signature_capacity = usize::from(body.height.saturating_sub(7)).min(8);
-        let advisory = (self.signature.len() + usize::from(self.signature.len() > 1))
-            .min(signature_capacity) as u16;
-        let signature_header = self.signature.len() > 1 && advisory > 1;
-        self.signature_rows = usize::from(advisory) - usize::from(signature_header);
-        self.signature_first = self
-            .signature_first
-            .min(self.signature.len().saturating_sub(self.signature_rows));
-        self.rows = usize::from(body.height.saturating_sub(7 + advisory)).max(1);
-        self.first = self.first.min(self.selected);
-        self.first = self.first.max(self.selected.saturating_sub(self.rows - 1));
-        let available = usize::from(body.height.saturating_sub(2)).min(self.rows);
-        for (index, range) in self
+        let ranges = self
             .plan
             .ranges()
             .iter()
-            .enumerate()
-            .skip(self.first)
-            .take(available)
-        {
-            let text = format!(
-                "{}{:016X} {:X}  ->  {:016X} {:X}",
+            .skip(shown.start)
+            .take(shown.len());
+        let previews = ranges
+            .map(|range| {
+                let mut bytes = [0; ROW_BYTES];
+                let count = range.original.len.min(ROW_BYTES as u64) as usize;
+                let before = document.read_source_at(range.original.offset, &mut bytes[..count]);
+                let before = before.map(|_| cell_preview(&bytes[..count], range.original.len));
+                let count = range.current.len.min(ROW_BYTES as u64) as usize;
+                let after = document.read_at(range.current.offset, &mut bytes[..count]);
+                let after = after.map(|_| cell_preview(&bytes[..count], range.current.len));
+                (before.unwrap_or_default(), after.unwrap_or_default())
+            })
+            .collect();
+        self.previews = (shown, previews);
+    }
+
+    /// The lines under the rows: what the selected row cannot hold, and the checks of the
+    /// signature.
+    fn notes(&mut self, rows: usize, width: usize) -> Vec<String> {
+        let mut notes = Vec::new();
+        let count = self.signature.len();
+        // Whole outcomes in the lines that the list can spare.
+        let room = rows.saturating_sub(6).min(8);
+        let fitting = |outcomes: &mut dyn Iterator<Item = &String>| {
+            let mut lines = 0;
+            let fits = |outcome: &&String| {
+                lines += wrap(outcome, width).len();
+                lines <= room
+            };
+            outcomes.take_while(fits).count()
+        };
+        let last_page = count - fitting(&mut self.signature.iter().rev());
+        self.signature_first = self.signature_first.min(last_page);
+        self.signature_rows = fitting(&mut self.signature.iter().skip(self.signature_first));
+        if count > 1 && self.signature_rows > 0 {
+            notes.push(format!(
+                "Signature outcomes {}-{}/{count} | Shift+PgUp/PgDn",
+                self.signature_first + 1,
+                self.signature_first + self.signature_rows,
+            ));
+        }
+        let signature = self.signature.iter().skip(self.signature_first);
+        for outcome in signature.take(self.signature_rows) {
+            notes.extend(wrap(outcome, width));
+        }
+        let long = self
+            .selected_range()
+            .is_some_and(|range| range.original.len.max(range.current.len) > ROW_BYTES as u64);
+        if long {
+            notes.push(format!("Before: {}", self.before));
+            notes.push(format!("After:  {}", self.after));
+        }
+        notes.extend(self.shift());
+        notes.extend(self.message.clone());
+        notes
+    }
+
+    pub(super) fn render<S: ByteSource>(
+        &mut self,
+        frame: &mut Frame<'_>,
+        area: Rect,
+        history: &History<String>,
+        document: &mut Document<S>,
+    ) {
+        let count = self.plan.ranges().len();
+        let state = format!(
+            " {count} {}, {} -> {} bytes, 'Space' = mark ",
+            if count == 1 { "range" } else { "ranges" },
+            self.plan.source_len(),
+            self.plan.target_len(),
+        );
+        let below_title = Rect::new(
+            area.x,
+            area.y.saturating_add(1),
+            area.width,
+            area.height.saturating_sub(1),
+        );
+        let body = list_surface(
+            frame,
+            area,
+            popup(below_title, WIDTH, area.height.saturating_sub(4)),
+            Line::from("═ Was at   Now at       Length  Before          After "),
+            Line::from(state).centered(),
+        );
+        if body.height == 0 || body.width == 0 {
+            return;
+        }
+        let notes = self.notes(usize::from(body.height), usize::from(body.width));
+        let below = notes.len().min(usize::from(body.height) - 1);
+        self.rows = (usize::from(body.height) - below).max(1);
+        self.first = self.first.min(self.selected);
+        self.first = self.first.max(self.selected.saturating_sub(self.rows - 1));
+        self.read_rows(document);
+        let list = Rect {
+            height: self.rows as u16,
+            ..body
+        };
+        if count == 0 {
+            render_rows(frame, list, 0, usize::MAX, 1, |_| {
+                "No pending changes".into()
+            });
+        }
+        let (shown, previews) = &self.previews;
+        render_rows(frame, list, self.first, self.selected, count, |index| {
+            let range = self.plan.ranges()[index];
+            let length = if range.original.len == range.current.len {
+                format!("{:X}", range.original.len)
+            } else {
+                format!("{:X}>{:X}", range.original.len, range.current.len)
+            };
+            let preview = index
+                .checked_sub(shown.start)
+                .and_then(|index| previews.get(index));
+            let (before, after) = preview.map_or(("", ""), |(before, after)| (before, after));
+            format!(
+                "{}{:08X} {:08X} {length:>10}  {before:<15} {after}",
                 if self.marked.contains(&index) {
                     '*'
                 } else {
                     ' '
                 },
                 range.original.offset.get(),
-                range.original.len,
                 range.current.offset.get(),
-                range.current.len,
-            );
-            frame.render_widget(
-                Paragraph::new(text).style(if index == self.selected {
-                    FOCUSED_ROW
-                } else {
-                    PANEL
-                }),
-                row(body, 2 + (index - self.first) as u16),
-            );
-        }
-        if self.plan.ranges().is_empty() && body.height > 2 {
-            frame.render_widget(
-                Paragraph::new("No pending changes").style(PANEL),
-                row(body, 2),
-            );
-        }
-        if advisory != 0 {
-            let first = body.height - 4 - advisory;
-            let mut line = first;
-            if signature_header {
-                let end = (self.signature_first + self.signature_rows).min(self.signature.len());
-                frame.render_widget(
-                    Paragraph::new(format!(
-                        "Signature outcomes {}-{}/{} | Shift+PgUp/PgDn",
-                        self.signature_first + 1,
-                        end,
-                        self.signature.len()
-                    ))
-                    .style(PANEL),
-                    row(body, line),
-                );
-                line += 1;
-            }
-            for text in self
-                .signature
-                .iter()
-                .skip(self.signature_first)
-                .take(self.signature_rows)
-            {
-                frame.render_widget(Paragraph::new(text.as_str()).style(PANEL), row(body, line));
-                line += 1;
-            }
-        }
-        if body.height >= 7 {
-            for (line, text) in [
-                format!("Before: {}", self.before),
-                format!("After:  {}", self.after),
-                self.shift().unwrap_or_else(|| {
-                    "Hex preview: first 16 bytes; full ranges are exported".to_owned()
-                }),
-                self.message.clone().unwrap_or_default(),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                frame.render_widget(
-                    Paragraph::new(text).style(PANEL),
-                    row(body, body.height - 4 + line as u16),
-                );
-            }
+            )
+        });
+        for (line, note) in notes.iter().take(below).enumerate() {
+            let line = row(body, (self.rows + line) as u16);
+            frame.render_widget(Paragraph::new(note.as_str()).style(HEADER), line);
         }
         if let Some(progress) = &self.progress {
             render_message(frame, area, " Export patch ", progress);
@@ -822,6 +848,21 @@ impl PatchBrowser {
                 render_file_question(frame, area, "Replace the existing file", &path, None);
             }
         }
+    }
+}
+
+/// The first bytes in a column of the list, with an arrow when there are more.
+fn cell_preview(bytes: &[u8], full_length: u64) -> String {
+    let digits: Vec<_> = bytes.iter().map(|byte| format!("{byte:02X}")).collect();
+    let more = if full_length > bytes.len() as u64 {
+        "→"
+    } else {
+        ""
+    };
+    if full_length == 0 {
+        "none".into()
+    } else {
+        digits.join(" ") + more
     }
 }
 

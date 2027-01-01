@@ -128,6 +128,8 @@ mod te_header;
 mod tolerant_header;
 #[path = "wide_layout_tests.rs"]
 mod wide_layout;
+#[path = "window_form_tests.rs"]
+mod window_form;
 
 #[path = "../../../../tests/fixtures/macho_dyld.rs"]
 mod dyld;

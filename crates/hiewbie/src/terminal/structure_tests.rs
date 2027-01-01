@@ -27,6 +27,14 @@ pub(super) mod ne;
 #[path = "../../../../tests/fixtures/netware_images.rs"]
 pub(super) mod netware;
 
+/// The window of F2 over the list of structure records.
+fn record_info(app: &mut Ui<MemorySource>, width: u16, height: u16) -> String {
+    key(app, KeyCode::F(2));
+    let info = screen(app, width, height);
+    key(app, KeyCode::Esc);
+    info
+}
+
 #[test]
 fn dos_mz_large_table_reaches_the_last_row_and_checked_word() {
     let (image, load) = dos::many_mz_relocations(12_997);
@@ -37,7 +45,8 @@ fn dos_mz_large_table_reaches_the_last_row_and_checked_word() {
     let page = screen(&mut app, 120, 32);
     assert!(page.contains("12997 records"), "{page}");
     assert!(page.contains("DOS relocation 12996"));
-    assert!(page.contains(&format!("Record FO {:X}+4", 0x1c + 12996 * 4)));
+    let info = record_info(&mut app, 120, 32);
+    assert!(info.contains(&format!("Record   FO {:X}+4", 0x1c + 12996 * 4)));
     key(&mut app, KeyCode::Enter);
     assert_eq!(app.editor.cursor().get(), (load + 4) as u64);
     assert!(!app.editor.document().is_dirty());
@@ -170,7 +179,7 @@ fn portable_metadata_help_uses_the_same_commands_as_physical_keys() {
                 key(app, KeyCode::Down);
             }
             let records = screen(&mut fallback, 100, 30);
-            assert!(records.contains("Format structure records"));
+            assert!(records.contains("Num Status | Record | Name"));
             assert!(records.lines().last().unwrap().contains(label));
             control(&mut fallback, KeyCode::Char('g'));
             let help = fallback.active_help().unwrap();
@@ -330,7 +339,7 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
             KeyCode::Char('t'),
             KeyModifiers::NONE,
             "ELF structure records",
-            "Format structure records",
+            "Num Status | Record | Name",
         ),
     ] {
         elf.key(KeyEvent::new(open, modifiers));
@@ -381,7 +390,8 @@ pub(super) fn record_portable_metadata_inventory(output: &mut String) {
     );
     key(&mut te, KeyCode::Char('t'));
     assert!(
-        observe(output, &mut te, "TE64 structure records", "H21", 1).contains("Record FO 28+28")
+        observe(output, &mut te, "TE64 structure records", "H21", 1)
+            .contains("Num Status | Record | Name")
     );
 
     // A TE whose header fails its checks keeps its window over the stored
@@ -1402,11 +1412,9 @@ fn elf_unavailable_section_table_retains_header_navigation_and_raw_descriptor() 
     key(&mut ui, KeyCode::End);
     let output = screen(&mut ui, 110, 30);
     assert!(output.contains("ELF.SectionTable"), "{output}");
-    assert!(
-        output.contains("ELF section inventory unavailable"),
-        "{output}"
-    );
-    assert!(output.contains("Record FO 28+8"), "{output}");
+    let info = record_info(&mut ui, 110, 30);
+    assert!(info.contains("ELF section inventory unavailable"), "{info}");
+    assert!(info.contains("Record   FO 28+8"), "{info}");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor(), origin);
     assert!(ui.dialog.is_some());
@@ -1467,11 +1475,11 @@ fn malformed_macho_object_section_follows_raw_record_and_independent_sibling() {
 #[test]
 fn structure_cli_hint_survives_switching_universal_macho_members() {
     let mut ui = ui(&macho::fat_records());
-    for (index, record) in [(0, "Record FO 11C+8"), (1, "Record FO 21C+8")] {
+    for (index, record) in [(0, "Record   FO 11C+8"), (1, "Record   FO 21C+8")] {
         ui.editor.dispatch(Command::SelectSlice(index)).unwrap();
         key(&mut ui, KeyCode::F(8));
         key(&mut ui, KeyCode::Char('t'));
-        let output = screen(&mut ui, 100, 25);
+        let output = record_info(&mut ui, 100, 25);
         assert!(output.contains(record), "{output}");
         assert!(
             output.contains(&format!("--structures --structure-page 0 --slice {index}")),
@@ -1489,9 +1497,10 @@ fn te_structure_keys_follow_target_or_record_and_unknown_types_remain_visible() 
     assert!(screen(&mut ui, 100, 28).contains("Machine                                AMD64"));
     key(&mut ui, KeyCode::Char('t'));
     let output = screen(&mut ui, 100, 28);
-    assert!(output.contains("Format structure records"));
-    assert!(output.contains("Record FO 28+28"));
-    assert!(output.contains("Target FO F08+100"));
+    assert!(output.contains("Num Status | Record | Name"));
+    let info = record_info(&mut ui, 100, 28);
+    assert!(info.contains("Record   FO 28+28"), "{info}");
+    assert!(info.contains("Target   FO F08+100"), "{info}");
     key(&mut ui, KeyCode::Enter);
     assert_eq!(ui.editor.cursor().get(), 0xf08);
     assert!(ui.dialog.is_none());
@@ -1527,7 +1536,7 @@ fn te_structure_keys_follow_target_or_record_and_unknown_types_remain_visible() 
 }
 
 #[test]
-fn structure_list_reaches_last_command_and_handles_tiny_screens_and_detail_scroll() {
+fn structure_list_reaches_last_command_and_handles_tiny_screens() {
     let original = macho::unknown_commands(100);
     let mut ui = ui(&original);
     key(&mut ui, KeyCode::F(8));
@@ -1536,9 +1545,7 @@ fn structure_list_reaches_last_command_and_handles_tiny_screens_and_detail_scrol
     let output = screen(&mut ui, 100, 28);
     assert!(output.contains("100 records"));
     assert!(output.contains("99 unsupported"));
-    assert!(output.contains("Record FO 334+8"));
-    key(&mut ui, KeyCode::Right);
-    key(&mut ui, KeyCode::Left);
+    assert!(record_info(&mut ui, 100, 28).contains("Record   FO 334+8"));
     for (width, height) in [(80, 9), (30, 10), (1, 1), (120, 40)] {
         assert!(!screen(&mut ui, width, height).contains('\x1b'));
     }
@@ -2078,9 +2085,9 @@ fn dos_header_keys_use_exact_load_overlay_entry_and_relocation_positions() {
             .unwrap_or_else(|| panic!("{fields}"));
         assert!(magic.contains("5A4D/23117"), "{magic}");
         key(&mut ui, KeyCode::Char('t'));
-        let output = screen(&mut ui, 100, 28);
-        assert!(output.contains("Record FO 1C+4"));
-        assert!(output.contains("Target FO 7C+2"));
+        let info = record_info(&mut ui, 100, 28);
+        assert!(info.contains("Record   FO 1C+4"), "{info}");
+        assert!(info.contains("Target   FO 7C+2"), "{info}");
         key(&mut ui, KeyCode::Enter);
         assert_eq!(ui.editor.cursor().get(), dos::WORD as u64);
         key(&mut ui, KeyCode::F(5));
@@ -2105,8 +2112,9 @@ fn netware_shared_exit_keeps_its_descriptor_and_file_target_separate() {
         key(&mut ui, KeyCode::End);
         let output = screen(&mut ui, 100, 28);
         assert!(output.contains("Shared exit"), "{output}");
-        assert!(output.contains("Record FO 13E+4"), "{output}");
-        assert!(output.contains("Target FO 420+1"), "{output}");
+        let info = record_info(&mut ui, 100, 28);
+        assert!(info.contains("Record   FO 13E+4"), "{info}");
+        assert!(info.contains("Target   FO 420+1"), "{info}");
         key(&mut ui, action);
         assert_eq!(ui.editor.cursor().get(), expected as u64);
     }
@@ -2527,7 +2535,7 @@ fn pe_directory_keys_keep_payload_and_descriptor_navigation_separate() {
             key(&mut ui, KeyCode::Down);
         }
         let dialog = screen(&mut ui, 120, 32);
-        assert!(dialog.contains("Format structure records"));
+        assert!(dialog.contains("Num Status | Record | Name"));
         assert!(dialog.contains(name));
         key(&mut ui, command);
         assert_eq!(ui.editor.cursor().get(), expected);
@@ -2554,12 +2562,15 @@ fn pe_f10_and_f12_filter_lists_but_keep_full_record_identity() {
     key(&mut ui, KeyCode::F(8));
     key(&mut ui, KeyCode::F(12));
     let dialog = screen(&mut ui, 110, 30);
-    assert!(dialog.contains("PE resources"));
-    assert!(dialog.contains("4 records"));
+    assert!(
+        dialog.contains("═    Type    |    Size|   ID|Name ═"),
+        "{dialog}"
+    );
     assert!(
         dialog
             .lines()
-            .any(|line| line.contains("RCData") && line.contains("1033  Café"))
+            .any(|line| line.contains("RCData") && line.contains("1033 Café")),
+        "{dialog}"
     );
     key(&mut ui, KeyCode::Down);
     key(&mut ui, KeyCode::Enter);
@@ -2897,11 +2908,11 @@ fn tab_shows_and_hides_the_addresses_of_pe_resources() {
     key(&mut ui, KeyCode::Tab);
     let shown = screen(&mut ui, 80, 25);
     assert!(
-        shown.contains("Type                 RVA       Bytes  Language  Resource"),
+        shown.contains("═  Type  |   RVA  |    Size|   ID|Name ═"),
         "{shown}"
     );
     assert!(
-        shown.contains("RCData          00001420          3      1041  11"),
+        shown.contains("║ RCData   00001420        3  1041 11 "),
         "{shown}"
     );
     // The order and the selection are those of before.
@@ -3471,7 +3482,7 @@ fn ne_flags_and_module_panels_return_to_the_summary() {
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     assert!(screen(&mut ui, 80, 25).contains("Count of file segments"));
     key(&mut ui, KeyCode::Char('t'));
-    assert!(screen(&mut ui, 80, 25).contains("Format structure records"));
+    assert!(screen(&mut ui, 80, 25).contains("Num Status | Record | Name"));
     assert_eq!(bytes(&mut ui), original);
 }
 
@@ -4063,7 +4074,8 @@ fn linear_structure_browser_follows_separate_map_and_page_bytes() {
         key(&mut ui, KeyCode::Char('t'));
         let frame = screen(&mut ui, 100, 28);
         assert!(frame.contains(&format!("{format}.Page[1]")));
-        assert!(frame.contains("Target FO 1400+60"));
+        let info = record_info(&mut ui, 100, 28);
+        assert!(info.contains("Target   FO 1400+60"), "{info}");
         key(&mut ui, KeyCode::Char('r'));
         assert_eq!(ui.editor.cursor(), FileOffset::new(linear::PAGES as u64));
 
@@ -4495,7 +4507,8 @@ fn linear_logical_page_keeps_packed_provenance_and_esc_returns_to_the_selected_e
             key(&mut ui, KeyCode::Down);
         }
         let selected = screen(&mut ui, 100, 28);
-        assert!(selected.contains("Logical target L +10+1"));
+        let info = record_info(&mut ui, 100, 28);
+        assert!(info.contains("Target   L +10+1"), "{info}");
         key(&mut ui, KeyCode::Char('d'));
         for _ in 0..4 {
             if ui.logical_section_decoding().is_none() {
@@ -4537,7 +4550,8 @@ fn read_only_linear_range_pages_through_stored_packed_and_zero_filled_bytes() {
             key(&mut ui, KeyCode::Down);
         }
         let selected = screen(&mut ui, 100, 28);
-        assert!(selected.contains("Logical target P1 +FFC+100C"));
+        let info = record_info(&mut ui, 100, 28);
+        assert!(info.contains("Target   P1 +FFC+100C"), "{info}");
         key(&mut ui, KeyCode::Char('d'));
         for _ in 0..12 {
             if ui.logical_section_decoding().is_none() {

@@ -10613,7 +10613,8 @@ def wide_hex_rows(binary: Path, directory: Path) -> None:
                     session.send(command, "Open the encoding commands above the filtered catalog")
                     for cols in (335, 80, 160):
                         session.resize(cols, HEIGHT)
-                        popup = session.wait_for_screen("[Encoding]", "missing nested encoding Help", width=cols)
+                        # The last command: the frame may arrive in parts.
+                        popup = session.wait_for_screen("- Detect", "missing nested encoding Help", width=cols)
                         border = next(line for line in popup.lines() if "[Encoding]" in line)
                         width = min(cols, 100) - 12 if stride == 32 else cols - 12
                         x = (cols - width) // 2

@@ -8,7 +8,7 @@ const MANIFEST: &str = include_str!("../../../../examples/plugins/int3-runs/int3
 const ARTIFACT: &[u8] = include_bytes!("../../../../examples/plugins/int3-runs/int3-runs.hxe");
 const BLOCK_SUM_ARTIFACT: &[u8] =
     include_bytes!("../../../../examples/plugins/block-sum/block-sum.hxe");
-const BYTE_MAP_ARTIFACT: &[u8] =
+pub(super) const BYTE_MAP_ARTIFACT: &[u8] =
     include_bytes!("../../../../examples/plugins/byte-map/byte-map.hxe");
 const ENTROPY_MAP_ARTIFACT: &[u8] =
     include_bytes!("../../../../examples/plugins/entropy-map/entropy-map.hxe");
@@ -191,16 +191,17 @@ fn installed_resident_map_stays_open_while_the_native_editor_moves() {
     assert!(!screen(&mut ui, 335, 25).contains("At cursor"));
     let wide = screen(&mut ui, 120, 25);
     assert!(wide.contains("File map"), "{wide}");
-    assert!(wide.contains("Esc editor"), "{wide}");
+    assert!(wide.contains("═ File map ═"), "{wide}");
+    assert!(wide.lines().last().unwrap().matches("1Help").count() == 2);
 
-    // The resident pane occupies the right third. A click selects its second
+    // The view occupies the right third. A click selects its second
     // row without reaching the document mouse handler; a second click opens
     // that row and returns focus to the editor.
     let now = Instant::now();
     let resident_row = |kind| MouseEvent {
         kind,
         column: 82,
-        row: 2,
+        row: 3,
         modifiers: KeyModifiers::NONE,
     };
     for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
@@ -227,7 +228,7 @@ fn installed_resident_map_stays_open_while_the_native_editor_moves() {
     ui.schedule_resident_extension();
     assert!(ui.run_pending_extension());
     assert_eq!(ui.editor.cursor().get(), 0x1800);
-    assert!(screen(&mut ui, 120, 25).contains("Tab focuses this view"));
+    assert!(screen(&mut ui, 120, 25).contains("═ 'Tab' = File map ═"));
 
     // Tab focuses the view. An action redraws it, and Enter navigates while
     // leaving the view resident and returning focus to the editor.
@@ -240,17 +241,48 @@ fn installed_resident_map_stays_open_while_the_native_editor_moves() {
     assert!(ui.extension_resident.is_some());
     assert!(!ui.extension_resident.as_ref().unwrap().focused);
 
-    // A narrow terminal switches pages instead of crushing the document.
+    // A narrow terminal shows the view as a window over the document.
     let editor = screen(&mut ui, 80, 25);
-    assert!(!editor.contains("Esc editor"), "{editor}");
+    assert!(!editor.contains("File map"), "{editor}");
     key(&mut ui, KeyCode::Tab);
     let resident = screen(&mut ui, 80, 25);
+    assert!(resident.contains("═ File map ═"), "{resident}");
     assert!(
-        resident.contains("File map") && resident.contains("Esc editor"),
+        resident.lines().nth(1).unwrap().starts_with("↑ "),
         "{resident}"
     );
+    // F1 shows the keys and what the module says about itself.
+    key(&mut ui, KeyCode::F(1));
+    let help = screen(&mut ui, 80, 25);
+    assert!(help.contains("[Extension view]"), "{help}");
+    key(&mut ui, KeyCode::End);
+    let keys = screen(&mut ui, 80, 25);
+    assert!(keys.contains("Return to the editor"), "{keys}");
     key(&mut ui, KeyCode::Esc);
-    assert!(!screen(&mut ui, 80, 25).contains("Esc editor"));
+    assert_eq!(screen(&mut ui, 80, 25), resident);
+    // The document under the window takes no clicks, and the close mark works.
+    let click = |ui: &mut Ui<MemorySource>, column, row| {
+        for kind in [MouseEventKind::Down(Left), MouseEventKind::Up(Left)] {
+            let modifiers = KeyModifiers::NONE;
+            let event = MouseEvent {
+                kind,
+                column,
+                row,
+                modifiers,
+            };
+            ui.mouse_at(event, now);
+        }
+    };
+    let before = ui.editor.cursor();
+    click(&mut ui, 20, 1);
+    assert_eq!(ui.editor.cursor(), before);
+    assert!(ui.extension_resident.as_ref().unwrap().focused);
+    let mark = resident
+        .lines()
+        .find_map(|line| line.find("[x]").map(|at| line[..at].chars().count()));
+    click(&mut ui, mark.unwrap() as u16 + 1, 2);
+    assert!(!ui.extension_resident.as_ref().unwrap().focused);
+    assert!(!screen(&mut ui, 80, 25).contains("File map"));
     let redraw = ui.take_extension_run().unwrap();
     ui.finish_extension_run(redraw, None, None);
     assert!(ui.extension_resident.is_some());
@@ -276,10 +308,7 @@ fn installed_entropy_map_recalculates_after_an_editor_change() {
     assert!(ui.run_pending_extension());
     let before = screen(&mut ui, 120, 25);
     assert!(before.contains("Entropy map"), "{before}");
-    assert!(
-        before.contains("parts have more than 7.50 bits"),
-        "{before}"
-    );
+    assert!(before.contains("parts have more than"), "{before}");
 
     key(&mut ui, KeyCode::Esc);
     ui.editor.dispatch(Command::BeginEdit).unwrap();
@@ -310,7 +339,7 @@ fn installed_same_bytes_tracks_the_cursor_until_the_view_is_closed() {
     let matches = screen(&mut ui, 120, 25);
     assert!(matches.contains("Same bytes nearby"), "{matches}");
     assert!(matches.contains("2 copies of the 4 bytes"), "{matches}");
-    assert!(matches.contains("same as the cursor"), "{matches}");
+    assert!(matches.contains("same as the curs"), "{matches}");
 
     key(&mut ui, KeyCode::Esc);
     ui.editor
@@ -5573,7 +5602,7 @@ fn riscv_code_shows_its_rows_and_follows_calls_and_branches() {
     let color = |needle: &str| cell(needle).fg;
     assert_eq!(color("addi"), Some(ratatui::style::Color::LightCyan));
     assert_eq!(color("sp"), Some(ratatui::style::Color::Reset));
-    assert_eq!(color("-16"), Some(ratatui::style::Color::LightGreen));
+    assert_eq!(color("-16"), Some(ratatui::style::Color::LightMagenta));
 
     // A name replaces the address of the target.
     ui.dispatch(Command::Goto(FileOffset::new(start + 0x0c)));

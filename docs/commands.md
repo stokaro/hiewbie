@@ -3809,7 +3809,8 @@ without a checked range sort last by offset. Enter follows the payload.
 `*` marks exactly the payload as a block and keeps the list open. Tab adds a
 column with the address of each payload, relative to the image base, and Tab
 again removes it.
-R follows the resource data entry. F9 Store opens a filename prompt seeded
+R follows the resource data entry. F5 Info shows its place, the place of the
+payload, and the notes of the image. F9 Store opens a filename prompt seeded
 from the resource type and name. An existing output requires confirmation.
 The result contains exactly the selected payload bytes. Store preserves the
 source document, cursor, and navigation history and returns to the list.
@@ -4113,14 +4114,15 @@ records below their owners, subject to the output limit. In T, CodeView
 targets are the in-file debug payloads. The external PDB path is shown as
 metadata.
 
-T opens [format structure records](format-records.md). Each row shows its kind,
-interpreted/unsupported status, exact metadata span and optional checked target.
+T opens [format structure records](format-records.md). Each row shows its number,
+status, kind and name. F2 Info shows the exact metadata span, the checked target and
+the details of the selected record.
 Enter follows the target and R follows the source record. A missing target
 displays the row's diagnostic and leaves the cursor in place. Mach-O
 `LC_DYSYMTAB` rows distinguish each checked raw table from its offset and
 count fields.
-Up/Down, Page Up/Page Down and Home/End select every bounded record. Left/Right
-scroll detail text. `--structures --structure-page N` provides the complete
+Up/Down, Page Up/Page Down and Home/End select every bounded record.
+`--structures --structure-page N` provides the complete
 headless equivalent in zero-based pages of 64 records, including all notes.
 `--structure-page` is invalid without `--structures`.
 
@@ -5028,7 +5030,8 @@ and numeric operands. `ColorCodeName` sets the attribute of split x86
 immediates beginning with A–F. Each accepts a byte, such as `0x1E`.
 [Later INI mode](settings.md#later-ini-settings) also accepts
 `ColorCodeComment` for Decode comments, including comments on instructions
-without operands. The default palette and 8.63 import remain unchanged.
+without operands. The defaults are `0x1A`, green, for memory and `0x1D`, magenta, for
+numbers, as in the `hiew8.ini` of HIEW 8.63.
 
 #### NE ordinal names
 
@@ -5724,8 +5727,9 @@ Advanced commands fallback.
 ABI 2 adds invocation and context imports plus bounded replacement updates for
 a host-rendered resident view. `byte-map`, `entropy-map`, and `same-bytes` open
 resident map or list views through their namespaced commands. At 80 columns the
-native editor and view are focusable pages; at 96 columns or wider they are
-shown side by side. Tab focuses the view from the editor. Escape returns focus
+view is a window over the native editor while it has the keys; at 96 columns or
+wider they are shown side by side. Tab focuses the view from the editor, and F1 in
+the view shows its keys and the text of the plugin. Escape returns focus
 to the editor; another plain Escape closes the unfocused view, even when it
 first has to cancel a subscribed redraw. Ctrl+C cancels the redraw without
 closing the view. In the browser **← Editor** returns focus, the title-bar

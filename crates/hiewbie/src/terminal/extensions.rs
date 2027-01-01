@@ -29,7 +29,7 @@ use ratatui::{
     layout::{Margin, Rect},
     style::{Color, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::{Block, BorderType, Clear, Paragraph},
 };
 
 use crate::clipboard::{self, Copied};
@@ -56,9 +56,13 @@ use super::annotations::mark_style;
 use super::field::{History, TextField};
 use super::file_picker::utc_time;
 use super::hex_view::BYTE_BODY;
-use super::modal_keys::{self, Binding, NamedKey};
+use super::modal_keys::{self, Bar, Binding, NamedKey};
 use super::mouse::{ListGesture, ListPointer, set_progress_close};
-use super::render::{self, ACTIVE, FOCUSED_ROW, PANEL, YES_OR_NO, dialog_surface_layout, row};
+use super::render::{
+    self, ACTIVE, FOCUSED_ROW, HEADER, PANEL, YES_OR_NO, dialog_surface_layout,
+    list_surface_layout, popup, row,
+};
+use super::symbols::arrowed;
 use super::{
     Dialog, EditorBackend, Help, HelpTopic, TerminalGuard, Ui, UiAction, escaped_text,
     is_control_char, redraw_after_worker_resume, save,
@@ -280,6 +284,9 @@ pub(super) struct ResidentExtension {
     pointer: ListPointer,
     /// The grid of a pixels view, which it shows instead of rows.
     pixels: Option<Box<PixelView>>,
+    help: Option<Help>,
+    /// The last drawing was a window over the document, not a pane beside it.
+    window: bool,
 }
 
 #[cfg(test)]
@@ -556,8 +563,8 @@ fn view_dialog_width(area: Rect) -> u16 {
     area.width.saturating_sub(2).clamp(66, 137)
 }
 
-/// Document and resident regions. A narrow terminal shows one page at a
-/// time; Tab enters the resident page and Escape returns to the editor.
+/// Document and resident regions. On a narrow terminal the view is a window
+/// over the document while it has the keys.
 pub(super) fn resident_layout(area: Rect, focused: bool) -> (Option<Rect>, Option<Rect>) {
     if area.width >= 96 {
         let resident_width = (area.width / 3).clamp(34, 60);
@@ -574,21 +581,35 @@ pub(super) fn resident_layout(area: Rect, focused: bool) -> (Option<Rect>, Optio
             }),
         );
     }
-    if focused {
-        (None, Some(area))
-    } else {
-        (Some(area), None)
-    }
+    (Some(area), focused.then_some(area))
+}
+
+/// The surface of a resident view over the document of a narrow screen: that of HIEW's
+/// lists of 72 columns.
+fn resident_window(area: Rect) -> Rect {
+    let below_title = Rect::new(
+        area.x,
+        area.y.saturating_add(1),
+        area.width,
+        area.height.saturating_sub(1),
+    );
+    popup(below_title, 76, area.height.saturating_sub(4))
 }
 
 fn resident_view_size(area: Rect, focused: bool) -> ViewSize {
-    let region = resident_layout(area, focused).1.unwrap_or(area);
+    // A frame with a free column at each side, and the margin of a window.
+    let (width, height) = match resident_layout(area, focused).1 {
+        Some(pane) if pane.width < area.width => (pane.width, pane.height),
+        _ => {
+            let window = resident_window(area);
+            (window.width.saturating_sub(4), window.height)
+        }
+    };
     ViewSize {
-        columns: region
-            .width
-            .saturating_sub(2 + ADDRESS_COLUMNS)
+        columns: width
+            .saturating_sub(4 + ADDRESS_COLUMNS)
             .clamp(1, MAX_VIEW_ROW_CHARS as u16),
-        rows: region.height.saturating_sub(4).max(1),
+        rows: height.saturating_sub(4).max(1),
     }
 }
 
@@ -1308,99 +1329,116 @@ impl ExtensionPicker {
 
 impl<S: ByteSource> Ui<S> {
     pub(super) fn render_resident_extension(&mut self, frame: &mut Frame<'_>, area: Rect) {
+        let layout = self.profile_layout;
         let Some(resident) = &mut self.extension_resident else {
             return;
         };
-        frame.render_widget(
-            Block::bordered()
-                .title(format!(" {} ", escaped_text(&resident.view.name)))
-                .style(PANEL),
-            area,
-        );
-        let body = area.inner(Margin::new(1, 1));
+        let message = resident.results.message.as_deref().map(escaped_text);
+        let said = match (&resident.stopped, &resident.pixels) {
+            (Some(stopped), _) => stopped.clone(),
+            (None, Some(pixels)) => match (&pixels.notice, message) {
+                (Some(notice), _) => notice.clone(),
+                (None, Some(message)) => message,
+                (None, None) => pixels.size_line(),
+            },
+            (None, None) => {
+                message.unwrap_or_else(|| format!("{} rows", resident.results.view.len()))
+            }
+        };
+        let width = area.width.min(resident_window(area).width.max(1));
+        let room = usize::from(width.saturating_sub(6));
+        let state = format!(" {} ", arrowed(&said, room));
+        // HIEW puts such a hint into the border: '*' = save to clipboard.
+        let key = if resident.focused { "" } else { "'Tab' = " };
+        let title = format!(" {key}{} ", escaped_text(&resident.view.name));
+        let title = Line::from(title).centered();
+        let state = Line::from(state).centered();
+        let bar = row(area, area.height.saturating_sub(1));
+        resident.window = area.width == frame.area().width;
+        let (body, close) = if resident.window {
+            let surface = list_surface_layout(frame, area, resident_window(area), title, state);
+            (surface.content, surface.close)
+        } else {
+            let pane = Rect::new(
+                area.x,
+                area.y.saturating_add(1),
+                area.width,
+                area.height.saturating_sub(2),
+            );
+            frame.render_widget(Clear, area);
+            frame.render_widget(Block::new().style(PANEL), row(area, 0));
+            let block = Block::bordered()
+                .border_type(BorderType::Double)
+                .title(title)
+                .title_bottom(state)
+                .style(HEADER);
+            let inner = block.inner(pane).inner(Margin::new(1, 0));
+            frame.render_widget(block, pane);
+            (inner, Rect::default())
+        };
+        if resident.focused || !resident.window {
+            let keys: &[Binding<ExtensionAction>] = if resident.focused {
+                &[Binding::help_key(ExtensionAction::Help)]
+            } else {
+                &[]
+            };
+            modal_keys::render(frame, bar, keys, Bar::Wide);
+        }
         if body.is_empty() {
             resident.pointer = ListPointer::default();
             return;
         }
-        let summary = row(body, body.height.saturating_sub(2));
-        let footer = row(body, body.height - 1);
-        // The pane is no window: Tab and Esc only move between it and the editor.
-        let hint = resident.stopped.as_deref().unwrap_or(if resident.focused {
-            "Esc editor | printable keys act"
-        } else {
-            "Tab focuses this view"
-        });
         if let Some(pixels) = &mut resident.pixels {
-            // The cell and its bytes, then the module's message.
+            // The cells, and one line with the selected cell and its bytes.
             let cells = Rect {
-                height: body.height.saturating_sub(3),
+                height: body.height.saturating_sub(1),
                 ..body
             };
             pixels.render(frame, cells);
             let (first, count) = pixels.lines();
-            resident.pointer.frame(cells, first, count, Rect::default());
-            let cell = row(body, body.height.saturating_sub(3));
-            if body.height >= 3 {
-                frame.render_widget(Paragraph::new(pixels.cell_line()).style(PANEL), cell);
+            resident.pointer.frame(cells, first, count, close);
+            let cell = row(body, body.height - 1);
+            frame.render_widget(Paragraph::new(pixels.cell_line()).style(HEADER), cell);
+        } else {
+            resident
+                .results
+                .show_part(usize::from(body.width.saturating_sub(ADDRESS_COLUMNS)));
+            let visible = usize::from(body.height);
+            let first = resident
+                .results
+                .view_selected
+                .saturating_sub(visible.saturating_sub(1));
+            let count = resident.results.view.len();
+            resident.pointer.frame(body, first, count, close);
+            let rows = resident.results.view.iter().enumerate();
+            for (index, view_row) in rows.skip(first).take(visible) {
+                let selected = index == resident.results.view_selected;
+                let style = match (selected, resident.focused) {
+                    (true, true) => FOCUSED_ROW,
+                    // The editor has the keys: only a trace of the selection.
+                    (true, false) => HEADER.fg(Color::White),
+                    (false, _) => HEADER.fg(Color::Blue),
+                };
+                let line = view_line(
+                    resident.results.base,
+                    view_row,
+                    resident.results.column,
+                    selected.then_some(resident.results.view_column),
+                );
+                let place = row(body, (index - first) as u16);
+                frame.render_widget(Paragraph::new(line).style(style), place);
             }
-            let said = match (&pixels.notice, &resident.results.message) {
-                (Some(notice), _) => notice.clone(),
-                (None, Some(message)) => escaped_text(message),
-                (None, None) => pixels.size_line(),
-            };
-            frame.render_widget(Paragraph::new(said).style(PANEL), summary);
-            frame.render_widget(Paragraph::new(hint).style(PANEL), footer);
-            return;
         }
-        let rows = Rect {
-            height: body.height.saturating_sub(2),
-            ..body
-        };
-        resident
-            .results
-            .show_part(usize::from(rows.width.saturating_sub(ADDRESS_COLUMNS)));
-        let visible = usize::from(rows.height);
-        let first = resident
-            .results
-            .view_selected
-            .saturating_sub(visible.saturating_sub(1));
-        resident
-            .pointer
-            .frame(rows, first, resident.results.view.len(), Rect::default());
-        for (index, view_row) in resident
-            .results
-            .view
-            .iter()
-            .enumerate()
-            .skip(first)
-            .take(visible)
-        {
-            let style = if index == resident.results.view_selected {
-                if resident.focused {
-                    FOCUSED_ROW
-                } else {
-                    ACTIVE
-                }
-            } else {
-                PANEL
-            };
-            let line = view_line(
-                resident.results.base,
-                view_row,
-                resident.results.column,
-                (index == resident.results.view_selected).then_some(resident.results.view_column),
-            );
-            frame.render_widget(
-                Paragraph::new(line).style(style),
-                row(rows, (index - first) as u16),
-            );
+        if let Some(help) = &mut resident.help {
+            help.render(frame, frame.area(), layout);
         }
-        let said = resident.results.message.as_deref().map_or_else(
-            || format!("{} rows", resident.results.view.len()),
-            escaped_text,
-        );
-        frame.render_widget(Paragraph::new(said).style(PANEL), summary);
-        frame.render_widget(Paragraph::new(hint).style(PANEL), footer);
+    }
+
+    /// F1 in a resident view: what the module says about itself.
+    fn resident_help(resident: &ResidentExtension) -> Help {
+        let manifest = &resident.results.manifest;
+        let heading = format!("{} {}", manifest.name, manifest.version);
+        Help::new(HelpTopic::ResidentView).with_notes(heading, &manifest.help)
     }
 
     pub(super) fn extension_key(&mut self, mut picker: ExtensionPicker, key: KeyEvent) -> UiAction {
@@ -2999,6 +3037,8 @@ impl<S: ByteSource> Ui<S> {
                 pointer: ListPointer::default(),
                 pixels: pixel_view
                     .map(|_| Box::new(PixelView::new(report.pixels.unwrap_or_default()))),
+                help: None,
+                window: false,
             }));
             self.dialog = None;
         } else if let Some(resident) = &mut self.extension_resident
@@ -3441,6 +3481,15 @@ impl<S: ByteSource> Ui<S> {
             return None;
         }
         let mut resident = self.extension_resident.take()?;
+        let Some(key) = Help::route_key(&mut resident.help, key) else {
+            self.extension_resident = Some(resident);
+            return Some(UiAction::Continue);
+        };
+        if (key.code, key.modifiers) == (KeyCode::F(1), KeyModifiers::NONE) {
+            resident.help = Some(Self::resident_help(&resident));
+            self.extension_resident = Some(resident);
+            return Some(UiAction::Continue);
+        }
         if resident.pixels.is_some() {
             return Some(self.pixel_key(resident, key));
         }
@@ -3540,9 +3589,19 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn resident_mouse(&mut self, event: MouseEvent, now: Instant) -> Option<UiAction> {
+        const ESCAPE: KeyEvent = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+        let bar = self.viewport_area.bottom().saturating_sub(1);
         let (gesture, column, inside) = {
             let resident = self.extension_resident.as_mut()?;
-            let inside = resident.pointer.contains(event);
+            if let Some(help) = &mut resident.help {
+                return match help.mouse(event, now) {
+                    Some(true) => self.resident_key(ESCAPE),
+                    _ => Some(UiAction::Continue),
+                };
+            }
+            // Under a window the document takes no clicks, as under a dialog.
+            let inside = resident.pointer.contains(event)
+                || (resident.window && resident.focused && event.row < bar);
             let column = resident.pointer.column(event);
             (resident.pointer.gesture(event, now), column, inside)
         };
@@ -3579,7 +3638,7 @@ impl<S: ByteSource> Ui<S> {
                     KeyModifiers::NONE,
                 ))
             }
-            Some(ListGesture::Close) => None,
+            Some(ListGesture::Close) => self.resident_key(ESCAPE),
             None if inside => Some(UiAction::Continue),
             None => None,
         }
