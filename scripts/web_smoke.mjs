@@ -2611,6 +2611,36 @@ try {
     }
     console.log("PASS: Hex copied a block as digits and characters and pasted bytes as one edit.");
 
+    // A scan works for a while before it pauses for keys. With a pause after
+    // each group of eight steps, 64 MiB took 128 frames and two seconds of waiting.
+    {
+        const file = join(directory, "scan-pauses.bin");
+        await writeFile(file, "");
+        await truncate(file, 64 * 1024 * 1024);
+        await evaluate(`(() => {
+            const post = Worker.prototype.postMessage;
+            globalThis.scanFramesForTest = 0;
+            Worker.prototype.postMessage = function(message, ...options) {
+                if (message?.kind === "open" && message.file?.name === "scan-pauses.bin") {
+                    Worker.prototype.postMessage = post;
+                    this.addEventListener("message", ({ data }) => {
+                        if (data.kind === "frame" && data.frame.searching) scanFramesForTest++;
+                    });
+                }
+                return Reflect.apply(post, this, [message, ...options]);
+            };
+        })()`);
+        await selectFile("#file", file);
+        await mode("Hex");
+        await clickLabel("F7 Search");
+        await submit("FF");
+        await waitStatus("Target not found");
+        const frames = await evaluate("scanFramesForTest");
+        assert(frames > 0 && frames < 100, `a scan of 64 MiB paused ${frames} times`);
+        await key("Escape");
+    }
+    console.log("PASS: A search of 64 MiB paused less often than after every 512 KiB.");
+
     const legacyParts = [];
     let firstCp866Hit;
     let secondCp866Hit;

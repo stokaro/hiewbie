@@ -14,6 +14,8 @@ const HEM_CONTROL_BYTES = 16;
 const HEM_ACTIVE_TIMEOUT = 120_000;
 // How long a server may take to answer a request, and for each part of it.
 const ANSWER_TIMEOUT = 30_000;
+// How long a scan works before it lets a key reach the worker, in milliseconds.
+const SCAN_TURN = 24;
 const MAX_FILE_BYTES = BigInt(Number.MAX_SAFE_INTEGER);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -555,7 +557,13 @@ function publish(requestId, startsHexEdit) {
             try {
                 // Yield after a bounded group so Esc can reach the worker.
                 const steps = textIndex || textPatch || frame.decoder_indexing ? 1 : 8;
-                for (let step = 0; step < steps; step++) request(command);
+                // Eight steps take a scan 512 KiB further, and then it waits 16 ms.
+                // Go on for a while, or the pauses take most of the time. A macro
+                // shows its frames, and a single step is long enough by itself.
+                const end = performance.now() + (steps === 1 || macroActive ? 0 : SCAN_TURN);
+                do {
+                    for (let step = 0; step < steps; step++) request(command);
+                } while (performance.now() < end);
                 publish();
             } catch (error) {
                 postMessage({ kind: "error", text: String(error.message ?? error) });
