@@ -57,6 +57,7 @@ mod ne_header;
 mod netware_header;
 mod ordinal_names;
 mod palette;
+mod paste_review;
 mod patch_groups;
 mod patches;
 mod pe_checksum;
@@ -2600,6 +2601,7 @@ enum Dialog {
         reload: bool,
     },
     FileName(Box<file_prompt::FilePrompt>),
+    PasteReview(Box<paste_review::PasteReview>),
     Highlight(highlight::HighlightPrompt),
     /// A window of the Ctrl+F3 run (FK-52).
     ReplaceRun(replace_run::Prompt),
@@ -2721,6 +2723,8 @@ struct Ui<S: ByteSource> {
     file_access: FileAccess,
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
+    /// How Paste numbers read its last text.
+    number_format: hiewbie_core::number_text::NumberFormat,
     /// The text that Alt+L highlights in Decode.
     code_highlight: String,
     crypt: hiewbie_core::transform::TransformSource,
@@ -2909,6 +2913,7 @@ impl<S: ByteSource> Ui<S> {
             file_access: FileAccess::Read,
             edit_format: None,
             calculator: Calculator::default(),
+            number_format: paste_review::DEFAULT_FORMAT,
             code_highlight: String::new(),
             crypt: Default::default(),
             prompt_histories: Default::default(),
@@ -3597,6 +3602,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Screen(panel)) => panel.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
                 Some(Dialog::FileName(prompt)) => prompt.paste_limit(),
+                Some(Dialog::PasteReview(review)) if review.help.is_none() => Some(review.limit()),
                 Some(Dialog::Highlight(prompt)) => Some(prompt.limit()),
                 None if self.pastes_bytes() => Some(hiewbie_core::hex_text::HEX_TEXT_LIMIT),
                 _ => None,
@@ -3685,6 +3691,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Screen(panel)) => panel.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
             Some(Dialog::FileName(prompt)) => prompt.paste(data),
+            Some(Dialog::PasteReview(_)) => self.paste_into_review(data),
             Some(Dialog::Highlight(prompt)) => {
                 if let Err(error) = prompt.paste(data) {
                     self.notice(error);
@@ -5075,6 +5082,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
+            Dialog::PasteReview(review) => self.paste_review_key(review, key),
             Dialog::Highlight(prompt) => self.highlight_key(prompt, key),
             Dialog::FileName(mut prompt) => match prompt.key(key) {
                 file_prompt::Action::Continue => {

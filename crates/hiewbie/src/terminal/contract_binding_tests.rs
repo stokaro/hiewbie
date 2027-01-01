@@ -531,6 +531,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::MacroNotLoaded(_) => "macro notice",
         Dialog::OpenAlert { .. } => "open alert",
         Dialog::FileName(_) => "file name prompt",
+        Dialog::PasteReview(_) => "paste review",
         Dialog::Highlight(_) => "highlight prompt",
         Dialog::ReplaceRun(_) => "replace question",
         Dialog::SearchMiss(_) | Dialog::OtherMiss(_) => "not-found notice",
