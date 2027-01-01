@@ -891,6 +891,38 @@ opens. The profile field [`alert_sound`](settings.md) keeps the choice. The `Bee
 a HIEW 8.63 INI file is still reported and not applied. The regressions are in the
 [sound tests](../crates/hiewbie/src/terminal/alert_sound_tests.rs).
 
+### H01-09
+
+**Approved by the owner on 2027-01-01** for [#1786](https://github.com/stokaro/hiewbie/issues/1786). In Hex, press F7 and
+type `Hello`. HIEW 8.63 takes the text as single bytes, shows `Even` in the title and a
+gray `Even` in slot 6, and F6 does nothing. Text in UTF-16 is then not found, although
+the character column shows `H e l l o`. In Hex and Decode hiewbie uses F6 for the encoding of typed text:
+`Utf16`, `Utf16B` and `Utf8` name the next one. The title has `UTF8`, `U16L` or `U16B` in the
+place of `Even`, which says nothing about UTF-8. The Hex field shows the bytes, and a search looks at even and
+odd offsets. The first search starts with UTF-8, so the keys of HIEW give the same result as before.
+The owner also asked for the name `Text:` in Search and Ctrl+F3, in every view, where HIEW has
+`ASCII:`: the field takes other encodings too. `Unic:` stays as in HIEW.
+[Hiewix 1.30](https://eugenys.blogspot.com/2026/12/hiewix-130.html) announces a search
+for Unicode in Hex without a screen or a key. The regressions are
+[`hex_and_decode_search_typed_text_as_utf16_at_any_offset`](../crates/hiewbie/src/terminal/tests.rs)
+and
+[`f6_offers_text_encodings_in_hex_only_while_text_can_be_typed`](../crates/hiewbie/src/terminal/tests.rs).
+
+**In Help**, Search and Goto: F6 in Search finds UTF-16 text from Hex and Decode. HIEW finds
+it only in Text. *Why:* Strings of Windows programs are in UTF-16.
+
+### H01-10
+
+**Approved by the owner on 2027-01-01** for [#1787](https://github.com/stokaro/hiewbie/issues/1787). In Text with UTF-16, press F7
+and F6 twice. In HIEW 8.63 F6 switches between `Even` and `Odd`, and a search finds text
+at one of them only. Hiewbie has a third state, `Both`, which stops at the nearest match of
+either alignment. A search still starts with the alignment of the view. Hiewix 1.30
+announces a search at even and odd addresses at once. The regression is
+[`text_utf16_search_can_look_at_even_and_odd_offsets_at_once`](../crates/hiewbie/src/terminal/tests.rs).
+
+**In Help**, Search and Goto: F6 in Search of UTF-16 Text has a third choice, Both, for even
+and odd offsets. *Why:* HIEW finds a text at one of them only.
+
 ## FK function-key sweep
 
 The [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json)

@@ -22,6 +22,9 @@ pub(crate) enum TextEncoding {
 }
 
 impl TextEncoding {
+    /// What F7 offers for typed text in Hex and Decode.
+    pub(crate) const OUTSIDE_TEXT: [Self; 3] = [Self::Utf8, Self::Utf16Le, Self::Utf16Be];
+
     /// Catalog aliases and the quick selectors must offer the same F7 controls.
     pub(crate) fn search_profile(self) -> Self {
         match self {

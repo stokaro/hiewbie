@@ -2662,17 +2662,29 @@ Decode highlights the matching instruction bytes. A Ctrl+F3 replacement
 question marks only the first byte in Hex and Decode. The complete match
 still determines where forward repeat resumes.
 
-F7/Ctrl+F opens the search dialog. The ASCII field uses the current Text
-encoding when opened from Text. Hex and Decode use UTF-8 for character input.
-F3 toggles exact comparison in the paired prompt’s ASCII field. By default,
+F7/Ctrl+F opens the search dialog. The Text field uses the current Text
+encoding when opened from Text. Hex and Decode start with UTF-8.
+F3 toggles exact comparison in the paired prompt’s Text field. By default,
 UTF-8 and UTF-16 fold ASCII letters and compare other characters exactly. CP437 and CP866 fold
-case pairs representable in the selected page. F6 toggles even and odd absolute
-offsets for UTF-16, starting with the active Text alignment. The label shows
-the other alignment for UTF-16 and is muted for non-UTF-16 or Hex queries.
-The browser Search form offers F3 for supported character profiles and
-F6 for UTF-16LE and UTF-16BE. It labels the selected alignment with the
-Odd UTF-16 offsets checkbox. Press F1 in that form to inspect F2 Direct,
-F3 Case, F4 Area, F5 GoLast and F6 Odd or Even. Help explains when a
+case pairs representable in the selected page.
+
+In Hex and Decode, F6 selects the encoding of typed text: UTF-8, UTF-16LE,
+UTF-16BE. The title shows it as `UTF8`, `U16L` or `U16B`, and the Hex field shows
+the bytes of the query. To find `Hello` in the strings of a Windows program, press F7,
+F6, type `Hello` and press Enter. F6 works in the Text field, and in a Hex
+field that is empty or shows the last query; it then moves to the Text field.
+These views find UTF-16 text at even and at odd offsets
+([H01-09](ux-deviations.md#h01-09)). The next Search keeps the encoding of the last query.
+
+In Text with UTF-16, F6 selects the absolute offsets where a match can start:
+even, odd or both. It starts with the alignment of the view. With `Both`, the
+search stops at the nearest match of either alignment ([H01-10](ux-deviations.md#h01-10)).
+The key shows the next choice, and the title the current one. F6 is muted for other
+encodings and for Hex queries. Search in several files always looks at both alignments.
+
+The browser Search form has the same choices in the lists **Text encoding** and
+**UTF-16 offsets**, and F6 selects the next entry. F3 is there for supported
+character profiles. Press F1 in that form to inspect its keys. Help explains when a
 field is unavailable. Esc returns to the query. The bar under the
 dialog displays the shortcuts, and the controls inside the dialog
 provide their mouse and Tab alternatives.
@@ -2792,11 +2804,11 @@ as a byte query. Byte queries retain their usual repeat behavior.
 Hex compares raw bytes. The field displays one space after each byte and
 Left and Right skip these spaces. A lone final hex digit supplies the high digit
 of a byte whose low digit is zero. For example, `4` previews and searches for `40`.
-`?` matches any value in one nibble. For example, `A? ?? ?F` matches three bytes. Alt+? inserts a whole-byte wildcard. ASCII shows it as `?` and Hex
-shows it as `??`. A plain `?` typed in ASCII represents the literal character.
+`?` matches any value in one nibble. For example, `A? ?? ?F` matches three bytes. Alt+? inserts a whole-byte wildcard. Text shows it as `?` and Hex
+shows it as `??`. A plain `?` typed in Text represents the literal character.
 Tab preserves the wildcard and exact bytes when the character encoding can
 represent them. Nibble masks and UTF-16 byte masks stay in Hex. Confirming
-from ASCII applies its case setting to the exact bytes in the pattern.
+from Text applies its case setting to the exact bytes in the pattern.
 Native history and repeat retain the mask, and the browser accepts the same
 Hex syntax. The [Hex replay](evidence/hex-mask-search.cast) shows entry and
 repeat. The [field replay](evidence/native-search-wildcard-fields.cast) shows
@@ -2804,18 +2816,18 @@ Tab conversion and a case-insensitive repeat on a generated file.
 Tab or Up/Down converts the query to the other representation when possible.
 In the Hex field, as in HIEW 8.63, hex digits and `?` enter nibbles and other
 characters are held back. The third held-back character since the field was
-last empty moves everything typed so far to the ASCII field as text, with
-case comparison off. While the caret is in the Hex field, the ASCII field
+last empty moves everything typed so far to the Text field as text, with
+case comparison off. While the caret is in the Hex field, the Text field
 previews every byte as the Hex view's glyph, control and non-ASCII bytes
 included (`►` for 10h and `½` for ABh with the default table), and `?` for a
 byte with a wildcard nibble. Backspace deletes the digit before the caret.
 With Unicode OEM selected in Text, Search presents a single `Unic:` field.
-Tab, Up, and Down toggle case comparison and F6 selects absolute word
-alignment. F7 Asm is unavailable in this prompt. Open Search in Hex to enter
+Tab, Up, and Down toggle case comparison and F6 selects even, odd or both
+alignments. F7 Asm is unavailable in this prompt. Open Search in Hex to enter
 or recall raw byte patterns or assemble instruction patterns.
-When opened from Text with an XLT table selected, ASCII entry encodes PC
+When opened from Text with an XLT table selected, Text entry encodes PC
 console glyphs through the table's input map. Its Hex field shows the exact
-encoded bytes. Enter from ASCII compares the stored bytes through the table's
+encoded bytes. Enter from Text compares the stored bytes through the table's
 case map. Enter from Hex compares the bytes directly. The XLT prompt leaves
 F3 blank. Switching fields keeps
 the raw pattern, including when multiple bytes display as the same glyph.
@@ -2836,7 +2848,7 @@ after Tab moves it to the other field.
 Move the caret to edit the existing value, or press Page Up to clear it.
 Page Down opens history inside the Search frame, as HIEW 8.63 does, even
 before the first query. Rows list the patterns, newest first, as bytes from
-the Hex field and as text from the ASCII field. Choosing a history row
+the Hex field and as text from the Text field. Choosing a history row
 restores its direction and scope. A scoped query requires the same marked
 block. Explicit history recall
 of an XLT character query requires the same translation table and console page.
@@ -2873,7 +2885,7 @@ Ctrl+F3 in a view opens the Search window with a replacement part, as in
 HIEW 8.63. The search fields start as in F7 Search, with the last query. Enter
 checks the pattern and moves the caret to the same field below the `Replace`
 separator. Enter without a pattern closes the window. Tab, Up and Down switch
-between ASCII and Hex in the part that has the caret. F2, F4 and F5 work as in
+between Text and Hex in the part that has the caret. F2, F4 and F5 work as in
 Search, and F7 Asm appends an instruction to the part with the caret. The
 replacement takes whole bytes, so `??` masks are refused, and Enter does
 nothing while it is empty.
@@ -2930,7 +2942,7 @@ Esc or N cancels the save and keeps the edits. Esc back in edit mode
 discards them. If the editor stops before the write, the last journaled
 changes can be [recovered on reopen](#recovering-unsaved-edits).
 
-The next Ctrl+F3 shows the replacement of the last run, in the ASCII or Hex
+The next Ctrl+F3 shows the replacement of the last run, in the Text or Hex
 field it was typed in, as HIEW 8.63 does; the search part opens in the same
 field. The first character typed replaces it. A replacement canceled before
 its run is not kept.
@@ -2944,9 +2956,9 @@ change. Without a match it ends in `Target not found`.
 asks at each match and overwrites in place; the review of every match moved
 to F9 Review. Ctrl+F3 no longer opens Replace
 in current file. Its Source, Hidden and Recur keys belong to file sets: use F7,
-F10 Files and F9 in the results to replace in several files. The ASCII and Hex
+F10 Files and F9 in the results to replace in several files. The Text and Hex
 fields replace F3 Encode, and F7 Asm builds instruction patterns. F2 sets the
-direction. The ASCII search folds case as in HIEW; use the Hex field for an
+direction. The Text search folds case as in HIEW; use the Hex field for an
 exact match. An empty replacement no longer deletes the matches.
 
 Ctrl+F7 (Other) searches the file for the first byte different from the byte

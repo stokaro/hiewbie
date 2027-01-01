@@ -104,7 +104,7 @@ impl Window {
 }
 
 /// Ctrl+F3 in Hex opens HIEW's Search window with a replacement part:
-/// the Search title, ASCII and Hex fields, the `Replace` separator, the
+/// the Search title, Text and Hex fields, the `Replace` separator, the
 /// replacement fields, a 78h close glyph, a 03h shadow, the Search footer,
 /// and the caret in the search Hex field.
 #[test]
@@ -120,14 +120,14 @@ fn fk_10_ctrl_f3_opens_the_hiew_replace_window_at_80x25_and_100x35() {
         let (frame_typed, _) = draw(&mut app, width, height);
         let (left, right, top, bottom) = (window.left, window.right(), window.top, window.bottom());
         let rows = [
-            (top, "╔══[Forward •File •Case  •Even]".to_owned()),
-            (top + 1, format!("║ ASCII: {}", "░".repeat(20))),
+            (top, "╔══[Forward •File •Case  •UTF8]".to_owned()),
+            (top + 1, format!("║  Text: {}", "░".repeat(20))),
             (top + 3, format!("║   Hex: {}║", "░".repeat(60))),
             (
                 top + 4,
                 format!("║ {} Replace {} ║", "─".repeat(29), "─".repeat(28)),
             ),
-            (top + 5, format!("║ ASCII: {}", "░".repeat(20))),
+            (top + 5, format!("║  Text: {}", "░".repeat(20))),
             (top + 7, format!("║   Hex: {}║", "░".repeat(60))),
             (bottom, format!("╚{}╝", "═".repeat(68))),
         ];
@@ -137,7 +137,7 @@ fn fk_10_ctrl_f3_opens_the_hiew_replace_window_at_80x25_and_100x35() {
         }
         assert_eq!(text(&frame, top, right, right + 1), "╗");
         assert_eq!(text(&frame, top - 1, right, right + 3), "[x]");
-        assert_eq!(text(&frame_typed, top + 1, left, left + 12), "║ ASCII: L░░");
+        assert_eq!(text(&frame_typed, top + 1, left, left + 12), "║  Text: L░░");
         assert_eq!(
             text(&frame_typed, top + 3, left, left + 13),
             "║   Hex: 4C ░"
@@ -175,7 +175,7 @@ fn fk_10_ctrl_f3_opens_the_hiew_replace_window_at_80x25_and_100x35() {
     let (frame, _) = draw(&mut app, 80, 25);
     assert_eq!(
         text(&frame, 24, 0, 80),
-        " 1Help   2Direct 3       4Area   5GoLast 6Even   7Asm    8       9      10      "
+        " 1Help   2Direct 3       4Area   5GoLast 6Utf16  7Asm    8       9      10      "
     );
     for (x, expected) in [
         (2, 0x30),
@@ -183,7 +183,8 @@ fn fk_10_ctrl_f3_opens_the_hiew_replace_window_at_80x25_and_100x35() {
         (18, 0x37),
         (26, 0x30),
         (34, 0x37),
-        (42, 0x37),
+        // The encoding of typed text, where HIEW has a gray Even (H01-09).
+        (42, 0x30),
         (50, 0x30),
         (58, 0x37),
         (66, 0x37),
@@ -193,9 +194,42 @@ fn fk_10_ctrl_f3_opens_the_hiew_replace_window_at_80x25_and_100x35() {
     }
 }
 
+/// Both parts use the encoding that F6 selects, in Hex as in Search.
+#[test]
+fn f6_takes_both_parts_of_a_replacement_as_utf16() {
+    let wide = |text: &str| {
+        text.encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>()
+    };
+    let mut source = vec![0; 64];
+    source[0x10..0x1A].copy_from_slice(&wide("Hello"));
+    source[0x21..0x2B].copy_from_slice(&wide("Hello"));
+    let mut app = ui(&source);
+    control(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::F(6));
+    type_text(&mut app, "hello");
+    key(&mut app, KeyCode::Enter);
+    type_text(&mut app, "World");
+    let window = screen(&mut app, 80, 25);
+    assert!(
+        window.contains("Hex: 57 00 6F 00 72 00 6C 00 64 00"),
+        "{window}"
+    );
+    key(&mut app, KeyCode::Enter);
+    app.advance_search();
+    key(&mut app, KeyCode::Char('a'));
+    while app.editor.is_searching() {
+        app.advance_search();
+    }
+    source[0x10..0x1A].copy_from_slice(&wide("World"));
+    source[0x21..0x2B].copy_from_slice(&wide("World"));
+    assert_eq!(bytes(&mut app), source);
+}
+
 /// Enter moves the caret to the same field of the replacement part, which
 /// then owns Tab, Up and Down; Esc closes the whole window unchanged. Text
-/// starts in the ASCII field with HIEW's `noCase` title.
+/// starts in the Text field with HIEW's `noCase` title.
 #[test]
 fn fk_10_enter_moves_to_the_replacement_part_and_escape_closes_the_window() {
     let mut app = hex_view();
@@ -214,14 +248,14 @@ fn fk_10_enter_moves_to_the_replacement_part_and_escape_closes_the_window() {
     key(&mut app, KeyCode::Up);
     let (frame, caret) = draw(&mut app, 80, 25);
     assert_eq!(caret, Some((14, 13)));
-    assert_eq!(text(&frame, 8, 5, 36), "╔══[Forward •File •noCase•Even]");
+    assert_eq!(text(&frame, 8, 5, 36), "╔══[Forward •File •noCase•UTF8]");
     type_text(&mut app, "x");
     key(&mut app, KeyCode::Tab);
     let (frame, caret) = draw(&mut app, 80, 25);
     assert_eq!(caret, Some((17, 15)));
     assert_eq!(text(&frame, 13, 14, 16), "x░");
     assert_eq!(text(&frame, 15, 14, 17), "78 ");
-    assert_eq!(text(&frame, 8, 5, 36), "╔══[Forward •File •Case  •Even]");
+    assert_eq!(text(&frame, 8, 5, 36), "╔══[Forward •File •Case  •UTF8]");
 
     assert_eq!(key(&mut app, KeyCode::Esc), UiAction::Continue);
     assert!(app.dialog.is_none());

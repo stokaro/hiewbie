@@ -2613,7 +2613,7 @@ def mixed_mapped_navigation(binary: Path, directory: Path) -> None:
 
             session.open_file(b"\x1b[24;5~", "Open the next argument", "other.exe")
             session.send(F4 + F2 + F5 + b"210\r", "Select a known Hex address in the second document")
-            session.send(SHIFT_F7, "Shift+F7 opens an empty Search instead of the previous file's query", expect_output=b"ASCII:")
+            session.send(SHIFT_F7, "Shift+F7 opens an empty Search instead of the previous file's query", expect_output=b"Text:")
             session.send(ESC, "Close Search without a query")
             session.send(b"\x1b1", "Attempt to use the previous file's bookmark", require_output=False)
             expect("00000001`40001010", marked=False)
@@ -4018,7 +4018,7 @@ def search_masks(binary: Path, directory: Path, *, record: bool = False) -> list
         updates = session.output[before:]
         if any(f"\x1b[12;{column}H".encode() + preview + glyph not in updates
                for column, glyph in ((14, b"A"), (15, b"?"))):
-            session.fail("the bridged Hex mask did not render A?A in the ASCII field")
+            session.fail("the bridged Hex mask did not render A?A in the Text field")
         session.send(b"\t", "Focus the character field and enable case folding", expect_output=b"noCase")
         session.send(b"\t\t", "Round-trip the mask through Hex", require_output=False)
         session.send(b"\r", "Find the first match using character case folding")
@@ -6774,7 +6774,7 @@ def text_translation_table(binary: Path, directory: Path) -> None:
             if f"{offset:08X}".encode() not in snapshot.read_bytes().split(b"\n", 1)[0]:
                 session.fail(f"Text search did not reach raw byte {offset}")
 
-        session.send(F7, "Open Text F7", expect_output=b"ASCII:")
+        session.send(F7, "Open Text F7", expect_output=b"Text:")
         session.send(b"Q", "Translate the typed glyph to byte 80", expect_output=b"80")
         before = len(session.output)
         session.send(F3, "The XLT prompt leaves F3 unbound", require_output=False)
@@ -8697,7 +8697,7 @@ def unix_legacy_escape(binary: Path, directory: Path) -> None:
     path, mtime_ns = fixture(directory)
     with PtySession(binary, path, "legacy Escape followed by a function key") as session:
         session.send(F5 + b"12", "Stage a Goto without accepting it")
-        session.send(ESC + F7, "Cancel Goto and immediately open Search", expect_output=b"ASCII:")
+        session.send(ESC + F7, "Cancel Goto and immediately open Search", expect_output=b"Text:")
         session.send(ESC + ESC, "Close Search and exit without changing the file", expect_exit=True)
         session.finish()
         session.expect_file(FIXTURE_BYTES, mtime_ns=mtime_ns)
@@ -9115,7 +9115,7 @@ def prompt_fields(binary: Path, directory: Path) -> None:
         session.send(F5 + paste(b"0"), "Paste a valid address without submitting")
         session.send(b"\r", "Explicitly navigate to the start")
 
-        session.send(F7 + b"\t", "Open the ASCII search field")
+        session.send(F7 + b"\t", "Open the Text search field")
         session.send(paste(b"ABCDEF"), "Paste a valid search draft")
         session.send(LEFT * 2 + insert + b"Z", "Insert in the middle of the query")
         session.send(b"\x1bx", "Trim both query representations")
@@ -9251,7 +9251,7 @@ def search_overwrite_and_help(binary: Path, directory: Path) -> None:
     path.write_bytes(original)
     mtime = path.stat().st_mtime_ns
     cases = (
-        ("ASCII", b"\tABCDEF", b"Z", "ABCDZF", "41 42 43 44 5A 46", 0x08),
+        ("Text", b"\tABCDEF", b"Z", "ABCDZF", "41 42 43 44 5A 46", 0x08),
         ("Hex", b"414243", b"5", "ABS", "41 42 53", 0x19),
     )
     for field, initial, replacement, ascii_query, hex_query, match in cases:
@@ -9262,7 +9262,7 @@ def search_overwrite_and_help(binary: Path, directory: Path) -> None:
             before = len(session.output)
             session.send(replacement, "Replace the selected value without toggling Insert")
             screen.feed(session.output)
-            query = [row for row in screen.lines() if "ASCII:" in row or "Hex:" in row]
+            query = [row for row in screen.lines() if "Text:" in row or "Hex:" in row]
             if not (len(query) == 2 and f"{ascii_query}░" in query[0] and f"{hex_query} ░" in query[1]):
                 session.fail(f"Search did not overwrite and mirror the byte: {query!r}")
             cursor_moves = re.findall(rb"\x1b\[\d+;\d+H", session.output[before:])
@@ -9276,7 +9276,7 @@ def search_overwrite_and_help(binary: Path, directory: Path) -> None:
                          require_output=False)
             session.send(ESC, "Cancel Help and return to the same draft", expect_output=caret)
             screen.feed(session.output[before:])
-            restored = [row for row in screen.lines() if "ASCII:" in row or "Hex:" in row]
+            restored = [row for row in screen.lines() if "Text:" in row or "Hex:" in row]
             if restored != query:
                 session.fail("Help cancellation changed the Search draft")
             session.expect_file(original, mtime_ns=mtime)
@@ -9380,8 +9380,8 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
             session.fail("confirmed replacement differs from the captured mode chooser")
         session.send(ESC, "Close the restored mode chooser")
 
-        session.send(F7 + b"\t", "Open the ASCII search field", expect_output=b"Forward")
-        session.send(b"\x1b[200~PROBE\x1b[201~", "Draft an ASCII search", expect_output=b"PROBE")
+        session.send(F7 + b"\t", "Open the Text search field", expect_output=b"Forward")
+        session.send(b"\x1b[200~PROBE\x1b[201~", "Draft a text search", expect_output=b"PROBE")
         session.send(F1, "Open Search Help", expect_output=b"[FindEdit]")
         session.send(END + UP, "Select the screen export fallback above the native case note",
                      expect_output=b"Save the current screen to a file")

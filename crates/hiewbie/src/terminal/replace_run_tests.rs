@@ -26,7 +26,7 @@ fn file_view(bytes: &[u8], mode: ViewMode) -> (tempfile::TempDir, PathBuf, Ui<Fi
     (directory, path, app)
 }
 
-/// Ctrl+F3, the pattern in the ASCII field, Enter, the replacement, Enter.
+/// Ctrl+F3, the pattern in the Text field, Enter, the replacement, Enter.
 fn start<S: ByteSource>(app: &mut Ui<S>, pattern: &str, replacement: &str) {
     control(app, KeyCode::F(3));
     key(app, KeyCode::Tab);

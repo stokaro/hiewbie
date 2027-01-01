@@ -1998,8 +1998,7 @@
      "keys": [
       "F6"
      ],
-     "label": "Even",
-     "reason": "Select a UTF-16 Text encoding to change alignment"
+     "label": "Utf16"
     },
     {
      "keys": [
@@ -2092,8 +2091,7 @@
      "keys": [
       "F6"
      ],
-     "label": "Even",
-     "reason": "Select a UTF-16 Text encoding to change alignment"
+     "label": "Utf16"
     },
     {
      "keys": [
@@ -2156,8 +2154,7 @@
      "keys": [
       "F6"
      ],
-     "label": "Even",
-     "reason": "Select a UTF-16 Text encoding to change alignment"
+     "label": "Utf16"
     },
     {
      "keys": [
@@ -2201,8 +2198,7 @@
      "keys": [
       "F6"
      ],
-     "label": "Even",
-     "reason": "Select a UTF-16 Text encoding to change alignment"
+     "label": "Utf16"
     },
     {
      "keys": [

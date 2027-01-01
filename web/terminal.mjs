@@ -2008,6 +2008,24 @@ function option(text, initiallyChecked = false) {
     return { wrapper, field };
 }
 
+// A list with a key that selects the next entry. Each entry has a value, a
+// text and the label of the key while it is the next one.
+function cycledChoice(text, choices, selected) {
+    const wrapper = document.createElement("label");
+    const field = document.createElement("select");
+    field.append(...choices.map(([value, name]) => new Option(name, value)));
+    field.value = choices.some(([value]) => value === selected) ? selected : choices[0][0];
+    wrapper.append(text, field);
+    const next = button("", () => {
+        field.selectedIndex = (field.selectedIndex + 1) % choices.length;
+        field.dispatchEvent(new Event("change"));
+    });
+    const label = () => { next.textContent = choices[(field.selectedIndex + 1) % choices.length][2]; };
+    field.addEventListener("change", label);
+    label();
+    return { wrapper, field, next };
+}
+
 const promptEncoder = new TextEncoder();
 const unsafePromptInput = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 const isPrintableAscii = (value) => /^[ -~]*$/.test(value);
@@ -2256,6 +2274,11 @@ async function copyAddress() {
     }
 }
 
+const utf16Offsets = [["even", "Even", "Even"], ["odd", "Odd", "Odd"], ["both", "Even and odd", "Both"]];
+const outsideTextEncodings = [
+    ["utf8", "UTF-8", "Utf8"], ["utf16-le", "UTF-16LE", "Utf16"], ["utf16-be", "UTF-16BE", "Utf16B"],
+];
+
 function searchOptions() {
     return activeSession.searchChange ?? { backward: frame.search_backward, block: frame.search_block };
 }
@@ -2277,8 +2300,11 @@ function search() {
     const version = documentVersion;
     const profile = frame.text;
     const saved = session.searchDraft;
-    const draft = saved && (saved.hex || saved.instructions || saved.encoding === profile.search_encoding)
-        ? saved : { input: "", hex: frame.mode !== "Text" };
+    const outsideText = frame.mode !== "Text";
+    const draft = saved && (saved.hex || saved.instructions || (outsideText
+        ? outsideTextEncodings.some(([encoding]) => encoding === saved.encoding)
+        : saved.encoding === profile.search_encoding))
+        ? saved : { input: "", hex: outsideText };
     const original = searchOptions();
     const hex = option("Hex bytes (? masks)", draft.hex);
     const instructions = option("Instructions (/ separated)", draft.instructions);
@@ -2287,15 +2313,20 @@ function search() {
     const caseLabel = profile.search_case === "oem"
         ? "Ignore case (" + profile.search_encoding.toUpperCase() + ")" : "Ignore ASCII case";
     const insensitive = option(caseLabel, profile.search_case !== "exact" && (draft.insensitive ?? true));
-    const odd = option("Odd UTF-16 offsets", profile.search_alignment && draft.odd);
+    // Hex and Decode have no Text encoding. UTF-16 there can start anywhere.
+    const utf16 = outsideText
+        ? cycledChoice("Text encoding", outsideTextEncodings, draft.encoding)
+        : profile.search_alignment ? cycledChoice("UTF-16 offsets", utf16Offsets, draft.alignment) : null;
     const block = option("Marked block only", original.block);
     const updateTextOptions = () => {
         const character = !hex.field.checked && !instructions.field.checked;
         insensitive.field.disabled = !character || profile.search_case === "exact";
-        odd.field.disabled = !character || !profile.search_alignment;
+        if (utf16) {
+            utf16.field.disabled = utf16.next.disabled = !character;
+            utf16.field.title = utf16.next.title = character ? "" : "Choose a character query.";
+        }
         insensitive.field.title = !character ? "Choose a character query."
             : insensitive.field.disabled ? "This encoding requires exact case." : "";
-        odd.field.title = odd.field.disabled ? "Choose a UTF-16 character query." : "";
         if (dialogState?.search) updateKeys(false);
     };
     hex.field.addEventListener("change", updateTextOptions);
@@ -2312,12 +2343,12 @@ function search() {
     inputPanel("Search", "Find", draft.input, (input) => {
         const nextDraft = {
             input,
-            encoding: profile.search_encoding,
+            encoding: outsideText ? utf16.field.value : profile.search_encoding,
             hex: hex.field.checked,
             instructions: instructions.field.checked,
             byByte: byByte.field.checked,
             insensitive: insensitive.field.checked,
-            odd: odd.field.checked,
+            alignment: outsideText ? undefined : utf16?.field.value,
         };
         let response;
         if (instructions.field.checked) {
@@ -2331,7 +2362,8 @@ function search() {
             response = send("search", {
                 input, hex: hex.field.checked, backward: backward.field.checked,
                 insensitive: !insensitive.field.disabled && insensitive.field.checked,
-                odd: !odd.field.disabled && odd.field.checked, block: block.field.checked,
+                ...(hex.field.checked || !utf16 ? {} : { [outsideText ? "encoding" : "alignment"]: utf16.field.value }),
+                block: block.field.checked,
             });
         }
         return response.then((next) => {
@@ -2339,7 +2371,7 @@ function search() {
             return next;
         });
     }, {
-        options: [hex, instructions, byByte, backward, insensitive, block, ...(profile.search_alignment ? [odd] : [])],
+        options: [hex, instructions, byByte, backward, insensitive, block, ...(utf16 ? [utf16] : [])],
         cancel,
         validatePaste: (text) => instructions.field.checked
             ? isPrintableAscii(text)
@@ -2353,11 +2385,11 @@ function search() {
     if (last.disabled) last.title = "Find a match in the current document first.";
     dialogState.search = {
         F2: backward.field, F3: insensitive.field, F4: block.field, F5: last,
-        F6: odd.field, Escape: dialogState.dismiss,
+        ...(utf16 ? { F6: utf16.next } : {}), Escape: dialogState.dismiss,
     };
     backward.field.addEventListener("change", renderPosition);
     block.field.addEventListener("change", renderPosition);
-    for (const { field } of [backward, block, insensitive, odd]) {
+    for (const { field } of [backward, block, insensitive, ...(utf16 ? [utf16] : [])]) {
         field.addEventListener("change", () => updateKeys(false));
     }
     updateKeys(false);
@@ -6786,7 +6818,7 @@ function showHelp() {
         "Shift+F6 moves a completed block. Without a block it opens Reference query; Commands offers both actions by name.",
         "F7 Search · Text, hexadecimal bytes, or instructions",
         "In Search, F2 switches direction and F4 switches between File and Block. Esc keeps both settings for repeat.",
-        "F3 toggles case where supported. F5 GoLast restores the last valid pattern hit. F6 switches between even and odd UTF-16 offsets.",
+        "F3 toggles case where supported. F5 GoLast restores the last valid pattern hit. F6 selects even, odd or both offsets for UTF-16 in Text, and UTF-8 or UTF-16 for text typed in Hex or Decode.",
         "Shift+F7 repeats the previous search. The Search dialog also offers Repeat previous search.",
         "Ctrl+F7 Other in view mode finds a different byte in the current direction. Navigate > Find different byte also opens this action.",
         "Alt+F3 CryBlk previews a marked block. In edit mode, F7 Crypt runs at the cursor and Ctrl+F7 CrySet configures the program.",
@@ -7050,7 +7082,7 @@ function keySlots(layer = physicalKeyLayer) {
         bind(3, "Case", prompt.F3, prompt.F3.checked ? prompt.F3.parentElement.textContent : "Exact case");
         bind(4, "Area", prompt.F4, prompt.F4.checked ? "Block" : "File");
         bind(5, "GoLast", prompt.F5);
-        bind(6, prompt.F6.checked ? "Even" : "Odd", prompt.F6);
+        if (prompt.F6) bind(6, prompt.F6.textContent, prompt.F6);
     } else if (popup.classList.contains("mode")) {
         // F1 opens Help before the mode chooser handles the remaining keys.
         for (const [index, control] of modes.entries()) {

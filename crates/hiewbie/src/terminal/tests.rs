@@ -2574,7 +2574,8 @@ fn search_dims_the_document_under_its_shadow_and_grays_inactive_captions() {
         (2, Color::Black),
         (4, Color::Black),
         (5, Color::Gray),
-        (6, Color::Gray),
+        // The encoding of typed text, where HIEW has a gray Even (H01-09).
+        (6, Color::Black),
         (7, Color::Black),
         // Hiewbie's own GoStop and Bytes (FK-59).
         (8, Color::Gray),
@@ -3605,7 +3606,7 @@ fn search_help_and_footer_share_the_active_function_bindings() {
         (4, 8, "GoStop", "No search of the current bytes"),
         (5, 9, "Bytes", "Take 16 bytes at the cursor"),
         (6, 10, "Files", "Open file-set search"),
-        (7, 6, "Even", "Select a UTF-16 Text encoding"),
+        (7, 6, "Utf16", "The Hex field holds exact bytes"),
     ] {
         let mut direct = ui(fixture);
         let mut fallback = ui(fixture);
@@ -5090,11 +5091,12 @@ fn search_bar_labels_alignment_and_assembly_and_searches_assembled_bytes() {
     key(&mut ui, KeyCode::F(7));
     let frame = screen(&mut ui, 80, 25);
     let footer = frame.lines().last().unwrap();
-    assert!(footer.contains("6Even") && footer.contains("7Asm"));
-    key(&mut ui, KeyCode::F(6));
-    assert_eq!(screen(&mut ui, 80, 25), frame);
+    assert!(footer.contains("6Utf16") && footer.contains("7Asm"));
 
     type_text(&mut ui, "CC");
+    let frame = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::F(6));
+    assert_eq!(screen(&mut ui, 80, 25), frame);
     key(&mut ui, KeyCode::F(7));
     type_text(&mut ui, "bogus");
     key(&mut ui, KeyCode::Enter);
@@ -6446,9 +6448,9 @@ fn whole_byte_wildcards_round_trip_and_keep_character_case_policy() {
     let mut ui = ui(fixture);
     key(&mut ui, KeyCode::F(7));
     type_text(&mut ui, "41 ?? 41");
-    assert!(screen(&mut ui, 80, 25).contains("ASCII: A?A"));
+    assert!(screen(&mut ui, 80, 25).contains("Text: A?A"));
     key(&mut ui, KeyCode::Tab);
-    assert!(screen(&mut ui, 80, 25).contains("•noCase•Even]"));
+    assert!(screen(&mut ui, 80, 25).contains("•noCase•UTF8]"));
     key(&mut ui, KeyCode::Tab);
     assert!(screen(&mut ui, 80, 25).contains("Hex: 41 ?? 41"));
     key(&mut ui, KeyCode::Tab);
@@ -6461,7 +6463,7 @@ fn whole_byte_wildcards_round_trip_and_keep_character_case_policy() {
     key(&mut ui, KeyCode::PageDown);
     key(&mut ui, KeyCode::Enter);
     let recalled = screen(&mut ui, 80, 25);
-    assert!(recalled.contains("ASCII: A?A") && recalled.contains("Hex: 41 ?? 41"));
+    assert!(recalled.contains("Text: A?A") && recalled.contains("Hex: 41 ?? 41"));
     key(&mut ui, KeyCode::Esc);
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
@@ -12357,8 +12359,8 @@ fn search_cells_show_both_representations_direction_and_context() {
         .take(5)
         .map(|line| line.chars().skip(4).take(71).collect::<String>())
         .collect::<Vec<_>>();
-    let title = "══[Backward•File •noCase•Even]";
-    let text_field = format!(" ASCII: AbC{}", "░".repeat(17));
+    let title = "══[Backward•File •noCase•UTF8]";
+    let text_field = format!("  Text: AbC{}", "░".repeat(17));
     let hex_field = format!("   Hex: 41 62 43 {}", "░".repeat(51));
     assert_eq!(
         panel,
@@ -12372,10 +12374,10 @@ fn search_cells_show_both_representations_direction_and_context() {
     );
     assert_eq!(
         cells.lines().last(),
-        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6Even   7Asm    8GoStop 9Bytes 10Files")
+        Some(" 1Help   2Direct 3Case   4Area   5GoLast 6Utf16  7Asm    8GoStop 9Bytes 10Files")
     );
     key(&mut ui, KeyCode::F(1));
-    assert!(screen(&mut ui, 80, 25).contains("ASCII uses the active encoding"));
+    assert!(screen(&mut ui, 80, 25).contains("Text uses the active encoding"));
     key(&mut ui, KeyCode::Esc);
     assert_eq!(screen(&mut ui, 80, 25), cells);
     key(&mut ui, KeyCode::Esc);
@@ -12783,7 +12785,7 @@ fn search_hex_field_moves_typed_text_to_the_text_field_like_hiew() {
     // Registered HIEW 8.63 (FK-43, #920): the Hex field shows typed hex digits
     // in uppercase and ignores other characters. The third character that is
     // not a hex digit, a space included, moves everything typed since the
-    // field was empty to the ASCII field, which then reads noCase.
+    // field was empty to the Text field, which then reads noCase.
     fn fields(app: &mut Ui<MemorySource>) -> (String, String, String, (u16, u16)) {
         let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
         terminal.draw(|frame| app.render(frame)).unwrap();
@@ -12807,7 +12809,7 @@ fn search_hex_field_moves_typed_text_to_the_text_field_like_hiew() {
         )
     }
     let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n12 34 56 78\r\n";
-    // (typed, ASCII field, Hex field, caret) as measured at 80x25.
+    // (typed, Text field, Hex field, caret) as measured at 80x25.
     let cases: [(&str, &str, &str, (u16, u16)); 9] = [
         ("abcAF", "", "AB CA F0", (20, 13)),
         ("gh", "", "", (13, 13)),
@@ -12830,7 +12832,7 @@ fn search_hex_field_moves_typed_text_to_the_text_field_like_hiew() {
         type_text(&mut app, typed);
         let (title, text, bytes_field, at) = fields(&mut app);
         assert_eq!((bytes_field.as_str(), at), (hex, caret), "{typed}");
-        // Before the move the ASCII field previews the Hex bytes.
+        // Before the move the Text field previews the Hex bytes.
         if !ascii.is_empty() {
             assert_eq!(text, ascii, "{typed}");
         }
@@ -12846,7 +12848,7 @@ fn search_hex_field_moves_typed_text_to_the_text_field_like_hiew() {
     }
 
     // Backspace before the move forgets an ignored character; after it, the
-    // caret stays in the ASCII field.
+    // caret stays in the Text field.
     let mut app = ui(fixture);
     key(&mut app, KeyCode::F(7));
     type_text(&mut app, "gh");
@@ -12878,7 +12880,7 @@ fn search_hex_field_moves_typed_text_to_the_text_field_like_hiew() {
 #[test]
 fn search_ascii_preview_shows_hex_bytes_as_hex_view_glyphs() {
     // Registered HIEW 8.63 (FK-51, #920): with the caret in the Hex field the
-    // ASCII field shows every byte as its console glyph, 10h as `►` and ABh
+    // Text field shows every byte as its console glyph, 10h as `►` and ABh
     // as `½`, in the style of a printable preview.
     let fixture = b"Line 00 abcdefgh\r\nLine 05 ijklmnop\r\n";
     for (width, height) in [(80, 25), (100, 35)] {
@@ -12892,15 +12894,15 @@ fn search_ascii_preview_shows_hex_bytes_as_hex_view_glyphs() {
                     (0..width)
                         .map(|x| cells[(x, y)].symbol())
                         .collect::<String>()
-                        .contains(" ASCII: ")
+                        .contains("  Text: ")
                 })
-                .expect("ASCII field");
+                .expect("Text field");
             let label = (0..width)
                 .find(|&x| {
                     (x..width.min(x + 8))
                         .map(|x| cells[(x, row)].symbol())
                         .collect::<String>()
-                        == " ASCII: "
+                        == "  Text: "
                 })
                 .expect("label");
             let start = label + 8;
@@ -13325,13 +13327,13 @@ fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::F(7));
     let prefilled = screen(&mut ui, 80, 25);
-    assert!(prefilled.contains("ASCII: Z░") && prefilled.contains("Hex: 80 ░"));
+    assert!(prefilled.contains("Text: Z░") && prefilled.contains("Hex: 80 ░"));
     type_text(&mut ui, "X");
     key(&mut ui, KeyCode::PageDown);
     key(&mut ui, KeyCode::Enter);
     let rejected = screen(&mut ui, 80, 25);
     assert!(rejected.contains("Switch to the same translation table to recall this input"));
-    assert!(rejected.contains("ASCII: X"));
+    assert!(rejected.contains("Text: X"));
     key(&mut ui, KeyCode::Esc);
 
     key(&mut ui, KeyCode::F(8));
@@ -13339,7 +13341,7 @@ fn xlt_search_prefill_shows_stored_bytes_in_the_current_table() {
     key(&mut ui, KeyCode::Enter);
     key(&mut ui, KeyCode::F(7));
     let as_is = screen(&mut ui, 80, 25);
-    assert!(as_is.contains("ASCII: Ç░") && as_is.contains("Hex: 80 ░"));
+    assert!(as_is.contains("Text: Ç░") && as_is.contains("Hex: 80 ░"));
     key(&mut ui, KeyCode::Esc);
     control(&mut ui, KeyCode::Char('r'));
     ui.advance_search();
@@ -13414,7 +13416,7 @@ fn text_utf16_search_round_trips_surrogates_and_preserves_alignment_on_repeat() 
                 .lines()
                 .last()
                 .unwrap()
-                .contains("6Even")
+                .contains("6Both")
         );
         type_text(&mut ui, "a🙂");
         let hex = match endian {
@@ -13425,7 +13427,7 @@ fn text_utf16_search_round_trips_surrogates_and_preserves_alignment_on_repeat() 
         key(&mut ui, KeyCode::Tab);
         key(&mut ui, KeyCode::Tab);
         let fields = screen(&mut ui, 80, 25);
-        assert!(fields.contains("ASCII: a🙂"));
+        assert!(fields.contains("Text: a🙂"));
         assert!(fields.contains("•noCase•Odd]"));
         key(&mut ui, KeyCode::Enter);
         ui.advance_search();
@@ -13458,6 +13460,106 @@ fn text_utf16_search_round_trips_surrogates_and_preserves_alignment_on_repeat() 
         assert_eq!(bytes(&mut ui), fixture);
         assert!(!ui.editor.document().is_dirty());
     }
+}
+
+#[test]
+fn hex_and_decode_search_typed_text_as_utf16_at_any_offset() {
+    for (presses, endian, label) in [(1, Endian::Little, "U16L"), (2, Endian::Big, "U16B")] {
+        // The word at 10h starts at an even offset and the one at 41h at an odd one.
+        let word = utf16_fixture("Hello", endian);
+        let mut fixture = vec![0; 128];
+        fixture[0x10..0x1A].copy_from_slice(&word);
+        fixture[0x41..0x4B].copy_from_slice(&word);
+        for mode in [ViewMode::Hex, ViewMode::Code] {
+            let mut ui = ui(&fixture);
+            ui.dispatch(Command::SetMode(mode));
+            key(&mut ui, KeyCode::F(7));
+            type_text(&mut ui, "hello");
+            key(&mut ui, KeyCode::Enter);
+            ui.advance_search();
+            assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(_))), "UTF-8");
+            key(&mut ui, KeyCode::Esc);
+
+            key(&mut ui, KeyCode::F(7));
+            for _ in 0..presses {
+                key(&mut ui, KeyCode::F(6));
+            }
+            let fields = screen(&mut ui, 80, 25);
+            assert!(fields.contains(&format!("•noCase•{label}]")), "{fields}");
+            assert!(fields.contains("Text: hello"));
+            let bytes = utf16_fixture("hello", endian);
+            let hex = bytes
+                .iter()
+                .map(|byte| format!("{byte:02X} "))
+                .collect::<String>();
+            assert!(fields.contains(&format!("Hex: {hex}")), "{fields}");
+            key(&mut ui, KeyCode::Enter);
+            ui.advance_search();
+            assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0x10)));
+            ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+            ui.advance_search();
+            assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0x41)));
+
+            // The next Search keeps the encoding of the last query, also
+            // after a switch between Hex and Decode.
+            ui.dispatch(Command::SetMode(if mode == ViewMode::Hex {
+                ViewMode::Code
+            } else {
+                ViewMode::Hex
+            }));
+            key(&mut ui, KeyCode::F(7));
+            let fields = screen(&mut ui, 80, 25);
+            assert!(fields.contains(&format!("•noCase•{label}]")), "{fields}");
+            assert!(!ui.editor.document().is_dirty());
+        }
+    }
+}
+
+#[test]
+fn f6_offers_text_encodings_in_hex_only_while_text_can_be_typed() {
+    let mut ui = ui(&[0; 32]);
+    key(&mut ui, KeyCode::F(7));
+    // The empty Hex field of a new Search becomes the Text field.
+    for (footer, title) in [
+        ("6Utf16", "•U16L]"),
+        ("6Utf16B", "•U16B]"),
+        ("6Utf8", "•UTF8]"),
+    ] {
+        let frame = screen(&mut ui, 80, 25);
+        assert!(frame.lines().last().unwrap().contains(footer), "{frame}");
+        key(&mut ui, KeyCode::F(6));
+        assert!(screen(&mut ui, 80, 25).contains(title));
+    }
+    type_text(&mut ui, "ab");
+    key(&mut ui, KeyCode::Tab);
+    let hex = screen(&mut ui, 80, 25);
+    assert!(hex.contains("Hex: 61 62"));
+    key(&mut ui, KeyCode::F(6));
+    assert_eq!(screen(&mut ui, 80, 25), hex, "exact bytes have no encoding");
+    key(&mut ui, KeyCode::Tab);
+    key(&mut ui, KeyCode::F(6));
+    assert!(screen(&mut ui, 80, 25).contains("Hex: 61 00 62 00"));
+}
+
+#[test]
+fn text_utf16_search_can_look_at_even_and_odd_offsets_at_once() {
+    let fixture = b"\xff\xfeA\0\xbbA\0\xbba\0\xbba\0";
+    let mut ui = ui(fixture);
+    ui.dispatch(Command::SetMode(ViewMode::Text));
+    key(&mut ui, KeyCode::F(7));
+    for title in ["•Odd]", "•Both]"] {
+        key(&mut ui, KeyCode::F(6));
+        assert!(screen(&mut ui, 80, 25).contains(title));
+    }
+    type_text(&mut ui, "a");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    for offset in [2, 5, 8, 11] {
+        assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(offset)));
+        ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+        ui.advance_search();
+    }
+    assert!(matches!(ui.dialog, Some(Dialog::SearchMiss(_))));
 }
 
 #[test]
@@ -13524,7 +13626,7 @@ fn unicode_oem_search_uses_the_registered_field_and_keys() {
     key(&mut ui, KeyCode::F(1));
     let help = screen(&mut ui, 80, 25);
     assert!(help.contains("Toggle Unicode case comparison"));
-    assert!(!help.contains("Switch between ASCII and Hex"));
+    assert!(!help.contains("Switch between Text and Hex"));
     key(&mut ui, KeyCode::Esc);
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
@@ -13611,7 +13713,7 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
     key(&mut ui, KeyCode::F(3));
     type_text(&mut ui, "Ж");
     let fields = screen(&mut ui, 80, 25);
-    assert!(fields.contains("ASCII: Q░"));
+    assert!(fields.contains("Text: Q░"));
     assert!(fields.contains("Hex: 80 ░"));
     assert!(fields.contains("noCase"));
     assert!(!fields.lines().last().unwrap().contains("3Case"));
@@ -13644,7 +13746,7 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
     type_text(&mut ui, "82");
     key(&mut ui, KeyCode::Tab);
     let fields = screen(&mut ui, 80, 25);
-    assert!(fields.contains("ASCII: Q░") && fields.contains("Hex: 82 ░"));
+    assert!(fields.contains("Text: Q░") && fields.contains("Hex: 82 ░"));
     key(&mut ui, KeyCode::Tab);
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
@@ -13655,7 +13757,7 @@ fn text_xlt_search_preserves_raw_bytes_across_fields_and_retains_the_case_map() 
     type_text(&mut ui, "82 ?? 80");
     key(&mut ui, KeyCode::Tab);
     let fields = screen(&mut ui, 80, 25);
-    assert!(fields.contains("ASCII: Q?Q") && fields.contains("Hex: 82 ?? 80"));
+    assert!(fields.contains("Text: Q?Q") && fields.contains("Hex: 82 ?? 80"));
     key(&mut ui, KeyCode::Enter);
     ui.advance_search();
     assert_eq!(ui.editor.cursor(), FileOffset::new(5));
@@ -14069,7 +14171,7 @@ fn scoped_search_keeps_the_completed_block_and_its_original_bounds_for_repeat() 
     assert_eq!(ui.editor.cursor(), FileOffset::new(0));
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::F(4));
-    assert!(screen(&mut ui, 80, 25).contains("[Forward •Block•Case  •Even]"));
+    assert!(screen(&mut ui, 80, 25).contains("[Forward •Block•Case  •UTF8]"));
     type_text(&mut ui, "2D");
     key(&mut ui, KeyCode::Enter);
     assert!(matches!(
@@ -14094,7 +14196,7 @@ fn scoped_search_keeps_the_completed_block_and_its_original_bounds_for_repeat() 
     key(&mut ui, KeyCode::F(7));
     key(&mut ui, KeyCode::F(4));
     let frame = screen(&mut ui, 80, 25);
-    assert!(frame.contains("[Forward •Block•Case  •Even]"));
+    assert!(frame.contains("[Forward •Block•Case  •UTF8]"));
     assert!(frame.lines().last().unwrap().contains("4Area"));
     type_text(&mut ui, "41");
     key(&mut ui, KeyCode::Enter);
@@ -19138,7 +19240,7 @@ fn canceled_search_keeps_its_direction_and_area_like_hiew() {
                 let repeat = KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT);
                 if accepted {
                     key(&mut app, KeyCode::F(7));
-                    // Search opens in the Hex field in Hex and in ASCII in Text.
+                    // Search opens in the Hex field in Hex and in the Text field in Text.
                     if mode == ViewMode::Hex {
                         key(&mut app, KeyCode::Tab);
                     }
@@ -19204,7 +19306,7 @@ fn canceled_search_area_applies_to_the_repeat_like_hiew() {
             app.dispatch(Command::SetMode(mode));
             app.dispatch(Command::Goto(FileOffset::new(0)));
             key(&mut app, KeyCode::F(7));
-            // Search opens in the Hex field in Hex and in ASCII in Text.
+            // Search opens in the Hex field in Hex and in the Text field in Text.
             if mode == ViewMode::Hex {
                 key(&mut app, KeyCode::Tab);
             }

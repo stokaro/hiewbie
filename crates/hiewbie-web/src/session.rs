@@ -37,7 +37,7 @@ use hiewbie_core::{
     PeChecksumProgress, PeChecksumProposal, PeChecksumRun, PlaybackStart, ReferenceDomain,
     ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase,
     SearchDirection, SearchProgress, SearchRepeat, SearchRequest, SearchStream, TextEntry,
-    ViewMode, printable_text, resolve_command, summary,
+    Utf16Alignment, ViewMode, printable_text, resolve_command, summary,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -333,8 +333,12 @@ pub(crate) enum Request {
         backward: bool,
         #[serde(default)]
         insensitive: bool,
+        /// Where UTF-16 can start in Text. The other views use both offsets.
         #[serde(default)]
-        odd: bool,
+        alignment: SearchAlignment,
+        /// The encoding of typed text in Hex and Decode, UTF-8 without one.
+        #[serde(default)]
+        encoding: Option<TextEncoding>,
         #[serde(default)]
         block: bool,
     },
@@ -1422,9 +1426,31 @@ fn logical_rows<'a>(
     rows
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum SearchAlignment {
+    #[default]
+    Even,
+    Odd,
+    Both,
+}
+
+impl From<SearchAlignment> for Utf16Alignment {
+    fn from(alignment: SearchAlignment) -> Self {
+        match alignment {
+            SearchAlignment::Even => Self::Even,
+            SearchAlignment::Odd => Self::Odd,
+            SearchAlignment::Both => Self::Both,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 enum TextQuery {
-    Interactive { odd: bool },
+    Interactive {
+        alignment: Utf16Alignment,
+        encoding: Option<TextEncoding>,
+    },
     FileSet,
 }
 
@@ -3774,13 +3800,18 @@ impl<S: ByteSource> Session<S> {
                 hex,
                 backward,
                 insensitive,
-                odd,
+                alignment,
+                encoding,
                 block,
             } => {
                 let request = if hex {
                     SearchRequest::hex(&HexSearchPattern::parse(&input)?)
                 } else {
-                    self.text_search_request(&input, insensitive, TextQuery::Interactive { odd })?
+                    let query = TextQuery::Interactive {
+                        alignment: alignment.into(),
+                        encoding,
+                    };
+                    self.text_search_request(&input, insensitive, query)?
                 };
                 self.start_search(request, backward, block)?;
                 self.status = "Searching · Esc cancels".into();
@@ -4716,22 +4747,45 @@ impl<S: ByteSource> Session<S> {
         insensitive: bool,
         query: TextQuery,
     ) -> Result<SearchRequest, hiewbie_core::Error> {
-        // Hex and Decode start a new character query in UTF-8. A file-set
-        // review always uses each document's own Text profile.
-        let encoding = if matches!(query, TextQuery::Interactive { .. })
-            && self.editor.mode() != ViewMode::Text
-        {
-            TextEncoding::Utf8
-        } else {
-            crate::text::resolved_encoding(self.text_options, self.editor.document_mut())?
-                .search_profile()
+        // Hex and Decode have no Text encoding. A new character query there
+        // is UTF-8 unless the form names another one. A file-set review
+        // always uses each document's own Text profile.
+        let (encoding, alignment) = match query {
+            TextQuery::Interactive { encoding, .. } if self.editor.mode() != ViewMode::Text => {
+                let encoding = encoding.unwrap_or(TextEncoding::Utf8);
+                if !TextEncoding::OUTSIDE_TEXT.contains(&encoding) {
+                    return Err(hiewbie_core::Error::InvalidPattern(
+                        "Hex and Decode search text as UTF-8 or UTF-16",
+                    ));
+                }
+                (encoding, Utf16Alignment::Both)
+            }
+            query => {
+                let encoding =
+                    crate::text::resolved_encoding(self.text_options, self.editor.document_mut())?
+                        .search_profile();
+                let utf16 = matches!(encoding, TextEncoding::Utf16Le | TextEncoding::Utf16Be);
+                let alignment = match query {
+                    TextQuery::Interactive { alignment, .. }
+                        if !utf16 && alignment != Utf16Alignment::Even =>
+                    {
+                        return Err(hiewbie_core::Error::InvalidPattern(
+                            "This alignment requires UTF-16 Text",
+                        ));
+                    }
+                    TextQuery::Interactive {
+                        encoding: Some(_), ..
+                    } => {
+                        return Err(hiewbie_core::Error::InvalidPattern(
+                            "Search in Text uses the encoding of the view",
+                        ));
+                    }
+                    TextQuery::Interactive { alignment, .. } => alignment,
+                    TextQuery::FileSet => Utf16Alignment::Both,
+                };
+                (encoding, alignment)
+            }
         };
-        let odd = matches!(query, TextQuery::Interactive { odd: true });
-        if odd && !matches!(encoding, TextEncoding::Utf16Le | TextEncoding::Utf16Be) {
-            return Err(hiewbie_core::Error::InvalidPattern(
-                "Odd alignment requires UTF-16 Text",
-            ));
-        }
         let case = if insensitive {
             SearchCase::AsciiInsensitive
         } else {
@@ -4758,7 +4812,7 @@ impl<S: ByteSource> Session<S> {
                         Endian::Big => word.to_be_bytes(),
                     })
                     .collect();
-                SearchRequest::utf16(bytes, order, odd, case)
+                SearchRequest::utf16(bytes, order, alignment, case)
             }
             TextEncoding::Cp437 => {
                 let bytes = input
@@ -16607,7 +16661,10 @@ mod tests {
         });
         session.text_options.encoding = TextEncoding::Cp866;
         let cursor = session.editor.cursor();
-        let query = TextQuery::Interactive { odd: false };
+        let query = TextQuery::Interactive {
+            alignment: Utf16Alignment::Even,
+            encoding: None,
+        };
         assert!(session.text_search_request("—", false, query).is_err());
         assert!(session.text_search_request("€", false, query).is_err());
         assert_eq!(session.editor.cursor(), cursor);
@@ -16849,7 +16906,8 @@ mod tests {
                     hex,
                     backward,
                     insensitive: false,
-                    odd: false,
+                    alignment: SearchAlignment::Even,
+                    encoding: None,
                     block: false,
                 });
                 for (index, offset) in expected.into_iter().enumerate() {

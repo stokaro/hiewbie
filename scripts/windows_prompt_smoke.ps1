@@ -1257,7 +1257,7 @@ try {
         Send-Key DownArrow
         Send-Key Spacebar 32
         Expect-Screen 'Block' '[FindEdit]'
-        Expect-Screen 'ASCII:' 'wrong'
+        Expect-Screen 'Text:' 'wrong'
         Send-Key F1
         Expect-Screen '[FindEdit]'
         Send-Key Spacebar 32
@@ -1273,26 +1273,26 @@ try {
         Send-Key F7; Send-Key Tab 9; Send-Key A 65
         if ($ResizeRequestDirectory) {
             Request-Resize 100 35
-            Expect-Screen 'ASCII: A'
+            Expect-Screen 'Text: A'
             Request-Resize 64 20
-            Expect-Screen 'ASCII: A'
+            Expect-Screen 'Text: A'
         }
         Send-Key Enter 13
-        Expect-Screen '00000001' 'ASCII:'
+        Expect-Screen '00000001' 'Text:'
         if ($ResizeRequestDirectory) {
             Request-Resize 80 25
-            Expect-Screen '00000001' 'ASCII:'
+            Expect-Screen '00000001' 'Text:'
         }
         Send-Key F7
-        Expect-Screen 'ASCII: A'
+        Expect-Screen 'Text: A'
         Expect-Screen 'Hex: 41'
         Send-Key B 66
-        Expect-Screen 'ASCII: B' 'ASCII: AB'
+        Expect-Screen 'Text: B' 'Text: AB'
         Send-Key Escape 27
         Send-Key F7 0 $shift
-        Expect-Screen '00000003' 'ASCII:'
+        Expect-Screen '00000003' 'Text:'
         Send-Key F7
-        Expect-Screen 'ASCII: A'
+        Expect-Screen 'Text: A'
         Send-Key Z 90
         Send-Key Enter 13
         Expect-Screen 'Target not found'
@@ -1300,7 +1300,7 @@ try {
         Send-Key F7
         Expect-Screen 'Hex: 5A'
         Send-Key PageUp
-        Expect-Screen 'ASCII:' 'ASCII: Z'
+        Expect-Screen 'Text:' 'Text: Z'
         Send-Key Escape 27
         Assert-Unchanged
     }
@@ -1750,9 +1750,9 @@ try {
         Send-Key Escape 27
         Expect-Screen 'Hex: E9 7B 00 00 00 C3' 'CommandSelect:'
         Send-Key Enter 13
-        Expect-Screen '00000011' 'ASCII:'
+        Expect-Screen '00000011' 'Text:'
         Send-Key F7 0 $shift
-        Expect-Screen '00000025' 'ASCII:'
+        Expect-Screen '00000025' 'Text:'
 
         Send-Key F7; Send-Key U 21 $control; Send-Key F7
         Expect-Screen 'ByCmd'
@@ -1770,18 +1770,18 @@ try {
         Send-Key Escape 27
         Expect-Screen '00000025' 'Aborted by hacker'
         Send-Key F7 0 $shift
-        Expect-Screen '00000039' 'ASCII:'
+        Expect-Screen '00000039' 'Text:'
 
         Send-Key F7; Send-Key D9 57; Send-Key D0 48; Send-Key PageDown
         Expect-Screen 'ByCmd] jmp 80' 'int3'
         Send-Key Enter 13
         Expect-Screen 'Hex: E9 42 00 00 00 C3' 'History'
         Send-Key Escape 27
-        Expect-Screen '00000039' 'ASCII:'
+        Expect-Screen '00000039' 'Text:'
         Send-Key F7 0 $alt
         Expect-Screen ([string][char]0x2191 + 'FRO')
         Send-Key F7 0 $shift
-        Expect-Screen '00000025' 'ASCII:'
+        Expect-Screen '00000025' 'Text:'
     } -HexOptions '--arch x86-32 --raw --read-only' -LogicalLength 128MB
 
     # The farthest hit is outside short JZ range. The short form at 20h
@@ -1808,9 +1808,9 @@ try {
         Send-Key Escape 27
         Expect-Screen 'Hex: 0F 84 0A 00 00 00 C3' 'CommandSelect:'
         Send-Key Enter 13
-        Expect-Screen '00000008' 'ASCII:'
+        Expect-Screen '00000008' 'Text:'
         Send-Key F7 0 $shift
-        Expect-Screen '00000103' 'ASCII:'
+        Expect-Screen '00000103' 'Text:'
         Send-Key F7
         Expect-Screen 'Hex: 0F 84 07 FF FF FF C3'
         Send-Key D9 57; Send-Key D0 48; Send-Key PageDown
@@ -1818,11 +1818,11 @@ try {
         Send-Key Enter 13
         Expect-Screen 'Hex: 0F 84 07 FF FF FF C3' 'History'
         Send-Key Escape 27
-        Expect-Screen '00000103' 'ASCII:'
+        Expect-Screen '00000103' 'Text:'
         Send-Key F7 0 $alt
         Expect-Screen ([string][char]0x2191 + 'FRO')
         Send-Key F7 0 $shift
-        Expect-Screen '00000008' 'ASCII:'
+        Expect-Screen '00000008' 'Text:'
     } -HexOptions '--arch x86-32 --raw --read-only'
 
     Exercise 'opcode.bin' ([byte[]](0x8d,0x80,0x78,0x56,0x34,0x12,0x74,0x01,0xcc,0xc3)) {

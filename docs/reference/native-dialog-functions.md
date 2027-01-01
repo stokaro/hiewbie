@@ -38,12 +38,12 @@ The labels remain visible in those measured states.
 | Offset table | H18 | `F1` / `Ctrl+G` Help |
 | Absolute offsets | H18 | `F1` / `Ctrl+G` Help |
 | Relative displacements | H18 | `F1` / `Ctrl+G` Help |
-| Hex Search before the first hit | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F8` GoStop **Unavailable** (No search of the current bytes was stopped with Esc)<br>`F9` Bytes<br>`F10` Files |
+| Hex Search before the first hit | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Utf16<br>`F7` Asm<br>`F8` GoStop **Unavailable** (No search of the current bytes was stopped with Esc)<br>`F9` Bytes<br>`F10` Files |
 | Search assembler | H19 | `F1` / `Ctrl+G` Help<br>`F2` OpSize<br>`F4` Select<br>`F6` ByCmd |
-| Hex Search with hit and marked block | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F8` GoStop **Unavailable** (No search of the current bytes was stopped with Esc)<br>`F9` Bytes<br>`F10` Files |
+| Hex Search with hit and marked block | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast<br>`F6` Utf16<br>`F7` Asm<br>`F8` GoStop **Unavailable** (No search of the current bytes was stopped with Esc)<br>`F9` Bytes<br>`F10` Files |
 | Search history | H10 | No shared binding table |
-| Replace search part | H08 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm |
-| Replace replacement part | H08 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F9` Review |
+| Replace search part | H08 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Utf16<br>`F7` Asm |
+| Replace replacement part | H08 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Utf16<br>`F7` Asm<br>`F9` Review |
 | Replace assembler | H19 | `F1` / `Ctrl+G` Help<br>`F2` OpSize<br>`F4` Select<br>`F6` ByCmd |
 | Replace question | H08 | No shared binding table |
 | Text Search | H06–H10 | `F1` / `Ctrl+G` Help<br>`F2` Direct<br>`F3` Case<br>`F4` Area<br>`F5` GoLast **Unavailable** (No match recorded for the current document bytes)<br>`F6` Even **Unavailable** (Select a UTF-16 Text encoding to change alignment)<br>`F7` Asm<br>`F8` GoStop **Unavailable** (No search of the current bytes was stopped with Esc)<br>`F9` Bytes<br>`F10` Files |

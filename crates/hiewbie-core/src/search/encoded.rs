@@ -1,6 +1,6 @@
 //! Strict native queries. Raw-byte searches deliberately remain separate.
 
-use super::{SearchCase, SearchFold, SearchRequest};
+use super::{SearchCase, SearchFold, SearchRequest, Utf16Alignment};
 use crate::Error;
 use crate::encoding::{self, CodecBackend, EncodingId};
 use crate::formats::Endian;
@@ -72,7 +72,7 @@ impl SearchRequest {
             CodecBackend::Utf16Le => (
                 SearchFold::Utf16 {
                     endian: Endian::Little,
-                    odd: false,
+                    alignment: Utf16Alignment::Even,
                     case,
                 },
                 2,
@@ -80,7 +80,7 @@ impl SearchRequest {
             CodecBackend::Utf16Be | CodecBackend::Utf16Bom => (
                 SearchFold::Utf16 {
                     endian: Endian::Big,
-                    odd: false,
+                    alignment: Utf16Alignment::Even,
                     case,
                 },
                 2,
