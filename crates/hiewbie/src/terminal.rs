@@ -56,6 +56,7 @@ mod ne_header;
 mod netware_header;
 mod ordinal_names;
 mod palette;
+mod patch_groups;
 mod patches;
 mod pe_checksum;
 mod pe_exceptions;
@@ -577,6 +578,9 @@ fn run_session(
         ui.load_claiming_extensions();
         if !ui.annotation_visit.checked {
             annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
+        }
+        if ui.patch_groups.store_after_save && !ui.editor.document().is_dirty() {
+            patch_groups::store(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
         }
         let generation = ui.editor.document().generation();
         if ui.cooperative_analysis
@@ -1600,6 +1604,12 @@ fn run_session(
                     }
                 }
             }
+            UiAction::OpenPatchGroups => {
+                patch_groups::open(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
+            }
+            UiAction::StorePatchGroups => {
+                patch_groups::store(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
+            }
             UiAction::ImportPatch(path) => {
                 let opened = prepare_file(
                     &mut terminal,
@@ -2350,6 +2360,8 @@ enum UiAction {
     ExportPatch(PatchExportRequest),
     /// Compare the file with this patch and put its changes into the edit.
     ImportPatch(PathBuf),
+    OpenPatchGroups,
+    StorePatchGroups,
     CancelPatchExport,
     CaptureScreen,
     CaptureEditorScreen,
@@ -2573,6 +2585,7 @@ enum Dialog {
     References(Box<references::ReferenceBrowser>),
     InstructionRelocations(Box<relocations::Panel>),
     Patches(Box<patches::PatchBrowser>),
+    PatchGroups(Box<patch_groups::Panel>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
     SearchCount(search::SearchCount),
@@ -2678,6 +2691,7 @@ struct Ui<S: ByteSource> {
     /// What the file session offers the held-layer file commands.
     file_choices: file_history::FileChoices,
     annotation_visit: annotations::Visit,
+    patch_groups: patch_groups::Visit,
     names_view: annotations::NamesView,
     /// The console attribute the Alt+M palette starts at: the last one chosen.
     mark_attribute: u8,
@@ -2866,6 +2880,7 @@ impl<S: ByteSource> Ui<S> {
             decoder_files: Vec::new(),
             file_choices: file_history::FileChoices::default(),
             annotation_visit: annotations::Visit::default(),
+            patch_groups: patch_groups::Visit::default(),
             names_view: annotations::NamesView::default(),
             mark_attribute: 0x70,
             aliases: Vec::new(),
@@ -3568,6 +3583,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::BlockRead(form)) => form.paste_limit(),
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
+                Some(Dialog::PatchGroups(panel)) => panel.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
                 Some(Dialog::TextPatch(panel)) => panel.paste_limit(),
                 Some(Dialog::Analysis(dialog)) => dialog.paste_limit(),
@@ -3649,6 +3665,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockRead(form)) => form.paste(data),
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
+            Some(Dialog::PatchGroups(panel)) => panel.paste(data),
             Some(Dialog::TextEncoding(picker)) => picker.paste(data, &self.text.encoding),
             Some(Dialog::TextPatch(panel)) => panel.paste(data),
             Some(Dialog::Analysis(dialog)) if dialog.has_filter_prompt() => {
@@ -4207,6 +4224,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Patches(patches)) => patches.has_caret(),
+            Some(Dialog::PatchGroups(panel)) => panel.has_caret(),
             Some(Dialog::CommandIndex(index)) => index.paste_limit().is_some(),
             Some(Dialog::Macro(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Calculator) => self.calculator.has_caret(),
@@ -4247,6 +4265,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::TextEncoding(picker)) => picker.caret_mode(),
             Some(Dialog::Strings(strings)) => strings.caret_mode(),
             Some(Dialog::Patches(patches)) => patches.caret_mode(),
+            Some(Dialog::PatchGroups(panel)) => panel.caret_mode(),
             Some(Dialog::CommandIndex(index)) => index.caret_mode(),
             Some(Dialog::Macro(panel)) => panel.caret_mode(),
             Some(Dialog::Calculator) => self.calculator.caret_mode(),
@@ -4967,6 +4986,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::Patches(patches) => self.patches_key(patches, key),
+            Dialog::PatchGroups(panel) => self.patch_groups_key(panel, key),
             Dialog::PeChecksum(dialog) => {
                 self.checksum_key(dialog, key);
                 UiAction::Continue

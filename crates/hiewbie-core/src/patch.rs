@@ -12,8 +12,14 @@ use std::io::Write;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
+#[path = "patch/groups.rs"]
+mod groups;
 #[path = "patch/import.rs"]
 mod import;
+pub use groups::{
+    GroupBase, GroupChange, GroupState, MAX_GROUP_FILE_BYTES, MAX_GROUP_NAME_CHARS,
+    MAX_GROUP_NOTE_CHARS, MAX_GROUPS, PatchGroup, PatchGroups,
+};
 pub use import::{MAX_PATCH_FILE_BYTES, PatchCheck, PatchFile, PatchMatch};
 
 use super::{ByteSource, Document, DocumentRevision, Error, FileOffset, MAX_READ_BYTES, Origin};

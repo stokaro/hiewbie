@@ -1025,6 +1025,9 @@ F4 asks for a patch file and puts its changes into the edit, after a comparison 
 original bytes ([rules](patch-format.md#apply-a-patch)). `hiewbie --apply-patch PATCH FILE [OUTPUT]`
 does it without the editor. The editor needs a file without pending changes for it.
 
+F5 opens the [patch groups](patch-format.md#patch-groups): pending changes with a name that
+can be switched on and off, also in a later session.
+
 F2 or E opens the output prompt. Enter exports, an existing destination requires
 Y, and Esc cancels the prompt or in-progress operation. Source and target SHA-256
 checks bind the versioned JSONL stream to precise bytes. The export never saves

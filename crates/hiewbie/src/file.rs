@@ -14,6 +14,7 @@ mod member;
 pub mod multi_search;
 pub mod name_transfer;
 mod patch_export;
+pub mod patch_groups;
 mod patch_import;
 mod publication;
 mod recovery;

@@ -5945,6 +5945,26 @@ because the user sees the changes before F9. The command `--apply-patch` refuses
 and this rule wait for approval. The regression is
 [`f4_puts_the_changes_of_a_patch_file_into_the_edit`](../crates/hiewbie/src/terminal/patches_tests.rs).
 
+### PATCH-02
+
+**Pending**, for [#256](https://github.com/stokaro/hiewbie/issues/256). HIEW 8.63 has no list of pending
+changes and no groups. In hiewbie F5 in the list of pending changes (Ctrl+U) opens the
+[patch groups](patch-format.md#patch-groups):
+
+```text
+╔════════════════════ Patch groups ════════════════════╗
+║ [x] Skip the check            2 B at 00000000        ║
+║ [ ] Second                    2 B at 00000102 chosen on ║
+║                                                      ║
+║ For the old format                                   ║
+╚═══════════════ 'Space' = on or off ══════════════════╝
+ 1Help   2Add    3Name   4Note   5Chosen 6       7Accept 8Delete
+```
+
+The groups are in a file beside the inspected one, `NAME.hiewbie-groups.json`. After a start they are off until F5,
+because a program should not change a file that was only opened. Test:
+[`groups_take_a_name_switch_their_bytes_and_leave_other_edits`](../crates/hiewbie/src/terminal/patches_tests.rs).
+
 ## Navigation
 
 ### NAV-01
