@@ -4022,6 +4022,21 @@ for EXT-003 and EXT-004 under [#253](https://github.com/stokaro/hiewbie/issues/2
 each run and Info shows the result. HIEW 8.63 lists only HEM modules.
 *Why:* Native code runs with your OS permissions.
 
+### F11-13
+
+**Pending.** Put `hemkeys.ini` into the HEM folder and press F11 and a letter
+([#1793](https://github.com/stokaro/hiewbie/issues/1793)). The format, the place of the letter in
+the row and the run are those of [HIEW 8.63](reference/hiew-8.63.md#letters-for-hem-modules).
+Hiewbie differs in three places:
+
+- The same file in the extension directory gives letters to plugins.
+- HIEW stops at each wrong line with a window such as `HemKeys.ini (line 4): Key collision`.
+  Hiewbie opens the list at once and has the first message under it, with the number of the others.
+- A line that fits no file gets a message too. What HIEW does then was not tested.
+
+Tests: [`a_letter_runs_the_module_as_enter_on_its_row_does`](../crates/hiewbie/src/terminal/hem_tests.rs),
+[`a_letter_runs_an_installed_plugin`](../crates/hiewbie/src/terminal/extensions_tests.rs).
+
 ## H21 header comparisons
 
 The owner decided each entry on 2026-12-18 in

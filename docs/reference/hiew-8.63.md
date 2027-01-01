@@ -1800,6 +1800,21 @@ write access to the running program and gave read access.
 hiewbie differs in both points: see [H05-05](../ux-deviations.md#h05-05) and
 [H05-06](../ux-deviations.md#h05-06).
 
+### Letters for HEM modules
+
+The licensed Windows copy read a generated `hemkeys.ini` on 2027-01-01
+([#1793](https://github.com/stokaro/hiewbie/issues/1793)). The author's
+[tip](https://eugenys.blogspot.com/2012/10/hem.html) describes the file.
+
+- The file is read from the HEM folder. Beside the program it has no effect.
+- The first line is a header such as `[HemKeys 7.45]`. Without it, F11 shows
+  `HemKeys.ini (line 1): Invalid header` and then the list without letters.
+- `V: GOT` gives the letter V to `GOTO.HEM`. The list shows `•V Goto`, and F11 with V or v runs the
+  module. Empty lines and lines that begin with `;` are skipped.
+- A letter that is used twice, and a second letter for one module, show
+  `HemKeys.ini (line 4): Key collision`. A key closes the window, and the line above wins.
+- A line for a file that does not exist was not tested.
+
 ### File listing
 
 In a view, F9 opens the current working directory. If the opened file is in

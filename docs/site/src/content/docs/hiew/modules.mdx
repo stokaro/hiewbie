@@ -38,6 +38,9 @@ file has changed and reads it again, and no key takes the change back.
 HIEW 8.63 loads every module when it starts. hiewbie runs no code of a module before you allow it, so the list first shows only
 the name of the file. <kbd>F6</kbd> shows more.
 
+A file `hemkeys.ini` in the same folder gives a module a letter, as in HIEW. After `[HemKeys 7.45]`, a line such as
+`w: FileWalker.hem` makes <kbd>F11</kbd>, <kbd>W</kbd> run it.
+
 Without the window, `hiewbie --run-hem module.hem file` runs a module and prints its report.
 
 ## Which modules
