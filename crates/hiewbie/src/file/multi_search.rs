@@ -585,7 +585,7 @@ impl FileSetScan {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hiewbie_core::{HexSearchPattern, SearchCase, formats::Endian};
+    use hiewbie_core::{HexSearchPattern, SearchCase, Utf16Alignment, formats::Endian};
 
     fn hex(input: &str) -> FileSetQuery {
         FileSetQuery::Bytes(
@@ -689,7 +689,7 @@ mod tests {
                 SearchRequest::utf16(
                     b"a\x00".to_vec(),
                     Endian::Little,
-                    false,
+                    Utf16Alignment::Both,
                     SearchCase::AsciiInsensitive,
                 )
                 .unwrap(),

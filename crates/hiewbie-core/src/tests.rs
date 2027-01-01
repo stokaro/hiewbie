@@ -1844,8 +1844,11 @@ fn utf16_search_aligns_case_folded_words_across_chunks_and_scope_edges() {
                 })
                 .collect::<Vec<_>>()
         };
-        for odd in [false, true] {
-            let padding = usize::from(odd);
+        for (alignment, other) in [
+            (Utf16Alignment::Even, Utf16Alignment::Odd),
+            (Utf16Alignment::Odd, Utf16Alignment::Even),
+        ] {
+            let padding = usize::from(alignment == Utf16Alignment::Odd);
             let mut data = vec![0x9b; padding];
             data.extend(encode("šaŁAŁa"));
             let mut document = memory(&data);
@@ -1875,7 +1878,7 @@ fn utf16_search_aligns_case_folded_words_across_chunks_and_scope_edges() {
                         SearchProgress::Found(offset((at + padding) as u64))
                     });
                     let mut request =
-                        SearchRequest::utf16(encode("Ła"), endian, odd, case).unwrap();
+                        SearchRequest::utf16(encode("Ła"), endian, alignment, case).unwrap();
                     request.scope = Some(first..end);
                     request.direction = direction;
                     let start = if direction == SearchDirection::Forward {
@@ -1893,12 +1896,97 @@ fn utf16_search_aligns_case_folded_words_across_chunks_and_scope_edges() {
                 }
             }
             let request =
-                SearchRequest::utf16(encode("Ła"), endian, !odd, SearchCase::Exact).unwrap();
+                SearchRequest::utf16(encode("Ła"), endian, other, SearchCase::Exact).unwrap();
             let mut search = Search::from_request(&request, offset(0), 0);
             assert_eq!(
                 search.step(&mut document, usize::MAX).unwrap(),
                 SearchProgress::NotFound
             );
+        }
+    }
+}
+
+/// The expected hits come from comparing whole words at every offset, so the
+/// two passes of the search cannot agree with each other by mistake.
+#[test]
+fn utf16_search_at_both_alignments_finds_the_nearest_word_match() {
+    use crate::formats::Endian;
+
+    for endian in [Endian::Little, Endian::Big] {
+        let word = |pair: &[u8]| match endian {
+            Endian::Little => u16::from_le_bytes([pair[0], pair[1]]),
+            Endian::Big => u16::from_be_bytes([pair[0], pair[1]]),
+        };
+        let encode = |text: &str| -> Vec<u8> {
+            text.encode_utf16()
+                .flat_map(|unit| match endian {
+                    Endian::Little => unit.to_le_bytes(),
+                    Endian::Big => unit.to_be_bytes(),
+                })
+                .collect()
+        };
+        // U+4141 and U+6161 have letters in both bytes. Folding such a byte
+        // would join different characters.
+        let mut data = encode("xHi");
+        data.push(0);
+        data.extend(encode("hI䅁愀HihiHI慡"));
+        data.push(b'h');
+        data.extend(encode("Hi"));
+        let mut document = memory(&data);
+        for query in ["hi", "Hi", "h", "䅁", "愀H"] {
+            let pattern = encode(query);
+            for case in [SearchCase::Exact, SearchCase::AsciiInsensitive] {
+                let fold = |unit: u16| match u8::try_from(unit) {
+                    Ok(byte) if case == SearchCase::AsciiInsensitive => {
+                        u16::from(byte.to_ascii_lowercase())
+                    }
+                    _ => unit,
+                };
+                let matches = |at: usize| {
+                    data[at..at + pattern.len()]
+                        .chunks(2)
+                        .zip(pattern.chunks(2))
+                        .all(|(found, wanted)| fold(word(found)) == fold(word(wanted)))
+                };
+                for (first, end) in [(0, data.len()), (3, data.len() - 1), (4, 9)] {
+                    for direction in [SearchDirection::Forward, SearchDirection::Backward] {
+                        for start in first..end {
+                            let mut hits = (first..(end + 1).saturating_sub(pattern.len()))
+                                .filter(|&at| matches(at));
+                            let expected = match direction {
+                                SearchDirection::Forward => hits.find(|&at| at >= start),
+                                SearchDirection::Backward => hits.rfind(|&at| at <= start),
+                            }
+                            .map_or(SearchProgress::NotFound, |at| {
+                                SearchProgress::Found(offset(at as u64))
+                            });
+                            let mut request = SearchRequest::utf16(
+                                pattern.clone(),
+                                endian,
+                                Utf16Alignment::Both,
+                                case,
+                            )
+                            .unwrap();
+                            request.direction = direction;
+                            request.scope = Some(offset(first as u64)..offset(end as u64));
+                            for budget in [1, 2, 3, usize::MAX] {
+                                let mut search =
+                                    Search::from_request(&request, offset(start as u64), 0);
+                                let actual = (0..=data.len())
+                                    .map(|_| search.step(&mut document, budget).unwrap())
+                                    .find(|progress| {
+                                        !matches!(progress, SearchProgress::Pending { .. })
+                                    });
+                                assert_eq!(
+                                    actual,
+                                    Some(expected),
+                                    "{query} {request:?}, start {start}, budget {budget}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

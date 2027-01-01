@@ -10,7 +10,7 @@ use hiewbie::file::multi_search::{
 };
 use hiewbie_core::{
     InstructionSearchPart, InstructionSearchStep, SearchCase, SearchDirection, SearchRequest,
-    formats::Endian, instructions::DecodeMode,
+    Utf16Alignment, formats::Endian, instructions::DecodeMode,
 };
 use ratatui::{
     Frame,
@@ -343,7 +343,7 @@ impl Panel {
                     })
                     .collect();
                 let endian = if little { Endian::Little } else { Endian::Big };
-                SearchRequest::utf16(bytes, endian, false, self.case)?
+                SearchRequest::utf16(bytes, endian, Utf16Alignment::Both, self.case)?
             }
         };
         query.direction = self.direction;

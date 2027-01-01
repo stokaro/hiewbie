@@ -17,12 +17,12 @@ fn session_with_profile(source: &[u8], encoding: &str) -> Session<MemorySource> 
     session
 }
 
-fn find(session: &mut Session<MemorySource>, text: &str, insensitive: bool, odd: bool) {
+fn find(session: &mut Session<MemorySource>, text: &str, insensitive: bool, alignment: &str) {
     request(
         session,
         &serde_json::json!({
             "action": "search", "input": text, "hex": false, "backward": false,
-            "insensitive": insensitive, "odd": odd
+            "insensitive": insensitive, "alignment": alignment
         })
         .to_string(),
     );
@@ -41,7 +41,7 @@ fn oem_character_search_folds_supported_pairs_without_changing_hex_or_file_sets(
         let bytes = [upper, b'.', b'.', lower, b'.', upper];
         let mut session = session_with_profile(&bytes, encoding);
         assert_eq!(session.frame().text.search_case, "oem");
-        find(&mut session, text, true, false);
+        find(&mut session, text, true, "even");
         assert_eq!(
             session.editor.last_search_hit(),
             Some(FileOffset::new(0)),
@@ -53,7 +53,7 @@ fn oem_character_search_folds_supported_pairs_without_changing_hex_or_file_sets(
             assert_eq!(session.editor.cursor().get(), offset);
         }
         session.request(Request::Boundary { end: false });
-        find(&mut session, text, false, false);
+        find(&mut session, text, false, "even");
         assert_eq!(session.editor.cursor().get(), 3);
         session.request(Request::Boundary { end: false });
         request(
@@ -96,13 +96,17 @@ fn utf16_search_retains_absolute_alignment_case_and_direction() {
         let frame = session.frame();
         assert!(frame.text.search_alignment);
         assert_eq!(frame.text.search_case, "ascii");
-        for (odd, upper, lower) in [(true, 0x5F, 0x69), (false, 0x5A, 0x64)] {
+        for (alignment, upper, lower) in [("odd", 0x5F, 0x69), ("even", 0x5A, 0x64)] {
             // The chosen parity stays absolute even when the start has the opposite parity.
             session.request(Request::Goto {
-                input: if odd { "58" } else { "59" }.into(),
+                input: if alignment == "odd" { "58" } else { "59" }.into(),
             });
-            find(&mut session, "a", true, odd);
-            assert_eq!(session.editor.cursor().get(), upper, "{encoding} {odd}");
+            find(&mut session, "a", true, alignment);
+            assert_eq!(
+                session.editor.cursor().get(),
+                upper,
+                "{encoding} {alignment}"
+            );
             assert_eq!(session.editor.last_search_match().unwrap().len, 2);
             session.request(Request::SearchRepeat);
             session.request(Request::SearchStep);
@@ -112,7 +116,7 @@ fn utf16_search_retains_absolute_alignment_case_and_direction() {
             session.request(Request::SearchStep);
             assert_eq!(session.editor.cursor().get(), upper);
             session.request(Request::Boundary { end: false });
-            find(&mut session, "a", false, odd);
+            find(&mut session, "a", false, alignment);
             assert_eq!(session.editor.cursor().get(), lower);
         }
         assert!(!session.frame().dirty);
@@ -127,7 +131,7 @@ fn a_new_character_query_in_hex_or_decode_uses_utf8_without_changing_text() {
         let mut session = session_with_profile(&bytes, "cp866");
         session.request(Request::Mode { mode: mode.into() });
         assert!(!session.request_failed, "{}", session.status);
-        find(&mut session, "Ж", true, false);
+        find(&mut session, "Ж", true, "even");
         assert_eq!(session.editor.last_search_hit(), Some(FileOffset::new(2)));
         assert_eq!(session.frame().text.search_case, "ascii");
         session.request(Request::Boundary { end: false });
@@ -135,10 +139,89 @@ fn a_new_character_query_in_hex_or_decode_uses_utf8_without_changing_text() {
             mode: "text".into(),
         });
         assert_eq!(session.frame().text.search_case, "oem");
-        find(&mut session, "Ж", true, false);
+        find(&mut session, "Ж", true, "even");
         assert_eq!(session.editor.last_search_hit(), Some(FileOffset::new(0)));
         assert_eq!(session.editor.document().source().as_slice(), bytes);
         assert!(!session.frame().dirty);
+    }
+}
+
+#[test]
+fn utf16_search_at_both_alignments_visits_every_word_in_file_order() {
+    let source: Vec<u8> = serde_json::from_str(include_str!(
+        "../../../../../tests/fixtures/h19-search.json"
+    ))
+    .unwrap();
+    let mut session = session_with_profile(&source, "utf16-le");
+    session.request(Request::Goto { input: "58".into() });
+    find(&mut session, "a", true, "both");
+    for offset in [0x5A, 0x5F, 0x64, 0x69] {
+        assert_eq!(session.editor.cursor().get(), offset);
+        session.request(Request::SearchRepeat);
+        session.request(Request::SearchStep);
+    }
+    assert!(!session.frame().dirty);
+}
+
+fn refused(session: &mut Session<MemorySource>, encoding: &str) {
+    let search = format!(
+        r#"{{"action":"search","input":"hello","hex":false,"backward":false,"encoding":"{encoding}"}}"#
+    );
+    request(session, &search);
+    assert!(session.request_failed && !session.editor.is_searching());
+}
+
+#[test]
+fn hex_and_decode_find_typed_text_in_the_chosen_encoding_at_any_offset() {
+    // The word at 10h is even and the one at 41h is odd.
+    for (encoding, little) in [("utf16-le", true), ("utf16-be", false)] {
+        let word: Vec<u8> = "Hello🙂"
+            .encode_utf16()
+            .flat_map(|unit| {
+                if little {
+                    unit.to_le_bytes()
+                } else {
+                    unit.to_be_bytes()
+                }
+            })
+            .collect();
+        let mut bytes = vec![0; 128];
+        bytes[0x10..0x10 + word.len()].copy_from_slice(&word);
+        bytes[0x41..0x41 + word.len()].copy_from_slice(&word);
+        for mode in ["hex", "decode"] {
+            let mut session = Session::new(MemorySource::new(bytes.clone()));
+            session.request(Request::Mode { mode: mode.into() });
+            let search = |session: &mut Session<MemorySource>, encoding: Option<&str>| {
+                request(
+                    session,
+                    &serde_json::json!({
+                        "action": "search", "input": "hello🙂", "hex": false,
+                        "backward": false, "insensitive": true, "encoding": encoding
+                    })
+                    .to_string(),
+                );
+                session.request(Request::SearchStep);
+            };
+            search(&mut session, None);
+            assert_eq!(session.editor.last_search_hit(), None);
+            search(&mut session, Some(encoding));
+            assert_eq!(
+                session.editor.last_search_hit(),
+                Some(FileOffset::new(0x10))
+            );
+            session.request(Request::SearchRepeat);
+            session.request(Request::SearchStep);
+            assert_eq!(
+                session.editor.last_search_hit(),
+                Some(FileOffset::new(0x41))
+            );
+            refused(&mut session, "cp866");
+            assert_eq!(session.editor.document().source().as_slice(), bytes);
+            session.request(Request::Mode {
+                mode: "text".into(),
+            });
+            refused(&mut session, encoding);
+        }
     }
 }
 
@@ -149,18 +232,18 @@ fn an_unavailable_text_option_cannot_change_a_completed_search() {
     let frame = session.frame();
     assert!(!frame.text.search_alignment);
     assert_eq!(frame.text.search_case, "ascii");
-    find(&mut session, "a", true, false);
+    find(&mut session, "a", true, "even");
     assert_eq!(session.editor.last_search_hit(), Some(FileOffset::new(0)));
     request(
         &mut session,
-        r#"{"action":"search","input":"a","hex":false,"backward":true,"odd":true}"#,
+        r#"{"action":"search","input":"a","hex":false,"backward":true,"alignment":"odd"}"#,
     );
     let refused = session.frame();
     assert!(refused.request_failed && !refused.searching && !refused.search_backward);
     assert!(
         refused
             .status
-            .contains("Odd alignment requires UTF-16 Text")
+            .contains("This alignment requires UTF-16 Text")
     );
     session.request(Request::SearchRepeat);
     session.request(Request::SearchStep);
@@ -172,6 +255,6 @@ fn an_unavailable_text_option_cannot_change_a_completed_search() {
     let frame = sjis.frame();
     assert_eq!(frame.text.search_case, "exact");
     assert!(!frame.text.search_alignment);
-    find(&mut sjis, "a", false, false);
+    find(&mut sjis, "a", false, "even");
     assert_eq!(sjis.editor.last_search_hit(), Some(FileOffset::new(3)));
 }

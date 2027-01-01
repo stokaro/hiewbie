@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use hiewbie_core::assembly::{self, MAX_SOURCE_BYTES};
 use hiewbie_core::codepage::{cp437_case_map, cp866_case_map};
-use hiewbie_core::formats::FileRange;
+use hiewbie_core::formats::{Endian, FileRange};
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
     ByteSource, Command, Editor, FileOffset, HexSearchPattern, InstructionSearchPart,
     InstructionSearchStep, MAX_SEARCH_PATTERN_BYTES, SearchCase, SearchDirection, SearchProgress,
-    SearchRepeat, SearchRequest, SearchSeed, SelectedInstructionSearchPart, ViewMode,
+    SearchRepeat, SearchRequest, SearchSeed, SelectedInstructionSearchPart, Utf16Alignment,
+    ViewMode,
 };
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -35,6 +36,8 @@ pub(super) struct SearchDialog {
     // A missing value is a whole-byte wildcard. A typed '?' is a literal.
     input: Field<Option<char>>,
     text_profile: SearchTextProfile,
+    /// Opened from Hex or Decode, where F6 picks the encoding of typed text.
+    outside_text: bool,
     legacy_unicode: bool,
     translated: Option<Box<TranslatedSearch>>,
     pub(super) error: Option<String>,
@@ -144,10 +147,52 @@ struct TranslatedSearch {
 struct SearchTextProfile {
     encoding: TextByteEncoding,
     case: SearchCase,
-    odd: bool,
+    alignment: Utf16Alignment,
 }
 
 impl SearchTextProfile {
+    /// Text typed in Hex or Decode. These views have no Text encoding, so
+    /// UTF-16 there is looked for at even and odd offsets.
+    fn outside_text(encoding: TextByteEncoding) -> Self {
+        Self {
+            encoding,
+            case: SearchCase::AsciiInsensitive,
+            alignment: Utf16Alignment::Both,
+        }
+    }
+
+    /// The encodings that F6 offers outside Text, and the key's label for
+    /// each. HIEW's own default comes first.
+    const OUTSIDE_TEXT: [(TextByteEncoding, &'static str); 3] = [
+        (TextByteEncoding::Utf8, "Utf8"),
+        (TextByteEncoding::Utf16(Endian::Little), "Utf16"),
+        (TextByteEncoding::Utf16(Endian::Big), "Utf16B"),
+    ];
+
+    fn offered_outside_text(self) -> bool {
+        Self::OUTSIDE_TEXT
+            .iter()
+            .any(|(encoding, _)| *encoding == self.encoding)
+    }
+
+    /// The encoding after this one, and its label.
+    fn next_outside_text(self) -> (TextByteEncoding, &'static str) {
+        let current = Self::OUTSIDE_TEXT
+            .iter()
+            .position(|(encoding, _)| *encoding == self.encoding)
+            .unwrap_or_default();
+        Self::OUTSIDE_TEXT[(current + 1) % Self::OUTSIDE_TEXT.len()]
+    }
+
+    /// The alignment after this one, and its label.
+    fn next_alignment(self) -> (Utf16Alignment, &'static str) {
+        match self.alignment {
+            Utf16Alignment::Even => (Utf16Alignment::Odd, "Odd"),
+            Utf16Alignment::Odd => (Utf16Alignment::Both, "Both"),
+            Utf16Alignment::Both => (Utf16Alignment::Even, "Even"),
+        }
+    }
+
     fn stateful_id(self) -> Option<hiewbie_core::encoding::EncodingId> {
         match self.encoding {
             TextByteEncoding::Native(id) if id.is_stateful() => Some(id),
@@ -233,7 +278,7 @@ impl SearchTextProfile {
                     .into_iter()
                     .collect::<Option<Vec<_>>>()
                     .ok_or(UTF16_MASK)?;
-                return SearchRequest::utf16(bytes, endian, self.odd, case)
+                return SearchRequest::utf16(bytes, endian, self.alignment, case)
                     .map_err(|error| error.to_string());
             }
             (_, SearchCase::Exact) => None,
@@ -343,6 +388,7 @@ pub(super) enum SearchFunction {
     FileBytes,
     Case,
     Alignment,
+    TextEncoding,
     Assembly,
     Files,
     OperandSize,
@@ -407,19 +453,26 @@ impl SearchDialog {
             );
         }
         let unicode_text = active.field == SearchField::Text && self.text_profile.has_alignment();
-        let alignment = if unicode_text && !self.text_profile.odd {
-            "Odd"
+        bindings.push(if self.outside_text {
+            Binding::new(6, self.text_profile.next_outside_text().1, TextEncoding)
+                .documented("Switch the encoding of typed text: UTF-8, UTF-16LE or UTF-16BE")
+                .disabled_if(
+                    !active.takes_text(),
+                    "The Hex field holds exact bytes; press Tab to type text",
+                )
         } else {
-            "Even"
-        };
-        bindings.push(
-            Binding::new(6, alignment, Alignment)
-                .documented("Switch UTF-16 search alignment")
+            let label = if unicode_text {
+                self.text_profile.next_alignment().1
+            } else {
+                "Even"
+            };
+            Binding::new(6, label, Alignment)
+                .documented("Look for UTF-16 at even offsets, at odd ones or at both")
                 .disabled_if(
                     !unicode_text,
                     "Select a UTF-16 Text encoding to change alignment",
-                ),
-        );
+                )
+        });
         // HIEW's replace window leaves slot 3 blank; H01-01 covers F7 Search.
         if active.field == SearchField::Text
             && self.replacement.is_none()
@@ -436,6 +489,33 @@ impl SearchDialog {
             );
         }
         bindings
+    }
+
+    /// Whether the next character can be text: the Text field has the caret,
+    /// or the Hex field is empty or shows a query that typing replaces.
+    fn takes_text(&self) -> bool {
+        self.field == SearchField::Text
+            || self.input.values().is_empty()
+            || self.input.replaces_on_input()
+    }
+
+    /// Switch the encoding of typed text in Hex and Decode. The text stays,
+    /// so both parts of a replacement keep the same encoding.
+    fn switch_encoding(&mut self) {
+        let (encoding, _) = self.text_profile.next_outside_text();
+        self.with_active(|fields| {
+            if fields.field == SearchField::Hex {
+                fields.input.reset(Vec::new(), 0);
+                fields.field = SearchField::Text;
+                fields.hex_typed = None;
+                fields.clear_instructions();
+            }
+            fields.error = None;
+        });
+        self.text_profile.encoding = encoding;
+        if let Some(part) = &mut self.replacement {
+            part.fields.text_profile.encoding = encoding;
+        }
     }
 
     pub(super) fn is_legacy_unicode(&self) -> bool {
@@ -477,6 +557,7 @@ impl SearchDialog {
             block_area: false,
             input: Field::default(),
             text_profile: self.text_profile,
+            outside_text: self.outside_text,
             legacy_unicode: false,
             translated: self.translated.as_ref().map(|input| {
                 Box::new(TranslatedSearch {
@@ -579,13 +660,20 @@ impl SearchDialog {
     }
 
     pub(super) fn alignment_label(&self) -> &'static str {
-        match (
-            self.active_fields().field,
-            self.text_profile.odd,
-            self.legacy_unicode,
-        ) {
-            (SearchField::Text, true, true) => "Odd ",
-            (SearchField::Text, true, false) => "Odd",
+        if self.outside_text {
+            return match self.text_profile.encoding {
+                TextByteEncoding::Utf16(Endian::Little) => "U16L",
+                TextByteEncoding::Utf16(Endian::Big) => "U16B",
+                _ => "UTF8",
+            };
+        }
+        if self.active_fields().field == SearchField::Hex {
+            return "Even";
+        }
+        match (self.text_profile.encoding, self.text_profile.alignment) {
+            (TextByteEncoding::Utf16(_), Utf16Alignment::Both) => "Both",
+            (_, Utf16Alignment::Odd) if self.legacy_unicode => "Odd ",
+            (_, Utf16Alignment::Odd) => "Odd",
             _ => "Even",
         }
     }
@@ -752,7 +840,7 @@ impl SearchDialog {
         }
     }
 
-    /// The ASCII field while the Hex field is active. HIEW 8.63 shows every
+    /// The Text field while the Hex field is active. HIEW 8.63 shows every
     /// byte as the glyph the Hex view gives it, control and non-ASCII bytes
     /// included (FK-51); a byte with a wildcard nibble shows as `?`.
     pub(super) fn hex_preview(&self, table: HexTable<'_>) -> String {
@@ -937,11 +1025,17 @@ impl SearchDialog {
         }
         match &entry.query {
             SearchQuery::Text(value, profile) => {
-                if self.translated.is_some() || self.text_profile.encoding != profile.encoding {
+                let offered = self.outside_text && profile.offered_outside_text();
+                if self.translated.is_some()
+                    || !offered && self.text_profile.encoding != profile.encoding
+                {
                     return Err("Switch to the same Text encoding to recall this input".into());
                 }
                 self.input.set(value.clone());
                 self.text_profile = *profile;
+                if self.outside_text {
+                    self.text_profile.alignment = Utf16Alignment::Both;
+                }
                 self.field = SearchField::Text;
             }
             SearchQuery::Hex(pattern) => {
@@ -1315,11 +1409,7 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn open_search_prompt(&mut self) {
-        let mut text_profile = SearchTextProfile {
-            encoding: TextByteEncoding::Utf8,
-            case: SearchCase::AsciiInsensitive,
-            odd: false,
-        };
+        let mut text_profile = SearchTextProfile::outside_text(TextByteEncoding::Utf8);
         let (field, translated) = if self.editor.mode() == ViewMode::Text {
             self.prepare_text_options();
             let decoder = self.text.encoding.decoder(self.text.detected_encoding());
@@ -1333,7 +1423,11 @@ impl<S: ByteSource> Ui<S> {
                         text_profile.encoding = encoding;
                     }
                     if let TextDecoder::Utf16(utf16) = decoder {
-                        text_profile.odd = utf16.aligned(1);
+                        text_profile.alignment = if utf16.aligned(1) {
+                            Utf16Alignment::Odd
+                        } else {
+                            Utf16Alignment::Even
+                        };
                     }
                     if matches!(decoder, TextDecoder::Native(id) if matches!(id.profile().backend,
                         hiewbie_core::encoding::CodecBackend::MultiByte(_) | hiewbie_core::encoding::CodecBackend::EncodingRs(_)))
@@ -1353,6 +1447,7 @@ impl<S: ByteSource> Ui<S> {
             block_area: false,
             input: Field::default(),
             text_profile,
+            outside_text: self.editor.mode() != ViewMode::Text,
             legacy_unicode: field == SearchField::Text && self.text.encoding.uses_legacy_unicode(),
             translated,
             error: None,
@@ -1558,9 +1653,10 @@ impl<S: ByteSource> Ui<S> {
                 }
                 Ok(SearchFunction::Case) => dialog.toggle_case(),
                 Ok(SearchFunction::Alignment) => {
-                    dialog.text_profile.odd = !dialog.text_profile.odd;
+                    dialog.text_profile.alignment = dialog.text_profile.next_alignment().0;
                     dialog.error = None;
                 }
+                Ok(SearchFunction::TextEncoding) => dialog.switch_encoding(),
                 Ok(SearchFunction::Assembly) => {
                     let mode = self.editor.decode_context().mode;
                     let previous = self.search_history.latest().filter(|_| {

@@ -1,6 +1,6 @@
 //! Browser H07, H08 and H19 replay through the same requests as the page.
 
-use super::{Request, Session, request};
+use super::{Request, SearchAlignment, Session, request};
 use hiewbie_core::{FileOffset, MemorySource, ViewMode};
 
 #[test]
@@ -26,7 +26,8 @@ fn closing_search_updates_repeat_direction_and_scope_but_not_its_pattern() {
                 hex,
                 backward: false,
                 insensitive: false,
-                odd: false,
+                alignment: SearchAlignment::Even,
+                encoding: None,
                 block,
             });
             session.request(Request::SearchStep);
@@ -102,7 +103,8 @@ fn search_form_commits_only_a_completed_pattern_scan() {
             hex: true,
             backward: false,
             insensitive: false,
-            odd: false,
+            alignment: SearchAlignment::Even,
+            encoding: None,
             block: false,
         });
         assert!(!session.frame().search_completed);
@@ -161,7 +163,8 @@ fn repeat_restarts_in_a_replacement_mark_but_file_search_stays_unrestricted() {
             hex: true,
             backward: false,
             insensitive: false,
-            odd: false,
+            alignment: SearchAlignment::Even,
+            encoding: None,
             block: scoped,
         });
         session.request(Request::SearchStep);
@@ -199,7 +202,8 @@ fn the_interrupted_position_is_a_named_command_apart_from_the_last_hit() {
             hex: true,
             backward: false,
             insensitive: false,
-            odd: false,
+            alignment: SearchAlignment::Even,
+            encoding: None,
             block: false,
         });
         session.request(Request::SearchStep);
@@ -238,7 +242,8 @@ fn go_last_restores_the_pattern_after_other_and_rejects_stale_bytes() {
             hex: true,
             backward: false,
             insensitive: false,
-            odd: false,
+            alignment: SearchAlignment::Even,
+            encoding: None,
             block: false,
         });
         session.request(Request::SearchStep);
@@ -288,7 +293,8 @@ fn search_boundary_fixture(session: &mut Session<MemorySource>, backward: bool, 
         hex,
         backward,
         insensitive: false,
-        odd: false,
+        alignment: SearchAlignment::Even,
+        encoding: None,
         block,
     });
     session.request(Request::SearchStep);
@@ -384,7 +390,8 @@ fn text_search_scrolls_from_the_visible_page_without_moving_repeat() {
         hex: false,
         backward,
         insensitive: false,
-        odd: false,
+        alignment: SearchAlignment::Even,
+        encoding: None,
         block: false,
     };
     let scroll = |direction, page: bool| Request::Move {

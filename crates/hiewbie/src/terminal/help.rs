@@ -2207,11 +2207,8 @@ const FILE_FILTER: &[Entry] = &[
 const FIND: &[Entry] = &[
     key("Alt-? or ??", "Match any byte in Hex. ? matches one digit"),
     key("Alt-S", "Take 16 bytes at the cursor (Shift: 48)"),
-    key("Tab, Up, Down", "Switch between ASCII and Hex"),
-    key(
-        "Enter",
-        "ASCII uses the active encoding. Hex uses raw bytes",
-    ),
+    key("Tab, Up, Down", "Switch between Text and Hex"),
+    key("Enter", "Text uses the active encoding. Hex uses raw bytes"),
 ];
 
 const NATIVE_FIND_NOTE: &[Entry] = &[Entry::Text(
@@ -2227,7 +2224,7 @@ const REPLACE_FIND: &[Entry] = &[
     key("Alt-? or ??", "Match any byte in the search Hex field"),
     key(
         "Tab, Up, Down",
-        "Switch between ASCII and Hex in the active part",
+        "Switch between Text and Hex in the active part",
     ),
     key(
         "Enter",

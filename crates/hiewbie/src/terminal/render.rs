@@ -3161,7 +3161,7 @@ fn search_title(search: &SearchDialog) -> String {
     format!("══[{direction:<8}•{scope:<5}•{case}•{alignment}]")
 }
 
-/// One ASCII or Hex row of a search part. The field with the caret shows the
+/// One Text or Hex row of a search part. The field with the caret shows the
 /// typed input and the other shows the same bytes in its representation.
 struct SearchRow<'a> {
     index: u16,
@@ -3281,7 +3281,7 @@ fn render_search(
             SearchRow {
                 index: 0,
                 field: SearchField::Text,
-                label: " ASCII: ",
+                label: "  Text: ",
                 margin: 1,
             },
             SearchRow {
@@ -3357,7 +3357,7 @@ fn render_replace(
             SearchRow {
                 index: first,
                 field: SearchField::Text,
-                label: " ASCII: ",
+                label: "  Text: ",
                 margin: 0,
             },
             SearchRow {

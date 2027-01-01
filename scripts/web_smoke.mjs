@@ -2366,9 +2366,9 @@ try {
     {
         const flags = () => evaluate('(() => {' +
             'const inputs = [...document.querySelectorAll("#dialog-form label")];' +
-            'return ["Ignore ", "Odd UTF-16"].map(prefix => {' +
-            'const field = inputs.find(label => label.textContent.startsWith(prefix))?.querySelector("input");' +
-            'return field ? [field.checked, field.disabled] : null; }); })()');
+            'return ["Ignore ", "UTF-16 offsets", "Text encoding"].map(prefix => {' +
+            'const field = inputs.find(label => label.textContent.startsWith(prefix))?.querySelector("input, select");' +
+            'return field ? [field.type === "checkbox" ? field.checked : field.value, field.disabled] : null; }); })()');
         const hit = async (position) => {
             const offset = position.toString(16).toUpperCase().padStart(16, "0");
             await waitStatus("Match at " + offset);
@@ -2385,7 +2385,7 @@ try {
             await mode("Text");
             await configureText({ encoding });
             await clickLabel("F7 Search");
-            assert.deepEqual(await flags(), [[true, false], null]);
+            assert.deepEqual(await flags(), [[true, false], null, null]);
             await submit(needle);
             await hit(0);
             assert.equal(await text("#viewport .search"), first);
@@ -2395,7 +2395,7 @@ try {
             await waitPosition("0000000000000000");
             await clickLabel("F7 Search");
             await key("F3");
-            assert.deepEqual(await flags(), [[false, false], null]);
+            assert.deepEqual(await flags(), [[false, false], null, null]);
             await submit(needle);
             await hit(3);
             assert.equal(await text("#viewport .search"), needle);
@@ -2408,7 +2408,7 @@ try {
             await hit(3);
             assert.deepEqual(await readFile(file), source);
         }
-        // New character searches in Hex and Decode use UTF-8. A saved
+        // New character searches in Hex and Decode start with UTF-8. A saved
         // Text query remains available for repeat under its own encoding.
         {
             const bytes = Buffer.of(0x86, 46, 0xD0, 0x96);
@@ -2423,9 +2423,9 @@ try {
             await mode("Hex");
             await clickLabel("F7 Search");
             assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "");
-            assert.deepEqual(await flags(), [[true, true], null]);
+            assert.deepEqual(await flags(), [[true, true], null, ["utf8", true]]);
             await evaluate('[...document.querySelectorAll("#dialog-form label")].find(label => label.textContent.startsWith("Hex bytes")).querySelector("input").click()');
-            assert.deepEqual(await flags(), [[true, false], null]);
+            assert.deepEqual(await flags(), [[true, false], null, ["utf8", false]]);
             await submit("Ж");
             await hit(2);
             await mode("Text");
@@ -2440,6 +2440,39 @@ try {
             await submit("Ж");
             await hit(0);
             assert.deepEqual(await readFile(file), bytes);
+        }
+        // Text typed in Hex and Decode can be UTF-16 at an even or odd offset.
+        for (const [encoding, label] of [["utf16-le", "Utf16"], ["utf16-be", "Utf16B"]]) {
+            const word = Buffer.from("Hello", "utf16le");
+            if (encoding === "utf16-be") word.swap16();
+            const source = Buffer.alloc(128);
+            word.copy(source, 0x10);
+            word.copy(source, 0x41);
+            const file = join(directory, "hex-" + encoding + ".bin");
+            await writeFile(file, source);
+            await selectFile("#file", file);
+            for (const view of ["Hex", "Decode"]) {
+                await mode(view);
+                await key("Home", true);
+                await waitPosition("0000000000000000");
+                await clickLabel("F7 Search");
+                if ((await flags())[1] || (await flags())[2][1]) {
+                    await evaluate('[...document.querySelectorAll("#dialog-form label")].find(label => label.textContent.startsWith("Hex bytes")).querySelector("input").click()');
+                }
+                while ((await flags())[2][0] !== encoding) {
+                    const next = (await promptKeys()).at(-1)[0];
+                    await key("F6");
+                    if ((await flags())[2][0] === encoding) assert.equal(next, "F6 " + label);
+                }
+                await submit("hello");
+                await hit(0x10);
+                await key("F7", false, false, true);
+                await hit(0x41);
+                await clickLabel("F7 Search");
+                assert.deepEqual(await flags(), [[true, false], null, [encoding, false]]);
+                await key("Escape");
+            }
+            assert.deepEqual(await readFile(file), source);
         }
         for (const encoding of ["utf16-le", "utf16-be"]) {
             const source = Buffer.from(JSON.parse(await readFile(
@@ -2456,8 +2489,9 @@ try {
                 await goto(odd ? "58" : "59");
                 await clickLabel("F7 Search");
                 if (odd) await key("F6");
-                assert.deepEqual(await flags(), [[true, false], [odd, false]]);
-                const alignment = odd ? "F6 Even" : "F6 Odd";
+                const offsets = odd ? "odd" : "even";
+                assert.deepEqual(await flags(), [[true, false], [offsets, false], null]);
+                const alignment = odd ? "F6 Both" : "F6 Odd";
                 const keys = await promptKeys();
                 assert.deepEqual(keys.slice(-2), [["F5 GoLast", !odd], [alignment, false]]);
                 await cdpKey("F1", "F1");
@@ -2467,7 +2501,7 @@ try {
                 assert.equal(help[5], "F5 GoLast — " + (odd ? "available" : "Find a match in the current document first."));
                 assert.equal(help[6], alignment + " — available");
                 await cdpKey("Escape", "Escape");
-                assert.deepEqual(await flags(), [[true, false], [odd, false]]);
+                assert.deepEqual(await flags(), [[true, false], [offsets, false], null]);
                 assert.deepEqual(await promptKeys(), keys);
                 await submit("a");
                 await hit(upper);
@@ -2478,25 +2512,38 @@ try {
             await waitPosition("0000000000000000");
             await clickLabel("F7 Search");
             await key("F3");
-            assert.deepEqual(await flags(), [[false, false], [true, false]]);
+            assert.deepEqual(await flags(), [[false, false], ["odd", false], null]);
             await submit("a");
             await hit(0x69);
             await clickLabel("F7 Search");
             await key("F6");
             await key("F3");
-            assert.deepEqual(await flags(), [[true, false], [false, false]]);
+            assert.deepEqual(await flags(), [[true, false], ["both", false], null]);
+            await key("F6");
+            assert.deepEqual(await flags(), [[true, false], ["even", false], null]);
             await key("Escape");
             await key("Home", true);
             await waitPosition("0000000000000000");
             await key("F7", false, false, true);
             await hit(0x69);
             await clickLabel("F7 Search");
-            assert.deepEqual(await flags(), [[false, false], [true, false]]);
+            assert.deepEqual(await flags(), [[false, false], ["odd", false], null]);
             await evaluate('[...document.querySelectorAll("#dialog-form label")].find(label => label.textContent.startsWith("Hex bytes")).querySelector("input").click()');
             await key("F3");
             await key("F6");
-            assert.deepEqual(await flags(), [[false, true], [true, true]]);
+            assert.deepEqual(await flags(), [[false, true], ["odd", true], null]);
             await key("Escape");
+            await goto("58");
+            await clickLabel("F7 Search");
+            await key("F3");
+            await key("F6");
+            assert.deepEqual(await flags(), [[true, false], ["both", false], null]);
+            await submit("a");
+            await hit(0x5A);
+            for (const offset of [0x5F, 0x64, 0x69]) {
+                await key("F7", false, false, true);
+                await hit(offset);
+            }
             assert(!/EDITMODE|\*/.test(await text("#position")));
             assert.deepEqual(await readFile(file), source);
         }
@@ -4154,13 +4201,13 @@ try {
     assert.deepEqual(await searchForm(), ["FF", false, true]);
     const searchKeys = await promptKeys();
     assert.deepEqual(searchKeys, [["F1 Help", false], ["F2 Direct", false], ["F3 Case", true],
-        ["F4 Area", false], ["F5 GoLast", false], ["F6 Odd", true]]);
+        ["F4 Area", false], ["F5 GoLast", false], ["F6 Utf16", true]]);
     await cdpKey("F1", "F1");
     assert.equal(await text("#dialog-title"), "Help");
     assert.deepEqual(await helpContext(), [
         "Current context: Search", "F1 Help — available", "F2 Direct — Forward",
         "F3 Case — Choose a character query.", "F4 Area — Block", "F5 GoLast — available",
-        "F6 Odd — Choose a UTF-16 character query.", "Esc returns to Search.",
+        "F6 Utf16 — Choose a character query.", "Esc returns to Search.",
     ]);
     await followDocumentation("https://docs.hiewbie.com/go/#search");
     assert.deepEqual(await promptKeys(), []);

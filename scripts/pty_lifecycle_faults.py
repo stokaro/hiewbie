@@ -64,7 +64,7 @@ def terminal_io_faults(binary: Path, root: Path, environment: dict[str, str]) ->
         directory = root / name
         session, mtime = new_session(binary, directory, name, environment)
         with session:
-            session.send(F7, "Acquire the Search cursor", expect_output=b"ASCII:")
+            session.send(F7, "Acquire the Search cursor", expect_output=b"Text:")
             if name == "render":
                 (directory / ".fail-frame").touch()
             session.send(key, "Inject the terminal failure", expect_exit=True)

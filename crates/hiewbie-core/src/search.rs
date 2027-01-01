@@ -124,14 +124,35 @@ pub enum InstructionSearchStep {
     Byte,
 }
 
+/// Absolute file offsets at which a UTF-16 match can start.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Utf16Alignment {
+    #[default]
+    Even,
+    Odd,
+    Both,
+}
+
+impl Utf16Alignment {
+    fn accepts(self, offset: u64) -> bool {
+        match self {
+            Self::Even => offset.is_multiple_of(2),
+            Self::Odd => !offset.is_multiple_of(2),
+            Self::Both => true,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum SearchFold {
     Exact,
     Ascii,
     Map(Arc<[u8; 256]>),
+    /// Without case, a byte folds by its place in the word. Such a query at
+    /// both alignments runs as two: see [`Self::split`].
     Utf16 {
         endian: Endian,
-        odd: bool,
+        alignment: Utf16Alignment,
         case: SearchCase,
     },
     Utf32 {
@@ -142,9 +163,29 @@ enum SearchFold {
 }
 
 impl SearchFold {
+    /// The fold for each pass over the same bytes. Only a UTF-16 query without
+    /// case at both alignments needs a second one.
+    fn split(&self) -> (Self, Option<Self>) {
+        match self {
+            Self::Utf16 {
+                endian,
+                alignment: Utf16Alignment::Both,
+                case: SearchCase::AsciiInsensitive,
+            } => {
+                let one = |alignment| Self::Utf16 {
+                    endian: *endian,
+                    alignment,
+                    case: SearchCase::AsciiInsensitive,
+                };
+                (one(Utf16Alignment::Even), Some(one(Utf16Alignment::Odd)))
+            }
+            fold => (fold.clone(), None),
+        }
+    }
+
     fn accepts(&self, offset: u64, even: bool) -> bool {
         match self {
-            Self::Utf16 { odd, .. } => (offset & 1 == 1) == *odd,
+            Self::Utf16 { alignment, .. } => alignment.accepts(offset),
             Self::Utf32 { .. } => offset.is_multiple_of(4),
             _ => !even || offset & 1 == 0,
         }
@@ -161,11 +202,11 @@ impl SearchFold {
             }
             Self::Utf16 {
                 endian,
-                odd,
+                alignment,
                 case: SearchCase::AsciiInsensitive,
             } => {
                 let big = *endian == Endian::Big;
-                let low_is_odd = *odd ^ big;
+                let low_is_odd = (*alignment == Utf16Alignment::Odd) ^ big;
                 let first = usize::from((start & 1 == 1) != low_is_odd);
                 for index in (first..bytes.len()).step_by(2) {
                     let high = if big {
@@ -206,7 +247,7 @@ impl SearchFold {
 
     fn pattern_start(&self) -> u64 {
         match self {
-            Self::Utf16 { odd, .. } => u64::from(*odd),
+            Self::Utf16 { alignment, .. } => u64::from(*alignment == Utf16Alignment::Odd),
             _ => 0,
         }
     }
@@ -216,7 +257,7 @@ impl SearchFold {
     fn outside_high(&self, bytes: &[u8], start: u64, first: u64, end: u64) -> Option<u64> {
         let Self::Utf16 {
             endian,
-            odd,
+            alignment,
             case: SearchCase::AsciiInsensitive,
         } = self
         else {
@@ -224,10 +265,10 @@ impl SearchFold {
         };
         let stop = start + bytes.len() as u64;
         match endian {
-            Endian::Big if start > first && (start & 1 == 1) != *odd => {
+            Endian::Big if start > first && !alignment.accepts(start) => {
                 bytes.first()?.is_ascii_uppercase().then_some(start - 1)
             }
-            Endian::Little if stop < end && (stop & 1 == 1) != *odd => {
+            Endian::Little if stop < end && !alignment.accepts(stop) => {
                 bytes.last()?.is_ascii_uppercase().then_some(stop)
             }
             _ => None,
@@ -533,18 +574,25 @@ impl SearchRequest {
         Self::new(text.into_bytes(), fold)
     }
 
-    /// Search encoded UTF-16 at absolute offsets of the selected parity.
+    /// Search encoded UTF-16 at absolute offsets of the selected alignment.
     /// Insensitive matching folds only ASCII code units and retains byte offsets.
     pub fn utf16(
         bytes: Vec<u8>,
         endian: Endian,
-        odd: bool,
+        alignment: Utf16Alignment,
         case: SearchCase,
     ) -> Result<Self, Error> {
         if !bytes.len().is_multiple_of(2) {
             return Err(Error::InvalidPattern("UTF-16 requires complete code units"));
         }
-        Self::new(bytes, SearchFold::Utf16 { endian, odd, case })
+        Self::new(
+            bytes,
+            SearchFold::Utf16 {
+                endian,
+                alignment,
+                case,
+            },
+        )
     }
 
     /// Compare already encoded bytes through the same map on both sides.
@@ -881,6 +929,9 @@ pub struct Search {
     matcher: SearchMatcher,
     width: u64,
     fold: SearchFold,
+    /// UTF-16 without case at odd offsets, next to even ones in `matcher`.
+    /// Both consume the same bytes, so the nearest match of the two wins.
+    second: Option<(SearchFold, SearchMatcher)>,
     direction: SearchDirection,
     scope: Option<Range<FileOffset>>,
     even: bool,
@@ -938,6 +989,14 @@ impl SearchMatcher {
             Self::Masked(matcher) => matcher.advance(byte),
             Self::DifferentByte(origin) => byte != *origin,
             Self::Instructions(_) | Self::Stateful(_) => false,
+        }
+    }
+
+    /// Bytes at the end of the scanned part that can begin a match.
+    fn matched(&self) -> u64 {
+        match self {
+            Self::Literal { matched, .. } => *matched as u64,
+            _ => 0,
         }
     }
 }
@@ -1589,9 +1648,17 @@ impl Search {
     #[must_use]
     pub fn from_request(request: &SearchRequest, start: FileOffset, generation: u64) -> Self {
         let backward = request.direction == SearchDirection::Backward;
+        let (fold, second) = request.fold.split();
+        let second = second.and_then(|fold| {
+            let SearchPattern::Literal(pattern) = &request.pattern else {
+                return None;
+            };
+            let matcher = SearchMatcher::literal(pattern.clone(), &fold, backward);
+            Some((fold, matcher))
+        });
         let matcher = match &request.pattern {
             SearchPattern::Literal(pattern) => {
-                SearchMatcher::literal(pattern.clone(), &request.fold, backward)
+                SearchMatcher::literal(pattern.clone(), &fold, backward)
             }
             SearchPattern::Masked(pattern) => {
                 SearchMatcher::Masked(MaskedMatcher::new(pattern, backward, |mut byte| {
@@ -1618,7 +1685,8 @@ impl Search {
         Self {
             matcher,
             width: request.pattern.width() as u64,
-            fold: request.fold.clone(),
+            fold,
+            second,
             direction: request.direction,
             scope: request.scope.clone(),
             even: request.even,
@@ -1748,7 +1816,13 @@ impl Search {
         let boundary = if forward { end } else { first };
         let remaining = next.abs_diff(boundary);
         let (needed, read_limit) = match &self.matcher {
-            SearchMatcher::Literal { matched, .. } => (width - *matched as u64, MAX_READ_BYTES),
+            SearchMatcher::Literal { .. } => {
+                let second = self
+                    .second
+                    .as_ref()
+                    .map_or(0, |(_, second)| second.matched());
+                (width - self.matcher.matched().max(second), MAX_READ_BYTES)
+            }
             SearchMatcher::DifferentByte(_) => (1, MAX_READ_BYTES),
             SearchMatcher::Masked(matcher) => (
                 if self.next.is_none() { width } else { 1 },
@@ -1770,13 +1844,24 @@ impl Search {
         let read_start = if forward { next } else { next - count as u64 };
         // Read before advancing any search state, so an I/O failure is retryable.
         document.read_at(FileOffset::new(read_start), &mut buffer)?;
-        let outside = if let Some(offset) = self.fold.outside_high(&buffer, read_start, first, end)
-        {
-            let mut high = [0];
-            document.read_at(FileOffset::new(offset), &mut high)?;
-            Some(high[0])
-        } else {
-            None
+        let mut outside_high = |fold: &SearchFold, buffer: &[u8]| {
+            fold.outside_high(buffer, read_start, first, end)
+                .map(|offset| {
+                    let mut high = [0];
+                    document.read_at(FileOffset::new(offset), &mut high)?;
+                    Ok::<_, Error>(high[0])
+                })
+                .transpose()
+        };
+        let outside = outside_high(&self.fold, &buffer)?;
+        let mut second_buffer = match &self.second {
+            Some((fold, _)) => {
+                let outside = outside_high(fold, &buffer)?;
+                let mut bytes = buffer.clone();
+                fold.apply(&mut bytes, read_start, outside);
+                bytes
+            }
+            None => Vec::new(),
         };
         if matches!(
             self.fold,
@@ -1806,12 +1891,18 @@ impl Search {
         }
         if !forward {
             buffer.reverse();
+            second_buffer.reverse();
         }
-        for byte in buffer {
+        for (index, byte) in buffer.into_iter().enumerate() {
             next = if forward { next + 1 } else { next - 1 };
-            if self.matcher.advance(byte) {
+            let matched = self.matcher.advance(byte);
+            let second = self.second.as_mut().is_some_and(|(fold, matcher)| {
+                matcher.advance(second_buffer[index])
+                    && fold.accepts(if forward { next - width } else { next }, self.even)
+            });
+            if matched || second {
                 let hit = if forward { next - width } else { next };
-                if self.fold.accepts(hit, self.even) {
+                if second || self.fold.accepts(hit, self.even) {
                     if matches!(self.fold, SearchFold::NativeBoundary(_)) {
                         // Retain the candidate and matcher position before the
                         // context read. An I/O retry must validate this same hit,

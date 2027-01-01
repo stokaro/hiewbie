@@ -285,7 +285,7 @@ def measure_interaction(
 
         decode = measure_decode(session, length)
         session.send(F5 + b"0\r", "Return to the first byte")
-        session.send(F7, "Open a no-hit search", expect_output=b"ASCII")
+        session.send(F7, "Open a no-hit search", expect_output=b"Text:")
         output_start = len(session.output)
         started = time.monotonic()
         command = b"FF\r"
