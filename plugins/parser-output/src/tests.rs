@@ -15,9 +15,9 @@ fn the_lines_of_a_parser_become_fields() {
         View::new(tree, 0).report(),
         "M 5 fields\nV wav 2.0\nD _root wav_2.0 \n\
          G 0 4   riff = \"RIFF\"\nD riff str \"RIFF\"\n\
-         G 36 8     chunks[0]: chunk\nD chunks[0] chunk \n\
-         G 36 4       id = a?b\nD chunks[0].id str a?b\n\
-         V       end = 44\nD chunks[0].end value 44\n"
+         G 36 8   chunks[0]: chunk\nD chunks[0] chunk \n\
+         G 36 4     id = a?b\nD chunks[0].id str a?b\n\
+         V     end = 44\nD chunks[0].end value 44\n"
     );
 }
 

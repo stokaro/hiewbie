@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 from hxe import fields
-from pty_smoke import DOWN, F8, bracketed_paste, nes_fixture, write_recording
+from pty_smoke import DOWN, F8, F10, bracketed_paste, nes_fixture, write_recording
 from record_plugin_demos import Demo, ROOT, sha256
 from render_plugin_demo import render_cast
 
@@ -118,7 +118,8 @@ def capture(demo: Demo, manifest: dict[str, list[str]]) -> str:
         demo.press(bracketed_paste(str(demo.directory / "parcel.ksy").encode()) + b"\r",
                    caption, visible="magic = 50 41 52 43")
         demo.session.wait_for_screen("len = 4", "Expected the field at the cursor")
-        demo.finish(escapes=3)
+        # Escape returns to the editor, and the view stays open behind it.
+        demo.finish(escapes=2, exit_key=F10)
         return caption
     if plugin == "parser-output":
         caption = "The chunks of a WAV file, as a small Python script prints them."

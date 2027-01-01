@@ -26,7 +26,7 @@ end
 - The first line has the word `hiewbie-fields`, the version 1 of these lines, and the name and the version of the parser.
 - A field has an offset, a length, a path, a type and a value. The offset is in the file, also when the parser
   calls it an address. Numbers are decimal, or hexadecimal after `0x`. The length is 0 for a field without bytes.
-- A path is unique. Dots and brackets in it make the levels of the list.
+- A path is unique. `chunks[0].format` stands below `chunks[0]` in the list when the parser printed that one before.
 - `end` is the last line. A parser that gives up prints `stopped`, a tab and the reason instead.
 
 Without `end`, after `stopped`, and with an exit status other than 0 the fields are shown as `Incomplete`. A line

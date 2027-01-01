@@ -2,7 +2,7 @@
 //! `hiewbie-parser` with a copy of the document, after it asked the user. The
 //! text that the program prints is described in README.md.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use hiewbie_field_view::{Field, Outcome, Tree};
 
@@ -16,9 +16,17 @@ fn number(text: &str) -> Option<u64> {
     }
 }
 
-/// How deep a field is: one level for each dot and each element of a list.
-fn depth(path: &str) -> usize {
-    1 + path.matches(['.', '[']).count()
+/// How deep a field is: one level below the field that it is a part of, if the
+/// parser printed that one.
+fn depth(path: &str, known: &HashMap<&str, usize>) -> usize {
+    let mut inner = path;
+    while let Some(end) = inner.rfind(['.', '[']) {
+        inner = &inner[..end];
+        if let Some(outer) = known.get(inner) {
+            return outer + 1;
+        }
+    }
+    1
 }
 
 /// Read the lines of a parser. A line that is not as described refuses all of
@@ -49,7 +57,7 @@ pub fn fields(text: &str, document_len: u64) -> Result<Tree, String> {
         span: None,
         wrong: false,
     }];
-    let mut paths = HashSet::from(["_root"]);
+    let mut depths = HashMap::from([("_root", 0)]);
     let mut outcome = None;
     for (index, line) in lines {
         let fail = |reason: &str| Err(format!("line {}: {reason}", index + 1));
@@ -78,7 +86,8 @@ pub fn fields(text: &str, document_len: u64) -> Result<Tree, String> {
         if !word(path) || !word(kind) {
             return fail("a path and a type have no spaces");
         }
-        if !paths.insert(path) {
+        let depth = depth(path, &depths);
+        if depths.insert(path, depth).is_some() {
             return fail("another field has the same path");
         }
         if fields.len() == MAX_FIELDS {
@@ -88,7 +97,7 @@ pub fn fields(text: &str, document_len: u64) -> Result<Tree, String> {
             break;
         }
         fields.push(Field {
-            depth: depth(path),
+            depth,
             name: path.rsplit('.').next().unwrap_or(path).to_owned(),
             path: path.to_owned(),
             kind: kind.to_owned(),
