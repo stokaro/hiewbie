@@ -8570,7 +8570,8 @@ try {
     await waitStatus("Match at 0000000000000025");
     await waitPosition("0000000000000025");
     await searchInstructions("int3");
-    await waitStatus("Searching instructions");
+    // "Searching instructions" soon becomes "Searching" and an offset.
+    await waitStatus("Searching ");
     await key("Escape");
     await waitStatus("Search canceled");
     assert((await text("#position")).includes("0000000000000025"));
