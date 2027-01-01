@@ -3767,6 +3767,9 @@ PE header F12 opens the resource list with type, stored size, language, and
 name. F2 sorts by type, F3 by ascending payload file offset, and F4 by
 descending payload size. Sorting keeps the selected record, and records
 without a checked range sort last by offset. Enter follows the payload.
+`*` marks exactly the payload as a block and keeps the list open. Tab adds a
+column with the address of each payload, relative to the image base, and Tab
+again removes it.
 R follows the resource data entry. F9 Store opens a filename prompt seeded
 from the resource type and name. An existing output requires confirmation.
 The result contains exactly the selected payload bytes. Store preserves the
@@ -4048,7 +4051,16 @@ field, F1 or Ctrl+G opens field Help, Page Up clears the draft, Page Down
 recalls an accepted mask, Enter applies it, and Esc keeps the previous mask.
 History keeps its own input until it closes. In the list, J jumps to the
 UTF-16 value bytes, R inspects the slot's length word, and Esc returns to the
-PE header. This list uses the resource tree. The file-wide Strings scan has
+PE header.
+
+Ctrl+Enter looks for code that loads the selected string. It opens Decode at the
+first instruction that passes the ID: a push, or in x86-64 a `mov` of the ID to
+`ecx`, `edx`, `r8d` or `r9d`. Ctrl+Enter or Ctrl+F6 goes to the next one. Only
+executable sections are searched. The number alone proves nothing, and a small ID
+gives many false hits. The call that reads the string can be far below
+([HDR-35](ux-deviations.md#hdr-35)).
+
+This list uses the resource tree. The file-wide Strings scan has
 its own command and scope.
 N also exposes embedded COFF symbols. On a symbol with auxiliary records,
 A opens their individual file spans and details. Up/Down, Page Up/Page Down

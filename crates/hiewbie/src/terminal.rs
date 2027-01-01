@@ -4826,7 +4826,7 @@ impl<S: ByteSource> Ui<S> {
             KeyCode::Enter | KeyCode::Char('j' | 'J')
                 if key.modifiers == KeyModifiers::CONTROL
                     && self.code_navigation()
-                    && self.editor.can_continue_pe_import_references() =>
+                    && self.editor.can_continue_pe_references() =>
             {
                 self.dispatch(Command::NextReference)
             }

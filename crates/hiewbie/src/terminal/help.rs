@@ -2484,6 +2484,8 @@ const PE_EXPORTS: &[Entry] = &[
 
 const PE_RESOURCES: &[Entry] = &[
     key("Enter", "Follow the selected resource's checked payload"),
+    key("*", "Mark the payload as a block"),
+    key("Tab", "Show or hide the addresses of the payloads"),
     key("R", "Go to the selected resource data entry"),
     key("Escape", "Return to the PE summary"),
 ];
@@ -2501,6 +2503,7 @@ const PE_EXCEPTIONS: &[Entry] = &[
 ];
 
 const PE_RESOURCE_STRINGS: &[Entry] = &[
+    key("Ctrl+Enter", "Find code that passes the string's ID"),
     key("J", "Go to the selected UTF-16 resource value"),
     key("R", "Go to the selected value's length field"),
     key("Escape", "Return to the PE summary"),

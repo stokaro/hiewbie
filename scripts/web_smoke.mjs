@@ -2592,6 +2592,7 @@ try {
 
         await goto("2");
         await clickLabel("F3 Edit");
+        await poll("Hex edit before a paste", async () => (await text("#position")).includes("EDITMODE"));
         assert.equal(await paste("DE AD B"), true);
         await waitStatus("B has an odd number of digits");
         await waitPosition("0000000000000002");

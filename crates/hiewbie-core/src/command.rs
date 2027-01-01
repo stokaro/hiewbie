@@ -31,7 +31,7 @@ use crate::extensions::{
 };
 use crate::formats::{
     AddressError, BinaryFormat, DosAddress, Endian, Executable, FileLayout, FileRange, FormatError,
-    NeAddress, PeSymbolRows, Rva, StructureRef, VirtualAddress,
+    NeAddress, PeSymbolRows, Rva, StructureKind, StructureRef, VirtualAddress,
 };
 use crate::instructions::{
     AddressOperand, ArmRevision, AssemblyReply, BundleLayout, BundleRow, CodePlace, Configuration,
@@ -42,7 +42,7 @@ use crate::navigation::{ForwardStep, NavigationHistory, NavigationKind, Navigati
 use crate::raw_detection::RawDetection;
 use crate::reference_list::{ReferenceList, ReferenceListProgress};
 use crate::references::{
-    ReferenceDomain, ReferenceHit, ReferenceRelocation, ReferenceScan, ReferenceScope,
+    PeQuery, ReferenceDomain, ReferenceHit, ReferenceRelocation, ReferenceScan, ReferenceScope,
     ReferenceSearch,
 };
 use crate::search::{
@@ -3914,17 +3914,47 @@ impl<S: ByteSource> Editor<S> {
         let offset = image.va_to_file(target).map_err(analysis_error)?;
         self.check_reference_view(false, Some(offset))?;
         let mut scan = self.prepare_reference_scan(false, Some(offset))?;
-        scan.use_pe_import_slots(slots.into());
+        scan.use_pe_query(PeQuery::ImportSlots(slots.into()));
         self.cancel_search();
         self.references.pending = Some(scan);
         Ok(())
     }
 
-    /// Whether a current completed RefAny lookup can be continued.
+    /// Look for code that passes the ID of a resource string, as `LoadString`
+    /// needs it. The number alone proves nothing, so each hit is a candidate.
+    pub fn find_resource_string_id(&mut self, string: StructureRef) -> Result<(), Error> {
+        let image = self
+            .executable()
+            .ok_or(Error::Unavailable("Current PE image is unavailable"))?;
+        let (id, offset) = image
+            .structure_record(string.index)
+            .filter(|_| image.structure_ref(string.index) == Some(string))
+            .and_then(|record| match record.kind {
+                StructureKind::ResourceString { id, .. } => Some((id, record.record.offset)),
+                _ => None,
+            })
+            .ok_or(Error::Unavailable("No resource string is selected"))?;
+        if !matches!(
+            self.analysis.context().mode,
+            Some(DecodeMode::X86_32 | DecodeMode::X86_64)
+        ) {
+            return Err(Error::Unavailable(
+                "The search for a string ID requires x86-32 or x86-64 Decode",
+            ));
+        }
+        self.check_reference_view(false, Some(offset))?;
+        let mut scan = self.prepare_reference_scan(false, Some(offset))?;
+        scan.use_pe_query(PeQuery::ResourceId(id));
+        self.cancel_search();
+        self.references.pending = Some(scan);
+        Ok(())
+    }
+
+    /// Whether a current completed search of a PE list can be continued.
     #[must_use]
-    pub fn can_continue_pe_import_references(&self) -> bool {
+    pub fn can_continue_pe_references(&self) -> bool {
         self.references.resume.as_ref().is_some_and(|scan| {
-            scan.searches_pe_import_slots() && scan.is_current(&self.analysis, &self.document)
+            scan.has_pe_query() && scan.is_current(&self.analysis, &self.document)
         })
     }
 

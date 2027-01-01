@@ -2852,6 +2852,151 @@ fn pe_resource_store_uses_sorted_checked_selection_and_returns_to_the_list() {
 }
 
 #[test]
+fn a_pe_resource_becomes_the_block_that_store_writes() {
+    let original = pe_directories::resource_store_sample(0x14c);
+    let mut ui = ui(&original);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(12));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Char('*'));
+    assert_eq!(ui.message, "Marked 3 bytes at 620");
+    assert!(matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == 1));
+    let block = ui.editor.block_selection().unwrap();
+    let UiAction::Continue = key(&mut ui, KeyCode::F(9)) else {
+        panic!("expected the file name prompt");
+    };
+    let UiAction::ExportBlock(request) = key(&mut ui, KeyCode::Enter) else {
+        panic!("expected a raw resource range copy");
+    };
+    assert_eq!(block.range, request.range);
+    ui.confirm_block_output();
+    assert_unchanged(&mut ui, &original);
+
+    // An entry without bytes in the file keeps the block of before.
+    let mut missing = original.clone();
+    pe_directories::dword(&mut missing, 0x500, 0x2fff);
+    let mut ui = self::ui(&missing);
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(12));
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::Char('*'));
+    let block = ui.editor.block_selection();
+    assert!(block.is_some());
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Char('*'));
+    assert_eq!(ui.message, "No checked resource payload is available");
+    assert_eq!(ui.editor.block_selection(), block);
+}
+
+#[test]
+fn tab_shows_and_hides_the_addresses_of_pe_resources() {
+    let mut ui = ui(&pe_directories::resource_store_sample(0x8664));
+    key(&mut ui, KeyCode::F(8));
+    key(&mut ui, KeyCode::F(12));
+    let plain = screen(&mut ui, 80, 25);
+    key(&mut ui, KeyCode::Tab);
+    let shown = screen(&mut ui, 80, 25);
+    assert!(
+        shown.contains("Type                 RVA       Bytes  Language  Resource"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("RCData          00001420          3      1041  11"),
+        "{shown}"
+    );
+    // The order and the selection are those of before.
+    key(&mut ui, KeyCode::Down);
+    key(&mut ui, KeyCode::F(3));
+    assert!(matches!(&ui.dialog, Some(Dialog::Analysis(dialog)) if dialog.selected == 0));
+    key(&mut ui, KeyCode::F(2));
+    key(&mut ui, KeyCode::Up);
+    key(&mut ui, KeyCode::Tab);
+    assert_eq!(screen(&mut ui, 80, 25), plain);
+}
+
+/// The list of strings with `steps` rows below the first one selected, and
+/// then Ctrl+Enter, which most terminals report as Ctrl+J.
+fn find_string_id(ui: &mut Ui<MemorySource>, steps: usize) {
+    open_pe_resource_strings(ui);
+    for _ in 0..steps {
+        key(ui, KeyCode::Down);
+    }
+    ui.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL));
+    finish_reference_scan(ui);
+}
+
+fn finish_reference_scan(ui: &mut Ui<MemorySource>) {
+    for _ in 0..1000 {
+        if !ui.editor.is_searching() {
+            return;
+        }
+        ui.advance_search();
+    }
+    panic!("the scan does not end");
+}
+
+#[test]
+fn code_that_passes_the_id_of_a_resource_string_is_found() {
+    // ID 17 in both, and the same bytes in the data of the resources.
+    for (machine, code, hits) in [
+        // mov ecx, 11h; push 11h; push 11h as four bytes; push 1011h; ret
+        (
+            0x14c,
+            &[
+                0xb9, 0x11, 0, 0, 0, 0x6a, 0x11, 0x68, 0x11, 0, 0, 0, 0x68, 0x11, 0x10, 0, 0, 0xc3,
+            ][..],
+            &[0x205, 0x207][..],
+        ),
+        // mov eax, 11h; mov edx, 11h; mov r8d, 11h; mov edx, 12h; ret
+        (
+            0x8664,
+            &[
+                0xb8, 0x11, 0, 0, 0, 0xba, 0x11, 0, 0, 0, 0x41, 0xb8, 0x11, 0, 0, 0, 0xba, 0x12, 0,
+                0, 0, 0xc3,
+            ][..],
+            &[0x205, 0x20a][..],
+        ),
+    ] {
+        let mut image = pe_directories::string_table_sample(machine);
+        image[0x200..0x300].fill(0x90);
+        image[0x200..0x200 + code.len()].copy_from_slice(code);
+        let mut ui = ui(&image);
+        find_string_id(&mut ui, 5);
+        assert!(ui.dialog.is_none(), "{}", ui.message);
+        assert_eq!(ui.editor.mode(), ViewMode::Code);
+        assert_eq!(ui.editor.cursor().get(), hits[0], "{}", ui.message);
+        assert_eq!(
+            ui.message,
+            format!(
+                "{:016X} passes this number, perhaps not as an ID; Ctrl+F6 finds the next",
+                hits[0]
+            )
+        );
+        ui.key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::CONTROL));
+        finish_reference_scan(&mut ui);
+        assert_eq!(ui.editor.cursor().get(), hits[1]);
+        ui.key(KeyEvent::new(KeyCode::F(6), KeyModifiers::CONTROL));
+        finish_reference_scan(&mut ui);
+        assert!(matches!(ui.dialog, Some(Dialog::ReferenceMiss)));
+        assert_eq!(ui.editor.cursor().get(), hits[1]);
+        assert_unchanged(&mut ui, &image);
+    }
+}
+
+#[test]
+fn the_search_for_a_string_id_reads_only_executable_sections() {
+    let mut image = pe_directories::string_table_sample(0x14c);
+    image[0x200..0x300].fill(0x90);
+    image[0x200..0x202].copy_from_slice(&[0x6a, 0x11]);
+    // The characteristics of the only section: initialized data, read.
+    pe_directories::dword(&mut image, 0x98 + 96 + 17 * 8 + 36, 0x4000_0040);
+    let mut ui = ui(&image);
+    find_string_id(&mut ui, 5);
+    assert!(matches!(ui.dialog, Some(Dialog::ReferenceMiss)));
+    assert_eq!(ui.editor.cursor().get(), 0);
+}
+
+#[test]
 fn pe_resource_store_rejects_missing_or_stale_payloads() {
     let mut original = pe_directories::resource_store_sample(0x14c);
     pe_directories::dword(&mut original, 0x500, 0x2fff);

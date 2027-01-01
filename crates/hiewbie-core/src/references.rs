@@ -13,7 +13,7 @@ use crate::instructions::{
     InstructionProfile, MAX_INSTRUCTION_BYTES, MAX_ROW_BYTES, ThumbItState, X86Branch,
     X86ReferenceOperands, decode_reference_candidate, scan_dos_references, scan_linear_references,
     scan_ne_references, scan_netware_references, scan_pe_import_slot_references, scan_references,
-    thumb_encoded_width,
+    scan_resource_id_references, thumb_encoded_width,
 };
 use crate::navigation::NavigationPosition;
 use crate::symbols::{ArmMapping, ArmMappingKind};
@@ -351,6 +351,8 @@ pub enum ReferenceKind {
     AbsoluteMemory,
     /// An encoded integer equals the address. It may be ordinary program data.
     AddressLiteral,
+    /// An instruction passes the number of a resource. It may be any other number.
+    ResourceId,
     /// An extension's decoder names the address as one that the instruction
     /// reads, writes or takes a vector from.
     Memory,
@@ -384,6 +386,7 @@ impl std::fmt::Display for ReferenceKind {
             Self::PcRelative => "PC-relative",
             Self::AbsoluteMemory => "Absolute memory",
             Self::AddressLiteral => "Literal candidate",
+            Self::ResourceId => "Resource ID candidate",
             Self::Memory => "Memory",
             Self::RawPointer => "Raw pointer candidate",
             Self::Relocation { .. } => "Relocated pointer",
@@ -501,6 +504,15 @@ enum PendingArmTarget {
     },
 }
 
+/// What a scan of a PE file looks for instead of one address.
+#[derive(Clone, Debug)]
+pub(crate) enum PeQuery {
+    /// Calls and jumps through any of these sorted slots.
+    ImportSlots(Arc<[VirtualAddress]>),
+    /// Instructions that pass this number of a resource.
+    ResourceId(u16),
+}
+
 /// A linear scan over one document and interpretation. The resume position
 /// always points to the next candidate, including across read boundaries.
 #[derive(Clone, Debug)]
@@ -515,7 +527,7 @@ pub(crate) struct ReferenceScan {
     address_unit: u64,
     pointer_unit: u64,
     pub(crate) netware_file_target: Option<FileOffset>,
-    pe_import_slots: Option<Arc<[VirtualAddress]>>,
+    pe_query: Option<PeQuery>,
     thumb_state_relocations: bool,
     profile: InstructionProfile,
     endian: Endian,
@@ -722,7 +734,7 @@ impl ReferenceScan {
             address_unit: analysis.address_unit(),
             pointer_unit: analysis.pointer_unit(),
             netware_file_target,
-            pe_import_slots: None,
+            pe_query: None,
             thumb_state_relocations,
             profile: analysis.instruction_profile(mode),
             endian: context.endian,
@@ -749,12 +761,12 @@ impl ReferenceScan {
         })
     }
 
-    pub(crate) fn use_pe_import_slots(&mut self, slots: Arc<[VirtualAddress]>) {
-        self.pe_import_slots = Some(slots);
+    pub(crate) fn use_pe_query(&mut self, query: PeQuery) {
+        self.pe_query = Some(query);
     }
 
-    pub(crate) fn searches_pe_import_slots(&self) -> bool {
-        self.pe_import_slots.is_some()
+    pub(crate) fn has_pe_query(&self) -> bool {
+        self.pe_query.is_some()
     }
 
     /// Check the full destination once when starting a reference scan.
@@ -1016,7 +1028,7 @@ impl ReferenceScan {
             // A code boundary limits decoding. A relocation describes its own
             // stored bytes and may extend across the boundary.
             let instructions = &bytes[..(scope_end - start).min(count as u64) as usize];
-            let slot = if self.pe_import_slots.is_some() {
+            let slot = if self.pe_query.is_some() {
                 None
             } else if let Some(image) = &analysis.executable {
                 relocation_match(
@@ -1169,7 +1181,32 @@ impl ReferenceScan {
                 } else {
                     (stop, None)
                 }
-            } else if let Some(slots) = &self.pe_import_slots {
+            } else if let Some(PeQuery::ResourceId(id)) = self.pe_query {
+                // Numbers in data and headers say nothing about a resource.
+                if image.is_some_and(|image| {
+                    image.regions.iter().any(|region| {
+                        region.executable && region.file.contains(FileOffset::new(start))
+                    })
+                }) {
+                    let (advanced, hit) = scan_resource_id_references(
+                        &instructions[code..],
+                        stop - code,
+                        code_address.ok_or(Error::Unavailable("reference address overflows"))?,
+                        profile,
+                        id,
+                        (self.bytewise, &mut probes),
+                    )?;
+                    (
+                        code + advanced,
+                        hit.map(|hit| InstructionReference {
+                            start: code + hit.start,
+                            ..hit
+                        }),
+                    )
+                } else {
+                    (stop, None)
+                }
+            } else if let Some(PeQuery::ImportSlots(slots)) = &self.pe_query {
                 let (advanced, hit) = scan_pe_import_slot_references(
                     &instructions[code..],
                     stop - code,
