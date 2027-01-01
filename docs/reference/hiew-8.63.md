@@ -1800,6 +1800,22 @@ write access to the running program and gave read access.
 hiewbie differs in both points: see [H05-05](../ux-deviations.md#h05-05) and
 [H05-06](../ux-deviations.md#h05-06).
 
+### Masks on the command line
+
+The licensed Windows copy was started in a generated folder with masks on 2027-01-01
+([#1794](https://github.com/stokaro/hiewbie/issues/1794)). Ctrl+F9 then showed its list. The
+author's [tip](https://eugenys.blogspot.com/2011/10/blog-post_22.html) has the example
+`hiew32 /s *.exe *.dll`.
+
+- `*.bin` opens the first match, and all matches are in the list, before the names behind
+  the mask. The files of a folder come in the order of their names.
+- `/s *.bin` adds the files of all subfolders behind those of the folder, as `sub\d.bin`. `/S` is
+  the same. The switch counts only for the masks behind it.
+- `*.*` also takes names without a dot, names that begin with a dot, and hidden files.
+- Only `*` and `?` in the last part of a path are a mask. `s*\d.bin` stays in the list as
+  a name.
+- A mask without a file is left out without a message when another file opens.
+
 ### File listing
 
 In a view, F9 opens the current working directory. If the opened file is in
