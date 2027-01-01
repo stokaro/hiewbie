@@ -16,7 +16,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
+use ratatui::widgets::{Clear, Paragraph};
 
 use super::field::TextField;
 use super::help::{Help, HelpTopic};
@@ -574,6 +574,8 @@ impl<S: ByteSource> Ui<S> {
             dialog_surface(frame, area, 18, 3, "Too small", PANEL);
             return;
         }
+        // The rows are shorter than the screen, which still has the editor.
+        frame.render_widget(Clear, area);
         // Two titles, the message and the bar.
         panel.lines = u64::from((area.height - 4) / 2);
         panel.line = panel.line.min(panel.lines - 1);
