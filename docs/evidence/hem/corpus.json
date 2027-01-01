@@ -1928,7 +1928,7 @@
       "rebuild": null,
       "declared_version": "1.00",
       "declared_version_source": "the version reported by the module in the Windows helper reference",
-      "url": "https://www.hiew.ru/files/AddBlock.zip",
+      "url": "https://www.hiew.ru/files_hem/AddBlock.zip",
       "support": "included",
       "entry_module": "SubBlock.hem",
       "archive": {
@@ -2030,7 +2030,7 @@
       "rebuild": null,
       "declared_version": "1.00",
       "declared_version_source": "the version reported by the module in the Windows helper reference",
-      "url": "https://www.hiew.ru/files/AddBlock.zip",
+      "url": "https://www.hiew.ru/files_hem/AddBlock.zip",
       "support": "included",
       "entry_module": "AddBlock.hem",
       "archive": {
@@ -2132,7 +2132,7 @@
       "rebuild": null,
       "declared_version": "1.12",
       "declared_version_source": "the version reported by the module in the Windows helper reference",
-      "url": "https://www.hiew.ru/files/FileWalker112.zip",
+      "url": "https://www.hiew.ru/files_hem/FileWalker112.zip",
       "support": "included",
       "archive": {
         "name": "FileWalker112.zip",
@@ -2275,7 +2275,7 @@
       "rebuild": null,
       "declared_version": "1.00",
       "declared_version_source": "the version reported by the module in the Windows helper reference",
-      "url": "https://www.hiew.ru/files/mbytes2csrc.zip",
+      "url": "https://www.hiew.ru/files_hem/mbytes2csrc.zip",
       "support": "included",
       "archive": {
         "name": "mbytes2csrc.zip",
@@ -2352,7 +2352,7 @@
       "rebuild": null,
       "declared_version": "1.33",
       "declared_version_source": "the version reported by the module in the Windows helper reference",
-      "url": "https://www.hiew.ru/files/CheckSumAdjust133.zip",
+      "url": "https://www.hiew.ru/files_hem/CheckSumAdjust133.zip",
       "support": "included",
       "archive": {
         "name": "CheckSumAdjust133.zip",
@@ -2432,7 +2432,7 @@
       "rebuild": null,
       "declared_version": "1.01",
       "declared_version_source": "the version reported by the module in the Windows helper reference",
-      "url": "https://www.hiew.ru/files/LibView101.zip",
+      "url": "https://www.hiew.ru/files_hem/LibView101.zip",
       "support": "included",
       "archive": {
         "name": "LibView101.zip",
@@ -2507,7 +2507,7 @@
       "rebuild": null,
       "declared_version": "1.00",
       "declared_version_source": "the version reported by the module in the Windows helper reference",
-      "url": "https://www.hiew.ru/files/ElTorito100.zip",
+      "url": "https://www.hiew.ru/files_hem/ElTorito100.zip",
       "support": "included",
       "archive": {
         "name": "ElTorito100.zip",

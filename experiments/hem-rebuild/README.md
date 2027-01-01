@@ -18,7 +18,7 @@ canceled prompt, a read-only refusal and a zero mask.
 
 ## Build and qualify a local copy
 
-Obtain [XorBlock.zip](https://www.hiew.ru/files/XorBlock.zip) separately from
+Obtain [XorBlock.zip](https://www.hiew.ru/files_hem/XorBlock.zip) separately from
 hiewbie. The script checks the archive and `Src/xorblock.c` against their
 pinned SHA-256 digests before compiling. The hiewbie repository and release
 packages carry the compatibility header, probe and recipes. Keep upstream
