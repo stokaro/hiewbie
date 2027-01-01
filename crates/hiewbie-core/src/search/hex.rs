@@ -174,6 +174,11 @@ impl MaskedMatcher {
         }
     }
 
+    /// Forget the bytes before the next one.
+    pub(super) fn restart(&mut self) {
+        self.active.fill(0);
+    }
+
     pub(super) fn byte_budget(&self) -> usize {
         // Bound word updates per step even with a maximum-length mask.
         MAX_READ_BYTES / self.active.len()

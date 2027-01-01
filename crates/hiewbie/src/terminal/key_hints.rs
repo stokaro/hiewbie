@@ -864,6 +864,7 @@ impl<S: ByteSource> Ui<S> {
             SearchBytes(seed) => self.open_search_with_bytes(seed),
             Crypt(action) => self.open_transform(action),
             RepeatSearch => self.repeat_search(),
+            CountMatches => self.count_last_pattern(),
             ReverseSearch => self.reverse_search(),
             FindDifferentByte => self.find_different_byte(),
             Header => self.open_header(),

@@ -1131,6 +1131,9 @@ command_catalog! {
     Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Settings)) => "crypt.settings", "Crypt settings", ["encryption program", "xor"],
         "Configure the Crypt program and parameters", Frontend,
         [] => Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Settings));
+    Command::ViewControl(ViewControl::CountMatches) => "search.count", "Count the matches", ["how many", "occurrences", "number of hits"],
+        "Count the matches of the last pattern in its area without moving", Frontend,
+        [] => Command::ViewControl(ViewControl::CountMatches);
     Command::ViewControl(ViewControl::RepeatSearch) => "search.repeat", "Find next match", ["search again"],
         "Repeat the last search", Frontend,
         [] => Command::ViewControl(ViewControl::RepeatSearch);

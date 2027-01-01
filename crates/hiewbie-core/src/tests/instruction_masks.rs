@@ -65,7 +65,9 @@ fn run_with_editor(
                 assert!(scope.start <= start.get() && found.end().unwrap().get() <= scope.end);
                 hits.push((start.get(), found.len));
             }
-            SearchProgress::DifferentByteMiss { .. } => panic!("unexpected byte search"),
+            SearchProgress::Counted(_) | SearchProgress::DifferentByteMiss { .. } => {
+                panic!("unexpected byte search")
+            }
             SearchProgress::NotFound => {
                 assert_eq!(stream.last_match_range(), None);
                 assert_eq!(editor.cursor(), offset(0));

@@ -64,6 +64,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `view.toggle-file-offsets` | None | Toggle virtual addresses and file offsets in Hex or Decode view |
 | `navigate.virtual` | `VirtualAddress` | Map an absolute VA to a file-backed byte; reject missing, ambiguous, or zero-fill mappings |
 | `navigate.file-target` | `FileOffset` | Visit the checked offset and retain the previous view position |
+| `search.count` | None | Count the matches of the last pattern in its area without moving |
 | `navigate.last-search-hit` | None | Go to the last byte search match in the current document generation |
 | `navigate.interrupted-search` | None | Go to where Esc stopped the last pattern search of the current bytes |
 | `navigate.entry` | None | Follow the selected executable's entry point, or the entry vector of an extension's address map |
@@ -2699,6 +2700,14 @@ GoLast and F8 GoStop can be used in turn. Hiewbie forgets the place after an
 edit, a change of the search area or the decode profile, a new pattern search,
 or when the file is opened again. Ctrl+F7 Other and reference searches do not
 affect it. The key is gray when there is no place to return to.
+
+F11 Count, or Ctrl+N where the desktop keeps F11, counts the matches of the pattern in the
+selected area, File or Block, and shows the total. Enter or Esc returns to Search with the
+pattern in place. The cursor, the last hit and the point where Shift+F7 resumes do not change.
+Matches do not overlap, as with a repeated forward search, also when the direction is backward.
+Masks, encodings and instruction patterns count too. Esc during the count shows the matches so far
+and the offset it reached. `search.count` does the same for the last pattern without opening Search
+([H01-11](ux-deviations.md#h01-11)).
 
 F9 Bytes replaces the pattern with 16 bytes at the cursor. Press it again for
 48 bytes. Alt+S and Alt+Shift+S inside Search take 16 and 48 bytes directly.

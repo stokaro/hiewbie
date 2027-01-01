@@ -1123,6 +1123,7 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::SearchFiles),
         Command::ViewControl(ViewControl::ReplaceCurrent),
         Command::ViewControl(ViewControl::RepeatSearch),
+        Command::ViewControl(ViewControl::CountMatches),
         Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Block)),
         Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Value)),
         Command::ViewControl(ViewControl::Crypt(crate::TransformAction::Settings)),
@@ -1906,6 +1907,133 @@ fn utf16_search_aligns_case_folded_words_across_chunks_and_scope_edges() {
     }
 }
 
+/// A count has to agree with the repeats of a forward search, and must not
+/// move anything that the search left behind.
+#[test]
+fn a_count_finds_what_repeated_searches_find_and_moves_nothing() {
+    use crate::formats::Endian;
+
+    let wide: Vec<u8> = "aAa.aa".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut data = b"aaaaa bbaabb".repeat(40);
+    data.extend(&wide);
+    data.push(0);
+    data.extend(&wide);
+    data.extend([0x90; 7]);
+    let utf16 = |text: &str, case| {
+        let bytes = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        SearchRequest::utf16(bytes, Endian::Little, Utf16Alignment::Both, case).unwrap()
+    };
+    let requests = [
+        SearchRequest::bytes(b"aa".to_vec()).unwrap(),
+        SearchRequest::bytes(b"absent".to_vec()).unwrap(),
+        SearchRequest::utf8("AAB".into(), SearchCase::AsciiInsensitive).unwrap(),
+        SearchRequest::hex(&HexSearchPattern::parse("6? ?? 61").unwrap()),
+        utf16("aa", SearchCase::AsciiInsensitive),
+        utf16("a", SearchCase::Exact),
+        SearchRequest::encoded(
+            "aa".into(),
+            crate::encoding::resolve("whatwg-shift-jis").unwrap(),
+            SearchCase::Exact,
+        )
+        .unwrap(),
+    ];
+    for request in requests {
+        for scope in [
+            None,
+            Some(offset(3)..offset(200)),
+            Some(offset(7)..offset(7)),
+        ] {
+            let mut request = request.clone().with_non_overlapping_forward_repeat();
+            request.scope = scope;
+            let mut document = memory(&data);
+            let mut stream = SearchStream::new(request.clone(), data.len() as u64, 0);
+            let mut expected = 0;
+            loop {
+                match stream.step(&mut document, 1000).unwrap() {
+                    SearchProgress::Pending { .. } => {}
+                    SearchProgress::Found(_) => expected += 1,
+                    _ => break,
+                }
+            }
+
+            let mut editor = Editor::new(memory(&data), false);
+            editor.start_search(SearchRequest::bytes(b"bb".to_vec()).unwrap());
+            while editor.is_searching() {
+                editor.step_search(1000).unwrap();
+            }
+            let before = (editor.cursor(), editor.last_search_hit());
+            for budget in [1, 7, MAX_READ_BYTES] {
+                for backward in [false, true] {
+                    let mut request = request.clone();
+                    if backward {
+                        request.direction = SearchDirection::Backward;
+                    }
+                    editor.start_search_count(request.clone());
+                    let mut total = None;
+                    while editor.is_searching() {
+                        let (so_far, _) = editor.running_search_count().unwrap();
+                        assert!(so_far <= expected);
+                        if let Some(SearchProgress::Counted(counted)) =
+                            editor.step_search(budget).unwrap()
+                        {
+                            total = Some(counted);
+                        }
+                    }
+                    assert_eq!(total, Some(expected), "{request:?}, budget {budget}");
+                    assert_eq!((editor.cursor(), editor.last_search_hit()), before);
+                }
+            }
+            assert_eq!(editor.repeat_search(), SearchRepeat::Started);
+            editor.step_search(MAX_READ_BYTES).unwrap();
+            assert_eq!(editor.cursor(), offset(10), "repeat continues after 6");
+        }
+    }
+}
+
+#[test]
+fn a_count_covers_instructions_pending_edits_and_the_last_query() {
+    let mut editor = Editor::new(memory(&[0x90, 0x90, 0xC3, 0x90, 0xCC, 0x90]), false);
+    editor.dispatch(Command::SetMode(ViewMode::Code)).unwrap();
+    editor
+        .dispatch(Command::SetDecodeMode(Some(
+            crate::instructions::DecodeMode::X86_32,
+        )))
+        .unwrap();
+    assert!(!editor.start_last_search_count(), "there is no query yet");
+    let count = |editor: &mut Editor<MemorySource>| {
+        while editor.is_searching() {
+            if let Some(SearchProgress::Counted(total)) = editor.step_search(64).unwrap() {
+                return total;
+            }
+        }
+        unreachable!("a count ends with its total");
+    };
+    let nops = editor
+        .instruction_pattern_request(
+            "nop",
+            crate::instructions::DecodeMode::X86_32,
+            InstructionSearchStep::Command,
+        )
+        .unwrap();
+    editor.start_search_count(nops.clone());
+    assert_eq!(count(&mut editor), 4);
+    editor.start_search(nops);
+    while editor.is_searching() {
+        editor.step_search(64).unwrap();
+    }
+    assert!(editor.start_last_search_count());
+    assert_eq!(count(&mut editor), 4);
+
+    editor.dispatch(Command::SetMode(ViewMode::Hex)).unwrap();
+    editor.dispatch(Command::BeginEdit).unwrap();
+    editor.dispatch(Command::WriteByte(0xCC)).unwrap();
+    editor.start_search_count(SearchRequest::bytes(vec![0xCC]).unwrap());
+    assert_eq!(count(&mut editor), 2);
+    editor.start_search_count(SearchRequest::bytes(vec![0xCC]).unwrap());
+    editor.cancel_search();
+    assert!(!editor.is_searching() && editor.running_search_count().is_none());
+}
+
 /// The expected hits come from comparing whole words at every offset, so the
 /// two passes of the search cannot agree with each other by mistake.
 #[test]
@@ -2231,7 +2359,9 @@ fn mapped_whole_byte_masks_fold_exact_bytes_once_in_each_direction() {
             match search.step(&mut document, 1).unwrap() {
                 SearchProgress::Pending { .. } => {}
                 SearchProgress::Found(offset) => break offset,
-                SearchProgress::NotFound | SearchProgress::DifferentByteMiss { .. } => {
+                SearchProgress::NotFound
+                | SearchProgress::Counted(_)
+                | SearchProgress::DifferentByteMiss { .. } => {
                     panic!("expected a whole-byte mask match");
                 }
             }

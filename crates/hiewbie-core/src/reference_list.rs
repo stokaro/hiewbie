@@ -172,7 +172,11 @@ impl ReferenceList {
                 }
             }
             Ok(SearchProgress::Pending { .. }) => {}
-            Ok(SearchProgress::NotFound | SearchProgress::DifferentByteMiss { .. }) => {
+            Ok(
+                SearchProgress::NotFound
+                | SearchProgress::Counted(_)
+                | SearchProgress::DifferentByteMiss { .. },
+            ) => {
                 self.progress = ReferenceListProgress::Complete;
             }
             Err(

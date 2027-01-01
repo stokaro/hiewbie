@@ -29,6 +29,7 @@ fn closing_search_updates_repeat_direction_and_scope_but_not_its_pattern() {
                 alignment: SearchAlignment::Even,
                 encoding: None,
                 block,
+                count: false,
             });
             session.request(Request::SearchStep);
             let first = session.editor.last_search_match().unwrap();
@@ -106,6 +107,7 @@ fn search_form_commits_only_a_completed_pattern_scan() {
             alignment: SearchAlignment::Even,
             encoding: None,
             block: false,
+            count: false,
         });
         assert!(!session.frame().search_completed);
         // The browser can batch eight steps before sending a frame.
@@ -166,6 +168,7 @@ fn repeat_restarts_in_a_replacement_mark_but_file_search_stays_unrestricted() {
             alignment: SearchAlignment::Even,
             encoding: None,
             block: scoped,
+            count: false,
         });
         session.request(Request::SearchStep);
         assert_eq!(session.editor.last_search_hit(), Some(FileOffset::new(0)));
@@ -205,6 +208,7 @@ fn the_interrupted_position_is_a_named_command_apart_from_the_last_hit() {
             alignment: SearchAlignment::Even,
             encoding: None,
             block: false,
+            count: false,
         });
         session.request(Request::SearchStep);
         session.request(Request::SearchCancel);
@@ -245,6 +249,7 @@ fn go_last_restores_the_pattern_after_other_and_rejects_stale_bytes() {
             alignment: SearchAlignment::Even,
             encoding: None,
             block: false,
+            count: false,
         });
         session.request(Request::SearchStep);
         let hit = session.editor.last_search_match().unwrap();
@@ -296,6 +301,7 @@ fn search_boundary_fixture(session: &mut Session<MemorySource>, backward: bool, 
         alignment: SearchAlignment::Even,
         encoding: None,
         block,
+        count: false,
     });
     session.request(Request::SearchStep);
 }
@@ -393,6 +399,7 @@ fn text_search_scrolls_from_the_visible_page_without_moving_repeat() {
         alignment: SearchAlignment::Even,
         encoding: None,
         block: false,
+        count: false,
     };
     let scroll = |direction, page: bool| Request::Move {
         direction,
@@ -516,4 +523,36 @@ fn browser_boundaries_preserve_the_insertion_position() {
         assert!(frame.editing && frame.insert_mode && !frame.dirty);
         assert_eq!(session.editor.document().source().as_slice(), b"abc");
     }
+}
+
+#[test]
+fn a_count_reports_the_total_and_keeps_the_last_match() {
+    let mut session = Session::new(MemorySource::new(b"ab ab ab ab".to_vec()));
+    request(&mut session, r#"{"action":"search_count"}"#);
+    assert!(session.frame().search_prompt);
+    for (count, status) in [
+        (false, "Match at 0000000000000000"),
+        (true, "Total matches: 4"),
+    ] {
+        request(
+            &mut session,
+            &format!(
+                r#"{{"action":"search","input":"61 62","hex":true,"backward":false,"count":{count}}}"#
+            ),
+        );
+        session.request(Request::SearchStep);
+        assert_eq!(session.status, status);
+        assert_eq!(session.editor.cursor(), FileOffset::new(0));
+    }
+    session.request(Request::SearchRepeat);
+    session.request(Request::SearchStep);
+    assert_eq!(session.editor.cursor(), FileOffset::new(3));
+    session.request(Request::SearchCount);
+    session.request(Request::SearchCancel);
+    assert!(
+        session.status.contains("0 matches so far"),
+        "{}",
+        session.status
+    );
+    assert_eq!(session.editor.last_search_hit(), Some(FileOffset::new(3)));
 }

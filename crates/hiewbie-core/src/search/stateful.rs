@@ -340,7 +340,9 @@ mod tests {
                 SearchProgress::Found(_) => hits.push(stream.last_match_range().unwrap()),
                 SearchProgress::Pending { .. } => (),
                 SearchProgress::NotFound => break,
-                SearchProgress::DifferentByteMiss { .. } => unreachable!(),
+                SearchProgress::Counted(_) | SearchProgress::DifferentByteMiss { .. } => {
+                    unreachable!()
+                }
             }
         }
         assert_eq!(hits, [span(0, 5), span(5, 2), span(7, 5)]);

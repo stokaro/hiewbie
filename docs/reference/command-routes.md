@@ -183,6 +183,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `patch.import` | — | The browser editor exports patches only. |
 | `patch.review` | — | patches |
 | `repair.pe-checksum` | — | checksum |
+| `search.count` | — | count-matches |
 | `search.different-byte` | Ctrl+F7 | different-byte-search |
 | `search.files` | — | file-set-search |
 | `search.open` | F7 | search |

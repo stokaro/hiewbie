@@ -17,6 +17,7 @@ H01-02	Search and Goto	F10 in Search looks through several files.	HIEW searches 
 H01-04	Search and Goto	50% in Goto is the middle of the file, also with a Base. HIEW takes the result as an address with the Base.	A percentage means the same place every time.
 H01-09	Search and Goto	F6 in Search finds UTF-16 text from Hex and Decode. HIEW finds it only in Text.	Strings of Windows programs are in UTF-16.
 H01-10	Search and Goto	F6 in Search of UTF-16 Text has a third choice, Both, for even and odd offsets.	HIEW finds a text at one of them only.
+H01-11	Search and Goto	F11 or Ctrl+N in Search counts the matches. HIEW has no counter.	You see how often a pattern occurs and keep your place.
 FK-59	Search and Goto	F8 in Search goes to the place where Esc stopped, and F9 takes the bytes at the cursor.	Both slots are blank in HIEW 8.63.
 FK-01	Hex	A key that does nothing says why on the row above the key bar. HIEW stays silent.	You learn what is missing, for example a marked block.
 FK-29	Hex	Marking a block shows its next step on the row above the key bar.	HIEW gives no sign that the marking goes on.

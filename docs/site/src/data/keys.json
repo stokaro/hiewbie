@@ -2024,6 +2024,12 @@
       "F10"
      ],
      "label": "Files"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Count"
     }
    ]
   },
@@ -2117,6 +2123,12 @@
       "F10"
      ],
      "label": "Files"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Count"
     }
    ]
   },
@@ -2312,6 +2324,12 @@
       "F10"
      ],
      "label": "Files"
+    },
+    {
+     "keys": [
+      "F11"
+     ],
+     "label": "Count"
     }
    ]
   },

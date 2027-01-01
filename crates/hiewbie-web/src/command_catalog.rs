@@ -30,6 +30,7 @@ pub(crate) enum Support {
     FileSetSearch,
     FileSetReplace,
     RepeatSearch,
+    CountMatches,
     ReverseSearch,
     DifferentByteSearch,
     Calculator,
@@ -100,6 +101,7 @@ pub(crate) fn support(id: &str) -> Support {
         "search.files" => FileSetSearch,
         "search.replace" => FileSetReplace,
         "search.repeat" => RepeatSearch,
+        "search.count" => CountMatches,
         "search.reverse-direction" => ReverseSearch,
         "search.different-byte" => DifferentByteSearch,
         "analysis.open-header"

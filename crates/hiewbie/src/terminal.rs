@@ -2574,6 +2574,7 @@ enum Dialog {
     Patches(Box<patches::PatchBrowser>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
+    SearchCount(search::SearchCount),
     /// `Macro N: not loaded` after Ctrl+N on an empty slot (MAC-06).
     MacroNotLoaded(usize),
     /// HIEW's alerts on opening a file, before its first screen, or over the
@@ -2710,6 +2711,8 @@ struct Ui<S: ByteSource> {
     search_assembly_history: History<String>,
     pending_search_history: Option<search::SearchHistoryEntry>,
     search_draft: Option<search::SearchDraft>,
+    /// The Search window to return to after a count.
+    count_back: Option<Box<SearchDialog>>,
     replace_draft: Option<search::ReplaceDraft>,
     replace_run: Option<Box<replace_run::Run>>,
     /// The Ctrl+F3 run ended with replacements that are not written yet.
@@ -2893,6 +2896,7 @@ impl<S: ByteSource> Ui<S> {
             search_assembly_history: History::default(),
             pending_search_history: None,
             search_draft: None,
+            count_back: None,
             replace_draft: None,
             replace_run: None,
             replace_save: false,
@@ -5045,6 +5049,17 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog = match help.action(key) {
                     help::HelpAction::Close => help.into_below().map(Dialog::Help),
                     _ => Some(Dialog::Help(help)),
+                };
+                UiAction::Continue
+            }
+            Dialog::SearchCount(count) => {
+                let close = key.code == KeyCode::Esc
+                    || is_control_char(key, 'c')
+                    || (key.code, key.modifiers) == (KeyCode::Enter, KeyModifiers::NONE);
+                self.dialog = if close {
+                    count.back.map(|search| Dialog::Search(*search))
+                } else {
+                    Some(Dialog::SearchCount(count))
                 };
                 UiAction::Continue
             }

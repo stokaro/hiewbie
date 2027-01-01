@@ -2340,6 +2340,7 @@ function search() {
         }
         closePanel();
     };
+    let counting = false;
     inputPanel("Search", "Find", draft.input, (input) => {
         const nextDraft = {
             input,
@@ -2350,24 +2351,30 @@ function search() {
             insensitive: insensitive.field.checked,
             alignment: outsideText ? undefined : utf16?.field.value,
         };
+        const count = counting;
+        counting = false;
         let response;
         if (instructions.field.checked) {
             response = send("instruction_search", {
-                input,
+                input, count,
                 by_byte: byByte.field.checked,
                 backward: backward.field.checked,
                 block: block.field.checked,
             });
         } else {
             response = send("search", {
-                input, hex: hex.field.checked, backward: backward.field.checked,
+                input, count, hex: hex.field.checked, backward: backward.field.checked,
                 insensitive: !insensitive.field.disabled && insensitive.field.checked,
                 ...(hex.field.checked || !utf16 ? {} : { [outsideText ? "encoding" : "alignment"]: utf16.field.value }),
                 block: block.field.checked,
             });
         }
         return response.then((next) => {
-            if (next?.searching && !next.request_failed) session.pendingSearchDraft = nextDraft;
+            if (next?.searching && !next.request_failed) {
+                // A count ends without a match, so its text is kept at once.
+                if (count) session.searchDraft = nextDraft;
+                else session.pendingSearchDraft = nextDraft;
+            }
             return next;
         });
     }, {
@@ -2381,11 +2388,16 @@ function search() {
         closePanel();
         send("named", { id: "navigate.last-search-hit" });
     });
+    const count = button("F11 Count", () => {
+        counting = true;
+        dialogForm.requestSubmit();
+    });
+    count.title = "Count the matches in the area without moving";
     last.disabled = !frame.can_go_last;
     if (last.disabled) last.title = "Find a match in the current document first.";
     dialogState.search = {
         F2: backward.field, F3: insensitive.field, F4: block.field, F5: last,
-        ...(utf16 ? { F6: utf16.next } : {}), Escape: dialogState.dismiss,
+        ...(utf16 ? { F6: utf16.next } : {}), F11: count, Escape: dialogState.dismiss,
     };
     backward.field.addEventListener("change", renderPosition);
     block.field.addEventListener("change", renderPosition);
@@ -2394,7 +2406,7 @@ function search() {
     }
     updateKeys(false);
     renderPosition();
-    dialogForm.querySelector(".dialog-actions").append(last, button("Repeat previous search", () => {
+    dialogForm.querySelector(".dialog-actions").append(last, count, button("Repeat previous search", () => {
         closePanel();
         repeatSearch();
     }));
@@ -2728,6 +2740,12 @@ function returnFileSetOrigin() {
     }
     activateSession(origin);
     status.textContent = "Returned to the original file-set session and pending edit state";
+}
+
+async function countMatches() {
+    if (!frame || frame.editing || frame.searching) return;
+    const next = await send("search_count");
+    if (next?.search_prompt) search();
 }
 
 async function repeatSearch() {
@@ -6255,6 +6273,8 @@ function getBrowserActions() {
             "Return to the file session and pending edit state active before file-set navigation."),
         action("search.repeat", "Find next match", "Navigate", repeatSearch,
             viewing, viewReason, "Continue the previous search."),
+        action("search.count", "Count the matches", "Navigate", countMatches,
+            viewing, viewReason, "Count the matches of the previous query in its area without moving."),
         action("search.reverse-direction", "Reverse search direction", "Navigate", reverseSearch,
             viewing, viewReason, "Continue the previous query in the opposite direction."),
         action("search.different-byte", "Find different byte", "Navigate", findDifferentByte,
@@ -7083,6 +7103,7 @@ function keySlots(layer = physicalKeyLayer) {
         bind(4, "Area", prompt.F4, prompt.F4.checked ? "Block" : "File");
         bind(5, "GoLast", prompt.F5);
         if (prompt.F6) bind(6, prompt.F6.textContent, prompt.F6);
+        bind(11, "Count", prompt.F11);
     } else if (popup.classList.contains("mode")) {
         // F1 opens Help before the mode chooser handles the remaining keys.
         for (const [index, control] of modes.entries()) {
