@@ -248,7 +248,7 @@ fn hidden(name: &str, metadata: &Metadata) -> bool {
 }
 
 /// A filename-only mask with exact case and two wildcard characters.
-fn glob_matches(mask: &[char], name: &str) -> bool {
+pub(super) fn glob_matches(mask: &[char], name: &str) -> bool {
     let name: Vec<char> = name.chars().collect();
     let (mut symbol, mut at) = (0, 0);
     let mut retry = None;

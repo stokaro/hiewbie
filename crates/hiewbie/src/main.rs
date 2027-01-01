@@ -37,6 +37,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use hiewbie::archive::{Opening, Purpose};
+use hiewbie::file::masks::{self, FileArgument};
 use hiewbie::file::{DeviceOpenMode, FileSource};
 use hiewbie_core::formats::Endian;
 use hiewbie_core::instructions::DecodeMode;
@@ -55,10 +56,13 @@ const HELP: &str = "hiewbie - a HIEW-inspired terminal hex editor and binary ins
 
 Usage: hiewbie [OPTIONS] [FILE ...]
 
-FILE can lead into an archive, for example games.zip/ROGUE.EXE.
+FILE can lead into an archive, for example games.zip/ROGUE.EXE. Its last part can
+be a mask with * and ?.
 
 Options:
   -r, --read-only      Inspect without allowing an edit transaction
+      --subfolders    Look for the masks after it in all subfolders too
+                      (/s also accepted on Windows)
       --device        Explicitly open one native device for inspection
       --device-write  Explicitly open one native device for interactive editing
       --dump          Print at most 16 hex rows without requiring a terminal
@@ -345,6 +349,14 @@ enum Report {
     Encodings,
 }
 
+/// Replace the masks of the command line by the files that they match.
+fn expand_masks(files: Vec<FileArgument>) -> Result<Vec<PathBuf>, String> {
+    masks::expand(files, &mut |warning| {
+        eprintln!("hiewbie: {}", terminal::escaped_text(&warning));
+    })
+    .map_err(|error| terminal::escaped_text(&error))
+}
+
 fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, String> {
     let mut args = args.into_iter().peekable();
     if args
@@ -422,7 +434,8 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
             start: start.policy(),
         });
     }
-    let mut paths = Vec::new();
+    let mut files = Vec::new();
+    let mut subfolders = false;
     let mut read_only = false;
     let mut device_access = None;
     let mut output = None;
@@ -490,6 +503,10 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                             "select one of --capabilities, --commands and --encodings once".into(),
                         );
                     }
+                    continue;
+                }
+                Some(argument) if FileArgument::is_subfolder_switch(argument) => {
+                    subfolders = true;
                     continue;
                 }
                 Some("--identify") => {
@@ -1134,8 +1151,14 @@ fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<Invocation, St
                 ));
             }
         }
-        paths.push(PathBuf::from(arg));
+        let path = PathBuf::from(arg);
+        files.push(if positional_only {
+            FileArgument::Exact(path)
+        } else {
+            FileArgument::Name { path, subfolders }
+        });
     }
+    let paths = expand_masks(files)?;
 
     // `--assemble` is the text for `--contribution assembler`, and otherwise
     // an output mode of its own.
@@ -3309,6 +3332,47 @@ mod tests {
                 PathBuf::from("first.bin")
             ]
         );
+    }
+
+    #[test]
+    fn a_mask_fills_the_list_of_files() {
+        let folder = tempfile::tempdir().unwrap();
+        for name in ["one.bin", "two.bin", "sub/three.bin"] {
+            let path = folder.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, name).unwrap();
+        }
+        let mask = folder.path().join("*.bin");
+        let mask = mask.to_str().unwrap();
+        let Invocation::Run(options) = args(&[mask, "last"]).unwrap() else {
+            panic!("expected interactive invocation");
+        };
+        assert_eq!(options.path, folder.path().join("one.bin"));
+        assert_eq!(
+            options.additional_paths,
+            [folder.path().join("two.bin"), PathBuf::from("last")]
+        );
+        let Invocation::Run(options) = args(&["--subfolders", mask]).unwrap() else {
+            panic!("expected interactive invocation");
+        };
+        assert_eq!(options.additional_paths.len(), 2);
+        assert!(options.additional_paths[1].ends_with("three.bin"));
+        // One match is a file as any other, and an inspection takes only one.
+        let one = mask.replace('*', "on?");
+        assert!(matches!(args(&["--dump", &one]), Ok(Invocation::Run(_))));
+        assert!(args(&["--dump", mask]).unwrap_err().contains("one file"));
+        let none = mask.replace('*', "none*");
+        let error = args(&["--dump", &none]).unwrap_err();
+        assert!(error.starts_with("no file matches ") && error.ends_with("none*.bin"));
+        let Invocation::Identify(_) = args(&["--identify", mask]).unwrap() else {
+            panic!("expected a report");
+        };
+        if cfg!(windows) {
+            let Invocation::Run(options) = args(&["/S", mask]).unwrap() else {
+                panic!("expected interactive invocation");
+            };
+            assert_eq!(options.additional_paths.len(), 2);
+        }
     }
 
     #[test]

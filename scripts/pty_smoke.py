@@ -7275,6 +7275,109 @@ def patch_round_trip(binary: Path, directory: Path) -> None:
     print("PASS: an exported patch applies in the editor and by command")
 
 
+def patch_groups(binary: Path, directory: Path) -> None:
+    """Make two groups, leave without a save, and compose them again in new sessions."""
+    directory.mkdir(parents=True)
+    path = directory / "grouped.bin"
+    source = bytes(range(256)) * 16
+    path.write_bytes(source)
+    stored = directory / "grouped.bin.hiewbie-groups.json"
+    both = bytearray(source)
+    both[0:2], both[0x102:0x104] = b"\xaa\xbb", b"\xcc\xdd"
+    second_only = bytearray(source)
+    second_only[0x102:0x104] = b"\xcc\xdd"
+    options = ("--mode=hex",)
+
+    def groups(session: PtySession, shown: str) -> None:
+        session.send(CTRL_U, "Open the pending changes")
+        session.wait_for_screen("Pending patches", "the changes did not open")
+        session.send(F5, "Open the groups")
+        session.wait_for_screen("Patch groups", "the groups did not open")
+        session.wait_for_screen(shown, "the window does not show the groups")
+
+    def export(session: PtySession, name: str, expected: bytes) -> None:
+        patch = directory / name
+        session.send(F2, "Open the export prompt", expect_output=b"Export patch")
+        session.send(name.encode() + b"\r", "Export the chosen groups", commit_path=patch)
+        session.wait_for_screen("Patch exported", "the export did not finish")
+        result = directory / f"{name}.bin"
+        reproduce_patch(path, patch, result)
+        if result.read_bytes() != expected:
+            session.fail("the patch does not have the bytes of the chosen groups")
+
+    with PtySession(binary, path, "name two patch groups", editor_options=options) as session:
+        press(session, F3 + b"AABB", "Change two bytes", "AA BB 02 03")
+        groups(session, "No groups.")
+        session.send(F2, "Ask for a name", expect_output=b"Name:")
+        session.send(b"Skip the check\r", "Name the first group", commit_path=stored)
+        session.wait_for_screen("[x] Skip the check", "the first group is missing")
+        session.send(ESC, "Return to the pending changes")
+        session.send(ESC, "Return to the edit")
+        session.send(DOWN * 16, "Go sixteen rows down")
+        press(session, b"CCDD", "Change two more bytes", "00 01 CC DD")
+        groups(session, "[x] Skip the check")
+        session.send(F2, "Ask for a name", expect_output=b"Name:")
+        session.send(b"Second\r", "Name the second group", commit_path=stored)
+        session.wait_for_screen("[x] Second", "the second group is missing")
+        session.send(F4, "Ask for a note", expect_output=b"Note:")
+        session.send(b"For the old format\r", "Describe the second group", commit_path=stored)
+        session.send(ESC, "Return to the pending changes")
+        export(session, "both.hbp", bytes(both))
+        session.send(ESC, "Return to the edit")
+        session.send(ESC, "Drop the edit")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(source)
+    kept = stored.read_bytes()
+    with PtySession(binary, path, "compose the groups again", editor_options=options) as session:
+        groups(session, "chosen on")
+        session.send(F5, "Switch on what was on")
+        session.wait_for_screen("[x] Skip the check", "the choice did not come back")
+        session.send(b" ", "Switch the first group off", commit_path=stored)
+        session.wait_for_screen("[ ] Skip the check", "the group is still on")
+        session.send(DOWN, "Select the second group")
+        session.wait_for_screen("For the old format", "the description is missing")
+        session.expect_file(source)
+        session.send(ESC, "Return to the pending changes")
+        export(session, "second.hbp", bytes(second_only))
+        session.send(ESC, "Return to the edit")
+        session.send(F9, "Save the second group", commit_path=path)
+        session.expect_file(bytes(second_only))
+        # The save did not end the groups: the second goes off, the first on.
+        groups(session, "[x] Second")
+        session.send(b" ", "Switch the first group on", commit_path=stored)
+        session.send(DOWN + b" ", "Switch the second group off", commit_path=stored)
+        session.wait_for_screen("[ ] Second", "the saved group did not go off")
+        session.send(ESC, "Return to the pending changes")
+        session.send(ESC, "Return to the edit")
+        session.send(F9, "Save the first group", commit_path=path)
+        session.expect_file(b"\xaa\xbb" + source[2:])
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+    # Another file under the same name, and then a damaged groups file.
+    path.write_bytes(bytes(len(source)))
+    with PtySession(binary, path, "groups of another file", editor_options=options) as session:
+        groups(session, "other contents of this file")
+        session.send(b" ", "Try to switch a group", require_output=False)
+        session.send(F7, "Try to accept the file")
+        session.wait_for_screen("has other bytes at 0", "the editor accepted another file")
+        session.send(ESC + ESC, "Close both windows")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+        session.expect_file(bytes(len(source)))
+    damaged = kept[: len(kept) // 2]
+    stored.write_bytes(damaged)
+    with PtySession(binary, path, "a damaged groups file", editor_options=options) as session:
+        session.send(CTRL_U, "Open the pending changes", expect_output=b"Pending patches")
+        session.send(F5, "Open the groups")
+        session.wait_for_screen("The groups file cannot be used", "the editor used a damaged file")
+        session.send(F10, "Exit", expect_exit=True)
+        session.finish()
+    if stored.read_bytes() != damaged:
+        raise SmokeFailure("the editor changed a groups file that it could not read")
+    print("PASS: patch groups survive a new session, a save and another choice")
+
+
 def macro_over_the_file(binary: Path, directory: Path) -> None:
     """Record a change of one row, apply it to all rows below, and save once."""
     directory.mkdir(parents=True)
@@ -14172,6 +14275,7 @@ def main() -> int:
             macro_over_the_file(binary, root / "macro-over-the-file")
             patch_round_trip(binary, root / "patch-round-trip")
             compare_files(binary, root / "compare-files")
+            patch_groups(binary, root / "patch-groups")
             print("PASS: macro recording, startup precedence and error exit, and exact headless and terminal replay")
             print("PASS: native command catalog validates arguments and saves exact editor bytes")
             print("PASS: legacy PTY modifier layers, command activation, and license information")

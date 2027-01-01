@@ -158,6 +158,8 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `edit.open-assembly` | F2 | assembler |
 | `edit.open-insert` | Shift+F3 | structural |
 | `edit.open-integer` | Alt+F3, Alt+F4, F4, F5, F6 | integer |
+| `edit.paste-dump` | Shift+F5 | The browser editor pastes a list of bytes only. |
+| `edit.paste-numbers` | Shift+F6 | The browser editor pastes a list of bytes only. |
 | `extensions.open` | F11 | extensions |
 | `file.arguments` | Ctrl+F9 | file-sessions |
 | `file.browse` | F9 | open-file |
@@ -209,6 +211,7 @@ interactive adapter. Plugin contributions depend on the loaded modules.
 | `view.export-screen` | — | download-screen |
 | `view.help` | F1 | help |
 | `view.hiew-changes` | — | The documentation of the browser editor has the list. |
+| `view.highlight-code` | — | The browser editor has no highlight in Decode. |
 | `view.open-display-base` | Ctrl+F5 | display-base |
 | `view.quit` | F10 | Close the browser tab to leave this session. |
 | `view.toggle-alert-sound` | — | The browser editor makes no sounds. |

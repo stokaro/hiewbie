@@ -649,7 +649,10 @@ impl<S: ByteSource> Ui<S> {
             let end = columns.mnemonic + width;
             self.mouse_map
                 .add(row_index, columns.mnemonic..end, row.offset, None);
-            spans.extend(colored(instruction, self.code_colors));
+            spans.extend(super::highlight::mark(
+                colored(instruction, self.code_colors),
+                &self.code_highlight,
+            ));
             lines.push(Line::from(spans));
         }
         if eof {

@@ -253,6 +253,7 @@ enum TextKind {
     CommandArguments,
     ExtensionArgument,
     Password,
+    Highlight,
 }
 
 impl TextKind {
@@ -265,7 +266,7 @@ impl TextKind {
             Self::Delay => 10,
             Self::Integer => 32,
             Self::Filter => hiewbie_core::strings::MAX_STRING_FILTER_CHARS,
-            Self::CommandFilter => 80,
+            Self::CommandFilter | Self::Highlight => 80,
             Self::CommandArguments => COMMAND_ARGUMENT_LIMIT,
             Self::ExtensionArgument => hiewbie_core::extensions::MAX_ARGUMENT_BYTES,
             Self::Password => 1024,
@@ -324,6 +325,11 @@ impl TextField {
         Self::new("", TextKind::FileNumber)
     }
 
+    /// The first typed character replaces the text of before, as in HIEW.
+    pub(super) fn highlight(text: &str) -> Self {
+        Self::new(text, TextKind::Highlight)
+    }
+
     pub(super) fn password(text: &str) -> Self {
         Self::new(text, TextKind::Password)
     }
@@ -380,6 +386,7 @@ impl TextField {
             | TextKind::CodePage
             | TextKind::Delay
             | TextKind::ExtensionArgument
+            | TextKind::Highlight
             | TextKind::Password => Field::new(text.chars().collect()),
             TextKind::Integer => {
                 let mut input = Field::default();
@@ -397,6 +404,7 @@ impl TextField {
                     | TextKind::Delay
                     | TextKind::Integer
                     | TextKind::ExtensionArgument
+                    | TextKind::Highlight
             ),
         }
     }

@@ -100,6 +100,7 @@ from it. The public core exports `COMMANDS` and `Command::id()` from
 | `analysis.narrow-opcode-column` / `analysis.widen-opcode-column` | None | Change the native Decode view's opcode column by one displayed byte |
 | `analysis.show-row` | None | Show the complete text of the current Decode row |
 | `file.compare` | None | Compare the document with another file; Alt+D |
+| `view.highlight-code` | None | Ask for a text and highlight it in every row of Decode; Alt+L |
 | `analysis.toggle-import-names` | None | Show or hide names, comments and resolved ARM operands in native Decode |
 | `analysis.toggle-ne-ordinals` | None | Load or show external NE ordinal names in native Decode view |
 | `navigate.follow-branch` | One-based position in the JumpTable destination sequence | Decode again and follow that visible destination with its checked address and mode. A row that names only data, or a call whose destination the file does not tell, opens the data or the cell in Hex |
@@ -567,7 +568,8 @@ c.dll: no match
 ```
 
 `--batch` must be the first option. Quote the patterns, because a shell gives `?` a meaning of
-its own. The shell also expands a mask such as `*.dll`; the Windows shells do not.
+its own. A file can be a mask such as `*.dll`, and `--subfolders` before it also looks in
+subfolders ([rules](#file-history-and-arguments)).
 
 | Option | Effect |
 | --- | --- |
@@ -1080,6 +1082,9 @@ one, so mark both.
 F4 asks for a patch file and puts its changes into the edit, after a comparison of the
 original bytes ([rules](patch-format.md#apply-a-patch)). `hiewbie --apply-patch PATCH FILE [OUTPUT]`
 does it without the editor. The editor needs a file without pending changes for it.
+
+F5 opens the [patch groups](patch-format.md#patch-groups): pending changes with a name that
+can be switched on and off, also in a later session.
 
 F2 or E opens the output prompt. Enter exports, an existing destination requires
 Y, and Esc cancels the prompt or in-progress operation. Source and target SHA-256
@@ -1954,6 +1959,26 @@ F1 or Ctrl+G opens Help in the alternate path field. Enter and Escape return
 to the draft at the same caret. Help keeps clipboard and terminal paste out
 of the field until it closes.
 
+The last part of a name on the command line can be a mask. `*` stands for any
+characters and `?` for one. `hiewbie *.dll` opens the first file, and the others are in
+the list of Ctrl+F9. Windows shells pass the mask to the program. On other systems the
+shell already replaces it, unless it is in quotes.
+
+- `--subfolders` looks for the masks behind it in all subfolders too, for example
+  `hiewbie --subfolders '*.exe' '*.dll'`. On Windows, `/s` does the same.
+- The files come in the order of their names, first those of a folder and then those of
+  its subfolders. A file that two masks match is in the list once.
+- On Windows, letter case makes no difference, and `*.*` also takes names without a
+  dot. On other systems letter case counts, and a name that begins with a dot needs
+  a mask that does too.
+- Links to folders are not followed. A subfolder that cannot be read gives a warning on
+  the error output, and the others are still searched.
+- A mask without a file is an error, and so are more than 10,000 files.
+- A file with exactly this name opens as itself. Behind `--` nothing is a mask.
+
+The same masks work with `--batch` and `--identify`. Other reports take one file, so a mask
+there must match exactly one.
+
 Launch with `hiewbie first.bin second.bin` to use argument navigation. Ctrl+F9
 shows the supplied names in order. The list has no local F1 command, as verified
 in the [paired H15 replay](evidence/hiew-8.63-windows-argument-list.json).
@@ -2067,6 +2092,20 @@ row widths and trailing spaces, writes CP437 bytes with CRLF, and replaces
 unrepresentable cells and DOS control graphics (except the house glyph) with
 spaces. F2 in the prompt explicitly selects the full-frame UTF-8 option with
 LF endings, which includes the title, function keys, and scrollbar.
+
+F3 `Area` in the prompt chooses a part of the captured screen, for example one
+column or the text of a dialog without its frame. The captured screen comes back with a mark on it:
+
+- Press the mouse at one corner and drag to the other. Or move with the arrow
+  keys, press `*` or Space at the first corner and move on. Shift and an arrow key do both at once.
+  Home, End, Page Up and Page Down go to the edges.
+- Enter takes the part and returns to the prompt with `*` in the field, so a second Enter
+  copies it. Type a file name to save it instead. Esc returns without a change.
+- The part has exactly its cells. A wide character that the edge cuts becomes
+  a blank. F2 still changes between UTF-8, the default here, and the HIEW format.
+
+Outside this choice, a drag in Hex and Decode marks a block as before. With `Mouse = Off` the
+keys still work.
 
 Resize, format selection, and overwrite confirmation leave the captured
 dimensions and content intact. Export preserves the open document, pending
@@ -2196,6 +2235,40 @@ bytes. The [Chromium replay](../scripts/web_smoke.mjs) checks rejected input,
 draft and selection retention, and exact download bytes.
 The [H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
 cover selected native Goto and Search behavior.
+
+#### Paste a hex dump
+
+Shift+F5 `PstDmp` in Hex edit pastes the bytes of a hex dump and leaves out its addresses
+and its text column. A window first shows the layout, the number of rows, the first bytes and the
+place. Enter writes the bytes at the cursor, and one Ctrl+Z takes them back.
+
+These rows are known. The first one decides, and all others have to be of the same kind:
+
+| Program | Example |
+| --- | --- |
+| hiewbie and HIEW | `00000010:  DE AD BE EF-00 01 02 03  ...`, also with the bar at the left and a dot before the address |
+| `xxd` | `00000010: dead beef 0001 0203  ........`, with any group size |
+| `hexdump -C` | `00000010  de ad be ef 00 01 02 03  \|........\|` |
+
+Every address has to follow from the row before, and the text column of `xxd` and `hexdump` has to
+show the same bytes. So a missing row and a dump in another byte order (`xxd -e`) are found.
+`*` in a dump repeats the row before up to the next address. The first line that does not
+fit refuses everything, and the window names it. The address of the dump does not move the paste.
+
+#### Paste numbers
+
+Shift+F6 `PstNum` in Hex edit pastes a list of numbers that are wider than a byte, such as a
+table from a source file. The window shows the first numbers with the bytes they give.
+
+- F2 `Size` chooses 1, 2, 4 or 8 bytes for each number, and F3 `Order` the byte order.
+- A number after `0x` is hexadecimal. F4 `Digits` says what the others are.
+- White space, `,`, `;` and brackets separate the numbers. The endings `u` and `l` of C are left
+  out. A sign, a name or a calculation refuses the text.
+- A number that does not fit the size refuses the text, and the window names it.
+
+Both windows read the clipboard. When the system gives no access to it, paste the text into the window.
+The limit is 64 KiB of bytes. The ordinary paste does not change. The browser editor has only
+that one. See [CLIP-03](ux-deviations.md#clip-03).
 
 ### Questions and progress
 
@@ -3823,6 +3896,9 @@ PE header F12 opens the resource list with type, stored size, language, and
 name. F2 sorts by type, F3 by ascending payload file offset, and F4 by
 descending payload size. Sorting keeps the selected record, and records
 without a checked range sort last by offset. Enter follows the payload.
+`*` marks exactly the payload as a block and keeps the list open. Tab adds a
+column with the address of each payload, relative to the image base, and Tab
+again removes it.
 R follows the resource data entry. F9 Store opens a filename prompt seeded
 from the resource type and name. An existing output requires confirmation.
 The result contains exactly the selected payload bytes. Store preserves the
@@ -4104,7 +4180,16 @@ field, F1 or Ctrl+G opens field Help, Page Up clears the draft, Page Down
 recalls an accepted mask, Enter applies it, and Esc keeps the previous mask.
 History keeps its own input until it closes. In the list, J jumps to the
 UTF-16 value bytes, R inspects the slot's length word, and Esc returns to the
-PE header. This list uses the resource tree. The file-wide Strings scan has
+PE header.
+
+Ctrl+Enter looks for code that loads the selected string. It opens Decode at the
+first instruction that passes the ID: a push, or in x86-64 a `mov` of the ID to
+`ecx`, `edx`, `r8d` or `r9d`. Ctrl+Enter or Ctrl+F6 goes to the next one. Only
+executable sections are searched. The number alone proves nothing, and a small ID
+gives many false hits. The call that reads the string can be far below
+([HDR-35](ux-deviations.md#hdr-35)).
+
+This list uses the resource tree. The file-wide Strings scan has
 its own command and scope.
 N also exposes embedded COFF symbols. On a symbol with auxiliary records,
 A opens their individual file spans and details. Up/Down, Page Up/Page Down
@@ -4871,6 +4956,19 @@ first byte with its inferred architecture or the current explicit override.
 
 The browser editor shows the same rows in the same columns. Its page has no
 control for the width of the opcode column and none for Naked operands.
+
+### Highlight a text in Decode
+
+Press Alt+L in Decode and enter a text, such as `eax`, `[ebp][8]` or the name of a
+function. Every place on the screen that has the text gets a gray background.
+Uppercase and lowercase letters count as equal, and a part of a word counts too, so
+`bp` also marks `ebp`. The text is looked for in the instruction and its comment, and
+not in the addresses and the bytes. Spaces count as they are on the screen.
+
+The highlight stays when you move, edit or change the view. Alt+L shows the text
+again, and the first letter that you type replaces it. Enter with an empty field removes
+the highlight, and Esc keeps it as it was. Nothing is written to the file. The native
+editor has this key.
 
 ### Show names and comments in Decode
 
