@@ -3363,7 +3363,9 @@ impl<S: ByteSource> Ui<S> {
             }
             Effect::OpenExtensions => {
                 self.discover_extensions_once();
-                self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
+                let mut picker = extensions::ExtensionPicker::default();
+                picker.error = self.letter_problem();
+                self.dialog = Some(Dialog::Extensions(picker));
                 UiAction::Continue
             }
             Effect::OpenInstructionRelocations(query) => {

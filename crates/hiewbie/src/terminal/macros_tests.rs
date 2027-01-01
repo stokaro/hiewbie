@@ -1049,6 +1049,65 @@ fn recorded(
     (ui.macros.get(0).script.clone(), state)
 }
 
+/// The same operation gives the same bytes from the keys, from `--replay-commands`
+/// and from `--batch` (#259).
+#[test]
+fn an_edit_is_the_same_by_hand_in_a_replay_and_in_a_batch() {
+    let source: Vec<u8> = (0..64).collect();
+    let mut by_hand = opened_at(&source, ViewMode::Hex, 0x10);
+    let keys: Vec<KeyCode> = [KeyCode::F(3)]
+        .into_iter()
+        .chain("a5c3".chars().map(KeyCode::Char))
+        .collect();
+    let (steps, (expected, ..)) = recorded(&mut by_hand, &keys);
+    let steps = steps.unwrap();
+    assert_eq!(expected[0x10..0x12], [0xA5, 0xC3]);
+    assert_eq!(headless(&steps, &source).0, expected);
+
+    let directory = tempfile::tempdir().unwrap();
+    let path = |name: &str| directory.path().join(name);
+    std::fs::write(path("steps.json"), serde_json::to_vec(&steps).unwrap()).unwrap();
+    std::fs::create_dir(path("out")).unwrap();
+    for name in ["a.bin", "b.bin"] {
+        std::fs::write(path(name), &source).unwrap();
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--ignored",
+            "--exact",
+            "terminal::tests::macros_tests::batch_in_a_process",
+        ])
+        .env("HIEWBIE_BATCH_TEST", directory.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    for name in ["out/a.bin", "out/b.bin"] {
+        assert_eq!(std::fs::read(path(name)).unwrap(), expected, "{name}");
+    }
+}
+
+/// The console has one handler for Ctrl+C, so a batch runs in its own process.
+#[test]
+#[ignore = "started by an_edit_is_the_same_by_hand_in_a_replay_and_in_a_batch"]
+fn batch_in_a_process() {
+    let Some(directory) = std::env::var_os("HIEWBIE_BATCH_TEST").map(std::path::PathBuf::from)
+    else {
+        return;
+    };
+    let arguments = [
+        "--script".into(),
+        directory.join("steps.json").into_os_string(),
+        "--output-dir".into(),
+        directory.join("out").into_os_string(),
+        directory.join("a.bin").into_os_string(),
+        directory.join("b.bin").into_os_string(),
+    ];
+    crate::batch_output::Request::parse(arguments.into_iter())
+        .unwrap()
+        .run(&mut Vec::new())
+        .unwrap();
+}
+
 /// Like the main loop, which draws the screen before each command.
 fn finish_on_screen(ui: &mut Ui<MemorySource>) {
     screen(ui, 80, 25);

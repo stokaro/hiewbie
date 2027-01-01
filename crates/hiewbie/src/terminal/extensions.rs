@@ -43,6 +43,7 @@ use crate::settings::extension_data;
 
 mod catalog;
 mod installed;
+mod letters;
 mod native;
 mod pixels;
 pub(super) mod screen;
@@ -174,6 +175,8 @@ pub(super) struct Discovery {
     order: Vec<String>,
     /// How the last run of each extension ended, by ID.
     results: Vec<(String, String)>,
+    /// The letters that run an entry from the open list.
+    letters: letters::Letters,
 }
 
 impl Discovery {
@@ -1538,7 +1541,10 @@ impl<S: ByteSource> Ui<S> {
                     if let Some(row) = current {
                         self.select_catalog_row(&mut picker, row);
                     }
-                    picker.error = Some(self.discovery_summary());
+                    picker.error = Some(
+                        self.letter_problem()
+                            .unwrap_or_else(|| self.discovery_summary()),
+                    );
                 }
                 ExtensionAction::Run => {
                     let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
@@ -2157,6 +2163,13 @@ impl<S: ByteSource> Ui<S> {
                         },
                     }
                 }
+                // As Enter on the row, with the same questions.
+                (KeyCode::Char(letter), KeyModifiers::NONE | KeyModifiers::SHIFT)
+                    if self.select_letter(&mut picker, letter) =>
+                {
+                    let enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
+                    return self.extension_key(picker, enter);
+                }
                 _ => {}
             }
         }
@@ -2267,7 +2280,39 @@ impl<S: ByteSource> Ui<S> {
             self.discover_extensions();
             self.sort_installed_extensions();
             self.restore_edit_decisions();
+            self.read_letters();
         }
+    }
+
+    /// What is wrong with a `hemkeys.ini`, for the note in the open list.
+    pub(super) fn letter_problem(&self) -> Option<String> {
+        let (_, mut problems) = self
+            .extension_discovery
+            .letters
+            .assign(&self.extension_entries());
+        let more = problems.len().saturating_sub(1);
+        let first = problems.drain(..).next()?;
+        Some(if more == 0 {
+            first
+        } else {
+            format!("{first}, and {more} more")
+        })
+    }
+
+    /// Select the entry with this letter, also a hidden one.
+    fn select_letter(&self, picker: &mut ExtensionPicker, letter: char) -> bool {
+        let (letters, _) = self
+            .extension_discovery
+            .letters
+            .assign(&self.extension_entries());
+        let letter = letter.to_ascii_uppercase();
+        let Some(&(row, _)) = letters.iter().find(|(_, given)| *given == letter) else {
+            return false;
+        };
+        picker.hidden |= !self.catalog_rows(false).contains(&row);
+        self.select_catalog_row(picker, row);
+        self.refresh_catalog_state(picker);
+        true
     }
 
     /// Open the extension that names the format of this file, if the editor
@@ -2343,6 +2388,15 @@ impl<S: ByteSource> Ui<S> {
         self.discover_extensions();
         self.restore_edit_decisions();
         self.hem.scan(true);
+        self.read_letters();
+    }
+
+    /// Read `hemkeys.ini` beside the HEM modules and beside the plugins.
+    fn read_letters(&mut self) {
+        self.extension_discovery.letters = letters::Letters::read(
+            self.hem.directory.as_deref(),
+            self.extension_directory.as_deref(),
+        );
     }
 
     /// Load every `.hxe` file in the extension directory, in byte order of

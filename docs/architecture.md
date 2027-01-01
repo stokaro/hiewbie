@@ -1487,7 +1487,9 @@ command IDs and argument entry. Menus, mouse input, function keys, and supported
 modifier bindings are active together. The Function keys preference controls
 only visibility of the bottom F1–F12 buttons; all twelve slots are rendered,
 including disabled unavailable actions. It does not hide application menus or
-change keyboard routing, files, or transactions. The palette and bar visibility
+change keyboard routing, files, or transactions. A return with Backspace can
+bring back the window that it left, so a function key pressed before the worker
+answers waits for that window. The palette and bar visibility
 are interface preferences; neither stores document state. The browser preserves
 ordinary tab/window, refresh, history, and source-view chords. Ctrl+K retains
 Calculator and Cmd+K opens the search palette. Escape closes the active menu or

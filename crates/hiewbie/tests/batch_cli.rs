@@ -490,6 +490,129 @@ fn a_request_without_a_clear_meaning_is_refused() {
     assert_eq!(files.bytes("a.bin"), [1]);
 }
 
+/// The names stay as they are in the output folder, also when the report cannot show them.
+#[test]
+fn names_outside_ascii_and_unicode_keep_their_bytes() {
+    let change = [0x74, 1, 0x48];
+    let files = Files::new(&[("имя 界.bin", &change)]);
+    let arguments = [&REPLACE[..], &["--output-dir", "out"]].concat();
+    let report = files.report(true, &[&arguments[..], &["имя 界.bin"]].concat());
+    assert_eq!(report["files"][0]["path"], "имя 界.bin");
+    assert_eq!(files.bytes("out/имя 界.bin"), [0xEB, 1, 0x90]);
+
+    #[cfg(unix)]
+    {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt as _;
+
+        let name = OsStr::from_bytes(b"odd\xff.bin");
+        if fs::write(files.directory.path().join(name), change).is_err() {
+            // macOS has no such names.
+            return;
+        }
+        let output = Command::new(env!("CARGO_BIN_EXE_hiewbie"))
+            .current_dir(files.directory.path())
+            .args(["--batch", "--json"])
+            .args(&arguments)
+            .arg(name)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", errors(&output));
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["files"][0]["path"], "odd\u{fffd}.bin");
+        let written = files.path("out").join(name);
+        assert_eq!(fs::read(written).unwrap(), [0xEB, 1, 0x90]);
+    }
+}
+
+/// The system refuses a file above its limit in the middle of the run.
+#[cfg(unix)]
+#[test]
+fn a_write_that_fails_leaves_a_complete_report_and_no_part_of_a_file() {
+    let change = [0x74, 1, 0x48];
+    let mut long = vec![0; 4 << 20];
+    long[..3].copy_from_slice(&change);
+    for (keep_going, expected) in [
+        (false, ["written", "failed", "not-started"]),
+        (true, ["written", "failed", "written"]),
+    ] {
+        let files = Files::new(&[("a.bin", &change), ("b.bin", &long), ("c.bin", &change)]);
+        // Files of at most 1 MiB or 2 MiB, by the unit of the shell. Without the
+        // trap the signal of the limit would end the program.
+        let output = Command::new("sh")
+            .current_dir(files.directory.path())
+            .args(["-c", "trap '' XFSZ; ulimit -f 2048; exec \"$0\" \"$@\""])
+            .arg(env!("CARGO_BIN_EXE_hiewbie"))
+            .args(["--batch", "--json"])
+            .args(REPLACE)
+            .args(["--output-dir", "out"])
+            .args(keep_going.then_some("--keep-going"))
+            .args(["a.bin", "b.bin", "c.bin"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{}", errors(&output));
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(statuses(&report), expected, "{report:#}");
+        assert!(report["files"][1]["error"].is_string());
+        let written: Vec<&str> = expected
+            .iter()
+            .zip(["a.bin", "b.bin", "c.bin"])
+            .filter_map(|(status, name)| (*status == "written").then_some(name))
+            .collect();
+        assert_eq!(files.names("out"), written);
+        assert_eq!(files.bytes("b.bin"), long);
+    }
+}
+
+/// Ctrl+C while the second file is written. Its copy has 8 GiB, mostly holes.
+#[cfg(unix)]
+#[test]
+fn ctrl_c_during_a_write_keeps_the_files_before_it_and_removes_its_own_part() {
+    use std::io::{BufRead as _, BufReader, Read as _};
+    use std::process::Stdio;
+
+    let files = Files::new(&[("a.bin", &[1, 2, 3, 4]), ("c.bin", &[1, 2, 3, 4])]);
+    let long = fs::File::create(files.path("b.bin")).unwrap();
+    if long.set_len(8 << 30).is_err() {
+        return;
+    }
+    // A script does not read the whole file to plan it.
+    script(
+        &files.path("steps.json"),
+        &json!([
+            {"id": "edit.begin"},
+            {"id": "edit.write-byte", "arguments": {"byte": 9}},
+        ]),
+    );
+    let mut run = Command::new(env!("CARGO_BIN_EXE_hiewbie"))
+        .current_dir(files.directory.path())
+        .args(["--batch", "--script", "steps.json", "--output-dir", "out"])
+        .args(["a.bin", "b.bin", "c.bin"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(run.stdout.take().unwrap());
+    let mut line = String::new();
+    output.read_line(&mut line).unwrap();
+    assert!(line.starts_with("a.bin: "), "{line}");
+    let signal = Command::new("kill")
+        .args(["-INT", &run.id().to_string()])
+        .status()
+        .unwrap();
+    assert!(signal.success());
+    let mut rest = String::new();
+    output.read_to_string(&mut rest).unwrap();
+    let output = run.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(1), "{rest}");
+    assert!(rest.contains("b.bin: canceled\n"), "{rest}");
+    assert!(rest.contains("c.bin: not started\n"), "{rest}");
+    assert_eq!(files.names("out"), ["a.bin"]);
+    assert_eq!(files.bytes("out/a.bin"), [9, 2, 3, 4]);
+    // The report has no progress, because its output is no terminal.
+    assert!(!errors(&output).contains("Writing"), "{}", errors(&output));
+}
+
 #[test]
 fn a_mask_names_the_files_as_a_shell_would() {
     let change = [0x74, 5, 0x48];

@@ -588,6 +588,10 @@ as a whole or not at all, but the files are independent of each other: a failure
 middle leaves the ones before it written. The report says which. There is no Undo afterward, so prefer
 `--output-dir` when there is no other copy.
 
+While a file takes time, one line on the terminal names it, `Writing 3 of 12: c.dll 40%`. It goes to the
+error output, and only when that is a terminal. Ctrl+C stops at the next safe place. The report then
+names the files that were written, the one that was canceled and the ones that did not start.
+
 The same file under two names, also through a hard link or a symbolic link, is planned once, and
 the second name fails. Two files with the same name cannot go into one output directory.
 
@@ -5560,6 +5564,31 @@ The row keeps its place without the bullet, and **F10** loads the same file
 again. Bundled entries cannot be unloaded. A HEM module unloaded with F9 does
 not run from Enter until F10; one that stayed resident for a hook ends. The browser has no extension directory;
 load one `.hxe` at a time with its picker.
+
+### Letters for plugins and modules
+
+F11 and a letter run one entry without a search in the list. The letters are in a text
+file `hemkeys.ini`, as in HIEW 8.63. The file in the HEM folder gives letters to the
+modules there, and a file with the same name in the extension directory gives letters to the
+plugins:
+
+```text
+[HemKeys 7.45]
+; letter: beginning of the file name
+w: FileWalker.hem
+v: PEVERIFY
+```
+
+- The first line that is not empty and no comment is the header. Lines with `;` in front
+  are comments.
+- The letter and the name ignore letter case. The first file whose name begins with the
+  text gets the letter, and the list shows it in front of the name: `•W FileWalker.hem`.
+- A letter belongs to one file, and a file has one letter. The line above wins. The
+  list names a line that is damaged, comes too late or fits no file.
+- A letter does the same as Enter on the row. The first run of a file and a changed file still
+  ask, and a file that cannot run says why.
+- F4 reads the files again. Bundled commands are no files and have no letters. A
+  digit or a sign can stand in place of the letter, except `:`.
 
 ### Analysis extensions
 
