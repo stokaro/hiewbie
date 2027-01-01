@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     FileSource, ReplacementRestriction, SaveCommit, SaveError, SaveJob, SaveStart,
-    multi_search::SourceStamp,
+    masks::FileArgument, multi_search::SourceStamp,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::patch::hex;
@@ -179,15 +179,24 @@ impl Request {
         let (mut find, mut replace, mut matches) = (None, None, None);
         let (mut script, mut directory) = (None, None);
         let (mut in_place, mut keep_going, mut json) = (false, false, false);
-        let mut paths = Vec::new();
-        let mut options = true;
+        let mut files = Vec::new();
+        let (mut options, mut subfolders) = (true, false);
         while let Some(argument) = args.next() {
             let text = argument.to_string_lossy();
+            if options && FileArgument::is_subfolder_switch(&text) {
+                subfolders = true;
+                continue;
+            }
             if !options || !text.starts_with('-') {
                 if argument.is_empty() {
                     return Err("--batch requires file names that are not empty".into());
                 }
-                paths.push(PathBuf::from(argument));
+                let path = PathBuf::from(argument);
+                files.push(if options {
+                    FileArgument::Name { path, subfolders }
+                } else {
+                    FileArgument::Exact(path)
+                });
                 continue;
             }
             match &*text {
@@ -239,9 +248,10 @@ impl Request {
             (None, true) => Destination::InPlace,
             (None, false) => Destination::Plan,
         };
-        if paths.is_empty() {
+        if files.is_empty() {
             return Err("--batch requires at least one file".into());
         }
+        let paths = crate::expand_masks(files)?;
         Ok(Self {
             operation,
             destination,

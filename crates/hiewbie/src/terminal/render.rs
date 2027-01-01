@@ -961,6 +961,13 @@ impl<S: ByteSource> Ui<S> {
             browser.render(frame, area, &self.patch_export_history);
             return;
         }
+        if let Some(Dialog::PatchGroups(_)) = &self.dialog
+            && let Some(Dialog::PatchGroups(mut panel)) = self.dialog.take()
+        {
+            self.render_patch_groups(frame, area, &mut panel);
+            self.dialog = Some(Dialog::PatchGroups(panel));
+            return;
+        }
         if let Some(Dialog::CursorOffsets(picker)) = &mut self.dialog {
             picker.render(frame, area, &mut self.editor);
             return;
@@ -1147,6 +1154,7 @@ impl<S: ByteSource> Ui<S> {
                 let close = prompt.render(frame, area);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
+            Some(Dialog::Highlight(prompt)) => prompt.render(frame, area),
             Some(Dialog::ReplaceRun(prompt)) => {
                 super::replace_run::render_prompt(frame, area, *prompt)
             }
@@ -1189,6 +1197,7 @@ impl<S: ByteSource> Ui<S> {
                 | Dialog::InstructionRelocations(_)
                 | Dialog::Strings(_)
                 | Dialog::Patches(_)
+                | Dialog::PatchGroups(_)
                 | Dialog::PeChecksum(_)
                 | Dialog::Mode(_)
                 | Dialog::AddressMap(_)
@@ -1609,6 +1618,10 @@ impl<S: ByteSource> Ui<S> {
             modal_keys::render(frame, area, section.functions(), Bar::Wide);
             return;
         }
+        if let Some(Dialog::PatchGroups(panel)) = self.dialog.as_ref() {
+            self.render_patch_groups_bar(frame, area, panel);
+            return;
+        }
         if let Some(Dialog::Patches(browser)) = self.dialog.as_ref() {
             browser.render_functions(frame, area, self.patch_export_in_progress);
             return;
@@ -1745,6 +1758,7 @@ impl<S: ByteSource> Ui<S> {
                     | Dialog::SearchCount(_)
                     | Dialog::OpenAlert { .. }
                     | Dialog::ReferenceMiss
+                    | Dialog::Highlight(_)
                     | Dialog::MacroNotLoaded(_),
                 ) => Some([""; 10]),
                 Some(Dialog::FileName(prompt)) => {

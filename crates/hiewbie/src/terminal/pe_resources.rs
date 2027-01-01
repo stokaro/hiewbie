@@ -81,9 +81,15 @@ pub(super) fn identity(id: Option<&PeResourceId>) -> String {
     id.map(PeResourceId::text).unwrap_or_default()
 }
 
-pub(super) fn row(resource: &PeResource) -> String {
+/// HIEW calls the added column `Offset`, but it has the address of the entry.
+pub(super) fn row(resource: &PeResource, address: bool) -> String {
+    let address = if address {
+        format!(" {:08X}", resource.rva)
+    } else {
+        String::new()
+    };
     format!(
-        "{:<15} {:>10}  {:>8}  {}",
+        "{:<15}{address} {:>10}  {:>8}  {}",
         type_label(&resource.kind),
         resource.size,
         identity(resource.language.as_ref()),

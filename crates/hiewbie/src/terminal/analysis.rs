@@ -2149,6 +2149,8 @@ pub(super) struct AnalysisDialog {
     pub(super) symbol_info: Option<SymbolInfo>,
     pub(super) coff_auxiliary: Option<usize>,
     pub(super) pe_resource_order: Option<Vec<usize>>,
+    /// Tab in the PE resource list shows the addresses of the payloads.
+    pub(super) pe_resource_addresses: bool,
     pub(super) pe_imports: Option<Box<pe_imports::ImportList>>,
     pub(super) pe_import_picker: Option<PeImportPicker>,
     pe_raw_imports: Option<Box<pe_raw_imports::RawImports>>,
@@ -2201,6 +2203,7 @@ impl AnalysisDialog {
             symbol_info: None,
             coff_auxiliary: None,
             pe_resource_order: None,
+            pe_resource_addresses: false,
             pe_imports: None,
             pe_import_picker: None,
             pe_raw_imports: None,
@@ -2628,6 +2631,7 @@ impl<S: ByteSource> Ui<S> {
                 .executable()
                 .filter(|_| page == AnalysisPage::PeResources)
                 .map(|image| (0..image.pe_resources().len()).collect()),
+            pe_resource_addresses: false,
             pe_imports: self.pe_import_list(page),
             pe_import_picker: None,
             pe_raw_imports: None,
@@ -4620,6 +4624,23 @@ impl<S: ByteSource> Ui<S> {
         if dialog.page.needs_symbols() {
             self.editor.refresh_symbols();
         }
+        // Most terminals report Ctrl+Enter as Ctrl+J.
+        if dialog.page == AnalysisPage::PeResourceStrings
+            && matches!(key.code, KeyCode::Enter | KeyCode::Char('j' | 'J'))
+            && key.modifiers == KeyModifiers::CONTROL
+        {
+            if let Some(selection) = self.structure_selection(&dialog) {
+                match self.editor.find_resource_string_id(selection) {
+                    Ok(()) => {
+                        self.scan_position = self.editor.reference_scan_position();
+                        return;
+                    }
+                    Err(error) => self.notice(error.to_string()),
+                }
+            }
+            self.dialog = Some(Dialog::Analysis(dialog));
+            return;
+        }
         let ne = self.editor.executable().and_then(|image| image.ne);
         if key.modifiers.intersects(
             KeyModifiers::CONTROL
@@ -4798,6 +4819,12 @@ impl<S: ByteSource> Ui<S> {
                         "Moved to the checked import pointer slot",
                     );
                 }
+            }
+            KeyCode::Tab if dialog.page == AnalysisPage::PeResources => {
+                dialog.pe_resource_addresses = !dialog.pe_resource_addresses;
+            }
+            KeyCode::Char('*') if dialog.page == AnalysisPage::PeResources => {
+                self.mark_pe_resource(&dialog);
             }
             KeyCode::Char('j' | 'J') if dialog.page == AnalysisPage::PeResourceStrings => {
                 if let Some(selection) = self.structure_selection(&dialog) {
@@ -5068,6 +5095,30 @@ impl<S: ByteSource> Ui<S> {
                 self.editor.refresh_symbols();
             }
             self.dialog = Some(Dialog::Analysis(dialog));
+        }
+    }
+
+    /// Mark exactly the payload of the selected resource. The list stays open, as in HIEW.
+    fn mark_pe_resource(&mut self, dialog: &AnalysisDialog) {
+        if dialog.rows_stale(self.page_image(dialog.page)) {
+            self.notice(STALE_IMAGE_ROWS);
+            return;
+        }
+        let range = self.editor.executable().and_then(|image| {
+            let resource = dialog.selected_pe_resource(image)?;
+            image.records.get(resource.record_index)?.target
+        });
+        let Some(range) = range else {
+            self.notice("No checked resource payload is available");
+            return;
+        };
+        match self.editor.dispatch(Command::SelectFileBlock(range)) {
+            Ok(_) => self.hint(format!(
+                "Marked {} bytes at {:X}",
+                range.len,
+                range.offset.get()
+            )),
+            Err(error) => self.notice(error.to_string()),
         }
     }
 

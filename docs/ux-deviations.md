@@ -2214,6 +2214,24 @@ goes on. The regression is
 **In Help**, Hex: Ctrl+Insert copies a marked block as hex digits, which Hex edit pastes back.
 HIEW has no such key. *Why:* Bytes go to another file or program without a file between.
 
+## CLIP-04
+
+**Pending**, for [#1790](https://github.com/stokaro/hiewbie/issues/1790). Press Alt+P. HIEW 8.63 asks for a
+file and writes the whole screen without its first and last row, or copies it with `*`. Hiewbie also has F3
+`Area` in this window. The captured screen comes back, and the mouse or the arrow keys mark a part of
+it. Enter returns with `*` in the field, so a second Enter copies the part:
+
+```text
+Alt+P, F3, drag over the cells, Enter, Enter
+Alt+P, F3, arrows, *, arrows, Enter, Enter
+```
+
+Only the chosen cells go out, so the text of a dialog comes without its frame. Everything else in the
+window stays as in HIEW, and a drag in Hex and Decode still marks a block. Hiewix 1.30, a later
+version of HIEW, selects with the mouse at any time. Tests:
+[`the_arrow_keys_take_a_part_of_a_dialog_without_its_frame`](../crates/hiewbie/src/terminal/screen_export.rs),
+[`shift_and_an_arrow_or_a_drag_choose_the_same_part`](../crates/hiewbie/src/terminal/screen_export.rs).
+
 ## HEX-01
 
 **Approved by the owner on 2026-12-28** for [#1711](https://github.com/stokaro/hiewbie/issues/1711)
@@ -3327,6 +3345,13 @@ In HIEW 8.63, F6 on the generated DOS far call at 74h showed
 `Target not found`. The digit next to the operand followed the call's code
 destination. HIEW 8.63 leaves Shift+F8 unbound in this view. Hiewbie retains
 F6 for references and adds the separate path to the loader table.
+
+## DEC-53
+
+**Pending.** Press Alt+L in Decode ([#1791](https://github.com/stokaro/hiewbie/issues/1791)).
+The window, the key and the colors are those of HIEW 8.63. Its field takes 20 characters
+there. In hiewbie it takes 80 and scrolls, because the name of a function can be longer.
+Test: [`alt_l_highlights_a_text_in_every_row_of_decode`](../crates/hiewbie/src/terminal/code_columns_tests.rs).
 
 ## EXT-01
 
@@ -5130,6 +5155,20 @@ section when its cell is cut. This is the same for ELF and Mach-O, where the col
 17 or 16 cells ([#1638](https://github.com/stokaro/hiewbie/issues/1638)):
 [`a_cut_section_name_is_complete_above_the_function_bar`](../crates/hiewbie/src/terminal/file_text_tests.rs).
 
+### HDR-35
+
+**Pending.** In a PE file, press F8, then Alt+F6, select a string and press
+Ctrl+Enter ([#1792](https://github.com/stokaro/hiewbie/issues/1792)). HIEW 8.63 goes to
+the first `push` of the string's ID, in code or in data, and finds nothing in an x86-64
+file, where `LoadString` gets the ID in a register. Hiewbie also finds a `mov` of
+the ID to one of the four registers for arguments in x86-64 code, and it reads
+only executable sections. The status row says that the number may be no ID and names
+the key for the next one. In the resource list (F8, F12) Tab adds the same column as in
+HIEW, with the title `RVA` instead of `Offset`, because it has no file offsets. Tests:
+[`code_that_passes_the_id_of_a_resource_string_is_found`](../crates/hiewbie/src/terminal/structure_tests.rs),
+[`the_search_for_a_string_id_reads_only_executable_sections`](../crates/hiewbie/src/terminal/structure_tests.rs),
+[`tab_shows_and_hides_the_addresses_of_pe_resources`](../crates/hiewbie/src/terminal/structure_tests.rs).
+
 ## x86 Decode against the Intel SDM
 
 The [raw-row comparison](evidence/hiew-8.63-windows-x86-raw-rows.json) of
@@ -5945,6 +5984,26 @@ because the user sees the changes before F9. The command `--apply-patch` refuses
 and this rule wait for approval. The regression is
 [`f4_puts_the_changes_of_a_patch_file_into_the_edit`](../crates/hiewbie/src/terminal/patches_tests.rs).
 
+### PATCH-02
+
+**Pending**, for [#256](https://github.com/stokaro/hiewbie/issues/256). HIEW 8.63 has no list of pending
+changes and no groups. In hiewbie F5 in the list of pending changes (Ctrl+U) opens the
+[patch groups](patch-format.md#patch-groups):
+
+```text
+╔════════════════════ Patch groups ════════════════════╗
+║ [x] Skip the check            2 B at 00000000        ║
+║ [ ] Second                    2 B at 00000102 chosen on ║
+║                                                      ║
+║ For the old format                                   ║
+╚═══════════════ 'Space' = on or off ══════════════════╝
+ 1Help   2Add    3Name   4Note   5Chosen 6       7Accept 8Delete
+```
+
+The groups are in a file beside the inspected one, `NAME.hiewbie-groups.json`. After a start they are off until F5,
+because a program should not change a file that was only opened. Test:
+[`groups_take_a_name_switch_their_bytes_and_leave_other_edits`](../crates/hiewbie/src/terminal/patches_tests.rs).
+
 ## Navigation
 
 ### NAV-01
@@ -6010,6 +6069,17 @@ the original name geometry. The [Files tests](../crates/hiewbie/src/terminal/fil
 check the marks, crop boundary, filtering and opening by the actual path.
 
 **In Help**, Files: Wide Files puts the directory separator or the file type before the name. *Why:* The type is visible beside the name even when the size and Mode columns are far away.
+
+### FILE-03
+
+**Pending.** Start hiewbie with a mask, such as `hiewbie *.dll`
+([#1794](https://github.com/stokaro/hiewbie/issues/1794)). The
+[list of files](reference/hiew-8.63.md#masks-on-the-command-line) is that of HIEW 8.63.
+There are two differences. A mask without a file is an error that names the mask, and
+HIEW leaves it out without a word. `/s` works on Windows only, because it is a path
+elsewhere, and `--subfolders` works on every system. Tests:
+[`masks_give_files_in_the_order_of_names_and_folders`](../crates/hiewbie/src/file/masks.rs),
+[`a_mask_fills_the_list_of_files`](../crates/hiewbie/src/main.rs).
 
 ## Addresses
 

@@ -925,6 +925,42 @@ pub(crate) fn scan_pe_import_slot_references(
     Ok((advanced, hit.zip(matched_slot)))
 }
 
+/// Instructions that pass `id` as an argument: a push, or in x86-64 a load of
+/// one of the four registers for arguments.
+pub(crate) fn scan_resource_id_references(
+    bytes: &[u8],
+    limit: usize,
+    address: VirtualAddress,
+    profile: InstructionProfile,
+    id: u16,
+    strategy: (bool, &mut PointerProbeBudget),
+) -> Result<(usize, Option<InstructionReference>), Error> {
+    scan_reference_candidates::<Error>(
+        bytes,
+        limit,
+        address,
+        profile,
+        strategy,
+        |_, instruction, _, _, _| {
+            let operand = match instruction.mnemonic() {
+                Mnemonic::Push => 0,
+                Mnemonic::Mov
+                    if profile.mode == DecodeMode::X86_64
+                        && matches!(
+                            instruction.op0_register(),
+                            Register::ECX | Register::EDX | Register::R8D | Register::R9D
+                        ) =>
+                {
+                    1
+                }
+                _ => return None,
+            };
+            let value = instruction.try_immediate(operand).ok()?;
+            (value == u64::from(id)).then_some(Ok(ReferenceKind::ResourceId))
+        },
+    )
+}
+
 pub(crate) fn scan_dos_references(
     bytes: &[u8],
     limit: usize,

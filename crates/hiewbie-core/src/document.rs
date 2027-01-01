@@ -1194,6 +1194,16 @@ impl<S: ByteSource> Document<S> {
         self.undo.len()
     }
 
+    /// Bytes of the saved file, without the pending changes.
+    pub(crate) fn read_source(&mut self, offset: FileOffset, out: &mut [u8]) -> Result<(), Error> {
+        Self::read_source_exact(&mut self.source, offset.get(), out)
+    }
+
+    /// Take back pending changes of a range that no edit has moved.
+    pub(crate) fn restore_source(&mut self, offset: FileOffset, length: u64) -> Result<(), Error> {
+        self.splice(offset, length, length, Origin::Source(offset.get()), 0)
+    }
+
     /// Make all edits from `first` on one step of Undo. An edit that moved
     /// pending bytes to the disk stays a step of its own, because its Undo needs
     /// the state right after it.

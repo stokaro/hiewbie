@@ -197,6 +197,7 @@ impl Tree {
                 kind: kind.clone(),
                 name: name.cloned(),
                 language: language.cloned(),
+                rva: rva as u32,
                 size: size as u32,
             });
         }
