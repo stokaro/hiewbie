@@ -1,13 +1,15 @@
 //! `--batch`: one operation on several files, planned completely before the first write.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ffi::OsString;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal as _, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use hiewbie::file::{
     FileSource, ReplacementRestriction, SaveCommit, SaveError, SaveJob, SaveStart,
-    multi_search::SourceStamp,
+    masks::FileArgument, multi_search::SourceStamp,
 };
 use hiewbie_core::formats::FileRange;
 use hiewbie_core::patch::hex;
@@ -15,6 +17,7 @@ use hiewbie_core::{
     ByteSource, Command, CommandScript, Document, FileOffset, HexReplacement, HexReplacementScan,
     MAX_READ_BYTES, PatchPlan, PlaybackStart,
 };
+use ratatui::text::Span;
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
 
@@ -176,15 +179,24 @@ impl Request {
         let (mut find, mut replace, mut matches) = (None, None, None);
         let (mut script, mut directory) = (None, None);
         let (mut in_place, mut keep_going, mut json) = (false, false, false);
-        let mut paths = Vec::new();
-        let mut options = true;
+        let mut files = Vec::new();
+        let (mut options, mut subfolders) = (true, false);
         while let Some(argument) = args.next() {
             let text = argument.to_string_lossy();
+            if options && FileArgument::is_subfolder_switch(&text) {
+                subfolders = true;
+                continue;
+            }
             if !options || !text.starts_with('-') {
                 if argument.is_empty() {
                     return Err("--batch requires file names that are not empty".into());
                 }
-                paths.push(PathBuf::from(argument));
+                let path = PathBuf::from(argument);
+                files.push(if options {
+                    FileArgument::Name { path, subfolders }
+                } else {
+                    FileArgument::Exact(path)
+                });
                 continue;
             }
             match &*text {
@@ -236,9 +248,10 @@ impl Request {
             (None, true) => Destination::InPlace,
             (None, false) => Destination::Plan,
         };
-        if paths.is_empty() {
+        if files.is_empty() {
             return Err("--batch requires at least one file".into());
         }
+        let paths = crate::expand_masks(files)?;
         Ok(Self {
             operation,
             destination,
@@ -276,6 +289,7 @@ impl Request {
             stamps: Vec::new(),
             names: HashSet::new(),
             listed: 0,
+            progress: RefCell::new(Progress::new(self.paths.len())),
         };
         run.all(&self.paths, self.keep_going, output)
     }
@@ -306,6 +320,7 @@ struct Run {
     names: HashSet<OsString>,
     /// Changes in the report so far.
     listed: usize,
+    progress: RefCell<Progress>,
 }
 
 impl Run {
@@ -318,8 +333,10 @@ impl Run {
         let writes = self.destination != Destination::Plan;
         let print = |error: io::Error| format!("cannot print the report: {error}");
         let mut files = Vec::with_capacity(paths.len());
-        for path in paths {
+        for (index, path) in paths.iter().enumerate() {
+            self.progress.get_mut().file("Planning", index, path);
             let (entry, planned) = self.plan(path);
+            self.progress.get_mut().clear();
             if !writes && !self.json {
                 entry.write(output).map_err(print)?;
             }
@@ -328,12 +345,15 @@ impl Run {
         let mut stopped = self.interrupt.requested()
             || (!keep_going && files.iter().any(|(entry, _)| entry.needs_attention()));
         if writes {
-            for (path, (entry, planned)) in paths.iter().zip(&mut files) {
+            for (index, (path, (entry, planned))) in paths.iter().zip(&mut files).enumerate() {
                 if let Some(planned) = planned {
                     if stopped {
                         entry.status = Status::NotStarted;
                     } else {
-                        match self.write(path, planned) {
+                        self.progress.get_mut().file("Writing", index, path);
+                        let written = self.write(path, planned);
+                        self.progress.get_mut().clear();
+                        match written {
                             Ok(()) => entry.status = Status::Written,
                             Err(stop) => {
                                 entry.stop(stop);
@@ -364,6 +384,12 @@ impl Run {
         }
         output.flush().map_err(print)?;
         result.map(drop)
+    }
+
+    /// Between two parts of a long read or write.
+    fn advance(&self, done: u64, total: u64) -> Result<(), Stop> {
+        self.progress.borrow_mut().part(done, total);
+        self.interrupt.check()
     }
 
     /// Run the operation in memory and describe the result.
@@ -441,8 +467,11 @@ impl Run {
             Operation::Replace(Replacement { bytes, matches }) => {
                 let mut document = Document::new(source);
                 let mut scan = HexReplacementScan::new(bytes.clone(), &document);
+                let total = document.len();
+                let mut done = 0;
                 while !scan.step(&mut document, MAX_READ_BYTES)? {
-                    self.interrupt.check()?;
+                    done += MAX_READ_BYTES as u64;
+                    self.advance(done, total)?;
                 }
                 let found = scan.matches().len();
                 if let Some(required) = matches
@@ -522,7 +551,8 @@ impl Run {
             },
         };
         while !job.is_staged() {
-            self.interrupt.check()?;
+            let (done, total) = job.progress();
+            self.advance(done, total)?;
             job.step(&mut document)?;
         }
         self.interrupt.check()?;
@@ -542,7 +572,7 @@ impl Run {
         let mut buffer = vec![0; MAX_READ_BYTES];
         let mut offset = 0;
         while offset < size {
-            self.interrupt.check()?;
+            self.advance(offset, size)?;
             let count = document.read_at(FileOffset::new(offset), &mut buffer)?;
             if count == 0 {
                 return Err(Stop::Failed("the file ended early".into()));
@@ -716,6 +746,79 @@ impl Change {
     }
 }
 
+/// One line on a terminal that says which file is in work. The report does not have it.
+struct Progress {
+    output: Option<Box<dyn Write>>,
+    files: usize,
+    label: String,
+    /// The cells of the line on the screen.
+    shown: usize,
+    drawn: Instant,
+}
+
+impl Progress {
+    /// Redraw at most this often.
+    const PAUSE: Duration = Duration::from_millis(100);
+
+    fn new(files: usize) -> Self {
+        let output = io::stderr();
+        Self::to(
+            output
+                .is_terminal()
+                .then(|| Box::new(output) as Box<dyn Write>),
+            files,
+        )
+    }
+
+    fn to(output: Option<Box<dyn Write>>, files: usize) -> Self {
+        Self {
+            output,
+            files,
+            label: String::new(),
+            shown: 0,
+            drawn: Instant::now(),
+        }
+    }
+
+    fn file(&mut self, work: &str, index: usize, path: &Path) {
+        if self.output.is_some() {
+            let name = escaped_text(&path.file_name().unwrap_or_default().to_string_lossy());
+            let name: String = name.chars().take(40).collect();
+            self.label = format!("{work} {} of {}: {name}", index + 1, self.files);
+        }
+    }
+
+    fn part(&mut self, done: u64, total: u64) {
+        if self.output.is_some() && self.drawn.elapsed() >= Self::PAUSE {
+            let percent = u128::from(done.min(total)) * 100 / u128::from(total.max(1));
+            self.draw(&format!("{} {percent}%", self.label));
+        }
+    }
+
+    /// Remove the line before the report writes its own.
+    fn clear(&mut self) {
+        if self.shown > 0 {
+            self.draw("");
+        }
+    }
+
+    fn draw(&mut self, line: &str) {
+        let width = Span::raw(line).width();
+        if let Some(output) = &mut self.output {
+            let blank = self.shown.saturating_sub(width);
+            // A report is worth more than its progress, so an error ends the line.
+            if write!(output, "\r{line}{:blank$}\r", "")
+                .and_then(|()| output.flush())
+                .is_err()
+            {
+                self.output = None;
+            }
+        }
+        self.shown = width;
+        self.drawn = Instant::now();
+    }
+}
+
 /// Ctrl+C ends the run at the next safe place, so that the report is complete.
 struct Interrupt {
     #[cfg(unix)]
@@ -783,6 +886,7 @@ mod tests {
             stamps: Vec::new(),
             names: HashSet::new(),
             listed: 0,
+            progress: RefCell::new(Progress::to(None, 3)),
         };
         let mut plan = |name| run.plan(&path(name)).1.unwrap();
         let (changed, taken, good) = (plan("changed"), plan("taken"), plan("good"));
@@ -803,5 +907,52 @@ mod tests {
         assert_eq!(fs::read(path("out/taken")).unwrap(), [7]);
         assert_eq!(fs::read(path("out/good")).unwrap(), [1, 9, 3]);
         assert_eq!(fs::read_dir(path("out")).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn a_progress_line_names_the_file_and_leaves_nothing_behind() {
+        #[derive(Clone, Default)]
+        struct Shared(std::rc::Rc<RefCell<Vec<u8>>>);
+        impl Write for Shared {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                self.0.borrow_mut().write(bytes)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let shared = Shared::default();
+        let mut progress = Progress::to(Some(Box::new(shared.clone())), 12);
+        progress.file("Planning", 2, Path::new("folder/a\u{1b}[2J.dll"));
+        // A file that takes no time draws nothing.
+        progress.part(1, 4);
+        progress.clear();
+        assert!(shared.0.borrow().is_empty());
+
+        progress.drawn -= Progress::PAUSE;
+        progress.part(1, 4);
+        let line = String::from_utf8(shared.0.take()).unwrap();
+        assert!(
+            line.starts_with("\rPlanning 3 of 12: a") && line.ends_with(" 25%\r"),
+            "{line:?}"
+        );
+        assert!(!line.contains('\u{1b}'), "{line:?}");
+        progress.clear();
+        let blank = String::from_utf8(shared.0.take()).unwrap();
+        assert_eq!(
+            blank.trim_matches('\r').len(),
+            line.trim_matches('\r').len()
+        );
+        assert!(blank.trim_matches('\r').chars().all(|cell| cell == ' '));
+
+        // A position past the end and an empty file are no error.
+        progress.drawn -= Progress::PAUSE;
+        progress.part(9, 4);
+        assert!(shared.0.take().ends_with(b" 100%\r"));
+        progress.drawn -= Progress::PAUSE;
+        progress.part(0, 0);
+        let line = String::from_utf8(shared.0.take()).unwrap();
+        assert!(line.contains(": a") && line.contains(" 0%"), "{line:?}");
     }
 }

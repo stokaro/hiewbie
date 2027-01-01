@@ -590,3 +590,90 @@ fn a_cut_operand_has_a_mark_in_view_and_none_in_edit() {
         "{row}"
     );
 }
+
+/// The cells with the highlight, one text for each row.
+fn highlighted(ui: &mut Ui<MemorySource>) -> Vec<String> {
+    let mut terminal = Terminal::new(TestBackend::new(80, 25)).unwrap();
+    terminal.draw(|frame| ui.render(frame)).unwrap();
+    let cells = terminal.backend().buffer();
+    (1..24)
+        .map(|y| {
+            (1..80)
+                .filter(|&x| cells[(x, y)].bg == Color::DarkGray)
+                .map(|x| cells[(x, y)].symbol())
+                .collect::<String>()
+        })
+        .filter(|text| !text.is_empty())
+        .collect()
+}
+
+#[test]
+fn alt_l_highlights_a_text_in_every_row_of_decode() {
+    // mov eax,[ebp][8]; mov [ebp][-4],eax; add eax,[ebp][-4]; push eax; push 40h; ret
+    let bytes = [
+        0x8b, 0x45, 0x08, 0x89, 0x45, 0xfc, 0x03, 0x45, 0xfc, 0x50, 0x6a, 0x40, 0xc3,
+    ];
+    let mut ui = ui(&bytes);
+    let alt_l = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::ALT);
+    ui.key(alt_l);
+    assert!(ui.dialog.is_none(), "only Decode has the key");
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    ui.dispatch(Command::SetDecodeMode(Some(DecodeMode::X86_32)));
+    assert!(highlighted(&mut ui).is_empty());
+
+    // The window of HIEW 8.63 at 80x25.
+    ui.key(alt_l);
+    let window = screen(&mut ui, 80, 25);
+    let rows: Vec<&str> = window.lines().collect();
+    let cells = |y: usize| rows[y].chars().skip(28).take(24).collect::<String>();
+    assert_eq!(cells(11), "╔═Enter highlight code═╗", "{window}");
+    assert_eq!(cells(12), "║ ░░░░░░░░░░░░░░░░░░░░ ║", "{window}");
+    assert_eq!(cells(13), "╚══════════════════════╝", "{window}");
+
+    for (typed, expected) in [
+        ("[ebp][8]", &["[ebp][8]"][..]),
+        // The first letter replaces the text of before. The letter case is free.
+        ("EAX", &["eax", "eax", "eax", "eax"]),
+        // A part of a word, and a character in a comment.
+        ("bp", &["bp", "bp", "bp"]),
+        ("'@'", &["'@'"]),
+        ("push", &["push", "push"]),
+    ] {
+        if ui.dialog.is_none() {
+            ui.key(alt_l);
+        }
+        type_text(&mut ui, typed);
+        key(&mut ui, KeyCode::Enter);
+        assert!(ui.dialog.is_none());
+        assert_eq!(highlighted(&mut ui), expected, "{typed}");
+    }
+
+    // It stays over a movement, another view and an edit. Esc changes nothing.
+    key(&mut ui, KeyCode::Down);
+    ui.dispatch(Command::SetMode(ViewMode::Hex));
+    ui.dispatch(Command::SetMode(ViewMode::Code));
+    assert_eq!(highlighted(&mut ui), ["push", "push"]);
+    key(&mut ui, KeyCode::F(3));
+    assert_eq!(highlighted(&mut ui), ["push", "push"]);
+    key(&mut ui, KeyCode::Esc);
+    ui.key(alt_l);
+    type_text(&mut ui, "ret");
+    key(&mut ui, KeyCode::Esc);
+    assert_eq!(highlighted(&mut ui), ["push", "push"]);
+
+    // Longer than the 20 cells of the window, and the end of the text shows.
+    ui.key(alt_l);
+    type_text(&mut ui, "retn and a long text behind it");
+    let window = screen(&mut ui, 80, 25);
+    assert!(window.contains("long text behind it"), "{window}");
+    key(&mut ui, KeyCode::Esc);
+
+    // An empty text removes it.
+    ui.key(alt_l);
+    for _ in 0..4 {
+        key(&mut ui, KeyCode::Backspace);
+    }
+    key(&mut ui, KeyCode::Enter);
+    assert!(highlighted(&mut ui).is_empty());
+    assert!(!ui.editor.document().is_dirty());
+}

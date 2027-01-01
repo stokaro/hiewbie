@@ -31,6 +31,7 @@ mod hem;
 mod hem_console;
 mod hex_clipboard;
 mod hex_view;
+mod highlight;
 mod input;
 mod integer_edit;
 mod key_hints;
@@ -56,6 +57,8 @@ mod ne_header;
 mod netware_header;
 mod ordinal_names;
 mod palette;
+mod paste_review;
+mod patch_groups;
 mod patches;
 mod pe_checksum;
 mod pe_exceptions;
@@ -577,6 +580,9 @@ fn run_session(
         ui.load_claiming_extensions();
         if !ui.annotation_visit.checked {
             annotations::load(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
+        }
+        if ui.patch_groups.store_after_save && !ui.editor.document().is_dirty() {
+            patch_groups::store(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
         }
         let generation = ui.editor.document().generation();
         if ui.cooperative_analysis
@@ -1600,6 +1606,12 @@ fn run_session(
                     }
                 }
             }
+            UiAction::OpenPatchGroups => {
+                patch_groups::open(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
+            }
+            UiAction::StorePatchGroups => {
+                patch_groups::store(&mut ui, &mut terminal, &mut guard, &mut deferred_input)?;
+            }
             UiAction::ImportPatch(path) => {
                 let opened = prepare_file(
                     &mut terminal,
@@ -2350,6 +2362,8 @@ enum UiAction {
     ExportPatch(PatchExportRequest),
     /// Compare the file with this patch and put its changes into the edit.
     ImportPatch(PathBuf),
+    OpenPatchGroups,
+    StorePatchGroups,
     CancelPatchExport,
     CaptureScreen,
     CaptureEditorScreen,
@@ -2573,6 +2587,7 @@ enum Dialog {
     References(Box<references::ReferenceBrowser>),
     InstructionRelocations(Box<relocations::Panel>),
     Patches(Box<patches::PatchBrowser>),
+    PatchGroups(Box<patch_groups::Panel>),
     PeChecksum(Box<pe_checksum::ChecksumDialog>),
     SearchNotice(&'static str),
     SearchCount(search::SearchCount),
@@ -2586,6 +2601,8 @@ enum Dialog {
         reload: bool,
     },
     FileName(Box<file_prompt::FilePrompt>),
+    PasteReview(Box<paste_review::PasteReview>),
+    Highlight(highlight::HighlightPrompt),
     /// A window of the Ctrl+F3 run (FK-52).
     ReplaceRun(replace_run::Prompt),
     SearchMiss(Option<FileOffset>),
@@ -2678,6 +2695,7 @@ struct Ui<S: ByteSource> {
     /// What the file session offers the held-layer file commands.
     file_choices: file_history::FileChoices,
     annotation_visit: annotations::Visit,
+    patch_groups: patch_groups::Visit,
     names_view: annotations::NamesView,
     /// The console attribute the Alt+M palette starts at: the last one chosen.
     mark_attribute: u8,
@@ -2705,6 +2723,10 @@ struct Ui<S: ByteSource> {
     file_access: FileAccess,
     edit_format: Option<BinaryFormat>,
     calculator: Calculator,
+    /// How Paste numbers read its last text.
+    number_format: hiewbie_core::number_text::NumberFormat,
+    /// The text that Alt+L highlights in Decode.
+    code_highlight: String,
     crypt: hiewbie_core::transform::TransformSource,
     prompt_histories: [History<String>; 4],
     base_presets: base::BasePresets,
@@ -2866,6 +2888,7 @@ impl<S: ByteSource> Ui<S> {
             decoder_files: Vec::new(),
             file_choices: file_history::FileChoices::default(),
             annotation_visit: annotations::Visit::default(),
+            patch_groups: patch_groups::Visit::default(),
             names_view: annotations::NamesView::default(),
             mark_attribute: 0x70,
             aliases: Vec::new(),
@@ -2890,6 +2913,8 @@ impl<S: ByteSource> Ui<S> {
             file_access: FileAccess::Read,
             edit_format: None,
             calculator: Calculator::default(),
+            number_format: paste_review::DEFAULT_FORMAT,
+            code_highlight: String::new(),
             crypt: Default::default(),
             prompt_histories: Default::default(),
             base_presets: Default::default(),
@@ -3337,7 +3362,9 @@ impl<S: ByteSource> Ui<S> {
             }
             Effect::OpenExtensions => {
                 self.discover_extensions_once();
-                self.dialog = Some(Dialog::Extensions(extensions::ExtensionPicker::default()));
+                let mut picker = extensions::ExtensionPicker::default();
+                picker.error = self.letter_problem();
+                self.dialog = Some(Dialog::Extensions(picker));
                 UiAction::Continue
             }
             Effect::OpenInstructionRelocations(query) => {
@@ -3568,6 +3595,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::BlockRead(form)) => form.paste_limit(),
                 Some(Dialog::BlockWrite(form)) => form.paste_limit(),
                 Some(Dialog::Patches(browser)) => browser.paste_limit(),
+                Some(Dialog::PatchGroups(panel)) => panel.paste_limit(),
                 Some(Dialog::TextEncoding(picker)) => picker.paste_limit(),
                 Some(Dialog::TextPatch(panel)) => panel.paste_limit(),
                 Some(Dialog::Analysis(dialog)) => dialog.paste_limit(),
@@ -3576,6 +3604,8 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Screen(panel)) => panel.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
                 Some(Dialog::FileName(prompt)) => prompt.paste_limit(),
+                Some(Dialog::PasteReview(review)) if review.help.is_none() => Some(review.limit()),
+                Some(Dialog::Highlight(prompt)) => Some(prompt.limit()),
                 None if self.pastes_bytes() => Some(hiewbie_core::hex_text::HEX_TEXT_LIMIT),
                 _ => None,
             }
@@ -3649,6 +3679,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BlockRead(form)) => form.paste(data),
             Some(Dialog::BlockWrite(form)) => form.paste(data),
             Some(Dialog::Patches(browser)) => browser.paste(data),
+            Some(Dialog::PatchGroups(panel)) => panel.paste(data),
             Some(Dialog::TextEncoding(picker)) => picker.paste(data, &self.text.encoding),
             Some(Dialog::TextPatch(panel)) => panel.paste(data),
             Some(Dialog::Analysis(dialog)) if dialog.has_filter_prompt() => {
@@ -3662,6 +3693,12 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::Screen(panel)) => panel.paste(data),
             Some(Dialog::Integer(panel)) => panel.paste(data),
             Some(Dialog::FileName(prompt)) => prompt.paste(data),
+            Some(Dialog::PasteReview(_)) => self.paste_into_review(data),
+            Some(Dialog::Highlight(prompt)) => {
+                if let Err(error) = prompt.paste(data) {
+                    self.notice(error);
+                }
+            }
             Some(Dialog::BytePattern(input)) => {
                 if let Err(error) = input.paste(data) {
                     self.notice(error);
@@ -4001,6 +4038,15 @@ impl<S: ByteSource> Ui<S> {
             self.dialog = Some(Dialog::IntegerChoice(Default::default()));
             return UiAction::Continue;
         }
+        // HIEW 8.63 has this key in Decode only.
+        if self.editor.mode() == ViewMode::Code
+            && matches!(
+                (key.code, key.modifiers),
+                (KeyCode::Char('l' | 'L'), KeyModifiers::ALT)
+            )
+        {
+            return self.dispatch(Command::ViewControl(ViewControl::HighlightCode));
+        }
         if matches!(
             (key.code, key.modifiers),
             (KeyCode::Char('='), KeyModifiers::ALT)
@@ -4198,6 +4244,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BytePattern(input)) => input.has_caret(),
             Some(Dialog::Crypt(panel)) => panel.has_caret(),
             Some(Dialog::FileName(prompt)) => prompt.has_caret(),
+            Some(Dialog::Highlight(_)) => true,
             Some(Dialog::Input(prompt)) => prompt.takes_text(),
             Some(Dialog::TextPatch(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Base(base)) => base.has_caret(),
@@ -4207,6 +4254,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::TextEncoding(picker)) => picker.has_caret(),
             Some(Dialog::Strings(strings)) => strings.has_caret(),
             Some(Dialog::Patches(patches)) => patches.has_caret(),
+            Some(Dialog::PatchGroups(panel)) => panel.has_caret(),
             Some(Dialog::CommandIndex(index)) => index.paste_limit().is_some(),
             Some(Dialog::Macro(panel)) => panel.paste_limit().is_some(),
             Some(Dialog::Calculator) => self.calculator.has_caret(),
@@ -4238,6 +4286,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::BytePattern(input)) => input.caret_mode(),
             Some(Dialog::Crypt(panel)) => panel.caret_mode(),
             Some(Dialog::FileName(prompt)) => prompt.caret_mode(),
+            Some(Dialog::Highlight(prompt)) => prompt.caret_mode(),
             Some(Dialog::Input(prompt)) => prompt.input.caret_mode(),
             Some(Dialog::TextPatch(panel)) => panel.caret_mode(),
             Some(Dialog::Base(base)) => base.caret_mode(),
@@ -4247,6 +4296,7 @@ impl<S: ByteSource> Ui<S> {
             Some(Dialog::TextEncoding(picker)) => picker.caret_mode(),
             Some(Dialog::Strings(strings)) => strings.caret_mode(),
             Some(Dialog::Patches(patches)) => patches.caret_mode(),
+            Some(Dialog::PatchGroups(panel)) => panel.caret_mode(),
             Some(Dialog::CommandIndex(index)) => index.caret_mode(),
             Some(Dialog::Macro(panel)) => panel.caret_mode(),
             Some(Dialog::Calculator) => self.calculator.caret_mode(),
@@ -4967,6 +5017,7 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::Patches(patches) => self.patches_key(patches, key),
+            Dialog::PatchGroups(panel) => self.patch_groups_key(panel, key),
             Dialog::PeChecksum(dialog) => {
                 self.checksum_key(dialog, key);
                 UiAction::Continue
@@ -5033,6 +5084,8 @@ impl<S: ByteSource> Ui<S> {
                 UiAction::Continue
             }
             Dialog::CursorOffsets(dialog) => self.cursor_offset_key(dialog, key),
+            Dialog::PasteReview(review) => self.paste_review_key(review, key),
+            Dialog::Highlight(prompt) => self.highlight_key(prompt, key),
             Dialog::FileName(mut prompt) => match prompt.key(key) {
                 file_prompt::Action::Continue => {
                     self.dialog = Some(Dialog::FileName(prompt));

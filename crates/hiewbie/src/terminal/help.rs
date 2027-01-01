@@ -43,6 +43,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Strings(browser) => browser.help.as_mut(),
             Dialog::References(browser) => browser.help.as_mut(),
             Dialog::Patches(browser) => browser.help.as_mut(),
+            Dialog::PatchGroups(panel) => panel.help.as_mut(),
             Dialog::BlockTransfer(confirmation) => confirmation.help.as_mut(),
             Dialog::BlockRead(form) => form.help.as_mut(),
             Dialog::BlockWrite(form) => form.help.as_mut(),
@@ -56,6 +57,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Assembly(input) => input.help.as_mut(),
             Dialog::BytePattern(input) => input.help.as_mut(),
             Dialog::Integer(input) => input.help.as_mut(),
+            Dialog::PasteReview(review) => review.help.as_mut(),
             _ => None,
         }
     }
@@ -161,6 +163,7 @@ pub(super) enum HelpTopic {
     OffsetTable,
     OffsetChoices,
     IntegerChoice,
+    PasteReview,
     BitsEdit,
     Strings,
     StringsStore {
@@ -169,6 +172,7 @@ pub(super) enum HelpTopic {
     ReferenceResults,
     Patches,
     PatchReplace,
+    PatchGroups,
     BlockTransfer,
     BlockRead,
     BlockReadReview,
@@ -274,6 +278,7 @@ impl HelpTopic {
             Self::OffsetTable => "[Offset table]",
             Self::OffsetChoices => "[Go to cursor offset]",
             Self::IntegerChoice => "[Integer edit]",
+            Self::PasteReview => "[Paste]",
             Self::BitsEdit => "[BitsEdit]",
             Self::Strings => "[Strings]",
             Self::StringsStore { confirming: false } => "[Strings Store]",
@@ -281,6 +286,7 @@ impl HelpTopic {
             Self::ReferenceResults => "[Reference results]",
             Self::Patches => "[Patches]",
             Self::PatchReplace => "[Replace patch file]",
+            Self::PatchGroups => "[Patch groups]",
             Self::BlockTransfer => "[Block transfer]",
             Self::BlockRead => "[Read block]",
             Self::BlockReadReview => "[Review block import]",
@@ -425,6 +431,7 @@ impl HelpTopic {
             Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
             Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
             Self::IntegerChoice => [INTEGER_CHOICE_KEYS, &[], &[]],
+            Self::PasteReview => [PASTE_REVIEW_KEYS, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::StringsStore { confirming: false } => [STRING_STORE, FIELD_EDITING, &[]],
@@ -432,6 +439,7 @@ impl HelpTopic {
             Self::ReferenceResults => [REFERENCE_RESULTS, &[], &[]],
             Self::Patches => [PATCH_REVIEW, &[], &[]],
             Self::PatchReplace => [PATCH_REPLACE, &[], &[]],
+            Self::PatchGroups => [PATCH_GROUPS, &[], &[]],
             Self::BlockTransfer => [BLOCK_TRANSFER, &[], &[]],
             Self::BlockRead => [BLOCK_READ, &[], &[]],
             Self::BlockReadReview => [BLOCK_READ_REVIEW, &[], &[]],
@@ -1082,6 +1090,16 @@ const INTEGER_CHOICE_KEYS: &[Entry] = &[
     key("Esc", "Return to Hex editing"),
 ];
 
+const PASTE_REVIEW_KEYS: &[Entry] = &[
+    key(
+        "Enter",
+        "Write the bytes at the cursor; Ctrl-Z takes them back",
+    ),
+    key("Esc", "Return to Hex edit without a change"),
+    key("Ctrl-V", "Read the clipboard again, or another pasted text"),
+    Entry::Text("The first part that does not fit refuses the whole text."),
+];
+
 const PE_CHECKSUM: &[Entry] = &[
     key(
         "Enter",
@@ -1499,6 +1517,7 @@ const CODE_MORE: &[Entry] = &[
     Entry::JumpReturn,
     key("--↓1*", "This key opens the cell with the address"),
     key("Ctrl-D / Ctrl-T", "Find the first or next reference"),
+    key("Alt-L", "Highlight a text in every row, such as a register"),
     key("Up / Down", "Move by decoded instructions"),
     key("Left / Right", "Move by bytes"),
     key("PgUp / PgDn", "Move by decoded pages"),
@@ -1686,6 +1705,16 @@ const PATCH_REVIEW: &[Entry] = &[
         "Navigation visits the preceding surviving byte",
     ),
     key("Empty result", "Navigation visits position zero"),
+];
+
+const PATCH_GROUPS: &[Entry] = &[
+    key(
+        "Space",
+        "Switch the group on or off; Ctrl-Z in the edit takes it back",
+    ),
+    key("Enter", "Go to the next place that the group changes"),
+    key("Escape", "Return to the pending changes"),
+    Entry::Text("The groups are in a file beside this one. F9 in the view saves the bytes."),
 ];
 
 const PATCH_REPLACE: &[Entry] = &[

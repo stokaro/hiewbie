@@ -271,3 +271,169 @@ fn every_hex_field_reads_a_pasted_list_of_bytes_the_same_way() {
     );
     assert!(!frame.contains("41 42"), "{frame}");
 }
+
+const DUMP: &str = "00000100  de ad be ef                                       |....|\n00000104\n";
+
+fn open_review(app: &mut Ui<MemorySource>, numbers: bool, text: &str) {
+    app.open_paste_review(numbers, |limit| {
+        assert!(limit >= text.len());
+        Ok(text.to_owned())
+    });
+}
+
+#[test]
+fn a_dump_is_reviewed_before_its_bytes_are_written() {
+    let source = [0x11; 8];
+    let mut app = ui(&source);
+    let shift_f5 = KeyEvent::new(KeyCode::F(5), KeyModifiers::SHIFT);
+    // Only Hex edit has the two commands.
+    for control in [ViewControl::PasteDump, ViewControl::PasteNumbers] {
+        app.dispatch(Command::ViewControl(control));
+        assert!(app.dialog.is_none());
+        assert_eq!(app.message, "Available in Hex edit");
+    }
+    key(&mut app, KeyCode::F(3));
+    assert!(screen(&mut app, 80, 25).lines().count() == 25);
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Right);
+    open_review(&mut app, false, DUMP);
+    let window = screen(&mut app, 80, 25);
+    for line in [
+        " Paste hex dump ",
+        "Layout   hexdump -C",
+        "Rows     1 from address 00000100",
+        "Bytes    DE AD BE EF",
+        "Place    4 bytes at 00000001 to 00000004",
+        "Enter writes the bytes, Esc cancels",
+    ] {
+        assert!(window.contains(line), "{line}\n{window}");
+    }
+    assert!(!window.contains("grows"), "{window}");
+    assert_eq!(bytes(&mut app), source);
+    key(&mut app, KeyCode::Esc);
+    assert!(app.dialog.is_none() && !app.editor.document().is_dirty());
+    assert_eq!(app.editor.cursor().get(), 1);
+
+    open_review(&mut app, false, DUMP);
+    key(&mut app, KeyCode::Enter);
+    assert!(app.dialog.is_none());
+    assert_eq!(
+        bytes(&mut app),
+        [0x11, 0xDE, 0xAD, 0xBE, 0xEF, 0x11, 0x11, 0x11]
+    );
+    ui_undo(&mut app);
+    assert_eq!(bytes(&mut app), source);
+
+    // The ordinary paste still refuses a dump.
+    app.paste(DUMP);
+    assert_eq!(bytes(&mut app), source);
+    // The key opens the window also when the clipboard gives nothing.
+    app.key(shift_f5);
+    assert!(matches!(app.dialog, Some(Dialog::PasteReview(_))));
+}
+
+/// One Ctrl+Z.
+fn ui_undo(app: &mut Ui<MemorySource>) {
+    app.key(KeyEvent::new(KeyCode::Char('z'), KeyModifiers::CONTROL));
+}
+
+#[test]
+fn a_dump_that_does_not_fit_names_its_line_and_changes_nothing() {
+    let source = [0x11; 8];
+    let mut app = ui(&source);
+    key(&mut app, KeyCode::F(3));
+    open_review(&mut app, false, &format!("{DUMP}00000200  00\n"));
+    let window = screen(&mut app, 80, 25);
+    assert!(window.contains("Nothing to paste:"), "{window}");
+    assert!(
+        window.contains("line 3: not a row of hiewbie, HIEW, xxd or hexdump -C"),
+        "{window}"
+    );
+    key(&mut app, KeyCode::Enter);
+    assert!(matches!(app.dialog, Some(Dialog::PasteReview(_))));
+    assert_eq!(bytes(&mut app), source);
+
+    // Another text can be pasted into the window.
+    app.paste("00000000: 2233 \n");
+    assert!(screen(&mut app, 80, 25).contains("Layout   xxd"));
+    app.paste("00000000: 22\u{1b}[A33");
+    assert!(screen(&mut app, 80, 25).contains("the text has control characters"));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(bytes(&mut app), source);
+    app.paste("00000000: 2233");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(bytes(&mut app)[..3], [0x22, 0x33, 0x11]);
+
+    // No clipboard: the window asks for the text.
+    app.open_paste_review(false, |_| Err("the clipboard is unavailable".into()));
+    let window = screen(&mut app, 80, 25);
+    assert!(
+        window.contains("the clipboard is unavailable. Paste the text into this window"),
+        "{window}"
+    );
+}
+
+#[test]
+fn numbers_take_their_size_and_byte_order_from_the_window() {
+    let source = [0; 8];
+    let mut app = ui(&source);
+    key(&mut app, KeyCode::F(3));
+    open_review(&mut app, true, "{ 0xDEAD, 0x1, 2, 3 }");
+    let window = screen(&mut app, 80, 25);
+    for line in [
+        " Paste numbers ",
+        "Size     4 bytes, low byte first",
+        "Digits   hexadecimal without 0x",
+        "Numbers  4",
+        "0000DEAD -> AD DE 00 00",
+        "Place    16 bytes at 00000000 to 0000000F, the file grows by 8",
+        "2Size",
+        "3Order",
+        "4Digits",
+    ] {
+        assert!(window.contains(line), "{line}\n{window}");
+    }
+    // 8 bytes, 1 byte, 2 bytes.
+    key(&mut app, KeyCode::F(2));
+    assert!(screen(&mut app, 80, 25).contains("000000000000DEAD -> AD DE 00 00 00 00 00 00"));
+    key(&mut app, KeyCode::F(2));
+    let window = screen(&mut app, 80, 25);
+    assert!(window.contains("0xDEAD does not fit 1 byte"), "{window}");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(bytes(&mut app), source);
+    key(&mut app, KeyCode::F(2));
+    key(&mut app, KeyCode::F(3));
+    assert!(screen(&mut app, 80, 25).contains("Size     2 bytes, high byte first"));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(bytes(&mut app), [0xDE, 0xAD, 0, 1, 0, 2, 0, 3]);
+    ui_undo(&mut app);
+    assert_eq!(bytes(&mut app), source);
+
+    // The next window keeps the choice, and decimal numbers are a choice too.
+    key(&mut app, KeyCode::Home);
+    open_review(&mut app, true, "1000 0x10");
+    assert!(screen(&mut app, 80, 25).contains("1000 -> 10 00"));
+    key(&mut app, KeyCode::F(4));
+    let window = screen(&mut app, 80, 25);
+    assert!(window.contains("Digits   decimal without 0x"), "{window}");
+    assert!(window.contains("03E8 -> 03 E8"), "{window}");
+    key(&mut app, KeyCode::F(1));
+    assert!(screen(&mut app, 80, 25).contains("[Paste]"));
+    key(&mut app, KeyCode::Esc);
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(bytes(&mut app), [0x03, 0xE8, 0, 0x10, 0, 0, 0, 0]);
+}
+
+#[test]
+fn a_reviewed_paste_past_the_end_grows_the_file_and_undo_takes_all_back() {
+    let mut app = ui(&[1, 2]);
+    key(&mut app, KeyCode::F(3));
+    key(&mut app, KeyCode::Right);
+    key(&mut app, KeyCode::Right);
+    open_review(&mut app, false, "00000000: 0a0b 0c0d");
+    assert!(screen(&mut app, 80, 25).contains("the file grows by 3"));
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(bytes(&mut app), [1, 0x0A, 0x0B, 0x0C, 0x0D]);
+    ui_undo(&mut app);
+    assert_eq!(bytes(&mut app), [1, 2]);
+}

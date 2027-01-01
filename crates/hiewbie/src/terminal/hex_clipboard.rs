@@ -94,7 +94,7 @@ impl<S: ByteSource> Ui<S> {
         Ok(bytes)
     }
 
-    fn write_pasted(&mut self, start: FileOffset, bytes: &[u8]) {
+    pub(super) fn write_pasted(&mut self, start: FileOffset, bytes: &[u8]) {
         // HIEW starts at the whole byte, also after one typed digit.
         self.clear_hex_entry();
         let length = self.editor.document().len();

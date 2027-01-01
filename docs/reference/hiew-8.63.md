@@ -1800,6 +1800,37 @@ write access to the running program and gave read access.
 hiewbie differs in both points: see [H05-05](../ux-deviations.md#h05-05) and
 [H05-06](../ux-deviations.md#h05-06).
 
+### Letters for HEM modules
+
+The licensed Windows copy read a generated `hemkeys.ini` on 2027-01-01
+([#1793](https://github.com/stokaro/hiewbie/issues/1793)). The author's
+[tip](https://eugenys.blogspot.com/2012/10/hem.html) describes the file.
+
+- The file is read from the HEM folder. Beside the program it has no effect.
+- The first line is a header such as `[HemKeys 7.45]`. Without it, F11 shows
+  `HemKeys.ini (line 1): Invalid header` and then the list without letters.
+- `V: GOT` gives the letter V to `GOTO.HEM`. The list shows `•V Goto`, and F11 with V or v runs the
+  module. Empty lines and lines that begin with `;` are skipped.
+- A letter that is used twice, and a second letter for one module, show
+  `HemKeys.ini (line 4): Key collision`. A key closes the window, and the line above wins.
+- A line for a file that does not exist was not tested.
+
+### Masks on the command line
+
+The licensed Windows copy was started in a generated folder with masks on 2027-01-01
+([#1794](https://github.com/stokaro/hiewbie/issues/1794)). Ctrl+F9 then showed its list. The
+author's [tip](https://eugenys.blogspot.com/2011/10/blog-post_22.html) has the example
+`hiew32 /s *.exe *.dll`.
+
+- `*.bin` opens the first match, and all matches are in the list, before the names behind
+  the mask. The files of a folder come in the order of their names.
+- `/s *.bin` adds the files of all subfolders behind those of the folder, as `sub\d.bin`. `/S` is
+  the same. The switch counts only for the masks behind it.
+- `*.*` also takes names without a dot, names that begin with a dot, and hidden files.
+- Only `*` and `?` in the last part of a path are a mask. `s*\d.bin` stays in the list as
+  a name.
+- A mask without a file is left out without a message when another file opens.
+
 ### File listing
 
 In a view, F9 opens the current working directory. If the opened file is in
@@ -3008,6 +3039,24 @@ bits, and one of 32 bits after the prefix 66, from the next instruction:
 Edit counts each displacement from the next instruction, so three of its numbers differ
 from the ones of the view. hiewbie has the numbers of the view in both, see
 [DEC-37](../ux-deviations.md#dec-37).
+
+### Highlighted text in Decode
+
+The licensed Windows copy replayed Alt+L on a generated PE32 file at 80×25 on
+2027-01-01 ([#1791](https://github.com/stokaro/hiewbie/issues/1791)). The author's
+[tip](https://eugenys.blogspot.com/2011/05/code-highlight.html) names the key for a stack
+variable such as `[ebp][8]`.
+
+- In Decode, Alt+L opens the window ` Enter highlight code ` with one field of 20
+  characters. In Hex the key does nothing.
+- After Enter, each place on the screen with this text has the background 8 (gray). The
+  color of the letters stays.
+- The text is found in mnemonics, operands and comments, also inside a word and
+  without regard to letter case. `eb` marks a part of `ebp`. Addresses and instruction
+  bytes are never marked.
+- The highlight stays after a movement, through Text and Hex, and in Edit.
+- Alt+L again shows the old text. The first typed letter replaces it. Esc keeps the
+  highlight, and Enter with an empty field removes it.
 
 ### Scrolling up in x86 Decode
 

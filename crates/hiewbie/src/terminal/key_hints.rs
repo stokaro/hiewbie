@@ -471,6 +471,12 @@ impl<S: ByteSource> Ui<S> {
                 "Move the marked block",
                 Transfer(BlockTransfer::Move),
             ),
+            (Shift, 5) if mode == ViewMode::Hex => {
+                self.view_binding("PstDmp", ViewControl::PasteDump)
+            }
+            (Shift, 6) if mode == ViewMode::Hex => {
+                self.view_binding("PstNum", ViewControl::PasteNumbers)
+            }
             (Shift, 7) if !editing => self.view_binding("NextSr", ViewControl::RepeatSearch),
             // HIEW 8.63 leaves Shift+F8 unbound; MAP-01 uses it only while
             // an extension's address map applies.
@@ -863,6 +869,9 @@ impl<S: ByteSource> Ui<S> {
             CopyBlockBytes | CopyBlockText => {
                 self.copy_block_with(control == CopyBlockText, crate::clipboard::write);
             }
+            PasteDump | PasteNumbers => {
+                self.open_paste_review(control == PasteNumbers, crate::clipboard::read);
+            }
             Search => self.open_search_prompt(),
             SearchBytes(seed) => self.open_search_with_bytes(seed),
             Crypt(action) => self.open_transform(action),
@@ -877,6 +886,7 @@ impl<S: ByteSource> Ui<S> {
             NarrowOpcodeColumn => self.step_opcode_column(false),
             WidenOpcodeColumn => self.step_opcode_column(true),
             CodeRow => self.open_code_row(),
+            HighlightCode => self.open_highlight(),
             ToggleCodeImportNames => self.symbolic_operands = !self.symbolic_operands,
             ToggleNeOrdinalNames => {
                 if let Err(error) = self.ne_ordinals.toggle() {

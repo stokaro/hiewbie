@@ -1,6 +1,8 @@
 # Kaitai Struct fields
 
 Show the fields that a [Kaitai Struct](https://kaitai.io) description, a `.ksy` file, finds in the open file.
+The plugin knows [a part of the language](#what-a-description-can-have). `imports` and `process`
+are not in it, so many files of the public format gallery do not work as they are.
 
 Load [ksy.hxe](ksy.hxe) with F11 and F2 or put it in your
 [extensions folder](https://docs.hiewbie.com/edge/plugins/use/). Choose
