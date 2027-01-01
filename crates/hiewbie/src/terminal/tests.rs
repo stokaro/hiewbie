@@ -3606,7 +3606,8 @@ fn search_help_and_footer_share_the_active_function_bindings() {
         (4, 8, "GoStop", "No search of the current bytes"),
         (5, 9, "Bytes", "Take 16 bytes at the cursor"),
         (6, 10, "Files", "Open file-set search"),
-        (7, 6, "Utf16", "The Hex field holds exact bytes"),
+        (7, 11, "Count", "Count the matches in the area"),
+        (8, 6, "Utf16", "The Hex field holds exact bytes"),
     ] {
         let mut direct = ui(fixture);
         let mut fallback = ui(fixture);
@@ -13513,6 +13514,96 @@ fn hex_and_decode_search_typed_text_as_utf16_at_any_offset() {
             assert!(!ui.editor.document().is_dirty());
         }
     }
+}
+
+#[test]
+fn f11_in_search_counts_the_area_and_returns_to_the_same_window() {
+    let source = b"ab ab ab ab".repeat(3);
+    let mut ui = ui(&source);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "61 62");
+    key(&mut ui, KeyCode::Enter);
+    ui.advance_search();
+    ui.dispatch(Command::Goto(FileOffset::new(5)));
+    let view = screen(&mut ui, 80, 25);
+
+    for count_key in [
+        KeyEvent::new(KeyCode::F(11), KeyModifiers::NONE),
+        KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL),
+    ] {
+        key(&mut ui, KeyCode::F(7));
+        type_text(&mut ui, "20 61");
+        let search = screen(&mut ui, 80, 25);
+        assert!(
+            screen(&mut ui, 100, 25)
+                .lines()
+                .last()
+                .unwrap()
+                .contains("11Count")
+        );
+        ui.key(count_key);
+        ui.advance_search();
+        let cells = screen_cells(&mut ui, 80, 25);
+        let result = screen(&mut ui, 80, 25);
+        assert!(result.contains("Total matches: 9"), "{result}");
+        let (x, y) = (0..80)
+            .flat_map(|x| (0..25).map(move |y| (x, y)))
+            .find(|&(x, y)| cells[(x, y)].symbol() == "T")
+            .unwrap();
+        assert_ne!(cells[(x, y)].bg, ratatui::style::Color::Red);
+        key(&mut ui, KeyCode::Char('x'));
+        assert_eq!(
+            screen(&mut ui, 80, 25),
+            result,
+            "only Enter and Esc close it"
+        );
+        key(&mut ui, KeyCode::Enter);
+        assert_eq!(screen(&mut ui, 80, 25), search, "the draft is still there");
+        key(&mut ui, KeyCode::Esc);
+        assert_eq!(screen(&mut ui, 80, 25), view);
+    }
+    // Repeat and GoLast still belong to the search before the counts.
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(0)));
+    ui.key(KeyEvent::new(KeyCode::F(7), KeyModifiers::SHIFT));
+    ui.advance_search();
+    assert_eq!(ui.editor.last_search_hit(), Some(FileOffset::new(3)));
+
+    ui.dispatch(Command::ViewControl(ViewControl::CountMatches));
+    ui.advance_search();
+    assert!(screen(&mut ui, 80, 25).contains("Total matches: 12"));
+    key(&mut ui, KeyCode::Esc);
+    assert!(ui.dialog.is_none());
+
+    // Only the marked block: the bytes 0 to 4 have one match.
+    ui.dispatch(Command::Goto(FileOffset::new(0)));
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    key(&mut ui, KeyCode::Char('*'));
+    key(&mut ui, KeyCode::F(7));
+    key(&mut ui, KeyCode::F(4));
+    type_text(&mut ui, "61 62");
+    key(&mut ui, KeyCode::F(11));
+    ui.advance_search();
+    assert!(screen(&mut ui, 80, 25).contains("Total matches: 1"));
+}
+
+#[test]
+fn a_stopped_count_says_how_far_it_came() {
+    let mut ui = ui(&vec![0x41; 3 * SEARCH_STEP_BYTES]);
+    key(&mut ui, KeyCode::F(7));
+    type_text(&mut ui, "41");
+    key(&mut ui, KeyCode::F(11));
+    ui.advance_search();
+    key(&mut ui, KeyCode::Esc);
+    let stopped = screen(&mut ui, 80, 25);
+    assert!(
+        stopped.contains("Stopped at 00010000, matches so far: 65536"),
+        "{stopped}"
+    );
+    assert!(!ui.editor.is_searching());
+    assert_eq!(ui.editor.cursor(), FileOffset::new(0));
+    key(&mut ui, KeyCode::Esc);
+    assert!(matches!(ui.dialog, Some(Dialog::Search(_))));
 }
 
 #[test]

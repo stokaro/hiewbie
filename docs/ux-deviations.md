@@ -923,6 +923,23 @@ announces a search at even and odd addresses at once. The regression is
 **In Help**, Search and Goto: F6 in Search of UTF-16 Text has a third choice, Both, for even
 and odd offsets. *Why:* HIEW finds a text at one of them only.
 
+### H01-11
+
+**Approved by the owner on 2027-01-01** for [#1788](https://github.com/stokaro/hiewbie/issues/1788). In Hex, press F7 and type
+a pattern. HIEW 8.63 has no key that counts its matches. Slot 11 of a wide footer is blank, and Enter
+ignores an empty replacement in Ctrl+F3, which earlier versions
+[used as a counter](https://eugenys.blogspot.com/2013/02/blog-post.html). In hiewbie F11 `Count`
+counts in the File or Block area, shows `Total matches: N` in a gray window of the size of HIEW's
+`Target not found`, and returns to Search. Ctrl+N does the same. At 80 columns the slot is not visible, and F1
+lists the key. [Hiewix 1.30](https://eugenys.blogspot.com/2026/12/hiewix-130.html) announces a counter on F7, F6.
+The owner decided to keep F6 for the alignment and the encoding. The cursor and the place where Shift+F7
+goes on do not change. The regressions are
+[`f11_in_search_counts_the_area_and_returns_to_the_same_window`](../crates/hiewbie/src/terminal/tests.rs)
+and [`a_stopped_count_says_how_far_it_came`](../crates/hiewbie/src/terminal/tests.rs).
+
+**In Help**, Search and Goto: F11 or Ctrl+N in Search counts the matches. HIEW has no
+counter. *Why:* You see how often a pattern occurs and keep your place.
+
 ## FK function-key sweep
 
 The [function-key sweep](evidence/hiew-8.63-windows-function-key-sweep.json)

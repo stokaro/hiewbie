@@ -2460,7 +2460,7 @@ try {
                     await evaluate('[...document.querySelectorAll("#dialog-form label")].find(label => label.textContent.startsWith("Hex bytes")).querySelector("input").click()');
                 }
                 while ((await flags())[2][0] !== encoding) {
-                    const next = (await promptKeys()).at(-1)[0];
+                    const next = (await promptKeys()).at(-2)[0];
                     await key("F6");
                     if ((await flags())[2][0] === encoding) assert.equal(next, "F6 " + label);
                 }
@@ -2493,7 +2493,7 @@ try {
                 assert.deepEqual(await flags(), [[true, false], [offsets, false], null]);
                 const alignment = odd ? "F6 Both" : "F6 Odd";
                 const keys = await promptKeys();
-                assert.deepEqual(keys.slice(-2), [["F5 GoLast", !odd], [alignment, false]]);
+                assert.deepEqual(keys.slice(-3), [["F5 GoLast", !odd], [alignment, false], ["F11 Count", false]]);
                 await cdpKey("F1", "F1");
                 const help = await helpContext();
                 assert.equal(help[0], "Current context: Search");
@@ -2538,8 +2538,18 @@ try {
             await key("F3");
             await key("F6");
             assert.deepEqual(await flags(), [[true, false], ["both", false], null]);
+            // F11 counts the draft and moves nothing. The form keeps its text.
+            await evaluate('document.querySelector("#dialog-form input").value = "a"');
+            await key("F11");
+            await waitStatus("Total matches: 4");
+            await waitPosition("0000000000000058");
+            await clickLabel("F7 Search");
+            assert.equal(await evaluate('document.querySelector("#dialog-form input").value'), "a");
+            assert.deepEqual(await flags(), [[true, false], ["both", false], null]);
             await submit("a");
             await hit(0x5A);
+            await runMenuAction("Navigate", "search.count");
+            await waitStatus("Total matches: 4");
             for (const offset of [0x5F, 0x64, 0x69]) {
                 await key("F7", false, false, true);
                 await hit(offset);
@@ -4201,13 +4211,13 @@ try {
     assert.deepEqual(await searchForm(), ["FF", false, true]);
     const searchKeys = await promptKeys();
     assert.deepEqual(searchKeys, [["F1 Help", false], ["F2 Direct", false], ["F3 Case", true],
-        ["F4 Area", false], ["F5 GoLast", false], ["F6 Utf16", true]]);
+        ["F4 Area", false], ["F5 GoLast", false], ["F6 Utf16", true], ["F11 Count", false]]);
     await cdpKey("F1", "F1");
     assert.equal(await text("#dialog-title"), "Help");
     assert.deepEqual(await helpContext(), [
         "Current context: Search", "F1 Help — available", "F2 Direct — Forward",
         "F3 Case — Choose a character query.", "F4 Area — Block", "F5 GoLast — available",
-        "F6 Utf16 — Choose a character query.", "Esc returns to Search.",
+        "F6 Utf16 — Choose a character query.", "F11 Count — available", "Esc returns to Search.",
     ]);
     await followDocumentation("https://docs.hiewbie.com/go/#search");
     assert.deepEqual(await promptKeys(), []);

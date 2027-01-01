@@ -526,6 +526,7 @@ fn dialog_name(dialog: &Dialog) -> &'static str {
         Dialog::Patches(_) => "patches",
         Dialog::PeChecksum(_) => "PE checksum",
         Dialog::SearchNotice(_) => "search notice",
+        Dialog::SearchCount(_) => "search count",
         Dialog::MacroNotLoaded(_) => "macro notice",
         Dialog::OpenAlert { .. } => "open alert",
         Dialog::FileName(_) => "file name prompt",

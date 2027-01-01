@@ -341,6 +341,9 @@ pub(crate) enum Request {
         encoding: Option<TextEncoding>,
         #[serde(default)]
         block: bool,
+        /// Count the matches instead of going to the next one.
+        #[serde(default)]
+        count: bool,
     },
     InstructionSearch {
         input: String,
@@ -350,8 +353,11 @@ pub(crate) enum Request {
         backward: bool,
         #[serde(default)]
         block: bool,
+        #[serde(default)]
+        count: bool,
     },
     SearchRepeat,
+    SearchCount,
     SearchReverse,
     SearchDismiss {
         backward: bool,
@@ -3803,6 +3809,7 @@ impl<S: ByteSource> Session<S> {
                 alignment,
                 encoding,
                 block,
+                count,
             } => {
                 let request = if hex {
                     SearchRequest::hex(&HexSearchPattern::parse(&input)?)
@@ -3813,8 +3820,14 @@ impl<S: ByteSource> Session<S> {
                     };
                     self.text_search_request(&input, insensitive, query)?
                 };
-                self.start_search(request, backward, block)?;
+                self.start_search(request, backward, block, count)?;
                 self.status = "Searching · Esc cancels".into();
+                return Ok(());
+            }
+            Request::SearchCount => {
+                if !self.editor.start_last_search_count() {
+                    self.search_prompt = true;
+                }
                 return Ok(());
             }
             Request::InstructionSearch {
@@ -3822,6 +3835,7 @@ impl<S: ByteSource> Session<S> {
                 by_byte,
                 backward,
                 block,
+                count,
             } => {
                 self.editor.refresh_analysis();
                 let mode = self.editor.decode_context().mode.ok_or_else(|| {
@@ -3836,7 +3850,7 @@ impl<S: ByteSource> Session<S> {
                         InstructionSearchStep::Command
                     },
                 )?;
-                self.start_search(request, backward, block)?;
+                self.start_search(request, backward, block, count)?;
                 self.status = "Searching instructions · Esc cancels".into();
                 return Ok(());
             }
@@ -3961,6 +3975,7 @@ impl<S: ByteSource> Session<S> {
                         "No different byte found".into()
                     }
                     Some(SearchProgress::NotFound) => "Target not found".into(),
+                    Some(SearchProgress::Counted(total)) => format!("Total matches: {total}"),
                     Some(SearchProgress::DifferentByteMiss {
                         boundary: Some(boundary),
                     }) => format!("No different byte found · EOF {:016X}", boundary.get()),
@@ -4055,6 +4070,16 @@ impl<S: ByteSource> Session<S> {
                 self.reference_visible = true;
                 self.reference_return = None;
                 self.reference_selected = 0;
+                return Ok(());
+            }
+            Request::SearchCancel
+                if let Some((total, reached)) = self.editor.running_search_count() =>
+            {
+                self.editor.cancel_search();
+                self.status = format!(
+                    "Count stopped at {:016X} · {total} matches so far",
+                    reached.get()
+                );
                 return Ok(());
             }
             Request::SearchCancel => {
@@ -4430,7 +4455,7 @@ impl<S: ByteSource> Session<S> {
                 search.frame.hit = None;
                 self.status = format!("File-set search complete · {} matches", search.hits);
             }
-            SearchProgress::DifferentByteMiss { .. } => {
+            SearchProgress::Counted(_) | SearchProgress::DifferentByteMiss { .. } => {
                 search.stream = None;
                 search.frame.state = "failed";
                 search.frame.next = None;
@@ -4703,6 +4728,7 @@ impl<S: ByteSource> Session<S> {
         mut request: SearchRequest,
         backward: bool,
         block: bool,
+        count: bool,
     ) -> Result<(), hiewbie_core::Error> {
         if backward {
             request.direction = SearchDirection::Backward;
@@ -4718,6 +4744,10 @@ impl<S: ByteSource> Session<S> {
                 .end()
                 .map_err(|error| hiewbie_core::Error::Analysis(error.to_string()))?;
             request.scope = Some(range.offset..end);
+        }
+        if count {
+            self.editor.start_search_count(request);
+            return Ok(());
         }
         self.search_block_draft = None;
         self.search_completed = false;
@@ -16909,6 +16939,7 @@ mod tests {
                     alignment: SearchAlignment::Even,
                     encoding: None,
                     block: false,
+                    count: false,
                 });
                 for (index, offset) in expected.into_iter().enumerate() {
                     if index != 0 {

@@ -288,6 +288,10 @@ it then finds at even and odd offsets. Returning to Text restores that view's en
 character field empty if a previous query used an encoding that the view does not offer.
 Shift+F7 can still repeat that query with its original settings.
 
+In the Search form, **F11 Count** shows the number of matches in the status line and
+leaves the cursor and the last hit as they are. **Navigate → Count the matches** does it
+for the previous query.
+
 In the Search form, **F5 GoLast** jumps to the last valid pattern hit
 and restores its highlight. It discards changes to the draft, including
 direction and area. Ctrl+F7 can find a different byte without replacing

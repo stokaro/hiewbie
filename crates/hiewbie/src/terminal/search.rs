@@ -54,6 +54,24 @@ pub(super) struct SearchDialog {
     pub(super) replacement: Option<Box<ReplacementPart>>,
 }
 
+/// The result of a count, and the Search window that started it.
+pub(super) struct SearchCount {
+    total: u64,
+    /// Where Esc stopped the count.
+    stopped: Option<FileOffset>,
+    pub(super) back: Option<Box<SearchDialog>>,
+}
+
+impl SearchCount {
+    pub(super) fn message(&self) -> String {
+        let Self { total, stopped, .. } = self;
+        match stopped {
+            Some(offset) => format!("Stopped at {:08X}, matches so far: {total}", offset.get()),
+            None => format!("Total matches: {total}"),
+        }
+    }
+}
+
 /// The lower half of HIEW's Ctrl+F3 window. It reuses the search field
 /// editing, and the outer dialog keeps the search direction, area and case.
 pub(super) struct ReplacementPart {
@@ -391,6 +409,7 @@ pub(super) enum SearchFunction {
     TextEncoding,
     Assembly,
     Files,
+    Count,
     OperandSize,
     SelectEncoding,
     InstructionStep,
@@ -443,6 +462,10 @@ impl SearchDialog {
                     .disabled_if(self.legacy_unicode, HEX_SEARCH_ONLY),
             );
             bindings.push(Binding::new(10, "Files", Files).documented("Open file-set search"));
+            bindings.push(
+                Binding::new(11, "Count", Count)
+                    .documented("Count the matches in the area and come back here"),
+            );
         }
         // F9 is empty in HIEW's window; the owner chose it for the review
         // of every match (FK-52).
@@ -1538,10 +1561,14 @@ impl<S: ByteSource> Ui<S> {
             .block_selection()
             .filter(|block| !block.is_marking);
         let last_hit = self.editor.last_search_hit();
-        let Some(key) = super::Help::route_key(&mut dialog.help, key) else {
+        let Some(mut key) = super::Help::route_key(&mut dialog.help, key) else {
             self.dialog = Some(Dialog::Search(dialog));
             return super::UiAction::Continue;
         };
+        // As in the views, for a desktop that keeps F11 for itself.
+        if is_control_char(key, 'n') {
+            key = KeyEvent::new(KeyCode::F(11), KeyModifiers::NONE);
+        }
         if let Some(part) = dialog
             .active_replacement_mut()
             .filter(|part| part.assembly.is_some())
@@ -1693,6 +1720,22 @@ impl<S: ByteSource> Ui<S> {
                 Ok(SearchFunction::Files) => {
                     self.dispatch(Command::ViewControl(hiewbie_core::ViewControl::SearchFiles));
                     return super::UiAction::Continue;
+                }
+                Ok(SearchFunction::Count) => {
+                    let scope = block.map(|block| block.range);
+                    if dialog.block_area && scope.is_none() {
+                        self.dialog = Some(Dialog::SearchNotice("Block not marked"));
+                        return super::UiAction::Continue;
+                    }
+                    let scope = scope.filter(|_| dialog.block_area);
+                    match dialog.request(&mut self.editor, scope) {
+                        Ok((request, _)) => {
+                            self.editor.start_search_count(request);
+                            self.show_count_progress(Some(Box::new(dialog)));
+                            return super::UiAction::Continue;
+                        }
+                        Err(error) => dialog.error = Some(escaped_text(&error)),
+                    }
                 }
                 Ok(SearchFunction::Review) => {
                     if let Some(action) =
@@ -2102,6 +2145,31 @@ impl<S: ByteSource> Ui<S> {
         }
     }
 
+    fn show_count_progress(&mut self, back: Option<Box<SearchDialog>>) {
+        self.count_back = back;
+        self.scan_position = None;
+        self.hint("Counting; Esc stops");
+    }
+
+    /// Count the pattern that Shift+F7 repeats.
+    pub(super) fn count_last_pattern(&mut self) {
+        if self.editor.start_last_search_count() {
+            self.show_count_progress(None);
+        } else {
+            self.open_search_prompt();
+        }
+    }
+
+    fn finish_count(&mut self, total: u64, stopped: Option<FileOffset>) {
+        self.scan_position = None;
+        self.hint("");
+        self.dialog = Some(Dialog::SearchCount(SearchCount {
+            total,
+            stopped,
+            back: self.count_back.take(),
+        }));
+    }
+
     pub(super) fn repeat_search(&mut self) {
         match self.editor.repeat_search() {
             SearchRepeat::Started => {
@@ -2119,6 +2187,11 @@ impl<S: ByteSource> Ui<S> {
     }
 
     pub(super) fn cancel_active_search(&mut self, references: bool) {
+        if let Some((total, reached)) = self.editor.running_search_count() {
+            self.editor.cancel_search();
+            self.finish_count(total, Some(reached));
+            return;
+        }
         if self.replacing_matches() {
             self.pending_search_history = None;
             self.abort_replace_run();
@@ -2155,6 +2228,9 @@ impl<S: ByteSource> Ui<S> {
         progress: Result<Option<SearchProgress>, hiewbie::file::SaveError>,
     ) {
         let from_text_end = self.text.end_search_anchor.is_some();
+        if progress.is_err() {
+            self.count_back = None;
+        }
         let repeat = self.pending_search_history.is_none();
         if matches!(progress, Ok(Some(SearchProgress::Found(_)))) {
             self.text.end_search_anchor = None;
@@ -2267,6 +2343,7 @@ impl<S: ByteSource> Ui<S> {
                     offset.get()
                 ));
             }
+            Ok(Some(SearchProgress::Counted(total))) => self.finish_count(total, None),
             Ok(Some(SearchProgress::DifferentByteMiss { boundary })) => {
                 self.dialog = Some(Dialog::OtherMiss(boundary));
             }

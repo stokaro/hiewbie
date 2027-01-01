@@ -594,6 +594,8 @@ pub enum ViewControl {
     /// Open Search in Hex with the bytes at the cursor as the pattern.
     SearchBytes(SearchSeed),
     RepeatSearch,
+    /// Count the matches of the last pattern in its area.
+    CountMatches,
     Crypt(TransformAction),
     ReverseSearch,
     FindDifferentByte,
@@ -2081,7 +2083,7 @@ impl<S: ByteSource> Editor<S> {
             AddressMap if self.analysis.active_map().is_none() => {
                 Some("No extension address map applies to this document")
             }
-            Mode | Goto | CopyAddress | Search | RepeatSearch | ReverseSearch
+            Mode | Goto | CopyAddress | Search | RepeatSearch | CountMatches | ReverseSearch
             | FindDifferentByte | Header | Profiles | Bitness | ToggleDisassembler | Quit
             | FileInformation | AddressMap
                 if self.is_editing() =>
@@ -3615,6 +3617,27 @@ impl<S: ByteSource> Editor<S> {
             .start(request, origin, self.document.generation());
     }
 
+    /// Count the matches of a request in its area with the steps of a search.
+    /// [`SearchProgress::Counted`] ends it. The cursor, the last hit and the
+    /// query for repeat do not change.
+    pub fn start_search_count(&mut self, request: SearchRequest) {
+        self.references.cancel();
+        self.search.start_count(request, &self.document);
+    }
+
+    /// The same for the query that repeat uses. False without one.
+    pub fn start_last_search_count(&mut self) -> bool {
+        self.references.cancel();
+        let context = self.instruction_search_context();
+        self.search.start_retained_count(&self.document, context)
+    }
+
+    /// While a count runs, the matches so far and the offset it reached.
+    #[must_use]
+    pub fn running_search_count(&self) -> Option<(u64, FileOffset)> {
+        self.search.running_count()
+    }
+
     pub fn repeat_search(&mut self) -> SearchRepeat {
         self.interrupt_recording("This recording contains a search, which has no portable command");
         self.references.cancel();
@@ -4004,6 +4027,7 @@ impl<S: ByteSource> Editor<S> {
                 SearchProgress::Pending { .. } => self.references.pending = Some(scan),
                 SearchProgress::Found(_)
                 | SearchProgress::NotFound
+                | SearchProgress::Counted(_)
                 | SearchProgress::DifferentByteMiss { .. } => {
                     self.references.ready = Some((scan, progress));
                 }

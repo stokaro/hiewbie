@@ -829,6 +829,8 @@ pub enum SearchProgress {
     DifferentByteMiss {
         boundary: Option<FileOffset>,
     },
+    /// A completed count, which changes neither the cursor nor the repeat.
+    Counted(u64),
 }
 
 /// A bounded stream of non-mutating matches over one document revision.
@@ -932,6 +934,9 @@ pub struct Search {
     /// UTF-16 without case at odd offsets, next to even ones in `matcher`.
     /// Both consume the same bytes, so the nearest match of the two wins.
     second: Option<(SearchFold, SearchMatcher)>,
+    /// Count the matches of a byte pattern in one pass instead of stopping at
+    /// the first one. The next match starts after the last byte of this one.
+    count: Option<u64>,
     direction: SearchDirection,
     scope: Option<Range<FileOffset>>,
     even: bool,
@@ -989,6 +994,15 @@ impl SearchMatcher {
             Self::Masked(matcher) => matcher.advance(byte),
             Self::DifferentByte(origin) => byte != *origin,
             Self::Instructions(_) | Self::Stateful(_) => false,
+        }
+    }
+
+    /// The next match cannot use the bytes before the next one.
+    fn restart(&mut self) {
+        match self {
+            Self::Literal { matched, .. } => *matched = 0,
+            Self::Masked(matcher) => matcher.restart(),
+            Self::DifferentByte(_) | Self::Instructions(_) | Self::Stateful(_) => {}
         }
     }
 
@@ -1687,6 +1701,7 @@ impl Search {
             width: request.pattern.width() as u64,
             fold,
             second,
+            count: None,
             direction: request.direction,
             scope: request.scope.clone(),
             even: request.even,
@@ -1916,6 +1931,9 @@ impl Search {
                             budget.saturating_sub(count),
                         );
                     }
+                    if self.count_match() {
+                        continue;
+                    }
                     return Ok(self.finish(SearchProgress::Found(FileOffset::new(hit))));
                 }
             }
@@ -1929,6 +1947,19 @@ impl Search {
                 next: FileOffset::new(next),
             })
         }
+    }
+
+    /// Whether this scan counts. A counted match ends at the current byte.
+    fn count_match(&mut self) -> bool {
+        let Some(total) = &mut self.count else {
+            return false;
+        };
+        *total += 1;
+        self.matcher.restart();
+        if let Some((_, matcher)) = &mut self.second {
+            matcher.restart();
+        }
+        true
     }
 
     fn validate_native_candidate<S: ByteSource>(
@@ -1948,7 +1979,7 @@ impl Search {
         };
         let valid = encoded::valid_boundaries(document, decoder, hit, self.width)?;
         self.pending_native_hit = None;
-        if valid {
+        if valid && !self.count_match() {
             return Ok(self.finish(SearchProgress::Found(FileOffset::new(hit))));
         }
         let next = self
@@ -2045,6 +2076,96 @@ fn check_search_revision<S: ByteSource>(
     Ok(())
 }
 
+/// A count of all matches in the area of a request. It is separate from the
+/// search for the next one, so that repeat and the last hit stay as they are.
+#[derive(Debug)]
+struct CountScan {
+    scan: CountedMatches,
+    instruction_revision: Option<InstructionSearchRevision>,
+    reached: FileOffset,
+}
+
+#[derive(Debug)]
+enum CountedMatches {
+    Bytes(Box<Search>),
+    /// Instructions and stateful text have a width of their own for each
+    /// match. They read little before a match, so a new scan after each one
+    /// does not read the same bytes over and over.
+    Stream {
+        stream: Box<SearchStream>,
+        total: u64,
+    },
+}
+
+impl CountScan {
+    fn new(mut request: SearchRequest, document_len: u64, generation: u64) -> Self {
+        request.direction = SearchDirection::Forward;
+        let request = request.with_non_overlapping_forward_repeat();
+        let instruction_revision = request.instruction_revision().cloned();
+        let reached = request
+            .scope
+            .as_ref()
+            .map_or(FileOffset::new(0), |scope| scope.start);
+        let scan = if request.is_byte_pattern() {
+            let mut search = Search::from_request(&request, FileOffset::new(0), generation);
+            search.count = Some(0);
+            CountedMatches::Bytes(Box::new(search))
+        } else {
+            CountedMatches::Stream {
+                stream: Box::new(SearchStream::new(request, document_len, generation)),
+                total: 0,
+            }
+        };
+        Self {
+            scan,
+            instruction_revision,
+            reached,
+        }
+    }
+
+    fn total(&self) -> u64 {
+        match &self.scan {
+            CountedMatches::Bytes(search) => search.count.unwrap_or_default(),
+            CountedMatches::Stream { total, .. } => *total,
+        }
+    }
+
+    fn step<S: ByteSource>(
+        &mut self,
+        document: &mut Document<S>,
+        budget: usize,
+    ) -> Result<SearchProgress, Error> {
+        /// A bound for one step over rows that all match.
+        const MATCHES: usize = 1024;
+
+        let progress = match &mut self.scan {
+            CountedMatches::Bytes(search) => search.step(document, budget)?,
+            CountedMatches::Stream { stream, total } => {
+                let mut progress = stream.step(document, budget)?;
+                for _ in 1..MATCHES {
+                    let SearchProgress::Found(_) = progress else {
+                        break;
+                    };
+                    *total += 1;
+                    progress = stream.step(document, budget)?;
+                }
+                if let SearchProgress::Found(next) = progress {
+                    *total += 1;
+                    progress = SearchProgress::Pending { next };
+                }
+                progress
+            }
+        };
+        Ok(match progress {
+            SearchProgress::Pending { next } => {
+                self.reached = next;
+                progress
+            }
+            _ => SearchProgress::Counted(self.total()),
+        })
+    }
+}
+
 /// The request for repeat and the last accepted hit are independent. Esc
 /// during a scan keeps the request without accepting its provisional hit.
 #[derive(Debug, Default)]
@@ -2054,6 +2175,7 @@ pub(crate) struct SearchSession {
     ready: Option<ReadySearch>,
     last_hit: Option<SearchHit>,
     interrupted: Option<InterruptedScan>,
+    count: Option<CountScan>,
     hide_match_highlight: bool,
     direction: SearchDirection,
 }
@@ -2243,7 +2365,61 @@ impl SearchSession {
     }
 
     pub(crate) fn is_pending(&self) -> bool {
-        self.pending.is_some() || self.ready.is_some()
+        self.pending.is_some() || self.ready.is_some() || self.count.is_some()
+    }
+
+    pub(crate) fn start_count<S: ByteSource>(
+        &mut self,
+        request: SearchRequest,
+        document: &Document<S>,
+    ) {
+        self.cancel();
+        self.count = Some(CountScan::new(
+            request,
+            document.len(),
+            document.generation(),
+        ));
+    }
+
+    /// Count the matches of the query that repeat uses, in its area.
+    pub(crate) fn start_retained_count<S: ByteSource>(
+        &mut self,
+        document: &Document<S>,
+        context: InstructionSearchContext,
+    ) -> bool {
+        let Some(request) = self
+            .retained
+            .as_ref()
+            .map(|retained| retained.request.clone())
+            .filter(|request| request.is_current(document, context))
+        else {
+            return false;
+        };
+        self.start_count(request, document);
+        true
+    }
+
+    /// The matches so far and how far the running count came.
+    pub(crate) fn running_count(&self) -> Option<(u64, FileOffset)> {
+        let count = self.count.as_ref()?;
+        Some((count.total(), count.reached))
+    }
+
+    fn step_count<S: ByteSource>(
+        &mut self,
+        mut count: CountScan,
+        document: &mut Document<S>,
+        context: InstructionSearchContext,
+        budget: usize,
+    ) -> Result<SearchProgress, Error> {
+        if let Some(revision) = &count.instruction_revision {
+            revision.check_context(context)?;
+        }
+        let progress = count.step(document, budget)?;
+        if matches!(progress, SearchProgress::Pending { .. }) {
+            self.count = Some(count);
+        }
+        Ok(progress)
     }
 
     pub(crate) fn is_different_byte_pending(&self) -> bool {
@@ -2326,6 +2502,7 @@ impl SearchSession {
     pub(crate) fn cancel(&mut self) {
         self.pending = None;
         self.ready = None;
+        self.count = None;
     }
 
     /// H07-04. Only a new fixed mark changes a Block query. Removing the
@@ -2503,6 +2680,9 @@ impl SearchSession {
         context: InstructionSearchContext,
         budget: usize,
     ) -> Result<Option<SearchProgress>, Error> {
+        if let Some(count) = self.count.take() {
+            return self.step_count(count, document, context, budget).map(Some);
+        }
         if let Some(ready) = &self.ready {
             if let Some(revision) = ready.request.instruction_revision()
                 && let Err(error) = check_search_revision(&revision.document, document)
@@ -2529,6 +2709,7 @@ impl SearchSession {
             SearchProgress::Pending { .. } => self.pending = Some((request, search, repeat)),
             SearchProgress::Found(_)
             | SearchProgress::NotFound
+            | SearchProgress::Counted(_)
             | SearchProgress::DifferentByteMiss { .. } => {
                 if matches!(progress, SearchProgress::Found(_)) {
                     search.retain_mask_state(&mut request);

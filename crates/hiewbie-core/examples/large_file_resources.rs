@@ -202,6 +202,7 @@ fn measure(length: u64) -> Result<Value, Box<dyn std::error::Error>> {
                 SearchProgress::Pending { .. } => "pending",
                 SearchProgress::Found(_) => "found",
                 SearchProgress::NotFound => "not-found",
+                SearchProgress::Counted(_) => "counted",
                 SearchProgress::DifferentByteMiss { .. } => "different-byte-miss",
             },
         },

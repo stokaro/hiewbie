@@ -1096,6 +1096,9 @@ impl<S: ByteSource> Ui<S> {
             ),
             Some(Dialog::Crypt(panel)) => panel.render(frame, area, &self.crypt_state(panel)),
             Some(Dialog::SearchNotice(message)) => render_search_notice(frame, area, message),
+            Some(Dialog::SearchCount(count)) => {
+                render_compact_message(frame, area, &count.message(), PANEL);
+            }
             Some(Dialog::MacroNotLoaded(slot)) => {
                 super::macros::render_not_loaded(frame, area, *slot);
             }
@@ -1739,6 +1742,7 @@ impl<S: ByteSource> Ui<S> {
             match self.dialog.as_ref() {
                 Some(
                     Dialog::SearchNotice(_)
+                    | Dialog::SearchCount(_)
                     | Dialog::OpenAlert { .. }
                     | Dialog::ReferenceMiss
                     | Dialog::MacroNotLoaded(_),
@@ -3122,6 +3126,11 @@ const PROGRESS_PANEL: Style = Style::new().fg(Color::LightYellow).bg(Color::Gree
 /// HIEW 8.63's red window with one line of up to 42 cells. A longer line
 /// widens it, with two blank cells on each side.
 pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &str) -> Rect {
+    render_compact_message(frame, area, message, ERROR_PANEL)
+}
+
+/// The same window in another color. Red is for errors and losses (WIN-01).
+fn render_compact_message(frame: &mut Frame<'_>, area: Rect, message: &str, style: Style) -> Rect {
     let lines = message.lines().count().max(1);
     let longest = message.lines().map(|line| line.chars().count()).max();
     let width = match longest.unwrap_or_default() {
@@ -3134,7 +3143,7 @@ pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &
         width,
         4 + lines.min(8) as u16,
         Line::default(),
-        ERROR_PANEL,
+        style,
         DialogFrame::LowerCenterDimShadow,
     );
     let content = surface.content;
@@ -3143,7 +3152,7 @@ pub(super) fn render_compact_alert(frame: &mut Frame<'_>, area: Rect, message: &
     // starts one column left of where centered text would.
     for (line, y) in message.lines().zip(content.y + offset..content.bottom()) {
         frame.render_widget(
-            Paragraph::new(line).style(ERROR_PANEL),
+            Paragraph::new(line).style(style),
             centered_cells(area, content, line, y),
         );
     }
