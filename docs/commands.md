@@ -2012,6 +2012,20 @@ unrepresentable cells and DOS control graphics (except the house glyph) with
 spaces. F2 in the prompt explicitly selects the full-frame UTF-8 option with
 LF endings, which includes the title, function keys, and scrollbar.
 
+F3 `Area` in the prompt chooses a part of the captured screen, for example one
+column or the text of a dialog without its frame. The captured screen comes back with a mark on it:
+
+- Press the mouse at one corner and drag to the other. Or move with the arrow
+  keys, press `*` or Space at the first corner and move on. Shift and an arrow key do both at once.
+  Home, End, Page Up and Page Down go to the edges.
+- Enter takes the part and returns to the prompt with `*` in the field, so a second Enter
+  copies it. Type a file name to save it instead. Esc returns without a change.
+- The part has exactly its cells. A wide character that the edge cuts becomes
+  a blank. F2 still changes between UTF-8, the default here, and the HIEW format.
+
+Outside this choice, a drag in Hex and Decode marks a block as before. With `Mouse = Off` the
+keys still work.
+
 Resize, format selection, and overwrite confirmation leave the captured
 dimensions and content intact. Export preserves the open document, pending
 edits, and any underlying dialog. Enter `*` and press Enter to copy the captured

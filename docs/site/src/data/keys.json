@@ -3136,6 +3136,12 @@
       "F2"
      ],
      "label": "Format"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Area"
     }
    ]
   },
@@ -9422,6 +9428,12 @@
       "F2"
      ],
      "label": "Format"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Area"
     }
    ]
   },
@@ -9441,6 +9453,12 @@
       "F2"
      ],
      "label": "Format"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Area"
     }
    ]
   },

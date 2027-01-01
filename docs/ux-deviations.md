@@ -2214,6 +2214,24 @@ goes on. The regression is
 **In Help**, Hex: Ctrl+Insert copies a marked block as hex digits, which Hex edit pastes back.
 HIEW has no such key. *Why:* Bytes go to another file or program without a file between.
 
+## CLIP-04
+
+**Pending**, for [#1790](https://github.com/stokaro/hiewbie/issues/1790). Press Alt+P. HIEW 8.63 asks for a
+file and writes the whole screen without its first and last row, or copies it with `*`. Hiewbie also has F3
+`Area` in this window. The captured screen comes back, and the mouse or the arrow keys mark a part of
+it. Enter returns with `*` in the field, so a second Enter copies the part:
+
+```text
+Alt+P, F3, drag over the cells, Enter, Enter
+Alt+P, F3, arrows, *, arrows, Enter, Enter
+```
+
+Only the chosen cells go out, so the text of a dialog comes without its frame. Everything else in the
+window stays as in HIEW, and a drag in Hex and Decode still marks a block. Hiewix 1.30, a later
+version of HIEW, selects with the mouse at any time. Tests:
+[`the_arrow_keys_take_a_part_of_a_dialog_without_its_frame`](../crates/hiewbie/src/terminal/screen_export.rs),
+[`shift_and_an_arrow_or_a_drag_choose_the_same_part`](../crates/hiewbie/src/terminal/screen_export.rs).
+
 ## HEX-01
 
 **Approved by the owner on 2026-12-28** for [#1711](https://github.com/stokaro/hiewbie/issues/1711)
