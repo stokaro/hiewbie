@@ -6092,7 +6092,7 @@ check the marks, crop boundary, filtering and opening by the actual path.
 
 ### FILE-04
 
-**Pending**, for [#257](https://github.com/stokaro/hiewbie/issues/257). HIEW 8.63 compares no files. Its modules
+**Approved by the owner on 2027-01-01**, for [#257](https://github.com/stokaro/hiewbie/issues/257). HIEW 8.63 compares no files. Its modules
 CRACK and others list the differences of two files at equal offsets. In hiewbie Alt+D shows the open file and
 another one, one above the other, as vbindiff does:
 
@@ -6107,8 +6107,10 @@ another one, one above the other, as vbindiff does:
  1Help   2Export 3Unlink 4Anchor 5Goto   6PrevDf 7NextDf 8Forget 9Reread
 ```
 
-Red is used here for bytes that differ, and not for a warning. Alt+D has no function in HIEW. The keys and the
-window wait for approval. Tests: [`compare_tests.rs`](../crates/hiewbie/src/terminal/compare_tests.rs).
+Red is used here for bytes that differ, and not for a warning. Alt+D has no function in HIEW. Without an anchor
+the lower title says `by offset` and the message `3584 bytes differ at equal offsets`, because a few inserted bytes
+give every later byte another partner. [#1813](https://github.com/stokaro/hiewbie/issues/1813) looks for such places by
+itself. Tests: [`compare_tests.rs`](../crates/hiewbie/src/terminal/compare_tests.rs).
 
 ### FILE-03
 

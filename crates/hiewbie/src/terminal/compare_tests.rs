@@ -87,7 +87,9 @@ fn differences_are_red_in_both_halves_and_f7_f6_walk_them() {
     assert_eq!(red(app, true), ["AA", "BB"]);
 
     assert_eq!(find(app, 7), (0x25, 0x25));
-    assert!(screen(app, 80, 25).contains("2 bytes changed"));
+    let shown = screen(app, 80, 25);
+    assert!(shown.contains("2 bytes differ at equal offsets"), "{shown}");
+    assert!(shown.contains(" of 00001003  by offset"), "{shown}");
     assert_eq!(find(app, 7), (0x800, 0x800));
     assert_eq!(find(app, 7), (0xFFF, 0x1000));
     assert!(screen(app, 80, 25).contains("3 bytes only below"));

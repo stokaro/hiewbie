@@ -126,7 +126,7 @@ fn the_text_names_each_difference() {
         "a -> b\n\
          \x20 00000001  00000001  changed         1  31 -> 58\n\
          \x20 0000000A  0000000A  right-only      1  2B\n\
-         2 differences: 1 bytes changed, 0 only left, 1 only right\n"
+         2 differences at equal offsets: 1 bytes changed, 0 only left, 1 only right\n"
     );
     assert_eq!(
         text(&run(files, &["a", "a"])),

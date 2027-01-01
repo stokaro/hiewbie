@@ -218,9 +218,14 @@ impl Report {
         }
         writeln!(
             output,
-            "{}{} differences: {} bytes changed, {} only left, {} only right",
+            "{}{} differences{}: {} bytes changed, {} only left, {} only right",
             if self.complete { "" } else { "The first " },
             self.differences.len(),
+            if self.anchors.is_empty() {
+                " at equal offsets"
+            } else {
+                ""
+            },
             sum("changed"),
             sum("left-only"),
             sum("right-only")

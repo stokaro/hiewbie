@@ -230,6 +230,16 @@ impl Panel {
             "bytes"
         };
         let what = match difference.kind {
+            // After an insertion everything behind it differs, until an anchor
+            // pairs the bytes again.
+            PartKind::Paired if self.alignment.anchors().is_empty() => {
+                let differ = if difference.length == 1 {
+                    "differs"
+                } else {
+                    "differ"
+                };
+                format!("{} {bytes} {differ} at equal offsets", difference.length)
+            }
             PartKind::Paired => format!("{} {bytes} changed", difference.length),
             PartKind::LeftOnly => format!("{} {bytes} only above", difference.length),
             PartKind::RightOnly => format!("{} {bytes} only below", difference.length),
@@ -603,7 +613,7 @@ impl<S: ByteSource> Ui<S> {
                 match (side, panel.linked, panel.alignment.anchors().len()) {
                     (Side::Left, ..) => String::new(),
                     (_, false, _) => "not linked".into(),
-                    (_, _, 0) => String::new(),
+                    (_, _, 0) => "by offset".into(),
                     (_, _, 1) => "1 anchor".into(),
                     (_, _, count) => format!("{count} anchors"),
                 }

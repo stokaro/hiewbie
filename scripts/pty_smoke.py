@@ -3484,7 +3484,7 @@ def compare_files(binary: Path, directory: Path) -> None:
         session.send(str(right).encode() + b"\r", "Open the other file")
         session.wait_for_screen("00000000 of 00001020", "the lower half is missing")
         session.send(F7, "Find the first difference")
-        session.wait_for_screen("1 byte changed", "the changed byte was not found")
+        session.wait_for_screen("1 byte differs at equal offsets", "the changed byte was not found")
         session.send(F7, "Find the next difference")
         session.wait_for_screen("00000200 of 00001000", "the gap was not found")
         session.send(F3, "Move only one file")
@@ -3525,7 +3525,8 @@ def compare_files(binary: Path, directory: Path) -> None:
     if shown != [("changed", 0x10, 0x10, 1), ("right-only", 0x200, 0x200, 0x20)]:
         raise SmokeFailure(f"the report has other differences: {shown}")
     printed = subprocess.run(
-        [binary, "--compare", left, right, "--anchor", "200:220", "--json"],
+        # The editor names a file by its real path, and a temporary directory can be a link.
+        [binary, "--compare", left.resolve(), right.resolve(), "--anchor", "200:220", "--json"],
         check=True,
         capture_output=True,
         timeout=ACTION_SECONDS,

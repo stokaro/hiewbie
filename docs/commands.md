@@ -634,8 +634,8 @@ the offset of its cursor.
 | Enter | Goes to this place in the editor. Alt+D comes back to the same comparison |
 | Esc | Returns to the editor |
 
-Without an anchor, both files are compared from their first bytes. When one of them has more bytes in the middle,
-everything behind them differs. Then press F3, move each file to the same place behind the gap, and press F4. From
+Without an anchor, the bytes at equal offsets are compared, and the title of the lower half says `by offset`. When one file
+has more bytes in the middle, everything behind them differs, and a few inserted bytes can show as thousands. Then press F3, move each file to the same place behind the gap, and press F4. From
 there on both go together, and the extra bytes stand alone in front of it. Several anchors are possible. An anchor that
 crosses older ones replaces them, because a byte has only one partner.
 
