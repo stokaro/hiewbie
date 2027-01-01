@@ -1384,6 +1384,34 @@ Backspace report an absent source value on a pending insertion. Once F9
 saves it, the inserted byte becomes part of the source baseline. The
 native PTY scenario checks both restore keys before and after reopening.
 
+### Paste and copy through the clipboard
+
+A registered HIEW 8.63 run at 80×25 for [#1789](https://github.com/stokaro/hiewbie/issues/1789)
+used a generated file with the bytes 00 to 3F. The clipboard got Unicode text before
+each start. F3 opened Hex edit, and Shift+Insert pasted.
+
+| Start | Clipboard | Result |
+| --- | --- | --- |
+| Hex column, offset 0 | `DE AD zz be-EF 1` | DE AD BE EF at 0, cursor at 4. The digit without a pair is left out |
+| Offset 2 after typing `A` | `AABBCC` | AA BB CC at 2. The typed digit does not count |
+| Low digit of offset 0 | `AABB` | AA BB at 0 |
+| Hex column, offset 0 | `0xDE, 0xAD` | 0D E0 AD at 0 |
+| Hex column, offset 0 | `0x1, 0x2` | 01 02 at 0 |
+| Hex column, offset 0 | `0x1, 0x23, 0x4` | 01 02 30 at 0 |
+| Hex column, offset 0 | `DE AD B` | DE AD at 0 |
+| Hex column, offset 0 | `0xDEAD` | 0D EA at 0 |
+| Hex column, offset 0 | `00000010: DE AD` | 00 00 00 10 DE AD at 0 |
+| Hex column, offset 0 | `xyz` | No change |
+| Offset 3Dh of 40h | `0102030405060708` | The bytes go past the end, and the file has 45h bytes |
+| Character column, offset 0 | `Hello` | 48 65 6C 6C 6F at 0 |
+| View, Code edit, Text | Digits or text | No change |
+
+Esc after a paste restored the file. Ctrl+V did nothing in Hex edit.
+
+In Hex view, Shift+Delete copied a fixed block as text in the OEM code page. The bytes
+41 80 E0 0A arrived as U+0041, U+00C7, U+03B1 and U+000A. A block that began with a zero byte
+arrived empty. Shift+Delete in Hex edit and Ctrl+Insert in Hex view left the clipboard unchanged.
+
 ### XOR a pattern in Hex and Decode Edit
 
 In the licensed Windows 80×25 run, F8 in Hex Edit opened the `XOR string`

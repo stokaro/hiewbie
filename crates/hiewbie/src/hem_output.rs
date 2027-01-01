@@ -454,14 +454,10 @@ pub(crate) fn pressable(keys: &Keys, code: u32) -> bool {
 }
 
 fn parse_hex(text: &str) -> Option<Vec<u8>> {
-    let digits: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    if !digits.len().is_multiple_of(2) {
-        return None;
+    if text.trim().is_empty() {
+        return Some(Vec::new());
     }
-    (0..digits.len())
-        .step_by(2)
-        .map(|at| u8::from_str_radix(&digits[at..at + 2], 16).ok())
-        .collect()
+    hiewbie_core::hex_text::parse_hex_text(text).ok()
 }
 
 /// Answers a question with the next answer, and records the exchange.
@@ -1165,7 +1161,9 @@ mod tests {
         assert_eq!(function_key("shift+f10"), Some(0xFF5D));
         assert_eq!(function_key("Alt+F13"), None);
         assert_eq!(parse_hex("aa 55"), Some(vec![0xAA, 0x55]));
+        assert_eq!(parse_hex("0xaa, 0x5"), Some(vec![0xAA, 0x05]));
         assert_eq!(parse_hex("a"), None);
+        assert_eq!(parse_hex("a a"), None);
         let mut row = KeyRow::default();
         row.keys[1].0 = true;
         let keys: Keys = [Some(row), None, None, None];

@@ -382,7 +382,7 @@ function sendToSession(session, action, args = {}) {
     }
     const requestId = nextRequestId++;
     if (action === "inspect" && args.visible === false) session.closeInspectionRequest = requestId;
-    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "patch_take_back", "text_patch_apply", "discard", "begin", "run_extension", "file_set_replace"].includes(action)
+    if (["key", "undo", "redo", "restore", "restore_previous", "assembly", "assembly_apply", "patch_take_back", "text_patch_apply", "discard", "begin", "run_extension", "file_set_replace", "fill_block"].includes(action)
         || action === "named" && ["block.fill", "block.fill-random"].includes(args.id)) {
         if (session === activeSession) invalidateDownload();
         session.pendingDownload = null;
@@ -2030,7 +2030,9 @@ const promptEncoder = new TextEncoder();
 const unsafePromptInput = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 const isPrintableAscii = (value) => /^[ -~]*$/.test(value);
 const isUnicodeScalar = (value) => /^[^\uD800-\uDFFF]$/u.test(value);
-const isHexSearchText = (value) => /^[0-9a-f? ]*$/i.test(value);
+// The characters of a list of bytes. The core reads it and explains a refusal.
+const isHexListText = (value) => /^[0-9a-fx?\\\s,;:\-{}[\]()]*$/i.test(value);
+const hexRowsToLine = (value) => value.replaceAll(/[\t\r\n]+/g, " ");
 const maxSymbolBytes = 4096;
 const isAddressText = (value) => /^[0-9a-fht.:+%$` -]*$/i.test(value);
 const normalizeNumericPaste = (value) => value.replace(/^([+-]?)0[xX]([0-9a-f]+)$/i, "$1$2");
@@ -2258,6 +2260,17 @@ function goto() {
     }
 }
 
+async function copyBlock(characters) {
+    if (!frame || frame.editing || operationBusy()) return;
+    const answer = await send("copy_block", { characters });
+    if (typeof answer?.clipboard !== "string") return;
+    try {
+        await navigator.clipboard.writeText(answer.clipboard);
+    } catch {
+        status.textContent = "Clipboard unavailable. Use Download raw block.";
+    }
+}
+
 async function copyAddress() {
     if (!frame || frame.editing || operationBusy() || !frame.address_copy) return;
     const address = frame.address_copy;
@@ -2375,7 +2388,8 @@ function search() {
         cancel,
         validatePaste: (text) => instructions.field.checked
             ? isPrintableAscii(text)
-            : !hex.field.checked || isHexSearchText(text),
+            : !hex.field.checked || isHexListText(text),
+        normalizePaste: (text) => hex.field.checked && !instructions.field.checked ? hexRowsToLine(text) : text,
     });
     const last = button("F5 GoLast", () => {
         closePanel();
@@ -2668,11 +2682,13 @@ function showFileSetSearch(replace = false) {
     error.setAttribute("role", "alert");
     error.hidden = true;
     bindDataOnlyPaste(state.query.field, error, {
-        validate: (text) => !state.hex.field.checked || isHexSearchText(text),
+        validate: (text) => !state.hex.field.checked || isHexListText(text),
+        normalize: (text) => state.hex.field.checked ? hexRowsToLine(text) : text,
     });
     if (replace) {
         bindDataOnlyPaste(state.replacement.field, error, {
-            validate: (text) => !state.hex.field.checked || /^[0-9a-f ]*$/i.test(text),
+            validate: (text) => !state.hex.field.checked || isHexListText(text) && !text.includes("?"),
+            normalize: (text) => state.hex.field.checked ? hexRowsToLine(text) : text,
         });
     }
     state.progress = document.createElement("pre");
@@ -4624,8 +4640,9 @@ function sendHemAnswer(data, answer) {
 }
 
 function parseHemHex(value, capacity) {
-    const digits = value.replaceAll(/\s/g, "");
-    if (!digits.length || digits.length % 2 || !/^[0-9a-f]+$/i.test(digits)) return null;
+    const numbers = value.trim().split(/\s+/);
+    if (!numbers.every((digits) => /^[0-9a-f]+$/i.test(digits) && digits.length % 2 === 0)) return null;
+    const digits = numbers.join("");
     const bytes = [];
     for (let at = 0; at < digits.length && bytes.length < capacity; at += 2) {
         bytes.push(Number.parseInt(digits.slice(at, at + 2), 16));
@@ -5807,23 +5824,25 @@ function showStructural() {
 function showBlockFill() {
     if (!frame?.block_marked || frame.editing || frame.mode === "Text" || operationBusy()) return;
     const pattern = input("Hexadecimal fill pattern", "00");
-    pattern.field.maxLength = 100;
+    pattern.field.maxLength = 160;
     const range = document.createElement("p");
     range.textContent = "Offset " + frame.block_offset + " · " + BigInt("0x" + frame.block_length) + " bytes";
     const note = document.createElement("p");
     note.setAttribute("role", "alert");
     const apply = button("Fill block", null, "submit");
-    bindDataOnlyPaste(pattern.field, note, { validate: (pasted) => /^[0-9a-f\s]+$/i.test(pasted) });
+    bindDataOnlyPaste(pattern.field, note, {
+        validate: (text) => isHexListText(text) && !text.includes("?"), normalize: hexRowsToLine,
+    });
     const random = button("Random bytes", () => {
         const seed = crypto.getRandomValues(new BigUint64Array(1))[0].toString();
-        return fill({ id: "block.fill-random", arguments: { seed } });
+        return fill("named", { id: "block.fill-random", arguments: { seed } });
     });
     openPanel("Fill block", [range, pattern.wrapper, note, apply, random, button("Cancel", closePanel)]);
-    const fill = async (command) => {
+    const fill = async (action, command) => {
         if (apply.disabled) return;
         apply.disabled = random.disabled = true;
         invalidateDownload();
-        const next = await send("named", command);
+        const next = await send(action, command);
         if (!dialogForm.contains(apply)) return;
         if (next && !next.request_failed) closePanel();
         else {
@@ -5834,14 +5853,7 @@ function showBlockFill() {
     };
     dialogForm.onsubmit = async (event) => {
         event.preventDefault();
-        const text = pattern.field.value.replaceAll(/\s/g, "");
-        if (!/^(?:[0-9a-f]{2}){1,20}$/i.test(text)) {
-            note.textContent = "Enter 1 to 20 complete hexadecimal bytes.";
-            note.hidden = false;
-            return;
-        }
-        const bytes = text.match(/../g).map((byte) => Number.parseInt(byte, 16));
-        await fill({ id: "block.fill", arguments: { pattern: bytes } });
+        await fill("fill_block", { pattern: pattern.field.value });
     };
 }
 
@@ -6218,6 +6230,12 @@ function getBrowserActions() {
             viewing && binary, binaryReason, "Review a local file range before staging it.", "Ctrl+F2"),
         action("block.export", "Download raw block", "File", startRawBlockExport,
             viewing && selected, !viewing ? viewReason : blockReason, "Prepare a separate download of the selected bytes.", "F2"),
+        action("block.copy-bytes", "Copy block bytes to the clipboard", "Edit", () => copyBlock(false),
+            viewing && selected, !viewing ? viewReason : blockReason,
+            "Copy the selected bytes as pairs of hex digits. Hex edit takes them back.", "Ctrl+Insert", ["hex", "clipboard"]),
+        action("block.copy-text", "Copy block text to the clipboard", "Edit", () => copyBlock(true),
+            viewing && selected, !viewing ? viewReason : blockReason,
+            "Copy the characters that Hex shows for the selected bytes.", "Shift+Delete", ["text", "clipboard"]),
         action("block.copy", "Copy selected block", "Edit", () => showBlockTransfer("copy"),
             selected, blockReason, "Choose a destination and Insert or Overwrite placement."),
         action("block.move", "Move selected block", "Edit", () => showBlockTransfer("move"),
@@ -7219,7 +7237,8 @@ function contextActions() {
         }
     }
     if (frame.block_marked) {
-        for (const id of ["block.copy", "block.move", "block.delete", "block.clear"]) add(id);
+        for (const id of ["block.copy-bytes", "block.copy-text", "block.copy", "block.move", "block.delete",
+            "block.clear"]) add(id);
     } else if (!frame.editing && frame.mode !== "Text") add("block.select-all");
     for (const command of frame.extension_commands ?? []) {
         if (!command.context) continue;
@@ -7821,6 +7840,8 @@ document.addEventListener("keydown", (event) => {
     } else if (event.ctrlKey && !event.shiftKey && lower === "b"
         && frame?.mode === "Decode" && !frame.editing && !operationBusy()) action = showBranchTargets;
     else if (event.ctrlKey && key === "Backspace" && ready) action = showFileSessions;
+    else if (event.ctrlKey && !event.shiftKey && key === "Insert" && ready && !field
+        && !frame.editing && frame.mode !== "Text" && !operationBusy()) action = () => copyBlock(false);
     else if (operationBusy()) {
         if (key === "Escape") action = cancelOperation;
     } else if (frame && !field) {
@@ -7843,7 +7864,8 @@ document.addEventListener("keydown", (event) => {
             const direction = ["ArrowLeft", "ArrowUp", "PageUp"].includes(key) ? -1 : 1;
             action = () => send("move", { direction, row: ["ArrowUp", "ArrowDown"].includes(key), page: key.startsWith("Page") });
         } else if (!event.ctrlKey && frame.editing) {
-            if (key === "Insert") action = () => send("named", { id: "edit.toggle-insert" });
+            // The browser turns Shift+Insert into a paste.
+            if (key === "Insert") action = event.shiftKey ? null : () => send("named", { id: "edit.toggle-insert" });
             else if (frame.mode === "Text") {
                 if ([...key].length === 1) action = () => send("key", { input: key });
             } else if (key === "Delete") action = () => send("named", { id: "edit.delete-bytes", arguments: { length: "1" } });
@@ -7861,6 +7883,7 @@ document.addEventListener("keydown", (event) => {
         } else if (!event.ctrlKey && key === "Backspace") action = () => send("named", { id: "navigate.return" });
         else if (!event.ctrlKey && key === ";" && frame.mode !== "Text") action = () => showAnnotations("comment");
         else if (!event.ctrlKey && key === "$") action = copyAddress;
+        else if (!event.ctrlKey && event.shiftKey && key === "Delete" && frame.mode !== "Text") action = () => copyBlock(true);
         else if (!event.ctrlKey && key === "*" && frame.mode !== "Text" && !event.repeat) action = () => send("mark_block");
         else if (!event.ctrlKey && !event.shiftKey && key === " " && frame.mode === "Decode") action = showCodeRow;
         else if (!event.ctrlKey && frame.mode === "Decode" && branchKey(event)) {
@@ -7876,6 +7899,15 @@ document.addEventListener("keydown", (event) => {
         event.preventDefault();
         action();
     }
+});
+
+// Only Hex edit takes bytes. The browser delivers Ctrl+V, Cmd+V, Shift+Insert
+// and its menu as this event, so a paste never arrives as keys.
+document.addEventListener("paste", (event) => {
+    if (textControl(event.target) || !popup.hidden || !frame?.editing || frame.mode !== "Hex" || operationBusy()) return;
+    event.preventDefault();
+    const text = event.clipboardData?.getData("text/plain");
+    if (text) send("paste_bytes", { text });
 });
 
 download.addEventListener("click", () => {

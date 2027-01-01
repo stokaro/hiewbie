@@ -434,7 +434,14 @@ fn a_request_without_a_clear_meaning_is_refused() {
             "either --find with --replace, or --script",
         ),
         (&["--find", "01", "--replace", "02"], "at least one file"),
-        (&["--find", "0", "--replace", "02", "a.bin"], "byte pairs"),
+        (
+            &["--find", "0", "--replace", "02", "a.bin"],
+            "0 has an odd number of digits",
+        ),
+        (
+            &["--find", "01", "--replace", "0xDEAD", "a.bin"],
+            "the byte order of 0xDEAD",
+        ),
         (&["--find", "0102", "--replace", "??", "a.bin"], "length of"),
         (
             &["--find", "01", "--find", "02", "--replace", "02", "a.bin"],

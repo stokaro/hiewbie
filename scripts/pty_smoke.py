@@ -5730,7 +5730,8 @@ def block_fill(binary: Path, directory: Path, *, record: bool) -> list[list]:
         session.send(ESC, "Return from assembly to the fill form")
         session.send(bracketed_paste(b"AB"), "Paste byte AB into the Hex pattern")
         caret = draft_caret("90 AB")
-        session.send(bracketed_paste(b"EF?"), "Reject malformed Hex paste atomically", expect_output=b"hex digits")
+        session.send(bracketed_paste(b"EF?"), "Reject malformed Hex paste atomically",
+                     expect_output=b"'?' is not a hex digit")
         if draft_caret("90 AB") != caret or screen.contains("90 AB EF"):
             session.fail("invalid Hex paste changed the fill bytes or caret")
         session.send(b"\r", "Stage the repeated pattern")
@@ -9401,6 +9402,24 @@ def screen_export(binary: Path, directory: Path, *, record: bool) -> list[list]:
         return sanitized_events(session.events, str(path.parent.resolve()))
 
 
+def hex_paste(binary: Path, directory: Path) -> None:
+    """Paste bytes in Hex edit through the terminal and save them (CLIP-01)."""
+    path = directory / "hex-paste.bin"
+    path.write_bytes(bytes(range(8)))
+    with PtySession(binary, path, "Hex paste") as session:
+        session.send(F3 + bracketed_paste(b"DE AD B"), "Refuse half a byte",
+                     expect_output=b"B has an odd number of digits")
+        session.send(bracketed_paste(b"DE AD, 0xB"), "Paste hex digits", expect_output=b"Pasted 3 bytes")
+        session.send(b"\t" + bracketed_paste(b"Hi"), "Paste characters", expect_output=b"Pasted 2 bytes")
+        session.send(b"\x1a", "Undo the second paste")
+        # Keys inside a paste never run: the edit is still open and unsaved.
+        session.send(bracketed_paste(b"\x1b[20~\x1b"), "Refuse pasted keys", expect_output=b"Paste rejected")
+        session.expect_file(bytes(range(8)))
+        session.send(F9, "Save", commit_path=path)
+        session.expect_file(b"\xde\xad\x0b" + bytes(range(3, 8)))
+        session.send(F10, "Quit", expect_exit=True)
+
+
 def clipboard(binary: Path, directory: Path) -> None:
     """Copy a screen and text of an extension, and read a file argument.
 
@@ -9442,6 +9461,13 @@ def clipboard(binary: Path, directory: Path) -> None:
         if len(rows) != HEIGHT - 1 or "70 71 72 73" not in rows[0] or "pqrstuvwxyz{|}~⌂" not in rows[0]:
             session.fail(f"the clipboard got the wrong screen: {rows[:2]}")
         session.send(F5 + b"0F\r*" + F5 + b"10\r*", "Mark bytes 0Fh and 10h")
+        for key, name, text in (
+            (b"\x1b[2;5~", "hex digits", "7F 80"), (b"\x1b[3;2~", "characters", "⌂Ç"),
+        ):
+            session.send(key, f"Copy the block as {name}")
+            shows(f"Copied 2 bytes as {name}")
+            if stored.read_text(encoding="utf-8") != text:
+                session.fail(f"the clipboard got the wrong {name}: {stored.read_text()!r}")
         session.send(F11 + F2 + bracketed_paste(str(directory / "copy-as-c.hxe").encode()) + b"\r",
                      "Load the output example")
         shows("Block as a C array")
@@ -14195,6 +14221,7 @@ def main() -> int:
             print("PASS: exact HIEW body and full UTF-8 export, modal capture, cancellation, and confirmed replacement")
             screen_export_nested_caret(binary, root / "screen-nested-caret")
             clipboard(binary, root / "clipboard")
+            hex_paste(binary, root)
             extension_requests(binary, root / "extension-requests")
             print("PASS: an extension sends a request only after consent, and Escape leaves a silent server")
             extension_programs(binary, root / "extension-programs")

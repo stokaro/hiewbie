@@ -1,6 +1,7 @@
 use hiewbie_core::assembly::MAX_SOURCE_BYTES;
 use hiewbie_core::codepage::{cp437, pc_glyph};
 use hiewbie_core::formats::BinaryFormat;
+use hiewbie_core::hex_text::parse_hex_text;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::{BlockPattern, ByteSource, MAX_BLOCK_PATTERN_BYTES, ViewMode};
 use ratatui::Frame;
@@ -9,7 +10,9 @@ use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
 use super::assembly::AssemblyField;
-use super::field::{History, HistoryMenu, check_paste, opens_inserting, toggles_insert};
+use super::field::{
+    HEX_PASTE_WIDTH, History, HistoryMenu, check_paste, opens_inserting, pasted_hex, toggles_insert,
+};
 use super::modal_keys::{self, Bar, Binding};
 use super::render::{
     ACTIVE_SEARCH_FIELD, PANEL, dialog_surface, dialog_surface_with_bottom_title, row,
@@ -20,7 +23,7 @@ use super::{
 };
 use crate::settings::cursor::CaretMode;
 
-const PATTERN_PASTE_LIMIT: usize = MAX_BLOCK_PATTERN_BYTES * 3;
+const PATTERN_PASTE_LIMIT: usize = MAX_BLOCK_PATTERN_BYTES * HEX_PASTE_WIDTH;
 
 #[derive(Clone, Copy)]
 enum PatternCommand {
@@ -171,15 +174,14 @@ impl BytePatternInput {
         })
     }
 
-    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) -> Result<(), &'static str> {
+    pub(super) fn paste(&mut self, data: Result<&str, &'static str>) -> Result<(), String> {
         if !self.has_caret() {
             return Ok(());
         }
         if let Some(assembly) = &mut self.assembly {
-            return assembly.source.paste(data);
+            return assembly.source.paste(data).map_err(str::to_owned);
         }
         let text = data?;
-        check_paste(text, PATTERN_PASTE_LIMIT)?;
         let saved = (self.bytes.clone(), self.position, self.replace_on_input);
         let result = self.paste_pattern(text);
         if result.is_err() {
@@ -188,26 +190,25 @@ impl BytePatternInput {
         result
     }
 
-    fn paste_pattern(&mut self, text: &str) -> Result<(), &'static str> {
-        for ch in text.chars() {
-            let fits = match self.field {
-                EntryColumn::Hex if ch == ' ' => continue,
-                EntryColumn::Hex => {
-                    let digit = ch
-                        .to_digit(16)
-                        .ok_or("Paste requires hex digits and spaces")?;
-                    self.write_digit(digit as u8)
-                }
-                EntryColumn::Ascii => {
-                    let byte = pattern_byte(ch).ok_or("Character is unavailable in CP437")?;
-                    self.write_byte(byte)
-                }
-            };
-            if !fits {
-                return Err("Paste exceeds the byte pattern limit");
+    fn paste_pattern(&mut self, text: &str) -> Result<(), String> {
+        let bytes = match self.field {
+            EntryColumn::Hex if !text.is_empty() => {
+                let inside_byte = self.position % 2 != 0 && !self.replace_on_input;
+                pasted_hex(text, PATTERN_PASTE_LIMIT, inside_byte, parse_hex_text)?
             }
+            _ => {
+                check_paste(text, PATTERN_PASTE_LIMIT)?;
+                text.chars()
+                    .map(pattern_byte)
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or("Character is unavailable in CP437")?
+            }
+        };
+        if bytes.into_iter().all(|byte| self.write_byte(byte)) {
+            Ok(())
+        } else {
+            Err("Paste exceeds the byte pattern limit".into())
         }
-        Ok(())
     }
 
     fn write_byte(&mut self, byte: u8) -> bool {

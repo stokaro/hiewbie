@@ -2163,6 +2163,40 @@ Ctrl+B already stands in for Insert in Hex edit, in a block transfer and in Read
 block. Help shows `Ctrl-B / Insert` on macOS and `Insert / Ctrl-B` elsewhere.
 `insert_adds_an_empty_line_and_enter_closes_its_field` checks both keys.
 
+## CLIP-01
+
+**Approved by the owner on 2027-01-01** for [#1789](https://github.com/stokaro/hiewbie/issues/1789), as a
+divergence for data integrity. In Hex edit, paste starts at the cursor as in the
+[observation](reference/hiew-8.63.md#paste-and-copy-through-the-clipboard) of HIEW 8.63, which skips
+everything that is no hex digit and joins the digits that remain. So `0xDE, 0xAD` becomes 0D E0 AD,
+`0x1, 0x23, 0x4` becomes 01 02 30, and `DE AD B` becomes DE AD without a message. In hiewbie a text that is
+not certain changes neither the file nor the cursor, and Undo is no excuse for it. Each number after `0x` or
+`\x` is one byte, so `0x1, 0x2` is 01 02. The whole text is refused when bare digits do not pair up, when a
+prefixed number is wider than a byte, when a number before a colon looks like an address, and when there is
+any other character. The message names the part. Text with control characters, which a terminal can send, is
+refused too. Ctrl+V pastes as Shift+Insert does, and one Ctrl+Z takes the whole paste back.
+
+Every field that takes bytes uses the same [parser](../crates/hiewbie-core/src/hex_text.rs), also in Search and
+Ctrl+F3. The regressions are with the parser and in the
+[clipboard tests](../crates/hiewbie/src/terminal/hex_clipboard_tests.rs). Heuristics for dumps and a choice of
+the byte order do not belong in this paste. They can become commands of their own.
+
+**In Help**, Hex: Paste writes all bytes of a hex text or nothing, and says what is not clear.
+HIEW skips unknown characters and joins the other digits. *Why:* No wrong byte gets in unnoticed.
+
+## CLIP-02
+
+**Approved by the owner on 2027-01-01** for [#1789](https://github.com/stokaro/hiewbie/issues/1789). Mark a block in
+Hex. HIEW 8.63 copies it with Shift+Delete as characters, and it has no key that copies the bytes:
+Ctrl+Insert does nothing. In hiewbie Ctrl+Insert copies the bytes as hex digits, which Hex edit pastes
+back. Shift+Delete copies the characters as in HIEW, with one difference that the owner approved by name.
+HIEW ends the text at the first zero byte. Hiewbie writes the blank that Hex shows and
+goes on. The regression is
+[`a_marked_block_goes_out_as_digits_or_characters_and_back`](../crates/hiewbie/src/terminal/hex_clipboard_tests.rs).
+
+**In Help**, Hex: Ctrl+Insert copies a marked block as hex digits, which Hex edit pastes back.
+HIEW has no such key. *Why:* Bytes go to another file or program without a file between.
+
 ## HEX-01
 
 **Approved by the owner on 2026-12-28** for [#1711](https://github.com/stokaro/hiewbie/issues/1711)

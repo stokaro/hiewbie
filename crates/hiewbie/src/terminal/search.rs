@@ -6,6 +6,7 @@ use std::sync::Arc;
 use hiewbie_core::assembly::{self, MAX_SOURCE_BYTES};
 use hiewbie_core::codepage::{cp437_case_map, cp866_case_map};
 use hiewbie_core::formats::{Endian, FileRange};
+use hiewbie_core::hex_text::parse_hex_mask;
 use hiewbie_core::instructions::DecodeMode;
 use hiewbie_core::translation::TranslationTable;
 use hiewbie_core::{
@@ -17,7 +18,7 @@ use hiewbie_core::{
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::assembly::{AssemblyField, Choices};
-use super::field::{Field, HistoryMenu, check_paste};
+use super::field::{Field, HEX_PASTE_WIDTH, HistoryMenu, check_paste, pasted_hex};
 use super::text_encoding::{HexTable, TextByteEncoding, TextDecoder, utf8_hex_glyphs};
 use super::{Dialog, Ui, escaped_text, is_control_char, unsafe_terminal_character};
 
@@ -1280,6 +1281,7 @@ impl SearchDialog {
         ) {
             (SearchField::Text, TextByteEncoding::Utf8, false) => MAX_SEARCH_PATTERN_BYTES,
             (SearchField::Text, TextByteEncoding::Utf16(_), _) => MAX_SEARCH_PATTERN_BYTES * 2,
+            (SearchField::Hex, ..) => MAX_SEARCH_PATTERN_BYTES * HEX_PASTE_WIDTH,
             _ => MAX_SEARCH_PATTERN_BYTES * 3,
         }
     }
@@ -1331,19 +1333,28 @@ impl SearchDialog {
             return;
         }
         self.error = data
-            .and_then(|text| {
-                check_paste(text, self.paste_limit())?;
-                if self.field == SearchField::Hex
-                    && !text
-                        .chars()
-                        .all(|ch| matches!(ch, ' ' | '?') || ch.is_ascii_hexdigit())
-                {
-                    return Err("Paste into Hex requires hexadecimal digits, spaces, or ? masks");
-                }
-                self.put(text)
+            .map_err(str::to_owned)
+            .and_then(|text| self.paste_query(text))
+            .err();
+    }
+
+    fn paste_query(&mut self, text: &str) -> Result<(), String> {
+        let limit = self.paste_limit();
+        if self.field == SearchField::Text || text.is_empty() {
+            check_paste(text, limit)?;
+            return self.put(text).map_err(str::to_owned);
+        }
+        let inside_byte = !self.input.caret().is_multiple_of(2) && !self.input.replaces_on_input();
+        let digits = pasted_hex(text, limit, inside_byte, parse_hex_mask)?
+            .into_iter()
+            .flatten()
+            .map(|digit| {
+                digit.map_or('?', |digit| {
+                    char::from(b"0123456789ABCDEF"[usize::from(digit)])
+                })
             })
-            .err()
-            .map(str::to_owned);
+            .collect::<String>();
+        self.put(&digits).map_err(str::to_owned)
     }
 }
 

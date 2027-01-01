@@ -29,6 +29,7 @@ mod help;
 mod hem;
 #[cfg(windows)]
 mod hem_console;
+mod hex_clipboard;
 mod hex_view;
 mod input;
 mod integer_edit;
@@ -3571,6 +3572,7 @@ impl<S: ByteSource> Ui<S> {
                 Some(Dialog::Screen(panel)) => panel.paste_limit(),
                 Some(Dialog::Integer(panel)) => panel.paste_limit(),
                 Some(Dialog::FileName(prompt)) => prompt.paste_limit(),
+                None if self.pastes_bytes() => Some(hiewbie_core::hex_text::HEX_TEXT_LIMIT),
                 _ => None,
             }
         };
@@ -3610,6 +3612,10 @@ impl<S: ByteSource> Ui<S> {
         }
         if let Some(prompt) = &mut self.screen_export {
             prompt.paste(data);
+            return;
+        }
+        if self.dialog.is_none() && self.pastes_bytes() {
+            self.paste_into_hex(data);
             return;
         }
         let last = self.calculator.last_result();
@@ -3677,9 +3683,7 @@ impl<S: ByteSource> Ui<S> {
         if self.reopen_required {
             return;
         }
-        self.notice(
-            "Paste rejected: this version accepts typed byte edits only; no pasted commands ran",
-        );
+        self.notice("Paste rejected: bytes can be pasted in Hex edit (F3); no pasted commands ran");
     }
 
     fn save_failed(&mut self, error: SaveError) {
@@ -3891,6 +3895,9 @@ impl<S: ByteSource> Ui<S> {
                 self.dialog_key(key)
             };
         }
+        if self.pastes_bytes() && self.clipboard_key(key, clipboard::read) {
+            return UiAction::Continue;
+        }
         if let Some(action) = self.resident_key(key) {
             return action;
         }
@@ -4002,6 +4009,15 @@ impl<S: ByteSource> Ui<S> {
                 && matches!(key.modifiers, KeyModifiers::NONE | KeyModifiers::SHIFT)
             {
                 return self.dispatch(Command::ViewControl(ViewControl::CopyAddress));
+            }
+            match (key.code, key.modifiers) {
+                (KeyCode::Delete, KeyModifiers::SHIFT) => {
+                    return self.dispatch(Command::ViewControl(ViewControl::CopyBlockText));
+                }
+                (KeyCode::Insert, KeyModifiers::CONTROL) => {
+                    return self.dispatch(Command::ViewControl(ViewControl::CopyBlockBytes));
+                }
+                _ => {}
             }
             let annotation = match (key.code, key.modifiers) {
                 (KeyCode::Char(';'), KeyModifiers::NONE)

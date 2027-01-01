@@ -10,13 +10,19 @@ mod text_patch;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use hiewbie_core::codepage::{cp437_case_map, cp866_case_map, encode_cp437, pc_glyph};
+use hiewbie_core::codepage::{
+    cp437_case_map, cp866_case_map, encode_cp437, encode_pc_glyph, pc_glyph,
+};
 use hiewbie_core::encoding;
 use hiewbie_core::extensions::{Catalog, Decision, Entry};
 use hiewbie_core::formats::compressed::{DecodeSection, DecodedSection, LogicalOffset};
 use hiewbie_core::formats::{
     DecodeLinearRange, DecodedLinearRange, Endian, FileRange, HeaderFieldValue, LinearRangeBacking,
     LinearRangeOrigin, StructureKind,
+};
+use hiewbie_core::hex_text::{
+    CLIPBOARD_BLOCK_LIMIT, HEX_TEXT_LIMIT, format_hex_text, has_control_data, parse_hex_text,
+    text_control_byte,
 };
 use hiewbie_core::instructions::{AddressOperand, DecodeMode};
 use hiewbie_core::listing::{
@@ -33,11 +39,11 @@ use hiewbie_core::{
     BookmarkCommand, BookmarkMark, BookmarkViewport, ByteSource, CodeRow, Command, CommandScript,
     CursorOffsetTarget, Document, DocumentRevision, Editor, Effect, EncodedCharacter, FileOffset,
     HexSearchPattern, InstructionRelocations, InstructionSearchStep, IntegerTarget, IntegerWidth,
-    LiteralReplacement, MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress, PatchStage,
-    PeChecksumProgress, PeChecksumProposal, PeChecksumRun, PlaybackStart, ReferenceDomain,
-    ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback, ScriptStep, SearchCase,
-    SearchDirection, SearchProgress, SearchRepeat, SearchRequest, SearchStream, TextEntry,
-    Utf16Alignment, ViewMode, printable_text, resolve_command, summary,
+    LiteralReplacement, MAX_EDIT_BYTES, MAX_READ_BYTES, PatchEncoder, PatchPlan, PatchProgress,
+    PatchStage, PeChecksumProgress, PeChecksumProposal, PeChecksumRun, PlaybackStart,
+    ReferenceDomain, ReferenceList, ReferenceListProgress, ReferenceScope, ScriptPlayback,
+    ScriptStep, SearchCase, SearchDirection, SearchProgress, SearchRepeat, SearchRequest,
+    SearchStream, TextEntry, Utf16Alignment, ViewMode, printable_text, resolve_command, summary,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -327,6 +333,17 @@ pub(crate) enum Request {
         part: Option<usize>,
     },
     LogicalCancel,
+    /// Bytes from the clipboard in Hex edit, never keys.
+    PasteBytes {
+        text: String,
+    },
+    CopyBlock {
+        characters: bool,
+    },
+    /// Fill the marked block with the bytes that the text lists.
+    FillBlock {
+        pattern: String,
+    },
     Search {
         input: String,
         hex: bool,
@@ -1522,6 +1539,9 @@ pub(crate) struct Frame {
     mode: &'static str,
     cursor: String,
     address_copy: Option<String>,
+    /// Only the answer to `copy_block` has it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    clipboard: Option<String>,
     profile: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     code_section: Option<String>,
@@ -1662,6 +1682,8 @@ struct TextPlacement {
 
 pub(crate) struct Session<S: ByteSource> {
     member_parent: Option<Box<Self>>,
+    /// Text that the next frame hands to the clipboard of the page.
+    clipboard: Option<String>,
     inspector_enabled: bool,
     instruction_descriptions: bool,
     editor: Editor<S>,
@@ -1777,6 +1799,7 @@ impl<S: ByteSource> Session<S> {
             columns: 80,
             rows: 22,
             low_nibble: false,
+            clipboard: None,
             inspector_enabled: false,
             instruction_descriptions: true,
             code_page: Vec::new(),
@@ -2452,6 +2475,10 @@ impl<S: ByteSource> Session<S> {
                 }
                 command
             }
+            Request::FillBlock { pattern } => {
+                let pattern = parse_hex_text(&pattern).map_err(hiewbie_core::Error::InvalidHex)?;
+                Command::FillBlock(hiewbie_core::BlockPattern::new(&pattern)?)
+            }
             Request::AnnotationHide => {
                 self.annotations_visible = false;
                 return Ok(());
@@ -2896,6 +2923,25 @@ impl<S: ByteSource> Session<S> {
                 }
             }
             Request::Key { .. } => return Ok(()),
+            Request::PasteBytes { text } => return self.paste_bytes(&text),
+            Request::CopyBlock { characters } => {
+                let bytes = self.editor.read_marked_block(CLIPBOARD_BLOCK_LIMIT)?;
+                let (text, what) = if characters {
+                    let text = bytes
+                        .iter()
+                        .map(|&byte| {
+                            text_control_byte(char::from(byte))
+                                .map_or_else(|| pc_glyph(byte), char::from)
+                        })
+                        .collect();
+                    (text, "characters")
+                } else {
+                    (format_hex_text(&bytes), "hex digits")
+                };
+                self.clipboard = Some(text);
+                self.status = format!("Copied {} bytes as {what}", bytes.len());
+                return Ok(());
+            }
             Request::Follow { label } => {
                 let Some(index) = BRANCH_LABELS
                     .iter()
@@ -4522,35 +4568,10 @@ impl<S: ByteSource> Session<S> {
         hex: bool,
     ) -> Result<Vec<u8>, hiewbie_core::Error> {
         if hex {
-            let digits = input
-                .chars()
-                .filter(|character| !character.is_ascii_whitespace())
-                .collect::<Vec<_>>();
-            if !digits.len().is_multiple_of(2)
-                || digits.iter().any(|digit| !digit.is_ascii_hexdigit())
-            {
-                return Err(hiewbie_core::Error::InvalidPattern(
-                    "replacement hexadecimal bytes must contain complete byte pairs",
-                ));
+            if input.trim().is_empty() {
+                return Ok(Vec::new());
             }
-            return digits
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|pair| {
-                    let high = pair[0]
-                        .to_digit(16)
-                        .ok_or(hiewbie_core::Error::InvalidPattern(
-                            "replacement contains a non-hexadecimal digit",
-                        ))?;
-                    let low = pair[1]
-                        .to_digit(16)
-                        .ok_or(hiewbie_core::Error::InvalidPattern(
-                            "replacement contains a non-hexadecimal digit",
-                        ))?;
-                    Ok(((high << 4) | low) as u8)
-                })
-                .collect();
+            return parse_hex_text(input).map_err(hiewbie_core::Error::InvalidHex);
         }
         let encoding =
             crate::text::resolved_encoding(self.text_options, self.editor.document_mut())?;
@@ -6194,6 +6215,7 @@ impl<S: ByteSource> Session<S> {
             },
             cursor: format!("{cursor:016X}"),
             address_copy: self.editor.address_for_copy().ok(),
+            clipboard: self.clipboard.take(),
             profile,
             file_offsets: self.editor.shows_file_offsets(),
             display_base: format!("{:+X}", self.editor.display_base().delta()),
@@ -6669,6 +6691,44 @@ impl<S: ByteSource> Session<S> {
     /// Whether a typed byte goes behind the last one of the file.
     fn extends_file(&self) -> bool {
         self.edits_at_end() && !self.editor.is_inserting()
+    }
+
+    /// The digits or characters of a clipboard text at the cursor, all of them
+    /// or none, as the native editor takes them.
+    fn paste_bytes(&mut self, text: &str) -> Result<(), hiewbie_core::Error> {
+        let invalid = |reason| Err(hiewbie_core::Error::Unavailable(reason));
+        if !self.editor.is_editing() || self.editor.mode() != ViewMode::Hex {
+            return invalid("Bytes can be pasted in Hex edit (F3)");
+        }
+        let too_long = "Paste holds up to 64 KiB of bytes";
+        if text.len() > HEX_TEXT_LIMIT {
+            return invalid(too_long);
+        }
+        if has_control_data(text) {
+            return invalid("The pasted text has control characters");
+        }
+        let bytes = if self.typing_ascii() {
+            let bytes: Option<Vec<u8>> = text.chars().map(encode_pc_glyph).collect();
+            let Some(bytes) = bytes else {
+                return invalid("A pasted character is no byte in Hex");
+            };
+            bytes
+        } else {
+            parse_hex_text(text).map_err(|error| {
+                hiewbie_core::Error::Analysis(format!("Nothing pasted: {error}"))
+            })?
+        };
+        if bytes.is_empty() {
+            return invalid("Nothing to paste");
+        }
+        if bytes.len() > MAX_EDIT_BYTES {
+            return invalid(too_long);
+        }
+        self.capture_viewport();
+        self.editor.paste_bytes(self.editor.cursor(), &bytes)?;
+        self.low_nibble = false;
+        self.status = format!("Pasted {} bytes", bytes.len());
+        Ok(())
     }
 
     fn append_byte(&mut self, byte: u8) -> Result<(), hiewbie_core::Error> {
@@ -16071,6 +16131,34 @@ mod tests {
         assert_eq!(bytes, [0x92, 0xa1]);
         assert_eq!(session.editor.cursor(), FileOffset::new(1));
         assert!(session.frame().low_nibble);
+    }
+
+    #[test]
+    fn hex_paste_takes_a_certain_list_of_bytes_or_nothing() {
+        let mut session = Session::new(MemorySource::new(vec![0x90; 4]));
+        request(&mut session, r#"{"action":"begin"}"#);
+        let bytes = |session: &mut Session<MemorySource>| {
+            let mut bytes = [0; 4];
+            let document = session.editor.document_mut();
+            document.read_at(FileOffset::new(0), &mut bytes).unwrap();
+            bytes
+        };
+        for (text, reason) in [
+            ("DE AD B", "B has an odd number of digits"),
+            ("0xDEAD", "the byte order of 0xDEAD is not known"),
+            ("00000000: DE", "00000000: looks like an address"),
+        ] {
+            let error = session.paste_bytes(text).unwrap_err().to_string();
+            assert!(error.contains(reason), "{error}");
+            assert_eq!(bytes(&mut session), [0x90; 4]);
+            assert!(!session.frame().dirty);
+        }
+        request(
+            &mut session,
+            r#"{"action":"paste_bytes","text":"0x1, 0x23, 0x4"}"#,
+        );
+        assert_eq!(bytes(&mut session), [0x01, 0x23, 0x04, 0x90]);
+        assert_eq!(session.frame().status, "Pasted 3 bytes");
     }
 
     #[test]

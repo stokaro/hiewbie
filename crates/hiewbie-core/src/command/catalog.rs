@@ -1107,6 +1107,12 @@ command_catalog! {
     Command::ViewControl(ViewControl::CopyAddress) => "navigate.copy-address", "Copy current address", ["clipboard"],
         "Copy the displayed address", Frontend,
         [] => Command::ViewControl(ViewControl::CopyAddress);
+    Command::ViewControl(ViewControl::CopyBlockBytes) => "block.copy-bytes", "Copy block bytes to the clipboard", ["copy hex", "hex digits"],
+        "Copy the bytes of the fixed block as pairs of hex digits", Frontend,
+        [] => Command::ViewControl(ViewControl::CopyBlockBytes);
+    Command::ViewControl(ViewControl::CopyBlockText) => "block.copy-text", "Copy block text to the clipboard", ["copy text", "copy string"],
+        "Copy the characters that Hex shows for the fixed block", Frontend,
+        [] => Command::ViewControl(ViewControl::CopyBlockText);
     Command::ViewControl(ViewControl::Search) => "search.open", "Find bytes, text or code", ["search", "hex pattern", "instruction"],
         "Open the pattern prompt", Frontend,
         [] => Command::ViewControl(ViewControl::Search);

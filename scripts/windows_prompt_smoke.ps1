@@ -1003,6 +1003,19 @@ try {
             Expect-Screen 'vt-paste.bin' 'Forward'
             Assert-Unchanged
         }
+        Exercise 'hex-paste.bin' ([byte[]](65,66,67,68)) {
+            Send-Key F4; Send-Key F2; Send-Key F3
+            Expect-Screen 'EDITMODE'
+            [PromptConsole]::Clipboard('DE AD B')
+            Send-Key V 22 $control
+            Expect-Screen 'B has an odd number of digits' 'DE AD'
+            [PromptConsole]::Clipboard('DE AD, 0xB')
+            Send-Key V 22 $control
+            Expect-Screen 'DE AD 0B 44'
+            Assert-Unchanged
+            Send-Key F9
+            Expect-Screen 'FUO' 'EDITMODE'
+        } ([byte[]](222,173,11,68))
         Exercise 'vt-help-paste.bin' ([byte[]](65,66,67)) {
             Send-Key F4; Send-Key F2; Send-Key F3
             Expect-Screen 'EDITMODE'
@@ -1053,7 +1066,7 @@ try {
         $patternCaret = [PromptConsole]::Caret()
         [PromptConsole]::Clipboard('AB?')
         Send-Key V 118 $alt
-        Expect-Screen 'Paste requires hex digits and spaces'
+        Expect-Screen "Nothing pasted: '?' is not a hex digit"
         Expect-Screen 'Hex: C4' 'C4 AB'
         if ([PromptConsole]::Caret() -ne $patternCaret) { throw 'Malformed Hex paste moved the fill caret.' }
         Assert-Unchanged

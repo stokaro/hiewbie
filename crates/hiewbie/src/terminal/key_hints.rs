@@ -860,6 +860,9 @@ impl<S: ByteSource> Ui<S> {
             }
             Goto => self.open_prompt(PromptKind::Goto),
             CopyAddress => self.copy_address_with(crate::clipboard::write),
+            CopyBlockBytes | CopyBlockText => {
+                self.copy_block_with(control == CopyBlockText, crate::clipboard::write);
+            }
             Search => self.open_search_prompt(),
             SearchBytes(seed) => self.open_search_with_bytes(seed),
             Crypt(action) => self.open_transform(action),

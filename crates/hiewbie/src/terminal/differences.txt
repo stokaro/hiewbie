@@ -25,6 +25,8 @@ WIDE-06	Hex	F1 then V toggles the Inspector in wide Hex and Decode. It hides whe
 WIDE-07	Hex	The Inspector reads bits, integers and the PE entry field at the cursor. It leaves out incomplete values.	Compare byte orders without leaving Hex or guessing missing bytes.
 WIDE-09	Hex	The native Inspector starts on. Set layout.inspector to false to start with it hidden.	Cursor and destination details can be shown as soon as the wide view opens.
 CRY-01	Hex	A Crypt program can have comments and empty lines.	You can read a stored program later.
+CLIP-01	Hex	Paste writes all bytes of a hex text or nothing, and says what is not clear. HIEW skips unknown characters and joins the other digits.	No wrong byte gets in unnoticed.
+CLIP-02	Hex	Ctrl+Insert copies a marked block as hex digits, which Hex edit pastes back. HIEW has no such key.	Bytes go to another file or program without a file between.
 HEX-01	Hex	Page Up and Page Down keep the column and digit in F3 edit. HIEW 8.63 ignores both keys there.	You can edit distant bytes in one transaction and return from a final page of one byte.
 HDR-31	Hex	Shift+F9 on a table of pointers also shows what each pointer leads to. HIEW shows the address only.	You do not have to visit each target.
 H20-01	Code	The shortest form of an instruction is the first row of the choice. HIEW starts with longer ones.	The first row is what Enter writes without the choice.

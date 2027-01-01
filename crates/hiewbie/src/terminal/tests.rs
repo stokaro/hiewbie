@@ -15116,6 +15116,8 @@ pub(super) mod fk_help_tests;
 mod fk_integer_tests;
 #[path = "fk_prompt_tests.rs"]
 mod fk_prompt_tests;
+#[path = "hex_clipboard_tests.rs"]
+mod hex_clipboard_tests;
 #[path = "installed_plugin_tests.rs"]
 mod installed_plugin_tests;
 #[path = "pending_tests.rs"]
