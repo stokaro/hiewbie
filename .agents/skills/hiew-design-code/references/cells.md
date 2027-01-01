@@ -79,6 +79,7 @@ Start in `crates/hiewbie/src/terminal/`.
 | Two-column summary | `pe_header.rs` and `render_header_columns_with_widths` |
 | Stack of windows and contextual actions | `analysis.rs`, `modal_keys.rs` and `help.rs` |
 | List with top and bottom border titles | `nested_table_surface`, `pe_resources.rs`, `pe_imports.rs` |
+| List that HIEW lacks, with its state in the lower border and a note under it | `list_window.rs` |
 | Input selection, editing and caret | `field.rs` and the existing file or search prompt |
 | Native tests | `terminal/tests.rs`, the relevant sibling test module, `scripts/pty_smoke.py` and `scripts/windows_prompt_smoke.ps1` |
 

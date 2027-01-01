@@ -15240,6 +15240,8 @@ mod patches_tests;
 mod hex_rows_tests;
 #[path = "license_tests.rs"]
 mod license_tests;
+#[path = "list_form_tests.rs"]
+mod list_form_tests;
 #[path = "movement_tests.rs"]
 mod movement_tests;
 
@@ -19920,7 +19922,7 @@ fn command_index_finds_a_task_and_shows_its_steps() {
     let rows: Vec<_> = list.lines().collect();
     // Name, function key of the view behind the window, and ID.
     assert!(
-        rows[6].contains("║Export selected block             F2            block.export "),
+        rows[5].contains("║ Export selected block               F2        block.export "),
         "{list}"
     );
     // It needs a block. The list keeps it with the reason.

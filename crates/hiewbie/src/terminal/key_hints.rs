@@ -9,9 +9,9 @@ use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 use ratatui::text::Line;
-use ratatui::widgets::Paragraph;
 
-use super::render::{FOCUSED_ROW, FunctionSlots, PANEL, render_function_slots_with_key, row};
+use super::list_window::{ListWindow, first_row, render_row, row_style, text_width};
+use super::render::{FunctionSlots, render_function_slots_with_key, row};
 use super::{
     AnalysisPage, Dialog, Help, HelpTopic, ModeChoice, ModePicker, PromptKind, Ui, UiAction,
     is_control_char,
@@ -1036,33 +1036,19 @@ impl<S: ByteSource> Ui<S> {
         area: Rect,
         hints: &KeyHints,
     ) -> Rect {
+        let window = ListWindow::new(area, text_width(area), 1);
         let title = format!(" {} function keys ", hints.layer.name());
-        let surface = super::render::two_title_dialog(
+        let surface = window.render(
             frame,
-            area,
-            64,
-            16,
             Line::from(title).centered(),
             Line::from(" '/' = commands, 'I' = license ").centered(),
         );
         let body = surface.content;
         let entries = self.layer_bindings(hints.layer, false);
         self.render_layer(frame, row(area, area.height - 1), hints.layer, false);
-        let rows = usize::from(body.height.saturating_sub(1));
-        let selected_info = entries
-            .clone()
-            .nth(hints.selected)
-            .and_then(|(_, binding)| binding.info());
-        let first = (hints.selected + 1).saturating_sub(rows);
-        if rows > 0 && entries.clone().next().is_none() {
-            frame.render_widget(
-                Paragraph::new("No bindings in this view").style(PANEL),
-                row(body, 0),
-            );
-        }
-        for (visible, (slot, binding)) in entries.skip(first).take(rows).enumerate() {
-            let selected = first + visible == hints.selected;
-            let style = if selected { FOCUSED_ROW } else { PANEL };
+        let rows = usize::from(body.height);
+        let first = first_row(hints.selected, rows);
+        for (visible, (slot, binding)) in entries.clone().skip(first).take(rows).enumerate() {
             let description = binding.description();
             let key = if matches!(hints.layer, Layer::Plain) {
                 function_key_label(slot, KeyModifiers::NONE)
@@ -1070,16 +1056,17 @@ impl<S: ByteSource> Ui<S> {
                 format!("F{slot}")
             };
             let text = format!("{key:<3} {:<7}  {description}", binding.label);
-            frame.render_widget(Paragraph::new(text).style(style), row(body, visible as u16));
+            let style = row_style(first + visible == hints.selected);
+            render_row(frame, body, visible, &text, style);
         }
-        if body.height > 1
-            && let Some(info) = selected_info
-        {
-            frame.render_widget(
-                Paragraph::new(info.id).style(PANEL),
-                row(body, body.height - 1),
-            );
-        }
+        // The ID is for recordings and the command line.
+        let selected = entries.clone().nth(hints.selected);
+        let note = match selected {
+            Some((_, binding)) => binding.info().map_or("", |info| info.id),
+            None if entries.clone().next().is_none() => "No bindings in this view",
+            None => "",
+        };
+        window.note(frame, note);
         surface.close
     }
 }

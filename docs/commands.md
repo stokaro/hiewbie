@@ -481,13 +481,14 @@ The best answer is first: an exact ID or name, then another word for the task, t
 name with the words, then words with the same meaning, then the descriptions. Save, write,
 export and dump mean the same, and so do selection, block and range, so `save selection`,
 `dump block` and `write range` find `export block`. Between equal answers a command
-that works now comes first. One that does not work now is dim, and the last row of
-the window gives the reason. F2 `Steps` shows an example of the selected command
+that works now comes first. One that does not work now is gray, and the lower border
+of the list gives the reason. The rows under the list show the ID and the description of
+the selected command. F2 `Steps` shows an example of the selected command
 with its commands, keys and arguments, and what must be true before the first step.
 It runs nothing, and Esc returns to the list ([H01-07](ux-deviations.md#h01-07)).
 
-Use Up or Down to choose an entry, and press Enter. For commands with arguments, the next panel shows
-the schema and accepts a JSON object. F1 opens Help for the selected field.
+Use Up or Down to choose an entry, and press Enter. For commands with arguments, a prompt over the
+list shows the schema and accepts a JSON object. F1 opens Help for the selected field.
 Page Down recalls a previously accepted filter or the JSON for the selected
 command. Enter recalls a value from history. A separate Enter opens the
 argument form or runs the command. Escape closes the topmost panel and returns
@@ -5599,7 +5600,7 @@ a header. The results then open on the view, which widens the dialog to fit
 warning or an error, in colors that the editor chooses. A row tied to a range shows its file offset; Enter goes
 there and records a return position, and Enter on a row without one says so.
 A row can also carry a command, such as marking its range as a block or
-decoding it. The last line of the dialog names the command of the selected
+decoding it. The lower border of the list names the command of the selected
 row in the editor's own words. Enter closes the dialog and then runs the
 command once on that range; Escape leaves without running it. If the document
 changed after the run, or the command is unavailable in the current view, the
