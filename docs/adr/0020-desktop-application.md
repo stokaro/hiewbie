@@ -34,7 +34,7 @@ also need their own views for each plugin contract.
 
 [`experiments/desktop-host`](../../experiments/desktop-host/README.md) opens the packaged browser editor in a window of the
 system WebView and reads and writes the file in Rust. It changes four places in `worker.mjs` and adds 79
-lines there. A fifth change is not about files: it tries the faster scheduling of the table. The page and the engine stay as they are.
+lines there. The page and the engine stay as they are.
 
 The scenario opens a file, jumps through it, loads an HXE plugin whose list follows the cursor, edits a byte, saves, reopens and
 searches. It ran on hosted runners on 2027-01-01, and the bytes on the disk were compared after each run.
@@ -46,15 +46,15 @@ searches. It ran on hosted runners on 2027-01-01, and the bytes on the disk were
 | First view of a file of 1 KiB, 1 GiB and 4 GiB | 0.2 to 0.4 s | 0.1 s |
 | 200 jumps through 1 GiB | 3.5 s | 4.3 s |
 | Highest memory of all processes, 1 KiB, 1 GiB with the search, and 4 GiB | 355, 402 and 372 MiB | 459, 585 and 489 MiB |
-| Search of 1 GiB in the page, with the scheduling of today | 61 s | 62 s |
-| The same with a worker that works for 24 ms before each pause | 14 s | 33 s |
+| Search of 1 GiB in the page, before [#1801](https://github.com/stokaro/hiewbie/pull/1801) | 61 s | 62 s |
+| The same with the change of #1801: the worker works for 24 ms before each pause | 14 s | 33 s |
 | The same search by the engine as native code | 6 s | 6 s |
 | Shared memory for portable HEM modules | No. Yes on macOS 27 | Yes |
 | Program without the page, and the page | 7 and 19 MiB | 6 and 19 MiB |
 
 - **The size of the file does not matter for navigation**, and the memory does not grow with it. Only the ranges on the screen cross from
   native code to the page.
-- **Scans are the weak side.** Today the worker pauses for 16 ms after every 512 KiB, also in the ordinary browser. Without that the
+- **Scans are the weak side.** Before #1801 the worker paused for 16 ms after every 512 KiB, also in the ordinary browser. With it the
   page is still two to six times slower than the engine as native code. This is the reason for the second step below.
 - The save of the probe copies the whole file, which took 2 s for 1 GiB on macOS and 11 to 26 s on Windows. It says nothing about the writer of the terminal editor.
 - The native search ran after the one in the page, so the file was in the cache of the system.
@@ -104,7 +104,7 @@ The rules were read on 2027-01-01.
 
 None of these follows from the code.
 
-1. When the work starts. The issue is deferred until the first tier is accepted.
+1. When the work starts. On 2027-01-01 the owner decided to keep the issue deferred for now.
 2. The price and the model: one payment, paid upgrades or a subscription, and a trial.
 3. Whether a purchase is valid in one channel only. The rules above suggest this.
 4. Whether the edition of the Mac App Store may have fewer functions: bundled plugins only, no HEM.

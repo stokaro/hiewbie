@@ -4,7 +4,7 @@
 //! the change is visible here. A product would have these seams in `web/`.
 
 /// Replacements in `worker.mjs`. Each text occurs exactly once.
-const WORKER: [(&str, &str); 5] = [
+const WORKER: [(&str, &str); 4] = [
     // Ranges of a native file go to the host, all others to the browser.
     (
         "    reader = new FileReaderSync();\n",
@@ -22,12 +22,6 @@ const WORKER: [(&str, &str); 5] = [
     (
         "async function commitEdits() {\n    if (!source) throw new Error(\"Open a local file first.\");\n",
         "async function commitEdits() {\n    if (!source) throw new Error(\"Open a local file first.\");\n    if (source instanceof HostFile) return commitHostFile();\n",
-    ),
-    // No part of the host. A long operation waits 16 ms after every 512 KiB,
-    // so the page cannot scan faster than 32 MiB/s. Work for a while instead.
-    (
-        "                for (let step = 0; step < steps; step++) request(command);\n                publish();\n",
-        "                const pause = performance.now() + 24;\n                do {\n                    for (let step = 0; step < steps; step++) request(command);\n                } while (performance.now() < pause);\n                publish();\n",
     ),
 ];
 
