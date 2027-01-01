@@ -57,6 +57,7 @@ impl<S: ByteSource> Ui<S> {
             Dialog::Assembly(input) => input.help.as_mut(),
             Dialog::BytePattern(input) => input.help.as_mut(),
             Dialog::Integer(input) => input.help.as_mut(),
+            Dialog::PasteReview(review) => review.help.as_mut(),
             _ => None,
         }
     }
@@ -162,6 +163,7 @@ pub(super) enum HelpTopic {
     OffsetTable,
     OffsetChoices,
     IntegerChoice,
+    PasteReview,
     BitsEdit,
     Strings,
     StringsStore {
@@ -277,6 +279,7 @@ impl HelpTopic {
             Self::OffsetTable => "[Offset table]",
             Self::OffsetChoices => "[Go to cursor offset]",
             Self::IntegerChoice => "[Integer edit]",
+            Self::PasteReview => "[Paste]",
             Self::BitsEdit => "[BitsEdit]",
             Self::Strings => "[Strings]",
             Self::StringsStore { confirming: false } => "[Strings Store]",
@@ -430,6 +433,7 @@ impl HelpTopic {
             Self::OffsetTable => [OFFSET_KEYS, OFFSET_TABLE_KEYS, &[]],
             Self::OffsetChoices => [OFFSET_KEYS, &[], &[]],
             Self::IntegerChoice => [INTEGER_CHOICE_KEYS, &[], &[]],
+            Self::PasteReview => [PASTE_REVIEW_KEYS, &[], &[]],
             Self::BitsEdit => [BITS_EDIT, &[], &[]],
             Self::Strings => [STRING_BROWSER, &[], &[]],
             Self::StringsStore { confirming: false } => [STRING_STORE, FIELD_EDITING, &[]],
@@ -1087,6 +1091,16 @@ const INTEGER_CHOICE_KEYS: &[Entry] = &[
     key("Enter", "Open the selected editor"),
     key("1 to 5", "Open that numbered editor directly"),
     key("Esc", "Return to Hex editing"),
+];
+
+const PASTE_REVIEW_KEYS: &[Entry] = &[
+    key(
+        "Enter",
+        "Write the bytes at the cursor; Ctrl-Z takes them back",
+    ),
+    key("Esc", "Return to Hex edit without a change"),
+    key("Ctrl-V", "Read the clipboard again, or another pasted text"),
+    Entry::Text("The first part that does not fit refuses the whole text."),
 ];
 
 const PE_CHECKSUM: &[Entry] = &[

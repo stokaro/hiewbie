@@ -33,8 +33,8 @@ the same action.
 | Shift+F2 | — | `DelBlk` `block.delete` (unavailable: Finish marking a block first) | `DelBlk` `block.delete` (unavailable: Finish marking a block first) | — | — | — |
 | Shift+F3 | — | `Insert` `edit.open-insert` | `Insert` `edit.open-insert` | — | `Insert` `edit.open-insert` | `Insert` `edit.open-insert` |
 | Shift+F4 | — | `PrtBlk` `block.print` (unavailable: Finish marking a block first) | `PrtBlk` `block.print` (unavailable: Finish marking a block first) | — | — | — |
-| Shift+F5 | — | `CpyBlk` (unavailable: Finish marking a block first) | `CpyBlk` (unavailable: Finish marking a block first) | — | — | — |
-| Shift+F6 | — | `MovBlk` (unavailable: Finish marking a block first) | `MovBlk` (unavailable: Finish marking a block first) | — | — | — |
+| Shift+F5 | — | `CpyBlk` (unavailable: Finish marking a block first) | `CpyBlk` (unavailable: Finish marking a block first) | — | `PstDmp` `edit.paste-dump` | — |
+| Shift+F6 | — | `MovBlk` (unavailable: Finish marking a block first) | `MovBlk` (unavailable: Finish marking a block first) | — | `PstNum` `edit.paste-numbers` | — |
 | Shift+F7 | `NextSr` `search.repeat` | `NextSr` `search.repeat` | `NextSr` `search.repeat` | — | — | — |
 | Shift+F8 | — | — | — | — | — | — |
 | Shift+F9 | — | `OffTbl` `navigate.offset-table` | `OffTbl` `navigate.offset-table` | — | — | — |

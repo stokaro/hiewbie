@@ -2181,6 +2181,40 @@ draft and selection retention, and exact download bytes.
 The [H10 observations](reference/hiew-8.63.md#differential-scenario-inventory)
 cover selected native Goto and Search behavior.
 
+#### Paste a hex dump
+
+Shift+F5 `PstDmp` in Hex edit pastes the bytes of a hex dump and leaves out its addresses
+and its text column. A window first shows the layout, the number of rows, the first bytes and the
+place. Enter writes the bytes at the cursor, and one Ctrl+Z takes them back.
+
+These rows are known. The first one decides, and all others have to be of the same kind:
+
+| Program | Example |
+| --- | --- |
+| hiewbie and HIEW | `00000010:  DE AD BE EF-00 01 02 03  ...`, also with the bar at the left and a dot before the address |
+| `xxd` | `00000010: dead beef 0001 0203  ........`, with any group size |
+| `hexdump -C` | `00000010  de ad be ef 00 01 02 03  \|........\|` |
+
+Every address has to follow from the row before, and the text column of `xxd` and `hexdump` has to
+show the same bytes. So a missing row and a dump in another byte order (`xxd -e`) are found.
+`*` in a dump repeats the row before up to the next address. The first line that does not
+fit refuses everything, and the window names it. The address of the dump does not move the paste.
+
+#### Paste numbers
+
+Shift+F6 `PstNum` in Hex edit pastes a list of numbers that are wider than a byte, such as a
+table from a source file. The window shows the first numbers with the bytes they give.
+
+- F2 `Size` chooses 1, 2, 4 or 8 bytes for each number, and F3 `Order` the byte order.
+- A number after `0x` is hexadecimal. F4 `Digits` says what the others are.
+- White space, `,`, `;` and brackets separate the numbers. The endings `u` and `l` of C are left
+  out. A sign, a name or a calculation refuses the text.
+- A number that does not fit the size refuses the text, and the window names it.
+
+Both windows read the clipboard. When the system gives no access to it, paste the text into the window.
+The limit is 64 KiB of bytes. The ordinary paste does not change. The browser editor has only
+that one. See [CLIP-03](ux-deviations.md#clip-03).
+
 ### Questions and progress
 
 The color of a question tells what an answer can cost.

@@ -594,6 +594,10 @@ pub enum ViewControl {
     CopyBlockBytes,
     /// Put the characters of the marked block on the clipboard.
     CopyBlockText,
+    /// Review a hex dump on the clipboard, and paste its bytes.
+    PasteDump,
+    /// Review the numbers on the clipboard, and paste them as bytes.
+    PasteNumbers,
     Search,
     /// Open Search in Hex with the bytes at the cursor as the pattern.
     SearchBytes(SearchSeed),
@@ -2128,6 +2132,9 @@ impl<S: ByteSource> Editor<S> {
                 if self.block_selection().is_none_or(|block| block.is_marking) =>
             {
                 Some("Finish marking a block first")
+            }
+            PasteDump | PasteNumbers if self.mode != ViewMode::Hex || !self.is_editing() => {
+                Some("Available in Hex edit")
             }
             AddressMap if self.mode == ViewMode::Text => Some("Available in Hex or Decode"),
             AddressMap if self.analysis.active_map().is_none() => {
