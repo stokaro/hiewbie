@@ -1119,6 +1119,7 @@ fn every_command() -> Vec<Command> {
         Command::ViewControl(ViewControl::CopyAddress),
         Command::ViewControl(ViewControl::PasteDump),
         Command::ViewControl(ViewControl::PasteNumbers),
+        Command::ViewControl(ViewControl::HighlightCode),
         Command::ViewControl(ViewControl::CopyBlockBytes),
         Command::ViewControl(ViewControl::CopyBlockText),
         Command::ViewControl(ViewControl::Search),

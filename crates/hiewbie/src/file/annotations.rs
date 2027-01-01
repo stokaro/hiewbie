@@ -21,6 +21,21 @@ pub struct Revision(SourceRevision);
 
 impl Revision {
     pub fn capture(source: &FileSource, canceled: &dyn Fn() -> bool) -> io::Result<Self> {
+        let sha256 = Self::hash(source, canceled, &|_, _| {})?;
+        Ok(Self(SourceRevision {
+            id: Some(FileId::read(source.regular()?.handle.as_file())?.into()),
+            len: source.len(),
+            sha256,
+        }))
+    }
+
+    /// The SHA-256 of the complete saved file. `change` can put other bytes into a part
+    /// before it counts, and gets its offset.
+    pub(super) fn hash(
+        source: &FileSource,
+        canceled: &dyn Fn() -> bool,
+        change: &dyn Fn(u64, &mut [u8]),
+    ) -> io::Result<DigestBytes> {
         if source.is_member() {
             return Err(invalid(
                 "an archive member has no place for a sidecar; save a copy of it first",
@@ -28,8 +43,7 @@ impl Revision {
         }
         source.check_unchanged()?;
         let mut reader = open_regular(source.path())?;
-        let id = FileId::read(&reader)?;
-        if id != FileId::read(source.regular()?.handle.as_file())? {
+        if FileId::read(&reader)? != FileId::read(source.regular()?.handle.as_file())? {
             return Err(invalid("the annotated source was replaced"));
         }
         let len = source.len();
@@ -44,15 +58,12 @@ impl Revision {
                 .len()
                 .min(usize::try_from(remaining).unwrap_or(usize::MAX));
             reader.read_exact(&mut buffer[..count])?;
+            change(len - remaining, &mut buffer[..count]);
             hasher.update(&buffer[..count]);
             remaining -= count as u64;
         }
         source.check_unchanged()?;
-        Ok(Self(SourceRevision {
-            id: Some(id.into()),
-            len,
-            sha256: hasher.finalize().into(),
-        }))
+        Ok(hasher.finalize().into())
     }
 }
 
@@ -197,7 +208,7 @@ pub fn sidecar_path(source: &Path) -> PathBuf {
     with_suffix(source, ".hiewbie-meta.json")
 }
 
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+pub(super) fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
     name.push(suffix);
     name.into()
@@ -231,7 +242,7 @@ fn read_sidecar(path: &Path, source: &FileSource) -> io::Result<Option<Stored>> 
     }))
 }
 
-fn open_lock(path: &Path) -> io::Result<File> {
+pub(super) fn open_lock(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true).write(true);
     match options.clone().create_new(true).open(path) {
@@ -250,7 +261,7 @@ fn open_lock(path: &Path) -> io::Result<File> {
     }
 }
 
-fn regular_entry_exists(path: &Path) -> io::Result<bool> {
+pub(super) fn regular_entry_exists(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.is_file() => Ok(true),
         Ok(_) => Err(invalid(

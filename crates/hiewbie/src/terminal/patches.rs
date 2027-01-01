@@ -28,6 +28,7 @@ enum PatchCommand {
     Export,
     TakeBack,
     Import,
+    Groups,
 }
 
 const PATH_BINDINGS: &[Binding<PatchCommand>] = &[Binding::help_key(PatchCommand::Help)];
@@ -40,6 +41,8 @@ const REVIEW_BINDINGS: &[Binding<PatchCommand>] = &[
         .documented("Take back the marked changes, or the selected one. Space marks it"),
     Binding::new(4, "Import", PatchCommand::Import)
         .documented("Put the changes of a patch file into the edit"),
+    Binding::new(5, "Groups", PatchCommand::Groups)
+        .documented("Name groups of changes and switch them on and off"),
 ];
 
 #[derive(Debug, Eq, PartialEq)]
@@ -347,6 +350,7 @@ impl<S: ByteSource> Ui<S> {
                     self.dialog = Some(Dialog::Patches(browser));
                     self.dispatch(Command::ImportPatch)
                 }
+                PatchCommand::Groups => UiAction::OpenPatchGroups,
                 PatchCommand::TakeBack => {
                     self.take_back_changes(browser);
                     UiAction::Continue

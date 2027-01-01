@@ -243,7 +243,7 @@ fn wrong_arguments_are_refused() {
         (&["--json"], "--identify requires at least one file"),
         (
             &["empty", "--dump"],
-            "--identify accepts only --json, --brief and files, not --dump",
+            "--identify accepts only --json, --brief, --subfolders and files, not --dump",
         ),
         (&[""], "--identify requires file names that are not empty"),
     ] {

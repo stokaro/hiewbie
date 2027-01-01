@@ -518,6 +518,7 @@ impl Ui<FileSource> {
                     self.annotation_visit.dirty = true;
                 }
                 let originals = self.originals_after_save();
+                self.patch_groups_saved_document();
                 self.editor.complete_save(source);
                 let lost = self.adopt_originals(originals);
                 self.mode_viewports = super::mode_view::ModeViewports::default();

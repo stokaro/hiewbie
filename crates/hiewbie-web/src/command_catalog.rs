@@ -120,6 +120,7 @@ pub(crate) fn support(id: &str) -> Support {
         "edit.paste-dump" | "edit.paste-numbers" => {
             Unsupported("The browser editor pastes a list of bytes only.")
         }
+        "view.highlight-code" => Unsupported("The browser editor has no highlight in Decode."),
         "analysis.open-address-map" => Unsupported(
             "The browser switches banks with analysis.select-bank in Advanced commands.",
         ),

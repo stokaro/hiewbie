@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use hiewbie::file::masks::FileArgument;
 use hiewbie_core::magic::{self, FileType};
 use hiewbie_core::summary::{self, Summary, Value};
 use hiewbie_core::{ByteSource as _, Document};
@@ -101,7 +102,8 @@ impl Request {
             brief: false,
             paths: Vec::new(),
         };
-        let mut options = true;
+        let (mut options, mut subfolders) = (true, false);
+        let mut files = Vec::new();
         for argument in args {
             if options && argument == "--" {
                 options = false;
@@ -109,20 +111,28 @@ impl Request {
                 request.json = true;
             } else if options && argument == "--brief" {
                 request.brief = true;
+            } else if options && FileArgument::is_subfolder_switch(&argument.to_string_lossy()) {
+                subfolders = true;
             } else if options && argument.to_string_lossy().starts_with('-') {
                 return Err(format!(
-                    "--identify accepts only --json, --brief and files, not {}",
+                    "--identify accepts only --json, --brief, --subfolders and files, not {}",
                     argument.to_string_lossy()
                 ));
             } else if argument.is_empty() {
                 return Err("--identify requires file names that are not empty".into());
             } else {
-                request.paths.push(argument.into());
+                let path = argument.into();
+                files.push(if options {
+                    FileArgument::Name { path, subfolders }
+                } else {
+                    FileArgument::Exact(path)
+                });
             }
         }
-        if request.paths.is_empty() {
+        if files.is_empty() {
             return Err("--identify requires at least one file".into());
         }
+        request.paths = crate::expand_masks(files)?;
         Ok(request)
     }
 

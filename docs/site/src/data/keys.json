@@ -3160,6 +3160,12 @@
       "F2"
      ],
      "label": "Format"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Area"
     }
    ]
   },
@@ -9446,6 +9452,12 @@
       "F2"
      ],
      "label": "Format"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Area"
     }
    ]
   },
@@ -9465,6 +9477,12 @@
       "F2"
      ],
      "label": "Format"
+    },
+    {
+     "keys": [
+      "F3"
+     ],
+     "label": "Area"
     }
    ]
   },
@@ -9509,6 +9527,12 @@
       "F4"
      ],
      "label": "Import"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Groups"
     }
    ]
   },
@@ -9540,6 +9564,12 @@
       "F4"
      ],
      "label": "Import"
+    },
+    {
+     "keys": [
+      "F5"
+     ],
+     "label": "Groups"
     }
    ]
   },
@@ -10259,6 +10289,24 @@
    "effect": [
     {
      "text": "Color the completed block or the current byte / go to the next color mark"
+    }
+   ]
+  },
+  {
+   "id": "code-view-highlight-a-text-such-as",
+   "where": [
+    {
+     "text": "Code view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+L"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Highlight a text, such as a register, in every row on the screen"
     }
    ]
   },

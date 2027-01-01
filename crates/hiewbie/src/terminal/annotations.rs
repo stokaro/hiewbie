@@ -2598,7 +2598,7 @@ pub(super) fn save(
     })
 }
 
-fn revision_work<T: Send>(
+pub(super) fn revision_work<T: Send>(
     terminal: &mut ratatui::Terminal<super::EditorBackend<impl Write>>,
     guard: &mut super::TerminalGuard,
     deferred: &mut super::save::DeferredInputs,

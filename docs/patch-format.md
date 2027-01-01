@@ -141,6 +141,71 @@ Nothing changes before all checks are done, and Esc stops them. In the editor th
 are ordinary pending changes: the list shows them, one Ctrl+Z takes all of them back, F3 in the list takes back
 single ones, and F9 saves them.
 
+## Patch groups
+
+A group is a set of changes with a name and a description, for example one experiment. Several groups
+can be on together, each can go off again, and they stay when the editor ends without a save
+([#256](https://github.com/stokaro/hiewbie/issues/256)). HIEW has nothing like it.
+
+Press F5 in the list of pending changes. Each row has the state, the name, the number of changed bytes and the
+first place of a group.
+
+| Key | Effect |
+| --- | --- |
+| F2 `Add` | Puts all pending changes that are in no group into a new one |
+| Space | Switches the selected group on or off. Its bytes become pending changes, or go back |
+| F5 `Chosen` | Switches every group as you left it. After a start the groups are off until you press it |
+| Enter | Goes to the next place that the group changes |
+| F3 `Name`, F4 `Note` | Change the name and the description |
+| F8 `Delete` | Forgets the group after a question. Its bytes stay as they are |
+| F7 `Accept` | Uses the groups with the contents that the file has now, see below |
+| Esc | Returns to the pending changes. F2 there exports the chosen groups as an `.hbp` file |
+
+The state comes from the bytes: `[x]` when the document has the new bytes at every place of the group,
+`[ ]` when it has the old ones, and `[?]` when it has others. So nothing can get out of step:
+
+- **Undo** takes a switch back like any other edit, and the window shows it.
+- **Other pending changes** stay. A group with `[?]` is not switched, and the window names the place.
+- **F9** saves the bytes of the groups that are on. The groups stay, and a saved group can go off
+  again, which puts the old bytes into the edit.
+- **Esc** in the edit drops the pending bytes, and the groups stay. F5 brings them back.
+
+Only changes that keep the length can be in a group, and two groups cannot change the same byte. While the
+edit inserts or deletes bytes, groups are neither made nor switched. The list of pending changes, the
+export and F9 work as before.
+
+### The groups file
+
+The groups are in `NAME.hiewbie-groups.json` beside the file, and every change in the window writes it. It is
+replaced as a whole, so an interrupted write leaves the old one. The editor never saves the inspected file
+for it. When another session has changed the groups file, this one does not replace it. Without groups there is no file.
+
+```json
+{
+  "format": "hiewbie-patch-groups",
+  "version": 1,
+  "base_length": 4096,
+  "base_sha256": "…",
+  "groups": [
+    {
+      "name": "Skip the check",
+      "note": "",
+      "enabled": true,
+      "changes": [{ "offset": 0, "base": "0001", "new": "aabb" }]
+    }
+  ]
+}
+```
+
+`base` and `new` have the same length and differ. `base_sha256` is the hash of the file with every group
+off. It does not depend on which groups are saved in the file, and a save in the editor writes it again. When the length or
+the hash differs, another program has changed the file, or it is another file. The groups are then shown and
+not switched. F7 accepts the contents when every group still finds its old or new bytes.
+
+The file is untrusted input, with limits of 64 MiB, 256 groups, 65,536 changes and 8 MiB of new bytes.
+Damage, an unknown field or overlapping groups make the editor refuse it, and the file stays as it is. An
+archive member has no groups file. The browser editor has no groups.
+
 ## Budgets and stale-state handling
 
 The planner reads existing bounded piece/overlay metadata, never the file body.

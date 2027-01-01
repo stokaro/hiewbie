@@ -61,6 +61,8 @@ pub struct PeResource {
     pub kind: PeResourceId,
     pub name: Option<PeResourceId>,
     pub language: Option<PeResourceId>,
+    /// The stored address of the payload, relative to the image base.
+    pub rva: u32,
     pub size: u32,
 }
 

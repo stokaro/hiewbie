@@ -886,6 +886,7 @@ impl<S: ByteSource> Ui<S> {
             NarrowOpcodeColumn => self.step_opcode_column(false),
             WidenOpcodeColumn => self.step_opcode_column(true),
             CodeRow => self.open_code_row(),
+            HighlightCode => self.open_highlight(),
             ToggleCodeImportNames => self.symbolic_operands = !self.symbolic_operands,
             ToggleNeOrdinalNames => {
                 if let Err(error) = self.ne_ordinals.toggle() {
