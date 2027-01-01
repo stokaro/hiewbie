@@ -10239,6 +10239,24 @@
    ]
   },
   {
+   "id": "code-view-highlight-a-text-such-as",
+   "where": [
+    {
+     "text": "Code view"
+    }
+   ],
+   "keys": [
+    {
+     "text": "Alt+L"
+    }
+   ],
+   "effect": [
+    {
+     "text": "Highlight a text, such as a register, in every row on the screen"
+    }
+   ]
+  },
+  {
    "id": "hex-code-write-or-edit-a-comment",
    "where": [
     {

@@ -1499,6 +1499,7 @@ const CODE_MORE: &[Entry] = &[
     Entry::JumpReturn,
     key("--↓1*", "This key opens the cell with the address"),
     key("Ctrl-D / Ctrl-T", "Find the first or next reference"),
+    key("Alt-L", "Highlight a text in every row, such as a register"),
     key("Up / Down", "Move by decoded instructions"),
     key("Left / Right", "Move by bytes"),
     key("PgUp / PgDn", "Move by decoded pages"),

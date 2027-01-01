@@ -613,6 +613,8 @@ pub enum ViewControl {
     WidenOpcodeColumn,
     /// Show the complete text of the current Decode row.
     CodeRow,
+    /// Ask for a text to highlight in the rows of Decode.
+    HighlightCode,
     ToggleCodeImportNames,
     ToggleNeOrdinalNames,
     Insert,
@@ -2108,6 +2110,7 @@ impl<S: ByteSource> Editor<S> {
             NarrowOpcodeColumn
             | WidenOpcodeColumn
             | CodeRow
+            | HighlightCode
             | ToggleCodeImportNames
             | ToggleNeOrdinalNames
                 if self.mode != ViewMode::Code || self.is_editing() =>

@@ -3009,6 +3009,24 @@ Edit counts each displacement from the next instruction, so three of its numbers
 from the ones of the view. hiewbie has the numbers of the view in both, see
 [DEC-37](../ux-deviations.md#dec-37).
 
+### Highlighted text in Decode
+
+The licensed Windows copy replayed Alt+L on a generated PE32 file at 80×25 on
+2027-01-01 ([#1791](https://github.com/stokaro/hiewbie/issues/1791)). The author's
+[tip](https://eugenys.blogspot.com/2011/05/code-highlight.html) names the key for a stack
+variable such as `[ebp][8]`.
+
+- In Decode, Alt+L opens the window ` Enter highlight code ` with one field of 20
+  characters. In Hex the key does nothing.
+- After Enter, each place on the screen with this text has the background 8 (gray). The
+  color of the letters stays.
+- The text is found in mnemonics, operands and comments, also inside a word and
+  without regard to letter case. `eb` marks a part of `ebp`. Addresses and instruction
+  bytes are never marked.
+- The highlight stays after a movement, through Text and Hex, and in Edit.
+- Alt+L again shows the old text. The first typed letter replaces it. Esc keeps the
+  highlight, and Enter with an empty field removes it.
+
 ### Scrolling up in x86 Decode
 
 For [#1147](https://github.com/stokaro/hiewbie/issues/1147), the Windows

@@ -1147,6 +1147,7 @@ impl<S: ByteSource> Ui<S> {
                 let close = prompt.render(frame, area);
                 self.shortcut_pointer.frame(Rect::default(), 0, 0, close);
             }
+            Some(Dialog::Highlight(prompt)) => prompt.render(frame, area),
             Some(Dialog::ReplaceRun(prompt)) => {
                 super::replace_run::render_prompt(frame, area, *prompt)
             }
@@ -1745,6 +1746,7 @@ impl<S: ByteSource> Ui<S> {
                     | Dialog::SearchCount(_)
                     | Dialog::OpenAlert { .. }
                     | Dialog::ReferenceMiss
+                    | Dialog::Highlight(_)
                     | Dialog::MacroNotLoaded(_),
                 ) => Some([""; 10]),
                 Some(Dialog::FileName(prompt)) => {
