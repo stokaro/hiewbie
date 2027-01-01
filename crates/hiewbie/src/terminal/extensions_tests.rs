@@ -1,4 +1,5 @@
 use super::extensions::{render_run, view_size};
+use super::list_form_tests::Form;
 use super::*;
 use crate::extension_run::{PendingRun, RunError};
 use hiewbie_core::extensions::{Artifact, BUNDLED, Decision, RowCommand, pack};
@@ -3161,7 +3162,8 @@ fn the_operations_behind_a_microcode_jump_lead_to_their_word() {
                         .split('║')
                         .next()
                         .unwrap()
-                        .trim_end()
+                        // The sign in the margin says that the row goes on.
+                        .trim_end_matches(['►', ' '])
                         .to_owned(),
                 )
             });
@@ -4390,13 +4392,13 @@ fn styled_rows_scroll_with_their_colors_and_the_selected_row_keeps_its_own() {
             .unwrap()
     };
     assert_eq!(color(&mut ui, "00000100 00000100", "####"), Color::Magenta);
-    assert_eq!(color(&mut ui, "00000100 00000100", "8.00"), Color::Black);
+    assert_eq!(color(&mut ui, "00000100 00000100", "8.00"), Color::Blue);
     assert_eq!(color(&mut ui, "00000200 00000200", "...."), Color::DarkGray);
     assert_eq!(color(&mut ui, "00000000 00000000", "...."), Color::White);
     // Scrolled by one step, the first eight columns are gone.
     key(&mut ui, KeyCode::Right);
     assert_eq!(color(&mut ui, "00000100  ", "####"), Color::Magenta);
-    assert_eq!(color(&mut ui, "00000100  ", "8.00"), Color::Black);
+    assert_eq!(color(&mut ui, "00000100  ", "8.00"), Color::Blue);
 }
 
 #[test]
@@ -8297,4 +8299,192 @@ fn a_m68k_instruction_of_22_bytes_is_one_row_of_code() {
             assert_eq!(ui.editor.cursor().get(), at, "{step:?}");
         }
     }
+}
+
+fn plugin_list(
+    ui: &mut Ui<MemorySource>,
+    (width, height): (u16, u16),
+    frame: (u16, u16, u16, u16),
+) -> Form {
+    Form::new(screen_cells(ui, width, height), frame)
+}
+
+#[test]
+fn the_results_of_a_plugin_are_a_hiew_list() {
+    let mut ui = ui(&pe_sample());
+    ui.editor
+        .dispatch(Command::Goto(FileOffset::new(0x10)))
+        .unwrap();
+    let _directory = run_mz_header(&mut ui);
+    let said = "DOS and PE file headers; Space folds a section";
+    for (size, frame) in [((80, 25), (3, 3, 74, 19)), ((100, 35), (3, 3, 94, 29))] {
+        let view = plugin_list(&mut ui, size, frame);
+        let room = usize::from(frame.2) - 4;
+        assert!(view.text(0).contains("═ MZ and PE headers ═"));
+        assert_eq!(
+            view.text(1),
+            format!("║ {:<room$} ║", "         - DOS header")
+        );
+        view.assert_row(1, 0x0f);
+        assert_eq!(
+            view.text(2),
+            format!("║ {:<room$} ║", "00000010 e_magic               5A4D  'MZ'")
+        );
+        view.assert_row(2, 0x31);
+        let state = view.text(frame.3 - 1);
+        assert!(state.contains("═ 1/31   'Tab' = findings ═"), "{state}");
+        assert_eq!(view.note(0), said);
+    }
+    // A narrow list has HIEW's sign in the margin of a wide row.
+    let narrow = plugin_list(&mut ui, (40, 12), (2, 3, 36, 6));
+    assert_eq!(narrow.text(2), "║ 00000010 e_magic               5►║");
+
+    key(&mut ui, KeyCode::Tab);
+    for (size, frame) in [
+        ((80, 25), (4, 3, 72, 19)),
+        ((100, 35), (4, 3, 92, 29)),
+        ((40, 12), (4, 3, 32, 6)),
+    ] {
+        let findings = plugin_list(&mut ui, size, frame);
+        let room = usize::from(frame.2) - 4;
+        assert_eq!(
+            findings.text(0),
+            format!("╔═{:<1$}═╗", " Offset   Size  Finding", room)
+        );
+        assert_eq!(
+            findings.text(1),
+            format!("║ {:<room$} ║", "00000010     2  MZ signature")
+        );
+        findings.assert_row(1, 0x0f);
+        assert_eq!(
+            findings.text(2),
+            format!("║ {:<room$} ║", "00000090     4  PE signature")
+        );
+        findings.assert_row(2, 0x31);
+        findings.assert_empty_from(3);
+        let state = findings.text(frame.3 - 1);
+        assert!(state.contains("═ 1/2   'Tab' = view ═"), "{state}");
+        if size.0 > 40 {
+            assert_eq!(findings.note(0), said);
+        }
+    }
+
+    // The answer to a key takes the place of the message.
+    key(&mut ui, KeyCode::F(3));
+    let marked = plugin_list(&mut ui, (80, 25), (4, 3, 72, 19));
+    assert_eq!(
+        marked.note(0),
+        "Marked 2 findings until the document changes; F3 clears"
+    );
+}
+
+#[test]
+fn a_selected_part_of_a_view_row_has_the_colors_of_the_current_byte() {
+    let mut ui = run_map(2 * 61 * 17);
+    key(&mut ui, KeyCode::Right);
+    let cells = screen_cells(&mut ui, 80, 25);
+    let row: Vec<_> = (3..77)
+        .map(|x| (cells[(x, 4)].bg, cells[(x, 4)].fg))
+        .collect();
+    use ratatui::style::Color;
+    let stripe = (Color::Black, Color::White);
+    let border = (Color::Cyan, Color::Black);
+    // The frame, the address, the first part and the second, selected one.
+    assert_eq!(row[..2], [border; 2]);
+    assert_eq!(row[2..12], [stripe; 10]);
+    assert_eq!(row[12], (Color::Gray, Color::Blue));
+    assert_eq!(row[13..72], [stripe; 59]);
+    assert_eq!(row[72..], [border; 2]);
+}
+
+#[test]
+fn the_output_of_a_plugin_and_its_path_keep_the_list() {
+    let mut ui = ui(b"ABCD");
+    key(&mut ui, KeyCode::Char('*'));
+    ui.dispatch(Command::Goto(FileOffset::new(3)));
+    key(&mut ui, KeyCode::Char('*'));
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/plugins/copy-as-c/copy-as-c.hxe");
+    load(&mut ui, &example);
+    key(&mut ui, KeyCode::Enter);
+    assert!(ui.run_pending_extension());
+    let output = plugin_list(&mut ui, (80, 25), (4, 3, 72, 19));
+    output.assert_empty_from(1);
+    let state = output.text(18);
+    assert!(state.contains("═ Output: ") && state.contains(" bytes of text ═"));
+    assert!(!output.note(0).is_empty());
+
+    key(&mut ui, KeyCode::F(2));
+    let prompt = screen(&mut ui, 80, 25);
+    for text in [
+        "║ Path: ░░░░",
+        "║ A new file with ",
+        "═ '*' = save to clipboard ═",
+        "╔═ Offset   Size  Finding ",
+    ] {
+        assert!(prompt.contains(text), "{text}: {prompt}");
+    }
+    // Esc in the prompt returns to the same list.
+    key(&mut ui, KeyCode::Esc);
+    let again = plugin_list(&mut ui, (80, 25), (4, 3, 72, 19));
+    assert_eq!(again.text(18), state);
+
+    // F2 in the catalog opens the same prompt over the catalog.
+    key(&mut ui, KeyCode::Esc);
+    key(&mut ui, KeyCode::F(11));
+    key(&mut ui, KeyCode::F(2));
+    let prompt = screen(&mut ui, 80, 25);
+    assert!(
+        prompt.contains("║ A binary .hxe extension ") && prompt.contains("•  First block byte"),
+        "{prompt}"
+    );
+}
+
+#[test]
+fn a_running_plugin_shows_its_rows_in_the_same_list() {
+    let (_, _, report) = early_report();
+    let draw = |report: &Report, width, height| {
+        let news = News {
+            progress: Some("12 of 99 MiB".into()),
+            report: Some(report.clone()),
+        };
+        let backend = ratatui::backend::TestBackend::new(width, height);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| render_run(frame, FileOffset::new(0x1000), &news, false))
+            .unwrap();
+        terminal.backend().buffer().clone()
+    };
+    for (size, frame) in [
+        ((80, 25), (3, 3, 74, 19)),
+        ((100, 35), (3, 3, 94, 29)),
+        ((40, 12), (2, 3, 36, 6)),
+    ] {
+        let list = Form::new(draw(&report, size.0, size.1), frame);
+        assert!(list.text(0).contains("═ Extensions ═"));
+        assert!(list.text(1).starts_with("║ 00001000 00000000 ...."));
+        list.assert_empty_from(3);
+        let state = list.text(frame.3 - 1);
+        assert!(
+            state.contains("Esc stops and keeps these results"),
+            "{state}"
+        );
+        assert_eq!(list.note(0), "12 of 99 MiB");
+    }
+    let mut findings = report;
+    findings.view.clear();
+    findings.findings = vec![Finding {
+        offset: 2,
+        len: 3,
+        label: "header".into(),
+        is_name: false,
+        color: None,
+    }];
+    let list = Form::new(draw(&findings, 80, 25), (4, 3, 72, 19));
+    assert!(list.text(0).starts_with("╔═ Offset   Size  Finding "));
+    assert_eq!(
+        list.text(1),
+        format!("║ {:<68} ║", "00001002     3  header")
+    );
+    list.assert_row(1, 0x31);
 }

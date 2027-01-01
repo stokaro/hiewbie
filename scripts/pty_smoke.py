@@ -5023,7 +5023,8 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "00000080     4  PE signature", "The findings did not replace the view")
         session.send(b"\t" + END, "Return to the view and select the last field")
         on_screen(session, "00000096 Characteristics", "The last field row was not shown")
-        session.send(b"\r", "Go to the field bytes", expect_output=b"00000096")
+        session.send(b"\r", "Go to the field bytes")
+        on_screen(session, "00000096\u2502", "Enter did not go to the field")
         # A row's command runs on its range after the view closes.
         session.send(b"\x1b[1;5H", "Return to the DOS header")
         session.send(extension_command_keys("mz-header.inspect"),
@@ -5099,7 +5100,8 @@ def wasm_analysis(binary: Path, directory: Path) -> None:
         on_screen(session, "-400 of 400 entries", "The next page did not appear")
         session.send(END, "Select the last entry")
         on_screen(session, "entry-399.txt", "The last entry was not shown")
-        session.send(b"\r", "Go to its local header", expect_output=f"{last:08X}".encode())
+        session.send(b"\r", "Go to its local header")
+        on_screen(session, f"{last:08X}\u2502", "Enter did not go to the local header")
         session.expect_file(archive_bytes, mtime_ns=mtime_ns)
         session.send(ESC, "Exit from view", expect_exit=True)
         session.finish()
