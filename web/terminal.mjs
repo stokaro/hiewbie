@@ -389,7 +389,14 @@ function sendToSession(session, action, args = {}) {
         session.lastEditRequest = requestId;
     }
     const afterHexEditStart = action === "key" ? session.hexEditStart?.requestId : undefined;
-    return requestSession(session, { kind: "command", command: { action, ...args }, afterHexEditStart }, requestId);
+    const response = requestSession(session, { kind: "command", command: { action, ...args }, afterHexEditStart }, requestId);
+    if (action === "named" && args.id === "navigate.return") {
+        session.returning = response;
+        response.then(() => {
+            if (session.returning === response) session.returning = undefined;
+        });
+    }
+    return response;
 }
 
 function startHexEdit(session, message) {
@@ -7635,7 +7642,7 @@ document.addEventListener("keyup", syncKeyLayer, true);
 window.addEventListener("blur", resetKeyLayer);
 document.addEventListener("visibilitychange", () => { if (document.hidden) resetKeyLayer(); });
 
-document.addEventListener("keydown", (event) => {
+document.addEventListener("keydown", function pressKey(event) {
     if (dialogDismissConfirmation) {
         if (event.key === "Escape") {
             event.preventDefault();
@@ -7714,6 +7721,17 @@ document.addEventListener("keydown", (event) => {
     // bindings with it hidden, and leave common browser/OS chords alone.
     if (event.metaKey || (event.ctrlKey && /^[wntruh]$/i.test(key))) return;
     if (fn && popup.hidden) {
+        const session = activeSession;
+        if (session?.returning) {
+            // A return can bring back the window that it left. The key belongs
+            // to that window: on the old screen F5 would open Goto, and the
+            // Strings list would then cover it.
+            event.preventDefault();
+            session.returning.then(() => {
+                if (session === activeSession) pressKey(new KeyboardEvent("keydown", event));
+            });
+            return;
+        }
         const action = layer === "normal" && fn === 9 && activeSession?.hexEditStart && !operationBusy()
             ? saveBrowserSession : functionSlots(layer)[fn - 1][1];
         if (action) {
