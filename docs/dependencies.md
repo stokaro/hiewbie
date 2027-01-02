@@ -359,7 +359,7 @@ experiments, and separate textual-assembly gate are recorded in
 | [yaxpeax-arm](https://docs.rs/yaxpeax-arm/0.5.0/yaxpeax_arm/) | `=0.5.0` | Defaults disabled; `std`, `fmt`, `non-exhaustive-enums`. ARM, Thumb, and AArch64 decoding and text; ARM/Thumb use strict nonconforming-input checks | `0BSD` in the pinned [Cargo.toml](https://github.com/iximeow/yaxpeax-arm/blob/a2723ae2043777472dd373feef4b9c40d52569bb/Cargo.toml). No standalone license file was found in this crate archive or at that repository revision |
 | [yaxpeax-arch](https://docs.rs/yaxpeax-arch/0.3.4/yaxpeax_arch/) | `=0.3.4` | Defaults disabled; `std`. Shared decoder traits, bounded byte reader, and instruction lengths | `0BSD`; inspected [LICENSE](https://github.com/iximeow/yaxpeax-arch/blob/d369694a22e2b10aca1c497fc31cdc94fa9a6f41/LICENSE), with the iximeow copyright notice |
 | [rustc-demangle](https://github.com/rust-lang/rustc-demangle/tree/1fd8a3e2a25e6cb5a75cf7806dc0c421cfd94465) | `=0.1.28` | Display-only Rust names in Decode. Default features disabled; no runtime dependencies. The published package revision matches its `.cargo_vcs_info.json`. | MIT OR Apache-2.0; inspected the archive's `LICENSE-MIT` and `LICENSE-APACHE`. The MIT notice names Alex Crichton. |
-| [demangler](https://github.com/polazarus/demangler/tree/56833ef686153dcaf8e936882152ff4caaac69a1) | `=0.6.2` | Decode text for the Itanium and Microsoft C++ ABIs, stable Swift, D, and GNU Fortran module names. The registry package names this revision. Default features are disabled, the enabled engines are pure Rust, and the crate has no runtime dependencies. | MIT OR Apache-2.0. Inspected both license files and the upstream ABI source and oracle records. The registry archive excludes the vendored reference material and external test tools. |
+| [demangler](https://github.com/polazarus/demangler/tree/d7425b3571a9946da158cf4c39d5be9ce23c2cf0) | `=0.6.4` | Decode text for the Itanium and Microsoft C++ ABIs, stable Swift, D, and GNU Fortran module names. The registry package names this revision. Default features are disabled, the enabled engines are pure Rust, and the crate has no runtime dependencies. | MIT OR Apache-2.0. Inspected both license files and the upstream ABI source and oracle records. The registry archive excludes the vendored reference material and external test tools. |
 
 No decoder implementation was copied or patched into hiewbie. Cargo retrieves
 the original published archives, identified by their checksums in `Cargo.lock`.
@@ -651,7 +651,7 @@ They run in a temporary folder in one CI job:
 
 | Package | Locked version | Purpose | License |
 | --- | --- | --- | --- |
-| [assemblyscript](https://www.npmjs.com/package/assemblyscript) | `0.28.21` | Compiles the AssemblyScript source of the plugin | `Apache-2.0` |
+| [assemblyscript](https://www.npmjs.com/package/assemblyscript) | `0.28.22` | Compiles the AssemblyScript source of the plugin | `Apache-2.0` |
 | [wabt](https://www.npmjs.com/package/wabt) | `1.0.39` | Compiles its WAT source with `wat2wasm` | `Apache-2.0` |
 
 All these packages are installed with `npm ci --ignore-scripts`. `sharp` and its
